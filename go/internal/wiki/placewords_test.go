@@ -193,7 +193,7 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 }
 
 // What every reader of a place sees of the tasks a page there names
-// (tasksEveryReaderSees, for the search index): a private page's
+// (TasksEveryReaderSees, for the search index): a private page's
 // user's own alone, never by way of a space, the main space neither (a
 // connection of theirs may be given their private place alone); a page of
 // the main space the shared ones; a made space's none (a connection given
@@ -208,7 +208,7 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 			refs = append(refs, task.ID, task.ID[:8])
 		}
 		got := []string{}
-		for ref, task := range wk.tasksEveryReaderSees(wk.PlaceOf(slug), append(refs, "ffffffffffff")) {
+		for ref, task := range wk.TasksEveryReaderSees(wk.PlaceOf(slug), append(refs, "ffffffffffff")) {
 			if task == nil {
 				continue // what it names isn't seen, or isn't there
 			}
@@ -262,7 +262,7 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 }
 
 // The three answers of what every reader of a place sees of the tasks a
-// page there names (tasksEveryReaderSees), pinned case by case as they were
+// page there names (TasksEveryReaderSees), pinned case by case as they were
 // before access kept only who asks (EveryReaderAsk) and the tasks the rest:
 // a personal place its user's own private tasks, asked as that user given no
 // space (not the shared task, not their group's list's); the main space and
@@ -285,7 +285,7 @@ func TestTasksEveryReaderSeesByPlaceKind(t *testing.T) {
 	}
 	seen := func(slug string) string {
 		got := []string{}
-		for _, task := range wk.tasksEveryReaderSees(wk.PlaceOf(slug), refs) {
+		for _, task := range wk.TasksEveryReaderSees(wk.PlaceOf(slug), refs) {
 			if task != nil {
 				got = append(got, task.Title)
 			}

@@ -479,7 +479,7 @@ Every save of a page is a git commit, so each page has a history of versions, an
 - A commit that fails (a stale `index.lock`, a refusing hook) is logged and reported (an upload's too, since 2026-11: `StoreUpload` returned nothing of it): the route answers 500 (Commit file and Commit all with `{"error": …}`), an MCP tool with a tool error, "the change is written but not committed";
   the file stays in the Uncommitted list, its draft's author still known.
   A commit that has to come first (text not yet in git, `keepPending`; another user's draft) and fails stops the write, so that text is never lost.
-  A task write's commit that failed leaves its task file uncommitted; the next task write that changes that file commits it first, on its own ("Save tasks not committed before", with a `Task:` trailer for each task it changed, by whoever wrote it), then writes and commits its own change (`catchUpTasks`).
+  A task write's commit that failed leaves its task file uncommitted; the next task write that changes that file commits it first, on its own ("Save tasks not committed before", with a `Task:` trailer for each task it changed, by whoever wrote it), then writes and commits its own change (`CatchUpTasks`).
   This holds only for a change Zonewiki saw fail since its start (its draft, kept in memory), and not inside an operation that has written other files first (a list's move or rename, a page's rename): those commit the leftover with their own change, as before.
   The catch-up is best effort: one that is refused, or whose file can't be read in HEAD or on disk, is logged and the write goes on as before, a leftover that can't be committed on its own going into the next write's commit (so a hook that rejects the leftover's content never keeps its writer from fixing it).
 - Pages are written atomically (a temp file renamed into place, the file's permissions kept), and writes to pages run one at a time (`PagesMu`, from the reads a write decides on to its commit: two writes at once, say an assistant's `append_to_page` and a ticked checkbox, both keep their change).
@@ -487,7 +487,7 @@ Every save of a page is a git commit, so each page has a history of versions, an
 - Git's own maintenance runs in the foreground and Zonewiki packs the repository itself, in the background: Packing the repository in `docs/spec/deployment.md`.
 - Git calls time out after `GitTimeout` (60s, `RunGit`): a hung git counts as failed (exit code 124).
 - A history git can't give (`LogError`: a failed `git log`, not a repository without a commit yet nor a wiki without one) is an error, never an empty history: a page's history, a version, a diff and Changes answer 500, the MCP tools `history` and `restore_page` a tool error, git's words in Zonewiki's log alone; Updates and a merge's name of the other author leave out what they would have read from it.
-  A write that keeps text not yet in git first (`keepPending`, `keepPendingPages`, another user's draft) is refused, nothing changed, where `git status` can't say which files hold such text: its commit would take that text as the writer's.
+  A write that keeps text not yet in git first (`keepPending`, `KeepPendingPages`, another user's draft) is refused, nothing changed, where `git status` can't say which files hold such text: its commit would take that text as the writer's.
 
 ### How a page write is made
 
@@ -503,23 +503,23 @@ An upload's store (`saveUpload`, `upload_file`), a list made by an assistant (`c
 The lock order is `PagesMu`, then the task files' lock (`TaskFiles.Lock`), then `CommitMu`.
 Task reads don't take the task files' lock: they wait only while a write replaces its files (`TaskFiles.Hold` … `Release`, Storage in `docs/spec/tasks.md`), so code that writes a task file itself calls `TaskFiles.Hold()` first (or writes it with `TaskFiles.WriteHeld`), and a section under `TaskFiles.Lock` calls only the store's `…Locked` readers.
 
-Pages made or replaced in one commit are one operation, `writePagesOp`: a list of pages, each new or there already, the commit's message, and what to call them in the commit of text kept first.
+Pages made or replaced in one commit are one operation, `WritePagesOp`: a list of pages, each new or there already, the commit's message, and what to call them in the commit of text kept first.
 A new page must have a path (`SafePath()`), be the asker's to write (`CanWrite`) and not be there yet;
-one there already must be the asker's to write (`writablePage`), and what it held not yet in git is committed first (`keepPendingPages`, "Save <what>", a commit per author).
+one there already must be the asker's to write (`WritablePage`), and what it held not yet in git is committed first (`KeepPendingPages`, "Save <what>", a commit per author).
 `CheckRoom` asks for the new pages' text (a replacement adds nothing), and what is written new is counted (`added`).
 One page that isn't the asker's or isn't as it was said to be (a new one there already, one there already missing, a page named twice), or a wiki without room, refuses the whole write: nothing is written or committed, not even the text kept first.
 `CreatePageOp` (a new page in the browser, `write_page`) is a call of it with one new page, `ReplacePagesOp` (`replace_in_pages`) with pages all there already, so the rules of making a page are written once.
 
 A markdown import (`ImportOp`) writes the converter's plan (`mdimport.Plan`) into a folder that isn't there yet: its files into the place's uploads, then its pages, the folder's index and a line on the place's home page (`index`, `spaces/~/<user>/index`, `spaces/<group>/index`) that links the index, in one commit, "Import 214 pages and 87 files from my-vault".
-The pages go through `writePagesOp`, new, with the home there already (its text not yet in git kept first, "Save index"), and the files' paths in its commit (`pagesWrite.also`); a home not there yet is made first in its own commit, as a visit makes it, so the import's undo never deletes a home.
+The pages go through `WritePagesOp`, new, with the home there already (its text not yet in git kept first, "Save index"), and the files' paths in its commit (`PagesWrite.also`); a home not there yet is made first in its own commit, as a visit makes it, so the import's undo never deletes a home.
 Who may: anyone who may write pages in the folder (`checkImportFolder`: the shared wiki, their private folder, a group's they are in; not a place's own folder; a viewer or visitor nowhere) and upload to its place (`UploadPlace`); another user's folder answers as missing, a folder that is there is refused, so nothing clashes.
 Under the uploads' lock (`uploadMu`, after the task files' lock, before `CommitMu`) each file's name is checked again: one taken since the plan was made refuses the import, as the pages' links name it (an upload is never overwritten nor an imported file renamed).
-It is refused whole, with nothing written, for a page outside the folder, a name that is no upload's or is given twice, a source that is no file, or a wiki without room for the files and the pages together (`CheckRoom`); files written for pages `writePagesOp` then refuses are removed again.
+It is refused whole, with nothing written, for a page outside the folder, a name that is no upload's or is given twice, a source that is no file, or a wiki without room for the files and the pages together (`CheckRoom`); files written for pages `WritePagesOp` then refuses are removed again.
 Undo takes the import back whole, as a change of pages and uploads: the pages and files go, the home loses its line.
 The converter's callbacks come from `importOptions` (the folder checked as for the import; a file's name free in the place's uploads and not given twice in one import, `freeImportName`; its link `uploadURL`).
 
 A page is written with `WriteText` (UTF-8, through `atomicfile.Write`: a link written through, a new file 0666 less the umask), after `SafePath()` and `os.MkdirAll` for its folder.
-`GitCommit` returns an error, which the write returns (`NotCommitted`); links a move couldn't re-point are no failure (`linksLeft`: logged, and the MCP tools say so).
+`GitCommit` returns an error, which the write returns (`NotCommitted`); links a move couldn't re-point are no failure (`LinksLeft`: logged, and the MCP tools say so).
 
 ### A page's history (`/history`)
 

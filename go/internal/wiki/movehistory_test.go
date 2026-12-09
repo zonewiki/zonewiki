@@ -214,7 +214,7 @@ func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
 	alice := access.AsUser("alice")
 	seen := commitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
 	wk.SetWatch(alice, "spaces/dev/p", true)
-	wk.changeWatches("alice", func(w *Watched) bool {
+	wk.ChangeWatches("alice", func(w *Watched) bool {
 		if w.Seen == nil {
 			w.Seen = map[string]SeenAt{}
 		}

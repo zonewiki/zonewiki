@@ -18,7 +18,7 @@ const (
 	msgPageAlreadyVersion   message = "%s already reads as version %s."
 )
 
-// Writing pages (writePagesOp).
+// Writing pages (WritePagesOp).
 const (
 	msgPageExists     message = "A page named %q already exists"
 	msgPageNamedTwice message = "“%s” is named twice"
@@ -201,7 +201,7 @@ const (
 	msgPlaceWhoNobody = access.MsgPlaceWhoNobody
 )
 
-// Moving pages to another space, asked first (moveQuestion): what moves
+// Moving pages to another space, asked first (MoveQuestion): what moves
 // (one page: tasklogic.MsgQuoted; several), then the question with it: who no longer
 // sees it and the space it leaves, who sees it for the first time, the space it goes to by its
 // title and its list (SpaceWords), who sees it now, and that its versions

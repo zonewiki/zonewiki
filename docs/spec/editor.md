@@ -293,7 +293,7 @@ A folder's move, a note's Move to wiki and Append to page (links to the note, at
   Images are never touched.
 - Links inside fenced code and inline code are left alone (`mdtext.MaskCode`).
 - A page or a task file that can't be read or written keeps its links, and doesn't stop the others: the rename is done and committed all the same
-  (`linksLeft`, `linkErrors`; the browser goes on to the new page, Zonewiki's log names the file and why).
+  (`LinksLeft`, `linkErrors`; the browser goes on to the new page, Zonewiki's log names the file and why).
   The mover is told only of such a file in a place they see (the MCP tools add a note that names no file; `check_links` finds what is left), never of one in a place they don't, where being told would say that a page or a task there linked.
 - **Moved pages keep their own links.** A page that moves into another folder (a rename into a folder, a folder move, a note promoted into a folder) has its relative links re-based,
   through `rewriteMovedLinks()` (`RebaseLinks()` per page): each still reaches the same page or file from where the page is now,
@@ -631,7 +631,7 @@ The user's next `/edit` of the page (a section editor redirects to the whole pag
 with Reload theirs (the left text set aside into git),
 Keep mine (the left text over the page) and Merge by hand (the left text merged with the page from its base, with markers; also after a restart, as the base is in the file).
 Any save of the page by the user takes the kept text away (as does a page that holds it already);
-after 30 days it goes by itself (`DraftLeft`, and `cleanLeftDrafts` at start).
+after 30 days it goes by itself (`DraftLeft`, and `CleanLeftDrafts` at start).
 
 ### Another user's draft
 

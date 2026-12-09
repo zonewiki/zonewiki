@@ -38,7 +38,7 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 
 // Whether a path is in a user's or a group's folder: its first name spaces
 // and its second's first letter, as spelled (who folds case or cleans the
-// path does so first). IsQuicknote and noteTaskCommit ask for a user's
+// path does so first). IsQuicknote and NoteTaskCommit ask for a user's
 // folder, NotYours and NotYoursFolder for a group's, of the path in lower
 // case.
 func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
@@ -76,7 +76,7 @@ func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
 		if got := place.InSpaceFolder(c.p); got != c.groups {
 			t.Errorf("InSpaceFolder(%q): %v", c.p, got)
 		}
-		// noteTaskCommit's test of a user's task file.
+		// NoteTaskCommit's test of a user's task file.
 		for _, f := range []string{c.p, c.p + "/_tasks/tasks.json"} {
 			if got, want := place.InUserFolder(f) && strings.Contains(f, "/_tasks/"), strings.HasPrefix(f, "spaces/~/") && !strings.HasPrefix(f, "spaces/~//") && strings.Contains(f, "/_tasks/"); got != want {
 				t.Errorf("a user's task file %q: %v, want %v", f, got, want)

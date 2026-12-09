@@ -35,7 +35,7 @@ import (
 // the task without what is long, its description, comments and history;
 // taskRecord), the task file it is in (Path), its last activity (Edited),
 // and the SHA1 of its searchable text (Sum: semantic.SHA1Hex of
-// taskSearchText, what the semantic index knows its vector by). The whole
+// TaskSearchText, what the semantic index knows its vector by). The whole
 // task is read from its file when it is asked for (WholeTask). So a wiki's
 // closed tasks of years are a few hundred bytes each in memory. Only to
 // read: the records are kept and shared (TaskRecords).
@@ -47,28 +47,28 @@ type TaskRecord struct {
 // newTaskRecord: the record of the task t (only read here), which is in the
 // task file at path and owner's.
 func newTaskRecord(t *access.Task, path string, owner access.Owner) *TaskRecord {
-	return &TaskRecord{Task: taskRecord(t, owner), Path: path, Edited: same(LastActivity(t)), Sum: semantic.SHA1Hex(taskSearchText(t))}
+	return &TaskRecord{Task: taskRecord(t, owner), Path: path, Edited: SharedText(LastActivity(t)), Sum: semantic.SHA1Hex(TaskSearchText(t))}
 }
 
-// fullTask: the record's whole task, read from its file (a copy); nil when
+// FullTask: the record's whole task, read from its file (a copy); nil when
 // the file no longer holds it (the next TaskRecords makes it anew).
-func (r *TaskRecord) fullTask() *access.Task {
+func (r *TaskRecord) FullTask() *access.Task {
 	return taskfiles.TaskIn(r.Path, r.Task.ID, r.Task.Owner)
 }
 
-// WholeTask: fullTask, or the record when its file no longer holds it.
+// WholeTask: FullTask, or the record when its file no longer holds it.
 func (r *TaskRecord) WholeTask() *access.Task {
-	if t := r.fullTask(); t != nil {
+	if t := r.FullTask(); t != nil {
 		return t
 	}
 	return r.Task
 }
 
-// same: text as the one string every task with that text shares (a list's
+// SharedText: text as the one string every task with that text shares (a list's
 // name, a user's, a tag, a day): a record's short words are few and said
 // again and again, in tens of thousands of records. Of any type of text
 // (an owner too).
-func same[T ~string](text T) T {
+func SharedText[T ~string](text T) T {
 	var none T
 	if text == none {
 		return none
@@ -81,24 +81,24 @@ func same[T ~string](text T) T {
 // t is only read (it may be the store's own: taskfiles.Look).
 func taskRecord(t *access.Task, owner access.Owner) *access.Task {
 	r := *t
-	r.Owner = same(owner)
+	r.Owner = SharedText(owner)
 	r.Description, r.History, r.Comments, r.Extra = "", nil, nil, nil
-	r.List, r.Assignee, r.CreatedBy, r.Importance = same(t.List), same(t.Assignee), same(t.CreatedBy), same(t.Importance)
-	r.StartDate, r.DueDate, r.LastDone = same(t.StartDate), same(t.DueDate), same(t.LastDone)
+	r.List, r.Assignee, r.CreatedBy, r.Importance = SharedText(t.List), SharedText(t.Assignee), SharedText(t.CreatedBy), SharedText(t.Importance)
+	r.StartDate, r.DueDate, r.LastDone = SharedText(t.StartDate), SharedText(t.DueDate), SharedText(t.LastDone)
 	r.Followers = slices.Clone(t.Followers)
 	r.Tags = nil
 	for _, tag := range t.Tags {
-		r.Tags = append(r.Tags, same(tag))
+		r.Tags = append(r.Tags, SharedText(tag))
 	}
 	return &r
 }
 
-// taskSearchText: a task's searchable text: its title, description and
+// TaskSearchText: a task's searchable text: its title, description and
 // comments, its tags as "#tag" words (so a page's tag pill, /search?q=<tag>,
 // finds the tasks with that tag too, and the excerpt can show the match),
 // and its list's name (no tag: tag: doesn't match it), so a search for
 // "shop" finds what is on the shop list.
-func taskSearchText(t *access.Task) string {
+func TaskSearchText(t *access.Task) string {
 	var comments, tags []string
 	for _, c := range t.Comments {
 		comments = append(comments, c.Text)
@@ -110,11 +110,11 @@ func taskSearchText(t *access.Task) string {
 		strings.Join(comments, " ") + " " + strings.Join(tags, " ") + " " + t.List))
 }
 
-// tasksMtimes: every owner's tasks files' paths and mtimes, archives
+// TasksMtimes: every owner's tasks files' paths and mtimes, archives
 // included, and the spaces' files as read (spaceBook.key: which tasks
-// every reader of a page sees goes by the lists, tasksEveryReaderSees): a
+// every reader of a page sees goes by the lists, TasksEveryReaderSees): a
 // cache key.
-func (wk *Wiki) tasksMtimes() string {
+func (wk *Wiki) TasksMtimes() string {
 	var b strings.Builder
 	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
 		p := f.Path
@@ -145,7 +145,7 @@ type taskDocFile struct {
 }
 
 // TaskRecords: every task's record, every owner's (a reader keeps those its
-// user sees: CanSeeTask). Kept file by file, as of tasksMtimes: when a task
+// user sees: CanSeeTask). Kept file by file, as of TasksMtimes: when a task
 // file changes, that file's records are made anew (from what the store has
 // parsed, without a copy of the tasks: taskfiles.Look), and every other
 // file's stay, unread. An archive's records are also kept in Zonewiki's
@@ -158,7 +158,7 @@ type taskDocFile struct {
 // lock (TaskRecs.Mu), taken under search's TaskDocs.Mu, TaskFiles' lock and
 // seenWrite; it reads the files without the store's lock.
 func (wk *Wiki) TaskRecords() []*TaskRecord {
-	key := wk.tasksMtimes()
+	key := wk.TasksMtimes()
 	wk.TaskRecs.Mu.Lock()
 	defer wk.TaskRecs.Mu.Unlock()
 	if wk.TaskRecs.Done && wk.TaskRecs.key == key {
@@ -316,7 +316,7 @@ func (wk *Wiki) archiveDocs(path string, owner access.Owner, stamp string) ([]*T
 		if d.Task.ID == "" {
 			return nil, false
 		}
-		docs[i] = &TaskRecord{Task: taskRecord(&d.Task, owner), Path: path, Edited: same(d.Edited), Sum: d.Sum}
+		docs[i] = &TaskRecord{Task: taskRecord(&d.Task, owner), Path: path, Edited: SharedText(d.Edited), Sum: d.Sum}
 	}
 	return docs, true
 }

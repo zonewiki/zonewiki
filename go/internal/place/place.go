@@ -419,7 +419,7 @@ func (p Place) Lists(q Place) bool {
 // SamePeople: what moves from p to q stays with the same people by the
 // places alone: one place, or two private spaces of one user (their
 // personal space among them), which their user alone sees. Such a move
-// asks nothing, as one inside a space doesn't (moveQuestion).
+// asks nothing, as one inside a space doesn't (MoveQuestion).
 func (p Place) SamePeople(q Place) bool {
 	return p == q || p.Kind == OfUser && q.Kind == OfUser && p.Name == q.Name
 }

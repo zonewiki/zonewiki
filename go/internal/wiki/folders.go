@@ -76,7 +76,7 @@ func (wk *Wiki) folderPage(p PageFile) (FolderPage, bool) {
 	if err != nil {
 		return FolderPage{}, false
 	}
-	e := wk.pageMetaEntryOf(p.Path, p.Slug)
+	e := wk.PageMetaEntryOf(p.Path, p.Slug)
 	return FolderPage{Slug: p.Slug, Title: e.Title, Summary: wk.folderSummary(p, e), Edited: st.ModTime()}, true
 }
 

@@ -161,7 +161,7 @@ func TestImportOpIntoAPlace(t *testing.T) {
 
 // An import refused leaves the wiki and git as they were: no page, no
 // file (nor the uploads' folder made for them), no commit; files written
-// for pages that writePagesOp then refuses are removed again.
+// for pages that WritePagesOp then refuses are removed again.
 func TestImportOpIsRefusedWhole(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
@@ -210,7 +210,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		{"a source that isn't there", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Files[1].Src = "My Vault/gone.pdf" }), false, refusal.RefusedInvalid},
 		{"a page outside the folder", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "elsewhere" }), false, refusal.RefusedInvalid},
 		{"an index outside the folder", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Index.Slug = "fresh-index" }), false, refusal.RefusedInvalid},
-		// Refused by writePagesOp after the files are written: they go again.
+		// Refused by WritePagesOp after the files are written: they go again.
 		{"a page in a hidden folder", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "fresh/_x/notes" }), false, refusal.RefusedInvalid},
 		{"a page named twice", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "fresh/garden" }), false, refusal.RefusedInvalid},
 	} {
@@ -333,8 +333,8 @@ func TestWithLine(t *testing.T) {
 		"# Home\n\n- a\n":     "# Home\n\n- a\n- L\n",
 		"# Home\n\n- a\n\n\n": "# Home\n\n- a\n\n\n- L\n",
 	} {
-		if got := withLine(text, "- L"); got != want {
-			t.Errorf("withLine(%q) = %q, want %q", text, got, want)
+		if got := WithLineAdded(text, "- L"); got != want {
+			t.Errorf("WithLineAdded(%q) = %q, want %q", text, got, want)
 		}
 	}
 	if got := importLine("a/my-vault", "a/my-vault/index", "My [Vault] | x\n"); got != "- [[a/my-vault/index|My Vault  x]]" {

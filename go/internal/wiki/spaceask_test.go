@@ -78,8 +78,8 @@ func TestAnAskWritesNoWatchFileThatCantBeRead(t *testing.T) {
 	t.Parallel()
 	wk, _ := askWiki(t)
 	writeSpace(t, wk, "garden", "members = alice:owns, bob:owns\nlisted = yes\n")
-	broken := filepath.Join(wk.watchDir(), "alice.json")
-	if err := os.MkdirAll(wk.watchDir(), 0o700); err != nil {
+	broken := filepath.Join(wk.WatchDir(), "alice.json")
+	if err := os.MkdirAll(wk.WatchDir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(broken, []byte("{not json"), 0o600); err != nil {
@@ -101,8 +101,8 @@ func TestAnAskWritesNoWatchFileThatCantBeRead(t *testing.T) {
 func TestNoWriteGoesOverAWatchFileThatCantBeRead(t *testing.T) {
 	t.Parallel()
 	wk, _ := askWiki(t)
-	broken := filepath.Join(wk.watchDir(), "alice.json")
-	if err := os.MkdirAll(wk.watchDir(), 0o700); err != nil {
+	broken := filepath.Join(wk.WatchDir(), "alice.json")
+	if err := os.MkdirAll(wk.WatchDir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(broken, []byte("{not json"), 0o600); err != nil {
@@ -121,8 +121,8 @@ func TestNoWriteGoesOverAWatchFileThatCantBeRead(t *testing.T) {
 func TestAWatchFileRepairedIsReadAgain(t *testing.T) {
 	t.Parallel()
 	wk, _ := askWiki(t)
-	path := filepath.Join(wk.watchDir(), "alice.json")
-	if err := os.MkdirAll(wk.watchDir(), 0o700); err != nil {
+	path := filepath.Join(wk.WatchDir(), "alice.json")
+	if err := os.MkdirAll(wk.WatchDir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
@@ -144,8 +144,8 @@ func TestAWatchFileNotLoadedIsNotWrittenOver(t *testing.T) {
 	t.Parallel()
 	wk, _ := askWiki(t)
 	wk.WatchesOf("alice") // the files are loaded, alice's isn't there yet
-	path := filepath.Join(wk.watchDir(), "alice.json")
-	if err := os.MkdirAll(wk.watchDir(), 0o700); err != nil {
+	path := filepath.Join(wk.WatchDir(), "alice.json")
+	if err := os.MkdirAll(wk.WatchDir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte(`{"watch": {"notes": 1}}`), 0o600); err != nil {

@@ -30,7 +30,7 @@ func headCommit(t *testing.T, wk *Wiki) (string, []string) {
 	return lines[0], files
 }
 
-// writePagesOp writes new pages and pages there already in one commit,
+// WritePagesOp writes new pages and pages there already in one commit,
 // a user's private one among them; what a page there already held that
 // was never in git is committed first, by its own commit, and the new
 // pages' bytes are counted in the wiki's usage.
@@ -43,15 +43,15 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	freshUsage(t, wk)
 	before := wk.UsedBytes(false)
 
-	kept, err := wk.writePagesOp(access.AsUser("alice"), pagesWrite{
-		pages: []pageWrite{
-			{slug: "a", text: "# A\n\nnew a\n"},
-			{slug: "new", text: "# New\n", isNew: true},
-			{slug: "b", text: "# B\n\nnew b\n"},
-			{slug: "spaces/~/alice/deep/mine", text: "# Mine\n", isNew: true},
+	kept, err := wk.WritePagesOp(access.AsUser("alice"), PagesWrite{
+		Pages: []PageWrite{
+			{Slug: "a", Text: "# A\n\nnew a\n"},
+			{Slug: "new", Text: "# New\n", IsNew: true},
+			{Slug: "b", Text: "# B\n\nnew b\n"},
+			{Slug: "spaces/~/alice/deep/mine", Text: "# Mine\n", IsNew: true},
 		},
-		message: "Import pages (MCP)",
-		what:    "pages before the import",
+		Message: "Import pages (MCP)",
+		What:    "pages before the import",
 	})
 	if err != nil || kept != 1 {
 		t.Fatalf("kept %d, %v", kept, err)
@@ -89,21 +89,21 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	commitPage(t, wk, "spaces/~/bob/b.md", "bob", "Update b")
 	writePageSaying(t, wk, "a.md", "typed, not saved")
 	head := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
-	ok := []pageWrite{{slug: "a", text: "# A\n\nnew\n"}, {slug: "fresh", text: "# Fresh\n", isNew: true}}
+	ok := []PageWrite{{Slug: "a", Text: "# A\n\nnew\n"}, {Slug: "fresh", Text: "# Fresh\n", IsNew: true}}
 	for _, c := range []struct {
 		name string
-		bad  pageWrite
+		bad  PageWrite
 		kind Refusal
 	}{
-		{"a new page that is there", pageWrite{slug: "a", text: "x", isNew: true}, refusal.RefusedExists},
-		{"a page that isn't there", pageWrite{slug: "missing", text: "x"}, refusal.RefusedNotFound},
-		{"another user's private page", pageWrite{slug: "spaces/~/bob/b", text: "x"}, refusal.RefusedNotFound},
-		{"a new page in another user's folder", pageWrite{slug: "spaces/~/bob/c", text: "x", isNew: true}, refusal.RefusedNotFound},
-		{"a new page in a hidden folder", pageWrite{slug: "_assets/c", text: "x", isNew: true}, refusal.RefusedInvalid},
-		{"a page named twice", pageWrite{slug: "fresh", text: "again", isNew: true}, refusal.RefusedInvalid},
+		{"a new page that is there", PageWrite{Slug: "a", Text: "x", IsNew: true}, refusal.RefusedExists},
+		{"a page that isn't there", PageWrite{Slug: "missing", Text: "x"}, refusal.RefusedNotFound},
+		{"another user's private page", PageWrite{Slug: "spaces/~/bob/b", Text: "x"}, refusal.RefusedNotFound},
+		{"a new page in another user's folder", PageWrite{Slug: "spaces/~/bob/c", Text: "x", IsNew: true}, refusal.RefusedNotFound},
+		{"a new page in a hidden folder", PageWrite{Slug: "_assets/c", Text: "x", IsNew: true}, refusal.RefusedInvalid},
+		{"a page named twice", PageWrite{Slug: "fresh", Text: "again", IsNew: true}, refusal.RefusedInvalid},
 	} {
 		pages := append(slices.Clone(ok), c.bad)
-		_, err := wk.writePagesOp(access.AsUser("alice"), pagesWrite{pages: pages, message: "Write", what: "pages"})
+		_, err := wk.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: pages, Message: "Write", What: "pages"})
 		if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
@@ -119,7 +119,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	s := *wk.Settings()
 	s.StorageMax = wk.UsedBytes(true) + 5
 	wk.Current.Store(&s)
-	_, err := wk.writePagesOp(access.AsUser("alice"), pagesWrite{pages: ok, message: "Write", what: "pages"})
+	_, err := wk.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: ok, Message: "Write", What: "pages"})
 	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {
 		t.Errorf("no room: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		t.Error("no room: written")
 	}
 	// Replacing a page's text adds nothing new: it is never refused for room.
-	if kept, err := wk.writePagesOp(access.AsUser("alice"), pagesWrite{pages: ok[:1], message: "Write", what: "pages"}); err != nil || kept != 1 {
+	if kept, err := wk.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: ok[:1], Message: "Write", What: "pages"}); err != nil || kept != 1 {
 		t.Errorf("a replacement in a full wiki: kept %d, %v", kept, err)
 	}
 }

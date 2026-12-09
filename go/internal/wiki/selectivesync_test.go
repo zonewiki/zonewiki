@@ -144,7 +144,7 @@ func TestAnEmptyWatchFileIsWrittenOver(t *testing.T) {
 	for _, text := range []string{"", " ", "{"} {
 		wk := testWiki(t, map[string]string{"roadmap": "# Roadmap\n"})
 		withUsers(t, wk, "alice")
-		path := wk.watchPath("alice")
+		path := wk.WatchPath("alice")
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil || os.WriteFile(path, []byte(text), 0o600) != nil {
 			t.Fatal(err)
 		}
@@ -189,7 +189,7 @@ func TestTheMovesPagesAreWrittenDurably(t *testing.T) {
 // new keys while the commit isn't made yet. (Review 1 of 6b5f3e14.)
 func TestTheMoveSyncsBeforeItsLinksCommit(t *testing.T) {
 	wk := oldLayoutWiki(t)
-	watch := wk.watchPath("alice")
+	watch := wk.WatchPath("alice")
 	var m *spacesMove
 	before := false
 	selectiveSyncs(t, func(path string) {

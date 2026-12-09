@@ -44,7 +44,7 @@ func (wk *Wiki) SetMails(s *Settings, user string, on []string) {
 			kinds = append(kinds, k)
 		}
 	}
-	wk.changeWatches(user, func(w *Watched) bool {
+	wk.ChangeWatches(user, func(w *Watched) bool {
 		if slices.Equal(w.Mail, kinds) {
 			return false
 		}
@@ -122,8 +122,8 @@ func (wk *Wiki) tellComment(by string, t *access.Task, text string, named []stri
 	}
 	wk.TellMentioned(by, t, named, text)
 	var told []string
-	of := wk.toldOf(t)
-	for _, name := range slices.Concat([]string{of.Assignee, of.CreatedBy}, of.Followers, wk.listFollowers(t)) {
+	of := wk.TaskAsTold(t)
+	for _, name := range slices.Concat([]string{of.Assignee, of.CreatedBy}, of.Followers, wk.ListFollowers(t)) {
 		// (Who made it or has it may be none of its list's members by now: a
 		// list narrowed since. They don't see the task, so no mail tells them.)
 		if name == "" || name == by || slices.Contains(named, name) || slices.Contains(told, name) || !wk.mails(s, name, "comments") ||

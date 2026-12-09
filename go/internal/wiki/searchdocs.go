@@ -51,7 +51,7 @@ type SearchDoc struct {
 	// description, comments and history; taskRecord), which is what a search
 	// filters and sorts by and what a result shows, and the TaskRecord it is
 	// of (Tk: its file, its last activity, its text's sum). The whole task
-	// is read from its file when it is asked for (fullTask): for a hit's
+	// is read from its file when it is asked for (FullTask): for a hit's
 	// text, its tokens when it is indexed, an assistant's answer.
 	Task *access.Task
 	Tk   *TaskRecord // Task is Tk.Task
@@ -76,17 +76,17 @@ func (d *SearchDoc) TaskYear(wk *Wiki) string {
 	return wk.TaskFiles.PastYear(d.Task)
 }
 
-// fullTask: a task doc's whole task, read from its file (a copy); nil when
+// FullTask: a task doc's whole task, read from its file (a copy); nil when
 // the file no longer holds it (the next search makes its doc anew), or for
 // a page.
 func (d *SearchDoc) fullTask() *access.Task {
 	if d.Tk == nil || d.Task == nil {
 		return nil
 	}
-	return d.Tk.fullTask()
+	return d.Tk.FullTask()
 }
 
-// WholeTask: fullTask, or the record when its file no longer holds it.
+// WholeTask: FullTask, or the record when its file no longer holds it.
 func (d *SearchDoc) WholeTask() *access.Task {
 	if d.Tk == nil {
 		return d.Task
@@ -100,7 +100,7 @@ func (d *SearchDoc) TaskText() (string, bool) {
 	if t == nil {
 		return "", false
 	}
-	return taskSearchText(t), true
+	return TaskSearchText(t), true
 }
 
 // IsTask: the doc is a task's, not a page's or a section's.
@@ -367,14 +367,14 @@ func (c *TextCache) squashed(wk *Wiki, d *SearchDoc) string {
 // taskRefsAsTitles: the text of the page slug with each [[task:…]]
 // replaced by its task's title, what the reader sees there and what search
 // should match; only tasks everyone who finds the page sees
-// (tasksEveryReaderSees: a private page's owner's own, a page of the main
+// (TasksEveryReaderSees: a private page's owner's own, a page of the main
 // space or the wiki's guide the main space's while every reader is in it),
 // so the index can't carry a task's title to a reader that doesn't see it.
 // Not by way of another space: a connection of the owner's may be given
 // their private pages, or one space, and not the space of a task's list
 // (Asker.OnlySpaces), and the text is made once for all its readers, and
 // kept while the task files and the spaces' files are the same
-// (tasksMtimes), whoever joins or leaves a space meanwhile.
+// (TasksMtimes), whoever joins or leaves a space meanwhile.
 func (wk *Wiki) taskRefsAsTitles(slug, content string) string {
 	ms := tasksyntax.TaskRefRE.FindAllStringSubmatch(content, -1)
 	if ms == nil {
@@ -384,7 +384,7 @@ func (wk *Wiki) taskRefsAsTitles(slug, content string) string {
 	for i, m := range ms {
 		refs[i] = strings.ToLower(m[1])
 	}
-	tasks := wk.tasksEveryReaderSees(wk.PlaceOf(slug), refs)
+	tasks := wk.TasksEveryReaderSees(wk.PlaceOf(slug), refs)
 	return tasksyntax.TaskRefRE.ReplaceAllStringFunc(content, func(s string) string {
 		if t := tasks[strings.ToLower(tasksyntax.TaskRefRE.FindStringSubmatch(s)[1])]; t != nil {
 			return mdtext.PlainTaskTitle(t.Title)
@@ -539,7 +539,7 @@ func (wk *Wiki) PageSearchDocs(rq *Req) []*SearchDoc {
 }
 
 // freshDoc: a page's doc is still the one to search while the tasks are as
-// they were when it was made (tasksKey: tasksMtimes), for a page with
+// they were when it was made (tasksKey: TasksMtimes), for a page with
 // [[task:…]], and while its file wasn't read as another than it says.
 func freshDoc(tasksKey string) func(*SearchDoc, string) bool {
 	return func(d *SearchDoc, key string) bool { return !d.File.stale.Load() && (!d.TaskRefs || key == tasksKey) }
@@ -552,19 +552,19 @@ func freshChunks(tasksKey string) func([]*SearchDoc, string) bool {
 	return func(chunks []*SearchDoc, key string) bool { return fresh(chunks[0], key) }
 }
 
-// tasksKey: tasksMtimes as a search's page docs and their sections are held
+// tasksKey: TasksMtimes as a search's page docs and their sections are held
 // to it (freshDoc), asked once per request (rq nil: now), as the pages are
 // listed once (PageStats): the page index and the section index of one
 // search go by the same tasks, and the task files are looked at once for
 // both.
 func (rq *Req) tasksKey(wk *Wiki) string {
 	if rq == nil {
-		return wk.tasksMtimes()
+		return wk.TasksMtimes()
 	}
-	if rq.tasksTimes == "" {
-		rq.tasksTimes = wk.tasksMtimes()
+	if rq.TasksTimes == "" {
+		rq.TasksTimes = wk.TasksMtimes()
 	}
-	return rq.tasksTimes
+	return rq.TasksTimes
 }
 
 // TaskSearchDocs: every task as a BM25 document, the title weighted; every
@@ -607,7 +607,7 @@ func newTaskDoc(r *TaskRecord, key textsearch.DocKey) *SearchDoc {
 	title := mdtext.PlainTaskTitle(rec.Title)
 	var lowTags []string
 	for _, tag := range rec.Tags {
-		lowTags = append(lowTags, same(strings.ToLower(tag)))
+		lowTags = append(lowTags, SharedText(strings.ToLower(tag)))
 	}
 	// The record's own tags where they are lowercase already (most are).
 	if slices.Equal(lowTags, rec.Tags) {

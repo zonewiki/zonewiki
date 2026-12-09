@@ -297,7 +297,7 @@ func (wk *Wiki) taskDirs() []string {
 // hand-edited files in Zonewiki's format and give a shared task its list. The
 // mark says that a start did all of that, for a wiki with users or without
 // as it is now, and names the commit the task files were last Zonewiki's at
-// (it follows Zonewiki's own commits of them: noteTaskCommit); and git says
+// (it follows Zonewiki's own commits of them: NoteTaskCommit); and git says
 // that nothing else wrote a task file since: none differs from what is
 // committed (a file edited by hand, a write whose commit failed), and no
 // commit after the mark's touches one (a commit by hand, one pulled from
@@ -329,13 +329,13 @@ func (wk *Wiki) TasksChecked() bool {
 // (once for the commits of a burst).
 var TaskMarkDelay = 3 * time.Second
 
-// noteTaskCommit: Zonewiki made the commit sha of these files (as git names
+// NoteTaskCommit: Zonewiki made the commit sha of these files (as git names
 // them). When a task file is among them, the mark moves to that commit
 // soon, so that the next start still takes the task files for Zonewiki's own:
 // to Zonewiki's commit, not to wherever the repository is by then, so a commit
 // by someone else after it is still seen. A Zonewiki that stops before that
 // reads them all once at its next start.
-func (wk *Wiki) noteTaskCommit(changed []string, sha string) {
+func (wk *Wiki) NoteTaskCommit(changed []string, sha string) {
 	touches := false
 	for _, f := range changed {
 		touches = touches || f == taskfiles.DirName || strings.HasPrefix(f, taskfiles.DirName+"/") ||

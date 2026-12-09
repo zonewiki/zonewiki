@@ -21,10 +21,10 @@ import (
 	"zonewiki/internal/pagefiles"
 )
 
-// keep: the readBack to note something in, made when there is none.
-func (w *Watched) keep(wk *Wiki) *readBack {
+// keep: the MarkReadUndo to note something in, made when there is none.
+func (w *Watched) keep(wk *Wiki) *MarkReadUndo {
 	if w.Read == nil {
-		w.Read = &readBack{}
+		w.Read = &MarkReadUndo{}
 	}
 	if w.Read.Mentions == nil {
 		w.Read.Mentions = map[string]PageMention{}
@@ -40,7 +40,7 @@ func (w *Watched) keep(wk *Wiki) *readBack {
 // watch it, see it, and someone else changed it since the watch began and
 // since they last looked.
 func (w Watched) news(wk *Wiki, user access.Asker, slug string, c history.LastCommit) bool {
-	return w.newer(user, slug, c.At, c.Sha, wk.CommitAuthor(c.Author), c.Assistant) && wk.CanSee(user, slug)
+	return w.Newer(user, slug, c.At, c.Sha, wk.CommitAuthor(c.Author), c.Assistant) && wk.CanSee(user, slug)
 }
 
 // commitChangedBy: who made the commit c, as its reader name is told: the author,
@@ -162,7 +162,7 @@ func (w Watched) changesSince(wk *Wiki, user access.Asker, slug string) (n int, 
 			base = e.Sha
 			break
 		}
-		if ownChange(user, e.Author, e.Assistant) {
+		if OwnChange(user, e.Author, e.Assistant) {
 			continue
 		}
 		n++
@@ -191,7 +191,7 @@ func joinNames(names []string) string {
 // WatchNews: the watched pages with news for the request's user, by slug,
 // A–Z, each with its last commit; none in sharing mode (as Updates), for
 // who watches nothing, or while who changed the pages last isn't known
-// (lastCommitsNow).
+// (LastCommitsNow).
 func (wk *Wiki) WatchNews(rq *Req) map[string]history.LastCommit {
 	if rq.Sharing {
 		return nil
@@ -206,7 +206,7 @@ func (wk *Wiki) WatchNewsFor(user access.Asker, rq *Req) map[string]history.Last
 		return nil
 	}
 	w := wk.WatchesOf(user.Name)
-	if len(w.Watch) == 0 || !wk.Cfg.GitEnabled || !wk.lastCommitsNow(rq) {
+	if len(w.Watch) == 0 || !wk.Cfg.GitEnabled || !wk.LastCommitsNow(rq) {
 		return nil
 	}
 	return w.newsIn(wk, user)
@@ -223,7 +223,7 @@ func (wk *Wiki) FreshFor(user access.Asker, news map[string]history.LastCommit) 
 	return func(e LogEntry) bool {
 		for _, f := range e.Files {
 			slug, isPage := strings.CutSuffix(f, ".md")
-			if _, has := news[slug]; isPage && has && w.newer(user, slug, e.At, e.Sha, e.Author, e.Assistant) {
+			if _, has := news[slug]; isPage && has && w.Newer(user, slug, e.At, e.Sha, e.Author, e.Assistant) {
 				return true
 			}
 		}
@@ -237,7 +237,7 @@ func (w Watched) newsIn(wk *Wiki, user access.Asker) map[string]history.LastComm
 	out := map[string]history.LastCommit{}
 	wk.LastCommits.RLock()
 	defer wk.LastCommits.RUnlock()
-	if w.folders() {
+	if w.Folders() {
 		for name, c := range wk.LastCommits.Pages {
 			if slug, isPage := strings.CutSuffix(name, ".md"); isPage && w.news(wk, user, slug, c) {
 				out[slug] = c
@@ -256,23 +256,23 @@ func (w Watched) newsIn(wk *Wiki, user access.Asker) map[string]history.LastComm
 // WatchCount: how many watched pages have news for the request's user,
 // once a request.
 func (rq *Req) WatchCount(wk *Wiki) int {
-	if rq.watchNews == nil {
+	if rq.WatchNews == nil {
 		n := len(wk.WatchNews(rq))
-		rq.watchNews = &n
+		rq.WatchNews = &n
 	}
-	return *rq.watchNews
+	return *rq.WatchNews
 }
 
 // SetWatch: user watches the page or folder key from now on, or no longer
 // (on false). A page is seen as it is when its watch begins.
 func (wk *Wiki) SetWatch(user access.Asker, key string, on bool) {
 	var last history.LastCommit
-	if on && wk.Cfg.GitEnabled && !strings.HasSuffix(key, "/") && wk.lastCommitsNow(nil) {
+	if on && wk.Cfg.GitEnabled && !strings.HasSuffix(key, "/") && wk.LastCommitsNow(nil) {
 		wk.LastCommits.RLock()
 		last = wk.LastCommits.Pages[key+".md"]
 		wk.LastCommits.RUnlock()
 	}
-	wk.changeWatches(user.Name, func(w *Watched) bool {
+	wk.ChangeWatches(user.Name, func(w *Watched) bool {
 		_, has := w.Watch[key]
 		switch {
 		case on && !has:
@@ -298,8 +298,8 @@ func (wk *Wiki) LookedAt(rq *Req, slug string) {
 	if !ok {
 		return
 	}
-	rq.watchNews = nil
-	wk.changeWatches(rq.Who().Name, func(w *Watched) bool {
+	rq.WatchNews = nil
+	wk.ChangeWatches(rq.Who().Name, func(w *Watched) bool {
 		w.Seen[slug] = SeenAt{c.At, c.Sha}
 		return true
 	})
@@ -316,7 +316,7 @@ func (wk *Wiki) LastCommitIs(slug, sha string) bool {
 
 // ReadWatched: the news of the watched pages slugs is read by the
 // request's user, of all of them with none named (Mark read and Mark all
-// read on Updates). What they had seen of each before is kept (readBack),
+// read on Updates). What they had seen of each before is kept (MarkReadUndo),
 // for UnreadWatched.
 func (wk *Wiki) ReadWatched(rq *Req, slugs ...string) {
 	news := wk.WatchNews(rq)
@@ -332,8 +332,8 @@ func (wk *Wiki) ReadWatched(rq *Req, slugs ...string) {
 	if len(news) == 0 {
 		return
 	}
-	rq.watchNews = nil
-	wk.changeWatches(rq.Who().Name, func(w *Watched) bool {
+	rq.WatchNews = nil
+	wk.ChangeWatches(rq.Who().Name, func(w *Watched) bool {
 		back := w.keep(wk)
 		for slug, c := range news {
 			back.Seen[slug] = w.Seen[slug]
@@ -347,8 +347,8 @@ func (wk *Wiki) ReadWatched(rq *Req, slugs ...string) {
 // read without opening them have their news again: what they had seen of
 // each before is put back.
 func (wk *Wiki) UnreadWatched(rq *Req, slugs ...string) {
-	rq.watchNews = nil
-	wk.changeWatches(rq.Who().Name, func(w *Watched) bool {
+	rq.WatchNews = nil
+	wk.ChangeWatches(rq.Who().Name, func(w *Watched) bool {
 		if w.Read == nil {
 			return false
 		}
@@ -371,7 +371,7 @@ func (wk *Wiki) UnreadWatched(rq *Req, slugs ...string) {
 }
 
 // WatchKey: the watch a request names: its page (a page the user sees,
-// which is there) or its folder (one they may name: watchesFolder). ""
+// which is there) or its folder (one they may name: WatchesFolder). ""
 // for neither.
 func (wk *Wiki) WatchKey(user access.Asker, page, folder string) string {
 	if page = strings.TrimSuffix(strings.TrimSpace(page), ".md"); page != "" {
@@ -380,7 +380,7 @@ func (wk *Wiki) WatchKey(user access.Asker, page, folder string) string {
 		}
 		return ""
 	}
-	if folder = pagefiles.CleanFolder(folder); wk.watchesFolder(user, folder) {
+	if folder = pagefiles.CleanFolder(folder); wk.WatchesFolder(user, folder) {
 		return FolderKey(folder)
 	}
 	return ""

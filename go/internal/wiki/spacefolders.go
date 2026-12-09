@@ -43,22 +43,22 @@ func (wk *Wiki) moveFolderInto(user access.Asker, from, folder string, paths []s
 	}
 	if len(paths) > 0 {
 		keep := func() error {
-			_, err := wk.keepPendingPages(paths, from+"/")
+			_, err := wk.KeepPendingPages(paths, from+"/")
 			return err
 		}
-		if _, _, err := wk.moveFolder(user, from, folder, moved, keep); err != nil {
-			if _, linksOnly := err.(*linksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
+		if _, _, err := wk.MoveFolder(user, from, folder, moved, keep); err != nil {
+			if _, linksOnly := err.(*LinksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
 				return nil, err // nothing moved
 			}
 			uncommitted = err
-			oplog.Logf("%s: %s", doing, errDetail(err))
+			oplog.Logf("%s: %s", doing, ErrLogDetail(err))
 		}
 		wk.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
 	}
 	// What else is left goes with the folder (it stays in git), but for
 	// its task folder and its uploads (RemovePlaceFolder).
 	if err := wk.RemovePlaceFolder(user, from, left, true); err != nil {
-		uncommitted = errOr(uncommitted, err)
+		uncommitted = ErrOrElse(uncommitted, err)
 	}
 	return uncommitted, nil
 }
@@ -70,7 +70,7 @@ func (wk *Wiki) moveFolderInto(user access.Asker, from, folder string, paths []s
 // message given; what it deletes stays in git. Returns why nothing was
 // deleted (err), or that it was but isn't committed (uncommitted).
 func (wk *Wiki) deletePlaceFolder(user access.Asker, folder string, paths []string, message string, keepUploads bool) (uncommitted, err error) {
-	if _, err := wk.keepPendingPages(paths, folder+"/"); err != nil {
+	if _, err := wk.KeepPendingPages(paths, folder+"/"); err != nil {
 		return nil, err
 	}
 	if err := wk.RemovePlaceFolder(user, folder, message, keepUploads); err != nil {

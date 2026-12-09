@@ -85,7 +85,7 @@ func (wk *Wiki) mentionsBefore(by string, changed []string, parent string) (page
 		}
 		// A read that fails, for whatever reason, counts as nothing before (as on main).
 		if r := wk.RunGit("--literal-pathspecs", "show", parent+":"+rel); r.Code == 0 {
-			for _, name := range namesIn(r.Stdout, s.CanBeTold) {
+			for _, name := range MentionedNames(r.Stdout, s.CanBeTold) {
 				if !slices.Contains(before, name) {
 					before = append(before, name)
 				}
@@ -107,11 +107,11 @@ func (wk *Wiki) tellMentions(by, sha string, pages map[string]string, before []s
 		if !ok {
 			continue // the page went with this commit
 		}
-		for _, name := range namesIn(text, s.CanBeTold) {
+		for _, name := range MentionedNames(text, s.CanBeTold) {
 			if name == by || slices.Contains(before, name) || !wk.CanSee(access.AsUser(name), slug) {
 				continue
 			}
-			wk.changeWatches(name, func(w *Watched) bool {
+			wk.ChangeWatches(name, func(w *Watched) bool {
 				if w.Mentions == nil {
 					w.Mentions = map[string]PageMention{}
 				}
@@ -255,7 +255,7 @@ func (wk *Wiki) readMention(user, slug string) {
 	if _, has := wk.WatchesOf(user).Mentions[slug]; !has {
 		return
 	}
-	wk.changeWatches(user, func(w *Watched) bool {
+	wk.ChangeWatches(user, func(w *Watched) bool {
 		if _, has := w.Mentions[slug]; !has {
 			return false
 		}
@@ -266,12 +266,12 @@ func (wk *Wiki) readMention(user, slug string) {
 
 // MarkMentionsRead: user's mentions on the pages slugs are read, all of
 // theirs with none named, without the pages opened (Mark read and Mark all
-// read on Updates). They are kept (readBack), for UnreadMentions.
+// read on Updates). They are kept (MarkReadUndo), for UnreadMentions.
 func (wk *Wiki) MarkMentionsRead(user string, slugs ...string) {
 	if len(wk.WatchesOf(user).Mentions) == 0 {
 		return
 	}
-	wk.changeWatches(user, func(w *Watched) bool {
+	wk.ChangeWatches(user, func(w *Watched) bool {
 		if len(slugs) == 0 {
 			slugs = tasksyntax.SortedKeys(w.Mentions)
 		}
@@ -291,7 +291,7 @@ func (wk *Wiki) MarkMentionsRead(user string, slugs ...string) {
 // without opening the pages are unread again; not one whose page has
 // named them anew since.
 func (wk *Wiki) UnreadMentions(user string, slugs ...string) {
-	wk.changeWatches(user, func(w *Watched) bool {
+	wk.ChangeWatches(user, func(w *Watched) bool {
 		if w.Read == nil {
 			return false
 		}

@@ -301,7 +301,7 @@ func (wk *Wiki) applyList(user access.Asker, t *access.Task, data JSONObj, fresh
 		// where from: who sees it now may not see the space it left.
 		wk.LogEvent(t, user.Name, "moved", "", "")
 	}
-	if err := wk.mayCarryTaskFiles(t, owner, name); err != nil {
+	if err := wk.MayCarryTaskFiles(t, owner, name); err != nil {
 		return err
 	}
 	t.List, t.Owner = name, owner
@@ -465,11 +465,11 @@ func (wk *Wiki) FollowedBy(t *access.Task, name string) bool {
 	return slices.Contains(t.Followers, name) && wk.followerTold(wk.Settings(), t, name)
 }
 
-// toldOf: the task as its mail reads who has it and who follows it
+// TaskAsTold: the task as its mail reads who has it and who follows it
 // (tellComment): an assignee for whom it counts as no one's is no one, and
 // only the followers who are told (followersTold). The news asks the same
 // of its reader alone (toldRoles).
-func (wk *Wiki) toldOf(t *access.Task) *access.Task {
+func (wk *Wiki) TaskAsTold(t *access.Task) *access.Task {
 	if t.Private() || wk.Settings().Users == nil {
 		return t
 	}
@@ -482,7 +482,7 @@ func (wk *Wiki) toldOf(t *access.Task) *access.Task {
 }
 
 // toldRoles: whether the user of that name is told of the shared task t
-// as who has it and as who made it or follows it: toldOf's answer for one
+// as who has it and as who made it or follows it: TaskAsTold's answer for one
 // name, asked only where the name is on the task, under one load of the
 // settings (NewsAll reads every open task).
 func (wk *Wiki) toldRoles(t *access.Task, name string) (has, made bool) {

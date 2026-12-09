@@ -528,7 +528,7 @@ Where it'd otherwise take grep_wiki plus an edit_page per page, or `sed` on the 
 **By default a dry run**: nothing is written, and the result lists each changed line as `  <line>: - old` / `  <line>: + new` under its page (the first `limit` lines, cut as grep_wiki cuts them), so the model (or the user) checks it before calling again with `dry_run=false`.
 A write changing more than `max_pages` pages (at most 1000) is refused, with nothing written; the dry run says so beforehand.
 
-A write first commits the pages' uncommitted changes as `Save pages before replacing "<find>"` (`keepPendingPages`; one commit per user who auto-saved them, Zonewiki for the rest), then commits `Replace "<find>"`, and names the pages changed and any wikilinks the replacement made that lead nowhere.
+A write first commits the pages' uncommitted changes as `Save pages before replacing "<find>"` (`KeepPendingPages`; one commit per user who auto-saved them, Zonewiki for the rest), then commits `Replace "<find>"`, and names the pages changed and any wikilinks the replacement made that lead nowhere.
 The commits name no page and no count: the pages may be the writer's private ones beside shared ones, and the history shows everyone else the pages of a commit they see, so a count would tell of the others.
 
 **A regex can't hang the server**: RE2 matches in time linear in the text (it never backtracks), so even `(a+)+$` runs in the server, without the process and timeout the Python Zonewiki needed (whose regexes had lookarounds, at the price of a pattern backtracking for hours).
@@ -551,7 +551,7 @@ A yes to one name is none to another, and one to a question that changed since (
 The tool's definition says only "confirm"; the format is in the refusal, which has the bytes.
 To whoever doesn't write in both it is refused as a move to a place that isn't there, or of a page that isn't.
 
-**A folder** moves too (`renameFolder`, `moveFolder`): `slug` with a trailing slash (`tickets/`), or without one when no page has that name but pages are below it (`folderArg`; a page of the folder's name wins).
+**A folder** moves too (`renameFolder`, `MoveFolder`): `slug` with a trailing slash (`tickets/`), or without one when no page has that name but pages are below it (`folderArg`; a page of the folder's name wins).
 
 - Every page in it and its subfolders moves to `new_slug` + the rest of its slug, links to each following as for one page, all in one commit `Move <folder>/ to <new>/` (and Zonewiki's `Re-point links to <new>/` for the links elsewhere, or that the user doesn't write), after the pages' uncommitted changes are committed as `Save <folder>/`.
 - Refused, before anything moves: a target page that exists (all named), a folder into itself (`tickets` → `tickets/old`), a target in a `_`/`.` folder.

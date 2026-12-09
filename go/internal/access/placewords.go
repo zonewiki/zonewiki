@@ -63,7 +63,7 @@ func (ac *Access) PlaceWho(p place.Place) said.Said {
 	return MsgPlaceWhoNobody.With()
 }
 
-// SpaceWords: a space as a move's question names it (moveQuestion) and
+// SpaceWords: a space as a move's question names it (MoveQuestion) and
 // Share… offers it: its title (a made space's own, else its name; the main
 // space's where its file sets one, else "the main space"; someone's
 // personal space; a private space's title (privateTitle); the wiki's guide, whose fixed list is said as who reads

@@ -152,7 +152,7 @@ func (wk *Wiki) watchesName(name string) bool {
 		key = strings.Trim(key, "/")
 		return len(key) >= len(folder) && strings.EqualFold(key[:len(folder)], folder) && (len(key) == len(folder) || key[len(folder)] == '/')
 	}
-	entries, err := os.ReadDir(wk.watchDir())
+	entries, err := os.ReadDir(wk.WatchDir())
 	if err != nil {
 		return !errors.Is(err, os.ErrNotExist)
 	}
@@ -160,7 +160,7 @@ func (wk *Wiki) watchesName(name string) bool {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(wk.watchDir(), e.Name()))
+		raw, err := os.ReadFile(filepath.Join(wk.WatchDir(), e.Name()))
 		var w Watched
 		if err != nil || json.Unmarshal(raw, &w) != nil {
 			return true
@@ -324,13 +324,13 @@ func (wk *Wiki) MakeGroupHomeOp(user access.Asker, group string) error {
 		file = wk.SafePath(slug)
 	}
 	if file == "" {
-		return wk.notWritable(user, slug, msgNoPage.With(slug))
+		return wk.RefuseNotWritable(user, slug, msgNoPage.With(slug))
 	}
 	if pagefiles.Exists(file) {
 		return nil
 	}
 	text := wk.SpaceHomeText(group)
-	if err := wk.writeFile(user, file, &text, nil); err != nil {
+	if err := wk.WriteFile(user, file, &text, nil); err != nil {
 		return err
 	}
 	wk.Added(int64(len(text)))
@@ -373,7 +373,7 @@ func (wk *Wiki) spaceToManage(user access.Asker, name string) (Space, Place, err
 		switch s := wk.Settings(); {
 		case !there || s.Users[user.Name] == nil:
 		case sp.Ended && (wk.Sees(p, user) || s.IsAdmin(user.Name)):
-			return Space{}, Place{}, errOr(madePrivateRefused(sp), refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndedClosed, sp.Title))
+			return Space{}, Place{}, ErrOrElse(madePrivateRefused(sp), refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndedClosed, sp.Title))
 		case wk.Sees(p, user):
 			return Space{}, Place{}, refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceOwnersOnly, sp.Title)
 		}
@@ -534,7 +534,7 @@ func (wk *Wiki) membersAsked(was Space, now []SpaceEntry) *AskError {
 	if ask == nil {
 		return nil
 	}
-	return &AskError{said: *ask, facts: fmt.Sprintf("members of %q\nwas %q\nnow %q\n", was.Name, SpaceEntriesText(was.Entries), SpaceEntriesText(now)) + facts}
+	return &AskError{said: *ask, Facts: fmt.Sprintf("members of %q\nwas %q\nnow %q\n", was.Name, SpaceEntriesText(was.Entries), SpaceEntriesText(now)) + facts}
 }
 
 // SpaceTitleOp gives the space name the title (its name where empty), for
@@ -598,7 +598,7 @@ func (wk *Wiki) SpaceListedOp(user access.Asker, name string, listed bool) error
 		}
 		line.Listed = &listed
 	})
-	return errOr(refused, err)
+	return ErrOrElse(refused, err)
 }
 
 // SpaceArchiveOp archives the space name (archived) or brings it back,
@@ -628,7 +628,7 @@ func (wk *Wiki) SpaceArchiveOp(user access.Asker, name string, archived bool) er
 		}
 		line.Archived = &archived
 	})
-	return errOr(refused, err)
+	return ErrOrElse(refused, err)
 }
 
 // editSpaceMembers changes the member list of the space name as change
@@ -657,7 +657,7 @@ func (wk *Wiki) editSpaceMembers(by, name string, change func(was Space) ([]Spac
 		f.Set("", "members", strings.Join(words, ", "))
 		line.Diff(was, entries)
 	})
-	return errOr(refused, err)
+	return ErrOrElse(refused, err)
 }
 
 // LeaveSpaceOp takes user's own entry out of the space name's list, for
@@ -822,7 +822,7 @@ func (wk *Wiki) endAsked(end spaceEnd, to string) *AskError {
 	if end.pages == SpacePagesMove {
 		who = end.to
 	}
-	return &AskError{said: wk.endAsk(end), facts: fmt.Sprintf("end %q\nchoice %q\npaths %q\nseers %q",
+	return &AskError{said: wk.endAsk(end), Facts: fmt.Sprintf("end %q\nchoice %q\npaths %q\nseers %q",
 		end.name, EndSpaceChoice(end.pages, to, end.folder), end.paths, wk.PlaceSeers(who))}
 }
 
@@ -892,7 +892,7 @@ func (wk *Wiki) spaceTasks(sp Space, sees bool) (access.OwnerHeld, error) {
 // there, and without a folder: none is made up from the space's name,
 // which the people of the space they go to, who may never have been in
 // it, would read; and where the uploads its pages show can't go along
-// (uploadsRefused), before the end's question, as a move's checks refuse.
+// (UploadsRefused), before the end's question, as a move's checks refuse.
 func (wk *Wiki) endTarget(user access.Asker, end *spaceEnd, to, folderText string) error {
 	if !wk.Sees(end.place, user) {
 		return refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndOutside)
@@ -921,7 +921,7 @@ func (wk *Wiki) endTarget(user access.Asker, end *spaceEnd, to, folderText strin
 			moved[p.Slug] = folder + "/" + rest
 		}
 	}
-	if err := wk.uploadsRefused(moved); err != nil {
+	if err := wk.UploadsRefused(moved); err != nil {
 		return err
 	}
 	end.to, end.toTitle, end.folder = tp, tsp.Title, folder
@@ -1058,7 +1058,7 @@ func (wk *Wiki) RestoreSpaceOp(user access.Asker, name, confirmed string) error 
 			line.Restored = true
 		}
 	})
-	return errOr(refused, err)
+	return ErrOrElse(refused, err)
 }
 
 // restoreRefused: why the restore of the space as its file has it (was),
@@ -1111,7 +1111,7 @@ func (wk *Wiki) restoreAsk(user access.Asker, sp Space) (*AskError, error) {
 	if wk.UploadsKept(p.Folder()) {
 		ask = msgSpaceRestoreFiles.With(ask)
 	}
-	return &AskError{said: ask, facts: fmt.Sprintf("restore %q\nentries %q", sp.Name, SpaceEntriesText(sp.Entries))}, nil
+	return &AskError{said: ask, Facts: fmt.Sprintf("restore %q\nentries %q", sp.Name, SpaceEntriesText(sp.Entries))}, nil
 }
 
 // MakeSpaceOnHost makes the space nameText for zonewiki space add, by the
@@ -1293,10 +1293,10 @@ func (wk *Wiki) keepPlainLists(user access.Asker, name string) error {
 		return nil
 	}
 	first := func() error {
-		_, err := wk.keepPendingPages(paths, "pages before making the private space "+name)
+		_, err := wk.KeepPendingPages(paths, "pages before making the private space "+name)
 		return err
 	}
-	written, failed, err := wk.writeFiles(user, fileWrites{files: files, first: first})
+	written, failed, err := wk.WriteFiles(user, FileWrites{Files: files, First: first})
 	if err == nil && len(written) > 0 {
 		err = pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PrivateListsPointed.Say(name), written...))
 	}
@@ -1331,8 +1331,8 @@ func (wk *Wiki) keepPlainListsFind(user access.Asker, name string, found func(li
 	}
 	var files []pagefiles.FileWrite
 	var paths []string
-	for _, page := range wk.pagesToRewrite() {
-		if !strings.HasPrefix(strings.ToLower(page.Slug), strings.ToLower(folder)+"/") || wk.listsHome(page.Slug) != mine {
+	for _, page := range wk.PagesToRewrite() {
+		if !strings.HasPrefix(strings.ToLower(page.Slug), strings.ToLower(folder)+"/") || wk.ListsHome(page.Slug) != mine {
 			continue
 		}
 		text, err := pagefiles.ReadText(page.Path)
@@ -1501,7 +1501,7 @@ func (wk *Wiki) carriedTasksLocked(user access.Asker, from, to access.Owner, tit
 		ct.lists = append(ct.lists, l)
 	}
 	for _, t := range slices.Concat(open, closed) {
-		if err := wk.mayCarryTaskFiles(t, to, t.List); err != nil {
+		if err := wk.MayCarryTaskFiles(t, to, t.List); err != nil {
 			return carriedTasks{}, err
 		}
 		ct.ids = append(ct.ids, t.ID)
@@ -1516,7 +1516,7 @@ func (wk *Wiki) carriedTasksLocked(user access.Asker, from, to access.Owner, tit
 }
 
 // listMovesRead: nil where there are no lists, or where what each list's
-// move reads (moveListTo: every task file user sees, ReadForWriteLocked)
+// move reads (MoveListTo: every task file user sees, ReadForWriteLocked)
 // can be read; else the refusal naming the first task folder of user's
 // that can't be (title: the private space's), or the read's own error.
 func (wk *Wiki) listMovesRead(user access.Asker, title string, lists []string) error {
@@ -1570,12 +1570,12 @@ func (wk *Wiki) carryLists(user access.Asker, from, to access.Owner, held carrie
 var listCarrying func(list string)
 
 // carryList: the one list n of from moved to to under the task lock, as
-// a list's move goes (moveListTo: what names it follows, its tasks with
+// a list's move goes (MoveListTo: what names it follows, its tasks with
 // their comments and history, their files along): into a made space as
 // Make shared… moves one, user its owner, in Make shared…'s commit, which
 // the history tells the space's members (saysListCameTo); into a private
 // space with no owners, as a list's move to another place. One no longer there (read leniently: an
-// unreadable registry drops it) refuses, as moveListTo refuses one its
+// unreadable registry drops it) refuses, as MoveListTo refuses one its
 // strict read doesn't find, and so does one whose tasks aren't asked,
 // those whose ids the yes stood for (a task added or gone since: the lock
 // is let go between lists). A list called general goes as any other, its
@@ -1606,9 +1606,9 @@ func (wk *Wiki) carryList(user access.Asker, from, to access.Owner, n string, as
 		return refusal.RefuseAs(refusal.RefusedConflict, msgListChangedSinceYes, n)
 	}
 	if g, made := to.Group(); made {
-		return wk.moveListTo(user, l, to, commitwords.ListSharedWith.Say(n, g), func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, nil)
+		return wk.MoveListTo(user, l, to, commitwords.ListSharedWith.Say(n, g), func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, nil)
 	}
-	return wk.moveListTo(user, l, to, commitwords.ListMovedTo.Say(n, tasksyntax.PlaceWords(to).String()), func(e *taskfiles.List) { e.SetOwners(nil) }, nil)
+	return wk.MoveListTo(user, l, to, commitwords.ListMovedTo.Say(n, tasksyntax.PlaceWords(to).String()), func(e *taskfiles.List) { e.SetOwners(nil) }, nil)
 }
 
 // shareEnd: the file of user's private space space taken away (its lock
@@ -1714,7 +1714,7 @@ func (wk *Wiki) shareRefused(user access.Asker, folder, to string, moves map[str
 	if err := wk.MovePullsRefused(user, moves); err != nil {
 		return err
 	}
-	return wk.uploadsRefused(moves)
+	return wk.UploadsRefused(moves)
 }
 
 // shareAsk: what Share… asks before the made space sp is written: a move's
@@ -1745,7 +1745,7 @@ func (wk *Wiki) shareAsk(user access.Asker, from Place, sp Space, moves map[stri
 	}
 	ask := msgMoveAskSame.With(what, tasksyntax.NameList(sp.Title), sees, now)
 	if len(gain) > 0 {
-		ask = msgMoveAskGain.With(what, list, tasksyntax.NameList(sp.Title), now, peopleNamed(slices.Clone(gain)))
+		ask = msgMoveAskGain.With(what, list, tasksyntax.NameList(sp.Title), now, PeopleNamed(slices.Clone(gain)))
 	}
 	switch {
 	case len(pages) == 1:
@@ -1756,12 +1756,12 @@ func (wk *Wiki) shareAsk(user access.Asker, from Place, sp Space, moves map[stri
 	if len(held.lists) > 0 {
 		ask = msgShareListsGo.With(ask, hashNames(held.lists), wk.PrivateSpaceTitle(user, from.Space), history.Counted(len(held.ids), "task", "tasks"))
 	}
-	return &AskError{said: ask, facts: fmt.Sprintf("share %q %q %q\nentries %q\ngain %q\nlists %q\ntasks %q\n",
+	return &AskError{said: ask, Facts: fmt.Sprintf("share %q %q %q\nentries %q\ngain %q\nlists %q\ntasks %q\n",
 		from.Space, sp.Name, sp.Title, sp.Entries, gain, held.lists, held.ids)}
 }
 
 // shareMove: the pages of Share… (moves: folder's under to) moved as Move
-// folder… moves them (moveFolderPages), its checks asked before
+// folder… moves them (MoveFolderPages), its checks asked before
 // (shareRefused): links following, uploads shown copied. user is asked
 // under the settings with the made space in (LatestSettings, put in
 // effect only once the request ends), so its links follow as they would
@@ -1772,7 +1772,7 @@ func (wk *Wiki) shareMove(user access.Asker, folder, to string, moves map[string
 	}
 	user.Under = wk.LatestSettings()
 	paths, _ := wk.FolderHolds(folder)
-	_, _, _, err := wk.moveFolderPages(user, folder, to, "", paths)
+	_, _, _, err := wk.MoveFolderPages(user, folder, to, "", paths)
 	_, err = Partly(err)
 	return err
 }
@@ -1786,7 +1786,7 @@ func (wk *Wiki) shareHome(user access.Asker, slug, was, title string) {
 		return
 	}
 	text := spaceHomeText(title)
-	if err := errors.Join(wk.writeFile(user, p, &text, nil), pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageUpdated.Say(slug), p))); err != nil {
+	if err := errors.Join(wk.WriteFile(user, p, &text, nil), pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageUpdated.Say(slug), p))); err != nil {
 		oplog.Logf("Share… left the home %s as it was: %v", slug, err)
 	}
 }
@@ -1819,7 +1819,7 @@ func (wk *Wiki) RemovePrivateSpaceOp(user access.Asker, name, confirmed string) 
 	if err != nil {
 		return err
 	}
-	if asked := (&AskError{said: ask, facts: name}); confirmed != asked.Digest() {
+	if asked := (&AskError{said: ask, Facts: name}); confirmed != asked.Digest() {
 		return asked
 	}
 	removed = true
@@ -1945,7 +1945,7 @@ func (wk *Wiki) planMakePrivate(user access.Asker, name string) (makePrivate, er
 	}
 	mk.paths, _ = wk.FolderHolds(mk.from)
 	if len(mk.paths) > 0 {
-		if _, err := wk.checkFolderPages(user, mk.from, mk.to, wk.privateMoveYes(mk)); err != nil {
+		if _, err := wk.CheckFolderPages(user, mk.from, mk.to, wk.privateMoveYes(mk)); err != nil {
 			return makePrivate{}, err
 		}
 	}
@@ -1955,7 +1955,7 @@ func (wk *Wiki) planMakePrivate(user access.Asker, name string) (makePrivate, er
 	} else if len(mk.tasks.lists) > 0 {
 		mk.ask = msgMakePrivateListsGo.With(mk.ask, hashNames(mk.tasks.lists), history.Counted(len(mk.tasks.ids), "task", "tasks"))
 	}
-	mk.asked = &AskError{said: mk.ask, facts: fmt.Sprintf("make private %q\npaths %q\nentries %q\nlists %q\ntasks %q",
+	mk.asked = &AskError{said: mk.ask, Facts: fmt.Sprintf("make private %q\npaths %q\nentries %q\nlists %q\ntasks %q",
 		sp.Name, mk.paths, SpaceEntriesText(sp.Entries), mk.tasks.lists, mk.tasks.ids)}
 	return mk, nil
 }
@@ -2107,7 +2107,7 @@ func soleOwner(sp Space, name string) bool {
 }
 
 // privateMoveYes: the yes to the folder move's own question
-// (checkFolderPages) of mk's pages, which the question of making the space
+// (CheckFolderPages) of mk's pages, which the question of making the space
 // private stands for: nobody gains or loses them.
 func (wk *Wiki) privateMoveYes(mk makePrivate) string {
 	moved := map[string]string{}
@@ -2116,14 +2116,14 @@ func (wk *Wiki) privateMoveYes(mk makePrivate) string {
 			moved[p.Slug] = mk.to + "/" + rest
 		}
 	}
-	if ask := wk.moveQuestion(moved); ask != nil {
+	if ask := wk.MoveQuestion(moved); ask != nil {
 		return ask.Digest()
 	}
 	return ""
 }
 
 // moveIntoPrivate moves mk's pages into their owner's Private
-// (moveFolderPages), writes the private space's file (setPrivateTitle),
+// (MoveFolderPages), writes the private space's file (setPrivateTitle),
 // moves the space's lists there (movePrivateLists) and ends the space
 // once it holds nothing (endMadePrivate), under the lock of the space's
 // file, which every change of its list takes, held from the check that
@@ -2143,12 +2143,12 @@ func (wk *Wiki) moveIntoPrivate(user access.Asker, mk makePrivate) error {
 	}
 	if len(mk.paths) > 0 {
 		// The steps under Move folder…, which itself refuses a space's own folder.
-		paths, err := wk.checkFolderPages(user, mk.from, mk.to, wk.privateMoveYes(mk))
+		paths, err := wk.CheckFolderPages(user, mk.from, mk.to, wk.privateMoveYes(mk))
 		if err != nil {
 			return err
 		}
-		_, _, _, err = wk.moveFolderPages(user, mk.from, mk.to, "", paths)
-		if _, linksOnly := err.(*linksLeft); err != nil && !linksOnly && !pagefiles.WrittenAnyway(err) {
+		_, _, _, err = wk.MoveFolderPages(user, mk.from, mk.to, "", paths)
+		if _, linksOnly := err.(*LinksLeft); err != nil && !linksOnly && !pagefiles.WrittenAnyway(err) {
 			return err
 		}
 	}
@@ -2283,7 +2283,7 @@ func (wk *Wiki) endEmptyMadePrivate(user access.Asker, mk makePrivate, path stri
 			f.Set("", "ended", people.EndedPrivate) // never restored: its past stays user's (EndedPrivate)
 		})
 	})
-	return nil, errOr(err, swept)
+	return nil, ErrOrElse(err, swept)
 }
 
 // madePrivateLeft: the refusal of ending mk's made space while its task

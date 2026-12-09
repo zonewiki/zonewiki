@@ -78,9 +78,9 @@ func (wk *Wiki) followsListOf(t *access.Task, user string) bool {
 	return wk.WatchesOf(user).Lists[ListFollowKey(t.Owner, t.List)] != ""
 }
 
-// listFollowers: who follows the list task t is in and didn't unfollow t,
+// ListFollowers: who follows the list task t is in and didn't unfollow t,
 // A–Z: whom a comment's mail tells beside who has, made or follows it.
-func (wk *Wiki) listFollowers(t *access.Task) []string {
+func (wk *Wiki) ListFollowers(t *access.Task) []string {
 	if t.List == "" || t.Private() || wk.Settings().Users == nil {
 		return nil
 	}
@@ -143,7 +143,7 @@ func (wk *Wiki) FollowListOp(user access.Asker, ref string, on bool) (ListInfo, 
 			drop = append(drop, id)
 		}
 	}
-	wk.changeWatches(user.Name, func(w *Watched) bool {
+	wk.ChangeWatches(user.Name, func(w *Watched) bool {
 		_, has := w.Lists[key]
 		switch {
 		case on && !has:
@@ -169,7 +169,7 @@ func (wk *Wiki) FollowListOp(user access.Asker, ref string, on bool) (ListInfo, 
 // (unfollow true), or does again. Nothing for a task whose list they don't
 // follow.
 func (wk *Wiki) setTaskUnfollowed(user string, t *access.Task, unfollow bool) {
-	wk.changeWatches(user, func(w *Watched) bool {
+	wk.ChangeWatches(user, func(w *Watched) bool {
 		has := slices.Contains(w.Unfollowed, t.ID)
 		switch {
 		case unfollow && !has && w.Lists[ListFollowKey(t.Owner, t.List)] != "":
@@ -195,8 +195,8 @@ func (wk *Wiki) setTaskUnfollowed(user string, t *access.Task, unfollow bool) {
 func (wk *Wiki) listFollowsMoved(owner access.Owner, name string, newOwner access.Owner, newName string) {
 	from, to := ListFollowKey(owner, name), ListFollowKey(newOwner, newName)
 	seers := wk.PlaceSeers(wk.OwnerPlace(newOwner))
-	for _, user := range wk.watchers() {
-		wk.changeWatches(user, func(w *Watched) bool {
+	for _, user := range wk.Watchers() {
+		wk.ChangeWatches(user, func(w *Watched) bool {
 			since, ok := w.Lists[from]
 			if !ok || from == to {
 				return false

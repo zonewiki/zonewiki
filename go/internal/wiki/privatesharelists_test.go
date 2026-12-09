@@ -52,7 +52,7 @@ func journalToShare(t *testing.T) *Wiki {
 	return wk
 }
 
-// writeFiles: each file at its path in the wiki, with its text.
+// WriteFiles: each file at its path in the wiki, with its text.
 func writeFiles(t *testing.T, wk *Wiki, files map[string]string) {
 	t.Helper()
 	for rel, text := range files {

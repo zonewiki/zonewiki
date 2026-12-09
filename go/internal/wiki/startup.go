@@ -85,11 +85,11 @@ func (wk *Wiki) settingsTaken(old, s *Settings) {
 
 // committed: what a commit git made does beyond git (Committed, from
 // commitChanged, under CommitMu): the mark of the task files follows it
-// (noteTaskCommit), and with Tells who its pages name anew, and its parent
+// (NoteTaskCommit), and with Tells who its pages name anew, and its parent
 // didn't, is told (mentionsBefore, tellMentions).
 func (wk *Wiki) committed(c store.Commit) {
 	if c.Sha != "" {
-		wk.noteTaskCommit(c.Changed, c.Sha)
+		wk.NoteTaskCommit(c.Changed, c.Sha)
 	}
 	if !c.Tells {
 		return
@@ -129,7 +129,7 @@ func (wk *Wiki) MakeReady(format int) {
 	wk.MendTaskFiles()    // a task's files outside its space's folder go there (taskfilesmend.go)
 	wk.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
 	wk.ensureHomePage()
-	wk.cleanLeftDrafts()
+	wk.CleanLeftDrafts()
 	wk.clearImports() // what waited when Zonewiki stopped (imports.go)
 	wk.SetUpTasks()   // the task files as this Zonewiki keeps them (tasksetup.go)
 	wk.NoteWikiFormat(format)

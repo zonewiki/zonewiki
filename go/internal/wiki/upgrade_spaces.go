@@ -507,7 +507,7 @@ func (wk *Wiki) spacesEntries() (entries []string) {
 	tops, _ := os.ReadDir(wk.Cfg.Data)
 	for _, top := range tops {
 		dir := filepath.Join(wk.Cfg.Data, top.Name())
-		if !strings.EqualFold(top.Name(), place.TopNamesKept()[0]) || emptyFolder(dir) {
+		if !strings.EqualFold(top.Name(), place.TopNamesKept()[0]) || IsEmptyFolder(dir) {
 			continue
 		}
 		if !top.IsDir() {
@@ -517,11 +517,11 @@ func (wk *Wiki) spacesEntries() (entries []string) {
 		inside, _ := os.ReadDir(dir)
 		for _, e := range inside {
 			switch {
-			case emptyFolder(filepath.Join(dir, e.Name())):
+			case IsEmptyFolder(filepath.Join(dir, e.Name())):
 			case e.IsDir() && access.HoldsFolders(top.Name()+"/"+e.Name()):
 				users, _ := os.ReadDir(filepath.Join(dir, e.Name()))
 				for _, u := range users {
-					if !emptyFolder(filepath.Join(dir, e.Name(), u.Name())) {
+					if !IsEmptyFolder(filepath.Join(dir, e.Name(), u.Name())) {
 						entries = append(entries, top.Name()+"/"+e.Name()+"/"+u.Name())
 					}
 				}
@@ -566,7 +566,7 @@ func (m *spacesMove) topVariants(wk *Wiki) (found []string) {
 		case !slices.Contains(kept, low):
 		case !e.IsDir():
 			m.left = append(m.left, name)
-		case name != low && !emptyFolder(filepath.Join(wk.Cfg.Data, name)):
+		case name != low && !IsEmptyFolder(filepath.Join(wk.Cfg.Data, name)):
 			m.stops = append(m.stops, fmt.Sprintf("%s is %s in another case: rename it to %s", name, low, low))
 			found = append(found, name+"/")
 		}
@@ -632,7 +632,7 @@ func (m *spacesMove) scanFormer(wk *Wiki, dir string, users bool) (found []strin
 		case !e.IsDir() || !named:
 			m.left = append(m.left, where)
 			continue
-		case emptyFolder(filepath.Join(wk.Cfg.Data, where)):
+		case IsEmptyFolder(filepath.Join(wk.Cfg.Data, where)):
 			continue
 		case name != low:
 			m.stops = append(m.stops, fmt.Sprintf("%s/ is spelled in another case than Zonewiki spells a folder's name: rename it to %s/", where, place.FormerFolder(dir, low)))

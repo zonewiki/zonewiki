@@ -310,7 +310,7 @@ func (n *listNamer) rewritePage(text, slug string) (string, bool) {
 			readers = append(readers, u)
 		}
 	}
-	own := n.wk.listsHome(slug)
+	own := n.wk.ListsHome(slug)
 	inOwn := func(space string) bool { return own == taskmodel.SpaceOwner(space) }
 	look := false
 	out := tasksyntax.RewriteListRefs(text, own, func(ref string, home access.Owner, link bool) string {

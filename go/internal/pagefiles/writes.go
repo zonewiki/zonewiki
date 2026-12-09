@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 )
 
-// FileWrite: a file an operation writes (writeFiles): the text it is to
+// FileWrite: a file an operation writes (WriteFiles): the text it is to
 // hold, nil to take it away; mayFail: a link re-pointed on the way, whose
 // failure doesn't stop the rest.
 type FileWrite struct {

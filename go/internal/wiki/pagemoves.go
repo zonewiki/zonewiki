@@ -1,5 +1,5 @@
 // Page moves: a page or a folder of pages to a new place, with the links
-// to them re-pointed and the commits they need (movePage, moveFolder).
+// to them re-pointed and the commits they need (movePage, MoveFolder).
 
 package wiki
 
@@ -39,7 +39,7 @@ func (wk *Wiki) movePage(user access.Asker, oldPath, newPath, slug, newSlug, mes
 }
 
 // othersFirst: what an operation that writes many pages does once it may
-// be made (fileWrites.first): first (nil: nothing), what the pages it
+// be made (FileWrites.First): first (nil: nothing), what the pages it
 // replaces held uncommitted kept (keepPending), then the other users'
 // drafts of the rest committed (CommitOthersDrafts), those in what it
 // writes alone (in: writtenBy). first comes first so
@@ -68,7 +68,7 @@ func (wk *Wiki) writtenBy(files []string) func(rel string) bool {
 	}
 }
 
-// moveFolder moves every page in a folder (and its subfolders) to
+// MoveFolder moves every page in a folder (and its subfolders) to
 // newFolder, as movePage does for one, all in one commit of user's (the
 // links elsewhere than where the pages went, or user doesn't write,
 // re-pointed in Zonewiki's right after: repointedApart, commitRepointed): returns the (slug, new slug) moves, A–Z, and the
@@ -76,7 +76,7 @@ func (wk *Wiki) writtenBy(files []string) func(rel string) bool {
 // The caller checks that no target exists. Other files in the folder
 // (images…) stay; folders left empty go. first, then the other users'
 // drafts, as for movePage.
-func (wk *Wiki) moveFolder(user access.Asker, folder, newFolder, message string, first func() error) ([][2]string, []string, error) {
+func (wk *Wiki) MoveFolder(user access.Asker, folder, newFolder, message string, first func() error) ([][2]string, []string, error) {
 	var moves, pairs [][2]string
 	var touched []string
 	moved, paths := map[string]string{}, map[string]string{}

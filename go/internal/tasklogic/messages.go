@@ -14,7 +14,7 @@ const (
 	MsgPositionUnknown said.Message = "A position is top, bottom, after or before a task"
 )
 
-// A name in quotes: a page that moves (moveQuestion), a task an
+// A name in quotes: a page that moves (MoveQuestion), a task an
 // undo names (TaskUndo.Title).
 const (
 	MsgQuoted said.Message = "“%s”"

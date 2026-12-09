@@ -189,8 +189,8 @@ func OrList(items []string) string {
 // lists, and their comments to change. An admin may still give it again
 // (user add, an invite).
 func (wk *Wiki) userNameHasHistory(name string) bool {
-	if wk.wasRemoved(name) || pagefiles.Exists(filepath.Join(wk.leftDraftsDir(), name)) || pagefiles.Exists(wk.SeenPath(name)) ||
-		pagefiles.Exists(wk.watchPath(name)) || wk.namedInTasks(name) {
+	if wk.wasRemoved(name) || pagefiles.Exists(filepath.Join(wk.LeftDraftsDir(), name)) || pagefiles.Exists(wk.SeenPath(name)) ||
+		pagefiles.Exists(wk.WatchPath(name)) || wk.namedInTasks(name) {
 		return true
 	}
 	if wk.FolderLies(place.UserFolders(name)...) {

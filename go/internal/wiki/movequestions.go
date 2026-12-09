@@ -1,7 +1,7 @@
 // A move to another space, of a page, a task or a list (Who may move a
 // page to another space in docs/spec/users.md; A task or list in another
 // space in docs/spec/tasks.md): asked first. A page's move asks
-// moveQuestion (checkReaders): who will see it, who no longer will; a
+// MoveQuestion (checkReaders): who will see it, who no longer will; a
 // task's or a list's asks the same, in the page question's words and with
 // the same yes (ConfirmValue), or that the same people see it there. Who
 // may move it is asked by the doors' own checks before (CanWrite of both
@@ -49,11 +49,11 @@ func (wk *Wiki) spaceMoveQuestion(what said, subject, name string, from, to acce
 	readers := wk.ReadersAmong(s, t, given)
 	if len(readers) > 0 {
 		title, _, _ := wk.SpaceWords(t)
-		ask = msgMoveAskThen.With(ask, msgSpaceMoveReadsOnly.With(title, peopleNamed(readers)))
+		ask = msgMoveAskThen.With(ask, msgSpaceMoveReadsOnly.With(title, PeopleNamed(readers)))
 	}
 	return &AskError{
 		said:  ask,
-		facts: fmt.Sprintf("%s\n%s%sreads only %q\n", subject, wk.crossingFacts(f, t), wk.memberFacts(f, t), readers),
+		Facts: fmt.Sprintf("%s\n%s%sreads only %q\n", subject, wk.crossingFacts(f, t), wk.memberFacts(f, t), readers),
 		name:  name,
 	}
 }
@@ -169,7 +169,7 @@ func tasksIn(tasks []*access.Task, l ListInfo) []*access.Task {
 // checkReaders: the moves (old → new slug) as far as they take pages to
 // another space (docs/spec/users.md, Who may move a page to another space):
 // a move inside one space asks nothing; one between two is made only once
-// the door has put the question (moveQuestion) and been told yes to it:
+// the door has put the question (MoveQuestion) and been told yes to it:
 // yes, the digest of the question it put (AskError.Digest), "" for none.
 // A question that is no longer the one asked (a member list changed, a
 // role on it, a page put into the folder since) is asked again, even
@@ -181,7 +181,7 @@ func tasksIn(tasks []*access.Task, l ListInfo) []*access.Task {
 // see. One rule for a rename, a folder's move, Share…, a note's Move to wiki
 // and an assistant's rename_page and file_note.
 func (wk *Wiki) checkReaders(moves map[string]string, yes string) error {
-	if ask := wk.moveQuestion(moves); ask != nil && yes != ask.Digest() {
+	if ask := wk.MoveQuestion(moves); ask != nil && yes != ask.Digest() {
 		return ask
 	}
 	return nil
@@ -220,7 +220,7 @@ func ConfirmedDigest(confirm, to string) string {
 	return ""
 }
 
-// moveQuestion: what a move to another space asks before it is made (nil
+// MoveQuestion: what a move to another space asks before it is made (nil
 // for moves that all stay with the same people, Place.SamePeople): who will no longer see the
 // pages and who will see them for the first time, by name (Losers both
 // ways), and the space they go to by its title and its member list as
@@ -230,7 +230,7 @@ func ConfirmedDigest(confirm, to string) string {
 // pages and people. Its words name a few where there are many (the first
 // page, "12 people", "10 entries") and no roles; its facts (moveFacts)
 // name them all, so its yes is to them.
-func (wk *Wiki) moveQuestion(moves map[string]string) *AskError {
+func (wk *Wiki) MoveQuestion(moves map[string]string) *AskError {
 	var all []*crossing
 	for _, o := range tasksyntax.SortedKeys(moves) {
 		from, to := wk.PlaceOf(o), wk.PlaceOf(moves[o])
@@ -251,7 +251,7 @@ func (wk *Wiki) moveQuestion(moves map[string]string) *AskError {
 	for _, c := range all[1:] {
 		ask = msgMoveAskThen.With(ask, wk.crossingQuestion(c.from, c.to, c.pages))
 	}
-	return &AskError{said: ask, facts: wk.moveFacts(moves, all)}
+	return &AskError{said: ask, Facts: wk.moveFacts(moves, all)}
 }
 
 // crossing: the pages (A–Z) of a move that leave the place from for to.
@@ -308,7 +308,7 @@ func (wk *Wiki) memberFacts(places ...Place) string {
 	return b.String()
 }
 
-// crossingQuestion: moveQuestion's sentence of the pages (A–Z) that leave
+// crossingQuestion: MoveQuestion's sentence of the pages (A–Z) that leave
 // the space from for the space to. A sentence of who loses them names the
 // space they leave too, so a folder's pages that leave several spaces for
 // one are told apart.
@@ -331,7 +331,7 @@ func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
 func (wk *Wiki) crossingSaid(from, to Place, what said, page bool) said {
 	left, _, now := wk.SpaceWords(from)
 	title, list, sees := wk.SpaceWords(to)
-	losing, gaining := peopleNamed(wk.Losers(from, to)), peopleNamed(wk.Losers(to, from))
+	losing, gaining := PeopleNamed(wk.Losers(from, to)), PeopleNamed(wk.Losers(to, from))
 	switch {
 	case losing != nil && gaining != nil:
 		return msgSpaceMoveBoth.With(losing, what, left, gaining, title, sees)
@@ -345,9 +345,9 @@ func (wk *Wiki) crossingSaid(from, to Place, what said, page bool) said {
 	return msgMoveAskSame.With(what, title, sees, now)
 }
 
-// peopleNamed: the people named, each once, A–Z, in a row ("anna, bo and
+// PeopleNamed: the people named, each once, A–Z, in a row ("anna, bo and
 // carol"), more than eight by their number ("12 people"); nil for none.
-func peopleNamed(names []string) fmt.Stringer {
+func PeopleNamed(names []string) fmt.Stringer {
 	slices.Sort(names)
 	names = slices.Compact(names)
 	switch {

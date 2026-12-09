@@ -1,5 +1,5 @@
 // A task's files on disk outside the task's space: a move whose files
-// can't go along is refused before anything is written (mayCarryTaskFiles);
+// can't go along is refused before anything is written (MayCarryTaskFiles);
 // and a task's files a start finds in another folder than its space's (a
 // carry cut off, a wiki moved into spaces/ before the files went with their
 // tasks) go to its space (MendTaskFiles). What of their past is closed is
@@ -21,14 +21,14 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// mayCarryTaskFiles: why the files of the task t can't go with it to the
-// list name of owner to (carryTaskFiles), nil when they can or there are
+// MayCarryTaskFiles: why the files of the task t can't go with it to the
+// list name of owner to (CarryTaskFiles), nil when they can or there are
 // none to move: in the folder they go to, something that is no folder
 // where a folder is needed, or no file where a file goes (a file system
 // that is full can't be told beforehand: MendTaskFiles ends that move at
 // the next start). Asked before a write moves the task, so that a refusal
 // leaves it all as it was.
-func (wk *Wiki) mayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
+func (wk *Wiki) MayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
 	from := place.TaskFilesFolder(t.Owner, t.ID)
 	dest := place.TaskFilesFolder(to, t.ID)
 	if from == dest {

@@ -65,12 +65,12 @@ func takesUploads(from, to Place) bool {
 	return !from.SamePeople(to) && fromKeeps && toKeeps
 }
 
-// uploadsRefused: why the pages moved (a slug and its new one) can't take
+// UploadsRefused: why the pages moved (a slug and its new one) can't take
 // the uploads they show along (planUploads), nil when they can. Asked by
 // the moves' checks beside MovePullsRefused and by a space's end, so that
 // such a move is refused before its question is asked, and again by the
 // move's write (moveWithLinks) before anything is written, for every door.
-func (wk *Wiki) uploadsRefused(moved map[string]string) error {
+func (wk *Wiki) UploadsRefused(moved map[string]string) error {
 	_, err := wk.planUploads(moved)
 	return err
 }

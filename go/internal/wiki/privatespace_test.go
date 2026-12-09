@@ -90,11 +90,11 @@ func TestAMoveBetweenOnesPrivateSpacesAsksNothing(t *testing.T) {
 	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
 	writeSpace(t, wk, "~alice/papers", "title = Papers\n")
 	for from, to := range map[string]string{"spaces/~/alice/x": "spaces/~/alice/journal/x", "spaces/~/alice/journal/x": "spaces/~/alice/papers/x"} {
-		if ask := wk.moveQuestion(map[string]string{from: to}); ask != nil {
+		if ask := wk.MoveQuestion(map[string]string{from: to}); ask != nil {
 			t.Errorf("%s → %s asks %q", from, to, ask.said)
 		}
 	}
-	if wk.moveQuestion(map[string]string{"spaces/~/alice/journal/x": "spaces/~/bob/x"}) == nil {
+	if wk.MoveQuestion(map[string]string{"spaces/~/alice/journal/x": "spaces/~/bob/x"}) == nil {
 		t.Error("into bob's folder asks nothing")
 	}
 }

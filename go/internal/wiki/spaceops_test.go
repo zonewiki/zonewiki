@@ -140,10 +140,10 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 			wk.AuthCodes.Unlock()
 		},
 		"a watch of a page in it": func(t *testing.T, wk *Wiki) {
-			wk.changeWatches("frank", func(w *Watched) bool { w.Watch = map[string]int64{"Spaces/garden2/old": 1}; return true })
+			wk.ChangeWatches("frank", func(w *Watched) bool { w.Watch = map[string]int64{"Spaces/garden2/old": 1}; return true })
 		},
 		"a list of it followed": func(t *testing.T, wk *Wiki) {
-			wk.changeWatches("frank", func(w *Watched) bool {
+			wk.ChangeWatches("frank", func(w *Watched) bool {
 				w.Lists = map[string]string{ListFollowKey(taskmodel.SpaceOwner("garden2"), "todo"): "2026-01-01T00:00"}
 				return true
 			})

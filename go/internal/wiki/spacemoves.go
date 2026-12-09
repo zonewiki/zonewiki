@@ -21,7 +21,7 @@ func pagesSaid(n int) said {
 
 // ShareTarget: a space a page can go to by Share…, as the page menu's
 // dialog offers it: the name it would have there, the space's title, and
-// the move's question (moveQuestion), which the dialog shows beside it, so
+// the move's question (MoveQuestion), which the dialog shows beside it, so
 // that choosing it is the yes.
 type ShareTarget struct {
 	Slug  string // where the page goes ("spaces/dev/notes/x", "notes/x")
@@ -78,7 +78,7 @@ func (wk *Wiki) ShareTargets(user access.Asker, slug string) []ShareTarget {
 // nothing (Place.SamePeople), and the yes is the name alone.
 func (wk *Wiki) shareTarget(slug, t string, to Place) ShareTarget {
 	target := ShareTarget{t, wk.OfferedTitle(to), "", t}
-	if ask := wk.moveQuestion(map[string]string{slug: t}); ask != nil {
+	if ask := wk.MoveQuestion(map[string]string{slug: t}); ask != nil {
 		target.Ask, target.Confirm = ask.Text(), ask.Confirm(t)
 	}
 	return target

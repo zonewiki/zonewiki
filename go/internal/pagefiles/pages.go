@@ -435,7 +435,7 @@ func CmpBool(a, b bool) int {
 
 // MovedPageFailed: err, a move's write's, as the mover is told it where
 // a moved page that must show its copies couldn't be written (a FileErr of
-// a file that isn't mayFail: writeFiles took the move back): which page,
+// a file that isn't mayFail: WriteFiles took the move back): which page,
 // by its new slug (paths), the cause in the log. Any other err as it is.
 func MovedPageFailed(err error, files []FileWrite, paths map[string]string) error {
 	var fe *FileErr

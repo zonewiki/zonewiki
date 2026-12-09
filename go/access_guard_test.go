@@ -712,7 +712,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 // Asker.Spaces, which says nothing without OnlySpaces, a limit read in
 // go/internal/ (the asker's own package), and code that decides by a
 // function that asks here (LacksPrivate, HasPrivate). One read asks only
-// whether there is a limit, not what it reaches: watchesFolder, where a person
+// whether there is a limit, not what it reaches: WatchesFolder, where a person
 // names any folder to watch and a connection given less only one it sees
 // (CanSee, so member decides which), asked for a watch set or ended
 // and for one a folder's move would carry.
@@ -720,7 +720,7 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 	today := map[string]int{
 		"internal/access/membership.go Member":         2, // the one place they decide: HasPrivate for a user's place, HasSpace for the main space's and a made one's
 		"internal/access/membership.go EveryReaderAsk": 1, // WithSpaces(nil): makes an asker of no space but the personal one to ask as, for what every reader sees
-		"internal/wiki/watchfile.go watchesFolder":     1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
+		"internal/wiki/watchfile.go WatchesFolder":     1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
 		"internal/access/grants.go Less.Asker":         2, // makes a connection's asker from its grant: NoPrivate set, WithSpaces
 	}
 	s := readSource(t)
@@ -1803,7 +1803,7 @@ func receiver(t ast.Expr) string {
 	}
 }
 
-// A page is written in one place: writeFiles (go/internal/wiki/pageops.go),
+// A page is written in one place: WriteFiles (go/internal/wiki/pageops.go),
 // which asks of all an operation writes at once, before anything is
 // written, what the wiki's guide would pull in after it
 // (GuidePullsRefused). So a page written on the way (a link re-pointed by
@@ -1821,7 +1821,7 @@ func receiver(t ast.Expr) string {
 // written another way (os.WriteFile, package atomicfile).
 func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/pageops.go writeFiles":                3, // the door itself: a page written, a file moved and moved back
+		"internal/wiki/pageops.go WriteFiles":                3, // the door itself: a page written, a file moved and moved back
 		"internal/wiki/startup.go ensureHomePage":            1, // a new wiki's home at its start, before any request, a fixed text, so nothing a guide pulls in is asked
 		"internal/wiki/retrieval.go LogQuery":                1, // the query log, kept in Zonewiki's own folder: no page
 		"internal/store/spool.go Store.SpoolMail":            1, // a mail into the spool: no page
@@ -1857,7 +1857,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		found[where] = append(found[where], at...)
 	}
 	holdTo(t, nil, found, today, "a page written (WriteText) or a file moved (os.Rename)",
-		"Write a page through writeFiles, with every other file the operation writes, so that what the wiki's guide "+
+		"Write a page through WriteFiles, with every other file the operation writes, so that what the wiki's guide "+
 			"pulls in after it is asked of them all at once (GuidePullsRefused) before anything is written.")
 }
 

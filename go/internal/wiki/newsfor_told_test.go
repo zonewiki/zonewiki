@@ -48,7 +48,7 @@ func newsForToldTask() *access.Task {
 }
 
 // NewsFor and NewsAll read who has a shared task and who follows it as
-// toldOf says, for every reader, and FollowedBy as followersTold says:
+// TaskAsTold says, for every reader, and FollowedBy as followersTold says:
 // a follower or assignee who no longer writes where the task is, or no
 // longer sees it, is told nothing, one who does again is.
 func TestNewsForMatchesToldOf(t *testing.T) {
@@ -163,7 +163,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 			if got := wk.NewsFor(task, access.AsUser(row.reader)).Kind == tasklogic.NewsComment; got != row.told {
 				t.Errorf("%s is told frank's comment: %v, want %v", row.reader, got, row.told)
 			}
-			told := wk.toldOf(task)
+			told := wk.TaskAsTold(task)
 			for _, name := range readers {
 				user, since := access.AsUser(name), wk.ListSince(task, name)
 				if task.Private() { // NewsFor's own early answer
@@ -172,10 +172,10 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 					}
 				} else {
 					if got, want := wk.NewsFor(task, user), tasklogic.NewsIn(told, wk.historyWithSeen(task), user, since); got != want {
-						t.Errorf("NewsFor %s: %+v, toldOf says %+v", name, got, want)
+						t.Errorf("NewsFor %s: %+v, TaskAsTold says %+v", name, got, want)
 					}
 					if got, want := wk.NewsAll(task, user), tasklogic.NewsAllIn(told, wk.historyWithSeen(task), user, since); !reflect.DeepEqual(got, want) {
-						t.Errorf("NewsAll %s: %+v, toldOf says %+v", name, got, want)
+						t.Errorf("NewsAll %s: %+v, TaskAsTold says %+v", name, got, want)
 					}
 				}
 				if got, want := wk.FollowedBy(task, name), slices.Contains(wk.followersTold(task), name); got != want {

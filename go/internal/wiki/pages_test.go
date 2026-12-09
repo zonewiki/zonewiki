@@ -59,7 +59,7 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 	if err != nil || len(got) != 1 || !pagefiles.Exists(to) {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}
-	var left *linksLeft
+	var left *LinksLeft
 	if !errors.As(linkErr, &left) || !strings.Contains(linkErr.Error(), "not every link") {
 		t.Errorf("error: %v", linkErr)
 	}
@@ -73,7 +73,7 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := wk.moveFolder(access.AsUser(""), "a", "b", "Move a/ to b/", nil); err == nil {
+	if _, _, err := wk.MoveFolder(access.AsUser(""), "a", "b", "Move a/ to b/", nil); err == nil {
 		t.Fatal("no error")
 	}
 	for _, slug := range []string{"a/one", "a/two"} {
@@ -261,7 +261,7 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, map[string]string{"a": "# A\n\nFirst.\n"})
 	p := PageFile{Slug: "a", Path: filepath.Join(wk.Cfg.Data, "a.md")}
-	e := wk.pageMetaEntryOf(p.Path, p.Slug)
+	e := wk.PageMetaEntryOf(p.Path, p.Slug)
 	if err := os.WriteFile(p.Path, []byte("# A\n\nSecond.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

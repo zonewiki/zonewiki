@@ -297,8 +297,8 @@ func (p *listRenamePlan) ownTextMoved(tasks []*access.Task) {
 // moved page's links), each with its new text; those user sees are what
 // the rename will say it changed.
 func (p *listRenamePlan) scanPages(wk *Wiki, user access.Asker) error {
-	for _, page := range wk.pagesToRewrite() {
-		o := wk.listsHome(page.Slug)
+	for _, page := range wk.PagesToRewrite() {
+		o := wk.ListsHome(page.Slug)
 		if !p.into(wk.PlaceOf(page.Slug)) || wk.GuideRefused(user, page.Slug) {
 			continue
 		}
@@ -359,7 +359,7 @@ func (wk *Wiki) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix 
 // task files' lock the caller holds: its door's checks asked first, with
 // the pages it changes as far as user sees them (plan.check: an
 // assistant's guides), then what the pages held uncommitted kept
-// (keepPendingPages), then the pages, then the task files, none
+// (KeepPendingPages), then the pages, then the task files, none
 // committed. err: refused, nothing written; failed: a write that failed,
 // which stops the rest; written: the files written.
 func (wk *Wiki) writeListRefs(user access.Asker, plan *listRenamePlan) (written []string, failed, err error) {
@@ -378,10 +378,10 @@ func (wk *Wiki) writeListRefs(user access.Asker, plan *listRenamePlan) (written 
 		what = "moving" // its name alone: every reader of these pages sees the list by it there
 	}
 	keep := func() error {
-		_, err := wk.keepPendingPages(paths, "pages before "+what+" list #"+plan.l.Name)
+		_, err := wk.KeepPendingPages(paths, "pages before "+what+" list #"+plan.l.Name)
 		return err
 	}
-	written, failed, err = wk.writeFiles(user, fileWrites{files: files, first: keep})
+	written, failed, err = wk.WriteFiles(user, FileWrites{Files: files, First: keep})
 	if err != nil {
 		return nil, nil, err
 	}

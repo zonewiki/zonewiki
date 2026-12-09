@@ -80,7 +80,7 @@ func TestAListMovesOnlyBetweenPlacesTheMoverWrites(t *testing.T) {
 	}
 	head := headSHA(t, wk)
 	wk.TaskFiles.Lock()
-	err := wk.moveListTo(alice, ListInfo{Name: "chores", Owner: garden}, taskmodel.SpaceOwner("nowhere"), "Move", nil, nil)
+	err := wk.MoveListTo(alice, ListInfo{Name: "chores", Owner: garden}, taskmodel.SpaceOwner("nowhere"), "Move", nil, nil)
 	wk.TaskFiles.Unlock()
 	if ref, ok := refusal.RefusalOf(err); !ok || ref.Kind != refusal.RefusedConflict {
 		t.Errorf("moved: %v", err)

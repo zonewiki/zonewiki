@@ -219,7 +219,7 @@ func (m *spacesMove) imageLinks(text, source, newSource string) string {
 		} else if source == newSource {
 			return s
 		}
-		return g[1] + pagefiles.RelPath(target, posixDir(newSource))
+		return g[1] + pagefiles.RelPath(target, SlashDir(newSource))
 	})
 	if out == masked {
 		return text
@@ -389,7 +389,7 @@ func (wk *Wiki) renameFormerFolders(m *spacesMove) error {
 			continue // moved by the start that stopped
 		}
 		err := os.MkdirAll(filepath.Dir(to), 0o777)
-		if err == nil && emptyFolder(to) {
+		if err == nil && IsEmptyFolder(to) {
 			err = os.RemoveAll(to) // folders alone, no file: nothing of anyone's
 		}
 		if err == nil {
@@ -481,7 +481,7 @@ func (wk *Wiki) writeSpacesPages(m *spacesMove) error {
 }
 
 // tasksToSpaces re-points the links in the tasks (titles and notes) to the
-// pages that moved as a rename does (RenamePageRefs, rewriteLinksSeenBy),
+// pages that moved as a rename does (RenamePageRefs, RewriteLinksSeenBy),
 // and those to the moved folders' uploads. A file that can't be read is
 // said in the log and keeps its links.
 func (wk *Wiki) tasksToSpaces(m *spacesMove) {
@@ -499,7 +499,7 @@ func (wk *Wiki) tasksToSpaces(m *spacesMove) {
 		for _, f := range m.Folders {
 			if strings.Contains(low, f.From+"/") {
 				for _, o := range byFolder[f.From] {
-					text = wk.rewriteLinksSeenBy(wk.Settings(), text, o, moves[o], "", "", readers)
+					text = wk.RewriteLinksSeenBy(wk.Settings(), text, o, moves[o], "", "", readers)
 				}
 			}
 		}
@@ -555,7 +555,7 @@ func (wk *Wiki) spacesCommits(m *spacesMove) [2]spacesCommit {
 	for _, u := range tasksyntax.SortedKeys(m.Pins) {
 		links = append(links, wk.TaskFiles.ListsPath(taskmodel.UserOwner(u)))
 	}
-	return [2]spacesCommit{{message: spacesMoveMessage, paths: moved, noted: &m.Commit}, {message: spacesLinksMessage, paths: links, noted: &m.Linked}}
+	return [2]spacesCommit{{message: spacesMoveMessage, paths: moved, noted: &m.Commit}, {message: SpacesLinksMessage, paths: links, noted: &m.Linked}}
 }
 
 // commitSpacesMove makes the move's commit i (spacesCommits) where it
@@ -611,7 +611,7 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
 }
 
 // spacesMoveMessage: the move's first commit's message, the folders moved
-// as they are; spacesLinksMessage (pageops.go): its second's
+// as they are; SpacesLinksMessage (pageops.go): its second's
 // (spacesCommits).
 var spacesMoveMessage = commitwords.FoldersMoved.Say()
 
@@ -740,7 +740,7 @@ func (wk *Wiki) spacesLinked(m *spacesMove) (bool, error) {
 		return false, err
 	}
 	return m.Linked != "" && wk.RunGit("merge-base", "--is-ancestor", m.Linked, "HEAD").Code == 0 ||
-		m.madeBySubject(wk.headCommit(), spacesLinksMessage), nil
+		m.madeBySubject(wk.headCommit(), SpacesLinksMessage), nil
 }
 
 // spacesPagesWritten: each page with a new text holds it, or is kept.
@@ -806,14 +806,14 @@ func (wk *Wiki) stateToSpaces(m *spacesMove) error {
 // of it and the mentions on its pages follow it, as a group's folder's do
 // when it is renamed (WatchesMoved), each key under its new path.
 func (wk *Wiki) watchesToSpaces(m *spacesMove) {
-	for _, user := range wk.watchers() {
-		wk.changeWatches(user, func(w *Watched) bool {
-			changed := moveKeys(w.Watch, m.moved)
-			changed = moveKeys(w.Seen, m.moved) || changed
-			changed = moveKeys(w.Mentions, m.moved) || changed
+	for _, user := range wk.Watchers() {
+		wk.ChangeWatches(user, func(w *Watched) bool {
+			changed := MoveMapKeys(w.Watch, m.moved)
+			changed = MoveMapKeys(w.Seen, m.moved) || changed
+			changed = MoveMapKeys(w.Mentions, m.moved) || changed
 			if w.Read != nil {
-				changed = moveKeys(w.Read.Mentions, m.moved) || changed
-				changed = moveKeys(w.Read.Seen, m.moved) || changed
+				changed = MoveMapKeys(w.Read.Mentions, m.moved) || changed
+				changed = MoveMapKeys(w.Read.Seen, m.moved) || changed
 			}
 			return changed
 		})
@@ -823,12 +823,12 @@ func (wk *Wiki) watchesToSpaces(m *spacesMove) {
 // draftsToSpaces: the texts left in a conflict (.zone/drafts/<user>/, by
 // the page's path) of the pages that moved go with them.
 func (wk *Wiki) draftsToSpaces(m *spacesMove) {
-	users, _ := os.ReadDir(wk.leftDraftsDir())
+	users, _ := os.ReadDir(wk.LeftDraftsDir())
 	for _, u := range users {
 		if !u.IsDir() {
 			continue
 		}
-		base := filepath.Join(wk.leftDraftsDir(), u.Name())
+		base := filepath.Join(wk.LeftDraftsDir(), u.Name())
 		for _, f := range m.Folders {
 			from, to := filepath.Join(base, filepath.FromSlash(f.From)), filepath.Join(base, filepath.FromSlash(f.To))
 			if !pagefiles.IsDir(from) {

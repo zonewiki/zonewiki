@@ -314,22 +314,22 @@ Pages and tasks are scored in **one combined index** so their relevance scores a
 - **Pages**, and their sections for `search_wiki` and section links (`PageChunks`).
   A page's documents are made once and cached in `SearchDocCache` keyed by slug, its sections in `ChunkDocCache`, invalidated per-file on `mtime` change (so on-disk edits stay reflected).
   A page with `[[task:…]]` is indexed with its tasks' titles in the references' place, its sections as its own doc,
-  so both are made anew when the tasks change too (`freshDoc`, `freshChunks`; `tasksMtimes`): a section is found by the title its task has now, and by none it had.
+  so both are made anew when the tasks change too (`freshDoc`, `freshChunks`; `TasksMtimes`): a section is found by the title its task has now, and by none it had.
   One read of the file makes a page's doc and its sections, whichever of the two a search lists first (`PageSearchDocs`, `ChunkDocs`, `PageCache.take`), so a change costs a read, not two
   (`TestAPagesSectionsFollowItsTasks` in `go/internal/web/retrieval_test.go`).
-- **Tasks**: their docs come from `TaskSearchDocs()`: title, description, comments, tags (as `#tag` words in the text, and as a `tags` list for the `#tag` filter) and the name of its list (`taskSearchText`).
+- **Tasks**: their docs come from `TaskSearchDocs()`: title, description, comments, tags (as `#tag` words in the text, and as a `tags` list for the `#tag` filter) and the name of its list (`TaskSearchText`).
 
 ### A task's record
 
 **A task's doc keeps its record, not the task** (`taskRecord`): everything a search filters and sorts by and a result shows (its title, list, assignee, tags, dates, status, whose it is),
 without what is long (its description, comments and history).
-The whole task is read from its file when it is asked for (`fullTask`, `taskfiles.TaskIn`): for a hit's text and excerpt, for its tokens when it is indexed, for an assistant's answer.
+The whole task is read from its file when it is asked for (`FullTask`, `taskfiles.TaskIn`): for a hit's text and excerpt, for its tokens when it is indexed, for an assistant's answer.
 Its words are in the index file, as a page's are, so nothing is read to search.
 So the closed tasks of a wiki's years are about 0.9 KB each in memory, not the tasks themselves twice (once parsed, once the search's copy).
 Of a record's 0.9 KB, 360 bytes are the task's own fields (a record is a `Task` without its long ones, so everything that asks a task something asks a record the same),
 180 the search doc every page and section has too,
 and the rest its id, title and times;
-its short words (a list's name, a user's, a tag, a day) are one string for all records that say them (`same`).
+its short words (a list's name, a user's, a tag, a day) are one string for all records that say them (`SharedText`).
 Smaller than that would be another kind of doc for the search itself, not a leaner record.
 
 **The records are the tasks' own, the docs search's** (`taskrecords.go`): `TaskRecords()` keeps every task's record (`TaskRecord`: the record, its file, its last activity, the SHA1 of its searchable text),

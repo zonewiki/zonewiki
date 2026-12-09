@@ -79,25 +79,25 @@ func (wk *Wiki) TaskLists(user access.Asker) map[string]ListInfo {
 }
 
 // ListOnPage: the list an embed's list=<address> shows on page: a plain
-// name is the list of the page's space (listsHome), so a page shows everyone
+// name is the list of the page's space (ListsHome), so a page shows everyone
 // who reads it the same list; off any page (page "") the main space's.
 func (wk *Wiki) ListOnPage(ref, page string, lists map[string]ListInfo) (ListInfo, bool) {
 	if page == "" {
 		return tasksyntax.ResolveList(ref, lists)
 	}
-	return tasksyntax.ResolveListIn(ref, wk.listsHome(page), lists)
+	return tasksyntax.ResolveListIn(ref, wk.ListsHome(page), lists)
 }
 
-// listsHome: whose lists a plain name means on page (ListsOwnerAt): its
+// ListsHome: whose lists a plain name means on page (ListsOwnerAt): its
 // space's.
-func (wk *Wiki) listsHome(page string) access.Owner { return wk.ListsOwnerAt(page) }
+func (wk *Wiki) ListsHome(page string) access.Owner { return wk.ListsOwnerAt(page) }
 
 // ListRefsOn: the addresses of lists as page writes them (ListRefOn): a
 // list of the page's space by its name alone, the main space's from another
 // space's page main/<name>; sorted. What the editor offers for an embed's
 // list= on that page, so that what it writes shows the list picked.
 func (wk *Wiki) ListRefsOn(page string, lists map[string]ListInfo) []string {
-	home := wk.listsHome(page)
+	home := wk.ListsHome(page)
 	refs := make([]string, 0, len(lists))
 	for _, l := range lists {
 		refs = append(refs, tasksyntax.ListRefOn(l.Owner, l.Name, home))
@@ -109,7 +109,7 @@ func (wk *Wiki) ListRefsOn(page string, lists map[string]ListInfo) []string {
 // ListHomeOf: the space a plain list name is read in on page, as an
 // address names it (ListSpace: main, private, a space's name): what the
 // browser reads its embeds' filter words in.
-func (wk *Wiki) ListHomeOf(page string) string { return tasksyntax.ListSpace(wk.listsHome(page)) }
+func (wk *Wiki) ListHomeOf(page string) string { return tasksyntax.ListSpace(wk.ListsHome(page)) }
 
 // InboxOwner: whose files hold the tasks of user's Inbox: their own with
 // users, the shared ones without.
@@ -551,7 +551,7 @@ func (wk *Wiki) CheckNewList(user access.Asker, name string, private bool, group
 func (wk *Wiki) NewListAt(user access.Asker, ref, page string) (name string, private bool, space string, ok bool) {
 	home := taskmodel.SharedOwner
 	if page != "" {
-		home = wk.listsHome(page)
+		home = wk.ListsHome(page)
 	}
 	own := wk.InboxOwner(user)
 	owner, name, named := tasksyntax.AddressedList(ref, home, own)
@@ -965,7 +965,7 @@ func (wk *Wiki) CheckShareList(user access.Asker, ref, group string) error {
 // it: everyone who uses the wiki then sees them, or the members of group
 // (cleanGroup: one user is in; "": everyone), once asked and said yes to
 // (yes: the digest of its question, listShareAsked). Never the other way.
-// What names it follows where every reader sees it there (moveListTo); the
+// What names it follows where every reader sees it there (MoveListTo); the
 // door holds PagesMu (it writes pages).
 func (wk *Wiki) ShareListOp(user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
 	wk.TaskFiles.Lock()
@@ -979,11 +979,11 @@ func (wk *Wiki) ShareListOp(user access.Asker, ref, group, yes, suffix string, c
 		msg = commitwords.ListSharedWith.Say(l.Name, g)
 	}
 	// Shared now, and theirs to manage.
-	err = wk.moveListTo(user, l, to, msg+suffix, func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, check)
+	err = wk.MoveListTo(user, l, to, msg+suffix, func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, check)
 	return tasksyntax.ListRef(to, l.Name), err
 }
 
-// moveListTo moves the list l with its tasks to the place to, once asked
+// MoveListTo moves the list l with its tasks to the place to, once asked
 // and said yes to (the callers), under the task files' lock they hold:
 // first what names it (pages, tasks' text, pins) re-pointed to its address
 // there where every reader sees it there and in user's personal space, as
@@ -994,7 +994,7 @@ func (wk *Wiki) ShareListOp(user access.Asker, ref, group, yes, suffix string, c
 // Zonewiki's commits right after, one per place (listFilesApart). Who
 // followed it and sees it there follows it there (listFollowsMoved).
 // check (a door's own) is asked as a rename asks it (RenameListOp).
-func (wk *Wiki) moveListTo(user access.Asker, l ListInfo, to access.Owner, message string, made func(*taskfiles.List), check []func(pages []string) error) error {
+func (wk *Wiki) MoveListTo(user access.Asker, l ListInfo, to access.Owner, message string, made func(*taskfiles.List), check []func(pages []string) error) error {
 	plan, err := wk.newMovePlan(user, l, to)
 	if err != nil {
 		return err
@@ -1173,7 +1173,7 @@ func (wk *Wiki) PinOrderOp(user access.Asker, refs []string) error {
 // (AskError.Digest; a question changed since asks again); tasks given to
 // someone who no longer sees them keep their names and count as no one's
 // (AssigneeGone). What names it follows where every reader sees it there
-// (moveListTo); the door holds PagesMu (it writes pages). Returns the
+// (MoveListTo); the door holds PagesMu (it writes pages). Returns the
 // list's address there (ListRef).
 func (wk *Wiki) SetListPlaceOp(user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
 	wk.TaskFiles.Lock()
@@ -1182,7 +1182,7 @@ func (wk *Wiki) SetListPlaceOp(user access.Asker, ref, group, yes, suffix string
 	if err != nil {
 		return "", err
 	}
-	return tasksyntax.ListRef(to, l.Name), wk.moveListTo(user, l, to, commitwords.ListMovedTo.Say(l.Name, tasksyntax.PlaceWords(to).String())+suffix, nil, check)
+	return tasksyntax.ListRef(to, l.Name), wk.MoveListTo(user, l, to, commitwords.ListMovedTo.Say(l.Name, tasksyntax.PlaceWords(to).String())+suffix, nil, check)
 }
 
 // CheckListPlace: why SetListPlaceOp of the same list and group would be
@@ -1243,10 +1243,10 @@ func (wk *Wiki) listPlaceAsked(user access.Asker, ref, group, yes string) (l Lis
 // Text. facts: what the question stands for beyond its words, which its
 // yes is to as well ("" for none): a move's every page and everyone it
 // takes them from and to by name, and the lists it goes between with
-// their roles (moveQuestion), where its words say a few of them.
+// their roles (MoveQuestion), where its words say a few of them.
 type AskError struct {
 	said
-	facts string
+	Facts string
 	name  string // what a yes to a move names (Yes): where the task or list goes; "" for other questions
 }
 
@@ -1271,10 +1271,10 @@ func (e *AskError) Yes() string { return e.Confirm(e.name) }
 
 // digested: what Digest is of: the text, and its facts after it.
 func (e *AskError) digested() string {
-	if e.facts == "" {
+	if e.Facts == "" {
 		return e.Text()
 	}
-	return e.Text() + "\n\n" + e.facts
+	return e.Text() + "\n\n" + e.Facts
 }
 
 // SetListSettingsOp changes the settings of the list user names ref: set

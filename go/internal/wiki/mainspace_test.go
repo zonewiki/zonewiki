@@ -193,7 +193,7 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	writeSpace(t, wk, "all", "members = everyone\n")
 	writeSpace(t, wk, "devs", "members = @dev\n")
 	for slug, want := range map[string]bool{"plans": true, "spaces/devs/x": false, "spaces/all/x": false, "spaces/~/bob/x": false} {
-		got := wk.tasksEveryReaderSees(wk.PlaceOf(slug), []string{task.ID})[task.ID] != nil
+		got := wk.TasksEveryReaderSees(wk.PlaceOf(slug), []string{task.ID})[task.ID] != nil
 		if got != want {
 			t.Errorf("%s: the shared task's title %v, want %v", slug, got, want)
 		}

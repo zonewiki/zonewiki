@@ -82,17 +82,17 @@ func (wk *Wiki) TaskUploadPlace(user access.Asker, id string) (p Place, ok bool)
 	return place.PlaceOfTask(id), true
 }
 
-// carryTaskFiles: the files of each task a write filed under another
+// CarryTaskFiles: the files of each task a write filed under another
 // owner go with it, from the folder of the space it left into its new
 // space's (TaskFilesFolder; for a task first filed, from its dialog's
 // uploader's own space, where its files waited: ClaimUnsaved), in the
 // write's commit (taskfiles.Store.Carry): copied, and taken away from where
 // they were (pagefiles.MoveInto), as the paths it changed, both folders. What the
 // folder it goes to has in the way refuses the move before it is written
-// (mayCarryTaskFiles); one that fails all the same (a full disk) stays
+// (MayCarryTaskFiles); one that fails all the same (a full disk) stays
 // whole where it was, is said in the log, and goes at the next start
 // (MendTaskFiles).
-func (wk *Wiki) carryTaskFiles(moved []taskfiles.Moved) []string {
+func (wk *Wiki) CarryTaskFiles(moved []taskfiles.Moved) []string {
 	var paths []string
 	for _, m := range moved {
 		from := m.From

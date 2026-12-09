@@ -375,8 +375,8 @@ func TestAViewersMorningsMail(t *testing.T) {
 	}
 	wk.Settings().Users["vera"].Disabled = false
 	wk.SetMails(wk.Settings(), "vera", nil)
-	if wk.mails(wk.Settings(), "vera", "digest") || pagefiles.Exists(wk.watchPath("vera")) {
-		t.Errorf("off: %v, file %v", wk.mails(wk.Settings(), "vera", "digest"), pagefiles.Exists(wk.watchPath("vera")))
+	if wk.mails(wk.Settings(), "vera", "digest") || pagefiles.Exists(wk.WatchPath("vera")) {
+		t.Errorf("off: %v, file %v", wk.mails(wk.Settings(), "vera", "digest"), pagefiles.Exists(wk.WatchPath("vera")))
 	}
 }
 

@@ -5,7 +5,7 @@
 // (RewritePageLinks, linksInto), a moved page's own links re-based
 // (RebaseLinks), the files written apart by place and committed
 // (repointedApart, commitRepointed), and what kept a link from following
-// (linksLeft, Partly). What moves the pages is in pages.go and pageops.go.
+// (LinksLeft, Partly). What moves the pages is in pages.go and pageops.go.
 
 package wiki
 
@@ -105,8 +105,8 @@ func MdLinkMisses(content, slug string, slugs map[string]bool) map[string]string
 	return misses
 }
 
-// posixDir is posixpath.dirname ("a" → "").
-func posixDir(p string) string {
+// SlashDir is posixpath.dirname ("a" → "").
+func SlashDir(p string) string {
 	if i := strings.LastIndex(p, "/"); i >= 0 {
 		return strings.TrimRight(p[:i], "/")
 	}
@@ -122,13 +122,13 @@ func posixDir(p string) string {
 // keeps its words where not every reader of source sees newSlug
 // (keepWords).
 func (wk *Wiki) RewritePageLinks(text, oldSlug, newSlug, source, section string) string {
-	return wk.rewriteLinksSeenBy(wk.Settings(), text, oldSlug, newSlug, source, section, wk.PlaceOf(source))
+	return wk.RewriteLinksSeenBy(wk.Settings(), text, oldSlug, newSlug, source, section, wk.PlaceOf(source))
 }
 
-// rewriteLinksSeenBy: RewritePageLinks for a text that those who see
+// RewriteLinksSeenBy: RewritePageLinks for a text that those who see
 // readers' place read, which needn't be source's: a task's (TaskReaders);
 // who sees which place asked under s (a move's: its mover's, SettingsUnder).
-func (wk *Wiki) rewriteLinksSeenBy(s *Settings, text, oldSlug, newSlug, source, section string, readers Place) string {
+func (wk *Wiki) RewriteLinksSeenBy(s *Settings, text, oldSlug, newSlug, source, section string, readers Place) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := mdtext.ParseWikilink(m)
@@ -141,7 +141,7 @@ func (wk *Wiki) rewriteLinksSeenBy(s *Settings, text, oldSlug, newSlug, source, 
 		}
 		return wk.keepWords(s, l, m, readers).String()
 	})
-	sourceDir := posixDir(source)
+	sourceDir := SlashDir(source)
 	anchor := ""
 	if section != "" {
 		anchor = "#" + render.SectionAnchor(section)
@@ -169,7 +169,7 @@ func (wk *Wiki) rewriteLinksSeenBy(s *Settings, text, oldSlug, newSlug, source, 
 // referenceWrites: what a note's append writes of the pages whose links to
 // oldSlug follow it (to a section of newSlug: RewritePageLinks): each such
 // page with its links re-pointed, from the text over gives it where it
-// gives one (the page appended to; nil: the note, gone), for writeFiles;
+// gives one (the page appended to; nil: the note, gone), for WriteFiles;
 // and the pages that couldn't be read. Only the pages of the places into
 // says yes to are rewritten (linksInto), and of those no guide user
 // doesn't write (GuideRefused): its link stays. The tasks' links follow
@@ -177,7 +177,7 @@ func (wk *Wiki) rewriteLinksSeenBy(s *Settings, text, oldSlug, newSlug, source, 
 func (wk *Wiki) referenceWrites(user access.Asker, into func(Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, []error) {
 	var files []pagefiles.FileWrite
 	var errs []error
-	for _, p := range wk.pagesToRewrite() {
+	for _, p := range wk.PagesToRewrite() {
 		given, ok := over[p.Path]
 		if !into(wk.PlaceOf(p.Slug)) || !ok && wk.GuideRefused(user, p.Slug) {
 			continue
@@ -209,7 +209,7 @@ func (wk *Wiki) taskReferences(into func(Place) bool, oldSlug, newSlug, section 
 		if !into(readers) {
 			return text
 		}
-		return wk.rewriteLinksSeenBy(wk.Settings(), text, oldSlug, newSlug, "", section, readers)
+		return wk.RewriteLinksSeenBy(wk.Settings(), text, oldSlug, newSlug, "", section, readers)
 	}
 }
 
@@ -263,7 +263,7 @@ func (wk *Wiki) followsInto(mover access.Asker, to []Place) func(Place) bool {
 // the link is written) sees its new page: to them a link to a page they
 // don't see is plain text (wikilinker), which would otherwise be its new
 // path, a page's name in a place they don't see (a page moved into a
-// group's folder, or renamed there). Asked under s (rewriteLinksSeenBy).
+// group's folder, or renamed there). Asked under s (RewriteLinksSeenBy).
 func (wk *Wiki) keepWords(s *Settings, l mdtext.Wikilink, m string, readers Place) mdtext.Wikilink {
 	if l.HasLabel || s.WithinIn(readers, wk.PlaceOf(l.Page)) {
 		return l
@@ -359,7 +359,7 @@ type placeFiles struct {
 // don't, their being told would be the bit the commits are apart for.
 func (wk *Wiki) commitRepointed(user access.Asker, to string, theirs []placeFiles) error {
 	if err := wk.commitApart(user, commitwords.LinksRepointed.Say(to), theirs); err != nil {
-		return &linksLeft{err: err, uncommitted: true}
+		return &LinksLeft{err: err, uncommitted: true}
 	}
 	return nil
 }
@@ -387,21 +387,21 @@ func (wk *Wiki) commitApart(user access.Asker, message string, theirs []placeFil
 }
 
 // moreLinksLeft: linkErr (linkErrors, or nil) with more too (the links
-// commitRepointed couldn't commit), as one linksLeft.
+// commitRepointed couldn't commit), as one LinksLeft.
 func moreLinksLeft(linkErr, more error) error {
-	m := (*linksLeft)(nil)
+	m := (*LinksLeft)(nil)
 	if !errors.As(more, &m) {
 		return linkErr
 	}
-	l := (*linksLeft)(nil)
+	l := (*LinksLeft)(nil)
 	if !errors.As(linkErr, &l) {
 		return m
 	}
-	return &linksLeft{err: errors.Join(l.err, m.err), left: l.left, uncommitted: true}
+	return &LinksLeft{err: errors.Join(l.err, m.err), left: l.left, uncommitted: true}
 }
 
 // linkErrors: what failed while links were re-pointed (nil: nothing), as
-// linksLeft: the move itself is done and committed, the links that were
+// LinksLeft: the move itself is done and committed, the links that were
 // re-pointed with it or in Zonewiki's commits, the others still point at
 // the old name. Each failure is logged; user is told only of those on a
 // file of a place they see (pagefiles.FileErr), as of Zonewiki's commits that
@@ -424,7 +424,7 @@ func (wk *Wiki) linkErrors(user access.Asker, errs []error) error {
 	if len(told) == 0 {
 		return nil
 	}
-	return &linksLeft{err: errors.Join(told...), left: true}
+	return &LinksLeft{err: errors.Join(told...), left: true}
 }
 
 // leafErrors: errs with each errors.Join taken apart, nils left out.
@@ -440,19 +440,19 @@ func leafErrors(errs []error) []error {
 	return out
 }
 
-// linksLeft: a move is done, but not every link to it could be re-pointed
+// LinksLeft: a move is done, but not every link to it could be re-pointed
 // (a page or a task file that can't be read or written, in a place its
 // reader sees: linkErrors). Not a failure: the routes go on as after a
 // move (it is logged), the MCP tools say so (partly). What it says names
-// no file: which it is, and why, is for Zonewiki's log alone (errDetail). As an error it says only that
+// no file: which it is, and why, is for Zonewiki's log alone (ErrLogDetail). As an error it says only that
 // links were left (left), or that links re-pointed in a place its reader
 // sees aren't committed yet (uncommitted: commitRepointed), or both.
-type linksLeft struct {
+type LinksLeft struct {
 	err               error
 	left, uncommitted bool
 }
 
-func (e *linksLeft) Error() string {
+func (e *LinksLeft) Error() string {
 	const left, uncommitted = "not every link to it could be re-pointed (check_links finds them)",
 		"links to it are re-pointed on pages you see but not committed yet (Uncommitted lists them)"
 	switch {
@@ -465,13 +465,13 @@ func (e *linksLeft) Error() string {
 }
 
 // Unwrap: what kept a link from being re-pointed, for errors.As and the log
-// (errDetail).
-func (e *linksLeft) Unwrap() error { return e.err }
+// (ErrLogDetail).
+func (e *LinksLeft) Unwrap() error { return e.err }
 
-// errDetail: err as the log says it: links left with what failed and
+// ErrLogDetail: err as the log says it: links left with what failed and
 // where, anything else as it says itself.
-func errDetail(err error) string {
-	if l := (*linksLeft)(nil); errors.As(err, &l) {
+func ErrLogDetail(err error) string {
+	if l := (*LinksLeft)(nil); errors.As(err, &l) {
 		return l.Error() + ": " + l.err.Error()
 	}
 	return err.Error()
@@ -481,7 +481,7 @@ func errDetail(err error) string {
 // is logged where it is found: linkErrors, commitRepointed); the error it
 // is otherwise.
 func Partly(err error) (note string, _ error) {
-	var l *linksLeft
+	var l *LinksLeft
 	if errors.As(err, &l) {
 		return "\nNote: " + l.Error() + ".", nil
 	}
@@ -517,7 +517,7 @@ func (wk *Wiki) rebaseLinks(s *Settings, text, source, newSource string, moves m
 		l.Page = moves[old]
 		return wk.keepWords(s, l, m, wk.PlaceOf(newSource)).String()
 	})
-	sourceDir := posixDir(newSource)
+	sourceDir := SlashDir(newSource)
 	text = replaceMdLinks(text, func(m mdLinkMatch) string {
 		if strings.HasPrefix(m.href, "/page/") {
 			if n, ok := moves[m.href[len("/page/"):]]; ok {

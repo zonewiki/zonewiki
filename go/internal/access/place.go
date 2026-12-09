@@ -341,7 +341,7 @@ func (ac *Access) OnePast(a, b string) bool {
 // InFormerFolders: with users, rel (a slug, or a file as git names it)
 // lies in private/ or groups/ at the wiki's top, in any case as PlaceOf
 // reads it: what is left there is no one's, and no one's change writes it
-// (pagesToRewrite). A page of the name at the top is no part of it.
+// (PagesToRewrite). A page of the name at the top is no part of it.
 func (ac *Access) InFormerFolders(rel string) bool {
 	if s := ac.Settings(); s == nil || s.Users == nil {
 		return false

@@ -30,7 +30,7 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// catchUpTasks: the task store's CatchUp. Of the task files paths, each
+// CatchUpTasks: the task store's CatchUp. Of the task files paths, each
 // that a task write left uncommitted, its commit failed (its draft,
 // DraftAuthor: known only for a failure since Zonewiki's start), is
 // committed on its own in its writer's name, naming the tasks it holds
@@ -41,7 +41,7 @@ import (
 // leftover in; not a way around anything, since that is all a write did
 // before, and refusing would leave a file whose leftover a hook rejects
 // written by nobody again, not even to fix it.
-func (wk *Wiki) catchUpTasks(paths []string) {
+func (wk *Wiki) CatchUpTasks(paths []string) {
 	byAuthor := map[string][]string{}
 	for _, path := range paths {
 		if wk.DraftAuthor(path) != "" {
@@ -258,7 +258,7 @@ func (wk *Wiki) NewsAll(t *access.Task, user access.Asker) []News {
 	if user.Name == "" || t.Private() {
 		return nil
 	}
-	// Who they are to it as toldOf says, asked of them alone (toldRoles);
+	// Who they are to it as TaskAsTold says, asked of them alone (toldRoles);
 	// with who looked at it (taskseen.go): a look is the user's, not the
 	// task's; and so is following its list (listfollow.go).
 	has, made := wk.toldRoles(t, user.Name)
@@ -328,13 +328,13 @@ func (wk *Wiki) mentionsOf(text string) []string {
 	if s.Users == nil {
 		return nil
 	}
-	return namesIn(text, s.Assignable)
+	return MentionedNames(text, s.Assignable)
 }
 
-// namesIn: the users text names with @name, each once, in the text's
+// MentionedNames: the users text names with @name, each once, in the text's
 // order: those ok says yes to, not in code, not the @ of a mail address
 // (tasklogic.MentionRE).
-func namesIn(text string, ok func(name string) bool) []string {
+func MentionedNames(text string, ok func(name string) bool) []string {
 	if !strings.Contains(text, "@") {
 		return nil
 	}
@@ -634,12 +634,12 @@ func (wk *Wiki) ResolveTaskRefs(user access.Asker, refs []string) map[string]*ac
 	return wk.resolveTaskRefsWhere(func(t *access.Task) bool { return wk.CanSeeTask(user, t) }, refs)
 }
 
-// tasksEveryReaderSees: the tasks refs name (ResolveTaskRefs: an id or its
+// TasksEveryReaderSees: the tasks refs name (ResolveTaskRefs: an id or its
 // start, a done task by the one it spawned) that every reader of what is
 // kept at p sees, asked as EveryReaderAsk says: a personal place's as its
 // user given no space but that one; the main space's and the guide's the
 // main space's tasks, where every reader of p is in it; anywhere else none.
-func (wk *Wiki) tasksEveryReaderSees(p Place, refs []string) map[string]*access.Task {
+func (wk *Wiki) TasksEveryReaderSees(p Place, refs []string) map[string]*access.Task {
 	as, main := wk.EveryReaderAsk(p)
 	if as.Name != "" {
 		return wk.ResolveTaskRefs(as, refs)

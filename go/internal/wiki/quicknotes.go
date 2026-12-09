@@ -65,7 +65,7 @@ func (wk *Wiki) CreateQuicknote(user access.Asker, title string, content *string
 			if wk.LacksPrivate(user) {
 				return "", refusal.Refuse(msgNoPrivate)
 			}
-			return "", wk.notWritable(user, slug, msgNoteNotMade.With(title))
+			return "", wk.RefuseNotWritable(user, slug, msgNoteNotMade.With(title))
 		}
 		if !pagefiles.Exists(path) {
 			break
@@ -79,7 +79,7 @@ func (wk *Wiki) CreateQuicknote(user access.Asker, title string, content *string
 	if err := wk.CheckRoom(int64(len(text))); err != nil {
 		return "", err
 	}
-	if err := wk.writeFile(user, path, &text, nil); err != nil {
+	if err := wk.WriteFile(user, path, &text, nil); err != nil {
 		return "", err
 	}
 	wk.Added(int64(len(text)))
@@ -88,7 +88,7 @@ func (wk *Wiki) CreateQuicknote(user access.Asker, title string, content *string
 
 // NotePath: the file of a note user may change.
 func (wk *Wiki) NotePath(user access.Asker, slug string) (string, error) {
-	p, err := wk.writablePage(user, slug)
+	p, err := wk.WritablePage(user, slug)
 	if err != nil {
 		return "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoNote, slug)
 	}
@@ -122,7 +122,7 @@ func (wk *Wiki) MoveQuicknote(user access.Asker, slug, folder, name string, keep
 		return err
 	}
 	_, err = wk.movePage(user, oldPath, wk.SafePath(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep)
-	if _, ok := err.(*linksLeft); err != nil && !ok {
+	if _, ok := err.(*LinksLeft); err != nil && !ok {
 		return "", kept, err
 	}
 	return newSlug, kept, err // moved, links left or not
@@ -242,7 +242,7 @@ func (wk *Wiki) AppendQuicknote(user access.Asker, slug, target, heading, suffix
 	anchor = mdtext.SectionAnchor(heading)
 	// The page, the note taken away, and the pages whose links to the note
 	// point at the section now, the page's own among them: all asked at
-	// once (writeFiles).
+	// once (WriteFiles).
 	into := wk.linksInto(user, map[string]string{slug: target})
 	refs, errs := wk.referenceWrites(user, into, slug, target, heading, map[string]*string{targetPath: &pageText, oldPath: nil})
 	files := []pagefiles.FileWrite{{Path: targetPath, Text: &pageText}, {Path: oldPath}}
@@ -268,7 +268,7 @@ func (wk *Wiki) AppendQuicknote(user access.Asker, slug, target, heading, suffix
 		}
 		return err
 	}, wk.writtenBy(append(written, wk.taskFilesRewritten(rewrite)...)))
-	written, failed, err := wk.writeFiles(user, fileWrites{files: files, first: keep})
+	written, failed, err := wk.WriteFiles(user, FileWrites{Files: files, First: keep})
 	if err == nil && !slices.Contains(written, oldPath) {
 		err = failed // the page or the note, which stop the rest
 	}

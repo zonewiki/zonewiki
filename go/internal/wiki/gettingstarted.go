@@ -33,8 +33,8 @@ const (
 )
 
 // examplePages: the example pages by slug, as examples/tour/ holds them.
-func examplePages() ([]pageWrite, error) {
-	var pages []pageWrite
+func examplePages() ([]PageWrite, error) {
+	var pages []PageWrite
 	err := fs.WalkDir(examplesFS, "examples", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -44,7 +44,7 @@ func examplePages() ([]pageWrite, error) {
 			return err
 		}
 		slug := strings.TrimSuffix(strings.TrimPrefix(p, "examples/"), path.Ext(p))
-		pages = append(pages, pageWrite{slug: slug, text: string(text), isNew: true})
+		pages = append(pages, PageWrite{Slug: slug, Text: string(text), IsNew: true})
 		return nil
 	})
 	return pages, err
@@ -53,13 +53,13 @@ func examplePages() ([]pageWrite, error) {
 // ExamplePagesOp writes the example pages and the home page's line to
 // their index, in one commit: refused, with nothing written, when one of
 // them is there already or user may not write it or the home page
-// (writePagesOp).
+// (WritePagesOp).
 func (wk *Wiki) ExamplePagesOp(user access.Asker) error {
 	pages, err := examplePages()
 	if err != nil {
 		return err
 	}
-	home, err := wk.writablePage(user, "index")
+	home, err := wk.WritablePage(user, "index")
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func (wk *Wiki) ExamplePagesOp(user access.Asker) error {
 	if text == nil {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHome)
 	}
-	pages = append(pages, pageWrite{slug: "index", text: withLine(*text, examplesLine)})
-	_, err = wk.writePagesOp(user, pagesWrite{pages: pages, message: commitwords.ExamplesAdded.Say(), what: "the home page"})
+	pages = append(pages, PageWrite{Slug: "index", Text: WithLineAdded(*text, examplesLine)})
+	_, err = wk.WritePagesOp(user, PagesWrite{Pages: pages, Message: commitwords.ExamplesAdded.Say(), What: "the home page"})
 	return err
 }

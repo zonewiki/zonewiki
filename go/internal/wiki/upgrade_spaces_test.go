@@ -1716,7 +1716,7 @@ func TestMoveToSpacesKeepsEachFilesHistory(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if got := gitOut(wk, "log", "-2", "--format=%an|%s"); got != "Zonewiki|"+spacesLinksMessage+"\nZonewiki|"+spacesMoveMessage {
+	if got := gitOut(wk, "log", "-2", "--format=%an|%s"); got != "Zonewiki|"+SpacesLinksMessage+"\nZonewiki|"+spacesMoveMessage {
 		t.Errorf("the move's commits: %q", got)
 	}
 	if !strings.Contains(fileText(t, filepath.Join(data, "spaces/~/alice/links.md")), "[[spaces/~/alice/plan]]") {
@@ -1952,7 +1952,7 @@ func TestMoveToSpacesSavesOutsideChangesFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := strings.Split(gitOut(wk, "log", "--format=%an|%s", before+"..HEAD"), "\n")
-	if !slices.Equal(log, []string{"Zonewiki|" + spacesLinksMessage, "Zonewiki|" + spacesMoveMessage, "Zonewiki|" + handSaved(4), "alice|Save 2 files in private/alice"}) {
+	if !slices.Equal(log, []string{"Zonewiki|" + SpacesLinksMessage, "Zonewiki|" + spacesMoveMessage, "Zonewiki|" + handSaved(4), "alice|Save 2 files in private/alice"}) {
 		t.Fatalf("the commits: %q", log)
 	}
 	saved := gitOut(wk, "rev-parse", "HEAD~2")
@@ -2111,7 +2111,7 @@ func TestMoveToSpacesSavedChangesUndo(t *testing.T) {
 		}
 		subjects := gitOut(wk, "log", "--format=%s", "-4")
 		if edited == "" {
-			if subjects != spacesLinksMessage+"\n"+spacesMoveMessage+"\nTasks\nPages" {
+			if subjects != SpacesLinksMessage+"\n"+spacesMoveMessage+"\nTasks\nPages" {
 				t.Errorf("with nothing uncommitted: %q", subjects)
 			}
 			continue

@@ -193,7 +193,7 @@ func (wk *Wiki) CommitAuthorOf(path, fallback string) string {
 // conflict's answer) and the texts saves wrote. Each in memory, the most
 // recent baseCount, at most baseBytes; a hash in neither (an old tab, a
 // restart) can't be merged.
-type baseList struct {
+type BaseList struct {
 	mu    sync.Mutex
 	texts map[string]string
 	order []string // oldest first
@@ -206,7 +206,7 @@ var (
 )
 
 // keep: text as a base for later merges; returns its hash.
-func (l *baseList) keep(text string) string {
+func (l *BaseList) keep(text string) string {
 	hash := mdtext.ContentHash(text)
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -227,7 +227,7 @@ func (l *baseList) keep(text string) string {
 	return hash
 }
 
-func (l *baseList) get(hash string) (string, bool) {
+func (l *BaseList) get(hash string) (string, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	text, ok := l.texts[hash]
@@ -405,7 +405,9 @@ type leftDraft struct {
 
 const leftDraftDays = 30
 
-func (wk *Wiki) leftDraftsDir() string { return wk.StatePath("drafts") }
+// LeftDraftsDir: the folder of the drafts users left (one folder a user,
+// a file a page), in Zonewiki's state folder.
+func (wk *Wiki) LeftDraftsDir() string { return wk.StatePath("drafts") }
 
 // leftDraftPath: the file of user's draft of the page at path.
 func (wk *Wiki) leftDraftPath(user, path string) string {
@@ -413,7 +415,7 @@ func (wk *Wiki) leftDraftPath(user, path string) string {
 		user = "_"
 	}
 	rel, _ := wk.WikiRel(path)
-	return filepath.Join(wk.leftDraftsDir(), user, filepath.FromSlash(strings.TrimSuffix(rel, ".md")+".json"))
+	return filepath.Join(wk.LeftDraftsDir(), user, filepath.FromSlash(strings.TrimSuffix(rel, ".md")+".json"))
 }
 
 // LeaveDraft keeps content, user's unsaved text of the page at path, made
@@ -460,9 +462,9 @@ func (wk *Wiki) DraftLeft(user, path string) (*leftDraft, bool) {
 // DropDraft: user saved the page at path; a draft they left is done.
 func (wk *Wiki) DropDraft(user, path string) { os.Remove(wk.leftDraftPath(user, path)) }
 
-// cleanLeftDrafts takes out the drafts older than leftDraftDays (at start).
-func (wk *Wiki) cleanLeftDrafts() {
-	_ = filepath.WalkDir(wk.leftDraftsDir(), func(p string, d os.DirEntry, err error) error {
+// CleanLeftDrafts takes out the drafts older than leftDraftDays (at start).
+func (wk *Wiki) CleanLeftDrafts() {
+	_ = filepath.WalkDir(wk.LeftDraftsDir(), func(p string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > leftDraftDays*24*time.Hour {
 				os.Remove(p)

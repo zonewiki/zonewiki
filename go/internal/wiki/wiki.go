@@ -147,7 +147,7 @@ type Wiki struct {
 	// givenBases, writtenBases: the texts handed out and the texts saves
 	// wrote, by their hash, for a save from an older one to be merged from
 	// (Bases, merge.go); each list has its own lock.
-	givenBases, writtenBases *baseList
+	givenBases, writtenBases *BaseList
 	// ImportsMu: the imports' folder lock, held to find, add and remove
 	// one, never while unpacking or writing; busy: those being imported
 	// now, which no sweep or Cancel removes meanwhile.
@@ -305,7 +305,7 @@ type Wiki struct {
 		dir string
 		by  map[string]*Watched
 		// unread: the users whose file was there and couldn't be read,
-		// which no write goes over (changeWatches), with when it was last
+		// which no write goes over (ChangeWatches), with when it was last
 		// tried.
 		unread map[string]time.Time
 		// follows: who follows which list, built from by when asked
@@ -386,8 +386,8 @@ const resetsPerClient = 5
 // NewWiki: a wiki that keeps nothing yet.
 func NewWiki() *Wiki {
 	wk := &Wiki{
-		givenBases:   &baseList{texts: map[string]string{}},
-		writtenBases: &baseList{texts: map[string]string{}},
+		givenBases:   &BaseList{texts: map[string]string{}},
+		writtenBases: &BaseList{texts: map[string]string{}},
 
 		noshareCache:     map[string]pagefiles.NoshareEntry{},
 		metaCache:        map[string]pagefiles.PageMetaEntry{},
@@ -396,7 +396,7 @@ func NewWiki() *Wiki {
 		WriteIndexFiles:  true,
 	}
 	wk.Store = store.New(wk.committed, wk.settingsTaken)
-	wk.Access = access.NewAccess(wk.Store, wk.catchUpTasks, wk.carryTaskFiles)
+	wk.Access = access.NewAccess(wk.Store, wk.CatchUpTasks, wk.CarryTaskFiles)
 	wk.TaskWritten = wk.taskWritten
 	wk.UploadTickets.ByHash = map[string]UploadTicket{}
 
@@ -434,7 +434,7 @@ func NewWikiIn(dir string, pages map[string]string, settings string) (*Wiki, err
 // Settle: what the wiki still has running ended, so that its folder can
 // go: a pack a commit started (packSoon), waited for up to ten seconds, and
 // a settings change waiting for the requests running; the mark that
-// follows a commit of task files (noteTaskCommit) is not written.
+// follows a commit of task files (NoteTaskCommit) is not written.
 func (wk *Wiki) Settle() {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		wk.Packing.Lock()

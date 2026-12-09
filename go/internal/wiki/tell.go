@@ -122,7 +122,7 @@ func (wk *Wiki) TellPage(by access.Asker, slug string, names, groups []string, n
 	note = TellNote(note)
 	s := wk.Settings()
 	for _, name := range told {
-		if !wk.changeWatches(name, func(w *Watched) bool {
+		if !wk.ChangeWatches(name, func(w *Watched) bool {
 			if w.Mentions == nil {
 				w.Mentions = map[string]PageMention{}
 			}

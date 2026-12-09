@@ -851,7 +851,7 @@ func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	wk.SetWatch(bob, "x", true)
 	wk.SetWatch(alice, "x", true)
-	wk.changeWatches("bob", func(w *Watched) bool {
+	wk.ChangeWatches("bob", func(w *Watched) bool {
 		if w.Seen == nil {
 			w.Seen = map[string]SeenAt{}
 		}
@@ -935,7 +935,7 @@ func TestAMentionFollowsAMove(t *testing.T) {
 	t.Parallel()
 	wk := moveWiki(t)
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
-	wk.changeWatches("carol", func(w *Watched) bool {
+	wk.ChangeWatches("carol", func(w *Watched) bool {
 		w.Mentions = map[string]PageMention{"x": {At: wk.Now().Unix(), By: "alice"}}
 		return true
 	})
@@ -965,7 +965,7 @@ func TestAWatchMoveForADisabledWatcherCopiesTheSettingsOnce(t *testing.T) {
 		moves[from] = fmt.Sprintf("spaces/dev/big/p%03d", i)
 		watch[from] = 1
 	}
-	wk.changeWatches("carol", func(w *Watched) bool { w.Watch = watch; return true })
+	wk.ChangeWatches("carol", func(w *Watched) bool { w.Watch = watch; return true })
 	wk.Settings().Users["carol"].Disabled = true
 	before := wk.signedInCopies.Load()
 	wk.WatchesMoved(access.AsUser("alice"), moves, "big", "spaces/dev/big", false)

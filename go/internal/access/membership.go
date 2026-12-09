@@ -79,7 +79,7 @@ func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
 
 // EveryReaderAsk: who to ask as for what every reader of what is kept at
 // p sees, for what is made once for all of them (the tasks a page's text
-// names, in the search index; tasksEveryReaderSees): in a personal place
+// names, in the search index; TasksEveryReaderSees): in a personal place
 // as its user given no space but that one (a connection of theirs may lack
 // every other, the main space too); in the main space, and in the wiki's
 // guide (found only by who is in the main space: Finds), main, where every

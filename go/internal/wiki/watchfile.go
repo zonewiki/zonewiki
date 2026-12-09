@@ -40,8 +40,8 @@ type Watched struct {
 	// (mentions.go), by slug.
 	Mentions map[string]PageMention `json:"mentions,omitempty"`
 	// Read: what the user marked read on Updates without opening it, for
-	// Mark unread and Undo there (readBack).
-	Read *readBack `json:"read,omitempty"`
+	// Mark unread and Undo there (MarkReadUndo).
+	Read *MarkReadUndo `json:"read,omitempty"`
 	// Lists: the task lists the user follows (listfollow.go), by
 	// ListFollowKey, each with the minute they began (as a history entry
 	// has it, "2006-01-02T15:04"): what was
@@ -93,11 +93,11 @@ func (w Watched) MarshalJSON() ([]byte, error) {
 	return json.Marshal(all)
 }
 
-// readBack: what Mark read on Updates took, so that it can be put back:
+// MarkReadUndo: what Mark read on Updates took, so that it can be put back:
 // the mentions as they were, and of a watched page what the user had seen
 // of it before (the zero SeenAt for nothing). Kept for readBackKept after
 // the last of them, At.
-type readBack struct {
+type MarkReadUndo struct {
 	At       int64                  `json:"at"`
 	Mentions map[string]PageMention `json:"mentions,omitempty"`
 	Seen     map[string]SeenAt      `json:"seen,omitempty"`
@@ -119,22 +119,24 @@ func (s SeenAt) after(at int64, sha string) bool {
 	return at >= s.At && (s.Sha == "" && at > s.At || s.Sha != "" && sha != s.Sha)
 }
 
-func (wk *Wiki) watchDir() string { return wk.StatePath("watch") }
+// WatchDir: the folder of the users' watch files (WatchPath), in
+// Zonewiki's state folder.
+func (wk *Wiki) WatchDir() string { return wk.StatePath("watch") }
 
-// watchPath: user's file, "" for a name that is no file's.
-func (wk *Wiki) watchPath(user string) string {
+// WatchPath: user's file, "" for a name that is no file's.
+func (wk *Wiki) WatchPath(user string) string {
 	if user == "" || user != filepath.Base(user) || strings.HasPrefix(user, ".") {
 		return ""
 	}
-	return filepath.Join(wk.watchDir(), user+".json")
+	return filepath.Join(wk.WatchDir(), user+".json")
 }
 
 // loadWatches reads every user's file, once for a wiki's folder
 // (watchStore locked). A file that can't be read is no watches until it
-// can (changeWatches reads it again), and is never written over
+// can (ChangeWatches reads it again), and is never written over
 // (watchStore.unread).
 func (wk *Wiki) loadWatches() {
-	dir := wk.watchDir()
+	dir := wk.WatchDir()
 	if wk.watchStore.by != nil && wk.watchStore.dir == dir {
 		return
 	}
@@ -210,7 +212,7 @@ func (w Watched) clone() Watched {
 		out.Seen[k] = v
 	}
 	if w.Read != nil {
-		out.Read = &readBack{At: w.Read.At, Mentions: maps.Clone(w.Read.Mentions), Seen: maps.Clone(w.Read.Seen)}
+		out.Read = &MarkReadUndo{At: w.Read.At, Mentions: maps.Clone(w.Read.Mentions), Seen: maps.Clone(w.Read.Seen)}
 	}
 	return out
 }
@@ -223,7 +225,7 @@ func (wk *Wiki) WatchesOf(user string) Watched {
 	defer wk.watchStore.Unlock()
 	wk.loadWatches()
 	if at, unread := wk.watchStore.unread[user]; unread && wk.Now().Sub(at) >= time.Minute {
-		wk.rereadWatched(user, wk.watchPath(user))
+		wk.rereadWatched(user, wk.WatchPath(user))
 	}
 	if w := wk.watchStore.by[user]; w != nil {
 		return w.clone()
@@ -231,8 +233,8 @@ func (wk *Wiki) WatchesOf(user string) Watched {
 	return Watched{}
 }
 
-// watchers: the users who watch something, A–Z.
-func (wk *Wiki) watchers() []string {
+// Watchers: the users who watch something, A–Z.
+func (wk *Wiki) Watchers() []string {
 	wk.watchStore.Lock()
 	defer wk.watchStore.Unlock()
 	wk.loadWatches()
@@ -244,14 +246,14 @@ func (wk *Wiki) watchers() []string {
 	return names
 }
 
-// changeWatches changes user's watches under the store's lock and writes
+// ChangeWatches changes user's watches under the store's lock and writes
 // their file (none for one who watches nothing any more, has no mail
 // turned on and no mention unread). change says
 // whether it changed anything. A file that was there and couldn't be read
 // is left as it is, and nothing is changed (logged once, watchUnread):
 // ok false.
-func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) (ok bool) {
-	path := wk.watchPath(user)
+func (wk *Wiki) ChangeWatches(user string, change func(w *Watched) bool) (ok bool) {
+	path := wk.WatchPath(user)
 	if path == "" {
 		return false
 	}
@@ -279,7 +281,7 @@ func (wk *Wiki) changeWatches(user string, change func(w *Watched) bool) (ok boo
 	if r := w.Read; r != nil && (len(r.Mentions)+len(r.Seen) == 0 || wk.Now().Unix()-r.At > int64(readBackKept/time.Second)) {
 		w.Read = nil
 	}
-	maps.DeleteFunc(w.Asks, func(_ string, a SpaceAsk) bool { return !a.fresh(wk) })
+	maps.DeleteFunc(w.Asks, func(_ string, a SpaceAsk) bool { return !a.Fresh(wk) })
 	for slug := range w.Seen { // a look at what is no longer watched says nothing
 		if _, ok := w.Covers(slug); !ok {
 			delete(w.Seen, slug)
@@ -342,9 +344,9 @@ func (w Watched) FolderOf(slug string) string {
 	return ""
 }
 
-// folders: w watches a folder (then every page is asked, not only those
+// Folders: w watches a folder (then every page is asked, not only those
 // named).
-func (w Watched) folders() bool {
+func (w Watched) Folders() bool {
 	for key := range w.Watch {
 		if strings.HasSuffix(key, "/") {
 			return true
@@ -381,21 +383,21 @@ func (wk *Wiki) MayWatch(user access.Asker) bool {
 	return wk.Settings().Users != nil && user.Name != "" && user.Name != store.Visitor
 }
 
-// ownChange: a commit by this author, through this assistant ("" for
+// OwnChange: a commit by this author, through this assistant ("" for
 // none), is user's own doing, which is no news to them. What their
 // assistant wrote is news: they see what it did (First-class for people
 // and for their assistants in AGENTS.md).
-func ownChange(user access.Asker, author, assistant string) bool {
+func OwnChange(user access.Asker, author, assistant string) bool {
 	return assistant == "" && author != "" && author == user.Name
 }
 
-// newer: the commit sha, made at that time by author (through assistant)
+// Newer: the commit sha, made at that time by author (through assistant)
 // on the page slug, is one user hasn't seen: not their own, made since the
 // watch began (in its second counts: a change is rather told twice than
 // not) and after the commit they last saw.
-func (w Watched) newer(user access.Asker, slug string, at int64, sha, author, assistant string) bool {
+func (w Watched) Newer(user access.Asker, slug string, at int64, sha, author, assistant string) bool {
 	since, ok := w.Covers(slug)
-	return ok && at >= since && w.Seen[slug].after(at, sha) && !ownChange(user, author, assistant)
+	return ok && at >= since && w.Seen[slug].after(at, sha) && !OwnChange(user, author, assistant)
 }
 
 // WatchesMoved: pages moved by mover (slug → new slug), and with folder
@@ -407,7 +409,7 @@ func (w Watched) newer(user access.Asker, slug string, at int64, sha, author, as
 // place the mover has nothing in: x/ops/, x/ moved to spaces), and so does
 // a page's that is no more (deleted: it is restored where it was). Nor
 // does a folder's watch follow from or to a name the mover couldn't have
-// named to watch (watchesFolder): an assistant's connection given less
+// named to watch (WatchesFolder): an assistant's connection given less
 // carries none to a folder it doesn't reach, nor away from one (spaces/
 // itself, moved with its one group's pages). all: the folder is a place's
 // own and moved whole (a group renamed, or ended with its pages moved to
@@ -430,8 +432,8 @@ func (wk *Wiki) WatchesMoved(mover access.Asker, moves map[string]string, folder
 	// new facts about the users.
 	s := wk.Settings()
 	lists := map[Place]watchPlaceList{} // each place's member list, read once a move
-	for _, user := range wk.watchers() {
-		wk.changeWatches(user, moveWatchKeys(wk.watcherMoveTo(s, user, lists, to)))
+	for _, user := range wk.Watchers() {
+		wk.ChangeWatches(user, moveWatchKeys(wk.watcherMoveTo(s, user, lists, to)))
 	}
 }
 
@@ -464,7 +466,7 @@ func (wk *Wiki) watchMoveTo(mover access.Asker, moves map[string]string, folder,
 			return "", false
 		}
 		n := newFolder + key[len(folder):]
-		if !all && (!held[key] || !wk.watchesFolder(mover, strings.TrimSuffix(key, "/")) || !wk.watchesFolder(mover, strings.TrimSuffix(n, "/"))) {
+		if !all && (!held[key] || !wk.WatchesFolder(mover, strings.TrimSuffix(key, "/")) || !wk.WatchesFolder(mover, strings.TrimSuffix(n, "/"))) {
 			return "", false
 		}
 		return n, true
@@ -508,7 +510,7 @@ func (wk *Wiki) watcherMoveTo(s *Settings, user string, lists map[Place]watchPla
 			sees[p] = seen
 		}
 		if !seen {
-			return "", true // dropped (moveKeys)
+			return "", true // dropped (MoveMapKeys)
 		}
 		return n, true
 	}
@@ -519,19 +521,19 @@ func (wk *Wiki) watcherMoveTo(s *Settings, user string, lists map[Place]watchPla
 func moveWatchKeys(to func(string) (string, bool)) func(w *Watched) bool {
 	return func(w *Watched) bool {
 		changed := false
-		changed = moveKeys(w.Watch, to)
-		changed = moveKeys(w.Mentions, to) || changed
+		changed = MoveMapKeys(w.Watch, to)
+		changed = MoveMapKeys(w.Mentions, to) || changed
 		if w.Read != nil {
-			changed = moveKeys(w.Read.Mentions, to) || changed
-			changed = moveKeys(w.Read.Seen, to) || changed
+			changed = MoveMapKeys(w.Read.Mentions, to) || changed
+			changed = MoveMapKeys(w.Read.Seen, to) || changed
 		}
-		return moveKeys(w.Seen, to) || changed
+		return MoveMapKeys(w.Seen, to) || changed
 	}
 }
 
-// moveKeys: the entries of m under the keys to names, under their new
+// MoveMapKeys: the entries of m under the keys to names, under their new
 // ones, and those it names "" for taken out; whether there were any.
-func moveKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
+func MoveMapKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 	moved := map[string]V{}
 	changed := false
 	for key, v := range m {
@@ -549,7 +551,7 @@ func moveKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 	return changed
 }
 
-// watchesFolder: user may name the folder to watch, or to watch no longer:
+// WatchesFolder: user may name the folder to watch, or to watch no longer:
 // a path pages can be in; whether there are any, and whose, the answer
 // doesn't say.
 //
@@ -564,7 +566,7 @@ func moveKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 // which places it reaches is CanSee's (member). Not compared with the
 // spaces its user is in today: a connection given exactly those would be
 // told, by a folder taken or refused, whether they are in another.
-func (wk *Wiki) watchesFolder(user access.Asker, folder string) bool {
+func (wk *Wiki) WatchesFolder(user access.Asker, folder string) bool {
 	return folder != "" && wk.SafePath(folder+"/page") != "" && (!user.Narrowed() || wk.CanSee(user, folder+"/page"))
 }
 
@@ -592,13 +594,13 @@ type SpaceAsk struct {
 // askKept: how long an ask is kept, shown and stops a second one.
 const askKept = 24 * time.Hour
 
-// fresh: the ask was made within askKept.
-func (a SpaceAsk) fresh(wk *Wiki) bool {
+// Fresh: the ask was made within askKept.
+func (a SpaceAsk) Fresh(wk *Wiki) bool {
 	return wk.Now().Unix()-a.At < int64(askKept/time.Second)
 }
 
-// askIn: the ask key at owner's, if their file holds one.
-func (wk *Wiki) askIn(owner, key string) (SpaceAsk, bool) {
+// AskIn: the ask key at owner's, if their file holds one.
+func (wk *Wiki) AskIn(owner, key string) (SpaceAsk, bool) {
 	wk.watchStore.Lock()
 	defer wk.watchStore.Unlock()
 	wk.loadWatches()

@@ -39,10 +39,10 @@ type Req struct {
 	pinnedDone bool
 	pinned     []ListInfo           // the pinned lists (PinnedLists), once
 	Counts     *TaskCounts          // the Tasks links' counts, once (the web's taskCountsOnce)
-	watchNews  *int                 // WatchCount, once
+	WatchNews  *int                 // WatchCount, once
 	files      []PageFile           // IterPages, once
 	stats      []pagefiles.PageStat // the same with their mtimes, once
-	tasksTimes string               // tasksMtimes, once (tasksKey)
+	TasksTimes string               // TasksMtimes, once (tasksKey)
 	slugs      map[string]bool
 	lists      map[string]ListInfo
 	open       []*access.Task // OpenTasks, once
@@ -154,14 +154,14 @@ func (wk *Wiki) IsProtected(slug string) bool {
 	return slug == "index" || wk.IsPrivateHome(slug) || wk.IsGroupHome(slug)
 }
 
-// pagesToRewrite: the pages a change rewrites wherever they are, for
+// PagesToRewrite: the pages a change rewrites wherever they are, for
 // whoever makes it (links re-pointed for a rename, a folder's move or a
 // note appended; a tag or a list renamed in embeds): IterPages, but for
 // what lies in private/ or groups/ from before spaces/ (InFormerFolders),
 // which no one sees: written and committed, it would be read in the
 // history by its former place's people. The move into spaces/ itself
 // (upgrade_spaces.go) reads IterPages.
-func (wk *Wiki) pagesToRewrite() []PageFile {
+func (wk *Wiki) PagesToRewrite() []PageFile {
 	return slices.DeleteFunc(wk.IterPages(), func(p PageFile) bool { return wk.InFormerFolders(p.Slug) })
 }
 
@@ -349,7 +349,11 @@ func (wk *Wiki) PageTaskRefs(user access.Asker, content string) map[string]bool 
 	return out
 }
 
-func (wk *Wiki) pageMetaEntryOf(p, slug string) pagefiles.PageMetaEntry {
+// PageMetaEntryOf: the meta entry (title, link targets, embeds, task refs)
+// of the page slug in the file p, from metaCache while the file's mtime is
+// the one it was read at; for a file that can't be read, the slug's
+// display name as its title and nothing else (and its cache entry goes).
+func (wk *Wiki) PageMetaEntryOf(p, slug string) pagefiles.PageMetaEntry {
 	st, err := os.Stat(p)
 	if err != nil {
 		wk.metaMu.Lock()
@@ -402,7 +406,7 @@ func (wk *Wiki) prunePageMeta(pages []PageFile) {
 
 // PageMeta: a page's title and outgoing link targets, cached by mtime.
 func (wk *Wiki) PageMeta(p, slug string) (string, map[string]bool) {
-	e := wk.pageMetaEntryOf(p, slug)
+	e := wk.PageMetaEntryOf(p, slug)
 	return e.Title, e.Targets
 }
 
@@ -417,7 +421,7 @@ func (rq *Req) ListPages(wk *Wiki, ref string) []PageRef {
 		if !ok || wk.HiddenPage(rq, p.Slug) {
 			continue
 		}
-		e := wk.pageMetaEntryOf(p.Path, p.Slug)
+		e := wk.PageMetaEntryOf(p.Path, p.Slug)
 		for _, l := range pagefiles.EmbedsLists(e.Embeds) {
 			if shown, ok := wk.ListOnPage(l.Name, p.Slug, lists); ok && shown.Ref == list.Ref {
 				out = append(out, PageRef{Slug: p.Slug, Title: e.Title})
@@ -604,7 +608,7 @@ func (wk *Wiki) NotYoursFolder(slug string) said {
 // moveWithLinks moves the files of pairs (from, to), the pages of moves
 // (old → new slug; paths: new slug → its file), points the links to them
 // at the new slugs (pages and tasks) and re-bases the moved pages' own
-// links, every page it writes asked at once (writeFiles), and takes along
+// links, every page it writes asked at once (WriteFiles), and takes along
 // copies of the uploads the moved pages show (planUploads, shareUploads:
 // written first, each moved page's links at its copies; taken: the copies,
 // for the move's commit): err, a refusal (the uploads that can't go along
@@ -621,7 +625,7 @@ func (wk *Wiki) NotYoursFolder(slug string) said {
 // in their commit and the rest in Zonewiki's (repointedApart,
 // commitRepointed); linkErr: what failed of those (linkErrors), as a file
 // that can't be read or written doesn't stop the others. first is done
-// once the write may be made, before anything moves (fileWrites.first).
+// once the write may be made, before anything moves (FileWrites.First).
 func (wk *Wiki) moveWithLinks(user access.Asker, pairs [][2]string, moves, paths map[string]string, first func() error) (changed, taken []string, linkErr, err error) {
 	plan, err := wk.planUploads(moves)
 	if err != nil {
@@ -636,7 +640,7 @@ func (wk *Wiki) moveWithLinks(user access.Asker, pairs [][2]string, moves, paths
 	// anything moves, at the path it will be at.
 	var files []pagefiles.FileWrite
 	var errs []error
-	for _, p := range wk.pagesToRewrite() {
+	for _, p := range wk.PagesToRewrite() {
 		f, ok, err := wk.movedText(user, p, moves, paths, into, plan)
 		switch {
 		case err != nil:
@@ -654,14 +658,14 @@ func (wk *Wiki) moveWithLinks(user access.Asker, pairs [][2]string, moves, paths
 			return text
 		}
 		for _, o := range tasksyntax.SortedKeys(moves) {
-			text = wk.rewriteLinksSeenBy(wk.SettingsUnder(user), text, o, moves[o], "", "", readers)
+			text = wk.RewriteLinksSeenBy(wk.SettingsUnder(user), text, o, moves[o], "", "", readers)
 		}
 		return text
 	}
 	written = append(written, wk.taskFilesRewritten(rewrite)...)
 	first = wk.othersFirst(user, first, wk.writtenBy(written))
 	// The moved pages that must be written come first: one that fails then
-	// stops the rest before any other page is written (writeFiles).
+	// stops the rest before any other page is written (WriteFiles).
 	slices.SortStableFunc(files, func(a, b pagefiles.FileWrite) int { return pagefiles.CmpBool(!a.MayFail, !b.MayFail) })
 	// No upload is written from here till the copies are in place (the
 	// uploads' lock, after the task files' one, before CommitMu), so none
@@ -673,7 +677,7 @@ func (wk *Wiki) moveWithLinks(user access.Asker, pairs [][2]string, moves, paths
 		wk.uploadMu.Unlock()
 		return nil, nil, nil, err
 	}
-	changed, failed, err := wk.writeFiles(user, fileWrites{moves: pairs, files: files, first: first, whole: true})
+	changed, failed, err := wk.WriteFiles(user, FileWrites{moves: pairs, Files: files, First: first, whole: true})
 	if err != nil {
 		staged.drop() // nothing moved: what was made for the copies goes too
 		wk.uploadMu.Unlock()
@@ -728,7 +732,7 @@ func (wk *Wiki) movedText(user access.Asker, p PageFile, moves, paths map[string
 // listsKept: the text of a page that moves from slug to newSlug (or of a
 // note appended to the page newSlug), so that it shows the lists it
 // showed: where the space whose lists a plain name means changes
-// (listsHome), an embed's plain name ([[tasks: list=todo]]) that named a
+// (ListsHome), an embed's plain name ([[tasks: list=todo]]) that named a
 // list of the space it leaves becomes that list's address as the space it
 // enters writes it (ListRefOn: main/todo, dev/todo), where every reader of
 // newSlug sees that space (Within). Elsewhere it stays plain: an address
@@ -737,7 +741,7 @@ func (wk *Wiki) movedText(user access.Asker, p PageFile, moves, paths map[string
 // (read alike in every space) and a link's (read where there is no page)
 // stay, and so does code (tasksyntax.RewriteListRefs).
 func (wk *Wiki) listsKept(text, slug, newSlug string) string {
-	from, to := wk.listsHome(slug), wk.listsHome(newSlug)
+	from, to := wk.ListsHome(slug), wk.ListsHome(newSlug)
 	if from == to || !wk.Within(wk.PlaceOf(newSlug), wk.OwnerPlace(from)) {
 		return text
 	}

@@ -162,11 +162,11 @@ var wikiUpward = []string{
 	"tasks -> pages: Wiki.CommitAuthorOf",
 	"tasks -> pages: Wiki.commitApart",
 	"tasks -> pages: Wiki.followsInto",
-	"tasks -> pages: Wiki.keepPendingPages",
-	"tasks -> pages: Wiki.pagesToRewrite",
+	"tasks -> pages: Wiki.KeepPendingPages",
+	"tasks -> pages: Wiki.PagesToRewrite",
 	"tasks -> pages: Wiki.repointedApart",
-	"tasks -> pages: Wiki.writeFiles",
-	"tasks -> pages: fileWrites",
+	"tasks -> pages: Wiki.WriteFiles",
+	"tasks -> pages: FileWrites",
 	"tasks -> pages: placeFiles",
 }
 

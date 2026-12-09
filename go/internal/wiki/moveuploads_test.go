@@ -100,7 +100,7 @@ func TestAPageShowingNoFileMovesWhateverLiesWhereUploadsGo(t *testing.T) {
 	t.Parallel()
 	wk := moveWiki(t)
 	putFile(t, wk, "spaces/dev/_assets", []byte("not a folder"))
-	if err := wk.uploadsRefused(map[string]string{"x": "spaces/dev/y"}); err != nil {
+	if err := wk.UploadsRefused(map[string]string{"x": "spaces/dev/y"}); err != nil {
 		t.Errorf("a page showing no file refused: %v", err)
 	}
 }

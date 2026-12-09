@@ -71,7 +71,7 @@ func (wk *Wiki) listedToBoth(user access.Asker, name string) bool {
 // askStands: a, at an owner's, stops a second ask of the space sp: made
 // within a day under the member list sp has now.
 func (wk *Wiki) askStands(a SpaceAsk, sp Space) bool {
-	return a.fresh(wk) && a.Members == membersMark(sp)
+	return a.Fresh(wk) && a.Members == membersMark(sp)
 }
 
 // asked: asker asked to join sp, of place p, under s: one of its owners
@@ -79,7 +79,7 @@ func (wk *Wiki) askStands(a SpaceAsk, sp Space) bool {
 // holds none.
 func (wk *Wiki) asked(s *Settings, sp Space, p Place, asker string) bool {
 	return slices.ContainsFunc(wk.PlacePeople(s, p).Owners(), func(owner string) bool {
-		a, ok := wk.askIn(owner, askKey(sp.Name, asker))
+		a, ok := wk.AskIn(owner, askKey(sp.Name, asker))
 		return ok && wk.askStands(a, sp)
 	})
 }
@@ -91,8 +91,8 @@ func (wk *Wiki) asksToday(s *Settings, asker string) int {
 	for _, name := range s.Spaces().Names() {
 		p, ok := managedPlace(name)
 		if ok && slices.ContainsFunc(wk.PlacePeople(s, p).Owners(), func(owner string) bool {
-			a, ok := wk.askIn(owner, askKey(name, asker))
-			return ok && a.fresh(wk)
+			a, ok := wk.AskIn(owner, askKey(name, asker))
+			return ok && a.Fresh(wk)
 		}) {
 			n++
 		}
@@ -105,7 +105,7 @@ func (wk *Wiki) asksToday(s *Settings, asker string) int {
 // each owner under the newest settings is told once (on Updates, and by
 // mail where they have the mail of mentions), unless an ask of theirs
 // stands (askStands), user asked askDayMost spaces today, or the owner's
-// watch file can't be read, which changeWatches never writes over. To anyone else
+// watch file can't be read, which ChangeWatches never writes over. To anyone else
 // ErrNotFound, as for a space that isn't there.
 func (wk *Wiki) AskToJoin(user access.Asker, name string) error {
 	if !wk.listedToBoth(user, name) {
@@ -119,7 +119,7 @@ func (wk *Wiki) AskToJoin(user access.Asker, name string) error {
 	ask, key := SpaceAsk{At: wk.Now().Unix(), Members: membersMark(sp)}, askKey(name, user.Name)
 	for _, owner := range wk.PlacePeople(s, p).Owners() {
 		told := false
-		wk.changeWatches(owner, func(w *Watched) bool {
+		wk.ChangeWatches(owner, func(w *Watched) bool {
 			if a, ok := w.Asks[key]; ok && wk.askStands(a, sp) {
 				return false
 			}
@@ -178,7 +178,7 @@ func (wk *Wiki) AsksFor(user access.Asker) []ShownAsk {
 	var out []ShownAsk
 	for key, a := range wk.WatchesOf(user.Name).Asks {
 		space, asker, _ := strings.Cut(key, "/")
-		if a.Read || !a.fresh(wk) || !wk.ownsListed(user.Name, space, asker) {
+		if a.Read || !a.Fresh(wk) || !wk.ownsListed(user.Name, space, asker) {
 			continue
 		}
 		sp, _ := wk.Space(space)
@@ -212,7 +212,7 @@ func (wk *Wiki) ownsListed(owner, name, asker string) bool {
 // them with none named: Mark read and Mark unread on Updates. A read ask
 // is kept: it still stops a second one.
 func (wk *Wiki) MarkAsksRead(user string, read bool, keys ...string) {
-	wk.changeWatches(user, func(w *Watched) bool {
+	wk.ChangeWatches(user, func(w *Watched) bool {
 		changed := false
 		for key, a := range w.Asks {
 			if (len(keys) == 0 || slices.Contains(keys, key)) && a.Read != read {

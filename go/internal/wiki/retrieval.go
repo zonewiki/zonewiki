@@ -115,7 +115,7 @@ func (wk *Wiki) DocHider(rq *Req) func(*SearchDoc) bool {
 // now, for a result made from a doc of a moment before, and for what
 // search's indexes don't answer (Related).
 func (wk *Wiki) VisitorSkips(rq *Req, slug string) bool {
-	return SeesNoTask(rq) && wk.pageMetaEntryOf(wk.SafePath(slug), slug).TaskRefs
+	return SeesNoTask(rq) && wk.PageMetaEntryOf(wk.SafePath(slug), slug).TaskRefs
 }
 
 // SeesNoTask: rq is a public wiki's visitor's, who sees no task (nil:

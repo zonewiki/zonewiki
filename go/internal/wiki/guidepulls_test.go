@@ -182,11 +182,11 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 	}
 }
 
-// Every door that writes pages writes them through one (writeFiles), which
+// Every door that writes pages writes them through one (WriteFiles), which
 // asks what the wiki's guide pulls in after all the operation writes: dana
 // (an admin outside the main space) can't make it pull in the diary by any
 // of them, and a refused write writes nothing. The moves are tried with
-// their checks skipped too (movePage, moveFolder): the write itself refuses.
+// their checks skipped too (movePage, MoveFolder): the write itself refuses.
 func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 	t.Parallel()
 	dana := AsUser("dana")
@@ -225,7 +225,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return err
 		},
 		"a folder's move, its checks skipped": func(wk *Wiki) error {
-			_, _, err := wk.moveFolder(dana, "spaces/ops/f", "notes/f", "Move", nil)
+			_, _, err := wk.MoveFolder(dana, "spaces/ops/f", "notes/f", "Move", nil)
 			return err
 		},
 		"a note moved into the wiki": func(wk *Wiki) error {
@@ -327,7 +327,7 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			return err
 		},
 		"a folder's move, its checks skipped": func(wk *Wiki, _ string) error {
-			_, _, err := wk.moveFolder(dana, "spaces/ops/f", "notes/f", "Move", nil)
+			_, _, err := wk.MoveFolder(dana, "spaces/ops/f", "notes/f", "Move", nil)
 			return err
 		},
 	} {

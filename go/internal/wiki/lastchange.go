@@ -51,7 +51,7 @@ func (wk *Wiki) LastCommitsSoon(rq *Req) {
 // repository first; nil when they aren't known (no git, or the scan is not
 // done in time).
 func (wk *Wiki) WhoChanged(rq *Req) func(slug string, mtime time.Time) string {
-	if !wk.Cfg.GitEnabled || !wk.lastCommitsNow(rq) {
+	if !wk.Cfg.GitEnabled || !wk.LastCommitsNow(rq) {
 		return nil
 	}
 	who := rq.Who()
@@ -97,12 +97,12 @@ func (wk *Wiki) changedBy(who access.Asker, slug string, mtime time.Time) string
 	return "by " + name
 }
 
-// lastCommitsNow brings LastCommits up to date with the repository: the
+// LastCommitsNow brings LastCommits up to date with the repository: the
 // first time, a scan of the history (scanLastCommits, waited for until its
 // deadline); after that, when the reflog moved, the commits since head
 // (lastCommitsSince), or the scan again when head is no longer in the
 // history (a reset, a rewrite). False when they aren't known.
-func (wk *Wiki) lastCommitsNow(rq *Req) bool {
+func (wk *Wiki) LastCommitsNow(rq *Req) bool {
 	lc := &wk.LastCommits
 	lc.moves.Lock()
 	defer lc.moves.Unlock()

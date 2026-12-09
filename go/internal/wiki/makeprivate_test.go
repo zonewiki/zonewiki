@@ -338,10 +338,10 @@ func TestMakePrivateStoppedAfterTheMoveIsFinishedByMakePrivateAgain(t *testing.T
 	wk.PagesMu.Lock()
 	mk, err := wk.planMakePrivate(alice, "shed")
 	if err == nil {
-		_, _, _, err = wk.moveFolderPages(alice, mk.from, mk.to, "", mk.paths)
+		_, _, _, err = wk.MoveFolderPages(alice, mk.from, mk.to, "", mk.paths)
 	}
 	wk.PagesMu.Unlock()
-	if _, linksOnly := err.(*linksLeft); err != nil && !linksOnly {
+	if _, linksOnly := err.(*LinksLeft); err != nil && !linksOnly {
 		t.Fatal(err)
 	}
 	var ask *AskError

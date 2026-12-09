@@ -84,7 +84,7 @@ func TestUntrackStateAfterTheMoveToSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.MakeReady(format)
-	if got := gitIn(t, wk, "log", "--format=%s"); !strings.Contains(got, history.UntrackMessage+"\n"+spacesLinksMessage+"\n") {
+	if got := gitIn(t, wk, "log", "--format=%s"); !strings.Contains(got, history.UntrackMessage+"\n"+SpacesLinksMessage+"\n") {
 		t.Errorf("commits: %q", got)
 	}
 	if got := gitIn(t, wk, "ls-files", "--", ".zone/", "private/alice/", "groups/dev/"); got != "" {
