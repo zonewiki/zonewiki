@@ -726,8 +726,8 @@ var accessImports = map[string]string{
 
 // accessTestImports: what of Zonewiki the access layer's tests may import
 // besides accessImports, each with why: only packages below the wiki that
-// don't import access, never the wiki or a layer above it. None today:
-// package access has no tests yet (4.3-M3 moves them there).
+// don't import access, never the wiki or a layer above it. None: its tests
+// import what access does.
 var accessTestImports = map[string]string{}
 
 // TestAccessImportsOnlyThoseBelow: the files of package access, its tests

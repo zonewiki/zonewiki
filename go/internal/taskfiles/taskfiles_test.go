@@ -71,7 +71,7 @@ func newStore(t testing.TB, users ...string) *fixture {
 // copied as they are, since the store knows no folder's name: so this
 // package's cases of a user's folder against a group's (TestFileOwner) test
 // these copies, and the wiki's own are tested where they are, in
-// go/internal/wiki/access_folders_test.go.
+// go/internal/access/access_folders_test.go.
 func keptIn(owner Owner) string {
 	if g, ok := owner.Group(); ok {
 		return "spaces/" + g

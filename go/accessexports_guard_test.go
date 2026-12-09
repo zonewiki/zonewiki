@@ -24,7 +24,7 @@ import (
 // internal/access (Access.ChangeGrants … Access.UnsavedFiles after
 // Access.WriteSpaceFile were exported then, for the wiki's tests); a name
 // declared at the top is denied as package access declares it and as the
-// wiki names it (its alias or forwarder, accessforward.go). AuthCodes,
+// wiki names it (its alias or forwarder, accessnames.go). AuthCodes,
 // exported before and written by the web, isn't one of them. Written out,
 // so that a later rename fails the guard (each name must still be there)
 // instead of emptying it.

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -40,7 +41,7 @@ type placeAnswers struct {
 func answersOf(wk *Wiki, p Place, user Asker, dir string) placeAnswers {
 	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.Author(), listsOwner: p.ListsOwner(),
 		from: NewFrom(p), home: p.Home(), indexName: p.IndexName(), who: wk.PlaceWho(p).String(), opens: wk.WhoOpens(p),
-		name: PlaceName(p), icon: PlaceIcon(p), label: wk.FolderLabel(p, dir), homeText: HomeText(p),
+		name: access.PlaceName(p), icon: access.PlaceIcon(p), label: wk.FolderLabel(p, dir), homeText: access.HomeText(p),
 		uploadRel: pagefiles.UploadRel(p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
 	if folder, ok := p.Uploads(); ok {
 		a.uploads = folder
@@ -101,14 +102,14 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	own := placeAnswers{personal: true, author: "alice", listsOwner: "alice", from: "private", home: "spaces/~/alice/index",
 		uploads: "spaces/~/alice/_assets", who: "only alice", opens: "private: only alice can open it", name: textsearch.PlacePrivate,
 		icon: "🔒", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "🔒 Private/notes",
-		crumb: Crumb{Label: "🔒 Private"}, homeText: PrivateHomeText, uploadRel: "spaces/~/alice/_assets/a b.png",
+		crumb: Crumb{Label: "🔒 Private"}, homeText: access.PrivateHomeText, uploadRel: "spaces/~/alice/_assets/a b.png",
 		uploadURL: "/spaces/~alice/_assets/a%20b.png", uploadDir: "spaces/~/alice/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
 	check("with users", "alice's own", wk.PlaceOf("spaces/~/alice/x"), alice, "spaces/~/alice/notes", own)
 	check("with users", "alice's tasks", wk.OwnerPlace("alice"), alice, "spaces/~/alice/notes", own)
 	bobs := placeAnswers{personal: true, author: "bob", listsOwner: "bob", from: "private", home: "spaces/~/bob/index",
 		uploads: "spaces/~/bob/_assets", who: "only bob", opens: "private: only bob can open it", name: textsearch.PlacePrivate,
 		icon: "🔒", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "🔒 Private/notes",
-		homeText: PrivateHomeText, uploadRel: "spaces/~/bob/_assets/a b.png", uploadURL: "/spaces/~bob/_assets/a%20b.png",
+		homeText: access.PrivateHomeText, uploadRel: "spaces/~/bob/_assets/a b.png", uploadURL: "/spaces/~bob/_assets/a%20b.png",
 		uploadDir: "spaces/~/bob/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
 	check("with users", "bob's, to alice", wk.PlaceOf("spaces/~/bob/x"), alice, "spaces/~/bob/notes", bobs)
 	check("with users", "alice's own, to a connection without it", wk.PlaceOf("spaces/~/alice/x"), Asker{Name: "alice", NoPrivate: true},
@@ -116,7 +117,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	dev := placeAnswers{forMembers: true, listsOwner: "@dev", from: "group:dev", home: "spaces/dev/index", uploads: "spaces/dev/_assets", indexName: "dev",
 		who: "@dev (alice, dana)", opens: "the group's: only who is in @dev can open it", name: "dev", icon: "👥",
 		mark: [2]string{"👥", "dev: alice and dana see this page"}, group: "dev", label: "👥 dev/specs",
-		crumb: Crumb{Label: "👥 dev"}, homeText: GroupHomeText("dev"), uploadRel: "spaces/dev/_assets/a b.png",
+		crumb: Crumb{Label: "👥 dev"}, homeText: access.GroupHomeText("dev"), uploadRel: "spaces/dev/_assets/a b.png",
 		uploadURL: "/spaces/dev/_assets/a%20b.png", uploadDir: "spaces/dev/_assets",
 		linkClass: "wikilink wikilink-group", linkTitle: ` title="Links to a page of @dev: others see plain text"`}
 	check("with users", "dev's, alice's group", wk.PlaceOf("spaces/dev/x"), alice, "spaces/dev/specs", dev)
@@ -125,7 +126,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 		"spaces/dev/specs", func() placeAnswers { a := dev; a.crumb = Crumb{}; return a }())
 	ops := placeAnswers{forMembers: true, listsOwner: "@ops", from: "group:ops", home: "spaces/ops/index", uploads: "spaces/ops/_assets", indexName: "ops",
 		who: "@ops (bob)", opens: "the group's: only who is in @ops can open it", name: "ops", icon: "👥",
-		mark: [2]string{"👥", "ops: bob sees this page"}, group: "ops", label: "👥 ops", homeText: GroupHomeText("ops"),
+		mark: [2]string{"👥", "ops: bob sees this page"}, group: "ops", label: "👥 ops", homeText: access.GroupHomeText("ops"),
 		uploadRel: "spaces/ops/_assets/a b.png", uploadURL: "/spaces/ops/_assets/a%20b.png", uploadDir: "spaces/ops/_assets",
 		linkClass: "wikilink wikilink-group", linkTitle: ` title="Links to a page of @ops: others see plain text"`}
 	check("with users", "ops's, a group alice isn't in", wk.PlaceOf("spaces/ops/x"), alice, "spaces/ops", ops)

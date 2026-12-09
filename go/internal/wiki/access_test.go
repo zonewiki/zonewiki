@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -268,7 +269,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 		if p.Shared() || p.Folder() != "" || p.User() != "" || p.Group() != "" || p == place.Everyone() {
 			t.Errorf("%s: shared %v, folder %q, user %q, group %q", how, p.Shared(), p.Folder(), p.User(), p.Group())
 		}
-		if who, name := wk.PlaceWho(p).String(), wiki.PlaceName(p); who != "nobody" || name != "" || len(wk.PlaceSeers(p)) != 0 {
+		if who, name := wk.PlaceWho(p).String(), access.PlaceName(p); who != "nobody" || name != "" || len(wk.PlaceSeers(p)) != 0 {
 			t.Errorf("%s: for %s, in:%s, seen by %v", how, who, name, wk.PlaceSeers(p))
 		}
 		if path, ok := wk.UploadPath(p, "a.png"); ok {
@@ -288,7 +289,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 				t.Errorf("%s: not seen by %+v", how, user)
 			}
 		}
-		if !p.Shared() || p != place.Everyone() || p == (wiki.Place{}) || p.Folder() != "" || wiki.PlaceName(p) != textsearch.PlaceMain ||
+		if !p.Shared() || p != place.Everyone() || p == (wiki.Place{}) || p.Folder() != "" || access.PlaceName(p) != textsearch.PlaceMain ||
 			!wk.Within(p, place.Everyone()) || !wk.Within(wk.PlaceOf("spaces/~/alice/x"), p) {
 			t.Errorf("%s: %+v isn't everyone's", how, p)
 		}

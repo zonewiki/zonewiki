@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -27,8 +28,8 @@ func TestTheAccessLayerRefusesANilTaskStoreHook(t *testing.T) {
 	st := NewWiki().Store
 	catchUp, carry := func([]string) {}, func([]taskfiles.Moved) []string { return nil }
 	for when, call := range map[string]func(){
-		"no catch-up": func() { NewAccess(st, nil, carry) },
-		"no carry":    func() { NewAccess(st, catchUp, nil) },
+		"no catch-up": func() { access.NewAccess(st, nil, carry) },
+		"no carry":    func() { access.NewAccess(st, catchUp, nil) },
 	} {
 		func() {
 			defer func() {

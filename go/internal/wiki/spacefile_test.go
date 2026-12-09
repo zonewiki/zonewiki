@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -81,7 +82,7 @@ func inSpace(t *testing.T, wk *Wiki, name string) string {
 	t.Helper()
 	var out []string
 	for who, user := range spaceAskers() {
-		switch m := wk.Member(SpacePlace(name), user); {
+		switch m := wk.Member(access.SpacePlace(name), user); {
 		case m.Owns():
 			out = append(out, who+"!")
 		case m.In():
@@ -99,7 +100,7 @@ func inSpace(t *testing.T, wk *Wiki, name string) string {
 func TestWhoWritesInASpaceIsAskedOfItsList(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "x", "members = frank:owns, alice:reads, bob:writes, vera:owns\n")
-	p := SpacePlace("x")
+	p := access.SpacePlace("x")
 	for who, want := range map[string]bool{"alice": false, "bob": true, "frank": true, "vera": false, "dana": false} {
 		if got := wk.Writes(p, AsUser(who)); got != want {
 			t.Errorf("%s writes in x: %v, want %v", who, got, want)
@@ -129,7 +130,7 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "x", "members = frank:owns, alice:reads, bob:writes\n")
 	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:reads, alice:writes, frank:writes\n")
-	owner, label := taskmodel.SpaceOwner("x"), wk.SpaceLabel(SpacePlace("x"))
+	owner, label := taskmodel.SpaceOwner("x"), wk.SpaceLabel(access.SpacePlace("x"))
 	for who, gone := range map[string]bool{"alice": true, "bob": false, "frank": false, "dana": true} {
 		if got := wk.AssigneeGone(&Task{Owner: owner, List: "todo", Assignee: who}); got != gone {
 			t.Errorf("a task of x given to %s counts as no one's: %v, want %v", who, got, gone)
@@ -173,7 +174,7 @@ func TestASpacesFileIsTakenUpBetweenRequests(t *testing.T) {
 	if err := os.WriteFile(p, []byte("members = frank\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if wk.Sees(SpacePlace("recipes"), AsUser("frank")) {
+	if wk.Sees(access.SpacePlace("recipes"), AsUser("frank")) {
 		t.Fatal("taken up before a look")
 	}
 	if err := os.WriteFile(path, []byte("not a setting\n"), 0o600); err != nil {
@@ -182,12 +183,12 @@ func TestASpacesFileIsTakenUpBetweenRequests(t *testing.T) {
 	before := wk.Settings()
 	wk.BeginRequest()
 	wk.ReloadSettings()
-	if wk.Settings() != before || wk.Sees(SpacePlace("recipes"), AsUser("frank")) {
+	if wk.Settings() != before || wk.Sees(access.SpacePlace("recipes"), AsUser("frank")) {
 		t.Error("a change in effect while a request runs")
 	}
 	wk.EndRequest()
-	if !wk.Sees(SpacePlace("recipes"), AsUser("frank")) || wk.SettingsError() == "" || wk.Settings().Users["frank"] == nil {
-		t.Errorf("after the request: frank in it %v, the settings' error %q", wk.Sees(SpacePlace("recipes"), AsUser("frank")), wk.SettingsError())
+	if !wk.Sees(access.SpacePlace("recipes"), AsUser("frank")) || wk.SettingsError() == "" || wk.Settings().Users["frank"] == nil {
+		t.Errorf("after the request: frank in it %v, the settings' error %q", wk.Sees(access.SpacePlace("recipes"), AsUser("frank")), wk.SettingsError())
 	}
 	if !wk.Settings().SameFile(before) {
 		t.Error("the settings file was read again")

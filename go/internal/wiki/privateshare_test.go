@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 )
@@ -203,7 +204,7 @@ func TestSharePrivateMovesThePagesInTheRequestThatWritesTheFile(t *testing.T) {
 	if _, err := wk.EnsurePrivateHome(AsUser("alice"), "journal"); err != nil {
 		t.Fatal(err)
 	}
-	writePrivateHome := PrivateSpaceHomeText("Journal")
+	writePrivateHome := access.PrivateSpaceHomeText("Journal")
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/index.md"), []byte(writePrivateHome), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -364,7 +365,7 @@ func TestSharePrivateAsksAgainWhenTheListTakesInSomeoneNew(t *testing.T) {
 // A home alice changed stays as she wrote it.
 func TestSharePrivateLeavesAHomeAliceChanged(t *testing.T) {
 	wk := sharedJournal(t)
-	home := PrivateSpaceHomeText("Journal") + "mine\n"
+	home := access.PrivateSpaceHomeText("Journal") + "mine\n"
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/index.md"), []byte(home), 0o666); err != nil {
 		t.Fatal(err)
 	}
