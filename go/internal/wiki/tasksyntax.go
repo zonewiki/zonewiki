@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -21,7 +22,7 @@ import (
 func (wk *Wiki) AssigneeGone(t *access.Task) bool { return wk.assigneeGoneIn(wk.Settings(), t) }
 
 // assigneeGoneIn: AssigneeGone under the settings s.
-func (wk *Wiki) assigneeGoneIn(s *Settings, t *access.Task) bool {
+func (wk *Wiki) assigneeGoneIn(s *people.Settings, t *access.Task) bool {
 	return t.Assignee != "" && (!s.Assignable(t.Assignee) || !wk.WritesIn(s, wk.OwnerPlace(t.Owner), t.Assignee))
 }
 

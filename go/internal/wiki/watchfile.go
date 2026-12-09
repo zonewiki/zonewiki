@@ -20,6 +20,8 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 )
 
@@ -431,7 +433,7 @@ func (wk *Wiki) WatchesMoved(mover access.Asker, moves map[string]string, folder
 	// lists read under it, so a reload meanwhile can't mix old lists with
 	// new facts about the users.
 	s := wk.Settings()
-	lists := map[Place]watchPlaceList{} // each place's member list, read once a move
+	lists := map[place.Place]watchPlaceList{} // each place's member list, read once a move
 	for _, user := range wk.Watchers() {
 		wk.ChangeWatches(user, moveWatchKeys(wk.watcherMoveTo(s, user, lists, to)))
 	}
@@ -476,16 +478,16 @@ func (wk *Wiki) watchMoveTo(mover access.Asker, moves map[string]string, folder,
 // watchPlaceList: a place's member list as WatchesMoved read it, and
 // whether it could.
 type watchPlaceList struct {
-	list memberList
+	list people.MemberList
 	ok   bool
 }
 
 // watcherMoveTo: to, for the watcher user under the settings s: a key whose
 // new name they wouldn't see signed in moves to "" (dropped). lists: the
 // places' member lists read so far in the move.
-func (wk *Wiki) watcherMoveTo(s *Settings, user string, lists map[Place]watchPlaceList, to func(string) (string, bool)) func(key string) (string, bool) {
-	back := wk.signedIn(s, user) // asked as if signed in: once a watcher
-	sees := map[Place]bool{}     // and once a place
+func (wk *Wiki) watcherMoveTo(s *people.Settings, user string, lists map[place.Place]watchPlaceList, to func(string) (string, bool)) func(key string) (string, bool) {
+	back := wk.signedIn(s, user)   // asked as if signed in: once a watcher
+	sees := map[place.Place]bool{} // and once a place
 	return func(key string) (string, bool) {
 		n, ok := to(key)
 		if !ok {

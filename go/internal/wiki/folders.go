@@ -19,8 +19,8 @@ import (
 // pages alone, so no folder's name or count comes from a page hidden from
 // rq. ok false where rq finds nothing there: a folder that isn't, or
 // whose every page is hidden, alike.
-func (wk *Wiki) ListFolder(rq *Req, folder string, ask FolderAsk) (FolderList, bool) {
-	out := FolderList{Folder: folder}
+func (wk *Wiki) ListFolder(rq *Req, folder string, ask pagefiles.FolderAsk) (pagefiles.FolderList, bool) {
+	out := pagefiles.FolderList{Folder: folder}
 	prefix := folder + "/"
 	if folder == "" {
 		prefix = ""
@@ -44,7 +44,7 @@ func (wk *Wiki) ListFolder(rq *Req, folder string, ask FolderAsk) (FolderList, b
 		}
 	}
 	for name, n := range counts {
-		out.Folders = append(out.Folders, Subfolder{Name: name, Path: prefix + name, Pages: n})
+		out.Folders = append(out.Folders, pagefiles.Subfolder{Name: name, Path: prefix + name, Pages: n})
 	}
 	sort.Slice(out.Folders, func(i, j int) bool { return out.Folders[i].Name < out.Folders[j].Name })
 	pagefiles.SortFolderPages(out.Pages, prefix+"index", ask.ByEdit)
@@ -59,7 +59,7 @@ func (wk *Wiki) ListFolder(rq *Req, folder string, ask FolderAsk) (FolderList, b
 func (wk *Wiki) FoundFolder(rq *Req, dir string) (found string, ok bool) {
 	for f := dir; f != "."; f = path.Dir(f) {
 		space := wk.PlaceOf(path.Join(f, "x"))
-		wk.WalkPages(f, func(p PageFile) bool {
+		wk.WalkPages(f, func(p pagefiles.PageFile) bool {
 			ok = space.Lists(wk.PlaceOf(p.Slug)) && !wk.HiddenPage(rq, p.Slug)
 			return !ok
 		}, nil)
@@ -71,13 +71,13 @@ func (wk *Wiki) FoundFolder(rq *Req, dir string) (found string, ok bool) {
 }
 
 // folderPage: p as a folder lists it; ok false for a page gone meanwhile.
-func (wk *Wiki) folderPage(p PageFile) (FolderPage, bool) {
+func (wk *Wiki) folderPage(p pagefiles.PageFile) (pagefiles.FolderPage, bool) {
 	st, err := os.Stat(p.Path)
 	if err != nil {
-		return FolderPage{}, false
+		return pagefiles.FolderPage{}, false
 	}
 	e := wk.PageMetaEntryOf(p.Path, p.Slug)
-	return FolderPage{Slug: p.Slug, Title: e.Title, Summary: wk.folderSummary(p, e), Edited: st.ModTime()}, true
+	return pagefiles.FolderPage{Slug: p.Slug, Title: e.Title, Summary: wk.folderSummary(p, e), Edited: st.ModTime()}, true
 }
 
 // folderSummary: e's summary, worked out from p's file when e has none yet
@@ -85,7 +85,7 @@ func (wk *Wiki) folderPage(p PageFile) (FolderPage, bool) {
 // mtime) and the file wasn't changed since it was read: a summary of older
 // text never goes on a newer entry. A file that can't be read gives none,
 // kept nowhere.
-func (wk *Wiki) folderSummary(p PageFile, e pagefiles.PageMetaEntry) string {
+func (wk *Wiki) folderSummary(p pagefiles.PageFile, e pagefiles.PageMetaEntry) string {
 	if e.Summarized {
 		return e.Summary
 	}

@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -811,7 +812,7 @@ type tagPlan struct {
 
 // tagPage: a page whose text the rename changes.
 type tagPage struct {
-	PageFile
+	pagefiles.PageFile
 	text string
 }
 
@@ -945,7 +946,7 @@ func (wk *Wiki) tagSeenInTasks(user access.Asker, files []tagFileTasks, old, nam
 
 // tagSeenInPages: the pages' texts, and whether user sees an embed of the
 // tag old on one (seen), on one not their own (shared).
-func (wk *Wiki) tagSeenInPages(user access.Asker, pages []PageFile, old string) (texts []string, seen, shared bool, err error) {
+func (wk *Wiki) tagSeenInPages(user access.Asker, pages []pagefiles.PageFile, old string) (texts []string, seen, shared bool, err error) {
 	texts = make([]string, len(pages))
 	for i, p := range pages {
 		text, err := pagefiles.ReadText(p.Path)
@@ -986,7 +987,7 @@ func (wk *Wiki) tagOwners(user access.Asker, shared bool) []access.Owner {
 
 // tagPlanChanges: the plan's pages and its owners' tasks with the tag
 // renamed; whether anything changes.
-func (wk *Wiki) tagPlanChanges(user access.Asker, plan *tagPlan, pages []PageFile, texts []string, files []tagFileTasks, shared bool) bool {
+func (wk *Wiki) tagPlanChanges(user access.Asker, plan *tagPlan, pages []pagefiles.PageFile, texts []string, files []tagFileTasks, shared bool) bool {
 	old, name := plan.Old, plan.name
 	for i, p := range pages {
 		if (shared || wk.OwnPrivate(user, p.Slug)) && wk.CanWrite(user, p.Slug) {
@@ -1094,7 +1095,7 @@ func (wk *Wiki) RenameTagOp(user access.Asker, tag, newName string, merge bool, 
 // folder's index, and the place whose uploads take the files.
 type ImportInto struct {
 	folder, home string
-	Up           Place
+	Up           place.Place
 }
 
 // checkImportFolder: folder is one user may import notes into (the
@@ -1200,7 +1201,7 @@ const importNameTries = 1000
 // (UploadPath, no file there) and not given (by its lower case: two names
 // that differ only in case are one file where file names ignore it). ""
 // for name "" or none found.
-func (wk *Wiki) freeImportName(up Place, name string, given map[string]bool) string {
+func (wk *Wiki) freeImportName(up place.Place, name string, given map[string]bool) string {
 	if name == "" {
 		return ""
 	}
@@ -1514,10 +1515,10 @@ type undoCommit struct{ sha, subject string }
 // say (planUndo).
 type undoAsk struct {
 	commits []undoCommit
-	files   []string                   // the pages and uploads the changes changed, as first found
-	how     map[string]map[string]byte // file → commit → A, M or D
-	uploads map[string]Place           // of files, the uploads, with their places
-	tasks   map[string][]FileChange    // commit → the task files it changed
+	files   []string                        // the pages and uploads the changes changed, as first found
+	how     map[string]map[string]byte      // file → commit → A, M or D
+	uploads map[string]place.Place          // of files, the uploads, with their places
+	tasks   map[string][]history.FileChange // commit → the task files it changed
 }
 
 // shas: the changes, by their commits.
@@ -1533,7 +1534,7 @@ func (a *undoAsk) shas() []string {
 // change there is that user may undo (undoRefusal). A change named twice
 // counts once.
 func (wk *Wiki) undoAsked(user access.Asker, versions []string) (*undoAsk, error) {
-	a := &undoAsk{how: map[string]map[string]byte{}, uploads: map[string]Place{}, tasks: map[string][]FileChange{}}
+	a := &undoAsk{how: map[string]map[string]byte{}, uploads: map[string]place.Place{}, tasks: map[string][]history.FileChange{}}
 	recent := wk.LatestShas(history.UndoWindow)
 	for _, v := range versions {
 		if err := a.take(wk, user, v, recent); err != nil {
@@ -1615,7 +1616,7 @@ func repointedAtUpgrade(subject string) bool { return subject == SpacesLinksMess
 // not committed, a task not as the change left it, one user may not put
 // back where it was) is no part of it: the operation asks that exactly
 // (planUndo, taskUndoLocked), the list from what it knows (undoneTogether).
-func (wk *Wiki) undoRefusal(user access.Asker, v, sha, subject string, changes []FileChange, recent bool) error {
+func (wk *Wiki) undoRefusal(user access.Asker, v, sha, subject string, changes []history.FileChange, recent bool) error {
 	none := refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
 	if len(changes) == 0 {
 		return none
@@ -1652,7 +1653,7 @@ func (wk *Wiki) undoRefusal(user access.Asker, v, sha, subject string, changes [
 // undoSeen: whether user sees every file of the commit sha's changes (as
 // an undo writes it, or carried with its task), and moved: one of them in
 // its past alone. seen false: one they see nowhere, checked no further.
-func (wk *Wiki) undoSeen(user access.Asker, sha string, changes []FileChange) (moved, seen bool) {
+func (wk *Wiki) undoSeen(user access.Asker, sha string, changes []history.FileChange) (moved, seen bool) {
 	for _, c := range changes {
 		if !wk.CanSeePath(user, c.Path) && !wk.CarriedWith(user, c.Path, changes) {
 			if !wk.CanSeeInHistoryAt(user, c.Path, sha) {
@@ -1667,7 +1668,7 @@ func (wk *Wiki) undoSeen(user access.Asker, sha string, changes []FileChange) (m
 // undoFileRefusal: why user may not undo the change c of a commit (short:
 // its short hash; none: the refusal of a change that isn't there), nil
 // when they may; page: c is a page's, whose kind tells a page moved.
-func (wk *Wiki) undoFileRefusal(user access.Asker, v, short string, c FileChange, changes []FileChange, none error) (page bool, err error) {
+func (wk *Wiki) undoFileRefusal(user access.Asker, v, short string, c history.FileChange, changes []history.FileChange, none error) (page bool, err error) {
 	if owner, isTasks := wk.TaskFiles.FileOwner(c.Path); isTasks {
 		return false, wk.MayWriteTasksAt(user, wk.OwnerPlace(owner))
 	}

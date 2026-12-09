@@ -11,6 +11,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 )
 
 // movePage moves a page's file, points the links to it at the new slug
@@ -115,7 +116,7 @@ func (wk *Wiki) MoveFolder(user access.Asker, folder, newFolder, message string,
 			still = append(still, p)
 		}
 	}
-	var to []Place
+	var to []place.Place
 	for _, m := range moves {
 		to = append(to, wk.placesOf(m[1])...)
 	}

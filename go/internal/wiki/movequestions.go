@@ -18,6 +18,8 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -84,7 +86,7 @@ func confirmedMove(ask *AskError, confirm, to string) error {
 // they only read there (spaceMoveQuestion). Refused first, before any
 // question, where user doesn't write where the task is (MayWriteTasksAt:
 // its space archived, read alone), which the write would be after the yes.
-func (wk *Wiki) taskMoveAsked(user access.Asker, t *access.Task, data JSONObj, to ListInfo, given string) error {
+func (wk *Wiki) taskMoveAsked(user access.Asker, t *access.Task, data jsonobj.Obj, to tasksyntax.ListInfo, given string) error {
 	if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(t.Owner)); err != nil {
 		return err
 	}
@@ -122,20 +124,20 @@ func (wk *Wiki) leavesAsked(ask *AskError, yes string) error {
 // place of to asks first (spaceMoveQuestion; nil within one place): of the
 // list by its name, its yes to the list, its address there and the tasks
 // it takes along.
-func (wk *Wiki) listMoveQuestion(l ListInfo, tasks []*access.Task, to access.Owner) *AskError {
+func (wk *Wiki) listMoveQuestion(l tasksyntax.ListInfo, tasks []*access.Task, to access.Owner) *AskError {
 	return wk.spaceMoveQuestion(msgListQuoted.With(l.Name), "list "+l.Ref+" "+tasksyntax.ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), tasksyntax.ListRef(to, l.Name), l.Owner, to, assigneesOf(tasks, l))
 }
 
 // listTasksQuestion: what moving the tasks of the list l (of those tasks)
 // into the list target of another place asks first, as Delete… moves
 // them (spaceMoveQuestion; nil within one place).
-func (wk *Wiki) listTasksQuestion(l, target ListInfo, tasks []*access.Task) *AskError {
+func (wk *Wiki) listTasksQuestion(l, target tasksyntax.ListInfo, tasks []*access.Task) *AskError {
 	return wk.spaceMoveQuestion(msgListTasksQuoted.With(l.Name), "tasks of "+l.Ref+" to "+target.Ref+" "+taskIDsOf(tasks, l), target.Ref, l.Owner, target.Owner, assigneesOf(tasks, l))
 }
 
 // taskIDsOf: the ids of the tasks (of tasks) in the list l, A–Z, by
 // commas: what a list's move takes along, for its question's facts.
-func taskIDsOf(tasks []*access.Task, l ListInfo) string {
+func taskIDsOf(tasks []*access.Task, l tasksyntax.ListInfo) string {
 	var ids []string
 	for _, t := range tasksIn(tasks, l) {
 		ids = append(ids, t.ID)
@@ -147,7 +149,7 @@ func taskIDsOf(tasks []*access.Task, l ListInfo) string {
 // assigneesOf: whom the tasks (of tasks) in the list l are given to: who
 // a list's move takes tasks from where they only read there after
 // (spaceMoveQuestion).
-func assigneesOf(tasks []*access.Task, l ListInfo) []string {
+func assigneesOf(tasks []*access.Task, l tasksyntax.ListInfo) []string {
 	var names []string
 	for _, t := range tasksIn(tasks, l) {
 		names = append(names, t.Assignee)
@@ -156,7 +158,7 @@ func assigneesOf(tasks []*access.Task, l ListInfo) []string {
 }
 
 // tasksIn: those of tasks in the list l.
-func tasksIn(tasks []*access.Task, l ListInfo) []*access.Task {
+func tasksIn(tasks []*access.Task, l tasksyntax.ListInfo) []*access.Task {
 	var in []*access.Task
 	for _, t := range tasks {
 		if t.List == l.Name && t.Owner == l.Owner {
@@ -256,7 +258,7 @@ func (wk *Wiki) MoveQuestion(moves map[string]string) *AskError {
 
 // crossing: the pages (A–Z) of a move that leave the place from for to.
 type crossing struct {
-	from, to Place
+	from, to place.Place
 	pages    []string
 }
 
@@ -271,10 +273,10 @@ func (wk *Wiki) moveFacts(moves map[string]string, all []*crossing) string {
 	for _, o := range tasksyntax.SortedKeys(moves) {
 		fmt.Fprintf(&b, "move %q %q\n", o, moves[o])
 	}
-	var places []Place
+	var places []place.Place
 	for _, c := range all {
 		b.WriteString(wk.crossingFacts(c.from, c.to))
-		for _, p := range []Place{c.from, c.to} {
+		for _, p := range []place.Place{c.from, c.to} {
 			if !slices.Contains(places, p) {
 				places = append(places, p)
 			}
@@ -286,7 +288,7 @@ func (wk *Wiki) moveFacts(moves map[string]string, all []*crossing) string {
 
 // crossingFacts: who loses what leaves the place from for to and who gains
 // it, every name A–Z, a line: a move's facts (moveFacts, spaceMoveQuestion).
-func (wk *Wiki) crossingFacts(from, to Place) string {
+func (wk *Wiki) crossingFacts(from, to place.Place) string {
 	lose, gain := wk.Losers(from, to), wk.Losers(to, from)
 	slices.Sort(lose)
 	slices.Sort(gain)
@@ -295,7 +297,7 @@ func (wk *Wiki) crossingFacts(from, to Place) string {
 
 // memberFacts: the member list of each of places, every entry with its
 // role, a line each: a move's facts (moveFacts, spaceMoveQuestion).
-func (wk *Wiki) memberFacts(places ...Place) string {
+func (wk *Wiki) memberFacts(places ...place.Place) string {
 	var b strings.Builder
 	for _, p := range places {
 		l, ok := wk.Members(p)
@@ -312,7 +314,7 @@ func (wk *Wiki) memberFacts(places ...Place) string {
 // the space from for the space to. A sentence of who loses them names the
 // space they leave too, so a folder's pages that leave several spaces for
 // one are told apart.
-func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
+func (wk *Wiki) crossingQuestion(from, to place.Place, pages []string) said {
 	left, _, _ := wk.SpaceWords(from)
 	if len(pages) > 1 {
 		return msgMoveAskKeptMany.With(wk.crossingSaid(from, to, msgMovePages.With(len(pages), pages[0]), true), left)
@@ -328,7 +330,7 @@ func (wk *Wiki) crossingQuestion(from, to Place, pages []string) said {
 // only in what a page's says more to who loses it: that links to it on
 // pages they see lead to no page (crossingQuestion adds, for everyone,
 // that a page's earlier versions stay with the space it leaves).
-func (wk *Wiki) crossingSaid(from, to Place, what said, page bool) said {
+func (wk *Wiki) crossingSaid(from, to place.Place, what said, page bool) said {
 	left, _, now := wk.SpaceWords(from)
 	title, list, sees := wk.SpaceWords(to)
 	losing, gaining := PeopleNamed(wk.Losers(from, to)), PeopleNamed(wk.Losers(to, from))

@@ -153,7 +153,7 @@ func (wk *Wiki) repinSpaceGenerals() error {
 // isn't on a space's list (an admin too), and a watch doesn't stay on a
 // page that is gone, which a page made under that name later would take
 // up.
-func (wk *Wiki) signedIn(s *Settings, name string) *Settings {
+func (wk *Wiki) signedIn(s *people.Settings, name string) *people.Settings {
 	u := s.Users[name]
 	switch {
 	case u == nil:
@@ -175,7 +175,7 @@ func (wk *Wiki) signedIn(s *Settings, name string) *Settings {
 // strictly: one that can't be read is an error, not a place without
 // general (which would rename, or keep, pins for good), so that the
 // repair leaves all as they were for the next start.
-func (wk *Wiki) spaceGeneralsStrict(set *Settings) (mainHas bool, spaces []access.Owner, err error) {
+func (wk *Wiki) spaceGeneralsStrict(set *people.Settings) (mainHas bool, spaces []access.Owner, err error) {
 	names, err := wk.MadeSpacesOnDisk()
 	if err != nil {
 		return false, nil, err

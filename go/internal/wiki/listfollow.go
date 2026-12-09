@@ -100,7 +100,7 @@ func (wk *Wiki) ListFollowers(t *access.Task) []string {
 // FollowsList: the lists user follows, by how they name them (ListInfo.Ref),
 // with since when: what the browser's news rule is given (data-list-follows),
 // of the lists they see.
-func (wk *Wiki) FollowsList(user access.Asker, lists map[string]ListInfo) map[string]string {
+func (wk *Wiki) FollowsList(user access.Asker, lists map[string]tasksyntax.ListInfo) map[string]string {
 	w := wk.WatchesOf(user.Name)
 	if len(w.Lists) == 0 {
 		return nil
@@ -118,17 +118,17 @@ func (wk *Wiki) FollowsList(user access.Asker, lists map[string]ListInfo) map[st
 // Only a shared or group's list, with users: a private one has nobody
 // else's news. Following again keeps when it began; it clears what of the
 // list's tasks they had unfollowed.
-func (wk *Wiki) FollowListOp(user access.Asker, ref string, on bool) (ListInfo, error) {
+func (wk *Wiki) FollowListOp(user access.Asker, ref string, on bool) (tasksyntax.ListInfo, error) {
 	if wk.Settings().Users == nil || user.Name == "" || user.Name == store.Visitor {
-		return ListInfo{}, refusal.Refuse(msgListFollowNoUsers)
+		return tasksyntax.ListInfo{}, refusal.Refuse(msgListFollowNoUsers)
 	}
 	// As a task is followed: by who may change tasks (a viewer is given none).
 	if err := wk.TaskFiles.MayWrite(user); err != nil {
-		return ListInfo{}, err
+		return tasksyntax.ListInfo{}, err
 	}
 	l, ok := tasksyntax.ResolveList(ref, wk.TaskLists(user))
 	if !ok {
-		return ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, strings.TrimPrefix(ref, "#"))
+		return tasksyntax.ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, strings.TrimPrefix(ref, "#"))
 	}
 	if l.Private() {
 		return l, refusal.Refuse(msgListFollowPrivate, l.Name)

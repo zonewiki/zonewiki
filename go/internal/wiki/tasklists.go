@@ -57,9 +57,9 @@ func (wk *Wiki) listRegistries(user access.Asker) (shared, own *taskfiles.Regist
 // page (ListInfo.Ref, ListRef): the main space's by name, their own as
 // private/<name>, a space's as <space>/<name>. A name is one list's in its
 // space (tasksyntax.RegTaken), so an address is one list's.
-func (wk *Wiki) TaskLists(user access.Asker) map[string]ListInfo {
+func (wk *Wiki) TaskLists(user access.Asker) map[string]tasksyntax.ListInfo {
 	shared, own, groups := wk.listRegistries(user)
-	out := map[string]ListInfo{}
+	out := map[string]tasksyntax.ListInfo{}
 	regs := append(groups, shared)
 	if own != nil {
 		regs = append(regs, own)
@@ -81,7 +81,7 @@ func (wk *Wiki) TaskLists(user access.Asker) map[string]ListInfo {
 // ListOnPage: the list an embed's list=<address> shows on page: a plain
 // name is the list of the page's space (ListsHome), so a page shows everyone
 // who reads it the same list; off any page (page "") the main space's.
-func (wk *Wiki) ListOnPage(ref, page string, lists map[string]ListInfo) (ListInfo, bool) {
+func (wk *Wiki) ListOnPage(ref, page string, lists map[string]tasksyntax.ListInfo) (tasksyntax.ListInfo, bool) {
 	if page == "" {
 		return tasksyntax.ResolveList(ref, lists)
 	}
@@ -96,7 +96,7 @@ func (wk *Wiki) ListsHome(page string) access.Owner { return wk.ListsOwnerAt(pag
 // list of the page's space by its name alone, the main space's from another
 // space's page main/<name>; sorted. What the editor offers for an embed's
 // list= on that page, so that what it writes shows the list picked.
-func (wk *Wiki) ListRefsOn(page string, lists map[string]ListInfo) []string {
+func (wk *Wiki) ListRefsOn(page string, lists map[string]tasksyntax.ListInfo) []string {
 	home := wk.ListsHome(page)
 	refs := make([]string, 0, len(lists))
 	for _, l := range lists {
@@ -123,12 +123,12 @@ func (wk *Wiki) InboxOwner(user access.Asker) access.Owner {
 // PinnedLists: the lists user pinned, in order: the pills of their list
 // switcher, and nothing else. A user's pins are their own (their registry;
 // none until they pin one); without users the wiki's (the shared registry).
-func (wk *Wiki) PinnedLists(user access.Asker, lists map[string]ListInfo) []ListInfo {
+func (wk *Wiki) PinnedLists(user access.Asker, lists map[string]tasksyntax.ListInfo) []tasksyntax.ListInfo {
 	owner := wk.pinOwner(user)
 	if owner.Shared() && wk.Settings().Users != nil || wk.LacksPrivate(user) {
 		return nil
 	}
-	var out []ListInfo
+	var out []tasksyntax.ListInfo
 	seen := map[string]bool{}
 	for _, ref := range wk.TaskFiles.ReadLists(owner).Pinned {
 		if l, ok := tasksyntax.ResolveList(ref, lists); ok && !seen[l.Ref] {
@@ -158,7 +158,7 @@ func (wk *Wiki) MineAssigns(user access.Asker) bool {
 // users; a viewer: MineAssigns) every list is the user's own: every task
 // but those of a list left out. The browser has the same rule
 // (TasksCore.inMine; go/testdata/mine_cases.json runs through both).
-func (wk *Wiki) MineFilter(user access.Asker, lists map[string]ListInfo) func(*access.Task) bool {
+func (wk *Wiki) MineFilter(user access.Asker, lists map[string]tasksyntax.ListInfo) func(*access.Task) bool {
 	assigns := wk.MineAssigns(user)
 	return func(t *access.Task) bool {
 		ref := tasksyntax.TaskListRef(t, lists)
@@ -175,7 +175,7 @@ func (wk *Wiki) hasUpdates(user access.Asker) bool {
 // ScopeFilter: the tasks a view of scope shows user: My tasks (MineScope),
 // Updates (UpdatesScope: those with news for them), or what InScope says
 // of a list's ref, "none" or "".
-func (wk *Wiki) ScopeFilter(user access.Asker, scope string, lists map[string]ListInfo) func(*access.Task) bool {
+func (wk *Wiki) ScopeFilter(user access.Asker, scope string, lists map[string]tasksyntax.ListInfo) func(*access.Task) bool {
 	if scope == tasksyntax.MineScope {
 		return wk.MineFilter(user, lists)
 	}
@@ -210,7 +210,7 @@ func (wk *Wiki) mineRegistry(user access.Asker) *taskfiles.Registry {
 // settings ("mine" in MineOwner's registry: the tab, Plan, the limit, the
 // tabs' names), of the scope mine=1. A value that can't be read is left
 // out, the others stay (ValidSettings).
-func (wk *Wiki) MineParams(user access.Asker) TasksParams {
+func (wk *Wiki) MineParams(user access.Asker) tasksyntax.TasksParams {
 	mine := maps.Clone(wk.mineRegistry(user).Mine)
 	// What mail a user wants was kept here once; it is in their watch file
 	// now (notify.go), and what is left here says nothing.
@@ -218,7 +218,7 @@ func (wk *Wiki) MineParams(user access.Asker) TasksParams {
 	set := tasksyntax.ValidSettings(mine, tasksyntax.MineSettingKeys, wk.TaskFiles.ListsPath(wk.MineOwner(user)))
 	raw := tasksyntax.SetEmbedArgs("", set)
 	p := tasksyntax.ParseTasksParams(raw).With("mine", "1")
-	p.Src = &EmbedSrc{Index: -1, Raw: raw}
+	p.Src = &tasksyntax.EmbedSrc{Index: -1, Raw: raw}
 	return p
 }
 
@@ -264,7 +264,7 @@ func (wk *Wiki) MineOrder(user access.Asker) []string {
 // moves gives for the order as it is (tasksyntax.MineOrderOf: a task not yet placed
 // there is placed where it is shown, first), in a commit by user: no task
 // is written, and no list's order changes.
-func (wk *Wiki) ReorderMine(user access.Asker, message string, moves func(order []string) ([]TaskMove, error)) error {
+func (wk *Wiki) ReorderMine(user access.Asker, message string, moves func(order []string) ([]tasksyntax.TaskMove, error)) error {
 	owner := wk.MineOwner(user)
 	if err := wk.CapRefused(user, wk.OwnerPlace(owner)); err != nil {
 		return err
@@ -297,8 +297,8 @@ func (wk *Wiki) ReorderMine(user access.Asker, message string, moves func(order 
 // first at the top, at the bottom, or right after or before pos's task,
 // each next one after the one before it. Refused with nothing changed for
 // a task that isn't in My tasks.
-func (wk *Wiki) PositionMine(user access.Asker, ids []string, pos OrderPos, message string) error {
-	return wk.ReorderMine(user, message, func(order []string) ([]TaskMove, error) {
+func (wk *Wiki) PositionMine(user access.Asker, ids []string, pos tasklogic.OrderPos, message string) error {
+	return wk.ReorderMine(user, message, func(order []string) ([]tasksyntax.TaskMove, error) {
 		for _, id := range append(slices.Clone(ids), pos.Task) {
 			if id != "" && !slices.Contains(order, id) {
 				return nil, refusal.Refuse(msgListMineNotInOrder)
@@ -327,10 +327,10 @@ func (wk *Wiki) PositionMine(user access.Asker, ids []string, pos OrderPos, mess
 		default:
 			return nil, refusal.Refuse(tasklogic.MsgPositionUnknown)
 		}
-		var moves []TaskMove
+		var moves []tasksyntax.TaskMove
 		for _, id := range ids {
-			if !slices.ContainsFunc(moves, func(m TaskMove) bool { return m.ID == id }) {
-				moves = append(moves, TaskMove{ID: id, After: after, Before: before})
+			if !slices.ContainsFunc(moves, func(m tasksyntax.TaskMove) bool { return m.ID == id }) {
+				moves = append(moves, tasksyntax.TaskMove{ID: id, After: after, Before: before})
 				after, before = id, ""
 			}
 		}
@@ -341,13 +341,13 @@ func (wk *Wiki) PositionMine(user access.Asker, ids []string, pos OrderPos, mess
 // ---- operations ----
 
 // listForWrite: the list ref names for user, which they may change.
-func (wk *Wiki) listForWrite(user access.Asker, ref string, lists map[string]ListInfo) (ListInfo, error) {
+func (wk *Wiki) listForWrite(user access.Asker, ref string, lists map[string]tasksyntax.ListInfo) (tasksyntax.ListInfo, error) {
 	if err := wk.MayWriteTasks(user); err != nil {
-		return ListInfo{}, err
+		return tasksyntax.ListInfo{}, err
 	}
 	l, ok := tasksyntax.ResolveList(ref, lists)
 	if !ok || !wk.CanSeeList(user, l) {
-		return ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, tasksyntax.CleanList(ref))
+		return tasksyntax.ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, tasksyntax.CleanList(ref))
 	}
 	return l, wk.MayWriteTasksAt(user, wk.OwnerPlace(l.Owner))
 }
@@ -355,13 +355,13 @@ func (wk *Wiki) listForWrite(user access.Asker, ref string, lists map[string]Lis
 // listForManage: the list ref names for user, which they may rename,
 // delete and set (CanManageList): its owners and its space's owners, for a
 // shared list with users.
-func (wk *Wiki) listForManage(user access.Asker, ref string, lists map[string]ListInfo) (ListInfo, error) {
+func (wk *Wiki) listForManage(user access.Asker, ref string, lists map[string]tasksyntax.ListInfo) (tasksyntax.ListInfo, error) {
 	l, err := wk.listForWrite(user, ref, lists)
 	if err != nil {
 		return l, err
 	}
 	if !wk.CanManageList(user, l) {
-		return ListInfo{}, refusal.RefuseSaid(refusal.RefusedReadOnly, tasksyntax.NotOwnerMsg(l))
+		return tasksyntax.ListInfo{}, refusal.RefuseSaid(refusal.RefusedReadOnly, tasksyntax.NotOwnerMsg(l))
 	}
 	return l, nil
 }
@@ -372,7 +372,7 @@ func (wk *Wiki) listForManage(user access.Asker, ref string, lists map[string]Li
 // the pins in users' own registries (the actor's, those a rename takes
 // along or a delete drops), the pages of other places a rename rewrites.
 func (wk *Wiki) listFilesApart(user access.Asker, owner access.Owner, paths []string) (mine []string, theirs []placeFiles) {
-	return wk.repointedApart(user, []Place{wk.OwnerPlace(owner)}, nil, tasksyntax.NonEmpty(paths))
+	return wk.repointedApart(user, []place.Place{wk.OwnerPlace(owner)}, nil, tasksyntax.NonEmpty(paths))
 }
 
 // CommitLists commits what a list operation wrote, by user.
@@ -641,15 +641,15 @@ func (wk *Wiki) CreateListOp(user access.Asker, name string, private, pin bool, 
 // never goes to another place's general. A user's own place has none: their tasks go to their
 // Inbox. A list of the place whose name looks like general (tasksyntax.RegLike) is
 // that list, as its name would be taken for it.
-func (wk *Wiki) GeneralFor(owner access.Owner) (ListInfo, bool) {
+func (wk *Wiki) GeneralFor(owner access.Owner) (tasksyntax.ListInfo, bool) {
 	if owner.Personal() {
-		return ListInfo{}, false
+		return tasksyntax.ListInfo{}, false
 	}
 	name := tasksyntax.GeneralListName
 	if l := tasksyntax.RegLike(wk.TaskFiles.ReadLists(owner), tasksyntax.GeneralListName); l != nil {
 		name = l.Name
 	}
-	return ListInfo{Ref: tasksyntax.ListRef(owner, name), Name: name, Owner: owner}, true
+	return tasksyntax.ListInfo{Ref: tasksyntax.ListRef(owner, name), Name: name, Owner: owner}, true
 }
 
 // EnsureGeneralLocked: the list "general" of the place owner, made when
@@ -684,7 +684,7 @@ func (wk *Wiki) EnsureGeneralLocked(owner access.Owner) (string, error) {
 // The open ones that change their space go on top of its order there, in
 // their order (tasklogic.PutOnTop), the closed ones leave their old space's order
 // (tasklogic.LeftItsSpace). Returns how many moved.
-func (wk *Wiki) moveListTasks(user access.Asker, tasks []*access.Task, from ListInfo, to *ListInfo) int {
+func (wk *Wiki) moveListTasks(user access.Asker, tasks []*access.Task, from tasksyntax.ListInfo, to *tasksyntax.ListInfo) int {
 	n := 0
 	var open, arrived []*access.Task
 	defer func() { tasklogic.PutOnTop(open, arrived) }()
@@ -771,20 +771,20 @@ func (wk *Wiki) CheckListDelete(user access.Asker, ref, to string, wontDo bool) 
 // list to names, one they may write (nil: none named), as what user asks
 // to delete, under the task files' lock, which DeleteListOp takes first:
 // refused when the two are one.
-func (wk *Wiki) ListDeleteAsked(user access.Asker, ref, to string) (ListInfo, *ListInfo, error) {
+func (wk *Wiki) ListDeleteAsked(user access.Asker, ref, to string) (tasksyntax.ListInfo, *tasksyntax.ListInfo, error) {
 	lists := wk.TaskLists(user)
 	l, err := wk.listForManage(user, ref, lists)
 	if err != nil {
-		return ListInfo{}, nil, err
+		return tasksyntax.ListInfo{}, nil, err
 	}
-	var target *ListInfo
+	var target *tasksyntax.ListInfo
 	if tasksyntax.CleanList(to) != "" {
 		t, err := wk.listForWrite(user, to, lists)
 		if err != nil {
-			return ListInfo{}, nil, err
+			return tasksyntax.ListInfo{}, nil, err
 		}
 		if t.Ref == l.Ref {
-			return ListInfo{}, nil, refusal.Refuse(msgListDeleteSameTarget)
+			return tasksyntax.ListInfo{}, nil, refusal.Refuse(msgListDeleteSameTarget)
 		}
 		target = &t
 	}
@@ -799,7 +799,7 @@ func (wk *Wiki) ListDeleteAsked(user access.Asker, ref, to string) (ListInfo, *L
 // taken out of its owner's registry (with general made for its tasks when
 // they go there and there is none), its open tasks closed with wontDo, its
 // tasks moved, and the refs to it dropped. Nothing is written.
-func (wk *Wiki) planListDelete(user access.Asker, l ListInfo, target *ListInfo, wontDo bool, yes string) (*tasksyntax.ListDeletePlan, error) {
+func (wk *Wiki) planListDelete(user access.Asker, l tasksyntax.ListInfo, target *tasksyntax.ListInfo, wontDo bool, yes string) (*tasksyntax.ListDeletePlan, error) {
 	active, closed, err := wk.TaskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return nil, err
@@ -859,7 +859,7 @@ func (wk *Wiki) planListDelete(user access.Asker, l ListInfo, target *ListInfo, 
 // general, the list "general" of l's own place (GeneralFor) they go to
 // when none is named and they are shared, with users (nil otherwise):
 // refused where that place's general can't be made. Nothing is changed.
-func (wk *Wiki) listDeleteTarget(l ListInfo, target *ListInfo, tasks []*access.Task, yes string) (general *ListInfo, err error) {
+func (wk *Wiki) listDeleteTarget(l tasksyntax.ListInfo, target *tasksyntax.ListInfo, tasks []*access.Task, yes string) (general *tasksyntax.ListInfo, err error) {
 	has := slices.ContainsFunc(tasks, func(t *access.Task) bool { return t.List == l.Name && t.Owner == l.Owner })
 	switch {
 	case has && !l.Private() && target != nil && target.Private():
@@ -918,7 +918,7 @@ func (wk *Wiki) applyListDelete(user access.Asker, plan *tasksyntax.ListDeletePl
 // (generalNameRefused), and asked first (AskError, listMoveQuestion) as
 // any list's move to another space is, where yes isn't the digest of its
 // question.
-func (wk *Wiki) listShareAsked(user access.Asker, ref, group, yes string) (l ListInfo, g string, to access.Owner, active, closed []*access.Task, err error) {
+func (wk *Wiki) listShareAsked(user access.Asker, ref, group, yes string) (l tasksyntax.ListInfo, g string, to access.Owner, active, closed []*access.Task, err error) {
 	if g, err = wk.cleanGroup(user, group); err != nil {
 		return
 	}
@@ -994,7 +994,7 @@ func (wk *Wiki) ShareListOp(user access.Asker, ref, group, yes, suffix string, c
 // Zonewiki's commits right after, one per place (listFilesApart). Who
 // followed it and sees it there follows it there (listFollowsMoved).
 // check (a door's own) is asked as a rename asks it (RenameListOp).
-func (wk *Wiki) MoveListTo(user access.Asker, l ListInfo, to access.Owner, message string, made func(*taskfiles.List), check []func(pages []string) error) error {
+func (wk *Wiki) MoveListTo(user access.Asker, l tasksyntax.ListInfo, to access.Owner, message string, made func(*taskfiles.List), check []func(pages []string) error) error {
 	plan, err := wk.newMovePlan(user, l, to)
 	if err != nil {
 		return err
@@ -1034,7 +1034,7 @@ func (wk *Wiki) MoveListTo(user access.Asker, l ListInfo, to access.Owner, messa
 		made(entry)
 	}
 	dest.Lists = append(dest.Lists, entry)
-	wk.moveListTasks(user, slices.Concat(active, closed), l, &ListInfo{Name: l.Name, Owner: to})
+	wk.moveListTasks(user, slices.Concat(active, closed), l, &tasksyntax.ListInfo{Name: l.Name, Owner: to})
 	var paths []string
 	for _, o := range []access.Owner{l.Owner, to} {
 		path, err := wk.TaskFiles.WriteListsLocked(user, o, plan.regs[o])
@@ -1055,7 +1055,7 @@ func (wk *Wiki) MoveListTo(user access.Asker, l ListInfo, to access.Owner, messa
 // refused first where user can't write both registries (WritesLists):
 // found at the second's write, after the first was written, the list
 // would be in neither.
-func (wk *Wiki) newMovePlan(user access.Asker, l ListInfo, to access.Owner) (*listRenamePlan, error) {
+func (wk *Wiki) newMovePlan(user access.Asker, l tasksyntax.ListInfo, to access.Owner) (*listRenamePlan, error) {
 	if wk.TaskFiles.WritesLists(user, l.Owner, to) != nil {
 		// The door asked who writes where already: what differs now are the places since.
 		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
@@ -1201,7 +1201,7 @@ func (wk *Wiki) CheckListPlace(user access.Asker, ref, group string) error {
 // the caller holds; with the tasks read for the write. Refused where it
 // can't go there, asked first (AskError, listMoveQuestion) where yes is
 // not the digest of its question.
-func (wk *Wiki) listPlaceAsked(user access.Asker, ref, group, yes string) (l ListInfo, to access.Owner, active, closed []*access.Task, err error) {
+func (wk *Wiki) listPlaceAsked(user access.Asker, ref, group, yes string) (l tasksyntax.ListInfo, to access.Owner, active, closed []*access.Task, err error) {
 	if l, err = wk.listForManage(user, ref, wk.TaskLists(user)); err != nil {
 		return
 	}

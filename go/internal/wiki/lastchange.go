@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 )
@@ -80,7 +81,7 @@ func (wk *Wiki) changedBy(who access.Asker, slug string, mtime time.Time) string
 	if who.Name == store.Visitor && c.Author != people.VisitorAuthor {
 		name = ""
 	}
-	if m := (CommitMark{Assistant: c.Assistant}); m.ByAssistant() {
+	if m := (history.CommitMark{Assistant: c.Assistant}); m.ByAssistant() {
 		switch {
 		case name == "":
 			name = "an assistant"
@@ -150,7 +151,7 @@ func (wk *Wiki) LastCommitsNow(rq *Req) bool {
 // startScan starts a scan of the history in the background, for these
 // pages (the ones it looks for); under LastCommits' lock. Until it is done
 // the pages' last commits are not known.
-func (wk *Wiki) startScan(pages []PageFile) {
+func (wk *Wiki) startScan(pages []pagefiles.PageFile) {
 	lc := &wk.LastCommits
 	lc.gen++
 	gen, wiki, done := lc.gen, lc.Wiki, make(chan struct{})
@@ -193,7 +194,7 @@ func (wk *Wiki) scanLastCommits(repo gitrepo.Repo, want map[string]bool) (string
 	names := map[string]string{}
 	wk.lastCommitGits.Add(1)
 	res := repo.Stream(context.Background(), gitrepo.Call{Timeout: history.ScanTimeout}, func(out io.Reader) bool {
-		return history.EachLogRecord(out, func(r LogRecord) bool {
+		return history.EachLogRecord(out, func(r history.LogRecord) bool {
 			wk.scannedCommits.Add(1)
 			c, ok := history.LastCommitOf(r.Head, names)
 			for i := 0; ok && i+1 < len(r.Fields); i += 2 {

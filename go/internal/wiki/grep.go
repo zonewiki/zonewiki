@@ -50,9 +50,9 @@ func (wk *Wiki) grepSpecs(user access.Asker) []string {
 // holding a word (PCRE's match limit, or the timeout) is an error only
 // where that word is, so a search over everything, its hits filtered
 // after, read other users' pages a guess at a time.
-func (wk *Wiki) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([]GrepHit, error) {
+func (wk *Wiki) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([]history.GrepHit, error) {
 	slugs := wk.VisibleSlugs(user)
-	var hits []GrepHit
+	var hits []history.GrepHit
 	if !wk.Cfg.GitEnabled {
 		needle := pattern
 		if ignoreCase {
@@ -73,7 +73,7 @@ func (wk *Wiki) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([
 					hay = strings.ToLower(line)
 				}
 				if strings.Contains(hay, needle) {
-					hits = append(hits, GrepHit{Slug: p.Slug, Number: n + 1, Line: line})
+					hits = append(hits, history.GrepHit{Slug: p.Slug, Number: n + 1, Line: line})
 				}
 			}
 		}
@@ -119,7 +119,7 @@ func (wk *Wiki) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([
 		n, err := strconv.Atoi(parts[1])
 		slug, ok := strings.CutSuffix(filepath.ToSlash(parts[0]), ".md")
 		if err == nil && ok && slugs[slug] { // pages only: not _assets/, _tasks/, …
-			hits = append(hits, GrepHit{Slug: slug, Number: n, Line: parts[2]})
+			hits = append(hits, history.GrepHit{Slug: slug, Number: n, Line: parts[2]})
 		}
 	}
 	return hits, nil

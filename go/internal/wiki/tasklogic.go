@@ -164,7 +164,7 @@ func (wk *Wiki) TasksWord(user access.Asker, scopes ...string) string {
 // a list it names, so it never goes to another place. Without users to no
 // list, the wiki's Inbox. So a snapshot never makes a shared task private,
 // nor a private one shared. A private task has no assignee.
-func (wk *Wiki) PlaceSnapshot(user access.Asker, t *access.Task, snap JSONObj, lists map[string]ListInfo) (general bool) {
+func (wk *Wiki) PlaceSnapshot(user access.Asker, t *access.Task, snap jsonobj.Obj, lists map[string]tasksyntax.ListInfo) (general bool) {
 	private := jsonobj.True(snap["private"]) && wk.PrivateFolder(user) != ""
 	ref, _ := jsonobj.As[string](snap["list"])
 	space, _ := jsonobj.As[string](snap["space"])
@@ -241,10 +241,10 @@ func (wk *Wiki) PlaceSnapshot(user access.Asker, t *access.Task, snap JSONObj, l
 // look is not lost. A look whose comment is gone goes by the minute. The
 // browser has the same rule
 // (TasksCore.newsFor; go/testdata/news_cases.json runs through both).
-func (wk *Wiki) NewsFor(t *access.Task, user access.Asker) News {
+func (wk *Wiki) NewsFor(t *access.Task, user access.Asker) tasklogic.News {
 	all := wk.NewsAll(t, user)
 	if len(all) == 0 {
-		return News{}
+		return tasklogic.News{}
 	}
 	return tasklogic.Headline(all)
 }
@@ -254,7 +254,7 @@ func (wk *Wiki) NewsFor(t *access.Task, user access.Asker) News {
 // Updates says on a card and search_tasks of a task: all that happened
 // since the user last looked (newsText). The browser has the same
 // (TasksCore.newsAll; the shared cases).
-func (wk *Wiki) NewsAll(t *access.Task, user access.Asker) []News {
+func (wk *Wiki) NewsAll(t *access.Task, user access.Asker) []tasklogic.News {
 	if user.Name == "" || t.Private() {
 		return nil
 	}
@@ -293,7 +293,7 @@ func (wk *Wiki) RecentUpdates(user access.Asker) []*access.Task {
 
 // scopedTasks: those of tasks that a view of any of scopes shows user
 // (ScopeFilter); every task when one of them is "" (every task).
-func (wk *Wiki) scopedTasks(user access.Asker, tasks []*access.Task, lists map[string]ListInfo, scopes ...string) []*access.Task {
+func (wk *Wiki) scopedTasks(user access.Asker, tasks []*access.Task, lists map[string]tasksyntax.ListInfo, scopes ...string) []*access.Task {
 	if slices.Contains(scopes, "") {
 		return tasks
 	}
@@ -313,7 +313,7 @@ func (wk *Wiki) scopedTasks(user access.Asker, tasks []*access.Task, lists map[s
 // ViewTasks: the tasks the views of scopes hold for user (scopedTasks of
 // the open ones), and with Updates among them the closed tasks with news
 // (recentClosed: asked for only then).
-func (wk *Wiki) ViewTasks(user access.Asker, open []*access.Task, lists map[string]ListInfo, recentClosed func() []*access.Task, scopes ...string) []*access.Task {
+func (wk *Wiki) ViewTasks(user access.Asker, open []*access.Task, lists map[string]tasksyntax.ListInfo, recentClosed func() []*access.Task, scopes ...string) []*access.Task {
 	tasks := wk.scopedTasks(user, open, lists, scopes...)
 	if !slices.Contains(scopes, tasksyntax.UpdatesScope) || !wk.hasUpdates(user) {
 		return tasks
@@ -639,7 +639,7 @@ func (wk *Wiki) ResolveTaskRefs(user access.Asker, refs []string) map[string]*ac
 // kept at p sees, asked as EveryReaderAsk says: a personal place's as its
 // user given no space but that one; the main space's and the guide's the
 // main space's tasks, where every reader of p is in it; anywhere else none.
-func (wk *Wiki) TasksEveryReaderSees(p Place, refs []string) map[string]*access.Task {
+func (wk *Wiki) TasksEveryReaderSees(p place.Place, refs []string) map[string]*access.Task {
 	as, main := wk.EveryReaderAsk(p)
 	if as.Name != "" {
 		return wk.ResolveTaskRefs(as, refs)
@@ -760,7 +760,7 @@ var ymdPrefixRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}`)
 // SanitizeSnapshot rebuilds a task from an untrusted snapshot (undo after
 // delete), known fields only; nil without a usable title. A bad optional
 // value falls back to its default.
-func (wk *Wiki) SanitizeSnapshot(snap JSONObj) *access.Task {
+func (wk *Wiki) SanitizeSnapshot(snap jsonobj.Obj) *access.Task {
 	title, _ := jsonobj.As[string](snap["title"])
 	if title = strings.TrimSpace(title); title == "" {
 		return nil

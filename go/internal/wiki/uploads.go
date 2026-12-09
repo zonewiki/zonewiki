@@ -29,7 +29,7 @@ import (
 // URLs follow the spaces' names: /_assets/<file>, /spaces/~<user>/_assets/<file>,
 // /spaces/<group>/_assets/<file>. "" for no one's, which keeps none
 // (Place.Uploads).
-func (wk *Wiki) uploadDir(p Place) string {
+func (wk *Wiki) uploadDir(p place.Place) string {
 	if p.Shared() {
 		return wk.Cfg.Uploads
 	}
@@ -51,7 +51,7 @@ func (wk *Wiki) uploadDir(p Place) string {
 // kept anywhere else it would be seen by others than whoever sent it for
 // that page meant. Judged by the place alone, so a refusal says nothing of
 // whether the page is there.
-func (wk *Wiki) UploadPlace(user access.Asker, page string) (Place, bool) {
+func (wk *Wiki) UploadPlace(user access.Asker, page string) (place.Place, bool) {
 	p := wk.PlaceOf(strings.Trim(page, "/"))
 	if p.WikiGuide() {
 		p = place.Everyone() // the wiki's guide keeps no uploads: its folder's, the main space's
@@ -59,7 +59,7 @@ func (wk *Wiki) UploadPlace(user access.Asker, page string) (Place, bool) {
 	if _, keeps := p.Uploads(); keeps && wk.Sees(p, user) {
 		return p, true
 	}
-	return Place{}, false
+	return place.Place{}, false
 }
 
 // TaskUploadPlace: where a file that user uploads for the task id is kept:
@@ -69,15 +69,15 @@ func (wk *Wiki) UploadPlace(user access.Asker, page string) (Place, bool) {
 // without users with the shared ones, as nothing is anyone's. ok false: not
 // a task's id, or a task they don't see, or a folder that is another's or
 // no one's (a task deleted for good).
-func (wk *Wiki) TaskUploadPlace(user access.Asker, id string) (p Place, ok bool) {
+func (wk *Wiki) TaskUploadPlace(user access.Asker, id string) (p place.Place, ok bool) {
 	if !place.TaskFolderRE.MatchString(id) {
-		return Place{}, false
+		return place.Place{}, false
 	}
 	if wk.Settings().Users == nil {
 		return place.Everyone(), true
 	}
 	if !wk.SeesTaskFiles(user, id) && !wk.ClaimUnsaved(user, id) {
-		return Place{}, false
+		return place.Place{}, false
 	}
 	return place.PlaceOfTask(id), true
 }
@@ -119,7 +119,7 @@ func (wk *Wiki) CarryTaskFiles(moved []taskfiles.Moved) []string {
 
 // keptRel: file in a place's uploads, as its path in the wiki where it is
 // kept (KeptFolder: a task's in its space's folder); "" for no one's.
-func (wk *Wiki) keptRel(p Place, file string) string {
+func (wk *Wiki) keptRel(p place.Place, file string) string {
 	folder, ok := wk.KeptFolder(p)
 	if !ok {
 		return ""
@@ -132,11 +132,11 @@ func (wk *Wiki) keptRel(p Place, file string) string {
 // _assets/, a user's spaces/~/<user>/_assets/ or a group's
 // spaces/<group>/_assets/, by a name an upload can have. ok false for any
 // other file, a task's files among them (_tasks/files/<id>/_assets/).
-func (wk *Wiki) UploadOf(rel string) (Place, string, bool) {
+func (wk *Wiki) UploadOf(rel string) (place.Place, string, bool) {
 	name := pagefiles.BaseName(rel)
 	p := wk.PlaceOf(rel)
 	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || pagefiles.UploadRel(p, name) != rel {
-		return Place{}, "", false
+		return place.Place{}, "", false
 	}
 	return p, name, true
 }
@@ -169,7 +169,7 @@ func (wk *Wiki) mayUndoUpload(user access.Asker, rel string) bool {
 // MembershipIn), and none is written there; the refusal is the one for a
 // name no file has, so it doesn't say that one is there. End's own move
 // copies them before ended is written, and Restore brings them back.
-func (wk *Wiki) UploadPath(p Place, name string) (string, bool) {
+func (wk *Wiki) UploadPath(p place.Place, name string) (string, bool) {
 	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || wk.Settings().TasksClosed(p) {
 		return "", false
 	}
@@ -186,7 +186,7 @@ func (wk *Wiki) UploadPath(p Place, name string) (string, bool) {
 // MayUpload: nil if user may store an upload at owner, a place the caller
 // found theirs (UploadPlace, TaskUploadPlace); else why not (WriteRefused).
 // Asked by StoreUpload, and by upload_file before it hands out a ticket.
-func (wk *Wiki) MayUpload(user access.Asker, owner Place) error {
+func (wk *Wiki) MayUpload(user access.Asker, owner place.Place) error {
 	if !wk.Writes(owner, user) {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, wk.WriteRefused(user, owner))
 	}
@@ -198,7 +198,7 @@ func (wk *Wiki) MayUpload(user access.Asker, owner Place) error {
 // The caller found the place user's (UploadPlace, TaskUploadPlace); one
 // they don't write in (an ended space) refuses here, for every door
 // (MayUpload). A wiki with no room for it refuses (CheckRoom).
-func (wk *Wiki) StoreUpload(user access.Asker, owner Place, filename string, src io.ReadSeeker, via string) error {
+func (wk *Wiki) StoreUpload(user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string) error {
 	if err := wk.MayUpload(user, owner); err != nil {
 		return err
 	}
@@ -236,7 +236,7 @@ func (wk *Wiki) StoreUpload(user access.Asker, owner Place, filename string, src
 // FreeUploadName: filename, or with a number before its extension
 // (deck-2.pdf, deck-3.pdf …) when the place's uploads have a file of that name:
 // an upload that asks nobody (an assistant's) never replaces a file.
-func (wk *Wiki) FreeUploadName(owner Place, filename string) string {
+func (wk *Wiki) FreeUploadName(owner place.Place, filename string) string {
 	stem, ext := filename, pagefiles.Suffix(filename)
 	stem = strings.TrimSuffix(stem, ext)
 	name := filename

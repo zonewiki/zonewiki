@@ -51,7 +51,7 @@ type uploadCopy struct {
 // however many of its pages, and links, show it.
 type copyKey struct {
 	src string
-	to  Place
+	to  place.Place
 }
 
 // takesUploads: a page moving from one place to another takes the uploads
@@ -59,7 +59,7 @@ type copyKey struct {
 // of one user, whose files their user alone sees wherever they stay: Place.SamePeople),
 // both keeping uploads (no one's keeps none: its files stay, seen by no
 // more people than before).
-func takesUploads(from, to Place) bool {
+func takesUploads(from, to place.Place) bool {
 	_, fromKeeps := from.Uploads()
 	_, toKeeps := to.Uploads()
 	return !from.SamePeople(to) && fromKeeps && toKeeps
@@ -137,7 +137,7 @@ func (wk *Wiki) planUploads(moved map[string]string) (uploadPlan, error) {
 // the place's folder as the link's address names it, the place, the file.
 type shownUpload struct {
 	folder string
-	place  Place
+	place  place.Place
 	file   string
 }
 
@@ -146,7 +146,7 @@ type shownUpload struct {
 // the place from or of a place with the same people (Place.SamePeople: a
 // private space's page shows its user's personal uploads, as an adopted
 // folder's pages do, and those of their other private spaces).
-func (wk *Wiki) uploadLinks(text string, from Place, host string) []shownUpload {
+func (wk *Wiki) uploadLinks(text string, from place.Place, host string) []shownUpload {
 	masked, _ := mdtext.MaskCode(text)
 	var files []shownUpload
 	for _, r := range uploadRefs(masked, host) {
@@ -297,7 +297,7 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 // goes (claimed). err names what stops it: src can't be opened, or there
 // is something in the way (no folder where the uploads' folder is, no file
 // under a file's name, a link on the way).
-func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, claimed map[string]bool) (uploadCopy, error) {
+func (wk *Wiki) uploadCopyOf(slug string, from, to place.Place, file, src string, claimed map[string]bool) (uploadCopy, error) {
 	f, err := os.Open(src)
 	if err != nil {
 		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, pagefiles.UploadRel(from, file))
@@ -345,7 +345,7 @@ func (wk *Wiki) uploadCopyOf(slug string, from, to Place, file, src string, clai
 // to, with its links to the files it takes along (plan) pointing at their
 // copies, the wiki's address before one and what follows its name kept;
 // the rest as it was, code too.
-func takenText(plan uploadPlan, oldSlug string, to Place, text string) string {
+func takenText(plan uploadPlan, oldSlug string, to place.Place, text string) string {
 	names := plan.names[oldSlug]
 	if len(names) == 0 {
 		return text

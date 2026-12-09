@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -37,7 +38,7 @@ type listRenameTasks struct {
 
 // listRenamePage: a page a list's rename writes, with its new text.
 type listRenamePage struct {
-	PageFile
+	pagefiles.PageFile
 	Text string
 }
 
@@ -50,12 +51,12 @@ type listRenamePage struct {
 // can say. Making it writes nothing, so it can be looked at;
 // ApplyListRename does it.
 type listRenamePlan struct {
-	l      ListInfo         // the list, as it was
-	to     access.Owner     // whose it is then: its own place's, or another's it moves to
-	name   string           // its new name
-	into   func(Place) bool // whether a place's text names it anew (followsInto)
-	owners []access.Owner   // whose tasks' text it is renamed in
-	pins   []access.Owner   // whose registries name it: its place's, and theirs who see it (their pins)
+	l      tasksyntax.ListInfo    // the list, as it was
+	to     access.Owner           // whose it is then: its own place's, or another's it moves to
+	name   string                 // its new name
+	into   func(place.Place) bool // whether a place's text names it anew (followsInto)
+	owners []access.Owner         // whose tasks' text it is renamed in
+	pins   []access.Owner         // whose registries name it: its place's, and theirs who see it (their pins)
 	regs   map[access.Owner]*taskfiles.Registry
 	check  []func(pages []string) error // a door's own, asked before anything is written (writeListRefs)
 	Tasks  []listRenameTasks
@@ -113,24 +114,24 @@ func (wk *Wiki) CheckListRename(user access.Asker, ref, newName string) error {
 // it is the list's name already, general where user doesn't own its place
 // (generalNameRefused), or one of another list of its space.
 // Asked under the task files' lock, which the caller holds.
-func (wk *Wiki) ListRenameAsked(user access.Asker, ref, newName string) (ListInfo, string, error) {
+func (wk *Wiki) ListRenameAsked(user access.Asker, ref, newName string) (tasksyntax.ListInfo, string, error) {
 	lists := wk.TaskLists(user)
 	l, err := wk.listForManage(user, ref, lists)
 	if err != nil {
-		return ListInfo{}, "", err
+		return tasksyntax.ListInfo{}, "", err
 	}
 	name, err := tasksyntax.CheckListName(newName)
 	if err != nil {
-		return ListInfo{}, "", err
+		return tasksyntax.ListInfo{}, "", err
 	}
 	if name == l.Name {
-		return ListInfo{}, "", refusal.RefuseAs(refusal.RefusedUnchanged, msgListRenameUnchanged, name)
+		return tasksyntax.ListInfo{}, "", refusal.RefuseAs(refusal.RefusedUnchanged, msgListRenameUnchanged, name)
 	}
 	if err := wk.generalNameRefused(user, name, l.Owner, false); err != nil {
-		return ListInfo{}, "", err
+		return tasksyntax.ListInfo{}, "", err
 	}
 	if tasksyntax.NameTaken(name, l.Owner, lists, l.Ref) {
-		return ListInfo{}, "", refusal.RefuseAs(refusal.RefusedExists, msgListRenameExists, name, l.Name)
+		return tasksyntax.ListInfo{}, "", refusal.RefuseAs(refusal.RefusedExists, msgListRenameExists, name, l.Name)
 	}
 	return l, name, nil
 }
@@ -141,7 +142,7 @@ func (wk *Wiki) ListRenameAsked(user access.Asker, ref, newName string) (ListInf
 // since they were read or another list of its space has the name; then the
 // tasks and pages whose text names it (scanTasks, scanPages). Nothing is
 // written.
-func (wk *Wiki) PlanListRename(user access.Asker, l ListInfo, name string) (*listRenamePlan, error) {
+func (wk *Wiki) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name string) (*listRenamePlan, error) {
 	plan, err := wk.newListPlan(user, l, l.Owner, name)
 	if err != nil {
 		return nil, err
@@ -177,8 +178,8 @@ func (wk *Wiki) PlanListRename(user access.Asker, l ListInfo, name string) (*lis
 // tasks' text that is, its own place's always (its tasks say its name, and
 // go where it goes); and the registries of its place, of to, and of who sees it
 // there and is such a place (PinOwners).
-func (wk *Wiki) newListPlan(user access.Asker, l ListInfo, to access.Owner, name string) (*listRenamePlan, error) {
-	into := wk.followsInto(user, []Place{wk.OwnerPlace(to)})
+func (wk *Wiki) newListPlan(user access.Asker, l tasksyntax.ListInfo, to access.Owner, name string) (*listRenamePlan, error) {
+	into := wk.followsInto(user, []place.Place{wk.OwnerPlace(to)})
 	var owners []access.Owner
 	for _, o := range wk.TaskFiles.EveryOwner() {
 		if o == l.Owner || into(wk.OwnerPlace(o)) {
@@ -189,7 +190,7 @@ func (wk *Wiki) newListPlan(user access.Asker, l ListInfo, to access.Owner, name
 	if to != l.Owner {
 		pins = append(pins, to)
 	}
-	for _, o := range wk.PinOwners(ListInfo{Owner: to}) {
+	for _, o := range wk.PinOwners(tasksyntax.ListInfo{Owner: to}) {
 		if !slices.Contains(pins, o) && into(wk.OwnerPlace(o)) {
 			pins = append(pins, o)
 		}
@@ -225,7 +226,7 @@ func (p *listRenamePlan) renameFor(o access.Owner) func(ref string, home access.
 
 // addressNames: the address ref, read in the space home by the owner o (whose
 // own private/ is), names the list l.
-func addressNames(ref string, home, o access.Owner, l ListInfo) bool {
+func addressNames(ref string, home, o access.Owner, l tasksyntax.ListInfo) bool {
 	owner, name, ok := tasksyntax.AddressedList(ref, home, o)
 	return ok && owner == l.Owner && name == l.Name
 }

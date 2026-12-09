@@ -37,14 +37,14 @@ type Req struct {
 	Sharing    bool         // sharing mode: what shows other pages around the page is hidden, pages not for sharing left out
 	stamp      string       // TaskFiles.Stamp of the user (tasksStamp)
 	pinnedDone bool
-	pinned     []ListInfo           // the pinned lists (PinnedLists), once
-	Counts     *TaskCounts          // the Tasks links' counts, once (the web's taskCountsOnce)
-	WatchNews  *int                 // WatchCount, once
-	files      []PageFile           // IterPages, once
-	stats      []pagefiles.PageStat // the same with their mtimes, once
-	TasksTimes string               // TasksMtimes, once (tasksKeyFor)
+	pinned     []tasksyntax.ListInfo // the pinned lists (PinnedLists), once
+	Counts     *tasklogic.TaskCounts // the Tasks links' counts, once (the web's taskCountsOnce)
+	WatchNews  *int                  // WatchCount, once
+	files      []pagefiles.PageFile  // IterPages, once
+	stats      []pagefiles.PageStat  // the same with their mtimes, once
+	TasksTimes string                // TasksMtimes, once (tasksKeyFor)
 	slugs      map[string]bool
-	lists      map[string]ListInfo
+	lists      map[string]tasksyntax.ListInfo
 	open       []*access.Task // OpenTasks, once
 	openRead   bool
 	recent     []*access.Task // recentClosed, once
@@ -52,18 +52,18 @@ type Req struct {
 	TasksPlace string // the view /tasks shows (tasksPage): where its Tasks links go
 	// Asked: what the views ask of the request (RequestFacts); nil for a
 	// Req made without one (a tool's, a test's).
-	Asked *RequestFacts
+	Asked *pagefiles.RequestFacts
 }
 
 // PageFiles: IterPages, once per request (rq nil: listed now).
-func (rq *Req) PageFiles(wk *Wiki) []PageFile {
+func (rq *Req) PageFiles(wk *Wiki) []pagefiles.PageFile {
 	if rq == nil {
 		return wk.IterPages()
 	}
 	if rq.files == nil {
 		rq.files = wk.IterPages()
 		if rq.files == nil {
-			rq.files = []PageFile{}
+			rq.files = []pagefiles.PageFile{}
 		}
 	}
 	return rq.files
@@ -130,7 +130,7 @@ func (rq *Req) SlugSet(wk *Wiki) map[string]bool {
 }
 
 // TaskLists: TaskLists for the user asking, once per request.
-func (rq *Req) TaskLists(wk *Wiki) map[string]ListInfo {
+func (rq *Req) TaskLists(wk *Wiki) map[string]tasksyntax.ListInfo {
 	if rq == nil {
 		return wk.TaskLists(access.Asker{})
 	}
@@ -161,8 +161,8 @@ func (wk *Wiki) IsProtected(slug string) bool {
 // which no one sees: written and committed, it would be read in the
 // history by its former place's people. The move into spaces/ itself
 // (upgrade_spaces.go) reads IterPages.
-func (wk *Wiki) PagesToRewrite() []PageFile {
-	return slices.DeleteFunc(wk.IterPages(), func(p PageFile) bool { return wk.InFormerFolders(p.Slug) })
+func (wk *Wiki) PagesToRewrite() []pagefiles.PageFile {
+	return slices.DeleteFunc(wk.IterPages(), func(p pagefiles.PageFile) bool { return wk.InFormerFolders(p.Slug) })
 }
 
 // AllSlugs: every page's slug, sorted, whoever may see the page
@@ -205,12 +205,12 @@ func (wk *Wiki) SlugSet() map[string]bool {
 // ListQuicknote: every note, newest first (in sharing mode without
 // those not for sharing): the wiki's top level, or with users only the top
 // of the user's private folder (InQuicknote).
-func (wk *Wiki) ListQuicknote(rq *Req) []Quicknote {
+func (wk *Wiki) ListQuicknote(rq *Req) []pagefiles.Quicknote {
 	folders := []string{""}
 	if own := wk.PrivateFolder(rq.User); own != "" {
 		folders = []string{own}
 	}
-	var notes []Quicknote
+	var notes []pagefiles.Quicknote
 	for _, folder := range folders {
 		prefix := ""
 		if folder != "" {
@@ -232,7 +232,7 @@ func (wk *Wiki) ListQuicknote(rq *Req) []Quicknote {
 				continue
 			}
 			title, _ := wk.PageMeta(filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug)+".md"), slug)
-			notes = append(notes, Quicknote{Slug: slug, Title: title, Date: ts.Format("2006-01-02 15:04"), ModTime: ts})
+			notes = append(notes, pagefiles.Quicknote{Slug: slug, Title: title, Date: ts.Format("2006-01-02 15:04"), ModTime: ts})
 		}
 	}
 	sort.SliceStable(notes, func(i, j int) bool { return notes[i].ModTime.After(notes[j].ModTime) })
@@ -386,7 +386,7 @@ func (wk *Wiki) PageMetaEntryOf(p, slug string) pagefiles.PageMetaEntry {
 // (every page, as just listed): without it each deleted or renamed page
 // would stay for as long as Zonewiki runs. At most once a minute: it goes
 // through every page.
-func (wk *Wiki) prunePageMeta(pages []PageFile) {
+func (wk *Wiki) prunePageMeta(pages []pagefiles.PageFile) {
 	wk.metaMu.Lock()
 	defer wk.metaMu.Unlock()
 	if since := wk.Now().Sub(wk.metaPruned); since >= 0 && since < time.Minute { // not if the clock went back
@@ -413,10 +413,10 @@ func (wk *Wiki) PageMeta(p, slug string) (string, map[string]bool) {
 // ListPages: the pages with an embed of the list the request's user names
 // ref that the request may show, A–Z by title (the Backlinks of
 // /tasks?list=).
-func (rq *Req) ListPages(wk *Wiki, ref string) []PageRef {
+func (rq *Req) ListPages(wk *Wiki, ref string) []pagefiles.PageRef {
 	lists := rq.TaskLists(wk)
 	list, ok := tasksyntax.ResolveList(ref, lists)
-	var out []PageRef
+	var out []pagefiles.PageRef
 	for _, p := range rq.PageFiles(wk) {
 		if !ok || wk.HiddenPage(rq, p.Slug) {
 			continue
@@ -424,7 +424,7 @@ func (rq *Req) ListPages(wk *Wiki, ref string) []PageRef {
 		e := wk.PageMetaEntryOf(p.Path, p.Slug)
 		for _, l := range pagefiles.EmbedsLists(e.Embeds) {
 			if shown, ok := wk.ListOnPage(l.Name, p.Slug, lists); ok && shown.Ref == list.Ref {
-				out = append(out, PageRef{Slug: p.Slug, Title: e.Title})
+				out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
 				break
 			}
 		}
@@ -434,7 +434,7 @@ func (rq *Req) ListPages(wk *Wiki, ref string) []PageRef {
 }
 
 // PinnedLists: the user's pinned lists (PinnedLists), once per request.
-func (rq *Req) PinnedLists(wk *Wiki) []ListInfo {
+func (rq *Req) PinnedLists(wk *Wiki) []tasksyntax.ListInfo {
 	if rq == nil {
 		return wk.PinnedLists(access.Asker{}, wk.TaskLists(access.Asker{}))
 	}
@@ -446,7 +446,7 @@ func (rq *Req) PinnedLists(wk *Wiki) []ListInfo {
 
 // KeptCounts: the counts of the place key for the request's user, counted
 // by count when what was kept is no longer true.
-func (rq *Req) KeptCounts(wk *Wiki, key string, count func() TaskCounts) TaskCounts {
+func (rq *Req) KeptCounts(wk *Wiki, key string, count func() tasklogic.TaskCounts) tasklogic.TaskCounts {
 	user := rq.Who()
 	// The stamp before the count: a write between the two gives counts kept
 	// under a stamp that is no longer the files', which are then counted anew.
@@ -454,7 +454,7 @@ func (rq *Req) KeptCounts(wk *Wiki, key string, count func() TaskCounts) TaskCou
 	wk.countsKept.Lock()
 	kept := wk.countsKept.of[user.Name]
 	if kept == nil || kept.Stamp != stamp || kept.Day != day || kept.Set != set {
-		kept = &tasklogic.UserCounts{Stamp: stamp, Day: day, Set: set, Counts: map[string]TaskCounts{}}
+		kept = &tasklogic.UserCounts{Stamp: stamp, Day: day, Set: set, Counts: map[string]tasklogic.TaskCounts{}}
 		wk.countsKept.of[user.Name] = kept
 	}
 	c, ok := kept.Counts[key]
@@ -489,7 +489,7 @@ func (rq *Req) HasUpdates(wk *Wiki) bool {
 
 // ListHidden: in sharing mode a list that is not for sharing shows nowhere
 // in the switcher.
-func (rq *Req) ListHidden(l ListInfo) bool { return rq != nil && rq.Sharing && l.NoShare }
+func (rq *Req) ListHidden(l tasksyntax.ListInfo) bool { return rq != nil && rq.Sharing && l.NoShare }
 
 // HasInbox: the user has an Inbox to show: anyone without users; with users
 // who may write tasks (a viewer makes none), and not in sharing mode, where
@@ -556,18 +556,20 @@ func (wk *Wiki) AllBacklinkCounts(rq *Req) map[string]int {
 }
 
 // FindBacklinks: the pages with a link to slug, A–Z by title.
-func (wk *Wiki) FindBacklinks(slug string) []PageRef { return wk.FindBacklinksIn(wk.IterPages(), slug) }
+func (wk *Wiki) FindBacklinks(slug string) []pagefiles.PageRef {
+	return wk.FindBacklinksIn(wk.IterPages(), slug)
+}
 
 // FindBacklinksIn: FindBacklinks among pages.
-func (wk *Wiki) FindBacklinksIn(pages []PageFile, slug string) []PageRef {
-	var out []PageRef
+func (wk *Wiki) FindBacklinksIn(pages []pagefiles.PageFile, slug string) []pagefiles.PageRef {
+	var out []pagefiles.PageRef
 	for _, p := range pages {
 		if p.Slug == slug {
 			continue
 		}
 		title, targets := wk.PageMeta(p.Path, p.Slug)
 		if targets[slug] {
-			out = append(out, PageRef{Slug: p.Slug, Title: title})
+			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: title})
 		}
 	}
 	wk.prunePageMeta(pages)
@@ -701,7 +703,7 @@ func (wk *Wiki) moveWithLinks(user access.Asker, pairs [][2]string, moves, paths
 // the uploads it takes along pointing at their copies (plan, takenText): a
 // write that must not fail then, or the page would show lists or files of
 // the space it left. ok false: it stays as it is.
-func (wk *Wiki) movedText(user access.Asker, p PageFile, moves, paths map[string]string, into func(Place) bool, plan uploadPlan) (pagefiles.FileWrite, bool, error) {
+func (wk *Wiki) movedText(user access.Asker, p pagefiles.PageFile, moves, paths map[string]string, into func(place.Place) bool, plan uploadPlan) (pagefiles.FileWrite, bool, error) {
 	newSlug, path := p.Slug, p.Path
 	n, moving := moves[p.Slug]
 	if moving {
@@ -760,20 +762,20 @@ func (wk *Wiki) listsKept(text, slug, newSlug string) string {
 // their private folder and the folders of their groups, then what is in
 // them, then the wiki's folders, each A–Z. What is typed and saved is the
 // path all the same.
-func (wk *Wiki) FolderChoices(rq *Req) []FolderChoice {
-	var own, wiki []FolderChoice
+func (wk *Wiki) FolderChoices(rq *Req) []pagefiles.FolderChoice {
+	var own, wiki []pagefiles.FolderChoice
 	for _, f := range wk.pageFolders(rq) {
 		p := wk.PlaceOf(f + "/x")
 		switch {
 		case !wk.CanWrite(rq.Who(), f+"/x"):
 		case f == p.Folder() && (wk.Own(p, rq.Who()) || p.ForMembers()):
-			own = append(own, FolderChoice{Path: f, Label: wk.FolderLabel(p, f)})
+			own = append(own, pagefiles.FolderChoice{Path: f, Label: wk.FolderLabel(p, f)})
 		case p.Shared():
-			wiki = append(wiki, FolderChoice{Path: f})
+			wiki = append(wiki, pagefiles.FolderChoice{Path: f})
 		case p.Folder() == "":
 			// spaces/ itself, or private/ or groups/: what is put there no one sees.
 		default:
-			own = append(own, FolderChoice{Path: f})
+			own = append(own, pagefiles.FolderChoice{Path: f})
 		}
 	}
 	return append(own, wiki...)
