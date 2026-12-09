@@ -12,6 +12,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -321,5 +322,58 @@ func TestAFailedSyncStopsTheMoveBeforeItsMark(t *testing.T) {
 	t.Cleanup(func() { atomicfile.SyncFile = was })
 	if _, err := startMove(t, wk); err == nil || pagefiles.Exists(wk.spacesJournal()) {
 		t.Errorf("the move: %v, its journal there %v", err, pagefiles.Exists(wk.spacesJournal()))
+	}
+}
+
+// syncedIn: how many files right in dir were synced (a folder's own sync,
+// Land's, is no file of it).
+func syncedIn(synced []string, dir string) int {
+	n := 0
+	for _, s := range synced {
+		if filepath.Dir(s) == dir && s != dir {
+			n++
+		}
+	}
+	return n
+}
+
+// With ZONE_SYNC on, an upload, the files of an md import and the copies
+// a move takes along each have their bytes synced before their name is
+// there; off, none of them is.
+func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		wk := importOpWiki(t)
+		wk.Cfg.Sync = on
+		synced := selectiveSyncs(t, nil)
+		assets := filepath.Join(wk.Cfg.Data, "_assets")
+		if err := wk.StoreUpload(access.AsUser("alice"), wk.PlaceOf("index"), "new.bin", strings.NewReader("bytes"), ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := synced(); on != syncedWrite(got, filepath.Join(assets, "new.bin")) || !on && len(got) != 0 {
+			t.Errorf("ZONE_SYNC %v: the upload synced %q", on, got)
+		}
+		before := len(synced())
+		if _, err := wk.ImportOp(access.AsUser("alice"), "my-vault", vaultPlan("my-vault"), vaultFiles, "My Vault", ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := synced()[before:]; syncedIn(got, assets) != map[bool]int{true: 2, false: 0}[on] {
+			t.Errorf("ZONE_SYNC %v: the import synced %q", on, got)
+		}
+
+		mw := moveWiki(t)
+		mw.Cfg.Sync = on
+		putFile(t, mw, "_assets/a.png", []byte("a"))
+		putFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+		plan, err := mw.PlanUploads(map[string]string{"x": "spaces/dev/x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		before = len(synced())
+		if _, err := content.ShareUploads(plan); err != nil {
+			t.Fatal(err)
+		}
+		if got := synced()[before:]; syncedIn(got, filepath.Join(mw.Cfg.Data, "spaces/dev/_assets")) != map[bool]int{true: 1, false: 0}[on] {
+			t.Errorf("ZONE_SYNC %v: the move's copy synced %q", on, got)
+		}
 	}
 }

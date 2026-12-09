@@ -145,3 +145,22 @@ func TestLandSyncsTheFoldersBeforeGitIsAsked(t *testing.T) {
 		t.Errorf("Land: %q, %v, synced %q", sha, err, synced)
 	}
 }
+
+// With ZONE_SYNC on and no git, Land still syncs the page's folders up to
+// the wiki's top: a write without history is on disk when it is said done.
+func TestLandSyncsTheFoldersWithoutGit(t *testing.T) {
+	st := testStore(t, nil)
+	st.Cfg.Sync = true
+	synced := storeSyncs(t)
+	p := filepath.Join(st.Cfg.Data, "d", "p.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("text\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{filepath.Join(st.Cfg.Data, "d"), filepath.Clean(st.Cfg.Data)}
+	if _, err := st.Land(Landing{User: "alice", Message: "Update p", Paths: []string{p}}); err != nil || !slices.Equal(synced(), want) {
+		t.Errorf("Land without git: %v, synced %q, want %q", err, synced(), want)
+	}
+}
