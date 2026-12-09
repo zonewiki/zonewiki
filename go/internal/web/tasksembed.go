@@ -133,7 +133,7 @@ func paramsScope(p wiki.TasksParams) string {
 // itself is for whoever sees the tasks (Export tasks), not in sharing mode.
 func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instance int, headless bool, page, home, data string) string {
 	user := rq.Who()
-	lists := rq.TaskLists(sv.wk)
+	lists := rq.TaskLists(sv.wk.Content)
 	list, shown := tasksyntax.ResolveList(params.Get("list"), lists)
 	var settingsAt *embedSettingsAt
 	if !headless && rq != nil && !rq.Sharing {
@@ -548,7 +548,7 @@ func (sv *Server) processTasksEmbeds(rq *wiki.Req, text, page string, settings b
 	if settings {
 		at = page
 	}
-	lists, home := rq.TaskLists(sv.wk), ""
+	lists, home := rq.TaskLists(sv.wk.Content), ""
 	if page != "" {
 		home = sv.wk.ListHomeOf(page)
 	}
@@ -645,7 +645,7 @@ func (sv *Server) peopleToAssign(sharing bool, user asker.Asker) map[string]any 
 // takes them all.
 func (sv *Server) tasksInitial(rq *wiki.Req, scopes ...string) string {
 	word := sv.wk.TasksWord(rq.Who(), scopes...) // of these tasks: read before them (tasksapi.go, Zone-Tasks)
-	tasks := sv.wk.ViewTasks(rq.Who(), rq.OpenTasks(sv.wk), rq.TaskLists(sv.wk), func() []*wiki.Task { return rq.RecentClosed(sv.wk) }, scopes...)
+	tasks := sv.wk.ViewTasks(rq.Who(), rq.OpenTasks(sv.wk.Content), rq.TaskLists(sv.wk.Content), func() []*wiki.Task { return rq.RecentClosed(sv.wk.Content) }, scopes...)
 	block := map[string]any{}
 	// With users, who a task can be assigned to and who looks, as GET
 	// /api/tasks/assignable answers (js/taskutil.js setPeople).
@@ -715,11 +715,11 @@ func injectTasksEmbeds(html string, embeds []tasksEmbed) string {
 // and of those how many are overdue or due today, of My tasks (MineFilter):
 // what the Tasks links open. With no list in the wiki that is every task.
 func (sv *Server) taskCounts(rq *wiki.Req) wiki.TaskCounts {
-	return rq.KeptCounts(sv.wk, "mine", func() wiki.TaskCounts {
-		c := sv.countTasks(rq.Who(), rq.OpenTasks(sv.wk), rq.TaskLists(sv.wk), mineScopeParams)
+	return rq.KeptCounts(sv.wk.Content, "mine", func() wiki.TaskCounts {
+		c := sv.countTasks(rq.Who(), rq.OpenTasks(sv.wk.Content), rq.TaskLists(sv.wk.Content), mineScopeParams)
 		// New: every task with news for the user, wherever it is and also one
 		// closed lately: what they gave away is not in My tasks.
-		c.New = len(sv.wk.UpdatesFor(rq.Who(), rq.OpenTasks(sv.wk), rq.RecentClosed(sv.wk)))
+		c.New = len(sv.wk.UpdatesFor(rq.Who(), rq.OpenTasks(sv.wk.Content), rq.RecentClosed(sv.wk.Content)))
 		return c
 	})
 }
@@ -741,7 +741,7 @@ type listLink struct{ Href, Label string }
 // one no task is assigned to, any), A–Z.
 func (sv *Server) leftOutLinks(rq *wiki.Req) []listLink {
 	var links []listLink
-	lists, assigns := rq.TaskLists(sv.wk), sv.wk.MineAssigns(rq.Who())
+	lists, assigns := rq.TaskLists(sv.wk.Content), sv.wk.MineAssigns(rq.Who())
 	for _, ref := range tasksyntax.SortedKeys(lists) {
 		if l := lists[ref]; l.LeftOut() && (l.Private() || !assigns) && !rq.ListHidden(l) {
 			links = append(links, listLink{tasksyntax.ListHref(l.Ref), sv.listLabel(l)})
@@ -814,7 +814,7 @@ type TaskPlace struct {
 // (taskMore).
 func (sv *Server) taskPlaces(rq *wiki.Req) []TaskPlace {
 	user := rq.Who()
-	pinned, lists := rq.PinnedLists(sv.wk), rq.TaskLists(sv.wk)
+	pinned, lists := rq.PinnedLists(sv.wk.Content), rq.TaskLists(sv.wk.Content)
 	title := "Every task but those of the lists left out of My tasks"
 	if sv.wk.MineAssigns(user) {
 		title = "Your own tasks and what is assigned to you"
@@ -824,13 +824,13 @@ func (sv *Server) taskPlaces(rq *wiki.Req) []TaskPlace {
 	updates := wiki.TaskCounts{New: mine.New}
 	mine.New = 0
 	out := []TaskPlace{{Key: "mine", Label: "My tasks", Title: title, Href: tasklogic.MineHref, Counts: mine}}
-	if rq.HasUpdates(sv.wk) {
+	if rq.HasUpdates(sv.wk.Content) {
 		out = append(out, TaskPlace{Key: updatesPlace, Label: "Updates", Title: "What is new for you: opens Updates, a page of its own", Href: tasklogic.UpdatesHref, Counts: updates})
 	}
-	if rq.HasInbox(sv.wk) {
+	if rq.HasInbox(sv.wk.Content) {
 		p := TaskPlace{Key: tasksyntax.InboxRef, Label: "Inbox", Title: "Inbox: new tasks land here", Href: tasksyntax.ListHref(tasksyntax.InboxRef),
 			Private: !sv.wk.InboxOwner(user).Shared(),
-			Counts:  rq.KeptCounts(sv.wk, tasksyntax.InboxRef, func() wiki.TaskCounts { return sv.countTasks(user, rq.OpenTasks(sv.wk), lists, sv.inboxParams(user)) })}
+			Counts:  rq.KeptCounts(sv.wk.Content, tasksyntax.InboxRef, func() wiki.TaskCounts { return sv.countTasks(user, rq.OpenTasks(sv.wk.Content), lists, sv.inboxParams(user)) })}
 		out = append(out, p)
 	}
 	for _, l := range pinned {
@@ -839,7 +839,7 @@ func (sv *Server) taskPlaces(rq *wiki.Req) []TaskPlace {
 		}
 		out = append(out, TaskPlace{Key: "list:" + l.Ref, Label: sv.listLabel(l), Title: "Pinned list " + sv.listLabel(l), Href: tasksyntax.ListHref(l.Ref),
 			Pinned: true, Private: l.Private(), Group: l.Group(), Space: sv.groupSpaceTitle(l),
-			Counts: rq.KeptCounts(sv.wk, "list:"+l.Ref, func() wiki.TaskCounts { return sv.countTasks(user, rq.OpenTasks(sv.wk), lists, l.Params) })})
+			Counts: rq.KeptCounts(sv.wk.Content, "list:"+l.Ref, func() wiki.TaskCounts { return sv.countTasks(user, rq.OpenTasks(sv.wk.Content), lists, l.Params) })})
 	}
 	return out
 }
@@ -894,9 +894,9 @@ const moreFilterFrom = 8
 // or "" for none); nil when the wiki has no list to switch between, and so
 // no switcher.
 func (sv *Server) taskMore(rq *wiki.Req, place string) *TasksMore {
-	lists := rq.TaskLists(sv.wk)
+	lists := rq.TaskLists(sv.wk.Content)
 	isPinned := map[string]bool{}
-	for _, l := range rq.PinnedLists(sv.wk) {
+	for _, l := range rq.PinnedLists(sv.wk.Content) {
 		isPinned[l.Ref] = true
 	}
 	more := &TasksMore{Label: "More"}
@@ -930,7 +930,7 @@ func (sv *Server) taskMore(rq *wiki.Req, place string) *TasksMore {
 	var has map[string]bool
 	if sv.wk.PrivateFolder(user) != "" {
 		has = map[string]bool{}
-		for _, t := range rq.OpenTasks(sv.wk) {
+		for _, t := range rq.OpenTasks(sv.wk.Content) {
 			if !t.Owner.Personal() && t.Assignee == user.Name {
 				has[tasksyntax.TaskListRef(t, lists)] = true
 			}

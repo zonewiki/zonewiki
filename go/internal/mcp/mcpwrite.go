@@ -498,7 +498,7 @@ func (tl *Tools) renameTaskTag(args jsonobj.Obj, base string, user asker.Asker) 
 	if err != nil {
 		return "", err
 	}
-	if err := tl.checkGuides(args, plan.VisibleSlugs(tl.wk, user), user); err != nil {
+	if err := tl.checkGuides(args, plan.VisibleSlugs(tl.wk.Content, user), user); err != nil {
 		return "", err
 	}
 	suffix, err := msgSuffix(args)

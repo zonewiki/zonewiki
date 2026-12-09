@@ -18,7 +18,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"zonewiki/internal/access"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/store"
 )
@@ -212,7 +211,6 @@ func NewWiki() *Wiki {
 	}
 	st := store.New(wk.committed, wk.settingsTaken)
 	wk.Content = newContent(st, Hooks{TaskWritten: wk.taskWritten})
-	wk.Access = access.NewAccess(st, wk.CatchUpTasks, wk.CarryTaskFiles)
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
 	wk.linksMade = newHourlyCap(LinksPerHour)

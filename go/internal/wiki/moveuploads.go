@@ -70,15 +70,15 @@ func takesUploads(from, to place.Place) bool {
 // the moves' checks beside MovePullsRefused and by a space's end, so that
 // such a move is refused before its question is asked, and again by the
 // move's write (moveWithLinks) before anything is written, for every door.
-func (wk *Wiki) UploadsRefused(moved map[string]string) error {
-	_, err := wk.planUploads(moved)
+func (cn *Content) UploadsRefused(moved map[string]string) error {
+	_, err := cn.planUploads(moved)
 	return err
 }
 
 // ownHost: the host of the wiki's address as its users' browsers know it
 // (base-url), lower case; "" when it isn't set.
-func (wk *Wiki) ownHost() string {
-	u, err := url.Parse(wk.Settings().BaseURL)
+func (cn *Content) ownHost() string {
+	u, err := url.Parse(cn.Settings().BaseURL)
 	if err != nil {
 		return ""
 	}
@@ -97,27 +97,27 @@ func (wk *Wiki) ownHost() string {
 // refuses the move: what is in the way where a copy goes, or a file of the
 // space it leaves that can't be opened (uploadCopyOf), named in a space
 // whoever moves the page writes in.
-func (wk *Wiki) planUploads(moved map[string]string) (uploadPlan, error) {
-	plan := uploadPlan{names: map[string]map[string]string{}, host: wk.ownHost()}
+func (cn *Content) planUploads(moved map[string]string) (uploadPlan, error) {
+	plan := uploadPlan{names: map[string]map[string]string{}, host: cn.ownHost()}
 	chosen, claimed := map[copyKey]string{}, map[string]bool{}
 	for _, slug := range tasksyntax.SortedKeys(moved) {
-		from, to := wk.PlaceOf(slug), wk.PlaceOf(moved[slug])
+		from, to := cn.PlaceOf(slug), cn.PlaceOf(moved[slug])
 		if !takesUploads(from, to) {
 			continue
 		}
-		text, err := pagefiles.ReadText(wk.SafePath(slug))
+		text, err := pagefiles.ReadText(cn.SafePath(slug))
 		if err != nil {
 			continue
 		}
-		for _, u := range wk.uploadLinks(text, from, plan.host) {
-			src, ok := wk.UploadPath(u.place, u.file)
+		for _, u := range cn.uploadLinks(text, from, plan.host) {
+			src, ok := cn.UploadPath(u.place, u.file)
 			if st, e := os.Lstat(src); !ok || e != nil || !st.Mode().IsRegular() {
 				continue // no upload of the space's: a name no file has
 			}
 			key := copyKey{src, to}
 			name, done := chosen[key]
 			if !done {
-				c, err := wk.uploadCopyOf(slug, u.place, to, u.file, src, claimed)
+				c, err := cn.uploadCopyOf(slug, u.place, to, u.file, src, claimed)
 				if err != nil {
 					return uploadPlan{}, err
 				}
@@ -146,11 +146,11 @@ type shownUpload struct {
 // the place from or of a place with the same people (Place.SamePeople: a
 // private space's page shows its user's personal uploads, as an adopted
 // folder's pages do, and those of their other private spaces).
-func (wk *Wiki) uploadLinks(text string, from place.Place, host string) []shownUpload {
+func (cn *Content) uploadLinks(text string, from place.Place, host string) []shownUpload {
 	masked, _ := mdtext.MaskCode(text)
 	var files []shownUpload
 	for _, r := range uploadRefs(masked, host) {
-		p, _ := wk.AddressedPlace(r.folder)
+		p, _ := cn.AddressedPlace(r.folder)
 		u := shownUpload{r.folder, p, r.file}
 		if p.SamePeople(from) && !slices.Contains(files, u) {
 			files = append(files, u)
@@ -297,7 +297,7 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 // goes (claimed). err names what stops it: src can't be opened, or there
 // is something in the way (no folder where the uploads' folder is, no file
 // under a file's name, a link on the way).
-func (wk *Wiki) uploadCopyOf(slug string, from, to place.Place, file, src string, claimed map[string]bool) (uploadCopy, error) {
+func (cn *Content) uploadCopyOf(slug string, from, to place.Place, file, src string, claimed map[string]bool) (uploadCopy, error) {
 	f, err := os.Open(src)
 	if err != nil {
 		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, pagefiles.UploadRel(from, file))
@@ -308,7 +308,7 @@ func (wk *Wiki) uploadCopyOf(slug string, from, to place.Place, file, src string
 		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, pagefiles.UploadRel(from, file))
 	}
 	folder, _ := to.Uploads()
-	if fst, e := os.Lstat(filepath.Join(wk.WikiRoot(), filepath.FromSlash(folder))); e == nil && !fst.IsDir() {
+	if fst, e := os.Lstat(filepath.Join(cn.WikiRoot(), filepath.FromSlash(folder))); e == nil && !fst.IsDir() {
 		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, folder)
 	}
 	base, ext := file, ""
@@ -320,7 +320,7 @@ func (wk *Wiki) uploadCopyOf(slug string, from, to place.Place, file, src string
 		if n > 1 {
 			name = base + "-" + strconv.Itoa(n) + ext
 		}
-		dest, ok := wk.UploadPath(to, name)
+		dest, ok := cn.UploadPath(to, name)
 		c := uploadCopy{page: slug, src: src, dest: dest, rel: pagefiles.UploadRel(to, name)}
 		if !ok {
 			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, c.rel)
@@ -499,10 +499,10 @@ func copyUpload(src, dest string) error {
 // log, as are the temp files of uploads' writes a kill cut off
 // (atomicfile.TempsIn) that git doesn't track. They were never served nor
 // committed. A folder that can't be read is said in the log and left.
-func (wk *Wiki) DropStagedCopies() {
+func (cn *Content) DropStagedCopies() {
 	var temps []string
 	for _, glob := range place.UploadFolderGlobs() {
-		dirs, _ := filepath.Glob(filepath.Join(wk.Cfg.Data, filepath.FromSlash(glob)))
+		dirs, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, filepath.FromSlash(glob)))
 		for _, dir := range dirs {
 			staged, _ := filepath.Glob(filepath.Join(dir, stagingPrefix+"*"))
 			for _, f := range staged {
@@ -517,7 +517,7 @@ func (wk *Wiki) DropStagedCopies() {
 			temps = append(temps, found...)
 		}
 	}
-	for _, f := range wk.untracked(temps) {
+	for _, f := range cn.untracked(temps) {
 		if err := os.Remove(f); err == nil {
 			oplog.Logf("took away %s, an upload's write cut off", f)
 		}
@@ -526,16 +526,16 @@ func (wk *Wiki) DropStagedCopies() {
 
 // untracked: those of paths (in the wiki's folder) git doesn't track, by
 // one ls-files when there are any; a git error leaves none, said in the log.
-func (wk *Wiki) untracked(paths []string) []string {
-	if len(paths) == 0 || !wk.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+func (cn *Content) untracked(paths []string) []string {
+	if len(paths) == 0 || !cn.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(cn.Cfg.Data, ".git")) {
 		return paths
 	}
 	args := []string{"--literal-pathspecs", "ls-files", "-z", "--"}
 	for _, p := range paths {
-		rel, _ := filepath.Rel(wk.Cfg.Data, p)
+		rel, _ := filepath.Rel(cn.Cfg.Data, p)
 		args = append(args, filepath.ToSlash(rel))
 	}
-	r := wk.RunGit(args...)
+	r := cn.RunGit(args...)
 	if r.Code != 0 {
 		oplog.Logf("git can't say whether it tracks %d temp-like files in the uploads folders (%s): all are left", len(paths), strings.TrimSpace(r.Stderr))
 		return nil

@@ -170,7 +170,7 @@ func (sv *Server) taskCountsOnce(rq *wiki.Req) wiki.TaskCounts {
 // the user still sees it there; else My tasks (/tasks?mine=1). With no
 // list in the wiki /tasks, which is the same tasks.
 func (sv *Server) tasksLinkHref(rq *wiki.Req) string {
-	if len(rq.TaskLists(sv.wk)) == 0 {
+	if len(rq.TaskLists(sv.wk.Content)) == 0 {
 		return "/tasks"
 	}
 	place := rq.TasksPlace // on /tasks the view it shows, else the cookie's
@@ -179,7 +179,7 @@ func (sv *Server) tasksLinkHref(rq *wiki.Req) string {
 			place, _ = url.QueryUnescape(value)
 		}
 	}
-	if href := rq.PlaceHref(sv.wk, place); href != "" {
+	if href := rq.PlaceHref(sv.wk.Content, place); href != "" {
 		return href
 	}
 	return tasklogic.MineHref
@@ -664,7 +664,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 	if sh.ShowActions {
 		sh.ModuleLinks = sv.moduleLinks(rq)
 		sh.Changes = sv.wk.Cfg.GitEnabled
-		if sh.Updates = rq.HasUpdates(sv.wk); sh.Updates {
+		if sh.Updates = rq.HasUpdates(sv.wk.Content); sh.Updates {
 			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.Asked != nil && rq.Asked.Path == tasklogic.UpdatesHref
 		}
 		sh.Watches = sv.wk.MayWatch(rq.User) && sv.wk.Cfg.GitEnabled
@@ -832,7 +832,7 @@ func (sv *Server) linkSections(rq *wiki.Req, backlinks []wiki.PageRef, tasks []w
 		sections = append(sections, linkSection{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(backlinks)})
 	}
 	if len(tasks) > 0 {
-		lists := rq.TaskLists(sv.wk)
+		lists := rq.TaskLists(sv.wk.Content)
 		var links []pageLink
 		for _, t := range tasks {
 			l := pageLink{Href: tasksyntax.TaskHref(t.ID, "open", tasksyntax.TaskListRef(tasksyntax.TaskLinkObj(t), lists), ""),
@@ -1156,7 +1156,7 @@ func (sv *Server) quicknoteMenu(rq *wiki.Req, slug, title string, q url.Values, 
 // the reader writes, by slug.
 func (sv *Server) notePages(rq *wiki.Req) []wiki.PageRef {
 	var pages []wiki.PageRef
-	for _, p := range rq.PageFiles(sv.wk) {
+	for _, p := range rq.PageFiles(sv.wk.Content) {
 		if !sv.wk.IsQuicknote(p.Slug) && !sv.wk.HiddenPage(rq, p.Slug) && sv.wk.CanWrite(rq.Who(), p.Slug) {
 			t, _ := sv.wk.PageMeta(p.Path, p.Slug)
 			pages = append(pages, wiki.PageRef{Slug: p.Slug, Title: t})

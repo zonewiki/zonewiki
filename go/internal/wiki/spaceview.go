@@ -197,7 +197,7 @@ func (wk *Wiki) spaceShown(user access.Asker, name string, pages map[string]int,
 // rq's list of the pages (PageFiles), walked once for the request.
 func (wk *Wiki) spacePages(rq *Req) map[string]int {
 	out := map[string]int{}
-	for _, p := range rq.PageFiles(wk) {
+	for _, p := range rq.PageFiles(wk.Content) {
 		switch {
 		case place.InSpaceFolder(p.Slug) && !place.InUserFolder(p.Slug):
 			_, rest, _ := strings.Cut(p.Slug, "/")

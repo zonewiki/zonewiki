@@ -49,25 +49,25 @@ type Look struct {
 	Before *Look `json:"before,omitempty"`
 }
 
-func (wk *Wiki) seenDir() string { return wk.StatePath("seen") }
+func (cn *Content) seenDir() string { return cn.StatePath("seen") }
 
 // SeenPath: user's file, "" for a name that is no file's.
-func (wk *Wiki) SeenPath(user string) string {
+func (cn *Content) SeenPath(user string) string {
 	if user == "" || user != filepath.Base(user) || strings.HasPrefix(user, ".") {
 		return ""
 	}
-	return filepath.Join(wk.seenDir(), user+".json")
+	return filepath.Join(cn.seenDir(), user+".json")
 }
 
 // loadSeen reads every user's file, once for a wiki's folder (seenStore
 // locked). A file that can't be read is no looks.
-func (wk *Wiki) loadSeen() {
-	dir := wk.seenDir()
-	if wk.seenStore.by != nil && wk.seenStore.dir == dir {
+func (cn *Content) loadSeen() {
+	dir := cn.seenDir()
+	if cn.seenStore.by != nil && cn.seenStore.dir == dir {
 		return
 	}
-	wk.seenStore.dir, wk.seenStore.by, wk.seenStore.version = dir, map[string]map[string]Look{}, map[string]int64{}
-	wk.seenStore.byTask = map[string]map[string]Look{}
+	cn.seenStore.dir, cn.seenStore.by, cn.seenStore.version = dir, map[string]map[string]Look{}, map[string]int64{}
+	cn.seenStore.byTask = map[string]map[string]Look{}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		user, isJSON := strings.CutSuffix(e.Name(), ".json")
@@ -80,9 +80,9 @@ func (wk *Wiki) loadSeen() {
 		}
 		seen := map[string]Look{}
 		if json.Unmarshal(raw, &seen) == nil {
-			wk.seenStore.by[user] = seen
+			cn.seenStore.by[user] = seen
 			for id, at := range seen {
-				wk.noteSeen(id, user, at)
+				cn.noteSeen(id, user, at)
 			}
 		}
 	}
@@ -90,34 +90,34 @@ func (wk *Wiki) loadSeen() {
 
 // noteSeen: user looked at the task id at that time, in byTask (seenStore
 // locked).
-func (wk *Wiki) noteSeen(id, user string, at Look) {
-	if wk.seenStore.byTask[id] == nil {
-		wk.seenStore.byTask[id] = map[string]Look{}
+func (cn *Content) noteSeen(id, user string, at Look) {
+	if cn.seenStore.byTask[id] == nil {
+		cn.seenStore.byTask[id] = map[string]Look{}
 	}
-	wk.seenStore.byTask[id][user] = at
+	cn.seenStore.byTask[id][user] = at
 }
 
 // seenOf: who looked at the task id and when (a copy), nil when no one did.
-func (wk *Wiki) seenOf(id string) map[string]Look {
-	wk.seenStore.Lock()
-	defer wk.seenStore.Unlock()
-	wk.loadSeen()
-	return maps.Clone(wk.seenStore.byTask[id])
+func (cn *Content) seenOf(id string) map[string]Look {
+	cn.seenStore.Lock()
+	defer cn.seenStore.Unlock()
+	cn.loadSeen()
+	return maps.Clone(cn.seenStore.byTask[id])
 }
 
 // seenVersion: a number that is another one after user looked at a task
 // (what their counts are kept by: KeptCounts).
-func (wk *Wiki) seenVersion(user string) int64 {
-	wk.seenStore.Lock()
-	defer wk.seenStore.Unlock()
-	wk.loadSeen()
-	return wk.seenStore.version[user]
+func (cn *Content) seenVersion(user string) int64 {
+	cn.seenStore.Lock()
+	defer cn.seenStore.Unlock()
+	cn.loadSeen()
+	return cn.seenStore.version[user]
 }
 
 // MarkSeen: user looked at the task t now. Their file is written; no task
 // is. The look they had before is kept in the new one (Look.Before).
-func (wk *Wiki) MarkSeen(user string, t *access.Task) {
-	at := Look{At: wk.Now().Format("2006-01-02T15:04")}
+func (cn *Content) MarkSeen(user string, t *access.Task) {
+	at := Look{At: cn.Now().Format("2006-01-02T15:04")}
 	if n := len(t.History); n > 0 {
 		at.After = lookAfter(t.ID, t.History[n-1])
 	}
@@ -125,7 +125,7 @@ func (wk *Wiki) MarkSeen(user string, t *access.Task) {
 	if n := len(t.Comments); n > 0 && t.Comments[n-1].ID != "" {
 		at.Comment = t.Comments[n-1].ID
 	}
-	wk.setLook(user, t.ID, func(had Look, _ bool) (Look, bool) {
+	cn.setLook(user, t.ID, func(had Look, _ bool) (Look, bool) {
 		had.Before = nil
 		at.Before = &had
 		return at, true
@@ -136,8 +136,8 @@ func (wk *Wiki) MarkSeen(user string, t *access.Task) {
 // and Undo on Updates): the look they had before it is theirs again, or
 // none, so the task has the news it had. Nothing for a look that took no
 // other's place (one put back already).
-func (wk *Wiki) unseeTask(user, id string) {
-	wk.setLook(user, id, func(had Look, ok bool) (Look, bool) {
+func (cn *Content) unseeTask(user, id string) {
+	cn.setLook(user, id, func(had Look, ok bool) (Look, bool) {
 		if !ok || had.Before == nil {
 			return had, ok
 		}
@@ -148,43 +148,43 @@ func (wk *Wiki) unseeTask(user, id string) {
 // setLook changes user's look at the task id: change is given the look
 // they have (ok: they have one) and answers the one they have from now on
 // (keep false: none). Their file is written.
-func (wk *Wiki) setLook(user, id string, change func(had Look, ok bool) (at Look, keep bool)) {
-	path := wk.SeenPath(user)
+func (cn *Content) setLook(user, id string, change func(had Look, ok bool) (at Look, keep bool)) {
+	path := cn.SeenPath(user)
 	if path == "" {
 		return
 	}
-	wk.seenWrite.Lock()
-	defer wk.seenWrite.Unlock()
-	wk.seenStore.Lock()
-	wk.loadSeen()
-	if wk.seenStore.by[user] == nil {
-		wk.seenStore.by[user] = map[string]Look{}
+	cn.seenWrite.Lock()
+	defer cn.seenWrite.Unlock()
+	cn.seenStore.Lock()
+	cn.loadSeen()
+	if cn.seenStore.by[user] == nil {
+		cn.seenStore.by[user] = map[string]Look{}
 	}
-	had, ok := wk.seenStore.by[user][id]
+	had, ok := cn.seenStore.by[user][id]
 	if at, keep := change(had, ok); keep {
-		wk.seenStore.by[user][id] = at
-		wk.noteSeen(id, user, at)
+		cn.seenStore.by[user][id] = at
+		cn.noteSeen(id, user, at)
 	} else {
-		delete(wk.seenStore.by[user], id)
-		delete(wk.seenStore.byTask[id], user)
+		delete(cn.seenStore.by[user], id)
+		delete(cn.seenStore.byTask[id], user)
 	}
-	wk.seenStore.version[user]++
-	many := len(wk.seenStore.by[user]) > seenKept
-	wk.seenStore.Unlock()
+	cn.seenStore.version[user]++
+	many := len(cn.seenStore.by[user]) > seenKept
+	cn.seenStore.Unlock()
 	var keep map[string]bool
 	if many {
-		keep = wk.canHaveNews(user) // reads the tasks: not under seenStore's lock
+		keep = cn.canHaveNews(user) // reads the tasks: not under seenStore's lock
 	}
-	wk.seenStore.Lock()
-	seen := wk.seenStore.by[user]
+	cn.seenStore.Lock()
+	seen := cn.seenStore.by[user]
 	for id := range seen {
 		if keep != nil && !keep[id] {
 			delete(seen, id)
-			delete(wk.seenStore.byTask[id], user)
+			delete(cn.seenStore.byTask[id], user)
 		}
 	}
 	text, err := json.MarshalIndent(seen, "", "  ")
-	wk.seenStore.Unlock()
+	cn.seenStore.Unlock()
 	if err == nil {
 		err = atomicfile.WriteOwnerOnly(path, string(text)+"\n")
 	}
@@ -197,10 +197,10 @@ func (wk *Wiki) setLook(user, id string, change func(had Look, ok bool) (at Look
 // they see, and those closed within two months (news of a closed task is
 // told for this month and the last: Store.RecentClosed). A look at any other
 // is taken out of their file once it names more than seenKept tasks.
-func (wk *Wiki) canHaveNews(user string) map[string]bool {
-	since := wk.Now().AddDate(0, -2, 0).Format(time.DateOnly)
+func (cn *Content) canHaveNews(user string) map[string]bool {
+	since := cn.Now().AddDate(0, -2, 0).Format(time.DateOnly)
 	keep := map[string]bool{}
-	open, done := wk.taskRecords(access.AsUser(user))
+	open, done := cn.taskRecords(access.AsUser(user))
 	for _, d := range open {
 		keep[d.Task.ID] = true
 	}
@@ -217,11 +217,11 @@ func (wk *Wiki) canHaveNews(user string) map[string]bool {
 // (newsFor) and what the API answers, so the browser's rule and a task's
 // History ("Seen · anna") have them as they always did. A "seen" entry in
 // the task's file (written there by hand or by an import) is none.
-func (wk *Wiki) historyWithSeen(t *access.Task) []HistoryEntry {
+func (cn *Content) historyWithSeen(t *access.Task) []HistoryEntry {
 	if t.Private() {
 		return t.History
 	}
-	seen := wk.seenOf(t.ID)
+	seen := cn.seenOf(t.ID)
 	isSeen := func(e HistoryEntry) bool { return e.Event == "seen" }
 	if len(seen) == 0 && !slices.ContainsFunc(t.History, isSeen) {
 		return t.History

@@ -30,37 +30,37 @@ type DeletedPage struct {
 // another place, as the history reads the two names (HistoryPlaceOf: a
 // page of private/<user>/ that became spaces/~/<user>/ stayed with its
 // user); judged as it is asked, so a change of the users counts at once.
-func (wk *Wiki) movedOut(p DeletedPage) bool {
-	return p.to == "" || wk.HistoryPlaceOf(p.Slug) != wk.HistoryPlaceOf(p.to)
+func (cn *Content) movedOut(p DeletedPage) bool {
+	return p.to == "" || cn.HistoryPlaceOf(p.Slug) != cn.HistoryPlaceOf(p.to)
 }
 
 // ListDeletedPages: the deleted pages (not on disk now), newest deletion
 // first; a page moved to another place is deleted in the one it left
 // (movedOut).
-func (wk *Wiki) ListDeletedPages() []DeletedPage {
-	if !wk.Cfg.GitEnabled {
+func (cn *Content) ListDeletedPages() []DeletedPage {
+	if !cn.Cfg.GitEnabled {
 		return nil
 	}
-	head := strings.TrimSpace(wk.RunGit("rev-parse", "--verify", "-q", "HEAD").Stdout)
+	head := strings.TrimSpace(cn.RunGit("rev-parse", "--verify", "-q", "HEAD").Stdout)
 	if head == "" {
 		return nil
 	}
-	wk.deletions.Lock()
-	defer wk.deletions.Unlock()
-	if wk.deletions.wiki != wk.Cfg.Data {
-		wk.deletions.wiki, wk.deletions.head, wk.deletions.pages, wk.deletions.titles = wk.Cfg.Data, "", nil, nil
+	cn.deletions.Lock()
+	defer cn.deletions.Unlock()
+	if cn.deletions.wiki != cn.Cfg.Data {
+		cn.deletions.wiki, cn.deletions.head, cn.deletions.pages, cn.deletions.titles = cn.Cfg.Data, "", nil, nil
 	}
-	if head != wk.deletions.head {
+	if head != cn.deletions.head {
 		since := head
-		if wk.deletions.head != "" && wk.RunGit("merge-base", "--is-ancestor", wk.deletions.head, head).Code == 0 {
-			since = wk.deletions.head + ".." + head
+		if cn.deletions.head != "" && cn.RunGit("merge-base", "--is-ancestor", cn.deletions.head, head).Code == 0 {
+			since = cn.deletions.head + ".." + head
 		}
-		newer, ok := wk.readDeletions(since)
+		newer, ok := cn.readDeletions(since)
 		if !ok {
 			return nil
 		}
 		if since == head { // the first look, or a history that was rewritten
-			wk.deletions.pages = nil
+			cn.deletions.pages = nil
 		}
 		// A name deleted in what is new has nothing older to keep; one only
 		// renamed there keeps its older events behind the new.
@@ -68,21 +68,21 @@ func (wk *Wiki) ListDeletedPages() []DeletedPage {
 		for _, p := range newer {
 			taken[p.Slug] = taken[p.Slug] || p.to == ""
 		}
-		wk.deletions.pages = append(newer, slices.DeleteFunc(wk.deletions.pages, func(p DeletedPage) bool { return taken[p.Slug] })...)
-		wk.deletions.head = head
+		cn.deletions.pages = append(newer, slices.DeleteFunc(cn.deletions.pages, func(p DeletedPage) bool { return taken[p.Slug] })...)
+		cn.deletions.head = head
 	}
-	existing := wk.SlugSet()
+	existing := cn.SlugSet()
 	var out []DeletedPage
 	listed := map[string]bool{}
-	for _, p := range wk.deletions.pages {
+	for _, p := range cn.deletions.pages {
 		// A name's newest event that took a page out of its place: a rename
 		// inside it hides nothing older than itself.
-		if !existing[p.Slug] && !listed[p.Slug] && wk.movedOut(p) {
+		if !existing[p.Slug] && !listed[p.Slug] && cn.movedOut(p) {
 			listed[p.Slug] = true
 			out = append(out, p)
 		}
 	}
-	wk.addDeletedTitles(out)
+	cn.addDeletedTitles(out)
 	return out
 }
 
@@ -94,8 +94,8 @@ func (wk *Wiki) ListDeletedPages() []DeletedPage {
 // left the page's place is asked as the list is (movedOut), which lists a
 // slug's newest event that did. The same walk of the history as deletions
 // alone took: git finds the renames to tell them from deletions either way.
-func (wk *Wiki) readDeletions(revs string) ([]DeletedPage, bool) {
-	r := wk.RunGit("log", "-M", "--diff-filter=DR", "--format=%x1e%H\t%P\t%as", "--name-status", "-z", revs)
+func (cn *Content) readDeletions(revs string) ([]DeletedPage, bool) {
+	r := cn.RunGit("log", "-M", "--diff-filter=DR", "--format=%x1e%H\t%P\t%as", "--name-status", "-z", revs)
 	if r.Code != 0 {
 		return nil, false
 	}
@@ -147,20 +147,20 @@ func deletedPageName(slug string) bool {
 // addDeletedTitles gives each page its title as its last version has it
 // (DeletedTitle), those not known yet asked of git in one call; under
 // deletions' lock.
-func (wk *Wiki) addDeletedTitles(pages []DeletedPage) {
-	if wk.deletions.titles == nil {
-		wk.deletions.titles = map[string]string{}
+func (cn *Content) addDeletedTitles(pages []DeletedPage) {
+	if cn.deletions.titles == nil {
+		cn.deletions.titles = map[string]string{}
 	}
 	var ask []string
 	for _, p := range pages {
 		// A name with a line break can't be asked in a batch (a line a name).
-		if _, ok := wk.deletions.titles[p.parent+":"+p.Slug]; !ok && !strings.ContainsAny(p.Slug, "\n\r") {
+		if _, ok := cn.deletions.titles[p.parent+":"+p.Slug]; !ok && !strings.ContainsAny(p.Slug, "\n\r") {
 			ask = append(ask, p.parent+":"+p.Slug+".md")
 		}
 	}
 	if len(ask) > 0 {
 		// cat-file --batch: "<sha> blob <size>\n<content>\n" an object, "<name> missing\n" for none.
-		out := wk.RunGitIn(history.GitTimeout, strings.Join(ask, "\n")+"\n", "cat-file", "--batch").Stdout
+		out := cn.RunGitIn(history.GitTimeout, strings.Join(ask, "\n")+"\n", "cat-file", "--batch").Stdout
 		for _, name := range ask {
 			key := strings.TrimSuffix(name, ".md")
 			line, rest, _ := strings.Cut(out, "\n")
@@ -170,17 +170,17 @@ func (wk *Wiki) addDeletedTitles(pages []DeletedPage) {
 				size, err = strconv.Atoi(f[2])
 			}
 			if len(f) != 3 || f[1] != "blob" || err != nil || size > len(rest) {
-				wk.deletions.titles[key] = ""
+				cn.deletions.titles[key] = ""
 				out = rest
 				continue
 			}
 			_, slug, _ := strings.Cut(key, ":")
-			wk.deletions.titles[key] = mdtext.PageTitle(rest[:size], slug)
+			cn.deletions.titles[key] = mdtext.PageTitle(rest[:size], slug)
 			out = strings.TrimPrefix(rest[size:], "\n")
 		}
 	}
 	for i := range pages {
-		if t := wk.deletions.titles[pages[i].parent+":"+pages[i].Slug]; t != "" {
+		if t := cn.deletions.titles[pages[i].parent+":"+pages[i].Slug]; t != "" {
 			pages[i].Title = t
 		} else {
 			pages[i].Title = mdtext.SlugDisplayName(pages[i].Slug)
@@ -212,18 +212,18 @@ func deletionCommit(line string) (sha, parent, date string) {
 // (CanSeeInHistoryAt), as for a name that never had a page. A log of the
 // one file sees every rename away as a deletion: each is asked what it
 // renamed the file to, newest first, until one left the place.
-func (wk *Wiki) LastDeletion(user access.Asker, slug string) (sha, parent, date string, ok bool) {
+func (cn *Content) LastDeletion(user access.Asker, slug string) (sha, parent, date string, ok bool) {
 	rel := slug + ".md"
-	if !wk.Cfg.GitEnabled || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !wk.CanSeeInHistory(user, rel) {
+	if !cn.Cfg.GitEnabled || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !cn.CanSeeInHistory(user, rel) {
 		return "", "", "", false
 	}
-	r := wk.RunGit("--literal-pathspecs", "log", "--format=%H\t%P\t%as", "--diff-filter=D", "--", rel)
+	r := cn.RunGit("--literal-pathspecs", "log", "--format=%H\t%P\t%as", "--diff-filter=D", "--", rel)
 	if r.Code != 0 {
 		return "", "", "", false
 	}
 	for _, line := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
-		if sha, parent, date = deletionCommit(line); parent != "" && wk.movedOut(DeletedPage{Slug: slug, to: wk.wentTo(rel, sha)}) {
-			return sha, parent, date, wk.CanSeeInHistoryAt(user, rel, parent)
+		if sha, parent, date = deletionCommit(line); parent != "" && cn.movedOut(DeletedPage{Slug: slug, to: cn.wentTo(rel, sha)}) {
+			return sha, parent, date, cn.CanSeeInHistoryAt(user, rel, parent)
 		}
 	}
 	return "", "", "", false
@@ -240,26 +240,26 @@ func (wk *Wiki) LastDeletion(user access.Asker, slug string) (sha, parent, date 
 // the name now may still not read every version git holds there. ok
 // false when sha took no page of that name out of its place, or for a
 // version user may not read.
-func (wk *Wiki) DeletedVersion(user access.Asker, slug, sha string) (version, text string, ok bool) {
+func (cn *Content) DeletedVersion(user access.Asker, slug, sha string) (version, text string, ok bool) {
 	rel := slug + ".md"
-	if !wk.Cfg.GitEnabled || !history.ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !wk.CanSeeInHistory(user, rel) ||
-		wk.RunGit("cat-file", "-e", sha+":"+rel).Code == 0 || wk.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 ||
-		!wk.movedOut(DeletedPage{Slug: slug, to: wk.wentTo(rel, sha)}) {
+	if !cn.Cfg.GitEnabled || !history.ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !cn.CanSeeInHistory(user, rel) ||
+		cn.RunGit("cat-file", "-e", sha+":"+rel).Code == 0 || cn.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 ||
+		!cn.movedOut(DeletedPage{Slug: slug, to: cn.wentTo(rel, sha)}) {
 		return "", "", false
 	}
-	r := wk.RunGit("--literal-pathspecs", "log", "-1", "--format=%H", sha+"^", "--", rel)
-	if version = strings.TrimSpace(r.Stdout); r.Code != 0 || version == "" || !wk.CanSeeInHistoryAt(user, rel, version) {
+	r := cn.RunGit("--literal-pathspecs", "log", "-1", "--format=%H", sha+"^", "--", rel)
+	if version = strings.TrimSpace(r.Stdout); r.Code != 0 || version == "" || !cn.CanSeeInHistoryAt(user, rel, version) {
 		return "", "", false
 	}
-	show := wk.RunGit("show", version+":"+rel)
+	show := cn.RunGit("show", version+":"+rel)
 	return version, show.Stdout, show.Code == 0
 }
 
 // wentTo: the page the file rel went to in the commit sha, as git
 // finds renames in it against its first parent (as readDeletions reads
 // them): "" when sha deleted it, or didn't take it away.
-func (wk *Wiki) wentTo(rel, sha string) string {
-	r := wk.RunGit("diff-tree", "-M", "-r", "--name-status", "-z", sha+"^", sha)
+func (cn *Content) wentTo(rel, sha string) string {
+	r := cn.RunGit("diff-tree", "-M", "-r", "--name-status", "-z", sha+"^", sha)
 	f := strings.Split(strings.TrimSuffix(r.Stdout, "\x00"), "\x00")
 	for len(f) >= 2 {
 		if strings.HasPrefix(f[0], "R") && len(f) >= 3 {
@@ -277,9 +277,9 @@ func (wk *Wiki) wentTo(rel, sha string) string {
 // DeletedTitle: a deleted page's title as its last version (at parent)
 // has it, read only where the history gives user that version
 // (CanSeeInHistoryAt); its name's otherwise.
-func (wk *Wiki) DeletedTitle(user access.Asker, parent, slug string) string {
-	if wk.CanSeeInHistoryAt(user, slug+".md", parent) {
-		if r := wk.RunGit("show", parent+":"+slug+".md"); r.Code == 0 {
+func (cn *Content) DeletedTitle(user access.Asker, parent, slug string) string {
+	if cn.CanSeeInHistoryAt(user, slug+".md", parent) {
+		if r := cn.RunGit("show", parent+":"+slug+".md"); r.Code == 0 {
 			return mdtext.PageTitle(r.Stdout, slug)
 		}
 	}
@@ -300,14 +300,14 @@ type DeletedPageShown struct {
 // shows rq's user, newest deletion first: those they read as they were
 // last (ReadsDeleted) and that sharing mode shows (SeesPast). Every door
 // that lists them asks this.
-func (wk *Wiki) DeletedPagesFor(rq *Req) []DeletedPageShown {
+func (cn *Content) DeletedPagesFor(rq *Req) []DeletedPageShown {
 	// Sharing mode: a deleted page's tags are gone with it; its folder still
 	// counts. One whose past alone is the user's (SeesPast: a page deleted
 	// in private/ or groups/, before spaces/) can't come back there.
 	var pages []DeletedPageShown
-	for _, p := range wk.ListDeletedPages() {
-		if shown, past := wk.SeesPast(rq, p.Slug); shown && wk.ReadsDeleted(rq.User, p) {
-			pages = append(pages, DeletedPageShown{DeletedPage: p, Past: past, NoRestore: wk.NoRestoreWhy(rq.User, p.Slug)})
+	for _, p := range cn.ListDeletedPages() {
+		if shown, past := cn.SeesPast(rq, p.Slug); shown && cn.ReadsDeleted(rq.User, p) {
+			pages = append(pages, DeletedPageShown{DeletedPage: p, Past: past, NoRestore: cn.NoRestoreWhy(rq.User, p.Slug)})
 		}
 	}
 	return pages
@@ -318,9 +318,9 @@ func (wk *Wiki) DeletedPagesFor(rq *Req) []DeletedPageShown {
 // place (Writes), as WriteRefused says (an ended space is restored first,
 // who reads a space alone asks its owners); "" where Restore is theirs to
 // try (its own refusals say the rest).
-func (wk *Wiki) NoRestoreWhy(user access.Asker, slug string) string {
-	if p := wk.PlaceOf(slug); !wk.Writes(p, user) {
-		return wk.WriteRefused(user, p).String()
+func (cn *Content) NoRestoreWhy(user access.Asker, slug string) string {
+	if p := cn.PlaceOf(slug); !cn.Writes(p, user) {
+		return cn.WriteRefused(user, p).String()
 	}
 	return ""
 }
@@ -328,6 +328,6 @@ func (wk *Wiki) NoRestoreWhy(user access.Asker, slug string) string {
 // ReadsDeleted: user may read the page p of Deleted Pages in the history
 // as it was last (CanSeeInHistoryAt of its last version, whose title the
 // list shows): the list shows no other.
-func (wk *Wiki) ReadsDeleted(user access.Asker, p DeletedPage) bool {
-	return wk.CanSeeInHistoryAt(user, p.Slug+".md", p.parent)
+func (cn *Content) ReadsDeleted(user access.Asker, p DeletedPage) bool {
+	return cn.CanSeeInHistoryAt(user, p.Slug+".md", p.parent)
 }

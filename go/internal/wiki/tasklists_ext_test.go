@@ -350,7 +350,7 @@ func TestFilterCases(t *testing.T) {
 		if c.Task.Private {
 			task.Owner = "anna"
 		}
-		if got := wk.ParseTaskFilter(c.Q, owner(c.Home)).Matches(wk, task, access.AsUser("anna")); got != c.Want {
+		if got := wk.ParseTaskFilter(c.Q, owner(c.Home)).Matches(wk.Content, task, access.AsUser("anna")); got != c.Want {
 			t.Errorf("%s (%q): %v, want %v", c.Name, c.Q, got, c.Want)
 		}
 	}

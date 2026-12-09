@@ -15,9 +15,9 @@ import (
 
 // TaskLink: TaskHref for a task as it is now: open on Open, done on
 // Closed (in its year's archive for an earlier year).
-func (wk *Wiki) TaskLink(t *access.Task, list string) string {
+func (cn *Content) TaskLink(t *access.Task, list string) string {
 	if t.IsOpen() {
 		return tasksyntax.TaskHref(t.ID, "open", list, "")
 	}
-	return tasksyntax.TaskHref(t.ID, "closed", list, wk.TaskFiles.PastYear(t))
+	return tasksyntax.TaskHref(t.ID, "closed", list, cn.TaskFiles.PastYear(t))
 }

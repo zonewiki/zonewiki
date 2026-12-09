@@ -23,12 +23,12 @@ import (
 // see (UnseenAtTop: with users a page named spaces, private or groups is
 // no one's). The pathspecs are patterns (package gitrepo takes paths
 // literally): git's, since Zonewiki wrote them, a name escaped.
-func (wk *Wiki) grepSpecs(user access.Asker) []string {
+func (cn *Content) grepSpecs(user access.Asker) []string {
 	specs := []string{":(exclude,glob)**/_*/**", ":(exclude,glob)**/.*/**"}
-	for _, folder := range wk.SeenFolders(user) {
+	for _, folder := range cn.SeenFolders(user) {
 		if folder == "" {
 			specs = append(specs, ":(glob)*.md")
-			for _, name := range wk.UnseenAtTop(user) {
+			for _, name := range cn.UnseenAtTop(user) {
 				specs = append(specs, ":(exclude,glob)"+history.GlobEscapeRE.ReplaceAllString(name, `\$0`))
 			}
 		} else {
@@ -50,15 +50,15 @@ func (wk *Wiki) grepSpecs(user access.Asker) []string {
 // holding a word (PCRE's match limit, or the timeout) is an error only
 // where that word is, so a search over everything, its hits filtered
 // after, read other users' pages a guess at a time.
-func (wk *Wiki) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([]history.GrepHit, error) {
-	slugs := wk.VisibleSlugs(user)
+func (cn *Content) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([]history.GrepHit, error) {
+	slugs := cn.VisibleSlugs(user)
 	var hits []history.GrepHit
-	if !wk.Cfg.GitEnabled {
+	if !cn.Cfg.GitEnabled {
 		needle := pattern
 		if ignoreCase {
 			needle = strings.ToLower(pattern)
 		}
-		for _, p := range wk.SortedPages() {
+		for _, p := range cn.SortedPages() {
 			if !slugs[p.Slug] {
 				continue
 			}
@@ -80,7 +80,7 @@ func (wk *Wiki) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([
 		return hits, nil
 	}
 	tries := history.GrepTries()
-	specs := wk.grepSpecs(user)
+	specs := cn.grepSpecs(user)
 	var r store.GitResult
 	for _, perl := range tries {
 		args := []string{"grep", "--no-index", "--no-color", "-I", "-n", "-z", "-E"}
@@ -90,7 +90,7 @@ func (wk *Wiki) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([
 		if ignoreCase {
 			args = append(args, "-i")
 		}
-		r = wk.RunGitEnv(history.GrepTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, append(append(args, "-e", pattern, "--"), specs...)...)
+		r = cn.RunGitEnv(history.GrepTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, append(append(args, "-e", pattern, "--"), specs...)...)
 		if r.Code == gitrepo.TimedOut {
 			return nil, refusal.Refuse(msgGrepTookTooLong, int(history.GrepTimeout.Seconds()))
 		}

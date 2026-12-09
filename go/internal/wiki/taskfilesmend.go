@@ -28,13 +28,13 @@ import (
 // that is full can't be told beforehand: MendTaskFiles ends that move at
 // the next start). Asked before a write moves the task, so that a refusal
 // leaves it all as it was.
-func (wk *Wiki) MayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
+func (cn *Content) MayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
 	from := place.TaskFilesFolder(t.Owner, t.ID)
 	dest := place.TaskFilesFolder(to, t.ID)
 	if from == dest {
 		return nil
 	}
-	src, root := filepath.Join(wk.Cfg.Data, filepath.FromSlash(from)), filepath.Join(wk.Cfg.Data, filepath.FromSlash(dest))
+	src, root := filepath.Join(cn.Cfg.Data, filepath.FromSlash(from)), filepath.Join(cn.Cfg.Data, filepath.FromSlash(dest))
 	if st, err := os.Lstat(src); err != nil || !st.IsDir() {
 		return nil
 	}
@@ -70,31 +70,31 @@ func (wk *Wiki) MayCarryTaskFiles(t *access.Task, to access.Owner, name string) 
 // no file leaves the disk without going into that commit where it then
 // lies. Only toward the task's own space, or the uploader's: a folder of
 // no task, and one that already is where it belongs, stays.
-func (wk *Wiki) MendTaskFiles() {
-	if wk.Settings().Users == nil {
+func (cn *Content) MendTaskFiles() {
+	if cn.Settings().Users == nil {
 		return
 	}
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
 	type move struct{ id, here, to string }
 	var moves []move
-	for _, folder := range wk.TaskFilesFolders() {
-		entries, _ := os.ReadDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder)))
+	for _, folder := range cn.TaskFilesFolders() {
+		entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(folder)))
 		for _, e := range entries {
 			id := e.Name()
 			if !e.IsDir() || !place.TaskFolderRE.MatchString(id) {
 				continue
 			}
 			here := folder + "/" + id
-			if to, ok := wk.taskFilesHome(id, here); ok && to != here {
+			if to, ok := cn.taskFilesHome(id, here); ok && to != here {
 				moves = append(moves, move{id, here, to})
 			}
 		}
 	}
 	var paths []string
-	wk.TaskFiles.Hold() // after the tasks are found (Find reads as a reader does)
+	cn.TaskFiles.Hold() // after the tasks are found (Find reads as a reader does)
 	for _, m := range moves {
-		src, dest := filepath.Join(wk.Cfg.Data, filepath.FromSlash(m.here)), filepath.Join(wk.Cfg.Data, filepath.FromSlash(m.to))
+		src, dest := filepath.Join(cn.Cfg.Data, filepath.FromSlash(m.here)), filepath.Join(cn.Cfg.Data, filepath.FromSlash(m.to))
 		if err := pagefiles.MendInto(src, dest); err != nil {
 			oplog.Logf("the files of the task %s lie in %s/, not in its space's folder, and can't go to %s/: %v", m.id, m.here, m.to, err)
 		} else {
@@ -102,9 +102,9 @@ func (wk *Wiki) MendTaskFiles() {
 		}
 		paths = append(paths, src, dest)
 	}
-	wk.TaskFiles.Release()
+	cn.TaskFiles.Release()
 	if len(paths) > 0 {
-		if err := wk.GitCommit("", commitwords.TaskFilesMended.Say(), paths...); err != nil {
+		if err := cn.GitCommit("", commitwords.TaskFilesMended.Say(), paths...); err != nil {
 			oplog.Logf("the tasks' files moved to their spaces can't be committed: %v", err)
 		}
 	}
@@ -115,11 +115,11 @@ func (wk *Wiki) MendTaskFiles() {
 // has, its dialog's uploader's own space's where they lie in the main
 // space's folder; ok false for any other (a task deleted for good, an
 // uploader's record gone): it stays.
-func (wk *Wiki) taskFilesHome(id, here string) (string, bool) {
-	if t := wk.TaskFiles.Find(id); t != nil && t.ID == id {
+func (cn *Content) taskFilesHome(id, here string) (string, bool) {
+	if t := cn.TaskFiles.Find(id); t != nil && t.ID == id {
 		return place.TaskFilesFolder(t.Owner, id), true
 	}
-	if by := wk.UnsavedBy(id); by != "" && here == place.TaskFilesFolder(taskmodel.SharedOwner, id) {
+	if by := cn.UnsavedBy(id); by != "" && here == place.TaskFilesFolder(taskmodel.SharedOwner, id) {
 		return place.TaskFilesFolder(taskmodel.UserOwner(by), id), true
 	}
 	return "", false
@@ -134,17 +134,17 @@ func (wk *Wiki) taskFilesHome(id, here string) (string, bool) {
 // a task deleted for good then, a private or a group's task's, is no one's),
 // unless the task comes back as Zonewiki had it (known: the undo of its
 // delete).
-func (wk *Wiki) TaskFolderElsewhere(id string, owner access.Owner, known bool) bool {
+func (cn *Content) TaskFolderElsewhere(id string, owner access.Owner, known bool) bool {
 	mine := place.TaskFilesFolder(owner, id)
-	for _, folder := range wk.TaskFilesFolders() {
+	for _, folder := range cn.TaskFilesFolders() {
 		here := folder + "/" + id
 		if here == mine {
-			if !known && wk.ClosedTaskFilesPast(here+"/", "") && pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(here))) {
+			if !known && cn.ClosedTaskFilesPast(here+"/", "") && pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(here))) {
 				return true
 			}
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(here))); !errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(filepath.Join(cn.Cfg.Data, filepath.FromSlash(here))); !errors.Is(err, fs.ErrNotExist) {
 			return true
 		}
 	}

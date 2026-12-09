@@ -96,7 +96,7 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 	if _, err := os.Stat(wk.TaskFiles.OpenPath("bob")); err == nil {
 		t.Error("bob got files of his own for no task")
 	}
-	b, _ := json.Marshal(wiki.APITask{Task: mine, Wk: wk})
+	b, _ := json.Marshal(wiki.APITask{Task: mine, Wk: wk.Content})
 	if !strings.Contains(string(b), `"private":true`) {
 		t.Errorf("API JSON %s", b)
 	}
@@ -234,7 +234,7 @@ func TestNoPrivateTasksWithoutUsers(t *testing.T) {
 		t.Error("private taken as a field of a write")
 	}
 	task := wikitest.NewTask(t, wk, "", "y", false)
-	if b, _ := json.Marshal(wiki.APITask{Task: task, Wk: wk}); strings.Contains(string(b), "private") {
+	if b, _ := json.Marshal(wiki.APITask{Task: task, Wk: wk.Content}); strings.Contains(string(b), "private") {
 		t.Errorf("JSON %s", b)
 	}
 }

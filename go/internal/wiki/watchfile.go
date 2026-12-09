@@ -123,27 +123,27 @@ func (s SeenAt) after(at int64, sha string) bool {
 
 // WatchDir: the folder of the users' watch files (WatchPath), in
 // Zonewiki's state folder.
-func (wk *Wiki) WatchDir() string { return wk.StatePath("watch") }
+func (cn *Content) WatchDir() string { return cn.StatePath("watch") }
 
 // WatchPath: user's file, "" for a name that is no file's.
-func (wk *Wiki) WatchPath(user string) string {
+func (cn *Content) WatchPath(user string) string {
 	if user == "" || user != filepath.Base(user) || strings.HasPrefix(user, ".") {
 		return ""
 	}
-	return filepath.Join(wk.WatchDir(), user+".json")
+	return filepath.Join(cn.WatchDir(), user+".json")
 }
 
 // loadWatches reads every user's file, once for a wiki's folder
 // (watchStore locked). A file that can't be read is no watches until it
 // can (ChangeWatches reads it again), and is never written over
 // (watchStore.unread).
-func (wk *Wiki) loadWatches() {
-	dir := wk.WatchDir()
-	if wk.watchStore.by != nil && wk.watchStore.dir == dir {
+func (cn *Content) loadWatches() {
+	dir := cn.WatchDir()
+	if cn.watchStore.by != nil && cn.watchStore.dir == dir {
 		return
 	}
-	wk.watchStore.dir, wk.watchStore.by, wk.watchStore.follows = dir, map[string]*Watched{}, nil
-	wk.watchStore.unread = map[string]time.Time{}
+	cn.watchStore.dir, cn.watchStore.by, cn.watchStore.follows = dir, map[string]*Watched{}, nil
+	cn.watchStore.unread = map[string]time.Time{}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		user, isJSON := strings.CutSuffix(e.Name(), ".json")
@@ -151,9 +151,9 @@ func (wk *Wiki) loadWatches() {
 			continue
 		}
 		if w, err := readWatched(filepath.Join(dir, e.Name())); err != nil {
-			wk.watchUnread(user, err)
+			cn.watchUnread(user, err)
 		} else if !w.Empty() {
-			wk.watchStore.by[user] = w
+			cn.watchStore.by[user] = w
 		}
 	}
 }
@@ -173,27 +173,27 @@ func readWatched(path string) (*Watched, error) {
 
 // watchUnread: user's file was there and couldn't be read (err), which no
 // write goes over; logged once while it stays so (watchStore locked).
-func (wk *Wiki) watchUnread(user string, err error) {
-	if _, was := wk.watchStore.unread[user]; !was {
+func (cn *Content) watchUnread(user string, err error) {
+	if _, was := cn.watchStore.unread[user]; !was {
 		oplog.Logf("watching: what %s watches can't be read, and isn't written over until it can: %v", user, err)
 	}
-	wk.watchStore.unread[user] = wk.Now()
+	cn.watchStore.unread[user] = cn.Now()
 }
 
 // rereadWatched: user's file at path read again, one that wasn't loaded
 // or didn't read (watchStore locked): taken if it reads, none if it isn't
 // there; ok false while it can't be read.
-func (wk *Wiki) rereadWatched(user, path string) (w *Watched, ok bool) {
+func (cn *Content) rereadWatched(user, path string) (w *Watched, ok bool) {
 	w, err := readWatched(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		wk.watchUnread(user, err)
+		cn.watchUnread(user, err)
 		return nil, false
 	}
-	delete(wk.watchStore.unread, user)
+	delete(cn.watchStore.unread, user)
 	if !w.Empty() {
-		wk.watchStore.by[user] = w
+		cn.watchStore.by[user] = w
 	}
-	wk.watchStore.follows = nil
+	cn.watchStore.follows = nil
 	return w, true
 }
 
@@ -222,26 +222,26 @@ func (w Watched) clone() Watched {
 // WatchesOf: what user watches (a copy); nothing for one who watches
 // nothing, or whose file can't be read (read again here at most once a
 // minute, so one repaired is shown without a write).
-func (wk *Wiki) WatchesOf(user string) Watched {
-	wk.watchStore.Lock()
-	defer wk.watchStore.Unlock()
-	wk.loadWatches()
-	if at, unread := wk.watchStore.unread[user]; unread && wk.Now().Sub(at) >= time.Minute {
-		wk.rereadWatched(user, wk.WatchPath(user))
+func (cn *Content) WatchesOf(user string) Watched {
+	cn.watchStore.Lock()
+	defer cn.watchStore.Unlock()
+	cn.loadWatches()
+	if at, unread := cn.watchStore.unread[user]; unread && cn.Now().Sub(at) >= time.Minute {
+		cn.rereadWatched(user, cn.WatchPath(user))
 	}
-	if w := wk.watchStore.by[user]; w != nil {
+	if w := cn.watchStore.by[user]; w != nil {
 		return w.clone()
 	}
 	return Watched{}
 }
 
 // Watchers: the users who watch something, A–Z.
-func (wk *Wiki) Watchers() []string {
-	wk.watchStore.Lock()
-	defer wk.watchStore.Unlock()
-	wk.loadWatches()
-	names := make([]string, 0, len(wk.watchStore.by))
-	for name := range wk.watchStore.by {
+func (cn *Content) Watchers() []string {
+	cn.watchStore.Lock()
+	defer cn.watchStore.Unlock()
+	cn.loadWatches()
+	names := make([]string, 0, len(cn.watchStore.by))
+	for name := range cn.watchStore.by {
 		names = append(names, name)
 	}
 	sort.Strings(names)
@@ -254,19 +254,19 @@ func (wk *Wiki) Watchers() []string {
 // whether it changed anything. A file that was there and couldn't be read
 // is left as it is, and nothing is changed (logged once, watchUnread):
 // ok false.
-func (wk *Wiki) ChangeWatches(user string, change func(w *Watched) bool) (ok bool) {
-	path := wk.WatchPath(user)
+func (cn *Content) ChangeWatches(user string, change func(w *Watched) bool) (ok bool) {
+	path := cn.WatchPath(user)
 	if path == "" {
 		return false
 	}
-	wk.watchStore.Lock()
-	defer wk.watchStore.Unlock()
-	wk.loadWatches()
-	w := wk.watchStore.by[user]
-	if _, unread := wk.watchStore.unread[user]; w == nil || unread {
+	cn.watchStore.Lock()
+	defer cn.watchStore.Unlock()
+	cn.loadWatches()
+	w := cn.watchStore.by[user]
+	if _, unread := cn.watchStore.unread[user]; w == nil || unread {
 		// None loaded: read the file now, so that one repaired since, or
 		// kept from the load by a passing error, is taken, not written over.
-		if w, ok = wk.rereadWatched(user, path); !ok {
+		if w, ok = cn.rereadWatched(user, path); !ok {
 			return false
 		}
 	}
@@ -280,24 +280,24 @@ func (wk *Wiki) ChangeWatches(user string, change func(w *Watched) bool) (ok boo
 		return true
 	}
 	// What was marked read long ago, or is all put back, is kept no longer.
-	if r := w.Read; r != nil && (len(r.Mentions)+len(r.Seen) == 0 || wk.Now().Unix()-r.At > int64(readBackKept/time.Second)) {
+	if r := w.Read; r != nil && (len(r.Mentions)+len(r.Seen) == 0 || cn.Now().Unix()-r.At > int64(readBackKept/time.Second)) {
 		w.Read = nil
 	}
-	maps.DeleteFunc(w.Asks, func(_ string, a SpaceAsk) bool { return !a.Fresh(wk) })
+	maps.DeleteFunc(w.Asks, func(_ string, a SpaceAsk) bool { return !a.Fresh(cn) })
 	for slug := range w.Seen { // a look at what is no longer watched says nothing
 		if _, ok := w.Covers(slug); !ok {
 			delete(w.Seen, slug)
 		}
 	}
-	wk.watchStore.follows = nil
+	cn.watchStore.follows = nil
 	var err error
 	if w.Empty() {
-		delete(wk.watchStore.by, user)
+		delete(cn.watchStore.by, user)
 		if err = os.Remove(path); os.IsNotExist(err) {
 			err = nil
 		}
 	} else {
-		wk.watchStore.by[user] = w
+		cn.watchStore.by[user] = w
 		var text []byte
 		if text, err = json.MarshalIndent(w, "", "  "); err == nil {
 			err = atomicfile.WriteOwnerOnly(path, string(text)+"\n")
@@ -381,8 +381,8 @@ func (w Watched) pathspecs(under string) []string {
 // Without them there is nobody else whose change would be news; a public
 // wiki's visitor is no one. A viewer watches as anyone: it changes nothing
 // of the wiki.
-func (wk *Wiki) MayWatch(user access.Asker) bool {
-	return wk.Settings().Users != nil && user.Name != "" && user.Name != store.Visitor
+func (cn *Content) MayWatch(user access.Asker) bool {
+	return cn.Settings().Users != nil && user.Name != "" && user.Name != store.Visitor
 }
 
 // OwnChange: a commit by this author, through this assistant ("" for
@@ -421,8 +421,8 @@ func (w Watched) Newer(user access.Asker, slug string, at int64, sha, author, as
 // space they aren't in: under the old name it would lead nowhere, or to a
 // page made there later, and under the new it would name a space they
 // aren't in).
-func (wk *Wiki) WatchesMoved(mover access.Asker, moves map[string]string, folder, newFolder string, all bool) {
-	to := wk.watchMoveTo(mover, moves, folder, newFolder, all)
+func (cn *Content) WatchesMoved(mover access.Asker, moves map[string]string, folder, newFolder string, all bool) {
+	to := cn.watchMoveTo(mover, moves, folder, newFolder, all)
 	// A key follows only where its user sees the new name (signed in:
 	// signedIn), else it is dropped: it would name a page of a space they
 	// aren't in.
@@ -432,10 +432,10 @@ func (wk *Wiki) WatchesMoved(mover access.Asker, moves map[string]string, folder
 	// One snapshot of the settings for the whole move, with the member
 	// lists read under it, so a reload meanwhile can't mix old lists with
 	// new facts about the users.
-	s := wk.Settings()
+	s := cn.Settings()
 	lists := map[place.Place]watchPlaceList{} // each place's member list, read once a move
-	for _, user := range wk.Watchers() {
-		wk.ChangeWatches(user, moveWatchKeys(wk.watcherMoveTo(s, user, lists, to)))
+	for _, user := range cn.Watchers() {
+		cn.ChangeWatches(user, moveWatchKeys(cn.watcherMoveTo(s, user, lists, to)))
 	}
 }
 
@@ -458,7 +458,7 @@ func heldFolders(moves map[string]string, folder string) map[string]bool {
 
 // watchMoveTo: where WatchesMoved moves a watch's key, for every user, and
 // whether it moves at all.
-func (wk *Wiki) watchMoveTo(mover access.Asker, moves map[string]string, folder, newFolder string, all bool) func(key string) (string, bool) {
+func (cn *Content) watchMoveTo(mover access.Asker, moves map[string]string, folder, newFolder string, all bool) func(key string) (string, bool) {
 	held := heldFolders(moves, folder)
 	return func(key string) (string, bool) {
 		if n, ok := moves[key]; ok {
@@ -468,7 +468,7 @@ func (wk *Wiki) watchMoveTo(mover access.Asker, moves map[string]string, folder,
 			return "", false
 		}
 		n := newFolder + key[len(folder):]
-		if !all && (!held[key] || !wk.WatchesFolder(mover, strings.TrimSuffix(key, "/")) || !wk.WatchesFolder(mover, strings.TrimSuffix(n, "/"))) {
+		if !all && (!held[key] || !cn.WatchesFolder(mover, strings.TrimSuffix(key, "/")) || !cn.WatchesFolder(mover, strings.TrimSuffix(n, "/"))) {
 			return "", false
 		}
 		return n, true
@@ -485,8 +485,8 @@ type watchPlaceList struct {
 // watcherMoveTo: to, for the watcher user under the settings s: a key whose
 // new name they wouldn't see signed in moves to "" (dropped). lists: the
 // places' member lists read so far in the move.
-func (wk *Wiki) watcherMoveTo(s *people.Settings, user string, lists map[place.Place]watchPlaceList, to func(string) (string, bool)) func(key string) (string, bool) {
-	back := wk.signedIn(s, user)   // asked as if signed in: once a watcher
+func (cn *Content) watcherMoveTo(s *people.Settings, user string, lists map[place.Place]watchPlaceList, to func(string) (string, bool)) func(key string) (string, bool) {
+	back := cn.signedIn(s, user)   // asked as if signed in: once a watcher
 	sees := map[place.Place]bool{} // and once a place
 	return func(key string) (string, bool) {
 		n, ok := to(key)
@@ -500,7 +500,7 @@ func (wk *Wiki) watcherMoveTo(s *people.Settings, user string, lists map[place.P
 		if strings.HasSuffix(n, "/") {
 			probe = n + "page"
 		}
-		p := wk.PlaceOf(probe)
+		p := cn.PlaceOf(probe)
 		seen, done := sees[p]
 		if !done {
 			l, read := lists[p]
@@ -568,8 +568,8 @@ func MoveMapKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 // which places it reaches is CanSee's (member). Not compared with the
 // spaces its user is in today: a connection given exactly those would be
 // told, by a folder taken or refused, whether they are in another.
-func (wk *Wiki) WatchesFolder(user access.Asker, folder string) bool {
-	return folder != "" && wk.SafePath(folder+"/page") != "" && (!user.Narrowed() || wk.CanSee(user, folder+"/page"))
+func (cn *Content) WatchesFolder(user access.Asker, folder string) bool {
+	return folder != "" && cn.SafePath(folder+"/page") != "" && (!user.Narrowed() || cn.CanSee(user, folder+"/page"))
 }
 
 // PageMention: a mention of a user on a page, in their watch file by the
@@ -597,16 +597,16 @@ type SpaceAsk struct {
 const askKept = 24 * time.Hour
 
 // Fresh: the ask was made within askKept.
-func (a SpaceAsk) Fresh(wk *Wiki) bool {
-	return wk.Now().Unix()-a.At < int64(askKept/time.Second)
+func (a SpaceAsk) Fresh(cn *Content) bool {
+	return cn.Now().Unix()-a.At < int64(askKept/time.Second)
 }
 
 // AskIn: the ask key at owner's, if their file holds one.
-func (wk *Wiki) AskIn(owner, key string) (SpaceAsk, bool) {
-	wk.watchStore.Lock()
-	defer wk.watchStore.Unlock()
-	wk.loadWatches()
-	if w := wk.watchStore.by[owner]; w != nil {
+func (cn *Content) AskIn(owner, key string) (SpaceAsk, bool) {
+	cn.watchStore.Lock()
+	defer cn.watchStore.Unlock()
+	cn.loadWatches()
+	if w := cn.watchStore.by[owner]; w != nil {
 		a, ok := w.Asks[key]
 		return a, ok
 	}

@@ -123,14 +123,14 @@ func SlashDir(p string) string {
 // source's folder. Code is left alone. A wikilink that names its page
 // keeps its words where not every reader of source sees newSlug
 // (keepWords).
-func (wk *Wiki) RewritePageLinks(text, oldSlug, newSlug, source, section string) string {
-	return wk.RewriteLinksSeenBy(wk.Settings(), text, oldSlug, newSlug, source, section, wk.PlaceOf(source))
+func (cn *Content) RewritePageLinks(text, oldSlug, newSlug, source, section string) string {
+	return cn.RewriteLinksSeenBy(cn.Settings(), text, oldSlug, newSlug, source, section, cn.PlaceOf(source))
 }
 
 // RewriteLinksSeenBy: RewritePageLinks for a text that those who see
 // readers' place read, which needn't be source's: a task's (TaskReaders);
 // who sees which place asked under s (a move's: its mover's, SettingsUnder).
-func (wk *Wiki) RewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, source, section string, readers place.Place) string {
+func (cn *Content) RewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, source, section string, readers place.Place) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := mdtext.ParseWikilink(m)
@@ -141,7 +141,7 @@ func (wk *Wiki) RewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, s
 		if !l.HasSection && section != "" {
 			l.Section, l.HasSection = section, true
 		}
-		return wk.keepWords(s, l, m, readers).String()
+		return cn.keepWords(s, l, m, readers).String()
 	})
 	sourceDir := SlashDir(source)
 	anchor := ""
@@ -176,12 +176,12 @@ func (wk *Wiki) RewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, s
 // says yes to are rewritten (linksInto), and of those no guide user
 // doesn't write (GuideRefused): its link stays. The tasks' links follow
 // by taskReferences.
-func (wk *Wiki) referenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, []error) {
+func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, []error) {
 	var files []pagefiles.FileWrite
 	var errs []error
-	for _, p := range wk.PagesToRewrite() {
+	for _, p := range cn.PagesToRewrite() {
 		given, ok := over[p.Path]
-		if !into(wk.PlaceOf(p.Slug)) || !ok && wk.GuideRefused(user, p.Slug) {
+		if !into(cn.PlaceOf(p.Slug)) || !ok && cn.GuideRefused(user, p.Slug) {
 			continue
 		}
 		content := access.Deref(given)
@@ -195,7 +195,7 @@ func (wk *Wiki) referenceWrites(user access.Asker, into func(place.Place) bool, 
 				continue
 			}
 		}
-		if n := wk.RewritePageLinks(content, oldSlug, newSlug, p.Slug, section); n != content {
+		if n := cn.RewritePageLinks(content, oldSlug, newSlug, p.Slug, section); n != content {
 			files = append(files, pagefiles.FileWrite{Path: p.Path, Text: &n, MayFail: true})
 		}
 	}
@@ -205,13 +205,13 @@ func (wk *Wiki) referenceWrites(user access.Asker, into func(place.Place) bool, 
 // taskReferences: how the links to oldSlug are rewritten in the tasks of
 // the places into says yes to (to a section of newSlug, as
 // referenceWrites the pages'; linksInto), for RenamePageRefs.
-func (wk *Wiki) taskReferences(into func(place.Place) bool, oldSlug, newSlug, section string) func(owner access.Owner, text string) string {
+func (cn *Content) taskReferences(into func(place.Place) bool, oldSlug, newSlug, section string) func(owner access.Owner, text string) string {
 	return func(owner access.Owner, text string) string {
-		readers := wk.TaskReaders(owner)
+		readers := cn.TaskReaders(owner)
 		if !into(readers) {
 			return text
 		}
-		return wk.RewriteLinksSeenBy(wk.Settings(), text, oldSlug, newSlug, "", section, readers)
+		return cn.RewriteLinksSeenBy(cn.Settings(), text, oldSlug, newSlug, "", section, readers)
 	}
 }
 
@@ -232,27 +232,27 @@ func (wk *Wiki) taskReferences(into func(place.Place) bool, oldSlug, newSlug, se
 // Nothing is written where no one reads (ReadByNoOne). Elsewhere the links keep the old address
 // (docs/spec/spaces.md, What a move does to links). Each place is asked
 // once per move.
-func (wk *Wiki) linksInto(mover access.Asker, moves map[string]string) func(place.Place) bool {
+func (cn *Content) linksInto(mover access.Asker, moves map[string]string) func(place.Place) bool {
 	var to []place.Place
 	for _, n := range moves {
-		if p := wk.PlaceOf(n); !slices.Contains(to, p) {
+		if p := cn.PlaceOf(n); !slices.Contains(to, p) {
 			to = append(to, p)
 		}
 	}
-	return wk.followsInto(mover, to)
+	return cn.followsInto(mover, to)
 }
 
 // followsInto: linksInto's rule for what is now in the places to (where
 // moved pages are, where a renamed or moved list is): whether the text of
 // a place names it there, written by mover's move or rename.
-func (wk *Wiki) followsInto(mover access.Asker, to []place.Place) func(place.Place) bool {
-	narrowed, s := wk.ReachesLess(mover), wk.SettingsUnder(mover)
+func (cn *Content) followsInto(mover access.Asker, to []place.Place) func(place.Place) bool {
+	narrowed, s := cn.ReachesLess(mover), cn.SettingsUnder(mover)
 	seen := map[place.Place]bool{}
 	return func(q place.Place) bool {
 		in, ok := seen[q]
 		if !ok {
-			in = mover.Name != "" && wk.Own(q, mover) ||
-				(!narrowed || wk.Sees(q, mover)) && !s.ReadByNoOne(q) &&
+			in = mover.Name != "" && cn.Own(q, mover) ||
+				(!narrowed || cn.Sees(q, mover)) && !s.ReadByNoOne(q) &&
 					!slices.ContainsFunc(to, func(p place.Place) bool { return !s.WithinIn(q, p) })
 			seen[q] = in
 		}
@@ -266,8 +266,8 @@ func (wk *Wiki) followsInto(mover access.Asker, to []place.Place) func(place.Pla
 // don't see is plain text (wikilinker), which would otherwise be its new
 // path, a page's name in a place they don't see (a page moved into a
 // group's folder, or renamed there). Asked under s (RewriteLinksSeenBy).
-func (wk *Wiki) keepWords(s *people.Settings, l mdtext.Wikilink, m string, readers place.Place) mdtext.Wikilink {
-	if l.HasLabel || s.WithinIn(readers, wk.PlaceOf(l.Page)) {
+func (cn *Content) keepWords(s *people.Settings, l mdtext.Wikilink, m string, readers place.Place) mdtext.Wikilink {
+	if l.HasLabel || s.WithinIn(readers, cn.PlaceOf(l.Page)) {
 		return l
 	}
 	_, _, words := mdtext.SplitWikilink(m[2 : len(m)-2])
@@ -278,7 +278,7 @@ func (wk *Wiki) keepWords(s *people.Settings, l mdtext.Wikilink, m string, reade
 // TaskReaders: the place of those who see the tasks of owner's files: a
 // user's private ones, a group's, or the shared ones (everyone's)
 // (OwnerPlace).
-func (wk *Wiki) TaskReaders(owner access.Owner) place.Place { return wk.OwnerPlace(owner) }
+func (cn *Content) TaskReaders(owner access.Owner) place.Place { return cn.OwnerPlace(owner) }
 
 // repointedApart: of the files a move or an append wrote (absolute
 // paths), those of user's own commit (mine): the files of own (the
@@ -294,16 +294,16 @@ func (wk *Wiki) TaskReaders(owner access.Owner) place.Place { return wk.OwnerPla
 // those beside the pages, which every reader of the new place sees:
 // what one reader of a commit is told never hangs on which pages of
 // another place linked.
-func (wk *Wiki) repointedApart(user access.Asker, to []place.Place, own, files []string) (mine []string, theirs []placeFiles) {
+func (cn *Content) repointedApart(user access.Asker, to []place.Place, own, files []string) (mine []string, theirs []placeFiles) {
 	for _, f := range files {
-		rel, ok := wk.WikiRel(f)
+		rel, ok := cn.WikiRel(f)
 		if !ok || slices.Contains(own, f) {
 			mine = append(mine, f)
 			continue
 		}
-		p, isTasks := wk.placeOfFile(rel)
-		writes := isTasks && wk.CanSeePath(user, rel) && wk.MayWriteTasksAt(user, p) == nil ||
-			!isTasks && wk.CanWrite(user, strings.TrimSuffix(rel, ".md"))
+		p, isTasks := cn.placeOfFile(rel)
+		writes := isTasks && cn.CanSeePath(user, rel) && cn.MayWriteTasksAt(user, p) == nil ||
+			!isTasks && cn.CanWrite(user, strings.TrimSuffix(rel, ".md"))
 		if writes && slices.Contains(to, p) {
 			mine = append(mine, f)
 			continue
@@ -321,21 +321,21 @@ func (wk *Wiki) repointedApart(user access.Asker, to []place.Place, own, files [
 // the wiki's folder, as git names it) that a move or an append re-points
 // links on, or a list's op writes: a task file's or a registry's owner's
 // (isTasks), a page's.
-func (wk *Wiki) placeOfFile(rel string) (p place.Place, isTasks bool) {
-	if owner, ok := wk.TaskFiles.FileOwner(rel); ok {
-		return wk.OwnerPlace(owner), true
+func (cn *Content) placeOfFile(rel string) (p place.Place, isTasks bool) {
+	if owner, ok := cn.TaskFiles.FileOwner(rel); ok {
+		return cn.OwnerPlace(owner), true
 	}
-	if owner, ok := wk.TaskFiles.ListsOwner(rel); ok {
-		return wk.OwnerPlace(owner), true
+	if owner, ok := cn.TaskFiles.ListsOwner(rel); ok {
+		return cn.OwnerPlace(owner), true
 	}
-	return wk.PlaceOf(strings.TrimSuffix(rel, ".md")), false
+	return cn.PlaceOf(strings.TrimSuffix(rel, ".md")), false
 }
 
 // placesOf: the places of the slugs, each once (repointedApart's to).
-func (wk *Wiki) placesOf(slugs ...string) []place.Place {
+func (cn *Content) placesOf(slugs ...string) []place.Place {
 	var out []place.Place
 	for _, s := range slugs {
-		if p := wk.PlaceOf(s); !slices.Contains(out, p) {
+		if p := cn.PlaceOf(s); !slices.Contains(out, p) {
 			out = append(out, p)
 		}
 	}
@@ -359,8 +359,8 @@ type placeFiles struct {
 // fails leaves its links on disk, uncommitted: said in the log, and to
 // user only where they see the place (linksUncommitted); where they
 // don't, their being told would be the bit the commits are apart for.
-func (wk *Wiki) commitRepointed(user access.Asker, to string, theirs []placeFiles) error {
-	if err := wk.commitApart(user, commitwords.LinksRepointed.Say(to), theirs); err != nil {
+func (cn *Content) commitRepointed(user access.Asker, to string, theirs []placeFiles) error {
+	if err := cn.commitApart(user, commitwords.LinksRepointed.Say(to), theirs); err != nil {
 		return &LinksLeft{err: err, uncommitted: true}
 	}
 	return nil
@@ -373,15 +373,15 @@ func (wk *Wiki) commitRepointed(user access.Asker, to string, theirs []placeFile
 // that fails leaves its files on disk, uncommitted, as they are read:
 // said in the log, and returned (nil: none) only where user sees its
 // place.
-func (wk *Wiki) commitApart(user access.Asker, message string, theirs []placeFiles) error {
+func (cn *Content) commitApart(user access.Asker, message string, theirs []placeFiles) error {
 	var told []error
 	for _, t := range theirs {
-		err := wk.GitCommitQuiet("", message, t.files...)
+		err := cn.GitCommitQuiet("", message, t.files...)
 		if err == nil {
 			continue
 		}
 		oplog.Logf("%s: %v", message, err)
-		if wk.Sees(t.place, user) {
+		if cn.Sees(t.place, user) {
 			told = append(told, err)
 		}
 	}
@@ -409,14 +409,14 @@ func moreLinksLeft(linkErr, more error) error {
 // file of a place they see (pagefiles.FileErr), as of Zonewiki's commits that
 // fail (commitRepointed): of one where they don't, their being told would
 // say that a page or a task there linked.
-func (wk *Wiki) linkErrors(user access.Asker, errs []error) error {
+func (cn *Content) linkErrors(user access.Asker, errs []error) error {
 	var told []error
 	for _, err := range leafErrors(errs) {
 		oplog.Logf("re-pointing links: %v", err)
 		var f *pagefiles.FileErr
 		if errors.As(err, &f) {
-			if rel, ok := wk.WikiRel(f.Path); ok {
-				if p, _ := wk.placeOfFile(rel); !wk.Sees(p, user) {
+			if rel, ok := cn.WikiRel(f.Path); ok {
+				if p, _ := cn.placeOfFile(rel); !cn.Sees(p, user) {
 					continue
 				}
 			}
@@ -498,13 +498,13 @@ func Partly(err error) (note string, _ error) {
 // space's path names none), which keeps the words
 // it had and leads to no page there, so its text names no space its
 // readers may not see; wikilinks name pages, so only their targets change.
-func (wk *Wiki) RebaseLinks(text, source, newSource string, moves map[string]string) string {
-	return wk.rebaseLinks(wk.Settings(), text, source, newSource, moves)
+func (cn *Content) RebaseLinks(text, source, newSource string, moves map[string]string) string {
+	return cn.rebaseLinks(cn.Settings(), text, source, newSource, moves)
 }
 
 // rebaseLinks: RebaseLinks, who sees which place asked under s (a move's:
 // its mover's, SettingsUnder).
-func (wk *Wiki) rebaseLinks(s *people.Settings, text, source, newSource string, moves map[string]string) string {
+func (cn *Content) rebaseLinks(s *people.Settings, text, source, newSource string, moves map[string]string) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := mdtext.ParseWikilink(m)
@@ -517,7 +517,7 @@ func (wk *Wiki) rebaseLinks(s *people.Settings, text, source, newSource string, 
 			return m
 		}
 		l.Page = moves[old]
-		return wk.keepWords(s, l, m, wk.PlaceOf(newSource)).String()
+		return cn.keepWords(s, l, m, cn.PlaceOf(newSource)).String()
 	})
 	sourceDir := SlashDir(newSource)
 	text = replaceMdLinks(text, func(m mdLinkMatch) string {
@@ -538,7 +538,7 @@ func (wk *Wiki) rebaseLinks(s *people.Settings, text, source, newSource string, 
 		if newSource == source && newTarget == target {
 			return text[m.start:m.end]
 		}
-		if readers, to := wk.PlaceOf(newSource), wk.PlaceOf(newTarget); wk.HistoryPlaceOf(source+".md") != wk.HistoryPlaceOf(newSource+".md") &&
+		if readers, to := cn.PlaceOf(newSource), cn.PlaceOf(newTarget); cn.HistoryPlaceOf(source+".md") != cn.HistoryPlaceOf(newSource+".md") &&
 			!to.Shared() && !to.WikiGuide() && !s.WithinIn(readers, to) {
 			// Moved to another place (not the upgrade's move to spaces/,
 			// which keeps a page in its place), re-based it would name a

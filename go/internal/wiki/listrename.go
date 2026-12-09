@@ -80,32 +80,32 @@ type listRenamePlan struct {
 // check (a door's own, optional) is asked before anything is written, with
 // the pages the rename will change as far as user sees them: its refusal
 // stops the rename (an assistant's guides, checkGuides).
-func (wk *Wiki) RenameListOp(user access.Asker, ref, newName, suffix string, check ...func(pages []string) error) (*listRename, error) {
-	wk.TaskFiles.Lock() // who manages it asked under the lock its writes take
-	defer wk.TaskFiles.Unlock()
-	l, name, err := wk.ListRenameAsked(user, ref, newName)
+func (cn *Content) RenameListOp(user access.Asker, ref, newName, suffix string, check ...func(pages []string) error) (*listRename, error) {
+	cn.TaskFiles.Lock() // who manages it asked under the lock its writes take
+	defer cn.TaskFiles.Unlock()
+	l, name, err := cn.ListRenameAsked(user, ref, newName)
 	if err != nil {
 		return nil, err
 	}
-	plan, err := wk.PlanListRename(user, l, name)
+	plan, err := cn.PlanListRename(user, l, name)
 	if err != nil {
 		return nil, err
 	}
 	plan.check = check
-	return wk.ApplyListRename(user, plan, suffix)
+	return cn.ApplyListRename(user, plan, suffix)
 }
 
 // CheckListRename: why RenameListOp of the same list to newName would be
 // refused, nil when it would go on; nothing is written. Rename…'s dialog
 // says its refusal again from it, of the name alone.
-func (wk *Wiki) CheckListRename(user access.Asker, ref, newName string) error {
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
-	l, name, err := wk.ListRenameAsked(user, ref, newName)
+func (cn *Content) CheckListRename(user access.Asker, ref, newName string) error {
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	l, name, err := cn.ListRenameAsked(user, ref, newName)
 	if err != nil {
 		return err
 	}
-	_, err = wk.PlanListRename(user, l, name)
+	_, err = cn.PlanListRename(user, l, name)
 	return err
 }
 
@@ -114,9 +114,9 @@ func (wk *Wiki) CheckListRename(user access.Asker, ref, newName string) error {
 // it is the list's name already, general where user doesn't own its place
 // (generalNameRefused), or one of another list of its space.
 // Asked under the task files' lock, which the caller holds.
-func (wk *Wiki) ListRenameAsked(user access.Asker, ref, newName string) (tasksyntax.ListInfo, string, error) {
-	lists := wk.TaskLists(user)
-	l, err := wk.listForManage(user, ref, lists)
+func (cn *Content) ListRenameAsked(user access.Asker, ref, newName string) (tasksyntax.ListInfo, string, error) {
+	lists := cn.TaskLists(user)
+	l, err := cn.listForManage(user, ref, lists)
 	if err != nil {
 		return tasksyntax.ListInfo{}, "", err
 	}
@@ -127,7 +127,7 @@ func (wk *Wiki) ListRenameAsked(user access.Asker, ref, newName string) (tasksyn
 	if name == l.Name {
 		return tasksyntax.ListInfo{}, "", refusal.RefuseAs(refusal.RefusedUnchanged, msgListRenameUnchanged, name)
 	}
-	if err := wk.generalNameRefused(user, name, l.Owner, false); err != nil {
+	if err := cn.generalNameRefused(user, name, l.Owner, false); err != nil {
 		return tasksyntax.ListInfo{}, "", err
 	}
 	if tasksyntax.NameTaken(name, l.Owner, lists, l.Ref) {
@@ -142,8 +142,8 @@ func (wk *Wiki) ListRenameAsked(user access.Asker, ref, newName string) (tasksyn
 // since they were read or another list of its space has the name; then the
 // tasks and pages whose text names it (scanTasks, scanPages). Nothing is
 // written.
-func (wk *Wiki) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name string) (*listRenamePlan, error) {
-	plan, err := wk.newListPlan(user, l, l.Owner, name)
+func (cn *Content) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name string) (*listRenamePlan, error) {
+	plan, err := cn.newListPlan(user, l, l.Owner, name)
 	if err != nil {
 		return nil, err
 	}
@@ -162,10 +162,10 @@ func (wk *Wiki) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name st
 		entry.SetOwners(nil)
 	}
 	entry.Name = name
-	if err := plan.scanTasks(wk); err != nil {
+	if err := plan.scanTasks(cn); err != nil {
 		return nil, err
 	}
-	if err := plan.scanPages(wk, user); err != nil {
+	if err := plan.scanPages(cn, user); err != nil {
 		return nil, err
 	}
 	return plan, nil
@@ -178,11 +178,11 @@ func (wk *Wiki) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name st
 // tasks' text that is, its own place's always (its tasks say its name, and
 // go where it goes); and the registries of its place, of to, and of who sees it
 // there and is such a place (PinOwners).
-func (wk *Wiki) newListPlan(user access.Asker, l tasksyntax.ListInfo, to access.Owner, name string) (*listRenamePlan, error) {
-	into := wk.followsInto(user, []place.Place{wk.OwnerPlace(to)})
+func (cn *Content) newListPlan(user access.Asker, l tasksyntax.ListInfo, to access.Owner, name string) (*listRenamePlan, error) {
+	into := cn.followsInto(user, []place.Place{cn.OwnerPlace(to)})
 	var owners []access.Owner
-	for _, o := range wk.TaskFiles.EveryOwner() {
-		if o == l.Owner || into(wk.OwnerPlace(o)) {
+	for _, o := range cn.TaskFiles.EveryOwner() {
+		if o == l.Owner || into(cn.OwnerPlace(o)) {
 			owners = append(owners, o)
 		}
 	}
@@ -190,15 +190,15 @@ func (wk *Wiki) newListPlan(user access.Asker, l tasksyntax.ListInfo, to access.
 	if to != l.Owner {
 		pins = append(pins, to)
 	}
-	for _, o := range wk.PinOwners(tasksyntax.ListInfo{Owner: to}) {
-		if !slices.Contains(pins, o) && into(wk.OwnerPlace(o)) {
+	for _, o := range cn.PinOwners(tasksyntax.ListInfo{Owner: to}) {
+		if !slices.Contains(pins, o) && into(cn.OwnerPlace(o)) {
 			pins = append(pins, o)
 		}
 	}
 	regs := map[access.Owner]*taskfiles.Registry{}
 	for _, o := range pins {
 		var err error
-		if regs[o], err = wk.TaskFiles.ReadListsStrict(o); err != nil {
+		if regs[o], err = cn.TaskFiles.ReadListsStrict(o); err != nil {
 			return nil, err
 		}
 	}
@@ -240,14 +240,14 @@ func pinsRenamed(rename func(ref string, home access.Owner) string) func(string)
 // scanTasks: the tasks in the plan: the list's own (their list renamed;
 // moved, they are the move's own write: ownTextMoved), and the text of
 // every task of a place that names it anew (into).
-func (p *listRenamePlan) scanTasks(wk *Wiki) error {
+func (p *listRenamePlan) scanTasks(cn *Content) error {
 	moving := p.to != p.l.Owner
-	for _, f := range wk.TaskFiles.Files(p.owners) {
+	for _, f := range cn.TaskFiles.Files(p.owners) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return err
 		}
-		changed, follows := false, p.into(wk.OwnerPlace(f.Owner))
+		changed, follows := false, p.into(cn.OwnerPlace(f.Owner))
 		for _, t := range tasks {
 			own := f.Owner == p.l.Owner && t.List == p.l.Name
 			if own && moving || !own && !follows {
@@ -297,10 +297,10 @@ func (p *listRenamePlan) ownTextMoved(tasks []*access.Task) {
 // the list anew (into), but a guide user doesn't write (GuideRefused, as a
 // moved page's links), each with its new text; those user sees are what
 // the rename will say it changed.
-func (p *listRenamePlan) scanPages(wk *Wiki, user access.Asker) error {
-	for _, page := range wk.PagesToRewrite() {
-		o := wk.ListsHome(page.Slug)
-		if !p.into(wk.PlaceOf(page.Slug)) || wk.GuideRefused(user, page.Slug) {
+func (p *listRenamePlan) scanPages(cn *Content, user access.Asker) error {
+	for _, page := range cn.PagesToRewrite() {
+		o := cn.ListsHome(page.Slug)
+		if !p.into(cn.PlaceOf(page.Slug)) || cn.GuideRefused(user, page.Slug) {
 			continue
 		}
 		text, err := pagefiles.ReadText(page.Path)
@@ -310,7 +310,7 @@ func (p *listRenamePlan) scanPages(wk *Wiki, user access.Asker) error {
 		}
 		if n := tasksyntax.RenameListInText(text, o, p.renameFor(o)); n != text {
 			p.Pages = append(p.Pages, listRenamePage{page, n})
-			if wk.CanSee(user, page.Slug) {
+			if cn.CanSee(user, page.Slug) {
 				p.Done.Pages = append(p.Done.Pages, page.Slug)
 			}
 		}
@@ -325,33 +325,33 @@ func (p *listRenamePlan) scanPages(wk *Wiki, user access.Asker) error {
 // then the registries (the pins renamed on the way), in that order. A
 // write that fails stops the rest; what was written is committed all the
 // same.
-func (wk *Wiki) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
+func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
 	l, name := plan.l, plan.name
-	written, failed, err := wk.writeListRefs(user, plan)
+	written, failed, err := cn.writeListRefs(user, plan)
 	if err != nil {
 		return nil, err
 	}
 	if failed == nil {
 		// The list's tasks say its new name: into the folder of that name.
-		written = append(written, wk.TaskFiles.FileByListLocked([]access.Owner{l.Owner})...)
+		written = append(written, cn.TaskFiles.FileByListLocked([]access.Owner{l.Owner})...)
 	}
 	changed := plan.pinsFollow()
 	for _, o := range plan.pins {
 		if failed == nil && (o == l.Owner || slices.Contains(changed, o)) {
 			var path []string
-			path, failed = wk.TaskFiles.WriteListsOf(o, plan.regs[o])
+			path, failed = cn.TaskFiles.WriteListsOf(o, plan.regs[o])
 			written = append(written, path...)
 		}
 	}
-	if mine, theirs := wk.listFilesApart(user, l.Owner, written); len(mine) > 0 {
-		err := pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.ListRenamed.Say(l.Name, name)+suffix, mine...))
+	if mine, theirs := cn.listFilesApart(user, l.Owner, written); len(mine) > 0 {
+		err := pagefiles.NotCommitted(cn.GitCommit(user.Name, commitwords.ListRenamed.Say(l.Name, name)+suffix, mine...))
 		if err == nil {
-			err = pagefiles.NotCommitted(wk.commitApart(user, commitwords.RenamedListPointed.Say(), theirs))
+			err = pagefiles.NotCommitted(cn.commitApart(user, commitwords.RenamedListPointed.Say(), theirs))
 		}
 		failed = errors.Join(failed, err)
 	}
 	if failed == nil {
-		wk.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
+		cn.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
 	}
 	return plan.Done, failed
 }
@@ -363,7 +363,7 @@ func (wk *Wiki) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix 
 // (KeepPendingPages), then the pages, then the task files, none
 // committed. err: refused, nothing written; failed: a write that failed,
 // which stops the rest; written: the files written.
-func (wk *Wiki) writeListRefs(user access.Asker, plan *listRenamePlan) (written []string, failed, err error) {
+func (cn *Content) writeListRefs(user access.Asker, plan *listRenamePlan) (written []string, failed, err error) {
 	for _, ok := range plan.check {
 		if err := ok(plan.Done.Pages); err != nil {
 			return nil, nil, err
@@ -379,10 +379,10 @@ func (wk *Wiki) writeListRefs(user access.Asker, plan *listRenamePlan) (written 
 		what = "moving" // its name alone: every reader of these pages sees the list by it there
 	}
 	keep := func() error {
-		_, err := wk.KeepPendingPages(paths, "pages before "+what+" list #"+plan.l.Name)
+		_, err := cn.KeepPendingPages(paths, "pages before "+what+" list #"+plan.l.Name)
 		return err
 	}
-	written, failed, err = wk.WriteFiles(user, FileWrites{Files: files, First: keep})
+	written, failed, err = cn.WriteFiles(user, FileWrites{Files: files, First: keep})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -390,7 +390,7 @@ func (wk *Wiki) writeListRefs(user access.Asker, plan *listRenamePlan) (written 
 		if failed != nil {
 			break
 		}
-		if failed = wk.TaskFiles.WriteHeld(w.path, w.Tasks); failed == nil {
+		if failed = cn.TaskFiles.WriteHeld(w.path, w.Tasks); failed == nil {
 			written = append(written, w.path)
 		}
 	}

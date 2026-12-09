@@ -32,10 +32,10 @@ import (
 // of the wiki's years, so it is done when something may need it, not at
 // every start: when the task files are as a start left them (TasksChecked)
 // only what a month's end leaves to file is done (TaskFiles.Unfiled).
-func (wk *Wiki) SetUpTasks() {
-	checked := wk.TasksChecked()
-	if owners := wk.filedOwners(); !checked || wk.TaskFiles.Unfiled(owners) {
-		wk.TaskFiles.ArchiveOldClosed(owners, commitwords.TaskFilesRewritten.Say(), commitwords.TasksArchived.Say())
+func (cn *Content) SetUpTasks() {
+	checked := cn.TasksChecked()
+	if owners := cn.filedOwners(); !checked || cn.TaskFiles.Unfiled(owners) {
+		cn.TaskFiles.ArchiveOldClosed(owners, commitwords.TaskFilesRewritten.Say(), commitwords.TasksArchived.Say())
 	}
 	// The pins first: whether the main space has a general is asked of the
 	// lists as they were, before FileInGeneral may make one, which an old
@@ -43,34 +43,34 @@ func (wk *Wiki) SetUpTasks() {
 	// A start whose renaming fails makes no main general either: the
 	// next start would read it as one a pin of general always named.
 	ok := true
-	if wk.Settings().Users != nil && !pagefiles.Exists(wk.spaceGeneralPinsPath()) {
-		if err := wk.repinSpaceGenerals(); err != nil {
+	if cn.Settings().Users != nil && !pagefiles.Exists(cn.spaceGeneralPinsPath()) {
+		if err := cn.repinSpaceGenerals(); err != nil {
 			ok = false
 			oplog.Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", tasksyntax.GeneralListName, err)
 		}
 	}
 	if !checked && ok {
-		if err := wk.FileInGeneral(); err != nil {
+		if err := cn.FileInGeneral(); err != nil {
 			ok = false
 			oplog.Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", tasksyntax.GeneralListName, err)
 		}
 	}
-	wk.markTasksChecked(ok)
+	cn.markTasksChecked(ok)
 }
 
 // filedOwners: the owners whose task files a start files (EveryOwner):
 // not an ended space's, whose lists are closed until it is restored, nor
 // one whose space's file can't be read (TasksClosed).
-func (wk *Wiki) filedOwners() []access.Owner {
-	s := wk.Settings()
-	return slices.DeleteFunc(wk.TaskFiles.EveryOwner(), func(o access.Owner) bool { return s.TasksClosed(wk.OwnerPlace(o)) })
+func (cn *Content) filedOwners() []access.Owner {
+	s := cn.Settings()
+	return slices.DeleteFunc(cn.TaskFiles.EveryOwner(), func(o access.Owner) bool { return s.TasksClosed(cn.OwnerPlace(o)) })
 }
 
 // spaceGeneralPinsPath: the mark that a start named the pins of a space's
 // general with its space (repinSpaceGenerals), in Zonewiki's folder of the
 // wiki (out of git): done once, as a pin of general written since is the
 // main space's.
-func (wk *Wiki) spaceGeneralPinsPath() string { return wk.StatePath("space-general-pins") }
+func (cn *Content) spaceGeneralPinsPath() string { return cn.StatePath("space-general-pins") }
 
 // repinSpaceGenerals: a pin of general a user wrote while a space's general
 // was named so (before tasksyntax.GeneralRef) named their space's, when they were in
@@ -83,27 +83,27 @@ func (wk *Wiki) spaceGeneralPinsPath() string { return wk.StatePath("space-gener
 // start without the mark changes nothing there. In one commit by
 // Zonewiki; then the mark. Pages that name
 // general are left: they name the main space's.
-func (wk *Wiki) repinSpaceGenerals() error {
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
+func (cn *Content) repinSpaceGenerals() error {
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
 	spaceOf := map[string]access.Owner{} // a user's first space with a general
-	set := wk.Settings()
-	mainHas, spaces, err := wk.spaceGeneralsStrict(set)
+	set := cn.Settings()
+	mainHas, spaces, err := cn.spaceGeneralsStrict(set)
 	if err != nil {
 		return err
 	}
 	if mainHas {
 		// A list's name was one across the spaces: with the main space's
 		// general there, a pin of general names it.
-		return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
+		return os.WriteFile(cn.spaceGeneralPinsPath(), nil, 0o666)
 	}
 	for _, o := range spaces {
-		list, ok := set.MembersIn(wk.OwnerPlace(o))
+		list, ok := set.MembersIn(cn.OwnerPlace(o))
 		for _, name := range tasksyntax.SortedKeys(set.Users) {
 			// Asked as if signed in (signedIn): a disabled member's pin
 			// follows too, to a list they see once back.
 			if _, had := spaceOf[name]; !had && ok {
-				if back := wk.signedIn(set, name); back != nil && list.UserIn(back, name) {
+				if back := cn.signedIn(set, name); back != nil && list.UserIn(back, name) {
 					spaceOf[name] = o
 				}
 			}
@@ -113,7 +113,7 @@ func (wk *Wiki) repinSpaceGenerals() error {
 	// leaves all as they were, for the next start.
 	regs := map[string]*taskfiles.Registry{}
 	for _, name := range slices.Sorted(maps.Keys(spaceOf)) {
-		reg, err := wk.TaskFiles.ReadListsStrict(taskmodel.UserOwner(name))
+		reg, err := cn.TaskFiles.ReadListsStrict(taskmodel.UserOwner(name))
 		if err != nil {
 			return err
 		}
@@ -129,18 +129,18 @@ func (wk *Wiki) repinSpaceGenerals() error {
 				reg.Pinned[i] = tasksyntax.GeneralRef(spaceOf[name])
 			}
 		}
-		paths, err := wk.TaskFiles.WriteListsOf(taskmodel.UserOwner(name), reg)
+		paths, err := cn.TaskFiles.WriteListsOf(taskmodel.UserOwner(name), reg)
 		written = append(written, paths...)
 		if err != nil {
 			// What was written is committed, the mark not: the next start
 			// renames the rest (a pin renamed is no pin of general).
-			return errors.Join(err, wk.CommitLists(access.Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written))
+			return errors.Join(err, cn.CommitLists(access.Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written))
 		}
 	}
-	if err := wk.CommitLists(access.Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written); err != nil {
+	if err := cn.CommitLists(access.Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written); err != nil {
 		return err
 	}
-	return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
+	return os.WriteFile(cn.spaceGeneralPinsPath(), nil, 0o666)
 }
 
 // signedIn: the settings s as they would be once the user of that name
@@ -153,7 +153,7 @@ func (wk *Wiki) repinSpaceGenerals() error {
 // isn't on a space's list (an admin too), and a watch doesn't stay on a
 // page that is gone, which a page made under that name later would take
 // up.
-func (wk *Wiki) signedIn(s *people.Settings, name string) *people.Settings {
+func (cn *Content) signedIn(s *people.Settings, name string) *people.Settings {
 	u := s.Users[name]
 	switch {
 	case u == nil:
@@ -161,7 +161,7 @@ func (wk *Wiki) signedIn(s *people.Settings, name string) *people.Settings {
 	case !u.Disabled && !u.Pending: // as the settings file has it, pending is disabled too
 		return s
 	}
-	wk.signedInCopies.Add(1)
+	cn.signedInCopies.Add(1)
 	them := *u
 	them.Disabled, them.Pending = false, false
 	back := s.WithUsers(maps.Clone(s.Users))
@@ -175,17 +175,17 @@ func (wk *Wiki) signedIn(s *people.Settings, name string) *people.Settings {
 // strictly: one that can't be read is an error, not a place without
 // general (which would rename, or keep, pins for good), so that the
 // repair leaves all as they were for the next start.
-func (wk *Wiki) spaceGeneralsStrict(set *people.Settings) (mainHas bool, spaces []access.Owner, err error) {
-	names, err := wk.MadeSpacesOnDisk()
+func (cn *Content) spaceGeneralsStrict(set *people.Settings) (mainHas bool, spaces []access.Owner, err error) {
+	names, err := cn.MadeSpacesOnDisk()
 	if err != nil {
 		return false, nil, err
 	}
 	for _, o := range tasksyntax.SpaceListOwners(names) { // the main space first
-		reg, readErr := wk.TaskFiles.ReadListsStrict(o)
+		reg, readErr := cn.TaskFiles.ReadListsStrict(o)
 		name, _ := o.Group() // "" for the main space, which is no made space
 		switch k := set.Spaces().Space(name); {
 		case readErr != nil:
-			return false, nil, errors.New(wk.TaskFiles.ListsPath(o) + ": " + readErr.Error())
+			return false, nil, errors.New(cn.TaskFiles.ListsPath(o) + ": " + readErr.Error())
 		case reg.Find(tasksyntax.GeneralListName) == nil:
 		case o.Shared():
 			return true, nil, nil // the spaces' are no matter then
@@ -204,12 +204,12 @@ func (wk *Wiki) spaceGeneralsStrict(set *people.Settings) (mainHas bool, spaces 
 // tasksyntax.GeneralIn), made for it and pinned for the wiki, and is
 // filed in its folder, in one commit by Zonewiki. A task file that can't be
 // read stops it before anything is written.
-func (wk *Wiki) FileInGeneral() error {
-	if wk.Settings().Users == nil {
+func (cn *Content) FileInGeneral() error {
+	if cn.Settings().Users == nil {
 		return nil
 	}
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
 	type taskFile struct {
 		path    string
 		tasks   []*access.Task
@@ -217,7 +217,7 @@ func (wk *Wiki) FileInGeneral() error {
 	}
 	var files []*taskFile
 	var strays []*access.Task
-	for _, f := range wk.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner}) {
+	for _, f := range cn.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner}) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return errors.New(f.Path + ": " + err.Error())
@@ -233,7 +233,7 @@ func (wk *Wiki) FileInGeneral() error {
 	if len(strays) == 0 {
 		return nil
 	}
-	shared, err := wk.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
+	shared, err := cn.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
 	if err != nil {
 		return err
 	}
@@ -241,7 +241,7 @@ func (wk *Wiki) FileInGeneral() error {
 	for _, t := range strays {
 		t.List = general
 	}
-	wk.TaskFiles.Hold()
+	cn.TaskFiles.Hold()
 	var written []string
 	for _, f := range files {
 		if f.changed {
@@ -255,36 +255,36 @@ func (wk *Wiki) FileInGeneral() error {
 		if !slices.Contains(shared.Pinned, tasksyntax.GeneralListName) {
 			shared.Pinned, shared.PinsSet = append(shared.Pinned, tasksyntax.GeneralListName), true
 		}
-		path, err := wk.TaskFiles.WriteListsOf(taskmodel.SharedOwner, shared)
+		path, err := cn.TaskFiles.WriteListsOf(taskmodel.SharedOwner, shared)
 		if err != nil {
 			return err
 		}
 		written = append(written, path...)
 	}
-	written = append(written, wk.TaskFiles.FileByListLocked([]access.Owner{taskmodel.SharedOwner})...)
+	written = append(written, cn.TaskFiles.FileByListLocked([]access.Owner{taskmodel.SharedOwner})...)
 	oplog.Logf("lists: %d shared tasks without a list are in #%s", len(strays), general)
-	return wk.CommitLists(access.Asker{}, commitwords.GeneralFilled.Say(general), written)
+	return cn.CommitLists(access.Asker{}, commitwords.GeneralFilled.Say(general), written)
 }
 
 // TasksCheckedPath: the mark that the task files are as a start of this
 // Zonewiki leaves them, in Zonewiki's folder of the wiki (out of git).
-func (wk *Wiki) TasksCheckedPath() string { return wk.StatePath("tasks-checked") }
+func (cn *Content) TasksCheckedPath() string { return cn.StatePath("tasks-checked") }
 
 // tasksCheckedMark: what the mark says: the layout a start leaves (2: each
 // list's tasks in its folder), whether the wiki has users (with users a
 // shared task is always in a list, which a start sees to), and the commit
 // the repository was at.
-func (wk *Wiki) tasksCheckedMark(head string) string {
-	return "2 users=" + strconv.FormatBool(wk.Settings().Users != nil) + " head=" + head + "\n"
+func (cn *Content) tasksCheckedMark(head string) string {
+	return "2 users=" + strconv.FormatBool(cn.Settings().Users != nil) + " head=" + head + "\n"
 }
 
 // taskDirs: the folders of the task files, as git names them: the wiki's
 // and each user's that is there.
-func (wk *Wiki) taskDirs() []string {
+func (cn *Content) taskDirs() []string {
 	var dirs []string
-	for _, o := range wk.TaskFiles.EveryOwner() {
-		if dir := wk.TaskFiles.Dir(o); pagefiles.IsDir(dir) {
-			if rel, ok := wk.WikiRel(dir); ok {
+	for _, o := range cn.TaskFiles.EveryOwner() {
+		if dir := cn.TaskFiles.Dir(o); pagefiles.IsDir(dir) {
+			if rel, ok := cn.WikiRel(dir); ok {
 				dirs = append(dirs, rel)
 			}
 		}
@@ -303,25 +303,25 @@ func (wk *Wiki) taskDirs() []string {
 // commit after the mark's touches one (a commit by hand, one pulled from
 // elsewhere). Without git, or without the mark, they are read. What a
 // month's end leaves to file is seen without that (TaskFiles.Unfiled).
-func (wk *Wiki) TasksChecked() bool {
-	mark, err := os.ReadFile(wk.TasksCheckedPath())
-	if err != nil || !wk.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
+func (cn *Content) TasksChecked() bool {
+	mark, err := os.ReadFile(cn.TasksCheckedPath())
+	if err != nil || !cn.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(cn.Cfg.Data, ".git")) {
 		return false
 	}
-	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(wk.tasksCheckedMark("")))
+	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(cn.tasksCheckedMark("")))
 	if !found || !history.ShaRE.MatchString(head) {
 		return false
 	}
-	dirs := wk.taskDirs()
+	dirs := cn.taskDirs()
 	if len(dirs) == 0 {
 		return true
 	}
-	r := wk.RunGitShares(dirs, "status", "--porcelain", "--untracked-files=all")
+	r := cn.RunGitShares(dirs, "status", "--porcelain", "--untracked-files=all")
 	if r.Code != 0 || strings.TrimSpace(r.Stdout) != "" {
 		return false
 	}
 	// (An error: the mark's commit is no longer there.)
-	r = wk.RunGitShares(dirs, "log", "--format=%H", head+"..HEAD")
+	r = cn.RunGitShares(dirs, "log", "--format=%H", head+"..HEAD")
 	return r.Code == 0 && strings.TrimSpace(r.Stdout) == ""
 }
 
@@ -335,7 +335,7 @@ var TaskMarkDelay = 3 * time.Second
 // to Zonewiki's commit, not to wherever the repository is by then, so a commit
 // by someone else after it is still seen. A Zonewiki that stops before that
 // reads them all once at its next start.
-func (wk *Wiki) NoteTaskCommit(changed []string, sha string) {
+func (cn *Content) NoteTaskCommit(changed []string, sha string) {
 	touches := false
 	for _, f := range changed {
 		touches = touches || f == taskfiles.DirName || strings.HasPrefix(f, taskfiles.DirName+"/") ||
@@ -344,23 +344,23 @@ func (wk *Wiki) NoteTaskCommit(changed []string, sha string) {
 	if !touches {
 		return
 	}
-	wk.TasksSetUp.Lock()
-	defer wk.TasksSetUp.Unlock()
-	wiki := wk.Cfg.Data
-	if wk.TasksSetUp.Wiki != wiki {
+	cn.TasksSetUp.Lock()
+	defer cn.TasksSetUp.Unlock()
+	wiki := cn.Cfg.Data
+	if cn.TasksSetUp.Wiki != wiki {
 		return
 	}
-	wk.TasksSetUp.commit = sha
-	if wk.TasksSetUp.Timer == nil {
+	cn.TasksSetUp.commit = sha
+	if cn.TasksSetUp.Timer == nil {
 		// The mark is written under the lock: once whoever ends the wiki
 		// (a test, when its folder goes) has taken the lock and said that
 		// no task files are set up any more, nothing is written there.
-		wk.TasksSetUp.Timer = time.AfterFunc(TaskMarkDelay, func() {
-			wk.TasksSetUp.Lock()
-			defer wk.TasksSetUp.Unlock()
-			wk.TasksSetUp.Timer = nil
-			if wk.TasksSetUp.Wiki == wiki {
-				wk.writeTasksMark(wk.TasksSetUp.commit)
+		cn.TasksSetUp.Timer = time.AfterFunc(TaskMarkDelay, func() {
+			cn.TasksSetUp.Lock()
+			defer cn.TasksSetUp.Unlock()
+			cn.TasksSetUp.Timer = nil
+			if cn.TasksSetUp.Wiki == wiki {
+				cn.writeTasksMark(cn.TasksSetUp.commit)
 			}
 		})
 	}
@@ -380,22 +380,22 @@ func (cn *Content) EndTasksMark() {
 // markTasksChecked notes that this start left the task files as it leaves
 // them (TasksChecked), at the commit the repository is at; not when it
 // couldn't (ok false): the next start reads them again.
-func (wk *Wiki) markTasksChecked(ok bool) {
+func (cn *Content) markTasksChecked(ok bool) {
 	if !ok {
-		_ = os.Remove(wk.TasksCheckedPath())
+		_ = os.Remove(cn.TasksCheckedPath())
 		return
 	}
-	wk.TasksSetUp.Lock()
-	wk.TasksSetUp.Wiki = wk.Cfg.Data
-	wk.TasksSetUp.Unlock()
+	cn.TasksSetUp.Lock()
+	cn.TasksSetUp.Wiki = cn.Cfg.Data
+	cn.TasksSetUp.Unlock()
 	head := ""
-	if wk.Cfg.GitEnabled {
-		head = strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+	if cn.Cfg.GitEnabled {
+		head = strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
 	}
-	wk.writeTasksMark(head)
+	cn.writeTasksMark(head)
 }
 
-func (wk *Wiki) writeTasksMark(commit string) {
-	_ = os.MkdirAll(filepath.Dir(wk.TasksCheckedPath()), 0o777)
-	_ = os.WriteFile(wk.TasksCheckedPath(), []byte(wk.tasksCheckedMark(commit)), 0o666)
+func (cn *Content) writeTasksMark(commit string) {
+	_ = os.MkdirAll(filepath.Dir(cn.TasksCheckedPath()), 0o777)
+	_ = os.WriteFile(cn.TasksCheckedPath(), []byte(cn.tasksCheckedMark(commit)), 0o666)
 }

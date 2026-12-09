@@ -215,8 +215,9 @@ type Content struct {
 }
 
 // newContent: the content of a wiki on st, which keeps nothing yet, telling
-// the layers above through hooks; it panics on a hook that is nil, which
-// would tell no one.
+// the layers above through hooks, with its access layer on st, whose two
+// hooks are content's (CatchUpTasks, CarryTaskFiles); it panics on a hook
+// that is nil, which would tell no one.
 func newContent(st *store.Store, hooks Hooks) *Content {
 	if hooks.TaskWritten == nil {
 		panic("newContent: Hooks.TaskWritten is nil")
@@ -235,5 +236,6 @@ func newContent(st *store.Store, hooks Hooks) *Content {
 	cn.UploadTickets.ByHash = map[string]UploadTicket{}
 	cn.brought.by = map[string]string{}
 	cn.countsKept.of = map[string]*tasklogic.UserCounts{}
+	cn.Access = access.NewAccess(st, cn.CatchUpTasks, cn.CarryTaskFiles)
 	return cn
 }

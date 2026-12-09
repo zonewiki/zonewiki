@@ -33,8 +33,8 @@ type (
 // assignee, whatever its file says. Its JSON is MarshalJSON's
 // (json.Marshaler).
 type APITask struct {
-	*access.Task       // the task as its file has it
-	Wk           *Wiki // the wiki it is of, whose settings and looks its JSON depends on
+	*access.Task          // the task as its file has it
+	Wk           *Content // the wiki it is of, whose settings and looks its JSON depends on
 }
 
 func (a APITask) MarshalJSON() ([]byte, error) {
@@ -73,10 +73,10 @@ func (a APITask) MarshalJSON() ([]byte, error) {
 }
 
 // APITasks: tasks as the API answers them.
-func (wk *Wiki) APITasks(tasks []*access.Task) []APITask {
+func (cn *Content) APITasks(tasks []*access.Task) []APITask {
 	out := make([]APITask, len(tasks))
 	for i, t := range tasks {
-		out[i] = APITask{t, wk}
+		out[i] = APITask{t, cn}
 	}
 	return out
 }

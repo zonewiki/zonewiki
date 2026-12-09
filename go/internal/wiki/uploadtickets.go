@@ -51,26 +51,26 @@ const (
 // NewUploadTicket: a ticket for t, to hand out once: the wiki keeps its hash
 // alone. It ends after TicketLifetime, and as the oldest of a user's when
 // they would hold more than TicketsPerUser. It takes UploadTickets' lock.
-func (wk *Wiki) NewUploadTicket(t UploadTicket) string {
+func (cn *Content) NewUploadTicket(t UploadTicket) string {
 	ticket := TicketPrefix + store.NewToken()
-	t.Expires = wk.Now().Add(TicketLifetime)
-	wk.UploadTickets.Lock()
-	defer wk.UploadTickets.Unlock()
+	t.Expires = cn.Now().Add(TicketLifetime)
+	cn.UploadTickets.Lock()
+	defer cn.UploadTickets.Unlock()
 	held, oldest := 0, ""
-	for hash, old := range wk.UploadTickets.ByHash {
+	for hash, old := range cn.UploadTickets.ByHash {
 		switch {
-		case !wk.Now().Before(old.Expires):
-			delete(wk.UploadTickets.ByHash, hash)
+		case !cn.Now().Before(old.Expires):
+			delete(cn.UploadTickets.ByHash, hash)
 		case old.User.Name == t.User.Name:
 			held++
-			if oldest == "" || old.Expires.Before(wk.UploadTickets.ByHash[oldest].Expires) {
+			if oldest == "" || old.Expires.Before(cn.UploadTickets.ByHash[oldest].Expires) {
 				oldest = hash
 			}
 		}
 	}
 	if held >= TicketsPerUser {
-		delete(wk.UploadTickets.ByHash, oldest)
+		delete(cn.UploadTickets.ByHash, oldest)
 	}
-	wk.UploadTickets.ByHash[people.HashToken(ticket)] = t
+	cn.UploadTickets.ByHash[people.HashToken(ticket)] = t
 	return ticket
 }

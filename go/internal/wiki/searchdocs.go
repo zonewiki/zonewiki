@@ -530,7 +530,7 @@ func (wk *Wiki) PageSearchDocs(rq *Req) []*SearchDoc {
 	wk.seedChunkDocs() // the pages' docs too (seededPages); before the sections' cache takes any
 	tasksKey := tasksKeyFor(rq, wk)
 	var sections []pageMade[[]*SearchDoc]
-	docs := PerPage(wk, &wk.SearchDocCache, rq.PageStats(wk), func(slug, path, content string, mtime time.Time) *SearchDoc {
+	docs := PerPage(wk, &wk.SearchDocCache, rq.PageStats(wk.Content), func(slug, path, content string, mtime time.Time) *SearchDoc {
 		sections = append(sections, pageMade[[]*SearchDoc]{slug, mtime, wk.PageChunks(slug, path, content, mtime)})
 		return wk.pageSearchDoc(slug, path, content, mtime)
 	}, tasksKey, freshDoc(tasksKey))
@@ -703,7 +703,7 @@ func (wk *Wiki) ChunkDocs(rq *Req) []*SearchDoc {
 	tasksKey := tasksKeyFor(rq, wk)
 	var pages []pageMade[*SearchDoc]
 	var docs []*SearchDoc
-	for _, chunks := range PerPage(wk, &wk.ChunkDocCache, rq.PageStats(wk), func(slug, path, content string, mtime time.Time) []*SearchDoc {
+	for _, chunks := range PerPage(wk, &wk.ChunkDocCache, rq.PageStats(wk.Content), func(slug, path, content string, mtime time.Time) []*SearchDoc {
 		pages = append(pages, pageMade[*SearchDoc]{slug, mtime, wk.pageSearchDoc(slug, path, content, mtime)})
 		return wk.PageChunks(slug, path, content, mtime)
 	}, tasksKey, freshChunks(tasksKey)) {

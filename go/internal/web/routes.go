@@ -295,7 +295,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 // visibleBacklinks: the pages that link to slug, those the user sees.
 func (sv *Server) visibleBacklinks(rq *wiki.Req, slug string) []wiki.PageRef {
 	var backlinks []wiki.PageRef
-	for _, b := range sv.wk.FindBacklinksIn(rq.PageFiles(sv.wk), slug) {
+	for _, b := range sv.wk.FindBacklinksIn(rq.PageFiles(sv.wk.Content), slug) {
 		if !sv.wk.HiddenPage(rq, b.Slug) {
 			backlinks = append(backlinks, b)
 		}
@@ -316,7 +316,7 @@ func (sv *Server) pageLinkedTasks(rq *wiki.Req, slug, content string, headings [
 		}
 	}
 	var tasks []wiki.TaskLink
-	for _, t := range tasklogic.FindTaskBacklinks(rq.OpenTasks(sv.wk), slug) {
+	for _, t := range tasklogic.FindTaskBacklinks(rq.OpenTasks(sv.wk.Content), slug) {
 		if inline[t.ID] {
 			continue
 		}
@@ -520,7 +520,7 @@ func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *e
 		CanRename: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor,
 		Git: sv.wk.Cfg.GitEnabled, LeftDraft: left,
 		PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
-		TaskLists:      sv.wk.ListRefsOn(slug, rq.TaskLists(sv.wk)),
+		TaskLists:      sv.wk.ListRefsOn(slug, rq.TaskLists(sv.wk.Content)),
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, a.title, "", "", extra),
 		TasksHTML:      sv.editorTasksHTML(rq, slug)}
 	if v.CanRename {
@@ -1107,7 +1107,7 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	counts := sv.wk.AllBacklinkCounts(rq)
 	pages := []M{}
-	for _, p := range rq.PageFiles(sv.wk) {
+	for _, p := range rq.PageFiles(sv.wk.Content) {
 		if sv.wk.HiddenPage(rq, p.Slug) {
 			continue
 		}
@@ -1168,7 +1168,7 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 	case q.Get("mine") != "":
 		// ?mine=1: My tasks, one task app; with no list in the wiki that is
 		// every task, at /tasks.
-		if len(rq.TaskLists(sv.wk)) == 0 {
+		if len(rq.TaskLists(sv.wk.Content)) == 0 {
 			http.Redirect(w, r, "/tasks", http.StatusFound)
 			return
 		}
@@ -1224,15 +1224,15 @@ func (sv *Server) mineTasksCase(rq *wiki.Req) tasksCase {
 func (sv *Server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
 	c := tasksCase{key: "/tasks?list=" + ref}
 	name := ref
-	if l, ok := tasksyntax.ResolveList(ref, rq.TaskLists(sv.wk)); ok {
+	if l, ok := tasksyntax.ResolveList(ref, rq.TaskLists(sv.wk.Content)); ok {
 		c.list, c.params, name, c.place = &l, l.Params, sv.listLabel(l), "list:"+l.Ref // the name as the list has it, with its space
 		// Backlinks: the pages that embed the list, as a page's are.
-		if pages := rq.ListPages(sv.wk, l.Ref); len(pages) > 0 {
+		if pages := rq.ListPages(sv.wk.Content, l.Ref); len(pages) > 0 {
 			c.sections = []linkSection{{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(pages)}}
 			c.chip = macro("backlinks_chip", pageLinks(pages))
 		}
 		c.title, c.heading = "List: "+name, "List: "+name
-	} else if tasksyntax.IsInbox(ref, rq.TaskLists(sv.wk)) && rq.HasInbox(sv.wk) {
+	} else if tasksyntax.IsInbox(ref, rq.TaskLists(sv.wk.Content)) && rq.HasInbox(sv.wk.Content) {
 		c.params, name, c.place, c.title, c.heading = sv.inboxParams(rq.Who()), "Inbox", tasksyntax.InboxRef, "Inbox", "Inbox"
 		c.inbox = true
 	} else {
@@ -1263,7 +1263,7 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	if c.mine {
 		v.LeftOutLists = sv.leftOutLinks(rq)
 		if v.MineAssigns {
-			v.Given, v.GivenHref = tasklogic.GivenToOthers(rq.Who(), rq.OpenTasks(sv.wk)), tasklogic.GivenHref
+			v.Given, v.GivenHref = tasklogic.GivenToOthers(rq.Who(), rq.OpenTasks(sv.wk.Content)), tasklogic.GivenHref
 		}
 	}
 	if c.list != nil {
@@ -1395,7 +1395,7 @@ func (sv *Server) listFollowAndPin(rq *wiki.Req, v *tasksPageView, list *wiki.Li
 			v.Follow = 1
 		}
 	}
-	for i, p := range rq.PinnedLists(sv.wk) {
+	for i, p := range rq.PinnedLists(sv.wk.Content) {
 		if p.Ref == list.Ref {
 			v.Pin = map[bool]string{true: "first", false: "1"}[i == 0]
 		}
@@ -1406,7 +1406,7 @@ func (sv *Server) listFollowAndPin(rq *wiki.Req, v *tasksPageView, list *wiki.Li
 // them; and of a shared list's, with users, how many no one has: its backlog.
 func (sv *Server) listOpenCounts(rq *wiki.Req, v *tasksPageView, list *wiki.ListInfo) {
 	assigns := sv.wk.Settings().Users != nil && !list.Private()
-	for _, t := range rq.OpenTasks(sv.wk) {
+	for _, t := range rq.OpenTasks(sv.wk.Content) {
 		if t.List == list.Name && t.Owner == list.Owner {
 			v.OpenInList++
 			if assigns && (t.Assignee == "" || sv.wk.AssigneeGone(t)) {
@@ -1429,8 +1429,8 @@ func (sv *Server) listDeleteChoices(rq *wiki.Req, v *tasksPageView, list *wiki.L
 	}
 	// Where its tasks can go when it is deleted: the other lists the user
 	// writes, a private list's own kind first, then those of its own place.
-	for _, ref := range tasksyntax.SortedKeys(rq.TaskLists(sv.wk)) {
-		if o := rq.TaskLists(sv.wk)[ref]; o.Ref != list.Ref && (list.Private() || !o.Private()) && sv.wk.CanWriteList(rq.Who(), o) &&
+	for _, ref := range tasksyntax.SortedKeys(rq.TaskLists(sv.wk.Content)) {
+		if o := rq.TaskLists(sv.wk.Content)[ref]; o.Ref != list.Ref && (list.Private() || !o.Private()) && sv.wk.CanWriteList(rq.Who(), o) &&
 			!(v.DeleteToGeneral && o.Ref == general.Ref) {
 			v.MoveTo = append(v.MoveTo, o)
 		}
@@ -1447,7 +1447,7 @@ func (sv *Server) listDeleteChoices(rq *wiki.Req, v *tasksPageView, list *wiki.L
 func (sv *Server) listDeleteBack(rq *wiki.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
 	to, ok := "", list.Private() || !v.Users || v.DeleteToGeneral || len(v.MoveTo) == 0
 	if tasksyntax.CleanList(q.Get("delete_to")) != "" {
-		l, found := tasksyntax.ResolveList(q.Get("delete_to"), rq.TaskLists(sv.wk))
+		l, found := tasksyntax.ResolveList(q.Get("delete_to"), rq.TaskLists(sv.wk.Content))
 		to, ok = l.Ref, found && slices.ContainsFunc(v.MoveTo, func(o wiki.ListInfo) bool { return o.Ref == l.Ref })
 	}
 	if !ok {

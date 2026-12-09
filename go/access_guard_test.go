@@ -1743,9 +1743,11 @@ func declared(d ast.Decl) []declaration {
 	switch x := d.(type) {
 	case *ast.FuncDecl:
 		name := x.Name.Name
-		// A method of Wiki or of Access, its access layer (accessstruct.go),
-		// is a function that is handed its wiki: named as a function, so
-		// that a list's entry stays what it was when one becomes the other.
+		// A method of Wiki, of Content, its pages and tasks
+		// (contentstruct.go), or of Access, its access layer
+		// (accessstruct.go), is a function that is handed its wiki: named as
+		// a function, so that a list's entry stays what it was when one
+		// becomes another.
 		// A method of Server, the web's (server.go), or
 		// of Tools, the tools' (mcp.go), is named with its type as any other
 		// method: Server.page, Tools.readPage. So is a method of Store, the
@@ -1753,7 +1755,7 @@ func declared(d ast.Decl) []declaration {
 		// taskfiles.Store's methods with it, which this sees by the name of
 		// their type alone.
 		if r := ""; x.Recv != nil && len(x.Recv.List) == 1 {
-			if r = receiver(x.Recv.List[0].Type); r != "Wiki" && r != "Access" {
+			if r = receiver(x.Recv.List[0].Type); r != "Wiki" && r != "Content" && r != "Access" {
 				name = r + "." + name
 			}
 		}

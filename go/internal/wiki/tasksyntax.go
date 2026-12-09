@@ -19,11 +19,11 @@ import (
 // that the list moved to since, or one they only read now). The name
 // stays on the task: back among who writes there, it is theirs as before;
 // until then it counts as no one's.
-func (wk *Wiki) AssigneeGone(t *access.Task) bool { return wk.assigneeGoneIn(wk.Settings(), t) }
+func (cn *Content) AssigneeGone(t *access.Task) bool { return cn.assigneeGoneIn(cn.Settings(), t) }
 
 // assigneeGoneIn: AssigneeGone under the settings s.
-func (wk *Wiki) assigneeGoneIn(s *people.Settings, t *access.Task) bool {
-	return t.Assignee != "" && (!s.Assignable(t.Assignee) || !wk.WritesIn(s, wk.OwnerPlace(t.Owner), t.Assignee))
+func (cn *Content) assigneeGoneIn(s *people.Settings, t *access.Task) bool {
+	return t.Assignee != "" && (!s.Assignable(t.Assignee) || !cn.WritesIn(s, cn.OwnerPlace(t.Owner), t.Assignee))
 }
 
 // assigneeIs: t's assignee is what word names, for user: a user's name,
@@ -31,12 +31,12 @@ func (wk *Wiki) assigneeGoneIn(s *people.Settings, t *access.Task) bool {
 // tasks (TasksCore.assigneeIs). A private task has no assignee and is its
 // user's own, in their personal space or a private space of theirs (its
 // place is theirs: Own): it is "me" to them, and not "none".
-func (wk *Wiki) assigneeIs(t *access.Task, word string, user access.Asker) bool {
+func (cn *Content) assigneeIs(t *access.Task, word string, user access.Asker) bool {
 	switch word {
 	case "none":
-		return !t.Private() && (t.Assignee == "" || wk.AssigneeGone(t))
+		return !t.Private() && (t.Assignee == "" || cn.AssigneeGone(t))
 	case "me":
-		return user.Name != "" && (t.Assignee == user.Name || t.Private() && wk.Own(wk.OwnerPlace(t.Owner), user))
+		return user.Name != "" && (t.Assignee == user.Name || t.Private() && cn.Own(cn.OwnerPlace(t.Owner), user))
 	}
 	return t.Assignee == word
 }
@@ -44,15 +44,15 @@ func (wk *Wiki) assigneeIs(t *access.Task, word string, user access.Asker) bool 
 // AssigneeParamMatches: a task passes an embed's assignee= for user, read
 // as tag= is (TagParamMatches): `a|b` either's, else each word must hold,
 // `-a` not theirs. Without users every task passes.
-func (wk *Wiki) AssigneeParamMatches(t *access.Task, raw string, user access.Asker) bool {
+func (cn *Content) AssigneeParamMatches(t *access.Task, raw string, user access.Asker) bool {
 	raw = strings.ToLower(strings.TrimSpace(raw))
-	if raw == "" || wk.Settings().Users == nil {
+	if raw == "" || cn.Settings().Users == nil {
 		return true
 	}
 	word := func(x string) string { return strings.TrimPrefix(strings.TrimSpace(x), "@") }
 	if strings.Contains(raw, "|") {
 		for _, x := range strings.Split(raw, "|") {
-			if word(x) != "" && wk.assigneeIs(t, word(x), user) {
+			if word(x) != "" && cn.assigneeIs(t, word(x), user) {
 				return true
 			}
 		}
@@ -61,10 +61,10 @@ func (wk *Wiki) AssigneeParamMatches(t *access.Task, raw string, user access.Ask
 	for _, x := range strings.Split(raw, ",") {
 		x = strings.TrimSpace(x)
 		if strings.HasPrefix(x, "-") {
-			if wk.assigneeIs(t, word(x[1:]), user) {
+			if cn.assigneeIs(t, word(x[1:]), user) {
 				return false
 			}
-		} else if word(x) != "" && !wk.assigneeIs(t, word(x), user) {
+		} else if word(x) != "" && !cn.assigneeIs(t, word(x), user) {
 			return false
 		}
 	}
@@ -74,7 +74,7 @@ func (wk *Wiki) AssigneeParamMatches(t *access.Task, raw string, user access.Ask
 // ParseDateWord: a date as quick-add reads one (TasksCore.parseDateWord),
 // YYYY-MM-DD, "" when it isn't one: today · tomorrow/tmrw · mon…sun (the
 // next one, never today) · +3 / +3d / +2w · 2026-10-03.
-func (wk *Wiki) ParseDateWord(word string, today time.Time) string {
+func (cn *Content) ParseDateWord(word string, today time.Time) string {
 	w := strings.ToLower(strings.TrimSpace(word))
 	switch w {
 	case "today":
@@ -90,7 +90,7 @@ func (wk *Wiki) ParseDateWord(word string, today time.Time) string {
 		return tasksyntax.IsoDay(today.AddDate(0, 0, n))
 	}
 	if tasksyntax.IsoDateRE.MatchString(w) {
-		if d, ok := wk.parseDay(w); ok {
+		if d, ok := cn.parseDay(w); ok {
 			return tasksyntax.IsoDay(d)
 		}
 		return ""
@@ -107,15 +107,15 @@ func (wk *Wiki) ParseDateWord(word string, today time.Time) string {
 }
 
 // parseDay reads YYYY-MM-DD (ASCII digits, a real day).
-func (wk *Wiki) parseDay(s string) (time.Time, bool) {
-	t, err := time.ParseInLocation("2006-01-02", s, wk.Zone())
+func (cn *Content) parseDay(s string) (time.Time, bool) {
+	t, err := time.ParseInLocation("2006-01-02", s, cn.Zone())
 	return t, err == nil
 }
 
 // Today is the wiki's date (zone).
-func (wk *Wiki) Today() time.Time {
-	n := wk.Now().In(wk.Zone())
-	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, wk.Zone())
+func (cn *Content) Today() time.Time {
+	n := cn.Now().In(cn.Zone())
+	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, cn.Zone())
 }
 
 // taskFilter: what the task list's filter field says (TasksCore.parseFilter
@@ -137,8 +137,8 @@ type taskFilter struct {
 // one that names no list matches nothing; list:inbox the tasks in no list), !high and !low,
 // is:updated, is:following, with users @name and from:name (and their -),
 // the rest text.
-func (wk *Wiki) ParseTaskFilter(q string, home access.Owner) taskFilter {
-	users := wk.Settings().Users != nil
+func (cn *Content) ParseTaskFilter(q string, home access.Owner) taskFilter {
+	users := cn.Settings().Users != nil
 	var f taskFilter
 	var text []string
 	parts := func(w, sigil string) []string {
@@ -218,14 +218,14 @@ func (wk *Wiki) ParseTaskFilter(q string, home access.Owner) taskFilter {
 
 // Matches: the task passes the filter, for user (TasksCore.matchesFilter).
 // t is only read.
-func (f taskFilter) Matches(wk *Wiki, t *access.Task, user access.Asker) bool {
+func (f taskFilter) Matches(cn *Content, t *access.Task, user access.Asker) bool {
 	if f.importance != "" && t.Importance != f.importance {
 		return false
 	}
-	if f.updated && wk.NewsFor(t, user).Kind == "" {
+	if f.updated && cn.NewsFor(t, user).Kind == "" {
 		return false
 	}
-	if f.following && !wk.FollowedBy(t, user.Name) && wk.ListSince(t, user.Name) == "" {
+	if f.following && !cn.FollowedBy(t, user.Name) && cn.ListSince(t, user.Name) == "" {
 		return false
 	}
 	if f.text != "" && !strings.Contains(strings.ToLower(t.Title), f.text) && !strings.Contains(strings.ToLower(t.Description), f.text) {
@@ -238,7 +238,7 @@ func (f taskFilter) Matches(wk *Wiki, t *access.Task, user access.Asker) bool {
 		}
 	}
 	any := func(group []string, is func(string) bool) bool { return slices.ContainsFunc(group, is) }
-	assignee := func(w string) bool { return wk.assigneeIs(t, w, user) }
+	assignee := func(w string) bool { return cn.assigneeIs(t, w, user) }
 	if any(f.excludeAssignees, assignee) {
 		return false
 	}

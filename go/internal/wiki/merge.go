@@ -35,21 +35,21 @@ import (
 // it, and not in user's commit. One person's own drafts stay uncommitted
 // (no commit per pause in typing). Without users there is one author. A
 // commit that fails stops the write, as keepPending's does.
-func (wk *Wiki) commitOthersDraft(user access.Asker, slug, path string) error {
-	if wk.Settings().Users == nil {
+func (cn *Content) commitOthersDraft(user access.Asker, slug, path string) error {
+	if cn.Settings().Users == nil {
 		return nil
 	}
-	author := wk.DraftAuthor(path)
-	rel, ok := wk.WikiRel(path)
+	author := cn.DraftAuthor(path)
+	rel, ok := cn.WikiRel(path)
 	if author == "" || author == user.Name || !ok {
 		return nil
 	}
-	if files, err := wk.GitUncommitted(rel); err != nil || len(files) == 0 {
+	if files, err := cn.GitUncommitted(rel); err != nil || len(files) == 0 {
 		return pendingUnknown(err)
 	}
-	if err := wk.GitCommit(author, commitwords.PageSaved.Say(slug), path); err != nil {
-		if !wk.CanSeePath(user, rel) {
-			return wk.unseenNotCommitted(err)
+	if err := cn.GitCommit(author, commitwords.PageSaved.Say(slug), path); err != nil {
+		if !cn.CanSeePath(user, rel) {
+			return cn.unseenNotCommitted(err)
 		}
 		return pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s's draft of %s couldn't be committed first", author, slug), err)
 	}
@@ -61,16 +61,16 @@ func (wk *Wiki) commitOthersDraft(user access.Asker, slug, path string) error {
 // first (commitOthersDraft, CommitOthersDrafts): that nothing was
 // changed, not whose it is nor where (git's error, which names the file,
 // is for the log alone).
-func (wk *Wiki) unseenNotCommitted(err error) error {
+func (cn *Content) unseenNotCommitted(err error) error {
 	oplog.Logf("committing another's uncommitted text first: %v", err)
 	return pagefiles.WriteFailed("nothing was changed: what another user left uncommitted on a page whose links it would re-point couldn't be committed first", errors.New("see Zonewiki's log"))
 }
 
 // othersDrafts: the files (from the wiki's folder, sorted) of the drafts
 // Zonewiki knows of other users than user, those the function in takes.
-func (wk *Wiki) othersDrafts(user access.Asker, in func(rel string) bool) []string {
+func (cn *Content) othersDrafts(user access.Asker, in func(rel string) bool) []string {
 	var rels []string
-	for rel, author := range wk.Drafts() {
+	for rel, author := range cn.Drafts() {
 		if author != user.Name && in(rel) {
 			rels = append(rels, rel)
 		}
@@ -86,15 +86,15 @@ func (wk *Wiki) othersDrafts(user access.Asker, in func(rel string) bool) []stri
 // write is left as it is (writtenBy), in a place it writes in too:
 // committing it would be a write where its writer may not write, or of
 // what isn't the write's.
-func (wk *Wiki) CommitOthersDrafts(user access.Asker, in func(rel string) bool) error {
-	if wk.Settings().Users == nil {
+func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) bool) error {
+	if cn.Settings().Users == nil {
 		return nil
 	}
 	if in == nil {
 		in = func(string) bool { return true }
 	}
-	for _, rel := range wk.othersDrafts(user, in) {
-		if err := wk.commitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); err != nil {
+	for _, rel := range cn.othersDrafts(user, in) {
+		if err := cn.commitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err != nil {
 			return err
 		}
 	}
@@ -105,7 +105,7 @@ func (wk *Wiki) CommitOthersDrafts(user access.Asker, in func(rel string) bool) 
 	// the group would commit there is committed first, as Zonewiki's (one commit
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
-	files, err := wk.GitUncommitted(place.SpacesFolder())
+	files, err := cn.GitUncommitted(place.SpacesFolder())
 	if err != nil {
 		return pendingUnknown(err)
 	}
@@ -113,11 +113,11 @@ func (wk *Wiki) CommitOthersDrafts(user access.Asker, in func(rel string) bool) 
 		if !in(f.Filepath) {
 			continue
 		}
-		p := wk.PlaceOf(f.Filepath)
+		p := cn.PlaceOf(f.Filepath)
 		if owner := p.Author(); owner != "" && owner != user.Name {
 			byOwner[owner] = append(byOwner[owner], f.Filepath)
 		}
-		if p.ForMembers() && !wk.Sees(p, user) {
+		if p.ForMembers() && !cn.Sees(p, user) {
 			byGroup[p.Folder()] = append(byGroup[p.Folder()], f.Filepath)
 		}
 	}
@@ -129,10 +129,10 @@ func (wk *Wiki) CommitOthersDrafts(user access.Asker, in func(rel string) bool) 
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {
-			paths[i] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(fp))
+			paths[i] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if err := wk.GitCommit("", msg, paths...); err != nil {
-			return wk.unseenNotCommitted(err)
+		if err := cn.GitCommit("", msg, paths...); err != nil {
+			return cn.unseenNotCommitted(err)
 		}
 	}
 	for _, owner := range tasksyntax.SortedKeys(byOwner) {
@@ -143,11 +143,11 @@ func (wk *Wiki) CommitOthersDrafts(user access.Asker, in func(rel string) bool) 
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {
-			paths[i] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(fp))
+			paths[i] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if err := wk.GitCommit(owner, msg, paths...); err != nil {
-			if !wk.CanSeePath(user, files[0]) {
-				return wk.unseenNotCommitted(err)
+		if err := cn.GitCommit(owner, msg, paths...); err != nil {
+			if !cn.CanSeePath(user, files[0]) {
+				return cn.unseenNotCommitted(err)
 			}
 			return pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s's changes in their private folder couldn't be committed first", owner), err)
 		}
@@ -159,19 +159,19 @@ func (wk *Wiki) CommitOthersDrafts(user access.Asker, in func(rel string) bool) 
 // before Zonewiki exits idle: who wrote an uncommitted text is only in memory,
 // and the next Zonewiki would commit it in the name of whoever writes next. A
 // commit that fails is said and stops nothing: the text is in its file.
-func (wk *Wiki) CommitDrafts() {
-	if wk.Settings().Users == nil {
+func (cn *Content) CommitDrafts() {
+	if cn.Settings().Users == nil {
 		return
 	}
-	wk.PagesMu.Lock()
-	defer wk.PagesMu.Unlock()
-	authors := wk.Drafts()
+	cn.PagesMu.Lock()
+	defer cn.PagesMu.Unlock()
+	authors := cn.Drafts()
 	for _, rel := range tasksyntax.SortedKeys(authors) {
-		path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-		if !wk.IsUncommitted(path) {
+		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+		if !cn.IsUncommitted(path) {
 			continue
 		}
-		if err := wk.GitCommit(authors[rel], history.CommitMessage(rel), path); err != nil {
+		if err := cn.GitCommit(authors[rel], history.CommitMessage(rel), path); err != nil {
 			oplog.Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
 		}
 	}
@@ -179,8 +179,8 @@ func (wk *Wiki) CommitDrafts() {
 
 // CommitAuthorOf: whom a commit of path's uncommitted text names: who
 // wrote it if Zonewiki knows, else fallback.
-func (wk *Wiki) CommitAuthorOf(path, fallback string) string {
-	if author := wk.DraftAuthor(path); author != "" && wk.Settings().Users != nil {
+func (cn *Content) CommitAuthorOf(path, fallback string) string {
+	if author := cn.DraftAuthor(path); author != "" && cn.Settings().Users != nil {
 		return author
 	}
 	return fallback
@@ -236,19 +236,19 @@ func (l *BaseList) get(hash string) (string, bool) {
 
 // KeepBase: a text a save wrote; KeepGivenBase: one handed to an editor
 // or an assistant. Both return its hash.
-func (wk *Wiki) KeepBase(text string) string { return wk.writtenBases.keep(text) }
+func (cn *Content) KeepBase(text string) string { return cn.writtenBases.keep(text) }
 
 // KeepGivenBase: KeepBase for a text handed out to be changed (the editor's,
 // read_page's), so that a save made from it is merged with what was saved
 // since (BaseText).
-func (wk *Wiki) KeepGivenBase(text string) string { return wk.givenBases.keep(text) }
+func (cn *Content) KeepGivenBase(text string) string { return cn.givenBases.keep(text) }
 
 // BaseText: the text behind hash, if Zonewiki still has it.
-func (wk *Wiki) BaseText(hash string) (string, bool) {
-	if text, ok := wk.givenBases.get(hash); ok {
+func (cn *Content) BaseText(hash string) (string, bool) {
+	if text, ok := cn.givenBases.get(hash); ok {
 		return text, true
 	}
-	return wk.writtenBases.get(hash)
+	return cn.writtenBases.get(hash)
 }
 
 var errNoMerge = errors.New("no merge without git")
@@ -258,11 +258,11 @@ var errNoMerge = errors.New("no merge without git")
 // git is there anyway. clean: no line changed on both sides; otherwise
 // merged has git's conflict markers, mine labelled yours, theirs
 // theirName. Without git: errNoMerge.
-func (wk *Wiki) MergeText(base, theirs, mine, theirName string) (merged string, clean bool, err error) {
-	if !wk.Cfg.GitEnabled {
+func (cn *Content) MergeText(base, theirs, mine, theirName string) (merged string, clean bool, err error) {
+	if !cn.Cfg.GitEnabled {
 		return "", false, errNoMerge
 	}
-	dir := wk.StatePath("tmp")
+	dir := cn.StatePath("tmp")
 	if err := os.MkdirAll(dir, 0o777); err != nil {
 		return "", false, err
 	}
@@ -286,7 +286,7 @@ func (wk *Wiki) MergeText(base, theirs, mine, theirName string) (merged string, 
 			return "", false, err
 		}
 	}
-	r := wk.RunGit("merge-file", "-p", "-L", "yours", "-L", "base", "-L", theirName, "--", files[0], files[1], files[2])
+	r := cn.RunGit("merge-file", "-p", "-L", "yours", "-L", "base", "-L", theirName, "--", files[0], files[1], files[2])
 	// The exit code is the number of conflicts, whose markers the text then
 	// has; anything else (255, a timeout, a git that didn't start) an error.
 	if r.Code != 0 && (r.Code > 127 || !strings.Contains(r.Stdout, "<<<<<<< ")) {
@@ -330,11 +330,11 @@ type MergeOutcome struct {
 // starts with. ok false when there is no merge to make: the file gone, the
 // base no longer kept (an old tab, a restart), no git, or (clean) the
 // section's heading not there exactly once.
-func (wk *Wiki) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, ok bool) {
+func (cn *Content) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, ok bool) {
 	if s.Current == nil || s.FileHash == "" {
 		return m, false
 	}
-	base, kept := wk.BaseText(s.FileHash)
+	base, kept := cn.BaseText(s.FileHash)
 	if !kept {
 		return m, false
 	}
@@ -345,13 +345,13 @@ func (wk *Wiki) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, ok 
 			return m, false
 		}
 	}
-	m.By = wk.OtherAuthor(s.Path, user.Name)
+	m.By = cn.OtherAuthor(s.Path, user.Name)
 	label := m.By
 	if label == "" {
 		label = "theirs"
 	}
 	var err error
-	if m.Content, m.Clean, err = wk.MergeText(base, *s.Current, mine, label); err != nil {
+	if m.Content, m.Clean, err = cn.MergeText(base, *s.Current, mine, label); err != nil {
 		return m, false
 	}
 	if s.Section && m.Clean {
@@ -360,19 +360,19 @@ func (wk *Wiki) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, ok 
 		}
 	}
 	if m.Clean {
-		m.SentHash = wk.KeepBase(mine)
+		m.SentHash = cn.KeepBase(mine)
 	}
 	return m, true
 }
 
 // OtherAuthor: who other than user changed path last, as far as Zonewiki
 // knows: the draft's author, else the last commit's ("": none, or Zonewiki).
-func (wk *Wiki) OtherAuthor(path, user string) string {
+func (cn *Content) OtherAuthor(path, user string) string {
 	// A public wiki's visitor learns no user's name ("theirs" in a merge).
-	if wk.Settings().Users == nil || user == store.Visitor {
+	if cn.Settings().Users == nil || user == store.Visitor {
 		return ""
 	}
-	if a := wk.DraftAuthor(path); a != "" {
+	if a := cn.DraftAuthor(path); a != "" {
 		if a == user {
 			return ""
 		}
@@ -381,7 +381,7 @@ func (wk *Wiki) OtherAuthor(path, user string) string {
 		}
 		return a
 	}
-	log, err := wk.GitLog(path, 1)
+	log, err := cn.GitLog(path, 1)
 	if err != nil {
 		oplog.Logf("who changed %s last: %v", path, err) // not known: no name
 	}
@@ -407,29 +407,29 @@ const leftDraftDays = 30
 
 // LeftDraftsDir: the folder of the drafts users left (one folder a user,
 // a file a page), in Zonewiki's state folder.
-func (wk *Wiki) LeftDraftsDir() string { return wk.StatePath("drafts") }
+func (cn *Content) LeftDraftsDir() string { return cn.StatePath("drafts") }
 
 // leftDraftPath: the file of user's draft of the page at path.
-func (wk *Wiki) leftDraftPath(user, path string) string {
+func (cn *Content) leftDraftPath(user, path string) string {
 	if user == "" {
 		user = "_"
 	}
-	rel, _ := wk.WikiRel(path)
-	return filepath.Join(wk.LeftDraftsDir(), user, filepath.FromSlash(strings.TrimSuffix(rel, ".md")+".json"))
+	rel, _ := cn.WikiRel(path)
+	return filepath.Join(cn.LeftDraftsDir(), user, filepath.FromSlash(strings.TrimSuffix(rel, ".md")+".json"))
 }
 
 // LeaveDraft keeps content, user's unsaved text of the page at path, made
 // from the text base, as their draft left behind, which their next edit of
 // the page offers (DraftLeft). Not a visitor's. A draft that can't be
 // written is lost, and the log says so.
-func (wk *Wiki) LeaveDraft(user, path, content, base string) {
+func (cn *Content) LeaveDraft(user, path, content, base string) {
 	if user == store.Visitor {
 		// Every visitor of a public wiki is the same one: a draft kept for
 		// "them" would be shown to the next, and anyone could fill Zonewiki's
 		// folder with them (it isn't counted by storage-max).
 		return
 	}
-	p := wk.leftDraftPath(user, path)
+	p := cn.leftDraftPath(user, path)
 	b, _ := json.Marshal(leftDraft{Content: content, Base: base, At: time.Now()})
 	err := os.MkdirAll(filepath.Dir(p), 0o700)
 	if err == nil {
@@ -442,11 +442,11 @@ func (wk *Wiki) LeaveDraft(user, path, content, base string) {
 
 // DraftLeft: user's draft of the page at path, if there is one (and not
 // too old: then it goes).
-func (wk *Wiki) DraftLeft(user, path string) (*leftDraft, bool) {
+func (cn *Content) DraftLeft(user, path string) (*leftDraft, bool) {
 	if user == store.Visitor {
 		return nil, false // none are kept (LeaveDraft)
 	}
-	p := wk.leftDraftPath(user, path)
+	p := cn.leftDraftPath(user, path)
 	b, err := os.ReadFile(p)
 	if err != nil {
 		return nil, false
@@ -460,11 +460,11 @@ func (wk *Wiki) DraftLeft(user, path string) (*leftDraft, bool) {
 }
 
 // DropDraft: user saved the page at path; a draft they left is done.
-func (wk *Wiki) DropDraft(user, path string) { os.Remove(wk.leftDraftPath(user, path)) }
+func (cn *Content) DropDraft(user, path string) { os.Remove(cn.leftDraftPath(user, path)) }
 
 // CleanLeftDrafts takes out the drafts older than leftDraftDays (at start).
-func (wk *Wiki) CleanLeftDrafts() {
-	_ = filepath.WalkDir(wk.LeftDraftsDir(), func(p string, d os.DirEntry, err error) error {
+func (cn *Content) CleanLeftDrafts() {
+	_ = filepath.WalkDir(cn.LeftDraftsDir(), func(p string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > leftDraftDays*24*time.Hour {
 				os.Remove(p)

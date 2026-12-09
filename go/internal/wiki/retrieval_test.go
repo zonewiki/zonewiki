@@ -422,7 +422,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 		t.Errorf("tokens %v", d.IndexTokens(wk))
 	}
 	var tulips *wiki.SearchDoc
-	for _, chunks := range wiki.PerPage(wk, &wk.ChunkDocCache, (*wiki.Req)(nil).PageStats(wk), wk.PageChunks, "", nil) {
+	for _, chunks := range wiki.PerPage(wk, &wk.ChunkDocCache, (*wiki.Req)(nil).PageStats(wk.Content), wk.PageChunks, "", nil) {
 		for _, c := range chunks {
 			if c.Heading(wk) == "Tulips" {
 				tulips = c

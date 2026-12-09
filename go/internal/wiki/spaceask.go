@@ -71,7 +71,7 @@ func (wk *Wiki) listedToBoth(user access.Asker, name string) bool {
 // askStands: a, at an owner's, stops a second ask of the space sp: made
 // within a day under the member list sp has now.
 func (wk *Wiki) askStands(a SpaceAsk, sp Space) bool {
-	return a.Fresh(wk) && a.Members == membersMark(sp)
+	return a.Fresh(wk.Content) && a.Members == membersMark(sp)
 }
 
 // asked: asker asked to join sp, of place p, under s: one of its owners
@@ -92,7 +92,7 @@ func (wk *Wiki) asksToday(s *Settings, asker string) int {
 		p, ok := managedPlace(name)
 		if ok && slices.ContainsFunc(wk.PlacePeople(s, p).Owners(), func(owner string) bool {
 			a, ok := wk.AskIn(owner, askKey(name, asker))
-			return ok && a.Fresh(wk)
+			return ok && a.Fresh(wk.Content)
 		}) {
 			n++
 		}
@@ -178,7 +178,7 @@ func (wk *Wiki) AsksFor(user access.Asker) []ShownAsk {
 	var out []ShownAsk
 	for key, a := range wk.WatchesOf(user.Name).Asks {
 		space, asker, _ := strings.Cut(key, "/")
-		if a.Read || !a.Fresh(wk) || !wk.ownsListed(user.Name, space, asker) {
+		if a.Read || !a.Fresh(wk.Content) || !wk.ownsListed(user.Name, space, asker) {
 			continue
 		}
 		sp, _ := wk.Space(space)
