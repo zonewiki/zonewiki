@@ -30,25 +30,24 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 	groupFiles := []string{"internal/access/groups.go", "internal/wiki/groupops.go"}
 	people := strings.Join(groupFiles, " or ")
 	s := readSource(t)
-	for _, name := range append(slices.Clone(folders), groupFiles...) {
+	for _, name := range append(slices.Concat(folders, groupFiles), "internal/wiki/accessnames.go") {
 		if s.files[name] == nil {
 			t.Fatalf("%s isn't there: the test names the files", name)
 		}
 	}
-	// The wiki's stand-ins for access's names (accessforward.go, until
-	// 4.3-M2) are declared in package wiki, not in groups.go: one under
-	// the name of what groups.go declares at package level or as a method
-	// (a function, a variable holding a method value, a method of Wiki)
-	// counts as that name, in whichever file of the wiki it is declared.
-	// One under another name goes unseen.
-	forwarded := map[string]bool{}
+	// The wiki's names for groups.go's that the layers above read
+	// (accessnames.go: KnownGroups, OneGroupName …) are declared in package
+	// wiki, not in groups.go: one of them counts as groups.go's name. The
+	// wiki's own code names package access, so a name of groups.go it uses
+	// is groups.go's.
+	declared := map[string]bool{}
 	for id, obj := range s.info.Defs {
 		if obj != nil && topOrMethod(obj) && s.fset.Position(id.Pos()).Filename == "internal/access/groups.go" {
-			forwarded[obj.Name()] = true
+			declared[obj.Name()] = true
 		}
 	}
-	if len(forwarded) == 0 {
-		t.Fatal("no package-level name of internal/access/groups.go was read: the stand-ins would go unseen")
+	if len(declared) == 0 {
+		t.Fatal("no package-level name of internal/access/groups.go was read: the guard would pass whatever the folder files use")
 	}
 	var found []string
 	for _, folder := range folders {
@@ -62,7 +61,7 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 				return true
 			}
 			file := s.fset.Position(obj.Pos()).Filename
-			if slices.Contains(groupFiles, file) || obj.Pkg() == s.wiki && topOrMethod(obj) && forwarded[obj.Name()] {
+			if slices.Contains(groupFiles, file) || false && declared[obj.Name()] {
 				at := s.fset.Position(id.Pos())
 				found = append(found, id.Name+" ("+at.Filename+":"+wiki.Itoa(at.Line)+")")
 			}

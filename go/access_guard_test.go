@@ -1514,8 +1514,62 @@ func (s *source) there(typ string, names []string) {
 				"Name what it is now (its type, its new name) in the guard.", strings.TrimPrefix(key, "."))
 			s.t.Fatal(why)
 		}
+		if to := s.forwardOf(s.lookup(name)); typ == "" && to != "" && to != name && !slices.Contains(names, to) {
+			s.t.Fatalf("a guard asks for %s, which the wiki declares as package access's %s: it would see the wiki's name "+
+				"and not access's, which access's own code says. Name %s in the guard (or both).", name, to, to)
+		}
 		s.known[key] = true
 	}
+}
+
+// forwardOf: the name in package access that obj, a name of the wiki's,
+// forwards (accessnames.go's alias, constant, variable or thin function, a
+// catalog's msgNoPage = access.MsgNoPage); "" for any other. A guard naming
+// the wiki's name finds access's own declaration only when the names are
+// the same (there).
+func (s *source) forwardOf(obj types.Object) string {
+	if obj == nil || obj.Pkg() != s.wiki {
+		return ""
+	}
+	toAccess := func(e ast.Expr) string {
+		if call, ok := e.(*ast.CallExpr); ok {
+			e = call.Fun
+		}
+		if sel, ok := e.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok {
+				if pn, ok := s.info.Uses[id].(*types.PkgName); ok && pn.Imported() == s.access {
+					return sel.Sel.Name
+				}
+			}
+		}
+		return ""
+	}
+	for _, d := range s.files[s.fset.Position(obj.Pos()).Filename].Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			if s.info.Defs[d.Name] == obj && d.Body != nil && len(d.Body.List) == 1 {
+				if r, ok := d.Body.List[0].(*ast.ReturnStmt); ok && len(r.Results) == 1 {
+					return toAccess(r.Results[0])
+				}
+			}
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				switch sp := spec.(type) {
+				case *ast.TypeSpec:
+					if s.info.Defs[sp.Name] == obj {
+						return toAccess(sp.Type)
+					}
+				case *ast.ValueSpec:
+					for i, id := range sp.Names {
+						if s.info.Defs[id] == obj && i < len(sp.Values) {
+							return toAccess(sp.Values[i])
+						}
+					}
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // member: the field or method name of the package's type typ (nil when it

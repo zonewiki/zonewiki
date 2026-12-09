@@ -113,8 +113,10 @@ var wholeTexts = map[string]string{
 // as many values as its text has verbs, each of the verb's kind (%d an
 // integer; %s and %q a string, an error or a Stringer); a text has no other
 // verb, isn't empty, isn't "%s" alone but for wholeTexts, is used, and is
-// no other key's text; no said is written as a composite literal outside
-// internal/said.
+// no other key's text; a key forwarded under the wiki's name (MsgReadOnly =
+// access.MsgReadOnly) is no text of its own, and an exported one is named
+// wiki.X by the web, the tools or main (namedWikiXAbove); no said is
+// written as a composite literal outside internal/said.
 func TestMessagesAreTheCatalogs(t *testing.T) {
 	s, _ := readTypedSource(t)
 	tn, ok := s.lookup("message").(*types.TypeName)
@@ -160,6 +162,7 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 	for _, obj := range s.info.Uses {
 		used[obj] = true
 	}
+	above := namedWikiXAbove(t) // an exported forward is the wiki's name of the key for the web, the tools and main
 	byText := map[string][]string{}
 	for key := range keys {
 		if to, ok := forwards[key]; ok {
@@ -192,6 +195,10 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 		case bad != "":
 			t.Errorf("%s: %s has %s, a verb a text doesn't use. A text has %%s (a string, an error or a Stringer), "+
 				"%%q (a string, quoted), %%d (an integer) and %%%% (a percent sign), nothing else.", s.fset.Position(key.Pos()), key.Name(), bad)
+		case forwards[key] != nil && key.Exported() && !above[key.Name()]:
+			t.Errorf("%s: %s forwards %s for the layers above, and no file of the web, the tools or main names wiki.%s: "+
+				"take it out; the wiki's own code names the key where it is (%s.%s).",
+				s.fset.Position(key.Pos()), key.Name(), forwards[key].Name(), key.Name(), forwards[key].Pkg().Name(), forwards[key].Name())
 		case !used[key] && !(forwards[key] != nil && key.Exported()):
 			t.Errorf("%s: %s is used nowhere: take it out.", s.fset.Position(key.Pos()), key.Name())
 		}
