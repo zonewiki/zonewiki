@@ -149,9 +149,10 @@ type taskFilesPastKept struct {
 // nothing there then. Read from .zone/ (MixedPastFile), or made from the
 // history (mixedPastOfGit) and kept there, once: what is made later, from
 // a longer history, would close the main space's own past too. A file
-// that can't be read, or one an earlier Zonewiki kept without the commit,
-// is made again (it closes more, never less); one that can't be written is
-// said, and what was made is kept for as long as Zonewiki runs. known
+// that can't be read, or one an earlier Zonewiki kept without the commit
+// (or with none where the history has one: keptMixedPast), is made again
+// (it closes more, never less); one that can't be written is said, and
+// what was made is kept for as long as Zonewiki runs. known
 // false while git hasn't answered whole (it failed, ran out of time, isn't
 // there, or the kept commit is no commit of the history any more): nothing
 // is kept then, and git is asked again after MixedPastRetry.
@@ -169,17 +170,16 @@ func (ac *Access) MixedPast() (past TaskFilesPast, known bool) {
 	if !m.TriedAt.IsZero() && time.Since(m.TriedAt) < MixedPastRetry {
 		return past, false
 	}
-	var kept taskFilesPastKept
-	raw, err := os.ReadFile(path)
-	if err == nil && json.Unmarshal(raw, &kept) == nil && kept.UpTo != nil && kept.IDs != nil {
-		past = TaskFilesPast{upTo: *kept.UpTo, ids: setOf(kept.IDs), commits: setOf(kept.Commits)}
+	var err error
+	var read bool
+	if past, read = ac.keptMixedPast(path); read {
 		if past.upTo != "" {
 			if _, there := ac.Parents(past.upTo); !there {
 				err = errors.New("its commit " + past.upTo + " isn't there")
 			}
 		}
 	} else if past, err = ac.mixedPastOfGit(); err == nil {
-		kept = taskFilesPastKept{&past.upTo, tasksyntax.SortedKeys(past.ids), tasksyntax.SortedKeys(past.commits)}
+		kept := taskFilesPastKept{&past.upTo, tasksyntax.SortedKeys(past.ids), tasksyntax.SortedKeys(past.commits)}
 		b, _ := json.Marshal(kept)
 		if err := atomicfile.WriteDurable(path, string(b)+"\n", 0o600); err != nil {
 			oplog.Logf("%s can't be written (%v): the past of %d tasks' files in %s/ stays closed while Zonewiki runs, and is read again next time",
@@ -195,6 +195,25 @@ func (ac *Access) MixedPast() (past TaskFilesPast, known bool) {
 	}
 	m.Past = &past
 	return past, true
+}
+
+// keptMixedPast: the past MixedPastFile keeps at path; false where it
+// can't be read, was kept without the commit, or names none (a history
+// without a commit) while Head says the history has one, or can't say:
+// an older Zonewiki kept none where git hadn't answered whole, and that
+// past is made again (it closes more, never less).
+func (ac *Access) keptMixedPast(path string) (TaskFilesPast, bool) {
+	var kept taskFilesPastKept
+	raw, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(raw, &kept) != nil || kept.UpTo == nil || kept.IDs == nil {
+		return TaskFilesPast{}, false
+	}
+	if *kept.UpTo == "" {
+		if head, ok := ac.Head(); !ok || head != "" {
+			return TaskFilesPast{}, false
+		}
+	}
+	return TaskFilesPast{upTo: *kept.UpTo, ids: setOf(kept.IDs), commits: setOf(kept.Commits)}, true
 }
 
 // setOf: the strings as a set.

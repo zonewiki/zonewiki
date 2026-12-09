@@ -420,3 +420,30 @@ func TestAGitFolderThatCantBeReadIsNoEmptyPast(t *testing.T) {
 		t.Error("a .git that can't be read is read as no repository")
 	}
 }
+
+// A kept past that names no commit, while the history has one (kept so
+// by an older Zonewiki where git didn't answer whole), isn't trusted: the
+// past is made again from the history, and alice's private task's file
+// from before the upgrade stays closed to bob.
+func TestAKeptPastWithoutACommitInAHistoryWithOneIsMadeAgain(t *testing.T) {
+	t.Parallel()
+	wk := oldLayoutWiki(t)
+	rel := "_tasks/files/t-alice/_assets/scan.png" // alice's private task's file, from before the upgrade
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	added := gitOut(wk, "log", "--diff-filter=A", "--format=%H", "--", rel)
+	if added == "" {
+		t.Fatal("no commit adds " + rel)
+	}
+	if err := os.WriteFile(wk.StatePath(mixedPastFile), []byte(`{"upto":"","ids":[],"commits":[]}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.MixedTaskPast.Past, wk.MixedTaskPast.TriedAt = nil, time.Time{} // the next start
+	if wk.CanSeeInHistoryAt(AsUser("bob"), rel, added) {
+		t.Errorf("bob reads alice's private task's file %s as committed before the upgrade", rel)
+	}
+	if raw, _ := os.ReadFile(wk.StatePath(mixedPastFile)); !strings.Contains(string(raw), `"t-alice"`) {
+		t.Errorf("the past isn't made again: %s", raw)
+	}
+}
