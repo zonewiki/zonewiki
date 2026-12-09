@@ -67,6 +67,7 @@ var wikiLayerOf = map[string]string{
 	// tasks
 	"listfollow.go":    "tasks",
 	"listrename.go":    "tasks",
+	"movequestions.go": "tasks",
 	"taskaddress.go":   "tasks",
 	"taskalias.go":     "tasks",
 	"taskby.go":        "tasks",
@@ -162,7 +163,6 @@ var wikiUpward = []string{
 	"pages -> news: Wiki.MayWatch",
 	"pages -> news: Wiki.WatchesMoved",
 	"pages -> news: Wiki.WatchesOf",
-	"pages -> spaces: Wiki.checkReaders",
 	"spaces -> start: Wiki.usersCame",
 	"spaces -> start: errUsersAtStart",
 	"tasks -> news: Watched",
@@ -185,12 +185,6 @@ var wikiUpward = []string{
 	"tasks -> search: SearchDoc",
 	"tasks -> search: SearchDoc.WholeTask",
 	"tasks -> search: Wiki.TaskSearchDocs",
-	"tasks -> spaces: ConfirmValue",
-	"tasks -> spaces: QuestionDigest",
-	"tasks -> spaces: Wiki.leavesAsked",
-	"tasks -> spaces: Wiki.listMoveQuestion",
-	"tasks -> spaces: Wiki.listTasksQuestion",
-	"tasks -> spaces: Wiki.taskMoveAsked",
 }
 
 // TestTheWikisLayersPointDown: every file of go/internal/wiki is in
