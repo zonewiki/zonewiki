@@ -170,7 +170,7 @@ func (wk *Wiki) ManualFind(query string, limit int) []manualDoc {
 			for _, s := range semantic.ChunkSections(text, manualChunkChars) {
 				docs = append(docs, manualDoc{t.Name, title, s.Heading, s.Body})
 				tokens = append(tokens, append(textsearch.Tokenize(s.Heading+"\n"+s.Body),
-					repeatTokens(t.Name+" "+title+" "+s.Heading, textsearch.TitleWeight)...))
+					textsearch.RepeatTokens(t.Name+" "+title+" "+s.Heading, textsearch.TitleWeight)...))
 			}
 		}
 		manualIndex.key, manualIndex.docs, manualIndex.ix = key.String(), docs, textsearch.NewIndex(tokens)

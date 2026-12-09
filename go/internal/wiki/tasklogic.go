@@ -331,6 +331,23 @@ func (wk *Wiki) mentionsOf(text string) []string {
 	return namesIn(text, s.Assignable)
 }
 
+// namesIn: the users text names with @name, each once, in the text's
+// order: those ok says yes to, not in code, not the @ of a mail address
+// (tasklogic.MentionRE).
+func namesIn(text string, ok func(name string) bool) []string {
+	if !strings.Contains(text, "@") {
+		return nil
+	}
+	masked, _ := mdtext.MaskCode(text)
+	var out []string
+	for _, m := range tasklogic.MentionRE.FindAllStringSubmatch(strings.ToLower(masked), -1) {
+		if name := m[1]; !slices.Contains(out, name) && ok(name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // logMentions logs "mentioned" for each user text names that before didn't
 // (a comment: before is ""; a description: what it was), by user, on a
 // shared task: it is news to them (NewsFor), and whoever turned it on is

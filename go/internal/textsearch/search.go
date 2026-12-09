@@ -154,6 +154,16 @@ func Tokenize(text string) []string {
 	return ws
 }
 
+// RepeatTokens: text's tokens (Tokenize), times over: a title's weight.
+func RepeatTokens(text string, times int) []string {
+	t := Tokenize(text)
+	out := make([]string, 0, len(t)*times)
+	for i := 0; i < times; i++ {
+		out = append(out, t...)
+	}
+	return out
+}
+
 // TokensAndSquash: Tokenize(text) and Squash(text), folding the text once
 // for both.
 func TokensAndSquash(text string) ([]string, string) {

@@ -1579,6 +1579,17 @@ func (a *undoAsk) take(wk *Wiki, user access.Asker, v string, recent map[string]
 	return nil
 }
 
+// spacesLinksMessage: the second commit's message of the move into
+// spaces/ (spacesCommits), the links re-pointed.
+var spacesLinksMessage = commitwords.FoldersRepointed.Say()
+
+// repointedAtUpgrade: the commit whose subject is subject is the
+// upgrade's second (spacesCommits), the links re-pointed to the folders
+// moved into spaces/: no undo takes it back, which would point them where
+// no page is. By its subject alone: one of a user's own that says just
+// that can't be undone either, which loses nothing.
+func repointedAtUpgrade(subject string) bool { return subject == spacesLinksMessage }
+
 // undoRefusal: why user may not undo the commit sha (v: the version it was
 // asked by; subject: its first line; changes: every file it changed;
 // recent: it is among the wiki's latest history.UndoWindow commits), nil when they

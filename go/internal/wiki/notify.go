@@ -21,10 +21,6 @@ import (
 	"zonewiki/internal/tasklogic"
 )
 
-// AssignedBefore: who had each task (by id) before a write; a task the
-// write made is not in it.
-type AssignedBefore map[string]string
-
 // mails: user gets the mails of kind: the deployment sends mail, they have
 // a confirmed address, the kind is one of theirs to have (MailChoices) and
 // they turned it on.

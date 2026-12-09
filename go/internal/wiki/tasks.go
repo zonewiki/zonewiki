@@ -573,6 +573,10 @@ func (wk *Wiki) SentBack(user access.Asker, t *access.Task, data JSONObj) {
 	}
 }
 
+// AssignedBefore: who had each task (by id) before a write; a task the
+// write made is not in it.
+type AssignedBefore map[string]string
+
 // updateTaskLocked: UpdateTask under the task files' lock, which the caller
 // holds: what is asked is read (the status, the position), the task found,
 // a look at it noted or taken back (applySeen), its fields changed, its

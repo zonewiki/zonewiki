@@ -187,7 +187,7 @@ func (d *SearchDoc) IndexTokens(wk *Wiki) []string {
 	if d.Tk != nil {
 		// A task's: from its text, read from its file, the title weighted.
 		text, _ := d.TaskText()
-		return slices.Concat(textsearch.Tokenize(text), repeatTokens(mdtext.PlainTaskTitle(d.Task.Title), textsearch.TitleWeight))
+		return slices.Concat(textsearch.Tokenize(text), textsearch.RepeatTokens(mdtext.PlainTaskTitle(d.Task.Title), textsearch.TitleWeight))
 	}
 	if d.File != nil {
 		toks, _, _ := d.Indexed(wk)
@@ -305,7 +305,7 @@ func (d *SearchDoc) Indexed(wk *Wiki) (toks []string, squashed string, same bool
 	if title := textsearch.Squash(d.Title); d.Section && title != "" {
 		squashed = strings.TrimSuffix(title+" "+squashed, " ")
 	}
-	return slices.Concat(toks, repeatTokens(d.Title, textsearch.TitleWeight), textsearch.Tokenize(d.Slug)), squashed, same
+	return slices.Concat(toks, textsearch.RepeatTokens(d.Title, textsearch.TitleWeight), textsearch.Tokenize(d.Slug)), squashed, same
 }
 
 // squashed: the searchable text squashed, for phrases.
@@ -560,15 +560,6 @@ func (c *PageCache[T]) take(made []pageMade[T], key string, fresh func(T, string
 		}
 		c.m[m.slug] = &pageCached[T]{m.mtime, m.value, key}
 	}
-}
-
-func repeatTokens(text string, times int) []string {
-	t := textsearch.Tokenize(text)
-	out := make([]string, 0, len(t)*times)
-	for i := 0; i < times; i++ {
-		out = append(out, t...)
-	}
-	return out
 }
 
 // SearchText: a page's text as search sees it: [[task:…]] as the tasks'

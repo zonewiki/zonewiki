@@ -611,19 +611,9 @@ func (wk *Wiki) commitSpacesMove(m *spacesMove, i int) error {
 }
 
 // spacesMoveMessage: the move's first commit's message, the folders moved
-// as they are; spacesLinksMessage: its second's, the links re-pointed
+// as they are; spacesLinksMessage (pageops.go): its second's
 // (spacesCommits).
-var (
-	spacesMoveMessage  = commitwords.FoldersMoved.Say()
-	spacesLinksMessage = commitwords.FoldersRepointed.Say()
-)
-
-// repointedAtUpgrade: the commit whose subject is subject is the
-// upgrade's second (spacesCommits), the links re-pointed to the folders
-// moved into spaces/: no undo takes it back, which would point them where
-// no page is. By its subject alone: one of a user's own that says just
-// that can't be undone either, which loses nothing.
-func repointedAtUpgrade(subject string) bool { return subject == spacesLinksMessage }
+var spacesMoveMessage = commitwords.FoldersMoved.Say()
 
 // madeBySubject: head, the last commit, is the move's commit whose
 // message is message by its subject: it says that, and isn't the last

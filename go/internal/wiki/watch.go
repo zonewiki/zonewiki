@@ -884,32 +884,6 @@ func moveWatchKeys(to func(string) (string, bool)) func(w *Watched) bool {
 	}
 }
 
-// signedIn: the settings s as they would be once the user of that name
-// can sign in again: s itself for an account that can, else a copy in
-// which theirs is disabled or waits for approval no more, their other
-// facts (their groups, their role) as they are; nil for a name that is no
-// account. Who a member list takes in under them (UserIn, as a place's
-// people are: PlaceSeers) is whom a watch follows to the place
-// (WatchesMoved): so no more than they see once back, and nothing to who
-// isn't on a space's list (an admin too), and a watch doesn't stay on a
-// page that is gone, which a page made under that name later would take
-// up.
-func (wk *Wiki) signedIn(s *Settings, name string) *Settings {
-	u := s.Users[name]
-	switch {
-	case u == nil:
-		return nil
-	case !u.Disabled && !u.Pending: // as the settings file has it, pending is disabled too
-		return s
-	}
-	wk.signedInCopies.Add(1)
-	them := *u
-	them.Disabled, them.Pending = false, false
-	back := s.WithUsers(maps.Clone(s.Users))
-	back.Users[name] = &them
-	return back
-}
-
 // moveKeys: the entries of m under the keys to names, under their new
 // ones, and those it names "" for taken out; whether there were any.
 func moveKeys[V any](m map[string]V, to func(string) (string, bool)) bool {

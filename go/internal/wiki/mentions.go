@@ -43,23 +43,6 @@ type PageMention struct {
 	Note string `json:"note,omitempty"`
 }
 
-// namesIn: the users text names with @name, each once, in the text's
-// order: those ok says yes to, not in code, not the @ of a mail address
-// (tasklogic.MentionRE).
-func namesIn(text string, ok func(name string) bool) []string {
-	if !strings.Contains(text, "@") {
-		return nil
-	}
-	masked, _ := mdtext.MaskCode(text)
-	var out []string
-	for _, m := range tasklogic.MentionRE.FindAllStringSubmatch(strings.ToLower(masked), -1) {
-		if name := m[1]; !slices.Contains(out, name) && ok(name) {
-			out = append(out, name)
-		}
-	}
-	return out
-}
-
 // pageTextNow: the text of the wiki's file rel ("/" between) as it is on
 // disk, ok false when it isn't there.
 func (wk *Wiki) pageTextNow(rel string) (string, bool) {
