@@ -163,8 +163,9 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 		used[obj] = true
 	}
 	// An exported forward is the wiki's name of a key for the web, the tools
-	// and main. Only the wiki has forwards; one in another catalog is held
-	// to the same wiki.X, which can't name it, so it fails rather than pass.
+	// and main, held to a use of wiki.X there. Only the wiki's catalog may
+	// have one: an exported forward in another catalog fails, even when a
+	// key of the wiki's has its name.
 	above := namedWikiXAbove(t)
 	byText := map[string][]string{}
 	for key := range keys {
@@ -198,7 +199,7 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 		case bad != "":
 			t.Errorf("%s: %s has %s, a verb a text doesn't use. A text has %%s (a string, an error or a Stringer), "+
 				"%%q (a string, quoted), %%d (an integer) and %%%% (a percent sign), nothing else.", s.fset.Position(key.Pos()), key.Name(), bad)
-		case forwards[key] != nil && key.Exported() && !above[key.Name()]:
+		case forwards[key] != nil && key.Exported() && !(key.Pkg().Path() == "zonewiki/internal/wiki" && above[key.Name()]):
 			t.Errorf("%s: %s forwards %s for the layers above, and no file of the web, the tools or main names wiki.%s: "+
 				"take it out; the wiki's own code names the key where it is (%s.%s).",
 				s.fset.Position(key.Pos()), key.Name(), forwards[key].Name(), key.Name(), forwards[key].Pkg().Name(), forwards[key].Name())
