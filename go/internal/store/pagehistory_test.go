@@ -300,3 +300,15 @@ func TestEmptyTreeIDAskedOnceWhereGitCant(t *testing.T) {
 		t.Errorf("the failure isn't remembered for %s (%q): every diff would ask again", st.Cfg.Data, dir)
 	}
 }
+
+// Where git can't say whether a page was ever committed (its status
+// failed), its uncommitted diff is an error: not diff-files' "" for a file
+// git never saw, as if nothing had changed.
+func TestUncommittedDiffSaysWhenStatusFails(t *testing.T) {
+	st := pageHistoryRepo(t)
+	pageHistoryWrite(t, st, "a.md", "# A\nnew\n", "")
+	deletedHistoryFailingGit(t, "status")
+	if d, err := st.UncommittedDiff(filepath.Join(st.Cfg.Data, "a.md")); err == nil {
+		t.Errorf("status failed: %q, no error", d)
+	}
+}
