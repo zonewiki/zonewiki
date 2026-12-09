@@ -31,18 +31,6 @@ import (
 // not someone writing to someone.
 const mentionMostPages = 20
 
-// PageMention: a mention of a user on a page, in their watch file by the
-// page's slug: when, by whom, and the commit that added the name.
-type PageMention struct {
-	At  int64  `json:"at"`
-	By  string `json:"by"`
-	Sha string `json:"sha,omitempty"`
-	// Told: By told them of the page with Tell… (tell.go), not by naming
-	// them in its text; Note: the line they wrote with it.
-	Told bool   `json:"told,omitempty"`
-	Note string `json:"note,omitempty"`
-}
-
 // pageTextNow: the text of the wiki's file rel ("/" between) as it is on
 // disk, ok false when it isn't there.
 func (wk *Wiki) pageTextNow(rel string) (string, bool) {

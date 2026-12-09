@@ -79,6 +79,7 @@ var wikiLayerOf = map[string]string{
 	"taskseen.go":      "tasks",
 	"tasksetup.go":     "tasks",
 	"tasksyntax.go":    "tasks",
+	"watchfile.go":     "tasks",
 	// pages
 	"changes.go":       "pages",
 	"deletedpages.go":  "pages",
@@ -156,24 +157,11 @@ var accessNotBuilt = []string{}
 // field as its struct (PageFile for p.Slug).
 // The list only gets shorter.
 var wikiUpward = []string{
-	"news -> spaces: SpaceAsk",
-	"news -> spaces: SpaceAsk.fresh",
-	"pages -> news: Watched",
-	"pages -> news: Watched.Covers",
-	"pages -> news: Watched.pathspecs",
-	"pages -> news: Wiki.MayWatch",
-	"pages -> news: Wiki.WatchesMoved",
-	"pages -> news: Wiki.WatchesOf",
 	"spaces -> start: Wiki.usersCame",
 	"spaces -> start: errUsersAtStart",
-	"tasks -> news: Watched",
 	"tasks -> news: Wiki.TellAssigned",
 	"tasks -> news: Wiki.TellMentioned",
-	"tasks -> news: Wiki.WatchesOf",
-	"tasks -> news: Wiki.changeWatches",
-	"tasks -> news: Wiki.loadWatches",
 	"tasks -> news: Wiki.tellComment",
-	"tasks -> news: Wiki.watchers",
 	"tasks -> pages: Wiki.CommitAuthorOf",
 	"tasks -> pages: Wiki.commitApart",
 	"tasks -> pages: Wiki.followsInto",

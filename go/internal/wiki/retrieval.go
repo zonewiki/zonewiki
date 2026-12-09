@@ -188,15 +188,6 @@ const (
 	NotesFilterLimit = 1000 // Notes page's filter lists every match
 )
 
-// InFolder: slug is the page folder or below it (case ignored).
-func InFolder(slug, folder string) bool {
-	if folder == "" {
-		return true
-	}
-	slug, folder = strings.ToLower(slug), strings.ToLower(folder)
-	return slug == folder || strings.HasPrefix(slug, folder+"/")
-}
-
 // Retrieve: the sections and tasks most relevant to the query, best first.
 // The query syntax applies. With under, only sections of pages in that
 // folder, with quicknote only of notes; either way no tasks. Only

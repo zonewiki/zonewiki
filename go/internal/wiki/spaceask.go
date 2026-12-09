@@ -24,29 +24,12 @@ import (
 	"zonewiki/internal/store"
 )
 
-// SpaceAsk: an ask to join a space, at an owner's (Watched.Asks): when,
-// the space's member list then (membersMark), and whether the owner marked
-// it read on Updates (it still stops a second ask).
-type SpaceAsk struct {
-	At      int64  `json:"at"`
-	Members string `json:"members"`
-	Read    bool   `json:"read,omitempty"`
-}
-
-// askKept: how long an ask is kept, shown and stops a second one.
-const askKept = 24 * time.Hour
-
 // askDayMost: how many spaces one person asks to join a day, so that no
 // one fills owners' Updates.
 const askDayMost = 10
 
 // askKey: an ask in an owner's watch file: the space and who asks.
 func askKey(space, asker string) string { return space + "/" + asker }
-
-// fresh: the ask was made within askKept.
-func (a SpaceAsk) fresh(wk *Wiki) bool {
-	return wk.Now().Unix()-a.At < int64(askKept/time.Second)
-}
 
 // membersMark: the space's member list as a short digest: an ask made under
 // another list stops no second one.
@@ -83,18 +66,6 @@ func (wk *Wiki) listedToBoth(user access.Asker, name string) bool {
 	_, _, a := wk.listedTo(now, user, name)
 	_, _, b := wk.listedTo(latest, user, name)
 	return a && b
-}
-
-// askIn: the ask key at owner's, if their file holds one.
-func (wk *Wiki) askIn(owner, key string) (SpaceAsk, bool) {
-	wk.watchStore.Lock()
-	defer wk.watchStore.Unlock()
-	wk.loadWatches()
-	if w := wk.watchStore.by[owner]; w != nil {
-		a, ok := w.Asks[key]
-		return a, ok
-	}
-	return SpaceAsk{}, false
 }
 
 // askStands: a, at an owner's, stops a second ask of the space sp: made
