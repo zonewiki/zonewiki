@@ -162,7 +162,10 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 	for _, obj := range s.info.Uses {
 		used[obj] = true
 	}
-	above := namedWikiXAbove(t) // an exported forward is the wiki's name of the key for the web, the tools and main
+	// An exported forward is the wiki's name of a key for the web, the tools
+	// and main. Only the wiki has forwards; one in another catalog is held
+	// to the same wiki.X, which can't name it, so it fails rather than pass.
+	above := namedWikiXAbove(t)
 	byText := map[string][]string{}
 	for key := range keys {
 		if to, ok := forwards[key]; ok {

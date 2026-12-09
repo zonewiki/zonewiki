@@ -61,7 +61,7 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 				return true
 			}
 			file := s.fset.Position(obj.Pos()).Filename
-			if slices.Contains(groupFiles, file) || false && declared[obj.Name()] {
+			if slices.Contains(groupFiles, file) || file == "internal/wiki/accessnames.go" && declared[obj.Name()] {
 				at := s.fset.Position(id.Pos())
 				found = append(found, id.Name+" ("+at.Filename+":"+wiki.Itoa(at.Line)+")")
 			}

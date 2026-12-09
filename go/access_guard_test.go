@@ -1514,6 +1514,11 @@ func (s *source) there(typ string, names []string) {
 				"Name what it is now (its type, its new name) in the guard.", strings.TrimPrefix(key, "."))
 			s.t.Fatal(why)
 		}
+		if obj := s.lookup(name); typ == "" && obj != nil && obj.Pkg() == s.wiki &&
+			s.fset.Position(obj.Pos()).Filename == "internal/wiki/accessnames.go" && s.access.Scope().Lookup(name) == nil {
+			s.t.Fatalf("a guard asks for %s, which the wiki declares in accessnames.go and package access doesn't: "+
+				"it would see the wiki's name and not access's. Name what access calls it now in the guard.", name)
+		}
 		if to := s.forwardOf(s.lookup(name)); typ == "" && to != "" && to != name && !slices.Contains(names, to) {
 			s.t.Fatalf("a guard asks for %s, which the wiki declares as package access's %s: it would see the wiki's name "+
 				"and not access's, which access's own code says. Name %s in the guard (or both).", name, to, to)
