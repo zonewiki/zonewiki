@@ -300,8 +300,8 @@ def test_the_wiki_pill_is_its_peoples_under_its_title(client, git_wiki_dir, monk
     assert '<span class="action-label">Wiki</span>' in tab
     # Sharing mode names no space around the page: the pill says Wiki.
     client.set_cookie("zone-sharing", "1")
-    switch, _ = wiki_links(client)
-    assert '<span class="module-label">Wiki</span>' in switch and "Handbook" not in switch
+    switch, tab = wiki_links(client)
+    assert '<span class="module-label">Wiki</span>' in switch and "Handbook" not in switch + tab
     client.delete_cookie("zone-sharing")
     for who in OUTSIDERS:
         sign_in(client, who)
