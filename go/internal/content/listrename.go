@@ -344,6 +344,8 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 			written = append(written, path...)
 		}
 	}
+	// Every file is written: readers of tasks don't wait for git (CommitFiles).
+	cn.TaskFiles.Release()
 	if mine, theirs := cn.listFilesApart(user, l.Owner, written); len(mine) > 0 {
 		_, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.ListRenamed.Say(l.Name, name) + suffix, Paths: mine})
 		err = pagefiles.NotCommitted(err)

@@ -1887,6 +1887,7 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) {
 	if moved {
 		msg = archived
 	}
+	s.Release() // every file is written: readers don't wait for git (CommitFiles)
 	_, _ = s.Commit("", msg, s.Touched(), changed...)
 }
 

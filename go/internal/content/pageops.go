@@ -1086,6 +1086,8 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 	if plan.merges {
 		msg = commitwords.TagMerged.Say(plan.Old, plan.name) + suffix
 	}
+	// Every file is written: readers of tasks don't wait for git (CommitFiles).
+	cn.TaskFiles.Release()
 	if len(written) > 0 {
 		_, err := cn.Land(store.Landing{User: user.Name, Message: msg, Paths: written})
 		failed = errors.Join(failed, pagefiles.NotCommitted(err))
