@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/types"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -20,9 +21,9 @@ import (
 // a method promoted through Content or Wiki): the store's RunGit,
 // RunGitFor, RunGitIn, RunGitEnv, RunGitPaths, RunGitShares and WikiRepo,
 // gitrepo.Repo's Run and Stream; a function declared above the store that
-// takes a list of strings and hands it on to one of those
-// (transferGit), whose callers are held as the calls themselves are; and
-// os/exec's Command and CommandContext anywhere but gitrepo. gitArgsToday
+// takes a list of strings and hands it on, or a copy of it, to one of
+// those (transferGit), whose callers are held as the calls themselves are;
+// and os/exec's Command and CommandContext anywhere but gitrepo. gitArgsToday
 // lists today's, each function with how many; the list only gets shorter.
 // Not seen: the tests, which set repositories up with git, and wikitest,
 // which only tests import.
@@ -125,17 +126,82 @@ func gitArgsCallers(t *testing.T, s *source) map[types.Object]bool {
 }
 
 // gitArgsStringLists: fd's parameters that are lists of strings (...string
-// or []string).
+// or []string), and each list of strings in its body that one of them is
+// copied into (own := args, own = append(own, args...), copy(own, args),
+// var own = slices.Clone(args); and so on, until none is new).
 func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
 	lists := map[types.Object]bool{}
+	isList := func(obj types.Object) bool {
+		if obj == nil {
+			return false
+		}
+		sl, ok := obj.Type().Underlying().(*types.Slice)
+		if !ok {
+			return false
+		}
+		b, ok := sl.Elem().Underlying().(*types.Basic)
+		return ok && b.Kind() == types.String
+	}
 	for _, field := range fd.Type.Params.List {
 		for _, name := range field.Names {
-			if sl, ok := s.info.Defs[name].Type().(*types.Slice); ok {
-				if b, ok := sl.Elem().Underlying().(*types.Basic); ok && b.Kind() == types.String {
-					lists[s.info.Defs[name]] = true
-				}
+			if isList(s.info.Defs[name]) {
+				lists[s.info.Defs[name]] = true
 			}
 		}
+	}
+	names := func(e ast.Expr) bool {
+		found := false
+		ast.Inspect(e, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && lists[s.info.Uses[id]] {
+				found = true
+			}
+			return !found
+		})
+		return found
+	}
+	for grew := len(lists) > 0; grew; {
+		grew = false
+		into := func(lhs ast.Expr, rhs ...ast.Expr) {
+			id, ok := ast.Unparen(lhs).(*ast.Ident)
+			if !ok {
+				return
+			}
+			obj := s.info.Defs[id]
+			if obj == nil {
+				obj = s.info.Uses[id]
+			}
+			if !isList(obj) || lists[obj] || !slices.ContainsFunc(rhs, names) {
+				return
+			}
+			lists[obj], grew = true, true
+		}
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.AssignStmt:
+				for i, lhs := range x.Lhs {
+					if len(x.Lhs) == len(x.Rhs) {
+						into(lhs, x.Rhs[i])
+					} else {
+						into(lhs, x.Rhs...)
+					}
+				}
+			case *ast.ValueSpec:
+				for i, name := range x.Names {
+					if len(x.Names) == len(x.Values) {
+						into(name, x.Values[i])
+					} else {
+						into(name, x.Values...)
+					}
+				}
+			case *ast.CallExpr:
+				if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && len(x.Args) == 2 {
+					if b, ok := s.info.Uses[id].(*types.Builtin); ok && b.Name() == "copy" {
+						into(x.Args[0], x.Args[1])
+					}
+				}
+			}
+			return true
+		})
 	}
 	return lists
 }
