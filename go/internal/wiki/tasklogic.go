@@ -601,18 +601,17 @@ func (wk *Wiki) closedPrivateOwners(every []access.Owner) []access.Owner {
 	return out
 }
 
-// taskRecords: the tasks user sees as the search keeps them (TaskSearchDocs:
-// a record each, the task without its description, comments and history),
-// the open ones and the closed ones. Only to read: they are the search's
-// own. What needs a task by its id asks here, so no closed task of the
+// taskRecords: the tasks user sees as their records (TaskRecords: the task
+// without its description, comments and history), the open ones and the
+// closed ones. Only to read: they are kept and shared. What needs a task by its id asks here, so no closed task of the
 // wiki's years is read and copied to show a chip.
-func (wk *Wiki) taskRecords(user access.Asker) (open, done []*SearchDoc) {
+func (wk *Wiki) taskRecords(user access.Asker) (open, done []*TaskRecord) {
 	return wk.taskRecordsWhere(func(t *access.Task) bool { return wk.CanSeeTask(user, t) })
 }
 
 // taskRecordsWhere: taskRecords of the tasks sees takes.
-func (wk *Wiki) taskRecordsWhere(sees func(*access.Task) bool) (open, done []*SearchDoc) {
-	for _, d := range wk.TaskSearchDocs() {
+func (wk *Wiki) taskRecordsWhere(sees func(*access.Task) bool) (open, done []*TaskRecord) {
+	for _, d := range wk.TaskRecords() {
 		switch {
 		case !sees(d.Task):
 		case d.Task.IsOpen():
@@ -664,7 +663,7 @@ func (wk *Wiki) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []string
 	for _, ref := range refs {
 		ref = strings.ToLower(ref)
 		var task *access.Task
-		for _, list := range [][]*SearchDoc{active, done} {
+		for _, list := range [][]*TaskRecord{active, done} {
 			for _, d := range list {
 				if strings.HasPrefix(strings.ToLower(d.Task.ID), ref) {
 					task = d.Task
@@ -686,7 +685,7 @@ func (wk *Wiki) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []string
 }
 
 // tasksOfIDs: of the tasks ids, those user sees, by id, as the search keeps
-// them (records, TaskSearchDocs: to read only, without a task file read
+// them (records, TaskRecords: to read only, without a task file read
 // for them), and the ids no task has any more (deleted for good). A task
 // someone else sees is in neither: it is not to be named, nor counted.
 func (wk *Wiki) tasksOfIDs(user access.Asker, ids map[string]bool) (seen map[string]*access.Task, gone map[string]bool) {
@@ -695,7 +694,7 @@ func (wk *Wiki) tasksOfIDs(user access.Asker, ids map[string]bool) (seen map[str
 		return seen, gone
 	}
 	found := map[string]bool{}
-	for _, d := range wk.TaskSearchDocs() {
+	for _, d := range wk.TaskRecords() {
 		id := d.Task.ID
 		if !ids[id] {
 			continue

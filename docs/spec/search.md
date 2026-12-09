@@ -332,11 +332,15 @@ and the rest its id, title and times;
 its short words (a list's name, a user's, a tag, a day) are one string for all records that say them (`same`).
 Smaller than that would be another kind of doc for the search itself, not a leaner record.
 
-**Made file by file** (`TaskDocs.files`): when a task file changes, that file's docs are made anew, from what the store has parsed, without a copy of the tasks (`taskfiles.Look`);
-every other file's stay, unread.
-A task that didn't change keeps its doc, which is how the index tells what did.
+**The records are the tasks' own, the docs search's** (`taskrecords.go`): `TaskRecords()` keeps every task's record (`TaskRecord`: the record, its file, its last activity, the SHA1 of its searchable text),
+which the tasks' readers use too (`taskRecords`, `FindTasks`); `TaskSearchDocs()` makes a doc of each, keyed by the task's id, title and that sum (`taskDoc`), and keeps it while its record is the same pointer.
+The sum is the semantic index's hash of the task, so a task is embedded again only when its text changes.
 
-**An archive's docs are kept in Zonewiki's folder** (`.zone/index/tasks/<hash>.gob`: `archiveDocs`, `SaveArchiveDocs`; the records with their keys, as made from the file with that time and size),
+**Made file by file** (`TaskRecs.Files`): when a task file changes, that file's records are made anew, from what the store has parsed, without a copy of the tasks (`taskfiles.Look`);
+every other file's stay, unread.
+A task that didn't change keeps its record and so its doc, which is how the index tells what did.
+
+**An archive's records are kept in Zonewiki's folder** (`.zone/index/tasks/<hash>.gob`: `archiveDocs`, `SaveArchiveDocs`; the records with their last activity and sums, as made from the file with that time and size; raise `savedTaskDocsVersion` when they change),
 so a start knows the closed tasks of earlier months without reading them: its first search reads no archive but for a hit in one.
 Whose a task is never comes from there: it is the folder its archive is in.
 

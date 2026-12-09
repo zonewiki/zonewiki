@@ -182,12 +182,21 @@ type Wiki struct {
 	// SearchDocCache: every page's BM25 doc (PageSearchDocs), until its
 	// file changes; its own lock.
 	SearchDocCache PageCache[*SearchDoc]
-	// TaskDocs: every task's BM25 doc (TaskSearchDocs), kept task file by
-	// task file, as of the task files' stamp key; under mu.
+	// TaskDocs: every task's BM25 doc (TaskSearchDocs), each made of its
+	// task's record, as of the records it was made of (of); under Mu, which
+	// is taken before TaskRecs.Mu, never after.
 	TaskDocs struct {
+		Mu   sync.Mutex
+		of   []*TaskRecord
+		Docs []*SearchDoc
+		Done bool
+	}
+	// TaskRecs: every task's record (TaskRecords), kept task file by task
+	// file, as of the task files' stamp key; under Mu.
+	TaskRecs struct {
 		Mu    sync.Mutex
 		key   string
-		Docs  []*SearchDoc
+		All   []*TaskRecord
 		Files map[string]*taskDocFile // by the task file's path
 		Done  bool
 	}

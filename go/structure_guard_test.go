@@ -589,7 +589,6 @@ var complexFuncs = map[string]int{
 	"internal/wiki/pageops.go writePagesOp":                 16,
 	"internal/access/place.go HistoryPlaceOf":               18,
 	"internal/wiki/retrieval.go Retrieve":                   29,
-	"internal/wiki/searchdocs.go TaskSearchDocs":            20,
 	"internal/wiki/searchdocs.go seedChunkDocs":             17,
 	"internal/wiki/searchrank.go BestSections":              19,
 	"internal/wiki/settingsedit.go saveConfig":              19,

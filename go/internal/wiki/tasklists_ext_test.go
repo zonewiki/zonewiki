@@ -690,9 +690,7 @@ func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
 	archive := wk.TaskFiles.PathIn("", "shop", "closed-2001-05.json")
 	want := map[string]string{}
 	start := func() (same, parsed bool) {
-		wk.TaskDocs.Mu.Lock()
-		wk.TaskDocs.Done, wk.TaskDocs.Docs, wk.TaskDocs.Files = false, nil, nil
-		wk.TaskDocs.Mu.Unlock()
+		forgetTaskRecords(wk)
 		taskfiles.ForgetParsed()
 		got := map[string]string{}
 		for _, d := range wk.TaskSearchDocs() {
@@ -807,9 +805,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	// A start: nothing parsed, nothing known. The archives' docs come from
 	// Zonewiki's folder, with their keys; the archives aren't read.
-	wk.TaskDocs.Mu.Lock()
-	wk.TaskDocs.Done, wk.TaskDocs.Docs, wk.TaskDocs.Files = false, nil, nil
-	wk.TaskDocs.Mu.Unlock()
+	forgetTaskRecords(wk)
 	taskfiles.ForgetParsed()
 	again := byID()
 	if taskfiles.KeepsParsed(archive) || taskfiles.KeepsParsed(herArchive) {
@@ -817,7 +813,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	for _, id := range []string{old.ID, hers.ID} {
 		a, b := again[id], after[id]
-		if a == nil || a.Key != b.Key || *a.Tk != *b.Tk || a.Task.Title != b.Task.Title || a.Task.Owner != b.Task.Owner || a.Task.ClosedAt != b.Task.ClosedAt {
+		if a == nil || a.Key != b.Key || a.Tk.Path != b.Tk.Path || a.Tk.Edited != b.Tk.Edited || a.Tk.Sum != b.Tk.Sum || a.Task.Title != b.Task.Title || a.Task.Owner != b.Task.Owner || a.Task.ClosedAt != b.Task.ClosedAt {
 			t.Errorf("an archive's doc from Zonewiki's folder: %+v %+v, was %+v %+v", a.Task, a.Tk, b.Task, b.Tk)
 		}
 	}
@@ -838,9 +834,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 		t.Fatal("no hit before the start")
 	}
 	wikitest.RestartSearch(wk)
-	wk.TaskDocs.Mu.Lock()
-	wk.TaskDocs.Done, wk.TaskDocs.Docs, wk.TaskDocs.Files = false, nil, nil
-	wk.TaskDocs.Mu.Unlock()
+	forgetTaskRecords(wk)
 	taskfiles.ForgetParsed()
 	before := taskfiles.Parsed()
 	if got := wk.Retrieve(&wiki.Req{User: access.AsUser("alice")}, "barista", 5, "", false); len(got) == 0 || got[0].TaskID() != milk.ID {
@@ -970,4 +964,15 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 			t.Errorf("the index of %s has %d changes after a new task of %s", p.Name, n, names[3])
 		}
 	}
+}
+
+// forgetTaskRecords: as at a start, no task's record known, nor its search
+// doc (TaskRecords, TaskSearchDocs).
+func forgetTaskRecords(wk *wiki.Wiki) {
+	wk.TaskDocs.Mu.Lock()
+	defer wk.TaskDocs.Mu.Unlock()
+	wk.TaskDocs.Done, wk.TaskDocs.Docs = false, nil
+	wk.TaskRecs.Mu.Lock()
+	defer wk.TaskRecs.Mu.Unlock()
+	wk.TaskRecs.Done, wk.TaskRecs.All, wk.TaskRecs.Files = false, nil, nil
 }

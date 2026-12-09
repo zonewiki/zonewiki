@@ -1,8 +1,8 @@
 // What search indexes (docs/spec/search.md): a page, a page's section or a
 // task as a doc (SearchDoc), its texts read again from its file when they
 // are asked for (DocTexts), and the docs kept per page until its file
-// changes (PageCache) and per task file (TaskSearchDocs, an archive's saved
-// beside the index), or made at a start from what the index files keep of
+// changes (PageCache) and per task record (TaskSearchDocs, of the records
+// of taskrecords.go), or made at a start from what the index files keep of
 // them (DocMeta, seedPageDocs). A doc is the same whoever searches. The
 // index of each place's docs is in searchindex.go; what a search calls is
 // in retrieval.go, how its rankings become one list in searchrank.go.
@@ -10,15 +10,12 @@
 package wiki
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
-	"fmt"
 	"maps"
 	"math"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -52,22 +49,15 @@ type SearchDoc struct {
 
 	// A task: its record (Task: the task without what is long, its
 	// description, comments and history; taskRecord), which is what a search
-	// filters and sorts by and what a result shows, and what its doc adds
-	// (tk). The whole task is read from its file when it is asked for
-	// (fullTask): for a hit's text, its tokens when it is indexed, an
-	// assistant's answer. So a wiki's closed tasks of years are a few
-	// hundred bytes each in memory, as a page's sections are, not the tasks.
+	// filters and sorts by and what a result shows, and the TaskRecord it is
+	// of (Tk: its file, its last activity, its text's sum). The whole task
+	// is read from its file when it is asked for (fullTask): for a hit's
+	// text, its tokens when it is indexed, an assistant's answer.
 	Task *access.Task
-	Tk   *taskDocInfo // what a task's doc holds beside its record: its file, its last activity, its text's hash
+	Tk   *TaskRecord // Task is Tk.Task
 
 	Key textsearch.DocKey // what its tokens are made from, hashed (DocKey)
 }
-
-// taskDocInfo: what a task's doc holds beside its record: the task file it
-// is in (path), its last activity (dates), and the hash of its searchable
-// text (sem: what the semantic index knows its vector by). Its status and
-// its archive's year follow from the record (TaskStatus, TaskYear).
-type taskDocInfo struct{ path, edited, sem string }
 
 // TaskStatus: a task doc's status as search answers it: "open" or "done".
 func (d *SearchDoc) TaskStatus() string {
@@ -93,15 +83,15 @@ func (d *SearchDoc) fullTask() *access.Task {
 	if d.Tk == nil || d.Task == nil {
 		return nil
 	}
-	return taskfiles.TaskIn(d.Tk.path, d.Task.ID, d.Task.Owner)
+	return d.Tk.fullTask()
 }
 
 // WholeTask: fullTask, or the record when its file no longer holds it.
 func (d *SearchDoc) WholeTask() *access.Task {
-	if t := d.fullTask(); t != nil {
-		return t
+	if d.Tk == nil {
+		return d.Task
 	}
-	return d.Task
+	return d.Tk.WholeTask()
 }
 
 // TaskText: a task doc's searchable text, from its file.
@@ -261,7 +251,7 @@ func (d *SearchDoc) squashed(wk *Wiki) string { return wk.DocTexts.squashed(wk, 
 // task's last activity.
 func (d *SearchDoc) Date(wk *Wiki) string {
 	if d.IsTask() {
-		return d.Tk.edited
+		return d.Tk.Edited
 	}
 	return wk.FmtDate(d.Mtime)
 }
@@ -578,91 +568,42 @@ func (rq *Req) tasksKey(wk *Wiki) string {
 }
 
 // TaskSearchDocs: every task as a BM25 document, the title weighted; every
-// owner's (searches keep those their user sees: CanSeeTask). Kept file by
-// file: when a task file changes, that file's docs are made anew (from what
-// the store has parsed, without a copy of the tasks: taskfiles.Look), and
-// every other file's stay, unread. An archive's docs are also kept in Zonewiki's
-// folder (archiveDocs), so a start doesn't read the wiki's closed tasks of
-// years to know them.
+// owner's (searches keep those their user sees: CanSeeTask), in the order of
+// their records (TaskRecords). A record's doc is kept while the record is
+// the one it was made of (the same pointer: its task didn't change), so the
+// index can tell what did (the pointers are what it compares). Under
+// TaskDocs.Mu, which is taken before the records' own lock.
 func (wk *Wiki) TaskSearchDocs() []*SearchDoc {
-	key := wk.tasksMtimes()
 	wk.TaskDocs.Mu.Lock()
 	defer wk.TaskDocs.Mu.Unlock()
-	if wk.TaskDocs.Done && wk.TaskDocs.key == key {
+	recs := wk.TaskRecords()
+	if wk.TaskDocs.Done && len(recs) == len(wk.TaskDocs.of) && (len(recs) == 0 || &recs[0] == &wk.TaskDocs.of[0]) {
 		return wk.TaskDocs.Docs
 	}
-	// A task that didn't change keeps its doc, so the index can tell what
-	// did (the pointers are what it compares).
-	previous := map[string]*SearchDoc{}
+	previous := map[*TaskRecord]*SearchDoc{}
 	for _, d := range wk.TaskDocs.Docs {
-		previous[d.Task.ID] = d
+		previous[d.Tk] = d
 	}
-	files := map[string]*taskDocFile{}
-	var open, closed, archived []*SearchDoc
-	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
-		st, err := os.Stat(f.Path)
-		if err != nil {
-			wk.forgetArchiveDocs(f.Path)
-			continue
-		}
-		stamp := fmt.Sprintf("%d-%d", st.ModTime().UnixNano(), st.Size())
-		kept := wk.TaskDocs.Files[f.Path]
-		if kept == nil || kept.stamp != stamp {
-			kept = &taskDocFile{stamp: stamp}
-			archive := taskfiles.IsArchive(f.Path)
-			if docs, ok := wk.archiveDocs(f.Path, f.Owner, stamp); archive && ok {
-				kept.docs = docs
-			} else {
-				taskfiles.Look(f.Path, f.Owner, func(t *access.Task) { kept.docs = append(kept.docs, taskDoc(t, f.Path, f.Owner)) })
-				if archive {
-					wk.SaveArchiveDocs(f.Path, stamp, kept.docs)
-				}
-			}
-			for i, d := range kept.docs {
-				if old := previous[d.Task.ID]; old != nil && old.Key == d.Key && *old.Tk == *d.Tk && reflect.DeepEqual(old.Task, d.Task) {
-					kept.docs[i] = old
-				}
-			}
-		}
-		files[f.Path] = kept
-		switch name := filepath.Base(f.Path); {
-		case name == "tasks.json":
-			open = append(open, kept.docs...)
-		case name == "closed.json":
-			closed = append(closed, kept.docs...)
-		default:
-			archived = append(archived, kept.docs...)
+	docs := make([]*SearchDoc, len(recs))
+	for i, r := range recs {
+		if docs[i] = previous[r]; docs[i] == nil {
+			docs[i] = taskDoc(r)
 		}
 	}
-	// The open ones first, in the order they were made (as the store reads
-	// them), then this month's closed ones, then the archives'; one task in
-	// two files (a write that stopped between them) is one doc.
-	slices.SortStableFunc(open, func(a, b *SearchDoc) int {
-		return cmp.Or(cmp.Compare(ownerRank(a.Task.Owner), ownerRank(b.Task.Owner)), cmp.Compare(a.Task.CreatedAt, b.Task.CreatedAt))
-	})
-	seen := map[string]bool{}
-	docs := []*SearchDoc{}
-	for _, d := range slices.Concat(open, closed, archived) {
-		if !seen[d.Task.ID] {
-			seen[d.Task.ID] = true
-			docs = append(docs, d)
-		}
-	}
-	wk.TaskDocs.key, wk.TaskDocs.Docs, wk.TaskDocs.Files, wk.TaskDocs.Done = key, docs, files, true
+	wk.TaskDocs.of, wk.TaskDocs.Docs, wk.TaskDocs.Done = recs, docs, true
 	return docs
 }
 
-// taskDoc: the search doc of the task t (only read here), which is in the
-// task file at path and owner's.
-func taskDoc(t *access.Task, path string, owner access.Owner) *SearchDoc {
-	text := taskSearchText(t)
-	return newTaskDoc(taskRecord(t, owner), &taskDocInfo{path: path, edited: LastActivity(t), sem: semantic.SHA1Hex(text)},
-		DocKey("task", t.ID, mdtext.PlainTaskTitle(t.Title), text))
+// taskDoc: the search doc of the task record r, its key made of the task's
+// id, title and its text's sum (what its tokens are made from).
+func taskDoc(r *TaskRecord) *SearchDoc {
+	return newTaskDoc(r, DocKey("task", r.Task.ID, mdtext.PlainTaskTitle(r.Task.Title), r.Sum))
 }
 
-// newTaskDoc: the doc of a task's record, with what was read from the task
-// (info) and its key; its status and year follow from the record.
-func newTaskDoc(rec *access.Task, info *taskDocInfo, key textsearch.DocKey) *SearchDoc {
+// newTaskDoc: the doc of a task's record, with its key; its status and year
+// follow from the record.
+func newTaskDoc(r *TaskRecord, key textsearch.DocKey) *SearchDoc {
+	rec := r.Task
 	title := mdtext.PlainTaskTitle(rec.Title)
 	var lowTags []string
 	for _, tag := range rec.Tags {
@@ -672,8 +613,7 @@ func newTaskDoc(rec *access.Task, info *taskDocInfo, key textsearch.DocKey) *Sea
 	if slices.Equal(lowTags, rec.Tags) {
 		lowTags = rec.Tags
 	}
-	info.edited = same(info.edited)
-	return &SearchDoc{Slug: taskfiles.DirName, Title: "[Task] " + title, Task: rec, Tk: info, Tags: lowTags, Key: key}
+	return &SearchDoc{Slug: taskfiles.DirName, Title: "[Task] " + title, Task: rec, Tk: r, Tags: lowTags, Key: key}
 }
 
 // SearchDocs: the docs the page search is over: every page and every task.

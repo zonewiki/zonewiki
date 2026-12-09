@@ -183,9 +183,6 @@ var wikiUpward = []string{
 	"tasks -> pages: Wiki.writeFiles",
 	"tasks -> pages: fileWrites",
 	"tasks -> pages: placeFiles",
-	"tasks -> search: SearchDoc",
-	"tasks -> search: SearchDoc.WholeTask",
-	"tasks -> search: Wiki.TaskSearchDocs",
 }
 
 // TestTheWikisLayersPointDown: every file of go/internal/wiki is in

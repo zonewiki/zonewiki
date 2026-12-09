@@ -10,6 +10,7 @@ package wiki
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/gob"
 	"encoding/hex"
@@ -17,15 +18,51 @@ import (
 	"hash/crc32"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"unique"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/semantic"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
 )
+
+// TaskRecord: a task as content keeps it, for the tasks' readers
+// (taskRecords) and search's task docs (TaskSearchDocs): its record (Task:
+// the task without what is long, its description, comments and history;
+// taskRecord), the task file it is in (Path), its last activity (Edited),
+// and the SHA1 of its searchable text (Sum: semantic.SHA1Hex of
+// taskSearchText, what the semantic index knows its vector by). The whole
+// task is read from its file when it is asked for (WholeTask). So a wiki's
+// closed tasks of years are a few hundred bytes each in memory. Only to
+// read: the records are kept and shared (TaskRecords).
+type TaskRecord struct {
+	Task              *access.Task
+	Path, Edited, Sum string
+}
+
+// newTaskRecord: the record of the task t (only read here), which is in the
+// task file at path and owner's.
+func newTaskRecord(t *access.Task, path string, owner access.Owner) *TaskRecord {
+	return &TaskRecord{Task: taskRecord(t, owner), Path: path, Edited: same(LastActivity(t)), Sum: semantic.SHA1Hex(taskSearchText(t))}
+}
+
+// fullTask: the record's whole task, read from its file (a copy); nil when
+// the file no longer holds it (the next TaskRecords makes it anew).
+func (r *TaskRecord) fullTask() *access.Task {
+	return taskfiles.TaskIn(r.Path, r.Task.ID, r.Task.Owner)
+}
+
+// WholeTask: fullTask, or the record when its file no longer holds it.
+func (r *TaskRecord) WholeTask() *access.Task {
+	if t := r.fullTask(); t != nil {
+		return t
+	}
+	return r.Task
+}
 
 // same: text as the one string every task with that text shares (a list's
 // name, a user's, a tag, a day): a record's short words are few and said
@@ -100,11 +137,107 @@ func (wk *Wiki) tasksMtimes() string {
 	return b.String() + wk.TaskFiles.Word(taskfiles.Everyone, every) + "\x00" + spaces
 }
 
-// taskDocFile: the docs of one task file, as it was when they were made
+// taskDocFile: the records of one task file, as it was when they were made
 // (stamp: its time and size).
 type taskDocFile struct {
 	stamp string
-	docs  []*SearchDoc
+	docs  []*TaskRecord
+}
+
+// TaskRecords: every task's record, every owner's (a reader keeps those its
+// user sees: CanSeeTask). Kept file by file, as of tasksMtimes: when a task
+// file changes, that file's records are made anew (from what the store has
+// parsed, without a copy of the tasks: taskfiles.Look), and every other
+// file's stay, unread. An archive's records are also kept in Zonewiki's
+// folder (archiveDocs), so a start doesn't read the wiki's closed tasks of
+// years to know them. A task that didn't change keeps its record, the same
+// pointer, so search can tell what did (TaskSearchDocs). The open ones
+// first, in the order they were made (as the store reads them), then this
+// month's closed ones, then the archives'; one task in two files (a write
+// that stopped between them) is one record. Only to read. Under its own
+// lock (TaskRecs.Mu), taken under search's TaskDocs.Mu, TaskFiles' lock and
+// seenWrite; it reads the files without the store's lock.
+func (wk *Wiki) TaskRecords() []*TaskRecord {
+	key := wk.tasksMtimes()
+	wk.TaskRecs.Mu.Lock()
+	defer wk.TaskRecs.Mu.Unlock()
+	if wk.TaskRecs.Done && wk.TaskRecs.key == key {
+		return wk.TaskRecs.All
+	}
+	previous := map[string]*TaskRecord{}
+	for _, r := range wk.TaskRecs.All {
+		previous[r.Task.ID] = r
+	}
+	files := map[string]*taskDocFile{}
+	var open, closed, archived []*TaskRecord
+	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
+		kept := wk.taskFileRecords(f, previous)
+		if kept == nil {
+			continue
+		}
+		files[f.Path] = kept
+		switch name := filepath.Base(f.Path); {
+		case name == "tasks.json":
+			open = append(open, kept.docs...)
+		case name == "closed.json":
+			closed = append(closed, kept.docs...)
+		default:
+			archived = append(archived, kept.docs...)
+		}
+	}
+	all := oneRecordEach(open, closed, archived)
+	wk.TaskRecs.key, wk.TaskRecs.All, wk.TaskRecs.Files, wk.TaskRecs.Done = key, all, files, true
+	return all
+}
+
+// taskFileRecords: the records of the task file f: those kept while the
+// file is as it was (its stamp), else made anew, from what was saved for
+// an archive or from the file, each the previous record of its task where
+// that is the same. Nil when the file is gone.
+func (wk *Wiki) taskFileRecords(f taskfiles.File, previous map[string]*TaskRecord) *taskDocFile {
+	st, err := os.Stat(f.Path)
+	if err != nil {
+		wk.forgetArchiveDocs(f.Path)
+		return nil
+	}
+	stamp := fmt.Sprintf("%d-%d", st.ModTime().UnixNano(), st.Size())
+	if kept := wk.TaskRecs.Files[f.Path]; kept != nil && kept.stamp == stamp {
+		return kept
+	}
+	kept := &taskDocFile{stamp: stamp}
+	archive := taskfiles.IsArchive(f.Path)
+	if docs, ok := wk.archiveDocs(f.Path, f.Owner, stamp); archive && ok {
+		kept.docs = docs
+	} else {
+		taskfiles.Look(f.Path, f.Owner, func(t *access.Task) { kept.docs = append(kept.docs, newTaskRecord(t, f.Path, f.Owner)) })
+		if archive {
+			wk.SaveArchiveDocs(f.Path, stamp, kept.docs)
+		}
+	}
+	for i, r := range kept.docs {
+		if old := previous[r.Task.ID]; old != nil && old.Path == r.Path && old.Edited == r.Edited && old.Sum == r.Sum && reflect.DeepEqual(old.Task, r.Task) {
+			kept.docs[i] = old
+		}
+	}
+	return kept
+}
+
+// oneRecordEach: the open records sorted as the store reads them (ownerRank,
+// then when made), then the closed, then the archived; a task's first
+// record only.
+func oneRecordEach(open, closed, archived []*TaskRecord) []*TaskRecord {
+	slices.SortStableFunc(open, func(a, b *TaskRecord) int {
+		return cmp.Or(cmp.Compare(ownerRank(a.Task.Owner), ownerRank(b.Task.Owner)), cmp.Compare(a.Task.CreatedAt, b.Task.CreatedAt))
+	})
+	seen := map[string]bool{}
+	all := []*TaskRecord{}
+	for _, r := range slices.Concat(open, closed, archived) {
+		if !seen[r.Task.ID] {
+			seen[r.Task.ID] = true
+			all = append(all, r)
+		}
+	}
+	return all
 }
 
 // ownerRank: the shared tasks before a group's and a user's own, as the
@@ -119,8 +252,8 @@ func ownerRank(owner access.Owner) int {
 	return 2
 }
 
-// An archive's docs in Zonewiki's folder (.zone/index/tasks/<hash>.gob): the
-// records of its tasks with their keys, as they were made from the file
+// An archive's records in Zonewiki's folder (.zone/index/tasks/<hash>.gob):
+// its tasks' records with their last activity and sums, as they were made from the file
 // with that stamp. An archive rarely changes and a wiki has years of them:
 // with these a start, and a change elsewhere, don't read them. Whose the
 // tasks are is never taken from here: it is the folder the archive is in.
@@ -137,13 +270,14 @@ type savedTaskDocs struct {
 
 type savedTaskDoc struct {
 	Task        access.Task
-	Key         textsearch.DocKey
-	Edited, Sem string
+	Edited, Sum string
 }
 
-// savedTaskDocsVersion: what the saved docs were made by: the keys' version
-// and this file's format.
-const savedTaskDocsVersion = indexKeyVersion + "/3"
+// savedTaskDocsVersion: this file's format, and how a record's sum is made
+// (newTaskRecord): raised when either changes, so what was saved before is
+// read again from the archive. (4: the records without their search docs'
+// keys; was "1/3", the keys' version and the format.)
+const savedTaskDocsVersion = "4"
 
 // ArchiveDocsPath: the file the docs of the task archive at path are saved
 // in, .zone/index/tasks/<hash of its path>.gob; "" for a path outside the
@@ -157,9 +291,9 @@ func (wk *Wiki) ArchiveDocsPath(path string) string {
 	return wk.StatePath("index", "tasks", hex.EncodeToString(sum[:12])+".gob")
 }
 
-// archiveDocs: the docs saved for the archive at path, owner's, when they
+// archiveDocs: the records saved for the archive at path, owner's, when they
 // were made from the file as it is now (stamp).
-func (wk *Wiki) archiveDocs(path string, owner access.Owner, stamp string) ([]*SearchDoc, bool) {
+func (wk *Wiki) archiveDocs(path string, owner access.Owner, stamp string) ([]*TaskRecord, bool) {
 	file := wk.ArchiveDocsPath(path)
 	if file == "" {
 		return nil, false
@@ -176,21 +310,21 @@ func (wk *Wiki) archiveDocs(path string, owner access.Owner, stamp string) ([]*S
 		crc32.ChecksumIEEE(saved.Docs) != saved.Sum || gob.NewDecoder(bytes.NewReader(saved.Docs)).Decode(&list) != nil {
 		return nil, false
 	}
-	docs := make([]*SearchDoc, len(list))
+	docs := make([]*TaskRecord, len(list))
 	for i := range list {
 		d := &list[i]
 		if d.Task.ID == "" {
 			return nil, false
 		}
-		docs[i] = newTaskDoc(taskRecord(&d.Task, owner), &taskDocInfo{path: path, edited: d.Edited, sem: d.Sem}, d.Key)
+		docs[i] = &TaskRecord{Task: taskRecord(&d.Task, owner), Path: path, Edited: same(d.Edited), Sum: d.Sum}
 	}
 	return docs, true
 }
 
-// SaveArchiveDocs keeps the docs made from the archive at path (stamp: the
+// SaveArchiveDocs keeps the records made from the archive at path (stamp: the
 // file they were made from). A failure is nothing: the next start reads the
 // archive.
-func (wk *Wiki) SaveArchiveDocs(path, stamp string, docs []*SearchDoc) {
+func (wk *Wiki) SaveArchiveDocs(path, stamp string, docs []*TaskRecord) {
 	file := wk.ArchiveDocsPath(path)
 	if file == "" || !wk.WriteIndexFiles {
 		return
@@ -199,7 +333,7 @@ func (wk *Wiki) SaveArchiveDocs(path, stamp string, docs []*SearchDoc) {
 	for i, d := range docs {
 		rec := *d.Task
 		rec.Owner = taskmodel.SharedOwner // not kept: the folder says whose
-		list[i] = savedTaskDoc{Task: rec, Key: d.Key, Edited: d.Tk.edited, Sem: d.Tk.sem}
+		list[i] = savedTaskDoc{Task: rec, Edited: d.Edited, Sum: d.Sum}
 	}
 	var enc, b bytes.Buffer
 	if gob.NewEncoder(&enc).Encode(list) != nil {

@@ -52,7 +52,7 @@ func (wk *Wiki) semanticTasks() []semantic.Task {
 	docs := wk.TaskSearchDocs()
 	out := make([]semantic.Task, len(docs))
 	for i, d := range docs {
-		out[i] = semantic.Task{ID: d.TaskID(), Hash: d.Tk.sem, Text: func() string { text, _ := d.TaskText(); return text }}
+		out[i] = semantic.Task{ID: d.TaskID(), Hash: d.Tk.Sum, Text: func() string { text, _ := d.TaskText(); return text }}
 	}
 	return out
 }
