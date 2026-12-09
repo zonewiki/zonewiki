@@ -158,7 +158,7 @@ func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 // compares them instead.
 func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 	today := map[string]int{
-		"internal/access/membership.go WritesGuide":             1, // the wiki's guide is written by its list's admins (GuideRefused asks it beside Writes)
+		"internal/access/membership.go writesGuide":             1, // the wiki's guide is written by its list's admins (GuideRefused asks it beside Writes)
 		"internal/people/membership.go Membership.Writes":       2, // the question itself
 		"internal/people/membership.go Membership.Owns":         2, // who owns, asked beside Writes, an archived space's owner too
 		"internal/people/membership.go MembershipAs":            3, // a role's way of being in a place, one for each of the three roles
@@ -598,8 +598,8 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	holdTo(t, membershipFile, found, people, "who is in a group or owns it, asked of the settings (MemberOf, GroupsOf, groupIn, GroupMembers, DirectMembers, OwnerOf)",
 		"Ask the place: Sees(PlaceOf(slug), user), CanSee, CanSeeTask or CanSeeList for what an asker sees, PlaceSeers(place) or ListMembers "+
 			"for a place's people; what is missing is a function in membership.go, which takes the asker (never the settings with an asker's name).")
-	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "InSpace", "SpacesFor", "SpacesWritten", "NewListSpaces") })
-	holdTo(t, accessFiles, found, names, "an asker's groups by their names (SpacesFor, InSpace, and SpacesWritten and NewListSpaces built on it)",
+	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "inSpace", "SpacesFor", "SpacesWritten", "NewListSpaces") })
+	holdTo(t, accessFiles, found, names, "an asker's groups by their names (SpacesFor, inSpace, and SpacesWritten and NewListSpaces built on it)",
 		"Ask the place whether the asker sees it (PlaceAt(folder), OwnerPlace(owner), PlaceOf(slug), then Sees), "+
 			"and SpacePlaces(user) for the places to list or whose folders are wanted; SpacesFor is for a name that is shown.")
 }

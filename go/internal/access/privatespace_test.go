@@ -281,11 +281,11 @@ func TestAGuidePullsInOnlyItsOwnPrivateSpacesPages(t *testing.T) {
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
 	root := pagefiles.ResolvePath(ac.Cfg.Data)
 	at := func(rel string) string { return filepath.Join(root, filepath.FromSlash(rel)) }
-	if ac.SamePlace(root, at("spaces/~/alice/AGENTS.md"), at("spaces/~/alice/journal/x.md")) ||
-		ac.SamePlace(root, at("spaces/~/alice/journal/AGENTS.md"), at("spaces/~/alice/x.md")) {
+	if ac.samePlace(root, at("spaces/~/alice/AGENTS.md"), at("spaces/~/alice/journal/x.md")) ||
+		ac.samePlace(root, at("spaces/~/alice/journal/AGENTS.md"), at("spaces/~/alice/x.md")) {
 		t.Error("a guide pulls in a page of another of her private spaces")
 	}
-	if !ac.SamePlace(root, at("spaces/~/alice/journal/AGENTS.md"), at("spaces/~/alice/journal/a/x.md")) {
+	if !ac.samePlace(root, at("spaces/~/alice/journal/AGENTS.md"), at("spaces/~/alice/journal/a/x.md")) {
 		t.Error("a private space's guide doesn't pull in its own pages")
 	}
 }

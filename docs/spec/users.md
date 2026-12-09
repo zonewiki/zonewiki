@@ -1912,7 +1912,7 @@ Not a folder whose readers some of its members only are: a group is who it is fo
 Of those probes the group's folder takes the ones that have to do with pages and files, and adds its own (its guide, its uploads and home, its folder renamed);
 the probes of alice's private tasks and lists are left out, since a group's folder holds none: a group's lists are probed in `tests/test_group_lists.py`, which has no completeness check.
 Further tests in `tests/test_group_pages.py` cover its members, a viewer among them, joining and leaving without a restart, a group made of groups, the moves, uploads, the guide, the history and a folder of no group.
-`TestGroupFolders` in `go/internal/wiki/access_test.go` has the rule's table, `TestAGroupsPagesAreInItsMembersIndexAlone` the search.
+`TestGroupFolders` in `go/internal/access/access_test.go` has the rule's table, `TestAGroupsPagesAreInItsMembersIndexAlone` the search.
 
 ## Who may move a page to another space
 

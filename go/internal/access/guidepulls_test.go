@@ -222,7 +222,7 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			return ac.ReadGuideImports()
+			return ac.readGuideImports()
 		}
 		all := pulls("", "", 0)
 		for _, name := range names {

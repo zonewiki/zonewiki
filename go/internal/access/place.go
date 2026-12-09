@@ -237,12 +237,12 @@ func (ac *Access) wikiGuide(clean, dir string, found, pulls bool) bool {
 	return pulls && ac.Cfg != nil && ac.WikiGuidePulls()[strings.TrimSuffix(clean, ".md")]
 }
 
-// InMainFolder: rel (slash-separated, cleaned, relative to the wiki) lies
+// inMainFolder: rel (slash-separated, cleaned, relative to the wiki) lies
 // in the main space's folder, by its names alone: not in spaces/ or the
 // closed private/ and groups/ (any case, as PlaceOf reads them), not in or
 // below a folder of Zonewiki's own (_…, .…). Where the wiki's guide may
 // pull a page in from (WikiGuidePulls), which can't ask PlaceOf.
-func InMainFolder(rel string) bool {
+func inMainFolder(rel string) bool {
 	parts := strings.Split(rel, "/")
 	if len(parts) > 1 && slices.ContainsFunc(place.TopNamesKept(), func(d string) bool { return strings.EqualFold(parts[0], d) }) {
 		return false

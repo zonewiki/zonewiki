@@ -190,7 +190,7 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 	}
 	pulls := func(_, target string) bool {
 		rel, inside := pagefiles.RelInside(root, target)
-		return inside && InMainFolder(filepath.ToSlash(rel))
+		return inside && inMainFolder(filepath.ToSlash(rel))
 	}
 	steps := PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls)
 	return GuideReading{tops, steps, pulls}

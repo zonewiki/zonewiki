@@ -105,7 +105,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 // What an asker was given less (docs/spec/mcp.md, Connections given less)
 // holds because the questions it changes are answered in go/internal/access/membership.go
 // alone: whose a private thing is (Own, which CanSeeTask and
-// CanSeeList ask) and who is in a group (InSpace, SpacesFor). Elsewhere an
+// CanSeeList ask) and who is in a group (inSpace, SpacesFor). Elsewhere an
 // owner compared with an asker's name, or the settings asked for an asker's
 // groups, would give a narrowed asker its user's private place or groups
 // back. Only membership.go is left out: place.go, access.go and

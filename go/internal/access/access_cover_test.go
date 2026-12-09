@@ -59,8 +59,8 @@ func TestGuidePullRefusesOwnFolders(t *testing.T) {
 		"":                false,
 		"/etc/passwd":     false,
 	} {
-		if got := InMainFolder(rel); got != want {
-			t.Errorf("InMainFolder(%q) = %v", rel, got)
+		if got := inMainFolder(rel); got != want {
+			t.Errorf("inMainFolder(%q) = %v", rel, got)
 		}
 	}
 }

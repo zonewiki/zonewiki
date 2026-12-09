@@ -264,7 +264,7 @@ func (ac *Access) refusedAs(user Asker, p place.Place) Asker {
 // its guides.
 func (ac *Access) GuideRefused(user Asker, slug string) bool {
 	return !ac.UnderBoth(user, func(u Asker) bool {
-		return ac.SettingsUnder(u).Users == nil || !ac.GuidePage(slug) || ac.WritesGuide(ac.PlaceOf(slug), u)
+		return ac.SettingsUnder(u).Users == nil || !ac.GuidePage(slug) || ac.writesGuide(ac.PlaceOf(slug), u)
 	})
 }
 
@@ -321,8 +321,8 @@ func (ac *Access) keepImports() {
 	ac.imports.files, ac.imports.reading, ac.imports.at = r.pulled(), r, time.Now()
 }
 
-// ReadGuideImports: guideImports read now, not kept.
-func (ac *Access) ReadGuideImports() map[string]bool { return ac.spaceGuidesReading().pulled() }
+// readGuideImports: guideImports read now, not kept.
+func (ac *Access) readGuideImports() map[string]bool { return ac.spaceGuidesReading().pulled() }
 
 // spaceGuidesReading: SpaceGuidesReading read now. Read nearest first
 // (PullsNearestFirst), from every space's guides at once: a guide pulls in
@@ -366,7 +366,7 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 		return nil
 	})
 	// A guide pulls in only pages of its own place.
-	pulls := func(from, target string) bool { return ac.SamePlace(root, from, target) }
+	pulls := func(from, target string) bool { return ac.samePlace(root, from, target) }
 	start := map[string]bool{}
 	for _, s := range starts {
 		start[s] = true
@@ -374,10 +374,10 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 	return GuideReading{start, PullsNearestFirst(root, starts, textOf, pulls), pulls}
 }
 
-// SamePlace: the files a and b (absolute, resolved) are in the wiki
+// samePlace: the files a and b (absolute, resolved) are in the wiki
 // (root, resolved) and in one place (PlaceOf of their paths from it):
 // what a guide at a may pull in from b.
-func (ac *Access) SamePlace(root, a, b string) bool {
+func (ac *Access) samePlace(root, a, b string) bool {
 	ra, okA := pagefiles.RelInside(root, a)
 	rb, okB := pagefiles.RelInside(root, b)
 	return okA && okB && ac.PlaceOf(filepath.ToSlash(ra)) == ac.PlaceOf(filepath.ToSlash(rb))

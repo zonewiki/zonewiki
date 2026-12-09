@@ -175,12 +175,12 @@ func (ac *Access) Finds(p place.Place, user Asker) bool {
 	return ac.Sees(p, user) && (p.Kind != place.OfGuide || ac.Sees(place.Everyone(), user))
 }
 
-// WritesGuide: user writes a guide kept at p (GuideRefused): the wiki's
+// writesGuide: user writes a guide kept at p (GuideRefused): the wiki's
 // guide an admin (in it as a member: its list's admins:writes; not a
 // connection of theirs without the main space, which only reads it), a
 // space's (the main space's, a made one's) its owners, a personal space's
 // its user; no one else, and no one at a place that is no one's.
-func (ac *Access) WritesGuide(p place.Place, user Asker) bool {
+func (ac *Access) writesGuide(p place.Place, user Asker) bool {
 	switch p.Kind {
 	case place.OfGuide:
 		return ac.Member(p, user).Writes()
@@ -295,10 +295,10 @@ func (ac *Access) Own(p place.Place, user Asker) bool {
 // made space).
 func (ac *Access) Sees(p place.Place, user Asker) bool { return ac.Member(p, user).In() }
 
-// InSpace: the made space of that name is user's: its list takes them in,
+// inSpace: the made space of that name is user's: its list takes them in,
 // and an asker that was given only some of its user's spaces was given
 // this one (member).
-func (ac *Access) InSpace(user Asker, group string) bool {
+func (ac *Access) inSpace(user Asker, group string) bool {
 	return ac.Member(SpacePlace(group), user).In()
 }
 

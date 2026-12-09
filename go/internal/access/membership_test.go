@@ -208,7 +208,7 @@ func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 		if got := ac.Member(guide, c.user); got != c.guide {
 			t.Errorf("%s: the wiki's guide %v, want %v", c.name, got, c.guide)
 		}
-		if writes := ac.WritesGuide(guide, c.user); writes != (c.guide == people.AsMember) {
+		if writes := ac.writesGuide(guide, c.user); writes != (c.guide == people.AsMember) {
 			t.Errorf("%s: writes the wiki's guide %v", c.name, writes)
 		}
 	}
@@ -270,8 +270,8 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 					t.Errorf("users %v, %s at %s: theirs %v, want %v", users, name, c.name, got, want)
 				}
 				if p.ForMembers() {
-					if ac.InSpace(user, c.name) != in {
-						t.Errorf("users %v, %s: inSpace(%s) %v, in it %v", users, name, c.name, ac.InSpace(user, c.name), in)
+					if ac.inSpace(user, c.name) != in {
+						t.Errorf("users %v, %s: inSpace(%s) %v, in it %v", users, name, c.name, ac.inSpace(user, c.name), in)
 					}
 					if in {
 						groups, folders = append(groups, c.name), append(folders, p.Folder())
