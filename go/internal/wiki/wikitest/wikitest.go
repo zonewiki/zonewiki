@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -200,7 +201,7 @@ func OldLayout(t *testing.T) *wiki.Wiki {
 		for _, rel := range rels {
 			paths = append(paths, at(rel))
 		}
-		if err := wk.GitCommit("alice", msg, paths...); err != nil {
+		if _, err := wk.Land(store.Landing{User: "alice", Message: msg, Paths: paths}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -269,6 +270,14 @@ func OldLayout(t *testing.T) *wiki.Wiki {
 
 // OldLayoutMove: the message of OldLayout's commit that moves the folders.
 const OldLayoutMove = "Keep the users' and the groups' pages in spaces"
+
+// LandFiles: a test's setup commit of paths by user, through the store's
+// Land as every commit of content is (store.Landing), for the tests of the
+// packages that don't import the store.
+func LandFiles(wk *wiki.Wiki, user, message string, paths ...string) error {
+	_, err := wk.Land(store.Landing{User: user, Message: message, Paths: paths})
+	return err
+}
 
 // HeadSHA: the commit the wiki's repository is at.
 func HeadSHA(t *testing.T, wk *wiki.Wiki) string {

@@ -299,13 +299,6 @@ func (st *Store) GitCommit(user, message string, paths ...string) error {
 	return err
 }
 
-// GitCommitSha: GitCommit, and the commit it made, as git named it when it
-// made it (Land's sha): not HEAD as it is by the time it is asked, which
-// another's commit may have moved on.
-func (st *Store) GitCommitSha(user, message string, paths ...string) (string, error) {
-	return st.Land(Landing{User: user, Message: message, Paths: paths})
-}
-
 // GitCommitQuiet: GitCommit for a write that tells nobody of the names its
 // pages hold (mentions.go): an import brings text written elsewhere.
 func (st *Store) GitCommitQuiet(user, message string, paths ...string) error {

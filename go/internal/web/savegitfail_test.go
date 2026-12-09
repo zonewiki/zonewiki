@@ -24,7 +24,7 @@ func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	path := filepath.Join(wk.Cfg.Data, "p.md")
 	wikitest.WritePage(t, wk, "p.md")
-	wk.GitCommit("", "Add p", path)
+	wikitest.LandFiles(wk, "", "Add p", path)
 	save := func(user, text string) int {
 		form := url.Values{"content": {text}}
 		r := httptest.NewRequest("POST", "/edit/p", strings.NewReader(form.Encode()))

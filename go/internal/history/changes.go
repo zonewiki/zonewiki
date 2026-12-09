@@ -516,7 +516,7 @@ const NoClientName = "An MCP client"
 // (made by the changes), by slug; the uploads likewise, by their paths in
 // the wiki; and the tasks put back as they were, taken away and brought
 // back, each by its title in quotes (tasklogic.TaskUndo.Title). Sha: the undo's
-// commit (GitCommitSha), "" where none was made.
+// commit (Land's sha), "" where none was made.
 type Undone struct {
 	Sha                                 string
 	Back, Gone                          []string

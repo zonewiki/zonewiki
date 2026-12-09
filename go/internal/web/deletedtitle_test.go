@@ -31,13 +31,13 @@ func TestADeletedPageTheHistoryGivesNoOneShowsNoTitle(t *testing.T) {
 	if err := os.WriteFile(p, []byte("# Hushedtitle\n\nKept from everyone.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.GitCommit("alice", "Create a page", p); err != nil {
+	if err := wikitest.LandFiles(wk, "alice", "Create a page", p); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(p); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.GitCommit("alice", "Delete a page", p); err != nil {
+	if err := wikitest.LandFiles(wk, "alice", "Delete a page", p); err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(web(wk).NewHandler())

@@ -198,7 +198,7 @@ func TestNoLoginNeverStaysBesideALogin(t *testing.T) {
 		wk.Cfg.GitEnabled = true
 		wk.GitSetup()
 		wikitest.WritePage(t, wk, "vacation.md")
-		wk.GitCommit("maria", "By maria", filepath.Join(dir, "vacation.md"))
+		wikitest.LandFiles(wk, "maria", "By maria", filepath.Join(dir, "vacation.md"))
 		f, _ := people.ReadConfigFile(wk.ConfigPath())
 		f.RemoveUser("maria")
 		wikitest.Rewrite(t, wk.ConfigPath(), f.Text())

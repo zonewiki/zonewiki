@@ -94,7 +94,7 @@ func TestLandGoesThroughTheStepsInOrder(t *testing.T) {
 }
 
 // Without git a write comes to the sync step only: a stop there is an
-// error; otherwise no commit, sha "" and no error, as GitCommitSha says.
+// error; otherwise no commit, sha "" and no error, as Land says.
 func TestLandWithoutGitStopsOnlyAtSync(t *testing.T) {
 	if r := landStopped(t, false, StepSync); r.err == nil {
 		t.Errorf("stopped at sync without git: no error")
@@ -103,8 +103,8 @@ func TestLandWithoutGitStopsOnlyAtSync(t *testing.T) {
 	if r.err != nil || r.sha != "" || !slices.Equal(r.steps, []Step{StepSync}) || len(r.hooked) != 0 {
 		t.Errorf("without git: %q, %v, steps %q, hooked %v", r.sha, r.err, r.steps, r.hooked)
 	}
-	if sha, err := r.st.GitCommitSha("alice", "Update p", r.path); sha != "" || err != nil {
-		t.Errorf("GitCommitSha without git: %q, %v", sha, err)
+	if sha, err := r.st.Land(Landing{User: "alice", Message: "Update p", Paths: []string{r.path}}); sha != "" || err != nil {
+		t.Errorf("Land without git: %q, %v", sha, err)
 	}
 }
 

@@ -18,7 +18,7 @@ func TestAHistoryGitCantGiveAnswers500(t *testing.T) {
 		t.Fatal(err)
 	}
 	wikitest.WritePage(t, wk, "p.md")
-	wk.GitCommit("", "Add p", filepath.Join(wk.Cfg.Data, "p.md"))
+	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Cfg.Data, "p.md"))
 	sha := wikitest.HeadSHA(t, wk)
 	h := web(wk).NewHandler()
 	wikitest.FailingGit(t, "")
