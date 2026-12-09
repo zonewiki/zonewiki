@@ -164,6 +164,9 @@ func (c *subjectCheck) said(e ast.Expr) bool {
 		if i, ok := subjectPassers[name]; ok {
 			return len(e.Args) > i && c.said(e.Args[i])
 		}
+		if name == "Message" || name == "message" {
+			return len(e.Args) == 0 // a method (undoPlan.Message()); with an argument, a conversion of raw words
+		}
 		return name == "Say" && c.isEntry(e.Fun.(*ast.SelectorExpr).X) || slices.Contains(subjectSayers, name)
 	case *ast.SelectorExpr:
 		if x, ok := e.X.(*ast.Ident); ok && x.Name == "content" {
@@ -403,6 +406,27 @@ func TestCommitSubjectsAreSaidWithTheTable(t *testing.T) {
 		if !slices.Contains(listed, name) {
 			t.Errorf("listedFolders names %s, which no list of sayers, passers or takers has: take it out", name)
 		}
+	}
+}
+
+// A conversion to said's Message type (or the wiki's message) around raw
+// words says no subject, though it is a call named as a sayer is: only
+// the methods, which take no argument, say one.
+func TestCommitWordsGuardRefusesAMessageConversion(t *testing.T) {
+	src := `package content
+func (cn *Content) save(slug string, p undoPlan) {
+	cn.GitCommit(author, saidpkg.Message("Saved "+slug), path)
+	cn.GitCommit(author, message("Saved "+slug), path)
+	cn.GitCommit(author, p.Message(), path)
+}`
+	f, err := parser.ParseFile(token.NewFileSet(), "plant.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := guardedSources(t)
+	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
+	if len(bad) != 2 {
+		t.Errorf("the two conversions are to be refused and p.Message() taken; the guard says %q", bad)
 	}
 }
 

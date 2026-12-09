@@ -85,7 +85,7 @@ import (
 //     wiki still had running has ended.
 //   - A field's zero value is ready to use where that can be; what has to
 //     be made (a map, a channel) is made in NewWiki, content's in
-//     newContent, access's (the task store) in NewAccess, and the store's
+//     content.New, access's (the task store) in NewAccess, and the store's
 //     (the drafts map, a sync.Cond on a lock) in store.New.
 type Wiki struct {
 	// Content: the wiki's pages and tasks (Content, contentstruct.go), with

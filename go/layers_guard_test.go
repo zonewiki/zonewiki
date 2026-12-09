@@ -1125,15 +1125,16 @@ func TestMainImportsOnlyThoseBelow(t *testing.T) {
 }
 
 // TestTheWikisForwardedNamesAreUsedAbove: each name
-// go/internal/wiki/storenames.go or accessnames.go declares (the store's
-// and the access layer's names the web, the tools and main read through
-// the wiki, since web and mcp may import neither) is named wiki.X by a file
-// of the web, the tools or main, their tests too. One no longer used there
-// fails: the wiki's own code names package store or access, so the lists
-// hold only what the layers above need.
+// go/internal/wiki/storenames.go, accessnames.go or contentnames.go
+// declares (the store's, the access layer's and content's names the web,
+// the tools and main read through the wiki, since web and mcp may import
+// none of them) is named wiki.X by a file of the web, the tools or main,
+// their tests too. One no longer used there fails: the wiki's own code
+// names package store, access or content, so the lists hold only what the
+// layers above need.
 func TestTheWikisForwardedNamesAreUsedAbove(t *testing.T) {
 	used := namedWikiXAbove(t)
-	for _, file := range []string{"storenames.go", "accessnames.go"} {
+	for _, file := range []string{"storenames.go", "accessnames.go", "contentnames.go"} {
 		f, err := parser.ParseFile(token.NewFileSet(), "internal/wiki/"+file, nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -1172,8 +1173,8 @@ func TestTheWikisForwardedNamesAreUsedAbove(t *testing.T) {
 // namedWikiXAbove: the names the files of the web, the tools (mcp) and
 // main, their tests too, write as wiki.X (the package, not a local of that
 // name). For the guards that hold what the wiki forwards to the layers
-// above (storenames.go, accessnames.go, the catalog's forwards) to what
-// they read.
+// above (storenames.go, accessnames.go, contentnames.go, the catalog's
+// forwards) to what they read.
 func namedWikiXAbove(t *testing.T) map[string]bool {
 	t.Helper()
 	fset := token.NewFileSet()

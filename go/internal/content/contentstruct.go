@@ -1,7 +1,7 @@
 // The wiki's pages and tasks (content: the layers tasks and pages of the
 // package): the type Content, which holds what the process keeps of them
 // beside their files (the page writes' locks, the page and task caches,
-// the watches, who saw and brought in which tasks), and newContent, which
+// the watches, who saw and brought in which tasks), and New, which
 // makes it on a store.
 
 package content
@@ -19,7 +19,7 @@ import (
 
 // Content is a wiki's pages and tasks: what the process keeps of them
 // beside the files, on the wiki's store and access layer. Made by
-// newContent, embedded in Wiki, and handed on as a pointer, never copied:
+// New, embedded in Wiki, and handed on as a pointer, never copied:
 // its locks are its own.
 type Content struct {
 	// Store: the wiki's store (package store): its commits, settings, config,
@@ -35,7 +35,7 @@ type Content struct {
 	*access.Access
 
 	// hooks: what content tells the layers above (Hooks); handed to
-	// newContent.
+	// New.
 	Hooks Hooks
 
 	// Page writes: the locks, and what waits for a write.
@@ -214,13 +214,13 @@ type Content struct {
 	}
 }
 
-// newContent: the content of a wiki on st, which keeps nothing yet, telling
+// New: the content of a wiki on st, which keeps nothing yet, telling
 // the layers above through hooks, with its access layer on st, whose two
 // hooks are content's (CatchUpTasks, CarryTaskFiles); it panics on a hook
 // that is nil, which would tell no one.
 func New(st *store.Store, hooks Hooks) *Content {
 	if hooks.TaskWritten == nil {
-		panic("newContent: Hooks.TaskWritten is nil")
+		panic("content.New: Hooks.TaskWritten is nil")
 	}
 	cn := &Content{
 		Store: st,

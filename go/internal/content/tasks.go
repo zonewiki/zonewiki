@@ -591,7 +591,7 @@ type TaskWrite struct {
 	Commented bool
 }
 
-// Hooks: what content tells the layers above, handed to newContent and
+// Hooks: what content tells the layers above, handed to New and
 // never nil.
 type Hooks struct {
 	// TaskWritten: told of every task write that went through (CreateTask,
