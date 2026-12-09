@@ -17,19 +17,34 @@ import (
 
 // HistoryReader: reads of the wiki's whole history bound to the
 // repository the wiki is in when it is made, so that a read that runs on
-// after the wiki changed (a test's swap) reads the one it began in.
+// after the wiki changed (a test's swap) reads the one it began in. One
+// not made by Store.HistoryReader (its zero value) is bound to none and
+// reads none (git couldn't say), not the process's working folder.
 type HistoryReader struct{ repo gitrepo.Repo }
+
+// bound: whether h has a repository (a zero HistoryReader has none).
+func (h HistoryReader) bound() bool { return h.repo.Dir != "" }
 
 // HistoryReader: the wiki's history as it is now (HistoryReader says).
 func (st *Store) HistoryReader() HistoryReader { return HistoryReader{st.WikiRepo()} }
 
 // Head: the commit the repository is at, as Store.Head says it: "" with
 // ok true for no commit yet, ok false where git couldn't say.
-func (h HistoryReader) Head() (sha string, ok bool) { return headOf(h.repo) }
+func (h HistoryReader) Head() (sha string, ok bool) {
+	if !h.bound() {
+		return "", false
+	}
+	return headOf(h.repo)
+}
 
 // Stamp: the stamp of the repository's reflog (history.ReflogStamp), which
 // moves with HEAD.
-func (h HistoryReader) Stamp() (string, bool) { return history.ReflogStamp(h.repo.Dir) }
+func (h HistoryReader) Stamp() (string, bool) {
+	if !h.bound() {
+		return "", false
+	}
+	return history.ReflogStamp(h.repo.Dir)
+}
 
 // Changes: the commits after from ("" from the start) up to to, newest
 // first, as history.LastCommitFormat writes them with each file's status
@@ -37,6 +52,9 @@ func (h HistoryReader) Stamp() (string, bool) { return history.ReflogStamp(h.rep
 // git failed. From the start: streamed, within ScanTimeout; after from:
 // within GitTimeout.
 func (h HistoryReader) Changes(from, to string, see func(history.LogRecord) (stop bool)) error {
+	if !h.bound() {
+		return fmt.Errorf("git log: no repository")
+	}
 	if !commitRev(to) || from != "" && !commitRev(from) {
 		return fmt.Errorf("git log: %q..%q is no range of commits", from, to)
 	}

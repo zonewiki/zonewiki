@@ -148,3 +148,21 @@ func TestAllCommittedAndUncommittedInShares(t *testing.T) {
 		t.Error("answered without git")
 	}
 }
+
+// A HistoryReader no Store made (its zero value) is bound to no
+// repository: it reads none, not the one the process runs in.
+func TestHistoryReaderOfNoRepositoryReadsNone(t *testing.T) {
+	st, _ := historyReaderRepo(t, "a.md")
+	t.Chdir(st.Cfg.Data)
+	var h HistoryReader
+	if sha, ok := h.Head(); sha != "" || ok {
+		t.Errorf("Head: %q %v", sha, ok)
+	}
+	if stamp, ok := h.Stamp(); stamp != "" || ok {
+		t.Errorf("Stamp: %q %v", stamp, ok)
+	}
+	seen := 0
+	if err := h.Changes("", "HEAD", func(history.LogRecord) bool { seen++; return false }); err == nil || seen != 0 {
+		t.Errorf("Changes: %v, %d commits", err, seen)
+	}
+}
