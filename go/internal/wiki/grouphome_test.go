@@ -18,6 +18,12 @@ func TestMakeGroupHomeOp(t *testing.T) {
 	if err := wk.MakeGroupHomeOp(AsUser("frank"), "shed"); err == nil || pagefiles.Exists(home) {
 		t.Fatalf("a reader made the home: %v", err)
 	}
+	if err := wk.MakeGroupHomeOp(AsUser("bob"), "shed"); err == nil || pagefiles.Exists(home) {
+		t.Fatalf("one not in the space made the home: %v", err)
+	}
+	if err := wk.MakeGroupHomeOp(AsUser("alice"), "nowhere"); err == nil || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/nowhere/index.md")) {
+		t.Fatalf("a space that isn't got a home: %v", err)
+	}
 	if err := wk.MakeGroupHomeOp(AsUser("alice"), "shed"); err != nil {
 		t.Fatal(err)
 	}

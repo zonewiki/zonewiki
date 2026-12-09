@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
 
@@ -79,6 +80,10 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 		sv.wk.PagesMu.Lock()
 		err := sv.wk.MakeGroupHomeOp(user, group)
 		sv.wk.PagesMu.Unlock()
+		if _, refused := refusal.RefusalOf(err); refused {
+			http.NotFound(w, r) // its write taken away since the check above
+			return
+		}
 		if err != nil {
 			serverError(w, r, err)
 			return

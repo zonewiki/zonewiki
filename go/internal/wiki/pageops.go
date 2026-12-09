@@ -87,7 +87,7 @@ type fileWrites struct {
 // written: the files written or taken away; failed: why one wasn't (a
 // pagefiles.FileErr each), the first that isn't mayFail stopping the rest, or, for
 // a write that is whole, taking back all it did (err). Zonewiki's own writes (the
-// upgrade, a home made on a visit) don't come through here.
+// upgrade, a new wiki's home at its start) don't come through here.
 func (wk *Wiki) writeFiles(user access.Asker, w fileWrites) (written []string, failed, err error) {
 	over, err := writesOver(w)
 	if err != nil {
