@@ -43,6 +43,7 @@ type Store struct {
 	emptyTree struct {
 		sync.Mutex
 		dir, id string
+		failed  time.Time // when git last couldn't say
 	}
 
 	// spoolMu: one mail is counted and written at a time, so the mail

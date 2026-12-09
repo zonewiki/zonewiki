@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // pageHistoryRepo: a store with git on, its wiki a repository with its
@@ -285,19 +286,26 @@ func TestPageDiffsIgnoreTheRepositorysDiffPrograms(t *testing.T) {
 }
 
 // Where git can't say what the empty tree is, a diff goes on without it
-// (as before), and the wiki's later diffs don't ask again, each one git
-// more.
+// (as before), and the wiki's diffs of the next minute don't ask again,
+// each one git more; after it, git is asked again, so that one git that
+// timed out doesn't leave the attributes rule off until a restart.
 func TestEmptyTreeIDAskedOnceWhereGitCant(t *testing.T) {
 	st := pageHistoryRepo(t)
+	now := time.Date(2026, 12, 9, 20, 0, 0, 0, time.UTC)
+	st.Clock = func() time.Time { return now }
+	path := os.Getenv("PATH")
 	deletedHistoryFailingGit(t, "hash-object")
 	if id := st.emptyTreeID(); id != "" {
 		t.Fatalf("a failing git gave %q", id)
 	}
-	st.emptyTree.Lock()
-	dir := st.emptyTree.dir
-	st.emptyTree.Unlock()
-	if dir != st.Cfg.Data {
-		t.Errorf("the failure isn't remembered for %s (%q): every diff would ask again", st.Cfg.Data, dir)
+	t.Setenv("PATH", path)
+	now = now.Add(30 * time.Second)
+	if id := st.emptyTreeID(); id != "" {
+		t.Errorf("asked git again %q within the minute: every diff would ask again", id)
+	}
+	now = now.Add(31 * time.Second)
+	if id := st.emptyTreeID(); id == "" {
+		t.Errorf("not asked again after a minute: the attributes rule stays off until a restart")
 	}
 }
 

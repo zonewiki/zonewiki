@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/history"
+	"zonewiki/internal/oplog"
 )
 
 // FileLog: the commits of the file rel (relative to the wiki), newest
@@ -188,24 +189,26 @@ func (st *Store) ownDiff(input string, args ...string) GitResult {
 
 // emptyTreeID: the empty tree's id in the wiki's repository, as git says
 // it (it depends on the repository's object format, SHA-1 or SHA-256),
-// asked once a repository; "" where git couldn't say, which is kept too,
-// so a git that keeps failing isn't asked again at every diff (the diffs
-// go on as before: GIT_ATTR_SOURCE left out).
+// asked once a repository; "" where git couldn't say, which is kept for a
+// minute (logged), so a git that keeps failing isn't asked again at every
+// diff, nor one that failed once left out until a restart (the diffs of
+// that minute go on as before: GIT_ATTR_SOURCE left out).
 func (st *Store) emptyTreeID() string {
-	data := st.Cfg.Data
+	data, now := st.Cfg.Data, st.Now()
 	st.emptyTree.Lock()
-	dir, id := st.emptyTree.dir, st.emptyTree.id
+	dir, id, failed := st.emptyTree.dir, st.emptyTree.id, st.emptyTree.failed
 	st.emptyTree.Unlock()
-	if dir == data {
+	if dir == data && (id != "" || now.Sub(failed) < time.Minute) {
 		return id
 	}
 	r := st.RunGit("hash-object", "-t", "tree", "--stdin")
 	id = strings.TrimSpace(r.Stdout)
 	if r.Code != 0 || (len(id) != 40 && len(id) != 64) || strings.Trim(id, "0123456789abcdef") != "" {
+		oplog.Logf("git couldn't say what the empty tree is (%d: %s): a page's diffs follow a committed .gitattributes for a minute", r.Code, oplog.Printable(strings.TrimSpace(r.Stderr)))
 		id = ""
 	}
 	st.emptyTree.Lock()
-	st.emptyTree.dir, st.emptyTree.id = data, id
+	st.emptyTree.dir, st.emptyTree.id, st.emptyTree.failed = data, id, now
 	st.emptyTree.Unlock()
 	return id
 }
