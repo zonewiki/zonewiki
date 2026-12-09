@@ -12,7 +12,7 @@
 // entries taken out before the file is written (takeOutEntries), what ends
 // or renames one after (entriesAfter). Neither order ever lets an entry
 // name the wrong people: an entry that names no user or group counts for
-// no one (membership.go), so a list still saying @old after the group is
+// no one (access/membership.go), so a list still saying @old after the group is
 // called new, or naming a user removed, is closed, and the next user or
 // group of that name has the entry taken out before its settings are
 // written, or isn't made. So no file is skipped: one that can't be read as
@@ -81,7 +81,7 @@ type MemberNames struct {
 // (docs/spec/users.md, Making and managing a space): every user the task
 // app's @ offers them (AssignableUsers), and the groups they are in; an
 // admin every user and group an entry may name, as the admin page shows
-// them (MemberChoicesOf, membership.go). A user or group not offered is
+// them (MemberChoicesOf, access/membership.go). A user or group not offered is
 // typed by hand. Nothing in sharing mode, to who may not make a space
 // (MayMakeSpace: a viewer, a visitor, a wiki without users), or where the
 // settings can't be had.

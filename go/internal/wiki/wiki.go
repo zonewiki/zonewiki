@@ -95,7 +95,7 @@ type Wiki struct {
 	// NewWiki, with the wiki's hooks.
 	*store.Store
 
-	// Access: the wiki's access layer (Access, accessstruct.go): who may
+	// Access: the wiki's access layer (access.Access, internal/access/accessstruct.go): who may
 	// see and write what, and what it keeps for that. Embedded, so its
 	// fields and methods are the wiki's (wk.TaskFiles, wk.CanSee(…));
 	// made by NewWiki on the same Store.

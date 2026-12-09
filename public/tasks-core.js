@@ -263,7 +263,7 @@ function assigneeGone(t, people) {
 }
 
 // A name a private space can have (privateSpaceName in
-// go/internal/wiki/spacefile.go): a space's name (GroupNameRE, none of the
+// go/internal/access/spacefile.go): a space's name (GroupNameRE, none of the
 // words that name a place), and not index.
 const privateSpaceName = n => /^[a-z0-9][a-z0-9-]{0,39}$/.test(n) &&
   !['private', 'main', 'everyone', 'admins', 'shared', 'index'].includes(n);

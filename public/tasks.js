@@ -534,11 +534,11 @@ function narrows(task, ref) {
   return lost.length ? lost : null;
 }
 // The user owns the space of the task's list (listChoices' owns: OwnsTasksAt
-// in go/internal/wiki/access.go): its tasks are theirs to delete for good and
+// in go/internal/access/access.go): its tasks are theirs to delete for good and
 // its comments to remove, whoever made them.
 function ownsSpaceOf(task) { return !!listChoices.find(l => l.ref === taskList(task))?.owns; }
 // The user writes the task: its list is none they only read (listChoices'
-// reads: not CanWriteList in go/internal/wiki/access.go; a task in no list
+// reads: not CanWriteList in go/internal/access/access.go; a task in no list
 // is in their own Inbox). One they only read is there to read: no tick,
 // edit, comment, drag, assign or follow of its own on its card, in its
 // menu or dialog, by a key or a swipe, nor in a selection (the server

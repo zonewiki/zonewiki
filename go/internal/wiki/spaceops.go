@@ -19,9 +19,9 @@
 // isn't an admin it is not there: every refusal about one reads as for a
 // space that isn't.
 //
-// The file itself, its lookups and the log are spacefile.go's; who an
-// entry takes in membership.go's; what is done to the folder when a space
-// ends spacefolders.go's and placefolders.go's.
+// The file itself, its lookups and the log are access/spacefile.go's; who an
+// entry takes in access/membership.go's; what is done to the folder when a space
+// ends spacefolders.go's and access/placefolders.go's.
 
 package wiki
 

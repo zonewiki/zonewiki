@@ -628,11 +628,47 @@ func TestStoreImportsOnlyLeaves(t *testing.T) {
 	}
 	for path := range storeTestImports {
 		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/store" ||
-			layerImports(t, strings.TrimPrefix(path, "zonewiki/"))["zonewiki/internal/store"] {
+			importsReach(t, path, "zonewiki/internal/store") {
 			t.Errorf("storeTestImports names %s, which the wiki doesn't import itself, or which imports the store: "+
 				"the store's tests import only what is below the wiki and below the store", path)
 		}
 	}
+}
+
+// importsReach: whether the package path imports target, itself or
+// through any package of Zonewiki it imports (its tests aside), so a
+// test may not import a package that sits on top of target.
+func importsReach(t *testing.T, path, target string) bool {
+	t.Helper()
+	seen := map[string]bool{}
+	var reach func(p string) bool
+	reach = func(p string) bool {
+		if seen[p] || !strings.HasPrefix(p, "zonewiki/") {
+			return false
+		}
+		seen[p] = true
+		names, _ := filepath.Glob(filepath.Join(strings.TrimPrefix(p, "zonewiki/"), "*.go"))
+		if len(names) == 0 {
+			t.Fatalf("no Go files for %s: whether it imports %s can't be told", p, target)
+		}
+		for _, name := range names {
+			if strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, im := range f.Imports {
+				q, _ := strconv.Unquote(im.Path.Value)
+				if q == target || reach(q) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return reach(path)
 }
 
 // layerImports: what the files of the folder dir (from go/) import, its
@@ -728,7 +764,7 @@ func TestAccessImportsOnlyThoseBelow(t *testing.T) {
 	}
 	for path := range accessTestImports {
 		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/access" ||
-			layerImports(t, strings.TrimPrefix(path, "zonewiki/"))["zonewiki/internal/access"] {
+			importsReach(t, path, "zonewiki/internal/access") {
 			t.Errorf("accessTestImports names %s, which the wiki doesn't import itself, or which imports access: "+
 				"access's tests import only what is below the wiki and below access", path)
 		}

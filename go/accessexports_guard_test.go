@@ -158,6 +158,8 @@ func accessExportObjects(t *testing.T, wiki, access *types.Package) map[types.Ob
 			t.Fatalf("accessExports lists %s twice", name)
 		}
 		objs[obj] = name
+		// A forwarder is found by its name: one under another name in wiki
+		// (none today) would go unseen; give it the access name.
 		if forward := wiki.Scope().Lookup(name); !ok && forward != nil {
 			objs[forward] = "wiki." + name + " (forwarding access." + name + ")"
 		}

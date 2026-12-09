@@ -3,7 +3,7 @@
 // and a task's files a start finds in another folder than its space's (a
 // carry cut off, a wiki moved into spaces/ before the files went with their
 // tasks) go to its space (MendTaskFiles). What of their past is closed is
-// taskfilespast.go's.
+// access/taskfilespast.go's.
 
 package wiki
 
