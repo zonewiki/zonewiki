@@ -202,3 +202,31 @@ func TestRemovedRefusesWhatGitCantRead(t *testing.T) {
 		t.Errorf("a commit that kept d/x.md took it away: %q %q", to, version)
 	}
 }
+
+// Where git can't say where a commit took the file (here its diff can't
+// read a folder's tree the commit changed too), LastRemoval and Removed
+// refuse rather than read the rename as a deletion; LastRemoval doesn't
+// answer with an older deletion instead either.
+func TestRemovalsRefuseWhereTheRenameCantBeRead(t *testing.T) {
+	t.Parallel()
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "p.md", "# P\nsome text that stays the same\n")
+	g.remove(st, "p.md")
+	g.write(st, "p.md", "# P\nsome text that stays the same\n")
+	g.write(st, "d/x.md", "# X\n")
+	writePage(t, st, "d/y.md")
+	if err := os.Rename(g.at(st, "p.md"), g.at(st, "q.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.GitCommit("", "Rename p, add d/y", g.at(st, "p.md"), g.at(st, "q.md"), g.at(st, "d/y.md")); err != nil {
+		t.Fatal(err)
+	}
+	renamed := st.Head()
+	deletedHistoryLoseTree(t, st, renamed, "d")
+	if to, version, ok := st.Removed(renamed, "p.md"); ok {
+		t.Errorf("Removed: %q %q", to, version)
+	}
+	if rm, ok := st.LastRemoval("p.md", func(rm Removal) bool { return rm.To == "" }); ok {
+		t.Errorf("LastRemoval: %+v", rm)
+	}
+}

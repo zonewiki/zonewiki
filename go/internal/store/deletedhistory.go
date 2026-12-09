@@ -115,7 +115,8 @@ func (st *Store) RemovedTexts(rs []Removal) (texts []string, ok bool) {
 // LastRemoval: the newest commit that took the file rel away and that
 // took accepts (asked newest first, each with its To: a log of the one
 // file sees a rename away as a deletion); ok false for none, and where git
-// couldn't say.
+// couldn't say, also where to one of them went: then no older one answers
+// in its place.
 func (st *Store) LastRemoval(rel string, took func(Removal) bool) (Removal, bool) {
 	r := st.RunGit("log", "--format=%H\t%P\t%as", "--diff-filter=D", "--", rel)
 	if r.Code != 0 {
@@ -126,7 +127,10 @@ func (st *Store) LastRemoval(rel string, took func(Removal) bool) (Removal, bool
 		if rm.Sha, rm.Parent, rm.Date = removalCommit(line); rm.Parent == "" {
 			continue
 		}
-		rm.To = st.renamedAway(rel, rm.Sha)
+		var known bool
+		if rm.To, known = st.renamedAway(rel, rm.Sha); !known {
+			return Removal{}, false
+		}
 		if took(rm) {
 			return rm, true
 		}
@@ -138,7 +142,8 @@ func (st *Store) LastRemoval(rel string, took func(Removal) bool) (Removal, bool
 // has it, sha hasn't), where to (to, its new path; "" for a deletion), and
 // rel's last version before sha (the newest commit before it that changed
 // rel). ok false otherwise, for a sha that isn't a commit id, and where
-// git couldn't say whether sha has rel (a failed ls-tree is no "absent").
+// git couldn't say whether sha has rel (a failed ls-tree is no "absent")
+// or where it went.
 func (st *Store) Removed(sha, rel string) (to, version string, ok bool) {
 	if !history.ShaRE.MatchString(sha) {
 		return "", "", false
@@ -146,7 +151,9 @@ func (st *Store) Removed(sha, rel string) (to, version string, ok bool) {
 	if at := st.RunGit("ls-tree", "-z", sha, "--", rel); at.Code != 0 || at.Stdout != "" || st.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 {
 		return "", "", false
 	}
-	to = st.renamedAway(rel, sha)
+	if to, ok = st.renamedAway(rel, sha); !ok {
+		return "", "", false
+	}
 	r := st.RunGit("log", "-1", "--format=%H", sha+"^", "--", rel)
 	if version = strings.TrimSpace(r.Stdout); r.Code != 0 || version == "" {
 		return "", "", false
@@ -156,19 +163,23 @@ func (st *Store) Removed(sha, rel string) (to, version string, ok bool) {
 
 // renamedAway: the path the file rel went to in the commit sha, as git
 // finds renames in it against its first parent (as RemovalsSince reads
-// them): "" when sha deleted it, or didn't take it away.
-func (st *Store) renamedAway(rel, sha string) string {
+// them): "" when sha deleted it, or didn't take it away; ok false where
+// git couldn't give the commit's changes.
+func (st *Store) renamedAway(rel, sha string) (to string, ok bool) {
 	r := st.RunGit("diff-tree", "-M", "-r", "--name-status", "-z", sha+"^", sha)
+	if r.Code != 0 {
+		return "", false
+	}
 	f := strings.Split(strings.TrimSuffix(r.Stdout, "\x00"), "\x00")
 	for len(f) >= 2 {
 		if strings.HasPrefix(f[0], "R") && len(f) >= 3 {
 			if f[1] == rel {
-				return f[2]
+				return f[2], true
 			}
 			f = f[3:]
 		} else {
 			f = f[2:]
 		}
 	}
-	return ""
+	return "", true
 }
