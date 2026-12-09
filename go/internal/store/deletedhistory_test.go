@@ -189,18 +189,39 @@ func deletedHistoryLoseTree(t *testing.T, st *Store, sha, dir string) {
 }
 
 // Removed refuses where git can't say whether the commit still has the
-// file, rather than reading that as the file gone (here the folder's tree
-// at the commit is lost; its parent's is there).
+// file, rather than reading that as the file gone: here the one git that
+// asks it fails (a timeout, say), while every other git answers.
 func TestRemovedRefusesWhatGitCantRead(t *testing.T) {
-	t.Parallel()
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "d/x.md", "# X\n")
 	g.write(st, "d/y.md", "# Y\n")
 	changed := st.Head()
-	deletedHistoryLoseTree(t, st, changed, "d")
+	deletedHistoryFailingGit(t, "ls-tree", changed+":d/x.md")
 	if to, version, ok := st.Removed(changed, "d/x.md"); ok {
 		t.Errorf("a commit that kept d/x.md took it away: %q %q", to, version)
 	}
+}
+
+// deletedHistoryFailingGit: from here to the test's end git exits 128,
+// saying nothing on its standard output, when one of its arguments is one
+// of fail, and is itself otherwise. It changes PATH: no t.Parallel().
+func deletedHistoryFailingGit(t *testing.T, fail ...string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	script := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in"
+	for _, f := range fail {
+		script += " '" + f + "')"
+		script += " echo 'fatal: failing on purpose' >&2; exit 128;;"
+	}
+	script += " esac; done\nexec " + real + " \"$@\"\n"
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // Where git can't say where a commit took the file (here its diff can't
