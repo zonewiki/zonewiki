@@ -2,6 +2,7 @@ package store
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -172,5 +173,27 @@ func TestHasCommit(t *testing.T) {
 	}
 	if found, err := st.HasCommit("alice"); found || err != nil {
 		t.Errorf("no repository: %v %v", found, err)
+	}
+}
+
+// A merge-base that fails with exit 1 and says why (as git's "no" never
+// does, and as gitrepo answers a git that couldn't start) isn't "a is not
+// b's ancestor": IsAncestor can't say, so no caller caches it as sure.
+func TestIsAncestorFailingWithOneIsNoAnswer(t *testing.T) {
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "a.md", "# A\n")
+	head := commitsHead(t, st)
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in merge-base) echo 'fatal: failing on purpose' >&2; exit 1;; esac; done\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if is, ok := st.IsAncestor(head, head); ok {
+		t.Errorf("a failing merge-base (exit 1, an error said) answered %v as sure", is)
 	}
 }
