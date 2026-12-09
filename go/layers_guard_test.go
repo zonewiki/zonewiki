@@ -55,7 +55,9 @@ import (
 //     from importing more of Zonewiki than webImports names (the tools, the
 //     wiki and leaf packages).
 //   - package main (go/): the flags, the start-up, the command-line
-//     commands. It imports them all, and nothing can import it.
+//     commands. TestMainImportsOnlyThoseBelow keeps its files (its tests
+//     aside) from importing more than mainImports names: not the access
+//     layer nor the store. Nothing can import it.
 //
 // No package can import one above it: Go refuses a cycle, and package main
 // can't be imported at all. What the guards add is that each package
@@ -994,6 +996,65 @@ func TestWebImportsOnlyThoseBelow(t *testing.T) {
 	for path := range webImports {
 		if !strings.HasPrefix(path, "zonewiki/internal/") {
 			t.Errorf("webImports names %s, which is no package of go/internal/", path)
+		}
+	}
+}
+
+// mainImports: the packages of Zonewiki package main's files (go/, its
+// tests aside) import, each with why: the web and the tools it starts, the
+// wiki, whose operations its commands call, and leaf packages. Not the
+// access layer nor the store, whose names the wiki forwards: main keeps to
+// the wiki's, as the web and the tools do.
+var mainImports = map[string]string{
+	"zonefiles":                      "Zonewiki's own files built into the binary, which the start checks",
+	"zonewiki/internal/atomicfile":   "a file written whole or not at all: a transfer's state files",
+	"zonewiki/internal/gitrepo":      "git run on a wiki's folder, which a transfer reads and writes",
+	"zonewiki/internal/history":      "a sha's pattern, counted words and git's settings of a wiki, which a transfer checks and sets",
+	"zonewiki/internal/jsonobj":      "JSON read a member at a time: the eval's cases",
+	"zonewiki/internal/mcp":          "the tools' pattern of a task id, which a transfer checks its state against",
+	"zonewiki/internal/oplog":        "Zonewiki's log, where a command's failure is written",
+	"zonewiki/internal/pagefiles":    "a page's file and its path inside the wiki, which a command reads and moves",
+	"zonewiki/internal/people":       "the settings' rules, roles and names, which the start and the user commands use",
+	"zonewiki/internal/place":        "a place's folders and the reserved names, which a command's arguments spell",
+	"zonewiki/internal/refusal":      "an operation's refusal, which a command tells apart from a failure",
+	"zonewiki/internal/semantic":     "the semantic index, which the eval makes and asks",
+	"zonewiki/internal/settingsfile": "the settings file a command edits a line at a time",
+	"zonewiki/internal/tasksyntax":   "the task syntax: list names and scopes a command and the eval spell",
+	"zonewiki/internal/web":          "the web, the server main makes and serves",
+	"zonewiki/internal/wiki":         "the wiki, whose operations the start and the commands call",
+	"zonewiki/internal/wikiarchive":  "a wiki's archive, which a transfer writes and reads",
+}
+
+// TestMainImportsOnlyThoseBelow: package main's files import of Zonewiki
+// only what mainImports names. Its tests are left out: they are the
+// guards, which read every package, and the tests of its commands.
+func TestMainImportsOnlyThoseBelow(t *testing.T) {
+	names, _ := filepath.Glob("*.go")
+	fset, read := token.NewFileSet(), 0
+	for _, name := range names {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read++
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && mainImports[path] == "" {
+				t.Errorf("%s imports %s: package main imports of Zonewiki only the packages that mainImports names "+
+					"(layers_guard_test.go), never the access layer or the store: name what the wiki forwards (wiki.X), "+
+					"or ask the wiki's operation.", name, path)
+			}
+		}
+	}
+	if read == 0 {
+		t.Fatal("no files of package main: the guard would pass whatever main imports")
+	}
+	for path := range mainImports {
+		if path != "zonefiles" && !strings.HasPrefix(path, "zonewiki/internal/") {
+			t.Errorf("mainImports names %s, which is no package of go/internal/", path)
 		}
 	}
 }

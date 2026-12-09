@@ -57,6 +57,61 @@ var accessExports = []string{
 	"ListWords", "MemberChoicesOf", "MemberWords", "Missing", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",
 	"PastSeer", "PlaceIcon", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText", "SpacePlace", "SpacesFolderKey",
 	"SpaceTopByName", "StrictRegistry", "TaskFilesPast", "UnreadableTasks", "UploadedBy", "UsersNamed",
+	// The rest that no door uses (4.4): the type and its embedded store,
+	// Place's former methods the doors didn't call (Finds, Own,
+	// RestoredBy), the wiki's helpers and the messages of its refusals, which
+	// the doors get from its operations.
+	"Access", "Access.Store", "Access.Finds", "Access.Own", "Access.RestoredBy", "FoldersWithin", "GroupHomeText", "ImportDepth",
+	"MixedPastFile", "MixedPastRetry", "MsgGroupNameKept", "MsgGroupNotUser", "MsgGuide", "MsgListChangedHidden",
+	"MsgListGroupNotMember", "MsgListNoPrivateSpace", "MsgNoPage", "MsgNoPrivate", "MsgPlaceWhoNobody",
+	"MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceGuide", "MsgSpaceName", "MsgSpaceReadsOnly",
+	"MsgSpaceTitleBad", "MsgVisitor", "NamesList", "PlaceName", "PullsNearestFirst", "ReplaceName", "SaysListCameTo",
+	"WritersOf",
+}
+
+// accessForDoors: the exported names of package access that web, mcp, main
+// and wikitest may use, in accessExports' form. With it every exported
+// member of Access (bar those promoted from the store, which
+// TestTheStoreIsReachedThroughTheWiki holds) and every exported name at
+// package access's top is on one list or the other
+// (TestEveryAccessNameIsOnAList): one exported later fails until it is put
+// on one. Nothing goes here that a door doesn't need.
+var accessForDoors = []string{
+	// The wiki's own operations, exported methods and fields of Wiki at
+	// 49b92dcc and moved onto Access in 4.3, which the doors called as wk.X.
+	"Access.AdminWrites", "Access.AuthCodes", "Access.CanFind", "Access.CanManageList", "Access.CanSee",
+	"Access.CanSeeInHistory", "Access.CanSeeInHistoryAt", "Access.CanSeeList", "Access.CanSeePath", "Access.CanSeeTask",
+	"Access.CanWrite", "Access.CanWriteList", "Access.ChangesNothing", "Access.ClaimUnsaved", "Access.ClosedFolders",
+	"Access.EndGrantOf", "Access.EndedPlaces", "Access.FolderTargets", "Access.GrantOf", "Access.GroupKept",
+	"Access.GroupOffered", "Access.GroupPlace", "Access.GuideWhose", "Access.HideNames", "Access.HistoryPlaceOf",
+	"Access.InQuicknote", "Access.IsQuicknote", "Access.IterPages", "Access.LacksPrivate", "Access.ListMembers",
+	"Access.ListSeenBy", "Access.ListSpaceSaid", "Access.ListSpacesReached", "Access.MainLabel", "Access.MainSpace",
+	"Access.MarkLabel", "Access.MayLeave", "Access.MayMakeGroup", "Access.MayMakePageIn", "Access.MayPutAt",
+	"Access.MayWriteTasks", "Access.MayWriteTasksAt", "Access.MenuSpaces", "Access.NewGrant", "Access.NewListSpaces",
+	"Access.OnePast", "Access.OwnPrivate", "Access.OwnerPlace", "Access.OwnsTasksAt", "Access.PageMark",
+	"Access.PageSeenBy", "Access.PageWalks", "Access.PlaceAt", "Access.PlaceCrumb", "Access.PlaceOf",
+	"Access.PlaceSeers", "Access.PlaceWho", "Access.PrivateFolder", "Access.PrivateHomeSlug", "Access.PrivatePlaces",
+	"Access.PrivateSpaceHome", "Access.PrivateSpaceTitle", "Access.PrivateSpaces", "Access.PrivateWhere",
+	"Access.PublicMode", "Access.ReachGrant", "Access.ReachSaid", "Access.ReadGrants", "Access.ReadOnly",
+	"Access.ReadOnlyWhy", "Access.RefreshGrant", "Access.RevokeGrants", "Access.RevokeGrantsOf", "Access.SafePath",
+	"Access.SetSpaceMembers", "Access.SetSpaceTitle", "Access.SharedNewOffer", "Access.SortedPages", "Access.Space",
+	"Access.SpaceGuidesReading", "Access.SpaceLabel", "Access.SpaceNames", "Access.SpaceOrder", "Access.SpacePlaces",
+	"Access.SpaceTitle", "Access.SpaceTop", "Access.SpacesFor", "Access.SpacesWritten", "Access.StrayMarks",
+	"Access.StrayMarksLine", "Access.StrayPrivate", "Access.StraySpaces", "Access.TaskFiles", "Access.UserGrant",
+	"Access.VisiblePages", "Access.VisibleSlugs", "Access.WhoOpens", "Access.WhoSees", "Access.WikiGuideReading",
+	"Access.WriteGroupSpaces", "Access.WriteMainSpace", "Access.WriteRefused", "Access.WritersSaid",
+	// Methods of place.Place and people.Settings at 49b92dcc moved onto
+	// Access in 4.3, which the doors called as p.Sees(wk, u) and now as
+	// wk.Sees(p, u).
+	"Access.IsViewer", "Access.ManagesGroup", "Access.OwnedBy", "Access.Sees", "Access.Theirs", "Access.Within",
+	"Access.Writes",
+	// The names wiki forwards to the doors (accessnames.go; MsgReadOnly and
+	// MsgReadOnlyConnection in messages.go), each used above the wiki.
+	"AccessLifetime", "AsUser", "Asker", "AuthCode", "Choice", "Crumb", "ErrGrantChanged", "ErrNoGrant", "FolderTarget",
+	"Grant", "GrantTokens", "GroupHomeSlug", "GroupHomeURL", "GroupNameTaken", "GroupTakenMsg", "GroupsNamed",
+	"GuideAtTop", "GuideFiles", "GuideReading", "GuideSlug", "HomeURL", "ImportRE", "KnownGroups", "Less", "LinkMark",
+	"Mark", "MarkedAs", "MsgReadOnly", "MsgReadOnlyConnection", "NewFrom", "NewFromRE", "OneGroupName", "Owner",
+	"PullTarget", "SameHash", "SpaceKey", "Task",
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki
@@ -164,4 +219,58 @@ func accessExportObjects(t *testing.T, wiki, access *types.Package) map[types.Ob
 		}
 	}
 	return objs
+}
+
+// TestEveryAccessNameIsOnAList: each exported member of Access declared in
+// package access and each exported name at its top is on accessExports or
+// on accessForDoors, not on both, and each name of accessForDoors is still
+// declared, as TestOnlyTheWikiAsksWhoIsInWhat holds package people. Without
+// it accessExports would be a list of names denied, and a name exported
+// later would be open to the doors as wk.X.
+func TestEveryAccessNameIsOnAList(t *testing.T) {
+	readTypedSource(t)
+	access := typedSource.im.pkgs["zonewiki/internal/access"]
+	if access == nil {
+		t.Fatal("package access wasn't read: the guard would pass whatever the source says")
+	}
+	tn, ok := access.Scope().Lookup("Access").(*types.TypeName)
+	if !ok {
+		t.Fatal("package access declares no type Access: name what it is now")
+	}
+	exported := map[string]bool{}
+	for _, name := range access.Scope().Names() {
+		if ast.IsExported(name) {
+			exported[name] = true
+		}
+	}
+	ms := types.NewMethodSet(types.NewPointer(tn.Type()))
+	for sel := range ms.Methods() {
+		if m := sel.Obj(); m.Exported() && m.Pkg() == access && len(sel.Index()) == 1 {
+			exported["Access."+m.Name()] = true
+		}
+	}
+	for f := range tn.Type().Underlying().(*types.Struct).Fields() {
+		if f.Exported() {
+			exported["Access."+f.Name()] = true
+		}
+	}
+	listed := map[string]bool{}
+	for _, name := range accessExports {
+		listed[name] = true
+	}
+	for _, name := range accessForDoors {
+		switch {
+		case listed[name]:
+			t.Errorf("%s is on accessExports and on accessForDoors: it is one or the other.", name)
+		case !exported[name]:
+			t.Errorf("accessForDoors lists %s, which package access doesn't declare (exported): take it out, or name what it is now.", name)
+		}
+		listed[name] = true
+	}
+	for _, name := range slices.Sorted(maps.Keys(exported)) {
+		if !listed[name] {
+			t.Errorf("package access exports %s, which is on neither accessExports nor accessForDoors: put it on accessExports "+
+				"(only the wiki may use it), or, if a door needs it, on accessForDoors with the reason.", name)
+		}
+	}
 }

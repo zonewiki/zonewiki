@@ -113,9 +113,8 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	// file: the lines there that may, each said why.
 	allowed := map[string][]string{
-		"internal/wiki/merge.go":      {`owner != "" && owner != user.Name`},                                                                                                 // whose a draft is: its author, for the commit
-		"internal/wiki/tasksyntax.go": {`t.Assignee == user.Name || t.Owner == taskmodel.UserOwner(user.Name)`},                                                              // "me" in a filter, of tasks already seen
-		"internal/web/groupsweb.go":   {"LatestSettings().MemberOf(userOf(r).Name, g)", "s.GroupsOf(user.Name)", "s.MemberOf(user.Name, g)", "s.MemberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
+		"internal/wiki/merge.go":    {`owner != "" && owner != user.Name`},                                                                                                 // whose a draft is: its author, for the commit
+		"internal/web/groupsweb.go": {"LatestSettings().MemberOf(userOf(r).Name, g)", "s.GroupsOf(user.Name)", "s.MemberOf(user.Name, g)", "s.MemberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
 	}
 	// An owner made of an asker's name (taskmodel.UserOwner) and compared is
 	// the same question as the name compared, and so is an owner's user
@@ -125,7 +124,7 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 		`|[Oo]wner [!=]= (\w+\.)?UserOwner\(` + asks + `\)|UserOwner\(` + asks + `\) [!=]= [\w.]*[Oo]wner` +
 		`|\.User\(\)\W.*[!=]= ` + asks)
 	groups := regexp.MustCompile(`(MemberOf|GroupsOf)\((user|rq\.User|rq\.Who\(\)|userOf\(r\))\.Name`)
-	files := packagePaths(t)
+	files, matched := packagePaths(t), map[string]bool{}
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") || name == "internal/access/membership.go" {
 			continue
@@ -138,8 +137,22 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 			if !owner.MatchString(line) && !groups.MatchString(line) {
 				continue
 			}
-			if !slices.ContainsFunc(allowed[name], func(ok string) bool { return strings.Contains(line, ok) }) {
+			ok := false
+			for _, allow := range allowed[name] {
+				if strings.Contains(line, allow) {
+					ok, matched[name+": "+allow] = true, true
+				}
+			}
+			if !ok {
 				t.Errorf("%s:%d: whose it is, or who is in a group, asked outside membership.go: %s", name, i+1, strings.TrimSpace(line))
+			}
+		}
+	}
+	// An entry no line needs any more would let such a line come back unseen.
+	for name, allows := range allowed {
+		for _, allow := range allows {
+			if !matched[name+": "+allow] {
+				t.Errorf("allowed holds %s: %q, which matches no line that asks it: take it out", name, allow)
 			}
 		}
 	}

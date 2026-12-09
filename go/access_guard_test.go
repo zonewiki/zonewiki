@@ -1094,10 +1094,13 @@ var historyWikiOnly = map[string]string{
 
 // TestOnlyTheWikiReadsHiddenChanges: the names of historyWikiOnly are used
 // in go/internal/wiki, its store and go/internal/history alone, and no
-// interface outside them declares one of its methods. The tests of package main, the
+// interface outside them declares one of its methods; nor is a literal of a
+// type with a field on the list made there, keyed or not (an unkeyed one
+// names no field). The tests of package main, the
 // web and the tools, and package wikitest the tests import, which the typed
 // source leaves out, are read for the functions', methods' and types' names
-// (a field's is too common a word).
+// (a field's is too common a word) and for a literal naming such a type (one
+// whose type is left out, inside another literal, goes unseen there).
 func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 	s, _ := readTypedSource(t)
 	var history *types.Package
@@ -1110,6 +1113,7 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 		t.Fatal("package history wasn't read: the guard would pass whatever the source says")
 	}
 	only, names := map[types.Object]string{}, map[string]string{}
+	built, builtNames := map[types.Object]string{}, map[string]string{} // the types with a field on the list
 	for key, why := range historyWikiOnly {
 		typ, name, _ := strings.Cut(key, ".")
 		obj := history.Scope().Lookup(typ)
@@ -1122,6 +1126,29 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 		only[obj] = key + " (" + why + ")"
 		if v, field := obj.(*types.Var); !field || !v.IsField() {
 			names[obj.Name()] = only[obj]
+		} else {
+			built[history.Scope().Lookup(typ)] = key + " (" + why + ")"
+			builtNames[typ] = built[history.Scope().Lookup(typ)]
+		}
+	}
+	// A literal of a type with a field on the list, keyed or not, fills that
+	// field: wiki.ChangedTasks{seen, nil, nil} names none of them.
+	for expr, tv := range s.info.Types {
+		lit, ok := expr.(*ast.CompositeLit)
+		if !ok {
+			continue
+		}
+		named, ok := types.Unalias(tv.Type).(*types.Named)
+		if !ok {
+			continue
+		}
+		what, ok := built[named.Origin().Obj()]
+		if !ok {
+			continue
+		}
+		at := s.fset.Position(lit.Pos())
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/store" && dir != "internal/history" {
+			t.Errorf("%s: a literal of %s, which fills %s, which only the wiki uses: ask the wiki for it", at, named.Obj().Name(), what)
 		}
 	}
 	for id, obj := range s.info.Uses {
@@ -1150,6 +1177,16 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 			ast.Inspect(f, func(n ast.Node) bool {
 				if id, ok := n.(*ast.Ident); ok && names[id.Name] != "" {
 					t.Errorf("%s: %s, which only the wiki uses: a test of the doors asks the wiki too", fset.Position(id.Pos()), names[id.Name])
+				}
+				if lit, ok := n.(*ast.CompositeLit); ok {
+					typ := lit.Type
+					if sel, ok := typ.(*ast.SelectorExpr); ok {
+						typ = sel.Sel
+					}
+					if id, ok := typ.(*ast.Ident); ok && builtNames[id.Name] != "" {
+						t.Errorf("%s: a literal of %s, which fills %s, which only the wiki uses: a test of the doors asks the wiki too",
+							fset.Position(lit.Pos()), id.Name, builtNames[id.Name])
+					}
 				}
 				return true
 			})

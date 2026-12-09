@@ -74,9 +74,11 @@ def test_codeql_is_told_of_checks_that_exist():
     ext = REPO / ".github" / "codeql" / "extensions" / "zone-go"
     pack = (ext / "codeql-pack.yml").read_text(encoding="utf-8")
     assert "codeql/go-all" in pack and "- models.yml" in pack
+    models = (ext / "models.yml").read_text(encoding="utf-8")
     rows = re.findall(r'^\s+- \["([\w/]+)", "(\w*)", False, "(\w+)", "", "", "[\w\[\]]+", (?:"true", )?"([\w-]+)", "manual"\]$',
-                      (ext / "models.yml").read_text(encoding="utf-8"), re.M)
-    assert len(rows) >= 9
+                      models, re.M)
+    # Every row is read: one the pattern doesn't match would go unchecked.
+    assert rows and len(rows) == len(re.findall(r'^\s+- \["', models, re.M))
     for package, typ, func, kind in rows:
         assert kind in ("path-injection", "html-injection", "url-redirection"), func
         assert package == "zonewiki" or package.startswith("zonewiki/internal/"), package

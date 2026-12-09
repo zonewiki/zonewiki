@@ -2,8 +2,8 @@
 // web, the tools (mcp) and main name them wiki.X. The access layer is package
 // access (go/internal/access), which Wiki embeds; web and mcp may not import
 // it (layers_guard_test.go), which would open its package-level functions to
-// them past the wiki's operations and TestOnlyTheWikiAsksTheAccessLayer, and
-// main keeps to the wiki's names as they do. The wiki's own code names
+// them past the wiki's operations and TestOnlyTheWikiAsksTheAccessLayer, nor
+// may main (TestMainImportsOnlyThoseBelow). The wiki's own code names
 // package access. Each name here is used above the wiki
 // (TestTheWikisForwardedNamesAreUsedAbove).
 
