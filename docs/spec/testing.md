@@ -66,6 +66,8 @@ A server makes the wiki a git repository at start (`GitSetup`), so every module'
 
 End-to-end tests drive the real app in headless Chromium via Playwright.
 They run in the tools image (`Containerfile.tools`, based on Microsoft's Playwright image; it also has Go, Node, gitleaks, pngquant for the README's screenshots, and gopls and ast-grep for questions about the code) so the app image stays browser-free and the app still has no build step or npm.
+Every local `./run.sh` command in an image (not CI's copy) mounts `/tmp` as a tmpfs of at most 8 GB, which counts as memory (a full `./run.sh test` peaked at 3.4 GB on 2026-12-09): the tests make and delete many small wikis there, and on the container's overlay one package of Go tests wrote 1.27 GB to the SSD, in memory 19 MB.
+A command run by hand with `podman run` adds `--tmpfs /tmp:rw,exec,size=8g` for the same reason.
 `./run.sh e2e` builds that image (cached) and runs them in parallel (Suites and runs, below) with the repo bind-mounted; extra args pass through to pytest (e.g. `./run.sh e2e -k tasks`).
 Without Playwright installed they skip, so plain `pytest tests/` is unaffected.
 

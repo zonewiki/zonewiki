@@ -155,7 +155,12 @@ in_image() {
     $ENGINE cp ./. "$c:/repo"
     $ENGINE start -a "$c"
   else
-    $ENGINE run --rm "${opts[@]}" -v "$PWD:/repo:z" -w /repo "$image" "$@"
+    # /tmp in memory: the tests make and delete many small wikis there, and
+    # on the container's overlay they went to the SSD (one package of Go
+    # tests: 1.27 GB, in memory 19 MB; 2026-12-08). Not in CI (a copy): its
+    # runner has little memory, and its disk is no one's SSD. It counts as
+    # memory: a full ./run.sh test peaked at 3.4 GB of the 8 GB cap.
+    $ENGINE run --rm --tmpfs /tmp:rw,exec,size=8g "${opts[@]}" -v "$PWD:/repo:z" -w /repo "$image" "$@"
   fi
 }
 

@@ -146,6 +146,24 @@ def test_leaks_in_the_repo_itself_mounts_nothing_more(sandbox):
     assert run.count(" -v ") == 1
 
 
+def test_a_local_run_keeps_tmp_in_memory_and_a_ci_run_does_not(sandbox):
+    """The tests make and delete many small wikis under /tmp: on the
+    container's overlay that was 1.27 GB of SSD writes for one package of Go
+    tests, 19 MB in memory (2026-12-08). CI's runner has little memory and
+    no SSD to spare, so its container keeps the engine's /tmp."""
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "leaks"], cwd=repo, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    (run,) = _engine_calls(log, "run")
+    assert " --tmpfs /tmp:rw,exec,size=8g " in run
+    log.unlink()
+    env["ZONE_COPY_REPO"] = "1"
+    r = subprocess.run(["./run.sh", "leaks"], cwd=repo, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    (create,) = _engine_calls(log, "create")
+    assert "--tmpfs" not in create
+
+
 def test_leaks_in_a_worktree_passes_its_index_by_its_own_path(worktree, tmp_path):
     repo, tree, env, log = worktree
     index = (repo / ".git").resolve() / "worktrees" / "tree" / "index.lock"
