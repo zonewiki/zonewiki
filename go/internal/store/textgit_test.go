@@ -151,3 +151,15 @@ func TestGrepTextWithoutARepository(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// GrepText given no folder reads nothing, git not asked: excludes alone
+// are every file to git, so a search by who sees no folder read every
+// page, and whether it failed told of words in pages not theirs.
+func TestGrepTextOfNoFolderAsksNoGit(t *testing.T) {
+	st := textGitRepo(t)
+	textGitWrite(t, st, "spaces/~/alice/a.md", "needle\n")
+	deletedHistoryFailingGit(t, "grep")
+	if hits, err := st.GrepText("needle", false, nil, nil); err != nil || len(hits) != 0 {
+		t.Errorf("%v %v", hits, err)
+	}
+}

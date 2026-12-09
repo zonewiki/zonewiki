@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -483,5 +484,25 @@ func TestTheMarkTellsSpacesOfOneTitleApart(t *testing.T) {
 		if got := wk.PageMark(c.slug, access.AsUser(c.user)).Label; got != c.want {
 			t.Errorf("%s on %s: %q, want %q", c.user, c.slug, got, c.want)
 		}
+	}
+}
+
+// A search by who sees no folder (frank, outside a narrowed main space)
+// reads no page: a pattern too hard to match on alice's private line
+// failed his search, one bit a query of what her page holds.
+func TestGrepOfWhoSeesNoFolderReadsNoPage(t *testing.T) {
+	t.Parallel()
+	wk := narrowedMain(t)
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	p := filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "diary.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("zzsecret"+strings.Repeat("a", 40)+"b\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if hits, err := wk.GrepPages(access.AsUser("frank"), "zzsecret(a|aa)*c", false); err != nil || len(hits) != 0 {
+		t.Errorf("%v %v", hits, err)
 	}
 }

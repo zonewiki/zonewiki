@@ -37,8 +37,12 @@ func (e *GrepError) Error() string {
 // count too, in its own process under history.GrepTimeout; attributes of
 // the wiki's tree don't count (ownEnv: a committed "*.md binary" would
 // make -I skip every page).
-// An error *GrepError where git refused or gave up.
+// An error *GrepError where git refused or gave up. No folders: no hits,
+// git not run (a pathspec of excludes alone is every file to git).
 func (st *Store) GrepText(pattern string, ignoreCase bool, folders, leftOutAtTop []string) ([]history.GrepHit, error) {
+	if len(folders) == 0 {
+		return nil, nil
+	}
 	specs, env := grepSpecs(folders, leftOutAtTop), append(st.ownEnv(), "GIT_LITERAL_PATHSPECS=0")
 	var r GitResult
 	for _, perl := range history.GrepTries() {
@@ -91,7 +95,7 @@ func grepSpecs(folders, leftOutAtTop []string) []string {
 // grepHits: git grep -n -z's rows, those of .md files.
 func grepHits(out string) []history.GrepHit {
 	var hits []history.GrepHit
-	for _, row := range mdtext.SplitLines(strings.ToValidUTF8(out, "�")) {
+	for _, row := range mdtext.SplitLines(strings.ToValidUTF8(out, "\uFFFD")) {
 		parts := strings.SplitN(mdtext.LineBody(row), "\x00", 3)
 		if len(parts) != 3 {
 			continue
