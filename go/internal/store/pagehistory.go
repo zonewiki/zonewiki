@@ -188,19 +188,24 @@ func (st *Store) ownDiff(input string, args ...string) GitResult {
 
 // emptyTreeID: the empty tree's id in the wiki's repository, as git says
 // it (it depends on the repository's object format, SHA-1 or SHA-256),
-// asked once a repository; "" where git couldn't say (asked again next
-// time).
+// asked once a repository; "" where git couldn't say, which is kept too,
+// so a git that keeps failing isn't asked again at every diff (the diffs
+// go on as before: GIT_ATTR_SOURCE left out).
 func (st *Store) emptyTreeID() string {
+	data := st.Cfg.Data
 	st.emptyTree.Lock()
-	defer st.emptyTree.Unlock()
-	if st.emptyTree.dir == st.Cfg.Data && st.emptyTree.id != "" {
-		return st.emptyTree.id
+	dir, id := st.emptyTree.dir, st.emptyTree.id
+	st.emptyTree.Unlock()
+	if dir == data {
+		return id
 	}
 	r := st.RunGit("hash-object", "-t", "tree", "--stdin")
-	id := strings.TrimSpace(r.Stdout)
+	id = strings.TrimSpace(r.Stdout)
 	if r.Code != 0 || (len(id) != 40 && len(id) != 64) || strings.Trim(id, "0123456789abcdef") != "" {
-		return ""
+		id = ""
 	}
-	st.emptyTree.dir, st.emptyTree.id = st.Cfg.Data, id
+	st.emptyTree.Lock()
+	st.emptyTree.dir, st.emptyTree.id = data, id
+	st.emptyTree.Unlock()
 	return id
 }

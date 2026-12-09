@@ -283,3 +283,20 @@ func TestPageDiffsIgnoreTheRepositorysDiffPrograms(t *testing.T) {
 	}
 	pageHistoryDiffsRaw(t, pageHistoryDiffs(t, st))
 }
+
+// Where git can't say what the empty tree is, a diff goes on without it
+// (as before), and the wiki's later diffs don't ask again, each one git
+// more.
+func TestEmptyTreeIDAskedOnceWhereGitCant(t *testing.T) {
+	st := pageHistoryRepo(t)
+	deletedHistoryFailingGit(t, "hash-object")
+	if id := st.emptyTreeID(); id != "" {
+		t.Fatalf("a failing git gave %q", id)
+	}
+	st.emptyTree.Lock()
+	dir := st.emptyTree.dir
+	st.emptyTree.Unlock()
+	if dir != st.Cfg.Data {
+		t.Errorf("the failure isn't remembered for %s (%q): every diff would ask again", st.Cfg.Data, dir)
+	}
+}

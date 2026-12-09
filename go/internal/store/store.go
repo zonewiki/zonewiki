@@ -38,7 +38,8 @@ type Store struct {
 	}
 
 	// emptyTree: the empty tree's id in the repository at dir, as git
-	// said it (ownContentEnv); its own lock.
+	// said it ("": git couldn't; emptyTreeID, for ownDiff); its own lock,
+	// not held while git runs.
 	emptyTree struct {
 		sync.Mutex
 		dir, id string
