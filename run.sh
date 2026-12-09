@@ -330,15 +330,46 @@ case "${1:-up}" in
         ;;
     esac
     image=$(build_image zonewiki-tools -f Containerfile.tools)
-    say "Running the tests in the tools image: gofmt, go vet, go test -race, then pytest…"
+    # Locally, go test -race and pytest run at the same time: go test -race
+    # spends most of its time in one package, internal/wiki, leaving half the
+    # threads idle (294 s instead of about 375 s for both, 16 threads,
+    # 2026-12-09). Go's output is held back and shown after pytest's. In CI
+    # (a copy) one after the other: its runner has little memory.
+    together=
+    [[ -n "$ZONE_COPY_REPO" ]] || together=1
+    if [[ -n $together ]]; then
+      say "Running the tests in the tools image: gofmt, go vet, then go test -race and pytest at the same time…"
+    else
+      say "Running the tests in the tools image: gofmt, go vet, go test -race, then pytest…"
+    fi
     # ZONE_TEST_RACE=1: the server the API tests start is built with the race
     # detector too (tests/goserver.py); several times slower.
-    in_image "$image" ${ZONE_TEST_RACE:+-e ZONE_TEST_RACE=1} -- sh -c \
+    in_image "$image" ${ZONE_TEST_RACE:+-e ZONE_TEST_RACE=1} ${together:+-e ZONE_TESTS_TOGETHER=1} -- sh -c \
       'echo "==> gofmt, go vet" >&2
        (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
-         go vet ./... && echo "==> go test -race" >&2 && CGO_ENABLED=1 go test -race -timeout 20m ./... &&
-         echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= go test ./internal/encoder) || exit 1
-       '"$API_TESTS" -- "${@:2}"
+         go vet ./...) || exit 1
+       gotests() {
+         cd go && echo "==> go test -race" >&2 && CGO_ENABLED=1 go test -race -timeout 20m ./... &&
+           echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= go test ./internal/encoder
+       }
+       if [ -z "$ZONE_TESTS_TOGETHER" ]; then
+         (gotests) || exit 1
+         '"$API_TESTS"'
+         exit
+       fi
+       echo "==> go test -race and pytest at the same time (go test'"'"'s output after pytest'"'"'s)" >&2
+       goout=$(mktemp)
+       (gotests) >"$goout" 2>&1 &
+       gopid=$!
+       {
+         '"$API_TESTS"'
+       }
+       prc=$?
+       wait "$gopid"
+       grc=$?
+       cat "$goout"
+       if [ "$grc" -ne 0 ]; then echo "go test failed (exit $grc)" >&2; exit "$grc"; fi
+       exit "$prc"' -- "${@:2}"
     ;;
   api)
     needs_checkout api

@@ -330,7 +330,7 @@ def test_each_command_says_what_it_does(sandbox, tmp_path):
     for args, said in ((["up"], "the binary is compiled inside it, not into this folder"),
                        (["build"], "./run.sh binaries builds binaries into dist/"),
                        (["down"], "Stopping Zonewiki"),
-                       (["test"], "gofmt, go vet, go test -race, then pytest"),
+                       (["test"], "gofmt, go vet, then go test -race and pytest at the same time"),
                        (["api"], "./run.sh test is the full check"),
                        (["e2e"], "browser and tasks-core tests"),
                        (["bench"], "tests/bench_tasks.py"),
