@@ -7,8 +7,10 @@
 <span class="module-counts"><span class="module-due"{{if not .Count}} hidden{{end}}>{{if .Count}}{{.Count}}{{end}}</span><span class="module-focus"{{if not .Focus}} hidden{{end}}>{{if .Focus}}{{.Focus}}{{end}}</span><span class="module-new"{{if not .New}} hidden{{end}}>{{if .New}}{{.New}}{{end}}</span></span>
 {{- end}}
 
-{{- /* The root of every breadcrumb: the logo with "Wiki" (the home page),
-    then Tasks and Notes; with users Wiki and Private, then Tasks and Notes,
+{{- /* The root of every breadcrumb: the logo with the main space's title
+    (the home page; Wiki in sharing mode), then Tasks and Notes; with users
+    Wiki and Private, then Tasks and Notes; who isn't in the main space has
+    the logo alone, before the pills (wikiLink),
     each group a pill of its own (.module-group), Private and Notes with a
     lock (only you see them); Spaces, for who is in a made space, between
     Wiki and Private. Phones and the editor show the logo only

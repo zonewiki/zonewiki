@@ -293,6 +293,7 @@ The server marks the matching `.module-link`s `aria-current="page"` (`moduleLink
 ### Module switcher
 
 The **module switcher** (`switch` in `templates/partials/modules.html`, `.breadcrumb-home.module-switch`) is the root of every breadcrumb: the logo + Wiki, Tasks, and Notes; with users Wiki · Private, then Tasks · Notes (`.module-group`, one pill each).
+Wiki is called by the main space's title (its whole title the tooltip), Wiki in sharing mode; who isn't in the main space has the logo alone, in no pill, before the others.
 On desktop it is set apart from the crumbs as a control: bordered white pills (`--surface`) with the current module shaded, and the first separator drawn as a thin vertical divider instead of `›` (`.module-switch + .breadcrumb-sep`).
 On phones and in the editor only the logo shows (the way home).
 
@@ -352,7 +353,7 @@ The **action bar** (`action_bar` in `templates/partials/modules.html`, `nav.acti
 Navigation and actions apart, so the "new" buttons say what they make instead of a bare +.
 Hidden on desktop (the top actions).
 At ≤640px it is a bottom tab bar across the full width: Wiki · Tasks · Notes | Note · Task | Search (with users Wiki · Private | Tasks · Notes | Note · Task | Search, Private with a lock icon, Notes with a small lock at its icon's top right: `.action-lock`),
-icon over label (the Wiki tab's is the logo's drawing as a line icon: the open frame with its small square),
+icon over label (the Wiki tab's is the logo's drawing as a line icon: the open frame with its small square; it says Wiki whatever the main space's title, and who isn't in the main space has no Wiki tab),
 the current module in the accent green,
 each at least 44px.
 The Tasks tab's counts stand right of its icon, due above Today, centred on the icon; they may reach a little past the tab's edge, clear of the next tab's icon, and the tabs keep one width, the icons evenly spaced.
@@ -608,7 +609,7 @@ Hidden around the page (`html.sharing` in `style.css`):
 - a section's linked-task chips,
 - the status counts (tasks counts on the Tasks links, uncommitted badge).
 
-No space is named around the page either (`shellSpaces`, `spacesLink`, `shareOffer` in `go/internal/web/views.go`): the Spaces pill says Spaces and opens no menu (The Spaces pill), the Private pill opens none either (The Private pill), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Share…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
+No space is named around the page either (`shellSpaces`, `spacesLink`, `shareOffer` in `go/internal/web/views.go`): the Spaces pill says Spaces and opens no menu (The Spaces pill), the Wiki pill says Wiki, not the main space's title, the Private pill opens none either (The Private pill), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Share…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
 The page on screen still names its own space: the mark beside its title, its breadcrumb.
 What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks`, the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
 

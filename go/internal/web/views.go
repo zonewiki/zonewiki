@@ -382,13 +382,18 @@ func (sv *Server) spacesLink(rq *wiki.Req, link *moduleLink, spaces []string) {
 // word Wiki. Who doesn't (its list narrowed, or off for all but its owners)
 // keeps the logo alone, still leading to /, which takes them to their
 // personal space's home (Server.home): the breadcrumb's root and the way
-// home on a phone and in the editor, with no pill, and no tab.
+// home on a phone and in the editor, with no pill, and no tab. In sharing
+// mode, which names no space around the page, the pill says Wiki.
 func (sv *Server) wikiLink(rq *wiki.Req, link *moduleLink) {
 	if !sv.wk.Sees(place.Everyone(), rq.Who()) {
 		link.LogoOnly = true
 		return
 	}
+	if rq.Sharing {
+		return
+	}
 	link.Name = sv.wk.SpaceTitle(place.Everyone())
+	link.Tip = link.Name // the whole title, where the pill cuts a long one
 }
 
 // privateLink: the Private link of the switcher, for the private spaces

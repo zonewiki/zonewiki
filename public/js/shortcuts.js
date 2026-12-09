@@ -83,13 +83,13 @@ document.addEventListener('keydown', e => {
     return;
   }
 
-  // g-prefix navigation: gh=home, gn=Notes, ga=all tasks, gt=where the
+  // g-prefix navigation: gh=home (/: the wiki's, else your private home), gn=Notes, ga=all tasks, gt=where the
   // Tasks link goes (My tasks, or the view /tasks showed last)
   // (/tasks in a wiki without lists), gp=your private home (with users: the Private
   // pill), gc=Changes, gu=Updates (with users: the bell).
   if (keyPrefix.key === 'g') {
     resetPrefix();
-    const dest = { h: '/page/index', n: '/notes', a: '/tasks', t: tasksLinkHref() };
+    const dest = { h: '/', n: '/notes', a: '/tasks', t: tasksLinkHref() };
     if (document.querySelector('.module-link[data-module="private"]')) dest.p = '/private';
     // gg=your space's home (the list of them, with several): for who is in a made space.
     const spaces = document.querySelector('.module-link[data-module="spaces"]');

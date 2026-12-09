@@ -1308,7 +1308,8 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 .breadcrumb a { color: var(--muted); text-decoration: none; }
 .breadcrumb a:hover { color: var(--link); }
 /* The breadcrumb's root is the module switcher (modules.html): the logo
-   with Wiki, then Tasks and Notes (with users Wiki · Private | Tasks · Notes). It is a control, not part
+   with the main space's title, then Tasks and Notes (with users Wiki · Private | Tasks · Notes;
+   outside the main space the logo alone, before the pills). It is a control, not part
    of the path: a pill group with the current module shaded, and a thin
    vertical divider (the first separator) between it and the pages. Phones
    and the editor show the logo only, followed by a plain "›". */
@@ -1385,6 +1386,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 /* The editor keeps its focus: the logo only, as the way home. */
 .editor-page .module-link:not([data-module="wiki"]),
 .editor-page .module-group + .module-group,
+.editor-page .module-logo ~ .module-group,
 .editor-page .module-menu-btn,
 .editor-page .module-label { display: none; }
 .breadcrumb-sep { opacity: .5; }
@@ -2848,7 +2850,7 @@ main > .sheet > h2.changes-day {
   }
   .action-lock svg { width: .7rem; height: .7rem; }
   .breadcrumb .module-link:not([data-module="wiki"]), .breadcrumb .module-label,
-  .breadcrumb .module-group + .module-group,
+  .breadcrumb .module-group + .module-group, .breadcrumb .module-logo ~ .module-group,
   .breadcrumb .module-menu-btn { display: none; }
   .module-menu-backdrop { background: rgba(0, 0, 0, .35); }
   /* Keep the end of the page and the toasts clear of the bar. */
