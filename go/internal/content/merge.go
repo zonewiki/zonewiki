@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
@@ -180,11 +181,31 @@ func (cn *Content) CommitDrafts() {
 // CommitFile commits the uncommitted file at rel (from the wiki's folder)
 // alone, in the name of who wrote it if Zonewiki knows, else user's, with
 // the message History's Commit gives it (CommitMessage): the web's Commit
-// and Commit all, which have asked whether user may (mayCommit).
-func (cn *Content) CommitFile(user, rel string) error {
+// and Commit all. A file user doesn't see is refused as not there
+// (CanSeePath), one they may not commit (mayCommit) as theirs to read
+// only (ReadOnlyWhy), with nothing committed, whatever the caller asked.
+func (cn *Content) CommitFile(user access.Asker, rel string) error {
+	if !cn.CanSeePath(user, rel) {
+		return refusal.ErrNotFound
+	}
+	if !cn.mayCommit(user, rel) {
+		return refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, strings.TrimSuffix(rel, ".md")))
+	}
 	path := filepath.Join(cn.Cfg.Data, rel)
-	_, err := cn.Land(store.Landing{User: cn.commitAuthorOf(path, user), Message: history.CommitMessage(rel), Paths: []string{path}})
+	_, err := cn.Land(store.Landing{User: cn.commitAuthorOf(path, user.Name), Message: history.CommitMessage(rel), Paths: []string{path}})
 	return err
+}
+
+// mayCommit: user may commit the uncommitted file at rel: a page they may
+// write (a commit puts its text in the history under a name, so it is a
+// write: not a guide's by an editor, CanWrite), any other file (uploads,
+// task files) one of a place they write (Writes). The web's mayCommit
+// asks the same, for its buttons and its routes' answers.
+func (cn *Content) mayCommit(user access.Asker, rel string) bool {
+	if slug, page := strings.CutSuffix(rel, ".md"); page && cn.SafePath(slug) != "" {
+		return cn.CanWrite(user, slug)
+	}
+	return cn.Writes(cn.PlaceOf(rel), user)
 }
 
 // commitAuthorOf: whom a commit of path's uncommitted text names: who

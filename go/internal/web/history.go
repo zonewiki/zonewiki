@@ -454,7 +454,8 @@ func (sv *Server) visibleUncommitted(rq *wiki.Req, files []wiki.UncommittedFile)
 // (a commit puts its text in the history under a name, so it is a write:
 // not a guide's by an editor, CanWrite), any other file (uploads, task
 // files) one of a place they write (Writes): who sees it there
-// (visibleUncommitted) may read it alone.
+// (visibleUncommitted) may read it alone. Content's CommitFile asks the
+// same itself (its mayCommit).
 func (sv *Server) mayCommit(user asker.Asker, f wiki.UncommittedFile) bool {
 	if slug, page := strings.CutSuffix(f.Filepath, ".md"); page && sv.wk.SafePath(slug) != "" {
 		return sv.wk.CanWrite(user, slug)
@@ -474,7 +475,7 @@ func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 		if !sv.mayCommit(userOf(r), f) {
 			continue
 		}
-		if err := sv.wk.CommitFile(userOf(r).Name, f.Filepath); err != nil {
+		if err := sv.wk.CommitFile(userOf(r), f.Filepath); err != nil {
 			writeJSON(w, http.StatusInternalServerError, M{"error": err.Error(), "committed": len(committed), "files": committed})
 			return
 		}
@@ -510,7 +511,7 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, M{"error": "File is not uncommitted"})
 		return
 	}
-	if err := sv.wk.CommitFile(userOf(r).Name, fp); err != nil {
+	if err := sv.wk.CommitFile(userOf(r), fp); err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": err.Error()})
 		return
 	}
