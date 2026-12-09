@@ -20,7 +20,6 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -1282,20 +1281,7 @@ func (sv *Server) changeOf(slug, path string, st os.FileInfo) wiki.ChangeFacts {
 	}
 	sv.changeLookups.Add(1)
 	c := wiki.ChangeFacts{Stamp: stamp}
-	// Single-file status: much cheaper than the whole tree's. Without the
-	// optional lock, so that asking doesn't write the index it is stamped by
-	// (git refreshes it after a look, for as long as a file is as new as it).
-	if r := sv.wk.RunGit("status", "--porcelain", "--untracked-files=all", "--", slug+".md"); strings.TrimSpace(r.Stdout) != "" {
-		c.Dirty = true
-	} else if rel, ok := sv.wk.WikiRel(path); ok {
-		// The file is as committed under this name, so its latest commit is
-		// this name's (no --follow, which walks the whole history: 0.1 s at
-		// 200,000 commits, where the commit-graph's filters answer in 5 ms).
-		out := strings.TrimSpace(sv.wk.RunGit("log", "-n", "1", "--format=%at", "--", rel).Stdout)
-		if secs, err := strconv.ParseInt(out, 10, 64); err == nil {
-			c.At = time.Unix(secs, 0)
-		}
-	}
+	c.Dirty, c.At = sv.wk.PageChange(slug+".md", path)
 	// The stamp is from before git was asked: a change meanwhile makes it
 	// differ at the next view, which asks again.
 	if stamped {

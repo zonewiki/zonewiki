@@ -67,8 +67,10 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 		t.Errorf("after a change on disk: %v, asked %d", commit, asked)
 	}
 	// A commit made in a terminal, not by Zonewiki.
-	if r := wk.RunGit("commit", "-q", "-m", "by hand", "--", "p.md"); r.Code != 0 {
-		t.Fatal(r.Stderr)
+	byHand := exec.Command("git", "commit", "-q", "-m", "by hand", "--", "p.md")
+	byHand.Dir = wk.Cfg.Data
+	if out, err := byHand.CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
 	}
 	if _, commit, asked := view(); commit != nil || asked != 1 {
 		t.Errorf("after a commit by hand: %v, asked %d", commit, asked)

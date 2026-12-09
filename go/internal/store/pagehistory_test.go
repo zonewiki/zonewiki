@@ -135,3 +135,46 @@ func TestCommitsRenamesOfSeveralCommits(t *testing.T) {
 		t.Errorf("none asked: %v", got)
 	}
 }
+
+// A page's uncommitted change as a patch: all of a file git never saw, a
+// committed file's change, none for a file as committed.
+func TestUncommittedDiffOfAPage(t *testing.T) {
+	t.Parallel()
+	st := pageHistoryRepo(t)
+	path := filepath.Join(st.Cfg.Data, "a.md")
+	pageHistoryWrite(t, st, "a.md", "# A\nnew\n", "")
+	if d := st.UncommittedDiff(path); !strings.Contains(d, "+# A\n+new") {
+		t.Errorf("never committed: %q", d)
+	}
+	pageHistoryWrite(t, st, "a.md", "# A\nnew\n", "Create a")
+	if d := st.UncommittedDiff(path); d != "" {
+		t.Errorf("as committed: %q", d)
+	}
+	pageHistoryWrite(t, st, "a.md", "# A\nchanged\n", "")
+	if d := st.UncommittedDiff(path); !strings.Contains(d, "-new\n+changed") {
+		t.Errorf("changed: %q", d)
+	}
+}
+
+// Whether a page's file is uncommitted, and else when it was committed
+// last under its name.
+func TestPageChangeOfAPage(t *testing.T) {
+	t.Parallel()
+	st := pageHistoryRepo(t)
+	path := filepath.Join(st.Cfg.Data, "a.md")
+	pageHistoryWrite(t, st, "a.md", "# A\n", "")
+	if dirty, at := st.PageChange("a.md", path); !dirty || !at.IsZero() {
+		t.Errorf("never committed: %v %v", dirty, at)
+	}
+	pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
+	if dirty, at := st.PageChange("a.md", path); dirty || at.IsZero() {
+		t.Errorf("committed: %v %v", dirty, at)
+	}
+	pageHistoryWrite(t, st, "a.md", "# A\nmore\n", "")
+	if dirty, _ := st.PageChange("a.md", path); !dirty {
+		t.Error("changed: not dirty")
+	}
+	if dirty, at := st.PageChange("b.md", filepath.Join(st.Cfg.Data, "b.md")); dirty || !at.IsZero() {
+		t.Errorf("no such file: %v %v", dirty, at)
+	}
+}

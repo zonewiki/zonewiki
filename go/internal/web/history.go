@@ -410,15 +410,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel, _ := sv.wk.WikiRel(path)
-	var diff wiki.GitResult
-	if strings.HasPrefix(sv.wk.RunGit("status", "--porcelain", "--", rel).Stdout, "??") {
-		diff = sv.wk.RunGit("diff", "--no-index", "--", "/dev/null", rel)
-	} else {
-		// diff-files, not diff: git diff writes back the index it has
-		// refreshed, GIT_OPTIONAL_LOCKS or not, and a commit beside it fails.
-		diff = sv.wk.RunGit("diff-files", "-p", "--", rel)
-	}
-	text := diff.Stdout
+	text := sv.wk.UncommittedDiff(path)
 	if text == "" {
 		text = "(no changes)"
 	}

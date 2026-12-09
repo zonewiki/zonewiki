@@ -1,6 +1,7 @@
 // A page's history as git keeps it, read for the layers above, which ask
 // these operations and pass git no arguments of their own: a file's log
-// (FileLog), what commits renamed (CommitsRenames). Beside versions.go,
+// (FileLog), what commits renamed (CommitsRenames), what a page's file
+// has not yet committed (UncommittedDiff, PageChange). Beside versions.go,
 // which reads a page's versions from such a log. Who may see any of it is
 // decided above, with the same inputs as before; these only read.
 
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 	"zonewiki/internal/history"
 )
 
@@ -108,4 +110,41 @@ func (st *Store) CommitsRenames(shas []string) map[string]map[string]string {
 		}
 	}
 	return got
+}
+
+// UncommittedDiff: what is changed in the file at path since its last
+// commit, as a patch (a file never committed: all of it added); "" for
+// none.
+func (st *Store) UncommittedDiff(path string) string {
+	rel, _ := st.WikiRel(path)
+	if strings.HasPrefix(st.RunGit("status", "--porcelain", "--", rel).Stdout, "??") {
+		return st.RunGit("diff", "--no-index", "--", "/dev/null", rel).Stdout
+	}
+	// diff-files, not diff: git diff writes back the index it has
+	// refreshed, GIT_OPTIONAL_LOCKS or not, and a commit beside it fails.
+	return st.RunGit("diff-files", "-p", "--", rel).Stdout
+}
+
+// PageChange: whether the page's file differs from its last commit, or
+// was never committed (dirty; git status of rel, the file as the page's
+// slug names it), and else when the file at path (where the page's slug
+// leads) was last committed under this name (zero where git has no such
+// commit or couldn't say).
+func (st *Store) PageChange(rel, path string) (dirty bool, at time.Time) {
+	// Single-file status: much cheaper than the whole tree's. Without the
+	// optional lock, so that asking doesn't write the index it is stamped by
+	// (git refreshes it after a look, for as long as a file is as new as it).
+	if r := st.RunGit("status", "--porcelain", "--untracked-files=all", "--", rel); strings.TrimSpace(r.Stdout) != "" {
+		return true, time.Time{}
+	}
+	if rel, ok := st.WikiRel(path); ok {
+		// The file is as committed under this name, so its latest commit is
+		// this name's (no --follow, which walks the whole history: 0.1 s at
+		// 200,000 commits, where the commit-graph's filters answer in 5 ms).
+		out := strings.TrimSpace(st.RunGit("log", "-n", "1", "--format=%at", "--", rel).Stdout)
+		if secs, err := strconv.ParseInt(out, 10, 64); err == nil {
+			at = time.Unix(secs, 0)
+		}
+	}
+	return false, at
 }

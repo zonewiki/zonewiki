@@ -85,8 +85,8 @@ func (wk *Wiki) mentionsBefore(by string, changed []string, parent string) (page
 			break // the first commit: nothing before
 		}
 		// A read that fails, for whatever reason, counts as nothing before (as on main).
-		if r := wk.RunGit("--literal-pathspecs", "show", parent+":"+rel); r.Code == 0 {
-			for _, name := range content.MentionedNames(r.Stdout, s.CanBeTold) {
+		if text, ok := wk.GitShow(parent, filepath.Join(wk.Cfg.Data, rel)); ok {
+			for _, name := range content.MentionedNames(text, s.CanBeTold) {
 				if !slices.Contains(before, name) {
 					before = append(before, name)
 				}
