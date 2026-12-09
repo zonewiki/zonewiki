@@ -1127,11 +1127,11 @@ func TestMainImportsOnlyThoseBelow(t *testing.T) {
 // TestTheWikisForwardedNamesAreUsedAbove: each name
 // go/internal/wiki/storenames.go, accessnames.go or contentnames.go
 // declares (the store's, the access layer's and content's names the web,
-// the tools and main read through the wiki, since web and mcp may import
-// none of them) is named wiki.X by a file of the web, the tools or main,
-// their tests too. One no longer used there fails: the wiki's own code
-// names package store, access or content, so the lists hold only what the
-// layers above need.
+// the tools and main read through the wiki, since web and mcp import none
+// of them but content, for PublicDir and DocsDir) is named wiki.X by a
+// file of the web, the tools or main, their tests too. One no longer used
+// there fails: the wiki's own code names package store, access or
+// content, so the lists hold only what the layers above need.
 func TestTheWikisForwardedNamesAreUsedAbove(t *testing.T) {
 	used := namedWikiXAbove(t)
 	for _, file := range []string{"storenames.go", "accessnames.go", "contentnames.go"} {
