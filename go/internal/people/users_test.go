@@ -153,6 +153,19 @@ func TestUserByEmailFindsOnlyAConfirmedAddress(t *testing.T) {
 	}
 }
 
+func TestAuthenticate(t *testing.T) {
+	t.Parallel()
+	s := &Settings{Users: map[string]*User{"alice": {Name: "alice", PasswordHash: HashPassword("pw")}}}
+	if u, right := s.Authenticate(" Alice ", "pw"); u == nil || u.Name != "alice" || !right {
+		t.Error("alice")
+	}
+	for _, c := range [][2]string{{"alice", "nope"}, {"bob", "pw"}, {"", ""}} {
+		if _, right := s.Authenticate(c[0], c[1]); right {
+			t.Errorf("%q let in", c)
+		}
+	}
+}
+
 // Authenticate takes a confirmed address in place of the name.
 func TestAuthenticateByAddress(t *testing.T) {
 	t.Parallel()

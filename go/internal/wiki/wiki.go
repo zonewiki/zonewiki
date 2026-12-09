@@ -402,7 +402,8 @@ func NewWiki() *Wiki {
 // settings taken), with ZONE_DATA set to dir and nothing else of the
 // environment, and without git (store.NewIn, with NewWiki's hooks; its
 // store takes the place of NewWiki's, in the wiki and in its access
-// layer). The tests of every package make their wikis with it (testWiki,
+// layer, before anything uses it: nothing NewWiki makes may hold its own
+// store). The tests of every package make their wikis with it (testWiki,
 // wikitest.New), so each makes its wiki the same way; Settle ends what
 // such a wiki still has running.
 func NewWikiIn(dir string, pages map[string]string, settings string) (*Wiki, error) {

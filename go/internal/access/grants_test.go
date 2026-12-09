@@ -328,6 +328,28 @@ func TestAConnectionWrittenWhileTheGoneUsersAreEndedIsEndedToo(t *testing.T) {
 	}
 }
 
+// A change of the settings that removes a user ends their connections:
+// the store's SettingsTaken hook, which testAccess hands access's part of
+// the wiki's (EndGoneUsersGrants), runs when the change is put in effect.
+func TestASettingsChangeEndsTheGoneUsersConnections(t *testing.T) {
+	ac, _ := configAccess(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
+	if _, _, err := ac.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if grants, _ := ac.ReadGrants(); len(grants) != 1 {
+		t.Fatalf("connections before: %+v", grants)
+	}
+	without, err := people.LoadSettings(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ac.BetweenRequests(without)
+	ac.Draining.Wait()
+	if grants, _ := ac.ReadGrants(); len(grants) != 0 {
+		t.Errorf("connections left after alice's removal: %+v", grants)
+	}
+}
+
 // A connections file that can't be read is said in the log by the end of
 // the gone users' connections: else a removed user's connections lived on
 // and no one could tell. The next change of the settings, or start, tries

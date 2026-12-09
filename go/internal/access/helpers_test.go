@@ -17,6 +17,15 @@ import (
 	"zonewiki/internal/taskfiles"
 )
 
+// TestMain: a change of the settings file is read at once (no wait of
+// people.ReloadEvery since the last look), for every test, set once
+// before any runs, as the wiki's tests do: a test that set it itself
+// would race the tests running beside it.
+func TestMain(m *testing.M) {
+	people.ReloadEvery = 0
+	os.Exit(m.Run())
+}
+
 // testAccess gives the test an access layer of its own: a store of a
 // fresh folder with these pages (slug → text; pages under secret/ are not
 // for sharing) and the settings testWiki writes (store.NewIn), the access
@@ -106,9 +115,6 @@ func configAccess(t *testing.T, text string) (*Access, string) {
 	}
 	if err := ac.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
-	}
-	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
-		set(t, &people.ReloadEvery, 0)
 	}
 	ac.StartSettings(s)
 	return ac, path

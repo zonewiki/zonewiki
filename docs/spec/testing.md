@@ -342,7 +342,7 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `go/internal/web/tasklists_test.go`, `go/internal/wiki/tasklists_test.go`, `go/internal/wiki/tasklists_ext_test.go` | tasks.md | Lists as places, the Inbox, a start's #general, My tasks, pins, the case files, the search's task records, archives read at start |
 | `go/internal/web/tasklogic_test.go`, `go/internal/wiki/tasklogic_test.go` | tasks.md, users.md | Per-user task files, `CanSeeTask`, a shared task staying shared, the news' cases |
 | `go/internal/web/tasksettings_test.go`, `go/internal/wiki/tasksettings_test.go` | tasks.md | An embed's parameters set by the settings dialog |
-| `go/internal/web/users_test.go`, `go/internal/access/users_test.go`, `go/internal/people/users_test.go` | users.md | The hash format, `Authenticate` |
+| `go/internal/web/users_test.go`, `go/internal/people/users_test.go` | users.md | The hash format, `Authenticate` |
 | `go/internal/web/views_test.go` | routes.md | A page view and a search walk the wiki once |
 | `go/internal/store/wikiformat_test.go`, `go/internal/wiki/wikiformat_test.go` | deployment.md, tasks.md | `.zone-format`: what it may say, a newer format refused, written once into a new wiki, which a start takes nothing over in |
 | `go/internal/atomicfile/atomicfile_unix_test.go` | tasks.md, deployment.md | The atomic write: a new file's mode, an old one's kept, a link written through; a file's cut-off writes' temp files taken away (`DropTemps`); the default write syncs nothing, the durable one its temp file before the rename and its folder after |
