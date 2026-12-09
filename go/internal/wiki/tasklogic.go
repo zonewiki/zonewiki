@@ -603,8 +603,9 @@ func (wk *Wiki) closedPrivateOwners(every []access.Owner) []access.Owner {
 
 // taskRecords: the tasks user sees as their records (TaskRecords: the task
 // without its description, comments and history), the open ones and the
-// closed ones. Only to read: they are kept and shared. What needs a task by its id asks here, so no closed task of the
-// wiki's years is read and copied to show a chip.
+// closed ones. Only to read: they are kept and shared. What needs a task
+// by its id asks here, so no closed task of the wiki's years is read and
+// copied to show a chip.
 func (wk *Wiki) taskRecords(user access.Asker) (open, done []*TaskRecord) {
 	return wk.taskRecordsWhere(func(t *access.Task) bool { return wk.CanSeeTask(user, t) })
 }
@@ -684,8 +685,8 @@ func (wk *Wiki) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []string
 	return out
 }
 
-// tasksOfIDs: of the tasks ids, those user sees, by id, as the search keeps
-// them (records, TaskRecords: to read only, without a task file read
+// tasksOfIDs: of the tasks ids, those user sees, by id, as their records
+// keep them (TaskRecords: to read only, without a task file read
 // for them), and the ids no task has any more (deleted for good). A task
 // someone else sees is in neither: it is not to be named, nor counted.
 func (wk *Wiki) tasksOfIDs(user access.Asker, ids map[string]bool) (seen map[string]*access.Task, gone map[string]bool) {

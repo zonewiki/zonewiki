@@ -43,16 +43,19 @@ func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 // what of the results they see is retrieval.go's (DocHider).
 func TestADocIsWhatItIsWhoeverSearches(t *testing.T) {
 	s := readSource(t)
-	if s.files["internal/wiki/searchdocs.go"] == nil {
-		t.Fatal("internal/wiki/searchdocs.go isn't there: the test would pass reading nothing")
-	}
-	ast.Inspect(s.files["internal/wiki/searchdocs.go"], func(n ast.Node) bool {
-		if n != nil && (s.named(n, "Asker", "AsUser", "CanSee", "CanSeeTask", "SeesTasksAt", "HiddenPage", "HiddenDoc", "DocVisible") ||
-			s.of(n, "Req", "User", "Who") || s.of(n, "Access", "Member", "Sees", "Own", "Theirs", "Writes")) {
-			t.Errorf("%s: searchdocs.go names who asks. A doc is the same for every reader of its place: "+
-				"which docs an asker's search reads goes in searchindex.go (DocPlace.SeenBy), what of the results they see in retrieval.go.",
-				s.fset.Position(n.Pos()))
+	for _, f := range []string{"internal/wiki/searchdocs.go", "internal/wiki/taskrecords.go"} {
+		if s.files[f] == nil {
+			t.Fatalf("%s isn't there: the test would pass reading nothing", f)
 		}
-		return true
-	})
+		ast.Inspect(s.files[f], func(n ast.Node) bool {
+			if n != nil && (s.named(n, "Asker", "AsUser", "CanSee", "CanSeeTask", "SeesTasksAt", "HiddenPage", "HiddenDoc", "DocVisible") ||
+				s.of(n, "Req", "User", "Who") || s.of(n, "Access", "Member", "Sees", "Own", "Theirs", "Writes")) {
+				t.Errorf("%s: %s names who asks. A doc, and the task record it is made of, is the same for every reader of its place: "+
+					"which docs an asker's search reads goes in searchindex.go (DocPlace.SeenBy), what of the results they see in retrieval.go, "+
+					"which tasks a reader gets in the readers of tasklogic.go.",
+					s.fset.Position(n.Pos()), f)
+			}
+			return true
+		})
+	}
 }
