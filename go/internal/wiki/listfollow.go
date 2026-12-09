@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
@@ -19,7 +20,7 @@ import (
 // ListFollowKey: a list as a watch file names it: its owner as text
 // (Owner.String: "" everyone's, "@<group>" a group's) and its name,
 // "#team", "@sales#leads".
-func ListFollowKey(owner Owner, name string) string { return owner.String() + "#" + name }
+func ListFollowKey(owner access.Owner, name string) string { return owner.String() + "#" + name }
 
 // listFollowIndex: who follows which list, since when, and which tasks each
 // unfollowed: the watch files turned around, for the rule's lookups per task.
@@ -54,7 +55,7 @@ func (wk *Wiki) listFollowsLocked() *listFollowIndex {
 // ListSince: the minute user began to follow the list task t is in, ""
 // when they don't, or unfollowed t: what the news rule reads (NewsFor). Not
 // for a private task, nor without users.
-func (wk *Wiki) ListSince(t *Task, user string) string {
+func (wk *Wiki) ListSince(t *access.Task, user string) string {
 	if user == "" || t.List == "" || t.Private() || wk.Current.Load().Users == nil {
 		return ""
 	}
@@ -70,7 +71,7 @@ func (wk *Wiki) ListSince(t *Task, user string) string {
 
 // followsListOf: user follows the list task t is in, whether or not they
 // unfollowed t.
-func (wk *Wiki) followsListOf(t *Task, user string) bool {
+func (wk *Wiki) followsListOf(t *access.Task, user string) bool {
 	if user == "" || t.List == "" || t.Private() {
 		return false
 	}
@@ -79,7 +80,7 @@ func (wk *Wiki) followsListOf(t *Task, user string) bool {
 
 // listFollowers: who follows the list task t is in and didn't unfollow t,
 // A–Z: whom a comment's mail tells beside who has, made or follows it.
-func (wk *Wiki) listFollowers(t *Task) []string {
+func (wk *Wiki) listFollowers(t *access.Task) []string {
 	if t.List == "" || t.Private() || wk.Settings().Users == nil {
 		return nil
 	}
@@ -99,7 +100,7 @@ func (wk *Wiki) listFollowers(t *Task) []string {
 // FollowsList: the lists user follows, by how they name them (ListInfo.Ref),
 // with since when: what the browser's news rule is given (data-list-follows),
 // of the lists they see.
-func (wk *Wiki) FollowsList(user Asker, lists map[string]ListInfo) map[string]string {
+func (wk *Wiki) FollowsList(user access.Asker, lists map[string]ListInfo) map[string]string {
 	w := wk.WatchesOf(user.Name)
 	if len(w.Lists) == 0 {
 		return nil
@@ -117,7 +118,7 @@ func (wk *Wiki) FollowsList(user Asker, lists map[string]ListInfo) map[string]st
 // Only a shared or group's list, with users: a private one has nobody
 // else's news. Following again keeps when it began; it clears what of the
 // list's tasks they had unfollowed.
-func (wk *Wiki) FollowListOp(user Asker, ref string, on bool) (ListInfo, error) {
+func (wk *Wiki) FollowListOp(user access.Asker, ref string, on bool) (ListInfo, error) {
 	if wk.Settings().Users == nil || user.Name == "" || user.Name == store.Visitor {
 		return ListInfo{}, refusal.Refuse(msgListFollowNoUsers)
 	}
@@ -167,7 +168,7 @@ func (wk *Wiki) FollowListOp(user Asker, ref string, on bool) (ListInfo, error) 
 // setTaskUnfollowed: user, who follows t's list, no longer follows t
 // (unfollow true), or does again. Nothing for a task whose list they don't
 // follow.
-func (wk *Wiki) setTaskUnfollowed(user string, t *Task, unfollow bool) {
+func (wk *Wiki) setTaskUnfollowed(user string, t *access.Task, unfollow bool) {
 	wk.changeWatches(user, func(w *Watched) bool {
 		has := slices.Contains(w.Unfollowed, t.ID)
 		switch {
@@ -191,7 +192,7 @@ func (wk *Wiki) setTaskUnfollowed(user string, t *Task, unfollow bool) {
 // is followed there only by who sees it there; anyone else lets go of it,
 // as of a page moved where they don't see it: under the old key it would
 // be a list made there later, under the new one of a place they aren't in.
-func (wk *Wiki) listFollowsMoved(owner Owner, name string, newOwner Owner, newName string) {
+func (wk *Wiki) listFollowsMoved(owner access.Owner, name string, newOwner access.Owner, newName string) {
 	from, to := ListFollowKey(owner, name), ListFollowKey(newOwner, newName)
 	seers := wk.PlaceSeers(wk.OwnerPlace(newOwner))
 	for _, user := range wk.watchers() {

@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -45,7 +46,7 @@ const formerSharedRef = place.SharedWord + "/"
 
 // listID: one list, by its space's owner in the task store and its name.
 type listID struct {
-	owner Owner
+	owner access.Owner
 	name  string
 }
 
@@ -62,10 +63,10 @@ type formerList struct {
 // (views, made when first asked).
 type listNamer struct {
 	wk     *Wiki
-	at     func(Owner) string // where each owner's registry is read, beside its task files
+	at     func(access.Owner) string // where each owner's registry is read, beside its task files
 	users  []string
-	groups []Owner // the made spaces' owners, A–Z: their lists before the shared ones, as the earlier rule had it
-	regs   map[Owner]*taskfiles.Registry
+	groups []access.Owner // the made spaces' owners, A–Z: their lists before the shared ones, as the earlier rule had it
+	regs   map[access.Owner]*taskfiles.Registry
 	views  map[string]map[string]formerList
 }
 
@@ -73,8 +74,8 @@ type listNamer struct {
 // more (the folders a move takes), each owner's registry read from at's
 // path; a registry that is there and can't be read is an error, as a page
 // that can't be read stops the upgrade before anything is written.
-func (wk *Wiki) newListNamer(more []Owner, at func(Owner) string) (*listNamer, error) {
-	n := &listNamer{wk: wk, at: at, users: tasksyntax.SortedKeys(wk.Settings().Users), regs: map[Owner]*taskfiles.Registry{},
+func (wk *Wiki) newListNamer(more []access.Owner, at func(access.Owner) string) (*listNamer, error) {
+	n := &listNamer{wk: wk, at: at, users: tasksyntax.SortedKeys(wk.Settings().Users), regs: map[access.Owner]*taskfiles.Registry{},
 		views: map[string]map[string]formerList{}}
 	for _, o := range append(wk.TaskFiles.EveryOwner(), more...) {
 		if _, done := n.regs[o]; done {
@@ -95,7 +96,7 @@ func (wk *Wiki) newListNamer(more []Owner, at func(Owner) string) (*listNamer, e
 
 // registryAt: owner's registry in the file at path, its lists marked as
 // owner's; none when there is no file, an error when it can't be read.
-func registryAt(path string, owner Owner) (*taskfiles.Registry, error) {
+func registryAt(path string, owner access.Owner) (*taskfiles.Registry, error) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return &taskfiles.Registry{}, nil
@@ -114,7 +115,7 @@ func registryAt(path string, owner Owner) (*taskfiles.Registry, error) {
 }
 
 // reg: owner's registry as read, an empty one for an owner with none.
-func (n *listNamer) reg(owner Owner) *taskfiles.Registry {
+func (n *listNamer) reg(owner access.Owner) *taskfiles.Registry {
 	if reg := n.regs[owner]; reg != nil {
 		return reg
 	}
@@ -127,7 +128,7 @@ func (n *listNamer) seesAt(user string, p Place) bool { return n.wk.SeenAtUpgrad
 
 // seesList: user sees the lists of owner: their own private ones, and
 // those of a space they are in.
-func (n *listNamer) seesList(user string, owner Owner) bool {
+func (n *listNamer) seesList(user string, owner access.Owner) bool {
 	if owner.Personal() {
 		return owner == taskmodel.UserOwner(user)
 	}
@@ -138,7 +139,7 @@ func (n *listNamer) seesList(user string, owner Owner) bool {
 // before spaces (SeenBeforeUpgrade): a group's to who is in the
 // group, not to its owner who isn't in it, whom the move makes an owner
 // of its space.
-func (n *listNamer) sawList(user string, owner Owner) bool {
+func (n *listNamer) sawList(user string, owner access.Owner) bool {
 	return n.wk.SeenBeforeUpgrade(n.wk.OwnerPlace(owner), user)
 }
 
@@ -221,7 +222,7 @@ func formerShared(view map[string]formerList, name string) (formerList, bool) {
 // newMeaning: the list the address ref names to user after the upgrade,
 // read in the space home (ListRefIn, ResolveListIn): none where they don't
 // see its space or it has no list of that name.
-func (n *listNamer) newMeaning(user, ref string, home Owner) (listID, bool) {
+func (n *listNamer) newMeaning(user, ref string, home access.Owner) (listID, bool) {
 	owner, name, ok := tasksyntax.AddressedList(ref, home, taskmodel.UserOwner(user))
 	if !ok || !n.seesList(user, owner) {
 		return listID{}, false
@@ -255,7 +256,7 @@ func madeSpace(c string) string {
 // it: a space's name written elsewhere would tell whoever reads the text
 // later (a user who comes, one who leaves the space, a visitor once the
 // wiki is public) of the space and its list.
-func (n *listNamer) address(ref string, home Owner, readers []string, mayName func(space string) bool, link, own bool) (to string, look bool) {
+func (n *listNamer) address(ref string, home access.Owner, readers []string, mayName func(space string) bool, link, own bool) (to string, look bool) {
 	type meaning struct {
 		id listID
 		ok bool
@@ -312,7 +313,7 @@ func (n *listNamer) rewritePage(text, slug string) (string, bool) {
 	own := n.wk.listsHome(slug)
 	inOwn := func(space string) bool { return own == taskmodel.SpaceOwner(space) }
 	look := false
-	out := tasksyntax.RewriteListRefs(text, own, func(ref string, home Owner, link bool) string {
+	out := tasksyntax.RewriteListRefs(text, own, func(ref string, home access.Owner, link bool) string {
 		to, l := n.address(ref, home, readers, inOwn, link, p.Personal())
 		look = look || l
 		return to
@@ -445,8 +446,8 @@ func listNameLines(named []string, pins map[string][]string, pinsN int, tasks ma
 // empty registry, a user's whose tasks are all in their Inbox), any other
 // owner's where the task store keeps them.
 func (wk *Wiki) listNamerForMove(m *spacesMove) (*listNamer, error) {
-	at := map[Owner]string{}
-	var more []Owner
+	at := map[access.Owner]string{}
+	var more []access.Owner
 	for _, f := range m.Folders {
 		owner := taskmodel.UserOwner(f.User)
 		if f.User == "" {
@@ -455,7 +456,7 @@ func (wk *Wiki) listNamerForMove(m *spacesMove) (*listNamer, error) {
 		more = append(more, owner)
 		at[owner] = filepath.Join(wk.Cfg.Data, filepath.FromSlash(f.From), taskfiles.DirName, taskfiles.ListsName)
 	}
-	return wk.newListNamer(more, func(o Owner) string {
+	return wk.newListNamer(more, func(o access.Owner) string {
 		if p, ok := at[o]; ok {
 			return p
 		}
@@ -474,7 +475,7 @@ type namedText struct {
 // namedTextKey: the key of a task's field in owner's files among the
 // named texts ("<id>/notes@<owner>"): a task a move between two spaces
 // that stopped left in both is named in each by its own space's rule.
-func namedTextKey(id, field string, owner Owner) string {
+func namedTextKey(id, field string, owner access.Owner) string {
 	return id + "/" + field + "@" + owner.String()
 }
 
@@ -505,14 +506,14 @@ func (n *listNamer) namedTasks() (map[string]namedText, []string, error) {
 			}
 		}
 		inOwn := func(space string) bool { return o == taskmodel.SpaceOwner(space) }
-		err := eachTaskFile(filepath.Dir(n.at(o)), func(tasks []*Task) {
+		err := eachTaskFile(filepath.Dir(n.at(o)), func(tasks []*access.Task) {
 			for _, t := range tasks {
 				for field, text := range map[string]string{"title": t.Title, "notes": t.Description} {
 					if !strings.Contains(text, "/tasks?") {
 						continue
 					}
 					l := false
-					after := tasksyntax.RewriteListRefs(text, taskmodel.SharedOwner, func(ref string, home Owner, link bool) string {
+					after := tasksyntax.RewriteListRefs(text, taskmodel.SharedOwner, func(ref string, home access.Owner, link bool) string {
 						if !link {
 							return ref
 						}
@@ -541,7 +542,7 @@ func (n *listNamer) namedTasks() (map[string]namedText, []string, error) {
 // its tasks read whole; one that can't be read keeps its text, as the
 // move's re-pointed links leave it (tasksToSpaces), and tasksToAddresses
 // says so in the log. A folder that can't be walked is an error.
-func eachTaskFile(dir string, each func([]*Task)) error {
+func eachTaskFile(dir string, each func([]*access.Task)) error {
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		switch {
 		case err != nil:

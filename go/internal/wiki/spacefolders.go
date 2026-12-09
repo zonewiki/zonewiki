@@ -10,6 +10,7 @@ package wiki
 
 import (
 	"path/filepath"
+	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
@@ -30,7 +31,7 @@ import (
 // the place they came from. left is the message of the commit that
 // touches from alone, doing a log line's. Returns why nothing moved (err),
 // or that it moved but not all of it is committed (uncommitted).
-func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
+func (wk *Wiki) moveFolderInto(user access.Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
 	switch {
 	case wk.SafePath(folder+"/page") == "":
 		return nil, pagefiles.UnsafeRefusal(folder, true)
@@ -68,7 +69,7 @@ func (wk *Wiki) moveFolderInto(user Asker, from, folder string, paths []string, 
 // pages restored from its Deleted Pages too), in one commit with the
 // message given; what it deletes stays in git. Returns why nothing was
 // deleted (err), or that it was but isn't committed (uncommitted).
-func (wk *Wiki) deletePlaceFolder(user Asker, folder string, paths []string, message string, keepUploads bool) (uncommitted, err error) {
+func (wk *Wiki) deletePlaceFolder(user access.Asker, folder string, paths []string, message string, keepUploads bool) (uncommitted, err error) {
 	if _, err := wk.keepPendingPages(paths, folder+"/"); err != nil {
 		return nil, err
 	}

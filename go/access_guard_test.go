@@ -529,9 +529,8 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 		"internal/web/routes.go Server.newPageOfferOf":      1, // NewFrom: is the offer the one the link made
 		"internal/web/routes.go Server.pageViewOf":          1, // MarkedAs: the page view's marks
 		"internal/web/views.go Server.pageMenu":             1, // MarkedAs: the page menu's group, for Discuss…
-		"internal/wiki/accessforward.go MarkedAs":           1, // the wiki's MarkedAs, package access's, for the web
-		"internal/wiki/accessforward.go NewFrom":            1, // the wiki's NewFrom, the same
-		"internal/wiki/accessforward.go PlaceName":          1, // the wiki's PlaceName, the same, for retrieval.go
+		"internal/wiki/accessnames.go MarkedAs":             1, // the wiki's MarkedAs, package access's, for the web
+		"internal/wiki/accessnames.go NewFrom":              1, // the wiki's NewFrom, the same
 	}
 	found = s.outside(kindFiles, func(n ast.Node) bool {
 		return s.named(n, "MarkedAs", "PlaceName", "NewFrom") || s.of(n, "Place", "Author", "ListsOwner", "IndexName")

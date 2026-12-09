@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -19,7 +20,7 @@ import (
 
 // makeGeneral: the list general of the place owner, as Zonewiki makes it
 // for a task that loses its list (no one makes one by hand).
-func makeGeneral(t *testing.T, wk *Wiki, owner Owner) {
+func makeGeneral(t *testing.T, wk *Wiki, owner access.Owner) {
 	t.Helper()
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
@@ -54,13 +55,13 @@ func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	space := taskmodel.SpaceOwner("shared")
-	if _, err := wk.CreateListOp(AsUser("alice"), "plans", false, false, "shared", ""); err == nil {
+	if _, err := wk.CreateListOp(access.AsUser("alice"), "plans", false, false, "shared", ""); err == nil {
 		t.Error("a list made in the space shared")
 	}
-	for _, o := range []Owner{taskmodel.UserOwner("alice"), taskmodel.SharedOwner, space} {
+	for _, o := range []access.Owner{taskmodel.UserOwner("alice"), taskmodel.SharedOwner, space} {
 		makeGeneral(t, wk, o)
 	}
-	lists := wk.TaskLists(AsUser("alice"))
+	lists := wk.TaskLists(access.AsUser("alice"))
 	if l, ok := lists["general"]; !ok || !l.Owner.Shared() {
 		t.Errorf("general is %q's", l.Owner)
 	}
@@ -84,8 +85,8 @@ func TestATaskOfAListGoneIsInNoList(t *testing.T) {
 	wk := importOpWiki(t)
 	makeGeneral(t, wk, taskmodel.SharedOwner)
 	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
-	for _, task := range []*Task{{ID: "x", List: "ghost", Owner: taskmodel.SharedOwner}, {ID: "y", List: "ghost", Owner: taskmodel.SpaceOwner("dev")}} {
-		lists := wk.TaskLists(AsUser("alice"))
+	for _, task := range []*access.Task{{ID: "x", List: "ghost", Owner: taskmodel.SharedOwner}, {ID: "y", List: "ghost", Owner: taskmodel.SpaceOwner("dev")}} {
+		lists := wk.TaskLists(access.AsUser("alice"))
 		if ref := tasksyntax.TaskListRef(task, lists); ref != "" {
 			t.Errorf("a task of the list ghost of %q is in %q", task.Owner, ref)
 		}
@@ -128,7 +129,7 @@ func TestOldPinsOfASpacesGeneralFollowIt(t *testing.T) {
 		t.Errorf("bob's pins: %v", got)
 	}
 	makeGeneral(t, wk, taskmodel.SharedOwner)
-	if got := refsOf(wk.PinnedLists(AsUser("alice"), wk.TaskLists(AsUser("alice")))); !slices.Equal(got, []string{"private/mine", "dev/general"}) {
+	if got := refsOf(wk.PinnedLists(access.AsUser("alice"), wk.TaskLists(access.AsUser("alice")))); !slices.Equal(got, []string{"private/mine", "dev/general"}) {
 		t.Errorf("alice's pinned lists with the main space's general: %v", got)
 	}
 	// Once only: a pin of the main space's general made since stays.
@@ -156,13 +157,13 @@ func ordinaryGeneralYes(t *testing.T, op func(yes string) error) error {
 
 // generalNameRefusal: err is generalNameRefused's refusal of the name
 // given to a list of owner's place.
-func generalNameRefusal(err error, name string, owner Owner) bool {
+func generalNameRefusal(err error, name string, owner access.Owner) bool {
 	return refusedWith(err, refusal.RefusedInvalid) && err.Error() == msgListGeneralNotOwner.With(name, tasksyntax.PlaceWords(owner)).String()
 }
 
 // generalMoveRefusal: err is generalNameRefused's refusal of a list
 // called name brought into owner's place (Who sees…, Make shared…).
-func generalMoveRefusal(err error, name string, owner Owner) bool {
+func generalMoveRefusal(err error, name string, owner access.Owner) bool {
 	return refusedWith(err, refusal.RefusedInvalid) && err.Error() == msgListGeneralMoveNotOwner.With(name, tasksyntax.PlaceWords(owner)).String()
 }
 
@@ -171,16 +172,16 @@ func generalMoveRefusal(err error, name string, owner Owner) bool {
 func TestWithoutUsersAnyoneNamesAListGeneral(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
-	if _, err := wk.CreateListOp(Asker{}, tasksyntax.GeneralListName, false, false, "", ""); err != nil {
+	if _, err := wk.CreateListOp(access.Asker{}, tasksyntax.GeneralListName, false, false, "", ""); err != nil {
 		t.Fatalf("general made: %v", err)
 	}
-	if _, err := wk.CreateListOp(Asker{}, "shop", false, false, "", ""); err != nil {
+	if _, err := wk.CreateListOp(access.Asker{}, "shop", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.RenameListOp(Asker{}, "general", "chores", ""); err != nil {
+	if _, err := wk.RenameListOp(access.Asker{}, "general", "chores", ""); err != nil {
 		t.Fatalf("general renamed away: %v", err)
 	}
-	if _, err := wk.RenameListOp(Asker{}, "shop", generalLookalike, ""); err != nil {
+	if _, err := wk.RenameListOp(access.Asker{}, "shop", generalLookalike, ""); err != nil {
 		t.Fatalf("shop renamed to a lookalike general: %v", err)
 	}
 }
@@ -192,7 +193,7 @@ func TestWithoutUsersAnyoneNamesAListGeneral(t *testing.T) {
 func TestOnlyItsSpacesOwnersMakeAGeneral(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	alice, bob := AsUser("alice"), AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	garden := taskmodel.SpaceOwner("garden")
 	if _, err := wk.CreateListOp(bob, tasksyntax.GeneralListName, false, false, "garden", ""); !generalNameRefusal(err, tasksyntax.GeneralListName, garden) {
 		t.Errorf("bob, who writes in garden, made its general: %v", err)
@@ -234,14 +235,14 @@ func TestOnlyItsSpacesOwnersMakeAGeneral(t *testing.T) {
 func TestAGeneralIsMadeByItsPlacesOwnersAlone(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	if _, err := wk.CreateListOp(alice, tasksyntax.GeneralListName, false, false, "", ""); !generalNameRefusal(err, tasksyntax.GeneralListName, taskmodel.SharedOwner) {
 		t.Errorf("alice made the main space's general: %v", err)
 	}
-	if _, err := wk.CreateListOp(AsUser("dana"), tasksyntax.GeneralListName, false, false, "", ""); err != nil {
+	if _, err := wk.CreateListOp(access.AsUser("dana"), tasksyntax.GeneralListName, false, false, "", ""); err != nil {
 		t.Errorf("dana's general in the main space: %v", err)
 	}
-	if _, err := wk.CreateListOp(AsUser("bob"), tasksyntax.GeneralListName, true, false, "", ""); err != nil {
+	if _, err := wk.CreateListOp(access.AsUser("bob"), tasksyntax.GeneralListName, true, false, "", ""); err != nil {
 		t.Errorf("bob's own list called general: %v", err)
 	}
 	garden := taskmodel.SpaceOwner("garden")
@@ -274,16 +275,16 @@ func TestRenamingAGeneralAwayDropsTheOwnersItsEntryKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.TaskLists(AsUser("bob"))["garden/general"].Owners; len(got) != 0 {
+	if got := wk.TaskLists(access.AsUser("bob"))["garden/general"].Owners; len(got) != 0 {
 		t.Fatalf("garden's general read with owners %v", got)
 	}
-	if _, err := wk.RenameListOp(AsUser("alice"), "garden/general", "chores", ""); err != nil {
+	if _, err := wk.RenameListOp(access.AsUser("alice"), "garden/general", "chores", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := wk.TaskFiles.ReadLists(garden).Find("chores"); got == nil || len(got.Owners()) != 0 {
 		t.Errorf("chores' entry: %+v", got)
 	}
-	if _, err := wk.RenameListOp(AsUser("bob"), "garden/chores", "jobs", ""); !refusedWith(err, refusal.RefusedReadOnly) {
+	if _, err := wk.RenameListOp(access.AsUser("bob"), "garden/chores", "jobs", ""); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("bob, the old entry's owner, renamed it: %v", err)
 	}
 }
@@ -298,7 +299,7 @@ func TestRenamingAGeneralAwayDropsTheOwnersItsEntryKept(t *testing.T) {
 func TestAGeneralMovesAndIsSharedOnlyByItsPlacesOwners(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	alice, bob := AsUser("alice"), AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	writeSpace(t, wk, "orchard", "title = The orchard\nmembers = alice:owns, bob:writes\n")
 	makeGeneral(t, wk, taskmodel.SpaceOwner("garden"))
 	move := func(to string) error {
@@ -361,7 +362,7 @@ func TestAGeneralMovesAndIsSharedOnlyByItsPlacesOwners(t *testing.T) {
 func TestATaskThatLosesItsListGoesToALookalikeGeneral(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	garden := taskmodel.SpaceOwner("garden")
 	for _, l := range []string{generalLookalike, "beds"} {
 		if _, err := wk.CreateListOp(alice, l, false, false, "garden", ""); err != nil {
@@ -383,7 +384,7 @@ func TestATaskThatLosesItsListGoesToALookalikeGeneral(t *testing.T) {
 	}
 	// An undo's or an import's task whose list is gone.
 	snap := JSONObj{"list": json.RawMessage(`"gone"`), "space": json.RawMessage(`"garden"`)}
-	restored := &Task{ID: "r1", Title: "Prune"}
+	restored := &access.Task{ID: "r1", Title: "Prune"}
 	if general := wk.PlaceSnapshot(alice, restored, snap, wk.TaskLists(alice)); !general || restored.List != generalLookalike || restored.Owner != garden {
 		t.Errorf("restored: list %q owner %q general %v", restored.List, restored.Owner, general)
 	}
@@ -403,7 +404,7 @@ func TestATaskThatLosesItsListGoesToALookalikeGeneral(t *testing.T) {
 func TestALookalikeGeneralIsItsSpacesOwners(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	alice, bob := AsUser("alice"), AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	garden := taskmodel.SpaceOwner("garden")
 	if _, err := wk.CreateListOp(bob, generalLookalike, false, false, "garden", ""); !generalNameRefusal(err, generalLookalike, garden) {
 		t.Errorf("bob made a lookalike general in garden: %v", err)
@@ -453,7 +454,7 @@ func TestALookalikeGeneralIsItsSpacesOwners(t *testing.T) {
 func TestAListRenamedToGeneralAndAwayStaysItsSpacesOwners(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	alice, bob := AsUser("alice"), AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	garden := taskmodel.SpaceOwner("garden")
 	if _, err := wk.CreateListOp(bob, "tools", false, false, "garden", ""); err != nil {
 		t.Fatal(err)
@@ -491,10 +492,10 @@ func TestAListRenamedToGeneralAndAwayStaysItsSpacesOwners(t *testing.T) {
 func TestAStrayTaskGoesToTheMainSpacesLookalikeGeneral(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	if _, err := wk.CreateListOp(AsUser("dana"), generalLookalike, false, false, "", ""); err != nil {
+	if _, err := wk.CreateListOp(access.AsUser("dana"), generalLookalike, false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	writeTasks(t, wk, taskmodel.SharedOwner, &Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner})
+	writeTasks(t, wk, taskmodel.SharedOwner, &access.Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner})
 	if err := wk.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
@@ -570,7 +571,7 @@ func TestAPinOfASpacesGeneralFollowsItThoughTheStartMakesTheMainOne(t *testing.T
 	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
 	mustList(t, wk, "alice", "board", false)
 	newTestTask(t, wk, "alice", "Loose", false, "list", "board")
-	for _, f := range wk.TaskFiles.Files([]Owner{taskmodel.SharedOwner}) {
+	for _, f := range wk.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner}) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			t.Fatal(err)
@@ -630,7 +631,7 @@ func TestPinsOfASpacesGeneralAreRenamedAllOrNone(t *testing.T) {
 
 // repinGeneralSetUp: dev and the main space with a general each, alice's
 // pin of general (the main space's), and no mark: what a start then reads.
-func repinGeneralSetUp(t *testing.T) (*Wiki, Owner) {
+func repinGeneralSetUp(t *testing.T) (*Wiki, access.Owner) {
 	t.Helper()
 	wk := importOpWiki(t)
 	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
@@ -746,7 +747,7 @@ func TestAStartWhosePinsArentRenamedMakesNoMainGeneral(t *testing.T) {
 	makeGeneral(t, wk, dev)
 	mustList(t, wk, "alice", "board", false)
 	newTestTask(t, wk, "alice", "Loose", false, "list", "board")
-	for _, f := range wk.TaskFiles.Files([]Owner{taskmodel.SharedOwner}) {
+	for _, f := range wk.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner}) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			t.Fatal(err)
@@ -792,7 +793,7 @@ func TestAStartWhosePinsArentRenamedMakesNoMainGeneral(t *testing.T) {
 
 // repinPinGeneralOfAlice: dev with a general, alice's pin of general and
 // no main general: a start renames it to dev's when it can read all.
-func repinPinGeneralOfAlice(t *testing.T) (*Wiki, Owner) {
+func repinPinGeneralOfAlice(t *testing.T) (*Wiki, access.Owner) {
 	t.Helper()
 	wk := importOpWiki(t)
 	makeGeneral(t, wk, taskmodel.SpaceOwner("dev"))
@@ -808,7 +809,7 @@ func repinPinGeneralOfAlice(t *testing.T) (*Wiki, Owner) {
 
 // repinFailsThenMends: the renaming fails, leaving alice's pin and no
 // mark (looked at once mended); then it renames the pin to dev's.
-func repinFailsThenMends(t *testing.T, wk *Wiki, own Owner, mend func()) {
+func repinFailsThenMends(t *testing.T, wk *Wiki, own access.Owner, mend func()) {
 	t.Helper()
 	if err := wk.repinSpaceGenerals(); err == nil {
 		t.Error("no error")

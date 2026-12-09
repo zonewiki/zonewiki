@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 )
@@ -157,7 +158,7 @@ func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
 	putFile(t, wk, "spaces/shed/_assets", []byte("not a folder"))
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	_, err := wk.EndSpaceOp(AsUser("alice"), "garden", SpacePagesMove, "shed", "beds", "", false)
+	_, err := wk.EndSpaceOp(access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds", "", false)
 	var ask *AskError
 	if errors.As(err, &ask) {
 		t.Errorf("asked first, refused only after the yes: %s", ask.Text())
@@ -218,7 +219,7 @@ func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 	putFile(t, wk, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 	from := filepath.Join(wk.Cfg.Data, "x.md")
 	to := filepath.Join(wk.Cfg.Data, "spaces/dev/x2.md")
-	_, _, _, err := wk.moveWithLinks(AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
+	_, _, _, err := wk.moveWithLinks(access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
 		map[string]string{"spaces/dev/x2": to}, func() error { return errors.New("stop") })
 	if err == nil {
 		t.Fatal("not stopped")
@@ -289,7 +290,7 @@ func TestAFileThatComesWhereACopyGoesStopsTheMove(t *testing.T) {
 	from := filepath.Join(wk.Cfg.Data, "x.md")
 	to := filepath.Join(wk.Cfg.Data, "spaces/dev/x2.md")
 	uploading := false
-	_, taken, _, err := wk.moveWithLinks(AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
+	_, taken, _, err := wk.moveWithLinks(access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
 		map[string]string{"spaces/dev/x2": to}, func() error {
 			if wk.uploadMu.TryLock() {
 				uploading = true

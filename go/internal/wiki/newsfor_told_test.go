@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/tasklogic"
@@ -20,7 +21,7 @@ type newsForToldRow struct {
 	name   string
 	reader string
 	wiki   func(t *testing.T, wk *Wiki)
-	task   func(task *Task)
+	task   func(task *access.Task)
 	told   bool
 }
 
@@ -39,8 +40,8 @@ func newsForToldWiki(t *testing.T) *Wiki {
 
 // newsForToldTask: a task of x frank made, given to bob, followed by
 // alice, with a comment of frank's after it was made.
-func newsForToldTask() *Task {
-	return &Task{ID: "t1", Title: "T", Owner: taskmodel.SpaceOwner("x"), List: "todo", CreatedBy: "frank",
+func newsForToldTask() *access.Task {
+	return &access.Task{ID: "t1", Title: "T", Owner: taskmodel.SpaceOwner("x"), List: "todo", CreatedBy: "frank",
 		Assignee: "bob", Followers: []string{"alice"},
 		History:  []HistoryEntry{{At: "2026-01-01T10:00:00Z", Event: "created", By: "frank"}},
 		Comments: []Comment{{ID: "c1", At: "2026-01-02T10:00:00Z", By: "frank", Text: "hi"}}}
@@ -83,11 +84,11 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 			writeSpace(t, wk, "x", "members = frank:owns, alice:writes, bob:writes, carol:writes\n")
 		}
 	}
-	toY := func(task *Task) { task.Owner = taskmodel.SpaceOwner("y") }
-	follower := func(who ...string) func(*Task) {
-		return func(task *Task) { task.Assignee, task.Followers = "", who }
+	toY := func(task *access.Task) { task.Owner = taskmodel.SpaceOwner("y") }
+	follower := func(who ...string) func(*access.Task) {
+		return func(task *access.Task) { task.Assignee, task.Followers = "", who }
 	}
-	toMain := func(task *Task) { task.Owner = taskmodel.SharedOwner }
+	toMain := func(task *access.Task) { task.Owner = taskmodel.SharedOwner }
 	rows := []newsForToldRow{
 		{name: "follower writes", reader: "alice", told: true},
 		{name: "follower demoted to reader", reader: "alice", wiki: demote("alice")},
@@ -107,44 +108,44 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		{name: "assignee back to writer", reader: "bob", wiki: back("bob"), told: true},
 		{name: "no users", reader: "alice", wiki: func(_ *testing.T, wk *Wiki) { wk.Settings().Users = nil }, told: true},
 		{name: "maker who is a demoted follower", reader: "alice", wiki: demote("alice"),
-			task: func(task *Task) { task.CreatedBy = "alice" }, told: true},
+			task: func(task *access.Task) { task.CreatedBy = "alice" }, told: true},
 		{name: "follower listed twice", reader: "alice", task: follower("alice", "bob", "alice"), told: true},
 		{name: "demoted follower listed twice", reader: "alice", wiki: demote("alice"), task: follower("alice", "alice")},
 		{name: "group as follower", reader: "alice", task: follower("dev", "ops")},
 		{name: "reader not a follower, another told", reader: "carol", task: follower("alice", "bob")},
 		{name: "viewer follows", reader: "vera", task: follower("vera"), told: true},
-		{name: "viewer has it", reader: "vera", task: func(task *Task) { task.Assignee = "vera" }},
+		{name: "viewer has it", reader: "vera", task: func(task *access.Task) { task.Assignee = "vera" }},
 		{name: "main space, follower writes", reader: "alice", task: toMain, told: true},
-		{name: "main space, follower reads", reader: "dana", task: func(task *Task) { toMain(task); follower("dana")(task) }},
+		{name: "main space, follower reads", reader: "dana", task: func(task *access.Task) { toMain(task); follower("dana")(task) }},
 		{name: "main space, everyone writes", reader: "dana",
 			wiki: func(t *testing.T, wk *Wiki) { writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes\n") },
-			task: func(task *Task) { toMain(task); follower("dana")(task) }, told: true},
-		{name: "demoted reader follows the list", reader: "alice", task: func(task *Task) {
+			task: func(task *access.Task) { toMain(task); follower("dana")(task) }, told: true},
+		{name: "demoted reader follows the list", reader: "alice", task: func(task *access.Task) {
 			toMain(task)
 			task.List = "board"
 			follower()(task)
 		}, wiki: func(t *testing.T, wk *Wiki) {
 			clock(t, wk, time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
 			mustList(t, wk, "frank", "board", false)
-			if _, err := wk.FollowListOp(AsUser("alice"), "board", true); err != nil {
+			if _, err := wk.FollowListOp(access.AsUser("alice"), "board", true); err != nil {
 				t.Fatal(err)
 			}
 			writeSpace(t, wk, place.MainSpaceFile, "members = everyone:reads, bob:writes, frank:writes\n")
-			if wk.ListSince(&Task{ID: "t1", Owner: taskmodel.SharedOwner, List: "board"}, "alice") == "" {
+			if wk.ListSince(&access.Task{ID: "t1", Owner: taskmodel.SharedOwner, List: "board"}, "alice") == "" {
 				t.Fatal("alice doesn't follow the list board")
 			}
 		}, told: true},
-		{name: "closed, follower writes", reader: "alice", task: func(task *Task) {
+		{name: "closed, follower writes", reader: "alice", task: func(task *access.Task) {
 			task.ClosedAt = "2026-01-03T10:00:00Z"
 			task.History = append(task.History, HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
 		}, told: true},
-		{name: "closed, follower demoted", reader: "alice", wiki: demote("alice"), task: func(task *Task) {
+		{name: "closed, follower demoted", reader: "alice", wiki: demote("alice"), task: func(task *access.Task) {
 			task.ClosedAt = "2026-01-03T10:00:00Z"
 			task.History = append(task.History, HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
 		}},
 		// A private space's task is nobody's news (NewsFor returns early); only
 		// FollowedBy is compared here. No space file is made, so none is gone.
-		{name: "private space's task (no news)", reader: "alice", task: func(task *Task) {
+		{name: "private space's task (no news)", reader: "alice", task: func(task *access.Task) {
 			task.Owner = taskmodel.PrivateSpaceOwner("alice", "shed")
 		}},
 	}
@@ -159,12 +160,12 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 			if row.task != nil {
 				row.task(task)
 			}
-			if got := wk.NewsFor(task, AsUser(row.reader)).Kind == tasklogic.NewsComment; got != row.told {
+			if got := wk.NewsFor(task, access.AsUser(row.reader)).Kind == tasklogic.NewsComment; got != row.told {
 				t.Errorf("%s is told frank's comment: %v, want %v", row.reader, got, row.told)
 			}
 			told := wk.toldOf(task)
 			for _, name := range readers {
-				user, since := AsUser(name), wk.ListSince(task, name)
+				user, since := access.AsUser(name), wk.ListSince(task, name)
 				if task.Private() { // NewsFor's own early answer
 					if wk.NewsFor(task, user) != (News{}) || wk.NewsAll(task, user) != nil {
 						t.Errorf("%s has news of a private task", name)

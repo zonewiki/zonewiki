@@ -44,7 +44,6 @@ type said = saidpkg.Said
 // Who changes nothing and is told so when they try (WriteRefused), and
 // who wasn't given a private place, making something in it (LacksPrivate).
 const (
-	MsgVisitor  = access.MsgVisitor
 	MsgReadOnly = access.MsgReadOnly
 	// MsgEmailRequired: what a user without a confirmed mail address is
 	// told where the wiki requires one (require-email, NeedsEmail): on the

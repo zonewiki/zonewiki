@@ -146,14 +146,14 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 }
 
 // wikiName: the name e is, where it is one: Name in the files of its
-// package, wiki.Name, mcp.Name or web.Name in the others' ("" for anything
-// else).
+// package, wiki.Name, access.Name, mcp.Name or web.Name in the others' (""
+// for anything else).
 func wikiName(e ast.Expr) string {
 	switch x := e.(type) {
 	case *ast.Ident:
 		return x.Name
 	case *ast.SelectorExpr:
-		if id, ok := x.X.(*ast.Ident); ok && (id.Name == "wiki" || id.Name == "mcp" || id.Name == "web") {
+		if id, ok := x.X.(*ast.Ident); ok && (id.Name == "wiki" || id.Name == "access" || id.Name == "mcp" || id.Name == "web") {
 			return x.Sel.Name
 		}
 	}

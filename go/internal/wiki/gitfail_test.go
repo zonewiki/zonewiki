@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 )
 
 // What reads a page's history on the side, and finds git failing, says
@@ -23,7 +24,7 @@ func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 	var n int
 	var by, base, author string
 	said := stderrOf(t, func() {
-		n, by, base = Watched{}.changesSince(wk, AsUser("alice"), "p")
+		n, by, base = Watched{}.changesSince(wk, access.AsUser("alice"), "p")
 		author = wk.OtherAuthor(path, "alice")
 	})
 	if n != 0 || by != "" || base != "" || author != "" {
@@ -89,11 +90,11 @@ func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 	writeTestPage(t, wk, "p.md")
 	wk.NoteDraft(path, "bob")
 	failingGit(t, "status")
-	if err := wk.commitOthersDraft(AsUser("alice"), "p", path); err == nil {
+	if err := wk.commitOthersDraft(access.AsUser("alice"), "p", path); err == nil {
 		t.Error("a draft git couldn't say is pending: written on")
 	}
 	wk.NoteDraft(path, "alice")
-	if err := wk.CommitOthersDrafts(AsUser("bob"), nil); err == nil {
+	if err := wk.CommitOthersDrafts(access.AsUser("bob"), nil); err == nil {
 		t.Error("drafts git couldn't say are pending: written on")
 	}
 }

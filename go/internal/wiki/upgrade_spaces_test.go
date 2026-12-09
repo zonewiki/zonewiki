@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -91,17 +92,17 @@ func oldLayoutWiki(t *testing.T) *Wiki {
 			t.Fatal(err)
 		}
 	}
-	writeTasks := func(rel string, tasks ...*Task) {
+	writeTasks := func(rel string, tasks ...*access.Task) {
 		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(p), 0o777)
 		if err := taskfiles.Write(p, tasks); err != nil {
 			t.Fatal(err)
 		}
 	}
-	writeTasks("private/alice/_tasks/tasks.json", &Task{ID: "t-alice", Title: "Read [[private/alice/plan]]",
+	writeTasks("private/alice/_tasks/tasks.json", &access.Task{ID: "t-alice", Title: "Read [[private/alice/plan]]",
 		Description: "See ![p](/private/alice/_assets/photo.png) and [[groups/dev/roadmap]]", CreatedAt: "2026-01-02T10:00:00"})
-	writeTasks("groups/dev/_tasks/tasks.json", &Task{ID: "t-dev", Title: "Review [[groups/dev/roadmap]]", CreatedAt: "2026-01-02T10:00:00"})
-	writeTasks("_tasks/tasks.json", &Task{ID: "t-shared", Title: "See [[groups/dev/roadmap]]", CreatedAt: "2026-01-02T10:00:00"})
+	writeTasks("groups/dev/_tasks/tasks.json", &access.Task{ID: "t-dev", Title: "Review [[groups/dev/roadmap]]", CreatedAt: "2026-01-02T10:00:00"})
+	writeTasks("_tasks/tasks.json", &access.Task{ID: "t-shared", Title: "See [[groups/dev/roadmap]]", CreatedAt: "2026-01-02T10:00:00"})
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -274,7 +275,7 @@ func TestMoveToSpaces(t *testing.T) {
 		"spaces/dev/_tasks/files/t-dev/_assets/spec.txt": {"alice"}, "_tasks/files/t-shared/_assets/s.txt": {"alice", "bob"},
 		"_tasks/files/t-gone/_assets/g.txt": nil} {
 		for _, u := range []string{"alice", "bob"} {
-			if got := wk.CanSeePath(AsUser(u), rel); got != slices.Contains(who, u) {
+			if got := wk.CanSeePath(access.AsUser(u), rel); got != slices.Contains(who, u) {
 				t.Errorf("%s sees %s: %v", u, rel, got)
 			}
 		}
@@ -286,7 +287,7 @@ func TestMoveToSpaces(t *testing.T) {
 		"_tasks/files/t-shared/_assets/s.txt": nil, "_tasks/files/t-gone/_assets/g.txt": nil,
 		"spaces/dev/_tasks/files/t-dev/_assets/spec.txt": {"alice"}, "spaces/~/alice/_tasks/files/t-alice/_assets/scan.png": {"alice"}} {
 		for _, u := range []string{"alice", "bob"} {
-			if got := wk.CanSeeInHistory(AsUser(u), rel); got != slices.Contains(who, u) {
+			if got := wk.CanSeeInHistory(access.AsUser(u), rel); got != slices.Contains(who, u) {
 				t.Errorf("%s reads the past of %s: %v", u, rel, got)
 			}
 		}
@@ -339,15 +340,15 @@ func TestMoveToSpaces(t *testing.T) {
 		"spaces/~/ghost/old": nil, "spaces/ops/notes": {"bob"}, "private/notes": nil, "notes/shared": {"alice", "bob"}}
 	for slug, who := range sees {
 		for _, u := range []string{"alice", "bob"} {
-			if got := wk.CanSee(AsUser(u), slug); got != slices.Contains(who, u) {
+			if got := wk.CanSee(access.AsUser(u), slug); got != slices.Contains(who, u) {
 				t.Errorf("%s sees %s: %v", u, slug, got)
 			}
 		}
 	}
-	if a := tasks["t-alice"]; a == nil || !wk.CanSeeTask(AsUser("alice"), a) || wk.CanSeeTask(AsUser("bob"), a) {
+	if a := tasks["t-alice"]; a == nil || !wk.CanSeeTask(access.AsUser("alice"), a) || wk.CanSeeTask(access.AsUser("bob"), a) {
 		t.Error("alice's task isn't hers alone")
 	}
-	if d := tasks["t-dev"]; d == nil || wk.CanSeeTask(AsUser("bob"), d) {
+	if d := tasks["t-dev"]; d == nil || wk.CanSeeTask(access.AsUser("bob"), d) {
 		t.Error("dev's task is seen by bob")
 	}
 	// A second start does nothing.
@@ -859,8 +860,8 @@ func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
 			if got := gitOut(wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
 				t.Errorf("not committed: %q", got)
 			}
-			if !wk.CanSee(AsUser("alice"), "spaces/~/alice/plan") || wk.CanSee(AsUser("bob"), "spaces/dev/roadmap") ||
-				wk.CanSee(AsUser("alice"), "private/alice/left") {
+			if !wk.CanSee(access.AsUser("alice"), "spaces/~/alice/plan") || wk.CanSee(access.AsUser("bob"), "spaces/dev/roadmap") ||
+				wk.CanSee(access.AsUser("alice"), "private/alice/left") {
 				t.Error("who sees what isn't the layout's rule")
 			}
 			head := headSHA(t, wk)
@@ -1033,7 +1034,7 @@ func TestMoveToSpacesNoFormatFileStaysUnlessAsked(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/diary.md")) {
 		t.Errorf("asked to: %v", err)
 	}
-	if wk.CanSee(AsUser("bob"), "spaces/dev/office") || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/office.md")) {
+	if wk.CanSee(access.AsUser("bob"), "spaces/dev/office") || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/office.md")) {
 		t.Error("dev's page is read by bob")
 	}
 }
@@ -1254,8 +1255,8 @@ func TestMoveToSpacesFormat1StopsForAnythingInSpaces(t *testing.T) {
 	t.Logf("format %d err %v", format, err)
 	t.Logf("diary still in private/: %v; alice sees spaces/~/bob/note: %v; bob sees it: %v; alice sees spaces/vienna/office: %v",
 		pagefiles.Exists(filepath.Join(wk.Cfg.Data, "private/alice/diary.md")),
-		wk.CanSee(AsUser("alice"), "spaces/~/bob/note"), wk.CanSee(AsUser("bob"), "spaces/~/bob/note"),
-		wk.CanSee(AsUser("alice"), "spaces/vienna/office"))
+		wk.CanSee(access.AsUser("alice"), "spaces/~/bob/note"), wk.CanSee(access.AsUser("bob"), "spaces/~/bob/note"),
+		wk.CanSee(access.AsUser("alice"), "spaces/vienna/office"))
 	if err == nil {
 		t.Errorf("a format-1 wiki of an earlier Zonewiki started without moving private/alice")
 	}
@@ -1723,7 +1724,7 @@ func TestMoveToSpacesKeepsEachFilesHistory(t *testing.T) {
 	}
 	for page, want := range map[string][]string{"spaces/~/alice/links.md": versions[:3], "spaces/~/alice/short.md": versions[3:]} {
 		var shas []string
-		for _, e := range must(wk.PageLog(AsUser("alice"), filepath.Join(data, page))) {
+		for _, e := range must(wk.PageLog(access.AsUser("alice"), filepath.Join(data, page))) {
 			shas = append(shas, e.Sha)
 		}
 		for _, sha := range want {
@@ -1791,7 +1792,7 @@ func TestMoveToSpacesLinksAreNoUndos(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	head := headSHA(t, wk)
 	if err := wk.CheckUndo(alice, []string{head}); err == nil || !strings.Contains(err.Error(), "re-pointed the links to the folders the upgrade moved") {
 		t.Errorf("an undo of the links' commit: %v", err)
@@ -1894,7 +1895,7 @@ func handEdited(t *testing.T) *Wiki {
 	if err := os.WriteFile(exclude, []byte(fileText(t, exclude)+"\n*.tmp\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := taskfiles.Write(filepath.Join(data, "_tasks", "tasks.json"), []*Task{{ID: "t-shared", Title: "See [[groups/dev/roadmap]]", CreatedAt: "2026-01-02T10:00:00"},
+	if err := taskfiles.Write(filepath.Join(data, "_tasks", "tasks.json"), []*access.Task{{ID: "t-shared", Title: "See [[groups/dev/roadmap]]", CreatedAt: "2026-01-02T10:00:00"},
 		{ID: "t-milk", Title: "Buy milk", CreatedAt: "2026-01-03T10:00:00"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -1971,7 +1972,7 @@ func TestMoveToSpacesSavesOutsideChangesFirst(t *testing.T) {
 		}
 	}
 	var shas []string
-	for _, e := range must(wk.PageLog(AsUser("alice"), filepath.Join(wk.Cfg.Data, "spaces/dev/index.md"))) {
+	for _, e := range must(wk.PageLog(access.AsUser("alice"), filepath.Join(wk.Cfg.Data, "spaces/dev/index.md"))) {
 		shas = append(shas, e.Sha)
 	}
 	if !slices.Contains(shas, root) || !slices.Contains(shas, saved) {
@@ -1979,7 +1980,7 @@ func TestMoveToSpacesSavesOutsideChangesFirst(t *testing.T) {
 	}
 	for _, u := range []string{"alice", "bob"} {
 		var files []string
-		for _, e := range must(wk.WikiChanges(AsUser(u), ChangesOf{}, 20)) {
+		for _, e := range must(wk.WikiChanges(access.AsUser(u), ChangesOf{}, 20)) {
 			if e.Sha == saved {
 				files = e.Files
 			}
@@ -2058,17 +2059,17 @@ func TestMoveToSpacesSavedChangesUndoSaysWhy(t *testing.T) {
 		t.Fatal(err)
 	}
 	missing := func(u, sha string) string {
-		return strings.ReplaceAll(wk.CheckUndo(AsUser(u), []string{strings.Repeat("ab", 20)}).Error(), strings.Repeat("ab", 20), sha)
+		return strings.ReplaceAll(wk.CheckUndo(access.AsUser(u), []string{strings.Repeat("ab", 20)}).Error(), strings.Repeat("ab", 20), sha)
 	}
 	for _, ref := range []string{"HEAD~2", "HEAD~3"} {
 		sha := gitOut(wk, "rev-parse", ref)
-		rf, refused := refusal.RefusalOf(wk.CheckUndo(AsUser("alice"), []string{sha}))
+		rf, refused := refusal.RefusalOf(wk.CheckUndo(access.AsUser("alice"), []string{sha}))
 		if !refused || rf.Kind == refusal.RefusedNotFound || rf.Text() != msgUndoMovedAtUpgrade.With(sha[:7]).String() {
 			t.Errorf("alice's undo of %s: %v", ref, rf)
 		}
 	}
 	saved := gitOut(wk, "rev-parse", "HEAD~2")
-	if err := wk.CheckUndo(AsUser("bob"), []string{saved}); err == nil || err.Error() != missing("bob", saved) {
+	if err := wk.CheckUndo(access.AsUser("bob"), []string{saved}); err == nil || err.Error() != missing("bob", saved) {
 		t.Errorf("bob's undo of the hand edits' commit: %v, not as %s", err, missing("bob", saved))
 	}
 }
@@ -2093,13 +2094,13 @@ func TestMoveToSpacesSavedChangesUndo(t *testing.T) {
 		writeWikiFiles(t, wk, "Pages", ".zone-format", "1\n", "index.md", "# Home\n\n[[private/alice/plan]]\n",
 			"private/alice/plan.md", "# Plan\n", "groups/dev/x.md", "# X\n")
 		tasks := filepath.Join(wk.Cfg.Data, "_tasks", "tasks.json")
-		water := &Task{ID: "t-water", Title: "Water the beds", CreatedAt: "2026-01-02T10:00:00"}
-		if taskfiles.Write(tasks, []*Task{water}) != nil || wk.GitCommit("", "Tasks", tasks) != nil {
+		water := &access.Task{ID: "t-water", Title: "Water the beds", CreatedAt: "2026-01-02T10:00:00"}
+		if taskfiles.Write(tasks, []*access.Task{water}) != nil || wk.GitCommit("", "Tasks", tasks) != nil {
 			t.Fatal("the tasks' commit")
 		}
 		switch edited {
 		case "_tasks/tasks.json":
-			if err := taskfiles.Write(tasks, []*Task{water, {ID: "t-milk", Title: "Buy milk", CreatedAt: "2026-01-03T10:00:00"}}); err != nil {
+			if err := taskfiles.Write(tasks, []*access.Task{water, {ID: "t-milk", Title: "Buy milk", CreatedAt: "2026-01-03T10:00:00"}}); err != nil {
 				t.Fatal(err)
 			}
 		case "groups/dev/x.md":
@@ -2119,7 +2120,7 @@ func TestMoveToSpacesSavedChangesUndo(t *testing.T) {
 		if got := gitOut(wk, "log", "-1", "--format=%an|%s", saved); got != "Zonewiki|"+history.CommitMessage(edited) {
 			t.Errorf("%s: the commits %q", edited, subjects)
 		}
-		err, missing := wk.CheckUndo(AsUser("alice"), []string{saved}), wk.CheckUndo(AsUser("alice"), []string{strings.Repeat("ab", 20)})
+		err, missing := wk.CheckUndo(access.AsUser("alice"), []string{saved}), wk.CheckUndo(access.AsUser("alice"), []string{strings.Repeat("ab", 20)})
 		if edited == "_tasks/tasks.json" && err != nil {
 			t.Errorf("an undo of the hand edit of the main space's tasks: %v", err)
 		}

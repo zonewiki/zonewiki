@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -44,11 +45,11 @@ func TestMoveToSpacesWritesTheSpacesFiles(t *testing.T) {
 		}
 	}
 	for name, who := range map[string][]string{"dev": {"alice"}, "ops": {"bob"}, "old": nil} {
-		if got := wk.PlaceSeers(SpacePlace(name)); !slices.Equal(got, who) {
+		if got := wk.PlaceSeers(access.SpacePlace(name)); !slices.Equal(got, who) {
 			t.Errorf("the space %s is seen by %v, not %v", name, got, who)
 		}
 	}
-	if !wk.ManagesSpace(AsUser("bob"), "ops") || wk.ManagesSpace(AsUser("alice"), "dev") || wk.ManagesSpace(AsUser("bob"), "dev") {
+	if !wk.ManagesSpace(access.AsUser("bob"), "ops") || wk.ManagesSpace(access.AsUser("alice"), "dev") || wk.ManagesSpace(access.AsUser("bob"), "dev") {
 		t.Error("who manages the groups' spaces isn't their owners")
 	}
 	if got := wk.PlaceSeers(place.Everyone()); !slices.Equal(got, []string{"alice", "bob"}) {
@@ -221,7 +222,7 @@ func TestMoveToSpacesConnectionsLimitedByGroup(t *testing.T) {
 	if !wk.SpaceNameTaken("qa") {
 		t.Error("a space named qa could be made, and the connection given the group qa would reach it")
 	}
-	if _, err := wk.MakeSpaceOp(AsUser("alice"), "qa", "", nil); err == nil {
+	if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "qa", "", nil); err == nil {
 		t.Error("alice made a space named qa")
 	}
 }
@@ -238,7 +239,7 @@ func TestSpacesStartLinesNameFoldersWithNoFile(t *testing.T) {
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if spaceFileText(wk, "dev") != "" || wk.CanSee(AsUser("alice"), "spaces/dev/roadmap") {
+	if spaceFileText(wk, "dev") != "" || wk.CanSee(access.AsUser("alice"), "spaces/dev/roadmap") {
 		t.Error("a list was guessed for spaces/dev from the group's name")
 	}
 	said := strings.Join(wk.SpacesStartLines(), "\n")

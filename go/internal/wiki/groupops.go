@@ -8,6 +8,7 @@ package wiki
 
 import (
 	"slices"
+	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
@@ -39,16 +40,16 @@ func setMembers(f *settingsfile.File, s *Settings, group string, members []strin
 // is taken (GroupNameTaken) or no group's (OneGroupName). An entry of a
 // space's list that already names it is taken out before the settings are
 // written (saveConfig): the group is in no space until a list names it.
-func (wk *Wiki) MakeGroupOp(user Asker, nameText, people string) (string, error) {
+func (wk *Wiki) MakeGroupOp(user access.Asker, nameText, people string) (string, error) {
 	s := wk.LatestSettings()
 	if !wk.MayMakeGroup(s, user) {
-		return "", ErrReadOnly
+		return "", access.ErrReadOnly
 	}
-	name, err := OneGroupName(nameText)
+	name, err := access.OneGroupName(nameText)
 	if err != nil {
 		return "", err
 	}
-	members, err := UsersNamed(s, people)
+	members, err := access.UsersNamed(s, people)
 	if err != nil {
 		return "", err
 	}
@@ -59,8 +60,8 @@ func (wk *Wiki) MakeGroupOp(user Asker, nameText, people string) (string, error)
 		// Judged on the file as it is read for the change, not as it was a
 		// moment ago: two who make the same group don't both get it.
 		now := SettingsOf(f.Text())
-		if GroupNameTaken(now, name) {
-			return refusal.RefuseSaid(refusal.RefusedExists, GroupTakenMsg(name))
+		if access.GroupNameTaken(now, name) {
+			return refusal.RefuseSaid(refusal.RefusedExists, access.GroupTakenMsg(name))
 		}
 		for _, m := range members {
 			if now.Users[m] == nil {
@@ -78,16 +79,16 @@ func (wk *Wiki) MakeGroupOp(user Asker, nameText, people string) (string, error)
 // Who is in it by way of a group it includes is not this field's. A group
 // keeps an owner unless an admin takes the last out (it is an admin's
 // then, as a group made on the host). Returns who is no longer in it.
-func (wk *Wiki) GroupPeopleOp(user Asker, group, people, owners string) (left []string, err error) {
+func (wk *Wiki) GroupPeopleOp(user access.Asker, group, people, owners string) (left []string, err error) {
 	before := wk.LatestSettings()
-	if !place.GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(before), group) || !wk.ManagesGroup(before, user.Name, group) {
+	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(before), group) || !wk.ManagesGroup(before, user.Name, group) {
 		return nil, refusal.ErrNotFound
 	}
-	members, err := UsersNamed(before, people)
+	members, err := access.UsersNamed(before, people)
 	if err != nil {
 		return nil, err
 	}
-	own, err := UsersNamed(before, owners)
+	own, err := access.UsersNamed(before, owners)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +113,7 @@ func (wk *Wiki) GroupPeopleOp(user Asker, group, people, owners string) (left []
 // LeaveGroupOp takes user out of group, for themselves: the group's name
 // goes from their groups, and with it what is the group's from their sight
 // (to fewer, and only for the one who asks). Its owners put them back.
-func (wk *Wiki) LeaveGroupOp(user Asker, group string) error {
+func (wk *Wiki) LeaveGroupOp(user access.Asker, group string) error {
 	if !place.GroupNameRE.MatchString(group) || !wk.MayLeave(wk.LatestSettings(), user, group) {
 		return refusal.ErrNotFound
 	}
@@ -166,12 +167,12 @@ func RenameGroupInFile(f *settingsfile.File, s *Settings, old, name string) {
 // nobody else is let in, as a group made later as old has such entries
 // taken out first. A connection's limit names spaces, not groups, so it
 // stays as it is.
-func (wk *Wiki) RenameGroupOp(user Asker, old, nameText string) (string, error) {
+func (wk *Wiki) RenameGroupOp(user access.Asker, old, nameText string) (string, error) {
 	s := wk.LatestSettings()
-	if !place.GroupNameRE.MatchString(old) || !slices.Contains(KnownGroups(s), old) || !wk.ManagesGroup(s, user.Name, old) {
+	if !place.GroupNameRE.MatchString(old) || !slices.Contains(access.KnownGroups(s), old) || !wk.ManagesGroup(s, user.Name, old) {
 		return "", refusal.ErrNotFound
 	}
-	name, err := OneGroupName(nameText)
+	name, err := access.OneGroupName(nameText)
 	if err != nil {
 		return "", err
 	}
@@ -183,8 +184,8 @@ func (wk *Wiki) RenameGroupOp(user Asker, old, nameText string) (string, error) 
 		if !wk.ManagesGroup(now, user.Name, old) {
 			return refusal.ErrNotFound
 		}
-		if GroupNameTaken(now, name) {
-			return refusal.RefuseSaid(refusal.RefusedExists, GroupTakenMsg(name))
+		if access.GroupNameTaken(now, name) {
+			return refusal.RefuseSaid(refusal.RefusedExists, access.GroupTakenMsg(name))
 		}
 		RenameGroupInFile(f, now, old, name)
 		return nil
@@ -220,9 +221,9 @@ func removeGroupInFile(f *settingsfile.File, s *Settings, name string) {
 // for no one, and are taken out when a group of the name is made. A group
 // has no pages, so nothing else is asked; a group another includes is an
 // admin's to end (GroupKept).
-func (wk *Wiki) RemoveGroupOp(user Asker, group string) error {
+func (wk *Wiki) RemoveGroupOp(user access.Asker, group string) error {
 	s := wk.LatestSettings()
-	if !place.GroupNameRE.MatchString(group) || !slices.Contains(KnownGroups(s), group) || !wk.ManagesGroup(s, user.Name, group) {
+	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(s), group) || !wk.ManagesGroup(s, user.Name, group) {
 		return refusal.ErrNotFound
 	}
 	if err := wk.GroupKept(s, user, group); err != nil {

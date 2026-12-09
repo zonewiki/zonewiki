@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 
 	"zonewiki/internal/commitwords"
@@ -35,7 +36,7 @@ func TestTaskWriteSaysItsCommitWasRefused(t *testing.T) {
 	data := JSONObj{}
 	data.Set("title", "second")
 	data.Set("list", "team")
-	task, err := wk.CreateTask(AsUser("alice"), data, "Create task")
+	task, err := wk.CreateTask(access.AsUser("alice"), data, "Create task")
 	if err == nil || !pagefiles.WrittenAnyway(err) {
 		t.Fatalf("the write: %v", err)
 	}
@@ -54,7 +55,7 @@ func TestTaskUndoSaysItsCommitWasRefused(t *testing.T) {
 	task := newTestTask(t, wk, "alice", "first", false)
 	head := headSHA(t, wk)
 	refuseCommits(t, wk)
-	if _, err := wk.UndoChangesOp(AsUser("alice"), []string{head}, "", nil); err == nil || !pagefiles.WrittenAnyway(err) {
+	if _, err := wk.UndoChangesOp(access.AsUser("alice"), []string{head}, "", nil); err == nil || !pagefiles.WrittenAnyway(err) {
 		t.Fatalf("the undo: %v", err)
 	}
 	if openByID(wk, "alice")[task.ID] != nil || headSHA(t, wk) != head {
@@ -65,14 +66,14 @@ func TestTaskUndoSaysItsCommitWasRefused(t *testing.T) {
 // catchUpLeftover: alice's create of "second" in the team list is written
 // but its commit refused (the file holds it uncommitted, her draft); commits
 // are allowed again after. The task, and the team list's file.
-func catchUpLeftover(t *testing.T, wk *Wiki) (*Task, string) {
+func catchUpLeftover(t *testing.T, wk *Wiki) (*access.Task, string) {
 	t.Helper()
 	newTestTask(t, wk, "alice", "first", false)
 	refuseCommits(t, wk)
 	data := JSONObj{}
 	data.Set("title", "second")
 	data.Set("list", "team")
-	second, err := wk.CreateTask(AsUser("alice"), data, commitwords.TaskCreated.Say())
+	second, err := wk.CreateTask(access.AsUser("alice"), data, commitwords.TaskCreated.Say())
 	if err == nil || !pagefiles.WrittenAnyway(err) || second == nil {
 		t.Fatalf("the refused write: %v", err)
 	}
@@ -125,14 +126,14 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 	data := JSONObj{}
 	data.Set("title", "SECRET")
 	data.Set("list", "team")
-	task, err := wk.CreateTask(AsUser("alice"), data, commitwords.TaskCreated.Say())
+	task, err := wk.CreateTask(access.AsUser("alice"), data, commitwords.TaskCreated.Say())
 	if err == nil || !pagefiles.WrittenAnyway(err) || task == nil {
 		t.Fatalf("the rejected write: %v", err)
 	}
 	head := headSHA(t, wk)
 	fix := JSONObj{}
 	fix.Set("title", "clean")
-	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, fix, ""); err != nil {
+	if _, err := wk.UpdateTask(access.AsUser("alice"), task.ID, fix, ""); err != nil {
 		t.Fatalf("the fix: %v", err)
 	}
 	if got := strings.TrimSpace(wk.RunGit("rev-list", "--count", head+"..HEAD").Stdout); got != "1" {
@@ -155,7 +156,7 @@ func TestACatchUpGitRefusesLeavesTheWriteAsItWas(t *testing.T) {
 	data := JSONObj{}
 	data.Set("title", "third")
 	data.Set("list", "team")
-	third, err := wk.CreateTask(AsUser("bob"), data, commitwords.TaskCreated.Say())
+	third, err := wk.CreateTask(access.AsUser("bob"), data, commitwords.TaskCreated.Say())
 	if err == nil || !pagefiles.WrittenAnyway(err) || third == nil || openByID(wk, "bob")[third.ID] == nil {
 		t.Fatalf("the write: %v", err)
 	}
@@ -191,7 +192,7 @@ func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
 	complete := func(wk *Wiki, user, id string) error {
 		data := JSONObj{}
 		data.Set("completed", true)
-		_, err := wk.UpdateTask(AsUser(user), id, data, "")
+		_, err := wk.UpdateTask(access.AsUser(user), id, data, "")
 		return err
 	}
 	for _, kind := range []string{"delete", "complete"} {
@@ -201,7 +202,7 @@ func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
 		refuseCommits(t, wk)
 		var err error
 		if kind == "delete" {
-			err = wk.DeleteTask(AsUser("alice"), second.ID, commitwords.TaskDeleted.Say())
+			err = wk.DeleteTask(access.AsUser("alice"), second.ID, commitwords.TaskDeleted.Say())
 		} else {
 			err = complete(wk, "alice", second.ID)
 		}
@@ -218,7 +219,7 @@ func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
 			t.Errorf("%s: the catch-up %q, want %q", kind, got, want)
 		}
 		sha := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD~1").Stdout)
-		if _, err := wk.UndoChangesOp(AsUser("alice"), []string{sha}, "", nil); err != nil {
+		if _, err := wk.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil); err != nil {
 			t.Fatalf("%s: undo: %v", kind, err)
 		}
 		if open := openByID(wk, "alice"); open[second.ID] == nil || open[first.ID] != nil {
@@ -237,7 +238,7 @@ func TestUndoOfACatchUpOrTheNextWriteTakesOutItsOwnTask(t *testing.T) {
 		second, _ := catchUpLeftover(t, wk)
 		third := newTestTask(t, wk, "bob", "third", false)
 		sha := strings.TrimSpace(wk.RunGit("rev-parse", rev).Stdout)
-		if _, err := wk.UndoChangesOp(AsUser(user), []string{sha}, "", nil); err != nil {
+		if _, err := wk.UndoChangesOp(access.AsUser(user), []string{sha}, "", nil); err != nil {
 			t.Fatalf("undo of %s: %v", rev, err)
 		}
 		open := openByID(wk, "alice")
@@ -255,8 +256,8 @@ func TestAHeldTaskWriteDoesNoCatchUp(t *testing.T) {
 	wk := importOpWiki(t)
 	catchUpLeftover(t, wk)
 	head := headSHA(t, wk)
-	_, asked := wk.SetListPlaceOp(AsUser("alice"), "team", "dev", "", "")
-	if _, err := wk.SetListPlaceOp(AsUser("alice"), "team", "dev", askDigest(t, asked), ""); err != nil {
+	_, asked := wk.SetListPlaceOp(access.AsUser("alice"), "team", "dev", "", "")
+	if _, err := wk.SetListPlaceOp(access.AsUser("alice"), "team", "dev", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	log := wk.RunGit("log", "--format=%s", head+"..HEAD").Stdout

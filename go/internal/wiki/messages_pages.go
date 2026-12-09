@@ -194,11 +194,6 @@ const (
 	msgPageNoHome message = "No home page"
 )
 
-// Changing a guide (ReadOnlyWhy): the wiki's, a space's.
-const (
-	MsgSpaceGuide = access.MsgSpaceGuide
-)
-
 // Who sees what is kept in a place (PlaceWho): everyone, the main space
 // without everyone in it (its title and its people, or nobody), one user,
 // a group (its name and its people, or nobody), nobody.

@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/tasklogic"
@@ -36,7 +37,7 @@ import (
 // of them who only read where it goes are named, as their tasks count as
 // no one's there (ReadersAmong; who isn't there at all loses it, and is
 // named so).
-func (wk *Wiki) spaceMoveQuestion(what said, subject, name string, from, to Owner, given []string) *AskError {
+func (wk *Wiki) spaceMoveQuestion(what said, subject, name string, from, to access.Owner, given []string) *AskError {
 	s := wk.Settings()
 	if s.Users == nil {
 		return nil
@@ -84,7 +85,7 @@ func confirmedMove(ask *AskError, confirm, to string) error {
 // they only read there (spaceMoveQuestion). Refused first, before any
 // question, where user doesn't write where the task is (MayWriteTasksAt:
 // its space archived, read alone), which the write would be after the yes.
-func (wk *Wiki) taskMoveAsked(user Asker, t *Task, data JSONObj, to ListInfo, given string) error {
+func (wk *Wiki) taskMoveAsked(user access.Asker, t *access.Task, data JSONObj, to ListInfo, given string) error {
 	if err := wk.MayWriteTasksAt(user, wk.OwnerPlace(t.Owner)); err != nil {
 		return err
 	}
@@ -122,20 +123,20 @@ func (wk *Wiki) leavesAsked(ask *AskError, yes string) error {
 // place of to asks first (spaceMoveQuestion; nil within one place): of the
 // list by its name, its yes to the list, its address there and the tasks
 // it takes along.
-func (wk *Wiki) listMoveQuestion(l ListInfo, tasks []*Task, to Owner) *AskError {
+func (wk *Wiki) listMoveQuestion(l ListInfo, tasks []*access.Task, to access.Owner) *AskError {
 	return wk.spaceMoveQuestion(msgListQuoted.With(l.Name), "list "+l.Ref+" "+tasksyntax.ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), tasksyntax.ListRef(to, l.Name), l.Owner, to, assigneesOf(tasks, l))
 }
 
 // listTasksQuestion: what moving the tasks of the list l (of those tasks)
 // into the list target of another place asks first, as Delete… moves
 // them (spaceMoveQuestion; nil within one place).
-func (wk *Wiki) listTasksQuestion(l, target ListInfo, tasks []*Task) *AskError {
+func (wk *Wiki) listTasksQuestion(l, target ListInfo, tasks []*access.Task) *AskError {
 	return wk.spaceMoveQuestion(msgListTasksQuoted.With(l.Name), "tasks of "+l.Ref+" to "+target.Ref+" "+taskIDsOf(tasks, l), target.Ref, l.Owner, target.Owner, assigneesOf(tasks, l))
 }
 
 // taskIDsOf: the ids of the tasks (of tasks) in the list l, A–Z, by
 // commas: what a list's move takes along, for its question's facts.
-func taskIDsOf(tasks []*Task, l ListInfo) string {
+func taskIDsOf(tasks []*access.Task, l ListInfo) string {
 	var ids []string
 	for _, t := range tasksIn(tasks, l) {
 		ids = append(ids, t.ID)
@@ -147,7 +148,7 @@ func taskIDsOf(tasks []*Task, l ListInfo) string {
 // assigneesOf: whom the tasks (of tasks) in the list l are given to: who
 // a list's move takes tasks from where they only read there after
 // (spaceMoveQuestion).
-func assigneesOf(tasks []*Task, l ListInfo) []string {
+func assigneesOf(tasks []*access.Task, l ListInfo) []string {
 	var names []string
 	for _, t := range tasksIn(tasks, l) {
 		names = append(names, t.Assignee)
@@ -156,8 +157,8 @@ func assigneesOf(tasks []*Task, l ListInfo) []string {
 }
 
 // tasksIn: those of tasks in the list l.
-func tasksIn(tasks []*Task, l ListInfo) []*Task {
-	var in []*Task
+func tasksIn(tasks []*access.Task, l ListInfo) []*access.Task {
+	var in []*access.Task
 	for _, t := range tasks {
 		if t.List == l.Name && t.Owner == l.Owner {
 			in = append(in, t)
@@ -366,7 +367,7 @@ func peopleNamed(names []string) fmt.Stringer {
 	case len(names) > 8:
 		return msgPeopleCount.With(len(names))
 	}
-	return NamesAnd(names)
+	return access.NamesAnd(names)
 }
 
 // ShareTarget: a space a page can go to by Share…, as the page menu's
@@ -393,7 +394,7 @@ type ShareTarget struct {
 // users, a page user may not write, a home, or a note, which Move to wiki
 // takes out of the folder. A new page is made where it belongs from the
 // start (SharedNewOffer).
-func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
+func (wk *Wiki) ShareTargets(user access.Asker, slug string) []ShareTarget {
 	s := wk.Settings()
 	from := wk.PlaceOf(slug)
 	if s.Users[user.Name] == nil || wk.IsProtected(slug) || wk.IsQuicknote(slug) || !wk.CanWrite(user, slug) {
@@ -410,7 +411,7 @@ func (wk *Wiki) ShareTargets(user Asker, slug string) []ShareTarget {
 		folders = append(folders, p.Folder())
 	}
 	var out []ShareTarget
-	for _, t := range append(Prefixed(folders, rest), rest) {
+	for _, t := range append(access.Prefixed(folders, rest), rest) {
 		to := wk.PlaceOf(t)
 		// Not onto a page that is there, nor where they may not write (a guide's
 		// name), nor into a space a page's path inside its folder names.

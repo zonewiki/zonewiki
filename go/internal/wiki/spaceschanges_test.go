@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
@@ -18,7 +19,7 @@ import (
 // naiveSpaceChanges: SpaceChanges as it was before SpacesChanges, the log
 // read anew for the one space name: what the batch must answer, row by
 // row, for every asker.
-func naiveSpaceChanges(wk *Wiki, user Asker, name string) []SpaceChange {
+func naiveSpaceChanges(wk *Wiki, user access.Asker, name string) []SpaceChange {
 	p, ok := managedPlace(name)
 	sp, there := wk.spaceOf(name)
 	if !ok || !there || sp.Ended || !wk.Sees(p, user) && !wk.ManagesSpace(user, name) {
@@ -80,9 +81,9 @@ func TestSpacesChangesAnswersAsEachSpaceAlone(t *testing.T) {
 	}
 	names := []string{place.MainSpaceFile, "garden", "shed", "yard", "Garden", "~bob", "nowhere"}
 	for _, who := range []string{"alice", "bob", "carol", "dana", "erin", "frank"} {
-		got := wk.SpacesChanges(AsUser(who), names...)
+		got := wk.SpacesChanges(access.AsUser(who), names...)
 		for _, name := range names {
-			if want := naiveSpaceChanges(wk, AsUser(who), name); !reflect.DeepEqual(got[name], want) {
+			if want := naiveSpaceChanges(wk, access.AsUser(who), name); !reflect.DeepEqual(got[name], want) {
 				t.Errorf("%s, %s: %+v, alone %+v", who, name, got[name], want)
 			}
 		}

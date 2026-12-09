@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
@@ -37,7 +38,7 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 	writeSpace(t, wk, "board", "members = owner:owns, @ops:owns, nobody:reads\n")
 	writeSpace(t, wk, "other", "members = @Ops : reads, owner:owns\n")
 	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns, @ops:owns\n")
-	maker := AsUser("maker")
+	maker := access.AsUser("maker")
 	if wk.CanSee(maker, "spaces/board/minutes") {
 		t.Fatal("maker in board at first")
 	}
@@ -82,7 +83,7 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 	writeSpace(t, wk, "team", "members = @old:writes, other:owns\n")
 	writeSpace(t, wk, "lead", "members = @old:owns\n")
 	writeSpace(t, wk, "stale", "members = @new:writes, other:owns\n")
-	if _, err := wk.RenameGroupOp(AsUser("owner"), "old", "new"); err != nil {
+	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "old", "new"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
@@ -91,7 +92,7 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
-	member := AsUser("member")
+	member := access.AsUser("member")
 	if !wk.CanSee(member, "spaces/team/x") || !wk.CanSee(member, "spaces/lead/y") || wk.CanSee(member, "spaces/stale/z") {
 		t.Errorf("member after the rename: %v", wk.SpacesFor(member))
 	}
@@ -103,11 +104,11 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 		t.Errorf("the log (no one came into a space by the rename): %s", log)
 	}
 	// A group made later as old has nothing of it.
-	if _, err := wk.MakeGroupOp(AsUser("other"), "old", ""); err != nil {
+	if _, err := wk.MakeGroupOp(access.AsUser("other"), "old", ""); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if wk.CanSee(AsUser("other"), "spaces/lead/y") {
+	if wk.CanSee(access.AsUser("other"), "spaces/lead/y") {
 		t.Error("other's new group old reaches what was the renamed group's")
 	}
 }
@@ -120,14 +121,14 @@ func TestAGroupsEndTakesOutItsEntries(t *testing.T) {
 	wk, _ := configWiki(t, entriesUser("owner", "groups = ops\n")+entriesUser("member", "")+"[group ops]\nowners = owner\n")
 	writePages(t, wk, "spaces/run/x")
 	writeSpace(t, wk, "run", "members = @ops:owns, member:writes\n")
-	if err := wk.RemoveGroupOp(AsUser("owner"), "ops"); err != nil {
+	if err := wk.RemoveGroupOp(access.AsUser("owner"), "ops"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
 	if got := membersOf(t, wk, "run"); got != "member:writes" {
 		t.Errorf("run: %q", got)
 	}
-	if !wk.CanSee(AsUser("member"), "spaces/run/x") || wk.CanSee(AsUser("owner"), "spaces/run/x") {
+	if !wk.CanSee(access.AsUser("member"), "spaces/run/x") || wk.CanSee(access.AsUser("owner"), "spaces/run/x") {
 		t.Error("the space's other member lost it, or the group's kept it")
 	}
 }
@@ -155,7 +156,7 @@ func TestAUsersEntriesComeAndGoWithThem(t *testing.T) {
 	if got := membersOf(t, wk, "s"); got != "owner:owns, admins:writes, waiting:writes" {
 		t.Errorf("after newcomer was added: %q", got)
 	}
-	if wk.CanSee(AsUser("newcomer"), "spaces/s/x") {
+	if wk.CanSee(access.AsUser("newcomer"), "spaces/s/x") {
 		t.Error("newcomer, new, is in s by the entry left of a name")
 	}
 	if err := saveSettings(t, wk, func(f *settingsfile.File) { SetUserDisabled(f, "waiting", false) }); err != nil {
@@ -177,7 +178,7 @@ func TestAUsersEntriesComeAndGoWithThem(t *testing.T) {
 func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
 	t.Parallel()
 	wk, path := configWiki(t, entriesUser("owner", "role = admin\ngroups = dev\n")+"[group dev]\nowners = owner\n")
-	owner := AsUser("owner")
+	owner := access.AsUser("owner")
 	before, _ := os.ReadFile(path)
 	for _, name := range []string{"private", "main", "everyone", "admins", "shared", "Main", "@admins"} {
 		if _, err := wk.MakeGroupOp(owner, name, ""); err == nil || !strings.Contains(err.Error(), "can't be a group's name") {
@@ -219,8 +220,8 @@ func TestAFileThatCantBeReadHasItsEntriesTakenOutToo(t *testing.T) {
 	for name, text := range broken {
 		writeSpace(t, wk, name, text)
 	}
-	maker := AsUser("maker")
-	if slices.Contains(wk.SpacesFor(AsUser("owner")), "board") {
+	maker := access.AsUser("maker")
+	if slices.Contains(wk.SpacesFor(access.AsUser("owner")), "board") {
 		t.Error("owner is in the space whose file can't be read")
 	}
 	if _, err := wk.MakeGroupOp(maker, "ops", ""); err != nil {
@@ -252,7 +253,7 @@ func TestALoneCRHidesNoEntry(t *testing.T) {
 	t.Parallel()
 	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("maker", ""))
 	writeSpace(t, wk, "crtitle", "title = Ops\rmembers = @ops:owns, owner:owns\n")
-	maker := AsUser("maker")
+	maker := access.AsUser("maker")
 	if _, err := wk.MakeGroupOp(maker, "ops", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -317,11 +318,11 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	if _, _, err := wk.UseSignup(&link, "member", "member-pw"); err == nil || strings.Contains(err.Error(), people.SpaceFileName("s")) {
 		t.Errorf("member's sign-up: %v", err)
 	}
-	if _, err := wk.MakeGroupOp(AsUser("maker"), "ops", ""); err == nil || strings.Contains(err.Error(), people.SpaceFileName("s")) {
+	if _, err := wk.MakeGroupOp(access.AsUser("maker"), "ops", ""); err == nil || strings.Contains(err.Error(), people.SpaceFileName("s")) {
 		t.Errorf("maker's group ops: %v", err)
 	}
 	wk.ReloadSettings()
-	if wk.Settings().Users["member"] != nil || slices.Contains(KnownGroups(wk.Settings()), "ops") {
+	if wk.Settings().Users["member"] != nil || slices.Contains(access.KnownGroups(wk.Settings()), "ops") {
 		t.Fatal("member or ops was made")
 	}
 	// Mended, the sign-up goes through and the entry is taken out first.
@@ -333,7 +334,7 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	if got := membersOf(t, wk, "s"); got != "owner:owns, @ops:owns" {
 		t.Errorf("s after member signed up: %q", got)
 	}
-	if wk.CanSee(AsUser("member"), "spaces/s/x") {
+	if wk.CanSee(access.AsUser("member"), "spaces/s/x") {
 		t.Error("member, signed up again, is in s by the entry left of the name")
 	}
 }
@@ -349,8 +350,8 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 		"[group old]\nowners = owner\n")
 	writePages(t, wk, "spaces/s/x")
 	writeSpace(t, wk, "s", "members = @old : owns, other:owns ,@ OLD:writes, @old:boss, @OLD:owns, other : reads,@old:reads\n")
-	member := AsUser("member")
-	if _, err := wk.RenameGroupOp(AsUser("owner"), "old", "new"); err != nil {
+	member := access.AsUser("member")
+	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "old", "new"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
@@ -365,7 +366,7 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 	if wk.CanSee(member, "spaces/s/x") {
 		t.Fatal("member in s by an entry that can't be read")
 	}
-	if _, err := wk.RenameGroupOp(AsUser("owner"), "new", "newer"); err != nil {
+	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "new", "newer"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
@@ -446,37 +447,37 @@ func TestWhoComesIntoASpaceByAGroupOrAsAnAdminIsSeenTo(t *testing.T) {
 	writeSpace(t, wk, "barn", "members = @clan:writes, bob:owns\n")
 	writeSpace(t, wk, "board", "members = admins:writes, bob:owns\n")
 	writeSpace(t, wk, "shed", "members = bob:owns\n")
-	if wk.Sees(SpacePlace("garden"), AsUser("dana")) {
+	if wk.Sees(access.SpacePlace("garden"), access.AsUser("dana")) {
 		t.Fatal("dana is in garden")
 	}
-	if _, err := wk.GroupPeopleOp(AsUser("dana"), "family", "alice, dana", "alice"); err != nil {
+	if _, err := wk.GroupPeopleOp(access.AsUser("dana"), "family", "alice, dana", "alice"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if !wk.Sees(SpacePlace("garden"), AsUser("dana")) || !wk.Sees(SpacePlace("barn"), AsUser("dana")) {
+	if !wk.Sees(access.SpacePlace("garden"), access.AsUser("dana")) || !wk.Sees(access.SpacePlace("barn"), access.AsUser("dana")) {
 		t.Fatal("dana isn't in garden and barn through family")
 	}
-	if _, err := wk.GroupPeopleOp(AsUser("dana"), "family", "alice", "alice"); err != nil {
+	if _, err := wk.GroupPeopleOp(access.AsUser("dana"), "family", "alice", "alice"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
 	for _, name := range []string{"garden", "barn"} {
-		c := wk.SpaceChanges(AsUser("bob"), name)
+		c := wk.SpaceChanges(access.AsUser("bob"), name)
 		if len(c) != 2 || c[0].By != "dana" || !slices.Equal(c[0].Left, []string{"dana"}) || len(c[0].CameIn) != 0 ||
 			c[1].By != "dana" || !slices.Equal(c[1].CameIn, []string{"dana"}) || len(c[1].Added)+len(c[1].Removed) != 0 {
 			t.Errorf("%s: bob, who owns it, reads of dana coming in and leaving: %+v", name, c)
 		}
 	}
-	if c := wk.SpaceChanges(AsUser("bob"), "shed"); len(c) != 0 {
+	if c := wk.SpaceChanges(access.AsUser("bob"), "shed"); len(c) != 0 {
 		t.Errorf("shed, which names no group: %+v", c)
 	}
 	if err := wk.ChangeSettings("dana", func(f *settingsfile.File) error { SetUserRole(f, "erin", people.RoleAdmin); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if c := wk.SpaceChanges(AsUser("bob"), "board"); len(c) != 1 || c[0].By != "dana" || !slices.Equal(c[0].CameIn, []string{"erin"}) {
+	if c := wk.SpaceChanges(access.AsUser("bob"), "board"); len(c) != 1 || c[0].By != "dana" || !slices.Equal(c[0].CameIn, []string{"erin"}) {
 		t.Errorf("board, which names admins: %+v", c)
 	}
-	if c := wk.SpaceChanges(AsUser("bob"), "garden"); len(c) != 2 {
+	if c := wk.SpaceChanges(access.AsUser("bob"), "garden"); len(c) != 2 {
 		t.Errorf("garden, which doesn't name admins: %+v", c)
 	}
 }

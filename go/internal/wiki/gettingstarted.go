@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"path"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 
@@ -53,7 +54,7 @@ func examplePages() ([]pageWrite, error) {
 // their index, in one commit: refused, with nothing written, when one of
 // them is there already or user may not write it or the home page
 // (writePagesOp).
-func (wk *Wiki) ExamplePagesOp(user Asker) error {
+func (wk *Wiki) ExamplePagesOp(user access.Asker) error {
 	pages, err := examplePages()
 	if err != nil {
 		return err

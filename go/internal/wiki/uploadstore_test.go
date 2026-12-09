@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 )
 
@@ -48,7 +49,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	wk := importOpWiki(t)
 	main := wk.PlaceOf("index")
 	body := bytes.Repeat([]byte("n"), 64<<10)
-	err := wk.StoreUpload(AsUser("alice"), main, "new.bin", &cutReader{bytes.NewReader(body), 4096}, "")
+	err := wk.StoreUpload(access.AsUser("alice"), main, "new.bin", &cutReader{bytes.NewReader(body), 4096}, "")
 	if err == nil {
 		t.Fatal("a cut-off upload was stored")
 	}
@@ -57,7 +58,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	}
 	old := bytes.Repeat([]byte("o"), 4000)
 	putFile(t, wk, "_assets/old.bin", old)
-	if err := wk.StoreUpload(AsUser("alice"), main, "old.bin", &cutReader{bytes.NewReader(body), 4096}, ""); err == nil {
+	if err := wk.StoreUpload(access.AsUser("alice"), main, "old.bin", &cutReader{bytes.NewReader(body), 4096}, ""); err == nil {
 		t.Fatal("a cut-off overwrite was stored")
 	}
 	if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "_assets/old.bin")); !bytes.Equal(got, old) {
@@ -66,7 +67,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	if names := assetNames(t, wk); len(names) != 1 {
 		t.Errorf("a cut-off overwrite left %q", names)
 	}
-	if err := wk.StoreUpload(AsUser("alice"), main, "old.bin", bytes.NewReader(body), ""); err != nil {
+	if err := wk.StoreUpload(access.AsUser("alice"), main, "old.bin", bytes.NewReader(body), ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "_assets/old.bin")); !bytes.Equal(got, body) {

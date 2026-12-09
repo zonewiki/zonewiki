@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/tasklogic"
@@ -115,7 +116,7 @@ func (wk *Wiki) seenVersion(user string) int64 {
 
 // MarkSeen: user looked at the task t now. Their file is written; no task
 // is. The look they had before is kept in the new one (Look.Before).
-func (wk *Wiki) MarkSeen(user string, t *Task) {
+func (wk *Wiki) MarkSeen(user string, t *access.Task) {
 	at := Look{At: wk.Now().Format("2006-01-02T15:04")}
 	if n := len(t.History); n > 0 {
 		at.After = lookAfter(t.ID, t.History[n-1])
@@ -199,7 +200,7 @@ func (wk *Wiki) setLook(user, id string, change func(had Look, ok bool) (at Look
 func (wk *Wiki) canHaveNews(user string) map[string]bool {
 	since := wk.Now().AddDate(0, -2, 0).Format(time.DateOnly)
 	keep := map[string]bool{}
-	open, done := wk.taskRecords(AsUser(user))
+	open, done := wk.taskRecords(access.AsUser(user))
 	for _, d := range open {
 		keep[d.Task.ID] = true
 	}
@@ -216,7 +217,7 @@ func (wk *Wiki) canHaveNews(user string) map[string]bool {
 // (newsFor) and what the API answers, so the browser's rule and a task's
 // History ("Seen · anna") have them as they always did. A "seen" entry in
 // the task's file (written there by hand or by an import) is none.
-func (wk *Wiki) historyWithSeen(t *Task) []HistoryEntry {
+func (wk *Wiki) historyWithSeen(t *access.Task) []HistoryEntry {
 	if t.Private() {
 		return t.History
 	}

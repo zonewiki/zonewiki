@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
@@ -397,7 +398,7 @@ func (w Watched) pathspecs(under string) []string {
 // Without them there is nobody else whose change would be news; a public
 // wiki's visitor is no one. A viewer watches as anyone: it changes nothing
 // of the wiki.
-func (wk *Wiki) MayWatch(user Asker) bool {
+func (wk *Wiki) MayWatch(user access.Asker) bool {
 	return wk.Settings().Users != nil && user.Name != "" && user.Name != store.Visitor
 }
 
@@ -405,14 +406,14 @@ func (wk *Wiki) MayWatch(user Asker) bool {
 // none), is user's own doing, which is no news to them. What their
 // assistant wrote is news: they see what it did (First-class for people
 // and for their assistants in AGENTS.md).
-func ownChange(user Asker, author, assistant string) bool {
+func ownChange(user access.Asker, author, assistant string) bool {
 	return assistant == "" && author != "" && author == user.Name
 }
 
 // news: the page slug, whose last commit is c, has news for user: they
 // watch it, see it, and someone else changed it since the watch began and
 // since they last looked.
-func (w Watched) news(wk *Wiki, user Asker, slug string, c history.LastCommit) bool {
+func (w Watched) news(wk *Wiki, user access.Asker, slug string, c history.LastCommit) bool {
 	return w.newer(user, slug, c.At, c.Sha, wk.CommitAuthor(c.Author), c.Assistant) && wk.CanSee(user, slug)
 }
 
@@ -420,7 +421,7 @@ func (w Watched) news(wk *Wiki, user Asker, slug string, c history.LastCommit) b
 // on the page slug, is one user hasn't seen: not their own, made since the
 // watch began (in its second counts: a change is rather told twice than
 // not) and after the commit they last saw.
-func (w Watched) newer(user Asker, slug string, at int64, sha, author, assistant string) bool {
+func (w Watched) newer(user access.Asker, slug string, at int64, sha, author, assistant string) bool {
 	since, ok := w.Covers(slug)
 	return ok && at >= since && w.Seen[slug].after(at, sha) && !ownChange(user, author, assistant)
 }
@@ -521,7 +522,7 @@ func (wk *Wiki) shownTitle(slug string) (title, folder string) {
 // the diff from there is what changed since), "" when the history doesn't
 // reach it or the page is as new as the news. A history git couldn't give
 // tells none of it: the page's row says its last change, as it is known.
-func (w Watched) changesSince(wk *Wiki, user Asker, slug string) (n int, by, base string) {
+func (w Watched) changesSince(wk *Wiki, user access.Asker, slug string) (n int, by, base string) {
 	path := wk.SafePath(slug)
 	if path == "" {
 		return 0, "", ""
@@ -583,7 +584,7 @@ func (wk *Wiki) WatchNews(rq *Req) map[string]history.LastCommit {
 
 // WatchNewsFor: the watched pages with news for user (rq: the request
 // that asks, nil for none: a tool, the morning's mail).
-func (wk *Wiki) WatchNewsFor(user Asker, rq *Req) map[string]history.LastCommit {
+func (wk *Wiki) WatchNewsFor(user access.Asker, rq *Req) map[string]history.LastCommit {
 	if !wk.MayWatch(user) {
 		return nil
 	}
@@ -597,7 +598,7 @@ func (wk *Wiki) WatchNewsFor(user Asker, rq *Req) map[string]history.LastCommit 
 // FreshFor: a function saying whether a commit of Changes is news to user:
 // it changed a watched page that has news for them, after what they saw of
 // it. nil for who has no news.
-func (wk *Wiki) FreshFor(user Asker, news map[string]history.LastCommit) func(LogEntry) bool {
+func (wk *Wiki) FreshFor(user access.Asker, news map[string]history.LastCommit) func(LogEntry) bool {
 	if len(news) == 0 {
 		return nil
 	}
@@ -615,7 +616,7 @@ func (wk *Wiki) FreshFor(user Asker, news map[string]history.LastCommit) func(Lo
 
 // newsIn: the pages with news for user among the pages' last commits as
 // they are known (LastCommits).
-func (w Watched) newsIn(wk *Wiki, user Asker) map[string]history.LastCommit {
+func (w Watched) newsIn(wk *Wiki, user access.Asker) map[string]history.LastCommit {
 	out := map[string]history.LastCommit{}
 	wk.LastCommits.RLock()
 	defer wk.LastCommits.RUnlock()
@@ -647,7 +648,7 @@ func (rq *Req) WatchCount(wk *Wiki) int {
 
 // SetWatch: user watches the page or folder key from now on, or no longer
 // (on false). A page is seen as it is when its watch begins.
-func (wk *Wiki) SetWatch(user Asker, key string, on bool) {
+func (wk *Wiki) SetWatch(user access.Asker, key string, on bool) {
 	var last history.LastCommit
 	if on && wk.Cfg.GitEnabled && !strings.HasSuffix(key, "/") && wk.lastCommitsNow(nil) {
 		wk.LastCommits.RLock()
@@ -771,7 +772,7 @@ func (wk *Wiki) UnreadWatched(rq *Req, slugs ...string) {
 // space they aren't in: under the old name it would lead nowhere, or to a
 // page made there later, and under the new it would name a space they
 // aren't in).
-func (wk *Wiki) WatchesMoved(mover Asker, moves map[string]string, folder, newFolder string, all bool) {
+func (wk *Wiki) WatchesMoved(mover access.Asker, moves map[string]string, folder, newFolder string, all bool) {
 	to := wk.watchMoveTo(mover, moves, folder, newFolder, all)
 	// A key follows only where its user sees the new name (signed in:
 	// signedIn), else it is dropped: it would name a page of a space they
@@ -808,7 +809,7 @@ func heldFolders(moves map[string]string, folder string) map[string]bool {
 
 // watchMoveTo: where WatchesMoved moves a watch's key, for every user, and
 // whether it moves at all.
-func (wk *Wiki) watchMoveTo(mover Asker, moves map[string]string, folder, newFolder string, all bool) func(key string) (string, bool) {
+func (wk *Wiki) watchMoveTo(mover access.Asker, moves map[string]string, folder, newFolder string, all bool) func(key string) (string, bool) {
 	held := heldFolders(moves, folder)
 	return func(key string) (string, bool) {
 		if n, ok := moves[key]; ok {
@@ -843,7 +844,7 @@ func (wk *Wiki) watcherMoveTo(s *Settings, user string, lists map[Place]watchPla
 		if !ok {
 			return "", false
 		}
-		if SpacesFolderKey(n) {
+		if access.SpacesFolderKey(n) {
 			return n, true
 		}
 		probe := n
@@ -932,7 +933,7 @@ func moveKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 // WatchKey: the watch a request names: its page (a page the user sees,
 // which is there) or its folder (one they may name: watchesFolder). ""
 // for neither.
-func (wk *Wiki) WatchKey(user Asker, page, folder string) string {
+func (wk *Wiki) WatchKey(user access.Asker, page, folder string) string {
 	if page = strings.TrimSuffix(strings.TrimSpace(page), ".md"); page != "" {
 		if path := wk.SafePath(page); path != "" && wk.CanSee(user, page) && pagefiles.Exists(path) {
 			return page
@@ -960,7 +961,7 @@ func (wk *Wiki) WatchKey(user Asker, page, folder string) string {
 // which places it reaches is CanSee's (member). Not compared with the
 // spaces its user is in today: a connection given exactly those would be
 // told, by a folder taken or refused, whether they are in another.
-func (wk *Wiki) watchesFolder(user Asker, folder string) bool {
+func (wk *Wiki) watchesFolder(user access.Asker, folder string) bool {
 	return folder != "" && wk.SafePath(folder+"/page") != "" && (!user.Narrowed() || wk.CanSee(user, folder+"/page"))
 }
 
@@ -977,7 +978,7 @@ type WatchedItem struct {
 // WatchedItems: what user watches, A–Z, of what they see: a page they see,
 // a folder they see pages in or below (SeesIn: spaces/ itself too,
 // for who has a place there).
-func (wk *Wiki) WatchedItems(user Asker) []WatchedItem {
+func (wk *Wiki) WatchedItems(user access.Asker) []WatchedItem {
 	var items []WatchedItem
 	for key := range wk.WatchesOf(user.Name).Watch {
 		if folder, isFolder := strings.CutSuffix(key, "/"); isFolder {

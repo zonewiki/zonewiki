@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
@@ -34,7 +35,7 @@ import (
 // it, and not in user's commit. One person's own drafts stay uncommitted
 // (no commit per pause in typing). Without users there is one author. A
 // commit that fails stops the write, as keepPending's does.
-func (wk *Wiki) commitOthersDraft(user Asker, slug, path string) error {
+func (wk *Wiki) commitOthersDraft(user access.Asker, slug, path string) error {
 	if wk.Settings().Users == nil {
 		return nil
 	}
@@ -67,7 +68,7 @@ func (wk *Wiki) unseenNotCommitted(err error) error {
 
 // othersDrafts: the files (from the wiki's folder, sorted) of the drafts
 // Zonewiki knows of other users than user, those the function in takes.
-func (wk *Wiki) othersDrafts(user Asker, in func(rel string) bool) []string {
+func (wk *Wiki) othersDrafts(user access.Asker, in func(rel string) bool) []string {
 	var rels []string
 	for rel, author := range wk.Drafts() {
 		if author != user.Name && in(rel) {
@@ -85,7 +86,7 @@ func (wk *Wiki) othersDrafts(user Asker, in func(rel string) bool) []string {
 // write is left as it is (writtenBy), in a place it writes in too:
 // committing it would be a write where its writer may not write, or of
 // what isn't the write's.
-func (wk *Wiki) CommitOthersDrafts(user Asker, in func(rel string) bool) error {
+func (wk *Wiki) CommitOthersDrafts(user access.Asker, in func(rel string) bool) error {
 	if wk.Settings().Users == nil {
 		return nil
 	}
@@ -329,7 +330,7 @@ type MergeOutcome struct {
 // starts with. ok false when there is no merge to make: the file gone, the
 // base no longer kept (an old tab, a restart), no git, or (clean) the
 // section's heading not there exactly once.
-func (wk *Wiki) MergeSave(s *EditorSave, user Asker) (m MergeOutcome, ok bool) {
+func (wk *Wiki) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, ok bool) {
 	if s.Current == nil || s.FileHash == "" {
 		return m, false
 	}

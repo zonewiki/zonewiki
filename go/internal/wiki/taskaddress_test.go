@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -40,7 +41,7 @@ func TestListAddressIsWritten(t *testing.T) {
 	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
 	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
 	for _, c := range []struct {
-		owner, home    Owner
+		owner, home    access.Owner
 		ref, refOnPage string
 	}{
 		{main, main, "todo", "todo"},
@@ -75,9 +76,9 @@ func TestListRefOnAnyPage(t *testing.T) {
 	t.Parallel()
 	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
 	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
-	for _, owner := range []Owner{main, dev, anna, journal} {
+	for _, owner := range []access.Owner{main, dev, anna, journal} {
 		ref := tasksyntax.ListRefOnAnyPage(owner, "todo")
-		for _, home := range []Owner{main, dev, anna, journal, taskmodel.SpaceOwner("ops")} {
+		for _, home := range []access.Owner{main, dev, anna, journal, taskmodel.SpaceOwner("ops")} {
 			if got, name, ok := tasksyntax.AddressedList(ref, home, anna); !ok || got != owner || name != "todo" {
 				t.Errorf("%q (%q) on a page of %q: %q %q %v", owner, ref, home, got, name, ok)
 			}
@@ -93,8 +94,8 @@ func TestAddressedList(t *testing.T) {
 	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
 	for _, c := range []struct {
 		ref       string
-		home, own Owner
-		owner     Owner
+		home, own access.Owner
+		owner     access.Owner
 		name      string
 		ok        bool
 	}{

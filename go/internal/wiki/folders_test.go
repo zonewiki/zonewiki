@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -33,7 +34,7 @@ func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 		"spaces/dev/roadmap":       "# Roadmap\n",
 	})
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	alice := &wiki.Req{User: wiki.AsUser("alice")}
+	alice := &wiki.Req{User: access.AsUser("alice")}
 
 	l, ok := wk.ListFolder(alice, "recipes", wiki.FolderAsk{})
 	if !ok || !reflect.DeepEqual(slugsOf(l), []string{"recipes/index", "recipes/apple-pie", "recipes/bread"}) {
@@ -73,7 +74,7 @@ func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 
 	// Sharing mode leaves out what isn't for sharing, and a folder that
 	// holds nothing else is none.
-	sharing := &wiki.Req{User: wiki.AsUser("alice"), Sharing: true}
+	sharing := &wiki.Req{User: access.AsUser("alice"), Sharing: true}
 	if l, _ := wk.ListFolder(sharing, "recipes", wiki.FolderAsk{}); len(l.Folders) != 1 || l.Folders[0].Name != "cakes" {
 		t.Errorf("sharing: %+v", l.Folders)
 	}

@@ -24,7 +24,7 @@ import (
 //
 //   - base: the catalog of refusals, the other packages' names under the
 //     wiki's (the *alias.go files, storenames.go: the store's,
-//     accessforward.go: the access layer's). The store itself (the wiki's
+//     accessnames.go: the access layer's). The store itself (the wiki's
 //     settings, clock, storage, git, mail, the files Zonewiki keeps) is
 //     package store (go/internal/store), below the wiki, and so is the
 //     access layer (places, who is in one, who may see and change what,
@@ -63,7 +63,7 @@ var wikiLayerOf = map[string]string{
 	"pagefilesalias.go":  "base",
 	"placealias.go":      "base",
 	"peoplealias.go":     "base",
-	"accessforward.go":   "base",
+	"accessnames.go":     "base",
 	// tasks
 	"listfollow.go":    "tasks",
 	"listrename.go":    "tasks",

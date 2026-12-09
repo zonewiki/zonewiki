@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"testing"
+	"zonewiki/internal/access"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -14,11 +15,11 @@ import (
 func TestAReadersTaskThatCountsAsNoOnesIsNotInTheirMyTasks(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "x", "members = bob:reads, frank:owns\n")
-	task := &Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: "bob"}
+	task := &access.Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: "bob"}
 	if !wk.AssigneeGone(task) {
 		t.Fatal("bob's task of x is his, though he reads x alone")
 	}
-	mine := wk.MineFilter(AsUser("bob"), map[string]ListInfo{})
+	mine := wk.MineFilter(access.AsUser("bob"), map[string]ListInfo{})
 	if mine(task) {
 		t.Error("a task that counts as no one's is in bob's My tasks")
 	}

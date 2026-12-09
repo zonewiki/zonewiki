@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
@@ -64,7 +65,7 @@ func byHand(t *testing.T, wk *Wiki, rel, author string) {
 }
 
 // whoFor: who changed each page last, as WhoChanged tells user.
-func whoFor(t *testing.T, wk *Wiki, user Asker, slugs ...string) map[string]string {
+func whoFor(t *testing.T, wk *Wiki, user access.Asker, slugs ...string) map[string]string {
 	t.Helper()
 	by := wk.WhoChanged(&Req{User: user})
 	if by == nil {
@@ -113,11 +114,11 @@ func TestWhoChangedAPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	slugs := []string{"p", "q", "r", "s (MCP)", "z", "notes/h", "v", "later", "new"}
-	wantWho(t, "alice", whoFor(t, wk, AsUser("alice"), slugs...), map[string]string{
+	wantWho(t, "alice", whoFor(t, wk, access.AsUser("alice"), slugs...), map[string]string{
 		"p": "by alice", "q": "by bob through Claude", "r": "by alice's assistant", "s (MCP)": "by alice", "z": "",
 		"notes/h": "by carol", "v": "by anonymous", "later": "", "new": "",
 	})
-	wantWho(t, "a visitor", whoFor(t, wk, AsUser(store.Visitor), slugs...), map[string]string{
+	wantWho(t, "a visitor", whoFor(t, wk, access.AsUser(store.Visitor), slugs...), map[string]string{
 		"p": "", "q": "by an assistant through Claude", "r": "by an assistant", "s (MCP)": "", "z": "",
 		"notes/h": "", "v": "by anonymous", "later": "", "new": "",
 	})
@@ -130,7 +131,7 @@ func TestWhoChangedWithoutUsers(t *testing.T) {
 	commitPage(t, wk, "p.md", "", "Update p")
 	commitPage(t, wk, "q.md", "", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
 	byHand(t, wk, "h.md", "carol")
-	wantWho(t, "no users", whoFor(t, wk, AsUser(""), "p", "q", "h"), map[string]string{
+	wantWho(t, "no users", whoFor(t, wk, access.AsUser(""), "p", "q", "h"), map[string]string{
 		"p": "", "q": "by an assistant through Claude", "h": "",
 	})
 }
@@ -159,7 +160,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, scanned := wk.lastCommitGits.Load(), wk.scannedCommits.Load()
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	wantWho(t, "scanned", whoFor(t, wk, alice, "a", "b"), map[string]string{"a": "by alice", "b": "by alice"})
 	if n := wk.scannedCommits.Load() - scanned; n != 3 {
 		t.Errorf("the scan read %d commits, want 3 (the deletion, b, a)", n)

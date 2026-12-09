@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -28,7 +29,7 @@ func newGeneralWiki(t *testing.T) *Wiki {
 }
 
 // newGeneralTask: user's new task titled title in the list ref.
-func newGeneralTask(wk *Wiki, user Asker, title, ref string) (*Task, error) {
+func newGeneralTask(wk *Wiki, user access.Asker, title, ref string) (*access.Task, error) {
 	data := JSONObj{}
 	data.Set("title", title)
 	data.Set("list", ref)
@@ -50,20 +51,20 @@ func TestANewTaskMakesItsSpacesGeneral(t *testing.T) {
 	for _, c := range []struct {
 		user  string
 		ref   string
-		owner Owner
+		owner access.Owner
 	}{{"bob", "garden/general", garden}, {"alice", "general", taskmodel.SharedOwner}} {
-		task, err := newGeneralTask(wk, AsUser(c.user), "Water the beds", c.ref)
+		task, err := newGeneralTask(wk, access.AsUser(c.user), "Water the beds", c.ref)
 		if err != nil {
 			t.Fatalf("%s's task in %s: %v", c.user, c.ref, err)
 		}
 		if task.List != tasksyntax.GeneralListName || task.Owner != c.owner {
 			t.Errorf("%s's task is in %q of %q", c.user, task.List, task.Owner)
 		}
-		l, ok := wk.TaskLists(AsUser(c.user))[c.ref]
+		l, ok := wk.TaskLists(access.AsUser(c.user))[c.ref]
 		if !ok || len(l.Owners) != 0 {
 			t.Errorf("%s: %+v, %v", c.ref, l, ok)
 		}
-		if wk.CanManageList(AsUser(c.user), l) != (c.user == "alice" && c.owner == garden) {
+		if wk.CanManageList(access.AsUser(c.user), l) != (c.user == "alice" && c.owner == garden) {
 			t.Errorf("%s manages %s", c.user, c.ref)
 		}
 		reg, err := filepath.Rel(wk.Cfg.Data, wk.TaskFiles.ListsPath(c.owner))
@@ -84,10 +85,10 @@ func TestANewTaskMakesItsSpacesGeneral(t *testing.T) {
 func TestANewTaskGoesToItsSpacesLookalikeGeneral(t *testing.T) {
 	t.Parallel()
 	wk := newGeneralWiki(t)
-	if _, err := wk.CreateListOp(AsUser("alice"), generalLookalike, false, false, "garden", ""); err != nil {
+	if _, err := wk.CreateListOp(access.AsUser("alice"), generalLookalike, false, false, "garden", ""); err != nil {
 		t.Fatal(err)
 	}
-	task, err := newGeneralTask(wk, AsUser("bob"), "Rake", "garden/general")
+	task, err := newGeneralTask(wk, access.AsUser("bob"), "Rake", "garden/general")
 	if err != nil || task.List != generalLookalike {
 		t.Fatalf("bob's task: %+v, %v", task, err)
 	}
@@ -108,17 +109,17 @@ func TestANewTaskMakesNoOtherList(t *testing.T) {
 		{"frank", "garden/general"}, {"bob", "garden/plans"}, {"bob", "private/general"},
 		{"bob", "dev/general"}, {"frank", "nowhere/general"},
 	} {
-		if _, err := newGeneralTask(wk, AsUser(c.user), "Weed", c.ref); !newGeneralNoList(err, c.ref) {
+		if _, err := newGeneralTask(wk, access.AsUser(c.user), "Weed", c.ref); !newGeneralNoList(err, c.ref) {
 			t.Errorf("%s's task in %s: %v", c.user, c.ref, err)
 		}
 	}
-	if _, err := newGeneralTask(wk, AsUser("vera"), "Weed", "ops/general"); err == nil || newGeneralNoList(err, "ops/general") {
+	if _, err := newGeneralTask(wk, access.AsUser("vera"), "Weed", "ops/general"); err == nil || newGeneralNoList(err, "ops/general") {
 		t.Errorf("vera, a viewer in ops: %v", err)
 	}
 	if _, err := newGeneralTask(wk, readOnly("bob"), "Weed", "garden/general"); err == nil {
 		t.Error("bob's connection that only reads made garden's general")
 	}
-	for _, o := range []Owner{taskmodel.SpaceOwner("garden"), taskmodel.SpaceOwner("ops"), taskmodel.SpaceOwner("dev")} {
+	for _, o := range []access.Owner{taskmodel.SpaceOwner("garden"), taskmodel.SpaceOwner("ops"), taskmodel.SpaceOwner("dev")} {
 		if got := wk.TaskFiles.ReadLists(o).Lists; len(got) != 0 {
 			t.Errorf("%s's lists: %+v", o, got)
 		}
@@ -151,10 +152,10 @@ func TestANewTaskInAGeneralBesideABrokenRegistryIsRefused(t *testing.T) {
 				unreadable(t, path)
 			}
 			before := gitOut(wk, "rev-parse", "HEAD")
-			if _, err := newGeneralTask(wk, AsUser("bob"), "Prune", "garden/general"); err == nil {
+			if _, err := newGeneralTask(wk, access.AsUser("bob"), "Prune", "garden/general"); err == nil {
 				t.Error("the task was made")
 			}
-			if len(wk.TaskFiles.Open(AsUser("bob"))) != 0 || gitOut(wk, "rev-parse", "HEAD") != before {
+			if len(wk.TaskFiles.Open(access.AsUser("bob"))) != 0 || gitOut(wk, "rev-parse", "HEAD") != before {
 				t.Error("something was written")
 			}
 		})
@@ -166,7 +167,7 @@ func TestANewTaskInAGeneralBesideABrokenRegistryIsRefused(t *testing.T) {
 func TestWithoutUsersANewTaskMakesNoGeneral(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
-	if _, err := newGeneralTask(wk, AsUser(""), "Weed", "general"); !newGeneralNoList(err, "general") {
+	if _, err := newGeneralTask(wk, access.AsUser(""), "Weed", "general"); !newGeneralNoList(err, "general") {
 		t.Errorf("a task in general: %v", err)
 	}
 }

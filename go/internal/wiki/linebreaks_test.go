@@ -3,6 +3,7 @@ package wiki
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -20,7 +21,7 @@ var lineBreaks = []string{"\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e"
 func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
 	wk := pullsWiki(t, true, map[string]string{"spaces/ops/t.md": "# T\n"})
-	dana := AsUser("dana")
+	dana := access.AsUser("dana")
 	for i, br := range lineBreaks {
 		note, err := wk.CreateQuicknote(dana, "idea", nil, "")
 		if err != nil {
@@ -53,7 +54,7 @@ func TestANotesTitleWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
 	wk := pullsWiki(t, false, map[string]string{})
 	for _, br := range lineBreaks {
-		slug, err := wk.CreateQuicknote(AsUser("dana"), "Idea"+br+"@other.md", nil, "")
+		slug, err := wk.CreateQuicknote(access.AsUser("dana"), "Idea"+br+"@other.md", nil, "")
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the note is made: %v %q", br, err, wikiFile(wk, slug+".md"))
 		}
@@ -68,7 +69,7 @@ func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
 	wk := pullsWiki(t, false, map[string]string{"spaces/ops/p.md": "# P\n\n[[tasks: tag=old]]\n"})
 	for _, br := range lineBreaks {
-		_, err := wk.RenameTagOp(AsUser("dana"), "old", "new"+br+"@other.md", false, "")
+		_, err := wk.RenameTagOp(access.AsUser("dana"), "old", "new"+br+"@other.md", false, "")
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the rename isn't refused: %v", br, err)
 		}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 )
 
@@ -22,7 +23,7 @@ import (
 // other users' drafts of the pages and task files whose links it
 // re-points are committed, and of no other: a refused move commits
 // nothing (othersFirst).
-func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
+func (wk *Wiki) movePage(user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
 	moves := map[string]string{slug: newSlug}
 	changed, taken, linkErr, err := wk.moveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, first)
 	if err != nil {
@@ -44,7 +45,7 @@ func (wk *Wiki) movePage(user Asker, oldPath, newPath, slug, newSlug, message st
 // writes alone (in: writtenBy). first comes first so
 // that it commits another user's draft of such a page too and says so
 // (kept): committed by CommitOthersDrafts, it would find nothing left.
-func (wk *Wiki) othersFirst(user Asker, first func() error, in func(rel string) bool) func() error {
+func (wk *Wiki) othersFirst(user access.Asker, first func() error, in func(rel string) bool) func() error {
 	return func() error {
 		if first != nil {
 			if err := first(); err != nil {
@@ -75,7 +76,7 @@ func (wk *Wiki) writtenBy(files []string) func(rel string) bool {
 // The caller checks that no target exists. Other files in the folder
 // (images…) stay; folders left empty go. first, then the other users'
 // drafts, as for movePage.
-func (wk *Wiki) moveFolder(user Asker, folder, newFolder, message string, first func() error) ([][2]string, []string, error) {
+func (wk *Wiki) moveFolder(user access.Asker, folder, newFolder, message string, first func() error) ([][2]string, []string, error) {
 	var moves, pairs [][2]string
 	var touched []string
 	moved, paths := map[string]string{}, map[string]string{}

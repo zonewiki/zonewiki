@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
@@ -37,7 +38,7 @@ func digestWiki(t *testing.T) (*Wiki, *fakeSMTP, time.Time) {
 	}
 	clock := morning
 	set(t, &wk.Clock, func() time.Time { return clock })
-	if _, err := wk.CreateListOp(AsUser("alice"), "team", false, false, "", ""); err != nil {
+	if _, err := wk.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	mailOn(t, wk, "alice", "digest")
@@ -49,13 +50,13 @@ func mailOn(t *testing.T, wk *Wiki, name, kinds string) {
 	wk.SetMails(wk.Settings(), name, strings.Split(kinds, ","))
 }
 
-func digestTaskBy(t *testing.T, wk *Wiki, by string, fields map[string]string) *Task {
+func digestTaskBy(t *testing.T, wk *Wiki, by string, fields map[string]string) *access.Task {
 	t.Helper()
 	data := JSONObj{}
 	for k, v := range fields {
 		data[k], _ = json.Marshal(v)
 	}
-	task, err := wk.CreateTask(AsUser(by), data, "Create task")
+	task, err := wk.CreateTask(access.AsUser(by), data, "Create task")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func TestTheMorningsMail(t *testing.T) {
 	// she watches, which he changes; a task due today, one overdue; and
 	// what isn't: bob's own task, a page she doesn't watch.
 	given := digestTaskBy(t, wk, "alice", map[string]string{"title": "Offer for Acme", "list": "team", "assignee": "bob"})
-	if _, err := wk.AddComment(AsUser("bob"), given.ID, "Waiting for the contract", "Comment"); err != nil {
+	if _, err := wk.AddComment(access.AsUser("bob"), given.ID, "Waiting for the contract", "Comment"); err != nil {
 		t.Fatal(err)
 	}
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Call the bank", "due_date": day})
@@ -114,7 +115,7 @@ func TestTheMorningsMail(t *testing.T) {
 	digestTaskBy(t, wk, "bob", map[string]string{"title": "Bob's secret errand", "due_date": day})
 	commitPage(t, wk, "roadmap.md", "alice", "Create roadmap")
 	commitPage(t, wk, "other.md", "alice", "Create other")
-	wk.SetWatch(AsUser("alice"), "roadmap", true)
+	wk.SetWatch(access.AsUser("alice"), "roadmap", true)
 	commitPage(t, wk, "roadmap.md", "bob", "Update roadmap")
 	commitPage(t, wk, "other.md", "bob", "Update other")
 
@@ -159,7 +160,7 @@ func TestTheMorningsMail(t *testing.T) {
 	// The next morning nothing is new: the update and the page were told
 	// (she has looked at the page since), and what was due is only overdue
 	// now. No mail.
-	wk.ReadWatched(&Req{User: AsUser("alice")})
+	wk.ReadWatched(&Req{User: access.AsUser("alice")})
 	next := morning.AddDate(0, 0, 1)
 	wk.sendDigests(next.Add(30 * time.Minute))
 	if n, mail := smtp.mailsSent(); n != 1 {
@@ -169,7 +170,7 @@ func TestTheMorningsMail(t *testing.T) {
 	// The morning after, bob has commented again: one mail, with the
 	// update, what is overdue along with it, and no page.
 	set(t, &wk.Clock, func() time.Time { return next.Add(3 * time.Hour) })
-	if _, err := wk.AddComment(AsUser("bob"), given.ID, "Signed", "Comment"); err != nil {
+	if _, err := wk.AddComment(access.AsUser("bob"), given.ID, "Signed", "Comment"); err != nil {
 		t.Fatal(err)
 	}
 	wk.sendDigests(next.AddDate(0, 0, 1).Add(30 * time.Minute))
@@ -187,7 +188,7 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 	mailOn(t, wk, "bob", "digest")
 	// alice's private page, which bob watches by its folder, and her
 	// private task: nothing of either is bob's news.
-	wk.SetWatch(AsUser("bob"), FolderKey("spaces/~/alice"), true)
+	wk.SetWatch(access.AsUser("bob"), FolderKey("spaces/~/alice"), true)
 	commitPage(t, wk, "spaces/~/alice/diary.md", "alice", "Update spaces/~/alice/diary")
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Her private errand", "due_date": tasksyntax.IsoDay(morning)})
 	wk.sendDigests(morning.Add(30 * time.Minute))
@@ -328,7 +329,7 @@ func TestAViewersMorningsMail(t *testing.T) {
 	mailOn(t, wk, "alice", "")
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Shared and due", "list": "team", "due_date": tasksyntax.IsoDay(morning)})
 	commitPage(t, wk, "handbook.md", "alice", "Create handbook")
-	wk.SetWatch(AsUser("vera"), "handbook", true)
+	wk.SetWatch(access.AsUser("vera"), "handbook", true)
 	commitPage(t, wk, "handbook.md", "bob", "Update handbook")
 	s := wk.Settings()
 	if wk.mails(s, "vera", "digest") {
@@ -364,7 +365,7 @@ func TestAViewersMorningsMail(t *testing.T) {
 	}
 	// Off; and off for a viewer who is disabled. The choice stays with
 	// their watches when they watch nothing any more.
-	wk.SetWatch(AsUser("vera"), "handbook", false)
+	wk.SetWatch(access.AsUser("vera"), "handbook", false)
 	if !slices.Equal(wk.WatchesOf("vera").Mail, []string{"digest"}) {
 		t.Error("the choice went with the last watch")
 	}
@@ -457,7 +458,7 @@ func TestTheMorningsMailHasThePagesYouWereToldOf(t *testing.T) {
 	if err := wk.GitCommit("bob", "Save roadmap", writePageSaying(t, wk, "roadmap.md", "Q1 and Q2.")); err != nil {
 		t.Fatal(err)
 	}
-	if told, _, err := wk.TellPage(AsUser("bob"), "roadmap", []string{"alice"}, nil, "Look at  Q1\nfirst"); err != nil || len(told) != 1 {
+	if told, _, err := wk.TellPage(access.AsUser("bob"), "roadmap", []string{"alice"}, nil, "Look at  Q1\nfirst"); err != nil || len(told) != 1 {
 		t.Fatalf("told %v: %v", told, err)
 	}
 	d := wk.digestFor("alice", morning.Add(-24*time.Hour), morning.Add(time.Minute))

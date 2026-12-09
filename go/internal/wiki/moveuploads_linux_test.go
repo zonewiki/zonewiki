@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 )
 
@@ -103,7 +104,7 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := gitOf(t, wk, "rev-parse", "HEAD")
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	yes := yesTo(wk, alice, "x", "spaces/dev/moved")
 	var err error
 	limitWrites(t, func() { _, _, err = wk.RenamePageOp(alice, "x", "spaces/dev/moved", "", yes) })
@@ -146,7 +147,7 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 		t.Fatal(err)
 	}
 	head := gitOf(t, wk, "rev-parse", "HEAD")
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	yes := folderYes(wk, alice, "proj", "spaces/dev/proj")
 	var err error
 	limitWrites(t, func() { _, _, _, err = wk.MoveFolderOp(alice, "proj", "spaces/dev/proj", "", yes) })
@@ -185,7 +186,7 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	head := gitOf(t, wk, "rev-parse", "HEAD")
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	yes := yesTo(wk, alice, "x", "spaces/dev/moved")
 	var err error
 	limitWrites(t, func() { _, _, err = wk.RenamePageOp(alice, "x", "spaces/dev/moved", "", yes) })
@@ -223,7 +224,7 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 	if err := wk.GitCommit("alice", "Files", wk.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	yes := folderYes(wk, alice, "proj", "spaces/dev/proj")
 	var err error
 	limitWrites(t, func() { _, _, _, err = wk.MoveFolderOp(alice, "proj", "spaces/dev/proj", "", yes) })
@@ -251,7 +252,7 @@ func TestAMoveTakenBackLeavesNoFolderItMade(t *testing.T) {
 	if err := wk.GitCommit("alice", "Files", wk.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	yes := yesTo(wk, alice, "x", "spaces/dev/new/deep/moved")
 	var err error
 	limitWrites(t, func() { _, _, err = wk.RenamePageOp(alice, "x", "spaces/dev/new/deep/moved", "", yes) })

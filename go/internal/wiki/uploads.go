@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
@@ -50,7 +51,7 @@ func (wk *Wiki) uploadDir(p Place) string {
 // kept anywhere else it would be seen by others than whoever sent it for
 // that page meant. Judged by the place alone, so a refusal says nothing of
 // whether the page is there.
-func (wk *Wiki) UploadPlace(user Asker, page string) (Place, bool) {
+func (wk *Wiki) UploadPlace(user access.Asker, page string) (Place, bool) {
 	p := wk.PlaceOf(strings.Trim(page, "/"))
 	if p.WikiGuide() {
 		p = place.Everyone() // the wiki's guide keeps no uploads: its folder's, the main space's
@@ -68,7 +69,7 @@ func (wk *Wiki) UploadPlace(user Asker, page string) (Place, bool) {
 // without users with the shared ones, as nothing is anyone's. ok false: not
 // a task's id, or a task they don't see, or a folder that is another's or
 // no one's (a task deleted for good).
-func (wk *Wiki) TaskUploadPlace(user Asker, id string) (p Place, ok bool) {
+func (wk *Wiki) TaskUploadPlace(user access.Asker, id string) (p Place, ok bool) {
 	if !place.TaskFolderRE.MatchString(id) {
 		return Place{}, false
 	}
@@ -143,7 +144,7 @@ func (wk *Wiki) UploadOf(rel string) (Place, string, bool) {
 // mayUndoUpload: rel is an upload (UploadOf) that user may take away or
 // put back, as Undo does: they see it and may upload there (UploadPlace),
 // and write in its place (Writes).
-func (wk *Wiki) mayUndoUpload(user Asker, rel string) bool {
+func (wk *Wiki) mayUndoUpload(user access.Asker, rel string) bool {
 	p, _, ok := wk.UploadOf(rel)
 	if !ok || !wk.Writes(p, user) || !wk.CanSeePath(user, rel) {
 		return false
@@ -185,7 +186,7 @@ func (wk *Wiki) UploadPath(p Place, name string) (string, bool) {
 // MayUpload: nil if user may store an upload at owner, a place the caller
 // found theirs (UploadPlace, TaskUploadPlace); else why not (WriteRefused).
 // Asked by StoreUpload, and by upload_file before it hands out a ticket.
-func (wk *Wiki) MayUpload(user Asker, owner Place) error {
+func (wk *Wiki) MayUpload(user access.Asker, owner Place) error {
 	if !wk.Writes(owner, user) {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, wk.WriteRefused(user, owner))
 	}
@@ -197,7 +198,7 @@ func (wk *Wiki) MayUpload(user Asker, owner Place) error {
 // The caller found the place user's (UploadPlace, TaskUploadPlace); one
 // they don't write in (an ended space) refuses here, for every door
 // (MayUpload). A wiki with no room for it refuses (CheckRoom).
-func (wk *Wiki) StoreUpload(user Asker, owner Place, filename string, src io.ReadSeeker, via string) error {
+func (wk *Wiki) StoreUpload(user access.Asker, owner Place, filename string, src io.ReadSeeker, via string) error {
 	if err := wk.MayUpload(user, owner); err != nil {
 		return err
 	}

@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -27,7 +28,7 @@ import (
 // that is full can't be told beforehand: MendTaskFiles ends that move at
 // the next start). Asked before a write moves the task, so that a refusal
 // leaves it all as it was.
-func (wk *Wiki) mayCarryTaskFiles(t *Task, to Owner, name string) error {
+func (wk *Wiki) mayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
 	from := place.TaskFilesFolder(t.Owner, t.ID)
 	dest := place.TaskFilesFolder(to, t.ID)
 	if from == dest {
@@ -133,7 +134,7 @@ func (wk *Wiki) taskFilesHome(id, here string) (string, bool) {
 // a task deleted for good then, a private or a group's task's, is no one's),
 // unless the task comes back as Zonewiki had it (known: the undo of its
 // delete).
-func (wk *Wiki) TaskFolderElsewhere(id string, owner Owner, known bool) bool {
+func (wk *Wiki) TaskFolderElsewhere(id string, owner access.Owner, known bool) bool {
 	mine := place.TaskFilesFolder(owner, id)
 	for _, folder := range wk.TaskFilesFolders() {
 		here := folder + "/" + id

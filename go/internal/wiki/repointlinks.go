@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -173,7 +174,7 @@ func (wk *Wiki) rewriteLinksSeenBy(s *Settings, text, oldSlug, newSlug, source, 
 // says yes to are rewritten (linksInto), and of those no guide user
 // doesn't write (GuideRefused): its link stays. The tasks' links follow
 // by taskReferences.
-func (wk *Wiki) referenceWrites(user Asker, into func(Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, []error) {
+func (wk *Wiki) referenceWrites(user access.Asker, into func(Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, []error) {
 	var files []pagefiles.FileWrite
 	var errs []error
 	for _, p := range wk.pagesToRewrite() {
@@ -181,7 +182,7 @@ func (wk *Wiki) referenceWrites(user Asker, into func(Place) bool, oldSlug, newS
 		if !into(wk.PlaceOf(p.Slug)) || !ok && wk.GuideRefused(user, p.Slug) {
 			continue
 		}
-		content := Deref(given)
+		content := access.Deref(given)
 		if ok && given == nil {
 			continue
 		}
@@ -202,8 +203,8 @@ func (wk *Wiki) referenceWrites(user Asker, into func(Place) bool, oldSlug, newS
 // taskReferences: how the links to oldSlug are rewritten in the tasks of
 // the places into says yes to (to a section of newSlug, as
 // referenceWrites the pages'; linksInto), for RenamePageRefs.
-func (wk *Wiki) taskReferences(into func(Place) bool, oldSlug, newSlug, section string) func(owner Owner, text string) string {
-	return func(owner Owner, text string) string {
+func (wk *Wiki) taskReferences(into func(Place) bool, oldSlug, newSlug, section string) func(owner access.Owner, text string) string {
+	return func(owner access.Owner, text string) string {
 		readers := wk.TaskReaders(owner)
 		if !into(readers) {
 			return text
@@ -229,7 +230,7 @@ func (wk *Wiki) taskReferences(into func(Place) bool, oldSlug, newSlug, section 
 // Nothing is written where no one reads (ReadByNoOne). Elsewhere the links keep the old address
 // (docs/spec/spaces.md, What a move does to links). Each place is asked
 // once per move.
-func (wk *Wiki) linksInto(mover Asker, moves map[string]string) func(Place) bool {
+func (wk *Wiki) linksInto(mover access.Asker, moves map[string]string) func(Place) bool {
 	var to []Place
 	for _, n := range moves {
 		if p := wk.PlaceOf(n); !slices.Contains(to, p) {
@@ -242,7 +243,7 @@ func (wk *Wiki) linksInto(mover Asker, moves map[string]string) func(Place) bool
 // followsInto: linksInto's rule for what is now in the places to (where
 // moved pages are, where a renamed or moved list is): whether the text of
 // a place names it there, written by mover's move or rename.
-func (wk *Wiki) followsInto(mover Asker, to []Place) func(Place) bool {
+func (wk *Wiki) followsInto(mover access.Asker, to []Place) func(Place) bool {
 	narrowed, s := wk.ReachesLess(mover), wk.SettingsUnder(mover)
 	seen := map[Place]bool{}
 	return func(q Place) bool {
@@ -275,7 +276,7 @@ func (wk *Wiki) keepWords(s *Settings, l mdtext.Wikilink, m string, readers Plac
 // TaskReaders: the place of those who see the tasks of owner's files: a
 // user's private ones, a group's, or the shared ones (everyone's)
 // (OwnerPlace).
-func (wk *Wiki) TaskReaders(owner Owner) Place { return wk.OwnerPlace(owner) }
+func (wk *Wiki) TaskReaders(owner access.Owner) Place { return wk.OwnerPlace(owner) }
 
 // repointedApart: of the files a move or an append wrote (absolute
 // paths), those of user's own commit (mine): the files of own (the
@@ -291,7 +292,7 @@ func (wk *Wiki) TaskReaders(owner Owner) Place { return wk.OwnerPlace(owner) }
 // those beside the pages, which every reader of the new place sees:
 // what one reader of a commit is told never hangs on which pages of
 // another place linked.
-func (wk *Wiki) repointedApart(user Asker, to []Place, own, files []string) (mine []string, theirs []placeFiles) {
+func (wk *Wiki) repointedApart(user access.Asker, to []Place, own, files []string) (mine []string, theirs []placeFiles) {
 	for _, f := range files {
 		rel, ok := wk.WikiRel(f)
 		if !ok || slices.Contains(own, f) {
@@ -356,7 +357,7 @@ type placeFiles struct {
 // fails leaves its links on disk, uncommitted: said in the log, and to
 // user only where they see the place (linksUncommitted); where they
 // don't, their being told would be the bit the commits are apart for.
-func (wk *Wiki) commitRepointed(user Asker, to string, theirs []placeFiles) error {
+func (wk *Wiki) commitRepointed(user access.Asker, to string, theirs []placeFiles) error {
 	if err := wk.commitApart(user, commitwords.LinksRepointed.Say(to), theirs); err != nil {
 		return &linksLeft{err: err, uncommitted: true}
 	}
@@ -370,7 +371,7 @@ func (wk *Wiki) commitRepointed(user Asker, to string, theirs []placeFiles) erro
 // that fails leaves its files on disk, uncommitted, as they are read:
 // said in the log, and returned (nil: none) only where user sees its
 // place.
-func (wk *Wiki) commitApart(user Asker, message string, theirs []placeFiles) error {
+func (wk *Wiki) commitApart(user access.Asker, message string, theirs []placeFiles) error {
 	var told []error
 	for _, t := range theirs {
 		err := wk.GitCommitQuiet("", message, t.files...)
@@ -406,7 +407,7 @@ func moreLinksLeft(linkErr, more error) error {
 // file of a place they see (pagefiles.FileErr), as of Zonewiki's commits that
 // fail (commitRepointed): of one where they don't, their being told would
 // say that a page or a task there linked.
-func (wk *Wiki) linkErrors(user Asker, errs []error) error {
+func (wk *Wiki) linkErrors(user access.Asker, errs []error) error {
 	var told []error
 	for _, err := range leafErrors(errs) {
 		oplog.Logf("re-pointing links: %v", err)

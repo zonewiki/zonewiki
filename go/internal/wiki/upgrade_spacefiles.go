@@ -23,6 +23,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -37,7 +38,7 @@ import (
 func (m *spacesMove) movedGroups(s *Settings) []string {
 	var out []string
 	for _, f := range m.Folders {
-		if g := path.Base(f.To); f.User == "" && slices.Contains(KnownGroups(s), g) {
+		if g := path.Base(f.To); f.User == "" && slices.Contains(access.KnownGroups(s), g) {
 			out = append(out, g)
 		}
 	}
@@ -65,10 +66,10 @@ func (m *spacesMove) planSpaceFiles(wk *Wiki, s *Settings) {
 		}
 	}
 	for _, g := range moved {
-		entries := GroupSpaceEntries(s, g)
+		entries := access.GroupSpaceEntries(s, g)
 		file := wk.StatePath(people.SpaceFilesDir, g)
 		if _, err := os.Lstat(file); errors.Is(err, os.ErrNotExist) {
-			m.Spaces[g] = EntryWords(entries)
+			m.Spaces[g] = access.EntryWords(entries)
 			continue
 		}
 		if sameFirstList(people.ReadSpace(file, g), entries) {
@@ -155,7 +156,7 @@ func (wk *Wiki) writeGroupFirstLists(spaces map[string][]string, mendEmpty bool)
 // that (sameFirstList: a step done before) is left as it is, and any other
 // is an error saying what to mend. Not taken up: the caller's to do.
 func (wk *Wiki) writeFirstList(name string, entries []SpaceEntry, mendEmpty bool) error {
-	words, err := MemberWords(entries)
+	words, err := access.MemberWords(entries)
 	if err != nil {
 		return err
 	}
@@ -198,7 +199,7 @@ func (wk *Wiki) spaceFileLines(m *spacesMove) []string {
 	}
 	if mainMissing {
 		lines = append(lines, fmt.Sprintf("  %s: members = %s (the main space: everything outside spaces/)", people.SpaceFileName(place.MainSpaceFile),
-			strings.Join(EntryWords(people.MainFirstList()), ", ")))
+			strings.Join(access.EntryWords(people.MainFirstList()), ", ")))
 	}
 	for _, g := range m.filesKept {
 		lines = append(lines, fmt.Sprintf("It keeps %s as it is.", people.SpaceFileName(g)))

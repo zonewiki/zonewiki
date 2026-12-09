@@ -3,6 +3,7 @@ package wiki
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 
@@ -19,7 +20,7 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 	shed := taskmodel.PrivateSpaceOwner("alice", "shed")
 	for _, c := range []struct {
 		msg   string
-		owner Owner
+		owner access.Owner
 		want  bool
 	}{
 		{"Move list #board to the space dev", dev, true},
@@ -40,7 +41,7 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 		{"Rename list #board to the space dev", dev, false},
 		{"Revert \"Move list #board to the space dev\"", dev, false},
 	} {
-		if got := saysListCameTo(c.msg, "board", c.owner); got != c.want {
+		if got := access.SaysListCameTo(c.msg, "board", c.owner); got != c.want {
 			t.Errorf("saysListCameTo(%q, board, %q) = %v, want %v", c.msg, c.owner, got, c.want)
 		}
 	}
@@ -57,7 +58,7 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 		"Update notes/board":                 false,
 		"Restore a task moved out of #board": true,
 	} {
-		if got := namesList(msg, "board"); got != want {
+		if got := access.NamesList(msg, "board"); got != want {
 			t.Errorf("namesList(%q, board) = %v, want %v", msg, got, want)
 		}
 	}

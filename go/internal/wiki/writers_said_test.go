@@ -3,6 +3,7 @@ package wiki
 import (
 	"encoding/json"
 	"testing"
+	"zonewiki/internal/access"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -12,8 +13,8 @@ import (
 // (TasksCore.inMine asks no assignee of a private task).
 func TestAPrivateTaskWithANameOnItStaysInItsUsersMyTasks(t *testing.T) {
 	wk := spacesWiki(t)
-	task := &Task{Owner: taskmodel.UserOwner("alice"), Assignee: "bob"}
-	if !wk.MineFilter(AsUser("alice"), map[string]ListInfo{})(task) {
+	task := &access.Task{Owner: taskmodel.UserOwner("alice"), Assignee: "bob"}
+	if !wk.MineFilter(access.AsUser("alice"), map[string]ListInfo{})(task) {
 		t.Error("alice's private task is out of her My tasks for the name bob on it")
 	}
 }
@@ -23,7 +24,7 @@ func TestAPrivateTaskWithANameOnItStaysInItsUsersMyTasks(t *testing.T) {
 func TestASpaceWhereNoOneWritesIsSaidWithNoNames(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "x", "members = alice:reads, erin:owns\n")
-	raw, _ := json.Marshal(wk.WritersSaid(AsUser("alice"))["x"])
+	raw, _ := json.Marshal(wk.WritersSaid(access.AsUser("alice"))["x"])
 	if string(raw) != `{"names":[]}` {
 		t.Errorf("who writes in x is said as %s", raw)
 	}
@@ -35,10 +36,10 @@ func TestASpaceWhereNoOneWritesIsSaidWithNoNames(t *testing.T) {
 func TestWhoWritesIsSaidOfAnEndedSpaceToo(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "x", "members = alice:reads, bob:writes, frank:owns\nended = yes\n")
-	if !wk.AssigneeGone(&Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: "alice"}) {
+	if !wk.AssigneeGone(&access.Task{Owner: taskmodel.SpaceOwner("x"), List: "todo", Assignee: "alice"}) {
 		t.Fatal("alice's task of the ended x is hers, though she reads x alone")
 	}
-	if _, ok := wk.WritersSaid(AsUser("bob"))["x"]; !ok {
+	if _, ok := wk.WritersSaid(access.AsUser("bob"))["x"]; !ok {
 		t.Error("bob isn't told who writes in the ended x: his browser counts alice's task as hers")
 	}
 }

@@ -30,6 +30,7 @@ import (
 	"sync/atomic"
 	"time"
 	"unique"
+	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
@@ -64,7 +65,7 @@ type SearchDoc struct {
 	// (fullTask): for a hit's text, its tokens when it is indexed, an
 	// assistant's answer. So a wiki's closed tasks of years are a few
 	// hundred bytes each in memory, as a page's sections are, not the tasks.
-	Task *Task
+	Task *access.Task
 	Tk   *taskDocInfo // what a task's doc holds beside its record: its file, its last activity, its text's hash
 
 	Key textsearch.DocKey // what its tokens are made from, hashed (DocKey)
@@ -108,7 +109,7 @@ func same[T ~string](text T) T {
 // taskRecord: a task as a search doc keeps it: all of it but what is long
 // (its description, comments, history, and keys Zonewiki doesn't know), owner's.
 // t is only read (it may be the store's own: taskfiles.Look).
-func taskRecord(t *Task, owner Owner) *Task {
+func taskRecord(t *access.Task, owner access.Owner) *access.Task {
 	r := *t
 	r.Owner = same(owner)
 	r.Description, r.History, r.Comments, r.Extra = "", nil, nil, nil
@@ -127,7 +128,7 @@ func taskRecord(t *Task, owner Owner) *Task {
 // finds the tasks with that tag too, and the excerpt can show the match),
 // and its list's name (no tag: tag: doesn't match it), so a search for
 // "shop" finds what is on the shop list.
-func taskSearchText(t *Task) string {
+func taskSearchText(t *access.Task) string {
 	var comments, tags []string
 	for _, c := range t.Comments {
 		comments = append(comments, c.Text)
@@ -142,7 +143,7 @@ func taskSearchText(t *Task) string {
 // fullTask: a task doc's whole task, read from its file (a copy); nil when
 // the file no longer holds it (the next search makes its doc anew), or for
 // a page.
-func (d *SearchDoc) fullTask() *Task {
+func (d *SearchDoc) fullTask() *access.Task {
 	if d.Tk == nil || d.Task == nil {
 		return nil
 	}
@@ -150,7 +151,7 @@ func (d *SearchDoc) fullTask() *Task {
 }
 
 // WholeTask: fullTask, or the record when its file no longer holds it.
-func (d *SearchDoc) WholeTask() *Task {
+func (d *SearchDoc) WholeTask() *access.Task {
 	if t := d.fullTask(); t != nil {
 		return t
 	}
@@ -709,7 +710,7 @@ func (wk *Wiki) TaskSearchDocs() []*SearchDoc {
 			if docs, ok := wk.archiveDocs(f.Path, f.Owner, stamp); archive && ok {
 				kept.docs = docs
 			} else {
-				taskfiles.Look(f.Path, f.Owner, func(t *Task) { kept.docs = append(kept.docs, taskDoc(t, f.Path, f.Owner)) })
+				taskfiles.Look(f.Path, f.Owner, func(t *access.Task) { kept.docs = append(kept.docs, taskDoc(t, f.Path, f.Owner)) })
 				if archive {
 					wk.SaveArchiveDocs(f.Path, stamp, kept.docs)
 				}
@@ -750,7 +751,7 @@ func (wk *Wiki) TaskSearchDocs() []*SearchDoc {
 
 // ownerRank: the shared tasks before a group's and a user's own, as the
 // store reads them (Store.Owners).
-func ownerRank(owner Owner) int {
+func ownerRank(owner access.Owner) int {
 	switch {
 	case owner.Shared():
 		return 0
@@ -762,7 +763,7 @@ func ownerRank(owner Owner) int {
 
 // taskDoc: the search doc of the task t (only read here), which is in the
 // task file at path and owner's.
-func taskDoc(t *Task, path string, owner Owner) *SearchDoc {
+func taskDoc(t *access.Task, path string, owner access.Owner) *SearchDoc {
 	text := taskSearchText(t)
 	return newTaskDoc(taskRecord(t, owner), &taskDocInfo{path: path, edited: LastActivity(t), sem: semantic.SHA1Hex(text)},
 		DocKey("task", t.ID, mdtext.PlainTaskTitle(t.Title), text))
@@ -770,7 +771,7 @@ func taskDoc(t *Task, path string, owner Owner) *SearchDoc {
 
 // newTaskDoc: the doc of a task's record, with what was read from the task
 // (info) and its key; its status and year follow from the record.
-func newTaskDoc(rec *Task, info *taskDocInfo, key textsearch.DocKey) *SearchDoc {
+func newTaskDoc(rec *access.Task, info *taskDocInfo, key textsearch.DocKey) *SearchDoc {
 	title := mdtext.PlainTaskTitle(rec.Title)
 	var lowTags []string
 	for _, tag := range rec.Tags {
@@ -801,7 +802,7 @@ type savedTaskDocs struct {
 }
 
 type savedTaskDoc struct {
-	Task        Task
+	Task        access.Task
 	Key         textsearch.DocKey
 	Edited, Sem string
 }
@@ -824,7 +825,7 @@ func (wk *Wiki) ArchiveDocsPath(path string) string {
 
 // archiveDocs: the docs saved for the archive at path, owner's, when they
 // were made from the file as it is now (stamp).
-func (wk *Wiki) archiveDocs(path string, owner Owner, stamp string) ([]*SearchDoc, bool) {
+func (wk *Wiki) archiveDocs(path string, owner access.Owner, stamp string) ([]*SearchDoc, bool) {
 	file := wk.ArchiveDocsPath(path)
 	if file == "" {
 		return nil, false

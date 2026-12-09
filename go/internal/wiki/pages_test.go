@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/taskfiles"
@@ -22,18 +23,18 @@ import (
 func TestReferenceWrites(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
-	got, errs := wk.referenceWrites(Asker{}, wk.linksInto(Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
+	got, errs := wk.referenceWrites(access.Asker{}, wk.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
 	if len(errs) > 0 || len(got) != 1 || got[0].Path != filepath.Join(wk.Cfg.Data, "referencer.md") || *got[0].Text != "# Ref\n\n[[new-page]]\n" || !got[0].MayFail {
 		t.Errorf("the pages to write: %+v, %v", got, errs)
 	}
 	if b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "referencer.md")); string(b) != "# Ref\n\n[[old-page]]\n" {
 		t.Errorf("referencer written before its write: %q", b)
 	}
-	if got, errs := wk.referenceWrites(Asker{}, wk.linksInto(Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
+	if got, errs := wk.referenceWrites(access.Asker{}, wk.linksInto(access.Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
 		t.Errorf("nothing links to no-link: %+v, %v", got, errs)
 	}
 	gone := "# Ref\n"
-	if got, _ := wk.referenceWrites(Asker{}, wk.linksInto(Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", map[string]*string{filepath.Join(wk.Cfg.Data, "referencer.md"): &gone}); got != nil {
+	if got, _ := wk.referenceWrites(access.Asker{}, wk.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", map[string]*string{filepath.Join(wk.Cfg.Data, "referencer.md"): &gone}); got != nil {
 		t.Errorf("the text a write gives the page isn't the one re-pointed: %+v", got)
 	}
 }
@@ -50,11 +51,11 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 	if err := os.WriteFile(tasks, []byte("{not json"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.RenamePageRefs(wk.taskReferences(wk.linksInto(Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "")); err == nil {
+	if _, err := wk.RenamePageRefs(wk.taskReferences(wk.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "")); err == nil {
 		t.Error("RenamePageRefs: no error")
 	}
 	from, to := filepath.Join(wk.Cfg.Data, "old-page.md"), filepath.Join(wk.Cfg.Data, "new-page.md")
-	got, _, linkErr, err := wk.moveWithLinks(AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, nil)
+	got, _, linkErr, err := wk.moveWithLinks(access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, nil)
 	if err != nil || len(got) != 1 || !pagefiles.Exists(to) {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}
@@ -72,7 +73,7 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := wk.moveFolder(AsUser(""), "a", "b", "Move a/ to b/", nil); err == nil {
+	if _, _, err := wk.moveFolder(access.AsUser(""), "a", "b", "Move a/ to b/", nil); err == nil {
 		t.Fatal("no error")
 	}
 	for _, slug := range []string{"a/one", "a/two"} {
@@ -128,7 +129,7 @@ func TestRenameTagInText(t *testing.T) {
 // Here the main space's shop becomes food.
 func TestRenameListInText(t *testing.T) {
 	t.Parallel()
-	keep := func(ref string, home Owner) string {
+	keep := func(ref string, home access.Owner) string {
 		if tasksyntax.ListRefIn(ref, home) != "shop" {
 			return ref
 		}
@@ -287,13 +288,13 @@ func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
 		"spaces/~/alice/x": "# X\n", "notes/a": "# A\n"})
-	if got := wk.grepSpecs(AsUser("alice")); slices.ContainsFunc(got, func(s string) bool {
+	if got := wk.grepSpecs(access.AsUser("alice")); slices.ContainsFunc(got, func(s string) bool {
 		return s[:3] == ":(e" && s != ":(exclude,glob)**/_*/**" && s != ":(exclude,glob)**/.*/**"
 	}) {
 		t.Errorf("without users: %q", got)
 	}
 	withUsers(t, wk, "alice")
-	got := wk.grepSpecs(AsUser("alice"))
+	got := wk.grepSpecs(access.AsUser("alice"))
 	for _, want := range []string{":(glob)*.md", ":(exclude,glob)private.md", ":(exclude,glob)Groups.md", ":(exclude,glob)spaces.md",
 		":(glob)spaces/~/alice/**/*.md", ":(glob)notes/**/*.md"} {
 		if !slices.Contains(got, want) {

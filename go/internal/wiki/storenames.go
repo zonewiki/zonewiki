@@ -4,7 +4,7 @@
 // which would open its package-level functions to them past the wiki's
 // checks, and main keeps to the wiki's names as they do. The wiki's own code
 // names package store. Each name here is used above the wiki
-// (TestStoreNamesAreUsedAbove).
+// (TestTheWikisForwardedNamesAreUsedAbove).
 
 package wiki
 

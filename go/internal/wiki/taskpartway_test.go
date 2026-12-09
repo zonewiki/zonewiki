@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -28,7 +29,7 @@ func partWiki(t *testing.T) (*Wiki, map[string]string) {
 		{"Sow", "board"}, {"Reap", "board"}, {"Weed", "board"}, {"Rake", "board"}, {"Dig", "garden/beds"}, {"Mend", ownList(t, wk, "alice")},
 	} {
 		ids[c.title] = newTestTask(t, wk, "alice", c.title, false, "list", c.list).ID
-		if _, err := wk.AddComment(AsUser("alice"), ids[c.title], "About "+c.title, "Comment"); err != nil {
+		if _, err := wk.AddComment(access.AsUser("alice"), ids[c.title], "About "+c.title, "Comment"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -67,7 +68,7 @@ func complete(t *testing.T, wk *Wiki, id string, done bool) {
 	t.Helper()
 	data := JSONObj{}
 	data.Set("completed", done)
-	if _, err := wk.UpdateTask(AsUser("alice"), id, data, ""); err != nil {
+	if _, err := wk.UpdateTask(access.AsUser("alice"), id, data, ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -80,8 +81,8 @@ func moveAsked(t *testing.T, wk *Wiki, id, to string) error {
 
 // heldBy: a copy of a task in a space's task file, and whose file it is.
 type heldBy struct {
-	owner Owner
-	task  *Task
+	owner access.Owner
+	task  *access.Task
 }
 
 // taskDisk: what the wiki's folder holds of tasks: the copies of each
@@ -90,16 +91,16 @@ type heldBy struct {
 // id.
 type taskDisk struct {
 	tasks map[string][]heldBy
-	files map[string][]Owner
+	files map[string][]access.Owner
 }
 
-func (d taskDisk) in(id string, owner Owner) bool {
+func (d taskDisk) in(id string, owner access.Owner) bool {
 	return slices.ContainsFunc(d.tasks[id], func(h heldBy) bool { return h.owner == owner })
 }
 
 func lookAtTasks(t *testing.T, wk *Wiki) taskDisk {
 	t.Helper()
-	d := taskDisk{tasks: map[string][]heldBy{}, files: map[string][]Owner{}}
+	d := taskDisk{tasks: map[string][]heldBy{}, files: map[string][]access.Owner{}}
 	_ = filepath.WalkDir(wk.Cfg.Data, func(p string, e os.DirEntry, err error) error {
 		if err != nil || e.IsDir() {
 			return nil
@@ -161,29 +162,29 @@ var partDoors = []partDoor{
 	{"closed", func(t *testing.T, wk *Wiki, ids map[string]string) error {
 		data := JSONObj{}
 		data.Set("completed", true)
-		_, err := wk.UpdateTask(AsUser("alice"), ids["Sow"], data, "")
+		_, err := wk.UpdateTask(access.AsUser("alice"), ids["Sow"], data, "")
 		return err
 	}},
 	{"reopened", func(t *testing.T, wk *Wiki, ids map[string]string) error {
 		data := JSONObj{}
 		data.Set("completed", false)
-		_, err := wk.UpdateTask(AsUser("alice"), ids["Rake"], data, "")
+		_, err := wk.UpdateTask(access.AsUser("alice"), ids["Rake"], data, "")
 		return err
 	}},
 	{"a list moved whole", func(t *testing.T, wk *Wiki, ids map[string]string) error {
-		_, err := wk.SetListPlaceOp(AsUser("alice"), "board", "garden", "", "")
-		_, err = wk.SetListPlaceOp(AsUser("alice"), "board", "garden", askDigest(t, err), "")
+		_, err := wk.SetListPlaceOp(access.AsUser("alice"), "board", "garden", "", "")
+		_, err = wk.SetListPlaceOp(access.AsUser("alice"), "board", "garden", askDigest(t, err), "")
 		return err
 	}},
 	{"a list deleted into another space", func(t *testing.T, wk *Wiki, ids map[string]string) error {
-		_, err := wk.DeleteListOp(AsUser("alice"), "board", "garden/beds", false, "", "")
-		_, err = wk.DeleteListOp(AsUser("alice"), "board", "garden/beds", false, askDigest(t, err), "")
+		_, err := wk.DeleteListOp(access.AsUser("alice"), "board", "garden/beds", false, "", "")
+		_, err = wk.DeleteListOp(access.AsUser("alice"), "board", "garden/beds", false, askDigest(t, err), "")
 		return err
 	}},
 	{"an ordinary edit", func(t *testing.T, wk *Wiki, ids map[string]string) error {
 		data := JSONObj{}
 		data.Set("title", "Sow again")
-		_, err := wk.UpdateTask(AsUser("alice"), ids["Sow"], data, "")
+		_, err := wk.UpdateTask(access.AsUser("alice"), ids["Sow"], data, "")
 		return err
 	}},
 }
@@ -261,7 +262,7 @@ func checkDoorStopped(t *testing.T, at string, r, done partWikiRun) {
 	for _, title := range partTitles {
 		id := r.ids[title]
 		before := r.before.tasks[id][0]
-		afterOwners := []Owner{}
+		afterOwners := []access.Owner{}
 		for _, h := range done.after.tasks[done.ids[title]] {
 			afterOwners = append(afterOwners, h.owner)
 		}

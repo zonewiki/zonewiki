@@ -14,6 +14,7 @@ import (
 	"io"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
@@ -66,7 +67,7 @@ func (wk *Wiki) WhoChanged(rq *Req) func(slug string, mtime time.Time) string {
 // assistant (Zonewiki's own commit, a wiki without users: CommitAuthor). A
 // public wiki's visitor learns no user's name, as in a page's history
 // (PageLog), but whether an assistant made it, and which.
-func (wk *Wiki) changedBy(who Asker, slug string, mtime time.Time) string {
+func (wk *Wiki) changedBy(who access.Asker, slug string, mtime time.Time) string {
 	wk.LastCommits.RLock()
 	c, ok := wk.LastCommits.Pages[slug+".md"]
 	wk.LastCommits.RUnlock()

@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -136,12 +137,12 @@ func (wk *Wiki) SweepImports() {
 
 // DropImportsOf removes the user's waiting imports but keep: one waits
 // per user, the last uploaded.
-func (wk *Wiki) DropImportsOf(user Asker, keep string) {
+func (wk *Wiki) DropImportsOf(user access.Asker, keep string) {
 	wk.ImportsMu.Lock()
 	defer wk.ImportsMu.Unlock()
 	entries, _ := os.ReadDir(wk.importsDir())
 	for _, e := range entries {
-		if wi, ok := wk.readWaiting(e.Name()); ok && wi.ID != keep && !wk.ImportsMu.Busy[wi.ID] && UploadedBy(user, wi.User) {
+		if wi, ok := wk.readWaiting(e.Name()); ok && wi.ID != keep && !wk.ImportsMu.Busy[wi.ID] && access.UploadedBy(user, wi.User) {
 			_ = os.RemoveAll(wi.Dir(wk))
 		}
 	}
@@ -149,9 +150,9 @@ func (wk *Wiki) DropImportsOf(user Asker, keep string) {
 
 // UserImport: the import id names, if it waits and is user's; another's
 // answers as one that isn't there.
-func (wk *Wiki) UserImport(user Asker, id string) (WaitingImport, bool) {
+func (wk *Wiki) UserImport(user access.Asker, id string) (WaitingImport, bool) {
 	wi, ok := wk.readWaiting(id)
-	if !ok || !UploadedBy(user, wi.User) {
+	if !ok || !access.UploadedBy(user, wi.User) {
 		return WaitingImport{}, false
 	}
 	return wi, true
@@ -160,7 +161,7 @@ func (wk *Wiki) UserImport(user Asker, id string) (WaitingImport, bool) {
 // ImportFor: what For says, from the form or the query (as /new takes
 // it: for=private, for=group:<name>, private=1), "" for anything the
 // user can't choose.
-func (wk *Wiki) ImportFor(user Asker, who, private string) string {
+func (wk *Wiki) ImportFor(user access.Asker, who, private string) string {
 	if private == "1" && who == "" {
 		who = "private"
 	}
@@ -176,7 +177,7 @@ func (wk *Wiki) ImportFor(user Asker, who, private string) string {
 // ImportFolder: the folder an import goes into: the one typed, else one
 // named after the zip, as a slug, in the place For says (as /new puts a
 // page there), "" when there is no name to make one of.
-func (wk *Wiki) ImportFolder(user Asker, who, typed, zip string) string {
+func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) string {
 	folder := mdtext.ToSlug(typed)
 	if folder == "" {
 		folder = mdtext.ToSlug(strings.TrimSuffix(pagefiles.BaseName(zip), filepath.Ext(zip)))

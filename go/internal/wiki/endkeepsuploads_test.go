@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -54,7 +55,7 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 		t.Run(pages, func(t *testing.T) {
 			t.Parallel()
 			wk := endKeepsUploadsGarden(t)
-			alice, garden := AsUser("alice"), SpacePlace("garden")
+			alice, garden := access.AsUser("alice"), access.SpacePlace("garden")
 			to, folder := "", ""
 			if pages == SpacePagesMove {
 				writeSpace(t, wk, "shed", "members = alice:owns\n")
@@ -73,7 +74,7 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 			if path, ok := wk.UploadPath(garden, "a.png"); ok {
 				t.Errorf("an ended space's kept upload is served: %s", path)
 			}
-			if _, err := wk.MakeSpaceOp(AsUser("bob"), "garden", "", nil); !refusedWith(err, refusal.RefusedExists) {
+			if _, err := wk.MakeSpaceOp(access.AsUser("bob"), "garden", "", nil); !refusedWith(err, refusal.RefusedExists) {
 				t.Errorf("a new space took the ended one's name: %v", err)
 			}
 			if _, err := wk.MakeSpaceOnHost("garden", entries(t, wk, "bob:owns"), true); err == nil {
@@ -113,7 +114,7 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 	putTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
 	wk.PagesMu.Lock()
@@ -153,7 +154,7 @@ func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 	file := filepath.Join(wk.Cfg.Data, "spaces/shed/_assets/a.png")
 	asked := func(yes string, want said) {
@@ -190,7 +191,7 @@ func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 	putTestFile(t, wk, "spaces/garden/_assets/a.png", "png")
 	sp, _ := wk.Space("garden")
 	mk := makePrivate{space: sp, from: "spaces/garden", to: "spaces/~/frank/garden"}
-	end := func(user Asker) error {
+	end := func(user access.Asker) error {
 		wk.PagesMu.Lock()
 		defer wk.PagesMu.Unlock()
 		path, unlock, err := wk.LockSpaceFile("garden")
@@ -200,12 +201,12 @@ func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 		defer unlock()
 		return wk.endMadePrivate(user, mk, path, nil, false)
 	}
-	if err := end(AsUser("frank")); err == nil {
+	if err := end(access.AsUser("frank")); err == nil {
 		t.Fatal("ended by frank")
 	}
 	endKeepsUploadsCheck(t, wk, true, "spaces/garden/_assets/a.png", "spaces/garden/beds.md")
 	mk.to = "spaces/~/alice/garden"
-	if err := end(AsUser("alice")); err != nil {
+	if err := end(access.AsUser("alice")); err != nil {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()
@@ -243,7 +244,7 @@ func endFilesWordsAsked(t *testing.T, wk *Wiki, pages string, sharing bool) stri
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
 	var ask *AskError
-	if _, err := wk.EndSpaceOp(AsUser("alice"), "shed", pages, place.MainSpaceFile, "old-shed", "", sharing); !errors.As(err, &ask) {
+	if _, err := wk.EndSpaceOp(access.AsUser("alice"), "shed", pages, place.MainSpaceFile, "old-shed", "", sharing); !errors.As(err, &ask) {
 		t.Fatalf("%s: not asked: %v", pages, err)
 	}
 	return ask.Text()
@@ -313,7 +314,7 @@ func TestEndSaysItsFilesStayAndComeBack(t *testing.T) {
 func TestAYesToEndingWithoutFilesIsNoYesOnceOneIsThere(t *testing.T) {
 	t.Parallel()
 	wk := makePrivateWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	yes := endSpaceYes(wk, alice, "shed", SpacePagesDelete, "", "")
 	putTestFile(t, wk, "spaces/shed/_assets/a.pdf", "pdf")
 	wk.PagesMu.Lock()

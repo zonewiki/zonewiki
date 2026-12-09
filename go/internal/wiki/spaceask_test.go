@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 )
 
 // askWiki: opsWiki with garden listed, frank outside it, and a clock of
@@ -27,9 +28,9 @@ func asksOf(wk *Wiki, user string) int { return len(wk.WatchesOf(user).Asks) }
 func TestAnAskTellsAgainAfterADay(t *testing.T) {
 	t.Parallel()
 	wk, clock := askWiki(t)
-	frank := AsUser("frank")
-	if err := wk.AskToJoin(frank, "garden"); err != nil || len(wk.AsksFor(AsUser("alice"))) != 1 {
-		t.Fatalf("asked: %v, %+v", err, wk.AsksFor(AsUser("alice")))
+	frank := access.AsUser("frank")
+	if err := wk.AskToJoin(frank, "garden"); err != nil || len(wk.AsksFor(access.AsUser("alice"))) != 1 {
+		t.Fatalf("asked: %v, %+v", err, wk.AsksFor(access.AsUser("alice")))
 	}
 	at := wk.WatchesOf("alice").Asks["garden/frank"].At
 	*clock = clock.Add(23 * time.Hour)
@@ -40,7 +41,7 @@ func TestAnAskTellsAgainAfterADay(t *testing.T) {
 		t.Error("the row says Asked within the day")
 	}
 	*clock = clock.Add(2 * time.Hour)
-	if wk.ListedSpaces(&Req{User: frank}, "")[0].Asked || len(wk.AsksFor(AsUser("alice"))) != 0 {
+	if wk.ListedSpaces(&Req{User: frank}, "")[0].Asked || len(wk.AsksFor(access.AsUser("alice"))) != 0 {
 		t.Error("a day-old ask is shown")
 	}
 	if err := wk.AskToJoin(frank, "garden"); err != nil || wk.WatchesOf("alice").Asks["garden/frank"].At == at {
@@ -58,7 +59,7 @@ func TestAPersonAsksAtMostSoManySpacesADay(t *testing.T) {
 		writeSpace(t, wk, fmt.Sprintf("s%02d", i), "members = alice:owns\nlisted = yes\n")
 	}
 	for i := range askDayMost + 2 {
-		if err := wk.AskToJoin(AsUser("frank"), fmt.Sprintf("s%02d", i)); err != nil {
+		if err := wk.AskToJoin(access.AsUser("frank"), fmt.Sprintf("s%02d", i)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -66,7 +67,7 @@ func TestAPersonAsksAtMostSoManySpacesADay(t *testing.T) {
 		t.Fatalf("%d asks kept, want %d", n, askDayMost)
 	}
 	*clock = clock.Add(25 * time.Hour)
-	if err := wk.AskToJoin(AsUser("frank"), "garden"); err != nil || asksOf(wk, "alice") != 1 {
+	if err := wk.AskToJoin(access.AsUser("frank"), "garden"); err != nil || asksOf(wk, "alice") != 1 {
 		t.Fatalf("after a day: %v, %d kept", err, asksOf(wk, "alice"))
 	}
 }
@@ -84,7 +85,7 @@ func TestAnAskWritesNoWatchFileThatCantBeRead(t *testing.T) {
 	if err := os.WriteFile(broken, []byte("{not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.AskToJoin(AsUser("frank"), "garden"); err != nil {
+	if err := wk.AskToJoin(access.AsUser("frank"), "garden"); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(broken); string(b) != "{not json" {

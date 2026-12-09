@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -136,7 +137,7 @@ func (wk *Wiki) tellMentions(by, sha string, pages map[string]string, before []s
 			continue // the page went with this commit
 		}
 		for _, name := range namesIn(text, s.CanBeTold) {
-			if name == by || slices.Contains(before, name) || !wk.CanSee(AsUser(name), slug) {
+			if name == by || slices.Contains(before, name) || !wk.CanSee(access.AsUser(name), slug) {
 				continue
 			}
 			wk.changeWatches(name, func(w *Watched) bool {
@@ -198,7 +199,7 @@ func (m ShownMention) Ago() string { return m.wk.RelativeTime(m.At) }
 
 // MentionsShown: user's mentions as Updates lists them: each with the
 // page's title and folder, and the passage that names them.
-func (wk *Wiki) MentionsShown(user Asker) []ShownMention {
+func (wk *Wiki) MentionsShown(user access.Asker) []ShownMention {
 	out := wk.MentionsFor(user)
 	for i := range out {
 		m := &out[i]
@@ -253,7 +254,7 @@ func mentionSaid(text, name string) string {
 // MentionsFor: the mentions of user on pages they haven't opened since,
 // the latest first: of pages that are there and that they see (a page
 // moved or narrowed since tells nothing).
-func (wk *Wiki) MentionsFor(user Asker) []ShownMention {
+func (wk *Wiki) MentionsFor(user access.Asker) []ShownMention {
 	if user.Name == "" || user.Name == store.Visitor || wk.Current.Load().Users == nil {
 		return nil
 	}
@@ -364,7 +365,7 @@ func (wk *Wiki) MentionChips(rq *Req, slug string) func(name string) (chip, me b
 // no page ("") who a task can be given to. Nobody for a page user doesn't
 // see. With self, user's own name too (it is shown as a chip; naming
 // oneself tells nobody).
-func (wk *Wiki) MentionableOn(user Asker, slug string, self bool) []string {
+func (wk *Wiki) MentionableOn(user access.Asker, slug string, self bool) []string {
 	s := wk.Settings()
 	if s.Users == nil || user.Name == "" || user.Name == store.Visitor {
 		return nil

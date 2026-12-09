@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -42,7 +43,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	freshUsage(t, wk)
 	before := wk.UsedBytes(false)
 
-	kept, err := wk.writePagesOp(AsUser("alice"), pagesWrite{
+	kept, err := wk.writePagesOp(access.AsUser("alice"), pagesWrite{
 		pages: []pageWrite{
 			{slug: "a", text: "# A\n\nnew a\n"},
 			{slug: "new", text: "# New\n", isNew: true},
@@ -102,7 +103,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		{"a page named twice", pageWrite{slug: "fresh", text: "again", isNew: true}, refusal.RefusedInvalid},
 	} {
 		pages := append(slices.Clone(ok), c.bad)
-		_, err := wk.writePagesOp(AsUser("alice"), pagesWrite{pages: pages, message: "Write", what: "pages"})
+		_, err := wk.writePagesOp(access.AsUser("alice"), pagesWrite{pages: pages, message: "Write", what: "pages"})
 		if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
@@ -118,7 +119,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	s := *wk.Settings()
 	s.StorageMax = wk.UsedBytes(true) + 5
 	wk.Current.Store(&s)
-	_, err := wk.writePagesOp(AsUser("alice"), pagesWrite{pages: ok, message: "Write", what: "pages"})
+	_, err := wk.writePagesOp(access.AsUser("alice"), pagesWrite{pages: ok, message: "Write", what: "pages"})
 	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {
 		t.Errorf("no room: %v", err)
 	}
@@ -126,7 +127,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		t.Error("no room: written")
 	}
 	// Replacing a page's text adds nothing new: it is never refused for room.
-	if kept, err := wk.writePagesOp(AsUser("alice"), pagesWrite{pages: ok[:1], message: "Write", what: "pages"}); err != nil || kept != 1 {
+	if kept, err := wk.writePagesOp(access.AsUser("alice"), pagesWrite{pages: ok[:1], message: "Write", what: "pages"}); err != nil || kept != 1 {
 		t.Errorf("a replacement in a full wiki: kept %d, %v", kept, err)
 	}
 }
@@ -140,7 +141,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 func TestAnUndosPlanWritesNothing(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	home, made := filepath.Join(wk.Cfg.Data, "index.md"), filepath.Join(wk.Cfg.Data, "made.md")
 	for path, text := range map[string]string{home: "# Home\n\nChanged.\n", made: "# Made\n"} {
 		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
@@ -216,7 +217,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 		t.Errorf("a plan for what was changed again: %v", err)
 	}
 	// What isn't the user's to undo is refused when asked, before any plan.
-	if _, err := wk.undoAsked(AsUser("vera"), []string{sha}); !refusedWith(err, refusal.RefusedReadOnly) {
+	if _, err := wk.undoAsked(access.AsUser("vera"), []string{sha}); !refusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer asked: %v", err)
 	}
 }
@@ -228,20 +229,20 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 	t.Parallel()
 	for name, move := range map[string]func(wk *Wiki) (bool, error){
 		"a rename": func(wk *Wiki) (bool, error) {
-			_, kept, err := wk.RenamePageOp(AsUser("owner"), "notes/a", "notes/b", "", "")
+			_, kept, err := wk.RenamePageOp(access.AsUser("owner"), "notes/a", "notes/b", "", "")
 			return kept, err
 		},
 		"a folder's move": func(wk *Wiki) (bool, error) {
-			_, _, kept, err := wk.MoveFolderOp(AsUser("owner"), "notes", "kept", "", "")
+			_, _, kept, err := wk.MoveFolderOp(access.AsUser("owner"), "notes", "kept", "", "")
 			return kept == 1, err
 		},
 		"a note appended": func(wk *Wiki) (bool, error) {
 			text := "An idea.\n"
-			note, err := wk.CreateQuicknote(AsUser("owner"), "idea", &text, "")
+			note, err := wk.CreateQuicknote(access.AsUser("owner"), "idea", &text, "")
 			if err != nil {
 				return false, err
 			}
-			_, _, keptPage, err := wk.AppendQuicknote(AsUser("owner"), note, "notes/a", "Idea", "")
+			_, _, keptPage, err := wk.AppendQuicknote(access.AsUser("owner"), note, "notes/a", "Idea", "")
 			return keptPage, err
 		},
 	} {
@@ -249,7 +250,7 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 			wk := pullsWiki(t, true, map[string]string{"notes/a.md": "# A\n"})
 			writeSpace(t, wk, place.MainSpaceFile, "members = owner:owns, dana:writes\n")
 			cur := "# A\n"
-			if err := wk.WriteDraft(AsUser("dana"), "notes/a", wk.SafePath("notes/a"), &cur, "# A\n\nDana's draft.\n", false); err != nil {
+			if err := wk.WriteDraft(access.AsUser("dana"), "notes/a", wk.SafePath("notes/a"), &cur, "# A\n\nDana's draft.\n", false); err != nil {
 				t.Fatal(err)
 			}
 			kept, err := move(wk)

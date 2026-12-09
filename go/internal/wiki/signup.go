@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -211,8 +212,8 @@ func (wk *Wiki) authoredBy(name string) bool {
 // a task as its assignee or a follower: what a user is named in that others
 // wrote.
 func (wk *Wiki) namedInTasks(name string) bool {
-	owners := []Owner{taskmodel.SharedOwner}
-	for _, g := range KnownGroups(wk.Settings()) {
+	owners := []access.Owner{taskmodel.SharedOwner}
+	for _, g := range access.KnownGroups(wk.Settings()) {
 		owners = append(owners, taskmodel.SpaceOwner(g))
 	}
 	for _, o := range owners {

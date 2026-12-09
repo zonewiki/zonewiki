@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 )
 
@@ -30,7 +31,7 @@ func listedBy(wk *Wiki, slug string) string {
 func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 	t.Parallel()
 	wk := historyWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	commitText(t, wk, "alice", "memo.md", "# Memo\n\nThe first memo.\n", "Create memo")
 	if _, err := wk.DeletePageOp(alice, "memo", ""); err != nil {
 		t.Fatal(err)
@@ -67,7 +68,7 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 	t.Parallel()
 	wk := historyWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	commitText(t, wk, "alice", "memo.md", "# Memo\n\nThe first memo.\n", "Create memo")
 	if _, err := wk.DeletePageOp(alice, "memo", ""); err != nil {
 		t.Fatal(err)
@@ -99,17 +100,17 @@ func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 func TestThePromptOffersAPageMovedOut(t *testing.T) {
 	t.Parallel()
 	wk := historyWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	commitText(t, wk, "alice", "spaces/ops/run.md", "# Run\n", "Create run")
 	movePageTo(t, wk, alice, "spaces/ops/run", "spaces/dev/run")
 	moved := headOf(t, wk)
 	if sha, _, _, ok := wk.LastDeletion(alice, "spaces/ops/run"); !ok || sha != moved || listedBy(wk, "spaces/ops/run") != moved {
 		t.Errorf("the prompt offers %q (%v), want the move %q", sha, ok, moved)
 	}
-	if _, err := wk.RestoreDeletedOp(AsUser("carol"), "spaces/ops/run", moved, ""); err == nil {
+	if _, err := wk.RestoreDeletedOp(access.AsUser("carol"), "spaces/ops/run", moved, ""); err == nil {
 		t.Error("carol restored a page of ops")
 	}
-	if _, err := wk.RestoreDeletedOp(AsUser("bob"), "spaces/ops/run", moved, ""); err != nil {
+	if _, err := wk.RestoreDeletedOp(access.AsUser("bob"), "spaces/ops/run", moved, ""); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/ops/run.md")); string(b) != "# Run\n" {
@@ -125,7 +126,7 @@ func TestThePromptOffersAPageMovedOut(t *testing.T) {
 func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
 	t.Parallel()
 	wk := historyWiki(t)
-	carol := AsUser("carol")
+	carol := access.AsUser("carol")
 	rel := "ſpaces/dev/p.md"
 	commitText(t, wk, "alice", rel, "# P\n\nKept from everyone.\n", "Create p")
 	p := filepath.Join(wk.Cfg.Data, rel)
@@ -178,7 +179,7 @@ func TestATasksFilesAreNoDeletedPages(t *testing.T) {
 		if sha := listedBy(wk, slug); sha != "" {
 			t.Errorf("Deleted Pages lists %s", slug)
 		}
-		if sha, _, _, ok := wk.LastDeletion(AsUser("alice"), slug); ok {
+		if sha, _, _, ok := wk.LastDeletion(access.AsUser("alice"), slug); ok {
 			t.Errorf("the prompt at %s offers %s", slug, sha)
 		}
 	}

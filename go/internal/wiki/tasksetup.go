@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
@@ -60,9 +61,9 @@ func (wk *Wiki) SetUpTasks() {
 // filedOwners: the owners whose task files a start files (EveryOwner):
 // not an ended space's, whose lists are closed until it is restored, nor
 // one whose space's file can't be read (TasksClosed).
-func (wk *Wiki) filedOwners() []Owner {
+func (wk *Wiki) filedOwners() []access.Owner {
 	s := wk.Settings()
-	return slices.DeleteFunc(wk.TaskFiles.EveryOwner(), func(o Owner) bool { return s.TasksClosed(wk.OwnerPlace(o)) })
+	return slices.DeleteFunc(wk.TaskFiles.EveryOwner(), func(o access.Owner) bool { return s.TasksClosed(wk.OwnerPlace(o)) })
 }
 
 // spaceGeneralPinsPath: the mark that a start named the pins of a space's
@@ -85,7 +86,7 @@ func (wk *Wiki) spaceGeneralPinsPath() string { return wk.StatePath("space-gener
 func (wk *Wiki) repinSpaceGenerals() error {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
-	spaceOf := map[string]Owner{} // a user's first space with a general
+	spaceOf := map[string]access.Owner{} // a user's first space with a general
 	set := wk.Settings()
 	mainHas, spaces, err := wk.spaceGeneralsStrict(set)
 	if err != nil {
@@ -133,10 +134,10 @@ func (wk *Wiki) repinSpaceGenerals() error {
 		if err != nil {
 			// What was written is committed, the mark not: the next start
 			// renames the rest (a pin renamed is no pin of general).
-			return errors.Join(err, wk.CommitLists(Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written))
+			return errors.Join(err, wk.CommitLists(access.Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written))
 		}
 	}
-	if err := wk.CommitLists(Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written); err != nil {
+	if err := wk.CommitLists(access.Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written); err != nil {
 		return err
 	}
 	return os.WriteFile(wk.spaceGeneralPinsPath(), nil, 0o666)
@@ -148,7 +149,7 @@ func (wk *Wiki) repinSpaceGenerals() error {
 // strictly: one that can't be read is an error, not a place without
 // general (which would rename, or keep, pins for good), so that the
 // repair leaves all as they were for the next start.
-func (wk *Wiki) spaceGeneralsStrict(set *Settings) (mainHas bool, spaces []Owner, err error) {
+func (wk *Wiki) spaceGeneralsStrict(set *Settings) (mainHas bool, spaces []access.Owner, err error) {
 	names, err := wk.MadeSpacesOnDisk()
 	if err != nil {
 		return false, nil, err
@@ -185,12 +186,12 @@ func (wk *Wiki) FileInGeneral() error {
 	defer wk.TaskFiles.Unlock()
 	type taskFile struct {
 		path    string
-		tasks   []*Task
+		tasks   []*access.Task
 		changed bool
 	}
 	var files []*taskFile
-	var strays []*Task
-	for _, f := range wk.TaskFiles.Files([]Owner{taskmodel.SharedOwner}) {
+	var strays []*access.Task
+	for _, f := range wk.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner}) {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return errors.New(f.Path + ": " + err.Error())
@@ -234,9 +235,9 @@ func (wk *Wiki) FileInGeneral() error {
 		}
 		written = append(written, path...)
 	}
-	written = append(written, wk.TaskFiles.FileByListLocked([]Owner{taskmodel.SharedOwner})...)
+	written = append(written, wk.TaskFiles.FileByListLocked([]access.Owner{taskmodel.SharedOwner})...)
 	oplog.Logf("lists: %d shared tasks without a list are in #%s", len(strays), general)
-	return wk.CommitLists(Asker{}, commitwords.GeneralFilled.Say(general), written)
+	return wk.CommitLists(access.Asker{}, commitwords.GeneralFilled.Say(general), written)
 }
 
 // TasksCheckedPath: the mark that the task files are as a start of this

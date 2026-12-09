@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
@@ -183,7 +184,7 @@ func TestWhatIsUndoneTogether(t *testing.T) {
 // changesSay: the messages of user's Changes, one per line.
 func changesSay(wk *Wiki, user string) string {
 	var out []string
-	for _, e := range must(wk.WikiChanges(AsUser(user), ChangesOf{}, 100)) {
+	for _, e := range must(wk.WikiChanges(access.AsUser(user), ChangesOf{}, 100)) {
 		out = append(out, e.Msg)
 	}
 	return strings.Join(out, "\n")
@@ -245,8 +246,8 @@ func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
 	mustList(t, wk, "bob", "hideout", true)
 	mustList(t, wk, "alice", "board", false)
 	newTestTask(t, wk, "alice", "Private one", false, "list", "private/hideout")
-	_, asked := wk.DeleteListOp(AsUser("alice"), "private/hideout", "board", false, "", "")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "private/hideout", "board", false, askDigest(t, asked), ""); err != nil {
+	_, asked := wk.DeleteListOp(access.AsUser("alice"), "private/hideout", "board", false, "", "")
+	if _, err := wk.DeleteListOp(access.AsUser("alice"), "private/hideout", "board", false, askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if said := changesSay(wk, "bob"); strings.Contains(said, "Delete") || !strings.Contains(said, "Change tasks") {
@@ -263,11 +264,11 @@ func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
 func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
+	if _, err := wk.CreateListOp(access.AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	_, asked := wk.SetListPlaceOp(AsUser("alice"), "dev/devboard", "", "", "")
-	if _, err := wk.SetListPlaceOp(AsUser("alice"), "dev/devboard", "", askDigest(t, asked), ""); err != nil {
+	_, asked := wk.SetListPlaceOp(access.AsUser("alice"), "dev/devboard", "", "", "")
+	if _, err := wk.SetListPlaceOp(access.AsUser("alice"), "dev/devboard", "", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	said := changesSay(wk, "bob")
@@ -283,11 +284,11 @@ func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "beds", false)
-	_, asked := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", "", "")
-	if _, err := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
+	_, asked := wk.SetListPlaceOp(access.AsUser("alice"), "beds", "dev", "", "")
+	if _, err := wk.SetListPlaceOp(access.AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.RenameListOp(AsUser("alice"), "dev/beds", "plots", ""); err != nil {
+	if _, err := wk.RenameListOp(access.AsUser("alice"), "dev/beds", "plots", ""); err != nil {
 		t.Fatal(err)
 	}
 	mustList(t, wk, "bob", "beds", false)
@@ -315,16 +316,16 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 			t.Errorf("the pin's commit:\n%s", r.Stdout)
 		}
 		for _, v := range []string{"HEAD~1", "HEAD"} {
-			if _, err := wk.UndoChangesOp(AsUser("alice"), []string{strings.TrimSpace(wk.RunGit("rev-parse", v).Stdout)}, "", nil); err == nil {
+			if _, err := wk.UndoChangesOp(access.AsUser("alice"), []string{strings.TrimSpace(wk.RunGit("rev-parse", v).Stdout)}, "", nil); err == nil {
 				t.Errorf("the undo of %s's %s took a registry", op, v)
 			}
 		}
 	}
-	if _, err := wk.CreateListOp(AsUser("alice"), "board", false, true, "", ""); err != nil {
+	if _, err := wk.CreateListOp(access.AsUser("alice"), "board", false, true, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	apart("Create list #board", "Pin a new list")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "board", "", false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(access.AsUser("alice"), "board", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	apart("Delete list #board", "Unpin a deleted list")
@@ -343,10 +344,10 @@ func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "board", false)
-	if err := wk.PinListOp(AsUser("bob"), "board", "1"); err != nil {
+	if err := wk.PinListOp(access.AsUser("bob"), "board", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.RenameListOp(AsUser("alice"), "board", "plank", ""); err != nil {
+	if _, err := wk.RenameListOp(access.AsUser("alice"), "board", "plank", ""); err != nil {
 		t.Fatal(err)
 	}
 	if r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD~1"); !strings.HasPrefix(r.Stdout, "Rename list #board to #plank\n") || strings.Contains(r.Stdout, "spaces/") {
@@ -369,8 +370,8 @@ func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
 	mustList(t, wk, "alice", "beds", false)
-	_, asked := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", "", "")
-	if _, err := wk.SetListPlaceOp(AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
+	_, asked := wk.SetListPlaceOp(access.AsUser("alice"), "beds", "dev", "", "")
+	if _, err := wk.SetListPlaceOp(access.AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	sha := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
@@ -389,7 +390,7 @@ func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 func TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	ref, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", "")
+	ref, err := wk.CreateListOp(access.AsUser("alice"), "devboard", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +401,7 @@ func TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace(t *testing.T) {
 		if list != "" {
 			data.Set("list", list)
 		}
-		if _, err := wk.CreateTask(AsUser("alice"), data, "Create task"); err != nil {
+		if _, err := wk.CreateTask(access.AsUser("alice"), data, "Create task"); err != nil {
 			t.Fatal(err)
 		}
 		if r := wk.RunGit("show", "--name-only", "--format=", "HEAD"); strings.Contains("\n"+r.Stdout, "\n_tasks/") {
@@ -418,26 +419,26 @@ func TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace(t *testing.T) {
 func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
+	if _, err := wk.CreateListOp(access.AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	newTestTask(t, wk, "alice", "In the space", false, "list", "dev/devboard")
-	if _, err := wk.DeleteListOp(AsUser("alice"), "dev/devboard", "", false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(access.AsUser("alice"), "dev/devboard", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	mustList(t, wk, "bob", "board", false)
 	newTestTask(t, wk, "bob", "In the main space", false, "list", "board")
-	if _, err := wk.DeleteListOp(AsUser("bob"), "board", "", false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(access.AsUser("bob"), "board", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, owner := range []Owner{taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")} {
+	for _, owner := range []access.Owner{taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")} {
 		if wk.TaskFiles.ReadLists(owner).Find(tasksyntax.GeneralListName) == nil {
 			t.Fatalf("no general of %q", owner)
 		}
 	}
 	msg := "Create task in #general"
 	for _, who := range []string{"alice", "bob"} {
-		if got := wk.HideNames(AsUser(who), msg, nil); got != msg {
+		if got := wk.HideNames(access.AsUser(who), msg, nil); got != msg {
 			t.Errorf("%s reads %q", who, got)
 		}
 	}
@@ -449,14 +450,14 @@ func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
 func TestARenamedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	ref, err := wk.CreateListOp(AsUser("alice"), "board", false, false, "dev", "")
+	ref, err := wk.CreateListOp(access.AsUser("alice"), "board", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	link := "# Plans\n\nSee [it](/tasks?list=" + ref + ").\n"
 	writeWikiFiles(t, wk, "Plans", "plans.md", link, "spaces/dev/plans.md", link)
 	before := changesSay(wk, "bob")
-	if _, err := wk.RenameListOp(AsUser("alice"), ref, "plank", ""); err != nil {
+	if _, err := wk.RenameListOp(access.AsUser("alice"), ref, "plank", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := fileText(t, filepath.Join(wk.Cfg.Data, "plans.md")); got != link {
@@ -615,9 +616,9 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 	pages := strings.Fields(wk.RunGit("log", "--format=", "--name-only", "--all", "--", "*.md").Stdout)
 	slices.Sort(pages)
 	pages = slices.Compact(pages)
-	for name, a := range map[string]Asker{"alice": AsUser("alice"), "bob": AsUser("bob"), "carol": AsUser("carol"), "vera": AsUser("vera"),
-		"dan": AsUser("dan"), "a visitor": AsUser(store.Visitor), "alice's connection": {Name: "alice", OnlySpaces: true, Spaces: []string{"dev", "ops"}}} {
-		past, each := wk.PastSeer(a), &PastSeer{Ac: wk.Access, Seer: a}
+	for name, a := range map[string]access.Asker{"alice": access.AsUser("alice"), "bob": access.AsUser("bob"), "carol": access.AsUser("carol"), "vera": access.AsUser("vera"),
+		"dan": access.AsUser("dan"), "a visitor": access.AsUser(store.Visitor), "alice's connection": {Name: "alice", OnlySpaces: true, Spaces: []string{"dev", "ops"}}} {
+		past, each := wk.PastSeer(a), &access.PastSeer{Ac: wk.Access, Seer: a}
 		seen := 0
 		for _, sha := range shas {
 			for _, c := range changes[sha] {
@@ -652,14 +653,14 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 	t.Parallel()
 	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
-	past := wk.PastSeer(AsUser("alice"))
+	past := wk.PastSeer(access.AsUser("alice"))
 	if !past.At("spaces/dev/plan.md", "") {
 		t.Fatal("alice, in dev, doesn't see spaces/dev/plan.md")
 	}
 	if err := wk.SetSpaceMembers("", "dev", []SpaceEntry{{Who: "bob", Role: people.SpaceOwns}}); err != nil {
 		t.Fatal(err)
 	}
-	if wk.CanSeeInHistoryAt(AsUser("alice"), "spaces/dev/plan.md", "") {
+	if wk.CanSeeInHistoryAt(access.AsUser("alice"), "spaces/dev/plan.md", "") {
 		t.Fatal("alice still in dev once its list names bob alone")
 	}
 	if past.At("spaces/dev/plan.md", "") {
@@ -672,22 +673,22 @@ func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 // parallel: failingGit changes PATH.
 func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
 	wk, sha, files, msg := registryFailopenWiki(t)
-	hidden := msgListChangedHidden.With().String()
-	if got := wk.HideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
+	hidden := access.MsgListChangedHidden.With().String()
+	if got := wk.HideCommitNames(access.AsUser("bob"), sha, msg, files); got != hidden {
 		t.Errorf("bob, git working: %q, want %q", got, hidden)
 	}
-	if got := wk.HideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
+	if got := wk.HideCommitNames(access.AsUser("alice"), sha, msg, files); got != msg {
 		t.Errorf("alice (in dev), git working: %q, want %q", got, msg)
 	}
 	failingGit(t, "show")
-	if got := wk.HideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
+	if got := wk.HideCommitNames(access.AsUser("bob"), sha, msg, files); got != hidden {
 		t.Errorf("bob, git show failing: %q, want %q", got, hidden)
 	}
-	if got := wk.HideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
+	if got := wk.HideCommitNames(access.AsUser("alice"), sha, msg, files); got != msg {
 		t.Errorf("alice, git show failing: %q, want %q (she sees dev)", got, msg)
 	}
 	failingGit(t, "")
-	if got := wk.HideCommitNames(AsUser("bob"), sha, msg, files); got != hidden {
+	if got := wk.HideCommitNames(access.AsUser("bob"), sha, msg, files); got != hidden {
 		t.Errorf("bob, every git failing: %q, want %q", got, hidden)
 	}
 }
@@ -709,10 +710,10 @@ func TestAListNameStaysHiddenWhenItsRegistryIsDamaged(t *testing.T) {
 			if err := os.Remove(obj); err != nil {
 				t.Fatalf("the registry's %s isn't a loose object: %v", name, err)
 			}
-			if got, hidden := wk.HideCommitNames(AsUser("bob"), sha, msg, files), msgListChangedHidden.With().String(); got != hidden {
+			if got, hidden := wk.HideCommitNames(access.AsUser("bob"), sha, msg, files), access.MsgListChangedHidden.With().String(); got != hidden {
 				t.Errorf("bob, registry before damaged: %q, want %q", got, hidden)
 			}
-			if got := wk.HideCommitNames(AsUser("alice"), sha, msg, files); got != msg {
+			if got := wk.HideCommitNames(access.AsUser("alice"), sha, msg, files); got != msg {
 				t.Errorf("alice (in dev): %q, want %q", got, msg)
 			}
 		})
@@ -739,7 +740,7 @@ func TestAListNameStaysHiddenWhenItsRegistryDoesntParse(t *testing.T) {
 		t.Fatal(r.Stderr)
 	}
 	sha := headSHA(t, wk)
-	if got, hidden := wk.HideCommitNames(AsUser("bob"), sha, msg, []string{rel}), msgListChangedHidden.With().String(); got != hidden {
+	if got, hidden := wk.HideCommitNames(access.AsUser("bob"), sha, msg, []string{rel}), access.MsgListChangedHidden.With().String(); got != hidden {
 		t.Errorf("bob, registry not JSON: %q, want %q", got, hidden)
 	}
 }
@@ -769,14 +770,14 @@ func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
 	rel, _ := wk.WikiRel(path)
 	for _, c := range []struct{ msg, want string }{
 		{"Add list #board", "Add list #board"},
-		{"Add list #secretboard", msgListChangedHidden.With().String()},
+		{"Add list #secretboard", access.MsgListChangedHidden.With().String()},
 	} {
 		for _, user := range []string{"alice", "bob"} {
 			want := c.want
 			if user == "alice" {
 				want = c.msg
 			}
-			if got := wk.HideCommitNames(AsUser(user), sha, c.msg, []string{rel}); got != want {
+			if got := wk.HideCommitNames(access.AsUser(user), sha, c.msg, []string{rel}); got != want {
 				t.Errorf("%s, %q: %q, want %q", user, c.msg, got, want)
 			}
 		}
@@ -788,14 +789,14 @@ func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
 func registryFailopenWiki(t *testing.T) (*Wiki, string, []string, string) {
 	t.Helper()
 	wk := importOpWiki(t)
-	ref, err := wk.CreateListOp(AsUser("alice"), "secretboard", false, false, "dev", "")
+	ref, err := wk.CreateListOp(access.AsUser("alice"), "secretboard", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	mustList(t, wk, "alice", "board", false)
 	newTestTask(t, wk, "alice", "Secret one", false, "list", ref)
-	if _, asked := wk.DeleteListOp(AsUser("alice"), ref, "board", false, "", ""); asked != nil {
-		if _, err := wk.DeleteListOp(AsUser("alice"), ref, "board", false, askDigest(t, asked), ""); err != nil {
+	if _, asked := wk.DeleteListOp(access.AsUser("alice"), ref, "board", false, "", ""); asked != nil {
+		if _, err := wk.DeleteListOp(access.AsUser("alice"), ref, "board", false, askDigest(t, asked), ""); err != nil {
 			t.Fatal(err)
 		}
 	}

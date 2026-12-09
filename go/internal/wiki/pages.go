@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -32,9 +33,9 @@ import (
 // them would see the list from before: none does. The web makes it from
 // the request (Server.newReq); it holds nothing of HTTP.
 type Req struct {
-	User       Asker  // who is asking (userOf): its Name "" without users
-	Sharing    bool   // sharing mode: what shows other pages around the page is hidden, pages not for sharing left out
-	stamp      string // TaskFiles.Stamp of the user (tasksStamp)
+	User       access.Asker // who is asking (userOf): its Name "" without users
+	Sharing    bool         // sharing mode: what shows other pages around the page is hidden, pages not for sharing left out
+	stamp      string       // TaskFiles.Stamp of the user (tasksStamp)
 	pinnedDone bool
 	pinned     []ListInfo           // the pinned lists (PinnedLists), once
 	Counts     *TaskCounts          // the Tasks links' counts, once (the web's taskCountsOnce)
@@ -44,9 +45,9 @@ type Req struct {
 	tasksTimes string               // tasksMtimes, once (tasksKey)
 	slugs      map[string]bool
 	lists      map[string]ListInfo
-	open       []*Task // OpenTasks, once
+	open       []*access.Task // OpenTasks, once
 	openRead   bool
-	recent     []*Task // recentClosed, once
+	recent     []*access.Task // recentClosed, once
 	recentRead bool
 	TasksPlace string // the view /tasks shows (tasksPage): where its Tasks links go
 	// Asked: what the views ask of the request (RequestFacts); nil for a
@@ -70,7 +71,7 @@ func (rq *Req) PageFiles(wk *Wiki) []PageFile {
 
 // RecentClosed: the closed tasks of this month and the last that have news
 // for the request's user (RecentUpdates), read once a request.
-func (rq *Req) RecentClosed(wk *Wiki) []*Task {
+func (rq *Req) RecentClosed(wk *Wiki) []*access.Task {
 	if rq == nil {
 		return nil
 	}
@@ -84,9 +85,9 @@ func (rq *Req) RecentClosed(wk *Wiki) []*Task {
 // (rq nil: read now, shared ones only): the Tasks links' counts, the task
 // places and a page's linked tasks all go by them, and reading them is
 // reading and parsing the task files whole.
-func (rq *Req) OpenTasks(wk *Wiki) []*Task {
+func (rq *Req) OpenTasks(wk *Wiki) []*access.Task {
 	if rq == nil {
-		return wk.TaskFiles.Open(Asker{})
+		return wk.TaskFiles.Open(access.Asker{})
 	}
 	if !rq.openRead {
 		rq.open, rq.openRead = wk.TaskFiles.Open(rq.User), true
@@ -131,7 +132,7 @@ func (rq *Req) SlugSet(wk *Wiki) map[string]bool {
 // TaskLists: TaskLists for the user asking, once per request.
 func (rq *Req) TaskLists(wk *Wiki) map[string]ListInfo {
 	if rq == nil {
-		return wk.TaskLists(Asker{})
+		return wk.TaskLists(access.Asker{})
 	}
 	if rq.lists == nil {
 		rq.lists = wk.TaskLists(rq.User)
@@ -141,9 +142,9 @@ func (rq *Req) TaskLists(wk *Wiki) map[string]ListInfo {
 
 // Who: the user asking, "" for none (rq nil: Zonewiki itself, which has no
 // private tasks of its own).
-func (rq *Req) Who() Asker {
+func (rq *Req) Who() access.Asker {
 	if rq == nil {
-		return Asker{}
+		return access.Asker{}
 	}
 	return rq.User
 }
@@ -333,7 +334,7 @@ func (wk *Wiki) SeesPast(rq *Req, slug string) (shown, past bool) {
 
 // PageTaskRefs: the ids of the tasks a page refers to with [[task:…]],
 // those user sees.
-func (wk *Wiki) PageTaskRefs(user Asker, content string) map[string]bool {
+func (wk *Wiki) PageTaskRefs(user access.Asker, content string) map[string]bool {
 	masked, _ := mdtext.MaskCode(content)
 	var refs []string
 	for _, m := range tasksyntax.TaskRefRE.FindAllStringSubmatch(masked, -1) {
@@ -431,7 +432,7 @@ func (rq *Req) ListPages(wk *Wiki, ref string) []PageRef {
 // PinnedLists: the user's pinned lists (PinnedLists), once per request.
 func (rq *Req) PinnedLists(wk *Wiki) []ListInfo {
 	if rq == nil {
-		return wk.PinnedLists(Asker{}, wk.TaskLists(Asker{}))
+		return wk.PinnedLists(access.Asker{}, wk.TaskLists(access.Asker{}))
 	}
 	if !rq.pinnedDone {
 		rq.pinned, rq.pinnedDone = wk.PinnedLists(rq.User, rq.TaskLists(wk)), true
@@ -468,7 +469,7 @@ func (rq *Req) KeptCounts(wk *Wiki, key string, count func() TaskCounts) TaskCou
 // request.
 func (rq *Req) tasksStamp(wk *Wiki) string {
 	if rq == nil {
-		return wk.TaskFiles.Stamp(Asker{})
+		return wk.TaskFiles.Stamp(access.Asker{})
 	}
 	if rq.stamp == "" {
 		rq.stamp = wk.TaskFiles.Stamp(rq.User) + "."
@@ -621,7 +622,7 @@ func (wk *Wiki) NotYoursFolder(slug string) said {
 // commitRepointed); linkErr: what failed of those (linkErrors), as a file
 // that can't be read or written doesn't stop the others. first is done
 // once the write may be made, before anything moves (fileWrites.first).
-func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[string]string, first func() error) (changed, taken []string, linkErr, err error) {
+func (wk *Wiki) moveWithLinks(user access.Asker, pairs [][2]string, moves, paths map[string]string, first func() error) (changed, taken []string, linkErr, err error) {
 	plan, err := wk.planUploads(moves)
 	if err != nil {
 		return nil, nil, nil, err // the uploads the pages show can't go along: nothing is written
@@ -647,7 +648,7 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 			}
 		}
 	}
-	rewrite := func(owner Owner, text string) string {
+	rewrite := func(owner access.Owner, text string) string {
 		readers := wk.TaskReaders(owner)
 		if !into(readers) {
 			return text
@@ -696,7 +697,7 @@ func (wk *Wiki) moveWithLinks(user Asker, pairs [][2]string, moves, paths map[st
 // the uploads it takes along pointing at their copies (plan, takenText): a
 // write that must not fail then, or the page would show lists or files of
 // the space it left. ok false: it stays as it is.
-func (wk *Wiki) movedText(user Asker, p PageFile, moves, paths map[string]string, into func(Place) bool, plan uploadPlan) (pagefiles.FileWrite, bool, error) {
+func (wk *Wiki) movedText(user access.Asker, p PageFile, moves, paths map[string]string, into func(Place) bool, plan uploadPlan) (pagefiles.FileWrite, bool, error) {
 	newSlug, path := p.Slug, p.Path
 	n, moving := moves[p.Slug]
 	if moving {
@@ -741,7 +742,7 @@ func (wk *Wiki) listsKept(text, slug, newSlug string) string {
 		return text
 	}
 	reg := wk.TaskFiles.ReadLists(from)
-	return tasksyntax.RewriteListRefs(text, from, func(ref string, _ Owner, link bool) string {
+	return tasksyntax.RewriteListRefs(text, from, func(ref string, _ access.Owner, link bool) string {
 		a := tasksyntax.ParseListAddress(ref)
 		if link || a.Space != "" || reg.Find(a.Name) == nil {
 			return ref

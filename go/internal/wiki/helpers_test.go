@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
@@ -161,9 +162,9 @@ func clock(t *testing.T, wk *Wiki, at time.Time) *time.Time {
 }
 
 // openByID: the open tasks user sees, by id.
-func openByID(wk *Wiki, user string) map[string]*Task {
-	out := map[string]*Task{}
-	for _, t := range wk.TaskFiles.Open(AsUser(user)) {
+func openByID(wk *Wiki, user string) map[string]*access.Task {
+	out := map[string]*access.Task{}
+	for _, t := range wk.TaskFiles.Open(access.AsUser(user)) {
 		out[t.ID] = t
 	}
 	return out
@@ -172,7 +173,7 @@ func openByID(wk *Wiki, user string) map[string]*Task {
 // mustList makes a list, unpinned (as an assistant's create_task_list does).
 func mustList(t *testing.T, wk *Wiki, user, name string, private bool) string {
 	t.Helper()
-	ref, err := wk.CreateListOp(AsUser(user), name, private, false, "", "")
+	ref, err := wk.CreateListOp(access.AsUser(user), name, private, false, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,8 +211,8 @@ func refusedWith(err error, kind Refusal) bool {
 // ownList: user's private list "own", made when it isn't there.
 func ownList(t *testing.T, wk *Wiki, user string) string {
 	t.Helper()
-	if _, ok := wk.TaskLists(AsUser(user))["private/own"]; !ok {
-		if _, err := wk.CreateListOp(AsUser(user), "own", true, false, "", ""); err != nil {
+	if _, ok := wk.TaskLists(access.AsUser(user))["private/own"]; !ok {
+		if _, err := wk.CreateListOp(access.AsUser(user), "own", true, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -221,8 +222,8 @@ func ownList(t *testing.T, wk *Wiki, user string) string {
 // teamList: the shared list "team", made when it isn't there.
 func teamList(t *testing.T, wk *Wiki, user string) string {
 	t.Helper()
-	if _, ok := tasksyntax.ResolveList("team", wk.TaskLists(AsUser(user))); !ok {
-		if _, err := wk.CreateListOp(AsUser(user), "team", false, false, "", ""); err != nil {
+	if _, ok := tasksyntax.ResolveList("team", wk.TaskLists(access.AsUser(user))); !ok {
+		if _, err := wk.CreateListOp(access.AsUser(user), "team", false, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -234,19 +235,19 @@ func teamList(t *testing.T, wk *Wiki, user string) string {
 // shared task is always in a list: one that isn't private and names none
 // (more: "list") is in the shared list "team"; pass "list", "" for the
 // user's Inbox. Without users it is in no list.
-func newTestTask(t *testing.T, wk *Wiki, user, title string, private bool, more ...string) *Task {
+func newTestTask(t *testing.T, wk *Wiki, user, title string, private bool, more ...string) *access.Task {
 	t.Helper()
 	data := jsonobj.Obj{}
 	data.Set("title", title)
 	if private {
 		data.Set("list", ownList(t, wk, user))
-	} else if wk.InboxOwner(AsUser(user)) != "" && !slices.Contains(more, "list") {
+	} else if wk.InboxOwner(access.AsUser(user)) != "" && !slices.Contains(more, "list") {
 		data.Set("list", teamList(t, wk, user))
 	}
 	for i := 0; i+1 < len(more); i += 2 {
 		data.Set(more[i], more[i+1])
 	}
-	task, err := wk.CreateTask(AsUser(user), data, commitwords.TaskCreated.Say())
+	task, err := wk.CreateTask(access.AsUser(user), data, commitwords.TaskCreated.Say())
 	if err != nil {
 		t.Fatal(err)
 	}

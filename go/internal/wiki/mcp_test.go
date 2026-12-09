@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -52,9 +53,9 @@ func TestStateWithUsersWordsIsOwnerOnly(t *testing.T) {
 	if err := os.WriteFile(seen, []byte("{}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	wk.MarkSeen("alice", &wiki.Task{ID: "t1"})
+	wk.MarkSeen("alice", &access.Task{ID: "t1"})
 	wikitest.WithUsers(t, wk, "alice")
-	if !wk.ClaimUnsaved(wiki.AsUser("alice"), "0a1b2c3d-0000-4000-8000-00000000abcd") {
+	if !wk.ClaimUnsaved(access.AsUser("alice"), "0a1b2c3d-0000-4000-8000-00000000abcd") {
 		t.Fatal("no claim")
 	}
 	for _, path := range []string{wk.QueryLogPath(), wk.ArchiveDocsPath(archive), seen, wk.StatePath("unsaved-files.json")} {
@@ -68,7 +69,7 @@ func TestGrepTimeout(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
 	wk.Cfg.GitEnabled = true
 	wikitest.Set(t, &history.GrepTimeout, time.Nanosecond)
-	if _, err := wk.GrepPages(wiki.Asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
+	if _, err := wk.GrepPages(access.Asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
 		t.Errorf("err %v", err)
 	}
 }
@@ -80,7 +81,7 @@ func TestGrepFoldersAreThemselves(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"top": "needle", "a[1]*?/x": "needle", "a1/x": "hay", "notes/_drafts/y": "needle",
 		"notes/.old/z": "needle", "notes/n": "needle"})
 	wk.Cfg.GitEnabled = true
-	hits, err := wk.GrepPages(wiki.Asker{}, "needle", false)
+	hits, err := wk.GrepPages(access.Asker{}, "needle", false)
 	var slugs []string
 	for _, h := range hits {
 		slugs = append(slugs, h.Slug)

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 )
@@ -96,8 +97,8 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 		t.Fatal("no task")
 	}
 
-	alice, bob, vera, readOnly := AsUser("alice"), AsUser("bob"), AsUser("vera"), Asker{Name: "alice", ReadOnly: true}
-	askers := map[string]Asker{"alice": alice, "bob": bob, "vera (a viewer)": vera, "alice read-only": readOnly}
+	alice, bob, vera, readOnly := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("vera"), access.Asker{Name: "alice", ReadOnly: true}
+	askers := map[string]access.Asker{"alice": alice, "bob": bob, "vera (a viewer)": vera, "alice read-only": readOnly}
 	may := map[string][]string{ // the rows each asker may undo; every other is refused, both ways
 		"a page change":               {"alice", "bob"},
 		"another user's change":       {"alice", "bob"},

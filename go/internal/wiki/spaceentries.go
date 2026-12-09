@@ -33,6 +33,7 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -51,7 +52,7 @@ func entryNames(s *Settings) map[string]bool {
 	for _, name := range entryUsers(s) {
 		out[name] = true
 	}
-	for _, g := range KnownGroups(s) {
+	for _, g := range access.KnownGroups(s) {
 		out["@"+g] = true
 	}
 	return out
@@ -90,7 +91,7 @@ func (wk *Wiki) MemberChoices(rq *Req) MemberNames {
 	if rq.Sharing || s == nil || s.Users == nil || !wk.MayMakeSpace(rq.User) {
 		return MemberNames{}
 	}
-	users, groups, all := MemberChoicesOf(rq.User, s)
+	users, groups, all := access.MemberChoicesOf(rq.User, s)
 	if all {
 		users = entryUsers(s)
 	}
@@ -127,8 +128,8 @@ func namesChange(before, after *Settings) (come, gone []string) {
 // upgrade, which names it (groupStops), and a user's is never an entry
 // (entryNames).
 func keptNameCome(before, after *Settings) error {
-	for _, g := range KnownGroups(after) {
-		if people.GroupNameKept(g) && !slices.Contains(KnownGroups(before), g) {
+	for _, g := range access.KnownGroups(after) {
+		if people.GroupNameKept(g) && !slices.Contains(access.KnownGroups(before), g) {
 			return refusal.RefuseSaid(refusal.RefusedInvalid, msgGroupNameKept.With(g))
 		}
 	}
@@ -438,7 +439,7 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *Settings, renamed map[s
 // GroupSpacesSeen: the titles of the spaces whose member list names the
 // group (an entry that is read: spaceBook's), those user is in alone, A–Z
 // by name, for the Groups page: no space is named to anyone outside it.
-func (wk *Wiki) GroupSpacesSeen(user Asker, group string) []string {
+func (wk *Wiki) GroupSpacesSeen(user access.Asker, group string) []string {
 	var out []string
 	book := wk.Settings().Spaces()
 	for _, name := range book.OfGroup(group) {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 )
 
 // brokenWatchFile writes user's watch file with text that doesn't read.
@@ -71,7 +72,7 @@ func TestTellNamesWhoItCouldntTell(t *testing.T) {
 	wk.watchStore.Lock()
 	wk.watchStore.by = nil // read again, as at a start
 	wk.watchStore.Unlock()
-	told, untold, err := wk.TellPage(AsUser("bob"), "roadmap", []string{"alice"}, nil, "")
+	told, untold, err := wk.TellPage(access.AsUser("bob"), "roadmap", []string{"alice"}, nil, "")
 	if err != nil || len(told) != 0 || !slices.Equal(untold, []string{"alice"}) {
 		t.Errorf("told %v, not %v: %v", told, untold, err)
 	}

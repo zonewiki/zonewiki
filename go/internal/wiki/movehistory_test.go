@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 
 	"zonewiki/internal/commitwords"
@@ -50,7 +51,7 @@ func headOf(t *testing.T, wk *Wiki) string {
 }
 
 // movePageTo renames slug to newSlug as user, asked and answered.
-func movePageTo(t *testing.T, wk *Wiki, user Asker, slug, newSlug string) {
+func movePageTo(t *testing.T, wk *Wiki, user access.Asker, slug, newSlug string) {
 	t.Helper()
 	if _, _, err := wk.RenamePageOp(user, slug, newSlug, "", yesTo(wk, user, slug, newSlug)); err != nil {
 		t.Fatal(err)
@@ -58,7 +59,7 @@ func movePageTo(t *testing.T, wk *Wiki, user Asker, slug, newSlug string) {
 }
 
 // logOf: the page rel's versions as user reads them.
-func logOf(wk *Wiki, user Asker, rel string) []GitEntry {
+func logOf(wk *Wiki, user access.Asker, rel string) []GitEntry {
 	return must(wk.PageLog(user, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))))
 }
 
@@ -75,12 +76,12 @@ func hasSha(entries []GitEntry, sha string) bool {
 func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 	t.Parallel()
 	wk := historyWiki(t)
-	alice, bob, carol := AsUser("alice"), AsUser("bob"), AsUser("carol")
+	alice, bob, carol := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("carol")
 	first := commitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\nfirst dev words\n", "Create spaces/dev/p")
 	commitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\nsecond dev words\n", "Update spaces/dev/p")
 	never := commitText(t, wk, "alice", "other.md", "# Other\n", "Create other")
 	movePageTo(t, wk, alice, "spaces/dev/p", "spaces/ops/p")
-	for _, u := range []Asker{alice, bob} {
+	for _, u := range []access.Asker{alice, bob} {
 		log := logOf(wk, u, "spaces/ops/p.md")
 		if len(log) != 1 || log[0].Path != "spaces/ops/p.md" {
 			t.Errorf("%s reads %d versions in ops: %+v", u.Name, len(log), log)
@@ -94,7 +95,7 @@ func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 	if label := history.VersionLabel(alices[0], alices); !strings.Contains(label, "spaces/dev/p") {
 		t.Errorf("alice's label of the move: %q", label)
 	}
-	for _, u := range []Asker{alice, carol} {
+	for _, u := range []access.Asker{alice, carol} {
 		if log := logOf(wk, u, "spaces/dev/p.md"); len(log) != 3 || !hasSha(log, first) {
 			t.Errorf("%s reads %d versions of the old name in dev", u.Name, len(log))
 		}
@@ -122,13 +123,13 @@ func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 func TestAPageMovedAwayAndBackReadsOnlyItsSpacesStretches(t *testing.T) {
 	t.Parallel()
 	wk := historyWiki(t)
-	alice, bob, carol := AsUser("alice"), AsUser("bob"), AsUser("carol")
+	alice, bob, carol := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("carol")
 	one := commitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\ndev one\n", "Create spaces/dev/p")
 	movePageTo(t, wk, alice, "spaces/dev/p", "spaces/ops/p")
 	secret := commitText(t, wk, "bob", "spaces/ops/p.md", "# P\n\nops secret\n", "Update spaces/ops/p")
 	movePageTo(t, wk, alice, "spaces/ops/p", "spaces/dev/p")
 	commitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\ndev two\n", "Update spaces/dev/p")
-	for _, u := range []Asker{alice, carol} {
+	for _, u := range []access.Asker{alice, carol} {
 		log := logOf(wk, u, "spaces/dev/p.md")
 		if len(log) != 4 || !hasSha(log, one) || hasSha(log, secret) {
 			t.Errorf("%s reads in dev %+v", u.Name, log)
@@ -145,7 +146,7 @@ func TestAPageMovedAwayAndBackReadsOnlyItsSpacesStretches(t *testing.T) {
 			t.Errorf("carol is told of ops: %q", history.VersionLabel(e, carols))
 		}
 	}
-	for _, u := range []Asker{alice, bob} {
+	for _, u := range []access.Asker{alice, bob} {
 		if log := logOf(wk, u, "spaces/ops/p.md"); len(log) != 3 || !hasSha(log, secret) || hasSha(log, one) {
 			t.Errorf("%s reads at the old name in ops %+v", u.Name, log)
 		}
@@ -156,7 +157,7 @@ func TestAPageMovedAwayAndBackReadsOnlyItsSpacesStretches(t *testing.T) {
 func TestARenameInsideASpaceKeepsItsHistory(t *testing.T) {
 	t.Parallel()
 	wk := historyWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	one := commitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
 	movePageTo(t, wk, alice, "spaces/dev/p", "spaces/dev/q")
 	if log := logOf(wk, alice, "spaces/dev/q.md"); len(log) != 2 || !hasSha(log, one) || log[1].Path != "spaces/dev/p.md" {
@@ -170,7 +171,7 @@ func TestARenameInsideASpaceKeepsItsHistory(t *testing.T) {
 func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 	t.Parallel()
 	wk := historyWiki(t)
-	alice, carol := AsUser("alice"), AsUser("carol")
+	alice, carol := access.AsUser("alice"), access.AsUser("carol")
 	commitText(t, wk, "alice", "spaces/dev/f/a.md", "# A\n\none\n", "Create spaces/dev/f/a")
 	commitText(t, wk, "alice", "spaces/dev/f/a.md", "# A\n\ntwo\n", "Update spaces/dev/f/a")
 	if _, _, _, err := wk.MoveFolderOp(alice, "spaces/dev/f", "spaces/ops/f", "", folderYes(wk, alice, "spaces/dev/f", "spaces/ops/f")); err != nil {
@@ -195,10 +196,10 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 	ended := gitOpsWiki(t)
 	writeSpace(t, ended, "shed", "members = alice:owns\n")
 	commitText(t, ended, "alice", "spaces/garden/beds.md", "# Beds\n\nmore\n", "Update spaces/garden/beds")
-	if _, err := endIt(t, ended, AsUser("alice"), "garden", SpacePagesMove, "shed", "old-garden"); err != nil {
+	if _, err := endIt(t, ended, access.AsUser("alice"), "garden", SpacePagesMove, "shed", "old-garden"); err != nil {
 		t.Fatal(err)
 	}
-	if log := logOf(ended, AsUser("alice"), "spaces/shed/old-garden/beds.md"); len(log) != 1 {
+	if log := logOf(ended, access.AsUser("alice"), "spaces/shed/old-garden/beds.md"); len(log) != 1 {
 		t.Errorf("an ended space's page in shed: %d versions, want the move alone", len(log))
 	}
 }
@@ -210,7 +211,7 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
 	t.Parallel()
 	wk := historyWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	seen := commitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
 	wk.SetWatch(alice, "spaces/dev/p", true)
 	wk.changeWatches("alice", func(w *Watched) bool {

@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
@@ -476,7 +477,7 @@ func (wk *Wiki) writeSpacesPages(m *spacesMove) error {
 	}
 	return fmt.Errorf("%s changed since the move into spaces/ began, so their links to private/ and groups/ aren't re-pointed: "+
 		"the next start keeps them as they are and finishes the move (re-point their links by hand then); to have them re-pointed instead, "+
-		"take the change back first (git diff says it)", NamesOr(changed, 5))
+		"take the change back first (git diff says it)", access.NamesOr(changed, 5))
 }
 
 // tasksToSpaces re-points the links in the tasks (titles and notes) to the
@@ -490,7 +491,7 @@ func (wk *Wiki) tasksToSpaces(m *spacesMove) {
 		parts := strings.SplitN(o, "/", 3)
 		byFolder[parts[0]+"/"+parts[1]] = append(byFolder[parts[0]+"/"+parts[1]], o)
 	}
-	_, err := wk.RenamePageRefs(func(owner Owner, text string) string {
+	_, err := wk.RenamePageRefs(func(owner access.Owner, text string) string {
 		if !m.namesFormer(text) {
 			return text
 		}
@@ -692,7 +693,7 @@ func (m *spacesMove) logSpacesMoved() {
 		nothing = "; nothing moved now"
 	}
 	if len(before) > 0 {
-		oplog.Logf("finished the move into spaces/ that a start began: it had moved %s%s", NamesOr(before, 10), nothing)
+		oplog.Logf("finished the move into spaces/ that a start began: it had moved %s%s", access.NamesOr(before, 10), nothing)
 	} else {
 		oplog.Logf("finished the move into spaces/ that a start began%s", nothing)
 	}

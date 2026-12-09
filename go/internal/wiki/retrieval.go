@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/store"
@@ -24,7 +25,7 @@ import (
 )
 
 // DocVisible: user may see the search doc d (a page's, or a task's).
-func (wk *Wiki) DocVisible(user Asker, d *SearchDoc) bool {
+func (wk *Wiki) DocVisible(user access.Asker, d *SearchDoc) bool {
 	if d.IsTask() {
 		return wk.CanSeeTask(user, d.Task)
 	}
@@ -74,7 +75,7 @@ func (wk *Wiki) AcceptsWhere(q *textsearch.Query, d *SearchDoc) bool {
 	case wk.IsQuicknote(d.Slug):
 		kind = textsearch.KindNote
 	}
-	return q.AcceptsWhere(kind, PlaceName(wk.PlaceOfDoc(d).Place), status)
+	return q.AcceptsWhere(kind, access.PlaceName(wk.PlaceOfDoc(d).Place), status)
 }
 
 // HiddenDoc: a search result to leave out for rq (nil: Zonewiki, which sees
@@ -90,7 +91,7 @@ func (wk *Wiki) HiddenDoc(rq *Req, d *SearchDoc) bool {
 // owner once: who sees a task depends on its place alone (CanSeeTask), and
 // a group's place asks the settings. Not safe for use by several goroutines.
 func (wk *Wiki) DocHider(rq *Req) func(*SearchDoc) bool {
-	byOwner := map[Owner]bool{} // a task's owner: hidden
+	byOwner := map[access.Owner]bool{} // a task's owner: hidden
 	return func(d *SearchDoc) bool {
 		if !d.IsTask() || rq == nil {
 			return wk.HiddenDoc(rq, d)
@@ -122,7 +123,7 @@ func (wk *Wiki) VisitorSkips(rq *Req, slug string) bool {
 func SeesNoTask(rq *Req) bool { return rq != nil && rq.User.Name == store.Visitor }
 
 // TaskStatus: "open", "done" or "won't do".
-func TaskStatus(t *Task) string {
+func TaskStatus(t *access.Task) string {
 	switch {
 	case t.IsOpen():
 		return "open"
@@ -148,7 +149,7 @@ func (wk *Wiki) ResultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug
 		if l := tasksyntax.TaskListRef(d.Task, names); l != "" {
 			where += " › " + l
 		}
-		if icon := PlaceIcon(wk.OwnerPlace(d.Task.Owner)); icon != "" {
+		if icon := access.PlaceIcon(wk.OwnerPlace(d.Task.Owner)); icon != "" {
 			where = icon + " " + where
 		}
 		return where + " · " + status

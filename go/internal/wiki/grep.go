@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
@@ -22,7 +23,7 @@ import (
 // see (UnseenAtTop: with users a page named spaces, private or groups is
 // no one's). The pathspecs are patterns (package gitrepo takes paths
 // literally): git's, since Zonewiki wrote them, a name escaped.
-func (wk *Wiki) grepSpecs(user Asker) []string {
+func (wk *Wiki) grepSpecs(user access.Asker) []string {
 	specs := []string{":(exclude,glob)**/_*/**", ":(exclude,glob)**/.*/**"}
 	for _, folder := range wk.SeenFolders(user) {
 		if folder == "" {
@@ -49,7 +50,7 @@ func (wk *Wiki) grepSpecs(user Asker) []string {
 // holding a word (PCRE's match limit, or the timeout) is an error only
 // where that word is, so a search over everything, its hits filtered
 // after, read other users' pages a guess at a time.
-func (wk *Wiki) GrepPages(user Asker, pattern string, ignoreCase bool) ([]GrepHit, error) {
+func (wk *Wiki) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([]GrepHit, error) {
 	slugs := wk.VisibleSlugs(user)
 	var hits []GrepHit
 	if !wk.Cfg.GitEnabled {

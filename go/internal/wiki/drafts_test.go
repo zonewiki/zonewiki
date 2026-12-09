@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/access"
 )
 
 // The drafts another user left are the ones committed in their name
@@ -16,7 +17,7 @@ func TestOthersDraftsAreOthersAndACopy(t *testing.T) {
 	for rel, user := range map[string]string{"b.md": "bob", "a.md": "bob", "own.md": "alice", "out.md": "carol"} {
 		wk.NoteDraft(filepath.Join(wk.Cfg.Data, rel), user)
 	}
-	got := wk.othersDrafts(Asker{Name: "alice"}, func(rel string) bool { return rel != "out.md" })
+	got := wk.othersDrafts(access.Asker{Name: "alice"}, func(rel string) bool { return rel != "out.md" })
 	if want := []string{"a.md", "b.md"}; !slices.Equal(got, want) {
 		t.Errorf("others' drafts: %q, want %q", got, want)
 	}

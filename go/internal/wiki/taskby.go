@@ -11,6 +11,7 @@ package wiki
 
 import (
 	"slices"
+	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
 )
@@ -29,14 +30,14 @@ func commentKey(id string, c Comment) string {
 // before it): a snapshot of another task under its id (deleted, its id
 // taken again), or of it given to another, said to be another's or put in
 // another series, is not it (CheckArrived).
-func taskKey(t *Task) string {
+func taskKey(t *access.Task) string {
 	return "k\x00" + t.ID + "\x00" + t.Title + "\x00" + t.Description + "\x00" + t.CreatedAt + "\x00" + t.CreatedBy + "\x00" +
 		t.Assignee + "\x00" + t.SpawnedFrom
 }
 
 // KnownTask: with users, t comes back from a snapshot as Zonewiki had it
 // (taskKey): the undo of its delete, or an import of it deleted since.
-func (wk *Wiki) KnownTask(t *Task) bool {
+func (wk *Wiki) KnownTask(t *access.Task) bool {
 	if wk.Settings().Users == nil {
 		return false
 	}
@@ -49,8 +50,8 @@ func (wk *Wiki) KnownTask(t *Task) bool {
 // only they edit or delete it, and its space's owners delete any
 // (OwnsTasksAt; an admin only as one of them). One by no one (from before
 // users) is anyone's. Asked under a change waiting too (UnderBoth).
-func (wk *Wiki) MayChangeComment(user Asker, t *Task, c Comment, deleting bool) bool {
-	return wk.UnderBoth(user, func(u Asker) bool {
+func (wk *Wiki) MayChangeComment(user access.Asker, t *access.Task, c Comment, deleting bool) bool {
+	return wk.UnderBoth(user, func(u access.Asker) bool {
 		return wk.SettingsUnder(u).Users == nil || c.By == "" || c.By == u.Name || deleting && wk.OwnsTasksAt(u, wk.OwnerPlace(t.Owner))
 	})
 }
@@ -63,7 +64,7 @@ var ErrNotYourComment = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskComment
 // own: every comment of someone else's was there with that text (in old, or
 // taken out of that task before: RememberBy), and none of theirs is
 // dropped, but by its space's owners (MayChangeComment).
-func (wk *Wiki) othersCommentsKept(user Asker, t *Task, old, now []Comment) error {
+func (wk *Wiki) othersCommentsKept(user access.Asker, t *access.Task, old, now []Comment) error {
 	id := t.ID
 	if wk.Settings().Users == nil {
 		return nil
@@ -102,7 +103,7 @@ func historyKey(taskID string, e HistoryEntry) string {
 
 // RememberBy notes who t's comments and history entries are by, before
 // they leave the file (a delete) or a request replaces them.
-func (wk *Wiki) RememberBy(tasks ...*Task) {
+func (wk *Wiki) RememberBy(tasks ...*access.Task) {
 	if wk.Settings().Users == nil {
 		return
 	}
@@ -170,7 +171,7 @@ func (wk *Wiki) knownHistory(id string, sent, had []HistoryEntry) []HistoryEntry
 // task didn't have (by its id: old) and Zonewiki never had by no one, but
 // with no name (sent so, or a name checkBy dropped), is the sender's: by
 // no one it would be everyone's to change (MayChangeComment).
-func (wk *Wiki) ownNewComments(user string, old []Comment, t *Task) {
+func (wk *Wiki) ownNewComments(user string, old []Comment, t *access.Task) {
 	if wk.Settings().Users == nil {
 		return
 	}
@@ -192,7 +193,7 @@ func (wk *Wiki) ownNewComments(user string, old []Comment, t *Task) {
 // comment (of this task, with this text) or a history entry (of this task,
 // at that time) Zonewiki has seen as theirs; any other name is dropped: by no
 // one.
-func (wk *Wiki) checkBy(user string, t *Task) {
+func (wk *Wiki) checkBy(user string, t *access.Task) {
 	if wk.Settings().Users == nil {
 		return
 	}
@@ -210,7 +211,7 @@ func (wk *Wiki) checkBy(user string, t *Task) {
 // it (ResolveTaskRefs). Any other is made by user, as a task they make:
 // its maker is who deletes it for good (mayDeleteTask). Returns whether it
 // came back as Zonewiki had it.
-func (wk *Wiki) CheckArrived(user string, t *Task) bool {
+func (wk *Wiki) CheckArrived(user string, t *access.Task) bool {
 	if wk.Settings().Users == nil {
 		return false
 	}
@@ -226,7 +227,7 @@ func (wk *Wiki) CheckArrived(user string, t *Task) bool {
 
 // checkByLocked: checkBy (seenBy locked); known false: Zonewiki believes no
 // other name on t.
-func (wk *Wiki) checkByLocked(user string, t *Task, known bool) {
+func (wk *Wiki) checkByLocked(user string, t *access.Task, known bool) {
 	for i, c := range t.Comments {
 		if c.By != "" && c.By != user && (!known || !wk.seenBy.set[commentKey(t.ID, c)]) {
 			t.Comments[i].By = ""

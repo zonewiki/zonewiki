@@ -998,41 +998,64 @@ func TestWebImportsOnlyThoseBelow(t *testing.T) {
 	}
 }
 
-// TestStoreNamesAreUsedAbove: each name go/internal/wiki/storenames.go
-// declares (the store's names the web, the tools and main read through
-// the wiki, since web and mcp may not import the store) is named wiki.X by
-// a file of the web, the tools or main, their tests too. One no longer used
-// there fails: the wiki's own code names package store, so the list holds
-// only what the layers above need.
-func TestStoreNamesAreUsedAbove(t *testing.T) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "internal/wiki/storenames.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	declared := map[string]bool{}
-	for _, d := range f.Decls {
-		switch d := d.(type) {
-		case *ast.FuncDecl:
-			declared[d.Name.Name] = true
-		case *ast.GenDecl:
-			for _, spec := range d.Specs {
-				switch spec := spec.(type) {
-				case *ast.TypeSpec:
-					declared[spec.Name.Name] = true
-				case *ast.ValueSpec:
-					for _, n := range spec.Names {
-						declared[n.Name] = true
+// TestTheWikisForwardedNamesAreUsedAbove: each name
+// go/internal/wiki/storenames.go or accessnames.go declares (the store's
+// and the access layer's names the web, the tools and main read through
+// the wiki, since web and mcp may import neither) is named wiki.X by a file
+// of the web, the tools or main, their tests too. One no longer used there
+// fails: the wiki's own code names package store or access, so the lists
+// hold only what the layers above need.
+func TestTheWikisForwardedNamesAreUsedAbove(t *testing.T) {
+	used := namedWikiXAbove(t)
+	for _, file := range []string{"storenames.go", "accessnames.go"} {
+		f, err := parser.ParseFile(token.NewFileSet(), "internal/wiki/"+file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pkg := strings.TrimSuffix(file, "names.go")
+		declared := map[string]bool{}
+		for _, d := range f.Decls {
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				declared[d.Name.Name] = true
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					switch spec := spec.(type) {
+					case *ast.TypeSpec:
+						declared[spec.Name.Name] = true
+					case *ast.ValueSpec:
+						for _, n := range spec.Names {
+							declared[n.Name] = true
+						}
 					}
 				}
 			}
 		}
+		if len(declared) == 0 {
+			t.Fatalf("no names in %s: the guard would pass whatever is declared", file)
+		}
+		for name := range declared {
+			if !used[name] {
+				t.Errorf("internal/wiki/%s declares %s, which no file of the web, the tools or main names as the wiki's: "+
+					"the wiki's own code names package %s (%s.%s), so take %s out of %s.", file, name, pkg, pkg, name, name, file)
+			}
+		}
 	}
+}
+
+// namedWikiXAbove: the names the files of the web, the tools (mcp) and
+// main, their tests too, write as wiki.X (the package, not a local of that
+// name). For the guards that hold what the wiki forwards to the layers
+// above (storenames.go, accessnames.go, the catalog's forwards) to what
+// they read.
+func namedWikiXAbove(t *testing.T) map[string]bool {
+	t.Helper()
+	fset := token.NewFileSet()
 	mains, _ := filepath.Glob("*.go")
 	web, _ := filepath.Glob("internal/web/*.go")
 	mcp, _ := filepath.Glob("internal/mcp/*.go")
-	if len(declared) == 0 || len(mains) == 0 || len(web) == 0 || len(mcp) == 0 {
-		t.Fatal("no names in storenames.go or no files in go/, internal/web or internal/mcp: the guard would pass whatever is declared")
+	if len(mains) == 0 || len(web) == 0 || len(mcp) == 0 {
+		t.Fatal("no files in go/, internal/web or internal/mcp: the guard would pass whatever the wiki forwards")
 	}
 	used := map[string]bool{}
 	for _, name := range slices.Concat(mains, web, mcp) {
@@ -1058,12 +1081,10 @@ func TestStoreNamesAreUsedAbove(t *testing.T) {
 			return true
 		})
 	}
-	for name := range declared {
-		if !used[name] {
-			t.Errorf("internal/wiki/storenames.go declares %s, which no file of the web, the tools or main names as the wiki's: "+
-				"the wiki's own code names package store (store.%s), so take %s out of storenames.go.", name, name, name)
-		}
+	if len(used) == 0 {
+		t.Fatal("no file of the web, the tools or main names wiki.X: the guard would pass whatever the wiki forwards")
 	}
+	return used
 }
 
 // mainHTTPNames: the names of net/http package main may use: the client

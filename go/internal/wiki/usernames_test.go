@@ -3,6 +3,7 @@ package wiki
 import (
 	"os"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 )
@@ -35,8 +36,8 @@ func TestAGroupsSpaceLeavesOutAnOwnerOfAKeptName(t *testing.T) {
 	wk, _ := configWiki(t, entriesUser("owner", "groups = dev, zeta\n")+entriesUser("admins", "")+entriesUser("everyone", "")+
 		entriesUser("admin1", "role = admin\n")+"[group dev]\nowners = admins\n\n[group zeta]\nowners = everyone, owner\n")
 	writePages(t, wk, "spaces/dev/roadmap")
-	if wk.CanSee(AsUser("admin1"), "spaces/dev/roadmap") {
-		t.Errorf("admin1, an admin in no group, sees dev: %v", wk.PlaceSeers(SpacePlace("dev")))
+	if wk.CanSee(access.AsUser("admin1"), "spaces/dev/roadmap") {
+		t.Errorf("admin1, an admin in no group, sees dev: %v", wk.PlaceSeers(access.SpacePlace("dev")))
 	}
 	if got := membersOf(t, wk, "dev"); got != "@dev:writes" {
 		t.Errorf("dev: %q", got)

@@ -38,6 +38,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
@@ -517,7 +518,7 @@ func (wk *Wiki) spacesEntries() (entries []string) {
 		for _, e := range inside {
 			switch {
 			case emptyFolder(filepath.Join(dir, e.Name())):
-			case e.IsDir() && HoldsFolders(top.Name()+"/"+e.Name()):
+			case e.IsDir() && access.HoldsFolders(top.Name()+"/"+e.Name()):
 				users, _ := os.ReadDir(filepath.Join(dir, e.Name()))
 				for _, u := range users {
 					if !emptyFolder(filepath.Join(dir, e.Name(), u.Name())) {
@@ -539,7 +540,7 @@ func (wk *Wiki) spacesEntries() (entries []string) {
 // group's name, as a folder in spaces/ without a file is no one's.
 func (wk *Wiki) whoseNow(s *Settings, e string) string {
 	low := strings.ToLower(e)
-	user, mine := FolderUser(low)
+	user, mine := access.FolderUser(low)
 	_, name, _ := strings.Cut(low, "/")
 	switch made := !mine && place.SpaceName(name); {
 	case mine && s.Users[user] != nil:
@@ -590,7 +591,7 @@ func (m *spacesMove) pageStops(wk *Wiki) {
 // groupStops: a group of the settings s whose name spaces/ keeps
 // (reservedSpaceName) stops the move.
 func (m *spacesMove) groupStops(s *Settings) {
-	for _, g := range KnownGroups(s) {
+	for _, g := range access.KnownGroups(s) {
 		if reservedSpaceName(g) {
 			m.stops = append(m.stops, fmt.Sprintf("the group %s has a name spaces/ keeps for itself (%s, %s, main, admins, shared): "+
 				"rename the group (Groups) or take it out of %s", g, place.FormerUsersFolder(), people.NoGroupsWord, people.ConfigName()))
@@ -889,7 +890,7 @@ func (wk *Wiki) spacesMoveDryRun() (lines []string, folders []folderMove, stop e
 		lines = []string{fmt.Sprintf("Nothing to move: the start notes format %d (%s), in a commit of its own if it isn't.", store.SpacesFormat, store.FormatFileName)}
 		if format < store.SpacesFormat && !wk.MainSpaceFileThere() {
 			lines = append(lines, fmt.Sprintf("It writes the main space's member list, %s: members = %s.", people.SpaceFileName(place.MainSpaceFile),
-				strings.Join(EntryWords(people.MainFirstList()), ", ")))
+				strings.Join(access.EntryWords(people.MainFirstList()), ", ")))
 		}
 		return append(lines, m.leftLines()...), nil, nil
 	}
@@ -966,11 +967,11 @@ func (wk *Wiki) whoseMoved(m *spacesMove, f folderMove) string {
 		return f.User + "'s"
 	case f.User != "":
 		return "no such user: seen by no one until a user named " + f.User + " is added"
-	case !slices.Contains(KnownGroups(s), g) && pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, g)):
+	case !slices.Contains(access.KnownGroups(s), g) && pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, g)):
 		return "no such group, and " + people.SpaceFileName(g) + " is there: the start stops until it is removed or the group added"
 	case slices.Contains(m.filesKept, g):
 		return "the space " + g + "'s, whom " + people.SpaceFileName(g) + " takes in, kept as it is"
-	case slices.Contains(KnownGroups(s), g):
+	case slices.Contains(access.KnownGroups(s), g):
 		var owners []string
 		for _, w := range m.Spaces[g] {
 			if o, ok := strings.CutSuffix(w, ":owns"); ok {

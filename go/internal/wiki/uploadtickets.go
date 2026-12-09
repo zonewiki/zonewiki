@@ -4,6 +4,7 @@
 
 package wiki
 
+import "zonewiki/internal/access"
 import "zonewiki/internal/store"
 import "zonewiki/internal/people"
 
@@ -20,7 +21,7 @@ import "time"
 // memory by its hash, as an authorization code is (oauth.go): a restart
 // drops the few that are open.
 type UploadTicket struct {
-	User Asker
+	User access.Asker
 	Handed
 	Via     string // the connection's name, for the commit (mcpMark)
 	Name    string // the file's name in the wiki, whatever it is called on disk

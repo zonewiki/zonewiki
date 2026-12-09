@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
@@ -36,7 +37,7 @@ func AppendHeading(slug, title string) string { return title + " (" + NoteDate(s
 // hyphen), with content, or just `# title`; returns its slug. With users
 // it goes in the user's private folder: notes are your own. Two notes of
 // one name in the same second: the second gets the next second's stamp.
-func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffix string) (string, error) {
+func (wk *Wiki) CreateQuicknote(user access.Asker, title string, content *string, suffix string) (string, error) {
 	if title = strings.TrimSpace(title); title == "" {
 		title = "Untitled"
 	}
@@ -86,7 +87,7 @@ func (wk *Wiki) CreateQuicknote(user Asker, title string, content *string, suffi
 }
 
 // NotePath: the file of a note user may change.
-func (wk *Wiki) NotePath(user Asker, slug string) (string, error) {
+func (wk *Wiki) NotePath(user access.Asker, slug string) (string, error) {
 	p, err := wk.writablePage(user, slug)
 	if err != nil {
 		return "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoNote, slug)
@@ -102,7 +103,7 @@ func (wk *Wiki) NotePath(user Asker, slug string) (string, error) {
 // note held uncommitted committed first (keepPending). Out of the personal
 // space it is a move to another space, asked first as any is (yes, as for
 // CheckRename). Returns the new slug, and whether it kept any.
-func (wk *Wiki) MoveQuicknote(user Asker, slug, folder, name string, keepDate bool, suffix, yes string) (string, bool, error) {
+func (wk *Wiki) MoveQuicknote(user access.Asker, slug, folder, name string, keepDate bool, suffix, yes string) (string, bool, error) {
 	oldPath, err := wk.NotePath(user, slug)
 	if err != nil {
 		return "", false, err
@@ -133,7 +134,7 @@ func (wk *Wiki) MoveQuicknote(user Asker, slug, folder, name string, keepDate bo
 // that is still a note's, any reason a rename gives (checkTarget, yes as
 // for CheckRename). The page view puts Move to wiki's refusal and question
 // again from it, of the name alone.
-func (wk *Wiki) CheckQuicknoteMove(user Asker, slug, newSlug, yes string) error {
+func (wk *Wiki) CheckQuicknoteMove(user access.Asker, slug, newSlug, yes string) error {
 	switch {
 	case newSlug == "":
 		return refusal.Refuse(msgNotePageNameMissing)
@@ -150,7 +151,7 @@ var headingTextRE = regexp.MustCompile(`(?m)^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
 // note appended, as AppendQuicknote asks; refused where it can't be: no
 // page user may change of that name, the note itself, no heading, one the
 // page has, or a text a guide's pull refuses (GuidePullRefused).
-func (wk *Wiki) appendAsked(user Asker, slug, oldPath, target, heading string) (string, string, string, error) {
+func (wk *Wiki) appendAsked(user access.Asker, slug, oldPath, target, heading string) (string, string, string, error) {
 	if err := headingRefused(heading); err != nil {
 		return "", "", "", err
 	}
@@ -210,7 +211,7 @@ func headingRefused(heading string) error {
 // under heading would be refused, nil when it would go on; nothing is
 // written. Append to page's dialog says its refusal again from it, of the
 // page and heading alone.
-func (wk *Wiki) CheckAppend(user Asker, slug, target, heading string) error {
+func (wk *Wiki) CheckAppend(user access.Asker, slug, target, heading string) error {
 	oldPath, err := wk.NotePath(user, slug)
 	if err != nil {
 		return err
@@ -229,7 +230,7 @@ func (wk *Wiki) CheckAppend(user Asker, slug, target, heading string) error {
 // append may be made: a refused one commits nothing. Returns the section's
 // anchor, and whether it kept any of the note's (kept) and of the page's
 // (keptPage).
-func (wk *Wiki) AppendQuicknote(user Asker, slug, target, heading, suffix string) (anchor string, kept, keptPage bool, err error) {
+func (wk *Wiki) AppendQuicknote(user access.Asker, slug, target, heading, suffix string) (anchor string, kept, keptPage bool, err error) {
 	oldPath, err := wk.NotePath(user, slug)
 	if err != nil {
 		return "", false, false, err

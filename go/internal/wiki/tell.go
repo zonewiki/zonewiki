@@ -12,6 +12,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
@@ -34,7 +35,7 @@ type TellGroup struct {
 // member list: SeersAmong, the names A–Z as MentionableOn gives them).
 // Nothing for a page user doesn't see, in a
 // wiki without users, for a visitor.
-func (wk *Wiki) Tellables(user Asker, slug string) (names []string, groups []TellGroup) {
+func (wk *Wiki) Tellables(user access.Asker, slug string) (names []string, groups []TellGroup) {
 	names = wk.MentionableOn(user, slug, false)
 	if len(names) == 0 {
 		return nil, nil
@@ -81,7 +82,7 @@ func (e *TellRefusedError) Error() string {
 // A–Z; untold: who couldn't be, their watch file unreadable (no mail
 // either). A name or group by can't tell about this page refuses all of it,
 // saying which.
-func (wk *Wiki) TellPage(by Asker, slug string, names, groups []string, note string) (told, untold []string, err error) {
+func (wk *Wiki) TellPage(by access.Asker, slug string, names, groups []string, note string) (told, untold []string, err error) {
 	canNames, canGroups := wk.Tellables(by, slug)
 	if len(canNames) == 0 {
 		return nil, nil, ErrTellNobodyElse

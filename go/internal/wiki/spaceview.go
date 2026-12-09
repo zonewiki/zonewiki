@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
@@ -146,7 +147,7 @@ func listedOwners(s *Settings, sp Space) []string {
 			admins = true
 		case strings.HasPrefix(e.Who, "@"):
 			group = true
-		case !AccountGone(s, e.Who):
+		case !access.AccountGone(s, e.Who):
 			users = append(users, e.Who)
 		}
 	}
@@ -164,7 +165,7 @@ func listedOwners(s *Settings, sp Space) []string {
 // spaceShown: the space name (main: the main space), as shown to user,
 // with pages its count of pages (spacePages) and named the names an entry
 // may name (entryNames), both worked out once for all the rows.
-func (wk *Wiki) spaceShown(user Asker, name string, pages map[string]int, named map[string]bool) (SpaceShown, bool) {
+func (wk *Wiki) spaceShown(user access.Asker, name string, pages map[string]int, named map[string]bool) (SpaceShown, bool) {
 	sp, ok := wk.spaceOf(name)
 	p, placed := managedPlace(name)
 	if !ok || !placed {
@@ -237,7 +238,7 @@ func (wk *Wiki) SpacesStartLines() []string {
 	if _, ok := wk.MainSpace(); !ok {
 		lines = append(lines, fmt.Sprintf("%s isn't there: the main space, everything outside the spaces' folders, is no one's, and no one "+
 			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", people.SpaceFileName(place.MainSpaceFile),
-			strings.Join(EntryWords(people.MainFirstList()), ", ")))
+			strings.Join(access.EntryWords(people.MainFirstList()), ", ")))
 	}
 	noSpace := wk.FoldersNoSpace()
 	if len(noSpace) > 0 {
@@ -276,7 +277,7 @@ const spaceChangesShown = 20
 
 // SpaceChanges: the latest changes to the space name's member list and
 // title, as SpacesChanges lists them.
-func (wk *Wiki) SpaceChanges(user Asker, name string) []SpaceChange {
+func (wk *Wiki) SpaceChanges(user access.Asker, name string) []SpaceChange {
 	return wk.SpacesChanges(user, name)[name]
 }
 
@@ -288,7 +289,7 @@ func (wk *Wiki) SpaceChanges(user Asker, name string) []SpaceChange {
 // nor for an ended space, which is no one's, and a line of such a space is
 // passed over. A log that can't be read lists none: the list itself is
 // what holds.
-func (wk *Wiki) SpacesChanges(user Asker, names ...string) map[string][]SpaceChange {
+func (wk *Wiki) SpacesChanges(user access.Asker, names ...string) map[string][]SpaceChange {
 	out := map[string][]SpaceChange{}
 	for _, name := range names {
 		p, ok := managedPlace(name)

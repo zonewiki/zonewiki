@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -242,9 +243,9 @@ func TestEveryoneIsNoGroupsName(t *testing.T) {
 			t.Errorf("%s: %v", how, err)
 		}
 	}
-	_, err := wiki.OneGroupName("everyone")
+	_, err := access.OneGroupName("everyone")
 	cantBe("OneGroupName", err)
-	_, err = wiki.GroupsNamed("dev, everyone", []string{"dev", "everyone"})
+	_, err = access.GroupsNamed("dev, everyone", []string{"dev", "everyone"})
 	cantBe("GroupsNamed", err)
 	user := func(name, more string) string {
 		return "[user " + name + "]\npassword = " + people.HashPassword("p") + "\n" + more
@@ -267,9 +268,9 @@ func TestEveryoneIsNoGroupsName(t *testing.T) {
 	// The doors that make a group or rename one.
 	wk, path := wikitest.ConfigWiki(t, user("alice", "groups = dev\nrole = admin\n"))
 	before := wikitest.FileText(t, path)
-	_, err = wk.MakeGroupOp(wiki.AsUser("alice"), "Everyone", "")
+	_, err = wk.MakeGroupOp(access.AsUser("alice"), "Everyone", "")
 	cantBe("MakeGroupOp", err)
-	_, err = wk.RenameGroupOp(wiki.AsUser("alice"), "dev", "@everyone")
+	_, err = wk.RenameGroupOp(access.AsUser("alice"), "dev", "@everyone")
 	cantBe("RenameGroupOp", err)
 	if wikitest.FileText(t, path) != before {
 		t.Errorf("a refused name changed the settings:\n%s", wikitest.FileText(t, path))

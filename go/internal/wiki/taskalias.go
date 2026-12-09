@@ -5,6 +5,7 @@ package wiki
 
 import (
 	"maps"
+	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -32,8 +33,8 @@ type (
 // assignee, whatever its file says. Its JSON is MarshalJSON's
 // (json.Marshaler).
 type APITask struct {
-	*Task       // the task as its file has it
-	Wk    *Wiki // the wiki it is of, whose settings and looks its JSON depends on
+	*access.Task       // the task as its file has it
+	Wk           *Wiki // the wiki it is of, whose settings and looks its JSON depends on
 }
 
 func (a APITask) MarshalJSON() ([]byte, error) {
@@ -72,7 +73,7 @@ func (a APITask) MarshalJSON() ([]byte, error) {
 }
 
 // APITasks: tasks as the API answers them.
-func (wk *Wiki) APITasks(tasks []*Task) []APITask {
+func (wk *Wiki) APITasks(tasks []*access.Task) []APITask {
 	out := make([]APITask, len(tasks))
 	for i, t := range tasks {
 		out[i] = APITask{t, wk}

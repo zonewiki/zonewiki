@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
@@ -62,10 +63,10 @@ func membersMark(sp Space) string {
 // (who sees every space under Other spaces), and it is a made space marked
 // listed, not ended, whose file reads, that user isn't in. Its file and
 // place.
-func (wk *Wiki) listedTo(s *Settings, user Asker, name string) (Space, Place, bool) {
+func (wk *Wiki) listedTo(s *Settings, user access.Asker, name string) (Space, Place, bool) {
 	k := s.Spaces().Space(name)
 	p, placed := managedPlace(name)
-	if k == nil || !placed || !s.ListedSpaces || AccountGone(s, user.Name) || s.IsAdmin(user.Name) {
+	if k == nil || !placed || !s.ListedSpaces || access.AccountGone(s, user.Name) || s.IsAdmin(user.Name) {
 		return Space{}, Place{}, false
 	}
 	user.Under = s
@@ -74,7 +75,7 @@ func (wk *Wiki) listedTo(s *Settings, user Asker, name string) (Space, Place, bo
 }
 
 // listedToBoth: listedTo under the settings in effect and the newest.
-func (wk *Wiki) listedToBoth(user Asker, name string) bool {
+func (wk *Wiki) listedToBoth(user access.Asker, name string) bool {
 	now, latest := wk.Settings(), wk.LatestSettings()
 	if now == nil || latest == nil {
 		return false
@@ -135,7 +136,7 @@ func (wk *Wiki) asksToday(s *Settings, asker string) int {
 // stands (askStands), user asked askDayMost spaces today, or the owner's
 // watch file can't be read, which changeWatches never writes over. To anyone else
 // ErrNotFound, as for a space that isn't there.
-func (wk *Wiki) AskToJoin(user Asker, name string) error {
+func (wk *Wiki) AskToJoin(user access.Asker, name string) error {
 	if !wk.listedToBoth(user, name) {
 		return refusal.ErrNotFound
 	}
@@ -199,7 +200,7 @@ func (a ShownAsk) Ago() string { return a.wk.RelativeTime(a.At) }
 // space ended or no longer listed, nor an asker removed or in it since, and
 // nothing for an owner who was demoted since, whose file keeps the entry
 // until its day is out.
-func (wk *Wiki) AsksFor(user Asker) []ShownAsk {
+func (wk *Wiki) AsksFor(user access.Asker) []ShownAsk {
 	if user.Name == "" || user.Name == store.Visitor {
 		return nil
 	}
@@ -228,7 +229,7 @@ func (wk *Wiki) ownsListed(owner, name, asker string) bool {
 		if s == nil {
 			return false
 		}
-		_, p, ok := wk.listedTo(s, AsUser(asker), name)
+		_, p, ok := wk.listedTo(s, access.AsUser(asker), name)
 		if !ok || !slices.Contains(wk.PlacePeople(s, p).Owners(), owner) {
 			return false
 		}

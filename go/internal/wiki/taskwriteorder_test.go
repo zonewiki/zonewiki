@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -22,7 +23,7 @@ func TestClosingATaskWhoseClosedFileFailsKeepsIt(t *testing.T) {
 	}
 	data := JSONObj{}
 	data.Set("completed", true)
-	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err == nil {
+	if _, err := wk.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err == nil {
 		t.Fatal("closed")
 	}
 	if inNoFile(wk, task.ID) {
@@ -38,7 +39,7 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 	t.Parallel()
 	wk := taskMoveWiki(t)
 	garden := taskmodel.SpaceOwner("garden")
-	if _, err := wk.CreateListOp(AsUser("alice"), "rows", false, false, "garden", ""); err != nil {
+	if _, err := wk.CreateListOp(access.AsUser("alice"), "rows", false, false, "garden", ""); err != nil {
 		t.Fatal(err)
 	}
 	a := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
@@ -60,7 +61,7 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.TaskFiles.Lock()
-	active, closed, err := wk.TaskFiles.ReadForWriteLocked(AsUser("alice"))
+	active, closed, err := wk.TaskFiles.ReadForWriteLocked(access.AsUser("alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +73,7 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 			x.Owner, x.List = taskmodel.SharedOwner, "board"
 		}
 	}
-	err = wk.TaskFiles.WriteBothLocked(AsUser("alice"), active, closed, "Swap")
+	err = wk.TaskFiles.WriteBothLocked(access.AsUser("alice"), active, closed, "Swap")
 	wk.TaskFiles.Unlock()
 	if err == nil {
 		t.Fatal("the write went through")
@@ -109,15 +110,15 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 			was = shut.Clone()
 			was.ClosedAt = ""
 			wk.LogEvent(was, "alice", "reopened", "", "")
-			if err := taskfiles.Write(open, []*Task{was}); err != nil {
+			if err := taskfiles.Write(open, []*access.Task{was}); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if err := taskfiles.Write(closed, []*Task{shut}); err != nil {
+		if err := taskfiles.Write(closed, []*access.Task{shut}); err != nil {
 			t.Fatal(err)
 		}
 		n, openShown := 0, false
-		for _, x := range wk.TaskFiles.All(AsUser("alice")) {
+		for _, x := range wk.TaskFiles.All(access.AsUser("alice")) {
 			if x.ID == task.ID {
 				n++
 				openShown = x.IsOpen()
@@ -127,7 +128,7 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 			t.Errorf("closed newer %v: shown %d times, open %v", closedNewer, n, openShown)
 		}
 		inOpen := false
-		for _, x := range wk.TaskFiles.Open(AsUser("alice")) {
+		for _, x := range wk.TaskFiles.Open(access.AsUser("alice")) {
 			inOpen = inOpen || x.ID == task.ID
 		}
 		if inOpen == closedNewer {
@@ -135,7 +136,7 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 		}
 		data := JSONObj{}
 		data.Set("title", "Sow beans")
-		if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err != nil {
+		if _, err := wk.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
 			t.Fatal(err)
 		}
 		a, _ := taskfiles.ReadStrict(open)
@@ -171,7 +172,7 @@ func TestAMoveThatFailsLeavesTheTask(t *testing.T) {
 
 // blockList: something in the way of the list's folder of owner, so the
 // write of its file fails.
-func blockList(t *testing.T, wk *Wiki, owner Owner, list string) {
+func blockList(t *testing.T, wk *Wiki, owner access.Owner, list string) {
 	t.Helper()
 	dir := filepath.Dir(wk.TaskFiles.PathIn(owner, list, "tasks.json"))
 	if err := os.RemoveAll(dir); err != nil {
@@ -205,8 +206,8 @@ func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 			return moveTask(wk, "alice", id, "garden/beds", confirmOf(t, moveTask(wk, "alice", id, "garden/beds", ""), "garden/beds"))
 		}},
 		{"a list moved whole", false, func(t *testing.T, wk *Wiki, id string) error {
-			_, err := wk.SetListPlaceOp(AsUser("alice"), "board", "garden", "", "")
-			_, err = wk.SetListPlaceOp(AsUser("alice"), "board", "garden", askDigest(t, err), "")
+			_, err := wk.SetListPlaceOp(access.AsUser("alice"), "board", "garden", "", "")
+			_, err = wk.SetListPlaceOp(access.AsUser("alice"), "board", "garden", askDigest(t, err), "")
 			return err
 		}},
 	} {
@@ -218,7 +219,7 @@ func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 			if c.closed {
 				data := JSONObj{}
 				data.Set("completed", true)
-				if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err != nil {
+				if _, err := wk.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -259,7 +260,7 @@ func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
 		task := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 		data := JSONObj{}
 		data.Set("completed", true)
-		if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err != nil {
+		if _, err := wk.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
 			t.Fatal(err)
 		}
 		closed := wk.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json")
@@ -284,14 +285,14 @@ func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
 	})
 	t.Run("two tasks swap spaces", func(t *testing.T) {
 		wk := taskMoveWiki(t)
-		if _, err := wk.CreateListOp(AsUser("alice"), "rows", false, false, "garden", ""); err != nil {
+		if _, err := wk.CreateListOp(access.AsUser("alice"), "rows", false, false, "garden", ""); err != nil {
 			t.Fatal(err)
 		}
 		a := newTestTask(t, wk, "alice", "Sow", false, "list", "board")
 		b := newTestTask(t, wk, "alice", "Reap", false, "list", "garden/beds")
 		blockList(t, wk, garden, "rows")
 		wk.TaskFiles.Lock()
-		active, closed, err := wk.TaskFiles.ReadForWriteLocked(AsUser("alice"))
+		active, closed, err := wk.TaskFiles.ReadForWriteLocked(access.AsUser("alice"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -303,12 +304,12 @@ func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
 				x.Owner, x.List = taskmodel.SharedOwner, "board"
 			}
 		}
-		err = wk.TaskFiles.WriteBothLocked(AsUser("alice"), active, closed, "Swap")
+		err = wk.TaskFiles.WriteBothLocked(access.AsUser("alice"), active, closed, "Swap")
 		wk.TaskFiles.Unlock()
 		if err == nil {
 			t.Fatal("the write went through")
 		}
-		for _, x := range []*Task{a, b} {
+		for _, x := range []*access.Task{a, b} {
 			if inNoFile(wk, x.ID) {
 				t.Errorf("%s is in no space's files", x.Title)
 			}

@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
@@ -248,7 +249,7 @@ func (d digest) worthSending() bool {
 // since since. Everything is asked as that user: the tasks they see, the
 // pages they watch and see.
 func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
-	user := AsUser(name)
+	user := access.AsUser(name)
 	d := digest{user: name, since: since}
 	day, sinceMinute := tasksyntax.IsoDay(t), since.Format("2006-01-02T15:04")
 	// A viewer's is of the pages they watch alone: nothing is given to
@@ -300,13 +301,13 @@ func (wk *Wiki) digestFor(name string, since, t time.Time) digest {
 	sort.Slice(d.Pages, func(i, j int) bool { return d.Pages[i].Slug < d.Pages[j].Slug })
 	// What is due, of My tasks: the earliest first.
 	mine := wk.MineFilter(user, wk.TaskLists(user))
-	var due []*Task
+	var due []*access.Task
 	for _, task := range open {
 		if tasks && task.DueDate != "" && task.DueDate <= day && mine(task) {
 			due = append(due, task)
 		}
 	}
-	slices.SortStableFunc(due, func(a, b *Task) int { return strings.Compare(a.DueDate, b.DueDate) })
+	slices.SortStableFunc(due, func(a, b *access.Task) int { return strings.Compare(a.DueDate, b.DueDate) })
 	for _, task := range due {
 		if tasklogic.TaskOverdue(task, day) {
 			d.Overdue = append(d.Overdue, digestTask{task.ID, store.OneLine(task.Title), "due " + task.DueDate})

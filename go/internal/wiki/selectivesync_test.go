@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -98,7 +99,7 @@ func TestAPageAndATaskAreWrittenWithoutASync(t *testing.T) {
 	teamList(t, wk, "alice")
 	newTestTask(t, wk, "alice", "First", false)
 	synced := selectiveSyncs(t, nil)
-	if err := wk.CreatePageOp(AsUser("alice"), "plan", "# Plan\n", ""); err != nil {
+	if err := wk.CreatePageOp(access.AsUser("alice"), "plan", "# Plan\n", ""); err != nil {
 		t.Fatal(err)
 	}
 	newTestTask(t, wk, "alice", "Errand", false)
@@ -130,8 +131,8 @@ func TestTheMoveIntoSpacesIsOnDiskBeforeItsJournalGoes(t *testing.T) {
 	if !slices.Contains(synced(), "") || !journalAtSync || pagefiles.Exists(journal) {
 		t.Errorf("every file synced %v, the journal there then %v, there after %v", slices.Contains(synced(), ""), journalAtSync, pagefiles.Exists(journal))
 	}
-	if _, known := wk.MixedPast(); !known || !durablyWritten(synced(), wk.StatePath(mixedPastFile)) {
-		t.Errorf("the past of the tasks' files known %v, written durably %v", known, durablyWritten(synced(), wk.StatePath(mixedPastFile)))
+	if _, known := wk.MixedPast(); !known || !durablyWritten(synced(), wk.StatePath(access.MixedPastFile)) {
+		t.Errorf("the past of the tasks' files known %v, written durably %v", known, durablyWritten(synced(), wk.StatePath(access.MixedPastFile)))
 	}
 }
 
@@ -147,7 +148,7 @@ func TestAnEmptyWatchFileIsWrittenOver(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil || os.WriteFile(path, []byte(text), 0o600) != nil {
 			t.Fatal(err)
 		}
-		wk.SetWatch(AsUser("alice"), "roadmap", true)
+		wk.SetWatch(access.AsUser("alice"), "roadmap", true)
 		_, watched := wk.WatchesOf("alice").Watch["roadmap"]
 		b, _ := os.ReadFile(path)
 		if written := strings.Contains(string(b), "roadmap"); watched != (text == "") || written != (text == "") {

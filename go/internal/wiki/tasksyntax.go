@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -17,10 +18,10 @@ import (
 // that the list moved to since, or one they only read now). The name
 // stays on the task: back among who writes there, it is theirs as before;
 // until then it counts as no one's.
-func (wk *Wiki) AssigneeGone(t *Task) bool { return wk.assigneeGoneIn(wk.Settings(), t) }
+func (wk *Wiki) AssigneeGone(t *access.Task) bool { return wk.assigneeGoneIn(wk.Settings(), t) }
 
 // assigneeGoneIn: AssigneeGone under the settings s.
-func (wk *Wiki) assigneeGoneIn(s *Settings, t *Task) bool {
+func (wk *Wiki) assigneeGoneIn(s *Settings, t *access.Task) bool {
 	return t.Assignee != "" && (!s.Assignable(t.Assignee) || !wk.WritesIn(s, wk.OwnerPlace(t.Owner), t.Assignee))
 }
 
@@ -29,7 +30,7 @@ func (wk *Wiki) assigneeGoneIn(s *Settings, t *Task) bool {
 // tasks (TasksCore.assigneeIs). A private task has no assignee and is its
 // user's own, in their personal space or a private space of theirs (its
 // place is theirs: Own): it is "me" to them, and not "none".
-func (wk *Wiki) assigneeIs(t *Task, word string, user Asker) bool {
+func (wk *Wiki) assigneeIs(t *access.Task, word string, user access.Asker) bool {
 	switch word {
 	case "none":
 		return !t.Private() && (t.Assignee == "" || wk.AssigneeGone(t))
@@ -42,7 +43,7 @@ func (wk *Wiki) assigneeIs(t *Task, word string, user Asker) bool {
 // AssigneeParamMatches: a task passes an embed's assignee= for user, read
 // as tag= is (TagParamMatches): `a|b` either's, else each word must hold,
 // `-a` not theirs. Without users every task passes.
-func (wk *Wiki) AssigneeParamMatches(t *Task, raw string, user Asker) bool {
+func (wk *Wiki) AssigneeParamMatches(t *access.Task, raw string, user access.Asker) bool {
 	raw = strings.ToLower(strings.TrimSpace(raw))
 	if raw == "" || wk.Settings().Users == nil {
 		return true
@@ -135,7 +136,7 @@ type taskFilter struct {
 // one that names no list matches nothing; list:inbox the tasks in no list), !high and !low,
 // is:updated, is:following, with users @name and from:name (and their -),
 // the rest text.
-func (wk *Wiki) ParseTaskFilter(q string, home Owner) taskFilter {
+func (wk *Wiki) ParseTaskFilter(q string, home access.Owner) taskFilter {
 	users := wk.Settings().Users != nil
 	var f taskFilter
 	var text []string
@@ -216,7 +217,7 @@ func (wk *Wiki) ParseTaskFilter(q string, home Owner) taskFilter {
 
 // Matches: the task passes the filter, for user (TasksCore.matchesFilter).
 // t is only read.
-func (f taskFilter) Matches(wk *Wiki, t *Task, user Asker) bool {
+func (f taskFilter) Matches(wk *Wiki, t *access.Task, user access.Asker) bool {
 	if f.importance != "" && t.Importance != f.importance {
 		return false
 	}

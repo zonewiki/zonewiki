@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -264,7 +265,7 @@ func (wk *Wiki) PlaceOfDoc(d *SearchDoc) DocPlace {
 // tasks, with the pages that say tasks' titles, who sees tasks there
 // (SeesTasksAt: no visitor) and finds what is there: a page of the wiki's
 // guide that names a task is no more found than one that doesn't.
-func (p DocPlace) SeenBy(wk *Wiki, user Asker) bool {
+func (p DocPlace) SeenBy(wk *Wiki, user access.Asker) bool {
 	return wk.Finds(p.Place, user) && (!p.Tasks || wk.SeesTasksAt(user, p.Place))
 }
 

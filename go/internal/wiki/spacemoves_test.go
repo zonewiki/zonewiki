@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
@@ -27,7 +28,7 @@ func taskMoveWiki(t *testing.T) *Wiki {
 	writeSpace(t, wk, "yard", "members = alice:writes, carol:writes\n")
 	writeSpace(t, wk, "wide", "members = everyone:writes\n")
 	for _, l := range []struct{ name, space string }{{"board", ""}, {"later", ""}, {"devboard", "dev"}, {"beds", "garden"}, {"plots", "yard"}, {"all", "wide"}} {
-		if _, err := wk.CreateListOp(AsUser("alice"), l.name, false, false, l.space, ""); err != nil {
+		if _, err := wk.CreateListOp(access.AsUser("alice"), l.name, false, false, l.space, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -43,7 +44,7 @@ func moveTask(wk *Wiki, user, id, to, confirm string) error {
 	if confirm != "" {
 		data.Set("confirm", confirm)
 	}
-	_, err := wk.UpdateTask(AsUser(user), id, data, "")
+	_, err := wk.UpdateTask(access.AsUser(user), id, data, "")
 	return err
 }
 
@@ -125,7 +126,7 @@ func TestAMoveBetweenSpacesChangesNoComments(t *testing.T) {
 	t.Parallel()
 	wk := taskMoveWiki(t)
 	task := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
-	if _, err := wk.AddComment(AsUser("alice"), task.ID, "Soak them first", "Comment"); err != nil {
+	if _, err := wk.AddComment(access.AsUser("alice"), task.ID, "Soak them first", "Comment"); err != nil {
 		t.Fatal(err)
 	}
 	yes := confirmOf(t, moveTask(wk, "alice", task.ID, "board", ""), "board")
@@ -133,7 +134,7 @@ func TestAMoveBetweenSpacesChangesNoComments(t *testing.T) {
 	data.Set("list", "board")
 	data.Set("confirm", yes)
 	data.Set("comments", []any{})
-	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); !refusedWith(err, refusal.RefusedInvalid) {
+	if _, err := wk.UpdateTask(access.AsUser("alice"), task.ID, data, ""); !refusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("moved and its comments changed in one write: %v", err)
 	}
 	if got := openByID(wk, "alice")[task.ID]; got.List != "beds" || len(got.Comments) != 1 {
@@ -178,17 +179,17 @@ func TestAMoveIntoASpaceNotGivenOrEndedIsToNoList(t *testing.T) {
 	t.Parallel()
 	wk := taskMoveWiki(t)
 	writeSpace(t, wk, "shed", "members = alice:writes, bob:writes\n")
-	if _, err := wk.CreateListOp(AsUser("alice"), "tools", false, false, "shed", ""); err != nil {
+	if _, err := wk.CreateListOp(access.AsUser("alice"), "tools", false, false, "shed", ""); err != nil {
 		t.Fatal(err)
 	}
 	writeSpace(t, wk, "shed", "members = alice:writes, bob:writes\nended = yes\n")
 	task := newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
-	limited := AsUser("alice").WithSpaces([]string{"main", "garden"})
+	limited := access.AsUser("alice").WithSpaces([]string{"main", "garden"})
 	var said []string
 	for _, c := range []struct {
-		who Asker
+		who access.Asker
 		to  string
-	}{{limited, "yard/plots"}, {AsUser("alice"), "shed/tools"}, {AsUser("alice"), "nowhere/plots"}} {
+	}{{limited, "yard/plots"}, {access.AsUser("alice"), "shed/tools"}, {access.AsUser("alice"), "nowhere/plots"}} {
 		for _, confirm := range []string{"", c.to + "#000000000000"} {
 			data := JSONObj{}
 			data.Set("list", c.to)
@@ -242,41 +243,41 @@ func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 	t.Parallel()
 	wk := taskMoveWiki(t)
 	newTestTask(t, wk, "alice", "Sow", false, "list", "garden/beds")
-	_, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", "", "")
+	_, err := wk.SetListPlaceOp(access.AsUser("alice"), "garden/beds", "", "", "")
 	if want := "the list “beds” will be seen by everyone and admins (the main space). Now alice and bob see it. New to it: carol and vera."; question(err) != want {
 		t.Errorf("the list's move asks %q", question(err))
 	}
 	yes := askDigest(t, err)
 	newTestTask(t, wk, "bob", "Reap", false, "list", "garden/beds")
-	if _, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", yes, ""); question(err) == "" {
+	if _, err := wk.SetListPlaceOp(access.AsUser("alice"), "garden/beds", "", yes, ""); question(err) == "" {
 		t.Errorf("a yes from before a task came moved the list: %v", err)
 	}
-	_, err = wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", "", "")
-	if ref, err := wk.SetListPlaceOp(AsUser("alice"), "garden/beds", "", askDigest(t, err), ""); err != nil || ref != "beds" {
+	_, err = wk.SetListPlaceOp(access.AsUser("alice"), "garden/beds", "", "", "")
+	if ref, err := wk.SetListPlaceOp(access.AsUser("alice"), "garden/beds", "", askDigest(t, err), ""); err != nil || ref != "beds" {
 		t.Fatalf("moved: %q, %v", ref, err)
 	}
-	if got := len(wk.TaskFiles.Open(AsUser("carol"))); got != 2 {
+	if got := len(wk.TaskFiles.Open(access.AsUser("carol"))); got != 2 {
 		t.Errorf("carol sees %d tasks", got)
 	}
 
 	mustList(t, wk, "alice", "mine", true)
 	newTestTask(t, wk, "alice", "Mine", false, "list", "private/mine")
-	_, err = wk.ShareListOp(AsUser("alice"), "private/mine", "yard", "", "")
+	_, err = wk.ShareListOp(access.AsUser("alice"), "private/mine", "yard", "", "")
 	if want := "the list “mine” will be seen by alice and carol (yard). Now alice sees it. New to it: carol."; question(err) != want {
 		t.Errorf("Make shared… asks %q", question(err))
 	}
-	if _, err := wk.ShareListOp(AsUser("alice"), "private/mine", "yard", askDigest(t, err), ""); err != nil {
+	if _, err := wk.ShareListOp(access.AsUser("alice"), "private/mine", "yard", askDigest(t, err), ""); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = wk.DeleteListOp(AsUser("alice"), "yard/mine", "board", false, "", "")
+	_, err = wk.DeleteListOp(access.AsUser("alice"), "yard/mine", "board", false, "", "")
 	if want := "every task of “mine” will be seen by everyone and admins (the main space). Now alice and carol see it. New to it: bob and vera."; question(err) != want {
 		t.Errorf("Delete… into the main space asks %q", question(err))
 	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "yard/mine", "board", false, askDigest(t, err), ""); err != nil {
+	if _, err := wk.DeleteListOp(access.AsUser("alice"), "yard/mine", "board", false, askDigest(t, err), ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.DeleteListOp(AsUser("alice"), "later", "board", false, "", ""); err != nil {
+	if _, err := wk.DeleteListOp(access.AsUser("alice"), "later", "board", false, "", ""); err != nil {
 		t.Errorf("Delete… within the main space: %v", err)
 	}
 }
@@ -287,8 +288,8 @@ func TestAListGoesOnlyWhereItsMoverWrites(t *testing.T) {
 	t.Parallel()
 	wk := taskMoveWiki(t)
 	writeSpace(t, wk, "garden", "members = alice:owns, bob:owns\n")
-	_, read := wk.SetListPlaceOp(AsUser("bob"), "garden/beds", "yard", "", "")
-	_, out := wk.SetListPlaceOp(AsUser("bob"), "garden/beds", "nowhere", "", "")
+	_, read := wk.SetListPlaceOp(access.AsUser("bob"), "garden/beds", "yard", "", "")
+	_, out := wk.SetListPlaceOp(access.AsUser("bob"), "garden/beds", "nowhere", "", "")
 	rr, ok1 := refusal.RefusalOf(read)
 	ro, ok2 := refusal.RefusalOf(out)
 	if !ok1 || !ok2 || strings.Replace(rr.Text(), "yard", "X", 1) != strings.Replace(ro.Text(), "nowhere", "X", 1) || rr.Kind != ro.Kind {
@@ -301,7 +302,7 @@ func TestAListGoesOnlyWhereItsMoverWrites(t *testing.T) {
 func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	t.Parallel()
 	wk := importOpWiki(t)
-	if _, err := wk.CreateListOp(AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
+	if _, err := wk.CreateListOp(access.AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	mustList(t, wk, "alice", "board", false)
@@ -311,13 +312,13 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	offered := func(sha string) bool {
-		entries := must(wk.WikiChanges(AsUser("alice"), ChangesOf{}, 50))
-		return wk.UndoOffers(AsUser("alice"), entries, wk.TasksOfChanges(AsUser("alice"), entries, false))[sha].Undo != ""
+		entries := must(wk.WikiChanges(access.AsUser("alice"), ChangesOf{}, 50))
+		return wk.UndoOffers(access.AsUser("alice"), entries, wk.TasksOfChanges(access.AsUser("alice"), entries, false))[sha].Undo != ""
 	}
 	if offered(headSHA(t, wk)) {
 		t.Error("Changes offers to undo the move, which is refused")
 	}
-	if _, err := wk.UndoChangesOp(AsUser("alice"), []string{headSHA(t, wk)}, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
+	if _, err := wk.UndoChangesOp(access.AsUser("alice"), []string{headSHA(t, wk)}, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
 		t.Errorf("the move undone: %v", err)
 	}
 	if got := openByID(wk, "alice")[task.ID]; got.List != "devboard" {
@@ -327,7 +328,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	// with the edit, would take the task out of the main space again.
 	data := JSONObj{}
 	data.Set("title", "Sow in dev")
-	if _, err := wk.UpdateTask(AsUser("alice"), task.ID, data, ""); err != nil {
+	if _, err := wk.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
 		t.Fatal(err)
 	}
 	edit := headSHA(t, wk)
@@ -338,7 +339,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 		t.Error("Changes offers to undo the move back, which is refused")
 	}
 	for _, shas := range [][]string{{headSHA(t, wk)}, {edit, headSHA(t, wk)}} {
-		if _, err := wk.UndoChangesOp(AsUser("alice"), shas, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
+		if _, err := wk.UndoChangesOp(access.AsUser("alice"), shas, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
 			t.Errorf("%d undone: %v", len(shas), err)
 		}
 		if got := openByID(wk, "alice")[task.ID]; got.List != "board" || got.Title != "Sow in dev" {
@@ -360,7 +361,7 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	subject := func() string { return strings.TrimSpace(wk.RunGit("log", "-1", "--format=%s").Stdout) }
-	moved := func(task *Task) int {
+	moved := func(task *access.Task) int {
 		n := 0
 		for _, e := range task.History {
 			if e.Event == "moved" {
@@ -374,7 +375,7 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	data.Set("list", "garden/beds")
 	data.Set("completed", true)
 	data.Set("confirm", confirmOf(t, moveTask(wk, "alice", task.ID, "garden/beds", ""), "garden/beds"))
-	done, err := wk.UpdateTask(AsUser("alice"), task.ID, data, "")
+	done, err := wk.UpdateTask(access.AsUser("alice"), task.ID, data, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +410,7 @@ func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
 			if err := os.WriteFile(path, []byte(left), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := wk.RenameListOp(AsUser("alice"), "board", "rows", ""); err != nil {
+			if _, err := wk.RenameListOp(access.AsUser("alice"), "board", "rows", ""); err != nil {
 				t.Errorf("the rename: %v", err)
 			}
 			task := newTestTask(t, wk, "alice", "Sow", false, "list", "rows")
@@ -417,13 +418,13 @@ func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
 				t.Errorf("the task's move: %v", err)
 			}
 			newTestTask(t, wk, "alice", "Reap", false, "list", "later")
-			_, err := wk.DeleteListOp(AsUser("alice"), "later", "garden/beds", false, "", "")
-			if _, err = wk.DeleteListOp(AsUser("alice"), "later", "garden/beds", false, askDigest(t, err), ""); err != nil {
+			_, err := wk.DeleteListOp(access.AsUser("alice"), "later", "garden/beds", false, "", "")
+			if _, err = wk.DeleteListOp(access.AsUser("alice"), "later", "garden/beds", false, askDigest(t, err), ""); err != nil {
 				t.Errorf("the delete into garden: %v", err)
 			}
 			newTestTask(t, wk, "alice", "Weed", false, "list", "rows")
-			_, err = wk.SetListPlaceOp(AsUser("alice"), "rows", "yard", "", "")
-			if _, err = wk.SetListPlaceOp(AsUser("alice"), "rows", "yard", askDigest(t, err), ""); err != nil {
+			_, err = wk.SetListPlaceOp(access.AsUser("alice"), "rows", "yard", "", "")
+			if _, err = wk.SetListPlaceOp(access.AsUser("alice"), "rows", "yard", askDigest(t, err), ""); err != nil {
 				t.Errorf("the list's move: %v", err)
 			}
 			if raw, _ := os.ReadFile(path); string(raw) != left {

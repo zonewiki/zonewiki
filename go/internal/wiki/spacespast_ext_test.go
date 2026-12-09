@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -26,7 +27,7 @@ func write(t *testing.T, wk *wiki.Wiki, rel, text string) string {
 // them.
 func sharingChanges(wk *wiki.Wiki) string {
 	var msgs []string
-	for _, e := range wikitest.Must(wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{Sharing: true}, 100)) {
+	for _, e := range wikitest.Must(wk.WikiChanges(access.AsUser("alice"), wiki.ChangesOf{Sharing: true}, 100)) {
 		msgs = append(msgs, e.Msg)
 	}
 	return strings.Join(msgs, "|")
@@ -51,14 +52,14 @@ func TestSharingModeJudgesThePastAsWhatItBecame(t *testing.T) {
 
 	wk = wikitest.OldLayout(t)
 	wk.Settings().NoshareFolder = []string{"spaces/"}
-	rq := &wiki.Req{User: wiki.AsUser("alice"), Sharing: true}
+	rq := &wiki.Req{User: access.AsUser("alice"), Sharing: true}
 	if shown, past := wk.SeesPast(rq, "private/alice/old"); shown {
 		t.Errorf("private/alice/old shown in sharing mode (past %v)", past)
 	}
 	if all := sharingChanges(wk); strings.Contains(all, "private/alice/old") {
 		t.Errorf("Changes in sharing mode: %q", all)
 	}
-	if shown, _ := wk.SeesPast(&wiki.Req{User: wiki.AsUser("alice")}, "private/alice/old"); !shown {
+	if shown, _ := wk.SeesPast(&wiki.Req{User: access.AsUser("alice")}, "private/alice/old"); !shown {
 		t.Error("out of sharing mode alice doesn't read her own past")
 	}
 }
@@ -88,12 +89,12 @@ func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice", "bob:kit")
 	for _, rel := range rels {
 		for _, who := range []string{"alice", "bob"} {
-			if wk.CanSeeInHistory(wiki.AsUser(who), rel) {
+			if wk.CanSeeInHistory(access.AsUser(who), rel) {
 				t.Errorf("%s reads the history at %s", who, rel)
 			}
 		}
 	}
-	if !wk.CanSeeInHistory(wiki.AsUser("bob"), "spaces/kit/w.md") || !wk.CanSeeInHistory(wiki.AsUser("bob"), "Spaces/Kit/w.md") {
+	if !wk.CanSeeInHistory(access.AsUser("bob"), "spaces/kit/w.md") || !wk.CanSeeInHistory(access.AsUser("bob"), "Spaces/Kit/w.md") {
 		t.Error("an ASCII spelling of the group's folder isn't the group's")
 	}
 }

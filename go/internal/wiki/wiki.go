@@ -385,7 +385,7 @@ func NewWiki() *Wiki {
 		WriteIndexFiles:  true,
 	}
 	wk.Store = store.New(wk.committed, wk.settingsTaken)
-	wk.Access = NewAccess(wk.Store, wk.catchUpTasks, wk.carryTaskFiles)
+	wk.Access = access.NewAccess(wk.Store, wk.catchUpTasks, wk.carryTaskFiles)
 	wk.UploadTickets.ByHash = map[string]UploadTicket{}
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
@@ -211,7 +212,7 @@ func deletionCommit(line string) (sha, parent, date string) {
 // (CanSeeInHistoryAt), as for a name that never had a page. A log of the
 // one file sees every rename away as a deletion: each is asked what it
 // renamed the file to, newest first, until one left the place.
-func (wk *Wiki) LastDeletion(user Asker, slug string) (sha, parent, date string, ok bool) {
+func (wk *Wiki) LastDeletion(user access.Asker, slug string) (sha, parent, date string, ok bool) {
 	rel := slug + ".md"
 	if !wk.Cfg.GitEnabled || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !wk.CanSeeInHistory(user, rel) {
 		return "", "", "", false
@@ -239,7 +240,7 @@ func (wk *Wiki) LastDeletion(user Asker, slug string) (sha, parent, date string,
 // the name now may still not read every version git holds there. ok
 // false when sha took no page of that name out of its place, or for a
 // version user may not read.
-func (wk *Wiki) DeletedVersion(user Asker, slug, sha string) (version, text string, ok bool) {
+func (wk *Wiki) DeletedVersion(user access.Asker, slug, sha string) (version, text string, ok bool) {
 	rel := slug + ".md"
 	if !wk.Cfg.GitEnabled || !history.ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !wk.CanSeeInHistory(user, rel) ||
 		wk.RunGit("cat-file", "-e", sha+":"+rel).Code == 0 || wk.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 ||
@@ -276,7 +277,7 @@ func (wk *Wiki) wentTo(rel, sha string) string {
 // DeletedTitle: a deleted page's title as its last version (at parent)
 // has it, read only where the history gives user that version
 // (CanSeeInHistoryAt); its name's otherwise.
-func (wk *Wiki) DeletedTitle(user Asker, parent, slug string) string {
+func (wk *Wiki) DeletedTitle(user access.Asker, parent, slug string) string {
 	if wk.CanSeeInHistoryAt(user, slug+".md", parent) {
 		if r := wk.RunGit("show", parent+":"+slug+".md"); r.Code == 0 {
 			return mdtext.PageTitle(r.Stdout, slug)
@@ -317,7 +318,7 @@ func (wk *Wiki) DeletedPagesFor(rq *Req) []DeletedPageShown {
 // place (Writes), as WriteRefused says (an ended space is restored first,
 // who reads a space alone asks its owners); "" where Restore is theirs to
 // try (its own refusals say the rest).
-func (wk *Wiki) NoRestoreWhy(user Asker, slug string) string {
+func (wk *Wiki) NoRestoreWhy(user access.Asker, slug string) string {
 	if p := wk.PlaceOf(slug); !wk.Writes(p, user) {
 		return wk.WriteRefused(user, p).String()
 	}
@@ -327,6 +328,6 @@ func (wk *Wiki) NoRestoreWhy(user Asker, slug string) string {
 // ReadsDeleted: user may read the page p of Deleted Pages in the history
 // as it was last (CanSeeInHistoryAt of its last version, whose title the
 // list shows): the list shows no other.
-func (wk *Wiki) ReadsDeleted(user Asker, p DeletedPage) bool {
+func (wk *Wiki) ReadsDeleted(user access.Asker, p DeletedPage) bool {
 	return wk.CanSeeInHistoryAt(user, p.Slug+".md", p.parent)
 }

@@ -3,6 +3,7 @@ package wiki
 import (
 	"errors"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 )
 
@@ -16,7 +17,7 @@ func yesBoundSpaces(t *testing.T, lists bool) *Wiki {
 		if !lists {
 			continue
 		}
-		if _, err := wk.CreateListOp(AsUser("alice"), "todo", false, false, name, ""); err != nil {
+		if _, err := wk.CreateListOp(access.AsUser("alice"), "todo", false, false, name, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -30,7 +31,7 @@ func TestAnEndsYesIsToItsOwnSpace(t *testing.T) {
 	t.Parallel()
 	for _, lists := range []bool{false, true} {
 		wk := yesBoundSpaces(t, lists)
-		alice := AsUser("alice")
+		alice := access.AsUser("alice")
 		wk.PagesMu.Lock()
 		yes := endSpaceYes(wk, alice, "shed", "", "", "")
 		var ask *AskError
@@ -49,7 +50,7 @@ func TestAnEndsYesIsToItsOwnSpace(t *testing.T) {
 func TestARestoresYesIsToItsOwnSpace(t *testing.T) {
 	t.Parallel()
 	wk := yesBoundSpaces(t, true)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	for _, name := range []string{"shed", "barn"} {
 		if _, err := endIt(t, wk, alice, name, "", "", ""); err != nil {
 			t.Fatal(err)
@@ -73,7 +74,7 @@ func TestAMakePrivateAgainsYesIsToItsOwnSpace(t *testing.T) {
 	wk := yesBoundSpaces(t, false)
 	writeSpace(t, wk, "~alice/shed", "title = Store\n")
 	writeSpace(t, wk, "~alice/barn", "title = Store\n")
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
 	yes := wk.MakePrivateYes(alice, "shed")
@@ -92,7 +93,7 @@ func TestAMakePrivateAgainsYesIsToItsOwnSpace(t *testing.T) {
 func TestAMemberChangesYesIsToItsOwnSpace(t *testing.T) {
 	t.Parallel()
 	wk := yesBoundSpaces(t, true)
-	alice, want := AsUser("alice"), entries(t, wk, "alice:owns, frank")
+	alice, want := access.AsUser("alice"), entries(t, wk, "alice:owns, frank")
 	yes := spaceMembersYes(wk, "shed", want)
 	var ask *AskError
 	if err := wk.SpaceMembersOp(alice, "barn", want, yes); !errors.As(err, &ask) || membersOf(t, wk, "barn") != "alice:owns" {
@@ -106,7 +107,7 @@ func TestAMemberChangesYesIsToItsOwnSpace(t *testing.T) {
 // endSpaceYes: the yes to the end of the space name as user asks for it,
 // not in sharing mode (the Digest of EndSpaceOp's question); "" where
 // the end is refused.
-func endSpaceYes(wk *Wiki, user Asker, name, pages, to, folderText string) string {
+func endSpaceYes(wk *Wiki, user access.Asker, name, pages, to, folderText string) string {
 	end, err := wk.planSpaceEnd(user, name, pages, to, folderText)
 	if err != nil {
 		return ""
@@ -116,7 +117,7 @@ func endSpaceYes(wk *Wiki, user Asker, name, pages, to, folderText string) strin
 
 // restoreSpaceYes: the yes to restoring the space name as user asks it,
 // as its file has it now; "" where it is refused.
-func restoreSpaceYes(wk *Wiki, user Asker, name string) string {
+func restoreSpaceYes(wk *Wiki, user access.Asker, name string) string {
 	ask, err := wk.restoreAsk(user, people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name))
 	if err != nil {
 		return ""

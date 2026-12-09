@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -27,8 +28,8 @@ var oldLayoutAskers = []struct {
 	name string
 	a    asker.Asker
 }{
-	{"alice", wiki.AsUser("alice")}, {"bob", wiki.AsUser("bob")}, {"carol", wiki.AsUser("carol")}, {"vera", wiki.AsUser("vera")},
-	{"visitor", wiki.AsUser(store.Visitor)},
+	{"alice", access.AsUser("alice")}, {"bob", access.AsUser("bob")}, {"carol", access.AsUser("carol")}, {"vera", access.AsUser("vera")},
+	{"visitor", access.AsUser(store.Visitor)},
 	{"alice without her private place", asker.Asker{Name: "alice", NoPrivate: true}},
 	{"alice given only artemis", asker.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"artemis", "main"}}},
 	{"alice given only dev", asker.Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"dev", "main"}}},
@@ -173,7 +174,7 @@ func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
 	// A removed user (ghost) added again reads their folder's past again, as
 	// before.
 	wk.Settings().Users["ghost"] = &wiki.User{Name: "ghost"}
-	if !wk.CanSeeInHistory(wiki.AsUser("ghost"), "private/ghost/g.md") || len(wikitest.Must(wk.PageLog(wiki.AsUser("ghost"), at("private/ghost/g.md")))) != 1 {
+	if !wk.CanSeeInHistory(access.AsUser("ghost"), "private/ghost/g.md") || len(wikitest.Must(wk.PageLog(access.AsUser("ghost"), at("private/ghost/g.md")))) != 1 {
 		t.Error("ghost, added again, doesn't read their folder's past")
 	}
 }
@@ -187,7 +188,7 @@ func TestTheHistoryBeforeSpacesIsReadAsBefore(t *testing.T) {
 func TestThePastBeforeSpacesIsReadNotWritten(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.OldLayout(t)
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
 	diary := wikitest.Must(wk.PageLog(alice, at("spaces/~/alice/diary.md")))
 	if len(diary) != 3 || diary[2].Path != "private/alice/diary.md" {
@@ -206,7 +207,7 @@ func TestThePastBeforeSpacesIsReadNotWritten(t *testing.T) {
 	if text := wikitest.FileText(t, at("spaces/~/alice/diary.md")); text != "# Diary\n\nfirst\n" {
 		t.Errorf("restored: %q", text)
 	}
-	if wikitest.Must(wk.PageLog(wiki.AsUser("bob"), at("spaces/~/alice/diary.md"))) != nil {
+	if wikitest.Must(wk.PageLog(access.AsUser("bob"), at("spaces/~/alice/diary.md"))) != nil {
 		t.Error("bob reads alice's versions")
 	}
 	old := wikitest.Must(wk.PageLog(alice, at("private/alice/old.md")))
@@ -237,7 +238,7 @@ func TestThePastBeforeSpacesIsReadNotWritten(t *testing.T) {
 func TestWhatLiesInTheOldFoldersStaysNoOnes(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.OldLayout(t)
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "Private", "Alice", "caps.md"), []byte("# Caps\n\nsecretlivewords\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -272,9 +273,9 @@ func TestWhatLiesInTheOldFoldersStaysNoOnes(t *testing.T) {
 func TestAGroupsNameGivesItNoPast(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.OldLayout(t)
-	bob := wiki.AsUser("bob")
+	bob := access.AsUser("bob")
 	for name, want := range map[string]bool{"nobody": false, "apollo": false, "dev": true, "artemis": true, "fresh": false} {
-		if got := wiki.GroupNameTaken(wk.Settings(), name); got != want {
+		if got := access.GroupNameTaken(wk.Settings(), name); got != want {
 			t.Errorf("GroupNameTaken(%s) = %v", name, got)
 		}
 	}
@@ -292,7 +293,7 @@ func TestAGroupsNameGivesItNoPast(t *testing.T) {
 			t.Errorf("bob reads %s's past by a group's name", rel)
 		}
 	}
-	if !wk.CanSeeInHistory(wiki.AsUser("alice"), "groups/dev/plan.md") {
+	if !wk.CanSeeInHistory(access.AsUser("alice"), "groups/dev/plan.md") {
 		t.Error("alice, in the space dev by its list, no longer reads its past")
 	}
 }
@@ -329,14 +330,14 @@ func TestTheHistorysPlaceIsTheLiveOneButInTheOldFolders(t *testing.T) {
 			t.Errorf("%s: the history's place isn't PlaceOf's", rel)
 		}
 		for _, name := range []string{"alice", "bob", store.Visitor} {
-			if wk.CanSeeInHistory(wiki.AsUser(name), rel) != wk.CanSeePath(wiki.AsUser(name), rel) {
+			if wk.CanSeeInHistory(access.AsUser(name), rel) != wk.CanSeePath(access.AsUser(name), rel) {
 				t.Errorf("%s, %s: the history's rule isn't CanSeePath's", name, rel)
 			}
 		}
 	}
 	plain := wikitest.New(t, nil)
 	for _, rel := range []string{"private/alice/x", "groups/dev/x", "private"} {
-		if !plain.HistoryPlaceOf(rel).Shared() || !plain.CanSeeInHistory(wiki.Asker{}, rel+".md") {
+		if !plain.HistoryPlaceOf(rel).Shared() || !plain.CanSeeInHistory(access.Asker{}, rel+".md") {
 			t.Errorf("without users %s isn't everyone's", rel)
 		}
 	}
@@ -357,19 +358,19 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 		do   func(t *testing.T, wk *wiki.Wiki) (sha string)
 	}{
 		{"a rename", func(t *testing.T, wk *wiki.Wiki) string {
-			if _, _, err := wk.RenamePageOp(wiki.AsUser("bob"), "notes/shared", "notes/shared2", "", ""); err != nil {
+			if _, _, err := wk.RenamePageOp(access.AsUser("bob"), "notes/shared", "notes/shared2", "", ""); err != nil {
 				t.Fatal(err)
 			}
 			return wikitest.HeadSHA(t, wk)
 		}},
 		{"a folder's move", func(t *testing.T, wk *wiki.Wiki) string {
-			if _, _, _, err := wk.MoveFolderOp(wiki.AsUser("bob"), "notes", "notes2", "", ""); err != nil {
+			if _, _, _, err := wk.MoveFolderOp(access.AsUser("bob"), "notes", "notes2", "", ""); err != nil {
 				t.Fatal(err)
 			}
 			return wikitest.HeadSHA(t, wk)
 		}},
 		{"a note appended", func(t *testing.T, wk *wiki.Wiki) string {
-			note, err := wk.CreateQuicknote(wiki.AsUser("bob"), "Idea", nil, "")
+			note, err := wk.CreateQuicknote(access.AsUser("bob"), "Idea", nil, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -380,23 +381,23 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, _, _, err := wk.AppendQuicknote(wiki.AsUser("bob"), note, "notes/shared", "Idea", ""); err != nil {
+			if _, _, _, err := wk.AppendQuicknote(access.AsUser("bob"), note, "notes/shared", "Idea", ""); err != nil {
 				t.Fatal(err)
 			}
 			return wikitest.HeadSHA(t, wk)
 		}},
 		{"a tag renamed", func(t *testing.T, wk *wiki.Wiki) string {
-			if _, err := wk.RenameTagOp(wiki.AsUser("bob"), "foo", "bar", false, ""); err != nil {
+			if _, err := wk.RenameTagOp(access.AsUser("bob"), "foo", "bar", false, ""); err != nil {
 				t.Fatal(err)
 			}
 			sha := wikitest.HeadSHA(t, wk)
-			if _, err := wk.UndoChangesOp(wiki.AsUser("bob"), []string{sha}, "", nil); err != nil {
+			if _, err := wk.UndoChangesOp(access.AsUser("bob"), []string{sha}, "", nil); err != nil {
 				t.Errorf("bob can't undo his tag's rename: %v", err)
 			}
 			return sha
 		}},
 		{"a list renamed", func(t *testing.T, wk *wiki.Wiki) string {
-			if _, err := wk.RenameListOp(wiki.AsUser("bob"), "team", "crew", ""); err != nil {
+			if _, err := wk.RenameListOp(access.AsUser("bob"), "team", "crew", ""); err != nil {
 				t.Fatal(err)
 			}
 			return wikitest.HeadSHA(t, wk)
@@ -427,7 +428,7 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 				t.Fatal(err)
 			}
 			setup := wikitest.HeadSHA(t, wk)
-			before := len(wikitest.Must(wk.PageLog(wiki.AsUser("alice"), at("Private/Alice/caps.md"))))
+			before := len(wikitest.Must(wk.PageLog(access.AsUser("alice"), at("Private/Alice/caps.md"))))
 			ghost := wikitest.FileText(t, at("spaces/~/ghost/g.md"))
 			sha := c.do(t, wk)
 			for rel, text := range left {
@@ -441,10 +442,10 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 			if len(left) > 0 {
 				t.Errorf("committed: %v", left)
 			}
-			if n := len(wikitest.Must(wk.PageLog(wiki.AsUser("alice"), at("Private/Alice/caps.md")))); n != before {
+			if n := len(wikitest.Must(wk.PageLog(access.AsUser("alice"), at("Private/Alice/caps.md")))); n != before {
 				t.Errorf("alice's old page gained %d versions", n-before)
 			}
-			for _, e := range wikitest.Must(wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{}, 5)) {
+			for _, e := range wikitest.Must(wk.WikiChanges(access.AsUser("alice"), wiki.ChangesOf{}, 5)) {
 				if e.Sha == setup {
 					break
 				}
@@ -497,7 +498,7 @@ func TestTheHistorysSpellingsAreTheNameChecks(t *testing.T) {
 	}
 	s.Users["kate"].Groups = []string{"kit"} // a new group kit: no name check keeps it
 	s.JoinGroups()
-	if wk.CanSeeInHistory(wiki.AsUser("kate"), "groups/"+kelvin+"it/x.md") || wk.CanSeeInHistory(wiki.AsUser("kate"), "Groups/KIT/x.md") {
+	if wk.CanSeeInHistory(access.AsUser("kate"), "groups/"+kelvin+"it/x.md") || wk.CanSeeInHistory(access.AsUser("kate"), "Groups/KIT/x.md") {
 		t.Error("a new group kit reads a past by its name")
 	}
 }
@@ -513,7 +514,7 @@ func TestChangesReadNoTagOfAFileLyingInTheOldFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	found := false
-	for _, e := range wikitest.Must(wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{Sharing: true}, 100)) {
+	for _, e := range wikitest.Must(wk.WikiChanges(access.AsUser("alice"), wiki.ChangesOf{Sharing: true}, 100)) {
 		found = found || e.Msg == "Create Private/Alice/caps"
 	}
 	if !found {

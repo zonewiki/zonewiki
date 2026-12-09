@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -33,12 +34,12 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if plan, err := wk.planUploads(moved); err != nil || len(plan.copies) != 1 {
 		t.Fatalf("a page moving with a live space's file: %q %v", copiesSaid(plan), err)
 	}
-	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", ""); err != nil {
+	if _, err := endIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	putTestFile(t, wk, "spaces/garden/x.md", "![a](/spaces/garden/_assets/a.png)\n")
 	for _, u := range []string{"alice", "bob"} {
-		if !wk.Sees(garden, AsUser(u)) {
+		if !wk.Sees(garden, access.AsUser(u)) {
 			t.Errorf("%s, in the ended space, doesn't read it", u)
 		}
 	}
@@ -51,7 +52,7 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if plan, err := wk.planUploads(moved); err != nil || len(plan.copies) != 0 {
 		t.Errorf("its page, moved, takes its file along: %q %v", copiesSaid(plan), err)
 	}
-	if err := wk.RestoreSpaceOp(AsUser("alice"), "garden", restoreSpaceYes(wk, AsUser("alice"), "garden")); err != nil {
+	if err := wk.RestoreSpaceOp(access.AsUser("alice"), "garden", restoreSpaceYes(wk, access.AsUser("alice"), "garden")); err != nil {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/tasksyntax"
@@ -89,7 +90,7 @@ func TestTagParamMatches(t *testing.T) {
 		{"", []string{"a"}, true}, {"a", []string{"A", "b"}, true}, {"a,b", []string{"a"}, false}, {"a,b", []string{"a", "b"}, true},
 		{"a,-b", []string{"a", "b"}, false}, {"a,-b", []string{"a"}, true}, {"a|b", []string{"b"}, true}, {"a|b", []string{"c"}, false},
 	} {
-		if got := tasksyntax.TagParamMatches(&wiki.Task{Tags: c.tags}, c.raw); got != c.want {
+		if got := tasksyntax.TagParamMatches(&access.Task{Tags: c.tags}, c.raw); got != c.want {
 			t.Errorf("tag=%q on %v: %v", c.raw, c.tags, got)
 		}
 	}

@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
@@ -36,12 +37,12 @@ import (
 // changed, so that too is asked of all the commit's files, also of those
 // a filter's paths leave out. An error where git couldn't give the log
 // (GitLogAll).
-func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) ([]LogEntry, error) {
+func (wk *Wiki) WikiChanges(user access.Asker, of ChangesOf, limit int) ([]LogEntry, error) {
 	return wk.changesSeen(wk.PastSeer(user), of, limit)
 }
 
 // changesSeen: WikiChanges, of the reader of past.
-func (wk *Wiki) changesSeen(past *PastSeer, of ChangesOf, limit int) ([]LogEntry, error) {
+func (wk *Wiki) changesSeen(past *access.PastSeer, of ChangesOf, limit int) ([]LogEntry, error) {
 	user := past.Seer
 	shown := wk.changesShown(past, of)
 	see, keep := shown, changesKept(past, of, shown)
@@ -77,7 +78,7 @@ func (wk *Wiki) changesSeen(past *PastSeer, of ChangesOf, limit int) ([]LogEntry
 // changesShown: whether changesSeen shows the reader of past the file at
 // path in the commit sha, as of filters it (in sharing mode no page of a
 // page that isn't shared).
-func (wk *Wiki) changesShown(past *PastSeer, of ChangesOf) func(sha, path string) bool {
+func (wk *Wiki) changesShown(past *access.PastSeer, of ChangesOf) func(sha, path string) bool {
 	return func(sha, path string) bool {
 		if !past.At(path, sha) {
 			return false
@@ -109,7 +110,7 @@ func watchedSee(w Watched, shown func(sha, path string) bool) func(sha, path str
 
 // changesSplits: each listed commit's files split by what the reader of
 // past sees, and the commits whose renames are asked (history.AsksRenames).
-func changesSplits(past *PastSeer, entries []LogEntry, watched bool) ([]history.CommitSplit, []string) {
+func changesSplits(past *access.PastSeer, entries []LogEntry, watched bool) ([]history.CommitSplit, []string) {
 	splits := make([]history.CommitSplit, len(entries))
 	var asks []string
 	for i, e := range entries {
@@ -148,7 +149,7 @@ func allChanges(e LogEntry) []FileChange {
 
 // changeHiddenPaths: the paths of the commit e its reader doesn't see, of
 // those outside the filter's too where its message may name them.
-func changeHiddenPaths(past *PastSeer, e *LogEntry) []string {
+func changeHiddenPaths(past *access.PastSeer, e *LogEntry) []string {
 	var hidden []string
 	for _, c := range e.HiddenChanges() {
 		hidden = append(hidden, c.Path)
@@ -168,7 +169,7 @@ func changeHiddenPaths(past *PastSeer, e *LogEntry) []string {
 
 // changesKept: whether changesSeen lists a commit (GitLogAll's keep) to
 // the reader of past, of the files it sees (shown): as of filters it.
-func changesKept(past *PastSeer, of ChangesOf, shown func(sha, path string) bool) func(LogEntry) bool {
+func changesKept(past *access.PastSeer, of ChangesOf, shown func(sha, path string) bool) func(LogEntry) bool {
 	return func(e LogEntry) bool {
 		// Who made it through what and its source, as commitSaid tells
 		// them: none of a commit they don't see all of.
@@ -193,7 +194,7 @@ func changesKept(past *PastSeer, of ChangesOf, shown func(sha, path string) bool
 // commit's shape or on what it holds where they don't see, tasks' files
 // as much as pages. Every door that shows a commit's words asks it
 // (WikiChanges, PageLog).
-func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split history.CommitSplit, unlisted []string, rn *renames) string {
+func (wk *Wiki) commitSaid(user access.Asker, sha, msg string, m *CommitMark, split history.CommitSplit, unlisted []string, rn *renames) string {
 	if wk.Settings().Users == nil {
 		return msg
 	}
@@ -208,7 +209,7 @@ func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split his
 // history (CanSeeInHistoryAt), but where known says already. No files at
 // all: unknown, as no commit a door lists changed none. A wiki without
 // users: none hidden, all told as written.
-func splitSeen(ps *PastSeer, sha string, changes []FileChange, known map[string]bool) history.CommitSplit {
+func splitSeen(ps *access.PastSeer, sha string, changes []FileChange, known map[string]bool) history.CommitSplit {
 	if ps.Ac.Settings().Users == nil {
 		return history.CommitSplit{}
 	}
@@ -230,7 +231,7 @@ func splitSeen(ps *PastSeer, sha string, changes []FileChange, known map[string]
 // seesWhole: the reader of past reads the commit as written, who made it
 // through what and its source too (commitSaid): they see every one of its
 // files (changes; none: not known, so not seen whole).
-func seesWhole(past *PastSeer, sha string, changes []FileChange) bool {
+func seesWhole(past *access.PastSeer, sha string, changes []FileChange) bool {
 	return !splitSeen(past, sha, changes, nil).Told()
 }
 
@@ -326,12 +327,12 @@ func (r *renames) of(sha string) map[string]string {
 // another space", or out of this space at the old name); those from when
 // it was in private/ or groups/, before spaces/, to who is in the place
 // it became. An error where git couldn't give the log (GitLog).
-func (wk *Wiki) PageLog(user Asker, path string) ([]GitEntry, error) {
+func (wk *Wiki) PageLog(user access.Asker, path string) ([]GitEntry, error) {
 	return wk.pageLogSeen(wk.PastSeer(user), path)
 }
 
 // pageLogSeen: PageLog, of the reader of past.
-func (wk *Wiki) pageLogSeen(past *PastSeer, path string) ([]GitEntry, error) {
+func (wk *Wiki) pageLogSeen(past *access.PastSeer, path string) ([]GitEntry, error) {
 	user := past.Seer
 	log, err := wk.GitLog(path, 0)
 	if err != nil {
@@ -387,7 +388,7 @@ func (wk *Wiki) UserNames() []string {
 // about with all its files (wholeEntry), whatever of them the list shows: a
 // list of the watched pages or of a folder offers what the list of all
 // changes offers.
-func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[string]UndoOffer {
+func (wk *Wiki) UndoOffers(user access.Asker, listed []LogEntry, ct ChangedTasks) map[string]UndoOffer {
 	offers := map[string]UndoOffer{}
 	if len(listed) == 0 || wk.ChangesNothing(user) || user.Name == store.Visitor {
 		return offers
@@ -441,7 +442,7 @@ func (wk *Wiki) UndoOffers(user Asker, listed []LogEntry, ct ChangedTasks) map[s
 // the latest commits, its first line as CommitOf reads it), and the tasks it names are each one they see (or
 // one deleted for good): what the list knows of a conflict before
 // undoneTogether, as one they don't see now isn't as the change left it.
-func (wk *Wiki) undoable(user Asker, e LogEntry, latest history.RecentCommits, ct ChangedTasks) bool {
+func (wk *Wiki) undoable(user access.Asker, e LogEntry, latest history.RecentCommits, ct ChangedTasks) bool {
 	if wk.undoRefusal(user, e.Sha, e.Sha, history.CommitWhat(e.Msg, e.CommitMark), allChanges(e), latest.Has(e.Sha)) != nil {
 		return false
 	}
@@ -461,7 +462,7 @@ func (wk *Wiki) undoable(user Asker, e LogEntry, latest history.RecentCommits, c
 // for every commit listed would cost the list a git show per task file,
 // and within one place the general refusals (undoable) are what the
 // list asks. A history that can't be read offers nothing.
-func (wk *Wiki) putsTasksBack(user Asker, run []LogEntry, ct ChangedTasks) bool {
+func (wk *Wiki) putsTasksBack(user access.Asker, run []LogEntry, ct ChangedTasks) bool {
 	files := map[string][]FileChange{}
 	var shas []string
 	places := map[Place]bool{}
@@ -558,7 +559,7 @@ func (wk *Wiki) undoneTogether(run []LogEntry, latest history.RecentCommits) boo
 // disk is (CanSeePath), as an undo writes them: one in private/ or groups/
 // is hidden, and one the list showed there is no page user writes
 // (undoable), so such a commit is no undo's.
-func (wk *Wiki) wholeEntry(e LogEntry, user Asker) LogEntry {
+func (wk *Wiki) wholeEntry(e LogEntry, user access.Asker) LogEntry {
 	if len(e.HiddenChanges())+len(e.Outside) == 0 {
 		return e
 	}
@@ -579,7 +580,7 @@ func (wk *Wiki) wholeEntry(e LogEntry, user Asker) LogEntry {
 // user sees all of and may undo in turn (undoAsked); "" for a commit that
 // is no undo, or that isn't so. An undo goes back to Changes with its sha
 // alone, so no words of a link are said there.
-func (wk *Wiki) UndoneSaid(user Asker, sha string) string {
+func (wk *Wiki) UndoneSaid(user access.Asker, sha string) string {
 	full, what, ok := wk.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
 	if !ok || !commitwords.ChangeUndone.StartsLike(what) {
 		return ""
@@ -630,14 +631,14 @@ func (wk *Wiki) UndoneSaid(user Asker, sha string) string {
 // sharing mode not one in a list that is not for sharing, nor one in no
 // list (with users a user's Inbox), as the list switcher leaves them out
 // (ListHidden).
-func (wk *Wiki) TasksOfChanges(user Asker, entries []LogEntry, sharing bool) ChangedTasks {
+func (wk *Wiki) TasksOfChanges(user access.Asker, entries []LogEntry, sharing bool) ChangedTasks {
 	ids := map[string]bool{}
 	for _, e := range entries {
 		for _, id := range e.Tasks {
 			ids[id] = true
 		}
 	}
-	ct := ChangedTasks{Seen: map[string]*Task{}, Gone: map[string]bool{}}
+	ct := ChangedTasks{Seen: map[string]*access.Task{}, Gone: map[string]bool{}}
 	if len(ids) == 0 {
 		return ct
 	}

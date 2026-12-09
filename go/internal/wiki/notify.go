@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/store"
@@ -68,7 +69,7 @@ func mailFooter(s *Settings, why string) string {
 
 // taskMail: a mail about one task, sent in the background (a task write
 // doesn't wait for a mail server); a failure is logged.
-func (wk *Wiki) taskMail(s *Settings, name, subject, intro string, t *Task, text, kindLine string) {
+func (wk *Wiki) taskMail(s *Settings, name, subject, intro string, t *access.Task, text, kindLine string) {
 	var b strings.Builder
 	b.WriteString(intro + "\n\n  " + store.OneLine(t.Title) + "\n")
 	if s.BaseURL != "" {
@@ -88,13 +89,13 @@ func (wk *Wiki) taskMail(s *Settings, name, subject, intro string, t *Task, text
 
 // TellMentioned mails the users a comment or a description of by's named
 // with @name (logMentions), those who turned that mail on.
-func (wk *Wiki) TellMentioned(by string, t *Task, named []string, text ...string) {
+func (wk *Wiki) TellMentioned(by string, t *access.Task, named []string, text ...string) {
 	s := wk.Settings()
 	if by == "" || s.Users == nil || !wk.Cfg.Mail.On() {
 		return
 	}
 	for _, name := range named {
-		if name != by && wk.mails(s, name, "mentioned") && wk.CanSeeTask(AsUser(name), t) {
+		if name != by && wk.mails(s, name, "mentioned") && wk.CanSeeTask(access.AsUser(name), t) {
 			wk.taskMail(s, name, by+" mentioned you: "+store.OneLine(t.Title), by+" mentioned you on "+store.AppName+", in this task:", t,
 				strings.Join(text, ""), "when someone mentions you")
 		}
@@ -105,7 +106,7 @@ func (wk *Wiki) TellMentioned(by string, t *Task, named []string, text ...string
 // it and who follows it (not to its author, nor to one the comment names: they get the
 // mention's mail), those who turned that mail on; and the mention's mail to
 // who it names.
-func (wk *Wiki) tellComment(by string, t *Task, text string, named []string) {
+func (wk *Wiki) tellComment(by string, t *access.Task, text string, named []string) {
 	s := wk.Settings()
 	if by == "" || s.Users == nil || !wk.Cfg.Mail.On() || t.Private() {
 		return
@@ -117,7 +118,7 @@ func (wk *Wiki) tellComment(by string, t *Task, text string, named []string) {
 		// (Who made it or has it may be none of its list's members by now: a
 		// list narrowed since. They don't see the task, so no mail tells them.)
 		if name == "" || name == by || slices.Contains(named, name) || slices.Contains(told, name) || !wk.mails(s, name, "comments") ||
-			!wk.CanSeeTask(AsUser(name), t) {
+			!wk.CanSeeTask(access.AsUser(name), t) {
 			continue
 		}
 		told = append(told, name)
@@ -130,14 +131,14 @@ func (wk *Wiki) tellComment(by string, t *Task, text string, named []string) {
 // with this write: one mail a user, sent in the background, since a task
 // write doesn't wait for a mail server; a failure is logged. Nothing for a
 // task one takes oneself, or without users.
-func (wk *Wiki) TellAssigned(by string, before AssignedBefore, tasks ...*Task) {
+func (wk *Wiki) TellAssigned(by string, before AssignedBefore, tasks ...*access.Task) {
 	s := wk.Settings()
 	if by == "" || s.Users == nil || !wk.Cfg.Mail.On() {
 		return
 	}
-	given := map[string][]*Task{}
+	given := map[string][]*access.Task{}
 	for _, t := range tasks {
-		if to := t.Assignee; to != "" && to != by && to != before[t.ID] && t.IsOpen() && !t.Private() && wk.CanSeeTask(AsUser(to), t) {
+		if to := t.Assignee; to != "" && to != by && to != before[t.ID] && t.IsOpen() && !t.Private() && wk.CanSeeTask(access.AsUser(to), t) {
 			given[to] = append(given[to], t)
 		}
 	}
@@ -166,7 +167,7 @@ func (wk *Wiki) TellAssigned(by string, before AssignedBefore, tasks ...*Task) {
 
 // assignedMail: the text of the mail about tasks by gave a user: each
 // task's title and, where Zonewiki knows its own address (base-url), its link.
-func assignedMail(s *Settings, by string, tasks []*Task) string {
+func assignedMail(s *Settings, by string, tasks []*access.Task) string {
 	var b strings.Builder
 	if len(tasks) == 1 {
 		fmt.Fprintf(&b, "%s assigned this task to you on %s:\n", by, store.AppName)
