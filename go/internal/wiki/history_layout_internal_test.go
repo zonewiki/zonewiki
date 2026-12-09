@@ -77,3 +77,24 @@ func TestASignupNameIsFreeWithoutARepository(t *testing.T) {
 		t.Error("taken in a folder with no repository")
 	}
 }
+
+// A .git that can't be looked at (here a link to itself; a folder without
+// the right to enter it alike) is no folder without a repository: its
+// history may name the user, or hold the private folder, so the name is
+// taken, not free.
+func TestASignupNameIsTakenWhereGitFolderCantBeRead(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := testWiki(t, nil)
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	dotGit := filepath.Join(wk.Cfg.Data, ".git")
+	if err := os.Rename(dotGit, dotGit+"-away"); err != nil || os.Symlink(".git", dotGit) != nil {
+		t.Fatal("the link")
+	}
+	if !wk.userNameHasHistory("carol") {
+		t.Error("a .git that can't be read is read as no repository")
+	}
+}

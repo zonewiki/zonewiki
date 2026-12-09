@@ -197,3 +197,21 @@ func TestIsAncestorFailingWithOneIsNoAnswer(t *testing.T) {
 		t.Errorf("a failing merge-base (exit 1, an error said) answered %v as sure", is)
 	}
 }
+
+// A .git that can't be looked at (a link to itself: ELOOP) is no wiki
+// without a repository: HasCommit and LogError say git couldn't answer.
+func TestHasCommitWhereGitFolderCantBeRead(t *testing.T) {
+	t.Parallel()
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "a.md", "# A\n")
+	dotGit := filepath.Join(st.Cfg.Data, ".git")
+	if err := os.Rename(dotGit, dotGit+"-away"); err != nil || os.Symlink(".git", dotGit) != nil {
+		t.Fatal("the link")
+	}
+	if found, err := st.HasCommit(""); found || err == nil {
+		t.Errorf("HasCommit: %v %v", found, err)
+	}
+	if err := st.LogError(GitResult{Code: 128, Stderr: "fatal"}, "log"); err == nil {
+		t.Error("LogError: no error")
+	}
+}

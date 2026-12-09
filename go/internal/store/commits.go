@@ -10,12 +10,10 @@ package store
 
 import (
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 	"zonewiki/internal/history"
-	"zonewiki/internal/pagefiles"
 )
 
 // commitRevRE: what commitRev lets through.
@@ -119,11 +117,11 @@ func (st *Store) HistoryFiles(upTo string, see func(sha string, files []string))
 // author <user@zone>; "": anyone) that touched something in one of
 // folders (in any case, each a folder's name, not a pattern; none:
 // anything). false with no error where there is no repository, or no
-// commit at all; an error (LogError) where git couldn't say: what that
-// counts as is the caller's.
+// commit at all; an error (LogError) where git couldn't say, or .git
+// can't be looked at (noRepository): what that counts as is the caller's.
 func (st *Store) HasCommit(user string, folders ...string) (bool, error) {
-	if !pagefiles.Exists(filepath.Join(st.Cfg.Data, ".git")) {
-		return false, nil
+	if none, err := st.noRepository(); none || err != nil {
+		return false, err
 	}
 	args := []string{"log", "-1", "--format=%H"}
 	if user != "" {
