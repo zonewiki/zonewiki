@@ -38,3 +38,16 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 		t.Errorf("the carry went to %v, and the file isn't in the swapped store's %s: the hook isn't this content's", paths, to)
 	}
 }
+
+// The other hook, the catch-up, is this content's too: called by the task
+// store with a file a refused commit left as alice's draft, it commits that
+// file in this content's git. One bound to another content would find no
+// draft there and commit nothing.
+func TestAContentsTaskStoreCatchUpIsItsOwn(t *testing.T) {
+	cn := importOpContent(t)
+	_, file := catchUpLeftover(t, cn)
+	cn.TaskFiles.CatchUp([]string{file})
+	if left := cn.GitUncommittedFiles(); len(left) != 0 {
+		t.Errorf("the task store's catch-up left %v uncommitted: the hook isn't this content's", left)
+	}
+}
