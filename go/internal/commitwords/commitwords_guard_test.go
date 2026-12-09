@@ -59,8 +59,9 @@ var subjectTakers = map[string][]int{
 // of them (its own literals leave their type out): their message goes
 // unread. The field set after the literal (l.Message = …) must be said,
 // whatever value's field it is.
-// A field it names holds a said message, as a subjectFields' field does
-// (w.Message of a PagesWrite, which WritePagesOp hands to Land).
+// A field it names, read from a parameter of its type, holds a said
+// message (w.Message of a PagesWrite, which WritePagesOp hands to Land:
+// literalField).
 var subjectLiterals = map[string]string{"Landing": "Message", "PagesWrite": "Message"}
 
 // subjectsLeft: the functions that build a subject of words given them,
@@ -183,11 +184,49 @@ func (c *subjectCheck) said(e ast.Expr) bool {
 		if x, ok := e.X.(*ast.Ident); ok && x.Name == "content" {
 			return c.said(e.Sel) // package content's variable, as the wiki names it (content.SpacesLinksMessage)
 		}
-		return slices.Contains(subjectFields, e.Sel.Name) || slices.Contains(slices.Collect(maps.Values(subjectLiterals)), e.Sel.Name)
+		return slices.Contains(subjectFields, e.Sel.Name) || c.literalField(e)
 	case *ast.Ident:
 		return c.saidVariable(e.Name)
 	}
 	return false
+}
+
+// literalField: e reads the message field of a variable of a type
+// subjectLiterals names (w.Message of WritePagesOp's w PagesWrite), whose
+// literals are read where they are made: every declaration of the name in
+// the function is a parameter (or a closure's) of that type, and nothing
+// else binds it. A field of the same name on another type says nothing.
+func (c *subjectCheck) literalField(e *ast.SelectorExpr) bool {
+	x, ok := e.X.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	typed, other := 0, false
+	named := func(id ast.Expr) bool { i, ok := id.(*ast.Ident); return ok && i.Name == x.Name }
+	ast.Inspect(c.fn, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.Field:
+			if slices.ContainsFunc(n.Names, func(id *ast.Ident) bool { return named(id) }) {
+				t := n.Type
+				if star, ok := t.(*ast.StarExpr); ok {
+					t = star.X
+				}
+				if subjectLiterals[typeName(t)] == e.Sel.Name {
+					typed++
+				} else {
+					other = true
+				}
+			}
+		case *ast.AssignStmt:
+			other = other || n.Tok == token.DEFINE && slices.ContainsFunc(n.Lhs, named)
+		case *ast.RangeStmt:
+			other = other || n.Tok == token.DEFINE && (named(n.Key) || named(n.Value))
+		case *ast.ValueSpec:
+			other = other || slices.ContainsFunc(n.Names, func(id *ast.Ident) bool { return named(id) })
+		}
+		return true
+	})
+	return typed > 0 && !other
 }
 
 // valueAt: the value assigned to the i-th of lhs: the call whose first
@@ -564,5 +603,35 @@ func (cn *Content) save(slug string, l store.Landing) {
 	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
 	if len(bad) != 3 {
 		t.Errorf("the raw message set and the two literals of Landings are to be refused, the said one set taken; the guard says %q", bad)
+	}
+}
+
+// A Message field is said only where its value is of a type
+// subjectLiterals names (WritePagesOp's w PagesWrite, whose literals are
+// read where they are made): another struct's Message carries raw words
+// to git unread.
+func TestCommitWordsGuardRefusesAMessageOfAnotherType(t *testing.T) {
+	src := `package content
+type plantIn struct{ Message string }
+func (cn *Content) PlantC2(user access.Asker, in plantIn, paths []string) error {
+	_, err := cn.Land(store.Landing{User: user.Name, Message: in.Message, Paths: paths})
+	cn.GitCommit(user.Name, in.Message, paths...)
+	return err
+}
+func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err error) {
+	_, err = cn.Land(store.Landing{User: user.Name, Message: w.Message})
+	return 0, err
+}
+func (cn *Content) shadowed(user access.Asker, w PagesWrite) {
+	func(w plantIn) { cn.GitCommit(user.Name, w.Message) }(plantIn{})
+}`
+	f, err := parser.ParseFile(token.NewFileSet(), "plant.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := guardedSources(t)
+	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
+	if len(bad) != 3 {
+		t.Errorf("in.Message twice and the shadowing w.Message are to be refused and WritePagesOp's w.Message taken; the guard says %q", bad)
 	}
 }
