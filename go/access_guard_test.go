@@ -1113,7 +1113,7 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 		t.Fatal("package history wasn't read: the guard would pass whatever the source says")
 	}
 	only, names := map[types.Object]string{}, map[string]string{}
-	built, builtNames := map[types.Object]string{}, map[string]string{} // the types with a field on the list
+	built, builtNames := map[types.Object]string{}, map[string]string{} // the types with a field on the list: their fields on it
 	for key, why := range historyWikiOnly {
 		typ, name, _ := strings.Cut(key, ".")
 		obj := history.Scope().Lookup(typ)
@@ -1127,9 +1127,14 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 		if v, field := obj.(*types.Var); !field || !v.IsField() {
 			names[obj.Name()] = only[obj]
 		} else {
-			built[history.Scope().Lookup(typ)] = key + " (" + why + ")"
-			builtNames[typ] = built[history.Scope().Lookup(typ)]
+			builtNames[typ] = strings.TrimPrefix(builtNames[typ]+", "+key, ", ")
 		}
+	}
+	for typ := range builtNames {
+		fields := strings.Split(builtNames[typ], ", ")
+		slices.Sort(fields)
+		builtNames[typ] = strings.Join(fields, ", ")
+		built[history.Scope().Lookup(typ)] = builtNames[typ]
 	}
 	// A literal of a type with a field on the list, keyed or not, fills that
 	// field: wiki.ChangedTasks{seen, nil, nil} names none of them.
