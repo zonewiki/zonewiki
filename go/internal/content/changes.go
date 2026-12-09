@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
@@ -278,10 +277,9 @@ func (cn *Content) partSaid(sha string, seen []history.FileChange, rn *renames) 
 	return strings.Join(phrases, "; ")
 }
 
-// renames: the files each of a list's commits renamed, old → new name,
-// as git finds renames in a commit against its first parent (diff-tree
-// -M, as readDeletions and wentTo read them), asked of git once for all
-// the commits shas, the first time one is asked of (of).
+// renames: the files each of a list's commits renamed, old → new name
+// (CommitsRenames), asked of git once for all the commits shas, the first
+// time one is asked of (of).
 type renames struct {
 	cn   *Content
 	shas []string
@@ -297,26 +295,7 @@ func (cn *Content) renamesOf(shas []string) *renames {
 // of: what the commit sha renamed (none for one renamesOf wasn't given).
 func (r *renames) of(sha string) map[string]string {
 	if r.got == nil {
-		r.got = map[string]map[string]string{}
-		if len(r.shas) > 0 {
-			out := r.cn.RunGitIn(history.GitTimeout, strings.Join(r.shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-M", "-r", "--name-status", "-z").Stdout
-			f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
-			at := ""
-			for i := 0; i < len(f); i++ {
-				switch p := strings.TrimSpace(f[i]); {
-				case history.ShaRE.MatchString(p) && len(p) >= 40: // the commit
-					at = p
-				case strings.HasPrefix(p, "R") && i+2 < len(f) && at != "":
-					if r.got[at] == nil {
-						r.got[at] = map[string]string{}
-					}
-					r.got[at][f[i+1]] = f[i+2]
-					i += 2
-				default:
-					i++
-				}
-			}
-		}
+		r.got = r.cn.CommitsRenames(r.shas)
 	}
 	return r.got[sha]
 }
@@ -730,19 +709,16 @@ func (cn *Content) GitLog(path string, max int) ([]history.GitEntry, error) {
 		return nil, nil
 	}
 	var entries []history.GitEntry
-	from, name := "HEAD", rel
+	before, name := "", rel
 	for hops := 0; ; hops++ {
-		args := []string{"log"}
+		n := 0
 		if max > 0 {
-			args = append(args, "-n", strconv.Itoa(max-len(entries)))
+			n = max - len(entries)
 		}
-		args = append(args, "-z", "--raw", "--numstat", "--date=format-local:%Y-%m-%d %H:%M",
-			"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f"+history.MarkFormat+"\x1f%s", from, "--", name)
-		r := cn.RunGit(args...)
-		if err := cn.LogError(r, "log of "+name); err != nil {
+		got, err := cn.FileLog(before, name, n)
+		if err != nil {
 			return nil, err
 		}
-		got := cn.parseFileLog(r.Stdout, name)
 		cut, old, err := cn.renameCut(got, name)
 		if err != nil {
 			return nil, err
@@ -754,7 +730,7 @@ func (cn *Content) GitLog(path string, max int) ([]history.GitEntry, error) {
 		if (max > 0 && len(entries) >= max) || hops == history.FollowMost {
 			return entries, nil
 		}
-		from, name = got[cut].Sha+"^", old
+		before, name = got[cut].Sha, old
 	}
 }
 
@@ -780,42 +756,6 @@ func (cn *Content) renameCut(got []history.GitEntry, name string) (cut int, old 
 		}
 	}
 	return -1, "", nil
-}
-
-// parseFileLog: GitLog's records of the file rel (git log -z --raw
-// --numstat with GitLog's format).
-func (cn *Content) parseFileLog(out, rel string) []history.GitEntry {
-	var entries []history.GitEntry
-	for _, record := range history.LogRecords(out) {
-		parts := strings.SplitN(record.Head, "\x1f", 8)
-		if len(parts) != 8 {
-			continue
-		}
-		e := history.GitEntry{Sha: parts[0], Date: parts[1], Rel: parts[2], Time: parts[3], Author: cn.CommitAuthor(parts[4]),
-			Msg: parts[7], CommitMark: history.CommitMarkOf(parts[5], parts[6]), Path: rel}
-		// --raw: ":100644 100644 <sha> <sha> M" and the name, a field each
-		// (A: the commit made the file); --numstat: "added\tdeleted\tname".
-		// A log of one path: no rename in it.
-		for i := 0; i < len(record.Fields); i++ {
-			field := record.Fields[i]
-			if strings.HasPrefix(field, ":") {
-				f := strings.Fields(field)
-				e.Created = e.Created || (len(f) > 0 && strings.HasPrefix(f[len(f)-1], "A"))
-				i++ // its name
-				continue
-			}
-			if cols := strings.SplitN(field, "\t", 3); len(cols) == 3 {
-				if n, err := strconv.Atoi(cols[0]); err == nil {
-					e.Added += n
-				}
-				if n, err := strconv.Atoi(cols[1]); err == nil {
-					e.Deleted += n
-				}
-			}
-		}
-		entries = append(entries, e)
-	}
-	return entries
 }
 
 // UncommittedEntries: the uncommitted files, a page's with its slug and title.
