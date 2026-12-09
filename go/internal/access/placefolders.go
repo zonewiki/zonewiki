@@ -18,10 +18,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -32,30 +30,13 @@ import (
 // A log git couldn't give (a timeout, a broken object) is no proof of no
 // past: the folders have one then, unless git says it has no commit at
 // all, as a repository just made has none, or there is no repository
-// (LogFinds).
+// (HasCommit).
 func (ac *Access) FolderHasHistory(folders ...string) bool {
 	if !ac.Cfg.GitEnabled {
 		return false
 	}
-	args := []string{"log", "-1", "--format=%H", "--"}
-	for _, f := range folders {
-		args = append(args, ":(icase,literal)"+f)
-	}
-	return ac.LogFinds(ac.RunGitEnv(history.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, args...))
-}
-
-// LogFinds: a git log asked for one commit (r, its answer) found one,
-// for whether a name has a past: a log git couldn't give counts as one
-// that did, unless the repository has no commit at all. No repository
-// (a folder never started as a wiki): nothing found.
-func (ac *Access) LogFinds(r store.GitResult) bool {
-	if !pagefiles.Exists(filepath.Join(ac.Cfg.Data, ".git")) {
-		return false
-	}
-	if r.Code != 0 {
-		return ac.LogError(r, "log") != nil
-	}
-	return strings.TrimSpace(r.Stdout) != ""
+	found, err := ac.HasCommit("", folders...)
+	return found || err != nil
 }
 
 // FolderLies: one of the folders (as place.go gives them: SpaceFolders,

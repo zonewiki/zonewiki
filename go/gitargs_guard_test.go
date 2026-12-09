@@ -144,16 +144,10 @@ func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
 // store, by function, with how many; ZONE_GUARD_LIST=1 go test -run
 // TestGitIsAskedThroughTheStore -v prints what the source has.
 // The history reads of 6.2 (a page's log, its renames, its uncommitted
-// change, the mentions' earlier text) have none any more; the rest are for
-// the steps after it (6.4): access's reads of the past, content's search
-// scan and tasks, the upgrade's, deleted pages (taken out in 6.2-B).
+// change, the mentions' earlier text) have none any more, nor access's
+// reads of the past and a name's (6.4-A); the rest are for the steps
+// after it: content's search scan and tasks, the upgrade's.
 var gitArgsToday = map[string]int{
-	"internal/access/access.go listsNamedAt":           1,
-	"internal/access/access.go registryAt":             1,
-	"internal/access/placefolders.go FolderHasHistory": 1,
-	"internal/access/taskfilespast.go MixedPast":       1,
-	"internal/access/taskfilespast.go committedBefore": 3,
-	"internal/access/taskfilespast.go mixedPastOfGit":  4,
 	"internal/content/grep.go GrepPages":               1,
 	"internal/content/lastchange.go LastCommitsNow":    2, // search's whole-history scan: the repository captured, its gits counted (lastCommitGit)
 	"internal/content/lastchange.go headOf":            1,
@@ -167,7 +161,6 @@ var gitArgsToday = map[string]int{
 	"internal/content/tasksetup.go TasksChecked":       2,
 	"internal/content/tasksetup.go markTasksChecked":   1,
 	"internal/people/users.go EchoOff":                 1, // stty, not git: a password typed at the terminal isn't echoed
-	"internal/wiki/signup.go authoredBy":               1,
 	"internal/wiki/upgrade_spaces.go dropTakenBack":    1,
 	"internal/wiki/upgrade_spaces.go journalCutOff":    1,
 	"internal/wiki/upgrade_steps.go commitSpacesMove":  1,

@@ -36,7 +36,7 @@ var accessExports = []string{
 	"Access.ForgetGuideReadings", "Access.GuidePullRefused", "Access.GuidePullsRefused", "Access.GuideRefused",
 	"Access.HasPrivate", "Access.HideCommitNames", "Access.InFormerFolders", "Access.IsGroupHome",
 	"Access.IsPrivateHome", "Access.KeptFolder", "Access.KeptNowhere", "Access.ListPeople", "Access.ListsOwnerAt",
-	"Access.LockSpaceFile", "Access.LogFinds", "Access.Losers", "Access.MadeSpacesOnDisk", "Access.MainSpaceFileThere",
+	"Access.LockSpaceFile", "Access.Losers", "Access.MadeSpacesOnDisk", "Access.MainSpaceFileThere",
 	"Access.MayRestore", "Access.MayWriteTaskFiles", "Access.Members", "Access.MixedPast", "Access.MovePullsRefused",
 	"Access.OfferedTitle", "Access.OwnerHolds", "Access.OwnersWritten", "Access.PastSeer", "Access.PinOwners",
 	"Access.PlacePeople", "Access.ReachesLess", "Access.ReadersAmong", "Access.RegroupGrants",

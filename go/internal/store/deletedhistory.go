@@ -17,11 +17,6 @@ import (
 // text) and its day (YYYY-MM-DD).
 type Removal struct{ Sha, Parent, Date, Path, To string }
 
-// Head: the commit HEAD is at; "" for none, or where git couldn't say.
-func (st *Store) Head() string {
-	return strings.TrimSpace(st.RunGit("rev-parse", "--verify", "-q", "HEAD").Stdout)
-}
-
 // RemovalsSince: the files the commits up to head (Head's answer) took
 // away, newest first, renames as git finds them against each commit's
 // first parent (a root commit's none): only those since known where head's
@@ -33,8 +28,10 @@ func (st *Store) RemovalsSince(known, head string) (all bool, rs []Removal, ok b
 		return false, nil, false
 	}
 	revs := head
-	if known != "" && st.RunGit("merge-base", "--is-ancestor", known, head).Code == 0 {
-		revs = known + ".." + head
+	if known != "" {
+		if is, _ := st.IsAncestor(known, head); is {
+			revs = known + ".." + head
+		}
 	}
 	r := st.RunGit("log", "-M", "--diff-filter=DR", "--format=%x1e%H\t%P\t%as", "--name-status", "-z", revs)
 	if r.Code != 0 {
@@ -148,7 +145,7 @@ func (st *Store) Removed(sha, rel string) (to, version string, ok bool) {
 	if !history.ShaRE.MatchString(sha) {
 		return "", "", false
 	}
-	if at := st.RunGit("ls-tree", "-z", sha, "--", rel); at.Code != 0 || at.Stdout != "" || st.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 {
+	if has, ok := st.HasFile(sha, rel); !ok || has || st.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 {
 		return "", "", false
 	}
 	if to, ok = st.renamedAway(rel, sha); !ok {

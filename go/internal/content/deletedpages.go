@@ -42,7 +42,7 @@ func (cn *Content) ListDeletedPages() []DeletedPage {
 	if !cn.Cfg.GitEnabled {
 		return nil
 	}
-	head := cn.Head()
+	head, _ := cn.Head() // "" too where git couldn't say: none listed
 	if head == "" {
 		return nil
 	}

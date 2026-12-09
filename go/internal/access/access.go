@@ -867,12 +867,12 @@ func (ac *Access) unseenTaskOwners(user Asker, hidden []string) []Owner {
 // when one of those registries couldn't be read).
 func (ac *Access) listsNamedAt(sha, msg string, unseen []Owner) ([]string, bool) {
 	// A first commit has no before: its "^" isn't read (git would fail on it).
-	parents := ac.RunGit("log", "-1", "--format=%P", sha)
-	if parents.Code != 0 {
+	parents, ok := ac.Parents(sha)
+	if !ok {
 		return nil, false
 	}
 	ats := []string{sha}
-	if strings.TrimSpace(parents.Stdout) != "" {
+	if len(parents) > 0 {
 		ats = append(ats, sha+"^")
 	}
 	var named []string
@@ -942,8 +942,8 @@ func (ac *Access) registryAt(at string, owner Owner) ([]string, bool) {
 		if !inWiki {
 			return nil, false
 		}
-		r := ac.RunGit("ls-tree", "-z", at, "--", rel)
-		return nil, r.Code == 0 && r.Stdout == ""
+		has, ok := ac.HasFile(at, rel)
+		return nil, ok && !has
 	}
 	reg, ok := taskfiles.ParseRegistry([]byte(raw))
 	if !ok || reg == nil {

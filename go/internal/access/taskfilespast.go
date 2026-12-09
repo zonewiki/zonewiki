@@ -9,14 +9,12 @@ package access
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
-	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -98,36 +96,27 @@ func (ac *Access) ClosedTaskFilesPast(rel, at string) bool {
 // under a new name) counts as before. sure false where git didn't answer
 // (whether wrote still has rel too), which counts as before.
 func (ac *Access) committedBefore(past TaskFilesPast, rel, at string) (before, sure bool) {
-	last := func(from string) (string, bool) {
-		r := ac.RunGit("rev-list", "-1", from, "--", rel)
-		return strings.TrimSpace(r.Stdout), r.Code == 0
-	}
 	in := func(c string) (bool, bool) {
 		if past.commits[c] || c == past.upTo {
 			return true, true
 		}
-		switch ac.RunGit("merge-base", "--is-ancestor", past.upTo, c).Code {
-		case 0:
-			return false, true
-		case 1:
-			return true, true
-		}
-		return true, false
+		after, ok := ac.IsAncestor(past.upTo, c)
+		return !after, ok
 	}
-	wrote, ok := last(at)
+	wrote, ok := ac.LastWrite(at, rel)
 	if !ok || wrote == "" {
 		return true, ok // no version there: nothing to read
 	}
 	if b, ok := in(wrote); b || !ok {
 		return true, ok
 	}
-	switch has := ac.RunGit("ls-tree", "-z", wrote, "--", rel); {
-	case has.Code != 0:
+	switch has, ok := ac.HasFile(wrote, rel); {
+	case !ok:
 		return true, false // git couldn't say whether wrote deleted rel
-	case has.Stdout != "":
+	case has:
 		return false, true
 	}
-	if wrote, ok = last(wrote + "^"); !ok || wrote == "" {
+	if wrote, ok = ac.LastWrite(wrote+"^", rel); !ok || wrote == "" {
 		return true, ok
 	}
 	return in(wrote)
@@ -184,8 +173,10 @@ func (ac *Access) MixedPast() (past TaskFilesPast, known bool) {
 	raw, err := os.ReadFile(path)
 	if err == nil && json.Unmarshal(raw, &kept) == nil && kept.UpTo != nil && kept.IDs != nil {
 		past = TaskFilesPast{upTo: *kept.UpTo, ids: setOf(kept.IDs), commits: setOf(kept.Commits)}
-		if past.upTo != "" && ac.RunGit("cat-file", "-e", past.upTo+"^{commit}").Code != 0 {
-			err = errors.New("its commit " + past.upTo + " isn't there")
+		if past.upTo != "" {
+			if _, there := ac.Parents(past.upTo); !there {
+				err = errors.New("its commit " + past.upTo + " isn't there")
+			}
 		}
 	} else if past, err = ac.mixedPastOfGit(); err == nil {
 		kept = taskFilesPastKept{&past.upTo, tasksyntax.SortedKeys(past.ids), tasksyntax.SortedKeys(past.commits)}
@@ -236,30 +227,21 @@ func (ac *Access) mixedPastOfGit() (TaskFilesPast, error) {
 	} else if err != nil {
 		return past, err // a .git that can't be looked at is no proof of none
 	}
-	head := ac.RunGit("rev-parse", "--verify", "-q", "HEAD^{commit}")
-	if head.Code != 0 {
-		// rev-parse exits 1 for any failure: only an unborn branch (HEAD
-		// names one) with no ref anywhere is no commit yet.
-		if head.Code == 1 && ac.RunGit("symbolic-ref", "-q", "HEAD").Code == 0 {
-			if refs := ac.RunGit("for-each-ref", "--count=1"); refs.Code == 0 && strings.TrimSpace(refs.Stdout) == "" {
-				return past, nil
-			}
-		}
+	head, ok := ac.Head()
+	switch {
+	case !ok:
 		return past, errors.New("HEAD names no commit")
+	case head == "":
+		return past, nil
 	}
-	past.upTo = strings.TrimSpace(head.Stdout)
-	log := ac.RunGitFor(10*time.Minute, "log", "-z", "--format=\x1e%H", "--name-only", "--no-renames", past.upTo)
-	if log.Code != 0 {
-		return past, fmt.Errorf("git log: %s", strings.TrimSpace(log.Stderr))
-	}
-	for _, record := range history.LogRecords(log.Stdout) {
-		for _, name := range record.Fields {
+	past.upTo = head
+	return past, ac.HistoryFiles(head, func(sha string, files []string) {
+		for _, name := range files {
 			name = strings.TrimSpace(name)
 			if id, ok := taskFileAt(name); ok && mainTaskFile(name) {
 				past.ids[strings.ToLower(id)] = true
-				past.commits[record.Head] = true
+				past.commits[sha] = true
 			}
 		}
-	}
-	return past, nil
+	})
 }

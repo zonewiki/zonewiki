@@ -203,9 +203,10 @@ func (wk *Wiki) userNameHasHistory(name string) bool {
 }
 
 // authoredBy: a commit of the history names the user name as its author,
-// or git couldn't say (LogFinds).
+// or git couldn't say (HasCommit: not where it has no commit at all).
 func (wk *Wiki) authoredBy(name string) bool {
-	return wk.LogFinds(wk.RunGit("log", "-1", "--format=%H", "--fixed-strings", "--author=<"+name+"@zone>"))
+	found, err := wk.HasCommit(name)
+	return found || err != nil
 }
 
 // namedInTasks: a shared or a group's list names name among its owners, or

@@ -22,20 +22,21 @@ func deletedHistoryRepo(t *testing.T) (*Store, storeGitWrites) {
 	return st, storeGitWrites{t}
 }
 
-// Head: the commit HEAD is at, "" on a branch with none.
+// Head: the commit HEAD is at; on a branch with none while another branch
+// has commits, git couldn't say (ok false).
 func TestHeadOfARepository(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
-	before := st.Head()
+	before := commitsHead(t, st)
 	g.write(st, "a.md", "# A\n")
-	if after := st.Head(); after == before || len(after) != 40 || len(before) != 40 {
+	if after := commitsHead(t, st); after == before || len(after) != 40 || len(before) != 40 {
 		t.Errorf("head %q, then %q", before, after)
 	}
 	if r := st.RunGit("symbolic-ref", "HEAD", "refs/heads/unborn"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if h := st.Head(); h != "" {
-		t.Errorf("on a branch with no commit: %q", h)
+	if h, ok := st.Head(); h != "" || ok {
+		t.Errorf("on a branch with no commit beside one with commits: %q %v", h, ok)
 	}
 }
 
@@ -47,18 +48,18 @@ func TestRemovalsSinceWholeThenNew(t *testing.T) {
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "a.md", "# A\n")
 	g.write(st, "b.md", "# B\nsome text that stays the same\n")
-	wrote := st.Head()
+	wrote := commitsHead(t, st)
 	g.remove(st, "a.md")
-	deleted := st.Head()
+	deleted := commitsHead(t, st)
 	g.move(st, "b.md", "c.md")
-	renamed := st.Head()
+	renamed := commitsHead(t, st)
 	all, rs, ok := st.RemovalsSince("", renamed)
 	want := []Removal{{Sha: renamed, Parent: deleted, Path: "b.md", To: "c.md"}, {Sha: deleted, Parent: wrote, Path: "a.md"}}
 	if !ok || !all || len(rs) != 2 || !sameRemovals(rs, want) {
 		t.Fatalf("whole: %v %+v %v", all, rs, ok)
 	}
 	g.remove(st, "c.md")
-	last := st.Head()
+	last := commitsHead(t, st)
 	all, rs, ok = st.RemovalsSince(renamed, last)
 	if !ok || all || !sameRemovals(rs, []Removal{{Sha: last, Parent: renamed, Path: "c.md"}}) {
 		t.Errorf("since: %v %+v %v", all, rs, ok)
@@ -92,7 +93,7 @@ func TestRemovalsSinceRefusesWhatIsNoCommit(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "a.md", "# A\n")
-	head := st.Head()
+	head := commitsHead(t, st)
 	for _, c := range [][2]string{{"", "--all"}, {"", "HEAD"}, {"-q", head}, {"HEAD~1", head}, {"", strings.Repeat("0", 40)}} {
 		if all, rs, ok := st.RemovalsSince(c[0], c[1]); ok || all || rs != nil {
 			t.Errorf("%q, %q: %v %+v %v", c[0], c[1], all, rs, ok)
@@ -106,9 +107,9 @@ func TestRemovedTextsOfTheirParents(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "a.md", "# A\n")
-	first := st.Head()
+	first := commitsHead(t, st)
 	g.write(st, "a.md", "# A, later\n")
-	second := st.Head()
+	second := commitsHead(t, st)
 	texts, ok := st.RemovedTexts([]Removal{{Parent: second, Path: "a.md"}, {Parent: first, Path: "a.md"}, {Parent: first, Path: "none.md"}, {Parent: first, Path: "a\n.md"}, {Parent: second, Path: "a.md"}})
 	if want := []string{"# A, later\n", "# A\n", "", "", "# A, later\n"}; !ok || strings.Join(texts, "|") != strings.Join(want, "|") {
 		t.Errorf("%q %v", texts, ok)
@@ -124,13 +125,13 @@ func TestLastRemovalAsksNewestFirst(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "p.md", "# P\nsome text that stays the same\n")
-	wrote := st.Head()
+	wrote := commitsHead(t, st)
 	g.remove(st, "p.md")
-	deleted := st.Head()
+	deleted := commitsHead(t, st)
 	g.write(st, "p.md", "# P\nsome text that stays the same\n")
-	again := st.Head()
+	again := commitsHead(t, st)
 	g.move(st, "p.md", "q.md")
-	renamed := st.Head()
+	renamed := commitsHead(t, st)
 	var asked []Removal
 	rm, ok := st.LastRemoval("p.md", func(rm Removal) bool { asked = append(asked, rm); return rm.To == "" })
 	if !ok || !sameRemovals([]Removal{rm}, []Removal{{Sha: deleted, Parent: wrote, Path: "p.md"}}) ||
@@ -151,12 +152,12 @@ func TestRemovedSaysWhereToAndTheLastVersion(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "p.md", "# P\nsome text that stays the same\n")
-	wrote := st.Head()
+	wrote := commitsHead(t, st)
 	g.write(st, "other.md", "# O\n")
 	g.move(st, "p.md", "q.md")
-	renamed := st.Head()
+	renamed := commitsHead(t, st)
 	g.remove(st, "q.md")
-	deleted := st.Head()
+	deleted := commitsHead(t, st)
 	if to, version, ok := st.Removed(renamed, "p.md"); !ok || to != "q.md" || version != wrote {
 		t.Errorf("renamed: %q %q %v", to, version, ok)
 	}
@@ -195,7 +196,7 @@ func TestRemovedRefusesWhatGitCantRead(t *testing.T) {
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "d/x.md", "# X\n")
 	g.write(st, "d/y.md", "# Y\n")
-	changed := st.Head()
+	changed := commitsHead(t, st)
 	deletedHistoryFailingGit(t, "ls-tree", changed+":d/x.md")
 	if to, version, ok := st.Removed(changed, "d/x.md"); ok {
 		t.Errorf("a commit that kept d/x.md took it away: %q %q", to, version)
@@ -242,7 +243,7 @@ func TestRemovalsRefuseWhereTheRenameCantBeRead(t *testing.T) {
 	if err := st.GitCommit("", "Rename p, add d/y", g.at(st, "p.md"), g.at(st, "q.md"), g.at(st, "d/y.md")); err != nil {
 		t.Fatal(err)
 	}
-	renamed := st.Head()
+	renamed := commitsHead(t, st)
 	deletedHistoryLoseTree(t, st, renamed, "d")
 	if to, version, ok := st.Removed(renamed, "p.md"); ok {
 		t.Errorf("Removed: %q %q", to, version)

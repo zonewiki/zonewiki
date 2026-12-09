@@ -1,0 +1,176 @@
+package store
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// commitsHead: the commit HEAD is at, failing the test where Head can't
+// say.
+func commitsHead(t *testing.T, st *Store) string {
+	t.Helper()
+	sha, ok := st.Head()
+	if !ok {
+		t.Fatal("Head couldn't say")
+	}
+	return sha
+}
+
+// commitsUnborn takes every ref out of st's repository: HEAD names a
+// branch with no commit, as in a repository just made.
+func commitsUnborn(t *testing.T, st *Store) {
+	t.Helper()
+	for _, ref := range strings.Fields(st.RunGit("for-each-ref", "--format=%(refname)").Stdout) {
+		if r := st.RunGit("update-ref", "-d", ref); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+}
+
+// Head: "" and ok in a repository with no commit at all; ok false where
+// HEAD is detached at a commit git can't find, though no ref is there.
+func TestHeadWithoutACommit(t *testing.T) {
+	t.Parallel()
+	st, _ := deletedHistoryRepo(t)
+	commitsUnborn(t, st)
+	if sha, ok := st.Head(); sha != "" || !ok {
+		t.Errorf("a repository without a commit: %q %v", sha, ok)
+	}
+	head := filepath.Join(st.Cfg.Data, ".git", "HEAD")
+	if err := os.WriteFile(head, []byte(strings.Repeat("0123456789", 4)+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if sha, ok := st.Head(); sha != "" || ok {
+		t.Errorf("a detached HEAD at no commit: %q %v", sha, ok)
+	}
+}
+
+// IsAncestor, Parents, HasFile and LastWrite answer of a short history,
+// a commit's id whole, its start or its first parent ("^"); a rev that
+// is none of these (an option, a range) isn't handed to git: ok false.
+func TestCommitsAnswer(t *testing.T) {
+	t.Parallel()
+	st, g := deletedHistoryRepo(t)
+	root := commitsHead(t, st)
+	g.write(st, "d/a.md", "# A\n")
+	first := commitsHead(t, st)
+	g.write(st, "b.md", "# B\n")
+	second := commitsHead(t, st)
+	g.remove(st, "d/a.md")
+	third := commitsHead(t, st)
+	for _, c := range []struct {
+		a, b   string
+		is, ok bool
+	}{{first, third, true, true}, {third, first, false, true}, {second[:7], second, true, true}, {"--all", third, false, false}, {first, first + ".." + third, false, false}} {
+		if is, ok := st.IsAncestor(c.a, c.b); is != c.is || ok != c.ok {
+			t.Errorf("IsAncestor(%.9s, %.9s) = %v %v", c.a, c.b, is, ok)
+		}
+	}
+	if ps, ok := st.Parents(root); len(ps) != 0 || !ok {
+		t.Errorf("the root commit's parents: %v %v", ps, ok)
+	}
+	if ps, ok := st.Parents(third); !slices.Equal(ps, []string{second}) || !ok {
+		t.Errorf("the third commit's parents: %v %v", ps, ok)
+	}
+	if ps, ok := st.Parents("-p"); ps != nil || ok {
+		t.Errorf("an option's parents: %v %v", ps, ok)
+	}
+	for _, c := range []struct {
+		at, rel string
+		has, ok bool
+	}{{first, "d/a.md", true, true}, {third, "d/a.md", false, true}, {third + "^", "d/a.md", true, true}, {third, "D/A.md", false, true}, {"HEAD", "b.md", true, true}, {"-r", "b.md", false, false}} {
+		if has, ok := st.HasFile(c.at, c.rel); has != c.has || ok != c.ok {
+			t.Errorf("HasFile(%.9s, %s) = %v %v", c.at, c.rel, has, ok)
+		}
+	}
+	for _, c := range []struct{ at, rel, sha string }{{third, "d/a.md", third}, {second, "d/a.md", first}, {third + "^", "b.md", second}, {first, "b.md", ""}} {
+		if sha, ok := st.LastWrite(c.at, c.rel); sha != c.sha || !ok {
+			t.Errorf("LastWrite(%.9s, %s) = %.9s %v", c.at, c.rel, sha, ok)
+		}
+	}
+	if _, ok := st.LastWrite("--all", "b.md"); ok {
+		t.Error("LastWrite answered of an option")
+	}
+	var got []string
+	if err := st.HistoryFiles(third, func(sha string, files []string) { got = append(got, sha[:7]+" "+strings.Join(files, ",")) }); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{third[:7] + " d/a.md", second[:7] + " b.md", first[:7] + " d/a.md"}; len(got) != 4 || !slices.Equal(got[:3], want) {
+		t.Errorf("HistoryFiles: %q", got)
+	}
+	if st.HistoryFiles("--all", func(string, []string) {}) == nil {
+		t.Error("HistoryFiles read an option")
+	}
+}
+
+// A commit id of SHA-256's length passes commitRev, as one of SHA-1's.
+func TestCommitRevTakesBothLengths(t *testing.T) {
+	t.Parallel()
+	for rev, want := range map[string]bool{strings.Repeat("a", 64): true, strings.Repeat("a", 64) + "^": true, strings.Repeat("a", 40): true,
+		"abc1234": true, "HEAD": true, "abc123": false, strings.Repeat("a", 65): false, "HEAD^": false, "-a": false, "ABC1234": false, "a..b": false} {
+		if commitRev(rev) != want {
+			t.Errorf("commitRev(%q) = %v", rev, !want)
+		}
+	}
+}
+
+// IsAncestor, HasFile, LastWrite and Parents answer ok false where git
+// fails (here every git), never "no".
+func TestCommitsRefuseWhereGitFails(t *testing.T) {
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "a.md", "# A\n")
+	head := commitsHead(t, st)
+	deletedHistoryFailingGit(t, "merge-base", "ls-tree", "rev-list", "log")
+	if _, ok := st.IsAncestor(head, head); ok {
+		t.Error("IsAncestor answered")
+	}
+	if _, ok := st.HasFile(head, "a.md"); ok {
+		t.Error("HasFile answered")
+	}
+	if _, ok := st.LastWrite(head, "a.md"); ok {
+		t.Error("LastWrite answered")
+	}
+	if _, ok := st.Parents(head); ok {
+		t.Error("Parents answered")
+	}
+	if found, err := st.HasCommit(""); found || err == nil {
+		t.Errorf("HasCommit: %v %v", found, err)
+	}
+}
+
+// HasCommit finds a commit by its author, or one in a folder in any case
+// (the folder's name literal: "*" is no pattern); none without a
+// repository or without a commit, with no error.
+func TestHasCommit(t *testing.T) {
+	t.Parallel()
+	st, _ := deletedHistoryRepo(t)
+	commitsUnborn(t, st)
+	if found, err := st.HasCommit("", "Dev"); found || err != nil {
+		t.Errorf("no commit yet: %v %v", found, err)
+	}
+	p := filepath.Join(st.Cfg.Data, "spaces", "dev", "x.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || os.WriteFile(p, []byte("# X\n"), 0o666) != nil {
+		t.Fatal("the page")
+	}
+	if err := st.GitCommit("alice", "Save x", p); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		user    string
+		folders []string
+		want    bool
+	}{{"alice", nil, true}, {"bob", nil, false}, {"", []string{"Spaces/DEV"}, true}, {"", []string{"spaces/*"}, false}, {"", []string{"spaces/ops", "spaces/dev"}, true}, {"", []string{"spaces/de"}, false}} {
+		if found, err := st.HasCommit(c.user, c.folders...); found != c.want || err != nil {
+			t.Errorf("HasCommit(%q, %q) = %v %v", c.user, c.folders, found, err)
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := st.HasCommit("alice"); found || err != nil {
+		t.Errorf("no repository: %v %v", found, err)
+	}
+}
