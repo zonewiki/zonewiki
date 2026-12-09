@@ -2,6 +2,7 @@ package main
 
 import (
 	"go/ast"
+	"go/types"
 	"slices"
 	"strings"
 	"testing"
@@ -35,11 +36,14 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 		}
 	}
 	// The wiki's stand-ins for access's names (accessforward.go, until
-	// 4.3-M2) are declared there, not in groups.go: one standing in for
-	// a name groups.go declares at package level counts as that name.
+	// 4.3-M2) are declared in package wiki, not in groups.go: one under
+	// the name of what groups.go declares at package level or as a method
+	// (a function, a variable holding a method value, a method of Wiki)
+	// counts as that name, in whichever file of the wiki it is declared.
+	// One under another name goes unseen.
 	forwarded := map[string]bool{}
 	for id, obj := range s.info.Defs {
-		if obj != nil && obj.Parent() == obj.Pkg().Scope() && s.fset.Position(id.Pos()).Filename == "internal/access/groups.go" {
+		if obj != nil && topOrMethod(obj) && s.fset.Position(id.Pos()).Filename == "internal/access/groups.go" {
 			forwarded[obj.Name()] = true
 		}
 	}
@@ -58,7 +62,7 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 				return true
 			}
 			file := s.fset.Position(obj.Pos()).Filename
-			if slices.Contains(groupFiles, file) || file == "internal/wiki/accessforward.go" && forwarded[obj.Name()] {
+			if slices.Contains(groupFiles, file) || obj.Pkg() == s.wiki && topOrMethod(obj) && forwarded[obj.Name()] {
 				at := s.fset.Position(id.Pos())
 				found = append(found, id.Name+" ("+at.Filename+":"+wiki.Itoa(at.Line)+")")
 			}
@@ -71,4 +75,12 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 			"A place's folder knows nothing of the Groups page: hand the function what it needs (the folder, the words for what is done) "+
 			"from %s, or move what both need out of %s.", strings.Join(folders, " or "), people, strings.Join(found, ", "), people, people)
 	}
+}
+
+// topOrMethod: obj is declared at its package's top or is a method.
+func topOrMethod(obj types.Object) bool {
+	if f, ok := obj.(*types.Func); ok && f.Type().(*types.Signature).Recv() != nil {
+		return true
+	}
+	return obj.Pkg() != nil && obj.Parent() == obj.Pkg().Scope()
 }
