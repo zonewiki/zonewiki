@@ -65,6 +65,8 @@ func TestATaskWriteTellsTheHookWhatItWrote(t *testing.T) {
 
 // A wiki's hook is news's handler (taskWritten) from NewWiki on: a hook
 // that tells no one would pass every test above, since they replace it.
+// It compares the methods, not their receivers: Go shares one wrapper per
+// method, so a hook bound to another Wiki would pass too.
 func TestAWikisTaskHookIsNewsHandler(t *testing.T) {
 	t.Parallel()
 	wk, _ := configWiki(t, "")
