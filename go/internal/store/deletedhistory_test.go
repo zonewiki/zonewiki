@@ -1,9 +1,12 @@
 package store
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // deletedHistoryRepo: a store with git on and a repository of its own, no
@@ -164,5 +167,38 @@ func TestRemovedSaysWhereToAndTheLastVersion(t *testing.T) {
 		if to, version, ok := st.Removed(c[0], c[1]); ok {
 			t.Errorf("%q, %q: %q %q", c[0], c[1], to, version)
 		}
+	}
+}
+
+// deletedHistoryLoseTree removes the tree of the folder dir as the commit
+// sha has it from the repository (a loose object: the test waits for a
+// pack that runs), as a disk's fault or a lost object would: git then
+// fails on what reads that folder at sha, and answers the rest.
+func deletedHistoryLoseTree(t *testing.T, st *Store, sha, dir string) {
+	t.Helper()
+	if !packed(st, 10*time.Second) {
+		t.Fatal("a pack still runs")
+	}
+	tree := strings.TrimSpace(st.RunGit("rev-parse", sha+":"+dir).Stdout)
+	if len(tree) != 40 {
+		t.Fatalf("no tree %s:%s", sha, dir)
+	}
+	if err := os.Remove(filepath.Join(st.Cfg.Data, ".git", "objects", tree[:2], tree[2:])); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Removed refuses where git can't say whether the commit still has the
+// file, rather than reading that as the file gone (here the folder's tree
+// at the commit is lost; its parent's is there).
+func TestRemovedRefusesWhatGitCantRead(t *testing.T) {
+	t.Parallel()
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "d/x.md", "# X\n")
+	g.write(st, "d/y.md", "# Y\n")
+	changed := st.Head()
+	deletedHistoryLoseTree(t, st, changed, "d")
+	if to, version, ok := st.Removed(changed, "d/x.md"); ok {
+		t.Errorf("a commit that kept d/x.md took it away: %q %q", to, version)
 	}
 }

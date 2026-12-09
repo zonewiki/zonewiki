@@ -137,9 +137,13 @@ func (st *Store) LastRemoval(rel string, took func(Removal) bool) (Removal, bool
 // Removed: whether the commit sha took the file rel away (its first parent
 // has it, sha hasn't), where to (to, its new path; "" for a deletion), and
 // rel's last version before sha (the newest commit before it that changed
-// rel). ok false otherwise, and for a sha that isn't a commit id.
+// rel). ok false otherwise, for a sha that isn't a commit id, and where
+// git couldn't say whether sha has rel (a failed ls-tree is no "absent").
 func (st *Store) Removed(sha, rel string) (to, version string, ok bool) {
-	if !history.ShaRE.MatchString(sha) || st.RunGit("cat-file", "-e", sha+":"+rel).Code == 0 || st.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 {
+	if !history.ShaRE.MatchString(sha) {
+		return "", "", false
+	}
+	if at := st.RunGit("ls-tree", "-z", sha, "--", rel); at.Code != 0 || at.Stdout != "" || st.RunGit("cat-file", "-e", sha+"^:"+rel).Code != 0 {
 		return "", "", false
 	}
 	to = st.renamedAway(rel, sha)
