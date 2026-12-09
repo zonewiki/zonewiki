@@ -2,6 +2,8 @@ package taskfiles
 
 import (
 	"errors"
+	"io"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -9,7 +11,8 @@ import (
 
 // A start's ArchiveOldClosed gives the view back before its commit, as
 // CommitFiles does: a reader waits for the files, never for git, and sees
-// every file of the write.
+// every file of the write. A commit that fails is logged, not dropped.
+// It swaps os.Stderr: never in parallel.
 func TestArchiveOldClosedGivesTheViewBackBeforeItsCommit(t *testing.T) {
 	f := newStore(t)
 	f.now = time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
@@ -26,8 +29,24 @@ func TestArchiveOldClosedGivesTheViewBackBeforeItsCommit(t *testing.T) {
 		}
 		return "", errors.New("index.lock exists")
 	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := os.Stderr
+	os.Stderr = w
+	logged := make(chan string)
+	go func() {
+		b, _ := io.ReadAll(r)
+		logged <- string(b)
+	}()
 	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+	os.Stderr = was
+	w.Close()
 	if !free {
 		t.Error("the view was held during the commit: readers waited for git")
+	}
+	if log := <-logged; !strings.Contains(log, archivedWords) || !strings.Contains(log, "index.lock exists") {
+		t.Errorf("the failed commit isn't logged: %q", log)
 	}
 }

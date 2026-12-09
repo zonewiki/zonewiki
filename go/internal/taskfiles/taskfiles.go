@@ -38,6 +38,7 @@ import (
 	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -1865,6 +1866,7 @@ func (s *Store) WriteBothCommitted(user asker.Asker, active, closed []*Task, mes
 // file is left alone (its owner's files are): this is never worth failing
 // over. The commit says archived when closed tasks went into an archive,
 // rewritten when files were only written again (the caller's words).
+// A commit that fails is logged; the files stay as written.
 func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) {
 	s.Lock()
 	defer s.Unlock()
@@ -1888,7 +1890,9 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) {
 		msg = archived
 	}
 	s.Release() // every file is written: readers don't wait for git (CommitFiles)
-	_, _ = s.Commit("", msg, s.Touched(), changed...)
+	if _, err := s.Commit("", msg, s.Touched(), changed...); err != nil {
+		oplog.Logf("%s: not committed, the files stay as written: %v", msg, err)
+	}
 }
 
 // FileByListLocked files every task of owners' that is in another folder
