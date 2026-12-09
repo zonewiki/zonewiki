@@ -24,7 +24,7 @@ import (
 // other users' drafts of the pages and task files whose links it
 // re-points are committed, and of no other: a refused move commits
 // nothing (othersFirst).
-func (cn *Content) MovePage(user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
+func (cn *Content) movePage(user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
 	moves := map[string]string{slug: newSlug}
 	changed, taken, linkErr, err := cn.MoveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, first)
 	if err != nil {

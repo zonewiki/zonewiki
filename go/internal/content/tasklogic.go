@@ -262,7 +262,7 @@ func (cn *Content) NewsAll(t *access.Task, user access.Asker) []tasklogic.News {
 	// with who looked at it (taskseen.go): a look is the user's, not the
 	// task's; and so is following its list (listfollow.go).
 	has, made := cn.toldRoles(t, user.Name)
-	return tasklogic.NewsAllAs(t, cn.HistoryWithSeen(t), user, cn.ListSince(t, user.Name), has, made)
+	return tasklogic.NewsAllAs(t, cn.historyWithSeen(t), user, cn.ListSince(t, user.Name), has, made)
 }
 
 // UpdatesFor: the tasks with news for user (NewsFor): of the open tasks
@@ -465,7 +465,7 @@ func (cn *Content) parseTaskDate(s string) (time.Time, bool) {
 	if s == "" {
 		return time.Time{}, false
 	}
-	return cn.ParseDay(s)
+	return cn.parseDay(s)
 }
 
 // ---- history ----

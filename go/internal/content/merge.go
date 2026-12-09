@@ -68,7 +68,7 @@ func (cn *Content) unseenNotCommitted(err error) error {
 
 // othersDrafts: the files (from the wiki's folder, sorted) of the drafts
 // Zonewiki knows of other users than user, those the function in takes.
-func (cn *Content) OthersDrafts(user access.Asker, in func(rel string) bool) []string {
+func (cn *Content) othersDrafts(user access.Asker, in func(rel string) bool) []string {
 	var rels []string
 	for rel, author := range cn.Drafts() {
 		if author != user.Name && in(rel) {
@@ -93,7 +93,7 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 	if in == nil {
 		in = func(string) bool { return true }
 	}
-	for _, rel := range cn.OthersDrafts(user, in) {
+	for _, rel := range cn.othersDrafts(user, in) {
 		if err := cn.CommitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err != nil {
 			return err
 		}

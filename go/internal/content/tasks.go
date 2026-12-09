@@ -442,7 +442,7 @@ func (cn *Content) applyFollow(user access.Asker, t *access.Task, data jsonobj.O
 // space they only read now, where they couldn't let the task go, which
 // writes it) stays in the file and is told nothing until they do again,
 // as an assignee for whom the task counts as no one's (AssigneeGone).
-func (cn *Content) FollowersTold(t *access.Task) []string {
+func (cn *Content) followersTold(t *access.Task) []string {
 	var out []string
 	s := cn.Settings()
 	for _, name := range t.Followers {
@@ -475,7 +475,7 @@ func (cn *Content) TaskAsTold(t *access.Task) *access.Task {
 		return t
 	}
 	told := *t
-	told.Followers = cn.FollowersTold(t)
+	told.Followers = cn.followersTold(t)
 	if cn.AssigneeGone(t) {
 		told.Assignee = ""
 	}

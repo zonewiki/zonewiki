@@ -121,7 +121,7 @@ func (cn *Content) MoveQuicknote(user access.Asker, slug, folder, name string, k
 		kept, err = cn.KeepPending(oldPath, slug)
 		return err
 	}
-	_, err = cn.MovePage(user, oldPath, cn.SafePath(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep)
+	_, err = cn.movePage(user, oldPath, cn.SafePath(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep)
 	if _, ok := err.(*LinksLeft); err != nil && !ok {
 		return "", kept, err
 	}
@@ -243,8 +243,8 @@ func (cn *Content) AppendQuicknote(user access.Asker, slug, target, heading, suf
 	// The page, the note taken away, and the pages whose links to the note
 	// point at the section now, the page's own among them: all asked at
 	// once (WriteFiles).
-	into := cn.LinksInto(user, map[string]string{slug: target})
-	refs, errs := cn.ReferenceWrites(user, into, slug, target, heading, map[string]*string{targetPath: &pageText, oldPath: nil})
+	into := cn.linksInto(user, map[string]string{slug: target})
+	refs, errs := cn.referenceWrites(user, into, slug, target, heading, map[string]*string{targetPath: &pageText, oldPath: nil})
 	files := []pagefiles.FileWrite{{Path: targetPath, Text: &pageText}, {Path: oldPath}}
 	for _, f := range refs {
 		if f.Path == targetPath {
@@ -257,7 +257,7 @@ func (cn *Content) AppendQuicknote(user access.Asker, slug, target, heading, suf
 	// uncommitted (another user's draft of the page too), then the other
 	// users' drafts of the pages and task files whose links to the note it
 	// re-points, and of nothing else.
-	rewrite := cn.TaskReferences(into, slug, target, heading)
+	rewrite := cn.taskReferences(into, slug, target, heading)
 	var written []string
 	for _, f := range files {
 		written = append(written, f.Path)

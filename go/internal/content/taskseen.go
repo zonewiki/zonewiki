@@ -217,7 +217,7 @@ func (cn *Content) canHaveNews(user string) map[string]bool {
 // (newsFor) and what the API answers, so the browser's rule and a task's
 // History ("Seen · anna") have them as they always did. A "seen" entry in
 // the task's file (written there by hand or by an import) is none.
-func (cn *Content) HistoryWithSeen(t *access.Task) []HistoryEntry {
+func (cn *Content) historyWithSeen(t *access.Task) []HistoryEntry {
 	if t.Private() {
 		return t.History
 	}

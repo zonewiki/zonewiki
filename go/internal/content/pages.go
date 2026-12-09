@@ -365,14 +365,14 @@ func (cn *Content) PageTaskRefs(user access.Asker, content string) map[string]bo
 func (cn *Content) PageMetaEntryOf(p, slug string) pagefiles.PageMetaEntry {
 	st, err := os.Stat(p)
 	if err != nil {
-		cn.MetaMu.Lock()
+		cn.metaMu.Lock()
 		delete(cn.MetaCache, slug)
-		cn.MetaMu.Unlock()
+		cn.metaMu.Unlock()
 		return pagefiles.PageMetaEntry{Title: mdtext.SlugDisplayName(slug), Targets: map[string]bool{}}
 	}
-	cn.MetaMu.Lock()
+	cn.metaMu.Lock()
 	cached, ok := cn.MetaCache[slug]
-	cn.MetaMu.Unlock()
+	cn.metaMu.Unlock()
 	if ok && cached.Mtime.Equal(st.ModTime()) {
 		return cached
 	}
@@ -385,9 +385,9 @@ func (cn *Content) PageMetaEntryOf(p, slug string) pagefiles.PageMetaEntry {
 	entry := pagefiles.PageMetaEntry{Mtime: st.ModTime(), Title: strings.Clone(mdtext.PageTitle(content, slug)),
 		Targets: pagefiles.PageLinkTargets(content, slug), Embeds: pagefiles.PageTasksEmbeds(content),
 		TaskRefs: tasksyntax.TaskRefRE.MatchString(content)}
-	cn.MetaMu.Lock()
+	cn.metaMu.Lock()
 	cn.MetaCache[slug] = entry
-	cn.MetaMu.Unlock()
+	cn.metaMu.Unlock()
 	return entry
 }
 
@@ -396,8 +396,8 @@ func (cn *Content) PageMetaEntryOf(p, slug string) pagefiles.PageMetaEntry {
 // would stay for as long as Zonewiki runs. At most once a minute: it goes
 // through every page.
 func (cn *Content) prunePageMeta(pages []pagefiles.PageFile) {
-	cn.MetaMu.Lock()
-	defer cn.MetaMu.Unlock()
+	cn.metaMu.Lock()
+	defer cn.metaMu.Unlock()
 	if since := cn.Now().Sub(cn.metaPruned); since >= 0 && since < time.Minute { // not if the clock went back
 		return
 	}
@@ -642,7 +642,7 @@ func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, pa
 	if err != nil {
 		return nil, nil, nil, err // the uploads the pages show can't go along: nothing is written
 	}
-	into := cn.LinksInto(user, moves)
+	into := cn.linksInto(user, moves)
 	var written []string
 	for _, pr := range pairs {
 		written = append(written, pr[0])

@@ -1479,7 +1479,7 @@ Move to wiki and Append to page take a note out of your folder (to the folder yo
 
 ### Private uploads
 
-Uploads for a private page are private: the editor sends the page's slug with an upload (`page`, `markdownEditor`'s `page` option), and a file for a page in your own folder is kept in `spaces/~/<you>/_assets/` (`UploadDir`; URL `/spaces/~<you>/_assets/<file>`, the personal space's name and the uploads' folder in it);
+Uploads for a private page are private: the editor sends the page's slug with an upload (`page`, `markdownEditor`'s `page` option), and a file for a page in your own folder is kept in `spaces/~/<you>/_assets/` (`uploadDir`; URL `/spaces/~<you>/_assets/<file>`, the personal space's name and the uploads' folder in it);
 a shared page's uploads go to `_assets/` as before.
 A file sent for a page in a place that isn't yours (another user's private folder, a group's you aren't in, the main space when you aren't in it, one your assistant's connection wasn't given) is refused, 404 with which folders are yours (`UploadPlace`), whether or not the page is there: kept anywhere else it would be seen by others than whoever sent it for that page meant.
 `GET /_assets/<file>` serves `_assets/<file>` (a file straight in it, no subfolder), and `GET /spaces/~<user>/_assets/<file>` and a private space's `GET /spaces/~<user>/<name>/_assets/<file>` only to that user (404 for anyone else, and for any other subfolder; `serveSpaceUpload`, the one route of a user's and a group's uploads, takes the `~` as written or as `%7E`).
@@ -1876,7 +1876,7 @@ To the others the link is its words.
 
 ### A group's uploads
 
-Uploads for a group's page are the group's: the file is kept in `spaces/<group>/_assets/` (`UploadPlace`, `UploadDir`; URL `/spaces/<group>/_assets/<file>`) and served to its members only, 404 for anyone else and for any other subfolder (`serveSpaceUpload`);
+Uploads for a group's page are the group's: the file is kept in `spaces/<group>/_assets/` (`UploadPlace`, `uploadDir`; URL `/spaces/<group>/_assets/<file>`) and served to its members only, 404 for anyone else and for any other subfolder (`serveSpaceUpload`);
 an assistant reads and adds them with `read_file` and `upload_file` (`page`), or over HTTP with its user's token.
 A file for a page of a group you aren't in is refused, as for another user's private page (Private uploads, above).
 A page that leaves the folder takes copies of the group's uploads it shows with it (`ShareUploads`, `PlanUploads`), as one that leaves a private folder or the main space does: to `_assets/` for everyone, to another group's or a private folder's `_assets/` when it goes there, never to more people than the page (Private uploads, above).

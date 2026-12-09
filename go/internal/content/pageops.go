@@ -681,7 +681,7 @@ func (cn *Content) RenamePageOp(user access.Asker, slug, newSlug, suffix, yes st
 		kept, err = cn.KeepPending(path, slug)
 		return err
 	}
-	changed, err = cn.MovePage(user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep)
+	changed, err = cn.movePage(user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep)
 	return cn.SeenFiles(user, changed), kept, err
 }
 
@@ -1294,7 +1294,7 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 	if err != nil {
 		return 0, err
 	}
-	dir := cn.UploadDir(to.Up)
+	dir := cn.uploadDir(to.Up)
 	madeDir := !pagefiles.Exists(dir)
 	var written []string
 	removeFiles := func() {

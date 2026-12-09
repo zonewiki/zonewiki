@@ -271,7 +271,7 @@ and text the page held that wasn't committed yet is committed first (`Save <slug
 
 ### Links
 
-When a page is renamed, the links to it are re-pointed on every page and in every task whose readers all see where the page is now, and nowhere else (`MoveWithLinks` in `go/internal/content/pages.go`, `LinksInto` in `go/internal/content/repointlinks.go`, which asks `Within`; Who may move a page to another space in `docs/spec/users.md`):
+When a page is renamed, the links to it are re-pointed on every page and in every task whose readers all see where the page is now, and nowhere else (`MoveWithLinks` in `go/internal/content/pages.go`, `linksInto` in `go/internal/content/repointlinks.go`, which asks `Within`; Who may move a page to another space in `docs/spec/users.md`):
 for a rename inside the main space, those of the main space, of every user's personal space and of each space whose members all see the main space;
 for a rename inside another space, or a move into one, those of that space, of its members' personal spaces and of each other space whose members all see it;
 and always those of the mover's own personal space, which only they read, so that their own notes, pages and tasks keep working links.

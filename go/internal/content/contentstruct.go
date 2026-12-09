@@ -94,7 +94,7 @@ type Content struct {
 	// cache when it is next asked for, or with the next look at every page
 	// (prunePageMeta). metaMu locks it and metaPruned, prunePageMeta's last
 	// look.
-	MetaMu     sync.Mutex
+	metaMu     sync.Mutex
 	MetaCache  map[string]pagefiles.PageMetaEntry
 	metaPruned time.Time
 	// TaskRecs: every task's record (TaskRecords), kept task file by task
@@ -126,7 +126,7 @@ type Content struct {
 	}
 	// lastCommitGits counts the git processes LastCommits started, and
 	// scannedCommits the commits their scans read (the tests' measures).
-	LastCommitGits, ScannedCommits atomic.Int64
+	lastCommitGits, scannedCommits atomic.Int64
 	// signedInCopies: how many times a move copied the settings to ask a
 	// disabled or pending watcher as if signed in (signedIn: once a
 	// watcher a move, not once a key).

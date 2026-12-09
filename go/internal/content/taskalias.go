@@ -45,9 +45,9 @@ func (a APITask) MarshalJSON() ([]byte, error) {
 		if t.List != "" {
 			t.List = tasksyntax.ListRef(t.Owner, t.List)
 		}
-		t.History = cn.HistoryWithSeen(a.Task)
+		t.History = cn.historyWithSeen(a.Task)
 		if len(t.Followers) > 0 {
-			t.Followers = cn.FollowersTold(a.Task) // those who are told: the others are told nothing
+			t.Followers = cn.followersTold(a.Task) // those who are told: the others are told nothing
 		}
 		space, ok := t.Owner.Group()
 		if _, kept := t.Extra["space"]; kept {

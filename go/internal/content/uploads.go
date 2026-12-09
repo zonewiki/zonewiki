@@ -29,7 +29,7 @@ import (
 // URLs follow the spaces' names: /_assets/<file>, /spaces/~<user>/_assets/<file>,
 // /spaces/<group>/_assets/<file>. "" for no one's, which keeps none
 // (Place.Uploads).
-func (cn *Content) UploadDir(p place.Place) string {
+func (cn *Content) uploadDir(p place.Place) string {
 	if p.Shared() {
 		return cn.Cfg.Uploads
 	}
@@ -240,7 +240,7 @@ func (cn *Content) FreeUploadName(owner place.Place, filename string) string {
 	stem, ext := filename, pagefiles.Suffix(filename)
 	stem = strings.TrimSuffix(stem, ext)
 	name := filename
-	for n := 2; pagefiles.Exists(filepath.Join(cn.UploadDir(owner), name)); n++ {
+	for n := 2; pagefiles.Exists(filepath.Join(cn.uploadDir(owner), name)); n++ {
 		name = stem + "-" + strconv.Itoa(n) + ext
 	}
 	return name

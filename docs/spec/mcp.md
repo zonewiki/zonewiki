@@ -372,7 +372,7 @@ A bad pattern is a tool error that says what is wrong with it; the timeout, or t
 Without git, the pattern is matched as plain text and the result says so.
 
 **The regex reads only what its asker sees.**
-git is given the folders of `SeenFolders` (`go/internal/access/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth, and at the top the pages the asker doesn't see (`GrepSpecs`, `UnseenAtTop`: with users a page named `spaces`, `private` or `groups`).
+git is given the folders of `SeenFolders` (`go/internal/access/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth, and at the top the pages the asker doesn't see (`grepSpecs`, `UnseenAtTop`: with users a page named `spaces`, `private` or `groups`).
 A folder made since they were listed isn't searched.
 Filtering the hits afterwards wasn't enough: a pattern that gives up only on a line holding a word (`^(?=.*word)(?:.|.)*(*FAIL)`) failed only where that word was, so the error read other users' pages, uploads and drafts a guess at a time.
 
@@ -543,7 +543,7 @@ For logs: no read of the page first.
 
 #### `rename_page`
 
-`MovePage`, as the editor's rename: links on the pages and in the tasks whose readers all see where the page went follow (Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, in one commit (those elsewhere than beside the page, or that the user doesn't write, in Zonewiki's right after: Who commits the links in `docs/spec/editor.md`); the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces whose readers don't all see where it went.
+`movePage`, as the editor's rename: links on the pages and in the tasks whose readers all see where the page went follow (Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, in one commit (those elsewhere than beside the page, or that the user doesn't write, in Zonewiki's right after: Who commits the links in `docs/spec/editor.md`); the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces whose readers don't all see where it went.
 The home page can't be renamed, and an existing target is an error.
 
 **To another space**: with users a move of a page (or a folder of them) to another space is made by whoever writes in both, and asked first, whichever way it goes (Who may move a page to another space in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with confirm="spaces/dev/plans#3fa1c2d4e5f6" (that exact value: it answers this question only)." until `confirm` is that value: the new name (a folder's with its slash or without) and a digest of the question's text (`wiki.ConfirmValue`).

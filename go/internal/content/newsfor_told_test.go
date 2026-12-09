@@ -171,14 +171,14 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 						t.Errorf("%s has news of a private task", name)
 					}
 				} else {
-					if got, want := cn.NewsFor(task, user), tasklogic.NewsIn(told, cn.HistoryWithSeen(task), user, since); got != want {
+					if got, want := cn.NewsFor(task, user), tasklogic.NewsIn(told, cn.historyWithSeen(task), user, since); got != want {
 						t.Errorf("NewsFor %s: %+v, TaskAsTold says %+v", name, got, want)
 					}
-					if got, want := cn.NewsAll(task, user), tasklogic.NewsAllIn(told, cn.HistoryWithSeen(task), user, since); !reflect.DeepEqual(got, want) {
+					if got, want := cn.NewsAll(task, user), tasklogic.NewsAllIn(told, cn.historyWithSeen(task), user, since); !reflect.DeepEqual(got, want) {
 						t.Errorf("NewsAll %s: %+v, TaskAsTold says %+v", name, got, want)
 					}
 				}
-				if got, want := cn.FollowedBy(task, name), slices.Contains(cn.FollowersTold(task), name); got != want {
+				if got, want := cn.FollowedBy(task, name), slices.Contains(cn.followersTold(task), name); got != want {
 					t.Errorf("FollowedBy %s: %v, followersTold says %v", name, got, want)
 				}
 			}

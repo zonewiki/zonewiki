@@ -1383,7 +1383,7 @@ Who follows is kept in the task (`"followers": ["dan", "alice"]`, in the order t
 | Following is a look | What was said before is no news to who starts to follow, so their look is noted with it (`MarkSeen`) |
 | Nothing in the history | That someone follows is news to no one |
 | Nothing follows by itself | Not who commented, not a former assignee; a mention reaches whoever is named anyway |
-| Only who writes in its space is told | A follower who is none of its list's members anymore (a list narrowed, a group left), or who only reads its space now (where they couldn't let the task go: that writes its file), stays in the file, is not among the names the API answers nor found by `is:following` (`FollowersTold`), and has no news, count or mail of it; writing there again, they follow as before. Following a list stays a reader's own (their watch file), and a mention reaches them |
+| Only who writes in its space is told | A follower who is none of its list's members anymore (a list narrowed, a group left), or who only reads its space now (where they couldn't let the task go: that writes its file), stays in the file, is not among the names the API answers nor found by `is:following` (`followersTold`), and has no news, count or mail of it; writing there again, they follow as before. Following a list stays a reader's own (their watch file), and a mention reaches them |
 
 ### Following a list
 
@@ -1539,7 +1539,7 @@ A mail that fails is in Zonewiki's log, and not sent again.
 What you have seen is yours, not the task's (`go/internal/content/taskseen.go`): a look is kept in Zonewiki's folder, `.zone/seen/<user>.json` (`{"<task id>": {"at": "2026-11-15T09:30", "after": "…", "comment": "…"}}`: when, which entry of the task's history was its last then, since a history's times are to the minute and what happens after a look within its minute is news, and the last comment it saw), out of git, one look a user and task.
 A look keeps the one it took the place of (`before`; an empty one where there was none), which is what taking it back restores (`unseeTask`, the `seen` that is false: Mark unread and Undo on Updates); a look taken back can't be taken back again.
 It writes no task file, makes no commit and changes no list's word: nobody's list loads again because someone looked, and no reader is a commit's author.
-The news' rule reads the looks with the task's history (`HistoryWithSeen`), and the API answers them there as `seen` entries, so the browser's rule and the History are as they were; a history a client sends back (an undo) is kept without them (`sentHistory`).
+The news' rule reads the looks with the task's history (`historyWithSeen`), and the API answers them there as `seen` entries, so the browser's rule and the History are as they were; a history a client sends back (an undo) is kept without them (`sentHistory`).
 A file names at most 300 tasks before those that can have no news anymore go (gone, or closed for two months: `canHaveNews`).
 Lost with Zonewiki's folder, tasks show their news again and nothing else happens.
 A `seen` entry in a task's own file (written by hand) is none: looks are only those in `.zone/seen/`.

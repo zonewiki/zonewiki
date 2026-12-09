@@ -23,18 +23,18 @@ import (
 func TestReferenceWrites(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
-	got, errs := cn.ReferenceWrites(access.Asker{}, cn.LinksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
+	got, errs := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
 	if len(errs) > 0 || len(got) != 1 || got[0].Path != filepath.Join(cn.Cfg.Data, "referencer.md") || *got[0].Text != "# Ref\n\n[[new-page]]\n" || !got[0].MayFail {
 		t.Errorf("the pages to write: %+v, %v", got, errs)
 	}
 	if b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "referencer.md")); string(b) != "# Ref\n\n[[old-page]]\n" {
 		t.Errorf("referencer written before its write: %q", b)
 	}
-	if got, errs := cn.ReferenceWrites(access.Asker{}, cn.LinksInto(access.Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
+	if got, errs := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
 		t.Errorf("nothing links to no-link: %+v, %v", got, errs)
 	}
 	gone := "# Ref\n"
-	if got, _ := cn.ReferenceWrites(access.Asker{}, cn.LinksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", map[string]*string{filepath.Join(cn.Cfg.Data, "referencer.md"): &gone}); got != nil {
+	if got, _ := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", map[string]*string{filepath.Join(cn.Cfg.Data, "referencer.md"): &gone}); got != nil {
 		t.Errorf("the text a write gives the page isn't the one re-pointed: %+v", got)
 	}
 }
@@ -51,7 +51,7 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 	if err := os.WriteFile(tasks, []byte("{not json"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.RenamePageRefs(cn.TaskReferences(cn.LinksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "")); err == nil {
+	if _, err := cn.RenamePageRefs(cn.taskReferences(cn.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "")); err == nil {
 		t.Error("RenamePageRefs: no error")
 	}
 	from, to := filepath.Join(cn.Cfg.Data, "old-page.md"), filepath.Join(cn.Cfg.Data, "new-page.md")
@@ -196,8 +196,8 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 	cn := testContent(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n", "c": "# C\n\n[[b]]\n"})
 	at := clock(t, cn, time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local))
 	cached := func(slug string) bool {
-		cn.MetaMu.Lock()
-		defer cn.MetaMu.Unlock()
+		cn.metaMu.Lock()
+		defer cn.metaMu.Unlock()
 		_, ok := cn.MetaCache[slug]
 		return ok
 	}
@@ -229,8 +229,8 @@ func TestPageMetaLeavesSummariesToFolders(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"a": "# A\n\nAy.\n\n[[b]]\n", "b": "# B\n\nBee.\n"})
 	summarized := func() (n, some int) {
-		cn.MetaMu.Lock()
-		defer cn.MetaMu.Unlock()
+		cn.metaMu.Lock()
+		defer cn.metaMu.Unlock()
 		for _, e := range cn.MetaCache {
 			if e.Summarized {
 				n++
@@ -269,11 +269,11 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	if err := os.Chtimes(p.Path, later, later); err != nil {
 		t.Fatal(err)
 	}
-	if got := cn.FolderSummary(p, e); got != "Second." {
+	if got := cn.folderSummary(p, e); got != "Second." {
 		t.Errorf("summary %q, want the edited text's", got)
 	}
-	cn.MetaMu.Lock()
-	defer cn.MetaMu.Unlock()
+	cn.metaMu.Lock()
+	defer cn.metaMu.Unlock()
 	if cached := cn.MetaCache["a"]; cached.Summarized || cached.Summary != "" {
 		t.Errorf("the older entry holds %q (summarized %v)", cached.Summary, cached.Summarized)
 	}
@@ -288,13 +288,13 @@ func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
 		"spaces/~/alice/x": "# X\n", "notes/a": "# A\n"})
-	if got := cn.GrepSpecs(access.AsUser("alice")); slices.ContainsFunc(got, func(s string) bool {
+	if got := cn.grepSpecs(access.AsUser("alice")); slices.ContainsFunc(got, func(s string) bool {
 		return s[:3] == ":(e" && s != ":(exclude,glob)**/_*/**" && s != ":(exclude,glob)**/.*/**"
 	}) {
 		t.Errorf("without users: %q", got)
 	}
 	withUsers(t, cn, "alice")
-	got := cn.GrepSpecs(access.AsUser("alice"))
+	got := cn.grepSpecs(access.AsUser("alice"))
 	for _, want := range []string{":(glob)*.md", ":(exclude,glob)private.md", ":(exclude,glob)Groups.md", ":(exclude,glob)spaces.md",
 		":(glob)spaces/~/alice/**/*.md", ":(glob)notes/**/*.md"} {
 		if !slices.Contains(got, want) {

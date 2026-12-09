@@ -218,7 +218,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return err
 		},
 		"a rename, its checks skipped": func(cn *Content) error {
-			_, err := cn.MovePage(dana, cn.SafePath("spaces/ops/p"), cn.SafePath("notes/x"), "spaces/ops/p", "notes/x", "Rename", nil)
+			_, err := cn.movePage(dana, cn.SafePath("spaces/ops/p"), cn.SafePath("notes/x"), "spaces/ops/p", "notes/x", "Rename", nil)
 			return err
 		},
 		"a folder's move": func(cn *Content) error {
@@ -324,7 +324,7 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			return err
 		},
 		"a rename, its checks skipped": func(cn *Content, _ string) error {
-			_, err := cn.MovePage(dana, cn.SafePath("spaces/ops/q"), cn.SafePath("notes/x"), "spaces/ops/q", "notes/x", "Rename", nil)
+			_, err := cn.movePage(dana, cn.SafePath("spaces/ops/q"), cn.SafePath("notes/x"), "spaces/ops/q", "notes/x", "Rename", nil)
 			return err
 		},
 		"a folder's move, its checks skipped": func(cn *Content, _ string) error {

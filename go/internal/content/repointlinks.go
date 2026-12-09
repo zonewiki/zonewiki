@@ -176,7 +176,7 @@ func (cn *Content) RewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug
 // says yes to are rewritten (linksInto), and of those no guide user
 // doesn't write (GuideRefused): its link stays. The tasks' links follow
 // by taskReferences.
-func (cn *Content) ReferenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, []error) {
+func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, []error) {
 	var files []pagefiles.FileWrite
 	var errs []error
 	for _, p := range cn.PagesToRewrite() {
@@ -205,7 +205,7 @@ func (cn *Content) ReferenceWrites(user access.Asker, into func(place.Place) boo
 // taskReferences: how the links to oldSlug are rewritten in the tasks of
 // the places into says yes to (to a section of newSlug, as
 // referenceWrites the pages'; linksInto), for RenamePageRefs.
-func (cn *Content) TaskReferences(into func(place.Place) bool, oldSlug, newSlug, section string) func(owner access.Owner, text string) string {
+func (cn *Content) taskReferences(into func(place.Place) bool, oldSlug, newSlug, section string) func(owner access.Owner, text string) string {
 	return func(owner access.Owner, text string) string {
 		readers := cn.TaskReaders(owner)
 		if !into(readers) {
@@ -232,7 +232,7 @@ func (cn *Content) TaskReferences(into func(place.Place) bool, oldSlug, newSlug,
 // Nothing is written where no one reads (ReadByNoOne). Elsewhere the links keep the old address
 // (docs/spec/spaces.md, What a move does to links). Each place is asked
 // once per move.
-func (cn *Content) LinksInto(mover access.Asker, moves map[string]string) func(place.Place) bool {
+func (cn *Content) linksInto(mover access.Asker, moves map[string]string) func(place.Place) bool {
 	var to []place.Place
 	for _, n := range moves {
 		if p := cn.PlaceOf(n); !slices.Contains(to, p) {

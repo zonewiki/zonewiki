@@ -472,7 +472,7 @@ Every save of a page is a git commit, so each page has a history of versions, an
 - Git is installed in the container image.
   On startup, `GitSetup()` initializes a git repository in `ZONE_DATA` (if there is no `.git` yet; an ordinary one with a working tree, the wiki's files), writes an empty `.gitignore` when there is none, and commits all existing files.
 - `cfg.GitEnabled` (git on the `PATH`) — all git paths are no-ops when git is absent (graceful degradation).
-- Every write operation (Done/save, create, rename, delete, restore, upload) calls `GitCommit()` (a rename or move through `MovePage()`, with the pages and task files whose links changed) to stage and commit the change: only those paths (`git commit -- paths`),
+- Every write operation (Done/save, create, rename, delete, restore, upload) calls `GitCommit()` (a rename or move through `movePage()`, with the pages and task files whose links changed) to stage and commit the change: only those paths (`git commit -- paths`),
   so what else is staged (a `git add` by hand) stays out of Zonewiki's commit.
 - **Auto-save (`/api/save`) is the exception** — it writes the file to disk but does not create a git commit.
 - Assets are tracked like pages — a `git push` backs up everything.
