@@ -101,9 +101,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   - history: changes.go, lastchange.go, deletedpages.go (commit
     subjects' words: internal/commitwords);
 - **internal/store**: the store Content embeds (hooks: store.New):
-  gitstore.go, versions.go, configfile.go (the settings in effect),
-  config.go, mail.go, spool.go, usage.go, storage.go, throttle.go,
-  secret.go, wikiformat.go.
+  gitstore.go, versions.go, pagehistory.go, configfile.go (settings
+  in effect), config.go, mail.go, spool.go, usage.go, storage.go,
+  throttle.go, secret.go, wikiformat.go.
 - **internal/access**: the access layer Content embeds (*Access, ac;
   accessstruct.go): place.go (which place a path is; what a place is and
   where it is kept are internal/place), membership.go (who is in one for
