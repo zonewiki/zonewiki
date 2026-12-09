@@ -1,0 +1,124 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/types"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// accessExports: the names of the access layer (wikiLayerOf "access") that
+// the wiki's layers above it use, exported for them in step 4.3-M0 while
+// still in package wiki: "Type.Member" for a method of the wiki's type
+// (Access, OwnerHeld, PastSeer), else a name declared at the package's top.
+// They are access's inner questions and steps (SettingsUnder, SeesIn,
+// RemovePlaceFolder, TakeSpaces …), which the wiki's own operations wrap:
+// the web, the tools and main ask the operations, never these, or they
+// would ask a raw question an operation answers with what it checks
+// beside. Being unexported kept them inside the wiki; the list keeps them
+// there now that they are exported. Step 4.3-M1 moves them to package
+// internal/access; AuthCodes, exported before and written by the web,
+// isn't one of them. Written out, so that a later rename fails the guard
+// (each name must still be there) instead of emptying it.
+var accessExports = []string{
+	"Access.AddressedPlace", "Access.AppendSpaceLog", "Access.CapRefused", "Access.CarriedWith",
+	"Access.ChangeSpaceFile", "Access.ClosedTaskFilesPast", "Access.DropUnsaved", "Access.EditHeldSpaceFile",
+	"Access.EndGoneUsersGrants", "Access.EveryPrivateSpace", "Access.FolderHasHistory", "Access.FolderHolds",
+	"Access.FolderLabel", "Access.FolderLies", "Access.FolderMoveRefused", "Access.ForgetGuideReadings",
+	"Access.GuidePullRefused", "Access.GuidePullsRefused", "Access.GuideRefused", "Access.HasPrivate",
+	"Access.HideCommitNames", "Access.InFormerFolders", "Access.IsGroupHome", "Access.IsPrivateHome",
+	"Access.KeptFolder", "Access.KeptNowhere", "Access.ListPeople", "Access.ListsOwnerAt", "Access.LockSpaceFile",
+	"Access.LogFinds", "Access.Losers", "Access.MadeSpacesOnDisk", "Access.MainSpaceFileThere", "Access.MayRestore",
+	"Access.MayWriteTaskFiles", "Access.Members", "Access.MixedPast", "Access.MovePullsRefused", "Access.OfferedTitle",
+	"Access.OwnerHolds", "Access.OwnersWritten", "Access.PastSeer", "Access.PinOwners", "Access.PlacePeople",
+	"Access.ReachesLess", "Access.ReadersAmong", "Access.RegroupGrants", "Access.RemovePlaceFolder",
+	"Access.RemovePrivateSpaceFile", "Access.RoleChanges", "Access.SeenAtUpgrade", "Access.SeenBeforeUpgrade",
+	"Access.SeenFiles", "Access.SeenFolders", "Access.SeersAmong", "Access.SeesFile", "Access.SeesIn",
+	"Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff", "Access.SpaceWords",
+	"Access.TakeSpaces", "Access.TakeSpacesNow", "Access.TaskFilesFolders", "Access.TaskFolderAnywhere",
+	"Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth", "Access.UnmakeSpace", "Access.UnsavedBy",
+	"Access.UnseenAtTop", "Access.UploadsKept", "Access.WalkPages", "Access.WikiGuidePulls", "Access.WikiRoot",
+	"Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken", "Access.WritesIn", "Access.WriteSpaceFile",
+	"OwnerHeld.Any", "OwnerHeld.OneLoose", "PastSeer.At", "AccountGone", "Deref", "EntryWords", "ErrReadOnly",
+	"FolderUser", "GroupSpaceEntries", "HoldsFolders", "HomeText", "ListWords", "MemberWords", "Missing", "NamesAnd",
+	"NamesOr", "OwnerHeld", "PastSeer", "PlaceIcon", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText",
+	"SpacePlace", "SpacesFolderKey", "SpaceTopByName", "StrictRegistry", "TaskFilesPast", "UnreadableTasks",
+	"UploadedBy", "UsersNamed",
+}
+
+// TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki
+// (its tests, internal/wiki/wikitest, web, mcp, main and the rest, test
+// files included) uses a name of accessExports. Each package is
+// type-checked with its tests against readTypedSource's packages, and a use
+// is matched by the object it names, so wk.SeesIn promoted from Wiki's
+// *Access counts and a name of the web's own spelled the same doesn't.
+func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
+	readTypedSource(t)
+	shared := typedSource.im
+	im := &internalImporter{t: t, pkgs: maps.Clone(shared.pkgs), std: shared.std,
+		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
+	denied := accessExportObjects(t, im.pkgs["zonewiki/internal/wiki"])
+	found, uses := map[string][]string{}, 0
+	var checked []string
+	for _, dir := range goFolders(t) {
+		if dir == "internal/wiki" {
+			continue
+		}
+		info := checkLayerFolderWithTests(t, im, dir)
+		checked, uses = append(checked, dir), uses+len(info.Uses)
+		for id, obj := range info.Uses {
+			if f, ok := obj.(*types.Func); ok {
+				obj = f.Origin()
+			}
+			if name, ok := denied[obj]; ok {
+				at := im.s.fset.Position(id.Pos())
+				found[name] = append(found[name], fmt.Sprintf("%s:%d", at.Filename, at.Line))
+			}
+		}
+	}
+	for _, dir := range []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest"} {
+		if !slices.Contains(checked, dir) {
+			t.Fatalf("%s wasn't checked: the guard would pass whatever it says", dir)
+		}
+	}
+	if uses == 0 {
+		t.Fatal("no name was found used in the packages checked: the guard would pass whatever the source says")
+	}
+	for _, name := range slices.Sorted(maps.Keys(found)) {
+		slices.Sort(found[name])
+		t.Errorf("%s is used outside the wiki (%s): it is the access layer's, which only the wiki's own layers ask. "+
+			"Call the wiki's operation that asks it instead.", name, strings.Join(found[name], ", "))
+	}
+}
+
+// accessExportObjects: each name of accessExports as what package wiki
+// declares under it, to its name. A name it doesn't declare fails the
+// test: the guard would look for nothing.
+func accessExportObjects(t *testing.T, wiki *types.Package) map[types.Object]string {
+	t.Helper()
+	if wiki == nil {
+		t.Fatal("package wiki wasn't read: the guard would pass whatever the source says")
+	}
+	objs := map[types.Object]string{}
+	for _, name := range accessExports {
+		var obj types.Object
+		if typ, member, ok := strings.Cut(name, "."); ok {
+			if tn, ok := wiki.Scope().Lookup(typ).(*types.TypeName); ok {
+				obj, _, _ = types.LookupFieldOrMethod(tn.Type(), true, wiki, member)
+			}
+		} else {
+			obj = wiki.Scope().Lookup(name)
+		}
+		if obj == nil || obj.Pkg() != wiki || !obj.Exported() {
+			t.Fatalf("accessExports lists %s, which package wiki doesn't declare (exported): name what it is now", name)
+		}
+		if _, twice := objs[obj]; twice {
+			t.Fatalf("accessExports lists %s twice", name)
+		}
+		objs[obj] = name
+	}
+	return objs
+}

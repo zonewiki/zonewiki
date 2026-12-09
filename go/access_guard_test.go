@@ -1868,9 +1868,22 @@ func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
 	}
 }
 
-// layerFoldersOutside: the folders of go/ with Go files (from go/, "." for
-// package main), but those inside every type of reachedThroughLayer.
+// layerFoldersOutside: the folders of go/ with Go files (goFolders), but
+// those inside every type of reachedThroughLayer.
 func layerFoldersOutside(t *testing.T) []string {
+	return slices.DeleteFunc(goFolders(t), func(dir string) bool {
+		for _, r := range reachedThroughLayer {
+			if !slices.Contains(r.inside, dir) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// goFolders: the folders of go/ with Go files, from go/ ("." for package
+// main), but hidden ones and testdata.
+func goFolders(t *testing.T) []string {
 	t.Helper()
 	var dirs []string
 	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
@@ -1880,15 +1893,8 @@ func layerFoldersOutside(t *testing.T) []string {
 		if d.IsDir() && p != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata") {
 			return filepath.SkipDir
 		}
-		dir := filepath.ToSlash(filepath.Dir(p))
-		if d.IsDir() || !strings.HasSuffix(p, ".go") || slices.Contains(dirs, dir) {
-			return nil
-		}
-		for _, r := range reachedThroughLayer {
-			if !slices.Contains(r.inside, dir) {
-				dirs = append(dirs, dir)
-				break
-			}
+		if dir := filepath.ToSlash(filepath.Dir(p)); !d.IsDir() && strings.HasSuffix(p, ".go") && !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
 		}
 		return nil
 	})
