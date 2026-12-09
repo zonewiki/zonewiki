@@ -121,3 +121,37 @@ func TestDiffUncommittedTakesNoLock(t *testing.T) {
 		t.Error("the diff wrote git's index back")
 	}
 }
+
+// A page's uncommitted change that git couldn't show is an error (500),
+// not "(no changes)": a diff that failed, or a status that failed of a
+// page git never saw. A page git never saw is shown whole (git diff
+// --no-index exits 1 for a difference: an answer, not a failure).
+func TestDiffUncommittedSaysWhenGitCant(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(wk.Cfg.Data, "p.md")
+	wikitest.WritePage(t, wk, "p.md")
+	if err := wk.GitCommit("", "Add p", path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("# P\n\nChanged.\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WritePage(t, wk, "q.md")
+	srv := httptest.NewServer(web(wk).NewHandler())
+	defer srv.Close()
+	if resp, body := fetch(t, srv, "/diff-uncommitted/q"); resp.StatusCode != 200 || strings.Contains(string(body), "(no changes)") {
+		t.Errorf("never committed: %d: %.300s", resp.StatusCode, body)
+	}
+	for _, failing := range []struct{ sub, page string }{{"diff-files", "p"}, {"status", "q"}} {
+		t.Run(failing.sub, func(t *testing.T) {
+			wikitest.FailingGit(t, failing.sub)
+			if resp, body := fetch(t, srv, "/diff-uncommitted/"+failing.page); resp.StatusCode != 500 {
+				t.Errorf("%d: %.300s", resp.StatusCode, body)
+			}
+		})
+	}
+}

@@ -410,7 +410,11 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel, _ := sv.wk.WikiRel(path)
-	text := sv.wk.UncommittedDiff(path)
+	text, err := sv.wk.UncommittedDiff(path)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	if text == "" {
 		text = "(no changes)"
 	}

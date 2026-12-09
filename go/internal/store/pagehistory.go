@@ -117,15 +117,30 @@ func (st *Store) CommitsRenames(shas []string) map[string]map[string]string {
 
 // UncommittedDiff: what is changed in the file at path since its last
 // commit, as a patch (a file never committed: all of it added); "" for
-// none.
-func (st *Store) UncommittedDiff(path string) string {
+// none. An error where git couldn't say (a failed or timed-out status or
+// diff), not "" as if there were none.
+func (st *Store) UncommittedDiff(path string) (string, error) {
 	rel, _ := st.WikiRel(path)
-	if strings.HasPrefix(st.RunGit("status", "--porcelain", "--", rel).Stdout, "??") {
-		return st.ownDiff("", "diff", "--no-textconv", "--no-ext-diff", "--no-index", "--", "/dev/null", rel).Stdout
+	status := st.RunGit("status", "--porcelain", "--", rel)
+	if status.Code != 0 {
+		return "", fmt.Errorf("git couldn't say whether %s is committed (exit %d): %s", rel, status.Code, strings.TrimSpace(status.Stderr))
+	}
+	if strings.HasPrefix(status.Stdout, "??") {
+		// --no-index exits 1 where the files differ, as a new one always
+		// does from /dev/null: an answer, like 0.
+		r := st.ownDiff("", "diff", "--no-textconv", "--no-ext-diff", "--no-index", "--", "/dev/null", rel)
+		if r.Code != 0 && r.Code != 1 {
+			return "", fmt.Errorf("git couldn't show %s (exit %d): %s", rel, r.Code, strings.TrimSpace(r.Stderr))
+		}
+		return r.Stdout, nil
 	}
 	// diff-files, not diff: git diff writes back the index it has
 	// refreshed, GIT_OPTIONAL_LOCKS or not, and a commit beside it fails.
-	return st.ownDiff("", "diff-files", "--no-textconv", "--no-ext-diff", "-p", "--", rel).Stdout
+	r := st.ownDiff("", "diff-files", "--no-textconv", "--no-ext-diff", "-p", "--", rel)
+	if r.Code != 0 {
+		return "", fmt.Errorf("git couldn't show what changed in %s (exit %d): %s", rel, r.Code, strings.TrimSpace(r.Stderr))
+	}
+	return r.Stdout, nil
 }
 
 // PageChange: whether the page's file differs from its last commit, or

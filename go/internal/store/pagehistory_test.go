@@ -145,16 +145,22 @@ func TestUncommittedDiffOfAPage(t *testing.T) {
 	st := pageHistoryRepo(t)
 	path := filepath.Join(st.Cfg.Data, "a.md")
 	pageHistoryWrite(t, st, "a.md", "# A\nnew\n", "")
-	if d := st.UncommittedDiff(path); !strings.Contains(d, "+# A\n+new") {
-		t.Errorf("never committed: %q", d)
+	if d, err := st.UncommittedDiff(path); err != nil || !strings.Contains(d, "+# A\n+new") {
+		t.Errorf("never committed: %q %v", d, err)
 	}
 	pageHistoryWrite(t, st, "a.md", "# A\nnew\n", "Create a")
-	if d := st.UncommittedDiff(path); d != "" {
-		t.Errorf("as committed: %q", d)
+	if d, err := st.UncommittedDiff(path); err != nil || d != "" {
+		t.Errorf("as committed: %q %v", d, err)
 	}
 	pageHistoryWrite(t, st, "a.md", "# A\nchanged\n", "")
-	if d := st.UncommittedDiff(path); !strings.Contains(d, "-new\n+changed") {
-		t.Errorf("changed: %q", d)
+	if d, err := st.UncommittedDiff(path); err != nil || !strings.Contains(d, "-new\n+changed") {
+		t.Errorf("changed: %q %v", d, err)
+	}
+	if err := os.WriteFile(filepath.Join(st.Cfg.Data, ".git", "HEAD"), []byte("garbage\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := st.UncommittedDiff(path); err == nil {
+		t.Errorf("a broken repository: %q, no error", d)
 	}
 }
 
@@ -212,9 +218,9 @@ func pageHistoryDiffs(t *testing.T, st *Store) map[string]string {
 	got["RenamedTo"] = fmt.Sprintf("%s +%d -%d %v", old, added, deleted, err)
 	got["CommitsRenames"] = fmt.Sprint(st.CommitsRenames([]string{renamed}))
 	pageHistoryWrite(t, st, "b.md", "# A\nfour\nsome lines to keep it the same file\nand more of them\nthree\n", "")
-	got["UncommittedDiff"] = st.UncommittedDiff(b)
+	got["UncommittedDiff"] = must(st.UncommittedDiff(b))
 	pageHistoryWrite(t, st, "c.md", "# C\nnew\n", "")
-	got["UncommittedDiff new"] = st.UncommittedDiff(filepath.Join(st.Cfg.Data, "c.md"))
+	got["UncommittedDiff new"] = must(st.UncommittedDiff(filepath.Join(st.Cfg.Data, "c.md")))
 	return got
 }
 
