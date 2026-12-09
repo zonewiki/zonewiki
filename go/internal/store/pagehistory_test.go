@@ -1,10 +1,12 @@
 package store
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -177,4 +179,101 @@ func TestPageChangeOfAPage(t *testing.T) {
 	if dirty, at := st.PageChange("b.md", filepath.Join(st.Cfg.Data, "b.md")); dirty || !at.IsZero() {
 		t.Errorf("no such file: %v %v", dirty, at)
 	}
+}
+
+// pageHistoryDiffs: what each operation that diffs a page says of a's
+// change: committed "one" → "two" (then renamed to b.md with a line more),
+// and uncommitted, as a change of a committed file and as a new file.
+func pageHistoryDiffs(t *testing.T, st *Store) map[string]string {
+	t.Helper()
+	pageHistoryWrite(t, st, "a.md", "# A\none\nsome lines to keep it the same file\nand more of them\n", "Create a")
+	created := pageHistoryHead(t, st)
+	changed := pageHistoryWrite(t, st, "a.md", "# A\ntwo\nsome lines to keep it the same file\nand more of them\n", "Update a")
+	a, b := filepath.Join(st.Cfg.Data, "a.md"), filepath.Join(st.Cfg.Data, "b.md")
+	if err := os.Rename(a, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("# A\ntwo\nsome lines to keep it the same file\nand more of them\nthree\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.GitCommit("", "Rename a", a, b); err != nil {
+		t.Fatal(err)
+	}
+	renamed := pageHistoryHead(t, st)
+	got := map[string]string{}
+	got["VersionDiff"], _ = st.gitDiff(changed, a)
+	got["GitDiffRange"], _ = st.GitDiffRange(created, changed, a, a)
+	log, err := st.FileLog("", "a.md", 0)
+	if err != nil || len(log) != 3 {
+		t.Fatalf("a's log: %+v %v", log, err)
+	}
+	got["FileLog"] = fmt.Sprintf("+%d -%d", log[1].Added, log[1].Deleted)
+	added, deleted, old, err := st.RenamedTo(renamed, "b.md")
+	got["RenamedTo"] = fmt.Sprintf("%s +%d -%d %v", old, added, deleted, err)
+	got["CommitsRenames"] = fmt.Sprint(st.CommitsRenames([]string{renamed}))
+	pageHistoryWrite(t, st, "b.md", "# A\nfour\nsome lines to keep it the same file\nand more of them\nthree\n", "")
+	got["UncommittedDiff"] = st.UncommittedDiff(b)
+	pageHistoryWrite(t, st, "c.md", "# C\nnew\n", "")
+	got["UncommittedDiff new"] = st.UncommittedDiff(filepath.Join(st.Cfg.Data, "c.md"))
+	return got
+}
+
+// pageHistoryDiffsRaw: whether got (pageHistoryDiffs) is the files' own
+// text and counts, as git diffs them without the repository's settings.
+func pageHistoryDiffsRaw(t *testing.T, got map[string]string) {
+	t.Helper()
+	want := map[string]string{
+		"VersionDiff":         "-one\n+two",
+		"GitDiffRange":        "-one\n+two",
+		"FileLog":             "+1 -1",
+		"RenamedTo":           "a.md +1 -0 <nil>",
+		"CommitsRenames":      "a.md:b.md",
+		"UncommittedDiff":     "-two\n+four",
+		"UncommittedDiff new": "+# C\n+new",
+	}
+	for _, op := range pageHistoryKeys(want) {
+		if !strings.Contains(got[op], want[op]) {
+			t.Errorf("%s: %q, want it to have %q", op, got[op], want[op])
+		}
+	}
+}
+
+// pageHistoryKeys: m's keys, sorted.
+func pageHistoryKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// A page's diffs are of its own text, whatever a .gitattributes committed
+// in the wiki says (a sync or a hand edit can put one there): "-diff"
+// made each a "Binary files … differ" and its counts 0.
+func TestPageDiffsIgnoreACommittedGitattributes(t *testing.T) {
+	t.Parallel()
+	st := pageHistoryRepo(t)
+	pageHistoryWrite(t, st, ".gitattributes", "*.md -diff\n", "Attributes")
+	pageHistoryDiffsRaw(t, pageHistoryDiffs(t, st))
+}
+
+// A page's diffs are of its own text, whatever the repository's config
+// says: an external diff program (diff.external), or a text conversion
+// (textconv, for an attribute .git/info/attributes gives, which Zonewiki
+// keeps reading: it writes that file itself).
+func TestPageDiffsIgnoreTheRepositorysDiffPrograms(t *testing.T) {
+	t.Parallel()
+	st := pageHistoryRepo(t)
+	for _, kv := range [][2]string{{"diff.external", "echo EXTERNAL"}, {"diff.shout.textconv", "tr a-z A-Z <"}} {
+		if r := st.RunGit("config", kv[0], kv[1]); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+	info := filepath.Join(st.Cfg.Data, ".git", "info", "attributes")
+	old, _ := os.ReadFile(info)
+	if err := os.WriteFile(info, append(old, "*.md diff=shout\n"...), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	pageHistoryDiffsRaw(t, pageHistoryDiffs(t, st))
 }

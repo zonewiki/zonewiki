@@ -3,7 +3,10 @@
 // (FileLog), what commits renamed (CommitsRenames), what a page's file
 // has not yet committed (UncommittedDiff, PageChange). Beside versions.go,
 // which reads a page's versions from such a log. Who may see any of it is
-// decided above, with the same inputs as before; these only read.
+// decided above, with the same inputs as before; these only read. What
+// diffs or counts a file's lines reads the files' own text: not what the
+// repository's config (diff.external, a textconv) or a committed
+// .gitattributes (-diff) makes of it (ownDiff).
 
 package store
 
@@ -28,13 +31,13 @@ func (st *Store) FileLog(before, rel string, max int) ([]GitEntry, error) {
 		}
 		from = before + "^"
 	}
-	args := []string{"log"}
+	args := []string{"log", "--no-textconv", "--no-ext-diff"}
 	if max > 0 {
 		args = append(args, "-n", strconv.Itoa(max))
 	}
 	args = append(args, "-z", "--raw", "--numstat", "--date=format-local:%Y-%m-%d %H:%M",
 		"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f"+history.MarkFormat+"\x1f%s", from, "--", rel)
-	r := st.RunGit(args...)
+	r := st.ownDiff("", args...)
 	if err := st.LogError(r, "log of "+rel); err != nil {
 		return nil, err
 	}
@@ -92,7 +95,7 @@ func (st *Store) CommitsRenames(shas []string) map[string]map[string]string {
 	if len(asked) == 0 {
 		return got
 	}
-	out := st.RunGitIn(history.GitTimeout, strings.Join(asked, "\n")+"\n", "diff-tree", "--stdin", "--root", "-M", "-r", "--name-status", "-z").Stdout
+	out := st.ownDiff(strings.Join(asked, "\n")+"\n", "diff-tree", "--no-textconv", "--no-ext-diff", "--stdin", "--root", "-M", "-r", "--name-status", "-z").Stdout
 	f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 	at := ""
 	for i := 0; i < len(f); i++ {
@@ -118,11 +121,11 @@ func (st *Store) CommitsRenames(shas []string) map[string]map[string]string {
 func (st *Store) UncommittedDiff(path string) string {
 	rel, _ := st.WikiRel(path)
 	if strings.HasPrefix(st.RunGit("status", "--porcelain", "--", rel).Stdout, "??") {
-		return st.RunGit("diff", "--no-index", "--", "/dev/null", rel).Stdout
+		return st.ownDiff("", "diff", "--no-textconv", "--no-ext-diff", "--no-index", "--", "/dev/null", rel).Stdout
 	}
 	// diff-files, not diff: git diff writes back the index it has
 	// refreshed, GIT_OPTIONAL_LOCKS or not, and a commit beside it fails.
-	return st.RunGit("diff-files", "-p", "--", rel).Stdout
+	return st.ownDiff("", "diff-files", "--no-textconv", "--no-ext-diff", "-p", "--", rel).Stdout
 }
 
 // PageChange: whether the page's file differs from its last commit, or
@@ -147,4 +150,40 @@ func (st *Store) PageChange(rel, path string) (dirty bool, at time.Time) {
 		}
 	}
 	return false, at
+}
+
+// ownDiff: RunGitIn for a git that diffs or counts lines (its args with
+// --no-textconv and --no-ext-diff, where git takes them), with the
+// attributes of no tree (GIT_ATTR_SOURCE, git 2.40 on), so that a
+// .gitattributes committed in the wiki (a sync or a hand edit can put one
+// there: "*.md -diff") neither makes a page's diff "Binary files …
+// differ" nor its counts 0. .git/info/attributes, which Zonewiki writes
+// (gitrepo.NoDeltaAttributes), still holds. An older git ignores the
+// variable and reads the tree's, as before; so does a call where git
+// couldn't say what the empty tree is.
+func (st *Store) ownDiff(input string, args ...string) GitResult {
+	var env []string
+	if id := st.emptyTreeID(); id != "" {
+		env = []string{"GIT_ATTR_SOURCE=" + id}
+	}
+	return st.RunGitEnv(history.GitTimeout, input, env, args...)
+}
+
+// emptyTreeID: the empty tree's id in the wiki's repository, as git says
+// it (it depends on the repository's object format, SHA-1 or SHA-256),
+// asked once a repository; "" where git couldn't say (asked again next
+// time).
+func (st *Store) emptyTreeID() string {
+	st.emptyTree.Lock()
+	defer st.emptyTree.Unlock()
+	if st.emptyTree.dir == st.Cfg.Data && st.emptyTree.id != "" {
+		return st.emptyTree.id
+	}
+	r := st.RunGit("hash-object", "-t", "tree", "--stdin")
+	id := strings.TrimSpace(r.Stdout)
+	if r.Code != 0 || (len(id) != 40 && len(id) != 64) || strings.Trim(id, "0123456789abcdef") != "" {
+		return ""
+	}
+	st.emptyTree.dir, st.emptyTree.id = st.Cfg.Data, id
+	return id
 }

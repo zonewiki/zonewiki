@@ -810,7 +810,7 @@ func (st *Store) LogError(r GitResult, what string) error {
 // detection, as --follow uses it, on that one commit; "": none), and the
 // lines the rename added and deleted; an error where git couldn't say.
 func (st *Store) RenamedTo(sha, rel string) (added, deleted int, old string, err error) {
-	r := st.RunGit("diff-tree", "-M", "-r", "--numstat", "-z", sha)
+	r := st.ownDiff("", "diff-tree", "--no-textconv", "--no-ext-diff", "-M", "-r", "--numstat", "-z", sha)
 	if r.Code != 0 {
 		return 0, 0, "", fmt.Errorf("git couldn't tell what commit %s renamed (exit %d): %s", sha, r.Code, strings.TrimSpace(r.Stderr))
 	}
@@ -1191,7 +1191,7 @@ func (st *Store) UncommittedOf(said string) []UncommittedFile {
 // gitDiff: what a commit changed in a file; also: its name before the
 // commit, when the commit renamed it, so the rename is seen as one.
 func (st *Store) gitDiff(sha string, paths ...string) (string, bool) {
-	args := []string{"show", "--format=", "--patch", "-M", sha, "--"}
+	args := []string{"show", "--no-textconv", "--no-ext-diff", "--format=", "--patch", "-M", sha, "--"}
 	seen := map[string]bool{}
 	for _, p := range paths {
 		rel, ok := st.WikiRel(p)
@@ -1203,7 +1203,7 @@ func (st *Store) gitDiff(sha string, paths ...string) (string, bool) {
 			args = append(args, rel)
 		}
 	}
-	r := st.RunGit(args...)
+	r := st.ownDiff("", args...)
 	return strings.TrimSpace(r.Stdout), r.Code == 0
 }
 
@@ -1216,10 +1216,10 @@ func (st *Store) GitDiffRange(from, to, fromPath, toPath string) (string, bool) 
 	if !ok || !ok2 {
 		return "", false
 	}
-	args := []string{"diff", "-M", from, to, "--", a}
+	args := []string{"diff", "--no-textconv", "--no-ext-diff", "-M", from, to, "--", a}
 	if b != a {
 		args = append(args, b)
 	}
-	r := st.RunGit(args...)
+	r := st.ownDiff("", args...)
 	return strings.TrimSpace(r.Stdout), r.Code == 0
 }

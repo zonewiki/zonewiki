@@ -37,6 +37,13 @@ type Store struct {
 		Running bool
 	}
 
+	// emptyTree: the empty tree's id in the repository at dir, as git
+	// said it (ownContentEnv); its own lock.
+	emptyTree struct {
+		sync.Mutex
+		dir, id string
+	}
+
 	// spoolMu: one mail is counted and written at a time, so the mail
 	// folder never holds more than SpoolMax.
 	spoolMu sync.Mutex
