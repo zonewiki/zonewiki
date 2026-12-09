@@ -3,6 +3,7 @@ package content
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
@@ -45,4 +46,32 @@ func whoOfP(t *testing.T, cn *Content, by func(string, time.Time) string) string
 		t.Fatal(err)
 	}
 	return by("p", st.ModTime())
+}
+
+// The scan reads the repository the wiki was in when it started, though
+// the wiki moved to another before its goroutine ran (a test's swap): the
+// reader is taken before (review 6.4-C2 L2). One processor, so that the
+// goroutine runs only once the test waits for it, after the move.
+func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
+	cn := lastCommitsWiki(t, true)
+	commitPage(t, cn, "p.md", "alice", "Update p")
+	other := lastCommitsWiki(t, true)
+	commitPage(t, other, "p.md", "bob", "Update p")
+	data, pages := cn.Cfg.Data, (&Req{User: access.AsUser("alice")}).PageFiles(cn)
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	lc := &cn.LastCommits
+	lc.Lock()
+	lc.Wiki, lc.done, lc.broken = data, nil, false
+	cn.startScan(pages)
+	cn.Cfg.Data = other.Cfg.Data
+	done := lc.done
+	lc.Unlock()
+	<-done
+	cn.Cfg.Data = data
+	lc.RLock()
+	c, ok := lc.Pages["p.md"]
+	lc.RUnlock()
+	if !ok || c.Author != "alice" {
+		t.Errorf("p's last commit: %+v %v", c, ok)
+	}
 }
