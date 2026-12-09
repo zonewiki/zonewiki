@@ -135,3 +135,21 @@ func TestUsageIsWrittenAtMostOnceAMinute(t *testing.T) {
 		t.Fatalf("users.json: %v, %v", fi, err)
 	}
 }
+
+// A write in a wiki without git is counted as one all the same, by its
+// paths (Land, which commits nothing there).
+func TestUsageCountsALandingWithoutGit(t *testing.T) {
+	t.Parallel()
+	st := countingStore(t)
+	if _, err := st.Land(Landing{Message: "Update index", Paths: []string{filepath.Join(st.Cfg.Data, "index.md")}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Land(Landing{Message: "Update task", Paths: []string{filepath.Join(st.Cfg.Data, "_tasks", "tasks.json")}}); err != nil {
+		t.Fatal(err)
+	}
+	st.FlushUsage()
+	got := *readCounts(t, st).Days[st.Now().Format(UsageDateFormat)]
+	if want := (UsageDay{PageEdits: 1, TaskEdits: 1}); st.Cfg.GitEnabled || got != want {
+		t.Fatalf("git %v; got %+v, want %+v", st.Cfg.GitEnabled, got, want)
+	}
+}
