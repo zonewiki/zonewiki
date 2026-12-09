@@ -46,7 +46,7 @@ func (cn *Content) CatchUpTasks(paths []string) {
 	byAuthor := map[string][]string{}
 	for _, path := range paths {
 		if cn.DraftAuthor(path) != "" {
-			author := cn.CommitAuthorOf(path, "")
+			author := cn.commitAuthorOf(path, "")
 			byAuthor[author] = append(byAuthor[author], path)
 		}
 	}

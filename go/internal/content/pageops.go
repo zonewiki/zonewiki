@@ -2002,7 +2002,7 @@ func (cn *Content) KeepPending(path, slug string) (bool, error) {
 	if files, err := cn.GitUncommitted(rel); err != nil || len(files) == 0 {
 		return false, pendingUnknown(err)
 	}
-	if _, err := cn.Land(store.Landing{User: cn.CommitAuthorOf(path, ""), Message: commitwords.PageSaved.Say(slug), Paths: []string{path}}); err != nil {
+	if _, err := cn.Land(store.Landing{User: cn.commitAuthorOf(path, ""), Message: commitwords.PageSaved.Say(slug), Paths: []string{path}}); err != nil {
 		return false, pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
 	}
 	return true, nil
@@ -2047,7 +2047,7 @@ func (cn *Content) KeepPendingPages(paths []string, what string) (int, error) {
 	n := 0
 	for _, p := range paths {
 		if pending[p] {
-			a := cn.CommitAuthorOf(p, "")
+			a := cn.commitAuthorOf(p, "")
 			if byAuthor[a] == nil {
 				authors = append(authors, a)
 			}

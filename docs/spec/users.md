@@ -2207,7 +2207,7 @@ one person's own auto-saves stay uncommitted.
 A write that replaces or removes the page's text (a delete, rename or restore, Keep mine, Reload theirs, and every assistant's write) commits whatever the page holds uncommitted first,
 the writer's own draft too,
 so it is never lost and the write's own commit holds only its change (`KeepPending`, `KeepPendingPages` in `go/internal/content/pageops.go`: one commit per author);
-Commit file and Commit all commit a draft as its author too (`CommitAuthorOf`).
+Commit file and Commit all commit a draft as its author too (`CommitFile`).
 Before Zonewiki exits idle (`ZONE_IDLE_EXIT`) it commits every draft as its author's `Save <slug>` (`CommitDrafts`), as who wrote it is only in memory.
 Text whose author Zonewiki doesn't know (edited on disk, or auto-saved before a restart) is committed by the one committing, or by Zonewiki for an assistant's write.
 

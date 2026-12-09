@@ -177,9 +177,19 @@ func (cn *Content) CommitDrafts() {
 	}
 }
 
-// CommitAuthorOf: whom a commit of path's uncommitted text names: who
+// CommitFile commits the uncommitted file at rel (from the wiki's folder)
+// alone, in the name of who wrote it if Zonewiki knows, else user's, with
+// the message History's Commit gives it (CommitMessage): the web's Commit
+// and Commit all, which have asked whether user may (mayCommit).
+func (cn *Content) CommitFile(user, rel string) error {
+	path := filepath.Join(cn.Cfg.Data, rel)
+	_, err := cn.Land(store.Landing{User: cn.commitAuthorOf(path, user), Message: history.CommitMessage(rel), Paths: []string{path}})
+	return err
+}
+
+// commitAuthorOf: whom a commit of path's uncommitted text names: who
 // wrote it if Zonewiki knows, else fallback.
-func (cn *Content) CommitAuthorOf(path, fallback string) string {
+func (cn *Content) commitAuthorOf(path, fallback string) string {
 	if author := cn.DraftAuthor(path); author != "" && cn.Settings().Users != nil {
 		return author
 	}

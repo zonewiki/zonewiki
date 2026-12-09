@@ -6,7 +6,6 @@ package web
 import (
 	"html/template"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/asker"
@@ -475,8 +474,7 @@ func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 		if !sv.mayCommit(userOf(r), f) {
 			continue
 		}
-		path := filepath.Join(sv.wk.Cfg.Data, f.Filepath)
-		if err := sv.wk.GitCommit(sv.wk.CommitAuthorOf(path, userOf(r).Name), history.CommitMessage(f.Filepath), path); err != nil {
+		if err := sv.wk.CommitFile(userOf(r).Name, f.Filepath); err != nil {
 			writeJSON(w, http.StatusInternalServerError, M{"error": err.Error(), "committed": len(committed), "files": committed})
 			return
 		}
@@ -512,8 +510,7 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, M{"error": "File is not uncommitted"})
 		return
 	}
-	path := filepath.Join(sv.wk.Cfg.Data, fp)
-	if err := sv.wk.GitCommit(sv.wk.CommitAuthorOf(path, userOf(r).Name), history.CommitMessage(fp), path); err != nil {
+	if err := sv.wk.CommitFile(userOf(r).Name, fp); err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": err.Error()})
 		return
 	}
