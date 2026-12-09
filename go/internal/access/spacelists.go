@@ -3,7 +3,7 @@
 // task store's registries and kept while the spaces' folders and their
 // files look the same.
 
-package wiki
+package access
 
 import (
 	"os"
@@ -38,7 +38,7 @@ func (ac *Access) spaceListNames() (names map[string][]Owner, ok bool) {
 	if err != nil {
 		return nil, false
 	}
-	if b := ac.spaceLists.Load(); b != nil && slices.Equal(b.Spaces, spaces) && b.Look == ac.spaceListsLook(spaces) {
+	if b := ac.SpaceLists.Load(); b != nil && slices.Equal(b.Spaces, spaces) && b.Look == ac.spaceListsLook(spaces) {
 		return b.Names, true
 	}
 	b := &tasksyntax.SpaceListBook{Spaces: spaces, Look: ac.spaceListsLook(spaces), Names: map[string][]Owner{}}
@@ -51,7 +51,7 @@ func (ac *Access) spaceListNames() (names map[string][]Owner, ok bool) {
 			b.Names[l.Name] = append(b.Names[l.Name], owner)
 		}
 	}
-	ac.spaceLists.Store(b)
+	ac.SpaceLists.Store(b)
 	return b.Names, true
 }
 

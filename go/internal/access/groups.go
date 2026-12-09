@@ -13,13 +13,14 @@
 // spaceentries.go). This file says who may and which names are taken;
 // the operations are groupops.go's, the Groups page (/groups) groupsweb.go's.
 
-package wiki
+package access
 
 import (
 	"slices"
 	"strings"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/said"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -27,7 +28,7 @@ import (
 // (what it includes, its owners, even with nobody in it), or a group is
 // said to include it. What a field takes as a group's name is one of these
 // (GroupsNamed).
-func KnownGroups(s *Settings) []string {
+func KnownGroups(s *people.Settings) []string {
 	out := s.Groups()
 	more := tasksyntax.SortedKeys(s.Owners)
 	for _, in := range s.Includes {
@@ -59,7 +60,7 @@ func GroupsNamed(text string, known []string) ([]string, error) {
 
 // MayMakeGroup: user may make a group: a user who may write (no viewer,
 // not disabled).
-func (ac *Access) MayMakeGroup(s *Settings, user Asker) bool {
+func (ac *Access) MayMakeGroup(s *people.Settings, user Asker) bool {
 	u := s.Users[user.Name]
 	return u != nil && !u.Disabled && !user.ReadOnly && !ac.IsViewer(s, user.Name)
 }
@@ -74,12 +75,12 @@ func (ac *Access) MayMakeGroup(s *Settings, user Asker) bool {
 // group is made (saveConfig), so the new group is in no space by its name
 // alone. The names of the groups are no secret among a wiki's users (a
 // field completes from them), so saying "taken" tells nothing new.
-func GroupNameTaken(s *Settings, name string) bool {
+func GroupNameTaken(s *people.Settings, name string) bool {
 	return slices.Contains(KnownGroups(s), name)
 }
 
 // GroupTakenMsg: what who asks for a name that is taken is told.
-func GroupTakenMsg(name string) said {
+func GroupTakenMsg(name string) said.Said {
 	return msgGroupNameTaken.With(name)
 }
 
@@ -94,13 +95,13 @@ func OneGroupName(text string) (string, error) {
 		return "", refusal.Refuse(people.MsgGroupNameInvalid, strings.TrimSpace(text), people.MsgGroupNameRule.With())
 	}
 	if people.GroupNameKept(named[0]) {
-		return "", refusal.RefuseAs(refusal.RefusedInvalid, msgGroupNameKept, named[0])
+		return "", refusal.RefuseAs(refusal.RefusedInvalid, MsgGroupNameKept, named[0])
 	}
 	return named[0], nil
 }
 
 // UsersNamed: the users text names, or the first that is none.
-func UsersNamed(s *Settings, text string) ([]string, error) {
+func UsersNamed(s *people.Settings, text string) ([]string, error) {
 	names, bad := people.ParseNames(text)
 	if bad == "" {
 		for _, n := range names {
@@ -111,7 +112,7 @@ func UsersNamed(s *Settings, text string) ([]string, error) {
 		}
 	}
 	if bad != "" {
-		return nil, refusal.Refuse(msgGroupNotUser, bad)
+		return nil, refusal.Refuse(MsgGroupNotUser, bad)
 	}
 	return names, nil
 }
@@ -121,7 +122,7 @@ func UsersNamed(s *Settings, text string) ([]string, error) {
 // owners (a group without is an admin's, and who is in it is the admin's
 // to say), and they don't manage it (who does has Manage…, where a group
 // keeps an owner). A viewer changes nothing.
-func (ac *Access) MayLeave(s *Settings, user Asker, group string) bool {
+func (ac *Access) MayLeave(s *people.Settings, user Asker, group string) bool {
 	u := s.Users[user.Name]
 	return u != nil && !u.Disabled && !user.ReadOnly && !ac.IsViewer(s, user.Name) && slices.Contains(u.Groups, group) &&
 		len(s.Owners[group]) > 0 && !ac.ManagesGroup(s, user.Name, group)
@@ -130,7 +131,7 @@ func (ac *Access) MayLeave(s *Settings, user Asker, group string) bool {
 // GroupKept: why the group can't be removed by user yet (nil: it can):
 // another group includes it and user is no admin (what a group is made of
 // is an admin's).
-func (ac *Access) GroupKept(s *Settings, user Asker, group string) error {
+func (ac *Access) GroupKept(s *people.Settings, user Asker, group string) error {
 	if s.IsAdmin(user.Name) {
 		return nil
 	}

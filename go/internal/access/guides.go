@@ -3,7 +3,7 @@
 // "@other.md". Who may change one is access.go's (guidePage); what the
 // assistants read of them, and the check before a write, mcpguides.go's.
 
-package wiki
+package access
 
 import (
 	"maps"
@@ -40,27 +40,27 @@ const ImportDepth = 3
 // in wiki-guide, the AGENTS.md or CLAUDE.md at the top, or a page they
 // pull in, ImportDepth deep), by their paths from the wiki without .md, as
 // spelled once links are followed: those in the main space's folder alone
-// (inMainFolder), as a guide pulls in only pages of its own place, and a
+// (InMainFolder), as a guide pulls in only pages of its own place, and a
 // page it pulls in is the guide's place then (PlaceOf). Looked up at most
 // once a second, and anew after a write of a guide or of a page a guide
 // pulls in (ForgetGuideReadings); the one reading of them, which PlaceOf,
 // the write check (guidePage) and what an assistant is given of the
 // wiki's guide (WikiGuideReading) all ask.
 func (ac *Access) WikiGuidePulls() map[string]bool {
-	ac.guidePulls.Lock()
-	defer ac.guidePulls.Unlock()
+	ac.GuidePulls.Lock()
+	defer ac.GuidePulls.Unlock()
 	ac.keepGuidePulls()
-	return ac.guidePulls.slugs
+	return ac.GuidePulls.Slugs
 }
 
 // keepGuidePulls: guidePulls read anew where they are older than a second
 // or forgotten; under guidePulls' lock.
 func (ac *Access) keepGuidePulls() {
-	if ac.guidePulls.slugs != nil && time.Since(ac.guidePulls.at) < time.Second {
+	if ac.GuidePulls.Slugs != nil && time.Since(ac.GuidePulls.at) < time.Second {
 		return
 	}
 	r := ac.wikiGuideReading(nil)
-	ac.guidePulls.slugs, ac.guidePulls.reading, ac.guidePulls.at = r.pulledSlugs(ac), r, time.Now()
+	ac.GuidePulls.Slugs, ac.GuidePulls.reading, ac.GuidePulls.at = r.pulledSlugs(ac), r, time.Now()
 }
 
 // ForgetGuideReadings: the readings of what the guides pull in, the
@@ -70,9 +70,9 @@ func (ac *Access) keepGuidePulls() {
 // assistant is given of the guides change together, at once.
 func (ac *Access) ForgetGuideReadings(paths []string) {
 	root := pagefiles.ResolvePath(ac.Cfg.Data)
-	ac.guidePulls.Lock()
-	wikiReading := ac.guidePulls.reading
-	ac.guidePulls.Unlock()
+	ac.GuidePulls.Lock()
+	wikiReading := ac.GuidePulls.reading
+	ac.GuidePulls.Unlock()
 	ac.imports.Lock()
 	spacesReading := ac.imports.reading
 	ac.imports.Unlock()
@@ -88,19 +88,19 @@ func (ac *Access) ForgetGuideReadings(paths []string) {
 	if !touched {
 		return
 	}
-	ac.guidePulls.Lock()
-	ac.guidePulls.slugs = nil
-	ac.guidePulls.Unlock()
+	ac.GuidePulls.Lock()
+	ac.GuidePulls.Slugs = nil
+	ac.GuidePulls.Unlock()
 	ac.imports.Lock()
 	ac.imports.files = nil
 	ac.imports.Unlock()
 }
 
-// readGuidePulls: WikiGuidePulls read now, not kept, as they would be with
+// ReadGuidePulls: WikiGuidePulls read now, not kept, as they would be with
 // the files of over (each by its path as SafePath gives it) holding the
 // text over gives (nil: not there): what a write would make the wiki's
 // guide pull in (GuidePullsRefused).
-func (ac *Access) readGuidePulls(over map[string]*string) map[string]bool {
+func (ac *Access) ReadGuidePulls(over map[string]*string) map[string]bool {
 	return ac.wikiGuideReading(over).pulledSlugs(ac)
 }
 
@@ -159,10 +159,10 @@ func (r GuideReading) Pulls(from, target string) bool { return r.pulls(from, tar
 // files at the top all at once, pulling in pages of the main space's
 // folder; as WikiGuidePulls was last read, what the check counts as its.
 func (ac *Access) WikiGuideReading() GuideReading {
-	ac.guidePulls.Lock()
-	defer ac.guidePulls.Unlock()
+	ac.GuidePulls.Lock()
+	defer ac.GuidePulls.Unlock()
 	ac.keepGuidePulls()
-	return ac.guidePulls.reading
+	return ac.GuidePulls.reading
 }
 
 // wikiGuideReading: WikiGuideReading as it would be with the files of
@@ -190,7 +190,7 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 	}
 	pulls := func(_, target string) bool {
 		rel, inside := pagefiles.RelInside(root, target)
-		return inside && inMainFolder(filepath.ToSlash(rel))
+		return inside && InMainFolder(filepath.ToSlash(rel))
 	}
 	steps := PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls)
 	return GuideReading{tops, steps, pulls}
@@ -326,7 +326,7 @@ func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
 	if main := place.Everyone(); ac.Sees(main, user) && ac.Writes(main, user) {
 		return nil
 	}
-	root, before := ac.WikiRoot(), ac.readGuidePulls(nil)
+	root, before := ac.WikiRoot(), ac.ReadGuidePulls(nil)
 	read := false
 	for file := range over {
 		rel, ok := pagefiles.RelInside(root, file)
@@ -336,10 +336,10 @@ func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
 	if !read {
 		return nil
 	}
-	after := ac.readGuidePulls(over)
+	after := ac.ReadGuidePulls(over)
 	for _, slug := range slices.Sorted(maps.Keys(after)) {
 		if p := ac.placeApart(slug); !before[slug] && !(ac.Sees(p, user) && ac.Writes(p, user)) {
-			return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, slug)
+			return refusal.RefuseAs(refusal.RefusedNotFound, MsgNoPage, slug)
 		}
 	}
 	return nil

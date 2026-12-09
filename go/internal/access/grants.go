@@ -7,7 +7,7 @@
 // here is no change of the settings. The authorization codes a connection
 // is made with are kept in memory (AuthCode).
 
-package wiki
+package access
 
 import (
 	"crypto/subtle"
@@ -239,10 +239,10 @@ func (ac *Access) RegroupGrants(names []string, to string) error {
 		ac.AuthCodes.ByHash[hash] = c
 	}
 	ac.AuthCodes.Unlock()
-	if _, err := os.Stat(ac.grantsPath()); errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(ac.GrantsPath()); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	return ac.changeGrants(func(grants []Grant) ([]Grant, error) {
+	return ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
 		for i := range grants {
 			grants[i].Less = grants[i].Less.respace(names, to)
 		}
@@ -250,12 +250,14 @@ func (ac *Access) RegroupGrants(names []string, to string) error {
 	})
 }
 
-func (ac *Access) grantsPath() string { return ac.StatePath("grants") }
+// GrantsPath: the file the connections are kept in, in Zonewiki's own
+// folder (grants).
+func (ac *Access) GrantsPath() string { return ac.StatePath("grants") }
 
 // ReadGrants: the connections whose refresh token hasn't expired, oldest
 // first. The slice is the cache's: not to be changed.
 func (ac *Access) ReadGrants() ([]Grant, error) {
-	path := ac.grantsPath()
+	path := ac.GrantsPath()
 	st, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -286,15 +288,15 @@ func (ac *Access) ReadGrants() ([]Grant, error) {
 	return live, nil
 }
 
-// changeGrants reads the connections, lets change edit them, and writes
+// ChangeGrants reads the connections, lets change edit them, and writes
 // them back whole (expired ones gone), owner-only.
-func (ac *Access) changeGrants(change func(grants []Grant) ([]Grant, error)) error {
+func (ac *Access) ChangeGrants(change func(grants []Grant) ([]Grant, error)) error {
 	ac.grantsMu.Lock()
 	defer ac.grantsMu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(ac.grantsPath()), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(ac.GrantsPath()), 0o777); err != nil {
 		return err
 	}
-	unlock, err := store.LockFile(ac.grantsPath() + ".lock")
+	unlock, err := store.LockFile(ac.GrantsPath() + ".lock")
 	if err != nil {
 		return err
 	}
@@ -310,7 +312,7 @@ func (ac *Access) changeGrants(change func(grants []Grant) ([]Grant, error)) err
 		grants = []Grant{}
 	}
 	b, _ := json.MarshalIndent(grants, "", "  ")
-	err = settingsfile.Write(ac.grantsPath(), string(b)+"\n")
+	err = settingsfile.Write(ac.GrantsPath(), string(b)+"\n")
 	ac.grantsCache.Lock()
 	ac.grantsCache.stamp = "" // read again: the file is new
 	ac.grantsCache.Unlock()
@@ -354,7 +356,7 @@ func (ac *Access) NewGrant(user, client, clientHash, redirect string, l Less, ma
 		Made: ac.Now().UTC().Truncate(time.Second)}
 	t := g.renew(ac)
 	g.PrevRefresh = ""
-	return t, g.ID, ac.changeGrants(func(grants []Grant) ([]Grant, error) {
+	return t, g.ID, ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
 		if !may(user) {
 			return nil, ErrNoGrant
 		}
@@ -369,7 +371,7 @@ func (ac *Access) NewGrant(user, client, clientHash, redirect string, l Less, ma
 func (ac *Access) RefreshGrant(refresh, clientHash string, may func(user string) bool) (t GrantTokens, user string, err error) {
 	hash := people.HashToken(refresh)
 	reused := false
-	err = ac.changeGrants(func(grants []Grant) ([]Grant, error) {
+	err = ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
 		for i := range grants {
 			g := &grants[i]
 			switch {
@@ -419,7 +421,7 @@ func (ac *Access) GrantOf(access string) *Grant {
 			continue
 		}
 		if g.Used != ac.grantDay() {
-			err := ac.changeGrants(func(grants []Grant) ([]Grant, error) {
+			err := ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
 				for i := range grants {
 					if grants[i].ID == g.ID {
 						grants[i].Used = ac.grantDay()
@@ -438,10 +440,10 @@ func (ac *Access) GrantOf(access string) *Grant {
 
 // RevokeGrants ends the connections gone says to; how many there were.
 func (ac *Access) RevokeGrants(gone func(g Grant) bool) (n int, err error) {
-	if _, statErr := os.Stat(ac.grantsPath()); errors.Is(statErr, os.ErrNotExist) {
+	if _, statErr := os.Stat(ac.GrantsPath()); errors.Is(statErr, os.ErrNotExist) {
 		return 0, nil // none were ever made: no file for it
 	}
-	err = ac.changeGrants(func(grants []Grant) ([]Grant, error) {
+	err = ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
 		before := len(grants)
 		grants = slices.DeleteFunc(grants, gone)
 		n = before - len(grants)
@@ -496,7 +498,7 @@ func (ac *Access) RevokeGrantsOf(user string) int {
 // name's return let it in again; a user new in s has none yet (NewGrant
 // asks the set before until s is in effect). At start there is no old.
 // A failure is logged.
-func (ac *Access) EndGoneUsersGrants(old, s *Settings) {
+func (ac *Access) EndGoneUsersGrants(old, s *people.Settings) {
 	gone := func(g Grant) bool {
 		return g.User != "" && (s.Users[g.User] == nil || old != nil && old.Users[g.User] == nil)
 	}
@@ -543,7 +545,7 @@ var ErrGrantChanged = errors.New("that connection was changed meanwhile: look at
 // (connectionUser), as is every refresh. Whether the change may be made
 // (beyond, and the password) is for the caller to have asked.
 func (ac *Access) ReachGrant(user, id string, had, to Less) (found bool, err error) {
-	err = ac.changeGrants(func(grants []Grant) ([]Grant, error) {
+	err = ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
 		for i := range grants {
 			g := &grants[i]
 			if g.ID != id || g.User != user {

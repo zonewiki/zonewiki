@@ -55,7 +55,7 @@ func TestTheMainFoldersPastStaysClosedUntilGitAnswers(t *testing.T) {
 	if wk.CanSeeInHistory(AsUser("bob"), rel) || wk.CanSeeInHistory(AsUser("alice"), rel) {
 		t.Errorf("the past of %s is read before git answered", rel)
 	}
-	wk.mixedTaskPast.triedAt = time.Now().Add(-mixedPastRetry) // a minute later
+	wk.MixedTaskPast.TriedAt = time.Now().Add(-mixedPastRetry) // a minute later
 	if wk.CanSeeInHistory(AsUser("bob"), rel) {
 		t.Errorf("bob reads the past of alice's private task's file %s", rel)
 	}
@@ -245,7 +245,7 @@ func TestARewrittenHistoryKeepsTheMainFoldersPastClosed(t *testing.T) {
 	}
 	for _, start := range []string{"now", "at the next start"} {
 		if start != "now" {
-			wk.mixedTaskPast.past, wk.mixedTaskPast.versions = nil, map[string]bool{}
+			wk.MixedTaskPast.Past, wk.MixedTaskPast.Versions = nil, map[string]bool{}
 		}
 		if wk.CanSeeInHistoryAt(AsUser("bob"), rel, added) {
 			t.Errorf("%s bob reads alice's private task's file %s as committed before the upgrade", start, rel)
@@ -310,7 +310,7 @@ func TestAStartWithoutGitKeepsTheMainFoldersPastClosed(t *testing.T) {
 		t.Error("the main folder's past is known without git")
 	}
 	wk.Cfg.GitEnabled = true
-	wk.mixedTaskPast.past, wk.mixedTaskPast.triedAt = nil, time.Time{} // the next start
+	wk.MixedTaskPast.Past, wk.MixedTaskPast.TriedAt = nil, time.Time{} // the next start
 	if wk.CanSeeInHistoryAt(AsUser("bob"), rel, added) {
 		raw, _ := os.ReadFile(wk.StatePath(mixedPastFile))
 		t.Errorf("bob reads alice's private task's file %s (kept: %s)", rel, raw)

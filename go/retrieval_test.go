@@ -48,7 +48,7 @@ func TestADocIsWhatItIsWhoeverSearches(t *testing.T) {
 	}
 	ast.Inspect(s.files["internal/wiki/searchdocs.go"], func(n ast.Node) bool {
 		if n != nil && (s.named(n, "Asker", "AsUser", "CanSee", "CanSeeTask", "SeesTasksAt", "HiddenPage", "HiddenDoc", "DocVisible") ||
-			s.of(n, "Req", "User", "Who") || s.of(n, "Access", "member", "Sees", "Own", "Theirs", "Writes")) {
+			s.of(n, "Req", "User", "Who") || s.of(n, "Access", "Member", "Sees", "Own", "Theirs", "Writes")) {
 			t.Errorf("%s: searchdocs.go names who asks. A doc is the same for every reader of its place: "+
 				"which docs an asker's search reads goes in searchindex.go (DocPlace.SeenBy), what of the results they see in retrieval.go.",
 				s.fset.Position(n.Pos()))

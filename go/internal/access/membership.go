@@ -21,7 +21,7 @@
 // TestWhatIsTheirsIsAskedInOnePlace). Who may see and change what is kept
 // in a place is access.go's, which asks here.
 
-package wiki
+package access
 
 import (
 	"cmp"
@@ -74,7 +74,7 @@ func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
 		// file system that ignores case the task's: no way in either way).
 		return t.ID == id && ac.CanSeeTask(user, t)
 	}
-	return ac.Own(Place{Kind: place.OfUser, Name: ac.UnsavedBy(id)}, user)
+	return ac.Own(place.Place{Kind: place.OfUser, Name: ac.UnsavedBy(id)}, user)
 }
 
 // EveryReaderAsk: who to ask as for what every reader of what is kept at
@@ -86,7 +86,7 @@ func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
 // reader of p is in it (Within): what the main space shares; anywhere else
 // neither (as without a name, main false), as a connection given that space
 // alone may lack the main space and every other. The asker stays here.
-func (ac *Access) EveryReaderAsk(p Place) (as Asker, main bool) {
+func (ac *Access) EveryReaderAsk(p place.Place) (as Asker, main bool) {
 	if p.Kind == place.OfUser {
 		return AsUser(p.User()).WithSpaces(nil), false
 	}
@@ -102,10 +102,12 @@ func (ac *Access) EveryReaderAsk(p Place) (as Asker, main bool) {
 // file, or with one that can't be read), no one's (and a place of a kind
 // it doesn't know) the empty list. ok false for a task's files, which have
 // no list of their own: who sees the task is in them (SeesTaskFiles).
-func (ac *Access) Members(p Place) (list memberList, ok bool) { return ac.Settings().MembersIn(p) }
+func (ac *Access) Members(p place.Place) (list people.MemberList, ok bool) {
+	return ac.Settings().MembersIn(p)
+}
 
-// member: how user is in the place p, the one question about who is in a
-// place, answered from the place's member list (Members): the highest role
+// Member: how user is in the place p, the one question about who is in a
+// place, answered from the place's Member list (Members): the highest role
 // of the entries that take them in (RoleIn, takesIn), so in the main space
 // and in a made space whoever its file takes in, as it says, and no one
 // where there is no file or it can't be read (without users everyone is in
@@ -130,7 +132,7 @@ func (ac *Access) Members(p Place) (list memberList, ok bool) { return ac.Settin
 // asks only on the Groups page (groups.go), which a session reaches and no
 // connection's token does: anywhere a connection comes, that would give a
 // narrowed asker its user's groups back.
-func (ac *Access) member(p Place, user Asker) membership {
+func (ac *Access) Member(p place.Place, user Asker) people.Membership {
 	s := ac.SettingsUnder(user)
 	list, ok := s.MembersIn(p)
 	limit := p.LimitName()
@@ -138,7 +140,7 @@ func (ac *Access) member(p Place, user Asker) membership {
 	switch {
 	case !ok:
 		if q := ac.listedAs(p, user); q != p {
-			return ac.member(q, user)
+			return ac.Member(q, user)
 		}
 		return people.NotIn
 	case p.Kind == place.OfUser && !user.HasPrivate(), !given && p.Kind != place.OfGuide:
@@ -146,7 +148,7 @@ func (ac *Access) member(p Place, user Asker) membership {
 	case p.Kind == place.OfGuide && s.Users[user.Name] == nil:
 		// Who is no user (a visitor, Zonewiki itself) reads the wiki's
 		// guide where they read the main space, and no more.
-		if ac.member(place.Everyone(), user).In() {
+		if ac.Member(place.Everyone(), user).In() {
 			return people.AsReader
 		}
 		return people.NotIn
@@ -157,7 +159,7 @@ func (ac *Access) member(p Place, user Asker) membership {
 // listedAs: the place whose list says how user is in p: for a task's
 // files, to who sees the task (SeesTaskFiles), the task's place
 // (taskFilesOwner: an unsaved task's, its uploader's own); else p.
-func (ac *Access) listedAs(p Place, user Asker) Place {
+func (ac *Access) listedAs(p place.Place, user Asker) place.Place {
 	if p.Kind == place.OfTask && ac.SeesTaskFiles(user, p.Name) {
 		return ac.OwnerPlace(ac.taskFilesOwner(p.Name))
 	}
@@ -169,21 +171,21 @@ func (ac *Access) listedAs(p Place, user Asker) Place {
 // (Sees), and for the wiki's guide, which every user reads whatever the
 // main space's list says, who is in the main space too, as the guide is
 // kept in its folder and its history is the main space's.
-func (ac *Access) Finds(p Place, user Asker) bool {
+func (ac *Access) Finds(p place.Place, user Asker) bool {
 	return ac.Sees(p, user) && (p.Kind != place.OfGuide || ac.Sees(place.Everyone(), user))
 }
 
-// writesGuide: user writes a guide kept at p (GuideRefused): the wiki's
+// WritesGuide: user writes a guide kept at p (GuideRefused): the wiki's
 // guide an admin (in it as a member: its list's admins:writes; not a
 // connection of theirs without the main space, which only reads it), a
 // space's (the main space's, a made one's) its owners, a personal space's
 // its user; no one else, and no one at a place that is no one's.
-func (ac *Access) writesGuide(p Place, user Asker) bool {
+func (ac *Access) WritesGuide(p place.Place, user Asker) bool {
 	switch p.Kind {
 	case place.OfGuide:
-		return ac.member(p, user).Writes()
+		return ac.Member(p, user).Writes()
 	case place.OfUser, place.OfEveryone, place.OfSpace:
-		return ac.member(p, user).Owns()
+		return ac.Member(p, user).Owns()
 	}
 	return false
 }
@@ -191,31 +193,31 @@ func (ac *Access) writesGuide(p Place, user Asker) bool {
 // OwnedBy: user is in the place p as an owner (member), who says who is
 // in it: what managing a space asks of who isn't an admin. No one owns an
 // ended space while it is ended.
-func (ac *Access) OwnedBy(p Place, user Asker) bool { return ac.member(p, user).Owns() }
+func (ac *Access) OwnedBy(p place.Place, user Asker) bool { return ac.Member(p, user).Owns() }
 
-// closed: p is an ended space, kept for its members to read and changed
+// Closed: p is an ended space, kept for its members to read and changed
 // by no one (ListOf): out of every list of an asker's spaces (SpacePlaces)
 // but Ended on Spaces (EndedPlaces), until it is restored.
-func (ac *Access) closed(p Place) bool { return ac.Settings().ClosedIn(p) }
+func (ac *Access) Closed(p place.Place) bool { return ac.Settings().ClosedIn(p) }
 
 // archivedTo: user is in p, an archived space, where they read alone:
 // what a write there is refused with says so (WriteRefused).
-func (ac *Access) archivedTo(p Place, user Asker) bool {
+func (ac *Access) archivedTo(p place.Place, user Asker) bool {
 	list, ok := ac.SettingsUnder(user).MembersIn(p)
-	return ok && list.Archived() && ac.member(p, user).In()
+	return ok && list.Archived() && ac.Member(p, user).In()
 }
 
 // closedTo: user is in p, an ended space, where they read alone: what a
 // write there is refused with says so (WriteRefused), and Writes says no.
-func (ac *Access) closedTo(p Place, user Asker) bool {
+func (ac *Access) closedTo(p place.Place, user Asker) bool {
 	list, ok := ac.SettingsUnder(user).MembersIn(p)
-	return ok && list.Closed() && ac.member(p, user).In()
+	return ok && list.Closed() && ac.Member(p, user).In()
 }
 
 // madePrivate: p is a made space Make private ended (Space.EndedPrivate),
 // which is never restored: a refused write there offers no restore
 // (WriteRefused).
-func (ac *Access) madePrivate(p Place) bool {
+func (ac *Access) madePrivate(p place.Place) bool {
 	sp, there := ac.Space(p.Name)
 	return p.Kind == place.OfSpace && there && sp.EndedPrivate
 }
@@ -225,8 +227,8 @@ func (ac *Access) madePrivate(p Place) bool {
 // an owning group takes in now, a connection only where it reaches the
 // space. An admin restores any (RestoresSpace); who changes nothing
 // restores none (the caller asks ChangesNothing).
-func (ac *Access) RestoredBy(p Place, user Asker) bool {
-	return ac.member(p, user) == people.AsEndedOwner
+func (ac *Access) RestoredBy(p place.Place, user Asker) bool {
+	return ac.Member(p, user) == people.AsEndedOwner
 }
 
 // ListPeople: the people the space name's list of these entries would
@@ -236,15 +238,15 @@ func (ac *Access) RestoredBy(p Place, user Asker) bool {
 // written (whom it takes the space from, whom it shows it to, whom it
 // lowers to read or raises to write: RoleChanges) and whom restoring an
 // ended space shows it to.
-func (ac *Access) ListPeople(name string, entries []SpaceEntry) peopleOf {
-	return ac.Settings().People().Listed(people.ListOf(Space{Name: name, Entries: entries}))
+func (ac *Access) ListPeople(name string, entries []people.SpaceEntry) people.PeopleOf {
+	return ac.Settings().People().Listed(people.ListOf(people.Space{Name: name, Entries: entries}))
 }
 
 // RoleChanges: of the people in a space both before (was) and after a
 // change, who wrote in it and will only read it (lowered), and who only
 // read it and will write in it (raised), A–Z; a viewer, who changes
 // nothing whatever the list says, is neither.
-func (ac *Access) RoleChanges(was, after peopleOf) (lowered, raised []string) {
+func (ac *Access) RoleChanges(was, after people.PeopleOf) (lowered, raised []string) {
 	s := ac.Settings()
 	for _, name := range was.In() {
 		_, stays := slices.BinarySearch(after.In(), name)
@@ -270,19 +272,19 @@ func (ac *Access) ReachesLess(mover Asker) bool {
 	if s.Users[mover.Name] == nil {
 		return false
 	}
-	places := []Place{{Kind: place.OfUser, Name: mover.Name}, place.Everyone()}
+	places := []place.Place{{Kind: place.OfUser, Name: mover.Name}, place.Everyone()}
 	for _, name := range s.Spaces().SpacesNaming(mover.Name, s.GroupsOf(mover.Name), true, s.IsAdmin(mover.Name)) {
 		places = append(places, SpacePlace(name))
 	}
-	return slices.ContainsFunc(places, func(p Place) bool {
+	return slices.ContainsFunc(places, func(p place.Place) bool {
 		list, ok := ac.Members(p)
-		return ok && list.UserIn(s, mover.Name) && !ac.member(p, mover).In()
+		return ok && list.UserIn(s, mover.Name) && !ac.Member(p, mover).In()
 	})
 }
 
 // Own: it is user's own, and theirs alone.
-func (ac *Access) Own(p Place, user Asker) bool {
-	return p.Kind == place.OfUser && ac.member(p, user).In()
+func (ac *Access) Own(p place.Place, user Asker) bool {
+	return p.Kind == place.OfUser && ac.Member(p, user).In()
 }
 
 // Sees: user sees what is kept there: who is in the place (member):
@@ -291,13 +293,13 @@ func (ac *Access) Own(p Place, user Asker) bool {
 // space's list takes in what is the space's (an admin it doesn't take in
 // doesn't, as an admin sees no private page; nor a visitor, who is in no
 // made space).
-func (ac *Access) Sees(p Place, user Asker) bool { return ac.member(p, user).In() }
+func (ac *Access) Sees(p place.Place, user Asker) bool { return ac.Member(p, user).In() }
 
-// inSpace: the made space of that name is user's: its list takes them in,
+// InSpace: the made space of that name is user's: its list takes them in,
 // and an asker that was given only some of its user's spaces was given
 // this one (member).
-func (ac *Access) inSpace(user Asker, group string) bool {
-	return ac.member(SpacePlace(group), user).In()
+func (ac *Access) InSpace(user Asker, group string) bool {
+	return ac.Member(SpacePlace(group), user).In()
 }
 
 // SpacePlaces: the made spaces' places user is in (member), A–Z by the
@@ -306,24 +308,24 @@ func (ac *Access) inSpace(user Asker, group string) bool {
 // groups, everyone or admins), and member says which of them are this
 // asker's: no space is walked. An ended space is none of them (closed):
 // it is listed under Ended on Spaces alone (EndedPlaces).
-func (ac *Access) SpacePlaces(user Asker) []Place { return ac.spacePlaces(user, false) }
+func (ac *Access) SpacePlaces(user Asker) []place.Place { return ac.spacePlaces(user, false) }
 
 // EndedPlaces: the ended spaces' places user is in, to read alone, A–Z by
 // the name: Ended on Spaces.
-func (ac *Access) EndedPlaces(user Asker) []Place { return ac.spacePlaces(user, true) }
+func (ac *Access) EndedPlaces(user Asker) []place.Place { return ac.spacePlaces(user, true) }
 
 // spacePlaces: the made spaces' places user is in that are ended (closed)
 // or not, A–Z by the name (SpacePlaces, EndedPlaces).
-func (ac *Access) spacePlaces(user Asker, closed bool) []Place {
+func (ac *Access) spacePlaces(user Asker, closed bool) []place.Place {
 	return ac.spacePlacesIn(ac.Settings(), user, closed)
 }
 
 // spacePlacesIn: spacePlaces under the settings s, which the task store
 // asks under the request's own (TaskSpaces).
-func (ac *Access) spacePlacesIn(s *Settings, user Asker, closed bool) []Place {
-	var out []Place
+func (ac *Access) spacePlacesIn(s *people.Settings, user Asker, closed bool) []place.Place {
+	var out []place.Place
 	for _, name := range s.Spaces().SpacesNaming(user.Name, s.GroupsOf(user.Name), s.Users[user.Name] != nil, s.IsAdmin(user.Name)) {
-		if p := SpacePlace(name); s.ClosedIn(p) == closed && ac.member(p, user).In() {
+		if p := SpacePlace(name); s.ClosedIn(p) == closed && ac.Member(p, user).In() {
 			out = append(out, p)
 		}
 	}
@@ -347,7 +349,7 @@ func (ac *Access) SpacesFor(user Asker) []string {
 // every user an entry may name), every group, and all; for another user
 // the users a task can be assigned to (AssignableUsers) and the groups
 // they are in. Who may make a space is MemberChoices' to ask first.
-func MemberChoicesOf(user Asker, s *Settings) (users, groups []string, all bool) {
+func MemberChoicesOf(user Asker, s *people.Settings) (users, groups []string, all bool) {
 	if s.IsAdmin(user.Name) {
 		return nil, KnownGroups(s), true
 	}
@@ -376,11 +378,11 @@ func (ac *Access) MenuSpaces(user Asker) []string {
 // of (PrivateSpaces, A–Z by title), each its folder's place as PlaceOf
 // finds it (PlaceAt), so a book that can't be read leaves the personal
 // space alone.
-func (ac *Access) PrivatePlaces(user Asker) []Place {
+func (ac *Access) PrivatePlaces(user Asker) []place.Place {
 	if !ac.HasPrivate(user) {
 		return nil
 	}
-	out := []Place{{Kind: place.OfUser, Name: user.Name}}
+	out := []place.Place{{Kind: place.OfUser, Name: user.Name}}
 	for _, sp := range ac.PrivateSpaces(user) {
 		if p, ok := ac.PlaceAt(place.UserFolder(user.Name) + "/" + sp.Name); ok {
 			out = append(out, p)
@@ -413,7 +415,7 @@ type FolderTarget struct{ Folder, Title string }
 // own among them. Offering asks nothing more: the move (MoveFolderOp)
 // judges each page where it is and where it lands.
 func (ac *Access) FolderTargets(user Asker) []FolderTarget {
-	var places []Place
+	var places []place.Place
 	if main, _ := ac.SpacesWritten(user); main {
 		places = append(places, place.Everyone())
 	}
@@ -474,8 +476,8 @@ func (ac *Access) EveryPrivateSpace(name string) []string {
 // folder, or one of a group they are in (not the shared wiki, which is
 // everyone's, nor a place that is no one's). Where an upload of theirs is
 // kept with its page, and which uploads they are served.
-func (ac *Access) Theirs(p Place, user Asker) bool {
-	return (p.Kind == place.OfUser || p.Kind == place.OfSpace) && ac.member(p, user).In()
+func (ac *Access) Theirs(p place.Place, user Asker) bool {
+	return (p.Kind == place.OfUser || p.Kind == place.OfSpace) && ac.Member(p, user).In()
 }
 
 // PlaceSeers: the people of the place p: the users who are in it (member,
@@ -483,7 +485,7 @@ func (ac *Access) Theirs(p Place, user Asker) bool {
 // place's people asks here: Losers, ListMembers, who sees a place in words
 // (PlaceWho), who can be told of a page (MentionableOn), who a share
 // reaches (ShareTargets). A copy of PlacePeople's, the caller's to change.
-func (ac *Access) PlaceSeers(p Place) []string {
+func (ac *Access) PlaceSeers(p place.Place) []string {
 	return slices.Clone(ac.PlacePeople(ac.Settings(), p).In())
 }
 
@@ -492,7 +494,7 @@ func (ac *Access) PlaceSeers(p Place) []string {
 // settings (Settings.people), shared, never changed. A task's files, which
 // have no list (who sees the task, whom the task store says), are worked
 // out on every call.
-func (ac *Access) PlacePeople(s *Settings, p Place) peopleOf {
+func (ac *Access) PlacePeople(s *people.Settings, p place.Place) people.PeopleOf {
 	list, ok := s.MembersIn(p)
 	if !ok {
 		return people.PeopleWhere(s, func(user Asker) bool { return ac.Sees(p, user) }, func(user Asker) bool { return ac.Writes(p, user) })
@@ -503,7 +505,7 @@ func (ac *Access) PlacePeople(s *Settings, p Place) peopleOf {
 // WritesIn: the user of that name is among the people of p who write there
 // (PlacePeople), as its tasks are given: what asks whether a task can be
 // given to someone, or still is theirs (applyAssignee, AssigneeGone).
-func (ac *Access) WritesIn(s *Settings, p Place, name string) bool {
+func (ac *Access) WritesIn(s *people.Settings, p place.Place, name string) bool {
 	_, in := slices.BinarySearch(ac.PlacePeople(s, p).Writers(), name)
 	return in
 }
@@ -511,7 +513,7 @@ func (ac *Access) WritesIn(s *Settings, p Place, name string) bool {
 // Losers: who sees what is kept at from and wouldn't at to: the people of
 // from (PlaceSeers) who are not in to, each asked as themselves, so not
 // among the people of to; A–Z, none as nil.
-func (ac *Access) Losers(from, to Place) []string {
+func (ac *Access) Losers(from, to place.Place) []string {
 	s := ac.Settings()
 	there := ac.PlacePeople(s, to).In()
 	var out []string
@@ -526,7 +528,7 @@ func (ac *Access) Losers(from, to Place) []string {
 // SeersAmong: those of names (A–Z) who are among the people of the place
 // p (PlacePeople), A–Z: by the shorter of the two, each looked up in the
 // other.
-func (ac *Access) SeersAmong(s *Settings, p Place, names []string) []string {
+func (ac *Access) SeersAmong(s *people.Settings, p place.Place, names []string) []string {
 	seers := ac.PlacePeople(s, p).In()
 	walk, in := names, seers
 	if len(seers) < len(names) {
@@ -545,7 +547,7 @@ func (ac *Access) SeersAmong(s *Settings, p Place, names []string) []string {
 // the people of the place p and don't write there (PlacePeople: who
 // reads alone), A–Z, each once: whose tasks a move to p takes from them,
 // as its tasks are given only to who writes there (WritesIn).
-func (ac *Access) ReadersAmong(s *Settings, p Place, names []string) []string {
+func (ac *Access) ReadersAmong(s *people.Settings, p place.Place, names []string) []string {
 	them := ac.PlacePeople(s, p)
 	var out []string
 	for _, name := range names {
@@ -584,13 +586,13 @@ func (ac *Access) ReadersAmong(s *Settings, p Place, names []string) []string {
 // out of no one's is to more people only when it is to a list with
 // everyone. But the main space and a made space are each within
 // themselves, whatever their lists.
-func (ac *Access) Within(p, q Place) bool { return ac.Settings().WithinIn(p, q) }
+func (ac *Access) Within(p, q place.Place) bool { return ac.Settings().WithinIn(p, q) }
 
 // ListMembers: the users who see a group's list l, A–Z: the people of the
 // list's place (PlaceSeers), the group's members; none for any other list
 // (a shared one is everyone's, a private one its user's alone). Its tasks
 // are given to those of them who write there (WritersSaid).
-func (ac *Access) ListMembers(l ListInfo) []string {
+func (ac *Access) ListMembers(l tasksyntax.ListInfo) []string {
 	if l.Group() == "" {
 		return nil
 	}
@@ -653,14 +655,14 @@ func (ac *Access) PrivateFolder(user Asker) string {
 // a wiki without users, where nothing is private and PrivateFolder is "":
 // here the Inbox, the notes and the private lists are, and aren't its.
 func (ac *Access) LacksPrivate(user Asker) bool {
-	return ac.PrivateFolder(user) != "" && !ac.Own(Place{Kind: place.OfUser, Name: user.Name}, user)
+	return ac.PrivateFolder(user) != "" && !ac.Own(place.Place{Kind: place.OfUser, Name: user.Name}, user)
 }
 
 // HasPrivate: user has a private place (PrivateFolder) and it is there for
 // them (Own): whose private pages, notes, lists and tasks are read
 // and made (the task store's Private, a user's own registry of lists).
 func (ac *Access) HasPrivate(user Asker) bool {
-	return ac.PrivateFolder(user) != "" && ac.Own(Place{Kind: place.OfUser, Name: user.Name}, user)
+	return ac.PrivateFolder(user) != "" && ac.Own(place.Place{Kind: place.OfUser, Name: user.Name}, user)
 }
 
 // StraySpaces: what lies in spaces/ outside the users' folders that no one
@@ -693,13 +695,13 @@ func (ac *Access) StraySpaces() []string {
 // first list (MainFirstList: no disabled user) and a group's space its
 // group's people and its owners (groupEntries), so the dry run counts the
 // readers the start counts.
-func (ac *Access) SeenAtUpgrade(p Place, user string) bool {
+func (ac *Access) SeenAtUpgrade(p place.Place, user string) bool {
 	s := ac.Settings()
 	switch {
 	case p.Kind == place.OfEveryone && !ac.MainSpaceFileThere():
-		return people.ListOf(Space{Name: place.MainSpaceFile, Entries: people.MainFirstList()}).UserIn(s, user)
+		return people.ListOf(people.Space{Name: place.MainSpaceFile, Entries: people.MainFirstList()}).UserIn(s, user)
 	case p.Kind == place.OfSpace && !pagefiles.Exists(ac.StatePath(people.SpaceFilesDir, p.Name)):
-		return people.ListOf(Space{Name: p.Name, Entries: groupEntries(s, p.Name, func(string, ...any) {})}).UserIn(s, user)
+		return people.ListOf(people.Space{Name: p.Name, Entries: groupEntries(s, p.Name, func(string, ...any) {})}).UserIn(s, user)
 	}
 	return ac.Sees(p, AsUser(user))
 }
@@ -709,7 +711,7 @@ func (ac *Access) SeenAtUpgrade(p Place, user string) bool {
 // take in (upgrade_listnames.go): the shared wiki every user who can sign in, a
 // group's folder who is in the group (MemberOf), not its owner who isn't,
 // and a private folder its user.
-func (ac *Access) SeenBeforeUpgrade(p Place, user string) bool {
+func (ac *Access) SeenBeforeUpgrade(p place.Place, user string) bool {
 	s := ac.Settings()
 	switch p.Kind {
 	case place.OfEveryone:

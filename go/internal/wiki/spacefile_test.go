@@ -83,7 +83,7 @@ func inSpace(t *testing.T, wk *Wiki, name string) string {
 	t.Helper()
 	var out []string
 	for who, user := range spaceAskers() {
-		switch m := wk.member(SpacePlace(name), user); {
+		switch m := wk.Member(SpacePlace(name), user); {
 		case m.Owns():
 			out = append(out, who+"!")
 		case m.In():
@@ -448,7 +448,7 @@ func TestAConnectionGivenLessIsInLessOfTheSpaces(t *testing.T) {
 			t.Errorf("%+v: %q, want %q", c.user, got, c.want)
 		}
 	}
-	if m := wk.member(SpacePlace("recipes"), alice.WithSpaces([]string{"main", "recipes"})); !m.Owns() {
+	if m := wk.Member(SpacePlace("recipes"), alice.WithSpaces([]string{"main", "recipes"})); !m.Owns() {
 		t.Error("given the space, she owns it still")
 	}
 }

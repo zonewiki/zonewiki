@@ -103,7 +103,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 }
 
 // What an asker was given less (docs/spec/mcp.md, Connections given less)
-// holds because the questions it changes are answered in go/internal/wiki/membership.go
+// holds because the questions it changes are answered in go/internal/access/membership.go
 // alone: whose a private thing is (Own, which CanSeeTask and
 // CanSeeList ask) and who is in a group (inSpace, SpacesFor). Elsewhere an
 // owner compared with an asker's name, or the settings asked for an asker's
@@ -127,7 +127,7 @@ func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	groups := regexp.MustCompile(`(MemberOf|GroupsOf)\((user|rq\.User|rq\.Who\(\)|userOf\(r\))\.Name`)
 	files := packagePaths(t)
 	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") || name == "internal/wiki/membership.go" {
+		if strings.HasSuffix(name, "_test.go") || name == "internal/access/membership.go" {
 			continue
 		}
 		src, err := os.ReadFile(name)

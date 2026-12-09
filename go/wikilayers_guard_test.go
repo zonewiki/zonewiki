@@ -23,12 +23,13 @@ import (
 // wikiLayers: the layers of go/internal/wiki, bottom first.
 //
 //   - base: the catalog of refusals, the other packages' names under the
-//     wiki's (the *alias.go files, storenames.go: the store's). The
-//     store itself (the wiki's settings, clock, storage, git, mail, the
-//     files Zonewiki keeps) is package store (go/internal/store), below
-//     the wiki; it can't import the wiki, so it names no Wiki.
-//   - access: places, who is in one, who may see and change what, users
-//     and groups.
+//     wiki's (the *alias.go files, storenames.go: the store's,
+//     accessforward.go: the access layer's). The store itself (the wiki's
+//     settings, clock, storage, git, mail, the files Zonewiki keeps) is
+//     package store (go/internal/store), below the wiki, and so is the
+//     access layer (places, who is in one, who may see and change what,
+//     users and groups: package access, go/internal/access, on the store);
+//     neither can import the wiki, so neither names Wiki.
 //   - tasks: tasks and lists.
 //   - pages: pages and their writes, uploads, notes, links, guides,
 //     history, the manual.
@@ -38,7 +39,7 @@ import (
 //     edits.
 //   - start: what runs at start: the upgrades, imports, getting started;
 //     NewWiki, which makes a wiki of every layer's parts.
-var wikiLayers = []string{"base", "access", "tasks", "pages", "search", "news", "spaces", "start"}
+var wikiLayers = []string{"base", "tasks", "pages", "search", "news", "spaces", "start"}
 
 // wikiLayerOf: every file of go/internal/wiki but its tests, by its name,
 // with its layer. The files go build leaves out here (wikiNotBuilt) are
@@ -60,26 +61,9 @@ var wikiLayerOf = map[string]string{
 	"tasklogicalias.go":  "base",
 	"historyalias.go":    "base",
 	"pagefilesalias.go":  "base",
-	// access
-	"access.go":        "access",
-	"accessstruct.go":  "access",
-	"grants.go":        "access",
-	"groups.go":        "access",
-	"guides.go":        "access",
-	"membership.go":    "access",
-	"ownerholds.go":    "access",
-	"pagepaths.go":     "access",
-	"place.go":         "access",
-	"placealias.go":    "base",
-	"peoplealias.go":   "base",
-	"placefolders.go":  "access",
-	"placewords.go":    "access",
-	"private.go":       "access",
-	"spacefile.go":     "access",
-	"spacelists.go":    "access",
-	"taskfilespast.go": "access",
-	"unsaved.go":       "access",
-	"users.go":         "access",
+	"placealias.go":      "base",
+	"peoplealias.go":     "base",
+	"accessforward.go":   "base",
 	// tasks
 	"listfollow.go":    "tasks",
 	"listrename.go":    "tasks",
@@ -160,6 +144,10 @@ var wikiNotBuilt = []string{}
 // holds no more than it.
 var storeNotBuilt = []string{"ctime_other.go", "filelock_other.go", "ownfolder_other.go"}
 
+// accessNotBuilt: the same for go/internal/access, whose files the guards
+// read as they read the wiki's. None today.
+var accessNotBuilt = []string{}
+
 // wikiUpward: today's uses that point up, each "lower -> higher: name": a
 // declaration in a file of the lower layer uses name, declared in a file of
 // the higher. A method is named with its type (Wiki.CanSee, Place.Shared), a
@@ -218,15 +206,16 @@ var wikiUpward = []string{
 // declaration it is a field of: its struct) is declared in its own layer
 // or below, or listed in wikiUpward; no more and no fewer than listed.
 // The type Wiki and its fields count as wikiTypeLayer's, though wiki.go is
-// start's: every layer from tasks up may name them, access and base may not
-// (access has its own type, Access, whose fields count as accessstruct.go's).
+// start's: every layer from tasks up may name them, base may not (the
+// access layer, package access below the wiki, can't: it has its own type,
+// Access, which Wiki embeds).
 func TestTheWikisLayersPointDown(t *testing.T) {
 	rank := map[string]int{}
 	for i, layer := range wikiLayers {
 		rank[layer] = i
 	}
-	if rank[wikiTypeLayer] <= rank["access"] {
-		t.Fatalf("wikiTypeLayer %q isn't a layer above access: an access file could name Wiki unseen.", wikiTypeLayer)
+	if rank[wikiTypeLayer] <= rank["base"] {
+		t.Fatalf("wikiTypeLayer %q isn't a layer above base: a base file could name Wiki unseen.", wikiTypeLayer)
 	}
 	s, _ := readTypedSource(t)
 	wikiLayersCoverTheFiles(t, s, rank)
@@ -291,7 +280,8 @@ func TestTheWikisLayersPointDown(t *testing.T) {
 // wikiLayersCoverTheFiles: wikiLayerOf names every file of go/internal/wiki
 // but its tests, each with a layer of wikiLayers, and no file that is gone;
 // on Linux, the files the source s leaves out (go build's choice) are
-// wikiNotBuilt's, and those of go/internal/store storeNotBuilt's.
+// wikiNotBuilt's, those of go/internal/store storeNotBuilt's and those of
+// go/internal/access accessNotBuilt's.
 func wikiLayersCoverTheFiles(t *testing.T, s *source, rank map[string]int) {
 	t.Helper()
 	names, _ := filepath.Glob("internal/wiki/*.go")
@@ -324,6 +314,20 @@ func wikiLayersCoverTheFiles(t *testing.T, s *source, rank map[string]int) {
 				t.Errorf("internal/store/%s: go build takes it here: %v, and storeNotBuilt says the opposite. "+
 					"A file only another system builds isn't read by the guards: keep in it no more than a stand-in "+
 					"for a file Linux builds, and list it in storeNotBuilt; a file that is built again comes out of the list.", file, read)
+			}
+		}
+	}
+	accessNames, _ := filepath.Glob("internal/access/*.go")
+	if len(accessNames) == 0 {
+		t.Fatal("no Go files in internal/access: the guard would read nothing there")
+	}
+	for _, name := range accessNames {
+		if file := filepath.Base(name); !strings.HasSuffix(file, "_test.go") {
+			read := s.files["internal/access/"+file] != nil
+			if build.Default.GOOS == "linux" && read == slices.Contains(accessNotBuilt, file) {
+				t.Errorf("internal/access/%s: go build takes it here: %v, and accessNotBuilt says the opposite. "+
+					"A file only another system builds isn't read by the guards: keep in it no more than a stand-in "+
+					"for a file Linux builds, and list it in accessNotBuilt; a file that is built again comes out of the list.", file, read)
 			}
 		}
 	}
@@ -375,13 +379,13 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 }
 
 // wikiTypeLayer: the layer the type Wiki and its fields count as (a method
-// of Wiki as its file's): the lowest above access. A wiki holds the parts
-// of every layer, so each layer above access reaches its own through it
-// (wk.watchStore, and access's through the embedded Access: wk.TaskFiles);
-// access names neither Wiki nor a field of it (its methods are Access's),
-// nor does base, and the store, below the wiki (package store, which Wiki
-// and Access embed), can't: what it does for the layers above, it hands
-// them through its hooks.
+// of Wiki as its file's): the lowest above base. A wiki holds the parts
+// of every layer, so each layer above base reaches its own through it
+// (wk.watchStore, and access's through the embedded *access.Access:
+// wk.TaskFiles); base names neither Wiki nor a field of it, and the store
+// and the access layer, below the wiki (packages store and access, which
+// Wiki embeds), can't: what the store does for the layers above, it hands
+// them through its hooks; access is asked by them.
 const wikiTypeLayer = "tasks"
 
 // wikiFields: every field declared in a top-level declaration of a file of

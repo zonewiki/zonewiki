@@ -3,16 +3,16 @@
 
 package wiki
 
+import "zonewiki/internal/access"
+
 // A group's name and the groups a group includes (GroupsNamed, OneGroupName).
 const (
-	msgNoGroup message = "There is no group called %s. A group is made on Groups first."
-	// msgGroupNameKept: the other names no group may have (GroupNameKept).
-	msgGroupNameKept message = "\"%s\" can't be a group's name: private, main, everyone, admins and shared stand for places and people wherever a space, its lists or its members are named. Choose another."
+	msgGroupNameKept = access.MsgGroupNameKept
 )
 
 // The people named for a group (UsersNamed, MakeGroupOp).
 const (
-	msgGroupNotUser message = "\"%s\" is not a user of this wiki."
+	msgGroupNotUser = access.MsgGroupNotUser
 )
 
 // Changing who is in a group (GroupPeopleOp).
@@ -23,11 +23,6 @@ const (
 // Renaming a group (RenameGroupOp).
 const (
 	msgGroupAlreadyCalled message = "The group is called %s already."
-)
-
-// What keeps a group from going (GroupKept).
-const (
-	msgGroupIncludedIn message = "The group %s is made of %s among others: an admin takes it out of %s first, or removes it."
 )
 
 // Making a group of groups (groupIncludesRoute).
@@ -50,9 +45,4 @@ const (
 // Removing a user (userRemoveRoute, admin.go).
 const (
 	MsgAdminNoRemovingSelf message = "not changed: you can't remove yourself here. Another admin can, or it's done on the host: zonewiki user remove %s."
-)
-
-// A group's name that is taken (GroupTakenMsg).
-const (
-	msgGroupNameTaken message = "There is a group called %s already. Choose another name."
 )

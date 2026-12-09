@@ -4,7 +4,7 @@
 // there (MixedPast), closed to everyone. Moving and mending the files on
 // disk is taskfilesmend.go's.
 
-package wiki
+package access
 
 import (
 	"encoding/json"
@@ -23,14 +23,14 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// mixedPastFile: the file in .zone/ that keeps MixedPast.
-const mixedPastFile = "task-files-mixed.json"
+// MixedPastFile: the file in .zone/ that keeps MixedPast.
+const MixedPastFile = "task-files-mixed.json"
 
-// mixedPastRetry: how long after git failed to answer MixedPast asks it
+// MixedPastRetry: how long after git failed to answer MixedPast asks it
 // again (a time limit reached, git not there, the commit it names gone):
 // until it answers whole, the main space's folder's past stays closed to
 // everyone.
-const mixedPastRetry = time.Minute
+const MixedPastRetry = time.Minute
 
 // seesTaskFilesPast: user may read what the history holds of the task
 // id's files at rel, in the folder of the place p (HistoryPlaceOf), as the
@@ -41,7 +41,7 @@ const mixedPastRetry = time.Minute
 // dialog's wait in its uploader's own space, taskFilesOwner). Never a
 // visitor, who sees no task. In the main space's folder no one reads what
 // was committed there before the upgrade (ClosedTaskFilesPast).
-func (ac *Access) seesTaskFilesPast(user Asker, rel, id string, p Place, at string) bool {
+func (ac *Access) seesTaskFilesPast(user Asker, rel, id string, p place.Place, at string) bool {
 	if user.Name == store.Visitor || !place.TaskFolderRE.MatchString(id) || ac.ClosedTaskFilesPast(rel, at) {
 		return false
 	}
@@ -69,10 +69,10 @@ func (ac *Access) ClosedTaskFilesPast(rel, at string) bool {
 	case at == "" || past.commits[at]:
 		return true
 	}
-	m := &ac.mixedTaskPast
+	m := &ac.MixedTaskPast
 	key := at + "\x00" + rel
 	m.Lock()
-	closed, asked := m.versions[key]
+	closed, asked := m.Versions[key]
 	m.Unlock()
 	if asked {
 		return closed
@@ -80,10 +80,10 @@ func (ac *Access) ClosedTaskFilesPast(rel, at string) bool {
 	closed, sure := ac.committedBefore(past, rel, at)
 	if sure {
 		m.Lock()
-		if len(m.versions) >= 10000 {
-			clear(m.versions)
+		if len(m.Versions) >= 10000 {
+			clear(m.Versions)
 		}
-		m.versions[key] = closed
+		m.Versions[key] = closed
 		m.Unlock()
 	}
 	return closed
@@ -141,7 +141,7 @@ type TaskFilesPast struct {
 	commits map[string]bool
 }
 
-// taskFilesPastKept: TaskFilesPast as mixedPastFile keeps it.
+// taskFilesPastKept: TaskFilesPast as MixedPastFile keeps it.
 type taskFilesPastKept struct {
 	UpTo    *string  `json:"upto"`
 	IDs     []string `json:"ids"`
@@ -154,7 +154,7 @@ type taskFilesPastKept struct {
 // task's files lay there whatever its task's space (a private task's, a
 // group's), so that past is no space's; after, only the main space's
 // tasks' files are committed there. A wiki that needed no upgrade has
-// nothing there then. Read from .zone/ (mixedPastFile), or made from the
+// nothing there then. Read from .zone/ (MixedPastFile), or made from the
 // history (mixedPastOfGit) and kept there, once: what is made later, from
 // a longer history, would close the main space's own past too. A file
 // that can't be read, or one an earlier Zonewiki kept without the commit,
@@ -162,19 +162,19 @@ type taskFilesPastKept struct {
 // said, and what was made is kept for as long as Zonewiki runs. known
 // false while git hasn't answered whole (it failed, ran out of time, isn't
 // there, or the kept commit is no commit of the history any more): nothing
-// is kept then, and git is asked again after mixedPastRetry.
+// is kept then, and git is asked again after MixedPastRetry.
 func (ac *Access) MixedPast() (past TaskFilesPast, known bool) {
-	m := &ac.mixedTaskPast
+	m := &ac.MixedTaskPast
 	m.Lock()
 	defer m.Unlock()
-	path := ac.StatePath(mixedPastFile)
+	path := ac.StatePath(MixedPastFile)
 	if m.path != path {
-		m.path, m.past, m.triedAt, m.versions = path, nil, time.Time{}, map[string]bool{}
+		m.path, m.Past, m.TriedAt, m.Versions = path, nil, time.Time{}, map[string]bool{}
 	}
-	if m.past != nil {
-		return *m.past, true
+	if m.Past != nil {
+		return *m.Past, true
 	}
-	if !m.triedAt.IsZero() && time.Since(m.triedAt) < mixedPastRetry {
+	if !m.TriedAt.IsZero() && time.Since(m.TriedAt) < MixedPastRetry {
 		return past, false
 	}
 	var kept taskFilesPastKept
@@ -193,13 +193,13 @@ func (ac *Access) MixedPast() (past TaskFilesPast, known bool) {
 		}
 	}
 	if err != nil {
-		m.triedAt = time.Now()
+		m.TriedAt = time.Now()
 		if !errors.Is(err, errNoGit) { // a wiki kept without git reads no past
 			oplog.Logf("the history of %s/ can't be read (%v): its past stays closed to everyone, and is read again in a minute", place.TaskFilesDir, err)
 		}
 		return TaskFilesPast{}, false
 	}
-	m.past = &past
+	m.Past = &past
 	return past, true
 }
 

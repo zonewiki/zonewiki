@@ -150,7 +150,7 @@ func TestAnOwnerIsAskedNotSpelled(t *testing.T) {
 	holdTo(t, ownerFile, found, map[string]int{}, "an owner treated as text (converted to or from a string, compared with one, taken apart or put together)",
 		"Make an owner with taskmodel.SharedOwner, UserOwner(name), SpaceOwner(group), PrivateSpaceOwner(user, space), or ParseOwner(text) for one read from text, "+
 			"and ask it: Shared(), User(), Space(), Group(), Personal(), Private(); compare two owners with ==. Write one with String() only where text is "+
-			"wanted (a key, a message). Who sees an owner's tasks is OwnerPlace(owner)'s to say, in go/internal/wiki/place.go. "+
+			"wanted (a key, a message). Who sees an owner's tasks is OwnerPlace(owner)'s to say, in go/internal/access/place.go. "+
 			"What no method answers yet becomes a method of Owner in internal/taskmodel/owner.go.")
 }
 
@@ -209,13 +209,14 @@ func checkTypedSource(t *testing.T) (*source, types.Type, *internalImporter) {
 	model := im.pkgs["zonewiki/internal/taskmodel"]
 	s.wiki = im.pkgs["zonewiki/internal/wiki"]
 	s.store = im.pkgs["zonewiki/internal/store"]
+	s.access = im.pkgs["zonewiki/internal/access"]
 	s.mcp = im.pkgs["zonewiki/internal/mcp"]
 	s.web = im.pkgs["zonewiki/internal/web"]
 	s.place = im.pkgs["zonewiki/internal/place"]
 	s.people = im.pkgs["zonewiki/internal/people"]
 	s.pagefiles = im.pkgs["zonewiki/internal/pagefiles"]
 	if s.pkg == nil || model == nil || model.Scope().Lookup("Owner") == nil || s.files[ownerFile[0]] == nil ||
-		im.pkgs["zonewiki/internal/taskfiles"] == nil || s.wiki == nil || s.store == nil || s.mcp == nil || s.web == nil || s.place == nil || s.people == nil || s.pagefiles == nil || s.function("OwnerPlace") == nil ||
+		im.pkgs["zonewiki/internal/taskfiles"] == nil || s.wiki == nil || s.store == nil || s.access == nil || s.mcp == nil || s.web == nil || s.place == nil || s.people == nil || s.pagefiles == nil || s.function("OwnerPlace") == nil ||
 		s.pkg.Imports() == nil || len(s.info.Types) == 0 {
 		t.Fatal("the packages' names weren't resolved: the guard would pass whatever the source says")
 	}

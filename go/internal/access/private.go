@@ -3,7 +3,7 @@
 // their own sub-wiki. /private opens it (privateweb.go), making it first if
 // it is missing (EnsurePrivateHome, pageops.go).
 
-package wiki
+package access
 
 import (
 	"net/url"

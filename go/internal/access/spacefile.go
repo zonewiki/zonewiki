@@ -4,7 +4,7 @@
 // between requests (TakeSpaces). What a file says, and the space book it
 // is read into, are package people's (internal/people/spacefile.go).
 
-package wiki
+package access
 
 import (
 	"bufio"
@@ -27,16 +27,18 @@ import (
 // its name and title, A–Z by title (then name): those whose file is there
 // and read, for user alone, while they have their Private (HasPrivate:
 // none to a connection not given it, a visitor, Zonewiki itself).
-func (ac *Access) PrivateSpaces(user Asker) []Space {
+func (ac *Access) PrivateSpaces(user Asker) []people.Space {
 	if !ac.HasPrivate(user) {
 		return nil
 	}
 	b := ac.Settings().Spaces()
-	var out []Space
+	var out []people.Space
 	for _, name := range b.PrivateNames(user.Name) {
-		out = append(out, Space{Name: name, Title: b.PrivateKept(user.Name, name).Title})
+		out = append(out, people.Space{Name: name, Title: b.PrivateKept(user.Name, name).Title})
 	}
-	slices.SortStableFunc(out, func(a, c Space) int { return strings.Compare(strings.ToLower(a.Title), strings.ToLower(c.Title)) })
+	slices.SortStableFunc(out, func(a, c people.Space) int {
+		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(c.Title))
+	})
 	return out
 }
 
@@ -80,7 +82,7 @@ func (ac *Access) UnmakeSpace(by, name string) error {
 	if err := os.Remove(path); err != nil {
 		return err
 	}
-	line := spaceLogLine{By: by, Space: name, At: ac.Now().UTC().Format("2006-01-02T15:04:05Z")}
+	line := people.SpaceLogLine{By: by, Space: name, At: ac.Now().UTC().Format("2006-01-02T15:04:05Z")}
 	line.Diff(was, nil)
 	return ac.AppendSpaceLog(line)
 }
@@ -88,10 +90,10 @@ func (ac *Access) UnmakeSpace(by, name string) error {
 // MainSpace: the main space's file as read, in the settings in effect: ok
 // false when there is none, and then the main space is no one's (with
 // users; without users it is everyone's whatever the file says).
-func (ac *Access) MainSpace() (Space, bool) {
+func (ac *Access) MainSpace() (people.Space, bool) {
 	k := ac.Settings().Spaces().MainKept()
 	if k == nil {
-		return Space{}, false
+		return people.Space{}, false
 	}
 	sp := k.Space
 	sp.Entries, sp.Unread = slices.Clone(sp.Entries), slices.Clone(sp.Unread)
@@ -101,10 +103,10 @@ func (ac *Access) MainSpace() (Space, bool) {
 // Space: the space name as its file says, in the settings in effect: ok
 // false when there is no file of that name, and then it is no one's. A
 // space whose file can't be read is there, with Broken saying why.
-func (ac *Access) Space(name string) (Space, bool) {
+func (ac *Access) Space(name string) (people.Space, bool) {
 	k := ac.Settings().Spaces().Space(name)
 	if k == nil {
-		return Space{}, false
+		return people.Space{}, false
 	}
 	sp := k.Space
 	sp.Entries, sp.Unread = slices.Clone(sp.Entries), slices.Clone(sp.Unread)
@@ -122,15 +124,15 @@ func (ac *Access) SpaceNames() []string { return ac.Settings().Spaces().Names() 
 // space's, an entry that is none or names one twice, and a file that is
 // there and can't be read, which is left as it is. Who may change a space is the caller's to
 // ask; this writes what it is given.
-func (ac *Access) SetSpaceMembers(by, name string, entries []SpaceEntry) error {
+func (ac *Access) SetSpaceMembers(by, name string, entries []people.SpaceEntry) error {
 	if !place.SpaceName(name) && name != place.MainSpaceFile {
-		return refusal.Refuse(msgSpaceName, name, people.MsgGroupNameRule.With())
+		return refusal.Refuse(MsgSpaceName, name, people.MsgGroupNameRule.With())
 	}
 	words, err := MemberWords(entries)
 	if err != nil {
 		return err
 	}
-	return ac.ChangeSpaceFile(by, name, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+	return ac.ChangeSpaceFile(by, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
 		f.Set("", "members", strings.Join(words, ", "))
 		line.Diff(was, entries)
 	})
@@ -138,7 +140,7 @@ func (ac *Access) SetSpaceMembers(by, name string, entries []SpaceEntry) error {
 
 // MemberWords: the entries as a members value writes them, each with its
 // role ("@dev:writes"); refused: an entry that is none or names one twice.
-func MemberWords(entries []SpaceEntry) ([]string, error) {
+func MemberWords(entries []people.SpaceEntry) ([]string, error) {
 	var words []string
 	seen := map[string]bool{}
 	for _, e := range entries {
@@ -163,11 +165,11 @@ func (ac *Access) SetSpaceTitle(by, name, title string) error {
 	title = strings.TrimSpace(title)
 	switch {
 	case !place.SpaceName(name) && name != place.MainSpaceFile:
-		return refusal.Refuse(msgSpaceName, name, people.MsgGroupNameRule.With())
+		return refusal.Refuse(MsgSpaceName, name, people.MsgGroupNameRule.With())
 	case people.SpaceTitleBad(title):
-		return refusal.Refuse(msgSpaceTitleBad)
+		return refusal.Refuse(MsgSpaceTitleBad)
 	}
-	return ac.ChangeSpaceFile(by, name, func(f *settingsfile.File, _ Space, line *spaceLogLine) {
+	return ac.ChangeSpaceFile(by, name, func(f *settingsfile.File, _ people.Space, line *people.SpaceLogLine) {
 		if title == "" {
 			f.Unset("", "title")
 		} else {
@@ -178,30 +180,30 @@ func (ac *Access) SetSpaceTitle(by, name, title string) error {
 }
 
 // ChangeSpaceFile: editSpaceFile, and the change taken up (TakeSpacesNow).
-func (ac *Access) ChangeSpaceFile(by, name string, edit spaceEdit) error {
+func (ac *Access) ChangeSpaceFile(by, name string, edit people.SpaceEdit) error {
 	defer ac.TakeSpacesNow()
-	return ac.editSpaceFile(by, name, edit)
+	return ac.EditSpaceFile(by, name, edit)
 }
 
-// editSpaceFile: edit made to the space name's file under its lock, onto
+// EditSpaceFile: edit made to the space name's file under its lock, onto
 // the file as it is (a missing one empty), the keys edit leaves kept as
 // they were; then the file written whole and its line in the log, unless
 // edit left its text as it was. Not taken up: the caller's to do, or the
 // next look's.
-func (ac *Access) editSpaceFile(by, name string, edit spaceEdit) error {
+func (ac *Access) EditSpaceFile(by, name string, edit people.SpaceEdit) error {
 	return ac.EditHeldSpaceFile("", by, name, edit)
 }
 
 // EditHeldSpaceFile: editSpaceFile, of the file at the path held whose
 // lock the caller holds (LockSpaceFile); "": its lock taken.
-func (ac *Access) EditHeldSpaceFile(held, by, name string, edit spaceEdit) error {
-	line := spaceLogLine{By: by, Space: name}
-	read := func(path string) Space { return people.ReadSpace(path, name) }
+func (ac *Access) EditHeldSpaceFile(held, by, name string, edit people.SpaceEdit) error {
+	line := people.SpaceLogLine{By: by, Space: name}
+	read := func(path string) people.Space { return people.ReadSpace(path, name) }
 	log := func() error { // under the lock, as the write: the lines in the order of the writes
 		line.At = ac.Now().UTC().Format("2006-01-02T15:04:05Z")
 		return ac.AppendSpaceLog(line)
 	}
-	write := func(f *settingsfile.File, was Space) { edit(f, was, &line) }
+	write := func(f *settingsfile.File, was people.Space) { edit(f, was, &line) }
 	if held != "" {
 		return writeHeldSpaceFile(held, name, read, write, log)
 	}
@@ -216,7 +218,7 @@ func (ac *Access) EditHeldSpaceFile(held, by, name string, edit spaceEdit) error
 // lock, so a made space's log lines follow its writes in order. Refused: a
 // file there that can't be read, which is left as it is. The one writer of
 // the spaces' files.
-func (ac *Access) WriteSpaceFile(file string, read func(path string) Space, edit func(f *settingsfile.File, was Space), after func() error) error {
+func (ac *Access) WriteSpaceFile(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func() error) error {
 	path, unlock, err := ac.LockSpaceFile(file)
 	if err != nil {
 		return err
@@ -227,8 +229,8 @@ func (ac *Access) WriteSpaceFile(file string, read func(path string) Space, edit
 
 // writeHeldSpaceFile: WriteSpaceFile of the file at path, whose lock the
 // caller holds.
-func writeHeldSpaceFile(path, file string, read func(path string) Space, edit func(f *settingsfile.File, was Space), after func() error) error {
-	f, was := settingsfile.Empty(), Space{Name: filepath.Base(file), Title: people.DefaultTitle(filepath.Base(file))}
+func writeHeldSpaceFile(path, file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space), after func() error) error {
+	f, was := settingsfile.Empty(), people.Space{Name: filepath.Base(file), Title: people.DefaultTitle(filepath.Base(file))}
 	b, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -269,7 +271,7 @@ func (ac *Access) LockSpaceFile(file string) (path string, unlock func(), err er
 
 // AppendSpaceLog: line at the end of .zone/spaces.log, which only the
 // wiki's owner reads.
-func (ac *Access) AppendSpaceLog(line spaceLogLine) error {
+func (ac *Access) AppendSpaceLog(line people.SpaceLogLine) error {
 	b, err := json.Marshal(line)
 	if err != nil {
 		return err
@@ -304,7 +306,7 @@ func (ac *Access) SpaceFileCutOff(name string) bool {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
-		var l spaceLogLine
+		var l people.SpaceLogLine
 		if json.Unmarshal(sc.Bytes(), &l) == nil && l.Space == name {
 			return false
 		}
@@ -319,7 +321,7 @@ func (ac *Access) SpaceFileCutOff(name string) bool {
 // by Zonewiki. A group whose name is no space's (main, admins) gets none.
 // For the tests' wikis, whose groups' folders are their people's as they
 // were when a group was its folder's one member.
-func (ac *Access) WriteGroupSpaces(s *Settings) error {
+func (ac *Access) WriteGroupSpaces(s *people.Settings) error {
 	for _, g := range KnownGroups(s) {
 		if !place.SpaceName(g) {
 			continue
@@ -376,7 +378,7 @@ func (ac *Access) WriteMainSpaceUntaken(by string, mendEmpty bool) error {
 			people.SpaceFileName(place.MainSpaceFile), strings.Join(EntryWords(people.MainFirstList()), ", "))
 	}
 	words := EntryWords(people.MainFirstList())
-	return ac.editSpaceFile(by, place.MainSpaceFile, func(f *settingsfile.File, was Space, line *spaceLogLine) {
+	return ac.EditSpaceFile(by, place.MainSpaceFile, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
 		f.Set("", "members", strings.Join(words, ", "))
 		line.Diff(was, people.MainFirstList())
 	})
@@ -413,11 +415,13 @@ func (ac *Access) TakeSpaces() {
 // word, never that user; and so is one who is no user of s (taken out
 // since, the settings keeping the name): an entry naming no one would
 // take in a user of that name added later.
-func GroupSpaceEntries(s *Settings, g string) []SpaceEntry { return groupEntries(s, g, oplog.Logf) }
+func GroupSpaceEntries(s *people.Settings, g string) []people.SpaceEntry {
+	return groupEntries(s, g, oplog.Logf)
+}
 
 // groupEntries: GroupSpaceEntries, what is left out said by logf.
-func groupEntries(s *Settings, g string, logf func(string, ...any)) []SpaceEntry {
-	entries := []SpaceEntry{{Who: "@" + g, Role: people.SpaceWrites}}
+func groupEntries(s *people.Settings, g string, logf func(string, ...any)) []people.SpaceEntry {
+	entries := []people.SpaceEntry{{Who: "@" + g, Role: people.SpaceWrites}}
 	for _, o := range s.Owners[g] {
 		switch {
 		case people.UserNameKept(o):
@@ -435,7 +439,7 @@ func groupEntries(s *Settings, g string, logf func(string, ...any)) []SpaceEntry
 }
 
 // EntryWords: the entries as a file writes them, each with its role.
-func EntryWords(entries []SpaceEntry) []string {
+func EntryWords(entries []people.SpaceEntry) []string {
 	words := make([]string, len(entries))
 	for i, e := range entries {
 		words[i] = e.String()

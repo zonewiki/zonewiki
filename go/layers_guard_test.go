@@ -32,13 +32,18 @@ import (
 //     effect and their reloading, the config, the mail spool, the storage
 //     and usage counts. TestStoreImportsOnlyLeaves keeps it from importing
 //     more of Zonewiki than storeImports names (leaves), and from net/http.
+//   - the access layer (go/internal/access): places, who is in one, who
+//     may see and change what, users, groups, connections, the guides'
+//     readings. TestAccessImportsOnlyThoseBelow keeps it from importing
+//     more of Zonewiki than accessImports names (the store and leaves),
+//     and from net/http.
 //   - the wiki (go/internal/wiki): the operations: pages, tasks, lists,
 //     notes, places and access, history, undo, the catalog of refusals,
 //     settings, users, mail, the files Zonewiki keeps beside the pages, and
 //     the wiki's own search: its indexes per place, who sees a document,
 //     the ranking. TestWikiImportsOnlyThoseBelow keeps it from importing
 //     more of Zonewiki than wikiImports names (the leaf packages, the
-//     store, the renderer and the semantic index), and from net/http.
+//     store, the access layer, the renderer and the semantic index), and from net/http.
 //   - the assistants' tools (go/internal/mcp): the MCP protocol, the tools
 //     and their table. TestMCPImportsOnlyThoseBelow keeps them from
 //     importing more of Zonewiki than mcpImports names (the wiki and leaf
@@ -622,8 +627,110 @@ func TestStoreImportsOnlyLeaves(t *testing.T) {
 		}
 	}
 	for path := range storeTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/store" {
-			t.Errorf("storeTestImports names %s, which the wiki doesn't import itself: the store's tests import only what is below the wiki", path)
+		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/store" ||
+			layerImports(t, strings.TrimPrefix(path, "zonewiki/"))["zonewiki/internal/store"] {
+			t.Errorf("storeTestImports names %s, which the wiki doesn't import itself, or which imports the store: "+
+				"the store's tests import only what is below the wiki and below the store", path)
+		}
+	}
+}
+
+// layerImports: what the files of the folder dir (from go/) import, its
+// tests aside. No file there fails the test: a check of what a package
+// imports would pass reading nothing.
+func layerImports(t *testing.T, dir string) map[string]bool {
+	t.Helper()
+	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	fset, out := token.NewFileSet(), map[string]bool{}
+	for _, name := range names {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			out[path] = true
+		}
+	}
+	if len(out) == 0 {
+		t.Fatalf("no imports in %s: the guard would pass whatever it imports", dir)
+	}
+	return out
+}
+
+// accessImports: the packages of Zonewiki the access layer
+// (go/internal/access: places, who is in one, who may see and change what,
+// users, groups, connections, the guides' readings) imports, each with
+// why: the store and leaves. Not the wiki (Go refuses that anyway: the
+// wiki imports access), nor the tools or the web: what a write does above
+// it, the wiki does after asking it.
+var accessImports = map[string]string{
+	"zonewiki/internal/asker":        "who asks, as every question of who may see or change something takes it",
+	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the connections, the unsaved task files' records",
+	"zonewiki/internal/commitwords":  "the words of Zonewiki's commit subjects, which access's own commits say and a hidden name reads",
+	"zonewiki/internal/history":      "what Zonewiki makes of git's answers: commit marks, trailers and change facts, which the past's readers are asked of",
+	"zonewiki/internal/jsonobj":      "JSON read a member at a time: the unsaved task files' records",
+	"zonewiki/internal/mdtext":       "markdown source text: the guides' imports, slugs",
+	"zonewiki/internal/oplog":        "Zonewiki's log, where what access couldn't do is written",
+	"zonewiki/internal/pagefiles":    "the pages as files: a page's file and path, the walk of pages",
+	"zonewiki/internal/people":       "who the people are: the settings, users, groups, the spaces' files and member lists, which access asks",
+	"zonewiki/internal/place":        "what a place is and where it is kept, which access asks of a place",
+	"zonewiki/internal/refusal":      "a refusal and its kind, which a write refused gets (ErrReadOnly, WriteRefused)",
+	"zonewiki/internal/said":         "the type of the catalog's texts (messages.go)",
+	"zonewiki/internal/settingsfile": "the settings file's format, read strictly, for a space's file",
+	"zonewiki/internal/store":        "the wiki's store, which Access embeds: the settings in effect, the config, commits",
+	"zonewiki/internal/taskfiles":    "the task store, which Access makes and owns (TaskFiles)",
+	"zonewiki/internal/taskmodel":    "a task and its owner, as the task store keeps them",
+	"zonewiki/internal/tasksyntax":   "the task syntax: list names and addresses, the space list book",
+	"zonewiki/internal/textsearch":   "the words of a name, which a commit message's hidden names are matched by",
+}
+
+// accessTestImports: what of Zonewiki the access layer's tests may import
+// besides accessImports, each with why: only packages below the wiki that
+// don't import access, never the wiki or a layer above it. None today:
+// package access has no tests yet (4.3-M3 moves them there).
+var accessTestImports = map[string]string{}
+
+// TestAccessImportsOnlyThoseBelow: the files of package access, its tests
+// too, import of Zonewiki only what accessImports names (and access itself;
+// its tests also what accessTestImports names), and nothing of net/http:
+// the wiki, the tools and the web are above it.
+func TestAccessImportsOnlyThoseBelow(t *testing.T) {
+	names, _ := filepath.Glob("internal/access/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/access: the guard would pass whatever access imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			allowed := accessImports[path] != "" || path == "zonewiki/internal/access" ||
+				strings.HasSuffix(name, "_test.go") && accessTestImports[path] != ""
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: the access layer imports of Zonewiki only the store and the leaves accessImports names, "+
+					"its tests also those accessTestImports names (layers_guard_test.go), and nothing of net/http. "+
+					"What a write does above it, the wiki does after asking it.", name, path)
+			}
+		}
+	}
+	for path := range accessImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" {
+			t.Errorf("accessImports names %s, which the wiki doesn't import itself: access imports only what is below the wiki", path)
+		}
+	}
+	for path := range accessTestImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/access" ||
+			layerImports(t, strings.TrimPrefix(path, "zonewiki/"))["zonewiki/internal/access"] {
+			t.Errorf("accessTestImports names %s, which the wiki doesn't import itself, or which imports access: "+
+				"access's tests import only what is below the wiki and below access", path)
 		}
 	}
 }
@@ -636,6 +743,7 @@ func TestStoreImportsOnlyLeaves(t *testing.T) {
 // call, and it says what it did or why it refused.
 var wikiImports = map[string]string{
 	"zonefiles":                      "Zonewiki's own files built into the binary: the browser code and the docs Help and zone_help show (files.go)",
+	"zonewiki/internal/access":       "the access layer: places, who is in one, who may see and change what (Access there), which Wiki embeds",
 	"zonewiki/internal/asker":        "who asks, as every question of who may see or change something takes it",
 	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the registries, the settings' companions, the caches",
 	"zonewiki/internal/commitwords":  "the words of Zonewiki's commit subjects, which a write says and a history reads",

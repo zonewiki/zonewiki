@@ -36,7 +36,7 @@ func writeGrants(t *testing.T, wk *Wiki, limits map[string]string) {
 	if err := os.MkdirAll(wk.StatePath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(wk.grantsPath(), []byte("["+strings.Join(all, ",\n")+"]\n"), 0o600); err != nil {
+	if err := os.WriteFile(wk.GrantsPath(), []byte("["+strings.Join(all, ",\n")+"]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -121,7 +121,7 @@ func TestALimitKeptBeforeSpacesReachesWhatItDid(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("written back")
-	b, _ := os.ReadFile(wk.grantsPath())
+	b, _ := os.ReadFile(wk.GrantsPath())
 	var kept []map[string]any
 	if err := json.Unmarshal(b, &kept); err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ func TestASpacesEndTakesItOutOfEveryLimit(t *testing.T) {
 	if err := other.RegroupGrants([]string{"dev"}, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(other.grantsPath()); !os.IsNotExist(err) {
+	if _, err := os.Stat(other.GrantsPath()); !os.IsNotExist(err) {
 		t.Errorf("a file of connections made: %v", err)
 	}
 }
@@ -391,11 +391,11 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 func TestAStartLeavesAnUnreadableGrantsFileAsItIs(t *testing.T) {
 	wk, _ := configWiki(t, "[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	half := `[{"id": "C", "user": "alice", "client": "C"`
-	if err := os.WriteFile(wk.grantsPath(), []byte(half), 0o600); err != nil {
+	if err := os.WriteFile(wk.GrantsPath(), []byte(half), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	wk.StartFromSettings(wk.Settings())
-	if b, _ := os.ReadFile(wk.grantsPath()); string(b) != half {
+	if b, _ := os.ReadFile(wk.GrantsPath()); string(b) != half {
 		t.Errorf("grants file now %q", b)
 	}
 }
@@ -460,7 +460,7 @@ func TestALinkWrittenAfterItsMakersDemotionTookEffectIsNotMade(t *testing.T) {
 // again.
 func TestTheEndOfTheGoneUsersConnectionsLogsAnUnreadableFile(t *testing.T) {
 	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
-	if err := os.MkdirAll(wk.grantsPath(), 0o700); err != nil {
+	if err := os.MkdirAll(wk.GrantsPath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	without, err := people.LoadSettings(nil)
@@ -519,7 +519,7 @@ func TestAConnectionOfAUserRemovedWhileUnreadableEndsWhenTheNameComesBack(t *tes
 	with := wk.Settings()
 	without := *with
 	without.Users = map[string]*User{"alice": with.Users["alice"]}
-	endingsRemovedWhileUnreadable(t, wk.grantsPath(), func() { wk.EndGoneUsersGrants(with, &without) })
+	endingsRemovedWhileUnreadable(t, wk.GrantsPath(), func() { wk.EndGoneUsersGrants(with, &without) })
 	wk.EndGoneUsersGrants(&without, with)
 	if g := wk.GrantOf(tokens.Access); g != nil {
 		t.Errorf("the old connection lives on for the new bob: %+v", g)

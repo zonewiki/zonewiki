@@ -2,7 +2,7 @@
 // member list (MembersIn: MemberList), the ways of being in it
 // (Membership), who a group is, and the people of each place, worked out
 // once for a set of settings (Settings.People). Who is asking, and what a
-// connection was given less, are the wiki's (internal/wiki/membership.go,
+// connection was given less, are the wiki's (internal/access/membership.go,
 // member), which asks here.
 
 package people

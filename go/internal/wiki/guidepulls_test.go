@@ -50,10 +50,10 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Wiki {
 // pullsDiary: the wiki's guide pulls in the diary now, read anew, or dana
 // (outside the main space) reads it.
 func pullsDiary(wk *Wiki) bool {
-	wk.guidePulls.Lock()
-	wk.guidePulls.slugs = nil
-	wk.guidePulls.Unlock()
-	return wk.readGuidePulls(nil)["diary"] || wk.CanSee(AsUser("dana"), "diary") || wk.PlaceOf("diary").WikiGuide()
+	wk.GuidePulls.Lock()
+	wk.GuidePulls.Slugs = nil
+	wk.GuidePulls.Unlock()
+	return wk.ReadGuidePulls(nil)["diary"] || wk.CanSee(AsUser("dana"), "diary") || wk.PlaceOf("diary").WikiGuide()
 }
 
 // wikiFile: the text of the file rel of the wiki, "" when it isn't there.
@@ -146,11 +146,11 @@ func TestADeleteMakesTheGuidePullNothingNew(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "notes", "style.md"), []byte("# Style\n\n@../diary.md\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	before := wk.readGuidePulls(nil)
+	before := wk.ReadGuidePulls(nil)
 	if _, err := wk.DeletePageOp(dana, "AGENTS", ""); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	for slug := range wk.readGuidePulls(nil) {
+	for slug := range wk.ReadGuidePulls(nil) {
 		if !before[slug] {
 			t.Errorf("the delete made the guide pull in %s", slug)
 		}
@@ -227,15 +227,15 @@ func TestTakingAFileAwayMakesTheGuidePullInLess(t *testing.T) {
 			}
 			return o
 		}
-		all := wk.readGuidePulls(over(""))
+		all := wk.ReadGuidePulls(over(""))
 		for _, name := range names {
-			subset(name+" taken away", wk.readGuidePulls(over(name)), all)
+			subset(name+" taken away", wk.ReadGuidePulls(over(name)), all)
 			for i := 1; i < len(texts[name]); i++ {
 				o := over("")
 				kept := slices.Delete(slices.Clone(texts[name]), i, i+1)
 				s := strings.Join(kept, "\n") + "\n"
 				o[filepath.Join(root, filepath.FromSlash(name))] = &s
-				subset(name+"'s line "+texts[name][i]+" taken away", wk.readGuidePulls(o), all)
+				subset(name+"'s line "+texts[name][i]+" taken away", wk.ReadGuidePulls(o), all)
 			}
 		}
 	}
@@ -450,7 +450,7 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			return wk.readGuideImports()
+			return wk.ReadGuideImports()
 		}
 		all := pulls("", "", 0)
 		for _, name := range names {
@@ -562,8 +562,8 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 func TestTheWikisGuideInAnotherCasePullsIn(t *testing.T) {
 	t.Parallel()
 	wk := pullsWiki(t, false, map[string]string{"Wiki-Guide.md": "# Guide\n\n@notes/style.md\n", "notes/style.md": "# Style\n"})
-	if !wk.PlaceOf("Wiki-Guide").WikiGuide() || !wk.readGuidePulls(nil)["notes/style"] {
-		t.Errorf("Wiki-Guide's pull isn't read: %v", wk.readGuidePulls(nil))
+	if !wk.PlaceOf("Wiki-Guide").WikiGuide() || !wk.ReadGuidePulls(nil)["notes/style"] {
+		t.Errorf("Wiki-Guide's pull isn't read: %v", wk.ReadGuidePulls(nil))
 	}
 	text := "# Guide\n\n@notes/style.md\n@diary.md\n"
 	if err := wk.GuidePullRefused(AsUser("dana"), wk.SafePath("Wiki-Guide"), text); err == nil {

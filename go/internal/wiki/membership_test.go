@@ -86,7 +86,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 	in := func(wk *Wiki, user Asker) string {
 		var out []string
 		for _, c := range memberPlaces {
-			m := wk.member(c.p, user)
+			m := wk.Member(c.p, user)
 			owner := c.p.Personal() || c.p == place.Everyone() && wk.Settings().IsAdmin(user.Name)
 			switch way := map[bool]membership{true: people.AsOwner, false: people.AsMember}[owner]; {
 			case m == way && m.In() && m.Owns() == owner:
@@ -150,7 +150,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 				t.Errorf("%s is in %q, want %q", name, got, want)
 			}
 		}
-		if p := wk.PlaceOf("spaces/~/alice/diary"); !p.Shared() || !wk.member(p, Asker{}).In() {
+		if p := wk.PlaceOf("spaces/~/alice/diary"); !p.Shared() || !wk.Member(p, Asker{}).In() {
 			t.Error("a path in spaces/ without users: everyone's, with everyone in it")
 		}
 	})
@@ -171,7 +171,7 @@ func TestAPrivateSpaceTakesInWhomThePersonalSpaceDoes(t *testing.T) {
 				t.Errorf("%s, %s's journal lists %+v, %v; the personal space %+v, %v", when, user, jl, jok, pl, pok)
 			}
 			for name, asker := range memberAskers() {
-				if got, want := wk.member(journal, asker), wk.member(personal, asker); got != want {
+				if got, want := wk.Member(journal, asker), wk.Member(personal, asker); got != want {
 					t.Errorf("%s, %s in %s's journal: %v, in the personal space %v", when, name, user, got, want)
 				}
 			}
@@ -205,10 +205,10 @@ func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 		{"alice's, given dev alone", Less{Spaces: &[]string{"dev"}}.Asker("alice"), people.AsReader},
 		{"alice herself", AsUser("alice"), people.AsReader},
 	} {
-		if got := wk.member(guide, c.user); got != c.guide {
+		if got := wk.Member(guide, c.user); got != c.guide {
 			t.Errorf("%s: the wiki's guide %v, want %v", c.name, got, c.guide)
 		}
-		if writes := wk.writesGuide(guide, c.user); writes != (c.guide == people.AsMember) {
+		if writes := wk.WritesGuide(guide, c.user); writes != (c.guide == people.AsMember) {
 			t.Errorf("%s: writes the wiki's guide %v", c.name, writes)
 		}
 	}
@@ -259,7 +259,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 		for name, user := range memberAskers() {
 			var groups, folders []string
 			for _, c := range memberPlaces {
-				p, in := c.p, wk.member(c.p, user).In()
+				p, in := c.p, wk.Member(c.p, user).In()
 				if wk.Sees(p, user) != in {
 					t.Errorf("users %v, %s at %s: sees %v, in it %v", users, name, c.name, wk.Sees(p, user), in)
 				}
@@ -270,8 +270,8 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 					t.Errorf("users %v, %s at %s: theirs %v, want %v", users, name, c.name, got, want)
 				}
 				if p.ForMembers() {
-					if wk.inSpace(user, c.name) != in {
-						t.Errorf("users %v, %s: inSpace(%s) %v, in it %v", users, name, c.name, wk.inSpace(user, c.name), in)
+					if wk.InSpace(user, c.name) != in {
+						t.Errorf("users %v, %s: inSpace(%s) %v, in it %v", users, name, c.name, wk.InSpace(user, c.name), in)
 					}
 					if in {
 						groups, folders = append(groups, c.name), append(folders, p.Folder())
@@ -291,7 +291,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 				t.Errorf("users %v, %s: SpacePlaces %v, in %v", users, name, got, folders)
 			}
 			// Their own private place: there is one, and they are in it.
-			own := wk.PrivateFolder(user) != "" && wk.member(Place{Kind: place.OfUser, Name: user.Name}, user).In()
+			own := wk.PrivateFolder(user) != "" && wk.Member(Place{Kind: place.OfUser, Name: user.Name}, user).In()
 			if wk.HasPrivate(user) != own || wk.LacksPrivate(user) != (wk.PrivateFolder(user) != "" && !own) {
 				t.Errorf("users %v, %s: HasPrivate %v, LacksPrivate %v, in their own %v", users, name, wk.HasPrivate(user), wk.LacksPrivate(user), own)
 			}
@@ -300,7 +300,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			// (Zonewiki itself, as the store's every reader, is told every
 			// group there is).
 			want := []Owner{""}
-			if user.Name == store.Visitor || !wk.member(place.Everyone(), user).In() {
+			if user.Name == store.Visitor || !wk.Member(place.Everyone(), user).In() {
 				want = nil
 			}
 			if own {
@@ -317,7 +317,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			}
 			// A list and a task are seen by who is in their owner's place, but a visitor.
 			for _, owner := range []Owner{"", "alice", "bob", "@dev", "@product", "@old", "@No Group"} {
-				in := user.Name != store.Visitor && wk.member(wk.OwnerPlace(owner), user).In()
+				in := user.Name != store.Visitor && wk.Member(wk.OwnerPlace(owner), user).In()
 				if wk.CanSeeList(user, ListInfo{Name: "l", Owner: owner}) != in || wk.CanSeeTask(user, &Task{ID: "x", Owner: owner}) != in {
 					t.Errorf("users %v, %s: the list and task of %q, in their place %v", users, name, owner, in)
 				}
@@ -329,7 +329,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 		for _, c := range memberPlaces {
 			var them []string
 			for _, u := range tasksyntax.SortedKeys(wk.Settings().Users) {
-				if !wk.Settings().Users[u].Disabled && wk.member(c.p, AsUser(u)).In() {
+				if !wk.Settings().Users[u].Disabled && wk.Member(c.p, AsUser(u)).In() {
 					them = append(them, u)
 				}
 			}
@@ -339,7 +339,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			for _, to := range memberPlaces {
 				var lost []string
 				for _, u := range them {
-					if !wk.member(to.p, AsUser(u)).In() {
+					if !wk.Member(to.p, AsUser(u)).In() {
 						lost = append(lost, u)
 					}
 				}
@@ -437,10 +437,10 @@ func TestWhoSeesATaskIsInItsFilesPlace(t *testing.T) {
 		var got []string
 		for _, f := range []struct{ name, id string }{{"shared", shared.ID}, {"private", private.ID}, {"devs", devs.ID}, {"unsaved", unsaved}} {
 			p := place.PlaceOfTask(f.id)
-			if wk.member(p, c.user).In() != wk.SeesTaskFiles(c.user, f.id) || wk.Sees(p, c.user) != wk.SeesTaskFiles(c.user, f.id) || wk.Own(p, c.user) || wk.Theirs(p, c.user) {
+			if wk.Member(p, c.user).In() != wk.SeesTaskFiles(c.user, f.id) || wk.Sees(p, c.user) != wk.SeesTaskFiles(c.user, f.id) || wk.Own(p, c.user) || wk.Theirs(p, c.user) {
 				t.Errorf("%s, the files of %s: member, sees and SeesTaskFiles differ, or it is their own", c.name, f.name)
 			}
-			if wk.member(p, c.user).In() {
+			if wk.Member(p, c.user).In() {
 				got = append(got, f.name)
 			}
 		}

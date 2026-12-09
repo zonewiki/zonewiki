@@ -9,7 +9,7 @@
 // or end it and which names are taken are groups.go's; this file uses
 // nothing groups.go declares (TestAPlacesFolderNeedsNoGroupsPage).
 
-package wiki
+package access
 
 import (
 	"errors"

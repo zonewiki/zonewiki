@@ -3,11 +3,13 @@
 
 package wiki
 
+import "zonewiki/internal/access"
+
 // Writing a space's member list or title (SetSpaceMembers, SetSpaceTitle,
 // ChangeSpaceFile).
 const (
-	msgSpaceName     message = "\"%s\" can't be a space's name: %s, and not private, main, everyone, admins or shared."
-	msgSpaceTitleBad message = "A space's title is one line of at most 200 characters, with no hidden character that controls the text or turns its direction."
+	msgSpaceName     = access.MsgSpaceName
+	msgSpaceTitleBad = access.MsgSpaceTitleBad
 )
 
 // Making a user or a group whose name a space's list may already hold
@@ -136,10 +138,8 @@ const (
 // them too; what one who reads a space alone is told when they try to
 // change it (WriteRefused).
 const (
-	msgSpaceReadsOnly          message = "You can read %s but not change it: you read it alone. Ask one of its owners."
-	msgSpaceArchived           message = "%s is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
-	msgSpaceEndedClosed        message = "%s has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)."
-	msgSpaceEndedPrivate       message = "%s has ended: its owner closed it for good, so it can't be restored and nothing in it changes."
+	msgSpaceEndedClosed                = access.MsgSpaceEndedClosed
+	msgSpaceEndedPrivate               = access.MsgSpaceEndedPrivate
 	msgSpaceRestoreOwners      message = "Only the owners of %s, and an admin, restore it."
 	msgSpaceRestoreAsk         message = "Restore %s? %s will see it again and write in it as before. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."
 	msgSpaceRestoreArchivedAsk message = "Restore %s? %s will see it again, archived as before: nothing in it changes until its owners unarchive it. Its pages stay in its Deleted Pages, to restore from there, and connections given only some spaces don't get it back."

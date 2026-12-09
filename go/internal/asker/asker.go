@@ -5,7 +5,7 @@
 //
 // Name says who it is: whose pages and tasks are its own, who a change is
 // by. What it may see and change is asked of the Asker itself, where the
-// rules are (go/internal/wiki/access.go), so a limit holds at every door.
+// rules are (go/internal/access/access.go), so a limit holds at every door.
 package asker
 
 import (

@@ -17,13 +17,13 @@ extensions:
     data:
       # A page's file from its slug, "" for one that leads out of the wiki,
       # into a folder Zonewiki keeps (_…, .…) or through a link.
-      - ["zonewiki/internal/wiki", "Access", False, "SafePath", "", "", "ReturnValue", "path-injection", "manual"]
+      - ["zonewiki/internal/access", "Access", False, "SafePath", "", "", "ReturnValue", "path-injection", "manual"]
       # An upload's file from its name: one plain part, nothing on the way a link.
       - ["zonewiki/internal/wiki", "Wiki", False, "UploadPath", "", "", "ReturnValue[0]", "path-injection", "manual"]
       # An upload's name: its last part, "" for one that is no plain file name.
       - ["zonewiki/internal/pagefiles", "", False, "UploadName", "", "", "ReturnValue", "path-injection", "manual"]
       # Whose place a path is: its name is a user's of the settings, or a group's as GroupNameRE has it.
-      - ["zonewiki/internal/wiki", "Access", False, "PlaceOf", "", "", "ReturnValue", "path-injection", "manual"]
+      - ["zonewiki/internal/access", "Access", False, "PlaceOf", "", "", "ReturnValue", "path-injection", "manual"]
       # A slug: parts of a-z, 0-9, _ and -, joined by "/": no "..", no leading "/".
       # It may still start with "_" (a folder Zonewiki keeps): that is SafePath's to refuse.
       - ["zonewiki/internal/mdtext", "", False, "ToSlug", "", "", "ReturnValue", "path-injection", "manual"]

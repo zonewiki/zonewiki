@@ -193,13 +193,13 @@ func TestMoveToSpacesConnectionsLimitedByGroup(t *testing.T) {
 	grants := `[{"id": "a-dev", "user": "alice", "groups": ["dev"], "refresh_expires": "` + later + `"},` +
 		`{"id": "a-qa", "user": "alice", "groups": ["qa"], "refresh_expires": "` + later + `"},` +
 		`{"id": "b-ops", "user": "bob", "groups": ["ops"], "no_private": true, "refresh_expires": "` + later + `"}]`
-	if err := os.WriteFile(wk.grantsPath(), []byte(grants), 0o600); err != nil {
+	if err := os.WriteFile(wk.GrantsPath(), []byte(grants), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := startMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if got := fileText(t, wk.grantsPath()); got != grants {
+	if got := fileText(t, wk.GrantsPath()); got != grants {
 		t.Errorf("the grants were rewritten: %s", got)
 	}
 	read, err := wk.ReadGrants()

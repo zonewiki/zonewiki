@@ -4,6 +4,8 @@
 
 package wiki
 
+import "zonewiki/internal/access"
+
 // Deleting a page (DeletePageOp).
 const (
 	msgPageHomeNotDeleted message = "%s is the home page; it can't be deleted"
@@ -24,7 +26,7 @@ const (
 
 // Linking to a new page in a folder (LinkNewOp).
 const (
-	msgNoPage            message = "No page %q"
+	msgNoPage                    = access.MsgNoPage
 	msgPageNothingToMake message = "There is nothing to make there: the page is there already, or it isn't a shared page's name"
 )
 
@@ -167,12 +169,6 @@ const (
 	msgImportNoNotes message = "The zip holds no markdown notes (.md files): there is nothing to import."
 )
 
-// Moving a place's folder whole (FolderMoveRefused).
-const (
-	msgPlaceFolderCantBePage   message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)."
-	msgPlaceFolderWouldBeGuide message = "Nothing was moved: %s would be a page a guide pulls in, which every user's assistant follows, so only an admin of this wiki changes it. Choose another name, or ask an admin."
-)
-
 // Moving a place's folder into another place (moveFolderInto).
 const (
 	msgShareFolderExists message = "There is a folder %q in the wiki already: give the pages' folder another name."
@@ -200,26 +196,14 @@ const (
 
 // Changing a guide (ReadOnlyWhy): the wiki's, a space's.
 const (
-	// msgGuide: what an editor is told when they try to change a guide.
-	msgGuide message = "Only an admin of this wiki can change this page: it is a guide, which every user's assistant " +
-		"follows (or a page a guide pulls in). Ask an admin of this wiki."
-	// MsgSpaceGuide: the same of a space's guide (the main space's folder
-	// guides, a made space's), which only the space's owners change; its
-	// title.
-	MsgSpaceGuide message = "Only an owner of the space %s can change this page: it is a guide, which the " +
-		"assistant of everyone in the space follows (or a page a guide pulls in). Ask one of its owners."
+	MsgSpaceGuide = access.MsgSpaceGuide
 )
 
 // Who sees what is kept in a place (PlaceWho): everyone, the main space
 // without everyone in it (its title and its people, or nobody), one user,
 // a group (its name and its people, or nobody), nobody.
 const (
-	msgPlaceWhoEveryone message = "everyone who uses this wiki"
-	msgPlaceWhoMain     message = "the space %s (%s)"
-	msgPlaceWhoGuide    message = "every user of this wiki (the wiki's guide)"
-	msgPlaceWhoUser     message = "only %s"
-	msgPlaceWhoGroup    message = "@%s (%s)"
-	msgPlaceWhoNobody   message = "nobody"
+	msgPlaceWhoNobody = access.MsgPlaceWhoNobody
 )
 
 // Moving pages to another space, asked first (moveQuestion): what moves
@@ -238,28 +222,4 @@ const (
 	// the versions so far stay (one page's, several).
 	msgMoveAskKept     message = "%s Its earlier versions stay with %s."
 	msgMoveAskKeptMany message = "%s Their earlier versions stay with %s."
-)
-
-// A space as a move's question names it (SpaceWords): the main space, the
-// wiki's guide (its title, its list, its list with its verb), a user's
-// personal space, a list of more than eight entries, the list with its
-// verb (one entry, several).
-const (
-	msgSpaceGuide    message = "the wiki's guide, written by admins"
-	msgGuideList     message = "every user"
-	msgGuideSees     message = "every user reads"
-	msgSpacePersonal message = "the personal space of %s"
-	msgSpaceEntries  message = "%d entries"
-	msgListSees      message = "%s sees"
-	msgListSee       message = "%s see"
-)
-
-// A space's list as its mark says it where an entry reads
-// (whoReadsWrites): the entries that read, and those that write, with
-// their verb (one entry, several).
-const (
-	msgListReads  message = "%s reads"
-	msgListRead   message = "%s read"
-	msgListWrites message = "%s writes"
-	msgListWrite  message = "%s write"
 )

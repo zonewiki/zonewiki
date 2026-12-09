@@ -1346,7 +1346,7 @@ func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
 	if err := os.WriteFile(guide, []byte("See [[x]].\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if !wk.guidePage("wiki-guide") {
+	if !wk.GuidePage("wiki-guide") {
 		t.Fatal("not the guide")
 	}
 	if _, _, err := wk.RenamePageOp(AsUser("bob"), "x", "x2", "", ""); err != nil {

@@ -3,7 +3,7 @@
 // file's [user …] sections (configfile.go).
 // Here the users, their roles, the rules of their names, passwords and
 // tokens; who of them is a viewer of a public wiki is the wiki's (IsViewer,
-// internal/wiki/users.go). Without them Zonewiki has no users:
+// internal/access/users.go). Without them Zonewiki has no users:
 // one password (or none) and one MCP token, everything shared.
 
 package people

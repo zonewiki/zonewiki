@@ -1,5 +1,5 @@
 // The places the space book answers for as the wiki's place.go asks
-// (internal/wiki/place.go, PlaceOf): which of a user's private spaces a
+// (internal/access/place.go, PlaceOf): which of a user's private spaces a
 // path lies in, and whether a private space's file is gone. What a place
 // is, is package place's.
 

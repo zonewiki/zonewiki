@@ -3,7 +3,7 @@
 // readings, the unsaved task files' records, the spaces' lists), made by
 // NewAccess on the wiki's Store. Its methods are in the access files.
 
-package wiki
+package access
 
 import (
 	"sync"
@@ -61,15 +61,15 @@ type Access struct {
 		reading GuideReading
 	}
 
-	// guidePulls: the pages the wiki's guide pulls in (WikiGuidePulls),
+	// GuidePulls: the pages the wiki's guide pulls in (WikiGuidePulls),
 	// which are its place: looked up at most once a second (the guide's
 	// files at the top and what they import, no walk), as PlaceOf asks for
 	// every page outside spaces/. Its own lock, apart from imports', whose
 	// walk asks PlaceOf.
-	guidePulls struct {
+	GuidePulls struct {
 		sync.Mutex
 		at      time.Time
-		slugs   map[string]bool
+		Slugs   map[string]bool
 		reading GuideReading
 	}
 
@@ -84,7 +84,7 @@ type Access struct {
 	// PageWalks counts IterPages' walks of the wiki (a test's measure).
 	PageWalks atomic.Int64
 
-	// unsavedFiles: the task folders that got their first file before any
+	// UnsavedFiles: the task folders that got their first file before any
 	// task had their id (a new task's dialog pastes a file for the id it
 	// made up, before its first Save), by id: who put it there, and when.
 	// Until a task has the id its files are theirs alone (SeesTaskFiles);
@@ -94,32 +94,32 @@ type Access struct {
 	// folder, out of git (.zone/unsaved-files.json); one older than
 	// pagefiles.UnsavedKept is forgotten (a dialog closed without a Save), and its
 	// files are no one's. Its own lock.
-	unsavedFiles struct {
+	UnsavedFiles struct {
 		sync.Mutex
 		path string // the file the records were read from (a test's wiki is another)
 		by   map[string]pagefiles.UnsavedFile
 	}
 
-	// mixedTaskPast: what the history holds in the main space's
+	// MixedTaskPast: what the history holds in the main space's
 	// _tasks/files/ from when every task's files were kept there, whatever
 	// its space (MixedPast): closed to everyone. Read from
 	// .zone/task-files-mixed.json, made from the history once git answers
-	// whole (until then nil, and tried again after mixedPastRetry); and
+	// whole (until then nil, and tried again after MixedPastRetry); and
 	// what ClosedTaskFilesPast found of a version there, by its commit and
 	// path. Its own lock.
-	mixedTaskPast struct {
+	MixedTaskPast struct {
 		sync.Mutex
 		path     string // the file it was read from (a test's wiki is another)
-		past     *TaskFilesPast
-		triedAt  time.Time // when git last failed to answer
-		versions map[string]bool
+		Past     *TaskFilesPast
+		TriedAt  time.Time // when git last failed to answer
+		Versions map[string]bool
 	}
 
-	// spaceLists: the made spaces' lists by name, and the look at the
+	// SpaceLists: the made spaces' lists by name, and the look at the
 	// files they were read with (spaceListNames, spacelists.go): what a
 	// commit message names only to who sees a space's tasks (HideNames),
 	// asked for every commit shown. Replaced whole.
-	spaceLists atomic.Pointer[tasksyntax.SpaceListBook]
+	SpaceLists atomic.Pointer[tasksyntax.SpaceListBook]
 }
 
 // NewAccess: the access layer on st, its task store handed the task

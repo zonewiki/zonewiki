@@ -125,7 +125,7 @@ func changesSplits(past *PastSeer, entries []LogEntry, watched bool) ([]history.
 				known[c.Path] = false
 			}
 		}
-		if splits[i] = past.split(e.Sha, allChanges(e), known); splits[i].AsksRenames() {
+		if splits[i] = splitSeen(past, e.Sha, allChanges(e), known); splits[i].AsksRenames() {
 			asks = append(asks, e.Sha)
 		}
 	}
@@ -204,11 +204,11 @@ func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split his
 	return wk.partSaid(sha, split.Seen, rn)
 }
 
-// split: the commit sha's files (changes) as its reader sees them in the
+// splitSeen: the commit sha's files (changes) as its reader sees them in the
 // history (CanSeeInHistoryAt), but where known says already. No files at
 // all: unknown, as no commit a door lists changed none. A wiki without
 // users: none hidden, all told as written.
-func (ps *PastSeer) split(sha string, changes []FileChange, known map[string]bool) history.CommitSplit {
+func splitSeen(ps *PastSeer, sha string, changes []FileChange, known map[string]bool) history.CommitSplit {
 	if ps.Ac.Settings().Users == nil {
 		return history.CommitSplit{}
 	}
@@ -231,7 +231,7 @@ func (ps *PastSeer) split(sha string, changes []FileChange, known map[string]boo
 // through what and its source too (commitSaid): they see every one of its
 // files (changes; none: not known, so not seen whole).
 func seesWhole(past *PastSeer, sha string, changes []FileChange) bool {
-	return !past.split(sha, changes, nil).Told()
+	return !splitSeen(past, sha, changes, nil).Told()
 }
 
 // partSaid: Zonewiki's words for the part of the commit sha its reader
@@ -354,7 +354,7 @@ func (wk *Wiki) pageLogSeen(past *PastSeer, path string) ([]GitEntry, error) {
 	splits := make([]history.CommitSplit, len(out))
 	var asks []string
 	for i, e := range out {
-		if splits[i] = past.split(e.Sha, changes[e.Sha], map[string]bool{e.Path: true}); splits[i].AsksRenames() {
+		if splits[i] = splitSeen(past, e.Sha, changes[e.Sha], map[string]bool{e.Path: true}); splits[i].AsksRenames() {
 			asks = append(asks, e.Sha)
 		}
 	}

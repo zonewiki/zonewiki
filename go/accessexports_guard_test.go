@@ -20,10 +20,14 @@ import (
 // the web, the tools and main ask the operations, never these, or they
 // would ask a raw question an operation answers with what it checks
 // beside. Being unexported kept them inside the wiki; the list keeps them
-// there now that they are exported. Step 4.3-M1 moves them to package
-// internal/access; AuthCodes, exported before and written by the web,
-// isn't one of them. Written out, so that a later rename fails the guard
-// (each name must still be there) instead of emptying it.
+// there now that they are exported. Step 4.3-M1 moved them to package
+// internal/access (Access.ChangeGrants … Access.UnsavedFiles after
+// Access.WriteSpaceFile were exported then, for the wiki's tests); a name
+// declared at the top is denied as package access declares it and as the
+// wiki names it (its alias or forwarder, accessforward.go). AuthCodes,
+// exported before and written by the web, isn't one of them. Written out,
+// so that a later rename fails the guard (each name must still be there)
+// instead of emptying it.
 var accessExports = []string{
 	"Access.AddressedPlace", "Access.AppendSpaceLog", "Access.CapRefused", "Access.CarriedWith",
 	"Access.ChangeSpaceFile", "Access.ClosedTaskFilesPast", "Access.DropUnsaved", "Access.EditHeldSpaceFile",
@@ -43,7 +47,12 @@ var accessExports = []string{
 	"Access.TaskFolderAnywhere", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth",
 	"Access.UnmakeSpace", "Access.UnsavedBy", "Access.UnseenAtTop", "Access.UploadsKept", "Access.WalkPages",
 	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
-	"Access.WritesIn", "Access.WriteSpaceFile", "OwnerHeld.Any", "OwnerHeld.Lists", "OwnerHeld.Loose",
+	"Access.WritesIn", "Access.WriteSpaceFile",
+	"Access.ChangeGrants", "Access.Closed", "Access.EditSpaceFile", "Access.GrantsPath", "Access.GuidePage",
+	"Access.GuidePulls", "Access.InSpace", "Access.KeepsUnsaved", "Access.LoadUnsaved", "Access.Member",
+	"Access.MixedTaskPast", "Access.NamesListUnseen", "Access.PlaceMark", "Access.ReadGuideImports",
+	"Access.ReadGuidePulls", "Access.SamePlace", "Access.SpaceLists", "Access.UnsavedFiles", "Access.WriteUnsaved",
+	"Access.WritesGuide", "OwnerHeld.Any", "OwnerHeld.Lists", "OwnerHeld.Loose",
 	"OwnerHeld.OneLoose", "OwnerHeld.Open", "OwnerHeld.Tasks", "PastSeer.Ac", "PastSeer.At", "PastSeer.Seer",
 	"AccountGone", "Deref", "EntryWords", "ErrReadOnly", "FolderUser", "GroupSpaceEntries", "HoldsFolders", "HomeText",
 	"ListWords", "MemberChoicesOf", "MemberWords", "Missing", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",
@@ -52,7 +61,7 @@ var accessExports = []string{
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki
-// (its tests, internal/wiki/wikitest, web, mcp, main and the rest, test
+// and go/internal/access (their tests, internal/wiki/wikitest, web, mcp, main and the rest, test
 // files included) uses a name of accessExports. Each package is
 // type-checked with its tests against readTypedSource's packages, and a use
 // is matched by the object it names, so wk.SeesIn promoted from Wiki's
@@ -68,7 +77,7 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	shared := typedSource.im
 	im := &internalImporter{t: t, pkgs: maps.Clone(shared.pkgs), std: shared.std,
 		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
-	denied := accessExportObjects(t, im.pkgs["zonewiki/internal/wiki"])
+	denied := accessExportObjects(t, im.pkgs["zonewiki/internal/wiki"], im.pkgs["zonewiki/internal/access"])
 	deniedMethods := map[string]bool{}
 	for _, name := range accessExports {
 		if typ, member, ok := strings.Cut(name, "."); ok && typ == "Access" {
@@ -78,7 +87,7 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	found, uses := map[string][]string{}, 0
 	var checked []string
 	for _, dir := range goFolders(t) {
-		if dir == "internal/wiki" {
+		if dir == "internal/wiki" || dir == "internal/access" {
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
@@ -120,31 +129,38 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	}
 }
 
-// accessExportObjects: each name of accessExports as what package wiki
-// declares under it, to its name. A name it doesn't declare fails the
-// test: the guard would look for nothing.
-func accessExportObjects(t *testing.T, wiki *types.Package) map[types.Object]string {
+// accessExportObjects: each name of accessExports as what package access
+// declares under it, to its name; a name declared at the top also as what
+// package wiki declares under it (an alias of the type, a function,
+// variable or constant forwarding it), which the web would name instead. A
+// name package access doesn't declare fails the test: the guard would look
+// for nothing.
+func accessExportObjects(t *testing.T, wiki, access *types.Package) map[types.Object]string {
 	t.Helper()
-	if wiki == nil {
-		t.Fatal("package wiki wasn't read: the guard would pass whatever the source says")
+	if wiki == nil || access == nil {
+		t.Fatal("package wiki or access wasn't read: the guard would pass whatever the source says")
 	}
 	objs := map[types.Object]string{}
 	for _, name := range accessExports {
 		var obj types.Object
-		if typ, member, ok := strings.Cut(name, "."); ok {
-			if tn, ok := wiki.Scope().Lookup(typ).(*types.TypeName); ok {
-				obj, _, _ = types.LookupFieldOrMethod(tn.Type(), true, wiki, member)
+		typ, member, ok := strings.Cut(name, ".")
+		if ok {
+			if tn, ok := access.Scope().Lookup(typ).(*types.TypeName); ok {
+				obj, _, _ = types.LookupFieldOrMethod(tn.Type(), true, access, member)
 			}
 		} else {
-			obj = wiki.Scope().Lookup(name)
+			obj = access.Scope().Lookup(name)
 		}
-		if obj == nil || obj.Pkg() != wiki || !obj.Exported() {
-			t.Fatalf("accessExports lists %s, which package wiki doesn't declare (exported): name what it is now", name)
+		if obj == nil || obj.Pkg() != access || !obj.Exported() {
+			t.Fatalf("accessExports lists %s, which package access doesn't declare (exported): name what it is now", name)
 		}
 		if _, twice := objs[obj]; twice {
 			t.Fatalf("accessExports lists %s twice", name)
 		}
 		objs[obj] = name
+		if forward := wiki.Scope().Lookup(name); !ok && forward != nil {
+			objs[forward] = "wiki." + name + " (forwarding access." + name + ")"
+		}
 	}
 	return objs
 }

@@ -16,7 +16,7 @@ func inMain(t *testing.T, wk *Wiki) string {
 	t.Helper()
 	var out []string
 	for who, user := range spaceAskers() {
-		switch m := wk.member(place.Everyone(), user); {
+		switch m := wk.Member(place.Everyone(), user); {
 		case m.Owns():
 			out = append(out, who+"!")
 		case m.In():
@@ -307,15 +307,15 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 func TestOneReadingSaysWhatTheWikisGuidePullsIn(t *testing.T) {
 	t.Parallel()
 	wk := guideWiki(t)
-	if wk.guidePage("notes/x") || wk.PlaceOf("notes/x").WikiGuide() { // both looked up now
+	if wk.GuidePage("notes/x") || wk.PlaceOf("notes/x").WikiGuide() { // both looked up now
 		t.Fatal("notes/x is the guide's before a line pulls it in")
 	}
 	if err := os.WriteFile(wk.Cfg.Data+"/wiki-guide.md", []byte("# Guide\n\n@notes/style.md\n@notes/x.md\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.guidePulls.Lock()
-	wk.guidePulls.slugs = nil // the guide's pulls read anew, what the guides pull in not yet
-	wk.guidePulls.Unlock()
+	wk.GuidePulls.Lock()
+	wk.GuidePulls.Slugs = nil // the guide's pulls read anew, what the guides pull in not yet
+	wk.GuidePulls.Unlock()
 	if !wk.PlaceOf("notes/x").WikiGuide() {
 		t.Fatal("notes/x isn't the guide's once a line pulls it in")
 	}
@@ -356,9 +356,9 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 	if err := os.WriteFile(wk.Cfg.Data+"/wiki-guide.md", []byte("# Guide\n\n@notes/style.md\n@notes/x.md\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.guidePulls.Lock()
-	wk.guidePulls.slugs = nil
-	wk.guidePulls.Unlock()
+	wk.GuidePulls.Lock()
+	wk.GuidePulls.Slugs = nil
+	wk.GuidePulls.Unlock()
 	if pulled := placeOf(); before != place.Everyone() || pulled != (Place{Kind: place.OfGuide}) {
 		t.Errorf("notes/x, pulled into the guide, is searched in %+v (before: %+v)", pulled, before)
 	}
@@ -433,10 +433,10 @@ func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
 	writeSpace(t, wk, "ops", "members = bob\n")
 	stderrOf(t, func() { writeSpace(t, wk, "lost", "members alice\n") })
 	for slug, want := range map[string]Mark{
-		"plans":          {"Wiki", "/", "Wiki: alice and dana see this page"},
-		"spaces/dev/x":   {"Dev team", "/groups/dev", "Dev team: alice and dana see this page"},
-		"spaces/ops/x":   {"ops", "/groups/ops", "ops: bob sees this page"},
-		"spaces/lost/x":  {"lost", "/groups/lost", "lost: nobody sees this page"},
+		"plans":          {Label: "Wiki", Href: "/", Title: "Wiki: alice and dana see this page"},
+		"spaces/dev/x":   {Label: "Dev team", Href: "/groups/dev", Title: "Dev team: alice and dana see this page"},
+		"spaces/ops/x":   {Label: "ops", Href: "/groups/ops", Title: "ops: bob sees this page"},
+		"spaces/lost/x":  {Label: "lost", Href: "/groups/lost", Title: "lost: nobody sees this page"},
 		"spaces/~/bob/x": {},
 		"wiki-guide":     {},
 	} {
@@ -452,7 +452,7 @@ func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
 		t.Errorf("a main space everyone is in: %+v", got)
 	}
 	writeSpace(t, wk, place.MainSpaceFile, "title = Home\nmembers = dana:reads, alice:owns\n")
-	if got, want := wk.PageMark("plans", AsUser("alice")), (Mark{"Home", "/", "Home: dana reads, alice writes"}); got != want {
+	if got, want := wk.PageMark("plans", AsUser("alice")), (Mark{Label: "Home", Href: "/", Title: "Home: dana reads, alice writes"}); got != want {
 		t.Errorf("a titled main space: %+v, want %+v", got, want)
 	}
 	stderrOf(t, func() { writeSpace(t, wk, place.MainSpaceFile, "members alice\n") })

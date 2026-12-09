@@ -3,6 +3,8 @@
 
 package wiki
 
+import "zonewiki/internal/access"
+
 // Reordering My tasks (ReorderMine, PositionMine).
 const (
 	msgListMineNoPrivate  message = "This connection wasn't given your private tasks, and the order of My tasks is kept with them"
@@ -13,21 +15,13 @@ const (
 const (
 	msgListGroupNoUsers   message = "A space's list needs users: this wiki has none"
 	msgListGroupUnknown   message = "%q is no group's name"
-	msgListGroupNotMember message = "You aren't in a space called %s: a space's list is its members', and you wouldn't see it"
-)
-
-// A commit's message about a list to who doesn't see where it wrote (HideNames).
-const msgListChangedHidden message = "A list changed"
-
-// A list or a task put into the main space by who isn't in it (MayPutAt).
-const (
-	msgNotInMain message = "You aren't in the main space: its lists and tasks are its members', and you wouldn't see them"
+	msgListGroupNotMember         = access.MsgListGroupNotMember
 )
 
 // Making a list (CreateListOp).
 const (
 	msgListPrivateNoUsers message = "A private list needs users: this wiki has none"
-	msgListNoPrivateSpace message = "You have no private space called %s"
+	msgListNoPrivateSpace         = access.MsgListNoPrivateSpace
 	msgListExists         message = "There is a list #%s already"
 )
 

@@ -197,7 +197,7 @@ func TestAClientEndsOnlyItsOwnConnection(t *testing.T) {
 	if err := wk.EndGrantOf("nothing", ""); err != nil {
 		t.Error(err)
 	}
-	if _, err := os.Stat(wk.grantsPath()); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(wk.GrantsPath()); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a grants file was made: %v", err)
 	}
 }
@@ -276,7 +276,7 @@ func TestEndingAUsersConnectionsEndsOnlyTheirs(t *testing.T) {
 	if n := wk.RevokeGrantsOf("alice"); n != 0 {
 		t.Errorf("ended %d of none", n)
 	}
-	if _, err := os.Stat(wk.grantsPath()); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(wk.GrantsPath()); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a grants file was made: %v", err)
 	}
 	a1, _ := grantsCoverMake(t, wk, "alice", "A1", Less{})
@@ -300,13 +300,13 @@ func TestAnUnreadableGrantsFileLetsNoConnectionIn(t *testing.T) {
 			wk := testWiki(t, nil)
 			tok, id := grantsCoverMake(t, wk, "alice", "C", Less{})
 			if broken == "a folder" {
-				if err := os.Remove(wk.grantsPath()); err != nil {
+				if err := os.Remove(wk.GrantsPath()); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.Mkdir(wk.grantsPath(), 0o700); err != nil {
+				if err := os.Mkdir(wk.GrantsPath(), 0o700); err != nil {
 					t.Fatal(err)
 				}
-			} else if err := os.WriteFile(wk.grantsPath(), []byte(`[{"id": "C", "user": "alice"`), 0o600); err != nil {
+			} else if err := os.WriteFile(wk.GrantsPath(), []byte(`[{"id": "C", "user": "alice"`), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			grantsCoverRefused(t, wk, tok, id)
@@ -332,10 +332,10 @@ func TestAGrantsFileThatCantBeLockedChangesNothing(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
 	tok, id := grantsCoverMake(t, wk, "alice", "C", Less{})
-	if err := os.Remove(wk.grantsPath() + ".lock"); err != nil {
+	if err := os.Remove(wk.GrantsPath() + ".lock"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(wk.grantsPath()+".lock", 0o700); err != nil {
+	if err := os.Mkdir(wk.GrantsPath()+".lock", 0o700); err != nil {
 		t.Fatal(err)
 	}
 	grantsCoverRefused(t, wk, tok, id)

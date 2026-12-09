@@ -21,7 +21,7 @@
 // asks a place as any other code does: a place's kind and name are not read
 // here, and no kept folder is put together here (access_guard_test.go).
 
-package wiki
+package access
 
 import (
 	"cmp"
@@ -36,10 +36,13 @@ import (
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/said"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -55,11 +58,11 @@ func (ac *Access) PublicMode() string {
 	return ac.Cfg.Public
 }
 
-// keepsUnsaved: user may put the first file in the folder of a task no one
+// KeepsUnsaved: user may put the first file in the folder of a task no one
 // has made yet (ClaimUnsaved): a user of the wiki who may write, whose
 // private place is there for them, as such files are theirs alone until
 // the task is made.
-func (ac *Access) keepsUnsaved(user Asker) bool {
+func (ac *Access) KeepsUnsaved(user Asker) bool {
 	if !ac.HasPrivate(user) || ac.ChangesNothing(user) {
 		return false
 	}
@@ -82,8 +85,8 @@ func (ac *Access) keepsUnsaved(user Asker) bool {
 // writes where the asker is in no place yet (a space being made, an admin
 // managing one they aren't in, leaving one) asks the account's cap and the
 // place apart instead.
-func (ac *Access) Writes(p Place, user Asker) bool {
-	return ac.UnderBoth(user, func(u Asker) bool { return !ac.ChangesNothing(u) && ac.member(p, u).Writes() })
+func (ac *Access) Writes(p place.Place, user Asker) bool {
+	return ac.UnderBoth(user, func(u Asker) bool { return !ac.ChangesNothing(u) && ac.Member(p, u).Writes() })
 }
 
 // UnderBoth: the write question asks holds for user under the settings in
@@ -121,7 +124,7 @@ func (ac *Access) UnderBoth(user Asker, asks func(Asker) bool) bool {
 // disabled, or no users at all): a session of theirs signed in under the
 // settings before writes nothing under s, their own place neither, which
 // no list but their account's says is theirs.
-func AccountGone(s *Settings, name string) bool {
+func AccountGone(s *people.Settings, name string) bool {
 	u := s.Users[name]
 	return u == nil || u.Disabled
 }
@@ -129,8 +132,8 @@ func AccountGone(s *Settings, name string) bool {
 // SettingsUnder: the settings user is asked under: those it was put under
 // (UnderBoth), else those in effect. What the questions a write asks read
 // the settings through, so that asked again under a change they read it.
-func (ac *Access) SettingsUnder(user Asker) *Settings {
-	if s, ok := user.Under.(*Settings); ok {
+func (ac *Access) SettingsUnder(user Asker) *people.Settings {
+	if s, ok := user.Under.(*people.Settings); ok {
 		return s
 	}
 	return ac.Settings()
@@ -193,8 +196,8 @@ func (ac *Access) ChangesNothing(user Asker) bool {
 // an admin, who manages every space without being in it. Restoring writes
 // no page, so this, not Writes, which says no to who is in a closed place,
 // is what it asks with the place.
-func (ac *Access) MayRestore(user Asker, p Place) bool {
-	return ac.closed(p) && ac.UnderBoth(user, func(u Asker) bool {
+func (ac *Access) MayRestore(user Asker, p place.Place) bool {
+	return ac.Closed(p) && ac.UnderBoth(user, func(u Asker) bool {
 		return !ac.ChangesNothing(u) && (ac.SettingsUnder(u).IsAdmin(u.Name) || ac.RestoredBy(p, u))
 	})
 }
@@ -214,35 +217,35 @@ func (ac *Access) MayRestore(user Asker, p Place) bool {
 // it alone does and still takes them in at p; one that takes them off it
 // says what the settings in effect do (they read it alone until the swap),
 // not that the space has ended.
-func (ac *Access) WriteRefused(user Asker, p Place) said {
+func (ac *Access) WriteRefused(user Asker, p place.Place) said.Said {
 	user = ac.refusedAs(user, p)
 	p = ac.listedAs(p, user)
 	switch {
 	case ac.closedTo(p, user) && ac.madePrivate(p):
-		return msgSpaceEndedPrivate.With(ac.SpaceTitle(p))
+		return MsgSpaceEndedPrivate.With(ac.SpaceTitle(p))
 	case ac.closedTo(p, user):
-		return msgSpaceEndedClosed.With(ac.SpaceTitle(p))
+		return MsgSpaceEndedClosed.With(ac.SpaceTitle(p))
 	case ac.archivedTo(p, user):
 		return msgSpaceArchived.With(ac.SpaceTitle(p))
 	case user.Name == store.Visitor:
 		return MsgVisitor.With()
 	case ac.IsViewer(ac.SettingsUnder(user), user.Name):
 		return MsgReadOnly.With()
-	case user.ReadOnly || !ac.member(p, user).In():
+	case user.ReadOnly || !ac.Member(p, user).In():
 		return MsgReadOnlyConnection.With()
 	case p.WikiGuide():
-		return msgGuide.With()
+		return MsgGuide.With()
 	}
-	return msgSpaceReadsOnly.With(ac.SpaceTitle(p))
+	return MsgSpaceReadsOnly.With(ac.SpaceTitle(p))
 }
 
 // refusedAs: user as WriteRefused says why they may not write at p, under
 // the settings that refuse it (UnderBoth): those of a change waiting,
 // where it alone does and still takes them in at p, else those in effect.
-func (ac *Access) refusedAs(user Asker, p Place) Asker {
+func (ac *Access) refusedAs(user Asker, p place.Place) Asker {
 	ac.UnderBoth(user, func(u Asker) bool {
-		writes := u.Name != store.Visitor && !ac.ChangesNothing(u) && !ac.closedTo(p, u) && (p == Place{} || ac.Writes(p, u))
-		if !writes && (p == Place{} || ac.member(p, u).In()) {
+		writes := u.Name != store.Visitor && !ac.ChangesNothing(u) && !ac.closedTo(p, u) && (p == place.Place{} || ac.Writes(p, u))
+		if !writes && (p == place.Place{} || ac.Member(p, u).In()) {
 			user = u
 		}
 		return writes
@@ -261,16 +264,16 @@ func (ac *Access) refusedAs(user Asker, p Place) Asker {
 // its guides.
 func (ac *Access) GuideRefused(user Asker, slug string) bool {
 	return !ac.UnderBoth(user, func(u Asker) bool {
-		return ac.SettingsUnder(u).Users == nil || !ac.guidePage(slug) || ac.writesGuide(ac.PlaceOf(slug), u)
+		return ac.SettingsUnder(u).Users == nil || !ac.GuidePage(slug) || ac.WritesGuide(ac.PlaceOf(slug), u)
 	})
 }
 
-// guidePage: slug is a guide: the wiki's (wiki-guide), a folder's
+// GuidePage: slug is a guide: the wiki's (wiki-guide), a folder's
 // (AGENTS.md, CLAUDE.md), or a page one of those pulls in with a line
 // "@other.md" (guideText), there or not yet: what the wiki's guide pulls
 // in by its place (PlaceOf: WikiGuidePulls, the one reading of it), what a
 // space's guide pulls in by guideImports.
-func (ac *Access) guidePage(slug string) bool {
+func (ac *Access) GuidePage(slug string) bool {
 	clean := path.Clean(slug)
 	// In any case: where file names don't tell case apart, Wiki-Guide is wiki-guide.
 	if strings.EqualFold(clean, GuideSlug) || GuideFiles[strings.ToLower(path.Base(clean))+".md"] || ac.PlaceOf(slug).WikiGuide() {
@@ -284,7 +287,9 @@ func (ac *Access) guidePage(slug string) bool {
 // a space's (the main one, a made one, a personal one): what it pulls in
 // is written by who writes the guide (GuideRefused). One no one sees
 // steers no one.
-func othersFollow(p Place) bool { return p.WikiGuide() || p.Shared() || p.ForMembers() || p.Personal() }
+func othersFollow(p place.Place) bool {
+	return p.WikiGuide() || p.Shared() || p.ForMembers() || p.Personal()
+}
 
 // guideImports: the files the spaces' guides pull in (a folder's AGENTS.md
 // or CLAUDE.md but those at the top, which are the wiki's guide's:
@@ -316,8 +321,8 @@ func (ac *Access) keepImports() {
 	ac.imports.files, ac.imports.reading, ac.imports.at = r.pulled(), r, time.Now()
 }
 
-// readGuideImports: guideImports read now, not kept.
-func (ac *Access) readGuideImports() map[string]bool { return ac.spaceGuidesReading().pulled() }
+// ReadGuideImports: guideImports read now, not kept.
+func (ac *Access) ReadGuideImports() map[string]bool { return ac.spaceGuidesReading().pulled() }
 
 // spaceGuidesReading: SpaceGuidesReading read now. Read nearest first
 // (PullsNearestFirst), from every space's guides at once: a guide pulls in
@@ -361,7 +366,7 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 		return nil
 	})
 	// A guide pulls in only pages of its own place.
-	pulls := func(from, target string) bool { return ac.samePlace(root, from, target) }
+	pulls := func(from, target string) bool { return ac.SamePlace(root, from, target) }
 	start := map[string]bool{}
 	for _, s := range starts {
 		start[s] = true
@@ -369,10 +374,10 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 	return GuideReading{start, PullsNearestFirst(root, starts, textOf, pulls), pulls}
 }
 
-// samePlace: the files a and b (absolute, resolved) are in the wiki
+// SamePlace: the files a and b (absolute, resolved) are in the wiki
 // (root, resolved) and in one place (PlaceOf of their paths from it):
 // what a guide at a may pull in from b.
-func (ac *Access) samePlace(root, a, b string) bool {
+func (ac *Access) SamePlace(root, a, b string) bool {
 	ra, okA := pagefiles.RelInside(root, a)
 	rb, okB := pagefiles.RelInside(root, b)
 	return okA && okB && ac.PlaceOf(filepath.ToSlash(ra)) == ac.PlaceOf(filepath.ToSlash(rb))
@@ -384,7 +389,7 @@ func (ac *Access) samePlace(root, a, b string) bool {
 // nothing, nor does a connection that only reads, nobody anything of an
 // ended space, who reads a space alone nothing there, and the wiki's
 // guide but its admins); anyone else no guide of a space but its owners.
-func (ac *Access) ReadOnlyWhy(user Asker, slug string) said {
+func (ac *Access) ReadOnlyWhy(user Asker, slug string) said.Said {
 	p := ac.PlaceOf(slug)
 	if !ac.Writes(p, user) {
 		return ac.WriteRefused(user, p)
@@ -421,7 +426,7 @@ func (ac *Access) CanSeeTask(user Asker, t *Task) bool {
 // (an ended space's: TasksClosed), its members neither. What CanSeeTask and
 // CanSeeList ask, search of a place's tasks all at once, and the history
 // of its task files.
-func (ac *Access) SeesTasksAt(user Asker, p Place) bool {
+func (ac *Access) SeesTasksAt(user Asker, p place.Place) bool {
 	settings := ac.SettingsUnder(user)
 	return user.Name != store.Visitor && !settings.SpaceGoneIn(p) && ac.Sees(p, user) && !settings.TasksClosed(p)
 }
@@ -429,7 +434,7 @@ func (ac *Access) SeesTasksAt(user Asker, p Place) bool {
 // CanSeeList: user may see the list l and the tasks in it: who sees its
 // place, as for its tasks. To anyone else it is no list. A visitor sees no
 // list. What lists, counts or names a list asks (TaskLists gives only these).
-func (ac *Access) CanSeeList(user Asker, l ListInfo) bool {
+func (ac *Access) CanSeeList(user Asker, l tasksyntax.ListInfo) bool {
 	return ac.SeesTasksAt(user, ac.OwnerPlace(l.Owner))
 }
 
@@ -439,7 +444,7 @@ func (ac *Access) CanSeeList(user Asker, l ListInfo) bool {
 // (rename, delete, its settings) is CanManageList's. One place to ask, so
 // that members or roles per list change this and CanSeeList, and nothing
 // else.
-func (ac *Access) CanWriteList(user Asker, l ListInfo) bool {
+func (ac *Access) CanWriteList(user Asker, l tasksyntax.ListInfo) bool {
 	return ac.CanSeeList(user, l) && ac.MayWriteTasksAt(user, ac.OwnerPlace(l.Owner)) == nil
 }
 
@@ -462,7 +467,7 @@ func (ac *Access) OwnersWritten(user Asker) []Owner {
 // registries may pin it, and follow it when it is renamed or let go of it
 // when it is deleted, as their follows do. A disabled user's pins stay as
 // they are: they see nothing until they are let in again.
-func (ac *Access) PinOwners(l ListInfo) []Owner {
+func (ac *Access) PinOwners(l tasksyntax.ListInfo) []Owner {
 	var out []Owner
 	for _, name := range ac.PlaceSeers(ac.OwnerPlace(l.Owner)) {
 		out = append(out, taskmodel.UserOwner(name))
@@ -481,7 +486,7 @@ func (ac *Access) PinOwners(l ListInfo) []Owner {
 // manage. A list called general has no owners of its own (tasksyntax.ListInfoOf reads
 // none, whoever made it or renamed it so, and what an older Zonewiki wrote
 // into its entry too): it is its space's owners' alone. Without users whoever may write may manage, as before.
-func (ac *Access) CanManageList(user Asker, l ListInfo) bool {
+func (ac *Access) CanManageList(user Asker, l tasksyntax.ListInfo) bool {
 	if !ac.CanWriteList(user, l) {
 		return false
 	}
@@ -496,7 +501,7 @@ func (ac *Access) CanManageList(user Asker, l ListInfo) bool {
 // a user in their own place. Without users whoever writes there. Asked
 // beside who sees the place, as Writes is, and under a change
 // waiting too (UnderBoth): an owner lowered manages nothing from then on.
-func (ac *Access) OwnsTasksAt(user Asker, p Place) bool {
+func (ac *Access) OwnsTasksAt(user Asker, p place.Place) bool {
 	return ac.UnderBoth(user, func(u Asker) bool {
 		return ac.MayWriteTasksAt(u, p) == nil && (ac.SettingsUnder(u).Users == nil || ac.OwnedBy(p, u))
 	})
@@ -527,7 +532,7 @@ func (ac *Access) NewListSpaces(user Asker) []string {
 // the instant before, after its file went (TakeSpacesNow not yet run),
 // still goes in, closes with the space and comes back with Only me, as at
 // End. Its refusal then is goneSaid's.
-func (ac *Access) MayWriteTasksAt(user Asker, p Place) error {
+func (ac *Access) MayWriteTasksAt(user Asker, p place.Place) error {
 	if user.Name == store.Visitor || !ac.Writes(p, user) {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, ac.WriteRefused(user, p))
 	}
@@ -544,7 +549,7 @@ func (ac *Access) MayWriteTasksAt(user Asker, p Place) error {
 // owners at once, so no route or tool changes a task for a viewer, whatever
 // it does; and by a door before it knows which tasks or list it writes.
 func (ac *Access) MayWriteTasks(user Asker) error {
-	return ac.CapRefused(user, Place{})
+	return ac.CapRefused(user, place.Place{})
 }
 
 // CapRefused: why user writes nothing at p whether or not they are in it
@@ -558,7 +563,7 @@ func (ac *Access) MayWriteTasks(user Asker) error {
 // registry (My tasks, their pins) through a connection not given their
 // private place, which says so in its own words (LacksPrivate). Every
 // other write asks Writes.
-func (ac *Access) CapRefused(user Asker, p Place) error {
+func (ac *Access) CapRefused(user Asker, p place.Place) error {
 	if !ac.UnderBoth(user, func(u Asker) bool { return u.Name != store.Visitor && !ac.ChangesNothing(u) && !ac.closedTo(p, u) }) {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, ac.WriteRefused(user, p))
 	}
@@ -666,13 +671,13 @@ func (ac *Access) CanSeeInHistoryAt(user Asker, rel, sha string) bool {
 type PastSeer struct {
 	Ac    *Access
 	Seer  Asker
-	under *Settings
-	finds map[Place]bool
+	under *people.Settings
+	finds map[place.Place]bool
 }
 
 // PastSeer: a PastSeer of user's.
 func (ac *Access) PastSeer(user Asker) *PastSeer {
-	return &PastSeer{Ac: ac, Seer: user, finds: map[Place]bool{}}
+	return &PastSeer{Ac: ac, Seer: user, finds: map[place.Place]bool{}}
 }
 
 // At: CanSeeInHistoryAt(user, rel, sha).
@@ -682,9 +687,9 @@ func (ps *PastSeer) At(rel, sha string) bool {
 
 // placeFinds: p.Finds of the reader, asked once for the settings in
 // effect (without its map: every time, as CanSeeInHistoryAt asks it).
-func (ps *PastSeer) placeFinds(p Place) bool {
+func (ps *PastSeer) placeFinds(p place.Place) bool {
 	if s := ps.Ac.Settings(); ps.finds != nil && s != ps.under {
-		ps.under, ps.finds = s, map[Place]bool{}
+		ps.under, ps.finds = s, map[place.Place]bool{}
 	}
 	finds, asked := ps.finds[p]
 	if !asked {
@@ -699,7 +704,7 @@ func (ps *PastSeer) placeFinds(p Place) bool {
 // seesPathIn: CanSeePath's rule, of the place p the path rel is in (as
 // the history holds it: past, at the commit at, "" for every version);
 // finds: p.Finds of user (nil: asked of p).
-func (ac *Access) seesPathIn(user Asker, rel string, p Place, past bool, at string, finds func(Place) bool) bool {
+func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, at string, finds func(place.Place) bool) bool {
 	if !cleanPath(rel) || strings.HasPrefix(rel, ".") && strings.Contains(rel, "/") || strings.Contains(rel, "/.") {
 		return false
 	}
@@ -730,7 +735,7 @@ func (ac *Access) seesPathIn(user Asker, rel string, p Place, past bool, at stri
 // folder), in any case: what SeesTasksAt decides there. In the history,
 // the old layout's folder (groups/<name>/) is the same place's
 // (HistoryPlaceOf), so its _tasks/ is read where it went (FormerPathNow).
-func (ac *Access) inPlaceTasks(rel string, p Place) bool {
+func (ac *Access) inPlaceTasks(rel string, p place.Place) bool {
 	owner, ok := p.TasksOwner()
 	if !ok {
 		return false
@@ -747,7 +752,7 @@ func (ac *Access) inPlaceTasks(rel string, p Place) bool {
 // who sees the task (SeesTaskFiles), where its files are kept now
 // (taskFilesOwner), and no one in any other folder (one it left, a copy
 // made by hand, a carry cut off). The history is seesTaskFilesPast's.
-func (ac *Access) seesTaskFilesAt(user Asker, id string, p Place) bool {
+func (ac *Access) seesTaskFilesAt(user Asker, id string, p place.Place) bool {
 	return ac.SeesTaskFiles(user, id) && p == ac.OwnerPlace(ac.taskFilesOwner(id))
 }
 
@@ -755,9 +760,9 @@ func (ac *Access) seesTaskFilesAt(user Asker, id string, p Place) bool {
 // a task's file that went along with its task (Wiki.carryTaskFiles): the
 // commit changed task files too, and user sees the task. An undo takes such
 // a file along with the task, whose files go where it goes back to.
-func (ac *Access) CarriedWith(user Asker, rel string, changes []FileChange) bool {
+func (ac *Access) CarriedWith(user Asker, rel string, changes []history.FileChange) bool {
 	id, ok := taskFileAt(rel)
-	return ok && ac.SeesTaskFiles(user, id) && slices.ContainsFunc(changes, func(c FileChange) bool {
+	return ok && ac.SeesTaskFiles(user, id) && slices.ContainsFunc(changes, func(c history.FileChange) bool {
 		_, isTasks := ac.TaskFiles.FileOwner(c.Path)
 		return isTasks
 	})
@@ -818,7 +823,7 @@ func cleanPath(rel string) bool {
 // lists have today may have changed since (a list renamed, deleted, its
 // name given to another). Not when msg is the one Zonewiki writes for that
 // list moved or made shared into a place user sees, whose registry the
-// commit wrote with it (saysListCameTo): a list moved out of a space into
+// commit wrote with it (SaysListCameTo): a list moved out of a space into
 // the main space is theirs to read about. Without a commit ("") any such
 // file hides it. A message about a list names it with "#"; one that names
 // a space without (a group renamed) has the space's paths taken out
@@ -878,7 +883,7 @@ func (ac *Access) listsNamedAt(sha, msg string, unseen []Owner) ([]string, bool)
 				return nil, false
 			}
 			for _, l := range names {
-				if namesList(msg, l) && !slices.Contains(named, l) {
+				if NamesList(msg, l) && !slices.Contains(named, l) {
 					named = append(named, l)
 				}
 			}
@@ -897,7 +902,7 @@ func (ac *Access) listCameToSeen(user Asker, sha, msg string, named []string) bo
 		if owner, ok := p.TasksOwner(); ok && ac.SeesTasksAt(user, p) {
 			if rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(owner)); rel == c.Path {
 				for _, l := range named {
-					if !saysListCameTo(msg, l, owner) {
+					if !SaysListCameTo(msg, l, owner) {
 						continue
 					}
 					// A registry that couldn't be read says nothing came to user.
@@ -911,10 +916,10 @@ func (ac *Access) listCameToSeen(user Asker, sha, msg string, named []string) bo
 	return false
 }
 
-// saysListCameTo: msg is, whole, the message Zonewiki writes for the list
+// SaysListCameTo: msg is, whole, the message Zonewiki writes for the list
 // name moved to owner's place (SetListPlaceOp) or made shared there
 // (ShareListOp), a message that names nothing but the list and that place.
-func saysListCameTo(msg, name string, owner Owner) bool {
+func SaysListCameTo(msg, name string, owner Owner) bool {
 	if msg == commitwords.ListMovedTo.Say(name, tasksyntax.PlaceWords(owner).String()) {
 		return true
 	}
@@ -951,9 +956,9 @@ func (ac *Access) registryAt(at string, owner Owner) ([]string, bool) {
 	return names, true
 }
 
-// namesList: msg names the list name as commit messages do ("#hiring"), as
+// NamesList: msg names the list name as commit messages do ("#hiring"), as
 // a whole word ("#hiring-2" is another list).
-func namesList(msg, name string) bool {
+func NamesList(msg, name string) bool {
 	for rest := msg; ; {
 		i := strings.Index(rest, commitwords.ListMark+name)
 		if i < 0 {
@@ -975,8 +980,8 @@ func listNameEnds(rest string) bool {
 
 // VisiblePages: the pages user finds in a list (CanFind), as IterPages
 // lists them.
-func (ac *Access) VisiblePages(user Asker) []PageFile {
-	var out []PageFile
+func (ac *Access) VisiblePages(user Asker) []pagefiles.PageFile {
+	var out []pagefiles.PageFile
 	for _, p := range ac.IterPages() {
 		if ac.CanFind(user, p.Slug) {
 			out = append(out, p)
@@ -1138,10 +1143,10 @@ func (ac *Access) HideCommitNames(user Asker, sha, msg string, hidden []string) 
 		return msg
 	}
 	if ac.listChangeHidden(user, sha, msg, hidden) {
-		return msgListChangedHidden.With().String()
+		return MsgListChangedHidden.With().String()
 	}
-	if strings.Contains(msg, "#") && ac.namesListUnseen(user, msg) {
-		return msgListChangedHidden.With().String()
+	if strings.Contains(msg, "#") && ac.NamesListUnseen(user, msg) {
+		return MsgListChangedHidden.With().String()
 	}
 	main := place.Everyone()
 	inMain := ac.Sees(main, user)
@@ -1152,9 +1157,9 @@ func (ac *Access) HideCommitNames(user Asker, sha, msg string, hidden []string) 
 	return ac.hidePrivateNames(user, sha, msg)
 }
 
-// namesListUnseen: msg names a list of a space user sees none of, or
+// NamesListUnseen: msg names a list of a space user sees none of, or
 // may, when the spaces' lists can't be told (spaceListNames).
-func (ac *Access) namesListUnseen(user Asker, msg string) bool {
+func (ac *Access) NamesListUnseen(user Asker, msg string) bool {
 	lists, ok := ac.spaceListNames()
 	if !ok {
 		return true // spaces/ or a registry couldn't be read: hidden, as when git can't say
@@ -1163,7 +1168,7 @@ func (ac *Access) namesListUnseen(user Asker, msg string) bool {
 	// hidden only from who sees none of them: the commit may be about
 	// the reader's.
 	for name, owners := range lists {
-		if namesList(msg, name) && !slices.ContainsFunc(owners, func(o Owner) bool { return ac.SeesTasksAt(user, ac.OwnerPlace(o)) }) {
+		if NamesList(msg, name) && !slices.ContainsFunc(owners, func(o Owner) bool { return ac.SeesTasksAt(user, ac.OwnerPlace(o)) }) {
 			return true
 		}
 	}

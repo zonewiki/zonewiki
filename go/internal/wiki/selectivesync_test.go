@@ -62,10 +62,10 @@ func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
 	synced := selectiveSyncs(t, nil)
 	writeUnsaved := func() error {
-		wk.unsavedFiles.Lock()
-		defer wk.unsavedFiles.Unlock()
-		wk.loadUnsaved()
-		return wk.writeUnsaved()
+		wk.UnsavedFiles.Lock()
+		defer wk.UnsavedFiles.Unlock()
+		wk.LoadUnsaved()
+		return wk.WriteUnsaved()
 	}
 	dev := wk.StatePath(people.SpaceFilesDir, "dev")
 	for _, c := range []struct {

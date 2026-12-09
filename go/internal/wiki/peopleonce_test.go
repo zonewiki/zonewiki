@@ -473,7 +473,7 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 		}, func(wk *Wiki) bool {
 			// Closed: its people still read it, as its list stood, and no one writes there.
 			p := SpacePlace("s2")
-			return wk.closed(p) && !slices.ContainsFunc(peopleAskers(wk), func(a Asker) bool { return wk.Sees(p, a) && wk.Writes(p, a) || wk.OwnedBy(p, a) })
+			return wk.Closed(p) && !slices.ContainsFunc(peopleAskers(wk), func(a Asker) bool { return wk.Sees(p, a) && wk.Writes(p, a) || wk.OwnedBy(p, a) })
 		}},
 		{"the settings file reloaded", nil, func(t *testing.T, wk *Wiki) {
 			b, err := os.ReadFile(wk.ConfigPath())

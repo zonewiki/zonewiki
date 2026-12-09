@@ -3,7 +3,7 @@
 // that skips what SafePath refuses. Access's: who sees what is asked of
 // the files they say are pages.
 
-package wiki
+package access
 
 import (
 	"io/fs"
@@ -78,10 +78,10 @@ func (ac *Access) WikiRoot() string {
 // opens no page by: a symlink (to a file or a folder; whoever reads the
 // list reads its files), a name the file system wouldn't read as written,
 // a "~" anywhere but first in a user's folder (UserMarkPlaced).
-func (ac *Access) IterPages() []PageFile {
+func (ac *Access) IterPages() []pagefiles.PageFile {
 	ac.PageWalks.Add(1)
-	var out []PageFile
-	ac.WalkPages("", func(p PageFile) bool { out = append(out, p); return true }, nil)
+	var out []pagefiles.PageFile
+	ac.WalkPages("", func(p pagefiles.PageFile) bool { out = append(out, p); return true }, nil)
 	return out
 }
 
@@ -92,7 +92,7 @@ func (ac *Access) IterPages() []PageFile {
 // besides (StrayMarks). A folder under ("" none) keeps it to the pages in
 // that folder and below, going into no other, the folders it is in judged
 // as on the whole walk.
-func (ac *Access) WalkPages(under string, page func(PageFile) bool, marked func(rel string)) {
+func (ac *Access) WalkPages(under string, page func(pagefiles.PageFile) bool, marked func(rel string)) {
 	root := ac.Cfg.Data
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || p == root || d.Type()&fs.ModeSymlink != 0 {
@@ -109,4 +109,4 @@ func (ac *Access) WalkPages(under string, page func(PageFile) bool, marked func(
 
 // SortedPages: every page of the wiki (IterPages), by slug, whoever may see
 // it: what shows them to someone asks first (CanSee).
-func (ac *Access) SortedPages() []PageFile { return pagefiles.SortPages(ac.IterPages()) }
+func (ac *Access) SortedPages() []pagefiles.PageFile { return pagefiles.SortPages(ac.IterPages()) }

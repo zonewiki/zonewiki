@@ -45,7 +45,7 @@ func answersOf(wk *Wiki, p Place, user Asker, dir string) placeAnswers {
 	if folder, ok := p.Uploads(); ok {
 		a.uploads = folder
 	}
-	a.mark[0], a.mark[1] = wk.placeMark(p)
+	a.mark[0], a.mark[1] = wk.PlaceMark(p)
 	a.private, a.group, _ = MarkedAs(p)
 	a.linkClass, a.linkTitle = LinkMark(p)
 	if c, ok := wk.PlaceCrumb(p, user); ok {
@@ -346,7 +346,7 @@ func TestPrivatePlacesAndTheirTitle(t *testing.T) {
 		personal: {"Private", "Private: only you see this page", "🔒 Private", "🔒 Private/notes"},
 		journal:  {"journal", "journal: only you see this page", "🔒 journal", "🔒 journal/notes"},
 	} {
-		_, mark := wk.placeMark(p)
+		_, mark := wk.PlaceMark(p)
 		crumb, _ := wk.PlaceCrumb(p, AsUser("alice"))
 		if got := []string{wk.SpaceTitle(p), mark, crumb.Label, wk.FolderLabel(p, p.Folder()+"/notes")}; !slices.Equal(got, want) {
 			t.Errorf("%+v said as %q, want %q", p, got, want)

@@ -20,7 +20,7 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	writeSpace(t, wk, "~alice/papers", "members = bob\n")
 	alice := AsUser("alice")
 	journal, _ := wk.PlaceAt("spaces/~/alice/journal")
-	want := Mark{"My <b>journal</b>", "/page/spaces/~/alice/journal/index", "My <b>journal</b>: only you see this page"}
+	want := Mark{Label: "My <b>journal</b>", Href: "/page/spaces/~/alice/journal/index", Title: "My <b>journal</b>: only you see this page"}
 	if got := wk.PageMark("spaces/~/alice/journal/x", alice); got != want {
 		t.Errorf("the mark: %+v, want %+v", got, want)
 	}
@@ -38,7 +38,7 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	if got := wk.FolderLabel(journal, "spaces/~/alice/journal/notes"); got != "🔒 My <b>journal</b>/notes" {
 		t.Errorf("its folder's label: %q", got)
 	}
-	if !slices.Contains(wk.FolderTargets(alice), FolderTarget{"spaces/~/alice/journal", "🔒 My <b>journal</b>"}) {
+	if !slices.Contains(wk.FolderTargets(alice), FolderTarget{Folder: "spaces/~/alice/journal", Title: "🔒 My <b>journal</b>"}) {
 		t.Errorf("Move folder… offers %+v", wk.FolderTargets(alice))
 	}
 	writePages(t, wk, "spaces/~/alice/plan")
@@ -95,10 +95,10 @@ func TestAMadeSpaceOfOneSaysOnlyYouSoFar(t *testing.T) {
 	writeSpace(t, wk, "two", "members = alice:owns, bob\n")
 	stderrOf(t, func() { writeSpace(t, wk, "lost", "members alice\n") })
 	for slug, want := range map[string]Mark{
-		"spaces/solo/x": {"Recipes", "/groups/solo", "Recipes: only you so far"},
-		"spaces/mine/x": {"mine", "/groups/mine", "mine: only you so far"},
-		"spaces/two/x":  {"two", "/groups/two", "two: alice and bob see this page"},
-		"spaces/lost/x": {"lost", "/groups/lost", "lost: nobody sees this page"},
+		"spaces/solo/x": {Label: "Recipes", Href: "/groups/solo", Title: "Recipes: only you so far"},
+		"spaces/mine/x": {Label: "mine", Href: "/groups/mine", Title: "mine: only you so far"},
+		"spaces/two/x":  {Label: "two", Href: "/groups/two", Title: "two: alice and bob see this page"},
+		"spaces/lost/x": {Label: "lost", Href: "/groups/lost", Title: "lost: nobody sees this page"},
 	} {
 		if got := wk.PageMark(slug, AsUser("alice")); got != want {
 			t.Errorf("%s: %+v, want %+v", slug, got, want)

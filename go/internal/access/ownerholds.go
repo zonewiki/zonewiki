@@ -1,7 +1,7 @@
 // What an owner's task folder holds (OwnerHolds): its lists, its tasks, the
 // open ones; and MayPutAt, whether a user may put a list at an owner.
 
-package wiki
+package access
 
 import (
 	"errors"
@@ -151,10 +151,10 @@ func (ac *Access) MayPutAt(user Asker, owner Owner) error {
 		return ac.MayWriteTasksAt(user, p)
 	}
 	if g, ok := owner.Group(); ok {
-		return refusal.Refuse(msgListGroupNotMember, g)
+		return refusal.Refuse(MsgListGroupNotMember, g)
 	}
 	if owner.Shared() {
 		return refusal.Refuse(msgNotInMain)
 	}
-	return refusal.Refuse(msgNoPrivate)
+	return refusal.Refuse(MsgNoPrivate)
 }

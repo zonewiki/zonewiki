@@ -28,7 +28,10 @@
 
 package wiki
 
-import saidpkg "zonewiki/internal/said"
+import (
+	"zonewiki/internal/access"
+	saidpkg "zonewiki/internal/said"
+)
 
 // message: a text of the catalog, a format its values are put into
 // (said.Message).
@@ -41,23 +44,14 @@ type said = saidpkg.Said
 // Who changes nothing and is told so when they try (WriteRefused), and
 // who wasn't given a private place, making something in it (LacksPrivate).
 const (
-	// MsgVisitor: what a visitor is told about what only users do.
-	MsgVisitor message = "Sign in to do this: without an account you can only read this wiki."
-	// MsgReadOnly: what a viewer is told when they try to change something
-	// shared.
-	MsgReadOnly message = "You can read this wiki but not change it: you are a viewer. Ask an admin of this wiki."
+	MsgVisitor  = access.MsgVisitor
+	MsgReadOnly = access.MsgReadOnly
 	// MsgEmailRequired: what a user without a confirmed mail address is
 	// told where the wiki requires one (require-email, NeedsEmail): on the
 	// Notifications tab, and with a request refused until they confirm.
-	MsgEmailRequired message = "Confirm your mail address to go on: this wiki asks every account for one."
-	// MsgReadOnlyConnection: what an assistant is told when it tries to change
-	// something through a connection that only reads.
-	MsgReadOnlyConnection message = "This connection only reads: whoever connected you chose that. Nothing was changed. " +
-		"Tell them what you would have written; to let you write, they end this connection on Connect an assistant and connect you again."
-	// msgNoPrivate: what an asker that wasn't given the private pages
-	// (LacksPrivate) is told when it would make or change something private.
-	msgNoPrivate message = "This connection wasn't given your private pages, notes and tasks, so it can make none: " +
-		"what it made there it couldn't see again. Use a shared page or a shared list (a task without a list goes to the private Inbox)."
+	MsgEmailRequired      message = "Confirm your mail address to go on: this wiki asks every account for one."
+	MsgReadOnlyConnection         = access.MsgReadOnlyConnection
+	msgNoPrivate                  = access.MsgNoPrivate
 )
 
 // A list named that isn't there: a task put in it (applyList,
@@ -65,12 +59,6 @@ const (
 // FollowListOp).
 const (
 	MsgNoList message = "No list #%s"
-)
-
-// Names in a row, more of them than are named (NamesOr): the names, how
-// many more.
-const (
-	msgNamesAndOthers message = "%s and %d others"
 )
 
 // How many pages (pagesSaid): one, more or none.
@@ -82,7 +70,6 @@ const (
 // Names in a row, the last after "and" (NamesAnd), and people too many to
 // name (people): the names before the last, the last; how many.
 const (
-	msgNamesAnd    message = "%s and %s"
 	msgPeopleCount message = "%d people"
 )
 

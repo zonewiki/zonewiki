@@ -19,9 +19,9 @@ import (
 )
 
 // The access code (AGENTS.md, Key Constraints: One permission model) is
-// four files, each with what it alone says: go/internal/wiki/place.go what a place is and
-// where it is kept, go/internal/wiki/membership.go who is in one, go/internal/wiki/access.go who may
-// see and change what, and go/internal/wiki/placewords.go how a place is said and shown.
+// four files, each with what it alone says: go/internal/access/place.go what a place is and
+// where it is kept, go/internal/access/membership.go who is in one, go/internal/access/access.go who may
+// see and change what, and go/internal/access/placewords.go how a place is said and shown.
 // The guards here hold the rest of the package, and each of the four for
 // what is another's, to it: what only one file should say (may this user
 // write at all: access.go; where the kept folders are: place.go; who is in
@@ -133,16 +133,17 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 // refusal on their own today, each saying why.
 func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/access.go ErrReadOnly":          1, // a list's tasks not written (CanWriteList): a viewer's words, also for a connection that only reads
+		"internal/access/access.go ErrReadOnly":        1, // a list's tasks not written (CanWriteList): a viewer's words, also for a connection that only reads
 		"internal/wiki/spaceops.go madePrivateRefused": 1, // a restore or a change of a space closed for good, which is no write to a place
 		"internal/wiki/spaceops.go spaceToManage":      1, // an ended space, also to an admin who isn't in it, whom WriteRefused doesn't count among its members
 		"internal/web/server.go Server.viewerGate":     1, // a viewer's write, before the route runs and knows where it writes
 	}
 	s := readSource(t)
-	found := s.outside([]string{"internal/wiki/messages.go", "internal/wiki/messages_spaces.go"}, func(n ast.Node) bool {
-		return s.named(n, "MsgVisitor", "MsgReadOnly", "MsgReadOnlyConnection", "msgSpaceEndedClosed", "msgSpaceEndedPrivate", "msgSpaceReadsOnly", "msgGuide")
+	found := s.outside([]string{"internal/wiki/messages.go", "internal/wiki/messages_spaces.go", "internal/access/messages.go"}, func(n ast.Node) bool {
+		return s.named(n, "MsgVisitor", "MsgReadOnly", "MsgReadOnlyConnection", "MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceReadsOnly", "MsgGuide",
+			"msgSpaceEndedClosed", "msgSpaceEndedPrivate") // the wiki's names for access's two (messages_spaces.go)
 	})
-	delete(found, "internal/wiki/access.go WriteRefused")
+	delete(found, "internal/access/access.go WriteRefused")
 	holdTo(t, []string{"Access.WriteRefused"}, found, today, "a write's refusal worded on the spot",
 		"Say why with WriteRefused(user, place), or WriteRefused(user, Place{}) where no place is known yet.")
 }
@@ -157,13 +158,13 @@ func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 // compares them instead.
 func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/membership.go writesGuide":               1, // the wiki's guide is written by its list's admins (GuideRefused asks it beside Writes)
+		"internal/access/membership.go WritesGuide":             1, // the wiki's guide is written by its list's admins (GuideRefused asks it beside Writes)
 		"internal/people/membership.go Membership.Writes":       2, // the question itself
 		"internal/people/membership.go Membership.Owns":         2, // who owns, asked beside Writes, an archived space's owner too
 		"internal/people/membership.go MembershipAs":            3, // a role's way of being in a place, one for each of the three roles
 		"internal/people/membership.go MemberList.MembershipIn": 5, // the list's answer: the role, read once, as the way it gives, an ended or archived space's lowered
-		"internal/wiki/membership.go member":                    1, // who is no user reads the wiki's guide
-		"internal/wiki/membership.go RestoredBy":                1, // an ended space's owner
+		"internal/access/membership.go Member":                  1, // who is no user reads the wiki's guide
+		"internal/access/membership.go RestoredBy":              1, // an ended space's owner
 		"internal/people/membership.go PeopleMoved":             2, // whom a change of a list takes in and leaves
 		"internal/people/membership.go settingsPeople.Listed":   2, // who writes, as people: whom a place's tasks are given to (WritesIn), whom a change of a list lowers or raises
 	}
@@ -184,7 +185,7 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 		return s.of(n, "Membership", "Writes") || s.of(n, "MemberList", "RoleIn") || ordered(n) ||
 			s.named(n, "AsMember", "AsOwner", "AsReader", "AsEndedOwner", "asArchivedOwner")
 	})
-	delete(found, "internal/wiki/access.go Writes")
+	delete(found, "internal/access/access.go Writes")
 	holdTo(t, []string{"Access.Writes"}, found, today, "who writes in a place read from the way they are in it",
 		"Ask Writes(place, user), or CanWrite / CanWriteList / MayWriteTasksAt, which ask it.")
 }
@@ -204,11 +205,11 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"internal/wiki/upgrade_spacefiles.go sameFirstList":     1, // a file the upgrade wrote, told from one changed since
 		"internal/people/membership.go ListOf":                  1, // the list, every entry read alone
 		"internal/web/spacesweb.go Server.showSpaces":           2, // the Spaces page: under Archived, not among the others
-		"internal/wiki/membership.go archivedTo":                1, // a refusal's words
-		"internal/wiki/membership.go MenuSpaces":                1, // out of the Spaces menu
+		"internal/access/membership.go archivedTo":              1, // a refusal's words
+		"internal/access/membership.go MenuSpaces":              1, // out of the Spaces menu
 		"internal/people/membership.go MemberList.MembershipIn": 2, // the roles lowered
 		"internal/people/membership.go MemberList.Archived":     1, // the flag, read by archivedTo and MenuSpaces
-		"internal/wiki/access.go WriteRefused":                  1, // archivedTo: the refusal says it is archived
+		"internal/access/access.go WriteRefused":                1, // archivedTo: the refusal says it is archived
 		"internal/web/views.go Server.moduleLinks":              1, // MenuSpaces: the Spaces menu
 		"internal/wiki/spaceops.go restoreAsk":                  1, // Restore's question: it comes back archived
 		"internal/wiki/spaceask.go listedTo":                    1, // a read: not listed (Listed spaces, Ask to join) while archived
@@ -232,7 +233,7 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 	s := readSource(t)
 	both := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Access", "UnderBoth") })
 	for _, q := range []string{"Writes", "ChangesNothing", "CapRefused", "GuideRefused", "MayRestore", "AdminWrites", "OwnsTasksAt"} {
-		if both["internal/wiki/access.go "+q] == nil {
+		if both["internal/access/access.go "+q] == nil {
 			t.Errorf("%s doesn't ask UnderBoth: a write judged by the settings in effect alone, which a change waits behind", q)
 		}
 	}
@@ -267,11 +268,11 @@ var (
 	placePackage  = []string{"internal/place/doc.go", "internal/place/names.go", "internal/place/place.go"}
 	peoplePackage = []string{"internal/people/configfile.go", "internal/people/doc.go", "internal/people/membership.go", "internal/people/messages.go",
 		"internal/people/place.go", "internal/people/rules.go", "internal/people/spacefile.go", "internal/people/users.go"}
-	accessFile     = []string{"internal/wiki/access.go"}
-	placeFile      = append([]string{"internal/wiki/place.go", "internal/people/place.go"}, placePackage...)
-	membershipFile = []string{"internal/wiki/membership.go", "internal/people/membership.go"}
-	accessFiles    = append([]string{"internal/wiki/place.go", "internal/people/place.go", "internal/wiki/membership.go", "internal/people/membership.go", "internal/wiki/access.go"}, placePackage...)
-	kindFiles      = append([]string{"internal/wiki/place.go", "internal/people/place.go", "internal/wiki/membership.go", "internal/people/membership.go", "internal/wiki/placewords.go"}, placePackage...)
+	accessFile     = []string{"internal/access/access.go"}
+	placeFile      = append([]string{"internal/access/place.go", "internal/people/place.go"}, placePackage...)
+	membershipFile = []string{"internal/access/membership.go", "internal/people/membership.go"}
+	accessFiles    = append([]string{"internal/access/place.go", "internal/people/place.go", "internal/access/membership.go", "internal/people/membership.go", "internal/access/access.go"}, placePackage...)
+	kindFiles      = append([]string{"internal/access/place.go", "internal/people/place.go", "internal/access/membership.go", "internal/people/membership.go", "internal/access/placewords.go"}, placePackage...)
 )
 
 // placePackageFiles: package place's files but its tests, as they are on
@@ -409,7 +410,8 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		}
 	}
 	for where, at := range named {
-		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/place/") && !strings.HasPrefix(where, "internal/people/") {
+		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/access/") && !strings.HasPrefix(where, "internal/place/") &&
+			!strings.HasPrefix(where, "internal/people/") {
 			t.Errorf("%s names a part of the kept folders (%s): ask the wiki for a folder (UserFolder, SpaceFolder, PlaceOf …), "+
 				"which alone puts one together", where, strings.Join(at, ", "))
 		}
@@ -527,6 +529,9 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 		"internal/web/routes.go Server.newPageOfferOf":      1, // NewFrom: is the offer the one the link made
 		"internal/web/routes.go Server.pageViewOf":          1, // MarkedAs: the page view's marks
 		"internal/web/views.go Server.pageMenu":             1, // MarkedAs: the page menu's group, for Discuss…
+		"internal/wiki/accessforward.go MarkedAs":           1, // the wiki's MarkedAs, package access's, for the web
+		"internal/wiki/accessforward.go NewFrom":            1, // the wiki's NewFrom, the same
+		"internal/wiki/accessforward.go PlaceName":          1, // the wiki's PlaceName, the same, for retrieval.go
 	}
 	found = s.outside(kindFiles, func(n ast.Node) bool {
 		return s.named(n, "MarkedAs", "PlaceName", "NewFrom") || s.of(n, "Place", "Author", "ListsOwner", "IndexName")
@@ -576,7 +581,7 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 		"internal/web/groupsweb.go Server.groupsRoute": 1, // the same, after leaving: no longer in it by the latest settings
 		"internal/web/groupsweb.go Server.showGroups":  2, // the Groups page: the groups of the person in the browser first, and those they own, by the latest settings
 		"internal/people/users.go Settings.MemberOf":   1, // the same
-		"internal/wiki/users.go ManagesGroup":          1, // who may say who is in a group: its owners and the admins
+		"internal/access/users.go ManagesGroup":        1, // who may say who is in a group: its owners and the admins
 	}
 	names := map[string]int{
 		"internal/web/importsweb.go Server.showImport":  1, // Import pages' form: the spaces it offers, those written in
@@ -594,8 +599,8 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 	holdTo(t, membershipFile, found, people, "who is in a group or owns it, asked of the settings (MemberOf, GroupsOf, groupIn, GroupMembers, DirectMembers, OwnerOf)",
 		"Ask the place: Sees(PlaceOf(slug), user), CanSee, CanSeeTask or CanSeeList for what an asker sees, PlaceSeers(place) or ListMembers "+
 			"for a place's people; what is missing is a function in membership.go, which takes the asker (never the settings with an asker's name).")
-	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "inSpace", "SpacesFor", "SpacesWritten", "NewListSpaces") })
-	holdTo(t, accessFiles, found, names, "an asker's groups by their names (SpacesFor, inSpace, and SpacesWritten and NewListSpaces built on it)",
+	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "InSpace", "SpacesFor", "SpacesWritten", "NewListSpaces") })
+	holdTo(t, accessFiles, found, names, "an asker's groups by their names (SpacesFor, InSpace, and SpacesWritten and NewListSpaces built on it)",
 		"Ask the place whether the asker sees it (PlaceAt(folder), OwnerPlace(owner), PlaceOf(slug), then Sees), "+
 			"and SpacePlaces(user) for the places to list or whose folders are wanted; SpacesFor is for a name that is shown.")
 }
@@ -634,7 +639,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/store/config.go Store.LoadConfig":        1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
 		"internal/store/configfile.go Store.StartSettings": 1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
 		"internal/wiki/settingsedit.go reloadSettings":     1, // WithSpaceBook: the spaces' files read with settings just read, before BetweenRequests
-		"internal/wiki/spacefile.go TakeSpaces":            1, // WithSpaceBook: a copy with the spaces' files read again
+		"internal/access/spacefile.go TakeSpaces":          1, // WithSpaceBook: a copy with the spaces' files read again
 		"internal/wiki/watch.go signedIn":                  1, // WithUsers: a copy with a user who may sign in
 		"internal/people/configfile.go LoadSettings":       1, // Settings{…}: the settings a file makes, with their own memo
 		"internal/wiki/settingsedit.go SettingsOf":         1, // Settings{}: empty settings, where the text has an error
@@ -714,10 +719,10 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 // and for one a folder's move would carry.
 func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/membership.go member":         2, // the one place they decide: HasPrivate for a user's place, HasSpace for the main space's and a made one's
-		"internal/wiki/membership.go EveryReaderAsk": 1, // WithSpaces(nil): makes an asker of no space but the personal one to ask as, for what every reader sees
-		"internal/wiki/watch.go watchesFolder":       1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
-		"internal/wiki/grants.go Less.Asker":         2, // makes a connection's asker from its grant: NoPrivate set, WithSpaces
+		"internal/access/membership.go Member":         2, // the one place they decide: HasPrivate for a user's place, HasSpace for the main space's and a made one's
+		"internal/access/membership.go EveryReaderAsk": 1, // WithSpaces(nil): makes an asker of no space but the personal one to ask as, for what every reader sees
+		"internal/wiki/watch.go watchesFolder":         1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
+		"internal/access/grants.go Less.Asker":         2, // makes a connection's asker from its grant: NoPrivate set, WithSpaces
 	}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
@@ -746,9 +751,9 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 		}
 		return false
 	})
-	holdTo(t, []string{"member (membership.go)"}, found, today, "what a connection was given less (HasPrivate, HasSpace, Narrowed, NoPrivate, OnlySpaces, WithSpaces)",
+	holdTo(t, []string{"Member (membership.go)"}, found, today, "what a connection was given less (HasPrivate, HasSpace, Narrowed, NoPrivate, OnlySpaces, WithSpaces)",
 		"Ask of the place: Own or Sees for one thing, HasPrivate or LacksPrivate for the asker's own private place, "+
-			"SpacePlaces or SpacesFor for their spaces; a limit is applied in member and nowhere else.")
+			"SpacePlaces or SpacesFor for their spaces; a limit is applied in Member and nowhere else.")
 }
 
 // What a place is, and where it is kept, doesn't depend on who asks: place.go
@@ -765,7 +770,7 @@ func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 	for _, name := range placeFile {
 		ast.Inspect(s.files[name], func(n ast.Node) bool {
 			e, _ := n.(ast.Expr)
-			if n != nil && (s.named(n, "Asker", "AsUser") || s.of(n, "Access", "member", "Sees", "Own", "Theirs", "Writes") ||
+			if n != nil && (s.named(n, "Asker", "AsUser") || s.of(n, "Access", "Member", "Sees", "Own", "Theirs", "Writes") ||
 				e != nil && s.imported(e, "zonewiki/internal/asker", "Asker", "User")) {
 				t.Errorf("%s: %s names who asks. What a place is doesn't depend on that: "+
 					"who is in a place goes in membership.go, who may see or change what is kept there in access.go.", s.fset.Position(n.Pos()), name)
@@ -992,7 +997,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 			continue
 		}
 		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/store" && dir != "internal/people" {
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
 			t.Errorf("%s: %s, which only the wiki asks: it decides who is in what before the wiki has narrowed the asker "+
 				"(what a connection was given less) or put it under the newest settings. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
 				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
@@ -1359,6 +1364,7 @@ type source struct {
 	pkg    *types.Package
 	wiki   *types.Package
 	store  *types.Package
+	access *types.Package
 	mcp    *types.Package
 	web    *types.Package
 	place  *types.Package
@@ -1374,7 +1380,7 @@ type source struct {
 // package main writes with the package's name in front (wiki.PlaceOf,
 // place.Everyone).
 func (s *source) held() []*types.Package {
-	return []*types.Package{s.wiki, s.store, s.mcp, s.web, s.place, s.people}
+	return []*types.Package{s.wiki, s.store, s.access, s.mcp, s.web, s.place, s.people}
 }
 
 // readSource: the files of package main, the wiki, the tools, the web and
@@ -1385,7 +1391,7 @@ func (s *source) held() []*types.Package {
 func readSource(t *testing.T) *source {
 	t.Helper()
 	typed, _ := readTypedSource(t)
-	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
+	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
@@ -1711,7 +1717,7 @@ var reachedThroughLayer = []struct {
 	pkg, typ string
 	inside   []string
 }{
-	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/store"}},
+	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/store", "internal/access"}},
 }
 
 // layerMembersToday: today's uses of those members outside, keyed

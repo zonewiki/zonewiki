@@ -571,7 +571,7 @@ func (wk *Wiki) NewListPrivateSpaces(user Asker) []Choice {
 	var out []Choice
 	for _, sp := range wk.PrivateSpaces(user) {
 		if owner, err := wk.newListOwner(user, true, sp.Name); err == nil && wk.MayPutAt(user, owner) == nil {
-			out = append(out, Choice{sp.Name, wk.MarkLabel(wk.OwnerPlace(owner), user)})
+			out = append(out, Choice{Value: sp.Name, Label: wk.MarkLabel(wk.OwnerPlace(owner), user)})
 		}
 	}
 	return out

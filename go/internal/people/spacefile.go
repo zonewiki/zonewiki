@@ -13,7 +13,7 @@
 // effect carry (Settings.Spaces), so a change is taken up between requests
 // (the wiki's TakeSpaces) and no request reads a file or walks the spaces.
 // Who an entry takes in, and as what, is membership.go's; a file is written
-// under the wiki's lock (internal/wiki/spacefile.go).
+// under the wiki's lock (internal/access/spacefile.go).
 //
 // The closed default holds at every step: a folder in spaces/ with no file
 // is no one's, a file that can't be read leaves its space no one's and an

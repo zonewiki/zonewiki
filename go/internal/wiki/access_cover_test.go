@@ -63,7 +63,7 @@ func TestHistoryHidesTheNameOfAListOfASpaceUnseen(t *testing.T) {
 	}
 	renamed := headSHA(t, wk)
 	msg = "Rename list #secretplan" // its old name alone, which no list has today
-	if wk.namesListUnseen(AsUser("bob"), msg) {
+	if wk.NamesListUnseen(AsUser("bob"), msg) {
 		t.Fatalf("the old name is still a list's today; the test asks nothing of the commit's registries")
 	}
 	accessCoverSays(t, wk, renamed, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
@@ -79,7 +79,7 @@ func TestHistoryHidesTheNameOfAListOfASpaceUnseen(t *testing.T) {
 		t.Fatal("the delete made no commit")
 	}
 	msg = "Delete list #plainname"
-	if wk.namesListUnseen(AsUser("bob"), msg) {
+	if wk.NamesListUnseen(AsUser("bob"), msg) {
 		t.Fatal("the deleted list's name is still a list's today")
 	}
 	accessCoverSays(t, wk, deleted, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
@@ -159,7 +159,7 @@ func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
 	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
 		t.Fatalf("spaces/ listed: %q to bob, want it hidden", got)
 	}
-	kept := wk.spaceLists.Load()
+	kept := wk.SpaceLists.Load()
 	spaces := filepath.Join(wk.Cfg.Data, place.SpacesDir)
 	unreadable(t, spaces)
 	for _, user := range []Asker{alice, bob} {
@@ -169,7 +169,7 @@ func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
 			}
 		}
 	}
-	if wk.spaceLists.Load() != kept {
+	if wk.SpaceLists.Load() != kept {
 		t.Error("the failed listing was kept as the spaces' lists")
 	}
 	if err := os.Chmod(spaces, 0o700); err != nil {
@@ -203,13 +203,13 @@ func TestHistoryHidesAListNameWhenASpacesRegistryCantBeRead(t *testing.T) {
 	msg := "Make list #secretplan"
 	// Unread before it is unreadable: a reading kept from before would
 	// answer for it.
-	kept := wk.spaceLists.Load()
+	kept := wk.SpaceLists.Load()
 	registry := wk.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))
 	unreadable(t, registry)
 	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
 		t.Errorf("registry unreadable: %q to bob, want it hidden", got)
 	}
-	if wk.spaceLists.Load() != kept {
+	if wk.SpaceLists.Load() != kept {
 		t.Error("the failed reading was kept as the spaces' lists")
 	}
 	if err := os.Chmod(registry, 0o600); err != nil {
@@ -221,14 +221,14 @@ func TestHistoryHidesAListNameWhenASpacesRegistryCantBeRead(t *testing.T) {
 	if got := wk.HideNames(alice, msg, nil); got != msg {
 		t.Errorf("readable again: %q to alice reads %q", msg, got)
 	}
-	kept = wk.spaceLists.Load()
+	kept = wk.SpaceLists.Load()
 	if err := os.WriteFile(registry, []byte("{not a registry"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
 		t.Errorf("registry corrupt: %q to bob, want it hidden", got)
 	}
-	if wk.spaceLists.Load() != kept {
+	if wk.SpaceLists.Load() != kept {
 		t.Error("the corrupt reading was kept as the spaces' lists")
 	}
 }
@@ -333,10 +333,10 @@ func TestUploadedByVisitorNever(t *testing.T) {
 func TestKeepsUnsavedReadOnly(t *testing.T) {
 	t.Parallel()
 	wk := accessCoverWiki(t)
-	if wk.keepsUnsaved(AsUser("vera")) {
+	if wk.KeepsUnsaved(AsUser("vera")) {
 		t.Error("a viewer keeps unsaved files")
 	}
-	if !wk.keepsUnsaved(AsUser("alice")) {
+	if !wk.KeepsUnsaved(AsUser("alice")) {
 		t.Error("a writer keeps no unsaved files")
 	}
 }

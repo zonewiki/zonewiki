@@ -65,7 +65,7 @@ const (
 // says too) and package pagefiles's (a page's name and title, a moved page
 // not written). Each pattern has a file, or the guard
 // fails: a catalog moved away would leave its texts unheld.
-var catalogFiles = []string{"internal/wiki/messages*.go", "internal/store/messages.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go",
+var catalogFiles = []string{"internal/wiki/messages*.go", "internal/store/messages.go", "internal/access/messages.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go",
 	"internal/tasklogic/messages.go", "internal/pagefiles/messages.go"}
 
 // refusalPath: the package whose Refuse and RefuseAs say a text of the
@@ -134,6 +134,7 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 		t.Fatal("package refusal's RefuseSaid or refusalError isn't there: the guard would pass a refusal made elsewhere")
 	}
 	keys := map[types.Object]bool{}
+	forwards := map[types.Object]types.Object{} // a key named in another catalog (msgNoPage = access.MsgNoPage) → that catalog's key
 	for _, pattern := range catalogFiles {
 		if !slices.ContainsFunc(slices.Collect(maps.Keys(s.files)), func(name string) bool { ok, _ := path.Match(pattern, name); return ok }) {
 			t.Fatalf("no file of the catalog is %s: the guard would pass whatever is said there", pattern)
@@ -144,7 +145,7 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 	}
 	for name, f := range s.files {
 		for _, d := range f.Decls {
-			if what := catalogDecl(s, msg, name, d, keys); what != "" {
+			if what := catalogDecl(s, msg, name, d, keys, forwards); what != "" {
 				t.Errorf("%s: %s", s.fset.Position(d.Pos()), what)
 			}
 		}
@@ -161,6 +162,12 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 	}
 	byText := map[string][]string{}
 	for key := range keys {
+		if to, ok := forwards[key]; ok {
+			if !keys[to] || forwards[to] != nil {
+				t.Errorf("%s: %s names %s, which is no key of a catalog's own: name the key itself.", s.fset.Position(key.Pos()), key.Name(), to.Name())
+			}
+			continue // the key it names, whose text it is: not a text of its own
+		}
 		text := constant.StringVal(key.(*types.Const).Val())
 		byText[text] = append(byText[text], key.Name())
 	}
@@ -185,7 +192,7 @@ func TestMessagesAreTheCatalogs(t *testing.T) {
 		case bad != "":
 			t.Errorf("%s: %s has %s, a verb a text doesn't use. A text has %%s (a string, an error or a Stringer), "+
 				"%%q (a string, quoted), %%d (an integer) and %%%% (a percent sign), nothing else.", s.fset.Position(key.Pos()), key.Name(), bad)
-		case !used[key]:
+		case !used[key] && !(forwards[key] != nil && key.Exported()):
 			t.Errorf("%s: %s is used nowhere: take it out.", s.fset.Position(key.Pos()), key.Name())
 		}
 	}
@@ -267,7 +274,7 @@ func saysText(s *source, with, refuse, refuseAs types.Object, call *ast.CallExpr
 // (msg), and in messages.go also the names message and said; in
 // internal/said the types Message and Said and their methods alone. The
 // constants of the catalog are added to keys.
-func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[types.Object]bool) string {
+func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[types.Object]bool, forwards map[types.Object]types.Object) string {
 	if path.Dir(name) == path.Dir(catalogTypes) {
 		return typesDecl(name, d)
 	}
@@ -293,6 +300,9 @@ func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[ty
 						return name + " declares " + id.Name + ", which isn't a message constant: a messages file holds message constants alone."
 					}
 					keys[c] = true
+					if to := otherCatalogKey(s, msg, sp, id); to != nil {
+						forwards[c] = to
+					}
 				}
 			}
 		}
@@ -301,6 +311,29 @@ func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[ty
 			"(messages.go also the names message and said of internal/said's types)."
 	}
 	return ""
+}
+
+// otherCatalogKey: the key of another package's catalog that the constant
+// id of the spec sp is declared as, written pkg.Key alone (the wiki's
+// msgNoPage = access.MsgNoPage: a name of that key, not a text of its own);
+// nil for any other.
+func otherCatalogKey(s *source, msg types.Type, sp *ast.ValueSpec, id *ast.Ident) types.Object {
+	if len(sp.Names) != 1 || len(sp.Values) != 1 || sp.Names[0] != id {
+		return nil
+	}
+	sel, ok := sp.Values[0].(*ast.SelectorExpr)
+	if !ok {
+		return nil
+	}
+	if x, ok := sel.X.(*ast.Ident); !ok || s.info.Uses[x] == nil {
+		return nil
+	} else if _, ok := s.info.Uses[x].(*types.PkgName); !ok {
+		return nil
+	}
+	if c, ok := s.info.Uses[sel.Sel].(*types.Const); ok && types.Identical(c.Type(), msg) {
+		return c
+	}
+	return nil
 }
 
 // typesDecl: what is wrong with the declaration d in name, a file of
@@ -439,7 +472,7 @@ func (s *source) calls(call *ast.CallExpr, names ...string) bool {
 // commit's reader is told of it) and the pages' files (pagefiles: a page is
 // written there, WriteText, and its path is checked, ResolvePath,
 // RelInside).
-var heldFolders = []string{".", "internal/wiki", "internal/store", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
+var heldFolders = []string{".", "internal/wiki", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
 	"internal/tasklogic", "internal/history", "internal/pagefiles"}
 
 // packageFiles: the source's files of the folders held (heldFolders), the

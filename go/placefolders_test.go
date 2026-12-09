@@ -25,8 +25,8 @@ import (
 // about groups (users.go's isGroup, ManagesGroup): that the folder files
 // ask none of it is kept by reading.
 func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
-	folders := []string{"internal/wiki/placefolders.go", "internal/wiki/spacefolders.go"}
-	groupFiles := []string{"internal/wiki/groups.go", "internal/wiki/groupops.go"}
+	folders := []string{"internal/access/placefolders.go", "internal/wiki/spacefolders.go"}
+	groupFiles := []string{"internal/access/groups.go", "internal/wiki/groupops.go"}
 	people := strings.Join(groupFiles, " or ")
 	s := readSource(t)
 	for _, name := range append(slices.Clone(folders), groupFiles...) {

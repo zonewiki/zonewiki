@@ -95,7 +95,7 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 	if !wk.CanSee(member, "spaces/team/x") || !wk.CanSee(member, "spaces/lead/y") || wk.CanSee(member, "spaces/stale/z") {
 		t.Errorf("member after the rename: %v", wk.SpacesFor(member))
 	}
-	if !wk.member(wk.PlaceOf("spaces/lead/y"), member).Owns() {
+	if !wk.Member(wk.PlaceOf("spaces/lead/y"), member).Owns() {
 		t.Error("the carried entry lost its role")
 	}
 	log, _ := os.ReadFile(wk.StatePath(people.SpacesLogName))
@@ -357,7 +357,7 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 	if got := membersOf(t, wk, "s"); got != "other:owns , @new:owns, other : reads,@new:reads" {
 		t.Errorf("s after the rename: %q", got)
 	}
-	if !wk.CanSee(member, "spaces/s/x") || !wk.member(wk.PlaceOf("spaces/s/x"), member).Owns() {
+	if !wk.CanSee(member, "spaces/s/x") || !wk.Member(wk.PlaceOf("spaces/s/x"), member).Owns() {
 		t.Errorf("member lost what @OLD:owns gave: %v", wk.SpacesFor(member))
 	}
 	// Taken out only, the same: s had member in by @OLD:owns alone.

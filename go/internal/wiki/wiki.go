@@ -20,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/semantic"
@@ -98,7 +99,7 @@ type Wiki struct {
 	// see and write what, and what it keeps for that. Embedded, so its
 	// fields and methods are the wiki's (wk.TaskFiles, wk.CanSee(…));
 	// made by NewWiki on the same Store.
-	*Access
+	*access.Access
 
 	// Semantic is the index ZONE_SEMANTIC_SEARCH turns on, nil when it is
 	// off: then search is by keywords only and pages have no Related

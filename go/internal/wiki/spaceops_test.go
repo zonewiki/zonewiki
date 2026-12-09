@@ -124,7 +124,7 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 			corruptHead(t, wk)
 		},
 		"a connection's limit": func(t *testing.T, wk *Wiki) {
-			if err := wk.changeGrants(func(g []Grant) ([]Grant, error) {
+			if err := wk.ChangeGrants(func(g []Grant) ([]Grant, error) {
 				return append(g, Grant{ID: "x", User: "alice", Less: Less{Spaces: &[]string{"garden2"}}, RefreshExpires: wk.Now().Add(time.Hour)}), nil
 			}); err != nil {
 				t.Fatal(err)
@@ -365,7 +365,7 @@ func TestAYesToAMemberChangeHoldsOnlyOnTheListItWasAskedOn(t *testing.T) {
 func TestAMemberChangeIsCheckedOnTheListInTheFile(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	if err := wk.editSpaceFile("bob", "garden", func(f *settingsfile.File, _ Space, _ *spaceLogLine) {
+	if err := wk.EditSpaceFile("bob", "garden", func(f *settingsfile.File, _ Space, _ *spaceLogLine) {
 		f.Set("", "members", "alice:owns, bob:writes, frank:writes")
 	}); err != nil {
 		t.Fatal(err)
@@ -570,10 +570,10 @@ func TestAConnectionGivenOnlyAnEndedSpaceReachesNone(t *testing.T) {
 	exp := wk.Now().Add(time.Hour).Format(time.RFC3339)
 	raw := `[{"id":"a","user":"alice","spaces":["garden"],"refresh_expires":"` + exp + `"},` +
 		`{"id":"b","user":"alice","groups":["garden"],"refresh_expires":"` + exp + `"}]`
-	if err := os.MkdirAll(filepath.Dir(wk.grantsPath()), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(wk.GrantsPath()), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(wk.grantsPath(), []byte(raw), 0o600); err != nil {
+	if err := os.WriteFile(wk.GrantsPath(), []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", ""); err != nil {
@@ -589,7 +589,7 @@ func TestAConnectionGivenOnlyAnEndedSpaceReachesNone(t *testing.T) {
 	if s := grants[1].Less.Spaces; s == nil || strings.Join(*s, " ") != place.MainSpaceFile {
 		t.Errorf("the old groups limit became %v", s)
 	}
-	b, _ := os.ReadFile(wk.grantsPath())
+	b, _ := os.ReadFile(wk.GrantsPath())
 	if strings.Contains(string(b), `"spaces": null`) || strings.Contains(string(b), "garden") {
 		t.Errorf("written back:\n%s", b)
 	}
@@ -602,8 +602,8 @@ func TestAnOldLimitsNameIsTakenForNewSpaces(t *testing.T) {
 	wk := opsWiki(t)
 	exp := wk.Now().Add(time.Hour).Format(time.RFC3339)
 	raw := `[{"id":"b","user":"alice","groups":["attic"],"refresh_expires":"` + exp + `"}]`
-	_ = os.MkdirAll(filepath.Dir(wk.grantsPath()), 0o777)
-	if err := os.WriteFile(wk.grantsPath(), []byte(raw), 0o600); err != nil {
+	_ = os.MkdirAll(filepath.Dir(wk.GrantsPath()), 0o777)
+	if err := os.WriteFile(wk.GrantsPath(), []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := wk.MakeSpaceOp(AsUser("alice"), "attic", "", nil); !refusedWith(err, refusal.RefusedExists) {
@@ -700,7 +700,7 @@ func mustSpace(t *testing.T, wk *Wiki, name string) Space {
 func TestAnEndTakesTheNameOutOfEveryConnectionsLimit(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
-	if err := wk.changeGrants(func(g []Grant) ([]Grant, error) {
+	if err := wk.ChangeGrants(func(g []Grant) ([]Grant, error) {
 		return append(g, Grant{ID: "x", User: "alice", Less: Less{Spaces: &[]string{"garden", "dev"}}, RefreshExpires: wk.Now().Add(time.Hour)}), nil
 	}); err != nil {
 		t.Fatal(err)
@@ -1029,7 +1029,7 @@ func TestAnEndedSpacesTaskFilesAreWrittenByNoOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nended = true\n")
-	if !wk.closed(SpacePlace("garden")) {
+	if !wk.Closed(SpacePlace("garden")) {
 		t.Fatal("garden isn't ended")
 	}
 	if _, ok := wk.TaskUploadPlace(AsUser("bob"), task.ID); ok || wk.CanSeeTask(AsUser("bob"), task) {
