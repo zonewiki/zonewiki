@@ -15,8 +15,6 @@
 package wiki
 
 import (
-	"os"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,7 +22,6 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/semantic"
-	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 )
@@ -403,28 +400,18 @@ func NewWiki() *Wiki {
 // of pages (slug → text) as a page's file, and settings as the wiki's
 // settings file. The wiki is opened as eval opens one (LoadConfig, its
 // settings taken), with ZONE_DATA set to dir and nothing else of the
-// environment, and without git. The tests of every package make their
-// wikis with it (testWiki, wikitest.New), so each makes its wiki the same
-// way; Settle ends what such a wiki still has running.
+// environment, and without git (store.NewIn, with NewWiki's hooks; its
+// store takes the place of NewWiki's, in the wiki and in its access
+// layer). The tests of every package make their wikis with it (testWiki,
+// wikitest.New), so each makes its wiki the same way; Settle ends what
+// such a wiki still has running.
 func NewWikiIn(dir string, pages map[string]string, settings string) (*Wiki, error) {
-	for slug, text := range pages {
-		p := filepath.Join(dir, filepath.FromSlash(slug)+".md")
-		_ = os.MkdirAll(filepath.Dir(p), 0o777)
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			return nil, err
-		}
-	}
-	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), settings); err != nil {
-		return nil, err
-	}
 	wk := NewWiki()
-	c, s, err := wk.LoadConfig(func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] })
+	st, err := store.NewIn(dir, pages, settings, wk.Store.Committed, wk.Store.SettingsTaken)
 	if err != nil {
 		return nil, err
 	}
-	c.GitEnabled = false
-	wk.Cfg = c
-	wk.Current.Store(s)
+	wk.Store, wk.Access.Store = st, st
 	return wk, nil
 }
 

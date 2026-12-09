@@ -25,27 +25,10 @@ import (
 // have ended, so that its folder can go.
 func testStore(t testing.TB, pages map[string]string) *Store {
 	t.Helper()
-	dir := t.TempDir()
-	for slug, text := range pages {
-		p := filepath.Join(dir, filepath.FromSlash(slug)+".md")
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), "noshare = #noshare, secret/\n"); err != nil {
-		t.Fatal(err)
-	}
-	st := New(func(Commit) {}, func(old, s *Settings) {})
-	c, s, err := st.LoadConfig(func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] })
+	st, err := NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.GitEnabled = false
-	st.Cfg = c
-	st.Current.Store(s)
 	t.Cleanup(func() { settleStore(st) })
 	return st
 }

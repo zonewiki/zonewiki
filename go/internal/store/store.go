@@ -10,9 +10,11 @@ package store
 
 import (
 	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
+	"zonewiki/internal/settingsfile"
 )
 
 // Store is the part of a wiki its store keeps: the commit lock and the
@@ -147,4 +149,33 @@ func New(committed func(c Commit), settingsTaken func(old, s *Settings)) *Store 
 	}
 	st.flightDone = sync.NewCond(&st.FlightMu)
 	return st
+}
+
+// NewIn: a store of the empty folder dir, which it fills first: each of
+// pages (slug → text) as a page's file, and settings as the wiki's
+// settings file. It is made by New with the two hooks, and opened as eval
+// opens a wiki (LoadConfig, its settings in effect), with ZONE_DATA set to
+// dir and nothing else of the environment, and without git. Every test's
+// store is made with it: the wiki's (NewWikiIn), access's (testAccess) and
+// the store's own (testStore), so each is made the same way.
+func NewIn(dir string, pages map[string]string, settings string, committed func(c Commit), settingsTaken func(old, s *Settings)) (*Store, error) {
+	for slug, text := range pages {
+		p := filepath.Join(dir, filepath.FromSlash(slug)+".md")
+		_ = os.MkdirAll(filepath.Dir(p), 0o777)
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			return nil, err
+		}
+	}
+	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), settings); err != nil {
+		return nil, err
+	}
+	st := New(committed, settingsTaken)
+	c, s, err := st.LoadConfig(func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] })
+	if err != nil {
+		return nil, err
+	}
+	c.GitEnabled = false
+	st.Cfg = c
+	st.Current.Store(s)
+	return st, nil
 }
