@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -645,6 +646,24 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		t.Errorf("not checked after Zonewiki's own commit of a task file: mark %q, head %q, status %q, log %q", mark,
 			wk.RunGit("rev-parse", "HEAD").Stdout, wk.RunGit("status", "--porcelain", "--untracked-files=all").Stdout,
 			wk.RunGit("log", "--format=%h %s", "-4").Stdout)
+	}
+	// The mark's commit gone (a history rewritten): git can't say what came
+	// after it, so the files are read, not taken for Zonewiki's own.
+	if mark, err := os.ReadFile(wk.TasksCheckedPath()); err == nil {
+		sha := strings.TrimPrefix(regexp.MustCompile(`head=[0-9a-f]{7,64}`).FindString(string(mark)), "head=")
+		if sha == "" {
+			t.Fatalf("no commit in the mark %q", mark)
+		}
+		gone := strings.Repeat("e", len(sha))
+		if err := os.WriteFile(wk.TasksCheckedPath(), []byte(strings.Replace(string(mark), sha, gone, 1)), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if wk.TasksChecked() {
+			t.Error("checked though the mark's commit is no longer there")
+		}
+		if err := os.WriteFile(wk.TasksCheckedPath(), mark, 0o666); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Users turned off: the mark is of a wiki with users.
 	wk.Settings().Users = nil
