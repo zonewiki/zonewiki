@@ -58,7 +58,11 @@ var accessExports = []string{
 // is matched by the object it names, so wk.SeesIn promoted from Wiki's
 // *Access counts and a name of the web's own spelled the same doesn't; an
 // interface method of the package's own named as one of Access's counts
-// too, since a *wiki.Wiki held as that interface would answer it.
+// too, since a *wiki.Wiki held as that interface would answer it. What it
+// doesn't see: a call by reflection (MethodByName), an interface declared in
+// a file not built on linux (checkLayerFolderWithTests skips one that
+// imports nothing of Zonewiki's), in package wiki or in the standard
+// library, and interfaces naming a method of OwnerHeld or PastSeer.
 func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	readTypedSource(t)
 	shared := typedSource.im
