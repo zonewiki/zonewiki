@@ -69,23 +69,12 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   their definitions as clients see them (mcp_tools.json); a file a kind of
   tool (mcpwrite.go, mcpreplace.go, mcptasks.go, mcpguides.go, mcpfiles.go
   …, mcpargs.go what they share). Nothing of net/http.
-- **internal/wiki**: the operations: pages, tasks, lists, notes, places
-  and access, history and undo, refusals and their catalog, settings,
-  users, mail, its own search, its start (startup.go). Wiki (wiki.go)
-  and its Content (contentstruct.go) hold what the process keeps of a
-  wiki, reached by methods of *Wiki (wk), *Content (cn). Where to look:
+- **internal/wiki**: the operations over content: access, refusals,
+  settings, users, mail, search, its start (startup.go, imports.go). Wiki
+  (wiki.go) holds a wiki's state, by methods of *Wiki (wk);
+  contentnames.go forwards content's names. Where to look:
   - spaces and groups: spaceops.go, spaceview.go, spaceentries.go,
     spacemoves.go, spacetransfer.go, spacefolders.go, groupops.go;
-  - pages: pages.go, pageops.go (the routes' and tools' writes),
-    repointlinks.go, merge.go, folders.go, uploads.go,
-    moveuploads.go, imports.go, quicknotes.go;
-  - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
-    taskrecords.go, movequestions.go, listrename.go, listfollow.go,
-    watchfile.go, tasksyntax.go, taskaddress.go,
-    taskalias.go (taskmodel's types), tasksetup.go (syntax and logic:
-    internal/tasksyntax, internal/tasklogic; *alias.go);
-  - history: changes.go, lastchange.go, deletedpages.go (commit
-    subjects' words: internal/commitwords);
   - refusals: the texts in messages.go and messages_<area>.go (constants
     alone; go/messages_guard_test.go; their types are internal/said's, a
     refusal is internal/refusal's, refusalalias.go names its type);
@@ -95,9 +84,22 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   - news and mail: watch.go, mentions.go, tell.go, notify.go, digest.go;
   - search: retrieval.go (what a search calls), searchdocs.go,
     searchindex.go, searchrank.go, semantic.go (what it hands
-    internal/semantic), manual.go (Zonewiki's own docs for zone_help);
+    internal/semantic);
   - the upgrade to spaces: upgrade_*.go, run once, frozen bar fixes;
   - examples/tour/: the pages Add example pages writes (embedded).
+- **internal/content**: pages, tasks, notes, history, undo: Content
+  (contentstruct.go, New), in Wiki; *Content (cn); texts:
+  messages*.go. Where:
+  - pages: pages.go, pageops.go (the doors' writes),
+    repointlinks.go, merge.go, folders.go, uploads.go,
+    moveuploads.go, quicknotes.go, manual.go (zone_help's docs);
+  - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
+    taskrecords.go, movequestions.go, listrename.go, listfollow.go,
+    watchfile.go, tasksyntax.go, taskaddress.go,
+    taskalias.go (taskmodel's types), tasksetup.go (syntax and logic:
+    internal/tasksyntax, internal/tasklogic);
+  - history: changes.go, lastchange.go, deletedpages.go (commit
+    subjects' words: internal/commitwords);
 - **internal/store**: the store Content embeds (hooks: store.New):
   gitstore.go, versions.go, configfile.go (the settings in effect),
   config.go, mail.go, spool.go, usage.go, storage.go, throttle.go,

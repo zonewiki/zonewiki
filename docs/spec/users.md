@@ -409,7 +409,7 @@ a removed or disabled user is signed out with their next request (the session mu
 a new role applies from the user's next request, a lowered one to their writes at once (How reloading works, below);
 a changed MCP token takes effect at once, the old one refused.
 A changed password ends the sessions signed in with the old one (`passwordStamp`, Sessions and passwords below), the user's own included.
-Users ↔ no users signs everyone out, as `signedIn` checks.
+Users ↔ no users signs everyone out, as `SignedIn` checks.
 A new `git-remote` re-points `origin` (`setGitRemote`); a new `noshare` clears its cache; the change is logged (How the file is written, below).
 Throttles, caches and the search index stay.
 
@@ -452,7 +452,7 @@ So a request sees one set of settings from its session check to its answer: else
 A request still running after 10 s (`DrainWait`: a slow download) doesn't hold the change up longer; the log says so.
 A write doesn't wait for the change: it is asked under both sets, the one in effect and the one waiting, and must hold under both (`UnderBoth`, A write follows a change at once in `docs/spec/security.md`), so a lowered role or a member taken off a list writes nothing from the change on, while what they read and a role raised wait for the swap.
 What needs no login (`authExempt` but `/mcp`, which acts as its token's user: the login and logout, `/setup`, `/signup`, a welcome link, OAuth's token, register and revoke calls and its metadata, `/api/health`, `/public/`) isn't counted, so anyone on the network can't hold every change back with a login whose body never ends.
-Such a route takes the settings once as it begins and answers from that one set (`login`, `signedIn`, `oauthToken`, `setupRoute`, `welcomeRoute`), so a change taking effect under it can't mix two in one answer: a login checks the user and password and stamps its session from the same set, and a session the next request finds out of date (its user gone or disabled, its password changed, users switched for a password) is none, as ever; what such a route writes is judged again as it is written: setup against the settings file (it has no login yet), a welcome link against the file and the links (still there, its maker still an admin: `linkOpens`), a sign-up besides that sign-up is still on and with the role and approval the file has now, and an OAuth connection against the newest settings under the connections' lock (`NewGrant`, `RefreshGrant`), so a removal that ends the user's connections after it ends this one too.
+Such a route takes the settings once as it begins and answers from that one set (`login`, `SignedIn`, `oauthToken`, `setupRoute`, `welcomeRoute`), so a change taking effect under it can't mix two in one answer: a login checks the user and password and stamps its session from the same set, and a session the next request finds out of date (its user gone or disabled, its password changed, users switched for a password) is none, as ever; what such a route writes is judged again as it is written: setup against the settings file (it has no login yet), a welcome link against the file and the links (still there, its maker still an admin: `linkOpens`), a sign-up besides that sign-up is still on and with the role and approval the file has now, and an OAuth connection against the newest settings under the connections' lock (`NewGrant`, `RefreshGrant`), so a removal that ends the user's connections after it ends this one too.
 A user who is no longer in the settings, however they went (the admin page, `zonewiki user remove`, the file edited by hand, a switch to a password), loses their connections as the change takes effect, and one taken out of the file while Zonewiki was down at the next start (`EndGoneUsersGrants`), so none comes alive again for a user later made under that name (not at a start refused because the settings file of a wiki that had users is gone, `MissingUsers`: restored from a backup, it finds its users' connections, and its admins' links, as they were); a disabled user keeps theirs, refused while they are. A file saved for a moment with a user left out ends that user's connections too: they connect again.
 
 ## Roles
@@ -478,7 +478,7 @@ What an admin may do beyond an editor, each where it is described (the role is a
 | Guides | write the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top and what they pull in), and the main space's folder guides as its owners (its first list says `admins:owns`); a made space's guide only who owns the space (`GuideRefused`, Guides below) |
 | Moves to fewer people | nothing by the role: a page, a task and a list an admin moves as anyone does, where they write on both sides (Who may move a page to another space, below; Moving a task or a list to another space in `docs/spec/tasks.md`) |
 | Task lists | nothing by the role: the lists of a space are managed by its owners (`CanManageList`, `OwnsTasksAt` in `go/internal/access/access.go`, Who manages a list in `docs/spec/tasks.md`), an admin among them where its list names them or `admins` (the main space's first list says `admins:owns`) |
-| Tasks | import a file with its comments' and history's names as they are (`checkBy` is skipped: a wiki moved, a backup put back; Names in comments and history in `docs/spec/tasks.md`); deleting any task of a space for good and anyone's comment there is its owners' (`mayDeleteTask`, `MayChangeComment`), an admin's only as one of them |
+| Tasks | import a file with its comments' and history's names as they are (`checkBy` is skipped: a wiki moved, a backup put back; Names in comments and history in `docs/spec/tasks.md`); deleting any task of a space for good and anyone's comment there is its owners' (`MayDeleteTask`, `MayChangeComment`), an admin's only as one of them |
 | Undo on Changes | undo a change to a guide, which others don't |
 
 No more than that: an admin sees no other user's private pages, tasks or notes, and nothing of a group they are not in (below).
@@ -513,7 +513,7 @@ The Users tab says so.
 ### Disabled users
 
 A disabled user (`disabled = yes`, `zonewiki user disable NAME`) can't sign in (with the right password the login says "Your account is disabled. Ask an admin of this wiki.", with a wrong one the usual "Incorrect user name or password.", and both count as a wrong try for the throttle),
-their sessions stop working at their next request (`signedIn`),
+their sessions stop working at their next request (`SignedIn`),
 and their MCP token is refused (401; `mcpAuthorized`; a disabled user's token alone doesn't turn `/mcp` on).
 They are in no space, the main space neither, whatever names them: to them its pages are not there.
 Their pages, tasks and private folder stay as they are.
@@ -572,7 +572,7 @@ Someone who needs notes or tasks of their own is an editor.
 
 #### How viewers are kept from writing
 
-The rule is in `go/internal/access/access.go`: `CanWrite(user, slug)` is false for a viewer, so every page write (the operations in `go/internal/wiki/pageops.go`, the MCP tools) refuses them;
+The rule is in `go/internal/access/access.go`: `CanWrite(user, slug)` is false for a viewer, so every page write (the operations in `go/internal/content/pageops.go`, the MCP tools) refuses them;
 `ReadOnly(user, slug)` (sees it, can't change it) makes the refusal say so: **403** "You can read this wiki but not change it: you are a viewer.
 Ask an admin of this wiki." (`MsgReadOnly`, `RefusedReadOnly`).
 Every task write passes `MayWriteTasks` (the store's `MayWrite`, asked in `WriteOpenLocked` and `WriteBothLocked` of `go/internal/taskfiles`), which refuses a viewer the same way (as JSON, so the task app shows it): no route or tool can change a task for them, whatever it does.
@@ -1195,7 +1195,7 @@ Without users there is no name: three lines open the menu instead (The user menu
 
 ### Sessions and passwords
 
-The session names its user (`session.User` in the signed cookie, `signedIn`; The session cookie in `docs/spec/security.md`).
+The session names its user (`session.User` in the signed cookie, `SignedIn`; The session cookie in `docs/spec/security.md`).
 With users, a session must name one of them; without, it must name no one.
 So removing a user signs them out, and switching between one password and users signs everyone out.
 It also carries a stamp of the password it was signed in with (`session.Pw`, `passwordStamp`: a MAC of the password's hash, which has its own salt): a new password,
@@ -1463,7 +1463,7 @@ Links never have to be unlinked: they follow on every page and in every task who
 On a page in your private folder a link to a page that doesn't exist and isn't private is marked (`wikilinker`'s `from` in `go/internal/web/render.go`, `SharedNewOffer` in `go/internal/access/private.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
 the live preview marks them too, the editor sending `?page=` to `/api/preview`) and carries `?from=private` (`/page/<slug>?from=private`, kept by the redirect to `/edit/<slug>?from=private`).
 The link also says which page it is on (`&on=<slug>`), so that editor (a new page only) shows a note above the text, **🌐 This new page is shared: everyone who uses the wiki will see it.**, with **Make it private** and **Keep shared** (just dismisses it, not remembered).
-**Make it private** (`POST /link-new` with `slug` and `on`; `LinkNewOp` in `go/internal/wiki/pageops.go`) points the link you clicked at the page in your folder (`[[Garden]]` becomes `[[spaces/~/<you>/garden|Garden]]`, every link to it on that page, one commit "Link to spaces/~/<you>/garden on <page>") and opens the editor for that page, which is made when it is first saved.
+**Make it private** (`POST /link-new` with `slug` and `on`; `LinkNewOp` in `go/internal/content/pageops.go`) points the link you clicked at the page in your folder (`[[Garden]]` becomes `[[spaces/~/<you>/garden|Garden]]`, every link to it on that page, one commit "Link to spaces/~/<you>/garden on <page>") and opens the editor for that page, which is made when it is first saved.
 Nothing of the shared name was written, so nothing moves.
 Without a page it can point (the link carries none, or one that isn't yours to change) the note says how instead: "For a private page, link to `spaces/~/<you>/<name>` instead."
 No note when the page is private already, a private page of that name exists, there are no users, or the link was on a shared page.
@@ -1479,12 +1479,12 @@ Move to wiki and Append to page take a note out of your folder (to the folder yo
 
 ### Private uploads
 
-Uploads for a private page are private: the editor sends the page's slug with an upload (`page`, `markdownEditor`'s `page` option), and a file for a page in your own folder is kept in `spaces/~/<you>/_assets/` (`uploadDir`; URL `/spaces/~<you>/_assets/<file>`, the personal space's name and the uploads' folder in it);
+Uploads for a private page are private: the editor sends the page's slug with an upload (`page`, `markdownEditor`'s `page` option), and a file for a page in your own folder is kept in `spaces/~/<you>/_assets/` (`UploadDir`; URL `/spaces/~<you>/_assets/<file>`, the personal space's name and the uploads' folder in it);
 a shared page's uploads go to `_assets/` as before.
 A file sent for a page in a place that isn't yours (another user's private folder, a group's you aren't in, the main space when you aren't in it, one your assistant's connection wasn't given) is refused, 404 with which folders are yours (`UploadPlace`), whether or not the page is there: kept anywhere else it would be seen by others than whoever sent it for that page meant.
 `GET /_assets/<file>` serves `_assets/<file>` (a file straight in it, no subfolder), and `GET /spaces/~<user>/_assets/<file>` and a private space's `GET /spaces/~<user>/<name>/_assets/<file>` only to that user (404 for anyone else, and for any other subfolder; `serveSpaceUpload`, the one route of a user's and a group's uploads, takes the `~` as written or as `%7E`).
 
-**A page that moves to another space takes the uploads it shows with it** (`shareUploads`, in the move's commit): each upload of the space it leaves that it links (`/spaces/~<you>/_assets/<file>`, `/spaces/<group>/_assets/<file>`, the main space's `/_assets/<file>`), in every form the wiki serves as a link to an upload (`uploadRefs` in `go/internal/wiki/moveuploads.go`: a markdown link's or image's target, bare or in angle brackets, with a title, with spaces in the name or percent-encoded; a reference's definition; an HTML attribute's value, quoted or not, each address of a `srcset`; an address written out; a `?query` or `#fragment` after the name, kept; the wiki's own address before it, `base-url`, kept),
+**A page that moves to another space takes the uploads it shows with it** (`ShareUploads`, in the move's commit): each upload of the space it leaves that it links (`/spaces/~<you>/_assets/<file>`, `/spaces/<group>/_assets/<file>`, the main space's `/_assets/<file>`), in every form the wiki serves as a link to an upload (`UploadRefs` in `go/internal/content/moveuploads.go`: a markdown link's or image's target, bare or in angle brackets, with a title, with spaces in the name or percent-encoded; a reference's definition; an HTML attribute's value, quoted or not, each address of a `srcset`; an address written out; a `?query` or `#fragment` after the name, kept; the wiki's own address before it, `base-url`, kept),
 outside code,
 is copied to the uploads of the space it enters (the other pages of the space it left keep theirs; a name taken by a different file there gets `-2`, `-3` …) and the page points at the copy.
 A file goes only where the page goes: a page moved into a group's folder takes its files to the group's `_assets/`, and one taken into a private folder to that folder's, never to the shared `_assets/`.
@@ -1568,7 +1568,7 @@ A name a group went by before (`was`) is no group's there, as it was before: the
 Nor does someone else's change write it: what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) leaves the pages in `private/` and `groups/` alone, neither written nor committed (`PagesToRewrite`, `InFormerFolders`), so their former place's people never read another's write there; a no one's page elsewhere (`spaces/~/<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow only where someone reads (`ReadByNoOne`).
 The move into `spaces/` itself (`go/internal/wiki/upgrade_spaces.go`) moves those pages and re-points their links: it reads every page itself.
 A page whose past alone is the user's (`SeesPast`: one deleted in `private/alice/` before the move, `/history/private/alice/old`) is read as a page that isn't there: its history, versions and diffs open, and nothing of a file at its path is read (its title, its text, whether it is current, its tags).
-In sharing mode such a past is left out when its folder is not for sharing by its old name or by the name it became in `spaces/` (`private/alice/x` is `spaces/~/alice/x`), or when the page lying now where it became is not for sharing (its own tags), in Deleted Pages, its versions and Changes alike (`pastNoshare`); the move into `spaces/` keeps `noshare`'s old folder names and adds the new ones (Sharing mode in `docs/spec/deployment.md`).
+In sharing mode such a past is left out when its folder is not for sharing by its old name or by the name it became in `spaces/` (`private/alice/x` is `spaces/~/alice/x`), or when the page lying now where it became is not for sharing (its own tags), in Deleted Pages, its versions and Changes alike (`PastNoshare`); the move into `spaces/` keeps `noshare`'s old folder names and adds the new ones (Sharing mode in `docs/spec/deployment.md`).
 **Nothing is written there**: restoring such a page, or undoing a change from before the move, would make a page in a folder no one sees, so it is refused (404, as for no page; Deleted Pages and its versions offer no Restore, and `restore_page` and `undo_changes` refuse it), and a commit whose files lie there is no undo's (`undoable`, `UndoChangesOp` ask `CanSeePath`).
 A moved page is restored where it is now to a version from before the move as to any other.
 **No name inherits that past**: a sign-up's name is taken while the history holds the user's folder in `spaces/` or in `private/`, or one lies there (`userNameHasHistory`, `UserFolders`): in the history in any ASCII case, as git's icase finds a path, and on disk in any case (`FolderLies`), or a commit names the user as its author (`authoredBy`).
@@ -1862,7 +1862,7 @@ The choice submits the ordinary rename with `share_to=<that name>`, which is the
 A private page whose only other space is the shared wiki keeps the plain **Make shared…**, which shows the same question; a viewer, a private home, a note, a page whose every other name is taken and a guide that isn't yours to change are offered nothing, and sharing mode, which names no space around the page, offers no Share… (`shareOffer`).
 **A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and the shared wiki's, each where you write (`FolderChoices`), and not `spaces/` itself.
 
-A move between two places is by whoever writes in both, asked first (`checkReaders` in `go/internal/wiki/movequestions.go`; Who may move a page to another space, below), whichever way it goes.
+A move between two places is by whoever writes in both, asked first (`checkReaders` in `go/internal/content/movequestions.go`; Who may move a page to another space, below), whichever way it goes.
 
 ### Links and new pages on a group's page
 
@@ -1876,10 +1876,10 @@ To the others the link is its words.
 
 ### A group's uploads
 
-Uploads for a group's page are the group's: the file is kept in `spaces/<group>/_assets/` (`UploadPlace`, `uploadDir`; URL `/spaces/<group>/_assets/<file>`) and served to its members only, 404 for anyone else and for any other subfolder (`serveSpaceUpload`);
+Uploads for a group's page are the group's: the file is kept in `spaces/<group>/_assets/` (`UploadPlace`, `UploadDir`; URL `/spaces/<group>/_assets/<file>`) and served to its members only, 404 for anyone else and for any other subfolder (`serveSpaceUpload`);
 an assistant reads and adds them with `read_file` and `upload_file` (`page`), or over HTTP with its user's token.
 A file for a page of a group you aren't in is refused, as for another user's private page (Private uploads, above).
-A page that leaves the folder takes copies of the group's uploads it shows with it (`shareUploads`, `planUploads`), as one that leaves a private folder or the main space does: to `_assets/` for everyone, to another group's or a private folder's `_assets/` when it goes there, never to more people than the page (Private uploads, above).
+A page that leaves the folder takes copies of the group's uploads it shows with it (`ShareUploads`, `PlanUploads`), as one that leaves a private folder or the main space does: to `_assets/` for everyone, to another group's or a private folder's `_assets/` when it goes there, never to more people than the page (Private uploads, above).
 A page that moves to another space shows the lists it showed (`listsKept`, in the move's own write): a plain name in its embeds that named a list of the space it leaves (`[[tasks: list=todo]]`, read in its page's space) becomes that list's address (`dev/todo`, `main/todo`), as a moved upload becomes its copy, where every reader of the page's new place sees the space it left (`Within`); elsewhere it stays plain, as Zonewiki writes no space's name on a page read by people outside it (and `private/todo` would be each reader's own list); a name that named no list, an address with its space and a link to `/tasks?list=` (read where there is no page) stay. A note appended to a page of another space keeps its lists the same way. Restored, the page's old text reads in its old space as it did.
 
 ### A group's search, guides and tasks
@@ -1895,7 +1895,7 @@ A group's page is a page at a path, so there is nothing new to call (`docs/spec/
 An assistant is told who sees a page with every answer about one that isn't everyone's ("seen by: the space Recipes (@family, bob: …)"), and the instructions name the folders of the groups its user is in.
 
 **What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages by someone who isn't in the group, where that write writes such a file, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
-A move commits first only what lay uncommitted in the files it writes: the pages it moves and the pages and task files whose links it re-points (`writtenBy` in `go/internal/wiki/pagemoves.go`);
+A move commits first only what lay uncommitted in the files it writes: the pages it moves and the pages and task files whose links it re-points (`writtenBy` in `go/internal/content/pagemoves.go`);
 what lies uncommitted anywhere else, in a space where its links follow too, stays as it lay, committed by nobody.
 The files a mover doesn't see are committed with their re-pointed links as Zonewiki's, not in the mover's commit (Who commits the links in `docs/spec/editor.md`), in the main space as in a made space.
 
@@ -1917,7 +1917,7 @@ Further tests in `tests/test_group_pages.py` cover its members, a viewer among t
 ## Who may move a page to another space
 
 A page's place says who sees it (In short, above), so moving a page is how it goes to other readers, and one rule says who may: Private pages and Group pages, above, both follow it.
-It is one rule for a rename, Share… and Make shared…, Move to wiki, a folder move, and an assistant's `rename_page` and `file_note` (`checkReaders`, `MoveQuestion` in `go/internal/wiki/movequestions.go`).
+It is one rule for a rename, Share… and Make shared…, Move to wiki, a folder move, and an assistant's `rename_page` and `file_note` (`checkReaders`, `MoveQuestion` in `go/internal/content/movequestions.go`).
 
 | Rule | |
 |------|--|
@@ -1994,7 +1994,7 @@ Moving a task out of your Inbox or its private list to a shared list (`list` in 
 it is an event in the task's History (`shared`, by who did it; older tasks may show `private` events from when tasks could move the other way).
 Without its yes such a move is a 409 with the question; a shared task into a private list or an Inbox is a 400 always.
 
-**A task you share is yours to do, unless the write says otherwise** (`sharedBy` in `go/internal/wiki/tasks.go`): shared without a word of who has it, it is assigned to who shares it, so it stays in their My tasks; a write that names someone, or no one (`assignee: null`), decides for itself.
+**A task you share is yours to do, unless the write says otherwise** (`sharedBy` in `go/internal/content/tasks.go`): shared without a word of who has it, it is assigned to who shares it, so it stays in their My tasks; a write that names someone, or no one (`assignee: null`), decides for itself.
 One rule for every door: the dialog (which shows your name, to be taken off), a move, a drop, a private list made shared or deleted into a shared one, an assistant's `update_task`.
 
 Making a private list shared (**Make shared…** in its ⋯ menu) shares its tasks with it, and deleting it into a shared list does when the dialog's box says so (into your Inbox its tasks stay private).
@@ -2017,7 +2017,7 @@ A pin decides nothing about who sees a task or whose it is.
 ### How private tasks are kept
 
 A user's private tasks are in `spaces/~/<user>/_tasks/`, in the same files and folders as the shared ones in `_tasks/`, beside their lists' registry;
-a write that puts a task in a list sets where it is kept (`applyList` in `go/internal/wiki/tasks.go`), and the task moves between the files in one commit (Private tasks' files in `docs/spec/tasks.md`).
+a write that puts a task in a list sets where it is kept (`applyList` in `go/internal/content/tasks.go`), and the task moves between the files in one commit (Private tasks' files in `docs/spec/tasks.md`).
 **Restoring a deleted task** (undo) puts it back where it was (`PlaceSnapshot`: in its list, when you still have one of that name that is as private as the task was, of its space; a private task whose list is gone in your Inbox; a shared one whose list is gone in the list `general` of its space, which the task's `space` names (none: the main space), made for it, and refused where you don't write in that space; never a shared task into a private list but there, nor a private one into the open, nor a space's task into another space).
 **A series' next occurrence** stays in its list, so private (`spawnRecurring`).
 **A private task's pasted files are private too**: a file pasted in a task's dialog is the task's, kept in its space's folder (`spaces/~/<user>/_tasks/files/<id>/_assets/` for a private task) and seen by who sees the task; shared, the task takes them along into its new space (the editor sends the task's id with the upload, which wins over its page; A task's files in `docs/spec/tasks.md`).
@@ -2110,7 +2110,7 @@ A new task in such a list is assigned to the one user it names (`me`: whoever ma
 List settings has it under More, "Shows only the tasks of".
 `/tasks?assignee=…` filters the same way, with an ordinary chip.
 
-**The counts** on the Tasks links and the list switcher count what each user's lists show them: `assignee=me` is whoever asks (`AssigneeParamMatches` in `go/internal/wiki/tasksyntax.go`, the server's mirror of the filter).
+**The counts** on the Tasks links and the list switcher count what each user's lists show them: `assignee=me` is whoever asks (`AssigneeParamMatches` in `go/internal/content/tasksyntax.go`, the server's mirror of the filter).
 An export of such a list holds the tasks it shows (`/api/tasks/export?assignee=`).
 **My tasks**, where the Tasks links go, is what is yours: of the shared tasks those assigned to you, whatever list they are in, and your own private ones; an unassigned shared task is its list's backlog (My tasks in `docs/spec/tasks.md`).
 Zonewiki assigns a new task to no one; its maker says who has it.
@@ -2141,7 +2141,7 @@ A removed user's open link (an invite not taken, a reset) goes with them, by the
 
 ### Who can be assigned
 
-`Assignable` in `go/internal/people/users.go`, `applyAssignee` in `go/internal/wiki/tasks.go`: a user who is not disabled, not waiting for approval and not a viewer (who couldn't complete the task or comment on it), and, for a task in a list for some, one of those it is for (anyone else wouldn't see the task; Lists for some in `docs/spec/tasks.md`).
+`Assignable` in `go/internal/people/users.go`, `ApplyAssignee` in `go/internal/content/tasks.go`: a user who is not disabled, not waiting for approval and not a viewer (who couldn't complete the task or comment on it), and, for a task in a list for some, one of those it is for (anyone else wouldn't see the task; Lists for some in `docs/spec/tasks.md`).
 Any other name is refused with a 400 that says why (`NotAssignable`: "… is not a user of this wiki", "…'s account is waiting for an admin's approval", "…'s account is disabled", "… is a viewer, and a viewer can't change tasks"; "… isn't one of those the list #… is for"), and nothing of the write is kept.
 
 **`me` and `none` are reserved names**, since they are the words for whoever is signed in and for no one (and `anonymous` too: User names, above).
@@ -2149,7 +2149,7 @@ No user has one: `zonewiki user add`, an invite, sign-up and the first-run page 
 
 **A private task is its user's, and nobody else's** (A private task is yours): nobody else sees it, and it keeps no name.
 `assignee` with someone else's name on a private task is a 400 ("A private task is yours: to give it to bob, put it in a shared list in the same write (list; asked first, as a move to another space is)"); with the user's own name, `me` or none it changes nothing and is taken.
-A write that shares a task (`list`, said yes to) assigns it at once (`applyList` runs before `applyAssignee`).
+A write that shares a task (`list`, said yes to) assigns it at once (`applyList` runs before `ApplyAssignee`).
 So a task for someone else is made in a shared list: the dialog asks for one when you name someone (Where a new task goes in `docs/spec/tasks.md`).
 
 **Only a change is checked.** A write that names the assignee the task already has changes nothing and is never refused.
@@ -2165,7 +2165,7 @@ Nothing unassigns such tasks on its own: disabling is undone by enabling, and th
 **The field** is the task's `assignee`, a user's name, kept in its file after `tags` (`Task.Assignee` in `go/internal/taskmodel`; Task fields in `docs/spec/tasks.md`).
 A task without one has no such key.
 
-**Assigning** is a task write like any other: `assignee` in `POST /api/tasks`, `PUT /api/tasks/<id>` or `batch-update` (`applyAssignee` in `go/internal/wiki/tasks.go`).
+**Assigning** is a task write like any other: `assignee` in `POST /api/tasks`, `PUT /api/tasks/<id>` or `batch-update` (`ApplyAssignee` in `go/internal/content/tasks.go`).
 The value is a user's name, `me` for whoever writes, or `""`, `null` or `none` for no one; a leading `@` and the case don't matter (`taskmodel.CleanAssignee`).
 
 **History**: a change is the event `assigned`, with `from` and `to` (the names, `null` no one) and `by` whoever did it (History in `docs/spec/tasks.md`).
@@ -2200,13 +2200,13 @@ Without users all commits are Zonewiki's.
 Zonewiki remembers who auto-saved a page's uncommitted text (`drafts`, a field of `Wiki` in `go/internal/wiki/wiki.go`, in memory: the editor's auto-save and a ticked checkbox note it, a commit of the file forgets it).
 Before another user's save,
 Done or checkbox tick on that page (and before a write that changes other pages on the way: a rename re-pointing links, a folder move, Append to page, `CommitOthersDrafts`, of the files that write writes alone: the pages and task files whose links it re-points, and those it moves or appends to),
-the draft is committed first as its author's `Save <slug>` (`commitOthersDraft`),
+the draft is committed first as its author's `Save <slug>` (`CommitOthersDraft`),
 so it is in git under their name,
 not in the other's commit;
 one person's own auto-saves stay uncommitted.
 A write that replaces or removes the page's text (a delete, rename or restore, Keep mine, Reload theirs, and every assistant's write) commits whatever the page holds uncommitted first,
 the writer's own draft too,
-so it is never lost and the write's own commit holds only its change (`keepPending`, `KeepPendingPages` in `go/internal/wiki/pageops.go`: one commit per author);
+so it is never lost and the write's own commit holds only its change (`KeepPending`, `KeepPendingPages` in `go/internal/content/pageops.go`: one commit per author);
 Commit file and Commit all commit a draft as its author too (`CommitAuthorOf`).
 Before Zonewiki exits idle (`ZONE_IDLE_EXIT`) it commits every draft as its author's `Save <slug>` (`CommitDrafts`), as who wrote it is only in memory.
 Text whose author Zonewiki doesn't know (edited on disk, or auto-saved before a restart) is committed by the one committing, or by Zonewiki for an assistant's write.
@@ -2234,7 +2234,7 @@ A comment is its author's: only they edit or delete it, and its space's owners m
 
 #### Nobody writes under another's name
 
-`go/internal/wiki/taskby.go`: the routes that take comments or history whole (`PUT /api/tasks/<id>` and `batch-update` for an undo, `/api/tasks/restore`, `/api/tasks/import`) get them from the browser, which could say anything.
+`go/internal/content/taskby.go`: the routes that take comments or history whole (`PUT /api/tasks/<id>` and `batch-update` for an undo, `/api/tasks/restore`, `/api/tasks/import`) get them from the browser, which could say anything.
 A `by` that is the sender's own stays;
 another user's stays only on a comment (that comment, by its id, with its text, of that task) or a history entry (of that task, at that time, with those dates) Zonewiki has seen under that name: it notes them as it deletes a task or a comment and before a request replaces a task's lists (`RememberBy`, in memory, the newest 20 000),
 so the undo that sends them back is believed, and nothing else: a comment of alice's sent to another task, or with other words, is not hers.

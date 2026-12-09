@@ -424,7 +424,7 @@ What others left unsaved on a page whose links follow is committed first, in the
 
 A page that moves takes copies of the uploads it shows along, of those kept in the space it leaves only: the files stay there for the other pages that show them, and a file of any other space is not copied.
 A folder's move moves its pages alone: the uploads they show are copied so, and any other file in the folder stays where it was.
-Your private spaces count as one for it: a page moved between two of them copies nothing, as nobody else sees the files either way, and its links show what they showed; a page that leaves them takes along the uploads it shows of any of them, so a page of an adopted folder showing a file of the personal space takes it into the made space it moves to (`takesUploads`, `uploadLinks` in `go/internal/wiki/moveuploads.go`).
+Your private spaces count as one for it: a page moved between two of them copies nothing, as nobody else sees the files either way, and its links show what they showed; a page that leaves them takes along the uploads it shows of any of them, so a page of an adopted folder showing a file of the personal space takes it into the made space it moves to (`takesUploads`, `uploadLinks` in `go/internal/content/moveuploads.go`).
 A folder that holds a guide, or a page the mover may not move, doesn't move in part: the move is refused, naming what stops it.
 
 ### Share… between spaces

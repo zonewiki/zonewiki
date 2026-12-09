@@ -372,7 +372,7 @@ A bad pattern is a tool error that says what is wrong with it; the timeout, or t
 Without git, the pattern is matched as plain text and the result says so.
 
 **The regex reads only what its asker sees.**
-git is given the folders of `SeenFolders` (`go/internal/access/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth, and at the top the pages the asker doesn't see (`grepSpecs`, `UnseenAtTop`: with users a page named `spaces`, `private` or `groups`).
+git is given the folders of `SeenFolders` (`go/internal/access/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth, and at the top the pages the asker doesn't see (`GrepSpecs`, `UnseenAtTop`: with users a page named `spaces`, `private` or `groups`).
 A folder made since they were listed isn't searched.
 Filtering the hits afterwards wasn't enough: a pattern that gives up only on a line holding a word (`^(?=.*word)(?:.|.)*(*FAIL)`) failed only where that word was, so the error read other users' pages, uploads and drafts a guess at a time.
 
@@ -409,7 +409,7 @@ The assistant reading such a page is no look of its user's: the mention stays un
 
 #### `zone_help`
 
-Zonewiki's own documentation (`go/internal/wiki/manual.go`), so the model answers how-to questions about Zonewiki (how to rename a task list's tabs, a setting, the query syntax) from the docs instead of guessing.
+Zonewiki's own documentation (`go/internal/content/manual.go`), so the model answers how-to questions about Zonewiki (how to rename a task list's tabs, a setting, the query syntax) from the docs instead of guessing.
 The docs are the manual, `docs/manual/*.md` (topic `manual` for its contents, `README.md`, and `manual/<page>` for a page, in reading order: Help in `docs/spec/routes.md`), `README.md` (topic `readme`) and `docs/spec/*.md` (topic = file name), all but `testing.md`;
 the binary carries them, and `DocsRoot` takes a checkout's instead (What the binary holds in `docs/spec/deployment.md`); with `--docs` naming a folder without them, the tool errors.
 
@@ -503,7 +503,7 @@ Exactly one of `name` and `page`:
 - **`page`** (with `heading`, default `Title (YYYY-MM-DD)`, `AppendHeading`; one line, a heading with a line break refused): Append to page, the note as a `## heading` section at the page's end, its tags into the page's, the note deleted, links to it pointing at the section (those in the page's space and the user's personal space); the result gives the section's URL.
 
 Refused: a slug that is no note (pointing at rename_page/append_to_page), the browser's refusals (a taken name, one still a quicknote name, a missing page, a heading the page already has).
-Uncommitted edits of the note and the page are committed first (`keepPending`).
+Uncommitted edits of the note and the page are committed first (`KeepPending`).
 Guides gate the target page.
 
 #### `edit_page`
@@ -543,7 +543,7 @@ For logs: no read of the page first.
 
 #### `rename_page`
 
-`movePage`, as the editor's rename: links on the pages and in the tasks whose readers all see where the page went follow (Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, in one commit (those elsewhere than beside the page, or that the user doesn't write, in Zonewiki's right after: Who commits the links in `docs/spec/editor.md`); the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces whose readers don't all see where it went.
+`MovePage`, as the editor's rename: links on the pages and in the tasks whose readers all see where the page went follow (Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, in one commit (those elsewhere than beside the page, or that the user doesn't write, in Zonewiki's right after: Who commits the links in `docs/spec/editor.md`); the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces whose readers don't all see where it went.
 The home page can't be renamed, and an existing target is an error.
 
 **To another space**: with users a move of a page (or a folder of them) to another space is made by whoever writes in both, and asked first, whichever way it goes (Who may move a page to another space in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with confirm="spaces/dev/plans#3fa1c2d4e5f6" (that exact value: it answers this question only)." until `confirm` is that value: the new name (a folder's with its slash or without) and a digest of the question's text (`wiki.ConfirmValue`).
@@ -633,7 +633,7 @@ A move to another space changes no comments in the same call.
 
 **A task's place in the order**: without `position`, `after` or `before` a new task goes on top of the manual order, as one made in the browser does (The manual order in `docs/spec/tasks.md`).
 So tasks made one after the other came out the wrong way round there, the last one first; `position: "bottom"` on each keeps them in the order they were made, and the description says so.
-The place is the `position` field of the write (`positionField`, `moveTo` in `go/internal/wiki/tasks.go`), in its commit, and the same operation as a drop in a list's view (`PlaceTasks`, the moves of `POST /api/tasks/reorder`):
+The place is the `position` field of the write (`positionField`, `moveTo` in `go/internal/content/tasks.go`), in its commit, and the same operation as a drop in a list's view (`PlaceTasks`, the moves of `POST /api/tasks/reorder`):
 
 - `top` puts the task above the first task, `bottom` below the last, `after`/`before` right next to that task, between it and its neighbour (`movesTo`): a number between theirs (`sort_order`), so no other task is written.
 - Each space has its own manual order, so `top` and `bottom` are of the task's space, and `after`/`before` a task of another space is refused; a place between two tasks is between them in every view that shows both: their list's, All tasks, `search_tasks` with `order="manual"`.
@@ -760,7 +760,7 @@ curl -H 'Authorization: Bearer upload-…' -F file=@PATH https://wiki.example.or
 
 The answer is `{"url": …, "markdown": …}`, the markdown being what `upload_file` gives: the assistant puts it on the page or in the task.
 
-A tool call carries a file only as text the model writes out, and the token routes (below) want the MCP token, which an assistant connected over OAuth never holds: the ticket is the door for it, and far less than a token (`UploadTicket` in `go/internal/wiki/uploadtickets.go`):
+A tool call carries a file only as text the model writes out, and the token routes (below) want the MCP token, which an assistant connected over OAuth never holds: the ticket is the door for it, and far less than a token (`UploadTicket` in `go/internal/content/uploadtickets.go`):
 
 - **One upload**: it is spent when `POST /api/upload` takes it, whatever becomes of the upload; a second use is 401 and says to ask for a new one.
 - **Five minutes** (`TicketLifetime`).
@@ -795,7 +795,7 @@ What tells the history the model's changes from the user's is the trailer after 
 The task tools' writes carry it as the page tools' do, and so does an upload with the token over HTTP.
 `callMCPTool` hands the connection's name to the tool with its arguments (`ViaArg`, a name no client can send: what one sends there is dropped), and a summary is one line, so neither names an assistant.
 
-**The trailer alone says that an assistant wrote a commit** (`commitMarkOf` in `go/internal/wiki/changes.go`, the one place that decides it, on every commit the history reads: `GitEntry`, `LogEntry`, `CommitOf`), for Changes and its filters, an assistant's run and Undo all, a page's History and the tool `history`.
+**The trailer alone says that an assistant wrote a commit** (`commitMarkOf` in `go/internal/content/changes.go`, the one place that decides it, on every commit the history reads: `GitEntry`, `LogEntry`, `CommitOf`), for Changes and its filters, an assistant's run and Undo all, a page's History and the tool `history`.
 A line after the first is one no name in a commit message reaches (A name holds no line break in `docs/spec/security.md`), where a first line ending in `(MCP)` was one a person's page could have ("notes (MCP)"), so a person's save read as an assistant's (until 2026-11-20).
 A commit made by hand with the trailer says what its author wrote, as its author does; one from before 2026-11-20 written with an MCP token has no trailer, and shows as a person's.
 The history shows it beside who the commit is by, as the client's claim it is: "alice through Claude" on Changes and a page's History, `(by alice through Claude)` in the tool `history`, "by alice through Claude" under a search result whose page it changed last (Who changed a page last in `search.md`) (`CommitMark.Via`); for a token or a client without a name **assistant** on Changes, "alice through an assistant" in a page's History and the tool, "by alice's assistant" under a search result.
@@ -812,7 +812,7 @@ Not yet: `read_page` saying which passages came from outside.
 
 The browser editor auto-saves to the file without committing (a commit comes with Done/Ctrl+S).
 A write tool that ran on such a page would take the user's draft into its own `(MCP)` commit, and an overwrite or delete would lose it, as it was never in git.
-So every page write first commits what the page holds uncommitted (`keepPending` in `go/internal/wiki/pageops.go`: `IsUncommitted`, then `Save <slug>`, the message the Uncommitted list's commit gives; by the user who auto-saved it, with users, else Zonewiki), and the result says so: the user may have the page open.
+So every page write first commits what the page holds uncommitted (`KeepPending` in `go/internal/content/pageops.go`: `IsUncommitted`, then `Save <slug>`, the message the Uncommitted list's commit gives; by the user who auto-saved it, with users, else Zonewiki), and the result says so: the user may have the page open.
 The browser's writes that replace or remove a page's text (delete, restore, rename, Keep mine, Reload theirs) do the same, through the same function.
 The editor's side is its own: each auto-save sends the hash of the text it last saw,
 so its next save after the model's write is merged with it (the user's textarea gets the model's change),
@@ -933,7 +933,7 @@ Tasks share that BM25 index (`TaskSearchDocs()`, each doc carrying its task's re
 
 ### Auth
 
-`/mcp` is exempt from the session login (`checks`, `signedIn`),
+`/mcp` is exempt from the session login (`checks`, `SignedIn`),
 since an MCP client can't log in,
 and checks its own: it needs the wiki's MCP token (`mcp-token` in the settings file, kept as its hash: `TokenMatches`),
 sent as `Authorization: Bearer <token>` (compared in constant time, `mcpAuthorized`).

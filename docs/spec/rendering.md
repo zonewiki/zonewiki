@@ -225,9 +225,9 @@ Clicking a missing wikilink redirects to `/edit/<slug>` so the page can be creat
 A link is a path from the root and never resolves by a page's name alone, so `[[foo]]` is missing though `journal/foo` is there.
 The editor helps to fix it instead:
 a missing link on a page carries that page (`?on=<slug>`, `wikilinker` in `go/internal/web/render.go`, kept by the redirect to `/edit/<slug>?on=<slug>`),
-and when you may change that page and it links to the missing one, the editor of the new page lists the pages whose last part is the missing one's (`SameNamePages` in `go/internal/wiki/pages.go`: only pages you see, and sharing mode shows; at most five, by path):
+and when you may change that page and it links to the missing one, the editor of the new page lists the pages whose last part is the missing one's (`SameNamePages` in `go/internal/content/pages.go`: only pages you see, and sharing mode shows; at most five, by path):
 **Did you mean `journal/foo`?** with a **Link to journal/foo** button for each, and **Write a new page** (just dismisses it, not remembered).
-**Link to …** (`POST /relink` with `slug`, `on` and `target`; `RelinkOp` in `go/internal/wiki/pageops.go`) points every link to the missing page on that page at the one chosen, in one commit "Link to journal/foo on <page>", and opens it.
+**Link to …** (`POST /relink` with `slug`, `on` and `target`; `RelinkOp` in `go/internal/content/pageops.go`) points every link to the missing page on that page at the one chosen, in one commit "Link to journal/foo on <page>", and opens it.
 A link keeps its words (`[[Foo]]` becomes `[[journal/foo|Foo]]`; a label stays), code is left alone, and nothing is made under the missing name.
 It is refused (nothing written) when the target isn't a page of that name you see, the missing page is there after all, or the page has no such link.
 The missing page `[[old/foo]]` is offered `new/foo` alike, since only the last part counts.
@@ -472,13 +472,13 @@ Every save of a page is a git commit, so each page has a history of versions, an
 - Git is installed in the container image.
   On startup, `GitSetup()` initializes a git repository in `ZONE_DATA` (if there is no `.git` yet; an ordinary one with a working tree, the wiki's files), writes an empty `.gitignore` when there is none, and commits all existing files.
 - `cfg.GitEnabled` (git on the `PATH`) — all git paths are no-ops when git is absent (graceful degradation).
-- Every write operation (Done/save, create, rename, delete, restore, upload) calls `GitCommit()` (a rename or move through `movePage()`, with the pages and task files whose links changed) to stage and commit the change: only those paths (`git commit -- paths`),
+- Every write operation (Done/save, create, rename, delete, restore, upload) calls `GitCommit()` (a rename or move through `MovePage()`, with the pages and task files whose links changed) to stage and commit the change: only those paths (`git commit -- paths`),
   so what else is staged (a `git add` by hand) stays out of Zonewiki's commit.
 - **Auto-save (`/api/save`) is the exception** — it writes the file to disk but does not create a git commit.
 - Assets are tracked like pages — a `git push` backs up everything.
 - A commit that fails (a stale `index.lock`, a refusing hook) is logged and reported (an upload's too, since 2026-11: `StoreUpload` returned nothing of it): the route answers 500 (Commit file and Commit all with `{"error": …}`), an MCP tool with a tool error, "the change is written but not committed";
   the file stays in the Uncommitted list, its draft's author still known.
-  A commit that has to come first (text not yet in git, `keepPending`; another user's draft) and fails stops the write, so that text is never lost.
+  A commit that has to come first (text not yet in git, `KeepPending`; another user's draft) and fails stops the write, so that text is never lost.
   A task write's commit that failed leaves its task file uncommitted; the next task write that changes that file commits it first, on its own ("Save tasks not committed before", with a `Task:` trailer for each task it changed, by whoever wrote it), then writes and commits its own change (`CatchUpTasks`).
   This holds only for a change Zonewiki saw fail since its start (its draft, kept in memory), and not inside an operation that has written other files first (a list's move or rename, a page's rename): those commit the leftover with their own change, as before.
   The catch-up is best effort: one that is refused, or whose file can't be read in HEAD or on disk, is logged and the write goes on as before, a leftover that can't be committed on its own going into the next write's commit (so a hook that rejects the leftover's content never keeps its writer from fixing it).
@@ -487,13 +487,13 @@ Every save of a page is a git commit, so each page has a history of versions, an
 - Git's own maintenance runs in the foreground and Zonewiki packs the repository itself, in the background: Packing the repository in `docs/spec/deployment.md`.
 - Git calls time out after `GitTimeout` (60s, `RunGit`): a hung git counts as failed (exit code 124).
 - A history git can't give (`LogError`: a failed `git log`, not a repository without a commit yet nor a wiki without one) is an error, never an empty history: a page's history, a version, a diff and Changes answer 500, the MCP tools `history` and `restore_page` a tool error, git's words in Zonewiki's log alone; Updates and a merge's name of the other author leave out what they would have read from it.
-  A write that keeps text not yet in git first (`keepPending`, `KeepPendingPages`, another user's draft) is refused, nothing changed, where `git status` can't say which files hold such text: its commit would take that text as the writer's.
+  A write that keeps text not yet in git first (`KeepPending`, `KeepPendingPages`, another user's draft) is refused, nothing changed, where `git status` can't say which files hold such text: its commit would take that text as the writer's.
 
 ### How a page write is made
 
-Every page write is an operation in `go/internal/wiki/pageops.go`: delete, rename, restore, create, a save, Keep mine and Set aside after a conflict, a replace across pages, a link pointed at a new page's folder, a task tag's rename, an undo from Changes, a markdown import;
-a note's move and append are in `go/internal/wiki/quicknotes.go`, and a list's rename (`RenameListOp` in `go/internal/wiki/listrename.go`) writes pages too, the embeds and links that name the list.
-An operation checks access itself and keeps text not yet in git: `keepPending` before a write that replaces or removes a page's text, `commitOthersDraft` before one that continues it.
+Every page write is an operation in `go/internal/content/pageops.go`: delete, rename, restore, create, a save, Keep mine and Set aside after a conflict, a replace across pages, a link pointed at a new page's folder, a task tag's rename, an undo from Changes, a markdown import;
+a note's move and append are in `go/internal/content/quicknotes.go`, and a list's rename (`RenameListOp` in `go/internal/content/listrename.go`) writes pages too, the embeds and links that name the list.
+An operation checks access itself and keeps text not yet in git: `KeepPending` before a write that replaces or removes a page's text, `CommitOthersDraft` before one that continues it.
 The routes and MCP tools only parse their input and turn the result or the refusal into their answer, so a new write is a new operation, with a test through each door in `tests/test_page_writes.py`.
 That is a convention, not a guard: nothing fails when a write has no such test.
 
@@ -611,7 +611,7 @@ The same words at every door that shows a commit's message: Changes and its filt
 
 #### The tasks a commit changed
 
-A commit of tasks names the tasks it changed in its trailers, `Task: <id>` a task (`taskTrailers` in `go/internal/wiki/changes.go`), written when the task store commits (`commitTasks`): the store knows which tasks its write changed, as it compares what each file held with what it writes (`Store.Touched` in `go/internal/taskfiles`: a task made, deleted or changed, wherever it went; not one whose file was written for another's sake, nor one that only went into its month's archive).
+A commit of tasks names the tasks it changed in its trailers, `Task: <id>` a task (`taskTrailers` in `go/internal/content/changes.go`), written when the task store commits (`commitTasks`): the store knows which tasks its write changed, as it compares what each file held with what it writes (`Store.Touched` in `go/internal/taskfiles`: a task made, deleted or changed, wherever it went; not one whose file was written for another's sake, nor one that only went into its month's archive).
 At most 20 are named (`taskTrailersMost`), the rest counted, `More-Tasks: 3`; an id that is no plain word (a file edited by hand) is counted, never written into a line.
 So listing Changes reads no task file: the trailers come with the log (`taskMarkOf`), and the tasks they name are looked up once for the whole list among the search's records (`TasksOfChanges`, `tasksOfIDs`), which are kept current file by file.
 
@@ -647,7 +647,7 @@ An undo comes back to the list as it was filtered.
 
 ### Undo
 
-**Undo** (on a row of Changes; `POST /changes/undo`, `UndoChangesOp` in `go/internal/wiki/pageops.go`; an assistant's `undo_changes`) takes a change back whole: every page it changed is as it was before it, a page it made is deleted again, a page it deleted is back;
+**Undo** (on a row of Changes; `POST /changes/undo`, `UndoChangesOp` in `go/internal/content/pageops.go`; an assistant's `undo_changes`) takes a change back whole: every page it changed is as it was before it, a page it made is deleted again, a page it deleted is back;
 every task it changed is as it was before it (an edit reverted, a completion reopened and the series' next occurrence it made gone again, a move between lists or places moved back), a task it made is deleted again, a task it deleted is back with its id;
 in one commit, "Undo 1a2b3c4: Update garden", and a change of pages and tasks together (a commit made by hand, say) in one commit too.
 One click and no question: the undo is a change like any other, at the top of the list, and undoing it brings the change back.
@@ -656,7 +656,7 @@ A page's History calls it "Undid the change of <time>".
 
 #### Undoing a change of tasks
 
-The tasks a change changed and what they were before it are read from the history only when it is undone (`tasksOfCommit` in `go/internal/wiki/tasks.go`: its task files, `taskfiles.Store.FileOwner`, at the commit and its parent), never to list Changes; several changes of one task together go back to before the first of them, in the order of the history (`taskUndoPlan`, `NewestFirst`).
+The tasks a change changed and what they were before it are read from the history only when it is undone (`tasksOfCommit` in `go/internal/content/tasks.go`: its task files, `taskfiles.Store.FileOwner`, at the commit and its parent), never to list Changes; several changes of one task together go back to before the first of them, in the order of the history (`taskUndoPlan`, `NewestFirst`).
 Under the task files' lock (after `PagesMu`, before `CommitMu`), each task has to be as the changes left it, alike in its file and kept in the same place (`taskUndoLocked`), and goes back whole, its history too: the task's History reads as it did before the change, as after the task app's own undo (Undo leaves no trace in `docs/spec/tasks.md`), and the undo is in Changes and in git, with the tasks it put back named (The tasks a commit changed), where it can be undone in its turn.
 A task that already is as it was is left; the commit is made by the task store, the pages written before in it (`WriteBothLocked` with them).
 No mail goes out for a task given back to someone by an undo.
@@ -667,7 +667,7 @@ No mail goes out for a task given back to someone by an undo.
 
 - a change of pages, uploads and tasks (one that changed a list's registry, a task's files or any other file too is not: Undo doesn't put those back; a list is renamed or deleted back by hand);
 - each page, upload and task one its reader sees, each page one they may write (a guide: an admin; a viewer: none; a change they don't see all of is answered as no change at all, 404, whoever's task, private upload or group's list it touched; so is a commit with no file of its own, an empty one or a merge, which nobody sees anything of), each upload in a place they may upload to (Uploads undone, below);
-- each task one they may write back where it was, as any write of tasks asks (`mayUndoTask`): its list still there and theirs to write (`CanWriteList`), or their own Inbox; a task the change made goes only as deleting it goes (who made it, or its space's owners: `mayDeleteTask`, Deleting a task for good in `docs/spec/tasks.md`), which also makes it the one way an assistant takes a task away, and that undoable; a shared task never back into a private place ("a shared task stays shared"); never back into another space, which a move asks first and an undo can't ("The task … was in another space: move it back instead, which asks first."; Moving a task or a list to another space in `docs/spec/tasks.md`);
+- each task one they may write back where it was, as any write of tasks asks (`mayUndoTask`): its list still there and theirs to write (`CanWriteList`), or their own Inbox; a task the change made goes only as deleting it goes (who made it, or its space's owners: `MayDeleteTask`, Deleting a task for good in `docs/spec/tasks.md`), which also makes it the one way an assistant takes a task away, and that undoable; a shared task never back into a private place ("a shared task stays shared"); never back into another space, which a move asks first and an undo can't ("The task … was in another space: move it back instead, which asks first."; Moving a task or a list to another space in `docs/spec/tasks.md`);
 - no page moved (a rename is undone by renaming back, which asks who may);
 - not the upgrade's commit of the links it re-pointed to the folders it moved into `spaces/` ("Re-point links, list names and pins to the folders in spaces/", by its subject: `repointedAtUpgrade`), even to a reader who sees all of it: undone, they would lead where no page is (The move into spaces/ in `docs/spec/deployment.md`);
 - nothing in a folder the upgrade moved into `spaces/` (`private/<user>/`, `groups/<group>/` at the wiki's top: the move's own commit, and the "Save …" commits it made first of what was changed outside Zonewiki): to a reader who sees all of such a commit in Changes (its past by `CanSeeInHistoryAt`) it is refused in words ("Change 1a2b3c4 changed files in a folder the upgrade moved into spaces/, …": undone, they would be written where no page is), to one who doesn't it is no change at all, 404, as above;
@@ -675,7 +675,7 @@ No mail goes out for a task given back to someone by an undo.
 - and no page or upload changed again since, by a commit or by what isn't committed yet, and no task changed again since (it isn't as the change left it, by anyone), nor between changes undone together by one not among them: the undo would take that along.
   The page's History restores any version instead; a task's text is in git.
 
-**Changes offers Undo where an undo asked directly goes through**: both ask one function whether the reader may undo the commit, and if not why (`undoRefusal` in `go/internal/wiki/pageops.go`: every rule of the list above but whether the undo would lose anything, for the button `UndoOffers`, for the route and `undo_changes` `UndoChangesOp`), so no row hides an undo the reader could ask for, and no ask goes through that a button wouldn't show for those rules.
+**Changes offers Undo where an undo asked directly goes through**: both ask one function whether the reader may undo the commit, and if not why (`undoRefusal` in `go/internal/content/pageops.go`: every rule of the list above but whether the undo would lose anything, for the button `UndoOffers`, for the route and `undo_changes` `UndoChangesOp`), so no row hides an undo the reader could ask for, and no ask goes through that a button wouldn't show for those rules.
 What only the attempt knows exactly, a page or a task changed again since, the list says from what it knows (the wiki's latest 1,000 commits for "changed again"; for tasks the commits' Task trailers, no task file read: a change of tasks is offered when the reader sees each task it names and no later commit among those names one of them or changed one of its task files without naming all it changed; a change that doesn't name every task it changed, a task file edited by hand and committed or a write of more than 20, while no later commit changed its task files, as for a page);
 the operation checks again, exactly, so an offer that no longer holds is refused and said ("Not undone. garden was changed again since …", "Not undone. The task “Mow” was changed again since …"), and a change by hand of one task in a file another commit changed since may still be undone asked directly, which the list can't tell without reading the files.
 An undo takes a commit back whole, so the buttons go by all the commit's files, whichever of them the list shows (`LogEntry.whole`): a list of a folder or of the watched pages offers a change's Undo where the list of all changes does (an assistant's run is made of the rows the list shows: under a folder, that folder's changes), not for a commit that also changed a page elsewhere its reader doesn't see or may not write, a file Undo doesn't put back, or a page changed again since; and an Undo there takes back what the commit changed elsewhere too (`test_a_filtered_list_offers_undo_where_the_whole_list_does` in `tests/test_changes.py`).

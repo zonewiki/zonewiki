@@ -277,7 +277,7 @@ the browser code (`public/`), the docs Help and `zone_help` show (`README.md`, `
 and the licenses (`LICENSE`, `THIRD_PARTY_LICENSES`; the vendored libraries' are in `public/vendor/`).
 `zonewiki licenses` prints every license file it holds, each under its path, so a binary passed on alone still carries them.
 
-A folder on disk wins over the copy built in, so a checkout serves its files as they are edited, without a rebuild (`go/internal/wiki/files.go`):
+A folder on disk wins over the copy built in, so a checkout serves its files as they are edited, without a rebuild (`go/internal/content/files.go`):
 
 | Files | From the first of |
 |-------|-------------------|
@@ -664,7 +664,7 @@ Whoever reads it for many wikis reads it as untrusted: a wiki's admin, or whoeve
 What an exit loses is what a restart loses: the caches, which are built again, and the texts an editor's save is merged from,
 so a tab left open over a sleep saves as after any restart
 (plainly if the page is as it was; with a conflict to settle if it changed meanwhile; Several editors in `docs/spec/editor.md`).
-Who wrote a draft that isn't committed yet is only in memory, so before the exit each draft is committed in its author's name (`CommitDrafts` in `go/internal/wiki/merge.go`).
+Who wrote a draft that isn't committed yet is only in memory, so before the exit each draft is committed in its author's name (`CommitDrafts` in `go/internal/content/merge.go`).
 
 `ZONE_IDLE_EXIT` on a socket or port Zonewiki opened itself is ignored, with a line in the log, since nothing would start Zonewiki again.
 A Unix socket handed over is treated as one Zonewiki opened (`--addr unix:PATH`, above): its peer is the proxy; the file is the holder's and stays when Zonewiki exits.

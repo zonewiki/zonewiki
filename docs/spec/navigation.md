@@ -555,7 +555,7 @@ What an assistant reads for you is no look of yours.
 
 ### How watching works
 
-What you watch is yours, not the page's (`go/internal/wiki/watchfile.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, the pages that mention you, Mentions on pages above, and the task lists you follow, Following a list in `docs/spec/tasks.md`), out of git, written owner-only, gone with the last watch.
+What you watch is yours, not the page's (`go/internal/content/watchfile.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, the pages that mention you, Mentions on pages above, and the task lists you follow, Following a list in `docs/spec/tasks.md`), out of git, written owner-only, gone with the last watch.
 A file that can't be read is no watches and is never written over until it reads; an empty one (0 bytes, a write a crash of the host cut off: watch files aren't synced to disk) is none, and the next change writes it again.
 
 ```json
@@ -569,7 +569,7 @@ Beside them `read` keeps, for a day, what **Mark read** on Updates took (the men
 A watch makes no commit and changes no page, so nobody's page loads again because someone watches it, and no reader is a commit's author.
 Lost with Zonewiki's folder, nobody watches anything, and nothing else happens.
 
-**The rule** is asked of the pages' last commits, which Zonewiki keeps in memory for the search results (`LastCommits`, a field of `Wiki` in `go/internal/wiki/wiki.go`, filled by `go/internal/wiki/lastchange.go`, by path: author, assistant, time, hash), so the count costs no walk of the history:
+**The rule** is asked of the pages' last commits, which Zonewiki keeps in memory for the search results (`LastCommits`, a field of `Wiki` in `go/internal/wiki/wiki.go`, filled by `go/internal/content/lastchange.go`, by path: author, assistant, time, hash), so the count costs no walk of the history:
 `news` for a page (`Covers`: the page's own watch or a folder's around it; `Newer`: after the watch began and after the commit seen, and not `OwnChange`), `newsIn` for all of a user's.
 With a watched folder every page's last commit is asked, with none only the pages watched.
 `WatchCount` counts once a request, for the bell's number (`updatesCount`) and for `GET /api/tasks/due-count`, which answers `watched` beside the tasks' counts and `updates`, the bell's, so an open page asks once a minute, not twice (`refreshDueBadge` in `js/chrome.js`).
@@ -583,7 +583,7 @@ An assistant's connection that was given less than its user sees (not their priv
 Every other folder is none to it (the tool's "No page …"; the route is a session's, which is never such a connection), whether it is its user's own, a group's they are in, or of no group or user at all, so the answer says nothing of their other places (`test_it_watches_and_unwatches_only_a_folder_it_reaches` in `tests/test_narrowed.py`).
 A viewer watches as anyone (both are in `viewerWrites`): it changes nothing of the wiki.
 
-**A watch follows its page**: a rename, a folder's move and a space ended with its pages moved carry every user's watches and unread mentions along (`WatchesMoved`, from `movePage`, `MoveFolder` and `moveFolderInto`), as the links follow, each user's only to a name they see, or would once they can sign in again (spaces/ itself, no one's place, for everyone: a watch of it lists only what its user sees below it; a page moved into a space they aren't in drops their watch, what they saw of it and their unread mentions on it: under the old name it would lead nowhere, or to a page made there later, and under the new it would name a space they aren't in); a group's rename moves nothing, so no watch.
+**A watch follows its page**: a rename, a folder's move and a space ended with its pages moved carry every user's watches and unread mentions along (`WatchesMoved`, from `MovePage`, `MoveFolder` and `moveFolderInto`), as the links follow, each user's only to a name they see, or would once they can sign in again (spaces/ itself, no one's place, for everyone: a watch of it lists only what its user sees below it; a page moved into a space they aren't in drops their watch, what they saw of it and their unread mentions on it: under the old name it would lead nowhere, or to a page made there later, and under the new it would name a space they aren't in); a group's rename moves nothing, so no watch.
 With a folder's move, what follows is what moved: the watch of each page, of the folder itself, and of a folder in it that held a page that moved. A watch of a folder in it that held no page stays under its old name (`test_a_folders_move_carries_the_watches_of_what_moved` in `tests/test_watch.py`): nothing of it moved, and under the new name it could be a watch of a place the mover has nothing in (`x/ops/`, when `x/` moves to `groups`).
 The watch of a page there that was deleted before the move stays too, with what was seen of it: it is restored where it was.
 Nor does a folder's watch follow from or to a name its mover couldn't have named to watch (`WatchesFolder`): an assistant's connection given less to see carries none to a folder it doesn't reach, nor away from one, `spaces/` itself among them (`test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach` in `tests/test_narrowed.py`).
@@ -712,16 +712,16 @@ Refused (no page, the note itself, no heading, a heading with a line break, a he
 its frontmatter tags join the page's (`mdtext.AddFrontmatterTags`, adding the line or block).
 The section goes at the end of the page,
 the note is deleted (so Deleted Pages can restore it),
-and links to it point at the section (`referenceWrites`, `taskReferences` → `RewritePageLinks(…, section)`: a link with its own `#anchor` keeps it, since the note's headings keep their text),
+and links to it point at the section (`ReferenceWrites`, `TaskReferences` → `RewritePageLinks(…, section)`: a link with its own `#anchor` keeps it, since the note's headings keep their text),
 pages and tasks alike, wherever every reader sees the page appended to (elsewhere they keep the note's name, as a move's do: Links in `docs/spec/editor.md`),
 in one commit `Append <note> to <page>` (the note's text not committed yet first, `Save <note>`; the links elsewhere than beside the page, or that the user doesn't write, in Zonewiki's `Re-point links to <page>` right after);
 the page's history calls it "Note appended".
-What the page held that wasn't in git yet gets its own commit first ("Save <page>"), as the note's does, by the dialog as by an assistant's `file_note` (`AppendQuicknote` keeps both: `keepPending`), so the append's commit holds the append alone.
+What the page held that wasn't in git yet gets its own commit first ("Save <page>"), as the note's does, by the dialog as by an assistant's `file_note` (`AppendQuicknote` keeps both: `KeepPending`), so the append's commit holds the append alone.
 
 ### Notes for assistants
 
 **Assistants** (MCP) make, find and file notes too: `write_page` with `note`, `list_pages`/`search_wiki` with `notes`, `file_note` (see `mcp.md`).
-Creating, moving and appending live in `go/internal/wiki/quicknotes.go`, shared by the routes and the MCP tools.
+Creating, moving and appending live in `go/internal/content/quicknotes.go`, shared by the routes and the MCP tools.
 
 ### No daily notes
 

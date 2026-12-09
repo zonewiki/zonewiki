@@ -199,7 +199,7 @@ How it works:
 - Each session has a random id (`session.ID`), kept as the cookie is renewed (`renewSession`).
 - `POST /logout` puts the id of the cookie it was sent (only one Zonewiki signed) into `.zone/signed-out`, with until when to keep it, never the cookie.
   The file is 0600 and not in git, like the session key.
-- `signedIn` refuses a session whose id is there.
+- `SignedIn` refuses a session whose id is there.
 - An id is kept for a session's lifetime (30 days, by when every cookie of it has expired), then dropped at the next sign-out.
 - A session without an id is refused (`readSession`), since it couldn't be signed out: its user signs in again.
 
@@ -474,7 +474,7 @@ A connection is only ever made narrower without the password.
 
 With users, only an admin writes the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top, and the pages they pull in), only a space's owners its guides (a folder's `AGENTS.md`/`CLAUDE.md` and what they pull in: the main space's owners in its folders, a made space's owners in its), and a user their own (`GuideRefused` in `go/internal/access/access.go`, Guides in `docs/spec/users.md`).
 A guide pulls in only pages of its own place.
-A page the wiki's guide pulls in becomes the guide's, which every user reads, so a write that would have it pull in a page its writer doesn't see and write where the page is (an admin outside the main space naming one of its pages) is refused as a page that isn't there, whether it is there or not; a line it holds already stays. It is asked in one place, of all an operation writes at once before anything is written (`GuidePullsRefused` in `go/internal/access/guides.go`, from `WriteFiles` in `go/internal/wiki/pageops.go`, the one door every page write goes through: a save, an edit, a restore, an undo, a delete, a rename or a folder's move with the links they re-point, a note moved or appended with the links to it, a tag's or a list's rename, an import), so a page written on the way is asked as the page the operation is for, and a refused operation writes nothing; `TestAPageIsWrittenInOnePlace` holds the page writes to that door. A line pulls in only a page it names plainly, and the guide's pulls are read nearest first, so a delete only ever makes the guide pull in less (Guides in `docs/spec/users.md`).
+A page the wiki's guide pulls in becomes the guide's, which every user reads, so a write that would have it pull in a page its writer doesn't see and write where the page is (an admin outside the main space naming one of its pages) is refused as a page that isn't there, whether it is there or not; a line it holds already stays. It is asked in one place, of all an operation writes at once before anything is written (`GuidePullsRefused` in `go/internal/access/guides.go`, from `WriteFiles` in `go/internal/content/pageops.go`, the one door every page write goes through: a save, an edit, a restore, an undo, a delete, a rename or a folder's move with the links they re-point, a note moved or appended with the links to it, a tag's or a list's rename, an import), so a page written on the way is asked as the page the operation is for, and a refused operation writes nothing; `TestAPageIsWrittenInOnePlace` holds the page writes to that door. A line pulls in only a page it names plainly, and the guide's pulls are read nearest first, so a delete only ever makes the guide pull in less (Guides in `docs/spec/users.md`).
 Every assistant that reads a guide is told to follow it, so a member writing one, or an assistant that read a prompt injection, would steer the others'.
 The wiki's guide is a place of its own that every user reads, also when the main space is narrowed or off; it is in no list, search or history of who isn't in the main space.
 
@@ -913,7 +913,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
 
 ### A task snapshot's ids and times
 
-A task snapshot's ids and times are checked (`SanitizeSnapshot` in `go/internal/wiki/tasklogic.go`), on `POST /api/tasks/restore` and `/api/tasks/import`:
+A task snapshot's ids and times are checked (`SanitizeSnapshot` in `go/internal/content/tasklogic.go`), on `POST /api/tasks/restore` and `/api/tasks/import`:
 
 | Field | Allowed | Otherwise |
 |-------|---------|-----------|
@@ -926,7 +926,7 @@ The browser builds the task cards from these, so markup in them would be an elem
 The cards escape them as well (`esc()` in `public/js/taskrender.js`), as a tasks file written by hand may hold anything.
 
 **Nobody is brought in by a snapshot.**
-With users, a `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `CheckArrived` in `go/internal/wiki/taskby.go`; Who made a change in `docs/spec/users.md`).
+With users, a `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `CheckArrived` in `go/internal/content/taskby.go`; Who made a change in `docs/spec/users.md`).
 Else a user could restore or import a task with a comment "by" a colleague.
 And Zonewiki keeps only what it has had:
 

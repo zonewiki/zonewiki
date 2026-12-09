@@ -266,12 +266,12 @@ If the new slug already exists, nothing is overwritten: the server redirects bac
 (to the editor, which shows the rename bar with the name and the refusal, or with `from=page` to the page view, whose rename dialog reopens with them): the server says the refusal again from that name (`renameAsk`), so no words of a request are shown;
 so does a name in a folder Zonewiki skips (`_…`, `.…`) or another user's private folder.
 The new slug is validated with `SafePath()` before renaming.
-The browser and the MCP tool `rename_page` refuse alike (`RenamePageOp` in `go/internal/wiki/pageops.go`),
+The browser and the MCP tool `rename_page` refuse alike (`RenamePageOp` in `go/internal/content/pageops.go`),
 and text the page held that wasn't committed yet is committed first (`Save <slug>`), so the rename's commit only moves the page.
 
 ### Links
 
-When a page is renamed, the links to it are re-pointed on every page and in every task whose readers all see where the page is now, and nowhere else (`moveWithLinks` in `go/internal/wiki/pages.go`, `linksInto` in `go/internal/wiki/repointlinks.go`, which asks `Within`; Who may move a page to another space in `docs/spec/users.md`):
+When a page is renamed, the links to it are re-pointed on every page and in every task whose readers all see where the page is now, and nowhere else (`MoveWithLinks` in `go/internal/content/pages.go`, `LinksInto` in `go/internal/content/repointlinks.go`, which asks `Within`; Who may move a page to another space in `docs/spec/users.md`):
 for a rename inside the main space, those of the main space, of every user's personal space and of each space whose members all see the main space;
 for a rename inside another space, or a move into one, those of that space, of its members' personal spaces and of each other space whose members all see it;
 and always those of the mover's own personal space, which only they read, so that their own notes, pages and tasks keep working links.
@@ -304,16 +304,16 @@ A folder's move, a note's Move to wiki and Append to page (links to the note, at
 #### Who commits the links
 
 The move's own commit (`Rename <old> to <new>`, `Move <folder>/ to <new>/`, `Append <note> to <page>`) holds what the move itself is:
-the page taken away where it was and put where it goes (with the files it shows: `shareUploads`; for an append, the page appended to and the note taken away),
+the page taken away where it was and put where it goes (with the files it shows: `ShareUploads`; for an append, the page appended to and the note taken away),
 and of the pages and tasks files whose links it re-points only those in the place the page is in now that the mover writes (`CanWrite`, `MayWriteTasksAt`).
-Every other file whose links it re-points, in another space the mover writes as in one they don't see, their own personal space too, is committed right after it as Zonewiki's, `Re-point links to <new>`, one commit per space (`repointedApart`, `commitRepointed` in `go/internal/wiki/repointlinks.go`).
+Every other file whose links it re-points, in another space the mover writes as in one they don't see, their own personal space too, is committed right after it as Zonewiki's, `Re-point links to <new>`, one commit per space (`repointedApart`, `commitRepointed` in `go/internal/content/repointlinks.go`).
 So no one's commit holds a file they don't see, and every commit's files are seen alike by each reader:
 what an undo of a commit, or Changes in sharing mode, tell any reader, the mover or another, never depends on which pages of another place linked to the page
 (a reader of the place it left or of the place it went sees half of the move's commit, whatever linked);
 Zonewiki's commit names only where the page went, a place every reader of its files sees, and shows only to them.
 What the files of Zonewiki's commits held that wasn't committed yet (text of no known author: written on disk, or before a restart) goes into Zonewiki's commit, never the mover's.
 When the move's own commit fails, Zonewiki's aren't made either, and the move says its commit failed:
-the re-pointed files of every place stay on disk uncommitted, of no known author, and go into whichever commit next takes them: Zonewiki's, or a personal space's owner's, where a later write commits first what it finds (`CommitOthersDrafts`, `keepPending`), else the commit of who next saves or moves such a page.
+the re-pointed files of every place stay on disk uncommitted, of no known author, and go into whichever commit next takes them: Zonewiki's, or a personal space's owner's, where a later write commits first what it finds (`CommitOthersDrafts`, `KeepPending`), else the commit of who next saves or moves such a page.
 When one of Zonewiki's fails, its links are on disk but uncommitted (in the Uncommitted list): the mover is told so only of a space they see, never of one they don't, where being told would say that a page there linked (the reason is in Zonewiki's log).
 
 ## File paste and drag & drop
@@ -351,7 +351,7 @@ The file keeps its name; the URL the route answers with has it percent-encoded (
 `/_assets/My%20Deck%20%28v2%29.pdf` for "My Deck (v2).pdf", because a space in a markdown link's target ends the link and a bracket may.
 Links written before that, with the name as it is (`[Deck](/_assets/My Deck (v2).pdf)`, which markdown reads as text), are links all the same:
 the renderer encodes the target of a link to `/_assets/…` or `/spaces/~<user>/_assets/…` that has a space in it, up to the file's extension before the closing bracket
-(`EncodeUploadLinks` in `go/internal/wiki/uploads.go`, for pages, previews, task notes and comments; code aside; the file on disk stays as written).
+(`EncodeUploadLinks` in `go/internal/content/uploads.go`, for pages, previews, task notes and comments; code aside; the file on disk stays as written).
 
 ## Importing pages
 
@@ -575,7 +575,7 @@ Then the banner shows (A clash, below).
 
 #### The texts merged from
 
-Zonewiki keeps the texts behind recent hashes (`go/internal/wiki/merge.go`) in two lists,
+Zonewiki keeps the texts behind recent hashes (`go/internal/content/merge.go`) in two lists,
 so a busy page's auto-saves don't push out the text an idle editor started from:
 the texts handed out (`KeepGivenBase`: every text `/edit` gives, read_page's, a conflict's) and the texts saves write (`KeepBase`),
 each the 200 most recent,
@@ -611,7 +611,7 @@ Overwrites (`force_section` for a section, or no hash; `overwrite=1`).
 A section goes where its heading is now, the line the editor keeps in `section_heading`, found by `render.FindSection`: never by its number alone, as a section added above moves the numbers;
 if that can't be told, the heading gone or several like it, nothing is written, a 409 `section_gone` the banner explains.
 Whatever the page held that was never in git is committed first (only for `overwrite=1` or `force_section`, so a new page's saves, which have no hash yet, commit nothing),
-by its author or Zonewiki (`keepPending`, as before a delete, restore or rename: Commits in `docs/spec/users.md`).
+by its author or Zonewiki (`KeepPending`, as before a delete, restore or rename: Commits in `docs/spec/users.md`).
 
 #### Merge by hand
 
@@ -624,7 +624,7 @@ Done with markers left asks first.
 The save on `pagehide` sends `leaving=1` (and a section's `section_idx`);
 with the banner up or markers left it sends `keep_left=1` instead, which keeps the text the same way without writing the page;
 refused, its text can't wait for a banner, and writing it would lose the other's change.
-So it is kept for its user (`keepLeftDraft`, `LeaveDraft` in `go/internal/wiki/merge.go`): `.zone/drafts/<user>/<slug>.json` (`_` without users; not a page, not in git, shown to no one else),
+So it is kept for its user (`keepLeftDraft`, `LeaveDraft` in `go/internal/content/merge.go`): `.zone/drafts/<user>/<slug>.json` (`_` without users; not a page, not in git, shown to no one else),
 the whole page as left (a section spliced into the text it came from, else into the page where its section is now, or at the end: `render.SpliceIntoPage`) with that text as its base.
 
 The user's next `/edit` of the page (a section editor redirects to the whole page) shows the banner: "You left changes here (date) that clash with a change made since.",
@@ -636,7 +636,7 @@ after 30 days it goes by itself (`DraftLeft`, and `CleanLeftDrafts` at start).
 ### Another user's draft
 
 With users: before your save onto a page someone else auto-saved and didn't commit,
-their draft is committed in their name (`Save <slug>`, `commitOthersDraft`; Commits in `docs/spec/users.md`),
+their draft is committed in their name (`Save <slug>`, `CommitOthersDraft`; Commits in `docs/spec/users.md`),
 so your Done never commits their text as yours,
 and Keep mine can't lose it for good.
 

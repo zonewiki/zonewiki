@@ -525,7 +525,7 @@ Before each name a small line icon in the muted text colour says its kind (`icon
 | `file` | a page | any other, or none |
 
 At the page's end the files are a line like the other sections', a comma after each but the last (after its size, so a wrapped line doesn't start with one).
-A page has no files of its own (File paste and drag & drop in `docs/spec/editor.md`): an upload is the page's while the page links to it, as a page that moves takes along the uploads it links (`shareUploads`).
+A page has no files of its own (File paste and drag & drop in `docs/spec/editor.md`): an upload is the page's while the page links to it, as a page that moves takes along the uploads it links (`ShareUploads`).
 Its targets are the links, images and autolinks the render parses (`Env.Links`, `RenderOpts.Links`), so a link in code or in raw HTML is none;
 a target counts when it names a file straight in an `_assets/` folder, as a path or with the wiki's own address before it (`pageFiles` in `go/internal/web/views.go`), not another site's.
 Only the uploads the reader may open are listed (`UploadFile`, which an assistant's `read_file` asks too: a shared one, their own private ones, a group's they are in, a task's they see),
