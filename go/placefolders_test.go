@@ -34,6 +34,18 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 			t.Fatalf("%s isn't there: the test names the files", name)
 		}
 	}
+	// The wiki's stand-ins for access's names (accessforward.go, until
+	// 4.3-M2) are declared there, not in groups.go: one standing in for
+	// a name groups.go declares at package level counts as that name.
+	forwarded := map[string]bool{}
+	for id, obj := range s.info.Defs {
+		if obj != nil && obj.Parent() == obj.Pkg().Scope() && s.fset.Position(id.Pos()).Filename == "internal/access/groups.go" {
+			forwarded[obj.Name()] = true
+		}
+	}
+	if len(forwarded) == 0 {
+		t.Fatal("no package-level name of internal/access/groups.go was read: the stand-ins would go unseen")
+	}
 	var found []string
 	for _, folder := range folders {
 		ast.Inspect(s.files[folder], func(n ast.Node) bool {
@@ -41,7 +53,12 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 			if !ok {
 				return true
 			}
-			if obj := s.info.Uses[id]; obj != nil && obj.Pos().IsValid() && slices.Contains(groupFiles, s.fset.Position(obj.Pos()).Filename) {
+			obj := s.info.Uses[id]
+			if obj == nil || !obj.Pos().IsValid() {
+				return true
+			}
+			file := s.fset.Position(obj.Pos()).Filename
+			if slices.Contains(groupFiles, file) || file == "internal/wiki/accessforward.go" && forwarded[obj.Name()] {
 				at := s.fset.Position(id.Pos())
 				found = append(found, id.Name+" ("+at.Filename+":"+wiki.Itoa(at.Line)+")")
 			}
