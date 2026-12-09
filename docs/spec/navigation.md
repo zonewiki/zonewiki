@@ -555,7 +555,7 @@ What an assistant reads for you is no look of yours.
 
 ### How watching works
 
-What you watch is yours, not the page's (`go/internal/wiki/watch.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, the pages that mention you, Mentions on pages above, and the task lists you follow, Following a list in `docs/spec/tasks.md`), out of git, written owner-only, gone with the last watch.
+What you watch is yours, not the page's (`go/internal/wiki/watchfile.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, the pages that mention you, Mentions on pages above, and the task lists you follow, Following a list in `docs/spec/tasks.md`), out of git, written owner-only, gone with the last watch.
 A file that can't be read is no watches and is never written over until it reads; an empty one (0 bytes, a write a crash of the host cut off: watch files aren't synced to disk) is none, and the next change writes it again.
 
 ```json

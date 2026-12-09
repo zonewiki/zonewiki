@@ -81,11 +81,11 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     moveuploads.go, imports.go, quicknotes.go;
   - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
     taskrecords.go, movequestions.go, listrename.go, listfollow.go,
-    tasksyntax.go, taskaddress.go,
+    watchfile.go, tasksyntax.go, taskaddress.go,
     taskalias.go (taskmodel's types), tasksetup.go (the syntax is
-    internal/tasksyntax's, the pure logic internal/tasklogic's: *alias.go);
+    internal/tasksyntax's, the logic internal/tasklogic's: *alias.go);
   - history: changes.go, lastchange.go, deletedpages.go (the commit
-    subjects' words are internal/commitwords);
+    subjects' words: internal/commitwords);
   - refusals: the texts in messages.go and messages_<area>.go (constants
     alone; go/messages_guard_test.go; their types are internal/said's, a
     refusal is internal/refusal's, refusalalias.go names its type);
