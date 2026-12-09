@@ -34,10 +34,12 @@ func (e *GrepError) Error() string {
 // the folders given ("" the wiki's top, its pages there but those named in
 // leftOutAtTop), never in Zonewiki's own (_…, .…) below them; slugs as
 // git names the files. git grep --no-index, so pages not yet committed
-// count too, in its own process under history.GrepTimeout.
+// count too, in its own process under history.GrepTimeout; attributes of
+// the wiki's tree don't count (ownEnv: a committed "*.md binary" would
+// make -I skip every page).
 // An error *GrepError where git refused or gave up.
 func (st *Store) GrepText(pattern string, ignoreCase bool, folders, leftOutAtTop []string) ([]history.GrepHit, error) {
-	specs := grepSpecs(folders, leftOutAtTop)
+	specs, env := grepSpecs(folders, leftOutAtTop), append(st.ownEnv(), "GIT_LITERAL_PATHSPECS=0")
 	var r GitResult
 	for _, perl := range history.GrepTries() {
 		args := []string{"grep", "--no-index", "--no-color", "-I", "-n", "-z", "-E"}
@@ -47,7 +49,7 @@ func (st *Store) GrepText(pattern string, ignoreCase bool, folders, leftOutAtTop
 		if ignoreCase {
 			args = append(args, "-i")
 		}
-		r = st.RunGitEnv(history.GrepTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, append(append(args, "-e", pattern, "--"), specs...)...)
+		r = st.RunGitEnv(history.GrepTimeout, "", env, append(append(args, "-e", pattern, "--"), specs...)...)
 		if r.Code == gitrepo.TimedOut {
 			return nil, &GrepError{TimedOut: true}
 		}

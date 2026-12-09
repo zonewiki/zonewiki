@@ -180,11 +180,22 @@ func (st *Store) PageChange(rel, path string) (dirty bool, at time.Time) {
 // variable and reads the tree's, as before; so does a call where git
 // couldn't say what the empty tree is.
 func (st *Store) ownDiff(input string, args ...string) GitResult {
-	var env []string
-	if id := st.emptyTreeID(); id != "" {
-		env = []string{"GIT_ATTR_SOURCE=" + id}
+	return st.RunGitEnv(history.GitTimeout, input, st.ownEnv(), args...)
+}
+
+// ownEnv: the environment of a git that reads the wiki's text as text
+// (ownDiff, GrepText): the attributes of no tree (GIT_ATTR_SOURCE set to
+// the empty tree's id), none where git couldn't say what that is, nor
+// where the wiki has no .git, as git then refuses the variable (a grep
+// with --no-index failed). A .git that can't be read keeps it.
+func (st *Store) ownEnv() []string {
+	if there, err := history.HasGitDir(st.Cfg.Data); !there && err == nil {
+		return nil
 	}
-	return st.RunGitEnv(history.GitTimeout, input, env, args...)
+	if id := st.emptyTreeID(); id != "" {
+		return []string{"GIT_ATTR_SOURCE=" + id}
+	}
+	return nil
 }
 
 // emptyTreeID: the empty tree's id in the wiki's repository, as git says

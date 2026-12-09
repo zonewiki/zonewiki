@@ -121,3 +121,33 @@ func TestTrackedFilesOfSome(t *testing.T) {
 		t.Errorf("git failed: %v, no error", got)
 	}
 }
+
+// Search finds a page's words whatever a .gitattributes committed in the
+// wiki says ("*.md binary" made git grep -I skip every page).
+func TestGrepTextIgnoresACommittedGitattributes(t *testing.T) {
+	t.Parallel()
+	st := textGitRepo(t)
+	textGitWrite(t, st, ".gitattributes", "*.md binary\n")
+	textGitWrite(t, st, "a.md", "needle\n")
+	if err := st.GitCommit("", "Attributes", filepath.Join(st.Cfg.Data, ".gitattributes"), filepath.Join(st.Cfg.Data, "a.md")); err != nil {
+		t.Fatal(err)
+	}
+	if got := textGitSlugs(t, st, "needle", []string{""}, nil); !reflect.DeepEqual(got, []string{"a"}) {
+		t.Errorf("got %q", got)
+	}
+}
+
+// Search in a wiki with git but no repository (no .git) finds the pages:
+// git refuses an attribute source without one.
+func TestGrepTextWithoutARepository(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	st := testStore(t, nil)
+	st.Cfg.GitEnabled = true
+	textGitWrite(t, st, "a.md", "needle\n")
+	if got := textGitSlugs(t, st, "needle", []string{""}, nil); !reflect.DeepEqual(got, []string{"a"}) {
+		t.Errorf("got %q", got)
+	}
+}
