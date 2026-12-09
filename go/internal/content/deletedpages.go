@@ -6,6 +6,7 @@
 package content
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -127,7 +128,8 @@ func deletedPageName(slug string) bool {
 }
 
 // addDeletedTitles gives each page its title as its last version has it
-// (DeletedTitle), those not known yet asked of git in one call; under
+// (DeletedTitle), those not known yet asked of git in one call (kept for
+// the next look unless that call failed: asked again then); under
 // deletions' lock.
 func (cn *Content) addDeletedTitles(pages []DeletedPage) {
 	if cn.deletions.titles == nil {
@@ -140,17 +142,21 @@ func (cn *Content) addDeletedTitles(pages []DeletedPage) {
 			ask = append(ask, store.Removal{Parent: p.parent, Path: p.Slug + ".md"})
 		}
 	}
+	titles := cn.deletions.titles
 	if len(ask) > 0 {
-		texts, _ := cn.RemovedTexts(ask)
+		texts, ok := cn.RemovedTexts(ask)
+		if !ok {
+			titles = maps.Clone(titles)
+		}
 		for i, rm := range ask {
 			slug := strings.TrimSuffix(rm.Path, ".md")
-			if cn.deletions.titles[rm.Parent+":"+slug] = ""; texts[i] != "" {
-				cn.deletions.titles[rm.Parent+":"+slug] = mdtext.PageTitle(texts[i], slug)
+			if titles[rm.Parent+":"+slug] = ""; texts[i] != "" {
+				titles[rm.Parent+":"+slug] = mdtext.PageTitle(texts[i], slug)
 			}
 		}
 	}
 	for i := range pages {
-		if t := cn.deletions.titles[pages[i].parent+":"+pages[i].Slug]; t != "" {
+		if t := titles[pages[i].parent+":"+pages[i].Slug]; t != "" {
 			pages[i].Title = t
 		} else {
 			pages[i].Title = mdtext.SlugDisplayName(pages[i].Slug)

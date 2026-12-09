@@ -1,0 +1,35 @@
+package content
+
+import (
+	"os"
+	"testing"
+)
+
+// A failed read of the deleted pages' last texts is not kept: the titles
+// are the slugs' while git fails, and the pages' own once it answers again
+// (F4).
+func TestDeletedTitlesAreNotKeptFromAFailedRead(t *testing.T) {
+	cn := lastCommitsWiki(t, false)
+	path := commitPage(t, cn, "notes/plan.md", "", "first")
+	if err := os.WriteFile(path, []byte("# Fancy Title\n\ntext\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.GitCommit("", "titled", path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.GitCommit("", "gone", path); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("failing", func(t *testing.T) {
+		failingGit(t, "--batch")
+		if got := cn.ListDeletedPages(); len(got) != 1 || got[0].Title != "Plan" {
+			t.Fatalf("while the texts can't be read: %+v", got)
+		}
+	})
+	if got := cn.ListDeletedPages(); len(got) != 1 || got[0].Title != "Fancy Title" {
+		t.Errorf("once git answers again: %+v", got)
+	}
+}
