@@ -631,7 +631,7 @@ class TestGuidesAreAnAdmins:
     """Every user's assistant follows the guides, so with users only an
     admin writes the wiki's guide, and only the main space's owners (the
     admins, by its first list) a guide of its folders (GuideRefused in
-    go/internal/wiki/access.go)."""
+    go/internal/access/access.go)."""
 
     @pytest.mark.parametrize("slug", GUIDES)
     def test_an_editor_changes_no_guide(self, client, guides, slug):

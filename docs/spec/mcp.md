@@ -85,7 +85,7 @@ With OAuth, the page says how an assistant signs in (the address to paste; the l
 
 ### Connecting with OAuth
 
-`go/internal/web/oauth.go`, `go/internal/wiki/grants.go`, `oauth.html`.
+`go/internal/web/oauth.go`, `go/internal/access/grants.go`, `oauth.html`.
 What Claude's apps (web, Desktop, mobile: a "custom connector"), Claude Code (`claude mcp add --transport http zone <address>`, then `/mcp`) and ChatGPT (a connector, in developer mode) do with a remote MCP server: the user pastes the address of `/mcp`, a browser opens, they sign in to Zonewiki and click Allow.
 Zonewiki is its own authorization server, on the same address, as the MCP authorization spec (2025-11-25) has it; nothing but Go's standard library.
 How it is built (the metadata, registration, codes, tokens, where connections are kept) is in How OAuth works, at the end.
@@ -191,7 +191,7 @@ A line is `Zonewiki: oauth-log` and a JSON object, for `jq` (`./run.sh logs | se
 
 ### Read-only connections
 
-A connection given less than its user, chosen on the question or with Change… on Connect an assistant (`ReadOnly` on the grant, `read_only` in `.zone/grants`; `Asker.ReadOnly` of who asks with its token, `ChangesNothing` in `go/internal/wiki/access.go`).
+A connection given less than its user, chosen on the question or with Change… on Connect an assistant (`ReadOnly` on the grant, `read_only` in `.zone/grants`; `Asker.ReadOnly` of who asks with its token, `ChangesNothing` in `go/internal/access/access.go`).
 The permission model refuses it every write, as it refuses a viewer's (`CanWrite`, `CanWriteList`, `Writes` of whichever place a write goes to, and `MayWriteTasks`, which the task store asks at every write), whichever tool or route asks; the doors below ask first, for an answer that says why.
 It reads as its user does, and changes nothing:
 `tools/list` gives it the tools that write nothing (as a viewer's),
@@ -222,18 +222,18 @@ A space that wasn't given is, to that connection, what a space its user isn't in
 A write aimed at one is refused with the spaces that are its own, which says nothing of what is there (`NotYours` in `go/internal/mcp/mcpargs.go`: "\"plans\": outside spaces/ is the main space, which isn't among the spaces reached here; those are spaces/~/alice/, spaces/crew/").
 A task list's the same: `create_task` into a list of such a space, `update_task` moving a task there and `rename_task_list` of one are refused naming the spaces whose lists it reaches, by the words of a list's address (`listReached` in `go/internal/mcp/mcptasks.go`, `ListSpacesReached`: "\"main/todo\": the main space isn't reached here; the spaces reached are private, crew"), and so is a list of a space that doesn't exist; a list missing from a space it reaches is "No list …"; `create_task_list`'s `space` is answered the same way.
 The instructions name the spaces the connection reaches, and no other, and say so where the main space isn't among them ("Only these spaces are reached here: … The main space, every page outside the spaces' folders, is not"; `GroupsNote` in `go/internal/mcp/mcpguides.go`).
-It holds because the limit is in the one question everything asks (`member` in `go/internal/wiki/membership.go`, which `Sees`, `CanSeeTask` and `CanSeeList` ask; the task store is told by it which owners' files to read), not in the tools: a connection without the main space gets from every door what a user outside the main space gets.
+It holds because the limit is in the one question everything asks (`Member` in `go/internal/access/membership.go`, which `Sees`, `CanSeeTask` and `CanSeeList` ask; the task store is told by it which owners' files to read), not in the tools: a connection without the main space gets from every door what a user outside the main space gets.
 What is made once for all of a page's readers asks for the least of them: search reads a page with its `[[task:…]]` as the tasks' titles, and names there only a task every reader of the page sees (`taskRefsAsTitles`): in a page of the main space or the wiki's guide the main space's, in a private page its user's own, in a made space's page none, else a connection given that one space would find the title of a task of a space it wasn't given.
 
 **Without the private place** it makes nothing private either, since it couldn't see it again: a note, a page under `spaces/`, a private list, a task without a list (which would go to the Inbox) and a move into the Inbox are refused, saying so ("This connection wasn't given your private pages, notes and tasks …: use a shared page or a shared list").
 A list it makes isn't pinned (pins are kept with the user's own lists), and My tasks' own order and settings aren't read.
 
 **What the user watches** is one file for their browser and all their connections, so with `watch_page` (below) a connection given less sets and ends a folder's watch only where it reaches: not of the user's private folder without the private place, not of the folder of a space it wasn't given.
-Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `SeesIn` in `go/internal/wiki/access.go`, so `spaces/` for who is in a made space or has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
+Nor is it told of a watch there: `history` with `watched` answers "The user watches nothing" when nothing they watch is the asker's to see (`WatchedItems`, the list Changes shows: a page it sees, a folder it sees pages in or below, `SeesIn` in `go/internal/access/access.go`, so `spaces/` for who is in a made space or has their private place), as it does when they watch nothing at all (`test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it` in `tests/test_narrowed.py`).
 
 A list that names the user themselves (`for = alice`) is theirs whatever spaces the connection has; one of a space goes with that space.
 
-Connect an assistant says what such a connection sees, the spaces by their titles ("Sees only: the spaces Wiki, Recipes; your private pages, notes and tasks"; `ReachSaid` in `go/internal/wiki/grants.go`), and its Change… gives it less without the password and more with it (Change what a connection may do and see).
+Connect an assistant says what such a connection sees, the spaces by their titles ("Sees only: the spaces Wiki, Recipes; your private pages, notes and tasks"; `ReachSaid` in `go/internal/access/grants.go`), and its Change… gives it less without the password and more with it (Change what a connection may do and see).
 
 Not offered: a connection with one folder or list of a space.
 A folder is no place: commit messages, links and counts name a space's pages to everyone who sees any; a folder or list for an assistant alone is made a space's.
@@ -258,7 +258,7 @@ It is the same form as Allow's, from the same code: the template `partials/reach
 Without JavaScript the row's `<details>` unfolds the form instead of the dialog (`js/assistant.js` moves it into the dialog).
 
 - **Taking away needs no password**: to only read, without the private place, without a space, the main space among them.
-- **Giving anything back or more takes the password again**, as Allow does: read and change where it only read, the private place where it had none, a space it didn't have, the main space as any other; a change that takes one thing away and gives another counts as giving more (`Less.Beyond` in `go/internal/wiki/grants.go`).
+- **Giving anything back or more takes the password again**, as Allow does: read and change where it only read, the private place where it had none, a space it didn't have, the main space as any other; a change that takes one thing away and gives another counts as giving more (`Less.Beyond` in `go/internal/access/grants.go`).
   The dialog shows the password field only while a choice gives more (a choice it has now is marked `data-had`); the server decides all the same.
   None is a 403 ("That gives it more than it has: enter your password.") and no guess; a wrong one a 403 ("Incorrect password: nothing was changed.") counted against the client as a wrong login (`loginThrottle`: 429 with the wait).
   Refused, the page comes back with the dialog open as chosen and why.
@@ -372,7 +372,7 @@ A bad pattern is a tool error that says what is wrong with it; the timeout, or t
 Without git, the pattern is matched as plain text and the result says so.
 
 **The regex reads only what its asker sees.**
-git is given the folders of `SeenFolders` (`go/internal/wiki/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth, and at the top the pages the asker doesn't see (`grepSpecs`, `UnseenAtTop`: with users a page named `spaces`, `private` or `groups`).
+git is given the folders of `SeenFolders` (`go/internal/access/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth, and at the top the pages the asker doesn't see (`grepSpecs`, `UnseenAtTop`: with users a page named `spaces`, `private` or `groups`).
 A folder made since they were listed isn't searched.
 Filtering the hits afterwards wasn't enough: a pattern that gives up only on a line holding a word (`^(?=.*word)(?:.|.)*(*FAIL)`) failed only where that word was, so the error read other users' pages, uploads and drafts a guess at a time.
 
@@ -837,7 +837,7 @@ So the model knows it before its first write, in every MCP client (a client-spec
 Read anew at each `initialize`: an edit shows from the next session.
 Over `guideChars` (8000) it is cut, with a pointer to read_page, since the instructions stay in the model's context all session.
 Without the page, the instructions instead nudge the model to offer starting one when the user describes conventions.
-Every user's connection reads it, one given no space too; one without the main space only reads it, an admin's too (`writesGuide`).
+Every user's connection reads it, one given no space too; one without the main space only reads it, an admin's too (`WritesGuide`).
 It never counts as an orphan (list_pages).
 
 ### Folder guides
@@ -1019,7 +1019,7 @@ The metadata names it (`revocation_endpoint`).
 #### Where connections are kept
 
 **Connections are kept** in `.zone/grants` (`grants.go`): the id, the user ("" in a wiki without users: the wiki's), the client's name, the hash of its client id, the redirect host, what it was given less than its user (whether it only reads, not their private place, only some of their spaces), when it was made, the day it was last used, the token hashes and when they expire.
-Owner-only (0600), written whole, one change at a time (`changeGrants`: a lock in the process and `LockFile` on `.zone/grants.lock`, as a command writes it too), not committed (state, like `.zone/links`), read again when the file changed (`ReadGrants`).
+Owner-only (0600), written whole, one change at a time (`ChangeGrants`: a lock in the process and `LockFile` on `.zone/grants.lock`, as a command writes it too), not committed (state, like `.zone/links`), read again when the file changed (`ReadGrants`).
 Not in the settings file: tokens change by the hour, and a change there is a change of the settings.
 
 #### What the OAuth log writes

@@ -170,10 +170,10 @@ Where a guard is named, it fails for a forgotten step; where none is, only the r
 When a guard fails, read its message and do what it asks; its detail is in Guards in `docs/spec/testing.md`.
 
 - No database, files are the only storage; no build step or bundler for the browser code.
-- **One permission model** (the access code in `go/internal/wiki/`: `place.go` and `go/internal/place` what a place is and where it is kept, `membership.go` and `go/internal/people` who is in one, `access.go` who may see and change what, `placewords.go` how a place is said and shown; The permission model in `docs/spec/security.md`):
+- **One permission model** (the access code in `go/internal/access/`: `place.go` and `go/internal/place` what a place is and where it is kept, `membership.go` and `go/internal/people` who is in one, `access.go` who may see and change what, `placewords.go` how a place is said and shown; The permission model in `docs/spec/security.md`):
   every route and tool that shows, lists or changes a page, task or list asks it (`CanSee`, `CanWrite`, `CanSeePath`, `CanSeeTask`, `CanSeeList`, `CanWriteList`; of a place `Sees`, `SeesTasksAt`, `Writes`, `MayWriteTasksAt`), denies by default, and holds for `Visitor` too: never test `user != ""`.
   A page's or list's place is who sees it (`PlaceOf`, `OwnerPlace`): nothing outside `spaces/` is everyone's by its place alone; code that asks "is this private" says which it means (`Place.Shared`, `Own`, `Within`).
-  Who is in a place is one question, `member`, answered from the place's member list (none, or one that can't be read: no one's); who is in a group (`MemberOf`, `GroupMembers`) is a fact about people, never asked to decide which page, task or list an asker sees.
+  Who is in a place is one question, `Member`, answered from the place's member list (none, or one that can't be read: no one's); who is in a group (`MemberOf`, `GroupMembers`) is a fact about people, never asked to decide which page, task or list an asker sees.
   A place's kind and name are read only in `place.go`, `membership.go` and `placewords.go`; elsewhere code asks the place, which comes from `PlaceOf`, `PlaceAt`, `OwnerPlace`, `PlaceOfTask` or `Everyone()`, never from a `Place{…}` written out; a place nobody named (`Place{}`) is no one's.
   A place's folder is put together only in `place.go` and package place (`Place.Folder()`, `UserFolder`, `SpaceFolder` …; a personal space in an address (`~alice`) is `AddressedFolder`'s), a route is spelled where it is registered, and neither takes an asker.
   A new route or tool gets its probes in `tests/test_places.py` (and `tests/test_narrowed.py`), which fails until it has them.
@@ -181,8 +181,8 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
   They count names: new code that decides by calling a function on a list passes them, and only the review catches it.
   Before changing the access code or adding a door, read The access code, file by file in `docs/spec/testing.md`: what each file alone says and what is counted where.
 - **Who asks is an asker, not a name** (Who asks is an asker in `docs/spec/security.md`): a permission takes `userOf(r)` / `rq.User`, never `AsUser(name)`; a commit's author or a name written out is `Asker.Name`.
-  Ownership and who is in a place are answered only in `go/internal/wiki/membership.go`, never by comparing with `user.Name` or by asking the settings with an asker's name; "is this task private" is `Task.Private()`, never `Owner == ""`.
-  A connection's limits (`Asker.HasPrivate`, `HasSpace`, `NoPrivate`, `OnlySpaces`) are never read to decide outside `member`: ask the place, `HasPrivate` or `LacksPrivate`.
+  Ownership and who is in a place are answered only in `go/internal/access/membership.go`, never by comparing with `user.Name` or by asking the settings with an asker's name; "is this task private" is `Task.Private()`, never `Owner == ""`.
+  A connection's limits (`Asker.HasPrivate`, `HasSpace`, `NoPrivate`, `OnlySpaces`) are never read to decide outside `Member`: ask the place, `HasPrivate` or `LacksPrivate`.
   Guards: `TestAskersAreMadeInFewPlaces`, `TestWhatIsTheirsIsAskedInOnePlace` (a narrow regex, easy to slip past), `TestAConnectionsLimitsDecideInOnePlace`.
 - **A write asks with what it writes** (A write, in Who asks is an asker in `docs/spec/security.md`): `CanWrite` with the page, `CanWriteList` with the list, or with the place it goes to `Writes` (pages, files) and `MayWriteTasksAt` (tasks, lists); what offers a write asks the same.
   Never the user alone (`ChangesNothing`, `MayWriteTasks`: for where there is no place to ask with, each use listed with its reason), never `IsViewer`, and never a place made up to have one (`Everyone()` where what is written isn't everyone's).
@@ -236,7 +236,7 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
 Build so the next change is cheap.
 
 - **Remove before adding**: when fixing something, first ask whether a mechanism can go instead; no new journal, mark, stored file, cache or start-time repair unless the commit message says why nothing existing serves.
-- **One function behind every door**: a rule about who sees or writes what is decided in one function (`go/internal/wiki/access.go`, `membership.go`, `place.go`) that the browser, MCP, search, history and mail all ask; extend it, never re-check beside it.
+- **One function behind every door**: a rule about who sees or writes what is decided in one function (`go/internal/access/access.go`, `membership.go`, `place.go`) that the browser, MCP, search, history and mail all ask; extend it, never re-check beside it.
 - **A failed or empty answer never grants**: a git error, an unreadable file or member list refuses, or tells the user in Zonewiki's words (the refusal catalog); it is never read as "nothing there, go ahead".
 - **Fix where every door passes**: a bug is fixed in the function all doors share, not in the door it was seen at, with a test seen failing before the fix.
 - **Tests use what is shared**: they assert sentences and paths through the shared helpers and fixtures where there are any (`tests/conftest.py`, `wikitest`), not copies of them, and don't repeat what another test already asserts.

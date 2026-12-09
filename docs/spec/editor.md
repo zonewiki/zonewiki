@@ -280,7 +280,7 @@ the space the page left, for a move to fewer people, and any space one of whose 
 rewritten, it would tell that space's readers where the page went (the name of a space they may not know).
 A space no one reads (a removed user's personal space) is written by no move.
 A narrowed connection (one given less than its user: Connections given less to see in `docs/spec/mcp.md`) re-points links only in the places it sees, so it writes nowhere its user didn't give it.
-A guide (the wiki's, a space's, and the pages they pull in: `guidePage`) is re-pointed only by who may write it (`GuideRefused`); for anyone else its link stays.
+A guide (the wiki's, a space's, and the pages they pull in: `GuidePage`) is re-pointed only by who may write it (`GuideRefused`); for anyone else its link stays.
 A folder's move, a note's Move to wiki and Append to page (links to the note, at the section) follow the same rule. Of the links re-pointed:
 
 - `[[Old Name]]` / `[[Old Name|Label]]` — matched by comparing the raw or slugified page name to the old slug; only the page-name part is replaced, the `|Label` is kept.

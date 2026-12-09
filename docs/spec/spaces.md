@@ -231,7 +231,7 @@ The mark's tooltip, and on a phone a line under the title, say who sees the page
 A member list that can't be read takes in no one, and the mark says so ("nobody sees this page").
 The breadcrumb starts with **👥 title** in a space you are in, **🔒 Private** in your personal space and **🔒 title** in another private space, each leading to its top's folder view (The folder view of a space, below); in the main space it starts with the folders, as without spaces.
 The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the 👥's tooltip there names.
-How it works: `PageMark`, `placeMark` and `PlaceCrumb` in `go/internal/wiki/placewords.go`.
+How it works: `PageMark`, `PlaceMark` and `PlaceCrumb` in `go/internal/access/placewords.go`.
 The main space and your private spaces are pills of their own in the module switcher, **Wiki** and **Private**; the made spaces you are in are the **Spaces** pill between them.
 **Private** goes to `/private`, and opens a menu once you have a private space besides the personal one (Where private spaces appear, below).
 With one space the pill is named by its title and goes to its home; with several it opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces pill in `docs/spec/navigation.md`).
@@ -259,7 +259,7 @@ A user has as many as they like: a journal, a job search, papers kept apart befo
 | Notes, the Inbox, private lists and tasks | kept here | in the personal space | its own lists |
 | Its file | none | `.zone/spaces/~<you>/<name>`: its title | `.zone/spaces/<name>` |
 
-**The guarantee is the personal space's, not a rule of its own**: a private space's folder is in yours, and every page, upload and folder under `spaces/~/<you>/` is yours alone whether or not it is a space (`member` answers every place of your folder with you as its one owner, in `go/internal/wiki/membership.go`).
+**The guarantee is the personal space's, not a rule of its own**: a private space's folder is in yours, and every page, upload and folder under `spaces/~/<you>/` is yours alone whether or not it is a space (`Member` answers every place of your folder with you as its one owner, in `go/internal/access/membership.go`).
 So a private space's file says only that the folder is a space and what it is called: it can let no one in, and a file that is missing or can't be read leaves the folder a folder of Private, still yours alone.
 A connection given Private reaches every private space of its user, one not given it none (A connection given less, below); no limit names one alone.
 **Its name is in nobody else's set of names**: two users each have a `journal`, a made space `journal` can be there too, and nothing said to one user about a name tells of another's private spaces.
@@ -283,7 +283,7 @@ Its uploads are kept in its folder (`spaces/~/<you>/<name>/_assets/`, served at 
 **Its task lists are its own**, kept in its folder (`spaces/~/<you>/<name>/_tasks/`) and named `private/<name>/<list>`, to you alone: `[[tasks: list=todo]]` on its pages names its own `todo`, and your personal space's is `private/todo` there; **Create the list** under an embed of a list not there makes it in the space, and an assistant's `create_task_list` with `space` `private/<name>`; its tasks are yours as your private tasks are (no assignee, no followers, in My tasks, `me` to you); New list… offers it as **For** (`private:<name>`); the Inbox and notes stay in the personal space.
 Sharing it carries its lists along with its pages (Sharing a private space).
 Its guide is a folder's guide in your personal space (`spaces/~/<you>/<name>/AGENTS.md`), yours, for your assistant. Its pages are given the personal space's guide too, as a folder's pages are given the guides of the folders above (`folderGuides` in `go/internal/mcp/mcpguides.go`), and neither is given to anyone else or to a connection that doesn't see the guide's page.
-A guide belongs to its space as a made space's does: it pulls in only pages of its own private space (Guides in a space), so a guide of the personal space pulls in none of a private space's pages, nor a private space's guide any of another's or the personal space's (`samePlace` in `go/internal/wiki/access.go`).
+A guide belongs to its space as a made space's does: it pulls in only pages of its own private space (Guides in a space), so a guide of the personal space pulls in none of a private space's pages, nor a private space's guide any of another's or the personal space's (`SamePlace` in `go/internal/access/access.go`).
 Its title is changed under **Manage…** on **Spaces**, beside **Share…** and **Remove**; there is no member list to manage, no Archive and no Listed.
 Its history is your personal space's: Changes and a page's history show it to you as they show the rest of your folder.
 
@@ -644,7 +644,7 @@ With users, `spaces`, `private` and `groups` are no page's or folder's name at t
 
 ### Every place answers from its member list
 
-Who is in a place is one question, `member` in `go/internal/wiki/membership.go`, and it answers from the place's member list.
+Who is in a place is one question, `Member` in `go/internal/access/membership.go`, and it answers from the place's member list.
 The main space's and a made space's lists are their files'; a personal space's is its user, who owns; the wiki's guide's is `everyone:reads, admins:writes`; no one's place has the empty list.
 The answer says as what (reads, writes, owns: the highest of the entries that take the asker in), and every door asks through it: `Sees`, `Writes`, `CanSee`, `CanWrite`, `CanSeeList`, `CanWriteList`.
 What a connection was given less is applied there and nowhere else, to the place, before its list is read.

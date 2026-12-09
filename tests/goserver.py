@@ -134,7 +134,7 @@ def group_spaces(text: str) -> dict[str, str]:
     """The space's file each group a settings file names would have, by the
     group: `@<group>:writes`, and its owners (owners = … in its [group …]
     section) as owners, as an upgraded wiki has it
-    (go/internal/wiki/spacefile.go WriteGroupSpaces), so a group's folder,
+    (go/internal/access/spacefile.go WriteGroupSpaces), so a group's folder,
     spaces/<group>/, is its people's as it was when a group was its
     folder's one member. A group is named by a user's groups, a section of
     its own, or another's includes."""
@@ -182,7 +182,7 @@ def write_group_spaces(config: str) -> None:
 
 MAIN_SPACE = "members = everyone:writes, admins:owns\n"
 """The main space's file as a wiki made with users has it
-(go/internal/wiki/spacefile.go WriteMainSpace): everything outside
+(go/internal/access/spacefile.go WriteMainSpace): everything outside
 spaces/ is every user's, as it was before the main space had a list."""
 
 
@@ -203,7 +203,7 @@ def write_main_space(config: str) -> None:
 
 
 def password_hash(password: str, iterations: int = 1000) -> str:
-    """A password's hash as `zonewiki config passwd` makes it (go/internal/wiki/users.go), with a
+    """A password's hash as `zonewiki config passwd` makes it (go/internal/access/users.go), with a
     fixed salt so the settings, and so the server, stay the same between
     requests, and few iterations, so a login is quick."""
     salt = b"zone-tests-salt!"

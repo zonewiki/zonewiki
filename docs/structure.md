@@ -73,20 +73,11 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   and access, history and undo, refusals and their catalog, settings,
   users, mail, its own search, its start (startup.go). The type Wiki
   (wiki.go) holds what the process keeps of a wiki; a function that
-  reaches it is a method of *Wiki (wk), its *Store (st) or *Access (ac,
-  accessstruct.go). Where to look:
-  - access: place.go (which place a path is; what a place is and where it
-    is kept are internal/place), placealias.go, membership.go
-    (who is in one for an asker; member lists are internal/people),
-    peoplealias.go, access.go (who may see and change what),
-    placewords.go (how a place is shown), pagepaths.go, guides.go;
-    go/access_guard_test.go says what each alone may say;
-  - spaces and groups: spacefile.go (a space's file written; read in
-    internal/people), spaceops.go, spaceview.go, spaceentries.go,
-    spacemoves.go, spacetransfer.go, spacefolders.go, groups.go,
-    groupops.go, placefolders.go;
+  reaches it is a method of *Wiki (wk). Where to look:
+  - spaces and groups: spaceops.go, spaceview.go, spaceentries.go,
+    spacemoves.go, spacetransfer.go, spacefolders.go, groupops.go;
   - pages: pages.go, pageops.go (writes the routes and tools share),
-    repointlinks.go, merge.go, private.go, folders.go, uploads.go,
+    repointlinks.go, merge.go, folders.go, uploads.go,
     moveuploads.go, imports.go, quicknotes.go;
   - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
     listrename.go, listfollow.go, tasksyntax.go, taskaddress.go,
@@ -98,8 +89,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     alone; go/messages_guard_test.go; their types are internal/said's, a
     refusal is internal/refusal's, refusalalias.go names its type);
   - settings and people: settingsedit.go (the settings' edits; keys and
-    users are internal/people), users.go (viewers), links.go, signup.go,
-    forgot.go (a reset link by mail), grants.go (assistants' connections);
+    users are internal/people), links.go, signup.go, forgot.go (a reset
+    link by mail);
   - news and mail: watch.go, mentions.go, tell.go, notify.go, digest.go;
   - search: retrieval.go (what a search calls), searchdocs.go,
     searchindex.go, searchrank.go, semantic.go (what it hands
@@ -110,6 +101,14 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   gitstore.go, versions.go, configfile.go (the settings in effect),
   config.go, mail.go, spool.go, usage.go, storage.go, throttle.go,
   secret.go, wikiformat.go.
+- **internal/access**: the access layer Wiki embeds (*Access, ac;
+  accessstruct.go): place.go (which place a path is; what a place is and
+  where it is kept are internal/place), membership.go (who is in one for
+  an asker; member lists are internal/people), access.go (who may see and
+  change what), placewords.go (how a place is shown), pagepaths.go,
+  guides.go, spacefile.go (a space's file written), groups.go,
+  placefolders.go, private.go, users.go (viewers), grants.go (assistants'
+  connections); go/access_guard_test.go says what each alone may say.
 - **Test packages and helpers**: internal/wiki/wikitest is a wiki of its
   own for each test of main, the tools, the web and the wiki's external
   tests (New, NewWikiIn, Settle); internal/wiki/helpers_test.go holds

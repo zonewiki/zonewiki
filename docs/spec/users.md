@@ -477,7 +477,7 @@ What an admin may do beyond an editor, each where it is described (the role is a
 | Groups | manage every group, owned or not (who is in it, its owners, its name, removing it, also one that others are made of), make a group of groups and say what a group includes, see the folders of groups nobody is in (An admin on Groups, below) |
 | Guides | write the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top and what they pull in), and the main space's folder guides as its owners (its first list says `admins:owns`); a made space's guide only who owns the space (`GuideRefused`, Guides below) |
 | Moves to fewer people | nothing by the role: a page, a task and a list an admin moves as anyone does, where they write on both sides (Who may move a page to another space, below; Moving a task or a list to another space in `docs/spec/tasks.md`) |
-| Task lists | nothing by the role: the lists of a space are managed by its owners (`CanManageList`, `OwnsTasksAt` in `go/internal/wiki/access.go`, Who manages a list in `docs/spec/tasks.md`), an admin among them where its list names them or `admins` (the main space's first list says `admins:owns`) |
+| Task lists | nothing by the role: the lists of a space are managed by its owners (`CanManageList`, `OwnsTasksAt` in `go/internal/access/access.go`, Who manages a list in `docs/spec/tasks.md`), an admin among them where its list names them or `admins` (the main space's first list says `admins:owns`) |
 | Tasks | import a file with its comments' and history's names as they are (`checkBy` is skipped: a wiki moved, a backup put back; Names in comments and history in `docs/spec/tasks.md`); deleting any task of a space for good and anyone's comment there is its owners' (`mayDeleteTask`, `MayChangeComment`), an admin's only as one of them |
 | Undo on Changes | undo a change to a guide, which others don't |
 
@@ -572,7 +572,7 @@ Someone who needs notes or tasks of their own is an editor.
 
 #### How viewers are kept from writing
 
-The rule is in `go/internal/wiki/access.go`: `CanWrite(user, slug)` is false for a viewer, so every page write (the operations in `go/internal/wiki/pageops.go`, the MCP tools) refuses them;
+The rule is in `go/internal/access/access.go`: `CanWrite(user, slug)` is false for a viewer, so every page write (the operations in `go/internal/wiki/pageops.go`, the MCP tools) refuses them;
 `ReadOnly(user, slug)` (sees it, can't change it) makes the refusal say so: **403** "You can read this wiki but not change it: you are a viewer.
 Ask an admin of this wiki." (`MsgReadOnly`, `RefusedReadOnly`).
 Every task write passes `MayWriteTasks` (the store's `MayWrite`, asked in `WriteOpenLocked` and `WriteBothLocked` of `go/internal/taskfiles`), which refuses a viewer the same way (as JSON, so the task app shows it): no route or tool can change a task for them, whatever it does.
@@ -600,10 +600,10 @@ Public wikis in `docs/spec/security.md` says what they reach and why it is set i
 | A made space's (`spaces/<name>/AGENTS.md`, a folder's in it) | the space's owners | its members |
 | A personal space's | its user | their assistant |
 
-A guide, and a page it pulls in with a line `@other.md` (there yet or not), is written, renamed, moved, deleted, or made by a rename or a move, only by who writes that guide (`GuideRefused`, `guidePage`, `guideImports` in `go/internal/wiki/access.go`; the pulled-in pages are looked up at most once a second). What the wiki's guide pulls in is read in one place (`WikiGuidePulls`), for its place and for who writes it alike, and its place is written by an admin alone (`Writes`), so a page a line has just pulled in is no one else's to write even for that second.
+A guide, and a page it pulls in with a line `@other.md` (there yet or not), is written, renamed, moved, deleted, or made by a rename or a move, only by who writes that guide (`GuideRefused`, `GuidePage`, `guideImports` in `go/internal/access/access.go`; the pulled-in pages are looked up at most once a second). What the wiki's guide pulls in is read in one place (`WikiGuidePulls`), for its place and for who writes it alike, and its place is written by an admin alone (`Writes`), so a page a line has just pulled in is no one else's to write even for that second.
 **A guide pulls in only pages of its own place**: a line naming a page elsewhere stays as written, and that page is written and read as any page where it is.
-**A line pulls in only a page it names plainly** (`PullTarget` in `go/internal/wiki/guides.go`): one whose path holds `?`, `#`, `[`, `(` or `%` (a link's text, an address, an escape), or leaves the wiki's folder at any step, even to come back (`../wiki/x.md`), pulls in nothing, for every guide and for what an assistant is given of it, so that re-spelling a link (a rename re-pointing it, a tag's rename escaping it) never turns a line into a pull of another page.
-What a guide pulls in is read nearest first (`PullsNearestFirst` in `go/internal/wiki/guides.go`, for the wiki's guide, the spaces' and what an assistant is given of them): the guides (the wiki's at the top, or all of the spaces'), then what they pull in, and so on, 3 steps at most, each file's lines read where it is nearest to a guide; so taking a file or a line away (a delete, a move, an edit) only ever makes the guides pull in less.
+**A line pulls in only a page it names plainly** (`PullTarget` in `go/internal/access/guides.go`): one whose path holds `?`, `#`, `[`, `(` or `%` (a link's text, an address, an escape), or leaves the wiki's folder at any step, even to come back (`../wiki/x.md`), pulls in nothing, for every guide and for what an assistant is given of it, so that re-spelling a link (a rename re-pointing it, a tag's rename escaping it) never turns a line into a pull of another page.
+What a guide pulls in is read nearest first (`PullsNearestFirst` in `go/internal/access/guides.go`, for the wiki's guide, the spaces' and what an assistant is given of them): the guides (the wiki's at the top, or all of the spaces'), then what they pull in, and so on, 3 steps at most, each file's lines read where it is nearest to a guide; so taking a file or a line away (a delete, a move, an edit) only ever makes the guides pull in less.
 A line its writer adds may pull in only a page they see and write where it is: an admin outside the main space can't pull one of its pages into the wiki's guide (refused as a page that isn't there).
 Anyone else reads a guide as a viewer reads a page, and the refusal says why.
 An admin who doesn't own a made space doesn't write its guide.
@@ -696,7 +696,7 @@ A group without a section is its name on users, as above.
 
 ### A group of your own
 
-A project is six names from three teams, and nobody should wait for an admin to name them (`go/internal/wiki/groups.go`, `groups.html`).
+A project is six names from three teams, and nobody should wait for an admin to name them (`go/internal/access/groups.go`, `groups.html`).
 On **Groups** (`/groups`: a tab of the user menu's **Settings**, a link in the shortcuts dialog) whoever may write makes a group: a name, and who else is in it.
 They are in it and are its **owner**.
 **Make the group** writes their names, and nothing else: no folder, no page, no space's file and no commit; it comes back to `/groups`, saying "Made the group apollo. A space whose member list names @apollo is its people's: no list names it yet." (`groupsDone`, of a group there is only).
@@ -1460,7 +1460,7 @@ Links never have to be unlinked: they follow on every page and in every task who
 
 #### A new shared page from a private page
 
-On a page in your private folder a link to a page that doesn't exist and isn't private is marked (`wikilinker`'s `from` in `go/internal/web/render.go`, `SharedNewOffer` in `go/internal/wiki/private.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
+On a page in your private folder a link to a page that doesn't exist and isn't private is marked (`wikilinker`'s `from` in `go/internal/web/render.go`, `SharedNewOffer` in `go/internal/access/private.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
 the live preview marks them too, the editor sending `?page=` to `/api/preview`) and carries `?from=private` (`/page/<slug>?from=private`, kept by the redirect to `/edit/<slug>?from=private`).
 The link also says which page it is on (`&on=<slug>`), so that editor (a new page only) shows a note above the text, **🌐 This new page is shared: everyone who uses the wiki will see it.**, with **Make it private** and **Keep shared** (just dismisses it, not remembered).
 **Make it private** (`POST /link-new` with `slug` and `on`; `LinkNewOp` in `go/internal/wiki/pageops.go`) points the link you clicked at the page in your folder (`[[Garden]]` becomes `[[spaces/~/<you>/garden|Garden]]`, every link to it on that page, one commit "Link to spaces/~/<you>/garden on <page>") and opens the editor for that page, which is made when it is first saved.
@@ -1503,7 +1503,7 @@ Without users nothing is private, and `spaces/` is an ordinary folder.
 
 ### How private pages are kept
 
-**The rule lives in one place** (the access code: `go/internal/wiki/place.go`, `go/internal/wiki/membership.go`, `go/internal/wiki/access.go`): `PlaceOf(slug)` (the page's place: everyone's, one user's, a group's or no one's; `Sees`, `Own`, and `Within`: whoever sees this place sees that one, which a link's mark and a move ask),
+**The rule lives in one place** (the access code: `go/internal/access/place.go`, `go/internal/access/membership.go`, `go/internal/access/access.go`): `PlaceOf(slug)` (the page's place: everyone's, one user's, a group's or no one's; `Sees`, `Own`, and `Within`: whoever sees this place sees that one, which a link's mark and a move ask),
 `CanSee(user, slug)`,
 `CanWrite(user, slug)` (the same pages: everything shared is editable),
 `CanSeePath(user, rel)` for files as git names them (pages, a user's uploads and tasks in `spaces/~/<user>/_assets/` and `_tasks/`, which the private folder covers, and a group's pages and uploads in `spaces/<group>/`: Group pages, below),
@@ -1514,7 +1514,7 @@ a page is opened only by the path it was judged by, never through a symlink nor 
 **The users' folders are in `spaces/~/`**: `spaces/~/alice/` is the user alice's, and `spaces/alice/` is the folder of a group alice (Group pages, below), never the user's: no group's name starts with `~`, so the two are never taken for each other.
 They have a folder of their own rather than lying beside the made spaces' in `spaces/`, so that a commit in one space rewrites a small tree in git, not one with an entry for every user; on a large wiki that keeps Changes and a page's history as fast as with the folders at the top (How big a wiki can be in `docs/spec/deployment.md`).
 `spaces/~` itself is no place: what lies straight in it (`spaces/~/x.md`) or in a folder of no user is no one's, and the folders offered for a page (Move to wiki, New page) show only the asker's own folder in it.
-A page's name holds `~` nowhere else: `mdtext.ToSlug` keeps it only as the whole of the name after `spaces/` (and `public/js/mdtext.js` the same), and `SafePath` opens no other such name, nor does `IterPages` list one (`UserMarkPlaced` in `go/internal/wiki/place.go`), with users or without.
+A page's name holds `~` nowhere else: `mdtext.ToSlug` keeps it only as the whole of the name after `spaces/` (and `public/js/mdtext.js` the same), and `SafePath` opens no other such name, nor does `IterPages` list one (`UserMarkPlaced` in `go/internal/access/place.go`), with users or without.
 So `spaces/~alice/x`, where a user's folder was kept before it had `spaces/~/`, names no page: it is refused by its name alone, the same to everyone and whatever lies there, as `notes/~x` is; no spelling of it leads to `spaces/~/alice/`.
 The refusal says so, of the name alone (`NameRefused`, `msgPageNameTilde`): a page or folder can't have a `~` in its name, and a personal space's pages are in `spaces/~/<name>/`; a page's routes (its view, history, versions and their diffs: a 400 before whose the page is is asked), a rename or a folder's move, and an assistant's tools say it alike.
 Nor does the users' folder hide a name that would be refused without it: in `spaces/~/` a name that starts with `_` or `.` is no page's name (`spaces/~/_visitor/x` is refused as `spaces/_visitor/x` is), no file in a hidden folder in it is seen (`CanSeePath`), and the task store reads no such folder as a user's.
@@ -1561,7 +1561,7 @@ It is judged as before, cleaned, and anything else there is no one's (`private/<
 a letter only Unicode folds to one of theirs (`groupſ/dev/x`, `groups/Kit/x` with the Kelvin sign) makes the path no one's in the history, so a name check never misses a folder whose past a name's people read.
 What the history holds in `spaces/` is read the same way, a user's folder (`~/alice`) and a group's alike: `Spaces/~/Alice/x` is alice's past, `ſpaces/kit/x` or `spaces/Kit/x` with the Kelvin sign no one's, though on disk (`PlaceOf`) such a spelling is read in every case.
 A name a group went by before (`was`) is no group's there, as it was before: the history of `groups/<old name>/` is read by no one, as that of `spaces/<old name>/` is (A name that is taken, above).
-`HistoryPlaceOf(rel)` in `go/internal/wiki/place.go` gives the place such a path's history belongs to (`PlaceOf`'s everywhere else, everyone's without users), and `CanSeeInHistory(user, rel)` in `go/internal/wiki/access.go` asks it as `CanSeePath` asks `PlaceOf`.
+`HistoryPlaceOf(rel)` in `go/internal/access/place.go` gives the place such a path's history belongs to (`PlaceOf`'s everywhere else, everyone's without users), and `CanSeeInHistory(user, rel)` in `go/internal/access/access.go` asks it as `CanSeePath` asks `PlaceOf`.
 
 **Only the doors that read the past ask it**: a page's history (`PageLog`: a page's versions from before the upgrade's move read on, which keeps it in its place), a version, a diff, Changes and the MCP tool `history` (a commit's files, `WikiChanges`), the names in a commit's message (`HideNames`: an old path is named to who reads it, "a private page" or "a group's page" to everyone else), Deleted Pages and the news of a watched page (`changesSince`).
 **What lies in `private/` or `groups/` now stays no one's**: every door to what is on disk asks `CanSeePath` (a page's view and editor, search, grep, the uncommitted list and Commit all, uploads, guides, watching), so a file left there, or put there by hand, is seen and written by nobody.
@@ -1617,7 +1617,7 @@ It links to no folder or page, and for an admin names the folders in `spaces/` t
 
 ### Who sees a group's folder
 
-Whom the space's member list takes in now (`PlaceOf` in `go/internal/wiki/place.go`, `Sees` in `go/internal/wiki/membership.go`): for a group's folder, the group's members (`MemberOf(user, group)`) and the owners the list names.
+Whom the space's member list takes in now (`PlaceOf` in `go/internal/access/place.go`, `Sees` in `go/internal/access/membership.go`): for a group's folder, the group's members (`MemberOf(user, group)`) and the owners the list names.
 Put in the group, you see its folder at your next request; taken out, or disabled, you no longer do.
 **An admin is no member by being admin** and sees nothing of the folder, as an admin sees no private page, unless the list names them, `admins` or a group they are in; they can put themselves on the list or in a group it names, which its members see under Manage… (Making and managing a space, below).
 A viewer in it reads and changes nothing.
@@ -1636,7 +1636,7 @@ Without users `spaces/` is an ordinary folder.
 
 ### A space's member list
 
-Who is in a made space, the folder `spaces/<name>/`, is the file `.zone/spaces/<name>`, out of git with the settings file (`go/internal/wiki/spacefile.go`):
+Who is in a made space, the folder `spaces/<name>/`, is the file `.zone/spaces/<name>`, out of git with the settings file (`go/internal/access/spacefile.go`):
 
 ```ini
 title = Recipes
@@ -1936,7 +1936,7 @@ A folder's move skips the pages its mover doesn't see, so a folder of a space th
 ### What the question says
 
 It names the space the page goes to by its title (a made space's own, else its name; the main space's where its file sets one, else "the main space"; someone's personal space) and its member list as written, more than eight entries by their number,
-and of the people who no longer sees the page and who sees it for the first time, by name, more than eight by their number (`SpaceWords` in `go/internal/wiki/placewords.go`); who reads a space alone sees it, so is counted among them as anyone is (`losers`):
+and of the people who no longer sees the page and who sees it for the first time, by name, more than eight by their number (`SpaceWords` in `go/internal/access/placewords.go`); who reads a space alone sees it, so is counted among them as anyone is (`losers`):
 
 - "bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it. Links to it on pages they see lead to no page. Its earlier versions stay with the main space."
 - "“spaces/dev/plans” will be seen by everyone and admins (the main space). Now @dev sees it. New to it: bob, dana and erin. Its earlier versions stay with dev."

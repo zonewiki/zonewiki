@@ -522,7 +522,7 @@ It is the pages' side of what following is for a task (Following a task in `docs
 | watch a folder | open its changes (**In the folder** on Changes, `/changes?under=<folder>`) and press **Watch this folder**: every page in it and in its folders, those made later too |
 | see what you watch | **Watched pages** in the user menu: the list **You watch N things** above the changes, each with **Unwatch** |
 
-The list holds what you watch of what you see (`WatchedItems`): a page you see, and a folder you see pages in or below (`SeesIn` in `go/internal/wiki/access.go`), so `spaces/` for who is in a group or has their private pages.
+The list holds what you watch of what you see (`WatchedItems`): a page you see, and a folder you see pages in or below (`SeesIn` in `go/internal/access/access.go`), so `spaces/` for who is in a group or has their private pages.
 A watch of a folder you see nothing in (another user's, a group's you aren't in) isn't in the list; it is ended where it was set, on that folder's changes.
 A page in a watched folder says so in its menu, **Watched with projects/**, which leads to the list where the folder is unwatched.
 A note has no Watch: it is yours alone.
