@@ -50,8 +50,8 @@ func TestHistoryReaderReadsItsRepository(t *testing.T) {
 	h := st.HistoryReader()
 	other, _ := historyReaderRepo(t, "c.md")
 	st.Cfg.Data = other.Cfg.Data
-	head := h.Head()
-	if head != shas[2] {
+	head, ok := h.Head()
+	if head != shas[2] || !ok {
 		t.Fatalf("head %q, want %q", head, shas[2])
 	}
 	if stamp, ok := h.Stamp(); !ok || stamp == "" {
@@ -76,8 +76,15 @@ func TestHistoryReaderReadsItsRepository(t *testing.T) {
 			t.Errorf("Changes(%q, %q) answered", c[0], c[1])
 		}
 	}
-	if (HistoryReader{gitrepo.Repo{Dir: t.TempDir()}}).Head() != "" {
-		t.Error("a head outside a repository")
+	if sha, ok := (HistoryReader{gitrepo.Repo{Dir: t.TempDir()}}).Head(); sha != "" || ok {
+		t.Errorf("a head outside a repository: %q %v", sha, ok)
+	}
+	unborn := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", unborn).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	if sha, ok := (HistoryReader{gitrepo.Repo{Dir: unborn}}).Head(); sha != "" || !ok {
+		t.Errorf("a repository of no commit yet: %q %v", sha, ok)
 	}
 }
 

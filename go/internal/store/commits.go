@@ -9,10 +9,12 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
+	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 )
 
@@ -30,15 +32,21 @@ func commitRev(rev string) bool { return commitRevRE.MatchString(rev) }
 // not made yet, and no ref is there). HEAD naming no commit while refs are
 // there, or detached at one git can't find: ok false (rev-parse exits 1
 // for any failure, a git that couldn't start too).
-func (st *Store) Head() (sha string, ok bool) {
-	r := st.RunGit("rev-parse", "--verify", "-q", "HEAD^{commit}")
+func (st *Store) Head() (sha string, ok bool) { return headOf(st.WikiRepo()) }
+
+// headOf: Head of the repository repo, each git within GitTimeout.
+func headOf(repo gitrepo.Repo) (sha string, ok bool) {
+	run := func(args ...string) gitrepo.Result {
+		return repo.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, args...)
+	}
+	r := run("rev-parse", "--verify", "-q", "HEAD^{commit}")
 	if sha = strings.TrimSpace(r.Stdout); r.Code == 0 {
 		return sha, sha != ""
 	}
-	if r.Code != 1 || st.RunGit("symbolic-ref", "-q", "HEAD").Code != 0 {
+	if r.Code != 1 || run("symbolic-ref", "-q", "HEAD").Code != 0 {
 		return "", false
 	}
-	refs := st.RunGit("for-each-ref", "--count=1")
+	refs := run("for-each-ref", "--count=1")
 	return "", refs.Code == 0 && strings.TrimSpace(refs.Stdout) == ""
 }
 

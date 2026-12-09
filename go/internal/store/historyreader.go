@@ -23,12 +23,9 @@ type HistoryReader struct{ repo gitrepo.Repo }
 // HistoryReader: the wiki's history as it is now (HistoryReader says).
 func (st *Store) HistoryReader() HistoryReader { return HistoryReader{st.WikiRepo()} }
 
-// Head: the commit the repository is at; "" for none yet, or where git
-// couldn't say.
-func (h HistoryReader) Head() string {
-	r := h.repo.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, "rev-parse", "-q", "--verify", "HEAD^{commit}")
-	return strings.TrimSpace(r.Stdout)
-}
+// Head: the commit the repository is at, as Store.Head says it: "" with
+// ok true for no commit yet, ok false where git couldn't say.
+func (h HistoryReader) Head() (sha string, ok bool) { return headOf(h.repo) }
 
 // Stamp: the stamp of the repository's reflog (history.ReflogStamp), which
 // moves with HEAD.

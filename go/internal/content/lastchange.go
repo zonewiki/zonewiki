@@ -9,6 +9,7 @@
 package content
 
 import (
+	"fmt"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
@@ -120,8 +121,10 @@ func (cn *Content) LastCommitsNow(rq *Req) bool {
 	if !moved {
 		return true
 	}
-	now := cn.headOf(cn.HistoryReader())
+	now, ok := cn.headOf(cn.HistoryReader())
 	switch {
+	case !ok:
+		return false // asked again next time: nothing taken as seen
 	case now == head:
 	case head != "" && now != "" && cn.isAncestorCounted(head, now):
 		if !cn.lastCommitsSince(head, now) {
@@ -183,7 +186,10 @@ func (cn *Content) startScan(pages []pagefiles.PageFile) {
 // longer has) has none.
 func (cn *Content) scanLastCommits(repo store.HistoryReader, want map[string]bool) (string, map[string]history.LastCommit, error) {
 	pages := map[string]history.LastCommit{}
-	head := cn.headOf(repo)
+	head, ok := cn.headOf(repo)
+	if !ok {
+		return "", nil, fmt.Errorf("git couldn't say which commit HEAD is at")
+	}
 	if head == "" || len(want) == 0 {
 		return head, pages, nil // no commit yet, or no page
 	}
@@ -251,8 +257,9 @@ func (cn *Content) lastCommitsSince(head, now string) bool {
 	return true
 }
 
-// headOf: the commit a repository is at; "" for none yet. Counted.
-func (cn *Content) headOf(repo store.HistoryReader) string {
+// headOf: the commit a repository is at; "" for none yet, ok false where
+// git couldn't say. Counted.
+func (cn *Content) headOf(repo store.HistoryReader) (string, bool) {
 	cn.lastCommitGits.Add(1)
 	return repo.Head()
 }
