@@ -14,15 +14,17 @@ import (
 
 // SyncDirs: the folders a write under top changed, on disk, so that a new
 // name, a move and a removal outlive a crash of the host (a write's Land,
-// before git is asked). For each path the deepest folder of it that exists
-// (the path itself when it is a folder, a file's own folder, or the folder
-// above one the write removed) and every
-// folder above that up to top, each folder once: that covers the folders
-// a write made and those it removed. A path not under top is no write of
-// the wiki's: an error, before anything is synced. A filesystem that
-// can't sync a folder (EINVAL, ENOTSUP) fails nothing, as syncDir; any
-// other error (a folder that can't be opened, a sync the disk refuses) is
-// returned: the write stands on disk, not known to be durable.
+// before git is asked). For each path the deepest folder of it that is
+// there (the path itself when it is a folder, a file's own folder, or the
+// folder above one the write removed) and every folder above that up to
+// top, each folder once: that covers the folders a write made and those it
+// removed. A link is no folder of the path's: the folder that holds it is
+// synced, never what it points at, so nothing outside top is. A path not
+// under top is no write of the wiki's: an error, before anything is
+// synced. A filesystem that can't sync a folder (EINVAL, ENOTSUP) fails
+// nothing, as syncDir; any other error (a folder that can't be looked at
+// or opened, a sync the disk refuses) is returned: the write stands on
+// disk, not known to be durable.
 func SyncDirs(top string, paths ...string) error {
 	top = filepath.Clean(top)
 	rels := make([]string, 0, len(paths))
@@ -35,9 +37,9 @@ func SyncDirs(top string, paths ...string) error {
 	}
 	done := map[string]bool{}
 	for _, rel := range rels {
-		dir := filepath.Join(top, rel)
-		for dir != top && !isDir(dir) {
-			dir = filepath.Dir(dir)
+		dir, err := deepestFolder(top, rel)
+		if err != nil {
+			return err
 		}
 		for ; !done[dir]; dir = filepath.Dir(dir) {
 			done[dir] = true
@@ -52,14 +54,27 @@ func SyncDirs(top string, paths ...string) error {
 	return nil
 }
 
-// isDir: dir is there, a folder. A Stat that fails for another reason
-// than its absence counts as there, so that its sync says the error.
-func isDir(dir string) bool {
-	st, err := os.Stat(dir)
-	if err != nil {
-		return !errors.Is(err, os.ErrNotExist)
+// deepestFolder: the deepest folder on the way from top down to rel that
+// is there, each step a folder, not a link (Lstat); top when the first is
+// none. An Lstat that fails for another reason than its absence is the
+// error: what is there is not known.
+func deepestFolder(top, rel string) (string, error) {
+	dir := top
+	if rel == "." {
+		return dir, nil
 	}
-	return st.IsDir()
+	for _, name := range strings.Split(rel, string(filepath.Separator)) {
+		next := filepath.Join(dir, name)
+		st, err := os.Lstat(next)
+		if errors.Is(err, os.ErrNotExist) || err == nil && !st.IsDir() {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		dir = next
+	}
+	return dir, nil
 }
 
 // syncFolder: SyncDirs' sync of one folder; nil where the filesystem

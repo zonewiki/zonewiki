@@ -124,3 +124,34 @@ func TestSyncDirsSyncsAFolderPathItself(t *testing.T) {
 		t.Errorf("the top: %v, synced %q", err, *seen)
 	}
 }
+
+// A link on the way is not followed: the folder that holds the link is
+// synced, never what it points at, out of the top or in it, whether the
+// link is the path or a folder on its way.
+func TestSyncDirsSyncsALinksFolderNotItsTarget(t *testing.T) {
+	root := t.TempDir()
+	top, out := filepath.Join(root, "wiki"), filepath.Join(root, "out")
+	for _, d := range []string{filepath.Join(top, "a", "in"), filepath.Join(out, "sub")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, to := range map[string]string{filepath.Join(top, "a", "away"): out, filepath.Join(top, "near"): filepath.Join(top, "a", "in")} {
+		if err := os.Symlink(to, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		path string
+		want []string
+	}{
+		{filepath.Join(top, "a", "away"), []string{"a", "."}},
+		{filepath.Join(top, "a", "away", "sub", "f.md"), []string{"a", "."}},
+		{filepath.Join(top, "near", "f.md"), []string{"."}},
+	} {
+		seen := syncDirsSeen(t, top, func(string) error { return nil })
+		if err := SyncDirs(top, c.path); err != nil || !slices.Equal(*seen, c.want) {
+			t.Errorf("%s: %v, synced %q, want %q", c.path, err, *seen, c.want)
+		}
+	}
+}
