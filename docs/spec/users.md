@@ -1862,7 +1862,7 @@ The choice submits the ordinary rename with `share_to=<that name>`, which is the
 A private page whose only other space is the shared wiki keeps the plain **Make shared…**, which shows the same question; a viewer, a private home, a note, a page whose every other name is taken and a guide that isn't yours to change are offered nothing, and sharing mode, which names no space around the page, offers no Share… (`shareOffer`).
 **A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and the shared wiki's, each where you write (`FolderChoices`), and not `spaces/` itself.
 
-A move between two places is by whoever writes in both, asked first (`checkReaders` in `go/internal/wiki/spacemoves.go`; Who may move a page to another space, below), whichever way it goes.
+A move between two places is by whoever writes in both, asked first (`checkReaders` in `go/internal/wiki/movequestions.go`; Who may move a page to another space, below), whichever way it goes.
 
 ### Links and new pages on a group's page
 
@@ -1917,7 +1917,7 @@ Further tests in `tests/test_group_pages.py` cover its members, a viewer among t
 ## Who may move a page to another space
 
 A page's place says who sees it (In short, above), so moving a page is how it goes to other readers, and one rule says who may: Private pages and Group pages, above, both follow it.
-It is one rule for a rename, Share… and Make shared…, Move to wiki, a folder move, and an assistant's `rename_page` and `file_note` (`checkReaders`, `moveQuestion` in `go/internal/wiki/spacemoves.go`).
+It is one rule for a rename, Share… and Make shared…, Move to wiki, a folder move, and an assistant's `rename_page` and `file_note` (`checkReaders`, `moveQuestion` in `go/internal/wiki/movequestions.go`).
 
 | Rule | |
 |------|--|
