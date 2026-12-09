@@ -952,19 +952,19 @@ func (wk *Wiki) endQuestion(end spaceEnd) said {
 // tasks in no list counted, with their open tasks counted, as End's,
 // Restore's and a private space's Remove's questions say them.
 func listsSaid(held OwnerHeld, names bool) said {
-	open := history.Counted(held.open, "open task", "open tasks")
-	loose := msgTasksInNoList.With(history.Counted(held.loose, "task", "tasks"))
+	open := history.Counted(held.Open, "open task", "open tasks")
+	loose := msgTasksInNoList.With(history.Counted(held.Loose, "task", "tasks"))
 	switch {
-	case len(held.lists) == 0:
+	case len(held.Lists) == 0:
 		return msgTasksInNoListOpen.With(loose, open)
-	case held.loose > 0 && !names:
-		return msgTaskListsAndLooseCounted.With(history.Counted(len(held.lists), "task list", "task lists"), loose, open)
-	case held.loose > 0:
-		return msgTaskListsAndLooseNamed.With(hashNames(held.lists), loose, open)
+	case held.Loose > 0 && !names:
+		return msgTaskListsAndLooseCounted.With(history.Counted(len(held.Lists), "task list", "task lists"), loose, open)
+	case held.Loose > 0:
+		return msgTaskListsAndLooseNamed.With(hashNames(held.Lists), loose, open)
 	case !names:
-		return msgTaskListsCounted.With(history.Counted(len(held.lists), "task list", "task lists"), open)
+		return msgTaskListsCounted.With(history.Counted(len(held.Lists), "task list", "task lists"), open)
 	}
-	return msgTaskListsNamed.With(hashNames(held.lists), open)
+	return msgTaskListsNamed.With(hashNames(held.Lists), open)
 }
 
 // endAlone: what End's question adds where user is the one person in the
@@ -1461,11 +1461,11 @@ func (wk *Wiki) carriedTasksLocked(user Asker, from, to Owner, title string, ref
 	}
 	reg, rerr := wk.TaskFiles.ReadListsStrict(from)
 	open, closed, terr := wk.TaskFiles.OwnerTasksStrict(from)
-	if err = errors.Join(err, rerr, terr, wk.listMovesRead(user, title, held.lists)); err != nil {
+	if err = errors.Join(err, rerr, terr, wk.listMovesRead(user, title, held.Lists)); err != nil {
 		return carriedTasks{}, err
 	}
 	ct := carriedTasks{byList: map[string][]string{}}
-	for _, l := range held.lists {
+	for _, l := range held.Lists {
 		named := reg.Find(l) != nil
 		if err := refuse(l, named); err != nil || !named {
 			return carriedTasks{}, cmp.Or(err, refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged))
@@ -1479,8 +1479,8 @@ func (wk *Wiki) carriedTasksLocked(user Asker, from, to Owner, title string, ref
 		ct.ids = append(ct.ids, t.ID)
 		ct.byList[t.List] = append(ct.byList[t.List], t.ID)
 	}
-	if held.loose > 0 { // every list held is named here, so loose is what no list of reg carries
-		return carriedTasks{}, refusal.RefuseAs(refusal.RefusedConflict, msgSpaceHasTasks, title, history.Counted(held.loose, "task", "tasks"))
+	if held.Loose > 0 { // every list held is named here, so loose is what no list of reg carries
+		return carriedTasks{}, refusal.RefuseAs(refusal.RefusedConflict, msgSpaceHasTasks, title, history.Counted(held.Loose, "task", "tasks"))
 	}
 	slices.Sort(ct.lists)
 	slices.Sort(ct.ids)
@@ -1611,8 +1611,8 @@ func (wk *Wiki) shareEnd(user Asker, space string, sp Space, stop error) error {
 	case err != nil:
 		return err
 	case held.Any():
-		what := history.Counted(held.tasks, "task", "tasks")
-		if len(held.lists) > 0 {
+		what := history.Counted(held.Tasks, "task", "tasks")
+		if len(held.Lists) > 0 {
 			what = listsSaid(held, true).String()
 		}
 		left := msgShareListsLeft.With(sp.Title, priv, what, sp.Title, title)
@@ -2170,9 +2170,9 @@ func (wk *Wiki) makePrivateTasks(user Asker, sp Space, there bool) (carriedTasks
 		switch {
 		case !named:
 			return refusal.RefuseAs(refusal.RefusedConflict, msgMakePrivateListFolder, sp.Title, l)
-		case slices.Contains(held.lists, l) && reg.Find(l) == nil:
+		case slices.Contains(held.Lists, l) && reg.Find(l) == nil:
 			return refusal.RefuseAs(refusal.RefusedConflict, msgMakePrivateListFolderThere, title, l)
-		case slices.Contains(held.lists, l):
+		case slices.Contains(held.Lists, l):
 			return refusal.RefuseAs(refusal.RefusedExists, msgMakePrivateListOnBoth, title, commitwords.ListMark+l)
 		}
 		return nil
@@ -2262,9 +2262,9 @@ func (wk *Wiki) endEmptyMadePrivate(user Asker, mk makePrivate, path string, sto
 // folder holds lists or tasks (held), naming the lists (else counting the
 // tasks), with why the lists' moves stopped (stop) where that is a refusal.
 func madePrivateLeft(mk makePrivate, held OwnerHeld, stop error) error {
-	what := history.Counted(held.tasks, "task", "tasks")
-	if len(held.lists) > 0 {
-		what = hashNames(slices.Sorted(slices.Values(held.lists))).String()
+	what := history.Counted(held.Tasks, "task", "tasks")
+	if len(held.Lists) > 0 {
+		what = hashNames(slices.Sorted(slices.Values(held.Lists))).String()
 	}
 	left := msgMakePrivateListsLeft.With(mk.to, mk.space.Title, what)
 	if re, ok := refusal.RefusalOf(stop); ok {

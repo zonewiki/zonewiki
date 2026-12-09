@@ -42,7 +42,7 @@ func (wk *Wiki) WikiChanges(user Asker, of ChangesOf, limit int) ([]LogEntry, er
 
 // changesSeen: WikiChanges, of the reader of past.
 func (wk *Wiki) changesSeen(past *PastSeer, of ChangesOf, limit int) ([]LogEntry, error) {
-	user := past.user
+	user := past.Seer
 	shown := wk.changesShown(past, of)
 	see, keep := shown, changesKept(past, of, shown)
 	var paths []string
@@ -209,7 +209,7 @@ func (wk *Wiki) commitSaid(user Asker, sha, msg string, m *CommitMark, split his
 // all: unknown, as no commit a door lists changed none. A wiki without
 // users: none hidden, all told as written.
 func (ps *PastSeer) split(sha string, changes []FileChange, known map[string]bool) history.CommitSplit {
-	if ps.ac.Settings().Users == nil {
+	if ps.Ac.Settings().Users == nil {
 		return history.CommitSplit{}
 	}
 	s := history.CommitSplit{Unknown: len(changes) == 0}
@@ -332,7 +332,7 @@ func (wk *Wiki) PageLog(user Asker, path string) ([]GitEntry, error) {
 
 // pageLogSeen: PageLog, of the reader of past.
 func (wk *Wiki) pageLogSeen(past *PastSeer, path string) ([]GitEntry, error) {
-	user := past.user
+	user := past.Seer
 	log, err := wk.GitLog(path, 0)
 	if err != nil {
 		return nil, err

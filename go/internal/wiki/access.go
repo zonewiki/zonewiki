@@ -664,31 +664,31 @@ func (ac *Access) CanSeeInHistoryAt(user Asker, rel, sha string) bool {
 // (under: those it was asked under; others put in effect, as they are
 // once a request is held up past DrainWait, are asked anew).
 type PastSeer struct {
-	ac    *Access
-	user  Asker
+	Ac    *Access
+	Seer  Asker
 	under *Settings
 	finds map[Place]bool
 }
 
 // PastSeer: a PastSeer of user's.
 func (ac *Access) PastSeer(user Asker) *PastSeer {
-	return &PastSeer{ac: ac, user: user, finds: map[Place]bool{}}
+	return &PastSeer{Ac: ac, Seer: user, finds: map[Place]bool{}}
 }
 
 // At: CanSeeInHistoryAt(user, rel, sha).
 func (ps *PastSeer) At(rel, sha string) bool {
-	return ps.ac.seesPathIn(ps.user, rel, ps.ac.HistoryPlaceOf(rel), true, sha, ps.placeFinds)
+	return ps.Ac.seesPathIn(ps.Seer, rel, ps.Ac.HistoryPlaceOf(rel), true, sha, ps.placeFinds)
 }
 
 // placeFinds: p.Finds of the reader, asked once for the settings in
 // effect (without its map: every time, as CanSeeInHistoryAt asks it).
 func (ps *PastSeer) placeFinds(p Place) bool {
-	if s := ps.ac.Settings(); ps.finds != nil && s != ps.under {
+	if s := ps.Ac.Settings(); ps.finds != nil && s != ps.under {
 		ps.under, ps.finds = s, map[Place]bool{}
 	}
 	finds, asked := ps.finds[p]
 	if !asked {
-		finds = ps.ac.Finds(p, ps.user)
+		finds = ps.Ac.Finds(p, ps.Seer)
 		if ps.finds != nil {
 			ps.finds[p] = finds
 		}

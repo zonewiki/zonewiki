@@ -617,7 +617,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 	pages = slices.Compact(pages)
 	for name, a := range map[string]Asker{"alice": AsUser("alice"), "bob": AsUser("bob"), "carol": AsUser("carol"), "vera": AsUser("vera"),
 		"dan": AsUser("dan"), "a visitor": AsUser(store.Visitor), "alice's connection": {Name: "alice", OnlySpaces: true, Spaces: []string{"dev", "ops"}}} {
-		past, each := wk.PastSeer(a), &PastSeer{ac: wk.Access, user: a}
+		past, each := wk.PastSeer(a), &PastSeer{Ac: wk.Access, Seer: a}
 		seen := 0
 		for _, sha := range shas {
 			for _, c := range changes[sha] {

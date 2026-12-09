@@ -81,7 +81,7 @@ type MemberNames struct {
 // (docs/spec/users.md, Making and managing a space): every user the task
 // app's @ offers them (AssignableUsers), and the groups they are in; an
 // admin every user and group an entry may name, as the admin page shows
-// them (memberChoicesOf, membership.go). A user or group not offered is
+// them (MemberChoicesOf, membership.go). A user or group not offered is
 // typed by hand. Nothing in sharing mode, to who may not make a space
 // (MayMakeSpace: a viewer, a visitor, a wiki without users), or where the
 // settings can't be had.
@@ -90,7 +90,7 @@ func (wk *Wiki) MemberChoices(rq *Req) MemberNames {
 	if rq.Sharing || s == nil || s.Users == nil || !wk.MayMakeSpace(rq.User) {
 		return MemberNames{}
 	}
-	users, groups, all := memberChoicesOf(rq.User, s)
+	users, groups, all := MemberChoicesOf(rq.User, s)
 	if all {
 		users = entryUsers(s)
 	}

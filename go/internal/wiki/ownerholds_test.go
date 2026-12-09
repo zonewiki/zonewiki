@@ -40,7 +40,7 @@ func TestOwnerHoldsReadsTheFilesStrictly(t *testing.T) {
 	}
 	putTestFile(t, wk, "spaces/garden/_tasks/lists/x/tasks.json", oneTaskJSON)
 	held, err := wk.OwnerHolds(garden)
-	if err != nil || !slices.Equal(held.lists, []string{"x"}) || held.tasks != 1 {
+	if err != nil || !slices.Equal(held.Lists, []string{"x"}) || held.Tasks != 1 {
 		t.Errorf("a list folder with no entry: %+v, %v", held, err)
 	}
 	putTestFile(t, wk, "spaces/garden/_tasks/lists.json", "{not json")

@@ -1,7 +1,7 @@
 // The access layer's type, Access: what the wiki keeps to answer who may
 // see and write what (the task store, the connections, the guides'
 // readings, the unsaved task files' records, the spaces' lists), made by
-// newAccess on the wiki's Store. Its methods are in the access files.
+// NewAccess on the wiki's Store. Its methods are in the access files.
 
 package wiki
 
@@ -122,13 +122,13 @@ type Access struct {
 	spaceLists atomic.Pointer[tasksyntax.SpaceListBook]
 }
 
-// newAccess: the access layer on st, its task store handed the task
+// NewAccess: the access layer on st, its task store handed the task
 // store's catch-up and carry (catchUpTasks, carryTaskFiles: the tasks' and
 // the pages', which package taskfiles calls under its write lock). It
 // panics on a nil one, which taskfiles would read as nothing to do.
-func newAccess(st *store.Store, catchUp func(paths []string), carry func(moved []taskfiles.Moved) []string) *Access {
+func NewAccess(st *store.Store, catchUp func(paths []string), carry func(moved []taskfiles.Moved) []string) *Access {
 	if catchUp == nil || carry == nil {
-		panic("newAccess: a task store hook is nil")
+		panic("NewAccess: a task store hook is nil")
 	}
 	ac := &Access{Store: st}
 	ac.AuthCodes.ByHash = map[string]AuthCode{}
@@ -137,7 +137,7 @@ func newAccess(st *store.Store, catchUp func(paths []string), carry func(moved [
 }
 
 // newTaskStore: a wiki's task store (Access.TaskFiles), handed what it needs
-// of Zonewiki: catchUp and carry from above (newAccess).
+// of Zonewiki: catchUp and carry from above (NewAccess).
 func (ac *Access) newTaskStore(catchUp func(paths []string), carry func(moved []taskfiles.Moved) []string) *taskfiles.Store {
 	return &taskfiles.Store{
 		Root:        func() string { return ac.Cfg.Data },

@@ -77,7 +77,7 @@ func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
 	return ac.Own(Place{Kind: place.OfUser, Name: ac.UnsavedBy(id)}, user)
 }
 
-// everyReaderAsk: who to ask as for what every reader of what is kept at
+// EveryReaderAsk: who to ask as for what every reader of what is kept at
 // p sees, for what is made once for all of them (the tasks a page's text
 // names, in the search index; tasksEveryReaderSees): in a personal place
 // as its user given no space but that one (a connection of theirs may lack
@@ -86,7 +86,7 @@ func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
 // reader of p is in it (Within): what the main space shares; anywhere else
 // neither (as without a name, main false), as a connection given that space
 // alone may lack the main space and every other. The asker stays here.
-func (ac *Access) everyReaderAsk(p Place) (as Asker, main bool) {
+func (ac *Access) EveryReaderAsk(p Place) (as Asker, main bool) {
 	if p.Kind == place.OfUser {
 		return AsUser(p.User()).WithSpaces(nil), false
 	}
@@ -342,12 +342,12 @@ func (ac *Access) SpacesFor(user Asker) []string {
 	return out
 }
 
-// memberChoicesOf: the asker's part of MemberChoices (spaceentries.go),
+// MemberChoicesOf: the asker's part of MemberChoices (spaceentries.go),
 // asked of the settings s: for an admin no users (MemberChoices offers
 // every user an entry may name), every group, and all; for another user
 // the users a task can be assigned to (AssignableUsers) and the groups
 // they are in. Who may make a space is MemberChoices' to ask first.
-func memberChoicesOf(user Asker, s *Settings) (users, groups []string, all bool) {
+func MemberChoicesOf(user Asker, s *Settings) (users, groups []string, all bool) {
 	if s.IsAdmin(user.Name) {
 		return nil, KnownGroups(s), true
 	}

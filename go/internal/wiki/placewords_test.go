@@ -262,7 +262,7 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 
 // The three answers of what every reader of a place sees of the tasks a
 // page there names (tasksEveryReaderSees), pinned case by case as they were
-// before access kept only who asks (everyReaderAsk) and the tasks the rest:
+// before access kept only who asks (EveryReaderAsk) and the tasks the rest:
 // a personal place its user's own private tasks, asked as that user given no
 // space (not the shared task, not their group's list's); the main space and
 // the guide the shared task alone, while every reader there is in the main

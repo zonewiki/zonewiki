@@ -22,16 +22,16 @@ import (
 // in its registry nor in lists/ (a list's move cut off between the
 // registries).
 type OwnerHeld struct {
-	lists              []string
-	tasks, open, loose int
+	Lists              []string
+	Tasks, Open, Loose int
 }
 
 // Any: whether it holds a list or a task.
-func (h OwnerHeld) Any() bool { return len(h.lists) > 0 || h.tasks > 0 }
+func (h OwnerHeld) Any() bool { return len(h.Lists) > 0 || h.Tasks > 0 }
 
 // OneLoose: whether it holds one task in no list and nothing else, which
 // listsSaid says as a singular subject ("Its 1 task in no list (…) closes").
-func (h OwnerHeld) OneLoose() bool { return len(h.lists) == 0 && h.loose == 1 }
+func (h OwnerHeld) OneLoose() bool { return len(h.Lists) == 0 && h.Loose == 1 }
 
 // UnreadableTasks: a file or folder of task files, relative to the data
 // folder, that can't be read or isn't what Zonewiki writes there, so what
@@ -69,21 +69,21 @@ func (ac *Access) OwnerHolds(owner Owner) (OwnerHeld, error) {
 	}
 	var held OwnerHeld
 	for _, l := range reg.Lists {
-		held.lists = append(held.lists, l.Name)
+		held.Lists = append(held.Lists, l.Name)
 	}
 	for _, name := range folders {
 		if reg.Find(name) == nil {
-			held.lists = append(held.lists, name)
+			held.Lists = append(held.Lists, name)
 		}
 	}
 	open, closed, err := store.OwnerTasksStrict(owner)
 	if err != nil {
 		return OwnerHeld{}, UnreadableTasks(rel + "/")
 	}
-	held.tasks, held.open = len(open)+len(closed), len(open)
+	held.Tasks, held.Open = len(open)+len(closed), len(open)
 	for _, t := range slices.Concat(open, closed) {
-		if !slices.Contains(held.lists, t.List) {
-			held.loose++
+		if !slices.Contains(held.Lists, t.List) {
+			held.Loose++
 		}
 	}
 	return held, nil

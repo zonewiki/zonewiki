@@ -85,7 +85,7 @@ import (
 //     wiki still had running has ended.
 //   - A field's zero value is ready to use where that can be; what has to
 //     be made (a map, the task store) is made in NewWiki, access's in
-//     newAccess, and the store's (the drafts map, a sync.Cond on a lock)
+//     NewAccess, and the store's (the drafts map, a sync.Cond on a lock)
 //     in store.New.
 type Wiki struct {
 	// Store: the wiki's store (package store): its commits, settings, config,
@@ -384,7 +384,7 @@ func NewWiki() *Wiki {
 		WriteIndexFiles:  true,
 	}
 	wk.Store = store.New(wk.committed, wk.settingsTaken)
-	wk.Access = newAccess(wk.Store, wk.catchUpTasks, wk.carryTaskFiles)
+	wk.Access = NewAccess(wk.Store, wk.catchUpTasks, wk.carryTaskFiles)
 	wk.UploadTickets.ByHash = map[string]UploadTicket{}
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)

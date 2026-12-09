@@ -12,8 +12,9 @@ import (
 
 // accessExports: the names of the access layer (wikiLayerOf "access") that
 // the wiki's layers above it use, exported for them in step 4.3-M0 while
-// still in package wiki: "Type.Member" for a method of the wiki's type
-// (Access, OwnerHeld, PastSeer), else a name declared at the package's top.
+// still in package wiki: "Type.Member" for a method or field of the
+// wiki's type (Access, OwnerHeld, PastSeer), else a name declared at the
+// package's top.
 // They are access's inner questions and steps (SettingsUnder, SeesIn,
 // RemovePlaceFolder, TakeSpaces …), which the wiki's own operations wrap:
 // the web, the tools and main ask the operations, never these, or they
@@ -26,27 +27,28 @@ import (
 var accessExports = []string{
 	"Access.AddressedPlace", "Access.AppendSpaceLog", "Access.CapRefused", "Access.CarriedWith",
 	"Access.ChangeSpaceFile", "Access.ClosedTaskFilesPast", "Access.DropUnsaved", "Access.EditHeldSpaceFile",
-	"Access.EndGoneUsersGrants", "Access.EveryPrivateSpace", "Access.FolderHasHistory", "Access.FolderHolds",
-	"Access.FolderLabel", "Access.FolderLies", "Access.FolderMoveRefused", "Access.ForgetGuideReadings",
-	"Access.GuidePullRefused", "Access.GuidePullsRefused", "Access.GuideRefused", "Access.HasPrivate",
-	"Access.HideCommitNames", "Access.InFormerFolders", "Access.IsGroupHome", "Access.IsPrivateHome",
-	"Access.KeptFolder", "Access.KeptNowhere", "Access.ListPeople", "Access.ListsOwnerAt", "Access.LockSpaceFile",
-	"Access.LogFinds", "Access.Losers", "Access.MadeSpacesOnDisk", "Access.MainSpaceFileThere", "Access.MayRestore",
-	"Access.MayWriteTaskFiles", "Access.Members", "Access.MixedPast", "Access.MovePullsRefused", "Access.OfferedTitle",
-	"Access.OwnerHolds", "Access.OwnersWritten", "Access.PastSeer", "Access.PinOwners", "Access.PlacePeople",
-	"Access.ReachesLess", "Access.ReadersAmong", "Access.RegroupGrants", "Access.RemovePlaceFolder",
-	"Access.RemovePrivateSpaceFile", "Access.RoleChanges", "Access.SeenAtUpgrade", "Access.SeenBeforeUpgrade",
-	"Access.SeenFiles", "Access.SeenFolders", "Access.SeersAmong", "Access.SeesFile", "Access.SeesIn",
-	"Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff", "Access.SpaceWords",
-	"Access.TakeSpaces", "Access.TakeSpacesNow", "Access.TaskFilesFolders", "Access.TaskFolderAnywhere",
-	"Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth", "Access.UnmakeSpace", "Access.UnsavedBy",
-	"Access.UnseenAtTop", "Access.UploadsKept", "Access.WalkPages", "Access.WikiGuidePulls", "Access.WikiRoot",
-	"Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken", "Access.WritesIn", "Access.WriteSpaceFile",
-	"OwnerHeld.Any", "OwnerHeld.OneLoose", "PastSeer.At", "AccountGone", "Deref", "EntryWords", "ErrReadOnly",
-	"FolderUser", "GroupSpaceEntries", "HoldsFolders", "HomeText", "ListWords", "MemberWords", "Missing", "NamesAnd",
-	"NamesOr", "OwnerHeld", "PastSeer", "PlaceIcon", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText",
-	"SpacePlace", "SpacesFolderKey", "SpaceTopByName", "StrictRegistry", "TaskFilesPast", "UnreadableTasks",
-	"UploadedBy", "UsersNamed",
+	"Access.EndGoneUsersGrants", "Access.EveryPrivateSpace", "Access.EveryReaderAsk", "Access.FolderHasHistory",
+	"Access.FolderHolds", "Access.FolderLabel", "Access.FolderLies", "Access.FolderMoveRefused",
+	"Access.ForgetGuideReadings", "Access.GuidePullRefused", "Access.GuidePullsRefused", "Access.GuideRefused",
+	"Access.HasPrivate", "Access.HideCommitNames", "Access.InFormerFolders", "Access.IsGroupHome",
+	"Access.IsPrivateHome", "Access.KeptFolder", "Access.KeptNowhere", "Access.ListPeople", "Access.ListsOwnerAt",
+	"Access.LockSpaceFile", "Access.LogFinds", "Access.Losers", "Access.MadeSpacesOnDisk", "Access.MainSpaceFileThere",
+	"Access.MayRestore", "Access.MayWriteTaskFiles", "Access.Members", "Access.MixedPast", "Access.MovePullsRefused",
+	"Access.OfferedTitle", "Access.OwnerHolds", "Access.OwnersWritten", "Access.PastSeer", "Access.PinOwners",
+	"Access.PlacePeople", "Access.ReachesLess", "Access.ReadersAmong", "Access.RegroupGrants",
+	"Access.RemovePlaceFolder", "Access.RemovePrivateSpaceFile", "Access.RoleChanges", "Access.SeenAtUpgrade",
+	"Access.SeenBeforeUpgrade", "Access.SeenFiles", "Access.SeenFolders", "Access.SeersAmong", "Access.SeesFile",
+	"Access.SeesIn", "Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff",
+	"Access.SpaceWords", "Access.TakeSpaces", "Access.TakeSpacesNow", "Access.TaskFilesFolders",
+	"Access.TaskFolderAnywhere", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth",
+	"Access.UnmakeSpace", "Access.UnsavedBy", "Access.UnseenAtTop", "Access.UploadsKept", "Access.WalkPages",
+	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
+	"Access.WritesIn", "Access.WriteSpaceFile", "OwnerHeld.Any", "OwnerHeld.Lists", "OwnerHeld.Loose",
+	"OwnerHeld.OneLoose", "OwnerHeld.Open", "OwnerHeld.Tasks", "PastSeer.Ac", "PastSeer.At", "PastSeer.Seer",
+	"AccountGone", "Deref", "EntryWords", "ErrReadOnly", "FolderUser", "GroupSpaceEntries", "HoldsFolders", "HomeText",
+	"ListWords", "MemberChoicesOf", "MemberWords", "Missing", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",
+	"PastSeer", "PlaceIcon", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText", "SpacePlace", "SpacesFolderKey",
+	"SpaceTopByName", "StrictRegistry", "TaskFilesPast", "UnreadableTasks", "UploadedBy", "UsersNamed",
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki
