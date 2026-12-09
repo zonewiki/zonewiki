@@ -320,3 +320,25 @@ func TestUncommittedDiffSaysWhenStatusFails(t *testing.T) {
 		t.Errorf("status failed: %q, no error", d)
 	}
 }
+
+// A page's diff in a wiki with git but no .git gives git no attribute
+// source (ownEnv), which git refuses without a repository.
+func TestOwnDiffWithoutARepositorySetsNoAttrSource(t *testing.T) {
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	st := testStore(t, nil)
+	st.Cfg.GitEnabled = true
+	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "env")
+	script := "#!/bin/sh\necho \"${GIT_ATTR_SOURCE-none}\" >> '" + log + "'\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	st.ownDiff("", "diff", "--no-index", "--no-textconv", "--no-ext-diff", "--", "/dev/null", "/dev/null")
+	data, _ := os.ReadFile(log)
+	if lines := strings.Fields(string(data)); len(lines) == 0 || lines[len(lines)-1] != "none" {
+		t.Errorf("git's attribute sources: %q", lines)
+	}
+}
