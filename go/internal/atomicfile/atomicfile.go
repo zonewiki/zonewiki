@@ -61,6 +61,36 @@ func WriteFromSynced(path string, r io.Reader, mode os.FileMode) error {
 	return writeFrom(path, r, mode, syncFile)
 }
 
+// CreateFrom: a new file at path with r's bytes (0o666 less the umask),
+// never written over one that is there: the bytes go to a temp file beside
+// it (TempGlob), synced to disk when synced, which is then linked under
+// path; a name already there is an error (os.ErrExist), as an O_EXCL
+// create's. The temp file is taken away either way, so a copy cut off (a
+// kill, a crash of the host, a full disk) leaves nothing under path, at
+// most a temp file (TempsIn). Returns how many bytes it wrote. Its folder
+// isn't synced: a write's Land syncs it.
+func CreateFrom(path string, r io.Reader, synced bool) (int64, error) {
+	tmp, err := createTemp(path, 0o666)
+	if err != nil {
+		return 0, err
+	}
+	defer os.Remove(tmp.Name())
+	n, err := io.Copy(tmp, r)
+	if err == nil && synced {
+		err = SyncFile(tmp)
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Link(tmp.Name(), path)
+	}
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
 // syncs: what of a write writeFrom syncs to disk.
 type syncs int
 
@@ -152,7 +182,7 @@ func syncDir(dir string) {
 }
 
 // SyncFile: a file's or folder's bytes to disk (WriteDurable's two syncs,
-// WriteSynced's one, SyncDirs' and an O_EXCL write's own: copyNewFile),
+// WriteSynced's one, SyncDirs' and CreateFrom's),
 // with nil every file's (SyncAll); a test swaps it to see them, in a test
 // that doesn't run in parallel (t.Parallel), never in Zonewiki's own code.
 var SyncFile = func(f *os.File) error {

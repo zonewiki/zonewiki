@@ -10,7 +10,6 @@ package content
 
 import (
 	"errors"
-	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -472,29 +471,15 @@ func makeFolders(dir string) ([]string, error) {
 }
 
 // copyUpload copies the file src to dest, a file that isn't there yet,
-// streamed, its bytes on disk before it is closed when synced; one that
-// fails is taken away again.
+// streamed, whole before dest is named, its bytes on disk first when
+// synced (atomicfile.CreateFrom); one that fails leaves no file.
 func copyUpload(src, dest string, synced bool) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
-	if err != nil {
-		return err
-	}
-	if _, err = io.Copy(out, in); err == nil && synced {
-		err = atomicfile.SyncFile(out)
-	}
-	if err == nil {
-		err = out.Close()
-	} else {
-		_ = out.Close()
-	}
-	if err != nil {
-		_ = os.Remove(dest) // what was written of it
-	}
+	_, err = atomicfile.CreateFrom(dest, in, synced)
 	return err
 }
 

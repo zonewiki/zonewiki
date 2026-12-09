@@ -185,3 +185,50 @@ func TestWriteSyncedSyncsTheFileOnly(t *testing.T) {
 		t.Errorf("the file says %q", b)
 	}
 }
+
+// createFromCut: a reader that fails after its first bytes (a full disk).
+type createFromCut struct{ sent bool }
+
+func (c *createFromCut) Read(p []byte) (int, error) {
+	if c.sent {
+		return 0, errors.New("cut off")
+	}
+	c.sent = true
+	return copy(p, "part"), nil
+}
+
+// CreateFrom names its file only once it is whole: synced, the name isn't
+// there when its bytes are synced, unsynced nothing is; a copy cut off
+// leaves no file under the name, and a name that is there refuses, its
+// bytes kept. No temp file is left by any.
+func TestCreateFromNamesOnlyAWholeFile(t *testing.T) {
+	top := t.TempDir()
+	p, q := filepath.Join(top, "a.bin"), filepath.Join(top, "b.bin")
+	namedAtSync := false
+	seen := syncDirsSeen(t, top, func(string) error {
+		_, err := os.Lstat(q)
+		namedAtSync = namedAtSync || err == nil
+		return nil
+	})
+	if n, err := CreateFrom(p, &createFromCut{}, true); err == nil || n != 0 || len(*seen) != 0 {
+		t.Errorf("cut off: %d, %v, synced %q", n, err, *seen)
+	}
+	if _, err := os.Lstat(p); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a cut-off copy left its name: %v", err)
+	}
+	if n, err := CreateFrom(p, strings.NewReader("whole"), false); err != nil || n != 5 || len(*seen) != 0 {
+		t.Errorf("unsynced: %d, %v, synced %q", n, err, *seen)
+	}
+	if n, err := CreateFrom(q, strings.NewReader("bee"), true); err != nil || n != 3 || len(*seen) != 1 || namedAtSync {
+		t.Errorf("synced: %d, %v, synced %q, named at its sync %v", n, err, *seen, namedAtSync)
+	}
+	if _, err := CreateFrom(p, strings.NewReader("other"), true); !errors.Is(err, os.ErrExist) {
+		t.Errorf("a name there: %v", err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "whole" {
+		t.Errorf("the file there now says %q", b)
+	}
+	if temps, err := TempsIn(top); err != nil || len(temps) != 0 {
+		t.Errorf("temp files left: %q, %v", temps, err)
+	}
+}

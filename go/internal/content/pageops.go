@@ -12,7 +12,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -1396,9 +1395,9 @@ func WithLineAdded(text, line string) string {
 }
 
 // copyNewFile copies the file name of src to dest, which must not be
-// there (an upload is never overwritten), its bytes on disk before it is
-// closed when synced; returns how many bytes. A copy that fails leaves no
-// file.
+// there (an upload is never overwritten), whole before dest is named, its
+// bytes on disk first when synced (atomicfile.CreateFrom); returns how
+// many bytes. A copy that fails leaves no file.
 func copyNewFile(src fs.FS, name, dest string, synced bool) (int64, error) {
 	in, err := src.Open(name)
 	if err != nil {
@@ -1408,22 +1407,7 @@ func copyNewFile(src fs.FS, name, dest string, synced bool) (int64, error) {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o777); err != nil {
 		return 0, err
 	}
-	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
-	if err != nil {
-		return 0, err
-	}
-	n, err := io.Copy(out, in)
-	if err == nil && synced {
-		err = atomicfile.SyncFile(out)
-	}
-	if cerr := out.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		_ = os.Remove(dest)
-		return 0, err
-	}
-	return n, nil
+	return atomicfile.CreateFrom(dest, in, synced)
 }
 
 // UndoMost: how many changes one undo takes.

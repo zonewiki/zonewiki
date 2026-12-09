@@ -377,3 +377,40 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 		}
 	}
 }
+
+// An md import's files and a move's copies are made whole before their
+// name is there: when a file's bytes are synced in an uploads folder, the
+// name it is written for (the file's own, or the one its temp file is for)
+// isn't there yet, so a crash of the host leaves no cut-off file under it.
+func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
+	var named []string
+	at := func(path string) {
+		name := filepath.Base(path)
+		if ok, _ := filepath.Match(atomicfile.TempGlob, name); ok {
+			name = name[1:strings.LastIndex(name, ".tmp-")]
+		}
+		if st, err := os.Stat(path); err == nil && !st.IsDir() && filepath.Base(filepath.Dir(path)) == "_assets" && pagefiles.Exists(filepath.Join(filepath.Dir(path), name)) {
+			named = append(named, path)
+		}
+	}
+	wk := importOpWiki(t)
+	wk.Cfg.Sync = true
+	selectiveSyncs(t, at)
+	if _, err := wk.ImportOp(access.AsUser("alice"), "my-vault", vaultPlan("my-vault"), vaultFiles, "My Vault", ""); err != nil {
+		t.Fatal(err)
+	}
+	mw := moveWiki(t)
+	mw.Cfg.Sync = true
+	putFile(t, mw, "_assets/a.png", []byte("a"))
+	putFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	plan, err := mw.PlanUploads(map[string]string{"x": "spaces/dev/x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := content.ShareUploads(plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(named) != 0 {
+		t.Errorf("named before their bytes were synced: %q", named)
+	}
+}
