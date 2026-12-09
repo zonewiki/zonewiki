@@ -20,6 +20,9 @@ extensions:
       - ["zonewiki/internal/access", "Access", False, "SafePath", "", "", "ReturnValue", "path-injection", "manual"]
       # An upload's file from its name: one plain part, nothing on the way a link.
       - ["zonewiki/internal/content", "Content", False, "UploadPath", "", "", "ReturnValue[0]", "path-injection", "manual"]
+      # The same, called on the wiki (web's sv.wk.UploadPath): CodeQL matches a
+      # row on the type it names, not on one that embeds it (Wiki embeds *Content).
+      - ["zonewiki/internal/wiki", "Wiki", False, "UploadPath", "", "", "ReturnValue[0]", "path-injection", "manual"]
       # An upload's name: its last part, "" for one that is no plain file name.
       - ["zonewiki/internal/pagefiles", "", False, "UploadName", "", "", "ReturnValue", "path-injection", "manual"]
       # Whose place a path is: its name is a user's of the settings, or a group's as GroupNameRE has it.

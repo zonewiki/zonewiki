@@ -84,14 +84,25 @@ def test_codeql_is_told_of_checks_that_exist():
     for package, typ, func, kind in rows:
         assert kind in ("path-injection", "html-injection", "url-redirection"), func
         assert package == "zonewiki" or package.startswith("zonewiki/internal/"), package
-        folder = REPO / "go" / package.removeprefix("zonewiki").lstrip("/")
-        source = "".join(p.read_text(encoding="utf-8") for p in sorted(folder.glob("*.go")) if not p.name.endswith("_test.go"))
-        decl = rf"^func \(\w+ \*?{typ}\) {func}\(" if typ else rf"^func {func}\("
-        assert re.search(decl, source, re.M), f"{package}: no {typ + '.' if typ else ''}{func}"
+        assert go_declares(package, typ, func), f"{package}: no {typ + '.' if typ else ''}{func}"
     workflow = (REPO / ".github" / "workflows" / "codeql.yml").read_text(encoding="utf-8")
     assert "config-file: ./.github/codeql/codeql-config.yml" in workflow
     config = (REPO / ".github" / "codeql" / "codeql-config.yml").read_text(encoding="utf-8")
     assert "\npaths-ignore:\n  - tests\n" in config
+
+
+def go_declares(package: str, typ: str, func: str) -> bool:
+    """The Go package declares the function, or the method on the type, or
+    the type embeds one of the package's types (*content.Content) that has
+    it, as Wiki has Content's UploadPath."""
+    folder = REPO / "go" / package.removeprefix("zonewiki").lstrip("/")
+    source = "".join(p.read_text(encoding="utf-8") for p in sorted(folder.glob("*.go")) if not p.name.endswith("_test.go"))
+    decl = rf"^func \(\w+ \*?{typ}\) {func}\(" if typ else rf"^func {func}\("
+    if re.search(decl, source, re.M):
+        return True
+    struct = re.search(rf"^type {typ} struct {{\n(.*?)^}}", source, re.M | re.S) if typ else None
+    return bool(struct) and any(go_declares(f"zonewiki/internal/{pkg}", inner, func)
+                                for pkg, inner in re.findall(r"^\t\*?(\w+)\.(\w+)$", struct.group(1), re.M))
 
 
 def model_data_lines(models: str) -> list[str]:
