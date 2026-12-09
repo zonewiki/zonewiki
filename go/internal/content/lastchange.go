@@ -9,7 +9,6 @@
 package content
 
 import (
-	"fmt"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
@@ -108,16 +107,13 @@ func (cn *Content) LastCommitsNow(rq *Req) bool {
 	lc.RLock()
 	done, deadline := lc.done, lc.deadline
 	lc.RUnlock()
-	if done == nil || !history.WaitUntil(done, deadline) {
+	if !cn.scanGave(done, deadline) {
 		return false
 	}
 	stamp, stamped := history.ReflogStamp(cn.Cfg.Data)
 	lc.RLock()
-	head, moved, broken := lc.head, !stamped || stamp != lc.stamp, lc.broken
+	head, moved := lc.head, !stamped || stamp != lc.stamp
 	lc.RUnlock()
-	if broken {
-		return false
-	}
 	if !moved {
 		return true
 	}
@@ -137,7 +133,7 @@ func (cn *Content) LastCommitsNow(rq *Req) bool {
 		}
 		done, deadline = lc.done, lc.deadline
 		lc.Unlock()
-		return history.WaitUntil(done, deadline)
+		return cn.scanGave(done, deadline)
 	}
 	lc.Lock()
 	if lc.Wiki == cn.Cfg.Data {
@@ -145,6 +141,19 @@ func (cn *Content) LastCommitsNow(rq *Req) bool {
 	}
 	lc.Unlock()
 	return true
+}
+
+// scanGave: whether the scan that closes done (nil: none started) ended
+// by its deadline with the pages' last commits: not broken, and not one
+// that couldn't read the head (which leaves them not known yet).
+func (cn *Content) scanGave(done chan struct{}, deadline time.Time) bool {
+	if done == nil || !history.WaitUntil(done, deadline) {
+		return false
+	}
+	lc := &cn.LastCommits
+	lc.RLock()
+	defer lc.RUnlock()
+	return lc.done == done && !lc.broken
 }
 
 // startScan starts a scan of the history in the background, for these
@@ -170,6 +179,10 @@ func (cn *Content) startScan(pages []pagefiles.PageFile) {
 		if lc.gen != gen || lc.Wiki != wiki {
 			return // another wiki's (a test's), or another scan's
 		}
+		if err == nil && pages == nil {
+			lc.done = nil // the head not known: the next ask starts the scan again
+			return
+		}
 		if err != nil {
 			oplog.Logf("could not read who changed the pages last (%v): search results don't say until Zonewiki starts again", err)
 			lc.broken = true
@@ -183,12 +196,14 @@ func (cn *Content) startScan(pages []pagefiles.PageFile) {
 // history newest first, read until every one of them is seen (a page never
 // committed: to the history's start); and the commit it is as of. A page
 // whose last change in the history deleted it (a file on disk that git no
-// longer has) has none.
+// longer has) has none. No pages and no error where git couldn't say
+// which commit HEAD is at: not known yet (a git that timed out once is no
+// broken history).
 func (cn *Content) scanLastCommits(repo store.HistoryReader, want map[string]bool) (string, map[string]history.LastCommit, error) {
 	pages := map[string]history.LastCommit{}
 	head, ok := cn.headOf(repo)
 	if !ok {
-		return "", nil, fmt.Errorf("git couldn't say which commit HEAD is at")
+		return "", nil, nil
 	}
 	if head == "" || len(want) == 0 {
 		return head, pages, nil // no commit yet, or no page
