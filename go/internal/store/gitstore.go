@@ -7,10 +7,8 @@ package store
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -758,32 +756,18 @@ func (st *Store) MissingUsers() error {
 // for Zonewiki's log) as an error: nil where git gave it, and where it
 // failed for there being no history to give, a repository without a commit
 // yet (rev-list finds none) or without a repository at all (a .git that
-// can't be looked at is an error: noRepository).
+// can't be looked at is an error: history.HasGitDir).
 func (st *Store) LogError(r GitResult, what string) error {
 	if r.Code == 0 {
 		return nil
 	}
-	if none, err := st.noRepository(); none || err != nil {
+	if there, err := history.HasGitDir(st.Cfg.Data); !there || err != nil {
 		return err
 	}
 	if any := st.RunGit("rev-list", "-n1", "--all"); any.Code == 0 && strings.TrimSpace(any.Stdout) == "" {
 		return nil
 	}
 	return fmt.Errorf("git couldn't give the %s (exit %d): %s", what, r.Code, strings.TrimSpace(r.Stderr))
-}
-
-// noRepository: the wiki has no .git at all; an error where .git can't
-// be looked at (no permission, a link that leads nowhere it can follow):
-// no proof of no history.
-func (st *Store) noRepository() (bool, error) {
-	_, err := os.Stat(filepath.Join(st.Cfg.Data, ".git"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return true, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("the wiki's .git can't be looked at: %w", err)
-	}
-	return false, nil
 }
 
 // RenamedTo: which file commit sha renamed to make rel (git's rename

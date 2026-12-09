@@ -215,3 +215,22 @@ func TestHasCommitWhereGitFolderCantBeRead(t *testing.T) {
 		t.Error("LogError: no error")
 	}
 }
+
+// A .git that is a link to nothing (a volume gone while Zonewiki runs) is
+// no wiki without a repository either: HasCommit and LogError say git
+// couldn't answer.
+func TestHasCommitWhereGitFolderLinksToNothing(t *testing.T) {
+	t.Parallel()
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "a.md", "# A\n")
+	dotGit := filepath.Join(st.Cfg.Data, ".git")
+	if err := os.Rename(dotGit, dotGit+"-away"); err != nil || os.Symlink("gone", dotGit) != nil {
+		t.Fatal("the link")
+	}
+	if found, err := st.HasCommit(""); found || err == nil {
+		t.Errorf("HasCommit: %v %v", found, err)
+	}
+	if err := st.LogError(GitResult{Code: 128, Stderr: "fatal"}, "log"); err == nil {
+		t.Error("LogError: no error")
+	}
+}

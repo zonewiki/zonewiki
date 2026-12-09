@@ -447,3 +447,17 @@ func TestAKeptPastWithoutACommitInAHistoryWithOneIsMadeAgain(t *testing.T) {
 		t.Errorf("the past isn't made again: %s", raw)
 	}
 }
+
+// A .git that is a link to nothing is no wiki without a repository: the
+// main space's folder's past isn't kept as empty.
+func TestAGitFolderLinkingToNothingIsNoEmptyPast(t *testing.T) {
+	t.Parallel()
+	wk := oldLayoutWiki(t)
+	dotGit := filepath.Join(wk.Cfg.Data, ".git")
+	if err := os.Rename(dotGit, dotGit+"-away"); err != nil || os.Symlink("gone", dotGit) != nil {
+		t.Fatal("the link")
+	}
+	if commitsNoHistoryAsked(t, wk) {
+		t.Error("a .git linking to nothing is read as no repository")
+	}
+}

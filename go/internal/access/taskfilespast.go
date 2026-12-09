@@ -9,12 +9,11 @@ package access
 import (
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -241,10 +240,10 @@ func (ac *Access) mixedPastOfGit() (TaskFilesPast, error) {
 	if !ac.Cfg.GitEnabled {
 		return past, errNoGit
 	}
-	if _, err := os.Stat(filepath.Join(ac.Cfg.Data, ".git")); errors.Is(err, fs.ErrNotExist) {
-		return past, nil
-	} else if err != nil {
+	if there, err := history.HasGitDir(ac.Cfg.Data); err != nil {
 		return past, err // a .git that can't be looked at is no proof of none
+	} else if !there {
+		return past, nil
 	}
 	head, ok := ac.Head()
 	switch {

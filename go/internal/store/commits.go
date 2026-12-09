@@ -118,9 +118,9 @@ func (st *Store) HistoryFiles(upTo string, see func(sha string, files []string))
 // folders (in any case, each a folder's name, not a pattern; none:
 // anything). false with no error where there is no repository, or no
 // commit at all; an error (LogError) where git couldn't say, or .git
-// can't be looked at (noRepository): what that counts as is the caller's.
+// can't be looked at (history.HasGitDir): what that counts as is the caller's.
 func (st *Store) HasCommit(user string, folders ...string) (bool, error) {
-	if none, err := st.noRepository(); none || err != nil {
+	if there, err := history.HasGitDir(st.Cfg.Data); !there || err != nil {
 		return false, err
 	}
 	args := []string{"log", "-1", "--format=%H"}
