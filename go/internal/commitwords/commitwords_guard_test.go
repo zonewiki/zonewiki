@@ -194,8 +194,11 @@ func (c *subjectCheck) said(e ast.Expr) bool {
 // literalField: e reads the message field of a variable of a type
 // subjectLiterals names (w.Message of WritePagesOp's w PagesWrite), whose
 // literals are read where they are made: every declaration of the name in
-// the function is a parameter (or a closure's) of that type, and nothing
-// else binds it. A field of the same name on another type says nothing.
+// the function is a parameter (or a closure's) of that type (not a result,
+// not a parameter of a func type written elsewhere), and nothing else binds
+// or assigns it. Not seen: a value of the type made without a literal
+// (json.Unmarshal, a conversion from a look-alike struct), or a literal
+// at the package level (only function bodies are read). A field of the same name on another type says nothing.
 func (c *subjectCheck) literalField(e *ast.SelectorExpr) bool {
 	x, ok := e.X.(*ast.Ident)
 	if !ok {
@@ -203,6 +206,22 @@ func (c *subjectCheck) literalField(e *ast.SelectorExpr) bool {
 	}
 	typed, other := 0, false
 	named := func(id ast.Expr) bool { i, ok := id.(*ast.Ident); return ok && i.Name == x.Name }
+	params := map[*ast.Field]bool{} // the function's own parameters and its closures'
+	ast.Inspect(c.fn, func(n ast.Node) bool {
+		var ft *ast.FuncType
+		switch n := n.(type) {
+		case *ast.FuncDecl:
+			ft = n.Type
+		case *ast.FuncLit:
+			ft = n.Type
+		}
+		if ft != nil && ft.Params != nil {
+			for _, f := range ft.Params.List {
+				params[f] = true
+			}
+		}
+		return true
+	})
 	ast.Inspect(c.fn, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.Field:
@@ -211,14 +230,14 @@ func (c *subjectCheck) literalField(e *ast.SelectorExpr) bool {
 				if star, ok := t.(*ast.StarExpr); ok {
 					t = star.X
 				}
-				if subjectLiterals[typeName(t)] == e.Sel.Name {
+				if params[n] && subjectLiterals[typeName(t)] == e.Sel.Name {
 					typed++
 				} else {
 					other = true
 				}
 			}
 		case *ast.AssignStmt:
-			other = other || n.Tok == token.DEFINE && slices.ContainsFunc(n.Lhs, named)
+			other = other || slices.ContainsFunc(n.Lhs, named) // := binds it anew, = fills it from anything
 		case *ast.RangeStmt:
 			other = other || n.Tok == token.DEFINE && (named(n.Key) || named(n.Value))
 		case *ast.ValueSpec:
