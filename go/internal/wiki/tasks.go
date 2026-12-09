@@ -89,8 +89,7 @@ func (wk *Wiki) CreateTask(user access.Asker, data JSONObj, message string) (*ac
 		return t, err
 	}
 	wk.DropUnsaved(t.ID) // its files, if any were pasted before, are its readers' now
-	wk.TellAssigned(user.Name, nil, t)
-	wk.TellMentioned(user.Name, t, named)
+	wk.TaskWritten(TaskWrite{By: user.Name, Task: t, Named: named})
 	return t, nil
 }
 
@@ -577,6 +576,20 @@ func (wk *Wiki) SentBack(user access.Asker, t *access.Task, data JSONObj) {
 // write made is not in it.
 type AssignedBefore map[string]string
 
+// TaskWrite: what a task write that went through tells the layer above it
+// (Wiki.TaskWritten): By wrote Task (as written); Before, who had it
+// before, by id (nil for a new task); Named, who its text names
+// (logMentions); and, when Commented, the comment's text as the file
+// holds it (tasklogic.CommentText).
+type TaskWrite struct {
+	By        string
+	Task      *access.Task
+	Before    AssignedBefore
+	Named     []string
+	Comment   string
+	Commented bool
+}
+
 // updateTaskLocked: UpdateTask under the task files' lock, which the caller
 // holds: what is asked is read (the status, the position), the task found,
 // a look at it noted or taken back (applySeen), its fields changed, its
@@ -641,8 +654,7 @@ func (wk *Wiki) updateTaskLocked(user access.Asker, id string, data JSONObj, suf
 	if err := wk.TaskFiles.WriteBothLocked(user, active, closed, msg+suffix); err != nil {
 		return t, err
 	}
-	wk.TellAssigned(user.Name, before, t)
-	wk.TellMentioned(user.Name, t, named)
+	wk.TaskWritten(TaskWrite{By: user.Name, Task: t, Before: before, Named: named})
 	return t, nil
 }
 
@@ -766,7 +778,7 @@ func (wk *Wiki) AddComment(user access.Asker, id string, text string, message st
 	if err := wk.TaskFiles.WriteBothLocked(user, active, closed, message); err != nil {
 		return t, err
 	}
-	wk.tellComment(user.Name, t, s, named)
+	wk.TaskWritten(TaskWrite{By: user.Name, Task: t, Named: named, Comment: s, Commented: true})
 	return t, nil
 }
 

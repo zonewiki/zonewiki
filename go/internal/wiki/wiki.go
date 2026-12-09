@@ -104,6 +104,11 @@ type Wiki struct {
 	// before it searches); the index has its own locks.
 	Semantic *semantic.Index
 
+	// TaskWritten: told of every task write that went through (CreateTask,
+	// updateTaskLocked, AddComment), after its commit, under TaskFiles'
+	// lock still; news's taskWritten, set by NewWiki, never nil.
+	TaskWritten func(TaskWrite)
+
 	// Page writes: the locks, and what waits for a write.
 
 	// PagesMu: one write to pages at a time, from the reads it decides on
@@ -392,6 +397,7 @@ func NewWiki() *Wiki {
 	}
 	wk.Store = store.New(wk.committed, wk.settingsTaken)
 	wk.Access = access.NewAccess(wk.Store, wk.catchUpTasks, wk.carryTaskFiles)
+	wk.TaskWritten = wk.taskWritten
 	wk.UploadTickets.ByHash = map[string]UploadTicket{}
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)

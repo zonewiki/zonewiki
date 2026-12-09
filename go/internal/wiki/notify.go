@@ -1,10 +1,10 @@
 // Telling a user that a task was given to them (Assigning tasks in
 // docs/spec/users.md): a mail, at once, when someone else assigns them a
 // task. The task writes call TellAssigned after a write went through
-// (CreateTask, updateTaskLocked, apiBatchUpdate), with who had each task
-// before. No mail without an SMTP server (mail.go), to a user without an
-// address, or to one who didn't turn that mail on (mails; Settings,
-// Notifications). In the app such a task is marked on its card and
+// (CreateTask and updateTaskLocked through Wiki.TaskWritten,
+// apiBatchUpdate itself), with who had each task before. No mail without
+// an SMTP server (mail.go), to a user without an address, or to one who
+// didn't turn that mail on (mails; Settings, Notifications). In the app such a task is marked on its card and
 // counted on the Tasks links (NewsFor), from the task alone.
 
 package wiki
@@ -81,6 +81,18 @@ func (wk *Wiki) taskMail(s *Settings, name, subject, intro string, t *access.Tas
 			oplog.Logf("mail to %s about a task: %v", name, err)
 		}
 	}()
+}
+
+// taskWritten: the task layer's hook (Wiki.TaskWritten): a comment is
+// told as one (tellComment); any other write tells who was given the task
+// (TellAssigned), then who its text names (TellMentioned).
+func (wk *Wiki) taskWritten(w TaskWrite) {
+	if w.Commented {
+		wk.tellComment(w.By, w.Task, w.Comment, w.Named)
+		return
+	}
+	wk.TellAssigned(w.By, w.Before, w.Task)
+	wk.TellMentioned(w.By, w.Task, w.Named)
 }
 
 // TellMentioned mails the users a comment or a description of by's named

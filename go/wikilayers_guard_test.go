@@ -159,9 +159,6 @@ var accessNotBuilt = []string{}
 var wikiUpward = []string{
 	"spaces -> start: Wiki.usersCame",
 	"spaces -> start: errUsersAtStart",
-	"tasks -> news: Wiki.TellAssigned",
-	"tasks -> news: Wiki.TellMentioned",
-	"tasks -> news: Wiki.tellComment",
 	"tasks -> pages: Wiki.CommitAuthorOf",
 	"tasks -> pages: Wiki.commitApart",
 	"tasks -> pages: Wiki.followsInto",
