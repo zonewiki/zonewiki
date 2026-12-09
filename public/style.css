@@ -1325,8 +1325,9 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
   }
   /* The lock before Private and Notes: only you see these. */
   .module-lock { display: inline-flex; align-items: center; margin-right: -.15rem; color: var(--muted); }
-  /* A space's title is as long as its owner made it: the pill keeps its place in the row. */
-  .module-switch .module-link[data-module="spaces"] .module-label {
+  /* A space's title, the main space's too, is as long as its owner made it: the pill keeps its place in the row. */
+  .module-switch .module-link[data-module="spaces"] .module-label,
+  .module-switch .module-link[data-module="wiki"] .module-label {
     max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     /* The label's box is trimmed to its capitals (below): room for what is cut off above and below them. */
     padding-block: .35em; margin-block: -.35em;

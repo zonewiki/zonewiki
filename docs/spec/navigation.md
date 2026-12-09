@@ -170,7 +170,7 @@ They are, in this order (`modules` in `go/internal/web/views.go`):
 
 | Module | Home | Who has it |
 |--------|------|------------|
-| **Wiki** | pages, home `/` | everyone |
+| **Wiki** | pages, home `/`; called by the main space's title | everyone in the main space; who isn't keeps the logo alone, leading to `/` (The main space in `docs/spec/spaces.md`) |
 | **Spaces** | a made space's home `/groups/<name>`, or `/spaces` | whoever is in a made space (Group pages in `docs/spec/users.md`) |
 | **Private** | your private home `/private` (`docs/spec/users.md`) | with users |
 | **Tasks** | My tasks (`/tasks?mine=1`), else `/tasks` | everyone |

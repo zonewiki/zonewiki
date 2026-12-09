@@ -279,6 +279,31 @@ def test_who_isnt_in_it_lands_in_their_personal_space(client, wiki):
     assert client.get("/private", headers=HOST).status_code in (200, 302)
 
 
+def wiki_links(client):
+    """The switcher's Wiki link and the tab bar's, on the Tasks page."""
+    body = client.get("/tasks", headers=HOST).get_data(as_text=True)
+    switch = body.split('<nav class="breadcrumb-home module-switch"', 1)[1].split("</nav>", 1)[0]
+    bar = body.split('<nav class="action-buttons"', 1)[1].split("</nav>", 1)[0]
+    links = [re.search(r'<a [^>]*data-module="wiki".*?</a>', part, re.S) for part in (switch, bar)]
+    return [m.group(0) if m else None for m in links]
+
+
+def test_the_wiki_pill_is_its_peoples_under_its_title(client, git_wiki_dir, monkeypatch):
+    """Who is in it finds the Wiki pill called by its title, the tab bar
+    still saying Wiki; who isn't keeps the logo alone, leading home, in no
+    pill and with no tab."""
+    make_wiki(git_wiki_dir, monkeypatch, "title = Handbook\n" + NARROWED)
+    sign_in(client, "alice")
+    switch, tab = wiki_links(client)
+    assert '<span class="module-label">Handbook</span>' in switch and 'aria-label="Handbook (' in switch
+    assert '<span class="action-label">Wiki</span>' in tab
+    for who in OUTSIDERS:
+        sign_in(client, who)
+        switch, tab = wiki_links(client)
+        assert 'class="module-link module-logo"' in switch and 'href="/"' in switch, who
+        assert "module-label" not in switch and "Handbook" not in switch and tab is None, who
+
+
 # ── The wiki's guide ─────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("members", [NARROWED, OFF, "", "members = everyone\nowner = carol\n"])

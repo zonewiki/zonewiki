@@ -322,7 +322,11 @@ type moduleLink struct {
 	// Find, more than menuFindFrom of them: the menu has a field that
 	// narrows them. The tab bar's Spaces goes to /spaces, its Private opens
 	// the menu as the pill does.
+	// The Wiki pill's Name is the main space's title; LogoOnly: the user
+	// isn't in the main space, and the Wiki link is the logo alone, in no
+	// pill and not on the tab bar (wikiLink).
 	Name      string
+	LogoOnly  bool
 	Items     []wiki.Choice
 	MenuLabel string
 	Find      bool
@@ -372,6 +376,21 @@ func (sv *Server) spacesLink(rq *wiki.Req, link *moduleLink, spaces []string) {
 	}
 }
 
+// wikiLink: the Wiki link of the switcher, the main space's. Who sees the
+// main space finds it called by the space's title (Wiki where its file sets
+// none), as the Spaces pill is by its one space's; the tab bar keeps the
+// word Wiki. Who doesn't (its list narrowed, or off for all but its owners)
+// keeps the logo alone, still leading to /, which takes them to their
+// personal space's home (Server.home): the breadcrumb's root and the way
+// home on a phone and in the editor, with no pill, and no tab.
+func (sv *Server) wikiLink(rq *wiki.Req, link *moduleLink) {
+	if !sv.wk.Sees(place.Everyone(), rq.Who()) {
+		link.LogoOnly = true
+		return
+	}
+	link.Name = sv.wk.SpaceTitle(place.Everyone())
+}
+
 // privateLink: the Private link of the switcher, for the private spaces
 // of the user, the personal one first (PrivatePlaces). With one besides
 // the personal space a menu of them, each leading to its home and called
@@ -415,6 +434,9 @@ func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
 		}
 		own := users && (m[0] == "private" || m[0] == "notes")
 		link := moduleLink{Key: m[0], Label: m[1], Href: href, Current: current == m[0], Group: group, Own: own}
+		if m[0] == "wiki" {
+			sv.wikiLink(rq, &link)
+		}
 		if m[0] == "spaces" {
 			sv.spacesLink(rq, &link, spaces)
 		}

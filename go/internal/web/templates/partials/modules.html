@@ -19,10 +19,13 @@
 {{- range .links -}}
 {{- if .Menu -}}
 {{- /* the menu's button is at the top right (top_actions) */ -}}
+{{- else if .LogoOnly -}}
+{{- /* who isn't in the main space: the logo alone, before every pill, the way home */ -}}
+<a href="{{.Href}}" class="module-link module-logo" data-module="{{.Key}}" title="Home" aria-label="{{$.app_name}} home">{{template "icon_zone"}}</a>
 {{- else -}}
 {{- if ne .Group $open}}{{if ge $open 0}}</span>{{end}}<span class="module-group">{{$open = .Group}}{{end -}}
 <a href="{{.Href}}" class="module-link" data-module="{{.Key}}"{{with .Counts}} title="{{.Title}}"{{end}}{{if .Own}} title="{{.Label}}: only you see it"{{end}}{{with .Tip}} title="{{.}}"{{end}}{{if .Current}} aria-current="page"{{end}}
-{{- if eq .Key "wiki"}} aria-label="{{.Label}} ({{$.app_name}} home)">{{template "icon_zone"}}{{else}}>{{end -}}
+{{- if eq .Key "wiki"}} aria-label="{{or .Name .Label}} ({{$.app_name}} home)">{{template "icon_zone"}}{{else}}>{{end -}}
 {{if .Own}}<span class="module-lock" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}
 {{- /* Spaces: one space's pill is called by the space; several open as a menu (js/chrome.js), and without JavaScript the link goes to their list. */ -}}
 {{if eq .Key "spaces"}}<span class="module-lock" aria-hidden="true">{{template "icon_people"}}</span>{{end}}<span class="module-label">{{or .Name .Label}}</span>{{with .Counts}}{{template "module_counts" .}}{{end}}</a>
@@ -85,8 +88,8 @@
 <nav class="action-buttons" aria-label="{{.AppName}}">
 {{- $group := 0 -}}
 {{- range .ModuleLinks -}}
-{{- if .Menu -}}
-{{- /* the menu's button is the desktop's (top_actions) */ -}}
+{{- if or .Menu .LogoOnly -}}
+{{- /* the menu's button is the desktop's (top_actions); the logo alone is the breadcrumb's, not a tab */ -}}
 {{- else -}}
 {{- if ne .Group $group}}<span class="action-sep" aria-hidden="true"></span>{{$group = .Group}}{{end -}}
 <a href="{{.Href}}" class="action-module module-link" data-module="{{.Key}}"{{with .Counts}} title="{{.Title}}"{{end}}{{with .Tip}} title="{{.}}"{{end}}{{if .Current}} aria-current="page"{{end}}>{{template "icon_module" .Key}}{{if and (eq .Key "notes") .Own}}<span class="action-lock" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}<span class="action-label">{{.Label}}</span>{{with .Counts}}{{template "module_counts" .}}{{end}}</a>

@@ -216,7 +216,7 @@ A removed user's personal space is no one's, with their private spaces in it, an
 It is a space like the others, with a member list and a title, but that its folder is the wiki's top and it can't be ended.
 Its list is `everyone:writes, admins:owns` when the wiki is made, and is its owners' to change from then on.
 Changing `everyone` to fewer people asks first and says how many pages and how many people it takes them from; lowering it to `everyone:reads` asks too, as any role lowered (Managing a space).
-**With no entry but its owners' it is theirs alone; with none that reads or writes it is off for everyone else:** whoever isn't in it still has the **Wiki** pill, but `/`, where it leads, sends them to their personal space's home, `/private`; a viewer, who has none, finds the wiki's home page missing.
+**With no entry but its owners' it is theirs alone; with none that reads or writes it is off for everyone else:** whoever isn't in it has no **Wiki** pill, only the logo, still the breadcrumb's root and the way home on a phone and in the editor (`wikiLink` in `go/internal/web/views.go`), but `/`, where it leads, sends them to their personal space's home, `/private`; a viewer, who has none, finds the wiki's home page missing.
 Nothing else changes for them: search and the folder view leave the main space out.
 The wiki's guide is not part of it (Guides in a space, below).
 
@@ -232,7 +232,7 @@ A member list that can't be read takes in no one, and the mark says so ("nobody 
 The breadcrumb starts with **👥 title** in a space you are in, **🔒 Private** in your personal space and **🔒 title** in another private space, each leading to its top's folder view (The folder view of a space, below); in the main space it starts with the folders, as without spaces.
 The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the 👥's tooltip there names.
 How it works: `PageMark`, `PlaceMark` and `PlaceCrumb` in `go/internal/access/placewords.go`.
-The main space and your private spaces are pills of their own in the module switcher, **Wiki** and **Private**; the made spaces you are in are the **Spaces** pill between them.
+The main space and your private spaces are pills of their own in the module switcher, **Wiki** and **Private**; the Wiki pill is called by the main space's title (Wiki where its file sets none; a long one cut as a space's is), the phone's tab keeping the word Wiki, and is there only for who is in the main space; the made spaces you are in are the **Spaces** pill between them.
 **Private** goes to `/private`, and opens a menu once you have a private space besides the personal one (Where private spaces appear, below).
 With one space the pill is named by its title and goes to its home; with several it opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces pill in `docs/spec/navigation.md`).
 In sharing mode no space is named around the page: the pill says Spaces and goes to `/spaces` without a menu, **Private** goes to `/private` without one, search's Where offers no space and the ⋯ menu has no **Share…**; the page still names its own space, and what you open on purpose (`/spaces`, Tasks, the For field of a new page, an import or a task list) still names yours (Sharing mode in `navigation.md`).
