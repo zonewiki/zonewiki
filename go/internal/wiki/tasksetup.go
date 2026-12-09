@@ -366,6 +366,17 @@ func (wk *Wiki) NoteTaskCommit(changed []string, sha string) {
 	}
 }
 
+// EndTasksMark: no mark of the task files follows a commit from now on
+// (NoteTaskCommit), and one waiting to be written is not (Settle's part).
+func (cn *Content) EndTasksMark() {
+	cn.TasksSetUp.Lock()
+	cn.TasksSetUp.Wiki = ""
+	if cn.TasksSetUp.Timer != nil {
+		cn.TasksSetUp.Timer.Stop()
+	}
+	cn.TasksSetUp.Unlock()
+}
+
 // markTasksChecked notes that this start left the task files as it leaves
 // them (TasksChecked), at the commit the repository is at; not when it
 // couldn't (ok false): the next start reads them again.

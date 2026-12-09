@@ -256,10 +256,5 @@ func (wk *Wiki) Settle() {
 		}
 	}
 	wk.Draining.Wait()
-	wk.TasksSetUp.Lock()
-	wk.TasksSetUp.Wiki = ""
-	if wk.TasksSetUp.Timer != nil {
-		wk.TasksSetUp.Timer.Stop()
-	}
-	wk.TasksSetUp.Unlock()
+	wk.EndTasksMark()
 }

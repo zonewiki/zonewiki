@@ -278,6 +278,15 @@ func (wk *Wiki) IsNoshare(slug string) bool {
 	return hidden
 }
 
+// ForgetSettingsCaches: what content keeps of the settings forgotten, for
+// new ones (the store's hook SettingsTaken, through the start's
+// settingsTaken): the noshare tags of every page, under noshareMu.
+func (cn *Content) ForgetSettingsCaches() {
+	cn.noshareMu.Lock()
+	clear(cn.noshareCache)
+	cn.noshareMu.Unlock()
+}
+
 // HiddenPage: a page to leave out of this response: one the user doesn't
 // find (CanFind: a page of a space they aren't in, the wiki's guide to who
 // isn't in the main space), or sharing mode is on and the page is not for

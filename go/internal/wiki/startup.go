@@ -71,14 +71,13 @@ func (wk *Wiki) StartFromSettings(s *Settings) int {
 // the git remote (SettingsTaken, from tookSettings): the connections of
 // who is no user any more, however they went (the admin page ends them
 // too, at once), else one came alive again for a user later made under
-// that name; the noshare cache; the links of who is no admin; and the
-// morning's mail, whose loop looks again now (who has an address, and the
-// wiki's timezone, say when it is due) and says so in .zone/wake.
+// that name; content's caches (ForgetSettingsCaches); the links of who
+// is no admin; and the morning's mail, whose loop looks again now (who has
+// an address, and the wiki's timezone, say when it is due) and says so in
+// .zone/wake.
 func (wk *Wiki) settingsTaken(old, s *Settings) {
 	wk.EndGoneUsersGrants(old, s)
-	wk.noshareMu.Lock()
-	clear(wk.noshareCache)
-	wk.noshareMu.Unlock()
+	wk.ForgetSettingsCaches()
 	wk.endFormerAdminsLinks(old, s)
 	wk.kickDigests()
 }
