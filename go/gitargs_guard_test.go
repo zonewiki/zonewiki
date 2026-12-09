@@ -23,7 +23,8 @@ import (
 // gitrepo.Repo's Run and Stream; a function declared above the store that
 // takes a list of strings and hands it on, or a copy of it, to one of
 // those (transferGit), whose callers are held as the calls themselves are;
-// a method of an interface that one of those implements, called through
+// a method of an interface (named, literal or a constraint) that one of
+// those implements, called through
 // it; and os/exec's Command and CommandContext anywhere but gitrepo. gitArgsToday
 // lists today's, each function with how many; the list only gets shorter.
 // Not seen: the tests, which set repositories up with git, and wikitest,
@@ -129,36 +130,32 @@ func gitArgsCallers(t *testing.T, s *source) map[types.Object]bool {
 	return git
 }
 
-// gitArgsInterfaces marks each method of an interface declared in the
-// source (at the top of a file or in a function) that a type with one of
-// git's methods of that name implements, itself or as a pointer: a call
-// through the interface is a call of the method (a wrapper's too, once it
-// is marked). True where one is new.
+// gitArgsInterfaces marks each interface method the source calls or names,
+// whatever declares the interface (a type, a parameter's interface{ … }, a
+// type parameter's constraint), that a type with one of git's methods of
+// that name implements, itself or as a pointer: a call through the
+// interface is a call of the method (a wrapper's too, once it is marked).
+// True where one is new.
 func gitArgsInterfaces(s *source, git map[types.Object]bool) bool {
-	grew := false
-	for _, obj := range s.info.Defs {
-		tn, ok := obj.(*types.TypeName)
+	grew, byName := false, map[string][]types.Type{}
+	for g := range git {
+		if recv := g.(*types.Func).Signature().Recv(); recv != nil {
+			byName[g.Name()] = append(byName[g.Name()], recv.Type())
+		}
+	}
+	for _, obj := range s.info.Uses {
+		m, ok := obj.(*types.Func)
+		if !ok || byName[m.Name()] == nil || git[m] || m.Signature().Recv() == nil {
+			continue
+		}
+		iface, ok := m.Signature().Recv().Type().Underlying().(*types.Interface)
 		if !ok {
 			continue
 		}
-		iface, ok := tn.Type().Underlying().(*types.Interface)
-		if !ok {
-			continue
-		}
-		for m := range iface.Methods() {
-			if git[m] {
-				continue
-			}
-			for g := range git {
-				fn, _ := g.(*types.Func)
-				recv := fn.Signature().Recv()
-				if fn.Name() != m.Name() || recv == nil {
-					continue
-				}
-				if types.Implements(recv.Type(), iface) || types.Implements(types.NewPointer(recv.Type()), iface) {
-					git[m], grew = true, true
-					break
-				}
+		for _, recv := range byName[m.Name()] {
+			if types.Implements(recv, iface) || types.Implements(types.NewPointer(recv), iface) {
+				git[m], grew = true, true
+				break
 			}
 		}
 	}
