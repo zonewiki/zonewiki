@@ -86,8 +86,8 @@ func (cn *Content) taskFileChangedIDs(path string) ([]string, error) {
 	rel, _ := cn.WikiRel(path)
 	text, ok := cn.GitShow("HEAD", path)
 	if !ok { // new since HEAD, or git failed: ls-tree tells which
-		r := cn.RunGit("ls-tree", "--name-only", "HEAD", "--", rel)
-		ok = r.Code == 0 && strings.TrimSpace(r.Stdout) == ""
+		has, known := cn.HasFile("HEAD", rel)
+		ok = known && !has
 	}
 	before, okBefore := parse(text, ok)
 	raw, err := os.ReadFile(path)

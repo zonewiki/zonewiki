@@ -1151,15 +1151,29 @@ func (st *Store) GitUncommitted(under ...string) ([]UncommittedFile, error) {
 	if !st.Cfg.GitEnabled {
 		return nil, nil
 	}
-	args := []string{"status", "--porcelain", "-z", "--untracked-files=all"}
-	if len(under) > 0 {
-		args = append(append(args, "--"), under...)
-	}
-	r := st.RunGit(args...)
+	r := st.uncommittedSaid(under)
 	if r.Code != 0 {
 		return nil, fmt.Errorf("git couldn't say which files aren't committed (exit %d): %s", r.Code, strings.TrimSpace(r.Stderr))
 	}
 	return st.UncommittedOf(r.Stdout), nil
+}
+
+// AllCommitted: whether every file under the paths (relative to the wiki;
+// none: the wiki's) is as committed: none differs, none is new, as git
+// status says it (a repository inside one too, which GitUncommitted leaves
+// out); ok false where git couldn't say.
+func (st *Store) AllCommitted(under ...string) (all, ok bool) {
+	if !st.Cfg.GitEnabled {
+		return false, false
+	}
+	r := st.uncommittedSaid(under)
+	return strings.TrimSpace(r.Stdout) == "", r.Code == 0
+}
+
+// uncommittedSaid: what git status --porcelain -z says of the files under
+// the paths, asked in shares that fit a command line (RunGitShares).
+func (st *Store) uncommittedSaid(under []string) GitResult {
+	return st.RunGitShares(under, "status", "--porcelain", "-z", "--untracked-files=all")
 }
 
 // UncommittedOf: the files of what git status --porcelain -z said, as

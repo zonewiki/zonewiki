@@ -79,8 +79,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     alone; go/messages_guard_test.go; their types are internal/said's, a
     refusal is internal/refusal's, refusalalias.go names its type);
   - settings and people: settingsedit.go (the settings' edits; keys and
-    users are internal/people), links.go, signup.go, forgot.go (a reset
-    link by mail);
+    users are internal/people), links.go, signup.go, forgot.go (reset
+    mail);
   - news and mail: watch.go, mentions.go, tell.go, notify.go, digest.go;
   - search: retrieval.go (what a search calls), searchdocs.go,
     searchindex.go, searchrank.go, semantic.go (what it hands
@@ -100,8 +100,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     internal/tasksyntax, internal/tasklogic);
   - history: changes.go, lastchange.go, deletedpages.go (commit
     subjects' words: internal/commitwords);
-- **internal/store**: the store: gitstore.go, versions.go,
-  pagehistory.go, deletedhistory.go, commits.go, textgit.go,
+- **internal/store**: gitstore.go, versions.go, pagehistory.go,
+  deletedhistory.go, commits.go, textgit.go, historyreader.go,
   configfile.go (settings), config.go, mail.go, spool.go,
   usage.go, storage.go, throttle.go, secret.go, wikiformat.go.
 - **internal/access**: the access layer Content embeds (*Access, ac;

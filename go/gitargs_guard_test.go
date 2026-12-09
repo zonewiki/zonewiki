@@ -21,7 +21,7 @@ import (
 // RunGitFor, RunGitIn, RunGitEnv, RunGitPaths, RunGitShares and WikiRepo,
 // gitrepo.Repo's Run and Stream; a function declared above the store that
 // takes a list of strings and hands it on to one of those
-// (lastCommitGit), whose callers are held as the calls themselves are; and
+// (transferGit), whose callers are held as the calls themselves are; and
 // os/exec's Command and CommandContext anywhere but gitrepo. gitArgsToday
 // lists today's, each function with how many; the list only gets shorter.
 // Not seen: the tests, which set repositories up with git, and wikitest,
@@ -146,30 +146,23 @@ func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
 // The history reads of 6.2 (a page's log, its renames, its uncommitted
 // change, the mentions' earlier text) have none any more, nor access's
 // reads of the past and a name's (6.4-A), nor search, merge and the
-// uploads' cleanup (6.4-C1); the rest: content's last-change scan and
-// tasks (6.4-C2), the upgrade's.
+// uploads' cleanup (6.4-C1), nor the last-change scan and the tasks'
+// checks (6.4-C2); the 19 left: the upgrade's, which runs once at start
+// (frozen), import and export's (another repository than the wiki's),
+// and stty.
 var gitArgsToday = map[string]int{
-	"internal/content/lastchange.go LastCommitsNow":    2, // search's whole-history scan: the repository captured, its gits counted (lastCommitGit)
-	"internal/content/lastchange.go headOf":            1,
-	"internal/content/lastchange.go lastCommitGit":     1,
-	"internal/content/lastchange.go lastCommitsSince":  1,
-	"internal/content/lastchange.go scanLastCommits":   1,
-	"internal/content/lastchange.go startScan":         1,
-	"internal/content/tasklogic.go taskFileChangedIDs": 1,
-	"internal/content/tasksetup.go TasksChecked":       2,
-	"internal/content/tasksetup.go markTasksChecked":   1,
-	"internal/people/users.go EchoOff":                 1, // stty, not git: a password typed at the terminal isn't echoed
-	"internal/wiki/upgrade_spaces.go dropTakenBack":    1,
-	"internal/wiki/upgrade_spaces.go journalCutOff":    1,
-	"internal/wiki/upgrade_steps.go commitSpacesMove":  1,
-	"internal/wiki/upgrade_steps.go headCommit":        1,
-	"internal/wiki/upgrade_steps.go headIsMoved":       3,
-	"internal/wiki/upgrade_steps.go spacesCommitted":   2,
-	"internal/wiki/upgrade_steps.go spacesLinked":      1,
-	"internal/wiki/upgrade_steps.go uncommittedNow":    1,
-	"transfer.go checkedOutSize":                       1, // import and export: another repository than the wiki's (transferGit)
-	"transfer.go exportRun.cloneWiki":                  2,
-	"transfer.go importRun.fetchHistory":               2,
-	"transfer.go notInGit":                             1,
-	"transfer.go transferGit":                          1,
+	"internal/people/users.go EchoOff":                1, // stty, not git: a password typed at the terminal isn't echoed
+	"internal/wiki/upgrade_spaces.go dropTakenBack":   1,
+	"internal/wiki/upgrade_spaces.go journalCutOff":   1,
+	"internal/wiki/upgrade_steps.go commitSpacesMove": 1,
+	"internal/wiki/upgrade_steps.go headCommit":       1,
+	"internal/wiki/upgrade_steps.go headIsMoved":      3,
+	"internal/wiki/upgrade_steps.go spacesCommitted":  2,
+	"internal/wiki/upgrade_steps.go spacesLinked":     1,
+	"internal/wiki/upgrade_steps.go uncommittedNow":   1,
+	"transfer.go checkedOutSize":                      1, // import and export: another repository than the wiki's (transferGit)
+	"transfer.go exportRun.cloneWiki":                 2,
+	"transfer.go importRun.fetchHistory":              2,
+	"transfer.go notInGit":                            1,
+	"transfer.go transferGit":                         1,
 }

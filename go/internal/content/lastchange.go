@@ -9,13 +9,9 @@
 package content
 
 import (
-	"context"
-	"fmt"
-	"io"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -124,10 +120,10 @@ func (cn *Content) LastCommitsNow(rq *Req) bool {
 	if !moved {
 		return true
 	}
-	now := cn.headOf(cn.WikiRepo())
+	now := cn.headOf(cn.HistoryReader())
 	switch {
 	case now == head:
-	case head != "" && now != "" && cn.lastCommitGit("merge-base", "--is-ancestor", head, now).Code == 0:
+	case head != "" && now != "" && cn.isAncestorCounted(head, now):
 		if !cn.lastCommitsSince(head, now) {
 			return false
 		}
@@ -161,10 +157,10 @@ func (cn *Content) startScan(pages []pagefiles.PageFile) {
 		want[p.Slug+".md"] = true
 	}
 	// The repository is taken here, by its folder, before the scan starts.
-	repo := cn.WikiRepo()
+	repo := cn.HistoryReader()
 	go func() {
 		defer close(done)
-		stamp, _ := history.ReflogStamp(repo.Dir)
+		stamp, _ := repo.Stamp()
 		head, pages, err := cn.scanLastCommits(repo, want)
 		lc.Lock()
 		defer lc.Unlock()
@@ -185,7 +181,7 @@ func (cn *Content) startScan(pages []pagefiles.PageFile) {
 // committed: to the history's start); and the commit it is as of. A page
 // whose last change in the history deleted it (a file on disk that git no
 // longer has) has none.
-func (cn *Content) scanLastCommits(repo gitrepo.Repo, want map[string]bool) (string, map[string]history.LastCommit, error) {
+func (cn *Content) scanLastCommits(repo store.HistoryReader, want map[string]bool) (string, map[string]history.LastCommit, error) {
 	pages := map[string]history.LastCommit{}
 	head := cn.headOf(repo)
 	if head == "" || len(want) == 0 {
@@ -193,25 +189,23 @@ func (cn *Content) scanLastCommits(repo gitrepo.Repo, want map[string]bool) (str
 	}
 	names := map[string]string{}
 	cn.lastCommitGits.Add(1)
-	res := repo.Stream(context.Background(), gitrepo.Call{Timeout: history.ScanTimeout}, func(out io.Reader) bool {
-		return history.EachLogRecord(out, func(r history.LogRecord) bool {
-			cn.scannedCommits.Add(1)
-			c, ok := history.LastCommitOf(r.Head, names)
-			for i := 0; ok && i+1 < len(r.Fields); i += 2 {
-				name := r.Fields[i+1]
-				if !want[name] {
-					continue
-				}
-				delete(want, name) // seen: older commits of it are no news
-				if r.Fields[i] != "D" {
-					pages[name] = c
-				}
+	err := repo.Changes("", head, func(r history.LogRecord) bool {
+		cn.scannedCommits.Add(1)
+		c, ok := history.LastCommitOf(r.Head, names)
+		for i := 0; ok && i+1 < len(r.Fields); i += 2 {
+			name := r.Fields[i+1]
+			if !want[name] {
+				continue
 			}
-			return len(want) == 0
-		})
-	}, "log", "-z", "--name-status", "--no-renames", history.LastCommitFormat, head, "--")
-	if res.Code != 0 {
-		return "", nil, fmt.Errorf("git log: %s", strings.TrimSpace(res.Stderr))
+			delete(want, name) // seen: older commits of it are no news
+			if r.Fields[i] != "D" {
+				pages[name] = c
+			}
+		}
+		return len(want) == 0
+	})
+	if err != nil {
+		return "", nil, err
 	}
 	return head, pages, nil
 }
@@ -220,17 +214,14 @@ func (cn *Content) scanLastCommits(repo gitrepo.Repo, want map[string]bool) (str
 // newest first, a page's first is its last; a page deleted is no longer
 // there. False when git fails.
 func (cn *Content) lastCommitsSince(head, now string) bool {
-	r := cn.lastCommitGit("log", "-z", "--name-status", "--no-renames", history.LastCommitFormat, head+".."+now, "--")
-	if r.Code != 0 {
-		return false
-	}
 	type change struct {
 		history.LastCommit
 		gone bool
 	}
 	changes := map[string]change{}
 	names := map[string]string{}
-	for _, record := range history.LogRecords(r.Stdout) {
+	cn.lastCommitGits.Add(1)
+	err := cn.HistoryReader().Changes(head, now, func(record history.LogRecord) bool {
 		c, ok := history.LastCommitOf(record.Head, names)
 		for i := 0; ok && i+1 < len(record.Fields); i += 2 {
 			name := record.Fields[i+1]
@@ -239,6 +230,10 @@ func (cn *Content) lastCommitsSince(head, now string) bool {
 			}
 			changes[name] = change{c, record.Fields[i] == "D"}
 		}
+		return false
+	})
+	if err != nil {
+		return false
 	}
 	lc := &cn.LastCommits
 	lc.Lock()
@@ -256,15 +251,16 @@ func (cn *Content) lastCommitsSince(head, now string) bool {
 	return true
 }
 
-// headOf: the commit a repository is at; "" for none yet.
-func (cn *Content) headOf(repo gitrepo.Repo) string {
+// headOf: the commit a repository is at; "" for none yet. Counted.
+func (cn *Content) headOf(repo store.HistoryReader) string {
 	cn.lastCommitGits.Add(1)
-	r := repo.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, "rev-parse", "-q", "--verify", "HEAD^{commit}")
-	return strings.TrimSpace(r.Stdout)
+	return repo.Head()
 }
 
-// lastCommitGit: RunGit, counted.
-func (cn *Content) lastCommitGit(args ...string) store.GitResult {
+// isAncestorCounted: whether the commit a is in b's history, as git says
+// it (IsAncestor); false where it couldn't. Counted.
+func (cn *Content) isAncestorCounted(a, b string) bool {
 	cn.lastCommitGits.Add(1)
-	return cn.RunGit(args...)
+	is, ok := cn.IsAncestor(a, b)
+	return is && ok
 }

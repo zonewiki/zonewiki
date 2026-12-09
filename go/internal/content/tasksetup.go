@@ -316,13 +316,12 @@ func (cn *Content) TasksChecked() bool {
 	if len(dirs) == 0 {
 		return true
 	}
-	r := cn.RunGitShares(dirs, "status", "--porcelain", "--untracked-files=all")
-	if r.Code != 0 || strings.TrimSpace(r.Stdout) != "" {
+	if all, ok := cn.AllCommitted(dirs...); !all || !ok {
 		return false
 	}
-	// (An error: the mark's commit is no longer there.)
-	r = cn.RunGitShares(dirs, "log", "--format=%H", head+"..HEAD")
-	return r.Code == 0 && strings.TrimSpace(r.Stdout) == ""
+	// (Not ok: the mark's commit is no longer there.)
+	committed, ok := cn.CommittedSince(head, dirs...)
+	return ok && !committed
 }
 
 // TaskMarkDelay: how long after a commit of task files the mark follows it
@@ -390,7 +389,7 @@ func (cn *Content) markTasksChecked(ok bool) {
 	cn.TasksSetUp.Unlock()
 	head := ""
 	if cn.Cfg.GitEnabled {
-		head = strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
+		head, _ = cn.Head() // none, or not known: a mark no start takes
 	}
 	cn.writeTasksMark(head)
 }
