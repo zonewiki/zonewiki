@@ -405,3 +405,18 @@ func TestADetachedHeadGitCantReadIsNoEmptyPast(t *testing.T) {
 		t.Error("a HEAD git can't read is read as a history without a commit")
 	}
 }
+
+// A .git that can't be looked at (here a link to itself; a folder without
+// the right to enter it alike) is no wiki without a repository: the main
+// space's folder's past isn't kept as empty.
+func TestAGitFolderThatCantBeReadIsNoEmptyPast(t *testing.T) {
+	t.Parallel()
+	wk := oldLayoutWiki(t)
+	dotGit := filepath.Join(wk.Cfg.Data, ".git")
+	if err := os.Rename(dotGit, dotGit+"-away"); err != nil || os.Symlink(".git", dotGit) != nil {
+		t.Fatal("the link")
+	}
+	if commitsNoHistoryAsked(t, wk) {
+		t.Error("a .git that can't be read is read as no repository")
+	}
+}

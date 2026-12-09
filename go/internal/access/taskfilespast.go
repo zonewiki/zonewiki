@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,7 +18,6 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
@@ -222,16 +222,19 @@ var errNoGit = errors.New("git isn't there")
 // mixedPastOfGit: MixedPast, from git's log of HEAD: every path that
 // taskFileAt reads in the main space's folder, in any case, its commit and
 // its task's id; nothing for a wiki without a history, or one whose
-// history has no commit yet (no branch at all). An error where git didn't
-// answer whole: it isn't there (errNoGit), it failed, ran out of time, or
-// HEAD names no commit while branches are there, or is detached at none.
+// history has no commit yet (no branch at all). An error where .git can't
+// be looked at, and where git didn't answer whole: it isn't there
+// (errNoGit), it failed, ran out of time, or HEAD names no commit while
+// branches are there, or is detached at none.
 func (ac *Access) mixedPastOfGit() (TaskFilesPast, error) {
 	past := TaskFilesPast{ids: map[string]bool{}, commits: map[string]bool{}}
 	if !ac.Cfg.GitEnabled {
 		return past, errNoGit
 	}
-	if !pagefiles.Exists(filepath.Join(ac.Cfg.Data, ".git")) {
+	if _, err := os.Stat(filepath.Join(ac.Cfg.Data, ".git")); errors.Is(err, fs.ErrNotExist) {
 		return past, nil
+	} else if err != nil {
+		return past, err // a .git that can't be looked at is no proof of none
 	}
 	head := ac.RunGit("rev-parse", "--verify", "-q", "HEAD^{commit}")
 	if head.Code != 0 {
