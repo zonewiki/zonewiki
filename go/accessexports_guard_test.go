@@ -66,14 +66,15 @@ var accessExports = []string{
 	"MsgListGroupNotMember", "MsgListNoPrivateSpace", "MsgNoPage", "MsgNoPrivate", "MsgPlaceWhoNobody",
 	"MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceGuide", "MsgSpaceName", "MsgSpaceReadsOnly",
 	"MsgSpaceTitleBad", "MsgVisitor", "NamesList", "PlaceName", "PullsNearestFirst", "ReplaceName", "SaysListCameTo",
-	"WritersOf",
+	"WritersOf", "UnreadableTasks.Error",
 }
 
 // accessForDoors: the exported names of package access that web, mcp, main
 // and wikitest may use, in accessExports' form. With it every exported
-// member of Access (bar those promoted from the store, which
-// TestTheStoreIsReachedThroughTheWiki holds) and every exported name at
-// package access's top is on one list or the other
+// method of a type of package access (bar those promoted onto Access from
+// the store, which TestTheStoreIsReachedThroughTheWiki holds), every
+// exported field of Access and every exported name at package access's top
+// is on one list or the other
 // (TestEveryAccessNameIsOnAList): one exported later fails until it is put
 // on one. Nothing goes here that a door doesn't need.
 var accessForDoors = []string{
@@ -112,6 +113,11 @@ var accessForDoors = []string{
 	"GuideAtTop", "GuideFiles", "GuideReading", "GuideSlug", "HomeURL", "ImportRE", "KnownGroups", "Less", "LinkMark",
 	"Mark", "MarkedAs", "MsgReadOnly", "MsgReadOnlyConnection", "NewFrom", "NewFromRE", "OneGroupName", "Owner",
 	"PullTarget", "SameHash", "SpaceKey", "Task",
+	// Methods of the types wiki forwards, exported in wiki at 49b92dcc: a
+	// grant's or a narrowing's asker and comparison (Grant has Less's), and
+	// a guide reading's answers; UnmarshalJSON, which encoding/json calls.
+	"Grant.Asker", "Grant.Beyond", "Grant.UnmarshalJSON", "GuideReading.Counts", "GuideReading.Pulls",
+	"GuideReading.Reads", "Less.Asker", "Less.Beyond",
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki
@@ -221,8 +227,9 @@ func accessExportObjects(t *testing.T, wiki, access *types.Package) map[types.Ob
 	return objs
 }
 
-// TestEveryAccessNameIsOnAList: each exported member of Access declared in
-// package access and each exported name at its top is on accessExports or
+// TestEveryAccessNameIsOnAList: each exported method package access declares
+// for one of its types (Access's promoted from an embedded type too), each
+// exported field of Access and each exported name at its top is on accessExports or
 // on accessForDoors, not on both, and each name of accessForDoors is still
 // declared, as TestOnlyTheWikiAsksWhoIsInWhat holds package people. Without
 // it accessExports would be a list of names denied, and a name exported
@@ -243,17 +250,47 @@ func TestEveryAccessNameIsOnAList(t *testing.T) {
 			exported[name] = true
 		}
 	}
-	ms := types.NewMethodSet(types.NewPointer(tn.Type()))
-	for sel := range ms.Methods() {
-		if m := sel.Obj(); m.Exported() && m.Pkg() == access && len(sel.Index()) == 1 {
-			exported["Access."+m.Name()] = true
+	// Every method package access declares that a value of one of its types
+	// answers, promoted from an embedded type at any depth too (a method
+	// of an unexported type embedded in Access is wk.X as much as one of
+	// Access's own), as "Type.Method"; the store's promoted ones are package
+	// store's, which TestTheStoreIsReachedThroughTheWiki holds.
+	for _, name := range access.Scope().Names() {
+		named, ok := access.Scope().Lookup(name).(*types.TypeName)
+		if !ok || named.IsAlias() {
+			continue
+		}
+		var recv types.Type = types.NewPointer(named.Type())
+		if types.IsInterface(named.Type()) {
+			recv = named.Type()
+		}
+		for sel := range types.NewMethodSet(recv).Methods() {
+			if m := sel.Obj(); m.Exported() && m.Pkg() == access {
+				exported[name+"."+m.Name()] = true
+			}
 		}
 	}
-	for f := range tn.Type().Underlying().(*types.Struct).Fields() {
-		if f.Exported() {
-			exported["Access."+f.Name()] = true
+	// Access's fields, those of a type of package access embedded in it at
+	// any depth too; the other types' fields are data the doors are handed,
+	// no question.
+	var fieldsOf func(st *types.Struct)
+	fieldsOf = func(st *types.Struct) {
+		for f := range st.Fields() {
+			if f.Exported() {
+				exported["Access."+f.Name()] = true
+			}
+			typ := f.Type()
+			if p, ok := typ.(*types.Pointer); ok {
+				typ = p.Elem()
+			}
+			if n, ok := types.Unalias(typ).(*types.Named); f.Embedded() && ok && n.Obj().Pkg() == access {
+				if inner, ok := n.Underlying().(*types.Struct); ok {
+					fieldsOf(inner)
+				}
+			}
 		}
 	}
+	fieldsOf(tn.Type().Underlying().(*types.Struct))
 	listed := map[string]bool{}
 	for _, name := range accessExports {
 		listed[name] = true

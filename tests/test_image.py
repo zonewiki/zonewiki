@@ -78,7 +78,7 @@ def test_codeql_is_told_of_checks_that_exist():
     rows = re.findall(r'^\s+- \["([\w/]+)", "(\w*)", False, "(\w+)", "", "", "[\w\[\]]+", (?:"true", )?"([\w-]+)", "manual"\]$',
                       models, re.M)
     # Every row is read: one the pattern doesn't match would go unchecked.
-    assert rows and len(rows) == len(re.findall(r'^\s+- \["', models, re.M))
+    assert rows and len(rows) == len(re.findall(r'^\s+- \[', models, re.M))
     for package, typ, func, kind in rows:
         assert kind in ("path-injection", "html-injection", "url-redirection"), func
         assert package == "zonewiki" or package.startswith("zonewiki/internal/"), package

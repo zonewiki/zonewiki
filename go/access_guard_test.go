@@ -1094,13 +1094,11 @@ var historyWikiOnly = map[string]string{
 
 // TestOnlyTheWikiReadsHiddenChanges: the names of historyWikiOnly are used
 // in go/internal/wiki, its store and go/internal/history alone, and no
-// interface outside them declares one of its methods; nor is a literal of a
-// type with a field on the list made there, keyed or not (an unkeyed one
-// names no field). The tests of package main, the
+// interface outside them declares one of its methods; nor is a value of a
+// type with a field on the list made there (hiddenStructsMade). The tests of package main, the
 // web and the tools, and package wikitest the tests import, which the typed
 // source leaves out, are read for the functions', methods' and types' names
-// (a field's is too common a word) and for a literal naming such a type (one
-// whose type is left out, inside another literal, goes unseen there).
+// (a field's is too common a word).
 func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 	s, _ := readTypedSource(t)
 	var history *types.Package
@@ -1136,26 +1134,7 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 		builtNames[typ] = strings.Join(fields, ", ")
 		built[history.Scope().Lookup(typ)] = builtNames[typ]
 	}
-	// A literal of a type with a field on the list, keyed or not, fills that
-	// field: wiki.ChangedTasks{seen, nil, nil} names none of them.
-	for expr, tv := range s.info.Types {
-		lit, ok := expr.(*ast.CompositeLit)
-		if !ok {
-			continue
-		}
-		named, ok := types.Unalias(tv.Type).(*types.Named)
-		if !ok {
-			continue
-		}
-		what, ok := built[named.Origin().Obj()]
-		if !ok {
-			continue
-		}
-		at := s.fset.Position(lit.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/store" && dir != "internal/history" {
-			t.Errorf("%s: a literal of %s, which fills %s, which only the wiki uses: ask the wiki for it", at, named.Obj().Name(), what)
-		}
-	}
+	hiddenStructsMade(t, built)
 	for id, obj := range s.info.Uses {
 		what, ok := only[obj]
 		if !ok {
@@ -1183,18 +1162,58 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 				if id, ok := n.(*ast.Ident); ok && names[id.Name] != "" {
 					t.Errorf("%s: %s, which only the wiki uses: a test of the doors asks the wiki too", fset.Position(id.Pos()), names[id.Name])
 				}
-				if lit, ok := n.(*ast.CompositeLit); ok {
-					typ := lit.Type
-					if sel, ok := typ.(*ast.SelectorExpr); ok {
-						typ = sel.Sel
-					}
-					if id, ok := typ.(*ast.Ident); ok && builtNames[id.Name] != "" {
-						t.Errorf("%s: a literal of %s, which fills %s, which only the wiki uses: a test of the doors asks the wiki too",
-							fset.Position(lit.Pos()), id.Name, builtNames[id.Name])
-					}
-				}
 				return true
 			})
+		}
+	}
+}
+
+// hiddenStructsMade: no package of go/ but the wiki, its store and history
+// (their tests aside; web, mcp, main and wikitest with theirs) makes a value
+// of a type of built, which has a field on historyWikiOnly, nor of a type
+// whose struct is the same: a literal, keyed or not (wiki.ChangedTasks{seen,
+// nil, nil} names no field), elided or of the door's own type or an
+// anonymous struct, or a conversion to one. Each folder is type-checked with
+// its tests, as TestOnlyTheWikiAsksTheAccessLayer does.
+func hiddenStructsMade(t *testing.T, built map[types.Object]string) {
+	t.Helper()
+	shared := typedSource.im
+	im := &internalImporter{t: t, pkgs: maps.Clone(shared.pkgs), std: shared.std,
+		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
+	var checked []string
+	for _, dir := range goFolders(t) {
+		if dir == "internal/wiki" || dir == "internal/store" || dir == "internal/history" {
+			continue
+		}
+		info := checkLayerFolderWithTests(t, im, dir)
+		checked = append(checked, dir)
+		for expr, tv := range info.Types {
+			what := "a literal of"
+			switch e := expr.(type) {
+			case *ast.CompositeLit:
+			case *ast.CallExpr:
+				if fun, ok := info.Types[e.Fun]; !ok || !fun.IsType() {
+					continue
+				}
+				what = "a conversion to"
+			default:
+				continue
+			}
+			typ := tv.Type
+			if p, ok := typ.(*types.Pointer); ok {
+				typ = p.Elem()
+			}
+			for obj, fields := range built {
+				if types.Identical(typ.Underlying(), obj.Type().Underlying()) {
+					t.Errorf("%s: %s %s (the struct of %s), which fills %s, which only the wiki uses: ask the wiki for it",
+						im.s.fset.Position(expr.Pos()), what, typ, obj.Name(), fields)
+				}
+			}
+		}
+	}
+	for _, dir := range []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/access"} {
+		if !slices.Contains(checked, dir) {
+			t.Fatalf("%s wasn't checked: the guard would pass whatever it says", dir)
 		}
 	}
 }
@@ -2048,7 +2067,8 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string) *
 	if own == "" || len(byName) > 2 || len(byName) == 2 && byName[own+"_test"] == nil {
 		t.Fatalf("%s holds the packages %v: the guard reads one package and its external tests", dir, slices.Sorted(maps.Keys(byName)))
 	}
-	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
+	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{},
+		Types: map[ast.Expr]types.TypeAndValue{}}
 	pkgPath := "zonewiki/" + dir
 	if dir == "." {
 		pkgPath = "main"
