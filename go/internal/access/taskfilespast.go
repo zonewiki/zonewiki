@@ -224,7 +224,7 @@ var errNoGit = errors.New("git isn't there")
 // its task's id; nothing for a wiki without a history, or one whose
 // history has no commit yet (no branch at all). An error where git didn't
 // answer whole: it isn't there (errNoGit), it failed, ran out of time, or
-// HEAD names no commit while branches are there.
+// HEAD names no commit while branches are there, or is detached at none.
 func (ac *Access) mixedPastOfGit() (TaskFilesPast, error) {
 	past := TaskFilesPast{ids: map[string]bool{}, commits: map[string]bool{}}
 	if !ac.Cfg.GitEnabled {
@@ -235,8 +235,12 @@ func (ac *Access) mixedPastOfGit() (TaskFilesPast, error) {
 	}
 	head := ac.RunGit("rev-parse", "--verify", "-q", "HEAD^{commit}")
 	if head.Code != 0 {
-		if refs := ac.RunGit("for-each-ref", "--count=1"); refs.Code == 0 && strings.TrimSpace(refs.Stdout) == "" {
-			return past, nil
+		// rev-parse exits 1 for any failure: only an unborn branch (HEAD
+		// names one) with no ref anywhere is no commit yet.
+		if head.Code == 1 && ac.RunGit("symbolic-ref", "-q", "HEAD").Code == 0 {
+			if refs := ac.RunGit("for-each-ref", "--count=1"); refs.Code == 0 && strings.TrimSpace(refs.Stdout) == "" {
+				return past, nil
+			}
 		}
 		return past, errors.New("HEAD names no commit")
 	}

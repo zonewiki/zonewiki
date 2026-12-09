@@ -153,7 +153,7 @@ var gitArgsToday = map[string]int{
 	"internal/access/placefolders.go FolderHasHistory": 1,
 	"internal/access/taskfilespast.go MixedPast":       1,
 	"internal/access/taskfilespast.go committedBefore": 3,
-	"internal/access/taskfilespast.go mixedPastOfGit":  3,
+	"internal/access/taskfilespast.go mixedPastOfGit":  4,
 	"internal/content/grep.go GrepPages":               1,
 	"internal/content/lastchange.go LastCommitsNow":    2, // search's whole-history scan: the repository captured, its gits counted (lastCommitGit)
 	"internal/content/lastchange.go headOf":            1,

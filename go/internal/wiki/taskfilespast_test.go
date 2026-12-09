@@ -370,3 +370,38 @@ func TestAFailedFileCheckKeepsNoClosedVersion(t *testing.T) {
 		t.Errorf("%s at %s, committed after the upgrade, stays closed after git failed once", rel, v1[:7])
 	}
 }
+
+// commitsNoHistoryAsked: MixedPast asked anew of wk, as at a first start.
+func commitsNoHistoryAsked(t *testing.T, wk *Wiki) bool {
+	t.Helper()
+	wk.MixedTaskPast.Past, wk.MixedTaskPast.TriedAt = nil, time.Time{}
+	if err := os.Remove(wk.StatePath(mixedPastFile)); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	_, known := wk.MixedPast()
+	if pagefiles.Exists(wk.StatePath(mixedPastFile)) != known {
+		t.Errorf("kept %v, known %v", !known, known)
+	}
+	return known
+}
+
+// A HEAD detached at a commit git can't find, with no branch at all, is no
+// history without a commit: git fails to read it, so the main space's
+// folder's past isn't kept as empty (it would open the files of private
+// and group tasks committed there before the upgrade, for good).
+func TestADetachedHeadGitCantReadIsNoEmptyPast(t *testing.T) {
+	t.Parallel()
+	wk := oldLayoutWiki(t)
+	for _, ref := range strings.Fields(gitOut(wk, "for-each-ref", "--format=%(refname)")) {
+		if r := wk.RunGit("update-ref", "-d", ref); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+	head := filepath.Join(wk.Cfg.Data, ".git", "HEAD")
+	if err := os.WriteFile(head, []byte(strings.Repeat("0123456789", 4)+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if commitsNoHistoryAsked(t, wk) {
+		t.Error("a HEAD git can't read is read as a history without a commit")
+	}
+}
