@@ -278,7 +278,7 @@ func (wk *Wiki) MarkMentionsRead(user string, slugs ...string) {
 		changed := false
 		for _, slug := range slugs {
 			if m, has := w.Mentions[slug]; has {
-				w.keep(wk).Mentions[slug] = m
+				keep(w, wk).Mentions[slug] = m
 				delete(w.Mentions, slug)
 				changed = true
 			}

@@ -384,7 +384,7 @@ Each place's index is kept this way, the shared place's as any other's, each for
 
 `IterPages` walks the wiki skipping `_*` and hidden folders (`SkipDir`), instead of walking `.git`'s objects;
 a search lists the pages and their files' mtimes once (`rq.PageStats`), for both its indexes and its results' task lists, instead of walking and checking every file three times.
-Likewise it looks at the task files' times once for what its page docs and their sections are held to (`rq.tasksKey`): both indexes of one search go by the same tasks.
+Likewise it looks at the task files' times once for what its page docs and their sections are held to (`tasksKeyFor`): both indexes of one search go by the same tasks.
 
 ## Ranking
 

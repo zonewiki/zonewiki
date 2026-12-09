@@ -109,7 +109,7 @@ func changesFiltered(of wiki.ChangesOf) bool {
 // changesWatchView: what Changes shows of the reader's watches: the news,
 // what they watch, and Watch of the folder shown.
 func (sv *Server) changesWatchView(rq *wiki.Req, of wiki.ChangesOf, v *changesPageView) {
-	v.News = rq.WatchCount(sv.wk)
+	v.News = wiki.WatchCount(rq, sv.wk)
 	if of.Watched {
 		v.Watching = sv.wk.WatchedItems(rq.User)
 	}

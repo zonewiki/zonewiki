@@ -3,7 +3,7 @@
 // since the last one (updates on their tasks, changes to the pages they
 // watch) and what is due today. A morning with nothing of those sends
 // nothing. It is a listing made of the same rules the app shows by
-// (NewsFor, Watched.news, MineFilter), asked for the user it goes to:
+// (NewsFor, news, MineFilter), asked for the user it goes to:
 // nothing in it that they don't see.
 
 package wiki

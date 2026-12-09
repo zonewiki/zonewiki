@@ -570,9 +570,9 @@ A watch makes no commit and changes no page, so nobody's page loads again becaus
 Lost with Zonewiki's folder, nobody watches anything, and nothing else happens.
 
 **The rule** is asked of the pages' last commits, which Zonewiki keeps in memory for the search results (`LastCommits`, a field of `Wiki` in `go/internal/wiki/wiki.go`, filled by `go/internal/wiki/lastchange.go`, by path: author, assistant, time, hash), so the count costs no walk of the history:
-`Watched.news` for a page (`Covers`: the page's own watch or a folder's around it; `Newer`: after the watch began and after the commit seen, and not `OwnChange`), `newsIn` for all of a user's.
+`news` for a page (`Covers`: the page's own watch or a folder's around it; `Newer`: after the watch began and after the commit seen, and not `OwnChange`), `newsIn` for all of a user's.
 With a watched folder every page's last commit is asked, with none only the pages watched.
-`rq.WatchCount()` counts once a request, for the bell's number (`updatesCount`) and for `GET /api/tasks/due-count`, which answers `watched` beside the tasks' counts and `updates`, the bell's, so an open page asks once a minute, not twice (`refreshDueBadge` in `js/chrome.js`).
+`WatchCount` counts once a request, for the bell's number (`updatesCount`) and for `GET /api/tasks/due-count`, which answers `watched` beside the tasks' counts and `updates`, the bell's, so an open page asks once a minute, not twice (`refreshDueBadge` in `js/chrome.js`).
 
 **The list** is Changes' own (`WikiChanges` with `ChangesOf.Watched`): git is asked for the watched pages and folders alone (`Watched.pathspecs`), of a watched folder only its pages are listed (not its task files or uploads), and each file as its reader may see it, as ever.
 `FreshFor` marks a row: it changed a page that has news, after the commit seen.

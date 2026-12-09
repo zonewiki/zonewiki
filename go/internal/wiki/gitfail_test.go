@@ -24,7 +24,7 @@ func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 	var n int
 	var by, base, author string
 	said := stderrOf(t, func() {
-		n, by, base = Watched{}.changesSince(wk, access.AsUser("alice"), "p")
+		n, by, base = changesSince(Watched{}, wk, access.AsUser("alice"), "p")
 		author = wk.OtherAuthor(path, "alice")
 	})
 	if n != 0 || by != "" || base != "" || author != "" {

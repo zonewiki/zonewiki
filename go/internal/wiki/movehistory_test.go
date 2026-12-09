@@ -225,7 +225,7 @@ func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
 	commitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\nthree\n", "Update spaces/dev/p")
 	movePageTo(t, wk, alice, "spaces/dev/p", "spaces/ops/p")
 	commitText(t, wk, "bob", "spaces/ops/p.md", "# P\n\nfour\n", "Update spaces/ops/p")
-	n, by, base := wk.WatchesOf("alice").changesSince(wk, alice, "spaces/ops/p")
+	n, by, base := changesSince(wk.WatchesOf("alice"), wk, alice, "spaces/ops/p")
 	if n != 1 || by != "bob" || base != "" {
 		t.Errorf("news of the moved page: %d by %q since %q", n, by, base)
 	}

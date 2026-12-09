@@ -528,7 +528,7 @@ func (wk *Wiki) pageSearchDoc(slug, path, content string, mtime time.Time) *Sear
 // its sections are stale together, and neither costs a read of its own.
 func (wk *Wiki) PageSearchDocs(rq *Req) []*SearchDoc {
 	wk.seedChunkDocs() // the pages' docs too (seededPages); before the sections' cache takes any
-	tasksKey := rq.tasksKey(wk)
+	tasksKey := tasksKeyFor(rq, wk)
 	var sections []pageMade[[]*SearchDoc]
 	docs := PerPage(wk, &wk.SearchDocCache, rq.PageStats(wk), func(slug, path, content string, mtime time.Time) *SearchDoc {
 		sections = append(sections, pageMade[[]*SearchDoc]{slug, mtime, wk.PageChunks(slug, path, content, mtime)})
@@ -539,7 +539,7 @@ func (wk *Wiki) PageSearchDocs(rq *Req) []*SearchDoc {
 }
 
 // freshDoc: a page's doc is still the one to search while the tasks are as
-// they were when it was made (tasksKey: TasksMtimes), for a page with
+// they were when it was made (tasksKeyFor: TasksMtimes), for a page with
 // [[task:…]], and while its file wasn't read as another than it says.
 func freshDoc(tasksKey string) func(*SearchDoc, string) bool {
 	return func(d *SearchDoc, key string) bool { return !d.File.stale.Load() && (!d.TaskRefs || key == tasksKey) }
@@ -552,12 +552,12 @@ func freshChunks(tasksKey string) func([]*SearchDoc, string) bool {
 	return func(chunks []*SearchDoc, key string) bool { return fresh(chunks[0], key) }
 }
 
-// tasksKey: TasksMtimes as a search's page docs and their sections are held
+// tasksKeyFor: TasksMtimes as a search's page docs and their sections are held
 // to it (freshDoc), asked once per request (rq nil: now), as the pages are
 // listed once (PageStats): the page index and the section index of one
 // search go by the same tasks, and the task files are looked at once for
 // both.
-func (rq *Req) tasksKey(wk *Wiki) string {
+func tasksKeyFor(rq *Req, wk *Wiki) string {
 	if rq == nil {
 		return wk.TasksMtimes()
 	}
@@ -700,7 +700,7 @@ func (wk *Wiki) PageChunks(slug, path, content string, mtime time.Time) []*Searc
 // that makes the page's doc anew.
 func (wk *Wiki) ChunkDocs(rq *Req) []*SearchDoc {
 	wk.seedChunkDocs()
-	tasksKey := rq.tasksKey(wk)
+	tasksKey := tasksKeyFor(rq, wk)
 	var pages []pageMade[*SearchDoc]
 	var docs []*SearchDoc
 	for _, chunks := range PerPage(wk, &wk.ChunkDocCache, rq.PageStats(wk), func(slug, path, content string, mtime time.Time) []*SearchDoc {
