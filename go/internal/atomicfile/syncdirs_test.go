@@ -107,3 +107,20 @@ func TestSyncDirsRefusesAPathOutsideTheTop(t *testing.T) {
 		t.Errorf("synced %q", *seen)
 	}
 }
+
+// A path that is itself a folder (one a write made or moved) syncs that
+// folder's own entries too; the top as a path syncs the top alone.
+func TestSyncDirsSyncsAFolderPathItself(t *testing.T) {
+	top := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(top, "a", "moved"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seen := syncDirsSeen(t, top, func(string) error { return nil })
+	if err := SyncDirs(top, filepath.Join(top, "a", "moved")); err != nil || !slices.Equal(*seen, []string{"a/moved", "a", "."}) {
+		t.Errorf("a folder: %v, synced %q", err, *seen)
+	}
+	*seen = nil
+	if err := SyncDirs(top, top); err != nil || !slices.Equal(*seen, []string{"."}) {
+		t.Errorf("the top: %v, synced %q", err, *seen)
+	}
+}

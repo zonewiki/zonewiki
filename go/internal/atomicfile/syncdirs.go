@@ -15,7 +15,8 @@ import (
 // SyncDirs: the folders a write under top changed, on disk, so that a new
 // name, a move and a removal outlive a crash of the host (a write's Land,
 // before git is asked). For each path the deepest folder of it that exists
-// (its own folder, or the folder above one the write removed) and every
+// (the path itself when it is a folder, a file's own folder, or the folder
+// above one the write removed) and every
 // folder above that up to top, each folder once: that covers the folders
 // a write made and those it removed. A path not under top is no write of
 // the wiki's: an error, before anything is synced. A filesystem that
@@ -34,7 +35,7 @@ func SyncDirs(top string, paths ...string) error {
 	}
 	done := map[string]bool{}
 	for _, rel := range rels {
-		dir := filepath.Dir(filepath.Join(top, rel))
+		dir := filepath.Join(top, rel)
 		for dir != top && !isDir(dir) {
 			dir = filepath.Dir(dir)
 		}
