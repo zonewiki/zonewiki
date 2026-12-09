@@ -96,8 +96,13 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 	return st.commitChanged(l, rels, changed)
 }
 
-// landStep: what the test's stop (Steps) says of l at step; nil without one.
+// landStep: what the fault point of a build for the fault matrix
+// (atomicfile.Fault), then the test's stop (Steps), says of l at step; nil
+// without either.
 func (st *Store) landStep(step Step, l Landing) error {
+	if err := atomicfile.Fault(string(step), l.Message); err != nil {
+		return err
+	}
 	if st.Steps == nil {
 		return nil
 	}

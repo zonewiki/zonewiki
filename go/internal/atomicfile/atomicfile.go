@@ -127,6 +127,9 @@ func writeFrom(path string, r io.Reader, mode os.FileMode, sync syncs) error {
 	if err == nil {
 		err = beforeRename(tmp.Name())
 	}
+	if err == nil && sync == syncFile {
+		err = fault("write", path) // a synced write is a content write (Fault)
+	}
 	if err == nil {
 		err = os.Rename(tmp.Name(), path)
 	}
