@@ -84,7 +84,8 @@ def test_codeql_is_told_of_checks_that_exist():
     for package, typ, func, kind in rows:
         assert kind in ("path-injection", "html-injection", "url-redirection"), func
         assert package == "zonewiki" or package.startswith("zonewiki/internal/"), package
-        assert go_declares(package, typ, func), f"{package}: no {typ + '.' if typ else ''}{func}"
+        assert go_declares(package, typ, func), \
+            f"{package}: no {typ + '.' if typ else ''}{func}, or one of its own beside an embedded type's"
     workflow = (REPO / ".github" / "workflows" / "codeql.yml").read_text(encoding="utf-8")
     assert "config-file: ./.github/codeql/codeql-config.yml" in workflow
     config = (REPO / ".github" / "codeql" / "codeql-config.yml").read_text(encoding="utf-8")
@@ -94,15 +95,23 @@ def test_codeql_is_told_of_checks_that_exist():
 def go_declares(package: str, typ: str, func: str) -> bool:
     """The Go package declares the function, or the method on the type, or
     the type embeds one of the package's types (*content.Content) that has
-    it, as Wiki has Content's UploadPath."""
+    it, as Wiki has Content's UploadPath; not both: a method of the type's
+    own would shadow the promoted one, and a row standing for the check it
+    embeds would trust it unread."""
+    own, promoted = go_declares_where(package, typ, func)
+    return own != promoted
+
+
+def go_declares_where(package: str, typ: str, func: str) -> tuple[bool, bool]:
+    """Whether the type (the package, for typ "") declares the function
+    itself, and whether a type it embeds has it."""
     folder = REPO / "go" / package.removeprefix("zonewiki").lstrip("/")
     source = "".join(p.read_text(encoding="utf-8") for p in sorted(folder.glob("*.go")) if not p.name.endswith("_test.go"))
     decl = rf"^func \(\w+ \*?{typ}\) {func}\(" if typ else rf"^func {func}\("
-    if re.search(decl, source, re.M):
-        return True
     struct = re.search(rf"^type {typ} struct {{\n(.*?)^}}", source, re.M | re.S) if typ else None
-    return bool(struct) and any(go_declares(f"zonewiki/internal/{pkg}", inner, func)
-                                for pkg, inner in re.findall(r"^\t\*?(\w+)\.(\w+)$", struct.group(1), re.M))
+    embedded = re.findall(r"^\t\*?(\w+)\.(\w+)$", struct.group(1), re.M) if struct else []
+    return (bool(re.search(decl, source, re.M)),
+            any(any(go_declares_where(f"zonewiki/internal/{pkg}", inner, func)) for pkg, inner in embedded))
 
 
 def model_data_lines(models: str) -> list[str]:
