@@ -20,6 +20,7 @@ import (
 	"strings"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -178,7 +179,8 @@ func (ac *Access) RemovePlaceFolder(user Asker, folder, message string, keepUplo
 	if len(removed) == 0 {
 		return nil
 	}
-	return pagefiles.NotCommitted(ac.GitCommit(user.Name, message, removed...))
+	_, err = ac.Land(store.Landing{User: user.Name, Message: message, Paths: removed})
+	return pagefiles.NotCommitted(err)
 }
 
 // Missing: there is nothing at path, as far as it can be told: a path that

@@ -46,6 +46,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -335,7 +336,8 @@ func (wk *Wiki) MakeGroupHomeOp(user access.Asker, group string) error {
 		return err
 	}
 	wk.Added(int64(len(text)))
-	return pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageCreatedMessage(slug), file))
+	_, err := wk.Land(store.Landing{User: user.Name, Message: commitwords.PageCreatedMessage(slug), Paths: []string{file}})
+	return pagefiles.NotCommitted(err)
 }
 
 // spaceHomeText: SpaceHomeText of a space titled title.
@@ -1299,7 +1301,8 @@ func (wk *Wiki) keepPlainLists(user access.Asker, name string) error {
 	}
 	written, failed, err := wk.WriteFiles(user, content.FileWrites{Files: files, First: first})
 	if err == nil && len(written) > 0 {
-		err = pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PrivateListsPointed.Say(name), written...))
+		_, err = wk.Land(store.Landing{User: user.Name, Message: commitwords.PrivateListsPointed.Say(name), Paths: written})
+		err = pagefiles.NotCommitted(err)
 	}
 	return errors.Join(err, failed)
 }
@@ -1787,7 +1790,9 @@ func (wk *Wiki) shareHome(user access.Asker, slug, was, title string) {
 		return
 	}
 	text := spaceHomeText(title)
-	if err := errors.Join(wk.WriteFile(user, p, &text, nil), pagefiles.NotCommitted(wk.GitCommit(user.Name, commitwords.PageUpdated.Say(slug), p))); err != nil {
+	werr := wk.WriteFile(user, p, &text, nil)
+	_, cerr := wk.Land(store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Paths: []string{p}})
+	if err := errors.Join(werr, pagefiles.NotCommitted(cerr)); err != nil {
 		oplog.Logf("Share… left the home %s as it was: %v", slug, err)
 	}
 }

@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -61,7 +62,7 @@ func (cn *Content) CatchUpTasks(paths []string) {
 		}
 		slices.Sort(ids)
 		msg := history.WithTrailers(commitwords.TasksUncommittedSaved.Say(), history.TaskTrailers(slices.Compact(ids)))
-		if _, err := cn.GitCommitSha(author, msg, byAuthor[author]...); err != nil {
+		if _, err := cn.Land(store.Landing{User: author, Message: msg, Paths: byAuthor[author]}); err != nil {
 			return
 		}
 	}

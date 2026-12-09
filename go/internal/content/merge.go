@@ -47,7 +47,7 @@ func (cn *Content) CommitOthersDraft(user access.Asker, slug, path string) error
 	if files, err := cn.GitUncommitted(rel); err != nil || len(files) == 0 {
 		return pendingUnknown(err)
 	}
-	if err := cn.GitCommit(author, commitwords.PageSaved.Say(slug), path); err != nil {
+	if _, err := cn.Land(store.Landing{User: author, Message: commitwords.PageSaved.Say(slug), Paths: []string{path}}); err != nil {
 		if !cn.CanSeePath(user, rel) {
 			return cn.unseenNotCommitted(err)
 		}
@@ -131,7 +131,7 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 		for i, fp := range files {
 			paths[i] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if err := cn.GitCommit("", msg, paths...); err != nil {
+		if _, err := cn.Land(store.Landing{User: "", Message: msg, Paths: paths}); err != nil {
 			return cn.unseenNotCommitted(err)
 		}
 	}
@@ -145,7 +145,7 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 		for i, fp := range files {
 			paths[i] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if err := cn.GitCommit(owner, msg, paths...); err != nil {
+		if _, err := cn.Land(store.Landing{User: owner, Message: msg, Paths: paths}); err != nil {
 			if !cn.CanSeePath(user, files[0]) {
 				return cn.unseenNotCommitted(err)
 			}
@@ -171,7 +171,7 @@ func (cn *Content) CommitDrafts() {
 		if !cn.IsUncommitted(path) {
 			continue
 		}
-		if err := cn.GitCommit(authors[rel], history.CommitMessage(rel), path); err != nil {
+		if _, err := cn.Land(store.Landing{User: authors[rel], Message: history.CommitMessage(rel), Paths: []string{path}}); err != nil {
 			oplog.Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
 		}
 	}

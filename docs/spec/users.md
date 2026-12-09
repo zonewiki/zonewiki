@@ -994,7 +994,7 @@ Neither file is in an export (`zonewiki export`), and a wiki that loses them cou
 
 The counts live in memory (`UsageStats`) and are read from the files at the first count after a start.
 Each is taken where the thing happens, once for every door:
-a signed-in request in `checks` (`UsageActive`), a session in `setSessionHash`, a commit in `GitCommit` (`usageCommit`), an assistant's call in `HandleMCP`, and page views and searches by their route (`usageGate`, `usagePatterns`).
+a signed-in request in `checks` (`UsageActive`), a session in `setSessionHash`, a commit in `Land` (`usageCommit`), an assistant's call in `HandleMCP`, and page views and searches by their route (`usageGate`, `usagePatterns`).
 They count only in the process that serves the wiki (`StartUsage`).
 
 They are written at the end of a request when the last write is a minute ago (`FlushUsageSoon`), and at an idle exit (`ZONE_IDLE_EXIT`), so nothing runs for them while nobody asks;
@@ -2190,7 +2190,7 @@ A file that has one (a wiki that had users) keeps it through reads and writes.
 
 ### Commits
 
-Every commit Zonewiki makes for a user's action names them as its author, `alice <alice@zone>` (`GitCommit(user, …)`); the committer stays Zonewiki.
+Every commit Zonewiki makes for a user's action names them as its author, `alice <alice@zone>` (`Land`, its `Landing`'s `User`); the committer stays Zonewiki.
 Commits run one at a time (`CommitMu` around `git add` and `git commit`), and each commits only its own paths, so one user's files never go into another's commit.
 Commits Zonewiki makes on its own (start-up, archiving the tasks, the links a move re-points elsewhere than where the page went: Who commits the links in `docs/spec/editor.md`) are Zonewiki's: the wiki's git committer is `Zonewiki <zonewiki@localhost>` (`SetCommitter`), and the history shows no name for its commits (`CommitAuthor`), nor for those of `Zone`, its name in an older wiki's history.
 Without users all commits are Zonewiki's.

@@ -158,9 +158,9 @@ func (ac *Access) newTaskStore(catchUp func(paths []string), carry func(moved []
 	}
 }
 
-// commitTasks: the task store's commits (GitCommit), each naming the tasks
+// commitTasks: the task store's commits (Land), each naming the tasks
 // it changed in its trailers (history.TaskTrailers).
 func (ac *Access) commitTasks(user, message string, tasks []string, paths ...string) (string, error) {
-	sha, err := ac.GitCommitSha(user, history.WithTrailers(message, history.TaskTrailers(tasks)), paths...)
+	sha, err := ac.Land(store.Landing{User: user, Message: history.WithTrailers(message, history.TaskTrailers(tasks)), Paths: paths})
 	return sha, pagefiles.NotCommitted(err)
 }

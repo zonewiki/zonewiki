@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -344,7 +345,8 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 		}
 	}
 	if mine, theirs := cn.listFilesApart(user, l.Owner, written); len(mine) > 0 {
-		err := pagefiles.NotCommitted(cn.GitCommit(user.Name, commitwords.ListRenamed.Say(l.Name, name)+suffix, mine...))
+		_, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.ListRenamed.Say(l.Name, name) + suffix, Paths: mine})
+		err = pagefiles.NotCommitted(err)
 		if err == nil {
 			err = pagefiles.NotCommitted(cn.commitApart(user, commitwords.RenamedListPointed.Say(), theirs))
 		}

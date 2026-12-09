@@ -472,7 +472,7 @@ Every save of a page is a git commit, so each page has a history of versions, an
 - Git is installed in the container image.
   On startup, `GitSetup()` initializes a git repository in `ZONE_DATA` (if there is no `.git` yet; an ordinary one with a working tree, the wiki's files), writes an empty `.gitignore` when there is none, and commits all existing files.
 - `cfg.GitEnabled` (git on the `PATH`) — all git paths are no-ops when git is absent (graceful degradation).
-- Every write operation (Done/save, create, rename, delete, restore, upload) calls `GitCommit()` (a rename or move through `movePage()`, with the pages and task files whose links changed) to stage and commit the change: only those paths (`git commit -- paths`),
+- Every write operation (Done/save, create, rename, delete, restore, upload) calls `Land()` (a rename or move through `movePage()`, with the pages and task files whose links changed) to stage and commit the change: only those paths (`git commit -- paths`),
   so what else is staged (a `git add` by hand) stays out of Zonewiki's commit.
 - **Auto-save (`/api/save`) is the exception** — it writes the file to disk but does not create a git commit.
 - Assets are tracked like pages — a `git push` backs up everything.
@@ -519,7 +519,7 @@ Undo takes the import back whole, as a change of pages and uploads: the pages an
 The converter's callbacks come from `importOptions` (the folder checked as for the import; a file's name free in the place's uploads and not given twice in one import, `freeImportName`; its link `uploadURL`).
 
 A page is written with `WriteText` (UTF-8, through `atomicfile.Write`: a link written through, a new file 0666 less the umask), after `SafePath()` and `os.MkdirAll` for its folder.
-`GitCommit` returns an error, which the write returns (`NotCommitted`); links a move couldn't re-point are no failure (`LinksLeft`: logged, and the MCP tools say so).
+`Land` returns an error, which the write returns (`NotCommitted`); links a move couldn't re-point are no failure (`LinksLeft`: logged, and the MCP tools say so).
 
 ### A page's history (`/history`)
 

@@ -384,7 +384,8 @@ func (cn *Content) CommitLists(user access.Asker, message string, paths []string
 	}
 	// The files are written: no reader waits for the commit.
 	cn.TaskFiles.Release()
-	return pagefiles.NotCommitted(cn.GitCommit(user.Name, message, paths...))
+	_, err := cn.Land(store.Landing{User: user.Name, Message: message, Paths: paths})
+	return pagefiles.NotCommitted(err)
 }
 
 // pinOwner: whose registry holds user's pins: their own with users, else

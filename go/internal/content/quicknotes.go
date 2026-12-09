@@ -83,7 +83,8 @@ func (cn *Content) CreateQuicknote(user access.Asker, title string, content *str
 		return "", err
 	}
 	cn.Added(int64(len(text)))
-	return slug, pagefiles.NotCommitted(cn.GitCommit(user.Name, commitwords.PageCreated.Say(slug)+suffix, path))
+	_, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(slug) + suffix, Paths: []string{path}})
+	return slug, pagefiles.NotCommitted(err)
 }
 
 // NotePath: the file of a note user may change.
@@ -281,8 +282,8 @@ func (cn *Content) AppendQuicknote(user access.Asker, slug, target, heading, suf
 	// write, are re-pointed in Zonewiki's commits right after theirs
 	// (repointedApart, commitRepointed).
 	mine, theirs := cn.repointedApart(user, cn.placesOf(target), []string{targetPath, oldPath}, append(written, tasks...))
-	if err := pagefiles.NotCommitted(cn.GitCommit(user.Name, commitwords.NoteAppended.Say(slug, target)+suffix, mine...)); err != nil {
-		return anchor, kept, keptPage, err
+	if _, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.NoteAppended.Say(slug, target) + suffix, Paths: mine}); err != nil {
+		return anchor, kept, keptPage, pagefiles.NotCommitted(err)
 	}
 	return anchor, kept, keptPage, moreLinksLeft(linkErr, cn.commitRepointed(user, target, theirs))
 }

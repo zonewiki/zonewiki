@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
+	"zonewiki/internal/store"
 )
 
 // mdLinkRewriteRE: a markdown link, the prefix, the href up to any #anchor,
@@ -376,7 +377,7 @@ func (cn *Content) commitRepointed(user access.Asker, to string, theirs []placeF
 func (cn *Content) commitApart(user access.Asker, message string, theirs []placeFiles) error {
 	var told []error
 	for _, t := range theirs {
-		err := cn.GitCommitQuiet("", message, t.files...)
+		_, err := cn.Land(store.Landing{User: "", Message: message, Paths: t.files, Quiet: true})
 		if err == nil {
 			continue
 		}

@@ -477,9 +477,9 @@ A name that tells nobody (no such user, one who doesn't see the page) is the tex
 Not built: a mention in a note or a file's name.
 
 How: `go/internal/wiki/mentions.go`.
-Every commit of pages goes through `GitCommit`, which reads `HEAD` before it commits and hands it to the hook `Committed` as the commit's parent; the hook (`committed`) asks who the changed pages named in that parent, nobody when there was none (`mentionsBefore`: all of them together, so a page that moves names nobody anew), and who they name now (`tellMentions`); a name that is new, of a user who sees the page (`CanSee`, asked as that user), is noted in their own file, `.zone/watch/<user>.json` (`mentions`, by the page's slug: when, by whom, the commit), beside what they watch: no commit, nothing in the page.
+Every commit of pages goes through `Land` (a `store.Landing`), which reads `HEAD` before it commits and hands it to the hook `Committed` as the commit's parent; the hook (`committed`) asks who the changed pages named in that parent, nobody when there was none (`mentionsBefore`: all of them together, so a page that moves names nobody anew), and who they name now (`tellMentions`); a name that is new, of a user who sees the page (`CanSee`, asked as that user), is noted in their own file, `.zone/watch/<user>.json` (`mentions`, by the page's slug: when, by whom, the commit), beside what they watch: no commit, nothing in the page.
 A commit that tells reads one thing more before it, `HEAD` (`git rev-parse`); after it, only a page whose text has an `@` is compared.
-`GitCommitQuiet` is the commit that tells nobody (an import's, `PagesWrite.quiet`).
+A `Landing` with `Quiet` set is the commit that tells nobody (an import's, `PagesWrite.quiet`).
 `MentionsFor` is what every door shows: the mentions of pages that are there and that the user sees.
 `MentionableOn` says who a text on a page can name, as its asker may know them: who sees the page (`PlaceSeers`) and can be told; the chips (`MentionChips`) and the editor's list (`GET /api/mentionable`) ask it.
 Tests: `tests/test_page_mentions.py`, `TestTheMorningsMailHasTheMentions` in `go/internal/wiki/digest_test.go`, `test_updates_has_the_pages_that_mention_you` in `tests/e2e/test_task_assignee.py`.

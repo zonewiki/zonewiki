@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -230,7 +231,8 @@ func (cn *Content) StoreUpload(user access.Asker, owner place.Place, filename st
 	}
 	cn.Added(size)
 	// Written; a commit that fails is said, as for any write (NotCommitted).
-	return pagefiles.NotCommitted(cn.GitCommit(user.Name, commitwords.FileUploaded.Say(name)+via, dest))
+	_, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via, Paths: []string{dest}})
+	return pagefiles.NotCommitted(err)
 }
 
 // FreeUploadName: filename, or with a number before its extension

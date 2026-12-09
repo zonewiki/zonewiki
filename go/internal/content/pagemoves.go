@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 )
 
 // movePage moves a page's file, points the links to it at the new slug
@@ -33,8 +34,8 @@ func (cn *Content) movePage(user access.Asker, oldPath, newPath, slug, newSlug, 
 	cn.WatchesMoved(user, moves, "", "", false)
 	files := append([]string{oldPath, newPath}, taken...)
 	mine, theirs := cn.repointedApart(user, cn.placesOf(newSlug), nil, changed)
-	if err := pagefiles.NotCommitted(cn.GitCommit(user.Name, message, append(files, mine...)...)); err != nil {
-		return changed, err
+	if _, err := cn.Land(store.Landing{User: user.Name, Message: message, Paths: append(files, mine...)}); err != nil {
+		return changed, pagefiles.NotCommitted(err)
 	}
 	return changed, moreLinksLeft(linkErr, cn.commitRepointed(user, newSlug, theirs))
 }
@@ -126,8 +127,8 @@ func (cn *Content) MoveFolder(user access.Asker, folder, newFolder, message stri
 			commit = append(commit, p)
 		}
 	}
-	if err := pagefiles.NotCommitted(cn.GitCommit(user.Name, message, commit...)); err != nil {
-		return moves, still, err
+	if _, err := cn.Land(store.Landing{User: user.Name, Message: message, Paths: commit}); err != nil {
+		return moves, still, pagefiles.NotCommitted(err)
 	}
 	return moves, still, moreLinksLeft(linkErr, cn.commitRepointed(user, newFolder+"/", theirs))
 }

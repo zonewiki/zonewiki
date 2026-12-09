@@ -59,7 +59,9 @@ var subjectTakers = map[string][]int{
 // of them (its own literals leave their type out): their message goes
 // unread. The field set after the literal (l.Message = …) must be said,
 // whatever value's field it is.
-var subjectLiterals = map[string]string{"Landing": "Message"}
+// A field it names holds a said message, as a subjectFields' field does
+// (w.Message of a PagesWrite, which WritePagesOp hands to Land).
+var subjectLiterals = map[string]string{"Landing": "Message", "PagesWrite": "Message"}
 
 // subjectsLeft: the functions that build a subject of words given them,
 // which the guard doesn't read: ChangePageOp puts its action before the
@@ -181,7 +183,7 @@ func (c *subjectCheck) said(e ast.Expr) bool {
 		if x, ok := e.X.(*ast.Ident); ok && x.Name == "content" {
 			return c.said(e.Sel) // package content's variable, as the wiki names it (content.SpacesLinksMessage)
 		}
-		return slices.Contains(subjectFields, e.Sel.Name)
+		return slices.Contains(subjectFields, e.Sel.Name) || slices.Contains(slices.Collect(maps.Values(subjectLiterals)), e.Sel.Name)
 	case *ast.Ident:
 		return c.saidVariable(e.Name)
 	}
@@ -462,7 +464,7 @@ var listedFolders = map[string]string{
 	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
 	"PageCreatedMessage": ".", "message": "../wiki", "Message": "../content", "arrivedOnTop": "../web",
 	"WithTrailers": "../history", "commitMsg": "../mcp",
-	"GitCommit": "../store", "GitCommitSha": "../store", "GitCommitQuiet": "../store", "Landing": "../store",
+	"GitCommit": "../store", "GitCommitSha": "../store", "GitCommitQuiet": "../store", "Landing": "../store", "PagesWrite": "../content",
 	"CommitFiles": "../taskfiles", "CommitLists": "../content",
 	"WriteBothLocked": "../taskfiles", "WriteBothCommitted": "../taskfiles", "WriteOpenLocked": "../taskfiles",
 	"movePage": "../content", "MoveFolder": "../content", "MoveListTo": "../content",

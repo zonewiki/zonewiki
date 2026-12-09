@@ -177,7 +177,7 @@ func (wk *Wiki) ensureHomePage() {
 		// Atomic: a crash halfway leaves no cut-off home, which, being
 		// there, would never be written again.
 		if pagefiles.WriteText(path, "# Home\n\n") == nil {
-			wk.GitCommit("", commitwords.PageCreated.Say("index"), path)
+			wk.Land(store.Landing{User: "", Message: commitwords.PageCreated.Say("index"), Paths: []string{path}})
 		}
 	}
 }

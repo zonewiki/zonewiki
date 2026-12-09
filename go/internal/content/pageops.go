@@ -30,6 +30,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -236,7 +237,8 @@ func (cn *Content) DeletePageOp(user access.Asker, slug, suffix string) (kept bo
 		return kept, err
 	}
 	cn.ForgetUsage()
-	return kept, pagefiles.NotCommitted(cn.GitCommit(user.Name, commitwords.PageDeleted.Say(slug)+suffix, path))
+	_, err = cn.Land(store.Landing{User: user.Name, Message: commitwords.PageDeleted.Say(slug) + suffix, Paths: []string{path}})
+	return kept, pagefiles.NotCommitted(err)
 }
 
 // RestorePageOp writes the page's text as of version sha (a commit in its
@@ -312,7 +314,8 @@ func (cn *Content) restoreText(user access.Asker, path, slug, content, short, su
 	if err := cn.WriteFile(user, path, &content, keep); err != nil {
 		return old, kept, err
 	}
-	return old, kept, pagefiles.NotCommitted(cn.GitCommit(user.Name, commitwords.PageRestored.Say(slug, short)+suffix, path))
+	_, err = cn.Land(store.Landing{User: user.Name, Message: commitwords.PageRestored.Say(slug, short) + suffix, Paths: []string{path}})
+	return old, kept, pagefiles.NotCommitted(err)
 }
 
 // CreatePageOp makes the page slug with content; refused when it
@@ -421,11 +424,8 @@ func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err 
 	if err = errors.Join(err, failed); err != nil {
 		return kept, err
 	}
-	commit := cn.GitCommit
-	if w.quiet {
-		commit = cn.GitCommitQuiet
-	}
-	return kept, pagefiles.NotCommitted(commit(user.Name, w.Message, append(paths, w.also...)...))
+	_, err = cn.Land(store.Landing{User: user.Name, Message: w.Message, Paths: append(paths, w.also...), Quiet: w.quiet})
+	return kept, pagefiles.NotCommitted(err)
 }
 
 // SetAsideOp: the editor's text mine, which lost to theirs (what the page
@@ -459,13 +459,13 @@ func (cn *Content) SetAsideOp(user access.Asker, slug, mine, theirs string) erro
 	if err := write(&mine, keep); err != nil {
 		return err
 	}
-	if err := cn.GitCommit(user.Name, commitwords.PageSetAside.Say(slug), path); err != nil {
+	if _, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageSetAside.Say(slug), Paths: []string{path}}); err != nil {
 		return err
 	}
 	if err := write(&theirs, nil); err != nil {
 		return err
 	}
-	if err := cn.GitCommit(user.Name, commitwords.PageReloaded.Say(slug), path); err != nil {
+	if _, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageReloaded.Say(slug), Paths: []string{path}}); err != nil {
 		return err
 	}
 	cn.DropDraft(user.Name, path)
@@ -588,7 +588,8 @@ func (cn *Content) writeDraft(user access.Asker, slug, path string, current *str
 		return err
 	}
 	if commit {
-		return pagefiles.NotCommitted(cn.GitCommit(user.Name, commitwords.PageUpdated.Say(slug), path))
+		_, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Paths: []string{path}})
+		return pagefiles.NotCommitted(err)
 	} else {
 		cn.NoteDraft(path, user.Name)
 	}
@@ -618,7 +619,8 @@ func (cn *Content) ChangePageOp(user access.Asker, slug, action, suffix string, 
 	if err := cn.WriteFile(user, path, &text, keep); err != nil {
 		return old, text, kept, err
 	}
-	return old, text, kept, pagefiles.NotCommitted(cn.GitCommit(user.Name, action+" "+slug+suffix, path))
+	_, err = cn.Land(store.Landing{User: user.Name, Message: action + " " + slug + suffix, Paths: []string{path}})
+	return old, text, kept, pagefiles.NotCommitted(err)
 }
 
 // CheckRename: why user can't rename slug to newSlug, if not; else the
@@ -1086,7 +1088,8 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 		msg = commitwords.TagMerged.Say(plan.Old, plan.name) + suffix
 	}
 	if len(written) > 0 {
-		failed = errors.Join(failed, pagefiles.NotCommitted(cn.GitCommit(user.Name, msg, written...)))
+		_, err := cn.Land(store.Landing{User: user.Name, Message: msg, Paths: written})
+		failed = errors.Join(failed, pagefiles.NotCommitted(err))
 	}
 	return done, failed
 }
@@ -1345,8 +1348,8 @@ func (cn *Content) importHome(user access.Asker, to ImportInto) (string, error) 
 			return "", err
 		}
 		cn.Added(int64(len(text)))
-		if err := pagefiles.NotCommitted(cn.GitCommit(user.Name, commitwords.PageCreated.Say(to.home), file)); err != nil {
-			return "", err
+		if _, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(to.home), Paths: []string{file}}); err != nil {
+			return "", pagefiles.NotCommitted(err)
 		}
 	}
 	text, err := pagefiles.CurrentText(file)
@@ -1928,7 +1931,7 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 	if tw != nil {
 		sha, err = cn.TaskFiles.WriteBothCommitted(user, tw.Active, tw.Closed, message+suffix, paths...)
 	} else {
-		sha, err = cn.GitCommitSha(user.Name, message+suffix, paths...)
+		sha, err = cn.Land(store.Landing{User: user.Name, Message: message + suffix, Paths: paths})
 		err = pagefiles.NotCommitted(err)
 	}
 	if err == nil && sha != "" {
@@ -1999,7 +2002,7 @@ func (cn *Content) KeepPending(path, slug string) (bool, error) {
 	if files, err := cn.GitUncommitted(rel); err != nil || len(files) == 0 {
 		return false, pendingUnknown(err)
 	}
-	if err := cn.GitCommit(cn.CommitAuthorOf(path, ""), commitwords.PageSaved.Say(slug), path); err != nil {
+	if _, err := cn.Land(store.Landing{User: cn.CommitAuthorOf(path, ""), Message: commitwords.PageSaved.Say(slug), Paths: []string{path}}); err != nil {
 		return false, pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
 	}
 	return true, nil
@@ -2053,7 +2056,7 @@ func (cn *Content) KeepPendingPages(paths []string, what string) (int, error) {
 		}
 	}
 	for _, a := range authors {
-		if err := cn.GitCommit(a, commitwords.PageSaved.Say(what), byAuthor[a]...); err != nil {
+		if _, err := cn.Land(store.Landing{User: a, Message: commitwords.PageSaved.Say(what), Paths: byAuthor[a]}); err != nil {
 			return 0, pagefiles.WriteFailed("nothing was changed: pages with text not in git yet couldn't be committed first", err)
 		}
 	}
@@ -2098,5 +2101,6 @@ func (cn *Content) EnsurePrivateHome(user access.Asker, name string) (string, er
 	if err := cn.WriteFile(user, p, &text, nil); err != nil {
 		return "", err
 	}
-	return slug, pagefiles.NotCommitted(cn.GitCommit(user.Name, commitwords.PageCreated.Say(slug), p))
+	_, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(slug), Paths: []string{p}})
+	return slug, pagefiles.NotCommitted(err)
 }

@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -104,7 +105,7 @@ func (cn *Content) MendTaskFiles() {
 	}
 	cn.TaskFiles.Release()
 	if len(paths) > 0 {
-		if err := cn.GitCommit("", commitwords.TaskFilesMended.Say(), paths...); err != nil {
+		if _, err := cn.Land(store.Landing{User: "", Message: commitwords.TaskFilesMended.Say(), Paths: paths}); err != nil {
 			oplog.Logf("the tasks' files moved to their spaces can't be committed: %v", err)
 		}
 	}
