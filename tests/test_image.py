@@ -78,7 +78,9 @@ def test_codeql_is_told_of_checks_that_exist():
     rows = re.findall(r'^\s+- \["([\w/]+)", "(\w*)", False, "(\w+)", "", "", "[\w\[\]]+", (?:"true", )?"([\w-]+)", "manual"\]$',
                       models, re.M)
     # Every row is read: one the pattern doesn't match would go unchecked.
-    assert rows and len(rows) == len(re.findall(r'^\s+- \[', models, re.M))
+    # Each line under a data: key but blanks and comments counts as one,
+    # however it is spelled.
+    assert rows and len(rows) == len(model_data_lines(models))
     for package, typ, func, kind in rows:
         assert kind in ("path-injection", "html-injection", "url-redirection"), func
         assert package == "zonewiki" or package.startswith("zonewiki/internal/"), package
@@ -90,6 +92,22 @@ def test_codeql_is_told_of_checks_that_exist():
     assert "config-file: ./.github/codeql/codeql-config.yml" in workflow
     config = (REPO / ".github" / "codeql" / "codeql-config.yml").read_text(encoding="utf-8")
     assert "\npaths-ignore:\n  - tests\n" in config
+
+
+def model_data_lines(models: str) -> list[str]:
+    """The lines of models.yml under a data: key (indented deeper than it),
+    blank lines and comments aside."""
+    lines, under = [], None
+    for line in models.splitlines():
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        if under is not None and indent > under:
+            lines.append(line)
+            continue
+        under = indent if text == "data:" else None
+    return lines
 
 
 def test_both_images_build_with_the_same_go():

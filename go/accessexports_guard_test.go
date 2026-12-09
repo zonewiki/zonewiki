@@ -67,13 +67,15 @@ var accessExports = []string{
 	"MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceGuide", "MsgSpaceName", "MsgSpaceReadsOnly",
 	"MsgSpaceTitleBad", "MsgVisitor", "NamesList", "PlaceName", "PullsNearestFirst", "ReplaceName", "SaysListCameTo",
 	"WritersOf", "UnreadableTasks.Error",
+	// The fields of WritersOf and of what TaskFilesPast keeps on disk.
+	"WritersOf.Names", "WritersOf.Readers", "taskFilesPastKept.Commits", "taskFilesPastKept.IDs", "taskFilesPastKept.UpTo",
 }
 
 // accessForDoors: the exported names of package access that web, mcp, main
 // and wikitest may use, in accessExports' form. With it every exported
 // method of a type of package access (bar those promoted onto Access from
 // the store, which TestTheStoreIsReachedThroughTheWiki holds), every
-// exported field of Access and every exported name at package access's top
+// exported field of one (promoted ones too) and every exported name at package access's top
 // is on one list or the other
 // (TestEveryAccessNameIsOnAList): one exported later fails until it is put
 // on one. Nothing goes here that a door doesn't need.
@@ -118,6 +120,15 @@ var accessForDoors = []string{
 	// a guide reading's answers; UnmarshalJSON, which encoding/json calls.
 	"Grant.Asker", "Grant.Beyond", "Grant.UnmarshalJSON", "GuideReading.Counts", "GuideReading.Pulls",
 	"GuideReading.Reads", "Less.Asker", "Less.Beyond",
+	// The fields of the types wiki forwards: data the doors are handed and
+	// fill (a grant's, a code's, a mark's), Grant's own and its Less's.
+	"AuthCode.Again", "AuthCode.Challenge", "AuthCode.Client", "AuthCode.ClientHash", "AuthCode.Expires", "AuthCode.Grant",
+	"AuthCode.Less", "AuthCode.RedirectHost", "AuthCode.RedirectURI", "AuthCode.Taken", "AuthCode.User", "Choice.Label",
+	"Choice.Value", "Crumb.Folder", "Crumb.Href", "Crumb.Label", "FolderTarget.Folder", "FolderTarget.Title", "Grant.Access",
+	"Grant.AccessExpires", "Grant.Client", "Grant.ClientHash", "Grant.ID", "Grant.Less", "Grant.Made", "Grant.NoPrivate",
+	"Grant.PrevRefresh", "Grant.ReadOnly", "Grant.Redirect", "Grant.Refresh", "Grant.RefreshExpires", "Grant.Spaces",
+	"Grant.Used", "Grant.User", "GrantTokens.Access", "GrantTokens.Refresh", "Less.NoPrivate", "Less.ReadOnly", "Less.Spaces",
+	"Mark.Href", "Mark.Label", "Mark.Title",
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki
@@ -228,8 +239,8 @@ func accessExportObjects(t *testing.T, wiki, access *types.Package) map[types.Ob
 }
 
 // TestEveryAccessNameIsOnAList: each exported method package access declares
-// for one of its types (Access's promoted from an embedded type too), each
-// exported field of Access and each exported name at its top is on accessExports or
+// for one of its types and each exported field of one (promoted from an
+// embedded type too) and each exported name at its top is on accessExports or
 // on accessForDoors, not on both, and each name of accessForDoors is still
 // declared, as TestOnlyTheWikiAsksWhoIsInWhat holds package people. Without
 // it accessExports would be a list of names denied, and a name exported
@@ -240,8 +251,7 @@ func TestEveryAccessNameIsOnAList(t *testing.T) {
 	if access == nil {
 		t.Fatal("package access wasn't read: the guard would pass whatever the source says")
 	}
-	tn, ok := access.Scope().Lookup("Access").(*types.TypeName)
-	if !ok {
+	if _, ok := access.Scope().Lookup("Access").(*types.TypeName); !ok {
 		t.Fatal("package access declares no type Access: name what it is now")
 	}
 	exported := map[string]bool{}
@@ -270,27 +280,19 @@ func TestEveryAccessNameIsOnAList(t *testing.T) {
 			}
 		}
 	}
-	// Access's fields, those of a type of package access embedded in it at
-	// any depth too; the other types' fields are data the doors are handed,
-	// no question.
-	var fieldsOf func(st *types.Struct)
-	fieldsOf = func(st *types.Struct) {
-		for f := range st.Fields() {
-			if f.Exported() {
-				exported["Access."+f.Name()] = true
-			}
-			typ := f.Type()
-			if p, ok := typ.(*types.Pointer); ok {
-				typ = p.Elem()
-			}
-			if n, ok := types.Unalias(typ).(*types.Named); f.Embedded() && ok && n.Obj().Pkg() == access {
-				if inner, ok := n.Underlying().(*types.Struct); ok {
-					fieldsOf(inner)
-				}
+	// Every exported field of a type of package access, promoted from a
+	// struct embedded at any depth too (a type of access's, an alias of an
+	// anonymous struct, a pointer to either, an instance of a generic one),
+	// as "Type.Field": a field the doors are handed is read or called as
+	// v.X as much as a method is. The store's promoted ones are package
+	// store's, as above.
+	for _, name := range access.Scope().Names() {
+		if named, ok := access.Scope().Lookup(name).(*types.TypeName); ok && !named.IsAlias() {
+			for _, field := range accessFieldsOf(named.Type(), access, map[*types.Struct]bool{}) {
+				exported[name+"."+field] = true
 			}
 		}
 	}
-	fieldsOf(tn.Type().Underlying().(*types.Struct))
 	listed := map[string]bool{}
 	for _, name := range accessExports {
 		listed[name] = true
@@ -310,4 +312,34 @@ func TestEveryAccessNameIsOnAList(t *testing.T) {
 				"(only the wiki may use it), or, if a door needs it, on accessForDoors with the reason.", name)
 		}
 	}
+}
+
+// accessFieldsOf: the names of the exported fields of typ's struct (none
+// if it is no struct), and of those of each struct embedded in it at any
+// depth, looked at by its structure (types.Unalias, pointer, Underlying)
+// rather than its spelling, so that no way of embedding one hides it; one
+// of a named type of another package is that package's, and left out.
+func accessFieldsOf(typ types.Type, access *types.Package, seen map[*types.Struct]bool) []string {
+	typ = types.Unalias(typ)
+	if p, ok := typ.Underlying().(*types.Pointer); ok {
+		typ = types.Unalias(p.Elem())
+	}
+	if n, ok := typ.(*types.Named); ok && n.Obj().Pkg() != access {
+		return nil
+	}
+	st, ok := typ.Underlying().(*types.Struct)
+	if !ok || seen[st] {
+		return nil
+	}
+	seen[st] = true
+	var names []string
+	for f := range st.Fields() {
+		if f.Exported() {
+			names = append(names, f.Name())
+		}
+		if f.Embedded() {
+			names = append(names, accessFieldsOf(f.Type(), access, seen)...)
+		}
+	}
+	return names
 }

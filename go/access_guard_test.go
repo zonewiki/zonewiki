@@ -1173,7 +1173,9 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 // of a type of built, which has a field on historyWikiOnly, nor of a type
 // whose struct is the same: a literal, keyed or not (wiki.ChangedTasks{seen,
 // nil, nil} names no field), elided or of the door's own type or an
-// anonymous struct, or a conversion to one. Each folder is type-checked with
+// anonymous struct, or a conversion to one, nor instantiates a generic that
+// can make one (a type parameter not of methods alone) with such a type
+// (builtStructOf says which is). Each folder is type-checked with
 // its tests, as TestOnlyTheWikiAsksTheAccessLayer does.
 func hiddenStructsMade(t *testing.T, built map[types.Object]string) {
 	t.Helper()
@@ -1199,14 +1201,34 @@ func hiddenStructsMade(t *testing.T, built map[types.Object]string) {
 			default:
 				continue
 			}
-			typ := tv.Type
-			if p, ok := typ.(*types.Pointer); ok {
-				typ = p.Elem()
+			if obj := builtStructOf(tv.Type, built); obj != nil {
+				t.Errorf("%s: %s %s (the struct of %s), which fills %s, which only the wiki uses: ask the wiki for it",
+					im.s.fset.Position(expr.Pos()), what, tv.Type, obj.Name(), built[obj])
 			}
-			for obj, fields := range built {
-				if types.Identical(typ.Underlying(), obj.Type().Underlying()) {
-					t.Errorf("%s: %s %s (the struct of %s), which fills %s, which only the wiki uses: ask the wiki for it",
-						im.s.fset.Position(expr.Pos()), what, typ, obj.Name(), fields)
+		}
+		// A generic of the door's own makes one through its type parameter
+		// (T{…} or T(x) with T ~struct{…}), which the literal's type above
+		// doesn't name: its instance with such a type does, inferred too.
+		// A type parameter whose constraint is methods alone (any) can't
+		// make one.
+		for id, inst := range info.Instances {
+			var params *types.TypeParamList
+			switch obj := info.Uses[id].(type) {
+			case *types.Func:
+				params = obj.Origin().Signature().TypeParams()
+			case *types.TypeName:
+				if n, ok := types.Unalias(obj.Type()).(*types.Named); ok {
+					params = n.Origin().TypeParams()
+				}
+			}
+			for i := range inst.TypeArgs.Len() {
+				arg := inst.TypeArgs.At(i)
+				if i < params.Len() && params.At(i).Constraint().Underlying().(*types.Interface).IsMethodSet() {
+					continue
+				}
+				if obj := builtStructOf(arg, built); obj != nil {
+					t.Errorf("%s: %s instantiated with %s (the struct of %s), which can make one and so fills %s, which only "+
+						"the wiki uses: ask the wiki for it", im.s.fset.Position(id.Pos()), id.Name, arg, obj.Name(), built[obj])
 				}
 			}
 		}
@@ -1216,6 +1238,20 @@ func hiddenStructsMade(t *testing.T, built map[types.Object]string) {
 			t.Fatalf("%s wasn't checked: the guard would pass whatever it says", dir)
 		}
 	}
+}
+
+// builtStructOf: the type of built whose struct typ is (by its structure:
+// a pointer to it, an alias, a named type of its own), or nil.
+func builtStructOf(typ types.Type, built map[types.Object]string) types.Object {
+	if p, ok := types.Unalias(typ).Underlying().(*types.Pointer); ok {
+		typ = p.Elem()
+	}
+	for obj := range built {
+		if types.Identical(typ.Underlying(), obj.Type().Underlying()) {
+			return obj
+		}
+	}
+	return nil
 }
 
 // pagefilesWikiOnly: the functions of package pagefiles that change files
@@ -2068,7 +2104,7 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string) *
 		t.Fatalf("%s holds the packages %v: the guard reads one package and its external tests", dir, slices.Sorted(maps.Keys(byName)))
 	}
 	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{},
-		Types: map[ast.Expr]types.TypeAndValue{}}
+		Types: map[ast.Expr]types.TypeAndValue{}, Instances: map[*ast.Ident]types.Instance{}}
 	pkgPath := "zonewiki/" + dir
 	if dir == "." {
 		pkgPath = "main"
