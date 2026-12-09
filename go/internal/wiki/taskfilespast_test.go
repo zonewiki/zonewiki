@@ -461,3 +461,34 @@ func TestAGitFolderLinkingToNothingIsNoEmptyPast(t *testing.T) {
 		t.Error("a .git linking to nothing is read as no repository")
 	}
 }
+
+// A kept past that names no commit isn't trusted where git can't say
+// whether the history has one (here HEAD names a branch not made while
+// other branches are there): that past stays closed, nothing is kept
+// over the file, and git is asked again later.
+func TestAKeptPastWithoutACommitStaysClosedWhileHeadCantSay(t *testing.T) {
+	t.Parallel()
+	wk := oldLayoutWiki(t)
+	rel := "_tasks/files/t-alice/_assets/scan.png" // alice's private task's file, from before the upgrade
+	if _, err := startMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	added := gitOut(wk, "log", "--diff-filter=A", "--format=%H", "--", rel)
+	stale := `{"upto":"","ids":[],"commits":[]}` + "\n"
+	if err := os.WriteFile(wk.StatePath(mixedPastFile), []byte(stale), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.MixedTaskPast.Past, wk.MixedTaskPast.TriedAt = nil, time.Time{} // the next start
+	branch := gitOut(wk, "symbolic-ref", "HEAD")
+	gitOut(wk, "symbolic-ref", "HEAD", "refs/heads/none")
+	if _, known := wk.MixedPast(); known {
+		t.Error("the kept past is read while git can't say whether the history has a commit")
+	}
+	gitOut(wk, "symbolic-ref", "HEAD", branch)
+	if wk.CanSeeInHistoryAt(AsUser("bob"), rel, added) {
+		t.Errorf("bob reads alice's private task's file %s as committed before the upgrade", rel)
+	}
+	if raw, _ := os.ReadFile(wk.StatePath(mixedPastFile)); string(raw) != stale {
+		t.Errorf("the file was written over while git couldn't say: %s", raw)
+	}
+}
