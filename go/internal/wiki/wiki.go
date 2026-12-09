@@ -1,16 +1,18 @@
 // One wiki, as a running Zonewiki has it: the type Wiki, which holds what
-// the process keeps of a wiki beside its files (the config from the
-// environment, the settings in effect and their reloading, the page writes'
-// locks, the page and search caches, the semantic index, the task store,
-// sessions, throttles, connections, the morning mail's state, the usage
-// counts, the watches), and NewWiki, which makes it of every layer's parts.
-// A function that reaches a wiki's state is a method of its layer's type in
-// the file of its area, the receiver named for the layer: of the store's
-// *Store (package store) as st, which the store's files keep to (they name no
-// Wiki), of *Wiki as wk above it, or of the web's *Server (server.go, as
-// sv.wk) or the tools' *Tools (mcp.go, as tl.wk), or in package main a
-// function that takes wk first; main makes the wiki the process serves, a
-// test makes its own, and no variable holds one.
+// the process keeps of a wiki beside its files (the search caches, the
+// semantic index, sessions, throttles, the morning mail's state) and
+// embeds its Content (contentstruct.go: the page writes' locks, the page
+// and task caches, the watches, on the store's config, settings and usage
+// and the access layer's task store and connections), and NewWiki, which
+// makes it of every layer's parts. A function that reaches a wiki's state
+// is a method of its layer's type in the file of its area, the receiver
+// named for the layer: of the store's *Store (package store) as st, which
+// the store's files keep to (they name no Wiki), of *Content as cn in
+// content's files (the layers tasks and pages), which name no Wiki either,
+// of *Wiki as wk above them, or of the web's *Server (server.go, as sv.wk)
+// or the tools' *Tools (mcp.go, as tl.wk), or in package main a function
+// that takes wk first; main makes the wiki the process serves, a test makes
+// its own, and no variable holds one.
 
 package wiki
 
@@ -41,14 +43,17 @@ import (
 //     st.Settings()), which reach nothing of Wiki; of *Access, called ac,
 //     in the access layer's files (ac.TaskFiles, ac.Sees(…), and the
 //     store's as ac.Cfg.Data), which reach nothing of Wiki either; of
-//     *Wiki, called wk, above them (wk.CanSee(…), and the store's as
-//     wk.Cfg.Data). It lives in the file of its area, not here.
+//     *Content, called cn, in content's files (cn.PagesMu, cn.CanSee(…)),
+//     which reach nothing of Wiki either; of *Wiki, called wk, above them
+//     (wk.CanSee(…), and the store's as wk.Cfg.Data). It lives in the file
+//     of its area, not here.
 //   - A method of another type that reaches it takes wk *Wiki as its first
-//     parameter (p.SeenBy(wk, user)). Where something else calls the method
-//     by its name and can't hand it one (a template, the markdown library,
-//     encoding/json), the value keeps its wiki in a field, set where the
-//     value is made (APITask, ShownMention, the markdown renderer for the
-//     length of a render).
+//     parameter (p.SeenBy(wk, user)), or cn *Content in content's files
+//     (rq.PageFiles(cn); a caller above hands it wk.Content). Where
+//     something else calls the method by its name and can't hand it one (a
+//     template, the markdown library, encoding/json), the value keeps its
+//     wiki or content in a field, set where the value is made (APITask,
+//     ShownMention, the markdown renderer for the length of a render).
 //   - In the web (go/internal/web) the same holds one package up: a
 //     function that reaches the wiki is a method of *Server (server.go),
 //     its receiver called sv, and asks the wiki as sv.wk (sv.wk.CanSee(…))
@@ -78,9 +83,9 @@ import (
 //     and hands it to the helpers it calls. When the test ends, what its
 //     wiki still had running has ended.
 //   - A field's zero value is ready to use where that can be; what has to
-//     be made (a map, the task store) is made in NewWiki, access's in
-//     NewAccess, and the store's (the drafts map, a sync.Cond on a lock)
-//     in store.New.
+//     be made (a map, a channel) is made in NewWiki, content's in
+//     newContent, access's (the task store) in NewAccess, and the store's
+//     (the drafts map, a sync.Cond on a lock) in store.New.
 type Wiki struct {
 	// Content: the wiki's pages and tasks (Content, contentstruct.go), with
 	// the store and the access layer it embeds. Embedded, so its fields and
