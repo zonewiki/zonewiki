@@ -144,13 +144,14 @@ func (st *Store) GitMerge(mine, base, theirs, theirName string) (merged string, 
 }
 
 // TrackedFiles: those of the files rels (relative to the wiki, with "/")
-// git tracks; an error where git couldn't say.
+// git tracks, asked in shares that fit a command line (RunGitShares); an
+// error where git couldn't say.
 func (st *Store) TrackedFiles(rels []string) (map[string]bool, error) {
 	tracked := map[string]bool{}
 	if len(rels) == 0 {
 		return tracked, nil
 	}
-	r := st.RunGit(append([]string{"--literal-pathspecs", "ls-files", "-z", "--"}, rels...)...)
+	r := st.RunGitShares(rels, "--literal-pathspecs", "ls-files", "-z")
 	if r.Code != 0 {
 		return nil, errors.New(strings.TrimSpace(r.Stderr))
 	}
