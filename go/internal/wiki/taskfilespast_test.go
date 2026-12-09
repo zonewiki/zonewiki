@@ -461,6 +461,15 @@ func TestAGitFolderLinkingToNothingIsNoEmptyPast(t *testing.T) {
 	if commitsNoHistoryAsked(t, wk) {
 		t.Error("a .git linking to nothing is read as no repository")
 	}
+	// Nor is a kept past that names no commit trusted there: whether the
+	// history has one can't be told.
+	if err := os.WriteFile(wk.StatePath(mixedPastFile), []byte(`{"upto":"","ids":[],"commits":[]}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.MixedTaskPast.Past, wk.MixedTaskPast.TriedAt = nil, time.Time{} // the next start
+	if _, known := wk.MixedPast(); known {
+		t.Error("a kept past naming no commit is trusted where .git links to nothing")
+	}
 }
 
 // A kept past that names no commit isn't trusted where git can't say
