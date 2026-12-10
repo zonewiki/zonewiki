@@ -19,6 +19,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import quote
@@ -317,6 +318,8 @@ class GoClient:
         self.live = LiveServer(log)
         self.cookies: dict[str, str] = {}
         self.signed_in = False
+        self._sign_in = threading.RLock()  # threads sharing a client wait for its sign-in
+        self._signing = False
 
     def close(self) -> None:
         self.live.stop()
@@ -351,16 +354,21 @@ class GoClient:
         # TEST_USER signed in once, before the first request builds its
         # Cookie header; a test that signs out stays out. Signed in means a
         # session came (a redirect alone is /login's answer without a login).
-        if not self.signed_in and settings.TEST_USER in settings.USERS:
-            self.signed_in = True
-            password = settings.USERS[settings.TEST_USER][0]
-            resp = self.post("/login", data={"username": settings.TEST_USER, "password": password},
-                             headers={"Host": "localhost:5000"})
-            session = any(SimpleCookie(raw).get("session", _Cookie("", "")).value
-                          for raw in resp.headers.getlist("Set-Cookie"))
-            assert resp.status_code == 302 and session, (
-                f"{settings.TEST_USER}'s sign-in: {resp.status_code}, "
-                f"Set-Cookie {resp.headers.getlist('Set-Cookie')}, Location {resp.headers.get('Location')}")
+        with self._sign_in:
+            if not self.signed_in and not self._signing and settings.TEST_USER in settings.USERS:
+                self._signing = True  # the POST below comes through here too
+                try:
+                    password = settings.USERS[settings.TEST_USER][0]
+                    resp = self.post("/login", data={"username": settings.TEST_USER, "password": password},
+                                     headers={"Host": "localhost:5000"})
+                finally:
+                    self._signing = False
+                session = any(SimpleCookie(raw).get("session", _Cookie("", "")).value
+                              for raw in resp.headers.getlist("Set-Cookie"))
+                assert resp.status_code == 302 and session, (
+                    f"{settings.TEST_USER}'s sign-in: {resp.status_code}, "
+                    f"Set-Cookie {resp.headers.getlist('Set-Cookie')}, Location {resp.headers.get('Location')}")
+                self.signed_in = True
         builder = EnvironBuilder(path=path, method=method, **kwargs)
         try:
             environ = builder.get_environ()
