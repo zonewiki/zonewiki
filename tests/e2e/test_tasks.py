@@ -957,6 +957,18 @@ def test_a_link_names_the_tab_and_how_open_shows_its_tasks(page, wiki):
         expect(active).to_have_text(["Today"])
 
 
+def test_today_of_your_inbox_has_no_grouping_to_choose(page, wiki):
+    """Today offers one list where every task is yours and there is no
+    list to group by (your own Inbox); the control shows on the Open tab,
+    which has Flat and Plan."""
+    page.request.post("/api/tasks", data={"title": "One", "start_date": date.today().isoformat()})
+    page.goto("/tasks?list=inbox&view=today")
+    expect(card(page, "One")).to_be_visible()
+    expect(page.locator(".tasks-cut")).to_be_hidden()
+    page.locator('#tasks-tabs [data-view="open"]').click()
+    expect(page.locator(".tasks-cut button:visible")).to_have_text(["Flat", "Plan"])
+
+
 def test_save_writes_only_what_was_changed_in_the_dialog(page, wiki):
     """Two people on one task: Save sends the fields changed in this dialog,
     so what someone else changed meanwhile stays; a text both changed is
@@ -1759,7 +1771,7 @@ def test_selection_bar_moves_tasks_to_a_list(page, wiki):
     expect(dlg.locator(".bulk-list-row[aria-current='true']")).to_have_text("✓work")
     expect(dlg.locator(".bulk-list-row[aria-current='true']")).to_be_focused()
     page.keyboard.press("Escape")
-    # One undo puts every task back in its list.
+    # One undo puts Saw back in its list.
     toast.locator(".task-undo-btn").click()
     # Nuts, shared by the move, stays shared: no undo takes it back into the
     # Inbox ("a shared task stays shared").
@@ -1779,6 +1791,30 @@ def test_selection_bar_moves_tasks_to_a_list(page, wiki):
     dlg.get_by_role("button", name="shop").click()
     say_yes(page)
     wait_for_field(page, "Bolts", "list", "shop")
+
+
+def test_selection_bar_moves_tasks_into_the_inbox(page, wiki):
+    """From a list of your own, Move to list… takes several tasks into
+    your Inbox at once, their tags kept on the way; one toast says so."""
+    make_list(page, "attic", private=True)
+    for title in ("Bolts", "Saw", "Glue"):
+        page.request.post("/api/tasks", data={"title": title, "list": "private/attic"})
+    page.request.put(f"/api/tasks/{task_by_title(page, 'Saw')['id']}", data={"tags": ["tools"]})
+    page.goto("/tasks?list=private/attic&view=open&group=none")
+    card(page, "Saw").locator(".task-title").click()
+    card(page, "Glue").locator(".task-title").click(modifiers=["Control"])
+    page.locator("#task-selbar [data-sel='list']").click()
+    dlg = page.locator(".bulk-list-modal")
+    expect(dlg.locator(".modal-label")).to_have_text("Move 2 tasks to a list")
+    inbox = dlg.locator(".bulk-list-row", has_text="Inbox")
+    expect(inbox).to_be_enabled()                                     # yours to yours: nothing to ask
+    inbox.click()
+    expect(dlg).to_have_count(0)
+    expect(page.locator(".task-undo-toast")).to_contain_text("2 tasks moved to the Inbox")
+    wait_for_field(page, "Saw", "list", None)
+    wait_for_field(page, "Glue", "list", None)
+    assert task_by_title(page, "Saw")["tags"] == ["tools"]
+    assert task_by_title(page, "Bolts")["list"] == "private/attic"
 
 
 def test_the_move_dialog_makes_a_new_list(page, wiki):
@@ -5642,7 +5678,9 @@ def test_new_list_from_the_tasks_pages_menu(page, wiki):
     name = page.locator("#list-new-input")
     expect(name).to_be_focused()
     name.fill("#Shop")
-    expect(page.locator("#list-new-private")).to_have_count(0)        # no users: nothing private
+    space = page.locator("#list-new-for")                             # whose the list is: the main space's unless you say
+    expect(space.locator("option")).to_have_text([say.members_see("The main space"), "Only you"])
+    expect(space).to_have_value("")
     name.press("Enter")
     # The new list opens, pinned: a pill at once, after the Inbox. A pin is
     # a pill and no more: new tasks go to the Inbox as before, and the page
@@ -5915,7 +5953,7 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(page, wiki):
     # The app's shortcuts leave the dialog's typing alone.
     dialog.locator("[name=label_open]").fill("To buy")
     dialog.locator("[name=label_focus]").fill("Cart")
-    dialog.locator("[name=view]").select_option("open")
+    dialog.locator("[name=view]").select_option("today")      # not the list's first tab: written
     dialog.locator("[name=group]").select_option("none")
     dialog.locator("[name=limit]").fill("6")
     dialog.locator("[name=new]").fill("weekly, fresh")
@@ -5923,11 +5961,10 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(page, wiki):
         dialog.get_by_role("button", name="Save").click()
     # The list's own to the registry; the tab and the grouping, the page's, into its embed.
     assert '{"name": "shop", "limit": "6", "keep": "1", "labels": "To_buy,Cart", "new": "weekly,fresh", "owners": ["tester"]}' in registry.read_text()
-    # (Open is a shared list's first tab with users: no view= for it.)
-    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 group=none]]\n\nAfter.\n"
-    # The page opens as set: the Open tab, by its new name, as one list.
+    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 view=today group=none]]\n\nAfter.\n"
+    # The page opens as set: the second tab, by its new name, as one list.
     expect(page.locator("#tasks-tabs [role='tab']")).to_have_text(["To buy", "Cart"])
-    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["To buy"])
+    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Cart"])
     expect(page.locator(".tasks-cut [data-group=day]")).to_have_attribute("aria-pressed", "false")
 
     # Saving without a change writes nothing; one change leaves the rest.
@@ -5950,8 +5987,9 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(page, wiki):
     text = registry.read_text()
     assert '"group"' not in text and "default" not in text
     assert '"pinned": ["shop"]' in own_tasks_file(wiki.root, "lists.json").read_text()   # tester's pins
-    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 group=day]]\n\nAfter.\n"   # no pin=: the pin is no param of a page
+    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 view=today group=day]]\n\nAfter.\n"   # no pin=: the pin is no param of a page
     before = registry.read_text(), wiki.read("shopping")
+    page.locator('#tasks-tabs [data-view="open"]').click()           # Plan is the Open tab's (To buy)
     expect(page.locator(".tasks-cut [data-group=day]")).to_have_attribute("aria-pressed", "true")
     expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?mine=1")
 

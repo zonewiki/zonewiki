@@ -190,34 +190,45 @@ def test_task_creates_a_task_in_the_tasks(new_page, wiki):
     expect(phone.locator(".task-edit-modal[open]")).to_be_visible()
 
 
-@pytest.mark.xfail(strict=True, reason="product bug (task 17): on a 320px phone with users (seven tabs) "
-                   "a two-digit due count overlaps the Notes tab's icon")
-def test_tasks_tab_counts_stand_beside_the_icon(new_page, wiki):
-    # Regression: two two-digit counts hung past the narrow Tasks tab, over
-    # its neighbour; moved in, they covered the icon. The link shows one
-    # number now, what is due, right of the icon, clear of the label and of
-    # the next tab's icon; how much is for today is in its tooltip.
-    phone = new_page(**{**TOUCH_PHONE, "viewport": {"width": 320, "height": 640}})
+def _phone_with_twelve_due(new_page, width):
+    """A phone `width` px wide, signed in (seven tabs), with 12 tasks due:
+    the bar, the Tasks tab and its due count."""
+    phone = new_page(**{**TOUCH_PHONE, "viewport": {"width": width, "height": 640}})
     for i in range(12):
         phone.request.post("/api/tasks", data={
             "title": f"Task {i}", "due_date": "2020-01-01", "start_date": date.today().isoformat()})
     phone.goto("/page/index")
     bar = phone.locator(".action-buttons")
     expect(bar.locator(".module-due")).to_have_text("12")
+    return bar, bar.locator(".action-module[data-module=tasks]"), bar.locator(".module-due")
+
+
+@pytest.mark.parametrize("width", [320, 390])
+def test_tasks_tab_counts_stand_beside_the_icon(new_page, wiki, width):
+    # Regression: two two-digit counts hung past the narrow Tasks tab, over
+    # its neighbour; moved in, they covered the icon. The link shows one
+    # number now, what is due, right of the icon and clear of the label;
+    # how much is for today is in its tooltip.
+    bar, tasks, due = _phone_with_twelve_due(new_page, width)
     expect(bar.locator(".module-focus")).to_be_hidden()
-    tasks = bar.locator(".action-module[data-module=tasks]")
     expect(tasks).to_have_attribute("title", "Tasks: 12 for today · 12 overdue")
-    tab, icon = box_of(tasks), box_of(tasks.locator("svg"))
-    label = box_of(tasks.locator(".action-label"))
-    nxt = box_of(bar.locator(".action-module[data-module=tasks] ~ .action-module svg").first)
-    due = box_of(bar.locator(".module-due"))
-    assert due["x"] >= icon["x"] + icon["width"], (due, icon)            # beside the icon
-    assert not _overlap(due, label), (due, label)
+    icon, label, d = box_of(tasks.locator("svg")), box_of(tasks.locator(".action-label")), box_of(due)
+    assert d["x"] >= icon["x"] + icon["width"], (d, icon)                # beside the icon
+    assert not _overlap(d, label), (d, label)
     # The icons stay evenly spaced in a group: the counts take no room from a wider Tasks tab.
     xs = [box_of(bar.locator(f".action-module[data-module={m}] > svg")) for m in ("wiki", "private", "tasks", "notes")]
     centres = [x["x"] + x["width"] / 2 for x in xs]
     assert abs((centres[1] - centres[0]) - (centres[3] - centres[2])) < 1, centres
-    assert due["x"] + due["width"] < nxt["x"], (due, nxt)                # clear of the next tab's icon
+
+
+@pytest.mark.parametrize("width", [320, 390])
+def test_a_two_digit_due_count_stays_clear_of_the_next_tabs_icon(new_page, wiki, width):
+    # Regression: on a 320px phone, signed in (seven tabs), "12" touched the
+    # Notes tab's icon (navigation.md, The phone's tab bar).
+    bar, _, due = _phone_with_twelve_due(new_page, width)
+    nxt = box_of(bar.locator(".action-module[data-module=tasks] ~ .action-module svg").first)
+    d = box_of(due)
+    assert d["x"] + d["width"] < nxt["x"], (d, nxt)
 
 
 def test_tasks_tab_shows_the_due_count(new_page, wiki):
