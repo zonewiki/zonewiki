@@ -566,7 +566,7 @@ Nothing throttles saves (each Done is a commit): put a rate limit in the reverse
 
 `/mcp` requires a token, one of:
 
-- an MCP token, `mcp-token` in the settings file: a bearer token, kept there as its hash; with users, a user's own, and the tools act as that user;
+- an MCP token, `mcp-token` in a user's section of the settings file: a bearer token, kept there as its hash, and the tools act as that user (never as no user: `mcpAuthorized` refuses an asker of "");
 - a token that only reads, `mcp-read-token`: the same, but the permission model refuses whoever asks with it every write (A token that only reads in `docs/spec/mcp.md`);
 - the access token of a connection a signed-in user allowed (OAuth for `/mcp`, below).
 

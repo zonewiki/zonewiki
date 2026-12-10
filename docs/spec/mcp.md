@@ -26,15 +26,15 @@ So the wiki keeps up with what the user looks up, without the model writing on i
 
 **Two ways in.**
 With a login, a client is given only the address, `http://localhost:5080/mcp`: it opens the wiki in its user's browser, they sign in and allow it, and it gets tokens of its own (Connecting with OAuth, below).
-Or a client registers the address with the HTTP transport and the header `Authorization: Bearer <token>`, a token that doesn't change, from the page **Connect an assistant** (below) or from `./run.sh user token NAME`: for a client that can't open a browser, a script, or a wiki without a login.
+Or a client registers the address with the HTTP transport and the header `Authorization: Bearer <token>`, a token that doesn't change, from the page **Connect an assistant** (below) or from `./run.sh user token NAME`: for a client that can't open a browser, or a script.
 Either way the assistant acts as the user whose token it is.
 A second token of the same owner only reads (A token that only reads, below).
 
 ### Connect an assistant
 
 The page `/assistant` (`go/internal/web/assistant.go`, `assistant.html`): the token made in the browser, without a shell on the host.
-With users it is what **Settings** in the user menu opens (its first tab, **Assistant**; The settings pages in `docs/spec/navigation.md`) and makes the token of whoever is signed in, never another user's (no field names one);
-without users it is in the menu at the top right all the same (three lines: **Settings**, or **Connect an assistant** in a wiki without a login; The user menu in `docs/spec/navigation.md`) and makes the wiki's token, and anyone who can open the wiki can open it (the shortcuts dialog links to it in every wiki too: "Connect an AI assistant").
+It is what **Settings** in the user menu opens (its first tab, **Assistant**; The settings pages in `docs/spec/navigation.md`) and makes the token of whoever is signed in, never another user's (no field names one); the shortcuts dialog links to it too ("Connect an AI assistant").
+A token is always a user's: without users (asked directly, behind the setup page) the page and its forms are a 404 (`tokensOwner`), and the token is written only into a section of a user who is still in the file (`setToken`).
 A viewer may make one too: their assistant reads, and its writing tools are refused.
 
 #### What the page shows
@@ -44,6 +44,7 @@ It works without JavaScript.
 What is to be copied (the address at the top, a new token, the commands) is a line of its own with a **Copy** button (`.copy-line`, `js/copyline.js`; without JavaScript there is no button, and a click selects the line).
 The token's two actions are a row each: what there is ("Set" or "None") with Make a token, and Revoke.
 A shared account has neither: its token is set on the host, and the row says so (Shared accounts in `docs/spec/users.md`).
+Where `.zone/grants` can't be read the Connections list says so ("The connections can't be read just now"), not that none is connected: they may still work (`grantsOf` returns the error, logged).
 
 #### Make a token
 
@@ -52,7 +53,7 @@ It replaces the one before, which stops working.
 The answer to the POST shows it **once** (`Cache-Control: no-store`), with the line for Claude Code (`claude mcp add --transport http zone <url> --header "Authorization: Bearer <token>"`) and the header for any other client; a click selects each.
 The page never shows it again: lost, make a new one.
 
-**It takes the password again** (the user's own, or the wiki's; nothing to ask in a wiki without a login).
+**It takes the password again** (the user's own).
 A token outlasts the session it was made in, and signing out or a new password doesn't end it, so a session someone else got hold of mustn't be enough to make one.
 A wrong password is a 403 ("Incorrect password: no token was made."), and counts against the client as a wrong login does (`loginThrottle`: 429 with the wait), so the page guesses a password no faster than the login page.
 
@@ -62,16 +63,16 @@ A wrong password is a 403 ("Incorrect password: no token was made."), and counts
 
 #### A token that only reads
 
-A second token beside the first, for an assistant or a script that should search and read and change nothing: a local model, a nightly job (`mcp-read-token` in the settings file, the user's own with users and the wiki's without; `Settings.MCPReadToken`, `User.MCPReadToken`).
+A second token beside the first, for an assistant or a script that should search and read and change nothing: a local model, a nightly job (`mcp-read-token` in the user's section of the settings file, `User.MCPReadToken`).
 Whoever asks with it is its user as a read-only connection is (`mcpAuthorized` makes the asker with `ReadOnly`; Read-only connections, below): it sees what its user sees, their private pages too, `tools/list` gives it the tools that write nothing, a writing tool is refused before it runs ("This connection only reads: …") and an upload with it is 403.
 
 - **Its own section on the page**, "A token that only reads", with the same two rows: "Set" or "None", **Make a read-only token** (**Make a new read-only token**) and **Revoke the read-only token**.
   They are the token's routes with `kind=read` in the form: `POST /assistant/token` (the password again, shown once: "Your new token that only reads"), `POST /assistant/revoke` (`?done=revoke-read`).
-- **On the host**: `zonewiki user token NAME --read`; on a wiki without users, `config unset mcp-read-token` ends the wiki's.
+- **On the host**: `zonewiki user token NAME --read`.
 - **The two are apart**: a new one of either kind replaces only its own kind, and revoking one leaves the other.
   The settings file is refused when a read-only token's hash is any other token's, its own user's included, since which of the two a call came with must be certain.
 - **Either turns `/mcp` on** (`mcpOn`).
-- A shared account makes and revokes neither in the browser; a viewer's tokens both only read; with the first user the wiki's own gives way, as its `mcp-token` does.
+- A shared account makes and revokes neither in the browser; a viewer's tokens both only read; an old top-level one, of a wiki not yet named, is read into nothing, as its `mcp-token` is, and naming drops both.
 
 It writes nothing, so no commit names it (Which assistant).
 Less to see than its user (Connections given less to see) is a connection's alone: a token has no places to choose.
@@ -90,9 +91,9 @@ What Claude's apps (web, Desktop, mobile: a "custom connector"), Claude Code (`c
 Zonewiki is its own authorization server, on the same address, as the MCP authorization spec (2025-11-25) has it; nothing but Go's standard library.
 How it is built (the metadata, registration, codes, tokens, where connections are kept) is in How OAuth works, at the end.
 
-#### Only with a login
+#### Only with users
 
-Someone has to sign in and allow, so OAuth is on when the wiki has users or a password (`oauthOn`), and there is none in a wiki without a login (its routes are a 404, `/mcp` answers as without it).
+Someone has to sign in and allow, and a connection is always one user's, so OAuth is on when the wiki has users (`oauthOn`); a wiki without users shows only its setup page, and has none even asked directly (its routes are a 404, `/mcp` answers as without it).
 `mcp-oauth = no` in the settings file turns it off: static tokens only, and the connections there are stop working until it is on again.
 
 #### What reaches it
@@ -106,7 +107,6 @@ The question (`GET /oauth/authorize`, signed in: anyone else goes through the lo
 **Allow** and **Deny**.
 
 - **What may it see?** (`see` in the form, with `choose`; Connections given less to see, below): each space the user is in, by its title (the main space first, where they are in it, then the made spaces), and their private pages, notes and tasks, all ticked.
-  Not asked in a wiki without users.
 - **What may it do?** (`may` in the form; Read-only connections, below): **Read and change** (the default: "it sees and changes what you do, no more") or **Only read** ("it searches and reads what you see, and changes nothing").
   A viewer isn't asked: theirs reads only, and is kept as a connection that only reads, so it stays one if they are made an editor later (then they may give it more on Connect an assistant, with their password).
 - The two questions are a template of their own (`partials/reach.html`), which Change… on Connect an assistant shows too.
@@ -935,15 +935,14 @@ Tasks share that BM25 index (`TaskSearchDocs()`, each doc carrying its task's re
 
 `/mcp` is exempt from the session login (`checks`, `SignedIn`),
 since an MCP client can't log in,
-and checks its own: it needs the wiki's MCP token (`mcp-token` in the settings file, kept as its hash: `TokenMatches`),
+and checks its own: it needs a user's MCP token (`mcp-token` in their section of the settings file, kept as its hash: `TokenMatches`; `docs/spec/users.md`), or a connection's access token,
 sent as `Authorization: Bearer <token>` (compared in constant time, `mcpAuthorized`).
-With users (`docs/spec/users.md`) each user has their own token instead (`mcp-token` in their section),
-and the tools act as the token's user: their writes are committed in that user's name,
+A token always names a user: `mcpAuthorized` refuses an asker of no user (""), for `/mcp` and for an assistant's upload or download (`tokenRequest`) alike, and a top-level `mcp-token` (of a wiki not yet named) is read into nothing.
+The tools act as the token's user: their writes are committed in that user's name,
 `history` names authors,
 and another user's private pages don't exist for them (MCP in `docs/spec/users.md`).
-Without a token set and without a login, `/mcp` is off: every request gets 403 with a hint to set one.
-With a login (users or a password) OAuth is on, and a request without a token is a 401 that says where to sign in (`/mcp` says where to sign in, below);
-there the 403 is only for a wiki with `mcp-oauth = no` and no token.
+With OAuth on (users, and not `mcp-oauth = no`), and a request without a token is a 401 that says where to sign in (`/mcp` says where to sign in, below);
+the 403 with a hint to make a token is only for a wiki with `mcp-oauth = no` and no user's token.
 The tools write, so an open `/mcp` would let anything that reaches the port change the wiki; a token is never optional.
 A wrong or missing bearer gets 401 (`WWW-Authenticate: Bearer`); wrong tokens are throttled per client like wrong passwords (`mcpThrottle`, its own count: after 5, 429 with `Retry-After`, waits doubling from 1 minute to an hour; see `docs/spec/security.md`).
 The Host and cross-site Origin checks apply as everywhere.
@@ -961,7 +960,7 @@ A call with no `Authorization` header at all is no guess and isn't counted again
 
 No login needed: `GET /.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-protected-resource` (RFC 9728: `resource`, the address of `/mcp`; `authorization_servers`, Zonewiki's own address) and `GET /.well-known/oauth-authorization-server` (RFC 8414: the endpoints below, `code_challenge_methods_supported: ["S256"]`, `token_endpoint_auth_methods_supported: ["none"]`).
 The addresses are on `base-url`, else on the address the request came in on (`siteURL`): behind a proxy set `base-url`, or `resource` won't be the address the user typed and the client refuses it.
-Zonewiki is no OpenID provider: `/.well-known/openid-configuration`, where a client may look after the OAuth metadata, is a 404 without a login, not the login page (`oauthOpen`); so is any other path under `/.well-known/oauth-` (the path-inserted `/.well-known/oauth-authorization-server/mcp`: the issuer is the wiki's address, which has no path).
+Zonewiki is no OpenID provider: `/.well-known/openid-configuration`, where a client may look after the OAuth metadata, is a 404 where OAuth is off, not the login page (`oauthOpen`); so is any other path under `/.well-known/oauth-` (the path-inserted `/.well-known/oauth-authorization-server/mcp`: the issuer is the wiki's address, which has no path).
 
 #### Registration
 
@@ -1018,7 +1017,7 @@ The metadata names it (`revocation_endpoint`).
 
 #### Where connections are kept
 
-**Connections are kept** in `.zone/grants` (`grants.go`): the id, the user ("" in a wiki without users: the wiki's), the client's name, the hash of its client id, the redirect host, what it was given less than its user (whether it only reads, not their private place, only some of their spaces), when it was made, the day it was last used, the token hashes and when they expire.
+**Connections are kept** in `.zone/grants` (`grants.go`): the id, the user (always one: `NewGrant` makes none of "", and one an earlier Zonewiki kept for a wiki without users is ended by the sweep of the gone users' connections, `EndGoneUsersGrants`, at the naming and every start and reload after it), the client's name, the hash of its client id, the redirect host, what it was given less than its user (whether it only reads, not their private place, only some of their spaces), when it was made, the day it was last used, the token hashes and when they expire.
 Owner-only (0600), written whole, one change at a time (`ChangeGrants`: a lock in the process and `LockFile` on `.zone/grants.lock`, as a command writes it too), not committed (state, like `.zone/links`), read again when the file changed (`ReadGrants`).
 Not in the settings file: tokens change by the hour, and a change there is a change of the settings.
 

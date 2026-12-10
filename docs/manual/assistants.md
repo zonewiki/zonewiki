@@ -7,19 +7,17 @@ This page gets you connected first, then explains what a connection may do and h
 ## Connect in five minutes
 
 Every way starts from the wiki's assistant address: your wiki's address followed by `/mcp`, for example `https://wiki.example.com/mcp`, or `http://localhost:5080/mcp` for a wiki on your own computer.
-You find it at the top of **Connect an assistant**, with a **Copy** button: **Settings** in the menu at the top right opens it (your initial; without users, the three lines), on a phone too.
-In a wiki without a login the menu has no **Settings**: its **Connect an assistant** is the page.
+You find it at the top of **Connect an assistant**, with a **Copy** button: **Settings** in the menu at the top right opens it (your initial), on a phone too.
 
 There are two ways in:
 
 - **Sign in from the assistant.**
   You give the assistant the address, it opens your wiki in the browser, and you allow it.
   There is nothing to copy but the address.
-  This works when your wiki has a login (users or a password).
   A new wiki gets its first user when you first open it ([Setting a login](self-hosting.md#setting-a-login)).
 - **A token.**
   You make a token on **Connect an assistant** and paste it into the assistant's settings.
-  This works with any wiki, also one without a login, and any client, also one that can't open a browser, or a script.
+  This works with any client, also one that can't open a browser, or a script.
 
 > [!NOTE]
 > Claude.ai, the Claude apps and ChatGPT run on their makers' servers and reach your wiki from there.
@@ -51,7 +49,7 @@ claude mcp add --transport http zone http://localhost:5080/mcp     # a wiki on y
 Then start Claude Code, type `/mcp`, pick `zone` and sign in.
 Your browser opens the same **Connect an assistant?** page; click **Allow** and go back to the terminal.
 
-A wiki without a login has nothing to sign in to, and Claude Code can't connect this way: `claude mcp list` shows it as needing authentication, or says that client registration was rejected.
+A wiki whose owner turned this off (`mcp-oauth = no`) has nothing to sign in to, and Claude Code can't connect this way: `claude mcp list` shows it as needing authentication, or says that client registration was rejected.
 There, connect it with a token (below): **Connect an assistant** shows the whole command.
 
 ### ChatGPT
@@ -81,10 +79,9 @@ Other clients follow the same standard, but how each one sets up a server is up 
 
 ### A token for any client
 
-1. Open **Settings** in the menu at the top right: it opens **Connect an assistant** (in a wiki without a login, the menu's **Connect an assistant** itself).
+1. Open **Settings** in the menu at the top right: it opens **Connect an assistant**.
    On the machine Zonewiki runs on, `./zonewiki user token NAME` (`./run.sh user token NAME` in a container) makes a user's token too: skip to step 4.
-2. Under **Your token** (**The wiki's token** in a wiki without users), type your password and click **Make a token**.
-   A wiki without a login asks for no password.
+2. Under **Your token**, type your password and click **Make a token**.
 3. Copy the token.
    It is shown only this once: Zonewiki keeps only a fingerprint of it.
 4. Give it to your assistant:

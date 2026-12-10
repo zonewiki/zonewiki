@@ -73,8 +73,8 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | Key | Does | Values | Default |
 |-----|------|--------|---------|
 | `password` | The login gate without users: a hash (an earlier Zonewiki's `config passwd`; naming the wiki ends it) | `pbkdf2-sha256:<iterations>:<salt>:<hash>` | no login |
-| `mcp-token` | Turns on `/mcp` without users: the token's hash (`/assistant`) | `sha256:` and 64 lowercase hex digits | `/mcp` off |
-| `mcp-read-token` | A second token, which only reads (`/assistant`; A token that only reads in `docs/spec/mcp.md`); turns on `/mcp` too | the same, and not the `mcp-token`'s | none |
+| `mcp-token` | An old key (Zonewiki 0.8, a wiki without users): read into nothing, as a token is always a user's; naming the wiki drops it | `sha256:` and 64 lowercase hex digits | none |
+| `mcp-read-token` | The same, of the token that only reads | the same, and not the `mcp-token`'s | none |
 | `hosts` | Names Zonewiki may be reached by besides localhost (The Host check in `docs/spec/security.md`) | host names, comma-separated | localhost only |
 | `base-url` | Zonewiki's address as the browser knows it, for links handed to AI clients (`docs/spec/mcp.md`) and links in mail | a URL (`https://wiki.example.org`) | the address the request came in on |
 | `git-remote` | A remote for the wiki's repository; `origin` is set to it (`setGitRemote`) | a git remote's URL | none |

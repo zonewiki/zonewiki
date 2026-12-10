@@ -5,8 +5,8 @@
 // authorization spec (2025-11-25) has it: the metadata under /.well-known/
 // (RFC 9728, RFC 8414), client registration that keeps nothing (RFC 7591),
 // the authorization code with PKCE (S256), refresh tokens replaced at
-// every use. Only with a login (someone has to sign in and allow), and
-// not with mcp-oauth = no.
+// every use. Only with users (someone has to sign in and allow, and a
+// connection is always one user's), and not with mcp-oauth = no.
 
 package web
 
