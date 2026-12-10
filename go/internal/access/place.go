@@ -465,11 +465,11 @@ func FolderUser(rel string) (string, bool) {
 	return user, strings.EqualFold(dir, place.SpacesDir) && mine && user != "" && !strings.Contains(user, "/")
 }
 
-// MadeSpacesOnDisk: the names of the folders in spaces/ that are made
+// madeSpacesOnDisk: the names of the folders in spaces/ that are made
 // spaces' (SpaceName: not the users' folder, ~), A–Z, whatever the spaces'
 // files say: a folder with no file is a space, no one's. No spaces/ is
 // none; one that can't be listed is the error too, with what was read.
-func (ac *Access) MadeSpacesOnDisk() ([]string, error) {
+func (ac *Access) madeSpacesOnDisk() ([]string, error) {
 	entries, err := os.ReadDir(filepath.Join(ac.Cfg.Data, place.SpacesDir))
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil

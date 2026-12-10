@@ -384,11 +384,6 @@ func NewListPlace(owner taskmodel.Owner) (private bool, group string) {
 	return owner.Personal(), group
 }
 
-// GeneralRef: the address of the list "general" of the place owner
-// (ListRef): the main space's "general", a space's with its space
-// ("dev/general").
-func GeneralRef(owner taskmodel.Owner) string { return ListRef(owner, GeneralListName) }
-
 // GeneralIn: the name of the list of the registry reg that takes the
 // tasks of its place that lose their list: one called general or by a
 // name that looks the same (RegLike), else general, made in reg (made)
