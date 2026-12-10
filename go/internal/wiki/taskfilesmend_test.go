@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -189,5 +190,41 @@ func TestTheMainTaskFoldersWholePastIsTheMainSpaces(t *testing.T) {
 	}
 	if wk.CanSeeInHistoryAt(AsUser("bob"), devRel, moved) || !wk.CanSeeInHistoryAt(AsUser("alice"), devRel, moved) {
 		t.Error("dev's folder's past isn't dev's")
+	}
+	// A visitor of a public wiki (in the main space as its everyone)
+	// neither; nor bob once the main space is alice's alone.
+	for members, who := range map[string]string{"everyone": store.Visitor, "alice": "bob"} {
+		writeSpace(t, wk, place.MainSpaceFile, "members = "+members+"\n")
+		if !wk.CanSeeInHistoryAt(AsUser("alice"), rel, added) || wk.CanSeeInHistoryAt(AsUser(who), rel, added) || wk.CanSeeInHistory(AsUser(who), rel) {
+			t.Errorf("members = %s: alice doesn't read %s, or %s does", members, rel, who)
+		}
+	}
+}
+
+// Where the spaces' folders can't be listed (the users' folder is no folder
+// here, or one the host can't read), whether another space's folder holds
+// a task's files can't be told: a task restored into the main space is
+// skipped, never handed files it may not take.
+func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
+	t.Parallel()
+	wk := taskPastWiki(t)
+	if _, err := taskPastMove(t, wk); err != nil {
+		t.Fatal(err)
+	}
+	users := filepath.Join(wk.Cfg.Data, "spaces", "~")
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(users, 0); err != nil {
+			t.Fatal(err)
+		}
+		if wk.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner) == false {
+			t.Error("a task restored into the main space under t-alice takes up alice's files while spaces/~/ can't be listed")
+		}
+		_ = os.Chmod(users, 0o755)
+	}
+	if err := os.Rename(users, users+"-away"); err != nil || os.WriteFile(users, nil, 0o644) != nil {
+		t.Fatal("spaces/~ as a file")
+	}
+	if wk.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner) == false {
+		t.Error("a task restored into the main space under t-alice is let through while spaces/~ can't be listed")
 	}
 }

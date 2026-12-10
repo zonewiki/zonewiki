@@ -2,7 +2,7 @@
 // can't go along is refused before anything is written (MayCarryTaskFiles);
 // and a task's files a start finds in another folder than its space's (a
 // carry cut off, a wiki moved into spaces/ before the files went with their
-// tasks) go to its space (MendTaskFiles). What of their past is closed is
+// tasks) go to its space (MendTaskFiles). Who reads their past is
 // access/taskfilespast.go's.
 
 package content
@@ -79,7 +79,11 @@ func (cn *Content) MendTaskFiles() {
 	defer cn.TaskFiles.Unlock()
 	type move struct{ id, here, to string }
 	var moves []move
-	for _, folder := range cn.TaskFilesFolders() {
+	folders, err := cn.TaskFilesFolders()
+	if err != nil { // mended at a later start: what was listed is mended now
+		oplog.Logf("the tasks' files outside their spaces' folders aren't all looked for: %v", err)
+	}
+	for _, folder := range folders {
 		entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(folder)))
 		for _, e := range entries {
 			id := e.Name()
@@ -130,10 +134,15 @@ func (cn *Content) taskFilesHome(id, here string) (string, bool) {
 // folder of the task id's files: a deleted task's of another space, a
 // dialog's not saved, which a task restored or imported under that id into
 // owner's space must not take up (it is skipped, as a task whose id is
-// there). Owner's own folder never does.
+// there). Owner's own folder never does; a folder that can't be listed
+// counts as holding one.
 func (cn *Content) TaskFolderElsewhere(id string, owner access.Owner) bool {
 	mine := place.TaskFilesFolder(owner, id)
-	for _, folder := range cn.TaskFilesFolders() {
+	folders, err := cn.TaskFilesFolders()
+	if err != nil {
+		return true // which folders hold it can't be told
+	}
+	for _, folder := range folders {
 		here := folder + "/" + id
 		if here == mine {
 			continue

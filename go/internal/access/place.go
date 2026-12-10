@@ -128,9 +128,14 @@ func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 
 // TaskFolderAnywhere: some space's folder holds a folder of the task id's
 // files (_tasks/files/<id> at the top or in spaces/*/), as the file system
-// spells it: an id whose files are there, a deleted task's among them.
+// spells it: an id whose files are there, a deleted task's among them;
+// and where the folders can't be listed (TaskFilesFolders' error).
 func (ac *Access) TaskFolderAnywhere(id string) bool {
-	for _, folder := range ac.TaskFilesFolders() {
+	folders, err := ac.TaskFilesFolders()
+	if err != nil {
+		return true
+	}
+	for _, folder := range folders {
 		if _, err := os.Lstat(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder), id)); err == nil {
 			return true
 		}
@@ -141,31 +146,40 @@ func (ac *Access) TaskFolderAnywhere(id string) bool {
 // TaskFilesFolders: every space's folder of tasks' files that is there
 // (_tasks/files at the top, spaces/<name>/_tasks/files,
 // spaces/~/<user>/_tasks/files), relative to the wiki, as the file system
-// spells them.
-func (ac *Access) TaskFilesFolders() []string {
+// spells them; with an error where a folder can't be looked at (those
+// found so far then).
+func (ac *Access) TaskFilesFolders() ([]string, error) {
 	out := []string{place.TaskFilesDir}
-	for _, folder := range ac.foldersOnDisk() {
-		if pagefiles.Exists(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder), filepath.FromSlash(place.TaskFilesDir))) {
+	folders, err := ac.foldersOnDisk()
+	for _, folder := range folders {
+		_, serr := os.Stat(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder), filepath.FromSlash(place.TaskFilesDir)))
+		if serr == nil {
 			out = append(out, folder+"/"+place.TaskFilesDir)
+		} else if !errors.Is(serr, os.ErrNotExist) && err == nil {
+			err = serr
 		}
 	}
-	return out
+	return out, err
 }
 
 // foldersOnDisk: the folders in spaces/ and in spaces/~/ as the file
 // system spells them, relative to the wiki (spaces/dev, spaces/~/alice),
-// whoever's they are or not: not spaces/~ itself, nor a file.
-func (ac *Access) foldersOnDisk() []string {
+// whoever's they are or not: not spaces/~ itself, nor a file. An error
+// where spaces/ or spaces/~/ is there and can't be listed: never "none".
+func (ac *Access) foldersOnDisk() ([]string, error) {
 	var out []string
 	for _, dir := range []string{place.SpacesDir, place.UsersDir} {
-		entries, _ := os.ReadDir(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)))
+		entries, err := os.ReadDir(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return out, fmt.Errorf("%s/ can't be listed: %w", dir, err)
+		}
 		for _, e := range entries {
 			if e.IsDir() && dir+"/"+e.Name() != place.UsersDir {
 				out = append(out, dir+"/"+e.Name())
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // PlaceOf: the place of the page slug, or of the file rel (slash-separated,
