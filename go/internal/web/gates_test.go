@@ -408,8 +408,9 @@ func TestLoginAccountKeys(t *testing.T) {
 // A wiki without a login on localhost alone, reached through a reverse proxy
 // that hands it Host: localhost (nginx's bare proxy_pass, a socket, a
 // tunnel): a request that names a proxy (Forwarded, X-Real-IP, any
-// X-Forwarded-*, Via, CF-Connecting-IP, True-Client-IP, also empty, in any case) waits for the first login, read
-// or write; a plain one from this machine doesn't.
+// X-Forwarded-*, Via, CF-Connecting-IP, True-Client-IP, also empty, in
+// any case) waits for the first login, read or write; a plain one from
+// this machine doesn't.
 func TestProxiedRequestWaitsForSetup(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "")
 	sv := web(wk)
@@ -449,5 +450,15 @@ func TestProxiedRequestWaitsForSetup(t *testing.T) {
 	}
 	if !proxied(&http.Request{Header: http.Header{"X-Forwarded-Port": {"443"}}}) || proxied(&http.Request{Header: http.Header{"X-Forward": {"x"}}}) {
 		t.Error("proxied doesn't tell an X-Forwarded-* header from another")
+	}
+}
+
+// proxied lower-cases a header's name before it looks it up, so a name
+// written into proxyHeaders with a capital would never match.
+func TestProxyHeadersAreLowerCase(t *testing.T) {
+	for name := range proxyHeaders {
+		if name != strings.ToLower(name) {
+			t.Errorf("proxyHeaders[%q]: write it in lower case, or proxied never finds it", name)
+		}
 	}
 }
