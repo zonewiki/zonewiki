@@ -278,7 +278,7 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	firstAdmin := c.setAddedRole(add)
 	replaced := c.ownKeysGiveWay(add)
 	// The first user: the main space's first list, so that they are in it
-	// (without users the file is asked nothing).
+	// (before the naming the file is asked nothing).
 	firstUser := add && len(c.f.Users) == 0
 	if firstUser {
 		if err := wk.WriteMainSpace(""); err != nil {
@@ -316,8 +316,8 @@ func (c *userCommand) setAddedRole(add bool) (firstAdmin bool) {
 }
 
 // ownKeysGiveWay: the first user added (add): the wiki's own password
-// gives way and its old token lines (which open nothing) go (with users
-// each has their own); those taken out.
+// gives way and its old token lines (which open nothing) go (each user
+// has their own); those taken out.
 func (c *userCommand) ownKeysGiveWay(add bool) []string {
 	var replaced []string
 	for _, key := range people.WikisOwnKeys {
@@ -698,7 +698,7 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 		showSettings(stdout, f, s)
 	case "set", "unset":
 		key := args[1]
-		// A password and the MCP tokens are a user's; without users, the
+		// A password and the MCP tokens are a user's; before the naming, the
 		// way to one is naming the wiki, which also ends its password.
 		way := map[string]string{"password": "zonewiki user passwd NAME", "mcp-token": "zonewiki user token NAME",
 			"mcp-read-token": "zonewiki user token NAME --read"}[key]

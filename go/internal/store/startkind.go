@@ -36,9 +36,9 @@ const (
 // never "no users". Format 2 means named: without a user it is refused,
 // no git asked. Format 0 or 1 with users is refused where it had users
 // before (a user's commit, or folders in private/ or groups/), which only
-// Zonewiki 0.8 takes on; without users, where the settings file lost them
+// Zonewiki 0.8 takes on; with none, where the settings file lost them
 // (a user's commit, or without .git a folder in spaces/~/, private/ or
-// groups/), a wiki password beside or not: its naming would be refused
+// groups/), an old wiki password beside or not: its naming would be refused
 // too (HadUsersBefore).
 func (st *Store) StartKind() (StartKind, error) {
 	format, err := st.ReadWikiFormat()

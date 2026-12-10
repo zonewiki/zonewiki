@@ -238,7 +238,7 @@ func withOwner(entries []SpaceEntry, name string) []SpaceEntry {
 
 // MayMakeSpace: user may make a space: a user of the wiki who may write
 // (not a viewer, not disabled, not a connection that only reads); never a
-// visitor, and nobody in a wiki without users. The same as for a group.
+// visitor, and nobody in a wiki not named yet. The same as for a group.
 func (wk *Wiki) MayMakeSpace(user access.Asker) bool {
 	return wk.MayMakeGroup(wk.LatestSettings(), user)
 }
@@ -1210,7 +1210,7 @@ func (wk *Wiki) SpacePeople(name string) []string {
 
 // MayMakePrivateSpace: user may make private spaces of their own: a user
 // of the wiki who writes in their personal space (not a viewer, not a
-// visitor, nobody in a wiki without users, no connection not given
+// visitor, nobody in a wiki not named yet, no connection not given
 // Private). No setting forbids it: MayMakeSpace, which an admin narrows
 // for made spaces, isn't asked.
 func (wk *Wiki) MayMakePrivateSpace(user access.Asker) bool {

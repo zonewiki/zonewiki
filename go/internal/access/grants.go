@@ -37,7 +37,7 @@ const (
 // Grant: a connection as .zone/grants keeps it.
 type Grant struct {
 	ID             string    `json:"id"`
-	User           string    `json:"user"`        // whose it is; "" (made once without users): ended
+	User           string    `json:"user"`        // whose it is; "" (made by an earlier Zonewiki before a naming): ended
 	Client         string    `json:"client"`      // the client's name, as it gave it
 	ClientHash     string    `json:"client_hash"` // HashToken of its client id: only it refreshes
 	Redirect       string    `json:"redirect"`    // the host its answer went to

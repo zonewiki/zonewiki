@@ -271,7 +271,7 @@ func SpacePlace(name string) place.Place {
 	return place.Place{Kind: place.OfNoOne}
 }
 
-// KeptNowhere: what with users nothing can be kept at rel (slash-separated,
+// KeptNowhere: what nothing can be kept at rel (slash-separated,
 // relative to the wiki), by its name alone, whoever asks and whoever the
 // users are: the name spaces itself (a page or a file of that name at the
 // top, never in it), in any case as PlaceOf reads it. Not a path in
@@ -567,7 +567,7 @@ const strayMarksShown = 20
 
 // StrayMarks: the pages' files, and the folders that hold pages, whose
 // name holds a "~" where no page's name may (UserMarkPlaced), by their
-// paths as on disk, sorted, a folder's with "/": with users or without,
+// paths as on disk, sorted, a folder's with "/": named or not,
 // what Zonewiki lists, opens, searches and re-points links on none of, for
 // a warning at start (StrayMarksLine). IterPages' walk,
 // what it skips handed back.

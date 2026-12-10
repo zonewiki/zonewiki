@@ -190,8 +190,8 @@ func isHTTPS(r *http.Request) bool {
 }
 
 // The login session: a cookie signed with the secret key, valid for 30 days
-// and renewed as it is used. It says who signed in: with users, their name;
-// with the wiki's one password, no one in particular (""). It carries a
+// and renewed as it is used. It says who signed in: their name;
+// before the naming, with the wiki's old password, no one in particular (""). It carries a
 // stamp of the password it was signed in with (passwordStamp), so a new
 // password ends every session of the old one, and an id that stays the same
 // as it is renewed, so signing out ends it wherever a copy of the cookie is
@@ -257,9 +257,9 @@ func (sv *Server) readSession(r *http.Request) (s session, ok bool) {
 
 // signedIn: the request carries a valid session cookie, user is who it
 // belongs to; renew says it is old enough (a day) to be given a fresh one.
-// With users, the session must name one of them, not disabled, so a user
-// taken out of the settings or disabled is signed out at once; without, it must name no one, so
-// switching between a password and users signs everyone out; a changed
+// Once named, the session must name one of its users, not disabled, so a
+// user taken out of the settings or disabled is signed out at once; before,
+// it must name no one, so the naming signs out an old password's session; a changed
 // password signs out the sessions of the old one; and a session signed
 // out is over, whoever holds a copy of its cookie. All of it is judged
 // under set, the one set of settings its caller goes on with.

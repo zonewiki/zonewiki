@@ -73,7 +73,7 @@ func (wk *Wiki) NamingRefused() error {
 }
 
 // nameAtReload: a reload whose settings s, read from f, bring a wiki
-// without users (old) its first ones (/setup, zonewiki user add while
+// not named yet (old) its first ones (/setup, zonewiki user add while
 // Zonewiki runs) names it (nameWiki) before they are in effect: the
 // settings to put in effect instead of s (noshare's folders in spaces/
 // added to f, noshareInFile), or why s can't be, and the reload keeps
@@ -166,7 +166,7 @@ func (wk *Wiki) cutOffMove() error {
 
 // nameAtStart: what MakeReady does with the users StartKind found: names
 // the wiki (NameNow) and puts its spaces' files in effect, or notes a new
-// wiki without users as FirstFormat; an error stops the start.
+// wiki not named yet as FirstFormat; an error stops the start.
 func (wk *Wiki) nameAtStart(format int, kind store.StartKind) error {
 	switch {
 	case kind == store.NameNow:

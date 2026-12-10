@@ -44,7 +44,7 @@ func SetupNoshareMoved(t *testing.T, wk *wiki.Wiki, do, move func()) {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(spaces, "main")); err != nil && !os.IsNotExist(err) {
-		t.Fatal(err) // without users unread; gone, the naming writes it, under its lock
+		t.Fatal(err) // unread before the naming; gone, the naming writes it, under its lock
 	}
 	unlockMain := setupLock(t, filepath.Join(spaces, ".main.lock"))
 	done := make(chan struct{})

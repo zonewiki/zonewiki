@@ -408,7 +408,7 @@ func CleanHistory(raw json.RawMessage) []taskmodel.HistoryEntry {
 }
 
 // A task's comments: markdown, a line or several, oldest first, {id, at, by, text}
-// (by: who wrote it, with users), never capped; undo of other changes
+// (by: who wrote it), never capped; undo of other changes
 // leaves them alone.
 const commentMax = 2000
 

@@ -52,7 +52,7 @@ const (
 )
 
 // A folder that isn't the user's, the part after its name (NotYoursFolder):
-// a group's they aren't in, another user's; or, with users, what is no
+// a group's they aren't in, another user's; or what is no
 // one's by its name alone (KeptNowhere): the name of spaces/ itself.
 const (
 	msgFolderGroupNotYours message = "that folder is a space's you aren't in"

@@ -38,7 +38,7 @@ const SourceURL = "https://github.com/zonewiki/zonewiki"
 // Environ: the environment Zonewiki reads its deployment settings from.
 var Environ = os.Getenv
 
-// A public wiki (ZONE_PUBLIC in the deployment's settings, with users;
+// A public wiki (ZONE_PUBLIC in the deployment's settings, once named;
 // docs/spec/security.md, Public wikis): whoever isn't signed in is a
 // visitor, who reads the shared pages (PublicView) or edits them too
 // (PublicEdit). A visitor reaches only the routes in visitorRoutes
@@ -128,7 +128,7 @@ func (st *Store) NeedsEmail(s *Settings, u *User) bool {
 }
 
 // WarnRequireEmailIdle logs, where the settings s set require-email, that
-// it does nothing: in a wiki without users, which has no one to ask, or
+// it does nothing: in a wiki not named yet, which has no one to ask, or
 // where the deployment sends no mail (NeedsEmail). At the start (before
 // nil), and at a reload only when why it does nothing changed against the
 // settings before, not again at each write of the server's (they reload).
@@ -140,7 +140,7 @@ func (st *Store) WarnRequireEmailIdle(before, s *Settings) {
 
 // WarnNoLoginIgnored logs, where the settings s come from a file with a
 // no-login line (of Zonewiki 0.8) and those before (nil at a start)
-// didn't, that it is ignored: a wiki without users shows its setup page,
+// didn't, that it is ignored: a wiki not named yet shows its setup page,
 // the line or not. The next write of the file drops it (SaveConfig).
 func (st *Store) WarnNoLoginIgnored(before, s *Settings) {
 	if s.NoLoginLine && (before == nil || !before.NoLoginLine) {

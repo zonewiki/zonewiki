@@ -94,9 +94,9 @@ type loginView struct {
 	Forgot                   bool // a reset link by mail: a link to /password/forgot
 }
 
-// checkLogin: the user the login form names (nil without users, or for
+// checkLogin: the user the login form names (nil before the naming, or for
 // a name that is none) and whether its password is right, theirs or the
-// wiki's (without users): one check whoever is named, disabled or not.
+// wiki's old one (before the naming): one check whoever is named, disabled or not.
 func checkLogin(s *wiki.Settings, r *http.Request) (named *wiki.User, right bool) {
 	if s.Users == nil {
 		return nil, people.CheckPassword(r.PostFormValue("password"), s.PasswordHash)
@@ -105,10 +105,10 @@ func checkLogin(s *wiki.Settings, r *http.Request) (named *wiki.User, right bool
 }
 
 // loginAccount: whose password the login form tries, for the throttle: the
-// user it names (with users), as a name is compared, or by their confirmed
+// user it names, as a name is compared, or by their confirmed
 // address (Authenticate), so name and address share one count; "?" for
 // what is no user's name and an address that is no user's, so made-up
-// ones count together; "" for the wiki's password.
+// ones count together; "" for the wiki's old password.
 func loginAccount(s *wiki.Settings, r *http.Request) string {
 	if s.Users == nil {
 		return ""

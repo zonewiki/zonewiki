@@ -474,7 +474,7 @@ func (ac *Access) PinOwners(l tasksyntax.ListInfo) []Owner {
 }
 
 // CanManageList: user may change the list itself: rename it, delete it,
-// set its settings. A private list is its user's; a shared one, with users,
+// set its settings. A private list is its user's; a shared one,
 // its owners' (who made it: ListInfo.Owners) and its space's owners'
 // (OwnsTasksAt). Whoever may write its tasks (CanWriteList) and is neither
 // leaves the list as it is: among a hundred people a list isn't everyone's
@@ -1036,7 +1036,7 @@ func (ac *Access) seenPlacesIn(user Asker, dir string) []string {
 }
 
 // UnseenAtTop: the files of the pages at the wiki's top user doesn't see,
-// by their names on disk ("Spaces.md": with users a page named spaces
+// by their names on disk ("Spaces.md": a page named spaces
 // is no one's), for what reads the top's pages itself
 // (grepSpecs) and must leave these out.
 func (ac *Access) UnseenAtTop(user Asker) []string {

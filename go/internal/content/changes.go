@@ -334,7 +334,7 @@ func (cn *Content) PageLogSeen(past *access.PastSeer, path string) ([]history.Gi
 	return out, nil
 }
 
-// UserNames: the wiki's users by name, sorted; none without users.
+// UserNames: the wiki's users by name, sorted; none before the naming.
 func (cn *Content) UserNames() []string {
 	var names []string
 	for name := range cn.Settings().Users {

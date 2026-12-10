@@ -592,7 +592,7 @@ func (st *Store) commitUntrack(dir string) error {
 // commits as "name <name@zone>" for a user: GitCommit), "" if none did.
 // A wiki with such commits whose settings name no user lost its users (a
 // clone of its git remote, which holds no settings file): StartKind. A
-// history git can't read is an error, not one without users: else a lost
+// history git can't read is an error, not one with no user's commit: else a lost
 // object opened the wiki. Every branch is read (--all): a repository with
 // no commit yet has none and git says so with success, so any failure,
 // one of a git that can't start too, is an error. Where the branches show
@@ -625,7 +625,7 @@ func (st *Store) usersInHistory() (string, error) {
 	// point) is an error, not a reason to read the history of one above.
 	// What the repository says can't hide a user's commit: no mailmap (a
 	// .mailmap, mailmap.file or mailmap.blob, applied before --author
-	// matches), no replace refs (a copy without users in a commit's place),
+	// matches), no replace refs (a copy with no user's commit in a commit's place),
 	// and no conversion (git's --encoding=none) before --author matches its
 	// ASCII: not into the output encoding the config names, nor from the
 	// one a commit's header names (git commit writes i18n.commitEncoding
@@ -646,8 +646,8 @@ func (st *Store) usersInHistory() (string, error) {
 // "" if none did: the commits among all the repository's objects (packed
 // ones too), searched as the history read searches. Refs lost (a botched
 // copy, a corrupted repository) or only partly (a tag or a stash left)
-// can't hide a user's commit so; a repository without users whose commits
-// no ref reaches (undo's leftovers, a detached HEAD whose branch was
+// can't hide a user's commit so; a repository with no user's commit among
+// those no ref reaches (undo's leftovers, a detached HEAD whose branch was
 // deleted) starts. No commit at all (a first start whose "Initial import"
 // failed) needs no search. A failure of either git call is an error, and
 // so is anything the listing says on stderr: it passes over what it can't

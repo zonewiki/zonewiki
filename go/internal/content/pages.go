@@ -553,7 +553,7 @@ func (cn *Content) FindBacklinksIn(pages []pagefiles.PageFile, slug string) []pa
 
 // NoOnesFolder: what is said of slug, a page or a folder no one may write
 // whoever asks, by its name alone (KeptNowhere): the name of spaces/
-// itself, where with users nothing is kept. It tells nothing of whether
+// itself, where nothing is kept. It tells nothing of whether
 // anything lies there. ok false for any other slug, which is a user's or a
 // group's folder to the refusal.
 func (cn *Content) NoOnesFolder(slug string) (why said, ok bool) {

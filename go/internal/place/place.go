@@ -77,7 +77,7 @@ func InSpaceFolder(p string) bool {
 // the users' folder, the whole of the second name under spaces/ (in any
 // case of spaces, as PlaceOf reads it): a page's or a folder's name holds
 // it nowhere else (SafePath, IterPages; mdtext.ToSlug makes no other),
-// with users or without, so "spaces/~alice/x" is refused. And what is in
+// named or not, so "spaces/~alice/x" is refused. And what is in
 // that folder is a user's name that would be opened without it: not empty
 // ("spaces/~//x" cleaned), nor starting with "_" ("spaces/~/_x"), as
 // Zonewiki's own folders do, which SafePath opens and IterPages lists
@@ -428,7 +428,7 @@ const NoOwnersFolder = UsersDir
 // to the wiki (Store.Folder; its _tasks/ is Store.Dir): "" for the shared
 // ones (the wiki itself), a user's private folder for theirs, a private
 // space's folder for its (asked before the user's), a group's for a
-// group's. For any owner, with users or without; one with a "/" (a private
+// group's. For any owner; one with a "/" (a private
 // space's, or so spelled) only where FolderOwner reads its folder back as
 // it (names that could be a user's and a space's), any other the no one's
 // folder (NoOwnersFolder: "alice/../x" is never spaces/~/x, nor "alice/"
