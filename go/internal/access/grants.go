@@ -497,8 +497,8 @@ func (ac *Access) RevokeGrantsOf(user string) int {
 // gone too: one ended while the file couldn't be read lives on, and the
 // name's return let it in again; a user new in s has none yet (NewGrant
 // asks the set before until s is in effect). At start there is no old.
-// A failure is logged.
-func (ac *Access) EndGoneUsersGrants(old, s *people.Settings) {
+// A failure is logged, and returned.
+func (ac *Access) EndGoneUsersGrants(old, s *people.Settings) error {
 	gone := func(g Grant) bool {
 		return g.User != "" && (s.Users[g.User] == nil || old != nil && old.Users[g.User] == nil)
 	}
@@ -510,14 +510,16 @@ func (ac *Access) EndGoneUsersGrants(old, s *people.Settings) {
 	if err != nil {
 		// The next sweep looks again, against the settings in effect then.
 		oplog.Logf("ending the connections of who is no user any more: reading the connections: %v", err)
-		return
+		return err
 	}
 	if !slices.ContainsFunc(grants, gone) {
-		return
+		return nil
 	}
 	if _, err := ac.RevokeGrants(gone); err != nil {
 		oplog.Logf("ending the connections of who is no user any more: %v", err)
+		return err
 	}
+	return nil
 }
 
 // UserGrant: the connection id of user's, if there is one.

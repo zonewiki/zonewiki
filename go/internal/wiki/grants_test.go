@@ -138,6 +138,9 @@ func TestAStartLeavesAnUnreadableGrantsFileAsItIs(t *testing.T) {
 	if err := os.WriteFile(wk.GrantsPath(), []byte(half), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := wk.WriteWikiFormat(store.SpacesFormat); err != nil { // named: a naming start stops instead
+		t.Fatal(err)
+	}
 	wk.StartFromSettings(wk.Settings())
 	if b, _ := os.ReadFile(wk.GrantsPath()); string(b) != half {
 		t.Errorf("grants file now %q", b)

@@ -47,7 +47,7 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 // only Zonewiki 0.8 takes on, stops it), before git is set up; and the
 // links of admins demoted and the connections of users removed while
 // Zonewiki was down ended where it has users (where it is named now,
-// every user's). It returns the format the
+// every user's, and a sweep that fails stops the start). It returns the format the
 // wiki was in and what MakeReady does with its users.
 func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 	wk.StartSettings(s)
@@ -72,9 +72,17 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 			Fatal(err)
 		}
 	}
-	if kind != store.NotNamed {
-		wk.endFormerAdminsLinks(before, s) // demoted or removed while Zonewiki was down
-		wk.EndGoneUsersGrants(before, s)   // removed while Zonewiki was down
+	if kind == store.NotNamed {
+		return format, kind
+	}
+	// Demoted or removed while Zonewiki was down. At a naming a failed
+	// sweep stops the start, before format 2: every later start sweeps only
+	// who went while it was down.
+	linksErr := wk.endFormerAdminsLinks(before, s)
+	grantsErr := wk.EndGoneUsersGrants(before, s)
+	if err := errors.Join(linksErr, grantsErr); err != nil && kind == store.NameNow {
+		Fatal(fmt.Errorf("the wiki is named at this start, which first ends every connection and admin link from a time it had users, "+
+			"and that failed (%v): mend that (the file, its folder, its owner, the disk) and start again", err))
 	}
 	return format, kind
 }
@@ -88,9 +96,9 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 // an address, and the wiki's timezone, say when it is due) and says so in
 // .zone/wake.
 func (wk *Wiki) settingsTaken(old, s *Settings) {
-	wk.EndGoneUsersGrants(old, s)
+	_ = wk.EndGoneUsersGrants(old, s) // logged
 	wk.ForgetSettingsCaches()
-	wk.endFormerAdminsLinks(old, s)
+	_ = wk.endFormerAdminsLinks(old, s)
 	wk.kickDigests()
 }
 

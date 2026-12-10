@@ -355,3 +355,28 @@ func TestNamingAtStartSaysNoshareInSpacesBeforeFormat2(t *testing.T) {
 		t.Errorf("the settings file: %q", text)
 	}
 }
+
+// A start that names the wiki stops where its sweep of the connections or
+// the admin links from before fails (a file that can't be read), before
+// format 2: else every later start was a named one's, which sweeps only
+// who went while it was down, and an old bob's connection or link opened
+// for a new bob.
+func TestNamingAtStartStopsWhereItsSweepFails(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"connections", "links"} {
+		t.Run(file, func(t *testing.T) {
+			wk := namingWiki(t, 1, true)
+			path := map[string]string{"connections": wk.GrantsPath(), "links": wk.linksPath()}[file]
+			if err := os.MkdirAll(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			wk.Settle()
+			if out, err := startKindChildRun(wk.Cfg.Data); err == nil || !strings.Contains(out, "the wiki is named at this start, which first ends every connection") {
+				t.Fatalf("the start isn't stopped: %v\n%s", err, out)
+			}
+			if got := fileText(t, wk.FormatPath()); got != "1\n" {
+				t.Errorf(".zone-format: %q", got)
+			}
+		})
+	}
+}

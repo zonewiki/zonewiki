@@ -183,8 +183,8 @@ func ResetMailable(u *User) bool {
 // change, an admin in s who wasn't in old loses theirs too: else a link
 // left by a sweep that couldn't read the file opened again (an admin new
 // in s made none yet: MakeLink asks the set before until s is in effect).
-// At start there is no old. A failure is logged.
-func (wk *Wiki) endFormerAdminsLinks(old, s *Settings) {
+// At start there is no old. A failure is logged, and returned.
+func (wk *Wiki) endFormerAdminsLinks(old, s *Settings) error {
 	stale := func(l WelcomeLink) bool { return !MadeByAdmin(s, l) || old != nil && !MadeByAdmin(old, l) }
 	// Looked at under the links' lock: one being written (MakeLink, its
 	// maker an admin still in the set before) is seen here.
@@ -194,16 +194,18 @@ func (wk *Wiki) endFormerAdminsLinks(old, s *Settings) {
 	if err != nil {
 		// The next sweep looks again, against the settings in effect then.
 		oplog.Logf("ending the links of who is no admin any more: reading the links: %v", err)
-		return
+		return err
 	}
 	if !slices.ContainsFunc(links, stale) {
-		return
+		return nil
 	}
 	if err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 		return slices.DeleteFunc(links, stale), nil
 	}); err != nil {
 		oplog.Logf("ending the links of who is no admin any more: %v", err)
+		return err
 	}
+	return nil
 }
 
 // FindLink: the open link token opens, nil if none does (wrong, used,
