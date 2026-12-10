@@ -126,8 +126,10 @@ func paramsScope(p wiki.TasksParams) string {
 // canAssign: Assign and its kin (the Assignee field, Assign…, the a key,
 // Filter by person) are offered to me: in a team (team), with someone
 // else to give a task to.
-func (sv *Server) canAssign(me string) bool {
-	s := sv.wk.Settings()
+func (sv *Server) canAssign(me string) bool { return sv.canAssignIn(sv.wk.Settings(), me) }
+
+// canAssignIn: canAssign by the settings s, read once with the caller's.
+func (sv *Server) canAssignIn(s *wiki.Settings, me string) bool {
 	return sv.team(s, me) && slices.ContainsFunc(s.AssignableUsers(), func(n string) bool { return n != me })
 }
 

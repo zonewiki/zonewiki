@@ -688,7 +688,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 		sh.User, sh.Users, sh.Viewer, sh.Visitor = "", false, true, true
 		sh.SignIn = "/login?next=" + url.QueryEscape(rq.Asked.Path)
 	}
-	sh.Team, sh.CanAssign = sv.team(s, sh.User), sv.canAssign(sh.User)
+	sh.Team, sh.CanAssign = sv.team(s, sh.User), sv.canAssignIn(s, sh.User)
 	if sh.Users {
 		sv.shellSpaces(rq, sh, sv.wk.SpacesFor(rq.User))
 	}
