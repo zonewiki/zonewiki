@@ -17,7 +17,6 @@ With users, every page and task is in a space: a user's own (private), a made sp
   The manual, the README and the spec are also Zonewiki's help (`/help`, and `zone_help` for assistants), so a feature's spec says how to use it, not only how it is built.
 - **Commit messages** — a subject of at most 72 characters saying what the commit does, in the imperative ("Give shared lists owners"), a blank line, then the body: why, what was found on the way, what the tests cover, wrapped at about 72 columns.
   The why goes in the body, never in the subject; older commits stay as they are.
-  Guard: `.githooks/commit-msg` refuses a longer subject or a body without the blank line before it.
 
 ## Spec
 
