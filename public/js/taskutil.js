@@ -264,8 +264,8 @@ export function hashWordAtCaret(input, sigil = '#') {
 }
 
 // Who a task can be assigned to and who is signed in, for every task app
-// on the page: `users` a Set of names, null while not known and without
-// users (then '@' is no syntax). A page view with a task list brings them
+// on the page: `users` a Set of names, null while not known (then '@' is
+// no syntax), and for a visitor, who is told no names. A page view with a task list brings them
 // along with its tasks (setPeople, from js/taskdata.js initialTasks); any
 // other page asks once (GET /api/tasks/assignable).
 export const people = { me: '', users: null, unfollowed: new Set(), listSince: () => '' };
@@ -277,7 +277,7 @@ export function setPeople(d) {
   peopleLoading = Promise.resolve(people);
 }
 export function loadPeople() {
-  if (document.body.dataset.users !== '1') return Promise.resolve(people);
+  if (!document.body.dataset.user) return Promise.resolve(people);   // a signed-in name only
   return peopleLoading ||= fetch('/api/tasks/assignable')
     .then(res => res.ok ? res.json() : null)
     .then(d => { if (d) setPeople(d); return people; })
@@ -300,7 +300,7 @@ export function commentWhen(at) {
   return `${shortDate(at.slice(0, 10))} ${at.slice(11, 16)}`;
 }
 
-// When, and with users who: "12 Mar 09:30 · alice" (a comment, or a
+// When, and who: "12 Mar 09:30 · alice" (a comment, or a
 // History entry).
 export function commentStamp(c) {
   return commentWhen(c.at) + (c.by ? ` · ${c.by}` : '');
@@ -399,14 +399,13 @@ export function dragChip(item) {
 // A For of New list… that keeps the list the user's alone: their own
 // ("private") or one of their private spaces ("private:<space>").
 export const privateFor = v => v === 'private' || String(v ?? '').startsWith('private:');
-// New list…'s For (with users): the spaces the user may make a list in,
+// New list…'s For: the spaces the user may make a list in,
 // the task app's data-list-places ([{for, label}]: newListPlaces in
 // go/internal/web/routes.go, each asked of its place), as a select that
 // starts on `preset` (Discuss…: the page's space; a private task's: the
 // user's own), else on the space of
 // the view (data-list-for), else the main space; their own and their
-// private spaces (privateFor) are off for a shared task, which stays shared. null where there is nothing to choose
-// (no users: a list is the main space's).
+// private spaces (privateFor) are off for a shared task, which stays shared. null where there is nothing to choose.
 export function listForField(appEl, id, { preset = null, shared = false } = {}) {
   let places = [];
   try { places = JSON.parse(appEl?.dataset.listPlaces || '[]'); } catch (_) {}

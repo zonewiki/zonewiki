@@ -208,7 +208,7 @@ const editTagAc = editTagsInput && attachTagAc(editTagsInput, {
   },
 });
 
-// The Assignee field (with users): one user's name as a chip, completed
+// The Assignee field (in a team): one user's name as a chip, completed
 // from the users who can be assigned (your own name first). Only a name
 // that is one is taken; a half-typed one keeps the modal open and says so.
 // The name of someone who can no longer be given tasks stays as the task
@@ -287,7 +287,7 @@ function editAssignee() {
 // before that the List field moved to the last used one by itself, and a
 // task went where nobody had looked. Save without one asks for it.
 // The title's @name of a new task assigns only in the user's Inbox that
-// nobody chose a list for (autoInbox: with users, for as long as the List
+// nobody chose a list for (autoInbox: for as long as the List
 // field holds what the dialog put there):
 // in a private list the user chose, @name stays text. Choosing a list
 // oneself ends it.
@@ -297,7 +297,7 @@ let autoInbox = false;
 // users it asks for a list others see as a task for someone else does, and
 // says so when more people see that list than see the page.
 let aboutPage = null;
-const discussing = () => !!aboutPage && document.body.dataset.users === '1';
+const discussing = () => !!aboutPage && document.body.dataset.team === '1';
 app.listSelect?.addEventListener('change', () => { autoInbox = false; });
 // Someone else is named on the task: the chip, a name being typed, the
 // title's @name. Yourself doesn't count: a task in your Inbox is yours
@@ -405,8 +405,7 @@ function quickParse() {
   const q = parseQuickAdd(app.titleInput.value, todayStr(), quickPeople());
   return q.found ? q : null;
 }
-// Whom the shorthand's @name may name: no one on a private task, nor
-// without users.
+// Whom the shorthand's @name may name: no one on a private task.
 const quickPeople = () => {
   if (!titleAssigns()) return null;
   // (Only who writes in the list's space: anyone else's name is text.)
@@ -538,7 +537,7 @@ function fillLists(task, ref) {
   listTask = task || null;
   const shared = !!task && !task.private;   // a shared task: no private list
   const inbox = new Option((app.inboxPrivate ? '🔒 ' : '') + 'Inbox', '');
-  // With users the Inbox is its user's alone: no place for a shared task.
+  // The Inbox is its user's alone: no place for a shared task.
   inbox.disabled = app.inboxPrivate && shared;
   if (inbox.disabled) inbox.title = 'A shared task stays shared';
   if (inbox.disabled) inbox.dataset.off = '1';
@@ -573,8 +572,8 @@ app.listSelect?.addEventListener('change', e => {
   sel.value = listWas;
   openNewList();
 }, true);
-// New list…: a small dialog over the edit modal with the list's name and,
-// with users, the space it is for (listForField: the spaces the user
+// New list…: a small dialog over the edit modal with the list's name and
+// the space it is for (listForField: the spaces the user
 // writes in, starting with the view's, for Discuss… the page's, for a
 // private task their own; not their own for a shared task, which stays
 // shared). The list is made at once
@@ -668,12 +667,11 @@ function namesOr(names) {
 const lostNote = lost => `${namesOr(lost)} will no longer see this task: fewer people see that list.`;
 function syncListNote() {
   if (!app.listNote) return;
-  const users = document.body.dataset.users === '1';
   const isPrivate = app.editPrivate();
   // A new task says who sees it under its title (syncTarget): once is enough.
   const isNew = !document.getElementById('task-edit-id' + app.sfx).value;
   // A private task with someone else's name on it: it needs a shared list.
-  const needsList = !isNew && users && isPrivate && assignedNow();
+  const needsList = !isNew && isPrivate && assignedNow();
   app.listNote.classList.toggle('task-edit-target-warn', needsList);
   if (!isNew) askForList(needsList);
   if (needsList) {
@@ -689,7 +687,7 @@ function syncListNote() {
       ? `Who is in the main space will see and change this task. Now only the members of the space ${app.spaceTitleOf(app.taskList(listTask))} do.`
     : listTask && app.narrows(listTask, app.listSelect.value)
       ? lostNote(app.narrows(listTask, app.listSelect.value)) : '';
-  app.listNote.hidden = !users || !text;
+  app.listNote.hidden = !text;
   app.listNote.textContent = text;
 }
 app.listSelect?.addEventListener('change', syncListNote);
@@ -705,11 +703,9 @@ function syncTarget() {
   if (batchTitles) askForList(false);   // several titles: each says its own
   if (!isNew) return;
   const ref = app.listSelect?.value || '';
-  // With users it says who sees it: a shared list's task can't be made
-  // private later.
-  const users = document.body.dataset.users === '1';
-  const where = ref ? `Adds to the list ${app.listLabel(ref)}` : users ? 'Adds to your Inbox' : 'Adds to the Inbox';
-  const who = !users ? '' : app.isPrivateList(ref) ? ': only you see it'
+  // It says who sees it: a shared list's task can't be made private later.
+  const where = ref ? `Adds to the list ${app.listLabel(ref)}` : 'Adds to your Inbox';
+  const who = app.isPrivateList(ref) ? ': only you see it'
     : app.listGroup(ref) ? `: only the space ${app.spaceTitleOf(ref)} sees it` : ': the main space sees it';
   targetEl.textContent = where + who + '.';
   // A task for someone, still in the Inbox nobody chose: it needs a shared
@@ -792,13 +788,13 @@ function renderHistory(task) {
     `${esc(HISTORY_TEXT[e.event](e))}</li>`).join('') + before;
 }
 
-// The modal's Follow line (with users, a shared task that is there): who
+// The modal's Follow line (in a team, a shared task that is there): who
 // follows it, and the button that makes the user one of them or no longer.
 // Saved at once, as a comment is (app.setFollow): it is no field of the form.
 const followLine = document.getElementById('task-edit-follow' + app.sfx);
 const followBtn = document.getElementById('task-edit-follow-btn' + app.sfx);
 function renderFollow(task) {
-  const shows = !!task && !task.private && document.body.dataset.users === '1' && !!people.me;
+  const shows = !!task && !task.private && document.body.dataset.team === '1' && !!people.me;
   followLine.hidden = !shows;
   if (!shows) return;
   // In a list the user follows, the task is followed with it (listSince).

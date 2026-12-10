@@ -33,7 +33,7 @@ function openTaskMenu(id, anchor, at) {
     if (!app.selectionWrites()) return;   // one of them the user only reads: nothing to do to all
     const allDone = st.tasks.filter(t => st.selectedIds.has(t.id)).every(t => t.closed_at);
     const items = grouped([
-      [['tag', 'Tag…', '', 't'], ['list', 'Move to list…', '', 'm'], people.users && ['assign', 'Assign…', '', 'a']],
+      [['tag', 'Tag…', '', 't'], ['list', 'Move to list…', '', 'm'], document.body.dataset.team === '1' && ['assign', 'Assign…', '', 'a']],
       [!allDone && ['today', 'Start today', '', 'f'], app.anyPlanned() && ['unplan', 'Unplan', '', '0']],
       [['done', allDone ? 'Reopen' : 'Done', '', 'Space'], !allDone && ['wontdo', "Won't do", '', 'Del']],
     ]);
@@ -51,15 +51,15 @@ function openTaskMenu(id, anchor, at) {
   // A closed task can be deleted for good by who made it, or its space's
   // owners (a task of one's own, or one by no one: mayDeleteTask in
   // go/internal/wiki/tasks.go).
-  // With users, a shared task: follow it, to be told of its news without it
+  // In a team (data-team), a shared task: follow it, to be told of its news without it
   // being yours (applyFollow in go/internal/wiki/tasks.go); in a list they follow, it is
   // followed with it.
-  const follow = document.body.dataset.users === '1' && !task.private && !!people.me &&
+  const follow = document.body.dataset.team === '1' && !task.private && !!people.me &&
     ((task.followers || []).includes(people.me) || people.listSince(task) ? ['unfollow', 'Unfollow'] : ['follow', 'Follow']);
   // Tell…: a shared task's comment field, opened with @ typed, so that who
   // is named there is told (Mentions in docs/spec/tasks.md). Not a viewer's:
   // a viewer writes no comment.
-  const tell = document.body.dataset.users === '1' && !task.private && !!people.me && !document.body.dataset.viewer &&
+  const tell = document.body.dataset.team === '1' && !task.private && !!people.me && !document.body.dataset.viewer &&
     ['tell', 'Tell…'];
   const mayDelete = app.ownsSpaceOf(task) ||
     task.private || !task.created_by || task.created_by === people.me;
@@ -67,7 +67,7 @@ function openTaskMenu(id, anchor, at) {
   // found by its place: Edit… first, then its time (when it starts, one
   // row, when it is due, this occurrence skipped), where it is and whose,
   // what ends it, and its link last.
-  const users = document.body.dataset.users === '1';
+  const team = document.body.dataset.team === '1';
   const open = !task.closed_at;
   const items = grouped([
     [['edit', 'Edit…', '', 'Enter']],
@@ -84,9 +84,9 @@ function openTaskMenu(id, anchor, at) {
     [
       open && ['importance', 'Importance…', '', 'i'],
       open && ['list', 'Move to list…', '', 'm'],
-      // With users: who has it (a private one is its user's, and goes to
+      // In a team: who has it (a private one is its user's, and goes to
       // someone else with a shared list).
-      open && users && ['assign', 'Assign…', '', 'a'],
+      open && team && ['assign', 'Assign…', '', 'a'],
       follow,
     ],
     open ? [

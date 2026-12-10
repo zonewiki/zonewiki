@@ -133,8 +133,8 @@ function orderMoves(order, moved) {
 // all match (`#a #b`); a pipe inside one word means any of them (`#a|b`).
 // A word starting with '-#' excludes its tags (`-#mary`, `-#a|b`: neither).
 // `!high` (or `!`) and `!low` filter by importance.
-// With users (`people`: { me, users }, the signed-in user and the Set of
-// users a task can be assigned to; without it '@' is text), words starting
+// With `people` ({ me, users }, the signed-in user and the Set of users a
+// task can be assigned to; without it, not known yet, '@' is text), words starting
 // with '@' filter by assignee the same way: `@anna`, `@anna|bob`, `-@anna`,
 // `@me` (whoever is signed in) and `@none` (assigned to no one).
 // `list:shop` filters by the list a task is in, by its address
@@ -158,7 +158,7 @@ function parseFilter(q, people, home = '') {
   const fromGroups = [];
   const excludeFrom = [];
   const text = [];
-  // from:anna (with users): the tasks anna made; from:me the user's own.
+  // from:anna: the tasks anna made; from:me the user's own.
   const fromOf = w => w.replace(/^from:/i, '').split('|').map(n => n.replace(/^@/, '').toLowerCase()).filter(Boolean);
   const listsOf = w => w.replace(/^list:/i, '').split('|').map(listWord).filter(Boolean)
     .map(n => n === 'inbox' || n === 'none' ? n : listAddress(n, home));
@@ -317,8 +317,8 @@ function assigneeIs(t, word, people) {
 // assigned to them, wherever it is, while it is theirs (one that counts as
 // no one's, assigneeGone, is nobody's); an unassigned shared task is its
 // list's. out: the task's list is left out (its setting home=off); who:
-// { me, assigns (assignment counts for this user: not without users, nor
-// for a viewer, where every list is the user's own), people (who has a
+// { me, assigns (assignment counts for this user: not for a
+// viewer, where every list is the user's own), people (who has a
 // task: assigneeGone) }.
 function inMine(t, out, who) {
   if (who?.assigns && !t.private) return (t.assignee || '').toLowerCase() === who.me && !assigneeGone(t, who.people);
@@ -742,7 +742,7 @@ function boardBuckets(list, today, sort, dates, open = byOpenOrder) {
   return sections;
 }
 
-// The Open tab By person (with users): a section per assignee, as the board
+// The Open tab By person (in a team): a section per assignee, as the board
 // has one per day, and a drop on one assigns. Unassigned first (what no one
 // has, a former assignee's included: assigneeIs none), then the user's own
 // (the tasks assigned to them and their private ones), then everyone else
@@ -877,7 +877,7 @@ const titleWords = input => (input || '').trim().split(/\s+/).filter(Boolean);
 
 // Returns { title, start_date, due_date, tags, importance, assignee, found }.
 // Unrecognised input (or shorthand that would leave no title) comes back
-// unchanged, found=false. `people` ({ me, users }, with users): `@name`
+// unchanged, found=false. `people` ({ me, users }, once known): `@name`
 // assigns the task (quickAssignee); one name only, a second stays text.
 function parseQuickAdd(input, today, people) {
   const words = titleWords(input);

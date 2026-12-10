@@ -98,7 +98,7 @@
           moves on without a key event). */}}
       <input type="text" id="task-edit-tags{{.Sfx}}" name="tags" autocomplete="off" enterkeyhint="enter">
     </div>
-    {{- /* With users: who does it (docs/spec/users.md, Assigning tasks). Shown
+    {{- /* In a team: who does it (docs/spec/users.md, Assigning tasks). Shown
         when the task has one, or once asked for in the line below. */}}
     {{- if .CanAssign}}
     <div class="task-field task-field-assignee" id="task-edit-assignee-field{{.Sfx}}" data-field="assignee" hidden>

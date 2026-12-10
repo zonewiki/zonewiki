@@ -129,7 +129,7 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
     if (name === 'keep') return m.list;
     if (name === 'noshare') return m.list;
     // Left out of My tasks: on a list that is the user's own (a private
-    // one; without users any), whose tasks are in My tasks by the list.
+    // one), whose tasks are in My tasks by the list.
     if (name === 'home') return m.list && m.home;
     if (name === 'new') return !m.mine;
     return true;
@@ -171,7 +171,7 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
     ...(f.list ? { list: cleanList(f.list.value) } : {}),
     ...(f.noshare ? { noshare: f.noshare.checked } : {}),
     ...(f.homeout ? { home: f.homeout.checked } : {}),
-    ...(f.assignee ? { assignee: f.assignee.value.trim() } : {}),   // with users
+    ...(f.assignee ? { assignee: f.assignee.value.trim() } : {}),
   });
   const fill = (params, { all = false, mine = false, list = false, embed = false, home = false, ownList = false, defaultView = 'today' } = {}) => {
     const fields = fieldsOf(params, defaultView);
@@ -184,11 +184,11 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
     f.view.replaceChildren(...['open', 'today', fields.view === 'closed' && 'closed'].filter(Boolean)
       .map(v => new Option(v === 'closed' ? 'Closed' : tabLabel(v === 'today' ? 'focus' : v), v)));
     for (const k of ['view', 'label_open', 'label_focus', 'limit', 'new', 'tag']) f[k].value = fields[k];
-    // By person where tasks have assignees (with users; not My tasks nor a
+    // By person where tasks have assignees (in a team; not My tasks nor a
     // list of the user's own), By list where the view holds several lists;
     // what is set stays to be seen.
-    const users = document.body.dataset.users === '1';
-    const offered = { none: true, day: true, person: users && !mine && !ownList, list: !list };
+    const team = document.body.dataset.team === '1';
+    const offered = { none: true, day: true, person: team && !mine && !ownList, list: !list };
     for (const o of f.group.options) o.hidden = o.disabled = !offered[o.value] && o.value !== fields.group;
     f.group.value = fields.group;
     f.keep.checked = fields.keep;
@@ -248,7 +248,7 @@ export function initTaskSettings(app) {
   function open() {
     was = fill(params, { all, mine, list: !!list, embed, ownList: !!list && app.privateLists.has(list), defaultView: appEl.dataset.defaultView === 'open' ? 'open' : 'today', home: appEl.dataset.settingsHome === '1' });
     const who = app.privateLists.has(list) ? 'which only you see' : 'for everyone';
-    whereEl.textContent = mine ? (document.body.dataset.users === '1' ? 'For My tasks: yours alone.' : 'For My tasks.')
+    whereEl.textContent = mine ? 'For My tasks: yours alone.'
       : all ? 'For All tasks, for everyone.'
       : list && embed ? `The list’s settings hold wherever it shows, ${who}; the tab, the grouping and the filter are this page’s.`
       : list ? `For this list, ${who}.`

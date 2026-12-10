@@ -3,7 +3,7 @@
 // Undo toast. Only the app that was last used answers (activeTasksInstance).
 // What it uses of the app comes in app (its state in app.st).
 
-import { dateOffset, people, showNotice } from './taskutil.js';
+import { dateOffset, showNotice } from './taskutil.js';
 import { keyPrefix } from './util.js';
 
 export function initTaskKeys(app) {
@@ -64,9 +64,9 @@ document.addEventListener('keydown', async e => {
     app.filterSearch?.focus();
     return;
   }
-  // ('@' with users: an assignee; AltGr, which types it on many keyboards,
+  // ('@' in a team: an assignee; AltGr, which types it on many keyboards,
   // reports Ctrl+Alt on Windows.)
-  const sigil = e.key === '#' || e.key === '@' && people.users ? e.key : '';
+  const sigil = e.key === '#' || e.key === '@' && document.body.dataset.team === '1' ? e.key : '';
   if (sigil && !(e.ctrlKey && !e.altKey) && !e.metaKey && !focus?.closest('input, textarea, select, [contenteditable]')) {
     e.preventDefault();
     if (app.filterSearch) {
@@ -243,7 +243,7 @@ document.addEventListener('keydown', async e => {
     // m: move the selected tasks to a list (the selection bar's List…).
     e.preventDefault();
     app.openBulkListModal([...st.selectedIds]);
-  } else if (e.key === 'a' && !e.ctrlKey && !e.metaKey && !e.altKey && people.users && st.selectedIds.size) {
+  } else if (e.key === 'a' && !e.ctrlKey && !e.metaKey && !e.altKey && document.body.dataset.team === '1' && st.selectedIds.size) {
     e.preventDefault();
     app.openBulkAssignModal([...st.selectedIds]);
   } else if (e.key === 'Escape' && (st.expandedId || st.detailsMode) && !st.selectMode) {

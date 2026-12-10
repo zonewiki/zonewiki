@@ -313,7 +313,7 @@ class TestFilterField:
             "fromGroups": [], "excludeFrom": [], "updated": False, "following": False}
 
     def test_is_following_keeps_what_the_user_follows(self):
-        """is:following: the tasks whose followers name the user (with users)."""
+        """is:following: the tasks whose followers name the user."""
         got = run_core("""(() => {
           const f = TasksCore.parseFilter('is:following', {me: 'anna', users: new Set(['anna', 'bob'])});
           const tasks = [{id: 'a', followers: ['bob', 'anna']}, {id: 'b', followers: ['bob']}, {id: 'c'}];
@@ -634,7 +634,7 @@ class TestTasksInView:
 
 
 class TestAssignee:
-    """With users, '@' words name a task's assignee: in the filter (@anna,
+    """With people known, '@' words name a task's assignee: in the filter (@anna,
     @anna|bob, -@anna, @me, @none) and at the end of a new task's title."""
 
     PEOPLE = "{me: 'alice', users: new Set(['alice', 'bob'])}"
@@ -665,7 +665,7 @@ class TestAssignee:
         # By person: under Unassigned, not under a name.
         heads = run_core(f"TasksCore.personBuckets({json.dumps(tasks)}, '{TODAY}', '', {people}).map(b => [b.label, b.tasks.map(t => t.id)])")
         assert heads == [["Unassigned", ["h"]], ["You", ["a"]], ["@bob", ["t"]]]
-        # Without the lists' members known, and without users, nobody is gone.
+        # Without the lists' members known, and without people known, nobody is gone.
         assert run_core(f"TasksCore.assigneeGone({json.dumps(tasks[0])}, {self.PEOPLE})") is False
         assert run_core(f"TasksCore.assigneeGone({json.dumps(tasks[0])}, undefined)") is False
 
@@ -688,7 +688,7 @@ class TestAssignee:
                      f"(TasksCore.parseFilter('@Anna @bob|carol -@Dan|eve #work call @', {self.PEOPLE}))")
         assert f == [[["anna"], ["bob", "carol"]], ["dan", "eve"], [["work"]], "call"]
 
-    def test_without_users_an_at_word_is_text(self):
+    def test_without_people_an_at_word_is_text(self):
         f = run_core("(f => [f.assigneeGroups, f.excludeAssignees, f.text])(TasksCore.parseFilter('@anna -@bob'))")
         assert f == [[], [], "@anna -@bob"]
         assert run_core("TasksCore.filterActive(TasksCore.parseFilter(''))") is False
@@ -762,7 +762,7 @@ class TestAssignee:
         q = run_core(f"TasksCore.parseQuickAdd({json.dumps(drop(full, 'start_date'))}, '{TODAY}', {self.PEOPLE})")
         assert (q["title"], q["start_date"], q["due_date"], q["assignee"]) == ("Call Sam", None, "2026-07-31", "bob")
 
-    def test_quick_add_without_users_knows_no_at(self):
+    def test_quick_add_without_people_knows_no_at(self):
         assert self.quick("Call Sam @bob", "undefined") == ("Call Sam @bob", "", False)
         assert self.quick("Call Sam @me", "{me: 'me', users: new Set(['alice'])}") == ("Call Sam @me", "", False)
 
@@ -832,7 +832,7 @@ class TestGivenToMe:
     def test_not_what_i_took_or_made_myself(self):
         assert self.given("{assignee: 'anna', history: [{at: '2026-07-25T10:00', event: 'assigned', by: 'anna', to: 'anna'}]}") is None
         assert self.given("{assignee: 'anna', history: [{at: '2026-07-25T10:00', event: 'created', by: 'anna'}]}") is None
-        # Without users nobody is named; someone else's task; no one's.
+        # A task made by no one; someone else's task; no one's.
         assert self.given("{assignee: 'anna', history: [{at: '2026-07-25T10:00', event: 'created', by: ''}]}") is None
         assert self.given(f"{{assignee: 'bob', history: [{self.GAVE}]}}") is None
         assert self.given(f"{{history: [{self.GAVE}]}}") is None

@@ -117,12 +117,12 @@ function acceptFilterWord(tag, w) {
   app.filterSearch.setSelectionRange(start, start);
   app.filterChips.add(chip);
 }
-// With users, '@' completes to an assignee the same way: `me`, `none`, and
+// In a team, '@' completes to an assignee the same way: `me`, `none`, and
 // the users assigned among the tasks the other words leave visible, minus
 // the names already used.
 if (app.filterSearch) attachTagAc(app.filterSearch, {
   prefix: '@',
-  word: () => people.users ? hashWordAtCaret(app.filterSearch, '@') : null,
+  word: () => document.body.dataset.team === '1' ? hashWordAtCaret(app.filterSearch, '@') : null,
   suggest: w => {
     const val = app.filterSearch.value;
     const rest = [...app.filterChips.words(), val.slice(0, w.start) + val.slice(w.end)].join(' ');

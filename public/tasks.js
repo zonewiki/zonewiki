@@ -403,9 +403,8 @@ appEl.addEventListener('focusin', claimInstance);
 
 const urlParams = new URLSearchParams(window.location.search);
 const initTag = appEl?.dataset.initTag || urlParams.get('tag') || '';
-// [[tasks: assignee=…]] / ?assignee= (with users): whose tasks.
-const initAssignee = document.body.dataset.users === '1'
-  ? appEl?.dataset.initAssignee || urlParams.get('assignee') || '' : '';
+// [[tasks: assignee=…]] / ?assignee=: whose tasks.
+const initAssignee = appEl?.dataset.initAssignee || urlParams.get('assignee') || '';
 // WIP limit: Today warns and Plan flags a day at >= LIMIT tasks. Off unless
 // the view shown has one: a list's, My tasks' or All tasks' limit.
 const LIMIT = parseInt(appEl?.dataset.initLimit, 10) || null;
@@ -415,7 +414,7 @@ const LIMIT = parseInt(appEl?.dataset.initLimit, 10) || null;
 // left out of it in data-init-out) shows what TasksCore.inMine says.
 // Elsewhere (all tasks, a tag's embed) every task shows, with its list as
 // a chip. A task in no list is in the Inbox, where a new task goes unless
-// its view has a list: with users (data-inbox-private) its maker's own. The
+// its view has a list: its maker's own (data-inbox-private). The
 // lists come as refs, their addresses with their spaces (listAddress in
 // tasks-core.js: the main space's by name, private/<name> the user's own,
 // private/<space>/<name> a private space's of theirs, <space>/<name> a
@@ -471,7 +470,7 @@ function own(t) {
   if (initMine && ownOrder && t) t.sort_order = ownOrder.has(t.id) ? ownOrder.get(t.id) : null;
   return t;
 }
-// With users a task in no list is in its user's Inbox: private.
+// A task in no list is in its user's Inbox: private.
 const inboxPrivate = appEl?.dataset.inboxPrivate === '1';
 let listChoices = [];
 try { listChoices = JSON.parse(appEl?.dataset.lists || '[]'); } catch (_) {}
@@ -631,7 +630,7 @@ function newTaskList() { return newList || (inboxView ? '' : initList); }
 function pendingList(ref) {
   return !!ref && ref === newList && !!appEl.dataset.newListPending && !st.tasks.some(t => t.list === ref);
 }
-// The edit modal's List field names a private list, or with users the
+// The edit modal's List field names a private list, or the
 // Inbox: the task is (or will be) the user's alone.
 function isPrivateList(ref) { return ref ? privateLists.has(ref) : inboxPrivate; }
 function editPrivate() { return isPrivateList(listSelect?.value || ''); }
@@ -778,8 +777,8 @@ openEdit = openEditModal;
 const initSearch = urlParams.get('search') || '';
 // ?tag= / [[tasks: tag=…]] arrive as chips, ?search= as text.
 if (filterSearch) {
-  // ?from=me (with users): the tasks that user made, as the word from:me.
-  const initFrom = document.body.dataset.users === '1' && /^[a-z0-9-]+$/i.test(urlParams.get('from') || '') ? ['from:' + urlParams.get('from').toLowerCase()] : [];
+  // ?from=me: the tasks that user made, as the word from:me.
+  const initFrom = /^[a-z0-9-]+$/i.test(urlParams.get('from') || '') ? ['from:' + urlParams.get('from').toLowerCase()] : [];
   filterChips.set([...tagParamToQuery(initTag).split(' '), ...tagParamToQuery(initAssignee, '@').split(' '), ...initFrom].filter(Boolean), true);
   filterSearch.value = initSearch || '';
 }

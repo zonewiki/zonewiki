@@ -107,7 +107,7 @@ app.closedLink?.addEventListener('click', () => {
 const embedFilterWords = [
   ...(app.initList ? ['list:' + TasksCore.listWordAt(app.initList, app.listHome)] : []),
   ...tagParamToQuery(app.appEl?.dataset.initTag || '').split(' ').filter(Boolean),
-  // [[tasks: assignee=…]] (with users): whose tasks the page shows.
+  // [[tasks: assignee=…]]: whose tasks the page shows.
   ...tagParamToQuery(app.appEl?.dataset.initAssignee || '', '@').split(' ').filter(Boolean),
 ];
 // A chip that names a list (list:groceries) is marked as a list.
@@ -152,10 +152,8 @@ if (app.filterSearch) {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(app.render, 150);
   });
-  // With users the tooltip names the '@' words too (without, '@' is text).
-  if (document.body.dataset.users === '1') {
-    app.filterSearch.title += ' · @name = assigned to them · @me = to you · @none = to no one · -@name = not theirs';
-  }
+  // The tooltip names the '@' words too.
+  app.filterSearch.title += ' · @name = assigned to them · @me = to you · @none = to no one · -@name = not theirs';
   // ×, at the field's end while it holds something of the viewer's (text, or
   // a chip that isn't the page's: tasks.css shows it): clears all of it.
   const clear = document.createElement('button');

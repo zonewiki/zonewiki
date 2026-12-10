@@ -16,9 +16,9 @@ PUBLIC = Path(__file__).parents[2] / "public"
 
 @pytest.fixture()
 def signed_in(new_page, wiki, monkeypatch):
-    """A page maker signed in as alice: with users the dialog has its most
-    rows (g p, g g, a, @)."""
-    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
+    """A page maker signed in as alice, beside bob: in a team the dialog has
+    its most rows (g p, g g, a, @)."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
 
     def make(**kwargs):
         page = new_page(**kwargs)
@@ -113,3 +113,24 @@ def test_every_key_the_code_answers_is_in_the_dialog(signed_in):
     go_to = dialog.locator(".sc-group", has=page.locator("h3", has_text="Go to"))
     shown = set(go_to.locator("dt kbd").all_inner_texts())
     assert set(re.findall(r"(\w): ", dest.group(1))) | {"p", "g"} <= shown
+
+
+def test_a_team_key_is_neither_shown_nor_answered_for_a_user_alone(signed_in, monkeypatch):
+    """@ (filter by a person) and a (assign) are a team's keys: for alice
+    alone the dialog doesn't name them, and on her tasks @ types nothing
+    into the filter, as # does."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
+    page = signed_in()
+    dialog = open_dialog(page)
+    rows = set(dialog.locator("dd").all_inner_texts())
+    assert "Filter by a tag" in rows and not rows & {"Filter by a person", "Assign"}, rows
+    page.goto("/tasks")
+    search = page.locator("#task-filter-search")
+    page.locator("body").click(position={"x": 5, "y": 5})
+    page.keyboard.press("#")
+    expect(search).to_have_value("#")
+    search.fill("")
+    page.locator("body").click(position={"x": 5, "y": 5})
+    page.keyboard.press("@")
+    page.wait_for_timeout(300)
+    expect(search).to_have_value("")

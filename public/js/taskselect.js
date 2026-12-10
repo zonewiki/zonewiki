@@ -139,7 +139,7 @@ function openBulkTagModal(ids, removing = false) {
 // list; a click moves the tasks there at once (batch-update), with one
 // undo. The row of the list every task is in already is ticked; one that
 // only some are in says how many. A task is as private as its list: a
-// shared task can't go into a private list nor, with users, into the Inbox
+// shared task can't go into a private list nor into the Inbox
 // (those rows are off when one is selected), and a private one that leaves
 // for a shared list is shared, which the row says and no undo takes back;
 // it is assigned to its user then, so it stays in their My tasks.
@@ -179,7 +179,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
       `<span class="${ref ? 'task-tag task-tag-list' : 'bulk-list-none'}"${tip}>${label}</span>${part}</button></li>`;
   };
   const label = ref => esc(app.listLabel(ref));
-  // With users, New list… asks which space the list is for (listForField:
+  // New list… asks which space the list is for (listForField:
   // the spaces the user writes in, starting with the view's, for private
   // tasks their own: nothing is shared by not looking); a shared task
   // stays shared, and so does one given to someone: not their own then.
@@ -243,8 +243,8 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
     move(target, app.isPrivateList(target), false);
   });
 
-  // New list…: the rows give way to the name (and, with users, the space
-  // it is for); a private task that goes to a list others see is shared,
+  // New list…: the rows give way to the name (and the space it
+  // is for); a private task that goes to a list others see is shared,
   // which the line under it says.
   const syncNote = () => {
     const sharing = anyPrivate && !privateFor(forField?.value());
@@ -355,7 +355,7 @@ async function assignTasks(chosen, name) {
 }
 
 // Who has several selected tasks, at once (the selection bar's Assign…,
-// the a key; with users): every user who can be assigned, yourself first,
+// the a key; in a team): every user who can be assigned, yourself first,
 // each a row, then No one; a click assigns the selected tasks at once
 // (batch-update), with one undo. The row of who has them all already is
 // ticked; one who has only some says how many. A private task is its

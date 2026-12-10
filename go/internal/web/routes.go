@@ -1386,10 +1386,10 @@ func (sv *Server) listPlaceDialogs(rq *wiki.Req, q url.Values, v *tasksPageView,
 	}
 }
 
-// listFollowAndPin: whether the user follows the list (with users, of a
+// listFollowAndPin: whether the user follows the list (in a team, of a
 // list not private) and where it is pinned.
 func (sv *Server) listFollowAndPin(rq *wiki.Req, v *tasksPageView, list *wiki.ListInfo) {
-	if sv.wk.Settings().Users != nil && !list.Private() && rq.Who().Name != "" && rq.Who().Name != wiki.Visitor {
+	if !list.Private() && sv.team(sv.wk.Settings(), rq.Who().Name) {
 		v.Follow = -1
 		if sv.wk.WatchesOf(rq.Who().Name).Lists[wiki.ListFollowKey(list.Owner, list.Name)] != "" {
 			v.Follow = 1
@@ -1403,9 +1403,9 @@ func (sv *Server) listFollowAndPin(rq *wiki.Req, v *tasksPageView, list *wiki.Li
 }
 
 // listOpenCounts: how many open tasks the list has: Delete… offers to close
-// them; and of a shared list's, with users, how many no one has: its backlog.
+// them; and of a shared list's, in a team, how many no one has: its backlog.
 func (sv *Server) listOpenCounts(rq *wiki.Req, v *tasksPageView, list *wiki.ListInfo) {
-	assigns := sv.wk.Settings().Users != nil && !list.Private()
+	assigns := !list.Private() && sv.team(sv.wk.Settings(), rq.Who().Name)
 	for _, t := range rq.OpenTasks(sv.wk.Content) {
 		if t.List == list.Name && t.Owner == list.Owner {
 			v.OpenInList++
@@ -1419,10 +1419,10 @@ func (sv *Server) listOpenCounts(rq *wiki.Req, v *tasksPageView, list *wiki.List
 // listDeleteChoices: where the list's tasks can go when it is deleted.
 func (sv *Server) listDeleteChoices(rq *wiki.Req, v *tasksPageView, list *wiki.ListInfo) {
 	// Where a deleted list's tasks go when no list is named: a private
-	// list's to the Inbox, a shared one's with users to the #general of its
-	// own place, where that can be (GeneralFor): none when it is that list.
+	// list's to the Inbox, a shared one's to the #general of its own
+	// place, where that can be (GeneralFor): none when it is that list.
 	var general wiki.ListInfo
-	if sv.wk.Settings().Users != nil && !list.Private() {
+	if !list.Private() {
 		general, v.DeleteToGeneral = sv.wk.GeneralFor(list.Owner)
 		v.DeleteToGeneral = v.DeleteToGeneral && general.Ref != list.Ref
 		v.DeleteGeneral = general.Ref
@@ -1883,15 +1883,15 @@ func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 // pills and More its last one (nil: no switcher);
 // Mine: the view is My tasks (MineAssigns: assignment counts in it for
 // this user, MineAssigns), LeftOutLists: the lists left out of it; Inbox:
-// the view is the Inbox (InboxPrivate: the user's own, with users);
-// Unassigned: a shared list's open tasks that no one has (with users);
+// the view is the Inbox (InboxPrivate: the user's own);
+// Unassigned: a shared list's open tasks that no one has (in a team);
 // LeftOut: the list is left out of the user's My tasks; DeleteToGeneral: a
 // deleted shared list's tasks go to the #general of its place when no list
 // is named, DeleteGeneral (its ref: a space's is named with its space);
 // LinkSections: a list's Backlinks (with them the page has a page view's
 // columns). Menu: the ⋯ menu (Export tasks; with Write, for who may change
 // tasks, New list…, a list's pin, Make shared…, a tag's Rename tag…, the
-// pills' order; with Manage a list's Rename…, Delete…); Users: with users, so New list… has its Private box. Pin: how the
+// pills' order; with Manage a list's Rename…, Delete…); Users: the user has a private folder (not a viewer), so New list… has its For. Pin: how the
 // user pinned List ("", "1", "first": their first pinned list); Follow: whether they follow it; MoveTo: where its tasks can go
 // when it is deleted. The …Name and …Error fields: a dialog back from a
 // refusal.
@@ -1900,7 +1900,7 @@ type tasksPageView struct {
 	Heading, Missing, Tag           string
 	List                            *wiki.ListInfo
 	Pin                             string
-	Follow                          int // with users, a shared or group's list: 1 the user follows it, -1 not; 0 no Follow in the menu
+	Follow                          int // in a team, a shared or group's list: 1 the user follows it, -1 not; 0 no Follow in the menu
 	MoveTo                          []wiki.ListInfo
 	OpenInList                      int // the list's open tasks (Delete…'s "Close its open tasks")
 	RenameName, RenameError         string

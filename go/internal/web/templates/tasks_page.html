@@ -6,7 +6,7 @@
     refreshes them), pinned lists with a pin, the current one aria-current.
     Beside the heading the ⋯ menu: List settings…, New list…; on a list
     Rename…, its pin (the user's own), Make shared… (a private one), Who
-    sees it… (a shared one: everyone's or a group's, with users) and Delete…; on a tag Rename tag…; then
+    sees it… (a shared one: everyone's or a group's) and Delete…; on a tag Rename tag…; then
     Export tasks and Import tasks…. An item ending in … opens a dialog
     with a form (js/pagemenu.js opens the one a menu item names with
     data-dialog; a refusal comes back with data-open). A list's Backlinks
@@ -31,7 +31,7 @@
 {{- /* The lists in the left column (big screens, where the row of pills
     hides), in groups: the views (My tasks, Updates, the Inbox, All tasks), then
     Pinned (the pins in their order), then every list More holds (Lists;
-    with users Your lists and Other lists when there are both). My tasks,
+    Your lists and Other lists when there are both). My tasks,
     the Inbox and the pins carry the pills' counts, which js/chrome.js
     refreshes by data-place; the others none. Names start in one line:
     the only marks, a lock or people for whose a list is, come after the
@@ -84,7 +84,7 @@
 {{- with .More}}<details class="lists-more"><summary class="tasks-place lists-more-btn" title="{{if .Current}}{{.Label}}: one of the lists you haven't pinned and all tasks{{else}}The lists you haven't pinned, and all tasks{{end}}"{{if .Current}} aria-current="page"{{end}}><span class="tasks-place-label">{{.Label}}</span><span class="lists-more-caret" aria-hidden="true">▾</span></summary>
 <div class="lists-more-panel">
 {{- if .Filter}}<input type="search" class="lists-more-filter" placeholder="Find a list…" aria-label="Find a list" autocomplete="off" spellcheck="false">{{end}}
-{{- /* With users, yours first (More's Others: the lists for everyone you have nothing in), each group under its word when there are both. */}}
+{{- /* Yours first (More's Others: the lists for everyone you have nothing in), each group under its word when there are both. */}}
 {{- if and .Lists .Others}}<p class="lists-more-head">Your lists</p>{{end}}
 {{- range .Lists}}{{template "lists_more_item" .}}{{end}}
 {{- if and .Lists .Others}}<p class="lists-more-head">Other lists</p>{{end}}
@@ -129,7 +129,7 @@
 {{- with .List}}
 {{- /* Rename…: the list's name, on its tasks, in the pins and where pages name it. */}}
 <dialog id="list-rename-dialog" class="modal" data-params="rename_name"{{if $.ListRenameError}} data-open{{end}}><p class="modal-label">Rename list #{{.Name}}</p><p class="modal-desc">Its tasks stay in it, and the pages that show it (<code>[[tasks: list={{.Name}}]]</code>) and links to it follow.</p><form method="post" action="/tasks/rename-list"><input type="hidden" name="list" value="{{.Ref}}"><input type="text" name="new_name" id="list-rename-input" value="{{$.ListRenameName}}" aria-label="New name for #{{.Name}}" autocomplete="off" spellcheck="false" required>{{template "error" (dict "message" $.ListRenameError)}}<div class="modal-actions"><button type="submit" class="btn btn-primary" id="list-rename-submit">Rename</button><button type="button" class="btn" data-close id="list-rename-cancel">Cancel</button></div></form></dialog>
-{{- /* Delete…: the list goes, its tasks to another list (a private one's also to the Inbox; a shared one's, with users, to its place's general when no other is named); its open ones closed as won't do if asked. */}}
+{{- /* Delete…: the list goes, its tasks to another list (a private one's also to the Inbox; a shared one's to its place's general when no other is named); its open ones closed as won't do if asked. */}}
 <dialog id="list-delete-dialog" class="modal" data-params="delete_to delete_close"{{if $.DeleteError}} data-open{{end}}><p class="modal-label">Delete list #{{.Name}}</p><p class="modal-desc">The list goes; its tasks stay, open and closed ones. They move to:</p><form method="post" action="/tasks/delete-list"><input type="hidden" name="list" value="{{.Ref}}">{{with $.DeleteConfirm}}<input type="hidden" name="confirm" value="{{.}}">{{end}}<select name="to" id="list-delete-to" aria-label="Move its tasks to">{{if .Private}}<option value="">Your Inbox</option>{{else if not $.Users}}<option value="">The Inbox (no list)</option>{{else if $.DeleteToGeneral}}<option value="">#{{$.DeleteGeneral}}</option>{{end}}{{range $.MoveTo}}<option value="{{.Ref}}"{{if eq .Ref $.DeleteTo}} selected{{end}}>#{{if or .Private (eq .Owner $.List.Owner)}}{{.Name}}{{else}}{{.Ref}}{{end}}{{if .Private}} (private){{else if $.List.Private}} (shared){{end}}</option>{{end}}{{if and $.Users (not .Private) (not $.DeleteToGeneral) (not $.MoveTo)}}<option value="">No other shared list</option>{{end}}</select>
 {{- if $.OpenInList}}<label class="promote-check" title="They go to Closed as won't do, and can be reopened from there"><input type="checkbox" name="close" id="list-delete-close" value="1"{{if $.DeleteClose}} checked{{end}}> Close its {{if eq $.OpenInList 1}}open task{{else}}{{$.OpenInList}} open tasks{{end}} as won't do</label>{{end}}
 {{- template "error" (dict "message" $.DeleteError)}}<div class="modal-actions"><button type="submit" class="btn btn-danger" id="list-delete-submit">Delete</button><button type="button" class="btn" data-close id="list-delete-cancel">Cancel</button></div></form></dialog>

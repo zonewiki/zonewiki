@@ -101,7 +101,7 @@ let tasksGen = 0;
 let wrote = 0;   // the answers to this list's writes of one task so far
 let started = false;
 async function fetchTasks() {
-  // The first time, the tasks the page came with. With users, who can be
+  // The first time, the tasks the page came with. Who can be
   // assigned comes with them (or is asked for once): the cards and the
   // filter's @me and @none go by it.
   const initial = !started && initialTasks();

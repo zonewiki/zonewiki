@@ -48,14 +48,14 @@ type tasksEmbedView struct {
 	Keep          string           // "1": new tasks here are keep tasks
 	Home          bool             // the Inbox or My tasks (data-home): its + New is the one the phone's Task tab clicks on its page
 	NewTags       string           // new tasks' tags, comma-separated
-	CanAssign     bool             // with users: the modal has the Assignee field
-	Assignee      string           // assignee=, with users: whose tasks it shows
+	CanAssign     bool             // in a team, with someone to assign to: the modal has the Assignee field
+	Assignee      string           // assignee=: whose tasks it shows
 	PrivateFolder string           // the user's private folder: where a private task's pasted files go
 	ListsJSON     string           // the lists the user sees, [{ref, name, space …}], as JSON: the List field's choices, and which the user follows
-	ListPlaces    string           // with users, the spaces New list… may make a list in, [{for, label}] as JSON (newListPlaces); "" none
+	ListPlaces    string           // the spaces New list… may make a list in, [{for, label}] as JSON (newListPlaces); "" none
 	ListFor       string           // what New list…'s For starts with (newListFor): the space of the list shown or of the embed's page
 	Unfollowed    string           // the tasks of lists the user follows that they unfollowed, ids with commas (listfollow.go)
-	InboxPrivate  bool             // with users: a task without a list is in the user's Inbox, private
+	InboxPrivate  bool             // a task without a list is in the user's Inbox, private
 	NewList       string           // the list a new task starts in, by its ref (data-new-list; embedNewList): its page's space's general; "" as the view says
 	NewListMade   bool             // NewList is there; false: the server makes it with the first task (data-new-list-pending)
 	Settings      *embedSettingsAt // where the settings dialog writes; nil: no dialog (List settings… in the ⋯ menu)
@@ -152,13 +152,16 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 		keep = "1"
 	}
 	newList, made, choices := sv.embedNewList(rq, page, home, params, headless, lists)
+	// Assign and its kin: in a team (team), with someone else to give a task to.
+	canAssign := sv.team(sv.wk.Settings(), user.Name) &&
+		slices.ContainsFunc(sv.wk.Settings().AssignableUsers(), func(n string) bool { return n != user.Name })
 	v := tasksEmbedView{
 		NewList: newList, NewListMade: made,
 		Tag: params.Get("tag"), View: view, Group: group, Settings: settingsAt, ListHome: home,
 		Limit: limit, Labels: labels, InstanceID: instance, Sfx: sfx, Headless: headless,
 		Keep: keep, Home: scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists),
 		NewTags:       strings.Join(tasksyntax.NewTaskTags(params), ","),
-		CanAssign:     sv.wk.Settings().Users != nil,
+		CanAssign:     canAssign,
 		Assignee:      sv.assigneeParam(params),
 		PrivateFolder: sv.wk.PrivateFolder(user),
 		ListsJSON:     sv.listChoicesJSON(user, choices),
@@ -185,7 +188,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 	// with or without a date), and All tasks beside My tasks.
 	allTasksPage := page == "" && !headless && scope == "" && len(lists) > 0 // /tasks, where the Tasks links go to My tasks
 	switch {
-	case shown && !list.Private() && sv.wk.Settings().Users != nil, tasksyntax.IsInbox(scope, lists), allTasksPage:
+	case shown && !list.Private(), tasksyntax.IsInbox(scope, lists), allTasksPage:
 		v.DefaultView = "open"
 	}
 	if scope == tasksyntax.UpdatesScope {
@@ -212,7 +215,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 	} else if tasksyntax.IsInbox(scope, lists) {
 		v.List = tasksyntax.InboxRef // the Inbox: the tasks in no list; a new one there is in none
 	}
-	// New list…'s For (with users): where the user may make a list,
+	// New list…'s For: where the user may make a list,
 	// starting with the space of the embed's page, else of the list shown.
 	if sv.wk.PrivateFolder(user) != "" {
 		places, view := sv.newListPlaces(user), homeFor(home)
@@ -230,8 +233,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 
 // embedNewList: the list a new task made in an embed of every task (no
 // list, mine or updates; a tag filter too) on page starts in, for who looks
-// (rq): with users,
-// on a page of the main space or of a made space (home, its ListSpace)
+// (rq): on a page of the main space or of a made space (home, its ListSpace)
 // whose tasks they write (MayPutAt), that space's general (GeneralFor), so
 // that the page's readers see what is typed there; whether it is there
 // (made), and the lists the List field offers (choices): lists, with the
@@ -240,8 +242,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 // tasks.js): their own and private spaces' pages, a reader who doesn't
 // write there, a view of one list, My tasks, the Inbox, an embed filtered
 // by person (assignee=, whatever it names: a personal view, as My tasks,
-// whose new task stays its typist's), c t's hidden app, sharing mode, and
-// a wiki without users.
+// whose new task stays its typist's), c t's hidden app, and sharing mode.
 func (sv *Server) embedNewList(rq *wiki.Req, page, home string, params wiki.TasksParams, headless bool, lists map[string]wiki.ListInfo) (ref string, made bool, choices map[string]wiki.ListInfo) {
 	if rq == nil || rq.Sharing || headless || page == "" || paramsScope(params) != "" || params.Has("assignee") || sv.wk.PrivateFolder(rq.Who()) == "" {
 		return "", false, lists
@@ -647,9 +648,10 @@ func (sv *Server) tasksInitial(rq *wiki.Req, scopes ...string) string {
 	word := sv.wk.TasksWord(rq.Who(), scopes...) // of these tasks: read before them (tasksapi.go, Zone-Tasks)
 	tasks := sv.wk.ViewTasks(rq.Who(), rq.OpenTasks(sv.wk.Content), rq.TaskLists(sv.wk.Content), func() []*wiki.Task { return rq.RecentClosed(sv.wk.Content) }, scopes...)
 	block := map[string]any{}
-	// With users, who a task can be assigned to and who looks, as GET
-	// /api/tasks/assignable answers (js/taskutil.js setPeople).
-	if sv.wk.Settings().Users != nil {
+	// Who a task can be assigned to and who looks, as GET
+	// /api/tasks/assignable answers (js/taskutil.js setPeople): for a
+	// signed-in name only, never a visitor (Visitor would list every name).
+	if name := rq.Who().Name; name != "" && name != wiki.Visitor {
 		// The request's sharing mode and user as newReq read them: none
 		// for a Req made without a request.
 		sharing, user := false, asker.Asker{}
@@ -737,8 +739,8 @@ var mineScopeParams = wiki.TasksParams{}.With("mine", "1")
 type listLink struct{ Href, Label string }
 
 // leftOutLinks: the lists left out of the user's My tasks (LeftOut), as far
-// as that counts for them: their own (private ones; without users, or for
-// one no task is assigned to, any), A–Z.
+// as that counts for them: their own (private ones; for one no task is
+// assigned to, any), A–Z.
 func (sv *Server) leftOutLinks(rq *wiki.Req) []listLink {
 	var links []listLink
 	lists, assigns := rq.TaskLists(sv.wk.Content), sv.wk.MineAssigns(rq.Who())
@@ -751,11 +753,8 @@ func (sv *Server) leftOutLinks(rq *wiki.Req) []listLink {
 }
 
 // assigneeParam: an embed's assignee= as the browser gets it: lowercase,
-// without "@", and nothing without users (there '@' is no filter word).
+// without "@".
 func (sv *Server) assigneeParam(p wiki.TasksParams) string {
-	if sv.wk.Settings().Users == nil {
-		return ""
-	}
 	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(p.Get("assignee"))), "@", "")
 }
 
@@ -806,7 +805,7 @@ type TaskPlace struct {
 }
 
 // taskPlaces: the pills of the list switcher: My tasks (/tasks?mine=1,
-// with the counts the Tasks links have, but the news), with users Updates
+// with the counts the Tasks links have, but the news), Updates
 // (/tasks?updates=1, with how many tasks have news), the Inbox (for who has one: not a
 // viewer among users), then the pinned lists in their order, each at
 // /tasks?list=, each with its counts; in sharing mode not a list that is
@@ -881,7 +880,7 @@ type TasksMore struct {
 	Label        string
 	Current, All bool
 	Lists        []TaskPlace
-	// Others (with users): the lists for everyone that the user has nothing
+	// Others: the lists for everyone that the user has nothing
 	// in; Lists are then theirs: their private ones, those for some that
 	// they are one of, and those for everyone with a task assigned to them.
 	// Among forty lists of a company the few that are one's own come first.
@@ -927,7 +926,7 @@ func (sv *Server) taskMore(rq *wiki.Req, place string) *TasksMore {
 		}
 		return strings.Compare(a.Ref, b.Ref)
 	})
-	// With users: which of them are the user's.
+	// Which of them are the user's.
 	user := rq.Who()
 	var has map[string]bool
 	if sv.wk.PrivateFolder(user) != "" {
