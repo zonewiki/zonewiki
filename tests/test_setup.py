@@ -96,22 +96,30 @@ class TestSettingTheLogin:
         assert client.post("/login", data={"username": "alice", "password": "correct horse"},
                            headers=HOST).status_code == 302
 
-    def test_with_a_name_where_folders_move_the_admin_waits_for_the_restart(self, client, fresh):
-        """private/ holding a folder that moves into spaces/ with users: the
-        admin is written into the settings file for the next start, which
-        moves it; the answer and /api/health say to restart, and until then
-        the wiki stays as it was, the form in front of everything."""
+    def test_with_a_name_where_private_holds_a_folder_the_naming_is_refused(self, client, fresh):
+        """private/ holding a user's folder, as a wiki with users kept them
+        before spaces/: /setup refuses the naming as a start would (only
+        Zonewiki 0.8 moves them), says both ways out on the form, takes the
+        change back, and the wiki stays as it was, the form in front of
+        everything."""
         write_page(fresh, "private/bob/diary", "# Diary\n")
         resp = client.post("/setup", data={**FORM, "username": "alice"}, headers=HOST)
         body = resp.get_data(as_text=True)
-        assert resp.status_code == 200 and "restart Zonewiki" in body and 'name="password"' not in body
-        body = client.get("/setup", headers=HOST).get_data(as_text=True)   # a refresh: the notice, not the form
-        assert "restart Zonewiki" in body and 'name="password"' not in body
-        assert "[user alice]" in config(fresh) and "role = admin" in config(fresh)
-        health = client.get("/api/health", headers=HOST)
-        assert health.status_code == 503 and "restart Zonewiki" in health.get_json()["error"]
+        assert resp.status_code == 400 and 'name="password"' in body, body
+        assert "Zonewiki 0.8" in body and "rename private/ and groups/" in body and "restart" not in body
+        assert "[user alice]" not in config(fresh)
+        assert not (fresh / ".zone-format").exists() or (fresh / ".zone-format").read_text() != "2\n"
         resp = client.get("/page/plans", headers=HOST)
         assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
+
+    def test_with_a_name_the_wiki_is_named_at_once(self, client, fresh):
+        """The first user at /setup names the wiki while it runs: format 2,
+        the main space theirs, no restart."""
+        resp = client.post("/setup", data={**FORM, "username": "alice"}, headers=HOST)
+        assert resp.status_code == 303
+        assert (fresh / ".zone-format").read_text() == "2\n"
+        assert "admins:owns" in (fresh / ".zone" / "spaces" / "main").read_text()
+        assert client.get("/admin/users", headers=HOST).status_code == 200
 
     @pytest.mark.parametrize("form,why", [
         ({**FORM, "password": "short", "again": "short"}, "at least 8 characters"),

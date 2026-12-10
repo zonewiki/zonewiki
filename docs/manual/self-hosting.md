@@ -257,8 +257,8 @@ Either way it asks for a password (at least 8 characters, twice), then **Set the
 - leave **User name (optional)** empty, and the wiki gets one password;
 - fill it in, and you become the wiki's first user and its admin, and can invite others.
   An assistant connected with the wiki's token is then connected again, as you.
-  If the wiki has folders in `private/` or `groups/` from an earlier Zonewiki, you are saved as its admin, and the page asks you to restart Zonewiki: the restart moves those folders into `spaces/` (A wiki from before spaces, below), and your login works from then on.
-  The same goes for `./run.sh user add` while Zonewiki runs.
+  Your login works at once: no restart is needed.
+  If the wiki has folders in `private/` or `groups/` from an earlier Zonewiki, the page refuses and says why: if the wiki had users, start it once with Zonewiki 0.8, which moves them (A wiki from before spaces, below); if not, rename those folders. The same goes for `./run.sh user add`, while Zonewiki runs and at its next start.
 
 Whoever reaches a new wiki first sets its login, so do this right after starting it.
 If you meet a login you didn't set, remove it on the host, in `.zone/config`.
@@ -269,6 +269,9 @@ From the terminal it's the same:
 ./run.sh config passwd          # one password for the wiki
 ./run.sh user add anna          # or: a first user, who is an admin
 ```
+
+The first user names the wiki at once, Zonewiki running or not; no restart is needed.
+To do it unattended (a script, a deploy), give the password twice on the standard input: `printf 'pw\npw\n' | ./run.sh user add anna`.
 
 Adding users, roles, groups, spaces and invites is in [Teams](teams.md).
 To keep a wiki on the network open on purpose, without a login: `./run.sh config set no-login yes`.
@@ -434,7 +437,7 @@ The task lists named on pages, in tasks' links and in pins get their addresses (
 
 To see beforehand what the start will do, run `zonewiki upgrade --dry-run` on the server (with the container: `docker compose run --rm --no-deps zonewiki /app/zonewiki upgrade --dry-run`); it changes nothing.
 Where something is in the way (a folder in `spaces/` already, a name in capitals), Zonewiki doesn't start, and says what to rename.
-A wiki without users moves nothing; when it gets its first user while Zonewiki runs and it has such folders, Zonewiki takes the user only at its next start, which moves them: restart it.
+A wiki without users moves nothing, and this release doesn't move such folders at all: a wiki that holds them is refused its first user (at the first-run page, by `zonewiki user add`, at a start), saying to start it once with Zonewiki 0.8 if it had users, or else to rename them.
 [The move into spaces/](../spec/deployment.md#the-move-into-spaces) has the full rules.
 
 ## The commands an admin uses

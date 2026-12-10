@@ -425,7 +425,8 @@ A file removed while Zonewiki runs counts the same (taking the users away would 
 So does a file that takes the login away, no users and no password where there were (by hand, an emptied or truncated file, `user remove --open` or `config unset password`): only a restart takes that, on purpose, and where the history has users' commits only with `no-login = yes` (A wiki that lost its users, above).
 The reload asks no git for it: the running wiki had a login a moment ago, so it keeps it whatever the file says, `no-login = yes` too, and the log says so.
 A wiki already without a login (`no-login = yes`, or no users in its history) takes a change that keeps it without one, `no-login` taken out too: it was open already, and its next start answers for it.
-So does one that brings a wiki its first users while `private/` or `groups/` hold folders that then move into `spaces/`: the file keeps them, and only a restart takes them, moving the folders (A wiki without users in `docs/spec/deployment.md`); `zonewiki user add` and the first-run page say so.
+So does one that takes the last user away while a wiki password or `no-login = yes` stays: a wiki with users is named (format 2) and keeps one (`loginTakenAway`); at a start, format 2 without a user is refused too.
+A change that brings a wiki its first users names it before they are in effect (`nameAtReload`, A wiki without users in `docs/spec/deployment.md`), and is refused where a start would refuse the naming (a user's commit in the history, a folder holding a file in `private/` or `groups/`): the first-run page takes the change back and says why, and a hand edit or `zonewiki user add` is kept in the file, for the next start to answer alike.
 
 #### How the file is written
 
@@ -493,6 +494,7 @@ and an admin without that access manages them on `/admin`.
 #### The first user is an admin
 
 `user add` on a wiki without users writes `role = admin` and says so, unless `--role` says otherwise; so does the first-run page, so that someone can manage the others.
+The first user names the wiki (format 2) as Zonewiki takes the file, running or at its next start, without a restart; the command tells the first user by the file it read (`c.f`), never by a parse that can come back empty.
 So one person running their own wiki is its admin without doing anything.
 Every other user is an editor unless `--role` says otherwise.
 A wiki from before roles has no admin until `zonewiki user role NAME admin` makes one; nothing else changes for it.

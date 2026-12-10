@@ -154,9 +154,10 @@ def until(check):
 def test_users_that_come_while_it_runs_get_the_spaces(git_wiki_dir, monkeypatch, tmp_path_factory):
     """A wiki without users, private/alice/ and groups/dev/, groups/ops/ in
     it, gets its first users while Zonewiki runs (the settings file changed
-    by hand): refused, nothing written, the wiki as it was, /api/health and
-    the log saying to restart; the restart is refused too, the folders
-    being ones only Zonewiki 0.8 moves (or to rename), nothing written."""
+    by hand, as zonewiki user add does): the naming is refused as a start
+    refuses it, nothing written, the wiki as it was, /api/health and the
+    log saying why (only Zonewiki 0.8 moves the folders, or rename them);
+    the restart is refused too, with the same words."""
     monkeypatch.setattr(goserver, "write_group_spaces", lambda config: None)
     monkeypatch.setattr(goserver, "write_main_space", lambda config: None)
     w = git_wiki_dir
@@ -177,8 +178,9 @@ def test_users_that_come_while_it_runs_get_the_spaces(git_wiki_dir, monkeypatch,
             text = goserver.config_text()
         (w / ".zone" / "config").write_text(text)
         assert until(lambda: c.get("/api/health", headers=HOST).status_code == 503), log.read_text()
-        assert "restart Zonewiki" in c.get("/api/health", headers=HOST).get_json()["error"]
-        assert "restart Zonewiki" in log.read_text()
+        error = c.get("/api/health", headers=HOST).get_json()["error"]
+        assert "Zonewiki 0.8" in error and "rename private/ and groups/" in error and "restart" not in error, error
+        assert "rename private/ and groups/" in log.read_text()
         assert not (w / ".zone-format").exists() or (w / ".zone-format").read_text() != "2\n"
         assert not (spaces / "main").exists() and not (spaces / "dev").exists() and (w / "groups" / "dev").exists()
         assert c.get("/page/private/alice/plan", headers=HOST).status_code == 200   # as before: no login yet

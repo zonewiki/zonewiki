@@ -15,7 +15,6 @@ import pytest
 
 from tests import layout, settings
 from tests.conftest import HOST
-from tests.goserver import password_hash
 from tests.test_config import until
 from tests.test_group_lists import IDS, USERS, sign_in, wiki  # noqa: F401
 from tests.test_narrowed import connect
@@ -76,8 +75,6 @@ CHANGES = {
     "the space ended": lambda client, wiki: members(wiki, "alice:owns, bob:writes\nended = yes"),
     "a viewer": lambda client, wiki: by_admin(client, "/admin/users/bob/role", role="viewer"),
     "removed": lambda client, wiki: by_admin(client, "/admin/users/bob/remove"),
-    "users given up for a password":
-        lambda client, wiki: (wiki / ".zone" / "config").write_text(f"password = {password_hash('shared-pw')}\n"),
 }
 
 

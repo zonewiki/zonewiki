@@ -919,7 +919,7 @@ a number in `.zone/` would still say the newer format, so the older Zonewiki wou
 A backup or a copy of the folder has the file either way, and a clone of the remote has it too.
 No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
-**How it works** (`go/internal/store/wikiformat.go`): `CheckWikiFormat` reads the file before anything at start writes, and `NoteFormat` writes the number in a commit of its own: a new wiki without users gets `FirstFormat` at its first start, and a wiki named at start (its first users) gets `SpacesFormat` last of its naming (`nameWiki`, `go/internal/wiki/naming.go`); one named at /setup gets it first, before the users are in effect (`usersCame`).
+**How it works** (`go/internal/store/wikiformat.go`): `CheckWikiFormat` reads the file before anything at start writes, and `NoteFormat` writes the number in a commit of its own: a new wiki without users gets `FirstFormat` at its first start, and a wiki named at start (its first users) gets `SpacesFormat` last of its naming (`nameWiki`, `go/internal/wiki/naming.go`); one named while Zonewiki runs (/setup, `zonewiki user add`) gets it the same way, before the users are in effect (`nameAtReload`). Format 2 means named: a wiki in it has a user, and a reload that takes the last one away is refused, whatever the file says besides (`loginTakenAway`).
 A change to what Zonewiki keeps in git that an older Zonewiki would misread raises `WikiFormat`, with a step at start that takes a wiki of the format before over and writes the new number into the same commit (`WriteWikiFormat`).
 Readers stay lenient all the same: the number says which steps Zonewiki ran, not that every file is as Zonewiki wrote it (a file edited by hand or pulled from elsewhere is read as before).
 The settings file and the rest of `.zone/` aren't covered: they are no wiki data (What is in .zone/, above), though a step follows in them what names a path it moves.
@@ -1056,20 +1056,16 @@ A move whose journal an earlier development build of this release wrote finishes
 #### A wiki without users
 
 Without users nothing moves, and a new wiki is noted as format 1.
-When it gets its first user, its folders move at the next start, as above (Which wiki is moved).
+It is named (format 2) at the first user, whichever way they come; no restart is needed.
 
-When the first users come with a change of the settings file while Zonewiki runs (`zonewiki user add`, the first-run page, a hand edit; sign-up needs a user first), Zonewiki looks at what a start would do before the change is in effect:
+When the first users come with a change of the settings file while Zonewiki runs (`zonewiki user add`, the first-run page, a hand edit; sign-up needs a user first), the reload names the wiki before the change is in effect (`nameAtReload`, ReloadMu held, never PagesMu), as a start names one (`nameWiki`):
 
-- With folders in `private/` or `groups/` to move (the start's own test: a non-empty folder of a user's or a group's name), or what would stop the move, or what the move would take that can't be read (`private/`, `groups/` or `_tasks/files/` there and unreadable), the change is refused (`errUsersAtStart`): the settings from before stay, the format stays 1, and nothing else is written but the main space's file, `.zone/spaces/main`, which `zonewiki user add` and the first-run page write before the settings name the first user (`WriteMainSpace`; without users nothing reads it, and the start keeps it as it is), and the log and `/api/health` say, as for a settings file with an error (`SettingsFailed`), that Zonewiki takes the first users only at its next start, which moves `private/` and `groups/` into `spaces/`: restart Zonewiki.
-  The file keeps the users, for that start: a hand edit and `zonewiki user add` wrote it (the command says the same, after its line of the user added), and the first-run page's change is kept in it, not taken back: the page then says to restart in place of its form, also on a refresh until the restart (`UsersAwaitStart`).
-  Until the restart the wiki is as it was before the change: without a login (or, reached from other devices, with the first-run page in front of everything), so nothing is open that wasn't before the change.
-  A wiki that runs without a login on purpose (`no-login = yes`), reached from other devices, stays open to whoever reaches it until the restart, and the wiki's own MCP token, which `zonewiki user add` took out of the file, still works until then; before spaces such a change closed it within a second.
-  The refusal says so, in the log, in `/api/health` and in what `zonewiki user add` prints: restart Zonewiki now.
-  The restart moves the folders as any upgrade does, or stops saying what to mend or rename.
-- Else Zonewiki notes format 2 at once, in a commit of its own, before the change is in effect: with users, nothing is ever written under `spaces/` while the disk says an earlier format, which an earlier Zonewiki (or a copy run by one) would serve to everyone.
-  Where `.zone-format` can't be read or written, the users don't take effect: the reload keeps the settings from before, and says why in the log and in `/api/health`, as for a settings file with an error; a change made in the browser that brought the users (the first-run page) is taken back out of the settings file, and its form says why (`SettingsRefused`); a start with users stops the same way, saying what to mend.
-  A commit of the file that fails leaves it written on disk, in the Uncommitted list, and the next commit of it takes it; that stops nothing.
-  `noshare`'s folders in `spaces/` (Sharing mode, below) are added to the very file the reload read and checked, and the settings read back from it are what takes effect, so what the same change set in `noshare` is kept; where the file changed since the reload read it, nothing is written or taken from that look, and the next takes the newest file through the same checks (one losing every login is still taken only at a restart).
+- It asks what a start asks (`HadUsersBefore`): a user's commit in the history, or a folder in `private/` or `groups/` that holds a file outside a dot-named part (as a wiki with users kept its pages before spaces), is refused, nothing written, saying both ways out: if the wiki had users, start it once with Zonewiki 0.8, which moves them; if not, rename `private/` and `groups/`. A history that can't be read is refused too. So /setup and `zonewiki user add` followed by a start answer a wiki alike.
+- Then the main space's first list (`.zone/spaces/main`, which `zonewiki user add` and the first-run page write before the settings name the first user), the Inbox's shared tasks in `general` (`FileInGeneral`), every connection and admin link from a time the wiki had users ended (`EndGoneUsersGrants`, `endFormerAdminsLinks`: a sweep that fails stops the naming, as at a start, else a later user of the same name inherited them), `noshare`'s folders in `spaces/` (Sharing mode, below), and last format 2 in a commit of its own (`NoteFormat`; a commit that fails leaves the file written, in the Uncommitted list).
+- Only then are the users in effect (`BetweenRequests`): no request runs as a user, and no user's commit is made, while the disk says an earlier format.
+
+A step that fails, or a refusal, keeps the settings from before, and the log and `/api/health` say why, as for a settings file with an error (`SettingsFailed`). A change made in the browser (the first-run page) is taken back out of the settings file and its form says why (`SettingsRefused`); a hand edit and `zonewiki user add` leave the file as written, and the next start, which asks the same, names the wiki or refuses it with the same words.
+`noshare`'s folders are added to the very file the reload read and checked, and the settings read back from it are what takes effect; where the file changed since the reload read it, nothing is taken from that look, and the next takes the newest file through the same checks.
 
 One look at the settings file runs at a time, from its read to the settings put in effect.
 
@@ -1116,7 +1112,7 @@ Code is left alone, as a rename leaves it; so are a task's comments, a link with
 Whenever the wiki comes to format 2 (a start that names it, `nameWiki`, before format 2 is written; the first users that come while Zonewiki runs), each folder `noshare` names in `private/` or `groups/` is named in `spaces/` too, by name (`private/alice/x/` is `spaces/~/alice/x/` too), and `private/` or `groups/` whole is `spaces/` whole too, which hides the users' and the groups' folders made later as well (never less than before, a little more: `noshare` can't name all users' folders alone).
 The old names stay: they hide the history from before `spaces/` too.
 Where they can't be added to the settings file, a start stops, saying what to mend (or to set `noshare` by hand), and a reload keeps the settings from before.
-A change of the settings that brings the first users asks `usersCame` (from `ReloadSettings`), and `zonewiki upgrade --dry-run` asks `SpacesMoveDryRun` (`upgradeMain` in `go/main.go`).
+A change of the settings that brings the first users asks `nameAtReload` (from `ReloadSettings`), and `zonewiki upgrade --dry-run` asks `SpacesMoveDryRun` (`upgradeMain` in `go/main.go`).
 
 ### A git remote
 

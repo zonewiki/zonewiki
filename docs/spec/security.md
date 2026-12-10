@@ -261,6 +261,7 @@ A proxy that adds none of these headers isn't seen: a wiki behind one needs its 
 Without a name the wiki gets its password (as `zonewiki config passwd`); with one, its first user, an admin (as `zonewiki user add`; a wiki MCP token gives way), and the main space's first list, `everyone:writes, admins:owns`, written before the settings name them, so they are in it from their first page (`WriteMainSpace`; The main space's member list in `docs/spec/users.md`).
 
 - The settings file is checked again as it is written, so the form sets a login only where there is none: sent twice, or to a wiki with a login, it changes nothing (302).
+- With a name, the wiki is named before the user is in effect, as a start names it (`nameAtReload`, A wiki without users in `docs/spec/deployment.md`); no restart. Where a start would refuse the naming (a user's commit in the history, a folder holding a file in `private/` or `groups/`), or a step of it fails, the change is taken back and the form shows why (400), both ways out included: start the wiki once with Zonewiki 0.8 if it had users, else rename the folders.
 - Whoever sets the login is signed in; the log says from which address it was set.
 - Another site can't send the form (the Origin check).
 - Whoever reaches a wiki first sets its login, as whoever reached it could read it before.
