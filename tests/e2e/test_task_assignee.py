@@ -985,6 +985,30 @@ def test_a_spaces_owners_delete_its_tasks_and_comments(alice, wiki, new_page):
         expect(comment.locator("[data-comment-action=edit]")).to_have_count(0)
 
 
+def test_the_rights_shown_hang_on_no_body_flag(alice, wiki, new_page):
+    """Delete for good… and a comment's ✎ and × are offered by who may, and
+    by nothing else on the page: without data-users on the body (a visitor's
+    page, or a page drawn without it) alice, who only writes in bob's space
+    garden, still has neither on his closed task and his comment."""
+    members(wiki, "garden", "members = bob:owns, alice:writes\n")
+    assert alice.request.post("/tasks/new-list", form={"name": "seeds", "for": "group:garden"}).ok
+    bob = new_page()
+    bob.request.post("/login", form={"username": "bob", "password": "pw"})
+    t = new(bob, "His", list="garden/seeds")
+    bob.request.post(f"/api/tasks/{t['id']}/comments", data={"text": "His word"})
+    bob.request.put(f"/api/tasks/{t['id']}", data={"wont_do": True})
+    alice.goto("/tasks?view=closed")
+    alice.evaluate("delete document.body.dataset.users")
+    card(alice, "His").locator(".task-title").click(button="right")
+    expect(alice.get_by_role("menuitem", name="Reopen")).to_be_visible()
+    expect(alice.get_by_role("menuitem", name="Delete for good…")).to_have_count(0)
+    alice.keyboard.press("Escape")
+    modal = open_edit(alice, "His")
+    comment = modal.locator(".task-comments [data-comment]").filter(has_text="His word")
+    expect(comment).to_have_count(1)
+    expect(comment.locator("[data-comment-action]")).to_have_count(0)
+
+
 def test_updates_show_what_happened_on_your_tasks(alice, new_page):
     """Updates (docs/spec/tasks.md, News on your tasks): a comment on a task
     you gave away, with what happened in words, though it is not yours to

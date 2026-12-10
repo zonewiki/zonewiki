@@ -348,7 +348,7 @@ type listChoice struct {
 	// Following: the minute the user began to follow the list
 	// (listfollow.go), what the browser's news rule reads; none: not.
 	Following string `json:"following,omitempty"`
-	// Owns: with users, a shared list whose space the user owns
+	// Owns: a shared list whose space the user owns
 	// (OwnsTasksAt): its tasks are theirs to delete for good, and its
 	// comments to remove, whoever made them (the task menu's Delete for
 	// good…, a comment's ×). A private list's are its user's anyway.
@@ -375,7 +375,7 @@ func (sv *Server) listChoicesJSON(user asker.Asker, lists map[string]wiki.ListIn
 func (sv *Server) listChoiceOf(user asker.Asker, l wiki.ListInfo, following string) listChoice {
 	return listChoice{Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: tasksyntax.ListSpace(l.Owner),
 		SpaceTitle: sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.ListMembers(l), Following: following,
-		Owns:  sv.wk.Settings().Users != nil && !l.Private() && sv.wk.OwnsTasksAt(user, sv.wk.OwnerPlace(l.Owner)),
+		Owns:  !l.Private() && sv.wk.OwnsTasksAt(user, sv.wk.OwnerPlace(l.Owner)),
 		Reads: !sv.wk.CanWriteList(user, l)}
 }
 
