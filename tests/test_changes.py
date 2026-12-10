@@ -19,7 +19,7 @@ import pytest
 from tests import layout
 from tests import settings
 from tests.conftest import HOST, create_task
-from tests.test_git import git, save
+from tests.test_git import INBOX, git, save
 
 TOKEN = "test-token"
 
@@ -60,7 +60,7 @@ def test_the_wikis_commits_newest_first_with_what_each_changed(client, wiki_dir)
     rows = changes(client)
     assert [r[0] for r in rows[:3]] == ["Create task", "Create trips/rome: from the mail", "Update garden"]
     assert [r[2] for r in rows[:3]] == [False, True, False]          # the assistant's, marked
-    assert all(who == "" for _, who, _, _ in rows)                   # no users: no names
+    assert [who for _, who, _, _ in rows] == [settings.TEST_USER] * 3 + ["", ""]   # the start's: no one's
     sha = git(wiki_dir, "log", "-n1", "--format=%H", "--", "trips/rome.md").strip()
     assert rows[1][3] == [("trips/rome", f"/diff/trips/rome/{sha}")]
     assert rows[0][3] == [("Water the beds", f"/tasks?task={task['id']}&view=open")]
@@ -70,7 +70,7 @@ def test_the_wikis_commits_newest_first_with_what_each_changed(client, wiki_dir)
     assert "Plan." in client.get(rows[1][3][0][1], headers=HOST).get_data(as_text=True)
     body = client.get("/changes", headers=HOST).get_data(as_text=True)
     assert '<h2 class="changes-day">Today</h2>' in body and "(MCP)" not in body
-    assert 'name="user"' not in body                                 # no users: no filter by user
+    assert f'<option value="{settings.TEST_USER}">{settings.TEST_USER}</option>' in body   # a filter by user
 
 
 def test_the_same_list_as_the_assistants_history(client, wiki_dir):
@@ -78,8 +78,10 @@ def test_the_same_list_as_the_assistants_history(client, wiki_dir):
     save(client, "garden", "# Garden\n")
     tool(client, "append_to_page", slug="garden", content="More.")
     listed = re.findall(r"^\S+ \S+ \| \w{7} \| (.*?) \| ", tool(client, "history"), re.M)
-    assert [m.removesuffix(" (through an assistant)") for m in listed] == [r[0] for r in changes(client)]
-    assert listed[0] == "Append to garden (through an assistant)"
+    by = f" (by {settings.TEST_USER}"
+    assert [m.removesuffix(by + " through an assistant)").removesuffix(by + ")") for m in listed] == [
+        r[0] for r in changes(client)]
+    assert listed[0] == f"Append to garden{by} through an assistant)"
 
 
 # ── The tasks a commit changed ──────────────────────────────────────────────
@@ -103,7 +105,7 @@ def test_a_commit_names_the_tasks_it_changed(client, wiki_dir):
         ("Create task", [("Mow", href(b, "closed"))]),
         ("Create task", [("Water the garden beds", href(a))])]
     listed = tool(client, "history")
-    assert f'| Comment on task (through an assistant) | "Water the garden beds" (task {a["id"][:8]})' in listed
+    assert f'| Comment on task (by {settings.TEST_USER} through an assistant) | "Water the garden beds" (task {a["id"][:8]})' in listed
     assert "pages and tasks:" in listed
     # A task deleted for good is no task to name: its commits say Tasks.
     assert client.delete(f"/api/tasks/{b['id']}", headers=HOST).status_code == 204
@@ -111,7 +113,7 @@ def test_a_commit_names_the_tasks_it_changed(client, wiki_dir):
         ("Delete task", [("Tasks", "/tasks")]), ("Comment on task", [("Water the garden beds", href(a))]),
         ("Complete task", [("Tasks", "/tasks")])]
     # So does a commit from before the trailers, made by hand here.
-    (wiki_dir / layout.tasks_file()).write_text((wiki_dir / layout.tasks_file()).read_text().replace("Water", "Wet"))
+    (wiki_dir / INBOX).write_text((wiki_dir / INBOX).read_text().replace("Water", "Wet"))
     git(wiki_dir, "commit", "-q", "-am", "Update task")
     assert changes(client)[0][3] == [("Tasks", "/tasks")]
 
@@ -233,7 +235,8 @@ def test_where_it_is_found(client, wiki_dir):
     listed = client.get("/api/pages-list", headers=HOST).get_json()
     assert [p["title"] for p in listed[:2]] == ["Changes", "Deleted Pages"] and listed[0]["href"] == "/changes"
     assert 'href="/changes"' in client.get("/history/index", headers=HOST).get_data(as_text=True)
-    assert 'href="/changes?assistant=1"' in client.get("/assistant", headers=HOST).get_data(as_text=True)
+    assert f'href="/changes?assistant=1&amp;user={settings.TEST_USER}"' in client.get(
+        "/assistant", headers=HOST).get_data(as_text=True)
     # The menu at the top right, its first group with Watched pages, and g c
     # (docs/spec/navigation.md, The user menu).
     page = client.get("/page/index", headers=HOST).get_data(as_text=True)
@@ -249,7 +252,8 @@ def test_without_git_there_is_no_such_page(client, wiki_dir, monkeypatch):
     # Nor in the menu: its first group is gone with its line, and so is g c.
     page = client.get("/page/index", headers=HOST).get_data(as_text=True)
     assert "menu-changes" not in page and "<dd>Changes</dd>" not in page
-    assert 'aria-label="Menu" hidden><a href="/assistant"' in page
+    assert ('aria-label="Account" hidden><div class="menu-who">Signed in as '
+            f'<strong>{settings.TEST_USER}</strong></div><a href="/assistant"') in page
 
 
 # ── Which assistant ─────────────────────────────────────────────────────────
@@ -385,7 +389,9 @@ def test_what_an_assistant_wrote_is_told_by_its_trailer_alone(client, wiki_dir):
     history = client.get("/history/notes%20(MCP)", headers=HOST).get_data(as_text=True)
     assert history.count("through an assistant") == 2
     listed = tool(client, "history")
-    assert "| Update notes (MCP) | notes (MCP)" in listed and "| Append to notes (MCP) (through an assistant) |" in listed
+    by = f"by {settings.TEST_USER}"
+    assert f"| Update notes (MCP) ({by}) | notes (MCP)" in listed
+    assert f"| Append to notes (MCP) ({by} through an assistant) |" in listed
     # Undo all takes the assistant's run, not the person's save before it.
     run = offers(client)[0][2]
     assert len(run) == 2
@@ -663,7 +669,7 @@ def test_undo_of_tasks_is_offered_where_it_can_be_done(client, wiki_dir):
     # A change of tasks by hand, which names none, is offered Undo as a
     # page's change is, while no later commit changed its file: an undo
     # asked directly goes through, and the button says the same.
-    (wiki_dir / layout.tasks_file()).write_text((wiki_dir / layout.tasks_file()).read_text().replace("Mow the lawn", "Mow"))
+    (wiki_dir / INBOX).write_text((wiki_dir / INBOX).read_text().replace("Mow the lawn", "Mow"))
     git(wiki_dir, "commit", "-q", "-am", "By hand")
     assert offers(client)[0] == ("By hand", [git(wiki_dir, "rev-parse", "HEAD").strip()], [])
     assert offers(client)[3][1] == []                                    # not the change it may have changed again
@@ -683,7 +689,7 @@ def test_an_assistants_run_of_task_changes_is_undone_together(client, wiki_dir):
     resp = client.post("/changes/undo", data={"sha": rows[0][2]}, headers=HOST)
     said = html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
     assert "Undone: the task “Order mulch” deleted again." in said
-    assert tid not in (wiki_dir / layout.tasks_file()).read_text()
+    assert tid not in (wiki_dir / INBOX).read_text()
 
 
 def test_an_undo_of_many_pages_names_a_few(client, wiki_dir):
@@ -970,9 +976,9 @@ def test_a_task_write_git_refuses_to_commit_says_so_as_a_page_save_does(client, 
     resp = client.put(f"/api/tasks/{task['id']}", json={"title": "Water the roses"})
     assert resp.status_code == page.status_code
     assert git(wiki_dir, "rev-parse", "HEAD").strip() == created
-    tasks = (wiki_dir / layout.tasks() / "tasks.json").read_text()
+    tasks = (wiki_dir / INBOX).read_text()
     assert "Rake the leaves" not in tasks and all(t in tasks for t in ("Mow", "Weed the path", "Water the roses"))
-    assert git(wiki_dir, "status", "--porcelain", "--", "_tasks")
+    assert git(wiki_dir, "status", "--porcelain", "--", INBOX)
 
 
 def test_a_settings_file_git_tracked_is_taken_out_at_start(wiki_dir, tmp_path_factory):

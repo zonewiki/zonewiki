@@ -20,6 +20,11 @@ from tests.goserver import GoServer, _flags, _settings
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
+# The signed-in TEST_USER's tasks go to their own inbox, in their personal space.
+INBOX = layout.tasks_file(layout.own(settings.TEST_USER))
+# A history row's words, by TEST_USER: the label, then who saved it.
+HIST_WHAT = r'<span class="hist-what">([^<]*)<span class="hist-by"> · ' + settings.TEST_USER + '</span></span>'
+
 
 @pytest.fixture()
 def wiki_dir(git_wiki_dir):
@@ -55,7 +60,7 @@ def deleted_pages(client) -> list[tuple[str, str, str]]:
 
 def history_labels(client, slug: str) -> list[str]:
     page = client.get(f"/history/{slug}", headers=HOST).get_data(as_text=True)
-    return [html.unescape(x) for x in re.findall(r'<span class="hist-what">([^<]*)</span>', page)]
+    return [html.unescape(x) for x in re.findall(HIST_WHAT, page)]
 
 
 def save(client, slug: str, content: str):
@@ -74,7 +79,7 @@ class TestGitSetup:
         assert (wiki_dir / ".gitignore").exists()
         assert commit_messages(wiki_dir) == ["Note the format of the wiki's files", "Initial import"]
         assert {"index.md", ".zone-format"} <= set(git(wiki_dir, "ls-files").splitlines())
-        assert (wiki_dir / ".zone-format").read_text() == "1\n"
+        assert (wiki_dir / ".zone-format").read_text() == "2\n"   # with users (TEST_USER)
         assert is_clean(wiki_dir)
 
     def test_rerun_is_idempotent(self, wiki_dir, tmp_path_factory):
@@ -164,7 +169,7 @@ class TestWritesCommit:
         client.post("/api/tasks", json={"title": "Task [[old]]"}, headers=HOST)
         client.post("/rename/old", data={"new_name": "new"}, headers=HOST)
         changed = git(wiki_dir, "show", "--name-only", "--format=", "HEAD").split()
-        assert "_tasks/tasks.json" in changed
+        assert INBOX in changed
         assert is_clean(wiki_dir)
 
     def test_upload_commits(self, client, wiki_dir):
@@ -183,7 +188,7 @@ class TestWritesCommit:
 
     def test_tasks_write_commits_tasks_file(self, client, wiki_dir):
         client.post("/api/tasks", json={"title": "Task"}, headers=HOST)
-        assert "_tasks/tasks.json" in git(wiki_dir, "ls-files").splitlines()
+        assert INBOX in git(wiki_dir, "ls-files").splitlines()
         assert is_clean(wiki_dir)
 
 
@@ -213,8 +218,9 @@ class TestTasksFolder:
 
     def test_a_new_wiki_gets_the_folder_on_first_write(self, client, wiki_dir):
         (wiki_dir / layout.tasks()).rmdir()   # as in a wiki without tasks yet
+        assert not (wiki_dir / layout.own(settings.TEST_USER)).exists()
         client.post("/api/tasks", json={"title": "First"}, headers=HOST)
-        assert (wiki_dir / layout.tasks() / "tasks.json").exists()
+        assert (wiki_dir / INBOX).exists()   # the inbox's folder, made by the write
         assert not list(wiki_dir.glob("_deck*.json"))
 
 
@@ -233,7 +239,7 @@ class TestHistory:
         assert f"/revision/p/{shas[1]}" in rows[1] and "Current" not in rows[1]
         assert f"/diff/p/{shas[0]}" in rows[0] and f"/diff/p/{shas[1]}" in rows[1]
         # What each save did, in words, and how much it changed.
-        assert '<span class="hist-what">Edited</span>' in rows[0]
+        assert re.search(HIST_WHAT, rows[0])[1] == "Edited"
         assert '<span class="hist-add">+1</span> <span class="hist-del">−1</span>' in rows[0]
 
     def test_history_names_what_each_save_did(self, client, wiki_dir):
@@ -243,7 +249,7 @@ class TestHistory:
         save(client, "talk", "# Talk\n\nv2\n")
         client.post(f"/restore/talk/{old}", headers=HOST)
         html = client.get("/history/talk", headers=HOST).get_data(as_text=True)
-        what = re.findall(r'<span class="hist-what">([^<]*)</span>', html)
+        what = re.findall(HIST_WHAT, html)
         assert what[0].startswith("Restored the version of 20")
         assert what[1:] == ["Edited", "Renamed from “draft”", "Edited"]
 
@@ -259,7 +265,7 @@ class TestHistory:
         assert "hub.md" not in changed                  # linked by pasting, in the editor
         assert is_clean(wiki_dir)
         html = client.get("/history/notes", headers=HOST).get_data(as_text=True)
-        what = re.findall(r'<span class="hist-what">([^<]*)</span>', html)
+        what = re.findall(HIST_WHAT, html)
         assert what == ["Moved from Notes", "Edited"]
         assert history_labels(client, note) == ["Moved to the wiki as “notes”", "Edited"]
 
@@ -274,7 +280,7 @@ class TestHistory:
         assert f"{note}.md" in changed and "garden.md" in changed and "ref.md" in changed
         assert is_clean(wiki_dir)
         html = client.get("/history/garden", headers=HOST).get_data(as_text=True)
-        assert re.findall(r'<span class="hist-what">([^<]*)</span>', html) == ["Note appended", "Edited"]
+        assert re.findall(HIST_WHAT, html) == ["Note appended", "Edited"]
         # The note is in Deleted Pages, so it can be restored.
         assert note in client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
 

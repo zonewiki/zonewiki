@@ -54,7 +54,7 @@ def test_an_empty_home_page_shows_the_panel(client, wiki):
     for href in ('href="/edit/index"', 'href="/import"', 'action="/example-pages"', 'href="/assistant"',
                  'href="/help/getting-started"', 'href="/help/writing"'):
         assert href in body, href
-    assert 'href="/admin/users"' not in body      # no users: no one to invite
+    assert 'href="/admin/users"' in body      # TEST_USER, an admin, may invite
     # Shown, never written: the page is as it was.
     assert (wiki / "index.md").read_text() == "# Home\n\n"
 
