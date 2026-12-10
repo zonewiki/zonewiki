@@ -405,9 +405,10 @@ def test_search_result_opens_highlighted(page, wiki):
 # The Notes page's filter box: the search, over notes only.
 
 def test_quicknote_filter_uses_the_search(page, wiki):
-    wiki.write("2026-09-01_10-00-00_bob-call", "# Bob call\n\n## Quote\n\nRoof repair, running late.\n")
-    wiki.write("2026-09-02_10-00-00_groceries", "# Groceries\n\nMilk, eggs.\n")
-    wiki.write("2026-09-03_10-00-00_garden", "# Garden\n\nThe roof of the shed.\n")
+    own = lambda name: layout.own(settings.TEST_USER, name)   # the signed-in user's Notes
+    wiki.write(own("2026-09-01_10-00-00_bob-call"), "# Bob call\n\n## Quote\n\nRoof repair, running late.\n")
+    wiki.write(own("2026-09-02_10-00-00_groceries"), "# Groceries\n\nMilk, eggs.\n")
+    wiki.write(own("2026-09-03_10-00-00_garden"), "# Garden\n\nThe roof of the shed.\n")
     wiki.write("roof", "# Roof\n\nThe roof repair plan.\n")   # a page, not a note
     page.goto("/notes")
     items = page.locator(".notes-list li:not([hidden])")
@@ -437,7 +438,7 @@ def test_quicknote_filter_uses_the_search(page, wiki):
     box.fill("runs late")
     expect(items.locator("a")).to_have_text(["Bob call"])
     box.press("Enter")
-    page.wait_for_url(re.compile(r"/page/2026-09-01_10-00-00_bob-call\?hl=.*#quote$"))
+    page.wait_for_url(re.compile(rf"/page/{re.escape(own('2026-09-01_10-00-00_bob-call'))}\?hl=.*#quote$"))
     expect(page.locator("mark.search-hl").first).to_be_visible()
     # Back returns to the filtered list.
     page.go_back()

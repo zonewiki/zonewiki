@@ -13,6 +13,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, open_tab, still
+from tests import layout
 from tests import said as say
 from tests import settings
 
@@ -658,7 +659,8 @@ def test_page_actions_stay_in_the_header_when_scrolled(new_page, wiki):
 
 def test_page_menu(page, wiki):
     # The header's ⋯: keyboard (↓/↑ wrap, Esc back to the ⋯), History,
-    # Rename… in a dialog, Delete… in its confirmation dialog.
+    # Rename… in a dialog, Delete… in its confirmation dialog; with users
+    # Watch, Discuss… and Share… too.
     wiki.write("talk", "# Talk\n\n## One\n\nText.\n")
     page.goto("/page/talk")
     more = page.locator(".page-header-actions").get_by_role("button", name="More actions")
@@ -667,7 +669,7 @@ def test_page_menu(page, wiki):
     more.click()
     expect(more).to_have_attribute("aria-expanded", "true")
     assert menu.evaluate("m => [...m.querySelectorAll('[role=menuitem]')].map(i => i.firstChild.textContent)") \
-        == ["Present", "History", "Print…", "Rename…", "Delete…"]
+        == ["Present", "History", "Print…", "Watch", "Discuss…", "Share…", "Rename…", "Delete…"]
     expect(menu.get_by_role("menuitem", name="Present")).to_be_focused()
     page.keyboard.press("ArrowUp")                  # wraps to the last
     expect(menu.get_by_role("menuitem", name="Delete…")).to_be_focused()
@@ -759,7 +761,7 @@ def test_tasks_quicknote_and_wiki_content_share_one_width(new_page, wiki):
     # a page's text, a task list embed on it, /tasks, Notes and search results.
     _side_wiki(wiki)
     wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    wiki.write("2026-10-01_09-00-00_note", "# Note\n")
+    wiki.write(layout.own(settings.TEST_USER, "2026-10-01_09-00-00_note"), "# Note\n")   # the signed-in user's Notes
     # 1440: side columns, but less room than BIG; they used to squeeze the
     # page's text there.
     for viewport in (BIG, {"width": 1440, "height": 900}, {"width": 1100, "height": 900}):

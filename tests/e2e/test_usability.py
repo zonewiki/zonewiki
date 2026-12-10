@@ -101,7 +101,7 @@ def test_filter_field_clear_button(page, wiki):
     clear = page.locator(".tasks-toolbar .chip-input-clear")
     expect(filter_chips(page)).to_have_text(["#work"])
     expect(clear).to_be_hidden()               # only the page's chip: nothing to clear
-    assert "@name" not in field.get_attribute("title")   # no users: '@' is text
+    assert "@name" in field.get_attribute("title")       # with users: '@' names a person
     assert "!high" in field.get_attribute("title")
     field.click()
     field.press_sequentially("#ho")
