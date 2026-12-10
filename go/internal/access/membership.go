@@ -30,7 +30,6 @@ import (
 	"slices"
 	"strings"
 	askerpkg "zonewiki/internal/asker"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -685,42 +684,4 @@ func (ac *Access) StraySpaces() []string {
 		}
 	}
 	return stray
-}
-
-// SeenAtUpgrade: user sees what is kept in p, as the upgrade to spaces
-// judges it when it names the task lists by their addresses
-// (upgrade_listnames.go): who reads it once the move is made. The spaces' files
-// the move writes may not be there yet (its dry run): a space without
-// one is judged by the list the move writes into it, the main space's
-// first list (MainFirstList: no disabled user) and a group's space its
-// group's people and its owners (groupEntries), so the dry run counts the
-// readers the start counts.
-func (ac *Access) SeenAtUpgrade(p place.Place, user string) bool {
-	s := ac.Settings()
-	switch {
-	case p.Kind == place.OfEveryone && !ac.MainSpaceFileThere():
-		return people.ListOf(people.Space{Name: place.MainSpaceFile, Entries: people.MainFirstList()}).UserIn(s, user)
-	case p.Kind == place.OfSpace && !pagefiles.Exists(ac.StatePath(people.SpaceFilesDir, p.Name)):
-		return people.ListOf(people.Space{Name: p.Name, Entries: groupEntries(s, p.Name, func(string, ...any) {})}).UserIn(s, user)
-	}
-	return ac.Sees(p, AsUser(user))
-}
-
-// SeenBeforeUpgrade: user saw what is kept in p before the upgrade to
-// spaces, by the rule then, whatever the spaces' files the move writes
-// take in (upgrade_listnames.go): the shared wiki every user who can sign in, a
-// group's folder who is in the group (MemberOf), not its owner who isn't,
-// and a private folder its user.
-func (ac *Access) SeenBeforeUpgrade(p place.Place, user string) bool {
-	s := ac.Settings()
-	switch p.Kind {
-	case place.OfEveryone:
-		u := s.Users[user]
-		return u != nil && !u.Disabled
-	case place.OfSpace:
-		return s.MemberOf(user, p.Name)
-	case place.OfUser:
-		return p.Name == user
-	}
-	return false
 }

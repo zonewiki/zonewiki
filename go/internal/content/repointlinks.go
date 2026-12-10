@@ -108,8 +108,8 @@ func MdLinkMisses(content, slug string, slugs map[string]bool) map[string]string
 	return misses
 }
 
-// SlashDir is posixpath.dirname ("a" → "").
-func SlashDir(p string) string {
+// slashDir is posixpath.dirname ("a" → "").
+func slashDir(p string) string {
 	if i := strings.LastIndex(p, "/"); i >= 0 {
 		return strings.TrimRight(p[:i], "/")
 	}
@@ -125,13 +125,13 @@ func SlashDir(p string) string {
 // keeps its words where not every reader of source sees newSlug
 // (keepWords).
 func (cn *Content) RewritePageLinks(text, oldSlug, newSlug, source, section string) string {
-	return cn.RewriteLinksSeenBy(cn.Settings(), text, oldSlug, newSlug, source, section, cn.PlaceOf(source))
+	return cn.rewriteLinksSeenBy(cn.Settings(), text, oldSlug, newSlug, source, section, cn.PlaceOf(source))
 }
 
-// RewriteLinksSeenBy: RewritePageLinks for a text that those who see
+// rewriteLinksSeenBy: RewritePageLinks for a text that those who see
 // readers' place read, which needn't be source's: a task's (TaskReaders);
 // who sees which place asked under s (a move's: its mover's, SettingsUnder).
-func (cn *Content) RewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, source, section string, readers place.Place) string {
+func (cn *Content) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, source, section string, readers place.Place) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := mdtext.ParseWikilink(m)
@@ -144,7 +144,7 @@ func (cn *Content) RewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug
 		}
 		return cn.keepWords(s, l, m, readers).String()
 	})
-	sourceDir := SlashDir(source)
+	sourceDir := slashDir(source)
 	anchor := ""
 	if section != "" {
 		anchor = "#" + render.SectionAnchor(section)
@@ -212,7 +212,7 @@ func (cn *Content) taskReferences(into func(place.Place) bool, oldSlug, newSlug,
 		if !into(readers) {
 			return text
 		}
-		return cn.RewriteLinksSeenBy(cn.Settings(), text, oldSlug, newSlug, "", section, readers)
+		return cn.rewriteLinksSeenBy(cn.Settings(), text, oldSlug, newSlug, "", section, readers)
 	}
 }
 
@@ -266,7 +266,7 @@ func (cn *Content) followsInto(mover access.Asker, to []place.Place) func(place.
 // the link is written) sees its new page: to them a link to a page they
 // don't see is plain text (wikilinker), which would otherwise be its new
 // path, a page's name in a place they don't see (a page moved into a
-// group's folder, or renamed there). Asked under s (RewriteLinksSeenBy).
+// group's folder, or renamed there). Asked under s (rewriteLinksSeenBy).
 func (cn *Content) keepWords(s *people.Settings, l mdtext.Wikilink, m string, readers place.Place) mdtext.Wikilink {
 	if l.HasLabel || s.WithinIn(readers, cn.PlaceOf(l.Page)) {
 		return l
@@ -520,7 +520,7 @@ func (cn *Content) rebaseLinks(s *people.Settings, text, source, newSource strin
 		l.Page = moves[old]
 		return cn.keepWords(s, l, m, cn.PlaceOf(newSource)).String()
 	})
-	sourceDir := SlashDir(newSource)
+	sourceDir := slashDir(newSource)
 	text = replaceMdLinks(text, func(m mdLinkMatch) string {
 		if strings.HasPrefix(m.href, "/page/") {
 			if n, ok := moves[m.href[len("/page/"):]]; ok {

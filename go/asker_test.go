@@ -48,7 +48,6 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"withUser",       // a session's user, or a visitor
 		"mcpAuthorized",  // an MCP token's user: a token is of no connection
 		"ticketAsker",    // the user of an upload ticket handed out under their MCP token, while it is still theirs: of no connection, as mcpAuthorized
-		"SeenAtUpgrade",  // each user the settings name: do they read a page, see a list, as the upgrade names the lists by their addresses
 	}
 	// Where an asker is written out as a literal with a name.
 	askerMakers := []string{"Asker"} // Less.Asker: a connection's, from what its user gave it less

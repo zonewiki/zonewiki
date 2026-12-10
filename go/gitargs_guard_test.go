@@ -254,18 +254,10 @@ func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
 // (frozen), import and export's (another repository than the wiki's),
 // and stty.
 var gitArgsToday = map[string]int{
-	"internal/people/users.go EchoOff":                1, // stty, not git: a password typed at the terminal isn't echoed
-	"internal/wiki/upgrade_spaces.go dropTakenBack":   1,
-	"internal/wiki/upgrade_spaces.go journalCutOff":   1,
-	"internal/wiki/upgrade_steps.go commitSpacesMove": 1,
-	"internal/wiki/upgrade_steps.go headCommit":       1,
-	"internal/wiki/upgrade_steps.go headIsMoved":      3,
-	"internal/wiki/upgrade_steps.go spacesCommitted":  2,
-	"internal/wiki/upgrade_steps.go spacesLinked":     1,
-	"internal/wiki/upgrade_steps.go uncommittedNow":   1,
-	"transfer.go checkedOutSize":                      1, // import and export: another repository than the wiki's (transferGit)
-	"transfer.go exportRun.cloneWiki":                 2,
-	"transfer.go importRun.fetchHistory":              2,
-	"transfer.go notInGit":                            1,
-	"transfer.go transferGit":                         1,
+	"internal/people/users.go EchoOff":   1, // stty, not git: a password typed at the terminal isn't echoed
+	"transfer.go checkedOutSize":         1, // import and export: another repository than the wiki's (transferGit)
+	"transfer.go exportRun.cloneWiki":    2,
+	"transfer.go importRun.fetchHistory": 2,
+	"transfer.go notInGit":               1,
+	"transfer.go transferGit":            1,
 }

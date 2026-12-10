@@ -456,15 +456,6 @@ func (ac *Access) StrayPrivate() []string {
 	return stray
 }
 
-// FolderUser: the user whose folder rel is (spaces/~/<name> exactly,
-// spaces in any case, the rest as spelled), the name unchecked; ok false
-// for any other path.
-func FolderUser(rel string) (string, bool) {
-	dir, rest, _ := strings.Cut(rel, "/")
-	user, mine := strings.CutPrefix(rest, place.UserMark+"/")
-	return user, strings.EqualFold(dir, place.SpacesDir) && mine && user != "" && !strings.Contains(user, "/")
-}
-
 // madeSpacesOnDisk: the names of the folders in spaces/ that are made
 // spaces' (SpaceName: not the users' folder, ~), A–Z, whatever the spaces'
 // files say: a folder with no file is a space, no one's. No spaces/ is
@@ -617,7 +608,7 @@ const strayMarksShown = 20
 // name holds a "~" where no page's name may (UserMarkPlaced), by their
 // paths as on disk, sorted, a folder's with "/": with users or without,
 // what Zonewiki lists, opens, searches and re-points links on none of, for
-// a warning at start (StrayMarksLine) and the dry run. IterPages' walk,
+// a warning at start (StrayMarksLine). IterPages' walk,
 // what it skips handed back.
 func (ac *Access) StrayMarks() []string {
 	var found []string
@@ -626,7 +617,7 @@ func (ac *Access) StrayMarks() []string {
 	return found
 }
 
-// StrayMarksLine: what a start and the dry run say of StrayMarks (paths,
+// StrayMarksLine: what a start says of StrayMarks (paths,
 // each as given, the first strayMarksShown of them), and what to do; ""
 // for none. An earlier Zonewiki, whose rename re-points the links, is
 // named only while it opens the wiki: its format on disk before 2.

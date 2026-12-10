@@ -1204,16 +1204,16 @@ func (cn *Content) checkImportFolder(user access.Asker, folder string) (ImportIn
 	if strings.EqualFold(folder, up.Folder()) {
 		return ImportInto{}, refusal.Refuse(msgImportFolderIsPlace, folder)
 	}
-	if _, err := os.Lstat(filepath.Dir(file)); !errors.Is(err, os.ErrNotExist) && !IsEmptyFolder(filepath.Dir(file)) {
+	if _, err := os.Lstat(filepath.Dir(file)); !errors.Is(err, os.ErrNotExist) && !isEmptyFolder(filepath.Dir(file)) {
 		return ImportInto{}, refusal.RefuseAs(refusal.RefusedExists, msgImportFolderExists, folder)
 	}
 	return to, nil
 }
 
-// IsEmptyFolder: dir is a folder (not a link) that holds no file, only
+// isEmptyFolder: dir is a folder (not a link) that holds no file, only
 // empty folders if any: what an undone import or deleted pages leave,
 // where nothing can clash.
-func IsEmptyFolder(dir string) bool {
+func isEmptyFolder(dir string) bool {
 	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
 		return false
 	}

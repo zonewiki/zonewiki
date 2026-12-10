@@ -115,17 +115,14 @@ func mustParse(t *testing.T, text string) *settingsfile.File {
 
 // storeSyncs: atomicfile.SyncFile swapped, till the test ends, for one
 // that syncs nothing and keeps what it was asked to: a file's or folder's
-// path, "" for every file (atomicfile.SyncAll). Not for a test that runs
-// in parallel. (The wiki's tests have it as selectiveSyncs.)
+// path. Not for a test that runs in parallel. (The wiki's tests have it
+// as selectiveSyncs.)
 func storeSyncs(t *testing.T) func() []string {
 	var mu sync.Mutex
 	var synced []string
 	was := atomicfile.SyncFile
 	atomicfile.SyncFile = func(f *os.File) error {
-		path := ""
-		if f != nil {
-			path = f.Name()
-		}
+		path := f.Name()
 		mu.Lock()
 		defer mu.Unlock()
 		synced = append(synced, path)

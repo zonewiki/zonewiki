@@ -9,7 +9,7 @@ import (
 )
 
 // A start of a wiki without .zone-format (a new one) writes the file, in a
-// commit of its own (without users the first format: TestMoveToSpacesFormats),
+// commit of its own (without users the first format),
 // and takes nothing over: a page's list= and pin= of before lists were
 // places, its view=focus and a registry's version stay as written. A start
 // that finds the file changes nothing.

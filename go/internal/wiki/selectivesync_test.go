@@ -15,25 +15,20 @@ import (
 	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
-	"zonewiki/internal/tasksyntax"
 )
 
 // selectiveSyncs: atomicfile.SyncFile swapped, till the test ends, for one
 // that syncs nothing and keeps what it was asked to: a file's or folder's
-// path, "" for every file (atomicfile.SyncAll). at, when not nil, is called
-// at each before it is kept. Not for a test that runs in parallel.
+// path. at, when not nil, is called at each before it is kept. Not for a
+// test that runs in parallel.
 func selectiveSyncs(t *testing.T, at func(path string)) func() []string {
 	var mu sync.Mutex
 	var synced []string
 	was := atomicfile.SyncFile
 	atomicfile.SyncFile = func(f *os.File) error {
-		path := ""
-		if f != nil {
-			path = f.Name()
-		}
+		path := f.Name()
 		if at != nil {
 			at(path)
 		}
@@ -201,29 +196,16 @@ func TestASyncedSaveStoppedBeforeGitStaysADraft(t *testing.T) {
 	}
 }
 
-// The move into spaces/ writes its journal and the spaces' files durably,
-// the rest of its steps without a sync, and syncs every file before the
-// journal goes: a crash of the host leaves the journal or all the steps'
-// files. The past of the tasks' files it keeps after is durable too.
-func TestTheMoveIntoSpacesIsOnDiskBeforeItsJournalGoes(t *testing.T) {
-	wk := oldLayoutWiki(t)
-	journal, journalAtSync := wk.spacesJournal(), false
-	synced := selectiveSyncs(t, func(path string) {
-		if path == "" {
-			journalAtSync = pagefiles.Exists(journal)
-		}
-	})
-	if _, err := startMove(t, wk); err != nil {
+// The past of the tasks' files that MixedPast keeps, for a wiki whose
+// history holds tasks' files in the main space's folder from before
+// Zonewiki 0.8's move into spaces/, is written durably: a crash of the
+// host leaves it whole or not there (made again then), never cut.
+func TestTheTaskFilesPastIsKeptDurably(t *testing.T) {
+	wk := taskPastWiki(t)
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{journal, wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile), wk.StatePath(people.SpaceFilesDir, "dev")} {
-		if !durablyWritten(synced(), p) {
-			t.Errorf("%s not written durably: synced %q", p, synced())
-		}
-	}
-	if !slices.Contains(synced(), "") || !journalAtSync || pagefiles.Exists(journal) {
-		t.Errorf("every file synced %v, the journal there then %v, there after %v", slices.Contains(synced(), ""), journalAtSync, pagefiles.Exists(journal))
-	}
+	synced := selectiveSyncs(t, nil)
 	if _, known := wk.MixedPast(); !known || !durablyWritten(synced(), wk.StatePath(access.MixedPastFile)) {
 		t.Errorf("the past of the tasks' files known %v, written durably %v", known, durablyWritten(synced(), wk.StatePath(access.MixedPastFile)))
 	}
@@ -247,81 +229,6 @@ func TestAnEmptyWatchFileIsWrittenOver(t *testing.T) {
 		if written := strings.Contains(string(b), "roadmap"); watched != (text == "") || written != (text == "") {
 			t.Errorf("%q: watched %v, the file %q", text, watched, b)
 		}
-	}
-}
-
-// The move's pages are written durably: a page a crash of the host left
-// empty would be taken for one changed by hand when the steps run again,
-// and stop the start (writeSpacesPages). (Review 1 of 6b5f3e14.)
-func TestTheMovesPagesAreWrittenDurably(t *testing.T) {
-	wk := oldLayoutWiki(t)
-	synced := selectiveSyncs(t, nil)
-	m := beginMove(t, wk)
-	for i, step := range wk.spacesSteps(m)[:6] { // through writeSpacesPages
-		if err := step(); err != nil {
-			t.Fatalf("step %d: %v", i, err)
-		}
-	}
-	n := 0
-	for _, rel := range tasksyntax.SortedKeys(m.Pages) {
-		if p := wk.SafePath(strings.TrimSuffix(rel, ".md")); p != "" && pagefiles.Exists(p) {
-			n++
-			if !durablyWritten(synced(), p) {
-				t.Errorf("%s not written durably", rel)
-			}
-		}
-	}
-	if n == 0 {
-		t.Fatal("no page with a new text")
-	}
-}
-
-// The move syncs every file before its links' commit, which a start that
-// finds the journal reads as done (spacesLinked: it only finishes): alice's
-// watch file, re-keyed without a sync and not in git, is on disk with its
-// new keys while the commit isn't made yet. (Review 1 of 6b5f3e14.)
-func TestTheMoveSyncsBeforeItsLinksCommit(t *testing.T) {
-	wk := oldLayoutWiki(t)
-	watch := wk.WatchPath("alice")
-	var m *spacesMove
-	before := false
-	selectiveSyncs(t, func(path string) {
-		if path != "" || m == nil {
-			return
-		}
-		b, _ := os.ReadFile(watch)
-		linked, _ := wk.spacesCommitted(m, linksCommit)
-		before = before || !linked && !strings.Contains(string(b), "private/alice/plan") && strings.Contains(string(b), "spaces/~/alice/plan")
-	})
-	m = beginMove(t, wk)
-	steps := wk.spacesSteps(m)
-	for i, step := range steps[:len(steps)-1] { // all but finishSpacesMove
-		if err := step(); err != nil {
-			t.Fatalf("step %d: %v", i, err)
-		}
-	}
-	if linked, err := wk.spacesCommitted(m, linksCommit); !linked || err != nil {
-		t.Fatalf("no links' commit: %v", err)
-	}
-	if !before {
-		t.Error("nothing synced the re-keyed watch file before the links' commit")
-	}
-}
-
-// A sync of the disk that fails stops the move before its mark: no
-// journal is written, so nothing reads the move as begun.
-func TestAFailedSyncStopsTheMoveBeforeItsMark(t *testing.T) {
-	wk := oldLayoutWiki(t)
-	was := atomicfile.SyncFile
-	atomicfile.SyncFile = func(f *os.File) error {
-		if f == nil {
-			return errors.New("no sync")
-		}
-		return nil
-	}
-	t.Cleanup(func() { atomicfile.SyncFile = was })
-	if _, err := startMove(t, wk); err == nil || pagefiles.Exists(wk.spacesJournal()) {
-		t.Errorf("the move: %v, its journal there %v", err, pagefiles.Exists(wk.spacesJournal()))
 	}
 }
 

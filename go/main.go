@@ -5,7 +5,7 @@
 // and import move a whole wiki (transfer.go); zonewiki manual writes the
 // docs as HTML (help.go). Here are the commands of their own: version,
 // health (whether a running Zonewiki answers, the container's healthcheck),
-// licenses, and upgrade --dry-run (what the next start moves into spaces/).
+// and licenses.
 package main
 
 import (
@@ -41,8 +41,6 @@ Commands:
   export [--output FILE]     write the whole wiki to one file, with its history and its users, to
                              move it to another Zonewiki
   import FILE                make the wiki from such a file, in an empty ZONE_DATA
-  upgrade --dry-run          what the next start does to bring the wiki's files to this Zonewiki's
-                             format (users' and groups' folders into spaces/), changing nothing
   eval [--k N] [--new] FILE  measure search_wiki's retrieval against the questions in FILE
   health [ADDR]              whether a Zonewiki running here answers (the container's healthcheck)
   manual DIR                 write the manual and the spec to DIR as HTML fragments, for a website
@@ -197,9 +195,6 @@ var commands = map[string]func(wk *wiki.Wiki, args []string) int{
 	"import": func(wk *wiki.Wiki, args []string) int {
 		return importMain(wk, args, wiki.Environ, os.Stdin, os.Stdout, os.Stderr)
 	},
-	"upgrade": func(wk *wiki.Wiki, args []string) int {
-		return upgradeMain(wk, args, wiki.Environ, os.Stdout, os.Stderr)
-	},
 }
 
 // versionMain: zonewiki version (--version, -version): this binary's version
@@ -260,46 +255,6 @@ func health(client *http.Client, url string) int {
 		} else {
 			fmt.Fprintln(os.Stderr, "Zonewiki:", resp.Status)
 		}
-		return 1
-	}
-	return 0
-}
-
-const upgradeUsage = `Usage: zonewiki upgrade --dry-run
-  what the next start of this Zonewiki does to the wiki in ZONE_DATA to bring its files to
-  this Zonewiki's format: with users, the users' and groups' folders moved from private/ and
-  groups/ into spaces/ and the links to them re-pointed, in one commit; and what would stop
-  it, with what to rename. It changes nothing: the start itself makes the change, and there
-  is no upgrade without --dry-run.`
-
-// upgradeMain: zonewiki upgrade --dry-run: what the next start does to the
-// wiki's files (SpacesMoveDryRun) and what would stop it, changing
-// nothing; exit code 1 when something would. Without --dry-run it shows
-// the usage: the start makes the change, as one process on the wiki.
-func upgradeMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
-	stdout, stderr = printableWriter{stdout}, printableWriter{stderr}
-	switch {
-	case len(args) == 1 && wiki.IsHelp(args[0]):
-		fmt.Fprintln(stdout, upgradeUsage)
-		return 0
-	case len(args) != 1 || strings.TrimLeft(args[0], "-") != "dry-run":
-		fmt.Fprintln(stderr, upgradeUsage)
-		return 2
-	}
-	c, s, err := wk.LoadConfig(getenv)
-	if err != nil {
-		fmt.Fprintln(stderr, "zonewiki upgrade:", err)
-		return 1
-	}
-	wk.Cfg = c
-	wk.StartSettings(s)
-	fmt.Fprintf(stdout, "What the next start does to %s (nothing is changed now):\n", c.Data)
-	lines, stop := wk.SpacesMoveDryRun()
-	for _, line := range lines {
-		fmt.Fprintln(stdout, line)
-	}
-	if stop != nil {
-		fmt.Fprintln(stdout, "It doesn't start instead:", stop)
 		return 1
 	}
 	return 0

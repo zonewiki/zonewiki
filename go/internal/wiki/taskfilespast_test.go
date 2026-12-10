@@ -2,13 +2,17 @@ package wiki
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -32,6 +36,80 @@ func commitFiles(t *testing.T, wk *Wiki, msg string, files map[string]string) {
 	}
 }
 
+// taskPastWiki: a wiki with git and users (alice in dev, bob) whose
+// history holds every task's files in the main space's folder, as an
+// earlier Zonewiki kept them: alice's private task's (t-alice), dev's
+// (t-dev), the main task's (t-shared) and those of a task deleted for
+// good (t-gone), each task in its owner's tasks file of the earlier
+// layout; written by hand, in the format before spaces (1).
+// taskPastMove then moves them as Zonewiki 0.8's move did.
+func taskPastWiki(t *testing.T) *Wiki {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
+	}
+	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", ""))
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	for rel, text := range map[string]string{
+		".zone-format":                          "1\n",
+		"_tasks/files/t-alice/_assets/scan.png": "PNG",
+		"_tasks/files/t-dev/_assets/spec.txt":   "spec",
+		"_tasks/files/t-dev/_assets/old.txt":    "old",
+		"_tasks/files/t-shared/_assets/s.txt":   "s",
+		"_tasks/files/t-gone/_assets/g.txt":     "g",
+	} {
+		writeRel(t, wk, rel, text)
+	}
+	taskPastTasks(t, wk, "private/alice/_tasks/tasks.json", "t-alice")
+	taskPastTasks(t, wk, "groups/dev/_tasks/tasks.json", "t-dev")
+	taskPastTasks(t, wk, "_tasks/tasks.json", "t-shared")
+	gitIn(t, wk, "add", "-A")
+	gitIn(t, wk, "commit", "-q", "-m", "Tasks and their files in the earlier layout")
+	return wk
+}
+
+// taskPastTasks writes a tasks file at rel in wk holding the task id.
+func taskPastTasks(t *testing.T, wk *Wiki, rel, id string) {
+	t.Helper()
+	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := taskfiles.Write(p, []*access.Task{{ID: id, Title: "Task " + id, CreatedAt: "2026-01-02T10:00:00"}}, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// taskPastMove: what Zonewiki 0.8's move into spaces/ did to
+// taskPastWiki, in one commit under its words: alice's and dev's tasks,
+// with their files, into their spaces' folders (the main task's and those
+// of the task deleted for good stay), and format 2; the format then, as
+// the move returned it.
+func taskPastMove(t *testing.T, wk *Wiki) (int, error) {
+	t.Helper()
+	for from, to := range map[string]string{
+		"private/alice/_tasks/tasks.json": "spaces/~/alice/_tasks/tasks.json",
+		"groups/dev/_tasks/tasks.json":    "spaces/dev/_tasks/tasks.json",
+		"_tasks/files/t-alice":            "spaces/~/alice/_tasks/files/t-alice",
+		"_tasks/files/t-dev":              "spaces/dev/_tasks/files/t-dev",
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(to))), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		gitIn(t, wk, "mv", from, to)
+	}
+	writeRel(t, wk, ".zone-format", "2\n")
+	gitIn(t, wk, "add", "-A")
+	gitIn(t, wk, "commit", "-q", "-m", commitwords.FoldersMoved.Say())
+	return wk.CheckWikiFormat()
+}
+
 // A git that doesn't answer whole when the main space's folder's past is
 // first asked about (here HEAD names no commit for that one call: a time
 // limit, a git that isn't there) keeps nothing: that past stays closed to
@@ -39,8 +117,8 @@ func commitFiles(t *testing.T, wk *Wiki, msg string, files map[string]string) {
 // alice's private task's among them.
 func TestTheMainFoldersPastStaysClosedUntilGitAnswers(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
-	if _, err := startMove(t, wk); err != nil {
+	wk := taskPastWiki(t)
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	branch := gitOut(wk, "symbolic-ref", "HEAD")
@@ -90,9 +168,9 @@ func listed(wk *Wiki, user string) map[string][]string {
 // committed before is no one's either.
 func TestMainTaskFilesCommittedAfterTheUpgradeAreTheMainSpaces(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
+	wk := taskPastWiki(t)
 	before := shaOf(wk, "_tasks/files/t-shared/_assets/s.txt")
-	if _, err := startMove(t, wk); err != nil {
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	if _, known := wk.MixedPast(); !known { // as a start asks it
@@ -147,11 +225,11 @@ func TestMainTaskFilesCommittedAfterTheUpgradeAreTheMainSpaces(t *testing.T) {
 // only with its task).
 func TestAPrivateTasksFileFromBeforeTheUpgradeStaysClosedInTheMainSpace(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
+	wk := taskPastWiki(t)
 	rel := "_tasks/files/t-alice/_assets/scan.png"
 	commitFiles(t, wk, "Upload "+rel, map[string]string{rel: "SECRET v2"})
 	changed := shaOf(wk, rel)
-	if _, err := startMove(t, wk); err != nil {
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	if _, known := wk.MixedPast(); !known {
@@ -195,8 +273,8 @@ func TestAPrivateTasksFileFromBeforeTheUpgradeStaysClosedInTheMainSpace(t *testi
 // holds the same bytes as the file there just goes.
 func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
-	if _, err := startMove(t, wk); err != nil {
+	wk := taskPastWiki(t)
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	space := "spaces/dev/_tasks/files/t-dev/_assets/"
@@ -229,9 +307,9 @@ func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
 // next start.
 func TestARewrittenHistoryKeepsTheMainFoldersPastClosed(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
+	wk := taskPastWiki(t)
 	rel := "_tasks/files/t-alice/_assets/scan.png" // alice's private task's file, from before the upgrade
-	if _, err := startMove(t, wk); err != nil {
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	if _, known := wk.MixedPast(); !known {
@@ -264,9 +342,9 @@ func TestARewrittenHistoryKeepsTheMainFoldersPastClosed(t *testing.T) {
 // the main space's folder is no one's, though no commit kept names them.
 func TestABranchFromBeforeTheUpgradeMergedAfterStaysClosed(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
+	wk := taskPastWiki(t)
 	before := gitOut(wk, "rev-parse", "HEAD")
-	if _, err := startMove(t, wk); err != nil {
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	if _, known := wk.MixedPast(); !known {
@@ -300,10 +378,10 @@ func TestABranchFromBeforeTheUpgradeMergedAfterStaysClosed(t *testing.T) {
 // the whole history.
 func TestAStartWithoutGitKeepsTheMainFoldersPastClosed(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
+	wk := taskPastWiki(t)
 	rel := "_tasks/files/t-alice/_assets/scan.png" // alice's private task's file, from before the upgrade
 	added := gitOut(wk, "log", "--diff-filter=A", "--format=%H", "--", rel)
-	if _, err := startMove(t, wk); err != nil {
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	wk.Cfg.GitEnabled = false
@@ -327,8 +405,8 @@ func TestAStartWithoutGitKeepsTheMainFoldersPastClosed(t *testing.T) {
 // past there, comes back as before.
 func TestARestoredTaskTakesUpNoFilesFromBeforeTheUpgrade(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
-	if _, err := startMove(t, wk); err != nil {
+	wk := taskPastWiki(t)
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "_tasks/files/t-gone/_assets/g.txt")) {
@@ -352,8 +430,8 @@ func TestARestoredTaskTakesUpNoFilesFromBeforeTheUpgrade(t *testing.T) {
 // closed for this ask only: once git answers, the main space reads it
 // again, rather than a closed answer kept as sure.
 func TestAFailedFileCheckKeepsNoClosedVersion(t *testing.T) {
-	wk := oldLayoutWiki(t)
-	if _, err := startMove(t, wk); err != nil {
+	wk := taskPastWiki(t)
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	if _, known := wk.MixedPast(); !known {
@@ -392,7 +470,7 @@ func commitsNoHistoryAsked(t *testing.T, wk *Wiki) bool {
 // and group tasks committed there before the upgrade, for good).
 func TestADetachedHeadGitCantReadIsNoEmptyPast(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
+	wk := taskPastWiki(t)
 	for _, ref := range strings.Fields(gitOut(wk, "for-each-ref", "--format=%(refname)")) {
 		if r := wk.RunGit("update-ref", "-d", ref); r.Code != 0 {
 			t.Fatal(r.Stderr)
@@ -412,7 +490,7 @@ func TestADetachedHeadGitCantReadIsNoEmptyPast(t *testing.T) {
 // space's folder's past isn't kept as empty.
 func TestAGitFolderThatCantBeReadIsNoEmptyPast(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
+	wk := taskPastWiki(t)
 	dotGit := filepath.Join(wk.Cfg.Data, ".git")
 	if err := os.Rename(dotGit, dotGit+"-away"); err != nil || os.Symlink(".git", dotGit) != nil {
 		t.Fatal("the link")
@@ -428,9 +506,9 @@ func TestAGitFolderThatCantBeReadIsNoEmptyPast(t *testing.T) {
 // from before the upgrade stays closed to bob.
 func TestAKeptPastWithoutACommitInAHistoryWithOneIsMadeAgain(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
+	wk := taskPastWiki(t)
 	rel := "_tasks/files/t-alice/_assets/scan.png" // alice's private task's file, from before the upgrade
-	if _, err := startMove(t, wk); err != nil {
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	added := gitOut(wk, "log", "--diff-filter=A", "--format=%H", "--", rel)
@@ -453,7 +531,7 @@ func TestAKeptPastWithoutACommitInAHistoryWithOneIsMadeAgain(t *testing.T) {
 // main space's folder's past isn't kept as empty.
 func TestAGitFolderLinkingToNothingIsNoEmptyPast(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
+	wk := taskPastWiki(t)
 	dotGit := filepath.Join(wk.Cfg.Data, ".git")
 	if err := os.Rename(dotGit, dotGit+"-away"); err != nil || os.Symlink("gone", dotGit) != nil {
 		t.Fatal("the link")
@@ -478,9 +556,9 @@ func TestAGitFolderLinkingToNothingIsNoEmptyPast(t *testing.T) {
 // over the file, and git is asked again later.
 func TestAKeptPastWithoutACommitStaysClosedWhileHeadCantSay(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
+	wk := taskPastWiki(t)
 	rel := "_tasks/files/t-alice/_assets/scan.png" // alice's private task's file, from before the upgrade
-	if _, err := startMove(t, wk); err != nil {
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	added := gitOut(wk, "log", "--diff-filter=A", "--format=%H", "--", rel)

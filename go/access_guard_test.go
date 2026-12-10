@@ -193,7 +193,7 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 // An archived space is written by no one because its list takes everyone
 // in to read alone (ListOf, MembershipIn), not because a write asks: its
 // file's archived is read where the file is read and written (spacefile.go,
-// spacetransfer.go, upgrade_spacefiles.go), where its list is made (ListOf) and by the Spaces
+// spacetransfer.go), where its list is made (ListOf) and by the Spaces
 // page and menu, and the list's archived in membership.go alone, asked
 // through archivedTo and MenuSpaces only by a refusal's words and the menu. A write
 // that asked it would be a second rule beside Writes, missed by the
@@ -202,7 +202,6 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 	today := map[string]int{
 		"internal/people/spacefile.go ParseSpace":               1, // read from the file
 		"internal/wiki/spacetransfer.go ImportedSpaceFile":      1, // an imported file, written again
-		"internal/wiki/upgrade_spacefiles.go sameFirstList":     1, // a file the upgrade wrote, told from one changed since
 		"internal/people/membership.go ListOf":                  1, // the list, every entry read alone
 		"internal/web/spacesweb.go Server.showSpaces":           2, // the Spaces page: under Archived, not among the others
 		"internal/access/membership.go archivedTo":              1, // a refusal's words
@@ -1827,17 +1826,15 @@ func receiver(t ast.Expr) string {
 // written another way (os.WriteFile, atomicfile's writers).
 func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"internal/content/pageops.go WriteFiles":             2, // the door itself: a file moved and moved back
-		"internal/content/pageops.go stagedTexts":            1, // the door's (WriteFiles, its only caller): its texts written as a batch, synced
-		"internal/content/pageops.go textBatch.write":        1, // the door's (WriteFiles, its only caller): a page written, unsynced
-		"internal/content/pageops.go removeFile":             1, // the door's (WriteFiles, its only caller): a page taken away
-		"internal/wiki/startup.go ensureHomePage":            1, // a new wiki's home at its start, before any request, a fixed text, so nothing a guide pulls in is asked
-		"internal/wiki/retrieval.go LogQuery":                1, // the query log, kept in Zonewiki's own folder: no page
-		"internal/store/spool.go Store.SpoolMail":            1, // a mail into the spool: no page
-		"internal/wiki/upgrade_steps.go draftsToSpaces":      1, // the upgrade into spaces/ (Zonewiki itself): the drafts' folder
-		"internal/wiki/upgrade_steps.go renameFormerFolders": 1, // the upgrade into spaces/: the former folders
-		"transfer.go importRun.moveIntoPlace":                1, // zonewiki import on the host: a whole wiki put in place
-		"transfer.go writeArchiveFile":                       1, // zonewiki export on the host: the archive, outside the wiki
+		"internal/content/pageops.go WriteFiles":      2, // the door itself: a file moved and moved back
+		"internal/content/pageops.go stagedTexts":     1, // the door's (WriteFiles, its only caller): its texts written as a batch, synced
+		"internal/content/pageops.go textBatch.write": 1, // the door's (WriteFiles, its only caller): a page written, unsynced
+		"internal/content/pageops.go removeFile":      1, // the door's (WriteFiles, its only caller): a page taken away
+		"internal/wiki/startup.go ensureHomePage":     1, // a new wiki's home at its start, before any request, a fixed text, so nothing a guide pulls in is asked
+		"internal/wiki/retrieval.go LogQuery":         1, // the query log, kept in Zonewiki's own folder: no page
+		"internal/store/spool.go Store.SpoolMail":     1, // a mail into the spool: no page
+		"transfer.go importRun.moveIntoPlace":         1, // zonewiki import on the host: a whole wiki put in place
+		"transfer.go writeArchiveFile":                1, // zonewiki export on the host: the archive, outside the wiki
 	}
 	s := readSource(t)
 	writeText := s.pagefiles.Scope().Lookup("WriteText")
@@ -1918,7 +1915,6 @@ var layerMembersToday = map[string]bool{
 	". Store.LoadConfig":                         true,
 	". Store.LoadWiki":                           true,
 	". Store.StartKind":                          true,
-	". Store.RunGit":                             true,
 	". Store.Settings":                           true,
 	". Store.SettingsError":                      true,
 	". Store.StartSettings":                      true,

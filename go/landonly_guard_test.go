@@ -14,8 +14,8 @@ import (
 // which syncs a write's folders, commits its paths and tells who is to be
 // told, with the fault points between: a commit made elsewhere would skip
 // them. Counted, by what they are (a call or a value handed on, promoted
-// through Content or Wiki): the store's GitCommit and GitCommitQuiet (one-line
-// callers of Land, kept for the frozen start code), and commitChanged, the
+// through Content or Wiki): the store's GitCommit (a one-line caller of
+// Land, kept for the format's note), and commitChanged, the
 // commit step of Land; and a git subcommand that makes a commit
 // (landOnlySubcommands), as a string: in the store and gitrepo, where an
 // argument list for git is written, every such string wherever it goes (a
@@ -32,7 +32,7 @@ func TestContentIsCommittedByLandOnly(t *testing.T) {
 	git := gitArgsCallers(t, s)
 	commits := map[types.Object]bool{}
 	tn, _ := s.store.Scope().Lookup("Store").(*types.TypeName)
-	for _, name := range []string{"GitCommit", "GitCommitQuiet", "commitChanged"} {
+	for _, name := range []string{"GitCommit", "commitChanged"} {
 		var fn *types.Func
 		if tn != nil {
 			obj, _, _ := types.LookupFieldOrMethod(types.NewPointer(tn.Type()), true, s.store, name)
@@ -88,7 +88,7 @@ func TestContentIsCommittedByLandOnly(t *testing.T) {
 		lit, ok := n.(*ast.BasicLit)
 		return ok && toGit[lit]
 	})
-	holdTo(t, nil, found, landOnlyToday, "a commit made outside Land (GitCommit, GitCommitQuiet, commitChanged, or a git subcommand that commits: "+strings.Join(landOnlySubcommands, ", ")+")",
+	holdTo(t, nil, found, landOnlyToday, "a commit made outside Land (GitCommit, commitChanged, or a git subcommand that commits: "+strings.Join(landOnlySubcommands, ", ")+")",
 		"Hand the write's paths to the store's Land (store.Landing), which syncs, commits and tells.")
 }
 
@@ -108,16 +108,13 @@ func landOnlyCommitWord(e ast.Expr, marked map[*ast.BasicLit]bool) {
 // landOnlyToday: Land's own commit step (commitChanged: git's "commit" and
 // the word a failure names, history.CommitFailed's), the step's name
 // (StepCommit, no git), the repository's first commit and the untrack's
-// (neither a write of content), and the frozen start code (upgrade_*.go,
-// NoteFormat), which keeps GitCommit and GitCommitQuiet.
+// (neither a write of content), and the format's note (NoteFormat), which
+// keeps GitCommit.
 var landOnlyToday = map[string]int{
-	"internal/store/land.go Store.Land":                1,
-	"internal/store/gitstore.go Store.commitChanged":   2,
-	"internal/store/land.go StepCommit":                1,
-	"internal/store/gitstore.go Store.GitSetup":        1,
-	"internal/store/gitstore.go Store.commitUntrack":   1,
-	"internal/store/wikiformat.go Store.NoteFormat":    1,
-	"internal/wiki/upgrade_steps.go saveUncommitted":   2,
-	"internal/wiki/upgrade_steps.go commitSpacesMove":  1,
-	"internal/wiki/upgrade_spaces.go noteSpacesFormat": 1,
+	"internal/store/land.go Store.Land":              1,
+	"internal/store/gitstore.go Store.commitChanged": 2,
+	"internal/store/land.go StepCommit":              1,
+	"internal/store/gitstore.go Store.GitSetup":      1,
+	"internal/store/gitstore.go Store.commitUntrack": 1,
+	"internal/store/wikiformat.go Store.NoteFormat":  1,
 }

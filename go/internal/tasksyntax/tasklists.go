@@ -428,8 +428,7 @@ func RenameListInText(text string, home taskmodel.Owner, rename func(ref string,
 }
 
 // RewriteListRefs: RenameListInText, rename told also whether the address
-// is a link's (link: read where there is no page) or an embed's, which the
-// upgrade to spaces reads by different rules (upgrade_listnames.go).
+// is a link's (link: read where there is no page) or an embed's.
 func RewriteListRefs(text string, home taskmodel.Owner, rename func(ref string, home taskmodel.Owner, link bool) string) string {
 	masked, stash := mdtext.MaskCode(text)
 	masked = TasksRE.ReplaceAllStringFunc(masked, func(m string) string {

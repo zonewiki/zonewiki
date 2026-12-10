@@ -300,13 +300,6 @@ func (st *Store) GitCommit(user, message string, paths ...string) error {
 	return err
 }
 
-// GitCommitQuiet: GitCommit for a write that tells nobody of the names its
-// pages hold (mentions.go): an import brings text written elsewhere.
-func (st *Store) GitCommitQuiet(user, message string, paths ...string) error {
-	_, err := st.Land(Landing{User: user, Message: message, Paths: paths, Quiet: true})
-	return err
-}
-
 // commitCandidates: the paths relative to the wiki (rels), and those of
 // them a commit may take (candidates): those on disk, and those gone that
 // git has (a deletion), less what .gitignore leaves out. An error, logged,

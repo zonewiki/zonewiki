@@ -59,8 +59,8 @@ const (
 
 // FormerUsersFolder, FormerGroupsFolder: the folders at the wiki's top
 // where, before spaces/, a user's pages were kept (private/<user>/) and a
-// group's (groups/<group>/), by their names: for the start that moves what
-// is there into spaces/ (upgrade_spaces.go) and names what it leaves. No
+// group's (groups/<group>/), by their names: for the start that refuses a
+// wiki that holds them (StartKind) and the history read from before. No
 // place's folder: with users what lies there is no one's (closedDirs).
 func FormerUsersFolder() string { return ClosedPrivate }
 
@@ -68,31 +68,11 @@ func FormerUsersFolder() string { return ClosedPrivate }
 // FormerUsersFolder says the users'.
 func FormerGroupsFolder() string { return ClosedGroups }
 
-// FormerFolder: the folder name had in the folder of folders dir before
-// spaces/ ("private/alice", "groups/dev"), dir one of FormerUsersFolder and
-// FormerGroupsFolder, the name unchecked.
-func FormerFolder(dir, name string) string { return dir + "/" + name }
-
 // TopNamesKept: the names at the wiki's top that, with users, are no
 // place's own whatever lies there (spaces, private, groups): a folder of
 // that name, or a page (spaces.md), outside every user's and group's
-// folder. The start that moves private/ and groups/ into spaces/ stops for
-// such a page, and for a folder spaces/ the wiki had of its own.
+// folder.
 func TopNamesKept() []string { return append([]string{SpacesDir}, closedDirs...) }
-
-// FormerIndexFolder: the folder in .zone/index/ the groups' index files
-// were kept in before spaces/ (groups), which the move into spaces/
-// removes: its files are a cache that nothing reads any more.
-func FormerIndexFolder() string { return ClosedGroups }
-
-// FormerUploadRE: a link to an upload kept in a user's or a group's folder
-// before spaces/ ("/private/alice/_assets/f.png", "/groups/dev/_assets/x"),
-// as the routes served them then, from the start of the path to the
-// folder's _assets/: group 1 what is before it (nothing, or a character
-// no path holds), group 2 the folder of folders (private or groups), group
-// 3 the folder's name. The move into spaces/ re-points such links to the
-// folder's new place (upgrade_spaces.go).
-var FormerUploadRE = regexp.MustCompile(`(^|[^\p{L}\p{N}\p{M}_./~%-])/(` + strings.Join(closedDirs, "|") + `)/([a-z0-9-]+)/_assets/`)
 
 // SpacesFolder: the folder that holds the users' and the groups' folders
 // (spaces), no place itself: what lies in it outside such a folder is no
@@ -479,18 +459,6 @@ func (p Place) AddressFolder() string {
 		return SpaceFolder(UserMark+p.Name) + p.spaceSuffix()
 	}
 	return p.Folder()
-}
-
-// FolderAddress: the path rel (slash-separated) as an address names it: in
-// a user's folder by the personal space's name ("spaces/~/alice/_assets/x"
-// is "spaces/~alice/_assets/x", and one of her private space journal's
-// "spaces/~alice/journal/_assets/x"), any other as it is. For a link to an
-// upload made from where it is kept (the move into spaces/ re-pointing one).
-func FolderAddress(rel string) string {
-	if !InUserFolder(rel) {
-		return rel
-	}
-	return SpaceFolder(UserMark + strings.TrimPrefix(rel, UsersDir+"/"))
 }
 
 // NoOwnersFolder: the folder OwnerFolder gives an owner it can't file, one

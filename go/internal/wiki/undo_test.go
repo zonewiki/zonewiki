@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
@@ -85,7 +86,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	rows["the upgrade's links (by its subject)"] = commit("", content.SpacesLinksMessage, "notes/l.md", "# L\n")
 	rows["the upgrade's links, with an assistant's mark"] = commit("", content.SpacesLinksMessage+" "+history.AssistantMark+"\n\n"+history.ViaTrailerKey+": Claude", "notes/k.md", "# K\n")
 	gitIn(t, wk, "mv", "groups/dev/x.md", "notes/x.md")
-	gitIn(t, wk, "commit", "-q", "-m", spacesMoveMessage)
+	gitIn(t, wk, "commit", "-q", "-m", commitwords.FoldersMoved.Say())
 	rows["the upgrade's move (from an old folder)"] = headSHA(t, wk)
 	if err := os.WriteFile(wk.StatePath("stray.txt"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)

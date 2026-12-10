@@ -7,9 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/history"
-	"zonewiki/internal/store"
 )
 
 // A commit by hand in those words of files hidden from everyone but
@@ -70,30 +68,6 @@ func TestUntrackStateInChanges(t *testing.T) {
 				t.Errorf("listed as alice's")
 			}
 		}
-	}
-}
-
-// A wiki in the earlier layout whose settings file git tracks: moved into
-// spaces/ (as Zonewiki 0.8's start did), its start takes .zone/ out of git,
-// and git shows nothing uncommitted after it.
-func TestUntrackStateAfterTheMoveToSpaces(t *testing.T) {
-	t.Parallel()
-	wk := oldLayoutWiki(t)
-	gitIn(t, wk, "add", "-f", ".zone/config")
-	gitIn(t, wk, "commit", "-q", "-m", "Save settings", "--", ".zone/config")
-	format, err := startMove(t, wk)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wk.MakeReady(format, store.Named)
-	if got := gitIn(t, wk, "log", "--format=%s"); !strings.Contains(got, history.UntrackMessage+"\n"+content.SpacesLinksMessage+"\n") {
-		t.Errorf("commits: %q", got)
-	}
-	if got := gitIn(t, wk, "ls-files", "--", ".zone/", "private/alice/", "groups/dev/"); got != "" {
-		t.Errorf("still tracked: %q", got)
-	}
-	if got := gitIn(t, wk, "status", "--porcelain", "--untracked-files=all"); got != "" {
-		t.Errorf("status: %q", got)
 	}
 }
 

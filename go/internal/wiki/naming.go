@@ -12,11 +12,14 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
+	"strings"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasksyntax"
 )
 
 // nameWiki: the wiki's first users taken on: a wiki that had users before
@@ -175,4 +178,83 @@ func (wk *Wiki) nameAtStart(format int, kind store.StartKind) error {
 		return wk.NoteFormat(store.FirstFormat)
 	}
 	return nil
+}
+
+// spacesJournal: the file in .zone/ where Zonewiki 0.8 kept what a move
+// into spaces/ that had begun does, until its commit was there; a start
+// that finds it is refused (cutOffMove).
+func (wk *Wiki) spacesJournal() string { return wk.StatePath("spaces-move.json") }
+
+// noshareAdded: the noshare of s with each folder it names in private/ or
+// groups/ named in spaces/ too, by name, whether or not it moved or is
+// there (private/alice/x/ is spaces/~/alice/x/ too), and private/ or
+// groups/ whole as spaces/ whole too, the users' and the groups' folders
+// of now and of later (never fewer than before: noshare can't name all
+// users' folders alone); the old names stay, for the history from before
+// (pastNoshare). False when nothing is added.
+func noshareAdded(s *Settings) (string, bool) {
+	var items []string
+	for _, tag := range tasksyntax.SortedKeys(s.NoshareTags) {
+		items = append(items, "#"+tag)
+	}
+	items = append(items, s.NoshareFolder...)
+	added := false
+	for _, folder := range s.NoshareFolder {
+		now, ok := place.FormerPathNow(folder + "x")
+		now = strings.TrimSuffix(now, "x")
+		if folder == place.FormerUsersFolder()+"/" || folder == place.FormerGroupsFolder()+"/" {
+			now, ok = place.TopNamesKept()[0]+"/", true
+		}
+		if ok && !slices.Contains(items, now) {
+			items, added = append(items, now), true
+		}
+	}
+	return strings.Join(items, ", "), added
+}
+
+// noshareToSpaces: noshareAdded, at start, written into the settings file
+// and taken (ChangeSettings), when the wiki comes to format 2; what can't
+// be written stops the start, as sharing mode would show what noshare hid.
+func (wk *Wiki) noshareToSpaces() error {
+	value, added := noshareAdded(wk.Settings())
+	if !added {
+		return nil
+	}
+	if err := wk.ChangeSettings("", func(f *settingsfile.File) error {
+		f.Set("", "noshare", value)
+		return nil
+	}); err != nil {
+		return fmt.Errorf("noshare in %s names folders in private/ and groups/, and their places in spaces/ can't be added (%v), "+
+			"so sharing mode would show what it hid: mend that, or set noshare yourself (zonewiki config set noshare %q), and start again", people.ConfigName(), err, value)
+	}
+	return nil
+}
+
+// noshareInFile: noshareAdded of s, the settings a reload is taking, added
+// to f, the file TakeSettings read them from, and written, and the
+// settings to take instead of s, read back from what was written; s
+// itself when nothing is added. errSettingsMoved when the file changed
+// since it was read: nothing is written, and the next look takes the
+// newest. Called by the reload itself (nameAtReload, ReloadMu held), so it
+// writes the file without reloading it: the reload takes what it returns.
+func (wk *Wiki) noshareInFile(s *Settings, f *settingsfile.File) (*Settings, error) {
+	value, added := noshareAdded(s)
+	if !added {
+		return s, nil
+	}
+	f.Set("", "noshare", value)
+	st, moved, err := wk.saveConfig(f, "", nil)
+	if moved {
+		return nil, errSettingsMoved
+	}
+	if err != nil {
+		return nil, fmt.Errorf("noshare's folders in spaces/ can't be added to %s (%v), and without them sharing mode would show what is "+
+			"in spaces/ that noshare hid in private/ and groups/", people.ConfigName(), err)
+	}
+	wk.LastStat = st                            // what is written is taken here, not by a look at it
+	parsed, err := people.ParseConfig(f.Text()) // as written: f's own values are those it was read with
+	if err != nil {
+		return nil, err
+	}
+	return people.LoadSettings(parsed)
 }

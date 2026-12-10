@@ -159,10 +159,10 @@ func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
 // Deleted Pages, offered by no prompt and read by no door of the list.
 func TestATasksFilesAreNoDeletedPages(t *testing.T) {
 	t.Parallel()
-	wk := oldLayoutWiki(t)
+	wk := taskPastWiki(t)
 	rel := "_tasks/files/t-alice/notes.md"
 	commitFiles(t, wk, "Upload "+rel, map[string]string{rel: "# Hushed\n\nAlice's own.\n"})
-	if _, err := startMove(t, wk); err != nil {
+	if _, err := taskPastMove(t, wk); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range []string{"_tasks/files/t-shared/plain.md", "spaces/dev/_tasks/files/t-dev/spec.md"} {

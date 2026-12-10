@@ -2,9 +2,8 @@
 earlier Zonewiki kept, alice's pages in private/alice/ and the groups'
 in groups/<group>/, with no space's file, is moved by Zonewiki 0.8 only:
 this one's start refuses it and sends it there, and so a move 0.8 began
-and a kill cut off. What is left of the move here is its dry run
-(zonewiki upgrade --dry-run) and the first users that come while
-Zonewiki runs."""
+and a kill cut off; first users that come while Zonewiki runs are
+refused alike."""
 
 import datetime
 import hashlib
@@ -89,7 +88,7 @@ def sign_in(client, name):
 
 def run(wiki, *args):
     """The binary on the wiki, with the settings file the tests' server
-    gets: a command (upgrade --dry-run), or a start that stops (its exit and
+    gets: a command, or a start that stops (its exit and
     log); a start that serves is ended at once."""
     goserver.write_config(goserver.config_text())
     env = {**{k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}, **goserver._settings()}
@@ -125,20 +124,6 @@ def test_a_move_cut_off_sends_it_to_zonewiki_0_8(wiki):
     (wiki / ".zone" / "spaces-move.json").write_text("{}")
     code, out, err = run(wiki)
     assert code != 0 and "was cut off" in err and "start the wiki once with Zonewiki 0.8" in err, err
-
-
-def test_the_dry_run_says_each_file_it_writes(wiki):
-    goserver.write_config(goserver.config_text())
-    before = {p: p.read_bytes() for p in wiki.rglob("*") if p.is_file() and ".git" not in p.parts}
-    code, out, err = run(wiki, "upgrade", "--dry-run")
-    assert code == 0, err
-    for line in ("  .zone/spaces/dev: members = @dev:writes\n", "  .zone/spaces/ops: members = @ops:writes, bob:owns\n",
-                 "  .zone/spaces/main: members = everyone:writes, admins:owns",
-                 "groups/ops/ to spaces/ops/ (the group ops's, whoever is in it, and its owners bob, who manage it)",
-                 "groups/old/ to spaces/old/ (no such group: no space's file is written for it, so it is seen by no one"):
-        assert line in out, out
-    assert "spaces/qa" not in out and ".zone/spaces/old" not in out
-    assert {p: p.read_bytes() for p in wiki.rglob("*") if p.is_file() and ".git" not in p.parts} == before
 
 
 def until(check):
@@ -214,39 +199,3 @@ def test_a_wiki_in_spaces_without_the_files_is_named_and_not_mended(git_wiki_dir
         assert c.get("/page/spaces/dev/roadmap", headers=HOST).status_code == 404
     said = log.read_text()
     assert "spaces/dev: no space's file names them" in said and "--existing-folder" in said
-
-
-# The lists of lists_wiki, and pages and pins that name them the way before
-# addresses: a plain name was one's own private list first, else the
-# shared or group one; shared/<name> the shared one beside a private one;
-# an embed on a page not one's own showed the shared or group list.
-FORMER_LISTS = {
-    "_tasks/lists.json": '{"lists": [{"name": "shop"}, {"name": "gifts"}]}',
-    "private/alice/_tasks/lists.json": '{"lists": [{"name": "gifts"}], "pinned": ["gifts", "shared/gifts", "devlist"]}',
-    "private/bob/_tasks/lists.json": '{"lists": [{"name": "books"}], "pinned": ["books"]}',
-    "groups/dev/_tasks/lists.json": '{"lists": [{"name": "devlist"}]}',
-    "lists.md": "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: list=devlist]]\n\n[[tasks: list=shared/gifts]]\n\n[Books](/tasks?list=books)\n",
-    "groups/dev/board.md": "# Board\n\n[[tasks: list=devlist]]\n\n[[tasks: list=shop]]\n",
-    "private/alice/mine.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=shared/gifts]]\n",
-    "look.md": "# Look\n\n[Gifts](/tasks?list=gifts)\n",
-}
-
-@pytest.fixture()
-def lists_wiki(wiki):
-    for rel, text in FORMER_LISTS.items():
-        (wiki / rel).parent.mkdir(parents=True, exist_ok=True)
-        (wiki / rel).write_text(text)
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "Lists")
-    return wiki
-
-
-def test_the_dry_run_says_what_it_names(lists_wiki):
-    code, out, err = run(lists_wiki, "upgrade", "--dry-run")
-    assert code == 0, err
-    for line in ("It names the task lists by their addresses on 3 pages: lists.md, spaces/dev/board.md, spaces/~/alice/mine.md.",
-                 "It names 4 pins of 2 users by their lists' addresses: alice, bob.",
-                 "LOOK: it leaves as they are the list names on 2 pages or tasks that named another list to each reader, or a "
-                 "made space's list outside that space, where its address isn't written: lists.md, look.md."):
-        assert line in out, out
-

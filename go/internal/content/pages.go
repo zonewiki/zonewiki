@@ -159,8 +159,7 @@ func (cn *Content) IsProtected(slug string) bool {
 // note appended; a tag or a list renamed in embeds): IterPages, but for
 // what lies in private/ or groups/ from before spaces/ (InFormerFolders),
 // which no one sees: written and committed, it would be read in the
-// history by its former place's people. The move into spaces/ itself
-// (upgrade_spaces.go) reads IterPages.
+// history by its former place's people.
 func (cn *Content) PagesToRewrite() []pagefiles.PageFile {
 	return slices.DeleteFunc(cn.IterPages(), func(p pagefiles.PageFile) bool { return cn.InFormerFolders(p.Slug) })
 }
@@ -669,7 +668,7 @@ func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, pa
 			return text
 		}
 		for _, o := range tasksyntax.SortedKeys(moves) {
-			text = cn.RewriteLinksSeenBy(cn.SettingsUnder(user), text, o, moves[o], "", "", readers)
+			text = cn.rewriteLinksSeenBy(cn.SettingsUnder(user), text, o, moves[o], "", "", readers)
 		}
 		return text
 	}

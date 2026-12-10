@@ -146,23 +146,10 @@ func syncDir(dir string) {
 }
 
 // SyncFile: a file's or folder's bytes to disk (WriteDurable's two syncs,
-// WriteSynced's one, SyncDirs' and CreateFrom's),
-// with nil every file's (SyncAll); a test swaps it to see them, in a test
-// that doesn't run in parallel (t.Parallel), never in Zonewiki's own code.
-var SyncFile = func(f *os.File) error {
-	if f == nil {
-		syncAll()
-		return nil
-	}
-	return f.Sync()
-}
-
-// SyncAll: every file written so far, by any write, on disk: for where a
-// record of progress is written or taken away (an upgrade's journal, its
-// commits) after default writes (Write) that it says are done, so that a
-// crash of the host never leaves the record and what it records old, cut
-// or empty.
-func SyncAll() error { return SyncFile(nil) }
+// WriteSynced's one, SyncDirs' and CreateFrom's); a test swaps it to see
+// them, in a test that doesn't run in parallel (t.Parallel), never in
+// Zonewiki's own code.
+var SyncFile = func(f *os.File) error { return f.Sync() }
 
 // beforeRename: a test's failure between the temp file written and its
 // rename onto the target.

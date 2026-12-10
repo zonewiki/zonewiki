@@ -370,7 +370,7 @@ func notInGit(wk *wiki.Wiki) []string {
 	return names
 }
 
-// printableWriter: what the host's commands say (export, import, upgrade),
+// printableWriter: what the host's commands say (export, import),
 // with names read from files in it (a folder's, an archive's entries and
 // lines), as a terminal may be shown it (oplog.Printable): such a name
 // can't clear the screen or set the window's title. Each write is a whole

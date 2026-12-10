@@ -184,9 +184,6 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 	if f := place.AddressedFolder("~alice/journal"); f != journal.Folder() {
 		t.Errorf("AddressedFolder(~alice/journal) = %q, want its folder", f)
 	}
-	if a := place.FolderAddress(journal.Folder() + "/_assets/x.png"); a != journal.AddressFolder()+"/_assets/x.png" {
-		t.Errorf("FolderAddress of an upload of the journal = %q", a)
-	}
 	if p, ok := cn.PlaceAt(journal.Folder()); ok || p != (place.Place{}) || cn.PlaceOf(journal.Folder()+"/x") != (place.Place{Kind: place.OfUser, Name: "alice"}) {
 		t.Errorf("PlaceAt(%q) = %+v, %v: a folder PlaceOf finds as the personal space's is no place's folder", journal.Folder(), p, ok)
 	}

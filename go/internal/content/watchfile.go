@@ -235,8 +235,8 @@ func (cn *Content) WatchesOf(user string) Watched {
 	return Watched{}
 }
 
-// Watchers: the users who watch something, A–Z.
-func (cn *Content) Watchers() []string {
+// watchers: the users who watch something, A–Z.
+func (cn *Content) watchers() []string {
 	cn.WatchStore.Lock()
 	defer cn.WatchStore.Unlock()
 	cn.loadWatches()
@@ -434,7 +434,7 @@ func (cn *Content) WatchesMoved(mover access.Asker, moves map[string]string, fol
 	// new facts about the users.
 	s := cn.Settings()
 	lists := map[place.Place]watchPlaceList{} // each place's member list, read once a move
-	for _, user := range cn.Watchers() {
+	for _, user := range cn.watchers() {
 		cn.ChangeWatches(user, moveWatchKeys(cn.watcherMoveTo(s, user, lists, to)))
 	}
 }
@@ -512,7 +512,7 @@ func (cn *Content) watcherMoveTo(s *people.Settings, user string, lists map[plac
 			sees[p] = seen
 		}
 		if !seen {
-			return "", true // dropped (MoveMapKeys)
+			return "", true // dropped (moveMapKeys)
 		}
 		return n, true
 	}
@@ -523,19 +523,19 @@ func (cn *Content) watcherMoveTo(s *people.Settings, user string, lists map[plac
 func moveWatchKeys(to func(string) (string, bool)) func(w *Watched) bool {
 	return func(w *Watched) bool {
 		changed := false
-		changed = MoveMapKeys(w.Watch, to)
-		changed = MoveMapKeys(w.Mentions, to) || changed
+		changed = moveMapKeys(w.Watch, to)
+		changed = moveMapKeys(w.Mentions, to) || changed
 		if w.Read != nil {
-			changed = MoveMapKeys(w.Read.Mentions, to) || changed
-			changed = MoveMapKeys(w.Read.Seen, to) || changed
+			changed = moveMapKeys(w.Read.Mentions, to) || changed
+			changed = moveMapKeys(w.Read.Seen, to) || changed
 		}
-		return MoveMapKeys(w.Seen, to) || changed
+		return moveMapKeys(w.Seen, to) || changed
 	}
 }
 
-// MoveMapKeys: the entries of m under the keys to names, under their new
+// moveMapKeys: the entries of m under the keys to names, under their new
 // ones, and those it names "" for taken out; whether there were any.
-func MoveMapKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
+func moveMapKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 	moved := map[string]V{}
 	changed := false
 	for key, v := range m {

@@ -42,7 +42,7 @@ import (
 // subjectTakers: the functions that take a commit message, by name, and
 // which of their arguments it is (several for a function that takes more).
 var subjectTakers = map[string][]int{
-	"GitCommit": {1}, "GitCommitQuiet": {1},
+	"GitCommit":   {1},
 	"CommitFiles": {1}, "CommitLists": {1},
 	"WriteBothLocked": {3}, "WriteBothCommitted": {3},
 	"movePage": {5}, "MoveFolder": {3}, "MoveListTo": {3},
@@ -74,7 +74,7 @@ var subjectsLeft = []string{"ChangePageOp"}
 // those whose result is said when their argument at the index is (a
 // message with the trailers or the suffix put on).
 var (
-	subjectSayers  = []string{"CommitMessage", "StatusMessage", "MovedMessage", "PageCreatedMessage", "message", "Message", "arrivedOnTop"}
+	subjectSayers  = []string{"CommitMessage", "StatusMessage", "MovedMessage", "PageCreatedMessage", "Message", "arrivedOnTop"}
 	subjectPassers = map[string]int{"WithTrailers": 0, "commitMsg": 0}
 	subjectFields  = []string{"message"}
 )
@@ -520,9 +520,9 @@ func (cn *Content) save(slug string, p undoPlan) {
 // name declared elsewhere doesn't stand in for it.
 var listedFolders = map[string]string{
 	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
-	"PageCreatedMessage": ".", "message": "../wiki", "Message": "../content", "arrivedOnTop": "../web",
+	"PageCreatedMessage": ".", "Message": "../content", "arrivedOnTop": "../web",
 	"WithTrailers": "../history", "commitMsg": "../mcp",
-	"GitCommit": "../store", "GitCommitQuiet": "../store", "Landing": "../store", "PagesWrite": "../content",
+	"GitCommit": "../store", "Landing": "../store", "PagesWrite": "../content",
 	"CommitFiles": "../taskfiles", "CommitLists": "../content",
 	"WriteBothLocked": "../taskfiles", "WriteBothCommitted": "../taskfiles", "WriteOpenLocked": "../taskfiles",
 	"movePage": "../content", "MoveFolder": "../content", "MoveListTo": "../content",

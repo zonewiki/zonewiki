@@ -91,15 +91,11 @@ var wikiLayerOf = map[string]string{
 	"spacetransfer.go": "spaces",
 	"spaceview.go":     "spaces",
 	// start
-	"gettingstarted.go":     "start",
-	"imports.go":            "start",
-	"naming.go":             "start",
-	"startup.go":            "start",
-	"upgrade_listnames.go":  "start",
-	"upgrade_spacefiles.go": "start",
-	"upgrade_spaces.go":     "start",
-	"upgrade_steps.go":      "start",
-	"wiki.go":               "start",
+	"gettingstarted.go": "start",
+	"imports.go":        "start",
+	"naming.go":         "start",
+	"startup.go":        "start",
+	"wiki.go":           "start",
 }
 
 // wikiNotBuilt: the files of go/internal/wiki go build leaves out on Linux,

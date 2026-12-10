@@ -3017,7 +3017,7 @@ class TestUsage:
             assert word in out, word
         assert not re.search(r"^ +-[a-z]", out, re.M)   # flags shown with two dashes
 
-    @pytest.mark.parametrize("command", ["user", "config", "eval", "health", "licenses", "export", "import", "upgrade"])
+    @pytest.mark.parametrize("command", ["user", "config", "eval", "health", "licenses", "export", "import"])
     @pytest.mark.parametrize("arg", ["--help", "-h"])
     def test_command(self, command, arg):
         r = self._run(command, arg)

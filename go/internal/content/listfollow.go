@@ -195,7 +195,7 @@ func (cn *Content) setTaskUnfollowed(user string, t *access.Task, unfollow bool)
 func (cn *Content) listFollowsMoved(owner access.Owner, name string, newOwner access.Owner, newName string) {
 	from, to := ListFollowKey(owner, name), ListFollowKey(newOwner, newName)
 	seers := cn.PlaceSeers(cn.OwnerPlace(newOwner))
-	for _, user := range cn.Watchers() {
+	for _, user := range cn.watchers() {
 		cn.ChangeWatches(user, func(w *Watched) bool {
 			since, ok := w.Lists[from]
 			if !ok || from == to {

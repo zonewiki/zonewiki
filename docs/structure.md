@@ -48,8 +48,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   and the table of commands (main.go); each command in its file:
   user, group, config (commands.go, editing the settings file as
   settingsedit.go does), export and import (transfer.go, transferstate.go),
-  eval (eval.go, `./run.sh eval`); version, health, licenses and upgrade
-  --dry-run in main.go; the rest where main.go's table points (zonewiki
+  eval (eval.go, `./run.sh eval`); version, health and licenses in
+  main.go; the rest where main.go's table points (zonewiki
   manual: internal/web/help.go). Its tests are go/*_test.go, among them the guards
   (*_guard_test.go) that read the whole source: layers, access, owners,
   messages, twins, docs, structure, and the layers inside internal/wiki
@@ -85,7 +85,6 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   - search: retrieval.go (what a search calls), searchdocs.go,
     searchindex.go, searchrank.go, semantic.go (what it hands
     internal/semantic);
-  - the upgrade to spaces: upgrade_*.go, run once, frozen bar fixes;
   - examples/tour/: the pages Add example pages writes (embedded).
 - **internal/content**: pages, tasks, notes, history, undo: Content
   (contentstruct.go, New), in Wiki; *Content (cn); texts:
