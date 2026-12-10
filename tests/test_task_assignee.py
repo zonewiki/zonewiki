@@ -206,22 +206,6 @@ class TestWhoCanBeAssigned:
         assert filed["private"] is False and filed["list"] == "team" and filed["assignee"] == "alice"
         assert stored(wiki_dir, mine)["assignee"] == "alice"
 
-    def test_without_users_there_is_no_one(self, client, wiki_dir):
-        resp = client.post("/api/tasks", json={"title": "No", "assignee": "bob"}, headers=HOST)
-        assert resp.status_code == 400 and "no users" in resp.get_json()["error"]
-        task = new(client, assignee="")
-        assert "assignee" not in task
-
-    def test_without_users_a_file_keeps_its_assignee_unseen(self, client, wiki_dir):
-        task = new(client)
-        path = wiki_dir / layout.tasks() / "tasks.json"
-        tasks = json.loads(path.read_text())
-        tasks[0]["assignee"] = "bob"
-        path.write_text(json.dumps(tasks))
-        assert "assignee" not in client.get("/api/tasks", headers=HOST).get_json()[0]
-        assert "assignee" not in put(client, task, title="Still Bob's").get_json()
-        assert stored(wiki_dir, task)["assignee"] == "bob"
-
     def test_me_and_none_are_words_not_users(self, client, wiki_dir, monkeypatch):
         """me is whoever is signed in and none no one; no user is called
         either (a settings file with one is refused: TestReservedUserNames
@@ -311,9 +295,6 @@ class TestNames:
         alice.set_cookie("zone-sharing", "1")
         assert alice.get("/api/tasks/assignable", headers=HOST).get_json()["users"] == []
 
-    def test_none_without_users(self, client):
-        assert client.get("/api/tasks/assignable", headers=HOST).get_json() == {"users": [], "me": ""}
-
     def block(self, client, wiki_dir):
         """The data block a page with a task list brings along."""
         (wiki_dir / "team.md").write_text("# Team\n\n[[tasks:]]\n")
@@ -324,9 +305,6 @@ class TestNames:
         assert self.block(alice, wiki_dir)["people"] == {"users": ["alice", "bob"], "me": "alice"}
         alice.set_cookie("zone-sharing", "1")
         assert self.block(alice, wiki_dir)["people"] == {"users": [], "me": "alice"}
-
-    def test_but_not_without_users(self, client, wiki_dir):
-        assert "people" not in self.block(client, wiki_dir)
 
     def test_not_without_signing_in(self, alice):
         alice.post("/logout", headers=HOST)
@@ -371,13 +349,6 @@ class TestEmbed:
         monkeypatch.setattr(settings, "USER_SETTINGS", {**USER_SETTINGS, "bob": {"disabled": "yes"}})
         assert self.today(tasks, wiki_dir, "assignee=none") == 2
         assert self.today(tasks, wiki_dir, "assignee=bob") == 1
-
-    def test_without_users_the_param_filters_nothing(self, client, wiki_dir):
-        from datetime import date
-        new(client, title="One", due_date=date.today().isoformat())
-        assert self.today(client, wiki_dir, "assignee=me") == 1
-        (wiki_dir / "team.md").write_text("# Team\n\n[[tasks: assignee=me]]\n")
-        assert "data-init-assignee" not in client.get("/page/team", headers=HOST).get_data(as_text=True)
 
     def test_the_page_tells_the_browser(self, alice, wiki_dir):
         (wiki_dir / "team.md").write_text("# Team\n\n[[tasks: assignee=@Me]]\n")
@@ -563,26 +534,6 @@ class TestMyTasks:
         assert 'data-init-out="side"' in html
         assert self.line(html) == "Every open task, but the lists left out of it (side)."
         assert 'Left out of <a href="/tasks?mine=1">My tasks</a>' in self.page(team, "/tasks?list=side")
-
-    def test_without_users_every_task_is_in_it(self, client, wiki_dir):
-        for name in ("team", "later"):
-            make_list(client, name, headers=HOST)
-        self.pin(client, "team")
-        for title, fields in (("T1", {"list": "team"}), ("L1", {"list": "later"}), ("I1", {})):
-            new(client, title=title, due_date="2020-01-01", **fields)
-        html = self.page(client, "/tasks?mine=1")
-        assert 'data-init-mine="lists" data-init-out=""' in html and "data-init-lists" not in html
-        assert self.line(html) == "Every open task."
-        assert self.titles(client) == ["I1", "L1", "T1"] and self.count(client) == 3
-        # But a list left out; pinning it brings nothing back.
-        assert self.home(client, "later", "off").status_code == 200
-        assert '{"name": "later", "home": "off"}' in (wiki_dir / layout.lists_file()).read_text()
-        self.pin(client, "later")
-        html = self.page(client, "/tasks?mine=1")
-        assert 'data-init-mine="lists" data-init-out="later"' in html
-        assert self.line(html) == "Every open task, but the lists left out of it (later)."
-        assert self.titles(client) == ["I1", "T1"] and self.count(client) == 2
-        assert 'Left out of <a href="/tasks?mine=1">My tasks</a>' in self.page(client, "/tasks?list=later")
 
     def test_only_my_tasks_is_no_setting_anymore(self, team, wiki_dir):
         # Until 2026-11 "mine": true in a user's registry narrowed Pinned to
@@ -885,14 +836,6 @@ class TestAssistant:
         assert "assigned to" not in mcp("create_task", title="No one by default")
         assert "assigned to: bob" in mcp("create_task", title="Said so", assignee="bob", list="team")
         assert "assigned to: alice (the user)" in mcp("create_task", title="Mine", assignee="me", list="team")
-
-    def test_without_users_search_says_there_are_no_assignees(self, client, wiki_dir, monkeypatch):
-        monkeypatch.setattr(settings, "MCP_TOKEN", "tok")
-        resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer tok"}, json={
-            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "search_tasks", "arguments": {"assignee": "me"}}})
-        assert "no users" in resp.get_json()["result"]["content"][0]["text"]
-
 
 class TestHandingOn:
     """The tasks of a user who can no longer be given any: the Users tab

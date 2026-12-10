@@ -703,11 +703,6 @@ class TestGuidesAreAnAdmins:
         out = mcp(client, "edit_page", token="alice-token", slug="tickets/style", old_text="keep it short", new_text="x")
         assert ADMINS_ONLY not in out and MAIN_OWNERS not in out
 
-    def test_without_users_the_guides_are_the_wikis(self, client, git_wiki_dir):
-        (git_wiki_dir / "wiki-guide.md").write_text("# Guide\n")
-        assert client.post("/api/save/wiki-guide", data={"content": "# Guide\n\nnew\n"}, headers=HOST).status_code == 200
-
-
 @pytest.mark.parametrize("member", ["reads"], indirect=True)
 def test_who_reads_the_main_space_marks_a_task_seen_in_her_own_file(client, member):
     """carol follows team, which she reads alone; alice adds a task to it,

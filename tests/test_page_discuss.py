@@ -96,11 +96,6 @@ def test_a_viewer_makes_no_task_and_so_discusses_nothing(alice):
     assert discuss_item(html) is None and 'data-action="discuss"' not in html
 
 
-def test_a_wiki_without_users_has_no_discuss(client, wiki_dir):
-    write_page(wiki_dir, "garden", "# Garden\n")
-    assert 'data-action="discuss"' not in view(client, "garden")
-
-
 # ── The page's linked tasks ───────────────────────────────────────────────────
 
 def test_a_linked_task_says_how_much_was_said_and_opens_on_the_page(alice):

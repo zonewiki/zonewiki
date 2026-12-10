@@ -110,18 +110,3 @@ class TestWithUsers:
         assert menu(text)[2] == ("/assistant", "Settings")
         # Its password page, opened by its address, says why, under the tabs it has.
         assert tabs(body(client, "/password")) == ([("/assistant", "Assistant"), ("/groups", "Groups"), ("/spaces", "Spaces")], None)
-
-
-class TestWithoutUsers:
-
-    def test_without_a_login_the_menu_names_the_one_page(self, client):
-        text = body(client, "/assistant")
-        assert tabs(text) == ([], None)
-        entries = menu(text)
-        assert entries[0] == ("/changes", "Changes") and entries[1] == ("/assistant", "Connect an assistant") and entries[2] == ("/help", "Help")
-        assert "Settings" not in [label for _, label in entries]
-        assert crumbs(text) == ["Assistant"]
-        # Usage is a page by its address, which the help dialog links to.
-        assert ' · <a href="/usage">Usage</a></p>' in text
-        text = body(client, "/usage")
-        assert tabs(text) == ([], None) and crumbs(text) == ["Usage"] and "<h1>Usage</h1>" in text

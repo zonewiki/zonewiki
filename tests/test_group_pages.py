@@ -307,14 +307,6 @@ def test_a_folder_of_no_group_is_seen_by_no_one(client, wiki):
     assert layout.space("dev") not in log
 
 
-def test_without_users_spaces_is_an_ordinary_folder(client, wiki_dir):
-    for slug in (layout.space("dev", "x"), layout.own("alice", "x"), "groups/dev/x", "private/alice/x", "spaces", "groups", "private"):
-        (wiki_dir / f"{slug}.md").parent.mkdir(parents=True, exist_ok=True)
-        (wiki_dir / f"{slug}.md").write_text("# Just a page\n")
-        assert client.get(f"/page/{slug}", headers=HOST).status_code == 200, slug
-    assert client.get("/spaces/dev/_assets/a.png", headers=HOST).status_code == 404
-
-
 # ── Guides ───────────────────────────────────────────────────────────────────
 
 SPACE_GUIDE = "Only an owner of the space dev can change this page"

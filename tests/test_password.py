@@ -150,14 +150,6 @@ class TestWithUsers:
         assert resp.status_code == 403 and config(wiki_dir) == before
 
 
-class TestWithoutUsers:
-
-    def test_without_a_login_there_is_none(self, client):
-        assert client.get("/password", headers=HOST).status_code == 404
-        assert change(client, "").status_code == 404
-        assert 'href="/password"' not in client.get("/page/index", headers=HOST).data.decode()
-
-
 class TestASharedAccount:
     """An account several people sign in to (shared = yes): none of them
     changes its password, or the others are locked out."""

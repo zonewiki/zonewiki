@@ -168,21 +168,7 @@ class TestWithUsers:
         assert "mcp-token" in section(wiki_dir, "bob")
 
 
-class TestWithoutUsers:
-
-    def test_without_a_login_it_asks_for_no_password(self, client, wiki_dir):
-        body = client.get("/assistant", headers=HOST).data.decode()
-        assert 'type="password"' not in body and "The wiki has no token" in body
-        resp, token = make(client)
-        assert resp.status_code == 200 and mcp(client, token)[0] == 200
-        assert "The wiki has a token" in client.get("/assistant", headers=HOST).data.decode()
-
-    def test_a_new_one_replaces_the_one_from_the_host(self, client, wiki_dir, monkeypatch):
-        monkeypatch.setattr(settings, "MCP_TOKEN", "from-the-host")
-        assert mcp(client, "from-the-host")[0] == 200
-        _, token = make(client)
-        assert mcp(client, "from-the-host")[0] == 401 and mcp(client, token)[0] == 200
-        assert config(wiki_dir).count("mcp-token") == 1
+class TestThePage:
 
     def test_the_address_is_the_base_urls(self, client, monkeypatch):
         monkeypatch.setattr(settings, "BASE_URL", "https://wiki.example.org")
@@ -305,18 +291,6 @@ class TestATokenThatOnlyReads:
             resp, token = make_read(bob, password)
             assert resp.status_code == 403 and token is None
         assert config(wiki_dir) == before
-
-    def test_alone_it_turns_mcp_on(self, client, wiki_dir):
-        """Without users or a login: the wiki's own, and /mcp answers for it."""
-        assert mcp(client, "anything")[0] == 403         # off: no token of either kind
-        resp, token = make_read(client)
-        assert resp.status_code == 200 and "The wiki's new token that only reads" in resp.data.decode()
-        assert kept_read(token) in config(wiki_dir) and "mcp-token" not in config(wiki_dir)
-        assert mcp(client, token)[0] == 200 and "write_page" not in tools(client, token)
-        _, text = mcp(client, token, "write_page", slug="from-the-reader", content="No\n")
-        assert "This connection only reads" in text and not (wiki_dir / "from-the-reader.md").exists()
-        assert client.post("/assistant/revoke", data={"kind": "read"}, headers=HOST).status_code == 303
-        assert mcp(client, token)[0] == 403
 
     def test_a_shared_account_makes_none(self, client, monkeypatch, wiki_dir):
         monkeypatch.setattr(settings, "USERS", {**USERS, "demo": ("demo-pw", "")})

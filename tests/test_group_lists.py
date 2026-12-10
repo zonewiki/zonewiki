@@ -1225,11 +1225,6 @@ def test_a_tasks_id_in_another_case_is_no_way_in(client, wiki):
     assert out["added"] == 0 and out["skipped"] == 1
 
 
-def test_without_users_a_tasks_file_is_with_the_others(client, git_wiki_dir):
-    made = client.post("/api/tasks", json={"title": "Alone"}, headers=HOST).get_json()
-    assert upload(client, task=made["id"]).get_json()["url"] == "/_assets/offer.png"
-
-
 def test_its_words_suggest_nothing_to_anyone_else(client, wiki):
     """The list's tasks are in its members' search index alone: a typo of a
     word only the list has finds it for a member and suggests nothing to

@@ -155,13 +155,6 @@ def test_a_reload_without_mail_takes_it_and_holds_no_one(client, mail_wiki, monk
     assert client.get("/page/index", headers=HOST).status_code == 200
 
 
-def test_a_wiki_without_users_is_told_the_setting_does_nothing(client, required, monkeypatch):
-    monkeypatch.setattr(settings, "USERS", {})
-    monkeypatch.setattr(settings, "USER_SETTINGS", {})
-    assert client.get("/page/index", headers=HOST).status_code == 200
-    assert "require-email = yes does nothing yet" in client.live.log.read_text()
-
-
 def test_head_of_a_page_is_sent_on_as_a_get_is(client, required):
     login(client, "bob")
     resp = client.head("/page/index", headers=HOST)

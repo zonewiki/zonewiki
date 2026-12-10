@@ -113,11 +113,6 @@ class TestOff:
         assert client.get("/signup", headers=HOST).status_code == 404
         assert ask(client, "ann@example.org").status_code == 404 and signup.mails == []
 
-    def test_off_without_users(self, client, signup, monkeypatch):
-        monkeypatch.setattr(settings, "USERS", {})
-        monkeypatch.setattr(settings, "USER_SETTINGS", {})
-        assert client.get("/signup", headers=HOST).status_code == 404
-
     def test_the_deployment_needs_a_mail_server(self, client, monkeypatch, wiki_dir):
         monkeypatch.setattr(settings, "ENV", {"ZONE_SIGNUP": "1"})
         with pytest.raises(RuntimeError):

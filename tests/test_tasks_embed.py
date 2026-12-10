@@ -585,12 +585,6 @@ class TestListSwitcher:
         assert [k for k, _, _ in places(html)] == ["mine", "updates", "inbox", "list:task"]
         assert client.get("/api/tasks/due-count?places=1").get_json()["places"]["inbox"] == {"count": 0, "overdue": 0, "today": 0, "focus": 0}
 
-    def test_sharing_mode_keeps_the_wikis_inbox(self, client, wiki_dir):
-        # Without users the Inbox is the wiki's tasks in no list: shown in sharing mode as they are in All tasks.
-        self.wiki(client, wiki_dir)
-        client.set_cookie("zone-sharing", "1")
-        assert [k for k, _, _ in places(self.get(client, "/tasks"))] == ["mine", "updates", "inbox", "list:task"]
-
     def test_sharing_mode_leaves_out_a_list_not_for_sharing(self, client, wiki_dir):
         # A list says so itself (List settings…: Hide in sharing mode).
         self.wiki(client, wiki_dir)

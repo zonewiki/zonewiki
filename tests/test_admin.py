@@ -71,9 +71,6 @@ class TestWhoSeesIt:
         assert config(git_wiki_dir) == before
         assert 'href="/admin"' not in client.get("/page/index", headers=HOST).data.decode()
 
-    def test_not_without_users(self, client, wiki_dir):
-        assert client.get("/admin/users", headers=HOST).status_code == 404
-
     def test_not_from_another_site(self, admin, git_wiki_dir):
         resp = admin.post("/admin/users/bob/disable", headers={**HOST, "Origin": "https://evil.example"})
         assert resp.status_code == 403 and "disabled" not in section(git_wiki_dir, "bob")

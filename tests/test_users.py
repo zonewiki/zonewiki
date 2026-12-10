@@ -270,10 +270,6 @@ class TestPrivateHome:
         resp = client.get("/private", headers=HOST)
         assert resp.status_code == 302 and "/login" in resp.headers["Location"]
 
-    def test_there_is_no_private_home_without_users(self, client, wiki_dir):
-        assert client.get("/private", headers=HOST).status_code == 404
-        assert not (wiki_dir / "spaces").exists()
-
     def test_it_is_never_renamed_or_deleted(self, client, wiki_dir, users):
         login(client, "alice", "alice-pw")
         client.get("/private", headers=HOST)
@@ -290,13 +286,6 @@ class TestPrivateHome:
         write = wiki_dir / layout.own("alice", "diary.md")
         write.write_text("# Diary\n")
         assert client.post("/delete/spaces/~/alice/diary", headers=HOST).status_code in (200, 302)
-
-    def test_without_users_private_index_is_an_ordinary_page(self, client, wiki_dir):
-        (wiki_dir / layout.own("alice")).mkdir(parents=True)
-        (wiki_dir / layout.own("alice", "index.md")).write_text("# Index\n")
-        assert client.post("/delete/spaces/~/alice/index", headers=HOST).status_code in (200, 302)
-        assert not (wiki_dir / layout.own("alice", "index.md")).exists()
-
 
 class TestMakeShared:
     """Make shared (the page menu: a rename out of the user's private folder), a
@@ -329,19 +318,12 @@ class TestMakeShared:
         assert share_choice(body, "notes/deep")
         assert '<h1>Deep <span class="lock"' in body
 
-    def test_not_offered_for_homes_quicknotes_or_without_users(self, alice, client, wiki_dir, monkeypatch, tmp_path_factory):
+    def test_not_offered_for_homes_or_quicknotes(self, alice):
         alice.get("/private", headers=HOST)
         note = alice.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
         for slug in ("index", layout.own("alice", "index"), note):
             body = self.view(alice, slug)
             assert "Make shared" not in body, slug
-        # A wiki without users is one never named (one that lost its users
-        # doesn't start): a new one, with a page where alice's home was.
-        own = layout.own("alice", "index")
-        fresh_wiki(monkeypatch, tmp_path_factory.mktemp("unnamed"), {own: "# Home\n"})
-        monkeypatch.setattr(settings, "USERS", {})
-        monkeypatch.setattr(settings, "CONFIG_FILE", "# no login, on purpose\n")
-        assert "Make shared" not in self.view(client, own)
 
     def test_a_shared_page_is_renamed_into_the_folder_only_once_asked(self, alice, git_wiki_dir):
         """Others have seen it, and link to it: the rename asks first, naming
@@ -498,29 +480,6 @@ class TestModuleMenu:
         login(client, "alice", "alice-pw")
         assert "only you see them" in client.get("/notes", headers=HOST).data.decode()
 
-    def test_without_users_quicknote_stays_a_pill_in_the_third_place(self, client, wiki_dir):
-        body = client.get("/page/index", headers=HOST).data.decode()
-        crumb, bar, top = self.parts(body)
-        # No user menu, but the menu: after Search, three lines open what a
-        # wiki without users has of it (no name, no Groups, nothing to sign
-        # out of).
-        assert top.index("top-search") < top.index('class="top-user top-menu module-menu-btn"')
-        assert 'aria-label="Menu"' in top and "account menu" not in body
-        assert body.count('class="module-menu page-menu"') == 1 and "module-menu" not in bar
-        menu = body.split('class="module-menu page-menu"', 1)[1].split("</div>", 1)[0]
-        assert 'aria-label="Menu"' in menu
-        assert re.findall(r'href="([^"]*)"', menu) == ["/changes", "/assistant", "/help"]
-        assert "menu-sharing" not in menu and "Signed in as" not in menu and "/logout" not in body
-        # Phones: the same three lines, the same button.
-        assert "signout-" not in body and body.count("module-menu-btn") == 1
-        # Where it leads is there.
-        assert client.get("/assistant", headers=HOST).status_code == 200
-        assert 'id="setting-a-login"' in client.get("/help/self-hosting", headers=HOST).data.decode()
-        assert crumb.count('class="module-group"') == 1 and 'data-module="private"' not in crumb and "module-lock" not in crumb
-        assert "action-lock" not in body.split('<nav class="action-buttons"', 1)[1].split("</nav>", 1)[0]
-        assert crumb.index('data-module="tasks"') < crumb.index('data-module="notes"')
-        assert re.findall(r'class="action-label"[^>]*>(\w+)<', bar)[:3] == ["Wiki", "Tasks", "Notes"]
-
     def test_the_pills_are_current_in_private_and_quicknote_views(self, client, git_wiki_dir, users):
         login(client, "alice", "alice-pw")
         client.get("/private", headers=HOST)
@@ -568,11 +527,6 @@ class TestSharedNewPage:
 
     def test_a_shared_page_marks_nothing(self, alice):
         assert "wikilink-shared-new" not in self.view(alice, "plans") and "from=private" not in self.view(alice, "plans")
-
-    def test_without_users_nothing_is_marked(self, client, wiki_dir):
-        (wiki_dir / layout.own("alice")).mkdir(parents=True)
-        (wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n\n[[Garden]]\n")
-        assert "wikilink-shared-new" not in self.view(client, layout.own("alice", "diary"))
 
     def test_the_preview_marks_by_the_page_it_is_for(self, alice):
         def preview(query):
@@ -644,9 +598,6 @@ class TestSharedNewPage:
         assert bob.post("/relink", data={"slug": "garden", "on": layout.own("alice", "diary"), "target": "garden"},
                         headers=HOST).status_code == 404
 
-    def test_the_editor_does_not_warn_without_users(self, client, wiki_dir):
-        assert "shared-new-banner" not in client.get("/edit/garden?from=private", headers=HOST).data.decode()
-
     def test_a_saved_shared_page_is_taken_back_asked_first(self, alice, git_wiki_dir):
         """Saved, the page is shared; who writes there takes it into their
         folder, asked first, also after someone else changed it."""
@@ -702,13 +653,6 @@ class TestLinkToPrivateFromShared:
         assert "wikilink-private" not in preview("?page=spaces/~/alice/other")
         assert "wikilink-private" not in preview("")
 
-    def test_without_users_nothing_is_marked(self, client, wiki_dir):
-        (wiki_dir / layout.own("alice")).mkdir(parents=True)
-        (wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n")
-        (wiki_dir / "plans.md").write_text("# Plans\n\n[[spaces/~/alice/diary]]\n")
-        assert "wikilink-private" not in client.get("/page/plans", headers=HOST).data.decode()
-
-
 class TestLinkToPrivateFromShared:
     """A shared page linking to the user's private page: marked for the author
     (others see plain text), so it is noticed."""
@@ -747,13 +691,6 @@ class TestLinkToPrivateFromShared:
         assert "wikilink-private" not in preview("?page=spaces/~/alice/other")
         assert "wikilink-private" not in preview("")
 
-    def test_without_users_nothing_is_marked(self, client, wiki_dir):
-        (wiki_dir / layout.own("alice")).mkdir(parents=True)
-        (wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n")
-        (wiki_dir / "plans.md").write_text("# Plans\n\n[[spaces/~/alice/diary]]\n")
-        assert "wikilink-private" not in client.get("/page/plans", headers=HOST).data.decode()
-
-
 class TestAuthors:
 
     def test_commits_are_by_whoever_made_the_change(self, client, git_wiki_dir, users):
@@ -775,10 +712,6 @@ class TestAuthors:
         assert [a for a, s in log if s.startswith("Create from-mcp")] == ["alice"]   # alice's token
         assert [a for a, s in log if s.endswith("_idea")] == ["alice"]               # the note
         assert log[-1][0] == "Zonewiki"                                                  # Zonewiki's start-up commit
-
-    def test_without_users_zone_is_the_author(self, client, git_wiki_dir):
-        client.post("/new", data={"slug": "plans"}, headers=HOST)
-        assert authors(git_wiki_dir)[0] == ("Zonewiki", "Create plans")
 
     def test_history_names_the_author(self, client, git_wiki_dir, users):
         login(client, "alice", "alice-pw")
@@ -959,14 +892,6 @@ class TestAuthors:
         [moved] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["title"] == "Moved"]
         assert moved["comments"][0]["by"] == "bob"
 
-    def test_without_users_comments_and_history_have_no_author(self, client, git_wiki_dir):
-        task = client.post("/api/tasks", json={"title": "Call Sam"}, headers=HOST).get_json()
-        client.post(f"/api/tasks/{task['id']}/comments", json={"text": "Left a message"}, headers=HOST)
-        client.put(f"/api/tasks/{task['id']}", json={"due_date": "2030-01-02"}, headers=HOST)
-        assert '"by"' not in (git_wiki_dir / layout.tasks() / "tasks.json").read_text()
-        assert "hist-by" not in client.get("/history/index", headers=HOST).data.decode()
-
-
 def git(wiki, *args):
     return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
                           env=settings.GIT_ENV).stdout
@@ -1074,11 +999,3 @@ class TestDrafts:
                                                     "file_hash": content_hash(self.PAGE), "merge": "1"}, headers=HOST)
         assert resp.get_json()["by"] == "bob" and "Bob's line." in resp.get_json()["content"]
         assert authors(git_wiki_dir)[0] == ("bob", "Save plans")
-
-    def test_without_users_nothing_changes(self, client, git_wiki_dir):
-        (git_wiki_dir / "plans.md").write_text(self.PAGE)
-        client.post("/api/save/plans", data={"content": self.BOBS, "file_hash": content_hash(self.PAGE)},
-                    headers=HOST)
-        client.post("/api/save/plans", data={"content": self.BOBS + "x\n", "file_hash": content_hash(self.BOBS)},
-                    headers=HOST)
-        assert "Save plans" not in [s for a, s in authors(git_wiki_dir)]

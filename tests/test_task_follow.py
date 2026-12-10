@@ -11,7 +11,6 @@ import json
 import time
 
 from tests import layout
-from tests import settings
 from tests.conftest import HOST
 from tests.test_config import until
 from tests.test_task_notify import alice, login, mail_on, mails, new, smtp  # noqa: F401  (fixtures)
@@ -141,13 +140,6 @@ def test_only_oneself_only_a_shared_task_and_no_viewer(alice, smtp, monkeypatch)
     assert put(alice, task, follow=True).status_code == 403
     login(alice, "alice")
     assert "followers" not in next(t for t in alice.get("/api/tasks?list=team", headers=HOST).get_json() if t["id"] == task["id"])
-
-
-def test_without_users_nobody_follows(client, wiki_dir):
-    task = client.post("/api/tasks", json={"title": "Alone"}, headers=HOST).get_json()
-    resp = client.put(f"/api/tasks/{task['id']}", json={"follow": True}, headers=HOST)
-    assert resp.status_code == 400 and "no users" in resp.get_json()["error"]
-    assert client.put(f"/api/tasks/{task['id']}", json={"follow": False}, headers=HOST).status_code == 200
 
 
 def test_a_comment_is_mailed_to_who_follows_and_asked_for_it(alice, smtp):

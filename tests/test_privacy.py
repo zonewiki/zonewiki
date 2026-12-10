@@ -671,12 +671,6 @@ def test_new_private_page(alice, wiki):
     assert (wiki / layout.own("alice", "two.md")).exists()
 
 
-def test_no_private_checkbox_without_users(client, wiki_dir):
-    assert 'name="private"' not in client.get("/new", headers=HOST).data.decode()
-    client.post("/new", data={"slug": "x", "private": "1"}, headers=HOST)
-    assert (wiki_dir / "x.md").exists()
-
-
 def test_rename_into_another_users_folder_is_refused(bob, wiki):
     resp = bob.post("/rename/plans", data={"new_name": layout.own("alice", "plans")}, headers=HOST)
     assert 'class="rename-error"' in bob.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
@@ -780,18 +774,6 @@ def test_a_new_task_goes_to_her_inbox(alice, wiki):
     bob = alice
     page = bob.get("/tasks", headers=HOST).data.decode()
     assert 'data-inbox-private="1"' in page and "secretlist" not in page and "Capture" not in page
-
-
-def test_nothing_private_without_users(client, wiki_dir):
-    tasks = client.get("/tasks", headers=HOST).data.decode()
-    assert "list-new-private" not in tasks and "data-private-folder" not in tasks
-    assert "private" not in client.post("/api/tasks", json={"title": "x"}, headers=HOST).get_json()
-    assert "data-inbox-private" not in tasks        # the Inbox is the wiki's: the tasks in no list
-    # private is no field of a write, and no list is private.
-    resp = client.post("/api/tasks", json={"title": "y", "private": True}, headers=HOST)
-    assert resp.status_code == 400 and "list" in resp.get_json()["error"]
-    made = client.post("/tasks/new-list", data={"name": "mine", "private": "1"}, headers=HOST)
-    assert "newlist_name=" in made.headers["Location"] and not (wiki_dir / layout.lists_file()).exists()
 
 
 def test_a_task_moves_between_her_files_and_the_shared_ones(alice, wiki):
@@ -1520,14 +1502,3 @@ def test_deleting_a_private_list_keeps_its_tasks_private(alice, wiki):
     sign_in(alice, "bob")
     assert SECRET not in alice.get("/api/tasks", headers=HOST).get_data(as_text=True)
     assert SECRET not in alice.get("/tasks?list=inbox", headers=HOST).get_data(as_text=True)
-
-
-def test_no_private_inbox_without_users(client, wiki_dir):
-    body = client.get("/page/index", headers=HOST).get_data(as_text=True)
-    assert "data-tasks-list=" not in body
-    page = client.get("/tasks?list=inbox", headers=HOST).get_data(as_text=True)
-    assert "data-inbox-private" not in page and "data-default-list" not in page
-    assert "<h1>Inbox</h1>" in page and "New tasks land here, in no list." in page and "only you" not in page
-    made = client.post("/api/tasks", json={"title": "Loose"}, headers=HOST).get_json()
-    assert "private" not in made and "list" not in made
-    assert "Loose" in (wiki_dir / layout.tasks_file()).read_text() and not (wiki_dir / "spaces").exists()

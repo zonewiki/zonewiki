@@ -156,16 +156,6 @@ class TestDiscovery:
         assert meta["resource"] == "https://wiki.example.org/mcp"
         assert meta["authorization_servers"] == ["https://wiki.example.org"]
 
-    def test_without_a_login_there_is_none(self, client):
-        resp = client.post("/mcp", headers=HOST, json={})
-        assert resp.status_code == 403 and "MCP is off" in resp.get_json()["error"]
-        for path in ("/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource",
-                     "/.well-known/oauth-authorization-server", "/oauth/authorize"):
-            assert client.get(path, headers=HOST).status_code == 404
-        assert client.post("/oauth/register", headers=HOST, json={"redirect_uris": [CALLBACK]}).status_code == 404
-        assert token(client, grant_type="refresh_token").status_code == 404
-        assert "Sign in from the assistant" not in client.get("/assistant", headers=HOST).data.decode()
-
     def test_the_settings_turn_it_off(self, client, monkeypatch):
         monkeypatch.setattr(settings, "USERS", {"bob": USERS["bob"]})
         monkeypatch.setattr(settings, "CONFIG_FILE", "mcp-oauth = no\n")

@@ -21,7 +21,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, fresh_wiki
+from tests.conftest import HOST
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "vera")}
 
@@ -260,17 +260,13 @@ def test_a_name_a_group_went_by_is_free(client, wiki, monkeypatch):
     assert client.get("/page/spaces/books/q1", headers=HOST).status_code == 404
 
 
-def test_a_viewer_makes_no_group_and_a_wiki_without_users_has_none(client, wiki, monkeypatch, tmp_path_factory):
+def test_a_viewer_makes_no_group(client, wiki):
     sign_in(client, "vera")
     before = config(wiki)
     assert make(client, "mine").status_code == 403
     body = page(client)
     assert "You are in no group." in body and 'action="/groups"' not in body
     assert config(wiki) == before
-    fresh_wiki(monkeypatch, tmp_path_factory.mktemp("unnamed"))   # a wiki without users: one never named
-    monkeypatch.setattr(settings, "USERS", {})
-    for method, path in (("GET", "/groups"), ("POST", "/groups"), ("POST", "/groups/dev/people"), ("POST", "/groups/dev/rename")):
-        assert client.open(path, method=method, data={"name": "x"}, headers=HOST).status_code == 404
 
 
 def test_its_owners_say_who_is_in_it(client, wiki):

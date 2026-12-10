@@ -138,12 +138,6 @@ def test_without_an_admin_a_writer_manages_only_what_they_made(client, git_wiki_
     assert client.post("/tasks/rename-list", data={"list": "ops", "new_name": "bobs"}, headers=HOST).headers["Location"] == "/tasks?list=bobs"
 
 
-def test_without_users_a_list_has_no_owners(client, git_wiki_dir):
-    assert client.post("/tasks/new-list", data={"name": "shop"}, headers=HOST).status_code == 302
-    assert entry(git_wiki_dir, "shop") == {"name": "shop"}
-    assert 'id="list-rename-btn"' in page(client, "shop")
-
-
 # ── A made space's lists: its owners' ────────────────────────────────────────
 #
 # garden: bob owns it, erin owns it through the group crew, carol and dave
@@ -422,12 +416,6 @@ def test_an_embed_filtered_by_person_starts_a_new_task_in_the_inbox(client, gard
     got = [ref for ref, _ in embeds_new_lists(client, layout.space("garden", "beds"))]
     want = ["garden/general"] * len(general) + [""] * len(inbox)
     assert dict(zip(general + inbox, got)) == dict(zip(general + inbox, want))
-
-
-def test_without_users_an_embed_starts_a_new_task_in_the_inbox(client, git_wiki_dir):
-    write_page(git_wiki_dir, "notes", "# Notes\n\n[[tasks:]]\n")
-    [(ref, _)] = embeds_new_lists(client, "notes")
-    assert ref == ""
 
 
 def tool_as(client, who, tool, **args):

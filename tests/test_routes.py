@@ -1896,11 +1896,6 @@ class TestAuth:
                                 data={"username": "ann", "password": "testpassword"}, headers=HOST)
         assert resp.headers["Location"] == "/"
 
-    def test_login_without_password_configured_redirects_home(self, client):
-        resp = client.get("/login", headers=HOST)
-        assert resp.status_code == 302
-        assert resp.headers["Location"] == "/"
-
     def test_public_assets_served_without_auth(self, auth_client):
         resp = auth_client.get("/public/style.css", headers=HOST)
         assert resp.status_code == 200

@@ -928,16 +928,6 @@ def test_a_search_result_says_who_changed_its_page_last(client, wiki_dir, connec
     assert re.fullmatch(EDITED, metas(client, "wombat")["garden"])
 
 
-def test_without_users_only_whether_an_assistant_did(client, wiki_dir):
-    save(client, "garden", "# Garden\n\nwombat\n")
-    tool(client, "write_page", slug="shed", content="# Shed\n\nwombat\n")
-    by_hand(wiki_dir, "notes", "# Notes\n\nwombat\n", "carol")
-    meta = metas(client, "wombat")
-    assert re.fullmatch(EDITED, meta["garden"]) and re.fullmatch(EDITED, meta["notes"]), meta
-    assert re.fullmatch(EDITED + " by an assistant", meta["shed"]), meta
-    assert "by an assistant" in tool(client, "search_wiki", query="wombat")
-
-
 def test_sharing_mode_says_who_as_changes_does(client, wiki_dir, monkeypatch):
     """Sharing mode leaves out the pages not for sharing, and names who
     changed the others, as Changes and a page's history do."""

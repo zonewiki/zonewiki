@@ -204,15 +204,6 @@ def test_is_open_and_is_done_go_by_a_tasks_status(client, wiki):
     assert TASKS["private"] in text and TASKS["shared"] not in text
 
 
-def test_without_users_everything_is_everyones(client, wiki_dir):
-    write_page(wiki_dir, "birds", f"# Birds\n\nA {WORD}.\n")
-    write_page(wiki_dir, f"2026-10-27_09-00-00_{WORD}", f"# Note\n\nA {WORD}.\n")
-    assert found(search(client, f"{WORD} in:main")) == {"birds", f"2026-10-27_09-00-00_{WORD}"}
-    assert found(search(client, f"{WORD} in:everyone")) == set()
-    assert found(search(client, f"{WORD} in:private")) == set()
-    assert found(search(client, f"{WORD} is:note")) == {f"2026-10-27_09-00-00_{WORD}"}
-
-
 def test_the_page_list_says_which_pages_are_notes(client, wiki):
     entries = {p["slug"]: p for p in client.get("/api/pages-list", headers=HOST).get_json()}
     assert entries[PAGES["note"]]["note"] and entries[PAGES["private-note"]]["note"]
@@ -231,9 +222,3 @@ def test_the_where_menu_lists_ones_own_groups(client, wiki):
     html = client.get("/page/index", headers=HOST).get_data(as_text=True)
     menu = re.search(r'<select id="modal-where".*?</select>', html, re.S).group(0)
     assert re.findall(r'<option value="([^"]*)"', menu) == ["", "main", "private"]
-
-
-def test_no_where_menu_without_users(client, wiki_dir):
-    html = client.get("/page/index", headers=HOST).get_data(as_text=True)
-    assert 'id="modal-where"' not in html
-    assert 'data-kind="page"' in html and 'data-kind="task"' in html
