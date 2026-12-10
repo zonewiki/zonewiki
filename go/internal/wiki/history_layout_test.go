@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -13,6 +15,57 @@ import (
 // What lies in private/ and groups/ from before spaces/, which with users
 // is no one's on disk (docs/spec/users.md): someone else's change leaves it
 // alone. What the history holds there is read as any main-space path.
+
+// HistoryPlaceOf differs from PlaceOf only in how it reads spaces/, so the
+// doors that read the past ask the rule of the doors to what is on disk
+// everywhere else; without users it is everyone's, as PlaceOf.
+func TestTheHistorysPlaceIsTheLiveOne(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	for _, rel := range []string{"index", "notes/x.md", "spaces/~/alice/x", "spaces/~/bob/x", "spaces/dev/x", "spaces/x_y/z", "spaces/~/ghost/x",
+		"spaces", "Spaces/~/Alice/x", "_tasks/tasks.json", "_tasks/files/abc/_assets/a.png", ".zone/config", "privately/alice/x", "groupsx/dev/x"} {
+		if wk.HistoryPlaceOf(rel) != wk.PlaceOf(rel) {
+			t.Errorf("%s: the history's place isn't PlaceOf's", rel)
+		}
+		for _, name := range []string{"alice", "bob", store.Visitor} {
+			if wk.CanSeeInHistory(access.AsUser(name), rel) != wk.CanSeePath(access.AsUser(name), rel) {
+				t.Errorf("%s, %s: the history's rule isn't CanSeePath's", name, rel)
+			}
+		}
+	}
+	plain := wikitest.New(t, nil)
+	for _, rel := range []string{"private/alice/x", "groups/dev/x", "private"} {
+		if !plain.HistoryPlaceOf(rel).Shared() || !plain.CanSeeInHistory(access.Asker{}, rel+".md") {
+			t.Errorf("without users %s isn't everyone's", rel)
+		}
+	}
+}
+
+// A version under private/<user>/ or groups/<group>/, where a user's and a
+// space's pages were kept before spaces/, is no longer that user's or that
+// space's past: it is read as the same path is on disk (PlaceOf), in any
+// case, so alice reads neither her old private pages' past nor dev's.
+func TestThePastInTheOldFoldersIsNoUsersNorSpaces(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	for rel, was := range map[string]wiki.Place{
+		"private/alice/x.md": {Kind: place.OfUser, Name: "alice"}, "Private/Alice/x.md": {Kind: place.OfUser, Name: "alice"},
+		"private/bob/../alice/x.md": {Kind: place.OfUser, Name: "alice"},
+		"groups/dev/x.md":           {Kind: place.OfSpace, Name: "dev"}, "Groups/DEV/x.md": {Kind: place.OfSpace, Name: "dev"},
+		"groups/dev/_tasks/files/abc/a.png": {Kind: place.OfSpace, Name: "dev"},
+	} {
+		if got := wk.HistoryPlaceOf(rel); got == was || got != wk.PlaceOf(rel) {
+			t.Errorf("HistoryPlaceOf(%q) = %+v, want PlaceOf's %+v, not the old place's", rel, got, wk.PlaceOf(rel))
+		}
+		for _, name := range []string{"alice", "bob", store.Visitor} {
+			if wk.CanSeeInHistory(access.AsUser(name), rel) != wk.CanSeePath(access.AsUser(name), rel) {
+				t.Errorf("%s, %s: the history's rule isn't CanSeePath's", name, rel)
+			}
+		}
+	}
+}
 
 // What someone else's change rewrites on every page (links re-pointed for
 // a rename, a folder's move, a note appended or a group renamed; a tag or

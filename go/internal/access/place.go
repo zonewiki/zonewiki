@@ -587,7 +587,7 @@ func hiddenAs(name string) string {
 	switch low := strings.ToLower(foldTop(name)); {
 	case taskFile(name):
 		return "a task's file"
-	case place.InSpaceFolder(low):
+	case place.InSpaceFolder(low), strings.HasPrefix(low, place.ClosedGroups+"/"):
 		return "a group's page"
 	}
 	return "a private page"

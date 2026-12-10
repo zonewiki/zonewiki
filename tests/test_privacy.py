@@ -387,6 +387,10 @@ def test_the_folders_before_spaces_are_no_ones(client, wiki):
             assert LEFT_WORD not in body and "/left" not in body, (who, path)
         changes = client.get("/changes", headers=HOST).get_data(as_text=True)
         assert LEFT_WORD not in changes and "groups/dev/left" not in changes, who
+        # The past is read as the path on disk: what the history holds in
+        # private/alice/ is no longer alice's, so no one, alice neither, is
+        # shown it among the changes.
+        assert "private/alice/left" not in changes, who
         token = USERS[who][1]
         for tool, args in (("read_page", {"slug": "private/alice/left"}), ("read_page", {"slug": "groups"}),
                            ("search_wiki", {"query": QUERY}), ("grep_wiki", {"pattern": QUERY}), ("list_pages", {})):

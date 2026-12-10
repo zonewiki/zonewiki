@@ -1756,7 +1756,7 @@ An admin also sees **Other spaces**: every space there is but the ended ones, wi
 #### A space's name
 
 A name is lowercase letters, digits and hyphens, starts with a letter or digit, at most 40, and not `private`, `main`, `everyone` or `admins`.
-**It is taken for good** (`SpaceNameTaken`) when a space has it or had it (its file, also one that can't be read or one that is ended), a folder lies under it in `spaces/` or the earlier `groups/`, in any case, git's history holds anything under either (in any ASCII case; a log git can't give counts as one that does, but in a repository with no commit yet), a connection's limit or an open authorization code names it, or a user's watch file names a page in it or follows a list of it: what the history and a watch hold there is read by who is in the space of that name, so a new space on such a name would show a stranger's past.
+**It is taken for good** (`SpaceNameTaken`) when a space has it or had it (its file, also one that can't be read or one that is ended), a folder lies under it in `spaces/`, in any case, git's history holds anything under it (in any ASCII case; a log git can't give counts as one that does, but in a repository with no commit yet), a connection's limit or an open authorization code names it, or a user's watch file names a page in it or follows a list of it: what the history and a watch hold there is read by who is in the space of that name, so a new space on such a name would show a stranger's past. A folder of the name in `groups/`, or its history, takes nothing: what git holds there is read as the same path on disk, never as the space's.
 A user's name and a group's are free.
 "Taken" is all that is said, and the tries are throttled as a guesser's of passwords are (`spaceNameThrottle`: five taken names free a client and user, then a minute's wait, doubling).
 
@@ -1812,7 +1812,7 @@ There is no command for it on the host.
 | Command on the host | Does |
 |---------------------|------|
 | `zonewiki space list` | every space, the main one first, with its member list and its people; `--member bob`: the spaces whose list takes bob in |
-| `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, one of them owning; the name as on Spaces. With `--existing-folder` it makes it on `spaces/NAME/`, a folder there without a space's file (listed on an admin's Spaces), whose pages and history become the members' (`FolderFreeToTake`: refused where anything else takes the name, a space's file, an ended one's too, `groups/NAME/` or its history, a connection's limit or a watch); without it such a folder takes the name, and the refusal names the flag |
+| `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, one of them owning; the name as on Spaces. With `--existing-folder` it makes it on `spaces/NAME/`, a folder there without a space's file (listed on an admin's Spaces), whose pages and history become the members' (`FolderFreeToTake`: refused where anything else takes the name, a space's file, an ended one's too, a connection's limit or a watch); without it such a folder takes the name, and the refusal names the flag |
 | `zonewiki space members NAME +bob:reads -anna` | adds or changes entries, takes some out (`main`: the main space); the list keeps an owner |
 | `zonewiki space title NAME TEXT` | changes its title |
 

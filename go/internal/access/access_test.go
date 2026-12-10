@@ -323,6 +323,13 @@ func TestHideNames(t *testing.T) {
 			}
 		}
 	}
+	// One a reader outside the main space may not see (the commit's own
+	// files) is still named as what it was: a group's page in groups/.
+	for _, rel := range []string{"groups/dev/plan.md", "Groups/Dev/plan.md"} {
+		if got := hiddenAs(rel); got != "a group's page" {
+			t.Errorf("%s is said as %q", rel, got)
+		}
+	}
 	// alice sees her own names.
 	if msg := "Upload spaces/~/alice/_assets/Arztbrief März.pdf"; ac.HideNames(AsUser("alice"), msg, nil) != msg {
 		t.Error("alice's own upload")

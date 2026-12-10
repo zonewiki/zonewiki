@@ -252,6 +252,39 @@ func committedAndGone(t *testing.T, wk *Wiki, rel string) {
 	}
 }
 
+// A space's name is no longer taken by what the history holds under
+// groups/, so nothing but the history's rule keeps a new space from reading
+// a stranger's past there: what git holds in groups/attic/ is not the new
+// space attic's, nor is private/frank/ frank's; each is read as the same
+// path on disk (PlaceOf), so frank reads them only as anyone would.
+func TestANewSpaceOnAnOldNameReadsNoStrangersPast(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := opsWiki(t)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	committedAndGone(t, wk, "groups/attic/diary.md")
+	committedAndGone(t, wk, "private/frank/diary.md")
+	if _, err := wk.MakeSpaceOp(access.AsUser("frank"), "attic", "", nil); err != nil {
+		t.Fatalf("frank can't make attic: %v", err)
+	}
+	frank := access.AsUser("frank")
+	for rel, stranger := range map[string]Place{
+		"groups/attic/diary.md": access.SpacePlace("attic"), "private/frank/diary.md": {Kind: place.OfUser, Name: "frank"},
+	} {
+		if got := wk.HistoryPlaceOf(rel); got == stranger || got != wk.PlaceOf(rel) {
+			t.Errorf("%s: the history's place is %+v, want PlaceOf's %+v", rel, got, wk.PlaceOf(rel))
+		}
+		if wk.CanSeeInHistory(frank, rel) != wk.CanSeePath(frank, rel) {
+			t.Errorf("%s: frank reads its past otherwise than its path", rel)
+		}
+	}
+}
+
 func TestOwnersAndAdminsChangeASpacesListAndTitle(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
