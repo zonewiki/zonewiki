@@ -12,6 +12,7 @@ from conftest import TABLET, box_of, list_page, make_list, more_menu, open_tab, 
 from tests import layout
 from tests import said as say
 from tests import settings
+from tests.conftest import own_tasks_file
 
 
 def tomorrow() -> str:
@@ -235,7 +236,7 @@ def test_list_switcher_goes_between_the_lists_and_keeps_its_counts(page, wiki):
     page.request.post("/api/tasks", data={"title": "Milk", "list": "shop", "start_date": date.today().isoformat()})
     page.goto("/tasks?list=shop")
     places = page.locator(".tasks-places .tasks-place")
-    expect(places.locator(".tasks-place-label")).to_have_text(["My tasks", "Inbox", "task", "shop", "More"])
+    expect(places.locator(".tasks-place-label")).to_have_text(["My tasks", "Updates", "Inbox", "task", "shop", "More"])
     shop = places.and_(page.locator("[data-place='list:shop']"))
     expect(shop).to_have_attribute("aria-current", "page")
     expect(shop.locator(".module-focus")).to_be_hidden()      # a pill has one number: what is due
@@ -307,22 +308,29 @@ def test_a_cards_list_is_a_link_to_the_list(page, wiki):
 
 
 def test_tasks_link_shows_my_tasks(page, wiki):
-    # The Tasks link opens My tasks, one task app of every task but those of
-    # a list left out of it, and counts what it shows; a pin decides nothing
+    # The Tasks link opens My tasks, one task app of the signed-in user's
+    # tasks (their Inbox, their own lists but one left out, the shared tasks
+    # assigned to them), and counts what it shows; a pin decides nothing
     # about it, the switcher marks the pinned lists with one. A new task
     # there goes to the Inbox, and the dialog says so.
+    me = settings.TEST_USER
     list_page(page, wiki, "tasks", "# My tasks\n\n[[tasks: list=task view=today pin=default]]\n")
     list_page(page, wiki, "shop", "# Shop\n\n[[tasks: list=shop view=today pin=1]]\n")
     wiki.write("garden", "# Garden\n")
     today = date.today().isoformat()
-    page.request.post("/api/tasks", data={"title": "Milk", "list": "shop", "due_date": today})
-    page.request.post("/api/tasks", data={"title": "Report", "list": "task", "due_date": today})
-    page.request.post("/api/tasks", data={"title": "Loose", "due_date": today})      # in the Inbox: among them
+
+    def post(**task):
+        resp = page.request.post("/api/tasks", data={"due_date": today, **task})
+        assert resp.ok, resp.text()
+    post(title="Milk", list="shop", assignee=me)
+    post(title="Bread", list="shop")                       # a shared task of no one's: not among them
+    post(title="Report", list="task", assignee=me)
+    post(title="Loose")                                    # in the Inbox: among them
     make_list(page, "cellar")
-    page.request.post("/api/tasks", data={"title": "Shelves", "list": "cellar", "due_date": today})   # a list not pinned: among them
-    make_list(page, "attic", pin=True)
-    assert page.request.post("/api/tasks/settings", data={"list": "attic", "set": {"home": "off"}}).ok
-    page.request.post("/api/tasks", data={"title": "Boxes", "list": "attic", "due_date": today})   # a list left out, though pinned: not among them
+    post(title="Shelves", list="cellar", assignee=me)      # a list not pinned: among them
+    make_list(page, "attic", private=True, pin=True)
+    assert page.request.post("/api/tasks/settings", data={"list": "private/attic", "set": {"home": "off"}}).ok
+    post(title="Boxes", list="private/attic")              # a list left out, though pinned: not among them
     page.goto("/page/garden")
     tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(tasks.locator(".module-due")).to_have_text("4")
@@ -331,8 +339,8 @@ def test_tasks_link_shows_my_tasks(page, wiki):
     expect(tasks).to_have_attribute("aria-current", "page")
     expect(page.locator("h1")).to_have_text("My tasks")
     line = page.locator(".tasks-mine-line")
-    expect(line).to_have_text("Every open task, but the lists left out of it (attic).")
-    expect(line.locator("a")).to_have_attribute("href", "/tasks?list=attic")
+    expect(line).to_have_text("Your own tasks and what is assigned to you, but the lists left out of it (Private / attic).")
+    expect(line.locator("a")).to_have_attribute("href", "/tasks?list=private/attic")
     expect(page.locator(".tasks-pinned-lists")).to_have_count(0)
     expect(page.locator(".tasks-app")).to_have_count(1)
     expect(card(page, "Report")).to_be_visible()
@@ -340,37 +348,38 @@ def test_tasks_link_shows_my_tasks(page, wiki):
     expect(card(page, "Loose")).to_be_visible()
     expect(card(page, "Shelves")).to_be_visible()
     expect(card(page, "Boxes")).to_have_count(0)
+    expect(card(page, "Bread")).to_have_count(0)
     # Each card says which list it is in; one in the Inbox says nothing.
     expect(card(page, "Milk").locator(".task-tag-list")).to_have_text("shop")
     expect(card(page, "Loose").locator(".task-tag-list")).to_have_count(0)
-    expect(page.locator(".tasks-place-pinned .tasks-place-label")).to_have_text(["task", "shop", "attic"])
+    expect(page.locator(".tasks-place-pinned .tasks-place-label")).to_have_text(["task", "shop", "Private / attic"])
     expect(page.locator(".tasks-place-first")).to_have_count(0)        # no pill is where new tasks go
     expect(page.locator(".tasks-place[aria-current]")).to_have_attribute("data-place", "mine")
     # Filed into the list that is left out, a task leaves, and the notice says where it went.
     card(page, "Loose").dblclick()
     edit = page.locator(".task-edit-modal[open]")
-    edit.locator("select[id^=task-edit-list]").select_option("attic")
+    edit.locator("select[id^=task-edit-list]").select_option("private/attic")
     edit.get_by_role("button", name="Save").click()
     expect(card(page, "Loose")).to_have_count(0)
-    expect(page.get_by_text("Saved to list “attic”.")).to_be_visible()
+    expect(page.get_by_text("Saved to list “Private / attic”.")).to_be_visible()
     expect(tasks.locator(".module-due")).to_have_text("3")
     page.locator("#task-add-btn").click()
     modal = page.locator(".task-edit-modal[open]")
     target = modal.locator(".task-edit-target")
     lists = modal.locator("select[id^=task-edit-list]")
     expect(lists).to_have_value("")
-    expect(target).to_have_text("Adds to the Inbox.")
+    expect(target).to_have_text("Adds to your Inbox: only you see it.")
     expect(target).not_to_have_class(re.compile("task-edit-target-warn"))
     # The target follows the List field; a #word in the title is a tag,
     # even one that names a list.
     lists.select_option("task")
-    expect(target).to_have_text("Adds to the list task.")
+    expect(target).to_have_text("Adds to the list task: the main space sees it.")
     lists.select_option("shop")
-    expect(target).to_have_text("Adds to the list shop.")
+    expect(target).to_have_text("Adds to the list shop: the main space sees it.")
     lists.select_option("")
-    expect(target).to_have_text("Adds to the Inbox.")
+    expect(target).to_have_text("Adds to your Inbox: only you see it.")
     modal.locator("[id^=task-edit-title]").fill("Eggs #shop #weekly")
-    expect(target).to_have_text("Adds to the Inbox.")
+    expect(target).to_have_text("Adds to your Inbox: only you see it.")
     expect(lists).to_have_value("")
     expect(modal.locator("[id^=task-edit-quick]")).to_have_text("#shop · #weekly")
     modal.locator("[id^=task-edit-title]").press("Enter")
@@ -948,17 +957,6 @@ def test_a_link_names_the_tab_and_how_open_shows_its_tasks(page, wiki):
         expect(active).to_have_text(["Today"])
 
 
-def test_today_of_one_person_without_lists_has_no_grouping_to_choose(page, wiki):
-    """Today offers one list where there is nobody to group by and no list;
-    the control shows on the Open tab, which has List and Plan."""
-    page.request.post("/api/tasks", data={"title": "One", "start_date": date.today().isoformat()})
-    page.goto("/tasks?view=today")
-    expect(card(page, "One")).to_be_visible()
-    expect(page.locator(".tasks-cut")).to_be_hidden()
-    page.locator('#tasks-tabs [data-view="open"]').click()
-    expect(page.locator(".tasks-cut button:visible")).to_have_text(["Flat", "Plan"])
-
-
 def test_save_writes_only_what_was_changed_in_the_dialog(page, wiki):
     """Two people on one task: Save sends the fields changed in this dialog,
     so what someone else changed meanwhile stays; a text both changed is
@@ -1073,7 +1071,7 @@ def test_the_list_field_moves_a_task_to_another_list(page, wiki):
     modal = open_edit(page, "Prune")
     lists = modal.locator("#task-edit-list")
     expect(lists).to_have_value("chores")
-    expect(lists.locator("option")).to_have_text(["Inbox", "chores", "garden", "New list…"])
+    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "chores", "garden", "New list…"])
     expect(modal.locator(".tag-chip")).to_have_text(["#weekly×"])      # the list is no tag
     lists.select_option("garden")
     modal.get_by_role("button", name="Save").click()
@@ -1095,7 +1093,7 @@ def test_the_list_field_makes_a_new_list(page, wiki):
     name = dlg.locator("#task-new-list-name")
     expect(name).to_be_focused()
     expect(lists).to_have_value("")                                   # New list… is no choice: the field is as it was
-    expect(dlg.locator("#task-new-list-for")).to_have_count(0)        # no users: no For, a list is the main space's
+    expect(dlg.locator("#task-new-list-for")).to_have_value("private")   # Rake is tester's alone: its new list starts so
     # Escape leaves only this dialog; the edit modal stays.
     page.keyboard.press("Escape")
     expect(dlg).to_have_count(0)
@@ -1104,6 +1102,7 @@ def test_the_list_field_makes_a_new_list(page, wiki):
     # A name there is: said in the dialog. Then the list is made and the field names it.
     lists.select_option(label="New list…")
     name.fill("chores")
+    dlg.locator("#task-new-list-for").select_option("")               # the main space's, where chores is
     name.press("Enter")
     expect(dlg.locator(".rename-error")).to_have_text("There is a list #chores already")
     expect(modal).to_be_visible()
@@ -1111,9 +1110,10 @@ def test_the_list_field_makes_a_new_list(page, wiki):
     name.press("Enter")
     expect(dlg).to_have_count(0)
     expect(lists).to_have_value("garden")
-    expect(lists.locator("option")).to_have_text(["Inbox", "chores", "garden", "New list…"])
+    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "chores", "garden", "New list…"])
     assert "list" not in task_by_title(page, "Rake")                  # the task moves with Save
     modal.get_by_role("button", name="Save").click()
+    say_yes(page)                                                     # out of tester's Inbox: asked
     wait_for_field(page, "Rake", "list", "garden")
     expect(card(page, "Rake").locator(".task-tag-list")).to_have_text("garden")
     # A new task: the line under its title follows the list just made.
@@ -1121,8 +1121,9 @@ def test_the_list_field_makes_a_new_list(page, wiki):
     page.locator("#task-add-btn").click()
     lists.select_option(label="New list…")
     name.fill("yard")
+    dlg.locator("#task-new-list-for").select_option("")
     dlg.get_by_role("button", name="Create").click()
-    expect(page.locator("#task-edit-target")).to_have_text("Adds to the list yard.")
+    expect(page.locator("#task-edit-target")).to_have_text("Adds to the list yard: the main space sees it.")
 
 
 def test_a_new_list_from_the_list_field_is_as_private_as_the_task(page, wiki, monkeypatch):
@@ -1174,6 +1175,7 @@ def test_a_tag_named_as_a_list_is_a_tag(page, wiki):
     modal = open_edit(page, "Prune")
     modal.locator("#task-edit-list").select_option("garden")
     modal.get_by_role("button", name="Save").click()
+    say_yes(page)                                     # Prune goes from tester's Inbox to the main space: asked
     wait_for_field(page, "Prune", "list", "garden")
     expect(card(page, "Prune").locator(".task-tag-list")).to_have_text("garden")
     expect(card(page, "Prune").locator(".task-tag")).to_have_text(["garden", "#garden"])   # its list first, then its tags
@@ -1388,18 +1390,16 @@ def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
     mine = page.locator('.tasks-place[data-place="mine"]')
     expect(mine.locator(".module-due")).to_have_text("1")
     inbox = page.locator('.tasks-place[data-place="inbox"]')
-    expect(page.locator(".tasks-place .tasks-place-label")).to_have_text(["My tasks", "Inbox", "groceries", "More"])
+    expect(page.locator(".tasks-place .tasks-place-label")).to_have_text(["My tasks", "Updates", "Inbox", "groceries", "More"])
     expect(inbox.locator(".module-due")).to_have_text("1")
-    expect(inbox.locator(".tasks-place-lock")).to_have_count(0)        # no users: it is no one's alone
     expect(inbox).to_have_class(re.compile(r"\btasks-place-view\b"))
-    expect(inbox).to_have_attribute("title", "Inbox: new tasks land here")
+    expect(inbox).to_have_attribute("title", "Inbox: new tasks land here (only you see it)")
     inbox.click()
     page.wait_for_url(re.compile(r"/tasks\?list=inbox$"))
-    expect(page.locator("h1")).to_have_text("Inbox")
-    expect(page.locator("h1 .lock")).to_have_count(0)
+    expect(page.locator("h1")).to_have_text("Inbox 🔒")                # tester's alone
     expect(inbox).to_have_attribute("aria-current", "page")
     expect(more.locator("summary .tasks-place-label")).to_have_text("More")
-    expect(page.locator(".tasks-inbox-line")).to_have_text("New tasks land here, in no list. Move one to a list to file it.")
+    expect(page.locator(".tasks-inbox-line")).to_have_text("New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it.")
     open_tab(page, "open")
     expect(card(page, "Loose end")).to_be_visible()
     expect(card(page, "Oat milk")).to_have_count(0)
@@ -1409,7 +1409,7 @@ def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
     # A new task here goes into the Inbox.
     page.locator("#task-add-btn").click()
     modal = page.locator(".task-edit-modal[open]")
-    expect(modal.locator(".task-edit-target")).to_have_text("Adds to the Inbox.")
+    expect(modal.locator(".task-edit-target")).to_have_text("Adds to your Inbox: only you see it.")
     modal.locator("[id^=task-edit-title]").fill("Another loose end")
     modal.locator("[id^=task-edit-title]").press("Enter")
     expect(card(page, "Another loose end")).to_be_visible()
@@ -1418,6 +1418,7 @@ def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
     card(page, "Another loose end").dblclick()
     modal.locator("select[id^=task-edit-list]").select_option("groceries")
     modal.get_by_role("button", name="Save").click()
+    say_yes(page)                                                       # into the main space: asked
     expect(card(page, "Another loose end")).to_have_count(0)
     expect(page.get_by_text("Saved to list “groceries”.")).to_be_visible()
     wait_for_field(page, "Another loose end", "list", "groceries")
@@ -1427,7 +1428,7 @@ def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
     expect(mine.locator(".module-due")).to_be_hidden()
     # ?list=none, its name until the Inbox, is the same view; the name is no list's.
     page.goto("/tasks?list=none")
-    expect(page.locator("h1")).to_have_text("Inbox")
+    expect(page.locator("h1")).to_have_text("Inbox 🔒")
     expect(page.locator('.tasks-place[data-place="inbox"]')).to_have_attribute("aria-current", "page")
     for name in ("inbox", "Inbox", "none"):
         resp = page.request.post("/api/tasks/lists", data={"name": name})
@@ -1648,6 +1649,18 @@ def open_list_settings(page):
     page.get_by_role("menuitem", name="List settings…").click()
 
 
+def put_task_confirmed(page, title: str, fields: dict):
+    """PUT the task's fields; where that moves it to another space (from
+    the signed-in user's Inbox into a shared list), which asks first (409
+    with its confirm), again with the yes, as the browser does once told
+    yes (tests/conftest.py's put_yes, through the page's session)."""
+    url = f"/api/tasks/{task_by_title(page, title)['id']}"
+    resp = page.request.put(url, data=fields)
+    if resp.status == 409:
+        resp = page.request.put(url, data={**fields, "confirm": resp.json()["confirm"]})
+    assert resp.ok, resp.text()
+
+
 def seed_four(page):
     # Open shows them newest first: Saw, Glue, Nuts, Bolts.
     for title in ("Bolts", "Nuts", "Glue", "Saw"):
@@ -1715,7 +1728,7 @@ def test_selection_bar_moves_tasks_to_a_list(page, wiki):
     for name in ("shop", "work"):
         make_list(page, name)
     for title, fields in (("Saw", {"list": "Shop", "tags": ["tools"]}), ("Glue", {"list": "work"})):
-        page.request.put(f"/api/tasks/{task_by_title(page, title)['id']}", data=fields)
+        put_task_confirmed(page, title, fields)      # shared now, and so tester's
     page.reload()
     card(page, "Saw").locator(".task-title").click()
     for title in ("Glue", "Nuts"):          # by name: tasks made in one second have no order across lists
@@ -1724,8 +1737,14 @@ def test_selection_bar_moves_tasks_to_a_list(page, wiki):
     dlg = page.locator(".bulk-list-modal")
     expect(dlg.locator(".modal-label")).to_have_text("Move 3 tasks to a list")
     rows = dlg.locator(".bulk-list-row")
-    expect(rows).to_have_text(["Inbox1 of 3", "shop1 of 3", "work1 of 3", "+New list…"])
+    # Nuts is tester's alone, Saw and Glue are shared: the Inbox takes no
+    # shared task, and a shared list shares Nuts (assigned to its maker).
+    expect(rows).to_have_text(["🔒 Inboxa shared task stays shared",
+                               "shopshares it with the main space, assigned to you",
+                               "workshares it with the main space, assigned to you", "+New list…"])
+    expect(rows.first).to_be_disabled()
     dlg.get_by_role("button", name="work").click()
+    say_yes(page)                                                     # Nuts goes to another space: asked
     expect(dlg).to_have_count(0)
     toast = page.locator(".task-undo-toast")
     expect(toast).to_contain_text("2 tasks moved to list “work”")      # Glue was there already
@@ -1742,25 +1761,23 @@ def test_selection_bar_moves_tasks_to_a_list(page, wiki):
     page.keyboard.press("Escape")
     # One undo puts every task back in its list.
     toast.locator(".task-undo-btn").click()
+    # Nuts, shared by the move, stays shared: no undo takes it back into the
+    # Inbox ("a shared task stays shared").
     wait_for_field(page, "Saw", "list", "shop")
-    wait_for_field(page, "Nuts", "list", None)
-    assert task_by_title(page, "Glue")["list"] == "work"
-    expect(card(page, "Nuts").locator(".task-tag-list")).to_have_count(0)   # the page has them again: the move counts what it holds
-    # The Inbox: out of every list. The menu of a selected card offers the move too.
+    assert task_by_title(page, "Glue")["list"] == "work" and task_by_title(page, "Nuts")["list"] == "work"
+    expect(card(page, "Saw").locator(".task-tag-list")).to_have_text("shop")   # the page has them again: the move counts what it holds
+    # The menu of a selected card offers the move too; the Inbox takes no
+    # shared task ("a shared task stays shared").
     card(page, "Glue").locator(".task-title").click(button="right")
     page.locator(".task-menu").get_by_role("menuitem", name="Move to list…").click()
-    expect(dlg.locator(".bulk-list-row", has_text="Inbox")).to_be_enabled()      # no users: the Inbox is no one's alone
-    dlg.get_by_role("button", name="Inbox").click()
-    expect(toast).to_contain_text("2 tasks moved to the Inbox")
-    wait_for_field(page, "Saw", "list", None)
-    wait_for_field(page, "Glue", "list", None)
-    assert task_by_title(page, "Saw")["tags"] == ["tools"]
+    expect(dlg.locator(".bulk-list-row", has_text="Inbox")).to_be_disabled()
     # One task alone: Move to list… is in its card's menu too.
     page.keyboard.press("Escape")
     card(page, "Bolts").locator(".task-title").click(button="right")
     page.locator(".task-menu").get_by_role("menuitem", name="Move to list…").click()
     expect(dlg.locator(".modal-label")).to_have_text("Move 1 task to a list")
     dlg.get_by_role("button", name="shop").click()
+    say_yes(page)
     wait_for_field(page, "Bolts", "list", "shop")
 
 
@@ -1771,13 +1788,13 @@ def test_the_move_dialog_makes_a_new_list(page, wiki):
     card(page, "Glue").locator(".task-title").click(modifiers=["Shift"])
     page.locator("#task-selbar [data-sel='list']").click()
     dlg = page.locator(".bulk-list-modal")
-    expect(dlg.locator(".bulk-list-row")).to_have_text(["✓Inbox", "+New list…"])
+    expect(dlg.locator(".bulk-list-row")).to_have_text(["✓🔒 Inbox", "+New list…"])
     dlg.get_by_role("button", name="New list…").click()
     expect(dlg.locator(".modal-label")).to_have_text("Move 2 tasks to a new list")
     expect(dlg.locator(".bulk-tag-list")).to_be_hidden()
     name = dlg.locator("#bulk-list-name")
     expect(name).to_be_focused()
-    expect(dlg.locator("#bulk-list-for")).to_have_count(0)            # no users: no For, a list is the main space's
+    expect(dlg.locator("#bulk-list-for")).to_have_value("private")    # tester's own tasks: their new list starts so
     # A name that won't do: the dialog stays and says why.
     name.fill("a,b")
     name.press("Enter")
@@ -1789,7 +1806,9 @@ def test_the_move_dialog_makes_a_new_list(page, wiki):
     dlg.get_by_role("button", name="New list…").click()
     expect(dlg.locator(".rename-error")).to_be_hidden()
     name.fill("Shop")
+    dlg.locator("#bulk-list-for").select_option("")                   # the main space's
     name.press("Enter")
+    say_yes(page, 2)                                                  # out of tester's Inbox: each asked
     expect(dlg).to_have_count(0)
     toast = page.locator(".task-undo-toast")
     expect(toast).to_contain_text("2 tasks moved to the new list “shop”")
@@ -1799,7 +1818,7 @@ def test_the_move_dialog_makes_a_new_list(page, wiki):
     assert selected_titles(page) == ["Saw", "Glue"]
     # The row of lists is there without a reload (the wiki had no list, and so no row):
     # a list made anywhere is pinned, a pill after the Inbox.
-    expect(page.locator(".tasks-places .tasks-place .tasks-place-label")).to_have_text(["My tasks", "Inbox", "shop", "All tasks"])
+    expect(page.locator(".tasks-places .tasks-place .tasks-place-label")).to_have_text(["My tasks", "Updates", "Inbox", "shop", "All tasks"])
     expect(page.locator("a.tasks-place-pinned[data-place='list:shop']")).to_have_count(1)
     expect(page.locator(".lists-more-item[data-place='list:shop']")).to_have_count(0)
     expect(page.locator(".lists-more-item .lists-more-new")).to_have_count(0)
@@ -1808,19 +1827,18 @@ def test_the_move_dialog_makes_a_new_list(page, wiki):
     expect(page.locator(".tasks-places")).to_be_hidden()
     # It is a row now, ticked; a second list of that name is refused.
     page.keyboard.press("m")
-    expect(dlg.locator(".bulk-list-row")).to_have_text(["Inbox", "✓shop", "+New list…"])
+    expect(dlg.locator(".bulk-list-row")).to_have_text(["🔒 Inboxa shared task stays shared", "✓shop", "+New list…"])
     dlg.get_by_role("button", name="New list…").click()
     name.fill("shop")
     name.press("Enter")
     expect(dlg.locator(".rename-error")).to_have_text("There is a list #shop already")
     page.keyboard.press("Escape")
-    # Undo takes the tasks back out; the list stays.
-    toast.locator(".task-undo-btn").click()
-    wait_for_field(page, "Saw", "list", None)
-    wait_for_field(page, "Glue", "list", None)
+    # Shared now, they stay shared: no undo takes them back into the Inbox
+    # (test_selection_bar_moves_tasks_to_a_list). A task of the Inbox has
+    # the list as a choice.
     page.keyboard.press("Escape")
     open_edit(page, "Bolts")
-    expect(page.locator("#task-edit-list option")).to_have_text(["Inbox", "shop", "New list…"])
+    expect(page.locator("#task-edit-list option")).to_have_text(["🔒 Inbox", "shop", "New list…"])
 
 
 def test_a_list_made_in_the_move_dialog_is_a_pill_beside_the_pinned(page, wiki):
@@ -1832,7 +1850,10 @@ def test_a_list_made_in_the_move_dialog_is_a_pill_beside_the_pinned(page, wiki):
     dlg = page.locator(".bulk-list-modal")
     dlg.get_by_role("button", name="New list…").click()
     dlg.locator("#bulk-list-name").fill("home")
+    expect(dlg.locator("#bulk-list-for")).to_have_value("private")   # Bolts is tester's alone: its new list starts so
+    dlg.locator("#bulk-list-for").select_option("")                 # the main space's, to be a pill beside work
     dlg.get_by_role("button", name="Create and move").click()
+    say_yes(page)                                                   # Bolts goes to another space: asked
     wait_for_field(page, "Bolts", "list", "home")
     pills = page.locator("a.tasks-place[data-place^='list:']")
     expect(pills).to_have_count(2)
@@ -1939,7 +1960,7 @@ def test_menu_on_a_selected_card_acts_on_the_selection(page, wiki):
     expect(menu.locator(".task-menu-title")).to_have_text("2 tasks")
     assert selected_titles(page) == ["Saw", "Glue"]       # the right-click kept it
     # A task is never deleted: the menu closes them undone.
-    expect(menu.get_by_role("menuitem")).to_have_text(["Tag…", "Move to list…", "Start today", "Done", "Won't do"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["Tag…", "Move to list…", "Assign…", "Start today", "Done", "Won't do"])
     menu.get_by_role("menuitem", name="Won't do").click()
     toast = page.locator(".task-undo-toast")
     expect(toast).to_contain_text("2 tasks marked won't do")
@@ -2047,7 +2068,7 @@ def test_new_task_in_a_list_embed_goes_into_the_list(page, wiki):
     modal = page.locator("#task-edit-modal")
     # The task starts in the list: the List field says so, and it has no tag for it.
     expect(modal.locator("#task-edit-list")).to_have_value("groceries")
-    expect(modal.locator(".task-edit-target")).to_have_text("Adds to the list groceries.")
+    expect(modal.locator(".task-edit-target")).to_have_text("Adds to the list groceries: the main space sees it.")
     expect(modal.locator(".tag-chip")).to_have_count(0)
     modal.locator("#task-edit-title").fill("Bread")
     modal.get_by_role("button", name="Save").click()
@@ -3474,13 +3495,6 @@ def test_a_comment_can_be_edited_by_its_author(page, wiki, monkeypatch):
     expect(items.filter(has_text="From Bob").locator("[data-comment-action]")).to_have_count(0)   # bob's: his alone to change
 
 
-def test_no_private_checkbox_without_users(page, wiki):
-    page.goto("/tasks")
-    page.locator("#task-add-btn").click()
-    expect(page.locator("#task-edit-title")).to_be_visible()
-    expect(page.locator("#task-edit-private")).to_have_count(0)
-
-
 def test_subtasks_show_their_count_and_ask_before_done(page, wiki):
     # Checklist items in the notes are the task's subtasks: the card says how
     # many are done, and Done with one still open asks.
@@ -4410,7 +4424,7 @@ def test_tab_in_the_task_dialog_goes_from_field_to_field(page, wiki):
     modal = open_edit(page, "Plan trip")
     expect(modal.locator("#task-edit-title")).to_be_focused()
     # The fields the task has, then the line that offers the others.
-    fields = ["task-edit-title", "task-edit-desc", "task-edit-tags", "task-edit-due", "task-edit-start", "task-edit-importance",
+    fields = ["task-edit-title", "task-edit-desc", "task-edit-tags", "task-edit-assignee", "task-edit-due", "task-edit-start", "task-edit-importance",
               "task-edit-more-repeat", "task-edit-more-lead", "task-edit-more-keep", "Save", "task-edit-cancel", "task-edit-wontdo"]
     stops = _tab_stops(page, modal)
     assert stops == fields, stops
@@ -4739,7 +4753,7 @@ def test_new_param_opens_one_modal_on_a_page_with_several_taskss(page, wiki):
     modal = page.locator(".task-edit-modal[open]")
     expect(modal).to_have_count(1)
     expect(modal.locator("select[id^=task-edit-list]")).to_have_value("")
-    expect(modal.locator(".task-edit-target")).to_have_text("Adds to the Inbox.")
+    expect(modal.locator(".task-edit-target")).to_have_text("Adds to your Inbox: only you see it.")
     page.keyboard.press("Escape")
     wiki.write("lists", "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: tag=later]]\n")
     page.goto("/page/lists?new=1")
@@ -5635,7 +5649,7 @@ def test_new_list_from_the_tasks_pages_menu(page, wiki):
     # has nothing to say about it.
     page.wait_for_url(re.compile(r"/tasks\?list=shop$"))
     expect(page.locator(".page-header h1")).to_have_text("List: shop")
-    expect(page.locator(".tasks-place .tasks-place-label")).to_have_text(["My tasks", "Inbox", "shop", "More"])
+    expect(page.locator(".tasks-place .tasks-place-label")).to_have_text(["My tasks", "Updates", "Inbox", "shop", "More"])
     expect(page.locator('.tasks-place[data-place="list:shop"]')).to_have_attribute("aria-current", "page")
     expect(page.locator('.tasks-place-pinned[data-place="list:shop"]')).to_have_count(1)
     expect(page.locator(".tasks-made-first")).to_have_count(0)
@@ -5643,11 +5657,11 @@ def test_new_list_from_the_tasks_pages_menu(page, wiki):
     expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?list=shop")
     page.goto("/tasks?list=shop&view=open&group=none")
     expect(page.locator(".task-item")).to_have_count(0)                # a tag of that name is a tag: the list starts empty
-    assert '{"name": "shop"}' in (wiki.root / "_tasks/lists.json").read_text()
+    assert '{"name": "shop", "owners": ["tester"]}' in (wiki.root / "_tasks/lists.json").read_text()
     assert not (wiki.root / "lists").exists()                          # a list is no page
     # On a list the menu has its actions too; the same name again is refused in the dialog.
     page.locator(".page-header .page-menu-btn").click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "New list…", "Rename…", "Unpin", "Delete…", "Export tasks", "Import tasks…"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
     menu.get_by_role("menuitem", name="New list…").click()
     name.fill("shop")
     page.locator("#list-new-submit").click()
@@ -5695,7 +5709,9 @@ def test_rename_and_delete_list_dialogs(page, wiki):
     page.locator("#list-delete-btn").click()
     delete = page.locator("#list-delete-dialog")
     expect(delete).to_be_visible()
-    expect(delete.locator("#list-delete-to option")).to_have_text(["The Inbox (no list)", "#hardware"])
+    # A shared list's tasks stay shared: #general first, no Inbox (Deleting
+    # a list in docs/spec/tasks.md).
+    expect(delete.locator("#list-delete-to option")).to_have_text(["#general", "#hardware"])
     expect(delete.locator("label", has=page.locator("#list-delete-close"))).to_have_text("Close its open task as won't do")
     expect(delete.locator("#list-delete-close")).not_to_be_checked()
     delete.locator("#list-delete-to").select_option("hardware")
@@ -5735,7 +5751,7 @@ def test_pin_and_move_first_from_a_lists_menu(page, wiki):
     menu.get_by_role("menuitem", name="Pin").click()
     page.wait_for_url("**/tasks?list=work")
     labels = page.locator(".tasks-place .tasks-place-label")
-    expect(labels).to_have_text(["My tasks", "Inbox", "shop", "work", "More"])
+    expect(labels).to_have_text(["My tasks", "Updates", "Inbox", "shop", "work", "More"])
     expect(page.locator(".tasks-place-first")).to_have_count(0)                    # no pill is marked as the first
     expect(page.locator('.tasks-place[data-place="list:shop"]')).to_have_attribute("title", "Pinned list shop")
     for attr in ("data-tasks-list", "data-tasks-tags"):
@@ -5743,11 +5759,11 @@ def test_pin_and_move_first_from_a_lists_menu(page, wiki):
     # The menu has no Move first: the pills are put in order by dragging them
     # (the list switcher), which the route does here.
     page.locator(".page-header .page-menu-btn").click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "New list…", "Rename…", "Unpin", "Delete…", "Export tasks", "Import tasks…"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
     page.keyboard.press("Escape")
     assert page.request.post("/tasks/pin-list", form={"list": "work", "pin": "first"}).ok
     page.goto("/tasks?list=work")
-    expect(labels).to_have_text(["My tasks", "Inbox", "work", "shop", "More"])
+    expect(labels).to_have_text(["My tasks", "Updates", "Inbox", "work", "shop", "More"])
     # A new task still goes to the Inbox.
     page.keyboard.press("c")
     page.keyboard.press("t")
@@ -5756,14 +5772,14 @@ def test_pin_and_move_first_from_a_lists_menu(page, wiki):
     page.locator(".page-header .page-menu-btn").click()
     menu.get_by_role("menuitem", name="Unpin").click()
     page.wait_for_url("**/tasks?list=work")
-    expect(labels).to_have_text(["My tasks", "Inbox", "shop", "work"])   # work is under More, which names it
+    expect(labels).to_have_text(["My tasks", "Updates", "Inbox", "shop", "work"])   # work is under More, which names it
     # The last pin goes as any other.
     page.goto("/tasks?list=shop")
     page.locator(".page-header .page-menu-btn").click()
     menu.get_by_role("menuitem", name="Unpin").click()
     page.wait_for_url("**/tasks?list=shop")
     expect(page.locator(".tasks-place-pinned")).to_have_count(0)
-    expect(labels).to_have_text(["My tasks", "Inbox", "shop"])
+    expect(labels).to_have_text(["My tasks", "Updates", "Inbox", "shop"])
 
 
 def test_dragging_a_pill_reorders_the_pinned_lists(page, wiki):
@@ -5776,26 +5792,26 @@ def test_dragging_a_pill_reorders_the_pinned_lists(page, wiki):
     make_list(page, "quiet")
     page.goto("/tasks")
     labels = page.locator(".tasks-places a.tasks-place .tasks-place-label")
-    expect(labels).to_have_text(["My tasks", "Inbox", "a", "b", "c"])
+    expect(labels).to_have_text(["My tasks", "Updates", "Inbox", "a", "b", "c"])
     pill = lambda name: page.locator(f'.tasks-place[data-place="list:{name}"]')
     expect(pill("c")).to_have_attribute("draggable", "true")
-    for fixed in ("mine", "inbox"):
+    for fixed in ("mine", "updates", "inbox"):
         expect(page.locator(f'.tasks-place[data-place="{fixed}"]')).not_to_have_attribute("draggable", "true")
     loads = []
     page.on("framenavigated", lambda frame: loads.append(frame.url))
     with page.expect_response("**/tasks/pin-order") as saved:
         pill("c").drag_to(pill("a"), target_position={"x": 3, "y": 5})    # onto a's left half: before it
     assert saved.value.ok
-    expect(labels).to_have_text(["My tasks", "Inbox", "c", "a", "b"])
-    assert '"pinned": ["c", "a", "b"]' in (wiki.root / "_tasks/lists.json").read_text()
+    expect(labels).to_have_text(["My tasks", "Updates", "Inbox", "c", "a", "b"])
+    assert '"pinned": ["c", "a", "b"]' in own_tasks_file(wiki.root, "lists.json").read_text()   # tester's pins
     page.wait_for_timeout(300)
     assert loads == []                                                    # the page stayed
     # Onto the Inbox: no place for a list; the pills stay behind it.
     pill("b").drag_to(page.locator('.tasks-place[data-place="inbox"]'), target_position={"x": 3, "y": 5})
     expect(labels.nth(0)).to_have_text("My tasks")
-    expect(labels.nth(1)).to_have_text("Inbox")
+    expect(labels.nth(2)).to_have_text("Inbox")
     page.reload()
-    expect(labels.nth(1)).to_have_text("Inbox")
+    expect(labels.nth(2)).to_have_text("Inbox")
     # In sharing mode nobody reorders.
     page.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": page.url}])
     page.reload()
@@ -5873,12 +5889,13 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(page, wiki):
     page.request.post("/api/tasks", data={"title": "Milk", "list": "shop"})
     registry = wiki.root / "_tasks/lists.json"
     page.goto("/page/shopping")
-    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Today"])
+    # With users a shared list opens on Open (The tabs in docs/spec/tasks.md).
+    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
     open_list_settings(page)
     dialog = page.locator("#task-settings-modal")
     expect(dialog).to_be_visible()
     # It opens with what the list and the page say.
-    expect(dialog.locator("[name=view]")).to_have_value("today")
+    expect(dialog.locator("[name=view]")).to_have_value("open")
     expect(dialog.locator("[name=group]")).to_have_value("day")
     expect(dialog.locator("[name=keep]")).to_be_checked()   # shown: the list makes keep tasks
     expect(dialog.locator("[name=list]")).to_have_count(0)   # which list it shows is the page's to say
@@ -5889,12 +5906,12 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(page, wiki):
     for name in ("label_open", "tag", "limit", "new", "noshare", "homeout"):
         expect(dialog.locator(f"[name={name}]")).to_be_hidden()
     more = dialog.locator(".task-add-field:visible")
-    expect(more).to_have_text(["WIP limit", "Tab names", "Tags of a new task", "Filter by tag", "Hide when sharing", "Leave out of My tasks"])
+    expect(more).to_have_text(["WIP limit", "Tab names", "Tags of a new task", "Filter by tag", "Filter by person", "Hide when sharing"])
     more.filter(has_text="Tab names").click()
     expect(dialog.locator("[name=label_open]")).to_be_focused()
     more.filter(has_text="WIP limit").click()
     more.filter(has_text="Tags of a new task").click()
-    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Filter by tag", "Hide when sharing", "Leave out of My tasks"])
+    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Filter by tag", "Filter by person", "Hide when sharing"])
     # The app's shortcuts leave the dialog's typing alone.
     dialog.locator("[name=label_open]").fill("To buy")
     dialog.locator("[name=label_focus]").fill("Cart")
@@ -5905,8 +5922,9 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(page, wiki):
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
     # The list's own to the registry; the tab and the grouping, the page's, into its embed.
-    assert '{"name": "shop", "limit": "6", "keep": "1", "labels": "To_buy,Cart", "new": "weekly,fresh"}' in registry.read_text()
-    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 view=open group=none]]\n\nAfter.\n"
+    assert '{"name": "shop", "limit": "6", "keep": "1", "labels": "To_buy,Cart", "new": "weekly,fresh", "owners": ["tester"]}' in registry.read_text()
+    # (Open is a shared list's first tab with users: no view= for it.)
+    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 group=none]]\n\nAfter.\n"
     # The page opens as set: the Open tab, by its new name, as one list.
     expect(page.locator("#tasks-tabs [role='tab']")).to_have_text(["To buy", "Cart"])
     expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["To buy"])
@@ -5916,7 +5934,7 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(page, wiki):
     open_list_settings(page)
     expect(dialog.locator("[name=view] option")).to_have_text(["To buy", "Cart"])
     expect(dialog.locator("[name=label_open]")).to_be_visible()   # shown: names are set
-    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Filter by tag", "Hide when sharing", "Leave out of My tasks"])
+    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Filter by tag", "Filter by person", "Hide when sharing"])
     expect(dialog.locator("[name=label_open]")).to_have_value("To buy")
     expect(dialog.locator("[name=limit]")).to_have_value("6")
     before = registry.read_text(), wiki.read("shopping")
@@ -5930,8 +5948,9 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(page, wiki):
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
     text = registry.read_text()
-    assert '"group"' not in text and '"pinned": ["shop"]' in text and "default" not in text
-    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 view=open group=day]]\n\nAfter.\n"   # no pin=: the pin is no param of a page
+    assert '"group"' not in text and "default" not in text
+    assert '"pinned": ["shop"]' in own_tasks_file(wiki.root, "lists.json").read_text()   # tester's pins
+    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 group=day]]\n\nAfter.\n"   # no pin=: the pin is no param of a page
     before = registry.read_text(), wiki.read("shopping")
     expect(page.locator(".tasks-cut [data-group=day]")).to_have_attribute("aria-pressed", "true")
     expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?mine=1")
@@ -5940,16 +5959,18 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(page, wiki):
     page.goto("/tasks?list=shop")
     open_list_settings(page)
     expect(dialog.locator(".task-settings-where")).to_contain_text("For this list, for everyone")
-    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Hide when sharing", "Leave out of My tasks"])    # no page here: no filter
-    expect(dialog.locator("[name=view]")).to_have_value("today")    # the list's own tab, not the page's
-    dialog.locator("[name=view]").select_option("open")
+    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Hide when sharing"])    # no page here: no filter
+    expect(dialog.locator("[name=view]")).to_have_value("open")     # the list's own tab (a shared list's first), not the page's
+    dialog.locator("[name=view]").select_option("today")
     assert page.request.post("/tasks/pin-list", form={"list": "shop", "pin": "0"}).ok     # unpinned
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
     text = registry.read_text()
-    assert '{"name": "shop", "view": "open", "limit": "6", "keep": "1"' in text and '"pinned": []' in text
+    assert '{"name": "shop", "view": "today", "limit": "6", "keep": "1"' in text
+    assert '"pinned": []' in own_tasks_file(wiki.root, "lists.json").read_text()   # tester's pins
     assert wiki.read("shopping") == before[1]                        # the page keeps its own tab
-    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["To buy"])
+    # /tasks?list=shop opens on the list's own tab, now the one named Cart.
+    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Cart"])
     expect(page.locator(".tasks-place-pinned")).to_have_count(0)
 
 
@@ -6010,7 +6031,7 @@ def test_settings_are_in_the_more_menu_on_a_phone(new_page, wiki):
     dialog.locator("[name=limit]").fill("4")
     with phone.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    assert '{"name": "shop", "limit": "4"}' in (wiki.root / "_tasks/lists.json").read_text()
+    assert '{"name": "shop", "limit": "4", "owners": ["tester"]}' in (wiki.root / "_tasks/lists.json").read_text()
     assert "[[tasks: list=shop]]" in wiki.read("shopping")
 
 
