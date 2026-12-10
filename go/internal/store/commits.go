@@ -91,7 +91,8 @@ func (st *Store) HasFile(at, rel string) (has, ok bool) {
 }
 
 // HasCommit: whether the history has a commit by the user named (its
-// author <user@zone>; "": anyone) that touched something in one of
+// author <user@zone>, or <user@leaf> as Zonewiki wrote it from 2026-10-27
+// to 10-31 (history.AuthorEmail); "": anyone) that touched something in one of
 // folders (in any case, each a folder's name, not a pattern; none:
 // anything). false with no error where there is no repository, or no
 // commit at all; an error (LogError) where git couldn't say, or .git
@@ -102,7 +103,7 @@ func (st *Store) HasCommit(user string, folders ...string) (bool, error) {
 	}
 	args := []string{"log", "-1", "--format=%H"}
 	if user != "" {
-		args = append(args, "--fixed-strings", "--author=<"+user+"@zone>")
+		args = append(args, "--fixed-strings", "--author=<"+history.AuthorEmail(user)+">", "--author=<"+user+"@leaf>")
 	}
 	var env []string
 	if len(folders) > 0 {

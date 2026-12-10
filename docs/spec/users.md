@@ -1142,7 +1142,7 @@ A name that is taken, by a user or an open invite, is refused there ("The user n
 **Each name refused counts as a wrong try** (`welcomeThrottle`, under the link, apart from the check of the link itself, which a link that works passes): after 5 in a row the page waits a minute, doubling up to an hour (429, "Too many wrong attempts …"), and the client's total over every link and every wrong one bounds the rest (Throttling in `docs/spec/security.md`), so a link is no way to try every name to learn which are taken.
 So is the name of a user who was removed (`userNameHasHistory`):
 Zonewiki noted them removed (`.zone/removed-users`, written by the Users tab's Remove and by `zonewiki user remove`),
-their private folder is there or in the history (in any case), a commit names them as its author,
+their private folder is there or in the history (in any case), a commit names them as its author (`alice <alice@zone>`, or `alice <alice@leaf>` as Zonewiki wrote it from 2026-10-27 to 10-31; `HasCommit`),
 Zonewiki keeps a draft of theirs, what news they had seen or what they watched (`.zone/drafts/<name>/`, `.zone/seen/<name>.json`, `.zone/watch/<name>.json`),
 or a list or a task names them: a list's owners (a shared or a group's list), a task's assignee or follower, which is all a member who only read leaves.
 An address that got an account meanwhile is refused too ("There is an account with your address already: sign in with it.").

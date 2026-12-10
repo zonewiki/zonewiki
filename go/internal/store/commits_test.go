@@ -147,6 +147,19 @@ func TestHasCommit(t *testing.T) {
 			t.Errorf("HasCommit(%q, %q) = %v %v", c.user, c.folders, found, err)
 		}
 	}
+	// A user who committed only as Zonewiki wrote it from 2026-10-27 to
+	// 10-31 (name@leaf) has commits too; one by hand elsewhere doesn't.
+	for _, author := range []string{"carol <carol@leaf>", "dave <dave@example.org>"} {
+		if r := st.RunGit("commit", "-q", "--allow-empty", "-m", "Save y", "--author="+author); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+	if found, err := st.HasCommit("carol"); !found || err != nil {
+		t.Errorf("carol@leaf's commit: %v %v", found, err)
+	}
+	if found, err := st.HasCommit("dave"); found || err != nil {
+		t.Errorf("dave's commit by hand: %v %v", found, err)
+	}
 	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, ".git")); err != nil {
 		t.Fatal(err)
 	}
