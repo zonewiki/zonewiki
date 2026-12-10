@@ -589,7 +589,8 @@ func (st *Store) commitUntrack(dir string) error {
 }
 
 // usersInHistory: a user who made a commit in the wiki's history (Zonewiki
-// commits as "name <name@zone>" for a user: GitCommit), "" if none did.
+// commits as "name <name@zone>" for a user: GitCommit; from 2026-10-27 to
+// 10-31 it wrote name@leaf, which counts too), "" if none did.
 // A wiki with such commits whose settings name no user lost its users (a
 // clone of its git remote, which holds no settings file): StartKind. A
 // history git can't read is an error, not one with no user's commit: else a lost
@@ -632,7 +633,7 @@ func (st *Store) usersInHistory() (string, error) {
 	// there, the bytes unconverted), each of which could be UTF-16.
 	git := []string{"-c", "safe.directory=" + data, "-c", "log.mailmap=false", "-c", "i18n.logOutputEncoding=",
 		"--no-replace-objects", "--git-dir=" + filepath.Join(data, ".git")}
-	r := st.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--format=%an")...)
+	r := st.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--author=@leaf>", "--format=%an")...)
 	if r.Code != 0 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(r.Stderr))
 	}
@@ -670,7 +671,7 @@ func (st *Store) userInObjects(git []string) (string, error) {
 		}
 	}
 	if r.Code == 0 && ids.Len() > 0 {
-		r = st.RunGitEnv(history.GitTimeout, ids.String(), nil, append(git, "log", "--no-walk=unsorted", "--stdin", "-1", "--author=@zone>", "--format=%an")...)
+		r = st.RunGitEnv(history.GitTimeout, ids.String(), nil, append(git, "log", "--no-walk=unsorted", "--stdin", "-1", "--author=@zone>", "--author=@leaf>", "--format=%an")...)
 	}
 	if r.Code != 0 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(r.Stderr))

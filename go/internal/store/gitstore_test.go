@@ -549,6 +549,49 @@ func TestStartKindLostUsers(t *testing.T) {
 	}
 }
 
+// A user who committed only as Zonewiki wrote it from 2026-10-27 to 10-31
+// (name@leaf) had users too: a start without users is refused as one that
+// lost them, and the naming (HadUsersBefore) refuses, on a branch and
+// among commits no ref reaches alike; a hand commit with another address
+// refuses neither.
+func TestStartKindLostUsersCommittedAsLeaf(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	for _, c := range []struct {
+		author string
+		lost   bool
+	}{{"carol <carol@leaf>", false}, {"carol <carol@leaf>", true}, {"dave <dave@example.org>", false}} {
+		st := testStore(t, nil)
+		_ = os.Remove(st.ConfigPath()) // testStore's
+		st.Cfg.GitEnabled = true
+		if err := st.GitSetup(); err != nil {
+			t.Fatal(err)
+		}
+		writePage(t, st, "q.md")
+		if r := st.RunGit("add", "q.md"); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+		if r := st.RunGit("commit", "-q", "-m", "q", "--author="+c.author); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+		if c.lost {
+			if r := st.RunGit("checkout", "-q", "--detach"); r.Code != 0 {
+				t.Fatal(r.Stderr)
+			}
+			loseRefs(t, st)
+		}
+		want := strings.HasSuffix(c.author, "@leaf>")
+		if err := startKindError(st); (err != nil && strings.Contains(err.Error(), "carol made changes")) != want {
+			t.Errorf("%s (refs lost %v), no users: %v", c.author, c.lost, err)
+		}
+		if err := st.HadUsersBefore(); (err != nil && strings.Contains(err.Error(), "carol made changes")) != want {
+			t.Errorf("%s (refs lost %v), the naming: %v", c.author, c.lost, err)
+		}
+	}
+}
+
 // The settings a start reads, not whether their file is there, say whether
 // the history is asked: a file emptied (a failed write, a truncation), of
 // comments only, of other keys only, or whose users were all removed is
