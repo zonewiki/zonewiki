@@ -65,14 +65,6 @@ def test_the_mcp_token_is_testers(client, monkeypatch):
     assert resp.status_code == 200 and not resp.get_json()["result"]["isError"], resp.data
 
 
-def test_without_tester_the_mcp_token_is_the_wikis(monkeypatch):
-    monkeypatch.setattr(settings, "MCP_TOKEN", "test-token")
-    monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", "")})
-    text = config_text()
-    assert f"mcp-token = {token_hash('test-token')}\n" in text.partition("\n[user ")[0]
-    assert "mcp-token" not in section(text, "alice")
-
-
 def test_a_sign_in_without_a_session_fails_loudly(client, monkeypatch):
     """A sign-in answered with a redirect but no session (as /login answers
     where no login is on) fails the test, never runs it signed out."""

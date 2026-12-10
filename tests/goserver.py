@@ -81,9 +81,6 @@ def config_text() -> str:
     noshare = [f"#{t}" for t in sorted(settings.NOSHARE_TAGS)] + list(settings.NOSHARE_FOLDERS)
     values = {
         "password": password_hash(settings.PASSWORD) if settings.PASSWORD else "",
-        # TEST_USER's token where they are there (below), else the wiki's.
-        "mcp-token": token_hash(settings.MCP_TOKEN)
-        if settings.MCP_TOKEN and settings.TEST_USER not in settings.USERS else "",
         "base-url": settings.BASE_URL,
         "query-log": "yes" if settings.QUERY_LOG else "",
         "git-remote": settings.GIT_REMOTE,

@@ -15,7 +15,7 @@ REPO = Path(__file__).resolve().parent.parent
 ZONE_DATA: Path = Path("/nonexistent")   # each test's wiki (conftest's wiki_dir)
 ZONE_BUILD = "test"
 PASSWORD = ""
-# The MCP token: TEST_USER's while USERS has them, else the wiki's.
+# The MCP token: TEST_USER's while USERS has them, else nobody's.
 MCP_TOKEN = ""
 # Users: name → (password, MCP token or ""); the settings file gets their
 # hashes (goserver.py). By default one admin, TEST_USER, whom the client
