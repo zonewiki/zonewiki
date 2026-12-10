@@ -46,7 +46,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"tellMentions",   // who a page names: do they see the page, before a note and a mail
 		"UsersWhere",     // each user who can sign in: are they in a place without a member list, do they write there (PlacePeople: a task's files)
 		"withUser",       // a session's user, or a visitor
-		"mcpAuthorized",  // an MCP token's user: a token is of no connection
+		"tokenUser",      // an MCP token's user (for mcpAuthorized): a token is of no connection
 		"ticketAsker",    // the user of an upload ticket handed out under their MCP token, while it is still theirs: of no connection, as mcpAuthorized
 	}
 	// Where an asker is written out as a literal with a name.

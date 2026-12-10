@@ -554,7 +554,7 @@ func TestGateRefusesOAuthBeforeNaming(t *testing.T) {
 	if err := os.MkdirAll(wk.StatePath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(wk.GrantsPath(), []byte(grant), 0o600); err != nil {
+	if err := os.WriteFile(wk.StatePath("grants"), []byte(grant), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"refresh-1"}, "client_id": {clientID}}
