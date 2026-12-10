@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
@@ -90,9 +91,10 @@ func (st *Store) lostUsers() error {
 			"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
 			user, people.ConfigName(), people.ConfigName(), people.ConfigName())
 	}
+	usersDir := path.Dir(place.UserFolder("")) // spaces/~
 	folder, err := st.oldFolder()
 	if err == nil && folder == "" {
-		folder, err = firstFolder(st.Cfg.Data, place.UsersDir)
+		folder, err = firstFolder(st.Cfg.Data, usersDir)
 	}
 	if err != nil {
 		return err
@@ -103,7 +105,7 @@ func (st *Store) lostUsers() error {
 	return fmt.Errorf("this wiki has no history, its settings file %s sets no users and no password, and %s holds a folder, "+
 		"as a wiki with users keeps its users' pages (%s/) or kept its users' and groups' pages before spaces/ (%s/, %s/): "+
 		"if it had users, restore %s from a backup; if not, rename the folder", people.ConfigName(), folder,
-		place.UsersDir, place.FormerUsersFolder(), place.FormerGroupsFolder(), people.ConfigName())
+		usersDir, place.FormerUsersFolder(), place.FormerGroupsFolder(), people.ConfigName())
 }
 
 // OldFoldersError: why a wiki can't be named while private/ or groups/
