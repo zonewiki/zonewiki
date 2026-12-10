@@ -3,6 +3,8 @@ package web
 import (
 	"crypto/tls"
 	"errors"
+	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -651,6 +653,14 @@ func TestSetupWhenTheUserIsntInEffect(t *testing.T) {
 	if wk.LatestSettings().Users != nil {
 		t.Error("alice is in effect")
 	}
+	// The race's reload clears the stale error before the form looks, so
+	// the comparison is asked once more with it still recorded.
+	if said := setupNotInEffect(stale, stale); said == stale || !strings.Contains(said, "send the form again") {
+		t.Errorf("a settings error from before the change is said: %q", said)
+	}
+	if said := setupNotInEffect(stale, "this change's error"); said != "this change's error" {
+		t.Errorf("this change's settings error isn't said: %q", said)
+	}
 }
 
 // setupAppend: text added to the end of the file at path.
@@ -703,6 +713,20 @@ func TestSetupAnErrorTwiceIsSaid(t *testing.T) {
 	w := setupSend(t, sv, setupAlice, nil)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "isn&#39;t yes or no") || setupCookie(w) != nil {
 		t.Errorf("POST /setup: %d %s", w.Code, w.Body)
+	}
+}
+
+// An error of the naming that isn't a settings refusal (a disk's, naming
+// the server's paths) isn't shown to the visitor: a fixed sentence is.
+func TestSetupADiskErrorIsntShown(t *testing.T) {
+	err := &fs.PathError{Op: "open", Path: "/srv/wiki/.zone/config", Err: fs.ErrPermission}
+	for _, err := range []error{err, fmt.Errorf(".zone/config: %w", err), fmt.Errorf("not changed: %w", err)} {
+		if said := setupErrorSaid(err); strings.Contains(said, "/srv/wiki") || said == "" {
+			t.Errorf("%v: said %q", err, said)
+		}
+	}
+	if said := setupErrorSaid(errors.New("not changed: query-log = maybe isn't yes or no.")); !strings.Contains(said, "maybe") {
+		t.Errorf("a settings refusal isn't said: %q", said)
 	}
 }
 

@@ -12,7 +12,9 @@ package web
 
 import (
 	"errors"
+	"io/fs"
 	"net/http"
+	"os"
 	"strings"
 	"unicode/utf8"
 	"zonewiki/internal/oplog"
@@ -183,10 +185,10 @@ func setupFormError(r *http.Request, name, password string) string {
 // with (firstLogin), whatever the settings in effect say. A file changed
 // between its read and its write (another form at once, a host's edit) is
 // read once more: then its first user, if it has one now, sends this one
-// to sign in; an error the second time is said on the form. The user must
-// be in effect after: a reload that took the file first and refused it
-// (the naming) leaves none, and the form says why (the settings error
-// only where it is this change's), with no session.
+// to sign in; an error the second time is said on the form
+// (setupErrorSaid). The user must be in effect after: a reload that took
+// the file first and refused it (the naming) leaves none, and the form
+// says why (setupNotInEffect), with no session.
 func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView, name, password string) (done bool) {
 	hash := people.HashPassword(password)
 	sess, signed := sv.readSession(r)
@@ -213,14 +215,11 @@ func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView,
 		return false
 	case err != nil:
 		oplog.Logf("the wiki couldn't be named in the browser (/setup): %v", err)
-		v.Error = err.Error() // the file changed twice meanwhile, or can't be written: said, as a settings error is
+		v.Error = setupErrorSaid(err)
 		return false
 	}
 	if sv.wk.LatestSettings().Users[name] == nil {
-		v.Error = "The settings changed meanwhile, and you aren't in effect: send the form again."
-		if now := sv.wk.SettingsError(); now != "" && now != before {
-			v.Error = now // this change's, not one from before
-		}
+		v.Error = setupNotInEffect(before, sv.wk.SettingsError())
 		return false
 	}
 	oplog.Logf("the wiki was named in the browser (/setup): %s, from %s", name, sv.clientKey(r))
@@ -270,3 +269,29 @@ var (
 	// request didn't sign in with it (setupRoute).
 	errSignInFirst = errors.New("the wiki has a password: sign in with it first")
 )
+
+// setupErrorSaid: what the form says of an error of the naming that isn't
+// one of its own (setLogin): a refusal of the settings ("not changed: ",
+// such as a value they refuse, or the file changed twice meanwhile) as it
+// is; any other, such as a disk's, which names the server's paths to
+// someone who may not be signed in, as a fixed sentence (the log has it).
+func setupErrorSaid(err error) string {
+	var path *fs.PathError
+	var link *os.LinkError
+	var sys *os.SyscallError
+	if strings.HasPrefix(err.Error(), "not changed: ") && !errors.As(err, &path) && !errors.As(err, &link) && !errors.As(err, &sys) {
+		return err.Error()
+	}
+	return "The settings file couldn't be read or written, so the wiki isn't named; the server's log says why."
+}
+
+// setupNotInEffect: what the form says when the naming was written but
+// its user isn't in effect: the settings error now where this change
+// recorded it (it differs from before, the one read before the change),
+// else to send the form again; never one from before this request.
+func setupNotInEffect(before, now string) string {
+	if now != "" && now != before {
+		return now
+	}
+	return "The settings changed meanwhile, and you aren't in effect: send the form again."
+}
