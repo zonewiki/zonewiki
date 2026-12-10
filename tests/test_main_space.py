@@ -621,7 +621,7 @@ def test_a_visitor_reads_a_main_space_everyone_is_in(client, git_wiki_dir, monke
 
 # ── Who writes its first list ────────────────────────────────────────────────
 
-def test_a_new_wiki_with_users_gets_the_first_list(client, wiki_dir, monkeypatch):
+def test_a_new_wiki_with_users_gets_the_first_list(no_users, client, wiki_dir, monkeypatch):
     """A start that makes a wiki new (no .zone-format yet) with users writes
     the main space's file, everyone:writes and admins:owns: its users are
     in it."""
@@ -635,7 +635,7 @@ def test_a_new_wiki_with_users_gets_the_first_list(client, wiki_dir, monkeypatch
     assert (wiki_dir / layout.member_list("main")).read_text() == "members = everyone:writes, admins:owns\n"
 
 
-def test_the_first_user_set_in_the_browser_is_in_it(client, wiki_dir, monkeypatch):
+def test_the_first_user_set_in_the_browser_is_in_it(no_users, client, wiki_dir, monkeypatch):
     """The first user set at /setup, in a wiki that ran without users, is in
     the main space from the first page they open."""
     monkeypatch.setattr(settings, "NO_LOGIN", False)
