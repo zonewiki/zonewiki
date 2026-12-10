@@ -129,8 +129,8 @@ func TestListenOnAHandedSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !web.HandedSocket || !web.OnSocket || web.HandedBeyondLoopback(ln) {
-		t.Errorf("handedSocket %v, onSocket %v, beyond loopback %v", web.HandedSocket, web.OnSocket, web.HandedBeyondLoopback(ln))
+	if !web.HandedSocket || !web.OnSocket {
+		t.Errorf("handedSocket %v, onSocket %v", web.HandedSocket, web.OnSocket)
 	}
 	if got := web.ListenName(ln); got != web.SocketPrefix+path {
 		t.Errorf("listenName: %q", got)
@@ -156,54 +156,5 @@ func TestListenOnAHandedSocket(t *testing.T) {
 	defer file.Close()
 	if _, err := web.Listen("fd:" + strconv.Itoa(int(file.Fd()))); err == nil || !strings.Contains(err.Error(), "listening socket") {
 		t.Errorf("a file that is no socket: %v", err)
-	}
-}
-
-// --addr unix:PATH is for a reverse proxy, which may hand on anyone's
-// request as Host: localhost: a wiki on a socket counts as published, and
-// waits for a login first (needsSetup). A handed Unix socket (fd:N) too.
-func TestSocketCountsAsPublished(t *testing.T) {
-	wk, _ := wikitest.ConfigWiki(t, "")
-	if got := listenAddress(wk, web.SocketPrefix+"/run/zone/zone.sock"); got != web.SocketPrefix+"/run/zone/zone.sock" || !wk.Cfg.Published {
-		t.Errorf("unix: %q, published %v", got, wk.Cfg.Published)
-	}
-	wk, _ = wikitest.ConfigWiki(t, "")
-	if listenAddress(wk, ":5080"); wk.Cfg.Published {
-		t.Error("a port alone, on localhost, counts as published")
-	}
-
-	t.Cleanup(func() { web.OnSocket, web.HandedSocket = false, false })
-	holder, err := net.Listen("unix", filepath.Join(t.TempDir(), "zone.sock"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer holder.Close()
-	f, err := holder.(*net.UnixListener).File()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ln := web.New(wk).ListenOn("fd:" + strconv.Itoa(int(f.Fd())))
-	defer ln.Close()
-	if !wk.Cfg.Published {
-		t.Error("a handed Unix socket doesn't count as published")
-	}
-
-	// A handed TCP socket on loopback (systemd's ListenStream=127.0.0.1:5080)
-	// is this machine's alone: not published.
-	web.OnSocket, web.HandedSocket = false, false
-	wk, _ = wikitest.ConfigWiki(t, "")
-	tcp, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tcp.Close()
-	tf, err := tcp.(*net.TCPListener).File()
-	if err != nil {
-		t.Fatal(err)
-	}
-	lo := web.New(wk).ListenOn("fd:" + strconv.Itoa(int(tf.Fd())))
-	defer lo.Close()
-	if wk.Cfg.Published {
-		t.Error("a handed TCP socket on loopback counts as published")
 	}
 }

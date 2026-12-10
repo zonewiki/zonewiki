@@ -247,20 +247,16 @@ Every `.zone/config` key is in [The wiki's keys](../spec/users.md#the-wikis-keys
 
 ## Setting a login
 
-On localhost, out of the box, Zonewiki has no login: whoever can reach the port can do everything.
-That's fine on your own laptop, and nowhere else.
-
-To give it one, choose **Set a login** in the menu at the top right (the three lines).
-As soon as other devices can reach Zonewiki, it asks by itself, and shows nothing until a login is set.
-Either way it asks for a user name and a password (at least 8 characters, twice), then **Set the login**: you become the wiki's first user and its admin, and can invite others.
+A new wiki shows nothing until it has its first user, on your own laptop too: Zonewiki can't tell who reaches it.
+Opened in a browser, it asks for a user name and a password (at least 8 characters, twice), then **Set the login**: you become the wiki's first user and its admin, and can invite others.
 
 - An assistant connected with the wiki's token is then connected again, as you.
 - A wiki that has one password (from Zonewiki 0.8) asks you to sign in with it first; your login replaces it.
 - Your login works at once: no restart is needed.
 - If the wiki has folders in `private/` or `groups/` from an earlier Zonewiki, the page refuses and says why: if the wiki had users, start it once with Zonewiki 0.8, which moves them (A wiki from before spaces, below); if not, rename those folders. `./run.sh user add` refuses the same wiki in the same words, and writes nothing.
 
-Whoever reaches a new wiki first sets its login, so do this right after starting it.
-If you meet a login you didn't set, remove it on the host, in `.zone/config`.
+Whoever reaches a new wiki first names it, so do this right after starting it.
+If you meet a user you didn't set, remove it on the host, in `.zone/config`.
 
 From the terminal, a first user names the wiki, and is its admin:
 
@@ -344,7 +340,7 @@ Then tell Zonewiki its name and address, and set the login:
 ```
 
 Leave `ZONE_ALLOW_REMOTE` off: the proxy reaches Zonewiki on localhost, and nobody can go around HTTPS to port 5080.
-A wiki without a login shows only its page to set one to anyone who comes through a proxy that adds a forwarding header (such as `X-Forwarded-For`, which Caddy adds), until it is set; one that adds none isn't noticed, so set the login.
+A wiki without users shows only its page to set the first, through a proxy as everywhere, until it is set.
 A proxy on another machine needs `ZONE_ALLOW_REMOTE=1`, and its address in `trusted-proxies` so that wrong passwords are counted per visitor, not all as the proxy's.
 Any other proxy must pass on the original host name and say the request came over HTTPS (`X-Forwarded-Proto`).
 It must say so truthfully, from the request it got: `$scheme` in nginx, not a fixed `https`.

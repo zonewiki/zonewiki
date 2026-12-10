@@ -16,7 +16,7 @@ There are two ways in:
   You give the assistant the address, it opens your wiki in the browser, and you allow it.
   There is nothing to copy but the address.
   This works when your wiki has a login (users or a password).
-  A wiki on your own computer starts without one: set one first ([Setting a login](self-hosting.md#setting-a-login)), or use a token.
+  A new wiki gets its first user when you first open it ([Setting a login](self-hosting.md#setting-a-login)).
 - **A token.**
   You make a token on **Connect an assistant** and paste it into the assistant's settings.
   This works with any wiki, also one without a login, and any client, also one that can't open a browser, or a script.

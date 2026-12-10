@@ -26,6 +26,7 @@ func TestPageViewWalksOnce(t *testing.T) {
 		"index": "# Home\n", "a": "# A\n\n[[b]] [[missing]]\n\n[[tasks: list=work]]\n",
 		"b": "# B\n\n[[a]]\n", "todo": "# Todo\n\n[[tasks: pin=1]]\n",
 	})
+	gateOpen(t, wk)
 	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()
 	before := wk.PageWalks.Load()
@@ -116,6 +117,7 @@ func TestSearchWalksOnce(t *testing.T) {
 		"index": "# Home\n", "a": "# A\n\nApples here.\n\n## More\n\nApples there.\n\n[[tasks: list=work]]\n",
 		"b": "# B\n\nPears and apples.\n",
 	})
+	gateOpen(t, wk)
 	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()
 	before := wk.PageWalks.Load()

@@ -84,18 +84,6 @@ class TestWhoSeesIt:
         assert resp.status_code == 302 and resp.headers["Location"].startswith("/login")
         assert "/usage" not in client.get("/page/index", headers=HOST).get_data(as_text=True)
 
-    def test_without_users_whoever_is_signed_in_sees_it(self, client, monkeypatch):
-        monkeypatch.setattr(settings, "PASSWORD", "one password")
-        assert client.get("/usage", headers=HOST).status_code == 302
-        assert "/usage" not in client.get("/login", headers=HOST).get_data(as_text=True)
-        assert client.post("/login", data={"password": "one password"}, headers=HOST).status_code == 302
-        text = page(client)
-        counts = sums(text)
-        # One login for everyone: one person, and no table of users.
-        assert counts["Sign-ins"] == [1, 1, 1] and counts["People active"] == [1, 1, 1]
-        assert last_active(text) is None
-
-
 class TestWhatIsCounted:
 
     def test_nothing_yet(self, client, users):

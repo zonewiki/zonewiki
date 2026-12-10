@@ -1854,13 +1854,6 @@ class TestAuth:
         body = auth_client.get("/page/index", headers=HOST).data.decode()
         assert 'action="/logout" class="menu-signout"' in body and "signout-form" not in body   # in the menu
 
-    def test_the_editor_has_sign_out_itself_with_the_wikis_password(self, client, monkeypatch):
-        # A view without the menu (the editor) has the button itself, in a
-        # wiki without users.
-        monkeypatch.setattr(settings, "PASSWORD", "testpassword")
-        client.post("/login", data={"password": "testpassword"}, headers=HOST)
-        assert '<form method="post" action="/logout" class="signout-form">' in client.get("/edit/index", headers=HOST).data.decode()
-
     def test_login_page_shows_remote_badge_in_its_form(self, auth_client, monkeypatch):
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", True)
         body = auth_client.get("/login", headers=HOST).data.decode()
@@ -3052,6 +3045,8 @@ class TestTheBinaryAlone:
         assert not (binary().parent / "public").exists() and not (binary().parent.parent / "public").exists()
         env = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
         env["ZONE_DATA"] = str(tmp_path)
+        (tmp_path / ".zone").mkdir()
+        (tmp_path / ".zone" / "config").write_text("no-login = yes\n")   # past the first-run gate, to its pages
         proc = subprocess.Popen([str(binary()), "--addr", "127.0.0.1:0"], env=env, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:

@@ -94,6 +94,7 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 // locked meanwhile, and a commit beside it failed ("index.lock: File exists").
 func TestDiffUncommittedTakesNoLock(t *testing.T) {
 	wk := wikitest.New(t, nil)
+	gateOpen(t, wk)
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -129,6 +130,7 @@ func TestDiffUncommittedTakesNoLock(t *testing.T) {
 // --no-index exits 1 for a difference: an answer, not a failure).
 func TestDiffUncommittedSaysWhenGitCant(t *testing.T) {
 	wk := wikitest.New(t, nil)
+	gateOpen(t, wk)
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)

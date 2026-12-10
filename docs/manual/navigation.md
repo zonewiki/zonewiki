@@ -54,7 +54,7 @@ At the top right of each page, on a computer:
 | **Sharing** | Only while [Sharing mode](#sharing-mode) is on: turns it off |
 | **Search** | Opens the search, as `Ctrl+P` does (see [Search](search.md)) |
 | Your initial | With users: the user menu, with **Settings**, **Admin** (for admins), **Help** and **Sign out** |
-| Three lines | Without users: the menu, with **Settings** (while the wiki has no login: **Connect an assistant** and **Set a login**), **Help** and **Sign out** |
+| Three lines | Without users: the menu, with **Settings** (while the wiki has no login: **Connect an assistant**), **Help** and **Sign out** |
 
 On a phone only the last of these is at the top right, your initial or the three lines, on the same line as the breadcrumb: tap it for **Settings**, **Admin**, **Help** and **Sign out**.
 Search is in the tab bar there.

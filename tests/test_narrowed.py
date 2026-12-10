@@ -620,8 +620,3 @@ def test_a_groups_rename_and_end_leave_a_connections_spaces_as_they_are(client, 
     assert "wombatquill" not in call(client, only_apollo, "search_wiki", query="wombatquill")
 
 
-def test_without_users_there_is_nothing_to_choose(client, git_wiki_dir, monkeypatch):
-    monkeypatch.setattr(settings, "PASSWORD", "one password")
-    client.post("/login", data={"password": "one password"}, headers=HOST)
-    body = client.get("/oauth/authorize?" + urlencode(asking(register(client))), headers=HOST).data.decode()
-    assert "What may it do?" in body and "What may it see?" not in body

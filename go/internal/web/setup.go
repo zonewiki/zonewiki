@@ -1,12 +1,9 @@
-// The first-run page (docs/spec/security.md, First run): a wiki other
-// devices can reach, with no login yet, shows and changes nothing until
-// someone names it, in the browser. On a NAS the container is up and on the
-// LAN before anyone has run a command; the page is what its owner meets
-// first, instead of an open wiki they never notice. The first user, the
-// admin, goes into the settings file as zonewiki user add would write it.
-//
-// The same form sets a login on purpose (Set a login in the menu): a wiki
-// on localhost alone needs none, and whoever opens it may give it one.
+// The first-run page (docs/spec/security.md, First run): a wiki without
+// users shows and changes nothing until someone names it, in the browser.
+// On a NAS the container is up and on the LAN before anyone has run a
+// command; the page is what its owner meets first, instead of an open wiki
+// they never notice. The first user, the admin, goes into the settings
+// file as zonewiki user add would write it.
 
 package web
 
@@ -24,77 +21,30 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// needsSetup: other devices reach Zonewiki (ZONE_ALLOW_REMOTE, names in hosts,
-// a port compose published beyond localhost, Zonewiki started by hand on an
-// address beyond loopback, as --addr 0.0.0.0:5080, or on a Unix socket, which
-// is for a reverse proxy: Config.Published), or r came through a proxy
-// (proxied; r is nil at start), it has no login, and that isn't on purpose
-// (no-login = yes). On localhost alone Zonewiki needs no login, as ever.
-func (sv *Server) needsSetup(s *wiki.Settings, r *http.Request) bool {
-	return !s.AuthOn() && !s.NoLogin && (sv.reachable(s) || r != nil && proxied(r))
-}
-
-// proxied: r names a reverse proxy (proxyHeaders, any X-Forwarded-*, even
-// empty, in any case): a proxy on this machine that hands on anyone's
-// request as Host: localhost makes a wiki on localhost alone everyone's.
-// Present at all counts: the proxy's sign, not its value.
-func proxied(r *http.Request) bool {
-	for name := range r.Header {
-		name = strings.ToLower(name)
-		if proxyHeaders[name] || strings.HasPrefix(name, "x-forwarded-") {
-			return true
-		}
-	}
-	return false
-}
-
-// proxyHeaders: the headers, lower case, besides X-Forwarded-*, that a
-// proxy, a tunnel or a CDN adds: the standard ones (Forwarded, Via) and
-// nginx's, Cloudflare's and Akamai's client address.
-var proxyHeaders = map[string]bool{
-	"forwarded": true, "via": true, "x-real-ip": true, "cf-connecting-ip": true, "true-client-ip": true,
-}
-
-// reachable: other devices reach Zonewiki, as its settings and its start
-// say (needsSetup's ways but a proxied request).
-func (sv *Server) reachable(s *wiki.Settings) bool {
-	return sv.wk.Cfg.AllowRemote || sv.wk.Cfg.Published || len(s.Hosts) > 0
-}
-
-// maySetLogin: the form answers: the wiki has no login, and either waits
-// for one (needsSetup) or is on localhost alone, where whoever opens it
-// reads and changes everything anyway and now may give it a login. Not a
-// wiki open to the network on purpose (no-login = yes): there anyone on
-// the network would lock everyone else out; its login is set on the host.
-func (sv *Server) maySetLogin(s *wiki.Settings) bool {
-	return !s.AuthOn() && (!sv.reachable(s) || !s.NoLogin)
-}
-
-// setLoginHref: where the menu's Set a login leads in a wiki without a
-// login: the form, or where it doesn't answer the manual's section on
-// setting one on the host; "" with a login.
-func (sv *Server) setLoginHref() string {
-	s := sv.wk.Settings()
-	switch {
-	case s.AuthOn():
-		return ""
-	case sv.maySetLogin(s):
-		return "/setup"
-	}
-	return "/help/self-hosting#setting-a-login"
+// needsSetup: the wiki has no users in effect, so nothing but the first-run
+// page answers (setupExempt) until someone names it, wherever the request
+// comes from: localhost, a proxy, the network alike, since Zonewiki can't
+// tell which reach it. Not a wiki without a login on purpose (no-login =
+// yes, until that goes).
+func needsSetup(s *wiki.Settings) bool {
+	return s.Users == nil && !s.NoLogin
 }
 
 // setupFirstMsg: what anything but a page view is told while Zonewiki waits
 // for its first login.
 const setupFirstMsg = "This wiki has no login yet: open it in a browser and set a password first."
 
-// setupExempt: what answers while Zonewiki waits for its first login: the
-// page itself, the browser code it needs, the healthcheck, and /mcp, which
-// has a token of its own or is off.
-func setupExempt(r *http.Request) bool {
+// setupExempt: what answers while Zonewiki waits for its first user (s):
+// the page itself, the healthcheck, the browser code it needs, sign-out,
+// and the login where the wiki has its own password, which whoever names
+// it signs in with first (setupRoute). Not /mcp, OAuth or an assistant's
+// files: no token or grant works before the naming.
+func setupExempt(r *http.Request, s *wiki.Settings) bool {
 	switch p := r.URL.Path; {
-	case p == "/setup", p == "/api/health", p == "/mcp":
+	case p == "/setup", p == "/api/health", p == "/logout":
 		return true
+	case p == "/login":
+		return s.PasswordHash != ""
 	case strings.HasPrefix(p, "/public/"):
 		return r.Method == "GET" || r.Method == "HEAD"
 	}

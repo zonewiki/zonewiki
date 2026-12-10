@@ -9,7 +9,7 @@ Each rule has tests in `tests/test_routes.py` or `tests/test_mcp.py`, and `go/in
 
 | Threat | What stops it | Section |
 |--------|---------------|---------|
-| Someone on the network reads or changes the wiki | A login, HTTPS, a wiki reachable from elsewhere asks for a login first | Login and sessions, First run |
+| Someone on the network reads or changes the wiki | A login, HTTPS, a wiki without users shows nothing before its first user | Login and sessions, First run |
 | A stolen or forgotten session cookie | Sessions expire, signing out ends a session everywhere | The session cookie, Signing out |
 | A user sees another's private pages | One permission model that every door asks | The permission model |
 | A stranger on a public wiki | Visitors reach a short list of routes, never tasks or notes | Public wikis |
@@ -92,9 +92,8 @@ Behind the proxy the session cookie is `Secure` and named `__Host-session` (The 
 
 ### Also know this
 
-- **No login on localhost.**
-  There, anyone who can reach the port can read, change and delete everything.
-  Opened to the network (`ZONE_ALLOW_REMOTE=1`, names in `hosts`, a published port, `ZONE_BIND=0.0.0.0`, a Unix socket, or a request through a reverse proxy), Zonewiki shows nothing until a login is set (First run, below), unless `no-login = yes` says it is open on purpose.
+- **Every wiki has a user.**
+  A wiki without users shows nothing, on localhost too, until its first user is set (First run, below), unless `no-login = yes` says it is open on purpose: then anyone who can reach the port can read, change and delete everything.
   Every user reads everything except other users' private pages and tasks and the pages of groups they aren't in, and all but viewers can change it.
   So give access to no one you wouldn't hand the shared files to.
 - **Private means private inside Zonewiki.**
@@ -231,31 +230,16 @@ Disabling or removing a user stops both: a removed user's connections are ended,
 
 ### First run
 
-A wiki that other devices can reach and that has no login shows and changes nothing until one is set (`go/internal/web/setup.go`, `needsSetup`).
+A wiki without users in effect shows and changes nothing until its first user is set (`go/internal/web/setup.go`, `needsSetup`), wherever the request comes from: localhost, a reverse proxy and the network alike.
 Every page leads to `/setup` (302).
 Everything else answers 403 "This wiki has no login yet: open it in a browser and set a password first."
-Only these answer (`setupExempt`): the form itself, `/public/`, `/api/health`, and `/mcp` (its own token, or off).
+Only these answer (`setupExempt`): the form itself, `/public/` (GET and HEAD), `/api/health` (a settings error only as a pointer to the log: no one is signed in to read it), `/logout`, and `/login` where the wiki has its own password, which whoever names it signs in with first.
+`/mcp`, OAuth (`/oauth/…`, `/.well-known/…`), an assistant's upload or download with a bearer token, sign-up and welcome links don't: no token, grant or invite works before the naming.
+The gate runs in `checks` after the settings' reload and before the token and session checks.
 
-The reason: on a NAS the container is up and on the LAN from Container Manager before anyone has run a command.
-Setting a login takes a command over SSH, and until then the wiki would be open to the network with nothing to say so.
-The Host check is no login: a client on the LAN sends `Host: localhost`.
-
-**"Other devices can reach it"** means one of:
-
-- `ZONE_ALLOW_REMOTE` is set,
-- `hosts` names a host,
-- the container's port is published beyond localhost, which compose tells Zonewiki in `ZONE_BIND` (`Config.Published`).
-  `compose.build.yaml` and `compose.yaml` hand on the `${ZONE_BIND:-127.0.0.1}` their port is published on,
-- without `ZONE_BIND`, Zonewiki listens beyond loopback: `--addr` names every interface (`0.0.0.0:5080`, `[::]:5080`), another address of the machine, or a name (`BeyondLoopback`, also `Config.Published`).
-  The image's own command is `--addr 0.0.0.0:5080`, so a container started without compose (`docker run -p 5080:5080`) asks for a login too.
-- Zonewiki was handed a TCP socket that listens beyond loopback (`--addr fd:3` with systemd's `ListenStream=5080`): `fd:3` doesn't say where it listens, so the socket is asked (`HandedBeyondLoopback`, also `Config.Published`).
-- Zonewiki listens on a Unix socket (`unix:PATH`, or one handed over as `fd:N`): a socket is for a reverse proxy, which hands on anyone's request (also `Config.Published`).
-- the request came through a reverse proxy: it carries `Forwarded`, `Via`, `X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP` or any `X-Forwarded-*` header, with any value, even empty (`proxied`).
-  A proxy on this machine may send `Host: localhost` for whoever it serves (nginx without a `Host` line, a tunnel), so the Host check and the loopback address don't keep anyone out.
-  This one is asked of each request, so a request from the machine itself without such a header still finds the wiki open; the start's log line can't know of it.
-
-On localhost alone Zonewiki needs no login: a port alone in `--addr` listens on `127.0.0.1`, as long as no proxy hands it requests.
-A proxy that adds none of these headers isn't seen: a wiki behind one needs its login set (or `hosts`, which a proxy's name belongs in anyway).
+The reason: on a NAS the container is up and on the LAN from Container Manager before anyone has run a command, and Zonewiki can't tell who reaches it.
+The Host check is no login (a client on the LAN sends `Host: localhost`), and a proxy on the same machine hands on anyone's request as localhost's, with or without a header that says so; a NAT or a socket says nothing either.
+So the gate asks the wiki's state, not the network.
 
 **The form** (`GET`/`POST /setup`, `setup.html`) takes a user name and a password twice (at least 8 characters, `PasswordMin`): the wiki's first user, an admin (as `zonewiki user add`). The wiki's own password and MCP tokens (`people.WikisOwnKeys`) go in the same write; the naming writes the main space's first list, `everyone:writes, admins:owns`, before the user is in effect (`nameWiki`; The main space's member list in `docs/spec/users.md`).
 
@@ -266,23 +250,13 @@ A proxy that adds none of these headers isn't seen: a wiki behind one needs its 
 - The wiki is named before the user is in effect, as a start names it (`nameAtReload`, A wiki without users in `docs/spec/deployment.md`); no restart. Only a user in effect after is signed in: a reload by another request that took the change first and refused it leaves none, and the form says so (the settings error only where it is this change's), with no session; so does `GET /setup`, in place of the form, while a change of the settings file isn't taken (`SettingsError`).
 - Whoever names the wiki is signed in; the log says from which address.
 - Another site can't send the form (the Origin check).
-- Whoever reaches a wiki first sets its login, as whoever reached it could read it before.
-  An owner who meets a login they didn't set removes it on the host (`.zone/config`).
+- Whoever reaches a wiki first names it.
+  An owner who meets a user they didn't set removes it on the host (`.zone/config`).
 
-#### A login on purpose
+**No login on purpose**: `no-login = yes` in the settings file (`zonewiki config set no-login yes`) opens the gate, until that setting goes; `/setup` then sends home (302, nothing set), so that no one who reaches such a wiki locks everyone else out.
+At start the log says when the wiki waits for its first user.
 
-The same form sets a login where none is asked for: a wiki on localhost alone, which needs none.
-**Set a login** in the menu at the top right opens it (The user menu in `docs/spec/navigation.md`), said as what it is ("This wiki has no login …") with **Not now** leading back, and the wiki goes on answering meanwhile.
-It is the first run's rule: whoever can open the wiki reads and changes everything already, so they may give it a login, and an owner who meets one they didn't set removes it on the host.
-Everything of the form holds as above (only where there are no users, the Origin check, the log line).
-
-**Not in a wiki open to the network on purpose** (`no-login = yes` and reachable from other devices): anyone on the network would set a login and lock everyone else out, which is more than they could do before.
-There the menu's entry leads to the manual's section on setting a login on the host (`maySetLogin`), and `/setup` sends home (302, nothing set) on localhost too: `setupRoute` asks no reachability.
-
-**No login on purpose**: `no-login = yes` in the settings file (`zonewiki config set no-login yes`).
-At start the log says when Zonewiki waits for a login.
-
-Tests: `tests/test_setup.py` (a login on purpose: `TestALoginOnPurpose`), the `TestSetup…` tests in `go/internal/web/gates_test.go`, `test_a_wiki_without_a_login_asks_for_one_first` and `test_a_login_is_set_from_the_menu_on_localhost` in `tests/e2e/test_security.py`.
+Tests: `tests/test_setup.py`, the `TestSetup…` and `TestGate…` tests in `go/internal/web/gates_test.go`, `test_a_wiki_without_a_login_asks_for_one_first` and `test_a_wiki_on_localhost_asks_for_its_first_user_too` in `tests/e2e/test_security.py`.
 The tests' own server has `no-login = yes` (`settings.NO_LOGIN`).
 
 ## The settings file and Zonewiki's folders
@@ -645,7 +619,7 @@ It never gives more than its user has then: a viewer's only reads, and only the 
 What it has when the change is posted is what it is judged by (Change what a connection may do and see in `docs/spec/mcp.md`).
 
 The page policy stays as it is: `form-action 'self'` stays, and the answer after Allow is a page with a `Refresh` header instead of a redirect.
-None of OAuth answers during first run.
+None of OAuth answers during first run, a wiki with its own password included.
 
 **The OAuth log names no secret.**
 `oauth-log = yes` (off by default) writes a line to Zonewiki's log for each request of a connect, to see why a client doesn't connect (The OAuth log in `docs/spec/mcp.md`).

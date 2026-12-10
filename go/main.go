@@ -54,8 +54,7 @@ Environment:
   ZONE_INIT                  1: make the wiki's folder a wiki though it holds files already (--init)
   ZONE_ALLOW_REMOTE          1: open Zonewiki to the network: --addr :PORT on every interface, not only
                              localhost, and every IP address let in (unless hosts is set)
-  ZONE_BIND                  the address the container's port is published on (compose sets it): not
-                             localhost's, and no login yet, Zonewiki asks for a password in the browser first
+  ZONE_BIND                  the address the container's port is published on (compose sets it)
   ZONE_HOST_DATA             the wiki's folder as the host sees it, for the MCP tools' file: lines
   ZONE_SEMANTIC_SEARCH       on: semantic search besides keywords (a model of 0.32 GB)
   ZONE_MODEL_DIR             where the semantic model's files are
@@ -112,7 +111,7 @@ func main() {
 	}
 	flag.Parse()
 	s := wk.OpenFolder(*initWiki)
-	*addr = listenAddress(wk, *addr)
+	*addr = web.ListenAddr(*addr, wk.Cfg.AllowRemote)
 	format, kind := wk.StartFromSettings(s)
 	if content.PublicDir = *public; content.PublicDir == "" {
 		content.PublicDir = wiki.FindPublic()
@@ -129,17 +128,6 @@ func main() {
 	sv.PrintStarted(ln, s.BaseURL)
 	sv.IdleExit(srv, *addr)
 	web.Serve(srv, ln)
-}
-
-// listenAddress: the address --addr names, as Zonewiki listens on it
-// (ListenAddr); one beyond loopback marks the wiki published, and so does a
-// Unix socket: it is for a reverse proxy, which hands on anyone's request.
-func listenAddress(wk *wiki.Wiki, addr string) string {
-	addr = web.ListenAddr(addr, wk.Cfg.AllowRemote)
-	if !wk.Cfg.PortMapped && web.BeyondLoopback(addr) || strings.HasPrefix(addr, web.SocketPrefix) {
-		wk.Cfg.Published = true // started by hand on the network, or behind a proxy: a login first (needsSetup)
-	}
-	return addr
 }
 
 // commands: what zonewiki NAME runs (printUsage lists them), by NAME, given

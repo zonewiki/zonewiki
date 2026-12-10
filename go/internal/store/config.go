@@ -8,7 +8,6 @@ package store
 
 import (
 	"fmt"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,7 +59,6 @@ type Config struct {
 	Build       string // what Zonewiki was built from, as the start's line and the shortcuts dialog show it (BuildOf)
 	HostData    string // the wiki folder as the host sees it
 	AllowRemote bool   // listen on the LAN: no Host check unless Hosts is set
-	Published   bool   // open to the network: the container's port (ZONE_BIND, from compose), or --addr beyond loopback
 	// PortMapped: compose publishes Zonewiki's port (ZONE_BIND is set), maybe
 	// as another one (compose.yaml: ZONE_PORT), so the address Zonewiki listens
 	// on isn't the one to open it at (openURL).
@@ -162,7 +160,6 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 		Build:       st.BuildOf(getenv),
 		HostData:    strings.TrimRight(strings.TrimSpace(getenv("ZONE_HOST_DATA")), "/"),
 		AllowRemote: people.Truthy(getenv("ZONE_ALLOW_REMOTE")),
-		Published:   published(getenv("ZONE_BIND")),
 		PortMapped:  strings.TrimSpace(getenv("ZONE_BIND")) != "",
 	}
 	// A ZONE_DATA that is set must exist: Zonewiki doesn't make a wiki where a
@@ -380,19 +377,6 @@ func (st *Store) NewWikiError() error {
 		"pages and %s. If that is what you want, start Zonewiki once with --init "+
 		"(or ZONE_INIT=1, in .env for the container); else set ZONE_DATA to an empty folder or to your wiki.",
 		st.Cfg.Data, shown, history)
-}
-
-// published: ZONE_BIND, the address compose publishes Zonewiki's port on
-// (compose.build.yaml and compose.yaml hand it in), isn't this
-// machine alone: other devices reach Zonewiki. Not set (Zonewiki run by hand):
-// not known, so no.
-func published(bind string) bool {
-	bind = strings.Trim(strings.TrimSpace(bind), "[]")
-	if bind == "" || strings.EqualFold(bind, "localhost") {
-		return false
-	}
-	addr, err := netip.ParseAddr(bind)
-	return err != nil || !addr.IsLoopback()
 }
 
 // BuildOf: the build shown next to the version: ZONE_BUILD when the

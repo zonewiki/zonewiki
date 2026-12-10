@@ -1,5 +1,5 @@
-"""The first-run page (docs/spec/security.md, First run): a wiki other
-devices can reach, with no login yet, shows and changes nothing until its
+"""The first-run page (docs/spec/security.md, First run): a wiki without
+users, wherever it is reached from, shows and changes nothing until its
 first user, the admin, is set in the browser."""
 
 import http.client
@@ -16,8 +16,7 @@ FORM = {"username": "alice", "password": "correct horse", "again": "correct hors
 
 @pytest.fixture()
 def fresh(client, git_wiki_dir, monkeypatch):
-    """A wiki without a login, not on purpose, reached as from another
-    device (ZONE_ALLOW_REMOTE, the tests' default)."""
+    """A wiki without users, and without a login on purpose."""
     monkeypatch.setattr(settings, "NO_LOGIN", False)
     write_page(git_wiki_dir, "plans", "# Plans\n\nsecret words\n")
     return git_wiki_dir
@@ -63,10 +62,24 @@ class TestBeforeALoginIsSet:
         assert (fresh / "plans.md").read_text() == "# Plans\n\nsecret words\n"
         assert not (fresh / "_tasks" / "tasks.json").exists()
 
-    def test_the_browser_code_and_the_healthcheck_answer(self, client, fresh):
+    def test_the_browser_code_the_healthcheck_and_sign_out_answer(self, client, fresh):
         assert client.get("/public/style.css", headers=HOST).status_code == 200
         assert client.get("/api/health", headers=HOST).status_code == 200
-        assert client.post("/mcp", headers=HOST, json={}).status_code == 403   # off: no token
+        resp = client.post("/logout", headers=HOST)
+        assert resp.status_code == 302 and resp.headers["Location"] == "/login"
+
+    def test_no_token_works(self, client, fresh, monkeypatch):
+        """The wiki's own MCP token (an earlier Zonewiki's) works nowhere
+        before the naming: not at /mcp, not for an assistant's files."""
+        monkeypatch.setattr(settings, "MCP_TOKEN", "wiki-token-wiki-token-wiki-token")
+        bearer = {**HOST, "Authorization": "Bearer wiki-token-wiki-token-wiki-token"}
+        resp = client.post("/mcp", headers=bearer, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        assert resp.status_code == 403 and "no login yet" in resp.get_data(as_text=True)
+        assert client.post("/api/upload", headers=bearer, data={"file": "x"}).status_code == 403
+        assert client.get("/_assets/x.png", headers=bearer).headers["Location"] == "/setup"
+        for path in ("/.well-known/oauth-authorization-server", "/signup", "/welcome/" + "0" * 64):
+            assert client.get(path, headers=HOST).headers["Location"] == "/setup", path
+        assert client.post("/oauth/register", headers=HOST, json={}).status_code == 403
 
     def test_another_site_cant_send_the_form(self, client, fresh):
         resp = client.post("/setup", data=FORM, headers={**HOST, "Origin": "https://elsewhere.example"})
@@ -165,38 +178,30 @@ class TestSettingTheLogin:
                            headers=HOST).status_code == 302
 
 
-class TestALoginOnPurpose:
-    """A wiki on localhost alone needs no login, and whoever opens it may
-    give it one: Set a login in the menu opens the first run's form."""
+class TestOnLocalhostToo:
+    """Zonewiki can't tell who reaches it (a proxy on the same machine hands
+    on anyone's request as localhost's): on localhost alone too, a wiki
+    without users waits for its first."""
 
     @pytest.fixture()
     def local(self, fresh, monkeypatch):
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
         return fresh
 
-    @staticmethod
-    def menu(client):
-        body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
-        return body.split('class="module-menu page-menu"', 1)[1].split("</div>", 1)[0]
-
-    def test_the_menu_leads_to_the_form(self, client, local):
-        assert '<a href="/setup" role="menuitem" class="menu-login">Set a login</a>' in self.menu(client)
-        resp = client.get("/setup", headers=HOST)
-        body = resp.get_data(as_text=True)
-        assert resp.status_code == 200 and 'action="/setup"' in body
-        # Said as what it is: not the first run's words, and a way back.
+    def test_every_page_leads_to_the_form(self, client, local):
+        for path in ("/page/plans", "/tasks", "/assistant"):
+            resp = client.get(path, headers=HOST)
+            assert resp.status_code == 302 and resp.headers["Location"] == "/setup", path
+        assert client.post("/api/save/plans", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
+        body = client.get("/setup", headers=HOST).get_data(as_text=True)
         assert "Set a login for" in body and "first user and its admin" in body
-        assert '<a href="/">Not now</a>' in body
-        assert "no-login" not in body and "secret words" not in body
-        # The wiki goes on without one meanwhile.
-        assert client.get("/page/plans", headers=HOST).status_code == 200
+        assert "Not now" not in body and "secret words" not in body   # nothing behind it to go back to
 
     def test_the_first_user(self, client, local):
         resp = client.post("/setup", data=FORM, headers=HOST)
         assert resp.status_code == 303 and resp.headers["Location"] == "/"
         assert "[user alice]" in config(local) and "role = admin" in config(local)
-        # Signed in as her, an admin; the menu's Set a login and the form are gone.
-        assert "Set a login" not in client.get("/page/plans", headers=HOST).get_data(as_text=True)
+        # Signed in as her, an admin; the form is gone.
         assert client.get("/admin/users", headers=HOST).status_code == 200
         assert client.get("/setup", headers=HOST).status_code == 302
         client.post("/logout", headers=HOST)
@@ -220,9 +225,8 @@ class TestALoginOnPurpose:
 
     def test_a_wiki_open_to_the_network_on_purpose_has_no_form(self, client, fresh, monkeypatch):
         # Anyone on the network would lock everyone else out: there the login
-        # is set on the host, and the menu says how.
+        # is set on the host.
         monkeypatch.setattr(settings, "CONFIG_FILE", "no-login = yes\n")
-        assert 'href="/help/self-hosting#setting-a-login"' in self.menu(client) and 'href="/setup"' not in self.menu(client)
         assert client.get("/setup", headers=HOST).headers["Location"] == "/"
         assert client.post("/setup", data=FORM, headers=HOST).status_code == 302 and "password" not in config(fresh)
         # Names in hosts count as the network too.
@@ -251,28 +255,23 @@ class TestWhenThereIsNoPage:
         assert client.get("/setup", headers=HOST).headers["Location"] == "/"
         assert client.post("/setup", data=FORM, headers=HOST).status_code == 302 and "password" not in config(fresh)
 
-    def test_on_localhost_alone_zone_needs_no_login(self, client, fresh, monkeypatch):
+    def test_wherever_the_port_is_published(self, client, fresh, monkeypatch):
+        # compose hands Zonewiki the address its port is published on
+        # (ZONE_BIND): localhost's or not, the wiki waits for its first user.
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
-        assert client.get("/page/plans", headers=HOST).status_code == 200
-        assert config(fresh) == ""
-
-    @pytest.mark.parametrize("bind,page", [("0.0.0.0", True), ("192.168.1.5", True), ("::", True),
-                                           ("127.0.0.1", False), ("localhost", False), ("::1", False), ("", False)])
-    def test_a_port_published_beyond_localhost_counts(self, client, fresh, monkeypatch, bind, page):
-        # compose hands Zonewiki the address its port is published on (ZONE_BIND).
-        monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
-        monkeypatch.setattr(settings, "ENV", {"ZONE_BIND": bind})
-        resp = client.get("/page/plans", headers=HOST)
-        assert (resp.status_code, resp.headers.get("Location")) == ((302, "/setup") if page else (200, None))
+        for bind in ("0.0.0.0", "127.0.0.1", ""):
+            monkeypatch.setattr(settings, "ENV", {"ZONE_BIND": bind})
+            resp = client.get("/page/plans", headers=HOST)
+            assert (resp.status_code, resp.headers.get("Location")) == (302, "/setup"), bind
 
     def test_started_by_hand_a_port_alone_is_localhost_only(self, fresh, tmp_path, monkeypatch):
-        # The downloaded binary, run as the README says: on the network it would
-        # have no login, and the Host check is no door (a client sends Host: localhost).
+        # The downloaded binary, run as the README says: on localhost alone,
+        # and still waiting for its first user (the Host check is no door).
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
         server = GoServer(_settings(), tmp_path / "server.log", ":0", _flags())
         try:
             assert server.host == "127.0.0.1"
-            assert by_hand(server, "/page/plans") == (200, None)
+            assert by_hand(server, "/page/plans") == (302, "/setup")
         finally:
             server.stop()
 
@@ -299,4 +298,4 @@ class TestWhenThereIsNoPage:
 
     def test_the_log_says_so_at_start(self, client, fresh):
         client.get("/setup", headers=HOST)
-        assert "asks for a password in the browser" in client.live.log.read_text()
+        assert "this wiki has no users yet" in client.live.log.read_text()

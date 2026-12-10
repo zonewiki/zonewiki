@@ -152,6 +152,7 @@ func TestServesTheBuiltInBrowserCode(t *testing.T) {
 // for the docs: a checkout serves what it has as it is edited.
 func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
 	wk := wikitest.New(t, nil)
+	gateOpen(t, wk)
 	builtInOnly(t)
 	dir := t.TempDir()
 	public := filepath.Join(dir, "public")
@@ -199,6 +200,7 @@ func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
 // binary's copies of the manual and the spec, every page of them.
 func TestTheBuiltInDocs(t *testing.T) {
 	wk := wikitest.New(t, nil)
+	gateOpen(t, wk)
 	builtInOnly(t)
 	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()

@@ -1,7 +1,6 @@
 {{- /* /setup (setup.go): the first-run page, where a wiki without users
-    asks for its first, the admin, before it shows anything; also opened from
-    the menu's Set a login. Refused: why it can't be named here, in place of
-    the form. */ -}}
+    asks for its first, the admin, before it shows anything. Refused: why it
+    can't be named here, in place of the form. */ -}}
 {{define "body"}}
 <div class="login-wrap">
   <form class="login-form" method="post" action="/setup">
@@ -18,7 +17,6 @@
     {{- end}}
     <button type="submit" class="btn btn-primary">Set the login</button>
     {{- end}}
-    <p class="welcome-note"><a href="/">Not now</a></p>
   </form>
 </div>
 {{end}}

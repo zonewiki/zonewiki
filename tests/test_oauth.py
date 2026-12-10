@@ -628,23 +628,18 @@ class TestConnections:
 
 class TestWithoutUsers:
 
-    def test_with_the_wikis_password_the_connection_is_the_wikis(self, client, wiki_dir, monkeypatch):
+    def test_before_the_naming_oauth_answers_nothing(self, client, wiki_dir, monkeypatch):
+        """With the wiki's own password and no users, the one signed in with
+        it reaches no OAuth screen and no client registers: nothing is
+        connected before the wiki has its first user (the gate, setup.go)."""
         monkeypatch.setattr(settings, "PASSWORD", "one password")
-        assert client.post("/mcp", headers=HOST, json={}).status_code == 401   # no token set, but a way to sign in
+        assert client.post("/mcp", headers=HOST, json={}).status_code == 403
         assert client.post("/login", data={"password": "one password"}, headers=HOST).status_code == 302
-        client_id = register(client)
-        body = client.get("/oauth/authorize?" + urlencode(asking(client_id)), headers=HOST).data.decode()
-        assert "asks to use this wiki." in body and "it searches, reads and writes the pages and tasks" in body
-        assert allow(client, asking(client_id), "wrong")[0].status_code == 403
-        _, tokens = connect(client, "one password")
-        status, text = mcp(client, tokens["access_token"], "write_page", slug="from-claude", content="Hello\n")
-        assert status == 200 and (wiki_dir / "from-claude.md").exists(), text
-        assert grants(wiki_dir)[0]["user"] == ""
-        body = client.get("/assistant", headers=HOST).data.decode()
-        assert "<td>Claude</td><td>claude.ai</td>" in body
-        gid = grants(wiki_dir)[0]["id"]
-        assert client.post(f"/assistant/connections/{gid}/revoke", headers=HOST).status_code == 303
-        assert mcp(client, tokens["access_token"])[0] == 401
+        assert client.post("/oauth/register", headers=HOST, json={
+            "client_name": "Claude", "redirect_uris": [CALLBACK]}).status_code == 403
+        resp = client.get("/oauth/authorize?" + urlencode({"client_id": "x", "response_type": "code"}), headers=HOST)
+        assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
+        assert grants(wiki_dir) == []
 
 
 def connect_to_read(client, password, name="Claude"):
@@ -973,20 +968,6 @@ class TestChange:
         assert change(bob, gid, may="read", see=["private", "space:main"]).status_code == 303
         assert change(bob, gid, may="write", see=["space:main"]).status_code == 403
         assert reach(wiki_dir, gid) == (True, False, None)
-
-    def test_without_users_only_what_it_does(self, client, wiki_dir, monkeypatch):
-        monkeypatch.setattr(settings, "PASSWORD", "one password")
-        client.post("/login", data={"password": "one password"}, headers=HOST)
-        _, tokens = connect(client, "one password")
-        gid = grants(wiki_dir)[0]["id"]
-        page = client.get("/assistant", headers=HOST).data.decode()
-        assert "What may it do?" in page and "What may it see?" not in page
-        assert change(client, gid, may="read").status_code == 303
-        assert mcp_error(client, tokens["access_token"], "write_page", slug="x", content="x")[1]
-        assert change(client, gid, may="write", password="wrong").status_code == 403
-        assert change(client, gid, may="write", password="one password").status_code == 303
-        assert not mcp_error(client, tokens["access_token"], "write_page", slug="x", content="# X\n")[1]
-
 
 def oauth_log(client):
     """The OAuth log's lines in the server's log, read back as JSON."""

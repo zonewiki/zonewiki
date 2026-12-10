@@ -152,23 +152,6 @@ class TestWithUsers:
 
 class TestWithoutUsers:
 
-    def test_it_changes_the_wikis_password(self, client, wiki_dir, monkeypatch):
-        monkeypatch.setattr(settings, "PASSWORD", "one password")
-        assert client.post("/login", data={"password": "one password"}, headers=HOST).status_code == 302
-        other = client.cookies["session"]
-        assert client.post("/login", data={"password": "one password"}, headers=HOST).status_code == 302
-        body = client.get("/password", headers=HOST).data.decode()
-        assert "<h1>Change the password</h1>" in body and "Everyone signs in" in body
-        assert '<a href="/password">Change password</a>' in client.get("/page/index", headers=HOST).data.decode()
-        assert change(client, "wrong").status_code == 403
-        assert change(client, "one password").status_code == 303
-        assert "The password is changed" in client.get("/password?done", headers=HOST).data.decode()
-        assert "[user" not in config(wiki_dir) and NEW not in config(wiki_dir)
-        client.set_cookie("session", other)
-        assert not signed_in(client)
-        assert client.post("/login", data={"password": "one password"}, headers=HOST).status_code == 200
-        assert client.post("/login", data={"password": NEW}, headers=HOST).status_code == 302
-
     def test_without_a_login_there_is_none(self, client):
         assert client.get("/password", headers=HOST).status_code == 404
         assert change(client, "").status_code == 404

@@ -227,21 +227,21 @@ func TestIsPingDecides(t *testing.T) {
 	}
 }
 
-// While Zonewiki waits for its first login (reachable, no login), only the
-// setup page, the healthcheck, /mcp and reading the browser code answer;
-// a path that only looks like one of them is sent to /setup (a page) or
-// refused (anything else).
+// While the wiki has no users, on localhost too, only the setup page, the
+// healthcheck, sign-out and reading the browser code answer; /login only
+// with the wiki's own password. A path that only looks like one of them,
+// and /mcp, OAuth, sign-up and the welcome page, is sent to /setup (a
+// page) or refused (anything else).
 func TestSetupExemptDecides(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "")
-	wikitest.Set(t, &wk.Cfg.AllowRemote, true)
 	sv := web(wk)
-	if !sv.needsSetup(wk.Settings(), nil) {
+	if !needsSetup(wk.Settings()) {
 		t.Fatal("the wiki doesn't wait for its first login")
 	}
 	h := sv.NewHandler()
 	const host = "localhost:5080"
 	for _, c := range []struct{ method, path string }{
-		{"GET", "/setup"}, {"GET", "/api/health"}, {"POST", "/mcp"}, {"GET", "/mcp"},
+		{"GET", "/setup"}, {"GET", "/api/health"}, {"POST", "/logout"},
 		{"GET", "/public/app.js"}, {"HEAD", "/public/app.js"}, {"GET", "/public/nothing-here"},
 	} {
 		w := gatesDo(t, h, c.method, host, c.path, nil, nil)
@@ -255,6 +255,18 @@ func TestSetupExemptDecides(t *testing.T) {
 		code         int
 	}{
 		{"GET", "/", http.StatusFound},
+		{"GET", "/page/index", http.StatusFound},
+		{"GET", "/mcp", http.StatusFound},
+		{"POST", "/mcp", http.StatusForbidden},
+		{"GET", "/login", http.StatusFound},
+		{"POST", "/login", http.StatusForbidden},
+		{"GET", "/signup", http.StatusFound},
+		{"GET", "/welcome/x", http.StatusFound},
+		{"GET", "/oauth/authorize", http.StatusFound},
+		{"POST", "/oauth/token", http.StatusForbidden},
+		{"POST", "/oauth/register", http.StatusForbidden},
+		{"GET", "/.well-known/oauth-authorization-server", http.StatusFound},
+		{"POST", "/api/save/hole", http.StatusForbidden},
 		{"GET", "/setupx", http.StatusFound},
 		{"GET", "/setup/", http.StatusFound},
 		{"GET", "/Setup", http.StatusFound},
@@ -287,20 +299,14 @@ func TestSetupExemptDecides(t *testing.T) {
 }
 
 // /setup once the wiki has users, or on a wiki without a login on purpose
-// (no-login = yes, on the network or not), sends the browser home: the
-// form never answers there.
+// (no-login = yes), sends the browser home: the form never answers there.
 func TestSetupRouteClosedSendsHome(t *testing.T) {
-	for name, c := range map[string]struct {
-		config string
-		remote bool
-	}{
-		"user":             {config: "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n"},
-		"no-login, remote": {config: "no-login = yes\n", remote: true},
-		"no-login, local":  {config: "no-login = yes\n"},
+	for name, config := range map[string]string{
+		"user":     "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n",
+		"no-login": "no-login = yes\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			wk, _ := wikitest.ConfigWiki(t, c.config)
-			wikitest.Set(t, &wk.Cfg.AllowRemote, c.remote)
+			wk, _ := wikitest.ConfigWiki(t, config)
 			sv := web(wk)
 			before := wk.Settings().PasswordHash
 			for _, m := range []string{"GET", "POST"} {
@@ -329,9 +335,11 @@ func gatesLogin(t *testing.T, h http.Handler, user, password string) *httptest.R
 	return gatesDo(t, h, "POST", "localhost:5080", "/login", nil, form)
 }
 
-// A wiki without a login has no login form: /login sends home.
+// A wiki without a login on purpose (no-login = yes) has no login form:
+// /login sends home. (Without it, the wiki waits for its first user:
+// TestSetupExemptDecides.)
 func TestLoginWithoutALoginSendsHome(t *testing.T) {
-	wk, _ := wikitest.ConfigWiki(t, "")
+	wk, _ := wikitest.ConfigWiki(t, "no-login = yes\n")
 	h := web(wk).NewHandler()
 	for _, m := range []string{"GET", "POST"} {
 		w := gatesDo(t, h, m, "localhost:5080", "/login", nil, url.Values{"password": {""}})
@@ -413,60 +421,144 @@ func TestLoginAccountKeys(t *testing.T) {
 	}
 }
 
-// A wiki without a login on localhost alone, reached through a reverse proxy
-// that hands it Host: localhost (nginx's bare proxy_pass, a socket, a
-// tunnel): a request that names a proxy (Forwarded, X-Real-IP, any
-// X-Forwarded-*, Via, CF-Connecting-IP, True-Client-IP, also empty, in
-// any case) waits for the first login, read or write; a plain one from
-// this machine doesn't.
-func TestProxiedRequestWaitsForSetup(t *testing.T) {
-	wk, _ := wikitest.ConfigWiki(t, "")
-	sv := web(wk)
-	if sv.needsSetup(wk.Settings(), nil) {
-		t.Fatal("a wiki on localhost alone waits for a login")
-	}
-	h := sv.NewHandler()
-	const host = "localhost:5080"
-	if w := gatesDo(t, h, "GET", host, "/", nil, nil); w.Code == http.StatusFound && w.Header().Get("Location") == "/setup" {
-		t.Errorf("a plain request from this machine was sent to /setup")
-	}
-	if w := gatesDo(t, h, "POST", host, "/api/save/hole", nil, url.Values{"content": {"x"}}); strings.Contains(w.Body.String(), setupFirstMsg) {
-		t.Errorf("a plain write from this machine was held for setup: %d", w.Code)
-	}
-	for _, header := range []http.Header{
-		{"Forwarded": {"for=203.0.113.9"}},
-		{"X-Forwarded-For": {"203.0.113.9"}},
-		{"X-Forwarded-Host": {"wiki.example.org"}},
-		{"X-Forwarded-Proto": {"https"}},
-		{"X-Real-Ip": {"203.0.113.9"}},
-		{"X-Forwarded-For": {""}},
-		{"x-real-ip": {"203.0.113.9"}}, // a name Go left as it came
-		{"Via": {"1.1 squid"}},
-		{"Cf-Connecting-Ip": {"203.0.113.9"}}, // a Cloudflare tunnel's
-		{"True-Client-Ip": {"203.0.113.9"}},
-	} {
-		if w := gatesDo(t, h, "GET", host, "/", header, nil); w.Code != http.StatusFound || w.Header().Get("Location") != "/setup" {
-			t.Errorf("read with %v: %d to %q, want sent to /setup", header, w.Code, w.Header().Get("Location"))
-		}
-		if w := gatesDo(t, h, "POST", host, "/api/save/hole", header, url.Values{"content": {"x"}}); w.Code != http.StatusForbidden ||
-			!strings.Contains(w.Body.String(), setupFirstMsg) {
-			t.Errorf("write with %v: %d %s, want refused for setup", header, w.Code, w.Body)
-		}
-		if w := gatesDo(t, h, "GET", host, "/setup", header, nil); !strings.Contains(w.Body.String(), "Set a login for") {
-			t.Errorf("the form with %v isn't the first run's: %d", header, w.Code)
-		}
-	}
-	if !proxied(&http.Request{Header: http.Header{"X-Forwarded-Port": {"443"}}}) || proxied(&http.Request{Header: http.Header{"X-Forward": {"x"}}}) {
-		t.Error("proxied doesn't tell an X-Forwarded-* header from another")
+// gateOpen: wk passes the first-run gate without users, as a wiki without a
+// login on purpose (no-login = yes) does until that goes: for a test of
+// something else that ran on an open wiki. A change of the settings file,
+// which every request's reload reads.
+func gateOpen(t *testing.T, wk *wiki.Wiki) {
+	t.Helper()
+	if err := wk.ChangeSettings("", func(f *settingsfile.File) error {
+		f.Set("", "no-login", "yes")
+		return nil
+	}); err != nil || !wk.Settings().NoLogin {
+		t.Fatalf("no-login isn't in effect: %v %s", err, wk.SettingsError())
 	}
 }
 
-// proxied lower-cases a header's name before it looks it up, so a name
-// written into proxyHeaders with a capital would never match.
-func TestProxyHeadersAreLowerCase(t *testing.T) {
-	for name := range proxyHeaders {
-		if name != strings.ToLower(name) {
-			t.Errorf("proxyHeaders[%q]: write it in lower case, or proxied never finds it", name)
+// gateHeld: the answer is the first-run gate's: a page sent to /setup, or
+// anything else refused with setupFirstMsg.
+func gateHeld(w *httptest.ResponseRecorder) bool {
+	return w.Code == http.StatusFound && w.Header().Get("Location") == "/setup" ||
+		w.Code == http.StatusForbidden && strings.Contains(w.Body.String(), setupFirstMsg)
+}
+
+// gateWikiPassword: a wiki with its own password and no users, its
+// handler, and a session of "" signed in with that password.
+func gateWikiPassword(t *testing.T) (*wiki.Wiki, *Server, http.Handler, *http.Cookie) {
+	t.Helper()
+	wk, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
+	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	sv := web(wk)
+	h := sv.NewHandler()
+	w := gatesLogin(t, h, "", "wiki-pw-1")
+	cookie := setupCookie(w)
+	if w.Code != http.StatusFound || cookie == nil {
+		t.Fatalf("/login with the wiki's password before the naming: %d to %q", w.Code, w.Header().Get("Location"))
+	}
+	return wk, sv, h, cookie
+}
+
+// Before the naming the wiki's own MCP token works nowhere, on localhost
+// too: not at /mcp, not for an assistant's upload or download.
+func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "mcp-token = "+people.HashToken("wiki-token-1")+"\n")
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "_assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "_assets", "x.png"), []byte("\x89PNG"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := web(wk).NewHandler()
+	bearer := http.Header{"Authorization": {"Bearer wiki-token-1"}, "Content-Type": {"application/json"},
+		"Accept": {"application/json, text/event-stream"}}
+	req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	req.Host = "localhost:5080"
+	req.Header = bearer
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if !gateHeld(w) {
+		t.Errorf("/mcp with the wiki's token: %d %.200s", w.Code, w.Body)
+	}
+	for _, c := range []struct{ method, path string }{{"POST", "/api/upload"}, {"GET", "/_assets/x.png"}, {"HEAD", "/_assets/x.png"}} {
+		if w := gatesDo(t, h, c.method, "localhost:5080", c.path, http.Header{"Authorization": {"Bearer wiki-token-1"}}, nil); !gateHeld(w) {
+			t.Errorf("%s %s with the wiki's token: %d %.200s", c.method, c.path, w.Code, w.Body)
+		}
+	}
+}
+
+// A wiki with only its own password: a connection of "" gets no new
+// tokens, and the one signed in with the password reaches no OAuth
+// screen, before the naming.
+func TestGateRefusesOAuthBeforeNaming(t *testing.T) {
+	wk, sv, h, cookie := gateWikiPassword(t)
+	clientID := oauthClient{Name: "C", Redirects: []string{"https://client.example/cb"}}.id(sv)
+	tokens, _, err := wk.NewGrant("", "C", people.HashToken(clientID), "client.example", wiki.Less{}, func(string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tokens.Refresh}, "client_id": {clientID}}
+	if w := gatesDo(t, h, "POST", "localhost:5080", "/oauth/token", nil, form); !gateHeld(w) {
+		t.Errorf("/oauth/token with a grant of \"\": %d %.200s", w.Code, w.Body)
+	}
+	q := url.Values{"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {"https://client.example/cb"},
+		"code_challenge": {strings.Repeat("a", 43)}, "code_challenge_method": {"S256"}, "state": {"s"}}
+	req := httptest.NewRequest("GET", "/oauth/authorize?"+q.Encode(), nil)
+	req.Host = "localhost:5080"
+	req.AddCookie(cookie)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if !gateHeld(w) {
+		t.Errorf("/oauth/authorize as \"\": %d %.200s", w.Code, w.Body)
+	}
+	for _, p := range []string{"/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource"} {
+		if w := gatesDo(t, h, "GET", "localhost:5080", p, nil, nil); !gateHeld(w) {
+			t.Errorf("GET %s: %d", p, w.Code)
+		}
+	}
+}
+
+// Before the naming, /login answers where the wiki has its own password
+// (whoever names it signs in with it first), and /logout answers always:
+// a session of "" on a shared machine can end.
+func TestGateLetsLoginAndLogoutThrough(t *testing.T) {
+	_, sv, h, cookie := gateWikiPassword(t)
+	if w := gatesDo(t, h, "GET", "localhost:5080", "/login?next=/setup", nil, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="password"`) {
+		t.Errorf("GET /login: %d", w.Code)
+	}
+	req := httptest.NewRequest("POST", "/logout", nil)
+	req.Host = "localhost:5080"
+	req.AddCookie(cookie)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if gateHeld(w) || w.Code != http.StatusFound {
+		t.Fatalf("/logout: %d to %q", w.Code, w.Header().Get("Location"))
+	}
+	req = httptest.NewRequest("GET", "/setup", nil)
+	req.AddCookie(cookie)
+	if _, ok, _ := sv.signedIn(sv.wk.Settings(), req); ok {
+		t.Error("the session of \"\" lives on after /logout")
+	}
+}
+
+// Before the naming, /api/health says a settings error to no one, not to
+// the one signed in with the wiki's password either: the error may name
+// users.
+func TestGateHealthSaysNoSettingsErrorBeforeNaming(t *testing.T) {
+	wk, path := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
+	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	h := web(wk).NewHandler()
+	cookie := setupCookie(gatesLogin(t, h, "", "wiki-pw-1"))
+	setupAppend(t, path, "[user secret-name]\nrole = nonsense\n")
+	for _, c := range []*http.Cookie{nil, cookie} {
+		req := httptest.NewRequest("GET", "/api/health", nil)
+		req.Host = "localhost:5080"
+		if c != nil {
+			req.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "secret-name") || strings.Contains(w.Body.String(), "nonsense") {
+			t.Errorf("/api/health, cookie %v: %d %s", c != nil, w.Code, w.Body)
 		}
 	}
 }

@@ -22,7 +22,7 @@ import (
 // end holds it up at most DrainWait. The checks count every request but
 // those needing no login (TestNoLoginIsNotCounted).
 func TestReloadBetweenRequests(t *testing.T) {
-	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
+	wk, path := wikitest.ConfigWiki(t, "locale = de\nno-login = yes\n")
 	locale := func(want string) bool {
 		t.Helper()
 		for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
@@ -33,7 +33,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 		return false
 	}
 	wk.BeginRequest()
-	wikitest.Rewrite(t, path, "locale = fr-CH\n")
+	wikitest.Rewrite(t, path, "locale = fr-CH\nno-login = yes\n")
 	done := make(chan bool)
 	go func() { wk.ReloadSettings(); close(done) }()
 	select {
@@ -45,7 +45,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 	if wk.Settings().Locale != "de" {
 		t.Error("changed while a request ran")
 	}
-	wikitest.Rewrite(t, path, "locale = pt-BR\n")
+	wikitest.Rewrite(t, path, "locale = pt-BR\nno-login = yes\n")
 	wk.ReloadSettings()
 	wk.EndRequest()
 	// At once, before the next request begins: else that one would hold
@@ -60,7 +60,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 	people.DrainWait = 50 * time.Millisecond
 	t.Cleanup(func() { people.DrainWait = oldWait })
 	wk.BeginRequest()
-	wikitest.Rewrite(t, path, "locale = it\n")
+	wikitest.Rewrite(t, path, "locale = it\nno-login = yes\n")
 	wk.ReloadSettings()
 	if !locale("it") {
 		t.Error("a request that doesn't end held the reload up for good")
@@ -89,7 +89,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 // DrainWait with a login whose body never ends. /mcp, which checks its own
 // token and then acts as its user, is counted, as is everything else.
 func TestNoLoginIsNotCounted(t *testing.T) {
-	wk, _ := wikitest.ConfigWiki(t, "locale = de\n")
+	wk, _ := wikitest.ConfigWiki(t, "locale = de\nno-login = yes\n") // past the first-run gate
 	running := -1
 	h := web(wk).checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		wk.FlightMu.Lock()

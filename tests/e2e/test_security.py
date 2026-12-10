@@ -186,8 +186,8 @@ def test_a_page_asks_no_other_host_for_anything(page, wiki):
 
 
 def test_a_wiki_without_a_login_asks_for_one_first(page, wiki, monkeypatch):
-    # Reached from other devices (as the tests reach it) and no login, not
-    # on purpose: the first-run page, whichever page was asked for.
+    # No users, and no login on purpose: the first-run page, whichever page
+    # was asked for.
     from tests import settings
     monkeypatch.setattr(settings, "NO_LOGIN", False)
     wiki.write("plans", "# Plans\n\nsecret words\n")
@@ -205,23 +205,18 @@ def test_a_wiki_without_a_login_asks_for_one_first(page, wiki, monkeypatch):
     expect(page.locator("#logout-form, .logout-btn, form[action='/logout']").first).to_be_attached()
 
 
-def test_a_login_is_set_from_the_menu_on_localhost(page, wiki, monkeypatch):
-    # On localhost alone a wiki needs no login; Set a login in the menu opens
-    # the first run's form, and with a name the wiki has its first user.
+def test_a_wiki_on_localhost_asks_for_its_first_user_too(page, wiki, monkeypatch):
+    # On localhost alone too a wiki without users shows nothing before its
+    # first user is set: the first run's form, with nothing to go back to.
     from tests import settings
     monkeypatch.setattr(settings, "NO_LOGIN", False)
     monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
     wiki.write("plans", "# Plans\n\nsecret words\n")
     page.goto("/page/plans")
-    expect(page.locator("article.page-content")).to_contain_text("secret words")   # no login needed
-    page.locator(".top-actions .top-menu").click()
-    page.locator(".module-menu").get_by_role("menuitem", name="Set a login").click()
     expect(page).to_have_url(re.compile(r"/setup$"))
     expect(page.locator("form.login-form h2")).to_have_text("Set a login for Zonewiki")
-    # Not now leads back, and nothing was set.
-    page.get_by_role("link", name="Not now").click()
-    expect(page).to_have_url(re.compile(r"/page/index$"))
-    page.goto("/setup")
+    expect(page.locator("body")).not_to_contain_text("secret words")
+    expect(page.get_by_role("link", name="Not now")).to_have_count(0)
     page.fill("input[name=username]", "alice")
     page.fill("input[name=password]", "correct horse")
     page.fill("input[name=again]", "correct horse")
@@ -237,7 +232,6 @@ def test_a_login_is_set_from_the_menu_on_localhost(page, wiki, monkeypatch):
     menu = page.locator(".module-menu:not(.spaces-menu)")
     expect(menu).to_be_visible()
     expect(menu.locator(".menu-who")).to_have_text("Signed in as alice")
-    expect(menu.get_by_role("menuitem", name="Set a login")).to_have_count(0)
     expect(menu.get_by_role("menuitem", name="Admin")).to_be_visible()
 
 

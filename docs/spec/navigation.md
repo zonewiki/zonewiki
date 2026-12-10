@@ -249,12 +249,11 @@ three lines (`.top-menu`, "Menu") stand where the user button would, and open
 **Changes** (with git),
 **Settings** (when it has a password),
 **Help**, and **Sign out** when there is a password.
-A wiki that asks for no login has one settings page, so its menu names it, **Connect an assistant** (the wiki's token), and has **Set a login** after it (the first run's form, `/setup`;
-in a wiki open to the network on purpose the manual's section on it, `/help/self-hosting#setting-a-login`, since its login is set on the host: A login on purpose in `docs/spec/security.md`).
+A wiki without a login on purpose (`no-login = yes`) has one settings page, so its menu names it, **Connect an assistant** (the wiki's token).
 No name: there is nobody.
 On phones the three lines are where the user button would be too, at the right end of the breadcrumb's row.
 A public wiki's visitor has no menu, only **Sign in**.
-The menu is one template (`module_menu` in `templates/partials/modules.html`) and one entry of `moduleLinks` for everyone but a visitor; `SetLogin` in the page shell is where **Set a login** leads (`setLoginHref`), empty in a wiki with a login.
+The menu is one template (`module_menu` in `templates/partials/modules.html`) and one entry of `moduleLinks` for everyone but a visitor.
 
 ### The settings pages
 
@@ -782,7 +781,7 @@ It lists nothing the code doesn't answer, and leaves out what a wiki doesn't hav
 Its groups (Anywhere, Go to, Create, Page, Editor, Snippets, Presentation, Tasks: select, Tasks: act, Tasks: view, Tasks: plan, A task's dialog, Search) are short: key caps on the left, a few words on the right.
 They flow into as many columns of 15rem as the screen is wide (CSS `columns`, a group never split), up to 1480px, so on a desktop (1280×720 and up) the whole dialog fits on screen without scrolling.
 Where it doesn't fit (a phone, at most 640px wide: one column), the dialog stays inside the screen and scrolls within itself, its title and **×** staying at the top; Esc and a click on the backdrop close it too.
-At the bottom are Zonewiki's version and build, and the links to Help (the manual), Connect an AI assistant, Change password or Set a login, and Groups:
+At the bottom are Zonewiki's version and build, and the links to Help (the manual), Connect an AI assistant, Change password, and Groups:
 these are the menu's pages (The user menu, above).
 
 ---

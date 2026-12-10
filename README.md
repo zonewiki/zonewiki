@@ -88,7 +88,7 @@ To look before you install anything, there is [the demo](https://demo.zonewiki.o
 
 Three ways to run Zonewiki: the binary (the quickest), a container, or built from source.
 Whichever you pick, Zonewiki is then at <http://localhost:5080>.
-To start with, it is reachable only from your computer and asks for no login; [Next steps](#next-steps) says how to open it to your phone or your team.
+To start with, it is reachable only from your computer, and asks for your user name and a password the first time you open it; [Next steps](#next-steps) says how to open it to your phone or your team.
 
 ### Binary
 

@@ -55,9 +55,7 @@
     - the settings: Settings (the settings pages, which are tabs of each
       other: Connect an assistant, Change password, Groups, Usage;
       settingsTabs in views.go), in a wiki without a login Connect an
-      assistant, the one there is, and Set a login (the form of the first
-      run, setup.go; in a wiki open to the network on purpose the manual's
-      section: there it is set on the host); Admin for an admin;
+      assistant, the one there is; Admin for an admin;
     - Help (the manual, help.go; sharing mode is S, not an item here);
     - Sign out.
     With users it is the user menu: who is signed in first. A phone has the
@@ -75,7 +73,6 @@
 {{- end -}}
 {{- with .settings}}<a href="{{(index . 0).Href}}" role="menuitem" class="menu-settings">Settings</a>
 {{- else}}<a href="/assistant" role="menuitem" class="menu-assistant">Connect an assistant</a>{{end -}}
-{{- with .set_login}}<a href="{{.}}" role="menuitem" class="menu-login">Set a login</a>{{end -}}
 {{- if .admin}}<a href="/admin" role="menuitem" class="menu-admin">Admin</a>{{end -}}
 <hr class="task-menu-sep">
 {{- ""}}<a href="/help" role="menuitem" class="menu-help" data-key="?">Help</a>
@@ -103,5 +100,5 @@
 <span class="action-sep" aria-hidden="true"></span>
 <button type="button" class="action-search" aria-label="Search" title="Search (Ctrl+P)">{{template "icon_search"}}<span class="action-label">Search</span></button>
 </nav>
-{{- range .ModuleLinks}}{{if .Menu}}{{template "module_menu" (dict "link" . "user" $.User "sign_out" $.SignOut "settings" $.Settings "set_login" $.SetLogin "admin" $.Admin "watches" $.Watches "changes" $.Changes)}}{{end}}{{end}}
+{{- range .ModuleLinks}}{{if .Menu}}{{template "module_menu" (dict "link" . "user" $.User "sign_out" $.SignOut "settings" $.Settings "admin" $.Admin "watches" $.Watches "changes" $.Changes)}}{{end}}{{end}}
 {{- end}}

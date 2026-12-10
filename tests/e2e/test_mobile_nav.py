@@ -675,21 +675,6 @@ def test_editor_breadcrumb_keeps_only_the_logo(page, wiki):
         expect(label).to_be_hidden()
 
 
-def test_desktop_sign_out_is_in_the_menu_without_users(page, wiki, monkeypatch):
-    monkeypatch.setattr(settings, "PASSWORD", "pw")
-    page.request.post("/login", form={"password": "pw"})
-    page.goto("/page/index")
-    # With the wiki's password and no users, Sign out is in the menu at the
-    # top right, as with users: nothing of it floats in a corner.
-    expect(page.get_by_role("button", name="Sign out")).to_be_hidden()
-    page.locator(".top-actions .top-menu").click()
-    menu = page.locator(".module-menu")
-    expect(menu.locator('[role="menuitem"]')).to_have_text(
-        ["Changes", "Settings", "Help", "Sign out"])
-    menu.get_by_role("menuitem", name="Sign out").click()
-    page.wait_for_url("**/login**")
-
-
 def test_desktop_toast_clear_of_the_buttons(page, wiki):
     wiki.write("todo", "# Todo\n\n- [ ] Call the plumber\n")
     page.goto("/page/todo")

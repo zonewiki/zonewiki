@@ -379,12 +379,13 @@ def test_off_says_so_too(client, wiki, monkeypatch):
 
 
 def test_a_wiki_without_users_is_not_public(client, git_wiki_dir, monkeypatch):
-    """With one password for the wiki there is nobody to tell a visitor from:
-    the setting does nothing."""
-    monkeypatch.setattr(settings, "PASSWORD", "pw")
+    """Without users there is nobody to tell a visitor from: the setting
+    does nothing, and the wiki waits for its first user (/setup)."""
+    monkeypatch.setattr(settings, "NO_LOGIN", False)
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "edit"})
-    assert to_login(client.get("/page/index", headers=HOST))
-    assert to_login(client.post("/api/save/index", data={"content": "# Mine\n"}, headers=HOST))
+    resp = client.get("/page/index", headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
+    assert client.post("/api/save/index", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
 
 
 def test_signed_in_nothing_changes(client, wiki, mode):

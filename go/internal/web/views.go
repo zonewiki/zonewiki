@@ -590,7 +590,6 @@ type pageShell struct {
 	Notice             string // the notice setting: a line at the top of every page, for everyone
 	Imprint, Privacy   string // the imprint and privacy settings' links, for whoever isn't signed in; "" for the signed in and in the editor
 	ChangePassword     bool   // signed in, and the password is theirs to change (no shared account's)
-	SetLogin           string // the wiki asks for no login: where the menu's Set a login leads (setLoginHref)
 	// Settings: the settings pages as tabs (settingsTabs): the menu's
 	// Settings opens the first; nil where there is one page alone, which the
 	// menu then names. SettingsTab: the one this view is, "" on any other.
@@ -667,7 +666,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 		AppName: wiki.AppName, Version: wiki.Version, Build: sv.wk.Cfg.Build, SourceURL: wiki.SourceURL, AllowRemote: sv.wk.Cfg.AllowRemote,
 		Locale: s.Locale, DateFormat: s.DateFormat,
 		// Only signed in: the login page has no one to sign out.
-		SignOut: s.AuthOn() && rq.SignedIn(), ChangePassword: sv.mayChangePassword(rq), SetLogin: sv.setLoginHref(), User: rq.User.Name, Users: s.Users != nil, Admin: s.IsAdmin(rq.User.Name),
+		SignOut: s.AuthOn() && rq.SignedIn(), ChangePassword: sv.mayChangePassword(rq), User: rq.User.Name, Users: s.Users != nil, Admin: s.IsAdmin(rq.User.Name),
 		Viewer: sv.wk.IsViewer(s, rq.User.Name), Notice: s.Notice,
 	}
 	if !o.editor && !rq.SignedIn() {

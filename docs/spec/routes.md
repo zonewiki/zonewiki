@@ -180,7 +180,7 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 |--------|-----------------------|-------------------------------------------------|
 | GET, POST | `/login`           | The login page and its form (`username` with users, `password`); `?next=` the local path to go to after (A redirect goes only to Zonewiki's own paths in `docs/spec/security.md`); wrong passwords are throttled (429); without a login a redirect to `/` |
 | POST   | `/logout`             | Sign out: the session ends wherever a copy of its cookie is (`.zone/signed-out`); redirects to `/login` |
-| GET, POST | `/setup`           | First run: a wiki other devices reach with no login sets one here, then is signed in (First run in `docs/spec/security.md`); so does a wiki on localhost alone, on purpose (A login on purpose, there); once there is a login, and in a wiki open to the network on purpose, a redirect to `/` |
+| GET, POST | `/setup`           | First run: a wiki without users, wherever it is reached from, names its first user here, then is signed in (First run in `docs/spec/security.md`); until then nothing but `/setup`, `/public/`, `/api/health`, `/logout` and (with the wiki's own password) `/login` answers; once there are users, and in a wiki without a login on purpose (`no-login = yes`), a redirect to `/` |
 | GET, POST | `/signup`          | Sign-up (`email`): mails a link that makes the account (Sign-up in `docs/spec/users.md`); 404 while sign-up is off, a redirect to `/` for whoever is signed in |
 | GET, POST | `/password/forgot` | Forgot your password (`who`: a name or mail address): mails a reset link to that user's confirmed address, the page the same whoever it names (Forgot your password in `docs/spec/users.md`); 404 without mail, users or `base-url`, a redirect to `/` for whoever is signed in |
 | GET/POST | `/welcome/<token>`  | An invite or reset link's page: choose a password, once (no login needed) |
@@ -197,7 +197,7 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 | POST   | `/admin/wiki/listed-spaces` | Whether owners may list a space (`listed=yes`: on, the default, which unsets `listed-spaces`; without it `listed-spaces = no`) |
 | POST   | `/admin/users/<name>/email` | An admin sets a user's mail address (`email`; empty: none), not confirmed until its owner did (Mail addresses in `docs/spec/users.md`) |
 
-`/setup`'s form has `username` (empty for a password without users), `password` and `again`; a form that won't do is 400.
+`/setup`'s form has `username` (required), `password` and `again`; a form that won't do is 400.
 
 ### Assistants
 

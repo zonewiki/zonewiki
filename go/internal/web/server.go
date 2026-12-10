@@ -113,16 +113,16 @@ func New(wk *wiki.Wiki) *Server {
 	return sv
 }
 
-// LogStartWarnings: what a start warns of: no login where other devices
-// reach the wiki, sign-up, require-email where it does nothing (without
+// LogStartWarnings: what a start warns of: a wiki that waits for its first
+// user, sign-up, require-email where it does nothing (without
 // users or mail: WarnRequireEmailIdle, which a reload asks too), a public wiki,
 // pages in the users' and the groups' folders that no one sees, pages and
 // folders with a "~" where no page's name may hold one (StrayMarks: the
 // start's one walk of the wiki).
 func (sv *Server) LogStartWarnings(s *wiki.Settings) {
-	if sv.needsSetup(sv.wk.Settings(), nil) {
-		oplog.Logf("other devices can reach this wiki and it has no login: Zonewiki asks for a password in the browser " +
-			"before it shows anything (/setup). To run it without a login on purpose: zonewiki config set no-login yes")
+	if needsSetup(sv.wk.Settings()) {
+		oplog.Logf("this wiki has no users yet: it shows nothing before its first user, an admin, is set in the browser " +
+			"(/setup) or on the host (zonewiki user add NAME)")
 	}
 	if why := sv.wk.SignupOffReason(s); why != "" {
 		oplog.Logf("%s", why)
@@ -159,9 +159,7 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	}
 }
 
-// ListenOn: the listener at addr; a handed socket other devices reach
-// marks the wiki published, as --addr beyond loopback does, and so does a
-// handed Unix socket, which is a reverse proxy's, as --addr unix: does.
+// ListenOn: the listener at addr.
 func (sv *Server) ListenOn(addr string) net.Listener {
 	// Localhost by default (ListenAddr); in the container every interface
 	// (the Containerfile's --addr 0.0.0.0:5080), so its network bridge can
@@ -171,16 +169,6 @@ func (sv *Server) ListenOn(addr string) net.Listener {
 	ln, err := Listen(addr)
 	if err != nil {
 		wiki.Fatal(portTaken(err))
-	}
-	if HandedBeyondLoopback(ln) || HandedSocket && OnSocket {
-		// A socket Zonewiki was handed (--addr fd:3) that other devices
-		// reach, or a proxy's Unix socket: a login first, as with --addr
-		// beyond loopback or unix: (needsSetup).
-		sv.wk.Cfg.Published = true
-		if sv.needsSetup(sv.wk.Settings(), nil) {
-			oplog.Logf("the socket Zonewiki was handed (%s) is open to other devices or a proxy and the wiki has no login: Zonewiki asks for "+
-				"a password in the browser before it shows anything (/setup)", ln.Addr())
-		}
 	}
 	return ln
 }
@@ -290,34 +278,6 @@ func ListenAddr(addr string, remote bool) string {
 		return net.JoinHostPort("127.0.0.1", port)
 	}
 	return addr
-}
-
-// BeyondLoopback: whether other devices can reach Zonewiki listening on addr
-// (as ListenAddr made it): a TCP address that isn't this machine's
-// loopback, every interface (no host) or a name included. A Unix socket, or
-// one handed over, isn't counted here: a socket is a proxy's, which
-// listenAddress and ListenOn count as published apart from this.
-func BeyondLoopback(addr string) bool {
-	if strings.HasPrefix(addr, fdPrefix) || strings.HasPrefix(addr, SocketPrefix) {
-		return false
-	}
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil || strings.EqualFold(host, "localhost") {
-		return false // net.Listen refuses what doesn't split
-	}
-	ip, err := netip.ParseAddr(host)
-	return err != nil || !ip.IsLoopback()
-}
-
-// HandedBeyondLoopback: ln is a TCP socket Zonewiki was handed (--addr fd:N)
-// and other devices reach it: BeyondLoopback can't tell from "fd:3", only
-// the socket says where it listens. A Unix socket isn't counted here (ListenOn).
-func HandedBeyondLoopback(ln net.Listener) bool {
-	if !HandedSocket {
-		return false
-	}
-	tcp, ok := ln.Addr().(*net.TCPAddr)
-	return ok && !tcp.IP.IsLoopback()
 }
 
 // Listen: the listener of --addr, a TCP address, unix:PATH, or fd:N, a
@@ -682,12 +642,12 @@ func (sv *Server) viewerGate(mux *http.ServeMux) http.Handler {
 // apiHealth: Zonewiki answers, and took its settings file's last change (503
 // with the error if not: Zonewiki runs on the settings from before), for
 // zonewiki health. It needs no login, and the error may name users: the error
-// itself only to whoever may read the wiki, everyone else is pointed to
-// the log.
+// itself only to someone signed in, everyone else (and anyone at all
+// before the wiki has users) is pointed to the log.
 func (sv *Server) apiHealth(w http.ResponseWriter, r *http.Request) {
 	if msg := sv.wk.SettingsError(); msg != "" {
 		s := sv.wk.Settings()
-		if _, ok, _ := sv.signedIn(s, r); s.AuthOn() && !ok {
+		if _, ok, _ := sv.signedIn(s, r); s.Users == nil || !ok {
 			msg = people.ConfigName() + " has an error, or a change Zonewiki doesn't take while it runs: see Zonewiki's log " +
 				"(./run.sh logs), or run zonewiki config check"
 		}
@@ -747,9 +707,10 @@ func (sv *Server) checks(next http.Handler) http.Handler {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
-		if sv.needsSetup(sv.wk.Settings(), r) && !setupExempt(r) {
-			// Reachable from other devices, and no login yet: nothing is
-			// shown or changed before one is set (setup.go).
+		if s := sv.wk.Settings(); needsSetup(s) && !setupExempt(r, s) {
+			// No users yet: nothing is shown or changed, and no token
+			// works, before the first is set (setup.go). Before
+			// tokenForFiles and the session check.
 			if r.Method == "GET" && !strings.HasPrefix(r.URL.Path, "/api/") {
 				http.Redirect(w, r, "/setup", http.StatusFound)
 			} else {

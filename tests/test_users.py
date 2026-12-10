@@ -138,26 +138,13 @@ class TestLogin:
         assert client.get("/page/index", headers=HOST).status_code == 302
 
     def test_switching_from_a_password_to_users_signs_out(self, client, monkeypatch):
+        # Signed in with the wiki's password, before the naming: the form's.
         monkeypatch.setattr(settings, "PASSWORD", "pw")
         client.post("/login", data={"password": "pw"}, headers=HOST)
-        assert client.get("/page/index", headers=HOST).status_code == 200
+        assert 'name="username"' in client.get("/setup", headers=HOST).get_data(as_text=True)
         monkeypatch.setattr(settings, "PASSWORD", "")
         monkeypatch.setattr(settings, "USERS", dict(USERS))
         assert client.get("/page/index", headers=HOST).status_code == 302
-
-    def test_no_name_without_users(self, client, monkeypatch):
-        monkeypatch.setattr(settings, "PASSWORD", "pw")
-        client.post("/login", data={"password": "pw"}, headers=HOST)
-        body = client.get("/page/index", headers=HOST).data.decode()
-        assert "signout-form" not in body and "Signed in as" not in body and "account menu" not in body
-        # The menu is there all the same: three lines open it, at the top
-        # right on every screen, and Sign out is in it.
-        assert body.count('class="top-user top-menu module-menu-btn"') == 1 and "signout-user" not in body
-        assert body.count('action="/logout"') == 1 and 'action="/logout" class="menu-signout"' in body
-        menu = body.split('class="module-menu page-menu"', 1)[1].split("</div>", 1)[0]
-        assert re.findall(r'href="([^"]*)"', menu) == ["/changes", "/assistant", "/help"] and ">Settings</a>" in menu   # Change password: a tab of Settings
-        assert 'action="/logout"' in menu and ">Sign out</button>" in menu and "menu-sharing" not in menu   # Sharing mode: S, not the menu
-
 
 class TestDisabled:
     """disabled = yes in a user's section: no sign-in, sessions end, the MCP
@@ -245,7 +232,7 @@ class TestSigningOut:
         copy = client.cookies["session"]
         client.post("/logout", headers=HOST)
         client.set_cookie("session", copy)
-        assert client.get("/page/index", headers=HOST).status_code == 302
+        assert client.get("/setup", headers=HOST).headers["Location"] == "/login?next=/setup"   # not signed in
 
     def test_a_cookie_zone_didnt_sign_signs_no_one_out(self, client, git_wiki_dir, users):
         client.set_cookie("session", "eyJhdXRoIjp0cnVlfQ.forged")
@@ -516,13 +503,13 @@ class TestModuleMenu:
         crumb, bar, top = self.parts(body)
         # No user menu, but the menu: after Search, three lines open what a
         # wiki without users has of it (no name, no Groups, nothing to sign
-        # out of; where a login is set, since there is none).
+        # out of).
         assert top.index("top-search") < top.index('class="top-user top-menu module-menu-btn"')
         assert 'aria-label="Menu"' in top and "account menu" not in body
         assert body.count('class="module-menu page-menu"') == 1 and "module-menu" not in bar
         menu = body.split('class="module-menu page-menu"', 1)[1].split("</div>", 1)[0]
         assert 'aria-label="Menu"' in menu
-        assert re.findall(r'href="([^"]*)"', menu) == ["/changes", "/assistant", "/help/self-hosting#setting-a-login", "/help"]
+        assert re.findall(r'href="([^"]*)"', menu) == ["/changes", "/assistant", "/help"]
         assert "menu-sharing" not in menu and "Signed in as" not in menu and "/logout" not in body
         # Phones: the same three lines, the same button.
         assert "signout-" not in body and body.count("module-menu-btn") == 1

@@ -330,7 +330,7 @@ GitHub reads a bare `@word` in a release's notes as a mention of the account of 
 - 24 to 26 MB each (`-trimpath -ldflags="-s -w"`); the build string is the tagged commit and its date, from `go build`'s own record of the checkout (`sourceBuild`, Version below).
 - It needs git at run time, for the wiki's history: Zonewiki looks for it on `PATH` at start (`exec.LookPath`) and without it runs with no history, versions or undo.
 - Started with nothing set, the wiki is `~/zonewiki`, made at the first start (Data directory, below), and it listens on port 5080 of localhost only (`127.0.0.1:5080`), printing where to open it.
-  There it needs no login; opened to other devices (`ZONE_ALLOW_REMOTE=1`) it shows only its first-run page until one is set, as ever (First run in `docs/spec/security.md`).
+  There too it shows only its first-run page until its first user is set (First run in `docs/spec/security.md`).
 - It isn't signed or notarized: macOS keeps a downloaded one from starting until the quarantine mark is taken off (`xattr -d com.apple.quarantine zonewiki`).
   The arm64 Mac binary carries the ad-hoc signature Go's linker gives every darwin/arm64 binary, which Apple silicon requires to run code at all.
 - No Windows binary: Zonewiki isn't built or tested for Windows, where a file's path and name follow other rules (which the permissions rest on) and no runner of Zonewiki's CI could check them.
@@ -379,15 +379,14 @@ The wiki's own settings go in its settings file (`.zone/config`, `docs/spec/user
 # without run.sh: docker compose run --rm zonewiki /app/zonewiki config set hosts …
 ```
 
-On the network, the login needs no command: opened in a browser, a wiki without one asks for a password first
-(First run in `docs/spec/security.md`; `compose.yaml` hands Zonewiki `ZONE_BIND`, so it knows its port is on the LAN),
-and shows nothing before.
+The login needs no command: opened in a browser, a wiki without users asks for its first user
+(First run in `docs/spec/security.md`), and shows nothing before.
 The commands above set it just as well.
 
 `hosts` are the names and addresses you open Zonewiki by (The Host check in `docs/spec/security.md`);
 without them only localhost gets in, and a browser opening Zonewiki by another name gets a 400 that says to add it (the log names it too).
 `ZONE_ALLOW_REMOTE=1` in `.env` instead lets in any IP address (`http://192.168.1.20:5080`) with nothing to set up; a name (`nas.local`) still goes in `hosts`.
-Until a login is set Zonewiki shows only its first-run page (`no-login = yes` in the settings file turns that off, for a wiki open on purpose);
+Until its first user is set Zonewiki shows only its first-run page (`no-login = yes` in the settings file turns that off, for a wiki open on purpose);
 `user token NAME` makes a token for AI clients.
 
 Zonewiki is then at `http://localhost:5080`, or on the network at `http://<nas>:<ZONE_PORT>`.
@@ -593,8 +592,7 @@ it doesn't start when something still listens there, or when the path is a file 
 
 Whoever connects has no address and is taken for the proxy: its `X-Forwarded-For` names the client, whatever `trusted-proxies` holds (Throttling in `docs/spec/security.md`).
 `hosts` and the rest of a proxy's setup stay as with a port.
-A wiki on a socket counts as reachable from other devices, as the proxy makes it: without a login it shows only its first-run page until one is set (First run in `docs/spec/security.md`).
-So a socket wiki with `no-login = yes` is open to the network on purpose: its menu's **Set a login** leads to the manual's section on setting one on the host, not to the form (A login on purpose in `docs/spec/security.md`).
+A wiki on a socket, as any other, shows only its first-run page until its first user is set (First run in `docs/spec/security.md`).
 The healthcheck over it: `zonewiki health unix:PATH`.
 
 ### Started by systemd, asleep when idle
@@ -749,7 +747,7 @@ Set `ZONE_ALLOW_REMOTE=1` in `.env` (and restart with `./run.sh up`) to bind on 
 `run.sh` then maps `0.0.0.0:5080` and the server's host-header check lets in any IP address (a name goes in `hosts`).
 Phones on the same network reach Zonewiki at `http://<host-LAN-IP>:5080`.
 
-A wiki other devices can reach and that has no login yet answers only `/setup`, where the first login is chosen,
+A wiki without users answers only `/setup`, where the first user is chosen, wherever it is reached from,
 unless `no-login = yes` says it is open on purpose (First run in `docs/spec/security.md`, `go/internal/web/setup.go`);
 a first user set from the terminal (`./run.sh user add NAME`) does the same.
 

@@ -114,21 +114,11 @@ class TestWithUsers:
 
 class TestWithoutUsers:
 
-    def test_with_a_password_settings_has_three_tabs(self, client, monkeypatch):
-        monkeypatch.setattr(settings, "PASSWORD", "one password")
-        assert client.post("/login", data={"password": "one password"}, headers=HOST).status_code == 302
-        three = [("/assistant", "Assistant"), ("/password", "Password"), ("/usage", "Usage")]
-        text = body(client, "/assistant")
-        assert tabs(text) == (three, "Assistant")
-        assert menu(text) == [("/changes", "Changes"), ("/assistant", "Settings"), ("/help", "Help"), ("", "Sign out")]
-        assert tabs(body(client, "/password")) == (three, "Password")
-        assert tabs(body(client, "/usage")) == (three, "Usage")
-
     def test_without_a_login_the_menu_names_the_one_page(self, client):
         text = body(client, "/assistant")
         assert tabs(text) == ([], None)
         entries = menu(text)
-        assert entries[0] == ("/changes", "Changes") and entries[1] == ("/assistant", "Connect an assistant") and entries[2][1] == "Set a login"
+        assert entries[0] == ("/changes", "Changes") and entries[1] == ("/assistant", "Connect an assistant") and entries[2] == ("/help", "Help")
         assert "Settings" not in [label for _, label in entries]
         assert crumbs(text) == ["Assistant"]
         # Usage is a page by its address, which the help dialog links to.

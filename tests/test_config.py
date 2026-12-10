@@ -147,12 +147,15 @@ def test_settings_reload_too(client, config):
 
 
 def test_a_password_without_users(client, wiki_dir, monkeypatch):
-    """The file's password is a hash, as an earlier Zonewiki's config passwd made it."""
+    """The file's password is a hash, as an earlier Zonewiki's config passwd
+    made it: it signs in, to name the wiki (/setup)."""
     monkeypatch.setattr(settings, "CONFIG_FILE", f"password = {password_hash('pw')}\n")
-    assert client.get("/page/index", headers=HOST).status_code == 302
+    monkeypatch.setattr(settings, "NO_LOGIN", False)
+    assert client.get("/page/index", headers=HOST).headers["Location"] == "/setup"
+    assert client.get("/setup", headers=HOST).headers["Location"] == "/login?next=/setup"
     assert client.post("/login", data={"password": "nope"}, headers=HOST).status_code == 200
     assert client.post("/login", data={"password": "pw"}, headers=HOST).status_code == 302
-    assert signed_in(client)
+    assert 'name="username"' in client.get("/setup", headers=HOST).get_data(as_text=True)
 
 
 def git(wiki, *args):
