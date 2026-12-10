@@ -134,11 +134,12 @@ func main() {
 }
 
 // listenAddress: the address --addr names, as Zonewiki listens on it
-// (ListenAddr); one beyond loopback marks the wiki published.
+// (ListenAddr); one beyond loopback marks the wiki published, and so does a
+// Unix socket: it is for a reverse proxy, which hands on anyone's request.
 func listenAddress(wk *wiki.Wiki, addr string) string {
 	addr = web.ListenAddr(addr, wk.Cfg.AllowRemote)
-	if !wk.Cfg.PortMapped && web.BeyondLoopback(addr) {
-		wk.Cfg.Published = true // started by hand on the network: a login first (needsSetup)
+	if !wk.Cfg.PortMapped && web.BeyondLoopback(addr) || strings.HasPrefix(addr, web.SocketPrefix) {
+		wk.Cfg.Published = true // started by hand on the network, or behind a proxy: a login first (needsSetup)
 	}
 	return addr
 }

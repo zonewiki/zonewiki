@@ -228,7 +228,7 @@ func TestSetupExemptDecides(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "")
 	wikitest.Set(t, &wk.Cfg.AllowRemote, true)
 	sv := web(wk)
-	if !sv.needsSetup(wk.Settings()) {
+	if !sv.needsSetup(wk.Settings(), nil) {
 		t.Fatal("the wiki doesn't wait for its first login")
 	}
 	h := sv.NewHandler()
@@ -402,5 +402,49 @@ func TestLoginAccountKeys(t *testing.T) {
 	}
 	if w := gatesLogin(t, h, "alice", "alice-pw"); w.Code != http.StatusTooManyRequests || w.Header().Get("Set-Cookie") != "" {
 		t.Errorf("alice after five wrong in other spellings: %d, cookie %q", w.Code, w.Header().Get("Set-Cookie"))
+	}
+}
+
+// A wiki without a login on localhost alone, reached through a reverse proxy
+// that hands it Host: localhost (nginx's bare proxy_pass, a socket, a
+// tunnel): a request that names a proxy (Forwarded, X-Real-IP, any
+// X-Forwarded-*, also empty, in any case) waits for the first login, read
+// or write; a plain one from this machine doesn't.
+func TestProxiedRequestWaitsForSetup(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "")
+	sv := web(wk)
+	if sv.needsSetup(wk.Settings(), nil) {
+		t.Fatal("a wiki on localhost alone waits for a login")
+	}
+	h := sv.NewHandler()
+	const host = "localhost:5080"
+	if w := gatesDo(t, h, "GET", host, "/", nil, nil); w.Code == http.StatusFound && w.Header().Get("Location") == "/setup" {
+		t.Errorf("a plain request from this machine was sent to /setup")
+	}
+	if w := gatesDo(t, h, "POST", host, "/api/save/hole", nil, url.Values{"content": {"x"}}); strings.Contains(w.Body.String(), setupFirstMsg) {
+		t.Errorf("a plain write from this machine was held for setup: %d", w.Code)
+	}
+	for _, header := range []http.Header{
+		{"Forwarded": {"for=203.0.113.9"}},
+		{"X-Forwarded-For": {"203.0.113.9"}},
+		{"X-Forwarded-Host": {"wiki.example.org"}},
+		{"X-Forwarded-Proto": {"https"}},
+		{"X-Real-Ip": {"203.0.113.9"}},
+		{"X-Forwarded-For": {""}},
+		{"x-real-ip": {"203.0.113.9"}}, // a name Go left as it came
+	} {
+		if w := gatesDo(t, h, "GET", host, "/", header, nil); w.Code != http.StatusFound || w.Header().Get("Location") != "/setup" {
+			t.Errorf("read with %v: %d to %q, want sent to /setup", header, w.Code, w.Header().Get("Location"))
+		}
+		if w := gatesDo(t, h, "POST", host, "/api/save/hole", header, url.Values{"content": {"x"}}); w.Code != http.StatusForbidden ||
+			!strings.Contains(w.Body.String(), setupFirstMsg) {
+			t.Errorf("write with %v: %d %s, want refused for setup", header, w.Code, w.Body)
+		}
+		if w := gatesDo(t, h, "GET", host, "/setup", header, nil); !strings.Contains(w.Body.String(), "Set a password") {
+			t.Errorf("the form with %v isn't the first run's: %d", header, w.Code)
+		}
+	}
+	if !proxied(&http.Request{Header: http.Header{"X-Forwarded-Port": {"443"}}}) || proxied(&http.Request{Header: http.Header{"X-Forward": {"x"}}}) {
+		t.Error("proxied doesn't tell an X-Forwarded-* header from another")
 	}
 }

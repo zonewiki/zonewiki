@@ -25,15 +25,31 @@ import (
 )
 
 // needsSetup: other devices reach Zonewiki (ZONE_ALLOW_REMOTE, names in hosts,
-// a port compose published beyond localhost, or Zonewiki started by hand on an
-// address beyond loopback, as --addr 0.0.0.0:5080: Config.Published), it has
-// no login, and that isn't on purpose (no-login = yes). On localhost alone
-// Zonewiki needs no login, as ever.
-func (sv *Server) needsSetup(s *wiki.Settings) bool {
-	return !s.AuthOn() && !s.NoLogin && sv.reachable(s)
+// a port compose published beyond localhost, Zonewiki started by hand on an
+// address beyond loopback, as --addr 0.0.0.0:5080, or on a Unix socket, which
+// is for a reverse proxy: Config.Published), or r came through a proxy
+// (proxied; r is nil at start), it has no login, and that isn't on purpose
+// (no-login = yes). On localhost alone Zonewiki needs no login, as ever.
+func (sv *Server) needsSetup(s *wiki.Settings, r *http.Request) bool {
+	return !s.AuthOn() && !s.NoLogin && (sv.reachable(s) || r != nil && proxied(r))
 }
 
-// reachable: other devices reach Zonewiki (needsSetup's three ways).
+// proxied: r names a reverse proxy (Forwarded, X-Real-IP, any X-Forwarded-*,
+// even empty, in any case): a proxy on this machine that hands on anyone's
+// request as Host: localhost makes a wiki on localhost alone everyone's.
+// Present at all counts: the proxy's sign, not its value.
+func proxied(r *http.Request) bool {
+	for name := range r.Header {
+		name = strings.ToLower(name)
+		if name == "forwarded" || name == "x-real-ip" || strings.HasPrefix(name, "x-forwarded-") {
+			return true
+		}
+	}
+	return false
+}
+
+// reachable: other devices reach Zonewiki, as its settings and its start
+// say (needsSetup's ways but a proxied request).
 func (sv *Server) reachable(s *wiki.Settings) bool {
 	return sv.wk.Cfg.AllowRemote || sv.wk.Cfg.Published || len(s.Hosts) > 0
 }
@@ -101,7 +117,7 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	v := &setupView{ConfigName: people.ConfigName(), Asked: sv.needsSetup(s), HasToken: s.MCPToken != "" || s.MCPReadToken != ""}
+	v := &setupView{ConfigName: people.ConfigName(), Asked: sv.needsSetup(s, r), HasToken: s.MCPToken != "" || s.MCPReadToken != ""}
 	if sv.wk.UsersAwaitStart() {
 		v.Restart = "Saved: " + sv.wk.SettingsError()
 	} else if r.Method == http.MethodPost {

@@ -94,7 +94,7 @@ Behind the proxy the session cookie is `Secure` and named `__Host-session` (The 
 
 - **No login on localhost.**
   There, anyone who can reach the port can read, change and delete everything.
-  Opened to the network (`ZONE_ALLOW_REMOTE=1`, names in `hosts`, or a published port, `ZONE_BIND=0.0.0.0`), Zonewiki shows nothing until a login is set (First run, below), unless `no-login = yes` says it is open on purpose.
+  Opened to the network (`ZONE_ALLOW_REMOTE=1`, names in `hosts`, a published port, `ZONE_BIND=0.0.0.0`, a Unix socket, or a request through a reverse proxy), Zonewiki shows nothing until a login is set (First run, below), unless `no-login = yes` says it is open on purpose.
   Every user reads everything except other users' private pages and tasks and the pages of groups they aren't in, and all but viewers can change it.
   So give access to no one you wouldn't hand the shared files to.
 - **Private means private inside Zonewiki.**
@@ -249,8 +249,13 @@ The Host check is no login: a client on the LAN sends `Host: localhost`.
 - without `ZONE_BIND`, Zonewiki listens beyond loopback: `--addr` names every interface (`0.0.0.0:5080`, `[::]:5080`), another address of the machine, or a name (`BeyondLoopback`, also `Config.Published`).
   The image's own command is `--addr 0.0.0.0:5080`, so a container started without compose (`docker run -p 5080:5080`) asks for a login too.
 - Zonewiki was handed a TCP socket that listens beyond loopback (`--addr fd:3` with systemd's `ListenStream=5080`): `fd:3` doesn't say where it listens, so the socket is asked (`HandedBeyondLoopback`, also `Config.Published`).
+- Zonewiki listens on a Unix socket (`unix:PATH`, or one handed over as `fd:N`): a socket is for a reverse proxy, which hands on anyone's request (also `Config.Published`).
+- the request came through a reverse proxy: it carries `Forwarded`, `X-Real-IP` or any `X-Forwarded-*` header, with any value, even empty (`proxied`).
+  A proxy on this machine may send `Host: localhost` for whoever it serves (nginx without a `Host` line, a tunnel), so the Host check and the loopback address don't keep anyone out.
+  This one is asked of each request, so a request from the machine itself without such a header still finds the wiki open; the start's log line can't know of it.
 
-On localhost alone Zonewiki needs no login: a port alone in `--addr` listens on `127.0.0.1`, and a Unix socket (`unix:PATH`, or one handed over as `fd:N`) is its owner's to open.
+On localhost alone Zonewiki needs no login: a port alone in `--addr` listens on `127.0.0.1`, as long as no proxy hands it requests.
+A proxy that adds none of these headers isn't seen: a wiki behind one needs its login set (or `hosts`, which a proxy's name belongs in anyway).
 
 **The form** (`GET`/`POST /setup`, `setup.html`) takes a password twice (at least 8 characters, `PasswordMin`) and, optionally, a user name.
 Without a name the wiki gets its password (as `zonewiki config passwd`); with one, its first user, an admin (as `zonewiki user add`; a wiki MCP token gives way), and the main space's first list, `everyone:writes, admins:owns`, written before the settings name them, so they are in it from their first page (`WriteMainSpace`; The main space's member list in `docs/spec/users.md`).

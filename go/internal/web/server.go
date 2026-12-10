@@ -120,7 +120,7 @@ func New(wk *wiki.Wiki) *Server {
 // folders with a "~" where no page's name may hold one (StrayMarks: the
 // start's one walk of the wiki).
 func (sv *Server) LogStartWarnings(s *wiki.Settings) {
-	if sv.needsSetup(sv.wk.Settings()) {
+	if sv.needsSetup(sv.wk.Settings(), nil) {
 		oplog.Logf("other devices can reach this wiki and it has no login: Zonewiki asks for a password in the browser " +
 			"before it shows anything (/setup). To run it without a login on purpose: zonewiki config set no-login yes")
 	}
@@ -160,7 +160,8 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 }
 
 // ListenOn: the listener at addr; a handed socket other devices reach
-// marks the wiki published, as --addr beyond loopback does.
+// marks the wiki published, as --addr beyond loopback does, and so does a
+// handed Unix socket, which is a reverse proxy's, as --addr unix: does.
 func (sv *Server) ListenOn(addr string) net.Listener {
 	// Localhost by default (ListenAddr); in the container every interface
 	// (the Containerfile's --addr 0.0.0.0:5080), so its network bridge can
@@ -171,12 +172,13 @@ func (sv *Server) ListenOn(addr string) net.Listener {
 	if err != nil {
 		wiki.Fatal(portTaken(err))
 	}
-	if HandedBeyondLoopback(ln) {
-		// A TCP socket Zonewiki was handed (--addr fd:3) that other devices
-		// reach: a login first, as with --addr beyond loopback (needsSetup).
+	if HandedBeyondLoopback(ln) || HandedSocket && OnSocket {
+		// A socket Zonewiki was handed (--addr fd:3) that other devices
+		// reach, or a proxy's Unix socket: a login first, as with --addr
+		// beyond loopback or unix: (needsSetup).
 		sv.wk.Cfg.Published = true
-		if sv.needsSetup(sv.wk.Settings()) {
-			oplog.Logf("the socket Zonewiki was handed (%s) is open to other devices and the wiki has no login: Zonewiki asks for "+
+		if sv.needsSetup(sv.wk.Settings(), nil) {
+			oplog.Logf("the socket Zonewiki was handed (%s) is open to other devices or a proxy and the wiki has no login: Zonewiki asks for "+
 				"a password in the browser before it shows anything (/setup)", ln.Addr())
 		}
 	}
@@ -292,8 +294,9 @@ func ListenAddr(addr string, remote bool) string {
 
 // BeyondLoopback: whether other devices can reach Zonewiki listening on addr
 // (as ListenAddr made it): a TCP address that isn't this machine's
-// loopback, every interface (no host) or a name included. A socket, or one
-// handed over, is its owner's to open, and isn't counted.
+// loopback, every interface (no host) or a name included. A Unix socket, or
+// one handed over, isn't counted here: a socket is a proxy's, which
+// listenAddress and ListenOn count as published apart from this.
 func BeyondLoopback(addr string) bool {
 	if strings.HasPrefix(addr, fdPrefix) || strings.HasPrefix(addr, SocketPrefix) {
 		return false
@@ -308,7 +311,7 @@ func BeyondLoopback(addr string) bool {
 
 // HandedBeyondLoopback: ln is a TCP socket Zonewiki was handed (--addr fd:N)
 // and other devices reach it: BeyondLoopback can't tell from "fd:3", only
-// the socket says where it listens. A Unix socket is its owner's to open.
+// the socket says where it listens. A Unix socket isn't counted here (ListenOn).
 func HandedBeyondLoopback(ln net.Listener) bool {
 	if !HandedSocket {
 		return false
@@ -744,7 +747,7 @@ func (sv *Server) checks(next http.Handler) http.Handler {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
-		if sv.needsSetup(sv.wk.Settings()) && !setupExempt(r) {
+		if sv.needsSetup(sv.wk.Settings(), r) && !setupExempt(r) {
 			// Reachable from other devices, and no login yet: nothing is
 			// shown or changed before one is set (setup.go).
 			if r.Method == "GET" && !strings.HasPrefix(r.URL.Path, "/api/") {

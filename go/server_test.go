@@ -158,3 +158,33 @@ func TestListenOnAHandedSocket(t *testing.T) {
 		t.Errorf("a file that is no socket: %v", err)
 	}
 }
+
+// --addr unix:PATH is for a reverse proxy, which may hand on anyone's
+// request as Host: localhost: a wiki on a socket counts as published, and
+// waits for a login first (needsSetup). A handed Unix socket (fd:N) too.
+func TestSocketCountsAsPublished(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "")
+	if got := listenAddress(wk, web.SocketPrefix+"/run/zone/zone.sock"); got != web.SocketPrefix+"/run/zone/zone.sock" || !wk.Cfg.Published {
+		t.Errorf("unix: %q, published %v", got, wk.Cfg.Published)
+	}
+	wk, _ = wikitest.ConfigWiki(t, "")
+	if listenAddress(wk, ":5080"); wk.Cfg.Published {
+		t.Error("a port alone, on localhost, counts as published")
+	}
+
+	t.Cleanup(func() { web.OnSocket, web.HandedSocket = false, false })
+	holder, err := net.Listen("unix", filepath.Join(t.TempDir(), "zone.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+	f, err := holder.(*net.UnixListener).File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln := web.New(wk).ListenOn("fd:" + strconv.Itoa(int(f.Fd())))
+	defer ln.Close()
+	if !wk.Cfg.Published {
+		t.Error("a handed Unix socket doesn't count as published")
+	}
+}
