@@ -68,7 +68,9 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 	// named.
 	var before *Settings
 	if kind == store.NameNow {
-		before = &Settings{}
+		if before, err = people.LoadSettings(nil); err != nil { // an empty file's: no user
+			Fatal(err)
+		}
 	}
 	if kind != store.NotNamed {
 		wk.endFormerAdminsLinks(before, s) // demoted or removed while Zonewiki was down
