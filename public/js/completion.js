@@ -154,7 +154,7 @@ function getCaretCoords(el) {
 // it), Esc closes. Returns { update }, for text inserted by script.
 // `:name` (two letters or more, after a space or at the start) offers
 // emoji, and a whole `:name:` turns into its emoji: the file holds the
-// character itself, not the shortcode. With users, `@` offers who can be
+// character itself, not the shortcode. For a signed-in name, `@` offers who can be
 // named there (mentionMatches): the readers of the page, who are told by it.
 export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   loadWikiPages();

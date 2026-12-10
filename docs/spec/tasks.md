@@ -784,7 +784,7 @@ The fields are Title, Description, Tags, then one line of small boxes that wraps
 | Title | always | Quick-add's shorthand at its end, on a new task (Quick-add) |
 | Description | always | Markdown, with Edit and Preview (Description) |
 | Tags | always | Chips (Tag chips) |
-| Assignee | with users: always; on a shared task who has it, empty reading "No one"; on a private task your name, with no × | A field of its own after Tags (Assigning tasks in `docs/spec/users.md`). On a private task another name asks for a shared list (A private task is yours, there) |
+| Assignee | where someone else can be assigned (`canAssign`: a team and an assignable other, not only viewers); on a shared task who has it, empty reading "No one"; on a private task your name, with no × | A field of its own after Tags (Assigning tasks in `docs/spec/users.md`). On a private task another name asks for a shared list (A private task is yours, there) |
 | List | while the wiki has a list you see | One choice (The List field) |
 | Due, Start | always | (Dates) |
 | Importance | always | High, Normal, Low (Importance) |

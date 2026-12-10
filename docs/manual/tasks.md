@@ -19,7 +19,7 @@ A task has a **title** and, if you like, more:
 | Start date | The day you mean to work on it. From that day on it is on Today. |
 | Due date | The deadline. Only a past due date makes a task overdue (red). |
 | Importance | High (**!** before the title), Normal, or Low (**↓**, the title in grey). It marks a task; it never changes the order. |
-| Assignee | With someone else in the wiki: who does it (see [Assigning tasks](#assigning-tasks)). |
+| Assignee | With someone else to assign to (not only viewers): who does it (see [Assigning tasks](#assigning-tasks)). |
 
 The two dates are independent: moving one never moves the other.
 A start date in the past isn't a warning: the card says "since Sep 21", and the task is on Today until it's done.
@@ -71,7 +71,7 @@ At the end of a new task's title you can type shorthand, and the fields below fo
 | `2026-12-01` | the start date | |
 | `due:` and any of the above | the due date | `Q3 plan due:fri` |
 | `#word` | a tag, always: the list is chosen in the **List** field | `Milk #dairy` |
-| `@name` or `@me` | the assignee (with someone else in the wiki) | `Review draft @anna` |
+| `@name` or `@me` | the assignee (with someone else to assign to) | `Review draft @anna` |
 | `!` or `!high`, `!low` | the importance, as a word of its own | `Pay rent !` |
 
 Only words at the end count, and a word that would leave the title empty stays in it.
@@ -159,7 +159,7 @@ Most actions show a notice with **Undo**; **Ctrl+Z** does the same while it show
 
 ### Quick actions
 
-The **⋯** on every card (or a right-click) has, in groups: **Edit…**; the task's time, which is **Start** with **Today**, **Tomorrow**, **Pick…** and **Unplan** beside it, **Due date…** and **Skip this occurrence** (repeating tasks); **Importance…**, **Move to list…**, **Assign…** and **Follow** (with someone else in the wiki); **Won't do**; and **Copy link**.
+The **⋯** on every card (or a right-click) has, in groups: **Edit…**; the task's time, which is **Start** with **Today**, **Tomorrow**, **Pick…** and **Unplan** beside it, **Due date…** and **Skip this occurrence** (repeating tasks); **Importance…**, **Move to list…**, **Assign…** (with someone else to assign to) and **Follow** (with someone else in the wiki); **Won't do**; and **Copy link**.
 With a keyboard, a row shows the key that does the same at its right.
 The ⏰ and 📅 on a card open a date picker with shortcuts: **Today**, **Tmrw**, **+2d**, **Mon**, **+1w**.
 **Copy link** gives a link that opens the list with that task selected, to paste into chat, mail or a page.
