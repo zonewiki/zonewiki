@@ -154,3 +154,19 @@ func TestTeamWelcomeLinkBeforeNaming(t *testing.T) {
 		t.Errorf("/welcome before the naming: %d to %q", w.Code, w.Header().Get("Location"))
 	}
 }
+
+// The password's write itself refuses no name, whatever passwordOwner let
+// through: here settings that, wrongly, have a user called "".
+func TestTeamPasswordWriteRefusesNoName(t *testing.T) {
+	wk, sv, _, _ := gateWikiPassword(t)
+	wk.LatestSettings().Users = map[string]*wiki.User{"": {PasswordHash: people.HashPassword("wiki-pw-1")}}
+	form := url.Values{"current": {"wiki-pw-1"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}
+	req := httptest.NewRequest("POST", "/password", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	sv.passwordRoute(w, req)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "no user is signed in") ||
+		!people.CheckPassword("wiki-pw-1", wk.LatestSettings().PasswordHash) {
+		t.Errorf("a write for no name: %d", w.Code)
+	}
+}
