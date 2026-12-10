@@ -160,25 +160,6 @@ func generalMoveRefusal(err error, name string, owner access.Owner) bool {
 	return refusedWith(err, refusal.RefusedInvalid) && err.Error() == content.MsgListGeneralMoveNotOwner.With(name, tasksyntax.PlaceWords(owner)).String()
 }
 
-// Without users there are no owners: whoever writes makes a list called
-// general, renames one to it and away.
-func TestWithoutUsersAnyoneNamesAListGeneral(t *testing.T) {
-	t.Parallel()
-	wk := testWiki(t, nil)
-	if _, err := wk.CreateListOp(access.Asker{}, tasksyntax.GeneralListName, false, false, "", ""); err != nil {
-		t.Fatalf("general made: %v", err)
-	}
-	if _, err := wk.CreateListOp(access.Asker{}, "shop", false, false, "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := wk.RenameListOp(access.Asker{}, "general", "chores", ""); err != nil {
-		t.Fatalf("general renamed away: %v", err)
-	}
-	if _, err := wk.RenameListOp(access.Asker{}, "shop", generalLookalike, ""); err != nil {
-		t.Fatalf("shop renamed to a lookalike general: %v", err)
-	}
-}
-
 // Only a space's owners make a list called general there, or rename one
 // to it and away; a member's is refused, the dialog's check says so too.
 // A general made or renamed so is its space's owners' to manage
