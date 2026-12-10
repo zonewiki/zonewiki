@@ -51,7 +51,8 @@ func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 // else every assistant had to connect again once the file was back; nor
 // an admin's welcome link. So with a history git can't read (a commit's
 // object lost): that is no history without users, the start is refused
-// with git's error.
+// with git's error. Zonewiki's own start, in a child process (the refusal
+// ends it), so a sweep moved above the refusal is seen.
 func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -68,6 +69,9 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	}
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.WriteWikiFormat(store.FirstFormat); err != nil { // a wiki from before format 2: its history is asked
 		t.Fatal(err)
 	}
 	page := filepath.Join(wk.Cfg.Data, "p.md")
@@ -87,13 +91,10 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	s, err := people.LoadSettings(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wk.StartSettings(s)
-	if _, _, err := wk.startKind(); err == nil || broken != strings.Contains(err.Error(), "bad object") { // StartFromSettings stops there
-		t.Fatalf("the start isn't refused (with git's error if it failed): %v", err)
+	wk.Settle()
+	refusal := map[bool]string{false: "alice made changes", true: "bad object"}[broken]
+	if out, err := startKindChildRun(wk.Cfg.Data); err == nil || !strings.Contains(out, refusal) {
+		t.Fatalf("the start isn't refused (with git's error if it failed): %v\n%s", err, out)
 	}
 	if grants, _ := wk.ReadGrants(); len(grants) != 1 {
 		t.Errorf("connections left: %+v", grants)
@@ -101,6 +102,31 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	if links, _ := wk.ReadLinks(); len(links) != 1 {
 		t.Errorf("links left: %+v", links)
 	}
+}
+
+// startKindChild: set in the environment of Zonewiki's start run in a
+// child process of the test binary (startKindChildRun), where a refusal
+// ends the process (Fatal).
+const startKindChild = "ZONE_TEST_START_CHILD"
+
+// startKindChildRun: Zonewiki's start of the wiki in dir as main makes it
+// (OpenFolder, StartFromSettings), in a child process; its output and
+// error (a refused start: exit status 1).
+func startKindChildRun(dir string) (string, error) {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestStartKindChild$", "-test.count=1", "-test.v")
+	cmd.Env = append(os.Environ(), startKindChild+"=1", "ZONE_DATA="+dir)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// TestStartKindChild: the start of startKindChildRun, only in its child
+// process.
+func TestStartKindChild(t *testing.T) {
+	if os.Getenv(startKindChild) == "" {
+		return
+	}
+	wk := NewWiki()
+	wk.StartFromSettings(wk.OpenFolder(false))
 }
 
 // A grants file that can't be read (half-written by hand) is left as it is
