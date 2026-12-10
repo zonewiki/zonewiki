@@ -151,15 +151,15 @@ What a user sees, the report and the waiting folder are in Importing pages in `d
 
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
-| GET    | `/private`            | With users: your private home `spaces/~/<you>/index` (made on the first visit); 404 without users |
-| GET    | `/private/{space}`    | The home of your private space of that name, `spaces/~/<you>/<name>/index` (made on the first visit); 404 for a name you have none of, another user's too, and without users |
-| GET    | `/spaces`             | Your spaces, the main one first; the listed spaces you aren't in, by name, title and owners; the form that makes one, Manage… and Leave…; for an admin every space, the folders in `spaces/` that are no space (Making and managing a space in `docs/spec/users.md`); 404 without users |
+| GET    | `/private`            | Your private home `spaces/~/<you>/index` (made on the first visit); 404 for a visitor and a viewer, who have none |
+| GET    | `/private/{space}`    | The home of your private space of that name, `spaces/~/<you>/<name>/index` (made on the first visit); 404 for a name you have none of, another user's too |
+| GET    | `/spaces`             | Your spaces, the main one first; the listed spaces you aren't in, by name, title and owners; the form that makes one, Manage… and Leave…; for an admin every space, the folders in `spaces/` that are no space (Making and managing a space in `docs/spec/users.md`); 404 for a disabled user and to who is no user (`noGroupsHere`) |
 | POST   | `/spaces`             | Make a space (name, title, members); a taken name is throttled. With `for=me` (Only me) a private space of yours (name, title; members not read), its name checked against your own private spaces alone and not throttled; 404 in sharing mode |
 | POST   | `/spaces/private/{space}/title`, `/remove` | Your private space's title; taking it away, its pages left a folder of Private and its task lists closed (asked first, `confirmed` the yes; under `PagesMu`); 404 for a name you have none of, another user's too, and in sharing mode (Private spaces in `docs/spec/spaces.md`) |
 | POST   | `/spaces/{space}/members`, `/title`, `/leave`, `/end`, `/restore` | Its member list (asked first where it takes it from or shows it to anyone), its title, leaving it, ending it (asked first), bringing an ended one back (asked first) |
 | POST   | `/spaces/{space}/listed` | Marks it listed (`listed=yes`) or not, by its owners alone, while `listed-spaces` isn't `no` (A listed space in `docs/spec/users.md`) |
 | POST   | `/spaces/{space}/ask` | Ask to join: tells the owners of a space listed to the asker who asks, then back to Spaces (`?asked=`); else not found, as for no such space (A listed space in `docs/spec/users.md`) |
-| GET    | `/groups`             | Your groups: those you are in and those you own, with who is in each; the form that makes one, and Manage… for those you own; more for an admin (below); 404 without users |
+| GET    | `/groups`             | Your groups: those you are in and those you own, with who is in each; the form that makes one, and Manage… for those you own; more for an admin (below); 404 for a disabled user and to who is no user (`noGroupsHere`) |
 | POST   | `/groups`             | Makes a group (`name`, `people`): you are in it and own it; refused for a name that is taken, 403 for a viewer |
 | POST   | `/groups/includes`    | What a group includes (`group`, `includes`: groups there are; a new `group` makes a group of groups); admins only, 404 for anyone else |
 | POST   | `/groups/<group>/people` | Who is in the group by name, and its owners (`people`, `owners`), for its owners and admins; 404 for anyone else |
@@ -184,12 +184,12 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 | GET, POST | `/signup`          | Sign-up (`email`): mails a link that makes the account (Sign-up in `docs/spec/users.md`); 404 while sign-up is off, a redirect to `/` for whoever is signed in |
 | GET, POST | `/password/forgot` | Forgot your password (`who`: a name or mail address): mails a reset link to that user's confirmed address, the page the same whoever it names (Forgot your password in `docs/spec/users.md`); 404 without mail, users or `base-url`, a redirect to `/` for whoever is signed in |
 | GET/POST | `/welcome/<token>`  | An invite or reset link's page: choose a password, once (no login needed) |
-| GET, POST | `/password`        | Change password: whoever is signed in sets a new one (without users, the wiki's), with the one they have (Signing in in `docs/spec/users.md`); 404 without a login |
+| GET, POST | `/password`        | Change password: whoever is signed in sets a new one, with the one they have (Signing in in `docs/spec/users.md`); 404 to who is no user of the settings (`passwordOwner`) |
 | GET, POST | `/notifications`    | The settings pages' **Notifications** tab: your mail address, and under **Mail me when** a box a kind of mail. POST saves the boxes: `mail` once for each kind ticked (`assigned`, `mentioned`, `comments`, `digest`), the others are off; kept with your watches, no password, no commit (Notifications in `docs/spec/users.md`); 404 where the wiki sends no mail or has no users |
 | POST   | `/email`              | Your mail address set (`email`, `password`) or removed (`remove=1`), with your password; it waits until confirmed (Mail addresses in `docs/spec/users.md`) |
 | POST   | `/email/resend`       | Mails the confirmation link for the address that waits again; 404 when none does |
 | GET, POST | `/email/confirm/<token>` | The link's page: GET shows whose address it confirms, POST confirms it; 404 for a link that doesn't work for who is signed in |
-| GET    | `/usage`              | Usage: how much the wiki is used, as counts a day, for admins (without users, whoever is let in); 404 for anyone else (Usage in `docs/spec/users.md`) |
+| GET    | `/usage`              | Usage: how much the wiki is used, as counts a day, for admins; 404 for anyone else (Usage in `docs/spec/users.md`) |
 | GET    | `/admin`, `/admin/users` | The admin page, for admins (Managing users in `docs/spec/users.md`): `/admin` opens its first tab, Users; 404 for everyone else |
 | POST   | `/admin/users/<name>/role`, `/groups`, `/disable`, `/enable`, `/remove`, `/reset`, `/revoke`; `/admin/users/invite` | The Users tab's changes, admins only (404 for anyone else) |
 | GET    | `/admin/wiki` | The admin page's Wiki tab: the wiki's timezone, and what time it is there (The wiki's timezone in `docs/spec/users.md`), and whether owners may list a space (A listed space there); 404 for everyone but admins |
@@ -204,7 +204,7 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
 | POST   | `/mcp`                | MCP server for LLM clients (`docs/spec/mcp.md`). GET/DELETE → 405. |
-| GET    | `/assistant`          | Connect an assistant: the MCP token of whoever is signed in (without users, the wiki's) and their token that only reads, made and revoked in the browser (`docs/spec/mcp.md`) |
+| GET    | `/assistant`          | Connect an assistant: the MCP token of whoever is signed in and their token that only reads, made and revoked in the browser (`docs/spec/mcp.md`) |
 | POST   | `/assistant/token`, `/assistant/revoke` | Make a new token (with the password again; shown once) or take it away |
 | POST   | `/assistant/connections/<id>/revoke` | End one of your assistants' connections (OAuth) |
 | POST   | `/assistant/connections/<id>/change` | Change what one of them may do and see (Allow's choices): less without the password, more only with it |
@@ -233,7 +233,7 @@ Zonewiki's manual, `docs/manual/`, is written for users: how to do things, in wh
 `/help` shows it in the browser (`go/internal/web/help.go`, `help.html`), as a page is shown: the document's `#` heading as its title, its headings on the left on big screens, and at its end the pages before and after it.
 The reading order is the contents' (`docs/manual/README.md`): the pages in the order its links name them, then any it doesn't name.
 Links between the docs are written for the files (`tasks.md#views`, `../spec/users.md`, `../screenshots/page.png`, as they read on GitHub) and pointed at `/help/…` when shown.
-It is linked from the menu at the top right (the user menu; without users, the three lines), the search modal's page list (Help, beside Tasks and Notes) and the shortcuts dialog (`?`).
+It is linked from the menu at the top right (the user menu), the search modal's page list (Help, beside Tasks and Notes) and the shortcuts dialog (`?`).
 Everyone who reaches the wiki reaches it, a public wiki's visitors too: it holds nothing of the wiki's.
 The docs are the checkout's, or the binary's own copy of them (What the binary holds in `docs/spec/deployment.md`), so a binary run on its own has Help too;
 with `--docs` naming a folder without them, `/help` says they aren't installed.
@@ -322,7 +322,7 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 | POST   | `/api/tasks/import`    | `{file, list, tag, new, also, private}`: adds an export's tasks to a list; `{added, skipped, ids}` |
 | GET    | `/api/tasks/headless`  | A hidden task app (the headless embed, without its `<script>` tags), for a page that needs the edit modal (`c t`, the New task button; see Modules in `docs/spec/navigation.md`). |
 | GET    | `/api/tasks/closed`    | Closed tasks of `?year=YYYY` (default this year; earlier years come from their archive file); the Closed view's page, below |
-| GET    | `/api/tasks/assignable` | `{ users, me }`: the users a task can be assigned to, A–Z, and who asks (Assigning tasks in `docs/spec/users.md`). `users` is empty without users and in sharing mode. |
+| GET    | `/api/tasks/assignable` | `{ users, me }`: the users a task can be assigned to, A–Z, and who asks (Assigning tasks in `docs/spec/users.md`). `users` is empty in sharing mode; it holds who asks too where they can be assigned, so one user alone gets their own name (the team's doors don't read it: The team's doors in `docs/spec/navigation.md`). |
 | GET    | `/api/tasks/closed-years` | `{ years }`: years with closed tasks, newest first, this year always included (Closed's year switcher). `?list=<name>` and `?mine=1` as for the count. |
 | GET    | `/api/tasks/closed-count` | `{ count }` of tasks in the Closed view (current year), for its link. `?list=<name>` counts that list's, `?mine=1` My tasks'; without them, every task's (a leftover `?all=1` changes nothing). |
 | POST   | `/api/render-notes`    | Task descriptions and comments as HTML (`renderNotes`): body `{ notes: [...], comments: [...] }`, answer the same with HTML, and `marks`: where each note's boxes are (Checkbox index mapping in `docs/spec/editor.md`; see Description in `docs/spec/tasks.md`) |
@@ -462,7 +462,7 @@ It is shown only to who may change the home page (not a viewer, a visitor or ano
 | **Import notes** | `/import` (Importing pages in `docs/spec/editor.md`) | always |
 | **Add example pages** | `POST /example-pages` (below) | while `tour/index` isn't there and the user may write it |
 | **Connect an assistant** | `/assistant` | always |
-| **Invite people** | `/admin/users` | to an admin of a wiki with users |
+| **Invite people** | `/admin/users` | to an admin, alone in the wiki too |
 | **Read the manual** | `/help/getting-started` | always |
 
 Under them, **Markdown in a minute** (a `<details>`, closed) lists the syntax a first page needs and links the manual's Writing.

@@ -53,13 +53,17 @@ At the top right of each page, on a computer:
 |--------|------|
 | **Sharing** | Only while [Sharing mode](#sharing-mode) is on: turns it off |
 | **Search** | Opens the search, as `Ctrl+P` does (see [Search](search.md)) |
-| Your initial | With users: the user menu, with **Settings**, **Admin** (for admins), **Help** and **Sign out** |
-| Three lines | Without users: the menu, with **Settings** (while the wiki has no login: **Connect an assistant**), **Help** and **Sign out** |
+| Your initial | The user menu, with **Settings**, **Admin** (for admins), **Help** and **Sign out** |
 
-On a phone only the last of these is at the top right, your initial or the three lines, on the same line as the breadcrumb: tap it for **Settings**, **Admin**, **Help** and **Sign out**.
+On a phone only the last of these is at the top right, your initial, on the same line as the breadcrumb: tap it for **Settings**, **Admin**, **Help** and **Sign out**.
 Search is in the tab bar there.
 
 There are no "new" buttons here: a new note is `c n` and a new task `c t`.
+
+While you are the only one in the wiki, Zonewiki leaves out what is for working with others: **Follow**, a task's **Tell…**, **Discuss…**, the **By person** view, the **Unassigned** line, the **By** filter of Changes, and the `@` key in Tasks.
+They come back once someone else is in the wiki, a viewer too, on the next page you open; a sign-up still waiting for an admin, or a disabled user, doesn't count.
+**Assign…**, a task's **Assignee** field and the `a` key need someone you can give a task to: a viewer beside you isn't one.
+An admin alone keeps **Invite people** on the empty home page, the way to change that.
 A new page comes from a link to it (see [Pages](pages.md)).
 
 Next to these buttons, a count of uncommitted changes may appear: pages changed outside Zonewiki, or not saved as a version yet.
@@ -197,14 +201,14 @@ The search syntax (`"a phrase"`, `-word`, `#tag`, `edited:`, `after:`, `before:`
 | `d` | Show as a list, a plan, by person or by list |
 | `/` | Filter |
 | `#` | Filter by a tag |
-| `@` | Filter by a person (with users) |
+| `@` | Filter by a person (with someone else in the wiki) |
 | `f` / `F` | Start today / tomorrow |
 | `1` to `7` | Start on that day (`1` is today) |
 | `0` | Unplan |
 | `i` | Importance: high, low, normal |
 | `t` / `T` | Add / remove tags |
 | `m` | Move to a list |
-| `a` | Assign (with users) |
+| `a` | Assign (with someone else to assign to) |
 
 The keys from `n` on act on the selected tasks.
 

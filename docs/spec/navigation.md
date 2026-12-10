@@ -244,28 +244,22 @@ A group with nothing in it is left out, with its line (no git: no Changes and no
 An item with a shortcut shows its key at its right where there is a keyboard (`data-key`, as a task's menu does, no part of its name): **g c**, **?**.
 On a phone it is at the right end of the breadcrumb's row and opens the same menu, as a sheet from the bottom edge: Changes, Settings, Admin, Help and Sign out are there, and nothing of them in a row of the page's own (Top actions, below).
 
-**A wiki without users has the menu too**, so that what is about the wiki has one place in every wiki:
-three lines (`.top-menu`, "Menu") stand where the user button would, and open
-**Changes** (with git),
-**Settings** (when it has a password),
-**Help**, and **Sign out** when there is a password.
-No name: there is nobody.
-On phones the three lines are where the user button would be too, at the right end of the breadcrumb's row.
+Past the first-run page everyone has a name, so the menu always has its user button; the pages a wiki not named yet shows (setup, the old wiki password's login) have no menu.
 A public wiki's visitor has no menu, only **Sign in**.
 The menu is one template (`module_menu` in `templates/partials/modules.html`) and one entry of `moduleLinks` for everyone but a visitor.
 
 ### The settings pages
 
-**Settings** in the menu opens the pages about you (without users, about the wiki), which show each other as a row of tabs above their heading (on a phone the row scrolls sideways, the open tab in sight):
+**Settings** in the menu opens the pages about you, which show each other as a row of tabs above their heading (on a phone the row scrolls sideways, the open tab in sight):
 
 | Tab | Page | Who has it |
 |-----|------|------------|
 | **Assistant** | Connect an assistant: your MCP token and your assistants' connections (`/assistant`, `docs/spec/mcp.md`) | everyone |
-| **Password** | Change password (`/password`, Signing in in `docs/spec/users.md`) | whoever signed in with a password of their own: not a shared account, not a wiki without a login |
+| **Password** | Change password (`/password`, Signing in in `docs/spec/users.md`) | whoever signed in with a password of their own: not a shared account |
 | **Notifications** | your mail address, set and confirmed, and what Zonewiki mails you (`/notifications`, Notifications in `docs/spec/users.md`) | a user of a wiki that sends mail |
-| **Groups** | your groups, and where you make one (`/groups`, Groups in `docs/spec/users.md`) | with users |
-| **Spaces** | your spaces, and where you make and manage one (`/spaces`, Making and managing a space in `docs/spec/users.md`) | with users |
-| **Usage** | how much the wiki is used, as counts a day (`/usage`, Usage in `docs/spec/users.md`) | admins; without users, whoever is signed in |
+| **Groups** | your groups, and where you make one (`/groups`, Groups in `docs/spec/users.md`) | everyone |
+| **Spaces** | your spaces, and where you make and manage one (`/spaces`, Making and managing a space in `docs/spec/users.md`) | everyone |
+| **Usage** | how much the wiki is used, as counts a day (`/usage`, Usage in `docs/spec/users.md`) | admins |
 
 Settings opens the first, Connect an assistant: the one a new user looks for.
 The breadcrumb of Connect an assistant, Change password and Usage says Settings; Groups and Spaces keep their own (Spaces is also the Spaces pill's page: The Spaces pill).
@@ -274,13 +268,24 @@ Help and Sign out are not settings and stay in the menu, as Admin does: it is ab
 How it works: each tab is a page of its own at the address it always had, so a link to one, the back button and a browser without JavaScript need nothing new, and there is no `/settings` route.
 `settingsTabs` in `go/internal/web/views.go` says which pages who asks has; the page shell carries them (`Settings`) for the menu, and the view that is one of them says which (`shell{settings: …}`, `SettingsTab`), for the row (`settings_tabs` in `templates/partials/settings_tabs.html`, the admin page's `.admin-tabs`).
 With fewer than two pages there is no row and no Settings: the menu names the one page.
-A wiki without a login is that case: its Usage page has no tab, and is reached by its address and from the shortcuts dialog.
+Everyone with a name has at least three (Assistant, Groups, Spaces), so that is only a safeguard.
 **One look**: the settings pages and the admin page's tabs are `.sheet.settings` (`style.css`):
 the tabs, the page's heading, a line on what the page is for, then its parts;
 three sizes of text (the page's, help and what stands beside at .85rem, labels and table heads at .8rem), links in the link colour, code in the mono face,
 and buttons and fields in the page's font, not the browser's own for controls.
 Help under a form is a sentence or two; the manual has the rest, linked where there is more to say.
 Tests: `tests/test_settings_pages.py`, in a browser `tests/e2e/test_settings.py`, and from the menu `tests/e2e/test_private.py`.
+
+### The team's doors
+
+What is for working with others shows only to someone who isn't alone in the wiki: `team` in `go/internal/web/views.go`, true when another user is in the settings, not disabled and not a pending sign-up (a viewer counts: they read and are told); false for a visitor and for no name.
+The page shell carries it (`pageShell.Team`, `<body data-team="1">`), and so do the routes that draw a door themselves.
+Behind it: the **@** chip of the task filter, **Follow** and **Tell…** on a task, **Follow list**, **Discuss…** (Page menu in `docs/spec/rendering.md`), the **By person** tab (never in sharing mode, team or not), the Unassigned line, and the **By** filter of Changes.
+The assigning doors need someone assignable besides who asks too (`CanAssign`: not a viewer, disabled or pending): the Assignee field, **Assign…** in a task's menu, **a**, and the editor's task settings' Assign.
+What the data holds shows all the same: a task's assignee and followers, an `@name` or `from:` typed into a filter.
+Kept for one alone: **Invite people** for an admin (the way out of being alone), the Groups and Spaces tabs, the search's Where menu.
+The page reads the settings once: a user added after it was drawn brings the doors at the next page load.
+The server decides who may do what anyway; the flag only hides doors.
 
 ### Current module
 
@@ -313,7 +318,7 @@ in this order:
 
 - **Sharing** (`.top-sharing`, an amber chip with the eye, `aria-pressed="true"`), only while sharing mode is on: a click turns it off (see Sharing mode);
 - **Search** (`.top-search`, Ctrl+P), the one used most, as a labelled pill with its shortcut (`.top-search-key`, `⌘P` on a Mac), white on the paper like the module switcher's pills;
-- the menu's button: with users the user button, a round initial; without, three lines (The user menu).
+- the menu's button: the user button, a round initial (The user menu).
 
 Sharing mode takes no room here while it is off: it is switched now and then, so the top row's place goes to Search, and the switch on is **S**.
 There are no "new" buttons on desktop: a new note is `c n` (`openNewNote`), a new task `c t` (`openDefaultTask`); the row stays calm, and phones have both in the action bar.
@@ -411,9 +416,9 @@ At ≤640px they are in the breadcrumb's row too, left of the menu's button, and
 The breadcrumb keeps the count's room free once it shows, and the row keeps its height, so nothing moves down or up when the count comes after the page is drawn.
 
 **A view without the top actions** (the editor, the pages before a login: Top actions are not there) has no menu, so there the badges hold what the menu would:
-**Sign in** for a public wiki's visitor, and in a wiki without users **Sign out** (`.signout-form`), fixed to the bottom-right corner on desktop.
+**Sign in** for a public wiki's visitor, and **Sign out** (`.signout-form`) for a session of an old wiki password before the wiki is named (the setup page), fixed to the bottom-right corner on desktop.
 On a phone such a view keeps a row of its own for them above its content (the bottom edge is the keyboard's or the tab bar's), Sign out on its right, out of sight while typing; the row keeps its height whether the count shows or not.
-With users such a view has no Sign out: it is in the menu of the page one comes back to.
+Anyone signed in by name has no Sign out there: it is in the menu of the page one comes back to.
 
 ---
 
@@ -774,7 +779,7 @@ The current one is the last heading scrolled past, as the side TOC marks it; `[`
 
 A `<dialog id="shortcuts-modal">` (`templates/partials/shortcuts.html`), opened with `?` (or **Ctrl/⌘+/**), is a cheat sheet of every key Zonewiki answers:
 the table above, the presentation's keys, the editor's (Formatting bar and Smart helpers in `docs/spec/editor.md`), the snippets, the task app's and its dialog's (Keyboard shortcuts in `docs/spec/tasks.md`) and the search syntax.
-It lists nothing the code doesn't answer, and leaves out what a wiki doesn't have: without users **g p**, **g g**, **g u**, the tasks' **a** and **@**; for a viewer the Create group.
+It lists nothing the code doesn't answer, and leaves out what who asks doesn't have: for a visitor **g p**, **g g** and **g u** (in sharing mode **g u** too); for whoever is alone in the wiki (`pageShell.Team` false, The team's doors) the tasks' **@** and the Assignee chip, and **a** without someone assignable besides them too; for a viewer the Create group.
 `tests/e2e/test_shortcuts.py` checks that every key the keydown handlers compare with is on a key cap in it.
 
 Its groups (Anywhere, Go to, Create, Page, Editor, Snippets, Presentation, Tasks: select, Tasks: act, Tasks: view, Tasks: plan, A task's dialog, Search) are short: key caps on the left, a few words on the right.

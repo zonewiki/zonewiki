@@ -103,14 +103,14 @@ The completion (`linkAutocomplete` in `js/completion.js`) is also used by the ta
 | `[text](` | the same, as `/page/` links |
 | `[[task:` (editor) | open tasks instead (see Task references in `docs/spec/rendering.md`) |
 | `:` and two letters | emoji (see Emoji, below) |
-| `@` (with users) | who can be named there (see Mentions in the editor, below) |
+| `@` (signed in by name, not in sharing mode) | who can be named there (see Mentions in the editor, below) |
 
 Arrow keys navigate, Enter or Tab inserts `[[slug]]` (it prevents the key's default, so the editor's own Enter/Tab handling skips it), Escape closes.
 Slugs are fetched once from `/api/pages`, shared by every field.
 
 #### Private and group pages in the completion
 
-All of this is with users only (`<body data-users>`): without them `spaces/` is an ordinary folder, its pages are offered everywhere and there is no new-private offer.
+`spaces/` is always the spaces' folder (`offered` in `public/js/completion.js`), so what a page's completion offers is always narrowed by where the page is:
 
 - **On a page in your private folder** (`spaces/~/<you>/…`, also in the notes of a private task) the list ends with **New private page: <what you typed>**, which inserts `[[spaces/~/<you>/<slug>|<what you typed>]]`:
   wikilinks are absolute, so a private page is named in full, and the link shows your words.

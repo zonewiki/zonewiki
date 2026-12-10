@@ -33,8 +33,8 @@ The ⋯ button (`.page-menu-btn`) opens the menu `#page-menu` (`page_menu` in `t
 | **Present** | only on a page with headings | presentation mode (`#present-btn`, `p`) |
 | **History** | git only | the page's history (Version history) |
 | **Print…** | always | the browser's print dialog (see Print and PDF) |
-| **Discuss…** | with users, on a page others read, for who may make tasks | a new task that links to the page (Discussing a page in `docs/spec/tasks.md`) |
-| **Tell…** | with users, on a page someone else reads | the `#page-tell-dialog`: tell them you want them to see it (Telling someone about a page in `docs/spec/navigation.md`) |
+| **Discuss…** | in a team (The team's doors in `docs/spec/navigation.md`), on a page others read, for who may make tasks; not in sharing mode | a new task that links to the page (Discussing a page in `docs/spec/tasks.md`) |
+| **Tell…** | on a page someone else reads; not in sharing mode | the `#page-tell-dialog`: tell them you want them to see it (Telling someone about a page in `docs/spec/navigation.md`) |
 | **Move to wiki…**, **Append to page…** | notes only | see Notes in `docs/spec/navigation.md` |
 | **Rename…** | not for `index` | a dialog, `#page-rename-dialog` (see Rename in `docs/spec/editor.md`) |
 | **Delete…** | not for `index` | the `#page-delete-dialog` confirmation, also Ctrl+Delete |

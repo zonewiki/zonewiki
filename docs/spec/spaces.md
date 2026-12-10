@@ -100,7 +100,7 @@ Without JavaScript both are on the form, and the server reads the members only w
 They own it.
 **Make the space** goes to its home, `spaces/<name>/index`, which asks what the space is for.
 The name is the space's address for good (A space's name, below); what people call it is its title, which its owners change.
-Not for a viewer, a visitor, or a wiki without users.
+Not for a viewer or a visitor.
 
 ### Moving a folder to another space
 
@@ -273,7 +273,7 @@ The name is a space's name (A space's name, below), checked against your own pri
 A name of a list the folder's own `_tasks/` holds (the space's, kept from before a Remove: it meant that list already) stays plain, and so do a name of no list, an address (`private/…`, `main/todo`, `dev/todo`), a link to `/tasks?list=` and code (`keepPlainLists`, through the rewriter of list renames and page moves).
 A page or a registry that can't be read refuses it, naming the file, with nothing written; a stop after the pages and before the file leaves them meaning what they meant, and **Only me** again rewrites nothing more.
 Then the file is written, as for a made space: the home is made at the first visit (`MakePrivateSpaceOp`, beside `MakeSpaceOp` in `go/internal/wiki/spaceops.go`).
-Not for a viewer, who has no personal space offered, a visitor, or a wiki without users.
+Not for a viewer, who has no personal space offered, or a visitor.
 
 ### Using a private space
 

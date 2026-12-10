@@ -19,7 +19,7 @@ A task has a **title** and, if you like, more:
 | Start date | The day you mean to work on it. From that day on it is on Today. |
 | Due date | The deadline. Only a past due date makes a task overdue (red). |
 | Importance | High (**!** before the title), Normal, or Low (**↓**, the title in grey). It marks a task; it never changes the order. |
-| Assignee | With several users: who does it (see [Assigning tasks](#assigning-tasks)). |
+| Assignee | With someone else in the wiki: who does it (see [Assigning tasks](#assigning-tasks)). |
 
 The two dates are independent: moving one never moves the other.
 A start date in the past isn't a warning: the card says "since Sep 21", and the task is on Today until it's done.
@@ -71,7 +71,7 @@ At the end of a new task's title you can type shorthand, and the fields below fo
 | `2026-12-01` | the start date | |
 | `due:` and any of the above | the due date | `Q3 plan due:fri` |
 | `#word` | a tag, always: the list is chosen in the **List** field | `Milk #dairy` |
-| `@name` or `@me` | the assignee (with several users) | `Review draft @anna` |
+| `@name` or `@me` | the assignee (with someone else in the wiki) | `Review draft @anna` |
 | `!` or `!high`, `!low` | the importance, as a word of its own | `Pay rent !` |
 
 Only words at the end count, and a word that would leave the title empty stays in it.
@@ -100,7 +100,7 @@ The control next to the tabs (or **d**) picks how the tasks are grouped:
 |--------|-------|-------------------------------|
 | **Flat** | One list in your order, a new task on top | puts it there in the order |
 | **Plan** | A board by start date: Unplanned, Today, Tomorrow, the next days, Later (Open tab only) | sets its start date |
-| **By person** | A section per assignee: Unassigned, You, then everyone else (with several users) | assigns it |
+| **By person** | A section per assignee: Unassigned, You, then everyone else (with someone else in the wiki) | assigns it |
 | **By list** | A section per list, the Inbox first (where a view holds several lists) | moves it to that list |
 
 A list someone renamed or made while your page was open gets a section under its name, after the others; it takes a dragged card once you reload ([Sections by list](../spec/tasks.md#by-person-and-by-list)).
@@ -159,7 +159,7 @@ Most actions show a notice with **Undo**; **Ctrl+Z** does the same while it show
 
 ### Quick actions
 
-The **⋯** on every card (or a right-click) has, in groups: **Edit…**; the task's time, which is **Start** with **Today**, **Tomorrow**, **Pick…** and **Unplan** beside it, **Due date…** and **Skip this occurrence** (repeating tasks); **Importance…**, **Move to list…**, **Assign…** and **Follow** (with several users); **Won't do**; and **Copy link**.
+The **⋯** on every card (or a right-click) has, in groups: **Edit…**; the task's time, which is **Start** with **Today**, **Tomorrow**, **Pick…** and **Unplan** beside it, **Due date…** and **Skip this occurrence** (repeating tasks); **Importance…**, **Move to list…**, **Assign…** and **Follow** (with someone else in the wiki); **Won't do**; and **Copy link**.
 With a keyboard, a row shows the key that does the same at its right.
 The ⏰ and 📅 on a card open a date picker with shortcuts: **Today**, **Tmrw**, **+2d**, **Mon**, **+1w**.
 **Copy link** gives a link that opens the list with that task selected, to paste into chat, mail or a page.
@@ -181,8 +181,8 @@ Type in the filter field (**/**; on a phone, tap the funnel first) to narrow the
 | `#work`, `#a\|b`, `-#work` | with the tag, with either tag, without it |
 | `list:shop`, `-list:shop`, `list:inbox` | in that list, not in it, in your Inbox; a list of a space is `list:recipes/todo`, one of your own `list:private/todo` |
 | `!high`, `!low` | of that importance |
-| `@anna`, `@me`, `@none` | assigned to Anna, to you, to no one (with several users) |
-| `from:me` | that you made (with several users) |
+| `@anna`, `@me`, `@none` | assigned to Anna, to you, to no one |
+| `from:me` | that you made |
 | `is:updated`, `is:following` | with news for you, that you follow |
 
 A new task made while filtering gets the filter's tags.
@@ -216,7 +216,7 @@ Moving a task out of your Inbox into a list is called filing it.
 
 ### Who sees a list
 
-With several users, a list is in a place, as a page is, and **For** in **New list…** chooses it, of the spaces you write in.
+A list is in a place, as a page is, and **For** in **New list…** chooses it, of the spaces you write in.
 It starts on the space you are looking at: the space of the list the Tasks page shows, the space of the page you made it from; otherwise the main space. For a private task (in its List field, or moving private tasks) it starts on **Only you**, or on its private space for a task in one of that space's lists: nothing is shared unless you choose a space.
 **New list…** in a task's **List** field and in **Move to list…** asks the same.
 
@@ -281,7 +281,8 @@ Deleting a list keeps its tasks: the dialog asks which list they go to, or offer
 
 ## Assigning tasks
 
-With several users, a task in a shared list can be assigned to one person: who does it.
+A task in a shared list can be assigned to one person: who does it.
+While you are alone in the wiki there is no one to give it to, and the ways to assign stay hidden (see [Top actions](navigation.md#top-actions)) until someone else who can be given tasks is in it: not a viewer, a disabled user or a sign-up still waiting for an admin.
 Assigning never changes who sees or may change the task.
 
 - In the dialog, type in **Assignee** (`@` lists everyone); in a new task's title, end with `@name`.
@@ -334,14 +335,14 @@ It can use Markdown, links and files.
 You can edit (✎) or delete (×) your own comments; the owners of a space can delete anyone's there.
 A card shows 💬 with the number of comments; its details show the latest three.
 
-**History**, a folded section in the dialog, lists what happened to the task and, with several users, who did it: created, start and due dates changed, done, reopened, won't do, skipped, assigned, mentioned, shared.
+**History**, a folded section in the dialog, lists what happened to the task and who did it: created, start and due dates changed, done, reopened, won't do, skipped, assigned, mentioned, shared.
 Title and tag edits aren't listed; the wiki's git history keeps everything (see [History and undo](history.md)).
 A repeating task's history runs across the series; each occurrence keeps its own comments, and **The occurrence before →** leads to the previous one.
 
 ## A task's files
 
 Paste, drop or attach a file in a task's description or a comment, and it is uploaded with the task.
-With several users the file belongs to the task: whoever sees the task sees the file, and nobody else.
+The file belongs to the task: whoever sees the task sees the file, and nobody else.
 A file pasted in a new task's dialog is yours alone until you save the task, and a task deleted for good takes its files with it out of everyone's sight (**Undo** brings them back).
 The file is kept in the task's space and goes with the task when it moves to another list, in its space or another one: its link in the task stays the same.
 Its earlier versions stay with the space the task left, for that space's people.

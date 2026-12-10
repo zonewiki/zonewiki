@@ -120,7 +120,7 @@ Tests: `tests/test_notice.py`, `tests/e2e/test_notice.py`, `TestTheNotice` in `g
 ### The imprint and privacy links
 
 `imprint` and `privacy` say where the wiki's imprint and its privacy policy are, and put the links **Imprint** and **Privacy** under the page for whoever isn't signed in:
-on the login page (and sign-up, an invite, a password reset), for a public wiki's visitor, and on every page of a wiki without a login.
+on the login page (and sign-up, an invite, a password reset) and for a public wiki's visitor.
 They are for a wiki that strangers reach, where the law wants them to find who runs it: a public wiki, a hosted one, a demo.
 Whoever is signed in sees neither, and the editor has none.
 
@@ -694,7 +694,7 @@ They are in it and are its **owner**.
 **Make the group** writes their names, and nothing else: no folder, no page, no space's file and no commit; it comes back to `/groups`, saying "Made the group apollo. A space whose member list names @apollo is its people's: no list names it yet." (`groupsDone`, of a group there is only).
 A group made so is in no space: a space is its people's only once its member list names it, and an entry already naming it (left by a change by hand, or a file from a backup) is taken out first (Entries that name no one, in Group pages below).
 No page or command makes or manages a space yet: a space's member list is written by hand on the host, or was written by the upgrade to `spaces/`.
-Not for a viewer (who changes nothing: 403), a visitor, or a wiki without users (404); a disabled user gets a 404 from every `/groups` route (`noGroupsHere`).
+Not for a viewer (who changes nothing: 403) or a visitor; a disabled user, or a name the settings no longer have, gets a 404 from every `/groups` route (`noGroupsHere`).
 What it doesn't do: change what a group includes (an admin's).
 
 Who is in it is still said on the users: making the group writes its name into the `groups` of each of its people, and `owners = <you>` into a section `[group <name>]` (`MakeGroupOp`, `setMembers`).
@@ -815,7 +815,7 @@ Should the lists' change stop part way, an entry left naming the ended group cou
 ## Managing users
 
 **The admin page** (`/admin`, `go/internal/web/admin.go`) is the admins' way to manage the wiki in the browser, as `zonewiki user` is on the host.
-"Admin" in the user menu opens it (on a phone too), shown to admins only; for anyone else, and in a wiki without users, `/admin` and everything under it is a 404, as for a page that isn't there.
+"Admin" in the user menu opens it (on a phone too), shown to admins only; for anyone else `/admin` and everything under it is a 404, as for a page that isn't there.
 It has section tabs (`adminTabs`): **Users** (`/admin/users`, `users.html`), which `/admin` opens, and **Wiki** (`/admin/wiki`, `admin_wiki.html`), which has the wiki's timezone (The wiki's timezone, below).
 
 ### The Users tab
@@ -934,7 +934,7 @@ It is a tab of **Settings** (The settings pages in `docs/spec/navigation.md`).
 Three tables, and a line on what is kept:
 
 - **The counts** over the last 7 days, the last 30 days and the last 8 weeks (all that is kept), a row each (What is counted, below).
-- **Last active**, with users: each user and the last day they asked for something, signed in or through their assistant, the latest first;
+- **Last active**: each user and the last day they asked for something, signed in or through their assistant, the latest first;
   "Not in the last 8 weeks" for who wasn't.
   A day, never a time.
 - **By day**: the days that counted something, the newest first, a column for each count.
@@ -943,11 +943,7 @@ The page only shows: there is nothing to set, and no way to turn the counting of
 
 ### Who sees the usage
 
-| Wiki | Who |
-|------|-----|
-| With users | admins: the **Usage** tab of Settings, and a link in the shortcuts dialog; for anyone else `/usage` is a 404, as for a page that isn't there |
-| One password, no users | whoever is signed in: the same tab |
-| No login | anyone who reaches the wiki, by the address `/usage` and the shortcuts dialog's link (there are no Settings there) |
+Admins (`seesUsage`: `IsAdmin`): the **Usage** tab of Settings, and a link in the shortcuts dialog; for anyone else `/usage` is a 404, as for a page that isn't there.
 
 A visitor of a public wiki never sees it (`/usage` sends them to sign in), and no MCP tool reads it.
 `seesUsage` in `go/internal/web/usageweb.go` is the one place that says so.
@@ -956,7 +952,7 @@ A visitor of a public wiki never sees it (`/usage` sends them to sign in), and n
 
 | Count | What adds one |
 |-------|---------------|
-| **People active** | a user's first request of the day while signed in, or their assistant's first call; a wiki with one password counts as one person |
+| **People active** | a user's first request of the day while signed in, or their assistant's first call; only a user the settings name counts, and the last day of a name they no longer have (or of no name, a session before naming) is dropped at the next write (`pruneUsage`) |
 | **Sign-ins** | a session begun: the login page, a welcome link, the first run's form |
 | **Pages shown** | a page view that showed a page (`/page/…`, status 200), a visitor's too |
 | **Searches** | a search request from the browser with words in it (`/search`, `/api/search`); the search dialog asks as you type, so one search is often several |
@@ -1183,7 +1179,6 @@ Wrong tries are throttled per client and the user it tries, by name or by addres
 
 The user's name is the first line of the user menu ("Signed in as alice", `.menu-who`), and its initial is the menu's button (`.top-user`, the name as its tooltip and in its accessible name), on a phone as on desktop (The Private module and the user menu, below).
 From a phone too, then, a group is made, a token made and a password changed: Settings is in the menu.
-Without users there is no name: three lines open the menu instead (The user menu in `docs/spec/navigation.md`).
 
 ### Sessions and passwords
 
@@ -1314,10 +1309,9 @@ Tests: `tests/test_require_email.py`; `TestRequireEmail…` in `go/internal/wiki
 ### Change password
 
 `GET`/`POST /password` (`go/internal/web/password.go`, `password.html`): whoever is signed in sets a new password in the browser, without a shell on the host.
-With users it is the **Password** tab of the user menu's **Settings** (The settings pages in `docs/spec/navigation.md`) and changes the password of whoever is signed in, never another user's (no field names one; an admin gives someone else a reset link);
-without users, with the wiki's one password, it is the same tab of the menu at the top right and changes that, for everyone.
-The shortcuts dialog (`?`) links to it too, wherever there is a login, which is how a phone reaches it.
-A wiki without a login has no such page (404).
+It is the **Password** tab of the user menu's **Settings** (The settings pages in `docs/spec/navigation.md`) and changes the password of whoever is signed in, never another user's (no field names one; an admin gives someone else a reset link).
+The shortcuts dialog (`?`) links to it too, which is how a phone reaches it.
+A request with no user of the settings behind it (`passwordOwner`: a name since removed) gets a 404, and a write for no name is refused: the old wiki password of a wiki not named yet is never changed here (naming ends it).
 A viewer may change theirs (`viewerWrites`).
 A shared account's isn't changed here: the page says so and has no form (Shared accounts, above).
 
@@ -1428,11 +1422,10 @@ With a private space besides the personal one the pill opens a menu of them, the
 
 **The user menu** holds who is signed in and **Sign out**, on every screen.
 It opens from the **user button** (`.top-user`, a round initial with the name as its tooltip) at the top right, after Search; on a phone alone at the right end of the breadcrumb's row.
-A wiki without users has the same menu without the name, behind three lines (The user menu in `docs/spec/navigation.md`).
 
 ### The lock
 
-A private page shows 🔒 (`.lock`) beside its title, in the search modal's page list (`private` in `/api/pages-list`) and on its search results (the result's meta starts with 🔒, `ResultMeta`); shared pages and wikis without users show none.
+A private page shows 🔒 (`.lock`) beside its title, in the search modal's page list (`private` in `/api/pages-list`) and on its search results (the result's meta starts with 🔒, `ResultMeta`); shared pages show none.
 🔒 marks a private space and nothing else: beside the title it is **🔒 Private** in the personal space and **🔒 title** in another private space, and a made space that so far holds only you keeps 👥 (The mark and the Spaces pill in `docs/spec/spaces.md`).
 **Who sees a page that isn't everyone's is its mark's tooltip** (🔒 "Private: only you see this page", 👥 "Dev team: anna and bo see this page"), and where there is no hover (a phone) a line under the title says it in words (`.page-seen`).
 
@@ -1694,7 +1687,7 @@ A user called `everyone` or `admins` from before those names were kept is never 
 
 | Action | Who may | What it does |
 |--------|---------|--------------|
-| **Make the space** | whoever may write: no viewer, visitor, connection that only reads, or wiki without users | a name, a title (its name when empty) and the other entries, each with its role chosen as under Manage…; its maker's entry owns. Writes the file only, then goes to `/groups/<name>?made`, whose first visit makes the home |
+| **Make the space** | whoever may write: no viewer, visitor or connection that only reads | a name, a title (its name when empty) and the other entries, each with its role chosen as under Manage…; its maker's entry owns. Writes the file only, then goes to `/groups/<name>?made`, whose first visit makes the home |
 | **Manage…**: Members | its owners; an admin, who manages every space without being in it | the list, a row per entry with its role chosen (reads, writes, owns; `everyone` is never offered owns), × to take it out, and a box to add one with its role (`js/rolepick.js`, which writes the field the form sends as before, `bob:reads, @family:writes`, so the server judges it; without JavaScript the field is text, the roles typed after a colon, `:writes` the default); each entry a user or group there is, `everyone` or `admins`; one entry always owns |
 | **Manage…**: Title | the same | what the screen calls it; the name stays |
 | **Manage…**: Listed | its owners alone, not an admin outside it; not of the main space; while `listed-spaces` isn't `no` | marks it listed, or not (`POST /spaces/<name>/listed`, `SpaceListedOp`; A listed space, below) |
@@ -1713,7 +1706,7 @@ A name ended by a comma or a space, or Enter, is an entry at once too; on an adm
 | users | the users a task can be assigned to, as the task app's `@` offers them (`AssignableUsers`, `GET /api/tasks/assignable`): every user who can sign in and isn't a viewer; an admin every user an entry may name (`entryUsers`: viewers, disabled and waiting users too, as the admin page shows them) |
 | groups | the groups the asker is in (`GroupsOf`); an admin every group there is (`KnownGroups`); a group the asker isn't in is typed by hand as `@name`, never offered |
 | `everyone`, `admins` | always offered: the server always takes them |
-| none of these | in sharing mode, to who may not make a space (`MayMakeSpace`: a viewer, a visitor, a connection that only reads), on a wiki without users, and where the settings can't be had |
+| none of these | in sharing mode, to who may not make a space (`MayMakeSpace`: a viewer, a visitor, a connection that only reads, or no name), and where the settings can't be had |
 
 Anyone else's page marks nothing: a viewer, a disabled or a waiting user or a group the asker isn't in, typed by hand, is a row like any other, and the server judges the list when it is sent. The entries the list came with are never marked.
 

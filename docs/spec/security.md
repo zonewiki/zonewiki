@@ -144,7 +144,7 @@ A wrong name costs the same time as a wrong password.
 A wiki password or MCP token together with users refuses to start.
 
 **Sign out** is the last entry of the menu at the top right while someone is signed in (The user menu in `docs/spec/navigation.md`), on a phone too.
-A view without that menu (the editor) has it as a button in a wiki without users: in the bottom-right corner, on phones in a row at the top, out of sight while typing (Status badges in `docs/spec/navigation.md`).
+A view without that menu (the setup page, for a session of an old wiki password before the wiki is named) has it as a button: in the bottom-right corner, on phones in a row at the top, out of sight while typing (Status badges in `docs/spec/navigation.md`).
 It is hidden with `visibility`, keeping its place: taken out, the page would jump when a field loses the focus, and a tap on a form's button right after typing would miss.
 
 With `ZONE_ALLOW_REMOTE`, the login page shows the 🌐 remote-access badge in its form's heading row (it has no breadcrumb for the badge to sit beside).
