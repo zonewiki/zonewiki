@@ -41,7 +41,7 @@ func keep(w *Watched, wk *Wiki) *content.MarkReadUndo {
 // watch it, see it, and someone else changed it since the watch began and
 // since they last looked.
 func news(w Watched, wk *Wiki, user access.Asker, slug string, c history.LastCommit) bool {
-	return w.Newer(user, slug, c.At, c.Sha, wk.CommitAuthor(c.Author), c.Assistant) && wk.CanSee(user, slug)
+	return w.Newer(user, slug, c.At, c.Sha, wk.CommitAuthor(c.Author), c.Email, c.Assistant) && wk.CanSee(user, slug)
 }
 
 // commitChangedBy: who made the commit c, as its reader name is told: the author,
@@ -52,7 +52,7 @@ func (wk *Wiki) commitChangedBy(c history.LastCommit, name string) string {
 	if m := (CommitMark{Assistant: c.Assistant}); m.ByAssistant() {
 		if by == "" {
 			by = "an assistant"
-		} else if by == name {
+		} else if history.WrittenFor(name, by, c.Email) {
 			by = "your assistant"
 		} else {
 			by += "'s assistant"
@@ -163,11 +163,11 @@ func changesSince(w Watched, wk *Wiki, user access.Asker, slug string) (n int, b
 			base = e.Sha
 			break
 		}
-		if content.OwnChange(user, e.Author, e.Assistant) {
+		if content.OwnChange(user, e.Author, e.Email, e.Assistant) {
 			continue
 		}
 		n++
-		if name := wk.commitChangedBy(history.LastCommit{Author: e.Author, Assistant: e.Assistant}, user.Name); name != "" && !slices.Contains(names, name) {
+		if name := wk.commitChangedBy(history.LastCommit{Author: e.Author, Email: e.Email, Assistant: e.Assistant}, user.Name); name != "" && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}
@@ -224,7 +224,7 @@ func (wk *Wiki) FreshFor(user access.Asker, news map[string]history.LastCommit) 
 	return func(e LogEntry) bool {
 		for _, f := range e.Files {
 			slug, isPage := strings.CutSuffix(f, ".md")
-			if _, has := news[slug]; isPage && has && w.Newer(user, slug, e.At, e.Sha, e.Author, e.Assistant) {
+			if _, has := news[slug]; isPage && has && w.Newer(user, slug, e.At, e.Sha, e.Author, e.Email, e.Assistant) {
 				return true
 			}
 		}

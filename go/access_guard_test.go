@@ -1929,7 +1929,6 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.Cfg":                     true,
 	"internal/web Store.CheckRoom":               true,
 	"internal/web Store.Clock":                   true,
-	"internal/web Store.CommitAuthor":            true,
 	"internal/web Store.CommitOf":                true,
 	"internal/web Store.CountUsage":              true,
 	"internal/web Store.Current":                 true,

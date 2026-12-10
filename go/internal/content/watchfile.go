@@ -19,6 +19,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -384,21 +385,22 @@ func (cn *Content) MayWatch(user access.Asker) bool {
 	return user.Name != "" && user.Name != store.Visitor
 }
 
-// OwnChange: a commit by this author, through this assistant ("" for
-// none), is user's own doing, which is no news to them. What their
+// OwnChange: a commit by this author (name and email as git has them),
+// through this assistant ("" for none), is user's own doing: Zonewiki
+// wrote it for them (history.WrittenFor), not an assistant, which is no news to them. What their
 // assistant wrote is news: they see what it did (First-class for people
 // and for their assistants in AGENTS.md).
-func OwnChange(user access.Asker, author, assistant string) bool {
-	return assistant == "" && author != "" && author == user.Name
+func OwnChange(user access.Asker, author, email, assistant string) bool {
+	return assistant == "" && history.WrittenFor(user.Name, author, email)
 }
 
-// Newer: the commit sha, made at that time by author (through assistant)
+// Newer: the commit sha, made at that time by author and email (through assistant)
 // on the page slug, is one user hasn't seen: not their own, made since the
 // watch began (in its second counts: a change is rather told twice than
 // not) and after the commit they last saw.
-func (w Watched) Newer(user access.Asker, slug string, at int64, sha, author, assistant string) bool {
+func (w Watched) Newer(user access.Asker, slug string, at int64, sha, author, email, assistant string) bool {
 	since, ok := w.Covers(slug)
-	return ok && at >= since && w.Seen[slug].after(at, sha) && !OwnChange(user, author, assistant)
+	return ok && at >= since && w.Seen[slug].after(at, sha) && !OwnChange(user, author, email, assistant)
 }
 
 // WatchesMoved: pages moved by mover (slug → new slug), and with folder

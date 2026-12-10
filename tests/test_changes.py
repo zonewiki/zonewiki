@@ -198,13 +198,14 @@ def test_sharing_mode_leaves_out_what_touched_a_page_not_for_sharing(client, wik
     assert "Update garden" in body and "pay" not in body.split('<div class="sheet">')[1]
 
 
-def one_commit(wiki_dir, message, author="alice", **files):
-    """One commit made in the wiki's folder, as the author's, that writes these files (a path a text)."""
+def one_commit(wiki_dir, message, author="alice", email="", **files):
+    """One commit made in the wiki's folder, as the author's (at email, else author@x: by hand,
+    no one's own change), that writes these files (a path a text)."""
     for path, text in files.items():
         (wiki_dir / path).parent.mkdir(parents=True, exist_ok=True)
         (wiki_dir / path).write_text(text)
     git(wiki_dir, "add", "-A")
-    git(wiki_dir, "-c", f"user.name={author}", "-c", f"user.email={author}@x", "commit", "-q", "-m", message)
+    git(wiki_dir, "-c", f"user.name={author}", "-c", f"user.email={email or author + '@x'}", "commit", "-q", "-m", message)
     return git(wiki_dir, "log", "-n1", "--format=%H").strip()
 
 
@@ -212,15 +213,16 @@ def test_sharing_mode_leaves_it_out_of_a_folders_changes_and_the_watched_ones_to
     """One commit changed a page not for sharing and a page in notes/. In
     sharing mode it is in no list: not in all the changes, and not in those
     under notes/ or of the watched pages either, which ask git for notes/
-    alone and so never see the other page among the commit's files there."""
+    alone and so never see the other page among the commit's files there.
+    The commits are alice's as Zonewiki writes them (alice@zone): her own, no news."""
     monkeypatch.setattr(settings, "MCP_TOKEN", "")
     monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", "")})
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     save(client, "pay", "---\ntags: [noshare]\n---\n# Pay\n")
     save(client, "notes/n", "# N\n")
     assert client.post("/watch", data={"folder": "notes", "on": "1"}, headers=HOST).status_code == 303
-    one_commit(wiki_dir, "Update pay and notes/n", **{"pay.md": "---\ntags: [noshare]\n---\n# Pay\n\nMore.\n", "notes/n.md": "# N\n\nMore.\n"})
-    one_commit(wiki_dir, "Update notes/n alone", **{"notes/n.md": "# N\n\nMore still.\n"})
+    one_commit(wiki_dir, "Update pay and notes/n", email="alice@zone", **{"pay.md": "---\ntags: [noshare]\n---\n# Pay\n\nMore.\n", "notes/n.md": "# N\n\nMore.\n"})
+    one_commit(wiki_dir, "Update notes/n alone", email="alice@zone", **{"notes/n.md": "# N\n\nMore still.\n"})
     lists = ({}, {"under": "notes"}, {"watched": "1"}, {"watched": "1", "under": "notes"})
     for query in lists:
         assert [r[0] for r in changes(client, **query)][:2] == ["Update notes/n alone", "Update pay and notes/n"], query

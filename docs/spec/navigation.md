@@ -537,7 +537,7 @@ A watched page has news for you when its last change is someone else's, made sin
 
 | | |
 |---|---|
-| Your own change | no news, and it takes away what was: you have seen the page you changed |
+| Your own change | no news, and it takes away what was: you have seen the page you changed; own is what Zonewiki committed in your name (Commits in `docs/spec/users.md`), not a commit made by hand with your name |
 | Your assistant's change | news: what an assistant did for you is seen (its commit says so by its `Assistant` trailer) |
 | A rename, a move, a restore, an undo | a change like any other, by who made it |
 | A change not committed yet | none until it is committed: the news is the history's |

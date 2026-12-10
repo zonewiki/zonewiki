@@ -144,6 +144,19 @@ func Author(out string) string {
 	return "someone"
 }
 
+// AuthorEmail: the address of the author Zonewiki writes on a commit it
+// makes for the user name (Land): name <name@zone>. From 2026-10-27 to
+// 10-31 it wrote name@leaf: those commits are no longer the user's own.
+func AuthorEmail(name string) string { return name + "@zone" }
+
+// WrittenFor: a commit whose author git gives as name and email is one
+// Zonewiki made for user (AuthorEmail): what makes a change a user's own.
+// A commit made by hand in their name, with another address, is not; nor
+// is one whose author wasn't read ("").
+func WrittenFor(user, name, email string) bool {
+	return user != "" && name == user && email == AuthorEmail(user)
+}
+
 // PromisorWarning: what git cat-file --batch-all-objects says on stderr in
 // a partial clone (git clone --filter), in git's own words (LC_ALL=C).
 const PromisorWarning = "warning: This repository uses promisor remotes. Some objects may not be loaded.\n"
@@ -299,7 +312,8 @@ const logRecordMax = 256 << 20
 // another before a rename).
 type GitEntry struct {
 	Sha, Date, Rel, Time, Msg, Author string
-	CommitMark                        // whether an assistant wrote it, which, and where its text is from
+	Email                             string `json:"-"` // the author's address, for WrittenFor alone
+	CommitMark                               // whether an assistant wrote it, which, and where its text is from
 	Added, Deleted                    int
 	Path                              string
 	Created                           bool // the commit made the file (GitLog asks whether by a rename)
@@ -323,9 +337,10 @@ const FollowMost = 100
 // of the whole commit: WikiChanges, UndoOffers).
 type LogEntry struct {
 	Sha, Time, Rel, Msg, Author string
-	At                          int64 // when it was committed (unix seconds)
-	CommitMark                        // whether an assistant wrote it, which, and where its text is from
-	TaskMark                          // which tasks it says it changed
+	Email                       string `json:"-"` // the author's address, for WrittenFor alone
+	At                          int64  // when it was committed (unix seconds)
+	CommitMark                         // whether an assistant wrote it, which, and where its text is from
+	TaskMark                           // which tasks it says it changed
 	Files                       []string
 	Kinds                       string
 	Hidden                      int
@@ -350,7 +365,7 @@ func (e *LogEntry) AddHidden(c FileChange) {
 // that day ("": all) of paths (none: all).
 func LogAllArgs(since string, paths []string, batch, skip int) []string {
 	args := []string{"log", "-z", "-n", strconv.Itoa(batch), "--skip", strconv.Itoa(skip), "--name-status", "--no-renames",
-		"--date=format-local:%Y-%m-%d %H:%M", "--format=\x1e%H\x1f%ad\x1f%ar\x1f%an\x1f%ct\x1f" + MarkFormat + "\x1f" + TasksFormat + "\x1f%s"}
+		"--date=format-local:%Y-%m-%d %H:%M", "--format=\x1e%H\x1f%ad\x1f%ar\x1f%an\x1f%ae\x1f%ct\x1f" + MarkFormat + "\x1f" + TasksFormat + "\x1f%s"}
 	if since != "" {
 		args = append(args, "--since="+since+" 00:00")
 	}

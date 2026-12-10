@@ -380,7 +380,7 @@ func (cn *Content) OtherAuthor(path, user string) string {
 	if err != nil {
 		oplog.Logf("who changed %s last: %v", path, err) // not known: no name
 	}
-	if len(log) > 0 && log[0].Author != user {
+	if len(log) > 0 && !history.WrittenFor(user, log[0].Author, log[0].Email) {
 		return log[0].Author
 	}
 	return ""

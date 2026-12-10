@@ -139,11 +139,11 @@ func (sv *Server) undoBack(rq *wiki.Req, q url.Values, entries []wiki.LogEntry, 
 }
 
 // undoneOnTop: the commit sha names is top, the newest change Changes
-// shows, and it was made by the reader (in their name: by them, or by an
-// assistant of theirs).
+// shows, and it was made by the reader (Zonewiki wrote it in their name,
+// history.WrittenFor: by them, or by an assistant of theirs).
 func (sv *Server) undoneOnTop(rq *wiki.Req, top wiki.LogEntry, sha string) bool {
 	full, _, ok := sv.wk.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
-	return ok && full == top.Sha && top.Author == sv.wk.CommitAuthor(rq.User.Name)
+	return ok && full == top.Sha && history.WrittenFor(rq.User.Name, top.Author, top.Email)
 }
 
 // changesVias: the connections Changes offers to filter by, A–Z: user's

@@ -74,7 +74,7 @@ func (cn *Content) changedBy(who access.Asker, slug string, mtime time.Time) str
 		return ""
 	}
 	name := cn.CommitAuthor(c.Author)
-	if who.Name == store.Visitor && c.Author != people.VisitorAuthor {
+	if who.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, c.Author, c.Email) {
 		name = ""
 	}
 	if m := (history.CommitMark{Assistant: c.Assistant}); m.ByAssistant() {

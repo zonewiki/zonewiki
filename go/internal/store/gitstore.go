@@ -415,7 +415,7 @@ func (st *Store) commitChanged(l Landing, rels, changed []string) (string, error
 		user = people.VisitorAuthor // a public wiki's visitor has no name
 	}
 	if user != "" {
-		args = append(args, "--author", user+" <"+user+"@zone>")
+		args = append(args, "--author", user+" <"+history.AuthorEmail(user)+">")
 	}
 	r := st.RunGitPaths(changed, args...)
 	if r.Code != 0 {
@@ -785,13 +785,13 @@ func (st *Store) GitLogAll(since string, paths []string, limit int, see func(sha
 		}
 		records := history.LogRecords(r.Stdout)
 		for _, record := range records {
-			parts := strings.SplitN(record.Head, "\x1f", 10)
-			if len(parts) != 10 {
+			parts := strings.SplitN(record.Head, "\x1f", 11)
+			if len(parts) != 11 {
 				continue
 			}
-			e := LogEntry{Sha: parts[0], Time: parts[1], Rel: parts[2], Author: st.CommitAuthor(parts[3]), Msg: parts[9],
-				CommitMark: history.CommitMarkOf(parts[5], parts[6]), TaskMark: history.TaskMarkOf(parts[7], parts[8])}
-			e.At, _ = strconv.ParseInt(parts[4], 10, 64)
+			e := LogEntry{Sha: parts[0], Time: parts[1], Rel: parts[2], Author: st.CommitAuthor(parts[3]), Email: parts[4], Msg: parts[10],
+				CommitMark: history.CommitMarkOf(parts[6], parts[7]), TaskMark: history.TaskMarkOf(parts[8], parts[9])}
+			e.At, _ = strconv.ParseInt(parts[5], 10, 64)
 			for i := 0; i+1 < len(record.Fields); i += 2 {
 				kind, n := record.Fields[i], record.Fields[i+1]
 				switch {

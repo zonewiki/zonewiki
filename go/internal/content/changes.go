@@ -327,7 +327,7 @@ func (cn *Content) PageLogSeen(past *access.PastSeer, path string) ([]history.Gi
 	for i := range out {
 		e := &out[i]
 		e.Msg = cn.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
-		if user.Name == store.Visitor && e.Author != people.VisitorAuthor {
+		if user.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, e.Author, e.Email) {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
 	}

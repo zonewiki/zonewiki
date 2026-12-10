@@ -37,7 +37,7 @@ func (st *Store) FileLog(before, rel string, max int) ([]GitEntry, error) {
 		args = append(args, "-n", strconv.Itoa(max))
 	}
 	args = append(args, "-z", "--raw", "--numstat", "--date=format-local:%Y-%m-%d %H:%M",
-		"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f"+history.MarkFormat+"\x1f%s", from, "--", rel)
+		"--format=\x1e%H\x1f%as\x1f%ar\x1f%ad\x1f%an\x1f%ae\x1f"+history.MarkFormat+"\x1f%s", from, "--", rel)
 	r := st.ownDiff("", args...)
 	if err := st.LogError(r, "log of "+rel); err != nil {
 		return nil, err
@@ -50,12 +50,12 @@ func (st *Store) FileLog(before, rel string, max int) ([]GitEntry, error) {
 func (st *Store) parseFileLog(out, rel string) []GitEntry {
 	var entries []GitEntry
 	for _, record := range history.LogRecords(out) {
-		parts := strings.SplitN(record.Head, "\x1f", 8)
-		if len(parts) != 8 {
+		parts := strings.SplitN(record.Head, "\x1f", 9)
+		if len(parts) != 9 {
 			continue
 		}
-		e := GitEntry{Sha: parts[0], Date: parts[1], Rel: parts[2], Time: parts[3], Author: st.CommitAuthor(parts[4]),
-			Msg: parts[7], CommitMark: history.CommitMarkOf(parts[5], parts[6]), Path: rel}
+		e := GitEntry{Sha: parts[0], Date: parts[1], Rel: parts[2], Time: parts[3], Author: st.CommitAuthor(parts[4]), Email: parts[5],
+			Msg: parts[8], CommitMark: history.CommitMarkOf(parts[6], parts[7]), Path: rel}
 		// --raw: ":100644 100644 <sha> <sha> M" and the name, a field each
 		// (A: the commit made the file); --numstat: "added\tdeleted\tname".
 		// A log of one path: no rename in it.
