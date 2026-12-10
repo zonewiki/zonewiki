@@ -127,6 +127,10 @@ func TestStartKindOfFormat1WithUsers(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, dir), 0o777); err != nil {
 			t.Fatal(err)
 		}
+		if kind, err := st.StartKind(); err != nil || kind != NameNow {
+			t.Errorf("%s empty: %v %v", dir, kind, err)
+		}
+		writePage(t, st, dir+"/p.md")
 		startKindRefusedToOld(t, st, dir)
 		st.Cfg.GitEnabled = false
 		_ = os.RemoveAll(filepath.Join(st.Cfg.Data, ".git"))
@@ -254,4 +258,45 @@ func TestStartKindOfACopyWithUsersFolders(t *testing.T) {
 	if kind, err := st.StartKind(); err == nil {
 		t.Errorf("spaces/ can't be listed: %v", kind)
 	}
+}
+
+// An old folder counts only where it holds a file outside a dot-named file
+// or folder: an empty private/x/, a dot-folder (private/.cache/), a folder
+// holding only folders or a .DS_Store held no one's pages, and a wiki with
+// users in the settings is named. A folder in it that can't be listed
+// refuses, as do a link and a file at any depth.
+func TestStartKindCountsOnlyAFolderThatHoldsAFile(t *testing.T) {
+	users := startKindUsers(t)
+	st := startKindStore(t, 1, users)
+	for _, dir := range []string{"private/x/y", "private/.cache/z", "groups/dev"} {
+		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, filepath.FromSlash(dir)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{"private/.cache/z/p.md", "private/x/.DS_Store", "groups/dev/.git/HEAD"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(st.Cfg.Data, filepath.FromSlash(file))), 0o777); err != nil ||
+			os.WriteFile(filepath.Join(st.Cfg.Data, filepath.FromSlash(file)), nil, 0o666) != nil {
+			t.Fatal(file)
+		}
+	}
+	if kind, err := st.StartKind(); err != nil || kind != NameNow {
+		t.Errorf("empty and dot-named only: %v %v", kind, err)
+	}
+	locked := filepath.Join(st.Cfg.Data, "private", "x", "y")
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(locked, 0); err != nil {
+			t.Fatal(err)
+		}
+		if kind, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), "private/x/ can't be listed") {
+			t.Errorf("a folder that can't be listed: %v %v", kind, err)
+		}
+		_ = os.Chmod(locked, 0o777)
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(locked, "link")); err != nil {
+		t.Fatal(err)
+	}
+	startKindRefusedToOld(t, st, "a link deep in private/x/")
+	_ = os.Remove(filepath.Join(locked, "link"))
+	writePage(t, st, "private/x/y/deep.md")
+	startKindRefusedToOld(t, st, "a page deep in private/x/")
 }

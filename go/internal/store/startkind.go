@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -32,7 +33,7 @@ const (
 
 // StartKind: what the wiki is to this start, by its format on disk (none:
 // 0), the users in the settings taken, its history and the folders of an
-// older layout (OldFoldersError); every answer it can't give is an error,
+// older layout (oldFoldersError); every answer it can't give is an error,
 // never "no users". Format 2 means named: without a user it is refused,
 // no git asked. Format 0 or 1 with users is refused where it had users
 // before (a user's commit, or folders in private/ or groups/), which only
@@ -52,17 +53,20 @@ func (st *Store) StartKind() (StartKind, error) {
 		return NotNamed, fmt.Errorf("the wiki's files are in format %d (%s), which only a wiki with users is in, and its settings name no user: "+
 			"restore %s from a backup, or add a user (zonewiki user add NAME)", format, FormatFileName, people.ConfigName())
 	case s.Users != nil:
-		return NameNow, st.hadUsersBefore()
+		return NameNow, st.HadUsersBefore()
 	case s.AuthOn() || s.NoLogin: // a wiki password or no-login: its file wasn't lost
 		return NotNamed, nil
 	}
 	return NotNamed, st.lostUsers()
 }
 
-// hadUsersBefore: why a wiki in format 0 or 1 whose settings name users
+// HadUsersBefore: why a wiki in format 0 or 1 whose settings name users
 // had users before they were named (a user's commit, folders in private/
 // or groups/), which only Zonewiki 0.8 takes on; nil where it had none.
-func (st *Store) hadUsersBefore() error {
+// Asked wherever a wiki is named: at a start (StartKind), at /setup and
+// at a reload that brings the first users (nameWiki), so every door
+// answers a wiki alike. A history that can't be read is an error.
+func (st *Store) HadUsersBefore() error {
 	user, err := st.usersInHistory()
 	if err != nil {
 		return err
@@ -71,7 +75,7 @@ func (st *Store) hadUsersBefore() error {
 		return fmt.Errorf("this wiki had users before (%s made changes in its history), and its files are in an older format (%s): "+
 			"start it once with Zonewiki 0.8, which takes them on, then this release", user, FormatFileName)
 	}
-	return st.OldFoldersError()
+	return st.oldFoldersError()
 }
 
 // lostUsers: why a wiki in format 0 or 1 whose settings set no login lost
@@ -113,11 +117,11 @@ func (st *Store) lostUsers() error {
 		people.StateDirName, FormatFileName, people.ConfigName(), spaces, place.FormerUsersFolder(), place.FormerGroupsFolder())
 }
 
-// OldFoldersError: why a wiki can't be named while private/ or groups/
+// oldFoldersError: why a wiki can't be named while private/ or groups/
 // hold a folder, as a user's or a group's pages were kept before spaces/
 // (place.FormerUsersFolder), which only Zonewiki 0.8 moves; an error too
-// where either can't be listed. Asked wherever a wiki is named.
-func (st *Store) OldFoldersError() error {
+// where either can't be listed (HadUsersBefore).
+func (st *Store) oldFoldersError() error {
 	folder, err := st.oldFolder()
 	if err != nil || folder == "" {
 		return err
@@ -139,17 +143,57 @@ func (st *Store) oldFolder() (string, error) {
 }
 
 // firstFolder: the first folder in dir, a folder of the wiki at data
-// ("private/alice"), "" where it holds none or isn't there; an error where
-// it can't be listed.
+// ("private/alice"), that holds a file (heldFile), "" where it holds none
+// or isn't there; an error where it, or anything in its folders, can't be
+// listed. A link counts, as it may name a folder.
 func firstFolder(data, dir string) (string, error) {
 	entries, err := os.ReadDir(filepath.Join(data, filepath.FromSlash(dir)))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("%s/ can't be listed, to see whether it holds a user's or a group's pages: %v", dir, err)
 	}
 	for _, e := range entries {
-		if e.IsDir() || e.Type()&fs.ModeSymlink != 0 { // a link may name a folder
-			return dir + "/" + e.Name(), nil
+		folder := dir + "/" + e.Name()
+		switch {
+		case e.Type()&fs.ModeSymlink != 0:
+			return folder, nil
+		case !e.IsDir() || hiddenName(e.Name()):
+			continue
+		}
+		held, err := heldFile(filepath.Join(data, filepath.FromSlash(folder)))
+		if err != nil {
+			return "", fmt.Errorf("%s/ can't be listed, to see whether it holds a user's or a group's pages: %v", folder, err)
+		}
+		if held {
+			return folder, nil
 		}
 	}
 	return "", nil
 }
+
+// heldFile: whether the folder at dir holds anything but folders, at any
+// depth, outside a dot-named file or folder (.git, .DS_Store): an empty
+// folder, or one of a tool's, held no one's pages. An error where a
+// folder in it can't be listed.
+func heldFile(dir string) (bool, error) {
+	found := errors.New("found")
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case p == dir:
+			return nil
+		case hiddenName(d.Name()) && d.IsDir():
+			return filepath.SkipDir
+		case hiddenName(d.Name()) || d.IsDir():
+			return nil
+		}
+		return found
+	})
+	if errors.Is(err, found) {
+		return true, nil
+	}
+	return false, err
+}
+
+// hiddenName: a dot-named file or folder.
+func hiddenName(name string) bool { return strings.HasPrefix(name, ".") }

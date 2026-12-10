@@ -418,12 +418,12 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	}
 
 	today := map[string]int{
-		"commands.go userCommand.remove":                  3, // its messages: without users spaces/ is an ordinary folder
-		"internal/store/configfile.go Store.TakeSettings": 1, // the same, why a change waits for a restart
-		"internal/mcp/mcpargs.go Tools.NotYours":          1, // a refusal, naming the folder
-		"internal/content/merge.go CommitOthersDrafts":    1, // what lies uncommitted in the folder
-		"internal/content/pages.go pageFolders":           1, // spaces/ itself, no folder for a page
-		"internal/web/server.go Server.LogStartWarnings":  2, // the start's warnings
+		"commands.go userCommand.remove":                 3, // its messages: without users spaces/ is an ordinary folder
+		"internal/store/configfile.go loginTakenAway":    1, // the same, why a change waits for a restart
+		"internal/mcp/mcpargs.go Tools.NotYours":         1, // a refusal, naming the folder
+		"internal/content/merge.go CommitOthersDrafts":   1, // what lies uncommitted in the folder
+		"internal/content/pages.go pageFolders":          1, // spaces/ itself, no folder for a page
+		"internal/web/server.go Server.LogStartWarnings": 2, // the start's warnings
 	}
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "SpacesFolder") })
 	holdTo(t, accessFiles, found, today, "SpacesFolder(), the name of the folder of them all",

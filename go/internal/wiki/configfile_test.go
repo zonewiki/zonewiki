@@ -62,10 +62,14 @@ func TestReloadSettings(t *testing.T) {
 	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "without a login") {
 		t.Fatalf("login off: %q", wk.SettingsError())
 	}
-	wikitest.Rewrite(t, path, "password = "+hash+"\n")
-	wk.ReloadSettings()
-	if s := wk.Settings(); s.Users != nil || s.PasswordHash != hash || wk.SettingsError() != "" {
-		t.Fatalf("users to a password: %+v %q", s, wk.SettingsError())
+	// A wiki password, or one with no-login = yes, in the users' place:
+	// a named wiki keeps a user (format 2), so that is refused too.
+	for _, text := range []string{"password = " + hash + "\n", "password = " + hash + "\nno-login = yes\n"} {
+		wikitest.Rewrite(t, path, text)
+		wk.ReloadSettings()
+		if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "names no user now") {
+			t.Fatalf("users to %q: %q", text, wk.SettingsError())
+		}
 	}
 	// Removed: kept (taking the users away could open the wiki), until it is back.
 	before = wk.Settings()
@@ -74,7 +78,7 @@ func TestReloadSettings(t *testing.T) {
 	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "was removed") {
 		t.Fatalf("removed: %q", wk.SettingsError())
 	}
-	wikitest.Rewrite(t, path, "locale = it\npassword = "+hash+"\n")
+	wikitest.Rewrite(t, path, "locale = it\n[user alice]\npassword = "+hash+"\n")
 	wk.ReloadSettings()
 	if wk.Settings().Locale != "it" || wk.SettingsError() != "" {
 		t.Fatal("back")

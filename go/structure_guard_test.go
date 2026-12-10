@@ -566,7 +566,6 @@ var complexFuncs = map[string]int{
 	"internal/content/changes.go UndoneTogether":            20,
 	"internal/people/configfile.go fileGroups":              16,
 	"internal/people/configfile.go fileUsers":               29,
-	"internal/store/configfile.go Store.TakeSettings":       16,
 	"internal/people/configfile.go userChanges":             23,
 	"internal/wiki/digest.go digest.mail":                   26,
 	"internal/wiki/digest.go digestFor":                     17,

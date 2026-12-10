@@ -80,9 +80,6 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 		"disabled": func(t *testing.T, wk *Wiki, path string) {
 			writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "disabled = yes\n"))
 		},
-		"a password": func(t *testing.T, wk *Wiki, path string) {
-			writeSettings(t, wk, path, "password = "+people.HashPassword("pw")+"\n")
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

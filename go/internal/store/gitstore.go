@@ -7,6 +7,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -616,16 +617,13 @@ func (st *Store) commitUntrack(dir string) error {
 // error too.
 func (st *Store) usersInHistory() (string, error) {
 	if there, err := history.HasGitDir(st.Cfg.Data); err != nil {
-		return "", fmt.Errorf("can't tell whether the wiki's history had users (its settings file %s sets no login): %v",
-			people.ConfigName(), err)
+		return "", fmt.Errorf("the wiki's history can't be read, to see whether it had users: %v", err)
 	} else if !there {
 		return "", nil
 	}
 	if !st.Cfg.GitEnabled {
-		return "", fmt.Errorf("this wiki has a git history but its settings file %s sets no login, and git isn't installed (not on PATH) "+
-			"to see whether the history had users. Install git, or restore %s from a backup. "+
-			"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
-			people.ConfigName(), people.ConfigName(), people.ConfigName())
+		return "", errors.New("this wiki has a git history (.git), and git isn't installed (not on PATH) to read it, " +
+			"to see whether it had users: install git")
 	}
 	data, err := filepath.Abs(st.Cfg.Data)
 	if err != nil {
@@ -644,8 +642,7 @@ func (st *Store) usersInHistory() (string, error) {
 		"--no-replace-objects", "--git-dir=" + filepath.Join(data, ".git")}
 	r := st.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--format=%an")...)
 	if r.Code != 0 {
-		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
-			"%s sets no login): %s", people.ConfigName(), strings.TrimSpace(r.Stderr))
+		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(r.Stderr))
 	}
 	if user := history.Author(r.Stdout); user != "" {
 		return user, nil
@@ -684,8 +681,7 @@ func (st *Store) userInObjects(git []string) (string, error) {
 		r = st.RunGitEnv(history.GitTimeout, ids.String(), nil, append(git, "log", "--no-walk=unsorted", "--stdin", "-1", "--author=@zone>", "--format=%an")...)
 	}
 	if r.Code != 0 {
-		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users (its settings file "+
-			"%s sets no login): %s", people.ConfigName(), strings.TrimSpace(r.Stderr))
+		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(r.Stderr))
 	}
 	if ids.Len() == 0 {
 		return "", nil
@@ -702,23 +698,19 @@ func (st *Store) lostPackIndex(git []string) error {
 	r := st.RunGit(append(git, "rev-parse", "--git-path", "objects/pack")...)
 	dir := strings.TrimSpace(r.Stdout)
 	if r.Code != 0 || dir == "" {
-		return fmt.Errorf("git can't find the wiki's objects, to see whether its history had users (its settings file "+
-			"%s sets no login): %s", people.ConfigName(), strings.TrimSpace(r.Stderr))
+		return fmt.Errorf("git can't find the wiki's objects, to see whether its history had users: %s", strings.TrimSpace(r.Stderr))
 	}
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(st.Cfg.Data, dir)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("can't tell whether the wiki's history had users (its settings file %s sets no login): %v", people.ConfigName(), err)
+		return fmt.Errorf("the wiki's history can't be read, to see whether it had users: %v", err)
 	}
 	for _, e := range entries {
 		if base, ok := strings.CutSuffix(e.Name(), ".pack"); ok && !pagefiles.Exists(filepath.Join(dir, base+".idx")) {
 			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't read, "+
-				"and its settings file %s sets no login, so its history can't say whether it had users. "+
-				"Restore the repository or %s from a backup. "+
-				"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
-				filepath.Join(dir, e.Name()), people.ConfigName(), people.ConfigName(), people.ConfigName())
+				"so its history can't say whether it had users: restore the repository from a backup", filepath.Join(dir, e.Name()))
 		}
 	}
 	return nil

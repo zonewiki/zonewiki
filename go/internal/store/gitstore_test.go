@@ -683,7 +683,7 @@ func TestStartKindLostUsersWithoutAGitFolder(t *testing.T) {
 	}
 	st.Cfg.GitEnabled = false // git not on the PATH
 	err := startKindError(st)
-	if err == nil || !strings.Contains(err.Error(), "Install git") || !strings.Contains(err.Error(), "no-login yes") {
+	if err == nil || !strings.Contains(err.Error(), "install git") || strings.Contains(err.Error(), "no-login") {
 		t.Errorf("a history and no git: %v", err)
 	}
 	st.Cfg.GitEnabled = true
@@ -913,8 +913,10 @@ func TestStartKindLostUsersWithAPackIndexLost(t *testing.T) {
 	if err := os.Remove(idx[0]); err != nil {
 		t.Fatal(err)
 	}
-	if err := startKindError(st); err == nil {
-		t.Error("a pack without its index, the refs lost: no users")
+	// The history can't be read: said so, without the no-login advice of
+	// a lost settings file.
+	if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "restore the repository") || strings.Contains(err.Error(), "no-login") {
+		t.Errorf("a pack without its index, the refs lost: %v", err)
 	}
 }
 
