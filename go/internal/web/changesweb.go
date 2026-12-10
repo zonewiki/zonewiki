@@ -144,8 +144,7 @@ func (sv *Server) undoneOnTop(rq *wiki.Req, top wiki.LogEntry, sha string) bool 
 }
 
 // changesVias: the connections Changes offers to filter by, A–Z: user's
-// own (grantsOf, and TokenVia when they have an MCP token: the wiki's,
-// without users), the ones the commits listed name (which user sees on
+// own (grantsOf, and TokenVia when they have an MCP token), the ones the commits listed name (which user sees on
 // them), and the one asked for. None where there are none.
 func (sv *Server) changesVias(user asker.Asker, of wiki.ChangesOf, entries []wiki.LogEntry) []string {
 	var names []string
@@ -155,11 +154,12 @@ func (sv *Server) changesVias(user asker.Asker, of wiki.ChangesOf, entries []wik
 		}
 	}
 	if user.Name != wiki.Visitor {
-		for _, g := range sv.grantsOf(user) {
+		rows, _ := sv.grantsOf(user) // unreadable: logged, the commits' own names still offered
+		for _, g := range rows {
 			add(history.ClientName(g.Client))
 		}
 		s := sv.wk.Settings()
-		if u := s.Users[user.Name]; s.Users == nil && s.MCPToken != "" || u != nil && u.MCPToken != "" {
+		if u := s.Users[user.Name]; u != nil && u.MCPToken != "" {
 			add(history.TokenVia)
 		}
 	}

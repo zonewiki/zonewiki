@@ -22,15 +22,15 @@ import (
 // TicketsPerUser at once.
 func TestUploadTickets(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wk.Settings().MCPToken = people.HashToken("the wiki's token")
-	by := wiki.Handed{Token: wk.Settings().MCPToken} // what hands the tickets out
+	wk.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: people.HashToken("hers")}}
+	alice, by := wiki.AsUser("alice"), wiki.Handed{Token: people.HashToken("hers")} // what hands the tickets out
 	at := wikitest.Clock(t, wk, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	with := func(method, path, bearer string) *http.Request {
 		r := httptest.NewRequest(method, path, nil)
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		return r
 	}
-	ticket := wk.NewUploadTicket(wiki.UploadTicket{Handed: by, Name: "a.png", Page: "plans"})
+	ticket := wk.NewUploadTicket(wiki.UploadTicket{User: alice, Handed: by, Name: "a.png", Page: "plans"})
 	if !strings.HasPrefix(ticket, wiki.TicketPrefix) {
 		t.Fatalf("ticket %q", ticket)
 	}
@@ -46,7 +46,7 @@ func TestUploadTickets(t *testing.T) {
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", ticket)); ok {
 		t.Error("a ticket works twice")
 	}
-	late := wk.NewUploadTicket(wiki.UploadTicket{Handed: by, Name: "b.png"})
+	late := wk.NewUploadTicket(wiki.UploadTicket{User: alice, Handed: by, Name: "b.png"})
 	*at = at.Add(wiki.TicketLifetime)
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", late)); ok {
 		t.Error("a ticket works after its five minutes")
@@ -60,7 +60,7 @@ func TestUploadTickets(t *testing.T) {
 	var mine []string
 	for range wiki.TicketsPerUser + 1 {
 		*at = at.Add(time.Second)
-		mine = append(mine, wk.NewUploadTicket(wiki.UploadTicket{Handed: by, Name: "c.png"}))
+		mine = append(mine, wk.NewUploadTicket(wiki.UploadTicket{User: alice, Handed: by, Name: "c.png"}))
 	}
 	if len(wk.UploadTickets.ByHash) != wiki.TicketsPerUser+1 {
 		t.Errorf("%d tickets held", len(wk.UploadTickets.ByHash))
@@ -71,7 +71,7 @@ func TestUploadTickets(t *testing.T) {
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", mine[1])); !ok {
 		t.Error("a ticket within the limit is gone")
 	}
-	// bob isn't a user of this wiki (it has none): his ticket is none.
+	// bob isn't a user of this wiki: his ticket is none.
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", theirs)); ok {
 		t.Error("a ticket of a user who is no more works")
 	}
@@ -79,8 +79,7 @@ func TestUploadTickets(t *testing.T) {
 
 // A ticket is spent only through the way in it records, as that way in
 // is now: none recorded is none; a connection is its own user's only; a
-// user's token is theirs alone, and not a wiki's of the same hash once
-// the wiki has no users (nor the other way round).
+// user's token is theirs alone, and no ticket spends as no user ("").
 func TestUploadTicketsWayIn(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	s := wk.Settings()
@@ -112,14 +111,12 @@ func TestUploadTicketsWayIn(t *testing.T) {
 	if !spend(hers) {
 		t.Error("alice's token's ticket doesn't spend")
 	}
-	s.Users, s.MCPToken = nil, s.Users["alice"].MCPToken
-	if spend(hers) {
-		t.Error("alice's ticket spends once the wiki has no users, its token the wiki's")
+	if spend(wiki.UploadTicket{Handed: wiki.Handed{Token: s.Users["alice"].MCPToken}}) {
+		t.Error("a ticket of no user spends through alice's token")
 	}
-	wikis := wiki.UploadTicket{Handed: wiki.Handed{Token: s.MCPToken}}
-	s.Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: s.MCPToken}}
-	if spend(wikis) {
-		t.Error("the wiki's ticket spends once it has users")
+	s.Users = nil
+	if spend(hers) {
+		t.Error("alice's ticket spends once the wiki has no users")
 	}
 }
 

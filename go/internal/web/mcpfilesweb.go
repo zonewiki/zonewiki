@@ -50,12 +50,9 @@ func (sv *Server) takeUploadTicket(r *http.Request) (wiki.UploadTicket, bool) {
 func (sv *Server) ticketAsker(t wiki.UploadTicket) (asker.Asker, bool) {
 	s, name := sv.wk.Settings(), t.User.Name
 	if t.Grant == "" {
-		kept := s.MCPToken
-		if s.Users != nil {
-			kept = ""
-			if u := s.Users[name]; u != nil {
-				kept = u.MCPToken
-			}
+		kept := ""
+		if u := s.Users[name]; u != nil {
+			kept = u.MCPToken
 		}
 		return wiki.AsUser(name), t.Token != "" && t.Token == kept
 	}

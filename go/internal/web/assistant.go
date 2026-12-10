@@ -1,8 +1,8 @@
 // Connect an assistant (/assistant, docs/spec/mcp.md): whoever is signed
-// in makes their MCP token in the browser (without users: the wiki's), as
-// zonewiki user token NAME does on the host, and revokes it. The token is shown once, with what to give an
-// MCP client; Zonewiki keeps its hash. Making one asks for the password again
-// (where there is one): a token outlasts the session it was made in, so a
+// in makes their MCP token in the browser, as zonewiki user token NAME
+// does on the host, and revokes it. The token is shown once, with what to
+// give an MCP client; Zonewiki keeps its hash. Making one asks for the
+// password again: a token outlasts the session it was made in, so a
 // session someone else got hold of mustn't be enough to make one.
 // Beside it there is a second token of the same owner that only reads
 // (mcp-read-token; the forms' kind=read), made and revoked the same way.
@@ -40,17 +40,17 @@ type assistantView struct {
 	view
 	BreadcrumbHTML template.HTML
 	URL            string // /mcp's address, as a client is given it
-	User           string // whose token it is; "": the wiki's (no users)
+	User           string // whose token it is
 	Has            bool   // a token is set
 	HasRead        bool   // a token that only reads is set
 	Shared         bool   // a shared account's token: not made or revoked here (SharedAccount)
-	AskPassword    bool   // making one asks for the password (there is a login)
 	Viewer         bool   // their assistant reads, and changes nothing
 	Token          string // a token just made, shown once
 	TokenReads     bool   // it is the one that only reads
 	Done, Error    string // what the last change did, or why it wasn't made
 	OAuth          bool   // assistants can sign in through the browser (oauth.go)
 	Connections    []grantRow
+	Unreadable     bool   // the connections can't be read: none are listed, though some may work
 	Changes        string // where what assistants changed is listed (changes.go); "" without git
 }
 
@@ -66,13 +66,13 @@ type grantRow struct {
 	Changes                          string    // what it changed, on Changes (assistantData); "" without git
 }
 
-// grantsOf: user's connections, for the page, newest first.
-func (sv *Server) grantsOf(user wiki.Asker) []grantRow {
+// grantsOf: user's connections, for the page, newest first; err: the
+// list can't be read (logged), so none are listed though some may work.
+func (sv *Server) grantsOf(user wiki.Asker) (rows []grantRow, err error) {
 	grants, err := sv.wk.ReadGrants()
 	if err != nil {
 		oplog.Logf("%v", err)
 	}
-	var rows []grantRow
 	for _, g := range slices.Backward(grants) {
 		if g.User == user.Name {
 			used := g.Used
@@ -83,7 +83,7 @@ func (sv *Server) grantsOf(user wiki.Asker) []grantRow {
 				Made: g.Made.In(sv.wk.Zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: sv.wk.ReachSaid(user, g.Less), had: g.Less})
 		}
 	}
-	return rows
+	return rows, err
 }
 
 // siteURL: path as an address to copy: on base (the base-url setting), or
@@ -103,8 +103,8 @@ func siteURL(base string, r *http.Request, path string) string {
 }
 
 // tokenOwner: whose token the request's is about, as the latest settings
-// have them: the user signed in, or with no users the wiki ("", s's own
-// token). ok false: the user is no longer there.
+// have them: the user signed in. ok false: the user is no longer there,
+// or there are no users (a token is always a user's).
 func (sv *Server) tokenOwner(r *http.Request) (s *wiki.Settings, name, kept string, ok bool) {
 	s, name, kept, _, ok = sv.tokensOwner(r)
 	return s, name, kept, ok
@@ -113,9 +113,6 @@ func (sv *Server) tokenOwner(r *http.Request) (s *wiki.Settings, name, kept stri
 // tokensOwner: tokenOwner, with the owner's token that only reads too.
 func (sv *Server) tokensOwner(r *http.Request) (s *wiki.Settings, name, kept, keptRead string, ok bool) {
 	s = sv.wk.LatestSettings()
-	if s.Users == nil {
-		return s, "", s.MCPToken, s.MCPReadToken, true
-	}
 	u := s.Users[userOf(r).Name]
 	if u == nil {
 		return s, "", "", "", false
@@ -129,9 +126,12 @@ func readKind(r *http.Request) bool { return r.PostFormValue("kind") == "read" }
 func (sv *Server) assistantData(r *http.Request) *assistantView {
 	s, name, kept, keptRead, _ := sv.tokensOwner(r)
 	v := &assistantView{URL: siteURL(s.BaseURL, r, "/mcp"), User: name, Has: kept != "", HasRead: keptRead != "",
-		Shared:      s.SharedAccount(name),
-		AskPassword: s.AuthOn(), Viewer: sv.wk.IsViewer(s, name), OAuth: oauthOn(s), Connections: sv.grantsOf(userOf(r)),
+		Shared: s.SharedAccount(name),
+		Viewer: sv.wk.IsViewer(s, name), OAuth: oauthOn(s),
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), sv.settingsCrumb(sv.newReq(r), "Assistant"), "", false, "", "")}
+	var err error
+	v.Connections, err = sv.grantsOf(userOf(r))
+	v.Unreadable = err != nil
 	for i := range v.Connections {
 		c := &v.Connections[i]
 		c.Reach, _, _ = sv.chooseReach(s, userOf(r), c.had, nil)
@@ -173,19 +173,15 @@ func (sv *Server) assistantPage(w http.ResponseWriter, r *http.Request) {
 	sv.showAssistant(w, r, http.StatusOK, v)
 }
 
-// passwordAgain: the form's password is the user name's (with no users
-// the wiki's), as making a token, allowing an assistant and giving a
+// passwordAgain: the form's password is the user name's, as making a token, allowing an assistant and giving a
 // connection more ask: each outlasts the session, so a session someone
 // else got hold of mustn't be enough. A wrong one counts against the
 // client like a wrong login, so these pages guess a password no faster
 // than the login page does; wait > 0: it must wait first (right false).
 func (sv *Server) passwordAgain(r *http.Request, s *wiki.Settings, name string) (right bool, wait time.Duration) {
-	hash := s.PasswordHash
-	if s.Users != nil {
-		hash = ""
-		if u := s.Users[name]; u != nil {
-			hash = u.PasswordHash
-		}
+	hash := "" // no user: no password is right
+	if u := s.Users[name]; u != nil {
+		hash = u.PasswordHash
 	}
 	return sv.loginThrottle.Try(sv.wk, sv.clientKey(r), name, func() bool {
 		return people.CheckPassword(r.PostFormValue("password"), hash)
@@ -212,9 +208,14 @@ func (sv *Server) refusedShared(w http.ResponseWriter, r *http.Request, s *wiki.
 
 // setToken writes the owner's token (hash; "": none) to the settings
 // file: the one that reads and changes, or (read) the one that only reads.
+// name is no user in the file (removed meanwhile, or ""): nothing is
+// written, else it made a section without a password, or a top-level token.
 func (sv *Server) setToken(r *http.Request, name, hash string, read bool) error {
 	return sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		if name != "" && f.User(name) != nil && people.Truthy(f.User(name).Values["shared"].Value) {
+		if name == "" || f.User(name) == nil {
+			return errors.New("That account is no user of this wiki any more: no token was changed.")
+		}
+		if people.Truthy(f.User(name).Values["shared"].Value) {
 			return errors.New(sharedTokenMsg(name)) // made shared meanwhile
 		}
 		if hash == "" {
@@ -228,8 +229,7 @@ func (sv *Server) setToken(r *http.Request, name, hash string, read bool) error 
 
 // assistantTokenRoute: POST /assistant/token makes a new token, replacing
 // the one before, and shows it, once; with kind=read the token that only
-// reads, replacing that one. With a login it takes the password
-// again; a wrong one counts against the client like a wrong login, so the
+// reads, replacing that one. It takes the password again; a wrong one counts against the client like a wrong login, so the
 // page guesses a password no faster than the login page does.
 func (sv *Server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 	s, name, _, ok := sv.tokenOwner(r)
@@ -240,17 +240,15 @@ func (sv *Server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.refusedShared(w, r, s, name) {
 		return
 	}
-	if s.AuthOn() {
-		right, wait := sv.passwordAgain(r, s, name)
-		if wait > 0 || !right {
-			v, status := sv.assistantData(r), http.StatusForbidden
-			v.Error = "Incorrect password: no token was made."
-			if wait > 0 {
-				v.Error, status = waitMessage(wait), http.StatusTooManyRequests
-			}
-			sv.showAssistant(w, r, status, v)
-			return
+	right, wait := sv.passwordAgain(r, s, name)
+	if wait > 0 || !right {
+		v, status := sv.assistantData(r), http.StatusForbidden
+		v.Error = "Incorrect password: no token was made."
+		if wait > 0 {
+			v.Error, status = waitMessage(wait), http.StatusTooManyRequests
 		}
+		sv.showAssistant(w, r, status, v)
+		return
 	}
 	token := wiki.NewToken()
 	if err := sv.setToken(r, name, people.HashToken(token), readKind(r)); err != nil {

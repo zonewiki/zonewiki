@@ -13,7 +13,7 @@
 <div class="sheet settings assistant">
 {{- template "settings_tabs" .Shell}}
 <h1>Connect an assistant</h1>
-<p>An AI assistant (any MCP client) can search, read and write this wiki and its tasks{{if .User}} as you, <strong>{{.User}}</strong>: it sees and changes what you do, no more{{end}}.{{if .Viewer}} You are a viewer: your assistant reads, and changes nothing.{{end}}{{with .Changes}} What it changed is in the history, where you can take it back: <a href="{{.}}">{{if $.User}}your assistants' changes{{else}}assistants' changes{{end}}</a>.{{end}}</p>
+<p>An AI assistant (any MCP client) can search, read and write this wiki and its tasks as you, <strong>{{.User}}</strong>: it sees and changes what you do, no more.{{if .Viewer}} You are a viewer: your assistant reads, and changes nothing.{{end}}{{with .Changes}} What it changed is in the history, where you can take it back: <a href="{{.}}">your assistants' changes</a>.{{end}}</p>
 <div class="assistant-address">
   <span class="assistant-label" id="assistant-address-label">It connects to</span>
   <div class="copy-line" role="group" aria-labelledby="assistant-address-label"><code>{{.URL}}</code>{{template "copy"}}</div>
@@ -26,7 +26,7 @@
 {{- end}}
 {{- with .Token}}
 <div class="assistant-token" role="status">
-  <p><strong>{{if $.TokenReads}}{{if $.User}}Your new token that only reads{{else}}The wiki's new token that only reads{{end}}{{else}}{{if $.User}}Your new token{{else}}The wiki's new token{{end}}{{end}}</strong>, shown only now: copy it into your assistant's settings. {{$.Shell.AppName}} keeps only its hash.</p>
+  <p><strong>{{if $.TokenReads}}Your new token that only reads{{else}}Your new token{{end}}</strong>, shown only now: copy it into your assistant's settings. {{$.Shell.AppName}} keeps only its hash.</p>
   <div class="copy-line"><code id="assistant-token">{{.}}</code>{{template "copy"}}</div>
   <p>Claude Code, in a terminal:</p>
   <div class="copy-line"><code>claude mcp add --transport http zone {{$.URL}} --header "Authorization: Bearer {{.}}"</code>{{template "copy"}}</div>
@@ -69,8 +69,8 @@
           {{- template "reach" .Reach}}
           <div class="assistant-change-password">
             <p class="users-help">Giving it more than it has takes your password again, as Allow did; taking away doesn't.</p>
-            {{- with $.User}}<input type="text" name="username" value="{{.}}" autocomplete="username" hidden>{{end}}
-            <input type="password" name="password" placeholder="{{if $.User}}Your password{{else}}The wiki's password{{end}}" autocomplete="current-password" aria-label="Password">
+            <input type="text" name="username" value="{{$.User}}" autocomplete="username" hidden>
+            <input type="password" name="password" placeholder="Your password" autocomplete="current-password" aria-label="Password">
           </div>
           {{- with .Error}}
           <p class="login-error" role="alert">{{.}}</p>
@@ -86,11 +86,13 @@
 </table>
 <dialog id="connection-change-dialog" class="modal assistant-change-dialog" aria-labelledby="connection-change-label"><p class="modal-label" id="connection-change-label">Change</p></dialog>
 <p class="users-help">Change… sets what an assistant may do and see, from its next call on. An ended connection is refused; the assistant can ask again.</p>
+{{- else if .Unreadable}}
+<p class="assistant-none" role="alert">The connections can't be read just now, so none are listed: an assistant connected this way may still work.</p>
 {{- else}}
-<p class="assistant-none">{{if .User}}No assistant is connected as you this way{{else}}No assistant is connected this way{{end}}.</p>
+<p class="assistant-none">No assistant is connected as you this way.</p>
 {{- end}}
 {{- end}}
-<h2>{{if .User}}Your token{{else}}The wiki's token{{end}}</h2>
+<h2>Your token</h2>
 {{- if .OAuth}}
 <p>For a client that can't sign in through a browser, or a script: a token it sends with every call.</p>
 {{- end}}
@@ -98,18 +100,16 @@
   <div class="assistant-row">
     <div>
       {{- if .Has}}
-      <p><span class="assistant-state assistant-state-on">Set</span> {{if .User}}You have a token{{else}}The wiki has a token{{end}}: an assistant that was given it can connect.</p>
+      <p><span class="assistant-state assistant-state-on">Set</span> You have a token: an assistant that was given it can connect.</p>
       <p class="users-help">{{.Shell.AppName}} can't show it again. A new token replaces it: the old one stops working.</p>
       {{- else}}
-      <p><span class="assistant-state">None</span> {{if .User}}You have no token{{else}}The wiki has no token{{end}}: no assistant can connect{{if .User}} as you{{end}}{{if .OAuth}} with one{{end}}.</p>
+      <p><span class="assistant-state">None</span> You have no token: no assistant can connect as you{{if .OAuth}} with one{{end}}.</p>
       {{- end}}
     </div>
     {{- if not .Shared}}
     <form method="post" action="/assistant/token" class="assistant-form">
-      {{- if .AskPassword}}
-      {{- with .User}}<input type="text" name="username" value="{{.}}" autocomplete="username" hidden>{{end}}
-      <input type="password" name="password" placeholder="{{if .User}}Your password{{else}}The wiki's password{{end}}" autocomplete="current-password" required aria-label="Password">
-      {{- end}}
+      <input type="text" name="username" value="{{.User}}" autocomplete="username" hidden>
+      <input type="password" name="password" placeholder="Your password" autocomplete="current-password" required aria-label="Password">
       <button type="submit" class="btn btn-primary">{{if .Has}}Make a new token{{else}}Make a token{{end}}</button>
     </form>
     {{- end}}
@@ -128,24 +128,22 @@
   {{- end}}
 </div>
 <h2>A token that only reads</h2>
-<p>For an assistant or a script that should search and read {{if .User}}as you{{else}}this wiki{{end}} and change nothing: a second token, beside the one above.</p>
+<p>For an assistant or a script that should search and read as you and change nothing: a second token, beside the one above.</p>
 <div class="assistant-rows">
   <div class="assistant-row">
     <div>
       {{- if .HasRead}}
-      <p><span class="assistant-state assistant-state-on">Set</span> {{if .User}}You have a token that only reads{{else}}The wiki has a token that only reads{{end}}: an assistant that was given it can read, and its changes are refused.</p>
+      <p><span class="assistant-state assistant-state-on">Set</span> You have a token that only reads: an assistant that was given it can read, and its changes are refused.</p>
       <p class="users-help">{{.Shell.AppName}} can't show it again. A new one replaces it: the old one stops working.</p>
       {{- else}}
-      <p><span class="assistant-state">None</span> {{if .User}}You have no read-only token{{else}}The wiki has no read-only token{{end}}.</p>
+      <p><span class="assistant-state">None</span> You have no read-only token.</p>
       {{- end}}
     </div>
     {{- if not .Shared}}
     <form method="post" action="/assistant/token" class="assistant-form">
       <input type="hidden" name="kind" value="read">
-      {{- if .AskPassword}}
-      {{- with .User}}<input type="text" name="username" value="{{.}}" autocomplete="username" hidden>{{end}}
-      <input type="password" name="password" placeholder="{{if .User}}Your password{{else}}The wiki's password{{end}}" autocomplete="current-password" required aria-label="Password, for the read-only token">
-      {{- end}}
+      <input type="text" name="username" value="{{.User}}" autocomplete="username" hidden>
+      <input type="password" name="password" placeholder="Your password" autocomplete="current-password" required aria-label="Password, for the read-only token">
       <button type="submit" class="btn btn-primary">{{if .HasRead}}Make a new read-only token{{else}}Make a read-only token{{end}}</button>
     </form>
     {{- end}}
