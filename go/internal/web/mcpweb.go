@@ -54,33 +54,33 @@ func (sv *Server) tools() *mcp.Tools { return mcp.For(sv.wk) }
 
 type handedKey struct{}
 
-// mcpAuthorized: the request carries the wiki's MCP token as a bearer
-// token, or with users one user's token (configfile.go): the tools act
-// as that user. The tools write (pages, tasks), so /mcp is off until a
-// token is set: open, it would let anything that reaches the port change
-// the wiki, password or not. user: who asks with the token: its user, with
-// what the connection it is of was given less (an MCP token is of none:
-// the user with all they may; their token that only reads, mcp-read-token:
-// the user, read-only as a connection told to only read is). via: that
+// mcpAuthorized: the request carries one user's MCP token as a bearer
+// token (configfile.go), or a connection's: the tools act as that user.
+// The tools write (pages, tasks), so /mcp is off until a token is set:
+// open, it would let anything that reaches the port change the wiki,
+// password or not. user: who asks with the token: its user, with what
+// the connection it is of was given less (an MCP token is of none: the
+// user with all they may; their token that only reads, mcp-read-token:
+// the user, read-only as a connection told to only read is); never no
+// user (""): what an assistant writes always names one. via: that
 // connection's name, for what it writes (CommitTrailers). by: the token
 // or connection itself, for an upload ticket the call hands out
 // (ticketAsker). The one place a token becomes an asker.
 func (sv *Server) mcpAuthorized(r *http.Request) (user asker.Asker, via string, by wiki.Handed, ok bool) {
+	if user, via, by, ok = sv.tokenUser(r); !ok || user.Name == "" {
+		return asker.Asker{}, "", wiki.Handed{}, false
+	}
+	return user, via, by, true
+}
+
+// tokenUser: whose token the request carries, for mcpAuthorized.
+func (sv *Server) tokenUser(r *http.Request) (user asker.Asker, via string, by wiki.Handed, ok bool) {
 	auth := r.Header.Get("Authorization")
 	if !strings.HasPrefix(auth, "Bearer ") {
 		return asker.Asker{}, "", wiki.Handed{}, false
 	}
 	given := strings.TrimSpace(auth[len("Bearer "):])
 	s := sv.wk.Settings()
-	if s.Users == nil {
-		if people.TokenMatches(given, s.MCPToken) {
-			return asker.Asker{}, "", wiki.Handed{Token: s.MCPToken}, true
-		}
-		if people.TokenMatches(given, s.MCPReadToken) {
-			return wiki.Less{ReadOnly: true}.Asker(""), "", wiki.Handed{}, true
-		}
-		return sv.connectionUser(s, given)
-	}
 	for _, u := range s.Users {
 		if u.Disabled {
 			continue
@@ -111,11 +111,7 @@ func (sv *Server) connectionUser(s *wiki.Settings, given string) (user asker.Ask
 
 // mcpOn: some token is set, so /mcp answers.
 func (sv *Server) mcpOn() bool {
-	s := sv.wk.Settings()
-	if s.Users == nil {
-		return s.MCPToken != "" || s.MCPReadToken != ""
-	}
-	for _, u := range s.Users {
+	for _, u := range sv.wk.Settings().Users {
 		if (u.MCPToken != "" || u.MCPReadToken != "") && !u.Disabled {
 			return true
 		}
@@ -139,12 +135,8 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 	if s := sv.wk.Settings(); oauthOn(s) {
 		challenge = `Bearer resource_metadata="` + resourceMetaURL(s, r) + `", scope="` + oauthScope + `"`
 	} else if !sv.mcpOn() {
-		msg := "MCP is off: make a token at /assistant in the browser (or on the host, name the wiki: zonewiki user add NAME, " +
-			"then zonewiki user token NAME [--read]; with run.sh ./run.sh user …) and send it as 'Authorization: Bearer <token>'"
-		if sv.wk.Settings().Users != nil {
-			msg = "MCP is off: a user makes their token at /assistant in the browser (or on the host: zonewiki user token NAME, " +
-				"with run.sh ./run.sh user token NAME) and sends it as 'Authorization: Bearer <token>'"
-		}
+		msg := "MCP is off: a user makes their token at /assistant in the browser (or on the host: zonewiki user token NAME, " +
+			"with run.sh ./run.sh user token NAME) and sends it as 'Authorization: Bearer <token>'"
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": msg})
 		return
 	}

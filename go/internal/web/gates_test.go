@@ -514,6 +514,23 @@ func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
 	}
 }
 
+// Behind the gate too, a token never becomes an asker of no user: the
+// wiki's old token (a wiki not yet named) is no way in, neither at /mcp
+// nor for an upload or download (tokenRequest), which commits.
+func TestATokenNeverActsAsNoUser(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "mcp-token = "+people.HashToken("wiki-token-1")+"\n")
+	sv := web(wk)
+	req := httptest.NewRequest("POST", "/api/upload", nil)
+	req.Header.Set("Authorization", "Bearer wiki-token-1")
+	if user, _, _, ok := sv.mcpAuthorized(req); ok {
+		t.Errorf("mcpAuthorized with the wiki's token: %+v", user)
+	}
+	w := httptest.NewRecorder()
+	if _, ok := sv.tokenRequest(w, req); ok || w.Code != http.StatusUnauthorized {
+		t.Errorf("tokenRequest with the wiki's token: %v %d", ok, w.Code)
+	}
+}
+
 // A wiki with only its own password: a connection of "" gets no new
 // tokens, and the one signed in with the password reaches no OAuth
 // screen, before the naming.
