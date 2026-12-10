@@ -883,3 +883,18 @@ func TestTheMainSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 		}
 	}
 }
+
+// The start's log counts the shared tasks it put in #general in words
+// that fit the count.
+func TestGeneralLogSaysOneTask(t *testing.T) {
+	wk := testWiki(t, nil)
+	writeTasks(t, wk, "", oldTask("1", "Loose"))
+	out := stderrOf(t, func() {
+		if err := wk.FileInGeneral(); err != nil {
+			t.Error(err)
+		}
+	})
+	if !strings.Contains(out, "lists: 1 shared task without a list is in #general") {
+		t.Errorf("the log: %q", out)
+	}
+}

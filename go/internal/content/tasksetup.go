@@ -143,7 +143,8 @@ func (cn *Content) FileInGeneral() error {
 		written = append(written, path...)
 	}
 	written = append(written, cn.TaskFiles.FileByListLocked([]access.Owner{taskmodel.SharedOwner})...)
-	oplog.Logf("lists: %d shared tasks without a list are in #%s", len(strays), general)
+	oplog.Logf("lists: %s in #%s", history.Counted(len(strays), "shared task without a list is",
+		"shared tasks without a list are"), general)
 	return cn.CommitLists(access.Asker{}, commitwords.GeneralFilled.Say(general), written)
 }
 
