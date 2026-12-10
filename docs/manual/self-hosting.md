@@ -429,17 +429,11 @@ The version is shown in the shortcuts list (press `?`).
 ### A wiki from before spaces
 
 This release doesn't move such a wiki: it refuses to start it, and to name one (its first user) that holds such folders, saying to start it once with Zonewiki 0.8, which moves it, then this release.
-What 0.8 does:
-a wiki with users that kept private pages in `private/<user>/` and groups' pages in `groups/<group>/` is moved at the first start of a Zonewiki with spaces, in two commits, the folders moved as they are and then the links re-pointed, so each page keeps its history (what was changed outside Zonewiki in a file they take, and not committed, is committed first, in a commit of its own):
+What 0.8 does: a wiki with users that kept private pages in `private/<user>/` and groups' pages in `groups/<group>/` is moved at its first start, in two commits, the folders moved as they are and then the links re-pointed, so each page keeps its history:
 `private/<user>/` becomes `spaces/~/<user>/`, and `groups/<group>/` becomes `spaces/<group>/`, a space whose member list names the group, with the group's owners as its owners.
-The main space gets its member list, everyone in it and the admins its owners.
-Links to the moved pages and files follow; the old addresses lead nowhere.
-The task lists named on pages, in tasks' links and in pins get their addresses (`dev/todo`, `main/shop`, `private/gifts`), so each shows every reader the list it showed them before; a name that showed different people different lists, or a group space's list named outside that space (where its address would tell the space's name to whoever reads the page), stays as it was, and the start's log names its page, to give it the address meant.
-
-To see beforehand what the start will do, run `zonewiki upgrade --dry-run` on the server (with the container: `docker compose run --rm --no-deps zonewiki /app/zonewiki upgrade --dry-run`); it changes nothing.
-Where something is in the way (a folder in `spaces/` already, a name in capitals), Zonewiki doesn't start, and says what to rename.
-A wiki without users moves nothing, and this release doesn't move such folders at all: a wiki that holds them is refused its first user (at the first-run page, by `zonewiki user add`, at a start), saying to start it once with Zonewiki 0.8 if it had users, or else to rename them.
-[The move into spaces/](../spec/deployment.md#the-move-into-spaces) has the full rules.
+To see beforehand what 0.8 will do, run `zonewiki upgrade --dry-run` with 0.8's binary.
+A wiki without users that holds such folders is refused its first user (at the first-run page, by `zonewiki user add`, at a start), saying to start it once with Zonewiki 0.8 if it had users, or else to rename them.
+[The move into spaces/](../spec/deployment.md#the-move-into-spaces) has the rules.
 
 ## The commands an admin uses
 

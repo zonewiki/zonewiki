@@ -680,30 +680,12 @@ The main space's file of the tasks in no list is made, where it is missing, only
 
 ### The upgrade to spaces
 
-The first start on a wiki with users and the earlier layout moves it, in one commit by Zonewiki:
-
-| Earlier | As spaces |
-|---------|-----------|
-| `private/<user>/` | `spaces/~/<user>/` |
-| `groups/<group>/` | `spaces/<group>/`, a space with `@<group>:writes` and the group's owners as its owners; where it had none, no owner, and an admin's to hand on |
-| the shared wiki | the main space, `everyone:writes, admins:owns` |
-| links to either folder, on pages and in tasks | re-pointed |
-| a list for `@<group>` | a list of the space of that name |
-| a list named on a page, in a task's text or in a pin (`todo`, `shared/todo`) | the address that names, to each who reads it, the list it named to them before (`main/shop`, `private/todo`); a made space's address only in that space's own texts and its members' pins; anywhere else the name stays, and the log names the page for a look (`LOOK:`; The task lists' names in `docs/spec/deployment.md`) |
-| the names a group went by before | no space's: the history under their old folders (`groups/<earlier name>/`) stays closed, read by no one, not with the space the group became |
-| a connection given only some groups | given the spaces of those names and the main space |
-| followed lists | keep their keys: a group's list's owner (`@dev`) is the space's of that name; My tasks' settings name no list |
-| the search index, watch files' paths | made again, re-pointed |
-
+Zonewiki 0.8 moved a wiki with users from the earlier layout at its first start: `private/<user>/` to `spaces/~/<user>/`, `groups/<group>/` to `spaces/<group>/` (a space with `@<group>:writes` and the group's owners as its owners), the shared wiki becoming the main space (`everyone:writes, admins:owns`), the links and the lists' names re-pointed.
+This release doesn't move a wiki: a start refuses one in that layout, and one whose move 0.8 began and didn't finish, saying to start it once with Zonewiki 0.8 (The move into spaces/ in `docs/spec/deployment.md`).
 The history under `private/<user>/` and `groups/<group>/` is read by who is in the space it became, and by no one else: the two folders stay no one's at the wiki's top.
-A top-level folder `spaces` of the wiki's own, or a group called `private`, `main`, `everyone` or `admins`, stops the start with what to rename.
-The spaces' files are written first and the commit that moves the folders last; a start that was stopped in between goes on from where it was.
-`zonewiki upgrade --dry-run` on the host says beforehand what the start would move and what would stop it, and changes nothing.
+The names a group went by before are no space's: the history under their old folders (`groups/<earlier name>/`) stays closed, read by no one, not with the space the group became.
 Addresses of the earlier layout answer as a page that isn't there.
-Without users nothing moves.
-A change of the settings that brings a wiki without users its first users while `private/` or `groups/` hold folders (or what would stop the move, or what it would take that can't be read) is refused while Zonewiki runs: the users stay in the settings file, the wiki stays as it was, without a login, and the log, `/api/health`, `zonewiki user add` and the first-run page say to restart; the next start takes the users and moves the folders, or stops saying what to mend. No mark is kept (A wiki without users in `docs/spec/deployment.md`).
-A wiki with no format noted and something in `spaces/` is left as it is: its folders in `private/` and `groups/` stay no one's, and the log says so (`NOT MOVED`) with how to have them moved: stop Zonewiki, set `spaces/` aside out of the wiki's folder (not into another folder of it, where its pages would be the main space's) and commit that, write `1` into `.zone-format`, start again, then put the pages set aside back into their spaces by hand (Which wiki is moved in `docs/spec/deployment.md`).
-**A git or read error stops the upgrade; it is never read as done or as nothing there**: a `git status` that fails, a last commit git can't read, or `private/`, `groups/` or `_tasks/files/` that can't be read stop the start with git's error or the path and what to mend, before anything moves or with what it began kept, and a start once it is mended goes on (The move into spaces/ in `docs/spec/deployment.md`).
+A change of the settings that brings a wiki without users its first users while `private/` or `groups/` hold folders, or whose history has a user's commit, is refused, nothing written, saying both ways out (A wiki without users in `docs/spec/deployment.md`).
 
 ## The folder view of a space
 

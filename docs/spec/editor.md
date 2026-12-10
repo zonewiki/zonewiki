@@ -285,7 +285,7 @@ A folder's move, a note's Move to wiki and Append to page (links to the note, at
 
 - `[[Old Name]]` / `[[Old Name|Label]]` — matched by comparing the raw or slugified page name to the old slug; only the page-name part is replaced, the `|Label` is kept.
 - **A link keeps its words where not all its readers see the page** (`keepWords`): its readers, wherever a link follows, all see where the page went, so a move never needs it;
-  the move into `spaces/` does (The move into spaces/ in `docs/spec/deployment.md`), where `[[Old Name]]` on a page whose readers don't all see where the page is now becomes `[[spaces/dev/new-name|Old Name]]`,
+  Zonewiki 0.8's move into `spaces/` did (The move into spaces/ in `docs/spec/deployment.md`), where `[[Old Name]]` on a page whose readers don't all see where the page is now becomes `[[spaces/dev/new-name|Old Name]]`,
   since those who don't see the target read the link as plain text (Wikilinks in `docs/spec/rendering.md`), which would otherwise be the new path of a page in a place they don't see.
   A task's links count as its list's space's.
 - Markdown links in the forms backlinks recognise: relative (`old`, `../dir/old`, `old.md`) and absolute (`/page/old`).
