@@ -349,6 +349,18 @@ def test_stray_private_content_is_logged(client, wiki):
     assert "spaces/~/carol is in spaces/ but no user's folder there" in client.live.log.read_text()
 
 
+def test_stray_private_content_before_naming_is_logged(no_users, client, wiki_dir):
+    """Before naming every folder in spaces/~/ is no one's: the start's log
+    names it, and that it becomes the user's of that name once one is added."""
+    (wiki_dir / "spaces" / "~" / "carol").mkdir(parents=True)
+    (wiki_dir / "spaces" / "~" / "carol" / "x.md").write_text("# X\n")
+    client.live.stop()
+    client.get("/setup", headers=HOST)   # starts the server again
+    log = client.live.log.read_text()
+    assert "spaces/~/carol lies in no user's folder, as this wiki is not named yet" in log
+    assert "spaces/~/carol is in spaces/ but no user's folder there" not in log
+
+
 def test_a_tilde_where_no_name_may_hold_one_is_logged(client, wiki):
     (wiki / "notes").mkdir(exist_ok=True)
     (wiki / "notes/a~b.md").write_text(f"# A {SECRET}\n")

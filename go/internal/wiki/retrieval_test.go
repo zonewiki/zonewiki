@@ -74,7 +74,8 @@ func TestChunkSections(t *testing.T) {
 
 // Adding users changes which documents are private without a document
 // changing: the cache must not keep the split it made before. Before
-// naming, what is in spaces/ is no one's: no user's folder is there yet.
+// naming, what is in spaces/ is no one's: no user's folder is there yet,
+// so alice's own diary comes into her index only with her account.
 func TestIndexCacheFollowsTheUsers(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
@@ -83,20 +84,20 @@ func TestIndexCacheFollowsTheUsers(t *testing.T) {
 		{Slug: "spaces/~/alice/diary", Tokens: fixedTokens("diary", "secretword")},
 	}
 	var c wiki.IndexCache
-	bob := &wiki.Req{User: access.AsUser("bob")}
-	if got := c.Get(wk, bob, docs); got.Count() != 1 || wikitest.DocsOf(got)[0].Slug != "plans" {
-		t.Fatalf("not named yet, spaces/ is shared: %d docs", got.Count())
+	alice, bob := &wiki.Req{User: access.AsUser("alice")}, &wiki.Req{User: access.AsUser("bob")}
+	if got := c.Get(wk, alice, docs); got.Count() != 1 || wikitest.DocsOf(got)[0].Slug != "plans" || got.Ix.Search("secretword", 5) != nil {
+		t.Fatalf("not named yet, alice's index holds %d docs: spaces/~/alice/ read as hers before she is a user", got.Count())
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	if got := c.Get(wk, bob, docs); got.Count() != 1 || wikitest.DocsOf(got)[0].Slug != "plans" || got.Ix.Search("secretword", 5) != nil {
 		t.Errorf("after users were added bob's index holds %d docs, and finds secretword: %v", got.Count(), got.Ix.Search("secretword", 5))
 	}
-	if got := c.Get(wk, &wiki.Req{User: access.AsUser("alice")}, docs); got.Count() != 2 || len(got.Ix.Search("secretword", 5)) != 1 {
-		t.Errorf("alice's own page is missing from her index")
+	if got := c.Get(wk, alice, docs); got.Count() != 2 || len(got.Ix.Search("secretword", 5)) != 1 {
+		t.Errorf("after users were added alice's index is the one cached before them: %d docs, without her diary", got.Count())
 	}
 	wk.Settings().Users = nil
-	if got := c.Get(wk, &wiki.Req{User: access.AsUser("alice")}, docs); got.Count() != 1 {
-		t.Errorf("after the users were removed alice's folder is still hers: %d docs", got.Count())
+	if got := c.Get(wk, alice, docs); got.Count() != 1 || got.Ix.Search("secretword", 5) != nil {
+		t.Errorf("after the users were removed alice's index is the one cached with them: %d docs, with her diary", got.Count())
 	}
 }
 

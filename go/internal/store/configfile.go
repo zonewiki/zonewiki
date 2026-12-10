@@ -13,7 +13,6 @@ import (
 	_ "time/tzdata" // the timezones by name (LoadZone), on a host that has no database of them
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -226,9 +225,10 @@ func (st *Store) TakeSettings() (s *Settings, f *settingsfile.File, err error) {
 
 // loginTakenAway: why the settings s, read from a changed file, aren't
 // taken over old, those in effect: the users (or the password) gone, so
-// the wiki would be named no more, only on purpose, at a restart, which
-// a wiki with users in its history refuses (StartKind); the wiki had a login a moment ago, so that is known without
-// git (an emptied file, a truncation, is never taken). And a wiki with
+// the wiki would be named no more (whoever reaches /setup first would
+// name it), only on purpose, at a restart, which a wiki with users in its
+// history refuses (StartKind); the wiki had a login a moment ago, so that
+// is known without git (an emptied file, a truncation, is never taken). And a wiki with
 // users is named (format 2) and stays so: its users' spaces/~/ and the
 // made spaces stay theirs, whatever the file says besides (a wiki
 // password). nil where s may be taken.
@@ -236,8 +236,8 @@ func loginTakenAway(old, s *Settings) error {
 	switch {
 	case old.AuthOn() && !s.AuthOn():
 		return fmt.Errorf("%s sets no users and no password now, which leaves the wiki without a login "+
-			"(and %s/ open to everyone): Zonewiki takes that only at its next start, "+
-			"and not where its history has users' changes", people.ConfigName(), place.SpacesFolder())
+			"(until a user is named again, whoever reaches /setup first names the wiki): Zonewiki takes that only at its next start, "+
+			"and not where its history has users' changes", people.ConfigName())
 	case old.Users != nil && s.Users == nil:
 		return fmt.Errorf("%s names no user now: a wiki that has users keeps at least one (its files are theirs in format %d), "+
 			"so Zonewiki keeps the settings it had. Restore %s from a backup, or add a user (zonewiki user add NAME)",
