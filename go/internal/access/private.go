@@ -26,7 +26,8 @@ func PrivateSpaceHomeText(title string) string {
 		"Pages in this space are seen by you alone, as every page of your Private is.\n\n## Links\n\n"
 }
 
-// PrivateHomeSlug: user's private home ("spaces/~/alice/index"), "" without users.
+// PrivateHomeSlug: user's private home ("spaces/~/alice/index"), "" for no
+// user (PrivateFolder).
 func (ac *Access) PrivateHomeSlug(user Asker) string {
 	if folder := ac.PrivateFolder(user); folder != "" {
 		return folder + "/index"
@@ -35,7 +36,7 @@ func (ac *Access) PrivateHomeSlug(user Asker) string {
 }
 
 // IsPrivateHome: slug is some user's private home (never renamed or deleted,
-// like the wiki's own home). Without users spaces/ is an ordinary folder.
+// like the wiki's own home).
 func (ac *Access) IsPrivateHome(slug string) bool {
 	p := ac.PlaceOf(slug)
 	return p.Personal() && slug == p.Home()
@@ -43,7 +44,7 @@ func (ac *Access) IsPrivateHome(slug string) bool {
 
 // PrivateSpaceHome: the home of user's private space name
 // ("spaces/~/alice/journal/index"), their personal space's for ""
-// (PrivateHomeSlug); "" where they have no such space, or no users. In
+// (PrivateHomeSlug); "" where they have no such space. In
 // its folder as its pages spell it, in any case as PlaceOf folds it
 // (spaces/~/alice/Journal/index), and its index in any case where it
 // holds one, so a first visit makes no second folder beside it.
@@ -95,8 +96,7 @@ func GroupHomeSlug(group string) string { return place.SpaceFolder(group) + "/in
 func GroupHomeURL(group string) string { return "/groups/" + url.PathEscape(group) }
 
 // IsGroupHome: slug is a group's home (never renamed or deleted, like the
-// wiki's own home and a private one). Without users spaces/ is an ordinary
-// folder.
+// wiki's own home and a private one).
 func (ac *Access) IsGroupHome(slug string) bool {
 	p := ac.PlaceOf(slug)
 	return p.ForMembers() && strings.EqualFold(path.Clean(slug), p.Home())
@@ -150,7 +150,7 @@ func (ac *Access) GroupOffered(user Asker, who string) (group, folder string, ok
 // (?from=group:<name>) that would be shared: the slug in that folder a link
 // could name instead (the editor's note says so), and the group it would be
 // for ("" for the user's own). "" when there is nothing to offer (not from
-// such a page, no users, the page isn't a shared one, that page exists, or
+// such a page, the page isn't a shared one, that page exists, or
 // the user doesn't write there: a space they read alone).
 func (ac *Access) SharedNewOffer(user Asker, slug, from string) (target, group string) {
 	folder := ""

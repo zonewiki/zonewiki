@@ -300,8 +300,8 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	g.move(wk, "notes/a.md", "papers/a.md")
 	g.write(wk, "gone.md", "# gone again\n")
 	g.move(wk, "gone.md", "kept.md")
-	if got := list(); !reflect.DeepEqual(got, []string{"gone: gone"}) {
-		t.Errorf("without users, nothing left its place: %q", got)
+	if got := list(); !reflect.DeepEqual(got, []string{"plans: plans", "gone: gone"}) {
+		t.Errorf("not named yet, plans didn't leave the main space: %q", got)
 	}
 	wikitest.WithUsers(t, wk, "alice")
 	if got := list(); !reflect.DeepEqual(got, []string{"plans: plans", "gone: gone"}) {

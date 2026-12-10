@@ -405,7 +405,7 @@ func (tl *Tools) instructionsWithGuide(user asker.Asker) string {
 	return tl.instructionsFor(mcpInstructions + tl.GroupsNote(user))
 }
 
-// GroupsNote: with users, which spaces are reached here, who sees each
+// GroupsNote: which spaces are reached here, who sees each
 // and what the user may do in each, said with the instructions: an
 // assistant that files a page must know that the folder decides who
 // reads it, and that a space only read takes no page or list. It names
@@ -414,9 +414,6 @@ func (tl *Tools) instructionsWithGuide(user asker.Asker) string {
 // isn't among them. Nothing for one who reaches the main space and no
 // made space and writes wherever they reach.
 func (tl *Tools) GroupsNote(user asker.Asker) string {
-	if tl.wk.Settings().Users == nil {
-		return ""
-	}
 	roles := tl.yourSpaces(user, true)
 	in := roles // the made spaces'
 	var where []string

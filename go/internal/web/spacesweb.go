@@ -177,7 +177,9 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 				others = append(others, sp)
 			}
 		}
-		v.NoSpace = sv.wk.FoldersNoSpace()
+		var err error
+		v.NoSpace, err = sv.wk.FoldersNoSpace()
+		logUnlisted("the Spaces page", err)
 	}
 	var names []string
 	for _, sp := range slices.Concat(mine, others, ended) {

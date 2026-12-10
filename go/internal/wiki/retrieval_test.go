@@ -73,7 +73,8 @@ func TestChunkSections(t *testing.T) {
 }
 
 // Adding users changes which documents are private without a document
-// changing: the cache must not keep the split it made before.
+// changing: the cache must not keep the split it made before. Before
+// naming, what is in spaces/ is no one's: no user's folder is there yet.
 func TestIndexCacheFollowsTheUsers(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
@@ -83,8 +84,8 @@ func TestIndexCacheFollowsTheUsers(t *testing.T) {
 	}
 	var c wiki.IndexCache
 	bob := &wiki.Req{User: access.AsUser("bob")}
-	if got := c.Get(wk, bob, docs); got.Count() != 2 {
-		t.Fatalf("without users everything is shared: %d docs", got.Count())
+	if got := c.Get(wk, bob, docs); got.Count() != 1 || wikitest.DocsOf(got)[0].Slug != "plans" {
+		t.Fatalf("not named yet, spaces/ is shared: %d docs", got.Count())
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	if got := c.Get(wk, bob, docs); got.Count() != 1 || wikitest.DocsOf(got)[0].Slug != "plans" || got.Ix.Search("secretword", 5) != nil {
@@ -94,8 +95,8 @@ func TestIndexCacheFollowsTheUsers(t *testing.T) {
 		t.Errorf("alice's own page is missing from her index")
 	}
 	wk.Settings().Users = nil
-	if got := c.Get(wk, bob, docs); got.Count() != 2 {
-		t.Errorf("after the users were removed everything is shared again: %d docs", got.Count())
+	if got := c.Get(wk, &wiki.Req{User: access.AsUser("alice")}, docs); got.Count() != 1 {
+		t.Errorf("after the users were removed alice's folder is still hers: %d docs", got.Count())
 	}
 }
 

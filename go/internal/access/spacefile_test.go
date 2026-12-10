@@ -158,8 +158,8 @@ func TestWhatCantBeReadIsNoOnes(t *testing.T) {
 	if got := inSpace(t, ac, "nofile"); got != "" || ac.CanSee(AsUser("dana"), "spaces/nofile/x") {
 		t.Errorf("a folder with no file: %q", got)
 	}
-	if !slices.Contains(ac.StraySpaces(), "spaces/nofile") {
-		t.Errorf("not named at start: %v", ac.StraySpaces())
+	if stray, err := ac.StraySpaces(); err != nil || !slices.Contains(stray, "spaces/nofile") {
+		t.Errorf("not named at start: %v %v", stray, err)
 	}
 	for _, text := range []string{
 		"members = alice\nowner = bob\n", // a key Zonewiki doesn't know

@@ -50,7 +50,8 @@ import (
 )
 
 // PublicMode: how the wiki is public now: PublicView, PublicEdit, or "" (it
-// isn't: ZONE_PUBLIC unset, or no users to tell visitors from).
+// isn't: ZONE_PUBLIC unset, or the wiki not named yet, with no users to
+// tell visitors from: nothing is public then).
 func (ac *Access) PublicMode() string {
 	if ac.Cfg.Public == "" || ac.Settings().Users == nil {
 		return ""
@@ -96,13 +97,11 @@ func (ac *Access) Writes(p place.Place, user Asker) bool {
 // from the change on, while what they read follows at the swap; a role
 // raised writes from the swap, not in the request running before it; who
 // can't sign in under the change (AccountGone) writes nowhere. Both,
-// so it fails closed: a switch from users to a password, under which
-// spaces/ is an ordinary folder, writes nothing for the request still
-// signed in under the users. Asked once where no change waits, the usual
+// so it fails closed. Asked once where no change waits, the usual
 // case; asked as it is for an asker already under a set (SettingsUnder).
 func (ac *Access) UnderBoth(user Asker, asks func(Asker) bool) bool {
 	now := ac.Settings()
-	if user.Under != nil || now == nil { // no settings yet: a text function's test
+	if user.Under != nil || now == nil { // no settings yet: a text function's test, where no one is in a place
 		return asks(user)
 	}
 	user.Under = now
@@ -253,18 +252,17 @@ func (ac *Access) refusedAs(user Asker, p place.Place) Asker {
 	return user
 }
 
-// GuideRefused: slug is a guide (guidePage) that with users user doesn't
+// GuideRefused: slug is a guide (guidePage) that user doesn't
 // write (writesGuide): the wiki's guide is an admin's, a space's
 // guide its owners', a personal space's its user's. A guide is what an
 // assistant is told to follow (mcpguides.go: the wiki's guide in its
 // instructions, a folder's before a write there), so whoever writes it
 // steers every assistant that reads it: a member, or an assistant that
 // read a prompt injection, could have them copy what they read into the
-// open. Without users there are no owners, and the wiki's one user writes
-// its guides.
+// open.
 func (ac *Access) GuideRefused(user Asker, slug string) bool {
 	return !ac.UnderBoth(user, func(u Asker) bool {
-		return ac.SettingsUnder(u).Users == nil || !ac.GuidePage(slug) || ac.writesGuide(ac.PlaceOf(slug), u)
+		return !ac.GuidePage(slug) || ac.writesGuide(ac.PlaceOf(slug), u)
 	})
 }
 
@@ -485,7 +483,7 @@ func (ac *Access) PinOwners(l tasksyntax.ListInfo) []Owner {
 // owning entries take in no one is an admin's to hand on, not everyone's to
 // manage. A list called general has no owners of its own (tasksyntax.ListInfoOf reads
 // none, whoever made it or renamed it so, and what an older Zonewiki wrote
-// into its entry too): it is its space's owners' alone. Without users whoever may write may manage, as before.
+// into its entry too): it is its space's owners' alone.
 func (ac *Access) CanManageList(user Asker, l tasksyntax.ListInfo) bool {
 	if !ac.CanWriteList(user, l) {
 		return false
@@ -498,12 +496,12 @@ func (ac *Access) CanManageList(user Asker, l tasksyntax.ListInfo) bool {
 // admins too, as a connection's limits let them), who manages every list
 // kept there (CanManageList), deletes any of its tasks for good
 // (mayDeleteTask) and removes anyone's comment on them (MayChangeComment);
-// a user in their own place. Without users whoever writes there. Asked
+// a user in their own place. Asked
 // beside who sees the place, as Writes is, and under a change
 // waiting too (UnderBoth): an owner lowered manages nothing from then on.
 func (ac *Access) OwnsTasksAt(user Asker, p place.Place) bool {
 	return ac.UnderBoth(user, func(u Asker) bool {
-		return ac.MayWriteTasksAt(u, p) == nil && (ac.SettingsUnder(u).Users == nil || ac.OwnedBy(p, u))
+		return ac.MayWriteTasksAt(u, p) == nil && ac.OwnedBy(p, u)
 	})
 }
 
@@ -1125,9 +1123,6 @@ func (ac *Access) HideNames(user Asker, msg string, hidden []string) string {
 // HideCommitNames: HideNames of the commit sha's message, whose registries
 // as they were then tell which list it named (listChangeHidden).
 func (ac *Access) HideCommitNames(user Asker, sha, msg string, hidden []string) string {
-	if ac.Settings().Users == nil {
-		return msg
-	}
 	if ac.listChangeHidden(user, sha, msg, hidden) {
 		return MsgListChangedHidden.With().String()
 	}

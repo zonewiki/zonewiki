@@ -31,9 +31,6 @@ import (
 // one that isn't there has no lists): their names aren't known, and nothing
 // is kept.
 func (ac *Access) spaceListNames() (names map[string][]Owner, ok bool) {
-	if ac.Settings().Users == nil {
-		return nil, true
-	}
 	spaces, err := ac.madeSpacesOnDisk()
 	if err != nil {
 		return nil, false

@@ -1,6 +1,6 @@
 // Who is in a place (docs/spec/users.md; place.go says what a place is):
-// whoever the main space's file takes in (spacefile.go) in the main space
-// (everyone without users), a user in their own, whoever a made space's
+// whoever the main space's file takes in (spacefile.go) in the main space,
+// a user in their own, whoever a made space's
 // file takes in in that space, who sees a task in the place of its files,
 // no one in no one's. A place answers it from its member list
 // (Members), but a task's files, which ask the task; the answer says
@@ -25,7 +25,6 @@ package access
 
 import (
 	"cmp"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -56,15 +55,12 @@ func AsUser(name string) Asker { return askerpkg.User(name) }
 // pasted for the id it made up) they are who put the first one there's
 // alone (UnsavedBy), as theirs as their private place is; once there is
 // none any more (deleted for good: the files stay, for the undo) no one's.
-// Without users everyone's, as everything is.
+// A wiki not named yet has no users: no one's.
 func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
 	if user.Name == store.Visitor || !place.TaskFolderRE.MatchString(id) {
 		return false
 	}
 	s := ac.SettingsUnder(user)
-	if s.Users == nil {
-		return true
-	}
 	if u := s.Users[user.Name]; u == nil || u.Disabled {
 		return false
 	}
@@ -94,8 +90,8 @@ func (ac *Access) EveryReaderAsk(p place.Place) (as Asker, main bool) {
 }
 
 // Members: the place's member list: the main space's what its file says
-// (none without a file, or with one that can't be read; without users
-// [everyone], every asker, worked out from the place), a user's [that
+// (none without a file, or with one that can't be read, or with no
+// settings loaded), a user's [that
 // user, who owns], the wiki's guide's [every user reads, admins write]
 // (fixed, as a personal space's is), a made space's what its file says (none without a
 // file, or with one that can't be read), no one's (and a place of a kind
@@ -109,8 +105,7 @@ func (ac *Access) Members(p place.Place) (list people.MemberList, ok bool) {
 // place, answered from the place's Member list (Members): the highest role
 // of the entries that take them in (RoleIn, takesIn), so in the main space
 // and in a made space whoever its file takes in, as it says, and no one
-// where there is no file or it can't be read (without users everyone is in
-// the main space); a user in their own, as its owner; no one in no one's,
+// where there is no file or it can't be read; a user in their own, as its owner; no one in no one's,
 // whose list is empty. A task's files
 // have no list: who sees the task is in them as in the task's place
 // (listedAs), so an ended space's members read them alone. Everything
@@ -372,7 +367,7 @@ func (ac *Access) MenuSpaces(user Asker) []string {
 // first (it is the one every user has, where notes and private tasks are
 // kept), the others after it: what the Private module holds, for what
 // offers or shows them (Move folder…, Share…, the switcher). None where
-// Private isn't there for user (no users, a visitor, a connection not
+// Private isn't there for user (no user of that name, a visitor, a connection not
 // given it: HasPrivate). The others are those the space book has a file
 // of (PrivateSpaces, A–Z by title), each its folder's place as PlaceOf
 // finds it (PlaceAt), so a book that can't be read leaves the personal
@@ -435,12 +430,9 @@ func (ac *Access) FolderTargets(user Asker) []FolderTarget {
 // in the request is among them); for Zonewiki itself (taskfiles.Everyone)
 // every space there is a file of and every group the settings name, whose
 // folder may hold a list that no one sees (its words are still hidden from
-// everyone: HideNames); none without users.
+// everyone: HideNames).
 func (ac *Access) TaskSpaces(user Asker) []string {
 	s := ac.SettingsUnder(user)
-	if s.Users == nil {
-		return nil
-	}
 	if user.Name == taskfiles.Everyone.Name {
 		all := append(s.Spaces().Names(), KnownGroups(s)...)
 		slices.Sort(all)
@@ -577,7 +569,7 @@ func (ac *Access) ReadersAmong(s *people.Settings, p place.Place, names []string
 // by an entry of q's (covers), whatever their roles. The main space's
 // everyone takes in every asker, a visitor and Zonewiki itself too, so
 // every place, no one's and a task's files too, is within a main space
-// with everyone in it (and without users, everything is); a made space's
+// with everyone in it; a made space's
 // everyone is every user, which is less, so such a main space is within
 // no made space. Short of that, an empty list (no one's, a space without a
 // file or with one that can't be read) is within no place, as a list that
@@ -640,10 +632,10 @@ func (ac *Access) WritersSaid(user Asker) map[string]WritersOf {
 }
 
 // PrivateFolder: user's private folder ("spaces/~/alice", UserFolder of
-// their name), "" without users (or for Zonewiki itself, which has no
-// user, and for a visitor).
+// their name), "" for Zonewiki itself, which has no user, and for a
+// visitor.
 func (ac *Access) PrivateFolder(user Asker) string {
-	if ac.Settings().Users == nil || user.Name == "" || user.Name == store.Visitor {
+	if user.Name == "" || user.Name == store.Visitor {
 		return ""
 	}
 	return place.UserFolder(user.Name)
@@ -651,8 +643,7 @@ func (ac *Access) PrivateFolder(user Asker) string {
 
 // LacksPrivate: user is a user of this wiki whose private place isn't there
 // for it (an assistant's connection that wasn't given it). Not the same as
-// a wiki without users, where nothing is private and PrivateFolder is "":
-// here the Inbox, the notes and the private lists are, and aren't its.
+// Zonewiki itself or a visitor, who have no PrivateFolder: here the Inbox, the notes and the private lists are, and aren't its.
 func (ac *Access) LacksPrivate(user Asker) bool {
 	return ac.PrivateFolder(user) != "" && !ac.Own(place.Place{Kind: place.OfUser, Name: user.Name}, user)
 }
@@ -668,12 +659,10 @@ func (ac *Access) HasPrivate(user Asker) bool {
 // sees, for a warning at start: the folder of a made space whose list
 // takes in no one (no file of it, one that can't be read, a group nobody
 // is in), a folder no space can be named as, a page put in spaces/ itself
-// (a user's folder of no user is StrayPrivate's).
-func (ac *Access) StraySpaces() []string {
-	if ac.Settings().Users == nil {
-		return nil
-	}
-	entries, _ := os.ReadDir(filepath.Join(ac.Cfg.Data, place.SpacesFolder()))
+// (a user's folder of no user is StrayPrivate's). A spaces/ that can't be
+// listed (but isn't there) is the error.
+func (ac *Access) StraySpaces() ([]string, error) {
+	entries, err := readDirThere(filepath.Join(ac.Cfg.Data, place.SpacesFolder()))
 	var stray []string
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".") || !place.InSpaceFolder(place.SpaceFolder(e.Name())) {
@@ -683,5 +672,5 @@ func (ac *Access) StraySpaces() []string {
 			stray = append(stray, place.SpaceFolder(e.Name()))
 		}
 	}
-	return stray
+	return stray, err
 }

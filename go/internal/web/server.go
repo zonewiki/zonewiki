@@ -113,6 +113,15 @@ func New(wk *wiki.Wiki) *Server {
 	return sv
 }
 
+// logUnlisted: where, an admin's page, lists what lies in the spaces'
+// folder as far as it could be read: the error said in the log, never
+// read as nothing there.
+func logUnlisted(where string, err error) {
+	if err != nil {
+		oplog.Logf("%s lists only what could be read: %v", where, err)
+	}
+}
+
 // LogStartWarnings: what a start warns of: a wiki that waits for its first
 // user, sign-up, require-email where it does nothing (without
 // users or mail: WarnRequireEmailIdle, which a reload asks too), a public wiki,
@@ -146,7 +155,17 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	for _, line := range sv.wk.SpacesStartLines() {
 		oplog.Logf("%s", line)
 	}
-	for _, p := range sv.wk.StrayPrivate() {
+	stray, err := sv.wk.StrayPrivate()
+	if err != nil {
+		oplog.Logf("what lies outside the users' folders that no one sees isn't known: %v", err)
+	}
+	for _, p := range stray {
+		if s.Users == nil {
+			oplog.Logf("%s lies in no user's folder, as this wiki is not named yet: no one sees it, nor after the naming, but "+
+				"a folder %s/ becomes the user's of that name once one is added. Move what is everyone's out before naming.",
+				p, place.UserFolder("<name>"))
+			continue
+		}
 		oplog.Logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
 			"Move it to a user's folder (%s/) or out of %s/.", p, place.SpacesFolder(), place.UserFolder("<name>"), place.SpacesFolder())
 	}

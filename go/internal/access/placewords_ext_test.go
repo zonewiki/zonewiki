@@ -6,7 +6,7 @@ import (
 )
 
 // PageSeenBy and PageMark, which say a page's place by its slug, for each
-// kind of place and spelling, with users and without.
+// kind of place and spelling, with users and before them.
 func TestWhoSeesAPageInWords(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
@@ -15,10 +15,9 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 		"spaces/ops/../dev/x", "spaces/ops/x", "spaces/nobody/x", "spaces/Not_A_Group/x", "spaces/x", "groups", "spaces/alice/x",
 		"private/alice/x", "groups/dev/x",
 		"_tasks/files/t1/_assets/a.png"}
-	for _, slug := range slugs {
-		if seen, title := ac.PageSeenBy(slug), ac.PageMark(slug, AsUser("alice")).Title; seen != "" || title != "" {
-			t.Errorf("without users, %s: %q, %q", slug, seen, title)
-		}
+	// Not named yet, a space's folder is said as one, whom no one is in.
+	if title := ac.PageMark("spaces/dev/x", AsUser("alice")).Title; title != "dev: nobody sees this page" {
+		t.Errorf("not named yet: %q", title)
 	}
 
 	withGroups(t, ac, nil, "alice:dev", "bob:ops", "carol:dev")

@@ -167,7 +167,9 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 		}
 		v.Others = sv.groupLinks(s, user, others)
 		v.AllGroups = wiki.KnownGroups(s)
-		v.Stray = sv.wk.StraySpaces()
+		var err error
+		v.Stray, err = sv.wk.StraySpaces()
+		logUnlisted("the Groups page", err)
 	}
 	if v.MayMake {
 		for _, name := range tasksyntax.SortedKeys(s.Users) {

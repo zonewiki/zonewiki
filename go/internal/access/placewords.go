@@ -192,7 +192,7 @@ func (ac *Access) WhoSees(p place.Place) string {
 }
 
 // everyoneIn: the main space p takes in everyone who uses the wiki: its
-// list has everyone in it (or the wiki has no users).
+// list has everyone in it.
 func (ac *Access) everyoneIn(p place.Place) bool {
 	list, _ := ac.Members(p)
 	return slices.ContainsFunc(list.Entries(), people.MemberEntry.Anyone)
@@ -343,9 +343,6 @@ func (ac *Access) SpaceOrder(user Asker) []string {
 // Recipes, written by its owners" for a space's, "your own guide" in a
 // personal space.
 func (ac *Access) GuideWhose(slug string) string {
-	if ac.Settings().Users == nil {
-		return "" // no spaces: every guide is the wiki's one user's
-	}
 	switch p := ac.PlaceOf(slug); p.Kind {
 	case place.OfEveryone, place.OfSpace:
 		return "the guide of the space " + ac.SpaceTitle(p) + ", written by its owners"
@@ -390,12 +387,8 @@ func (ac *Access) PageSeenBy(slug string) string {
 // PageSeenBy says it of a page: "the space Wiki, the main space
 // (everyone who uses the wiki)" or, narrowed, "(alice and carol)"; "the
 // space Recipes (@family, bob: anna, bob and carol)"; "only alice (a
-// private list, in spaces/~/alice/)". "" without users, where everyone
-// sees every list.
+// private list, in spaces/~/alice/)".
 func (ac *Access) ListSeenBy(owner Owner) string {
-	if ac.Settings().Users == nil {
-		return ""
-	}
 	p := ac.OwnerPlace(owner)
 	who := strings.TrimSuffix(strings.TrimSuffix(ac.WhoSees(p), " sees"), " see")
 	switch p.Kind {
@@ -414,11 +407,8 @@ func (ac *Access) ListSeenBy(owner Owner) string {
 
 // ListSpaceSaid: the space of a list of owner in a few words, for a line
 // of lists: "the space Wiki, the main space", "the space Recipes"
-// (SpaceLabel), "private: only the user sees it"; "" without users.
+// (SpaceLabel), "private: only the user sees it".
 func (ac *Access) ListSpaceSaid(owner Owner) string {
-	if ac.Settings().Users == nil {
-		return ""
-	}
 	switch p := ac.OwnerPlace(owner); p.Kind {
 	case place.OfEveryone:
 		return "the space " + ac.mainTitle() + ", the main space"

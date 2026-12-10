@@ -91,8 +91,8 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 	bare := testWiki(t, nil)
 	_ = os.Remove(bare.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	bare.TakeSpacesNow()
-	if !bare.CanWrite(access.AsUser(""), "plans") || !bare.CanSee(access.AsUser(store.Visitor), "plans") {
-		t.Error("without users the main space isn't everyone's")
+	if bare.CanWrite(access.AsUser(""), "plans") || bare.CanSee(access.AsUser(""), "plans") || bare.CanSee(access.AsUser(store.Visitor), "plans") {
+		t.Error("not named yet, the main space without a file is someone's")
 	}
 }
 
@@ -504,5 +504,31 @@ func TestGrepOfWhoSeesNoFolderReadsNoPage(t *testing.T) {
 	}
 	if hits, err := wk.GrepPages(access.AsUser("frank"), "zzsecret(a|aa)*c", false); err != nil || len(hits) != 0 {
 		t.Errorf("%v %v", hits, err)
+	}
+}
+
+// The start's warnings of what lies in spaces/ (SpacesStartLines) before
+// naming too: a wiki not named yet lists what lies there, which no one
+// sees then or after, but says nothing of the main space's file, which the
+// naming writes; a fresh one says nothing at all. Once named, a main space
+// with no file is said.
+func TestSpacesStartLinesBeforeNaming(t *testing.T) {
+	t.Parallel()
+	old := testWiki(t, map[string]string{"spaces/x/p": "# P\n", "notes/a": "# A\n"})
+	_ = os.Remove(old.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
+	old.TakeSpacesNow()
+	lines := strings.Join(old.SpacesStartLines(), "\n")
+	if !strings.Contains(lines, "spaces/x") || strings.Contains(lines, "isn't there") {
+		t.Errorf("not named yet, with spaces/x: %q", lines)
+	}
+	fresh := testWiki(t, nil)
+	_ = os.Remove(fresh.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
+	fresh.TakeSpacesNow()
+	if lines := fresh.SpacesStartLines(); len(lines) != 0 {
+		t.Errorf("a fresh wiki warns: %q", lines)
+	}
+	withUsers(t, fresh, "alice")
+	if lines := strings.Join(fresh.SpacesStartLines(), "\n"); !strings.Contains(lines, "isn't there") {
+		t.Errorf("named, no main file isn't said: %q", lines)
 	}
 }

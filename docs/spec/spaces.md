@@ -34,7 +34,7 @@ The rest of this file is how they are kept.
 | Private | `spaces/~/<user>/<name>/` | its user, who owns; fixed | its user (Making a private space) |
 | Made | `spaces/<name>/` | as its owners say | anyone who may write |
 
-A wiki without users has the main space only.
+A wiki not named yet has no users, so no one is in any space: its folders in `spaces/` are as their paths say, and no one's until a user or a space's file takes them in.
 
 ## Members and roles
 

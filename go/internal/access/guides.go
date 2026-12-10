@@ -320,7 +320,7 @@ func Deref(text *string) string {
 // of the main space's folder), and a write of no file the guide reads
 // (one of its own at the top, or a page it pulls in) adds nothing.
 func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
-	if ac.Settings().Users == nil || len(over) == 0 {
+	if len(over) == 0 {
 		return nil
 	}
 	if main := place.Everyone(); ac.Sees(main, user) && ac.Writes(main, user) {

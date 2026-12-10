@@ -1,13 +1,14 @@
 // Which place a path is, with the wiki's users and spaces (docs/spec/users.md):
-// with users, a folder in spaces/ is one user's (spaces/~/<user>/, which
+// a folder in spaces/ is one user's (spaces/~/<user>/, which
 // only that user sees) or a made space's (spaces/<name>/, which whoever its
 // file's member list takes in sees: a group's folder is the space of its
 // name), and anything outside spaces/ is everyone's; what else lies under
 // spaces/ (a page in spaces/ itself, a folder of no user, of no space's
 // name) is no one's; private/ and groups/ at the top, where Zonewiki 0.7
 // kept a user's and a group's pages, are main-space folders as any other.
-// Without users everything is everyone's, and spaces/ an ordinary folder. What a place is, its kinds and where it keeps what is
-// its, which doesn't depend on the wiki, are package place's (Place,
+// A wiki not named yet has no users: what is in spaces/ is no one's there,
+// as a folder of no user is. What a place is, its kinds and where it keeps
+// what is its, which doesn't depend on the wiki, are package place's (Place,
 // Place.Folder, UserFolder, SpaceFolder …; Place and PlaceKind under the
 // wiki's names in placealias.go); here a place is found for a path, an
 // owner or a folder (PlaceOf, PlaceAt, OwnerPlace, HistoryPlaceOf), with
@@ -186,7 +187,7 @@ func (ac *Access) foldersOnDisk() ([]string, error) {
 // shared never depends on who is in which space, and emptying a list
 // publishes nothing. The users' folders are in spaces/~/, a name no
 // space's starts with, so spaces/alice/ is the space alice's, never the
-// user's. Without users nothing is private. It is judged as SafePath
+// user's. It is judged as SafePath
 // opens it, cleaned ("spaces/~/bob/../alice/x" is alice's), and in any
 // case: where file names don't tell case apart, "Spaces/~/Alice" is
 // spaces/~/alice, and so is "SPACES" or "ſpaces" (ſ is an s to a
@@ -202,7 +203,7 @@ func (ac *Access) placeApart(slug string) place.Place { return ac.placeOf(slug, 
 // placeOf: PlaceOf, the wiki's guide's pulls counted or not (pulls).
 func (ac *Access) placeOf(rel string, pulls bool) place.Place {
 	s := ac.Settings()
-	if s == nil || s.Users == nil { // no settings yet: a text function's test
+	if s == nil { // no settings yet: a text function's test; a label alone, MembersIn takes no one in
 		return place.Everyone()
 	}
 	dir, rest, found := strings.Cut(path.Clean(rel), "/")
@@ -277,7 +278,7 @@ func SpacePlace(name string) place.Place {
 // spaces/ that is no one's (spaces/~/ghost/x, spaces/x_y/z): whether that is
 // a user's depends on who the users are, which a refusal doesn't tell.
 func (ac *Access) KeptNowhere(rel string) bool {
-	if s := ac.Settings(); s == nil || s.Users == nil {
+	if ac.Settings() == nil {
 		return false
 	}
 	dir, _, found := strings.Cut(path.Clean(rel), "/")
@@ -300,7 +301,7 @@ func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 	name, after, inside := strings.Cut(place.ASCIILower(rest), "/")
 	user, _, in := strings.Cut(after, "/")
 	switch {
-	case s == nil || s.Users == nil:
+	case s == nil: // no settings yet: PlaceOf's label alone
 	case place.ASCIILower(dir) == place.SpacesDir && !inside:
 		return place.Place{Kind: place.OfNoOne}
 	case place.ASCIILower(dir) == place.SpacesDir && name == place.UserMark && in && place.UserNameRE.MatchString(user) && s.Users[user] != nil:
@@ -387,9 +388,9 @@ func (ac *Access) AddressedPlace(folder string) (place.Place, bool) {
 // first) that space's, by the names alone (SeesTasksAt denies one without
 // its file; one OwnerFolder can't file no one's), a group's (Owner.Group)
 // the group's: where a task is kept is who sees it, as for a page
-// (PlaceOf). Without users nothing is anyone's.
+// (PlaceOf).
 func (ac *Access) OwnerPlace(owner Owner) place.Place {
-	if ac.Settings().Users == nil || owner.Shared() {
+	if owner.Shared() {
 		return place.Everyone()
 	}
 	if g, ok := owner.Group(); ok {
@@ -408,25 +409,37 @@ func (ac *Access) OwnerPlace(owner Owner) place.Place {
 // folder, for a warning at start: the folder of a user who was removed, a
 // file so named, a folder spelled as no user's is (spaces/~alice/), or
 // spaces/~ itself as a file. What else lies in spaces/ that no one sees is
-// StraySpaces'.
-func (ac *Access) StrayPrivate() []string {
-	if ac.Settings().Users == nil {
-		return nil
-	}
+// StraySpaces'. A wiki not named yet has no users: every folder in
+// spaces/~/ is listed. A folder that can't be listed (but isn't there) is
+// the error, with what was read.
+func (ac *Access) StrayPrivate() ([]string, error) {
 	var stray []string
-	entries, _ := os.ReadDir(filepath.Join(ac.Cfg.Data, place.SpacesDir))
+	entries, err := readDirThere(filepath.Join(ac.Cfg.Data, place.SpacesDir))
+	if err != nil {
+		return stray, err
+	}
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), place.UserMark) && (e.Name() != place.UserMark || !e.IsDir()) {
 			stray = append(stray, place.SpaceFolder(e.Name()))
 		}
 	}
-	entries, _ = os.ReadDir(filepath.Join(ac.Cfg.Data, filepath.FromSlash(place.UsersDir)))
+	entries, err = readDirThere(filepath.Join(ac.Cfg.Data, filepath.FromSlash(place.UsersDir)))
 	for _, e := range entries {
 		if !e.IsDir() || ac.Settings().Users[strings.ToLower(e.Name())] == nil {
 			stray = append(stray, place.UserFolder(e.Name()))
 		}
 	}
-	return stray
+	return stray, err
+}
+
+// readDirThere: os.ReadDir of dir, a folder that isn't there none; any
+// other error the error, with what was read.
+func readDirThere(dir string) ([]os.DirEntry, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	return entries, err
 }
 
 // madeSpacesOnDisk: the names of the folders in spaces/ that are made

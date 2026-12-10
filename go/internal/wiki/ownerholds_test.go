@@ -294,3 +294,25 @@ func TestAPrivateSpacesTasksInNoListAreCountedBesideItsLists(t *testing.T) {
 		t.Errorf("Remove of one task asks %v", err)
 	}
 }
+
+// A start of a wiki not named yet over a space's task folder (spaces/ of
+// a wiki before users, no space's file): its tasks are filed or skipped,
+// never lost.
+func TestAStartBeforeNamingLosesNoSpaceTask(t *testing.T) {
+	t.Parallel()
+	wk := testWiki(t, nil)
+	putTestFile(t, wk, "spaces/garden/_tasks/lists.json", `{"lists":[{"name":"x"}]}`)
+	putTestFile(t, wk, "spaces/garden/_tasks/lists/x/tasks.json", oneTaskJSON)
+	_ = os.Remove(wk.TasksCheckedPath())
+	wk.SetUpTasks()
+	var held []string
+	_ = filepath.WalkDir(filepath.Join(wk.Cfg.Data, "spaces/garden/_tasks"), func(p string, d os.DirEntry, err error) error {
+		if b, _ := os.ReadFile(p); err == nil && !d.IsDir() && strings.Contains(string(b), `"Water"`) {
+			held = append(held, p)
+		}
+		return nil
+	})
+	if len(held) != 1 {
+		t.Errorf("the space's task is in %q", held)
+	}
+}

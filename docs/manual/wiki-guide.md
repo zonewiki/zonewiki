@@ -45,9 +45,7 @@ Tasks aren't checked against them, but an assistant still reads in the wiki guid
 
 ## Who may change guides
 
-In a wiki without users you write your guides yourself.
-
-With users, only an admin may change the wiki's guide (`wiki-guide`, and an `AGENTS.md` or `CLAUDE.md` at the wiki's top), and a page it pulls in.
+Only an admin may change the wiki's guide (`wiki-guide`, and an `AGENTS.md` or `CLAUDE.md` at the wiki's top), and a page it pulls in.
 Every user reads it, whichever spaces they are in.
 Everyone else reads a guide like a viewer.
 The reason: a guide steers the assistants that read it, so whoever writes one could tell all of them what to do.

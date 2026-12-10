@@ -66,13 +66,13 @@ func TestGuidePullRefusesOwnFolders(t *testing.T) {
 	}
 }
 
-// Without users nothing is kept nowhere; with them the name spaces at the
-// top is, and private/ and groups/ are main-space folders as notes/ is.
+// The name spaces at the top is kept nowhere, with users or not yet,
+// and private/ and groups/ are main-space folders as notes/ is.
 func TestKeptNowhereWithoutUsers(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	if ac.KeptNowhere("Spaces.md") {
-		t.Error("without users spaces.md is nowhere")
+	if !ac.KeptNowhere("Spaces.md") {
+		t.Error("not named yet, spaces.md is somewhere")
 	}
 	withUsers(t, ac, "alice")
 	if !ac.KeptNowhere("Spaces.md") || !ac.KeptNowhere("spaces") {

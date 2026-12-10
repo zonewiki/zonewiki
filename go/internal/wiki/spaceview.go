@@ -212,42 +212,49 @@ func (wk *Wiki) spacePages(rq *Req) map[string]int {
 
 // FoldersNoSpace: the folders in spaces/ that are no space, for an admin:
 // what lies there outside the users' folders that no space's file is of
-// (StraySpaces, less the folders of spaces whose list takes in no one).
-func (wk *Wiki) FoldersNoSpace() []string {
+// (StraySpaces, less the folders of spaces whose list takes in no one);
+// a spaces/ that can't be listed the error, with what was read.
+func (wk *Wiki) FoldersNoSpace() ([]string, error) {
+	stray, err := wk.StraySpaces()
 	var out []string
-	for _, f := range wk.StraySpaces() {
+	for _, f := range stray {
 		if _, ok := wk.Space(path.Base(f)); !ok {
 			out = append(out, f)
 		}
 	}
-	return out
+	return out, err
 }
 
 // SpacesStartLines: the start's warnings of what lies in spaces/ that no
-// one sees, with users: the folders there with no space's file (no list is
-// guessed for them from a name: an admin says who is in each), what else
-// lies there that no space's list takes anyone into, and a main space with
-// no file, which leaves everything outside spaces/ no one's. A wiki that
+// one sees: the folders there with no space's file (no list is guessed
+// for them from a name: an admin says who is in each), what else lies
+// there that no space's list takes anyone into, a spaces/ that can't be
+// listed, and, in a named wiki (one with users: StartKind starts no
+// format 2 without), a main space with no file, which leaves everything
+// outside spaces/ no one's. A wiki not named yet has no main file before
+// the naming writes it, and what lies in spaces/ is listed: no one sees it
+// after the naming either, but a user's folder (StrayPrivate). A wiki that
 // came to spaces/ before the upgrade wrote the spaces' files (a
 // development build's) is not mended: these lines name what it lacks.
 func (wk *Wiki) SpacesStartLines() []string {
-	if wk.Settings().Users == nil {
-		return nil
-	}
 	var lines []string
-	if _, ok := wk.MainSpace(); !ok {
+	if _, ok := wk.MainSpace(); !ok && wk.Settings().Users != nil {
 		lines = append(lines, fmt.Sprintf("%s isn't there: the main space, everything outside the spaces' folders, is no one's, and no one "+
 			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", people.SpaceFileName(place.MainSpaceFile),
 			strings.Join(access.EntryWords(people.MainFirstList()), ", ")))
 	}
-	noSpace := wk.FoldersNoSpace()
+	stray, err := wk.StraySpaces()
+	if err != nil {
+		lines = append(lines, fmt.Sprintf("what lies in the spaces' folders that no one sees isn't known: %v", err))
+	}
+	noSpace, _ := wk.FoldersNoSpace() // its error is stray's, said above
 	if len(noSpace) > 0 {
 		lines = append(lines, fmt.Sprintf("%s: no space's file names them (%s), so no one sees what lies there, and Zonewiki doesn't guess "+
 			"who should from a name. An admin says who is in each: zonewiki space add NAME --existing-folder +ENTRY:owns (where the name "+
 			"has a past of its own, such as a group's folder before the upgrade, write %s by hand)",
 			strings.Join(noSpace, ", "), people.SpaceFileName("<name>"), people.SpaceFileName("NAME")))
 	}
-	for _, p := range wk.StraySpaces() {
+	for _, p := range stray {
 		if !slices.Contains(noSpace, p) {
 			lines = append(lines, fmt.Sprintf("%s: its space's member list takes in no one, so no one sees it: an admin says who is in it on "+
 				"Spaces (zonewiki space members NAME +ENTRY)", p))

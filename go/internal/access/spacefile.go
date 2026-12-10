@@ -88,8 +88,7 @@ func (ac *Access) UnmakeSpace(by, name string) error {
 }
 
 // MainSpace: the main space's file as read, in the settings in effect: ok
-// false when there is none, and then the main space is no one's (with
-// users; without users it is everyone's whatever the file says).
+// false when there is none, and then the main space is no one's.
 func (ac *Access) MainSpace() (people.Space, bool) {
 	k := ac.Settings().Spaces().MainKept()
 	if k == nil {

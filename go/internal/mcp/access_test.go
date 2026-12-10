@@ -409,3 +409,15 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 		}
 	}
 }
+
+// Before naming spaces/ is spaces/ to an assistant's refusals too: a page
+// in a space's folder is refused as one, never as an ordinary folder's
+// (the words of a wiki without users that NotYours and GroupsNote used to
+// skip to).
+func TestNotYoursBeforeNamingSaysTheSpaces(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	tl := toolsFor(wk)
+	if got := tl.NotYours("spaces/dev/x", wiki.AsUser("alice")); !strings.Contains(got, "spaces' folders") {
+		t.Errorf("not named yet: %q", got)
+	}
+}

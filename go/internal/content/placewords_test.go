@@ -59,7 +59,7 @@ func answersOf(cn *Content, p place.Place, user access.Asker, dir string) placeA
 	return a
 }
 
-// What a place answers, of each kind of place, with users and without:
+// What a place answers, of each kind of place, with users and before them:
 // what code outside the access code asks instead of the kind.
 func TestWhatAPlaceAnswers(t *testing.T) {
 	t.Parallel()
@@ -84,18 +84,13 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 		}
 	}
 
-	// Without users everything is everyone's but a task's files and the place nobody named.
+	// Not named yet: outside spaces/ the main space, a task's files and the place nobody named as ever.
 	alice := access.AsUser("alice")
-	for _, slug := range []string{"notes/x", "spaces/~/alice/x", "spaces/dev/x", "spaces/~/zed/x"} {
-		check("without users", slug, cn.PlaceOf(slug), alice, "notes", shared)
-	}
-	check("without users", "a shared list's tasks", cn.OwnerPlace("alice"), alice, "notes", shared)
-	check("without users", "a task's files", place.PlaceOfTask("t1"), alice, "notes", task)
-	check("without users", "place{}", place.Place{}, alice, "notes", noOne)
-	for _, folder := range []string{"spaces/~/alice", "spaces/dev", "notes", ""} {
-		if p, ok := cn.PlaceAt(folder); ok || p != (place.Place{}) {
-			t.Errorf("without users, PlaceAt(%q) = %+v, %v", folder, p, ok)
-		}
+	check("not named yet", "notes/x", cn.PlaceOf("notes/x"), alice, "notes", shared)
+	check("not named yet", "a task's files", place.PlaceOfTask("t1"), alice, "notes", task)
+	check("not named yet", "place{}", place.Place{}, alice, "notes", noOne)
+	for _, slug := range []string{"spaces/~/alice/x", "spaces/~/zed/x"} {
+		check("not named yet", slug, cn.PlaceOf(slug), alice, "notes", noOne)
 	}
 
 	withGroups(t, cn, nil, "alice:dev", "bob:ops", "dana:dev")
@@ -198,7 +193,7 @@ func TestAPrivateSpacesPlaceIsItsFolder(t *testing.T) {
 // user's own alone, never by way of a space, the main space neither (a
 // connection of theirs may be given their private place alone); a page of
 // the main space the shared ones; a made space's none (a connection given
-// it alone may lack the main space); without users all.
+// it alone may lack the main space); before naming, in spaces/ none.
 func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 	t.Parallel()
 	slugs := []string{"notes/x", "spaces/~/alice/x", "Spaces/~/Alice/x", "spaces/~/bob/x", "spaces/~/zed/x", "spaces/~/x",
@@ -219,11 +214,11 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 		return got
 	}
 
-	t.Run("without users", func(t *testing.T) {
+	t.Run("not named yet", func(t *testing.T) {
 		cn := testContent(t, nil)
 		tasks := []*access.Task{newTestTask(t, cn, "alice", "A task", false), newTestTask(t, cn, "bob", "Another", false)}
-		for _, slug := range slugs {
-			if got, want := seen(cn, slug, tasks), []string{"A task by id", "A task by start", "Another by id", "Another by start"}; !slices.Equal(got, want) {
+		for _, slug := range slugs[1:] {
+			if got, want := seen(cn, slug, tasks), []string{}; !slices.Equal(got, want) {
 				t.Errorf("%s: %v, want %v", slug, got, want)
 			}
 		}

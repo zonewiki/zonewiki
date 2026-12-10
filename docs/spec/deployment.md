@@ -841,7 +841,7 @@ The check runs at start before Zonewiki writes anything in the folder, after the
 ### Layout
 
 - `$ZONE_DATA/*.md` — markdown files live directly in the data directory (edit on the host; changes are live immediately)
-- `$ZONE_DATA/spaces/~/<user>/` — with users, each user's private pages, and `spaces/<group>/` each group's (`docs/spec/users.md`); without users an ordinary folder
+- `$ZONE_DATA/spaces/~/<user>/` — with users, each user's private pages, and `spaces/<group>/` each group's (`docs/spec/users.md`); before naming what lies there is no one's, and the start's warnings name it
 - `$ZONE_DATA/_assets/` — uploaded images, served at `/_assets/<filename>` (created automatically);
   a group's page's in `spaces/<group>/_assets/`, a private page's in `spaces/~/<user>/_assets/`, a task's (with users) in `_tasks/files/<task id>/_assets/` of its space's folder (`spaces/<name>/_tasks/files/…`, the main space's at the top)
 - `$ZONE_DATA/_tasks/` — the tasks (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in `lists/<name>/`, and `lists.json`, the lists' registry, with the settings of All tasks; see Storage in `docs/spec/tasks.md`);
@@ -981,7 +981,7 @@ One look at the settings file runs at a time, from its read to the settings put 
 A new wiki made with users from the start is noted as format 2; its start writes the main space's first list (`.zone/spaces/main`, `everyone:writes, admins:owns`) unless there is one.
 First users that come while Zonewiki runs get the main space's file the same way.
 A wiki that came to format 2 without the spaces' files (one a development build moved, or one put together by hand) is not mended: a folder in `spaces/` without a file is no one's, and nothing guesses a list from a group's name; the start's warnings name each such folder, and a missing main space's file, with what an admin does (`zonewiki space add NAME --existing-folder`, or the file written by hand where the name has a past of its own, such as a group's folder before the upgrade).
-A wiki that was moved and then runs without users stays in format 2, and when users come again `spaces/` is theirs as it is.
+A wiki in format 2 whose settings name no user doesn't start (`StartKind`), and a reload refuses to take its users away: restore the settings file, or add a user on the host.
 
 #### An import
 

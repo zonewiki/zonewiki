@@ -315,7 +315,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		return strconv.Quote(slug) + ": " + why.String()
 	}
 	clean, spaces := strings.ToLower(path.Clean(slug)), place.SpacesFolder()
-	if tl.wk.Settings().Users != nil && !strings.HasPrefix(clean, spaces+"/") && !tl.wk.Sees(place.Everyone(), user) {
+	if !strings.HasPrefix(clean, spaces+"/") && !tl.wk.Sees(place.Everyone(), user) {
 		if yours := tl.yourSpaces(user, true); len(yours) > 0 {
 			those := "those are "
 			if !allWrite(yours) {
@@ -325,7 +325,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		}
 		return strconv.Quote(slug) + ": outside " + spaces + "/ is the main space, which isn't reached here, nor is any other space: only the wiki's guide is read"
 	}
-	if place.InSpaceFolder(clean) && tl.wk.Settings().Users != nil {
+	if place.InSpaceFolder(clean) {
 		if in := tl.yourSpaces(user, false); len(in) > 0 {
 			return strconv.Quote(slug) + ": of " + spaces + "/, only the folders of the spaces you are in are yours to read or write (" +
 				foldersSaid(in) + ")"

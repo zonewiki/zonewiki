@@ -195,8 +195,8 @@ func ListOf(sp Space) MemberList {
 func (s *Settings) MembersIn(p place.Place) (list MemberList, ok bool) {
 	switch p.Kind {
 	case place.OfEveryone:
-		if s == nil || s.Users == nil { // no settings yet: a text function's test
-			return fixedList(MemberEntry{anyone, "", SpaceWrites}), true
+		if s == nil { // no settings yet: a text function's test, where no one is in it
+			return MemberList{main: true}, true
 		}
 		if k := s.spaces.MainKept(); k != nil {
 			return k.list, true

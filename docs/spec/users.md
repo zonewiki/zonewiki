@@ -439,7 +439,7 @@ The settings are held behind an atomic pointer (`Settings()`, `Settings`); what 
 and a change takes effect only while none is running (`BetweenRequests`): at once when none is,
 else when the last one ends (`EndRequest` takes it under the lock `BeginRequest` takes, so no request begins in between and holds it up again; a goroutine only sees to the time limit below);
 until then requests go on with the settings before, so nothing waits for the change, and a newer change replaces one still waiting.
-So a request sees one set of settings from its session check to its answer: else one whose session was checked against the users before the change could be judged by the ones after (a switch from users to a password makes `spaces/` an ordinary folder, for a user who no longer has a login).
+So a request sees one set of settings from its session check to its answer: else one whose session was checked against the users before the change could be judged by the ones after (a user removed or disabled, a role lowered, for a session that no longer has them).
 A request still running after 10 s (`DrainWait`: a slow download) doesn't hold the change up longer; the log says so.
 A write doesn't wait for the change: it is asked under both sets, the one in effect and the one waiting, and must hold under both (`UnderBoth`, A write follows a change at once in `docs/spec/security.md`), so a lowered role or a member taken off a list writes nothing from the change on, while what they read and a role raised wait for the swap.
 What needs no login (`authExempt` but `/mcp`, which acts as its token's user: the login and logout, `/setup`, `/signup`, a welcome link, OAuth's token, register and revoke calls and its metadata, `/api/health`, `/public/`) isn't counted, so anyone on the network can't hold every change back with a login whose body never ends.
@@ -626,7 +626,7 @@ A guide no one sees (in a folder in `spaces/` of no user or no space, or straigh
 A guide in a made space's folder (`spaces/dev/AGENTS.md`, and what it pulls in there) steers the assistant of everyone in the space, so it is its owners': the others in it read it and are told "Only an owner of the space dev can change this page … Ask one of its owners."
 An assistant is given a space's guide only for a page or folder of that space, and told whose it is ("the guide of the space dev, written by its owners"); the wiki's guide holds over it.
 A space with no owner has guides nobody changes until it has one.
-Without users there are no spaces: the wiki's one user writes its guides.
+A wiki not named yet has no users, so no one writes its guides before its first user, an admin, comes.
 A wiki with users but no admin (from before roles) has no one who writes the wiki's guide, until `zonewiki user role NAME admin`.
 
 #### What still reaches a guide
@@ -1418,7 +1418,7 @@ the hub of your own sub-wiki,
 and makes it on the first visit from a small template (`# Private`, a line that the pages in your private folder are hidden from the other users of this wiki, a `## Links` heading; committed in your name, `Create spaces/~/<you>/index`).
 It is an ordinary page: edit it, link your private pages from it (a missing `[[link]]` on it opens the editor), put what you like on it.
 Like the wiki's own `index`, it can't be renamed or deleted (`IsProtected`: 400 in the routes, "can't be …" from `rename_page` and `delete_page`); should it vanish anyway, `/private` makes it again.
-Signed out it goes to the login; a viewer has no private home (404); without users there is none either (404, and `spaces/~/<x>/index` is an ordinary page).
+Signed out it goes to the login; a viewer has no private home (404); a wiki not named yet has none either (404), and what lies in `spaces/~/<x>/` is no one's until a user `<x>` is added.
 
 ### The Private module and the user menu
 
@@ -1491,7 +1491,7 @@ Hidden inside Zonewiki, from other users and their assistants.
 Not encrypted, and not hidden from whoever has the wiki's folder or its git repository: the files, their history and a git remote hold everything.
 Search finds your private pages for you alone, and another user's words take no part in your ranking, nor in what a typo matches (Who searches what in `docs/spec/search.md`).
 The query log (`query-log`) is the wiki owner's file in `.zone/`, never shown in Zonewiki: with users it holds every user's queries and the private pages they found.
-Without users nothing is private, and `spaces/` is an ordinary folder.
+A wiki not named yet has no users: `spaces/` is `spaces/` all the same, and what lies there no one's (`PlaceOf` asks no user count).
 
 ### How private pages are kept
 
@@ -1548,7 +1548,7 @@ Before `spaces/`, Zonewiki 0.7 kept a user's pages in `private/<user>/` and a gr
 **What the history holds in `private/` and `groups/` is read as any main-space path**: no user's or space's past, whatever the name, and no name check asks for it (`HistoryPlaceOf` is `PlaceOf`'s there).
 **What the history holds in `spaces/`** is read by who is in the place now, a user's folder (`~/alice`) and a group's alike, cleaned, in the spellings the name checks find (git's icase pathspec, below): the folder and the name in any ASCII case (`Spaces/~/Alice/x` is alice's past);
 a letter only Unicode folds to one of theirs (`ſpaces/kit/x`, `spaces/Kit/x` with the Kelvin sign) makes the path no one's in the history, so a name check never misses a folder whose past a name's people read, though on disk (`PlaceOf`) such a spelling is read in every case.
-`HistoryPlaceOf(rel)` in `go/internal/access/place.go` gives the place a path's history belongs to (`PlaceOf`'s everywhere else, everyone's without users), and `CanSeeInHistory(user, rel)` in `go/internal/access/access.go` asks it as `CanSeePath` asks `PlaceOf`.
+`HistoryPlaceOf(rel)` in `go/internal/access/place.go` gives the place a path's history belongs to (`PlaceOf`'s everywhere else), and `CanSeeInHistory(user, rel)` in `go/internal/access/access.go` asks it as `CanSeePath` asks `PlaceOf`.
 
 **Only the doors that read the past ask it**: a page's history (`PageLog`), a version, a diff, Changes and the MCP tool `history` (a commit's files, `WikiChanges`), the names in a commit's message (`HideNames`: a path is named to who reads it in the history; to anyone else "a group's page" anywhere in `spaces/` outside `~/`, "a task's file", and "a private page" anywhere else, a main-space path hidden from anyone outside the main space, a visitor or a connection too), Deleted Pages and the news of a watched page (`changesSince`).
 **What lies in `private/` or `groups/` now is the main space's** too: every door to what is on disk asks `CanSeePath` (a page's view and editor, search, grep, the uncommitted list and Commit all, uploads, guides, watching), and what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) rewrites them as any main-space page.
@@ -1618,7 +1618,7 @@ A rename or a new page aimed at a group you aren't in is refused with "that fold
 Zonewiki logs each such entry when it starts (`StraySpaces`; a user's folder of no user is `StrayPrivate`'s).
 So emptying a group never publishes its pages, and what is shared doesn't depend on who is in which group.
 A wiki that already had a folder `spaces/` when it got users finds its pages there seen only by the users of those names and the spaces whose file is there, or by no one: move them out on disk, or give the folder a space's file.
-Without users `spaces/` is an ordinary folder.
+Before naming, such a wiki's start warns of each (`StraySpaces`, `StrayPrivate`: a folder `spaces/~/<x>/` becomes the user `<x>`'s once one is added, though others may have written it), so whoever names it is told; the naming refuses none. A `spaces/` or `spaces/~/` that can't be listed is said in the log, never read as empty.
 
 ### A space's member list
 
@@ -1815,7 +1815,7 @@ They ask nothing first: the host decides. None archives a space.
 
 ### The main space's member list
 
-Who is in the main space, everything outside `spaces/`, is the file `.zone/spaces/main`, read as a made space's file is (above), with users; without users everything is everyone's and no file is asked.
+Who is in the main space, everything outside `spaces/`, is the file `.zone/spaces/main`, read as a made space's file is (above); no file, or one that can't be read, is no one, and so are settings not loaded. A wiki not named yet has no file until its naming writes it, and its start doesn't warn of that.
 Its list is `everyone:writes, admins:owns` when the wiki is made with users, and its owners' to change from then on: on Spaces, where it is listed first, by its owners and admins, and with `zonewiki space members main …`; a change that takes anyone out of it, `everyone` among them, asks first, with who loses it (more than eight by their number) and how many pages go dark for them ("alice, bob will no longer see Wiki: its 40 pages, lists and history"), and how many more of its pages the wiki's guide pulls in, which every user still reads (a line the guide holds already stays: `guidePulledPages`). It can't be ended, and its last owner doesn't leave it.
 Its title is Wiki where the file sets none.
 **A main space whose file is missing or can't be read is no one's, never everyone's**: no user, admin or visitor sees or writes a page of it then, and their own and their made spaces stay theirs.

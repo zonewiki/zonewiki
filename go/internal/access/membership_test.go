@@ -133,15 +133,16 @@ func TestWhoIsInAPlace(t *testing.T) {
 			t.Errorf("%d askers, %d answers", len(memberAskers()), len(want))
 		}
 	})
-	t.Run("without users", func(t *testing.T) {
+	t.Run("not named yet", func(t *testing.T) {
 		ac := testAccess(t, nil)
-		// No path leads to a user's or a group's place then (PlaceOf says
-		// everyone's): asked all the same, a group's has no one in it and a
-		// user's whoever bears the name.
+		// No path leads to a user's place then (no user is there), and no
+		// space has a file: asked all the same, a user's has whoever bears
+		// the name in it, a space no one, the main space whom its file
+		// takes in (everyone, as testAccess writes it).
 		for name, user := range memberAskers() {
 			want := "everyone"
 			if !user.HasSpace(place.MainSpaceName) {
-				want = "" // a limit holds here too, though no form sets one without users
+				want = "" // a limit holds here too
 			}
 			if slices.Contains([]string{"alice", "bob", "carol"}, user.Name) && user.HasPrivate() {
 				want = strings.TrimSpace(want + " " + user.Name)
@@ -150,8 +151,8 @@ func TestWhoIsInAPlace(t *testing.T) {
 				t.Errorf("%s is in %q, want %q", name, got, want)
 			}
 		}
-		if p := ac.PlaceOf("spaces/~/alice/diary"); !p.Shared() || !ac.Member(p, Asker{}).In() {
-			t.Error("a path in spaces/ without users: everyone's, with everyone in it")
+		if p := ac.PlaceOf("spaces/~/alice/diary"); p.Kind != place.OfNoOne || ac.Member(p, AsUser("alice")).In() || ac.Member(SpacePlace("dev"), Asker{}).In() {
+			t.Error("a path in spaces/ not named yet: not no one's, or someone in it")
 		}
 	})
 }

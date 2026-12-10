@@ -168,7 +168,9 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	v := &usersView{Me: me.Name, Mail: sv.wk.Cfg.Mail.On(), Roles: people.Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users",
 		Signup: sv.wk.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []wiki.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
-	v.Stray = sv.wk.StrayPrivate()
+	var err error
+	v.Stray, err = sv.wk.StrayPrivate()
+	logUnlisted("the Users tab", err)
 	assigned := sv.wk.AssignedOpen()
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]

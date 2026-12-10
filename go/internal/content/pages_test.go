@@ -283,13 +283,13 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 // with users, the pages at the wiki's top that are no one's (a page named
 // spaces, in any case; one named private or groups is the main space's) are
 // left out of the top, as the folders of places they don't see are never
-// named; without users nothing is.
+// named; before naming the same.
 func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
 		"spaces/~/alice/x": "# X\n", "notes/a": "# A\n"})
-	if _, left := cn.seenScope(access.AsUser("alice")); len(left) != 0 {
-		t.Errorf("without users: %q", left)
+	if _, left := cn.seenScope(access.AsUser("alice")); !slices.Equal(left, []string{"spaces.md"}) {
+		t.Errorf("not named yet: %q", left)
 	}
 	withUsers(t, cn, "alice")
 	folders, left := cn.seenScope(access.AsUser("alice"))

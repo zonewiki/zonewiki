@@ -226,9 +226,8 @@ func (st *Store) TakeSettings() (s *Settings, f *settingsfile.File, err error) {
 
 // loginTakenAway: why the settings s, read from a changed file, aren't
 // taken over old, those in effect: the users (or the password) gone, so
-// everyone could get in and spaces/ would be an ordinary folder, only on
-// purpose, at a restart, which a wiki with users in its history refuses
-// (StartKind); the wiki had a login a moment ago, so that is known without
+// the wiki would be named no more, only on purpose, at a restart, which
+// a wiki with users in its history refuses (StartKind); the wiki had a login a moment ago, so that is known without
 // git (an emptied file, a truncation, is never taken). And a wiki with
 // users is named (format 2) and stays so: its users' spaces/~/ and the
 // made spaces stay theirs, whatever the file says besides (a wiki

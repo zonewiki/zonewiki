@@ -50,7 +50,7 @@ Each such word is compared with every word of the index, so before these limits 
 - **The kind** is a task's for a task, a note's for a page whose slug is a note's (`IsQuicknote`: at the top level or at the top of a user's private folder, as the Notes page lists them), a page's for any other page or section.
 - **The status** is a task's alone: `open` while it isn't done (`Task.IsOpen`), `done` once it is done or closed as won't do, as the search's results say it (`TaskStatus`).
   So `is:open` and `is:done` keep tasks only, and `-is:done` leaves the done tasks out and every page in.
-- **The place** is a page's (`PlaceOf`) or a task's (`OwnerPlace`, its list's): `main` for the main space's and the wiki's guide (and everything in a wiki without users), `private` for a user's own, the space's name for a made space's, nothing for no one's, which no `in:` names (`PlaceName`).
+- **The place** is a page's (`PlaceOf`) or a task's (`OwnerPlace`, its list's): `main` for the main space's and the wiki's guide, `private` for a user's own, the space's name for a made space's, nothing for no one's, which no `in:` names (`PlaceName`).
 - **Several of one are either**: `is:page is:note` keeps pages and notes, `in:dev in:private` the group's and your own.
   A `-` one leaves its kind or place out, whatever else the query says.
 - **They only narrow**: what the asker may not see is left out before (`DocHider`), so `in:dev` finds nothing for someone outside dev, as it would if there were no such space, and `in:private` is always the asker's own.

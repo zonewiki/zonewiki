@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -229,7 +228,7 @@ func TestAGroupsEndAndRenameLeaveTheConnectionsAsTheyAre(t *testing.T) {
 
 // A place nobody named is no one's (place's zero value), so code that
 // forgets whose something is shows it to nobody: in each way the code comes
-// by such a place, no asker sees it, with users and without, and it is
+// by such a place, no asker sees it, with users and before them, and it is
 // nothing a shared place is. The paths that name no place are no one's as
 // they were, and what is everyone's still is: it says so (everyone).
 func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
@@ -315,30 +314,35 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 		}
 	}
 
-	// Without users everything is everyone's, and a place nobody named still no one's.
+	// Not named yet: outside spaces/ everyone's (as the main space's file
+	// says), spaces/ as its path says, and a place nobody named still no one's.
 	for how, p := range unnamed() {
-		noOnes("without users, "+how, p)
+		noOnes("not named yet, "+how, p)
 	}
-	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "private", "groups", "spaces", "spaces/~/alice/diary", "spaces/~/x", "spaces/dev/x", "spaces/x",
-		"private/alice/diary", "groups/dev/x"} {
-		everyones("without users, "+slug, wk.PlaceOf(slug))
-		everyones("without users, the doc "+slug, wk.PlaceOfDoc(&wiki.SearchDoc{Slug: slug}).Place)
+	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "private", "groups", "private/alice/diary", "groups/dev/x"} {
+		everyones("not named yet, "+slug, wk.PlaceOf(slug))
+		everyones("not named yet, the doc "+slug, wk.PlaceOfDoc(&wiki.SearchDoc{Slug: slug}).Place)
 		if !wk.CanSee(wiki.Asker{}, slug) || !wk.CanWrite(wiki.Asker{}, slug) || !wk.CanSeePath(wiki.Asker{}, slug+".md") || !wk.PlaceOfDoc(&wiki.SearchDoc{Slug: slug}).Shared() {
-			t.Errorf("without users, %s isn't everyone's", slug)
+			t.Errorf("not named yet, %s isn't everyone's", slug)
 		}
 	}
-	for _, owner := range []wiki.Owner{"", "alice", "@dev"} {
-		everyones("without users, the tasks of "+strconv.Quote(owner.String()), wk.OwnerPlace(owner))
-		if !wk.CanSeeTask(wiki.Asker{}, &wiki.Task{ID: "t1", Owner: owner}) || !wk.CanSeeList(wiki.Asker{}, wiki.ListInfo{Name: "l", Owner: owner}) {
-			t.Errorf("without users, the tasks of %q aren't everyone's", owner)
+	for _, slug := range []string{"spaces", "spaces/~/alice/diary", "spaces/~/x", "spaces/dev/x", "spaces/x"} {
+		if p := wk.PlaceOf(slug); p.Shared() || wk.CanSee(wiki.Asker{}, slug) || wk.CanSee(wiki.AsUser("alice"), slug) || wk.CanSeePath(wiki.Asker{}, slug+".md") {
+			t.Errorf("not named yet, %s is seen: %+v", slug, p)
+		}
+	}
+	everyones("not named yet, the shared tasks", wk.OwnerPlace(""))
+	for _, owner := range []wiki.Owner{"alice", "@dev"} {
+		if wk.CanSeeTask(wiki.Asker{}, &wiki.Task{ID: "t1", Owner: owner}) || wk.CanSeeList(wiki.Asker{}, wiki.ListInfo{Name: "l", Owner: owner}) {
+			t.Errorf("not named yet, the tasks of %q are seen", owner)
 		}
 	}
 	if p, ok := wk.TaskUploadPlace(wiki.Asker{}, "t1"); !ok {
-		t.Error("without users, no upload for a task")
+		t.Error("not named yet, no upload for a task")
 	} else {
-		everyones("without users, a task's uploads", p)
+		everyones("not named yet, a task's uploads", p)
 	}
-	sharedUploads("without users", wiki.Asker{})
+	sharedUploads("not named yet", wiki.Asker{})
 
 	// With users.
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob", "dana", "vera")

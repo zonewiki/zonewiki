@@ -968,8 +968,8 @@ func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
 	writeTestPage(t, wk, "spaces/stray/page.md")
-	if !slices.Contains(wk.FoldersNoSpace(), "spaces/stray") {
-		t.Fatalf("not listed as no space: %v", wk.FoldersNoSpace())
+	if noSpace, err := wk.FoldersNoSpace(); err != nil || !slices.Contains(noSpace, "spaces/stray") {
+		t.Fatalf("not listed as no space: %v %v", noSpace, err)
 	}
 	if _, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), false); !refusedWith(err, refusal.RefusedExists) {
 		t.Errorf("made on the folder unasked: %v", err)
@@ -988,8 +988,8 @@ func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
 	if name, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), true); err != nil || name != "stray" {
 		t.Fatalf("%q: %v", name, err)
 	}
-	if slices.Contains(wk.FoldersNoSpace(), "spaces/stray") || !wk.Sees(access.SpacePlace("stray"), access.AsUser("alice")) || wk.Sees(access.SpacePlace("stray"), access.AsUser("bob")) {
-		t.Errorf("the folder isn't alice's space: %v", wk.FoldersNoSpace())
+	if noSpace, _ := wk.FoldersNoSpace(); slices.Contains(noSpace, "spaces/stray") || !wk.Sees(access.SpacePlace("stray"), access.AsUser("alice")) || wk.Sees(access.SpacePlace("stray"), access.AsUser("bob")) {
+		t.Errorf("the folder isn't alice's space: %v", noSpace)
 	}
 }
 

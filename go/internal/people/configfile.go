@@ -879,8 +879,8 @@ var ReloadEvery = time.Second
 
 // A request sees one set of settings from its checks to its answer: else
 // one whose session was checked against the users before a change could
-// be judged by the ones after (a switch from users to a password makes
-// spaces/ an ordinary folder, for a user who no longer has a login). So
+// be judged by the ones after (a user removed or disabled, a role
+// changed, for a session that no longer has them). So
 // the checks count the requests running (BeginRequest, EndRequest; not
 // those needing no login, which take one set themselves), and a
 // change takes effect only when none is (BetweenRequests): at once if none

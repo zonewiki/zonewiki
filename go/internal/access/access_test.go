@@ -17,17 +17,25 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-func TestAccessWithoutUsers(t *testing.T) {
+// A wiki not named yet has no users: a place is what its path says
+// (spaces/ no one's but a made space's folder, which has no file, so no
+// one is in it either), and the main space is as its file says (here
+// everyone, as testAccess writes it).
+func TestAccessNotNamedYet(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	for _, slug := range []string{"index", "spaces/~/alice/diary", "spaces/~/x"} {
-		if p := ac.PlaceOf(slug); p.User() != "" || !p.Shared() || !ac.CanSee(Asker{}, slug) || !ac.CanWrite(Asker{}, slug) {
-			t.Errorf("%s: private without users", slug)
+	if !ac.CanSee(Asker{}, "index") || !ac.CanWrite(Asker{}, "index") || !ac.CanSeePath(Asker{}, "notes/_assets/a.png") {
+		t.Error("the main space isn't as its file says")
+	}
+	for slug, kind := range map[string]place.PlaceKind{"spaces/~/alice/diary": place.OfNoOne, "spaces/~/x": place.OfNoOne, "spaces/dev/x": place.OfSpace} {
+		if p := ac.PlaceOf(slug); p.Kind != kind || ac.CanSee(Asker{}, slug) || ac.CanWrite(Asker{}, slug) || ac.CanSee(AsUser("alice"), slug) {
+			t.Errorf("%s: %+v, seen or written", slug, p)
 		}
 	}
-	if !ac.CanSeePath(Asker{}, "spaces/~/alice/_tasks/tasks.json") || !ac.CanSeePath(Asker{}, "spaces/~/alice/_assets/a.png") ||
-		ac.CanSeePath(Asker{}, ".leaf/config") || ac.CanSeePath(Asker{}, ".zone/config") || ac.CanSeePath(Asker{}, ".zone/secret_key") {
-		t.Error("paths")
+	for _, rel := range []string{"spaces/~/alice/_tasks/tasks.json", "spaces/~/alice/_assets/a.png", ".zone/config"} {
+		if ac.CanSeePath(Asker{}, rel) {
+			t.Errorf("%s seen", rel)
+		}
 	}
 }
 
@@ -105,13 +113,13 @@ func TestAccessWithUsers(t *testing.T) {
 func TestStrayPrivate(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"spaces/~/alice/a": "# A\n", "spaces/~/carol/c": "# C\n", "spaces/~/loose": "# L\n"})
-	if ac.StrayPrivate() != nil {
-		t.Error("without users")
+	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"spaces/~/alice", "spaces/~/carol", "spaces/~/loose.md"}) {
+		t.Errorf("not named yet, every folder is no one's: %v %v", got, err)
 	}
 	withUsers(t, ac, "alice")
 	_ = os.WriteFile(filepath.Join(ac.Cfg.Data, place.SpacesDir, ".DS_Store"), nil, 0o666)
-	if got := ac.StrayPrivate(); !slices.Equal(got, []string{"spaces/~/carol", "spaces/~/loose.md"}) {
-		t.Errorf("%v", got)
+	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"spaces/~/carol", "spaces/~/loose.md"}) {
+		t.Errorf("%v %v", got, err)
 	}
 }
 
@@ -176,12 +184,12 @@ func TestStrayGroups(t *testing.T) {
 	ac := testAccess(t, map[string]string{"spaces/~/alice/a": "# A\n", "spaces/~/carol/c": "# C\n", "spaces/dev/x": "# X\n",
 		"spaces/nobody/x": "# X\n", "spaces/Not_A_Group/x": "# X\n", "spaces/loose": "# L\n", "private/alice/a": "# A\n",
 		"Groups/dev/x": "# X\n", "notes/private/x": "# X\n"})
-	if ac.StraySpaces() != nil {
-		t.Error("without users")
+	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"spaces/Not_A_Group", "spaces/dev", "spaces/loose.md", "spaces/nobody"}) {
+		t.Errorf("not named yet, no space has a file: %v %v", got, err)
 	}
 	withGroups(t, ac, nil, "alice:dev")
-	if got := ac.StraySpaces(); !slices.Equal(got, []string{"spaces/Not_A_Group", "spaces/loose.md", "spaces/nobody"}) {
-		t.Errorf("StraySpaces: %v", got)
+	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"spaces/Not_A_Group", "spaces/loose.md", "spaces/nobody"}) {
+		t.Errorf("StraySpaces: %v %v", got, err)
 	}
 }
 
@@ -202,8 +210,8 @@ func TestHideNames(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
 	msg := "Promote spaces/~/alice/2026-10-27_12-00-00_idea to idea (MCP)"
-	if ac.HideNames(AsUser("bob"), msg, nil) != msg {
-		t.Error("without users nothing is private")
+	if got := ac.HideNames(AsUser("bob"), msg, nil); got != "Promote a private page to idea (MCP)" {
+		t.Errorf("not named yet, a user's folder's name is told: %q", got)
 	}
 	withUsers(t, ac, "alice", "bob")
 	for user, want := range map[string]string{
@@ -490,9 +498,9 @@ func TestGroupFolders(t *testing.T) {
 		!ac.CanWrite(AsUser("alice"), "spaces/dev/roadmap") || ac.ReadOnlyWhy(AsUser("alice"), "spaces/dev/AGENTS").String() != MsgSpaceGuide.With("dev").String() {
 		t.Error("the space's guide for a member who doesn't own it")
 	}
-	// Without users spaces/ is an ordinary folder.
+	// Without users spaces/ is spaces/ all the same: dev's, and no one in it.
 	ac.Settings().Users = nil
-	if p := ac.PlaceOf("spaces/dev/x"); !p.Shared() || !ac.CanSee(Asker{}, "spaces/dev/x") {
+	if p := ac.PlaceOf("spaces/dev/x"); p != SpacePlace("dev") || ac.CanSee(AsUser("alice"), "spaces/dev/x") {
 		t.Error("spaces/ without users")
 	}
 }
@@ -598,7 +606,7 @@ func TestATildeHidesNoRefusedName(t *testing.T) {
 		}
 		// A hidden folder is no one's to see, in the users' folder too, as .git/ is.
 		for rel, sees := range map[string]bool{"spaces/~/.git/config": false, "Spaces/~/.zone/config": false, "notes/.git/config": false,
-			"spaces/~/alice/_assets/a.png": true, "spaces/~/alice/.x/y": false} {
+			"spaces/~/alice/_assets/a.png": users, "spaces/~/alice/.x/y": false} {
 			if ac.CanSeePath(AsUser("alice"), rel) != sees {
 				t.Errorf("users %v: CanSeePath(%q): %v", users, rel, !sees)
 			}
@@ -778,15 +786,14 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		}
 	}
 
-	// Without users: everyone writes everywhere.
-	check("without users", []who{{"the wiki's one user", Asker{}, true, ""}})
-	for _, slug := range []string{"plans", "spaces/~/alice/diary", "spaces/dev/roadmap"} {
-		if !ac.CanWrite(Asker{}, slug) {
-			t.Errorf("without users, %s isn't written", slug)
+	// Not named yet: no one writes in spaces/ (the main space is as its file says).
+	for _, slug := range []string{"spaces/~/alice/diary", "spaces/dev/roadmap"} {
+		if ac.CanWrite(Asker{}, slug) || ac.CanWrite(AsUser("alice"), slug) {
+			t.Errorf("not named yet, %s is written", slug)
 		}
 	}
-	if !ac.CanWriteList(Asker{}, tasksyntax.ListInfo{Name: "l", Owner: "alice"}) {
-		t.Error("without users, a list isn't written")
+	if ac.CanWriteList(Asker{}, tasksyntax.ListInfo{Name: "l", Owner: "alice"}) || ac.CanWriteList(Asker{}, tasksyntax.ListInfo{Name: "l", Owner: "@dev"}) {
+		t.Error("not named yet, a list is written")
 	}
 
 	withGroups(t, ac, nil, "alice:dev", "bob:ops", "dana", "vera:dev")

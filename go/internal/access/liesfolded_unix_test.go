@@ -35,3 +35,31 @@ func TestLiesFoldedTakesAFolderItCantList(t *testing.T) {
 		t.Error("a folder that can't be listed reads as holding nothing")
 	}
 }
+
+// A spaces/ or spaces/~/ that can't be listed is no proof that nothing
+// stray lies there: the start's warnings get the error, not an empty list.
+func TestStrayFoldersCantBeListed(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root lists any folder")
+	}
+	ac := testAccess(t, map[string]string{"spaces/~/carol/c": "# C\n", "spaces/loose": "# L\n"})
+	users := filepath.Join(ac.Cfg.Data, "spaces", "~")
+	if err := os.Chmod(users, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(users, 0o755) })
+	if got, err := ac.StrayPrivate(); err == nil {
+		t.Errorf("spaces/~/ unlisted reads as %v", got)
+	}
+	spaces := filepath.Dir(users)
+	if err := os.Chmod(spaces, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(spaces, 0o755) })
+	if got, err := ac.StraySpaces(); err == nil {
+		t.Errorf("spaces/ unlisted reads as %v", got)
+	}
+	if got, err := ac.StrayPrivate(); err == nil {
+		t.Errorf("spaces/ unlisted reads as %v", got)
+	}
+}
