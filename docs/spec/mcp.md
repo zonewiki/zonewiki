@@ -387,7 +387,7 @@ Filtering the hits afterwards wasn't enough: a pattern that gives up only on a l
 #### `list_tags`
 
 `tag | pages | open tasks | done tasks`, most used first: page frontmatter tags (`mdtext.PageTags`) and the tags of every task (`allTasks`, archived ones included), lowercased.
-Then the task lists the user sees, apart (`mcpListsText`: each by its address, with its open tasks, its space in a few words (`ListSpaceSaid`: "the space Recipes", "the space Wiki, the main space", "private: only the user sees it"), whether it is left out of My tasks, and that a new task without a list is in the Inbox and a list's tasks are seen by who is in its space), since a list is where a task is and no tag.
+Then the task lists the user sees, apart (`mcpListsText`: each by its address, with its open tasks, its space in a few words (`ListSpaceSaid`: "the space Recipes", "the space Wiki, the main space", "private: only the user sees it"), whether it is left out of My tasks, and that a new task without a list is in the user's Inbox, which only they see (one with no Inbox of their own names a list), and a list's tasks are seen by who is in its space), since a list is where a task is and no tag.
 So the model reuses tags instead of inventing `back-end` next to `backend`.
 
 #### `history`

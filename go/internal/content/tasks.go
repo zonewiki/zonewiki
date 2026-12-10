@@ -230,8 +230,8 @@ func (cn *Content) applyDate(user access.Asker, t *access.Task, data jsonobj.Obj
 // follows its list: in a private list or in its user's Inbox it is theirs
 // alone, in a shared list shared. A new task that names no list is in its
 // maker's Inbox; it may start in any list. A shared task never goes into a
-// private list nor into an Inbox (with users a shared task is always in a
-// list). A move to a list of another space (a private task's to a shared
+// private list nor into an Inbox (a shared task is always in a list), and
+// one with no Inbox (inboxRefused) puts no task in none. A move to a list of another space (a private task's to a shared
 // list too) is made only once it was asked and said yes to
 // (taskMoveAsked), by whoever writes in both. Only a change is checked.
 // private is no field of a write: a task is private by its list.
@@ -240,13 +240,13 @@ func (cn *Content) applyList(user access.Asker, t *access.Task, data jsonobj.Obj
 		return refusal.Refuse(msgTaskPrivateNotSet)
 	}
 	if !data.Has("list") {
-		if fresh {
-			if cn.LacksPrivate(user) {
-				return refusal.Refuse(msgNoPrivate)
-			}
-			t.List, t.Owner = "", cn.InboxOwner(user)
+		if !fresh {
+			return nil
 		}
-		return nil
+		// A new task: in its maker's Inbox, which one with none can't
+		// write (inboxRefused); a refused new task is written nowhere.
+		t.List, t.Owner = "", cn.InboxOwner(user)
+		return cn.inboxRefused(user)
 	}
 	ref := ""
 	if !data.Null("list") {
@@ -271,8 +271,12 @@ func (cn *Content) applyList(user access.Asker, t *access.Task, data jsonobj.Obj
 	if !fresh && name == t.List && owner == t.Owner {
 		return nil
 	}
-	if owner.Personal() && cn.LacksPrivate(user) {
-		return refusal.Refuse(msgNoPrivate) // into the Inbox: the lists it sees are shared ones
+	if name == "" || owner.Personal() {
+		// The Inbox, or a private list: user's own, which they have
+		// (inboxRefused), never the shared owner's no list.
+		if err := cn.inboxRefused(user); err != nil {
+			return err
+		}
 	}
 	// A shared task is everyone's or a group's (the place of its list).
 	toPrivate, fromPrivate := owner.Personal(), t.Owner.Personal()

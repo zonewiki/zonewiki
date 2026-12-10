@@ -55,7 +55,7 @@ In the editor, the formatting bar's Task list button shows the same dialog, with
 A new task made there goes into it.
 On a shared page the name is the shared list; on a page in your private folder your own list of that name first.
 A name no list has shows a line that says so, with a button that makes the list (A list that isn't there).
-`list=inbox` shows the Inbox, the tasks in no list: with users whoever looks their own (Lists → The Inbox; `list=none` says the same).
+`list=inbox` shows the Inbox, the tasks in no list: whoever looks their own (Lists → The Inbox; `list=none` says the same).
 The name is cleaned like tags, lowercased (`CleanList`).
 
 `mine=1` shows My tasks, with your settings of it, and a new task made there goes into the Inbox; an embed of no list is All tasks, with its settings.
@@ -229,7 +229,7 @@ Which list of that name is the task's file's to say: a task in a user's files is
 So a name has to be unique only within one registry, and nobody learns another user's names from it.
 The API's task (`APITask`) says the list's address instead (A list's address: `"list": "dev/plans"`, `"private/gifts"`), which a snapshot of it carries back.
 
-A write takes a list by its address (A list's address: a plain name is the main space's), `""`, `null` or `inbox` for the Inbox (with users not for a shared task, which is always in a list: 400); a name no list has is a 400.
+A write takes a list by its address (A list's address: a plain name is the main space's), `""`, `null` or `inbox` for the Inbox (not for a shared task, which is always in a list, nor for an asker with no Inbox of their own, "Only a signed-in user has an Inbox: name a list": 400); a name no list has is a 400.
 The API also answers `"private": true|false`, from where the task is kept; `private` in a write is a 400 that points to `list`.
 
 ### Assignee, maker and followers
@@ -327,7 +327,7 @@ On a phone the control has the line under the tabs, with the Order (The header).
 Initial view, when a page is opened: URL `?view=` > embed `view=` > tab remembered in `sessionStorage` > the view's default (`data-default-view`, `DefaultView` in `buildTasksEmbed`).
 
 **What is yours to do opens on Today, a place you look into on Open.**
-Today: My tasks, a list of your own (without users any list), a view of every task on a page, and `/tasks` where the Tasks links go there (a wiki without lists).
+Today: My tasks, a list of your own, a view of every task on a page, and `/tasks` where the Tasks links go there (a wiki without lists).
 Open: a shared list (with users: a team opens its list for the backlog and what no one has, which Today by its dates leaves out), the Inbox (what was captured, with or without a date), and All tasks beside My tasks.
 
 **A reload (F5) keeps the tab**: the tab shown is remembered for the browser tab (`sessionStorage` `zone-tasks-shown:<path>#<instance>`, saved when a tab is chosen and when the page opens on one), and on a reload (`performance`'s navigation type `reload`) it comes first, before the URL's and the embed's `view`.
@@ -566,7 +566,7 @@ A setting is kept where it belongs: what the tasks shown are with them (a list's
 | Tags of a new task (on request) | `new` | the list's | Comma-separated, in place of the filter's single tags; empty: the single tags the view shows |
 | Keep tasks (on request) | `keep` | the list's | New tasks there are keep tasks: the edit modal's box starts ticked (Keep tasks) |
 | Hide when sharing (on request) | `noshare` | the list's | The list is left out of the list switcher in sharing mode |
-| Leave out of My tasks (on request) | `home` | the list's | `off`: its tasks are not in My tasks nor in the Tasks links' count (Leave out of My tasks). Offered on a list that is yours: a private one, without users any |
+| Leave out of My tasks (on request) | `home` | the list's | `off`: its tasks are not in My tasks nor in the Tasks links' count (Leave out of My tasks). Offered on a list that is yours: a private one |
 | Shows only the tags (on request: Filter by tag) | `tag` | the page's embed | The filter: `a,b` both, `a\|b` either, `-a` without |
 | Shows only the tasks of (on request: Filter by person; with users) | `assignee` | the page's embed | `me` whoever looks, a user's name, `a\|b` either, `none` no one's, `-a` not theirs |
 
@@ -616,7 +616,7 @@ The app says where its settings go in `data-settings-*` on `.tasks-app`, from `b
 | A list's own settings | the registry (The registry), wherever the dialog was opened: on `/tasks?list=<name>` or on a page that shows the list; they hold wherever the list shows | `{"name": "shop", "limit": "8"}` |
 | An embed on a page | that `[[tasks: …]]`: the tab, the grouping and the filter, and nothing else | `[[tasks: tag=work view=open]]` |
 | All tasks (`/tasks`) | the shared registry's `all` (`allTasksParams`), the main space's: for who is in it, anyone else gets the defaults; changed by the main space's owners (`setsAllTasks`), as they manage its lists; no pin and no filter (`AllSettingKeys`) | `"all": {"view": "open", "limit": "5"}` |
-| My tasks (`/tasks?mine=1`) | your registry's `mine` (`MineParams`, `SetMineParams`, `mineSettingKeys`; without users the shared registry's), for you alone; no pin and no filter | `"mine": {"view": "today", "limit": "5"}` |
+| My tasks (`/tasks?mine=1`) | your registry's `mine` (`MineParams`, `SetMineParams`, `mineSettingKeys`; one with no private folder has none to set: 400), for you alone; no pin and no filter | `"mine": {"view": "today", "limit": "5"}` |
 
 My tasks' dialog says "For My tasks: yours alone." (without users "For My tasks.")
 Unset, it opens on Today, with Plan on the Open tab and no limit.
@@ -688,7 +688,7 @@ They go into the list the menu was opened in, whatever list they were exported f
 On All tasks (and a tag's embed) each goes where its own list says: the list its address names here, when there is one as private as the task was (a plain name of an older export with `space` is that space's); else a private task into your Inbox, and a shared one, with users, into the list `general` of its space (The list general; without users into the Inbox).
 `private/<space>/<list>` names a list of your own private space of that name, whoever exported it: another user's file goes into your space's list, or where you have no such space or list, or it is removed, into your Inbox; an import makes no space and writes into no removed one.
 Where you don't write in that space, or it is none, the import is refused, as for a list you can't write.
-Imported on the Inbox's view, every task goes into the Inbox: with users yours alone, without an assignee.
+Imported on the Inbox's view, every task goes into the Inbox: yours alone, without an assignee (an importer with no Inbox of their own is refused: 400).
 A task exported private stays private, wherever it is imported: into a shared list it goes to your Inbox instead; into a private list of yours every imported task is private, as a new one is.
 A task assigned to someone who can't be given tasks here comes in as no one's, and the toast says how many ("…; 2 were assigned to people who can't be given tasks here": not users of this wiki, or disabled or viewers, or none of those a list for some it goes into is for).
 
@@ -1439,7 +1439,7 @@ A card in Updates has no small mark beside your name (The marks and the counts):
 **From My tasks a line leads there** while there is news, "2 updates for you →" (`.tasks-updates-note`, under the heading; kept current with the counts by `js/chrome.js`);
 in a wiki without lists, which has no switcher, the line is on `/tasks`.
 The Tasks links don't come back to Updates (it is looked into, not worked in): they keep going to the view shown before it (The Tasks link in `docs/spec/navigation.md`).
-Without users there is no news and no such view, and in sharing mode it isn't shown: `/tasks?updates=1` goes to `/tasks`, and the switcher has no entry for it (`hasUpdates`).
+For one not signed in there is no news and no such view, and in sharing mode it isn't shown: `/tasks?updates=1` goes to `/tasks`, and the switcher has no entry for it (`hasUpdates`).
 No embed shows it (`[[tasks: updates=1]]` is All tasks).
 
 #### How Updates works
@@ -1590,7 +1590,6 @@ Five sentences say all of it:
 4. **My tasks** is what is yours: the tasks in your own lists, and the shared tasks assigned to you.
 5. A pin is a shortcut: a pill in your list switcher.
 
-Without users there is one person, and every list is theirs: the Inbox is the tasks without a list, and My tasks is every task.
 
 A list has a name, an entry in the list switcher with its counts (below), settings of its own (the tab it opens on, a WIP limit, tab names, whether new tasks are keep tasks …), and a place: a private list and the tasks in it are yours alone, a group's its members', a shared one everyone's.
 You make one with **New list…** on the Tasks page (or in the dialog that moves tasks to a list, or in a task's List field), put a task in it with the **List** field of its dialog (or **Move to list…**), and show it on any page with `[[tasks: list=<name>]]`.
@@ -1665,9 +1664,9 @@ Nothing else on the page changes.
 
 ### Private lists
 
-With users a list is private (yours alone), a group's, or everyone's: whoever sees a list sees its tasks.
+A list is private (yours alone), a space's, or the main space's: whoever sees a list sees its tasks.
 **Private and shared are said of lists, not of tasks** (Private tasks in `docs/spec/users.md`): a task in a private list, or in your Inbox, is yours alone and is kept in your files; a task in a group's list or an everyone's one is shared.
-**With users a shared task is always in a list**: there is no place that is everyone's and nobody's.
+**A shared task is always in a list**: there is no place that is everyone's and nobody's.
 A new task may start in any list.
 
 **A shared task never goes into a private list nor into an Inbox** ("A shared task stays shared": others have seen it), by any route or tool.
@@ -1842,9 +1841,9 @@ Text not yet in git is committed first (`KeepPendingPages`).
 #### Deleting a list
 
 **Delete…** (`#list-delete-dialog`; `POST /tasks/delete-list` with `list`, `to`, `close` and `confirm`; `DeleteListOp`): the list goes, in one commit (`Delete list #shop`; the pins it drops from users' own registries in Zonewiki's `Unpin a deleted list` right after, one per user: `listFilesApart`); **its tasks stay**, open and closed ones, in the list `to` names.
-With none named, a private list's go to your Inbox (they stay private); a shared list's, with users, to the list `general` of the list's own space, the main space's or a space's, made there for them when there is none (a shared task is always in a list, and it never leaves its space unasked: The list general); without users to the Inbox.
+With none named, a private list's go to your Inbox (they stay private); a shared list's to the list `general` of the list's own space, the main space's or a space's, made there for them when there is none (a shared task is always in a list, and it never leaves its space unasked: The list general).
 The dialog offers those first: "Your Inbox", "#general" (a space's "#dev/general"), "The Inbox (no list)", then the other lists ("#name (private)", or "(shared)" when deleting a private list; one of another space by its address, "#dev/todo"), those of the list's own space before the others.
-`general` itself (or its space's list whose name looks the same) with tasks in it is deleted only with another list named for them, since its tasks would go to itself ("With users a shared task is always in a list: name the list the tasks of #general go to"); its dialog offers no default but the other lists, and with no other shared list it says "No other shared list".
+`general` itself (or its space's list whose name looks the same) with tasks in it is deleted only with another list named for them, since its tasks would go to itself ("A shared task is always in a list: name the list the tasks of #general go to"); its dialog offers no default but the other lists, and with no other shared list it says "No other shared list".
 Into a list of another space by name they go as a move there does, asked first (Moving a task or a list to another space: "every task of “mine” will be seen by …"; `delete_to`, from which the page puts the question again, and a hidden `confirm` naming that list with the question's digest, so a yes counts for it and that question alone); the commit, in the history of who sees that list, names the list that was the space's only to who sees the space's tasks: it wrote the space's files, so anyone else reads it in Zonewiki's words, "Change tasks" (What a commit says to whom in `docs/spec/rendering.md`).
 
 **Close its N open tasks as won't do** (`#list-delete-close`, `close=1`; offered while the list has open tasks, not ticked): for a list that is over, its open tasks are closed undone in the same commit, as Won't do closes one (Closed shows them with "✗ won't do", and they can be reopened from there), so they aren't left open in another list or in none.
@@ -1861,9 +1860,9 @@ There is no way back.
 ### The Inbox
 
 **The Inbox** (`InboxRef`, `isInbox`, `InboxOwner` in `go/internal/content/tasklists.go`; `inboxView` in `tasks.js`) is the list every user has without making it: **the tasks without a `list`**.
-**A new task goes there unless it is made in a list's view or names a list**: from `c t`, New task, My tasks' **+ New**, an assistant's `create_task`, `POST /api/tasks` without `list`; with users, one made in an embed of no list on a page of the main space or a made space starts in that space's `general` instead (Embedding a list).
-With users it is yours alone (the task is kept in your files, `spaces/~/<user>/_tasks/`): what you capture is seen by nobody until you file it.
-Without users it is the wiki's: the tasks in no list, in the shared files.
+**A new task goes there unless it is made in a list's view or names a list**: from `c t`, New task, My tasks' **+ New**, an assistant's `create_task`, `POST /api/tasks` without `list`; one made in an embed of no list on a page of the main space or a made space starts in that space's `general` instead (Embedding a list).
+It is yours alone, with one user too (the task is kept in your files, `spaces/~/<user>/_tasks/`): what you capture is seen by nobody until you file it.
+There is no shared Inbox: one with no private folder of their own (Zonewiki, a visitor) has none, and a write that would put a task there is refused ("Only a signed-in user has an Inbox: name a list", `inboxRefused` in `go/internal/content/tasklists.go`).
 An Inbox shows only the tasks in no list of its user's own files, their private spaces' too (`InScope`, by `InboxOwner`): a shared task in no list, which no door writes but a file changed by hand or the tasks from before there were users can hold, is in no one's Inbox; All tasks shows it, and a start files the main space's (The list general).
 
 **Filing** is moving a task to a list: the List field, **Move to list…**, `m`.
@@ -1877,11 +1876,11 @@ On a page, `[[tasks: list=inbox]]` shows whoever looks their own.
 It can't be renamed, deleted, shared or pinned, and has no entry in a registry.
 **`none`** names it too (`list=none`, `list:none`, `search_tasks(list="none")`).
 In a wiki that has a list called `inbox` or `none` (written by hand into a registry), the name is that list's.
-With users there is no Inbox for a viewer (they make no task), nor in sharing mode, where what is private isn't shown.
+There is no Inbox for a viewer (they make no task), nor in sharing mode, where what is private isn't shown.
 
 #### The list general
 
-A shared task that loses its list (with users) goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`), or to its list whose name looks the same (`listNameKey`: a full-width `ｇｅｎｅｒａｌ`), so that none is made beside it: a list deleted without naming another (the list's space), a restored or imported task whose list is gone (the space its snapshot's `space` names, else the main space), and the tasks that were in no list before the Inbox (the main space's).
+A shared task that loses its list goes to the list **`general`** of its own space, made there for it when there is none (`GeneralListName`, `GeneralFor`, `EnsureGeneralLocked`), or to its list whose name looks the same (`listNameKey`: a full-width `ｇｅｎｅｒａｌ`), so that none is made beside it: a list deleted without naming another (the list's space), a restored or imported task whose list is gone (the space its snapshot's `space` names, else the main space), and the tasks that were in no list before the Inbox (the main space's).
 A new task named into a place's `general` before it has one is the same: the list is made with the task, in its commit, with no owners (`writtenList`, `writeNewTaskLocked` in `go/internal/content/tasks.go`), by whoever may write tasks in the space, a member who doesn't own it too.
 An embed of no list on the space's pages starts its new tasks there (Embedding a list), and `POST /api/tasks` or an assistant's `create_task` naming `dev/general` makes it so.
 It is made only as `general` of a place that isn't yours alone (a wiki without users answers nothing but its setup page, so it makes no task at all): any other name no list has is refused as ever ("No list #dev/plans"), and so is a space's `general` named by who isn't in the space, in the same words, which say nothing of the space; a viewer is told they don't write there.
@@ -1910,7 +1909,7 @@ An unassigned shared task is its list's, not yours: it is in the list's view and
 So My tasks is as short for one of a hundred as for one alone, and nothing is in everyone's.
 Assigned to you is the task's `assignee`; an assignee who is no user anymore (or disabled, or a viewer now) is no one.
 
-Without users, and for one no task can be given to (a viewer; `MineAssigns`), every list is the user's own: My tasks is every task but those of a list left out.
+For one no task can be given to (a viewer; `MineAssigns`) every list is the user's own: My tasks is every task but those of a list left out.
 With no list in the wiki it is every task, and there is no such view: `/tasks?mine=1` goes to `/tasks`, where the Tasks links go then.
 On a page, `[[tasks: mine=1]]` shows it to whoever looks.
 
@@ -1923,7 +1922,7 @@ Zonewiki assigns nothing by itself, but a task of your own that you share: it is
 
 `home=off`, a list's setting (List settings → "+ Leave out of My tasks"; `ListInfo.LeftOut`), is for a list of your own whose tasks don't belong there: a catalogue of staples, a someday list.
 Its tasks are in its own view only, and not in the Tasks links' count.
-It counts for a list that is yours (a private one; without users any); a shared list's tasks are in My tasks by their assignee, so the dialog doesn't offer it there.
+It counts for a list that is yours (a private one); a shared list's tasks are in My tasks by their assignee, so the dialog doesn't offer it there.
 
 #### Given to others
 
@@ -1935,7 +1934,6 @@ Not shown when there is none.
 
 My tasks' manual order is its own, and yours: the shared order (a task's `sort_order`, its space's) is for everyone who looks at a list, a team's ranking of its backlog; what you rank in My tasks, across lists and spaces, is your sequence and moves nothing in any list.
 Until you rank something there it is the order a view over several spaces shows (The manual order: space by space; `mineOrderOf` in `go/internal/content/tasklists.go`).
-It is the same in a wiki without users, where it is the wiki's.
 The screen says which order you are in: in My tasks the Order menu's first entry is **My order** (its tooltip: "My order is yours alone: ranking here moves nothing in a list"), everywhere else **Manual**.
 
 A task new to My tasks (one just given to you, a capture) is at the top, newest first, until you place it, whatever its place in its list; your next move places it there for good.
@@ -1945,7 +1943,7 @@ A task that is closed or gone is in no order.
 An assistant reads and writes it as you do: `search_tasks` with `order="manual"` and no list lists your tasks in it first, a new one on top as in the browser, and `update_task` with `mine: true` gives a task its position there (A position in the order; `PositionMine`).
 Without `mine` an assistant's position is in the shared order, not in this one.
 
-How it works: the order is kept as task ids in your registry (`"order"`; without users the wiki's; `MineOrder`, `mineOrderOf`, `ReorderMine` in `go/internal/content/tasklists.go`), written by `POST /api/tasks/reorder` with `mine: true` and `moves` in a commit "Reorder My tasks": no task is written.
+How it works: the order is kept as task ids in your registry (`"order"`; `MineOrder`, `mineOrderOf`, `ReorderMine` in `go/internal/content/tasklists.go`), written by `POST /api/tasks/reorder` with `mine: true` and `moves` in a commit "Reorder My tasks": no task is written.
 The moves are a list's (`{id, after, before}`): each moved task goes right after the one named `after`, else right before `before`, else first, in the order the server has (`moveIDs`), so a view that is stale on one device doesn't put its old order back.
 The view lays the order over its own copies of the tasks (`own`, `setOwnOrder` in `tasks.js`: a task's place in it stands for its `sort_order` there; a task not in it has none there, so it is on top, newest first), so the list, Today and the Plan board's sections work in My tasks as everywhere; it comes with the page's tasks (`"order"` in `tasksInitial`) and with `GET /api/tasks?with=order`, as the view shows it.
 A connection that wasn't given your private tasks can't change it: it is kept with them.
@@ -1960,7 +1958,7 @@ The page gets the lists left out and whether assignment counts (`data-init-out`,
 on the page's white sheet with it, looking as the module switcher at the top of the page does (`.tasks-places-group`: one white capsule with a border, the pills inside it without one, in its type and height, the current one shaded).
 **My tasks is the first pill, with users Updates the second, then the Inbox; a pinned list is a pill; a list that isn't pinned is under More.**
 In order: **My tasks** (above), whenever there is a row;
-**Updates** (`data-place="updates"`; with users, not in sharing mode: `hasUpdates`; tooltip "What is new for you: opens Updates, a page of its own"; it leads out of Tasks, to `/updates`, and is never the current one; Updates);
+**Updates** (`data-place="updates"`; for one signed in, not in sharing mode: `hasUpdates`; tooltip "What is new for you: opens Updates, a page of its own"; it leads out of Tasks, to `/updates`, and is never the current one; Updates);
 **Inbox** (`data-place="inbox"`; for who has one, `HasInbox`; tooltip "Inbox: new tasks land here", with users "… (only you see it)");
 then **the pinned lists** in their order,
 then **More ▾**.
@@ -2047,8 +2045,8 @@ It doesn't say what is in My tasks (that is whose a task is), nor where a new ta
 You pin and unpin in a list's ⋯ menu on `/tasks?list=`: **Pin** puts it last, **Unpin** takes it out; the pills can be dragged too (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
 **A list you make starts pinned**, last, wherever it is made: New list…, the List field, the move dialog, an assistant's `create_task_list`.
 
-**Pins are the user's own**: in their registry (`pinned`, in order); without users the wiki's, in the shared registry.
-With users nobody pins for anyone else: a user who has pinned nothing has no pins, and finds their lists under More (Your lists first) or in the left column.
+**Pins are the user's own**: in their registry (`pinned`, in order); one with no private folder has none, and pins nothing (400).
+Nobody pins for anyone else: a user who has pinned nothing has no pins, and finds their lists under More (Your lists first) or in the left column.
 A connection not given its user's private place pins nothing (its user's pins are kept with their own lists).
 Pins in the shared registry from before the wiki had users (or from an older Zonewiki's "Pin for everyone") are no one's: no user reads them.
 
@@ -2127,7 +2125,7 @@ A list left out of My tasks says so there too ("Left out of My tasks", a link).
 
 ## A task's files
 
-With users, a file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: **kept in its space**, in `_tasks/files/<task id>/_assets/` of the space's folder (`spaces/<name>/_tasks/files/…` for a made space's task, `spaces/~/<user>/_tasks/files/…` for a private one, `_tasks/files/…` at the top for the main space's: `TaskFilesFolder` in `go/internal/access/place.go`), and **seen by who sees the task** (`PlaceOfTask`, `SeesTaskFiles` in `go/internal/access/membership.go`; `serveTaskUpload`), 404 for anyone else as for a file that isn't there.
+A file pasted, dropped or attached in a task's dialog (its description, a comment) is the task's: **kept in its space**, in `_tasks/files/<task id>/_assets/` of the space's folder (`spaces/<name>/_tasks/files/…` for a made space's task, `spaces/~/<user>/_tasks/files/…` for a private one, `_tasks/files/…` at the top for the main space's: `TaskFilesFolder` in `go/internal/access/place.go`), and **seen by who sees the task** (`PlaceOfTask`, `SeesTaskFiles` in `go/internal/access/membership.go`; `serveTaskUpload`), 404 for anyone else as for a file that isn't there.
 Its address is `/_tasks/files/<id>/_assets/<file>` whatever space keeps it: the route finds the file by its task (`KeptFolder`), so a task's text links its files without naming a space, and the link stays good when the task moves.
 
 **A task that moves to another space takes its files along** (a list of another space, a private task shared, a list moved, shared or deleted into another space's `general`, an undo of such a move): in the move's one commit they are copied into the new space's folder and taken away from the folder of the space it left (`carryTaskFiles`, the task store's `Carry`, which every write of the store calls for the tasks it filed under another owner).
@@ -2138,8 +2136,7 @@ What the history holds in the main space's `_tasks/files/` is the main space's p
 On disk a task's files count only in the folder of the space the task is in: a copy anywhere else (one made by hand) is no one's.
 A move whose files can't go along (in the folder they go to, something that is no folder where a folder goes, or no file where a file goes) is refused before anything is written, the task and its files where they were ("The task's files can't go with it to #team: … is in the way there. Nothing is moved", 409; `MayCarryTaskFiles`); one cut off all the same (a kill, a full disk) leaves every file whole where it was, and **a start takes a task's files it finds outside its space's folder there** (`MendTaskFiles`): each named in the log, all in one commit by Zonewiki, and only toward the task's own space (a dialog's left in the main space's folder toward its uploader's own); a folder that is no task's stays. A file of the same name already in the task's space (an upload since, which may be newer) stays as it is: the leftover goes beside it under the first free name (`report-2.txt`, as an assistant's upload is named), committed there, or, holding the same bytes, just goes (`mendInto`), so nothing leaves the disk without being in that commit.
 An undo of the move takes the files back with the task: the task's undo files it in its old space again, and the files go along (Undo, in What can be undone in `docs/spec/rendering.md`).
-Without users a task's file goes to `_assets/` like any other.
-A file attached before task files were kept apart (in `_assets/`, or in `spaces/~/<you>/_assets/` for a private task) stays where it is.
+A file attached before task files were kept apart (in `_assets/`, as every file before a wiki's first user, or in `spaces/~/<you>/_assets/` for a private task) stays where it is.
 
 The dialog sends the task's id with an upload (`task`, `markdownEditor`'s `task` option); for a new task it makes one up (a version 4 UUID) and creates the task with it (`id` in `POST /api/tasks`: only an id of that form that no task has), so the files pasted before the first Save are the task's from the start.
 Until there is a task of that id (the dialog is open), its files wait in their uploader's own space (`spaces/~/<user>/_tasks/files/<id>/`, committed there as that space's past, never in the main space's folder; one without a space of their own attaches nothing before the first Save) and go to the task's space with the commit that makes it; until then they are who put the first one there's alone, as their private place is (`ClaimUnsaved`, `UnsavedBy`: a record in `.zone/unsaved-files.json`, out of git, forgotten after 30 days, as of a dialog closed without a Save): nobody else opens them, adds a file or replaces one, and the history names them to nobody else.
@@ -2365,8 +2362,8 @@ So a list can be added or changed by hand in one line, and a commit shows the li
 | Key | Holds |
 |-----|-------|
 | `lists` | The lists, a line each |
-| `pinned` | A user's pins in theirs; without users the wiki's in the shared one (Pins) |
-| `mine` | The settings of My tasks (a user's own; without users the shared one's) |
+| `pinned` | A user's pins in theirs (Pins); the shared one's from a wiki's time without users is read by no one |
+| `mine` | The settings of My tasks (a user's own) |
 | `all` | The settings of All tasks (the shared one) |
 | `order` | The manual order of My tasks, as task ids (the same owner as `mine`) |
 
@@ -2379,8 +2376,8 @@ The tasks are plain JSON files in the wiki, committed to git; this is where they
 
 #### The task files
 
-- `_tasks/lists.json` is the lists' registry: the shared lists with their settings, the pins (without users) and the settings of All tasks; with users each user's own in `spaces/~/<user>/_tasks/lists.json` (their private lists, their pins, their settings of My tasks), and each group's in `spaces/<group>/_tasks/lists.json` (its lists). It is no tasks file (The registry).
-- The tasks' files live in the `_tasks/` folder (with users each user's private tasks in `spaces/~/<user>/_tasks/`, and a group's lists' tasks in `spaces/<group>/_tasks/`, the same files: Private tasks' files, below): open tasks in `tasks.json`,
+- `_tasks/lists.json` is the lists' registry: the shared lists with their settings and the settings of All tasks; each user's own in `spaces/~/<user>/_tasks/lists.json` (their private lists, their pins, their settings of My tasks), and each group's in `spaces/<group>/_tasks/lists.json` (its lists). It is no tasks file (The registry).
+- The tasks' files live in the `_tasks/` folder (each user's private tasks in `spaces/~/<user>/_tasks/`, and a group's lists' tasks in `spaces/<group>/_tasks/`, the same files: Private tasks' files, below): open tasks in `tasks.json`,
   closed ones in `closed.json` (flat JSON arrays, committed to git on change).
 - **Each list has its files in a folder of its own**, `lists/<name>/` in its owner's `_tasks/` (`_tasks/lists/shop/tasks.json`, `closed.json`, `closed-YYYY-MM.json`; `dirOf` in `go/internal/taskfiles`); the tasks in no list (an Inbox's) are in `_tasks/` itself.
   The main space's file of those is made, where it is missing, only by a write that holds main-space tasks: a write of another space's tasks alone holds no file of the main space, so its commit tells the main space's readers nothing (`writeOpenLocked` in `go/internal/taskfiles`; `TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace`).
@@ -2439,7 +2436,7 @@ A look at each file (`Stamp`), not a read.
 #### What a start reads
 
 A start reads every task file when it has to (`SetUpTasks`, `TasksChecked` in `go/internal/content/tasksetup.go`): filing closed tasks by month and tasks by list, writing a hand-edited file in Zonewiki's format and giving a shared task its list all read and encode every task of the wiki's years, and a hosted wiki starts whenever someone comes back to it.
-So a start leaves a mark in Zonewiki's folder (`.zone/tasks-checked`: the layout, whether the wiki has users, and the commit the task files were last Zonewiki's at, which follows Zonewiki's own commits of them: `NoteTaskCommit`), and the next start does none of that while git says that nothing else wrote a task file since: none differs from what is committed, and no commit after the mark's touches one.
+So a start leaves a mark in Zonewiki's folder (`.zone/tasks-checked`: the layout, `users=true` (that a shared task is always in a list; a mark from before the wiki had users says false, and doesn't match), and the commit the task files were last Zonewiki's at, which follows Zonewiki's own commits of them: `NoteTaskCommit`), and the next start does none of that while git says that nothing else wrote a task file since: none differs from what is committed, and no commit after the mark's touches one.
 A file edited by hand, a commit by hand or pulled from elsewhere, users turned on or off, no git or no mark: it reads them all.
 What a month's end leaves to file is seen without that (`Unfiled`: the files' names and a look at this month's closed files) and done.
 
@@ -2487,10 +2484,10 @@ When the task files may have changed (What a start reads), a start sets them up 
 | Closed tasks by month | Files the closed tasks of a month that has ended into its archive (Closed tasks by month) | "Archive closed tasks" |
 | Tasks by list | Files a task found in another folder than its list's (a file moved by hand) in its list's | "Write the task files in Zonewiki's format" |
 | Zonewiki's format | Writes a file in another format (edited by hand) as Zonewiki writes it (The files' format) | "Write the task files in Zonewiki's format" |
-| `general` | With users, puts a shared task in no list into the shared list `general`, made for it and pinned for the wiki, and files it in its folder | "Put the shared tasks without a list in #general" |
+| `general` | Puts a shared task in no list into the shared list `general`, made for it, and files it in its folder | "Put the shared tasks without a list in #general" |
 
 The first three are one commit over every owner's files (`ArchiveOldClosed`), named "Archive closed tasks" when a month was archived.
-**With users a shared task is always in a list** (`FileInGeneral`): a wiki whose users were turned on later, or a file edited by hand, can have one in none; `general` takes it, as it takes a deleted list's tasks when no other list is named.
+**A shared task is always in a list** (`FileInGeneral`): a wiki from before its first user, or a file edited by hand, can have one in none; `general` takes it, as it takes a deleted list's tasks when no other list is named.
 A task file that can't be read stops it before anything is written: Zonewiki runs, its log says so, and the start leaves no mark, so the next one tries again.
 
 #### Older data

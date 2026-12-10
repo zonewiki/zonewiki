@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
@@ -27,18 +26,22 @@ import (
 
 // SetUpTasks: what a start does over the task files: closed tasks filed by
 // month, tasks filed by list and files written in Zonewiki's format
-// (ArchiveOldClosed), and with users a shared task in no list given the
-// list "general" (FileInGeneral). All of that reads and encodes every task
+// (ArchiveOldClosed), and a shared task in no list given the list
+// "general" (FileInGeneral). A folder or file that can't be read leaves
+// the mark unwritten, so the next start reads them all again. All of that reads and encodes every task
 // of the wiki's years, so it is done when something may need it, not at
 // every start: when the task files are as a start left them (TasksChecked)
 // only what a month's end leaves to file is done (TaskFiles.Unfiled).
 func (cn *Content) SetUpTasks() {
 	checked := cn.TasksChecked()
-	if owners := cn.filedOwners(); !checked || cn.TaskFiles.Unfiled(owners) {
-		cn.TaskFiles.ArchiveOldClosed(owners, commitwords.TaskFilesRewritten.Say(), commitwords.TasksArchived.Say())
-	}
 	ok := true
-	if !checked && cn.Settings().Users != nil {
+	if owners := cn.filedOwners(); !checked || cn.TaskFiles.Unfiled(owners) {
+		if err := cn.TaskFiles.ArchiveOldClosed(owners, commitwords.TaskFilesRewritten.Say(), commitwords.TasksArchived.Say()); err != nil {
+			ok = false
+			oplog.Logf("Some task files couldn't be read to file them (the next start tries again): %v", err)
+		}
+	}
+	if !checked {
 		if err := cn.FileInGeneral(); err != nil {
 			ok = false
 			oplog.Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", tasksyntax.GeneralListName, err)
@@ -81,14 +84,13 @@ func (cn *Content) SignedIn(s *people.Settings, name string) *people.Settings {
 	return back
 }
 
-// FileInGeneral: with users a shared task is always in a list. One in none
-// (a wiki whose users were turned on later, a file edited by hand) goes to
-// the shared list "general" (or the one whose name looks the same,
-// tasksyntax.GeneralIn), made for it and pinned for the wiki, and is
-// filed in its folder, in one commit by Zonewiki. A task file that can't be
-// read stops it before anything is written. Asked only with users: at a
-// start that has them (SetUpTasks), and by the naming, before the first
-// users are in effect.
+// FileInGeneral: a shared task is always in a list. One in none (a wiki
+// from before its first user, a file edited by hand) goes to the shared
+// list "general" (or the one whose name looks the same,
+// tasksyntax.GeneralIn), made for it, and is filed in its folder, in one
+// commit by Zonewiki. A task file that can't be read stops it before
+// anything is written. Asked at a start whose mark doesn't match
+// (SetUpTasks), and by the naming, before the first users are in effect.
 func (cn *Content) FileInGeneral() error {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
@@ -134,9 +136,6 @@ func (cn *Content) FileInGeneral() error {
 		}
 	}
 	if made {
-		if !slices.Contains(shared.Pinned, tasksyntax.GeneralListName) {
-			shared.Pinned, shared.PinsSet = append(shared.Pinned, tasksyntax.GeneralListName), true
-		}
 		path, err := cn.TaskFiles.WriteListsOf(taskmodel.SharedOwner, shared)
 		if err != nil {
 			return err
@@ -153,11 +152,12 @@ func (cn *Content) FileInGeneral() error {
 func (cn *Content) TasksCheckedPath() string { return cn.StatePath("tasks-checked") }
 
 // tasksCheckedMark: what the mark says: the layout a start leaves (2: each
-// list's tasks in its folder), whether the wiki has users (with users a
-// shared task is always in a list, which a start sees to), and the commit
-// the repository was at.
+// list's tasks in its folder), that a shared task is always in a list,
+// which a start sees to ("users=true": what it said when that was so only
+// in a wiki with users, so a mark left before the wiki had them doesn't
+// match), and the commit the repository was at.
 func (cn *Content) tasksCheckedMark(head string) string {
-	return "2 users=" + strconv.FormatBool(cn.Settings().Users != nil) + " head=" + head + "\n"
+	return "2 users=true head=" + head + "\n"
 }
 
 // taskDirs: the folders of the task files, as git names them: the wiki's
@@ -177,8 +177,7 @@ func (cn *Content) taskDirs() []string {
 // TasksChecked: the task files are as a start of this Zonewiki left them, so
 // this start needn't read them all to file tasks by month and list, write
 // hand-edited files in Zonewiki's format and give a shared task its list. The
-// mark says that a start did all of that, for a wiki with users or without
-// as it is now, and names the commit the task files were last Zonewiki's at
+// mark says that a start did all of that, and names the commit the task files were last Zonewiki's at
 // (it follows Zonewiki's own commits of them: NoteTaskCommit); and git says
 // that nothing else wrote a task file since: none differs from what is
 // committed (a file edited by hand, a write whose commit failed), and no

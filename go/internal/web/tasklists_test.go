@@ -16,15 +16,13 @@ import (
 )
 
 // My tasks on a wiki: what is the user's: their own tasks (the Inbox, their
-// private lists) and the shared ones assigned to them; without users every
-// task. A list left out (home=off) is out of it; pins change nothing. Its
+// private lists) and the shared ones assigned to them. A list left out (home=off) is out of it; pins change nothing. Its
 // counts are the Tasks links'.
 func TestMyTasks(t *testing.T) {
-	t.Skip("a list without users has no owner since task 12: task 13B moves this test to a wiki with users")
 	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
+	wk.Settings().Users["vera"].Role = people.RoleViewer
 	day := tasksyntax.IsoDay(wk.Today())
-	// Without lists and users: every task.
-	wikitest.NewTask(t, wk, "", "Loose", false, "due_date", day)
 	all := func(u string) []string {
 		in, out := wk.MineFilter(wiki.AsUser(u), wk.TaskLists(wiki.AsUser(u))), []string{}
 		for _, task := range wk.TaskFiles.Open(wiki.AsUser(u)) {
@@ -41,58 +39,43 @@ func TestMyTasks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := all(""); !slices.Equal(got, []string{"Loose"}) {
-		t.Errorf("without lists: %v", got)
-	}
-	// Without users: every list's tasks, pinned or not.
-	wikitest.MustList(t, wk, "", "work", false)
-	wikitest.MustList(t, wk, "", "shop", false)
-	wikitest.NewTask(t, wk, "", "Report", false, "list", "work")
-	wikitest.NewTask(t, wk, "", "Milk", false, "list", "shop", "due_date", day)
-	if got := all(""); !slices.Equal(got, []string{"Loose", "Milk", "Report"}) {
-		t.Errorf("nothing pinned: %v", got)
-	}
-	if err := wk.PinListOp(asker.Asker{}, "work", "1"); err != nil {
-		t.Fatal(err)
-	}
-	if got := all(""); !slices.Equal(got, []string{"Loose", "Milk", "Report"}) {
-		t.Errorf("work pinned: %v", got)
-	}
-	if c := web(wk).taskCounts(&wiki.Req{}); c.Count != 2 {
-		t.Errorf("the Tasks links count %+v, want the two due tasks", c)
-	}
-	// But a list that is left out.
-	off("", "shop", "off")
-	if got := all(""); !slices.Equal(got, []string{"Loose", "Report"}) {
-		t.Errorf("shop left out: %v", got)
-	}
-	if c := web(wk).taskCounts(&wiki.Req{}); c.Count != 1 {
-		t.Errorf("the Tasks links count %+v, want the one due task not left out", c)
-	}
-	if err := wk.SetListSettingsOp(asker.Asker{}, "shop", map[string]string{"home": "maybe"}); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
-		t.Errorf("home=maybe: %v", err)
-	}
-	// With users: a shared task is in My tasks of whom it is assigned to,
-	// wherever it is (in a list left out too), and in nobody else's; one's own
-	// tasks are, but those of a list left out.
-	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
-	wk.Settings().Users["vera"].Role = people.RoleViewer
+	// A shared task is in My tasks of whom it is assigned to, wherever it
+	// is (in a list left out too), and in nobody else's; one given to no
+	// one is its list's. One's own tasks are, but those of a list left out.
+	wikitest.MustList(t, wk, "alice", "work", false)
+	wikitest.MustList(t, wk, "alice", "shop", false)
 	wikitest.MustList(t, wk, "alice", "diary", true)
 	wikitest.MustList(t, wk, "alice", "someday", true)
+	wikitest.NewTask(t, wk, "alice", "Report", false, "list", "work")
+	wikitest.NewTask(t, wk, "alice", "Milk", false, "list", "shop", "due_date", day)
 	wikitest.NewTask(t, wk, "alice", "Bob's report", false, "list", "work", "assignee", "bob")
-	wikitest.NewTask(t, wk, "alice", "Alice's milk", false, "list", "shop", "assignee", "alice")
-	capture := wikitest.NewTask(t, wk, "alice", "Capture", false, "list", "")
+	wikitest.NewTask(t, wk, "alice", "Alice's milk", false, "list", "shop", "assignee", "alice", "due_date", day)
+	capture := wikitest.NewTask(t, wk, "alice", "Capture", false, "list", "", "due_date", day)
 	wikitest.NewTask(t, wk, "alice", "Entry", false, "list", "private/diary")
-	wikitest.NewTask(t, wk, "alice", "Maybe", false, "list", "private/someday")
+	wikitest.NewTask(t, wk, "alice", "Maybe", false, "list", "private/someday", "due_date", day)
 	if capture.Owner != "alice" || capture.List != "" {
 		t.Fatalf("a capture: %+v", capture)
 	}
 	if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry", "Maybe"}) {
 		t.Errorf("alice: %v", got)
 	}
+	if c := web(wk).taskCounts(&wiki.Req{User: wiki.AsUser("alice")}); c.Count != 3 {
+		t.Errorf("the Tasks links count %+v, want her three due tasks", c)
+	}
+	// But a list that is left out.
 	off("alice", "private/someday", "off")
 	if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry"}) {
 		t.Errorf("alice, someday left out: %v", got)
+	}
+	if c := web(wk).taskCounts(&wiki.Req{User: wiki.AsUser("alice")}); c.Count != 2 {
+		t.Errorf("the Tasks links count %+v, want the two due tasks not left out", c)
+	}
+	if err := wk.SetListSettingsOp(wiki.AsUser("alice"), "shop", map[string]string{"home": "maybe"}); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
+		t.Errorf("home=maybe: %v", err)
+	}
+	off("alice", "shop", "off")
+	if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry"}) {
+		t.Errorf("alice, shop left out: %v", got)
 	}
 	if got := all("bob"); !slices.Equal(got, []string{"Bob's report"}) {
 		t.Errorf("bob: %v", got)
@@ -110,8 +93,12 @@ func TestMyTasks(t *testing.T) {
 	}
 	// A viewer, to whom no task is assigned: every task she sees but those of
 	// a list left out.
-	if got := all("vera"); !slices.Equal(got, []string{"Bob's report", "Loose", "Report"}) {
+	if got := all("vera"); !slices.Equal(got, []string{"Bob's report", "Report"}) {
 		t.Errorf("vera: %v", got)
+	}
+	// One with no private folder has no My tasks of their own to set.
+	if err := wk.SetMineParams(asker.Asker{}, "", map[string]string{"limit": "5"}); err == nil || err.Error() != wiki.MsgTaskNoInbox.With().String() {
+		t.Errorf("a nameless asker's My tasks settings: %v", err)
 	}
 	// The scope by its name, as the routes and the counts ask for it.
 	if paramsScope(wk.MineParams(wiki.AsUser("alice"))) != tasksyntax.MineScope || paramsScope(mineScopeParams) != tasksyntax.MineScope {
@@ -291,5 +278,20 @@ func TestAPrivateSpacesListOnTheTasksPage(t *testing.T) {
 	sv.newListDialog(rq, url.Values{"newlist_for": {"private:journal"}, "newlist_name": {"Todo"}}, v, nil)
 	if v.NewListFor != "private:journal" || v.NewListError != "There is a list #todo already" {
 		t.Errorf("back from a refusal: For %q, %q", v.NewListFor, v.NewListError)
+	}
+}
+
+// An import into the Inbox by one with no private folder is refused: there
+// is no shared Inbox for its tasks to go to.
+func TestANamelessImportHasNoInbox(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	for _, ref := range []string{"inbox", "none"} {
+		if _, err := web(wk).importTargetOf(asker.Asker{}, ref); err == nil || err.Error() != wiki.MsgTaskNoInbox.With().String() {
+			t.Errorf("a nameless import into %q: %v", ref, err)
+		}
+	}
+	if to, err := web(wk).importTargetOf(wiki.AsUser("alice"), "inbox"); err != nil || !to.inbox {
+		t.Errorf("alice's import into her Inbox: %+v, %v", to, err)
 	}
 }

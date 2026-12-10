@@ -31,7 +31,8 @@ type Task struct {
 	// assigned: the server decides what a name that isn't counts as.
 	Assignee string
 	// CreatedBy: the user who made the task, "" unknown (and no key in the
-	// file): a wiki without users, or a task written by hand.
+	// file): a task from a wiki's time before its first user, or written
+	// by hand.
 	CreatedBy string
 	// Followers: the users who follow the task (no key in the file when
 	// there are none): they are told of its news as who made it is, without
@@ -122,14 +123,14 @@ type Recurrence struct {
 }
 
 // HistoryEntry: what happened to a task (event), when (at) and by whom (by:
-// a user, with users; "" none); the dated events (start, due, repeat) say
+// a user; "" none); the dated events (start, due, repeat) say
 // from and to which day ("" none).
 type HistoryEntry struct {
 	At, Event, By, From, To string
 }
 
-// Comment: a status line on a task; By is who wrote it (with users; ""
-// none, and not in the file).
+// Comment: a status line on a task; By is who wrote it ("" none, and not
+// in the file).
 type Comment struct {
 	ID, At, By, Text string
 }
@@ -248,8 +249,8 @@ func (e HistoryEntry) MarshalJSON() ([]byte, error) {
 	}{e.At, e.Event, e.By, jsonobj.Nullable(e.From), jsonobj.Nullable(e.To)})
 }
 
-// MarshalJSON: by only when someone is named, so a wiki without users
-// keeps its files as they were.
+// MarshalJSON: by only when someone is named, so a comment by no one
+// (from before a wiki's first user, or by hand) keeps its file as it was.
 func (c Comment) MarshalJSON() ([]byte, error) {
 	return jsonobj.MarshalText(struct {
 		ID   string `json:"id"`

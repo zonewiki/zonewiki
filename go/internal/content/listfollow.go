@@ -120,7 +120,7 @@ func (cn *Content) FollowsList(user access.Asker, lists map[string]tasksyntax.Li
 // list's tasks they had unfollowed.
 func (cn *Content) FollowListOp(user access.Asker, ref string, on bool) (tasksyntax.ListInfo, error) {
 	if user.Name == "" || user.Name == store.Visitor {
-		return tasksyntax.ListInfo{}, refusal.Refuse(msgListFollowNoUsers)
+		return tasksyntax.ListInfo{}, refusal.Refuse(msgListFollowNameless)
 	}
 	// As a task is followed: by who may change tasks (a viewer is given none).
 	if err := cn.TaskFiles.MayWrite(user); err != nil {

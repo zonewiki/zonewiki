@@ -112,8 +112,10 @@ func (cn *Content) ListRefsOn(page string, lists map[string]tasksyntax.ListInfo)
 // browser reads its embeds' filter words in.
 func (cn *Content) ListHomeOf(page string) string { return tasksyntax.ListSpace(cn.ListsHome(page)) }
 
-// InboxOwner: whose files hold the tasks of user's Inbox: their own with
-// users, the shared ones without.
+// InboxOwner: whose files hold the tasks of user's Inbox: their own. One
+// with no private folder (Zonewiki, a visitor, a nameless asker) has no
+// Inbox: the shared owner, which no write puts a task in no list of
+// (inboxRefused).
 func (cn *Content) InboxOwner(user access.Asker) access.Owner {
 	if cn.PrivateFolder(user) != "" {
 		return taskmodel.UserOwner(user.Name)
@@ -121,12 +123,26 @@ func (cn *Content) InboxOwner(user access.Asker) access.Owner {
 	return taskmodel.SharedOwner
 }
 
+// inboxRefused: why user has no Inbox, pins nor My tasks of their own to
+// write, if not: one with no private folder (InboxOwner's shared owner,
+// whose Inbox, pins and settings are no one's), or one whose connection
+// wasn't given it (LacksPrivate).
+func (cn *Content) inboxRefused(user access.Asker) error {
+	switch {
+	case cn.PrivateFolder(user) == "":
+		return refusal.Refuse(MsgTaskNoInbox)
+	case cn.LacksPrivate(user):
+		return refusal.Refuse(msgNoPrivate)
+	}
+	return nil
+}
+
 // PinnedLists: the lists user pinned, in order: the pills of their list
 // switcher, and nothing else. A user's pins are their own (their registry;
-// none until they pin one); without users the wiki's (the shared registry).
+// none until they pin one); one with no private folder has none.
 func (cn *Content) PinnedLists(user access.Asker, lists map[string]tasksyntax.ListInfo) []tasksyntax.ListInfo {
 	owner := cn.pinOwner(user)
-	if owner.Shared() && cn.Settings().Users != nil || cn.LacksPrivate(user) {
+	if owner.Shared() || cn.LacksPrivate(user) {
 		return nil
 	}
 	var out []tasksyntax.ListInfo
@@ -143,11 +159,10 @@ func (cn *Content) PinnedLists(user access.Asker, lists map[string]tasksyntax.Li
 // ---- My tasks ----
 
 // MineAssigns: tasks can be assigned to user, so assignment counts in their
-// My tasks. Not without users, nor for one no task can be given to (a
-// viewer): there no task is anyone's.
+// My tasks. Not for one no task can be given to (a viewer): there no task
+// is anyone's.
 func (cn *Content) MineAssigns(user access.Asker) bool {
-	s := cn.Settings()
-	return s.Users != nil && s.Assignable(user.Name)
+	return cn.Settings().Assignable(user.Name)
 }
 
 // MineFilter: My tasks, the home view the Tasks links open and count: what
@@ -155,8 +170,8 @@ func (cn *Content) MineAssigns(user access.Asker) bool {
 // private list) unless its list is left out (ListInfo.LeftOut), and a
 // shared task assigned to them, wherever it is, while it is theirs: one
 // that counts as no one's (AssigneeGone: they only read its space now) is
-// in nobody's; a private task has no assignee, whatever name is on it. An unassigned shared task is its list's, not anyone's. Where no task can be assigned (without
-// users; a viewer: MineAssigns) every list is the user's own: every task
+// in nobody's; a private task has no assignee, whatever name is on it. An unassigned shared task is its list's, not anyone's. Where no task can be assigned (a
+// viewer: MineAssigns) every list is the user's own: every task
 // but those of a list left out. The browser has the same rule
 // (TasksCore.inMine; go/testdata/mine_cases.json runs through both).
 func (cn *Content) MineFilter(user access.Asker, lists map[string]tasksyntax.ListInfo) func(*access.Task) bool {
@@ -167,10 +182,10 @@ func (cn *Content) MineFilter(user access.Asker, lists map[string]tasksyntax.Lis
 	}
 }
 
-// hasUpdates: user has an Updates view: with users, anyone who sees tasks
-// (news is what someone else did).
+// hasUpdates: user has an Updates view: anyone named who sees tasks (news
+// is what someone else did).
 func (cn *Content) hasUpdates(user access.Asker) bool {
-	return cn.Settings().Users != nil && user.Name != "" && user.Name != store.Visitor
+	return user.Name != "" && user.Name != store.Visitor
 }
 
 // ScopeFilter: the tasks a view of scope shows user: My tasks (MineScope),
@@ -188,8 +203,8 @@ func (cn *Content) ScopeFilter(user access.Asker, scope string, lists map[string
 	return func(t *access.Task) bool { return tasksyntax.InScope(t, scope, lists, inbox) }
 }
 
-// MineOwner: whose registry holds user's settings of My tasks: their own,
-// without users the wiki's.
+// MineOwner: whose registry holds user's settings of My tasks: their own
+// (one with no private folder has none to write: inboxRefused).
 func (cn *Content) MineOwner(user access.Asker) access.Owner {
 	if cn.PrivateFolder(user) != "" {
 		return taskmodel.UserOwner(user.Name)
@@ -198,7 +213,7 @@ func (cn *Content) MineOwner(user access.Asker) access.Owner {
 }
 
 // mineRegistry: the registry My tasks' settings and order are in
-// (MineOwner's: the user's own with users), as user reads it: an empty one
+// (MineOwner's: the user's own), as user reads it: an empty one
 // for an asker its user's private place isn't there for.
 func (cn *Content) mineRegistry(user access.Asker) *taskfiles.Registry {
 	if cn.LacksPrivate(user) {
@@ -230,6 +245,9 @@ func (cn *Content) SetMineParams(user access.Asker, was string, set map[string]s
 	if err := cn.CapRefused(user, cn.OwnerPlace(owner)); err != nil {
 		return err
 	}
+	if err := cn.inboxRefused(user); err != nil {
+		return err
+	}
 	set, err := tasksyntax.CheckEmbedSettings(set, tasksyntax.MineSettingKeys)
 	if err != nil {
 		return err
@@ -252,8 +270,7 @@ func (cn *Content) SetMineParams(user access.Asker, was string, set map[string]s
 }
 
 // MineOrder: the manual order of user's My tasks as the view shows it, task
-// ids first to last. It is the view's own (their registry's "order";
-// without users the wiki's): a list's order (Task.SortOrder) is the list's,
+// ids first to last. It is the view's own (their registry's "order"): a list's order (Task.SortOrder) is the list's,
 // for everyone who looks at it, and what one ranks in My tasks, across
 // lists, moves nothing there. Until they rank something it is the order
 // a view over several spaces shows their tasks in (OpenOrder).
@@ -272,6 +289,9 @@ func (cn *Content) ReorderMine(user access.Asker, message string, moves func(ord
 	}
 	if cn.LacksPrivate(user) {
 		return refusal.Refuse(msgListMineNoPrivate)
+	}
+	if err := cn.inboxRefused(user); err != nil {
+		return err
 	}
 	open, in := cn.TaskFiles.Open(user), cn.MineFilter(user, cn.TaskLists(user))
 	cn.TaskFiles.Lock()
@@ -355,7 +375,7 @@ func (cn *Content) listForWrite(user access.Asker, ref string, lists map[string]
 
 // listForManage: the list ref names for user, which they may rename,
 // delete and set (CanManageList): its owners and its space's owners, for a
-// shared list with users.
+// shared list.
 func (cn *Content) listForManage(user access.Asker, ref string, lists map[string]tasksyntax.ListInfo) (tasksyntax.ListInfo, error) {
 	l, err := cn.listForWrite(user, ref, lists)
 	if err != nil {
@@ -388,8 +408,8 @@ func (cn *Content) CommitLists(user access.Asker, message string, paths []string
 	return pagefiles.NotCommitted(err)
 }
 
-// pinOwner: whose registry holds user's pins: their own with users, else
-// the shared one.
+// pinOwner: whose registry holds user's pins: their own; for one with no
+// private folder the shared one, which holds no one's (inboxRefused).
 func (cn *Content) pinOwner(user access.Asker) access.Owner {
 	if cn.PrivateFolder(user) != "" {
 		return taskmodel.UserOwner(user.Name)
@@ -409,8 +429,6 @@ func (cn *Content) cleanGroup(user access.Asker, text string) (string, error) {
 	switch {
 	case g == "" || g == people.NoGroupsWord:
 		return "", nil
-	case cn.Settings().Users == nil:
-		return "", refusal.Refuse(msgListGroupNoUsers)
 	case strings.HasPrefix(g, tasksyntax.NoSpaceMark):
 		return "", refusal.Refuse(msgListGroupNotMember, strings.TrimPrefix(g, tasksyntax.NoSpaceMark))
 	case !place.GroupNameRE.MatchString(g):
@@ -427,8 +445,7 @@ func (cn *Content) cleanGroup(user access.Asker, text string) (string, error) {
 // spaces, a made space's name), and whether user
 // sees the tasks kept there (SeesTasksAt). False alike for a word that
 // names no space, a space they aren't in and one their connection wasn't
-// given, so what says so tells nothing of which spaces there are; without
-// users the main space is the only one.
+// given, so what says so tells nothing of which spaces there are.
 func (cn *Content) ListSpaceOwner(user access.Asker, word string) (access.Owner, bool) {
 	if strings.Contains(word, "/") && tasksyntax.ParseListAddress(word+"/x").Space != word {
 		return taskmodel.SharedOwner, false
@@ -436,9 +453,6 @@ func (cn *Content) ListSpaceOwner(user access.Asker, word string) (access.Owner,
 	owner, _, ok := tasksyntax.AddressedList(word+"/x", taskmodel.SharedOwner, cn.InboxOwner(user))
 	if word == "" {
 		owner, ok = taskmodel.SharedOwner, true
-	}
-	if _, made := owner.Group(); made && cn.Settings().Users == nil {
-		ok = false
 	}
 	return owner, ok && cn.SeesTasksAt(user, cn.OwnerPlace(owner))
 }
@@ -501,7 +515,7 @@ func (cn *Content) newListOwner(user access.Asker, private bool, group string) (
 	space := strings.ToLower(strings.TrimSpace(group))
 	switch {
 	case cn.PrivateFolder(user) == "":
-		return taskmodel.SharedOwner, refusal.Refuse(msgListPrivateNoUsers)
+		return taskmodel.SharedOwner, refusal.Refuse(msgListPrivateNameless)
 	case cn.LacksPrivate(user):
 		return taskmodel.SharedOwner, refusal.Refuse(msgNoPrivate)
 	case space == "":
@@ -592,9 +606,9 @@ func (cn *Content) CreateListOp(user access.Asker, name string, private, pin boo
 	if err != nil {
 		return "", err
 	}
-	// The pin is kept with the user's own lists: none for an asker those
-	// aren't there for.
-	pin = pin && !cn.LacksPrivate(user)
+	// The pin is kept with the user's own lists: none for an asker who has
+	// none, or whom they aren't there for (inboxRefused).
+	pin = pin && cn.inboxRefused(user) == nil
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	reg, err := cn.newListRegistry(user, list, owner)
@@ -602,13 +616,13 @@ func (cn *Content) CreateListOp(user access.Asker, name string, private, pin boo
 		return "", err
 	}
 	made := &taskfiles.List{Name: list, Settings: map[string]string{}, Owner: owner}
-	// A shared or group's list belongs to who made it (with users).
+	// A shared or group's list belongs to who made it.
 	if !owner.Personal() && cn.PrivateFolder(user) != "" {
 		made.SetOwners([]string{user.Name})
 	}
 	reg.Lists = append(reg.Lists, made)
 	// The pin is in the user's registry, which is the list's own unless the
-	// list is shared and the wiki has users.
+	// list is shared.
 	pins := reg
 	if pin && cn.pinOwner(user) != owner {
 		if pins, err = cn.TaskFiles.ReadListsStrict(cn.pinOwner(user)); err != nil {
@@ -656,9 +670,8 @@ func (cn *Content) GeneralFor(owner access.Owner) (tasksyntax.ListInfo, bool) {
 
 // EnsureGeneralLocked: the list "general" of the place owner, made when
 // it has none, nor one whose name looks the same (tasksyntax.GeneralIn); refused for
-// a user's own place, which has none. Where a task of that place goes that loses its list
-// (with users). Returns the registry's path when it was written, "" when
-// it wasn't.
+// a user's own place, which has none. Where a task of that place goes that loses its
+// list. Returns the registry's path when it was written, "" when it wasn't.
 func (cn *Content) EnsureGeneralLocked(owner access.Owner) (string, error) {
 	reg, err := cn.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
@@ -722,11 +735,10 @@ func (cn *Content) moveListTasks(user access.Asker, tasks []*access.Task, from t
 
 // DeleteListOp deletes the list user names ref; its tasks go to the list
 // to names, never away. With no list named (""), a private list's go to
-// their user's Inbox, and a shared list's, which with users are always in a
-// list, to the list "general" of the list's own place, the main space's or
-// a space's (made for them when there is none; refused where it can't be,
-// GeneralFor), so they never leave the place; without users they are in no
-// list, the wiki's Inbox. wontDo: its open tasks are closed
+// their user's Inbox, and a shared list's, which are always in a list, to
+// the list "general" of the list's own place, the main space's or a
+// space's (made for them when there is none; refused where it can't be,
+// GeneralFor), so they never leave the place. wontDo: its open tasks are closed
 // undone on the way, as Won't do closes one (no next occurrence, a keep
 // task too), so a list that is over leaves no open tasks behind; they can
 // be reopened from Closed. Pins of it go; embeds that name it stay, and say
@@ -859,18 +871,18 @@ func (cn *Content) PlanListDelete(user access.Asker, l tasksyntax.ListInfo, targ
 // refused, or asked first where target is in another space
 // (listTasksQuestion) and yes isn't the digest of that question; and
 // general, the list "general" of l's own place (GeneralFor) they go to
-// when none is named and they are shared, with users (nil otherwise):
+// when none is named and they are shared (nil otherwise):
 // refused where that place's general can't be made. Nothing is changed.
 func (cn *Content) listDeleteTarget(l tasksyntax.ListInfo, target *tasksyntax.ListInfo, tasks []*access.Task, yes string) (general *tasksyntax.ListInfo, err error) {
 	has := slices.ContainsFunc(tasks, func(t *access.Task) bool { return t.List == l.Name && t.Owner == l.Owner })
 	switch {
 	case has && !l.Private() && target != nil && target.Private():
 		return nil, tasksyntax.ErrSharedStays
-	case has && !l.Private() && target == nil && cn.Settings().Users != nil && tasksyntax.IsGeneral(l.Name):
+	case has && !l.Private() && target == nil && tasksyntax.IsGeneral(l.Name):
 		// It would take its own tasks (GeneralFor).
 		return nil, refusal.Refuse(msgListDeleteNeedsTarget, l.Name)
 	}
-	if has && !l.Private() && target == nil && cn.Settings().Users != nil {
+	if has && !l.Private() && target == nil {
 		g, ok := cn.GeneralFor(l.Owner)
 		if !ok {
 			return nil, refusal.Refuse(msgListDeleteNeedsTarget, l.Name)
@@ -1081,7 +1093,7 @@ func (cn *Content) moveStopped(user access.Asker, to access.Owner, written []str
 
 // PinListOp pins the list user names ref ("1": last), makes it their first
 // pinned list ("first"), or unpins it ("0"). The pins are the user's own
-// (their registry); without users the wiki's.
+// (their registry); one with no private folder has none (inboxRefused).
 func (cn *Content) PinListOp(user access.Asker, ref, pin string) error {
 	owner := cn.pinOwner(user)
 	if err := cn.CapRefused(user, cn.OwnerPlace(owner)); err != nil {
@@ -1089,6 +1101,9 @@ func (cn *Content) PinListOp(user access.Asker, ref, pin string) error {
 	}
 	if cn.LacksPrivate(user) {
 		return refusal.RefuseAs(refusal.RefusedReadOnly, msgNoPrivate)
+	}
+	if err := cn.inboxRefused(user); err != nil {
+		return err
 	}
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
@@ -1132,6 +1147,9 @@ func (cn *Content) PinListOp(user access.Asker, ref, pin string) error {
 func (cn *Content) PinOrderOp(user access.Asker, refs []string) error {
 	owner := cn.pinOwner(user)
 	if err := cn.CapRefused(user, cn.OwnerPlace(owner)); err != nil {
+		return err
+	}
+	if err := cn.inboxRefused(user); err != nil {
 		return err
 	}
 	cn.TaskFiles.Lock()

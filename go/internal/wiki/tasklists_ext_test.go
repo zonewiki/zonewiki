@@ -347,40 +347,41 @@ func TestFilterCases(t *testing.T) {
 // A list's settings are its registry's: what List settings… may set, each
 // checked as an embed's would be.
 func TestListSettings(t *testing.T) {
-	t.Skip("a list without users has no owner since task 12: task 13B moves this test to a wiki with users")
 	t.Parallel()
 	wk := wikitest.New(t, nil)
-	wikitest.MustList(t, wk, "", "shop", false)
-	if err := wk.SetListSettingsOp(access.Asker{}, "shop", map[string]string{"limit": "8", "keep": "yes", "labels": "Catalogue,Shopping", "noshare": "1"}); err != nil {
+	wikitest.WithUsers(t, wk, "alice")
+	alice := access.AsUser("alice")
+	wikitest.MustList(t, wk, "alice", "shop", false)
+	if err := wk.SetListSettingsOp(alice, "shop", map[string]string{"limit": "8", "keep": "yes", "labels": "Catalogue,Shopping", "noshare": "1"}); err != nil {
 		t.Fatal(err)
 	}
-	l := wk.TaskLists(access.Asker{})["shop"]
+	l := wk.TaskLists(alice)["shop"]
 	if l.Params.Get("limit") != "8" || l.Params.Get("keep") != "1" || l.Params.Get("labels") != "Catalogue,Shopping" || !l.NoShare {
 		t.Errorf("settings %v noshare %v", l.Params.M, l.NoShare)
 	}
-	if err := wk.SetListSettingsOp(access.Asker{}, "shop", map[string]string{"limit": "", "noshare": ""}); err != nil {
+	if err := wk.SetListSettingsOp(alice, "shop", map[string]string{"limit": "", "noshare": ""}); err != nil {
 		t.Fatal(err)
 	}
-	if l := wk.TaskLists(access.Asker{})["shop"]; l.Params.Has("limit") || l.NoShare || l.Params.Get("keep") != "1" {
+	if l := wk.TaskLists(alice)["shop"]; l.Params.Has("limit") || l.NoShare || l.Params.Get("keep") != "1" {
 		t.Errorf("after taking two out: %v", l.Params.M)
 	}
 	for _, bad := range []map[string]string{{"limit": "0"}, {"view": "week"}, {"tag": "x"}, {"list": "other"}, {"pin": "1"}} {
-		if err := wk.SetListSettingsOp(access.Asker{}, "shop", bad); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
+		if err := wk.SetListSettingsOp(alice, "shop", bad); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}
-	if err := wk.SetListSettingsOp(access.Asker{}, "nope", map[string]string{"limit": "3"}); !wikitest.RefusedWith(err, refusal.RefusedNotFound) {
+	if err := wk.SetListSettingsOp(alice, "nope", map[string]string{"limit": "3"}); !wikitest.RefusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
-	if !strings.Contains(wikitest.FileText(t, filepath.Join(wk.Cfg.Data, "_tasks", "lists.json")), `{"name": "shop", "keep": "1", "labels": "Catalogue,Shopping"}`) {
+	if !strings.Contains(wikitest.FileText(t, filepath.Join(wk.Cfg.Data, "_tasks", "lists.json")), `{"name": "shop", "keep": "1", "labels": "Catalogue,Shopping", "owners": ["alice"]}`) {
 		t.Errorf("the registry:\n%s", wikitest.FileText(t, wk.TaskFiles.ListsPath("")))
 	}
 }
 
 // A snapshot (an undo's, an import's) puts a task back where it was, and
 // never makes a shared task private nor a private one shared: a private
-// task whose list is gone is in its user's Inbox, a shared one's, with
-// users, in #general.
+// task whose list is gone is in its user's Inbox, a shared one's in
+// #general.
 func TestPlaceSnapshot(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
@@ -408,16 +409,8 @@ func TestPlaceSnapshot(t *testing.T) {
 			}
 		}
 	}
-	// Without users: nothing is private, and a task whose list is gone is in none.
-	wikitest.MustList(t, wk, "", "shop", false)
-	check("", []place{
-		{"shop", false, "shop", "", false},
-		{"shop", true, "shop", "", false},
-		{"long-gone", false, "", "", false},
-		{"long-gone", true, "", "", false},
-		{"", false, "", "", false},
-	})
 	wikitest.WithUsers(t, wk, "alice", "bob")
+	wikitest.MustList(t, wk, "alice", "shop", false)
 	wikitest.MustList(t, wk, "alice", "gifts", true)
 	check("alice", []place{
 		{"shop", false, "shop", "", false},
@@ -435,20 +428,36 @@ func TestPlaceSnapshot(t *testing.T) {
 	}
 }
 
-// The Inbox: a task that names no list. With users it is its maker's alone,
-// kept in their files, with no list made for it; without users it is the
-// wiki's, in the shared file. A task there has no assignee.
+// The Inbox: a task that names no list. It is its maker's alone, kept in
+// their files, with no list made for it. A task there has no assignee. One
+// with no private folder has no Inbox, and no shared one stands in for it.
 func TestInbox(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
-	if wk.InboxOwner(access.Asker{}) != "" {
-		t.Error("an Inbox owner without users")
-	}
-	loose := wikitest.NewTask(t, wk, "", "Loose", false)
-	if loose.List != "" || loose.Owner != "" || !strings.Contains(wikitest.FileText(t, wk.TaskFiles.OpenPath("")), "Loose") {
-		t.Errorf("without users: %+v", loose)
-	}
 	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
+	// A shared task in no list, from a file by hand: a stray until the
+	// next start, which puts it in #general.
+	loose := &access.Task{ID: "loose", Title: "Loose", CreatedAt: "2026-01-01T10:00:00"}
+	if err := os.MkdirAll(wk.TaskFiles.Dir(""), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := taskfiles.Write(wk.TaskFiles.OpenPath(""), []*access.Task{loose}, false); err != nil {
+		t.Fatal(err)
+	}
+	shared := wikitest.FileText(t, wk.TaskFiles.OpenPath(""))
+	for _, list := range []any{"-", "", "inbox"} {
+		data := wiki.JSONObj{}
+		data.Set("title", "Nobody's")
+		if list != "-" {
+			data.Set("list", list)
+		}
+		if _, err := wk.CreateTask(access.Asker{}, data, "Create task"); err == nil || err.Error() != wiki.MsgTaskNoInbox.With().String() {
+			t.Errorf("a nameless asker's task in no list (%v): %v", list, err)
+		}
+	}
+	if wikitest.FileText(t, wk.TaskFiles.OpenPath("")) != shared {
+		t.Error("a nameless asker's task was written to the shared tasks")
+	}
 	wk.Settings().Users["vera"].Role = people.RoleViewer
 	if wk.InboxOwner(access.AsUser("alice")) != "alice" || wk.InboxOwner(access.AsUser(store.Visitor)) != "" {
 		t.Error("InboxOwner")
@@ -519,8 +528,7 @@ func TestInbox(t *testing.T) {
 	if _, err := make("vera", "title", "Hers"); !wikitest.RefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer's task: %v", err)
 	}
-	// The task made before there were users is shared and in no list: a
-	// stray until the next start, which puts it in #general.
+	// The stray is shared and in no list until the next start.
 	if got := wikitest.OpenByID(wk, "bob")[loose.ID]; got == nil || got.Owner != "" || got.List != "" {
 		t.Errorf("the task from before: %+v", got)
 	}
@@ -551,8 +559,8 @@ func TestInbox(t *testing.T) {
 // A start reads every task file to file tasks and set up the lists once;
 // from then on, while git says the task files are as Zonewiki left them, a
 // start reads the open tasks' files and this month's closed ones, not the
-// archives. A file changed by hand, users turned on or off, or no mark, and
-// it reads them again.
+// archives. A file changed by hand, a mark from before the wiki had users,
+// or no mark, and it reads them again.
 func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -652,14 +660,22 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Users turned off: the mark is of a wiki with users.
-	wk.Settings().Users = nil
-	if wk.TasksChecked() {
-		t.Error("checked though the wiki has no users now")
+	// A mark left before the wiki had users (it says users=false): its
+	// shared tasks may be in no list, so the files are read again.
+	if mark, err := os.ReadFile(wk.TasksCheckedPath()); err != nil || !strings.HasPrefix(string(mark), "2 users=true head=") {
+		t.Errorf("the mark %q (%v)", mark, err)
+	} else {
+		if err := os.WriteFile(wk.TasksCheckedPath(), []byte(strings.Replace(string(mark), "users=true", "users=false", 1)), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if wk.TasksChecked() {
+			t.Error("checked with a mark from before the wiki had users")
+		}
+		if _, read := start(); !read || !wk.TasksChecked() {
+			t.Errorf("after a mark from before users: read %v, checked %v", read, wk.TasksChecked())
+		}
 	}
 	// Without git nothing says that the files didn't change.
-	wikitest.WithUsers(t, wk, "alice", "bob")
-	start()
 	wk.Cfg.GitEnabled = false
 	if wk.TasksChecked() {
 		t.Error("checked without git")

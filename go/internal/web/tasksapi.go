@@ -760,6 +760,10 @@ type importTarget struct {
 func (sv *Server) importTargetOf(user asker.Asker, ref string) (importTarget, error) {
 	to := importTarget{lists: sv.wk.TaskLists(user)}
 	to.inbox = tasksyntax.IsInbox(ref, to.lists)
+	if to.inbox && sv.wk.PrivateFolder(user) == "" {
+		// The Inbox is a signed-in user's own: there is no shared one.
+		return importTarget{}, refusal.Refuse(wiki.MsgTaskNoInbox)
+	}
 	if ref := tasksyntax.CleanList(ref); ref != "" && !to.inbox {
 		l, ok := tasksyntax.ResolveList(ref, to.lists)
 		if !ok || !sv.wk.CanSeeList(user, l) {
@@ -852,19 +856,17 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 }
 
 // placeImported: the list and owner of the imported task t (snap, as the
-// file has it) as to says. Into the Inbox: the importer's own, or with no
-// private folder the shared Inbox's. Into no list: where its own list
+// file has it) as to says. Into the Inbox: the importer's own (one with no
+// private folder has none: importTargetOf refuses it). Into no list: where its own list
 // says (PlaceSnapshot); true when that is its place's general. A task exported private
 // stays private, wherever it is imported: into a shared list it goes to the
 // importer's Inbox instead.
 func (sv *Server) placeImported(user asker.Asker, t *wiki.Task, snap jsonobj.Obj, to importTarget) (general bool) {
 	into := to.list
 	switch private := jsonobj.True(snap["private"]) && sv.wk.PrivateFolder(user) != ""; {
-	case to.inbox && sv.wk.PrivateFolder(user) != "":
+	case to.inbox:
 		// Into the Inbox: the importer's own, whatever the file says.
 		t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
-	case to.inbox:
-		t.List, t.Owner = "", taskmodel.SharedOwner
 	case into == nil:
 		return sv.wk.PlaceSnapshot(user, t, snap, to.lists)
 	case private && !into.Private():

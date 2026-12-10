@@ -425,18 +425,20 @@ func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
 	}
 
 	wk := wikitest.New(t, nil)
-	mow := wikitest.NewTask(t, wk, "", "Mow", false)
-	path := wk.TaskFiles.OpenPath("")
+	wikitest.WithUsers(t, wk, "alice")
+	alice := access.AsUser("alice")
+	mow := wikitest.NewTask(t, wk, "alice", "Mow", false)
+	path := wk.TaskFiles.OpenPath(wk.InboxOwner(alice))
 	before := wikitest.FileText(t, path)
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
-	active, closed, task, err := wk.FindForWriteLocked(access.Asker{}, mow.ID)
+	active, closed, task, err := wk.FindForWriteLocked(alice, mow.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	done := ask(`{"completed": true}`)
 	st, _ := tasklogic.StatusAsked(done)
-	active, closed = wk.MoveStatus(access.Asker{}, task, done, st, active, closed)
+	active, closed = wk.MoveStatus(alice, task, done, st, active, closed)
 	has := func(tasks []*access.Task) bool { return slices.Contains(tasks, task) }
 	if task.IsOpen() || has(active) || !has(closed) {
 		t.Errorf("completed: open %v, in the open tasks %v, in the closed %v", task.IsOpen(), has(active), has(closed))
@@ -446,7 +448,7 @@ func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
 	}
 	again := ask(`{"completed": false}`)
 	st, _ = tasklogic.StatusAsked(again)
-	active, closed = wk.MoveStatus(access.Asker{}, task, again, st, active, closed)
+	active, closed = wk.MoveStatus(alice, task, again, st, active, closed)
 	if !task.IsOpen() || !has(active) || has(closed) {
 		t.Errorf("reopened: open %v, in the open tasks %v, in the closed %v", task.IsOpen(), has(active), has(closed))
 	}

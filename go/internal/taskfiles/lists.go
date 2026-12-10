@@ -49,10 +49,10 @@ type Registry struct {
 	Lists   []*List
 	Pinned  []string          // the pinned lists' names, in order: the pills of the list switcher
 	PinsSet bool              // the file says which are pinned, be it none ("pinned": [])
-	Mine    map[string]string // the settings of My tasks: a user's own, without users the wiki's
+	Mine    map[string]string // the settings of My tasks: a user's own
 	All     map[string]string // the settings of All tasks (the shared registry)
 	// Order: the manual order of My tasks, task ids, first to last: a user's
-	// own, without users the wiki's. OrderSet: the file has one (be it
+	// own. OrderSet: the file has one (be it
 	// empty); without, My tasks starts from the lists' order.
 	Order    []string
 	OrderSet bool

@@ -337,11 +337,6 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			t.Errorf("not named yet, the tasks of %q are seen", owner)
 		}
 	}
-	if p, ok := wk.TaskUploadPlace(wiki.Asker{}, "t1"); !ok {
-		t.Error("not named yet, no upload for a task")
-	} else {
-		everyones("not named yet, a task's uploads", p)
-	}
 	sharedUploads("not named yet", wiki.Asker{})
 
 	// With users.

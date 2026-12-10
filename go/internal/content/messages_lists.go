@@ -13,16 +13,15 @@ const (
 
 // A space's list (cleanGroup).
 const (
-	msgListGroupNoUsers   message = "A space's list needs users: this wiki has none"
 	msgListGroupUnknown   message = "%q is no group's name"
 	msgListGroupNotMember         = access.MsgListGroupNotMember
 )
 
 // Making a list (CreateListOp).
 const (
-	msgListPrivateNoUsers message = "A private list needs users: this wiki has none"
-	msgListNoPrivateSpace         = access.MsgListNoPrivateSpace
-	msgListExists         message = "There is a list #%s already"
+	msgListPrivateNameless message = "Only a signed-in user has private lists"
+	msgListNoPrivateSpace          = access.MsgListNoPrivateSpace
+	msgListExists          message = "There is a list #%s already"
 )
 
 // Giving a list the name general where the asker doesn't own the place
@@ -43,7 +42,7 @@ const (
 // Deleting a list (ListDeleteAsked, planListDelete, listDeleteTarget).
 const (
 	msgListDeleteSameTarget  message = "Move its tasks to another list"
-	msgListDeleteNeedsTarget message = "With users a shared task is always in a list: name the list the tasks of #%s go to"
+	msgListDeleteNeedsTarget message = "A shared task is always in a list: name the list the tasks of #%s go to"
 )
 
 // Sharing a private list (ShareListOp).
@@ -68,6 +67,6 @@ const (
 
 // Following a list (FollowListOp).
 const (
-	msgListFollowNoUsers message = "This wiki has no users, so nobody follows a list"
-	msgListFollowPrivate message = "#%s is a private list, yours alone: there is no one else's news to follow"
+	msgListFollowNameless message = "Only a signed-in user follows a list"
+	msgListFollowPrivate  message = "#%s is a private list, yours alone: there is no one else's news to follow"
 )

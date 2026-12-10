@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // namingWiki: a wiki with git and its first commit, at format (0: no
@@ -129,6 +130,57 @@ func TestNamingAtStartWithoutUsers(t *testing.T) {
 	}
 	if namingThere(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)) {
 		t.Error("a main space's file written without users")
+	}
+}
+
+// A start of a wiki not named yet sets up its tasks as any start does
+// (SetUpTasks: its stray shared task goes to #general, in a commit by
+// Zonewiki, before the main space's file is there); the first users then
+// name it cleanly at the next start, and nothing is left in no list.
+func TestNamingAfterANotNamedStartFiledAStray(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, 1, false)
+	if kind, err := namingStart(wk); kind != store.NotNamed || err != nil {
+		t.Fatalf("%v %v", kind, err)
+	}
+	wk.SetUpTasks()
+	var stray *access.Task
+	for _, f := range wk.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner}) {
+		tasks, err := taskfiles.ReadStrict(f.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, task := range tasks {
+			if task.ID == "x1" {
+				stray = task
+			}
+		}
+	}
+	if stray == nil || stray.List != tasksyntax.GeneralListName {
+		t.Fatalf("the stray after a not-named start: %+v", stray)
+	}
+	if got := gitIn(t, wk, "status", "--porcelain"); got != "" {
+		t.Errorf("left uncommitted: %q", got)
+	}
+	path := wk.ConfigPath()
+	if err := settingsfile.Write(path, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := people.ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wk.StartSettings(s)
+	if kind, err := namingStart(wk); kind != store.NameNow || err != nil {
+		t.Fatalf("with users: %v %v", kind, err)
+	}
+	namingNamed(t, wk)
+	if got := openByID(wk, "alice")["x1"]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != "" {
+		t.Errorf("the stray once named: %+v", got)
 	}
 }
 

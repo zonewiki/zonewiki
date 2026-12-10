@@ -157,13 +157,12 @@ func (cn *Content) TasksWord(user access.Asker, scopes ...string) string {
 // it, and with "private" the user's own), when user sees that list and it
 // is as private as the snapshot says it was. A private task whose list is
 // gone (or that was in none) goes to user's Inbox. A shared one whose list
-// is gone goes, with users, to the list "general" of its place, or to its
+// is gone goes to the list "general" of its place, or to its
 // list whose name looks the same (tasksyntax.ListLike; general: it
 // has to be there, EnsureGeneralLocked), since a shared task is always in a
 // list: the space the snapshot names, else the main space; there the caller
 // asks whether user may put it (MayPutAt), and refuses it where not, as for
-// a list it names, so it never goes to another place. Without users to no
-// list, the wiki's Inbox. So a snapshot never makes a shared task private,
+// a list it names, so it never goes to another place. So a snapshot never makes a shared task private,
 // nor a private one shared. A private task has no assignee.
 func (cn *Content) PlaceSnapshot(user access.Asker, t *access.Task, snap jsonobj.Obj, lists map[string]tasksyntax.ListInfo) (general bool) {
 	private := jsonobj.True(snap["private"]) && cn.PrivateFolder(user) != ""
@@ -192,7 +191,7 @@ func (cn *Content) PlaceSnapshot(user access.Asker, t *access.Task, snap jsonobj
 		t.List, t.Owner = l.Name, l.Owner
 	case private:
 		t.Owner = taskmodel.UserOwner(user.Name)
-	case cn.Settings().Users != nil:
+	default:
 		t.List, t.Owner, general = tasklogic.GeneralNameIn(place, lists), place, true
 	}
 	if t.Private() {
@@ -467,8 +466,8 @@ func (cn *Content) parseTaskDate(s string) (time.Time, bool) {
 
 // ---- history ----
 
-// LogEvent adds an event to a task's history, by user ("" no one: Zonewiki, or
-// no users); from and to are the days a dated event moved between, or the
+// LogEvent adds an event to a task's history, by user ("" no one:
+// Zonewiki); from and to are the days a dated event moved between, or the
 // users an assignment went from and to ("" none).
 func (cn *Content) LogEvent(t *access.Task, user, event, from, to string) {
 	entry := HistoryEntry{At: cn.Now().Format("2006-01-02T15:04"), Event: event, By: user}

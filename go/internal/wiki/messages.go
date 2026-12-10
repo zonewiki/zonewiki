@@ -57,7 +57,8 @@ const (
 // importTargetOf), a list to change (listForWrite, PinListOp,
 // FollowListOp).
 const (
-	MsgNoList = content.MsgNoList
+	MsgNoList      = content.MsgNoList
+	MsgTaskNoInbox = content.MsgTaskNoInbox
 )
 
 // How many pages (pagesSaid): one, more or none.

@@ -15,8 +15,10 @@ const (
 	msgTaskCommentsNotList message = "comments must be a list"
 )
 
-// Putting a task in a list (applyList).
+// Putting a task in a list (applyList); an Inbox, pins and My tasks are a
+// signed-in user's own (inboxRefused, and an import into the Inbox).
 const (
+	MsgTaskNoInbox       message = "Only a signed-in user has an Inbox: name a list"
 	msgTaskPrivateNotSet message = "private is not set on a task: a task is private when its list is. Give list"
 	msgTaskMoveAlone     message = "A move to another space is a change of its own: move the task first, then change its comments"
 	msgTaskFilesStay     message = "The task's files can't go with it to #%s: %s is in the way there. Nothing is moved"

@@ -417,19 +417,22 @@ func TestDeleteList(t *testing.T) {
 func TestPins(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
-	mustList(t, wk, "", "shop", false)
-	mustList(t, wk, "", "work", false)
-	if err := wk.PinListOp(access.Asker{}, "shop", "1"); err != nil {
-		t.Fatal(err)
-	}
-	if err := wk.PinListOp(access.Asker{}, "work", "1"); err != nil {
-		t.Fatal(err)
-	}
-	if got := refsOf(wk.PinnedLists(access.Asker{}, wk.TaskLists(access.Asker{}))); !slices.Equal(got, []string{"shop", "work"}) {
-		t.Errorf("without users: %v", got)
-	}
 	withUsers(t, wk, "alice", "bob")
+	mustList(t, wk, "alice", "shop", false)
+	mustList(t, wk, "alice", "work", false)
 	mustList(t, wk, "alice", "gifts", true)
+	// One with no private folder has no pins: the shared registry holds
+	// no one's, and nothing is written there.
+	shared := fileText(t, wk.TaskFiles.ListsPath(""))
+	if err := wk.PinListOp(access.Asker{}, "shop", "1"); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
+		t.Errorf("a nameless asker's pin: %v", err)
+	}
+	if err := wk.PinOrderOp(access.Asker{}, []string{"shop"}); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
+		t.Errorf("a nameless asker's pin order: %v", err)
+	}
+	if got := refsOf(wk.PinnedLists(access.Asker{}, wk.TaskLists(access.Asker{}))); len(got) != 0 || fileText(t, wk.TaskFiles.ListsPath("")) != shared {
+		t.Errorf("a nameless asker's pins: %v", got)
+	}
 	pins := func(u string) []string {
 		return refsOf(wk.PinnedLists(access.AsUser(u), wk.TaskLists(access.AsUser(u))))
 	}
@@ -484,18 +487,10 @@ func TestANewListIsPinnedForWhoMadeIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	make("", "shop", false)
-	make("", "work", false)
-	if got := pins(""); !slices.Equal(got, []string{"shop", "work"}) {
-		t.Errorf("without users: %v", got)
-	}
-	mustList(t, wk, "", "quiet", false)
-	if got := pins(""); !slices.Equal(got, []string{"shop", "work"}) {
-		t.Errorf("an unpinned list is pinned: %v", got)
-	}
 	withUsers(t, wk, "alice", "bob")
 	make("alice", "team", false)
 	make("alice", "gifts", true)
+	mustList(t, wk, "alice", "quiet", false)
 	if got := pins("alice"); !slices.Equal(got, []string{"team", "private/gifts"}) {
 		t.Errorf("alice: %v", got)
 	}
@@ -509,35 +504,23 @@ func TestANewListIsPinnedForWhoMadeIt(t *testing.T) {
 func TestPinOrder(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
+	withUsers(t, wk, "alice", "bob", "vera")
 	for _, n := range []string{"a", "b", "c", "d"} {
-		if _, err := wk.CreateListOp(access.Asker{}, n, false, n != "d", "", ""); err != nil {
+		if _, err := wk.CreateListOp(access.AsUser("alice"), n, false, n != "d", "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
 	pins := func(u string) []string {
 		return refsOf(wk.PinnedLists(access.AsUser(u), wk.TaskLists(access.AsUser(u))))
 	}
-	if err := wk.PinOrderOp(access.Asker{}, []string{"c", "d", "nope", "a", "c"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := pins(""); !slices.Equal(got, []string{"c", "a", "b"}) {
-		t.Errorf("pins %v", got)
-	}
-	if err := wk.PinOrderOp(access.Asker{}, []string{"c", "a"}); err != nil {
-		t.Errorf("the same order: %v", err)
-	}
-	// With users the order is the user's own.
-	withUsers(t, wk, "alice", "bob", "vera")
-	for _, n := range []string{"a", "b", "c"} {
-		if err := wk.PinListOp(access.AsUser("alice"), n, "1"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := wk.PinOrderOp(access.AsUser("alice"), []string{"c"}); err != nil {
+	if err := wk.PinOrderOp(access.AsUser("alice"), []string{"c", "d", "nope", "a", "c"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := pins("alice"); !slices.Equal(got, []string{"c", "a", "b"}) || len(pins("bob")) != 0 {
 		t.Errorf("alice %v, bob %v", got, pins("bob"))
+	}
+	if err := wk.PinOrderOp(access.AsUser("alice"), []string{"c", "a"}); err != nil {
+		t.Errorf("the same order: %v", err)
 	}
 }
 
@@ -582,11 +565,11 @@ func inList(list string, tasks ...*access.Task) []*access.Task {
 	return tasks
 }
 
-// With users a shared task is always in a list: a start that reads the task
-// files puts the shared tasks without one, open and closed, in #general,
-// made for them and pinned for the wiki, and files them in its folder (a
-// wiki whose users were turned on later). A user's own tasks without a list
-// are their Inbox and stay.
+// A shared task is always in a list: a start that reads the task files
+// puts the shared tasks without one, open and closed, in #general, made
+// for them (pinned for no one: pins are each user's own), and files them in
+// its folder (a wiki from before its first user, a file edited by hand). A
+// user's own tasks without a list are their Inbox and stay.
 func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
@@ -595,12 +578,6 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	if err := taskfiles.Write(wk.TaskFiles.ClosedPath(""), []*access.Task{{ID: "3", Title: "Done", ClosedAt: "2026-02-01T10:00:00", CreatedAt: "2026-01-01T10:00:00"}}, false); err != nil {
 		t.Fatal(err)
 	}
-	// Without users a start files nothing, and makes no list.
-	wk.SetUpTasks()
-	if got := openByID(wk, "")["1"]; got.List != "" || len(wk.TaskLists(access.Asker{})) != 1 {
-		t.Fatalf("without users: %+v, lists %v", got, tasksyntax.SortedKeys(wk.TaskLists(access.Asker{})))
-	}
-	// Users are turned on: the next start files them.
 	withUsers(t, wk, "alice", "bob")
 	writeTasks(t, wk, "alice", oldTask("a1", "Hers"))
 	if err := wk.FileInGeneral(); err != nil {
@@ -625,15 +602,12 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	if l, ok := wk.TaskLists(access.AsUser("bob"))[tasksyntax.GeneralListName]; !ok || l.Private() || l.LeftOut() {
 		t.Errorf("#general: %+v", l)
 	}
-	if got := wk.TaskFiles.ReadLists("").Pinned; !slices.Equal(got, []string{"work", tasksyntax.GeneralListName}) {
+	if got := wk.TaskFiles.ReadLists("").Pinned; !slices.Equal(got, []string{"work"}) {
 		t.Errorf("the shared registry's pins %v", got)
 	}
 	startAgain(t, wk)
 	// A stray that turns up later (a file edited by hand) goes there too;
-	// the list is there, and an unpin of it stays.
-	if err := wk.PinListOp(access.Asker{}, tasksyntax.GeneralListName, "0"); err != nil {
-		t.Fatal(err)
-	}
+	// the list is there.
 	writeTasks(t, wk, "", oldTask("9", "Stray"))
 	if err := wk.FileInGeneral(); err != nil {
 		t.Fatal(err)
@@ -675,6 +649,36 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 	}
 }
 
+// A lists folder that can't be listed hides its lists' tasks from a
+// start: the start says so and leaves no mark, so the next one reads the
+// task files again, rather than taking them for filed.
+func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root lists any folder")
+	}
+	wk := testWiki(t, nil)
+	withUsers(t, wk, "alice")
+	mustList(t, wk, "alice", "work", false)
+	newTestTask(t, wk, "alice", "Report", false, "list", "work")
+	lists := filepath.Join(wk.TaskFiles.Dir(""), taskfiles.ListsDirName)
+	if err := os.Chmod(lists, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(lists, 0o755) })
+	wk.SetUpTasks()
+	if pagefiles.Exists(wk.TasksCheckedPath()) {
+		t.Error("the start left its mark")
+	}
+	if err := os.Chmod(lists, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wk.SetUpTasks()
+	if !pagefiles.Exists(wk.TasksCheckedPath()) {
+		t.Error("no mark once the folder can be listed")
+	}
+}
+
 // A wiki with users that never had a list or a registry: its shared tasks
 // without a list go to #general at start all the same.
 func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
@@ -691,7 +695,7 @@ func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 	if got := openByID(wk, "alice")["1"]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != "" {
 		t.Errorf("the task: %+v", got)
 	}
-	if text := fileText(t, wk.TaskFiles.ListsPath("")); strings.Contains(text, "version") || !strings.Contains(text, `"pinned": ["general"]`) {
+	if text := fileText(t, wk.TaskFiles.ListsPath("")); strings.Contains(text, "version") || strings.Contains(text, "pinned") || !strings.Contains(text, `"name": "general"`) {
 		t.Errorf("the registry:\n%s", text)
 	}
 	startAgain(t, wk)

@@ -25,12 +25,11 @@ import "strings"
 type Owner string
 
 // SharedOwner: everyone's: the shared tasks and lists, in _tasks/ at the
-// wiki's top, and all the tasks of a wiki without users.
+// wiki's top.
 const SharedOwner Owner = ""
 
 // UserOwner: the user name's own tasks and lists, their private ones. A
-// name is taken as it is: "" (no user, as in a wiki without users) is the
-// shared owner, a name that starts with "@" and goes on is read as a
+// name is taken as it is: "" (no user) is the shared owner, a name that starts with "@" and goes on is read as a
 // group's ("@dev"), and "@" alone is a user's to User and Personal but not
 // to Private (Personal says why).
 func UserOwner(name string) Owner { return Owner(name) }

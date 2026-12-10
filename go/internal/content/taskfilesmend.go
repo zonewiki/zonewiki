@@ -59,7 +59,7 @@ func (cn *Content) MayCarryTaskFiles(t *access.Task, to access.Owner, name strin
 	return nil
 }
 
-// MendTaskFiles: at start, with users, the files of each task that lie in
+// MendTaskFiles: at start, the files of each task that lie in
 // another folder than its space's (a carry cut off by a kill or a full
 // disk, a wiki moved into spaces/ before the files went with their tasks,
 // where they lie in the main space's folder and answer no one) go to its
@@ -72,9 +72,6 @@ func (cn *Content) MayCarryTaskFiles(t *access.Task, to access.Owner, name strin
 // lies. Only toward the task's own space, or the uploader's: a folder of
 // no task, and one that already is where it belongs, stays.
 func (cn *Content) MendTaskFiles() {
-	if cn.Settings().Users == nil {
-		return
-	}
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	type move struct{ id, here, to string }

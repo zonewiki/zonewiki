@@ -49,12 +49,12 @@ A keep task can't repeat: both say what happens after done.
 - **c t** on any page opens a new task in your **Inbox**, starting today; you stay on the page.
   On a phone, the **Task** button in the bottom bar does the same.
 - **+ New** (or **n**) in a task list makes a task there: in that list, with its tags, and starting today when you are on the Today tab.
-  With several users, a task list of no one list on a page of the main space or of a space you write in starts a new task in that space's list **general** (made with the first task when the space has none), so that whoever reads the page sees it (one that shows tasks by person, `assignee=`, keeps it in your Inbox); choose **🔒 Inbox** in **List** to keep it yours.
+  A task list of no one list on a page of the main space or of a space you write in starts a new task in that space's list **general** (made with the first task when the space has none), so that whoever reads the page sees it (one that shows tasks by person, `assignee=`, keeps it in your Inbox); choose **🔒 Inbox** in **List** to keep it yours.
   On your own pages and your private spaces' it starts in your Inbox.
 - **Make a task** in the editor's formatting bar turns lines of a page into tasks and puts references to them in their place, handy for action items in meeting notes ([Make task](../spec/rendering.md#make-task)).
 - Your assistant can make tasks too (see [AI assistants](assistants.md)).
 
-The dialog says under the title where the task goes, and with several users who will see it ("Adds to your Inbox: only you see it.", "Adds to the list Recipes / general: only the space Recipes sees it.").
+The dialog says under the title where the task goes, and who will see it ("Adds to your Inbox: only you see it.", "Adds to the list Recipes / general: only the space Recipes sees it.").
 A space's **general** that isn't there yet is said in the warning's colour.
 A new task goes on top of the list, where you see it; drag it (or press **Ctrl+Shift+↓**) to where it belongs.
 While you drag, its title goes along beside the pointer, and a line between the cards shows where it will land.
@@ -194,7 +194,7 @@ A **list** is a place a task is in: `shop`, `team`, `garden`.
 A tag sorts tasks; a list holds them.
 A task is in one list and can have any number of tags.
 
-The Tasks page has a row of pills at the top: **My tasks**, in a wiki with users **Updates** (it opens the Updates page: [News about your tasks](#news-about-your-tasks)), **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
+The Tasks page has a row of pills at the top: **My tasks**, **Updates** (it opens the Updates page: [News about your tasks](#news-about-your-tasks)), **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
 The first ones, each with a small icon, are views that are always there; after the thin line come your lists.
 Each pill counts what is due today or overdue there.
 When the pills don't fit on the line, swipe or scroll the row sideways; a faded end shows there are more that way.
@@ -242,7 +242,7 @@ A plain `todo` is the list of the space the page is in (on a page of your privat
 ### The Inbox
 
 The **Inbox** is the list everyone has without making it: a new task goes there unless it is made in a list, names one, or is made in a task list on a page of a space you write in (that space's **general**).
-With several users your Inbox is yours alone, so what you capture stays private until you file it.
+Your Inbox is yours alone, with one user in the wiki too, so what you capture stays private until you file it.
 It can't be renamed, deleted or shared.
 
 ### My tasks
@@ -384,7 +384,7 @@ Type `[[task:` in the editor and pick the task by its title: Zonewiki fills in i
 A repeating task's chip always shows the current occurrence.
 
 The other way round, a `[[wikilink]]` in a task's title or description lists the task under the page's **Linked tasks**.
-With users, **Discuss…** in a page's menu makes such a task from the page, to raise a point on it (see [Discussing a page](pages.md#discussing-a-page)).
+**Discuss…** in a page's menu makes such a task from the page, to raise a point on it (see [Discussing a page](pages.md#discussing-a-page)).
 
 ## Renaming a tag
 

@@ -64,18 +64,14 @@ func (cn *Content) UploadPlace(user access.Asker, page string) (place.Place, boo
 }
 
 // TaskUploadPlace: where a file that user uploads for the task id is kept:
-// with the task (PlaceOfTask), when the wiki has users and they see it (a new
-// task's id is the one its dialog made up, which the task then gets: the
-// first file for it makes the folder theirs until then, ClaimUnsaved);
-// without users with the shared ones, as nothing is anyone's. ok false: not
+// with the task (PlaceOfTask), when they see it (a new task's id is the
+// one its dialog made up, which the task then gets: the first file for it
+// makes the folder theirs until then, ClaimUnsaved). ok false: not
 // a task's id, or a task they don't see, or a folder that is another's or
 // no one's (a task deleted for good).
 func (cn *Content) TaskUploadPlace(user access.Asker, id string) (p place.Place, ok bool) {
 	if !place.TaskFolderRE.MatchString(id) {
 		return place.Place{}, false
-	}
-	if cn.Settings().Users == nil {
-		return place.Everyone(), true
 	}
 	if !cn.SeesTaskFiles(user, id) && !cn.ClaimUnsaved(user, id) {
 		return place.Place{}, false

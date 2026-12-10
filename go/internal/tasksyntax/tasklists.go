@@ -21,7 +21,7 @@ import (
 )
 
 // GeneralListName: the shared list that takes a shared task that loses its
-// list (with users a shared task is always in one): one in no list at start
+// list (a shared task is always in one): one in no list at start
 // (FileInGeneral), a deleted list's when no other is named, a restored task
 // whose list is gone. Made when first needed; otherwise a list as any
 // other, made, renamed, moved and deleted as any, but while it is called
@@ -49,8 +49,7 @@ func (l ListInfo) Group() string {
 
 // LeftOut: the list's tasks are left out of My tasks (its setting home=off):
 // a catalogue, a someday list. It counts for a list that is its user's own
-// (a private one; without users any): a shared task is in My tasks by its
-// assignee.
+// (a private one): a shared task is in My tasks by its assignee.
 func (l ListInfo) LeftOut() bool { return strings.EqualFold(l.Params.Get("home"), "off") }
 
 // ListSettingKeys: what List settings… sets on a list (the registry's
@@ -129,9 +128,9 @@ func TaskListRef(t *taskmodel.Task, lists map[string]ListInfo) string {
 
 // InboxRef: what names the Inbox where a list is named: the tasks in no
 // list (/tasks?list=inbox, [[tasks: list=inbox]], the filter word
-// list:inbox). With users those are each user's own, private: a new task
-// goes there unless it is made in a list or names one, and a shared task is
-// always in a list. Without users they are the wiki's. No list is called so
+// list:inbox). Those are each user's own, private: a new task goes there
+// unless it is made in a list or names one, and a shared task is always in
+// a list. No list is called so
 // (CheckListName). "none" names them too.
 const InboxRef = "inbox"
 

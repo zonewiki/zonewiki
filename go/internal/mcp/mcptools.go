@@ -636,7 +636,7 @@ func (tl *Tools) mcpListsText(user asker.Asker) string {
 		}
 		lines = append(lines, "- "+ref+" ("+strings.Join(facts, "; ")+")")
 	}
-	inbox := "a new task without a list is in the Inbox"
+	inbox := "a new task names its list: only a signed-in user has an Inbox"
 	if !tl.wk.InboxOwner(user).Shared() {
 		inbox = "a new task without a list is in the user's Inbox, which only they see; a list's tasks are seen by who is in its space"
 	}

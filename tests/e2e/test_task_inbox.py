@@ -364,7 +364,7 @@ def test_delete_sends_a_shared_lists_tasks_to_general(alice, monkeypatch):
     expect(dialog.locator("#list-delete-to option")).to_have_text(["No other shared list"])
     dialog.locator("#list-delete-submit").click()
     expect(dialog).to_be_visible()
-    expect(dialog.locator(".rename-error")).to_contain_text("With users a shared task is always in a list")
+    expect(dialog.locator(".rename-error")).to_contain_text("A shared task is always in a list")
     assert task(alice, "Agenda")["list"] == "general"
     # general is a name as any other: renamed away, its tasks go along, and a
     # list made general takes the next tasks that lose theirs.

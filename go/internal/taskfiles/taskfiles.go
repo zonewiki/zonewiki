@@ -25,6 +25,7 @@ package taskfiles
 import (
 	"cmp"
 	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -69,10 +70,9 @@ type Store struct {
 	// FolderOwner: whose files a folder (slash-separated, as
 	// Folder gives them) holds, Folder read back; false for any other.
 	FolderOwner func(folder string) (owner Owner, ok bool)
-	// Users: the users who may have task files of their own, sorted; none
-	// without users.
+	// Users: the users who may have task files of their own, sorted.
 	Users func() []string
-	// Private: user has task files of their own (with users, a user).
+	// Private: user has task files of their own (a user).
 	Private func(user asker.Asker) bool
 	// NoTasks: user sees no task at all (a public wiki's visitor); nil: no
 	// such user. Every read asks (Owners), so nothing above it can forget to.
@@ -83,8 +83,8 @@ type Store struct {
 	// forget to: of the owners whose files it changes once it has planned
 	// them, before it writes any (mayWritePlanned). nil: nobody writes.
 	MayWrite func(user asker.Asker, owners ...Owner) error
-	// Shared: user reads and writes the shared lists and tasks (with users,
-	// they are in the main space); nil: everyone does. Never asked for
+	// Shared: user reads and writes the shared lists and tasks (they are
+	// in the main space); nil: everyone does. Never asked for
 	// Everyone, which reads every owner's.
 	Shared func(user asker.Asker) bool
 	// Groups: the groups whose lists and tasks user reads and writes (they
@@ -341,17 +341,30 @@ var Everyone = asker.Asker{Name: "\x00everyone"}
 // dirs: the folders that hold task files of owner's: their Dir, then each
 // list's that is there, A–Z. **Who sees a task is decided by where it is
 // kept**: whose files a user reads and writes is Owners, so a write never
-// touches the files of a place its user doesn't see.
+// touches the files of a place its user doesn't see. A lists folder that
+// can't be listed shows the tasks of the others; what reads strictly
+// (readOwnerStrict: a write, a start's filing) is refused by listedDirs.
 func (s *Store) dirs(who asker.Asker, owner Owner) []string {
+	out, _ := s.listedDirs(owner)
+	return out
+}
+
+// listedDirs: dirs, and the error of a lists folder that is there and
+// can't be listed (none where there is no such folder): its lists' tasks
+// are not among them.
+func (s *Store) listedDirs(owner Owner) ([]string, error) {
 	out := []string{s.Dir(owner)}
-	entries, _ := os.ReadDir(filepath.Join(s.Dir(owner), ListsDirName))
+	entries, err := os.ReadDir(filepath.Join(s.Dir(owner), ListsDirName))
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
 	for _, e := range entries {
 		dir := filepath.Join(s.Dir(owner), ListsDirName, e.Name())
 		if e.IsDir() {
 			out = append(out, dir)
 		}
 	}
-	return out
+	return out, err
 }
 
 // The files of one folder: its open tasks, this month's closed ones (and
@@ -584,8 +597,8 @@ func (s *Store) readFiles(who asker.Asker, owner Owner, strict bool, files func(
 // ---- whose files ----
 
 // Owners: whose task files user reads and writes: the shared ones where
-// they read them (Shared) and, with users, their own and those of the
-// groups they are in.
+// they read them (Shared) and their own and those of the groups they are
+// in.
 func (s *Store) Owners(user asker.Asker) []Owner {
 	if s.NoTasks != nil && s.NoTasks(user) {
 		return nil
@@ -1226,6 +1239,9 @@ func (s *Store) readClosedAllStrict(who asker.Asker, owner Owner) ([]*Task, erro
 // readOwnerStrict: owner's open tasks and every closed one, read for a
 // write (ErrCorrupt when a file is unreadable), marked as owner's.
 func (s *Store) readOwnerStrict(who asker.Asker, owner Owner) (active, closed []*Task, err error) {
+	if _, err = s.listedDirs(owner); err != nil {
+		return nil, nil, err
+	}
 	if active, err = s.openOf(who, owner, true); err != nil {
 		return nil, nil, err
 	}
@@ -1863,18 +1879,20 @@ func (s *Store) WriteBothCommitted(user asker.Asker, active, closed []*Task, mes
 // format (a hand-edited file) as Zonewiki writes them, so later commits show
 // only what changed; the files of owners (of EveryOwner: the caller leaves
 // out those nobody may write), in one commit. An unreadable
-// file is left alone (its owner's files are): this is never worth failing
-// over. The commit says archived when closed tasks went into an archive,
+// file or lists folder is left alone (its owner's files are), and is the
+// error, so that a start doesn't take the files for filed. The commit says archived when closed tasks went into an archive,
 // rewritten when files were only written again (the caller's words).
 // A commit that fails is logged; the files stay as written.
-func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) {
+func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) error {
 	s.Lock()
 	defer s.Unlock()
 	moved := false
 	var changed []string
+	var unread error
 	for _, o := range owners {
 		active, closed, err := s.readOwnerStrict(Everyone, o)
 		if err != nil {
+			unread = errors.Join(unread, err)
 			continue
 		}
 		for _, t := range closed {
@@ -1883,7 +1901,7 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) {
 		changed = append(changed, s.fileOwner(o, active, closed, true)...)
 	}
 	if len(changed) == 0 {
-		return
+		return unread
 	}
 	msg := rewritten
 	if moved {
@@ -1893,6 +1911,7 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) {
 	if _, err := s.Commit("", msg, s.Touched(), changed...); err != nil {
 		oplog.Logf("%s: not committed, the files stay as written: %v", msg, err)
 	}
+	return unread
 }
 
 // FileByListLocked files every task of owners' that is in another folder
