@@ -4,8 +4,8 @@ page's [[tasks: …]], a list's own settings or those of All tasks."""
 
 import json
 
-from tests import layout
-from tests.conftest import HOST, inbox_file, list_page, make_list, preview, rendered, write_page
+from tests import layout, settings
+from tests.conftest import HOST, own_tasks_file, list_page, make_list, preview, rendered, write_page
 
 
 def save(client, **body):
@@ -36,6 +36,11 @@ class TestListSettings:
         # A list: its own settings (no page's), and how the user pinned it.
         assert ('data-settings-page="" data-settings-index="-1" data-settings-raw="" data-settings-list="shop" '
                 'data-settings-list-set="{&#34;keep&#34;:&#34;1&#34;}">') in html     # shared: no home
+        # One's own list: its tasks can be left out of My tasks (home).
+        assert make_list(client, "mine", private=True, headers=HOST).status_code == 302
+        html = client.get("/tasks?list=private/mine", headers=HOST).get_data(as_text=True)
+        assert ('data-settings-page="" data-settings-index="-1" data-settings-raw="" data-settings-list="private/mine" '
+                'data-settings-list-set="{}" data-settings-home="1">') in html
         html = client.get("/tasks", headers=HOST).get_data(as_text=True)
         assert 'data-settings-page="" data-settings-index="-1" data-settings-raw="">' in html
         # A name no list has: nothing to set.
@@ -112,7 +117,7 @@ class TestSave:
         assert resp.status_code == 200 and resp.get_json() == {"ok": True}
         registry = wiki_dir / layout.tasks() / "lists.json"
         assert ('    {"name": "shop", "limit": "5", "group": "none", "keep": "1", "labels": "To_buy,Cart", "new": "weekly", '
-                '"owners": ["tester"]}\n') in registry.read_text()
+                f'"owners": ["{settings.TEST_USER}"]}}\n') in registry.read_text()
         assert path.read_text() == text             # no page is written
         # Wherever the list shows: its page, with the page's own tab, and /tasks?list=.
         for url in ("/page/lists", "/tasks?list=shop"):
@@ -124,7 +129,7 @@ class TestSave:
         # "" takes a setting out; hiding in sharing mode is one too.
         assert save(client, list="shop", set={"limit": "", "noshare": "1"}).status_code == 200
         assert ('{"name": "shop", "group": "none", "keep": "1", "labels": "To_buy,Cart", "new": "weekly", "noshare": "1", '
-                '"owners": ["tester"]}') in registry.read_text()
+                f'"owners": ["{settings.TEST_USER}"]}}') in registry.read_text()
         # What is no setting of a list, and a list that isn't there.
         before = registry.read_text()
         for bad in ({"tag": "x"}, {"assignee": "me"}, {"pin": "1"}, {"limit": "0"}, {"list": "other"}, {"keep": "maybe"}):
@@ -158,7 +163,7 @@ class TestSave:
         data = json.loads(registry.read_text())
         data["all"] = {"group": "week", "limit": "7"}
         registry.write_text(json.dumps(data))
-        registry = inbox_file(wiki_dir, "lists.json")      # My tasks' are the user's own
+        registry = own_tasks_file(wiki_dir, "lists.json")      # My tasks' are the user's own
         data = json.loads(registry.read_text()) if registry.exists() else {}
         data["mine"] = {"view": "focus", "limit": "5", "labels": "Backlog,Now"}
         registry.write_text(json.dumps(data))
@@ -173,8 +178,6 @@ class TestSave:
 
 def test_a_save_is_one_commit(client, git_wiki_dir):
     import subprocess
-
-    from tests import settings
 
     def log():
         return subprocess.run(["git", "log", "--format=%s", "--name-only"], cwd=git_wiki_dir, capture_output=True,

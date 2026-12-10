@@ -2622,22 +2622,23 @@ class TestTasksPage:
         today = date.today().isoformat()
         own = lambda name: f"private/{name}"   # tester's own lists: Leave out of My tasks is offered on those
         for name in ("task", "shop"):
-            make_list(client, name, private=True, headers=HOST)
+            assert make_list(client, name, private=True, headers=HOST).status_code == 302
         for title, fields in (("Pay rent", {"list": own("task")}), ("Milk", {"list": own("shop")}),
                               ("Call Bob", {"list": own("task"), "tags": ["waiting"]}), ("Book trip", {})):
-            client.post("/api/tasks", json={"title": title, "due_date": today, **fields}, headers=HOST)
+            assert client.post("/api/tasks", json={"title": title, "due_date": today, **fields},
+                               headers=HOST).status_code == 201
         count = lambda: client.get("/api/tasks/due-count", headers=HOST).get_json()["count"]
         pin = lambda name, how: client.post("/tasks/pin-list", data={"list": own(name), "pin": how}, headers=HOST)
         home = lambda name, value: client.post("/api/tasks/settings", json={"list": own(name), "set": {"home": value}},
                                                headers=HOST)
         assert count() == 4   # every task of tester's own lists and Inbox, pinned or not
         for name, how in (("task", "1"), ("shop", "first"), ("task", "0"), ("shop", "0")):
-            pin(name, how)
+            assert pin(name, how).status_code == 302, (name, how)
             assert count() == 4, (name, how)   # a pin is a pill
         # But a list left out of My tasks, pinned or not.
         assert home("task", "off").status_code == 200
         assert count() == 2
-        pin("task", "1")
+        assert pin("task", "1").status_code == 302
         assert count() == 2
         assert home("task", "").status_code == 200
         assert count() == 4

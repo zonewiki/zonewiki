@@ -5,7 +5,7 @@ import json
 import re
 
 from tests import layout
-from tests.conftest import HOST, create_task, inbox_file, make_list
+from tests.conftest import HOST, create_task, own_tasks_file, make_list
 
 
 def export(client, **query):
@@ -130,7 +130,7 @@ def test_import_into_the_inbox_puts_the_tasks_in_no_list(client, wiki_dir):
     tasks = {t["title"]: t for t in client.get("/api/tasks", headers=HOST).get_json()}
     assert all("list" not in t and t["private"] is True for t in tasks.values()) and len(tasks) == 4
     assert [t["title"] for t in export(client, list="inbox").get_json()["tasks"]] == ["Milk", "Salt", "Tea", "Rice"]
-    assert sorted(t["title"] for t in json.loads(inbox_file(wiki_dir).read_text())) == ["Milk", "Rice", "Salt", "Tea"]
+    assert sorted(t["title"] for t in json.loads(own_tasks_file(wiki_dir).read_text())) == ["Milk", "Rice", "Salt", "Tea"]
     assert '"general"' not in (wiki_dir / layout.lists_file()).read_text()
 
 
@@ -146,4 +146,4 @@ def test_an_undone_delete_goes_back_where_it_was_or_into_the_inbox(client, wiki_
     assert tasks == {"Milk": "shop", "Salt": "general", "Tea": "general", "Rice": None}
     registry = (wiki_dir / layout.lists_file()).read_text()
     assert '"general"' in registry and '"private"' not in registry
-    assert [t["title"] for t in json.loads(inbox_file(wiki_dir).read_text())] == ["Rice"]
+    assert [t["title"] for t in json.loads(own_tasks_file(wiki_dir).read_text())] == ["Rice"]

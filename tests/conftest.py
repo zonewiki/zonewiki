@@ -86,10 +86,16 @@ def write_page(wiki_dir: Path, slug: str, content: str) -> Path:
     return path
 
 
-def inbox_file(wiki: Path, name: str = "tasks.json") -> Path:
-    """A file of the signed-in tester's inbox (tasks in no list, kept in
-    the personal space), tasks.json unless named (closed.json …); its
-    folder is made if missing, so a test can write one before Zonewiki has."""
+# The signed-in TEST_USER's inbox (their tasks in no list, kept in their
+# personal space), relative to the wiki, as git commands take it.
+INBOX = layout.tasks_file(layout.own(settings.TEST_USER))
+
+
+def own_tasks_file(wiki: Path, name: str = "tasks.json") -> Path:
+    """A file of the signed-in TEST_USER's own tasks folder: their inbox
+    (tasks.json unless named; closed.json …) and their registry
+    (lists.json, with their pins). Its folder is made if missing, so a test
+    can write one before Zonewiki has: not for a check that Zonewiki made it."""
     path = wiki / layout.tasks(layout.own(settings.TEST_USER), name)
     path.parent.mkdir(parents=True, exist_ok=True)
     return path

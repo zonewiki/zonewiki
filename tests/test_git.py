@@ -15,13 +15,11 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, git_setup, write_page
+from tests.conftest import HOST, INBOX, git_setup, write_page
 from tests.goserver import GoServer, _flags, _settings
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
-# The signed-in TEST_USER's tasks go to their own inbox, in their personal space.
-INBOX = layout.tasks_file(layout.own(settings.TEST_USER))
 # A history row's words, by TEST_USER: the label, then who saved it.
 HIST_WHAT = r'<span class="hist-what">([^<]*)<span class="hist-by"> · ' + settings.TEST_USER + '</span></span>'
 

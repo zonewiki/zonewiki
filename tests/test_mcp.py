@@ -25,7 +25,8 @@ from tests.semantic import make_index
 TOKEN = "test-token"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 # A task the tests' user (settings.TEST_USER, whose token TOKEN is) made says so.
-FROM_ME = "from: tester (the user)"
+FROM_ME = f"from: {settings.TEST_USER} (the user)"
+ME = re.escape(settings.TEST_USER)   # in a pattern
 
 
 @pytest.fixture(autouse=True)
@@ -1127,14 +1128,14 @@ class TestTaskComments:
         text, err = call(client, "search_tasks", tag="task")
         assert not err
         assert "the notes\n\nComments:\n- " in text
-        assert re.search(r"- \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(tester\): asked alex: 6 people", text)
+        assert re.search(rf"- \d{{4}}-\d{{2}}-\d{{2}} \d{{2}}:\d{{2}} \({ME}\): asked alex: 6 people", text)
 
     def test_comment_of_several_lines(self, client):
         # Its following lines go under the first, so the list still reads as one.
         tid = _task_id(call(client, "create_task", title="Paint the fence")[0])
         text, err = call(client, "update_task", id=tid, comment="Bought:\n\n- brushes\n- primer")
         assert not err
-        assert re.search(r"- \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(tester\): Bought:\n  \n  - brushes\n  - primer", text)
+        assert re.search(rf"- \d{{4}}-\d{{2}}-\d{{2}} \d{{2}}:\d{{2}} \({ME}\): Bought:\n  \n  - brushes\n  - primer", text)
 
 
 # ── Files ────────────────────────────────────────────────────────────────────
@@ -1561,7 +1562,7 @@ class TestQuicknoteNotes:
                          note=True, summary="for Friday")
         assert not err
         slug = re.search(r"Created note (\S+) ", text).group(1)
-        assert re.fullmatch(r"spaces/~/tester/\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_alex-prep", slug)   # the user's own
+        assert re.fullmatch(rf"spaces/~/{ME}/\d{{4}}-\d{{2}}-\d{{2}}_\d{{2}}-\d{{2}}-\d{{2}}_alex-prep", slug)   # the user's own
         assert "file_note" in text
         # No title in the content: the name becomes it.
         assert (git_wiki_dir / f"{slug}.md").read_text() == "# Alex prep\n\nAsk about the roadmap.\n"
@@ -1897,9 +1898,9 @@ class TestHistory:
         assert not err
         rows = text.splitlines()
         assert rows[0].startswith("Changes, newest first (")
-        assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d \| [0-9a-f]{7} \| Create task \(by tester through an assistant\) \| \"A task\" \(task [0-9a-f]{8}\)", rows[1])
-        assert rows[2].endswith("| Create other (by tester through an assistant) | other")
-        assert rows[4].endswith("| Create notes/p: first (by tester through an assistant) | notes/p")
+        assert re.fullmatch(rf"\d{{4}}-\d\d-\d\d \d\d:\d\d \| [0-9a-f]{{7}} \| Create task \(by {ME} through an assistant\) \| \"A task\" \(task [0-9a-f]{{8}}\)", rows[1])
+        assert rows[2].endswith(f"| Create other (by {settings.TEST_USER} through an assistant) | other")
+        assert rows[4].endswith(f"| Create notes/p: first (by {settings.TEST_USER} through an assistant) | notes/p")
         assert call(client, "history", under="notes")[0].count("\n") == 2
         from datetime import date, timedelta
         tomorrow = (date.today() + timedelta(days=1)).isoformat()
@@ -1916,7 +1917,7 @@ class TestHistory:
         assert not err
         rows = text.splitlines()
         assert rows[0].startswith("Versions of notes/p, newest first (all 2)")
-        assert rows[1].endswith("| +1 -1 | Update notes/p (by tester through an assistant)")
+        assert rows[1].endswith(f"| +1 -1 | Update notes/p (by {settings.TEST_USER} through an assistant)")
         sha = rows[2].split(" | ")[0]
         diff = call(client, "history", slug="notes/p", version=sha)[0]
         assert diff.startswith(f"notes/p, version {sha} of ") and "+v1" in diff
@@ -2047,12 +2048,22 @@ class TestCreateTask:
         for none in ("", "inbox"):
             text, err = call(client, "update_task", id=tid, list=none)
             assert err and "A shared task is always in a list" in text, none
+        # A task in one's own list goes back into the Inbox by its name, or by none.
+        assert make_list(client, "mine", private=True, headers=HOST).status_code == 302
+        tid = _task_id(call(client, "create_task", title="Own", list="private/mine")[0])
+        inbox = wiki_dir / layout.tasks_file(layout.own(settings.TEST_USER))
+        for none in ("", "inbox"):
+            assert "Own" not in [t["title"] for t in json.loads(inbox.read_text())]
+            text, err = call(client, "update_task", id=tid, list=none)
+            assert not err and "list:" not in text, (none, text)
+            assert {t["title"]: t.get("list") for t in json.loads(inbox.read_text())}["Own"] is None
+            assert "list: private/mine" in call(client, "update_task", id=tid, list="private/mine")[0]
 
     def test_a_task_list_is_made_once(self, client, wiki_dir):
         text, err = call(client, "create_task_list", name="#Shop runs", summary="for the weekend")
         assert not err and "Created the list shop-runs, seen with its tasks by the space Wiki, the main space " in text
         assert "/tasks?list=shop-runs" in text
-        assert '{"name": "shop-runs", "owners": ["tester"]}' in (wiki_dir / layout.lists_file()).read_text()
+        assert f'{{"name": "shop-runs", "owners": ["{settings.TEST_USER}"]}}' in (wiki_dir / layout.lists_file()).read_text()
         # An assistant's list is pinned as one made in the browser is: last, a pill of the switcher, the user's pin.
         own = wiki_dir / layout.lists_file(layout.own(settings.TEST_USER))
         assert '"pinned": ["shop-runs"]' in own.read_text() and "pinned" not in (wiki_dir / layout.lists_file()).read_text()
@@ -2069,7 +2080,7 @@ class TestCreateTask:
         assert call(client, "create_task_list", name="a,b")[1] and call(client, "create_task_list", name=" ")[1]
         # A private list is the user's own.
         text, err = call(client, "create_task_list", name="mine", space="private")
-        assert not err and text.startswith("Created the list private/mine, seen with its tasks by only tester ")
+        assert not err and text.startswith(f"Created the list private/mine, seen with its tasks by only {settings.TEST_USER} ")
 
     def test_bad_input_is_a_tool_error(self, client, wiki_dir):
         text, err = call(client, "create_task", title="x", due="next week")
@@ -2390,7 +2401,7 @@ class TestCommentAndDeleteTask:
         tid = _task_id(call(client, "create_task", title="Call Bob")[0])
         text, err = call(client, "update_task", id=tid, comment="left a voicemail", summary="bob")
         assert not err and text.startswith("Comment added.")
-        assert re.search(r"Comments:\n- \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(tester\): left a voicemail", text)
+        assert re.search(rf"Comments:\n- \d{{4}}-\d{{2}}-\d{{2}} \d{{2}}:\d{{2}} \({ME}\): left a voicemail", text)
         assert self_log(git_wiki_dir)[0] == "Comment on task: bob (MCP)"
         assert call(client, "update_task", id=tid, comment=" ")[1]
 

@@ -7,7 +7,7 @@ import re
 from datetime import date, timedelta
 
 from tests import settings
-from tests.conftest import HOST, inbox_file, make_list, write_page
+from tests.conftest import HOST, own_tasks_file, make_list, write_page
 
 
 def task(client, **fields):
@@ -79,7 +79,7 @@ class TestRendering:
         # tasks.json is read leniently: a hand edit or a pull can put
         # anything in a date, which the chip's title must not turn into markup.
         t = task(client, title="Hand edited", due_date=day(1), start_date=day(2))
-        path = inbox_file(wiki_dir)
+        path = own_tasks_file(wiki_dir)
         bad = '"><form action="/delete/index"><button>x'
         data = json.loads(path.read_text(encoding="utf-8"))
         items = data if isinstance(data, list) else data["tasks"]

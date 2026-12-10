@@ -12,7 +12,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, batch_yes, create_task, form_yes, inbox_file, put_yes
+from tests.conftest import HOST, batch_yes, create_task, form_yes, own_tasks_file, put_yes
 
 
 def _tasks(client):
@@ -37,7 +37,7 @@ def _move(client, moves, **more):
 
 def _unplace(wiki_dir, *ids):
     """The tasks ids without a place, as in a file edited by hand."""
-    path = inbox_file(wiki_dir)
+    path = own_tasks_file(wiki_dir)
     tasks = json.loads(path.read_text())
     for t in tasks:
         if t["id"] in ids:

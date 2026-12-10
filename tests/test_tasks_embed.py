@@ -8,7 +8,7 @@ from datetime import date
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, create_task, inbox_file, list_page, make_list, preview, write_page
+from tests.conftest import HOST, create_task, own_tasks_file, list_page, make_list, preview, write_page
 
 
 # ── Rendering ───────────────────────────────────────────────────────────────────
@@ -455,7 +455,7 @@ class TestListSwitcher:
         assert 'data-settings-mine="1"' in html and 'data-settings-raw=""' in html
         save = lambda was, **set: client.post("/api/tasks/settings", json={"mine": True, "was": was, "set": set}, headers=HOST)
         assert save("", view="open", limit="4").status_code == 200
-        assert '"mine": {"view": "open", "limit": "4"}' in inbox_file(wiki_dir, "lists.json").read_text()   # the user's
+        assert '"mine": {"view": "open", "limit": "4"}' in own_tasks_file(wiki_dir, "lists.json").read_text()   # the user's
         assert git_log(wiki_dir)[0] == "Change the settings of My tasks"
         html = self.get(client, "/tasks?mine=1")
         assert 'data-init-view="open"' in html and 'data-init-limit="4"' in html
@@ -628,13 +628,13 @@ class TestListSwitcher:
         html = self.get(client, "/tasks?list=work")
         assert places(html) == [("mine", "My tasks", False), ("updates", "Updates", False), ("inbox", "Inbox", False), ("list:home", "home", False),
                                 ("list:work", "work", True)]
-        text = inbox_file(wiki_dir, "lists.json").read_text()      # pins are the user's own
+        text = own_tasks_file(wiki_dir, "lists.json").read_text()      # pins are the user's own
         assert '"pinned": ["home", "work"]' in text
         assert git_log(wiki_dir)[:3] == ["Create list #work", "Create task", "Create list #home"]    # the pin is in the list's commit
         # A list made where the page stays (the dialog that moves tasks) too.
         resp = client.post("/api/tasks/lists", json={"name": "later"}, headers=HOST)
         assert resp.get_json() == {"ref": "later", "name": "later", "private": False, "space": "main", "space_title": "Wiki", "pinned": True}
-        assert '"pinned": ["home", "work", "later"]' in inbox_file(wiki_dir, "lists.json").read_text()
+        assert '"pinned": ["home", "work", "later"]' in own_tasks_file(wiki_dir, "lists.json").read_text()
 
     def test_the_pills_in_another_order(self, client, wiki_dir):
         # Dragging the pills posts their order: the pinned lists named first,
@@ -651,7 +651,7 @@ class TestListSwitcher:
         assert order("inbox", "mine", "b") == 204
         assert [k for k, _, _ in places(self.get(client, "/tasks"))] == ["mine", "updates", "inbox", "list:b", "list:c", "list:a"]
         assert order("c", "a") == 204
-        assert '"pinned": ["c", "a", "b"]' in inbox_file(wiki_dir, "lists.json").read_text()
+        assert '"pinned": ["c", "a", "b"]' in own_tasks_file(wiki_dir, "lists.json").read_text()
         before = git_log(wiki_dir)
         assert before[0] == "Reorder the pinned lists"
         assert order("c", "a", "b") == 204 and order() == 204 and git_log(wiki_dir) == before   # the same order: no commit
@@ -768,8 +768,8 @@ class TestInitialTasks:
         assert titles("/tasks") == ["Later", "Loose", "Milk", "Report"]
         assert titles("/tasks?tag=x") == ["Later", "Loose", "Milk", "Report"]      # a tag's view is every task, filtered
         # A page: what any of its lists shows; a list that isn't there adds nothing.
-        write_page(wiki_dir, "spaces/~/tester/two", "[[tasks: list=private/shop]]\n\n[[tasks: list=private/work]]\n\n[[tasks: list=nope]]\n")
-        assert titles("/page/spaces/~/tester/two") == ["Milk", "Report"]
+        write_page(wiki_dir, f"spaces/~/{settings.TEST_USER}/two", "[[tasks: list=private/shop]]\n\n[[tasks: list=private/work]]\n\n[[tasks: list=nope]]\n")
+        assert titles(f"/page/spaces/~/{settings.TEST_USER}/two") == ["Milk", "Report"]
         write_page(wiki_dir, "mixed", "[[tasks: list=shop]]\n\n[[tasks: tag=x]]\n")
         assert titles("/page/mixed") == ["Later", "Loose", "Milk", "Report"]
         # lists= is no embed's (until 2026-11 the Pinned view's params said it):

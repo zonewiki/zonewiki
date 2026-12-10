@@ -18,8 +18,8 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, create_task
-from tests.test_git import INBOX, git, save
+from tests.conftest import HOST, INBOX, create_task
+from tests.test_git import git, save
 
 TOKEN = "test-token"
 
