@@ -78,14 +78,6 @@ func GroupHomeText(group string) string {
 		", and by no one else in this wiki.\n\n## Links\n\n"
 }
 
-// isGroupHomeText: text is what Zonewiki wrote on group's home, now or before
-// the home asked what the group is for; a rename writes the new name's.
-func isGroupHomeText(text, group string) bool {
-	return text == GroupHomeText(group) || text == "# "+group+
-		"\n\nPages in this folder are seen and changed by whoever is in the group @"+group+
-		", and by no one else in this wiki.\n\n## Links\n\n"
-}
-
 // GroupHomeSlug: the home of a group's folder ("spaces/dev/index").
 func GroupHomeSlug(group string) string { return place.SpaceFolder(group) + "/index" }
 
