@@ -495,7 +495,7 @@ Pick people in **People**, and groups of yours in **Groups**, as pills; **A line
 | Read | as a mention: opening the page, **Mark read**, **Mark all read** (Updates, above) |
 | Nothing of the page | no commit, nothing in its text or its history; told again, the latest telling (or a mention) is what they see, once |
 | The line | on one line, at most 500 characters |
-| Who may | whoever is signed in and reads the page, a viewer too (it changes nothing of the wiki: `viewerWrites`); not in sharing mode, not a visitor, not without users. Your private page, or a note, has nobody else to tell: no **Tell…** |
+| Who may | whoever is signed in and reads the page, a viewer too (it changes nothing of the wiki: `viewerWrites`); not in sharing mode, not a visitor. Your private page, or a note, has nobody else to tell: no **Tell…** |
 | Refused | a name or group that can't be told about the page: nobody is told, and the page says which; a page you don't see, or that isn't there, is not found |
 
 It doesn't give anyone the page: who reads a page is its place's (Private pages and Group pages in `docs/spec/users.md`); to give it to more people, **Share…** moves it.
@@ -576,7 +576,7 @@ With a watched folder every page's last commit is asked, with none only the page
 **The list** is Changes' own (`WikiChanges` with `ChangesOf.Watched`): git is asked for the watched pages and folders alone (`Watched.pathspecs`), of a watched folder only its pages are listed (not its task files or uploads), and each file as its reader may see it, as ever.
 `FreshFor` marks a row: it changed a page that has news, after the commit seen.
 
-**The routes**: `POST /watch` (`page` or `folder`, `on=0` to stop, `back`) and `POST /watch/read`, both for a user alone (404 without users and for a visitor).
+**The routes**: `POST /watch` (`page` or `folder`, `on=0` to stop, `back`) and `POST /watch/read`, both for a user alone (404 for a visitor).
 A page must be one the asker sees, and there; a folder is any path pages can be in, and its watch tells nothing of what is in it.
 An assistant's connection that was given less than its user sees (not their private place, or only some groups) names only a folder it reaches (`WatchesFolder`, which asks `CanSee` of a page in it): what a user watches is theirs, one file for all their connections, and a watch set or ended there would change something of a place the connection wasn't let into.
 Every other folder is none to it (the tool's "No page …"; the route is a session's, which is never such a connection), whether it is its user's own, a group's they are in, or of no group or user at all, so the answer says nothing of their other places (`test_it_watches_and_unwatches_only_a_folder_it_reaches` in `tests/test_narrowed.py`).

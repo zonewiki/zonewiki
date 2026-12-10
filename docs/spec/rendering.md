@@ -155,7 +155,7 @@ The text stays `@name`: the chip is how it is shown, nothing is written into the
 | On a page | a chip for a user who reads the page and can be told (Mentions on pages in `docs/spec/navigation.md`); the editor's preview shows the same |
 | In a task's description and comments | a chip for a user a task can be given to (Mentions in `docs/spec/tasks.md`) |
 | Any other `@word` | the text it was: no such user, one who doesn't see the page, a name in code, the `@` of a mail address |
-| Who isn't signed in, a wiki without users | no chips at all |
+| Who isn't signed in | no chips at all |
 | In a heading, in a link's text | a chip too; the heading's id and its label in the side column are of the text as written |
 
 How: `@name` is an inline of its own (`mentionParser` in `go/internal/render/markdown.go`, triggered by `@` after a space, a bracket or a line's start, as `mentionRE` reads a mention), whose node holds the text as its child, so every reading of a heading's or a link's text reads the name as written.

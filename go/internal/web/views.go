@@ -1238,12 +1238,12 @@ func (sv *Server) promoteAsk(user wiki.Asker, slug, to, link string) (refused, a
 
 // mayDiscuss: the page's ⋯ menu has Discuss… (a task that links to the
 // page or one of its sections, made in a list others see: js/pagemenu.js).
-// With users, for who may make tasks, on a page others read too: a private
-// page and a note have nobody to discuss with, and neither has a wiki
-// without users. Not in sharing mode, which shows no names.
+// For a user who may make tasks, on a page others read too: a private
+// page and a note have nobody to discuss with. Not in sharing mode, which
+// shows no names.
 func (sv *Server) mayDiscuss(rq *wiki.Req, slug string) bool {
 	user := rq.Who()
-	return sv.wk.Settings().Users != nil && user.Name != "" && sv.wk.MayWriteTasks(user) == nil && !rq.Sharing &&
+	return user.Name != "" && sv.wk.MayWriteTasks(user) == nil && !rq.Sharing &&
 		!sv.wk.IsQuicknote(slug) && !sv.wk.PlaceOf(slug).Personal()
 }
 

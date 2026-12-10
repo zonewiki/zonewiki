@@ -101,7 +101,7 @@ func (wk *Wiki) taskWritten(w content.TaskWrite) {
 // with @name (logMentions), those who turned that mail on.
 func (wk *Wiki) TellMentioned(by string, t *access.Task, named []string, text ...string) {
 	s := wk.Settings()
-	if by == "" || s.Users == nil || !wk.Cfg.Mail.On() {
+	if by == "" || !wk.Cfg.Mail.On() {
 		return
 	}
 	for _, name := range named {
@@ -118,7 +118,7 @@ func (wk *Wiki) TellMentioned(by string, t *access.Task, named []string, text ..
 // who it names.
 func (wk *Wiki) tellComment(by string, t *access.Task, text string, named []string) {
 	s := wk.Settings()
-	if by == "" || s.Users == nil || !wk.Cfg.Mail.On() || t.Private() {
+	if by == "" || !wk.Cfg.Mail.On() || t.Private() {
 		return
 	}
 	wk.TellMentioned(by, t, named, text)
@@ -140,10 +140,10 @@ func (wk *Wiki) tellComment(by string, t *access.Task, text string, named []stri
 // TellAssigned mails each user the open tasks among tasks that by gave them
 // with this write: one mail a user, sent in the background, since a task
 // write doesn't wait for a mail server; a failure is logged. Nothing for a
-// task one takes oneself, or without users.
+// task one takes oneself, or given by no one (by "").
 func (wk *Wiki) TellAssigned(by string, before AssignedBefore, tasks ...*access.Task) {
 	s := wk.Settings()
-	if by == "" || s.Users == nil || !wk.Cfg.Mail.On() {
+	if by == "" || !wk.Cfg.Mail.On() {
 		return
 	}
 	given := map[string][]*access.Task{}

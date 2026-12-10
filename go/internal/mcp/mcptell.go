@@ -17,7 +17,7 @@ import (
 // that only reads tells nobody either.
 func (tl *Tools) tellTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	if !tl.wk.MayWatch(user) {
-		return "", ToolErr("This wiki has no users: there is nobody to tell.")
+		return "", ToolErr("Only a user of the wiki tells others about a page, and this asks for no user: nobody was told.")
 	}
 	raw, err := strArg(args, "slug", true)
 	if err != nil {

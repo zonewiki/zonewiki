@@ -119,8 +119,8 @@ On a group's page, a list that others see says so under the title: "Adds to the 
 Its List field offers the page's space's lists first, then the others, each with its space (A list's address); New list… there is for the page's space unless you choose another (For, in Making a list).
 Nobody is told by a point alone: name who should answer in **Assignee**, or with `@name` in the text (Mentions), or let them follow the list (Following a list).
 
-Discuss… is there with users, for who may make tasks, on a page others read (`mayDiscuss` in `go/internal/web/views.go`):
-not on a private page or a note (a task of your own that links to it is made as any task is), not for a viewer, not in sharing mode, and not in a wiki without users, where there is nobody to discuss with.
+Discuss… is there for who may make tasks, on a page others read (`mayDiscuss` in `go/internal/web/views.go`):
+not on a private page or a note (a task of your own that links to it is made as any task is), not for a viewer, and not in sharing mode.
 A link to a page in any task does the same, however the task was made: an assistant raises a point with `create_task` and the link in `description`, and reads the points on a page with `read_page` (`docs/spec/mcp.md`).
 
 How: `js/discuss.js`.

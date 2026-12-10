@@ -33,8 +33,8 @@ type TellGroup struct {
 // and can be told (MentionableOn), not user, and the spaces user is in
 // with someone of those in them, each with those of its people (by its
 // member list: SeersAmong, the names A–Z as MentionableOn gives them).
-// Nothing for a page user doesn't see, in a
-// wiki without users, for a visitor.
+// Nothing for a page user doesn't see, for an asker of no name, for a
+// visitor.
 func (wk *Wiki) Tellables(user access.Asker, slug string) (names []string, groups []TellGroup) {
 	names = wk.MentionableOn(user, slug, false)
 	if len(names) == 0 {

@@ -1273,7 +1273,7 @@ The token is when the link ends and a MAC over the user, the address and that ti
 `POST /email/confirm/<token>` writes `email` and takes `email-pending` out, as the user's own change in the log (`emailConfirmRoute`).
 The links sent are counted in `.zone/confirms` (who for, when and, for a mailed reset link (Forgot your password), its kind; a day back; owner-only, not committed), not in memory: a Zonewiki that sleeps when idle would start the count anew with each start (`countMail`).
 A viewer has the tab too: their address is theirs, and nothing of the wiki (`viewerWrites`).
-Without mail in the deployment, or without users, `/notifications`, `/email` and what is under it are 404.
+Without mail in the deployment, `/notifications`, `/email` and what is under it are 404.
 
 Tests: `tests/test_email.py` (each door, that no mail goes out before, the link's user and address, the caps), `TestConfirmToken` and `TestCountConfirm` in `go/internal/web/email_test.go`, `test_users_only_brings_addresses_not_confirmed` in `tests/test_transfer.py`.
 

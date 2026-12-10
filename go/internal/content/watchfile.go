@@ -377,12 +377,11 @@ func (w Watched) pathspecs(under string) []string {
 	return slices.Compact(paths)
 }
 
-// MayWatch: user is someone who can watch: a user of a wiki with users.
-// Without them there is nobody else whose change would be news; a public
-// wiki's visitor is no one. A viewer watches as anyone: it changes nothing
-// of the wiki.
+// MayWatch: user is someone who can watch: a user, by name. An asker of
+// no name and a public wiki's visitor are no one. A viewer watches as
+// anyone: it changes nothing of the wiki.
 func (cn *Content) MayWatch(user access.Asker) bool {
-	return cn.Settings().Users != nil && user.Name != "" && user.Name != store.Visitor
+	return user.Name != "" && user.Name != store.Visitor
 }
 
 // OwnChange: a commit by this author, through this assistant ("" for

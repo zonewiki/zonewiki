@@ -26,8 +26,8 @@ func (tl *Tools) followListTool(user asker.Asker, ref string, on bool) (string, 
 	return "The user follows the task list " + l.Ref + " now: what someone else does on any task in it, and a task someone adds to it, is news to them (search_tasks with updated).", nil
 }
 
-// noWatchMsg: what a tool answers where nobody can watch.
-const noWatchMsg = "This wiki has no users, so there is nobody else whose change would be news: nothing is watched here."
+// noWatchMsg: what a tool answers an asker who is no user (MayWatch).
+const noWatchMsg = "Only a user of the wiki watches pages, and this asks for no user: nothing is watched."
 
 // watchPageTool: the MCP tool watch_page: the user watches a page, or a
 // folder (with a slash after it), or with watch false no longer. A tool

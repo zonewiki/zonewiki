@@ -705,7 +705,7 @@ What **Watch** in a page's menu does, for the user (Watching pages in `docs/spec
 The answer says what is watched now and where its news shows (`/changes?watched=1`, `history` with `watched`).
 It writes nothing of the wiki, no page and no commit, only what the user watches (`.zone/watch/`), but it is a tool that writes (`toolWritesOwn`): a viewer's assistant and a connection that only reads don't change what their user watches either, and a viewer watches in the browser.
 What the assistant then writes on a watched page is news to its user, and its reading a page is no look of theirs.
-A page the user doesn't see, or one that isn't there, is refused alike ("No page …"); without users there is nothing to watch.
+A page the user doesn't see, or one that isn't there, is refused alike ("No page …").
 A folder is watched whatever is in it, and whoever's it is: its watch tells nothing of pages the user doesn't see.
 A connection given less to see than its user (Connections given less to see, above) watches and unwatches only a folder it reaches: any other is refused as a folder that can be none ("No page …"), her space that it wasn't given as a space that isn't, so the tool neither changes the user's watch of a place it wasn't let into nor tells of one.
 `slug` `#team` follows the task list, as **Follow list** in its menu does (Following a list in `docs/spec/tasks.md`; `followListTool`): a shared or group's list the user sees, not a private one.

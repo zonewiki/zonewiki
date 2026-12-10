@@ -84,7 +84,7 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 | GET    | `/api/search?q=...`   | JSON search results (used by the search UI); its parameters below |
 | GET    | `/api/page-preview/<slug>` | `{ title, html }`: a page rendered for the search modal's preview pane (heading ids as `data-pid`, no task list embeds) |
 | GET    | `/api/pages`          | JSON list of all existing page slugs (for wikilink hints) |
-| GET    | `/api/mentionable`    | `{ names }`: the users a text can name with `@name` so that they are told, A–Z, without who asks: with `?page=<slug>` who reads that page, without it who a task can be given to. Empty in sharing mode, for a page the asker doesn't see, without users and for a visitor (Mentions in the editor in `docs/spec/editor.md`) |
+| GET    | `/api/mentionable`    | `{ names }`: the users a text can name with `@name` so that they are told, A–Z, without who asks: with `?page=<slug>` who reads that page, without it who a task can be given to. Empty in sharing mode, for a page the asker doesn't see and for a visitor (Mentions in the editor in `docs/spec/editor.md`) |
 | GET    | `/api/pages-list`     | The search modal's page list: each page the user sees, plus the built-in entries; not for a visitor (Page List in `docs/spec/navigation.md`) |
 
 `/api/search` takes `&unlinked=1`: only pages nothing links to, no tasks;
@@ -248,7 +248,7 @@ A change users see updates its manual page in the same commit, as it updates the
 
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
-| GET    | `/updates`            | Updates: what is new for you, a section a kind: the pages that mention you, the pages you watch that changed, and its Tasks section, which is the task app with the tasks that have news (Updates in `docs/spec/navigation.md`); without users, in sharing mode and for a visitor a redirect to `/`. With `?rows=1` the mentions' and the watched pages' sections alone, as HTML without the page around them (an open Updates asks for them again) |
+| GET    | `/updates`            | Updates: what is new for you, a section a kind: the pages that mention you, the pages you watch that changed, and its Tasks section, which is the task app with the tasks that have news (Updates in `docs/spec/navigation.md`); in sharing mode and for a visitor a redirect to `/`. With `?rows=1` the mentions' and the watched pages' sections alone, as HTML without the page around them (an open Updates asks for them again) |
 | POST   | `/updates/read`       | The mentions of you on the pages named (`mention`, once a page) and the news of the watched pages named (`watched`) are read, without the pages opened (Mark read on Updates); with none named, every mention and every watched page's news (Mark all read). Your own, no commit; 204, or 404 for who has no Updates |
 | POST   | `/updates/unread`     | The mentions (`mention`) and watched pages (`watched`) named are news again, as they were (Mark unread and Undo on Updates): only what `/updates/read` read, within a day; anything else is left as it is. 204, or 404 for who has no Updates |
 | GET    | `/tasks`              | The built-in tasks page (`tasksPage()`): every open task, or a list, the Inbox or My tasks; see The tasks page, below |

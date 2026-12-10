@@ -58,11 +58,11 @@ func mentionable(changed []string) map[string]string {
 // mentionsBefore: who the pages a commit changed named before it (their
 // text in its parent, the commit HEAD was before it; nobody when it had
 // none), for what the commit adds: all of them together, so a page that
-// only moved names nobody anew. nil when the commit can tell nobody (no
-// users, nobody's write, too many pages).
+// only moved names nobody anew. nil when the commit can tell nobody
+// (nobody's write, a visitor's, too many pages).
 func (wk *Wiki) mentionsBefore(by string, changed []string, parent string) (pages map[string]string, before []string, tells bool) {
 	s := wk.Settings()
-	if s.Users == nil || by == "" || by == store.Visitor {
+	if by == "" || by == store.Visitor {
 		return nil, nil, false
 	}
 	pages = mentionable(changed)
@@ -227,7 +227,7 @@ func mentionSaid(text, name string) string {
 // the latest first: of pages that are there and that they see (a page
 // moved or narrowed since tells nothing).
 func (wk *Wiki) MentionsFor(user access.Asker) []ShownMention {
-	if user.Name == "" || user.Name == store.Visitor || wk.Current.Load().Users == nil {
+	if user.Name == "" || user.Name == store.Visitor {
 		return nil
 	}
 	var out []ShownMention
@@ -319,11 +319,11 @@ func (wk *Wiki) UnreadMentions(user string, slugs ...string) {
 // on the page slug: the name of a user who is told by it (CanBeTold, and
 // sees the page), and whether it is the reader's own. On no page ("": a
 // task's text) the name of a user a task can be given to, as a task's
-// mentions go (mentionsOf). nil, so every name stays text, without users
-// and for a visitor: who isn't signed in isn't shown who the users are.
+// mentions go (mentionsOf). nil, so every name stays text, for an asker
+// of no name and for a visitor: who isn't signed in isn't shown who the
+// users are.
 func (wk *Wiki) MentionChips(rq *Req, slug string) func(name string) (chip, me bool) {
-	s := wk.Settings()
-	if rq == nil || s.Users == nil || rq.Who().Name == "" || rq.Who().Name == store.Visitor {
+	if rq == nil || rq.Who().Name == "" || rq.Who().Name == store.Visitor {
 		return nil
 	}
 	told := wk.MentionableOn(rq.Who(), slug, true)
@@ -339,7 +339,7 @@ func (wk *Wiki) MentionChips(rq *Req, slug string) func(name string) (chip, me b
 // oneself tells nobody).
 func (wk *Wiki) MentionableOn(user access.Asker, slug string, self bool) []string {
 	s := wk.Settings()
-	if s.Users == nil || user.Name == "" || user.Name == store.Visitor {
+	if user.Name == "" || user.Name == store.Visitor {
 		return nil
 	}
 	var names []string

@@ -624,7 +624,7 @@ Done with markers left asks first.
 The save on `pagehide` sends `leaving=1` (and a section's `section_idx`);
 with the banner up or markers left it sends `keep_left=1` instead, which keeps the text the same way without writing the page;
 refused, its text can't wait for a banner, and writing it would lose the other's change.
-So it is kept for its user (`keepLeftDraft`, `LeaveDraft` in `go/internal/content/merge.go`): `.zone/drafts/<user>/<slug>.json` (`_` without users; not a page, not in git, shown to no one else),
+So it is kept for its user (`keepLeftDraft`, `LeaveDraft` in `go/internal/content/merge.go`): `.zone/drafts/<user>/<slug>.json` (not a page, not in git, shown to no one else),
 the whole page as left (a section spliced into the text it came from, else into the page where its section is now, or at the end: `render.SpliceIntoPage`) with that text as its base.
 
 The user's next `/edit` of the page (a section editor redirects to the whole page) shows the banner: "You left changes here (date) that clash with a change made since.",

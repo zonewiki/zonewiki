@@ -97,11 +97,11 @@ func (v *emailView) Has(kind string) *mailChoice {
 }
 
 // emailOwner: whose address the request is about, as the latest settings
-// have them. ok false: there is nobody to mail (no users, a visitor, a
-// user no longer there) or no mail to send.
+// have them. ok false: there is nobody to mail (a visitor, an asker
+// of no name, a user no longer there) or no mail to send.
 func (sv *Server) emailOwner(r *http.Request) (s *wiki.Settings, u *wiki.User, ok bool) {
 	s = sv.wk.LatestSettings()
-	if !sv.wk.Cfg.Mail.On() || s.Users == nil {
+	if !sv.wk.Cfg.Mail.On() {
 		return s, nil, false
 	}
 	u = s.Users[userOf(r).Name]

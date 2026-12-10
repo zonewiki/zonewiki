@@ -89,7 +89,7 @@ func (wk *Wiki) kickDigests() {
 // rather lost than sent twice.
 func (wk *Wiki) sendDigests(t time.Time) {
 	s := wk.Current.Load()
-	if !wk.Cfg.Mail.On() || s.Users == nil || t.Hour() < digestFrom || t.Hour() >= digestUntil {
+	if !wk.Cfg.Mail.On() || t.Hour() < digestFrom || t.Hour() >= digestUntil {
 		return
 	}
 	wk.DigestsRunning.Store(true)
@@ -158,7 +158,7 @@ func (wk *Wiki) wakePath() string { return wk.StatePath("wake") }
 
 // nextWake: the moment the file names at t, ok false for none.
 func (wk *Wiki) nextWake(s *Settings, t time.Time) (at time.Time, ok bool) {
-	if !wk.Cfg.Mail.On() || s.Users == nil {
+	if !wk.Cfg.Mail.On() {
 		return time.Time{}, false
 	}
 	t = t.In(wk.Zone())

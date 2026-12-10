@@ -34,12 +34,9 @@ import (
 // the draft someone else saved there is committed in their name ("Save
 // <slug>"), so it is in git under its author whatever user's write does to
 // it, and not in user's commit. One person's own drafts stay uncommitted
-// (no commit per pause in typing). Without users there is one author. A
-// commit that fails stops the write, as keepPending's does.
+// (no commit per pause in typing). A commit that fails stops the write,
+// as keepPending's does.
 func (cn *Content) CommitOthersDraft(user access.Asker, slug, path string) error {
-	if cn.Settings().Users == nil {
-		return nil
-	}
 	author := cn.DraftAuthor(path)
 	rel, ok := cn.WikiRel(path)
 	if author == "" || author == user.Name || !ok {
@@ -88,9 +85,6 @@ func (cn *Content) othersDrafts(user access.Asker, in func(rel string) bool) []s
 // committing it would be a write where its writer may not write, or of
 // what isn't the write's.
 func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) bool) error {
-	if cn.Settings().Users == nil {
-		return nil
-	}
 	if in == nil {
 		in = func(string) bool { return true }
 	}
@@ -161,9 +155,6 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 // and the next Zonewiki would commit it in the name of whoever writes next. A
 // commit that fails is said and stops nothing: the text is in its file.
 func (cn *Content) CommitDrafts() {
-	if cn.Settings().Users == nil {
-		return
-	}
 	cn.PagesMu.Lock()
 	defer cn.PagesMu.Unlock()
 	authors := cn.Drafts()
@@ -211,7 +202,7 @@ func (cn *Content) mayCommit(user access.Asker, rel string) bool {
 // commitAuthorOf: whom a commit of path's uncommitted text names: who
 // wrote it if Zonewiki knows, else fallback.
 func (cn *Content) commitAuthorOf(path, fallback string) string {
-	if author := cn.DraftAuthor(path); author != "" && cn.Settings().Users != nil {
+	if author := cn.DraftAuthor(path); author != "" {
 		return author
 	}
 	return fallback
@@ -319,7 +310,7 @@ type MergeOutcome struct {
 	Content    string // the merged file; not clean: with conflict markers
 	Clean      bool   // no line changed on both sides
 	Start, End int    // a section edit: the section's range in content
-	By         string // whose change it met ("": not known, or no users)
+	By         string // whose change it met ("": not known)
 	// The save's own text as a whole page (kept as a base) and, for a
 	// section, its range there: an editor typed on meanwhile saves from it
 	// next, and that save merges again.
@@ -373,7 +364,7 @@ func (cn *Content) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, 
 // knows: the draft's author, else the last commit's ("": none, or Zonewiki).
 func (cn *Content) OtherAuthor(path, user string) string {
 	// A public wiki's visitor learns no user's name ("theirs" in a merge).
-	if cn.Settings().Users == nil || user == store.Visitor {
+	if user == store.Visitor {
 		return ""
 	}
 	if a := cn.DraftAuthor(path); a != "" {
@@ -398,7 +389,7 @@ func (cn *Content) OtherAuthor(path, user string) string {
 // Leaving a page in conflict: the editor's save on pagehide can't show a
 // banner, and writing over the other's change would lose it. So its text
 // is kept for its user, in .zone/drafts/<user>/<slug>.json (not a page,
-// not in git; "_" without users), with the text it started from, and the
+// not in git; "_" for an asker of no name), with the text it started from, and the
 // user's next /edit of the page offers the banner's choices. A save of the
 // page by the user takes it away; after leftDraftDays it goes on its own.
 type leftDraft struct {

@@ -107,8 +107,9 @@ func (sv *Server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// updatesPage: GET /updates. Who has nothing to be told (without users, in
-// sharing mode, a visitor) is sent to where they came from: the home page.
+// updatesPage: GET /updates. Who has nothing to be told (an asker of no
+// name, in sharing mode, a visitor) is sent to where they came from: the
+// home page.
 // With rows=1 only the page's own rows (the mentions and the watched
 // pages, the template updates_rows): what an open page asks for when the
 // bell's number says they changed (js/updates.js).
@@ -147,7 +148,7 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 // that page can name with @name so that they are told ({"names": […]}),
 // for the editor's completion: who reads the page, without who asks; with
 // no page (a task's text) who a task can be given to. No names in sharing
-// mode, for a page the asker doesn't see, without users or for a visitor.
+// mode, for a page the asker doesn't see, for an asker of no name or a visitor.
 func (sv *Server) mentionableRoute(w http.ResponseWriter, r *http.Request) {
 	slug := r.URL.Query().Get("page")
 	names := []string{}
