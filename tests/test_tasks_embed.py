@@ -8,7 +8,7 @@ from datetime import date
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, create_task, own_tasks_file, list_page, make_list, preview, write_page
+from tests.conftest import HOST, create_task, own_tasks_file, list_page, make_list, preview, put_yes, write_page
 
 
 # ── Rendering ───────────────────────────────────────────────────────────────────
@@ -380,9 +380,9 @@ class TestListSwitcher:
         assert "tasks-place-pinned" not in html and 'href="/tasks" class="module-link" data-module="tasks"' in html
         # The rule after the views is there all the same, before More.
         assert '</a><span class="tasks-places-rule" aria-hidden="true"></span><details class="lists-more">' in html
-        # My tasks is every task all the same: a pin is a pill.
+        # My tasks is tester's own and what is assigned to them all the same: a pin is a pill.
         line = self.get(client, "/tasks?mine=1").split('class="tasks-list-home tasks-mine-line">', 1)[1].split("</p>", 1)[0]
-        assert line == "Every open task."
+        assert line == "Your own tasks and what is assigned to you."
 
     def test_my_tasks_is_one_view(self, client, wiki_dir):
         # Two pinned lists: My tasks first (the Tasks link's target), the
@@ -390,35 +390,38 @@ class TestListSwitcher:
         # shows every task but those of a list left out, as one task app,
         # whose New puts a task in the Inbox. The Tasks link counts what it
         # shows. The pins and their order change nothing of it.
-        self.wiki(client, wiki_dir)
+        # gifts is tester's own list (a shared one's tasks are in My tasks by
+        # their assignee, so only one of your own is left out of it).
+        list_page(client, wiki_dir, layout.own(settings.TEST_USER, "gifts"), "# Gifts\n\n[[tasks: list=gifts]]\n")
         list_page(client, wiki_dir, "tasks", "# My tasks\n\n[[tasks: list=task view=today pin=default]]\n")
         list_page(client, wiki_dir, "shop", "# Shopping\n\n[[tasks: list=shop keep=1 pin=1]]\n")
-        assert client.post("/api/tasks/settings", json={"list": "gifts", "set": {"home": "off"}}, headers=HOST).status_code == 200
+        assert client.post("/api/tasks/settings", json={"list": "private/gifts", "set": {"home": "off"}}, headers=HOST).status_code == 200
         today = date.today().isoformat()
-        create_task(client, title="Milk", list="shop", due_date=today)
-        create_task(client, title="Report", list="task", start_date=today)
-        create_task(client, title="Also", list="task", tags=["shop"], due_date=today)   # a tag is no list
-        create_task(client, title="Gift", list="gifts", due_date=today)   # its list is left out: not in it
+        me = settings.TEST_USER   # a shared list's task is in My tasks by its assignee
+        create_task(client, title="Milk", list="shop", due_date=today, assignee=me)
+        create_task(client, title="Report", list="task", start_date=today, assignee=me)
+        create_task(client, title="Also", list="task", tags=["shop"], due_date=today, assignee=me)   # a tag is no list
+        create_task(client, title="Gift", list="private/gifts", due_date=today)   # its list is left out: not in it
         create_task(client, title="Loose", due_date=today)                # in the Inbox
         html = self.get(client, "/tasks?mine=1")
         assert places(html) == [("mine", "My tasks", True), ("updates", "Updates", False), ("inbox", "Inbox", False), ("list:task", "task", False),
                                 ("list:shop", "shop", False)]
-        assert more(html) == ("More", False, [("/tasks?list=gifts", "gifts", False), ("/tasks", "All tasks", False)])
+        assert more(html) == ("More", False, [("/tasks?list=private/gifts", "Private / gifts", False), ("/tasks", "All tasks", False)])
         nav = html.split('<nav class="tasks-places"', 1)[1].split("</nav>", 1)[0]
         assert re.findall(r'class="tasks-place tasks-place-pinned" data-place="([^"]+)"', nav) == ["list:task", "list:shop"]
         assert "<h1>My tasks</h1>" in html and "<title>My tasks" in html
         # Under the heading: what it holds, the lists left out each a link to the list.
         line = html.split('class="tasks-list-home tasks-mine-line">', 1)[1].split("</p>", 1)[0]
-        assert re.sub(r"<[^>]+>", "", line) == "Every open task, but the lists left out of it (gifts)."
-        assert re.findall(r'<a href="([^"]+)">([^<]*)</a>', line) == [("/tasks?list=gifts", "gifts")]
+        assert re.sub(r"<[^>]+>", "", line) == "Your own tasks and what is assigned to you, but the lists left out of it (Private / gifts)."
+        assert re.findall(r'<a href="([^"]+)">([^<]*)</a>', line) == [("/tasks?list=private/gifts", "Private / gifts")]
         assert "tasks-pinned-lists" not in html and 'id="backlinks"' not in html     # no line of pins, no Backlinks
         # One task app: its own settings (none yet: not a list's view=today
         # or keep), new tasks into the Inbox.
         assert html.count('class="tasks-app"') == 1
-        assert 'data-init-tag="" data-init-list="" data-init-mine="lists" data-init-out="gifts"' in html
+        assert 'data-init-tag="" data-init-list="" data-init-mine="assign" data-init-out="private/gifts"' in html
         assert "data-init-lists" not in html
         assert 'data-init-view=""' in html and 'data-init-keep=""' in html and "data-new-tags" not in html
-        assert "data-default-list" not in html and 'data-home="1"' in html and "data-inbox-private" not in html
+        assert "data-default-list" not in html and 'data-home="1"' in html and 'data-inbox-private="1"' in html   # tester's own Inbox
         # The Tasks link goes there and counts what it shows.
         body = self.get(client, "/page/index")
         assert 'href="/tasks?mine=1" class="module-link" data-module="tasks"' in body
@@ -426,24 +429,24 @@ class TestListSwitcher:
         data = client.get("/api/tasks/due-count?places=1").get_json()
         assert (data["count"], data["focus"]) == (3, 4)
         assert {k: (v["count"], v["focus"]) for k, v in data["places"].items()} == {
-            "mine": (3, 4), "inbox": (1, 1), "list:task": (1, 2), "list:shop": (1, 1)}   # the pills
+            "mine": (3, 4), "updates": (0, 0), "inbox": (1, 1), "list:task": (1, 2), "list:shop": (1, 1)}   # the pills
         titles = lambda url: sorted(t["title"] for t in client.get(url, headers=HOST).get_json()["tasks"])
         assert titles("/api/tasks/export?mine=1") == ["Also", "Loose", "Milk", "Report"]
         # The order of the pills is the user's to choose: shop, moved to the
         # front. It is a pill like the others (no plus), and takes no new task.
         assert client.post("/tasks/pin-list", data={"list": "shop", "pin": "first"}, headers=HOST).status_code == 302
         html = self.get(client, "/tasks")
-        assert [k for k, _, _ in places(html)][:4] == ["mine", "updates", "inbox", "list:shop", "list:task"]
+        assert [k for k, _, _ in places(html)][:5] == ["mine", "updates", "inbox", "list:shop", "list:task"]
         assert "data-tasks-list" not in html and "tasks-place-first" not in html and "new tasks go here" not in html
         assert 'data-init-keep=""' in self.get(client, "/tasks?mine=1")       # shop's keep is shop's
         # "default", the word for it until 2026-11, is refused.
         assert client.post("/tasks/pin-list", data={"list": "task", "pin": "default"}, headers=HOST).status_code == 400
         # Unpinned, a list's tasks are in My tasks still; pinned, a list left out isn't.
         assert client.post("/tasks/pin-list", data={"list": "shop", "pin": "0"}, headers=HOST).status_code == 302
-        assert client.post("/tasks/pin-list", data={"list": "gifts", "pin": "1"}, headers=HOST).status_code == 302
+        assert client.post("/tasks/pin-list", data={"list": "private/gifts", "pin": "1"}, headers=HOST).status_code == 302
         html = self.get(client, "/tasks?mine=1")
-        assert "<h1>My tasks</h1>" in html and 'data-init-mine="lists" data-init-out="gifts"' in html
-        assert [k for k, _, _ in places(html)] == ["mine", "updates", "inbox", "list:task", "list:gifts"]
+        assert "<h1>My tasks</h1>" in html and 'data-init-mine="assign" data-init-out="private/gifts"' in html
+        assert [k for k, _, _ in places(html)] == ["mine", "updates", "inbox", "list:task", "list:private/gifts"]
         assert titles("/api/tasks/export?mine=1") == ["Also", "Loose", "Milk", "Report"]
         assert client.get("/api/tasks/due-count").get_json()["count"] == 3
 
@@ -473,7 +476,7 @@ class TestListSwitcher:
         self.wiki(client, wiki_dir)
         write_page(wiki_dir, "desk", "# Desk\n\n[[tasks: mine=1 view=open]]\n")
         html = self.get(client, "/page/desk")
-        assert 'data-init-mine="lists" data-init-out=""' in html and 'data-init-view="open"' in html
+        assert 'data-init-mine="assign" data-init-out=""' in html and 'data-init-view="open"' in html   # tester's: by assignment too
         assert "data-init-lists" not in html
         assert 'data-home="1"' in html                       # the phone's Task tab clicks its + New
         assert 'data-settings-embed="1"' in html and "data-settings-mine" not in html
@@ -487,9 +490,10 @@ class TestListSwitcher:
         self.wiki(client, wiki_dir)
         assert client.post("/tasks/pin-list", data={"list": "shop", "pin": "1"}, headers=HOST).status_code == 302
         today = date.today().isoformat()
-        create_task(client, title="Milk", list="shop", start_date=today)
-        create_task(client, title="Bread", list="shop", due_date=today)
-        create_task(client, title="Report", list="task", due_date=today)
+        me = settings.TEST_USER   # a shared list's task is in My tasks by its assignee
+        create_task(client, title="Milk", list="shop", start_date=today, assignee=me)
+        create_task(client, title="Bread", list="shop", due_date=today, assignee=me)
+        create_task(client, title="Report", list="task", due_date=today, assignee=me)
         create_task(client, title="Elsewhere", start_date=today)
         nav = self.get(client, "/tasks").split('<nav class="tasks-places"', 1)[1].split("</nav>", 1)[0]
         entries = dict(re.findall(r'<a [^>]*data-place="([^"]+)"[^>]*>(.*?)</a>', nav, re.S))
@@ -498,15 +502,16 @@ class TestListSwitcher:
         focus = lambda k: re.search(r'class="module-focus"[^>]*>(\d*)<', counts[k]).group(1)
         assert (due("list:shop"), focus("list:shop")) == ("1", "2")
         assert (due("list:task"), focus("list:task")) == ("1", "1")
-        assert (due("mine"), focus("mine")) == ("2", "4")   # every task: the lists' and the Inbox's
+        assert (due("mine"), focus("mine")) == ("2", "4")   # tester's: the lists' and the Inbox's
         assert (due("inbox"), focus("inbox")) == ("", "1")  # Elsewhere, started
-        # More's lists and All tasks carry none.
-        assert set(counts) == {"mine", "inbox", "list:task", "list:shop"}
+        # More's lists and All tasks carry none; Updates (with users) its news alone.
+        assert set(counts) == {"mine", "updates", "inbox", "list:task", "list:shop"}
+        assert (due("updates"), focus("updates")) == ("", "")
         # js/chrome.js refreshes them from the due count's places.
         data = client.get("/api/tasks/due-count?places=1").get_json()
         assert data["count"] == 2 and data["focus"] == 4   # My tasks'
         assert {k: (v["count"], v["focus"]) for k, v in data["places"].items()} == {
-            "mine": (2, 4), "inbox": (0, 1), "list:task": (1, 1), "list:shop": (1, 2)}
+            "mine": (2, 4), "updates": (0, 0), "inbox": (0, 1), "list:task": (1, 1), "list:shop": (1, 2)}
         assert "places" not in client.get("/api/tasks/due-count").get_json()
 
     def test_the_inbox_is_a_pill_and_a_view(self, client, wiki_dir):
@@ -521,10 +526,11 @@ class TestListSwitcher:
         assert "module-counts" not in html.split('<details class="lists-more">', 1)[1].split("</details>", 1)[0]
         create_task(client, title="Loose", due_date=today)
         create_task(client, title="Loose too")
-        create_task(client, title="Filed", list="task", due_date=today)
-        create_task(client, title="Bread", list="shop", start_date=today)
+        create_task(client, title="Filed", list="task", due_date=today, assignee=settings.TEST_USER)
+        create_task(client, title="Bread", list="shop", start_date=today, assignee=settings.TEST_USER)
         html = self.get(client, "/tasks?list=task")
-        assert more(html) == ("More", False, [("/tasks?list=gifts", "gifts", False), ("/tasks?list=shop", "shop", False), ("/tasks", "All tasks", False)])
+        # The lists with a task of tester's first (shop: Bread), then the others.
+        assert more(html) == ("More", False, [("/tasks?list=shop", "shop", False), ("/tasks?list=gifts", "gifts", False), ("/tasks", "All tasks", False)])
         assert "No list" not in html and "lists-more-none" not in html and 'data-place="none"' not in html
         summary = html.split('<details class="lists-more">', 1)[1].split("</details>", 1)[0].split("</summary>", 1)[0]
         assert "data-place" not in summary and "module-" not in summary
@@ -532,21 +538,22 @@ class TestListSwitcher:
         pill = nav.split('data-place="inbox"', 1)[1].split("</a>", 1)[0]
         assert re.search(r'class="module-due"[^>]*>1<', pill) and re.search(r'class="module-focus"[^>]*>1<', pill)
         assert say.ONLY_YOU in pill      # with users it is the user's own
-        # The Tasks link counts every task; the refresh has the Inbox's too.
+        # The Tasks link counts tester's tasks; the refresh has the Inbox's too.
         data = client.get("/api/tasks/due-count?places=1").get_json()
         assert (data["count"], data["focus"]) == (2, 3)
-        assert {k: (v["count"], v["focus"]) for k, v in data["places"].items()} == {"mine": (2, 3), "inbox": (1, 1), "list:task": (1, 1)}
+        assert {k: (v["count"], v["focus"]) for k, v in data["places"].items()} == {"mine": (2, 3), "updates": (0, 0), "inbox": (1, 1), "list:task": (1, 1)}
         # Its view: the tasks in no list; its pill is the current one, More is More.
         for url in ("/tasks?list=inbox", "/tasks?list=Inbox", "/tasks?list=none"):     # "none" named it until 2026-11
             html = self.get(client, url)
             assert more(html)[:2] == ("More", False), url
             assert self.current(client, url) == ["inbox"], url
-            assert "<h1>Inbox</h1>" in html and "<title>Inbox" in html and "There is no list" not in html, url
+            assert '<h1>Inbox <span class="lock" title="Your Inbox: only you see its tasks">🔒</span></h1>' in html, url   # tester's own
+            assert "<title>Inbox" in html and "There is no list" not in html, url
             assert html.count('class="tasks-app"') == 1 and 'data-init-list="inbox"' in html, url
             assert "data-settings-" not in html, url   # nothing of its own to set
             assert 'data-home="1"' in html, url      # the phone's Task tab clicks its + New
         line = html.split('class="tasks-list-home tasks-inbox-line">', 1)[1].split("</p>", 1)[0]
-        assert line == "New tasks land here, in no list. Move one to a list to file it."
+        assert line == "New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it."
         # It is no list: no Rename…, pin, Delete… in the menu, no Backlinks.
         menu = html.split('id="page-menu"', 1)[1].split("</div>", 1)[0]
         assert "list-new-btn" in menu and "list-rename-btn" not in menu and "list-delete-btn" not in menu and "list-pin-btn" not in menu
@@ -571,16 +578,20 @@ class TestListSwitcher:
         assert '"none"' not in registry and '"inbox"' not in registry
         renamed = client.post("/tasks/rename-list", data={"list": "gifts", "new_name": "inbox"}, headers=HOST)
         assert "rename_name=" in renamed.headers["Location"] and '"gifts"' in (wiki_dir / layout.lists_file()).read_text()
-        # A task filed into a list leaves it; one taken out of its list is back in it.
+        # A task filed into a list leaves it; one taken out of its list is back in it
+        # (out of tester's own list: a shared task is always in a list).
         tasks = {t["title"]: t for t in client.get("/api/tasks").get_json()}
-        assert client.put(f"/api/tasks/{tasks['Loose']['id']}", json={"list": "gifts"}).status_code == 200
-        back = client.put(f"/api/tasks/{tasks['Filed']['id']}", json={"list": "inbox"})
+        assert put_yes(client, tasks['Loose']['id'], {"list": "gifts"}).status_code == 200   # from tester's own space: asked first
+        make_list(client, "mine", private=True, headers=HOST)
+        assert client.put(f"/api/tasks/{tasks['Loose too']['id']}", json={"list": "private/mine"}).status_code == 200
+        assert [t["title"] for t in client.get("/api/tasks/export?list=inbox", headers=HOST).get_json()["tasks"]] == []
+        back = client.put(f"/api/tasks/{tasks['Loose too']['id']}", json={"list": "inbox"})
         assert back.status_code == 200 and "list" not in back.get_json()
-        assert [t["title"] for t in client.get("/api/tasks/export?list=inbox", headers=HOST).get_json()["tasks"]] == ["Loose too", "Filed"]
+        assert [t["title"] for t in client.get("/api/tasks/export?list=inbox", headers=HOST).get_json()["tasks"]] == ["Loose too"]
         # Once every task is in a list the pill stays, with no number.
         for t in client.get("/api/tasks").get_json():
             if not t.get("list"):
-                assert client.put(f"/api/tasks/{t['id']}", json={"list": "gifts"}).status_code == 200
+                assert put_yes(client, t['id'], {"list": "gifts"}).status_code == 200
         html = self.get(client, "/tasks?list=task")
         assert [k for k, _, _ in places(html)] == ["mine", "updates", "inbox", "list:task"]
         assert client.get("/api/tasks/due-count?places=1").get_json()["places"]["inbox"] == {"count": 0, "overdue": 0, "today": 0, "focus": 0}
@@ -624,10 +635,12 @@ class TestListSwitcher:
                                 ("list:work", "work", True)]
         text = own_tasks_file(wiki_dir, "lists.json").read_text()      # pins are the user's own
         assert '"pinned": ["home", "work"]' in text
-        assert git_log(wiki_dir)[:3] == ["Create list #work", "Create task", "Create list #home"]    # the pin is in the list's commit
+        # The list is the main space's, the pin tester's own: its own commit, after the list's.
+        assert git_log(wiki_dir)[:5] == ["Pin a new list", "Create list #work", "Create task", "Pin a new list", "Create list #home"]
         # A list made where the page stays (the dialog that moves tasks) too.
         resp = client.post("/api/tasks/lists", json={"name": "later"}, headers=HOST)
-        assert resp.get_json() == {"ref": "later", "name": "later", "private": False, "space": "main", "space_title": "Wiki", "pinned": True}
+        assert resp.get_json() == {"ref": "later", "name": "later", "private": False, "space": "main", "space_title": "Wiki", "pinned": True,
+                                   "owns": True}   # who makes a shared list owns it
         assert '"pinned": ["home", "work", "later"]' in own_tasks_file(wiki_dir, "lists.json").read_text()
 
     def test_the_pills_in_another_order(self, client, wiki_dir):

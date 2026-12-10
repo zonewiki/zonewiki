@@ -378,7 +378,7 @@ def test_off_says_so_too(client, wiki, monkeypatch):
     assert to_login(client.get("/page/garden", headers=HOST))
 
 
-def test_a_wiki_without_users_is_not_public(client, git_wiki_dir, monkeypatch):
+def test_a_wiki_without_users_is_not_public(no_users, client, git_wiki_dir, monkeypatch):
     """Without users there is nobody to tell a visitor from: the setting
     does nothing, and the wiki waits for its first user (/setup)."""
     monkeypatch.setattr(settings, "NO_LOGIN", False)

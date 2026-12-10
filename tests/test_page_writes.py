@@ -1070,8 +1070,10 @@ class TestUndo:
         (wiki / "x.txt").write_text("x")                                # no page, no upload
         mixed = commit(wiki, "r", "# R\n")                              # git add -A: the file with it
         assert "changed files too" in undo(client, door, mixed)
-        (wiki / layout.task_upload(layout.MAIN, "1234abcd")).mkdir(parents=True)   # a task's file: its task's, not undone
-        (wiki / layout.task_upload(layout.MAIN, "1234abcd", "scan.png")).write_bytes(b"x")
+        # A task's file (of a task tester sees, in the main space's list): its task's, not undone.
+        task = new_task(client, title="Scan", list="shop")["id"]
+        (wiki / layout.task_upload(layout.MAIN, task)).mkdir(parents=True)
+        (wiki / layout.task_upload(layout.MAIN, task, "scan.png")).write_bytes(b"x")
         scan = commit(wiki, "s", "# S\n")
         assert "changed a list or a task's files too" in undo(client, door, scan)
         head = git(wiki, "rev-parse", "HEAD")
@@ -1354,8 +1356,9 @@ class TestUndoTasks:
         assert client.post("/tasks/new-list", data={"name": "shop"}, headers=HOST).status_code == 302
         assert subjects(wiki)[:2] == ["Pin a new list", "Create list #shop"]                              # its pin after it
         assert "changed a list or a task's files too" in undo(client, door, git(wiki, "rev-parse", "HEAD~1").strip())
-        (wiki / layout.task_upload(layout.MAIN, "1234abcd")).mkdir(parents=True)
-        (wiki / layout.task_upload(layout.MAIN, "1234abcd", "scan.png")).write_bytes(b"x")
+        task = new_task(client, title="Scan", list="shop")["id"]   # one tester sees, in the main space's list
+        (wiki / layout.task_upload(layout.MAIN, task)).mkdir(parents=True)
+        (wiki / layout.task_upload(layout.MAIN, task, "scan.png")).write_bytes(b"x")
         git(wiki, "add", "-A")
         git(wiki, "commit", "-q", "-m", "Upload by hand")
         assert "changed a list or a task's files too" in undo(client, door, head(wiki))

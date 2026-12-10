@@ -137,7 +137,7 @@ class TestLogin:
         monkeypatch.setattr(settings, "USERS", {"bob": USERS["bob"]})
         assert client.get("/page/index", headers=HOST).status_code == 302
 
-    def test_switching_from_a_password_to_users_signs_out(self, client, monkeypatch):
+    def test_switching_from_a_password_to_users_signs_out(self, no_users, client, monkeypatch):
         # Signed in with the wiki's password, before the naming: the form's.
         monkeypatch.setattr(settings, "PASSWORD", "pw")
         client.post("/login", data={"password": "pw"}, headers=HOST)
@@ -226,7 +226,7 @@ class TestSigningOut:
         login(client, "alice", "alice-pw")
         assert client.get("/page/index", headers=HOST).status_code == 200
 
-    def test_the_wikis_one_password_too(self, client, monkeypatch):
+    def test_the_wikis_one_password_too(self, no_users, client, monkeypatch):
         monkeypatch.setattr(settings, "PASSWORD", "one password")
         assert client.post("/login", data={"password": "one password"}, headers=HOST).status_code == 302
         copy = client.cookies["session"]

@@ -616,9 +616,9 @@ class TestConnections:
         assert grants(wiki_dir) == [] and mcp(client, tokens["access_token"])[0] == 401
 
 
-class TestWithoutUsers:
+class TestBeforeTheFirstUser:
 
-    def test_before_the_naming_oauth_answers_nothing(self, client, wiki_dir, monkeypatch):
+    def test_before_the_naming_oauth_answers_nothing(self, no_users, client, wiki_dir, monkeypatch):
         """With the wiki's own password and no users, the one signed in with
         it reaches no OAuth screen and no client registers: nothing is
         connected before the wiki has its first user (the gate, setup.go)."""
