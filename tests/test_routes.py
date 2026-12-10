@@ -78,13 +78,14 @@ class TestViewPage:
                             ("/notes", "notes"), (f"/page/{quicknote}", "notes"),
                             ("/history/my-page", "wiki")):
             body = client.get(url, headers=HOST).get_data(as_text=True)
-            assert f'<body data-module="{module}">' in body, url
+            assert f'<body data-module="{module}"' in body, url
             # The current module's links (switcher, bar) are marked by the
             # server, so the highlight is there at first paint.
             assert len(re.findall(rf'data-module="{module}"[^>]*aria-current="page"', body)) == 2, url
             assert body.count('aria-current="page"') == 2, url
         # Search results belong to no module; the editor has none either.
-        assert "<body>" in client.get("/search?q=page", headers=HOST).get_data(as_text=True)
+        search = client.get("/search?q=page", headers=HOST).get_data(as_text=True)
+        assert "data-module=" not in search.split("<body", 1)[1].split(">", 1)[0]
         assert 'data-module=' not in client.get("/edit/my-page", headers=HOST).get_data(
             as_text=True).split("<body", 1)[1].split(">", 1)[0]
 
@@ -104,7 +105,7 @@ class TestViewPage:
         write_page(wiki_dir, "my-page", "# My Page\n\n[[tasks: list=task]]\n")
         body = client.get("/page/my-page", headers=HOST).get_data(as_text=True)
         assert self._tasks_links(body) == ["/tasks", "/tasks"]   # switcher, bar
-        assert '<body data-module="wiki">' in body
+        assert '<body data-module="wiki"' in body
 
     def test_my_tasks_is_where_the_tasks_links_go(self, client, wiki_dir):
         # With a list in the wiki the Tasks module links go to My tasks. New
@@ -118,15 +119,15 @@ class TestViewPage:
         assert self._tasks_links(body) == ["/tasks?mine=1", "/tasks?mine=1"]
         assert "data-pinned-pages" not in body
         lv = client.get("/tasks?list=task", headers=HOST).get_data(as_text=True)
-        assert 'data-init-view="today"' in lv and '<body data-module="tasks">' in lv
+        assert 'data-init-view="today"' in lv and '<body data-module="tasks"' in lv
         assert 'data-home="1"' not in lv          # the first pinned list takes no new task
         home = client.get("/page/tasks", headers=HOST).get_data(as_text=True)
-        assert '<body data-module="wiki">' in home and 'data-home="1"' not in home
+        assert '<body data-module="wiki"' in home and 'data-home="1"' not in home
         for url in ("/tasks?mine=1", "/tasks?list=inbox"):
             view = client.get(url, headers=HOST).get_data(as_text=True)
-            assert '<body data-module="tasks">' in view and 'data-home="1"' in view, url
+            assert '<body data-module="tasks"' in view and 'data-home="1"' in view, url
         # /tasks stays the view of every task, in the Tasks module.
-        assert '<body data-module="tasks">' in client.get("/tasks", headers=HOST).get_data(as_text=True)
+        assert '<body data-module="tasks"' in client.get("/tasks", headers=HOST).get_data(as_text=True)
 
     def test_the_tasks_links_go_to_my_tasks_however_many_are_pinned(self, client, wiki_dir):
         list_page(client, wiki_dir, "zzz", "# Z\n\n[[tasks: list=zed pin=1]]\n")
@@ -174,9 +175,11 @@ class TestViewPage:
         write_page(wiki_dir, "my-page", "# My Page\n")
         bar = client.get("/page/my-page", headers=HOST).get_data(as_text=True).split(
             '<nav class="action-buttons"', 1)[1].split("</nav>", 1)[0]
-        assert re.findall(r'class="action-label"[^>]*>(\w+)<', bar) == ["Wiki", "Tasks", "Notes", "Note", "Task", "Search"]
-        # Navigation, a divider, then the actions.
-        assert bar.index('data-module="tasks"') < bar.index('class="action-sep"') < bar.index('class="action-new-note"')
+        # With users, Private (your own space) after Wiki.
+        assert re.findall(r'class="action-label"[^>]*>(\w+)<', bar) == ["Wiki", "Private", "Tasks", "Notes", "Note", "Task", "Search"]
+        # Navigation, a divider, then the actions (with users a divider after Wiki and Private too).
+        tasks = bar.index('data-module="tasks"')
+        assert tasks < bar.index('class="action-sep"', tasks) < bar.index('class="action-new-note"')
         # The Wiki tab's icon is the logo's drawing, the open frame with its small square.
         wiki = bar.split('data-module="wiki"', 1)[1].split("</a>", 1)[0]
         assert '<path d="M12 7.25v6.25H2.5V4h6.25"' in wiki and '<rect x="10.5" y="2.5" width="3" height="3"' in wiki
@@ -464,7 +467,7 @@ class TestViewPage:
         out = right.split('<section class="backlinks" data-id="outlinks"><h3>Links to</h3>', 1)[1]
         assert re.findall(r'<a href="/page/([^"]+)">([^<]+)</a>', out) == [
             ("beds", "Beds"), ("roses", "Roses"), ("zinnias", "Zinnias")]
-        assert body.count("Links to") == 1
+        assert body.count('data-id="outlinks"') == 1 and body.count("<h3>Links to</h3>") == 1
 
     def test_files_lists_the_uploads_the_page_links_or_shows(self, client, wiki_dir):
         # Files: the uploads the page's text links to or shows, in its
@@ -516,19 +519,21 @@ class TestViewPage:
 
     def test_page_actions_menu(self, client, wiki_dir):
         # The header has Edit and a ⋯ menu (Present, History with git,
-        # Print…, Rename…, Delete…), and only the header: the right column has no copy.
+        # Print…, with users Watch, Discuss… and Share…, then Rename…,
+        # Delete…), and only the header: the right column has no copy.
         write_page(wiki_dir, "garden", "# Garden\n\n## Beds\n")
         body = client.get("/page/garden", headers=HOST).get_data(as_text=True)
         header = body.split('<div class="page-header-actions">', 1)[1].split("</div>", 1)[0]
         assert '<a href="/edit/garden" class="btn">Edit</a>' in header
         assert body.count('class="btn page-menu-btn"') == 1
         menu = body.split('<div class="page-menu" id="page-menu"', 1)[1].split("</div>", 1)[0]
-        assert re.findall(r'role="menuitem"[^>]*>([^<]+)', menu) == ["Present"] + ["History"] * settings.GIT_ENABLED + ["Print…", "Rename…", "Delete…"]
+        assert re.findall(r'role="menuitem"[^>]*>([^<]+)', menu) == ["Present"] + ["History"] * settings.GIT_ENABLED + ["Print…", "Watch", "Discuss…", "Share…", "Rename…", "Delete…"]
         assert 'id="page-rename-dialog"' in body and 'id="page-delete-dialog"' in body
-        # The home page can't be renamed or deleted: Present and Print… are left.
+        # The home page can't be shared, renamed or deleted: Present, Print…, Watch and Discuss… are left.
         body = client.get("/page/index", headers=HOST).get_data(as_text=True)
         menu = body.split('id="page-menu"', 1)[1].split("</div>", 1)[0]
-        assert re.findall(r'role="menuitem"[^>]*>([^<]+)', menu) == ["Present"] + ["History"] * settings.GIT_ENABLED + ["Print…"]
+        assert re.findall(r'role="menuitem"[^>]*>([^<]+)', menu) == ["Present"] + ["History"] * settings.GIT_ENABLED + [
+            "Print…", "Watch", "Discuss…"]
         assert 'id="page-rename-dialog"' not in body
 
     def test_only_page_views_and_the_tasks_are_wide(self, client, wiki_dir):
@@ -908,7 +913,7 @@ class TestMergeOnSave:
         self.save(client, self.PAGE.replace("First.", "First, A."))
         mine = self.PAGE.replace("First.", "First, B.")
         assert self.save(client, mine, leaving="1").status_code == 409
-        kept = git_wiki_dir / ".zone/drafts/_/plans.json"
+        kept = git_wiki_dir / f".zone/drafts/{settings.TEST_USER}/plans.json"
         assert json.loads(kept.read_text())["content"] == mine and "First, B." not in page.read_text()
         body = client.get("/edit/plans", headers=HOST).get_data(as_text=True)
         assert 'id="left-draft"' in body and "First, B." in body and "&lt;&lt;&lt;&lt;&lt;&lt;&lt; yours" in body
@@ -924,7 +929,7 @@ class TestMergeOnSave:
         self.save(client, self.PAGE.replace("Second.", "Second, A."))
         client.post("/api/save/plans", data={**fields, "content": "## Two\n\nSecond, B.\n", "merge": "1",
                                              "leaving": "1", "section_idx": "2"}, headers=HOST)
-        kept = json.loads((git_wiki_dir / ".zone/drafts/_/plans.json").read_text())
+        kept = json.loads((git_wiki_dir / f".zone/drafts/{settings.TEST_USER}/plans.json").read_text())
         assert kept["content"] == self.PAGE.replace("Second.", "Second, B.") and kept["base"] == self.PAGE
 
     def test_reload_theirs_keeps_a_section_whose_heading_is_gone(self, client, page):
@@ -937,7 +942,7 @@ class TestMergeOnSave:
         assert shown.stdout == theirs.rstrip("\n") + "\n\n## Two\n\nSecond, mine.\n"
 
     def test_left_drafts_go_after_30_days(self, client, page, git_wiki_dir):
-        kept = git_wiki_dir / ".zone/drafts/_/plans.json"
+        kept = git_wiki_dir / f".zone/drafts/{settings.TEST_USER}/plans.json"
         kept.parent.mkdir(parents=True)
         kept.write_text(json.dumps({"content": "Old.\n", "base": "", "at": "2026-01-01T10:00:00Z"}))
         assert 'id="left-draft"' not in client.get("/edit/plans", headers=HOST).get_data(as_text=True)
@@ -1324,7 +1329,7 @@ class TestSearch:
         meta = {r["title"]: r["meta"] for r in client.get("/api/search?q=quokka", headers=HOST).get_json()}
         assert meta["Alex Debrief"] == "conversations/2026-07-08_alex · edited 2001-09-09"
         assert meta["Quokka"].startswith("edited 20")
-        assert meta["[Task] quokka open"] == "Tasks · open"
+        assert meta["[Task] quokka open"] == "🔒 Tasks · open"   # tester's Inbox, private
         assert re.fullmatch(r"Tasks › zoo · done \d{4}-\d\d-\d\d", meta["[Task] quokka done"])
         assert open_["id"]
         page = client.get("/search?q=quokka", headers=HOST).get_data(as_text=True)
@@ -1960,7 +1965,8 @@ class TestSpecialPages:
     def test_api_quicknote_slash_in_title_makes_no_folder(self, client, wiki_dir):
         # A / used to make a folder, whose note was then no note.
         slug = client.post("/api/notes", data={"title": "A/B test"}, headers=HOST).get_json()["slug"]
-        assert slug.endswith("_a-b-test") and "/" not in slug
+        home = layout.own(settings.TEST_USER) + "/"   # a user's notes are in their own space
+        assert slug.startswith(home) and slug.endswith("_a-b-test") and "/" not in slug.removeprefix(home)
         assert (wiki_dir / f"{slug}.md").read_text() == "# A/B test\n\n"
 
     def test_api_quicknote_same_title_same_second_makes_two_notes(self, client, wiki_dir):
@@ -1970,31 +1976,33 @@ class TestSpecialPages:
 
     def test_search_can_keep_only_quicknotes(self, client, wiki_dir):
         # The Notes page's filter: the same search, notes only.
-        write_page(wiki_dir, "2026-09-01_10-00-00_bob-call", "# Bob call\n\nRoof repair quote.\n")
-        write_page(wiki_dir, "2026-09-02_10-00-00_groceries", "# Groceries\n\nMilk, eggs.\n")
+        own = lambda slug: layout.own(settings.TEST_USER, slug)   # tester's notes, in their own space
+        write_page(wiki_dir, own("2026-09-01_10-00-00_bob-call"), "# Bob call\n\nRoof repair quote.\n")
+        write_page(wiki_dir, own("2026-09-02_10-00-00_groceries"), "# Groceries\n\nMilk, eggs.\n")
         write_page(wiki_dir, "roof", "# Roof\n\nThe roof repair plan.\n")
         client.post("/api/tasks", json={"title": "Roof repair"}, headers=HOST)
         get = lambda q, **kw: client.get("/api/search", query_string={"q": q, **kw}, headers=HOST).get_json()
-        assert {r["slug"] for r in get("roof repair")} >= {"roof", "2026-09-01_10-00-00_bob-call"}
+        assert {r["slug"] for r in get("roof repair")} >= {"roof", own("2026-09-01_10-00-00_bob-call")}
         hits = get("roof repair", notes="1")
-        assert [r["slug"] for r in hits] == ["2026-09-01_10-00-00_bob-call"]
+        assert [r["slug"] for r in hits] == [own("2026-09-01_10-00-00_bob-call")]
         assert "<mark>" in hits[0]["excerpt"] and "hl=" in hits[0]["href"]
         # The query syntax works as everywhere.
-        assert [r["slug"] for r in get('"milk, eggs"', notes="1")] == ["2026-09-02_10-00-00_groceries"]
+        assert [r["slug"] for r in get('"milk, eggs"', notes="1")] == [own("2026-09-02_10-00-00_groceries")]
         assert [r["slug"] for r in get("roof -quote", notes="1")] == []
         # Every match, not only the search modal's 100.
         for i in range(120):
-            write_page(wiki_dir, f"2026-08-01_10-00-{i // 60:02d}_n{i}", f"# Note {i}\n\nzebra\n")
+            write_page(wiki_dir, own(f"2026-08-01_10-00-{i // 60:02d}_n{i}"), f"# Note {i}\n\nzebra\n")
         assert len(get("zebra", notes="1", limit="1000")) == 120
         assert len(get("zebra", limit="1000")) == 100
 
     def test_quicknote_page_has_a_filter(self, client, wiki_dir):
-        write_page(wiki_dir, "2026-09-01_10-00-00_bob-call", "# Bob call\n")
+        note = layout.own(settings.TEST_USER, "2026-09-01_10-00-00_bob-call")   # tester's own space
+        write_page(wiki_dir, note, "# Bob call\n")
         body = client.get("/notes?q=bob", headers=HOST).get_data(as_text=True)
         assert 'id="notes-filter"' in body and 'value="bob"' in body
-        assert 'data-slug="2026-09-01_10-00-00_bob-call"' in body
+        assert f'data-slug="{note}"' in body
         # No notes, nothing to filter.
-        for f in wiki_dir.glob("2026-*.md"):
+        for f in (wiki_dir / layout.own(settings.TEST_USER)).glob("2026-*.md"):
             f.unlink()
         assert 'id="notes-filter"' not in client.get("/notes", headers=HOST).get_data(as_text=True)
 
@@ -2072,11 +2080,14 @@ class TestBodyLimits:
 
     @staticmethod
     def _raw(client, path, headers, body=None, chunked=False):
-        """A request the test client can't send: chunked, or a length it doesn't send."""
+        """A request the test client can't send: chunked, or a length it
+        doesn't send; with its cookies, so as the user it signed in."""
+        client.get("/", headers=HOST)   # the client signs tester in at its first request
+        cookie = "; ".join(f"{k}={v}" for k, v in client.cookies.items())
         server = client.live.ensure()
         conn = http.client.HTTPConnection(server.host, server.port, timeout=60)
         try:
-            conn.request("POST", path, body=body, headers={"Host": "localhost:5000", **headers},
+            conn.request("POST", path, body=body, headers={"Host": "localhost:5000", "Cookie": cookie, **headers},
                          encode_chunked=chunked)
             resp = conn.getresponse()
             return resp.status, resp.read().decode()
@@ -2609,15 +2620,17 @@ class TestTasksPage:
     def test_due_count_is_my_tasks_whatever_is_pinned(self, client, wiki_dir):
         from datetime import date
         today = date.today().isoformat()
+        own = lambda name: f"private/{name}"   # tester's own lists: Leave out of My tasks is offered on those
         for name in ("task", "shop"):
-            make_list(client, name, headers=HOST)
-        for title, fields in (("Pay rent", {"list": "task"}), ("Milk", {"list": "shop"}),
-                              ("Call Bob", {"list": "task", "tags": ["waiting"]}), ("Book trip", {})):
+            make_list(client, name, private=True, headers=HOST)
+        for title, fields in (("Pay rent", {"list": own("task")}), ("Milk", {"list": own("shop")}),
+                              ("Call Bob", {"list": own("task"), "tags": ["waiting"]}), ("Book trip", {})):
             client.post("/api/tasks", json={"title": title, "due_date": today, **fields}, headers=HOST)
         count = lambda: client.get("/api/tasks/due-count", headers=HOST).get_json()["count"]
-        pin = lambda name, how: client.post("/tasks/pin-list", data={"list": name, "pin": how}, headers=HOST)
-        home = lambda name, value: client.post("/api/tasks/settings", json={"list": name, "set": {"home": value}}, headers=HOST)
-        assert count() == 4   # without users every task, pinned or not
+        pin = lambda name, how: client.post("/tasks/pin-list", data={"list": own(name), "pin": how}, headers=HOST)
+        home = lambda name, value: client.post("/api/tasks/settings", json={"list": own(name), "set": {"home": value}},
+                                               headers=HOST)
+        assert count() == 4   # every task of tester's own lists and Inbox, pinned or not
         for name, how in (("task", "1"), ("shop", "first"), ("task", "0"), ("shop", "0")):
             pin(name, how)
             assert count() == 4, (name, how)   # a pin is a pill
@@ -2719,6 +2732,9 @@ class TestCrossSiteWrites:
         # wiki reached over https (a proxy says so): the Origin's scheme counts.
         write_page(wiki_dir, "victim", "# Victim\n")
         https = {**HOST, "X-Forwarded-Proto": "https"}
+        # Signed in over https too: its session cookie is __Host-session.
+        assert client.post("/login", data={"username": settings.TEST_USER, "password": settings.TEST_PASSWORD},
+                           headers={**https, "Origin": "https://localhost:5000"}).status_code == 302
         resp = client.post("/edit/victim", data={"content": "# Gone\n"},
                            headers={**https, "Origin": "http://localhost:5000"})
         assert resp.status_code == 403
@@ -3141,8 +3157,9 @@ class TestNoshare:
         assert "Bob Secret" not in body and "Diary Secret" not in body
 
     def test_quicknotes_too(self, client, wiki_dir):
-        write_page(wiki_dir, "2026-10-01_09-00-00_salary", "---\ntags: noshare\n---\n# Salary talk\n")
-        write_page(wiki_dir, "2026-10-01_10-00-00_lunch", "# Lunch\n")
+        own = lambda slug: layout.own(settings.TEST_USER, slug)   # tester's notes, in their own space
+        write_page(wiki_dir, own("2026-10-01_09-00-00_salary"), "---\ntags: noshare\n---\n# Salary talk\n")
+        write_page(wiki_dir, own("2026-10-01_10-00-00_lunch"), "# Lunch\n")
         client.set_cookie("zone-sharing", "1")
         body = client.get("/notes", headers=HOST).get_data(as_text=True)
         assert "Lunch" in body and "Salary" not in body
