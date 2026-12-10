@@ -987,7 +987,7 @@ func (cn *Content) readTagFiles() ([]tagFileTasks, error) {
 	var files []tagFileTasks
 	all, err := cn.TaskFiles.Files(cn.TaskFiles.EveryOwner())
 	if err != nil {
-		return nil, err
+		return nil, unlistedTaskFiles(err)
 	}
 	for _, f := range all {
 		tasks, err := taskfiles.ReadStrict(f.Path)
@@ -1111,7 +1111,7 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 	var writes []taskWrite
 	all, err := cn.TaskFiles.Files(plan.owners)
 	if err != nil {
-		return nil, err
+		return nil, unlistedTaskFiles(err)
 	}
 	for _, f := range all {
 		tasks, err := taskfiles.ReadStrict(f.Path)

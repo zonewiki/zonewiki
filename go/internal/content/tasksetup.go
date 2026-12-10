@@ -103,7 +103,7 @@ func (cn *Content) FileInGeneral() error {
 	var strays []*access.Task
 	all, err := cn.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner})
 	if err != nil {
-		return err
+		return unlistedTaskFiles(err)
 	}
 	for _, f := range all {
 		tasks, err := taskfiles.ReadStrict(f.Path)

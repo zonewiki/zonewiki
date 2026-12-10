@@ -398,9 +398,21 @@ var archiveNameRE = regexp.MustCompile(`^closed-(\d{4})-\d{2}\.json$`)
 // archiveYear: the year an archive file is of.
 func archiveYear(path string) string { return archiveNameRE.FindStringSubmatch(filepath.Base(path))[1] }
 
-// archivesIn: a folder's archives (closed-2026-03.json …), sorted.
+// archivesIn: a folder's archives (closed-2026-03.json …), sorted; none
+// where it can't be listed (archivesListed: the error).
 func archivesIn(dir string) []string {
-	entries, _ := os.ReadDir(dir)
+	out, _ := archivesListed(dir)
+	return out
+}
+
+// archivesListed: archivesIn, and the error of a folder that is there and
+// can't be listed (none where there is no such folder): its archives are
+// not among them.
+func archivesListed(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
 	var out []string
 	for _, e := range entries {
 		if !e.IsDir() && archiveNameRE.MatchString(e.Name()) {
@@ -408,7 +420,7 @@ func archivesIn(dir string) []string {
 		}
 	}
 	sort.Strings(out)
-	return out
+	return out, err
 }
 
 // archives: every archive of owner's, of every folder.
@@ -427,21 +439,21 @@ type File struct {
 }
 
 // Files: every task file of owners, of every folder: open, closed,
-// archives. Where a lists folder can't be listed, the files of the
-// folders that can and ErrCorrupt (the folder logged): what goes over all
-// of them (a rename, the filing in #general) stops, and doesn't go on over
-// the tasks it can find.
+// archives. Where a lists folder or a list's folder can't be listed, the
+// files of the folders that can and the error, which names the folder
+// (for the log; the caller says ErrCorrupt): what goes over all of them (a
+// rename, the filing in #general) stops, and doesn't go on over the tasks
+// it can find.
 func (s *Store) Files(owners []Owner) ([]File, error) {
 	var out []File
 	var unlisted error
 	for _, o := range owners {
 		dirs, err := s.listedDirs(o)
-		if err != nil {
-			oplog.Logf("task files: %v", err)
-			unlisted = ErrCorrupt
-		}
+		unlisted = cmp.Or(unlisted, err)
 		for _, d := range dirs {
-			for _, p := range append([]string{openIn(d), closedIn(d)}, archivesIn(d)...) {
+			archives, err := archivesListed(d)
+			unlisted = cmp.Or(unlisted, err)
+			for _, p := range append([]string{openIn(d), closedIn(d)}, archives...) {
 				out = append(out, File{p, o})
 			}
 		}
@@ -563,7 +575,7 @@ func (s *Store) twice(who asker.Asker, owner Owner) map[string]bool {
 // the current files, and their archived ones, of every folder. strict: for
 // a write, where a file that is there but unreadable is ErrCorrupt.
 func (s *Store) openOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
-	tasks, err := s.readEach(who, owner, strict, func(dir string) []string { return []string{openIn(dir)} })
+	tasks, err := s.readEach(who, owner, strict, oneFile(openIn))
 	// In the order they were made, as one file kept them (a new task is
 	// its file's last): what shows tasks newest first goes by this order
 	// where two were made in the same second.
@@ -571,23 +583,39 @@ func (s *Store) openOf(who asker.Asker, owner Owner, strict bool) ([]*Task, erro
 	return tasks, err
 }
 func (s *Store) closedOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
-	return s.readEach(who, owner, strict, func(dir string) []string { return []string{closedIn(dir)} })
+	return s.readEach(who, owner, strict, oneFile(closedIn))
 }
 func (s *Store) archivedOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
-	return s.readEach(who, owner, strict, archivesIn)
+	return s.readEach(who, owner, strict, archivesListed)
 }
-func (s *Store) readEach(who asker.Asker, owner Owner, strict bool, files func(dir string) []string) ([]*Task, error) {
+func (s *Store) readEach(who asker.Asker, owner Owner, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
 	return s.readFiles(who, owner, strict, files)
 }
 
+// oneFile: the file named of each folder, for readFiles.
+func oneFile(name func(dir string) string) func(dir string) ([]string, error) {
+	return func(dir string) ([]string, error) { return []string{name(dir)}, nil }
+}
+
 // readFiles: the tasks of owner's files that files names in each folder
-// (dirs), each once; strict: a file that is there but unreadable is
-// ErrCorrupt. Every task in a folder of owner's is seen by who sees owner's
-// place: who sees a task is where it is kept.
-func (s *Store) readFiles(who asker.Asker, owner Owner, strict bool, files func(dir string) []string) ([]*Task, error) {
+// (dirs), each once; strict: a file that is there but unreadable, or a
+// folder files can't list, is ErrCorrupt (the folder logged). Every task in
+// a folder of owner's is seen by who sees owner's place: who sees a task is
+// where it is kept.
+func (s *Store) readFiles(who asker.Asker, owner Owner, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
+	return readDirs(s.dirs(who, owner), strict, files)
+}
+
+// readDirs: readFiles of the folders dirs.
+func readDirs(dirs []string, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
 	tasks := []*Task{}
-	for _, d := range s.dirs(who, owner) {
-		for _, p := range files(d) {
+	for _, d := range dirs {
+		paths, err := files(d)
+		if err != nil && strict {
+			oplog.Logf("task files: %v", err)
+			return nil, ErrCorrupt
+		}
+		for _, p := range paths {
 			var l []*Task
 			if strict {
 				var err error
@@ -1187,8 +1215,8 @@ func (s *Store) ClosedInYear(user asker.Asker, year string) []*Task {
 	// year's archives.
 	tasks := s.readClosed(user)
 	tasks = append(tasks, eachOwner(s.Owners(user), func(o Owner) []*Task {
-		l, _ := s.readFiles(user, o, false, func(dir string) []string {
-			return slices.DeleteFunc(archivesIn(dir), func(p string) bool { return archiveYear(p) != year })
+		l, _ := s.readFiles(user, o, false, func(dir string) ([]string, error) {
+			return slices.DeleteFunc(archivesIn(dir), func(p string) bool { return archiveYear(p) != year }), nil
 		})
 		return l
 	})...)
@@ -2151,7 +2179,7 @@ func (s *Store) CountClosedInYear(user asker.Asker, year string, in func(*Task) 
 // ReadAllStrict: the open tasks user sees and every closed one (this
 // month's and the archives'), read together as a reader takes them (what
 // user doesn't see left out: shows), but strictly: a file that is there and
-// can't be read, or a lists folder that can't be listed, is ErrCorrupt, so
+// can't be read, or a lists folder or list's folder that can't be listed, is ErrCorrupt, so
 // a copy of them (an export) never lacks a file's tasks without a word. Under the readers' lock, not the write lock
 // (Lock): writes go on deciding meanwhile.
 func (s *Store) ReadAllStrict(user asker.Asker) (open, closed []*Task, err error) {
@@ -2159,15 +2187,19 @@ func (s *Store) ReadAllStrict(user asker.Asker) (open, closed []*Task, err error
 	defer s.view.RUnlock()
 	open, closed = []*Task{}, []*Task{}
 	for _, o := range s.Owners(user) {
-		if _, err := s.listedDirs(o); err != nil {
+		dirs, err := s.listedDirs(o)
+		if err != nil {
 			oplog.Logf("task files: %v", err)
 			return nil, nil, ErrCorrupt
 		}
-		a, err := s.readFiles(user, o, true, func(dir string) []string { return []string{openIn(dir)} })
+		a, err := readDirs(dirs, true, oneFile(openIn))
 		if err != nil {
 			return nil, nil, err
 		}
-		c, err := s.readFiles(user, o, true, func(dir string) []string { return append(archivesIn(dir), closedIn(dir)) })
+		c, err := readDirs(dirs, true, func(dir string) ([]string, error) {
+			archives, err := archivesListed(dir)
+			return append(archives, closedIn(dir)), err
+		})
 		if err != nil {
 			return nil, nil, err
 		}

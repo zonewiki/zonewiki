@@ -24,6 +24,7 @@ import (
 	"unique"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -110,6 +111,14 @@ func TaskSearchText(t *access.Task) string {
 		strings.Join(comments, " ") + " " + strings.Join(tags, " ") + " " + t.List))
 }
 
+// unlistedTaskFiles: the error of Files (a folder that can't be listed)
+// logged, and the retry (ErrCorrupt) said for it: what goes over every
+// task file stops.
+func unlistedTaskFiles(err error) error {
+	oplog.Logf("task files: %v", err)
+	return taskfiles.ErrCorrupt
+}
+
 // TasksMtimes: every owner's tasks files' paths and mtimes, archives
 // included, and the spaces' files as read (spaceBook.key: which tasks
 // every reader of a page sees goes by the lists, TasksEveryReaderSees): a
@@ -158,8 +167,8 @@ type taskDocFile struct {
 // pointer, so search can tell what did (TaskSearchDocs). The open ones
 // first, in the order they were made (as the store reads them), then this
 // month's closed ones, then the archives'; one task in two files (a write
-// that stopped between them) is one record. Where a lists folder can't be
-// listed, the last full read's records, until it can. Only to read. Under its own
+// that stopped between them) is one record. A folder that can't be listed
+// is left out (Files; logged), as the views leave it. Only to read. Under its own
 // lock (TaskRecs.Mu), taken under search's TaskDocs.Mu, TaskFiles' lock and
 // seenWrite; it reads the files without the store's lock.
 func (cn *Content) TaskRecords() []*TaskRecord {
@@ -177,7 +186,9 @@ func (cn *Content) TaskRecords() []*TaskRecord {
 	var open, closed, archived []*TaskRecord
 	every, err := cn.TaskFiles.Files(cn.TaskFiles.EveryOwner())
 	if err != nil {
-		return cn.TaskRecs.All // a lists folder can't be listed: the last full read's, until it can
+		// Without that folder's tasks, as a view goes; logged here alone,
+		// not by TasksMtimes, so a search logs it once.
+		oplog.Logf("task files, left out of search and task chips: %v", err)
 	}
 	for _, f := range every {
 		kept := cn.taskFileRecords(f, previous)

@@ -546,7 +546,7 @@ func (cn *Content) pageRefs(rewrite func(owner access.Owner, text string) string
 	every := cn.TaskFiles.EveryOwner()
 	all, err := cn.TaskFiles.Files(append(every, cn.closedPrivateOwners(every)...))
 	if err != nil {
-		errs = append(errs, err) // a lists folder: its tasks' links are left, as an unreadable file's
+		errs = append(errs, err) // a folder that can't be listed: its tasks' links are left, as an unreadable file's (logged: linkErrors)
 	}
 	for _, f := range all {
 		p := f.Path
