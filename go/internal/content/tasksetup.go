@@ -37,19 +37,8 @@ func (cn *Content) SetUpTasks() {
 	if owners := cn.filedOwners(); !checked || cn.TaskFiles.Unfiled(owners) {
 		cn.TaskFiles.ArchiveOldClosed(owners, commitwords.TaskFilesRewritten.Say(), commitwords.TasksArchived.Say())
 	}
-	// The pins first: whether the main space has a general is asked of the
-	// lists as they were, before FileInGeneral may make one, which an old
-	// pin of general never named.
-	// A start whose renaming fails makes no main general either: the
-	// next start would read it as one a pin of general always named.
 	ok := true
-	if cn.Settings().Users != nil && !pagefiles.Exists(cn.SpaceGeneralPinsPath()) {
-		if err := cn.RepinSpaceGenerals(); err != nil {
-			ok = false
-			oplog.Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", tasksyntax.GeneralListName, err)
-		}
-	}
-	if !checked && ok && cn.Settings().Users != nil {
+	if !checked && cn.Settings().Users != nil {
 		if err := cn.FileInGeneral(); err != nil {
 			ok = false
 			oplog.Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", tasksyntax.GeneralListName, err)
@@ -64,83 +53,6 @@ func (cn *Content) SetUpTasks() {
 func (cn *Content) filedOwners() []access.Owner {
 	s := cn.Settings()
 	return slices.DeleteFunc(cn.TaskFiles.EveryOwner(), func(o access.Owner) bool { return s.TasksClosed(cn.OwnerPlace(o)) })
-}
-
-// spaceGeneralPinsPath: the mark that a start named the pins of a space's
-// general with its space (repinSpaceGenerals), in Zonewiki's folder of the
-// wiki (out of git): done once, as a pin of general written since is the
-// main space's.
-func (cn *Content) SpaceGeneralPinsPath() string { return cn.StatePath("space-general-pins") }
-
-// repinSpaceGenerals: a pin of general a user wrote while a space's general
-// was named so (before tasksyntax.GeneralRef) named their space's, when they were in
-// a space that had one and had no private list of that name (the first
-// such space, A–Z, as their lists had it then; a disabled user's as they
-// would be signed in, signedIn): it is renamed to the
-// space's ref (dev/general), so it keeps naming that list and not the main
-// space's; none while the main space has a general, which a pin of
-// general named then too (a list's name was one across the spaces), so a
-// start without the mark changes nothing there. In one commit by
-// Zonewiki; then the mark. Pages that name
-// general are left: they name the main space's.
-func (cn *Content) RepinSpaceGenerals() error {
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	spaceOf := map[string]access.Owner{} // a user's first space with a general
-	set := cn.Settings()
-	mainHas, spaces, err := cn.spaceGeneralsStrict(set)
-	if err != nil {
-		return err
-	}
-	if mainHas {
-		// A list's name was one across the spaces: with the main space's
-		// general there, a pin of general names it.
-		return os.WriteFile(cn.SpaceGeneralPinsPath(), nil, 0o666)
-	}
-	for _, o := range spaces {
-		list, ok := set.MembersIn(cn.OwnerPlace(o))
-		for _, name := range tasksyntax.SortedKeys(set.Users) {
-			// Asked as if signed in (signedIn): a disabled member's pin
-			// follows too, to a list they see once back.
-			if _, had := spaceOf[name]; !had && ok {
-				if back := cn.SignedIn(set, name); back != nil && list.UserIn(back, name) {
-					spaceOf[name] = o
-				}
-			}
-		}
-	}
-	// Every registry read before one is written: one that can't be read
-	// leaves all as they were, for the next start.
-	regs := map[string]*taskfiles.Registry{}
-	for _, name := range slices.Sorted(maps.Keys(spaceOf)) {
-		reg, err := cn.TaskFiles.ReadListsStrict(taskmodel.UserOwner(name))
-		if err != nil {
-			return err
-		}
-		if slices.Contains(reg.Pinned, tasksyntax.GeneralListName) && reg.Find(tasksyntax.GeneralListName) == nil {
-			regs[name] = reg
-		}
-	}
-	var written []string
-	for _, name := range slices.Sorted(maps.Keys(regs)) {
-		reg := regs[name]
-		for i, ref := range reg.Pinned {
-			if ref == tasksyntax.GeneralListName {
-				reg.Pinned[i] = tasksyntax.GeneralRef(spaceOf[name])
-			}
-		}
-		paths, err := cn.TaskFiles.WriteListsOf(taskmodel.UserOwner(name), reg)
-		written = append(written, paths...)
-		if err != nil {
-			// What was written is committed, the mark not: the next start
-			// renames the rest (a pin renamed is no pin of general).
-			return errors.Join(err, cn.CommitLists(access.Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written))
-		}
-	}
-	if err := cn.CommitLists(access.Asker{}, commitwords.GeneralPinsNamed.Say(tasksyntax.GeneralListName), written); err != nil {
-		return err
-	}
-	return os.WriteFile(cn.SpaceGeneralPinsPath(), nil, 0o666)
 }
 
 // signedIn: the settings s as they would be once the user of that name
@@ -167,35 +79,6 @@ func (cn *Content) SignedIn(s *people.Settings, name string) *people.Settings {
 	back := s.WithUsers(maps.Clone(s.Users))
 	back.Users[name] = &them
 	return back
-}
-
-// spaceGeneralsStrict: whether the main space has a general, and the made
-// spaces that have one (A–Z; none asked when the main space has one), for
-// repinSpaceGenerals; the registries read
-// strictly: one that can't be read is an error, not a place without
-// general (which would rename, or keep, pins for good), so that the
-// repair leaves all as they were for the next start.
-func (cn *Content) spaceGeneralsStrict(set *people.Settings) (mainHas bool, spaces []access.Owner, err error) {
-	names, err := cn.MadeSpacesOnDisk()
-	if err != nil {
-		return false, nil, err
-	}
-	for _, o := range tasksyntax.SpaceListOwners(names) { // the main space first
-		reg, readErr := cn.TaskFiles.ReadListsStrict(o)
-		name, _ := o.Group() // "" for the main space, which is no made space
-		switch k := set.Spaces().Space(name); {
-		case readErr != nil:
-			return false, nil, errors.New(cn.TaskFiles.ListsPath(o) + ": " + readErr.Error())
-		case reg.Find(tasksyntax.GeneralListName) == nil:
-		case o.Shared():
-			return true, nil, nil // the spaces' are no matter then
-		case k != nil && k.Broken != "":
-			return false, nil, errors.New(people.SpaceFileName(k.Name) + ": " + k.Broken)
-		default:
-			spaces = append(spaces, o)
-		}
-	}
-	return false, spaces, nil
 }
 
 // FileInGeneral: with users a shared task is always in a list. One in none

@@ -607,7 +607,6 @@ var complexFuncs = map[string]int{
 	"internal/content/tasks.go taskUndoLocked":              20,
 	"internal/content/tasks.go updateTaskLocked":            19,
 	"internal/content/taskseen.go historyWithSeen":          17,
-	"internal/content/tasksetup.go RepinSpaceGenerals":      19,
 	"internal/tasksyntax/tasksyntax.go CheckEmbedSettings":  22,
 	"internal/content/tasksyntax.go ParseTaskFilter":        30,
 	"internal/content/tasksyntax.go taskFilter.Matches":     31,
