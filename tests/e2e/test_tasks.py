@@ -1987,7 +1987,7 @@ def test_selection_bar_done_and_toast_above_it(page, wiki):
     expect(card(page, "Nuts")).to_be_visible()
 
 
-def test_menu_on_a_selected_card_acts_on_the_selection(page, wiki):
+def test_menu_on_a_selected_card_acts_on_the_selection(team15b_mate, page, wiki):
     seed_four(page)
     card(page, "Saw").locator(".task-title").click()
     card(page, "Glue").locator(".task-title").click(modifiers=["Shift"])
@@ -4450,7 +4450,7 @@ def _tab_stops(page, modal, limit=30):
     return stops
 
 
-def test_tab_in_the_task_dialog_goes_from_field_to_field(page, wiki):
+def test_tab_in_the_task_dialog_goes_from_field_to_field(team15b_mate, page, wiki):
     # Not through Edit | Preview, the formatting bar, Write a comment…, a
     # comment's ✎ and ×, links in comments, or History.
     tid = page.request.post("/api/tasks", data={"title": "Plan trip", "description": "notes",
@@ -5663,7 +5663,7 @@ def test_plan_sorts_each_section_and_keeps_its_own_sort(page, wiki):
     expect(sel).to_have_value("created")
 
 
-def test_new_list_from_the_tasks_pages_menu(page, wiki):
+def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     # The Tasks page's ⋯ menu: New list… asks for a name, makes the list and
     # opens it; a name taken comes back saying so.
     page.request.post("/api/tasks", data={"title": "Milk", "tags": "shop"})
@@ -5770,7 +5770,7 @@ def test_rename_and_delete_list_dialogs(page, wiki):
     expect(page.locator(".tasks-app")).to_have_count(1)
 
 
-def test_pin_and_move_first_from_a_lists_menu(page, wiki):
+def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
     """A list's ⋯ menu pins it for you, moves its pill first, unpins it. A
     pin is a pill and no more: it says nothing about where a new task goes."""
     for name in ("shop", "work"):
@@ -5918,7 +5918,7 @@ def test_rename_tag_dialog(page, wiki):
     assert "tag=food" in (wiki.root / "shop.md").read_text()
 
 
-def test_settings_dialog_changes_the_lists_settings_and_the_pages(page, wiki):
+def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, page, wiki):
     """List settings… in the toolbar's ⋯ menu: the tabs' names, the limit
     and the tags are the list's own, kept with the list; the tab and the
     grouping a page opens it with are the page's, written into its

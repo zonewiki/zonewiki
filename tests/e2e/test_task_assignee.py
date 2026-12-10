@@ -255,6 +255,8 @@ def test_the_filter_takes_names_me_and_none(alice, wiki):
 def test_a_former_assignee_is_struck_through_and_counts_as_no_one(alice, monkeypatch):
     new(alice, "Bob's", assignee="bob")
     new(alice, "Mine", assignee="alice")
+    # (erin: someone alice can still give a task to, so the dialog has its Assignee field.)
+    monkeypatch.setattr(settings, "USERS", {**settings.USERS, "erin": ("pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "bob": {"disabled": "yes"}})
     alice.goto("/tasks?view=open&group=none")
     name = card(alice, "Bob's").locator(".task-assignee")

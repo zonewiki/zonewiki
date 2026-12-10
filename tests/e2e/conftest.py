@@ -511,6 +511,14 @@ def _new_page(browser, base_url, *, viewport=DESKTOP, color_scheme="light", **co
 
 
 @pytest.fixture()
+def team15b_mate(monkeypatch):
+    """A second user, pat, beside TEST_USER: the wiki is a team's (team in
+    go/internal/web/views.go), so the team's doors show (Assign…, Follow,
+    Discuss…, By person). Ask for it before page or wiki."""
+    monkeypatch.setattr(settings, "USERS", {**settings.USERS, "pat": ("pw", "")})
+
+
+@pytest.fixture()
 def page(browser, base_url, wiki):
     ctx, pg = _new_page(browser, base_url)
     yield pg

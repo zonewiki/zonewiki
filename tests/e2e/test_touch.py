@@ -132,7 +132,7 @@ def test_hover_icons_hidden_menu_button_is_a_real_target(phone):
     assert box["width"] >= 40 and box["height"] >= 40
 
 
-def test_menu_is_a_bottom_sheet_with_context_items(phone):
+def test_menu_is_a_bottom_sheet_with_context_items(team15b_mate, phone):
     menu = open_menu(phone, "Weekly review")
     items = menu.get_by_role("menuitem")
     expect(items).to_have_text(["Edit…", "Today", "Tomorrow", "Pick…", "Due date…", "Skip this occurrence",
@@ -268,7 +268,7 @@ def test_select_mode_taps_toggle_cards(selecting):
     expect(bar.locator(".tasks-selbar-count")).to_have_text("4 selected")
 
 
-def test_select_mode_bar_fits_every_action(selecting, wiki):
+def test_select_mode_bar_fits_every_action(team15b_mate, selecting, wiki):
     # Every action at once (a list to move to, something to unplan): the
     # buttons stay inside the bar, whole and finger-sized, on a phone.
     pg = selecting
@@ -465,7 +465,7 @@ def test_edit_modal_is_full_screen_on_phone(phone):
     assert box["x"] == 0 and box["y"] == 0 and box["width"] == 390 and abs(box["height"] - 844) < 1
 
 
-def test_a_tag_typed_on_a_phone_keyboard_becomes_a_chip(phone):
+def test_a_tag_typed_on_a_phone_keyboard_becomes_a_chip(team15b_mate, phone):
     # A phone keyboard types with input events, no keys, and its action key
     # in a form was Next (Chrome on Android): it moved on to the next field
     # without an Enter, and "garden" stayed text instead of a tag. The key is

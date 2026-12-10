@@ -409,7 +409,7 @@ def _home(page, wiki, embed="[[tasks: list=task view=today pin=1]]"):
     wiki.write("garden", "# Garden\n\nBeds.\n")
 
 
-def test_new_task_stays_on_the_page(page, wiki):
+def test_new_task_stays_on_the_page(team15b_mate, page, wiki):
     # A page without a task list app loads a hidden one: the modal opens right
     # there, for a task in the Inbox that starts today (though a list is
     # pinned, and opens on Open); a toast says where the task went.
@@ -493,7 +493,7 @@ def test_new_task_on_a_page_that_shows_a_list_goes_to_the_inbox(page, wiki):
     expect(modal.locator(".task-edit-target")).to_have_text("Adds to the list task: the main space sees it.")
 
 
-def test_new_task_on_a_tags_view_has_no_lists_tags_nor_the_views(page, wiki):
+def test_new_task_on_a_tags_view_has_no_lists_tags_nor_the_views(team15b_mate, page, wiki):
     # A page with a task list (here /tasks filtered by a tag): the modal opens
     # there, for a task in the Inbox, without the view's filter and without
     # what a pinned list gives its new tasks (tags, keep).
@@ -510,7 +510,7 @@ def test_new_task_on_a_tags_view_has_no_lists_tags_nor_the_views(page, wiki):
     assert "/tasks" in page.url
 
 
-def test_new_task_without_a_home_has_no_tags(page, wiki):
+def test_new_task_without_a_home_has_no_tags(team15b_mate, page, wiki):
     wiki.write("garden", "# Garden\n")
     page.goto("/page/garden")
     page.keyboard.press("c")
@@ -522,7 +522,7 @@ def test_new_task_without_a_home_has_no_tags(page, wiki):
     expect(modal.locator(".tag-chip-yours")).to_have_text("@" + settings.TEST_USER)   # the Inbox's: yours
 
 
-def test_c_t_in_the_editor_goes_to_the_inbox(page, wiki):
+def test_c_t_in_the_editor_goes_to_the_inbox(team15b_mate, page, wiki):
     # The editor has a hidden tasks: the modal opens right there, for a task
     # in the Inbox.
     _home(page, wiki, "[[tasks: list=work pin=1]]")
