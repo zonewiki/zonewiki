@@ -1,7 +1,6 @@
 // Change password (/password, docs/spec/users.md): whoever is signed in
-// sets a new password in the browser, as zonewiki user passwd (with users:
-// their own) or zonewiki config passwd (without: the wiki's) does on the
-// host. It takes the password they have: a session someone else got hold
+// sets a new password in the browser (without users: the wiki's), as
+// zonewiki user passwd NAME does on the host. It takes the password they have: a session someone else got hold
 // of mustn't be enough to take the account over. The new password ends the
 // sessions of the old one (signedIn); this one goes on.
 
