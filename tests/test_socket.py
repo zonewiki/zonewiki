@@ -37,8 +37,8 @@ class SocketConnection(http.client.HTTPConnection):
 
 @pytest.fixture()
 def zone(wiki_dir, tmp_path, monkeypatch):
-    """Zonewiki with a password, on a socket; returns the socket's path."""
-    monkeypatch.setattr(settings, "PASSWORD", "pw")
+    """Zonewiki with a user, on a socket; returns the socket's path."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     folder = tempfile.mkdtemp(prefix="zone")   # short: a socket's path holds 107 bytes
     server = GoServer(_settings(), tmp_path / "server.log", f"unix:{folder}/zone.sock", _flags())
     try:
@@ -51,7 +51,7 @@ def zone(wiki_dir, tmp_path, monkeypatch):
 
 def login(path, password, forwarded):
     conn = SocketConnection(path)
-    conn.request("POST", "/login", urllib.parse.urlencode({"password": password}),
+    conn.request("POST", "/login", urllib.parse.urlencode({"username": "alice", "password": password}),
                  {"Content-Type": "application/x-www-form-urlencoded", "X-Forwarded-For": forwarded})
     status = conn.getresponse().status
     conn.close()
@@ -76,7 +76,7 @@ def test_the_proxy_names_the_client(zone):
 def held(wiki_dir, tmp_path, monkeypatch):
     """A listening socket this test holds, as systemd holds a socket unit's;
     returns (the socket, its path, a function that starts Zonewiki on it)."""
-    monkeypatch.setattr(settings, "PASSWORD", "pw")
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     folder = tempfile.mkdtemp(prefix="zone")
     holder = socket.socket(socket.AF_UNIX)
     holder.bind(f"{folder}/zone.sock")

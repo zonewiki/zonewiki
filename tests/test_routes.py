@@ -1835,14 +1835,14 @@ class TestServeUpload:
             assert resp.status_code == 400, name
 
 # ===========================================================================
-# Authentication (the wiki's password)
+# Authentication (a user's password)
 # ===========================================================================
 
 class TestAuth:
 
     @pytest.fixture()
     def auth_client(self, client, monkeypatch):
-        monkeypatch.setattr(settings, "PASSWORD", "testpassword")
+        monkeypatch.setattr(settings, "USERS", {"ann": ("testpassword", "")})
         return client
 
     def test_login_page_has_no_action_buttons(self, auth_client):
@@ -1850,11 +1850,16 @@ class TestAuth:
 
     def test_sign_out_only_when_signed_in(self, auth_client):
         assert "signout-form" not in auth_client.get("/login", headers=HOST).data.decode()
-        auth_client.post("/login", data={"password": "testpassword"}, headers=HOST)
+        auth_client.post("/login", data={"username": "ann", "password": "testpassword"}, headers=HOST)
         body = auth_client.get("/page/index", headers=HOST).data.decode()
         assert 'action="/logout" class="menu-signout"' in body and "signout-form" not in body   # in the menu
-        # A view without the menu (the editor) has the button itself.
-        assert '<form method="post" action="/logout" class="signout-form">' in auth_client.get("/edit/index", headers=HOST).data.decode()
+
+    def test_the_editor_has_sign_out_itself_with_the_wikis_password(self, client, monkeypatch):
+        # A view without the menu (the editor) has the button itself, in a
+        # wiki without users.
+        monkeypatch.setattr(settings, "PASSWORD", "testpassword")
+        client.post("/login", data={"password": "testpassword"}, headers=HOST)
+        assert '<form method="post" action="/logout" class="signout-form">' in client.get("/edit/index", headers=HOST).data.decode()
 
     def test_login_page_shows_remote_badge_in_its_form(self, auth_client, monkeypatch):
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", True)
@@ -1872,7 +1877,7 @@ class TestAuth:
     def test_login_with_correct_password(self, auth_client):
         resp = auth_client.post(
             "/login",
-            data={"password": "testpassword"},
+            data={"username": "ann", "password": "testpassword"},
             headers=HOST,
         )
         assert resp.status_code in (301, 302)
@@ -1880,7 +1885,7 @@ class TestAuth:
 
     def test_login_redirects_to_next(self, auth_client):
         resp = auth_client.post("/login?next=/page/foo",
-                                data={"password": "testpassword"}, headers=HOST)
+                                data={"username": "ann", "password": "testpassword"}, headers=HOST)
         assert resp.headers["Location"] == "/page/foo"
 
     @pytest.mark.parametrize("target", ["//evil.example", "/\\evil.example", "https://evil.example",
@@ -1890,7 +1895,7 @@ class TestAuth:
         # browser makes of it: it drops tabs and line breaks ("/\t/evil" is
         # "//evil") and reads a backslash as a slash.
         resp = auth_client.post("/login", query_string={"next": target},
-                                data={"password": "testpassword"}, headers=HOST)
+                                data={"username": "ann", "password": "testpassword"}, headers=HOST)
         assert resp.headers["Location"] == "/"
 
     def test_login_without_password_configured_redirects_home(self, client):
@@ -1922,7 +1927,7 @@ class TestAuth:
     def test_login_with_wrong_password_shows_error(self, auth_client):
         resp = auth_client.post(
             "/login",
-            data={"password": "wrongpassword"},
+            data={"username": "ann", "password": "wrongpassword"},
             headers=HOST,
         )
         assert resp.status_code == 200
@@ -1933,7 +1938,7 @@ class TestAuth:
         assert resp.status_code == 200
 
     def test_logout_clears_session(self, auth_client):
-        auth_client.post("/login", data={"password": "testpassword"}, headers=HOST)
+        auth_client.post("/login", data={"username": "ann", "password": "testpassword"}, headers=HOST)
         resp = auth_client.post("/logout", headers=HOST)
         assert resp.status_code in (301, 302)
         # After logout, protected page should redirect to login
@@ -2269,11 +2274,11 @@ class TestHttpsAndThrottle:
 
     @pytest.fixture()
     def auth_client(self, client, monkeypatch):
-        monkeypatch.setattr(settings, "PASSWORD", "pässwört")
+        monkeypatch.setattr(settings, "USERS", {"ann": ("pässwört", "")})
         return client
 
     def login(self, client, password, **headers):
-        return client.post("/login", data={"password": password}, headers={**HOST, **headers})
+        return client.post("/login", data={"username": "ann", "password": password}, headers={**HOST, **headers})
 
     def test_cookie_is_secure_only_over_https(self, auth_client):
         plain = self.login(auth_client, "pässwört").headers["Set-Cookie"]

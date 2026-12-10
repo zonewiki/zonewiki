@@ -35,7 +35,7 @@ def test_the_login_page_shows_them_and_a_signed_in_user_sees_none(client, wiki_d
 
 
 def test_one_alone_is_one_link(client, wiki_dir, monkeypatch):
-    monkeypatch.setattr(settings, "PASSWORD", "pw")
+    monkeypatch.setattr(settings, "USERS", {"ada": ("ada-pw", "")})
     monkeypatch.setattr(settings, "CONFIG_FILE", "imprint = /page/imprint\n")
     assert links(client, "/login") == [("/page/imprint", "Imprint")]
 

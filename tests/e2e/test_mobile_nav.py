@@ -812,15 +812,15 @@ def test_sign_out_is_in_the_menu_on_a_phone(new_page, wiki, monkeypatch):
     # Sign out sat in a row of its own above the breadcrumb (before that in
     # the bottom-right corner, under the bar's buttons). It is in the menu,
     # whose button is on the breadcrumb's row.
-    monkeypatch.setattr(settings, "PASSWORD", "pw")
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     phone = new_page(**TOUCH_PHONE)
-    phone.request.post("/login", form={"password": "pw"})
+    phone.request.post("/login", form={"username": "alice", "password": "pw"})
     phone.goto("/page/index")
     expect(phone.locator(".signout-form")).to_have_count(0)
     expect(phone.get_by_role("button", name="Sign out")).to_be_hidden()
     phone.locator(".top-user").tap()
     menu = phone.locator(".module-menu")
-    expect(menu.locator('[role="menuitem"]:visible')).to_have_text(["Changes", "Settings", "Help", "Sign out"])
+    expect(menu.locator('[role="menuitem"]:visible')).to_have_text(["Changes", "Watched pages", "Settings", "Help", "Sign out"])
     menu.get_by_role("menuitem", name="Sign out").tap()
     phone.wait_for_url("**/login**")
 

@@ -182,8 +182,9 @@ class TestAuth:
         assert rpc(client, "ping", headers={"Authorization": TOKEN}).status_code == 401
         assert rpc(client, "ping").status_code == 200
 
-    def test_token_works_with_password(self, client, monkeypatch):
-        monkeypatch.setattr(settings, "PASSWORD", "pw")
+    def test_token_works_with_a_login(self, client, monkeypatch):
+        monkeypatch.setattr(settings, "USERS", {"alice": ("pw", TOKEN)})
+        monkeypatch.setattr(settings, "MCP_TOKEN", "")   # with users, the token is a user's
         assert rpc(client, "ping").status_code == 200
         # and the rest of the wiki still wants a login
         assert client.get("/page/index", headers=HOST).status_code == 302
@@ -1187,7 +1188,8 @@ class TestUploadTicket:
 
     @pytest.fixture(autouse=True)
     def login(self, monkeypatch):
-        monkeypatch.setattr(settings, "PASSWORD", "pw")
+        monkeypatch.setattr(settings, "USERS", {"alice": ("pw", TOKEN)})
+        monkeypatch.setattr(settings, "MCP_TOKEN", "")   # with users, the token is a user's
 
     def ticket(self, client, **args):
         text, err = call(client, "upload_file", **args)
@@ -1303,7 +1305,8 @@ class TestFileRoutesWithTheToken:
 
     @pytest.fixture(autouse=True)
     def login(self, monkeypatch):
-        monkeypatch.setattr(settings, "PASSWORD", "pw")
+        monkeypatch.setattr(settings, "USERS", {"alice": ("pw", TOKEN)})
+        monkeypatch.setattr(settings, "MCP_TOKEN", "")   # with users, the token is a user's
 
     def upload(self, client, name, data, headers=AUTH, **form):
         return client.post("/api/upload", data={"file": (io.BytesIO(data), name), **form},
