@@ -97,14 +97,6 @@ class _WatchedSettings(type(settings)):
 settings.__class__ = _WatchedSettings
 
 
-@pytest.fixture(autouse=True)
-def without_users_yet(no_users, monkeypatch):
-    """The browser doesn't sign in yet: the wiki has no users and no login
-    on purpose, as before tests/settings.py's TEST_USER (task 17 of the
-    drop-old-upgrades plan lifts this). A test's own settings come after."""
-    monkeypatch.setattr(settings, "NO_LOGIN", True)
-
-
 @pytest.fixture(scope="session")
 def base_url():
     # One port for the session (session_port: never one the kernel hands out
@@ -453,6 +445,20 @@ def browser():
         b.close()
 
 
+def _sign_in_tester(ctx):
+    """TEST_USER signed in, as the API client is (GoClient): the context's
+    pages share the session cookie. A test that set its own USERS has no
+    TEST_USER and signs in itself. Signed in means a session came: a
+    redirect alone is /login's answer to a wrong login."""
+    if settings.TEST_USER not in settings.USERS:
+        return
+    resp = ctx.request.post("/login", max_redirects=0, form={
+        "username": settings.TEST_USER, "password": settings.USERS[settings.TEST_USER][0]})
+    session = [c for c in ctx.cookies() if c["name"] == "session" and c["value"]]
+    assert resp.status == 302 and session, (
+        f"{settings.TEST_USER}'s sign-in: {resp.status}, Location {resp.headers.get('location')}")
+
+
 def _new_page(browser, base_url, *, viewport=DESKTOP, color_scheme="light", **context_opts):
     ctx = browser.new_context(base_url=base_url, viewport=viewport, color_scheme=color_scheme,
                               **context_opts)
@@ -468,6 +474,7 @@ def _new_page(browser, base_url, *, viewport=DESKTOP, color_scheme="light", **co
             external.append(r.request.url)
             r.abort()
     ctx.route("**/*", route)
+    _sign_in_tester(ctx)
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
