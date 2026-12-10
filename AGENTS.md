@@ -204,9 +204,9 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
 - **The settings file** `.zone/config` (hashes only) and all of `.zone/` stay out of git and are never shown; the commands write it 0600; a broken reload keeps the settings from before; it changes only between requests (`BetweenRequests`). See The settings file in `docs/spec/users.md`.
 - **Paths**: check every path with `SafePath()` before reading or writing (inside the wiki, no `_…`/`.…` folders, no symlinks, no control character or backslash); a path handed to git names one file (`GIT_LITERAL_PATHSPECS`), don't turn that off.
   Slugs are paths relative to `ZONE_DATA` without `.md`, lowercase with hyphens and `/` (`mdtext.ToSlug()`), and a `~` only as the users' folder, `spaces/~/<user>/` (`UserMarkPlaced`: `SafePath` opens no other; `spaces/~<user>/`, the folders' spelling before, is no page's); `IterPages()` skips `_*` and hidden folders.
-- **A page write is an operation in `internal/content/pageops.go`**, under `PagesMu` taken by the door (`writesPages`, `ToolWritesPages`), lock order `PagesMu` → `TaskFiles.Lock` → `CommitMu`; it keeps text not yet in git (`KeepPending`) and returns `Land`'s error (`TestContentIsCommittedByLandOnly`).
+- **A page write is an operation in `internal/content/pageops.go`**, under `PagesMu` taken by the door (`writesPages`, `ToolWritesPages`), lock order `PagesMu` → `TaskFiles.Lock` → `CommitMu`; it keeps text not yet in git (`KeepPending`) and returns `Land`'s error.
   Code writing a task file calls `TaskFiles.Hold()` first, or `TaskFiles.WriteHeld`, which does both.
-  A new write gets a test through each door in `tests/test_page_writes.py`; no guard catches a miss.
+  A new write gets a test through each door in `tests/test_page_writes.py`.
   See How a page write is made in `docs/spec/rendering.md`.
 - **One process.** The locks, caches, throttles and the semantic-search worker live in its memory, so two processes on one wiki lose writes.
 - **The wiki's timezone** (`timezone`; The wiki's timezone in `docs/spec/users.md`): the time is `Now()`, the day `Today()`, a time to show `t.In(Zone())`; never `time.Local` or `.Local()`, which are the process's.
@@ -216,8 +216,9 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
   What a wiki keeps is a field of `Wiki` or its `Content`, reached by methods of `*Wiki` (`wk`), `*Content` (`cn`), `*Server` (`sv`) or `*Tools` (`tl`); no variable holds a wiki; before adding one, read What a wiki keeps, and who reaches it in `docs/spec/testing.md`.
   In the browser's code HTML is not put together as text in new places (`innerHTML = …`), and the code passes ESLint.
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsLonger`, `TestNoFunctionGetsMoreComplex` (`go/structure_guard_test.go`), `tests/test_js_guards.py`.
-- **The Go code is packages whose imports point down** (leaves, `internal/render`, `internal/semantic`, `internal/wiki`, `internal/mcp`, `internal/web`, package main): a new file goes in the package of what it holds; the renderer and the index know no wiki, the tools never import the web, only the web serves HTTP, and package main keeps the flags, the start and the commands.
-  Guards: the 13 of `go/layers_guard_test.go`; before adding an import between packages, read The packages' layers in `docs/spec/testing.md`.
+- **The Go code is layers whose imports point down**: leaves < `store` < `access` < `content` < `wiki` < `mcp` < `web` < main; only the web serves HTTP, main keeps the flags, the start and the commands.
+  `Store.Land` is the one write path (`ZONE_SYNC`, the `faultpoints` build); doors reach store and access only through wiki's forwarders (`wiki.X`); a name used only inside its package isn't exported.
+  Guards: `go/layers_guard_test.go`, `TestContentIsCommittedByLandOnly`, `TestTheStoreIsReachedThroughTheWiki`, `TestOnlyTheWikiAsksTheAccessLayer`, `TestEveryContentExportIsUsedAbove`; before adding an import or export, read The packages' layers in `docs/spec/testing.md`.
 - **Every exported name has a doc comment** in the colon form (`// Name: …`): what it is or gives and why or when, not the signature again; each package's `doc.go` says what it is, what it must not know and where to start reading.
   Guard: `TestExportedNamesSayWhatTheyAre` (`go/docs_guard_test.go`).
 - **What an operation refuses with is a catalog** (`go/internal/wiki/messages.go`, `go/internal/refusal/refusal.go`): a refusal is `refusal.Refuse`, `refusal.RefuseAs` or `refusal.RefuseSaid` with a key, a question asked first `&AskError{…}`, and the text a `Message` constant in its area's `go/internal/wiki/messages_*.go`; no sentence is put together in an operation, and one text is one key.
@@ -226,8 +227,8 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
 - `index.md` always exists and can't be deleted or renamed; a rename re-points the links to the page, on pages and in tasks, wherever every reader sees where it went: in the rename's commit those beside the page that the mover writes, the others in Zonewiki's right after, one per place (Who commits the links in `docs/spec/editor.md`).
 - `ZONE_ALLOW_REMOTE` is the one knob for network access, with `run.sh` and for the binary; unset, the port is bound to loopback (compose's mapping; the binary's `--addr :PORT` on `127.0.0.1`, `ListenAddr`).
   The container itself listens on every interface (the `Containerfile`'s `--addr 0.0.0.0:5080`); don't make the binary's default do so.
-- A new task or list route gets a probe in `tests/test_group_lists.py` by hand: nothing fails for a missing one.
-- **Other guards** (route and tool coverage, text parity between Go and the browser, `Task.Same`, `.env.example`, `--help`, the browser tests' harness and more) fail with what to do; each is a row in Guards in `docs/spec/testing.md`.
+- A new task or list route gets a probe in `tests/test_group_lists.py`.
+- **Other guards** (route and tool coverage, text parity between Go and the browser, `Task.Same`, `.env.example`, `--help`, the browser tests' harness and more) are rows of Guards in `docs/spec/testing.md`.
 
 ---
 
@@ -237,7 +238,7 @@ Build so the next change is cheap.
 
 - **Remove before adding**: when fixing something, first ask whether a mechanism can go instead; no new journal, mark, stored file, cache or start-time repair unless the commit message says why nothing existing serves.
 - **One function behind every door**: a rule about who sees or writes what is decided in one function (`go/internal/access/access.go`, `membership.go`, `place.go`) that the browser, MCP, search, history and mail all ask; extend it, never re-check beside it.
+- **Fix where every door passes**: in what all doors share, not at the door the bug showed at, with a test seen failing first.
 - **A failed or empty answer never grants**: a git error, an unreadable file or member list refuses, or tells the user in Zonewiki's words (the refusal catalog); it is never read as "nothing there, go ahead".
-- **Fix where every door passes**: a bug is fixed in the function all doors share, not in the door it was seen at, with a test seen failing before the fix.
 - **Tests use what is shared**: they assert sentences and paths through the shared helpers and fixtures where there are any (`tests/conftest.py`, `wikitest`), not copies of them, and don't repeat what another test already asserts.
 - **Say what a change cost** when you report it to whoever asked for it: lines added and removed, the new mechanisms (files, stored state, exported functions) or none, the longest function added, and what was left to clean up.
