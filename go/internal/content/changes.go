@@ -362,7 +362,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 		entries[i] = cn.wholeEntry(e, user)
 	}
 	latest := cn.LatestCommits(history.UndoWindow)
-	runs := map[string][]history.LogEntry{} // who and through what → their run of work being read
+	runs := map[string][]history.LogEntry{} // who (name and address) and through what → their run of work being read
 	finish := func(key string) {
 		if run := runs[key]; len(run) > 1 && cn.UndoneTogether(run, latest) && cn.putsTasksBack(user, run, ct) {
 			o := offers[run[0].Sha]
@@ -389,7 +389,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 		if !e.ByAssistant() {
 			continue
 		}
-		key := e.Author + "\x00" + e.Assistant
+		key := e.Author + "\x00" + e.Email + "\x00" + e.Assistant
 		if run := runs[key]; len(run) > 0 && history.CommitTime(run[len(run)-1]).Sub(history.CommitTime(e)) > history.SessionGap {
 			finish(key)
 		}

@@ -698,7 +698,7 @@ This is the history's undo; the editor's Ctrl+Z after pasting a file takes back 
 
 #### An assistant's run
 
-**An assistant's run of work together**: the commits an assistant made for one user through one connection, none more than 30 minutes after the one before (`sessionGap`; other people's commits between them don't end it), are a run.
+**An assistant's run of work together**: the commits an assistant made for one user through one connection (in their name as Zonewiki writes it, Commits in `docs/spec/users.md`: one by hand with their name and another address is no part of it), none more than 30 minutes after the one before (`sessionGap`; other people's commits between them don't end it), are a run.
 The latest of them offers **Undo all N** when the run can be undone as one: nothing but the run's own commits changed its pages since the first of them, nor its tasks (as for one change, above).
 It asks first, saying how many, by which assistant and from when to when; the result is one commit, "Undo 3 changes: …".
 
