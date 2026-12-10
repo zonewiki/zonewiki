@@ -35,24 +35,21 @@ func taskKey(t *access.Task) string {
 		t.Assignee + "\x00" + t.SpawnedFrom
 }
 
-// KnownTask: with users, t comes back from a snapshot as Zonewiki had it
+// KnownTask: t comes back from a snapshot as Zonewiki had it
 // (taskKey): the undo of its delete, or an import of it deleted since.
 func (cn *Content) KnownTask(t *access.Task) bool {
-	if cn.Settings().Users == nil {
-		return false
-	}
 	cn.seenBy.Lock()
 	defer cn.seenBy.Unlock()
 	return cn.seenBy.set[taskKey(t)]
 }
 
-// MayChangeComment: with users a comment on the task t is its author's:
+// MayChangeComment: a comment on the task t is its author's:
 // only they edit or delete it, and its space's owners delete any
 // (OwnsTasksAt; an admin only as one of them). One by no one (from before
 // users) is anyone's. Asked under a change waiting too (UnderBoth).
 func (cn *Content) MayChangeComment(user access.Asker, t *access.Task, c Comment, deleting bool) bool {
 	return cn.UnderBoth(user, func(u access.Asker) bool {
-		return cn.SettingsUnder(u).Users == nil || c.By == "" || c.By == u.Name || deleting && cn.OwnsTasksAt(u, cn.OwnerPlace(t.Owner))
+		return c.By == "" || c.By == u.Name || deleting && cn.OwnsTasksAt(u, cn.OwnerPlace(t.Owner))
 	})
 }
 
@@ -66,9 +63,6 @@ var ErrNotYourComment = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskComment
 // dropped, but by its space's owners (MayChangeComment).
 func (cn *Content) othersCommentsKept(user access.Asker, t *access.Task, old, now []Comment) error {
 	id := t.ID
-	if cn.Settings().Users == nil {
-		return nil
-	}
 	was := map[string]Comment{}
 	for _, c := range old {
 		was[c.ID] = c
@@ -104,9 +98,6 @@ func historyKey(taskID string, e HistoryEntry) string {
 // RememberBy notes who t's comments and history entries are by, before
 // they leave the file (a delete) or a request replaces them.
 func (cn *Content) RememberBy(tasks ...*access.Task) {
-	if cn.Settings().Users == nil {
-		return
-	}
 	cn.seenBy.Lock()
 	defer cn.seenBy.Unlock()
 	if cn.seenBy.set == nil {
@@ -137,7 +128,7 @@ func (cn *Content) RememberBy(tasks ...*access.Task) {
 	}
 }
 
-// knownHistory: with users, the history a client sent for the task id (an
+// knownHistory: the history a client sent for the task id (an
 // undo sends an older one back whole) as it may replace had, the one its
 // file has: only entries Zonewiki has had for the task (in had, or replaced
 // before: RememberBy), so nobody writes an event that wasn't, such as a
@@ -146,9 +137,6 @@ func (cn *Content) RememberBy(tasks ...*access.Task) {
 // and its "created" entry stays, so nobody makes a task no one's by
 // dropping it.
 func (cn *Content) knownHistory(id string, sent, had []HistoryEntry) []HistoryEntry {
-	if cn.Settings().Users == nil {
-		return sent
-	}
 	has := map[string]bool{}
 	for _, e := range had {
 		has[historyKey(id, e)] = true
@@ -167,14 +155,11 @@ func (cn *Content) knownHistory(id string, sent, had []HistoryEntry) []HistoryEn
 	return out
 }
 
-// ownNewComments: with users, a comment a whole-list write brings that the
+// ownNewComments: a comment a whole-list write brings that the
 // task didn't have (by its id: old) and Zonewiki never had by no one, but
 // with no name (sent so, or a name checkBy dropped), is the sender's: by
 // no one it would be everyone's to change (MayChangeComment).
 func (cn *Content) ownNewComments(user string, old []Comment, t *access.Task) {
-	if cn.Settings().Users == nil {
-		return
-	}
 	had := map[string]bool{}
 	for _, c := range old {
 		had[c.ID] = true
@@ -188,15 +173,12 @@ func (cn *Content) ownNewComments(user string, old []Comment, t *access.Task) {
 	}
 }
 
-// checkBy: with users, the names in a task's comments and history as
+// checkBy: the names in a task's comments and history as
 // user's request sent them. Their own name stays, and another's on a
 // comment (of this task, with this text) or a history entry (of this task,
 // at that time) Zonewiki has seen as theirs; any other name is dropped: by no
 // one.
 func (cn *Content) checkBy(user string, t *access.Task) {
-	if cn.Settings().Users == nil {
-		return
-	}
 	cn.seenBy.Lock()
 	defer cn.seenBy.Unlock()
 	cn.checkByLocked(user, t, true)
@@ -212,9 +194,6 @@ func (cn *Content) checkBy(user string, t *access.Task) {
 // its maker is who deletes it for good (mayDeleteTask). Returns whether it
 // came back as Zonewiki had it.
 func (cn *Content) CheckArrived(user string, t *access.Task) bool {
-	if cn.Settings().Users == nil {
-		return false
-	}
 	cn.seenBy.Lock()
 	defer cn.seenBy.Unlock()
 	known := cn.seenBy.set[taskKey(t)]

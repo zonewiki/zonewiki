@@ -807,7 +807,7 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 		// Assigned to someone who can't be given tasks here (another
 		// wiki's user): imported as no one's, and said so.
 		who, _ := jsonobj.As[string](snap["assignee"])
-		lost := sv.wk.Settings().Users != nil && taskmodel.CleanAssignee(who) != "" && t.Assignee == ""
+		lost := taskmodel.CleanAssignee(who) != "" && t.Assignee == ""
 		if id, _ := jsonobj.As[string](snap["id"]); !importIDRE.MatchString(id) {
 			t.ID = tasklogic.UUID4()
 		}

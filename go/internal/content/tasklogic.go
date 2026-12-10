@@ -325,11 +325,7 @@ func (cn *Content) ViewTasks(user access.Asker, open []*access.Task, lists map[s
 // mentionsOf: the users a comment or a description names with @name, each
 // once, in the text's order: users who can be given tasks, not in code.
 func (cn *Content) mentionsOf(text string) []string {
-	s := cn.Settings()
-	if s.Users == nil {
-		return nil
-	}
-	return MentionedNames(text, s.Assignable)
+	return MentionedNames(text, cn.Settings().Assignable)
 }
 
 // MentionedNames: the users text names with @name, each once, in the text's
@@ -798,7 +794,7 @@ func (cn *Content) SanitizeSnapshot(snap jsonobj.Obj) *access.Task {
 	// Who made it as the snapshot says, believed only where it comes back
 	// as Zonewiki had it, else the sender's (CheckArrived); an admin's
 	// import keeps it.
-	if s, ok := jsonobj.As[string](snap["created_by"]); ok && cn.Settings().Users != nil {
+	if s, ok := jsonobj.As[string](snap["created_by"]); ok {
 		t.CreatedBy = taskmodel.CleanAssignee(s)
 	}
 	if s, ok := jsonobj.As[string](snap["closed_at"]); ok && s != "" {

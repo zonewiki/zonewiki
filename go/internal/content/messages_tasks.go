@@ -39,7 +39,6 @@ const (
 
 // Giving a task to someone (applyAssignee).
 const (
-	msgTaskNoUsersToAssign    message = "This wiki has no users to assign a task to"
 	msgTaskPrivateNotGiven    message = "A private task is yours: to give it to %s, put it in a shared list in the same write (list; asked first, as a move to another space is)"
 	MsgTaskAssigneeNotInGroup message = "%s isn't in the space %s: a task of its list #%s is given to one of its members"
 	MsgTaskAssigneeReads      message = "%s only reads the space %s: a task of its list #%s is given to one who writes there"
@@ -47,7 +46,7 @@ const (
 
 // Following a task (applyFollow).
 const (
-	msgTaskNoUsersToFollow    message = "This wiki has no users, so nobody follows a task"
+	msgTaskNamelessFollows    message = "Only a signed-in user follows a task"
 	msgTaskPrivateNotFollowed message = "A private task is yours alone: there is no one else's news to follow. Put it in a shared list first (list)"
 )
 

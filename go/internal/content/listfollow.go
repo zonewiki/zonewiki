@@ -54,9 +54,9 @@ func (cn *Content) listFollowsLocked() *listFollowIndex {
 
 // ListSince: the minute user began to follow the list task t is in, ""
 // when they don't, or unfollowed t: what the news rule reads (NewsFor). Not
-// for a private task, nor without users.
+// for a private task.
 func (cn *Content) ListSince(t *access.Task, user string) string {
-	if user == "" || t.List == "" || t.Private() || cn.Current.Load().Users == nil {
+	if user == "" || t.List == "" || t.Private() {
 		return ""
 	}
 	cn.WatchStore.Lock()
@@ -81,7 +81,7 @@ func (cn *Content) followsListOf(t *access.Task, user string) bool {
 // ListFollowers: who follows the list task t is in and didn't unfollow t,
 // A–Z: whom a comment's mail tells beside who has, made or follows it.
 func (cn *Content) ListFollowers(t *access.Task) []string {
-	if t.List == "" || t.Private() || cn.Settings().Users == nil {
+	if t.List == "" || t.Private() {
 		return nil
 	}
 	cn.WatchStore.Lock()
@@ -115,11 +115,11 @@ func (cn *Content) FollowsList(user access.Asker, lists map[string]tasksyntax.Li
 }
 
 // FollowListOp: user follows the list ref, or with on false no longer.
-// Only a shared or group's list, with users: a private one has nobody
+// Only a shared or group's list: a private one has nobody
 // else's news. Following again keeps when it began; it clears what of the
 // list's tasks they had unfollowed.
 func (cn *Content) FollowListOp(user access.Asker, ref string, on bool) (tasksyntax.ListInfo, error) {
-	if cn.Settings().Users == nil || user.Name == "" || user.Name == store.Visitor {
+	if user.Name == "" || user.Name == store.Visitor {
 		return tasksyntax.ListInfo{}, refusal.Refuse(msgListFollowNoUsers)
 	}
 	// As a task is followed: by who may change tasks (a viewer is given none).

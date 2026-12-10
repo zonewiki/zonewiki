@@ -220,26 +220,6 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 	}
 }
 
-// Without users nothing is private: no private list is made, and the API's
-// JSON is as before (no "private"). private is no field of a write.
-func TestNoPrivateTasksWithoutUsers(t *testing.T) {
-	t.Parallel()
-	wk := wikitest.New(t, nil)
-	if _, err := wk.CreateListOp(access.Asker{}, "mine", true, false, "", ""); err == nil {
-		t.Error("a private list without users")
-	}
-	data := wiki.JSONObj{}
-	data.Set("title", "x")
-	data.Set("private", true)
-	if _, err := wk.CreateTask(access.Asker{}, data, "c"); err == nil {
-		t.Error("private taken as a field of a write")
-	}
-	task := wikitest.NewTask(t, wk, "", "y", false)
-	if b, _ := json.Marshal(wiki.APITask{Task: task, Cn: wk.Content}); strings.Contains(string(b), "private") {
-		t.Errorf("JSON %s", b)
-	}
-}
-
 // What Zonewiki does over all task lists reaches every user's files: a rename's
 // links, the archive of closed tasks, the search index.
 func TestEveryUsersFiles(t *testing.T) {

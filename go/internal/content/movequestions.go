@@ -27,8 +27,7 @@ import (
 
 // spaceMoveQuestion: what moving what (a task by its title, a list by its
 // name, a list's tasks) out of the place of from into the place of to
-// asks first: nil where both are one place, and so without users, where
-// there is one. subject: what moves, beyond its words (a task's id, a
+// asks first: nil where both are one place. subject: what moves, beyond its words (a task's id, a
 // list's address, the ids of the tasks it takes along, where they go),
 // which the yes is to as well, so a yes to one move is none to another;
 // the facts add who loses and who gains it, by name, and both member
@@ -40,9 +39,6 @@ import (
 // named so).
 func (cn *Content) spaceMoveQuestion(what said, subject, name string, from, to access.Owner, given []string) *AskError {
 	s := cn.Settings()
-	if s.Users == nil {
-		return nil
-	}
 	f, t := cn.OwnerPlace(from), cn.OwnerPlace(to)
 	if f == t {
 		return nil

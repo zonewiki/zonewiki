@@ -222,18 +222,6 @@ func TestAMoveIntoASpaceNotGivenOrEndedIsToNoList(t *testing.T) {
 	}
 }
 
-// Without users there is one space: nothing to ask.
-func TestWithoutUsersAMoveAsksNothing(t *testing.T) {
-	t.Parallel()
-	wk := testWiki(t, nil)
-	mustList(t, wk, "", "board", false)
-	mustList(t, wk, "", "later", false)
-	task := newTestTask(t, wk, "", "Sow", false, "list", "board")
-	if err := moveTask(wk, "", task.ID, "later", ""); err != nil {
-		t.Error(err)
-	}
-}
-
 // A list moves to another space as a task does: asked first with who
 // gains and who loses it, by who manages it; its yes is to the list and the
 // tasks it takes along, so one more task asks again. Make shared… (out of

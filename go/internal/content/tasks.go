@@ -67,9 +67,7 @@ func (cn *Content) CreateTask(user access.Asker, data jsonobj.Obj, message strin
 	}
 	t.History = []HistoryEntry{} // its first dates are not changes
 	cn.LogEvent(t, user.Name, "created", "", "")
-	if cn.Settings().Users != nil {
-		t.CreatedBy = user.Name // who gave it, when it is someone else's to do
-	}
+	t.CreatedBy = user.Name // who gave it, when it is someone else's to do
 	named := cn.logMentions(t, user, "", t.Description)
 	active, err := cn.TaskFiles.ReadOpenStrict(user)
 	if err != nil {
@@ -101,7 +99,7 @@ func (cn *Content) CreateTask(user access.Asker, data jsonobj.Obj, message strin
 // anything is written. The caller holds the task files' lock.
 func (cn *Content) writeNewTaskLocked(user access.Asker, t *access.Task, active []*access.Task, message string) error {
 	var made []string
-	if !t.Owner.Personal() && tasksyntax.IsGeneral(t.List) && cn.Settings().Users != nil {
+	if !t.Owner.Personal() && tasksyntax.IsGeneral(t.List) {
 		path, err := cn.EnsureGeneralLocked(t.Owner)
 		if err != nil {
 			return err
@@ -145,12 +143,12 @@ func (cn *Content) applyTaskFields(user access.Asker, t *access.Task, data jsono
 }
 
 // logDescribed logs "described" when a write changed a shared task's
-// description, with users: news for who has to do with the task (NewsFor).
+// description: news for who has to do with the task (NewsFor).
 // Several in a row by one user are one entry, at the latest: a description
 // reworked in three saves is one change to tell. A new task's history
 // starts after its fields (CreateTask), so its first description is none.
 func (cn *Content) logDescribed(user access.Asker, t *access.Task, old string) {
-	if t.Description == old || cn.Settings().Users == nil || t.Private() {
+	if t.Description == old || t.Private() {
 		return
 	}
 	if l := len(t.History) - 1; l >= 0 && t.History[l].Event == "described" && t.History[l].By == user.Name {
@@ -314,16 +312,16 @@ func (cn *Content) applyList(user access.Asker, t *access.Task, data jsonobj.Obj
 // general of the place ref addresses, which isn't there yet: a space's
 // page's embed starts its new tasks there (buildTasksEmbed), and CreateTask
 // makes it with the task (writeNewTaskLocked), with no owners. Its name there
-// is tasklogic.GeneralNameIn's (a list that looks like general is it). Only with
-// users, and never for a user's own place or private space; false for any
-// other ref, which names no list, as before. Who may put the task there is
+// is tasklogic.GeneralNameIn's (a list that looks like general is it).
+// Never for a user's own place or private space; false for any other ref,
+// which names no list, as before. Who may put the task there is
 // applyList's to ask, as for any list.
 func (cn *Content) writtenList(user access.Asker, ref string, lists map[string]tasksyntax.ListInfo, fresh bool) (tasksyntax.ListInfo, bool) {
 	if l, ok := tasksyntax.ResolveList(ref, lists); ok || !fresh {
 		return l, ok
 	}
 	owner, name, ok := tasksyntax.AddressedList(ref, taskmodel.SharedOwner, cn.InboxOwner(user))
-	if !ok || !tasksyntax.IsGeneral(name) || owner.Personal() || cn.Settings().Users == nil {
+	if !ok || !tasksyntax.IsGeneral(name) || owner.Personal() {
 		return tasksyntax.ListInfo{}, false
 	}
 	name = tasklogic.GeneralNameIn(owner, lists)
@@ -338,7 +336,7 @@ func (cn *Content) writtenList(user access.Asker, ref string, lists map[string]t
 // assignee, or says none, decides for itself (applyAssignee runs next).
 func (cn *Content) sharedBy(t *access.Task, user string, takes bool) {
 	cn.LogEvent(t, user, "shared", "", "")
-	if takes && t.Assignee == "" && cn.Settings().Users != nil && cn.Settings().Assignable(user) {
+	if takes && t.Assignee == "" && cn.Settings().Assignable(user) {
 		cn.LogEvent(t, user, "assigned", "", user)
 		t.Assignee = user
 	}
@@ -366,8 +364,6 @@ func (cn *Content) ApplyAssignee(user access.Asker, t *access.Task, data jsonobj
 	s := cn.Settings()
 	switch {
 	case name == "":
-	case s.Users == nil:
-		return refusal.Refuse(msgTaskNoUsersToAssign)
 	case t.Owner.Personal() && name == user.Name:
 		return nil // its user's own already: a private task is theirs, and no name is written
 	case t.Owner.Personal():
@@ -393,7 +389,7 @@ func (cn *Content) ApplyAssignee(user access.Asker, t *access.Task, data jsonobj
 // on; false, no longer. To follow a task is to be told of its news as who
 // made it is (NewsFor, tellComment), without it being one's own to do: it
 // is in no My tasks for it. Only oneself, as nobody writes under another's
-// name (taskby.go): the write names no one. Only a shared task, with users:
+// name (taskby.go): the write names no one. Only a shared task:
 // a private one has nobody else. Who follows is the task's (Followers, in
 // its file): the news' rule and the mail read the task alone.
 //
@@ -425,8 +421,8 @@ func (cn *Content) applyFollow(user access.Asker, t *access.Task, data jsonobj.O
 		if len(t.Followers) == 0 {
 			t.Followers = nil
 		}
-	case cn.Settings().Users == nil || user.Name == "":
-		return refusal.Refuse(msgTaskNoUsersToFollow)
+	case user.Name == "":
+		return refusal.Refuse(msgTaskNamelessFollows)
 	case t.Owner.Personal():
 		return refusal.Refuse(msgTaskPrivateNotFollowed)
 	default:
@@ -471,7 +467,7 @@ func (cn *Content) FollowedBy(t *access.Task, name string) bool {
 // only the followers who are told (followersTold). The news asks the same
 // of its reader alone (toldRoles).
 func (cn *Content) TaskAsTold(t *access.Task) *access.Task {
-	if t.Private() || cn.Settings().Users == nil {
+	if t.Private() {
 		return t
 	}
 	told := *t
@@ -488,8 +484,8 @@ func (cn *Content) TaskAsTold(t *access.Task) *access.Task {
 // settings (NewsAll reads every open task).
 func (cn *Content) toldRoles(t *access.Task, name string) (has, made bool) {
 	s := cn.Settings()
-	has = t.Assignee == name && (s.Users == nil || !cn.assigneeGoneIn(s, t))
-	made = t.CreatedBy == name || (slices.Contains(t.Followers, name) && (s.Users == nil || cn.followerTold(s, t, name)))
+	has = t.Assignee == name && !cn.assigneeGoneIn(s, t)
+	made = t.CreatedBy == name || slices.Contains(t.Followers, name) && cn.followerTold(s, t, name)
 	return has, made
 }
 
@@ -751,10 +747,9 @@ func (cn *Content) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Ob
 	return active, closed
 }
 
-// OtherSpace: a task of from that goes to to changes its space (with
-// users; without, there is one).
+// OtherSpace: a task of from that goes to to changes its space.
 func (cn *Content) OtherSpace(from, to access.Owner) bool {
-	return cn.Settings().Users != nil && cn.OwnerPlace(from) != cn.OwnerPlace(to)
+	return cn.OwnerPlace(from) != cn.OwnerPlace(to)
 }
 
 // ToggleNoteCheck ticks or unticks the Nth checkbox of a task's notes.
@@ -815,16 +810,16 @@ func (cn *Content) NoteBrought(user string, ids []string) {
 	}
 }
 
-// mayDeleteTask: user may delete the task t for good: without users
-// anyone; a task of their own (a private one, or one they made, which is
-// also what takes back a task just made: the editor's Make task); its
-// space's owners any of its tasks (OwnsTasksAt; an admin only as one of
+// mayDeleteTask: user may delete the task t for good: a task of their own
+// (a private one, or one they made, which is also what takes back a task
+// just made: the editor's Make task); one by no one (from before users);
+// its space's owners any of its tasks (OwnsTasksAt; an admin only as one of
 // them); and what they imported, while Zonewiki runs (the import's undo). A
 // task someone else made is closed (Won't do), not deleted: others have
 // seen it. Asked under a change waiting too (UnderBoth).
 func (cn *Content) MayDeleteTask(user access.Asker, t *access.Task) bool {
 	if cn.UnderBoth(user, func(u access.Asker) bool {
-		return cn.SettingsUnder(u).Users == nil || t.Owner.Personal() || t.CreatedBy == u.Name || t.CreatedBy == "" || cn.OwnsTasksAt(u, cn.OwnerPlace(t.Owner))
+		return t.Owner.Personal() || t.CreatedBy == u.Name || t.CreatedBy == "" || cn.OwnsTasksAt(u, cn.OwnerPlace(t.Owner))
 	}) {
 		return true
 	}
@@ -1128,7 +1123,7 @@ func (cn *Content) mayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *ac
 		if err := cn.MayWriteTasksAt(user, cn.OwnerPlace(l.Owner)); err != nil {
 			return err
 		}
-	} else if cn.Settings().Users != nil && !cn.Own(cn.OwnerPlace(to.Owner), user) {
+	} else if !cn.Own(cn.OwnerPlace(to.Owner), user) {
 		return refusal.Refuse(msgUndoTaskNoList, u.Title())
 	}
 	if cur == nil {
@@ -1149,7 +1144,7 @@ func (cn *Content) mayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *ac
 }
 
 // undoCrossesSpaces: an undo would take a task from the owner from to the
-// owner to in another space, with users. Between one user's own lists
+// owner to in another space. Between one user's own lists
 // (their personal space's and Inbox, their private spaces'), seen by them
 // alone either way, it doesn't.
 func (cn *Content) undoCrossesSpaces(from, to access.Owner) bool {
@@ -1158,5 +1153,5 @@ func (cn *Content) undoCrossesSpaces(from, to access.Owner) bool {
 	if from.Private() && to.Private() && fromUser == toUser {
 		return false
 	}
-	return cn.Settings().Users != nil && cn.OwnerPlace(from) != cn.OwnerPlace(to)
+	return cn.OwnerPlace(from) != cn.OwnerPlace(to)
 }

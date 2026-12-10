@@ -50,7 +50,7 @@ func (tl *Tools) mcpTaskText(t *wiki.Task, base string, user asker.Asker, lists 
 		}
 		facts = append(facts, "tags: "+strings.Join(tags, " "))
 	}
-	if s := tl.wk.Settings(); t.Assignee != "" && s.Users != nil {
+	if s := tl.wk.Settings(); t.Assignee != "" {
 		who := "assigned to: " + t.Assignee
 		if t.Assignee == user.Name {
 			who += " (the user)"
@@ -75,7 +75,7 @@ func (tl *Tools) mcpTaskText(t *wiki.Task, base string, user asker.Asker, lists 
 	} else if tl.wk.ListSince(t, user.Name) != "" {
 		facts = append(facts, "the user follows it with its list")
 	}
-	if maker := t.CreatedBy; maker != "" && maker != t.Assignee && tl.wk.Settings().Users != nil {
+	if maker := t.CreatedBy; maker != "" && maker != t.Assignee {
 		if maker == user.Name {
 			maker += " (the user)"
 		}
@@ -122,8 +122,8 @@ func (tl *Tools) mcpTaskText(t *wiki.Task, base string, user asker.Asker, lists 
 }
 
 // taskCommentsText: the part of mcpTaskText under its notes: the task's
-// comments (markdown), oldest first, each with its time (and with users,
-// who wrote it); "" for none.
+// comments (markdown), oldest first, each with its time and who wrote it
+// (none for one by no one); "" for none.
 func taskCommentsText(t *wiki.Task) string {
 	var comments []string
 	for _, c := range t.Comments {
@@ -268,9 +268,6 @@ func (tl *Tools) taskSearchAsked(args jsonobj.Obj, user asker.Asker) (*taskSearc
 		} else {
 			return nil, ToolErr("No list #" + list + " (list_tags shows the lists)")
 		}
-	}
-	if assignee != "" && tl.wk.Settings().Users == nil {
-		return nil, ToolErr("This wiki has no users, so its tasks have no assignees")
 	}
 	s.status = "open"
 	if args.Has("status") {
@@ -746,7 +743,7 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 }
 
 // assignedInInbox: as c t in the browser: without a list, a new task goes
-// into the user's Inbox, which with users is theirs alone. A task for
+// into the user's Inbox, which is theirs alone. A task for
 // someone else needs a shared list (their own is theirs as it is): say
 // which there are rather than refuse with the write's own words.
 func (tl *Tools) assignedInInbox(data jsonobj.Obj, user asker.Asker) error {

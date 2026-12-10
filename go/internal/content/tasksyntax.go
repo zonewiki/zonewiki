@@ -43,10 +43,10 @@ func (cn *Content) assigneeIs(t *access.Task, word string, user access.Asker) bo
 
 // AssigneeParamMatches: a task passes an embed's assignee= for user, read
 // as tag= is (TagParamMatches): `a|b` either's, else each word must hold,
-// `-a` not theirs. Without users every task passes.
+// `-a` not theirs.
 func (cn *Content) AssigneeParamMatches(t *access.Task, raw string, user access.Asker) bool {
 	raw = strings.ToLower(strings.TrimSpace(raw))
-	if raw == "" || cn.Settings().Users == nil {
+	if raw == "" {
 		return true
 	}
 	word := func(x string) string { return strings.TrimPrefix(strings.TrimSpace(x), "@") }
@@ -135,10 +135,9 @@ type taskFilter struct {
 // home, ListRefIn: the main space where there is no page, a page's space
 // in its embed; cleaned as a list's name, CleanList: a leading # dropped;
 // one that names no list matches nothing; list:inbox the tasks in no list), !high and !low,
-// is:updated, is:following, with users @name and from:name (and their -),
+// is:updated, is:following, @name and from:name (and their -),
 // the rest text.
 func (cn *Content) ParseTaskFilter(q string, home access.Owner) taskFilter {
-	users := cn.Settings().Users != nil
 	var f taskFilter
 	var text []string
 	parts := func(w, sigil string) []string {
@@ -192,9 +191,9 @@ func (cn *Content) ParseTaskFilter(q string, home access.Owner) taskFilter {
 			f.excludeLists = append(f.excludeLists, lists(w[1:])...)
 		case has(w, "list:"):
 			f.listGroups = append(f.listGroups, lists(w))
-		case users && has(w, "-from:"):
+		case has(w, "-from:"):
 			f.excludeBy = append(f.excludeBy, from(w[1:])...)
-		case users && has(w, "from:"):
+		case has(w, "from:"):
 			f.fromGroups = append(f.fromGroups, from(w))
 		case strings.HasPrefix(w, "-#"):
 			f.excludeTags = append(f.excludeTags, parts(w[1:], "#")...)
@@ -202,9 +201,9 @@ func (cn *Content) ParseTaskFilter(q string, home access.Owner) taskFilter {
 			if g := parts(w, "#"); len(g) > 0 {
 				f.tagGroups = append(f.tagGroups, g)
 			}
-		case users && strings.HasPrefix(w, "-@"):
+		case strings.HasPrefix(w, "-@"):
 			f.excludeAssignees = append(f.excludeAssignees, parts(w[1:], "@")...)
-		case users && strings.HasPrefix(w, "@"):
+		case strings.HasPrefix(w, "@"):
 			if g := parts(w, "@"); len(g) > 0 {
 				f.assigneeGroups = append(f.assigneeGroups, g)
 			}

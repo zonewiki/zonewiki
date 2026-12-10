@@ -38,7 +38,7 @@ Case doesn't matter (`[[Tasks:]]`), nor a space after the colon (`[[tasks:list=s
 | `list` | a list's name | — | Which list it shows (Embedding a list) |
 | `mine` | `1` | — | Shows My tasks, whoever looks their own (Lists → My tasks) |
 | `tag` | comma-separated tags | — | Only tasks with these tags (Filtering an embed) |
-| `assignee` | `me`, a user's name, `none` | — | With users: only the tasks of that user (Filtering an embed) |
+| `assignee` | `me`, a user's name, `none` | — | Only the tasks of that user (Filtering an embed) |
 | `view` | `today`, `open`, `closed` | by the view (Which tab a page opens on) | Which tab it opens on |
 | `group` | `none`, `day`, `person`, `list` | by the view | How the Open tab shows its tasks (Views) |
 
@@ -69,10 +69,9 @@ Over the settings of what an embed shows, its `view`, `group`, `tag` and `assign
 `tag=` pre-filters by tag: comma = AND, pipe `a|b` = OR, a leading `-` excludes (`tag=work,-mary`).
 The chips are locked (the page says what it shows); new tasks get the single tags, but a task's tags stay editable.
 
-`assignee=` (with users) shows only the tasks assigned to that user; `me` is whoever looks at the page, so one page shows each user their own, and `none` those no one has (Assigning tasks in `docs/spec/users.md`).
+`assignee=` shows only the tasks assigned to that user; `me` is whoever looks at the page, so one page shows each user their own, and `none` those no one has (Assigning tasks in `docs/spec/users.md`).
 It is joined as `tag` is: `a|b` either's, a leading `-` not theirs (`assignee=-anna`).
 The chip is locked, and a new task here is assigned to the one user it names.
-Without users it filters nothing.
 
 ### Which tab and how
 
@@ -196,10 +195,10 @@ The server writes the task chips' dates as ISO itself (`shortDate`), so `localiz
 | `description` | string | Markdown, rendered as a page's text (Description); `- [ ] item` lines are checkboxes |
 | `tags` | string[] | One word each (Tags) |
 | `list` | string | The list the task is in, by its address in the API (`shop`, `private/gifts`, `dev/plans`), by its name in its file; no key in the Inbox (A task's list) |
-| `space` | string | With users, a space's task: the space's name; no key for the main space's and your own (where a restored or imported task goes: The list general) |
-| `assignee` | string | With users: who has it; no key for no one (Assignee, maker and followers) |
-| `followers` | `["dan", "alice"]` | With users: who follows it; no key without one (Following a task) |
-| `created_by` | string | With users: who made it; not taken from a write (Assignee, maker and followers) |
+| `space` | string | A space's task: the space's name; no key for the main space's and your own (where a restored or imported task goes: The list general) |
+| `assignee` | string | Who has it; no key for no one (Assignee, maker and followers) |
+| `followers` | `["dan", "alice"]` | Who follows it; no key without one (Following a task) |
+| `created_by` | string | Who made it (no key: made before the wiki had users, or written by hand); not taken from a write (Assignee, maker and followers) |
 | `due_date` | `"YYYY-MM-DD"` / `null` | Deadline (Dates) |
 | `start_date` | `"YYYY-MM-DD"` / `null` | Start date (Dates) |
 | `created_at` | ISO datetime | |
@@ -211,7 +210,7 @@ The server writes the task chips' dates as ISO itself (`shortDate`), so `localiz
 | `keep` | bool | Keep task: completing it doesn't archive it (Keep tasks) |
 | `importance` | `"high"`, `"low"` | No key for normal (Importance) |
 | `last_done` | `"YYYY-MM-DD"` / `null` | A keep task's last completion, shown on its card as "✓ Sep 21" |
-| `comments` | `[{ id, at, by, text }]` | Oldest first, uncapped; `by` only with users (Comments) |
+| `comments` | `[{ id, at, by, text }]` | Oldest first, uncapped; `by` where the comment has an author (Comments) |
 | `history` | `[{ at, event, by?, from?, to? }]` | What happened, oldest first, capped (History) |
 
 `sort_order` is the place in the manual order (Open's list, Today's, and inside Plan's sections); Today and Plan have no order of their own.
@@ -231,16 +230,16 @@ So a name has to be unique only within one registry, and nobody learns another u
 The API's task (`APITask`) says the list's address instead (A list's address: `"list": "dev/plans"`, `"private/gifts"`), which a snapshot of it carries back.
 
 A write takes a list by its address (A list's address: a plain name is the main space's), `""`, `null` or `inbox` for the Inbox (with users not for a shared task, which is always in a list: 400); a name no list has is a 400.
-With users the API also answers `"private": true|false`, from where the task is kept; `private` in a write is a 400 that points to `list`.
+The API also answers `"private": true|false`, from where the task is kept; `private` in a write is a 400 that points to `list`.
 
 ### Assignee, maker and followers
 
-`assignee` is the user the task is assigned to (with users; Assigning tasks in `docs/spec/users.md`).
+`assignee` is the user the task is assigned to (Assigning tasks in `docs/spec/users.md`).
 No key at all when there is none: in the file and in the API's answers, so a wiki that assigns nothing keeps its files as they were.
 A write takes a user's name, `me` (whoever writes) or `""`/`null`/`none` (no one); a leading `@` and the case don't matter.
 
 `created_by` is the user who made the task (`Task.CreatedBy`, set by `CreateTask`, carried on by a series' next occurrence). A restore or an import keeps the snapshot's only where the task comes back as Zonewiki had it (the undo of its delete: `CheckArrived`), and an admin's import keeps the file's; any other such task is made by who sends it.
-No key in the file without one: a wiki without users, or a task written by hand.
+No key in the file without one (a task of a wiki's time without users, or written by hand): no task file is rewritten to add the keys.
 It is not taken from a write.
 
 `followers` are the users who follow the task (Following a task): told of its news as who made it is, without it being theirs to do.
@@ -691,7 +690,7 @@ On All tasks (and a tag's embed) each goes where its own list says: the list its
 Where you don't write in that space, or it is none, the import is refused, as for a list you can't write.
 Imported on the Inbox's view, every task goes into the Inbox: with users yours alone, without an assignee.
 A task exported private stays private, wherever it is imported: into a shared list it goes to your Inbox instead; into a private list of yours every imported task is private, as a new one is.
-With users, a task assigned to someone who can't be given tasks here comes in as no one's, and the toast says how many ("…; 2 were assigned to people who can't be given tasks here": not users of this wiki, or disabled or viewers, or none of those a list for some it goes into is for).
+A task assigned to someone who can't be given tasks here comes in as no one's, and the toast says how many ("…; 2 were assigned to people who can't be given tasks here": not users of this wiki, or disabled or viewers, or none of those a list for some it goes into is for).
 
 #### A task keeps its id
 
@@ -705,7 +704,7 @@ The dialog's field (optional; `also`) gives the imported tasks a tag too, on top
 
 #### Names in comments and history
 
-With users (`CheckArrived` in `go/internal/content/taskby.go`) a non-admin's import keeps their own name on a comment or a history entry and blanks everyone else's (by no one), as the file could say anything, unless Zonewiki has seen that comment, with that text, or that entry under that name on that task since it started, and the task comes back as Zonewiki had it (a task deleted and imported back, its title and description as they were); an admin's keeps the file's names (a wiki moved, a backup put back; Who made a change in `docs/spec/users.md`).
+`CheckArrived` (in `go/internal/content/taskby.go`): a non-admin's import keeps their own name on a comment or a history entry and blanks everyone else's (by no one), as the file could say anything, unless Zonewiki has seen that comment, with that text, or that entry under that name on that task since it started, and the task comes back as Zonewiki had it (a task deleted and imported back, its title and description as they were); an admin's keeps the file's names (a wiki moved, a backup put back; Who made a change in `docs/spec/users.md`).
 
 ## Interaction
 
@@ -736,8 +735,8 @@ The **filter field** (`#task-filter-search`, `TasksCore.parseFilter`/`matchesFil
 | `!high` (or `!`), `!low` | the tasks of that importance |
 | `is:updated` | the tasks with news for you |
 | `is:following` | the tasks you follow (Following a task) |
-| `from:anna` | with users: the tasks anna made (`created_by`); `from:me` your own, `from:a\|b` either's, `-from:anna` not hers; a private task is its user's own making |
-| `@anna` | with users: the tasks assigned to anna; `@anna\|bob` either's, `-@anna` not hers, `@me` yours, `@none` no one's (Assigning tasks in `docs/spec/users.md`) |
+| `from:anna` | the tasks anna made (`created_by`); `from:me` your own, `from:a\|b` either's, `-from:anna` not hers; a private task is its user's own making |
+| `@anna` | the tasks assigned to anna; `@anna\|bob` either's, `-@anna` not hers, `@me` yours, `@none` no one's (Assigning tasks in `docs/spec/users.md`) |
 
 `/` focuses it and `#` focuses it and starts a tag; with users `@` focuses the field and starts a name, and typing one suggests `me`, `none` and who has tasks here.
 Esc leaves the field.
@@ -990,7 +989,7 @@ Both show an undo toast; reopening a skipped entry removes its spawn (while unto
 Who made a task, and its space's owners, can delete it for good: **Delete for good…** is in a closed task's ⋯ menu (`mayDelete` in `js/taskmenu.js`, its space's owners told by the list's `owns` in the page's lists, `listChoice`), for a task made by mistake, or shared by mistake.
 It asks first, has no undo, and takes the task out of its file in a commit ("Delete task"); the wiki's git history keeps what it was, as it keeps a deleted page.
 
-Who may (`MayDeleteTask` in `go/internal/content/tasks.go`; `DELETE /api/tasks/<id>` and `batch-delete` answer 403 "Only who made a task, or its space's owners, delete it" otherwise): without users anyone; with users who made the task (`created_by`), its space's owners (`OwnsTasksAt`: the main space's at first the admins, `admins:owns`; an admin not among a space's owners deletes none of its tasks, and one not in it sees none), its user for a private one, and anyone for a task nobody is known to have made (no `created_by`: one made without users, or written by hand).
+Who may (`MayDeleteTask` in `go/internal/content/tasks.go`; `DELETE /api/tasks/<id>` and `batch-delete` answer 403 "Only who made a task, or its space's owners, delete it" otherwise): who made the task (`created_by`), its space's owners (`OwnsTasksAt`: the main space's at first the admins, `admins:owns`; an admin not among a space's owners deletes none of its tasks, and one not in it sees none), its user for a private one, and any writer of its space for a task nobody is known to have made (no `created_by`: one made before the wiki had users, or written by hand; on a wiki named from one without users that is every older task of the main space, and no file is rewritten to give them a maker).
 Others have seen a shared task, so anyone else closes it.
 The same routes take back what was just made: the tasks the page editor created (their maker's), and an import's (what a user imported is theirs to delete while Zonewiki runs: `NoteBrought`).
 An assistant (MCP) deletes no task, but for one a change of its user's made, by undoing that change (`undo_changes`), which is itself undone as easily.
@@ -1237,7 +1236,7 @@ Code is highlighted once, when the HTML arrives.
 The server logs what happens to a task in its history (`LogEvent` in `go/internal/content/tasklogic.go`; the task's `history`, oldest first).
 Only these events; title, tag or order edits are not logged.
 
-| Event | Logged when | `by` (with users) | `from` / `to` |
+| Event | Logged when | `by` | `from` / `to` |
 |-------|-------------|-------------------|---------------|
 | `created` | a new task; not a series' next occurrence (below); its first dates and first assignee are part of it, not changes | who made it | |
 | `start`, `due` | the date actually changes (`applyTaskFields`) | who changed it | the dates, `null` none |
@@ -1246,14 +1245,14 @@ Only these events; title, tag or order edits are not logged.
 | `wontdo` | the task is closed undone: Won't do, the Delete key, a list deleted with its open tasks closed | who closed it | |
 | `skipped` | an occurrence of a series is skipped (⏭) | who skipped it | |
 | `repeat` | on a series' next occurrence, as the one before it is completed or skipped ("Repeats: next Oct 3") | whoever completed (or skipped) the occurrence before it | `to`: the next occurrence's date (its due date, else its start) |
-| `assigned` | with users, the assignee changed (`ApplyAssignee`), also when a task you share is given to you (`sharedBy`) | who assigned it | the users, `null` no one |
-| `mentioned` | with users, a comment or the description names a user with `@name`, on a shared task: a name the text didn't have before, not oneself, only one who sees the task's list (`logMentions`; Mentions) | who wrote the text | `to`: who was named |
-| `described` | with users, a write changed a shared task's description (not when it is made); several in a row by one user are one entry, at the latest (`logDescribed`) | who changed it | — |
-| `shared` | with users, a private task made shared: moved out of a private list, or its list made shared (`sharedBy`) | whoever did it | |
+| `assigned` | the assignee changed (`ApplyAssignee`), also when a task you share is given to you (`sharedBy`) | who assigned it | the users, `null` no one |
+| `mentioned` | a comment or the description names a user with `@name`, on a shared task: a name the text didn't have before, not oneself, only one who sees the task's list (`logMentions`; Mentions) | who wrote the text | `to`: who was named |
+| `described` | a write changed a shared task's description (not when it is made); several in a row by one user are one entry, at the latest (`logDescribed`) | who changed it | — |
+| `shared` | a private task made shared: moved out of a private list, or its list made shared (`sharedBy`) | whoever did it | |
 | `private` | never now: older tasks may show it from when tasks could move the other way | | |
 | `seen` | with users, a user opened the task while it had news for them: one a user, the latest; kept beside the tasks, in `.zone/seen/`, not in the task's file, and answered as part of the history (What you have seen) | who looked | `to`: the last comment the look saw (a comment's id, `-` for a task without one) |
 
-(The events with users: Assigning tasks in `docs/spec/users.md`.)
+(Who may be given a task: Assigning tasks in `docs/spec/users.md`.)
 
 The edit modal shows it in a closed **History** section (newest first, with a count; with users the time reads "12 Mar 09:30 · alice", `commentStamp`), (`.task-edit-extras`).
 Creation is the oldest entry; tasks from before the log get one from `created_at`.
@@ -1261,10 +1260,10 @@ There is no separate "Created:" line.
 
 ### What the history keeps
 
-Each entry is `{ at, event, by?, from?, to? }`: `at` is `YYYY-MM-DDTHH:MM`, `by` the user who did it, only with users.
+Each entry is `{ at, event, by?, from?, to? }`: `at` is `YYYY-MM-DDTHH:MM`, `by` the user who did it, where there is one.
 The history is capped at 30 entries (`historyLimit`) beside the entries a task is read by for good, which are never dropped: `created`, the last `assigned` and the last `shared` (`capHistory`: who made it, who has it, who shared it).
 
-With users (`docs/spec/users.md`) each event records who did it (`by`, the user every write function is given; written only when there is one, so a wiki without users keeps its files as they were; an undo's snapshot keeps it, `cleanHistory`);
+Each event records who did it (`by`, the user every write function is given; written only when there is one, so an entry from a wiki's time without users stays by no one; an undo's snapshot keeps it, `cleanHistory`);
 a recurring task's `repeat` is by whoever completed the occurrence before it.
 
 A recurring task's next occurrence carries the series' history on (with the `done` or `skipped` just logged) plus a `repeat` entry ("Repeats: next Oct 3"), so the series reads as one log; it gets no `created` of its own.
@@ -1303,7 +1302,7 @@ The text comes back with a file's line ends (`CommentText`: `\r\n` becomes `\n`)
 
 ### Who may change a comment
 
-A comment is its author's (with users; `MayChangeComment` in `go/internal/content/taskby.go`): ✎ and × show on your own comments, × also to the task's space's owners (`OwnsTasksAt`; the list's `owns` in the page's lists), who may delete any; a comment by no one (from before users) is anyone's.
+A comment is its author's (`MayChangeComment` in `go/internal/content/taskby.go`): ✎ and × show on your own comments, × also to the task's space's owners (`OwnsTasksAt`; the list's `owns` in the page's lists), who may delete any; a comment by no one (from a wiki's time without users, or written by hand) is anyone's to edit or delete: on a wiki named from one without users that is every older comment, and none is rewritten to give it an author.
 The routes answer 403 "Only its author changes a comment, and only they or its space's owners remove it" otherwise, and a write that sends a task's comments whole (the undo of a delete or an edit) changes only the sender's own (`othersCommentsKept`: every other comment was there with that text, and none of them is dropped but by its space's owners).
 
 ### Comments on a card
@@ -1325,7 +1324,7 @@ Comment text is part of a task's search text (`TaskSearchDocs`, so semantic sear
 
 They are kept in `comments` (`[{ id, at, by, text }]`, oldest first;
 `id` 8 hex chars, `at` `YYYY-MM-DDTHH:MM`, text up to `commentMax` = 2000 chars;
-`by` the user who wrote it, written only when there is one (with users, `docs/spec/users.md`), so a wiki without users keeps its files as they were;
+`by` the user who wrote it, written only when there is one (`docs/spec/users.md`), so a comment from a wiki's time without users stays by no one;
 an edit keeps it;
 shown after the time, "12 Mar 09:30 · alice", `commentStamp`).
 
@@ -1379,7 +1378,7 @@ Who follows is kept in the task (`"followers": ["dan", "alice"]`, in the order t
 | Rule | |
 |------|---|
 | Only yourself | A write says `follow: true` or `false` and names no one (`PUT /api/tasks/<id>`, `update_task`), as nobody writes under another's name; `followers` is no field of a write |
-| Only a shared task, with users | A private one has nobody else: 400 ("A private task is yours alone: there is no one else's news to follow …"); without users: 400 ("This wiki has no users, so nobody follows a task"); a viewer: 403 |
+| Only a shared task, by a user | A private one has nobody else: 400 ("A private task is yours alone: there is no one else's news to follow …"); an asker with no name: 400 ("Only a signed-in user follows a task"); a viewer: 403 |
 | Following is a look | What was said before is no news to who starts to follow, so their look is noted with it (`MarkSeen`) |
 | Nothing in the history | That someone follows is news to no one |
 | Nothing follows by itself | Not who commented, not a former assignee; a mention reaches whoever is named anyway |
@@ -1401,7 +1400,7 @@ A comment's mail goes to who follows the list as to who follows the task (`tellC
 
 | Rule | |
 |------|---|
-| Only a shared or group's list, with users | A private list has nobody else's news: refused, and its menu has no Follow list; without users nobody follows |
+| Only a shared or group's list, by a user | A private list has nobody else's news: refused, and its menu has no Follow list; an asker with no name, or a visitor, follows none |
 | By who may change tasks | As a task is followed: a viewer (to whom no task is given) doesn't (`MayWrite`), and their menu has none |
 | Only who sees it | A list you don't see is no list to follow ("No list #…", as one that isn't there); one moved to a group you aren't in tells you nothing, the rule asks the task |
 | The list renamed or moved | Who followed it follows it by its new name and place (`listFollowsMoved`), moved to another space only who sees it there: anyone else lets go of it, as of a page moved where they don't see it; deleted, nobody follows it |
@@ -1727,7 +1726,7 @@ Nobody is unassigned by it: back in the group, their tasks are theirs as before.
 
 A list is named "the list “beds”", the tasks Delete… moves "every task of “mine”".
 Who only reads the space it goes to counts among who sees it there, so is neither who loses it nor who gains it on that account; but a task is given only to who writes in its space, so where what moves is given to someone who only reads there, the question says so after its sentence (`ReadersAmong`): "In yard, carol can only read: tasks given to them will count as no one's." Who isn't in that space at all is named among who loses it.
-Within one space it asks nothing, and without users there is one space.
+Within one space it asks nothing.
 There is no further rule for a move to fewer people: who made the task, an admin or a space's owner moves it as anyone who writes in both spaces does.
 Into a personal space nothing moves (a shared task stays shared); a space the mover isn't in, an ended one and one that doesn't exist answer alike ("No list #…" for a task, "You aren't in a space called …" for a list), with a yes or without.
 

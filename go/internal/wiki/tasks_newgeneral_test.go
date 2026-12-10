@@ -161,13 +161,3 @@ func TestANewTaskInAGeneralBesideABrokenRegistryIsRefused(t *testing.T) {
 		})
 	}
 }
-
-// Without users no general is made for a task: there are no spaces, and
-// a list no list has is none, as before.
-func TestWithoutUsersANewTaskMakesNoGeneral(t *testing.T) {
-	t.Parallel()
-	wk := testWiki(t, nil)
-	if _, err := newGeneralTask(wk, access.AsUser(""), "Weed", "general"); !newGeneralNoList(err, "general") {
-		t.Errorf("a task in general: %v", err)
-	}
-}

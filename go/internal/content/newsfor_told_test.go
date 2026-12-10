@@ -106,7 +106,6 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		{name: "assignee's space's file removed", reader: "bob", wiki: gone},
 		{name: "assignee's list moved to y", reader: "bob", task: toY},
 		{name: "assignee back to writer", reader: "bob", wiki: back("bob"), told: true},
-		{name: "no users", reader: "alice", wiki: func(_ *testing.T, cn *Content) { cn.Settings().Users = nil }, told: true},
 		{name: "maker who is a demoted follower", reader: "alice", wiki: demote("alice"),
 			task: func(task *access.Task) { task.CreatedBy = "alice" }, told: true},
 		{name: "follower listed twice", reader: "alice", task: follower("alice", "bob", "alice"), told: true},
