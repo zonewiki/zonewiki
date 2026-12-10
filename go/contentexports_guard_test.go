@@ -25,7 +25,7 @@ var contentNotUsedAbove = map[string]string{
 	"Content.CountsKept.Of": forWikiTests, "Content.GeneralNameRefused": forWikiTests,
 	"Content.GivenBases": forWikiTests, "Content.Hooks": forWikiTests, "Content.KeepPending": forWikiTests,
 	"Content.MayDeleteTask": forWikiTests, "Content.MetaCache": forWikiTests, "Content.MoveWithLinks": forWikiTests,
-	"Content.NoshareCache": forWikiTests, "Content.PageLogSeen": forWikiTests, "Content.PastNoshare": forWikiTests,
+	"Content.NoshareCache": forWikiTests, "Content.PageLogSeen": forWikiTests,
 	"Content.PlanListDelete": forWikiTests, "Content.PlanUndo": forWikiTests, "Content.PlanUploads": forWikiTests,
 	"Content.SignedIn": forWikiTests, "Content.SignedInCopies": forWikiTests,
 	"Content.TagOwners": forWikiTests, "Content.UndoAsked": forWikiTests, "Content.UndoFileRefusal": forWikiTests,

@@ -313,23 +313,13 @@ func TestHideNames(t *testing.T) {
 	if got := FoldersWithin("spaces/~/alice/a b/c/d.md"); !slices.Equal(got, []string{"spaces/~/alice/a b/", "spaces/~/alice/a b/c/"}) || FoldersWithin("spaces/~/alice/d.md") != nil {
 		t.Errorf("FoldersWithin: %q", got)
 	}
-	// A path in private/ or groups/, where users' and groups' pages were
-	// kept before spaces/, is named as the history names it to who is in
-	// the place it became (HistoryPlaceOf: alice's own, in any case), and
-	// to no one else; a group's there to no one here, who is in none.
-	for msg, want := range map[string]string{
-		"Create private/alice/plan":            "Create a private page",
-		"Move PRIVATE/alice/plans/ to notes/":  "Move a private page to notes/",
-		"Rename groups/dev/roadmap to roadmap": "Rename a group's page to roadmap",
-		"Edit notes/private/alice/x":           "Edit notes/private/alice/x",
-	} {
+	// A path in private/ or groups/ is read as any main-space path: its name
+	// in a message is no place's to hide, from alice or bob alike.
+	for _, msg := range []string{"Create private/alice/plan", "Move PRIVATE/alice/plans/ to notes/", "Rename groups/dev/roadmap to roadmap",
+		"Edit notes/private/alice/x"} {
 		for _, user := range []string{"alice", "bob"} {
-			want := want
-			if user == "alice" && strings.Contains(strings.ToLower(msg), " private/alice/") {
-				want = msg
-			}
-			if got := ac.HideNames(AsUser(user), msg, nil); got != want {
-				t.Errorf("%s: %q: %q, want %q", user, msg, got, want)
+			if got := ac.HideNames(AsUser(user), msg, nil); got != msg {
+				t.Errorf("%s: %q: %q", user, msg, got)
 			}
 		}
 	}
@@ -911,9 +901,9 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 		{"Move ſpaces/~alice/secret plan to notes/x", nil, "Move a private page to notes/x"},
 		{"Move ſPACES/~alice/plan to notes/x", nil, "Move a private page to notes/x"},
 		{"Rename ſpaces/dev/plan to plan", nil, "Rename a group's page to plan"},
-		{"Rename groupſ/dev/plan to plan", nil, "Rename a group's page to plan"},
-		{"Rename GROUPſ/dev/plan to plan", []string{"GROUPſ/dev/plan.md"}, "Rename a group's page to plan"},
-		{"Rename PRIVATE/alice/plan to plan", nil, "Rename a private page to plan"},
+		// private/ and groups/ are read as any main-space path, in any case.
+		{"Rename groupſ/dev/plan to plan", nil, "Rename groupſ/dev/plan to plan"},
+		{"Rename PRIVATE/alice/plan to plan", nil, "Rename PRIVATE/alice/plan to plan"},
 		{"Upload spaces/~/alice/_taſks/files/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
 		{"Upload spaces/~/alice/_tas" + kelvin + "s/files/" + id + "/_assets/scan.png", nil, "Upload a task's file"},
 		{"Upload spaces/~/alice/_tasks/fileſ/" + id + "/_assets/scan.png", nil, "Upload a task's file"},

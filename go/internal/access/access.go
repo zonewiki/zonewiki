@@ -727,16 +727,11 @@ func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, a
 }
 
 // inPlaceTasks: rel is in the task folder of the place p (_tasks/ of its
-// folder), in any case: what SeesTasksAt decides there. In the history,
-// the old layout's folder (groups/<name>/) is the same place's
-// (HistoryPlaceOf), so its _tasks/ is read where it went (FormerPathNow).
+// folder), in any case: what SeesTasksAt decides there.
 func (ac *Access) inPlaceTasks(rel string, p place.Place) bool {
 	owner, ok := p.TasksOwner()
 	if !ok {
 		return false
-	}
-	if now, former := place.FormerPathNow(rel); former && ac.HistoryPlaceOf(rel) == p {
-		rel = now
 	}
 	dir, ok := ac.WikiRel(ac.TaskFiles.Dir(owner))
 	return ok && len(rel) > len(dir) && strings.EqualFold(rel[:len(dir)+1], dir+"/")

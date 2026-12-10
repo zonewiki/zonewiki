@@ -682,8 +682,7 @@ The main space's file of the tasks in no list is made, where it is missing, only
 
 Zonewiki 0.8 moved a wiki with users from the earlier layout at its first start: `private/<user>/` to `spaces/~/<user>/`, `groups/<group>/` to `spaces/<group>/` (a space with `@<group>:writes` and the group's owners as its owners), the shared wiki becoming the main space (`everyone:writes, admins:owns`), the links and the lists' names re-pointed.
 This release doesn't move a wiki: a start refuses one in that layout, and one whose move 0.8 began and didn't finish, saying to start it once with Zonewiki 0.8 (The move into spaces/ in `docs/spec/deployment.md`).
-The history under `private/<user>/` and `groups/<group>/` is read by who is in the space it became, and by no one else: the two folders stay no one's at the wiki's top.
-The names a group went by before are no space's: the history under their old folders (`groups/<earlier name>/`) stays closed, read by no one, not with the space the group became.
+The history under `private/<user>/` and `groups/<group>/` is read as any main-space path; the two folders stay no one's at the wiki's top.
 Addresses of the earlier layout answer as a page that isn't there.
 A change of the settings that brings a wiki without users its first users while `private/` or `groups/` hold folders, or whose history has a user's commit, is refused, nothing written, saying both ways out (A wiki without users in `docs/spec/deployment.md`).
 

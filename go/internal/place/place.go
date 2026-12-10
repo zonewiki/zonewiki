@@ -50,8 +50,7 @@ func ClosedDir(dir string) string {
 	return ""
 }
 
-// ClosedPrivate, ClosedGroups: the two closedDirs by name, the second for
-// what a hidden path there is called (hiddenAs).
+// ClosedPrivate, ClosedGroups: the two closedDirs by name.
 const (
 	ClosedPrivate = "private"
 	ClosedGroups  = "groups"
@@ -237,17 +236,6 @@ func ASCIILower(s string) string {
 		}
 		return r
 	}, s)
-}
-
-// UserFolders, SpaceFolders: every folder the history may hold the user's
-// (or the group's) pages in under the name: its folder in spaces/, and the
-// one before spaces/ (private/<name>, groups/<name>), whose history is its
-// too (HistoryPlaceOf). For what asks whether a name left a history.
-func UserFolders(name string) []string { return []string{UserFolder(name), ClosedPrivate + "/" + name} }
-
-// SpaceFolders: a made space's, as UserFolders the user's.
-func SpaceFolders(group string) []string {
-	return []string{SpaceFolder(group), ClosedGroups + "/" + group}
 }
 
 // Shared: everyone's.
@@ -597,13 +585,13 @@ func UploadFolderGlobs() []string {
 // or what an import brought, as long as it is one plain word.
 var TaskFolderRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
-// NamesKeptDir: msg may name a path in a user's or a group's folder (or in
-// private/ or groups/), or a task's file, in any case as the wiki's PlaceOf
+// NamesKeptDir: msg may name a path in a user's or a group's folder (in
+// spaces/), or a task's file, in any case as the wiki's PlaceOf
 // folds it (EqualFold's, which RE2's (?i) shares: "ſpaces/" and
 // "_tasKs/files/", with the Kelvin sign, are such paths, as strings.ToLower
 // doesn't say).
 func NamesKeptDir(msg string) bool { return keptDirRE.MatchString(msg) }
 
-// keptDirRE: a folder of TopNamesKept or the tasks' files, with its "/", in
-// any case (NamesKeptDir).
-var keptDirRE = regexp.MustCompile(`(?i)(?:` + strings.Join(TopNamesKept(), "|") + `|` + TaskFilesDir + `)/`)
+// keptDirRE: spaces/ or the tasks' files, with its "/", in any case
+// (NamesKeptDir).
+var keptDirRE = regexp.MustCompile(`(?i)(?:` + SpacesDir + `|` + TaskFilesDir + `)/`)

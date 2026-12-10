@@ -320,7 +320,7 @@ For a `:` and a device's name, which a person may type (a page called "Aux"), th
 
 `spaces/` is judged in any case, as a case-insensitive volume folds it: `SPACES/~/alice/x` and `spaceſ/dev/x` are alice's and dev's.
 With users, `private/` and `groups/` at the wiki's top, in any case, are no one's, and so is a page named `spaces`, `private` or `groups` there.
-What the history holds in `private/<user>/` and `groups/<group>/`, from before `spaces/`, is read by who is in the place it became, and only by the doors that read the past (The history from before spaces/, below).
+What the history holds in `private/` and `groups/`, from before `spaces/`, is read as any main-space path (The history from before spaces/, below).
 
 **An upload likewise** (`UploadPath`, which every door to an upload asks: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
 Its name is one plain part: no `/`, no `\` (which leads out of the folder on Windows), no dot file, no end in `.` or a space, no device's name (`nul.png`).
@@ -388,15 +388,15 @@ Private is hidden inside Zonewiki, not encrypted: the files, the git history and
 
 ### The history from before spaces/
 
-What git holds in `private/<user>/` is read by that user, a user of that name now, and what it holds in `groups/<name>/` by who is in the made space of that name now, as for `spaces/<name>/` (its member list, a connection's limits applied); by no one else, and anything else there by no one (`HistoryPlaceOf` in `go/internal/access/place.go`, cleaned as before `spaces/`, the folder and the name in any ASCII case: what the name checks find with git's icase, and no letter only Unicode folds to theirs).
-What it holds in `spaces/` is read the same way (`ſpaces/kit/` is no one's in the history), so a user's name that the check finds free has no past there for its new user to read.
+What git holds in `private/<user>/` and `groups/<name>/`, where Zonewiki 0.7 kept a user's and a group's pages, is read as any main-space path: no user's or space's past, whatever the name (`HistoryPlaceOf` in `go/internal/access/place.go` is `PlaceOf`'s there).
+What it holds in `spaces/<name>/` is read by who is in the made space of that name now, and in `spaces/~/<user>/` by that user (its member list, a connection's limits applied), cleaned, the folder and the name in any ASCII case: what the name checks find with git's icase, and no letter only Unicode folds to theirs (`ſpaces/kit/` is no one's in the history), so a name that the check finds free has no past there for its new user or space to read.
 Only the doors that read the past ask it, through one function, `CanSeeInHistory` (`CanSeeInHistoryAt` where the door has the version's commit, which a task's file in the main space's folder needs: what was committed there before the upgrade is no one's, after it the main space's): a page's versions (`PageLog`), a version, a diff, Changes and the MCP tool `history` (`WikiChanges`), the names in a commit's message (`HideNames`), Deleted Pages (`SeesPast`) and a watched page's news.
 Every door to what is on disk asks `CanSeePath`, which `PlaceOf` answers: there `private/` and `groups/` are no one's, so a file lying there is seen, found and written by nobody, and a page whose past alone is the user's is read as one that isn't there.
 Restore and undo write, so they ask `CanWrite` and `CanSeePath`: nothing from the history comes back into those folders.
 Nor does another's change write there: what rewrites every page (links, tags, lists) leaves the pages in `private/` and `groups/` alone (`PagesToRewrite`), but for the move into `spaces/` itself.
-A name whose old folder the history holds is taken for a sign-up (`userNameHasHistory`), so no one is handed another's past.
+A name whose folder in `spaces/~/` the history holds is taken for a sign-up (`userNameHasHistory`), so no one is handed another's past.
 A group's name is taken by no folder: a group has none, and what the history holds under a space's name is read by who is in that space now, which a new group is in only once a list names it (Entries that name no one, above).
-Tests: `go/internal/wiki/history_layout_test.go`, `go/internal/web/history_layout_test.go`, `go/internal/mcp/history_layout_test.go`.
+Tests: `go/internal/wiki/history_layout_test.go`, `go/internal/wiki/spacespast_ext_test.go`.
 
 ### Who asks is an asker
 
@@ -871,7 +871,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
   So a slip in reading git's output hides a file rather than showing it.
 - **A path's first folders are read in any case, as `PlaceOf` reads them** (`EqualFold`, which a regex's `(?i)` shares: ſ is an s, the Kelvin sign a k):
   a commit message's paths (`namesKeptDir`, `privateNameRE`, `hiddenAs`) and the tasks' folder (`taskFileOf`, `inTasksDir`),
-  so where file names don't tell case apart `ſpaces/dev/x` is hidden as `spaces/dev/x` is (and `groupſ/dev/x` as `groups/dev/x`, from before spaces/), `_TASKS/files/<id>/…` is that task's, and nothing in `_Tasks/` is a visitor's to see.
+  so where file names don't tell case apart `ſpaces/dev/x` is hidden as `spaces/dev/x` is, `_TASKS/files/<id>/…` is that task's, and nothing in `_Tasks/` is a visitor's to see.
 - **A commit starts in that output only after a NUL**, which no message holds, so a subject can't start another commit in the list.
 - **A commit message names a file its reader may not see as "a private page" or "a group's page"**, whole (`HideNames`).
   That is the commit's own such files by their names, whatever those hold (a space, a comma, a parenthesis, a quote),

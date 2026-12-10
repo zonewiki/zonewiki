@@ -33,12 +33,13 @@ func sharingChanges(wk *wiki.Wiki) string {
 	return strings.Join(msgs, "|")
 }
 
-// In sharing mode the past from before spaces/ (private/alice/…) is judged
-// as the path it became too: a page now at spaces/~/alice/diary tagged
-// #noshare hides its commits from before, and a folder noshare names in
-// spaces/ hides what its old folder's history holds (Deleted Pages, a
-// past page, Changes).
-func TestSharingModeJudgesThePastAsWhatItBecame(t *testing.T) {
+// In sharing mode the past is judged by its own path alone: what git holds
+// in private/ and groups/ is read as any main-space path, so a page now at
+// spaces/~/alice/diary tagged #noshare, or a folder noshare names in
+// spaces/, hides nothing of private/alice/…'s past (Deleted Pages, a past
+// page, Changes) that out of sharing mode is read; noshare naming
+// private/ hides it.
+func TestSharingModeJudgesThePastByItsOwnPath(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.OldLayout(t)
 	wk.Settings().NoshareTags = map[string]bool{"noshare": true}
@@ -46,22 +47,37 @@ func TestSharingModeJudgesThePastAsWhatItBecame(t *testing.T) {
 	if err := wk.GitCommit("alice", "Tag spaces/~/alice/diary", p); err != nil {
 		t.Fatal(err)
 	}
-	if all := sharingChanges(wk); strings.Contains(all, "spaces/~/alice/diary") || strings.Contains(all, "private/alice/diary") {
-		t.Errorf("the #noshare page's commits, from before spaces/ too, in sharing mode: %q", all)
+	if all := sharingChanges(wk); strings.Contains(all, "spaces/~/alice/diary") {
+		t.Errorf("the #noshare page's commits in sharing mode: %q", all)
+	}
+	if strings.Contains(sharingChanges(wk), "private/alice/diary") != strings.Contains(aliceChanges(wk), "private/alice/diary") {
+		t.Error("the #noshare tag of what private/alice/diary became judges its past in sharing mode")
 	}
 
 	wk = wikitest.OldLayout(t)
+	alice := access.AsUser("alice")
 	wk.Settings().NoshareFolder = []string{"spaces/"}
-	rq := &wiki.Req{User: access.AsUser("alice"), Sharing: true}
-	if shown, past := wk.SeesPast(rq, "private/alice/old"); shown {
-		t.Errorf("private/alice/old shown in sharing mode (past %v)", past)
+	shownOut, _ := wk.SeesPast(&wiki.Req{User: alice}, "private/alice/old")
+	if shown, _ := wk.SeesPast(&wiki.Req{User: alice, Sharing: true}, "private/alice/old"); shown != shownOut {
+		t.Errorf("private/alice/old in sharing mode %v, out of it %v", shown, shownOut)
 	}
-	if all := sharingChanges(wk); strings.Contains(all, "private/alice/old") {
-		t.Errorf("Changes in sharing mode: %q", all)
+	if strings.Contains(sharingChanges(wk), "private/alice/old") != strings.Contains(aliceChanges(wk), "private/alice/old") {
+		t.Error("noshare's spaces/ judges private/alice/old's past in Changes")
 	}
-	if shown, _ := wk.SeesPast(&wiki.Req{User: access.AsUser("alice")}, "private/alice/old"); !shown {
-		t.Error("out of sharing mode alice doesn't read her own past")
+	wk.Settings().NoshareFolder = []string{"private/"}
+	if shown, _ := wk.SeesPast(&wiki.Req{User: alice, Sharing: true}, "private/alice/old"); shown {
+		t.Error("noshare's private/ leaves private/alice/old's past in sharing mode")
 	}
+}
+
+// aliceChanges: the messages of Changes out of sharing mode, as alice
+// reads them.
+func aliceChanges(wk *wiki.Wiki) string {
+	var msgs []string
+	for _, e := range wikitest.Must(wk.WikiChanges(access.AsUser("alice"), wiki.ChangesOf{}, 100)) {
+		msgs = append(msgs, e.Msg)
+	}
+	return strings.Join(msgs, "|")
 }
 
 // What the history holds in spaces/ is read with A–Z folded alone, as the

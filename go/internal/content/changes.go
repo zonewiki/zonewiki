@@ -88,10 +88,9 @@ func (cn *Content) changesShown(past *access.PastSeer, of history.ChangesOf) fun
 			return true
 		}
 		// One lying in private/ or groups/ now is no page of theirs: its
-		// past is asked by its folder and by what it became, as SeesPast
-		// asks it (pastNoshare).
+		// past is asked by its folder, as SeesPast asks it.
 		if cn.InFormerFolders(slug) {
-			return !cn.PastNoshare(slug)
+			return !cn.inNoshareFolder(slug)
 		}
 		return !cn.IsNoshare(slug)
 	}

@@ -539,16 +539,12 @@ def test_a_folders_move_names_no_folder_its_reader_doesnt_see(client, wiki, fold
     assert f"Move {folder}/{ODD_NAMES[0]}/ to notes/moved-0/" in mcp(client, "alice", "history", under="notes")
 
 
-@pytest.mark.parametrize("folder, said", [(layout.own("alice"), "a private page"), (GROUP, "a group's page"),
-                                          ("private/alice", "a private page"), ("groups/dev", "a group's page")])   # before spaces/
+@pytest.mark.parametrize("folder, said", [(layout.own("alice"), "a private page"), (GROUP, "a group's page")])
 def test_a_commit_of_ones_own_names_the_folder_as_it_likes(client, wiki, folder, said):
     """A commit made in git, not by Zonewiki, moves such a folder out and
     says so in its own words: the folder without a "/" after it, and in
     another case. It is hidden whole all the same."""
     name = f"how to {SECRET}"
-    # Named first: a start that names a wiki refuses one whose private/ or
-    # groups/ hold a folder, as only Zonewiki 0.8 moves them.
-    client.get("/page/index", headers=HOST)
     for i, written in enumerate((f"{folder}/{name}", f"{folder.upper()}/{name}/")):
         (wiki / folder / name).mkdir(parents=True)
         (wiki / folder / name / "a.md").write_text("# A\n")

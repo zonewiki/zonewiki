@@ -190,8 +190,8 @@ func (wk *Wiki) spacesJournal() string { return wk.StatePath("spaces-move.json")
 // there (private/alice/x/ is spaces/~/alice/x/ too), and private/ or
 // groups/ whole as spaces/ whole too, the users' and the groups' folders
 // of now and of later (never fewer than before: noshare can't name all
-// users' folders alone); the old names stay, for the history from before
-// (pastNoshare). False when nothing is added.
+// users' folders alone); the old names stay, for the history from before.
+// False when nothing is added.
 func noshareAdded(s *Settings) (string, bool) {
 	var items []string
 	for _, tag := range tasksyntax.SortedKeys(s.NoshareTags) {

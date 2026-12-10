@@ -307,34 +307,19 @@ func (cn *Content) inNoshareFolder(slug string) bool {
 	return false
 }
 
-// pastNoshare: in sharing mode, the past of slug, a page nobody sees now
-// (deleted, or in private/ or groups/ from before spaces/), is left out:
-// its folder is not for sharing, by its name or by the name it became in
-// spaces/ (FormerPathNow), or the page lying now where it became is not
-// (IsNoshare of that page: its own tags). Nothing of a file lying at slug
-// itself is read.
-func (cn *Content) PastNoshare(slug string) bool {
-	if cn.inNoshareFolder(slug) {
-		return true
-	}
-	now, ok := place.FormerPathNow(slug)
-	return ok && cn.IsNoshare(now)
-}
-
 // SeesPast: how rq's user reads the past of the page slug, for the doors
 // that read nothing else (its versions, a version, a diff; Deleted Pages):
 // shown, as a page they see now (HiddenPage), or only in its past (past),
 // where the history keeps it in a place of theirs but they don't see what
-// lies there now (CanSeeInHistory: what git holds in private/ and groups/
-// from before spaces/). A page seen only in its past is read as one that
-// isn't there: nothing of a file at its path is read for it, its tags
-// neither (in sharing mode only its folder hides it, as a deleted page's,
-// and what it became: pastNoshare).
+// lies there now (CanSeeInHistory). A page seen only in its past is read as
+// one that isn't there: nothing of a file at its path is read for it, its
+// tags neither (in sharing mode only its folder hides it, as a deleted
+// page's: inNoshareFolder).
 func (cn *Content) SeesPast(rq *Req, slug string) (shown, past bool) {
 	if cn.CanSee(rq.User, slug) {
 		return !cn.HiddenPage(rq, slug), false
 	}
-	if !cn.CanSeeInHistory(rq.User, slug) || rq.Sharing && cn.PastNoshare(slug) {
+	if !cn.CanSeeInHistory(rq.User, slug) || rq.Sharing && cn.inNoshareFolder(slug) {
 		return false, false
 	}
 	return true, true

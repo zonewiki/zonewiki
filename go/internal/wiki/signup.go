@@ -178,8 +178,7 @@ func OrList(items []string) string {
 // userNameHasHistory: a user went by name in this wiki before (one removed,
 // whose private folder, tasks, lists and history Zonewiki keeps): Zonewiki noted
 // them removed (.zone/removed-users), their private folder is there or was
-// (in git, in any case; also the one from before spaces/, private/<name>/,
-// whose history a user of the name reads: UserFolders), a commit names them
+// (in git, in any case), a commit names them
 // as its author, Zonewiki keeps a draft or the
 // news they had seen under the name, or a list or task names them (a
 // list's members or owners, also what a deleted list left; a task's
@@ -193,13 +192,13 @@ func (wk *Wiki) userNameHasHistory(name string) bool {
 		pagefiles.Exists(wk.WatchPath(name)) || wk.namedInTasks(name) {
 		return true
 	}
-	if wk.FolderLies(place.UserFolders(name)...) {
+	if wk.FolderLies(place.UserFolder(name)) {
 		return true
 	}
 	if !wk.Cfg.GitEnabled {
 		return false
 	}
-	return wk.FolderHasHistory(place.UserFolders(name)...) || wk.authoredBy(name)
+	return wk.FolderHasHistory(place.UserFolder(name)) || wk.authoredBy(name)
 }
 
 // authoredBy: a commit of the history names the user name as its author,

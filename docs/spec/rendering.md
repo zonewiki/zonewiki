@@ -565,7 +565,7 @@ The move's entry is marked (`movedFrom`); to who doesn't see where the page came
 A deletion's revision shows the text it deleted, and its Restore takes the version before it.
 The diff of a rename passes both names (`gitDiff(sha, paths…)`, `-M`), so a pure rename shows no change instead of the whole page as new.
 
-Which versions a reader sees is asked of each version's path (`PageLog`, `CanSeeInHistory`): one from when the page was another user's private page is left out, and one from before `spaces/`, in `private/<user>/` or `groups/<group>/`, is read by who is in the place it became, so a private or group page moved to `spaces/` at the upgrade, which stays in its place, keeps its versions from before the move (History from before spaces/ in `docs/spec/users.md`).
+Which versions a reader sees is asked of each version's path (`PageLog`, `CanSeeInHistory`): one from when the page was another user's private page is left out, and one from before `spaces/`, in `private/<user>/` or `groups/<group>/`, is read as any main-space path, so a page moved from there into `spaces/` starts its history with the move (History from before spaces/ in `docs/spec/users.md`).
 A page deleted there before the move is read under its old name (`/history/private/alice/old`, its versions and diffs) by its place's people as a page that isn't there, and offers no Restore: it would come back in a folder no one sees (`SeesPast`).
 
 ### Changes (`/changes`)

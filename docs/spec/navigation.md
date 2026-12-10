@@ -153,7 +153,7 @@ The title opens that same last version (`/revision/<slug>/<sha>`), with the same
 Only a page is listed, as the wiki finds pages on disk (`deletedPageName`): no `.md` file in a folder beginning with `_` or `.` (uploads, a task's files in `_tasks/files/` at the top and in every space), neither by the list nor by the prompt below.
 A line, its title and the prompt are shown only to who reads that last version in the history (`CanSeeInHistoryAt`, `readsDeleted`, which `DeletedPagesFor` asks for the list, `DeletedTitle`, `LastDeletion`); to anyone else the name answers as one that never had a page.
 A page moved to another space is listed in the space it left, as a deleted page there (What those left out keep in `docs/spec/users.md`); a rename inside one space is not.
-A page deleted in `private/<user>/` or `groups/<group>/` before `spaces/` is listed to who is in the place it became, without Restore (`SeesPast`; History from before spaces/ in `docs/spec/users.md`).
+What the history holds in `private/` and `groups/`, from before `spaces/`, is read as any main-space path, a page deleted there too (`SeesPast`; History from before spaces/ in `docs/spec/users.md`).
 Only available when `cfg.GitEnabled`.
 Navigating to a deleted page's URL directly also shows a restore prompt instead of redirecting to the editor; its Restore is the list's (`/restore-deleted/`), of the page the list offers for the name (`LastDeletion`: the newest commit that took a page of that name out of its place), and with none there is no prompt.
 It is in the search modal as "Deleted Pages" (Built-in pages, above).

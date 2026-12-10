@@ -25,9 +25,9 @@ import (
 )
 
 // FolderHasHistory: git has a commit that touched something in one of the
-// folders (a place's, by the names it is or was kept under: SpaceFolders,
-// UserFolders), in any case, as PlaceOf and HistoryPlaceOf read a path
-// ("Groups/Dev/x" is dev's), whatever is there now; false without git.
+// folders (a place's: SpaceFolder, UserFolder), in any case, as
+// HistoryPlaceOf reads a path ("Spaces/Dev/x" is dev's), whatever is there
+// now; false without git.
 // A log git couldn't give (a timeout, a broken object) is no proof of no
 // past: the folders have one then, unless git says it has no commit at
 // all, as a repository just made has none, or there is no repository
@@ -40,8 +40,8 @@ func (ac *Access) FolderHasHistory(folders ...string) bool {
 	return found || err != nil
 }
 
-// FolderLies: one of the folders (as place.go gives them: SpaceFolders,
-// UserFolders) lies on disk in the wiki, in any case (EqualFold, wider
+// FolderLies: one of the folders (as place.go gives them: SpaceFolder,
+// UserFolder) lies on disk in the wiki, in any case (EqualFold, wider
 // than git's ASCII: on disk more names are taken, never fewer), whatever
 // is in it: for whether a name is taken.
 func (ac *Access) FolderLies(folders ...string) bool {

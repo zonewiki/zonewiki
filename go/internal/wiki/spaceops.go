@@ -105,10 +105,10 @@ func SpaceNameOf(text string) (string, error) {
 
 // SpaceNameTaken: no new space may have the name, for good: a space has it
 // or had it (its file, which an end keeps), a folder lies under it in
-// spaces/ (or, from before spaces/, in groups/), or git's history holds
-// anything under spaces/<name>/ or groups/<name>/. What the history holds
-// there is read by who is in the space of that name (HistoryPlaceOf), so a
-// new space on such a name would be shown a stranger's past. Folders are
+// spaces/, or git's history holds anything under spaces/<name>/. What the
+// history holds there is read by who is in the space of that name
+// (HistoryPlaceOf), so a new space on such a name would be shown a
+// stranger's past. Folders are
 // judged in any case, as PlaceOf and HistoryPlaceOf read a path. A user's
 // or a group's name is no space's, so neither takes it.
 func (wk *Wiki) SpaceNameTaken(name string) bool {
@@ -118,7 +118,7 @@ func (wk *Wiki) SpaceNameTaken(name string) bool {
 	if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, name)); !errors.Is(err, os.ErrNotExist) {
 		return true // a file the settings in effect haven't taken up yet, or one that can't be looked at
 	}
-	return wk.FolderLies(place.SpaceFolders(name)...) || wk.FolderHasHistory(place.SpaceFolders(name)...) ||
+	return wk.FolderLies(place.SpaceFolder(name)) || wk.FolderHasHistory(place.SpaceFolder(name)) ||
 		wk.grantsName(name) || wk.watchesName(name)
 }
 
@@ -1150,9 +1150,8 @@ func (wk *Wiki) MakeSpaceOnHost(nameText string, entries []SpaceEntry, folderExi
 
 // FolderFreeToTake: the folder spaces/<name> lies there, exactly so, and
 // nothing but it and its history takes the name (SpaceNameTaken): no
-// space's file (an ended one's neither), no folder of the name from before
-// spaces/ (groups/<name>, which has a past of its own), and no
-// connection's limit nor watch that names it.
+// space's file (an ended one's neither), and no connection's limit nor
+// watch that names it.
 func (wk *Wiki) FolderFreeToTake(name string) bool {
 	if !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(place.SpaceFolder(name)))) {
 		return false
@@ -1163,8 +1162,7 @@ func (wk *Wiki) FolderFreeToTake(name string) bool {
 	if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, name)); !errors.Is(err, os.ErrNotExist) {
 		return false
 	}
-	former := place.SpaceFolders(name)[1] // groups/<name>
-	return !wk.FolderLies(former) && !wk.FolderHasHistory(former) && !wk.grantsName(name) && !wk.watchesName(name)
+	return !wk.grantsName(name) && !wk.watchesName(name)
 }
 
 // SpaceMembersOnHost changes the member list of the space name (main: the

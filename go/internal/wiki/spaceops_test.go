@@ -115,11 +115,7 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 		"a folder in spaces/, in another case": func(t *testing.T, wk *Wiki) {
 			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "Spaces", "Garden2", "_assets"), 0o777)
 		},
-		"a folder in groups/ from before spaces/": func(t *testing.T, wk *Wiki) {
-			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "garden2", "_tasks"), 0o777)
-		},
 		"the history under spaces/, in another case": func(t *testing.T, wk *Wiki) { committedAndGone(t, wk, "SPACES/Garden2/old.md") },
-		"the history under groups/":                  func(t *testing.T, wk *Wiki) { committedAndGone(t, wk, "groups/garden2/old.md") },
 		"the history under spaces/, where git can't read it": func(t *testing.T, wk *Wiki) {
 			committedAndGone(t, wk, "spaces/garden2/old.md")
 			corruptHead(t, wk)
@@ -167,6 +163,27 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 			}
 			if sp, ok := wk.Space(name); ok && strings.Contains(SpaceEntriesText(sp.Entries), "frank") {
 				t.Error("the file was written")
+			}
+		})
+	}
+	// What lies in groups/ or its history is read as any main-space path:
+	// it takes no space's name.
+	free := map[string]func(t *testing.T, wk *Wiki){
+		"a folder in groups/": func(t *testing.T, wk *Wiki) {
+			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "garden2", "_tasks"), 0o777)
+		},
+		"the history under groups/": func(t *testing.T, wk *Wiki) { committedAndGone(t, wk, "groups/garden2/old.md") },
+	}
+	for what, setUp := range free {
+		t.Run(what, func(t *testing.T) {
+			wk := opsWiki(t)
+			wk.Cfg.GitEnabled = true
+			if err := wk.GitSetup(); err != nil {
+				t.Fatal(err)
+			}
+			setUp(t, wk)
+			if _, err := wk.MakeSpaceOp(access.AsUser("frank"), "garden2", "", nil); err != nil {
+				t.Errorf("taken: %v", err)
 			}
 		})
 	}
@@ -232,30 +249,6 @@ func committedAndGone(t *testing.T, wk *Wiki, rel string) {
 	}
 	if err := wk.GitCommit("", "Gone", top); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// The reason a name with a history is taken: what the history holds there
-// is read by who is in the space of that name. Made anyway (its file
-// written past the check), the new space's members would read a
-// stranger's past: so the check stands between them and it.
-func TestANewSpaceOnAnOldNameWouldReadAStrangersPast(t *testing.T) {
-	t.Parallel()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	wk := opsWiki(t)
-	wk.Cfg.GitEnabled = true
-	if err := wk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	committedAndGone(t, wk, "groups/attic/diary.md")
-	if _, err := wk.MakeSpaceOp(access.AsUser("frank"), "attic", "", nil); !refusedWith(err, refusal.RefusedExists) {
-		t.Fatalf("frank made attic: %v", err)
-	}
-	writeSpace(t, wk, "attic", "members = frank:owns\n")
-	if !wk.Sees(wk.HistoryPlaceOf("groups/attic/diary.md"), access.AsUser("frank")) {
-		t.Error("the history under a space's name isn't read by its members: the name check guards nothing, and the test is wrong")
 	}
 }
 
@@ -936,8 +929,8 @@ func TestNarrowingTheMainSpaceSaysWhatTheGuideKeepsRead(t *testing.T) {
 // A folder in spaces/ that no space's file is of (an admin sees it on
 // Spaces) is given one by the host only when asked to take the folder:
 // then the space is made on it, its pages its members'. Never a folder
-// whose name is otherwise taken: a space's file (an ended one's too) or a
-// folder of the name from before spaces/.
+// whose name is otherwise taken: a space's file (an ended one's too); a
+// folder of the name in groups/ is a main-space path, which takes nothing.
 func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
@@ -956,8 +949,8 @@ func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
 	}
 	writeTestPage(t, wk, "spaces/old2/page.md")
 	writeTestPage(t, wk, "groups/old2/page.md")
-	if _, err := wk.MakeSpaceOnHost("old2", entries(t, wk, "alice:owns"), true); !refusedWith(err, refusal.RefusedExists) {
-		t.Errorf("a name with a folder from before spaces/ taken: %v", err)
+	if name, err := wk.MakeSpaceOnHost("old2", entries(t, wk, "alice:owns"), true); err != nil || name != "old2" {
+		t.Errorf("a name with a folder in groups/ not taken: %q %v", name, err)
 	}
 	if name, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), true); err != nil || name != "stray" {
 		t.Fatalf("%q: %v", name, err)
@@ -1267,16 +1260,22 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 	}
 }
 
-// An ended space's task files are closed in its past under the old
-// layout's folder too (groups/<name>/_tasks/, the same space's to the
-// history: HistoryPlaceOf), as under spaces/<name>/_tasks/: its members
-// read them while it is open, not once it is ended.
-func TestAnEndedSpacesOldTaskFilesAreClosedInItsPast(t *testing.T) {
+// An ended space's task files are closed in its past
+// (spaces/<name>/_tasks/): its members read them while it is open, not
+// once it is ended. What the history holds in groups/<name>/_tasks/ is
+// read as any main-space path, not the space's: the end changes nothing
+// of it.
+func TestAnEndedSpacesTaskFilesAreClosedInItsPast(t *testing.T) {
 	t.Parallel()
 	wk := gitOpsWiki(t)
 	const id = "d9a38915-4ade-4ed2-a753-cba3d8032aff"
-	files := []string{"groups/garden/_tasks/tasks.json", "groups/garden/_tasks/files/" + id + "/a.txt",
-		"spaces/garden/_tasks/tasks.json", "spaces/garden/_tasks/files/" + id + "/a.txt"}
+	files := []string{"spaces/garden/_tasks/tasks.json", "spaces/garden/_tasks/files/" + id + "/a.txt"}
+	mainFiles := []string{"groups/garden/_tasks/tasks.json", "groups/garden/_tasks/files/" + id + "/a.txt"}
+	bob := access.AsUser("bob")
+	before := map[string]bool{}
+	for _, rel := range mainFiles {
+		before[rel] = wk.CanSeeInHistory(bob, rel)
+	}
 	for _, ended := range []bool{false, true} {
 		text := "title = The garden\nmembers = alice:owns, bob:writes\n"
 		if ended {
@@ -1284,8 +1283,13 @@ func TestAnEndedSpacesOldTaskFilesAreClosedInItsPast(t *testing.T) {
 		}
 		writeSpace(t, wk, "garden", text)
 		for _, rel := range files {
-			if got := wk.CanSeeInHistory(access.AsUser("bob"), rel); got == ended {
+			if got := wk.CanSeeInHistory(bob, rel); got == ended {
 				t.Errorf("ended %v: bob sees %s in the history: %v", ended, rel, got)
+			}
+		}
+		for _, rel := range mainFiles {
+			if got := wk.CanSeeInHistory(bob, rel); got != before[rel] {
+				t.Errorf("ended %v: bob sees %s in the history: %v, before the space's file %v", ended, rel, got, before[rel])
 			}
 		}
 	}

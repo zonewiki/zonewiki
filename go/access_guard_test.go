@@ -337,8 +337,8 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 // whether a path is in a user's or a group's (InUserFolder, InSpaceFolder),
 // whose a path is (PlaceOf), and every pattern that spells such a path. A
 // path put together elsewhere from SpacesDir, in access.go and membership.go
-// too, is a second copy of the rule. Counted: SpacesDir, keptDirs,
-// ClosedDir, a field of those names (as the task store once had PrivateDir
+// too, is a second copy of the rule. Counted: SpacesDir, ClosedDir, a
+// field of those names (as the task store once had PrivateDir
 // and GroupsDir), a string that starts with "spaces/", and the bare word
 // "spaces" where a path is put together from it (handed to path.Join,
 // filepath.Join or fmt.Sprint, Sprintf or Sprintln, or added with +). And
@@ -385,11 +385,11 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 			return slices.ContainsFunc(dirs, func(d string) bool { return strings.HasPrefix(v, d+"/") || parts[x] && v == d })
 		case *ast.Ident:
 			// The task store's fields, by their names: they are another package's.
-			return x.Name == "SpacesDir" || x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "SpacesDir", "keptDirs", "ClosedDir")
+			return x.Name == "SpacesDir" || x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "SpacesDir", "ClosedDir")
 		}
 		return false
 	})
-	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir, keptDirs or ClosedDir (or a path spelled out), from which a kept folder is put together",
+	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir or ClosedDir (or a path spelled out), from which a kept folder is put together",
 		"Ask place.go: PlaceOf(path) for whose a path is, Place.Folder(), PrivateFolder(user), UserFolder(name), "+
 			"SpaceFolder(name) or OwnerFolder(owner) for where a place keeps its pages, InUserFolder or InSpaceFolder for whether a path is in one; "+
 			"a pattern that spells such a path goes in place.go, beside privateNameRE. What is missing is a function in place.go, beside them.")

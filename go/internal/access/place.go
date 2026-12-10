@@ -54,12 +54,6 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// keptDirs: the folders at the wiki's top whose paths a text may name as a
-// place's that isn't everyone's (spaces/, and the closed private/ and
-// groups/), as a pattern: what hides such a path in a commit message is
-// made from it (privateNameRE).
-var keptDirs = strings.Join(place.TopNamesKept(), "|")
-
 // SpacesFolderKey: the watch key is spaces/ itself or spaces/~/ (HoldsFolders):
 // no one's place, whose watch lists only what its user sees below it.
 func SpacesFolderKey(key string) bool {
@@ -306,21 +300,15 @@ func (ac *Access) KeptNowhere(rel string) (folder string, spaces, ok bool) {
 }
 
 // HistoryPlaceOf: the place whose people read what the history holds at
-// rel (a file as git names it, or a slug): PlaceOf's, but a path in
-// private/<user>/ or groups/<group>/, where a user's and a group's pages
-// were kept before spaces/, is in the place it became, as PlaceOf judged
-// it there before: a user's of that name now (one removed and added again
-// has it again), a group's of that name (whoever is in it now; a name a
-// group went by before is no group's). Cleaned, and in any ASCII case,
-// as git's icase pathspec finds a folder for the name checks
-// (FolderHasHistory): a letter only Unicode folds to one of theirs (the
-// Kelvin sign, ſ) makes the path no one's, so no name check misses what
-// is read here; anything else there no one's too. What the history holds
-// in spaces/ is read the same way, a user's (~) and a group's folder alike,
-// where PlaceOf, for what is on disk, folds every case: ſpaces/kit/ or a
-// Kelvin-sign Kit is no one's in the past. For the doors that read the past
-// alone (CanSeeInHistory): what lies in those folders now is PlaceOf's, no
-// one's.
+// rel (a file as git names it, or a slug): PlaceOf's, but what the history
+// holds in spaces/ is read in any ASCII case alone, as git's icase pathspec
+// finds a folder for the name checks (FolderHasHistory), a user's (~) and a
+// group's folder alike: a letter only Unicode folds to one of theirs (the
+// Kelvin sign, ſ) makes the path no one's, so no name check misses what is
+// read here, where PlaceOf, for what is on disk, folds every case; spaces/
+// itself no one's. A path anywhere else, in private/ and groups/ too, is
+// read as any main-space path: PlaceOf's. Cleaned. For the doors that read
+// the past alone (CanSeeInHistory).
 func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 	s := ac.Settings()
 	dir, rest, _ := strings.Cut(path.Clean(rel), "/")
@@ -330,12 +318,9 @@ func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 	case s == nil || s.Users == nil:
 	case place.ASCIILower(dir) == place.SpacesDir && !inside:
 		return place.Place{Kind: place.OfNoOne}
-	case place.ASCIILower(dir) == place.ClosedPrivate && inside && s.Users[name] != nil:
-		return place.Place{Kind: place.OfUser, Name: name}
 	case place.ASCIILower(dir) == place.SpacesDir && name == place.UserMark && in && place.UserNameRE.MatchString(user) && s.Users[user] != nil:
 		return place.Place{Kind: place.OfUser, Name: user}
-	case place.ASCIILower(dir) == place.ClosedGroups && inside && place.GroupNameRE.MatchString(name),
-		place.ASCIILower(dir) == place.SpacesDir && place.GroupNameRE.MatchString(name):
+	case place.ASCIILower(dir) == place.SpacesDir && place.GroupNameRE.MatchString(name):
 		return SpacePlace(name)
 	case place.ASCIILower(dir) == place.SpacesDir, strings.EqualFold(dir, place.SpacesDir):
 		return place.Place{Kind: place.OfNoOne} // a spelling the name check (:(icase), A–Z alone) can't find
@@ -519,11 +504,10 @@ func (ac *Access) ClosedFolders() []string {
 // ("notspaces/x", "notes/spaces/x"): group 2, after group 1. Its letters
 // are any script's ("Gehälter"), "~" among them. A task's files likewise
 // ("Upload _tasks/files/<id>/_assets/scan.png": the task's id and the
-// file's name), and a path in private/ or groups/, which with users is no
-// one's (what the history holds there from before spaces/). In any case:
+// file's name). In any case:
 // PlaceOf judges a path in lower case, so "Spaces/~Alice/x" (a folder made
 // by hand) is alice's too, and is named to no one else either.
-var privateNameRE = regexp.MustCompile(`(?i)(^|[^` + nameClass + `./~-])((?:` + keptDirs + `|` + place.TaskFilesDir + `)/[` + nameClass + `./~-]*[` + nameClass + `/])`)
+var privateNameRE = regexp.MustCompile(`(?i)(^|[^` + nameClass + `./~-])((?:` + place.SpacesDir + `|` + place.TaskFilesDir + `)/[` + nameClass + `./~-]*[` + nameClass + `/])`)
 
 // nameClass: the letters, digits and marks of a path's name in a commit
 // message (inside a regex's brackets), with "_".
@@ -588,21 +572,14 @@ func inTasksDir(rel string) bool {
 	return found && strings.EqualFold(first, dir)
 }
 
-// foldTop: p with its first name as Zonewiki spells the folder it folds to
-// (spaces, private, groups), as EqualFold folds it ("ſPACES/dev" is
-// spaces/dev), for what reads that name as text (hiddenAs); any other
-// first name as it is.
+// foldTop: p with its first name spelled spaces if it folds to that, as
+// EqualFold folds it ("ſPACES/dev" is spaces/dev), for what reads that name
+// as text (hiddenAs); any other first name as it is.
 func foldTop(p string) string {
-	dir, rest, found := strings.Cut(p, "/")
-	for _, d := range place.TopNamesKept() {
-		if strings.EqualFold(dir, d) {
-			dir = d
-		}
+	if dir, rest, found := strings.Cut(p, "/"); found && strings.EqualFold(dir, place.SpacesDir) {
+		return place.SpacesDir + "/" + rest
 	}
-	if !found {
-		return dir
-	}
-	return dir + "/" + rest
+	return p
 }
 
 // hiddenAs: what a commit message says for a path user may not see.
@@ -610,7 +587,7 @@ func hiddenAs(name string) string {
 	switch low := strings.ToLower(foldTop(name)); {
 	case taskFile(name):
 		return "a task's file"
-	case place.InSpaceFolder(low), strings.HasPrefix(low, place.ClosedGroups+"/"):
+	case place.InSpaceFolder(low):
 		return "a group's page"
 	}
 	return "a private page"
