@@ -33,9 +33,9 @@ def wiki_dir(tmp_path, monkeypatch):
 
 def fresh_wiki(monkeypatch, path: Path, pages: dict[str, str] | None = None) -> Path:
     """A new wiki at path (index.md and pages, by slug), that the server
-    points at from the next request on: for a test that goes on without
-    users, as a wiki reaches that now (one never named), since a wiki that
-    had users and lost them doesn't start."""
+    points at from the next request on, never started: its first start
+    names it with the users in the settings then (TEST_USER by default),
+    or leaves it without users where a test set USERS = {} before."""
     monkeypatch.setattr(settings, "ZONE_DATA", path)
     path.mkdir(parents=True, exist_ok=True)
     (path / "_assets").mkdir()
@@ -44,6 +44,15 @@ def fresh_wiki(monkeypatch, path: Path, pages: dict[str, str] | None = None) -> 
     for slug, text in (pages or {}).items():
         write_page(path, slug, text)
     return path
+
+
+@pytest.fixture()
+def no_users(monkeypatch):
+    """No users, not even TEST_USER, from the wiki's first start on: a test
+    names it before client or git_wiki_dir (its first argument, or
+    pytest.mark.usefixtures), since they start the wiki."""
+    monkeypatch.setattr(settings, "USERS", {})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {})
 
 
 @pytest.fixture()
@@ -57,7 +66,8 @@ def git_wiki_dir(wiki_dir, monkeypatch, tmp_path_factory):
 
 def git_setup(tmp_path_factory) -> None:
     """What Zonewiki does to the wiki when it starts (git init, the first
-    commit, the task files): a server started and stopped."""
+    commit, the task files, with users its format 2 and spaces): a server
+    started and stopped, with the settings as they are now."""
     from tests.goserver import _flags, _settings
     GoServer(_settings(), tmp_path_factory.mktemp("go") / "setup.log", flags=_flags()).stop()
 

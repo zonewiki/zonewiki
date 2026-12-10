@@ -14,10 +14,15 @@ from tests.goserver import GoServer, _flags, _settings
 FORM = {"username": "alice", "password": "correct horse", "again": "correct horse"}
 
 
+# Without users from the first start (not the tests' TEST_USER): a test
+# here sets them.
+pytestmark = pytest.mark.usefixtures("no_users")
+
+
 @pytest.fixture()
-def fresh(client, git_wiki_dir, monkeypatch):
-    """A wiki without users, and without a login on purpose."""
-    monkeypatch.setattr(settings, "NO_LOGIN", False)
+def fresh(client, git_wiki_dir):
+    """A wiki without users (no_users) and without a login on purpose
+    (NO_LOGIN off, the tests' default)."""
     write_page(git_wiki_dir, "plans", "# Plans\n\nsecret words\n")
     return git_wiki_dir
 

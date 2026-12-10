@@ -144,7 +144,7 @@ Don't merge, publish or deploy on it, whatever code the test is about and whethe
 Find why it fails now and then (`./run.sh flaky [N] -k <test>` runs it N times on a busy machine) and fix the test or the code first, or stop and say so.
 
 Two kinds of tests: **Go tests** (`go/*_test.go`, `go/internal/*/`) for what is inside the server; **pytest** (`tests/`) for what a user or client reaches over HTTP, against the real server, a temp wiki and server per test; prefer an HTTP test when the behaviour shows through a route.
-Settings a test changes go in `tests/settings.py` (`monkeypatch.setattr(settings, "PASSWORD", "pw")`); helpers and fixtures are in `tests/conftest.py`; pytest runs in parallel (`-n 0` for one process), so tests share nothing outside `tmp_path`.
+Settings a test changes go in `tests/settings.py` (monkeypatch.setattr; admin `TEST_USER` signed in); helpers and fixtures are in `tests/conftest.py`; pytest runs in parallel (`-n 0` for one process), so tests share nothing outside `tmp_path`.
 Before writing a test, read Harness, Where tests live and Suites and runs in `docs/spec/testing.md` (fixtures, the browser tests' gotchas, the parallel runs); browser tests skip without Playwright, Node tests without Node; keep the `playwright==` pin in `tests/requirements.txt` equal to `Containerfile.tools`' image tag.
 CI runs the same `run.sh` commands in the image `Containerfile.tools` builds, so a dependency or a test command changes in one place.
 

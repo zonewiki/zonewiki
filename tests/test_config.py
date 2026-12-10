@@ -146,11 +146,10 @@ def test_settings_reload_too(client, config):
     assert until(lambda: 'data-locale="de-AT"' in client.get("/page/index", headers=HOST).data.decode())
 
 
-def test_a_password_without_users(client, wiki_dir, monkeypatch):
+def test_a_password_without_users(no_users, client, wiki_dir, monkeypatch):
     """The file's password is a hash, as an earlier Zonewiki's config passwd
     made it: it signs in, to name the wiki (/setup)."""
     monkeypatch.setattr(settings, "CONFIG_FILE", f"password = {password_hash('pw')}\n")
-    monkeypatch.setattr(settings, "NO_LOGIN", False)
     assert client.get("/page/index", headers=HOST).headers["Location"] == "/setup"
     assert client.get("/setup", headers=HOST).headers["Location"] == "/login?next=/setup"
     assert client.post("/login", data={"password": "nope"}, headers=HOST).status_code == 200

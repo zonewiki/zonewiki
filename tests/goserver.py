@@ -80,7 +80,9 @@ def config_text() -> str:
     noshare = [f"#{t}" for t in sorted(settings.NOSHARE_TAGS)] + list(settings.NOSHARE_FOLDERS)
     values = {
         "password": password_hash(settings.PASSWORD) if settings.PASSWORD else "",
-        "mcp-token": token_hash(settings.MCP_TOKEN) if settings.MCP_TOKEN else "",
+        # TEST_USER's token where they are there (below), else the wiki's.
+        "mcp-token": token_hash(settings.MCP_TOKEN)
+        if settings.MCP_TOKEN and settings.TEST_USER not in settings.USERS else "",
         "base-url": settings.BASE_URL,
         "query-log": "yes" if settings.QUERY_LOG else "",
         "git-remote": settings.GIT_REMOTE,
@@ -96,6 +98,8 @@ def config_text() -> str:
     text += settings.CONFIG_FILE
     for name, (password, token) in settings.USERS.items():
         text += f"\n[user {name}]\npassword = {password_hash(password)}\n"
+        if name == settings.TEST_USER and not token:
+            token = settings.MCP_TOKEN
         if token:
             text += f"mcp-token = {token_hash(token)}\n"
         for key, value in settings.USER_SETTINGS.get(name, {}).items():
@@ -306,11 +310,13 @@ class _Cookie:
 
 
 class GoClient:
-    """Flask's test client, over HTTP to a Go server."""
+    """Flask's test client, over HTTP to a Go server, signed in as
+    settings.TEST_USER where USERS has them."""
 
     def __init__(self, log: Path):
         self.live = LiveServer(log)
         self.cookies: dict[str, str] = {}
+        self.signed_in = False
 
     def close(self) -> None:
         self.live.stop()
@@ -342,6 +348,14 @@ class GoClient:
                     self.cookies[key] = morsel.value
 
     def open(self, path="/", method="GET", follow_redirects=False, **kwargs) -> TestResponse:
+        # TEST_USER signed in once, before the first request builds its
+        # Cookie header; a test that signs out stays out.
+        if not self.signed_in and settings.TEST_USER in settings.USERS:
+            self.signed_in = True
+            password = settings.USERS[settings.TEST_USER][0]
+            resp = self.post("/login", data={"username": settings.TEST_USER, "password": password},
+                             headers={"Host": "localhost:5000"})
+            assert resp.status_code == 302, f"{settings.TEST_USER}'s sign-in: {resp.status_code}"
         builder = EnvironBuilder(path=path, method=method, **kwargs)
         try:
             environ = builder.get_environ()

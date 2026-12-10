@@ -11,7 +11,11 @@ so this reads the sources.
 """
 
 import re
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 E2E = Path(__file__).resolve().parent / "e2e"
 
@@ -50,3 +54,28 @@ def test_a_workers_port_is_its_own_and_never_one_for_port_0(monkeypatch):
         s.bind(("127.0.0.1", ports["gw7"]))
         s.listen()
         assert session_port() == ports["gw7"] + 1
+
+
+PINNED = '''
+from tests import settings
+from tests.goserver import config_text
+
+
+def test_the_browser_tests_have_no_users_yet(wiki):
+    assert settings.USERS == {} and "no-login = yes" in config_text()
+    assert (wiki.root / ".zone-format").read_text() == "1\\n"
+'''
+
+
+def test_the_browser_tests_run_without_users_until_they_sign_in(tmp_path):
+    """The browser tests don't sign in yet: tests/e2e/conftest.py keeps
+    their wiki without users and without a login on purpose (task 17 of
+    the drop-old-upgrades plan lifts it), where the API tests have
+    TEST_USER (tests/settings.py)."""
+    pytest.importorskip("playwright.sync_api")
+    (tmp_path / "test_pinned.py").write_text(PINNED)
+    repo = Path(__file__).resolve().parent.parent
+    run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:xdist",
+                          "-p", "tests.conftest", "-p", "tests.e2e.conftest", "--rootdir", str(tmp_path),
+                          str(tmp_path / "test_pinned.py")], cwd=repo, capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stdout[-3000:] + run.stderr[-2000:]

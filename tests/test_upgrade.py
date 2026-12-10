@@ -25,6 +25,14 @@ USERS = {name: (f"{name}-pw", "") for name in ("alice", "bob", "carol")}
 GROUPS = "[group ops]\nowners = bob\n\n[group qa]\nowners = alice\n"
 
 
+@pytest.fixture(autouse=True)
+def earlier_wiki(no_users, monkeypatch):
+    """Each wiki here is an earlier one, made without users (not the
+    tests' TEST_USER, which would name it at its first start) and without
+    a login on purpose; the users come after."""
+    monkeypatch.setattr(settings, "NO_LOGIN", True)
+
+
 def git(wiki, *args):
     return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
                           env=settings.GIT_ENV).stdout.strip()

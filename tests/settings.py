@@ -15,12 +15,18 @@ REPO = Path(__file__).resolve().parent.parent
 ZONE_DATA: Path = Path("/nonexistent")   # each test's wiki (conftest's wiki_dir)
 ZONE_BUILD = "test"
 PASSWORD = ""
+# The MCP token: TEST_USER's while USERS has them, else the wiki's.
 MCP_TOKEN = ""
 # Users: name → (password, MCP token or ""); the settings file gets their
-# hashes (goserver.py).
-USERS: dict[str, tuple[str, str]] = {}
+# hashes (goserver.py). By default one admin, TEST_USER, whom the client
+# signs in at its first request (GoClient); a test that sets its own USERS
+# has no TEST_USER and signs in itself. Patch in a new dict, never change
+# these in place: they are every test's defaults.
+TEST_USER = "tester"
+TEST_PASSWORD = "tester-password"
+USERS: dict[str, tuple[str, str]] = {TEST_USER: (TEST_PASSWORD, "")}
 # More of a user's settings (role, disabled): name → {key: value}.
-USER_SETTINGS: dict[str, dict[str, str]] = {}
+USER_SETTINGS: dict[str, dict[str, str]] = {TEST_USER: {"role": "admin"}}
 # Groups made of groups: group → what it includes ("dev, design"), a
 # [group …] section each, after the users.
 GROUPS: dict[str, str] = {}
@@ -33,10 +39,10 @@ QUERY_LOG = False
 GIT_REMOTE = ""
 # No Host check against the test client's (a test of the check turns it on).
 ZONE_ALLOW_REMOTE = True
-# No login on purpose (no-login = yes in the settings file), as the tests
-# reach the server like another device would (ZONE_ALLOW_REMOTE): without
-# it, and without a password or users, Zonewiki shows its first-run page.
-NO_LOGIN = True
+# No login on purpose (no-login = yes in the settings file), for a test of
+# a wiki without users or a password that sets it: without it, such a wiki
+# reached like from another device (ZONE_ALLOW_REMOTE) shows /setup.
+NO_LOGIN = False
 HOSTS: frozenset[str] = frozenset()
 NOSHARE_TAGS: frozenset[str] = frozenset({"noshare"})
 NOSHARE_FOLDERS: tuple[str, ...] = ()

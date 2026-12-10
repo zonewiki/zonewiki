@@ -97,6 +97,14 @@ class _WatchedSettings(type(settings)):
 settings.__class__ = _WatchedSettings
 
 
+@pytest.fixture(autouse=True)
+def without_users_yet(no_users, monkeypatch):
+    """The browser doesn't sign in yet: the wiki has no users and no login
+    on purpose, as before tests/settings.py's TEST_USER (task 17 of the
+    drop-old-upgrades plan lifts this). A test's own settings come after."""
+    monkeypatch.setattr(settings, "NO_LOGIN", True)
+
+
 @pytest.fixture(scope="session")
 def base_url():
     # One port for the session (session_port: never one the kernel hands out
