@@ -26,7 +26,7 @@ func (wk *Wiki) ResetByMailOn(s *Settings) bool {
 // user whose confirmed address it is, else a user name), if they may have
 // a reset link mailed (ResetMailable, links.go); nil otherwise.
 func ResetTarget(s *Settings, typed string) *User {
-	if s.Users == nil || len(typed) > 320 {
+	if len(typed) > 320 {
 		return nil
 	}
 	u := s.Users[strings.ToLower(strings.TrimSpace(typed))]

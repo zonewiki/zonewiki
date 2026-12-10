@@ -146,7 +146,7 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	switch {
 	case sv.wk.Cfg.Public != "" && s.Users == nil:
 		oplog.Logf("ZONE_PUBLIC=%s does nothing yet: a public wiki needs users, to tell its visitors from "+
-			"(zonewiki user add NAME). Until then the wiki is as its settings file says.", sv.wk.Cfg.Public)
+			"(zonewiki user add NAME). Until then the wiki shows nothing but its setup page.", sv.wk.Cfg.Public)
 	case sv.wk.Cfg.Public == wiki.PublicView:
 		oplog.Logf("this wiki is public: anyone reads its shared pages without signing in (ZONE_PUBLIC=view)")
 	case sv.wk.Cfg.Public == wiki.PublicEdit:
@@ -740,7 +740,7 @@ func (sv *Server) checks(next http.Handler) http.Handler {
 			if r, ok = sv.tokenRequest(w, r); !ok {
 				return
 			}
-		} else if sv.wk.Settings().AuthOn() && !authExempt(r) {
+		} else if !authExempt(r) {
 			user, ok, renew := sv.signedIn(sv.wk.Settings(), r)
 			if !ok {
 				// A session ended without this browser signing out (elsewhere,

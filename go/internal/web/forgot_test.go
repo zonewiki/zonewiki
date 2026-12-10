@@ -81,3 +81,13 @@ func TestMailResetMailsTheConfirmedAddress(t *testing.T) {
 		}
 	}
 }
+
+// A reset by mail names no one where the settings have no users.
+func TestResetTargetWithoutUsersIsNoOne(t *testing.T) {
+	s := &wiki.Settings{}
+	for _, typed := range []string{"bob", "bob@example.org", ""} {
+		if u := wiki.ResetTarget(s, typed); u != nil {
+			t.Errorf("%q names %q", typed, u.Name)
+		}
+	}
+}

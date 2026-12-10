@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -465,3 +466,24 @@ func TestAnUnwrittenSignOutEndsTheSessionOnThisServer(t *testing.T) {
 		t.Fatal("a sign-out not written lets the session in on the same server")
 	}
 }
+
+// A login reached on a wiki with no users and no password of its own (the
+// setup gate lets none through; only settings changed under a request
+// could) refuses whatever is typed: no session, and no answer that reads
+// as "signed in, go home".
+func TestALoginWithoutUsersOrPasswordRefuses(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	s := wk.Settings()
+	s.Users, s.PasswordHash = nil, ""
+	for _, pw := range []string{"", "anything"} {
+		r := httptest.NewRequest("POST", "/login", strings.NewReader(url.Values{"password": {pw}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.RemoteAddr = "203.0.113.9:1"
+		w := httptest.NewRecorder()
+		web(wk).login(w, r)
+		if c := setupCookie(w); c != nil || w.Code == http.StatusFound || !strings.Contains(w.Body.String(), "Incorrect password.") {
+			t.Errorf("password %q: %d to %q, cookie %v", pw, w.Code, w.Header().Get("Location"), c)
+		}
+	}
+}
+

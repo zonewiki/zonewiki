@@ -31,10 +31,6 @@ func isLocalPath(u string) bool {
 // password's stamp), which the next request finds out of date if it is.
 func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Settings()
-	if !s.AuthOn() {
-		http.Redirect(w, r, "/", http.StatusFound)
-		return
-	}
 	errorText, status := "", http.StatusOK
 	if r.Method == "POST" {
 		// Refused unchecked while the client must wait, even the right
