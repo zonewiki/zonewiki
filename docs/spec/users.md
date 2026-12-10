@@ -2178,7 +2178,7 @@ A name that isn't a user who can be assigned is a 400 (`NotAssignable`), unless 
 Every commit Zonewiki makes for a user's action names them as its author, `alice <alice@zone>` (`Land`, its `Landing`'s `User`); the committer stays Zonewiki.
 Commits run one at a time (`CommitMu` around `git add` and `git commit`), and each commits only its own paths, so one user's files never go into another's commit.
 Commits Zonewiki makes on its own (start-up, archiving the tasks, the links a move re-points elsewhere than where the page went: Who commits the links in `docs/spec/editor.md`) are Zonewiki's: the wiki's git committer is `Zonewiki <zonewiki@localhost>` (`SetCommitter`), and the history shows no name for its commits (`CommitAuthor`), nor for those of `Zone`, its name in an older wiki's history.
-A commit from before the wiki had users names no user, and shows no name.
+A commit Zonewiki made before the wiki had users names no user, and shows no name; one made by hand with git shows its git author, as any such commit does.
 
 #### A draft is committed in its author's name
 
@@ -2208,7 +2208,7 @@ their other uncommitted files there it leaves as they are.
 ### In the history
 
 A page's history shows the author after a version's label ("Edited · alice", `.hist-by`; `GitEntry.Author`, `CommitAuthor`), and the MCP `history` tool adds "(by alice)" to a version's or a change's message.
-Zonewiki's own commits, and those from before the wiki had users, show no name.
+Zonewiki's own commits, and those it made before the wiki had users, show no name; a commit made by hand with git shows its git author.
 An assistant's commit also says through which assistant (" · alice through …", naming no user " · through …"; in the tool "(by alice through …)") (Which assistant in `docs/spec/mcp.md`).
 
 ### Comments and history of tasks

@@ -16,7 +16,7 @@ These all make a commit:
 - an undo
 
 With several users, each commit is made in the name of whoever made the change, and an assistant's in the name of the person it works for.
-Commits made before your wiki had users show no person's name.
+Changes Zonewiki saved before your wiki had users show no person's name; a commit someone made by hand with git shows the name it was made with.
 
 Two things write a page without a commit: auto-save while you type, and ticking a checkbox on a page.
 Those are kept as [uncommitted changes](#uncommitted-changes) until the next commit of the page.
