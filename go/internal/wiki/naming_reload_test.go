@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 )
@@ -223,4 +224,151 @@ func TestNamingAtReloadEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 	if links, _ := wk.ReadLinks(); len(links) != 0 {
 		t.Errorf("links left: %+v", links)
 	}
+}
+
+// A hand-written first user whose naming fails after its noshare was
+// written (.zone-format a folder): the file is left as the host wrote it,
+// and a later look doesn't take it again (LastStat): no noshare written
+// and taken back at every look.
+func TestNamingAtReloadHandEditTakenBackOnce(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, 1, false)
+	if err := os.WriteFile(wk.ConfigPath(), []byte("noshare = #noshare, private/\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	if err := os.Remove(wk.FormatPath()); err != nil || os.Mkdir(wk.FormatPath(), 0o700) != nil {
+		t.Fatal("a folder where .zone-format goes")
+	}
+	text := "noshare = #noshare, private/\n[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
+	if err := os.WriteFile(wk.ConfigPath(), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var looks []os.FileInfo
+	for range 2 {
+		wk.ReloadMu.Lock()
+		wk.LastLook = time.Time{}
+		wk.ReloadMu.Unlock()
+		wk.ReloadSettings()
+		st, err := os.Stat(wk.ConfigPath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		looks = append(looks, st)
+	}
+	if b, _ := os.ReadFile(wk.ConfigPath()); string(b) != text {
+		t.Errorf("the file isn't as the host wrote it: %q", b)
+	}
+	if wk.Settings().Users != nil || wk.SettingsError() == "" {
+		t.Errorf("taken: users %v, %q", wk.Settings().Users != nil, wk.SettingsError())
+	}
+	if !os.SameFile(looks[0], looks[1]) {
+		t.Error("the second look wrote the file again")
+	}
+}
+
+// noshareTakenBack takes back only what the naming wrote: a file changed
+// since by someone else stays as they wrote it; the file as the naming
+// left it is the reload's read again.
+func TestNamingAtReloadTakesBackOnlyItsOwn(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ others, want string }{
+		"changed by someone else": {"# theirs\n", "# theirs\n"},
+		"as the naming wrote it":  {"", "noshare = #noshare\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			wk := namingWiki(t, 1, false)
+			read := "noshare = #noshare\n"
+			f := mustParse(t, read)
+			f.Read = read
+			f.Set("", "noshare", "#noshare, private/")
+			now := c.others
+			if now == "" {
+				now = f.Text()
+			}
+			if err := os.WriteFile(wk.ConfigPath(), []byte(now), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			wk.noshareTakenBack(f)
+			if b, _ := os.ReadFile(wk.ConfigPath()); string(b) != c.want {
+				t.Errorf("the file: %q, want %q", b, c.want)
+			}
+		})
+	}
+}
+
+// changeSettings' take-back of a refused change: the file as before it,
+// and nil; where the file isn't its change (as a naming whose own
+// take-back failed leaves it, or a host wrote it since), an error, as the
+// change may be in the file: never "not changed" (SettingsRefused).
+func TestNamingAtReloadSetupSaysWhenNotTakenBack(t *testing.T) {
+	t.Parallel()
+	before := "noshare = #noshare, private/\n"
+	for name, c := range map[string]struct {
+		left  func(f *settingsfile.File) string
+		fails bool
+	}{
+		"its own change": {func(f *settingsfile.File) string { return f.Text() }, false},
+		"noshare left in by a naming": {func(f *settingsfile.File) string {
+			return strings.Replace(f.Text(), "private/", "private/, spaces/~/", 1)
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			wk := namingWiki(t, 1, false)
+			f := mustParse(t, before)
+			f.Read = before
+			f.Set("alice", "role", "admin")
+			left := c.left(f)
+			if err := os.WriteFile(wk.ConfigPath(), []byte(left), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			err := wk.settingsChangeTakenBack(f, true)
+			b, _ := os.ReadFile(wk.ConfigPath())
+			switch {
+			case c.fails && (err == nil || string(b) != left):
+				t.Errorf("said %v, the file %q", err, b)
+			case !c.fails && (err != nil || string(b) != before):
+				t.Errorf("not taken back: %v, the file %q", err, b)
+			}
+		})
+	}
+}
+
+// NamingRefused, asked by zonewiki user add: a format that can't be read
+// refuses; a wiki in format 2 (its users' file lost) is let add a user
+// whatever its history; one in format 1 with a user's commit is refused.
+func TestNamingAtReloadRefusedAsUserAddAsks(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		format int
+		set    func(t *testing.T, wk *Wiki)
+		says   string
+	}{
+		"format can't be read": {1, func(t *testing.T, wk *Wiki) {
+			if err := os.Remove(wk.FormatPath()); err != nil || os.Mkdir(wk.FormatPath(), 0o700) != nil {
+				t.Fatal("a folder where .zone-format goes")
+			}
+		}, "can't be read"},
+		"format 2, a user's commit": {2, namingReloadUsersCommit, ""},
+		"format 1, a user's commit": {1, namingReloadUsersCommit, "maria made changes"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			wk := namingWiki(t, c.format, false)
+			c.set(t, wk)
+			err := wk.NamingRefused()
+			if c.says == "" && err != nil || c.says != "" && (err == nil || !strings.Contains(err.Error(), c.says)) {
+				t.Errorf("NamingRefused: %v, want %q", err, c.says)
+			}
+		})
+	}
+}
+
+// namingReloadUsersCommit: a commit by maria in wk's history.
+func namingReloadUsersCommit(t *testing.T, wk *Wiki) {
+	t.Helper()
+	writeTestPage(t, wk, "notes/q.md")
+	wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "notes", "q.md"))
 }

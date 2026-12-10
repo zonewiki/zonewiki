@@ -9,8 +9,10 @@
 package wiki
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -177,7 +179,7 @@ func noLoginBesideLogin(f *settingsfile.File, s *Settings) error {
 	}
 	if was := SettingsOf(f.Read); was.AuthOn() && !was.NoLogin {
 		return errors.New("no-login = yes means no login, and the wiki has users or a password. " +
-			"Remove them first (zonewiki user remove NAME --open, or zonewiki config unset password).")
+			"A wiki with users keeps them; a password goes with zonewiki config unset password.")
 	}
 	f.Unset("", "no-login")
 	return nil
@@ -314,16 +316,36 @@ func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func
 	if err := wk.reloadSettings(); err != nil {
 		// Refused (the first users, where the naming can't be done): the
 		// change is taken back, and its form says why.
-		if now, _ := os.ReadFile(wk.ConfigPath()); string(now) == f.Text() {
-			if existed {
-				_ = settingsfile.Write(wk.ConfigPath(), f.Read)
-			} else {
-				_ = os.Remove(wk.ConfigPath())
-			}
+		if back := wk.settingsChangeTakenBack(f, existed); back != nil {
+			return fmt.Errorf("refused (%v), %w", err, back) // not SettingsRefused: the form isn't to say "not changed"
 		}
 		return &SettingsRefused{err}
 	}
 	return nil
+}
+
+// settingsChangeTakenBack: a change changeSettings wrote (f.Text()) and
+// the reload refused, taken back: the file as it was before (f.Read, or
+// none where there was none, existed false). An error where the file
+// isn't that after (changed since, by a host or by a naming whose own
+// take-back failed, or a write that failed): the change may be in it, so
+// it isn't "not changed".
+func (wk *Wiki) settingsChangeTakenBack(f *settingsfile.File, existed bool) error {
+	now, err := os.ReadFile(wk.ConfigPath())
+	if err == nil && string(now) == f.Text() {
+		if existed {
+			err = settingsfile.Write(wk.ConfigPath(), f.Read)
+		} else {
+			err = os.Remove(wk.ConfigPath())
+		}
+		if err == nil {
+			return nil
+		}
+	} else if existed && err == nil && string(now) == f.Read || !existed && errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return fmt.Errorf("and %s couldn't be taken back as it was before the change (%v; it may hold the change): look at it",
+		people.ConfigName(), cmp.Or(err, errSettingsMoved))
 }
 
 // ReloadSettings: if the settings file changed (looked at no more often than
