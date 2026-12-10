@@ -301,10 +301,13 @@ func (cn *Content) inNoshareFolder(slug string) bool {
 // that read nothing else (its versions, a version, a diff; Deleted Pages):
 // shown, as a page they see now (HiddenPage), or only in its past (past),
 // where the history keeps it in a place of theirs but they don't see what
-// lies there now (CanSeeInHistory). A page seen only in its past is read as
-// one that isn't there: nothing of a file at its path is read for it, its
-// tags neither (in sharing mode only its folder hides it, as a deleted
-// page's: inNoshareFolder).
+// lies there now (CanSeeInHistory). No page's name gives past now: for a
+// page's name HistoryPlaceOf is PlaceOf's or narrower, and CanSeeInHistory
+// asks no more than CanSee (a task's file, whose past is read apart, is
+// never a page). A page seen only in its past is read as one that isn't
+// there: nothing of a file at its path is read for it, its tags neither
+// (in sharing mode only its folder hides it, as a deleted page's:
+// inNoshareFolder).
 func (cn *Content) SeesPast(rq *Req, slug string) (shown, past bool) {
 	if cn.CanSee(rq.User, slug) {
 		return !cn.HiddenPage(rq, slug), false
@@ -752,7 +755,7 @@ func (cn *Content) FolderChoices(rq *Req) []pagefiles.FolderChoice {
 		case p.Shared():
 			wiki = append(wiki, pagefiles.FolderChoice{Path: f})
 		case p.Folder() == "":
-			// spaces/ itself, or private/ or groups/: what is put there no one sees.
+			// spaces/ itself: what is put there no one sees.
 		default:
 			own = append(own, pagefiles.FolderChoice{Path: f})
 		}

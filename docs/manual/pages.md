@@ -16,7 +16,8 @@ Pages can live in **folders**.
 A folder needs no setting up: it exists as soon as a page is in it.
 Some folders are special when your wiki has several users:
 `spaces/~/<you>/` holds pages only you see, and `spaces/<name>/` holds a space's pages, seen by its members (see [Teams](teams.md)); everything else is the main space's, at first everyone's.
-Anything else in `spaces/`, anything in a folder `private/` or `groups/` at the top, and a page named `spaces`, `private` or `groups` there, is seen by no one.
+Anything else in `spaces/`, and a page named `spaces` at the top, is seen by no one.
+The folders `private/` and `groups/` at the top, where Zonewiki 0.7 kept private and group pages, and pages named `private` or `groups`, are the main space's like any other: everyone in it sees them.
 
 Because pages are plain files, you can also edit them in any text editor on disk.
 Zonewiki picks up the change (see [uncommitted changes](history.md#uncommitted-changes)).

@@ -130,9 +130,8 @@ type uncommittedDiffView struct {
 
 // refusePast: refusePage for the doors that read a page's past alone (its
 // versions, a version, a diff): past when only its past is the user's
-// (SeesPast: a page of theirs in private/ or groups/ from before spaces/),
-// read then as a page that isn't there, so nothing of a file at its path
-// is read. Refused: answered (404, the hidden page).
+// (SeesPast), read then as a page that isn't there, so nothing of a file
+// at its path is read. Refused: answered (404, the hidden page).
 func (sv *Server) refusePast(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) (past, refused bool) {
 	shown, past := sv.wk.SeesPast(rq, slug)
 	if !shown {

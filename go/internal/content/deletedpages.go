@@ -239,8 +239,8 @@ type DeletedPageShown struct {
 // that lists them asks this.
 func (cn *Content) DeletedPagesFor(rq *Req) []DeletedPageShown {
 	// Sharing mode: a deleted page's tags are gone with it; its folder still
-	// counts. One whose past alone is the user's (SeesPast: a page deleted
-	// in private/ or groups/, before spaces/) can't come back there.
+	// counts. One whose past alone is the user's (SeesPast; no page's name
+	// gives that now) is offered no Restore.
 	var pages []DeletedPageShown
 	for _, p := range cn.ListDeletedPages() {
 		if shown, past := cn.SeesPast(rq, p.Slug); shown && cn.readsDeleted(rq.User, p) {

@@ -122,7 +122,7 @@ type Place struct {
 type PlaceKind int
 
 const (
-	OfNoOne    PlaceKind = iota // the first, so a place's zero value: in spaces/ but in no user's folder nor a group's ("spaces/~/carol/x", "spaces/~/alice" itself, "spaces/~/x", "spaces/~alice/x", "spaces/x_y/z"), or in private/ or groups/
+	OfNoOne    PlaceKind = iota // the first, so a place's zero value: in spaces/ but in no user's folder nor a group's ("spaces/~/carol/x", "spaces/~/alice" itself, "spaces/~/x", "spaces/~alice/x", "spaces/x_y/z"), or the name spaces itself
 	OfEveryone                  // shared: outside spaces/, private/ and groups/, or a wiki without users
 	OfUser                      // in spaces/~/<user>/
 	OfSpace                     // in spaces/<name>/: a made space's, whoever its file's list takes in now (nobody, too; with no file, nobody)

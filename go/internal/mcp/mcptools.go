@@ -419,9 +419,8 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		"what it changed:\n" + strings.Join(rows, "\n"), nil
 }
 
-// pastSlug: the page raw names, where only its past is user's (SeesPast:
-// a page of theirs in private/ or groups/, from before spaces/); past
-// false for any other.
+// pastSlug: the page raw names, where only its past is user's
+// (SeesPast); past false for any other.
 func (tl *Tools) pastSlug(raw string, user asker.Asker) (slug string, past bool) {
 	slug, err := tl.pageName(raw)
 	if err != nil {

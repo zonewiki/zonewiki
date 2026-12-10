@@ -352,8 +352,8 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 				return filepath.SkipDir
 			}
 			// Only where an assistant follows a guide (othersFollow): one no
-			// one sees (private/, groups/, a folder in spaces/ of no user or
-			// space) steers no one. spaces/ itself and spaces/~ are walked
+			// one sees (a folder in spaces/ of no user or space) steers no
+			// one. spaces/ itself and spaces/~ are walked
 			// for the spaces' folders in them (HoldsFolders).
 			if p != root && !HoldsFolders(rel) && !othersFollow(ac.PlaceOf(rel+"/x")) {
 				return filepath.SkipDir

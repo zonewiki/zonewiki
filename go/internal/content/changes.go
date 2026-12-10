@@ -298,9 +298,8 @@ func (r *renames) of(sha string) map[string]string {
 // those since it came into its space (a page's history doesn't cross
 // spaces), each saying what commitSaid says to user (in Zonewiki's words
 // where they don't see all of its commit: a move's entry "Moved in from
-// another space", or out of this space at the old name); those from when
-// it was in private/ or groups/, before spaces/, to who is in the place
-// it became. An error where git couldn't give the log (GitLog).
+// another space", or out of this space at the old name). An error where
+// git couldn't give the log (GitLog).
 func (cn *Content) PageLog(user access.Asker, path string) ([]history.GitEntry, error) {
 	return cn.PageLogSeen(cn.PastSeer(user), path)
 }
