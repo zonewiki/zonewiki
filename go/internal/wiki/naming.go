@@ -20,10 +20,12 @@ import (
 // nameWiki: the wiki's first users taken on: a wiki whose private/ or
 // groups/ hold a folder is refused (OldFoldersError), nothing written;
 // then the main space's first list (an empty file a cut-off write left
-// written again), the Inbox's shared tasks in general (FileInGeneral), and
-// last format 2 in a commit of its own. A step that fails is the error,
+// written again), the Inbox's shared tasks in general (FileInGeneral),
+// noshare's folders in private/ and groups/ said in spaces/ too
+// (noshareToSpaces, as a naming at /setup: noshareInFile), and last
+// format 2 in a commit of its own. A step that fails is the error,
 // and the next naming begins again; each is done once (the main space's
-// file and the filed tasks are left as they are). The caller puts the
+// file, the filed tasks and noshare are left as they are). The caller puts the
 // spaces' files in effect after. With the users in the settings in effect
 // (FileInGeneral files nothing without).
 func (wk *Wiki) nameWiki() error {
@@ -37,6 +39,9 @@ func (wk *Wiki) nameWiki() error {
 	if err := wk.FileInGeneral(); err != nil {
 		return fmt.Errorf("the shared tasks without a list can't be given the list general, as the wiki's naming does (%v): "+
 			"mend that and start again", err)
+	}
+	if err := wk.noshareToSpaces(); err != nil {
+		return err
 	}
 	return wk.NoteFormat(store.SpacesFormat)
 }

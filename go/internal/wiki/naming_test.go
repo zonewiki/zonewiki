@@ -4,11 +4,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -281,5 +283,37 @@ func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 	}
 	if links, _ := wk.ReadLinks(); len(links) != 0 {
 		t.Errorf("links left: %+v", links)
+	}
+}
+
+// A start that names the wiki says noshare's folders in private/ and
+// groups/ in spaces/ too (noshareToSpaces), as a naming at /setup does
+// (noshareInFile): else sharing mode showed the users' new folders that
+// noshare hid. Before format 2, so a naming cut off does it again.
+func TestNamingAtStartSaysNoshareInSpaces(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, 1, true)
+	path := wk.ConfigPath()
+	text := "noshare = #noshare, private/\n" + fileText(t, path)
+	if err := settingsfile.Write(path, text); err != nil {
+		t.Fatal(err)
+	}
+	f, err := people.ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wk.StartSettings(s)
+	if _, err := namingStart(wk); err != nil {
+		t.Fatal(err)
+	}
+	if got := wk.Settings().NoshareFolder; !slices.Contains(got, "spaces/") || !slices.Contains(got, "private/") {
+		t.Errorf("noshare in effect: %v", got)
+	}
+	if text := fileText(t, path); !strings.Contains(text, "noshare = #noshare, private/, spaces/") {
+		t.Errorf("the settings file: %q", text)
 	}
 }
