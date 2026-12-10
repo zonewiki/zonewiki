@@ -449,7 +449,7 @@ A card there doesn't repeat who has it (a former assignee's name still shows, st
 The **Inbox** is always there, first; a list without tasks in the view has no section (**m** moves a task to any list).
 A drop moves the task (`moveTasks`, the function Move to list… uses, with its undo).
 A private task dropped on a shared list asks first, as any move to another space (the server's question in "Move it to another space?", `#task-share-modal`: Moving a task or a list to another space), and is then assigned to you, as the move dialog does it;
-a shared task is never taken by a private list or, with users, the Inbox ("A shared task stays shared": the section doesn't light up, `refusesDrop`);
+a shared task is never taken by a private list or the Inbox ("A shared task stays shared": the section doesn't light up, `refusesDrop`);
 a task leaving a group's list for one more people see asks the same (Moving a task or a list to another space).
 A card there has no list chip.
 A task's section is the list its `list` names, known to the page or not: the page reads the lists you see once (`data-lists`) and the tasks again every minute (`zone:tasks-changed`), so a list renamed, made or moved where you see it since then is a section of its own after the others, named as the task names it, with its space as any list (`listLabel`, A list's address), with no lock, taking no drop (the page doesn't know who sees it), and a card dragged out of it goes back into it with Undo; only a task in no list is in the Inbox, and a reload shows the list as any other.
@@ -667,7 +667,7 @@ with its description,
 dates,
 recurrence,
 comments and history: `{"zone_tasks": 1, "list": "shop", "tag": "", "exported_at": "…", "tasks": […]}`; each task says the list it is in (`list`).
-With users it holds the shared tasks and your own private ones, marked `"private": true`: what you see, read as any view reads them (`Store.ReadAllStrict`, which holds up no task write while it reads; a file that can't be read is a 503, never an export without its tasks).
+It holds the shared tasks and your own private ones, marked `"private": true`: what you see, read as any view reads them (`Store.ReadAllStrict`, which holds up no task write while it reads; a file that can't be read is a 503, never an export without its tasks).
 
 ### Import tasks
 
@@ -685,7 +685,7 @@ Closed tasks arrive closed.
 #### Where imported tasks go
 
 They go into the list the menu was opened in, whatever list they were exported from, so a `shop` export imported into `groceries` shows up there, and they get the tags a new task there would (`new`, or the single tags the view shows); their own tags stay.
-On All tasks (and a tag's embed) each goes where its own list says: the list its address names here, when there is one as private as the task was (a plain name of an older export with `space` is that space's); else a private task into your Inbox, and a shared one, with users, into the list `general` of its space (The list general; without users into the Inbox).
+On All tasks (and a tag's embed) each goes where its own list says: the list its address names here, when there is one as private as the task was (a plain name of an older export with `space` is that space's); else a private task into your Inbox, and a shared one into the list `general` of its space (The list general).
 `private/<space>/<list>` names a list of your own private space of that name, whoever exported it: another user's file goes into your space's list, or where you have no such space or list, or it is removed, into your Inbox; an import makes no space and writes into no removed one.
 Where you don't write in that space, or it is none, the import is refused, as for a list you can't write.
 Imported on the Inbox's view, every task goes into the Inbox: yours alone, without an assignee (an importer with no Inbox of their own is refused: 400).
@@ -1590,7 +1590,6 @@ Five sentences say all of it:
 4. **My tasks** is what is yours: the tasks in your own lists, and the shared tasks assigned to you.
 5. A pin is a shortcut: a pill in your list switcher.
 
-
 A list has a name, an entry in the list switcher with its counts (below), settings of its own (the tab it opens on, a WIP limit, tab names, whether new tasks are keep tasks …), and a place: a private list and the tasks in it are yours alone, a group's its members', a shared one everyone's.
 You make one with **New list…** on the Tasks page (or in the dialog that moves tasks to a list, or in a task's List field), put a task in it with the **List** field of its dialog (or **Move to list…**), and show it on any page with `[[tasks: list=<name>]]`.
 A page shows a list; it doesn't make one: editing the embed away, or deleting the page, changes nothing of the list, and a list is deleted only by **Delete…**, which asks where its tasks go.
@@ -1684,7 +1683,7 @@ With users a shared list is everyone's or a group's, as a page is (Group pages i
 Its members see the list and its tasks, and change them.
 To anyone else it is no list, as another user's private list is: no pill, no entry under More, no task of it in All tasks, My tasks, a tag's view, the counts, search, Linked tasks, a `[[task:…]]` chip, an export, the history, or an assistant's answers; its address (`/tasks?list=<name>`) and an embed of it say what they say of a name no list has, and a write that names it or one of its tasks finds nothing.
 An admin is no member by being admin, as an admin sees no private page; they can put themselves on the space's member list or in a group it names, which its members see under Manage… (Making and managing a space in `docs/spec/users.md`).
-Without users nothing is anyone's: a group's folder is an ordinary folder then, and its lists are read by no one but who has users again.
+A wiki not named yet has no group: a group's folder is no one's then, and nobody reads its lists (`SeesTasksAt`).
 
 #### Making a group's list
 
@@ -1798,7 +1797,6 @@ A private list is its user's.
 | Reorder the pins | whoever may write tasks | dragging the pills | `POST /tasks/pin-order` | — |
 | Change its tasks | whoever sees it and may write tasks (`CanWriteList`) | the task app | `/api/tasks…` | `create_task`, `update_task` |
 
-Without users "its owners and its space's owners" is whoever may write.
 A viewer does none of these.
 
 #### The Tasks page's ⋯ menu
@@ -2425,6 +2423,8 @@ Changing an open task doesn't read or encode the closed files.
 
 **A file is parsed once** (`readFile` in `go/internal/taskfiles`): every page view reads the open tasks (the Tasks links' count) and a write reads every file it needs, so a file's tasks are kept as parsed and handed out as copies (`Task.Clone`: a reader may change its own) until the file is another one (its time, size or inode: Zonewiki's own writes, which also forget it, `WriteText`; a hand edit).
 Write paths use a strict reader that fails with `taskfiles.ErrCorrupt` (503) on an unreadable file instead of treating it as empty and wiping every task.
+A place's `lists/` folder that can't be listed (`listedDirs`) is the same 503, and the MCP tools' "try again", for every write that reads all of that place's tasks (`readOwnerStrict`): a list's deletion, its move or share to another space, an undo of a delete, an import, the first write after a month's end, whether a space or user still holds tasks, and a start's filing (which leaves no mark); a task put into one of its lists is refused too (its file can't be read); a task already in one isn't seen, so it can't be changed until the folder can be listed.
+A write of a task outside that folder (the Inbox's file, another place's) goes on, and the views show the tasks of the files they can read, its lists' not among them; the log names the folder.
 
 **An archive nobody read for ten minutes is no longer kept parsed** (`archiveKept`, `forgetOldArchives`); the open tasks and this month's closed ones stay.
 The Closed link's number is counted by looking at what is parsed, without a copy of the year's tasks (`CountClosedInYear`, `lookAt`), and so are the closed tasks with news for a page's user (`RecentClosed`).
@@ -2437,12 +2437,12 @@ A look at each file (`Stamp`), not a read.
 
 A start reads every task file when it has to (`SetUpTasks`, `TasksChecked` in `go/internal/content/tasksetup.go`): filing closed tasks by month and tasks by list, writing a hand-edited file in Zonewiki's format and giving a shared task its list all read and encode every task of the wiki's years, and a hosted wiki starts whenever someone comes back to it.
 So a start leaves a mark in Zonewiki's folder (`.zone/tasks-checked`: the layout, `users=true` (that a shared task is always in a list; a mark from before the wiki had users says false, and doesn't match), and the commit the task files were last Zonewiki's at, which follows Zonewiki's own commits of them: `NoteTaskCommit`), and the next start does none of that while git says that nothing else wrote a task file since: none differs from what is committed, and no commit after the mark's touches one.
-A file edited by hand, a commit by hand or pulled from elsewhere, users turned on or off, no git or no mark: it reads them all.
+A file edited by hand, a commit by hand or pulled from elsewhere, a mark from before the wiki had users, no git or no mark: it reads them all.
 What a month's end leaves to file is seen without that (`Unfiled`: the files' names and a look at this month's closed files) and done.
 
 #### Private tasks' files
 
-With users, a user's private tasks (Private tasks in `docs/spec/users.md`) are kept apart from the shared ones, and nothing reads them for anyone else.
+A user's private tasks (Private tasks in `docs/spec/users.md`) are kept apart from the shared ones, and nothing reads them for anyone else.
 
 Shared tasks are in `_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in its folder `lists/<name>/`: The task files, above); a user's private ones are in the same files and folders in `spaces/~/<user>/_tasks/` (`TaskFiles.Dir(owner)`), created on their first private task, beside their lists' registry (`lists.json`: their private lists and their pins).
 A task's file says whose it is: the task's `Owner` (`taskmodel.Owner`, The code, above) is not written into it, it is set from the folder a task was read from (`eachOwner`), and the API shows it as `"private": true|false` (only with users: without them the API's JSON has no such key).

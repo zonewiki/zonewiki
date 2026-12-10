@@ -16,8 +16,9 @@ import (
 )
 
 // My tasks on a wiki: what is the user's: their own tasks (the Inbox, their
-// private lists) and the shared ones assigned to them. A list left out (home=off) is out of it; pins change nothing. Its
-// counts are the Tasks links'.
+// private lists) and the shared ones assigned to them. A list left out
+// (home=off) is out of it; pins change nothing. Its counts are the Tasks
+// links'.
 func TestMyTasks(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "vera")

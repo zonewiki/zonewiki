@@ -422,6 +422,13 @@ func TestPlaceSnapshot(t *testing.T) {
 		{"long-gone", false, tasksyntax.GeneralListName, "", true}, // a shared one's too
 		{"", false, tasksyntax.GeneralListName, "", true},          // a shared task is always in a list
 	})
+	// A nameless asker has no Inbox: a private task of theirs is a shared
+	// one, in a list as every shared task is.
+	check("", []place{
+		{"gifts", true, tasksyntax.GeneralListName, "", true},
+		{"", true, tasksyntax.GeneralListName, "", true},
+		{"long-gone", false, tasksyntax.GeneralListName, "", true},
+	})
 	// No list is made for a user's private tasks any more.
 	if _, ok := wk.TaskLists(access.AsUser("alice"))["private"]; ok {
 		t.Error("a list private was made")

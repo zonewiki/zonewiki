@@ -338,10 +338,18 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 		}
 	}
 	sharedUploads("not named yet", wiki.Asker{})
+	// A nameless asker sees no task files: no upload place for a task,
+	// named or not yet (SeesTaskFiles, ClaimUnsaved).
+	if p, ok := wk.TaskUploadPlace(wiki.Asker{}, "t1"); ok {
+		t.Errorf("not named yet, a nameless asker uploads for a task: %+v", p)
+	}
 
 	// With users.
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob", "dana", "vera")
 	wk.Settings().Users["dana"].Role, wk.Settings().Users["vera"].Role = people.RoleAdmin, people.RoleViewer
+	if p, ok := wk.TaskUploadPlace(wiki.Asker{}, "t1"); ok {
+		t.Errorf("a nameless asker uploads for a task: %+v", p)
+	}
 	for how, p := range unnamed() {
 		noOnes(how, p)
 	}
