@@ -197,3 +197,35 @@ func taskFilesOf(t *testing.T, wk *Wiki, owners []access.Owner) []taskfiles.File
 	}
 	return files
 }
+
+// A month's filing where a list's own folder can't be listed: the archive
+// it can't see is never rewritten without its tasks (refused, retry).
+func TestFilingKeepsTheArchiveOfAnUnlistedList(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root lists any folder")
+	}
+	wk := testWiki(t, map[string]string{"notes/a": "# A\n"})
+	withUsers(t, wk, "alice")
+	mustList(t, wk, "alice", "work", false)
+	newTestTask(t, wk, "alice", "Report", false, "list", "work")
+	archive := wk.TaskFiles.PathIn("", "work", "closed-2025-01.json")
+	closed := wk.TaskFiles.PathIn("", "work", "closed.json")
+	a := &access.Task{ID: "a1", Title: "Archived one", List: "work", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"}
+	b := &access.Task{ID: "b1", Title: "Unfiled one", List: "work", CreatedAt: "2025-01-02T10:00:00", ClosedAt: "2025-01-15T10:00:00"}
+	if err := taskfiles.Write(archive, []*access.Task{a}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := taskfiles.Write(closed, []*access.Task{b}, false); err != nil {
+		t.Fatal(err)
+	}
+	work := filepath.Dir(archive)
+	if err := os.Chmod(work, 0o311); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(work, 0o755) })
+	err := wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "rewritten", "archived")
+	_ = os.Chmod(work, 0o755)
+	if got := fileText(t, archive); err == nil || !strings.Contains(got, "Archived one") {
+		t.Errorf("filing: %v; the archive: %s", err, got)
+	}
+}
