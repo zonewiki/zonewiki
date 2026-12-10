@@ -278,7 +278,7 @@ A wiki that lost its users doesn't start open (`Store.StartKind`, `go/internal/s
 Zonewiki refuses to start,
 naming one of them,
 and says to restore the file from a backup,
-add the users again,
+add the users again with Zonewiki 0.8 and start it once with 0.8, which takes them on (this release's `zonewiki user add` refuses a wiki in format 0 or 1 that had users, as its naming does),
 or set `no-login = yes` (`zonewiki config set no-login yes`) to run without a login on purpose.
 It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys: only `no-login = yes` says no login on purpose.
 Settings with a login (users or a password) ask no git.

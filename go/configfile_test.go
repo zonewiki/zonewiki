@@ -174,7 +174,7 @@ func TestNoLoginNeverStaysBesideALogin(t *testing.T) {
 		t.Errorf("user add on a file with no-login = yes: %d %q, no-login kept %v", code, errs, noLogin())
 	}
 	if code, errs := cmd(configMain, "", "set", "no-login", "yes"); code != 1 || noLogin() ||
-		!strings.Contains(errs, "user remove") {
+		!strings.Contains(errs, "config unset password") || strings.Contains(errs, "user remove") {
 		t.Errorf("no-login set beside a user: %d %q", code, errs)
 	}
 	wikitest.Rewrite(t, wk.ConfigPath(), "no-login = yes\n") // by hand: the last user never goes by a command

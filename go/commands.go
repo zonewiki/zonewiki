@@ -359,6 +359,9 @@ func (c *userCommand) sayGivenWay(replaced []string) {
 		fmt.Fprintf(c.stdout, "%s wiki's read-only MCP token no longer works: each user has their own "+
 			"(zonewiki user token %s --read).\n", the, c.name)
 	}
+	if len(replaced) > 0 {
+		fmt.Fprintf(c.stdout, "Where Zonewiki runs, zonewiki health says whether it took the user (until it does, they still work).\n")
+	}
 }
 
 func (c *userCommand) newToken(wk *wiki.Wiki) int {
@@ -626,7 +629,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 		return c.fail("%s is the last user, and a wiki with users keeps one (its %s/ is theirs): "+
 			"add another first (zonewiki user add NAME), then remove %s.", c.name, place.SpacesFolder(), c.name)
 	case !last && (c.passwordFlag || c.openFlag):
-		return c.fail("--password and --open are for the last user; there are others.")
+		return c.fail("user remove no longer takes --password or --open: a wiki with users keeps one. Remove %s without them.", c.name)
 	}
 	wiki.DropOwner(c.f, c.name)
 	c.f.RemoveUser(c.name)

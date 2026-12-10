@@ -279,7 +279,7 @@ With a name, the wiki's MCP token gives way, and the form says so when the wiki 
 There `/setup` answers as in a wiki with a login (302, nothing set), and the menu's entry leads to the manual's section on setting a login on the host.
 `maySetLogin` in `go/internal/web/setup.go` is the one place that says where the form answers.
 
-**No login on purpose**: `no-login = yes` in the settings file (`zonewiki config set no-login yes`; `zonewiki user remove NAME --open` writes it).
+**No login on purpose**: `no-login = yes` in the settings file (`zonewiki config set no-login yes`).
 At start the log says when Zonewiki waits for a login.
 
 Tests: `tests/test_setup.py` (a login on purpose: `TestALoginOnPurpose`), `test_a_wiki_without_a_login_asks_for_one_first` and `test_a_login_is_set_from_the_menu_on_localhost` in `tests/e2e/test_security.py`.

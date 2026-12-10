@@ -91,7 +91,8 @@ func (st *Store) lostUsers() error {
 		return fmt.Errorf("this wiki had users (%s made changes in its history), but its settings file %s, "+
 			"which holds them, sets no users and no password: it isn't there or holds none (Zonewiki doesn't keep it in git, "+
 			"so a clone of the git remote has none). "+
-			"Restore %s from a backup, or add the users again (zonewiki user add NAME). "+
+			"Restore %s from a backup, or add the users again with Zonewiki 0.8 (zonewiki user add NAME) and start it once with 0.8, "+
+			"which takes them on, then this release. "+
 			"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
 			user, people.ConfigName(), people.ConfigName(), people.ConfigName())
 	}
