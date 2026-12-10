@@ -822,8 +822,11 @@ func TestSetupWhenTheUserIsntInEffect(t *testing.T) {
 		t.Fatalf("carol's naming wasn't refused: %v", err)
 	}
 	stale := wk.SettingsError()
-	if w := setupSend(t, sv, nil, nil); !strings.Contains(w.Body.String(), "private/") || strings.Contains(w.Body.String(), `name="password"`) {
-		t.Errorf("GET /setup with a settings error: %d, the form is shown", w.Code)
+	var got *httptest.ResponseRecorder
+	logged := serverStateStderr(t, func() { got = setupSend(t, sv, nil, nil) })
+	if body := got.Body.String(); strings.Contains(body, "private/") || !strings.Contains(body, "log") ||
+		strings.Contains(body, `name="password"`) || !strings.Contains(logged, "private/") {
+		t.Errorf("GET /setup with a settings error: %d %s, the log: %s", got.Code, body, logged)
 	}
 	if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, "private")); err != nil {
 		t.Fatal(err)
@@ -843,8 +846,48 @@ func TestSetupWhenTheUserIsntInEffect(t *testing.T) {
 	if said := setupNotInEffect(stale, stale); said == stale || !strings.Contains(said, "send the form again") {
 		t.Errorf("a settings error from before the change is said: %q", said)
 	}
-	if said := setupNotInEffect(stale, "this change's error"); said != "this change's error" {
-		t.Errorf("this change's settings error isn't said: %q", said)
+	logged = serverStateStderr(t, func() {
+		if said := setupNotInEffect(stale, "this change's error"); strings.Contains(said, "this change's error") ||
+			strings.Contains(said, "send the form again") {
+			t.Errorf("this change's settings error isn't pointed to, or is shown: %q", said)
+		}
+	})
+	if !strings.Contains(logged, "this change's error") {
+		t.Errorf("this change's settings error isn't logged: %q", logged)
+	}
+}
+
+// Before the naming, /setup says no error's detail to whoever reaches it
+// (a user's name in the settings, a server path in git's): a plain
+// sentence, the detail in the log, as /api/health does.
+func TestSetupSaysNoErrorsDetail(t *testing.T) {
+	wk, path := wikitest.ConfigWiki(t, "")
+	sv := web(wk)
+	setupAppend(t, path, "[user secret-name]\nrole = nonsense\n")
+	wk.ReloadSettings()
+	var w *httptest.ResponseRecorder
+	logged := serverStateStderr(t, func() { w = setupSend(t, sv, nil, nil) })
+	if strings.Contains(w.Body.String(), "secret-name") || w.Code != http.StatusBadRequest || !strings.Contains(logged, "secret-name") {
+		t.Errorf("GET /setup with a settings error: %d %s, the log: %s", w.Code, w.Body, logged)
+	}
+	wk, _ = wikitest.ConfigWiki(t, "")
+	wk.Cfg.GitEnabled = true
+	sv = web(wk)
+	git := filepath.Join(wk.Cfg.Data, ".git")
+	if err := os.RemoveAll(git); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(git, 0o700); err != nil { // a history git can't read
+		t.Fatal(err)
+	}
+	for _, form := range []url.Values{nil, setupAlice} {
+		logged := serverStateStderr(t, func() { w = setupSend(t, sv, form, nil) })
+		if strings.Contains(w.Body.String(), wk.Cfg.Data) || w.Code != http.StatusBadRequest || !strings.Contains(logged, wk.Cfg.Data) {
+			t.Errorf("/setup (form %v) with git's error: %d %s, the log: %s", form != nil, w.Code, w.Body, logged)
+		}
+	}
+	if wk.LatestSettings().Users != nil {
+		t.Error("the wiki was named")
 	}
 }
 

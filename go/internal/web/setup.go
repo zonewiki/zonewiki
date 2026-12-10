@@ -82,7 +82,7 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 		v.Username = name
 		if v.Error = setupFormError(r, name, password); v.Error == "" {
 			if err := sv.wk.NamingRefused(); err != nil {
-				v.Error = err.Error()
+				v.Error = setupRefusalSaid(err.Error())
 			} else if sv.setLogin(w, r, v, name, password) {
 				return
 			}
@@ -101,12 +101,26 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 // can: what every naming asks (NamingRefused), or a change of the
 // settings file not taken (its error), such as a naming a reload refused,
 // which left the file naming users while none are in effect; the form
-// would only meet it again.
+// would only meet it again. Said as setupRefusalSaid and
+// settingsErrorSaid do, the detail in the log.
 func (sv *Server) setupRefused() string {
 	if err := sv.wk.NamingRefused(); err != nil {
-		return err.Error()
+		return setupRefusalSaid(err.Error())
 	}
-	return sv.wk.SettingsError()
+	if msg := sv.wk.SettingsError(); msg != "" {
+		oplog.Logf("the wiki can't be named in the browser (/setup): %s", msg)
+		return settingsErrorSaid()
+	}
+	return ""
+}
+
+// setupRefusalSaid: what /setup says of a refusal of the naming (the
+// detail, logged): a fixed sentence, for whoever reaches the page before
+// the naming, signed in or not, may not read what the refusal names (a
+// user's name, a folder, a server path in git's error).
+func setupRefusalSaid(detail string) string {
+	oplog.Logf("the wiki can't be named in the browser (/setup): %s", detail)
+	return "This wiki can't be named in the browser now: the server's log says why (./run.sh logs)."
 }
 
 // setupFormError: what is wrong with the name and password the setup form
@@ -159,7 +173,7 @@ func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView,
 		v.Error = "This wiki has a password: sign in with it first (Sign in, then come back here)."
 		return false
 	case errors.As(err, &refused):
-		v.Error = refused.Error() // taken back (a wiki that can't be named: nameAtReload): the form says why
+		v.Error = setupRefusalSaid(refused.Error()) // taken back (a wiki that can't be named: nameAtReload)
 		return false
 	case err != nil:
 		oplog.Logf("the wiki couldn't be named in the browser (/setup): %v", err)
@@ -234,12 +248,14 @@ func setupErrorSaid(err error) string {
 }
 
 // setupNotInEffect: what the form says when the naming was written but
-// its user isn't in effect: the settings error now where this change
-// recorded it (it differs from before, the one read before the change),
-// else to send the form again; never one from before this request.
+// its user isn't in effect: that the settings file has an error where
+// this change recorded one (it differs from before, the one read before
+// the change), the error itself in the log (settingsErrorSaid), else to
+// send the form again; never one from before this request.
 func setupNotInEffect(before, now string) string {
 	if now != "" && now != before {
-		return now
+		oplog.Logf("the wiki couldn't be named in the browser (/setup): %s", now)
+		return settingsErrorSaid()
 	}
 	return "The settings changed meanwhile, and you aren't in effect: send the form again."
 }

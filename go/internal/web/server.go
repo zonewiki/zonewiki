@@ -663,13 +663,19 @@ func (sv *Server) apiHealth(w http.ResponseWriter, r *http.Request) {
 	if msg := sv.wk.SettingsError(); msg != "" {
 		s := sv.wk.Settings()
 		if _, ok, _ := sv.signedIn(s, r); s.Users == nil || !ok {
-			msg = people.ConfigName() + " has an error, or a change Zonewiki doesn't take while it runs: see Zonewiki's log " +
-				"(./run.sh logs), or run zonewiki config check"
+			msg = settingsErrorSaid()
 		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": msg})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// settingsErrorSaid: what is said of a settings error to whoever may not
+// read it (it may name users): where to find it.
+func settingsErrorSaid() string {
+	return people.ConfigName() + " has an error, or a change Zonewiki doesn't take while it runs: see Zonewiki's log " +
+		"(./run.sh logs), or run zonewiki config check"
 }
 
 // checks runs the request checks before every route (Host, Origin, the
