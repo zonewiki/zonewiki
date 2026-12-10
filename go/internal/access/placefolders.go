@@ -43,7 +43,8 @@ func (ac *Access) FolderHasHistory(folders ...string) bool {
 // FolderLies: one of the folders (as place.go gives them: SpaceFolder,
 // UserFolder) lies on disk in the wiki, in any case (EqualFold, wider
 // than git's ASCII: on disk more names are taken, never fewer), whatever
-// is in it: for whether a name is taken.
+// is in it: for whether a name is taken. A folder that can't be listed
+// holds it (liesFolded).
 func (ac *Access) FolderLies(folders ...string) bool {
 	for _, f := range folders {
 		if liesFolded(ac.Cfg.Data, strings.Split(f, "/")) {
@@ -54,9 +55,14 @@ func (ac *Access) FolderLies(folders ...string) bool {
 }
 
 // liesFolded: the path of names lies in dir, each name in any case
-// (EqualFold), each but the last a folder, the last anything.
+// (EqualFold), each but the last a folder, the last anything. A folder on
+// the way that can't be listed is no proof of nothing there: it holds
+// the name; only one that isn't there holds nothing.
 func liesFolded(dir string, names []string) bool {
-	entries, _ := os.ReadDir(dir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist)
+	}
 	for _, e := range entries {
 		if !strings.EqualFold(e.Name(), names[0]) {
 			continue
