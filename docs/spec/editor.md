@@ -592,7 +592,7 @@ it settles at the first pause in typing.
 
 ### A clash
 
-The banner for a clash says "bob changed the same lines while you were editing." (or "This page was changed …" without users);
+The banner for a clash says "bob changed the same lines while you were editing." (or "This page was changed …" when Zonewiki doesn't know who, and for a visitor);
 after Done's conflict the editor asks once with an auto-save for the details (`conflictInfo`).
 It offers three buttons.
 
