@@ -2,6 +2,7 @@ package access
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -99,7 +100,7 @@ func TestARefreshTokenUsedTwiceEndsItsConnection(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
 	yes := func(string) bool { return true }
-	for _, user := range []string{"alice", ""} {
+	for _, user := range []string{"alice", "carol"} {
 		tok, _ := grantsCoverMake(t, ac, user, "C", Less{})
 		_, _ = grantsCoverMake(t, ac, "bob", "B", Less{})
 		next, _, err := ac.RefreshGrant(tok.Refresh, people.HashToken("C-id"), yes)
@@ -378,5 +379,31 @@ func TestAClientsNameIsShownShortAndNeverAsAToken(t *testing.T) {
 	}
 	if got := history.ClientName("My\nClient"); got != "My Client" {
 		t.Errorf("two lines: %q", got)
+	}
+}
+
+// A connection always names a user: NewGrant refuses one of "" (whatever
+// may says), and one on disk from before (made while the wiki had no
+// users) is ended by every sweep of the gone users' connections, while a
+// user's stays.
+func TestAConnectionOfNoUserIsNeitherMadeNorKept(t *testing.T) {
+	ac, _ := configAccess(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
+	if tok, _, err := ac.NewGrant("", "N", people.HashToken("N-id"), "client.example", Less{}, func(string) bool { return true }); !errors.Is(err, ErrNoGrant) || ac.GrantOf(tok.Access) != nil {
+		t.Errorf("a new connection of \"\": %v", err)
+	}
+	later := ac.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	var all []string
+	for _, user := range []string{"", "alice"} {
+		all = append(all, fmt.Sprintf(`{"id": "of-%s", "user": %q, "client": "C%s", "access": %q, "access_expires": %q, "refresh": %q, "refresh_expires": %q}`,
+			user, user, user, people.HashToken("token-"+user), later, people.HashToken("refresh-"+user), later))
+	}
+	if err := os.WriteFile(ac.GrantsPath(), []byte("["+strings.Join(all, ",\n")+"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ac.EndGoneUsersGrants(nil, ac.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	if got := grantsCoverClients(t, ac); got != "Calice" {
+		t.Errorf("connections left: %q", got)
 	}
 }

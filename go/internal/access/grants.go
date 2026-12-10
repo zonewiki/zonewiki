@@ -37,7 +37,7 @@ const (
 // Grant: a connection as .zone/grants keeps it.
 type Grant struct {
 	ID             string    `json:"id"`
-	User           string    `json:"user"`        // whose it is; "": the wiki's (no users)
+	User           string    `json:"user"`        // whose it is; "" (made once without users): ended
 	Client         string    `json:"client"`      // the client's name, as it gave it
 	ClientHash     string    `json:"client_hash"` // HashToken of its client id: only it refreshes
 	Redirect       string    `json:"redirect"`    // the host its answer went to
@@ -351,13 +351,14 @@ func (g *Grant) renew(ac *Access) GrantTokens {
 // has), its first tokens, and its id. may: the user may still have one,
 // asked under the connections' lock (else ErrNoGrant), so a removal that
 // ends the user's connections after it (RevokeGrantsOf) ends this one too.
+// A connection always names a user: one of "" is refused (ErrNoGrant).
 func (ac *Access) NewGrant(user, client, clientHash, redirect string, l Less, may func(user string) bool) (GrantTokens, string, error) {
 	g := Grant{ID: store.NewToken()[:16], User: user, Client: client, ClientHash: clientHash, Redirect: redirect, Less: l,
 		Made: ac.Now().UTC().Truncate(time.Second)}
 	t := g.renew(ac)
 	g.PrevRefresh = ""
 	return t, g.ID, ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
-		if !may(user) {
+		if user == "" || !may(user) {
 			return nil, ErrNoGrant
 		}
 		return append(grants, g), nil
@@ -492,7 +493,7 @@ func (ac *Access) RevokeGrantsOf(user string) int {
 // EndGoneUsersGrants ends the connections of who is no user in s, at start
 // and with every change of the settings (settingsTaken), however they went:
 // else one came alive again for a user later made under that name. A
-// connection made without users (user "") stays: refused while there are.
+// connection of "" (made while the wiki had no users) is ended too.
 // With a change, a user new in s against old (made, or back) counts as
 // gone too: one ended while the file couldn't be read lives on, and the
 // name's return let it in again; a user new in s has none yet (NewGrant
@@ -500,7 +501,7 @@ func (ac *Access) RevokeGrantsOf(user string) int {
 // A failure is logged, and returned.
 func (ac *Access) EndGoneUsersGrants(old, s *people.Settings) error {
 	gone := func(g Grant) bool {
-		return g.User != "" && (s.Users[g.User] == nil || old != nil && old.Users[g.User] == nil)
+		return g.User == "" || s.Users[g.User] == nil || old != nil && old.Users[g.User] == nil
 	}
 	// Looked at under the connections' lock: one being written (NewGrant,
 	// allowed under the set before) is seen here, else it lived on.

@@ -520,11 +520,18 @@ func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
 func TestGateRefusesOAuthBeforeNaming(t *testing.T) {
 	wk, sv, h, cookie := gateWikiPassword(t)
 	clientID := oauthClient{Name: "C", Redirects: []string{"https://client.example/cb"}}.id(sv)
-	tokens, _, err := wk.NewGrant("", "C", people.HashToken(clientID), "client.example", wiki.Less{}, func(string) bool { return true })
-	if err != nil {
+	// On disk from before (NewGrant makes none of "").
+	later := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	grant := fmt.Sprintf(`[{"id": "g", "user": "", "client": "C", "client_hash": %q, "redirect": "client.example",
+  "access": %q, "access_expires": %q, "refresh": %q, "refresh_expires": %q}]`+"\n",
+		people.HashToken(clientID), people.HashToken("access-1"), later, people.HashToken("refresh-1"), later)
+	if err := os.MkdirAll(wk.StatePath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tokens.Refresh}, "client_id": {clientID}}
+	if err := os.WriteFile(wk.GrantsPath(), []byte(grant), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"refresh-1"}, "client_id": {clientID}}
 	if w := gatesDo(t, h, "POST", "localhost:5080", "/oauth/token", nil, form); !gateHeld(w) {
 		t.Errorf("/oauth/token with a grant of \"\": %d %.200s", w.Code, w.Body)
 	}
