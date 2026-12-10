@@ -49,7 +49,7 @@ func (cn *Content) SetUpTasks() {
 			oplog.Logf("The pins of a space's #%s couldn't be named with its space (the next start tries again): %v", tasksyntax.GeneralListName, err)
 		}
 	}
-	if !checked && ok {
+	if !checked && ok && cn.Settings().Users != nil {
 		if err := cn.FileInGeneral(); err != nil {
 			ok = false
 			oplog.Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", tasksyntax.GeneralListName, err)
@@ -203,11 +203,10 @@ func (cn *Content) spaceGeneralsStrict(set *people.Settings) (mainHas bool, spac
 // the shared list "general" (or the one whose name looks the same,
 // tasksyntax.GeneralIn), made for it and pinned for the wiki, and is
 // filed in its folder, in one commit by Zonewiki. A task file that can't be
-// read stops it before anything is written.
+// read stops it before anything is written. Asked only with users: at a
+// start that has them (SetUpTasks), and by the naming, before the first
+// users are in effect.
 func (cn *Content) FileInGeneral() error {
-	if cn.Settings().Users == nil {
-		return nil
-	}
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	type taskFile struct {

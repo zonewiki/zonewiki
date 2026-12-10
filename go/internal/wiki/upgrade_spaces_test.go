@@ -6,7 +6,6 @@ package wiki
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -610,71 +609,6 @@ func TestMoveToSpacesKeepsAnEditBetweenStarts(t *testing.T) {
 	}
 }
 
-// The first users come with a change of the settings while private/ or
-// groups/ hold folders to move, or what would stop the move lies in
-// spaces/: the change is refused (errUsersAtStart), nothing is written,
-// the format stays 1; the next start, with the users, moves the folders
-// (or stops, naming what lies in spaces/). With nothing in private/ and
-// groups/ the users come at once, with format 2 and the main space's file.
-func TestUsersCameRefusedWhereFoldersMove(t *testing.T) {
-	t.Parallel()
-	for _, files := range [][]string{nil, {"spaces/vienna/office.md", "# O\n"}} {
-		wk := layoutWiki(t, "1", append([]string{"private/alice/diary.md", "# D\n"}, files...)...)
-		users := wk.Settings().Users
-		wk.Settings().Users = nil
-		before := wikiFiles(t, wk)
-		if got, err := wk.usersCame(&Settings{}, &Settings{Users: users}, nil); got != nil || !errors.Is(err, errUsersAtStart) {
-			t.Fatalf("%v: the reload: %v", files, err)
-		}
-		sameFiles(t, before, wikiFiles(t, wk))
-		wk.Settings().Users = users
-		_, err := startMove(t, wk)
-		switch {
-		case files == nil && (err != nil || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "diary.md"))):
-			t.Errorf("the start: %v", err)
-		case files != nil && (err == nil || !strings.Contains(err.Error(), "spaces/vienna is the wiki's own")):
-			t.Errorf("what lies in spaces/: %v", err)
-		}
-	}
-	wk := layoutWiki(t, "1", "private/notes.txt", "x\n")
-	_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "dev", "empty"), 0o777)
-	users := wk.Settings().Users
-	_ = os.Remove(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
-	if got, err := wk.usersCame(&Settings{}, &Settings{Users: users}, nil); err != nil || got == nil {
-		t.Fatalf("with nothing to move: %v", err)
-	}
-	if fileText(t, wk.FormatPath()) != "2\n" || spaceFileText(wk, place.MainSpaceFile) == "" {
-		t.Errorf("with nothing to move: format %q, the main space's file %q", fileText(t, wk.FormatPath()), spaceFileText(wk, place.MainSpaceFile))
-	}
-}
-
-// A first user made through the running server (the setup page) where
-// folders are to move is kept in the settings file, for the restart to
-// find, and the refusal is told: to the change (SettingsRefused, AtStart),
-// and to the log and /api/health (SettingsError); the settings in effect
-// stay those without users.
-func TestUsersCameThroughTheServerWaitForTheStart(t *testing.T) {
-	t.Parallel()
-	wk, path := configWiki(t, "")
-	writeTestPage(t, wk, "private/alice/diary.md")
-	_ = os.WriteFile(wk.FormatPath(), []byte("1\n"), 0o666)
-	err := wk.ChangeSettings("alice", func(f *settingsfile.File) error {
-		f.Set("alice", "password", people.HashPassword("alice-pw"))
-		f.Set("alice", "role", people.RoleAdmin)
-		return nil
-	})
-	var refused *SettingsRefused
-	if !errors.As(err, &refused) || !refused.AtStart() || wk.Settings().Users != nil {
-		t.Fatalf("the change: %v, users in effect %v", err, wk.Settings().Users != nil)
-	}
-	if !strings.Contains(fileText(t, path), "[user alice]") || !strings.Contains(wk.SettingsError(), "restart Zonewiki") {
-		t.Errorf("the file %q, the error %q", fileText(t, path), wk.SettingsError())
-	}
-	if fileText(t, wk.FormatPath()) != "1\n" {
-		t.Errorf("the format: %q", fileText(t, wk.FormatPath()))
-	}
-}
-
 // noshare's folders follow: a user's folder to its place, private/ and
 // groups/ whole to spaces/ whole (the folders of users and groups made
 // later too: never fewer hidden than before).
@@ -761,10 +695,10 @@ func TestMoveToSpacesFormats(t *testing.T) {
 		t.Errorf("without users: %d, %v", format, err)
 	}
 	sameFiles(t, before, wikiFiles(t, wk))
-	if _, err := wk.usersCame(wk.Settings(), coming, nil); !errors.Is(err, errUsersAtStart) {
+	if _, err := wk.nameAtReload(wk.Settings(), coming, nil); err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") {
 		t.Errorf("users that come with folders to move: %v", err)
 	}
-	sameFiles(t, before, wikiFiles(t, wk)) // the next start moves them
+	sameFiles(t, before, wikiFiles(t, wk)) // refused: only Zonewiki 0.8 moves them
 
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -776,7 +710,9 @@ func TestMoveToSpacesFormats(t *testing.T) {
 	if got := fileText(t, fresh.FormatPath()); got != "1\n" {
 		t.Errorf("a new wiki without users: %q", got)
 	}
-	fresh.usersCame(fresh.Settings(), &Settings{Users: map[string]*User{"alice": {Name: "alice"}}}, nil)
+	if _, err := fresh.nameAtReload(fresh.Settings(), &Settings{Users: map[string]*User{"alice": {Name: "alice"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
 	if got := fileText(t, fresh.FormatPath()); got != "2\n" || gitOut(fresh, "status", "--porcelain") != "" {
 		t.Errorf("its first users: %q", got)
 	}
@@ -875,7 +811,9 @@ func TestMoveToSpacesLeavesTheNewLayout(t *testing.T) {
 	// and nothing to move: noted at once.
 	wk := layoutWiki(t, "1", newPages...)
 	users := wk.Settings().Users
-	wk.usersCame(&Settings{}, &Settings{Users: users}, nil)
+	if _, err := wk.nameAtReload(&Settings{}, &Settings{Users: users}, nil); err != nil {
+		t.Fatal(err)
+	}
 	if got := fileText(t, wk.FormatPath()); got != "2\n" {
 		t.Errorf("by the settings: %q", got)
 	}
@@ -1219,8 +1157,8 @@ func TestPastNoshareReadsNothingAtTheOldPath(t *testing.T) {
 	}
 }
 
-// usersCame's noshare change is overwritten by the stale settings.
-func TestMoveToSpacesNoshareInEffectAfterUsersCame(t *testing.T) {
+// nameAtReload's noshare change is overwritten by the stale settings.
+func TestMoveToSpacesNoshareInEffectAfterTheNaming(t *testing.T) {
 	t.Parallel()
 	hash := people.HashPassword("pw")
 	wk, path := configWiki(t, "password = "+hash+"\nnoshare = private/\n")
@@ -1407,7 +1345,7 @@ func TestMoveToSpacesReloadTakesOnlyCheckedSettings(t *testing.T) {
 	if err := os.WriteFile(path, []byte("noshare = private/, notes/secret/\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := wk.usersCame(wk.Settings(), s, mustParse(t, withAlice)); err == nil && got != nil && !got.AuthOn() {
+	if got, err := wk.nameAtReload(wk.Settings(), s, mustParse(t, withAlice)); err == nil && got != nil && !got.AuthOn() {
 		t.Error("settings without a login, never checked, to be put in effect")
 	}
 	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "notes/secret/") {

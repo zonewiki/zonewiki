@@ -358,7 +358,7 @@ func (ac *Access) WriteMainSpaceAtStart(by string, mendEmpty bool) error {
 }
 
 // WriteMainSpaceUntaken: WriteMainSpace, not taken up: for the reload that brings
-// the first users (usersCame, ReloadMu held), which reads the spaces'
+// the first users (nameAtReload, ReloadMu held), which reads the spaces'
 // files with the settings it puts in effect, and the move's step, which
 // takes up its files together.
 //

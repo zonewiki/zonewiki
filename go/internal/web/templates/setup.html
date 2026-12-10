@@ -4,12 +4,6 @@
     wiki on localhost alone. */ -}}
 {{define "body"}}
 <div class="login-wrap">
-  {{- if .Restart}}
-  <div class="login-form">
-    <h2>Restart {{.Shell.AppName}}</h2>
-    <p class="welcome-note">{{.Restart}}</p>
-  </div>
-  {{- else}}
   <form class="login-form" method="post" action="/setup">
     {{- if .Asked}}
     <h2>Set a password for {{.Shell.AppName}}</h2>
@@ -32,6 +26,5 @@
     <p class="welcome-note"><a href="/">Not now</a>. A login is removed again only on the machine Zonewiki runs on, so keep the password.</p>
     {{- end}}
   </form>
-  {{- end}}
 </div>
 {{end}}

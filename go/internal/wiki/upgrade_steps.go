@@ -924,7 +924,7 @@ func (wk *Wiki) noshareToSpaces() error {
 // settings to take instead of s, read back from what was written; s
 // itself when nothing is added. errSettingsMoved when the file changed
 // since it was read: nothing is written, and the next look takes the
-// newest. Called by the reload itself (usersCame, ReloadMu held), so it
+// newest. Called by the reload itself (nameAtReload, ReloadMu held), so it
 // writes the file without reloading it: the reload takes what it returns.
 func (wk *Wiki) noshareInFile(s *Settings, f *settingsfile.File) (*Settings, error) {
 	value, added := noshareAdded(s)

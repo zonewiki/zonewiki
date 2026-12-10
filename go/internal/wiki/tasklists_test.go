@@ -595,14 +595,11 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	if err := taskfiles.Write(wk.TaskFiles.ClosedPath(""), []*access.Task{{ID: "3", Title: "Done", ClosedAt: "2026-02-01T10:00:00", CreatedAt: "2026-01-01T10:00:00"}}, false); err != nil {
 		t.Fatal(err)
 	}
-	// Without users: nothing moves, and no list is made.
-	if err := wk.FileInGeneral(); err != nil {
-		t.Fatal(err)
-	}
+	// Without users a start files nothing, and makes no list.
+	wk.SetUpTasks()
 	if got := openByID(wk, "")["1"]; got.List != "" || len(wk.TaskLists(access.Asker{})) != 1 {
 		t.Fatalf("without users: %+v, lists %v", got, tasksyntax.SortedKeys(wk.TaskLists(access.Asker{})))
 	}
-	startAgain(t, wk)
 	// Users are turned on: the next start files them.
 	withUsers(t, wk, "alice", "bob")
 	writeTasks(t, wk, "alice", oldTask("a1", "Hers"))

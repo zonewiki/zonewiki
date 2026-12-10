@@ -204,7 +204,7 @@ func TestNamingStopsWhereItCantWrite(t *testing.T) {
 	if err := os.Mkdir(wk.FormatPath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.nameWiki(); err == nil {
+	if err := wk.nameWiki(wk.noshareToSpaces); err == nil {
 		t.Error("the format file can't be written")
 	}
 
@@ -217,10 +217,10 @@ func TestNamingStopsWhereItCantWrite(t *testing.T) {
 	}
 
 	wk = namingWiki(t, 1, true)
-	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "dev"), 0o700); err != nil {
-		t.Fatal(err)
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "dev"), 0o700); err != nil || os.WriteFile(filepath.Join(wk.Cfg.Data, "groups", "dev", "p.md"), nil, 0o600) != nil {
+		t.Fatal("groups/dev/p.md")
 	}
-	if err := wk.nameWiki(); err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") || !strings.Contains(err.Error(), "rename") {
+	if err := wk.nameWiki(wk.noshareToSpaces); err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") || !strings.Contains(err.Error(), "rename") {
 		t.Errorf("groups/dev/: %v", err)
 	}
 	if fileText(t, wk.FormatPath()) != "1\n" || namingThere(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)) {

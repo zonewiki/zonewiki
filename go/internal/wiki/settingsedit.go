@@ -312,11 +312,9 @@ func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func
 	wk.LastLook = time.Time{}
 	wk.ReloadMu.Unlock()
 	if err := wk.reloadSettings(); err != nil {
-		// Refused (the first users, where .zone-format can't be written):
-		// the change is taken back, and its form says why. First users who
-		// wait for the next start (errUsersAtStart) stay in the file, for
-		// that start to take.
-		if now, _ := os.ReadFile(wk.ConfigPath()); string(now) == f.Text() && !errors.Is(err, errUsersAtStart) {
+		// Refused (the first users, where the naming can't be done): the
+		// change is taken back, and its form says why.
+		if now, _ := os.ReadFile(wk.ConfigPath()); string(now) == f.Text() {
 			if existed {
 				_ = settingsfile.Write(wk.ConfigPath(), f.Read)
 			} else {
@@ -340,8 +338,8 @@ func (wk *Wiki) ReloadSettings() { _ = wk.reloadSettings() }
 // are taken up with the settings as they are (TakeSpaces). Returns
 // why the file's settings were refused, nil when they were taken or
 // nothing changed. Only settings TakeSettings checked are put in effect:
-// the first users (usersCame: format 2 first, noshare in spaces/ too) add
-// to the file TakeSettings read, and where the file changed since, nothing
+// the first users (nameAtReload: the wiki named first, noshare in spaces/
+// too) add to the file TakeSettings read, and where the file changed since, nothing
 // is taken from this look and the next takes the newest through the checks.
 func (wk *Wiki) reloadSettings() error {
 	wk.ReloadMu.Lock()
@@ -354,7 +352,7 @@ func (wk *Wiki) reloadSettings() error {
 		}
 		return err
 	}
-	s, err = wk.usersCame(wk.LatestSettings(), s, f)
+	s, err = wk.nameAtReload(wk.LatestSettings(), s, f)
 	if s != nil {
 		s = s.WithSpaceBook(people.LoadSpaceBook(wk.StatePath(people.SpaceFilesDir), wk.LatestSettings().Spaces()))
 	}
@@ -371,24 +369,8 @@ func (wk *Wiki) reloadSettings() error {
 }
 
 // SettingsRefused: a change of the settings file that was written and
-// then not taken (reloadSettings refused it), so it was taken back, or
-// is kept for the next start (AtStart); a form that made it shows Error
-// to who made it.
+// then not taken (reloadSettings refused it), so it was taken back; a
+// form that made it shows Error to who made it.
 type SettingsRefused struct{ err error }
 
-func (e *SettingsRefused) Error() string {
-	if e.AtStart() {
-		return "saved: " + e.err.Error()
-	}
-	return "not changed: " + e.err.Error()
-}
-
-// UsersAwaitStart: the settings file's last change brought the first
-// users, who wait for Zonewiki's next start (errUsersAtStart).
-func (wk *Wiki) UsersAwaitStart() bool {
-	return strings.Contains(wk.SettingsError(), errUsersAtStart.Error())
-}
-
-// AtStart: the change brought the wiki its first users, who are kept in
-// the settings file and taken at Zonewiki's next start (errUsersAtStart).
-func (e *SettingsRefused) AtStart() bool { return errors.Is(e.err, errUsersAtStart) }
+func (e *SettingsRefused) Error() string { return "not changed: " + e.err.Error() }

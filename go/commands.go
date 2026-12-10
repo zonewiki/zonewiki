@@ -297,14 +297,7 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	if token != "" {
 		fmt.Fprintf(c.stdout, "%s's MCP token (shown only now): %s\n", c.name, token)
 	}
-	// Folders in private/ or groups/ to move: a running Zonewiki refuses
-	// the users until its next start, which moves them, and keeps the
-	// wiki's own password and tokens until then.
-	var wait error
-	if firstUser {
-		wait = wk.FirstUsersWait(wiki.SettingsOf(c.f.Read))
-	}
-	c.sayGivenWay(replaced, wait)
+	c.sayGivenWay(replaced)
 	return 0
 }
 
@@ -347,12 +340,9 @@ func (c *userCommand) sayPasswordSet(add, firstAdmin bool) {
 }
 
 // sayGivenWay: which of the wiki's own password and tokens no longer work
-// (replaced), after the restart where the first users wait for it (wait).
-func (c *userCommand) sayGivenWay(replaced []string, wait error) {
+// (replaced).
+func (c *userCommand) sayGivenWay(replaced []string) {
 	the := "The"
-	if wait != nil {
-		the = "After the restart the"
-	}
 	if slices.Contains(replaced, "password") {
 		fmt.Fprintf(c.stdout, "%s wiki's password no longer works: everyone signs in as a user.\n", the)
 	}
@@ -363,9 +353,6 @@ func (c *userCommand) sayGivenWay(replaced []string, wait error) {
 	if slices.Contains(replaced, "mcp-read-token") {
 		fmt.Fprintf(c.stdout, "%s wiki's read-only MCP token no longer works: each user has their own "+
 			"(zonewiki user token %s --read).\n", the, c.name)
-	}
-	if wait != nil {
-		fmt.Fprintf(c.stdout, "%v.\n", wait)
 	}
 }
 

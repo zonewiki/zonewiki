@@ -126,8 +126,7 @@ var accessNotBuilt = []string{}
 // field as its struct (PageFile for p.Slug).
 // The list only gets shorter.
 var wikiUpward = []string{
-	"spaces -> start: Wiki.usersCame",
-	"spaces -> start: errUsersAtStart",
+	"spaces -> start: Wiki.nameAtReload",
 }
 
 // TestTheWikisLayersPointDown: every file of go/internal/wiki is in

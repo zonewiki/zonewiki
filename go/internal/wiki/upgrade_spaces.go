@@ -14,8 +14,7 @@
 // Zonewiki's (saveUncommitted).
 //
 // Which wiki is in that layout is planSpacesMove's rule, by the format on
-// disk: one in format 2 never is (first users that come while Zonewiki
-// runs with folders to move wait for the next start: usersCame); one in
+// disk: one in format 2 never is; one in
 // format 1 with users is an earlier Zonewiki's; one without .zone-format is one when its spaces/
 // holds nothing. Before the first folder moves, a journal in .zone/
 // (spacesJournal) holds the folders and the pages' texts before and
@@ -46,7 +45,6 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasksyntax"
@@ -754,82 +752,6 @@ func (wk *Wiki) writeSpacesJournal(m *spacesMove) error {
 		}
 	}
 	return atomicfile.WriteDurable(wk.spacesJournal(), string(b), 0o600)
-}
-
-// usersCame: a change of the settings brings a wiki without users its
-// first ones (old names none, s some): the settings to put in effect
-// instead of s, or why s can't be (ReloadSettings keeps those before). In
-// a format before store.SpacesFormat, what a start would do is looked at before
-// s is in effect (firstUsersPlan): with folders in private/ or groups/ to
-// move, what would stop the move, or what it would take that can't be
-// read, s is refused (errUsersAtStart), nothing written: the next start
-// takes the users and moves the folders (or stops, saying why). Else the
-// wiki is noted as format 2 at once: with users in effect, nothing is
-// written under spaces/ while the disk says an earlier format, so a format
-// that can't be read or written keeps the users out. And noshare's
-// folders in private/ and groups/ are said in spaces/ too, in the settings
-// file f that s was read from and in what is put in effect
-// (noshareInFile), from s: what this change sets.
-func (wk *Wiki) usersCame(old, s *Settings, f *settingsfile.File) (*Settings, error) {
-	if old == nil || old.Users != nil || s.Users == nil {
-		return s, nil
-	}
-	format, m, err := wk.firstUsersPlan(s)
-	if err != nil {
-		return nil, err
-	}
-	if m != nil {
-		m.logStays()
-		if err := wk.noteSpacesFormat(format); err != nil {
-			return nil, err
-		}
-	}
-	if err := wk.WriteMainSpaceUntaken("", false); err != nil {
-		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", people.SpaceFileName(place.MainSpaceFile), err)
-	}
-	return wk.noshareInFile(s, f)
-}
-
-// errUsersAtStart: the first users came while Zonewiki ran, where the move
-// into spaces/ would take folders (or would stop, or can't be planned):
-// they are taken at the next start, which moves them (usersCame).
-var errUsersAtStart = errors.New("Zonewiki takes the first users only at its next start, which moves private/ and groups/ into spaces/; " +
-	"until then it runs on its settings from before, without a login where it had none (open to whoever reaches it, the wiki's own " +
-	"MCP token still working where it had one): restart Zonewiki now")
-
-// firstUsersPlan: the wiki's format as the first users of the settings s
-// come while Zonewiki runs, and in a format before store.SpacesFormat the plan
-// of the move, which has nothing to move (nil in store.SpacesFormat); else why
-// they wait for the next start (errUsersAtStart), or why the format can't
-// be read.
-func (wk *Wiki) firstUsersPlan(s *Settings) (int, *spacesMove, error) {
-	format, err := wk.ReadWikiFormat()
-	if err != nil {
-		return format, nil, fmt.Errorf("%s names users now, and %s can't be read (%v): with users it must say format %d first",
-			people.ConfigName(), store.FormatFileName, err, store.SpacesFormat)
-	}
-	if format >= store.SpacesFormat {
-		return format, nil, nil
-	}
-	m, err := wk.planSpacesMove(s, format)
-	switch {
-	case err != nil:
-		return format, nil, fmt.Errorf("%s names users now, and what the move into spaces/ would take can't be read (%v): %w, "+
-			"which stops until it is mended", people.ConfigName(), err, errUsersAtStart)
-	case m.resumed || len(m.Folders) > 0 || len(m.stops) > 0:
-		return format, nil, fmt.Errorf("%s names users now, and private/ or groups/ hold folders that move into spaces/ with users (zonewiki "+
-			"upgrade --dry-run says what): %w", people.ConfigName(), errUsersAtStart)
-	}
-	return format, m, nil
-}
-
-// FirstUsersWait: why a running Zonewiki without users won't take the
-// settings s, which bring its first users, until its next start
-// (firstUsersPlan), nil when it takes them as they come; for zonewiki user
-// add.
-func (wk *Wiki) FirstUsersWait(s *Settings) error {
-	_, _, err := wk.firstUsersPlan(s)
-	return err
 }
 
 // halfMovedWithoutUsers: why a start with a journal and no users won't go
