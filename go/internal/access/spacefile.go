@@ -367,8 +367,12 @@ func (ac *Access) WriteMainSpaceAtStart(by string, mendEmpty bool) error {
 // the file an empty one without a line in the log is, cut off
 // (SpaceFileCutOff): it is written again, and said. Anywhere else, and
 // where the log has the file, an empty file is someone's doing, left as it
-// is, no one's, which the log says (logUnread).
+// is, no one's, which the log says (logUnread). A file that can't be
+// looked at (its folder not one) is an error.
 func (ac *Access) WriteMainSpaceUntaken(by string, mendEmpty bool) error {
+	if _, err := os.Lstat(ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err // a file that can't be looked at is no file there
+	}
 	cutOff := mendEmpty && ac.SpaceFileCutOff(place.MainSpaceFile)
 	if ac.MainSpaceFileThere() && !cutOff {
 		return nil

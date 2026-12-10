@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
 	"zonewiki/internal/history"
+	"zonewiki/internal/store"
 )
 
 // A commit by hand in those words of files hidden from everyone but
@@ -72,19 +73,19 @@ func TestUntrackStateInChanges(t *testing.T) {
 	}
 }
 
-// A wiki in the earlier layout whose settings file git tracks: its start
-// moves the folders into spaces/, then takes .zone/ out of git, and git
-// shows nothing uncommitted after it.
+// A wiki in the earlier layout whose settings file git tracks: moved into
+// spaces/ (as Zonewiki 0.8's start did), its start takes .zone/ out of git,
+// and git shows nothing uncommitted after it.
 func TestUntrackStateAfterTheMoveToSpaces(t *testing.T) {
 	t.Parallel()
 	wk := oldLayoutWiki(t)
 	gitIn(t, wk, "add", "-f", ".zone/config")
 	gitIn(t, wk, "commit", "-q", "-m", "Save settings", "--", ".zone/config")
-	format, err := wk.CheckWikiFormat()
+	format, err := startMove(t, wk)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wk.MakeReady(format)
+	wk.MakeReady(format, store.Named)
 	if got := gitIn(t, wk, "log", "--format=%s"); !strings.Contains(got, history.UntrackMessage+"\n"+content.SpacesLinksMessage+"\n") {
 		t.Errorf("commits: %q", got)
 	}

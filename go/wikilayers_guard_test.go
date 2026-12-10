@@ -93,6 +93,7 @@ var wikiLayerOf = map[string]string{
 	// start
 	"gettingstarted.go":     "start",
 	"imports.go":            "start",
+	"naming.go":             "start",
 	"startup.go":            "start",
 	"upgrade_listnames.go":  "start",
 	"upgrade_spacefiles.go": "start",

@@ -598,7 +598,7 @@ func (st *Store) commitUntrack(dir string) error {
 // usersInHistory: a user who made a commit in the wiki's history (Zonewiki
 // commits as "name <name@zone>" for a user: GitCommit), "" if none did.
 // A wiki with such commits whose settings set no login lost its users (a
-// clone of its git remote, which holds no settings file): MissingUsers. A
+// clone of its git remote, which holds no settings file): StartKind. A
 // history git can't read is an error, not one without users: else a lost
 // object opened the wiki. Every branch is read (--all): a repository with
 // no commit yet has none and git says so with success, so any failure,
@@ -720,30 +720,6 @@ func (st *Store) lostPackIndex(git []string) error {
 				"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
 				filepath.Join(dir, e.Name()), people.ConfigName(), people.ConfigName(), people.ConfigName())
 		}
-	}
-	return nil
-}
-
-// MissingUsers: why Zonewiki won't start, if the settings it took set no
-// login (no users, no password: their file gone, emptied, of comments or
-// of other keys only) and its wiki had users, or its history can't say:
-// else it would run without a login. Only no-login = yes says no login on
-// purpose, as an emptied file can't; settings with a login ask no git.
-func (st *Store) MissingUsers() error {
-	if s := st.Settings(); s.AuthOn() || s.NoLogin {
-		return nil
-	}
-	user, err := st.usersInHistory()
-	if err != nil {
-		return err
-	}
-	if user != "" {
-		return fmt.Errorf("this wiki had users (%s made changes in its history), but its settings file %s, "+
-			"which holds them, sets no users and no password: it isn't there or holds none (Zonewiki doesn't keep it in git, "+
-			"so a clone of the git remote has none). "+
-			"Restore %s from a backup, or add the users again (zonewiki user add NAME). "+
-			"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
-			user, people.ConfigName(), people.ConfigName(), people.ConfigName())
 	}
 	return nil
 }

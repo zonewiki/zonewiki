@@ -394,7 +394,7 @@ func (c *userCommand) setRole(wk *wiki.Wiki) int {
 
 // noLoginNote: what the next start takes, said when a change of key leaves
 // no login and no no-login = yes: a wiki whose history has users' changes
-// is refused then (MissingUsers), which only git knows, so it is said, not
+// is refused then (StartKind), which only git knows, so it is said, not
 // refused here.
 func noLoginNote(stdout io.Writer, f *settingsfile.File, key string) {
 	if s := wiki.SettingsOf(f.Text()); (key == "password" || key == "no-login") && !s.AuthOn() && !s.NoLogin {

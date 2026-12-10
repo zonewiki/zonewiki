@@ -109,15 +109,15 @@ func landOnlyCommitWord(e ast.Expr, marked map[*ast.BasicLit]bool) {
 // the word a failure names, history.CommitFailed's), the step's name
 // (StepCommit, no git), the repository's first commit and the untrack's
 // (neither a write of content), and the frozen start code (upgrade_*.go,
-// NoteWikiFormat), which keeps GitCommit and GitCommitQuiet.
+// NoteFormat), which keeps GitCommit and GitCommitQuiet.
 var landOnlyToday = map[string]int{
-	"internal/store/land.go Store.Land":                 1,
-	"internal/store/gitstore.go Store.commitChanged":    2,
-	"internal/store/land.go StepCommit":                 1,
-	"internal/store/gitstore.go Store.GitSetup":         1,
-	"internal/store/gitstore.go Store.commitUntrack":    1,
-	"internal/store/wikiformat.go Store.NoteWikiFormat": 1,
-	"internal/wiki/upgrade_steps.go saveUncommitted":    2,
-	"internal/wiki/upgrade_steps.go commitSpacesMove":   1,
-	"internal/wiki/upgrade_spaces.go noteSpacesFormat":  1,
+	"internal/store/land.go Store.Land":                1,
+	"internal/store/gitstore.go Store.commitChanged":   2,
+	"internal/store/land.go StepCommit":                1,
+	"internal/store/gitstore.go Store.GitSetup":        1,
+	"internal/store/gitstore.go Store.commitUntrack":   1,
+	"internal/store/wikiformat.go Store.NoteFormat":    1,
+	"internal/wiki/upgrade_steps.go saveUncommitted":   2,
+	"internal/wiki/upgrade_steps.go commitSpacesMove":  1,
+	"internal/wiki/upgrade_spaces.go noteSpacesFormat": 1,
 }

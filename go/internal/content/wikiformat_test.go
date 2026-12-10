@@ -33,7 +33,9 @@ func TestWikiFormatNoted(t *testing.T) {
 			t.Fatal(err)
 		}
 		cn.SetUpTasks()
-		cn.NoteWikiFormat(format)
+		if format == 0 { // as a start of a wiki without users notes it (nameAtStart)
+			_ = cn.NoteFormat(store.FirstFormat)
+		}
 	}
 	start()
 	if got := fileText(t, cn.FormatPath()); got != strconv.Itoa(store.FirstFormat)+"\n" { // no users: the first format

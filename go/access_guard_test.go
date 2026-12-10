@@ -1917,7 +1917,7 @@ var layerMembersToday = map[string]bool{
 	". Store.GitSetup":                           true,
 	". Store.LoadConfig":                         true,
 	". Store.LoadWiki":                           true,
-	". Store.MissingUsers":                       true,
+	". Store.StartKind":                          true,
 	". Store.RunGit":                             true,
 	". Store.Settings":                           true,
 	". Store.SettingsError":                      true,

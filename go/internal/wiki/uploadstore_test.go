@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 )
 
 // cutReader: an upload's body that fails after n bytes (a full disk, a
@@ -129,7 +130,7 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wk.MakeReady(format)
+	wk.MakeReady(format, store.Named)
 	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/.b.png.tmp-6")) {
 		t.Error("the readable uploads folder kept its temp file")
 	}

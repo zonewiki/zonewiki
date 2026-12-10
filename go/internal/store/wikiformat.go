@@ -32,9 +32,9 @@ const SpacesFormat = 2
 const WikiFormat = SpacesFormat
 
 // FirstFormat: the format a wiki without users is noted as when it is new
-// (NoteWikiFormat): no step has anything to do in it, and an older Zonewiki
-// reads it as this one does; the start that finds its first users takes it
-// on from there (MoveToSpaces).
+// (NoteFormat): no step has anything to do in it, and an older Zonewiki
+// reads it as this one does; the naming of its first users takes it on
+// from there (SpacesFormat).
 const FirstFormat = 1
 
 // FormatFileName: the file at the wiki's root that says which format its
@@ -50,8 +50,7 @@ func (st *Store) FormatPath() string { return filepath.Join(st.Cfg.Data, FormatF
 var formatRE = regexp.MustCompile(`^[0-9]{1,9}$`)
 
 // ReadWikiFormat: the format the wiki's files are in; 0 for a wiki without
-// .zone-format (a new one), which a start notes as this Zonewiki's
-// (NoteWikiFormat). An error for a file that says anything but a number.
+// .zone-format (a new one), which a start notes (NoteFormat). An error for a file that says anything but a number.
 func (st *Store) ReadWikiFormat() (int, error) { return ReadFormatFile(st.FormatPath()) }
 
 // ReadFormatFile: ReadWikiFormat of the file at path (an import reads the
@@ -107,23 +106,16 @@ func (st *Store) WriteWikiFormat(n int) (string, error) {
 	return path, atomicfile.WriteDurable(path, strconv.Itoa(n)+"\n", 0)
 }
 
-// NoteWikiFormat: a wiki without .zone-format (from 0: a new one) says this
-// Zonewiki's format from then on, in a commit of its own; one without users
-// the first format (FirstFormat), as a wiki with users has its folders in
-// spaces/ only once a start has moved them there (MoveToSpaces, which
-// notes a new wiki with users itself).
-func (st *Store) NoteWikiFormat(from int) {
-	if from != 0 {
-		return
-	}
-	n := WikiFormat
-	if st.Settings().Users == nil {
-		n = FirstFormat
-	}
+// NoteFormat: the wiki's files say format n from now on (.zone-format),
+// in a commit of its own by Zonewiki: a file that can't be written is an
+// error, a commit that fails isn't (the file decides; the next commit of
+// it takes it). For the start of a new wiki without users (FirstFormat)
+// and the naming of a wiki (SpacesFormat).
+func (st *Store) NoteFormat(n int) error {
 	path, err := st.WriteWikiFormat(n)
 	if err != nil {
-		oplog.Logf("%s couldn't be written (the next start tries again): %v", FormatFileName, err)
-		return
+		return fmt.Errorf("%s can't be written (%v): mend that (the file's folder, its owner, the disk) and start again", FormatFileName, err)
 	}
 	_ = st.GitCommit("", commitwords.FormatNoted.Say(), path)
+	return nil
 }

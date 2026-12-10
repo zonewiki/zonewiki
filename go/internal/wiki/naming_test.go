@@ -1,0 +1,227 @@
+package wiki
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
+)
+
+// namingWiki: a wiki with git and its first commit, at format (0: no
+// .zone-format), with the user alice where users, without the main
+// space's file, and a shared task in no list (as a wiki without users
+// keeps its Inbox's).
+func namingWiki(t *testing.T, format int, users bool) *Wiki {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	text := ""
+	if users {
+		text = "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
+	}
+	wk, _ := configWiki(t, text)
+	if err := os.RemoveAll(wk.StatePath(people.SpaceFilesDir)); err != nil || os.Remove(wk.StatePath(people.SpacesLogName)) != nil {
+		t.Fatal("the spaces' files are still there")
+	}
+	wk.TakeSpacesNow()
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if format != 0 {
+		if _, err := wk.WriteWikiFormat(format); err != nil {
+			t.Fatal(err)
+		}
+		gitIn(t, wk, "add", "-A")
+		gitIn(t, wk, "commit", "-q", "-m", "A wiki")
+	}
+	writeTasks(t, wk, taskmodel.SharedOwner, &access.Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner})
+	return wk
+}
+
+// namingStart: what a start does up to the naming (startKind, nameAtStart),
+// as StartFromSettings and MakeReady do it, the kind it found and its
+// error.
+func namingStart(wk *Wiki) (store.StartKind, error) {
+	format, kind, err := wk.startKind()
+	if err != nil {
+		return kind, err
+	}
+	return kind, wk.nameAtStart(format, kind)
+}
+
+// namingNamed: wk is named as a naming leaves it: format 2 committed by
+// Zonewiki, the main space's first list in effect, the Inbox's task in
+// general.
+func namingNamed(t *testing.T, wk *Wiki) {
+	t.Helper()
+	if got := fileText(t, wk.FormatPath()); got != "2\n" {
+		t.Errorf(".zone-format: %q", got)
+	}
+	if got := gitIn(t, wk, "status", "--porcelain", "--", store.FormatFileName); got != "" {
+		t.Errorf(".zone-format uncommitted: %q", got)
+	}
+	if got := gitIn(t, wk, "log", "-1", "--format=%an %s", "--", store.FormatFileName); !strings.HasSuffix(got, "Note the format of the wiki's files") {
+		t.Errorf("its commit: %q", got)
+	}
+	if text := fileText(t, wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); !strings.Contains(text, "members") {
+		t.Errorf("the main space's file: %q", text)
+	}
+	if !wk.ManagesSpace(access.AsUser("alice"), place.MainSpaceFile) {
+		t.Error("the main space's file isn't in effect: alice, an admin, doesn't manage it")
+	}
+	for _, f := range wk.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner}) {
+		tasks, err := taskfiles.ReadStrict(f.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, task := range tasks {
+			if task.List == "" {
+				t.Errorf("task %s in no list", task.ID)
+			}
+		}
+	}
+}
+
+// A start that finds users in a wiki of format 0 or 1 without a sign of
+// users before names it: the main space's file, the Inbox's tasks in
+// general, format 2 in a commit of its own; the start after finds it
+// named and commits nothing.
+func TestNamingAtStart(t *testing.T) {
+	t.Parallel()
+	for _, format := range []int{0, 1} {
+		wk := namingWiki(t, format, true)
+		if kind, err := namingStart(wk); kind != store.NameNow || err != nil {
+			t.Fatalf("format %d: %v %v", format, kind, err)
+		}
+		namingNamed(t, wk)
+		head := gitIn(t, wk, "rev-parse", "HEAD")
+		if kind, err := namingStart(wk); kind != store.Named || err != nil || gitIn(t, wk, "rev-parse", "HEAD") != head {
+			t.Errorf("format %d, the start after: %v %v", format, kind, err)
+		}
+	}
+}
+
+// A new wiki without users is noted as format 1 at its start, in a
+// commit; one in format 1 is left as it is, unnamed, its Inbox kept.
+func TestNamingAtStartWithoutUsers(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, 0, false)
+	if kind, err := namingStart(wk); kind != store.NotNamed || err != nil {
+		t.Fatalf("%v %v", kind, err)
+	}
+	if got := fileText(t, wk.FormatPath()); got != "1\n" || gitIn(t, wk, "status", "--porcelain", "--", store.FormatFileName) != "" {
+		t.Errorf(".zone-format %q, uncommitted %q", got, gitIn(t, wk, "status", "--porcelain"))
+	}
+	head := gitIn(t, wk, "rev-parse", "HEAD")
+	if kind, err := namingStart(wk); kind != store.NotNamed || err != nil || gitIn(t, wk, "rev-parse", "HEAD") != head {
+		t.Errorf("the start after: %v %v", kind, err)
+	}
+	if namingThere(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)) {
+		t.Error("a main space's file written without users")
+	}
+}
+
+// namingThere: path is there.
+func namingThere(path string) bool { _, err := os.Lstat(path); return err == nil }
+
+// What a naming cut off at each of its writes leaves, the next start
+// finishes: the main space's file cut off empty (written again), the
+// Inbox's tasks filed with format 1 still on disk, the format written but
+// not committed (named, left for the next commit), a temp file of its
+// write (dropped). The main space's file written before users came is
+// kept by a start without them.
+func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
+	t.Parallel()
+	main := func(wk *Wiki) string { return wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile) }
+	wk := namingWiki(t, 1, false)
+	if err := wk.WriteMainSpaceAtStart("", false); err != nil {
+		t.Fatal(err)
+	}
+	if kind, err := namingStart(wk); kind != store.NotNamed || err != nil || !strings.Contains(fileText(t, main(wk)), "members") {
+		t.Errorf("the main space's file before users: %v %v %q", kind, err, fileText(t, main(wk)))
+	}
+
+	wk = namingWiki(t, 1, true)
+	if err := os.MkdirAll(filepath.Dir(main(wk)), 0o700); err != nil || os.WriteFile(main(wk), nil, 0o600) != nil {
+		t.Fatal("can't write the main space's file")
+	}
+	if kind, err := namingStart(wk); kind != store.NameNow || err != nil {
+		t.Fatalf("the main space's file cut off: %v %v", kind, err)
+	}
+	namingNamed(t, wk)
+
+	wk = namingWiki(t, 1, true)
+	if err := wk.FileInGeneral(); err != nil {
+		t.Fatal(err)
+	}
+	if kind, err := namingStart(wk); kind != store.NameNow || err != nil {
+		t.Fatalf("the Inbox filed: %v %v", kind, err)
+	}
+	namingNamed(t, wk)
+
+	wk = namingWiki(t, 1, true)
+	if _, err := wk.WriteWikiFormat(2); err != nil {
+		t.Fatal(err)
+	}
+	temp := filepath.Join(wk.Cfg.Data, "."+store.FormatFileName+".tmp-7")
+	if err := os.WriteFile(temp, []byte("2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if kind, err := namingStart(wk); kind != store.Named || err != nil {
+		t.Errorf("format 2 written, not committed: %v %v", kind, err)
+	}
+	if namingThere(temp) {
+		t.Error("the format's temp file is left")
+	}
+}
+
+// A naming whose writes fail stops the start, the format still before 2:
+// the main space's file (.zone/spaces not a folder), the format file (a
+// folder in its place). And a naming, at any door, refuses a wiki whose
+// private/ or groups/ hold a folder, writing nothing.
+func TestNamingStopsWhereItCantWrite(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, 1, true)
+	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := namingStart(wk); err == nil || fileText(t, wk.FormatPath()) != "1\n" {
+		t.Errorf("the main space's file can't be written: %v, format %q", err, fileText(t, wk.FormatPath()))
+	}
+
+	wk = namingWiki(t, 0, true)
+	if err := os.Mkdir(wk.FormatPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.nameWiki(); err == nil {
+		t.Error("the format file can't be written")
+	}
+
+	wk = namingWiki(t, 0, false)
+	if err := os.Mkdir(wk.FormatPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.nameAtStart(0, store.NotNamed); err == nil {
+		t.Error("format 1 can't be noted")
+	}
+
+	wk = namingWiki(t, 1, true)
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "dev"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.nameWiki(); err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") || !strings.Contains(err.Error(), "rename") {
+		t.Errorf("groups/dev/: %v", err)
+	}
+	if fileText(t, wk.FormatPath()) != "1\n" || namingThere(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)) {
+		t.Error("written before the old folders were seen")
+	}
+}

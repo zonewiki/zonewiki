@@ -328,7 +328,7 @@ func (st *Store) UnfinishedImport() error {
 // (.zone/, the settings file) or an older start made (_assets/). A wiki
 // from before .zone-format is one too: only a start writes the session key
 // (.zone/secret_key, SecretKey), so a folder with one has been served by
-// Zonewiki, and NoteWikiFormat gives it the file. Asked at start before
+// Zonewiki, and its start gives it the file (NoteFormat). Asked at start before
 // Zonewiki writes anything in the folder. Zonewiki's own checkout (git clone
 // in the home folder makes ~/zonewiki, the default wiki) is told apart:
 // --init is never what it wants.

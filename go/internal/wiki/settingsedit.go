@@ -168,7 +168,7 @@ func entriesStuck(before *Settings, by string, come []string, file string, err e
 // noLoginBesideLogin: f, whose settings are s, without no-login beside a
 // login. no-login = yes is consent given while the wiki had no
 // login, which a file that later lost its users would start open on
-// (MissingUsers), so no write leaves it beside a user or a password. Set
+// (StartKind), so no write leaves it beside a user or a password. Set
 // now on a wiki with a login, it is refused; there already (a first user
 // or a password added, or a file from before), it goes.
 func noLoginBesideLogin(f *settingsfile.File, s *Settings) error {

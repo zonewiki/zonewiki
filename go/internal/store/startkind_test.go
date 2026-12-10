@@ -1,0 +1,215 @@
+package store
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/people"
+)
+
+// startKindStore: a store with git and a first commit by Zonewiki, at
+// format (0: no .zone-format), whose settings are text (a missing file
+// for ""), as a start takes them.
+func startKindStore(t *testing.T, format int, text string) *Store {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	st := testStore(t, nil)
+	st.Cfg.GitEnabled = true
+	if err := st.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if format != 0 {
+		if _, err := st.WriteWikiFormat(format); err != nil {
+			t.Fatal(err)
+		}
+	}
+	startKindSettings(t, st, text)
+	return st
+}
+
+// startKindSettings: the settings file text ("": none) taken as a start
+// takes it.
+func startKindSettings(t *testing.T, st *Store, text string) {
+	t.Helper()
+	_ = os.Remove(st.ConfigPath())
+	if text != "" {
+		if err := os.WriteFile(st.ConfigPath(), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := people.ReadConfigFile(st.ConfigPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.StartSettings(s)
+}
+
+// startKindCommit: a page committed by user.
+func startKindCommit(t *testing.T, st *Store, user, rel string) {
+	t.Helper()
+	writePage(t, st, rel)
+	if err := st.GitCommit(user, "By "+user, filepath.Join(st.Cfg.Data, rel)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// startKindError: StartKind's error alone, for the tests of the history
+// scan (no users, no login: never an answer but NotNamed or an error).
+func startKindError(st *Store) error {
+	kind, err := st.StartKind()
+	if err == nil && kind != NotNamed {
+		return fmt.Errorf("no users, answered %v", kind)
+	}
+	return err
+}
+
+// startKindUsers: a settings file with one user.
+func startKindUsers(t *testing.T) string {
+	t.Helper()
+	return "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n"
+}
+
+// Format 2 means named: with users it starts without git asked; without
+// any (a file lost, emptied, the last user removed, a wiki password or
+// no-login left in their place) it is refused, with both ways out.
+func TestStartKindOfFormat2(t *testing.T) {
+	users := startKindUsers(t)
+	st := startKindStore(t, 2, users)
+	t.Setenv("PATH", t.TempDir()) // git asked would fail
+	st.Cfg.GitEnabled = false
+	if kind, err := st.StartKind(); err != nil || kind != Named {
+		t.Errorf("format 2 with users: %v %v", kind, err)
+	}
+	for name, text := range map[string]string{"missing": "", "other keys": "locale = de\n", "no-login": "no-login = yes\n",
+		"a password": "password = " + people.HashPassword("pw") + "\n"} {
+		startKindSettings(t, st, text)
+		_, err := st.StartKind()
+		if err == nil || !strings.Contains(err.Error(), "name no user") || !strings.Contains(err.Error(), "zonewiki user add") {
+			t.Errorf("format 2, %s: %v", name, err)
+		}
+	}
+}
+
+// Format 0 or 1 with users is named now where nothing says it had users
+// before (the CLI named it, or a naming was cut off): not when the
+// history has a user's commit, reachable or not, nor when private/ or
+// groups/ hold a folder. Those are refused, sent to Zonewiki 0.8.
+func TestStartKindOfFormat1WithUsers(t *testing.T) {
+	users := startKindUsers(t)
+	for _, format := range []int{0, 1} {
+		st := startKindStore(t, format, users)
+		if kind, err := st.StartKind(); err != nil || kind != NameNow {
+			t.Errorf("format %d, no commit: %v %v", format, kind, err)
+		}
+		startKindCommit(t, st, "", "p.md")
+		startKindCommit(t, st, "", "groups/x.md") // a page, not a folder
+		if kind, err := st.StartKind(); err != nil || kind != NameNow {
+			t.Errorf("format %d, Zonewiki's commits: %v %v", format, kind, err)
+		}
+		startKindCommit(t, st, "maria", "q.md")
+		startKindRefusedToOld(t, st, "a user's commit")
+		if r := st.RunGit("reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+		startKindRefusedToOld(t, st, "a user's commit no branch reaches")
+	}
+	for _, dir := range []string{"private/bob", "groups/dev"} {
+		st := startKindStore(t, 1, users)
+		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, dir), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		startKindRefusedToOld(t, st, dir)
+		st.Cfg.GitEnabled = false
+		_ = os.RemoveAll(filepath.Join(st.Cfg.Data, ".git"))
+		startKindRefusedToOld(t, st, dir+", no .git")
+	}
+}
+
+// startKindRefusedToOld: StartKind refuses st and sends it to 0.8.
+func startKindRefusedToOld(t *testing.T, st *Store, what string) {
+	t.Helper()
+	kind, err := st.StartKind()
+	if err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") || strings.Contains(err.Error(), "0.7") {
+		t.Errorf("%s: %v %v", what, kind, err)
+	}
+}
+
+// Format 0 or 1 without users isn't named yet, unless its users' file was
+// lost: a user's commit, or with no .git old folders, where the file sets
+// no login. A wiki password or no-login says the file wasn't lost.
+func TestStartKindOfFormat1WithoutUsers(t *testing.T) {
+	st := startKindStore(t, 1, "")
+	startKindCommit(t, st, "", "private/x/p.md") // a 0.8 wiki's own pages there
+	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
+		t.Errorf("Zonewiki's commits, old folders: %v %v", kind, err)
+	}
+	startKindCommit(t, st, "maria", "q.md")
+	if _, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+		t.Errorf("a user's commit: %v", err)
+	}
+	for _, text := range []string{"no-login = yes\n", "password = " + people.HashPassword("pw") + "\n"} {
+		startKindSettings(t, st, text)
+		if kind, err := st.StartKind(); err != nil || kind != NotNamed {
+			t.Errorf("%q, a user's commit: %v %v", text, kind, err)
+		}
+	}
+	bare := testStore(t, nil)
+	startKindSettings(t, bare, "")
+	if kind, err := bare.StartKind(); err != nil || kind != NotNamed {
+		t.Errorf("no .git, no old folders: %v %v", kind, err)
+	}
+	writePage(t, bare, "groups/dev/p.md")
+	if _, err := bare.StartKind(); err == nil || !strings.Contains(err.Error(), "settings file") {
+		t.Errorf("no .git, old folders: %v", err)
+	}
+	startKindSettings(t, bare, "no-login = yes\n")
+	if kind, err := bare.StartKind(); err != nil || kind != NotNamed {
+		t.Errorf("no .git, old folders, no-login: %v %v", kind, err)
+	}
+}
+
+// What can't be read is an error, never no users: a private/ that can't be
+// listed, a format file that says no number, a history git can't read
+// beside users in the file.
+func TestStartKindWhenItCantSay(t *testing.T) {
+	users := startKindUsers(t)
+	st := startKindStore(t, 1, users)
+	loop := filepath.Join(st.Cfg.Data, "private")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	if kind, err := st.StartKind(); err == nil {
+		t.Errorf("private/ can't be listed: %v", kind)
+	}
+	startKindSettings(t, st, "")
+	if kind, err := st.StartKind(); err == nil {
+		t.Errorf("private/ can't be listed, no users: %v", kind)
+	}
+	_ = os.Remove(loop)
+	if err := os.WriteFile(st.FormatPath(), []byte("two\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if kind, err := st.StartKind(); err == nil {
+		t.Errorf("a format file without a number: %v", kind)
+	}
+	st = startKindStore(t, 1, users)
+	startKindCommit(t, st, "", "p.md")
+	st.Cfg.GitEnabled = false // a .git, no git on the PATH
+	if kind, err := st.StartKind(); err == nil {
+		t.Errorf("users, a history and no git: %v", kind)
+	}
+	st.Cfg.GitEnabled = true
+	t.Setenv("PATH", t.TempDir())
+	if kind, err := st.StartKind(); err == nil {
+		t.Errorf("users, a git that can't start: %v", kind)
+	}
+}

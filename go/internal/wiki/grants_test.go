@@ -43,7 +43,7 @@ func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 }
 
 // A start without the settings file of a wiki that had users is refused
-// (MissingUsers: restore it from a backup); it ends no connection before,
+// (StartKind: restore it from a backup); it ends no connection before,
 // else every assistant had to connect again once the file was back; nor
 // an admin's welcome link. So with a history git can't read (a commit's
 // object lost): that is no history without users, the start is refused
@@ -87,8 +87,8 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wk.StartFromSettings(s)
-	if err := wk.MissingUsers(); err == nil || broken != strings.Contains(err.Error(), "bad object") {
+	wk.StartSettings(s)
+	if _, _, err := wk.startKind(); err == nil || broken != strings.Contains(err.Error(), "bad object") { // StartFromSettings stops there
 		t.Fatalf("the start isn't refused (with git's error if it failed): %v", err)
 	}
 	if grants, _ := wk.ReadGrants(); len(grants) != 1 {

@@ -772,7 +772,7 @@ func TestMoveToSpacesFormats(t *testing.T) {
 	fresh := testWiki(t, nil)
 	fresh.Cfg.GitEnabled = true
 	fresh.GitSetup()
-	fresh.NoteWikiFormat(0)
+	_ = fresh.NoteFormat(store.FirstFormat)
 	if got := fileText(t, fresh.FormatPath()); got != "1\n" {
 		t.Errorf("a new wiki without users: %q", got)
 	}
@@ -1662,7 +1662,7 @@ func TestFormatGoneLeavesAnEmptiedMain(t *testing.T) {
 	if err := os.Remove(wk.FormatPath()); err != nil {
 		t.Fatal(err)
 	}
-	wk.mainSpaceOfNewWiki(0)
+	_ = wk.WriteMainSpaceAtStart("", true) // as a naming at start writes it
 	_, err := startMove(t, wk)
 	if text := fileText(t, main); text != "" {
 		t.Errorf("an emptied main written (the start: %v): %q", err, text)

@@ -70,7 +70,7 @@ const PathShare = 200 << 10
 // that can't be looked at, or a symlink to nothing (an unmounted volume),
 // is an error: git takes it for none and reads the folders above, and
 // GitSetup would make a repository in its place, with a history without
-// the users the lost one had (MissingUsers).
+// the users the lost one had (StartKind).
 func HasGitDir(data string) (bool, error) {
 	git := filepath.Join(data, ".git")
 	if _, err := os.Lstat(git); os.IsNotExist(err) {

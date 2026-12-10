@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 
 	"zonewiki/internal/commitwords"
@@ -43,28 +42,29 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 }
 
 // StartFromSettings: the settings file taken, the wiki's format checked
-// (a newer one stops the start), and the links of admins demoted and the
-// connections of users removed while Zonewiki was down ended (neither with
-// the users of a wiki that had them lost, their file gone or emptied:
-// MissingUsers); it returns the format the wiki was in.
-func (wk *Wiki) StartFromSettings(s *Settings) int {
+// (a newer one stops the start) and what the start does with its users
+// (startKind: a wiki whose users were lost, or that had users in a layout
+// only Zonewiki 0.8 takes on, stops it), before git is set up; and the
+// links of admins demoted and the connections of users removed while
+// Zonewiki was down ended where it has users. It returns the format the
+// wiki was in and what MakeReady does with its users.
+func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 	wk.StartSettings(s)
 	if s.AuthOn() && s.NoLogin { // a file from before no write kept them together (SaveConfig)
 		oplog.Logf("%s says no-login = yes beside its users or password: it changes nothing now, but would open the wiki "+
 			"if they were lost. Remove the line no-login = yes from %s.", people.ConfigName(), people.ConfigName())
 	}
-	format, err := wk.CheckWikiFormat() // a wiki a newer Zonewiki wrote isn't touched (wikiformat.go)
+	format, kind, err := wk.startKind()
 	if err != nil {
 		Fatal(err)
 	}
-	// Lost users stop the start (MakeReady): their file restored, they are
-	// its users' still. No set before here (nil): a name gone and back
-	// while Zonewiki was down, its sweep having failed, isn't seen as new.
-	if wk.MissingUsers() == nil {
+	// No set before here (nil): a name gone and back while Zonewiki was
+	// down, its sweep having failed, isn't seen as new.
+	if kind != store.NotNamed {
 		wk.endFormerAdminsLinks(nil, s) // demoted or removed while Zonewiki was down
 		wk.EndGoneUsersGrants(nil, s)   // removed while Zonewiki was down
 	}
-	return format
+	return format, kind
 }
 
 // settingsTaken: what changes with the settings beyond reading them and
@@ -99,28 +99,20 @@ func (wk *Wiki) committed(c store.Commit) {
 }
 
 // MakeReady: the wiki made ready to serve: the session key, git, the
-// users' folders, the excludes, a new wiki's main space's file, the users'
-// and groups' folders moved into
-// spaces/ (MoveToSpaces), .zone/ out of git, the home page, what an earlier run left (drafts,
-// imports), the task files, the format note and the packing.
-func (wk *Wiki) MakeReady(format int) {
+// excludes, its users as StartFromSettings found them (nameAtStart: the
+// wiki named, or a new one noted as format 1), .zone/ out of git, the
+// home page, what an earlier run left (drafts, imports), the task files
+// and the packing.
+func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	wk.SessionKey = store.SecretKey(wk.Cfg.Data)
 	if err := wk.GitSetup(); err != nil {
 		Fatal(err)
 	}
-	if err := wk.MissingUsers(); err != nil {
-		Fatal(err)
-	}
 	history.ExcludeState(wk.Cfg.Data) // .zone/: the settings file, the secret key, the caches
 	history.NoDeltaForUploads(wk.Cfg.Data)
-	wk.mainSpaceOfNewWiki(format)
-	// private/ and groups/ into spaces/, before anything is written there
-	// (upgrade_spaces.go); what stops it says what to rename.
-	format, err := wk.MoveToSpaces(format)
-	if err != nil {
+	if err := wk.nameAtStart(format, kind); err != nil {
 		Fatal(err)
 	}
-	// After the move, which reads the last commit's subject to resume.
 	wk.UntrackState() // what git still tracks in .zone/ (gitstore.go)
 	if wk.Settings().Users != nil {
 		_, _ = wk.MixedPast() // the past of the tasks' files kept apart, before anything is committed there
@@ -131,23 +123,7 @@ func (wk *Wiki) MakeReady(format int) {
 	wk.CleanLeftDrafts()
 	wk.clearImports() // what waited when Zonewiki stopped (imports.go)
 	wk.SetUpTasks()   // the task files as this Zonewiki keeps them (tasksetup.go)
-	wk.NoteWikiFormat(format)
-	wk.PackAtStart() // the repository's loose objects, in the background (gitstore.go)
-}
-
-// mainSpaceOfNewWiki: a wiki made new with users (no .zone-format yet:
-// format 0) gets the main space's first list (WriteMainSpace), so that
-// its first users are in it; one that can't be written is said in the log
-// and leaves the main space no one's, as a missing file does. A wiki
-// without users needs none (everything is everyone's), and a wiki from
-// before the main space had a list gets it at its upgrade.
-func (wk *Wiki) mainSpaceOfNewWiki(format int) {
-	if format != 0 || wk.Settings().Users == nil {
-		return
-	}
-	if err := wk.WriteMainSpaceAtStart("", true); err != nil { // format 0: this start makes the wiki
-		oplog.Logf("%s can't be written (%v): the main space is no one's until it is", people.SpaceFileName(place.MainSpaceFile), err)
-	}
+	wk.PackAtStart()  // the repository's loose objects, in the background (gitstore.go)
 }
 
 // StartSemantic: the semantic index, the tests' (--semantic-test) or the

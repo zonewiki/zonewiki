@@ -769,7 +769,7 @@ func (r *importRun) report(wk *wiki.Wiki) {
 		said += ". The archive held no settings file, so no users."
 	}
 	if len(r.users) == 0 {
-		// What its start refuses (MissingUsers), said before it is tried.
+		// What its start refuses (StartKind), said before it is tried.
 		said += " Where its history has users' changes, Zonewiki starts on it only with a login, " +
 			"or with no login on purpose: zonewiki config set no-login yes."
 	}

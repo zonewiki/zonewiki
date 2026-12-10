@@ -208,7 +208,7 @@ func TestNoLoginNeverStaysBesideALogin(t *testing.T) {
 			t.Fatal(err)
 		}
 		wk.StartSettings(s)
-		if err := wk.MissingUsers(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+		if _, err := wk.StartKind(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 			t.Errorf("the users' sections cut out by hand: %v", err)
 		}
 	}
@@ -697,7 +697,7 @@ func TestConfigCommands(t *testing.T) {
 	if code2, _, _ := run("", "unset", "mcp-token"); code != 0 || code2 != 0 || !strings.Contains(out, "no login") {
 		t.Errorf("unset password, token: %d %d %q", code, code2, errs)
 	}
-	// What the next start of a wiki with users in its history takes (MissingUsers).
+	// What the next start of a wiki with users in its history takes (StartKind).
 	if !strings.Contains(out, "starts on it only with a login, or with no login on purpose: zonewiki config set no-login yes") {
 		t.Errorf("unset password, the next start: %q", out)
 	}

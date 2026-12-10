@@ -1,0 +1,69 @@
+// The naming of a wiki: its first users taken on, format 2 written last
+// (nameWiki); and what a start does with the users it finds (startKind,
+// nameAtStart). Format 2 means named, so a wiki in format 0 or 1 whose
+// settings name users and whose history has no user's commit is one whose
+// naming was cut off, or not begun (zonewiki user add): the next start
+// names it.
+
+package wiki
+
+import (
+	"fmt"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/store"
+)
+
+// nameWiki: the wiki's first users taken on: a wiki whose private/ or
+// groups/ hold a folder is refused (OldFoldersError), nothing written;
+// then the main space's first list (an empty file a cut-off write left
+// written again), the Inbox's shared tasks in general (FileInGeneral), and
+// last format 2 in a commit of its own. A step that fails is the error,
+// and the next naming begins again; each is done once (the main space's
+// file and the filed tasks are left as they are). The caller puts the
+// spaces' files in effect after. With the users in the settings in effect
+// (FileInGeneral files nothing without).
+func (wk *Wiki) nameWiki() error {
+	if err := wk.OldFoldersError(); err != nil {
+		return fmt.Errorf("the wiki can't be named: %w", err)
+	}
+	if err := wk.WriteMainSpaceUntaken("", true); err != nil {
+		return fmt.Errorf("%s can't be written (%v), and the wiki's naming writes it: mend it (the folder, its owner, the disk) "+
+			"and start again", people.SpaceFileName(place.MainSpaceFile), err)
+	}
+	if err := wk.FileInGeneral(); err != nil {
+		return fmt.Errorf("the shared tasks without a list can't be given the list general, as the wiki's naming does (%v): "+
+			"mend that and start again", err)
+	}
+	return wk.NoteFormat(store.SpacesFormat)
+}
+
+// startKind: what StartFromSettings asks of the wiki before git is set up:
+// the temp files of a cut-off write of .zone-format dropped, its format
+// (CheckWikiFormat) and what the start is to do with its users
+// (StartKind); an error stops the start.
+func (wk *Wiki) startKind() (int, store.StartKind, error) {
+	wk.DropFormatTemps()
+	format, err := wk.CheckWikiFormat()
+	if err != nil {
+		return format, store.NotNamed, err
+	}
+	kind, err := wk.StartKind()
+	return format, kind, err
+}
+
+// nameAtStart: what MakeReady does with the users StartKind found: names
+// the wiki (NameNow) and puts its spaces' files in effect, or notes a new
+// wiki without users as FirstFormat; an error stops the start.
+func (wk *Wiki) nameAtStart(format int, kind store.StartKind) error {
+	switch {
+	case kind == store.NameNow:
+		if err := wk.nameWiki(); err != nil {
+			return err
+		}
+		wk.TakeSpacesNow()
+	case kind == store.NotNamed && format == 0:
+		return wk.NoteFormat(store.FirstFormat)
+	}
+	return nil
+}

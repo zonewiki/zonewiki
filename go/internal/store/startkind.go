@@ -1,0 +1,133 @@
+// What a start finds the wiki to be: named (a user in its settings, format
+// 2), to be named now, or not named yet; or why it won't start on it
+// (StartKind). It only reads.
+
+package store
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"zonewiki/internal/history"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+)
+
+// StartKind: what a start does with the wiki's users (Store.StartKind).
+type StartKind int
+
+const (
+	// NotNamed: no user yet (format 0 or 1, none in the settings).
+	NotNamed StartKind = iota
+	// NameNow: users in the settings of a wiki in format 0 or 1 that had
+	// none before (zonewiki user add, or a naming cut off): the start
+	// names it (format 2).
+	NameNow
+	// Named: users, format 2.
+	Named
+)
+
+// StartKind: what the wiki is to this start, by its format on disk (none:
+// 0), the users in the settings taken, its history and the folders of an
+// older layout (OldFoldersError); every answer it can't give is an error,
+// never "no users". Format 2 means named: without a user it is refused,
+// no git asked. Format 0 or 1 with users is refused where it had users
+// before (a user's commit, or folders in private/ or groups/), which only
+// Zonewiki 0.8 takes on; without users, where a settings file that sets no
+// login lost them (a user's commit, or without .git the old folders).
+func (st *Store) StartKind() (StartKind, error) {
+	format, err := st.ReadWikiFormat()
+	if err != nil {
+		return NotNamed, fmt.Errorf("%s can't be read: %v", FormatFileName, err)
+	}
+	s := st.Settings()
+	switch {
+	case format >= SpacesFormat && s.Users != nil:
+		return Named, nil
+	case format >= SpacesFormat:
+		return NotNamed, fmt.Errorf("the wiki's files are in format %d (%s), which only a wiki with users is in, and its settings name no user: "+
+			"restore %s from a backup, or add a user (zonewiki user add NAME)", format, FormatFileName, people.ConfigName())
+	case s.Users != nil:
+		return NameNow, st.hadUsersBefore()
+	case s.AuthOn() || s.NoLogin: // a wiki password or no-login: its file wasn't lost
+		return NotNamed, nil
+	}
+	return NotNamed, st.lostUsers()
+}
+
+// hadUsersBefore: why a wiki in format 0 or 1 whose settings name users
+// had users before they were named (a user's commit, folders in private/
+// or groups/), which only Zonewiki 0.8 takes on; nil where it had none.
+func (st *Store) hadUsersBefore() error {
+	user, err := st.usersInHistory()
+	if err != nil {
+		return err
+	}
+	if user != "" {
+		return fmt.Errorf("this wiki had users before (%s made changes in its history), and its files are in an older format (%s): "+
+			"start it once with Zonewiki 0.8, which takes them on, then this release", user, FormatFileName)
+	}
+	return st.OldFoldersError()
+}
+
+// lostUsers: why a wiki in format 0 or 1 whose settings set no login lost
+// its users' file: a user's commit in its history, or without a history
+// the folders of its users and groups (private/, groups/); nil where
+// nothing says it had users.
+func (st *Store) lostUsers() error {
+	user, err := st.usersInHistory()
+	if err != nil {
+		return err
+	}
+	if user != "" {
+		return fmt.Errorf("this wiki had users (%s made changes in its history), but its settings file %s, "+
+			"which holds them, sets no users and no password: it isn't there or holds none (Zonewiki doesn't keep it in git, "+
+			"so a clone of the git remote has none). "+
+			"Restore %s from a backup, or add the users again (zonewiki user add NAME). "+
+			"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
+			user, people.ConfigName(), people.ConfigName(), people.ConfigName())
+	}
+	folder, err := st.oldFolder()
+	if err != nil {
+		return err
+	}
+	if there, err := history.HasGitDir(st.Cfg.Data); err != nil || there || folder == "" {
+		return err
+	}
+	return fmt.Errorf("this wiki has no history, its settings file %s sets no users and no password, and %s holds a folder, "+
+		"as a wiki with users kept its users' and groups' pages before spaces/: if it had users, restore %s from a backup; "+
+		"if not, rename %s/ and %s/", people.ConfigName(), folder, people.ConfigName(), place.FormerUsersFolder(), place.FormerGroupsFolder())
+}
+
+// OldFoldersError: why a wiki can't be named while private/ or groups/
+// hold a folder, as a user's or a group's pages were kept before spaces/
+// (place.FormerUsersFolder), which only Zonewiki 0.8 moves; an error too
+// where either can't be listed. Asked wherever a wiki is named.
+func (st *Store) OldFoldersError() error {
+	folder, err := st.oldFolder()
+	if err != nil || folder == "" {
+		return err
+	}
+	return fmt.Errorf("%s holds a folder, as a wiki with users kept its users' and groups' pages before spaces/: "+
+		"if it had users, start it once with Zonewiki 0.8, which moves them into spaces/, then this release; "+
+		"if not, rename %s/ and %s/", folder, place.FormerUsersFolder(), place.FormerGroupsFolder())
+}
+
+// oldFolder: the first folder in private/ or groups/ ("private/alice"),
+// "" where neither holds one; an error where either can't be listed.
+func (st *Store) oldFolder() (string, error) {
+	for _, dir := range []string{place.FormerUsersFolder(), place.FormerGroupsFolder()} {
+		entries, err := os.ReadDir(filepath.Join(st.Cfg.Data, dir))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("%s/ can't be listed, to see whether it holds a user's or a group's pages from before spaces/: %v", dir, err)
+		}
+		for _, e := range entries {
+			if e.IsDir() || e.Type()&fs.ModeSymlink != 0 { // a link may name a folder
+				return place.FormerFolder(dir, e.Name()), nil
+			}
+		}
+	}
+	return "", nil
+}

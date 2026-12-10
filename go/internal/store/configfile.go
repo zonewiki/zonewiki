@@ -213,7 +213,7 @@ func (st *Store) TakeSettings() (s *Settings, f *settingsfile.File, err error) {
 		// The users (or the password) gone: everyone could get in, and
 		// spaces/ would be an ordinary folder. Only on purpose, a restart,
 		// which a wiki with users in its history takes only with no-login =
-		// yes (MissingUsers). The wiki had a login a moment ago, so that is
+		// yes (StartKind). The wiki had a login a moment ago, so that is
 		// known without git: whatever the file says, no-login = yes too
 		// (an emptied file, a truncation, is never taken).
 		err = fmt.Errorf("%s sets no users and no password now, which leaves the wiki without a login "+

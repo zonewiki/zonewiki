@@ -115,12 +115,12 @@ func main() {
 	flag.Parse()
 	s := wk.OpenFolder(*initWiki)
 	*addr = listenAddress(wk, *addr)
-	format := wk.StartFromSettings(s)
+	format, kind := wk.StartFromSettings(s)
 	if content.PublicDir = *public; content.PublicDir == "" {
 		content.PublicDir = wiki.FindPublic()
 	}
 	sv := web.New(wk) // the routes it serves the wiki on
-	wk.MakeReady(format)
+	wk.MakeReady(format, kind)
 	sv.LogStartWarnings(s) // of the wiki made ready: what a move into spaces/ left
 	// The semantic index's worker reads tasks: after the task files are set up.
 	wk.StartSemantic(*semanticTest)
