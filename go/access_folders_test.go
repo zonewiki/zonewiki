@@ -44,8 +44,8 @@ func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 		userMain(wk, args, getenv, strings.NewReader(input), &out, &errs)
 		return out.String(), errs.String()
 	}
-	// A wiki with users keeps one, --password and --open too.
-	for _, args := range [][]string{{"remove", "alice"}, {"remove", "alice", "--password"}, {"remove", "alice", "--open"}} {
+	// A wiki with users keeps one.
+	for _, args := range [][]string{{"remove", "alice"}} {
 		if _, errs := user("wiki-password\nwiki-password\n", args...); errs != "zonewiki user: alice is the last user, and a wiki with users keeps one "+
 			"(its spaces/ is theirs): add another first (zonewiki user add NAME), then remove alice.\n" {
 			t.Errorf("%v: %q", args, errs)

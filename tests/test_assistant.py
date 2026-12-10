@@ -1,6 +1,6 @@
 """Connect an assistant (/assistant, docs/spec/mcp.md): whoever is signed
 in makes and revokes their MCP token in the browser, as zonewiki user token
-(or config token, without users) does on the host."""
+NAME does on the host."""
 
 import hashlib
 import io

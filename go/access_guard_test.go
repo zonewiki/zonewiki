@@ -418,7 +418,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	}
 
 	today := map[string]int{
-		"commands.go userCommand.remove":                 3, // its messages: without users spaces/ is an ordinary folder
+		"commands.go userCommand.remove":                 1, // its message: the last user keeps spaces/
 		"internal/store/configfile.go loginTakenAway":    1, // the same, why a change waits for a restart
 		"internal/mcp/mcpargs.go Tools.NotYours":         1, // a refusal, naming the folder
 		"internal/content/merge.go CommitOthersDrafts":   1, // what lies uncommitted in the folder

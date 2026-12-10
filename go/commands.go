@@ -43,7 +43,7 @@ const userUsage = `Usage: zonewiki user COMMAND
     [--role ROLE]         their role: admin, editor (the default) or viewer
   reset NAME              a link for a user to set a new password, for 24 hours (shown once)
   remove NAME             remove a user (their private pages and tasks stay); never the last one:
-                          a wiki with users keeps one (--password and --open no longer change that)
+                          a wiki with users keeps one
   list                    the users, their roles, and which MCP tokens each has`
 
 const groupUsage = `Usage: zonewiki group COMMAND
@@ -58,10 +58,8 @@ A group is renamed in the browser (Groups): its pages and lists follow.`
 const configUsage = `Usage: zonewiki config COMMAND
   check            check the settings and show those in effect
   set KEY VALUE    set one of the wiki's settings (hosts, locale, noshare …)
-  unset KEY        back to its default (password: no login; mcp-token, mcp-read-token: that token ends)
-  passwd           set the wiki's password, without users (asks for it)
-  token [--read]   give the wiki a new MCP token, without users (the old one stops working);
-                   --read: its token that only reads, beside it`
+  unset KEY        back to its default (mcp-token, mcp-read-token: that token ends)
+A password and an MCP token are a user's: zonewiki user add NAME, user passwd NAME, user token NAME`
 
 // openConfig: the wiki (cfg) and its settings file (empty if there is none).
 func openConfig(wk *wiki.Wiki, getenv func(string) string) (*settingsfile.File, error) {
@@ -143,20 +141,18 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 // it changes, and where it reads and writes. Each command is a method that
 // returns the exit code.
 type userCommand struct {
-	cmd, name    string
-	role         string   // --role ROLE, or role's second argument
-	email        string   // email's second argument
-	groupArgs    []string // group NAME's +GROUP and -GROUP words
-	roleFlag     bool
-	tokenFlag    bool // --mcp-token (add)
-	readFlag     bool // --read (token): the token that only reads
-	passwordFlag bool // --password (remove)
-	openFlag     bool // --open (remove)
-	removeFlag   bool // --remove (email)
-	f            *settingsfile.File
-	stdin        io.Reader
-	stdout       io.Writer
-	stderr       io.Writer
+	cmd, name  string
+	role       string   // --role ROLE, or role's second argument
+	email      string   // email's second argument
+	groupArgs  []string // group NAME's +GROUP and -GROUP words
+	roleFlag   bool
+	tokenFlag  bool // --mcp-token (add)
+	readFlag   bool // --read (token): the token that only reads
+	removeFlag bool // --remove (email)
+	f          *settingsfile.File
+	stdin      io.Reader
+	stdout     io.Writer
+	stderr     io.Writer
 }
 
 func (c *userCommand) fail(format string, a ...any) int {
@@ -182,7 +178,7 @@ func (c *userCommand) parse(cmd string, args []string) bool {
 		args = slices.DeleteFunc(args, is)
 		return found
 	}
-	c.tokenFlag, c.passwordFlag, c.openFlag = flag("--mcp-token"), flag("--password"), flag("--open")
+	c.tokenFlag = flag("--mcp-token")
 	c.removeFlag, c.readFlag = flag("--remove"), flag("--read")
 	if i := slices.IndexFunc(args, func(a string) bool { return a == "--role" || a == "-role" }); i >= 0 && i+1 < len(args) {
 		c.role, c.roleFlag = strings.ToLower(args[i+1]), true
@@ -202,7 +198,6 @@ func (c *userCommand) parse(cmd string, args []string) bool {
 	if !slices.Contains([]string{"add", "passwd", "token", "role", "email", "group", "disable", "enable", "shared", "invite",
 		"reset", "remove", "list"}, cmd) ||
 		len(args) != wantArgs || c.removeFlag && cmd != "email" && cmd != "shared" || c.tokenFlag && cmd != "add" || c.readFlag && cmd != "token" || c.roleFlag && cmd != "add" && cmd != "invite" ||
-		(c.passwordFlag || c.openFlag) && cmd != "remove" || c.passwordFlag && c.openFlag ||
 		slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "-") }) {
 		return false
 	}
@@ -385,17 +380,6 @@ func (c *userCommand) setRole(wk *wiki.Wiki) int {
 	}
 	fmt.Fprintf(c.stdout, "%s is %s now.\n", c.name, people.WithArticle(c.role))
 	return 0
-}
-
-// noLoginNote: what the next start takes, said when a change of key leaves
-// no login and no no-login = yes: a wiki whose history has users' changes
-// is refused then (StartKind), which only git knows, so it is said, not
-// refused here.
-func noLoginNote(stdout io.Writer, f *settingsfile.File, key string) {
-	if s := wiki.SettingsOf(f.Text()); (key == "password" || key == "no-login") && !s.AuthOn() && !s.NoLogin {
-		fmt.Fprintln(stdout, "Where the wiki's history has users' changes, Zonewiki starts on it only with a login, "+
-			"or with no login on purpose: zonewiki config set no-login yes.")
-	}
 }
 
 // setEmail: email NAME ADDRESS sets a user's address (refused when it
@@ -623,26 +607,12 @@ func (c *userCommand) setDisabled(wk *wiki.Wiki) int {
 }
 
 func (c *userCommand) remove(wk *wiki.Wiki) int {
-	last := len(c.f.Users) == 1
-	switch {
-	case last: // --password and --open too: a wiki with users keeps one (format 2), as its reload and start insist
+	if len(c.f.Users) == 1 { // a wiki with users keeps one (format 2), as its reload and start insist
 		return c.fail("%s is the last user, and a wiki with users keeps one (its %s/ is theirs): "+
 			"add another first (zonewiki user add NAME), then remove %s.", c.name, place.SpacesFolder(), c.name)
-	case !last && (c.passwordFlag || c.openFlag):
-		return c.fail("user remove no longer takes --password or --open: a wiki with users keeps one. Remove %s without them.", c.name)
 	}
 	wiki.DropOwner(c.f, c.name)
 	c.f.RemoveUser(c.name)
-	if c.passwordFlag {
-		password, ok := people.AskPassword(c.stdin, c.stderr)
-		if !ok {
-			return 1
-		}
-		c.f.Set("", "password", people.HashPassword(password))
-	}
-	if c.openFlag {
-		c.f.Set("", "no-login", "yes") // on purpose: no first-run page (setup.go)
-	}
 	if !c.save(wk) {
 		return 1
 	}
@@ -661,22 +631,11 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	if err := wk.NoteRemoved(c.name); err != nil {
 		fmt.Fprintf(c.stderr, "%s couldn't be noted as removed in %s/removed-users: %v\n", c.name, people.StateDirName, err)
 	}
-	switch {
-	case c.openFlag:
-		fmt.Fprintln(c.stdout, "No users and no password now: the wiki has no login, and "+place.SpacesFolder()+"/ is an "+
-			"ordinary folder. A running Zonewiki takes this only at its next start (restart it).")
-	case c.passwordFlag:
-		fmt.Fprintln(c.stdout, "No users now: the wiki's password signs in, and "+place.SpacesFolder()+"/ is an ordinary folder.")
-	}
 	dir := place.UserFolder(c.name)
 	if !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, dir)) {
 		return 0
 	}
-	if last {
-		fmt.Fprintf(c.stdout, "Their files stay in the wiki: %s/.\n", dir)
-	} else {
-		fmt.Fprintf(c.stdout, "Their files stay in the wiki, seen by no one: %s/. Move or delete them there.\n", dir)
-	}
+	fmt.Fprintf(c.stdout, "Their files stay in the wiki, seen by no one: %s/. Move or delete them there.\n", dir)
 	return 0
 }
 
@@ -721,14 +680,7 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 		fmt.Fprintln(stdout, configUsage)
 		return 0
 	}
-	// token --read: the token that only reads (-read too, as Go's flags take it).
-	read := false
-	if firstOf(args) == "token" {
-		isRead := func(a string) bool { return a == "--read" || a == "-read" }
-		read = slices.ContainsFunc(args, isRead)
-		args = slices.DeleteFunc(slices.Clone(args), isRead)
-	}
-	wantArgs := map[string]int{"check": 0, "passwd": 0, "token": 0, "set": 2, "unset": 1}
+	wantArgs := map[string]int{"check": 0, "set": 2, "unset": 1}
 	if n, ok := wantArgs[firstOf(args)]; !ok || len(args)-1 < n || n < 2 && len(args)-1 != n {
 		fmt.Fprintln(stderr, configUsage)
 		return 2
@@ -750,13 +702,21 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 		showSettings(stdout, f, s)
 	case "set", "unset":
 		key := args[1]
+		// A password and the MCP tokens are a user's; without users, the
+		// way to one is naming the wiki, which also ends its password.
+		way := map[string]string{"password": "zonewiki user passwd NAME", "mcp-token": "zonewiki user token NAME",
+			"mcp-read-token": "zonewiki user token NAME --read"}[key]
+		if len(f.Users) == 0 {
+			way = "name the wiki: zonewiki user add NAME"
+		}
 		switch {
 		case key == "password" && args[0] == "set":
-			return fail("the password is set with: zonewiki config passwd")
-		case key == "mcp-token" && args[0] == "set":
-			return fail("the MCP token is made with: zonewiki config token")
-		case key == "mcp-read-token" && args[0] == "set":
-			return fail("the MCP token that only reads is made with: zonewiki config token --read")
+			return fail("the password is a user's: %s", way)
+		case (key == "mcp-token" || key == "mcp-read-token") && args[0] == "set":
+			return fail("an MCP token is a user's: %s", way)
+		case key == "password" && len(f.Users) == 0:
+			// Unset, it would leave the next start's naming to whoever comes first.
+			return fail("the wiki's password stays until the wiki is named: zonewiki user add NAME (that ends the password)")
 		case !people.KnownKey(key):
 			return fail("%q isn't a setting Zonewiki knows.", key)
 		}
@@ -772,37 +732,6 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 		if err := wk.SaveConfig(f); err != nil {
 			return fail("%v", err)
 		}
-		if args[0] == "unset" && key == "password" && len(f.Users) == 0 {
-			fmt.Fprintln(stdout, "The wiki has no login now. A running Zonewiki takes this only at its next "+
-				"start (restart it).")
-		}
-		noLoginNote(stdout, f, key)
-	case "passwd", "token":
-		if len(f.Users) > 0 {
-			return fail("with users, each has their own: zonewiki user %s NAME", args[0])
-		}
-		if args[0] == "passwd" {
-			password, ok := people.AskPassword(stdin, stderr)
-			if !ok {
-				return 1
-			}
-			f.Set("", "password", people.HashPassword(password))
-			if err := wk.SaveConfig(f); err != nil {
-				return fail("%v", err)
-			}
-			fmt.Fprintln(stdout, "Changed the wiki's password.")
-			return 0
-		}
-		token := wiki.NewToken()
-		f.Set("", people.TokenKey(read), people.HashToken(token))
-		if err := wk.SaveConfig(f); err != nil {
-			return fail("%v", err)
-		}
-		if read {
-			fmt.Fprintf(stdout, "The wiki's new MCP token that only reads (shown only now; an old one of that kind no longer works): %s\n", token)
-			return 0
-		}
-		fmt.Fprintf(stdout, "The wiki's new MCP token (shown only now; an old one no longer works): %s\n", token)
 	}
 	return 0
 }

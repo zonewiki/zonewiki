@@ -26,7 +26,7 @@ So the wiki keeps up with what the user looks up, without the model writing on i
 
 **Two ways in.**
 With a login, a client is given only the address, `http://localhost:5080/mcp`: it opens the wiki in its user's browser, they sign in and allow it, and it gets tokens of its own (Connecting with OAuth, below).
-Or a client registers the address with the HTTP transport and the header `Authorization: Bearer <token>`, a token that doesn't change, from the page **Connect an assistant** (below) or from `./run.sh config token` (with users, `./run.sh user token NAME`): for a client that can't open a browser, a script, or a wiki without a login.
+Or a client registers the address with the HTTP transport and the header `Authorization: Bearer <token>`, a token that doesn't change, from the page **Connect an assistant** (below) or from `./run.sh user token NAME`: for a client that can't open a browser, a script, or a wiki without a login.
 Either way the assistant acts as the user whose token it is.
 A second token of the same owner only reads (A token that only reads, below).
 
@@ -67,7 +67,7 @@ Whoever asks with it is its user as a read-only connection is (`mcpAuthorized` m
 
 - **Its own section on the page**, "A token that only reads", with the same two rows: "Set" or "None", **Make a read-only token** (**Make a new read-only token**) and **Revoke the read-only token**.
   They are the token's routes with `kind=read` in the form: `POST /assistant/token` (the password again, shown once: "Your new token that only reads"), `POST /assistant/revoke` (`?done=revoke-read`).
-- **On the host**: `zonewiki user token NAME --read`, without users `zonewiki config token --read`; `config unset mcp-read-token` ends the wiki's.
+- **On the host**: `zonewiki user token NAME --read`; on a wiki without users, `config unset mcp-read-token` ends the wiki's.
 - **The two are apart**: a new one of either kind replaces only its own kind, and revoking one leaves the other.
   The settings file is refused when a read-only token's hash is any other token's, its own user's included, since which of the two a call came with must be certain.
 - **Either turns `/mcp` on** (`mcpOn`).

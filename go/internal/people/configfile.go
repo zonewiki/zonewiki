@@ -372,7 +372,7 @@ var settingParsers = []settingParser{
 func parsePassword(s *Settings, v setting) error {
 	if s.PasswordHash = v.text; v.set {
 		if _, _, _, err := parseHash(s.PasswordHash); err != nil {
-			return fmt.Errorf("%s… isn't a password hash (%v). Set the password with: zonewiki config passwd",
+			return fmt.Errorf("%s… isn't a password hash (%v). Remove the line, then name the wiki: zonewiki user add NAME",
 				v.where, err)
 		}
 	}
@@ -381,8 +381,8 @@ func parsePassword(s *Settings, v setting) error {
 
 func parseMCPToken(s *Settings, v setting) error {
 	if s.MCPToken = v.text; v.set && !isTokenHash(s.MCPToken) {
-		return fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Make a token with: "+
-			"zonewiki config token", v.where)
+		return fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Remove the line: a token is a user's "+
+			"(zonewiki user token NAME)", v.where)
 	}
 	return nil
 }
@@ -391,12 +391,12 @@ func parseMCPToken(s *Settings, v setting) error {
 // not be.
 func parseMCPReadToken(s *Settings, v setting) error {
 	if s.MCPReadToken = v.text; v.set && !isTokenHash(s.MCPReadToken) {
-		return fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Make a token with: "+
-			"zonewiki config token --read", v.where)
+		return fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Remove the line: a token is a user's "+
+			"(zonewiki user token NAME --read)", v.where)
 	}
 	if s.MCPReadToken != "" && s.MCPReadToken == s.MCPToken {
 		return fmt.Errorf("%s… is the mcp-token too: the token that only reads would read and change. "+
-			"Make a new one with: zonewiki config token --read", v.where)
+			"Remove the line: a token is a user's (zonewiki user token NAME --read)", v.where)
 	}
 	return nil
 }

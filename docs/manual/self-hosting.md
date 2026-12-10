@@ -16,7 +16,7 @@ There are four ways to run it; pick the first that fits:
 Whichever you choose, the wiki is a folder of Markdown files, so you can change the way later and keep the wiki.
 
 This page writes the commands as `./run.sh …` and puts settings in `.env`, as Zonewiki in a container has them, with Docker and from the repository alike.
-With the binary, a command is `./zonewiki …` (`./zonewiki config passwd`, `./zonewiki user add anna`),
+With the binary, a command is `./zonewiki …` (`./zonewiki config check`, `./zonewiki user add anna`),
 and a setting is an environment variable you give it at the start, since the binary reads no `.env`; [Where settings live](#where-settings-live) shows how to keep several.
 
 ## With the binary
@@ -263,15 +263,15 @@ Either way it asks for a password (at least 8 characters, twice), then **Set the
 Whoever reaches a new wiki first sets its login, so do this right after starting it.
 If you meet a login you didn't set, remove it on the host, in `.zone/config`.
 
-From the terminal it's the same:
+From the terminal, a first user names the wiki, and is its admin:
 
 ```bash
-./run.sh config passwd          # one password for the wiki
-./run.sh user add anna          # or: a first user, who is an admin
+./run.sh user add anna          # asks for anna's password twice
 ```
 
 The first user names the wiki at once, Zonewiki running or not; no restart is needed.
 To do it unattended (a script, a deploy), give the password twice on the standard input: `printf 'pw\npw\n' | ./run.sh user add anna`.
+A wiki password from an earlier Zonewiki stays until then: naming the wiki ends it, and `config unset password` refuses to take it away before.
 
 Adding users, roles, groups, spaces and invites is in [Teams](teams.md).
 To keep a wiki on the network open on purpose, without a login: `./run.sh config set no-login yes`.
@@ -341,7 +341,7 @@ Then tell Zonewiki its name and address, and set the login:
 ```bash
 ./run.sh config set hosts wiki.example.org
 ./run.sh config set base-url https://wiki.example.org
-./run.sh config passwd
+./run.sh user add anna
 ```
 
 Leave `ZONE_ALLOW_REMOTE` off: the proxy reaches Zonewiki on localhost, and nobody can go around HTTPS to port 5080.
@@ -452,8 +452,6 @@ A wiki without users moves nothing, and this release doesn't move such folders a
 | `./run.sh update` | Update Zonewiki and start it again |
 | `./run.sh config check` | Each setting in effect, or what's wrong |
 | `./run.sh config set KEY VALUE` | Set a key in `.zone/config`; `config unset KEY` for its default |
-| `./run.sh config passwd` | The wiki's password, without users |
-| `./run.sh config token` | The wiki's token for assistants, without users |
 | `./run.sh user add NAME` | A new user; `--role viewer` or `--role admin` for another role |
 | `./run.sh user passwd NAME` | A new password for a user |
 | `./run.sh user token NAME` | A new token for a user's assistant; the old one stops working |

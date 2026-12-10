@@ -59,7 +59,7 @@ Out of the box Zonewiki listens on localhost only:
 with `run.sh` and compose, the container's port is published on the host's loopback (`ZONE_BIND=127.0.0.1`);
 the binary run by hand listens on `127.0.0.1:5080`, as a port alone in `--addr` (`:5080`, the default) means localhost unless `ZONE_ALLOW_REMOTE` is set (`ListenAddr` in `go/internal/web/server.go`).
 It refuses a foreign `Host` header (DNS rebinding) and cross-site writes.
-Anything reachable beyond localhost belongs behind HTTPS, with a login (`./run.sh config passwd`, or users).
+Anything reachable beyond localhost belongs behind HTTPS, with a login (a first user: `./run.sh user add NAME`).
 
 ### Self-hosting behind HTTPS
 
@@ -77,7 +77,7 @@ wiki.example.org {
 ```bash
 ./run.sh config set hosts wiki.example.org
 ./run.sh config set base-url https://wiki.example.org
-./run.sh config passwd                 # long and unique
+./run.sh user add anna                 # a password long and unique
 ```
 
 Leave `ZONE_ALLOW_REMOTE` off then.
@@ -125,7 +125,7 @@ Behind the proxy the session cookie is `Secure` and named `__Host-session` (The 
 
 ### The login gate
 
-A password turns on a login gate: `./run.sh config passwd` writes its hash as `password` in the settings file (`.zone/config`).
+A password turns on a login gate: a user's (`./run.sh user add NAME` writes its hash in the user's section of the settings file, `.zone/config`), or the one `password` an earlier Zonewiki's `config passwd` wrote there, which naming the wiki ends (`config unset password` refuses it on a wiki without users).
 Without one, no login is needed.
 
 The routes:
@@ -208,7 +208,7 @@ Tests: `TestSigningOut` in `go/internal/web/security_test.go` and in `tests/test
 
 #### A new password
 
-A new password is set on the host (`zonewiki user passwd`, `zonewiki config passwd`), by a reset link, or in the browser on Change password (`/password`, `go/internal/web/password.go`).
+A new password is set on the host (`zonewiki user passwd`), by a reset link, or in the browser on Change password (`/password`, `go/internal/web/password.go`).
 Change password asks for the password one has, throttled as the login is, so a stolen session alone doesn't take the account over (Signing in in `docs/spec/users.md`).
 
 #### A mail address
@@ -221,7 +221,7 @@ An address set on the host is confirmed as it is; one that came with `zonewiki i
 With the mail folder (`ZONE_MAIL_SPOOL`, The mail folder in `docs/spec/deployment.md`) a mail waits in `.zone/outbox/`, owner-only and out of git as all of `.zone/`.
 
 A new password ends sessions, not assistants.
-An MCP token and the OAuth connections a user allowed go on working after Change password, `zonewiki user passwd` or `zonewiki config passwd`, as a token outlasts the session it was made in (Connect an assistant in `docs/spec/mcp.md`).
+An MCP token and the OAuth connections a user allowed go on working after Change password or `zonewiki user passwd`, as a token outlasts the session it was made in (Connect an assistant in `docs/spec/mcp.md`).
 So whoever fears an account was taken over also ends its assistants:
 
 - Revoke the token and End each connection on Connect an assistant (`/assistant`),
@@ -610,7 +610,7 @@ It does nothing else: every other route still wants a session (Files in `docs/sp
 one upload, within five minutes, of the file and to the place the tool call named, as the asker that call came from and with what they may do when it is used.
 It is kept in memory as its hash, counted like a token when wrong, and reads nothing (Upload tickets in `docs/spec/mcp.md`).
 
-**Made** on the host (`zonewiki config token`, `zonewiki user token`; `--read` for the one that only reads), or in the browser on `/assistant` by whoever is signed in, for themselves only and with their password again, so a stolen session alone makes none (Connect an assistant in `docs/spec/mcp.md`).
+**Made** on the host (`zonewiki user token`; `--read` for the one that only reads), or in the browser on `/assistant` by whoever is signed in, for themselves only and with their password again, so a stolen session alone makes none (Connect an assistant in `docs/spec/mcp.md`).
 
 ### OAuth for `/mcp`
 

@@ -203,7 +203,7 @@ def write_main_space(config: str) -> None:
 
 
 def password_hash(password: str, iterations: int = 1000) -> str:
-    """A password's hash as `zonewiki config passwd` makes it (go/internal/access/users.go), with a
+    """A password's hash as `zonewiki user add` makes it (go/internal/access/users.go), with a
     fixed salt so the settings, and so the server, stay the same between
     requests, and few iterations, so a login is quick."""
     salt = b"zone-tests-salt!"

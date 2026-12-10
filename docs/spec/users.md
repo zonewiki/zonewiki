@@ -73,9 +73,9 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 
 | Key | Does | Values | Default |
 |-----|------|--------|---------|
-| `password` | The login gate without users: a hash (`zonewiki config passwd`) | `pbkdf2-sha256:<iterations>:<salt>:<hash>` | no login |
-| `mcp-token` | Turns on `/mcp` without users: the token's hash (`zonewiki config token`) | `sha256:` and 64 lowercase hex digits | `/mcp` off |
-| `mcp-read-token` | A second token, which only reads (`zonewiki config token --read`; A token that only reads in `docs/spec/mcp.md`); turns on `/mcp` too | the same, and not the `mcp-token`'s | none |
+| `password` | The login gate without users: a hash (an earlier Zonewiki's `config passwd`; naming the wiki ends it) | `pbkdf2-sha256:<iterations>:<salt>:<hash>` | no login |
+| `mcp-token` | Turns on `/mcp` without users: the token's hash (`/assistant`) | `sha256:` and 64 lowercase hex digits | `/mcp` off |
+| `mcp-read-token` | A second token, which only reads (`/assistant`; A token that only reads in `docs/spec/mcp.md`); turns on `/mcp` too | the same, and not the `mcp-token`'s | none |
 | `hosts` | Names Zonewiki may be reached by besides localhost (The Host check in `docs/spec/security.md`) | host names, comma-separated | localhost only |
 | `base-url` | Zonewiki's address as the browser knows it, for links handed to AI clients (`docs/spec/mcp.md`) and links in mail | a URL (`https://wiki.example.org`) | the address the request came in on |
 | `git-remote` | A remote for the wiki's repository; `origin` is set to it (`setGitRemote`) | a git remote's URL | none |
@@ -326,9 +326,7 @@ With `run.sh` they are `./run.sh user …`, `./run.sh group …` and `./run.sh c
 | `group list` | The groups: what each includes, its owners, and who is in it |
 | `config check` | What's wrong, or each setting in effect and where it comes from |
 | `config set KEY VALUE` | Sets any other key of the wiki's table; a value is one line |
-| `config unset KEY` | Back to its default; `password`: no login (a running Zonewiki takes it only at a restart), `mcp-token`, `mcp-read-token`: that token ends (`/mcp` off when none is left) |
-| `config passwd` | Without users: the wiki's password, asked twice |
-| `config token [--read]` | Without users: the wiki's MCP token, shown once; `--read`: its token that only reads |
+| `config unset KEY` | Back to its default; `mcp-token`, `mcp-read-token`: that token ends (`/mcp` off when none is left); never the `password` of a wiki without users (name it: `user add`) |
 
 One more command reads the wiki and changes nothing: `zonewiki upgrade --dry-run` says what the next start does to bring a wiki an earlier Zonewiki kept to this one's format (its users' and groups' folders moved from `private/` and `groups/` into `spaces/`), and what would stop it (The move into spaces/ in `docs/spec/deployment.md`).
 
@@ -353,16 +351,16 @@ the password prompt's echo is off (`EchoOff`, the container has a terminal; `-T`
 #### A password from a command
 
 A password from a command has at least 8 characters (`AskPassword`, `PasswordMin`), as on the pages that set one:
-`user add`, `user passwd` and `config passwd` ask for it twice and refuse a shorter one ("Choose a password of at least 8 characters."), changing nothing.
+`user add` and `user passwd` ask for it twice and refuse a shorter one ("Choose a password of at least 8 characters."), changing nothing.
 
 #### What the commands refuse
 
 They refuse a change Zonewiki wouldn't start with ("not changed: …", the file as it was):
 a user who is there already (add) or isn't (the others),
 a value that doesn't check (or isn't one line),
-`config passwd`/`token` with users (each has their own),
-`config set password`/`mcp-token` (those have their commands; `config unset` takes them out: no login, `/mcp` off).
-A change of `password` or `no-login` that leaves no login and no `no-login = yes` isn't refused, since only the history can say whether the next start takes it: the command says that a wiki whose history has users' commits starts only with a login or `no-login = yes` (A wiki that lost its users, above).
+`config set password`/`mcp-token`/`mcp-read-token` (a user's: `user passwd NAME`, `user token NAME`; without users the command says to name the wiki, `user add NAME`),
+`config unset password` on a wiki without users (unset, it would leave the next start's naming to whoever comes first; `user add NAME` ends it instead), read from the file as the command parsed it, a file it can't read refusing too; `config unset mcp-token` takes the token out (`/mcp` off).
+`config unset no-login` on a wiki without a login isn't refused: only the history says whether the next start takes it, and a wiki whose history has users' commits starts only with a login or `no-login = yes` (A wiki that lost its users, above).
 `user add` of a name with an open invite is refused too (Invite and reset links, below).
 `config set no-login yes` on a wiki with users or a password is refused (remove a password first; a wiki with users keeps one), and every write of the file (the commands, the admin page, sign-up, invites, `/setup`, a password changed) drops a `no-login` left beside a login: said before the login, it would open the wiki if the users' sections were later lost.
 An import (`zonewiki import`) takes the archive's file as it is, a `no-login` beside its users too: the start's log line says to remove it, and the next write does.
@@ -371,7 +369,7 @@ A start whose file still has both (written before this) logs the line to remove,
 #### Between a password and users
 
 The first `user add` replaces the wiki's `password`, `mcp-token` and `mcp-read-token` (with users each has their own) and says so.
-The last user never goes: every wiki with users keeps one, as it is named (format 2) and its spaces/ is theirs, so `user remove` refuses the last ("add another first"), whatever `--password` or `--open` say (the two flags change nothing else now); the reload and the start refuse a file without users on a named wiki too (`loginTakenAway`, `StartKind`).
+The last user never goes: every wiki with users keeps one, as it is named (format 2) and its spaces/ is theirs, so `user remove` refuses the last ("add another first"); the reload and the start refuse a file without users on a named wiki too (`loginTakenAway`, `StartKind`).
 
 #### Never back to no admin
 
@@ -419,7 +417,7 @@ and `GET /api/health` answers 503 with it (without a session: only that there is
 so `zonewiki health` (the container's healthcheck) fails until the file is fixed.
 A broken edit never locks everyone out or opens the wiki.
 A file removed while Zonewiki runs counts the same (taking the users away would open the wiki): Zonewiki keeps its settings until the file is back, or a restart.
-So does a file that takes the login away, no users and no password where there were (by hand, an emptied or truncated file, `config unset password`): only a restart takes that, on purpose, and where the history has users' commits only with `no-login = yes` (A wiki that lost its users, above).
+So does a file that takes the login away, no users and no password where there were (by hand, an emptied or truncated file): only a restart takes that, on purpose, and where the history has users' commits only with `no-login = yes` (A wiki that lost its users, above).
 The reload asks no git for it: the running wiki had a login a moment ago, so it keeps it whatever the file says, `no-login = yes` too, and the log says so.
 A wiki already without a login (`no-login = yes`, or no users in its history) takes a change that keeps it without one, `no-login` taken out too: it was open already, and its next start answers for it.
 So does one that takes the last user away while a wiki password or `no-login = yes` stays: a wiki with users is named (format 2) and keeps one (`loginTakenAway`); at a start, format 2 without a user is refused too.
@@ -1323,7 +1321,7 @@ Tests: `tests/test_require_email.py`; `TestRequireEmail…` in `go/internal/wiki
 
 `GET`/`POST /password` (`go/internal/web/password.go`, `password.html`): whoever is signed in sets a new password in the browser, without a shell on the host.
 With users it is the **Password** tab of the user menu's **Settings** (The settings pages in `docs/spec/navigation.md`) and changes the password of whoever is signed in, never another user's (no field names one; an admin gives someone else a reset link);
-without users, with the wiki's one password, it is the same tab of the menu at the top right and changes that, for everyone (as `zonewiki config passwd`).
+without users, with the wiki's one password, it is the same tab of the menu at the top right and changes that, for everyone.
 The shortcuts dialog (`?`) links to it too, wherever there is a login, which is how a phone reaches it.
 A wiki without a login has no such page (404).
 A viewer may change theirs (`viewerWrites`).

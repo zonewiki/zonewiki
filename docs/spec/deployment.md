@@ -375,7 +375,7 @@ The wiki's own settings go in its settings file (`.zone/config`, `docs/spec/user
 
 ```bash
 ./run.sh config set hosts nas.local, 192.168.1.20, wiki.example.org
-./run.sh user add alice     # or: config passwd, one password
+./run.sh user add alice     # the first user names the wiki
 # without run.sh: docker compose run --rm zonewiki /app/zonewiki config set hosts …
 ```
 
@@ -388,7 +388,7 @@ The commands above set it just as well.
 without them only localhost gets in, and a browser opening Zonewiki by another name gets a 400 that says to add it (the log names it too).
 `ZONE_ALLOW_REMOTE=1` in `.env` instead lets in any IP address (`http://192.168.1.20:5080`) with nothing to set up; a name (`nas.local`) still goes in `hosts`.
 Until a login is set Zonewiki shows only its first-run page (`no-login = yes` in the settings file turns that off, for a wiki open on purpose);
-`config token` (or `user token NAME`) makes a token for AI clients.
+`user token NAME` makes a token for AI clients.
 
 Zonewiki is then at `http://localhost:5080`, or on the network at `http://<nas>:<ZONE_PORT>`.
 Over the internet, put HTTPS in front (a reverse proxy, below); the session cookie is `Secure` and named `__Host-session` when the proxy sends `X-Forwarded-Proto: https`.
@@ -751,7 +751,7 @@ Phones on the same network reach Zonewiki at `http://<host-LAN-IP>:5080`.
 
 A wiki other devices can reach and that has no login yet answers only `/setup`, where the first login is chosen,
 unless `no-login = yes` says it is open on purpose (First run in `docs/spec/security.md`, `go/internal/web/setup.go`);
-a password (`./run.sh config passwd`) or users (`./run.sh user add NAME`) set from the terminal do the same.
+a first user set from the terminal (`./run.sh user add NAME`) does the same.
 
 The UI is responsive down to phone widths and the editor works on mobile.
 The viewport meta sets `interactive-widget=resizes-content`, so on Android the on-screen keyboard shrinks the layout viewport rather than only the visual one.

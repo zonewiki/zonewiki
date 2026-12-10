@@ -486,7 +486,6 @@ var complexFuncs = map[string]int{
 	"commands.go configMain":                                32,
 	"commands.go groupMain":                                 40,
 	"commands.go userCommand.parse":                         36,
-	"commands.go userCommand.remove":                        18,
 	"commands.go userMain":                                  27,
 	"eval.go evalMain":                                      18,
 	"internal/encoder/encoder.go Model.load":                21,

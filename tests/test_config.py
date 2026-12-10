@@ -147,7 +147,7 @@ def test_settings_reload_too(client, config):
 
 
 def test_a_password_without_users(client, wiki_dir, monkeypatch):
-    """The file's password is a hash, from zonewiki config passwd."""
+    """The file's password is a hash, as an earlier Zonewiki's config passwd made it."""
     monkeypatch.setattr(settings, "CONFIG_FILE", f"password = {password_hash('pw')}\n")
     assert client.get("/page/index", headers=HOST).status_code == 302
     assert client.post("/login", data={"password": "nope"}, headers=HOST).status_code == 200

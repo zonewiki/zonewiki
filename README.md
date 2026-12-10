@@ -150,7 +150,7 @@ In Claude, add it as a custom connector. In Claude Code, run `claude mcp add --t
 You sign in, click **Allow**, and it is connected as you.
 Claude.ai and ChatGPT connect from their makers' servers, so they need a wiki on the internet over https; Claude Code reaches any wiki your computer does.
 
-**With a token** (any wiki, any client): open **Connect an assistant** from the menu at the top right in the browser, or run `./zonewiki config token` (`./run.sh config token` in a container; `user token NAME` with users).
+**With a token** (any wiki, any client): open **Connect an assistant** from the menu at the top right in the browser, or run `./zonewiki user token NAME` (`./run.sh user token NAME` in a container).
 Then add an MCP server at `http://localhost:5080/mcp` with the header `Authorization: Bearer <token>`.
 In Claude Code: `claude mcp add --transport http zone http://localhost:5080/mcp --header "Authorization: Bearer <token>"`.
 
@@ -162,7 +162,7 @@ Details: [AI assistants](docs/manual/assistants.md) in the manual.
 
 Out of the box Zonewiki listens on localhost only, with no login.
 `ZONE_ALLOW_REMOTE=1` opens it to the network, and it then asks for a login before it shows anything.
-Anything reachable from elsewhere belongs behind HTTPS with a login (`./zonewiki config passwd` or `./run.sh config passwd`, or users).
+Anything reachable from elsewhere belongs behind HTTPS with a login (a first user: `./zonewiki user add NAME` or `./run.sh user add NAME`).
 HTML written in a page runs no script and loads nothing from other sites, so text an assistant copied from a malicious mail can't take over your wiki.
 Read [Before you open it up](docs/manual/self-hosting.md#before-you-open-it-up) before you expose Zonewiki, and see [SECURITY.md](SECURITY.md) to report a vulnerability.
 

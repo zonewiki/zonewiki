@@ -82,7 +82,7 @@ Other clients follow the same standard, but how each one sets up a server is up 
 ### A token for any client
 
 1. Open **Settings** in the menu at the top right: it opens **Connect an assistant** (in a wiki without a login, the menu's **Connect an assistant** itself).
-   On the machine Zonewiki runs on, `./zonewiki config token` (`./run.sh config token` in a container) makes the wiki's token too, and `user token NAME` a user's: skip to step 4.
+   On the machine Zonewiki runs on, `./zonewiki user token NAME` (`./run.sh user token NAME` in a container) makes a user's token too: skip to step 4.
 2. Under **Your token** (**The wiki's token** in a wiki without users), type your password and click **Make a token**.
    A wiki without a login asks for no password.
 3. Copy the token.
@@ -102,7 +102,7 @@ For an assistant or a script that should search and read but never change anythi
 It is given to the client the same way.
 An assistant with it sees what you see and is refused anything that would write.
 You can have both tokens at once; each is replaced and revoked on its own.
-On the machine Zonewiki runs on: `./zonewiki user token NAME --read` (without users, `./zonewiki config token --read`).
+On the machine Zonewiki runs on: `./zonewiki user token NAME --read`.
 
 ### When an assistant doesn't connect
 
