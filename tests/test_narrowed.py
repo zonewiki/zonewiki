@@ -274,12 +274,14 @@ def test_it_watches_and_unwatches_only_a_folder_it_reaches(client, group_wiki, m
 
     # Her group that it wasn't given, a group that isn't, her private folder, another's, and no user's: all alike.
     for slug in ("spaces/ops/", "spaces/nosuch/", "spaces/~/alice/", "spaces/~/bob/", "spaces/~/nobody/",
-                 "spaces/ops/minutes/", "spaces/", "private/", "groups/", "Spaces/OPS/", "spaces/dev/../ops/", "/page/spaces/ops/"):
+                 "spaces/ops/minutes/", "spaces/", "Spaces/OPS/", "spaces/dev/../ops/", "/page/spaces/ops/"):
         none(only_dev, slug)
     for slug in ("spaces/dev/", "spaces/ops/", "spaces/nosuch/", "spaces/~/bob/", "spaces/~/nobody/"):
         none(only_private, slug)
-    # What it reaches it watches and unwatches: its group's folder, a shared one, her private one where it was given.
-    for access, slug in ((only_dev, "spaces/dev/"), (only_dev, "notes/"), (only_private, "spaces/~/alice/drafts/")):
+    # What it reaches it watches and unwatches: its group's folder, a shared one (private/ and groups/ outside
+    # spaces/ are ordinary main-space folders since the old layout went), her private one where it was given.
+    for access, slug in ((only_dev, "spaces/dev/"), (only_dev, "notes/"), (only_dev, "private/"), (only_dev, "groups/"),
+                         (only_private, "spaces/~/alice/drafts/")):
         text, refused = errors(client, access, "watch_page", slug=slug)
         assert not refused and f"the folder {slug}" in text and watches() == sorted(hers + [slug]), text
         assert not errors(client, access, "watch_page", slug=slug, watch=False)[1] and watches() == hers
