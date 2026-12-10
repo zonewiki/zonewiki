@@ -289,7 +289,7 @@ func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 // A start that names the wiki says noshare's folders in private/ and
 // groups/ in spaces/ too (noshareToSpaces), as a naming at /setup does
 // (noshareInFile): else sharing mode showed the users' new folders that
-// noshare hid. Before format 2, so a naming cut off does it again.
+// noshare hid (before format 2: TestNamingAtStartSaysNoshareInSpacesBeforeFormat2).
 func TestNamingAtStartSaysNoshareInSpaces(t *testing.T) {
 	t.Parallel()
 	wk := namingWiki(t, 1, true)
@@ -314,6 +314,44 @@ func TestNamingAtStartSaysNoshareInSpaces(t *testing.T) {
 		t.Errorf("noshare in effect: %v", got)
 	}
 	if text := fileText(t, path); !strings.Contains(text, "noshare = #noshare, private/, spaces/") {
+		t.Errorf("the settings file: %q", text)
+	}
+}
+
+// noshare says spaces/ before format 2 is written: a naming cut off
+// between the two (here format 2 can't be written) has hidden the users'
+// folders already, else the next start found the wiki named and never said
+// them in noshare.
+func TestNamingAtStartSaysNoshareInSpacesBeforeFormat2(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, 1, true)
+	path := wk.ConfigPath()
+	if err := settingsfile.Write(path, "noshare = private/\n"+fileText(t, path)); err != nil {
+		t.Fatal(err)
+	}
+	f, err := people.ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wk.StartSettings(s)
+	format, kind, err := wk.startKind()
+	if err != nil || kind != store.NameNow {
+		t.Fatalf("the start: %v %v", kind, err)
+	}
+	if err := os.Remove(wk.FormatPath()); err != nil { // a folder in its place: format 2 can't be written
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(wk.FormatPath(), "x"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.nameAtStart(format, kind); err == nil {
+		t.Fatal("format 2 was written")
+	}
+	if text := fileText(t, path); !strings.Contains(text, "noshare = private/, spaces/") {
 		t.Errorf("the settings file: %q", text)
 	}
 }
