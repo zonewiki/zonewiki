@@ -679,7 +679,7 @@ class TestListPages:
 
     def test_orphans(self, client, pages):
         write_page(pages, "a", "# A\n\n[[golf]]\n")
-        write_page(pages, "2026-10-08_14-03-11_idea", "# Idea\n")       # a note
+        write_page(pages, layout.own(settings.TEST_USER, "2026-10-08_14-03-11_idea"), "# Idea\n")   # a note
         write_page(pages, "tasks", "# Tasks\n\n[[tasks:]]\n")           # a page with a task list is a page like any other
         text, err = call(client, "list_pages", orphans=True)
         assert not err and text.startswith("Pages no other page links to")
@@ -1539,6 +1539,7 @@ class TestAppendToPage:
 
 
 QUICKNOTE = "2026-10-15_09-30-00_alex-prep"
+MY_NOTE = layout.own(settings.TEST_USER, QUICKNOTE)   # the user's notes are in their own space
 
 
 def git(wiki, *args):
@@ -1600,44 +1601,47 @@ class TestQuicknoteNotes:
         assert call(client, "list_pages", notes=True)[0] == "No notes."
 
     def test_move_to_the_wiki(self, client, git_wiki_dir):
-        write_page(git_wiki_dir, QUICKNOTE, "# Alex prep\n\nnotes\n")
-        write_page(git_wiki_dir, "hub", f"# Hub\n\n[[{QUICKNOTE}]]\n")
-        text, err = call(client, "file_note", slug=QUICKNOTE, name="Alex Sam debrief",
-                         folder="conversations", keep_date=True)
+        write_page(git_wiki_dir, MY_NOTE, "# Alex prep\n\nnotes\n")
+        write_page(git_wiki_dir, "hub", f"# Hub\n\n[[{MY_NOTE}]]\n")
+        args = {"slug": MY_NOTE, "name": "Alex Sam debrief", "folder": "conversations", "keep_date": True}
+        text, err = call(client, "file_note", **args)
+        assert err and (git_wiki_dir / f"{MY_NOTE}.md").exists()   # into the main space: asked first
+        text, err = call(client, "file_note", **args, confirm=confirm_of(text))
         assert not err
         new = "conversations/2026-10-15_alex-sam-debrief"
-        assert text.startswith(f"Moved note {QUICKNOTE} into the wiki as {new};")
-        assert (git_wiki_dir / f"{new}.md").exists() and not (git_wiki_dir / f"{QUICKNOTE}.md").exists()
+        assert text.startswith(f"Moved note {MY_NOTE} into the wiki as {new};")
+        assert (git_wiki_dir / f"{new}.md").exists() and not (git_wiki_dir / f"{MY_NOTE}.md").exists()
         assert (git_wiki_dir / "hub.md").read_text() == f"# Hub\n\n[[{new}]]\n"
-        assert subjects(git_wiki_dir)[0] == f"Promote {QUICKNOTE} to {new} (MCP)"
+        assert subjects(git_wiki_dir)[0] == f"Promote {MY_NOTE} to {new} (MCP)"
 
     def test_append_to_a_page(self, client, git_wiki_dir):
-        write_page(git_wiki_dir, QUICKNOTE, "---\ntags: [people]\n---\n# Alex prep\n\n## Topics\n\nRoadmap\n")
+        write_page(git_wiki_dir, MY_NOTE, "---\ntags: [people]\n---\n# Alex prep\n\n## Topics\n\nRoadmap\n")
         write_page(git_wiki_dir, "people/alex", "# Alex\n\nLead.\n")
-        write_page(git_wiki_dir, "hub", f"# Hub\n\n[[{QUICKNOTE}]]\n")
-        text, err = call(client, "file_note", slug=QUICKNOTE, page="people/alex", summary="1:1")
+        write_page(git_wiki_dir, "hub", f"# Hub\n\n[[{MY_NOTE}]]\n")
+        text, err = call(client, "file_note", slug=MY_NOTE, page="people/alex", summary="1:1")
         assert not err
         assert "as the section “Alex prep (2026-10-15)”" in text
         assert "url: http://localhost:5000/page/people/alex#alex-prep-2026-10-15" in text
         page = (git_wiki_dir / "people" / "alex.md").read_text()
         assert page.startswith("---\ntags: people\n---\n# Alex\n")
         assert page.endswith("## Alex prep (2026-10-15)\n\n### Topics\n\nRoadmap\n")
-        assert not (git_wiki_dir / f"{QUICKNOTE}.md").exists()
+        assert not (git_wiki_dir / f"{MY_NOTE}.md").exists()
         assert "[[people/alex#Alex prep (2026-10-15)" in (git_wiki_dir / "hub.md").read_text()
-        assert subjects(git_wiki_dir)[0] == f"Append {QUICKNOTE} to people/alex: 1:1 (MCP)"
+        assert subjects(git_wiki_dir)[0] == f"Append {MY_NOTE} to people/alex: 1:1 (MCP)"
 
     def test_file_refusals(self, client, pages):
-        write_page(pages, QUICKNOTE, "# Alex prep\n")
+        write_page(pages, MY_NOTE, "# Alex prep\n")
         for args, words in [({"slug": "golf", "name": "x"}, "not a note"),
-                            ({"slug": QUICKNOTE}, "either name"),
-                            ({"slug": QUICKNOTE, "name": "x", "page": "golf"}, "either name"),
-                            ({"slug": QUICKNOTE, "page": "nowhere"}, 'No page "nowhere"'),
-                            ({"slug": QUICKNOTE, "name": "golf"}, "already exists"),
-                            ({"slug": QUICKNOTE, "name": "2026-01-01_10-00-00_x"}, "still be a note"),
-                            ({"slug": QUICKNOTE, "page": "golf", "heading": "Werkstatt"}, "already has a section")]:
+                            ({"slug": MY_NOTE}, "either name"),
+                            ({"slug": MY_NOTE, "name": "x", "page": "golf"}, "either name"),
+                            ({"slug": MY_NOTE, "page": "nowhere"}, 'No page "nowhere"'),
+                            ({"slug": MY_NOTE, "name": "golf"}, "already exists"),
+                            ({"slug": MY_NOTE, "folder": layout.own(settings.TEST_USER), "name": "2026-01-01_10-00-00_x"},
+                             "still be a note"),
+                            ({"slug": MY_NOTE, "page": "golf", "heading": "Werkstatt"}, "already has a section")]:
             text, err = call(client, "file_note", **args)
             assert err and words in text, (args, text)
-        assert (pages / f"{QUICKNOTE}.md").exists()
+        assert (pages / f"{MY_NOTE}.md").exists()
 
 
 class TestRenamePage:

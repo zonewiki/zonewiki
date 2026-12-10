@@ -197,12 +197,17 @@ func TestInQuicknote(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
 	old, mine, theirs := "2026-10-27_12-00-00_idea", "spaces/~/alice/2026-10-27_12-00-00_idea", "spaces/~/carol/2026-10-27_12-00-00_idea"
-	if !ac.InQuicknote(Asker{}, old) || ac.InQuicknote(Asker{}, "notes") {
-		t.Error("without users: the top-level notes")
+	if ac.InQuicknote(Asker{}, old) || ac.InQuicknote(Asker{}, mine) || ac.InQuicknote(AsUser("alice"), old) {
+		t.Error("not named yet: no one's notes, a top-level dated page is no note")
 	}
 	withUsers(t, ac, "alice")
-	if !ac.InQuicknote(AsUser("alice"), mine) || ac.InQuicknote(AsUser("alice"), old) || ac.InQuicknote(AsUser("alice"), theirs) || !ac.InQuicknote(Asker{}, old) {
-		t.Error("with users: only the user's own; Zonewiki itself sees all")
+	if !ac.InQuicknote(AsUser("alice"), mine) || ac.InQuicknote(AsUser("alice"), old) || ac.InQuicknote(AsUser("alice"), theirs) {
+		t.Error("only the user's own")
+	}
+	for _, nameless := range []Asker{{}, AsUser(store.Visitor)} {
+		if ac.InQuicknote(nameless, old) || ac.InQuicknote(nameless, mine) {
+			t.Errorf("%q has no notes, not anyone's", nameless.Name)
+		}
 	}
 }
 

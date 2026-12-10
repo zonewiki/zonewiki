@@ -9,15 +9,15 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// A note is one at the wiki's top or at the top of a user's own folder,
+// A note is one at the top of a user's own folder,
 // spelled as Zonewiki writes it (IsQuicknote).
 func TestANoteIsInTheUsersFolderAsSpelled(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
 	withUsers(t, ac, "alice")
 	for slug, want := range map[string]bool{
-		"2026-03-01_10-00-00_idea":                  true,
-		"2026-03-01_10-00-00_idea/x":                true,
+		"2026-03-01_10-00-00_idea":                  false, // a main-space page
+		"2026-03-01_10-00-00_idea/x":                false,
 		"spaces/~/alice/2026-03-01_10-00-00_idea":   true,
 		"spaces/~/carol/2026-03-01_10-00-00_idea":   false, // no user's folder
 		"Spaces/~/alice/2026-03-01_10-00-00_idea":   false, // the pattern is in lower case

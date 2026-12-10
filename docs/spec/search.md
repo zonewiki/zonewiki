@@ -47,7 +47,7 @@ Each such word is compared with every word of the index, so before these limits 
 
 `is:` and `in:` say which docs a search wants, by what they are, where they are kept and, for a task, how far it is (`Query.Kinds`, `Places`, `Statuses` and their exclusions, parsed by `ParseQuery`; `AcceptsWhere` in `go/internal/wiki/retrieval.go` asks them of a doc):
 
-- **The kind** is a task's for a task, a note's for a page whose slug is a note's (`IsQuicknote`: at the top level or at the top of a user's private folder, as the Notes page lists them), a page's for any other page or section.
+- **The kind** is a task's for a task, a note's for a page whose slug is a note's (`IsQuicknote`: at the top of a user's private folder, as the Notes page lists them), a page's for any other page or section.
 - **The status** is a task's alone: `open` while it isn't done (`Task.IsOpen`), `done` once it is done or closed as won't do, as the search's results say it (`TaskStatus`).
   So `is:open` and `is:done` keep tasks only, and `-is:done` leaves the done tasks out and every page in.
 - **The place** is a page's (`PlaceOf`) or a task's (`OwnerPlace`, its list's): `main` for the main space's and the wiki's guide, `private` for a user's own, the space's name for a made space's, nothing for no one's, which no `in:` names (`PlaceName`).

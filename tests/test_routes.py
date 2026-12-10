@@ -17,8 +17,8 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import (HOST, backlinks, content_hash, create_task, list_page, make_list, preview, section_fields,
-                            task_backlinks, write_page)
+from tests.conftest import (HOST, backlinks, content_hash, create_task, list_page, make_list, preview, promote_yes,
+                            section_fields, task_backlinks, write_page)
 from tests.goserver import binary, password_hash
 
 
@@ -3173,7 +3173,7 @@ class TestNoshare:
 # Move a note to the wiki (/promote/<slug>)
 # ===========================================================================
 
-QUICKNOTE = "2026-10-08_14-03-11_meeting-notes"
+QUICKNOTE = layout.own(settings.TEST_USER, "2026-10-08_14-03-11_meeting-notes")   # the tester's note, in their own space
 
 
 class TestPromotePage:
@@ -3198,8 +3198,8 @@ class TestPromotePage:
     def test_promote_moves_the_note_and_its_links(self, client, wiki_dir):
         write_page(wiki_dir, QUICKNOTE, "# Meeting with Alex\n\nnotes\n")
         ref = write_page(wiki_dir, "ref", f"# Ref\n\nSee [[{QUICKNOTE}]] and [x](/page/{QUICKNOTE}#a).\n")
-        resp = client.post(f"/promote/{QUICKNOTE}", headers=HOST, data={
-            "folder": "conversations", "name": "Alex sync", "keep_date": "1"})
+        form = {"folder": "conversations", "name": "Alex sync", "keep_date": "1"}   # into the main space: asked first
+        resp = client.post(f"/promote/{QUICKNOTE}", headers=HOST, data={**form, "confirmed": promote_yes(client, QUICKNOTE, **form)})
         assert resp.headers["Location"] == "/page/conversations/2026-10-08_alex-sync"
         assert not (wiki_dir / f"{QUICKNOTE}.md").exists()
         moved = wiki_dir / "conversations" / "2026-10-08_alex-sync.md"
@@ -3216,7 +3216,7 @@ class TestPromotePage:
         write_page(wiki_dir, "taken", "# Taken\n")
         for data, error in [({"name": "Taken"}, "already exists"),
                             ({"name": " "}, "Give the page a name"),
-                            ({"name": "2026-01-01_10-00-00_x"}, "still be a note")]:
+                            ({"folder": layout.own(settings.TEST_USER), "name": "2026-01-01_10-00-00_x"}, "still be a note")]:
             resp = client.post(f"/promote/{QUICKNOTE}", data=data, headers=HOST)
             loc = resp.headers["Location"]
             assert loc.startswith(f"/page/{QUICKNOTE}?promote_to=") and "promote_error" not in loc
@@ -3231,9 +3231,8 @@ class TestPromotePage:
         body = client.get(f"/page/{QUICKNOTE}", headers=HOST).get_data(as_text=True)
         assert 'id="promote-link-from" list="wiki-pages"' in body
         assert '<option value="conversations/index">Conversations</option>' in body
-        resp = client.post(f"/promote/{QUICKNOTE}", headers=HOST, data={
-            "folder": "conversations", "name": "Alex sync", "link_from": "/page/conversations/index",
-            "copied": "1"})
+        form = {"folder": "conversations", "name": "Alex sync", "link_from": "/page/conversations/index", "copied": "1"}
+        resp = client.post(f"/promote/{QUICKNOTE}", headers=HOST, data={**form, "confirmed": promote_yes(client, QUICKNOTE, **form)})
         # The editor opens on that page, the link to paste; the page itself
         # is left as it was.
         loc = resp.headers["Location"]
@@ -3256,7 +3255,8 @@ class TestPromotePage:
         # nothing to paste.
         write_page(wiki_dir, QUICKNOTE, "# Notes\n")
         hub = write_page(wiki_dir, "hub", f"# Hub\n\nSee [[{QUICKNOTE}]].\n")
-        resp = client.post(f"/promote/{QUICKNOTE}", data={"name": "Notes", "link_from": "hub"}, headers=HOST)
+        form = {"name": "Notes", "link_from": "hub"}
+        resp = client.post(f"/promote/{QUICKNOTE}", data={**form, "confirmed": promote_yes(client, QUICKNOTE, **form)}, headers=HOST)
         assert resp.headers["Location"] == "/page/notes"
         assert hub.read_text(encoding="utf-8") == "# Hub\n\nSee [[notes]].\n"
 

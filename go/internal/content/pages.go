@@ -192,37 +192,31 @@ func (cn *Content) SlugSet() map[string]bool {
 }
 
 // ListQuicknote: every note, newest first (in sharing mode without
-// those not for sharing): the wiki's top level, or with users only the top
-// of the user's private folder (InQuicknote).
+// those not for sharing): the top of the user's private folder
+// (InQuicknote); none for who has none (Zonewiki itself, a visitor).
 func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
-	folders := []string{""}
-	if own := cn.PrivateFolder(rq.User); own != "" {
-		folders = []string{own}
+	own := cn.PrivateFolder(rq.User)
+	if own == "" {
+		return nil
 	}
 	var notes []pagefiles.Quicknote
-	for _, folder := range folders {
-		prefix := ""
-		if folder != "" {
-			prefix = folder + "/"
+	entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(own))) // unread: none, never others'
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".md") || e.Type()&fs.ModeSymlink != 0 {
+			continue // a link is no note, as it is no page (SafePath)
 		}
-		entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(folder)))
-		for _, e := range entries {
-			name := e.Name()
-			if e.IsDir() || !strings.HasSuffix(name, ".md") || e.Type()&fs.ModeSymlink != 0 {
-				continue // a link is no note, as it is no page (SafePath)
-			}
-			slug := prefix + strings.TrimSuffix(name, ".md")
-			m := place.QuicknoteRE.FindStringSubmatch(slug)
-			if m == nil || !cn.InQuicknote(rq.User, slug) || cn.HiddenPage(rq, slug) {
-				continue
-			}
-			ts, err := time.ParseInLocation("2006-01-02_15-04-05", m[1], cn.Zone())
-			if err != nil {
-				continue
-			}
-			title, _ := cn.PageMeta(filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md"), slug)
-			notes = append(notes, pagefiles.Quicknote{Slug: slug, Title: title, Date: ts.Format("2006-01-02 15:04"), ModTime: ts})
+		slug := own + "/" + strings.TrimSuffix(name, ".md")
+		m := place.QuicknoteRE.FindStringSubmatch(slug)
+		if m == nil || !cn.InQuicknote(rq.User, slug) || cn.HiddenPage(rq, slug) {
+			continue
 		}
+		ts, err := time.ParseInLocation("2006-01-02_15-04-05", m[1], cn.Zone())
+		if err != nil {
+			continue
+		}
+		title, _ := cn.PageMeta(filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md"), slug)
+		notes = append(notes, pagefiles.Quicknote{Slug: slug, Title: title, Date: ts.Format("2006-01-02 15:04"), ModTime: ts})
 	}
 	sort.SliceStable(notes, func(i, j int) bool { return notes[i].ModTime.After(notes[j].ModTime) })
 	return notes

@@ -550,18 +550,21 @@ def test_move_to_wiki_makes_a_private_note_shared(alice, wiki):
 
 
 def test_an_old_shared_note_goes_into_private_only_once_asked(alice, wiki):
-    """A note from before users is a shared page: Move to wiki into
-    spaces/~/alice takes it from everyone else, so it asks first, naming
-    them, and nothing moves until the yes."""
+    """A note from before users is a shared page, in the main space, and
+    no note: no Move to wiki or Append for it. Renamed into spaces/~/alice
+    it is taken from everyone else, so that asks first, naming them, and
+    nothing moves until the yes."""
     note = "2026-01-01_10-00-00_old"
     (wiki / f"{note}.md").write_text("# Old\n")
     (wiki / "log.md").write_text(f"# Log\n\nSee [[{note}]].\n")
-    resp = alice.post(f"/promote/{note}", data={"folder": layout.own("alice"), "name": "old"}, headers=HOST)
-    assert "promote_to=" in resp.headers["Location"]
+    assert alice.post(f"/promote/{note}", data={"folder": "notes", "name": "old"}, headers=HOST).status_code == 400
+    assert alice.post(f"/append/{note}", data={"page": "log", "heading": "Old"}, headers=HOST).status_code == 400
+    resp = alice.post(f"/rename/{note}", data={"new_name": layout.own("alice", "old")}, headers=HOST)
+    assert "rename_name=" in resp.headers["Location"]
     assert say.loses("bob") in alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert (wiki / f"{note}.md").exists() and f"[[{note}]]" in (wiki / "log.md").read_text()
     # Into a shared folder it goes unasked, links following: the same space.
-    alice.post(f"/promote/{note}", data={"folder": "notes", "name": "old"}, headers=HOST)
+    alice.post(f"/rename/{note}", data={"new_name": "notes/old"}, headers=HOST)
     assert (wiki / "notes/old.md").exists() and "[[notes/old]]" in (wiki / "log.md").read_text()
 
 

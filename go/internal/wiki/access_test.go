@@ -38,11 +38,11 @@ func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
 	note := "spaces/~/alice/2026-10-27_12-00-00_idea"
-	if !wk.IsQuicknote("2026-10-27_12-00-00_idea") || wk.IsQuicknote(note) {
-		t.Error("without users only top-level notes are notes")
+	if wk.IsQuicknote("2026-10-27_12-00-00_idea") {
+		t.Error("not named yet: a top-level dated page is no note")
 	}
 	wikitest.WithUsers(t, wk, "alice")
-	if !wk.IsQuicknote(note) || wk.IsQuicknote("spaces/~/carol/2026-10-27_12-00-00_idea") ||
+	if !wk.IsQuicknote(note) || wk.IsQuicknote("2026-10-27_12-00-00_idea") || wk.IsQuicknote("spaces/~/carol/2026-10-27_12-00-00_idea") ||
 		wk.IsQuicknote("spaces/~/alice/x/2026-10-27_12-00-00_idea") || wk.IsQuicknote("notes/2026-10-27_12-00-00_idea") {
 		t.Error("with users: at the top of a user's folder")
 	}

@@ -1465,9 +1465,9 @@ No note when the page is private already, a private page of that name exists, th
 With users the New note dialog says "New private note" and "Only you see it, until you move it to the wiki";
 a new note goes to the top of your folder, `spaces/~/<you>/<timestamp>_<name>` (`CreateQuicknote`, `PrivateFolder`);
 Notes lists only yours, under a 🔒 like a private page (an empty Notes says "Notes are private: only you see them, until you move one to the wiki"; `ListQuicknote`, `InQuicknote`; so do Notes filter and `list_pages`/`search_wiki` with `notes`).
-A top-level note from before users stays a shared page: it opens by its link and shows in search and the page list, but is not in anyone's Notes (move it into your folder, or use Move to wiki).
-Move to wiki and Append to page take a note out of your folder (to the folder you name, the top level by default; to the page); out of your folder it is a move to another space, asked first (Who may move a page to another space, below); an old shared note (from before users) goes into your private folder the same way.
-`IsQuicknote` takes a note at the top of a user's folder (not deeper, not in no one's folder, and without users only top-level notes).
+A dated page at the top level from before users (a note then) is an ordinary main-space page: who reads it doesn't change; it opens by its link, shows in search and the page list, can be watched and moved into a space (Rename, Make private), but is in no one's Notes, and Move to wiki and Append to page no longer apply to it.
+Move to wiki and Append to page take a note out of your folder (to the folder you name, the top level by default; to the page); out of your folder it is a move to another space, asked first (Who may move a page to another space, below).
+`IsQuicknote` takes a note at the top of a user's folder only (not deeper, not in no one's folder, not at the top level); Zonewiki itself and a visitor have no notes, and make none (`CreateQuicknote` refuses who has no private folder).
 
 ### Private uploads
 

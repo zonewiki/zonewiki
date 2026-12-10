@@ -650,11 +650,11 @@ The editor opens with the cursor under the title, ready for the body, as for a b
 ### Note filenames
 
 **Note filenames** match `QuicknoteRE` (`^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(.+)$`, optionally after `spaces/~/<user>/`) e.g. `2026-03-24_18-50-08_my-note.md`.
-`IsQuicknote(slug)` identifies them: at the top level, or with users at the top of a user's private folder.
+`IsQuicknote(slug)` identifies them: at the top of a user's private folder (a dated page at the top level, from before users, is an ordinary page).
 
 ### The Notes page
 
-**`/notes`** — special auto-generated page (no `.md` file on disk) listing all notes you may see (the top level's and your own) newest-first with title and timestamp.
+**`/notes`** — special auto-generated page (no `.md` file on disk) listing your own notes newest-first with title and timestamp.
 Not editable.
 
 #### Filter

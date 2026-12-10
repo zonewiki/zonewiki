@@ -518,9 +518,9 @@ var (
 	// uploadURL encoded them. Group 2 is the target, up to the file's
 	// extension before the closing bracket.
 	SpacedUploadRE = regexp.MustCompile(`(\]\()(/(?:` + spaceAddress + `/)?_assets/[^\n<>"]*?\.[A-Za-z0-9]{1,8})(\))`)
-	// QuicknoteRE: a note's slug, at the wiki's top level or at the top of
-	// a user's private folder (IsQuicknote checks the user); the first group
-	// is its timestamp.
+	// QuicknoteRE: a note's slug's shape, at the top of a user's private
+	// folder (IsQuicknote checks that), or at the top level as notes were
+	// before users (now pages); the first group is its timestamp.
 	QuicknoteRE = regexp.MustCompile(`^(?:` + UsersDir + `/[a-z0-9-]+/)?(\d{4}-\d{2}-\d{2}_` +
 		`\d{2}-\d{2}-\d{2})_(.+)$`)
 )

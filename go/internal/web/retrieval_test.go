@@ -185,10 +185,10 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 		t.Fatalf("beta gamma without tasks: %v", got)
 	}
 	if got := web(wk).doSearch(&wiki.Req{User: guest}, "omega", true, 50, false); len(got) != 2 {
-		t.Fatalf("omega, where no page links to: %v, want d and the note", got)
+		t.Fatalf("omega, where no page links to: %v, want d and the dated page", got)
 	}
-	if got := web(wk).doSearch(&wiki.Req{User: guest}, "omega", false, wiki.NotesFilterLimit, true); len(got) != 1 {
-		t.Fatalf("omega among the notes: %v", got)
+	if got := web(wk).doSearch(&wiki.Req{User: guest}, "omega", false, wiki.NotesFilterLimit, true); len(got) != 0 {
+		t.Fatalf("omega among the notes: %v, want none: a visitor has no notes, a top-level dated page is none", got)
 	}
 	alone := answers(guest)
 

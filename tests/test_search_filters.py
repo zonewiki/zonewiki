@@ -5,7 +5,8 @@ in:private, in:<space>, with their - forms, the same in /api/search,
 Where menu that write them.
 
 alice and carol are in the group dev, bob in no group. The word kestrel is
-in a shared page, a top-level note, alice's private page and private note,
+in a shared page, a top-level dated page (a note from before users: a
+page now), alice's private page and private note,
 the group's page, a shared task, alice's private task and a task of the
 group's list."""
 
@@ -23,7 +24,7 @@ USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "car
 # The slugs of the pages that say WORD, by what they are.
 PAGES = {
     "shared": "birds",
-    "note": f"2026-10-27_09-00-00_{WORD}-note",
+    "dated": f"2026-10-27_09-00-00_{WORD}-note",   # no one's note: a main-space page
     "private": layout.own("alice", "hide"),
     "private-note": layout.own("alice", f"2026-10-28_09-00-00_{WORD}-mine"),
     "group": layout.space("dev", "spec"),
@@ -80,8 +81,8 @@ def test_without_filters_alice_finds_all_of_it(client, wiki):
 
 @pytest.mark.parametrize("q, want", [
     (f"{WORD} is:task", set(TASKS.values())),
-    (f"{WORD} is:note", {PAGES["note"], PAGES["private-note"]}),
-    (f"{WORD} is:page", {PAGES["shared"], PAGES["private"], PAGES["group"]}),
+    (f"{WORD} is:note", {PAGES["private-note"]}),
+    (f"{WORD} is:page", {PAGES["shared"], PAGES["dated"], PAGES["private"], PAGES["group"]}),
     (f"{WORD} is:page is:note", set(PAGES.values())),     # several kinds: either
     (f"{WORD} -is:task", set(PAGES.values())),
     (f"{WORD} IS:Task", set(TASKS.values())),             # any case
@@ -91,8 +92,8 @@ def test_is_keeps_a_kind(client, wiki, q, want):
 
 
 @pytest.mark.parametrize("q, want", [
-    (f"{WORD} in:main", {PAGES["shared"], PAGES["note"], TASKS["shared"]}),
-    (f"{WORD} IN:Main", {PAGES["shared"], PAGES["note"], TASKS["shared"]}),
+    (f"{WORD} in:main", {PAGES["shared"], PAGES["dated"], TASKS["shared"]}),
+    (f"{WORD} IN:Main", {PAGES["shared"], PAGES["dated"], TASKS["shared"]}),
     (f"{WORD} in:everyone", set()),                       # no space's word: as a name no space has
     (f"{WORD} in:private", {PAGES["private"], PAGES["private-note"], TASKS["private"]}),
     (f"{WORD} in:dev", {PAGES["group"], TASKS["group"]}),
@@ -112,7 +113,7 @@ def test_a_filter_only_narrows_what_one_sees(client, wiki):
     assert found(search(client, f"{WORD} in:dev")) == set()
     assert found(search(client, "in:dev")) == set()
     assert found(search(client, f"{WORD} in:private")) == set()
-    assert found(search(client, f"{WORD} is:note")) == {PAGES["note"]}
+    assert found(search(client, f"{WORD} is:note")) == set()   # alice's are hers, the dated page no one's note
     assert found(search(client, f"{WORD} -in:main")) == set()
     for q in (f"{WORD} in:dev", f"{WORD} in:private"):
         assert layout.space("dev") not in mcp(client, "bob", "search_wiki", query=q)
@@ -164,7 +165,7 @@ def test_the_search_page_and_unlinked_take_them_too(client, wiki):
     html = client.get("/search", query_string={"q": f"{WORD} in:dev"}, headers=HOST).get_data(as_text=True)
     assert PAGES["group"] in html and "/page/birds" not in html
     unlinked = found(search(client, f"{WORD} is:note", unlinked=1))
-    assert unlinked == {PAGES["note"], PAGES["private-note"]}
+    assert unlinked == {PAGES["private-note"]}
 
 
 def test_the_assistants_tools_take_them(client, wiki):
@@ -206,8 +207,8 @@ def test_is_open_and_is_done_go_by_a_tasks_status(client, wiki):
 
 def test_the_page_list_says_which_pages_are_notes(client, wiki):
     entries = {p["slug"]: p for p in client.get("/api/pages-list", headers=HOST).get_json()}
-    assert entries[PAGES["note"]]["note"] and entries[PAGES["private-note"]]["note"]
-    assert not entries[PAGES["shared"]]["note"] and not entries[PAGES["group"]]["note"]
+    assert entries[PAGES["private-note"]]["note"]
+    assert not any(entries[PAGES[what]]["note"] for what in ("shared", "dated", "group"))
 
 
 def test_the_where_menu_lists_ones_own_groups(client, wiki):

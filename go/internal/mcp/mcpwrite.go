@@ -147,8 +147,8 @@ func (tl *Tools) writeQuicknote(args jsonobj.Obj, content, base string, user ask
 		_, body := mdtext.ParseFrontmatter(content)
 		content = content[:len(content)-len(body)] + "# " + name + "\n\n" + strings.TrimLeftFunc(body, unicode.IsSpace)
 	}
-	// Notes sit at the wiki's root, with users in the user's
-	// private folder: the guides of that folder apply.
+	// Notes sit in the user's private folder: the guides of that folder
+	// apply (CreateQuicknote refuses an asker without one).
 	where := "note"
 	if own := tl.wk.PrivateFolder(user); own != "" {
 		where = own + "/" + where

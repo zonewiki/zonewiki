@@ -863,7 +863,7 @@ def test_move_quicknote_to_wiki(page, wiki):
     # A note's ⋯ has Move to wiki…: folder, name (its title), the
     # date and the page to link from, with the page's slug previewed while
     # typing.
-    note = "2026-10-08_14-03-11_alex-notes"
+    note = layout.own(settings.TEST_USER, "2026-10-08_14-03-11_alex-notes")   # the signed-in user's note
     wiki.write(note, "# Alex notes\n\nText.\n")
     wiki.write("conversations/2026-07-08_debrief", "# Debrief\n")
     wiki.write("conversations/index", "# Conversations\n")
@@ -887,6 +887,9 @@ def test_move_quicknote_to_wiki(page, wiki):
     expect(page.locator("#promote-slug")).to_have_text("conversations/2026-10-08_alex-sync")
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     dialog.get_by_role("button", name="Move").click()
+    # Out of the private space it asks first; the yes moves it.
+    expect(dialog.locator(".rename-ask")).to_be_visible()
+    dialog.get_by_role("button", name="Yes, move it").click()
     # The page to link from opens in the editor, the link in the clipboard.
     page.wait_for_url("**/edit/conversations/index")
     assert (wiki.root / "conversations" / "2026-10-08_alex-sync.md").exists()
@@ -908,7 +911,7 @@ def test_move_quicknote_to_wiki(page, wiki):
 def test_append_quicknote_to_page(page, wiki):
     # Append to page…: pick the page, keep the suggested heading, and land
     # on the new section there.
-    note = "2026-10-08_14-03-11_alex-notes"
+    note = layout.own(settings.TEST_USER, "2026-10-08_14-03-11_alex-notes")   # the signed-in user's note
     wiki.write(note, "# Alex notes\n\nText.\n")
     wiki.write("people/alex", "# Alex\n\nAbout.\n")
     page.goto(f"/page/{note}")

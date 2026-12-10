@@ -588,14 +588,11 @@ func (ac *Access) MayWriteTaskFiles(user Asker, owners ...Owner) error {
 // task defaults to private).
 func (ac *Access) OwnPrivate(user Asker, slug string) bool { return ac.Own(ac.PlaceOf(slug), user) }
 
-// InQuicknote: slug is a note in user's Notes: any note without
-// users or for Zonewiki itself (user ""), with users only one in their own folder
-// (a note from before users, at the top level, is a page like any other).
+// InQuicknote: slug is a note in user's Notes: one in their own folder.
+// Zonewiki itself and a visitor have no notes (a dated page at the top
+// level, from before users, is a page like any other).
 func (ac *Access) InQuicknote(user Asker, slug string) bool {
-	if !ac.IsQuicknote(slug) {
-		return false
-	}
-	return ac.PrivateFolder(user) == "" || ac.OwnPrivate(user, slug)
+	return ac.IsQuicknote(slug) && ac.OwnPrivate(user, slug)
 }
 
 // SeesIn: user sees pages that can be in the folder or below it: the
@@ -1309,16 +1306,10 @@ func (ac *Access) SpaceTop(user Asker, folder string) bool {
 	return SpaceTopByName(folder) || ac.privateTop(folder) && ac.Own(ac.PlaceOf(folder+"/x"), user)
 }
 
-// IsQuicknote: slug is a note (QuicknoteRE): at the top level, or (with
-// users) at the top of a user's private folder.
+// IsQuicknote: slug is a note (QuicknoteRE) at the top of a user's
+// private folder.
 func (ac *Access) IsQuicknote(slug string) bool {
-	if !place.QuicknoteRE.MatchString(slug) {
-		return false
-	}
-	if !place.InUserFolder(slug) {
-		return true
-	}
-	return ac.PlaceOf(slug).Personal()
+	return place.QuicknoteRE.MatchString(slug) && place.InUserFolder(slug) && ac.PlaceOf(slug).Personal()
 }
 
 // The task's types the access code names, package taskmodel's, under the

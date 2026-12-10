@@ -34,9 +34,10 @@ func NoteDate(slug string) string {
 func AppendHeading(slug, title string) string { return title + " (" + NoteDate(slug) + ")" }
 
 // CreateQuicknote makes a note named after title (a / in it is a
-// hyphen), with content, or just `# title`; returns its slug. With users
-// it goes in the user's private folder: notes are your own. Two notes of
-// one name in the same second: the second gets the next second's stamp.
+// hyphen), with content, or just `# title`; returns its slug. It goes in
+// the user's private folder: notes are your own; who has none (Zonewiki
+// itself, a visitor) makes none. Two notes of one name in the same
+// second: the second gets the next second's stamp.
 func (cn *Content) CreateQuicknote(user access.Asker, title string, content *string, suffix string) (string, error) {
 	if title = strings.TrimSpace(title); title == "" {
 		title = "Untitled"
@@ -49,9 +50,10 @@ func (cn *Content) CreateQuicknote(user access.Asker, title string, content *str
 		name = "untitled"
 	}
 	folder := cn.PrivateFolder(user)
-	if folder != "" {
-		folder += "/"
+	if folder == "" {
+		return "", refusal.Refuse(msgNoPrivate)
 	}
+	folder += "/"
 	at := cn.Now()
 	var slug, path string
 	for {
