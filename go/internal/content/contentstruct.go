@@ -73,7 +73,7 @@ type Content struct {
 	// givenBases, writtenBases: the texts handed out and the texts saves
 	// wrote, by their hash, for a save from an older one to be merged from
 	// (Bases, merge.go); each list has its own lock.
-	GivenBases, WrittenBases *BaseList
+	GivenBases, WrittenBases *baseList
 	// UploadTickets: the open upload tickets (UploadTicket, uploadtickets.go),
 	// by the hash of each; its own lock.
 	UploadTickets struct {
@@ -177,7 +177,7 @@ type Content struct {
 	seenStore struct {
 		sync.Mutex
 		dir     string                     // the folder by was read from
-		By      map[string]map[string]Look // user → task id → their look
+		by      map[string]map[string]Look // user → task id → their look
 		byTask  map[string]map[string]Look // task id → user → the same looks
 		version map[string]int64           // user → their looks since Zonewiki started (KeptCounts)
 	}
@@ -204,19 +204,19 @@ type Content struct {
 		sync.Mutex
 		Of map[string]*tasklogic.UserCounts
 	}
-	// TasksSetUp: the wiki whose task files this run set up (SetUpTasks), so
+	// tasksSetUp: the wiki whose task files this run set up (SetUpTasks), so
 	// its mark may follow Zonewiki's commits; the commit it moves to next,
 	// and the timer that moves it.
-	TasksSetUp struct {
+	tasksSetUp struct {
 		sync.Mutex
-		Wiki, commit string
-		Timer        *time.Timer
+		wiki, commit string
+		timer        *time.Timer
 	}
 }
 
 // New: the content of a wiki on st, which keeps nothing yet, telling
 // the layers above through hooks, with its access layer on st, whose two
-// hooks are content's (CatchUpTasks, CarryTaskFiles); it panics on a hook
+// hooks are content's (catchUpTasks, carryTaskFiles); it panics on a hook
 // that is nil, which would tell no one.
 func New(st *store.Store, hooks Hooks) *Content {
 	if hooks.TaskWritten == nil {
@@ -226,8 +226,8 @@ func New(st *store.Store, hooks Hooks) *Content {
 		Store: st,
 		Hooks: hooks,
 
-		GivenBases:   &BaseList{Texts: map[string]string{}},
-		WrittenBases: &BaseList{Texts: map[string]string{}},
+		GivenBases:   &baseList{Texts: map[string]string{}},
+		WrittenBases: &baseList{Texts: map[string]string{}},
 
 		NoshareCache:    map[string]pagefiles.NoshareEntry{},
 		MetaCache:       map[string]pagefiles.PageMetaEntry{},
@@ -236,7 +236,7 @@ func New(st *store.Store, hooks Hooks) *Content {
 	cn.UploadTickets.ByHash = map[string]UploadTicket{}
 	cn.Brought.By = map[string]string{}
 	cn.CountsKept.Of = map[string]*tasklogic.UserCounts{}
-	cn.Access = access.NewAccess(st, cn.CatchUpTasks, cn.CarryTaskFiles)
+	cn.Access = access.NewAccess(st, cn.catchUpTasks, cn.carryTaskFiles)
 	return cn
 }
 

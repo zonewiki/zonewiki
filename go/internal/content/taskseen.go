@@ -63,10 +63,10 @@ func (cn *Content) SeenPath(user string) string {
 // locked). A file that can't be read is no looks.
 func (cn *Content) loadSeen() {
 	dir := cn.seenDir()
-	if cn.seenStore.By != nil && cn.seenStore.dir == dir {
+	if cn.seenStore.by != nil && cn.seenStore.dir == dir {
 		return
 	}
-	cn.seenStore.dir, cn.seenStore.By, cn.seenStore.version = dir, map[string]map[string]Look{}, map[string]int64{}
+	cn.seenStore.dir, cn.seenStore.by, cn.seenStore.version = dir, map[string]map[string]Look{}, map[string]int64{}
 	cn.seenStore.byTask = map[string]map[string]Look{}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
@@ -80,7 +80,7 @@ func (cn *Content) loadSeen() {
 		}
 		seen := map[string]Look{}
 		if json.Unmarshal(raw, &seen) == nil {
-			cn.seenStore.By[user] = seen
+			cn.seenStore.by[user] = seen
 			for id, at := range seen {
 				cn.noteSeen(id, user, at)
 			}
@@ -157,26 +157,26 @@ func (cn *Content) setLook(user, id string, change func(had Look, ok bool) (at L
 	defer cn.seenWrite.Unlock()
 	cn.seenStore.Lock()
 	cn.loadSeen()
-	if cn.seenStore.By[user] == nil {
-		cn.seenStore.By[user] = map[string]Look{}
+	if cn.seenStore.by[user] == nil {
+		cn.seenStore.by[user] = map[string]Look{}
 	}
-	had, ok := cn.seenStore.By[user][id]
+	had, ok := cn.seenStore.by[user][id]
 	if at, keep := change(had, ok); keep {
-		cn.seenStore.By[user][id] = at
+		cn.seenStore.by[user][id] = at
 		cn.noteSeen(id, user, at)
 	} else {
-		delete(cn.seenStore.By[user], id)
+		delete(cn.seenStore.by[user], id)
 		delete(cn.seenStore.byTask[id], user)
 	}
 	cn.seenStore.version[user]++
-	many := len(cn.seenStore.By[user]) > seenKept
+	many := len(cn.seenStore.by[user]) > seenKept
 	cn.seenStore.Unlock()
 	var keep map[string]bool
 	if many {
 		keep = cn.canHaveNews(user) // reads the tasks: not under seenStore's lock
 	}
 	cn.seenStore.Lock()
-	seen := cn.seenStore.By[user]
+	seen := cn.seenStore.by[user]
 	for id := range seen {
 		if keep != nil && !keep[id] {
 			delete(seen, id)

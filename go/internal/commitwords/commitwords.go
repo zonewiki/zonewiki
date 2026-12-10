@@ -242,7 +242,7 @@ var (
 	AllSettingsChanged = commitWords("Change the settings of All tasks")
 
 	// TasksUncommittedSaved: a task file's change whose commit failed,
-	// committed on its own before the next write to that file (CatchUpTasks).
+	// committed on its own before the next write to that file (catchUpTasks).
 	TasksUncommittedSaved = commitWords("Save tasks not committed before")
 )
 

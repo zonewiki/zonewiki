@@ -1,7 +1,7 @@
 // Deleted Pages (Deleted Pages in docs/spec/navigation.md): the pages the
 // history holds that aren't on disk, newest deletion first, each with the
 // commit that took it away, its title and its last version, and who may
-// read one of them (ReadsDeleted).
+// read one of them (readsDeleted).
 
 package content
 
@@ -235,7 +235,7 @@ type DeletedPageShown struct {
 
 // DeletedPagesFor: the deleted pages (ListDeletedPages) Deleted Pages
 // shows rq's user, newest deletion first: those they read as they were
-// last (ReadsDeleted) and that sharing mode shows (SeesPast). Every door
+// last (readsDeleted) and that sharing mode shows (SeesPast). Every door
 // that lists them asks this.
 func (cn *Content) DeletedPagesFor(rq *Req) []DeletedPageShown {
 	// Sharing mode: a deleted page's tags are gone with it; its folder still
@@ -243,7 +243,7 @@ func (cn *Content) DeletedPagesFor(rq *Req) []DeletedPageShown {
 	// in private/ or groups/, before spaces/) can't come back there.
 	var pages []DeletedPageShown
 	for _, p := range cn.ListDeletedPages() {
-		if shown, past := cn.SeesPast(rq, p.Slug); shown && cn.ReadsDeleted(rq.User, p) {
+		if shown, past := cn.SeesPast(rq, p.Slug); shown && cn.readsDeleted(rq.User, p) {
 			pages = append(pages, DeletedPageShown{DeletedPage: p, Past: past, NoRestore: cn.NoRestoreWhy(rq.User, p.Slug)})
 		}
 	}
@@ -262,9 +262,9 @@ func (cn *Content) NoRestoreWhy(user access.Asker, slug string) string {
 	return ""
 }
 
-// ReadsDeleted: user may read the page p of Deleted Pages in the history
+// readsDeleted: user may read the page p of Deleted Pages in the history
 // as it was last (CanSeeInHistoryAt of its last version, whose title the
 // list shows): the list shows no other.
-func (cn *Content) ReadsDeleted(user access.Asker, p DeletedPage) bool {
+func (cn *Content) readsDeleted(user access.Asker, p DeletedPage) bool {
 	return cn.CanSeeInHistoryAt(user, p.Slug+".md", p.parent)
 }

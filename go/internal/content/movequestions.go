@@ -189,10 +189,10 @@ func (cn *Content) checkReaders(moves map[string]string, yes string) error {
 	return nil
 }
 
-// QuestionDigest: what a yes to a move's question carries of it: the first
+// questionDigest: what a yes to a move's question carries of it: the first
 // 12 hex digits of the SHA-256 of its text, enough that a yes can't be
 // guessed, and one to another question is none (checkReaders).
-func QuestionDigest(question string) string {
+func questionDigest(question string) string {
 	sum := sha256.Sum256([]byte(question))
 	return hex.EncodeToString(sum[:6])
 }
@@ -201,7 +201,7 @@ func QuestionDigest(question string) string {
 // name to: the name, # and the question's digest ("spaces/dev/plans#3fa1c2d4e5f6").
 // A question with facts beyond its words is digested with them
 // (AskError.Confirm).
-func ConfirmValue(to, question string) string { return to + "#" + QuestionDigest(question) }
+func ConfirmValue(to, question string) string { return to + "#" + questionDigest(question) }
 
 // SplitConfirm: the name and the digest a yes (ConfirmValue) carries; the
 // digest "" when it carries none.

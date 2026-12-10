@@ -1258,9 +1258,9 @@ func (e *AskError) Text() string { return e.Said.String() }
 func (e *AskError) Error() string { return e.Text() }
 
 // Digest: what the yes to the question carries of it: the digest
-// (QuestionDigest) of its text and its facts, so a yes is to the facts
+// (questionDigest) of its text and its facts, so a yes is to the facts
 // the question stood for, not only to its words.
-func (e *AskError) Digest() string { return QuestionDigest(e.digested()) }
+func (e *AskError) Digest() string { return questionDigest(e.digested()) }
 
 // Confirm: the yes a door sends back to the question, of a move to the
 // name to (ConfirmValue of its text and its facts).

@@ -190,7 +190,7 @@ func Everyone() Place { return Place{Kind: OfEveryone} }
 // for a task of dev): a file attached to a task is kept in the task's
 // space (TaskFilesFolder; a new task's dialog's in its uploader's own until
 // the task is made), seen by who sees the task, and goes with it to
-// another space (Wiki.CarryTaskFiles). Its address stays this one,
+// another space (Content.carryTaskFiles). Its address stays this one,
 // /_tasks/files/<id>/_assets/<file>, wherever the task is: the route finds
 // the file by the task (Wiki.KeptFolder), so no task's text names a space.
 const TaskFilesDir = taskfiles.DirName + "/files"

@@ -23,7 +23,7 @@ import (
 )
 
 // MayCarryTaskFiles: why the files of the task t can't go with it to the
-// list name of owner to (CarryTaskFiles), nil when they can or there are
+// list name of owner to (carryTaskFiles), nil when they can or there are
 // none to move: in the folder they go to, something that is no folder
 // where a folder is needed, or no file where a file goes (a file system
 // that is full can't be told beforehand: MendTaskFiles ends that move at

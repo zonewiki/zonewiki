@@ -18,7 +18,7 @@ import (
 // Written out, so that a later rename fails the guard (each name must
 // still be there) instead of emptying it.
 var contentNotUsedAbove = map[string]string{
-	"BaseBytes": forWikiTests, "BaseCount": forWikiTests, "BaseList.Texts": forWikiTests,
+	"BaseBytes": forWikiTests, "BaseCount": forWikiTests, "baseList.Texts": forWikiTests,
 	"Content.ApplyAssignee": forWikiTests, "Content.ApplyListDelete": forWikiTests, "Content.ApplyUndo": forWikiTests,
 	"Content.Brought": forWikiTests, "Content.Brought.By": forWikiTests, "Content.ChangesSeen": forWikiTests,
 	"Content.CommitOthersDraft": forWikiTests, "Content.CountsKept": forWikiTests,
@@ -56,26 +56,21 @@ var contentNotUsedAbove = map[string]string{
 	"DeletedPage.Slug": forTheTemplates, "DeletedPage.Title": forTheTemplates,
 	"DeletedPageShown.DeletedPage": forTheTemplates, "DeletedPageShown.NoRestore": forTheTemplates,
 	"DeletedPageShown.Past": forTheTemplates,
-	"NewIn":                 forContentsTests,
-	"BaseList":              notYetUnexported, "Content.ApplyListRename": notYetUnexported,
-	"Content.CarryTaskFiles": notYetUnexported, "Content.CatchUpTasks": notYetUnexported,
-	"Content.CommitOthersDrafts": notYetUnexported,
-	"Content.LastCommits.Wiki":   notYetUnexported, "Content.ListDeleteAsked": notYetUnexported,
-	"Content.ListDeletedPages": notYetUnexported, "Content.ListRenameAsked": notYetUnexported,
-	"Content.MarkSeen": notYetUnexported, "Content.MoveStatus": notYetUnexported, "Content.NewsFor": notYetUnexported,
-	"Content.NotYoursFolder": notYetUnexported, "Content.PinnedLists": notYetUnexported,
-	"Content.PlanListRename": notYetUnexported, "Content.ReadsDeleted": notYetUnexported,
-	"Content.RewritePageLinks": notYetUnexported, "Content.SaveArchiveDocs": notYetUnexported,
-	"Content.TaskRecs": notYetUnexported, "Content.TaskRecs.All": notYetUnexported,
-	"Content.TaskRecs.Done": notYetUnexported, "Content.TaskRecs.Files": notYetUnexported,
-	"Content.TaskRecs.Mu": notYetUnexported, "Content.TasksChecked": notYetUnexported,
-	"Content.TasksCheckedPath": notYetUnexported, "Content.TasksSetUp": notYetUnexported,
-	"Content.TasksSetUp.Timer": notYetUnexported, "Content.TasksSetUp.Wiki": notYetUnexported,
-	"Content.UploadOf": notYetUnexported, "Content.seenStore.By": notYetUnexported, "ImportInto.Up": notYetUnexported,
-	"QuestionDigest": notYetUnexported, "TaskRecord.Path": notYetUnexported, "listRenamePage.Text": notYetUnexported,
-	"listRenamePlan.Done": notYetUnexported, "listRenamePlan.Pages": notYetUnexported,
-	"listRenamePlan.Tasks": notYetUnexported, "listRenameTasks.Tasks": notYetUnexported,
-	"watchedKeys.Extra": notYetUnexported,
+	"NewIn":                 forContentsTests, "Content.ApplyListRename": forOtherTests,
+	"Content.CommitOthersDrafts": forOtherTests,
+	"Content.LastCommits.Wiki":   forOtherTests, "Content.ListDeleteAsked": forOtherTests,
+	"Content.ListDeletedPages": forOtherTests, "Content.ListRenameAsked": forOtherTests,
+	"Content.MarkSeen": forOtherTests, "Content.MoveStatus": forOtherTests, "Content.NewsFor": forOtherTests,
+	"Content.NotYoursFolder": forOtherTests, "Content.PinnedLists": forOtherTests,
+	"Content.PlanListRename":   forOtherTests,
+	"Content.RewritePageLinks": forOtherTests, "Content.SaveArchiveDocs": forOtherTests,
+	"Content.TaskRecs": forOtherTests, "Content.TaskRecs.All": forOtherTests,
+	"Content.TaskRecs.Done": forOtherTests, "Content.TaskRecs.Files": forOtherTests,
+	"Content.TaskRecs.Mu": forOtherTests, "Content.TasksChecked": forOtherTests,
+	"Content.TasksCheckedPath": forOtherTests,
+	"Content.UploadOf":         forOtherTests, "ImportInto.Up": forOtherTests, "TaskRecord.Path": forOtherTests, "listRenamePage.Text": forOtherTests,
+	"listRenamePlan.Done": forOtherTests, "listRenamePlan.Pages": forOtherTests,
+	"listRenamePlan.Tasks": forOtherTests, "listRenameTasks.Tasks": forOtherTests,
 }
 
 // Why an export of contentNotUsedAbove stays one.
@@ -86,7 +81,7 @@ const (
 	keptInAFile          = "a field encoding/gob or encoding/json keeps in a file, which takes exported fields alone"
 	forTheTemplates      = "the web's templates read it by its name (DeletedPageShown, which the wiki forwards)"
 	forContentsTests     = "content's own tests make theirs with it (testContent), as the wiki's make theirs with NewWikiIn"
-	notYetUnexported     = "exported as the wiki's before 5.3, and only content uses it now: to unexport (5.3-T1 changed no code of content's for it)"
+	forOtherTests        = "a test outside content uses it (the wiki's, mcp's), by its name or promoted through Wiki"
 )
 
 // TestEveryContentExportIsUsedAbove: each exported name package content

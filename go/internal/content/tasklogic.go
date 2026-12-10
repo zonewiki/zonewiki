@@ -31,7 +31,7 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// CatchUpTasks: the task store's CatchUp. Of the task files paths, each
+// catchUpTasks: the task store's CatchUp. Of the task files paths, each
 // that a task write left uncommitted, its commit failed (its draft,
 // DraftAuthor: known only for a failure since Zonewiki's start), is
 // committed on its own in its writer's name, naming the tasks it holds
@@ -42,7 +42,7 @@ import (
 // leftover in; not a way around anything, since that is all a write did
 // before, and refusing would leave a file whose leftover a hook rejects
 // written by nobody again, not even to fix it.
-func (cn *Content) CatchUpTasks(paths []string) {
+func (cn *Content) catchUpTasks(paths []string) {
 	byAuthor := map[string][]string{}
 	for _, path := range paths {
 		if cn.DraftAuthor(path) != "" {

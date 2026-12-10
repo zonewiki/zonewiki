@@ -12,7 +12,7 @@ import (
 )
 
 // The task store's two hooks, which New hands access.NewAccess, are this
-// content's own methods (CatchUpTasks, CarryTaskFiles), so that they follow
+// content's own methods (catchUpTasks, carryTaskFiles), so that they follow
 // the store the content is on: when its store is swapped, as NewWikiIn
 // swaps NewWiki's, a task's files are carried in the new store's folder.
 // A hook bound to another content would carry them in that content's.

@@ -83,7 +83,7 @@ func (cn *Content) TaskUploadPlace(user access.Asker, id string) (p place.Place,
 	return place.PlaceOfTask(id), true
 }
 
-// CarryTaskFiles: the files of each task a write filed under another
+// carryTaskFiles: the files of each task a write filed under another
 // owner go with it, from the folder of the space it left into its new
 // space's (TaskFilesFolder; for a task first filed, from its dialog's
 // uploader's own space, where its files waited: ClaimUnsaved), in the
@@ -93,7 +93,7 @@ func (cn *Content) TaskUploadPlace(user access.Asker, id string) (p place.Place,
 // (MayCarryTaskFiles); one that fails all the same (a full disk) stays
 // whole where it was, is said in the log, and goes at the next start
 // (MendTaskFiles).
-func (cn *Content) CarryTaskFiles(moved []taskfiles.Moved) []string {
+func (cn *Content) carryTaskFiles(moved []taskfiles.Moved) []string {
 	var paths []string
 	for _, m := range moved {
 		from := m.From

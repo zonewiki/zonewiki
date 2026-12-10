@@ -757,7 +757,7 @@ func (ac *Access) seesTaskFilesAt(user Asker, id string, p place.Place) bool {
 }
 
 // CarriedWith: rel, a change of the commit whose changes are changes, is
-// a task's file that went along with its task (Wiki.CarryTaskFiles): the
+// a task's file that went along with its task (Content.carryTaskFiles): the
 // commit changed task files too, and user sees the task. An undo takes such
 // a file along with the task, whose files go where it goes back to.
 func (ac *Access) CarriedWith(user Asker, rel string, changes []history.FileChange) bool {

@@ -224,7 +224,7 @@ func (cn *Content) commitAuthorOf(path, fallback string) string {
 // conflict's answer) and the texts saves wrote. Each in memory, the most
 // recent BaseCount, at most BaseBytes; a hash in neither (an old tab, a
 // restart) can't be merged.
-type BaseList struct {
+type baseList struct {
 	mu    sync.Mutex
 	Texts map[string]string
 	order []string // oldest first
@@ -239,7 +239,7 @@ var (
 )
 
 // keep: text as a base for later merges; returns its hash.
-func (l *BaseList) keep(text string) string {
+func (l *baseList) keep(text string) string {
 	hash := mdtext.ContentHash(text)
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -260,7 +260,7 @@ func (l *BaseList) keep(text string) string {
 	return hash
 }
 
-func (l *BaseList) get(hash string) (string, bool) {
+func (l *baseList) get(hash string) (string, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	text, ok := l.Texts[hash]

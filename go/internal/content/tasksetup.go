@@ -342,23 +342,23 @@ func (cn *Content) NoteTaskCommit(changed []string, sha string) {
 	if !touches {
 		return
 	}
-	cn.TasksSetUp.Lock()
-	defer cn.TasksSetUp.Unlock()
+	cn.tasksSetUp.Lock()
+	defer cn.tasksSetUp.Unlock()
 	wiki := cn.Cfg.Data
-	if cn.TasksSetUp.Wiki != wiki {
+	if cn.tasksSetUp.wiki != wiki {
 		return
 	}
-	cn.TasksSetUp.commit = sha
-	if cn.TasksSetUp.Timer == nil {
+	cn.tasksSetUp.commit = sha
+	if cn.tasksSetUp.timer == nil {
 		// The mark is written under the lock: once whoever ends the wiki
 		// (a test, when its folder goes) has taken the lock and said that
 		// no task files are set up any more, nothing is written there.
-		cn.TasksSetUp.Timer = time.AfterFunc(TaskMarkDelay, func() {
-			cn.TasksSetUp.Lock()
-			defer cn.TasksSetUp.Unlock()
-			cn.TasksSetUp.Timer = nil
-			if cn.TasksSetUp.Wiki == wiki {
-				cn.writeTasksMark(cn.TasksSetUp.commit)
+		cn.tasksSetUp.timer = time.AfterFunc(TaskMarkDelay, func() {
+			cn.tasksSetUp.Lock()
+			defer cn.tasksSetUp.Unlock()
+			cn.tasksSetUp.timer = nil
+			if cn.tasksSetUp.wiki == wiki {
+				cn.writeTasksMark(cn.tasksSetUp.commit)
 			}
 		})
 	}
@@ -367,12 +367,12 @@ func (cn *Content) NoteTaskCommit(changed []string, sha string) {
 // EndTasksMark: no mark of the task files follows a commit from now on
 // (NoteTaskCommit), and one waiting to be written is not (Settle's part).
 func (cn *Content) EndTasksMark() {
-	cn.TasksSetUp.Lock()
-	cn.TasksSetUp.Wiki = ""
-	if cn.TasksSetUp.Timer != nil {
-		cn.TasksSetUp.Timer.Stop()
+	cn.tasksSetUp.Lock()
+	cn.tasksSetUp.wiki = ""
+	if cn.tasksSetUp.timer != nil {
+		cn.tasksSetUp.timer.Stop()
 	}
-	cn.TasksSetUp.Unlock()
+	cn.tasksSetUp.Unlock()
 }
 
 // markTasksChecked notes that this start left the task files as it leaves
@@ -383,9 +383,9 @@ func (cn *Content) markTasksChecked(ok bool) {
 		_ = os.Remove(cn.TasksCheckedPath())
 		return
 	}
-	cn.TasksSetUp.Lock()
-	cn.TasksSetUp.Wiki = cn.Cfg.Data
-	cn.TasksSetUp.Unlock()
+	cn.tasksSetUp.Lock()
+	cn.tasksSetUp.wiki = cn.Cfg.Data
+	cn.tasksSetUp.Unlock()
 	head := ""
 	if cn.Cfg.GitEnabled {
 		head, _ = cn.Head() // none, or not known: a mark no start takes
