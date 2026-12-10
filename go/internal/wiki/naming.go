@@ -203,7 +203,7 @@ func noshareAdded(s *Settings) (string, bool) {
 		now, ok := place.FormerPathNow(folder + "x")
 		now = strings.TrimSuffix(now, "x")
 		if folder == place.FormerUsersFolder()+"/" || folder == place.FormerGroupsFolder()+"/" {
-			now, ok = place.TopNamesKept()[0]+"/", true
+			now, ok = place.SpacesFolder()+"/", true
 		}
 		if ok && !slices.Contains(items, now) {
 			items, added = append(items, now), true

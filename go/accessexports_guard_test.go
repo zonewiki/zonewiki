@@ -34,7 +34,7 @@ var accessExports = []string{
 	"Access.EndGoneUsersGrants", "Access.EveryPrivateSpace", "Access.EveryReaderAsk", "Access.FolderHasHistory",
 	"Access.FolderHolds", "Access.FolderLabel", "Access.FolderLies", "Access.FolderMoveRefused",
 	"Access.ForgetGuideReadings", "Access.GuidePullRefused", "Access.GuidePullsRefused", "Access.GuideRefused",
-	"Access.HasPrivate", "Access.HideCommitNames", "Access.InFormerFolders", "Access.IsGroupHome",
+	"Access.HasPrivate", "Access.HideCommitNames", "Access.IsGroupHome",
 	"Access.IsPrivateHome", "Access.KeptFolder", "Access.KeptNowhere", "Access.ListPeople", "Access.ListsOwnerAt",
 	"Access.LockSpaceFile", "Access.Losers", "Access.MainSpaceFileThere",
 	"Access.MayRestore", "Access.MayWriteTaskFiles", "Access.Members", "Access.MovePullsRefused",
@@ -89,7 +89,7 @@ var accessForDoors = []string{
 	// 49b92dcc and moved onto Access in 4.3, which the doors called as wk.X.
 	"Access.AdminWrites", "Access.AuthCodes", "Access.CanFind", "Access.CanManageList", "Access.CanSee",
 	"Access.CanSeeList", "Access.CanSeePath", "Access.CanSeeTask",
-	"Access.CanWrite", "Access.CanWriteList", "Access.ChangesNothing", "Access.ClosedFolders",
+	"Access.CanWrite", "Access.CanWriteList", "Access.ChangesNothing",
 	"Access.EndGrantOf", "Access.FolderTargets", "Access.GrantOf", "Access.GroupKept",
 	"Access.GroupOffered", "Access.GroupPlace", "Access.GuideWhose",
 	"Access.InQuicknote", "Access.IsQuicknote", "Access.IterPages", "Access.LacksPrivate", "Access.ListMembers",

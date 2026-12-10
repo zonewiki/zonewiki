@@ -353,8 +353,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	}
 	// A path that names no place is no one's, as it was.
 	for _, slug := range []string{"spaces/~/x", "spaces/~/carol/x", "spaces/~/alice", "spaces/~/spaces/dev/x", "spaces/~/x/y", "spaces/dev",
-		"spaces/Not_A_Group/x", "spaces/~/alice/../../bob/../x", "spaces", "spaces/x.md", "private", "groups", "private/x", "private/alice/diary",
-		"private/groups/dev/x", "groups/x", "groups/dev/x", "groups/Not_A_Group/x"} {
+		"spaces/Not_A_Group/x", "spaces/~/alice/../../bob/../x", "spaces", "spaces/x.md"} {
 		noOnes(slug, wk.PlaceOf(slug))
 		noOnes("the doc "+slug, wk.PlaceOfDoc(&wiki.SearchDoc{Slug: slug}).Place)
 		for _, user := range askers() {
@@ -369,8 +368,10 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			t.Errorf("the tasks of what can be no group: seen by %+v", user)
 		}
 	}
-	// And what is everyone's still is.
-	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "notes/spaces/~/alice/x", "notes/private/alice/x", "privately/x", "spacesx/~alice/x"} {
+	// And what is everyone's still is, where Zonewiki 0.7 kept a user's and a
+	// group's pages (private/, groups/) too.
+	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "notes/spaces/~/alice/x", "notes/private/alice/x", "privately/x", "spacesx/~alice/x",
+		"private", "groups", "private/x", "private/alice/diary", "private/groups/dev/x", "groups/x", "groups/dev/x", "groups/Not_A_Group/x"} {
 		everyones(slug, wk.PlaceOf(slug))
 		everyones("the doc "+slug, wk.PlaceOfDoc(&wiki.SearchDoc{Slug: slug}).Place)
 		for _, user := range askers() {

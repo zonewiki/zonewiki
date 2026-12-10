@@ -42,16 +42,17 @@ func TestUploadedByVisitorNever(t *testing.T) {
 	}
 }
 
-// The wiki's guide pulls pages from the main space's folder only: not
-// from the places' folders nor Zonewiki's own (_…, .…).
+// The wiki's guide pulls pages from the main space's folder only (private/
+// and groups/ at the top among it): not from the places' folders nor
+// Zonewiki's own (_…, .…).
 func TestGuidePullRefusesOwnFolders(t *testing.T) {
 	t.Parallel()
 	for rel, want := range map[string]bool{
 		"notes/a.md":      true,
 		"a.md":            true,
 		"spaces/dev/a.md": false,
-		"Private/a.md":    false,
-		"groups/a.md":     false,
+		"Private/a.md":    true, // where 0.7 kept a user's pages: the main space's folder now
+		"groups/a.md":     true,
 		"_tasks/a.md":     false,
 		".zone/a.md":      false,
 		"notes/_assets/a": false,
@@ -65,23 +66,22 @@ func TestGuidePullRefusesOwnFolders(t *testing.T) {
 	}
 }
 
-// Without users nothing is kept nowhere; with them private/ and groups/
-// and the name spaces at the top are.
+// Without users nothing is kept nowhere; with them the name spaces at the
+// top is, and private/ and groups/ are main-space folders as notes/ is.
 func TestKeptNowhereWithoutUsers(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	if _, _, ok := ac.KeptNowhere("private/x.md"); ok {
-		t.Error("without users private/ is nowhere")
+	if ac.KeptNowhere("Spaces.md") {
+		t.Error("without users spaces.md is nowhere")
 	}
 	withUsers(t, ac, "alice")
-	if folder, spaces, ok := ac.KeptNowhere("Private/x.md"); !ok || spaces || folder != "private" {
-		t.Errorf("private/: %q %v %v", folder, spaces, ok)
+	if !ac.KeptNowhere("Spaces.md") || !ac.KeptNowhere("spaces") {
+		t.Error("spaces.md is somewhere")
 	}
-	if folder, spaces, ok := ac.KeptNowhere("Spaces.md"); !ok || !spaces || folder != place.SpacesDir {
-		t.Errorf("spaces.md: %q %v %v", folder, spaces, ok)
-	}
-	if _, _, ok := ac.KeptNowhere("notes/x.md"); ok {
-		t.Error("notes/ is nowhere")
+	for _, rel := range []string{"notes/x.md", "Private/x.md", "private.md", "groups/dev/x.md", "spaces/~/alice/x.md"} {
+		if ac.KeptNowhere(rel) {
+			t.Errorf("%s is nowhere", rel)
+		}
 	}
 }
 

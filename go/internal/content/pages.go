@@ -154,16 +154,6 @@ func (cn *Content) IsProtected(slug string) bool {
 	return slug == "index" || cn.IsPrivateHome(slug) || cn.IsGroupHome(slug)
 }
 
-// PagesToRewrite: the pages a change rewrites wherever they are, for
-// whoever makes it (links re-pointed for a rename, a folder's move or a
-// note appended; a tag or a list renamed in embeds): IterPages, but for
-// what lies in private/ or groups/ from before spaces/ (InFormerFolders),
-// which no one sees: written and committed, it would be read in the
-// history by its former place's people.
-func (cn *Content) PagesToRewrite() []pagefiles.PageFile {
-	return slices.DeleteFunc(cn.IterPages(), func(p pagefiles.PageFile) bool { return cn.InFormerFolders(p.Slug) })
-}
-
 // AllSlugs: every page's slug, sorted, whoever may see the page
 // (SortedPages).
 func (cn *Content) AllSlugs() []string {
@@ -572,18 +562,14 @@ func (cn *Content) FindBacklinksIn(pages []pagefiles.PageFile, slug string) []pa
 
 // NoOnesFolder: what is said of slug, a page or a folder no one may write
 // whoever asks, by its name alone (KeptNowhere): the name of spaces/
-// itself, or private/ or groups/ at the top, where with users nothing is
-// kept. It tells nothing of whether anything lies there. ok false for any
-// other slug, which is a user's or a group's folder to the refusal.
+// itself, where with users nothing is kept. It tells nothing of whether
+// anything lies there. ok false for any other slug, which is a user's or a
+// group's folder to the refusal.
 func (cn *Content) NoOnesFolder(slug string) (why said, ok bool) {
-	folder, spaces, ok := cn.KeptNowhere(slug)
-	switch {
-	case !ok:
+	if !cn.KeptNowhere(slug) {
 		return why, false
-	case spaces:
-		return msgFolderSpacesItself.With(folder), true
 	}
-	return msgFolderClosed.With(folder), true
+	return msgFolderSpacesItself.With(place.SpacesFolder()), true
 }
 
 // NotYoursFolder: what is said of a folder a page can't go to because its
@@ -635,7 +621,7 @@ func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, pa
 	// anything moves, at the path it will be at.
 	var files []pagefiles.FileWrite
 	var errs []error
-	for _, p := range cn.PagesToRewrite() {
+	for _, p := range cn.IterPages() {
 		f, ok, err := cn.movedText(user, p, moves, paths, into, plan)
 		switch {
 		case err != nil:

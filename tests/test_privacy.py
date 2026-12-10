@@ -358,49 +358,45 @@ def test_a_tilde_where_no_name_may_hold_one_is_logged(client, wiki):
     assert "notes/a~b.md" in log and 'Rename each without the "~"' in log and SECRET not in log
 
 
-LEFT = ("private/alice/left", "groups/dev/left", "private", "groups", "spaces")
+LEFT = ("private/alice/left", "groups/dev/left", "private", "groups")
 LEFT_WORD = "narwhalquill"   # in what is left there only
 
 
-def test_the_folders_before_spaces_are_no_ones(client, wiki):
-    """private/ and groups/ at the wiki's top, where a user's and a group's
-    pages were kept before spaces/, are no one's with users: what is left
-    there, and a page named private, groups or spaces, is seen by no one,
-    alice neither, by any door, and written by no one; the start says so.
-    The wiki runs with its users first, so it is in the layout of spaces/
-    (format 2) before anything is left there, as a real wiki's would be."""
+def test_the_folders_before_spaces_are_the_main_spaces(client, wiki):
+    """private/ and groups/ at the wiki's top, where Zonewiki 0.7 kept a
+    user's and a group's pages, are main-space folders as any other with
+    users: what lies there, and a page named private or groups, is read by
+    every member of the main space (alice and bob) by every door, its past
+    among the changes, and written by them; the start says nothing of it. A
+    page named spaces stays no one's. The wiki runs with its users first,
+    so it is in the layout of spaces/ (format 2) before anything is put
+    there, as a real wiki's would be."""
     assert client.get("/login", headers=HOST).status_code == 200
     assert (wiki / ".zone-format").read_text() == "2\n"
-    for slug in LEFT:
+    for slug in LEFT + ("spaces",):
         (wiki / f"{slug}.md").parent.mkdir(parents=True, exist_ok=True)
         (wiki / f"{slug}.md").write_text(f"# Left {LEFT_WORD}\n\n{QUERY} {LEFT_WORD}\n")
-    git(wiki, "add", "--", *(f"{slug}.md" for slug in LEFT))
+    git(wiki, "add", "--", *(f"{slug}.md" for slug in LEFT + ("spaces",)))
     git(wiki, "commit", "-q", "-m", "Left from before")
     client.live.stop()
     for who in ("alice", "bob"):
         sign_in(client, who)
         for slug in LEFT:
             resp = client.get(f"/page/{slug}", headers=HOST)
-            assert resp.status_code == 404 and LEFT_WORD not in resp.get_data(as_text=True), (who, slug)
-        for path in ("/api/search?q=" + QUERY, "/search?q=" + QUERY, "/api/pages-list", "/pages"):
-            body = client.get(path, headers=HOST).get_data(as_text=True)
-            assert LEFT_WORD not in body and "/left" not in body, (who, path)
+            assert resp.status_code == 200 and LEFT_WORD in resp.get_data(as_text=True), (who, slug)
+        resp = client.get("/page/spaces", headers=HOST)
+        assert resp.status_code == 404 and LEFT_WORD not in resp.get_data(as_text=True), who
+        body = client.get("/api/pages-list", headers=HOST).get_data(as_text=True)
+        assert "private/alice/left" in body and "groups/dev/left" in body, who
         changes = client.get("/changes", headers=HOST).get_data(as_text=True)
-        assert LEFT_WORD not in changes and "groups/dev/left" not in changes, who
-        # The past is read as the path on disk: what the history holds in
-        # private/alice/ is no longer alice's, so no one, alice neither, is
-        # shown it among the changes.
-        assert "private/alice/left" not in changes, who
+        assert "private/alice/left" in changes and "groups/dev/left" in changes, who
         token = USERS[who][1]
-        for tool, args in (("read_page", {"slug": "private/alice/left"}), ("read_page", {"slug": "groups"}),
-                           ("search_wiki", {"query": QUERY}), ("grep_wiki", {"pattern": QUERY}), ("list_pages", {})):
-            text = mcp(client, tool, token=token, **args)
-            assert LEFT_WORD not in text and "/left" not in text.replace(args.get("slug", "\0"), ""), (who, tool)
-        mcp(client, "write_page", token=token, slug="private/alice/new", content="# New\n")
-        client.post("/new", data={"slug": "groups/dev/new"}, headers=HOST)
-        assert not (wiki / "private/alice/new.md").exists() and not (wiki / "groups/dev/new.md").exists(), who
+        assert LEFT_WORD in mcp(client, "read_page", token=token, slug="private/alice/left"), who
+        assert "private/alice/left" in mcp(client, "grep_wiki", token=token, pattern=LEFT_WORD), who
+        mcp(client, "write_page", token=token, slug=f"private/alice/new-{who}", content="# New\n")
+        assert (wiki / f"private/alice/new-{who}.md").exists(), who
     log = client.live.log.read_text()
-    assert "private/ is no one's in a wiki with users" in log and "groups/ is no one's in a wiki with users" in log
+    assert "no one's in a wiki with users" not in log
 
 
 # Where no one is, though it looks like a user's folder: spaces/~ itself (a

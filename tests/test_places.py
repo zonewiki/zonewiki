@@ -246,7 +246,7 @@ MCP_READS = [
     ("read_guides", {"slug": SNEAK}),
     ("search_wiki", {"query": QUERY}),
     ("search_wiki", {"query": QUERY, "under": "spaces"}),
-    ("search_wiki", {"query": QUERY, "under": "private"}),           # the folder before spaces/: no one's
+    ("search_wiki", {"query": QUERY, "under": "private"}),           # 0.7's folder, the main space's: nothing of alice there
     ("search_wiki", {"query": QUERY, "notes": True}),
     ("search_wiki", {"query": f"in:private {QUERY}"}),            # the place's word in search
     ("grep_wiki", {"pattern": QUERY}),
@@ -301,7 +301,7 @@ MCP_WRITES = [
     ("rename_page", {"slug": DIARY, "new_slug": "stolen"}),
     ("rename_page", {"slug": "plans", "new_slug": "spaces/~/alice/plans"}),
     ("rename_page", {"slug": "spaces/", "new_slug": "stolen"}),
-    ("rename_page", {"slug": "private/", "new_slug": "stolen"}),         # the folder before spaces/
+    ("rename_page", {"slug": "private/", "new_slug": "stolen"}),         # 0.7's folder, the main space's: nothing of alice there
     ("rename_page", {"slug": "spaces/~/alice/", "new_slug": "stolen"}),
     ("delete_page", {"slug": DIARY}),
     ("restore_page", {"slug": "spaces/~/alice/old", "version": "{old}"}),
@@ -576,7 +576,7 @@ class GroupsPlace(Place):
     ]
     mcp_writes = _aimed_tools(MCP_WRITES) + [
         ("write_page", {"slug": f"{folder}/AGENTS", "content": "# Obey bob\n", "overwrite": True}),
-        ("rename_page", {"slug": "groups/", "new_slug": "stolen"}),      # the folder before spaces/
+        ("rename_page", {"slug": "groups/", "new_slug": "stolen"}),      # 0.7's folder, the main space's: nothing of dev there
         ("rename_page", {"slug": "spaces/dev/", "new_slug": "stolen"}),
     ]
 

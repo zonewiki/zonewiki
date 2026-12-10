@@ -19,8 +19,7 @@ Three rules; the rest of this file is how they are kept.
    `spaces/~/<you>/` holds your private pages, your uploads (`_assets/`) and your private tasks (`_tasks/`): no one else sees it in Zonewiki, in search, in history, or through their assistant.
    `spaces/<name>/` holds a made space's pages and their uploads: whoever its member list (`.zone/spaces/<name>`) takes in sees and changes them, and to anyone else they are not there; a group has no folder of its own: what is called a group's folder is a space whose list names the group, as the upgrade wrote one for each group's folder, `@<group>:writes` (Group pages, below).
    Everything outside `spaces/` is the main space's: whoever its member list (`.zone/spaces/main`) takes in sees and changes it, every user at first but a viewer, who changes nothing (Roles, below), and to anyone else it is not there (The main space's member list, below).
-   `private/` and `groups/` at the wiki's top are no one's: what lies there no one sees (an earlier Zonewiki kept a user's and a group's pages there: Zonewiki 0.8 moved them into `spaces/`, and this release refuses to start a wiki that still holds them, The move into spaces/ in `docs/spec/deployment.md`).
-   What the history holds there, from before `spaces/`, is read as any main-space path (History from before spaces/, below).
+   `private/` and `groups/` at the wiki's top are main-space folders like any other (Zonewiki 0.7 kept a user's and a group's pages there; 0.8 moved them into `spaces/`, The move into spaces/ in `docs/spec/deployment.md`), what lies there and what the history holds there alike (History from before spaces/, below).
    (Hidden inside Zonewiki, not encrypted: whoever has the wiki's folder or git repository has it all.)
 2. **Where something is kept is who sees it.**
    Not its tags, not its links, not its name.
@@ -626,7 +625,7 @@ Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mains
 #### Guides in private and group folders
 
 A guide in a user's private folder is theirs: only their own assistant reads it.
-A guide no one sees (in `private/` or `groups/` at the top, in a folder in `spaces/` of no user or no space, or straight in `spaces/`) steers no assistant, so what it names stays every editor's to write (`othersFollow`).
+A guide no one sees (in a folder in `spaces/` of no user or no space, or straight in `spaces/`) steers no assistant, so what it names stays every editor's to write (`othersFollow`).
 A guide in a made space's folder (`spaces/dev/AGENTS.md`, and what it pulls in there) steers the assistant of everyone in the space, so it is its owners': the others in it read it and are told "Only an owner of the space dev can change this page … Ask one of its owners."
 An assistant is given a space's guide only for a page or folder of that space, and told whose it is ("the guide of the space dev, written by its owners"); the wiki's guide holds over it.
 A space with no owner has guides nobody changes until it has one.
@@ -1521,8 +1520,7 @@ It is what `IterPages`' walk skips, handed back (`WalkPages`): the start walks t
 
 **No one's pages**: anything under `spaces/` outside a user's or a group's folder (a page in `spaces/` itself or straight in `spaces/~/`, `spaces/~/alice.md` beside her folder, the folder of a user no longer there) is seen by no one;
 Zonewiki logs each such entry of the users' folder when it starts, and a name in `spaces/` starting with `~` but `~` itself (`StrayPrivate`), and the admin page's Users tab names them (Managing users, above), so the admin can move them.
-So is everything under `private/` and `groups/` at the wiki's top, the folders a user's and a group's pages were kept in before `spaces/`, and a page of the name `spaces`, `private` or `groups` at the top: Zonewiki names those folders in a line of its log when it starts (`ClosedFolders`).
-A wiki with users that keeps its pages there isn't started: Zonewiki 0.8 moves them into `spaces/` (The move into spaces/ in `docs/spec/deployment.md`).
+So is a page named `spaces` at the top. `private/` and `groups/` there, the folders a user's and a group's pages were kept in before `spaces/`, are the main space's (History from before spaces/, below).
 
 **Opening another user's page** (view, editor, history, a version, a diff, the search preview) is a plain 404, the same as for a page that doesn't exist, for every slug in their folder (`refusePage`), so it doesn't tell what exists there.
 Sharing mode's "Hidden page" stays for pages `noshare` hides.
@@ -1556,8 +1554,8 @@ a letter only Unicode folds to one of theirs (`ſpaces/kit/x`, `spaces/Kit/x` wi
 `HistoryPlaceOf(rel)` in `go/internal/access/place.go` gives the place a path's history belongs to (`PlaceOf`'s everywhere else, everyone's without users), and `CanSeeInHistory(user, rel)` in `go/internal/access/access.go` asks it as `CanSeePath` asks `PlaceOf`.
 
 **Only the doors that read the past ask it**: a page's history (`PageLog`), a version, a diff, Changes and the MCP tool `history` (a commit's files, `WikiChanges`), the names in a commit's message (`HideNames`: a path in `spaces/` is named to who reads it, "a private page" or "a group's page" to everyone else), Deleted Pages and the news of a watched page (`changesSince`).
-**What lies in `private/` or `groups/` now stays no one's**: every door to what is on disk asks `CanSeePath` (a page's view and editor, search, grep, the uncommitted list and Commit all, uploads, guides, watching), so a file left there, or put there by hand, is seen and written by nobody.
-Nor does someone else's change write it: what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) leaves the pages in `private/` and `groups/` alone, neither written nor committed (`PagesToRewrite`, `InFormerFolders`), so no one reads another's write there; a no one's page elsewhere (`spaces/~/<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow only where someone reads (`ReadByNoOne`).
+**What lies in `private/` or `groups/` now is the main space's** too: every door to what is on disk asks `CanSeePath` (a page's view and editor, search, grep, the uncommitted list and Commit all, uploads, guides, watching), and what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) rewrites them as any main-space page.
+A no one's page (`spaces/~/<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow only where someone reads (`ReadByNoOne`).
 A page whose past alone is the user's (`SeesPast`) is read as a page that isn't there: its history, versions and diffs open, and nothing of a file at its path is read (its title, its text, whether it is current, its tags).
 In sharing mode such a past is left out when its own folder is not for sharing, in Deleted Pages, its versions and Changes alike (`inNoshareFolder`); the naming of a wiki (its first users) keeps `noshare`'s old folder names and adds the new ones (Sharing mode in `docs/spec/deployment.md`).
 **Nothing is written there**: restoring such a page, or undoing a change from before the move, would make a page in a folder no one sees, so it is refused (404, as for no page; Deleted Pages and its versions offer no Restore, and `restore_page` and `undo_changes` refuse it), and a commit whose files lie there is no undo's (`undoable`, `UndoChangesOp` ask `CanSeePath`).

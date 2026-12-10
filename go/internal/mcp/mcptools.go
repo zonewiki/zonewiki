@@ -383,8 +383,8 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	slug, err := tl.pageOrSeenSlug(raw, user) // a deleted page has a history too
 	past := false
 	if err != nil {
-		// A page whose past alone is the user's (SeesPast: theirs in private/
-		// or groups/, from before spaces/) is read as one that isn't there.
+		// A page whose past alone is the user's (SeesPast) is read as one
+		// that isn't there.
 		if slug, past = tl.pastSlug(raw, user); !past {
 			return "", err
 		}

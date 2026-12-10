@@ -87,11 +87,6 @@ func (cn *Content) changesShown(past *access.PastSeer, of history.ChangesOf) fun
 		if !of.Sharing || !isPage {
 			return true
 		}
-		// One lying in private/ or groups/ now is no page of theirs: its
-		// past is asked by its folder, as SeesPast asks it.
-		if cn.InFormerFolders(slug) {
-			return !cn.inNoshareFolder(slug)
-		}
 		return !cn.IsNoshare(slug)
 	}
 }
@@ -535,9 +530,7 @@ func (cn *Content) UndoneTogether(run []history.LogEntry, latest history.RecentC
 // for user: the files a narrower list left out (those it doesn't show of
 // the paths it asked git for, and those outside them) are its files too
 // where user sees them, and hidden ones where not. Seen as what lies on
-// disk is (CanSeePath), as an undo writes them: one in private/ or groups/
-// is hidden, and one the list showed there is no page user writes
-// (undoable), so such a commit is no undo's.
+// disk is (CanSeePath), as an undo writes them.
 func (cn *Content) wholeEntry(e history.LogEntry, user access.Asker) history.LogEntry {
 	if len(e.HiddenChanges())+len(e.Outside) == 0 {
 		return e

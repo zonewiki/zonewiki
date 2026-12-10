@@ -53,13 +53,11 @@ const (
 
 // A folder that isn't the user's, the part after its name (NotYoursFolder):
 // a group's they aren't in, another user's; or, with users, what is no
-// one's by its name alone (KeptNowhere): the name of spaces/ itself,
-// private/ or groups/ at the wiki's top.
+// one's by its name alone (KeptNowhere): the name of spaces/ itself.
 const (
 	msgFolderGroupNotYours message = "that folder is a space's you aren't in"
 	msgFolderUserNotYours  message = "that folder is another user's"
 	msgFolderSpacesItself  message = "%s/ holds only the users' and the groups' folders: nothing is kept in it itself, nor under its name"
-	msgFolderClosed        message = "%s/ at the wiki's top is no one's: no one sees what lies there or under its name, and nothing can be kept there"
 )
 
 // Moving a folder (CheckFolderMove).

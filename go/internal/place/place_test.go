@@ -142,18 +142,3 @@ func TestFolderOwnerReadsAPrivateSpaceBack(t *testing.T) {
 		}
 	}
 }
-
-// The closed folders (private, groups) by any case, as EqualFold folds it,
-// and nothing else; what they are is package place's alone (ClosedDir).
-func TestTheClosedFolders(t *testing.T) {
-	t.Parallel()
-	for dir, want := range map[string]string{"private": "private", "PRIVATE": "private", "Groups": "groups", "groupſ": "groups",
-		"spaces": "", "": "", "private/x": "", "privat": ""} {
-		if got := place.ClosedDir(dir); got != want {
-			t.Errorf("ClosedDir(%q): %q, want %q", dir, got, want)
-		}
-	}
-	if got := place.TopNamesKept(); !slices.Equal(got, []string{"spaces", "private", "groups"}) {
-		t.Errorf("TopNamesKept: %q", got)
-	}
-}

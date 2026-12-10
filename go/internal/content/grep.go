@@ -19,7 +19,7 @@ import (
 // seenScope: what git grep is told to read for user (GrepPages, the
 // store's GrepText): the folders of SeenFolders and, where the wiki's top
 // is one, the pages there user doesn't see (UnseenAtTop: with users a
-// page named spaces, private or groups is no one's), left out.
+// page named spaces is no one's), left out.
 func (cn *Content) seenScope(user access.Asker) (folders, leftOutAtTop []string) {
 	folders = cn.SeenFolders(user)
 	if slices.Contains(folders, "") {

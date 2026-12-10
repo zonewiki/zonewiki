@@ -134,8 +134,12 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	check("with users", "a shared list's tasks", cn.OwnerPlace(""), alice, "notes", shared)
 	check("with users", "a task's files", place.PlaceOfTask("t1"), alice, "notes", task)
 	for _, slug := range []string{"spaces/~/zed/x", "spaces/~/x", "spaces/x", "spaces/Not_A_Group/x", "spaces/~/x", "spaces/~/dev/x",
-		"private/alice/x", "groups/dev/x", "private", "spaces"} {
+		"spaces"} {
 		check("with users", "no one's: "+slug, cn.PlaceOf(slug), alice, "private", noOne)
+	}
+	// Where Zonewiki 0.7 kept a user's and a group's pages: the main space's.
+	for _, slug := range []string{"private/alice/x", "groups/dev/x", "private"} {
+		check("with users", "everyone's: "+slug, cn.PlaceOf(slug), alice, "notes", shared)
 	}
 	check("with users", "the tasks of what can be no group", cn.OwnerPlace("@Not_A_Group"), alice, "private", noOne)
 	check("with users", "place{}", place.Place{}, alice, "private", noOne)

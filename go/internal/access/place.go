@@ -4,10 +4,9 @@
 // file's member list takes in sees: a group's folder is the space of its
 // name), and anything outside spaces/ is everyone's; what else lies under
 // spaces/ (a page in spaces/ itself, a folder of no user, of no space's
-// name) is no one's, and so is all of private/ and groups/ at the wiki's
-// top, where a user's and a group's pages were kept before spaces/. Without
-// users everything is everyone's, and spaces/, private/ and groups/ are
-// ordinary folders. What a place is, its kinds and where it keeps what is
+// name) is no one's; private/ and groups/ at the top, where Zonewiki 0.7
+// kept a user's and a group's pages, are main-space folders as any other.
+// Without users everything is everyone's, and spaces/ an ordinary folder. What a place is, its kinds and where it keeps what is
 // its, which doesn't depend on the wiki, are package place's (Place,
 // Place.Folder, UserFolder, SpaceFolder …; Place and PlaceKind under the
 // wiki's names in placealias.go); here a place is found for a path, an
@@ -181,9 +180,8 @@ func (ac *Access) foldersOnDisk() ([]string, error) {
 // relative to the wiki): spaces/~/<user>/… is that user's, spaces/<name>/…
 // the made space's of that name (SpaceName), anything else in spaces/ no
 // one's (spaces/~ and what lies straight in it, a folder of no user, a
-// name starting with "~" as spaces/~alice/), and so is spaces itself and
-// all of private/ and groups/ (the names alone too, a page "private" at
-// the top), the rest everyone's. A space's folder is its space's whether
+// name starting with "~" as spaces/~alice/), and so is spaces itself,
+// the rest everyone's (private/ and groups/ too). A space's folder is its space's whether
 // or not its list takes anyone in, or there is a file of it: so what is
 // shared never depends on who is in which space, and emptying a list
 // publishes nothing. The users' folders are in spaces/~/, a name no
@@ -212,8 +210,6 @@ func (ac *Access) placeOf(rel string, pulls bool) place.Place {
 		dir = strings.TrimSuffix(dir, ".md") // the page of that name, as git names its file
 	}
 	switch {
-	case place.ClosedDir(dir) != "":
-		return place.Place{Kind: place.OfNoOne}
 	case !strings.EqualFold(dir, place.SpacesDir) && ac.wikiGuide(path.Clean(rel), dir, found, pulls):
 		return place.Place{Kind: place.OfGuide}
 	case !strings.EqualFold(dir, place.SpacesDir):
@@ -247,13 +243,13 @@ func (ac *Access) wikiGuide(clean, dir string, found, pulls bool) bool {
 }
 
 // inMainFolder: rel (slash-separated, cleaned, relative to the wiki) lies
-// in the main space's folder, by its names alone: not in spaces/ or the
-// closed private/ and groups/ (any case, as PlaceOf reads them), not in or
+// in the main space's folder, by its names alone: not in spaces/ (any
+// case, as PlaceOf reads it), not in or
 // below a folder of Zonewiki's own (_…, .…). Where the wiki's guide may
 // pull a page in from (WikiGuidePulls), which can't ask PlaceOf.
 func inMainFolder(rel string) bool {
 	parts := strings.Split(rel, "/")
-	if len(parts) > 1 && slices.ContainsFunc(place.TopNamesKept(), func(d string) bool { return strings.EqualFold(parts[0], d) }) {
+	if len(parts) > 1 && strings.EqualFold(parts[0], place.SpacesDir) {
 		return false
 	}
 	for _, part := range parts[:len(parts)-1] {
@@ -277,26 +273,15 @@ func SpacePlace(name string) place.Place {
 // KeptNowhere: what with users nothing can be kept at rel (slash-separated,
 // relative to the wiki), by its name alone, whoever asks and whoever the
 // users are: the name spaces itself (a page or a file of that name at the
-// top, never in it), and private/ and groups/ at the top, those names too,
-// in any case as PlaceOf reads them. The folder it is in (or is), as
-// Zonewiki spells it, and whether rel is the name of spaces/. Not a path in
+// top, never in it), in any case as PlaceOf reads it. Not a path in
 // spaces/ that is no one's (spaces/~/ghost/x, spaces/x_y/z): whether that is
 // a user's depends on who the users are, which a refusal doesn't tell.
-func (ac *Access) KeptNowhere(rel string) (folder string, spaces, ok bool) {
+func (ac *Access) KeptNowhere(rel string) bool {
 	if s := ac.Settings(); s == nil || s.Users == nil {
-		return "", false, false
+		return false
 	}
 	dir, _, found := strings.Cut(path.Clean(rel), "/")
-	if !found {
-		dir = strings.TrimSuffix(dir, ".md")
-	}
-	if c := place.ClosedDir(dir); c != "" {
-		return c, false, true
-	}
-	if !found && strings.EqualFold(dir, place.SpacesDir) {
-		return place.SpacesDir, true, true
-	}
-	return "", false, false
+	return !found && strings.EqualFold(strings.TrimSuffix(dir, ".md"), place.SpacesDir)
 }
 
 // HistoryPlaceOf: the place whose people read what the history holds at
@@ -336,18 +321,6 @@ func (ac *Access) HistoryPlaceOf(rel string) place.Place {
 // starts (GitLog).
 func (ac *Access) OnePast(a, b string) bool {
 	return ac.HistoryPlaceOf(a).SpaceOfPast() == ac.HistoryPlaceOf(b).SpaceOfPast()
-}
-
-// InFormerFolders: with users, rel (a slug, or a file as git names it)
-// lies in private/ or groups/ at the wiki's top, in any case as PlaceOf
-// reads it: what is left there is no one's, and no one's change writes it
-// (PagesToRewrite). A page of the name at the top is no part of it.
-func (ac *Access) InFormerFolders(rel string) bool {
-	if s := ac.Settings(); s == nil || s.Users == nil {
-		return false
-	}
-	dir, _, found := strings.Cut(path.Clean(rel), "/")
-	return found && place.ClosedDir(dir) != ""
 }
 
 // PlaceAt: the place whose folder (Place.Folder) is folder, exactly as it
@@ -481,23 +454,6 @@ func (ac *Access) spacesFolderStat() os.FileInfo {
 	return st
 }
 
-// ClosedFolders: the folders at the wiki's top that, with users, are no
-// one's (private/, groups/) and are there, by their names as on disk, for
-// a warning at start: what lies in them no one sees.
-func (ac *Access) ClosedFolders() []string {
-	if ac.Settings().Users == nil {
-		return nil
-	}
-	entries, _ := os.ReadDir(ac.Cfg.Data)
-	var found []string
-	for _, e := range entries {
-		if place.ClosedDir(e.Name()) != "" {
-			found = append(found, e.Name())
-		}
-	}
-	return found
-}
-
 // privateNameRE: a page's or file's path in a user's or a group's folder
 // as a commit message names it ("Move spaces/~/alice/2026-…_idea into the
 // wiki as ideas/x"), at the start of a path, not inside one
@@ -587,7 +543,7 @@ func hiddenAs(name string) string {
 	switch low := strings.ToLower(foldTop(name)); {
 	case taskFile(name):
 		return "a task's file"
-	case place.InSpaceFolder(low), strings.HasPrefix(low, place.ClosedGroups+"/"):
+	case place.InSpaceFolder(low):
 		return "a group's page"
 	}
 	return "a private page"

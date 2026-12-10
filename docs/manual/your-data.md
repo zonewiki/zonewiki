@@ -30,7 +30,7 @@ An image or file you upload goes into an `_assets/` folder and the page links to
 
 Who sees a page is decided by where it is kept: `spaces/~/<you>/` is yours, `spaces/<name>/` is that space's, and everything else is the main space's (see [Teams](teams.md)).
 Who is in each space is kept in `.zone/spaces/`, a file for each (`main` for the main space), outside the history.
-With users, anything else in `spaces/`, anything in a folder `private/` or `groups/` at the top, and a page named `spaces`, `private` or `groups` there, is seen by no one.
+With users, anything else in `spaces/`, and a page named `spaces` at the top, is seen by no one; `private/` and `groups/` at the top, where Zonewiki 0.7 kept private and group pages, are main-space folders like any other.
 
 ### Tasks
 

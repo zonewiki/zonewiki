@@ -627,10 +627,9 @@ func (ac *Access) SeesIn(user Asker, folder string) bool {
 // anyone see what isn't a clean path (cleanPath): a slip in reading git's
 // output hides a file rather than showing it.
 //
-// It is the rule for every door to what is on disk now, and for the doors
-// that read the past (a page's versions, a version, a diff, Changes,
-// Deleted Pages, a commit's message) everywhere but in private/ and groups/
-// at the wiki's top: those ask CanSeeInHistory.
+// It is the rule for every door to what is on disk now; the doors that
+// read the past alone (a page's versions, a version, a diff, Changes,
+// Deleted Pages, a commit's message) ask CanSeeInHistory.
 func (ac *Access) CanSeePath(user Asker, rel string) bool {
 	return ac.seesPathIn(user, rel, ac.PlaceOf(rel), false, "", nil)
 }
@@ -639,11 +638,9 @@ func (ac *Access) CanSeePath(user Asker, rel string) bool {
 // the doors that read the past alone (a page's versions, a version's text,
 // a diff, Changes, Deleted Pages, the names in a commit's message, the news
 // of a watched page): CanSeePath, but of the place the history's path is
-// in (HistoryPlaceOf), so what git holds in private/<user>/ and
-// groups/<group>/ from before spaces/ is read by who is in the place it
-// became, a connection's limits applied as for that place now, and by no
-// one else. Never asked by a door that shows or writes what lies on disk,
-// where private/ and groups/ are no one's (CanSeePath).
+// in (HistoryPlaceOf), which reads spaces/ in any ASCII case alone, a
+// connection's limits applied as for that place now. Never asked by a
+// door that shows or writes what lies on disk (CanSeePath).
 func (ac *Access) CanSeeInHistory(user Asker, rel string) bool {
 	return ac.seesPathIn(user, rel, ac.HistoryPlaceOf(rel), true, "", nil)
 }
@@ -1017,15 +1014,15 @@ func (ac *Access) SeenFolders(user Asker) []string {
 			}
 			continue
 		}
-		// spaces/ (or private/, groups/, whose folders are no one's): its
-		// folders are places, each its own, and so are those in spaces/~.
+		// spaces/: its folders are places, each its own, and so are those
+		// in spaces/~.
 		out = append(out, ac.seenPlacesIn(user, name)...)
 	}
 	return out
 }
 
-// seenPlacesIn: the folders in dir (spaces/ as on disk, or private/,
-// groups/) whose place user sees, and those in the users' folder there
+// seenPlacesIn: the folders in dir (spaces/ as on disk) whose place user
+// sees, and those in the users' folder there
 // (HoldsFolders), relative to the wiki (SeenFolders).
 func (ac *Access) seenPlacesIn(user Asker, dir string) []string {
 	var out []string
@@ -1044,8 +1041,8 @@ func (ac *Access) seenPlacesIn(user Asker, dir string) []string {
 }
 
 // UnseenAtTop: the files of the pages at the wiki's top user doesn't see,
-// by their names on disk ("private.md": with users a page named spaces,
-// private or groups is no one's), for what reads the top's pages itself
+// by their names on disk ("Spaces.md": with users a page named spaces
+// is no one's), for what reads the top's pages itself
 // (grepSpecs) and must leave these out.
 func (ac *Access) UnseenAtTop(user Asker) []string {
 	var out []string
@@ -1095,8 +1092,7 @@ func pathRune(r rune) bool {
 // as "a private page" ("a group's page", "a task's file"): a commit that
 // moved a page out of a private folder, or rewrote links in one, is in the
 // shared page's history too. hidden: the names of the commit's files user
-// may not see (CanSeeInHistory: a message is the history's, and names a
-// path in private/ or groups/ to who reads what the history holds there),
+// may not see (CanSeeInHistory: a message is the history's),
 // as git gives them, which are taken out whole
 // whatever they hold (a space, a comma, a parenthesis), and with them the
 // folders such a file is in, inside its place, as a message writes a

@@ -109,7 +109,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 		"a mixed-place commit":        {"alice"},
 	}
 	unseen := map[string][]string{ // the rows answered as a change that isn't there
-		"a task change": {"bob"}, "a mixed-place commit": {"bob"}, "the upgrade's move (from an old folder)": {"bob"}, // alice, in dev, sees all of it in Changes: refused in words
+		"a task change": {"bob"}, "a mixed-place commit": {"bob"},
 		"the .zone/ untracking": {"alice", "bob"},
 	}
 	for name, user := range askers {
@@ -128,6 +128,13 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 				(err == nil || err.Error() != strings.Replace(none.Error(), missing, sha, 1)) {
 				t.Errorf("%s, %s: refused as %v, not as a change that isn't there", row, name, err)
 			}
+		}
+	}
+	// A move out of groups/ is a move in the main space, whose members see
+	// it and are told to rename the page back.
+	for _, user := range []access.Asker{alice, bob} {
+		if err := wk.CheckUndo(user, []string{rows["the upgrade's move (from an old folder)"]}); err == nil || !strings.Contains(err.Error(), "rename it back") {
+			t.Errorf("%s: the undo of a move out of groups/: %v", user.Name, err)
 		}
 	}
 	if err := wk.CheckUndo(alice, []string{rows["past the 1,000"]}); err == nil || !strings.Contains(err.Error(), "latest 1000 changes") {

@@ -180,7 +180,7 @@ func (cn *Content) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug
 func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, []error) {
 	var files []pagefiles.FileWrite
 	var errs []error
-	for _, p := range cn.PagesToRewrite() {
+	for _, p := range cn.IterPages() {
 		given, ok := over[p.Path]
 		if !into(cn.PlaceOf(p.Slug)) || !ok && cn.GuideRefused(user, p.Slug) {
 			continue

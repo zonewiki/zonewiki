@@ -937,7 +937,7 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 		return nil, err
 	}
 	seen, shared, taken := cn.tagSeenInTasks(user, files, old, name)
-	pages := cn.PagesToRewrite()
+	pages := cn.IterPages()
 	texts, pageSeen, pageShared, err := cn.tagSeenInPages(user, pages, old)
 	if err != nil {
 		return nil, err
@@ -1678,9 +1678,8 @@ func repointedAtUpgrade(subject string) bool { return subject == SpacesLinksMess
 // disk: CanSeePath; a task's file that went with its task, CarriedWith,
 // goes back with it), or with none (an empty commit, a merge), is no
 // change to them: answered as one that isn't there; but one whose every
-// such file they see in its past (CanSeeInHistoryAt: in private/ or
-// groups/, which the upgrade moved into spaces/) is refused in words, as
-// Changes shows them all of it. Then it may be no upgrade's re-pointing
+// such file they see in its past (CanSeeInHistoryAt) is refused in
+// words, as Changes shows them all of it. Then it may be no upgrade's re-pointing
 // of links, among the latest commits (an older one
 // no list finds, and what changed since it isn't known cheaply: a page's
 // History restores any version), of

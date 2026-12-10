@@ -1333,7 +1333,7 @@ func (wk *Wiki) keepPlainListsFind(user access.Asker, name string, found func(li
 	}
 	var files []pagefiles.FileWrite
 	var paths []string
-	for _, page := range wk.PagesToRewrite() {
+	for _, page := range wk.IterPages() {
 		if !strings.HasPrefix(strings.ToLower(page.Slug), strings.ToLower(folder)+"/") || wk.ListsHome(page.Slug) != mine {
 			continue
 		}

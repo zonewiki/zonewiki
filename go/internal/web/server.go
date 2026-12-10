@@ -150,10 +150,6 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 		oplog.Logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
 			"Move it to a user's folder (%s/) or out of %s/.", p, place.SpacesFolder(), place.UserFolder("<name>"), place.SpacesFolder())
 	}
-	for _, f := range sv.wk.ClosedFolders() {
-		oplog.Logf("%s/ is no one's in a wiki with users: no one sees what lies there. A user's pages are kept in %s/, "+
-			"a group's in %s/.", f, place.UserFolder("<name>"), place.SpaceFolder("<group>"))
-	}
 	if line := sv.wk.StrayMarksLine(sv.wk.StrayMarks()); line != "" {
 		oplog.Logf("%s", line)
 	}

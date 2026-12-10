@@ -319,7 +319,7 @@ Zonewiki refuses these on every system, not only on Windows (where it doesn't ru
 For a `:` and a device's name, which a person may type (a page called "Aux"), the answer says why and to pick another name (`NameRefused`), in the browser and to an assistant; for a `~` outside the users' folder, where a personal space's pages are, of the name alone.
 
 `spaces/` is judged in any case, as a case-insensitive volume folds it: `SPACES/~/alice/x` and `spaceſ/dev/x` are alice's and dev's.
-With users, `private/` and `groups/` at the wiki's top, in any case, are no one's, and so is a page named `spaces`, `private` or `groups` there.
+With users, a page named `spaces` at the wiki's top, in any case, is no one's; `private/` and `groups/` there, where Zonewiki 0.7 kept a user's and a group's pages, are main-space folders as any other, and so are pages of those names.
 What the history holds in `private/` and `groups/`, from before `spaces/`, is read as any main-space path (The history from before spaces/, below).
 
 **An upload likewise** (`UploadPath`, which every door to an upload asks: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
@@ -391,9 +391,8 @@ Private is hidden inside Zonewiki, not encrypted: the files, the git history and
 What git holds in `private/<user>/` and `groups/<name>/`, where Zonewiki 0.7 kept a user's and a group's pages, is read as any main-space path: no user's or space's past, whatever the name (`HistoryPlaceOf` in `go/internal/access/place.go` is `PlaceOf`'s there).
 What it holds in `spaces/<name>/` is read by who is in the made space of that name now, and in `spaces/~/<user>/` by that user (its member list, a connection's limits applied), cleaned, the folder and the name in any ASCII case: what the name checks find with git's icase, and no letter only Unicode folds to theirs (`ſpaces/kit/` is no one's in the history), so a name that the check finds free has no past there for its new user or space to read.
 Only the doors that read the past ask it, through one function, `CanSeeInHistory` (`CanSeeInHistoryAt` where the door has the version's commit, with the same answer for every version: every version under the main space's `_tasks/files/` is read by its members, never by a visitor): a page's versions (`PageLog`), a version, a diff, Changes and the MCP tool `history` (`WikiChanges`), the names in a commit's message (`HideNames`), Deleted Pages (`SeesPast`) and a watched page's news.
-Every door to what is on disk asks `CanSeePath`, which `PlaceOf` answers: there `private/` and `groups/` are no one's, so a file lying there is seen, found and written by nobody, and a page whose past alone is the user's is read as one that isn't there.
-Restore and undo write, so they ask `CanWrite` and `CanSeePath`: nothing from the history comes back into those folders.
-Nor does another's change write there: what rewrites every page (links, tags, lists) leaves the pages in `private/` and `groups/` alone (`PagesToRewrite`), but for the move into `spaces/` itself.
+Every door to what is on disk asks `CanSeePath`, which `PlaceOf` answers (`private/` and `groups/` are the main space's there too), and a page whose past alone is the user's is read as one that isn't there.
+Restore and undo write, so they ask `CanWrite` and `CanSeePath`.
 A name whose folder in `spaces/~/` the history holds is taken for a sign-up (`userNameHasHistory`), so no one is handed another's past.
 A group's name is taken by no folder: a group has none, and what the history holds under a space's name is read by who is in that space now, which a new group is in only once a list names it (Entries that name no one, above).
 Tests: `go/internal/wiki/history_layout_test.go`, `go/internal/wiki/spacespast_ext_test.go`.
@@ -544,7 +543,7 @@ Names in a page's text are the page's.
 ### What is public
 
 The main space, while its list has `everyone`:
-every page outside `spaces/`, `private/` and `groups/` (a note from before the wiki had users, at its top level, is such a page), with its whole git history,
+every page outside `spaces/` (a note from before the wiki had users, at its top level, is such a page, and so is one in `private/` or `groups/`), with its whole git history,
 and every file in `_assets/`, for whoever knows its name (a page's images, but also a file attached to a task).
 There is no public part of a wiki yet: keep what isn't for everyone in a private folder, or in another wiki.
 

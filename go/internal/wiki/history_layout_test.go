@@ -12,9 +12,9 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// What lies in private/ and groups/ from before spaces/, which with users
-// is no one's on disk (docs/spec/users.md): someone else's change leaves it
-// alone. What the history holds there is read as any main-space path.
+// What lies in private/ and groups/ at the top, where Zonewiki 0.7 kept a
+// user's and a group's pages, is the main space's as any folder there, on
+// disk and in the history (docs/spec/users.md).
 
 // HistoryPlaceOf differs from PlaceOf only in how it reads spaces/, so the
 // doors that read the past ask the rule of the doors to what is on disk
@@ -45,7 +45,8 @@ func TestTheHistorysPlaceIsTheLiveOne(t *testing.T) {
 // A version under private/<user>/ or groups/<group>/, where a user's and a
 // space's pages were kept before spaces/, is no longer that user's or that
 // space's past: it is read as the same path is on disk (PlaceOf), in any
-// case, so alice reads neither her old private pages' past nor dev's.
+// case, so alice reads her old private pages' past and dev's only as a
+// member of the main space does.
 func TestThePastInTheOldFoldersIsNoUsersNorSpaces(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
@@ -69,13 +70,12 @@ func TestThePastInTheOldFoldersIsNoUsersNorSpaces(t *testing.T) {
 
 // What someone else's change rewrites on every page (links re-pointed for
 // a rename, a folder's move, a note appended or a group renamed; a tag or
-// a list renamed in embeds) leaves what lies in private/ or groups/ alone:
-// not written, not committed, so its former place's people don't read it
-// in the history, and the commit holds only what its writer sees (bob
-// undoes his own tag's rename). Nor is a no one's page elsewhere (a link
-// in spaces/~/ghost/, of a removed user) for a rename or a folder's move in
-// the main space: links follow a move only where someone reads.
-func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
+// a list renamed in embeds) rewrites what lies in private/ or groups/ as
+// any main-space page, and commits it (bob undoes his own tag's rename).
+// Not a no one's page elsewhere (a link in spaces/~/ghost/, of a removed
+// user) for a rename or a folder's move in the main space: links follow a
+// move only where someone reads.
+func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		name string
@@ -152,35 +152,29 @@ func TestOthersWritesLeaveTheOldFoldersAlone(t *testing.T) {
 				t.Fatal(err)
 			}
 			setup := wikitest.HeadSHA(t, wk)
-			before := len(wikitest.Must(wk.PageLog(access.AsUser("alice"), at("Private/Alice/caps.md"))))
 			ghost := wikitest.FileText(t, at("spaces/~/ghost/g.md"))
 			sha := c.do(t, wk)
-			for rel, text := range left {
-				if got := wikitest.FileText(t, at(rel)); !strings.HasPrefix(got, text) {
-					t.Errorf("%s rewritten: %q", rel, got)
+			for _, f := range wk.GitUncommittedFiles() {
+				if _, ok := left[f.Filepath]; ok {
+					t.Errorf("left uncommitted: %s", f.Filepath)
 				}
 			}
-			for _, f := range wk.GitUncommittedFiles() {
-				delete(left, f.Filepath)
-			}
-			if len(left) > 0 {
-				t.Errorf("committed: %v", left)
-			}
-			if n := len(wikitest.Must(wk.PageLog(access.AsUser("alice"), at("Private/Alice/caps.md")))); n != before {
-				t.Errorf("alice's old page gained %d versions", n-before)
-			}
+			// Each page there is in bob's change, and in the Changes of
+			// alice, a member of the main space.
+			out := wk.RunGit("show", "--name-only", "--format=", sha).Stdout
+			seen := map[string]bool{}
 			for _, e := range wikitest.Must(wk.WikiChanges(access.AsUser("alice"), wiki.ChangesOf{}, 5)) {
 				if e.Sha == setup {
 					break
 				}
 				for _, f := range e.Files {
-					if strings.HasPrefix(strings.ToLower(f), "private/") || strings.HasPrefix(f, "groups/") {
-						t.Errorf("alice's Changes: %s in %s", f, e.Msg)
-					}
+					seen[f] = true
 				}
 			}
-			if out := wk.RunGit("show", "--name-only", "--format=", sha).Stdout; strings.Contains(strings.ToLower(out), "private/") || strings.Contains(out, "groups/") {
-				t.Errorf("the commit holds %q", out)
+			for rel := range left {
+				if !strings.Contains(out, rel) || !seen[rel] {
+					t.Errorf("%s isn't in the change (%q) or alice's Changes", rel, out)
+				}
 			}
 			if (c.name == "a rename" || c.name == "a folder's move") && wikitest.FileText(t, at("spaces/~/ghost/g.md")) != ghost {
 				t.Error("a no one's page outside the main space was rewritten")

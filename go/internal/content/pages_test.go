@@ -281,8 +281,9 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 
 // What git grep is told to read (seenScope) holds no file user may not see:
 // with users, the pages at the wiki's top that are no one's (a page named
-// spaces, private or groups, in any case) are left out of the top, as the
-// folders of places they don't see are never named; without users nothing is.
+// spaces, in any case; one named private or groups is the main space's) are
+// left out of the top, as the folders of places they don't see are never
+// named; without users nothing is.
 func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
@@ -297,12 +298,13 @@ func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 			t.Errorf("no folder %q in %q", want, folders)
 		}
 	}
-	for _, want := range []string{"private.md", "Groups.md", "spaces.md"} {
-		if !slices.Contains(left, want) {
-			t.Errorf("%q not left out: %q", want, left)
-		}
+	if !slices.Contains(left, "spaces.md") {
+		t.Errorf("spaces.md not left out: %q", left)
 	}
-	if slices.Contains(left, "index.md") {
-		t.Errorf("index left out: %q", left)
+	// A page named private or groups is the main space's, as index is.
+	for _, seen := range []string{"index.md", "private.md", "Groups.md"} {
+		if slices.Contains(left, seen) {
+			t.Errorf("%s left out: %q", seen, left)
+		}
 	}
 }

@@ -31,47 +31,18 @@ const UserMark = "~"
 // in one space rewrites a small tree, not one with an entry per user.
 const UsersDir = SpacesDir + "/" + UserMark
 
-// closedDirs: the folders at the wiki's top where, before spaces/, a user's
-// pages were kept (private/<user>/) and a group's (groups/<group>/): with
-// users no one's, whatever lies in them, so what is left there is shown to
-// no one; what the history holds there is its former place's
-// (HistoryPlaceOf). Unexported, since it decides who sees a path: other
-// packages ask ClosedDir.
-var closedDirs = []string{ClosedPrivate, ClosedGroups}
-
-// ClosedDir: the closed folder (closedDirs) dir names, as EqualFold folds
-// it ("PRIVATE" is private), or "" when dir names none.
-func ClosedDir(dir string) string {
-	for _, c := range closedDirs {
-		if strings.EqualFold(dir, c) {
-			return c
-		}
-	}
-	return ""
-}
-
-// ClosedPrivate, ClosedGroups: the two closedDirs by name.
-const (
-	ClosedPrivate = "private"
-	ClosedGroups  = "groups"
-)
-
 // FormerUsersFolder, FormerGroupsFolder: the folders at the wiki's top
-// where, before spaces/, a user's pages were kept (private/<user>/) and a
-// group's (groups/<group>/), by their names: for the start that refuses a
-// wiki that holds them (StartKind) and the history read from before. No
-// place's folder: with users what lies there is no one's (closedDirs).
-func FormerUsersFolder() string { return ClosedPrivate }
+// where Zonewiki 0.7 kept a user's pages (private/<user>/) and a group's
+// (groups/<group>/), by their names: for the start that refuses a wiki of
+// format 0 or 1 that holds them (StartKind) and noshare's folders named
+// there (FormerPathNow). No place's folder now: what lies there, and what
+// the history holds there, is the main space's as any path at the top
+// (PlaceOf).
+func FormerUsersFolder() string { return "private" }
 
 // FormerGroupsFolder: the groups' folder before spaces/, as
 // FormerUsersFolder says the users'.
-func FormerGroupsFolder() string { return ClosedGroups }
-
-// TopNamesKept: the names at the wiki's top that, with users, are no
-// place's own whatever lies there (spaces, private, groups): a folder of
-// that name, or a page (spaces.md), outside every user's and group's
-// folder.
-func TopNamesKept() []string { return append([]string{SpacesDir}, closedDirs...) }
+func FormerGroupsFolder() string { return "groups" }
 
 // SpacesFolder: the folder that holds the users' and the groups' folders
 // (spaces), no place itself: what lies in it outside such a folder is no
@@ -160,7 +131,7 @@ const (
 )
 
 // Everyone: the shared place, everyone's: the wiki's pages outside spaces/
-// (and the closed private/ and groups/) and its uploads in _assets/, a shared list's tasks, and all
+// and its uploads in _assets/, a shared list's tasks, and all
 // there is in a wiki without users.
 func Everyone() Place { return Place{Kind: OfEveryone} }
 
@@ -192,7 +163,7 @@ func PlaceOfTask(id string) Place { return Place{Kind: OfTask, Name: id} }
 // of such a name is ever read as a made space's.
 func SpaceName(name string) bool {
 	switch name {
-	case ClosedPrivate, "main", EveryoneEntry, AdminsEntry, SharedWord:
+	case PrivateWord, "main", EveryoneEntry, AdminsEntry, SharedWord:
 		return false
 	}
 	return GroupNameRE.MatchString(name)
@@ -220,9 +191,9 @@ func FormerPathNow(rel string) (string, bool) {
 	name = ASCIILower(name)
 	switch {
 	case !inside:
-	case ASCIILower(dir) == ClosedPrivate && UserNameRE.MatchString(name):
+	case ASCIILower(dir) == FormerUsersFolder() && UserNameRE.MatchString(name):
 		return UserFolder(name) + "/" + after, true
-	case ASCIILower(dir) == ClosedGroups && GroupNameRE.MatchString(name):
+	case ASCIILower(dir) == FormerGroupsFolder() && GroupNameRE.MatchString(name):
 		return SpaceFolder(name) + "/" + after, true
 	}
 	return "", false

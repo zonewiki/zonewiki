@@ -337,16 +337,11 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 // whether a path is in a user's or a group's (InUserFolder, InSpaceFolder),
 // whose a path is (PlaceOf), and every pattern that spells such a path. A
 // path put together elsewhere from SpacesDir, in access.go and membership.go
-// too, is a second copy of the rule. Counted: SpacesDir, ClosedDir, a
-// field of those names (as the task store once had PrivateDir
-// and GroupsDir), a string that starts with "spaces/", and the bare word
-// "spaces" where a path is put together from it (handed to path.Join,
-// filepath.Join or fmt.Sprint, Sprintf or Sprintln, or added with +). And
-// so for "private" and "groups", where a user's and a group's pages were
-// kept before spaces/: with users they are no one's (ClosedDir), and code
-// that still builds a path there reads or writes where no one sees, or
-// names to everyone what the history holds there, so it is caught as a
-// path into spaces/ is.
+// too, is a second copy of the rule. Counted: SpacesDir, a field of that
+// name or the ones the task store once had (PrivateDir, GroupsDir), a
+// string that starts with "spaces/", and the bare word "spaces" where a
+// path is put together from it (handed to path.Join, filepath.Join or
+// fmt.Sprint, Sprintf or Sprintln, or added with +).
 //
 // The name of the folder of them all (SpacesFolder) is for what takes that
 // folder whole: lists it, compares with it, names it in a message. Every
@@ -359,7 +354,7 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 // joining a name.
 func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	s := readSource(t)
-	dirs := []string{place.SpacesDir, "private", "groups"}
+	dirs := []string{place.SpacesDir}
 	parts := map[ast.Expr]bool{} // what a path is put together from: seen before its literals are
 	found := s.outside(placeFile, func(n ast.Node) bool {
 		switch x := n.(type) {
@@ -385,11 +380,11 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 			return slices.ContainsFunc(dirs, func(d string) bool { return strings.HasPrefix(v, d+"/") || parts[x] && v == d })
 		case *ast.Ident:
 			// The task store's fields, by their names: they are another package's.
-			return x.Name == "SpacesDir" || x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "SpacesDir", "ClosedDir")
+			return x.Name == "SpacesDir" || x.Name == "PrivateDir" || x.Name == "GroupsDir" || s.named(n, "SpacesDir")
 		}
 		return false
 	})
-	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir or ClosedDir (or a path spelled out), from which a kept folder is put together",
+	holdTo(t, placeFile, found, map[string]int{}, "SpacesDir (or a path spelled out), from which a kept folder is put together",
 		"Ask place.go: PlaceOf(path) for whose a path is, Place.Folder(), PrivateFolder(user), UserFolder(name), "+
 			"SpaceFolder(name) or OwnerFolder(owner) for where a place keeps its pages, InUserFolder or InSpaceFolder for whether a path is in one; "+
 			"a pattern that spells such a path goes in place.go, beside privateNameRE. What is missing is a function in place.go, beside them.")
@@ -401,7 +396,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	// a page's name has no "~" outside the users' folder, which builds no
 	// folder (UserMark there only, the other parts not).
 	named := s.outside(nil, func(n ast.Node) bool {
-		return s.named(n, "ClosedDir", "ClosedPrivate", "ClosedGroups", "UsersDir", "NoOwnersFolder")
+		return s.named(n, "UsersDir", "NoOwnersFolder")
 	})
 	for where, at := range s.outside(nil, func(n ast.Node) bool { return s.named(n, "UserMark") }) {
 		if where != "internal/pagefiles/pages.go NameRefused" {
@@ -422,6 +417,8 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		"internal/mcp/mcpargs.go Tools.NotYours":         1, // a refusal, naming the folder
 		"internal/content/merge.go CommitOthersDrafts":   1, // what lies uncommitted in the folder
 		"internal/content/pages.go pageFolders":          1, // spaces/ itself, no folder for a page
+		"internal/content/pages.go NoOnesFolder":         1, // a refusal, naming the folder
+		"internal/wiki/naming.go noshareAdded":           1, // noshare's private/ and groups/ said as the folder
 		"internal/web/server.go Server.LogStartWarnings": 2, // the start's warnings
 	}
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "SpacesFolder") })

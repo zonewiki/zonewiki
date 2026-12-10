@@ -41,7 +41,7 @@ func TestAccessWithUsers(t *testing.T) {
 		alice, bob  bool
 	}{
 		{"index", "", false, true, true},
-		{"private", "", true, false, false}, // the name of a closed folder at the top: no one's, a page too
+		{"private", "", false, true, true}, // a page at the top of the name of 0.7's folder: the main space's
 		{"spaces", "", true, false, false},
 		{"privately/x", "", false, true, true},
 		{"spacesx/~alice/x", "", false, true, true},
@@ -63,16 +63,16 @@ func TestAccessWithUsers(t *testing.T) {
 		{"spaces/%7Ealice/x", "", true, false, false}, // a path is judged as the file system names it: percent-encoding is a route's
 		{"Spaces/~/ALICE/x", "alice", true, true, false},
 		{"spaces//~/alice/diary", "alice", true, true, false},
-		// Where a user's pages were kept before spaces/: no one's, whoever it names.
-		{"private/alice/diary", "", true, false, false},
-		{"Private/Alice/Diary", "", true, false, false},
-		{"private/~alice/diary", "", true, false, false},
-		{"groups/alice/diary", "", true, false, false},
-		{"GROUPS/x", "", true, false, false},
+		// Where Zonewiki 0.7 kept a user's pages: the main space's as any folder, whoever it names.
+		{"private/alice/diary", "", false, true, true},
+		{"Private/Alice/Diary", "", false, true, true},
+		{"private/~alice/diary", "", false, true, true},
+		{"groups/alice/diary", "", false, true, true},
+		{"GROUPS/x", "", false, true, true},
 		// Judged as SafePath opens them, cleaned.
 		{"spaces/~/bob/../alice/diary", "alice", true, true, false},
 		{"spaces/~/alice/../bob/x", "", true, false, false},
-		{"spaces/~/alice/../../../private/alice/x", "", true, false, false},
+		{"spaces/~/alice/../../../private/alice/x", "", false, true, true},
 		{"spaces/~/alice/./diary", "alice", true, true, false},
 		{"notes/../spaces/~/alice/x", "alice", true, true, false},
 		{"spaces/~/alice/../../../index", "", false, true, true},
@@ -93,8 +93,8 @@ func TestAccessWithUsers(t *testing.T) {
 		"_assets/a.png": true, "spaces/~/alice/_assets/a.png": true, "spaces/~/mary-ann/_assets/a.png": false,
 		"spaces/_assets/a.png": false, "_tasks/tasks.json": true, "spaces/~/alice/_tasks/tasks.json": true,
 		"spaces/~/mary-ann/_tasks/tasks.json": false, "_tasks/users.json": true,
-		"private/alice/diary.md": false, "private/alice/_assets/a.png": false, "private/alice/_tasks/tasks.json": false,
-		"Private/alice/diary.md": false, "groups/x/a.md": false, "spaces/alice/a.md": false,
+		"private/alice/diary.md": true, "private/alice/_assets/a.png": true, "private/alice/_tasks/tasks.json": true, // the main space's
+		"Private/alice/diary.md": true, "groups/x/a.md": true, "spaces/alice/a.md": false,
 	} {
 		if ac.CanSeePath(AsUser("alice"), path) != want {
 			t.Errorf("CanSeePath(alice, %s) != %v", path, want)
@@ -169,22 +169,19 @@ func TestStrayMarks(t *testing.T) {
 }
 
 // What lies in spaces/ outside the users' folders that no one sees is
-// StraySpaces', a user's folder never among it; and private/ and groups/ at
-// the wiki's top are named for a warning with users, as they are no one's.
-func TestStrayGroupsAndClosedFolders(t *testing.T) {
+// StraySpaces', a user's folder never among it, nor private/ or groups/ at
+// the wiki's top, which are the main space's.
+func TestStrayGroups(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"spaces/~/alice/a": "# A\n", "spaces/~/carol/c": "# C\n", "spaces/dev/x": "# X\n",
 		"spaces/nobody/x": "# X\n", "spaces/Not_A_Group/x": "# X\n", "spaces/loose": "# L\n", "private/alice/a": "# A\n",
 		"Groups/dev/x": "# X\n", "notes/private/x": "# X\n"})
-	if ac.StraySpaces() != nil || ac.ClosedFolders() != nil {
+	if ac.StraySpaces() != nil {
 		t.Error("without users")
 	}
 	withGroups(t, ac, nil, "alice:dev")
 	if got := ac.StraySpaces(); !slices.Equal(got, []string{"spaces/Not_A_Group", "spaces/loose.md", "spaces/nobody"}) {
 		t.Errorf("StraySpaces: %v", got)
-	}
-	if got := ac.ClosedFolders(); !slices.Equal(got, []string{"Groups", "private"}) {
-		t.Errorf("ClosedFolders: %v", got)
 	}
 }
 
@@ -324,9 +321,9 @@ func TestHideNames(t *testing.T) {
 		}
 	}
 	// One a reader outside the main space may not see (the commit's own
-	// files) is still named as what it was: a group's page in groups/.
-	for _, rel := range []string{"groups/dev/plan.md", "Groups/Dev/plan.md"} {
-		if got := hiddenAs(rel); got != "a group's page" {
+	// files) is named as a main-space path is, groups/ too.
+	for _, rel := range []string{"groups/dev/plan.md", "Groups/Dev/plan.md", "notes/plan.md"} {
+		if got := hiddenAs(rel); got != "a private page" {
 			t.Errorf("%s is said as %q", rel, got)
 		}
 	}
@@ -409,17 +406,17 @@ func TestGroupFolders(t *testing.T) {
 		{"spaces/Not_A_Group/x", place.OfNoOne, "", false, false, false},
 		{"spaces/ops/../dev/x", place.OfSpace, "dev", true, false, false}, // judged as it is opened, cleaned
 		{"spaces/dev/../../index", place.OfEveryone, "", true, true, true},
-		{"groups", place.OfNoOne, "", false, false, false}, // the name of a closed folder at the top: no one's, a page too
+		{"groups", place.OfEveryone, "", true, true, true}, // a page at the top of the name of 0.7's folder: the main space's
 		{"spaces", place.OfNoOne, "", false, false, false},
 		{"notes/spaces/dev/x", place.OfEveryone, "", true, true, true},
 		{"spaces/~/spaces/dev/x", place.OfNoOne, "", false, false, false},
 		{"spaces/~/dev/x", place.OfNoOne, "", false, false, false}, // a user's folder, of no user: never the group's
 		{"spaces//dev/x", place.OfSpace, "dev", true, false, false},
 		{"spaces/dev/~x/y", place.OfSpace, "dev", true, false, false},
-		// Where a group's pages were kept before spaces/: no one's.
-		{"groups/dev/roadmap", place.OfNoOne, "", false, false, false},
-		{"Groups/Dev/Roadmap", place.OfNoOne, "", false, false, false},
-		{"private/groups/dev/x", place.OfNoOne, "", false, false, false},
+		// Where Zonewiki 0.7 kept a group's pages: the main space's as any folder.
+		{"groups/dev/roadmap", place.OfEveryone, "", true, true, true},
+		{"Groups/Dev/Roadmap", place.OfEveryone, "", true, true, true},
+		{"private/groups/dev/x", place.OfEveryone, "", true, true, true},
 	} {
 		p := ac.PlaceOf(c.slug)
 		if p.Kind != c.kind || p.Group() != c.group || p.User() != "" {
@@ -676,7 +673,7 @@ func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
 	ac.Cfg.Data = root
 	for rel, want := range map[string]place.Place{"SPACES/~/alice/x": {Kind: place.OfUser, Name: "alice"}, "Spaces/~/Alice/x": {Kind: place.OfUser, Name: "alice"},
 		"Spaces/Dev/x": {Kind: place.OfSpace, Name: "dev"}, "spaceſ/dev/x": {Kind: place.OfSpace, Name: "dev"}, "spacesſ/~alice/x": place.Everyone(),
-		"PRIVATE/alice/x": {}, "privateſ/alice/x": place.Everyone(), "groupſ/dev/x": {}, "Groups/Dev/x": {}} {
+		"PRIVATE/alice/x": place.Everyone(), "privateſ/alice/x": place.Everyone(), "groupſ/dev/x": place.Everyone(), "Groups/Dev/x": place.Everyone()} {
 		if p := ac.PlaceOf(rel); p != want {
 			t.Errorf("PlaceOf(%q) = %+v, want %+v", rel, p, want)
 		}
@@ -859,12 +856,13 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 }
 
 // A guide pulls in only pages of its own place, and only a guide someone
-// sees does: one no one sees (private/<user>/, groups/<group>/, a user's
-// folder of no user, a page in spaces/ itself) steers no assistant, and a
+// sees does: one no one sees (a user's folder of no user, a page in
+// spaces/ itself) steers no assistant, and a
 // space's guide (a made space's, a personal one's) pulls in nothing of the
 // main space, so what they name there stays every editor's to write. A
-// guide of the main space's folder makes what it pulls in there its
-// owners'.
+// guide of the main space's folder (private/<user>/ and groups/<group>/,
+// where 0.7 kept a user's and a group's pages, too) makes what it pulls in
+// there its owners'.
 func TestOnlyAGuideOthersFollowMakesPagesAnAdmins(t *testing.T) {
 	t.Parallel()
 	const pull = "# Guide\n\n@../../notes/%s.md\n"
@@ -879,10 +877,53 @@ func TestOnlyAGuideOthersFollowMakesPagesAnAdmins(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(ac.Cfg.Data, "spaces", "AGENTS.md"), []byte("# G\n\n@../notes/h.md\n"), 0o666)
 	withGroups(t, ac, nil, "alice:dev", "bob")
 	bob := AsUser("bob")
-	for slug, want := range map[string]bool{"notes/a": true, "notes/b": true, "notes/c": true, "notes/d": true, "notes/e": true,
-		"notes/h": true, "notes/f": true, "notes/g": false} {
+	for slug, want := range map[string]bool{"notes/a": false, "notes/b": false, "notes/c": true, "notes/d": true, "notes/e": true,
+		"notes/h": false, "notes/f": true, "notes/g": false} {
 		if got := ac.CanWrite(bob, slug); got != want {
 			t.Errorf("bob writes %s: %v, want %v", slug, got, want)
+		}
+	}
+}
+
+// What git holds in private/ and groups/ at the top, where Zonewiki 0.7
+// kept a user's and a group's pages, is the main space's as any path
+// there: who is in the main space reads it, and its names in a commit's
+// message, whoever the folder names; who isn't (a connection given dev
+// alone) reads neither. A task registry there is the main space's, whose
+// list names are hidden from who doesn't see the main space's tasks.
+func TestTheOldFoldersPastIsTheMainSpaces(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	withGroups(t, ac, nil, "alice:dev", "bob")
+	devOnly := Less{Spaces: &[]string{"dev"}}.Asker("alice")
+	for _, rel := range []string{"private/alice/plan.md", "groups/dev/plan.md", "PRIVATE/Alice/plan.md", "groupſ/dev/plan.md"} {
+		msg := "Rename " + strings.TrimSuffix(rel, ".md") + " to notes/plan"
+		hidden := []string{rel, "notes/plan.md"}
+		for _, who := range []Asker{AsUser("bob"), AsUser("alice")} {
+			if p := ac.HistoryPlaceOf(rel); p != ac.PlaceOf(rel) || !p.Shared() {
+				t.Errorf("HistoryPlaceOf(%s) = %+v", rel, p)
+			}
+			if !ac.CanSeeInHistory(who, rel) || !ac.CanSeePath(who, rel) {
+				t.Errorf("%s doesn't read %s", who.Name, rel)
+			}
+			if got := ac.HideNames(who, msg, hidden); got != msg {
+				t.Errorf("%s: %q", who.Name, got)
+			}
+		}
+		if ac.CanSeeInHistory(devOnly, rel) {
+			t.Errorf("a connection given dev alone reads %s", rel)
+		}
+		if got := ac.HideNames(devOnly, msg, hidden); strings.Contains(strings.ToLower(got), "plan") {
+			t.Errorf("a connection given dev alone: %q", got)
+		}
+	}
+	mainOwner, _ := place.Everyone().TasksOwner()
+	for _, rel := range []string{"groups/dev/_tasks/tasks.json", "private/alice/_tasks/tasks.json"} {
+		if got := ac.unseenTaskOwners(devOnly, []string{rel}); !slices.Equal(got, []Owner{mainOwner}) {
+			t.Errorf("%s: the owners unseen by a connection given dev alone: %v", rel, got)
+		}
+		if got := ac.unseenTaskOwners(AsUser("bob"), []string{rel}); got != nil {
+			t.Errorf("%s: the owners unseen by bob: %v", rel, got)
 		}
 	}
 }
@@ -920,7 +961,7 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 		}
 	}
 	for _, rel := range []string{"ſpaces/~alice/x.md", "_taſks/files/" + id + "/_assets/scan.png", "_tas" + kelvin + "s/files/" + id + "/_assets/scan.png",
-		"_TASKS/FILES/" + id + "/_assets/scan.png", "groupſ/dev/x.md"} {
+		"_TASKS/FILES/" + id + "/_assets/scan.png"} {
 		if ac.CanSeePath(AsUser("bob"), rel) {
 			t.Errorf("bob sees %s", rel)
 		}

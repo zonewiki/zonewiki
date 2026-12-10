@@ -1503,15 +1503,16 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 		pages(group+"'s", place.SpaceFolder(group)+"/")
 		task(group+"'s", taskmodel.SpaceOwner(group))
 	}
-	// No one's: a group nobody is in, a user there isn't, spaces/ itself, and
-	// private/ and groups/, where users' and groups' pages were kept before.
+	// No one's: a group nobody is in, a user there isn't, spaces/ itself.
 	pages("no one's", place.SpaceFolder("nobody")+"/")
 	task("no one's", taskmodel.SpaceOwner("nobody"))
 	pages("no one's", place.UserFolder("ghost")+"/")
 	task("no one's", taskmodel.UserOwner("ghost"))
 	pages("no one's", place.SpacesFolder()+"/")
-	pages("no one's", "private/alice/")
-	pages("no one's", "groups/dev/")
+	// Everyone's: private/ and groups/, where Zonewiki 0.7 kept a user's and
+	// a group's pages.
+	pages("everyone's", "private/alice/")
+	pages("everyone's", "groups/dev/")
 	// Under the visitor's name: its folder is no user's, and its tasks'
 	// place is one that takes the visitor.
 	pages("no one's", place.UserFolder(store.Visitor)+"/")

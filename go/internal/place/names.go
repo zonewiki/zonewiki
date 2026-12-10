@@ -39,6 +39,11 @@ const MainSpaceName = MainSpaceFile
 // space's, whose names are carried as theirs are.
 const MainSpaceFile = "main"
 
+// PrivateWord: a word no space may be called, since it stands for the
+// asker's own place wherever a place is named (in:private, a list's
+// address private/<list>): no folder.
+const PrivateWord = "private"
+
 // SharedWord: a word no space or group may be called, which once named the
 // main space's lists beside a user's own of the same name: a list's address
 // that holds it is no space's.

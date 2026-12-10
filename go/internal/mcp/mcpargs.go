@@ -309,7 +309,7 @@ func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
 // outside spaces/ where the main space isn't theirs (a connection not given
 // it, a user not in it): each names the spaces that are theirs, and says
 // nothing of whether the page exists; or of what no one may write whoever
-// asks (wiki.NoOnesFolder: the name of spaces/ itself, private/, groups/).
+// asks (wiki.NoOnesFolder: the name of spaces/ itself).
 func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 	if why, ok := tl.wk.NoOnesFolder(slug); ok {
 		return strconv.Quote(slug) + ": " + why.String()

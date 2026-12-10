@@ -640,7 +640,7 @@ A space's folder is its place whoever is in it, so emptying a member list publis
 `Place.Folder`, `home` and `uploads` follow from it; `PlaceAt`, `SpaceTop` (once the folder is found), the uploads' address (`AddressedFolder`: `~alice/journal`) and the folder completion of a new page (`public/js/completion.js`) know a private space's folder by it.
 A page's name holds `~` only as the folder of the personal spaces, `spaces/~/<user>/`; a personal space's name, `~<user>`, is an address (an upload's URL, a tool's `space`), never a path, and `spaces/~<user>/` is no page's name.
 The personal spaces have a folder of their own so that a commit rewrites a small tree in git, not one with an entry for every user beside the made spaces' (How big a wiki can be in `docs/spec/deployment.md`).
-With users, `spaces`, `private` and `groups` are no page's or folder's name at the wiki's top; a path under `spaces/` that is no space's is no one's.
+With users, `spaces` is no page's or folder's name at the wiki's top; a path under `spaces/` that is no space's is no one's.
 
 ### Every place answers from its member list
 
@@ -682,7 +682,7 @@ The main space's file of the tasks in no list is made, where it is missing, only
 
 Zonewiki 0.8 moved a wiki with users from the earlier layout at its first start: `private/<user>/` to `spaces/~/<user>/`, `groups/<group>/` to `spaces/<group>/` (a space with `@<group>:writes` and the group's owners as its owners), the shared wiki becoming the main space (`everyone:writes, admins:owns`), the links and the lists' names re-pointed.
 This release doesn't move a wiki: a start refuses one in that layout, and one whose move 0.8 began and didn't finish, saying to start it once with Zonewiki 0.8 (The move into spaces/ in `docs/spec/deployment.md`).
-The history under `private/<user>/` and `groups/<group>/` is read as any main-space path; the two folders stay no one's at the wiki's top.
+`private/` and `groups/` at the wiki's top, where Zonewiki 0.7 kept a user's and a group's pages, are main-space folders, on disk and in the history alike.
 Addresses of the earlier layout answer as a page that isn't there.
 A change of the settings that brings a wiki without users its first users while `private/` or `groups/` hold folders, or whose history has a user's commit, is refused, nothing written, saying both ways out (A wiki without users in `docs/spec/deployment.md`).
 

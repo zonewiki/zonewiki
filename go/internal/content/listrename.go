@@ -299,7 +299,7 @@ func (p *listRenamePlan) ownTextMoved(tasks []*access.Task) {
 // moved page's links), each with its new text; those user sees are what
 // the rename will say it changed.
 func (p *listRenamePlan) scanPages(cn *Content, user access.Asker) error {
-	for _, page := range cn.PagesToRewrite() {
+	for _, page := range cn.IterPages() {
 		o := cn.ListsHome(page.Slug)
 		if !p.into(cn.PlaceOf(page.Slug)) || cn.GuideRefused(user, page.Slug) {
 			continue
