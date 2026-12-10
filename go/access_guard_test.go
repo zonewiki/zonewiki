@@ -1981,6 +1981,13 @@ var layerMembersToday = map[string]bool{
 	"internal/wiki/wikitest Store.RunGit":        true,
 	"internal/wiki/wikitest Store.Settings":      true,
 	"internal/wiki/wikitest Store.StartSettings": true,
+	// The first-run page's race tests (setuprace.go): another request's
+	// reload taking a change first, which only the reload's own lock and
+	// look can stage; tests alone, never a door.
+	"internal/wiki/wikitest Store.LastLook":       true,
+	"internal/wiki/wikitest Store.ReloadMu":       true,
+	"internal/wiki/wikitest Store.SettingsFailed": true,
+	"internal/wiki/wikitest Store.TakeSettings":   true,
 }
 
 // TestTheStoreIsReachedThroughTheWiki: outside the folders reachedThroughLayer

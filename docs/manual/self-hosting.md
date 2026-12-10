@@ -252,13 +252,12 @@ That's fine on your own laptop, and nowhere else.
 
 To give it one, choose **Set a login** in the menu at the top right (the three lines).
 As soon as other devices can reach Zonewiki, it asks by itself, and shows nothing until a login is set.
-Either way it asks for a password (at least 8 characters, twice), then **Set the password**:
+Either way it asks for a user name and a password (at least 8 characters, twice), then **Set the login**: you become the wiki's first user and its admin, and can invite others.
 
-- leave **User name (optional)** empty, and the wiki gets one password;
-- fill it in, and you become the wiki's first user and its admin, and can invite others.
-  An assistant connected with the wiki's token is then connected again, as you.
-  Your login works at once: no restart is needed.
-  If the wiki has folders in `private/` or `groups/` from an earlier Zonewiki, the page refuses and says why: if the wiki had users, start it once with Zonewiki 0.8, which moves them (A wiki from before spaces, below); if not, rename those folders. `./run.sh user add` refuses the same wiki in the same words, and writes nothing.
+- An assistant connected with the wiki's token is then connected again, as you.
+- A wiki that has one password (from Zonewiki 0.8) asks you to sign in with it first; your login replaces it.
+- Your login works at once: no restart is needed.
+- If the wiki has folders in `private/` or `groups/` from an earlier Zonewiki, the page refuses and says why: if the wiki had users, start it once with Zonewiki 0.8, which moves them (A wiki from before spaces, below); if not, rename those folders. `./run.sh user add` refuses the same wiki in the same words, and writes nothing.
 
 Whoever reaches a new wiki first sets its login, so do this right after starting it.
 If you meet a login you didn't set, remove it on the host, in `.zone/config`.

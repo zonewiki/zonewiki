@@ -1,18 +1,18 @@
 // The first-run page (docs/spec/security.md, First run): a wiki other
 // devices can reach, with no login yet, shows and changes nothing until
-// someone sets one, in the browser. On a NAS the container is up and on the
+// someone names it, in the browser. On a NAS the container is up and on the
 // LAN before anyone has run a command; the page is what its owner meets
-// first, instead of an open wiki they never notice. The login goes into the
-// settings file as zonewiki config passwd (one password) or zonewiki user
-// add (a first user, the admin) would write it.
+// first, instead of an open wiki they never notice. The first user, the
+// admin, goes into the settings file as zonewiki user add would write it.
 //
 // The same form sets a login on purpose (Set a login in the menu): a wiki
-// on localhost alone needs none, and whoever opens it may give it one
-// (maySetLogin).
+// on localhost alone needs none, and whoever opens it may give it one.
 
 package web
 
 import (
+	"cmp"
+	"crypto/hmac"
 	"errors"
 	"net/http"
 	"strings"
@@ -101,53 +101,73 @@ func setupExempt(r *http.Request) bool {
 	return false
 }
 
-// setupView: the first-run page (setup.html).
+// setupView: the first-run page (setup.html); Refused: why the wiki can't
+// be named here, said in place of the form.
 type setupView struct {
 	view
-	Username, Error string
-	ConfigName      string
-	Asked           bool // Zonewiki waits for a login (needsSetup); false: set on purpose, from the menu
-	HasToken        bool // the wiki has an MCP token, which a first user ends
+	Username, Error, Refused string
 }
 
-// setupRoute: GET /setup shows the form, POST /setup sets the login: a
-// password for the wiki, or with a name the first user, an admin. Only
-// while Zonewiki has none (the settings file is checked again as it is
-// written: of two people sending the form at once, one sets the login,
-// the other is told to sign in), and only where it may be set in the
-// browser (maySetLogin). Asked of one set of settings, as it begins: the
-// route isn't counted as running (checks).
+// setupRoute: GET /setup shows the form, POST /setup names the wiki: its
+// first user, an admin. Only while the wiki has no users, and not where it
+// runs without a login on purpose (no-login = yes, until that goes): there
+// anyone who reaches it would lock everyone else out. A wiki with its own
+// password (no users) asks for it first: whoever names it has signed in
+// with it (/login, then back here). Decided by the users and the session,
+// not by whether the wiki has a login, so a wiki with a password isn't
+// sent home from here and back again. Asked of one set of settings, as it
+// begins: the route isn't counted as running (checks).
 func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Settings()
-	if !sv.maySetLogin(s) {
+	if s.Users != nil || s.NoLogin {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	v := &setupView{ConfigName: people.ConfigName(), Asked: sv.needsSetup(s, r), HasToken: s.MCPToken != "" || s.MCPReadToken != ""}
+	if user, ok, _ := sv.signedIn(s, r); s.PasswordHash != "" && (!ok || user != "") {
+		http.Redirect(w, r, "/login?next=/setup", http.StatusFound)
+		return
+	}
+	v := &setupView{}
 	if r.Method == http.MethodPost {
 		name := strings.ToLower(strings.TrimSpace(r.PostFormValue("username")))
 		password := r.PostFormValue("password")
 		v.Username = name
-		if v.Error = setupFormError(r, name, password); v.Error == "" && sv.setLogin(w, r, v, name, password) {
-			return
+		if v.Error = setupFormError(r, name, password); v.Error == "" {
+			if err := sv.wk.NamingRefused(); err != nil {
+				v.Error = err.Error()
+			} else if sv.setLogin(w, r, v, name, password) {
+				return
+			}
 		}
+	} else {
+		v.Refused = sv.setupRefused()
 	}
 	status := http.StatusOK
-	if v.Error != "" {
+	if v.Error != "" || v.Refused != "" {
 		status = http.StatusBadRequest
 	}
-	title := "Set a password"
-	if !v.Asked {
-		title = "Set a login"
+	sv.page(w, sv.newReq(r), status, "setup.html", "Set a login", shell{noActions: true}, v)
+}
+
+// setupRefused: why the wiki can't be named in the browser now, "" when it
+// can: what every naming asks (NamingRefused), or a change of the
+// settings file not taken (its error), such as a naming a reload refused,
+// which left the file naming users while none are in effect; the form
+// would only meet it again.
+func (sv *Server) setupRefused() string {
+	if err := sv.wk.NamingRefused(); err != nil {
+		return err.Error()
 	}
-	sv.page(w, sv.newReq(r), status, "setup.html", title, shell{noActions: true}, v)
+	return sv.wk.SettingsError()
 }
 
 // setupFormError: what is wrong with the name and password the setup form
 // sent, "" for nothing.
 func setupFormError(r *http.Request, name, password string) string {
 	switch {
-	case name != "" && !place.UserNameRE.MatchString(name):
+	case name == "":
+		return "Choose a user name: you are the wiki's first user, and its admin."
+	case !place.UserNameRE.MatchString(name):
 		return "A user name has lowercase letters, digits and hyphens (alice, mary-ann)."
 	case people.NewUserNameRefused(name):
 		return people.ReservedNameMsg(name).String()
@@ -159,59 +179,83 @@ func setupFormError(r *http.Request, name, password string) string {
 	return ""
 }
 
-// setLogin: the login of the setup form set, a password for the wiki or
-// with a name the first user; done: the answer is sent, else v says why it
-// wasn't set.
+// setLogin: the wiki named with the setup form's first user; done: the
+// answer is sent, else v says why it wasn't. The settings file's own
+// password, where it has one, is the one the request's session signed in
+// with (firstLogin), whatever the settings in effect say. A file changed
+// between its read and its write (another form at once, a host's edit) is
+// read once more: then its first user, if it has one now, sends this one
+// to sign in. The user must be in effect after: a reload that took the
+// file first and refused it (the naming) leaves none, and the form says
+// why, with no session.
 func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView, name, password string) (done bool) {
 	hash := people.HashPassword(password)
-	// The first user is in the main space from the moment they are
-	// one: its first list is written before the settings name them
-	// (without users the file is asked nothing).
-	if name != "" {
-		if err := sv.wk.WriteMainSpace(""); err != nil {
-			serverError(w, r, err)
-			return true
-		}
+	sess, signed := sv.readSession(r)
+	signedInWith := func(wikiHash string) bool {
+		return signed && sess.User == "" && !sv.isSignedOut(sess.ID) && hmac.Equal([]byte(sess.Pw), []byte(sv.stampOf(wikiHash)))
 	}
-	err := sv.wk.ChangeSettings(name, firstLogin(name, hash))
-	if errors.Is(err, errHasLogin) {
+	edit := firstLogin(name, hash, signedInWith)
+	err := sv.wk.ChangeSettings(name, edit)
+	var refused *wiki.SettingsRefused
+	if err != nil && !errors.Is(err, errHasLogin) && !errors.Is(err, errSignInFirst) && !errors.As(err, &refused) {
+		first := err
+		err = sv.wk.ChangeSettings(name, func(f *settingsfile.File) error {
+			if u := f.User(name); u != nil && u.Values["password"].Value == hash {
+				return first // this form's own change is in the file: not again
+			}
+			return edit(f)
+		})
+	}
+	switch {
+	case errors.Is(err, errHasLogin):
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return true
-	}
-	var refused *wiki.SettingsRefused
-	if errors.As(err, &refused) {
+	case errors.Is(err, errSignInFirst):
+		v.Error = "This wiki has a password: sign in with it first (Sign in, then come back here)."
+		return false
+	case errors.As(err, &refused):
 		v.Error = refused.Error() // taken back (a wiki that can't be named: nameAtReload): the form says why
 		return false
-	}
-	if err != nil {
+	case err != nil:
 		serverError(w, r, err)
 		return true
 	}
-	oplog.Logf("the wiki's login was set in the browser (/setup), from %s", sv.clientKey(r))
+	if sv.wk.LatestSettings().Users[name] == nil {
+		v.Error = cmp.Or(sv.wk.SettingsError(), people.ConfigName()+" names you, but it isn't in effect yet: reload this page in a moment.")
+		return false
+	}
+	oplog.Logf("the wiki was named in the browser (/setup): %s, from %s", name, sv.clientKey(r))
 	sv.setSessionHash(w, r, name, hash)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 	return true
 }
 
-// firstLogin: the change of the settings that sets the first login, a
-// password of the wiki (name "") or the first user, an admin, with the
-// password's hash; errHasLogin where a login is set already.
-func firstLogin(name, hash string) func(f *settingsfile.File) error {
+// firstLogin: the change of the settings file that names the wiki: its
+// first user, an admin, with the password's hash, and the wiki's own
+// password and tokens gone (each user has their own). errHasLogin where
+// the file names a user already; errSignInFirst where it has the wiki's
+// password and signedInWith says the request didn't sign in with it.
+func firstLogin(name, hash string, signedInWith func(wikiHash string) bool) func(f *settingsfile.File) error {
 	return func(f *settingsfile.File) error {
-		if _, ok := f.Top["password"]; ok || len(f.Users) > 0 {
+		if len(f.Users) > 0 {
 			return errHasLogin
 		}
-		if name == "" {
-			f.Set("", "password", hash)
-			return nil
+		if pw, ok := f.Top["password"]; ok && !signedInWith(pw.Value) {
+			return errSignInFirst
 		}
 		f.Set(name, "password", hash)
 		f.Set(name, "role", people.RoleAdmin) // the first user manages the others
-		f.Unset("", "mcp-token")              // with users each has their own
-		f.Unset("", "mcp-read-token")
+		for _, key := range people.WikisOwnKeys {
+			f.Unset("", key)
+		}
 		return nil
 	}
 }
 
-// errHasLogin: the settings file has a login already (setupRoute).
-var errHasLogin = errors.New("the wiki has a login already")
+var (
+	// errHasLogin: the settings file names a user already (setupRoute).
+	errHasLogin = errors.New("the wiki has a login already")
+	// errSignInFirst: the settings file has the wiki's password, and the
+	// request didn't sign in with it (setupRoute).
+	errSignInFirst = errors.New("the wiki has a password: sign in with it first")
+)

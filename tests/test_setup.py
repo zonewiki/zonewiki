@@ -1,6 +1,6 @@
 """The first-run page (docs/spec/security.md, First run): a wiki other
-devices can reach, with no login yet, shows and changes nothing until a
-password is set in the browser."""
+devices can reach, with no login yet, shows and changes nothing until its
+first user, the admin, is set in the browser."""
 
 import http.client
 import re
@@ -11,7 +11,7 @@ from tests import settings
 from tests.conftest import HOST, write_page
 from tests.goserver import GoServer, _flags, _settings
 
-FORM = {"username": "", "password": "correct horse", "again": "correct horse"}
+FORM = {"username": "alice", "password": "correct horse", "again": "correct horse"}
 
 
 @pytest.fixture()
@@ -48,8 +48,8 @@ class TestBeforeALoginIsSet:
                 resp = client.get(resp.headers["Location"], headers=HOST)   # / → /page/index, /login → /
             assert resp.status_code == 302 and resp.headers["Location"] == "/setup", path
         body = client.get("/setup", headers=HOST).get_data(as_text=True)
-        assert 'action="/setup"' in body and "has no login yet" in body and "secret words" not in body
-        assert "config set no-login yes" in body
+        assert 'action="/setup"' in body and "has no users yet" in body and "secret words" not in body
+        assert "no-login" not in body
 
     def test_nothing_is_read_or_written(self, client, fresh):
         for method, path, kwargs in [
@@ -75,24 +75,21 @@ class TestBeforeALoginIsSet:
 
 class TestSettingTheLogin:
 
-    def test_a_password_for_the_wiki(self, client, fresh):
-        resp = client.post("/setup", data=FORM, headers=HOST)
-        assert resp.status_code == 303 and resp.headers["Location"] == "/"
-        assert re.search(r"^password = pbkdf2-sha256:600000:", config(fresh), re.M) and "[user" not in config(fresh)
-        assert (fresh / ".zone" / "config").stat().st_mode & 0o777 == 0o600
-        # Signed in with it; anyone else meets the login.
-        assert "secret words" in client.get("/page/plans", headers=HOST).get_data(as_text=True)
-        client.post("/logout", headers=HOST)
-        assert "/login" in client.get("/page/plans", headers=HOST).headers["Location"]
-        assert client.post("/login", data={"password": "correct horse"}, headers=HOST).status_code == 302
-        assert client.get("/page/plans", headers=HOST).status_code == 200
+    def test_a_name_is_needed(self, client, fresh):
+        resp = client.post("/setup", data={**FORM, "username": ""}, headers=HOST)
+        assert resp.status_code == 400 and "Choose a user name" in resp.get_data(as_text=True)
+        assert config(fresh) == ""
+        assert client.get("/page/plans", headers=HOST).headers["Location"] == "/setup"
 
     def test_with_a_name_the_first_user_an_admin(self, client, fresh):
         resp = client.post("/setup", data={**FORM, "username": " Alice "}, headers=HOST)
         assert resp.status_code == 303
         assert "[user alice]" in config(fresh) and "role = admin" in config(fresh)
+        assert (fresh / ".zone" / "config").stat().st_mode & 0o777 == 0o600
         assert client.get("/admin/users", headers=HOST).status_code == 200
+        assert "secret words" in client.get("/page/plans", headers=HOST).get_data(as_text=True)
         client.post("/logout", headers=HOST)
+        assert "/login" in client.get("/page/plans", headers=HOST).headers["Location"]
         assert client.post("/login", data={"username": "alice", "password": "correct horse"},
                            headers=HOST).status_code == 302
 
@@ -139,11 +136,33 @@ class TestSettingTheLogin:
         assert client.post("/setup", data=FORM, headers=HOST).status_code == 303
         before = config(fresh)
         client.post("/logout", headers=HOST)
-        # The form is gone, and sending it again sets no other password.
-        resp = client.post("/setup", data={**FORM, "password": "another one", "again": "another one"}, headers=HOST)
+        # The form is gone, and sending it again makes no other admin.
+        form = {"username": "mallory", "password": "another one", "again": "another one"}
+        resp = client.post("/setup", data=form, headers=HOST)
         assert resp.status_code == 302 and config(fresh) == before
         assert client.get("/setup", headers=HOST).status_code == 302
-        assert client.post("/login", data={"password": "another one"}, headers=HOST).status_code == 200
+        assert client.post("/login", data={"username": "mallory", "password": "another one"},
+                           headers=HOST).status_code == 200
+
+    def test_with_the_wikis_password_sign_in_first(self, client, fresh, monkeypatch):
+        """A wiki with its own password (Zonewiki 0.8's) is named only by
+        whoever signs in with it; then the password goes, and the first
+        user's signs in."""
+        monkeypatch.setattr(settings, "PASSWORD", "wiki-pw-1")
+        for resp in (client.get("/setup", headers=HOST), client.post("/setup", data=FORM, headers=HOST)):
+            assert resp.status_code == 302 and resp.headers["Location"] == "/login?next=/setup"
+        assert "[user" not in config(fresh)
+        resp = client.post("/login?next=/setup", data={"password": "wiki-pw-1"}, headers=HOST)
+        assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
+        assert 'name="username"' in client.get("/setup", headers=HOST).get_data(as_text=True)
+        resp = client.post("/setup", data=FORM, headers=HOST)
+        assert resp.status_code == 303 and resp.headers["Location"] == "/"
+        assert "[user alice]" in config(fresh) and "password" not in config(fresh).split("[user", 1)[0]
+        assert client.get("/admin/users", headers=HOST).status_code == 200
+        client.post("/logout", headers=HOST)
+        assert client.post("/login", data={"password": "wiki-pw-1"}, headers=HOST).status_code == 200
+        assert client.post("/login", data={"username": "alice", "password": "correct horse"},
+                           headers=HOST).status_code == 302
 
 
 class TestALoginOnPurpose:
@@ -166,40 +185,38 @@ class TestALoginOnPurpose:
         body = resp.get_data(as_text=True)
         assert resp.status_code == 200 and 'action="/setup"' in body
         # Said as what it is: not the first run's words, and a way back.
-        assert "Set a login for" in body and "whoever can open it reads and changes everything" in body
+        assert "Set a login for" in body and "first user and its admin" in body
         assert '<a href="/">Not now</a>' in body
-        assert "reached from other devices" not in body and "no-login yes" not in body and "secret words" not in body
+        assert "no-login" not in body and "secret words" not in body
         # The wiki goes on without one meanwhile.
         assert client.get("/page/plans", headers=HOST).status_code == 200
 
-    def test_a_password_for_the_wiki(self, client, local):
+    def test_the_first_user(self, client, local):
         resp = client.post("/setup", data=FORM, headers=HOST)
         assert resp.status_code == 303 and resp.headers["Location"] == "/"
-        assert re.search(r"^password = pbkdf2-sha256:600000:", config(local), re.M) and "[user" not in config(local)
-        assert (local / ".zone" / "config").stat().st_mode & 0o777 == 0o600
-        # Signed in with it; the menu has Settings now (Change password is a tab of it), and the form is gone.
-        menu = self.menu(client)
-        assert 'class="menu-settings"' in menu and "Set a login" not in menu
-        assert '<a href="/password">Password</a>' in client.get("/assistant", headers=HOST).get_data(as_text=True)
+        assert "[user alice]" in config(local) and "role = admin" in config(local)
+        # Signed in as her, an admin; the menu's Set a login and the form are gone.
+        assert "Set a login" not in client.get("/page/plans", headers=HOST).get_data(as_text=True)
+        assert client.get("/admin/users", headers=HOST).status_code == 200
         assert client.get("/setup", headers=HOST).status_code == 302
         client.post("/logout", headers=HOST)
         assert "/login" in client.get("/page/plans", headers=HOST).headers["Location"]
-        assert client.post("/login", data={"password": "correct horse"}, headers=HOST).status_code == 302
+        assert client.post("/login", data={"username": "alice", "password": "correct horse"},
+                           headers=HOST).status_code == 302
 
     def test_with_a_name_the_first_user_and_the_wikis_token_ends(self, client, local, monkeypatch):
         monkeypatch.setattr(settings, "MCP_TOKEN", "wiki-token-wiki-token-wiki-token")
-        assert "the wiki's assistant token ends" in client.get("/setup", headers=HOST).get_data(as_text=True)
         assert client.post("/setup", data={**FORM, "username": "alice"}, headers=HOST).status_code == 303
         assert "[user alice]" in config(local) and "role = admin" in config(local)
         assert not re.search(r"^mcp-token", config(local), re.M)
         assert client.get("/admin/users", headers=HOST).status_code == 200
 
-    def test_no_login_on_purpose_on_localhost_gives_way(self, client, local, monkeypatch):
-        # no-login = yes says nothing on localhost alone; a login set there ends it.
+    def test_no_login_on_purpose_has_no_form_on_localhost_either(self, client, local, monkeypatch):
+        # Until no-login goes, whoever reaches such a wiki can't make themselves its admin.
         monkeypatch.setattr(settings, "CONFIG_FILE", "no-login = yes\n")
-        assert client.get("/setup", headers=HOST).status_code == 200
-        assert client.post("/setup", data=FORM, headers=HOST).status_code == 303
-        assert "no-login" not in config(local) and re.search(r"^password = ", config(local), re.M)
+        assert client.get("/setup", headers=HOST).headers["Location"] == "/"
+        assert client.post("/setup", data=FORM, headers=HOST).status_code == 302
+        assert "[user" not in config(local)
 
     def test_a_wiki_open_to_the_network_on_purpose_has_no_form(self, client, fresh, monkeypatch):
         # Anyone on the network would lock everyone else out: there the login
@@ -219,9 +236,10 @@ class TestALoginOnPurpose:
         assert resp.status_code == 403 and config(local) == ""
 
     def test_only_where_there_is_no_login(self, client, local, monkeypatch):
+        # The wiki's password: whoever didn't sign in with it is sent to sign in.
         monkeypatch.setattr(settings, "PASSWORD", "wiki-pw")
-        assert client.get("/setup", headers=HOST).status_code == 302
-        assert client.post("/setup", data=FORM, headers=HOST).status_code == 302
+        assert client.get("/setup", headers=HOST).headers["Location"] == "/login?next=/setup"
+        assert client.post("/setup", data=FORM, headers=HOST).status_code == 302 and "[user" not in config(local)
         assert client.post("/login", data={"password": "correct horse"}, headers=HOST).status_code == 200   # the old one holds
 
 

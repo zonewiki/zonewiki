@@ -305,7 +305,7 @@ func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func
 		return err
 	}
 	if _, moved, err := wk.saveConfig(f, user, renamed); moved {
-		return fmt.Errorf("not changed: %s changed while this was saved. Try again.", people.ConfigName())
+		return fmt.Errorf("not changed: %w (%s, while this was saved). Try again.", errSettingsMoved, people.ConfigName())
 	} else if err != nil {
 		return err
 	}

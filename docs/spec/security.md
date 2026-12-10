@@ -257,12 +257,14 @@ The Host check is no login: a client on the LAN sends `Host: localhost`.
 On localhost alone Zonewiki needs no login: a port alone in `--addr` listens on `127.0.0.1`, as long as no proxy hands it requests.
 A proxy that adds none of these headers isn't seen: a wiki behind one needs its login set (or `hosts`, which a proxy's name belongs in anyway).
 
-**The form** (`GET`/`POST /setup`, `setup.html`) takes a password twice (at least 8 characters, `PasswordMin`) and, optionally, a user name.
-Without a name the wiki gets its password (as `zonewiki config passwd`); with one, its first user, an admin (as `zonewiki user add`; a wiki MCP token gives way), and the main space's first list, `everyone:writes, admins:owns`, written before the settings name them, so they are in it from their first page (`WriteMainSpace`; The main space's member list in `docs/spec/users.md`).
+**The form** (`GET`/`POST /setup`, `setup.html`) takes a user name and a password twice (at least 8 characters, `PasswordMin`): the wiki's first user, an admin (as `zonewiki user add`). The wiki's own password and MCP tokens (`people.WikisOwnKeys`) go in the same write; the naming writes the main space's first list, `everyone:writes, admins:owns`, before the user is in effect (`nameWiki`; The main space's member list in `docs/spec/users.md`).
 
-- The settings file is checked again as it is written, so the form sets a login only where there is none: sent twice, or to a wiki with a login, it changes nothing (302).
-- With a name, the wiki is named before the user is in effect, as a start names it (`nameAtReload`, A wiki without users in `docs/spec/deployment.md`); no restart. Where a start would refuse the naming (a user's commit in the history, a folder holding a file in `private/` or `groups/`), or a step of it fails, the change is taken back and the form shows why (400), both ways out included: start the wiki once with Zonewiki 0.8 if it had users, else rename the folders.
-- Whoever sets the login is signed in; the log says from which address it was set.
+- `setupRoute` decides by the users and the session, never by whether the wiki has a login: with users in effect, or `no-login = yes` (until that goes), it sends home (302).
+- A wiki with its own password (Zonewiki 0.8's) is named only by whoever signed in with it: without a session of that password, `/setup` sends to `/login?next=/setup`, which comes back. The form is checked against both: the password in effect needs the session (`signedIn`), and a password in the settings file, read as it is written, needs the session's stamp to be that password's (`firstLogin`); each refuses on its own, nothing written. A session of the wiki's password is no one's once the wiki is named.
+- Where the wiki can't be named (`NamingRefused`: a user's commit in the history, a folder holding a file in `private/` or `groups/`, a format that can't be read), the page says why in place of the form, and the form asks again before it writes. A naming refused as it is taken is taken back and the form shows why (400), both ways out included: start the wiki once with Zonewiki 0.8 if it had users, else rename the folders.
+- The settings file is checked again as it is written: sent twice, or to a wiki whose file names a user, the form changes nothing and sends to `/login`; a file changed between its read and its write is read once more.
+- The wiki is named before the user is in effect, as a start names it (`nameAtReload`, A wiki without users in `docs/spec/deployment.md`); no restart. Only a user in effect after is signed in: a reload by another request that took the change first and refused it leaves none, and the form shows the settings error, with no session; so does `GET /setup`, in place of the form, while a change of the settings file isn't taken (`SettingsError`).
+- Whoever names the wiki is signed in; the log says from which address.
 - Another site can't send the form (the Origin check).
 - Whoever reaches a wiki first sets its login, as whoever reached it could read it before.
   An owner who meets a login they didn't set removes it on the host (`.zone/config`).
@@ -272,17 +274,15 @@ Without a name the wiki gets its password (as `zonewiki config passwd`); with on
 The same form sets a login where none is asked for: a wiki on localhost alone, which needs none.
 **Set a login** in the menu at the top right opens it (The user menu in `docs/spec/navigation.md`), said as what it is ("This wiki has no login …") with **Not now** leading back, and the wiki goes on answering meanwhile.
 It is the first run's rule: whoever can open the wiki reads and changes everything already, so they may give it a login, and an owner who meets one they didn't set removes it on the host.
-Everything of the form holds as above (only where there is no login, the Origin check, the log line); a `no-login = yes` left in the settings file is removed with it, as by every write that leaves a login (`SaveConfig`).
-With a name, the wiki's MCP token gives way, and the form says so when the wiki has one.
+Everything of the form holds as above (only where there are no users, the Origin check, the log line).
 
 **Not in a wiki open to the network on purpose** (`no-login = yes` and reachable from other devices): anyone on the network would set a login and lock everyone else out, which is more than they could do before.
-There `/setup` answers as in a wiki with a login (302, nothing set), and the menu's entry leads to the manual's section on setting a login on the host.
-`maySetLogin` in `go/internal/web/setup.go` is the one place that says where the form answers.
+There the menu's entry leads to the manual's section on setting a login on the host (`maySetLogin`), and `/setup` sends home (302, nothing set) on localhost too: `setupRoute` asks no reachability.
 
 **No login on purpose**: `no-login = yes` in the settings file (`zonewiki config set no-login yes`).
 At start the log says when Zonewiki waits for a login.
 
-Tests: `tests/test_setup.py` (a login on purpose: `TestALoginOnPurpose`), `test_a_wiki_without_a_login_asks_for_one_first` and `test_a_login_is_set_from_the_menu_on_localhost` in `tests/e2e/test_security.py`.
+Tests: `tests/test_setup.py` (a login on purpose: `TestALoginOnPurpose`), the `TestSetup…` tests in `go/internal/web/gates_test.go`, `test_a_wiki_without_a_login_asks_for_one_first` and `test_a_login_is_set_from_the_menu_on_localhost` in `tests/e2e/test_security.py`.
 The tests' own server has `no-login = yes` (`settings.NO_LOGIN`).
 
 ## The settings file and Zonewiki's folders

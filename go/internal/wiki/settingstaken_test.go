@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -59,5 +60,24 @@ func TestSettingsTakenEndsAFormerAdminsLinksAndKicksTheDigests(t *testing.T) {
 	case <-wk.digestKick:
 	default:
 		t.Error("the morning's mail wasn't told to look again")
+	}
+}
+
+// A file changed between changeSettings' read and its write is "moved":
+// the error says so to whoever made the change (errSettingsMoved inside),
+// so a form can answer it, and the other's change stays.
+func TestChangeSettingsMovedSaysSo(t *testing.T) {
+	wk, _ := configWiki(t, "")
+	other := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
+	err := wk.ChangeSettings("", func(f *settingsfile.File) error {
+		f.Set("bob", "password", people.HashPassword("bob-pw"))
+		f.Set("bob", "role", people.RoleAdmin)
+		return settingsfile.Write(wk.ConfigPath(), other)
+	})
+	if !errors.Is(err, errSettingsMoved) {
+		t.Errorf("a moved file: %v, want errSettingsMoved inside", err)
+	}
+	if f, _ := people.ReadConfigFile(wk.ConfigPath()); f == nil || f.Text() != other {
+		t.Error("the other's change was overwritten")
 	}
 }
