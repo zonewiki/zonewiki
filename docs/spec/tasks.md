@@ -2079,7 +2079,7 @@ A click on a row moves the tasks at once (↑/↓ go through the rows, Enter pic
 The move sets each task's list in one `batch-update`; its tags stay.
 The row of the list every selected task is in is ticked and has the focus; a list only some are in says how many ("1 of 3").
 
-A task is as private as its list (Private lists): the rows of your private lists, and the Inbox's, are off while a shared task is selected ("a shared task stays shared"), and a row that would take a private task to a shared list says so ("shares it with the main space", for a made space's list "shares it with the space hiring", then "…, assigned to you"), and the move is asked first as any to another space; Zonewiki gives it to you: a task of yours that you file stays in your My tasks (assign it to no one, or someone, afterwards).
+A task is as private as its list (Private lists): the rows of your private lists, and the Inbox's, are off while a shared task is selected ("a shared task stays shared"), and a row that would take a private task to a shared list says so ("shares it with the main space", for a made space's list "shares it with the space hiring", then "…, assigned to you" where you are among those a task can be assigned to), and the move is asked first as any to another space; Zonewiki gives it to you: a task of yours that you file stays in your My tasks (assign it to no one, or someone, afterwards).
 Rows for a list more or fewer people see say so too (Moving a task or a list to another space).
 
 One undo puts every task back in its list ("3 tasks moved to list “work”", "3 tasks moved to the Inbox"), but those that were private and are shared now: that can't be taken back, so a move of only such tasks has a notice and no undo.

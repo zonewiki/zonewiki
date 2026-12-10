@@ -173,14 +173,13 @@ They are, in this order (`modules` in `go/internal/web/views.go`):
 | **Wiki** | pages, home `/`; called by the main space's title | everyone in the main space; who isn't keeps the logo alone, leading to `/` (The main space in `docs/spec/spaces.md`) |
 | **Spaces** | a made space's home `/groups/<name>`, or `/spaces` | whoever is in a made space (Group pages in `docs/spec/users.md`) |
 | **Private** | your private home `/private` (`docs/spec/users.md`) | signed in, not a viewer |
-| **Tasks** | My tasks (`/tasks?mine=1`), else `/tasks` | everyone |
-| **Notes** | quick notes, `/notes` | everyone |
+| **Tasks** | My tasks (`/tasks?mine=1`), else `/tasks` | signed in, not a visitor |
+| **Notes** | quick notes, `/notes` | signed in, not a viewer |
 
-Without users and groups there are three: Wiki, Tasks and Notes.
+A visitor has Wiki alone; a viewer has Wiki and Tasks, and Spaces when in a made space (`moduleLinks`).
 
 ### Two pills by kind
 
-Without users there is one pill, Wiki · Tasks · Notes.
 **Signed in**, the switcher has two groups by kind,
 each a pill of its own: the pages,
 **Wiki · Private**,
