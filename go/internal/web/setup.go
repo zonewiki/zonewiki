@@ -11,8 +11,6 @@
 package web
 
 import (
-	"cmp"
-	"crypto/hmac"
 	"errors"
 	"net/http"
 	"strings"
@@ -185,26 +183,23 @@ func setupFormError(r *http.Request, name, password string) string {
 // with (firstLogin), whatever the settings in effect say. A file changed
 // between its read and its write (another form at once, a host's edit) is
 // read once more: then its first user, if it has one now, sends this one
-// to sign in. The user must be in effect after: a reload that took the
-// file first and refused it (the naming) leaves none, and the form says
-// why, with no session.
+// to sign in; an error the second time is said on the form. The user must
+// be in effect after: a reload that took the file first and refused it
+// (the naming) leaves none, and the form says why (the settings error
+// only where it is this change's), with no session.
 func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView, name, password string) (done bool) {
 	hash := people.HashPassword(password)
 	sess, signed := sv.readSession(r)
 	signedInWith := func(wikiHash string) bool {
-		return signed && sess.User == "" && !sv.isSignedOut(sess.ID) && hmac.Equal([]byte(sess.Pw), []byte(sv.stampOf(wikiHash)))
+		ok, _ := sv.sessionHolds(sess, sv.stampOf(wikiHash))
+		return signed && sess.User == "" && ok
 	}
 	edit := firstLogin(name, hash, signedInWith)
+	before := sv.wk.SettingsError()
 	err := sv.wk.ChangeSettings(name, edit)
 	var refused *wiki.SettingsRefused
 	if err != nil && !errors.Is(err, errHasLogin) && !errors.Is(err, errSignInFirst) && !errors.As(err, &refused) {
-		first := err
-		err = sv.wk.ChangeSettings(name, func(f *settingsfile.File) error {
-			if u := f.User(name); u != nil && u.Values["password"].Value == hash {
-				return first // this form's own change is in the file: not again
-			}
-			return edit(f)
-		})
+		err = sv.wk.ChangeSettings(name, firstLoginAgain(err, name, hash, edit))
 	}
 	switch {
 	case errors.Is(err, errHasLogin):
@@ -217,11 +212,15 @@ func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView,
 		v.Error = refused.Error() // taken back (a wiki that can't be named: nameAtReload): the form says why
 		return false
 	case err != nil:
-		serverError(w, r, err)
-		return true
+		oplog.Logf("the wiki couldn't be named in the browser (/setup): %v", err)
+		v.Error = err.Error() // the file changed twice meanwhile, or can't be written: said, as a settings error is
+		return false
 	}
 	if sv.wk.LatestSettings().Users[name] == nil {
-		v.Error = cmp.Or(sv.wk.SettingsError(), people.ConfigName()+" names you, but it isn't in effect yet: reload this page in a moment.")
+		v.Error = "The settings changed meanwhile, and you aren't in effect: send the form again."
+		if now := sv.wk.SettingsError(); now != "" && now != before {
+			v.Error = now // this change's, not one from before
+		}
 		return false
 	}
 	oplog.Logf("the wiki was named in the browser (/setup): %s, from %s", name, sv.clientKey(r))
@@ -249,6 +248,18 @@ func firstLogin(name, hash string, signedInWith func(wikiHash string) bool) func
 			f.Unset("", key)
 		}
 		return nil
+	}
+}
+
+// firstLoginAgain: firstLogin's edit once more, after the first try's
+// error first: where the file holds this form's own change already (the
+// first try failed after its write), not again, first instead.
+func firstLoginAgain(first error, name, hash string, edit func(f *settingsfile.File) error) func(f *settingsfile.File) error {
+	return func(f *settingsfile.File) error {
+		if u := f.User(name); u != nil && u.Values["password"].Value == hash {
+			return first
+		}
+		return edit(f)
 	}
 }
 

@@ -269,12 +269,25 @@ func (sv *Server) signedIn(set *wiki.Settings, r *http.Request) (user string, ok
 		return "", false, false
 	}
 	users := set.Users
-	if users != nil && (users[s.User] == nil || users[s.User].Disabled) || users == nil && s.User != "" ||
-		!hmac.Equal([]byte(s.Pw), []byte(sv.passwordStamp(set, s.User))) || sv.isSignedOut(s.ID) {
+	if users != nil && (users[s.User] == nil || users[s.User].Disabled) || users == nil && s.User != "" {
 		return "", false, false
 	}
+	ok, renew = sv.sessionHolds(s, sv.passwordStamp(set, s.User))
+	if !ok {
+		return "", false, false
+	}
+	return s.User, true, renew
+}
+
+// sessionHolds: signedIn's checks of a session whoever it names: made
+// with the password whose stamp is stamp, not signed out, within its
+// lifetime; renew as signedIn's.
+func (sv *Server) sessionHolds(s session, stamp string) (ok, renew bool) {
+	if !hmac.Equal([]byte(s.Pw), []byte(stamp)) || sv.isSignedOut(s.ID) {
+		return false, false
+	}
 	age := sv.wk.Now().Sub(time.Unix(s.Issued, 0))
-	return s.User, age < sessionLifetime, age > 24*time.Hour
+	return age < sessionLifetime, age > 24*time.Hour
 }
 
 // The cookie is Secure (HTTPS only) when the request came over HTTPS, so

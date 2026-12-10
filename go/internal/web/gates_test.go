@@ -6,8 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -601,6 +604,13 @@ func TestSetupWithThePasswordInTheFileOnlyIsRefused(t *testing.T) {
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "sign in with it first") || wikitest.FileText(t, path) != text {
 		t.Errorf("anonymous POST: %d %s, file %q", w.Code, w.Body, wikitest.FileText(t, path))
 	}
+	clock := wikitest.Clock(t, wk, time.Now().Add(-sessionLifetime-time.Hour))
+	expired := httptest.NewRecorder()
+	sv.setSessionHash(expired, httptest.NewRequest("POST", "/login", nil), "", hash)
+	*clock = time.Now()
+	if w := setupSend(t, sv, setupAlice, setupCookie(expired)); w.Code != http.StatusBadRequest || wikitest.FileText(t, path) != text {
+		t.Errorf("a session of the file's password past its lifetime: %d %s", w.Code, w.Body)
+	}
 	signed := httptest.NewRecorder()
 	sv.setSessionHash(signed, httptest.NewRequest("POST", "/login", nil), "", hash)
 	if w := setupSend(t, sv, setupAlice, setupCookie(signed)); w.Code != http.StatusSeeOther || !strings.Contains(wikitest.FileText(t, path), "[user alice]") {
@@ -608,27 +618,91 @@ func TestSetupWithThePasswordInTheFileOnlyIsRefused(t *testing.T) {
 	}
 }
 
-// A reload by another request takes the form's change first and refuses
-// it: the form's own reload finds nothing to take. Then the user isn't in
-// effect, and the form says why with no session; GET /setup says the
-// same in place of the form.
-func TestSetupAfterAReloadThatRefusedIt(t *testing.T) {
-	wk, path := wikitest.ConfigWiki(t, "")
+// The naming's noshare write finds the file changed by another (the
+// reload takes nothing then): the form's own reload ends with the user
+// not in effect. The form says so with no session, and not with a
+// settings error from before (one not of this change), which GET /setup
+// shows in place of the form.
+func TestSetupWhenTheUserIsntInEffect(t *testing.T) {
+	wk, path := wikitest.ConfigWiki(t, "noshare = private/bob/\n")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	sv := web(wk)
+	wikitest.WritePage(t, wk, "private/carol/diary.md")
+	if err := wk.ChangeSettings("", func(f *settingsfile.File) error {
+		f.Set("carol", "password", people.HashPassword("carol-pw-1"))
+		return nil
+	}); err == nil || wk.SettingsError() == "" {
+		t.Fatalf("carol's naming wasn't refused: %v", err)
+	}
+	stale := wk.SettingsError()
+	if w := setupSend(t, sv, nil, nil); !strings.Contains(w.Body.String(), "private/") || strings.Contains(w.Body.String(), `name="password"`) {
+		t.Errorf("GET /setup with a settings error: %d, the form is shown", w.Code)
+	}
+	if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, "private")); err != nil {
+		t.Fatal(err)
+	}
 	var w *httptest.ResponseRecorder
-	wikitest.SetupReloadRefused(t, wk, func() { w = setupSend(t, sv, setupAlice, nil) },
-		func() bool { return strings.Contains(wikitest.FileText(t, path), "[user alice]") },
-		errors.New("the wiki can't be named: refused by another look"))
-	if w.Code != http.StatusBadRequest || setupCookie(w) != nil || !strings.Contains(w.Body.String(), "refused by another look") {
+	wikitest.SetupNoshareMoved(t, wk, func() { w = setupSend(t, sv, setupAlice, nil) },
+		func() { setupAppend(t, path, "# moved\n") })
+	if w.Code != http.StatusBadRequest || setupCookie(w) != nil || !strings.Contains(w.Body.String(), "send the form again") ||
+		strings.Contains(w.Body.String(), stale) {
 		t.Errorf("POST /setup: %d, cookie %v, %s", w.Code, setupCookie(w), w.Body)
 	}
 	if wk.LatestSettings().Users != nil {
 		t.Error("alice is in effect")
 	}
-	if w := setupSend(t, sv, nil, nil); !strings.Contains(w.Body.String(), "refused by another look") ||
-		strings.Contains(w.Body.String(), `name="password"`) {
-		t.Errorf("GET /setup: %d %s", w.Code, w.Body)
+}
+
+// setupAppend: text added to the end of the file at path.
+func setupAppend(t *testing.T, path, text string) {
+	t.Helper()
+	if err := settingsfile.Write(path, wikitest.FileText(t, path)+text); err != nil {
+		t.Error(err)
+	}
+}
+
+// A host's edit between the form's read and its write: the form reads the
+// file once more and names the wiki, the edit kept.
+func TestSetupAfterAHostsEdit(t *testing.T) {
+	wk, path := wikitest.ConfigWiki(t, "")
+	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	sv := web(wk)
+	var w *httptest.ResponseRecorder
+	wikitest.SetupFileRace(t, wk, func() { w = setupSend(t, sv, setupAlice, nil) },
+		func() { setupAppend(t, path, "# a host's note\n") })
+	if w.Code != http.StatusSeeOther || setupCookie(w) == nil || wk.LatestSettings().Users["alice"] == nil ||
+		!strings.Contains(wikitest.FileText(t, path), "# a host's note") {
+		t.Errorf("POST /setup: %d %s, file %q", w.Code, w.Body, wikitest.FileText(t, path))
+	}
+}
+
+// The second read finds this form's own change in the file (the first
+// failed after its write): it isn't made again, the first error is said.
+func TestSetupOwnChangeIsNotMadeTwice(t *testing.T) {
+	first := errors.New("the first try's error")
+	hash := people.HashPassword("alice-pw-1")
+	f := wikitest.MustParse(t, "[user alice]\npassword = "+hash+"\nrole = admin\n")
+	edit := firstLogin("alice", hash, func(string) bool { return false })
+	if err := firstLoginAgain(first, "alice", hash, edit)(f); err != first {
+		t.Errorf("own change in the file: %v, want the first error", err)
+	}
+	other := wikitest.MustParse(t, "[user alice]\npassword = "+people.HashPassword("alice-pw-1")+"\n")
+	if err := firstLoginAgain(first, "alice", hash, edit)(other); !errors.Is(err, errHasLogin) {
+		t.Errorf("another's alice in the file: %v, want errHasLogin", err)
+	}
+}
+
+// An error that holds at the second read too (a value the settings refuse)
+// is said on the form, not a server error.
+func TestSetupAnErrorTwiceIsSaid(t *testing.T) {
+	wk, path := wikitest.ConfigWiki(t, "")
+	sv := web(wk)
+	if err := settingsfile.Write(path, "query-log = maybe\n"); err != nil {
+		t.Fatal(err)
+	}
+	w := setupSend(t, sv, setupAlice, nil)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "isn&#39;t yes or no") || setupCookie(w) != nil {
+		t.Errorf("POST /setup: %d %s", w.Code, w.Body)
 	}
 }
 
@@ -640,7 +714,7 @@ func TestSetupSecondFormAtOnce(t *testing.T) {
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	sv := web(wk)
 	var w *httptest.ResponseRecorder
-	wikitest.SetupFileMoved(t, wk, func() {
+	wikitest.SetupFileRace(t, wk, func() {
 		w = setupSend(t, sv, url.Values{"username": {"mallory"}, "password": {"mallory-pw"}, "again": {"mallory-pw"}}, nil)
 	}, func() {
 		if err := settingsfile.Write(path, "[user alice]\npassword = "+people.HashPassword("alice-pw-1")+"\nrole = admin\n"); err != nil {
