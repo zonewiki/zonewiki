@@ -49,6 +49,8 @@ type tasksEmbedView struct {
 	Home          bool             // the Inbox or My tasks (data-home): its + New is the one the phone's Task tab clicks on its page
 	NewTags       string           // new tasks' tags, comma-separated
 	CanAssign     bool             // in a team, with someone to assign to: the modal has the Assignee field
+	Team          bool             // someone else is in the wiki (team): Follow, and the tooltip's is:following
+	News          bool             // the user has Updates (HasUpdates): the tooltip's is:updated
 	Assignee      string           // assignee=: whose tasks it shows
 	PrivateFolder string           // the user's private folder: where a private task's pasted files go
 	ListsJSON     string           // the lists the user sees, [{ref, name, space …}], as JSON: the List field's choices, and which the user follows
@@ -167,6 +169,8 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 		Keep: keep, Home: scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists),
 		NewTags:       strings.Join(tasksyntax.NewTaskTags(params), ","),
 		CanAssign:     sv.canAssign(user.Name),
+		Team:          sv.team(sv.wk.Settings(), user.Name),
+		News:          rq.HasUpdates(sv.wk.Content),
 		Assignee:      sv.assigneeParam(params),
 		PrivateFolder: sv.wk.PrivateFolder(user),
 		ListsJSON:     sv.listChoicesJSON(user, choices),

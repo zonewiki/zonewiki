@@ -35,12 +35,19 @@ type passwordView struct {
 // or the user is no longer there. shared: an
 // account several people sign in to, whose password isn't changed here.
 func (sv *Server) passwordOwner(r *http.Request) (name, hash string, shared, ok bool) {
-	s := sv.wk.LatestSettings()
-	u := s.Users[userOf(r).Name]
+	u := passwordUser(sv.wk.LatestSettings(), userOf(r).Name)
 	if u == nil {
 		return "", "", false, false
 	}
 	return u.Name, u.PasswordHash, u.Shared, true
+}
+
+// passwordUser: the user of the settings whose password a session of name
+// changes at /password, nil for none (no name, a session of the old wiki
+// password before the naming, a user removed): the route's 404 and the
+// Change password link (mayChangePassword) both ask it.
+func passwordUser(s *people.Settings, name string) *people.User {
+	return s.Users[name]
 }
 
 // sharedPasswordMsg: why a shared account's password isn't changed in the

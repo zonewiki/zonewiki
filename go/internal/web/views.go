@@ -747,10 +747,11 @@ type shell struct {
 type settingsTab struct{ Key, Label, Href string }
 
 // mayChangePassword: who asks is signed in with a password that is theirs
-// to change in the browser (not a shared account's).
+// to change in the browser: a user's of the settings (passwordUser, as
+// /password asks), not a shared account's.
 func (sv *Server) mayChangePassword(rq *wiki.Req) bool {
-	s := sv.wk.Settings()
-	return s.AuthOn() && rq.SignedIn() && !s.SharedAccount(rq.User.Name)
+	u := passwordUser(sv.wk.Settings(), rq.User.Name)
+	return rq.SignedIn() && u != nil && !u.Shared
 }
 
 // settingsTabs: the pages about whoever is signed in, which the menu has

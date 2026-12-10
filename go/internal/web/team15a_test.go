@@ -170,3 +170,42 @@ func TestTeamPasswordWriteRefusesNoName(t *testing.T) {
 		t.Errorf("a write for no name: %d", w.Code)
 	}
 }
+
+// The Change password link follows /password's own check: a session of
+// the old wiki password before the naming has no user's password, so the
+// setup page's shortcuts dialog offers no link that answers 404.
+func TestT18bNoPasswordLinkWithoutAUsersPassword(t *testing.T) {
+	_, _, h, cookie := gateWikiPassword(t)
+	req := httptest.NewRequest("GET", "/setup", nil)
+	req.Host = "localhost"
+	req.AddCookie(cookie)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `href="/password"`) {
+		t.Errorf("/setup signed in with the wiki's password: %d, links to /password %v", w.Code, strings.Contains(w.Body.String(), `href="/password"`))
+	}
+}
+
+// The filter field's tooltip names is:updated wherever there is news for
+// whoever looks (Updates: any name), and is:following where Follow is
+// offered (team): beside only a viewer too, who can be told but is no one
+// to assign to.
+func TestT18bFilterTooltipFollowsItsDoors(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	tip := func() string {
+		body := team15aGet(t, wk, "alice", "/tasks").Body.String()
+		i := strings.Index(body, `id="task-filter-search`)
+		if i < 0 {
+			t.Fatal("no filter field on /tasks")
+		}
+		return body[i : i+strings.Index(body[i:], ">")]
+	}
+	if s := tip(); !strings.Contains(s, "is:updated") || strings.Contains(s, "is:following") {
+		t.Errorf("alice alone: %s", s)
+	}
+	wk.Settings().Users["bob"] = &wiki.User{Name: "bob", Role: people.RoleViewer}
+	if s := tip(); !strings.Contains(s, "is:updated") || !strings.Contains(s, "is:following") {
+		t.Errorf("alice beside a viewer: %s", s)
+	}
+}
