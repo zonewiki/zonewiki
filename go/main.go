@@ -37,7 +37,7 @@ Commands:
                              enable, invite, reset, remove, list)
   group COMMAND              the wiki's groups: what one includes, its owners (includes, owners, list)
   space COMMAND              the wiki's spaces: their member lists and titles (list, add, members, title)
-  config COMMAND             the wiki's settings file .zone/config (check, set, unset, passwd, token)
+  config COMMAND             the wiki's settings file .zone/config (check, set, unset)
   export [--output FILE]     write the whole wiki to one file, with its history and its users, to
                              move it to another Zonewiki
   import FILE                make the wiki from such a file, in an empty ZONE_DATA
@@ -110,6 +110,10 @@ func main() {
 		}
 	}
 	flag.Parse()
+	if flag.NArg() > 0 {
+		fmt.Fprintln(os.Stderr, noCommand(flag.Arg(0)))
+		os.Exit(2)
+	}
 	s := wk.OpenFolder(*initWiki)
 	*addr = web.ListenAddr(*addr, wk.Cfg.AllowRemote)
 	format, kind := wk.StartFromSettings(s)
@@ -130,10 +134,20 @@ func main() {
 	web.Serve(srv, ln)
 }
 
+// noCommand: the refusal of word, an argument the flags left that names no
+// command (a typo, or upgrade, which was Zonewiki 0.8's): nothing starts.
+func noCommand(word string) string {
+	said := fmt.Sprintf("zonewiki: %q is no command (zonewiki --help lists them)", word)
+	if word == "upgrade" {
+		said += "; upgrade was Zonewiki 0.8's: a wiki from before spaces starts once with 0.8, then with this release"
+	}
+	return said
+}
+
 // commands: what zonewiki NAME runs (printUsage lists them), by NAME, given
 // the wiki and the arguments after NAME, returning the exit code. A first
-// argument that names none is no command: Zonewiki starts and takes it as
-// its flags. Only read, never changed.
+// argument that names none is taken as the start's flags, and refused where
+// it is no flag (noCommand). Only read, never changed.
 var commands = map[string]func(wk *wiki.Wiki, args []string) int{
 	"help": func(wk *wiki.Wiki, args []string) int {
 		flag.CommandLine.SetOutput(os.Stdout)

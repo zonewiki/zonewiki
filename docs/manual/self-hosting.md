@@ -425,7 +425,7 @@ The version is shown in the shortcuts list (press `?`).
 This release doesn't move such a wiki: it refuses to start it, and to name one (its first user) that holds such folders, saying to start it once with Zonewiki 0.8, which moves it, then this release.
 What 0.8 does: a wiki with users that kept private pages in `private/<user>/` and groups' pages in `groups/<group>/` is moved at its first start, in two commits, the folders moved as they are and then the links re-pointed, so each page keeps its history:
 `private/<user>/` becomes `spaces/~/<user>/`, and `groups/<group>/` becomes `spaces/<group>/`, a space whose member list names the group, with the group's owners as its owners.
-To see beforehand what 0.8 will do, run `zonewiki upgrade --dry-run` with 0.8's binary.
+To see beforehand what 0.8 will do, run `zonewiki upgrade --dry-run` with 0.8's binary (this release has no such command, and refuses it).
 A wiki not named yet that holds such folders is refused its first user (at the first-run page, by `zonewiki user add`, at a start), saying to start it once with Zonewiki 0.8 if it had users, or else to rename them.
 [The move into spaces/](../spec/deployment.md#the-move-into-spaces) has the rules.
 
