@@ -594,6 +594,7 @@ it doesn't start when something still listens there, or when the path is a file 
 Whoever connects has no address and is taken for the proxy: its `X-Forwarded-For` names the client, whatever `trusted-proxies` holds (Throttling in `docs/spec/security.md`).
 `hosts` and the rest of a proxy's setup stay as with a port.
 A wiki on a socket counts as reachable from other devices, as the proxy makes it: without a login it shows only its first-run page until one is set (First run in `docs/spec/security.md`).
+So a socket wiki with `no-login = yes` is open to the network on purpose: its menu's **Set a login** leads to the manual's section on setting one on the host, not to the form (A login on purpose in `docs/spec/security.md`).
 The healthcheck over it: `zonewiki health unix:PATH`.
 
 ### Started by systemd, asleep when idle

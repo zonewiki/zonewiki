@@ -34,18 +34,25 @@ func (sv *Server) needsSetup(s *wiki.Settings, r *http.Request) bool {
 	return !s.AuthOn() && !s.NoLogin && (sv.reachable(s) || r != nil && proxied(r))
 }
 
-// proxied: r names a reverse proxy (Forwarded, X-Real-IP, any X-Forwarded-*,
-// even empty, in any case): a proxy on this machine that hands on anyone's
+// proxied: r names a reverse proxy (proxyHeaders, any X-Forwarded-*, even
+// empty, in any case): a proxy on this machine that hands on anyone's
 // request as Host: localhost makes a wiki on localhost alone everyone's.
 // Present at all counts: the proxy's sign, not its value.
 func proxied(r *http.Request) bool {
 	for name := range r.Header {
 		name = strings.ToLower(name)
-		if name == "forwarded" || name == "x-real-ip" || strings.HasPrefix(name, "x-forwarded-") {
+		if proxyHeaders[name] || strings.HasPrefix(name, "x-forwarded-") {
 			return true
 		}
 	}
 	return false
+}
+
+// proxyHeaders: the headers, lower case, besides X-Forwarded-*, that a
+// proxy, a tunnel or a CDN adds: the standard ones (Forwarded, Via) and
+// nginx's, Cloudflare's and Akamai's client address.
+var proxyHeaders = map[string]bool{
+	"forwarded": true, "via": true, "x-real-ip": true, "cf-connecting-ip": true, "true-client-ip": true,
 }
 
 // reachable: other devices reach Zonewiki, as its settings and its start

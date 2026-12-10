@@ -250,7 +250,7 @@ The Host check is no login: a client on the LAN sends `Host: localhost`.
   The image's own command is `--addr 0.0.0.0:5080`, so a container started without compose (`docker run -p 5080:5080`) asks for a login too.
 - Zonewiki was handed a TCP socket that listens beyond loopback (`--addr fd:3` with systemd's `ListenStream=5080`): `fd:3` doesn't say where it listens, so the socket is asked (`HandedBeyondLoopback`, also `Config.Published`).
 - Zonewiki listens on a Unix socket (`unix:PATH`, or one handed over as `fd:N`): a socket is for a reverse proxy, which hands on anyone's request (also `Config.Published`).
-- the request came through a reverse proxy: it carries `Forwarded`, `X-Real-IP` or any `X-Forwarded-*` header, with any value, even empty (`proxied`).
+- the request came through a reverse proxy: it carries `Forwarded`, `Via`, `X-Real-IP`, `CF-Connecting-IP`, `True-Client-IP` or any `X-Forwarded-*` header, with any value, even empty (`proxied`).
   A proxy on this machine may send `Host: localhost` for whoever it serves (nginx without a `Host` line, a tunnel), so the Host check and the loopback address don't keep anyone out.
   This one is asked of each request, so a request from the machine itself without such a header still finds the wiki open; the start's log line can't know of it.
 

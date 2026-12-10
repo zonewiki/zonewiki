@@ -342,7 +342,7 @@ Then tell Zonewiki its name and address, and set the login:
 ```
 
 Leave `ZONE_ALLOW_REMOTE` off: the proxy reaches Zonewiki on localhost, and nobody can go around HTTPS to port 5080.
-A wiki without a login shows only its page to set one to anyone who comes through the proxy, until it is set.
+A wiki without a login shows only its page to set one to anyone who comes through a proxy that adds a forwarding header (such as `X-Forwarded-For`, which Caddy adds), until it is set; one that adds none isn't noticed, so set the login.
 A proxy on another machine needs `ZONE_ALLOW_REMOTE=1`, and its address in `trusted-proxies` so that wrong passwords are counted per visitor, not all as the proxy's.
 Any other proxy must pass on the original host name and say the request came over HTTPS (`X-Forwarded-Proto`).
 It must say so truthfully, from the request it got: `$scheme` in nginx, not a fixed `https`.

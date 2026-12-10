@@ -408,7 +408,7 @@ func TestLoginAccountKeys(t *testing.T) {
 // A wiki without a login on localhost alone, reached through a reverse proxy
 // that hands it Host: localhost (nginx's bare proxy_pass, a socket, a
 // tunnel): a request that names a proxy (Forwarded, X-Real-IP, any
-// X-Forwarded-*, also empty, in any case) waits for the first login, read
+// X-Forwarded-*, Via, CF-Connecting-IP, True-Client-IP, also empty, in any case) waits for the first login, read
 // or write; a plain one from this machine doesn't.
 func TestProxiedRequestWaitsForSetup(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "")
@@ -432,6 +432,9 @@ func TestProxiedRequestWaitsForSetup(t *testing.T) {
 		{"X-Real-Ip": {"203.0.113.9"}},
 		{"X-Forwarded-For": {""}},
 		{"x-real-ip": {"203.0.113.9"}}, // a name Go left as it came
+		{"Via": {"1.1 squid"}},
+		{"Cf-Connecting-Ip": {"203.0.113.9"}}, // a Cloudflare tunnel's
+		{"True-Client-Ip": {"203.0.113.9"}},
 	} {
 		if w := gatesDo(t, h, "GET", host, "/", header, nil); w.Code != http.StatusFound || w.Header().Get("Location") != "/setup" {
 			t.Errorf("read with %v: %d to %q, want sent to /setup", header, w.Code, w.Header().Get("Location"))

@@ -187,4 +187,23 @@ func TestSocketCountsAsPublished(t *testing.T) {
 	if !wk.Cfg.Published {
 		t.Error("a handed Unix socket doesn't count as published")
 	}
+
+	// A handed TCP socket on loopback (systemd's ListenStream=127.0.0.1:5080)
+	// is this machine's alone: not published.
+	web.OnSocket, web.HandedSocket = false, false
+	wk, _ = wikitest.ConfigWiki(t, "")
+	tcp, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tcp.Close()
+	tf, err := tcp.(*net.TCPListener).File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lo := web.New(wk).ListenOn("fd:" + strconv.Itoa(int(tf.Fd())))
+	defer lo.Close()
+	if wk.Cfg.Published {
+		t.Error("a handed TCP socket on loopback counts as published")
+	}
 }
