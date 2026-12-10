@@ -297,25 +297,14 @@ func (cn *Content) inNoshareFolder(slug string) bool {
 	return false
 }
 
-// SeesPast: how rq's user reads the past of the page slug, for the doors
+// SeesPast: rq's user may read the past of the page slug, for the doors
 // that read nothing else (its versions, a version, a diff; Deleted Pages):
-// shown, as a page they see now (HiddenPage), or only in its past (past),
-// where the history keeps it in a place of theirs but they don't see what
-// lies there now (CanSeeInHistory). No page's name gives past now: for a
-// page's name HistoryPlaceOf is PlaceOf's or narrower, and CanSeeInHistory
-// asks no more than CanSee (a task's file, whose past is read apart, is
-// never a page). A page seen only in its past is read as one that isn't
-// there: nothing of a file at its path is read for it, its tags neither
-// (in sharing mode only its folder hides it, as a deleted page's:
-// inNoshareFolder).
-func (cn *Content) SeesPast(rq *Req, slug string) (shown, past bool) {
-	if cn.CanSee(rq.User, slug) {
-		return !cn.HiddenPage(rq, slug), false
-	}
-	if !cn.CanSeeInHistory(rq.User, slug) || rq.Sharing && cn.inNoshareFolder(slug) {
-		return false, false
-	}
-	return true, true
+// they see the page now (CanSee) and this response shows it (HiddenPage).
+// Its past asks no more: for a page's name HistoryPlaceOf is PlaceOf's or
+// narrower, and CanSeeInHistory asks no more than CanSee (a task's file,
+// whose past is read apart, is never a page).
+func (cn *Content) SeesPast(rq *Req, slug string) bool {
+	return cn.CanSee(rq.User, slug) && !cn.HiddenPage(rq, slug)
 }
 
 // PageTaskRefs: the ids of the tasks a page refers to with [[task:…]],

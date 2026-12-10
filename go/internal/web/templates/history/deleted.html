@@ -8,7 +8,7 @@
 <header class="page-header"><h1>Deleted Pages</h1></header>
 <article class="page-content">
 {{- if .Pages}}<ul class='notes-list'>
-{{- range .Pages}}<li><span class="deleted-page-info"><a href="{{url "revision" .Slug}}/{{.Sha}}" class="deleted-page-title">{{.Title}}</a><span class="note-date">{{.Slug}} &middot; {{.Date}}</span></span>{{if .NoRestore}}<span class="note-date">{{.NoRestore}}</span>{{else if not .Past}}<form method="post" action="{{url "restore-deleted" .Slug}}/{{.Sha}}"><button type="submit" class="btn btn-sm">Restore</button></form>{{end}}</li>{{end -}}
+{{- range .Pages}}<li><span class="deleted-page-info"><a href="{{url "revision" .Slug}}/{{.Sha}}" class="deleted-page-title">{{.Title}}</a><span class="note-date">{{.Slug}} &middot; {{.Date}}</span></span>{{if .NoRestore}}<span class="note-date">{{.NoRestore}}</span>{{else}}<form method="post" action="{{url "restore-deleted" .Slug}}/{{.Sha}}"><button type="submit" class="btn btn-sm">Restore</button></form>{{end}}</li>{{end -}}
 </ul>
 {{- else}}<p>No deleted pages in history.</p>{{end -}}
 </article>

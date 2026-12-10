@@ -224,12 +224,10 @@ func (cn *Content) DeletedTitle(user access.Asker, parent, slug string) string {
 }
 
 // DeletedPageShown: a deleted page as Deleted Pages shows it to its user,
-// Past when only its past is the user's (SeesPast), which offers no
-// Restore; NoRestore why Restore would be refused where they read the
+// NoRestore why Restore would be refused where they read the
 // page's place but don't write there (NoRestoreWhy: an ended space).
 type DeletedPageShown struct {
 	DeletedPage
-	Past      bool
 	NoRestore string
 }
 
@@ -239,12 +237,11 @@ type DeletedPageShown struct {
 // that lists them asks this.
 func (cn *Content) DeletedPagesFor(rq *Req) []DeletedPageShown {
 	// Sharing mode: a deleted page's tags are gone with it; its folder still
-	// counts. One whose past alone is the user's (SeesPast; no page's name
-	// gives that now) is offered no Restore.
+	// counts.
 	var pages []DeletedPageShown
 	for _, p := range cn.ListDeletedPages() {
-		if shown, past := cn.SeesPast(rq, p.Slug); shown && cn.readsDeleted(rq.User, p) {
-			pages = append(pages, DeletedPageShown{DeletedPage: p, Past: past, NoRestore: cn.NoRestoreWhy(rq.User, p.Slug)})
+		if cn.SeesPast(rq, p.Slug) && cn.readsDeleted(rq.User, p) {
+			pages = append(pages, DeletedPageShown{DeletedPage: p, NoRestore: cn.NoRestoreWhy(rq.User, p.Slug)})
 		}
 	}
 	return pages

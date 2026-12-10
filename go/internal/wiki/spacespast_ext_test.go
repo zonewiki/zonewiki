@@ -57,15 +57,15 @@ func TestSharingModeJudgesThePastByItsOwnPath(t *testing.T) {
 	wk = wikitest.OldLayout(t)
 	alice := access.AsUser("alice")
 	wk.Settings().NoshareFolder = []string{"spaces/"}
-	shownOut, _ := wk.SeesPast(&wiki.Req{User: alice}, "private/alice/old")
-	if shown, _ := wk.SeesPast(&wiki.Req{User: alice, Sharing: true}, "private/alice/old"); shown != shownOut {
+	shownOut := wk.SeesPast(&wiki.Req{User: alice}, "private/alice/old")
+	if shown := wk.SeesPast(&wiki.Req{User: alice, Sharing: true}, "private/alice/old"); shown != shownOut {
 		t.Errorf("private/alice/old in sharing mode %v, out of it %v", shown, shownOut)
 	}
 	if strings.Contains(sharingChanges(wk), "private/alice/old") != strings.Contains(aliceChanges(wk), "private/alice/old") {
 		t.Error("noshare's spaces/ judges private/alice/old's past in Changes")
 	}
 	wk.Settings().NoshareFolder = []string{"private/"}
-	if shown, _ := wk.SeesPast(&wiki.Req{User: alice, Sharing: true}, "private/alice/old"); shown {
+	if shown := wk.SeesPast(&wiki.Req{User: alice, Sharing: true}, "private/alice/old"); shown {
 		t.Error("noshare's private/ leaves private/alice/old's past in sharing mode")
 	}
 }
