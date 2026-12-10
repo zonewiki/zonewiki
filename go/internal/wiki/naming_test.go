@@ -240,10 +240,20 @@ func TestNamingRefusesACutOffMove(t *testing.T) {
 		t.Errorf("a journal: %v", err)
 	}
 	_ = os.Remove(wk.spacesJournal())
-	if err := os.Symlink(wk.spacesJournal(), wk.spacesJournal()); err != nil {
+	// .zone/ a file for the moment: the journal's path can't be looked at
+	// (not "isn't there"), and the settings are taken already.
+	state := wk.StatePath()
+	if err := os.Rename(state, state+"-aside"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := namingStart(wk); err == nil {
-		t.Error("a journal that can't be looked at")
+	if err := os.WriteFile(state, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := namingStart(wk)
+	if err == nil || !strings.Contains(err.Error(), "can't be looked at") {
+		t.Errorf("a journal that can't be looked at: %v", err)
+	}
+	if err := os.Remove(state); err != nil || os.Rename(state+"-aside", state) != nil {
+		t.Fatal("the state folder isn't back")
 	}
 }
