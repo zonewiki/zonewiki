@@ -58,7 +58,7 @@ A group is renamed in the browser (Groups): its pages and lists follow.`
 const configUsage = `Usage: zonewiki config COMMAND
   check            check the settings and show those in effect
   set KEY VALUE    set one of the wiki's settings (hosts, locale, noshare …)
-  unset KEY        back to its default (mcp-token, mcp-read-token: that token ends)
+  unset KEY        back to its default
 A password and an MCP token are a user's: zonewiki user add NAME, user passwd NAME, user token NAME`
 
 // openConfig: the wiki (cfg) and its settings file (empty if there is none).
@@ -339,23 +339,18 @@ func (c *userCommand) sayPasswordSet(add, firstAdmin bool) {
 	}
 }
 
-// sayGivenWay: which of the wiki's own password and tokens no longer work
-// (replaced).
+// sayGivenWay: what the first user ended of the wiki's own (replaced): its
+// password, which worked until then, and its old token lines, which opened
+// nothing.
 func (c *userCommand) sayGivenWay(replaced []string) {
-	the := "The"
+	if slices.Contains(replaced, "mcp-token") || slices.Contains(replaced, "mcp-read-token") {
+		fmt.Fprintf(c.stdout, "Took out the wiki's old MCP token lines, which opened nothing: each user has their own "+
+			"(zonewiki user token %s).\n", c.name)
+	}
 	if slices.Contains(replaced, "password") {
-		fmt.Fprintf(c.stdout, "%s wiki's password no longer works: everyone signs in as a user.\n", the)
-	}
-	if slices.Contains(replaced, "mcp-token") {
-		fmt.Fprintf(c.stdout, "%s wiki's MCP token no longer works: each user has their own "+
-			"(zonewiki user token %s).\n", the, c.name)
-	}
-	if slices.Contains(replaced, "mcp-read-token") {
-		fmt.Fprintf(c.stdout, "%s wiki's read-only MCP token no longer works: each user has their own "+
-			"(zonewiki user token %s --read).\n", the, c.name)
-	}
-	if len(replaced) > 0 {
-		fmt.Fprintf(c.stdout, "Where Zonewiki runs, zonewiki health says whether it took the user (until it does, they still work).\n")
+		fmt.Fprintf(c.stdout, "The wiki's password no longer works: everyone signs in as a user.\n")
+		fmt.Fprintf(c.stdout, "Where Zonewiki runs, zonewiki health says whether it took the user "+
+			"(until it does, the wiki's password still works).\n")
 	}
 }
 

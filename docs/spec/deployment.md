@@ -176,7 +176,7 @@ With rootless podman, keep-id (`compose.podman.yaml`) runs Zonewiki as the host 
 ### .zone/config
 
 The wiki's own settings and its users
-(a password, MCP tokens (`mcp-token`, `mcp-read-token`), `hosts`, `base-url`, `git-remote`, `noshare`, `locale`, `date-format`, `timezone`, `query-log`, `semantic-min-score`, `trusted-proxies`, `upload-max`, `storage-max`, `external-content`, `notice`, `imprint`, `privacy`, `no-login` (ignored), `mcp-oauth`, `oauth-log`, `signup-domains`, `signup-role`, `signup-approval`, `require-email`),
+(a password, the old `mcp-token` and `mcp-read-token` (known, read into nothing), `hosts`, `base-url`, `git-remote`, `noshare`, `locale`, `date-format`, `timezone`, `query-log`, `semantic-min-score`, `trusted-proxies`, `upload-max`, `storage-max`, `external-content`, `notice`, `imprint`, `privacy`, `no-login` (ignored), `mcp-oauth`, `oauth-log`, `signup-domains`, `signup-role`, `signup-approval`, `require-email`),
 in the wiki,
 kept out of git (it holds the users: back it up with the data folder),
 reloaded when it changes,

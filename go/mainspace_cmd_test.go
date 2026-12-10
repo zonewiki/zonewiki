@@ -43,7 +43,7 @@ func TestTheFirstUserAddedWritesTheMainSpacesList(t *testing.T) {
 // (HadUsersBefore): with a folder holding a page in private/ it refuses in
 // the same words, before anything is written (no main space's file, the
 // token kept, no line of it ending); else it writes the user, speaks of no
-// restart, and the wiki's own MCP token ends with it.
+// restart, and the wiki's old MCP token line goes with it.
 func TestTheFirstUserAddedAsksWhatANamingAsks(t *testing.T) {
 	for _, folder := range []bool{true, false} {
 		wk := wiki.NewWiki()
@@ -72,7 +72,7 @@ func TestTheFirstUserAddedAsksWhatANamingAsks(t *testing.T) {
 			continue
 		}
 		if said := out.String(); code != 0 || !strings.Contains(string(b), "[user alice]") || strings.Contains(said, "restart") ||
-			!strings.Contains(said, "The wiki's MCP token no longer works") {
+			!strings.Contains(said, "Took out the wiki's old MCP token lines") {
 			t.Errorf("the file %q, said %q %q", b, said, errs.String())
 		}
 	}

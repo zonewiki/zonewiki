@@ -73,8 +73,8 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | Key | Does | Values | Default |
 |-----|------|--------|---------|
 | `password` | The login gate without users: a hash (an earlier Zonewiki's `config passwd`; naming the wiki ends it) | `pbkdf2-sha256:<iterations>:<salt>:<hash>` | no login |
-| `mcp-token` | An old key (Zonewiki 0.8, a wiki without users): read into nothing, as a token is always a user's; naming the wiki drops it | `sha256:` and 64 lowercase hex digits | none |
-| `mcp-read-token` | The same, of the token that only reads | the same, and not the `mcp-token`'s | none |
+| `mcp-token` | An old key (Zonewiki 0.8, a wiki without users): read into nothing, as a token is always a user's; naming the wiki drops it | any: not read | none |
+| `mcp-read-token` | The same, of the token that only reads | any: not read | none |
 | `hosts` | Names Zonewiki may be reached by besides localhost (The Host check in `docs/spec/security.md`) | host names, comma-separated | localhost only |
 | `base-url` | Zonewiki's address as the browser knows it, for links handed to AI clients (`docs/spec/mcp.md`) and links in mail | a URL (`https://wiki.example.org`) | the address the request came in on |
 | `git-remote` | A remote for the wiki's repository; `origin` is set to it (`setGitRemote`) | a git remote's URL | none |
@@ -324,7 +324,7 @@ With `run.sh` they are `./run.sh user …`, `./run.sh group …` and `./run.sh c
 | `group list` | The groups: what each includes, its owners, and who is in it |
 | `config check` | What's wrong, or each setting in effect and where it comes from |
 | `config set KEY VALUE` | Sets any other key of the wiki's table; a value is one line |
-| `config unset KEY` | Back to its default; `mcp-token`, `mcp-read-token`: that token ends (`/mcp` off when none is left); never the `password` of a wiki without users (name it: `user add`) |
+| `config unset KEY` | Back to its default (`mcp-token`, `mcp-read-token`: the old line goes); never the `password` of a wiki without users (name it: `user add`) |
 
 ```bash
 ./run.sh user add alice                # asks for her password twice; the first user is an admin
@@ -355,14 +355,14 @@ They refuse a change Zonewiki wouldn't start with ("not changed: …", the file 
 a user who is there already (add) or isn't (the others),
 a value that doesn't check (or isn't one line),
 `config set password`/`mcp-token`/`mcp-read-token` (a user's: `user passwd NAME`, `user token NAME`; without users the command says to name the wiki, `user add NAME`),
-`config unset password` on a wiki without users (unset, it would leave the next start's naming to whoever comes first; `user add NAME` ends it instead), read from the file as the command parsed it, a file it can't read refusing too; `config unset mcp-token` takes the token out (`/mcp` off).
+`config unset password` on a wiki without users (unset, it would leave the next start's naming to whoever comes first; `user add NAME` ends it instead), read from the file as the command parsed it, a file it can't read refusing too; `config unset mcp-token` takes the old line out.
 `user add` of a name with an open invite is refused too (Invite and reset links, below).
 `config set no-login` is refused, whatever the value: the key is ignored (a wiki without users waits for its first user, `user add NAME` or the first-run page), and every write of the file (the commands, the admin page, sign-up, invites, `/setup`, a password changed) drops an old `no-login` line.
 An import (`zonewiki import`) takes the archive's file as it is, an old `no-login` too: the start logs that it is ignored, and the next write drops it.
 
 #### Between a password and users
 
-The first `user add` replaces the wiki's `password`, `mcp-token` and `mcp-read-token` (with users each has their own) and says so.
+The first `user add` ends the wiki's `password` and takes out its old `mcp-token` and `mcp-read-token` lines, which opened nothing (with users each has their own), and says so.
 The last user never goes: every wiki with users keeps one, as it is named (format 2) and its spaces/ is theirs, so `user remove` refuses the last ("add another first"); the reload and the start refuse a file without users on a named wiki too (`loginTakenAway`, `StartKind`).
 
 #### Never back to no admin

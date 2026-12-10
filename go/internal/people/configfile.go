@@ -102,7 +102,7 @@ var UsersOnlyKeys = []string{"noshare", "locale", "date-format", "timezone"}
 // userKeys: the keys of a [user …] section.
 var userKeys = []string{"password", "mcp-token", "mcp-read-token", "role", "disabled", "email", "email-pending", "pending", "groups", "shared"}
 
-// WikisOwnKeys: the wiki's own login and tokens, which it has only without
+// WikisOwnKeys: the wiki's own login and old tokens (open nothing), only without
 // users: with them each user has their own, and the first user ends these.
 var WikisOwnKeys = []string{"password", "mcp-token", "mcp-read-token"}
 
@@ -188,8 +188,6 @@ func NonASCIIEmailLines(s *Settings) []string {
 // the current one.
 type Settings struct {
 	PasswordHash     string              // the login gate without users
-	MCPToken         string              // /mcp's token without users, as kept (TokenMatches); "": none
-	MCPReadToken     string              // the token that only reads, without users, as kept; "": none
 	Users            map[string]*User    // users.go; nil: no users
 	Includes         map[string][]string // the groups made of groups ([group product] includes = dev, design): what each includes, A–Z
 	partOf           map[string][]string // a group, and every group it is in by way of those (JoinGroups; groupIn)
@@ -335,11 +333,10 @@ type settingParser struct {
 // settingParsers: every key of ConfigKeys, in the order LoadSettings reads
 // them (another order than ConfigKeys', which is the one shown): with
 // several wrong keys in a file, the first here is the one a message names.
-// A key read after another may depend on it (mcp-read-token on mcp-token).
 var settingParsers = []settingParser{
 	{"password", parsePassword},
-	{"mcp-token", parseMCPToken},
-	{"mcp-read-token", parseMCPReadToken},
+	{"mcp-token", readNothing},      // the wiki's old token: known, opens nothing; naming drops it
+	{"mcp-read-token", readNothing}, // the same
 	{"base-url", func(s *Settings, v setting) error { s.BaseURL = strings.TrimRight(v.text, "/"); return nil }},
 	{"query-log", yesNo(func(s *Settings) *bool { return &s.QueryLog })},
 	{"no-login", func(s *Settings, v setting) error { s.NoLoginLine = v.set; return nil }}, // whatever its value: ignored
@@ -366,7 +363,7 @@ var settingParsers = []settingParser{
 	{"external-content", parseExternalContent},
 }
 
-// parsePassword: the wiki's password hash. Its message, like the tokens',
+// parsePassword: the wiki's password hash. Its message, like a user token's,
 // shows "…" for the value: a password or token pasted there by mistake
 // stays out of the log.
 func parsePassword(s *Settings, v setting) error {
@@ -380,27 +377,8 @@ func parsePassword(s *Settings, v setting) error {
 	return nil
 }
 
-func parseMCPToken(s *Settings, v setting) error {
-	if s.MCPToken = v.text; v.set && !isTokenHash(s.MCPToken) {
-		return fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Remove the line: a token is a user's "+
-			"(zonewiki user token NAME)", v.where)
-	}
-	return nil
-}
-
-// parseMCPReadToken: after mcp-token, which the token that only reads must
-// not be.
-func parseMCPReadToken(s *Settings, v setting) error {
-	if s.MCPReadToken = v.text; v.set && !isTokenHash(s.MCPReadToken) {
-		return fmt.Errorf("%s… isn't a token's hash (sha256:<64 hex digits>). Remove the line: a token is a user's "+
-			"(zonewiki user token NAME --read)", v.where)
-	}
-	if s.MCPReadToken != "" && s.MCPReadToken == s.MCPToken {
-		return fmt.Errorf("%s… is the mcp-token too: the token that only reads would read and change. "+
-			"Remove the line: a token is a user's (zonewiki user token NAME --read)", v.where)
-	}
-	return nil
-}
+// readNothing: the parser of a key that stays known but goes into nothing.
+func readNothing(*Settings, setting) error { return nil }
 
 // yesNo: the parser of a key that is yes or no (unset or empty: no), kept in
 // the field of s that field gives.
@@ -921,7 +899,6 @@ func SettingsChange(old, s *Settings) string {
 		changed bool
 	}{
 		{"password", old.PasswordHash != s.PasswordHash},
-		{"mcp-token", old.MCPToken != s.MCPToken}, {"mcp-read-token", old.MCPReadToken != s.MCPReadToken},
 		{"hosts", !maps.Equal(old.Hosts, s.Hosts)}, {"base-url", old.BaseURL != s.BaseURL},
 		{"git-remote", old.GitRemote != s.GitRemote},
 		{"noshare", !maps.Equal(old.NoshareTags, s.NoshareTags) || !slices.Equal(old.NoshareFolder, s.NoshareFolder)},

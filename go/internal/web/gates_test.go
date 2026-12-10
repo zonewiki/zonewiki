@@ -514,6 +514,30 @@ func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
 	}
 }
 
+// A leftover mcp-token or mcp-read-token line of a wiki not yet named is
+// a known setting nothing reads, whatever its value (even not a hash, or
+// both the same): the wiki loads its settings and starts, and the token
+// opens nothing, neither at /mcp nor as an asker.
+func TestALeftoverWikiTokenLoadsAndOpensNothing(t *testing.T) {
+	for _, text := range []string{"mcp-token = wiki-token-1\n",
+		"mcp-token = " + people.HashToken("wiki-token-1") + "\nmcp-read-token = " + people.HashToken("wiki-token-1") + "\n"} {
+		wk, _ := wikitest.ConfigWiki(t, text)
+		sv := web(wk)
+		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		req.Host = "localhost:5080"
+		req.Header = http.Header{"Authorization": {"Bearer wiki-token-1"}, "Content-Type": {"application/json"},
+			"Accept": {"application/json, text/event-stream"}}
+		if user, _, _, ok := sv.mcpAuthorized(req); ok {
+			t.Errorf("%q: mcpAuthorized: %+v", text, user)
+		}
+		w := httptest.NewRecorder()
+		sv.NewHandler().ServeHTTP(w, req)
+		if !gateHeld(w) {
+			t.Errorf("%q: /mcp: %d %.200s", text, w.Code, w.Body)
+		}
+	}
+}
+
 // Behind the gate too, a token never becomes an asker of no user: the
 // wiki's old token (a wiki not yet named) is no way in, neither at /mcp
 // nor for an upload or download (tokenRequest), which commits.

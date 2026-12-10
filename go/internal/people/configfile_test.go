@@ -45,11 +45,10 @@ func TestLoadSettingsFromFile(t *testing.T) {
 		t.Errorf("password: %v %+v", err, s)
 	}
 	for text, want := range map[string]string{
-		"password = " + hash + "\n[user a]\npassword = " + hash: "line 1: password is the wiki's, but there are users",
-		"mcp-token = " + tok + "\n[user a]\npassword = " + hash: "line 1: mcp-token is the wiki's, but there are users",
-		"mcp-token = tok": ".zone/config line 1: mcp-token = … isn't a token's hash",
-		"[user a]\npassword = " + hash + "\nmcp-token = tok": "line 3: a's mcp-token isn't a token's hash",
-		"mcp-token = sha256:" + strings.Repeat("A", 64):      "isn't a token's hash",
+		"password = " + hash + "\n[user a]\npassword = " + hash:                            "line 1: password is the wiki's, but there are users",
+		"mcp-token = " + tok + "\n[user a]\npassword = " + hash:                            "line 1: mcp-token is the wiki's, but there are users",
+		"[user a]\npassword = " + hash + "\nmcp-token = tok":                               "line 3: a's mcp-token isn't a token's hash",
+		"[user a]\npassword = " + hash + "\nmcp-token = sha256:" + strings.Repeat("A", 64): "line 3: a's mcp-token isn't a token's hash",
 		"password = pw":                 ".zone/config line 1: password = … isn't a password hash",
 		"locale = de_AT":                ".zone/config line 1: locale = de_AT isn't a locale",
 		"\ndate-format = us":            ".zone/config line 2: date-format = us isn't known",
@@ -63,16 +62,21 @@ func TestLoadSettingsFromFile(t *testing.T) {
 		"[user a]\nmcp-token = " + tok:  "line 1: [user a] has no password",
 		"[user a]\npassword = x":        "line 2: a's password isn't a password hash",
 		"[user a]\npassword = " + hash + "\nmcp-token = " + tok + "\n[user b]\npassword = " + hash + "\nmcp-token = " + tok: "line 6: b's mcp-token is a's too",
-		// The token that only reads: a hash, the wiki's only without users, and no other token's value.
-		"mcp-read-token = " + tok + "\n[user a]\npassword = " + hash: "line 1: mcp-read-token is the wiki's, but there are users",
-		"mcp-read-token = tok":                                                                                                   "line 1: mcp-read-token = … isn't a token's hash",
-		"mcp-token = " + tok + "\nmcp-read-token = " + tok:                                                                       "line 2: mcp-read-token = … is the mcp-token too",
+		// The token that only reads: a hash, never beside users at the top, and no other token's value.
+		"mcp-read-token = " + tok + "\n[user a]\npassword = " + hash:                                                             "line 1: mcp-read-token is the wiki's, but there are users",
 		"[user a]\npassword = " + hash + "\nmcp-read-token = tok":                                                                "line 3: a's mcp-read-token isn't a token's hash",
 		"[user a]\npassword = " + hash + "\nmcp-token = " + tok + "\nmcp-read-token = " + tok:                                    "line 4: a's mcp-read-token is a token of a's too",
 		"[user a]\npassword = " + hash + "\nmcp-read-token = " + tok + "\n[user b]\npassword = " + hash + "\nmcp-token = " + tok: "line 6: b's mcp-token is a's too",
 	} {
 		if _, err := load(text); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", text, err, want)
+		}
+	}
+	// The wiki's old token lines, without users: known settings nothing
+	// reads, whatever their value; naming takes them out.
+	for _, text := range []string{"mcp-token = tok", "mcp-read-token = tok", "mcp-token = " + tok + "\nmcp-read-token = " + tok} {
+		if s, err := load(text); err != nil || s.Users != nil || s.AuthOn() {
+			t.Errorf("%q: %v %+v", text, err, s)
 		}
 	}
 	if _, err := load("password = pw"); err == nil || strings.Contains(err.Error(), "= pw") {

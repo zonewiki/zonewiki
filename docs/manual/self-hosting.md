@@ -250,7 +250,7 @@ Every `.zone/config` key is in [The wiki's keys](../spec/users.md#the-wikis-keys
 A new wiki shows nothing until it has its first user, on your own laptop too: Zonewiki can't tell who reaches it.
 Opened in a browser, it asks for a user name and a password (at least 8 characters, twice), then **Set the login**: you become the wiki's first user and its admin, and can invite others.
 
-- An assistant connected with the wiki's token is then connected again, as you.
+- An old MCP token line of the wiki's (Zonewiki 0.8) opens nothing, and your login takes it out: connect an assistant as you ([AI assistants](assistants.md)).
 - A wiki that has one password (from Zonewiki 0.8) asks you to sign in with it first; your login replaces it.
 - Your login works at once: no restart is needed.
 - If the wiki has folders in `private/` or `groups/` from an earlier Zonewiki, the page refuses and says why: if the wiki had users, start it once with Zonewiki 0.8, which moves them (A wiki from before spaces, below); if not, rename those folders. `./run.sh user add` refuses the same wiki in the same words, and writes nothing.

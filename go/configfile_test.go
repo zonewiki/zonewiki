@@ -124,11 +124,11 @@ func TestUserCommands(t *testing.T) {
 	if code, _, errs := run("", "remove", "alice"); code == 0 || !strings.Contains(errs, "last user") || read().User("alice") == nil {
 		t.Errorf("remove alice: %d %q", code, errs)
 	}
-	// The first user replaces the wiki's password and token.
+	// The first user ends the wiki's password and takes out its old token line.
 	_ = settingsfile.Write(path, "password = "+people.HashPassword("wiki-password")+"\nmcp-token = "+people.HashToken("t")+"\n")
 	if code, out, _ := run("password\npassword\n", "add", "carol"); code != 0 || read().Top["password"].Line != 0 ||
 		read().Top["mcp-token"].Line != 0 || read().User("carol") == nil ||
-		!strings.Contains(out, "password no longer works") || !strings.Contains(out, "MCP token no longer works") {
+		!strings.Contains(out, "password no longer works") || !strings.Contains(out, "old MCP token lines, which opened nothing") {
 		t.Errorf("first user over the wiki's password: %d %q", code, out)
 	}
 	for _, args := range [][]string{{"remove", "x", "--password"}, {"remove", "x", "-open"}, {"add", "x", "--open"}} {
@@ -630,7 +630,7 @@ func TestConfigCommands(t *testing.T) {
 		!strings.Contains(out, "noshare            #noshare  [default]") || strings.Contains(out, "sha256") {
 		t.Errorf("check:\n%s", out)
 	}
-	// Without users: the wiki's tokens, as an older wiki has them.
+	// Without users: the wiki's old token lines, known settings nothing reads.
 	var f *settingsfile.File
 	wiki2 := t.TempDir()
 	env = map[string]string{"ZONE_DATA": wiki2}

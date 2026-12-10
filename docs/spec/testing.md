@@ -43,7 +43,7 @@ the browser tests' server restarts the moment a test sets one (a `__setattr__` o
 By default the wiki has one user, `tester` (`settings.TEST_USER`), an admin, whom the client signs in once, at its first request (`GoClient.open`: a sign-in without a session fails the test); a test that signs out stays out.
 A test that sets its own `settings.USERS` has no `tester`, signs in itself, and after its first request finds `tester`'s session refused.
 A test of a wiki without users asks for the `no_users` fixture (`tests/conftest.py`) before `client` or `git_wiki_dir`, which start the wiki (its first argument, or `pytest.mark.usefixtures`): a wiki started once with users is in format 2 and doesn't start without them; such a wiki waits for its first user (`/setup`).
-`settings.MCP_TOKEN` is `tester`'s token (`mcp-token` in `[user tester]`); the settings file's own `mcp-token` line only where a test sets users without `tester`.
+`settings.MCP_TOKEN` is `tester`'s token (`mcp-token` in `[user tester]`), and nobody's where a test sets users without `tester`.
 Zonewiki looks at the settings file at most once a second, so a test that rewrites it while the server runs waits that out (`write` in `tests/test_config.py`) rather than polling logins, which the throttle would count.
 
 Zonewiki's docs folder (`settings.DOCS`, which `TestZoneHelp` points elsewhere) reaches the server as `--docs`;
