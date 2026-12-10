@@ -349,13 +349,18 @@ class GoClient:
 
     def open(self, path="/", method="GET", follow_redirects=False, **kwargs) -> TestResponse:
         # TEST_USER signed in once, before the first request builds its
-        # Cookie header; a test that signs out stays out.
+        # Cookie header; a test that signs out stays out. Signed in means a
+        # session came (a redirect alone is /login's answer without a login).
         if not self.signed_in and settings.TEST_USER in settings.USERS:
             self.signed_in = True
             password = settings.USERS[settings.TEST_USER][0]
             resp = self.post("/login", data={"username": settings.TEST_USER, "password": password},
                              headers={"Host": "localhost:5000"})
-            assert resp.status_code == 302, f"{settings.TEST_USER}'s sign-in: {resp.status_code}"
+            session = any(SimpleCookie(raw).get("session", _Cookie("", "")).value
+                          for raw in resp.headers.getlist("Set-Cookie"))
+            assert resp.status_code == 302 and session, (
+                f"{settings.TEST_USER}'s sign-in: {resp.status_code}, "
+                f"Set-Cookie {resp.headers.getlist('Set-Cookie')}, Location {resp.headers.get('Location')}")
         builder = EnvironBuilder(path=path, method=method, **kwargs)
         try:
             environ = builder.get_environ()

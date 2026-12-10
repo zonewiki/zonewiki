@@ -32,7 +32,7 @@ The browser tests' `wiki` fixture starts one on a port fixed for the session.
 That port is below the range the kernel hands out for port 0, in a block of the worker's own (`session_port` in `goserver.py`: `gw3` has 20300–20399):
 between two tests it is free, and a port taken by another server, another worker or Chromium would fail every test the worker has left.
 
-The settings a test changes in `tests/settings.py` (`monkeypatch.setattr(settings, "PASSWORD", …)`: `HOSTS`, `LOCALE`, `NOSHARE_TAGS`, `GIT_ENABLED` (a `PATH` without git) …) reach the server in its settings file,
+The settings a test changes in `tests/settings.py` (`monkeypatch.setattr(settings, "LOCALE", …)`: `HOSTS`, `LOCALE`, `NOSHARE_TAGS`, `GIT_ENABLED` (a `PATH` without git) …) reach the server in its settings file,
 `.zone/config` (`config_text` in `goserver.py`: the settings that differ from Zonewiki's defaults, passwords and tokens as their hashes, then `settings.CONFIG_FILE`, more of the file's text, then the users as `[user …]` sections;
 written before the server starts, and removed once the settings give none),
 the deployment's (`ZONE_ALLOW_REMOTE`, `settings.ENV`) as its environment): when they change,
@@ -40,7 +40,11 @@ it restarts on the same wiki (and port) before the next request;
 the browser tests' server restarts the moment a test sets one (a `__setattr__` on the module), since requests made with `page.request` don't pass `_new_page`'s route.
 `settings.USERS` maps a name to its password and token, `settings.USER_SETTINGS` a name to more of its section (`role`, `disabled`);
 `goserver.py` writes their hashes into the settings file (`password_hash`: a fixed salt and few iterations, so the server's settings stay the same between requests and logins are quick).
-The tests' server has `no-login = yes` (`settings.NO_LOGIN`), so the first-run page doesn't stand in the way.
+By default the wiki has one user, `tester` (`settings.TEST_USER`), an admin, whom the client signs in once, at its first request (`GoClient.open`: a sign-in without a session fails the test); a test that signs out stays out.
+A test that sets its own `settings.USERS` has no `tester`, signs in itself, and after its first request finds `tester`'s session refused.
+A test of a wiki without users asks for the `no_users` fixture (`tests/conftest.py`) before `client` or `git_wiki_dir`, which start the wiki (its first argument, or `pytest.mark.usefixtures`): a wiki started once with users is in format 2 and doesn't start without them; `settings.NO_LOGIN` (off by default) adds `no-login = yes` to such a wiki.
+`settings.MCP_TOKEN` is `tester`'s token (`mcp-token` in `[user tester]`); the settings file's own `mcp-token` line only where a test sets users without `tester`.
+The browser tests stay on a wiki without users and with `no-login = yes` (`without_users_yet` in `tests/e2e/conftest.py`) until they sign in too.
 Zonewiki looks at the settings file at most once a second, so a test that rewrites it while the server runs waits that out (`write` in `tests/test_config.py`) rather than polling logins, which the throttle would count.
 
 Zonewiki's docs folder (`settings.DOCS`, which `TestZoneHelp` points elsewhere) reaches the server as `--docs`;

@@ -71,3 +71,19 @@ def test_without_tester_the_mcp_token_is_the_wikis(monkeypatch):
     text = config_text()
     assert f"mcp-token = {token_hash('test-token')}\n" in text.partition("\n[user ")[0]
     assert "mcp-token" not in section(text, "alice")
+
+
+def test_a_sign_in_without_a_session_fails_loudly(client, monkeypatch):
+    """A sign-in answered with a redirect but no session (as /login answers
+    where no login is on) fails the test, never runs it signed out."""
+    from tests.goserver import GoClient
+    monkeypatch.setattr(GoClient, "post", lambda self, path, **kw: self.get("/", headers=HOST))
+    with pytest.raises(AssertionError, match="sign-in"):
+        client.get("/page/index", headers=HOST)
+
+
+def test_users_of_its_own_after_the_first_request_leave_tester_signed_out(client, monkeypatch):
+    assert client.get("/admin/users", headers=HOST).status_code == 200
+    monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", "")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {})
+    assert client.get("/page/index", headers=HOST).status_code == 302   # tester's session refused
