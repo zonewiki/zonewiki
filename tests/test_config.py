@@ -186,7 +186,8 @@ def test_the_file_is_kept_out_of_git_and_never_shown(client, git_wiki_dir, monke
 def test_a_clone_without_its_users_doesnt_start_open(client, git_wiki_dir, monkeypatch):
     """A wiki whose history has users' commits but no settings file (a clone
     of its git remote) won't start without a login, nor with a file of
-    comments only; no-login = yes says no login on purpose."""
+    comments only, nor with no-login = yes: its files are in format 2,
+    which only a named wiki is in."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     login(client, "alice", "alice-pw")
     client.post("/api/notes", data={"title": "Alices"}, headers=HOST)   # a commit by alice
@@ -195,13 +196,14 @@ def test_a_clone_without_its_users_doesnt_start_open(client, git_wiki_dir, monke
     with pytest.raises(RuntimeError, match="didn't start"):
         client.get("/page/index", headers=HOST)
     log = client.live.log.read_text()
-    assert "this wiki had users (alice made changes" in log and "zonewiki config set no-login yes" in log
+    assert "its settings name no user" in log and "zonewiki user add NAME" in log
     assert "create an empty" not in log
     monkeypatch.setattr(settings, "CONFIG_FILE", "# no login, on purpose\n")
     with pytest.raises(RuntimeError, match="didn't start"):
         client.get("/page/index", headers=HOST)
     monkeypatch.setattr(settings, "NO_LOGIN", True)   # no-login = yes
-    assert client.get("/page/index", headers=HOST).status_code == 200
+    with pytest.raises(RuntimeError, match="didn't start"):
+        client.get("/page/index", headers=HOST)
 
 
 def test_an_emptied_settings_file_doesnt_open_its_users_pages(client, git_wiki_dir, monkeypatch):
@@ -225,7 +227,7 @@ def test_an_emptied_settings_file_doesnt_open_its_users_pages(client, git_wiki_d
         client.get("/search", query_string={"q": "zanzibaralice"}, headers=HOST)
     assert (git_wiki_dir / ".zone" / "config").read_text() == ""
     log = client.live.log.read_text()
-    assert "this wiki had users" in log and "zonewiki config set no-login yes" in log
+    assert "its settings name no user" in log and "restore .zone/config" in log
 
 
 def test_no_login_beside_users_is_said_at_start_and_goes_at_a_write(client, git_wiki_dir, monkeypatch):

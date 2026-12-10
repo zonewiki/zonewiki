@@ -12,7 +12,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, move_yes
+from tests.conftest import HOST, fresh_wiki, move_yes
 from tests.test_git import commit_messages, save
 from tests.test_task_notify import alice, login, smtp  # noqa: F401  (fixtures)
 
@@ -271,7 +271,7 @@ def test_nothing_of_a_page_you_may_not_see(alice, wiki_dir):
     assert not err and layout.own("bob") not in text
 
 
-def test_a_viewer_watches_and_a_wiki_without_users_has_no_watching(alice, wiki_dir, client, monkeypatch):
+def test_a_viewer_watches_and_a_wiki_without_users_has_no_watching(alice, wiki_dir, client, monkeypatch, tmp_path_factory):
     save(alice, "handbook", "# Handbook\n")
     login(alice, "carol")                                        # a viewer: it changes nothing of the wiki
     assert watch(alice, page="handbook").status_code == 303
@@ -281,10 +281,14 @@ def test_a_viewer_watches_and_a_wiki_without_users_has_no_watching(alice, wiki_d
     assert alice.post("/watch/read", headers=HOST).status_code == 303
     assert count(alice) == 0
     # Without users there is nobody else: no Watch, no route, no filter.
+    # A wiki without users is one never named (a wiki that lost its users
+    # doesn't start): a new one, its handbook changed once.
+    fresh_wiki(monkeypatch, tmp_path_factory.mktemp("unnamed"), {"handbook": "# Handbook\n"})
     monkeypatch.setattr(settings, "USERS", {})
     monkeypatch.setattr(settings, "USER_SETTINGS", {})
     monkeypatch.setattr(settings, "PASSWORD", "pw")
     assert client.post("/login", data={"password": "pw"}, headers=HOST).status_code == 302
+    save(client, "handbook", "# Handbook\n\nNew rule.\n")
     page = client.get("/page/handbook", headers=HOST).get_data(as_text=True)
     assert 'action="/watch"' not in page and "menu-watched" not in page
     assert watch(client, page="handbook").status_code == 404

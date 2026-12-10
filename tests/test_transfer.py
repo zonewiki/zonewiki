@@ -294,14 +294,18 @@ class TestImport:
         r = zonewiki("import", export(source, out), data=dest)
         assert r.returncode == 0, r.stderr
         assert "in format" not in r.stdout.decode() and not (dest / ".zone-format").exists()
-        # The folder holds files and no .zone-format: Zonewiki starts on it
-        # all the same, since an import made it, and notes the format.
+        # The folder holds files and no .zone-format: Zonewiki takes it for a
+        # wiki all the same, since an import made it, asking no --init. Its
+        # users' commits from before the format file are a wiki only
+        # Zonewiki 0.8 takes on: the start sends it there, writing nothing.
         monkeypatch.setattr(settings, "ZONE_DATA", dest)
         env = {k: v for k, v in goserver._settings().items() if k != "ZONE_INIT"}
-        GoServer(env, tmp_path_factory.mktemp("go") / "old.log", flags=goserver._flags(),
-                 config=(dest / ".zone" / "config").read_text()).stop()
-        assert (dest / ".zone-format").exists()
-        assert "Note the format" in git(dest, "log", "-1", "--format=%s")
+        log = tmp_path_factory.mktemp("go") / "old.log"
+        with pytest.raises(RuntimeError, match="didn't start"):
+            GoServer(env, log, flags=goserver._flags(), config=(dest / ".zone" / "config").read_text()).stop()
+        said = log.read_text()
+        assert "start it once with Zonewiki 0.8" in said and "--init" not in said and "0.7" not in said, said
+        assert not (dest / ".zone-format").exists()
 
     def test_a_settings_file_zonewiki_would_not_start_with_is_refused(self, source, out):
         def broken(wiki):

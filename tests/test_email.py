@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests import settings
-from tests.conftest import HOST, make_list
+from tests.conftest import HOST, fresh_wiki, make_list
 from tests.test_signup import FakeSMTP
 from tests.test_transfer import zonewiki
 
@@ -206,13 +206,14 @@ class TestYourAddress:
         assert "You have no mail address here" in body and "Remove my address" not in body
         assert '<a href="/notifications">Notifications</a>' in bob.get("/password", headers=HOST).data.decode()
 
-    def test_no_page_without_mail_or_without_users(self, client, wiki, monkeypatch):
+    def test_no_page_without_mail_or_without_users(self, client, wiki, monkeypatch, tmp_path_factory):
         monkeypatch.setattr(settings, "ENV", {})
         login(client, "bob")
         assert client.get("/notifications", headers=HOST).status_code == 404
         assert set_address(client, "bob@example.org").status_code == 404
         assert '<a href="/notifications">Notifications</a>' not in client.get("/password", headers=HOST).data.decode()
         monkeypatch.setattr(settings, "ENV", {"ZONE_MAIL_SPOOL": "1"})
+        fresh_wiki(monkeypatch, tmp_path_factory.mktemp("unnamed"))   # a wiki without users: one never named
         monkeypatch.setattr(settings, "USERS", {})
         monkeypatch.setattr(settings, "USER_SETTINGS", {})
         client.cookies.clear()

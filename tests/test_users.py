@@ -13,7 +13,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, content_hash, make_list, move_yes, share_choice
+from tests.conftest import HOST, content_hash, fresh_wiki, make_list, move_yes, share_choice
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
 
@@ -41,9 +41,10 @@ def authors(wiki):
 
 class TestLogin:
 
-    def test_login_form_asks_for_the_user_only_with_users(self, client, users, monkeypatch):
+    def test_login_form_asks_for_the_user_only_with_users(self, client, users, monkeypatch, tmp_path_factory):
         body = client.get("/login", headers=HOST).data.decode()
         assert 'name="username"' in body and 'autocomplete="username"' in body
+        fresh_wiki(monkeypatch, tmp_path_factory.mktemp("unnamed"))   # a wiki without users: one never named
         monkeypatch.setattr(settings, "USERS", {})
         monkeypatch.setattr(settings, "PASSWORD", "pw")
         assert 'name="username"' not in client.get("/login", headers=HOST).data.decode()
@@ -341,15 +342,19 @@ class TestMakeShared:
         assert share_choice(body, "notes/deep")
         assert '<h1>Deep <span class="lock"' in body
 
-    def test_not_offered_for_homes_quicknotes_or_without_users(self, alice, client, wiki_dir, monkeypatch):
+    def test_not_offered_for_homes_quicknotes_or_without_users(self, alice, client, wiki_dir, monkeypatch, tmp_path_factory):
         alice.get("/private", headers=HOST)
         note = alice.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
         for slug in ("index", layout.own("alice", "index"), note):
             body = self.view(alice, slug)
             assert "Make shared" not in body, slug
+        # A wiki without users is one never named (one that lost its users
+        # doesn't start): a new one, with a page where alice's home was.
+        own = layout.own("alice", "index")
+        fresh_wiki(monkeypatch, tmp_path_factory.mktemp("unnamed"), {own: "# Home\n"})
         monkeypatch.setattr(settings, "USERS", {})
-        monkeypatch.setattr(settings, "CONFIG_FILE", "# no login, on purpose\n")   # else: MissingUsers
-        assert "Make shared" not in self.view(client, layout.own("alice", "index"))
+        monkeypatch.setattr(settings, "CONFIG_FILE", "# no login, on purpose\n")
+        assert "Make shared" not in self.view(client, own)
 
     def test_a_shared_page_is_renamed_into_the_folder_only_once_asked(self, alice, git_wiki_dir):
         """Others have seen it, and link to it: the rename asks first, naming

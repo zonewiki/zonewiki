@@ -28,11 +28,22 @@ def pytest_configure(config):
 @pytest.fixture()
 def wiki_dir(tmp_path, monkeypatch):
     """A fresh wiki (just index.md) that the server points at."""
-    monkeypatch.setattr(settings, "ZONE_DATA", tmp_path)
-    (tmp_path / "_assets").mkdir()
-    (tmp_path / "_tasks").mkdir()   # tests write tasks files directly
-    (tmp_path / "index.md").write_text("# Home\n\nWelcome.\n", encoding="utf-8")
-    return tmp_path
+    return fresh_wiki(monkeypatch, tmp_path)
+
+
+def fresh_wiki(monkeypatch, path: Path, pages: dict[str, str] | None = None) -> Path:
+    """A new wiki at path (index.md and pages, by slug), that the server
+    points at from the next request on: for a test that goes on without
+    users, as a wiki reaches that now (one never named), since a wiki that
+    had users and lost them doesn't start."""
+    monkeypatch.setattr(settings, "ZONE_DATA", path)
+    path.mkdir(parents=True, exist_ok=True)
+    (path / "_assets").mkdir()
+    (path / "_tasks").mkdir()   # tests write tasks files directly
+    (path / "index.md").write_text("# Home\n\nWelcome.\n", encoding="utf-8")
+    for slug, text in (pages or {}).items():
+        write_page(path, slug, text)
+    return path
 
 
 @pytest.fixture()

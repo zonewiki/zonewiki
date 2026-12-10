@@ -1,17 +1,15 @@
 """The move into spaces/ (The move into spaces/ in docs/spec/deployment.md): a wiki with users that an
 earlier Zonewiki kept, alice's pages in private/alice/ and the groups'
-in groups/<group>/, with no space's file, is moved at the first start into
-spaces/~/alice/ and spaces/<group>/, each group's folder a space whose
-member list names the group and its owners, and the main space's list
-written. Its pages and uploads are served at the new addresses to who
-sees them and to no one else, the old addresses lead nowhere, and a
-connection limited by group reaches what it reached."""
+in groups/<group>/, with no space's file, is moved by Zonewiki 0.8 only:
+this one's start refuses it and sends it there, and so a move 0.8 began
+and a kill cut off. What is left of the move here is its dry run
+(zonewiki upgrade --dry-run) and the first users that come while
+Zonewiki runs."""
 
 import datetime
 import hashlib
 import json
 import os
-import re
 import subprocess
 import time
 
@@ -26,12 +24,6 @@ USERS = {name: (f"{name}-pw", "") for name in ("alice", "bob", "carol")}
 # dev: alice is in it, no owner; ops: nobody is in it, owned by bob; qa:
 # owned by alice, with no folder; groups/old/: a folder of no group.
 GROUPS = "[group ops]\nowners = bob\n\n[group qa]\nowners = alice\n"
-
-
-# The upgrade's two commits by Zonewiki, newest first: the links re-pointed
-# after the folders moved as they are (git log's "%an|%s").
-COMMITS = "Zonewiki|Re-point links, list names and pins to the folders in spaces/\n" \
-          "Zonewiki|Move the users' and the groups' folders into spaces/"
 
 
 def git(wiki, *args):
@@ -95,94 +87,6 @@ def sign_in(client, name):
     return client
 
 
-def connection(client, token, slug):
-    resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {token}"}, json={
-        "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "read_page", "arguments": {"slug": slug}}})
-    assert resp.status_code == 200, resp.data
-    return "".join(c.get("text", "") for c in resp.get_json()["result"]["content"])
-
-
-NEW = {"alice": ["/page/spaces/~/alice/plan", "/spaces/~alice/_assets/photo.png", "/spaces/%7Ealice/_assets/photo.png",
-                 "/page/spaces/dev/roadmap", "/spaces/dev/_assets/chart.png"]}
-OLD = ["/page/private/alice/plan", "/private/alice/_assets/photo.png", "/page/groups/dev/roadmap", "/groups/dev/_assets/chart.png"]
-
-
-def test_the_first_start_moves_them_into_spaces(wiki, client):
-    sign_in(client, "alice")
-    assert client.get("/page/index", headers=HOST).status_code == 200   # the start has happened
-    assert (wiki / ".zone-format").read_text() == "2\n"
-    assert not (wiki / "private").exists() and not (wiki / "groups").exists()
-    assert git(wiki, "log", "-2", "--format=%an|%s") == COMMITS
-    assert git(wiki, "status", "--porcelain") == ""
-    assert "/spaces/~alice/_assets/photo.png" in (wiki / "spaces/~/alice/plan.md").read_text()
-    assert "[[spaces/dev/roadmap" in (wiki / "index.md").read_text()
-
-
-def test_each_groups_folder_is_a_space_of_its_people(wiki, client):
-    sign_in(client, "alice")
-    spaces = wiki / ".zone" / "spaces"
-    assert {p.name: p.read_text() for p in spaces.iterdir() if not p.name.startswith(".")} == {
-        "main": "members = everyone:writes, admins:owns\n", "dev": "members = @dev:writes\n",
-        "ops": "members = @ops:writes, bob:owns\n"}   # none for qa (no folder), nor old (no group)
-    for name in ("main", "dev", "ops"):
-        assert (spaces / name).stat().st_mode & 0o777 == 0o600
-    sees = {"alice": {"/page/spaces/dev/roadmap": 200, "/page/spaces/ops/notes": 404, "/page/spaces/old/archive": 404},
-            "bob": {"/page/spaces/dev/roadmap": 404, "/page/spaces/ops/notes": 200, "/page/spaces/old/archive": 404},
-            "carol": {"/page/spaces/dev/roadmap": 404, "/page/spaces/ops/notes": 404, "/page/spaces/old/archive": 404}}
-    for who, pages in sees.items():
-        sign_in(client, who)
-        assert client.get("/page/index", headers=HOST).status_code == 200, who   # the main space as before
-        for url, code in pages.items():
-            assert client.get(url, headers=HOST).status_code == code, (who, url)
-
-
-def test_a_groups_owners_manage_its_space(wiki, client):
-    sign_in(client, "bob")
-    assert client.post("/spaces/ops/title", data={"title": "Operations"}, headers=HOST).status_code == 303
-    assert "title = Operations" in (wiki / ".zone" / "spaces" / "ops").read_text()
-    sign_in(client, "alice")   # in dev, which has no owner: not hers to manage
-    assert client.post("/spaces/dev/title", data={"title": "Developers"}, headers=HOST).status_code == 403
-    assert client.post("/spaces/ops/title", data={"title": "Mine"}, headers=HOST).status_code == 404
-
-
-def test_a_connection_limited_by_group_reaches_what_it_reached(wiki, client):
-    sign_in(client, "alice")   # the start has happened
-    assert "Roadmap" in connection(client, "dev-token", "spaces/dev/roadmap")
-    assert "# Home" in connection(client, "dev-token", "index")
-    assert "No page" in connection(client, "dev-token", "spaces/ops/notes")
-    assert "No page" in connection(client, "qa-token", "spaces/dev/roadmap")
-    assert "# Home" in connection(client, "qa-token", "index")
-    assert "Rotate the keys" in connection(client, "ops-token", "spaces/ops/notes")
-    assert "No page" in connection(client, "ops-token", "spaces/dev/roadmap")
-    # qa had no folder and got no space; while a connection is given it, no
-    # space of that name can be made, which it would reach.
-    assert not (wiki / ".zone" / "spaces" / "qa").exists()
-    resp = client.post("/spaces", data={"name": "qa", "title": "", "members": ""}, headers=HOST)
-    assert resp.status_code == 409 and "is taken" in resp.get_data(as_text=True)
-    assert not (wiki / ".zone" / "spaces" / "qa").exists()
-    assert client.post("/spaces", data={"name": "qa2", "title": "", "members": ""}, headers=HOST).status_code == 303
-    assert "No page" in connection(client, "qa-token", "spaces/qa/index")
-
-
-def test_their_new_addresses_are_theirs_alone(wiki, client):
-    sign_in(client, "alice")
-    for url in NEW["alice"]:
-        assert client.get(url, headers=HOST).status_code == 200, url
-    page = client.get("/page/spaces/~/alice/plan", headers=HOST).get_data(as_text=True)
-    assert "/spaces/~alice/_assets/photo.png" in page
-    assert client.get("/spaces/~alice/_assets/photo.png", headers=HOST).get_data() == b"alice's photo"
-    sign_in(client, "bob")
-    for url in NEW["alice"]:
-        assert client.get(url, headers=HOST).status_code == 404, url
-
-
-@pytest.mark.parametrize("who", ["alice", "bob"])
-def test_the_old_addresses_lead_nowhere(wiki, client, who):
-    sign_in(client, who)
-    for url in OLD:
-        assert client.get(url, headers=HOST).status_code == 404, url
-
-
 def run(wiki, *args):
     """The binary on the wiki, with the settings file the tests' server
     gets: a command (upgrade --dry-run), or a start that stops (its exit and
@@ -200,6 +104,29 @@ def run(wiki, *args):
     return proc.wait(timeout=60), out, err
 
 
+def files_of(wiki):
+    return {p: p.read_bytes() for p in wiki.rglob("*") if p.is_file() and ".git" not in p.parts}
+
+
+def test_the_start_sends_it_to_zonewiki_0_8(wiki):
+    """This Zonewiki doesn't move the folders: the start is refused, sent
+    to Zonewiki 0.8, which does, and changes nothing."""
+    goserver.write_config(goserver.config_text())
+    before = files_of(wiki)
+    code, out, err = run(wiki)
+    assert code != 0 and "start it once with Zonewiki 0.8" in err and "0.7" not in err, err
+    assert files_of(wiki) == before
+
+
+def test_a_move_cut_off_sends_it_to_zonewiki_0_8(wiki):
+    """A move that Zonewiki 0.8 began and a kill cut off (its journal there,
+    the format already 2) is refused too: 0.8 finishes it."""
+    (wiki / ".zone-format").write_text("2\n")
+    (wiki / ".zone" / "spaces-move.json").write_text("{}")
+    code, out, err = run(wiki)
+    assert code != 0 and "was cut off" in err and "start the wiki once with Zonewiki 0.8" in err, err
+
+
 def test_the_dry_run_says_each_file_it_writes(wiki):
     goserver.write_config(goserver.config_text())
     before = {p: p.read_bytes() for p in wiki.rglob("*") if p.is_file() and ".git" not in p.parts}
@@ -212,52 +139,6 @@ def test_the_dry_run_says_each_file_it_writes(wiki):
         assert line in out, out
     assert "spaces/qa" not in out and ".zone/spaces/old" not in out
     assert {p: p.read_bytes() for p in wiki.rglob("*") if p.is_file() and ".git" not in p.parts} == before
-
-
-def test_a_start_stopped_half_way_is_finished_by_the_next(wiki, tmp_path_factory):
-    hook = wiki / ".git" / "hooks" / "pre-commit"
-    hook.parent.mkdir(exist_ok=True)
-    hook.write_text("#!/bin/sh\nexit 1\n")
-    hook.chmod(0o755)
-    code, out, err = run(wiki)
-    assert code != 0 and "commit" in err, err
-    assert (wiki / ".zone" / "spaces-move.json").exists() and (wiki / "spaces" / "dev" / "roadmap.md").exists()
-    assert (wiki / ".zone" / "spaces" / "ops").read_text() == "members = @ops:writes, bob:owns\n"
-    hook.unlink()
-    with GoClient(tmp_path_factory.mktemp("go") / "again.log") as c:
-        c.live.ensure()
-        assert not (wiki / ".zone" / "spaces-move.json").exists()
-        assert git(wiki, "log", "-2", "--format=%an|%s") == COMMITS
-        assert git(wiki, "status", "--porcelain") == ""
-        assert (wiki / ".zone" / "spaces" / "ops").read_text() == "members = @ops:writes, bob:owns\n"
-        sign_in(c, "bob")
-        assert c.get("/page/spaces/ops/notes", headers=HOST).status_code == 200
-        assert c.get("/page/spaces/dev/roadmap", headers=HOST).status_code == 404
-
-
-def test_a_moved_page_keeps_its_history(wiki, tmp_path_factory):
-    """A page whose links the upgrade re-points on most of its lines keeps
-    its versions from before in its History, and isn't in Deleted Pages:
-    git pairs it with its old name, as the move's first commit holds it as
-    it was."""
-    page = wiki / "private/alice/links.md"
-    shas = []
-    for text in ("# Links\n", "# Links\n\nfirst words\n",
-                 "# Links\n\n" + "".join(f"- [[private/alice/plan]] item {i}\n" for i in range(8))):
-        page.write_text(text)
-        git(wiki, "add", "-A")
-        git(wiki, "commit", "-q", "--author", "alice <alice@zone>", "-m", "Update private/alice/links")
-        shas.append(git(wiki, "rev-parse", "HEAD"))
-    with GoClient(tmp_path_factory.mktemp("go") / "history.log") as c:
-        c.live.ensure()
-        assert "[[spaces/~/alice/plan" in (wiki / "spaces/~/alice/links.md").read_text()
-        sign_in(c, "alice")
-        history = c.get("/history/spaces/~/alice/links", headers=HOST).get_data(as_text=True)
-        assert all(sha in history for sha in shas), history
-        deleted = c.get("/page/_deleted", headers=HOST).get_data(as_text=True)
-        assert 'class="deleted-page-title">Links<' not in deleted and "private/alice/links" not in deleted
-        assert 'class="deleted-page-title">' not in deleted, deleted   # nothing at all: every page moved as it was
-        assert git(wiki, "log", "-2", "--format=%an|%s") == COMMITS
 
 
 def until(check):
@@ -274,8 +155,8 @@ def test_users_that_come_while_it_runs_get_the_spaces(git_wiki_dir, monkeypatch,
     """A wiki without users, private/alice/ and groups/dev/, groups/ops/ in
     it, gets its first users while Zonewiki runs (the settings file changed
     by hand): refused, nothing written, the wiki as it was, /api/health and
-    the log saying to restart; the restart takes the users, moves the
-    folders and writes the spaces' files."""
+    the log saying to restart; the restart is refused too, the folders
+    being ones only Zonewiki 0.8 moves (or to rename), nothing written."""
     monkeypatch.setattr(goserver, "write_group_spaces", lambda config: None)
     monkeypatch.setattr(goserver, "write_main_space", lambda config: None)
     w = git_wiki_dir
@@ -304,19 +185,9 @@ def test_users_that_come_while_it_runs_get_the_spaces(git_wiki_dir, monkeypatch,
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     monkeypatch.setattr(settings, "CONFIG_FILE", GROUPS)
-    with GoClient(tmp_path_factory.mktemp("go") / "with.log") as c:
-        c.live.ensure()
-        assert not (w / "groups").exists() and (w / ".zone-format").read_text() == "2\n"
-        assert (spaces / "main").read_text() == "members = everyone:writes, admins:owns\n"
-        assert (spaces / "dev").read_text() == "members = @dev:writes\n"
-        assert (spaces / "ops").read_text() == "members = @ops:writes, bob:owns\n"
-        assert not (spaces / "qa").exists()
-        sign_in(c, "alice")
-        assert c.get("/page/spaces/dev/roadmap", headers=HOST).status_code == 200
-        assert c.get("/page/spaces/~/alice/plan", headers=HOST).status_code == 200
-        sign_in(c, "carol")
-        assert c.get("/page/spaces/dev/roadmap", headers=HOST).status_code == 404
-        assert c.get("/page/index", headers=HOST).status_code == 200
+    code, out, err = run(w)
+    assert code != 0 and "private/alice holds a folder" in err and "rename private/ and groups/" in err, err
+    assert (w / "groups" / "dev").exists() and not (spaces / "main").exists() and (w / ".zone-format").read_text() != "2\n"
 
 
 def test_a_wiki_in_spaces_without_the_files_is_named_and_not_mended(git_wiki_dir, monkeypatch, tmp_path_factory):
@@ -358,26 +229,6 @@ FORMER_LISTS = {
     "look.md": "# Look\n\n[Gifts](/tasks?list=gifts)\n",
 }
 
-# What the pages say after the upgrade, by their paths then.
-NAMED = {
-    # dev's devlist stays as written, for a look: dev's address is written into dev's own texts alone
-    "lists.md": "# Lists\n\n[[tasks: list=shop]]\n\n[[tasks: list=devlist]]\n\n[[tasks: list=gifts]]\n\n[Books](/tasks?list=private/books)\n",
-    "spaces/dev/board.md": "# Board\n\n[[tasks: list=devlist]]\n\n[[tasks: list=main/shop]]\n",
-    "spaces/~/alice/mine.md": "# Mine\n\n[[tasks: list=gifts]]\n\n[[tasks: list=main/gifts]]\n",
-    "look.md": "# Look\n\n[Gifts](/tasks?list=gifts)\n",   # alice's own gifts to her, the shared one to bob: left for a look
-}
-
-# The lists each page's embeds show each reader after the upgrade, in order
-# (a list one doesn't see shows none), as they did before but for the name
-# left for a look (dev's devlist on lists.md, which alice saw); a page one
-# doesn't read: None.
-SHOWN = {
-    "/page/lists": {"alice": ["shop", "gifts"], "bob": ["shop", "gifts"], "carol": ["shop", "gifts"]},
-    "/page/spaces/dev/board": {"alice": ["dev/devlist", "shop"], "bob": None, "carol": None},
-    "/page/spaces/~/alice/mine": {"alice": ["private/gifts", "gifts"], "bob": None, "carol": None},
-}
-
-
 @pytest.fixture()
 def lists_wiki(wiki):
     for rel, text in FORMER_LISTS.items():
@@ -386,38 +237,6 @@ def lists_wiki(wiki):
     git(wiki, "add", "-A")
     git(wiki, "commit", "-q", "-m", "Lists")
     return wiki
-
-
-def embedded(client, url):
-    """The lists a page's embeds show to who asks, in order (data-init-list:
-    a list's address where there is no page), None for a page they don't
-    read."""
-    resp = client.get(url, headers=HOST)
-    if resp.status_code == 404:
-        return None
-    return re.findall(r'data-init-list="([^"]*)"', resp.get_data(as_text=True))
-
-
-def pins(wiki, user):
-    return json.loads((wiki / f"spaces/~/{user}/_tasks/lists.json").read_text()).get("pinned")
-
-
-def test_the_upgrade_names_the_lists_by_their_addresses(lists_wiki, client):
-    """Each name on a page and in a pin becomes the address that shows each
-    reader the list it showed them before, and no other, in the move's
-    commit of the links; a link that showed alice her own gifts and bob the shared
-    one stays as it is."""
-    sign_in(client, "alice")
-    for rel, text in NAMED.items():
-        assert (lists_wiki / rel).read_text() == text, rel
-    assert pins(lists_wiki, "alice") == ["private/gifts", "gifts", "dev/devlist"]
-    assert pins(lists_wiki, "bob") == ["private/books"]
-    assert git(lists_wiki, "log", "-2", "--format=%an|%s") == COMMITS
-    assert git(lists_wiki, "status", "--porcelain") == ""
-    for who in ("alice", "bob", "carol"):
-        sign_in(client, who)
-        for url, lists in SHOWN.items():
-            assert embedded(client, url) == lists[who], (who, url)
 
 
 def test_the_dry_run_says_what_it_names(lists_wiki):
@@ -429,18 +248,3 @@ def test_the_dry_run_says_what_it_names(lists_wiki):
                  "made space's list outside that space, where its address isn't written: lists.md, look.md."):
         assert line in out, out
 
-
-def test_a_wiki_in_format_2_keeps_its_list_names(lists_wiki):
-    """Only the move from format 1 names the lists: once moved, a page that
-    names a list the old way again stays as it is, at the next start and in
-    the dry run."""
-    code, out, err = run(lists_wiki)
-    assert " listening on " in out, err
-    (lists_wiki / "lists.md").write_text(FORMER_LISTS["lists.md"])
-    git(lists_wiki, "commit", "-q", "-am", "Old again")
-    code, out, err = run(lists_wiki, "upgrade", "--dry-run")
-    assert code == 0 and "task lists" not in out, out
-    code, out, err = run(lists_wiki)
-    assert " listening on " in out, err
-    assert (lists_wiki / "lists.md").read_text() == FORMER_LISTS["lists.md"]
-    assert git(lists_wiki, "log", "-1", "--format=%s") == "Old again"

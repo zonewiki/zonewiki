@@ -554,6 +554,9 @@ def test_a_commit_of_ones_own_names_the_folder_as_it_likes(client, wiki, folder,
     says so in its own words: the folder without a "/" after it, and in
     another case. It is hidden whole all the same."""
     name = f"how to {SECRET}"
+    # Named first: a start that names a wiki refuses one whose private/ or
+    # groups/ hold a folder, as only Zonewiki 0.8 moves them.
+    client.get("/page/index", headers=HOST)
     for i, written in enumerate((f"{folder}/{name}", f"{folder.upper()}/{name}/")):
         (wiki / folder / name).mkdir(parents=True)
         (wiki / folder / name / "a.md").write_text("# A\n")
