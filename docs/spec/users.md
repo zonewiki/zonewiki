@@ -2169,7 +2169,7 @@ So an export from another wiki doesn't bring its people along; the import's toas
 Any other page (New task from anywhere, the editor's Make task) asks once, `GET /api/tasks/assignable` (`loadPeople`; `people`): `{ "users": [...], "me": "<who asks>" }`, the users who can be assigned, A–Z, for anyone signed in (a viewer too: they see the names on the tasks anyway).
 In sharing mode `users` is empty.
 
-A name that isn't a user who can be assigned is a 400 (`NotAssignable`); only a change is checked, so a task keeps the name its file has through reads and writes, and the API shows it.
+A name that isn't a user who can be assigned is a 400 (`NotAssignable`), unless the task had them before (a former assignee may be given it again: its history says so); an asker with no name gives a task to no one (400). Only a change is checked, so a task keeps the name its file has through reads and writes, and the API shows it.
 
 ## Who made a change
 

@@ -349,7 +349,8 @@ func (cn *Content) sharedBy(t *access.Task, user string, takes bool) {
 // name: theirs is taken as what it is, anyone else's needs a shared list
 // in the same write (applyList runs first). A name the task had
 // before (its history says so) is taken back as it is, so an undo of the
-// change that replaced a former assignee goes through.
+// change that replaced a former assignee goes through. An asker with no
+// name gives a task to no one.
 func (cn *Content) ApplyAssignee(user access.Asker, t *access.Task, data jsonobj.Obj) error {
 	if !data.Has("assignee") {
 		return nil
@@ -364,6 +365,8 @@ func (cn *Content) ApplyAssignee(user access.Asker, t *access.Task, data jsonobj
 	s := cn.Settings()
 	switch {
 	case name == "":
+	case user.Name == "":
+		return refusal.Refuse(msgTaskNamelessAssigns) // nobody to check it for: fail closed
 	case t.Owner.Personal() && name == user.Name:
 		return nil // its user's own already: a private task is theirs, and no name is written
 	case t.Owner.Personal():
