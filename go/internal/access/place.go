@@ -129,14 +129,15 @@ func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 // TaskFolderAnywhere: some space's folder holds a folder of the task id's
 // files (_tasks/files/<id> at the top or in spaces/*/), as the file system
 // spells it: an id whose files are there, a deleted task's among them;
-// and where the folders can't be listed (TaskFilesFolders' error).
+// and where the folders can't be listed (TaskFilesFolders' error) or one
+// can't be looked into (anything but "not there").
 func (ac *Access) TaskFolderAnywhere(id string) bool {
 	folders, err := ac.TaskFilesFolders()
 	if err != nil {
 		return true
 	}
 	for _, folder := range folders {
-		if _, err := os.Lstat(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder), id)); err == nil {
+		if _, err := os.Lstat(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder), id)); !errors.Is(err, os.ErrNotExist) {
 			return true
 		}
 	}

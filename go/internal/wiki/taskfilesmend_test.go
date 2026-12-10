@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -191,8 +192,9 @@ func TestTheMainTaskFoldersWholePastIsTheMainSpaces(t *testing.T) {
 	if wk.CanSeeInHistoryAt(AsUser("bob"), devRel, moved) || !wk.CanSeeInHistoryAt(AsUser("alice"), devRel, moved) {
 		t.Error("dev's folder's past isn't dev's")
 	}
-	// A visitor of a public wiki (in the main space as its everyone)
-	// neither; nor bob once the main space is alice's alone.
+	// Made public, a visitor (in the main space as its everyone) neither;
+	// nor bob once the main space is alice's alone.
+	wk.Cfg.Public = store.PublicView
 	for members, who := range map[string]string{"everyone": store.Visitor, "alice": "bob"} {
 		writeSpace(t, wk, place.MainSpaceFile, "members = "+members+"\n")
 		if !wk.CanSeeInHistoryAt(AsUser("alice"), rel, added) || wk.CanSeeInHistoryAt(AsUser(who), rel, added) || wk.CanSeeInHistory(AsUser(who), rel) {
@@ -226,5 +228,32 @@ func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 	}
 	if wk.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner) == false {
 		t.Error("a task restored into the main space under t-alice is let through while spaces/~ can't be listed")
+	}
+}
+
+// Where a space's folder of tasks' files can't be looked into (the main
+// space's is a file here, which root can't read through either), whether
+// it holds a folder of an id can't be told: a dialog's upload doesn't
+// claim the id, nor is a task created under it, as if its files were there.
+func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
+	t.Parallel()
+	wk := taskPastWiki(t)
+	alice := access.AsUser("alice")
+	if !wk.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000aaaa") {
+		t.Fatal("alice doesn't claim a new id")
+	}
+	files := filepath.Join(wk.Cfg.Data, "_tasks", "files")
+	if err := os.Rename(files, files+"-away"); err != nil || os.WriteFile(files, nil, 0o644) != nil {
+		t.Fatal("_tasks/files as a file")
+	}
+	if wk.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000bbbb") {
+		t.Error("a dialog's upload claims an id while _tasks/files can't be looked into")
+	}
+	data := jsonobj.Obj{}
+	data.Set("title", "Water the plants")
+	data.Set("list", ownList(t, wk, "alice"))
+	data.Set("id", "0a1b2c3d-0000-4000-8000-00000000cccc")
+	if _, err := wk.CreateTask(alice, data, commitwords.TaskCreated.Say()); err == nil {
+		t.Error("a task is created under an id while _tasks/files can't be looked into")
 	}
 }
