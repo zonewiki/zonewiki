@@ -867,10 +867,10 @@ func TestArchiveOldClosed(t *testing.T) {
 	if len(f.commits) != 1 {
 		t.Errorf("a second run committed: %q", f.commits)
 	}
-	if got := f.Files([]Owner{""}); len(got) != 4 || got[2].Path != f.ArchivePath("", "2025-02") || got[3].Path != f.ArchivePath("", "2026-02") || got[0].Owner != "" {
+	if got, err := f.Files([]Owner{""}); err != nil || len(got) != 4 || got[2].Path != f.ArchivePath("", "2025-02") || got[3].Path != f.ArchivePath("", "2026-02") || got[0].Owner != "" {
 		t.Errorf("the shared files: %+v", got)
 	}
-	if got := f.Files([]Owner{"alice"}); len(got) != 4 || got[1].Path != f.ClosedPath("alice") || got[3].Owner != "alice" {
+	if got, err := f.Files([]Owner{"alice"}); err != nil || len(got) != 4 || got[1].Path != f.ClosedPath("alice") || got[3].Owner != "alice" {
 		t.Errorf("alice's files: %+v", got)
 	}
 	// Only closed-YYYY-MM.json are archives.

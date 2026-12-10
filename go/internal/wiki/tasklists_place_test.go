@@ -524,7 +524,7 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	writeWikiFiles(t, wk, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
 		"spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board)\n")
 	var notes string
-	for _, f := range wk.TaskFiles.Files([]access.Owner{taskmodel.UserOwner("alice")}) {
+	for _, f := range taskFilesOf(t, wk, []access.Owner{taskmodel.UserOwner("alice")}) {
 		if strings.Contains(fileText(t, f.Path), note.ID) {
 			notes = f.Path
 		}

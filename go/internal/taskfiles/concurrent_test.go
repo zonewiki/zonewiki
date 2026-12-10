@@ -207,7 +207,8 @@ func TestReadersBesideWriters(t *testing.T) {
 					s.ClosedYears(asker.User(user), func(*Task) bool { return true })
 				case 5:
 					// As the search does: every file looked through, nothing copied.
-					for _, file := range s.Files(s.EveryOwner()) {
+					files, _ := s.Files(s.EveryOwner())
+					for _, file := range files {
 						Look(file.Path, file.Owner, func(x *Task) { _ = x.Title + x.List })
 					}
 					s.Every()

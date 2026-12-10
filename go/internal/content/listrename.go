@@ -243,7 +243,11 @@ func pinsRenamed(rename func(ref string, home access.Owner) string) func(string)
 // every task of a place that names it anew (into).
 func (p *listRenamePlan) scanTasks(cn *Content) error {
 	moving := p.to != p.l.Owner
-	for _, f := range cn.TaskFiles.Files(p.owners) {
+	files, err := cn.TaskFiles.Files(p.owners)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return err

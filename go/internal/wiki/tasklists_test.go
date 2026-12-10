@@ -603,7 +603,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 		t.Errorf("the tasks: %+v %+v %+v", a["1"], a["2"], a["a1"])
 	}
 	general := ""
-	for _, f := range wk.TaskFiles.Files([]access.Owner{""}) {
+	for _, f := range taskFilesOf(t, wk, []access.Owner{""}) {
 		if filepath.Dir(f.Path) == filepath.Dir(wk.TaskFiles.PathIn("", tasksyntax.GeneralListName, "tasks.json")) {
 			general += fileText(t, f.Path)
 		}

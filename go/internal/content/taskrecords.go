@@ -116,7 +116,11 @@ func TaskSearchText(t *access.Task) string {
 // cache key.
 func (cn *Content) TasksMtimes() string {
 	var b strings.Builder
-	for _, f := range cn.TaskFiles.Files(cn.TaskFiles.EveryOwner()) {
+	all, err := cn.TaskFiles.Files(cn.TaskFiles.EveryOwner())
+	if err != nil {
+		b.WriteString("unlisted\x00") // not the key of the files found when all are
+	}
+	for _, f := range all {
 		p := f.Path
 		if st, err := os.Stat(p); err == nil {
 			fmt.Fprintf(&b, "%s\x00%d\x00", p, st.ModTime().UnixNano())
@@ -154,7 +158,8 @@ type taskDocFile struct {
 // pointer, so search can tell what did (TaskSearchDocs). The open ones
 // first, in the order they were made (as the store reads them), then this
 // month's closed ones, then the archives'; one task in two files (a write
-// that stopped between them) is one record. Only to read. Under its own
+// that stopped between them) is one record. Where a lists folder can't be
+// listed, the last full read's records, until it can. Only to read. Under its own
 // lock (TaskRecs.Mu), taken under search's TaskDocs.Mu, TaskFiles' lock and
 // seenWrite; it reads the files without the store's lock.
 func (cn *Content) TaskRecords() []*TaskRecord {
@@ -170,7 +175,11 @@ func (cn *Content) TaskRecords() []*TaskRecord {
 	}
 	files := map[string]*taskDocFile{}
 	var open, closed, archived []*TaskRecord
-	for _, f := range cn.TaskFiles.Files(cn.TaskFiles.EveryOwner()) {
+	every, err := cn.TaskFiles.Files(cn.TaskFiles.EveryOwner())
+	if err != nil {
+		return cn.TaskRecs.All // a lists folder can't be listed: the last full read's, until it can
+	}
+	for _, f := range every {
 		kept := cn.taskFileRecords(f, previous)
 		if kept == nil {
 			continue

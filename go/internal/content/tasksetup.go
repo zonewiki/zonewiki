@@ -101,7 +101,11 @@ func (cn *Content) FileInGeneral() error {
 	}
 	var files []*taskFile
 	var strays []*access.Task
-	for _, f := range cn.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner}) {
+	all, err := cn.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner})
+	if err != nil {
+		return err
+	}
+	for _, f := range all {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return errors.New(f.Path + ": " + err.Error())

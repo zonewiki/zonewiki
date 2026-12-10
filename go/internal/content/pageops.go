@@ -985,7 +985,11 @@ type tagFileTasks struct {
 // readTagFiles: every owner's tasks, strictly read, for a tag's rename.
 func (cn *Content) readTagFiles() ([]tagFileTasks, error) {
 	var files []tagFileTasks
-	for _, f := range cn.TaskFiles.Files(cn.TaskFiles.EveryOwner()) {
+	all, err := cn.TaskFiles.Files(cn.TaskFiles.EveryOwner())
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range all {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return nil, err
@@ -1105,7 +1109,11 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 		tasks []*access.Task
 	}
 	var writes []taskWrite
-	for _, f := range cn.TaskFiles.Files(plan.owners) {
+	all, err := cn.TaskFiles.Files(plan.owners)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range all {
 		tasks, err := taskfiles.ReadStrict(f.Path)
 		if err != nil {
 			return nil, err

@@ -1138,7 +1138,7 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	}
 	t.Cleanup(func() { wk.ForgetDrafts("spaces/~/alice/links.md", "spaces/~/alice/other.md") })
 	var taskFile string
-	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
+	for _, f := range taskFilesOf(t, wk, wk.TaskFiles.EveryOwner()) {
 		if strings.Contains(fileText(t, f.Path), "See [[x]]") {
 			taskFile = f.Path
 		}
@@ -1293,7 +1293,7 @@ func TestANarrowedMainSpaceKeepsOutsidersLinks(t *testing.T) {
 	if got := followedTo(t, files, "x2"); !slices.Equal(got, []string{"~carol"}) {
 		t.Errorf("followed in %q: ~carol alone", got)
 	}
-	for _, f := range wk.TaskFiles.Files(wk.TaskFiles.EveryOwner()) {
+	for _, f := range taskFilesOf(t, wk, wk.TaskFiles.EveryOwner()) {
 		if strings.Contains(fileText(t, f.Path), "[[x2]]") {
 			t.Errorf("task file %s re-pointed", f.Path)
 		}

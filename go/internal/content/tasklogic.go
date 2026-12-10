@@ -521,7 +521,9 @@ func (cn *Content) UncompleteTask(user access.Asker, t *access.Task, active []*a
 // and descriptions rewritten (by rewrite, given the files' owner), every
 // owner's tasks, a removed private space's too (closedPrivateOwners). Writes the files that changed, doesn't commit: returns
 // them for the rename's commit, and what kept any from being read or
-// written (a pagefiles.FileErr each), which doesn't stop the others.
+// written (a pagefiles.FileErr each; ErrCorrupt for a lists folder that
+// can't be listed, its tasks' links left), which doesn't stop the others:
+// the page has moved already.
 func (cn *Content) RenamePageRefs(rewrite func(owner access.Owner, text string) string) ([]string, error) {
 	return cn.pageRefs(rewrite, true)
 }
@@ -542,7 +544,11 @@ func (cn *Content) pageRefs(rewrite func(owner access.Owner, text string) string
 	var changed []string
 	var errs []error
 	every := cn.TaskFiles.EveryOwner()
-	for _, f := range cn.TaskFiles.Files(append(every, cn.closedPrivateOwners(every)...)) {
+	all, err := cn.TaskFiles.Files(append(every, cn.closedPrivateOwners(every)...))
+	if err != nil {
+		errs = append(errs, err) // a lists folder: its tasks' links are left, as an unreadable file's
+	}
+	for _, f := range all {
 		p := f.Path
 		tasks, err := taskfiles.ReadStrict(p)
 		if err != nil {

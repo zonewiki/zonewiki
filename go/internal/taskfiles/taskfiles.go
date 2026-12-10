@@ -427,17 +427,26 @@ type File struct {
 }
 
 // Files: every task file of owners, of every folder: open, closed,
-// archives.
-func (s *Store) Files(owners []Owner) []File {
+// archives. Where a lists folder can't be listed, the files of the
+// folders that can and ErrCorrupt (the folder logged): what goes over all
+// of them (a rename, the filing in #general) stops, and doesn't go on over
+// the tasks it can find.
+func (s *Store) Files(owners []Owner) ([]File, error) {
 	var out []File
+	var unlisted error
 	for _, o := range owners {
-		for _, d := range s.dirs(Everyone, o) {
+		dirs, err := s.listedDirs(o)
+		if err != nil {
+			oplog.Logf("task files: %v", err)
+			unlisted = ErrCorrupt
+		}
+		for _, d := range dirs {
 			for _, p := range append([]string{openIn(d), closedIn(d)}, archivesIn(d)...) {
 				out = append(out, File{p, o})
 			}
 		}
 	}
-	return out
+	return out, unlisted
 }
 
 // unique: tasks with one of those that have the same id, the newer
@@ -2142,14 +2151,18 @@ func (s *Store) CountClosedInYear(user asker.Asker, year string, in func(*Task) 
 // ReadAllStrict: the open tasks user sees and every closed one (this
 // month's and the archives'), read together as a reader takes them (what
 // user doesn't see left out: shows), but strictly: a file that is there and
-// can't be read is ErrCorrupt, so a copy of them (an export) never lacks a
-// file's tasks without a word. Under the readers' lock, not the write lock
+// can't be read, or a lists folder that can't be listed, is ErrCorrupt, so
+// a copy of them (an export) never lacks a file's tasks without a word. Under the readers' lock, not the write lock
 // (Lock): writes go on deciding meanwhile.
 func (s *Store) ReadAllStrict(user asker.Asker) (open, closed []*Task, err error) {
 	s.view.RLock()
 	defer s.view.RUnlock()
 	open, closed = []*Task{}, []*Task{}
 	for _, o := range s.Owners(user) {
+		if _, err := s.listedDirs(o); err != nil {
+			oplog.Logf("task files: %v", err)
+			return nil, nil, ErrCorrupt
+		}
 		a, err := s.readFiles(user, o, true, func(dir string) []string { return []string{openIn(dir)} })
 		if err != nil {
 			return nil, nil, err
