@@ -40,11 +40,11 @@ def wiki(git_wiki_dir, monkeypatch):
     w = git_wiki_dir
     (w / layout.space("dev")).mkdir(parents=True)
     (w / layout.space("dev", "notes.md")).write_text("# Dev notes\n")
-    (w / "groups/attic").mkdir(parents=True)
-    (w / "groups/attic/diary.md").write_text("# Diary\n\nonlythem\n")
+    (w / layout.space("attic")).mkdir(parents=True)
+    (w / layout.space("attic", "diary.md")).write_text("# Diary\n\nonlythem\n")
     git(w, "add", "-A")
     git(w, "commit", "-q", "-m", "The wiki")
-    git(w, "rm", "-q", "-r", "groups")
+    git(w, "rm", "-q", "-r", layout.space("attic"))
     git(w, "commit", "-q", "-m", "Gone")
     return w
 
@@ -164,7 +164,7 @@ def test_the_names_a_space_cant_have(client, wiki):
         assert resp.status_code == 400 and "can't be a space's name" in body(resp), name
     resp = make(client, "attic")
     assert resp.status_code == 409 and "The name attic is taken" in body(resp)
-    assert "onlythem" not in body(resp) and "groups/attic" not in body(resp)
+    assert "onlythem" not in body(resp) and layout.space("attic") not in body(resp)
     assert not (wiki / layout.member_list("attic")).exists()
     resp = make(client, "dev")                         # the fixtures' space of the group dev
     assert resp.status_code == 409 and "is taken" in body(resp)
