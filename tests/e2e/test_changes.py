@@ -4,6 +4,7 @@ form, a page's link to what the commit changed, and its fit on a phone."""
 
 from playwright.sync_api import expect
 
+from tests.conftest import own_tasks_file
 from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, box_of
 from tests.e2e.test_layout import horizontal_overflow
 
@@ -99,4 +100,4 @@ def test_a_task_named_and_its_change_undone(page, wiki):
     row.get_by_role("button", name="Undo", exact=True).click()
     page.wait_for_url("**/changes?undone=**")
     expect(page.get_by_role("status")).to_contain_text("Undone: the task “Water the beds” deleted again.")
-    assert made.json()["id"] not in (wiki.root / "_tasks/tasks.json").read_text()
+    assert made.json()["id"] not in own_tasks_file(wiki.root).read_text()

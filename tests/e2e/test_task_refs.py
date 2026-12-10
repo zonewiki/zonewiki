@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from playwright.sync_api import expect
 
 from conftest import make_list
+from tests.conftest import own_tasks_file
 from test_usability import wait_until
 
 
@@ -19,7 +20,7 @@ def _task(page, **fields):
 def _tasks_task(wiki, task_id):
     """The task as stored, open or completed (None if neither)."""
     for name in ("tasks.json", "closed.json"):
-        path = wiki.root / "_tasks" / name
+        path = own_tasks_file(wiki.root, name)
         if path.exists():
             for t in json.loads(path.read_text()):
                 if t["id"] == task_id:
@@ -106,7 +107,7 @@ def test_format_bar_button_starts_a_task_reference(page, wiki):
 # ── Make task (from the editor) ──────────────────────────────────────────────
 
 def _open_tasks(wiki):
-    path = wiki.root / "_tasks" / "tasks.json"
+    path = own_tasks_file(wiki.root)
     return json.loads(path.read_text()) if path.exists() else []
 
 
