@@ -919,7 +919,7 @@ a number in `.zone/` would still say the newer format, so the older Zonewiki wou
 A backup or a copy of the folder has the file either way, and a clone of the remote has it too.
 No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
-**How it works** (`go/internal/store/wikiformat.go`): `CheckWikiFormat` reads the file before anything at start writes, and `NoteWikiFormat` writes the number into a wiki that has none (without users `FirstFormat`), after the task files are set up (`SetUpTasks`).
+**How it works** (`go/internal/store/wikiformat.go`): `CheckWikiFormat` reads the file before anything at start writes, and `NoteFormat` writes the number in a commit of its own: a new wiki without users gets `FirstFormat` at its first start, and a wiki named at start (its first users) gets `SpacesFormat` last of its naming (`nameWiki`, `go/internal/wiki/naming.go`); one named at /setup gets it first, before the users are in effect (`usersCame`).
 A change to what Zonewiki keeps in git that an older Zonewiki would misread raises `WikiFormat`, with a step at start that takes a wiki of the format before over and writes the new number into the same commit (`WriteWikiFormat`).
 Readers stay lenient all the same: the number says which steps Zonewiki ran, not that every file is as Zonewiki wrote it (a file edited by hand or pulled from elsewhere is read as before).
 The settings file and the rest of `.zone/` aren't covered: they are no wiki data (What is in .zone/, above), though a step follows in them what names a path it moves.
@@ -1133,7 +1133,7 @@ Zonewiki writes each file whole (a reader never sees half of one), but a copy ta
 - **What git holds**: the pages, the uploads (`_assets/` and the private and groups' ones), the tasks and their lists (`_tasks/`, `spaces/~/<user>/_tasks/`), each with its history.
   With `git-remote` set (A git remote, above), `git -C "$ZONE_DATA" push origin` copies that elsewhere (Zonewiki doesn't push by itself); a change made on disk and not committed yet is in no commit.
 - **What git doesn't hold, and a clone of the remote lacks**: `.zone/`, above all
-  `config` (the users, their roles, groups, mail addresses and password hashes, the MCP tokens' hashes and every setting: without it, or emptied, a wiki with users won't start, `MissingUsers`),
+  `config` (the users, their roles, groups, mail addresses and password hashes, the MCP tokens' hashes and every setting: without it, or emptied, a wiki with users won't start, `Store.StartKind`),
   `secret_key` (without it everyone signs in again),
   `grants` (without it every assistant connected through OAuth connects again),
   `links` (without it the open invite and reset links stop working)
