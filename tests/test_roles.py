@@ -85,7 +85,7 @@ def make_wiki(client, git_wiki_dir, monkeypatch, carol, main=None):
     login(client, "alice")
     assert client.post("/tasks/new-list", data={"name": "team"}, headers=HOST).status_code == 302
     task = client.post("/api/tasks", json={"title": "Shared task", "list": "team", "tags": ["work"]}, headers=HOST).get_json()
-    assert task["private"] is False        # with users a task without a list would be alice's own
+    assert task["private"] is False        # a task without a list would be alice's own
     client.post(f"/api/tasks/{task['id']}/comments", json={"text": "hi"}, headers=HOST)
     done = client.post("/api/tasks", json={"title": "Done task", "list": "team"}, headers=HOST).get_json()
     client.put(f"/api/tasks/{done['id']}", json={"completed": True}, headers=HOST)
@@ -241,7 +241,7 @@ WRITES = [
 EXEMPT = {
     "/mcp",                                             # its tools: MCP_WRITES
     "POST /login", "POST /logout", "POST /welcome/{token}",
-    "POST /setup",                                      # only while the wiki has no login (test_setup.py)
+    "POST /setup",                                      # only before the wiki is named (test_setup.py)
     "POST /signup",                                     # signed out only: a viewer is sent home (test_signup.py)
     "POST /password/forgot",                            # signed out only: a viewer is sent home (test_forgot.py)
     "POST /api/preview", "POST /api/render-notes",      # render only
@@ -628,7 +628,7 @@ def guides(client, git_wiki_dir, monkeypatch):
 
 
 class TestGuidesAreAnAdmins:
-    """Every user's assistant follows the guides, so with users only an
+    """Every user's assistant follows the guides, so only an
     admin writes the wiki's guide, and only the main space's owners (the
     admins, by its first list) a guide of its folders (GuideRefused in
     go/internal/access/access.go)."""

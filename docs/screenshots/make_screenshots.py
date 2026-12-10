@@ -15,6 +15,8 @@ import sys
 import tempfile
 import json
 import base64
+import http.cookiejar
+import urllib.parse
 import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
@@ -29,7 +31,9 @@ WIKI = Path(tempfile.mkdtemp(prefix="zonewiki_screenshots_"))
 os.environ.update(ZONE_DATA=str(WIKI))
 os.environ.pop("ZONE_ALLOW_REMOTE", None)
 (WIKI / ".zone").mkdir()
-(WIKI / ".zone" / "config").write_text("hosts = 127.0.0.1\nno-login = yes\n")  # no-login: no first-run page
+# The wiki is named before it first starts (as `zonewiki user add` names it):
+# one user, an admin, whom the browser and the API calls below sign in as.
+USER, PASSWORD = "anna", "screenshots-pw"
 # The commit the screenshots show at the bottom left, without "+dirty".
 os.environ["ZONE_BUILD"] = subprocess.run(
     ["git", "-c", "safe.directory=*", "-C", str(ROOT), "log", "-1", "--format=%h %cd", "--date=format:%Y-%m-%d %H:%M"],
@@ -44,6 +48,14 @@ PHONE_WIDTH = 640
 
 def day(n: int) -> str:
     return (TODAY + timedelta(days=n)).isoformat()
+
+
+def write_config():
+    """The settings file: the hosts, and USER with a quick password hash."""
+    from tests.goserver import password_hash
+    path = WIKI / ".zone" / "config"
+    path.write_text(f"hosts = 127.0.0.1\n\n[user {USER}]\npassword = {password_hash(PASSWORD)}\nrole = admin\n")
+    path.chmod(0o600)
 
 
 PAGES = {
@@ -160,10 +172,21 @@ def build_wiki():
         path.write_text(text, encoding="utf-8")
 
 
+API = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+
+def sign_in(base):
+    """USER's session for the API calls (API keeps its cookie)."""
+    form = urllib.parse.urlencode({"username": USER, "password": PASSWORD}).encode()
+    with API.open(urllib.request.Request(base + "/login", data=form, method="POST")) as r:
+        if "/login" in r.geturl():
+            sys.exit(f"{USER} could not sign in: {r.geturl()}")
+
+
 def post(base, path, data):
     req = urllib.request.Request(base + path, data=json.dumps(data).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req) as r:
+    with API.open(req) as r:
         return json.loads(r.read() or b"null")
 
 
@@ -172,10 +195,12 @@ def main():
     from tests.goserver import GoServer
 
     build_wiki()                     # before Zonewiki starts: its first commit takes them in
+    write_config()
     # ZONE_INIT: the sample wiki holds its pages before Zonewiki first starts.
     env = {**{k: v for k, v in os.environ.items() if k.startswith("ZONE_")}, "ZONE_INIT": "1"}
     srv = GoServer(env, WIKI.parent / "zonewiki.log", config="")       # the wiki has its own (above)
     base = f"http://127.0.0.1:{srv.port}"
+    sign_in(base)
 
     ids = [post(base, "/api/tasks", t)["id"] for t in TASKS]
     post(base, f"/api/tasks/{ids[0]}/comments", {"text": "Hardware store has them on Saturday."})
@@ -184,16 +209,19 @@ def main():
     shed.write_text(shed.read_text().replace(
         "- Shelves now, or once the walls are stained?\n",
         f"- Shelves now, or once the walls are stained?\n\nNext: [[task:{ids[0][:8]}]]\n"))
-    subprocess.run(["git", "commit", "-qm", "Next step", "--", str(shed)], cwd=WIKI, check=True)
+    subprocess.run(["git", "commit", "-qm", "Next step", "--author", f"{USER} <{USER}@zone>", "--", str(shed)],
+                   cwd=WIKI, check=True)
 
     # An assistant's run of work, for Changes: commits with the trailer every
-    # assistant's write carries (Which assistant in docs/spec/mcp.md), written
-    # by hand since the sample wiki has no login for an assistant to sign in to.
+    # assistant's write carries (Which assistant in docs/spec/mcp.md), in
+    # USER's name as Zonewiki makes them, written by hand so that no assistant
+    # has to be connected.
     def assistant_edit(slug, before, after, message, source=""):
         path = WIKI / f"{slug}.md"
         path.write_text(path.read_text().replace(before, after))
         trailers = "Assistant: Claude" + (f"\nSource: {source}" if source else "")
-        subprocess.run(["git", "commit", "-qm", f"{message} (MCP)\n\n{trailers}", "--", str(path)],
+        subprocess.run(["git", "commit", "-qm", f"{message} (MCP)\n\n{trailers}", "--author", f"{USER} <{USER}@zone>",
+                        "--", str(path)],
                        cwd=WIKI, check=True)
 
     assistant_edit("projects/garden-shed", "(warped).\n",
@@ -212,6 +240,7 @@ def main():
         def page(width, height, scheme="light", scale=1, **opts):
             ctx = browser.new_context(base_url=base, viewport={"width": width, "height": height},
                                       color_scheme=scheme, device_scale_factor=scale, **opts)
+            ctx.request.post("/login", form={"username": USER, "password": PASSWORD})   # its cookie is the pages'
             return ctx.new_page()
 
         def settle(pg):
