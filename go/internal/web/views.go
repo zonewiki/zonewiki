@@ -647,8 +647,13 @@ type viewData interface{ setShell(*pageShell) }
 // shellSpaces: what the page shell says of the spaces the user is in
 // (SpacesFor): what each is called, for a view's own forms too (a new page's For),
 // and, but in sharing mode, which names no space around the page, them
-// in search's Where and the order of the tasks' views.
+// in search's Where and the order of the tasks' views. A signed-out page's
+// frame (no name) is no one's and names no space, though Zonewiki itself,
+// nameless too, is in the main space.
 func (sv *Server) shellSpaces(rq *wiki.Req, sh *pageShell, spaces []string) {
+	if rq.User.Name == "" {
+		return
+	}
 	sh.SpaceLabels = sv.spaceLabels(spaces)
 	sh.MainLabel = sv.wk.MainLabel(rq.User)
 	if !rq.Sharing {

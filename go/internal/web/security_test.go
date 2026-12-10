@@ -487,3 +487,17 @@ func TestALoginWithoutUsersOrPasswordRefuses(t *testing.T) {
 	}
 }
 
+// A signed-out page (the login's) names no space: its frame is no one's,
+// so a wiki that isn't public doesn't tell whoever reaches it what its
+// main space is called (the search's Where, made for who is in it).
+func TestASignedOutPageNamesNoSpace(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	if err := wk.SpaceTitleOnHost("main", "Secret Board"); err != nil {
+		t.Fatal(err)
+	}
+	w := gatesDo(t, web(wk).NewHandler(), "GET", "localhost:5080", "/login", nil, nil)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Secret Board") {
+		t.Errorf("/login: %d, names the main space: %v", w.Code, strings.Contains(w.Body.String(), "Secret Board"))
+	}
+}
