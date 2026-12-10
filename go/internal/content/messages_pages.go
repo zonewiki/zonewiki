@@ -67,7 +67,7 @@ const (
 	msgFolderSpaceTop       message = "Nothing was moved: %s/ is a space's own folder, or holds spaces, and isn't moved: move the folders in it"
 	msgFolderPrivateTop     message = "Nothing was moved: %s/ is a private space's folder: Share… or Remove on Spaces moves a private space"
 	msgNoFolder             message = "No folder %q"
-	MsgFolderMoveNotYours   message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land in a private folder not yours, in the folder of a group you aren't in, or in a folder no one sees (spaces/ itself, private/ or groups/ at the top). Move the pages one by one."
+	MsgFolderMoveNotYours   message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land in a space you aren't in or in a folder no one sees (spaces/ itself). Move the pages one by one."
 	msgFolderMoveCantBePage message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"
 	msgFolderMovePagesExist message = "These pages already exist, so nothing was moved: %s"
 	msgFolderNothingMoved   message = "Nothing was moved: %s"
