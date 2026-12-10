@@ -225,7 +225,7 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 | GET    | `/help/spec`, `/help/spec/<name>` | The spec's list, and a spec file (`docs/spec/<name>.md`), where the manual links for the full rules |
 | GET    | `/help/screenshots/<file>.png` | The screenshots the manual shows (`docs/screenshots/`) |
 
-`/api/health` gives the error itself only with a session (or without a login), else a pointer to the log, as it may name users.
+`/api/health` gives the error itself only to someone signed in on a wiki with users, else (and before the wiki has users, to everyone) a pointer to the log, as it may name users.
 
 ### Help
 

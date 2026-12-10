@@ -252,7 +252,7 @@ def test_the_trail_is_its_users_alone(alice, wiki):
 
 def test_without_users_the_menu_is_at_the_top_right(page, wiki):
     """A wiki without users has no user menu, but the menu: three lines after
-    Search open Connect an assistant, Set a login and Help."""
+    Search open Connect an assistant and Help."""
     page.goto("/page/index")
     expect(page.locator(".breadcrumb .module-link[data-module=notes]")).to_be_visible()
     btn = page.locator(".top-actions .top-menu")
@@ -265,18 +265,13 @@ def test_without_users_the_menu_is_at_the_top_right(page, wiki):
     btn.click()
     expect(menu).to_be_visible()
     expect(btn).to_have_attribute("aria-expanded", "true")
-    expect(menu.locator('[role="menuitem"]')).to_have_text(["Changes", "Connect an assistant", "Set a login", "Help"])
+    expect(menu.locator('[role="menuitem"]')).to_have_text(["Changes", "Connect an assistant", "Help"])
     expect(menu.locator("hr.task-menu-sep")).to_have_count(2)   # no Sign out: no line before it
     page.keyboard.press("Escape")
     expect(menu).to_be_hidden()
     btn.click()
     menu.get_by_role("menuitem", name="Connect an assistant").click()
     page.wait_for_url("**/assistant")
-    page.goto("/page/index")
-    page.locator(".top-actions .top-menu").click()
-    page.locator(".module-menu").get_by_role("menuitem", name="Set a login").click()
-    page.wait_for_url("**/help/self-hosting#setting-a-login")
-    expect(page.locator("#setting-a-login")).to_be_visible()
 
 
 def test_the_menu_and_g_c_open_changes(page, wiki):

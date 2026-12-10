@@ -124,7 +124,7 @@ ZONE_PORT=5081          # optional: another port than 5080
 
 Open it at `http://<the machine's address>:5080` (the port in `ZONE_PORT`, else 5080).
 To open it by a name, tell Zonewiki the name: `./run.sh config set hosts nas.local`.
-On the network Zonewiki asks for a password in the browser before it shows anything; or set a login first, `./run.sh user add anna`.
+Opened in a browser, here as on localhost, a new wiki asks for its first user before it shows anything; or set one first, `./run.sh user add anna`.
 
 If the wiki folder belongs to another user than the one who runs `./run.sh`, name its owner in `.env`: `ZONE_UID` and `ZONE_GID` (`id -u` and `id -g` as that user).
 For a Synology with Container Manager, step by step, see [Synology](../spec/deployment.md#synology).
@@ -311,7 +311,7 @@ Plain `http://` is fine on localhost.
 Anywhere else, read this first.
 
 - **Use HTTPS.** Over plain `http://` your password, your login and your pages travel unencrypted: anyone on the same Wi-Fi can read them and sign in as you.
-- **Set a login**, with a long, unique password. There is no second factor.
+- **Give every user a long, unique password.** There is no second factor.
 - **For just yourself, prefer a VPN** (WireGuard, Tailscale) to a public address.
 - **Know who can read what.** Every user reads the main space (unless its owners narrowed it) and the spaces they are in, never other users' private pages. Private pages are hidden inside Zonewiki, not encrypted: whoever has the folder or its git history reads them all.
 - **Make admin only people you trust with everyone's pages.**

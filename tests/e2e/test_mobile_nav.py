@@ -847,7 +847,7 @@ def test_breadcrumb_crumbs_show_without_the_script(page, wiki):
 
 def test_three_lines_open_the_menu_on_a_phone_without_users(new_page, wiki):
     """Without users a phone has the menu too: three lines at the right end
-    of the breadcrumb's row open Connect an assistant, Set a login and Help."""
+    of the breadcrumb's row open Connect an assistant and Help."""
     phone = new_page(**TOUCH_PHONE)
     phone.goto("/page/index")
     opener = phone.locator(".top-user.top-menu")
@@ -858,7 +858,7 @@ def test_three_lines_open_the_menu_on_a_phone_without_users(new_page, wiki):
     opener.tap()
     menu = phone.locator(".module-menu")
     expect(menu).to_be_visible()
-    expect(menu.locator('[role="menuitem"]:visible')).to_have_text(["Changes", "Connect an assistant", "Set a login", "Help"])
+    expect(menu.locator('[role="menuitem"]:visible')).to_have_text(["Changes", "Connect an assistant", "Help"])
     box = box_of(menu)
     assert box["x"] >= 0 and box["x"] + box["width"] <= phone.viewport_size["width"]
     menu.get_by_role("menuitem", name="Connect an assistant").tap()
