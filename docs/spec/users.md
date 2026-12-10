@@ -274,7 +274,7 @@ Back up `.zone/config` too where the git remote is the only copy, or add the use
 
 #### A wiki that lost its users
 
-A wiki that lost its users doesn't start open (`Store.StartKind`, `go/internal/store/startkind.go`): when the settings it reads set no login (no users and no password) but the history has commits by users (or, without a history, a copy made without its dot-files, its folders say it had users: one in `spaces/~/`, `private/` or `groups/`),
+A wiki that lost its users doesn't start open (`Store.StartKind`, `go/internal/store/startkind.go`): when the settings it reads set no login (no users and no password) but the history has commits by users (or, without a history, a copy made without its dot-files, its folders say it had users: one in `spaces/` (a made space's or a user's), `private/` or `groups/`),
 Zonewiki refuses to start,
 naming one of them,
 and says to restore the file from a backup,
@@ -283,6 +283,7 @@ or set `no-login = yes` (`zonewiki config set no-login yes`) to run without a lo
 It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys: only `no-login = yes` says no login on purpose.
 Settings with a login (users or a password) ask no git.
 A new wiki has no such commits and starts as before, with or without a settings file.
+Without a history, that refusal says to copy the wiki again with its hidden files (`.git`, `.zone/`, `.zone-format`) or restore the settings file, or, where it really is a new wiki without users, to rename or remove the folders: a wiki never named that is run without git and keeps pages in a folder of `spaces/` is refused too, as it can't be told from such a copy.
 A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say there were no users.
 So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git, restore the file, or set `no-login = yes`.
 Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.

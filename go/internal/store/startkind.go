@@ -76,8 +76,9 @@ func (st *Store) hadUsersBefore() error {
 
 // lostUsers: why a wiki in format 0 or 1 whose settings set no login lost
 // its users' file: a user's commit in its history, or without a history
-// (a copy without its dot-files) the folders of its users and groups
-// (spaces/~/, private/, groups/); nil where nothing says it had users.
+// (a copy without its dot-files) a folder of its spaces, users or groups
+// (spaces/, private/, groups/), refused also where a wiki never named is
+// run without git; nil where nothing says it had users.
 func (st *Store) lostUsers() error {
 	user, err := st.usersInHistory()
 	if err != nil {
@@ -91,10 +92,12 @@ func (st *Store) lostUsers() error {
 			"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
 			user, people.ConfigName(), people.ConfigName(), people.ConfigName())
 	}
-	usersDir := path.Dir(place.UserFolder("")) // spaces/~
+	// Any folder in spaces/, not only a user's (spaces/~/): a made space's
+	// pages were its members' alone too.
+	spaces := path.Dir(path.Dir(place.UserFolder(""))) // spaces
 	folder, err := st.oldFolder()
 	if err == nil && folder == "" {
-		folder, err = firstFolder(st.Cfg.Data, usersDir)
+		folder, err = firstFolder(st.Cfg.Data, spaces)
 	}
 	if err != nil {
 		return err
@@ -102,10 +105,12 @@ func (st *Store) lostUsers() error {
 	if there, err := history.HasGitDir(st.Cfg.Data); err != nil || there || folder == "" {
 		return err
 	}
-	return fmt.Errorf("this wiki has no history, its settings file %s sets no users and no password, and %s holds a folder, "+
-		"as a wiki with users keeps its users' pages (%s/) or kept its users' and groups' pages before spaces/ (%s/, %s/): "+
-		"if it had users, restore %s from a backup; if not, rename the folder", people.ConfigName(), folder,
-		usersDir, place.FormerUsersFolder(), place.FormerGroupsFolder(), people.ConfigName())
+	return fmt.Errorf("this wiki has no history (.git), no format file (%s), and its settings file %s sets no users and no password, "+
+		"but %s holds a folder, as a wiki with users keeps its spaces' and users' pages (%s/) or kept its users' and groups' pages "+
+		"before spaces/ (%s/, %s/): if it is a copy of a wiki with users, copy it again with its hidden files (.git, %s/, %s), "+
+		"or restore %s from a backup; if it really is a new wiki without users, rename or remove the folders in %s/, %s/ and %s/",
+		FormatFileName, people.ConfigName(), folder, spaces, place.FormerUsersFolder(), place.FormerGroupsFolder(),
+		people.StateDirName, FormatFileName, people.ConfigName(), spaces, place.FormerUsersFolder(), place.FormerGroupsFolder())
 }
 
 // OldFoldersError: why a wiki can't be named while private/ or groups/
