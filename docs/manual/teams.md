@@ -410,7 +410,6 @@ people active, sign-ins, pages shown, searches, changes to pages and to tasks, a
 Zonewiki counts how many, never what: no page, no task and no search's words are kept, and of a user only that day.
 The counts go back 8 weeks and are kept in the wiki's `.zone/usage/` folder, outside its history.
 Whoever runs the server your wiki is on can read the numbers (not the names) to see how much it is used.
-In a wiki without users the tab is there for whoever is signed in; in one without a login the page is at `/usage`.
 What each count means is in [What is counted](../spec/users.md#what-is-counted).
 
 ### Adding users
