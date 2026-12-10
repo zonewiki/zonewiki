@@ -18,12 +18,14 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, content_hash, list_page, make_list, write_page
+from tests.conftest import HOST, confirm_of, content_hash, list_page, make_list, write_page
 from tests.semantic import make_index
 
 
 TOKEN = "test-token"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
+# A task the tests' user (settings.TEST_USER, whose token TOKEN is) made says so.
+FROM_ME = "from: tester (the user)"
 
 
 @pytest.fixture(autouse=True)
@@ -162,13 +164,17 @@ class TestEndpoint:
 
 class TestAuth:
     def test_off_without_a_token(self, client, wiki_dir, monkeypatch):
-        # The tools write, so /mcp is never open: not without a password either.
+        # The tools write, so /mcp is never open: with OAuth (users' default)
+        # a client without a token is told to get one, and without it MCP is off.
         monkeypatch.setattr(settings, "MCP_TOKEN", "")
+        for headers in ({}, {"Authorization": "Bearer "}, AUTH):
+            assert rpc(client, "ping", headers=headers).status_code == 401
+        monkeypatch.setattr(settings, "CONFIG_FILE", "mcp-oauth = no\n")
         for headers in ({}, {"Authorization": "Bearer "}, AUTH):
             resp = rpc(client, "ping", headers=headers)
             assert resp.status_code == 403
             error = resp.get_json()["error"]
-            assert "make a token at /assistant in the browser" in error and "zonewiki user add NAME" in error
+            assert "a user makes their token at /assistant in the browser" in error and "zonewiki user token NAME" in error
             assert "config token" not in error
         resp = client.post("/mcp", headers=HOST, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -389,7 +395,7 @@ class TestTasksInSearchWiki:
         text, err = call(client, "search_wiki", query="importer")
         assert not err
         first = text.split("\n\n---\n\n")[0]
-        assert first.startswith("[1] Task: Fix the leaf importer\nstatus: open · tags: #leaf · due: 2026-10-10\n")
+        assert first.startswith(f"[1] Task: Fix the leaf importer\nstatus: open · private · tags: #leaf · {FROM_ME} · due: 2026-10-10\n")
         assert f"url: http://localhost:5000/tasks?task={t['id']}&view=open" in first
         assert first.endswith("Crashes on empty files.")
 
@@ -933,7 +939,7 @@ class TestListTags:
         write_page(pages, "a", "---\ntags: [Backend, infra]\n---\n# A\n")
         write_page(pages, "b", "---\ntags: backend\n---\n# B\n")
         list_page(client, pages, "shop", "# Shop\n\n[[tasks: list=shopping pin=1]]\n")
-        make_list(client, "work", headers=HOST)
+        make_list(client, "work", private=True, headers=HOST)          # the user's own: one they may leave out of My tasks
         task(client, title="t1", tags=["backend"])
         close(client, task(client, title="t2", tags=["backend", "infra"])["id"], completed=True)
         task(client, title="milk", list="shopping", tags=["shopping"])      # a tag may be called as a list is
@@ -941,11 +947,13 @@ class TestListTags:
         assert not err
         # The tags, then the lists apart: a list is where a task is, no tag.
         assert text.splitlines()[1:] == ["backend | 2 | 1 | 1", "infra | 1 | 0 | 1", "shopping | 0 | 1 | 0", "",
-                                         "Task lists (a task is in one list, its list, not a tag; a new task without a list is in the Inbox):",
-                                         "- shopping (1 open)", "- work (0 open)"]
+                                         "Task lists (a task is in one list, its list, not a tag; a new task without a list is in the user's Inbox, "
+                                         "which only they see; a list's tasks are seen by who is in its space):",
+                                         "- private/work (0 open; private: only the user sees it)",
+                                         "- shopping (1 open; the space Wiki, the main space)"]
         # A list left out of My tasks says so.
-        assert client.post("/api/tasks/settings", json={"list": "work", "set": {"home": "off"}}, headers=HOST).status_code == 200
-        assert call(client, "list_tags")[0].splitlines()[-1] == "- work (0 open; left out of My tasks)"
+        assert client.post("/api/tasks/settings", json={"list": "private/work", "set": {"home": "off"}}, headers=HOST).status_code == 200
+        assert call(client, "list_tags")[0].splitlines()[-2] == "- private/work (0 open; private: only the user sees it; left out of My tasks)"
 
     def test_none(self, client, pages):
         assert call(client, "list_tags")[0].startswith("No tags yet")
@@ -1119,14 +1127,14 @@ class TestTaskComments:
         text, err = call(client, "search_tasks", tag="task")
         assert not err
         assert "the notes\n\nComments:\n- " in text
-        assert re.search(r"- \d{4}-\d{2}-\d{2} \d{2}:\d{2}: asked alex: 6 people", text)
+        assert re.search(r"- \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(tester\): asked alex: 6 people", text)
 
     def test_comment_of_several_lines(self, client):
         # Its following lines go under the first, so the list still reads as one.
         tid = _task_id(call(client, "create_task", title="Paint the fence")[0])
         text, err = call(client, "update_task", id=tid, comment="Bought:\n\n- brushes\n- primer")
         assert not err
-        assert re.search(r"- \d{4}-\d{2}-\d{2} \d{2}:\d{2}: Bought:\n  \n  - brushes\n  - primer", text)
+        assert re.search(r"- \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(tester\): Bought:\n  \n  - brushes\n  - primer", text)
 
 
 # ── Files ────────────────────────────────────────────────────────────────────
@@ -1553,7 +1561,7 @@ class TestQuicknoteNotes:
                          note=True, summary="for Friday")
         assert not err
         slug = re.search(r"Created note (\S+) ", text).group(1)
-        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_alex-prep", slug)
+        assert re.fullmatch(r"spaces/~/tester/\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_alex-prep", slug)   # the user's own
         assert "file_note" in text
         # No title in the content: the name becomes it.
         assert (git_wiki_dir / f"{slug}.md").read_text() == "# Alex prep\n\nAsk about the roadmap.\n"
@@ -1562,7 +1570,7 @@ class TestQuicknoteNotes:
     def test_the_contents_title_names_it_and_frontmatter_stays_first(self, client, wiki_dir):
         text, _ = call(client, "write_page", slug="", content="# Idea: a/b test\n\nbody", note=True)
         slug = re.search(r"Created note (\S+) ", text).group(1)
-        assert slug.endswith("_idea-a-b-test") and "/" not in slug
+        assert slug.endswith("_idea-a-b-test") and "/" not in slug.removeprefix(layout.own(settings.TEST_USER) + "/")
         text, _ = call(client, "write_page", slug="Tagged", content="---\ntags: [x]\n---\nbody", note=True)
         slug = re.search(r"Created note (\S+) ", text).group(1)
         assert (wiki_dir / f"{slug}.md").read_text() == "---\ntags: [x]\n---\n# Tagged\n\nbody\n"
@@ -1580,13 +1588,14 @@ class TestQuicknoteNotes:
         assert err and "always a new one" in text
 
     def test_list_and_search_only_quicknotes(self, client, pages):
-        write_page(pages, QUICKNOTE, "# Alex prep\n\nBremsen beim Golf ansprechen.\n")
+        note = layout.own(settings.TEST_USER, QUICKNOTE)                  # the user's notes are in their own space
+        write_page(pages, note, "# Alex prep\n\nBremsen beim Golf ansprechen.\n")
         text, _ = call(client, "list_pages", notes=True)
-        assert text.startswith("Notes") and QUICKNOTE in text and "golf |" not in text
+        assert text.startswith("Notes") and f"\n{note} | " in text and "golf |" not in text
         text, _ = call(client, "search_wiki", query="Bremsen", notes=True)
-        assert f"slug: {QUICKNOTE}" in text and "slug: golf" not in text
+        assert f"slug: {note}\n" in text and "slug: golf" not in text
         assert f"slug: golf" in call(client, "search_wiki", query="Bremsen")[0]
-        (pages / f"{QUICKNOTE}.md").unlink()
+        (pages / f"{note}.md").unlink()
         assert call(client, "list_pages", notes=True)[0] == "No notes."
 
     def test_move_to_the_wiki(self, client, git_wiki_dir):
@@ -1888,9 +1897,9 @@ class TestHistory:
         assert not err
         rows = text.splitlines()
         assert rows[0].startswith("Changes, newest first (")
-        assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d \| [0-9a-f]{7} \| Create task \(through an assistant\) \| \"A task\" \(task [0-9a-f]{8}\)", rows[1])
-        assert rows[2].endswith("| Create other (through an assistant) | other")
-        assert rows[4].endswith("| Create notes/p: first (through an assistant) | notes/p")
+        assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d \| [0-9a-f]{7} \| Create task \(by tester through an assistant\) \| \"A task\" \(task [0-9a-f]{8}\)", rows[1])
+        assert rows[2].endswith("| Create other (by tester through an assistant) | other")
+        assert rows[4].endswith("| Create notes/p: first (by tester through an assistant) | notes/p")
         assert call(client, "history", under="notes")[0].count("\n") == 2
         from datetime import date, timedelta
         tomorrow = (date.today() + timedelta(days=1)).isoformat()
@@ -1907,7 +1916,7 @@ class TestHistory:
         assert not err
         rows = text.splitlines()
         assert rows[0].startswith("Versions of notes/p, newest first (all 2)")
-        assert rows[1].endswith("| +1 -1 | Update notes/p (through an assistant)")
+        assert rows[1].endswith("| +1 -1 | Update notes/p (by tester through an assistant)")
         sha = rows[2].split(" | ")[0]
         diff = call(client, "history", slug="notes/p", version=sha)[0]
         assert diff.startswith(f"notes/p, version {sha} of ") and "+v1" in diff
@@ -1974,7 +1983,7 @@ class TestCreateTask:
         text, err = call(client, "create_task", title="Renew passport", description="at the Bürgeramt",
                          tags=["admin", "#home"], due="2026-11-01", start="2026-10-20")
         assert not err and text.startswith(f"Created (today is {date.today()}).\n\nTask: Renew passport\n")
-        assert "status: open · tags: #admin #home · start: 2026-10-20 · due: 2026-11-01" in text
+        assert f"status: open · private · tags: #admin #home · {FROM_ME} · start: 2026-10-20 · due: 2026-11-01" in text
         assert re.search(r"\nid: [0-9a-f]{8}\n", text)
         assert "at the Bürgeramt" in text
 
@@ -2000,11 +2009,11 @@ class TestCreateTask:
 
     def test_a_new_task_goes_to_the_inbox_unless_it_names_a_list(self, client, wiki_dir):
         # No list takes a new task by being pinned first, nor gives it its tags:
-        # without a list it is in the Inbox, in no list.
+        # without a list it is in the Inbox, in no list: the user's own, private.
         list_page(client, wiki_dir, "my-tasks", "# My tasks\n\n[[tasks: list=task new=work view=today pin=1]]\n")
         make_list(client, "groceries", headers=HOST)
         text = call(client, "create_task", title="Report")[0]
-        assert "list:" not in text and "list=" not in text and "#work" not in text and "private" not in text
+        assert "list:" not in text and "list=" not in text and "#work" not in text and "status: open · private · " in text
         assert "tags: #urgent" in call(client, "create_task", title="Fix", tags=["urgent"])[0]
         assert "tags: #x" in call(client, "create_task", title="Y", tags="x")[0]
         # Put in a list: there, with just its tags.
@@ -2019,30 +2028,36 @@ class TestCreateTask:
         assert "tags: #groceries" in text and "list:" not in text
         text, err = call(client, "create_task", title="Nowhere", list="nosuch")
         assert err and "No list #nosuch" in text
-        # Without users there is nobody to assign a task to, list or not.
+        # The Inbox is the user's alone: nobody else is assigned a task there.
         text, err = call(client, "create_task", title="For bob", assignee="bob")
-        assert err and "no users" in text
+        assert err and "A task assigned to someone else has to be in a shared list" in text
         # The Inbox by its name has them, and not a list's.
         text = call(client, "search_tasks", list="inbox")[0]
         assert all(f"Task: {t}" in text for t in ("Report", "Fix", "Y", "Loose", "Tagged"))
         assert "Task: Milk" not in text and "Task: Listed" not in text and "Task: For bob" not in text
-        files = json.loads((wiki_dir / layout.tasks_file()).read_text())
-        assert {t["title"]: t.get("list") for t in files}["Report"] is None and not (wiki_dir / "spaces").exists()
-        # Moved with update_task, and back into the Inbox (without users nothing is shared or private).
+        files = json.loads((wiki_dir / layout.tasks_file(layout.own(settings.TEST_USER))).read_text())
+        main = wiki_dir / layout.tasks_file()                              # none in the main space's
+        assert {t["title"]: t.get("list") for t in files}["Report"] is None and json.loads(main.read_text()) == []
+        # Moved with update_task into a list of the main space (asked first: everyone sees it there), and back
+        # into the Inbox only while it is no one else's: a shared task stays in a shared list.
         tid = _task_id(call(client, "create_task", title="Moves")[0])
-        assert "list: groceries" in call(client, "update_task", id=tid, list="groceries")[0]
+        text, err = call(client, "update_task", id=tid, list="groceries")
+        assert err and "moves to the main space" in text
+        assert "list: groceries" in call(client, "update_task", id=tid, list="groceries", confirm=confirm_of(text))[0]
         for none in ("", "inbox"):
-            assert "list:" not in call(client, "update_task", id=tid, list=none)[0]
-            assert "list: groceries" in call(client, "update_task", id=tid, list="groceries")[0]
+            text, err = call(client, "update_task", id=tid, list=none)
+            assert err and "A shared task is always in a list" in text, none
 
     def test_a_task_list_is_made_once(self, client, wiki_dir):
         text, err = call(client, "create_task_list", name="#Shop runs", summary="for the weekend")
-        assert not err and "Created the list shop-runs. " in text and "/tasks?list=shop-runs" in text
-        assert '{"name": "shop-runs"}' in (wiki_dir / layout.lists_file()).read_text()
-        # An assistant's list is pinned as one made in the browser is: last, a pill of the switcher.
-        assert '"pinned": ["shop-runs"]' in (wiki_dir / layout.lists_file()).read_text()
+        assert not err and "Created the list shop-runs, seen with its tasks by the space Wiki, the main space " in text
+        assert "/tasks?list=shop-runs" in text
+        assert '{"name": "shop-runs", "owners": ["tester"]}' in (wiki_dir / layout.lists_file()).read_text()
+        # An assistant's list is pinned as one made in the browser is: last, a pill of the switcher, the user's pin.
+        own = wiki_dir / layout.lists_file(layout.own(settings.TEST_USER))
+        assert '"pinned": ["shop-runs"]' in own.read_text() and "pinned" not in (wiki_dir / layout.lists_file()).read_text()
         assert "Created the list later" in call(client, "create_task_list", name="later")[0]
-        assert '"pinned": ["shop-runs", "later"]' in (wiki_dir / layout.lists_file()).read_text()
+        assert '"pinned": ["shop-runs", "later"]' in own.read_text()
         # inbox and none name the Inbox: no list is called so.
         for name in ("inbox", " #Inbox", "none"):
             text, err = call(client, "create_task_list", name=name)
@@ -2052,8 +2067,9 @@ class TestCreateTask:
         text, err = call(client, "create_task_list", name="shop-runs")
         assert err and "There is a list #shop-runs already" in text
         assert call(client, "create_task_list", name="a,b")[1] and call(client, "create_task_list", name=" ")[1]
-        # Without users there is nobody for a list to be private to.
-        assert call(client, "create_task_list", name="mine", space="private")[1]
+        # A private list is the user's own.
+        text, err = call(client, "create_task_list", name="mine", space="private")
+        assert not err and text.startswith("Created the list private/mine, seen with its tasks by only tester ")
 
     def test_bad_input_is_a_tool_error(self, client, wiki_dir):
         text, err = call(client, "create_task", title="x", due="next week")
@@ -2072,7 +2088,7 @@ class TestCreateTask:
 class TestTaskImportance:
     def test_set_shown_and_cleared(self, client):
         text, err = call(client, "create_task", title="Tax return", importance="high")
-        assert not err and "status: open · importance: high" in text
+        assert not err and f"status: open · private · {FROM_ME} · importance: high" in text
         tid = _task_id(text)
         assert "importance: low" in call(client, "update_task", id=tid, importance="low")[0]
         text, err = call(client, "update_task", id=tid, importance="normal")
@@ -2089,7 +2105,7 @@ class TestUpdateTask:
                             description="draft")[0])
         text, err = call(client, "update_task", id=tid, due="2026-10-20", add_tags=["urgent", "WORK"])
         assert not err
-        assert "tags: #work #urgent · due: 2026-10-20" in text and "draft" in text
+        assert f"tags: #work #urgent · {FROM_ME} · due: 2026-10-20" in text and "draft" in text
         # The field's name before it was "description": refused, not dropped without a word.
         text, err = call(client, "update_task", id=tid, notes="lost?")
         assert err and "give it as description, not notes" in text
@@ -2107,7 +2123,7 @@ class TestUpdateTask:
         tid = _task_id(call(client, "create_task", title="Backup", due=due, repeat="weekly")[0])
         text, err = call(client, "update_task", id=tid, status="done")
         assert not err and "status: done" in text
-        assert f"Next occurrence:\n\nTask: Backup\nstatus: open · due: {nxt}" in text
+        assert f"Next occurrence:\n\nTask: Backup\nstatus: open · private · {FROM_ME} · due: {nxt}" in text
         text, _ = call(client, "update_task", id=tid, status="open")
         assert "status: open" in text
         assert call(client, "search_tasks")[0].count("Task: Backup") == 1
@@ -2374,7 +2390,7 @@ class TestCommentAndDeleteTask:
         tid = _task_id(call(client, "create_task", title="Call Bob")[0])
         text, err = call(client, "update_task", id=tid, comment="left a voicemail", summary="bob")
         assert not err and text.startswith("Comment added.")
-        assert re.search(r"Comments:\n- \d{4}-\d{2}-\d{2} \d{2}:\d{2}: left a voicemail", text)
+        assert re.search(r"Comments:\n- \d{4}-\d{2}-\d{2} \d{2}:\d{2} \(tester\): left a voicemail", text)
         assert self_log(git_wiki_dir)[0] == "Comment on task: bob (MCP)"
         assert call(client, "update_task", id=tid, comment=" ")[1]
 
