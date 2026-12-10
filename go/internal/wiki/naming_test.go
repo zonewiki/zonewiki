@@ -257,3 +257,29 @@ func TestNamingRefusesACutOffMove(t *testing.T) {
 		t.Fatal("the state folder isn't back")
 	}
 }
+
+// A start that names the wiki ends every user's connection and admin link
+// it finds: the wiki had no user before, so one left from a time it had
+// (its users' file lost, the wiki run without users after) doesn't come
+// alive again for a user named the same now (users.md). Before the
+// naming, so a naming cut off and finished by the next start, as named,
+// can't keep them.
+func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, 1, true)
+	if _, _, err := wk.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if format, kind := wk.StartFromSettings(wk.Settings()); kind != store.NameNow || format != 1 {
+		t.Fatalf("the start: format %d, %v", format, kind)
+	}
+	if grants, _ := wk.ReadGrants(); len(grants) != 0 {
+		t.Errorf("connections left: %+v", grants)
+	}
+	if links, _ := wk.ReadLinks(); len(links) != 0 {
+		t.Errorf("links left: %+v", links)
+	}
+}

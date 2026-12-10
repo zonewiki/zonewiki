@@ -46,7 +46,8 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 // (startKind: a wiki whose users were lost, or that had users in a layout
 // only Zonewiki 0.8 takes on, stops it), before git is set up; and the
 // links of admins demoted and the connections of users removed while
-// Zonewiki was down ended where it has users. It returns the format the
+// Zonewiki was down ended where it has users (where it is named now,
+// every user's). It returns the format the
 // wiki was in and what MakeReady does with its users.
 func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 	wk.StartSettings(s)
@@ -59,10 +60,19 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 		Fatal(err)
 	}
 	// No set before here (nil): a name gone and back while Zonewiki was
-	// down, its sweep having failed, isn't seen as new.
+	// down, its sweep having failed, isn't seen as new. A wiki named now
+	// had no user before (a set without any): every user's connection and
+	// admin link from a time it had some ends, as at a naming at /setup
+	// (settingsTaken), else one came alive again for a user named the
+	// same now; before the naming, which the next start may finish as
+	// named.
+	var before *Settings
+	if kind == store.NameNow {
+		before = &Settings{}
+	}
 	if kind != store.NotNamed {
-		wk.endFormerAdminsLinks(nil, s) // demoted or removed while Zonewiki was down
-		wk.EndGoneUsersGrants(nil, s)   // removed while Zonewiki was down
+		wk.endFormerAdminsLinks(before, s) // demoted or removed while Zonewiki was down
+		wk.EndGoneUsersGrants(before, s)   // removed while Zonewiki was down
 	}
 	return format, kind
 }

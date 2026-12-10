@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 
 	"zonewiki/internal/settingsfile"
 )
@@ -19,6 +20,9 @@ import (
 func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 	bob := "[user bob]\npassword = " + people.HashPassword("bob-pw") + "\nrole = admin\n"
 	wk, path := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"+bob)
+	if _, err := wk.WriteWikiFormat(store.SpacesFormat); err != nil { // named: one named now ends every user's
+		t.Fatal(err)
+	}
 	for _, user := range []string{"alice", "bob"} {
 		if _, _, err := wk.NewGrant(user, "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
 			t.Fatal(err)
