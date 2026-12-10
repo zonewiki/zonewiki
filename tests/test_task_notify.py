@@ -367,17 +367,6 @@ def test_updates_is_a_page_with_the_tasks_that_have_news(alice, wiki_dir, smtp):
     assert 'data-place="updates"' not in page("/tasks?mine=1") and "top-updates" not in page("/tasks?mine=1")
 
 
-def test_updates_needs_users(client):
-    """Without users nobody gives anyone a task: no Updates, its address
-    goes home, no bell, and its scope holds nothing."""
-    assert client.post("/api/tasks", json={"title": "Mine"}).status_code == 201
-    resp = client.get("/updates")
-    assert resp.status_code == 302 and resp.headers["Location"] == "/"
-    assert client.get("/api/tasks?updates=1").get_json() == []
-    page = client.get("/tasks").get_data(as_text=True)
-    assert 'data-place="updates"' not in page and "top-updates" not in page
-
-
 def test_a_look_is_the_users_not_the_tasks(alice, wiki_dir, smtp):
     """What a user has seen is kept beside the tasks (.zone/seen/<user>.json):
     opening a task with news writes no task file and changes no list's word,

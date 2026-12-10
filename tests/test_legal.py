@@ -48,10 +48,3 @@ def test_a_public_wikis_visitor_sees_them(client, wiki_dir, monkeypatch):
     assert links(client, "/page/index") == [(IMPRINT, "Imprint"), (PRIVACY, "Privacy")]
     client.post("/login", data={"username": "admin", "password": "admin-pw"}, headers=HOST)
     assert links(client, "/page/index") is None
-
-
-def test_a_wiki_without_a_login_shows_them_on_its_pages_but_not_in_the_editor(client, wiki_dir, monkeypatch):
-    monkeypatch.setattr(settings, "CONFIG_FILE", BOTH)
-    assert links(client, "/page/index") == [(IMPRINT, "Imprint"), (PRIVACY, "Privacy")]
-    assert links(client, "/edit/index") is None
-

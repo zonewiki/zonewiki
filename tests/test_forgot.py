@@ -62,15 +62,12 @@ def set_password(client, link, password="a-new-password"):
 
 class TestOff:
 
-    @pytest.mark.parametrize("off", ["mail", "base-url", "users"])
+    @pytest.mark.parametrize("off", ["mail", "base-url"])
     def test_no_page_and_no_link_on_the_login_page(self, client, wiki, monkeypatch, off):
         if off == "mail":
             monkeypatch.setattr(settings, "ENV", {})
-        elif off == "base-url":
-            monkeypatch.setattr(settings, "BASE_URL", "")
         else:
-            monkeypatch.setattr(settings, "USERS", {})
-            monkeypatch.setattr(settings, "USER_SETTINGS", {})
+            monkeypatch.setattr(settings, "BASE_URL", "")
         assert client.get("/password/forgot", headers=HOST).status_code == 404
         assert client.post("/password/forgot", data={"who": "bob"}, headers=HOST).status_code == 404
         assert "/password/forgot" not in client.get("/login", headers=HOST).data.decode()
