@@ -1618,7 +1618,7 @@ A rename or a new page aimed at a group you aren't in is refused with "that fold
 Zonewiki logs each such entry when it starts (`StraySpaces`; a user's folder of no user is `StrayPrivate`'s).
 So emptying a group never publishes its pages, and what is shared doesn't depend on who is in which group.
 A wiki that already had a folder `spaces/` when it got users finds its pages there seen only by the users of those names and the spaces whose file is there, or by no one: move them out on disk, or give the folder a space's file.
-Before naming, such a wiki's start says each in the server's log (`StraySpaces`, `StrayPrivate`: a folder `spaces/~/<x>/` becomes the user `<x>`'s once one is added, though others may have written it), for whoever runs the server; `/setup` doesn't say it, and the naming refuses none. A `spaces/` or `spaces/~/` that can't be listed is said in the log, never read as empty.
+Before naming, such a wiki's start says each in the server's log (`StraySpaces`, `StrayPrivate`: a folder `spaces/~/<x>/` becomes the user `<x>`'s once one is added, though others may have written it), for whoever runs the server; neither `/setup` nor `zonewiki user add` says it, and the naming refuses none. A `spaces/` or `spaces/~/` that can't be listed is said in the log, never read as empty.
 
 ### A space's member list
 
