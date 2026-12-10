@@ -1237,10 +1237,12 @@ func (s *Store) readClosedAllStrict(who asker.Asker, owner Owner) ([]*Task, erro
 }
 
 // readOwnerStrict: owner's open tasks and every closed one, read for a
-// write (ErrCorrupt when a file is unreadable), marked as owner's.
+// write (ErrCorrupt when a file or a lists folder is unreadable), marked
+// as owner's. Which folder goes to the log, not to whoever asked.
 func (s *Store) readOwnerStrict(who asker.Asker, owner Owner) (active, closed []*Task, err error) {
 	if _, err = s.listedDirs(owner); err != nil {
-		return nil, nil, err
+		oplog.Logf("task files: %v", err)
+		return nil, nil, ErrCorrupt
 	}
 	if active, err = s.openOf(who, owner, true); err != nil {
 		return nil, nil, err

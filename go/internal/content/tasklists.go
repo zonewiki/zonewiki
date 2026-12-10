@@ -126,7 +126,8 @@ func (cn *Content) InboxOwner(user access.Asker) access.Owner {
 // inboxRefused: why user has no Inbox, pins nor My tasks of their own to
 // write, if not: one with no private folder (InboxOwner's shared owner,
 // whose Inbox, pins and settings are no one's), or one whose connection
-// wasn't given it (LacksPrivate).
+// wasn't given it (LacksPrivate), refused as every task write refuses it
+// the place (MayPutAt): a refusal, not a viewer's ReadOnly.
 func (cn *Content) inboxRefused(user access.Asker) error {
 	switch {
 	case cn.PrivateFolder(user) == "":
@@ -1098,9 +1099,6 @@ func (cn *Content) PinListOp(user access.Asker, ref, pin string) error {
 	owner := cn.pinOwner(user)
 	if err := cn.CapRefused(user, cn.OwnerPlace(owner)); err != nil {
 		return err
-	}
-	if cn.LacksPrivate(user) {
-		return refusal.RefuseAs(refusal.RefusedReadOnly, msgNoPrivate)
 	}
 	if err := cn.inboxRefused(user); err != nil {
 		return err

@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -433,6 +436,18 @@ func TestPins(t *testing.T) {
 	if got := refsOf(wk.PinnedLists(access.Asker{}, wk.TaskLists(access.Asker{}))); len(got) != 0 || fileText(t, wk.TaskFiles.ListsPath("")) != shared {
 		t.Errorf("a nameless asker's pins: %v", got)
 	}
+	// A connection not given alice's private place: her pins and My tasks
+	// are refused alike, as the rest of the task API refuses it the place.
+	narrow := access.Asker{Name: "alice", NoPrivate: true}
+	for what, err := range map[string]error{
+		"pin":       wk.PinListOp(narrow, "shop", "1"),
+		"pin order": wk.PinOrderOp(narrow, []string{"shop"}),
+		"My tasks'": wk.SetMineParams(narrow, wk.MineParams(narrow).Src.Raw, nil),
+	} {
+		if !refusedWith(err, refusal.RefusedInvalid) || err.Error() != access.MsgNoPrivate.With().String() {
+			t.Errorf("a narrowed connection's %s: %v", what, err)
+		}
+	}
 	pins := func(u string) []string {
 		return refsOf(wk.PinnedLists(access.AsUser(u), wk.TaskLists(access.AsUser(u))))
 	}
@@ -677,6 +692,36 @@ func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
 	if !pagefiles.Exists(wk.TasksCheckedPath()) {
 		t.Error("no mark once the folder can be listed")
 	}
+}
+
+// A lists folder that can't be listed: a write that reads all of its
+// owner's tasks (a list's deletion, here) is refused as an unreadable task
+// file is, with the retry, and so is a new task in one of its lists; a
+// task of another place's still goes on.
+func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root lists any folder")
+	}
+	wk := testWiki(t, nil)
+	withUsers(t, wk, "alice")
+	mustList(t, wk, "alice", "work", false)
+	newTestTask(t, wk, "alice", "Report", false, "list", "work")
+	lists := filepath.Join(wk.TaskFiles.Dir(""), taskfiles.ListsDirName)
+	if err := os.Chmod(lists, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(lists, 0o755) })
+	if err := wk.CheckListDelete(access.AsUser("alice"), "work", "", false); !errors.Is(err, taskfiles.ErrCorrupt) {
+		t.Errorf("a list's deletion: %v", err)
+	}
+	data := jsonobj.Obj{}
+	data.Set("title", "More")
+	data.Set("list", "work")
+	if _, err := wk.CreateTask(access.AsUser("alice"), data, commitwords.TaskCreated.Say()); !errors.Is(err, taskfiles.ErrCorrupt) {
+		t.Errorf("a new task in the list: %v", err)
+	}
+	newTestTask(t, wk, "alice", "Mine", true)
 }
 
 // A wiki with users that never had a list or a registry: its shared tasks
