@@ -8,6 +8,7 @@
 package content
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path"
@@ -18,6 +19,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -200,7 +202,10 @@ func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
 		return nil
 	}
 	var notes []pagefiles.Quicknote
-	entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(own))) // unread: none, never others'
+	entries, err := os.ReadDir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(own))) // unread: none, never others'
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		oplog.Logf("notes of %s not listed: %v", own, err)
+	}
 	for _, e := range entries {
 		name := e.Name()
 		if e.IsDir() || !strings.HasSuffix(name, ".md") || e.Type()&fs.ModeSymlink != 0 {

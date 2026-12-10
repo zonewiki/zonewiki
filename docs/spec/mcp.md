@@ -490,7 +490,7 @@ With semantic search it also names the three pages closest to it in content (`cl
 
 - `slug` is then just its name in any words (`Alex prep`), and Zonewiki puts the date and time in front (`2026-10-15_09-30-00_alex-prep`; a `/` is a hyphen, and a second note of that name in the same second gets the next second).
 - Without a `# Title` in the content (after any frontmatter) the name becomes it; without either it is an error.
-- `overwrite` is an error (a note is always new); the wiki's guide gates it as a page at the top level.
+- `overwrite` is an error (a note is always new); the guides of the user's own folder gate it, as a page there.
 - The result says it is in Notes, not the wiki, and names file_note.
 
 #### `file_note`
