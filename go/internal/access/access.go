@@ -120,7 +120,7 @@ func (ac *Access) UnderBoth(user Asker, asks func(Asker) bool) bool {
 }
 
 // AccountGone: under s the user of that name can't sign in (removed,
-// disabled, or no users at all): a session of theirs signed in under the
+// disabled, or never one): a session of theirs signed in under the
 // settings before writes nothing under s, their own place neither, which
 // no list but their account's says is theirs.
 func AccountGone(s *people.Settings, name string) bool {

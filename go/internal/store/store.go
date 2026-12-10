@@ -85,7 +85,7 @@ type Store struct {
 	// UsageStats: the counts in memory, as the files have them plus what
 	// came since the last write. on: this process serves the wiki (a
 	// command's commits, a test's, count nothing). seen: each user's last
-	// active day ("" is the one person of a wiki without users).
+	// active day ("": days from before the naming, which pruneUsage drops).
 	UsageStats struct {
 		sync.Mutex
 		on      bool

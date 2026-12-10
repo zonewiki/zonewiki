@@ -9,7 +9,7 @@ Each rule has tests in `tests/test_routes.py` or `tests/test_mcp.py`, and `go/in
 
 | Threat | What stops it | Section |
 |--------|---------------|---------|
-| Someone on the network reads or changes the wiki | A login, HTTPS, a wiki without users shows nothing before its first user | Login and sessions, First run |
+| Someone on the network reads or changes the wiki | A login, HTTPS, a wiki not named yet shows nothing before its first user | Login and sessions, First run |
 | A stolen or forgotten session cookie | Sessions expire, signing out ends a session everywhere | The session cookie, Signing out |
 | A user sees another's private pages | One permission model that every door asks | The permission model |
 | A stranger on a public wiki | Visitors reach a short list of routes, never tasks or notes | Public wikis |
@@ -93,7 +93,7 @@ Behind the proxy the session cookie is `Secure` and named `__Host-session` (The 
 ### Also know this
 
 - **Every wiki has a user.**
-  A wiki without users shows nothing, on localhost too, until its first user is set (First run, below); an old `no-login = yes` (Zonewiki 0.8) is ignored.
+  A wiki not named yet shows nothing, on localhost too, until its first user is set (First run, below); an old `no-login = yes` (Zonewiki 0.8) is ignored.
   Every user reads everything except other users' private pages and tasks and the pages of groups they aren't in, and all but viewers can change it.
   So give access to no one you wouldn't hand the shared files to.
 - **Private means private inside Zonewiki.**
@@ -124,8 +124,8 @@ Behind the proxy the session cookie is `Secure` and named `__Host-session` (The 
 
 ### The login gate
 
-A password turns on a login gate: a user's (`./run.sh user add NAME` writes its hash in the user's section of the settings file, `.zone/config`), or the one `password` an earlier Zonewiki's `config passwd` wrote there, which naming the wiki ends (`config unset password` refuses it on a wiki without users).
-Without one, no login is needed.
+The login gate asks for a user's password (`./run.sh user add NAME` writes its hash in the user's section of the settings file, `.zone/config`).
+Before the naming only the first-run page answers (First run, below), behind the one `password` an earlier Zonewiki's `config passwd` wrote there where it is, which naming the wiki ends (`config unset password` refuses it on a wiki not named yet).
 
 The routes:
 
@@ -141,7 +141,7 @@ Each signs in with a name and a password, kept only as a PBKDF2 hash.
 The session cookie names the user.
 It is valid only while they are a user and their password is the one it was signed in with (`passwordStamp`; the wiki's password likewise).
 A wrong name costs the same time as a wrong password.
-A wiki password or MCP token together with users refuses to start.
+An old wiki `password` or MCP token line together with users refuses to start.
 
 **Sign out** is the last entry of the menu at the top right while someone is signed in (The user menu in `docs/spec/navigation.md`), on a phone too.
 A view without that menu (the setup page, for a session of an old wiki password before the wiki is named) has it as a button: in the bottom-right corner, on phones in a row at the top, out of sight while typing (Status badges in `docs/spec/navigation.md`).
@@ -230,7 +230,7 @@ Disabling or removing a user stops both: a removed user's connections are ended,
 
 ### First run
 
-A wiki without users in effect shows and changes nothing until its first user is set (`go/internal/web/setup.go`, `needsSetup`), wherever the request comes from: localhost, a reverse proxy and the network alike.
+A wiki not named yet (no user in effect) shows and changes nothing until its first user is set (`go/internal/web/setup.go`, `needsSetup`), wherever the request comes from: localhost, a reverse proxy and the network alike.
 Every page leads to `/setup` (302).
 Everything else answers 403 "This wiki has no users yet: open it in a browser and choose a user name and password on its setup page, or on the host: zonewiki user add NAME."
 Only these answer (`setupExempt`): the form itself, `/public/` (GET and HEAD), `/api/health` (a settings error only as a pointer to the log: no one is signed in to read it), `/logout`, and `/login` where the wiki has its own password, which whoever names it signs in with first.
@@ -241,19 +241,19 @@ The reason: on a NAS the container is up and on the LAN from Container Manager b
 The Host check is no login (a client on the LAN sends `Host: localhost`), and a proxy on the same machine hands on anyone's request as localhost's, with or without a header that says so; a NAT or a socket says nothing either.
 So the gate asks the wiki's state, not the network.
 
-**The form** (`GET`/`POST /setup`, `setup.html`) takes a user name and a password twice (at least 8 characters, `PasswordMin`): the wiki's first user, an admin (as `zonewiki user add`). The wiki's own password and MCP tokens (`people.WikisOwnKeys`) go in the same write; the naming writes the main space's first list, `everyone:writes, admins:owns`, before the user is in effect (`nameWiki`; The main space's member list in `docs/spec/users.md`).
+**The form** (`GET`/`POST /setup`, `setup.html`) takes a user name and a password twice (at least 8 characters, `PasswordMin`): the wiki's first user, an admin (as `zonewiki user add`). The wiki's old password and MCP token lines (`people.WikisOwnKeys`) go in the same write; the naming writes the main space's first list, `everyone:writes, admins:owns`, before the user is in effect (`nameWiki`; The main space's member list in `docs/spec/users.md`).
 
-- `setupRoute` decides by the users and the session, never by whether the wiki has a login: with users in effect it sends home (302).
+- `setupRoute` decides by the users and the session, never by whether the wiki has a login: once a user is in effect it sends home (302).
 - A wiki with its own password (Zonewiki 0.8's) is named only by whoever signed in with it: without a session of that password, `/setup` sends to `/login?next=/setup`, which comes back. The form is checked against both: the password in effect needs the session (`signedIn`), and a password in the settings file, read as it is written, needs the session's stamp to be that password's (`firstLogin`); each refuses on its own, nothing written. A session of the wiki's password is no one's once the wiki is named.
 - Where the wiki can't be named (`NamingRefused`: a user's commit in the history, a folder holding a file in `private/` or `groups/`, a format that can't be read), the page says why in place of the form, and the form asks again before it writes. A naming refused as it is taken is taken back and the form shows why (400), both ways out included: start the wiki once with Zonewiki 0.8 if it had users, else rename the folders.
 - The settings file is checked again as it is written: sent twice, or to a wiki whose file names a user, the form changes nothing and sends to `/login`; a file changed between its read and its write is read once more, and an error the second time is said on the form (400), never a server error: a refusal of the settings as it is, any other (a disk's, which names the server's paths) as a fixed sentence, the log saying why.
-- The wiki is named before the user is in effect, as a start names it (`nameAtReload`, A wiki without users in `docs/spec/deployment.md`); no restart. Only a user in effect after is signed in: a reload by another request that took the change first and refused it leaves none, and the form says so (the settings error only where it is this change's), with no session; so does `GET /setup`, in place of the form, while a change of the settings file isn't taken (`SettingsError`).
+- The wiki is named before the user is in effect, as a start names it (`nameAtReload`, Naming a wiki in `docs/spec/deployment.md`); no restart. Only a user in effect after is signed in: a reload by another request that took the change first and refused it leaves none, and the form says so (the settings error only where it is this change's), with no session; so does `GET /setup`, in place of the form, while a change of the settings file isn't taken (`SettingsError`).
 - Whoever names the wiki is signed in; the log says from which address.
 - Another site can't send the form (the Origin check).
 - Whoever reaches a wiki first names it.
   An owner who meets a user they didn't set removes it on the host (`.zone/config`).
 
-**No login on purpose** is gone: an old `no-login` line (Zonewiki 0.8) is ignored, whatever its value, so it opens neither the gate nor the start of a wiki that lost its users. The start logs that it is ignored, and so does a reload that brings it; the next write of the settings file drops it, and `zonewiki config set no-login` is refused.
+**No login on purpose** is gone: an old `no-login` line (Zonewiki 0.8) is ignored, whatever its value, so it opens neither the gate nor a start on settings that name no user. The start logs that it is ignored, and so does a reload that brings it; the next write of the settings file drops it, and `zonewiki config set no-login` is refused.
 At start the log says when the wiki waits for its first user.
 
 Tests: `tests/test_setup.py`, the `TestSetup…` and `TestGate…` tests in `go/internal/web/gates_test.go`, `test_a_wiki_without_a_login_asks_for_one_first` and `test_a_wiki_on_localhost_asks_for_its_first_user_too` in `tests/e2e/test_security.py`.
@@ -265,7 +265,7 @@ Tests: `tests/test_setup.py`, the `TestSetup…` and `TestGate…` tests in `go/
 The settings file `.zone/config` holds password hashes and MCP tokens, the tokens only as SHA-256 hashes (`TokenMatches`).
 
 - **Out of git**, with the rest of `.zone/` and the session key above all, also before a new wiki's first commit (Kept out of git in `docs/spec/users.md`).
-  Zonewiki won't start where the history has users but the settings name none (the file missing, as in a clone, or emptied; a wiki password or an old `no-login` changes nothing) (A wiki that lost its users in `docs/spec/users.md`).
+  Zonewiki won't start where the wiki is named or its history has users but the settings name none (the file missing, as in a clone, or emptied; an old `password` or `no-login` changes nothing) (Settings that name no user in `docs/spec/users.md`).
 - **Never shown**: `CanSeePath` is false for `.zone/`, and `SafePath` refuses it to every page route.
   `.zone/` also holds the editor's texts left in conflict (`.zone/drafts/<user>/`), shown only to their user in their editor: no history view, uncommitted list or MCP tool shows them.
 - **Owner-only**: `zonewiki user`, `zonewiki config` and the Users tab write it 0600, and Zonewiki logs a warning when others may read it.
@@ -275,7 +275,7 @@ The settings file `.zone/config` holds password hashes and MCP tokens, the token
   A write doesn't wait for it: every question a write asks of the settings (`Writes`, and so `CanWrite`, `MayWriteTasksAt` and the task store's `MayWrite`; `ChangesNothing`, `CapRefused`, the guides' `GuideRefused`, `ManagesSpace` and whether the space has ended, owning a space's tasks and lists (`OwnsTasksAt`: managing a list, deleting another's task or comment for good), restoring a space, the admin's routes: `AdminWrites`) is asked under the settings in effect and, while a change waits, under that change too (`UnderBoth` in `go/internal/access/access.go`), and must hold under both; a refusal says why in the words of the set that refuses (`WriteRefused`), but where the change takes them off the place, which they read until the swap, in those of the set in effect (that they read it alone, not that a space they are leaving has ended). So who was lowered to read or to viewer, taken off a space's list or whose space ended writes nothing there from the change on (an owner lowered manages nothing there either, and a space ended is managed by no one, an admin neither), whose account went (removed, disabled) nothing anywhere, their own place neither, whatever request holds it back, and a switch from users to a password writes nothing for a request still signed in under the users; `TestAWriteIsAskedUnderTheNewestSettingsToo` holds every such question to it. Where no change waits, the usual case, each is asked once.
   What still waits for the swap: what they read (a member taken off a list reads the space until then), and a role raised or a member added, who writes from the swap on, not in a request that began before it. So one request kept open, a signed-in one, an MCP call or a visitor's where the wiki is public, holds that back for those 10 s each time, a change made through Zonewiki itself too.
   What needs no login (`authExempt`: the login, setup, sign-up, a welcome link, OAuth's open calls, `/api/health`, `/public/`) isn't counted, so a `POST /login` whose body never ends holds nothing back; what such a route writes is judged again as it is written (a welcome link still there and its maker still an admin, sign-up still on, an OAuth connection's user still in the newest settings), so a change made while its form was on the way lets no one in.
-  It gives the error, which never repeats a password or token, only to someone signed in on a wiki with users, since it may name users; otherwise, and to everyone before the wiki has users, it points to the log.
+  It gives the error, which never repeats a password or token, only to someone signed in on a named wiki, since it may name users; otherwise, and to everyone before the naming, it points to the log.
 
 ### Zonewiki's own folders are not served
 
@@ -318,7 +318,7 @@ Zonewiki refuses these on every system, not only on Windows (where it doesn't ru
 For a `:` and a device's name, which a person may type (a page called "Aux"), the answer says why and to pick another name (`NameRefused`), in the browser and to an assistant; for a `~` outside the users' folder, where a personal space's pages are, of the name alone.
 
 `spaces/` is judged in any case, as a case-insensitive volume folds it: `SPACES/~/alice/x` and `spaceſ/dev/x` are alice's and dev's.
-With users, a page named `spaces` at the wiki's top, in any case, is no one's; `private/` and `groups/` there, where Zonewiki 0.7 kept a user's and a group's pages, are main-space folders as any other, and so are pages of those names.
+A page named `spaces` at the wiki's top, in any case, is no one's; `private/` and `groups/` there, where Zonewiki 0.7 kept a user's and a group's pages, are main-space folders as any other, and so are pages of those names.
 What the history holds in `private/` and `groups/`, from before `spaces/`, is read as any main-space path (The history from before spaces/, below).
 
 **An upload likewise** (`UploadPath`, which every door to an upload asks: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
@@ -331,13 +331,13 @@ Its file is the one the name says, so an upload reached through a symlink (the f
 
 ### Private pages and tasks
 
-With users, another user's private pages and tasks (`spaces/~/<user>/`, tasks in `spaces/~/<user>/_tasks/`, `docs/spec/users.md`) are left out of every list, count and search.
+Another user's private pages and tasks (`spaces/~/<user>/`, tasks in `spaces/~/<user>/_tasks/`, `docs/spec/users.md`) are left out of every list, count and search.
 Opened directly they are 404, also when they don't exist (`refusePage`; an unknown task id likewise), so nothing tells what is in someone's folder.
 
 The rules are in `go/internal/access/access.go` alone (`CanSee`, `CanWrite`, `CanSeePath`, `CanSeeTask`; `CanSeeInHistory` for what reads the past alone).
 Each asks the place of what is asked for (`Place`: the main space's (everything outside `spaces/`), the wiki's guide, a user's, a made space's (`spaces/<name>/`, a group's folder among them), a task's files, no one's): who sees what is kept there (`Sees`), and who writes there (`Writes`).
 Who sees a place is who is in it, and that is one question, `Member(place, asker)`, asked of the place's member list (`Members`).
-The main space's list is its file's, `.zone/spaces/main` (The main space's member list in `docs/spec/users.md`), and with no file, or one that can't be read, it is empty, never everyone's; a wiki not named yet has no users, and lets no one in before its naming, whatever a file a failed naming left behind says.
+The main space's list is its file's, `.zone/spaces/main` (The main space's member list in `docs/spec/users.md`), and with no file, or one that can't be read, it is empty, never everyone's; a wiki not named yet lets no one in before its naming, whatever a file a failed naming left behind says.
 The wiki's guide's is fixed: every user reads, admins write; a user's that user, who owns it; a made space's is its file's, `.zone/spaces/<name>` (A space's member list in `docs/spec/users.md`), and with no file, or one that can't be read, it is empty; no one's is empty, so no one is in it.
 An entry of a list is everyone, a user, a group or the admins, each with a role, and the asker is in the place when an entry takes them in: the main space's everyone any asker (a visitor, and Zonewiki itself, which has no name), a made space's every user who has an account (never a visitor), a user the asker of that name, a group who is in it (`MemberOf`, by way of the groups it is made of too, and not disabled), the admins whoever has the admin role; in the main space and a made space no one whose account is disabled or waits for approval, whatever names them.
 The wiki's guide takes in a visitor and Zonewiki itself where the main space does, to read alone (`AsReader`).
@@ -450,7 +450,7 @@ A connection is only ever made narrower without the password.
 
 ### Guides are their owners' to write
 
-With users, only an admin writes the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top, and the pages they pull in), only a space's owners its guides (a folder's `AGENTS.md`/`CLAUDE.md` and what they pull in: the main space's owners in its folders, a made space's owners in its), and a user their own (`GuideRefused` in `go/internal/access/access.go`, Guides in `docs/spec/users.md`).
+Only an admin writes the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top, and the pages they pull in), only a space's owners its guides (a folder's `AGENTS.md`/`CLAUDE.md` and what they pull in: the main space's owners in its folders, a made space's owners in its), and a user their own (`GuideRefused` in `go/internal/access/access.go`, Guides in `docs/spec/users.md`).
 A guide pulls in only pages of its own place.
 A page the wiki's guide pulls in becomes the guide's, which every user reads, so a write that would have it pull in a page its writer doesn't see and write where the page is (an admin outside the main space naming one of its pages) is refused as a page that isn't there, whether it is there or not; a line it holds already stays. It is asked in one place, of all an operation writes at once before anything is written (`GuidePullsRefused` in `go/internal/access/guides.go`, from `WriteFiles` in `go/internal/content/pageops.go`, the one door every page write goes through: a save, an edit, a restore, an undo, a delete, a rename or a folder's move with the links they re-point, a note moved or appended with the links to it, a tag's or a list's rename, an import), so a page written on the way is asked as the page the operation is for, and a refused operation writes nothing; `TestAPageIsWrittenInOnePlace` holds the page writes to that door. A line pulls in only a page it names plainly, and the guide's pulls are read nearest first, so a delete only ever makes the guide pull in less (Guides in `docs/spec/users.md`).
 Every assistant that reads a guide is told to follow it, so a member writing one, or an assistant that read a prompt injection, would steer the others'.
@@ -458,7 +458,7 @@ The wiki's guide is a place of its own that every user reads, also when the main
 
 ## Public wikis
 
-A wiki with users can be shown to people who haven't signed in, **visitors** (`ZONE_PUBLIC` in `.env`; `go/internal/access/access.go`, `visitorGate` in `go/internal/web/server.go`).
+A named wiki can be shown to people who haven't signed in, **visitors** (`ZONE_PUBLIC` in `.env`; `go/internal/access/access.go`, `visitorGate` in `go/internal/web/server.go`).
 
 | `ZONE_PUBLIC` | Visitors |
 |---------------|----------|
@@ -467,7 +467,7 @@ A wiki with users can be shown to people who haven't signed in, **visitors** (`Z
 | `edit` | Read, edit and make the main space's pages, while its list has `everyone` writing there (`everyone:writes`); under `everyone:reads` read only |
 | anything else | Zonewiki stops at start |
 
-A wiki without users has no visitors, whatever the setting.
+A wiki not named yet has no visitors, whatever the setting.
 A main space whose list doesn't have `everyone` (narrowed, off, its file missing or unreadable) shows a visitor nothing but the sign-in page: every route sends them there (`visitorGate`), the wiki's guide too.
 A visitor never has more than `everyone`'s role there: under `everyone:reads` a visitor reads the main space, and on a wiki public to edit the editor's routes reach them (`visitorEdits`) and refuse each change as to anyone who reads a page and doesn't write it (`CanWrite`: 403, sign in to change it).
 Signed in, nothing changes: a user sees and does what their role allows.
@@ -476,7 +476,7 @@ Signed in, nothing changes: a user sees and does what their role allows.
 
 In `.env`, the deployment's settings, not in the wiki's settings file.
 It opens the login gate, so it is the decision of whoever runs the server: an admin of the wiki, or an edit of `.zone/config` (which Zonewiki reloads), can't turn it on, and a hosted wiki never has it.
-Zonewiki says at start that the wiki is public, or that `ZONE_PUBLIC` does nothing because there are no users (with a wiki password alone there is nobody to tell a visitor from).
+Zonewiki says at start that the wiki is public, or that `ZONE_PUBLIC` does nothing yet because the wiki is not named (a public wiki needs users to tell its visitors from).
 
 ### What a visitor reaches
 
@@ -542,7 +542,7 @@ Names in a page's text are the page's.
 ### What is public
 
 The main space, while its list has `everyone`:
-every page outside `spaces/` (a note from before the wiki had users, at its top level, is such a page, and so is one in `private/` or `groups/`), with its whole git history,
+every page outside `spaces/` (a note of an older Zonewiki, at its top level, is such a page, and so is one in `private/` or `groups/`), with its whole git history,
 and every file in `_assets/`, for whoever knows its name (a page's images, but also a file attached to a task).
 There is no public part of a wiki yet: keep what isn't for everyone in a private folder, or in another wiki.
 
@@ -570,8 +570,8 @@ Nothing throttles saves (each Done is a commit): put a rate limit in the reverse
 - a token that only reads, `mcp-read-token`: the same, but the permission model refuses whoever asks with it every write (A token that only reads in `docs/spec/mcp.md`);
 - the access token of a connection a signed-in user allowed (OAuth for `/mcp`, below).
 
-Without a login and without a token it is off (403), because its tools write pages and tasks.
-With a login it answers 401 and says where to sign in.
+Before the wiki is named it answers 403, as all but the first-run page does (First run, above).
+Once named, a request without a token gets 401, which says where to sign in where OAuth is on (`oauthOn`); with `mcp-oauth = no` and no user's token at all MCP is off (403, `mcpOn`), because its tools write pages and tasks.
 Nothing is reached without a token someone signed in made or allowed.
 Don't make it open again (Auth in `docs/spec/mcp.md`).
 
@@ -904,7 +904,7 @@ The browser builds the task cards from these, so markup in them would be an elem
 The cards escape them as well (`esc()` in `public/js/taskrender.js`), as a tasks file written by hand may hold anything.
 
 **Nobody is brought in by a snapshot.**
-With users, a `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `CheckArrived` in `go/internal/content/taskby.go`; Who made a change in `docs/spec/users.md`).
+A `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `CheckArrived` in `go/internal/content/taskby.go`; Who made a change in `docs/spec/users.md`).
 Else a user could restore or import a task with a comment "by" a colleague.
 And Zonewiki keeps only what it has had:
 

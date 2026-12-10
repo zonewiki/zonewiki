@@ -5,7 +5,7 @@ Markdown files are served and rendered at runtime by a Go server (one binary).
 Pages can be edited directly on disk or via an in-browser editor.
 Full-text search runs server-side.
 Tasks (lists, assignees, dates, series) and Notes (quick notes filed into the wiki later) sit beside the wiki as modules and share its links and search; tasks are stored as JSON, not markdown (see Goals & Principles).
-With users, every page and task is in a space: a user's own (private), a made space with a member list, or the main space (everything outside `spaces/`); a group is only people, named on member lists. Assistants reach all of it over MCP, a connection limited to some spaces.
+Every page and task is in a space: a user's own (private), a made space with a member list, or the main space (everything outside `spaces/`); a group is only people, named on member lists. Assistants reach all of it over MCP, a connection limited to some spaces.
 
 ---
 

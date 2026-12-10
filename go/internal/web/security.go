@@ -335,7 +335,7 @@ func (sv *Server) writeSession(w http.ResponseWriter, r *http.Request, s session
 // and the file routes their token's, into the request's context. A session
 // is its user with all they may; a token's asker is what mcpAuthorized
 // made of it, with whatever its connection was given less. The zero asker:
-// no users, or none signed in.
+// none signed in, or an old wiki password's session before the naming.
 type askerKey struct{}
 
 // withUser: r as asked by the user name themselves (a session; a visitor).

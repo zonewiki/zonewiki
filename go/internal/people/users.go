@@ -354,8 +354,8 @@ func (s *Settings) HasAdmin() bool {
 
 // KeepsAdmin: the change from old to s doesn't leave a wiki that had an
 // admin without one (removing, demoting or disabling the last): nil, or
-// why not. Without users there is no one to manage, so taking the last
-// user out (with the wiki's password or none) is no such change.
+// why not. Settings without users are no such change: the reload and the
+// start refuse them on a named wiki (loginTakenAway, StartKind).
 func KeepsAdmin(old, s *Settings) error {
 	if old.HasAdmin() && s.Users != nil && !s.HasAdmin() {
 		return errors.New("that leaves the wiki without an admin. Make another user admin first " +

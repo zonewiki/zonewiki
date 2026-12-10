@@ -18,7 +18,8 @@ import (
 )
 
 // SpacesFormat: the format in which, with users, a user's and a group's
-// pages are in spaces/ (WikiFormat): the move into spaces/ writes it.
+// pages are in spaces/ (WikiFormat): the naming writes it (nameWiki), as
+// Zonewiki 0.8's move into spaces/ did.
 const SpacesFormat = 2
 
 // WikiFormat: the format of the wiki's files this Zonewiki reads and writes. A
@@ -32,7 +33,7 @@ const SpacesFormat = 2
 // moved them).
 const WikiFormat = SpacesFormat
 
-// FirstFormat: the format a wiki without users is noted as when it is new
+// FirstFormat: the format a wiki not named yet is noted as when it is new
 // (NoteFormat): no step has anything to do in it, and an older Zonewiki
 // reads it as this one does; the naming of its first users takes it on
 // from there (SpacesFormat).

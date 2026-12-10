@@ -187,7 +187,7 @@ func NonASCIIEmailLines(s *Settings) []string {
 // Settings: what the file sets, reloaded when it changes; Settings() is
 // the current one.
 type Settings struct {
-	PasswordHash     string              // the login gate without users
+	PasswordHash     string              // an old wiki password: the first-run page's gate before the naming
 	Users            map[string]*User    // users.go; nil: no users
 	Includes         map[string][]string // the groups made of groups ([group product] includes = dev, design): what each includes, A–Z
 	partOf           map[string][]string // a group, and every group it is in by way of those (JoinGroups; groupIn)

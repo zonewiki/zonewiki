@@ -176,7 +176,7 @@ With rootless podman, keep-id (`compose.podman.yaml`) runs Zonewiki as the host 
 ### .zone/config
 
 The wiki's own settings and its users
-(a password, the old `mcp-token` and `mcp-read-token` (known, read into nothing), `hosts`, `base-url`, `git-remote`, `noshare`, `locale`, `date-format`, `timezone`, `query-log`, `semantic-min-score`, `trusted-proxies`, `upload-max`, `storage-max`, `external-content`, `notice`, `imprint`, `privacy`, `no-login` (ignored), `mcp-oauth`, `oauth-log`, `signup-domains`, `signup-role`, `signup-approval`, `require-email`),
+(an old `password`, `mcp-token` and `mcp-read-token` (known; the tokens read into nothing), `hosts`, `base-url`, `git-remote`, `noshare`, `locale`, `date-format`, `timezone`, `query-log`, `semantic-min-score`, `trusted-proxies`, `upload-max`, `storage-max`, `external-content`, `notice`, `imprint`, `privacy`, `no-login` (ignored), `mcp-oauth`, `oauth-log`, `signup-domains`, `signup-role`, `signup-approval`, `require-email`),
 in the wiki,
 kept out of git (it holds the users: back it up with the data folder),
 reloaded when it changes,
@@ -230,7 +230,7 @@ and where what it makes lands (`binaries`: the `dist/` folder by its full path; 
 - `eval`: see Measuring retrieval in `docs/spec/search.md`; with semantic search as `ZONE_SEMANTIC_SEARCH` says.
 - `user`: `user add|passwd|token|role|email|group|disable|enable|shared|invite|reset|remove NAME`, `user list`, in a one-off container (compose run; see `docs/spec/users.md`); in a checkout the image is built first, quietly.
 - `group`: `group includes NAME [+G] [-G]`, `group owners NAME [+U] [-U]`, `group list`.
-- `config`: `config check|set|unset|passwd|token`: check it, set a key, the password and MCP token without users.
+- `config`: `config check|set|unset`: check it, set or unset a key (a password and an MCP token are a user's: `user passwd`, `user token`).
 - `space`: `space list [--member U]`, `space add NAME +ENTRY…`, `space members NAME [+E] [-W]`, `space title NAME TEXT`: the spaces' member lists and titles (`.zone/spaces/<name>`; `zonewiki space` in `docs/spec/users.md`).
 
 Zonewiki is available at **http://localhost:5080** after `./run.sh up` (the port `ZONE_PORT` says, if set).
@@ -379,7 +379,7 @@ The wiki's own settings go in its settings file (`.zone/config`, `docs/spec/user
 # without run.sh: docker compose run --rm zonewiki /app/zonewiki config set hosts …
 ```
 
-The login needs no command: opened in a browser, a wiki without users asks for its first user
+The login needs no command: opened in a browser, a wiki not named yet asks for its first user
 (First run in `docs/spec/security.md`), and shows nothing before.
 The commands above set it just as well.
 
@@ -747,7 +747,7 @@ Set `ZONE_ALLOW_REMOTE=1` in `.env` (and restart with `./run.sh up`) to bind on 
 `run.sh` then maps `0.0.0.0:5080` and the server's host-header check lets in any IP address (a name goes in `hosts`).
 Phones on the same network reach Zonewiki at `http://<host-LAN-IP>:5080`.
 
-A wiki without users answers only `/setup`, where the first user is chosen, wherever it is reached from
+A wiki not named yet answers only `/setup`, where the first user is chosen, wherever it is reached from
 (First run in `docs/spec/security.md`, `go/internal/web/setup.go`);
 a first user set from the terminal (`./run.sh user add NAME`) does the same.
 
@@ -841,15 +841,15 @@ The check runs at start before Zonewiki writes anything in the folder, after the
 ### Layout
 
 - `$ZONE_DATA/*.md` — markdown files live directly in the data directory (edit on the host; changes are live immediately)
-- `$ZONE_DATA/spaces/~/<user>/` — with users, each user's private pages, and `spaces/<group>/` each group's (`docs/spec/users.md`); before naming what lies there is no one's, and the start's warnings name it
+- `$ZONE_DATA/spaces/~/<user>/` — each user's private pages, and `spaces/<group>/` each group's (`docs/spec/users.md`); before naming what lies there is no one's, and the start's warnings name it
 - `$ZONE_DATA/_assets/` — uploaded images, served at `/_assets/<filename>` (created automatically);
-  a group's page's in `spaces/<group>/_assets/`, a private page's in `spaces/~/<user>/_assets/`, a task's (with users) in `_tasks/files/<task id>/_assets/` of its space's folder (`spaces/<name>/_tasks/files/…`, the main space's at the top)
+  a group's page's in `spaces/<group>/_assets/`, a private page's in `spaces/~/<user>/_assets/`, a task's in `_tasks/files/<task id>/_assets/` of its space's folder (`spaces/<name>/_tasks/files/…`, the main space's at the top)
 - `$ZONE_DATA/_tasks/` — the tasks (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in `lists/<name>/`, and `lists.json`, the lists' registry, with the settings of All tasks; see Storage in `docs/spec/tasks.md`);
   each user's private tasks in `spaces/~/<user>/_tasks/`
 - `$ZONE_DATA/.git/` — the wiki's history: Zonewiki makes the folder a git repository at its first start (`GitSetup`) and commits every change made through it (Packing the repository, below).
   A folder inside another repository's working tree is made one only where that repository ignores it (`git check-ignore`; a home folder kept in git for its dotfiles, which ignores the rest): otherwise Zonewiki doesn't start, leaves the folder as it was (it checks before it writes anything there), and says to use a folder outside it or to add the folder to that repository's `.gitignore` (`outerRepo`), since a repository of the wiki's own would hide its files from the outer one, whose `git add` records a pointer, not the pages.
   A folder that is a repository already is the wiki's, wherever it lies.
-  A `.git` git doesn't take for a repository (an empty folder, an unmounted volume's mount point) stops the start, before anything is written: restore it, or remove it to start a new history (A wiki that lost its users, in `docs/spec/users.md`).
+  A `.git` git doesn't take for a repository (an empty folder, an unmounted volume's mount point) stops the start, before anything is written: restore it, or remove it to start a new history (Settings that name no user, in `docs/spec/users.md`).
   So does a bare repository as `.git` (`git clone --mirror` into it), which has no working tree for the wiki's files: clone it without `--mirror` or `--bare`.
   Its log says which it did at each start: "made … a git repository" (its files as they are, in one commit), "found a git repository in …" (the history goes on), or, without git on `PATH`, that the wiki keeps no history
 - `$ZONE_DATA/.zone-format` — the format the wiki's files are in, a number, in git (The data format, below)
@@ -890,21 +890,21 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, and
 ### The data format
 
 `.zone-format` at the wiki's root says which format the wiki's files are in: a number and a newline (`2`).
-Zonewiki writes it at a wiki's first start, in a commit of its own ("Note the format of the wiki's files"): its own format (2) for a wiki with users, the first (1) for one without, in which no step has anything to do.
+Zonewiki writes it at a wiki's first start, in a commit of its own ("Note the format of the wiki's files"): its own format (2) for a wiki whose settings name users then, the first (1) for one not named yet, in which no step has anything to do.
 A wiki without it is taken for a new one: Zonewiki takes nothing over from an older Zonewiki's files (what Zonewiki wrote before the file is no longer converted), and writes the file.
 
 | The file says | Zonewiki |
 |---------------|------|
-| Nothing (no file) | Writes its own format |
+| Nothing (no file) | As for 1 below; writes 1, or 2 where it names the wiki |
 | Its own format | Starts |
-| An older format | Runs the steps from that format on, each writing its number in its own commit |
+| 1 | Starts not named yet, or names the wiki where its settings name users (Naming a wiki, below); refuses one that had users before (The move into spaces/, below) |
 | A newer format | Doesn't start: "the wiki's files are in format 2 (.zone-format), which a newer Zonewiki wrote" |
 | Anything but a number | Doesn't start, and says how to mend it |
 
 | Format | Says |
 |--------|------|
-| 1 | The first. A wiki without users stays in it, whichever Zonewiki runs it |
-| 2 | With users, a user's pages are in `spaces/~/<user>/` and a group's in `spaces/<group>/`, not in `private/` and `groups/`; Zonewiki 0.8 moved them; this release refuses a wiki with users in format 1 (The move into spaces/, below) |
+| 1 | The first. A wiki not named yet stays in it, whichever Zonewiki runs it; its naming writes 2, moving nothing |
+| 2 | Named: a user's pages are in `spaces/~/<user>/` and a group's in `spaces/<group>/`, not in `private/` and `groups/`; Zonewiki 0.8 moved them; this release refuses a wiki in format 1 that had users (The move into spaces/, below) |
 
 **Why it is refused**: a newer Zonewiki changed files in ways this one would misread and then write over (an image rolled back after an upgrade).
 Start the newer Zonewiki again, or go back: revert, newest first, the commits that raised the number (`git log -- .zone-format`), and with them the steps they wrote.
@@ -915,7 +915,7 @@ a number in `.zone/` would still say the newer format, so the older Zonewiki wou
 A backup or a copy of the folder has the file either way, and a clone of the remote has it too.
 No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
-**How it works** (`go/internal/store/wikiformat.go`): `CheckWikiFormat` reads the file before anything at start writes, and `NoteFormat` writes the number in a commit of its own: a new wiki without users gets `FirstFormat` at its first start, and a wiki named at start (its first users) gets `SpacesFormat` last of its naming (`nameWiki`, `go/internal/wiki/naming.go`); one named while Zonewiki runs (/setup, `zonewiki user add`) gets it the same way, before the users are in effect (`nameAtReload`). Format 2 means named: a wiki in it has a user, and a reload that takes the last one away is refused, whatever the file says besides (`loginTakenAway`).
+**How it works** (`go/internal/store/wikiformat.go`): `CheckWikiFormat` reads the file before anything at start writes, and `NoteFormat` writes the number in a commit of its own: a new wiki not named yet gets `FirstFormat` at its first start, and a wiki named at start (its first users) gets `SpacesFormat` last of its naming (`nameWiki`, `go/internal/wiki/naming.go`); one named while Zonewiki runs (/setup, `zonewiki user add`) gets it the same way, before the users are in effect (`nameAtReload`). Format 2 means named: a wiki in it has a user, and a reload that takes the last one away is refused, whatever the file says besides (`loginTakenAway`).
 A change to what Zonewiki keeps in git that an older Zonewiki would misread raises `WikiFormat`, with a step at start that takes a wiki of the format before over and writes the new number into the same commit (`WriteWikiFormat`).
 Readers stay lenient all the same: the number says which steps Zonewiki ran, not that every file is as Zonewiki wrote it (a file edited by hand or pulled from elsewhere is read as before).
 The settings file and the rest of `.zone/` aren't covered: they are no wiki data (What is in .zone/, above), though a step follows in them what names a path it moves.
@@ -947,9 +947,10 @@ A user's watch file that is empty (0 bytes, a write a host's crash cut off) is t
 
 ### The move into spaces/
 
-Before format 2 a user's private pages were kept in `private/<user>/` and a group's in `groups/<group>/`; now they are in `spaces/~/<user>/` and `spaces/<group>/` (Private pages and Group pages in `docs/spec/users.md`), and with users `private/` and `groups/` are main-space folders like any other.
-Zonewiki 0.8 moved a wiki with users from that layout at its first start, in two commits by Zonewiki: "Move the users' and the groups' folders into spaces/", which held every file that moved byte for byte under its new name and wrote format 2, and right after it "Re-point links, list names and pins to the folders in spaces/"; before them, what was uncommitted in a file they took was committed in a commit of its own ("Save 4 files before moving the folders into spaces/").
-This release doesn't move a wiki: a start refuses one with users in format 1, or one whose history has a user's commit or whose `private/` or `groups/` holds a folder (`StartKind`, `HadUsersBefore`), and one where 0.8's journal of a move it began is there (`.zone/spaces-move.json`, `cutOffMove`), saying to start it once with Zonewiki 0.8, then this release; nothing is written first.
+Before format 2 a user's private pages were kept in `private/<user>/` and a group's in `groups/<group>/`; now they are in `spaces/~/<user>/` and `spaces/<group>/` (Private pages and Group pages in `docs/spec/users.md`), and `private/` and `groups/` are main-space folders like any other.
+Zonewiki 0.8 moved a wiki with users from that layout at its first start: a commit "Move the users' and the groups' folders into spaces/" that wrote format 2, and right after it "Re-point links, list names and pins to the folders in spaces/" (`repointedAtUpgrade` knows it by that subject).
+This release doesn't move a wiki: in format 0 or 1 a start refuses one whose history has a user's commit or whose `private/` or `groups/` holds a folder, whatever its settings name (`StartKind`, `HadUsersBefore`), and one where 0.8's journal of a move it began is there (`.zone/spaces-move.json`, `cutOffMove`), saying to start it once with Zonewiki 0.8, then this release; nothing is written first.
+One that never had users is named as a new wiki is, moving nothing (Naming a wiki, below).
 
 A wiki 0.8 moved still starts: nothing refuses it, though this release isn't meant for one. What it reads of the move:
 
@@ -958,13 +959,13 @@ A wiki 0.8 moved still starts: nothing refuses it, though this release isn't mea
 - What the history holds in `_tasks/files/` (where every task's files lay before the move, whatever its space) is the main space's past, every version of it (A task's files in `docs/spec/tasks.md`): in a wiki that went through the move, every member of the main space reads there the files the private and the group tasks had before it.
 - A wiki an earlier start moved into `spaces/` without its tasks' files (they lay in `_tasks/files/` and answered no one) has them taken to their tasks' spaces at its next start, each named in the log (`MendTaskFiles`; a file of that name already there stays, the one taken goes beside it under a free name).
 - A copy a page's move to another space wrote and didn't put in place (`.moving-<file>` in an uploads' folder, left by a kill or a crash) is taken away at the next start, named in the log (`DropStagedCopies`; Private uploads in `docs/spec/users.md`).
-- Whatever the format, with users or without, the start's warnings name each page and folder with a `~` in its name where no page's name may hold one, which Zonewiki doesn't list, open or search (The users' folders are in `spaces/~/` in `docs/spec/users.md`; `StrayMarks`).
+- Whatever the format, named or not, the start's warnings name each page and folder with a `~` in its name where no page's name may hold one, which Zonewiki doesn't list, open or search (The users' folders are in `spaces/~/` in `docs/spec/users.md`; `StrayMarks`).
 - A write of `.zone-format` that a kill cut off before its rename leaves its temp file beside it (`..zone-format.tmp-<n>`): the next start takes it away first, and says so in the log (`DropFormatTemps`, `atomicfile.DropTemps`), so nothing commits it.
 
-#### A wiki without users
+#### Naming a wiki
 
-A new wiki without users is noted as format 1.
-It is named (format 2) at the first user, whichever way they come; no restart is needed.
+A new wiki not named yet is noted as format 1.
+It is named (format 2) at the first user, whichever way they come; no restart is needed, and nothing moves.
 
 When the first users come with a change of the settings file while Zonewiki runs (`zonewiki user add`, the first-run page, a hand edit; sign-up needs a user first), the reload names the wiki before the change is in effect (`nameAtReload`, ReloadMu held, never PagesMu), as a start names one (`nameWiki`):
 
@@ -985,7 +986,7 @@ A wiki in format 2 whose settings name no user doesn't start (`StartKind`), and 
 
 #### An import
 
-`zonewiki import` takes an archive of an older format as it is; the first start of the imported wiki refuses one with users in the earlier layout, as above (Moving a wiki, below).
+`zonewiki import` takes an archive of an older format as it is; the first start of the imported wiki refuses one that had users in the earlier layout, as above (Moving a wiki, below).
 
 #### Sharing mode
 
@@ -1009,7 +1010,7 @@ Zonewiki writes each file whole (a reader never sees half of one), but a copy ta
 - **What git holds**: the pages, the uploads (`_assets/` and the private and groups' ones), the tasks and their lists (`_tasks/`, `spaces/~/<user>/_tasks/`), each with its history.
   With `git-remote` set (A git remote, above), `git -C "$ZONE_DATA" push origin` copies that elsewhere (Zonewiki doesn't push by itself); a change made on disk and not committed yet is in no commit.
 - **What git doesn't hold, and a clone of the remote lacks**: `.zone/`, above all
-  `config` (the users, their roles, groups, mail addresses and password hashes, the MCP tokens' hashes and every setting: without it, or emptied, a wiki with users won't start, `Store.StartKind`),
+  `config` (the users, their roles, groups, mail addresses and password hashes, the MCP tokens' hashes and every setting: without it, or emptied, a named wiki, or one whose history has users, won't start, `Store.StartKind`),
   `secret_key` (without it everyone signs in again),
   `grants` (without it every assistant connected through OAuth connects again),
   `links` (without it the open invite and reset links stop working)
@@ -1103,14 +1104,14 @@ It doesn't copy such a file: it reads it as a start would and writes what it und
 | A space's file, with settings that name users | writes it anew: its title, archived, listed and ended, and its entries that name a user or a group of the imported settings, `everyone` or `admins` |
 | An entry that names no user and no group of the imported settings, or can't be read | leaves it out, and says so: a later user or group of that name is in no space by its name alone |
 | A file that can't be read, or of a name no space has | passes it over, and says so: that space is no one's until an admin says who is in it |
-| Settings without users | passes every space's file over: without users nothing is asked |
+| Settings that name no user | passes every space's file over: no one is asked |
 | A line of `spaces.log` that isn't one Zonewiki writes (its time no RFC 3339 one, its `by` neither empty nor a user's name, an entry a member list doesn't read, a name in `came_in` or `left` no user can have, a title no space can have) | leaves it out, and counts it: no forged line says who changed what |
 | A private space's file (`~<user>/<name>`) of a user of the imported settings | writes it anew with its title alone (the name where it has none, or one no space may have); any other key a space's file has, a member list above all, is left out: a private space lets no one in |
 | A private space's file of a user the imported settings don't have | leaves it out, and says so, as an entry naming no one: the user's folder, which the history brings, is no one's, and a user added later under the name has it as a folder of Private |
 | Under `.zone/spaces/`, a folder whose name is not `~` and a user's name, a file in it whose name no private space has (`index`, a capital, a temporary file), a file directly named `~<user>`, anything deeper | not unpacked: no such entry makes a made space or writes anywhere else |
 | A private space's file that can't be read (an empty one, a key no space's file has) | leaves it out, and says so: its folder is a folder of Private |
 | A lock, a link or a folder where a file should be | not unpacked |
-| No space's file, in format 2 with users | the import says that every made space and the main space are no one's until an admin says who is in them; an archive in format 0/1 gets the main space's at the first start that names it, and is refused there if it had users (The data format, above) |
+| No space's file, in format 2 | the import says that every made space and the main space are no one's until an admin says who is in them; an archive in format 0/1 gets the main space's at the first start that names it, and is refused there if it had users (The data format, above) |
 
 The import says "Who is in each space came along (3 spaces)." and "Private spaces came along (2 private spaces)."
 What `zonewiki export`, `import` and `upgrade` say on the terminal names what was read from files (an entry left out, a folder's name), so a control character in it (an escape that clears the screen or sets the window's title, a byte that is no UTF-8, a character that turns the text's direction) is shown escaped as Go writes it (`\x1b`), never as it is (`oplog.Printable`).

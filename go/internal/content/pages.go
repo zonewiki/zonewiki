@@ -35,7 +35,7 @@ import (
 // them would see the list from before: none does. The web makes it from
 // the request (Server.newReq); it holds nothing of HTTP.
 type Req struct {
-	User       access.Asker // who is asking (userOf): its Name "" without users
+	User       access.Asker // who is asking (userOf): its Name "" for no one (Zonewiki itself)
 	Sharing    bool         // sharing mode: what shows other pages around the page is hidden, pages not for sharing left out
 	stamp      string       // TaskFiles.Stamp of the user (tasksStamp)
 	pinnedDone bool
@@ -465,9 +465,9 @@ func (rq *Req) HasUpdates(cn *Content) bool {
 // in the switcher.
 func (rq *Req) ListHidden(l tasksyntax.ListInfo) bool { return rq != nil && rq.Sharing && l.NoShare }
 
-// HasInbox: the user has an Inbox to show: anyone without users; with users
-// who may write tasks (a viewer makes none), and not in sharing mode, where
-// what is private isn't shown.
+// HasInbox: the user has an Inbox to show: who may write tasks (a viewer
+// makes none), and not in sharing mode, where what is private isn't shown;
+// a visitor none, an asker of no name the shared one.
 func (rq *Req) HasInbox(cn *Content) bool {
 	user := rq.Who()
 	if user.Name == store.Visitor {

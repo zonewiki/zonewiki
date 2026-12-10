@@ -314,8 +314,8 @@ func (ac *Access) SpaceFileCutOff(name string) bool {
 }
 
 // WriteGroupSpaces: a space's file for each group the settings s name
-// (KnownGroups) that has none, as the move into spaces/ writes it for a
-// group's folder that moves (GroupSpaceEntries: @<group>:writes and the
+// (KnownGroups) that has none, as Zonewiki 0.8's move into spaces/ wrote it
+// for a group's folder it moved (GroupSpaceEntries: @<group>:writes and the
 // group's owners as its owners); each with its line in .zone/spaces.log,
 // by Zonewiki. A group whose name is no space's (main, admins) gets none.
 // For the tests' wikis, whose groups' folders are their people's as they

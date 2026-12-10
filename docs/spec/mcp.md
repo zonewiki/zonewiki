@@ -25,7 +25,7 @@ So the wiki keeps up with what the user looks up, without the model writing on i
 ## Connecting an assistant
 
 **Two ways in.**
-With a login, a client is given only the address, `http://localhost:5080/mcp`: it opens the wiki in its user's browser, they sign in and allow it, and it gets tokens of its own (Connecting with OAuth, below).
+With OAuth on (the default), a client is given only the address, `http://localhost:5080/mcp`: it opens the wiki in its user's browser, they sign in and allow it, and it gets tokens of its own (Connecting with OAuth, below).
 Or a client registers the address with the HTTP transport and the header `Authorization: Bearer <token>`, a token that doesn't change, from the page **Connect an assistant** (below) or from `./run.sh user token NAME`: for a client that can't open a browser, or a script.
 Either way the assistant acts as the user whose token it is.
 A second token of the same owner only reads (A token that only reads, below).
@@ -34,7 +34,7 @@ A second token of the same owner only reads (A token that only reads, below).
 
 The page `/assistant` (`go/internal/web/assistant.go`, `assistant.html`): the token made in the browser, without a shell on the host.
 It is what **Settings** in the user menu opens (its first tab, **Assistant**; The settings pages in `docs/spec/navigation.md`) and makes the token of whoever is signed in, never another user's (no field names one); the shortcuts dialog links to it too ("Connect an AI assistant").
-A token is always a user's: without users (asked directly, behind the setup page) the page and its forms are a 404 (`tokensOwner`), and the token is written only into a section of a user who is still in the file (`setToken`).
+A token is always a user's: to a request with no user of the settings behind it the page and its forms are a 404 (`tokensOwner`; before the naming the gate answers first), and the token is written only into a section of a user who is still in the file (`setToken`).
 A viewer may make one too: their assistant reads, and its writing tools are refused.
 
 #### What the page shows
@@ -91,9 +91,9 @@ What Claude's apps (web, Desktop, mobile: a "custom connector"), Claude Code (`c
 Zonewiki is its own authorization server, on the same address, as the MCP authorization spec (2025-11-25) has it; nothing but Go's standard library.
 How it is built (the metadata, registration, codes, tokens, where connections are kept) is in How OAuth works, at the end.
 
-#### Only with users
+#### Only once named
 
-Someone has to sign in and allow, and a connection is always one user's, so OAuth is on when the wiki has users (`oauthOn`); a wiki without users shows only its setup page, and has none even asked directly (its routes are a 404, `/mcp` answers as without it).
+Someone has to sign in and allow, and a connection is always one user's, so OAuth is on only for a named wiki (`oauthOn`); before the naming the gate answers its routes and `/mcp` first: a `GET` with a redirect to the first-run page, anything else with a 403 (First run in `docs/spec/security.md`).
 `mcp-oauth = no` in the settings file turns it off: static tokens only, and the connections there are stop working until it is on again.
 
 #### What reaches it
@@ -204,7 +204,7 @@ A token can only read too: a second one beside the user's (A token that only rea
 
 ### Connections given less to see
 
-With users, a connection can be given only some of its user's spaces (`Less` on the grant: `no_private`, `spaces` in `.zone/grants`; `Asker.NoPrivate`, `Asker.OnlySpaces`).
+A connection can be given only some of its user's spaces (`Less` on the grant: `no_private`, `spaces` in `.zone/grants`; `Asker.NoPrivate`, `Asker.OnlySpaces`).
 The question asks **What may it see?**, a box each, all ticked: **each space the user is in**, by its title, the main space among them where they are in it (its pages, uploads and lists), and **their private pages, notes and tasks** (the personal space, the Inbox among them); what is unticked isn't there for the assistant.
 
 | Given | Reaches |
@@ -278,7 +278,7 @@ A tool that writes is refused to a viewer and to a connection that only reads.
 - **Pages** are named as in read_page: a slug, `/page/<slug>`, a full URL, `<slug>.md` or the page name (`mcpPageSlug`).
 - **A task** as the tools show it (`mcpTaskText`) includes `id:`, its 8-character short id (`shortID`), which the task tools take and a page can use as `[[task:…]]`.
   A task `id` is its id or a prefix of it (`FindTasks`: open, closed and archived tasks; an exact id wins; several matches are an error), and a `[[task:…]]` reference or a `/tasks?task=…` link work too (`findTask`).
-  `mcpTaskText` shows a task's title, a line of facts (status, private, tags, with users `assigned to: <name>` (marked when it is the user, or someone who can no longer be given tasks), importance when it isn't normal, start, due, repeat, keep, list), the `/tasks?task=…` link (`TaskHref`), its description and its comments.
+  `mcpTaskText` shows a task's title, a line of facts (status, private, tags, `assigned to: <name>` (marked when it is the user, or someone who can no longer be given tasks), importance when it isn't normal, start, due, repeat, keep, list), the `/tasks?task=…` link (`TaskHref`), its description and its comments.
   The tools call a task's text `description`, as the task's file and the edit dialog do; `notes`, its name in the tools before, is refused with a message saying so (an argument a tool doesn't know is otherwise dropped without a word, and an assistant's tool list may be older than the server).
 - **A tool failure the model can fix** (bad slug, empty query, text not found) is a result with `isError`, not a protocol error.
   The tasks API's 400s (bad date, empty title, bad interval) come back as tool errors (`RefusalOf` in `callMCPTool`).
@@ -322,7 +322,7 @@ Tasks filtered by these, separate lists included:
 | Argument | Filters |
 |----------|---------|
 | `tag` | Comma = all must match, case-insensitive. |
-| `list` | The tasks in that list (a list is no tag); `inbox`, or `none`: the Inbox, the tasks in no list, with users the user's own. |
+| `list` | The tasks in that list (a list is no tag); `inbox`, or `none`: the Inbox, the tasks in no list, the user's own. |
 | `status` | `open`, `closed` = done or won't do, `all`, or `updated`: the tasks with news for the user that they haven't seen, open or closed, as their Tasks links count them. |
 | `assignee` | A user's tasks, read as an embed's `assignee=` (`AssigneeParamMatches`): `me` (the assistant's user: "my tasks"), a user name, `none`, `a\|b`, `-a`. |
 
@@ -546,7 +546,7 @@ For logs: no read of the page first.
 `movePage`, as the editor's rename: links on the pages and in the tasks whose readers all see where the page went follow (Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, in one commit (those elsewhere than beside the page, or that the user doesn't write, in Zonewiki's right after: Who commits the links in `docs/spec/editor.md`); the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces whose readers don't all see where it went.
 The home page can't be renamed, and an existing target is an error.
 
-**To another space**: with users a move of a page (or a folder of them) to another space is made by whoever writes in both, and asked first, whichever way it goes (Who may move a page to another space in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with confirm="spaces/dev/plans#3fa1c2d4e5f6" (that exact value: it answers this question only)." until `confirm` is that value: the new name (a folder's with its slash or without) and a digest of the question's text (`wiki.ConfirmValue`).
+**To another space**: a move of a page (or a folder of them) to another space is made by whoever writes in both, and asked first, whichever way it goes (Who may move a page to another space in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with confirm="spaces/dev/plans#3fa1c2d4e5f6" (that exact value: it answers this question only)." until `confirm` is that value: the new name (a folder's with its slash or without) and a digest of the question's text (`wiki.ConfirmValue`).
 A yes to one name is none to another, and one to a question that changed since (a member list, a page put into the folder) is none either: the move asks again (`confirmArg`, `confirmHint`).
 The tool's definition says only "confirm"; the format is in the refusal, which has the bytes.
 To whoever doesn't write in both it is refused as a move to a place that isn't there, or of a page that isn't.
@@ -585,7 +585,7 @@ A folder (`slug="recipes/"`, its `/` saying so) is a tool error, not taken for a
 
 A new task list (`CreateListOp`, as New list… on the Tasks page: pinned for the user, last, so it is a pill of their list switcher):
 
-- `space` says whose (with users): `main` the main space's, `private` the user's own, whose tasks only they see, `private/<name>` one of their private spaces, kept in its folder and seen by them alone as their own (Private spaces in `docs/spec/spaces.md`), or a made space's name, kept in its folder, which only its members see (A group's lists in `docs/spec/tasks.md`);
+- `space` says whose: `main` the main space's, `private` the user's own, whose tasks only they see, `private/<name>` one of their private spaces, kept in its folder and seen by them alone as their own (Private spaces in `docs/spec/spaces.md`), or a made space's name, kept in its folder, which only its members see (A group's lists in `docs/spec/tasks.md`);
 - without `space`, the main space's, where the user writes lists there through this connection; where not (a connection not given the main space, a user outside it or who only reads there), it is a tool error that asks for `space` and names the spaces reached ("Give space: the main space isn't one the user writes lists in here; the spaces reached are private, crew").
 
 `space` is only a space whose lists the user sees through this connection (`ListSpaceOwner`), and there the list is made as New list… makes it, refused where they only read.
@@ -611,7 +611,7 @@ A task through `CreateTask`, the same code as `POST /api/tasks`.
 
 | Argument | Takes |
 |----------|-------|
-| `assignee` | With users (`update_task` takes it too): who does it, a user name, `me` or `none` (Assigning tasks in `docs/spec/users.md`). |
+| `assignee` | Who does it (`update_task` takes it too): a user name, `me` or `none` (Assigning tasks in `docs/spec/users.md`). |
 | `list` | The list the task goes in, by its address as `list_tags` gives it (`todo` the main space's, `recipes/todo` a space's, `private/todo` the user's own: A list's address in `docs/spec/tasks.md`), `""` or `inbox` for the Inbox (`update_task` takes it too). |
 | `due`, `start` | The deadline and the start: `YYYY-MM-DD` or a date word (Dates, below). |
 | `repeat` | daily/weekly/monthly/yearly/none; `repeat_every` 1–999. |
@@ -620,11 +620,11 @@ A task through `CreateTask`, the same code as `POST /api/tasks`.
 **Assignee**: the description sends "Anna should …" there rather than to a tag.
 A name that can't be assigned is a tool error saying why.
 
-**Lists**: without `list` a new task goes into the user's Inbox, as `c t` does (with users theirs alone; The Inbox in `docs/spec/tasks.md`), and with no assignee unless one is given.
-A call that names someone else as assignee (with users) needs a shared list: without one it is a tool error that names the shared lists there are, since the Inbox is the user's alone.
+**Lists**: without `list` a new task goes into the user's Inbox, as `c t` does (theirs alone; The Inbox in `docs/spec/tasks.md`), and with no assignee unless one is given.
+A call that names someone else as assignee needs a shared list: without one it is a tool error that names the shared lists there are, since the Inbox is the user's alone.
 The user's own name (`me`) needs none: a task in their Inbox is theirs, and no name is kept with it (A private task is yours in `docs/spec/users.md`).
 `update_task` gives a private task to someone else only with `list` in the same call, which asks first as any move to another space; the name alone is a tool error that says so, and nothing is shared without being asked.
-A task in the user's Inbox or one of their private lists is theirs alone (Private tasks in `docs/spec/users.md`), one in a shared list shared, and with users a shared task is always in a list (`update_task` with `list: ""` on one is a tool error): a tag never decides, and a list's name given as a tag is a tag.
+A task in the user's Inbox or one of their private lists is theirs alone (Private tasks in `docs/spec/users.md`), one in a shared list shared, and a shared task is always in a list (`update_task` with `list: ""` on one is a tool error): a tag never decides, and a list's name given as a tag is a tag.
 A name no list has is a tool error, but for a space's `general` (`dev/general`, the main space's `general`) in `create_task`, which is made with the task where the space has none and the user writes tasks there (The list general in `docs/spec/tasks.md`).
 `update_task` moves a task with `list`: never a shared task into a private list; **to another space** (a private one to a shared list too) only asked first, as a page's move is (Moving a task or a list to another space in `docs/spec/tasks.md`): the first try is a tool error that says the question and the exact `confirm` to pass ("Not moved: … To move it all the same, ask the user, then call again with confirm=\"recipes/todo#3fa1c2d4e5f6\" …", `moveHint`), the second, with it, moves it; a yes to one move is none to another.
 A move to another space changes no comments in the same call.
@@ -729,7 +729,7 @@ Uploads (`_assets/`, File paste and drag & drop in `docs/spec/editor.md`) are re
 - A text file (anything that is valid UTF-8 without NUL bytes: `.txt`, `.csv`, `.md`, `.json`, SVG …) comes as its text, cut off after 200 KB.
 - Anything else (a PDF, an archive) or a bigger image is only named, with how to fetch it over HTTP.
 
-Only uploads are read: a shared one, or with users one of the user's own private ones, one of a group they are in, or a task's file of a task they see (another user's is "No such file", as one that isn't there); no path leaves `_assets/`, and dot files aren't files.
+Only uploads are read: a shared one, or one of the user's own private ones, one of a group they are in, or a task's file of a task they see (another user's is "No such file", as one that isn't there); no path leaves `_assets/`, and dot files aren't files.
 
 #### `upload_file`
 
@@ -739,7 +739,7 @@ The name is the last part of `filename` (no dot files); **a taken name gets a nu
 
 Where it goes, by `page`:
 
-- with users, a file for a page in the user's private folder goes to `spaces/~/<user>/_assets/` and only they can open it;
+- a file for a page in the user's private folder goes to `spaces/~/<user>/_assets/` and only they can open it;
 - one for a page of a group they are in to `spaces/<group>/_assets/`, for the group;
 - a task's id as `page` makes it the task's file, in `_tasks/files/<id>/_assets/` of the task's space's folder (its link `/_tasks/files/<id>/_assets/<file>` whatever the space), seen by who sees the task (A task's files in `docs/spec/tasks.md`; "No task with this id" for one the user doesn't see);
 - one for a shared page, or for none, is shared;
@@ -812,7 +812,7 @@ Not yet: `read_page` saying which passages came from outside.
 
 The browser editor auto-saves to the file without committing (a commit comes with Done/Ctrl+S).
 A write tool that ran on such a page would take the user's draft into its own `(MCP)` commit, and an overwrite or delete would lose it, as it was never in git.
-So every page write first commits what the page holds uncommitted (`KeepPending` in `go/internal/content/pageops.go`: `IsUncommitted`, then `Save <slug>`, the message the Uncommitted list's commit gives; by the user who auto-saved it, with users, else Zonewiki), and the result says so: the user may have the page open.
+So every page write first commits what the page holds uncommitted (`KeepPending` in `go/internal/content/pageops.go`: `IsUncommitted`, then `Save <slug>`, the message the Uncommitted list's commit gives; by the user who auto-saved it, else Zonewiki), and the result says so: the user may have the page open.
 The browser's writes that replace or remove a page's text (delete, restore, rename, Keep mine, Reload theirs) do the same, through the same function.
 The editor's side is its own: each auto-save sends the hash of the text it last saw,
 so its next save after the model's write is merged with it (the user's textarea gets the model's change),
@@ -870,7 +870,7 @@ A refusal costs one call and sends each guide once per conversation, before the 
 
 ## Who sees a page
 
-With users (Group pages in `docs/spec/users.md`): for a user who is in a group the instructions say, before the guide, that where a page is kept is who sees it,
+For a user who is in a group (Group pages in `docs/spec/users.md`) the instructions say, before the guide, that where a page is kept is who sees it,
 and name their folders (`GroupsNote`: "spaces/~/alice/ only this user, spaces/dev/ the people in that space, anywhere else everyone who uses the wiki … a page moves to another space only once the user said yes to who will see it and who no longer will").
 Where any space reached is only read, they then say what the user may do in each, as this connection may (a connection that only reads, a viewer and a reader do no more than read; `rolesNote`): "Here the user writes in spaces/~/alice/, spaces/recipes/ (which they own), and only reads spaces/handbook/, the main space: file pages and make task lists only where they write", or, where they write nowhere, that nothing can be written.
 So a space only read is never offered as a place to file a page or make a list; the same is said for a user who is in no made space and only reads the main space, while one who writes in every space they reach is told no second list of their folders: only which they own ("They own spaces/recipes/."), and, in no made space, nothing.
@@ -941,7 +941,7 @@ A token always names a user: `mcpAuthorized` refuses an asker of no user (""), f
 The tools act as the token's user: their writes are committed in that user's name,
 `history` names authors,
 and another user's private pages don't exist for them (MCP in `docs/spec/users.md`).
-With OAuth on (users, and not `mcp-oauth = no`), a request without a token is a 401 that says where to sign in (`/mcp` says where to sign in, below);
+With OAuth on (not `mcp-oauth = no`), a request without a token is a 401 that says where to sign in (`/mcp` says where to sign in, below);
 the 403 with a hint to make a token is only for a wiki with `mcp-oauth = no` and no user's token.
 The tools write, so an open `/mcp` would let anything that reaches the port change the wiki; a token is never optional.
 A wrong or missing bearer gets 401 (`WWW-Authenticate: Bearer`); wrong tokens are throttled per client like wrong passwords (`mcpThrottle`, its own count: after 5, 429 with `Retry-After`, waits doubling from 1 minute to an hour; see `docs/spec/security.md`).
@@ -1017,7 +1017,7 @@ The metadata names it (`revocation_endpoint`).
 
 #### Where connections are kept
 
-**Connections are kept** in `.zone/grants` (`grants.go`): the id, the user (always one: `NewGrant` makes none of "", and one an earlier Zonewiki kept for a wiki without users is ended by the sweep of the gone users' connections, `EndGoneUsersGrants`, at the naming and every start and reload after it), the client's name, the hash of its client id, the redirect host, what it was given less than its user (whether it only reads, not their private place, only some of their spaces), when it was made, the day it was last used, the token hashes and when they expire.
+**Connections are kept** in `.zone/grants` (`grants.go`): the id, the user (always one: `NewGrant` makes none of "", and one an earlier Zonewiki kept of no user, before a naming, is ended by the sweep of the gone users' connections, `EndGoneUsersGrants`, at the naming and every start and reload after it), the client's name, the hash of its client id, the redirect host, what it was given less than its user (whether it only reads, not their private place, only some of their spaces), when it was made, the day it was last used, the token hashes and when they expire.
 Owner-only (0600), written whole, one change at a time (`ChangeGrants`: a lock in the process and `LockFile` on `.zone/grants.lock`, as a command writes it too), not committed (state, like `.zone/links`), read again when the file changed (`ReadGrants`).
 Not in the settings file: tokens change by the hour, and a change there is a change of the settings.
 

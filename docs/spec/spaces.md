@@ -34,7 +34,7 @@ The rest of this file is how they are kept.
 | Private | `spaces/~/<user>/<name>/` | its user, who owns; fixed | its user (Making a private space) |
 | Made | `spaces/<name>/` | as its owners say | anyone who may write |
 
-A wiki not named yet has no users, so no one is in any space: its folders in `spaces/` are as their paths say, and no one's until a user or a space's file takes them in.
+A wiki not named yet has no one in any space: its folders in `spaces/` are as their paths say, and no one's until a user or a space's file takes them in.
 
 ## Members and roles
 
@@ -537,7 +537,7 @@ A page or list of a space the connection doesn't reach is "No page …", as for 
 A write aimed at one is refused with the spaces that are its own, which says nothing of what is there.
 A connection given no space at all still reads the wiki's guide.
 **A limit holds for what the connection already holds**: an upload ticket (`upload_file`) is spent as the connection or token that asked for it is then, so it uploads nothing once that connection only reads or is given fewer places, and ends with it, when it is disconnected or the token is taken back or replaced; another connection of the same user counts for nothing.
-**A user gone from the settings loses their connections**, however they went (the admin page, `zonewiki user remove`, the file edited by hand, a rename, which is the old name gone, a switch to a wiki password, which ends every user's), as the change takes effect, or at the next start where it was made while Zonewiki was down, so none reaches a space for a user later made under that name; a disabled user keeps theirs, refused while they are (How reloading works in `docs/spec/users.md`).
+**A user gone from the settings loses their connections**, however they went (the admin page, `zonewiki user remove`, the file edited by hand, a rename, which is the old name gone), as the change takes effect, or at the next start where it was made while Zonewiki was down, so none reaches a space for a user later made under that name; a disabled user keeps theirs, refused while they are (How reloading works in `docs/spec/users.md`).
 
 ### Tools that name a space
 
@@ -640,7 +640,7 @@ A space's folder is its place whoever is in it, so emptying a member list publis
 `Place.Folder`, `home` and `uploads` follow from it; `PlaceAt`, `SpaceTop` (once the folder is found), the uploads' address (`AddressedFolder`: `~alice/journal`) and the folder completion of a new page (`public/js/completion.js`) know a private space's folder by it.
 A page's name holds `~` only as the folder of the personal spaces, `spaces/~/<user>/`; a personal space's name, `~<user>`, is an address (an upload's URL, a tool's `space`), never a path, and `spaces/~<user>/` is no page's name.
 The personal spaces have a folder of their own so that a commit rewrites a small tree in git, not one with an entry for every user beside the made spaces' (How big a wiki can be in `docs/spec/deployment.md`).
-With users, `spaces` is no page's or folder's name at the wiki's top; a path under `spaces/` that is no space's is no one's.
+`spaces` is no page's or folder's name at the wiki's top; a path under `spaces/` that is no space's is no one's.
 
 ### Every place answers from its member list
 
@@ -681,10 +681,10 @@ The main space's file of the tasks in no list is made, where it is missing, only
 ### The upgrade to spaces
 
 Zonewiki 0.8 moved a wiki with users from the earlier layout at its first start: `private/<user>/` to `spaces/~/<user>/`, `groups/<group>/` to `spaces/<group>/` (a space with `@<group>:writes` and the group's owners as its owners), the shared wiki becoming the main space (`everyone:writes, admins:owns`), the links and the lists' names re-pointed.
-This release doesn't move a wiki: a start refuses one in that layout, and one whose move 0.8 began and didn't finish, saying to start it once with Zonewiki 0.8 (The move into spaces/ in `docs/spec/deployment.md`).
+This release doesn't move a wiki: a start refuses one in that layout that had users, and one whose move 0.8 began and didn't finish, saying to start it once with Zonewiki 0.8 (The move into spaces/ in `docs/spec/deployment.md`).
 `private/` and `groups/` at the wiki's top, where Zonewiki 0.7 kept a user's and a group's pages, are main-space folders, on disk and in the history alike.
 Addresses of the earlier layout answer as a page that isn't there.
-A change of the settings that brings a wiki without users its first users while `private/` or `groups/` hold folders, or whose history has a user's commit, is refused, nothing written, saying both ways out (A wiki without users in `docs/spec/deployment.md`).
+A change of the settings that brings a wiki not named yet its first users while `private/` or `groups/` hold folders, or whose history has a user's commit, is refused, nothing written, saying both ways out (Naming a wiki in `docs/spec/deployment.md`).
 
 ## The folder view of a space
 

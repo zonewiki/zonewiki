@@ -72,8 +72,8 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 
 | Key | Does | Values | Default |
 |-----|------|--------|---------|
-| `password` | The login gate without users: a hash (an earlier Zonewiki's `config passwd`; naming the wiki ends it) | `pbkdf2-sha256:<iterations>:<salt>:<hash>` | no login |
-| `mcp-token` | An old key (Zonewiki 0.8, a wiki without users): read into nothing, as a token is always a user's; naming the wiki drops it | any: not read | none |
+| `password` | An old key (an earlier Zonewiki's `config passwd`): a wiki not named yet asks for it before its first-run page (First run, `docs/spec/security.md`); naming the wiki ends it | `pbkdf2-sha256:<iterations>:<salt>:<hash>` | none |
+| `mcp-token` | An old key (Zonewiki 0.8): known, read into nothing, as a token is always a user's; naming the wiki drops it | any: not read | none |
 | `mcp-read-token` | The same, of the token that only reads | any: not read | none |
 | `hosts` | Names Zonewiki may be reached by besides localhost (The Host check in `docs/spec/security.md`) | host names, comma-separated | localhost only |
 | `base-url` | Zonewiki's address as the browser knows it, for links handed to AI clients (`docs/spec/mcp.md`) and links in mail | a URL (`https://wiki.example.org`) | the address the request came in on |
@@ -90,8 +90,8 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | `notice` | A line across the top of every page, for everyone (The notice, below) | text, one line, at most 200 characters | none |
 | `imprint` | Where the wiki's imprint is: a link under the page, for whoever isn't signed in (The imprint and privacy links, below) | an address (`https://example.org/imprint`) or a path in the wiki (`/page/imprint`) | none |
 | `privacy` | Where its privacy policy is, beside it | as `imprint` | none |
-| `no-login` | An old key (Zonewiki 0.8), ignored whatever its value: a wiki without users shows its first-run page all the same (First run, `docs/spec/security.md`). A start logs that it is ignored, and so does a reload that brings it (`WarnNoLoginIgnored`); any write of the file drops it (`SaveConfig`); `config set no-login` is refused | anything (ignored) | — |
-| `mcp-oauth` | `no`: assistants connect with a static token only, not by signing in through the browser (Connecting with OAuth, `docs/spec/mcp.md`) | `yes`/`no` (as `query-log`) | yes, with a login |
+| `no-login` | An old key (Zonewiki 0.8), ignored whatever its value: a wiki not named yet shows its first-run page all the same (First run, `docs/spec/security.md`). A start logs that it is ignored, and so does a reload that brings it (`WarnNoLoginIgnored`); any write of the file drops it (`SaveConfig`); `config set no-login` is refused | anything (ignored) | — |
+| `mcp-oauth` | `no`: assistants connect with a static token only, not by signing in through the browser (Connecting with OAuth, `docs/spec/mcp.md`) | `yes`/`no` (as `query-log`) | yes |
 | `oauth-log` | A line in Zonewiki's log for each request of an assistant's connect, naming no secret, to see why a client doesn't connect (The OAuth log, `docs/spec/mcp.md`) | `yes`/`no` (as `query-log`) | no |
 | `storage-max` | How much the wiki may hold: past it, nothing new is made (Storage limit, below) | a size (`5GB`) | no limit |
 | `signup-domains` | Sign-up takes only addresses at these domains (Sign-up, below) | domains, comma-separated (`example.org, example.net`), a leading `@` allowed | any address |
@@ -271,18 +271,19 @@ so a wiki pushed where others can read it should get new passwords.
 A backup of the data folder has the file; a clone of the git remote doesn't.
 Back up `.zone/config` too where the git remote is the only copy, or add the users again after a restore (Backups in `docs/spec/deployment.md`).
 
-#### A wiki that lost its users
+#### Settings that name no user
 
-A wiki that lost its users doesn't start open (`Store.StartKind`, `go/internal/store/startkind.go`): when the settings it reads name no user (a wiki password or an old `no-login` line doesn't count) but the history has commits by users (or, without a history, a copy made without its dot-files, its folders say it had users: one in `spaces/` (a made space's or a user's), `private/` or `groups/`),
-Zonewiki refuses to start,
-naming one of them,
+Zonewiki doesn't start on settings that name no user (an old `password` or `no-login` line doesn't count) where the wiki is named or had users (`Store.StartKind`, `go/internal/store/startkind.go`).
+In format 2 that is always so, no git asked: it says to restore the file from a backup, or add a user (`zonewiki user add NAME`).
+In format 0 or 1 it is so where the history has commits by users (or, without a history, a copy made without its dot-files, its folders say it had users: one in `spaces/` (a made space's or a user's), `private/` or `groups/`):
+the start names one of them,
 and says to restore the file from a backup,
 or add the users again with Zonewiki 0.8 and start it once with 0.8, which takes them on (this release's `zonewiki user add` refuses a wiki in format 0 or 1 that had users, as its naming does).
-It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys, a wiki password or an old `no-login`: its first-run page could only name it, and that naming is refused for the same history (`HadUsersBefore`).
+It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys, an old `password` or `no-login`: its first-run page could only name it, and that naming is refused for the same history (`HadUsersBefore`).
 Settings with users ask no git here (their naming asks it).
-A new wiki has no such commits and starts as before, with or without a settings file.
-Without a history, that refusal says to copy the wiki again with its hidden files (`.git`, `.zone/`, `.zone-format`) or restore the settings file, or, where it really is a new wiki without users, to rename or remove the folders: a wiki never named that is run without git and keeps pages in a folder of `spaces/` is refused too, as it can't be told from such a copy.
-A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say there were no users.
+A new wiki has no such commits and starts, not named yet, with or without a settings file.
+Without a history, that refusal says to copy the wiki again with its hidden files (`.git`, `.zone/`, `.zone-format`) or restore the settings file, or, where it really is a new wiki, to rename or remove the folders: a wiki never named that is run without git and keeps pages in a folder of `spaces/` is refused too, as it can't be told from such a copy.
+A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say that no user made a commit.
 So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git.
 Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.
 A `.git` symlink to nothing (its repository's volume unmounted) stops every start, with or without the settings file, and no new repository is made in its place.
@@ -294,9 +295,9 @@ Every branch counts, not only the one checked out.
 What the repository's own files and config say doesn't hide a user's commit from these reads: no mailmap (a `.mailmap`, `mailmap.file`, `mailmap.blob`), no replace refs (`git replace`), and no conversion before the author is matched, whatever `i18n.logOutputEncoding` or `i18n.commitEncoding` says or a commit's own header names (`git commit` writes `i18n.commitEncoding` there without converting the bytes, so one made under UTF-16 is still a user's: the message then says "someone").
 Where the branches show no user, so do the commits no branch or other ref reaches, among all the repository's objects (`userInObjects`): a user's commit there refuses the start as above, so refs lost (a botched copy) or only partly (a tag or a stash left) can't open the wiki.
 A pack in the repository's own packs folder that lost its index (a `.pack` without its `.idx`), whose objects git passes over, refuses the start too, saying to restore the repository or the file from a backup; what else lies in the packs' folder (an interrupted `gc`'s `tmp_pack_*`, a stray file) doesn't.
-A wiki without users in its settings is refused so too while a `.pack` stands without its `.idx` (a crash, or the moment of a repack).
+Settings that name no user are refused so too while a `.pack` stands without its `.idx` (a crash, or the moment of a repack).
 So does anything git says on stderr as it lists the objects (an `.idx` empty or corrupt, a damaged object), which it passes over with success; only a partial clone's warning of its promisor remote doesn't.
-A repository without users whose commits no ref reaches (undo's leftovers, a detached `HEAD` whose branch was deleted) starts, and so does one with no commit yet, or only files added.
+A repository with no user's commit among those no ref reaches (undo's leftovers, a detached `HEAD` whose branch was deleted) starts, and so does one with no commit yet, or only files added.
 This search runs at every start of a wiki in format 0 or 1 whose settings name no user, and whose branches show no user; on a repository of 100,000 commits it takes about half a second.
 These reads name their repository (`--git-dir`), which git reads whoever owns it (`safe.directory` is passed too): a folder another user owns (root in a container on the host user's folder) starts as before, or is refused for its lost settings file.
 
@@ -317,14 +318,14 @@ With `run.sh` they are `./run.sh user …`, `./run.sh group …` and `./run.sh c
 | `user shared NAME` | Several people sign in to this account (a demo's): its password and token are set by these commands only; `--remove` undoes it (Shared accounts, below) |
 | `user invite NAME [--role ROLE]` | A link for a new user to choose their password, for 7 days, shown once (Invite and reset links, below) |
 | `user reset NAME` | A link for a user to set a new password, for 24 hours, shown once |
-| `user remove NAME` | Removes a user: their private pages and tasks stay on disk; never the last one (Between a password and users, below) |
+| `user remove NAME` | Removes a user: their private pages and tasks stay on disk; never the last one (The first user and the last, below) |
 | `user list` | The users: each one's role (but editor), "MCP token", their groups, whether they wait for approval or are disabled, "shared", their address |
 | `group includes NAME [+G] [-G]` | A group made of groups: who is in G is in NAME too (`+dev`), or no longer by way of it (`-dev`); alone: what it includes, and who is in it |
 | `group owners NAME [+USER] [-USER]` | Who says who is in the group, in the browser (A group's owners, below); alone: its owners |
 | `group list` | The groups: what each includes, its owners, and who is in it |
 | `config check` | What's wrong, or each setting in effect and where it comes from |
 | `config set KEY VALUE` | Sets any other key of the wiki's table; a value is one line |
-| `config unset KEY` | Back to its default (`mcp-token`, `mcp-read-token`: the old line goes); never the `password` of a wiki without users (name it: `user add`) |
+| `config unset KEY` | Back to its default (`mcp-token`, `mcp-read-token`: the old line goes); never the old `password` of a wiki not named yet (name it: `user add`) |
 
 ```bash
 ./run.sh user add alice                # asks for her password twice; the first user is an admin
@@ -354,16 +355,16 @@ A password from a command has at least 8 characters (`AskPassword`, `PasswordMin
 They refuse a change Zonewiki wouldn't start with ("not changed: …", the file as it was):
 a user who is there already (add) or isn't (the others),
 a value that doesn't check (or isn't one line),
-`config set password`/`mcp-token`/`mcp-read-token` (a user's: `user passwd NAME`, `user token NAME`; without users the command says to name the wiki, `user add NAME`),
-`config unset password` on a wiki without users (unset, it would leave the next start's naming to whoever comes first; `user add NAME` ends it instead), read from the file as the command parsed it, a file it can't read refusing too; `config unset mcp-token` takes the old line out.
+`config set password`/`mcp-token`/`mcp-read-token` (a user's: `user passwd NAME`, `user token NAME`; on a wiki not named yet the command says to name it, `user add NAME`),
+`config unset password` on a wiki not named yet (unset, it would leave the next start's naming to whoever comes first; `user add NAME` ends it instead), read from the file as the command parsed it, a file it can't read refusing too; `config unset mcp-token` takes the old line out.
 `user add` of a name with an open invite is refused too (Invite and reset links, below).
-`config set no-login` is refused, whatever the value: the key is ignored (a wiki without users waits for its first user, `user add NAME` or the first-run page), and every write of the file (the commands, the admin page, sign-up, invites, `/setup`, a password changed) drops an old `no-login` line.
+`config set no-login` is refused, whatever the value: the key is ignored (a wiki not named yet waits for its first user, `user add NAME` or the first-run page), and every write of the file (the commands, the admin page, sign-up, invites, `/setup`, a password changed) drops an old `no-login` line.
 An import (`zonewiki import`) takes the archive's file as it is, an old `no-login` too: the start logs that it is ignored, and the next write drops it.
 
-#### Between a password and users
+#### The first user and the last
 
-The first `user add` ends the wiki's `password` and takes out its old `mcp-token` and `mcp-read-token` lines, which opened nothing (with users each has their own), and says so.
-The last user never goes: every wiki with users keeps one, as it is named (format 2) and its spaces/ is theirs, so `user remove` refuses the last ("add another first"); the reload and the start refuse a file without users on a named wiki too (`loginTakenAway`, `StartKind`).
+The first `user add` ends the wiki's old `password` and takes out its old `mcp-token` and `mcp-read-token` lines, which opened nothing (each user has their own), and says so.
+The last user never goes: a named wiki keeps one, as it is in format 2 and its spaces/ is theirs, so `user remove` refuses the last ("add another first"); the reload and the start refuse a file that names no user on a named wiki too (`loginTakenAway`, `StartKind`).
 
 #### Never back to no admin
 
@@ -384,7 +385,7 @@ Lowercase letters, digits and inner hyphens (`UserNameRE`), since a name becomes
 `me` and `none` are the words for whoever is signed in and for no one (Assigning tasks, below), and `anonymous` is who a public wiki's visitors change pages as (`VisitorAuthor`; Visitors, below), so a user of that name would look like them in a page's history.
 The settings file is refused with such a section, naming its line (`fileUsers`), and `user add`, an invite, sign-up and the first-run page say so before they write (Assigning tasks, below).
 `everyone` and `admins` are no new user's name either (`UserNameKept`, `NewUserNameRefused`): a space's member list reads them as every user and the admins, so a user of such a name could never be named in one.
-The same doors refuse them, and so does any change of the settings file that adds such a user (`saveConfig`); a user made by either name before is kept, and is never written into a member list (the upgrade leaves such an owner out of a group's space, saying so in the log: `GroupSpaceEntries`) nor touched there by what is done to them (`entryNames`).
+The same doors refuse them, and so does any change of the settings file that adds such a user (`saveConfig`); a user made by either name before is kept, and is never written into a member list nor touched there by what is done to them (`entryNames`).
 `private` and `main` stay users' names: a personal space's folder is in `spaces/~/`, apart from the made spaces' (`spaces/~/private/` is never `spaces/private/`), and an entry names no place.
 A user's MCP token is optional: without one they have no MCP access.
 
@@ -399,7 +400,7 @@ a removed or disabled user is signed out with their next request (the session mu
 a new role applies from the user's next request, a lowered one to their writes at once (How reloading works, below);
 a changed MCP token takes effect at once, the old one refused.
 A changed password ends the sessions signed in with the old one (`passwordStamp`, Sessions and passwords below), the user's own included.
-Users ↔ no users signs everyone out, as `SignedIn` checks.
+The naming signs out a session of an old wiki `password`, as `SignedIn` checks.
 A new `git-remote` re-points `origin` (`setGitRemote`); a new `noshare` clears its cache; the change is logged (How the file is written, below).
 Throttles, caches and the search index stay.
 
@@ -411,11 +412,11 @@ and `GET /api/health` answers 503 with it (without a session: only that there is
 so `zonewiki health` (the container's healthcheck) fails until the file is fixed.
 A broken edit never locks everyone out or opens the wiki.
 A file removed while Zonewiki runs counts the same (taking the users away would open the wiki): Zonewiki keeps its settings until the file is back, or a restart.
-So does a file that takes the login away, no users and no password where there were (by hand, an emptied or truncated file): only a restart takes that, on purpose, and not where the history has users' commits (A wiki that lost its users, above).
+So does a file that names no user where there were (by hand, an emptied or truncated file, an old `password` left or not): a named wiki (format 2) keeps one (`loginTakenAway`), and a start refuses such settings too (Settings that name no user, above).
+Before the naming, a file that takes an old `password` away is kept out the same way: only a restart takes that, on purpose (whoever reaches the first-run page first then names the wiki), and not where the history has users' commits.
 The reload asks no git for it: the running wiki had a login a moment ago, so it keeps it whatever the file says, and the log says so.
-A wiki already without users takes a change that keeps it without them: it waits for its first user already, and its next start answers for it.
-So does one that takes the last user away while a wiki password stays: a wiki with users is named (format 2) and keeps one (`loginTakenAway`); at a start, format 2 without a user is refused too.
-A change that brings a wiki its first users names it before they are in effect (`nameAtReload`, A wiki without users in `docs/spec/deployment.md`), and is refused where a start would refuse the naming (a user's commit in the history, a folder holding a file in `private/` or `groups/`): the first-run page takes the change back and says why, and a hand edit or `zonewiki user add` is kept in the file, for the next start to answer alike.
+A wiki not named yet takes a change that leaves it so: it waits for its first user already, and its next start answers for it.
+A change that brings a wiki its first users names it before they are in effect (`nameAtReload`, Naming a wiki in `docs/spec/deployment.md`), and is refused where a start would refuse the naming (a user's commit in the history, a folder holding a file in `private/` or `groups/`): the first-run page takes the change back and says why, and a hand edit or `zonewiki user add` is kept in the file, for the next start to answer alike.
 
 #### How the file is written
 
@@ -444,7 +445,7 @@ A request still running after 10 s (`DrainWait`: a slow download) doesn't hold t
 A write doesn't wait for the change: it is asked under both sets, the one in effect and the one waiting, and must hold under both (`UnderBoth`, A write follows a change at once in `docs/spec/security.md`), so a lowered role or a member taken off a list writes nothing from the change on, while what they read and a role raised wait for the swap.
 What needs no login (`authExempt` but `/mcp`, which acts as its token's user: the login and logout, `/setup`, `/signup`, a welcome link, OAuth's token, register and revoke calls and its metadata, `/api/health`, `/public/`) isn't counted, so anyone on the network can't hold every change back with a login whose body never ends.
 Such a route takes the settings once as it begins and answers from that one set (`login`, `SignedIn`, `oauthToken`, `setupRoute`, `welcomeRoute`), so a change taking effect under it can't mix two in one answer: a login checks the user and password and stamps its session from the same set, and a session the next request finds out of date (its user gone or disabled, its password changed, users switched for a password) is none, as ever; what such a route writes is judged again as it is written: setup against the settings file (it names no user yet, and a password it has is the one the session signed in with), a welcome link against the file and the links (still there, its maker still an admin: `linkOpens`), a sign-up besides that sign-up is still on and with the role and approval the file has now, and an OAuth connection against the newest settings under the connections' lock (`NewGrant`, `RefreshGrant`), so a removal that ends the user's connections after it ends this one too.
-A user who is no longer in the settings, however they went (the admin page, `zonewiki user remove`, the file edited by hand, a switch to a password), loses their connections as the change takes effect, and one taken out of the file while Zonewiki was down at the next start (`EndGoneUsersGrants`), so none comes alive again for a user later made under that name (not at a start refused because the settings file of a wiki that had users is gone, `Store.StartKind`: nothing is ended before the refusal, so restored from a backup, it finds its users' connections, and its admins' links, as they were); a start that names the wiki (`zonewiki user add` while it was down) ends every user's connection and admin link it finds, as a naming at /setup does, since the wiki had no user before, and where that fails (a file that can't be read or written) stops before format 2, so the next start ends them again; a disabled user keeps theirs, refused while they are. A file saved for a moment with a user left out ends that user's connections too: they connect again.
+A user who is no longer in the settings, however they went (the admin page, `zonewiki user remove`, the file edited by hand), loses their connections as the change takes effect, and one taken out of the file while Zonewiki was down at the next start (`EndGoneUsersGrants`), so none comes alive again for a user later made under that name (not at a start refused because the settings file of a wiki that had users is gone, `Store.StartKind`: nothing is ended before the refusal, so restored from a backup, it finds its users' connections, and its admins' links, as they were); a start that names the wiki (`zonewiki user add` while it was down) ends every user's connection and admin link it finds, as a naming at /setup does, since the wiki had no user before, and where that fails (a file that can't be read or written) stops before format 2, so the next start ends them again; a disabled user keeps theirs, refused while they are. A file saved for a moment with a user left out ends that user's connections too: they connect again.
 
 ## Roles
 
@@ -482,7 +483,7 @@ and an admin without that access manages them on `/admin`.
 
 #### The first user is an admin
 
-`user add` on a wiki without users writes `role = admin` and says so, unless `--role` says otherwise; so does the first-run page, so that someone can manage the others.
+`user add` of the first user writes `role = admin` and says so, unless `--role` says otherwise; so does the first-run page, so that someone can manage the others.
 The first user names the wiki (format 2) as Zonewiki takes the file, running or at its next start, without a restart; the command tells the first user by the file it read (`c.f`), never by a parse that can come back empty.
 So one person running their own wiki is its admin without doing anything.
 Every other user is an editor unless `--role` says otherwise.
@@ -626,8 +627,8 @@ A guide no one sees (in a folder in `spaces/` of no user or no space, or straigh
 A guide in a made space's folder (`spaces/dev/AGENTS.md`, and what it pulls in there) steers the assistant of everyone in the space, so it is its owners': the others in it read it and are told "Only an owner of the space dev can change this page … Ask one of its owners."
 An assistant is given a space's guide only for a page or folder of that space, and told whose it is ("the guide of the space dev, written by its owners"); the wiki's guide holds over it.
 A space with no owner has guides nobody changes until it has one.
-A wiki not named yet has no users, so no one writes its guides before its first user, an admin, comes.
-A wiki with users but no admin (from before roles) has no one who writes the wiki's guide, until `zonewiki user role NAME admin`.
+No one writes a wiki's guides before it is named: its first user, an admin, comes then.
+A wiki with no admin (named before roles) has no one who writes the wiki's guide, until `zonewiki user role NAME admin`.
 
 #### What still reaches a guide
 
@@ -693,7 +694,7 @@ On **Groups** (`/groups`: a tab of the user menu's **Settings**, a link in the s
 They are in it and are its **owner**.
 **Make the group** writes their names, and nothing else: no folder, no page, no space's file and no commit; it comes back to `/groups`, saying "Made the group apollo. A space whose member list names @apollo is its people's: no list names it yet." (`groupsDone`, of a group there is only).
 A group made so is in no space: a space is its people's only once its member list names it, and an entry already naming it (left by a change by hand, or a file from a backup) is taken out first (Entries that name no one, in Group pages below).
-No page or command makes or manages a space yet: a space's member list is written by hand on the host, or was written by the upgrade to `spaces/`.
+No page or command makes or manages a space yet: a space's member list is written by hand on the host, or was written by Zonewiki 0.8's move into `spaces/`.
 Not for a viewer (who changes nothing: 403) or a visitor; a disabled user, or a name the settings no longer have, gets a 404 from every `/groups` route (`noGroupsHere`).
 What it doesn't do: change what a group includes (an admin's).
 
@@ -876,7 +877,7 @@ an open link of theirs goes too, and their assistants' connections end (`RevokeG
 The admin's own row ("(you)") has no Disable or Remove… in its menu, and a POST that disables or removes the admin themselves is refused ("you can't … yourself here. Another admin can.").
 A slip there would lock them out of the wiki, and it would only be allowed with another admin left, who can do it.
 They can still change their own role, to step down while another admin remains.
-As the last user is always the admin themselves, this is also why the last user can't be removed here, nor by the host: a wiki with users keeps one (Between a password and users).
+As the last user is always the admin themselves, this is also why the last user can't be removed here, nor by the host: a named wiki keeps one (The first user and the last).
 
 ### How the admin page saves
 
@@ -1025,7 +1026,7 @@ It greets the invitee by name (or says whose password it sets) and asks for a pa
 Only its POST uses the link: an invite adds the user with its role;
 a reset sets the new password, which ends every session of the old one (`passwordStamp`) and the connections of the assistants they allowed (`RevokeGrantsOf`: whoever needs a reset may have lost the account to someone; their static token stays, to be revoked on Connect an assistant);
 either way the change is logged as that user's, the link is gone, and they are signed in (a session made with the new hash, `setSessionHash`, as the settings take effect only once the request has ended).
-A user who was removed (reset), or a name someone took meanwhile (invite), is refused, as is a wiki that has no users any more.
+A user who was removed (reset), or a name someone took meanwhile (invite), is refused.
 
 **A link that doesn't work**, wrong, used, expired, replaced or its maker no admin any more, gets one page for all ("This link doesn't work", 404), and a client trying them is throttled as for wrong passwords (`welcomeThrottle`).
 
@@ -1116,7 +1117,7 @@ signup-approval = yes                    # an admin approves each account; defau
 
 On when `ZONE_SIGNUP` is, with a mail server (Zonewiki won't start with `ZONE_SIGNUP` and no `ZONE_SMTP_HOST`), the wiki has users (an admin to manage them) and `base-url` is set (`SignupOn`).
 The link in the mail is always on `base-url`, never on the address the request came in on: a request with a forged `Host` would otherwise send the link to another site.
-Without users or `base-url` it is off and Zonewiki says why in its log at start; `/signup` answers 404 then.
+Before the wiki is named, or without `base-url`, it is off and Zonewiki says why in its log at start; `/signup` answers 404 then.
 The login page links to it ("No account yet? Sign up"), and the admin page's Users tab says it is on, for whom and as what.
 
 ### Asking for an account
@@ -1166,11 +1167,11 @@ A mail that can't be sent (the server down, refusing, no STARTTLS) is logged wit
 
 ### The login page
 
-The login page asks for the user name or mail address, and the password (`login.html`; the field "Name or mail address" only with users).
+The login page asks for the user name or mail address, and the password (`login.html`; before the naming only an old wiki `password`, without the field "Name or mail address").
 What is typed there with an `@` is a mail address: it names the user whose confirmed address it is (`email`, `UserByEmail`), never an address waiting to be confirmed (`email-pending`); without an `@` it is a user name.
 Either is compared in lower case, without surrounding spaces.
 The user name stays who one is (sessions, commits, mentions, their folder): the address is only another way to name the account here.
-A wrong name, address or password says "Incorrect user name or password." (not which one; without users "Incorrect password."), keeps what was typed, and costs the same time either way: an unknown name or address is checked against a dummy hash (`Authenticate`), so timing doesn't tell which names or addresses exist.
+A wrong name, address or password says "Incorrect user name or password." (not which one; for an old wiki `password` "Incorrect password."), keeps what was typed, and costs the same time either way: an unknown name or address is checked against a dummy hash (`Authenticate`), so timing doesn't tell which names or addresses exist.
 The dummy hash has a real one's iterations but zeros for salt and key (`dummyHash`), so Zonewiki doesn't spend the 600,000 rounds making it at every start.
 Every try checks one password, a disabled or waiting user's too (the check that says "Your account is disabled" is the try's own), so timing doesn't tell which accounts are disabled or wait for approval either.
 Wrong tries are throttled per client and the user it tries, by name or by address alike (one count for both; an address that is no user's counts with what is no user name at all, as one account), with a total for the client over every name (`loginThrottle`, Throttling in `docs/spec/security.md`): signing in as oneself clears only one's own count, not the guesses at someone else's password; there is no count for a name over all clients, which would let anyone lock a user out.
@@ -1183,8 +1184,8 @@ From a phone too, then, a group is made, a token made and a password changed: Se
 ### Sessions and passwords
 
 The session names its user (`session.User` in the signed cookie, `SignedIn`; The session cookie in `docs/spec/security.md`).
-With users, a session must name one of them; without, it must name no one.
-So removing a user signs them out, and switching between one password and users signs everyone out.
+Once the wiki is named, a session must name one of its users; before, a session of its old `password` names no one.
+So removing a user signs them out, and the naming signs out that session.
 It also carries a stamp of the password it was signed in with (`session.Pw`, `passwordStamp`: a MAC of the password's hash, which has its own salt): a new password,
 or the same one set again,
 or a user removed and added again,
@@ -1291,8 +1292,8 @@ An invited user, or one made by `zonewiki user add`, has no address yet, and mee
 | What stays open | The **Notifications** tab (`GET`, `POST /notifications`), `POST /email`, `POST /email/resend`, `/email/confirm/<token>`, signing in and out, **Password** (`GET`, `POST /password`: an account made with a temporary password changes it first), the browser's code and icons (`/public/…`), and OAuth's pages (`/oauth/…`), so an assistant can still be connected |
 | Everything else | A `GET` or `HEAD` of a page is sent to the **Notifications** tab; any other request (a save, `/api/…`) is refused with 403 and the sentence above |
 | The Users tab | Says "no address" under the name of a user who has none confirmed, so an admin sees who will be asked |
-| Without mail | Does nothing: the link can't be sent, so no one could confirm an address, and no one is asked (no one is held, the Users tab says "no address" of no one). Whether the deployment has mail (`ZONE_SMTP_HOST`, or `ZONE_MAIL_SPOOL`) only the running Zonewiki knows: it starts with the setting and takes a reload that turns it on, and says in the log that it does nothing without mail (at the start, and at a reload where why it does nothing changed: off before, or no users before). The commands take it and show it as any setting (`zonewiki config set require-email yes`, `zonewiki config check`, every other write of the file), so a host's one-off command needs no mail environment. The running Zonewiki has no form for it, so it is set only in the file or by the commands |
-| Without users | Does nothing: a wiki without users has no one to ask; the start, and a reload that turns it on, say so in the log, and once the first users come that it does nothing without mail where there is none |
+| Without mail | Does nothing: the link can't be sent, so no one could confirm an address, and no one is asked (no one is held, the Users tab says "no address" of no one). Whether the deployment has mail (`ZONE_SMTP_HOST`, or `ZONE_MAIL_SPOOL`) only the running Zonewiki knows: it starts with the setting and takes a reload that turns it on, and says in the log that it does nothing without mail (at the start, and at a reload where why it does nothing changed: off before, or not named before). The commands take it and show it as any setting (`zonewiki config set require-email yes`, `zonewiki config check`, every other write of the file), so a host's one-off command needs no mail environment. The running Zonewiki has no form for it, so it is set only in the file or by the commands |
+| Not named yet | Does nothing: a wiki not named yet has no one to ask; the start, and a reload that turns it on, say so in the log, and once the first users come that it does nothing without mail where there is none |
 | Without `base-url` | Works: the link is on the address the request came in on, as every confirmation link (How an address is kept and confirmed, above) |
 
 #### How the address is required
@@ -1302,7 +1303,7 @@ So a new route is closed to them until it is listed (fail closed).
 What needs no login (`authExempt`: `/login`, `/logout`, `/mcp`, `/public/…`, OAuth's calls) never has a session's user, and a request with an MCP token (`byToken`) is let through.
 The refusal is `MsgEmailRequired` (`go/internal/wiki/messages.go`).
 Who is asked is one question, `NeedsEmail` (`go/internal/store/config.go`), which asks whether the deployment has mail too: the gate, the Notifications tab and the Users tab ask it, so without mail the setting holds no one.
-The start, and a reload where why it does nothing changed, log that it does nothing without mail, or without users (`WarnRequireEmailIdle`, in `tookSettings`, once the file is taken); no write asks for mail, neither the commands' (`SaveConfig`) nor the running Zonewiki's.
+The start, and a reload where why it does nothing changed, log that it does nothing without mail, or before the wiki is named (`WarnRequireEmailIdle`, in `tookSettings`, once the file is taken); no write asks for mail, neither the commands' (`SaveConfig`) nor the running Zonewiki's.
 
 Tests: `tests/test_require_email.py`; `TestRequireEmail…` in `go/internal/wiki`, `go/internal/web` and `go/` (the commands).
 
@@ -1330,11 +1331,11 @@ Tests: `tests/test_password.py`, and from the menu in a browser in `tests/e2e/te
 ### How a request knows its user
 
 The request checks (`checks` in `go/internal/web/server.go`) put the session's user into the request's context (`withUser`), `userOf(r)` reads it, and `newReq` keeps it as `rq.User`.
-"" means no users (or no one signed in).
+"" means no one signed in (or a session of an old wiki `password`, before the naming).
 
 ## MCP
 
-With users, `/mcp` takes any user's token (`mcp-token` in their section) and the tools run as that user (`mcpAuthorized` returns the user, `callMCPTool` passes it to every tool).
+`/mcp` takes any user's token (`mcp-token` in their section) and the tools run as that user (`mcpAuthorized` returns the user, `callMCPTool` passes it to every tool).
 Their token that only reads (`mcp-read-token`) is taken the same way, and its tools change nothing (A token that only reads in `docs/spec/mcp.md`).
 A user's assistant can also sign in through the browser (OAuth): the user allows it, and it gets a connection of its own, listed on Connect an assistant (Connecting with OAuth in `docs/spec/mcp.md`).
 A call without a token is a 401 that says where to sign in (with `mcp-oauth = no`: `/mcp` is off, 403, while no user has a token); a wrong token is a 401 and throttled as before (`docs/spec/mcp.md`).
@@ -1399,7 +1400,7 @@ Pages in `spaces/~/<name>/` (and its subfolders) are that user's: only they see 
 
 Make one from a link to it (`[[spaces/~/alice/diary]]` on one of your pages: the missing link opens its editor), by moving a note there (Move to wiki, folder `spaces/~/alice`), or by linking to it from a private page (A new shared page from a private page, below);
 on a private page `[[` completion offers a new private page (Wikilink autocomplete in `docs/spec/editor.md`);
-`/new` (the form without JavaScript) has a **Private** box too (`private=1` puts the slug in your folder; the box shows only with users).
+`/new` (the form without JavaScript) has a **Private** box too (`private=1` puts the slug in your folder; the box shows only to a signed-in user).
 Rename it out of the folder, or use **Make shared…** in its ⋯ menu, to share it.
 
 **A shared page is made private by a move into your folder**, asked first, as any move to another space is (Who may move a page to another space, below): the question names who will no longer see it, and the links to it on their pages read as links to a page that isn't there.
@@ -1458,7 +1459,7 @@ No note when the page is private already, a private page of that name exists, or
 The New note dialog says "New private note" and "Only you see it, until you move it to the wiki";
 a new note goes to the top of your folder, `spaces/~/<you>/<timestamp>_<name>` (`CreateQuicknote`, `PrivateFolder`);
 Notes lists only yours, under a 🔒 like a private page (an empty Notes says "Notes are private: only you see them, until you move one to the wiki"; `ListQuicknote`, `InQuicknote`; so do Notes filter and `list_pages`/`search_wiki` with `notes`).
-A dated page at the top level from before users (a note then) is an ordinary main-space page: who reads it doesn't change; it opens by its link, shows in search and the page list, can be watched and moved into a space (Rename, Make private), but is in no one's Notes, and Move to wiki and Append to page no longer apply to it.
+A dated page at the top level from an older Zonewiki (a note then) is an ordinary main-space page: who reads it doesn't change; it opens by its link, shows in search and the page list, can be watched and moved into a space (Rename, Make private), but is in no one's Notes, and Move to wiki and Append to page no longer apply to it.
 Move to wiki and Append to page take a note out of your folder (to the folder you name, the top level by default; to the page); out of your folder it is a move to another space, asked first (Who may move a page to another space, below).
 `IsQuicknote` takes a note at the top of a user's folder only (not deeper, not in no one's folder, not at the top level); Zonewiki itself and a visitor have no notes, and make none (`CreateQuicknote` refuses who has no private folder).
 
@@ -1483,8 +1484,8 @@ The copies are written first, each streamed from its file and once for the whole
 Hidden inside Zonewiki, from other users and their assistants.
 Not encrypted, and not hidden from whoever has the wiki's folder or its git repository: the files, their history and a git remote hold everything.
 Search finds your private pages for you alone, and another user's words take no part in your ranking, nor in what a typo matches (Who searches what in `docs/spec/search.md`).
-The query log (`query-log`) is the wiki owner's file in `.zone/`, never shown in Zonewiki: with users it holds every user's queries and the private pages they found.
-A wiki not named yet has no users: `spaces/` is `spaces/` all the same, and what lies there no one's (`PlaceOf` asks no user count).
+The query log (`query-log`) is the wiki owner's file in `.zone/`, never shown in Zonewiki: it holds every user's queries and the private pages they found.
+In a wiki not named yet `spaces/` is `spaces/` all the same, and what lies there no one's (`PlaceOf` asks no user count).
 
 ### How private pages are kept
 
@@ -1499,13 +1500,13 @@ a page is opened only by the path it was judged by, never through a symlink nor 
 **The users' folders are in `spaces/~/`**: `spaces/~/alice/` is the user alice's, and `spaces/alice/` is the folder of a group alice (Group pages, below), never the user's: no group's name starts with `~`, so the two are never taken for each other.
 They have a folder of their own rather than lying beside the made spaces' in `spaces/`, so that a commit in one space rewrites a small tree in git, not one with an entry for every user; on a large wiki that keeps Changes and a page's history as fast as with the folders at the top (How big a wiki can be in `docs/spec/deployment.md`).
 `spaces/~` itself is no place: what lies straight in it (`spaces/~/x.md`) or in a folder of no user is no one's, and the folders offered for a page (Move to wiki, New page) show only the asker's own folder in it.
-A page's name holds `~` nowhere else: `mdtext.ToSlug` keeps it only as the whole of the name after `spaces/` (and `public/js/mdtext.js` the same), and `SafePath` opens no other such name, nor does `IterPages` list one (`UserMarkPlaced` in `go/internal/access/place.go`), with users or without.
+A page's name holds `~` nowhere else: `mdtext.ToSlug` keeps it only as the whole of the name after `spaces/` (and `public/js/mdtext.js` the same), and `SafePath` opens no other such name, nor does `IterPages` list one (`UserMarkPlaced` in `go/internal/access/place.go`).
 So `spaces/~alice/x`, where a user's folder was kept before it had `spaces/~/`, names no page: it is refused by its name alone, the same to everyone and whatever lies there, as `notes/~x` is; no spelling of it leads to `spaces/~/alice/`.
 The refusal says so, of the name alone (`NameRefused`, `msgPageNameTilde`): a page or folder can't have a `~` in its name, and a personal space's pages are in `spaces/~/<name>/`; a page's routes (its view, history, versions and their diffs: a 400 before whose the page is is asked), a rename or a folder's move, and an assistant's tools say it alike.
 Nor does the users' folder hide a name that would be refused without it: in `spaces/~/` a name that starts with `_` or `.` is no page's name (`spaces/~/_visitor/x` is refused as `spaces/_visitor/x` is), no file in a hidden folder in it is seen (`CanSeePath`), and the task store reads no such folder as a user's.
 A page or a folder named so anyway, as an earlier Zonewiki let it be (`notes/a~b.md`, `~drafts/`, `private/alice/~scratch.md`, which Zonewiki 0.8's move into `spaces/` took along as `spaces/~/alice/~scratch.md`), stays on disk and in git, but Zonewiki lists, opens and searches none of it, nor re-points the links on it.
-So a start names them in one line of its log, with users or without (`StrayMarks`, `StrayMarksLine`): each by its path as on disk, a page's file or a folder that holds pages (once, with `/`, not what lies in it), the first 20 and how many more, never a page's text; Zonewiki's own folders (`_…`, `.…`) aren't looked in.
-The line says what to do: rename each without the `~`, and re-point the links to it by hand; or, while the wiki is in a format before 2 (no users, or not yet moved), rename it first in an earlier Zonewiki, which re-points them.
+So a start names them in one line of its log, named or not (`StrayMarks`, `StrayMarksLine`): each by its path as on disk, a page's file or a folder that holds pages (once, with `/`, not what lies in it), the first 20 and how many more, never a page's text; Zonewiki's own folders (`_…`, `.…`) aren't looked in.
+The line says what to do: rename each without the `~`, and re-point the links to it by hand; or, while the wiki is in a format before 2 (not named yet, or not yet moved), rename it first in an earlier Zonewiki, which re-points them.
 It is what `IterPages`' walk skips, handed back (`WalkPages`): the start walks the wiki nowhere else, and the walk reads only the folders' lists (about 40 ms for 50,000 pages).
 
 **No one's pages**: anything under `spaces/` outside a user's or a group's folder (a page in `spaces/` itself or straight in `spaces/~/`, `spaces/~/alice.md` beside her folder, the folder of a user no longer there) is seen by no one;
@@ -1570,7 +1571,7 @@ Further tests in `tests/test_privacy.py` cover what alice does with her own (not
 ## Group pages
 
 Pages in `spaces/<name>/` (and its subfolders) are the made space's of that name: whoever its member list takes in sees and changes them, and to anyone else there is no such page, as with another user's private page.
-A group has no folder of its own: what this section calls a group's folder is a space whose list names the group, as the upgrade to `spaces/` wrote one for each group's folder (`@<group>:writes`, and the group's owners as its owners), so whoever is in the group sees and changes its pages (A space's member list, below).
+A group has no folder of its own: what this section calls a group's folder is a space whose list names the group, as Zonewiki 0.8's move into `spaces/` wrote one for each group's folder (`@<group>:writes`, and the group's owners as its owners), so whoever is in the group sees and changes its pages (A space's member list, below).
 A team inside a larger wiki keeps there what only the team should read.
 
 ### Using a group's folder
@@ -1586,7 +1587,6 @@ There is nothing to set up for the folder itself: it is the space's whether or n
 
 The way in (`go/internal/web/privateweb.go`) is a pill in the switcher, for whoever is in a made space (Modules in `docs/spec/navigation.md`; **g g**): called by the space's title for who is in one, **Spaces** with a menu of their titles for who is in several (The Spaces pill in `docs/spec/navigation.md`), and **All your spaces** leading to Spaces.
 `/groups/<name>` opens the home of the made space of that name, `spaces/<name>/index` (`GroupPlace`: a space's name only, so `/groups/~alice` is a 404 and writes nothing; a group with no space of its name gets a 404 as anything outside the asker's spaces does), and makes it on the first visit of someone in the space who may write, from a small template (`# ` and the space's title, a line in italics that asks what the space is for, a team or a project, a line that its pages are seen by its members, a `## Links` heading; committed in their name, `Create spaces/dev/index`; `SpaceHomeText`).
-The upgrade to `spaces/` rewrites a home that is still the template, as Zonewiki wrote it before it asked (`isGroupHomeText`), and leaves one its people changed.
 It is an ordinary page of the group; like the wiki's home and a private one it can't be renamed or deleted (`IsGroupHome`, `IsProtected`).
 To anyone not in the group the address is a 404 that makes nothing, and so it is to a member who may not write (a viewer) while the home isn't made yet.
 
@@ -2168,10 +2168,11 @@ A name that isn't a user who can be assigned is a 400 (`NotAssignable`), unless 
 
 ### Commits
 
-Every commit Zonewiki makes for a user's action names them as its author, `alice <alice@zone>` (`Land`, its `Landing`'s `User`); the committer stays Zonewiki.
+Every commit Zonewiki makes for a user's action names them as its author, `alice <alice@zone>` (`Land`, its `Landing`'s `User`); the committer is git's `user.name`, as below.
 Commits run one at a time (`CommitMu` around `git add` and `git commit`), and each commits only its own paths, so one user's files never go into another's commit.
-Commits Zonewiki makes on its own (start-up, archiving the tasks, the links a move re-points elsewhere than where the page went: Who commits the links in `docs/spec/editor.md`) are Zonewiki's: the wiki's git committer is `Zonewiki <zonewiki@localhost>` (`SetCommitter`), and the history shows no name for its commits (`CommitAuthor`), nor for those of `Zone`, its name in an older wiki's history.
-A commit Zonewiki made before the wiki had users names no user, and shows no name; one made by hand with git shows its git author, as any such commit does.
+Commits Zonewiki makes on its own (start-up, archiving the tasks, the links a move re-points elsewhere than where the page went: Who commits the links in `docs/spec/editor.md`) are Zonewiki's: they name no author, so git's `user.name` is theirs.
+In a repository Zonewiki makes, and in one it finds where git has no `user.name` at all, that is `Zonewiki <zonewiki@localhost>`, set in the repository's own config (`SetCommitter`, from `GitSetup`); in one it finds where git has a name already (the repository's config, or the machine's, `~/.gitconfig`), it is that name.
+The history shows no name for a commit by `Zonewiki` (`CommitAuthor`), nor by `Zone`, its name in an older wiki's history; a commit by any other name shows it, Zonewiki's own under a machine's name too (it is never taken for a user's: a user's address ends in `@zone>`), and so does one made by hand with git.
 
 #### A draft is committed in its author's name
 
@@ -2201,7 +2202,7 @@ their other uncommitted files there it leaves as they are.
 ### In the history
 
 A page's history shows the author after a version's label ("Edited · alice", `.hist-by`; `GitEntry.Author`, `CommitAuthor`), and the MCP `history` tool adds "(by alice)" to a version's or a change's message.
-Zonewiki's own commits, and those it made before the wiki had users, show no name; a commit made by hand with git shows its git author.
+Zonewiki's own commits show no name where git's `user.name` is `Zonewiki` (Commits, above; else that name); a commit made by hand with git shows its git author.
 An assistant's commit also says through which assistant (" · alice through …", naming no user " · through …"; in the tool "(by alice through …)") (Which assistant in `docs/spec/mcp.md`).
 
 ### Comments and history of tasks

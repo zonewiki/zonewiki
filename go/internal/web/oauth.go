@@ -5,7 +5,7 @@
 // authorization spec (2025-11-25) has it: the metadata under /.well-known/
 // (RFC 9728, RFC 8414), client registration that keeps nothing (RFC 7591),
 // the authorization code with PKCE (S256), refresh tokens replaced at
-// every use. Only with users (someone has to sign in and allow, and a
+// every use. Only on a named wiki (someone has to sign in and allow, and a
 // connection is always one user's), and not with mcp-oauth = no.
 
 package web
@@ -44,6 +44,8 @@ func (sv *Server) oauthRoutes(mux *http.ServeMux) {
 
 // oauthOn: clients may connect through OAuth: the wiki has users (a
 // connection is always one user's), and the settings don't turn it off.
+// Before the naming the gate answers first (a GET 302 to /setup, else
+// 403: needsSetup), so the Users term is only a guard that fails closed.
 func oauthOn(s *wiki.Settings) bool { return s.Users != nil && !s.NoOAuth }
 
 // oauthOpen: the OAuth routes a client's server calls with no session and

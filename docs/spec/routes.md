@@ -6,7 +6,7 @@ Every route the server answers, by area (pages, notes, search, history, uploads,
 
 ## Routes
 
-Every route wants a session where the wiki has a login, but those that need none (`authExempt`): `/login`, `/logout`, `/setup`, `/signup`, `/password/forgot`, `/welcome/<token>`, `/public/…`, `/api/health`, `/mcp` (its own token) and an MCP client's OAuth calls.
+Every route wants a session, but those that need none (`authExempt`): `/login`, `/logout`, `/setup`, `/signup`, `/password/forgot`, `/welcome/<token>`, `/public/…`, `/api/health`, `/mcp` (its own token) and an MCP client's OAuth calls.
 In a public wiki (`ZONE_PUBLIC`; Public wikis in `docs/spec/security.md`) a visitor reaches the ones listed there without one: pages, the page list, search, history, uploads, and with `edit` the editor and a new page.
 With `require-email = yes` a user signed in without a confirmed mail address reaches only `/notifications`, `/email` and what is under it, signing out and OAuth's pages, until they confirm one (Requiring a mail address in `docs/spec/users.md`).
 
@@ -32,8 +32,8 @@ A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 | POST   | `/api/save/<slug>`    | Write page content to disk silently (no git commit, no redirect); used by auto-save; its answers below |
 | POST   | `/api/toggle-checkbox/<slug>` | Toggle the Nth checkbox in a page (`idx` param, with its line's `key`); see Ticking a checkbox, below |
 | POST   | `/api/preview`        | Render posted markdown to HTML (for live editor preview); `?page=` the page being edited (your own private page: its links to new shared pages are marked) |
-| GET    | `/new`                | A form for a new page's name and, with users, whom it is for, of the spaces you write in (`SpacesWritten`: the main space and a space you only read aren't offered; `for=group:<name>` or `for=private`: where For starts); no page links to it: a page is made from a link to it, and this is the way without JavaScript |
-| POST   | `/new`                | Create `<slug>.md` (its title the name typed: one with a line break is a 400, `TitleRefused`) and redirect to it; `private=1` or `for=private` (with users): in your private folder; `for=group:<name>`: in the folder of a group you are in |
+| GET    | `/new`                | A form for a new page's name and whom it is for, of the spaces you write in (`SpacesWritten`: the main space and a space you only read aren't offered; `for=group:<name>` or `for=private`: where For starts); no page links to it: a page is made from a link to it, and this is the way without JavaScript |
+| POST   | `/new`                | Create `<slug>.md` (its title the name typed: one with a line break is a 400, `TitleRefused`) and redirect to it; `private=1` or `for=private`: in your private folder; `for=group:<name>`: in the folder of a group you are in |
 | POST   | `/link-new`           | A new page a link on a private page or a group's asks for, made in that folder instead of shared (`LinkNewOp`); see below |
 | POST   | `/example-pages`      | Add example pages, from the Getting started panel: the tour's pages and the home page's line to them in one commit, then the tour (Getting started, below) |
 | POST   | `/relink`             | A missing page's link pointed at a page of its name elsewhere, the editor's Did you mean (`RelinkOp`); see below |
@@ -104,7 +104,7 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 | POST   | `/restore-deleted/<slug>/<sha>` | Deleted Pages' Restore and a deleted page's prompt: `<sha>` the commit that deleted the page or moved it away, the page's last version before it restored |
 | GET    | `/changes`            | Changes: the wiki's commits, newest first, each as its reader may see it; `?user=`, `?assistant=1`, `?under=`, `?since=`, `?watched=1`, `?n=` (git only; see Version history) |
 | POST   | `/changes/undo`       | Undo changes: `sha` (one, or several: an assistant's run of work), `back` (the list's address); see below |
-| POST   | `/watch`              | Watch a page (`page`) or a folder (`folder`), or with `on=0` no longer; back to `back`, else the page (with users; Watching pages in `docs/spec/navigation.md`) |
+| POST   | `/watch`              | Watch a page (`page`) or a folder (`folder`), or with `on=0` no longer; back to `back`, else the page (Watching pages in `docs/spec/navigation.md`) |
 | POST   | `/watch/read`         | Mark all read: every watched page's news is read; back to `back`, else the watched changes |
 | GET    | `/page/_deleted`      | Auto-generated list of pages deleted from git history, with one-click restore (git only) |
 | GET    | `/uncommitted`        | Uncommitted Changes: the files changed since their last commit that the user sees (git only; 404 without) |
@@ -178,14 +178,14 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
-| GET, POST | `/login`           | The login page and its form (`username` with users, `password`); `?next=` the local path to go to after (A redirect goes only to Zonewiki's own paths in `docs/spec/security.md`); wrong passwords are throttled (429); without a login a redirect to `/` |
+| GET, POST | `/login`           | The login page and its form (`username` and `password`; before the naming the old wiki `password` alone); `?next=` the local path to go to after (A redirect goes only to Zonewiki's own paths in `docs/spec/security.md`); wrong passwords are throttled (429); before the naming without an old wiki `password`, the gate's answer (`/setup`) |
 | POST   | `/logout`             | Sign out: the session ends wherever a copy of its cookie is (`.zone/signed-out`); redirects to `/login` |
-| GET, POST | `/setup`           | First run: a wiki without users, wherever it is reached from, names its first user here, then is signed in (First run in `docs/spec/security.md`); until then nothing but `/setup`, `/public/`, `/api/health`, `/logout` and (with the wiki's own password) `/login` answers; once there are users, a redirect to `/` |
+| GET, POST | `/setup`           | First run: a wiki not named yet, wherever it is reached from, names its first user here, then is signed in (First run in `docs/spec/security.md`); until then nothing but `/setup`, `/public/`, `/api/health`, `/logout` and (with an old wiki `password`) `/login` answers; once named, a redirect to `/` |
 | GET, POST | `/signup`          | Sign-up (`email`): mails a link that makes the account (Sign-up in `docs/spec/users.md`); 404 while sign-up is off, a redirect to `/` for whoever is signed in |
 | GET, POST | `/password/forgot` | Forgot your password (`who`: a name or mail address): mails a reset link to that user's confirmed address, the page the same whoever it names (Forgot your password in `docs/spec/users.md`); 404 without mail, users or `base-url`, a redirect to `/` for whoever is signed in |
 | GET/POST | `/welcome/<token>`  | An invite or reset link's page: choose a password, once (no login needed) |
 | GET, POST | `/password`        | Change password: whoever is signed in sets a new one, with the one they have (Signing in in `docs/spec/users.md`); 404 to who is no user of the settings (`passwordOwner`) |
-| GET, POST | `/notifications`    | The settings pages' **Notifications** tab: your mail address, and under **Mail me when** a box a kind of mail. POST saves the boxes: `mail` once for each kind ticked (`assigned`, `mentioned`, `comments`, `digest`), the others are off; kept with your watches, no password, no commit (Notifications in `docs/spec/users.md`); 404 where the wiki sends no mail or has no users |
+| GET, POST | `/notifications`    | The settings pages' **Notifications** tab: your mail address, and under **Mail me when** a box a kind of mail. POST saves the boxes: `mail` once for each kind ticked (`assigned`, `mentioned`, `comments`, `digest`), the others are off; kept with your watches, no password, no commit (Notifications in `docs/spec/users.md`); 404 where the wiki sends no mail, or for who is no user of it |
 | POST   | `/email`              | Your mail address set (`email`, `password`) or removed (`remove=1`), with your password; it waits until confirmed (Mail addresses in `docs/spec/users.md`) |
 | POST   | `/email/resend`       | Mails the confirmation link for the address that waits again; 404 when none does |
 | GET, POST | `/email/confirm/<token>` | The link's page: GET shows whose address it confirms, POST confirms it; 404 for a link that doesn't work for who is signed in |
@@ -208,7 +208,7 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 | POST   | `/assistant/token`, `/assistant/revoke` | Make a new token (with the password again; shown once) or take it away |
 | POST   | `/assistant/connections/<id>/revoke` | End one of your assistants' connections (OAuth) |
 | POST   | `/assistant/connections/<id>/change` | Change what one of them may do and see (Allow's choices): less without the password, more only with it |
-| GET    | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server` | OAuth metadata for MCP clients (no login; 404 without users or with `mcp-oauth = no`; Connecting with OAuth in `docs/spec/mcp.md`) |
+| GET    | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server` | OAuth metadata for MCP clients (no login; 404 with `mcp-oauth = no`; before the wiki is named the gate answers first, a `GET` with a redirect to `/setup` (First run in `docs/spec/security.md`); Connecting with OAuth in `docs/spec/mcp.md`) |
 | POST   | `/oauth/register`, `/oauth/token` | An MCP client registers, and turns a code or a refresh token into tokens (no login, any origin) |
 | POST   | `/oauth/revoke` | An MCP client's disconnect: the token it sends ends its connection (no login, any origin) |
 | GET, POST | `/oauth/authorize` | An assistant asks to connect: whoever is signed in allows it, with their password, or denies it |
@@ -225,7 +225,7 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 | GET    | `/help/spec`, `/help/spec/<name>` | The spec's list, and a spec file (`docs/spec/<name>.md`), where the manual links for the full rules |
 | GET    | `/help/screenshots/<file>.png` | The screenshots the manual shows (`docs/screenshots/`) |
 
-`/api/health` gives the error itself only to someone signed in on a wiki with users, else (and before the wiki has users, to everyone) a pointer to the log, as it may name users.
+`/api/health` gives the error itself only to someone signed in on a named wiki, else (and before the naming, to everyone) a pointer to the log, as it may name users.
 
 ### Help
 
@@ -269,13 +269,13 @@ Every link to "the tasks" goes here (the Tasks module links without a task list 
 
 - `?list=<address>` shows that list instead (its address: `todo` the main space's, `recipes/todo`, `private/todo`; A list's address in `docs/spec/tasks.md`), with its own settings (keep, labels, limit, …),
   and the pages that embed the list as its Backlinks (with a page view's side columns on big screens).
-- `?list=inbox` shows the Inbox, the tasks in no list, with users your own (Lists → The Inbox in `docs/spec/tasks.md`; `?list=none` too).
+- `?list=inbox` shows the Inbox, the tasks in no list, your own (Lists → The Inbox in `docs/spec/tasks.md`; `?list=none` too).
 - A name no list has shows a line that says so.
 - `?mine=1` shows My tasks, your home view, as one task app (Lists → My tasks in `docs/spec/tasks.md`; in a wiki without lists a redirect to `/tasks`).
 - `?updates=1` redirects to `/updates`: Updates was a view here until it became a page of its own.
 - `?view=`, `?task=`, `?tag=`, `?search=`, `?new=1` work as for any embed.
 
-The list switcher sits above the heading: My tasks, with users Updates (which leads to `/updates`), the Inbox and the pinned lists as pills, the others and All tasks under More; this view's is the current one.
+The list switcher sits above the heading: My tasks, Updates (which leads to `/updates`), the Inbox and the pinned lists as pills, the others and All tasks under More; this view's is the current one.
 From 1024px wide it is the page's left column instead, every list a line (The lists in the left column in `docs/spec/tasks.md`).
 The heading reads "All tasks", "My tasks" or "List: <name>".
 
