@@ -1678,8 +1678,9 @@ func repointedAtUpgrade(subject string) bool { return subject == SpacesLinksMess
 // disk: CanSeePath; a task's file that went with its task, CarriedWith,
 // goes back with it), or with none (an empty commit, a merge), is no
 // change to them: answered as one that isn't there; but one whose every
-// such file they see in its past (CanSeeInHistoryAt) is refused in
-// words, as Changes shows them all of it. Then it may be no upgrade's re-pointing
+// such file they see in its past (CanSeeInHistoryAt: a task's files, of
+// one not theirs to see there now) is refused in words, as Changes shows them
+// all of it. Then it may be no upgrade's re-pointing
 // of links, among the latest commits (an older one
 // no list finds, and what changed since it isn't known cheaply: a page's
 // History restores any version), of
@@ -1694,14 +1695,14 @@ func (cn *Content) undoRefusal(user access.Asker, v, sha, subject string, change
 	if len(changes) == 0 {
 		return none
 	}
-	moved, seen := cn.undoSeen(user, sha, changes)
+	gone, seen := cn.undoSeen(user, sha, changes)
 	if !seen {
 		return none
 	}
 	short := mdtext.RunePrefix(sha, 7)
 	switch {
-	case moved:
-		return refusal.Refuse(MsgUndoMovedAtUpgrade, short)
+	case gone:
+		return refusal.Refuse(msgUndoTaskGone, short)
 	case repointedAtUpgrade(subject):
 		return refusal.Refuse(msgUndoUpgrade, short)
 	case !recent:
@@ -1724,18 +1725,19 @@ func (cn *Content) undoRefusal(user access.Asker, v, sha, subject string, change
 }
 
 // undoSeen: whether user sees every file of the commit sha's changes (as
-// an undo writes it, or carried with its task), and moved: one of them in
-// its past alone. seen false: one they see nowhere, checked no further.
-func (cn *Content) undoSeen(user access.Asker, sha string, changes []history.FileChange) (moved, seen bool) {
+// an undo writes it, or carried with its task), and gone: one of them in
+// its past alone (only a task's files are read so: seesTaskFilesPast).
+// seen false: one they see nowhere, checked no further.
+func (cn *Content) undoSeen(user access.Asker, sha string, changes []history.FileChange) (gone, seen bool) {
 	for _, c := range changes {
 		if !cn.CanSeePath(user, c.Path) && !cn.CarriedWith(user, c.Path, changes) {
 			if !cn.CanSeeInHistoryAt(user, c.Path, sha) {
-				return moved, false
+				return gone, false
 			}
-			moved = true
+			gone = true
 		}
 	}
-	return moved, true
+	return gone, true
 }
 
 // undoFileRefusal: why user may not undo the change c of a commit (short:
