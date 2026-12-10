@@ -1827,7 +1827,9 @@ func receiver(t ast.Expr) string {
 // written another way (os.WriteFile, atomicfile's writers).
 func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"internal/content/pageops.go WriteFiles":             3, // the door itself: a page written, a file moved and moved back
+		"internal/content/pageops.go WriteFiles":             2, // the door itself: a file moved and moved back
+		"internal/content/pageops.go stagedTexts":            1, // the door's (WriteFiles, its only caller): its texts written as a batch, synced
+		"internal/content/pageops.go textBatch.write":        1, // the door's (WriteFiles, its only caller): a page written, unsynced
 		"internal/content/pageops.go removeFile":             1, // the door's (WriteFiles, its only caller): a page taken away
 		"internal/wiki/startup.go ensureHomePage":            1, // a new wiki's home at its start, before any request, a fixed text, so nothing a guide pulls in is asked
 		"internal/wiki/retrieval.go LogQuery":                1, // the query log, kept in Zonewiki's own folder: no page
@@ -1843,15 +1845,16 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		t.Fatal("package pagefiles has no function WriteText: the guard would pass whatever the source says. Name what writes a page now.")
 	}
 	// atomicfile's Rename and Remove, a content write's move and removal
-	// of a file (WriteFiles').
+	// of a file (WriteFiles'), and StageSynced, its texts written as a
+	// batch.
 	typed, _ := readTypedSource(t)
 	var moves []types.Object
 	if p := typedSource.im.pkgs["zonewiki/internal/atomicfile"]; p != nil {
-		moves = []types.Object{p.Scope().Lookup("Rename"), p.Scope().Lookup("Remove")}
+		moves = []types.Object{p.Scope().Lookup("Rename"), p.Scope().Lookup("Remove"), p.Scope().Lookup("StageSynced")}
 	}
 	for _, m := range moves {
 		if _, ok := m.(*types.Func); !ok {
-			t.Fatal("package atomicfile has no function Rename or Remove: the guard would pass whatever the source says. Name what moves a page now.")
+			t.Fatal("package atomicfile has no function Rename, Remove or StageSynced: the guard would pass whatever the source says. Name what moves or writes a page now.")
 		}
 	}
 	if len(moves) == 0 {
@@ -1878,7 +1881,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	}) {
 		found[where] = append(found[where], at...)
 	}
-	holdTo(t, nil, found, today, "a page written (WriteText), a file moved (os.Rename, atomicfile.Rename) or taken away (atomicfile.Remove)",
+	holdTo(t, nil, found, today, "a page written (WriteText, atomicfile.StageSynced), a file moved (os.Rename, atomicfile.Rename) or taken away (atomicfile.Remove)",
 		"Write a page through WriteFiles, with every other file the operation writes, so that what the wiki's guide "+
 			"pulls in after it is asked of them all at once (GuidePullsRefused) before anything is written.")
 }

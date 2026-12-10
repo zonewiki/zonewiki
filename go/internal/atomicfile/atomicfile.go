@@ -70,25 +70,14 @@ func WriteFromSynced(path string, r io.Reader, mode os.FileMode) error {
 // most a temp file (TempsIn). Returns how many bytes it wrote. Its folder
 // isn't synced: a write's Land syncs it.
 func CreateFrom(path string, r io.Reader, synced bool) (int64, error) {
-	tmp, err := createTemp(path, 0o666)
-	if err != nil {
-		return 0, err
-	}
-	defer os.Remove(tmp.Name())
-	n, err := io.Copy(tmp, r)
-	if err == nil && synced {
-		err = SyncFile(tmp)
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
+	s, err := stageNew(path, r, synced)
 	if err == nil {
-		err = os.Link(tmp.Name(), path)
+		err = s.place(false)
 	}
 	if err != nil {
 		return 0, err
 	}
-	return n, nil
+	return s.Size, nil
 }
 
 // syncs: what of a write writeFrom syncs to disk.
@@ -102,43 +91,15 @@ const (
 
 // writeFrom: WriteFrom, with what sync says synced to disk.
 func writeFrom(path string, r io.Reader, mode os.FileMode, sync syncs) error {
-	path, mode, err := resolveTarget(path, mode)
-	if err != nil {
-		return err
-	}
-	perm := os.FileMode(0o666)
-	if mode != 0 {
-		perm = 0o600 // others never read it, before its chmod either
-	}
-	tmp, err := createTemp(path, perm)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(tmp, r)
-	if err == nil && mode != 0 {
-		err = tmp.Chmod(mode) // before the sync: the mode on disk with the text
-	}
-	if err == nil && sync != syncNone {
-		err = SyncFile(tmp)
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
+	s, err := stage(path, r, mode, sync != syncNone)
 	if err == nil {
-		err = beforeRename(tmp.Name())
-	}
-	if err == nil && sync == syncFile {
-		err = fault("write", path) // a synced write is a content write (Fault)
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), path)
+		err = s.place(sync == syncFile) // a synced write is a content write (Fault)
 	}
 	if err != nil {
-		os.Remove(tmp.Name())
 		return err
 	}
 	if sync == syncFileAndDir {
-		syncDir(filepath.Dir(path))
+		syncDir(filepath.Dir(s.path))
 	}
 	return nil
 }

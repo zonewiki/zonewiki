@@ -10,8 +10,10 @@ package content
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -121,7 +123,9 @@ func (cn *Content) WriteFiles(user access.Asker, w FileWrites) (written []string
 	}
 	var errs []error
 	var before []pagefiles.FileWrite // for a whole write: what the files it wrote held
-	for _, f := range w.Files {
+	texts := cn.stagedTexts(w.Files)
+	defer texts.drop()
+	for i, f := range w.Files {
 		var err error
 		if f.Text == nil {
 			err = removeFile(f.Path)
@@ -129,7 +133,7 @@ func (cn *Content) WriteFiles(user access.Asker, w FileWrites) (written []string
 			if was := heldBefore(f.Path, w.whole); was != nil {
 				before = append(before, *was)
 			}
-			err = pagefiles.WriteText(f.Path, *f.Text, cn.Cfg.Sync)
+			err = texts.write(i, f)
 		}
 		if err == nil {
 			written = append(written, f.Path)
@@ -147,6 +151,67 @@ func (cn *Content) WriteFiles(user access.Asker, w FileWrites) (written []string
 		}
 	}
 	return written, errors.Join(errs...), nil
+}
+
+// textBatch: the texts WriteFiles writes, staged (atomicfile.StageSynced)
+// where ZONE_SYNC is on (Config.Sync): file i's at i, or why it has none.
+type textBatch struct {
+	staged []*atomicfile.Staged
+	errs   []error
+}
+
+// stagedTexts: where ZONE_SYNC is on, the texts of files (those not taken
+// away) staged, all of them synced to disk, many at a time, before the
+// first is under its name (textBatch.write): one wait for the disk, not
+// one a file, for an import of a thousand pages. After a crash of the
+// host each file is its old text or its new one whole, as with a synced
+// write each, since none is under its name before its bytes are on disk;
+// the write's Land syncs the folders before git commits. nil where it is
+// off.
+func (cn *Content) stagedTexts(files []pagefiles.FileWrite) *textBatch {
+	if !cn.Cfg.Sync {
+		return nil
+	}
+	var at []int
+	var paths, texts []string
+	for i, f := range files {
+		if f.Text != nil {
+			at, paths, texts = append(at, i), append(paths, f.Path), append(texts, *f.Text)
+		}
+	}
+	staged, errs := atomicfile.StageSynced(paths, texts)
+	b := &textBatch{staged: make([]*atomicfile.Staged, len(files)), errs: make([]error, len(files))}
+	for j, i := range at {
+		b.staged[i], b.errs[i] = staged[j], errs[j]
+	}
+	return b
+}
+
+// write: file i's text (f's) under its name: its staged temp put there,
+// or, with nothing staged (ZONE_SYNC off), written.
+func (b *textBatch) write(i int, f pagefiles.FileWrite) error {
+	if b == nil {
+		return pagefiles.WriteText(f.Path, *f.Text, false)
+	}
+	if b.errs[i] != nil {
+		return b.errs[i]
+	}
+	s := b.staged[i]
+	b.staged[i] = nil
+	return s.Place()
+}
+
+// drop: the staged temps never put under their names (a write stopped
+// before them) taken away.
+func (b *textBatch) drop() {
+	if b == nil {
+		return
+	}
+	for _, s := range b.staged {
+		if s != nil {
+			s.Drop()
+		}
+	}
 }
 
 // writesOver: the texts the files of w will hold once written, nil for one
@@ -1270,8 +1335,7 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 	// meanwhile.
 	cn.UploadMu.Lock()
 	defer cn.UploadMu.Unlock()
-	type upload struct{ src, dest string }
-	var files []upload
+	var files []importUpload
 	names := map[string]bool{}
 	for _, f := range plan.Files {
 		dest, ok := cn.UploadPath(to.Up, f.Name)
@@ -1289,7 +1353,7 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 		if err != nil || !st.Mode().IsRegular() {
 			return 0, refusal.Refuse(msgImportNoSuchFile, f.Src)
 		}
-		files = append(files, upload{f.Src, dest})
+		files = append(files, importUpload{f.Src, dest})
 		room += st.Size()
 	}
 	if err := cn.CheckRoom(room); err != nil {
@@ -1301,7 +1365,7 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 	}
 	dir := cn.uploadDir(to.Up)
 	madeDir := !pagefiles.Exists(dir)
-	var written []string
+	written, err := cn.copyNewFiles(src, files)
 	removeFiles := func() {
 		for _, p := range written {
 			_ = os.Remove(p)
@@ -1311,14 +1375,9 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 		}
 		cn.ForgetUsage()
 	}
-	for _, f := range files {
-		n, err := copyNewFile(src, f.src, f.dest, cn.Cfg.Sync)
-		if err != nil {
-			removeFiles()
-			return 0, err
-		}
-		written = append(written, f.dest)
-		cn.Added(n)
+	if err != nil {
+		removeFiles()
+		return 0, err
 	}
 	pages = append(pages, PageWrite{Slug: to.home, Text: WithLineAdded(home, ImportLine(folder, plan.Index.Slug, from))})
 	if from == "" {
@@ -1396,20 +1455,41 @@ func WithLineAdded(text, line string) string {
 	return text + line + "\n"
 }
 
-// copyNewFile copies the file name of src to dest, which must not be
-// there (an upload is never overwritten), whole before dest is named, its
-// bytes on disk first when synced (atomicfile.CreateFrom); returns how
-// many bytes. A copy that fails leaves no file.
-func copyNewFile(src fs.FS, name, dest string, synced bool) (int64, error) {
-	in, err := src.Open(name)
-	if err != nil {
-		return 0, err
+// importUpload: a file an import copies: its name in the source, and
+// where it goes.
+type importUpload struct{ src, dest string }
+
+// copyNewFiles copies each of files from src to its dest, which must not
+// be there (an upload is never overwritten), each whole before it is
+// named: first all of them into temp files beside their dests, synced to
+// disk where ZONE_SYNC is on, many at a time (atomicfile.StageNew), then
+// each named in turn, so that an import waits for the disk about once,
+// not once a file, and a crash of the host never leaves a name on bytes
+// not on disk. Returns the dests named, those named before a failure too
+// (err), for the caller to take away; no temp file is left.
+func (cn *Content) copyNewFiles(src fs.FS, files []importUpload) (written []string, err error) {
+	paths := make([]string, len(files))
+	for i, f := range files {
+		if err := os.MkdirAll(filepath.Dir(f.dest), 0o777); err != nil {
+			return nil, err
+		}
+		paths[i] = f.dest
 	}
-	defer in.Close()
-	if err := os.MkdirAll(filepath.Dir(dest), 0o777); err != nil {
-		return 0, err
+	staged, errs := atomicfile.StageNew(paths, func(i int) (io.ReadCloser, error) { return src.Open(files[i].src) }, cn.Cfg.Sync)
+	for i, s := range staged {
+		err = cmp.Or(err, errs[i])
+		switch {
+		case s == nil:
+		case err != nil:
+			s.Drop()
+		default:
+			if err = s.Place(); err == nil {
+				written = append(written, paths[i])
+				cn.Added(s.Size)
+			}
+		}
 	}
-	return atomicfile.CreateFrom(dest, in, synced)
+	return written, err
 }
 
 // UndoMost: how many changes one undo takes.
