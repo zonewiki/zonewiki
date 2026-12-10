@@ -789,7 +789,7 @@ def test_the_tasks_page_has_the_menu_with_new_list(client, shop):
     for url in ("/tasks", "/tasks?list=shop", "/tasks?list=nolist"):
         page = client.get(url, headers=HOST).get_data(as_text=True)
         assert 'class="btn page-menu-btn"' in page and 'data-dialog="list-new-dialog"' in page, url
-    assert 'id="list-new-private"' not in page                      # no users: no Private box
+    assert 'id="list-new-for"' in page                              # whom the new list is for
 
 
 def test_a_lists_actions_are_a_lists_alone(client, shop):

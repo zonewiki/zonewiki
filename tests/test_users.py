@@ -653,44 +653,6 @@ class TestLinkToPrivateFromShared:
         assert "wikilink-private" not in preview("?page=spaces/~/alice/other")
         assert "wikilink-private" not in preview("")
 
-class TestLinkToPrivateFromShared:
-    """A shared page linking to the user's private page: marked for the author
-    (others see plain text), so it is noticed."""
-
-    @pytest.fixture()
-    def alice(self, client, git_wiki_dir, users):
-        (git_wiki_dir / layout.own("alice")).mkdir(parents=True)
-        (git_wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n\n[[spaces/~/alice/other]] [[plans]]\n")
-        (git_wiki_dir / layout.own("alice", "other.md")).write_text("# Other\n")
-        (git_wiki_dir / "plans.md").write_text("# Plans\n\n[[spaces/~/alice/diary]] [[index]]\n")
-        login(client, "alice", "alice-pw")
-        return client
-
-    def view(self, client, slug):
-        return client.get(f"/page/{slug}", headers=HOST).data.decode()
-
-    def test_the_author_sees_the_mark(self, alice):
-        body = self.view(alice, "plans")
-        assert ('<a href="/page/spaces/~/alice/diary" class="wikilink wikilink-private" '
-                'title="Links to a private page: others see plain text">spaces/~/alice/diary</a>') in body
-        assert body.count("wikilink-private") == 1   # [[index]] is a shared page
-
-    def test_private_pages_link_privately_without_a_mark(self, alice):
-        assert "wikilink-private" not in self.view(alice, layout.own("alice", "diary"))
-
-    def test_others_see_plain_text_and_no_mark(self, alice):
-        alice.post("/logout", headers=HOST)
-        login(alice, "bob", "bob-pw")
-        body = self.view(alice, "plans")
-        assert "wikilink-private" not in body and 'href="/page/spaces/~/alice/diary"' not in body
-
-    def test_the_preview_marks_by_the_page_it_is_for(self, alice):
-        def preview(query):
-            return alice.post(f"/api/preview{query}", data="[[spaces/~/alice/diary]]", headers=HOST).data.decode()
-        assert "wikilink-private" in preview("?page=plans")
-        assert "wikilink-private" not in preview("?page=spaces/~/alice/other")
-        assert "wikilink-private" not in preview("")
-
 class TestAuthors:
 
     def test_commits_are_by_whoever_made_the_change(self, client, git_wiki_dir, users):

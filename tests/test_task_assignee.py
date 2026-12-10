@@ -624,7 +624,6 @@ class TestASharedTaskIsInAList:
         make_list(alice, "side", headers=HOST)
         assert put(alice, task, list="side").get_json()["list"] == "side"
         assert put(alice, task, list="side").status_code == 200
-        # Without users a task leaves its list for the Inbox: test_tasks.py.
 
     def test_a_deleted_shared_lists_tasks_go_to_general(self, alice, wiki_dir):
         make_list(alice, "side", headers=HOST)

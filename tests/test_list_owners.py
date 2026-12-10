@@ -2,8 +2,7 @@
 it, and its space's owners (the main space's at first the admins:
 admins:owns). They rename it, delete it and set its settings; whoever else
 may write tasks makes and changes its tasks and leaves the list as it is.
-A list from before owners is its space's owners'; without users whoever may
-write may manage, as before. A space's owners also delete its tasks for
+A list from before owners is its space's owners'. A space's owners also delete its tasks for
 good and remove anyone's comment there; an admin not in a space does none
 of it."""
 
