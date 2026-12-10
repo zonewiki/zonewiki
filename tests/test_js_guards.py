@@ -124,5 +124,5 @@ def test_no_reader_of_data_users():
     assert len(files) > 50, files   # the folders are there: an empty search finds nothing
     found = [f"{f.relative_to(REPO)}:{n}" for f in files
              for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
-             if re.search(r"dataset\.users\b|data-users\b", line)]
+             if re.search(r"dataset(\.users\b|\[\s*['\"]users['\"])|data-users\b", line)]
     assert not found, found
