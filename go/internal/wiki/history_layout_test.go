@@ -18,13 +18,15 @@ import (
 
 // HistoryPlaceOf differs from PlaceOf only in how it reads spaces/, so the
 // doors that read the past ask the rule of the doors to what is on disk
-// everywhere else; without users it is everyone's, as PlaceOf.
+// everywhere else; without users it is everyone's, as PlaceOf. A task's
+// file in the main space's folder is the exception: every version there is
+// the main space's past (seesTaskFilesPast; taskfilesmend_test.go).
 func TestTheHistorysPlaceIsTheLiveOne(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	for _, rel := range []string{"index", "notes/x.md", "spaces/~/alice/x", "spaces/~/bob/x", "spaces/dev/x", "spaces/x_y/z", "spaces/~/ghost/x",
-		"spaces", "Spaces/~/Alice/x", "_tasks/tasks.json", "_tasks/files/abc/_assets/a.png", ".zone/config", "privately/alice/x", "groupsx/dev/x"} {
+		"spaces", "Spaces/~/Alice/x", "_tasks/tasks.json", ".zone/config", "privately/alice/x", "groupsx/dev/x"} {
 		if wk.HistoryPlaceOf(rel) != wk.PlaceOf(rel) {
 			t.Errorf("%s: the history's place isn't PlaceOf's", rel)
 		}
