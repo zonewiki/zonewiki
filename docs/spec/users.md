@@ -1943,7 +1943,7 @@ An assistant is told the question in the refusal of its first try ("Not moved: â
 **What those left out keep** is what they had: the page's history is read by its path, so its versions up to the move are theirs to read (and a link to it on a page they see is plain text from then on); nothing written after reaches them.
 **The space it left lists it in Deleted Pages**, as a deleted page (`ListDeletedPages`: a rename into another place, as the history reads the two names, `HistoryPlaceOf`; a folder's move lists each page): whoever writes there restores the version that space last had, at the old name, as a page of its own, while the moved page stays where it went.
 A folder's move, or Make this a spaceâ€¦, is one line in the Changes of the space it left, which offers nothing to bring it back: its pages come back one by one from Deleted Pages.
-The line names the old name alone, and is shown to who reads the old name's past (`CanSeeInHistoryAt`) and may see the name now (`SeesPast`, which in sharing mode also hides a noshare folder's), so a member of only the space it entered finds nothing of it there.
+The line names the old name alone, and is shown to who reads the old name's past (`CanSeeInHistoryAt`; Deleted Pages also asks `SeesPast`, which in sharing mode hides a noshare folder's pages), so a member of only the space it entered finds nothing of it there.
 A rename inside one place is no delete, nor was the move into `spaces/` (`private/alice/x` became `spaces/~/alice/x`, still hers), and a page moved back, or made anew at the old name, is there again and not listed.
 
 ### Why moves are ruled so
