@@ -11,7 +11,7 @@ import (
 
 // Landing: what a content write hands over once its files are on disk.
 type Landing struct {
-	User    string   // whom the commit names ("": Zonewiki itself, or a wiki without users)
+	User    string   // whom the commit names ("": Zonewiki itself)
 	Message string   // the commit's message, said with commitwords' words
 	Paths   []string // every path the write touched: written, both ends of a move, removed
 	Quiet   bool     // tells nobody of the names its pages hold (an import brings text written elsewhere)

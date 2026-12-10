@@ -572,7 +572,7 @@ func (cn *Content) NotYoursFolder(slug string) said {
 	if why, ok := cn.NoOnesFolder(slug); ok {
 		return why
 	}
-	if place.InSpaceFolder(strings.ToLower(path.Clean(slug))) && cn.Settings().Users != nil {
+	if place.InSpaceFolder(strings.ToLower(path.Clean(slug))) {
 		return msgFolderGroupNotYours.With()
 	}
 	return msgFolderUserNotYours.With()
@@ -773,9 +773,7 @@ func (cn *Content) pageFolders(rq *Req) []string {
 		}
 	}
 	// spaces/ itself is no place for a page: what is put there no one sees.
-	if cn.Settings().Users != nil {
-		delete(set, place.SpacesFolder())
-	}
+	delete(set, place.SpacesFolder())
 	return tasksyntax.SortedKeys(set)
 }
 

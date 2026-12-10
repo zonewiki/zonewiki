@@ -282,19 +282,18 @@ func (st *Store) SetCommitter() {
 	}
 }
 
-// CommitAuthor: who a commit is by, as the history shows it, with users: a
-// user's name, or whoever committed by hand; "" for Zonewiki's own (and
-// for "Zone", its name before 2026-11-23, in an older wiki's history), and
-// without users, so a wiki without them shows no names.
+// CommitAuthor: who a commit is by, as the history shows it: a user's
+// name, or whoever committed by hand; "" for Zonewiki's own (and for
+// "Zone", its name before 2026-11-23, in an older wiki's history).
 func (st *Store) CommitAuthor(name string) string {
-	if st.Settings().Users == nil || name == AppName || name == "Zone" {
+	if name == AppName || name == "Zone" {
 		return ""
 	}
 	return name
 }
 
 // GitCommit: Land of paths (in the wiki) by user (the author; "":
-// Zonewiki itself, or a wiki without users), the sha left out.
+// Zonewiki itself), the sha left out.
 func (st *Store) GitCommit(user, message string, paths ...string) error {
 	_, err := st.Land(Landing{User: user, Message: message, Paths: paths})
 	return err

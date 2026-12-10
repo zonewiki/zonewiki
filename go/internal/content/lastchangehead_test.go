@@ -14,7 +14,7 @@ import (
 // pages nobody changed (LC1); and the scan starts again when it is next
 // asked for, not only after a restart.
 func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
-	cn := lastCommitsWiki(t, true)
+	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
 	t.Run("failing", func(t *testing.T) {
@@ -31,7 +31,7 @@ func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
 // A head git couldn't read when the repository moved leaves who changed
 // the pages not known that time, and asked again the next.
 func TestLastCommitsNowAsksAgainAfterAFailedHead(t *testing.T) {
-	cn := lastCommitsWiki(t, true)
+	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
 	wantWho(t, "scanned", whoFor(t, cn, alice, "p"), map[string]string{"p": "by alice"})
@@ -60,9 +60,9 @@ func whoOfP(t *testing.T, cn *Content, by func(string, time.Time) string) string
 // reader is taken before (review 6.4-C2 L2). One processor, so that the
 // goroutine runs only once the test waits for it, after the move.
 func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
-	cn := lastCommitsWiki(t, true)
+	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "alice", "Update p")
-	other := lastCommitsWiki(t, true)
+	other := lastCommitsWiki(t)
 	commitPage(t, other, "p.md", "bob", "Update p")
 	data, pages := cn.Cfg.Data, (&Req{User: access.AsUser("alice")}).PageFiles(cn)
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))

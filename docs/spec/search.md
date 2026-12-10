@@ -140,18 +140,18 @@ A page result says who made its last change, after its date: in the search dialo
 
 | The last change was | The line says |
 |---|---|
-| A user's, in the browser or committed in a terminal | `by anna` (with users: the commit's author) |
+| A user's, in the browser or committed in a terminal | `by anna` (the commit's author) |
 | A user's assistant's | `by anna through Claude` where its connection named it, as Changes says it (Which assistant in `docs/spec/mcp.md`), else `by anna's assistant` |
-| An assistant's, in a wiki without users | `by an assistant`, `by an assistant through Claude` |
+| An assistant's that names no user (from before the wiki had users) | `by an assistant`, `by an assistant through Claude` |
 | A public wiki's visitor's | `by anonymous` |
-| Zonewiki's own (a page made at start, a migration), or a person's in a wiki without users | nothing more |
+| Zonewiki's own (a page made at start, a migration) | nothing more |
 | Not committed yet, or the file changed on disk or was checked out after its last commit | nothing more: whose that change is isn't known |
 
 The date is the file's (Date filters, above); the name is its last commit's, and is said only while the file is no newer than that commit (to the second git keeps),
 so a draft auto-saved and not committed,
 an edit on disk or a checkout is never put in the name of whoever committed before.
 A rename is a change: a page's last commit is then its rename.
-Whether an assistant made it, and which, is asked of the commit as everywhere else, by its `Assistant` trailer (`commitMarkOf`: Which assistant in `docs/spec/mcp.md`; a token's is "anna's assistant"), and the name is the one a page's history shows (`CommitAuthor`: nobody without users, and not Zonewiki).
+Whether an assistant made it, and which, is asked of the commit as everywhere else, by its `Assistant` trailer (`commitMarkOf`: Which assistant in `docs/spec/mcp.md`; a token's is "anna's assistant"), and the name is the one a page's history shows (`CommitAuthor`: not Zonewiki).
 
 **Who learns it**: whoever finds the result, which shows only to who may see the page.
 A public wiki's visitor learns no user's name, as in a page's history (`PageLog`): an assistant's change says `by an assistant through Claude`, a visitor's `by anonymous`, a user's nothing more.

@@ -40,10 +40,8 @@ func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 	if quicknote {
 		tests = append(tests, func(d *wiki.SearchDoc) bool { return !d.IsTask() && sv.wk.InQuicknote(rq.User, d.Slug) })
 	}
-	if rq.Sharing || sv.wk.Settings().Users != nil {
-		hidden := sv.wk.DocHider(rq)
-		tests = append(tests, func(d *wiki.SearchDoc) bool { return !hidden(d) })
-	}
+	hidden := sv.wk.DocHider(rq)
+	tests = append(tests, func(d *wiki.SearchDoc) bool { return !hidden(d) })
 	var keep func(*wiki.SearchDoc) bool
 	if tests != nil {
 		keep = func(d *wiki.SearchDoc) bool {

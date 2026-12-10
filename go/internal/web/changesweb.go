@@ -96,7 +96,7 @@ func (sv *Server) changesOfQuery(rq *wiki.Req, q url.Values) (wiki.ChangesOf, []
 	of.Watched = q.Get("watched") != "" && sv.wk.MayWatch(rq.User)
 	users := sv.wk.UserNames()
 	if !slices.Contains(users, of.By) {
-		of.By = "" // no user's name: all of them (and a wiki without users has none)
+		of.By = "" // no user's name: all of them
 	}
 	return of, users
 }
@@ -205,7 +205,7 @@ func changesURL(of wiki.ChangesOf, n int) string {
 type changesPageView struct {
 	view
 	Of             wiki.ChangesOf
-	Users          []string // for the filter by user; none without users
+	Users          []string // for the filter by user
 	Vias           []string // for the filter by connection (changesVias)
 	Days           []changeDay
 	Filtered       bool               // a filter is set

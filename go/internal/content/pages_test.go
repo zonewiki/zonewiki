@@ -308,3 +308,17 @@ func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 		}
 	}
 }
+
+// Settings without users (every user removed) still keep spaces/ the
+// spaces' folder: a page refused there is refused with a space's words, and
+// spaces/ itself is offered as no page's folder.
+func TestSpacesStaysTheSpacesFolderOnceTheUsersAreGone(t *testing.T) {
+	cn := testContent(t, map[string]string{"spaces/dev/plan": "# Plan\n", "notes/a": "# A\n"})
+	cn.Settings().Users = nil
+	if got := cn.NotYoursFolder("spaces/dev/x").String(); got != "that folder is a space's you aren't in" {
+		t.Errorf("spaces/dev/x refused with %q", got)
+	}
+	if got := cn.pageFolders(nil); slices.Contains(got, "spaces") || !slices.Contains(got, "notes") {
+		t.Errorf("the folders offered: %q", got)
+	}
+}

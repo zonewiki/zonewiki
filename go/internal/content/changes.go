@@ -189,9 +189,6 @@ func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, pa
 // as much as pages. Every door that shows a commit's words asks it
 // (WikiChanges, PageLog).
 func (cn *Content) commitSaid(user access.Asker, sha, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *renames) string {
-	if cn.Settings().Users == nil {
-		return msg
-	}
 	if !split.Told() {
 		return cn.HideCommitNames(user, sha, msg, unlisted)
 	}
@@ -201,12 +198,8 @@ func (cn *Content) commitSaid(user access.Asker, sha, msg string, m *history.Com
 
 // splitSeen: the commit sha's files (changes) as its reader sees them in the
 // history (CanSeeInHistoryAt), but where known says already. No files at
-// all: unknown, as no commit a door lists changed none. A wiki without
-// users: none hidden, all told as written.
+// all: unknown, as no commit a door lists changed none.
 func splitSeen(ps *access.PastSeer, sha string, changes []history.FileChange, known map[string]bool) history.CommitSplit {
-	if ps.Ac.Settings().Users == nil {
-		return history.CommitSplit{}
-	}
 	s := history.CommitSplit{Unknown: len(changes) == 0}
 	for _, c := range changes {
 		sees, ok := known[c.Path]
@@ -319,10 +312,8 @@ func (cn *Content) PageLogSeen(past *access.PastSeer, path string) ([]history.Gi
 	}
 	// Every commit's files, from one git, for what each says to user.
 	var shas []string
-	if cn.Settings().Users != nil {
-		for _, e := range out {
-			shas = append(shas, e.Sha)
-		}
+	for _, e := range out {
+		shas = append(shas, e.Sha)
 	}
 	changes := cn.CommitsChanges(shas)
 	splits := make([]history.CommitSplit, len(out))
@@ -600,7 +591,7 @@ func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
 
 // TasksOfChanges: the tasks the commits name, as user sees them. In
 // sharing mode not one in a list that is not for sharing, nor one in no
-// list (with users a user's Inbox), as the list switcher leaves them out
+// list (a user's Inbox), as the list switcher leaves them out
 // (ListHidden).
 func (cn *Content) TasksOfChanges(user access.Asker, entries []history.LogEntry, sharing bool) history.ChangedTasks {
 	ids := map[string]bool{}
@@ -618,7 +609,7 @@ func (cn *Content) TasksOfChanges(user access.Asker, entries []history.LogEntry,
 	if sharing {
 		for id, t := range ct.Seen {
 			l, ok := ct.Lists[tasksyntax.TaskListRef(t, ct.Lists)]
-			if ok && l.NoShare || !ok && cn.Settings().Users != nil {
+			if ok && l.NoShare || !ok {
 				delete(ct.Seen, id)
 			}
 		}

@@ -400,7 +400,7 @@ Git history, three ways:
 | `slug` | That page's versions (`GitLog`, across renames within its space, starting with a move from another: `version \| when \| +added -removed \| message`), a deleted page's too, saying so, and saying when the page has uncommitted changes newer than the first one. |
 | `slug` and `version` | What that version changed, as `gitDiff` with the rename handling of the browser's Changes view. |
 
-An assistant's change is marked after its message, `(by alice through Claude)`, `(through an assistant)` without users or a name (Which assistant); its message is shown without the `(MCP)` its first line ends in.
+An assistant's change is marked after its message, `(by alice through Claude)`, `(through an assistant)` without a user's name (Which assistant); its message is shown without the `(MCP)` its first line ends in.
 Without git, a tool error.
 A page that isn't there (deleted) is named as `read_guides` names a page not yet written (`pageOrSeenSlug`): it asks only that the asker may see it, so a viewer and a connection that only reads read a deleted page's history too; one in a place they don't see is refused as a write there is, saying nothing of whether it was ever there.
 

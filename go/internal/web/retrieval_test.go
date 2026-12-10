@@ -647,3 +647,36 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 		t.Errorf("the task deleted: the section's own word finds %v", got)
 	}
 }
+
+// Settings without users (every user removed) still filter a search by who
+// asks, through both doors: in sharing mode no page that is not for
+// sharing, and for a nameless asker no private task nor any page of alice's
+// own folder.
+func TestASearchHidesOnceTheUsersAreGone(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"plain": "# Plain\n\nquokkaplain\n", "secret/plan": "# Plan\n\nquokkashared\n"})
+	wikitest.WithUsers(t, wk, "alice")
+	wikitest.RestartSearch(wk)
+	t.Cleanup(func() { wikitest.RestartSearch(wk) })
+	wikitest.NewTask(t, wk, "alice", "Quokkaprivate task", true)
+	wikitest.WritePageNow(t, wk, "spaces/~/alice/diary", "# Diary\n\nquokkadiary\n")
+	wk.Settings().Users = nil
+	for _, rq := range []func() *wiki.Req{
+		func() *wiki.Req { return &wiki.Req{User: wiki.AsUser("")} },
+		func() *wiki.Req { return &wiki.Req{User: wiki.AsUser(""), Sharing: true} },
+	} {
+		for _, q := range []string{"quokkaprivate", "quokkadiary", "quokkashared"} {
+			if q == "quokkashared" && !rq().Sharing {
+				continue
+			}
+			if got := web(wk).doSearch(rq(), q, false, 10, false); len(got) != 0 {
+				t.Errorf("a nameless search for %q (sharing %v): %v", q, rq().Sharing, got)
+			}
+			if got := wk.Retrieve(rq(), q, 10, "", false); len(got) != 0 {
+				t.Errorf("a nameless search_wiki for %q (sharing %v): %d sections", q, rq().Sharing, len(got))
+			}
+		}
+	}
+	if got := wk.Retrieve(nil, "quokkashared", 10, "", false); len(got) == 0 {
+		t.Error("Zonewiki itself finds not the page: the test asks nothing")
+	}
+}

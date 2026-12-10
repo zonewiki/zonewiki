@@ -13,10 +13,9 @@ import (
 	"slices"
 )
 
-// Asker is whoever asks. Name is the user ("" in a wiki without users, and
-// for Zonewiki itself). The rest is what it was given less than its user has,
-// each only ever taking away; all zero: the user themselves, with all they
-// may.
+// Asker is whoever asks. Name is the user ("" for Zonewiki itself). The
+// rest is what it was given less than its user has, each only ever taking
+// away; all zero: the user themselves, with all they may.
 type Asker struct {
 	Name string
 	// ReadOnly: it reads what its user sees and changes nothing (an

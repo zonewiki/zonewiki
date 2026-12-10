@@ -9,18 +9,18 @@ import (
 // are the slugs' while git fails, and the pages' own once it answers again
 // (F4).
 func TestDeletedTitlesAreNotKeptFromAFailedRead(t *testing.T) {
-	cn := lastCommitsWiki(t, false)
-	path := commitPage(t, cn, "notes/plan.md", "", "first")
+	cn := lastCommitsWiki(t)
+	path := commitPage(t, cn, "notes/plan.md", "alice", "first")
 	if err := os.WriteFile(path, []byte("# Fancy Title\n\ntext\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit("", "titled", path); err != nil {
+	if err := cn.GitCommit("alice", "titled", path); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit("", "gone", path); err != nil {
+	if err := cn.GitCommit("alice", "gone", path); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("failing", func(t *testing.T) {

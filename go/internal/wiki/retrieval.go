@@ -204,7 +204,7 @@ func (wk *Wiki) Retrieve(rq *Req, raw string, limit int, under string, quicknote
 	}
 	hidden := wk.DocHider(rq)
 	var keep func(*SearchDoc) bool
-	if pagesOnly || rq != nil && wk.Settings().Users != nil {
+	if pagesOnly || rq != nil {
 		keep = func(d *SearchDoc) bool {
 			return d.IsTask() && !pagesOnly && !hidden(d) || !d.IsTask() && pageOK(d.Slug)
 		}

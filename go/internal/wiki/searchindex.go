@@ -331,13 +331,14 @@ func (p *PlaceDocs) prepare(wk *Wiki) {
 func MaxChanges(n int) int { return max(32, n/50) }
 
 // placesKey: what the docs' places (PlaceOfDoc) are read from besides the
-// docs: which users there are (nothing is private without users), the
-// spaces' files as read (spaceBook.key), and the pages the wiki's guide
-// pulls in (WikiGuidePulls), so that a settings reload, a space file's
-// change or a line of the guide splits the docs again though none changed.
+// docs: which users there are, the spaces' files as read (spaceBook.key),
+// and the pages the wiki's guide pulls in (WikiGuidePulls), so that a
+// settings reload, a space file's change or a line of the guide splits the
+// docs again though none changed. No settings yet: "", which the first
+// load changes.
 func (wk *Wiki) placesKey() string {
 	s := wk.Settings()
-	if s == nil || s.Users == nil {
+	if s == nil {
 		return ""
 	}
 	return "users:" + strings.Join(tasksyntax.SortedKeys(s.Users), ",") + "\x00spaces:" + s.Spaces().Key() +
@@ -534,7 +535,7 @@ func (c *IndexCache) takeFound(path string) *textsearch.Index {
 }
 
 // sweep: removes the index files of the places that are gone (a group
-// removed or renamed, a folder emptied, a wiki without users now): those
+// removed or renamed, a folder emptied): those
 // among the places before that aren't among places, and once, after a
 // start, whatever is in the groups' folder for no place. Only this index's
 // files; a group's folder goes with its last one.

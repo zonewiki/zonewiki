@@ -61,7 +61,7 @@ func (cn *Content) WhoChanged(rq *Req) func(slug string, mtime time.Time) string
 // who made the last commit of the page, as who may be told; "" when that
 // isn't known, when the file changed after it (text not committed, a
 // checkout: whose isn't known), or when there is nobody to name and no
-// assistant (Zonewiki's own commit, a wiki without users: CommitAuthor). A
+// assistant (Zonewiki's own commit: CommitAuthor). A
 // public wiki's visitor learns no user's name, as in a page's history
 // (PageLog), but whether an assistant made it, and which.
 func (cn *Content) changedBy(who access.Asker, slug string, mtime time.Time) string {

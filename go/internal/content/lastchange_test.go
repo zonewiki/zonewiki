@@ -14,16 +14,12 @@ import (
 
 // lastCommitsWiki: a wiki with users (alice, bob) in git, and LastCommits
 // starting over in it.
-func lastCommitsWiki(t *testing.T, users bool) *Content {
+func lastCommitsWiki(t *testing.T) *Content {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	text := ""
-	if users {
-		text = "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n[user bob]\npassword = " + people.HashPassword("bob-pw") + "\n"
-	}
-	cn, _ := configContent(t, text)
+	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	cn.Cfg.GitEnabled = true
 	cn.GitSetup()
 	return cn
@@ -98,12 +94,13 @@ func wantWho(t *testing.T, what string, got, want map[string]string) {
 // user's name, but an assistant's, and that a visitor made a change.
 func TestWhoChangedAPage(t *testing.T) {
 	t.Parallel()
-	cn := lastCommitsWiki(t, true)
+	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "alice", "Update p")
 	commitPage(t, cn, "q.md", "bob", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
 	commitPage(t, cn, "r.md", "alice", "Update r (MCP)"+history.CommitTrailers("", ""))
 	commitPage(t, cn, "s (MCP).md", "alice", "Update s (MCP)") // a person's: no trailer says an assistant's
 	commitPage(t, cn, "z.md", "", "Update z")
+	commitPage(t, cn, "y.md", "", "Update y (MCP)"+history.CommitTrailers("Claude", "")) // from before users
 	byHand(t, cn, "notes/h.md", "carol")
 	commitPage(t, cn, "v.md", store.Visitor, "Update v")
 	later := commitPage(t, cn, "later.md", "alice", "Update later")
@@ -113,26 +110,30 @@ func TestWhoChangedAPage(t *testing.T) {
 	if err := os.Chtimes(later, soon, soon); err != nil {
 		t.Fatal(err)
 	}
-	slugs := []string{"p", "q", "r", "s (MCP)", "z", "notes/h", "v", "later", "new"}
+	slugs := []string{"p", "q", "r", "s (MCP)", "z", "y", "notes/h", "v", "later", "new"}
 	wantWho(t, "alice", whoFor(t, cn, access.AsUser("alice"), slugs...), map[string]string{
-		"p": "by alice", "q": "by bob through Claude", "r": "by alice's assistant", "s (MCP)": "by alice", "z": "",
+		"p": "by alice", "q": "by bob through Claude", "r": "by alice's assistant", "s (MCP)": "by alice", "z": "", "y": "by an assistant through Claude",
 		"notes/h": "by carol", "v": "by anonymous", "later": "", "new": "",
 	})
 	wantWho(t, "a visitor", whoFor(t, cn, access.AsUser(store.Visitor), slugs...), map[string]string{
-		"p": "", "q": "by an assistant through Claude", "r": "by an assistant", "s (MCP)": "", "z": "",
+		"p": "", "q": "by an assistant through Claude", "r": "by an assistant", "s (MCP)": "", "z": "", "y": "by an assistant through Claude",
 		"notes/h": "", "v": "by anonymous", "later": "", "new": "",
 	})
 }
 
-// Without users there is nobody to name: only whether an assistant made it.
-func TestWhoChangedWithoutUsers(t *testing.T) {
+// Settings without users (every user removed) name a commit's author as
+// with users: whoever committed by hand is named, Zonewiki's own commit
+// names nobody, and an assistant's commit of no user (from a wiki before
+// its users) says only that an assistant made it, and through what.
+func TestWhoChangedNamesNoLessOnceTheUsersAreGone(t *testing.T) {
 	t.Parallel()
-	cn := lastCommitsWiki(t, false)
+	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "", "Update p")
 	commitPage(t, cn, "q.md", "", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
 	byHand(t, cn, "h.md", "carol")
-	wantWho(t, "no users", whoFor(t, cn, access.AsUser(""), "p", "q", "h"), map[string]string{
-		"p": "", "q": "by an assistant through Claude", "h": "",
+	cn.Settings().Users = nil
+	wantWho(t, "no users", whoFor(t, cn, access.AsUser("alice"), "p", "q", "h"), map[string]string{
+		"p": "", "q": "by an assistant through Claude", "h": "by carol",
 	})
 }
 
@@ -143,7 +144,7 @@ func TestWhoChangedWithoutUsers(t *testing.T) {
 // commit reads the history again; a page deleted has no last change.
 func TestLastCommitsFollowTheRepository(t *testing.T) {
 	t.Parallel()
-	cn := lastCommitsWiki(t, true)
+	cn := lastCommitsWiki(t)
 	a, b := writePageSaying(t, cn, "a.md", "a"), writePageSaying(t, cn, "b.md", "b")
 	if err := cn.GitCommit("bob", "Make a and b", a, b); err != nil {
 		t.Fatal(err)
