@@ -5,7 +5,7 @@ page's [[tasks: …]], a list's own settings or those of All tasks."""
 import json
 
 from tests import layout
-from tests.conftest import HOST, list_page, make_list, preview, rendered, write_page
+from tests.conftest import HOST, inbox_file, list_page, make_list, preview, rendered, write_page
 
 
 def save(client, **body):
@@ -19,7 +19,7 @@ class TestListSettings:
         assert 'data-settings-page="lists" data-settings-index="0" data-settings-raw="tag=a" data-settings-embed="1">' in html
         # An embed of a list: the page's own params, and the list whose settings are its own.
         assert ('data-settings-page="lists" data-settings-index="1" data-settings-raw="list=shop  view=open" '
-                'data-settings-embed="1" data-settings-list="shop" data-settings-list-set="{}" data-settings-home="1">') in html   # home: it can be left out of My tasks
+                'data-settings-embed="1" data-settings-list="shop" data-settings-list-set="{}">') in html   # no home: a shared list is in My tasks by assignee
         assert 'id="task-settings-modal"' in html and 'id="task-settings-modal-1"' in html
         # The list's ⋯ menu opens it (List settings…, then Export, Import…); the toolbar has no gear.
         assert 'id="task-more-btn"' in html and 'id="task-more-btn-1"' in html and 'id="task-import-modal-1"' in html
@@ -35,7 +35,7 @@ class TestListSettings:
         html = client.get("/tasks?list=shop", headers=HOST).get_data(as_text=True)
         # A list: its own settings (no page's), and how the user pinned it.
         assert ('data-settings-page="" data-settings-index="-1" data-settings-raw="" data-settings-list="shop" '
-                'data-settings-list-set="{&#34;keep&#34;:&#34;1&#34;}" data-settings-home="1">') in html
+                'data-settings-list-set="{&#34;keep&#34;:&#34;1&#34;}">') in html     # shared: no home
         html = client.get("/tasks", headers=HOST).get_data(as_text=True)
         assert 'data-settings-page="" data-settings-index="-1" data-settings-raw="">' in html
         # A name no list has: nothing to set.
@@ -111,17 +111,20 @@ class TestSave:
         resp = save(client, list="Shop", set={"limit": "5", "labels": "To_buy,Cart", "keep": "yes", "new": "#weekly", "group": "none"})
         assert resp.status_code == 200 and resp.get_json() == {"ok": True}
         registry = wiki_dir / layout.tasks() / "lists.json"
-        assert '    {"name": "shop", "limit": "5", "group": "none", "keep": "1", "labels": "To_buy,Cart", "new": "weekly"}\n' in registry.read_text()
+        assert ('    {"name": "shop", "limit": "5", "group": "none", "keep": "1", "labels": "To_buy,Cart", "new": "weekly", '
+                '"owners": ["tester"]}\n') in registry.read_text()
         assert path.read_text() == text             # no page is written
         # Wherever the list shows: its page, with the page's own tab, and /tasks?list=.
         for url in ("/page/lists", "/tasks?list=shop"):
             html = client.get(url, headers=HOST).get_data(as_text=True)
             assert ">To buy</button>" in html and ">Cart</button>" in html, url
             assert 'data-init-limit="5" data-init-keep="1"' in html and 'data-new-tags="weekly"' in html, url
-        assert 'data-init-view="open" data-init-group="none"' in client.get("/page/lists", headers=HOST).get_data(as_text=True)
+        html = client.get("/page/lists", headers=HOST).get_data(as_text=True)
+        assert 'data-init-view="open" data-default-view="open" data-init-group="none"' in html
         # "" takes a setting out; hiding in sharing mode is one too.
         assert save(client, list="shop", set={"limit": "", "noshare": "1"}).status_code == 200
-        assert '{"name": "shop", "group": "none", "keep": "1", "labels": "To_buy,Cart", "new": "weekly", "noshare": "1"}' in registry.read_text()
+        assert ('{"name": "shop", "group": "none", "keep": "1", "labels": "To_buy,Cart", "new": "weekly", "noshare": "1", '
+                '"owners": ["tester"]}') in registry.read_text()
         # What is no setting of a list, and a list that isn't there.
         before = registry.read_text()
         for bad in ({"tag": "x"}, {"assignee": "me"}, {"pin": "1"}, {"limit": "0"}, {"list": "other"}, {"keep": "maybe"}):
@@ -153,8 +156,11 @@ class TestSave:
         make_list(client, "shop", headers=HOST)
         registry = wiki_dir / layout.tasks() / "lists.json"
         data = json.loads(registry.read_text())
-        data["mine"] = {"view": "focus", "limit": "5", "labels": "Backlog,Now"}
         data["all"] = {"group": "week", "limit": "7"}
+        registry.write_text(json.dumps(data))
+        registry = inbox_file(wiki_dir, "lists.json")      # My tasks' are the user's own
+        data = json.loads(registry.read_text()) if registry.exists() else {}
+        data["mine"] = {"view": "focus", "limit": "5", "labels": "Backlog,Now"}
         registry.write_text(json.dumps(data))
         html = client.get("/tasks?mine=1", headers=HOST).get_data(as_text=True)
         assert 'data-settings-raw="limit=5 labels=Backlog,Now"' in html and 'data-init-limit="5"' in html and ">Backlog</button>" in html

@@ -7,7 +7,7 @@ import re
 from datetime import date, timedelta
 
 from tests import settings
-from tests.conftest import HOST, make_list, write_page
+from tests.conftest import HOST, inbox_file, make_list, write_page
 
 
 def task(client, **fields):
@@ -79,7 +79,7 @@ class TestRendering:
         # tasks.json is read leniently: a hand edit or a pull can put
         # anything in a date, which the chip's title must not turn into markup.
         t = task(client, title="Hand edited", due_date=day(1), start_date=day(2))
-        path = wiki_dir / "_tasks" / "tasks.json"
+        path = inbox_file(wiki_dir)
         bad = '"><form action="/delete/index"><button>x'
         data = json.loads(path.read_text(encoding="utf-8"))
         items = data if isinstance(data, list) else data["tasks"]
@@ -186,7 +186,8 @@ class TestItsList:
 
 class TestSearch:
     def test_page_is_found_by_the_task_title_and_follows_renames(self, client, wiki_dir):
-        t = task(client, title="Renew passport")
+        make_list(client, "papers", headers=HOST)     # a shared task: the page's readers see it
+        t = task(client, title="Renew passport", list="papers")
         write_page(wiki_dir, "notes", f"# Notes\n\nTodo: [[task:{t['id'][:8]}]]\n")
 
         def found(q):
@@ -202,7 +203,8 @@ class TestSearch:
         sections: both read the page's sections, which say the task's title
         as the page does, the one it has now."""
         monkeypatch.setattr(settings, "MCP_TOKEN", "t")
-        t = task(client, title="Renew passport")
+        make_list(client, "papers", headers=HOST)     # a shared task: the page's readers see it
+        t = task(client, title="Renew passport", list="papers")
         write_page(wiki_dir, "notes", f"# Notes\n\nIntro.\n\n## Papers\n\nTodo: [[task:{t['id'][:8]}]]\n\n## Other\n\nNothing.\n")
 
         def href(q):

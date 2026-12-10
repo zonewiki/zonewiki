@@ -1,10 +1,11 @@
 """A list's tasks as a file (docs/spec/tasks.md, Export and import):
 GET /api/tasks/export and POST /api/tasks/import."""
 
+import json
 import re
 
 from tests import layout
-from tests.conftest import HOST, create_task, make_list
+from tests.conftest import HOST, create_task, inbox_file, make_list
 
 
 def export(client, **query):
@@ -88,15 +89,16 @@ def test_import_into_another_list_puts_the_tasks_there(client, wiki_dir):
     assert imp(client, [{"title": "Pepper", "tags": ["x"]}], list="groceries", new="pantry").get_json()["added"] == 1
     assert imp(client, [{"title": "Oil", "tags": ["x"]}]).get_json()["added"] == 1
     tasks = {t["title"]: t for t in client.get("/api/tasks", headers=HOST).get_json()}
-    assert tasks["Pepper"]["tags"] == ["x", "pantry"] and tasks["Oil"]["tags"] == ["x"] and "list" not in tasks["Oil"]
+    # (With users a shared task is always in a list: one that names none goes to general.)
+    assert tasks["Pepper"]["tags"] == ["x", "pantry"] and tasks["Oil"]["tags"] == ["x"] and tasks["Oil"]["list"] == "general"
     # also=: tags of the user's own for this import, on top of the list's.
     assert imp(client, [{"title": "Rice", "tags": ["x"]}], list="groceries", also="#From Anna, x").get_json()["added"] == 1
     tasks = {t["title"]: t for t in client.get("/api/tasks", headers=HOST).get_json()}
     assert tasks["Rice"]["tags"] == ["x", "From-Anna"] and tasks["Rice"]["list"] == "groceries"
-    # Into All tasks a task goes where its own list says: the list of that name here, or none.
+    # Into All tasks a task goes where its own list says: the list of that name here, or general.
     assert imp(client, [{"title": "Tea", "list": "groceries"}, {"title": "Soap", "list": "shop"}]).get_json()["added"] == 2
     tasks = {t["title"]: t for t in client.get("/api/tasks", headers=HOST).get_json()}
-    assert tasks["Tea"]["list"] == "groceries" and "list" not in tasks["Soap"]
+    assert tasks["Tea"]["list"] == "groceries" and tasks["Soap"]["list"] == "general"
 
 
 def test_import_keeps_dates_zero_padded(client, wiki_dir):
@@ -120,26 +122,28 @@ def test_import_refuses_what_is_no_export(client, wiki_dir):
 
 def test_import_into_the_inbox_puts_the_tasks_in_no_list(client, wiki_dir):
     """list=inbox (or none, its name until 2026-11): the Inbox, whatever
-    list the file's tasks name; without users that is no list, shared as
-    everything is."""
+    list the file's tasks name: no list, private, the importer's own."""
     make_list(client, "shop", headers=HOST)
     file = [{"title": "Milk", "list": "shop"}, {"title": "Salt", "list": "gone"}, {"title": "Tea", "private": True}]
     assert imp(client, file, list="inbox").get_json()["added"] == 3
     assert imp(client, [{"title": "Rice", "list": "shop"}], list="none").get_json()["added"] == 1
     tasks = {t["title"]: t for t in client.get("/api/tasks", headers=HOST).get_json()}
-    assert all("list" not in t and "private" not in t for t in tasks.values()) and len(tasks) == 4
+    assert all("list" not in t and t["private"] is True for t in tasks.values()) and len(tasks) == 4
     assert [t["title"] for t in export(client, list="inbox").get_json()["tasks"]] == ["Milk", "Salt", "Tea", "Rice"]
-    assert not (wiki_dir / "spaces").exists() and '"general"' not in (wiki_dir / layout.lists_file()).read_text()
+    assert sorted(t["title"] for t in json.loads(inbox_file(wiki_dir).read_text())) == ["Milk", "Rice", "Salt", "Tea"]
+    assert '"general"' not in (wiki_dir / layout.lists_file()).read_text()
 
 
 def test_an_undone_delete_goes_back_where_it_was_or_into_the_inbox(client, wiki_dir):
-    """POST /api/tasks/restore without users: the list the snapshot names
-    when it is there, else no list (the Inbox); no list is made for it."""
+    """POST /api/tasks/restore: the list the snapshot names when it is
+    there, else, with users, general for a shared task (made for it) and
+    the Inbox for a private one."""
     make_list(client, "shop", headers=HOST)
     snaps = [{"id": "r-1", "title": "Milk", "list": "shop"}, {"id": "r-2", "title": "Salt", "list": "gone"},
              {"id": "r-3", "title": "Tea"}, {"id": "r-4", "title": "Rice", "list": "gone", "private": True}]
     assert client.post("/api/tasks/restore", json={"tasks": snaps}, headers=HOST).status_code == 201
     tasks = {t["title"]: t.get("list") for t in client.get("/api/tasks", headers=HOST).get_json()}
-    assert tasks == {"Milk": "shop", "Salt": None, "Tea": None, "Rice": None}
+    assert tasks == {"Milk": "shop", "Salt": "general", "Tea": "general", "Rice": None}
     registry = (wiki_dir / layout.lists_file()).read_text()
-    assert '"general"' not in registry and '"private"' not in registry and not (wiki_dir / "spaces").exists()
+    assert '"general"' in registry and '"private"' not in registry
+    assert [t["title"] for t in json.loads(inbox_file(wiki_dir).read_text())] == ["Rice"]

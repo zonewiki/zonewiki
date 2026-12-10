@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from tests import settings
+from tests import layout, settings
 from tests.goserver import GoClient, GoServer, binary
 
 HOST = {"Host": "localhost:5000"}
@@ -83,6 +83,15 @@ def write_page(wiki_dir: Path, slug: str, content: str) -> Path:
     path = wiki_dir / f"{slug}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
+    return path
+
+
+def inbox_file(wiki: Path, name: str = "tasks.json") -> Path:
+    """A file of the signed-in tester's inbox (tasks in no list, kept in
+    the personal space), tasks.json unless named (closed.json …); its
+    folder is made if missing, so a test can write one before Zonewiki has."""
+    path = wiki / layout.tasks(layout.own(settings.TEST_USER), name)
+    path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
 
