@@ -500,4 +500,7 @@ func TestASignedOutPageNamesNoSpace(t *testing.T) {
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Secret Board") {
 		t.Errorf("/login: %d, names the main space: %v", w.Code, strings.Contains(w.Body.String(), "Secret Board"))
 	}
+	if strings.Contains(w.Body.String(), `id="modal-where"`) {
+		t.Error("/login draws the search's Where menu, with no main space to name")
+	}
 }

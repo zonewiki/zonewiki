@@ -72,7 +72,7 @@
         <button type="button" class="search-chip" data-kind="note" aria-pressed="false">Notes</button>
         {{- end}}
       </span>
-      {{- if .Shell.Users}}
+      {{- if and .Shell.Users .Shell.MainLabel}}
       <select id="modal-where" class="search-where" aria-label="Where" title="Where: the main space, your private ones, another space of yours">
         <option value="">Anywhere</option>
         <option value="main">{{.Shell.MainLabel}}</option>
