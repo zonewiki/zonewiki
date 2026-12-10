@@ -941,7 +941,7 @@ A token always names a user: `mcpAuthorized` refuses an asker of no user (""), f
 The tools act as the token's user: their writes are committed in that user's name,
 `history` names authors,
 and another user's private pages don't exist for them (MCP in `docs/spec/users.md`).
-With OAuth on (users, and not `mcp-oauth = no`), and a request without a token is a 401 that says where to sign in (`/mcp` says where to sign in, below);
+With OAuth on (users, and not `mcp-oauth = no`), a request without a token is a 401 that says where to sign in (`/mcp` says where to sign in, below);
 the 403 with a hint to make a token is only for a wiki with `mcp-oauth = no` and no user's token.
 The tools write, so an open `/mcp` would let anything that reaches the port change the wiki; a token is never optional.
 A wrong or missing bearer gets 401 (`WWW-Authenticate: Bearer`); wrong tokens are throttled per client like wrong passwords (`mcpThrottle`, its own count: after 5, 429 with `Retry-After`, waits doubling from 1 minute to an hour; see `docs/spec/security.md`).

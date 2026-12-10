@@ -529,6 +529,14 @@ func TestATokenNeverActsAsNoUser(t *testing.T) {
 	if _, ok := sv.tokenRequest(w, req); ok || w.Code != http.StatusUnauthorized {
 		t.Errorf("tokenRequest with the wiki's token: %v %d", ok, w.Code)
 	}
+	// Whatever a token resolves to, an asker of no name is refused at the
+	// end of mcpAuthorized: here a user entry without a name (none that a
+	// settings file gives, set by hand).
+	wk.Settings().Users = map[string]*wiki.User{"x": {MCPToken: people.HashToken("nameless-1")}}
+	req.Header.Set("Authorization", "Bearer nameless-1")
+	if user, _, _, ok := sv.mcpAuthorized(req); ok {
+		t.Errorf("mcpAuthorized with a nameless user's token: %+v", user)
+	}
 }
 
 // A wiki with only its own password has no OAuth, and no connection of
