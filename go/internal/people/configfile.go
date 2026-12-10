@@ -372,7 +372,8 @@ var settingParsers = []settingParser{
 func parsePassword(s *Settings, v setting) error {
 	if s.PasswordHash = v.text; v.set {
 		if _, _, _, err := parseHash(s.PasswordHash); err != nil {
-			return fmt.Errorf("%s… isn't a password hash (%v). Remove the line, then name the wiki: zonewiki user add NAME",
+			return fmt.Errorf("%s… isn't a password hash (%v). Put the line back from a backup or git, "+
+				"or stop the wiki, remove the line and name it before it starts again: zonewiki user add NAME",
 				v.where, err)
 		}
 	}

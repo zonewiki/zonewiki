@@ -178,8 +178,8 @@ func noLoginBesideLogin(f *settingsfile.File, s *Settings) error {
 		return nil
 	}
 	if was := SettingsOf(f.Read); was.AuthOn() && !was.NoLogin {
-		return errors.New("no-login = yes means no login, and the wiki has users or a password. " +
-			"A wiki with users keeps them; a password goes with zonewiki config unset password.")
+		return errors.New("no-login = yes means no login, and the wiki has users or a password: " +
+			"it keeps its login.")
 	}
 	f.Unset("", "no-login")
 	return nil

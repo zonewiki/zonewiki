@@ -79,6 +79,15 @@ func TestLoadSettingsFromFile(t *testing.T) {
 	if _, err := load("password = pw"); err == nil || strings.Contains(err.Error(), "= pw") {
 		t.Error("the error shows the password")
 	}
+	// A broken wiki password: user add refuses the file as it is, so the
+	// line goes only with the wiki stopped, and it is named before it
+	// starts again (a start in between leaves the naming to the first
+	// visitor).
+	if _, err := load("password = pw"); err == nil ||
+		!strings.Contains(err.Error(), "stop the wiki, remove the line and name it before it starts again: zonewiki user add NAME") ||
+		strings.Contains(err.Error(), "Remove the line, then") {
+		t.Errorf("a broken wiki password: %v", err)
+	}
 }
 
 // TestEveryKeyHasAParser: each key outside a section (ConfigKeys) has one

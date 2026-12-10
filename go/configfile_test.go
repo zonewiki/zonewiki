@@ -121,11 +121,8 @@ func TestUserCommands(t *testing.T) {
 	}
 	_ = settingsfile.Write(path, before)
 	// The last user never goes: a wiki with users keeps one.
-	for _, args := range [][]string{{"remove", "alice"}} {
-		if code, _, errs := run("wiki-password\nwiki-password\n", args...); code == 0 || !strings.Contains(errs, "last user") ||
-			read().User("alice") == nil {
-			t.Errorf("%v: %d %q", args, code, errs)
-		}
+	if code, _, errs := run("", "remove", "alice"); code == 0 || !strings.Contains(errs, "last user") || read().User("alice") == nil {
+		t.Errorf("remove alice: %d %q", code, errs)
 	}
 	// The first user replaces the wiki's password and token.
 	_ = settingsfile.Write(path, "password = "+people.HashPassword("wiki-password")+"\nmcp-token = "+people.HashToken("t")+"\n")
@@ -173,7 +170,7 @@ func TestNoLoginNeverStaysBesideALogin(t *testing.T) {
 		t.Errorf("user add on a file with no-login = yes: %d %q, no-login kept %v", code, errs, noLogin())
 	}
 	if code, errs := cmd(configMain, "", "set", "no-login", "yes"); code != 1 || noLogin() ||
-		!strings.Contains(errs, "config unset password") || strings.Contains(errs, "user remove") {
+		!strings.Contains(errs, "keeps its login") || strings.Contains(errs, "config unset") || strings.Contains(errs, "user remove") {
 		t.Errorf("no-login set beside a user: %d %q", code, errs)
 	}
 	wikitest.Rewrite(t, wk.ConfigPath(), "no-login = yes\n") // by hand: the last user never goes by a command

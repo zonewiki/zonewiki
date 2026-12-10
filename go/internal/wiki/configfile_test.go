@@ -421,3 +421,26 @@ func TestGroupOwners(t *testing.T) {
 		t.Errorf("after the rename:\n%s", f.Text())
 	}
 }
+
+// A wiki password written onto a file whose no-login = yes was written
+// by hand drops it (noLoginBesideLogin), as a first user does
+// (TestNoLoginNeverStaysBesideALogin): left beside the login, it would
+// open the wiki once the password went.
+func TestPasswordWrittenDropsNoLogin(t *testing.T) {
+	t.Parallel()
+	wk, path := wikitest.ConfigWiki(t, "password = "+people.HashPassword("old-password")+"\nno-login = yes\n")
+	f, err := people.ReadConfigFile(path)
+	if err != nil || f == nil {
+		t.Fatal(err)
+	}
+	f.Set("", "password", people.HashPassword("new-password"))
+	if err := wk.SaveConfig(f); err != nil {
+		t.Fatal(err)
+	}
+	if f, err = people.ReadConfigFile(path); err != nil || f == nil {
+		t.Fatal(err)
+	}
+	if _, set := f.Top["no-login"]; set || f.Top["password"].Line == 0 {
+		t.Errorf("after a password written: %q", f.Text())
+	}
+}
