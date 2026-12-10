@@ -283,19 +283,21 @@ def test_equal_title_scores_prefer_the_main_page(page, wiki):
     # Regression: every title starting with "alex" scored the same, and the
     # alphabetical order put a deep conversation note before the person's
     # page. Ties now go to pages that are no notes, then fewer folders, then the
-    # shorter name.
+    # shorter name. A note is one in the user's own folder: a dated page at
+    # the top level (a note from before users) is an ordinary page.
     wiki.write("conversations/situations/alex-1on1/prep", "# Alex 1:1 Kickoff\n\nx\n")
     wiki.write("conversations/people/alex", "# Alex — People Profile\n\nx\n")
-    wiki.write("2026-07-09_06-12-09_alex_prep", "notes\n")
+    wiki.write("spaces/~/tester/2026-07-09_06-12-09_alex_prep", "notes\n")
+    wiki.write("2026-07-01_08-00-00_alex_old", "# Alex Morgan's old notes\n\nx\n")
     wiki.write("alex-morgan", "# Alex Morgan\n\nx\n")
     page.goto("/page/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("alex")
     slugs = page.locator("#modal-page-list .page-list-item")
-    expect(slugs).to_have_count(4)
+    expect(slugs).to_have_count(5)
     assert slugs.evaluate_all("els => els.map(e => e.dataset.slug)") == [
-        "alex-morgan", "conversations/people/alex",
-        "conversations/situations/alex-1on1/prep", "2026-07-09_06-12-09_alex_prep"]
+        "alex-morgan", "2026-07-01_08-00-00_alex_old", "conversations/people/alex",
+        "conversations/situations/alex-1on1/prep", "spaces/~/tester/2026-07-09_06-12-09_alex_prep"]
 
 
 def test_file_name_counts_like_the_title(page, wiki):

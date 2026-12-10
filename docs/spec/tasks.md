@@ -618,7 +618,7 @@ The app says where its settings go in `data-settings-*` on `.tasks-app`, from `b
 | All tasks (`/tasks`) | the shared registry's `all` (`allTasksParams`), the main space's: for who is in it, anyone else gets the defaults; changed by the main space's owners (`setsAllTasks`), as they manage its lists; no pin and no filter (`AllSettingKeys`) | `"all": {"view": "open", "limit": "5"}` |
 | My tasks (`/tasks?mine=1`) | your registry's `mine` (`MineParams`, `SetMineParams`, `mineSettingKeys`; one with no private folder has none to set: 400), for you alone; no pin and no filter | `"mine": {"view": "today", "limit": "5"}` |
 
-My tasks' dialog says "For My tasks: yours alone." (without users "For My tasks.")
+My tasks' dialog says "For My tasks: yours alone."
 Unset, it opens on Today, with Plan on the Open tab and no limit.
 What Zonewiki mails you about your tasks is not a setting of My tasks or of any list: it is on the **Notifications** tab of your Settings (Mail, under News on your tasks).
 
@@ -1901,7 +1901,7 @@ Owners an older Zonewiki wrote into a `general`'s entry (who deleted a list into
 
 **My tasks** (`/tasks?mine=1`; `mineFilter`, `inMine` in `go/internal/content/tasklists.go`, `TasksCore.inMine` in the browser) is your home view, the one the Tasks links open (until you switch to another view: they come back to that one, The Tasks link in `docs/spec/navigation.md`) and their badge counts.
 It shows **what is yours: the tasks in your own lists (your Inbox, your private lists), and the shared tasks assigned to you**, wherever they are.
-Under the heading a line says what it holds: "Your own tasks and what is assigned to you.", without users "Every open task.", and the lists left out, as links (`leftOutLinks`).
+Under the heading a line says what it holds: "Your own tasks and what is assigned to you.", where assignment doesn't count for the user (`MineAssigns`: a viewer) "Every open task.", and the lists left out, as links (`leftOutLinks`).
 
 An unassigned shared task is its list's, not yours: it is in the list's view and in its pill's counts, and the list's heading says how many there are ("3 unassigned", a link to them; A list's backlog). Taking one (assigning it to yourself: `a`, Enter) puts it in My tasks.
 So My tasks is as short for one of a hundred as for one alone, and nothing is in everyone's.

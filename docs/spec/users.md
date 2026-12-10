@@ -1442,7 +1442,7 @@ A private page shows 🔒 (`.lock`) beside its title, in the search modal's page
 In a group, the entry is **Share…** and offers your groups' folders too (Share… under Group pages, below).
 The dialog says where it goes and that everyone who uses the wiki then sees and changes it,
 and submits the ordinary rename (`POST /rename/<slug>` with `from=page`: links re-point on the pages and in the tasks whose readers all see where it went (Links in `docs/spec/editor.md`), the uploads it shows of the space it leaves are copied to `_assets/` (Private uploads, below), one commit `Rename <old> to <new>`; a refusal comes back in the Rename dialog; a place whose name is taken isn't offered).
-Not offered without users, for a shared page, another user's page, the wiki's home or a private home, or a note (Move to wiki takes those out of the folder).
+Not offered for a shared page, another user's page, the wiki's home or a private home, or a note (Move to wiki takes those out of the folder).
 Links never have to be unlinked: they follow on every page and in every task whose readers all see where the page went, so a move *out* of a private folder re-points the links of the shared pages that linked to it (marked 🔒 for you, below) and those on your own pages and in your tasks, in the rename's one commit (Who may move a page to another space, below).
 
 ### Links to and from private pages
@@ -1458,11 +1458,11 @@ The link also says which page it is on (`&on=<slug>`), so that editor (a new pag
 **Make it private** (`POST /link-new` with `slug` and `on`; `LinkNewOp` in `go/internal/content/pageops.go`) points the link you clicked at the page in your folder (`[[Garden]]` becomes `[[spaces/~/<you>/garden|Garden]]`, every link to it on that page, one commit "Link to spaces/~/<you>/garden on <page>") and opens the editor for that page, which is made when it is first saved.
 Nothing of the shared name was written, so nothing moves.
 Without a page it can point (the link carries none, or one that isn't yours to change) the note says how instead: "For a private page, link to `spaces/~/<you>/<name>` instead."
-No note when the page is private already, a private page of that name exists, there are no users, or the link was on a shared page.
+No note when the page is private already, a private page of that name exists, or the link was on a shared page.
 
 ### Notes are private
 
-With users the New note dialog says "New private note" and "Only you see it, until you move it to the wiki";
+The New note dialog says "New private note" and "Only you see it, until you move it to the wiki";
 a new note goes to the top of your folder, `spaces/~/<you>/<timestamp>_<name>` (`CreateQuicknote`, `PrivateFolder`);
 Notes lists only yours, under a 🔒 like a private page (an empty Notes says "Notes are private: only you see them, until you move one to the wiki"; `ListQuicknote`, `InQuicknote`; so do Notes filter and `list_pages`/`search_wiki` with `notes`).
 A dated page at the top level from before users (a note then) is an ordinary main-space page: who reads it doesn't change; it opens by its link, shows in search and the page list, can be watched and moved into a space (Rename, Make private), but is in no one's Notes, and Move to wiki and Append to page no longer apply to it.
