@@ -2842,6 +2842,11 @@ main > .sheet > h2.changes-day {
   .action-buttons :is(.module-due, .module-focus) {
     min-width: .9rem; height: .85rem; padding: 0 .2rem; font-size: .6rem;
   }
+  /* A 320px phone, signed in, has seven tabs ~40px wide: a narrower pill
+     keeps a two-digit count clear of the next tab's icon. */
+  @media (max-width: 360px) {
+    .action-buttons :is(.module-due, .module-focus) { padding: 0 .1rem; }
+  }
   /* Notes is private with users: a small lock at its icon's top right
      (Private's icon is a lock itself). */
   .action-lock {

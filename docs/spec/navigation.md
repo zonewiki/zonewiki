@@ -319,8 +319,8 @@ in this order:
 Sharing mode takes no room here while it is off: it is switched now and then, so the top row's place goes to Search, and the switch on is **S**.
 There are no "new" buttons on desktop: a new note is `c n` (`openNewNote`), a new task `c t` (`openDefaultTask`); the row stays calm, and phones have both in the action bar.
 The pill and the chip have fixed widths, so the row's width (`--top-actions-w`, which the breadcrumb's padding and the status badges' position use) doesn't depend on the font; its border ends on the content's right edge.
-**On a phone (≤640px) only the last shows**, the menu's button (a visitor's **Sign in**), at the right end of the breadcrumb's row: Search is in the tab bar, and the Sharing chip is a desktop's.
-So a phone's page starts with the breadcrumb, with no row above it: the breadcrumb is as high as the button (2.25rem, a finger's size) and keeps its room free (`--top-actions-w` is the button's width there).
+**On a phone (≤640px) only the menu's button shows** (a visitor's **Sign in**), signed in with the bell (Updates) beside it, at the right end of the breadcrumb's row: Search is in the tab bar, and the Sharing chip is a desktop's.
+So a phone's page starts with the breadcrumb, with no row above it: the breadcrumb is as high as the button (2.25rem, a finger's size) and keeps its room free (`--top-actions-w` is the bell's and the button's width there).
 They replaced the round New and Search buttons in the bottom-right corner, so desktop toasts and Sign out have the bottom corners to themselves again.
 
 ### New task from anywhere
@@ -355,7 +355,7 @@ At ≤640px it is a bottom tab bar across the full width: Wiki · Tasks · Notes
 icon over label (the Wiki tab's is the logo's drawing as a line icon: the open frame with its small square; it says Wiki whatever the main space's title, which is its tooltip but in sharing mode, and who isn't in the main space has no Wiki tab),
 the current module in the accent green,
 each at least 44px.
-The Tasks tab's counts stand right of its icon, due above Today, centred on the icon; they may reach a little past the tab's edge, clear of the next tab's icon, and the tabs keep one width, the icons evenly spaced.
+The Tasks tab's counts stand right of its icon, due above Today, centred on the icon; they may reach a little past the tab's edge, clear of the next tab's icon (at ≤360px, seven tabs ~40px wide, the pills are narrower), and the tabs keep one width, the icons evenly spaced.
 `shell{noActions: true}` omits it, and the editor and the login page leave it out.
 On phones it is hidden via CSS `:has()` whenever an input/textarea/select has focus, because the on-screen keyboard owns the bottom edge then, and `main` gets extra bottom space so the bar never covers the page's end.
 
