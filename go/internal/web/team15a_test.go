@@ -59,7 +59,8 @@ func TestTeamIsSomeoneElseInUse(t *testing.T) {
 
 // The page says team (data-team) once a second user is there; the menu's
 // button is the user's initial, never three lines, and the keys of the
-// team's doors (a: Assign) are in the ? dialog only for a team.
+// team's doors are in the ? dialog only for a team, a: Assign only where
+// there is someone to assign to (not beside only a viewer).
 func TestTeamShowsOnThePage(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
@@ -71,6 +72,11 @@ func TestTeamShowsOnThePage(t *testing.T) {
 	team := team15aGet(t, wk, "alice", "/help").Body.String()
 	if !strings.Contains(team, `data-team="1"`) || !strings.Contains(team, `<dd>Assign</dd>`) {
 		t.Error("alice with bob lacks the team's doors")
+	}
+	wk.Settings().Users["bob"].Role = people.RoleViewer
+	if beside := team15aGet(t, wk, "alice", "/help").Body.String(); !strings.Contains(beside, `data-team="1"`) ||
+		strings.Contains(beside, `<dd>Assign</dd>`) || strings.Contains(beside, "In Tags, Assignee") {
+		t.Error("alice beside only a viewer is offered Assign, or no team")
 	}
 	for _, body := range []string{alone, team} {
 		if strings.Contains(body, "top-menu") || strings.Contains(body, `aria-label="Menu"`) || !strings.Contains(body, `aria-label="alice: account menu"`) {

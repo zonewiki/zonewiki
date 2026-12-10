@@ -614,8 +614,9 @@ type pageShell struct {
 	SignIn  string
 	// Team: someone besides them uses the wiki (team): the doors that make
 	// team things (Assign, Follow, Tell, Discuss, By person, the Changes'
-	// By) show; body data-team for the JS.
-	Team bool
+	// By) show; body data-team for the JS. CanAssign: someone else may be
+	// given their tasks (canAssign): the ? dialog names a, Assign.
+	Team, CanAssign bool
 	// Groups: the groups whose places are theirs (SpacesFor), for the
 	// search modal's Where menu; nil for a visitor.
 	Groups []string
@@ -687,7 +688,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 		sh.User, sh.Users, sh.Viewer, sh.Visitor = "", false, true, true
 		sh.SignIn = "/login?next=" + url.QueryEscape(rq.Asked.Path)
 	}
-	sh.Team = sv.team(s, sh.User)
+	sh.Team, sh.CanAssign = sv.team(s, sh.User), sv.canAssign(sh.User)
 	if sh.Users {
 		sv.shellSpaces(rq, sh, sv.wk.SpacesFor(rq.User))
 	}

@@ -778,7 +778,7 @@ The current one is the last heading scrolled past, as the side TOC marks it; `[`
 
 A `<dialog id="shortcuts-modal">` (`templates/partials/shortcuts.html`), opened with `?` (or **Ctrl/⌘+/**), is a cheat sheet of every key Zonewiki answers:
 the table above, the presentation's keys, the editor's (Formatting bar and Smart helpers in `docs/spec/editor.md`), the snippets, the task app's and its dialog's (Keyboard shortcuts in `docs/spec/tasks.md`) and the search syntax.
-It lists nothing the code doesn't answer, and leaves out what who asks doesn't have: for a visitor **g p**, **g g** and **g u** (in sharing mode **g u** too); for whoever is alone in the wiki (`pageShell.Team` false, The team's doors) the tasks' **@**, **a** and the Assignee chip (beside only a viewer the dialog still lists **a**, though the key does nothing without the Assignee field); for a viewer the Create group.
+It lists nothing the code doesn't answer, and leaves out what who asks doesn't have: for a visitor **g p**, **g g** and **g u** (in sharing mode **g u** too); for whoever is alone in the wiki (`pageShell.Team` false, The team's doors) the tasks' **@**; for whoever has nobody to give a task to (`pageShell.CanAssign` false: alone, or beside only a viewer) **a** and the Assignee chip; for a viewer the Create group.
 `tests/e2e/test_shortcuts.py` checks that every key the keydown handlers compare with is on a key cap in it.
 
 Its groups (Anywhere, Go to, Create, Page, Editor, Snippets, Presentation, Tasks: select, Tasks: act, Tasks: view, Tasks: plan, A task's dialog, Search) are short: key caps on the left, a few words on the right.

@@ -134,3 +134,13 @@ def test_a_team_key_is_neither_shown_nor_answered_for_a_user_alone(signed_in, mo
     page.keyboard.press("@")
     page.wait_for_timeout(300)
     expect(search).to_have_value("")
+
+
+def test_assign_is_not_shown_beside_only_a_viewer(signed_in, monkeypatch):
+    """Beside bob, a viewer, alice is in a team (@ filters by him), but
+    has nobody to give a task to: a does nothing, so the dialog doesn't
+    name it."""
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"bob": {"role": "viewer"}})
+    rows = set(open_dialog(signed_in()).locator("dd").all_inner_texts())
+    assert "Filter by a person" in rows and "Assign" not in rows, rows
+    assert not [row for row in rows if "Assignee" in row], rows

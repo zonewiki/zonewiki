@@ -135,7 +135,7 @@
           <dt><kbd>i</kbd></dt><dd>Importance: high, low, normal</dd>
           <dt><kbd>t</kbd> <kbd>T</kbd></dt><dd>Add / remove tags</dd>
           <dt><kbd>m</kbd></dt><dd>Move to a list</dd>
-          {{- if .Team}}
+          {{- if .CanAssign}}
           <dt><kbd>a</kbd></dt><dd>Assign</dd>
           {{- end}}
         </dl>
@@ -145,7 +145,7 @@
         <dl>
           <dt><kbd>Ctrl+Enter</kbd> <kbd>Ctrl+S</kbd></dt><dd>Save (task or comment)</dd>
           <dt><kbd>Tab</kbd></dt><dd>Next field</dd>
-          <dt><kbd>Enter</kbd></dt><dd>In Tags{{if .Team}}, Assignee{{end}}: a chip; #word in a title: a tag</dd>
+          <dt><kbd>Enter</kbd></dt><dd>In Tags{{if .CanAssign}}, Assignee{{end}}: a chip; #word in a title: a tag</dd>
           <dt><kbd>Alt+C</kbd></dt><dd>Write a comment</dd>
           <dt><kbd>F2</kbd></dt><dd>Preview the description</dd>
           <dt><kbd>Esc</kbd></dt><dd>Cancel</dd>
