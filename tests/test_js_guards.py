@@ -1,4 +1,4 @@
-"""The browser's code (public/*.js, public/js/) is held to two things no
+"""The browser's code (public/*.js, public/js/) is held to three things no
 other test sees.
 
 ESLint: a name that isn't there, a class used above its definition, == and
@@ -13,6 +13,10 @@ script of someone else's on the page. Today's places are counted, file by
 file, and may only get fewer: new code builds its elements
 (document.createElement, textContent), or its HTML with a function that
 escapes what it is handed.
+
+No body flag data-users: it meant "a wiki with users" and was dropped
+once every wiki has them. A reader of it left behind takes its absence
+for no users, and its permissive branch for everyone.
 """
 
 import os
@@ -110,3 +114,15 @@ def test_the_count_tells_fixed_markup_from_text():
     assert count("el.innerHTML = `<b>${name}</b>`;\nel.innerHTML += html;\nel.outerHTML = html;\n") == 3
     assert count("el.insertAdjacentHTML('beforeend', html);\nel.innerHTML =\n  rows.join('');\n") == 2
     assert count("el.innerHTML = ''; el.innerHTML = html;") == 1
+
+
+def test_no_reader_of_data_users():
+    """Neither the browser's code nor a template reads or writes data-users
+    (the team doors read data-team, who is signed in data-user)."""
+    templates = REPO / "go" / "internal" / "web" / "templates"
+    files = sorted(PUBLIC.rglob("*.js")) + sorted(templates.rglob("*.html"))
+    assert len(files) > 50, files   # the folders are there: an empty search finds nothing
+    found = [f"{f.relative_to(REPO)}:{n}" for f in files
+             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
+             if re.search(r"dataset\.users\b|data-users\b", line)]
+    assert not found, found

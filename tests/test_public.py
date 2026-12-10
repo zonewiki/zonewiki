@@ -225,7 +225,7 @@ def test_a_page_without_its_tasks(client, wiki, mode):
     assert '<a class="btn top-signin" href="/login?next=%2Fpage%2Fgarden">Sign in</a>' in page
     assert 'data-module="wiki"' in page
     for gone in ('data-module="tasks"', 'data-module="notes"', 'data-module="private"', "uncommitted-badge",
-                 'action="/logout"', "signout-user", "module-menu", 'data-users="1"', "data-tasks-tags"):
+                 'action="/logout"', "signout-user", "module-menu", 'data-team="1"', "data-user=", "data-tasks-tags"):
         assert gone not in page, gone
     # The old note is a page like any other: nothing to move it with.
     note = text(client.get("/page/2026-01-01_10-00-00_old-note", headers=HOST))
