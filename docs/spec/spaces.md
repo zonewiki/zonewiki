@@ -590,7 +590,7 @@ members = @family:writes, bob:reads, anna:owns
 
 A personal space has no file: it is there with its user.
 A private space's file is `.zone/spaces/~<user>/<name>`, beside the made spaces' (A private space's file, below).
-The main space's file is written when the wiki is made, and at the upgrade; **a main space whose file is missing or can't be read is no one's**, like any other, and never falls back to everyone.
+The main space's file is written when the wiki is made, and when it is named; **a main space whose file is missing or can't be read is no one's**, like any other, and never falls back to everyone.
 A change to one space writes that file alone, so two owners' changes to two spaces never meet, and Zonewiki takes it up between requests without reading the other settings again.
 A space is made file first, then its folder; a folder's move into it comes last, so a stop in between leaves a space without pages, never pages without their space.
 Every change is a line of `.zone/spaces.log`: when, who, which space, the entries added, taken out and changed.

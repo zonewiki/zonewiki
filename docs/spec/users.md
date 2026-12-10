@@ -724,7 +724,7 @@ In the settings file `groups = everyone`, `includes = everyone`, `was = everyone
 
 `private`, `main`, `admins` and `shared` are no new group's name either (`GroupNameKept`): with `everyone` they stand for places and people wherever a space or its members are named (`admins` in a member list is whoever has the admin role), and `shared` once named the main space's lists beside a private one of the same name, so no space takes it (A list's address in `docs/spec/tasks.md`). No space is called any of them either.
 A new group, a rename and a group of groups refuse them on Groups ("\"main\" can't be a group's name: private, main, everyone, admins and shared stand for places and people wherever a space, its lists or its members are named. Choose another."; `OneGroupName`), and a change of the settings file that would make such a group, by `zonewiki user group`, `zonewiki group` or any other door, isn't written (`saveConfig`).
-A group of such a name already in the file (written by hand, or from before) isn't refused there: it stops the upgrade to `spaces/`, which names it, and is renamed on Groups.
+A group of such a name already in the file (written by hand, or from before) isn't refused there: it is renamed on Groups.
 
 ### A group's owners
 
