@@ -167,7 +167,7 @@ func TestNoLoginIsIgnored(t *testing.T) {
 		for _, value := range []string{"yes", "no"} {
 			if code, errs := cmd(configMain, "", "set", "no-login", value); code != 1 || noLogin() ||
 				!strings.Contains(errs, "no-login is ignored") || !strings.Contains(errs, "zonewiki user add NAME") ||
-				!strings.Contains(errs, "setup page") || strings.Contains(errs, "without users") {
+				!strings.Contains(errs, "setup page") || !strings.Contains(errs, "ZONE_PUBLIC") || strings.Contains(errs, "without users") {
 				t.Errorf("config set no-login %s, %s: %d %q", value, when, code, errs)
 			}
 		}
@@ -628,8 +628,9 @@ func TestConfigCommands(t *testing.T) {
 	code, out, _ := run("", "check")
 	if code != 0 || !strings.Contains(out, "locale             de-AT  [line ") ||
 		!strings.Contains(out, "users              alice (MCP token), mary-ann") ||
-		!strings.Contains(out, "noshare            #noshare  [default]") || strings.Contains(out, "sha256") {
-		t.Errorf("check:\n%s", out)
+		!strings.Contains(out, "noshare            #noshare  [default]") || strings.Contains(out, "sha256") ||
+		strings.Contains(out, "password") || strings.Contains(out, "mcp-token") || strings.Contains(out, "mcp-read-token") {
+		t.Errorf("check (no wiki password nor old token lines: not shown):\n%s", out)
 	}
 	// Without users: the wiki's old token lines, known settings nothing reads.
 	var f *settingsfile.File
@@ -638,7 +639,8 @@ func TestConfigCommands(t *testing.T) {
 	_ = os.Mkdir(filepath.Join(wiki2, ".zone"), 0o777)
 	_ = settingsfile.Write(filepath.Join(wiki2, ".zone", "config"), "mcp-token = "+people.HashToken("t")+
 		"\nmcp-read-token = "+people.HashToken("r")+"\n")
-	if code, out, _ := run("", "check"); code != 0 || !strings.Contains(out, "mcp-read-token     (set)") || strings.Contains(out, "sha256") {
+	if code, out, _ := run("", "check"); code != 0 || !strings.Contains(out, "mcp-read-token     (ignored)") ||
+		!strings.Contains(out, "mcp-token          (ignored)") || strings.Contains(out, "password") || strings.Contains(out, "sha256") {
 		t.Errorf("check with a read-only token:\n%s", out)
 	}
 	if code, _, errs := run("", "unset", "mcp-read-token"); code != 0 {

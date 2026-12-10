@@ -144,8 +144,9 @@ func (st *Store) WarnRequireEmailIdle(before, s *Settings) {
 // the line or not. The next write of the file drops it (SaveConfig).
 func (st *Store) WarnNoLoginIgnored(before, s *Settings) {
 	if s.NoLoginLine && (before == nil || !before.NoLoginLine) {
-		oplog.Logf("%s has a no-login line, which is ignored: a named wiki asks everyone to sign in, and one not "+
-			"named yet shows only its setup page (/setup), where its first user, an admin, names it (or zonewiki user add NAME). "+
+		oplog.Logf("%s has a no-login line, which is ignored: a named wiki asks for a sign-in, but where ZONE_PUBLIC=view "+
+			"(or edit) lets visitors read (or edit) its main space without one; one not named yet shows only its setup page "+
+			"(/setup), where its first user, an admin, names it (or zonewiki user add NAME). "+
 			"The next change of the settings removes the line; or remove it now", people.ConfigName())
 	}
 }

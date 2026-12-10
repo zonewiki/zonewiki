@@ -376,7 +376,8 @@ An edit by hand isn't checked: it stays the way out.
 
 #### Checking the file
 
-`config check` lists each setting, its value (passwords and tokens only as `(set)`) and where it comes from (`[line 3]`, `[default]`), and the users; it fails on an error in the file.
+`config check` lists each setting, its value and where it comes from (`[line 3]`, `[default]`), and the users; it fails on an error in the file.
+A wiki's own `password` (before the naming) shows only where the file has it, as `(set)`; an old `mcp-token` or `mcp-read-token` line, and `no-login`, only where it is there, as `(ignored)`: nothing reads them.
 
 #### User names
 

@@ -16,7 +16,7 @@ func TestNoLoginLineLoggedAndDroppedAtAWrite(t *testing.T) {
 	const said = "has a no-login line, which is ignored"
 	wk, path := configWiki(t, "password = "+people.HashPassword("old-password")+"\nno-login = yes\n")
 	if out := stderrOf(t, func() { wk.WarnNoLoginIgnored(nil, wk.Settings()) }); !strings.Contains(out, said) ||
-		!strings.Contains(out, "setup page") || strings.Contains(out, "without users") {
+		!strings.Contains(out, "setup page") || !strings.Contains(out, "ZONE_PUBLIC") || strings.Contains(out, "without users") {
 		t.Errorf("start: %q", out)
 	}
 	reload := func(text string) string {
