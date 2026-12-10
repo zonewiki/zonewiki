@@ -1,0 +1,23 @@
+#!/bin/sh
+# Holds a commit message to AGENTS.md's rule: a subject of at most 72
+# characters, then a blank line before the body. git's own subjects
+# (Revert "…", fixup!, squash!, amend!, Merge) pass.
+# Skip it once: git commit --no-verify.
+
+subject=$(grep -v '^#' "$1" | sed -n '1p')
+second=$(grep -v '^#' "$1" | sed -n '2p')
+
+case $subject in
+  'Revert "'*|'fixup! '*|'squash! '*|'amend! '*|'Merge '*) exit 0 ;;
+esac
+
+len=$(printf '%s' "$subject" | wc -m)
+if [ "$len" -gt 72 ]; then
+  echo "commit-msg: the subject has $len characters; at most 72 (AGENTS.md, Commit messages)." >&2
+  echo "Say what the commit does in the subject; the why goes in the body after a blank line." >&2
+  exit 1
+fi
+if [ -n "$second" ]; then
+  echo "commit-msg: put a blank line between the subject and the body (AGENTS.md, Commit messages)." >&2
+  exit 1
+fi
