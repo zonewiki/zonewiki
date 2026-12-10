@@ -56,26 +56,27 @@ def test_a_workers_port_is_its_own_and_never_one_for_port_0(monkeypatch):
         assert session_port() == ports["gw7"] + 1
 
 
-PINNED = '''
+SIGNED_IN = '''
 from tests import settings
 from tests.goserver import config_text
 
 
-def test_the_browser_tests_have_no_users_yet(wiki):
-    assert settings.USERS == {} and "no-login = yes" in config_text()
-    assert (wiki.root / ".zone-format").read_text() == "1\\n"
+def test_the_browser_tests_are_signed_in_as_tester(wiki, page):
+    assert settings.TEST_USER in settings.USERS and "no-login = yes" not in config_text()
+    page.goto("/")
+    assert "/login" not in page.url
+    assert any(c["name"] == "session" and c["value"] for c in page.context.cookies())
 '''
 
 
-def test_the_browser_tests_run_without_users_until_they_sign_in(tmp_path):
-    """The browser tests don't sign in yet: tests/e2e/conftest.py keeps
-    their wiki without users and without a login on purpose (task 17 of
-    the drop-old-upgrades plan lifts it), where the API tests have
-    TEST_USER (tests/settings.py)."""
+def test_the_browser_tests_run_signed_in_as_tester(tmp_path):
+    """The browser tests sign in as TEST_USER, as the API tests do
+    (tests/e2e/conftest.py _sign_in_tester): a wiki without users reaches
+    only /setup now."""
     pytest.importorskip("playwright.sync_api")
-    (tmp_path / "test_pinned.py").write_text(PINNED)
+    (tmp_path / "test_signed_in.py").write_text(SIGNED_IN)
     repo = Path(__file__).resolve().parent.parent
     run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:xdist",
                           "-p", "tests.conftest", "-p", "tests.e2e.conftest", "--rootdir", str(tmp_path),
-                          str(tmp_path / "test_pinned.py")], cwd=repo, capture_output=True, text=True, timeout=120)
+                          str(tmp_path / "test_signed_in.py")], cwd=repo, capture_output=True, text=True, timeout=120)
     assert run.returncode == 0, run.stdout[-3000:] + run.stderr[-2000:]
