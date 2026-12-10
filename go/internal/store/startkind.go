@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
 	"strings"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
@@ -101,7 +100,7 @@ func (st *Store) lostUsers() error {
 	spaces := path.Dir(path.Dir(place.UserFolder(""))) // spaces
 	folder, err := st.oldFolder()
 	if err == nil && folder == "" {
-		folder, err = firstFolder(st.Cfg.Data, spaces)
+		folder, err = firstFolder(os.DirFS(st.Cfg.Data), spaces)
 	}
 	if err != nil {
 		return err
@@ -135,19 +134,19 @@ func (st *Store) oldFoldersError() error {
 // "" where neither holds one; an error where either can't be listed.
 func (st *Store) oldFolder() (string, error) {
 	for _, dir := range []string{place.FormerUsersFolder(), place.FormerGroupsFolder()} {
-		if folder, err := firstFolder(st.Cfg.Data, dir); err != nil || folder != "" {
+		if folder, err := firstFolder(os.DirFS(st.Cfg.Data), dir); err != nil || folder != "" {
 			return folder, err
 		}
 	}
 	return "", nil
 }
 
-// firstFolder: the first folder in dir, a folder of the wiki at data
-// ("private/alice"), that holds a file (heldFile), "" where it holds none
+// firstFolder: the first folder in dir, a folder of the wiki whose folder
+// wiki is ("private/alice"), that holds a file (heldFile), "" where it holds none
 // or isn't there; an error where it, or anything in its folders, can't be
 // listed. A link counts, as it may name a folder.
-func firstFolder(data, dir string) (string, error) {
-	entries, err := os.ReadDir(filepath.Join(data, filepath.FromSlash(dir)))
+func firstFolder(wiki fs.FS, dir string) (string, error) {
+	entries, err := fs.ReadDir(wiki, dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("%s/ can't be listed, to see whether it holds a user's or a group's pages: %v", dir, err)
 	}
@@ -159,7 +158,7 @@ func firstFolder(data, dir string) (string, error) {
 		case !e.IsDir() || hiddenName(e.Name()):
 			continue
 		}
-		held, err := heldFile(filepath.Join(data, filepath.FromSlash(folder)))
+		held, err := heldFile(wiki, folder)
 		if err != nil {
 			return "", fmt.Errorf("%s/ can't be listed, to see whether it holds a user's or a group's pages: %v", folder, err)
 		}
@@ -170,20 +169,20 @@ func firstFolder(data, dir string) (string, error) {
 	return "", nil
 }
 
-// heldFile: whether the folder at dir holds anything but folders, at any
+// heldFile: whether the folder dir of wiki holds anything but folders, at any
 // depth, outside a dot-named file or folder (.git, .DS_Store): an empty
 // folder, or one of a tool's, held no one's pages. An error where a
 // folder in it can't be listed.
-func heldFile(dir string) (bool, error) {
+func heldFile(wiki fs.FS, dir string) (bool, error) {
 	found := errors.New("found")
-	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(wiki, dir, func(p string, d fs.DirEntry, err error) error {
 		switch {
 		case err != nil:
 			return err
 		case p == dir:
 			return nil
 		case hiddenName(d.Name()) && d.IsDir():
-			return filepath.SkipDir
+			return fs.SkipDir
 		case hiddenName(d.Name()) || d.IsDir():
 			return nil
 		}

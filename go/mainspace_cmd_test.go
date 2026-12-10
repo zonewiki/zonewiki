@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
 
@@ -38,12 +39,12 @@ func TestTheFirstUserAddedWritesTheMainSpacesList(t *testing.T) {
 	}
 }
 
-// zonewiki user add of the first user writes the user into the settings
-// file, folders in private/ or groups/ or not, and speaks of no restart:
-// a running Zonewiki names the wiki as it takes the file, or refuses it
-// (nameAtReload), and a start does the same. The wiki's own MCP token
-// ends with it.
-func TestTheFirstUserAddedSaysNoRestart(t *testing.T) {
+// zonewiki user add of the first user asks what every naming door asks
+// (HadUsersBefore): with a folder holding a page in private/ it refuses in
+// the same words, before anything is written (no main space's file, the
+// token kept, no line of it ending); else it writes the user, speaks of no
+// restart, and the wiki's own MCP token ends with it.
+func TestTheFirstUserAddedAsksWhatANamingAsks(t *testing.T) {
 	for _, folder := range []bool{true, false} {
 		wk := wiki.NewWiki()
 		dir := t.TempDir()
@@ -53,19 +54,26 @@ func TestTheFirstUserAddedSaysNoRestart(t *testing.T) {
 				t.Fatal("the folder")
 			}
 		}
+		token := "mcp-token = " + people.HashToken("tok") + "\n"
 		if err := os.MkdirAll(filepath.Join(dir, people.StateDirName), 0o700); err != nil ||
-			os.WriteFile(filepath.Join(dir, people.ConfigName()), []byte("mcp-token = "+people.HashToken("tok")+"\n"), 0o600) != nil {
+			os.WriteFile(filepath.Join(dir, people.ConfigName()), []byte(token), 0o600) != nil {
 			t.Fatal("the token")
 		}
 		getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
 		var out, errs bytes.Buffer
-		if code := userMain(wk, []string{"add", "alice"}, getenv, strings.NewReader("password\npassword\n"), &out, &errs); code != 0 {
-			t.Fatalf("add alice: %d %q", code, errs.String())
-		}
+		code := userMain(wk, []string{"add", "alice"}, getenv, strings.NewReader("password\npassword\n"), &out, &errs)
 		b, _ := os.ReadFile(filepath.Join(dir, people.ConfigName()))
-		if said := out.String(); !strings.Contains(string(b), "[user alice]") || strings.Contains(said, "restart") ||
+		_, mainErr := os.Stat(filepath.Join(dir, people.StateDirName, people.SpaceFilesDir, place.MainSpaceFile))
+		if folder {
+			if code == 0 || !strings.Contains(errs.String(), "Zonewiki 0.8") || !strings.Contains(errs.String(), "rename private/ and groups/") ||
+				string(b) != token || mainErr == nil || out.String() != "" {
+				t.Errorf("with private/alice/: %d, said %q %q, the file %q, the main space's file there %v", code, out.String(), errs.String(), b, mainErr == nil)
+			}
+			continue
+		}
+		if said := out.String(); code != 0 || !strings.Contains(string(b), "[user alice]") || strings.Contains(said, "restart") ||
 			!strings.Contains(said, "The wiki's MCP token no longer works") {
-			t.Errorf("folder %v: the file %q, said %q", folder, b, said)
+			t.Errorf("the file %q, said %q %q", b, said, errs.String())
 		}
 	}
 }

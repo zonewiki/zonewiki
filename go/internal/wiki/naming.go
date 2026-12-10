@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
@@ -48,6 +49,26 @@ func (wk *Wiki) nameWiki(beforeFormat func() error) error {
 	return wk.NoteFormat(store.SpacesFormat)
 }
 
+// NamingRefused: why a first user can't be added to the wiki, asked by
+// zonewiki user add before it writes anything: in a format before 2 (not
+// named yet), what every naming door asks (HadUsersBefore), in the words
+// a running Zonewiki and a start refuse it with; a format that can't be
+// read refuses too. In format 2 (its users' file lost) a user is what it
+// needs: nil.
+func (wk *Wiki) NamingRefused() error {
+	format, err := wk.ReadWikiFormat()
+	if err != nil {
+		return fmt.Errorf("%s can't be read (%v), to see whether the wiki can be named", store.FormatFileName, err)
+	}
+	if format >= store.SpacesFormat {
+		return nil
+	}
+	if err := wk.HadUsersBefore(); err != nil {
+		return fmt.Errorf("the wiki can't be named: %w", err)
+	}
+	return nil
+}
+
 // nameAtReload: a reload whose settings s, read from f, bring a wiki
 // without users (old) its first ones (/setup, zonewiki user add while
 // Zonewiki runs) names it (nameWiki) before they are in effect: the
@@ -63,19 +84,49 @@ func (wk *Wiki) nameAtReload(old, s *Settings, f *settingsfile.File) (*Settings,
 	if old == nil || old.Users != nil || s.Users == nil {
 		return s, nil
 	}
+	wrote := false
 	err := wk.nameWiki(func() error {
 		if err := errors.Join(wk.endFormerAdminsLinks(old, s), wk.EndGoneUsersGrants(old, s)); err != nil {
 			return fmt.Errorf("the wiki's naming first ends every connection and admin link from a time it had users, "+
 				"and that failed (%v): mend that (the file, its folder, its owner, the disk) and name it again", err)
 		}
-		var err error
-		s, err = wk.noshareInFile(s, f)
+		named, err := wk.noshareInFile(s, f)
+		wrote = err == nil && named != s
+		s = named
 		return err
 	})
+	if err != nil && wrote {
+		wk.noshareTakenBack(f)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// noshareTakenBack: the settings file as the reload read it, where the
+// naming's noshare (noshareInFile, which wrote f) is all that changed it
+// since and a later step failed: the naming leaves the file as it found
+// it, so a change ChangeSettings takes back is taken back whole, and one
+// a host wrote stays as written. A file changed by anyone else since is
+// left; a failure is logged.
+func (wk *Wiki) noshareTakenBack(f *settingsfile.File) {
+	unlock, err := store.LockFile(wk.ConfigPath() + ".lock")
+	if err != nil {
+		oplog.Logf("%s: noshare's folders in spaces/ couldn't be taken back out after the naming failed: %v", people.ConfigName(), err)
+		return
+	}
+	defer unlock()
+	if now, err := os.ReadFile(wk.ConfigPath()); err != nil || string(now) != f.Text() {
+		return
+	}
+	if err := settingsfile.Write(wk.ConfigPath(), f.Read); err != nil {
+		oplog.Logf("%s: noshare's folders in spaces/ couldn't be taken back out after the naming failed: %v", people.ConfigName(), err)
+		return
+	}
+	if st, err := os.Stat(wk.ConfigPath()); err == nil {
+		wk.LastStat = st // as the reload read it: no look takes it again
+	}
 }
 
 // startKind: what StartFromSettings asks of the wiki before git is set up:

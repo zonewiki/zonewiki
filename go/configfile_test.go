@@ -120,29 +120,20 @@ func TestUserCommands(t *testing.T) {
 		t.Error("a refused command changed the file")
 	}
 	_ = settingsfile.Write(path, before)
-	// The last user goes only with the wiki's password instead, or with no login.
-	if code, _, errs := run("", "remove", "alice"); code == 0 || !strings.Contains(errs, "last user") ||
-		read().User("alice") == nil {
-		t.Errorf("remove the last: %d %q", code, errs)
-	}
-	if code, out, _ := run("wiki-password\nwiki-password\n", "remove", "alice", "--password"); code != 0 ||
-		len(read().Users) != 0 || !people.CheckPassword("wiki-password", read().Top["password"].Value) ||
-		!strings.Contains(out, "password signs in") {
-		t.Errorf("remove the last, with a password: %d %q", code, out)
+	// The last user never goes, --password and --open too: a wiki with
+	// users keeps one.
+	for _, args := range [][]string{{"remove", "alice"}, {"remove", "alice", "--password"}, {"remove", "alice", "-open"}} {
+		if code, _, errs := run("wiki-password\nwiki-password\n", args...); code == 0 || !strings.Contains(errs, "last user") ||
+			read().User("alice") == nil {
+			t.Errorf("%v: %d %q", args, code, errs)
+		}
 	}
 	// The first user replaces the wiki's password and token.
-	f = read()
-	f.Set("", "mcp-token", people.HashToken("t"))
-	_ = settingsfile.Write(path, f.Text())
+	_ = settingsfile.Write(path, "password = "+people.HashPassword("wiki-password")+"\nmcp-token = "+people.HashToken("t")+"\n")
 	if code, out, _ := run("password\npassword\n", "add", "carol"); code != 0 || read().Top["password"].Line != 0 ||
 		read().Top["mcp-token"].Line != 0 || read().User("carol") == nil ||
 		!strings.Contains(out, "password no longer works") || !strings.Contains(out, "MCP token no longer works") {
 		t.Errorf("first user over the wiki's password: %d %q", code, out)
-	}
-	// One dash works too, as with the server's flags.
-	if code, out, _ := run("", "remove", "carol", "-open"); code != 0 || len(read().Users) != 0 ||
-		read().Top["password"].Line != 0 || !strings.Contains(out, "next start") {
-		t.Errorf("remove the last, open: %d %q", code, out)
 	}
 	for _, args := range [][]string{{"remove", "x", "--password", "--open"}, {"add", "x", "--open"}} {
 		if code, _, _ := run("", args...); code != 2 {
@@ -186,11 +177,9 @@ func TestNoLoginNeverStaysBesideALogin(t *testing.T) {
 		!strings.Contains(errs, "user remove") {
 		t.Errorf("no-login set beside a user: %d %q", code, errs)
 	}
-	if code, errs := cmd(userMain, "", "remove", "maria", "--open"); code != 0 || !noLogin() {
-		t.Fatalf("remove --open: %q", errs)
-	}
+	wikitest.Rewrite(t, wk.ConfigPath(), "no-login = yes\n") // by hand: the last user never goes by a command
 	if code, errs := cmd(userMain, "password\npassword\n", "add", "maria"); code != 0 || noLogin() {
-		t.Errorf("user add after remove --open: %d %q", code, errs)
+		t.Errorf("user add after no-login by hand: %d %q", code, errs)
 	}
 	// End to end: maria's commit in the history, her section then cut out
 	// by hand: the start is refused, not open.
@@ -212,8 +201,7 @@ func TestNoLoginNeverStaysBesideALogin(t *testing.T) {
 			t.Errorf("the users' sections cut out by hand: %v", err)
 		}
 	}
-	cmd(userMain, "password\npassword\n", "add", "maria")
-	cmd(userMain, "password\npassword\n", "remove", "maria", "--open")
+	wikitest.Rewrite(t, wk.ConfigPath(), "no-login = yes\n")
 	if code, errs := cmd(configMain, "password\npassword\n", "passwd"); code != 0 || noLogin() {
 		t.Errorf("config passwd on a file with no-login = yes: %d %q", code, errs)
 	}
@@ -811,8 +799,8 @@ func TestCommandsAskForEightCharacters(t *testing.T) {
 	if f == nil || !people.CheckPassword("eight-ch", f.User("alice").Values["password"].Value) {
 		t.Error("alice's password changed")
 	}
-	if code, errs := user("seven-c\nseven-c\n", "remove", "alice", "--password"); code == 0 || !strings.Contains(errs, short) {
-		t.Errorf("user remove --password, 7 characters: %d %q", code, errs)
+	if code, errs := user("seven-c\nseven-c\n", "remove", "alice", "--password"); code == 0 || !strings.Contains(errs, "last user") {
+		t.Errorf("user remove --password of the last: %d %q", code, errs)
 	}
 	if f, _ := people.ReadConfigFile(filepath.Join(dir, ".zone", "config")); f == nil || f.User("alice") == nil {
 		t.Error("alice was removed")

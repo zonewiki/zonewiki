@@ -2,10 +2,12 @@ package store
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"zonewiki/internal/people"
 )
@@ -299,4 +301,39 @@ func TestStartKindCountsOnlyAFolderThatHoldsAFile(t *testing.T) {
 	_ = os.Remove(filepath.Join(locked, "link"))
 	writePage(t, st, "private/x/y/deep.md")
 	startKindRefusedToOld(t, st, "a page deep in private/x/")
+}
+
+// startKindFailingFS: the wiki's folder, where listing the folder failing
+// fails (as one without permission does, which root reads anyway).
+type startKindFailingFS struct {
+	fs.FS
+	failing string
+}
+
+func (f startKindFailingFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name == f.failing {
+		return nil, &fs.PathError{Op: "readdir", Path: name, Err: syscall.EACCES}
+	}
+	return fs.ReadDir(f.FS, name)
+}
+
+// A folder deep in private/ that can't be listed refuses, never reads as
+// one without a page: for root too (the fault is the listing's own).
+func TestStartKindFolderThatCantBeListedRefuses(t *testing.T) {
+	data := t.TempDir()
+	for _, dir := range []string{"private/x/y", "groups/dev"} {
+		if err := os.MkdirAll(filepath.Join(data, filepath.FromSlash(dir)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wiki := startKindFailingFS{os.DirFS(data), "private/x/y"}
+	if held, err := heldFile(wiki, "private/x"); err == nil || held {
+		t.Errorf("heldFile: %v %v", held, err)
+	}
+	if folder, err := firstFolder(wiki, "private"); err == nil || !strings.Contains(err.Error(), "private/x/ can't be listed") {
+		t.Errorf("firstFolder: %q %v", folder, err)
+	}
+	if folder, err := firstFolder(os.DirFS(data), "private"); err != nil || folder != "" {
+		t.Errorf("without the fault: %q %v", folder, err)
+	}
 }

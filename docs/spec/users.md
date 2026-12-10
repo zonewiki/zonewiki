@@ -319,7 +319,7 @@ With `run.sh` they are `./run.sh user …`, `./run.sh group …` and `./run.sh c
 | `user shared NAME` | Several people sign in to this account (a demo's): its password and token are set by these commands only; `--remove` undoes it (Shared accounts, below) |
 | `user invite NAME [--role ROLE]` | A link for a new user to choose their password, for 7 days, shown once (Invite and reset links, below) |
 | `user reset NAME` | A link for a user to set a new password, for 24 hours, shown once |
-| `user remove NAME [--password\|--open]` | Removes a user: their private pages and tasks stay on disk; the last one only with `--password` or `--open` (Between a password and users, below) |
+| `user remove NAME` | Removes a user: their private pages and tasks stay on disk; never the last one (Between a password and users, below) |
 | `user list` | The users: each one's role (but editor), "MCP token", their groups, whether they wait for approval or are disabled, "shared", their address |
 | `group includes NAME [+G] [-G]` | A group made of groups: who is in G is in NAME too (`+dev`), or no longer by way of it (`-dev`); alone: what it includes, and who is in it |
 | `group owners NAME [+USER] [-USER]` | Who says who is in the group, in the browser (A group's owners, below); alone: its owners |
@@ -340,7 +340,6 @@ One more command reads the wiki and changes nothing: `zonewiki upgrade --dry-run
 ./run.sh user group carol +dev -hiring
 ./run.sh group includes product +dev +design
 ./run.sh group owners apollo +anna -bo
-./run.sh user remove alice --password  # the last user: the wiki's password instead (or --open: no login)
 ./run.sh config set hosts nas.local
 ```
 
@@ -354,7 +353,7 @@ the password prompt's echo is off (`EchoOff`, the container has a terminal; `-T`
 #### A password from a command
 
 A password from a command has at least 8 characters (`AskPassword`, `PasswordMin`), as on the pages that set one:
-`user add`, `user passwd`, `user remove … --password` and `config passwd` ask for it twice and refuse a shorter one ("Choose a password of at least 8 characters."), changing nothing.
+`user add`, `user passwd` and `config passwd` ask for it twice and refuse a shorter one ("Choose a password of at least 8 characters."), changing nothing.
 
 #### What the commands refuse
 
@@ -365,15 +364,14 @@ a value that doesn't check (or isn't one line),
 `config set password`/`mcp-token` (those have their commands; `config unset` takes them out: no login, `/mcp` off).
 A change of `password` or `no-login` that leaves no login and no `no-login = yes` isn't refused, since only the history can say whether the next start takes it: the command says that a wiki whose history has users' commits starts only with a login or `no-login = yes` (A wiki that lost its users, above).
 `user add` of a name with an open invite is refused too (Invite and reset links, below).
-`config set no-login yes` on a wiki with users or a password is refused (remove them first, or `user remove NAME --open`), and every write of the file (the commands, the admin page, sign-up, invites, `/setup`, a password changed) drops a `no-login` left beside a login: said before the login, it would open the wiki if the users' sections were later lost.
+`config set no-login yes` on a wiki with users or a password is refused (remove a password first; a wiki with users keeps one), and every write of the file (the commands, the admin page, sign-up, invites, `/setup`, a password changed) drops a `no-login` left beside a login: said before the login, it would open the wiki if the users' sections were later lost.
 An import (`zonewiki import`) takes the archive's file as it is, a `no-login` beside its users too: the start's log line says to remove it, and the next write does.
 A start whose file still has both (written before this) logs the line to remove, and changes nothing.
 
 #### Between a password and users
 
 The first `user add` replaces the wiki's `password`, `mcp-token` and `mcp-read-token` (with users each has their own) and says so.
-The last user goes only with `user remove NAME --password` (asks for the wiki's password, set in the same write) or `--open` (no login: it writes `no-login = yes`, so the wiki shows no first-run page), else it is refused:
-without users spaces/ is an ordinary folder everyone sees, and without a password the wiki has no login.
+The last user never goes: every wiki with users keeps one, as it is named (format 2) and its spaces/ is theirs, so `user remove` refuses the last ("add another first"), whatever `--password` or `--open` say (the two flags change nothing else now); the reload and the start refuse a file without users on a named wiki too (`loginTakenAway`, `StartKind`).
 
 #### Never back to no admin
 
@@ -381,7 +379,6 @@ Once the wiki has an admin (not disabled),
 a change that would leave it without one is refused,
 whether it removes,
 demotes or disables the last ("that leaves the wiki without an admin. Make another user admin first": `KeepsAdmin`, in `SaveConfig`, so every command keeps to it).
-Taking the last user out (`--password`, `--open`) is no such change: without users there is no one to manage.
 An edit by hand isn't checked: it stays the way out.
 
 #### Checking the file
@@ -422,7 +419,7 @@ and `GET /api/health` answers 503 with it (without a session: only that there is
 so `zonewiki health` (the container's healthcheck) fails until the file is fixed.
 A broken edit never locks everyone out or opens the wiki.
 A file removed while Zonewiki runs counts the same (taking the users away would open the wiki): Zonewiki keeps its settings until the file is back, or a restart.
-So does a file that takes the login away, no users and no password where there were (by hand, an emptied or truncated file, `user remove --open` or `config unset password`): only a restart takes that, on purpose, and where the history has users' commits only with `no-login = yes` (A wiki that lost its users, above).
+So does a file that takes the login away, no users and no password where there were (by hand, an emptied or truncated file, `config unset password`): only a restart takes that, on purpose, and where the history has users' commits only with `no-login = yes` (A wiki that lost its users, above).
 The reload asks no git for it: the running wiki had a login a moment ago, so it keeps it whatever the file says, `no-login = yes` too, and the log says so.
 A wiki already without a login (`no-login = yes`, or no users in its history) takes a change that keeps it without one, `no-login` taken out too: it was open already, and its next start answers for it.
 So does one that takes the last user away while a wiki password or `no-login = yes` stays: a wiki with users is named (format 2) and keeps one (`loginTakenAway`); at a start, format 2 without a user is refused too.
@@ -887,7 +884,7 @@ an open link of theirs goes too, and their assistants' connections end (`RevokeG
 The admin's own row ("(you)") has no Disable or Remove… in its menu, and a POST that disables or removes the admin themselves is refused ("you can't … yourself here. Another admin can.").
 A slip there would lock them out of the wiki, and it would only be allowed with another admin left, who can do it.
 They can still change their own role, to step down while another admin remains.
-As the last user is always the admin themselves, this is also why the last user can't be removed here: without users the wiki has no login, which is for the host (`zonewiki user remove NAME --password` or `--open`).
+As the last user is always the admin themselves, this is also why the last user can't be removed here, nor by the host: a wiki with users keeps one (Between a password and users).
 
 ### How the admin page saves
 

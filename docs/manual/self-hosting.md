@@ -258,7 +258,7 @@ Either way it asks for a password (at least 8 characters, twice), then **Set the
 - fill it in, and you become the wiki's first user and its admin, and can invite others.
   An assistant connected with the wiki's token is then connected again, as you.
   Your login works at once: no restart is needed.
-  If the wiki has folders in `private/` or `groups/` from an earlier Zonewiki, the page refuses and says why: if the wiki had users, start it once with Zonewiki 0.8, which moves them (A wiki from before spaces, below); if not, rename those folders. The same goes for `./run.sh user add`, while Zonewiki runs and at its next start.
+  If the wiki has folders in `private/` or `groups/` from an earlier Zonewiki, the page refuses and says why: if the wiki had users, start it once with Zonewiki 0.8, which moves them (A wiki from before spaces, below); if not, rename those folders. `./run.sh user add` refuses the same wiki in the same words, and writes nothing.
 
 Whoever reaches a new wiki first sets its login, so do this right after starting it.
 If you meet a login you didn't set, remove it on the host, in `.zone/config`.
@@ -429,7 +429,9 @@ The version is shown in the shortcuts list (press `?`).
 
 ### A wiki from before spaces
 
-A wiki with users that kept private pages in `private/<user>/` and groups' pages in `groups/<group>/` is moved at the first start of a Zonewiki with spaces, in two commits, the folders moved as they are and then the links re-pointed, so each page keeps its history (what was changed outside Zonewiki in a file they take, and not committed, is committed first, in a commit of its own):
+This release doesn't move such a wiki: it refuses to start it, and to name one (its first user) that holds such folders, saying to start it once with Zonewiki 0.8, which moves it, then this release.
+What 0.8 does:
+a wiki with users that kept private pages in `private/<user>/` and groups' pages in `groups/<group>/` is moved at the first start of a Zonewiki with spaces, in two commits, the folders moved as they are and then the links re-pointed, so each page keeps its history (what was changed outside Zonewiki in a file they take, and not committed, is committed first, in a commit of its own):
 `private/<user>/` becomes `spaces/~/<user>/`, and `groups/<group>/` becomes `spaces/<group>/`, a space whose member list names the group, with the group's owners as its owners.
 The main space gets its member list, everyone in it and the admins its owners.
 Links to the moved pages and files follow; the old addresses lead nowhere.

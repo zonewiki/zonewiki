@@ -157,3 +157,70 @@ func TestNamingAtReloadAfterUserAddRefused(t *testing.T) {
 		t.Errorf(".zone-format: %q", got)
 	}
 }
+
+// A naming at /setup that fails after its noshare was written into the
+// settings file (noshare names private/, and .zone-format can't be
+// written) leaves the file exactly as it was before the form: the first
+// user's section and noshare's addition are taken back together, and no
+// one comes in at the next start by a change the form said wasn't made.
+func TestNamingAtReloadRefusedAfterItsNoshareTakesItAllBack(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, 1, false)
+	before := "noshare = #noshare, private/\n"
+	if err := os.WriteFile(wk.ConfigPath(), []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	if got := wk.Settings().NoshareFolder; len(got) != 1 {
+		t.Fatalf("noshare in effect: %v %q", got, wk.SettingsError())
+	}
+	if err := os.Remove(wk.FormatPath()); err != nil || os.Mkdir(wk.FormatPath(), 0o700) != nil {
+		t.Fatal("a folder where .zone-format goes")
+	}
+	var refused *SettingsRefused
+	if err := namingReloadSetup(wk); !errors.As(err, &refused) {
+		t.Fatalf("not refused: %v", err)
+	}
+	if b, _ := os.ReadFile(wk.ConfigPath()); string(b) != before {
+		t.Errorf("the settings file isn't as it was: %q", b)
+	}
+	if wk.Settings().Users != nil {
+		t.Error("the users are in effect")
+	}
+}
+
+// The reload's naming ends, before the users are in effect, every
+// connection and admin link from a time the wiki had users, against the
+// settings without users (old): alice's own, as alice comes again now.
+func TestNamingAtReloadEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, 1, true)
+	if _, _, err := wk.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	none, err := people.LoadSettings(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wk.StartSettings(none) // the users lost since, alice named again now
+	f := mustParse(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadMu.Lock()
+	_, err = wk.nameAtReload(wk.LatestSettings(), s, f)
+	wk.ReloadMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if grants, _ := wk.ReadGrants(); len(grants) != 0 {
+		t.Errorf("connections left: %+v", grants)
+	}
+	if links, _ := wk.ReadLinks(); len(links) != 0 {
+		t.Errorf("links left: %+v", links)
+	}
+}

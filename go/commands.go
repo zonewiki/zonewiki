@@ -42,8 +42,8 @@ const userUsage = `Usage: zonewiki user COMMAND
   invite NAME             a link for a new user to choose their password, for 7 days (shown once)
     [--role ROLE]         their role: admin, editor (the default) or viewer
   reset NAME              a link for a user to set a new password, for 24 hours (shown once)
-  remove NAME             remove a user (their private pages and tasks stay); the last one only
-    [--password|--open]   with the wiki's password instead (asks for it), or with no login
+  remove NAME             remove a user (their private pages and tasks stay); never the last one:
+                          a wiki with users keeps one (--password and --open no longer change that)
   list                    the users, their roles, and which MCP tokens each has`
 
 const groupUsage = `Usage: zonewiki group COMMAND
@@ -270,6 +270,11 @@ func (c *userCommand) link(wk *wiki.Wiki) int {
 // setPassword: add NAME and passwd NAME.
 func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	add := c.cmd == "add"
+	if add && len(c.f.Users) == 0 {
+		if err := wk.NamingRefused(); err != nil {
+			return c.fail("%v", err)
+		}
+	}
 	password, ok := people.AskPassword(c.stdin, c.stderr)
 	if !ok {
 		return 1
@@ -617,10 +622,9 @@ func (c *userCommand) setDisabled(wk *wiki.Wiki) int {
 func (c *userCommand) remove(wk *wiki.Wiki) int {
 	last := len(c.f.Users) == 1
 	switch {
-	case last && !c.passwordFlag && !c.openFlag:
-		return c.fail("%s is the last user. Without users the wiki has no login and %s/ is an "+
-			"ordinary folder everyone sees. Remove them with --password to set the wiki's password "+
-			"instead, or with --open for no login.", c.name, place.SpacesFolder())
+	case last: // --password and --open too: a wiki with users keeps one (format 2), as its reload and start insist
+		return c.fail("%s is the last user, and a wiki with users keeps one (its %s/ is theirs): "+
+			"add another first (zonewiki user add NAME), then remove %s.", c.name, place.SpacesFolder(), c.name)
 	case !last && (c.passwordFlag || c.openFlag):
 		return c.fail("--password and --open are for the last user; there are others.")
 	}

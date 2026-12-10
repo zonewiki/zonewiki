@@ -44,18 +44,11 @@ func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 		userMain(wk, args, getenv, strings.NewReader(input), &out, &errs)
 		return out.String(), errs.String()
 	}
-	if _, errs := user("", "remove", "alice"); errs != "zonewiki user: alice is the last user. Without users the wiki has no login and spaces/ is an "+
-		"ordinary folder everyone sees. Remove them with --password to set the wiki's password instead, or with --open for no login.\n" {
-		t.Errorf("remove the last: %q", errs)
-	}
-	if out, _ := user("wiki-password\nwiki-password\n", "remove", "alice", "--password"); !strings.Contains(out,
-		"\nNo users now: the wiki's password signs in, and spaces/ is an ordinary folder.\n") {
-		t.Errorf("remove the last, with a password: %q", out)
-	}
-	user("password\npassword\n", "add", "carol")
-	if out, _ := user("", "remove", "carol", "--open"); !strings.Contains(out,
-		"\nNo users and no password now: the wiki has no login, and spaces/ is an ordinary folder. "+
-			"A running Zonewiki takes this only at its next start (restart it).\n") {
-		t.Errorf("remove the last, open: %q", out)
+	// A wiki with users keeps one, --password and --open too.
+	for _, args := range [][]string{{"remove", "alice"}, {"remove", "alice", "--password"}, {"remove", "alice", "--open"}} {
+		if _, errs := user("wiki-password\nwiki-password\n", args...); errs != "zonewiki user: alice is the last user, and a wiki with users keeps one "+
+			"(its spaces/ is theirs): add another first (zonewiki user add NAME), then remove alice.\n" {
+			t.Errorf("%v: %q", args, errs)
+		}
 	}
 }
