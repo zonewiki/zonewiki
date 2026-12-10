@@ -9,7 +9,7 @@ At the top left of every page are the modules, as pills: **Wiki**, **Tasks** and
 Click one to go there; the one you're in is shaded.
 The green Z in front of **Wiki** takes you to the home page.
 
-In a wiki with users, the switcher has two pills:
+Signed in, the switcher has two pills:
 the pages, **Wiki · Private**, and your tools, **Tasks · Notes**.
 **Private** and **Notes** carry a small lock: only you see what's in them.
 Once you have a private space besides your private pages, **Private** (on a phone its tab too) opens a menu: **🔒 Private**, your private home, first, then your private spaces by their titles, with **Find a space…** when there are more than ten; in sharing mode it goes to your private home without the menu.
@@ -75,7 +75,7 @@ On a phone, the modules and actions are in a tab bar at the bottom of the screen
 
 | Tabs | Do |
 |------|----|
-| **Wiki**, **Tasks**, **Notes** (with users also **Private**, and a space's pill if you're in one) | Go to that module |
+| **Wiki**, **Tasks**, **Notes** (signed in also **Private**, and a space's pill if you're in one) | Go to that module |
 | **Note** | Write a new note |
 | **Task** | Add a new task; in Tasks, a new task in the list you're looking at |
 | **Search** | Open the search |
@@ -95,7 +95,7 @@ Nothing shows when there's nothing to say.
 
 ## Updates
 
-In a wiki with users, the **bell** at the top right, beside the search, says how many things are new for you, on every page.
+The **bell** at the top right, beside the search, says how many things are new for you, on every page.
 Click it, or press `g` then `u`, to open **Updates**, the page that lists them.
 It shows only the kinds of news there are, each heading with how many are unread:
 
@@ -130,9 +130,9 @@ Where it says `g` then `h`, press the two keys one after the other.
 | `g` then `n` | Go to Notes |
 | `g` then `t` | Go to Tasks (My tasks, or the list you were on last) |
 | `g` then `a` | Go to All tasks |
-| `g` then `u` | Go to Updates (with users) |
-| `g` then `p` | Go to your private home (with users) |
-| `g` then `g` | Go to your space's home (with users, in a space) |
+| `g` then `u` | Go to Updates |
+| `g` then `p` | Go to your private home |
+| `g` then `g` | Go to your space's home (in a space) |
 | `c` then `n` | New note |
 | `c` then `t` | New task in your Inbox |
 

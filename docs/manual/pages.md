@@ -35,8 +35,8 @@ At the top of every page are its title, an **Edit** button (or press `e`) and a 
 | **Present** | shows the page as slides, one per heading (also `p`; only on pages with headings) |
 | **History** | every saved version of the page (see [History and undo](history.md)) |
 | **Print…** | the browser's print dialog, where you can also save a PDF |
-| **Watch** | tells you when someone else changes the page (with users; see [Watching pages](history.md#watching-pages)) |
-| **Discuss…** | raises a point on the page for its other readers, without changing it (with users; see [Discussing a page](#discussing-a-page)) |
+| **Watch** | tells you when someone else changes the page (see [Watching pages](history.md#watching-pages)) |
+| **Discuss…** | raises a point on the page for its other readers, without changing it (with someone else in the wiki; see [Discussing a page](#discussing-a-page)) |
 | **Share…** or **Make shared…** | moves the page to another place you write in, to more readers or fewer (below) |
 | **Rename…** | gives the page a new name or folder (below) |
 | **Delete…** | deletes the page after asking (also Ctrl+Delete) |
@@ -75,7 +75,7 @@ Hover it (or tap it on a phone) to see them.
 
 ### Discussing a page
 
-With users, you can raise a point on a page without changing it: "is this still right?", "who decided this?".
+With someone else in the wiki, you can raise a point on a page without changing it: "is this still right?", "who decided this?".
 
 1. Open the page menu and choose **Discuss…**, or hover a section's heading and click the speech bubble beside it.
    Select a passage first, and it is quoted.

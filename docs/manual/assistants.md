@@ -117,7 +117,7 @@ What each line holds: The OAuth log, under [Connecting with OAuth](../spec/mcp.m
 
 An assistant acts on behalf of the user who connected it.
 It sees the pages and tasks you see and changes what you may change: no more.
-With users, another user's private pages don't exist for it, and a space's pages only if you are in the space (see [Teams](teams.md)).
+Another user's private pages don't exist for it, and a space's pages only if you are in the space (see [Teams](teams.md)).
 If you are a viewer, your assistant only reads.
 
 Every change it makes is a commit in your name, marked as an assistant's, and you can undo it ([An assistant's changes](#an-assistants-changes)).
@@ -134,7 +134,7 @@ The **Connect an assistant?** page asks two questions:
 | Question | Choices |
 |----------|---------|
 | **What may it do?** | **Read and change** (the default): it sees and changes what you do. **Only read**: it searches and reads, and changes nothing. |
-| **What may it see?** (with users) | Each space you are in, under its title (the main space too, if you are in it), and **Your private pages, notes and tasks**. Untick one to keep it out. |
+| **What may it see?** | Each space you are in, under its title (the main space too, if you are in it), and **Your private pages, notes and tasks**. Untick one to keep it out. |
 
 A connection that only reads is refused anything that would write, and tells you what it would have written.
 A connection without your private place can't see your private pages, notes, private lists or Inbox, so it doesn't make any either: a task it adds goes into a shared list.

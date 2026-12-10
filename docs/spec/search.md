@@ -142,7 +142,7 @@ A page result says who made its last change, after its date: in the search dialo
 |---|---|
 | A user's, in the browser or committed in a terminal | `by anna` (the commit's author) |
 | A user's assistant's | `by anna through Claude` where its connection named it, as Changes says it (Which assistant in `docs/spec/mcp.md`), else `by anna's assistant` |
-| An assistant's that names no user (from before the wiki had users) | `by an assistant`, `by an assistant through Claude` |
+| An assistant's that names no user (from before the wiki was named) | `by an assistant`, `by an assistant through Claude` |
 | A public wiki's visitor's | `by anonymous` |
 | Zonewiki's own (a page made at start, a migration) | nothing more |
 | Not committed yet, or the file changed on disk or was checked out after its last commit | nothing more: whose that change is isn't known |
@@ -226,7 +226,7 @@ Tasks aren't counted.
 
 ## Who searches what
 
-With users, a search finds what its user may see and nothing else, and what they may not see takes no part in how their results rank (Private pages and Group pages in `docs/spec/users.md`).
+A search finds what its user may see and nothing else, and what they may not see takes no part in how their results rank (Private pages and Group pages in `docs/spec/users.md`).
 
 - **An index per place, and a search reads those of the places its asker sees**: search's keyword index (BM25) is kept place by place (`IndexCache`, `PlaceOfDoc`):
   the shared pages, the shared tasks, a user's private pages, their private tasks, a group's folder, a group's lists' tasks.

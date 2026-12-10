@@ -16,7 +16,7 @@ These all make a commit:
 - an undo
 
 With several users, each commit is made in the name of whoever made the change, and an assistant's in the name of the person it works for.
-Changes Zonewiki saved before your wiki had users show no person's name; a commit someone made by hand with git shows the name it was made with.
+Changes Zonewiki saved before your wiki was named show no person's name; a commit someone made by hand with git shows the name it was made with.
 
 Two things write a page without a commit: auto-save while you type, and ticking a checkbox on a page.
 Those are kept as [uncommitted changes](#uncommitted-changes) until the next commit of the page.
@@ -65,7 +65,7 @@ Open it from the menu at the top right (your initial, or the three lines), with 
 Each row shows:
 
 - the time and what the change was;
-- who made it, with users;
+- who made it;
 - an **assistant** mark if an AI assistant made it, or **through Claude** (the name it gave when it was connected);
 - **from …** with an address, if the assistant said where its text came from;
 - what it changed: each page as a link to what changed on it, each task by its name as it is now, a link to the task, and the names of other files such as uploads.
@@ -81,7 +81,7 @@ What is set stands beside the button ("by ben", "in projects/").
 
 | Filter | Shows |
 |---|---|
-| **By** | the changes of one person (with users) |
+| **By** | the changes of one person (with someone else in the wiki) |
 | **Only by an assistant** | the changes AI assistants made |
 | **Through** | the changes one assistant made: a name it gave when it was connected, or **MCP token** for one that uses a token |
 | **Only text from outside** | the changes whose text an assistant said came from elsewhere, a web page or a mail |
@@ -95,7 +95,7 @@ A filtered list has its own address, so you can bookmark "what my assistant did 
 
 ## Watching pages
 
-In a wiki with users you can watch a page, and Zonewiki tells you when someone else changes it.
+You can watch a page, and Zonewiki tells you when someone else changes it.
 
 - **Watch a page**: open its **⋯** menu and choose **Watch**. **Unwatch** is in the same place.
 - **Watch a folder**: open **Changes**, click **Filter**, type the folder into **In the folder**, click **Show**, then **Watch this folder**.

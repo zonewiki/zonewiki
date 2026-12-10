@@ -139,7 +139,7 @@ The names are GitHub's (gemoji v4.1.0, MIT, `public/vendor/gemoji/emoji.json`, a
 
 ### Mentions in the editor
 
-The same `linkAutocomplete`, with users: in the editor, and in a task's title, description and comments.
+The same `linkAutocomplete`: in the editor, and in a task's title, description and comments.
 
 - Typing `@` lists who can be named there, so that they are told: **on a page, the users who read it**, a viewer too (Mentions on pages in `docs/spec/navigation.md`); **in a task's text, who a task can be given to** (Mentions in `docs/spec/tasks.md`).
   Never yourself: naming oneself tells nobody.
@@ -255,7 +255,7 @@ the page view's ⋯ menu has **Rename…**, which opens a dialog (`#page-rename-
 
 ### A name in another place
 
-**A name in another place changes who sees the page** (with users: a private folder, a group's, the wiki), and asks first:
+**A name in another place changes who sees the page** (a private folder, a group's, the wiki), and asks first:
 the form comes back with the question in place of an error (`?rename_name=…`, the name alone: the server puts the question again of that name, who will see it and who no longer will),
 and **Yes, move it** sends it again with `confirmed=<that name>#<digest>`, the yes to that question: a digest of its text (`wiki.ConfirmValue`), so a question that changed by then (a member list, a page put into a folder) is asked again, and a yes to one name is none to another.
 It is made by whoever writes in both places, whichever way it goes; anyone else is refused as for a place that isn't there (Who may move a page to another space in `docs/spec/users.md`).
@@ -342,7 +342,7 @@ Only an assistant's upload with its token, which nobody can ask, gets a numeric 
 
 ### Where the file goes
 
-The editor sends the page's slug along (`page`): with users, a file for a page in your private folder is kept in `spaces/~/<you>/_assets/` and only you can open it (see `docs/spec/users.md`).
+The editor sends the page's slug along (`page`): a file for a page in your private folder is kept in `spaces/~/<you>/_assets/` and only you can open it (see `docs/spec/users.md`).
 A file over `upload-max` (413), or one the wiki has no room for under `storage-max` (507), is refused: the placeholder goes, and an alert shows the server's message (Storage limit in `docs/spec/users.md`).
 
 ### The link's URL
@@ -367,7 +367,7 @@ The server's own rules come to it as callbacks (`Options`): which part a page's 
 ### Importing a zip in the browser
 
 1. **Import pages** in the search list (`Ctrl+P`, type "import") opens `/import`, its one way in: no button or menu leads there.
-   The form asks for a zip, the folder the pages go into, and, with users, whom they are for (everyone, a group of yours, only you; `for=` and `private=1` set where it starts).
+   The form asks for a zip, the folder the pages go into, and whom they are for (everyone, a group of yours, only you; `for=` and `private=1` set where it starts).
    It asks for no format: a folder of markdown notes and an Obsidian vault are one kind of zip.
 2. **Upload** sends the zip.
    The folder is the one typed, or one named after the zip (`My Vault.zip` → `my-vault`), in the place chosen (`spaces/~/<you>/my-vault`, `spaces/<group>/my-vault`).
@@ -561,7 +561,7 @@ A save onto a page that changed since the editor loaded it is merged line by lin
 - Auto-save merges only when the editor sends `merge=1` (it then takes the merged text into its textarea; an editor that doesn't would undo the other's change with its next save),
   and answers `{file_hash, merged: true, by, content, sent_hash}`
   (`content` the section's, with `start_char`/`end_char` and `sent_start`/`sent_end`, for a section edit;
-  `by` whose change it met, with users: the draft's author or the file's last commit's;
+  `by` whose change it met: the draft's author or the file's last commit's;
   `sent_hash` the save's own text as a whole page, kept as a base).
 - Done merges too and commits the result.
 - A section edit is spliced into the text it came from, merged as a whole page, and gets its new range: the one section whose heading line is the one the editor's text starts with (`render.FindSection`).
@@ -635,7 +635,7 @@ after 30 days it goes by itself (`DraftLeft`, and `CleanLeftDrafts` at start).
 
 ### Another user's draft
 
-With users: before your save onto a page someone else auto-saved and didn't commit,
+Before your save onto a page someone else auto-saved and didn't commit,
 their draft is committed in their name (`Save <slug>`, `CommitOthersDraft`; Commits in `docs/spec/users.md`),
 so your Done never commits their text as yours,
 and Keep mine can't lose it for good.

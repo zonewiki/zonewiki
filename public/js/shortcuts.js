@@ -85,8 +85,8 @@ document.addEventListener('keydown', e => {
 
   // g-prefix navigation: gh=home (/: the wiki's, else your private home), gn=Notes, ga=all tasks, gt=where the
   // Tasks link goes (My tasks, or the view /tasks showed last)
-  // (/tasks in a wiki without lists), gp=your private home (with users: the Private
-  // pill), gc=Changes, gu=Updates (with users: the bell).
+  // (/tasks in a wiki without lists), gp=your private home (the Private
+  // pill), gc=Changes, gu=Updates (the bell).
   if (keyPrefix.key === 'g') {
     resetPrefix();
     const dest = { h: '/', n: '/notes', a: '/tasks', t: tasksLinkHref() };

@@ -193,8 +193,8 @@ main:has(> .top-actions .top-updates) { --top-updates-w: 2.75rem; }
 .top-actions a.top-updates { position: relative; margin-left: .25rem; text-decoration: none; }
 .top-actions a.top-updates[aria-current] { color: var(--fg); background: var(--btn-bg); }
 .top-updates-count { position: absolute; top: -.1rem; right: -.2rem; box-shadow: 0 0 0 2px var(--bg); }
-/* The menu's button, after the pill (2.25rem and a gap): with users a round
-   initial (the user button), without three lines. */
+/* The menu's button, after the pill (2.25rem and a gap): a round initial
+   (the user button). */
 main:has(> .top-actions .top-user) { --top-user-w: 2.6rem; }
 .top-actions .top-user {
   margin-left: .35rem; border-radius: 50%; border-color: var(--border);
@@ -1307,7 +1307,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 .breadcrumb a { color: var(--muted); text-decoration: none; }
 .breadcrumb a:hover { color: var(--link); }
 /* The breadcrumb's root is the module switcher (modules.html): the logo
-   with the main space's title, then Tasks and Notes (with users Wiki · Private | Tasks · Notes;
+   with the main space's title, then Tasks and Notes (signed in Wiki · Private | Tasks · Notes;
    outside the main space the logo alone, before the pills). It is a control, not part
    of the path: a pill group with the current module shaded, and a thin
    vertical divider (the first separator) between it and the pages. Phones
@@ -1352,7 +1352,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
     background: var(--border); opacity: 1; font-size: 0;
   }
 }
-/* The user button (with users): opens the menu of who is signed in and Sign
+/* The user button: opens the menu of who is signed in and Sign
    out (js/chrome.js). */
 .module-menu-btn {
   display: inline-flex; align-items: center; justify-content: center;
@@ -2846,7 +2846,7 @@ main > .sheet > h2.changes-day {
   @media (max-width: 360px) {
     .action-buttons :is(.module-due, .module-focus) { padding: 0 .1rem; }
   }
-  /* Notes is private with users: a small lock at its icon's top right
+  /* Notes is private: a small lock at its icon's top right
      (Private's icon is a lock itself). */
   .action-lock {
     position: absolute; top: calc(50% - 1.3rem); left: calc(50% + .3rem);
@@ -2888,7 +2888,7 @@ main > .sheet > h2.changes-day {
   /* That row is only for a view without the top actions (the editor, the
      pages before a login). Every other view starts with the breadcrumb,
      and has the menu's button at its right end, as on desktop: the round
-     initial with users, three lines without, Sign in for a visitor, and
+     initial, Sign in for a visitor, and
      nothing else of the top actions (Search is the bar's, sharing mode a
      desktop's). The uncommitted count sits left of it on the same row, and
      the breadcrumb keeps the room of both free, so nothing moves when the

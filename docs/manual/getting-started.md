@@ -23,13 +23,13 @@ In a wiki with several users there are two more:
 | **Private** | Your own pages, which only you see. |
 | **Spaces** | The pages of a space you're in, which only its members see; with one space it carries that space's title. You see it only when you're in a space. |
 
-With users, your notes are private too: only you see them until you move one into the wiki.
+Your notes are private too: only you see them until you move one into the wiki.
 [Teams](teams.md) explains who sees what.
 
 ## A new wiki
 
 A new wiki's home page is empty, and while it is, it shows a **Getting started** box with the ways in:
-**Write your home page**, **Import notes** (a folder of Markdown files or an Obsidian vault: [Importing notes](importing.md)), **Add example pages**, **Connect an assistant** ([Assistants](assistants.md)), **Invite people** (for an admin of a wiki with users) and **Read the manual**.
+**Write your home page**, **Import notes** (a folder of Markdown files or an Obsidian vault: [Importing notes](importing.md)), **Add example pages**, **Connect an assistant** ([Assistants](assistants.md)), **Invite people** (for an admin) and **Read the manual**.
 **Markdown in a minute** under them shows the few lines of syntax a first page needs.
 The box is never part of the page, and it goes as soon as the home page has anything on it.
 

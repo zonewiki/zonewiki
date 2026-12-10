@@ -218,7 +218,7 @@ It renders as a link's text does (`**bold**`, code and math in it render; HTML i
 
 If the target page does not exist, the link is rendered with the CSS class `wikilink-missing` so it can be styled differently (e.g. red or dashed underline).
 Clicking a missing wikilink redirects to `/edit/<slug>` so the page can be created immediately.
-(With users, on a private page a link to a new page that would be shared is marked and warns in the editor: see Private pages in `docs/spec/users.md`.)
+(On a private page a link to a new page that would be shared is marked and warns in the editor: see Private pages in `docs/spec/users.md`.)
 
 #### Did you mean
 
@@ -529,7 +529,7 @@ History is in the page view's ⋯ menu (and the breadcrumb of a revision or diff
 newest first,
 one row each (`.hist-list`): date and time,
 what the save did in words (`VersionLabel`, of the message as `CommitWhat` gives it, an assistant's without its `(MCP)`: Zonewiki's own commit messages read alike, so "Update p" → Edited, "Rename a to b" → Renamed from “a”, at the old name Renamed to “b”, or, on a page whose link was updated, Link updated ("Promote <note> to b" likewise: Moved from Notes, at the note Moved to the wiki as “b”), "Restore p to <sha>" → Restored the version of <date>, also Created/Deleted/Imported;
-other messages as written), who made it (with users) and, for an assistant's, through which ("alice through Claude"; "alice through an assistant" for a token's, or without a name: Which assistant in `docs/spec/mcp.md`), and the lines added/removed (`--numstat`).
+other messages as written), who made it and, for an assistant's, through which ("alice through Claude"; "alice through an assistant" for a token's, or without a name: Which assistant in `docs/spec/mcp.md`), and the lines added/removed (`--numstat`).
 The row opens that version; the page as it is now is marked **Current** and opens the page itself (`IsCurrent`: the newest commit equals the file on disk; with edits not committed yet a "Now · Not committed yet" row is the current one instead).
 **Changes** opens the diff.
 
@@ -573,7 +573,7 @@ A page deleted there is a deleted page of the main space (`/history/private/alic
 **`/changes`** (Changes, `go/internal/web/changesweb.go`) lists the wiki's commits, newest first, under a heading per day (Today, Yesterday, then the date; 50, **Show more** doubles them up to 500, `?n=`).
 Each row shows:
 
-- the time, what the commit says, who made it (with users; on a phone the name and the assistant's mark stand under the text, what it changed under that with Undo at the right, all beside the time's column);
+- the time, what the commit says, who made it (on a phone the name and the assistant's mark stand under the text, what it changed under that with Undo at the right, all beside the time's column);
 - an **assistant** mark where an assistant wrote it (its `Assistant` trailer, `commitMarkOf`, never its message, which a page's name can end in `(MCP)` too; the mark replaces the `(MCP)` an assistant's message ends in, and says **through Claude** where the commit names its connection: Which assistant in `docs/spec/mcp.md`);
 - where its text is from when the assistant said ("from https://…": Where the text is from, there);
 - then what it changed: each page by its slug, a link to what the commit changed on it (`/diff/<slug>/<sha>`), any other file (an upload) by its path, and each task it changed by its title as it is now, a link to the task (`/tasks?task=<id>…`, `TaskLink`; The tasks a commit changed, below).
@@ -622,7 +622,7 @@ What a row shows of them, for its reader:
 - **other tasks** beside the named ones where it changed more than it names, or one of them was deleted for good;
 - nothing of a task they don't see (another user's private one, a group's they aren't in, one moved there since): not its title, its id, nor that it was there (`CanSeeTask`).
 
-In sharing mode a task in a list that is not for sharing, or in no list (with users a user's Inbox), isn't named either, as the list switcher leaves those lists out.
+In sharing mode a task in a list that is not for sharing, or in no list (a user's Inbox), isn't named either, as the list switcher leaves those lists out.
 The tool `history` names them alike, `"Water the beds" (task 1a2b3c4d)`, with the short id its task tools take.
 
 #### Filtering Changes
@@ -632,13 +632,13 @@ They are a GET form, so a filtered list has an address:
 
 | Filter | Parameter | |
 |---|---|---|
-| **By** a user | `?user=` | with users; the commit's author; a name no user has is ignored |
+| **By** a user | `?user=` | with someone else in the wiki (The team's doors in `docs/spec/navigation.md`); the commit's author; a name no user has is ignored |
 | **Only by an assistant** | `?assistant=1` | its `Assistant` trailer, Which assistant in `docs/spec/mcp.md` |
 | **Through** a connection | `?via=` | the `Assistant` trailer's value: a client's name, `MCP token`, `An MCP client`; offered: the reader's own connections, `MCP token` when they have one, the names on the commits listed (`changesVias`); shown when there is one |
 | **Only text from outside** | `?outside=1` | an assistant said where its text is from (its `Source` trailer, Where the text is from in `docs/spec/mcp.md`) |
 | **In the folder** | `?under=` | as the tools' `under` |
 | **Since** a day | `?since=YYYY-MM-DD` | anything else is ignored |
-| **Only what I watch** | `?watched=1` | with users: the pages and folders the reader watches, and of a commit only those pages (Watching pages in `docs/spec/navigation.md`) |
+| **Only what I watch** | `?watched=1` | the pages and folders the reader watches, and of a commit only those pages (Watching pages in `docs/spec/navigation.md`) |
 
 **All changes** drops them.
 A filter is asked of each commit as it is read (`ChangesOf.takes`, `keep` in `GitLogAll`), so a filtered list is as long as an unfiltered one.
@@ -756,7 +756,7 @@ They share code by `import`, not through `window`:
 | `js/util.js` | Small shared helpers: `he`, `localDate`, `pasteUrlAsLink`, `continueList`, `showToast`, `putTask`, `hashTarget`, … |
 | `js/mdtext.js` | The text functions the browser shares with the server (Shared text functions, below) |
 | `js/completion.js` | `linkAutocomplete`: `[[`, `[[task:` and `[text](` completion (editor and the task app's task fields) |
-| `js/chrome.js` | Around the page: the navigation trail's record, a narrow breadcrumb's folders, backlinks chip, side columns, the Tasks links' counts (`refreshDueBadge`), the menu at the top right (the user menu with users) |
+| `js/chrome.js` | Around the page: the navigation trail's record, a narrow breadcrumb's folders, backlinks chip, side columns, the Tasks links' counts (`refreshDueBadge`), the menu at the top right (the user menu) |
 | `js/git.js` | Uncommitted badge, Commit buttons, forms that confirm first (`data-confirm`) |
 | `js/search.js` | Search modal and its preview, Notes filter, highlights on a page opened from search |
 | `js/actions.js` | New note / page / task (`openDefaultTask`, loading a hidden tasks when the page has none; `openNewTask` and `openTaskHere`, a task's dialog on a page), action bar, sharing mode |

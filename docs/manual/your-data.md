@@ -13,8 +13,8 @@ In it:
 |------|-------|--------|
 | Pages | Anywhere in the folder, `garden/roses.md` is the page `garden/roses` | Markdown |
 | Folders | Ordinary folders: a page's folder is the part of its name before the last `/` | Folders |
-| Notes | `2026-03-24_18-50-08_call-anna.md` at the top, or in your private folder with users | Markdown |
-| Private pages | `spaces/~/<you>/`, with users | Markdown |
+| Notes | `2026-03-24_18-50-08_call-anna.md` at the top of your private folder, `spaces/~/<you>/` | Markdown |
+| Private pages | `spaces/~/<you>/` | Markdown |
 | A space's pages | `spaces/<name>/` | Markdown |
 | Uploads | `_assets/` at the top (a private page's in `spaces/~/<you>/_assets/`, a space's in `spaces/<name>/_assets/`) | The files as uploaded |
 | Tasks | `_tasks/` (your private ones in `spaces/~/<you>/_tasks/`, a space's lists in `spaces/<name>/_tasks/`) | JSON |
@@ -30,7 +30,7 @@ An image or file you upload goes into an `_assets/` folder and the page links to
 
 Who sees a page is decided by where it is kept: `spaces/~/<you>/` is yours, `spaces/<name>/` is that space's, and everything else is the main space's (see [Teams](teams.md)).
 Who is in each space is kept in `.zone/spaces/`, a file for each (`main` for the main space), outside the history.
-With users, anything else in `spaces/`, and a page named `spaces` at the top, is seen by no one; `private/` and `groups/` at the top, where Zonewiki 0.7 kept private and group pages, are main-space folders like any other.
+Anything else in `spaces/`, and a page named `spaces` at the top, is seen by no one; `private/` and `groups/` at the top, where Zonewiki 0.7 kept private and group pages, are main-space folders like any other.
 
 ### Tasks
 
@@ -68,7 +68,7 @@ Going back is in [The data format](../spec/deployment.md#the-data-format).
 
 When the wiki folder is new to it, Zonewiki makes it a git repository and commits what is there.
 From then on every change made through Zonewiki is a commit: clicking **Done** in the editor, a new page, a rename or move, a delete, an upload, a change to a task.
-With users, each commit is made in the name of whoever made the change, and an assistant's are marked as such: **assistant** or **through Claude** in Zonewiki; in plain git a message ending in `(MCP)` and a line `Assistant: Claude` (or `Assistant: MCP token`) below it, which is what Zonewiki goes by.
+Each commit is made in the name of whoever made the change, and an assistant's are marked as such: **assistant** or **through Claude** in Zonewiki; in plain git a message ending in `(MCP)` and a line `Assistant: Claude` (or `Assistant: MCP token`) below it, which is what Zonewiki goes by.
 
 While you type, the editor saves your text every couple of seconds without committing it.
 **Done** (or Ctrl+S) makes the commit.
@@ -123,7 +123,7 @@ Changes not committed yet aren't in it.
 
 > [!WARNING]
 > A git remote has no `.zone/`: no users, no passwords, no settings.
-> A clone of a wiki with users won't start without its `config` (nor with an empty one), and without `.zone/spaces/` no one sees the main space or any space, so keep a copy of `.zone/` beside the remote.
+> A clone of a wiki won't start without its `config` (nor with an empty one), and without `.zone/spaces/` no one sees the main space or any space, so keep a copy of `.zone/` beside the remote.
 > Without `secret_key` everyone signs in again, and without `grants` every assistant connects again.
 
 ### What a backup needn't hold

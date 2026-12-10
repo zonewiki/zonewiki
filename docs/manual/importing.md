@@ -9,7 +9,7 @@ You see what will come over before anything is written, and one click undoes the
 2. Open **Import pages**: press `Ctrl+P` (`⌘P` on a Mac), type "import" and choose **Import pages**.
 3. Choose the zip under **Zip file**.
    **Folder** is where the pages go: leave it empty for a new folder named after the zip (`My Vault.zip` becomes `my-vault`).
-   With users, **For** says who sees them: everyone, a space you write in, or only you (a space you only read isn't offered).
+   **For** says who sees them: everyone, a space you write in, or only you (a space you only read isn't offered).
 4. Click **Upload**.
 
 The folder must be a new one: a folder that is there already is refused, so nothing an import writes clashes with what you have.

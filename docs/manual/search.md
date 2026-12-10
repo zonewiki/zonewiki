@@ -63,7 +63,7 @@ Under the search box:
 | Filter | Shows |
 |--------|-------|
 | **All** · **Pages** · **Tasks** · **Notes** | Everything, or only pages, tasks or notes |
-| **Where**: **Anywhere**, **The main space** (or its title), **🔒 Private**, **🔒** a private space, **👥** a space | Only what is in the main space, only your private things, only one private space's, or only a space's (in a wiki with users; not in sharing mode) |
+| **Where**: **Anywhere**, **The main space** (or its title), **🔒 Private**, **🔒** a private space, **👥** a space | Only what is in the main space, only your private things, only one private space's, or only a space's (not in sharing mode) |
 
 A filter writes itself into the search box: click **Tasks** and `is:task` is added to your words, pick **👥 dev** and `in:dev`.
 You can type these yourself too, and the filters follow what you type.
@@ -156,11 +156,11 @@ Under each result's title is a short line telling similar results apart:
 | A page | Its folder, when it was last edited and by whom | `projects/garden · edited 2026-10-02 by anna` |
 | A task | Its list and its status | `Tasks › shopping · done 2026-05-01` |
 
-When an AI assistant made a page's last change, the line says so: `by anna through Claude`, with the assistant's name as it gave it, `by anna's assistant` where it gave none, or `by an assistant` for a change made before your wiki had users.
+When an AI assistant made a page's last change, the line says so: `by anna through Claude`, with the assistant's name as it gave it, `by anna's assistant` where it gave none, or `by an assistant` for a change made before your wiki was named.
 The line names nobody for a change that isn't committed yet (see [History and undo](history.md#every-change-is-a-commit)), nor for Zonewiki's own changes.
 On a public wiki, visitors see whether an assistant or a visitor made the change, but no one's name.
 
-In a wiki with users, the line also says whose a result is:
+The line also says whose a result is:
 a 🔒 for your private pages and tasks (`🔒 Private/ideas · …`, `🔒 Tasks › …`),
 a 👥 and the space's name for a space's pages (`👥 dev · …`) and for the tasks of a space's list.
 What the main space holds has no sign.
@@ -184,8 +184,7 @@ A task result opens Tasks, on the tab and list the task is in, with the task sel
 
 ## Who finds what
 
-Search only ever shows you what you may see.
-In a wiki with users:
+Search only ever shows you what you may see:
 
 - your private pages, notes and tasks are found by you, and by nobody else;
 - a space's pages are found by its members, and by nobody else;

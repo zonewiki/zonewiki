@@ -72,7 +72,7 @@ A row under the input (`.search-filters`) narrows the results by kind and by pla
 | Control | Writes | Shown |
 |---------|--------|-------|
 | **All** · **Pages** · **Tasks** · **Notes** (chips) | `is:page`, `is:task`, `is:note`; **All** none | always; **Tasks** and **Notes** not for a public wiki's visitor |
-| **Where** menu: **Anywhere**, **The main space** (its title where one is set and you are in it, `pageShell.MainLabel`), **🔒 Private**, **👥 *title*** for each of your made spaces (`pageShell.Groups`, `SpacesFor`, shown by `pageShell.SpaceTitles`) | `in:main`, `in:private`, `in:<space>`; **Anywhere** none | with users; hidden in sharing mode, which shows no group's name |
+| **Where** menu: **Anywhere**, **The main space** (its title where one is set and you are in it, `pageShell.MainLabel`), **🔒 Private**, **👥 *title*** for each of your made spaces (`pageShell.Groups`, `SpacesFor`, shown by `pageShell.SpaceTitles`) | `in:main`, `in:private`, `in:<space>`; **Anywhere** none | hidden in sharing mode, which shows no group's name |
 | **Unlinked only** | `&unlinked=1` (Unlinked only, above) | always |
 
 **The query is the filter** (`withFilter`, `queryWhere` in `js/mdtext.js`): a chip or a pick in the menu replaces the query's `is:` (or `in:`) with its own, at the end, and puts the cursor back in the input;
@@ -125,7 +125,7 @@ It is how a space's pages are found without a search or a link: its table of con
 - **The breadcrumb leads to it**: every folder crumb of a page (and of the view itself) opens that folder's view, and a private or a space's crumb (**🔒 Private**, **👥 dev**) its place's top.
   A page or folder of the main space starts with the main space's crumb (its title, or **The main space**, as `/folder/` itself is named: `MainLabel`), which opens `/folder/`, so a page at the top, the home page too, has a way to a folder view; only for who is in the main space.
   A folder its asker would find nothing in (its view answers 404) is a plain word, not a link (`buildBreadcrumb`).
-- **A space's top is its folder**: `/folder/spaces/<name>` for a made space, `/folder/spaces/~/<user>` for your personal space, and `/folder/` for the main space, which leaves `spaces/` out (with users `/folder/spaces` is no folder).
+- **A space's top is its folder**: `/folder/spaces/<name>` for a made space, `/folder/spaces/~/<user>` for your personal space, and `/folder/` for the main space, which leaves `spaces/` out (`/folder/spaces` is no folder).
 - **Sort**: by name (the page's title, A–Z) or, with `?sort=edited`, by last edit, newest first; a link above the list switches, and a subfolder's link keeps the order. The subfolders stay A–Z.
 - **The index first**: a folder's `index` page heads its list whichever the order, and the view lists it; it doesn't open it in place of the folder.
 - **The summary line**: the page's frontmatter `tldr`, or else the first line of its text below the title that is no heading, fence, table or embed, without its markdown, at most 200 characters.
@@ -172,7 +172,7 @@ They are, in this order (`modules` in `go/internal/web/views.go`):
 |--------|------|------------|
 | **Wiki** | pages, home `/`; called by the main space's title | everyone in the main space; who isn't keeps the logo alone, leading to `/` (The main space in `docs/spec/spaces.md`) |
 | **Spaces** | a made space's home `/groups/<name>`, or `/spaces` | whoever is in a made space (Group pages in `docs/spec/users.md`) |
-| **Private** | your private home `/private` (`docs/spec/users.md`) | with users |
+| **Private** | your private home `/private` (`docs/spec/users.md`) | signed in, not a viewer |
 | **Tasks** | My tasks (`/tasks?mine=1`), else `/tasks` | everyone |
 | **Notes** | quick notes, `/notes` | everyone |
 
@@ -181,7 +181,7 @@ Without users and groups there are three: Wiki, Tasks and Notes.
 ### Two pills by kind
 
 Without users there is one pill, Wiki · Tasks · Notes.
-**With users** the switcher has two groups by kind,
+**Signed in**, the switcher has two groups by kind,
 each a pill of its own: the pages,
 **Wiki · Private**,
 and your tools,
@@ -213,7 +213,7 @@ The phone's Private tab opens the same menu, as the pill does; without JavaScrip
 
 ### The Tasks link
 
-The Tasks link goes to **My tasks** (`/tasks?mine=1`; Lists → My tasks in `docs/spec/tasks.md`): one task app of what is yours: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you; without users every task but those of a list left out.
+The Tasks link goes to **My tasks** (`/tasks?mine=1`; Lists → My tasks in `docs/spec/tasks.md`): one task app of what is yours: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you.
 In a wiki without lists the link goes to `/tasks`, which is the same tasks (`tasksLinkHref`, `moduleLinks`).
 Its counts are of My tasks (Counts, below).
 
@@ -226,8 +226,8 @@ A list's address that names no list (`/tasks?list=nosuch`) changes nothing.
 How it works: `tasksPage` sets the cookie `zone-tasks-place` (`rememberTasksPlace` in `go/internal/web/views.go`; a session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the switcher's key of the view (`mine`, `inbox`, `list:<ref>`, `all`).
 The cookie holds nothing but that key, and `PlaceHref` asks each time whether the user sees the view now (`ResolveList` on the lists they see, `ListHidden`, `HasInbox`), so a cookie that names a list someone else's, or one gone, links nothing.
 A cookie, not the browser's storage: the server draws the link, so it is right at first paint and in a browser without JavaScript.
-A new task goes to the **Inbox** (with users your own, private; The Inbox in `docs/spec/tasks.md`).
-The lists you pinned are pills of the list switcher, and nothing else (Pins in `docs/spec/tasks.md`; `PinnedLists`, from your pins in your lists' registry (without users the wiki's), in their order; `rq.PinnedLists()` looks them up once per request).
+A new task goes to the **Inbox** (your own, private; The Inbox in `docs/spec/tasks.md`).
+The lists you pinned are pills of the list switcher, and nothing else (Pins in `docs/spec/tasks.md`; `PinnedLists`, from your pins in your lists' registry, in their order; `rq.PinnedLists()` looks them up once per request).
 Your other lists and all tasks are one click from there, in the task app's **list switcher** (Lists in `docs/spec/tasks.md`).
 `/tasks` stays the view of every task that search results, task links and `g a` open.
 
@@ -235,7 +235,7 @@ Your other lists and all tasks are one click from there, in the task app's **lis
 
 The **user menu**, opened by the **user button** at the top right, a round initial, on every screen, has who is signed in, then its items in groups, a line between them (`.task-menu-sep`, as in a task's ⋯ menu):
 
-1. what changed: **Changes** (`/changes`, **g c**; with git: Version history in `docs/spec/routes.md`) and **Watched pages** (with users: every change to what you watch; which of them are news is on Updates; Watching pages, below);
+1. what changed: **Changes** (`/changes`, **g c**; with git: Version history in `docs/spec/routes.md`) and **Watched pages** (every change to what you watch; which of them are news is on Updates; Watching pages, below);
 2. the settings: **Settings** (the settings pages, below) and **Admin** (admins; Managing users in `docs/spec/users.md`);
 3. **Help** (the manual, `/help`: Help in `docs/spec/routes.md`);
 4. **Sign out**.
@@ -289,13 +289,13 @@ The server decides who may do what anyway; the flag only hides doors.
 
 ### Current module
 
-`currentModule()` names each view's: `/tasks` → tasks; `/notes`, a note and its history → notes; with users a page in your own private folder, the private home included → private; `/search` and `/login` → none; everything else → wiki.
+`currentModule()` names each view's: `/tasks` → tasks; `/notes`, a note and its history → notes; a page in your own private folder, the private home included → private; `/search` and `/login` → none; everything else → wiki.
 `layout.html` puts it on `<body data-module>` (not in the editor).
 The server marks the matching `.module-link`s `aria-current="page"` (`moduleLinks`), so the highlight is there at first paint.
 
 ### Module switcher
 
-The **module switcher** (`switch` in `templates/partials/modules.html`, `.breadcrumb-home.module-switch`) is the root of every breadcrumb: the logo + Wiki, Tasks, and Notes; with users Wiki · Private, then Tasks · Notes (`.module-group`, one pill each).
+The **module switcher** (`switch` in `templates/partials/modules.html`, `.breadcrumb-home.module-switch`) is the root of every breadcrumb: the logo + Wiki, Tasks, and Notes, signed in Wiki · Private, then Tasks · Notes (`.module-group`, one pill each).
 Wiki is called by the main space's title (its whole title the tooltip), Wiki in sharing mode; who isn't in the main space has the logo alone, in no pill, before the others.
 On desktop it is set apart from the crumbs as a control: bordered white pills (`--surface`) with the current module shaded, and the first separator drawn as a thin vertical divider instead of `›` (`.module-switch + .breadcrumb-sep`).
 On phones and in the editor only the logo shows (the way home).
@@ -349,13 +349,13 @@ a private or a group's page starts from a link on a page of that place, whose ed
 
 The **action bar** (`action_bar` in `templates/partials/modules.html`, `nav.action-buttons`) is the phone's: three groups set apart by dividers (`.action-sep`), as on desktop:
 
-- the modules (`.action-module`; with users a divider between Wiki · Private and Tasks · Notes);
+- the modules (`.action-module`; signed in a divider between Wiki · Private and Tasks · Notes);
 - the two "new" actions (`icon_new_note`, `icon_new_task`; on desktop only their shortcuts), **Note** (`.action-new-note`, a new note, `openNewNote`, `c n`) and **Task** (`.action-task`, a new task);
 - and **Search** (`.action-search`, Ctrl+P, `openSearchModal`).
 
 Navigation and actions apart, so the "new" buttons say what they make instead of a bare +.
 Hidden on desktop (the top actions).
-At ≤640px it is a bottom tab bar across the full width: Wiki · Tasks · Notes | Note · Task | Search (with users Wiki · Private | Tasks · Notes | Note · Task | Search, Private with a lock icon, Notes with a small lock at its icon's top right: `.action-lock`),
+At ≤640px it is a bottom tab bar across the full width: Wiki · Tasks · Notes | Note · Task | Search (signed in Wiki · Private | Tasks · Notes | Note · Task | Search, Private with a lock icon, Notes with a small lock at its icon's top right: `.action-lock`),
 icon over label (the Wiki tab's is the logo's drawing as a line icon: the open frame with its small square; it says Wiki whatever the main space's title, which is its tooltip but in sharing mode, and who isn't in the main space has no Wiki tab),
 the current module in the accent green,
 each at least 44px.
@@ -384,7 +384,7 @@ They replaced the separate due badge at the top left.
 |-------|-------|------|
 | Due | `.module-due`, orange | tasks due today or overdue |
 | Today | `.module-focus`, muted | tasks in Today (`TasksCore.isFocus`: started, or due today or earlier) |
-| New | `.module-new`, filled in the accent | with users, how many tasks have news for you (`UpdatesFor`: given to you, commented on, a mention, closed or reopened …; News on your tasks in `docs/spec/tasks.md`), open or recently closed: such a task often has no date and is in neither of the others. **Not on the Tasks links**: it is the list switcher's Updates pill's, and part of the bell's count (Updates, below) |
+| New | `.module-new`, filled in the accent | how many tasks have news for you (`UpdatesFor`: given to you, commented on, a mention, closed or reopened …; News on your tasks in `docs/spec/tasks.md`), open or recently closed: such a task often has no date and is in neither of the others. **Not on the Tasks links**: it is the list switcher's Updates pill's, and part of the bell's count (Updates, below) |
 
 `taskCounts()` counts My tasks (`MineFilter`), which is every task in a wiki without lists.
 
@@ -424,7 +424,7 @@ Anyone signed in by name has no Sign out there: it is in the menu of the page on
 
 ## Updates
 
-**Updates** (`/updates`, with users) is the one place that says what is new for you, whatever it is about: a page of its own, outside Tasks.
+**Updates** (`/updates`) is the one place that says what is new for you, whatever it is about: a page of its own, outside Tasks.
 
 | | |
 |---|---|
@@ -442,7 +442,7 @@ Anyone signed in by name has no Sign out there: it is in the menu of the page on
 | Nothing new | one line, **You're all caught up.**, and no empty section. The page explains nothing else: its sections say what they hold, and every change to what you watch is the user menu's **Watched pages** |
 | It stays true | while the page is open, a mention or a watched page's change that comes in shows without a reload, when the bell's number is asked again (every minute, and after a write); coming back to it with the browser's Back, it is loaded again, so what you opened from it is gone |
 | **g u** | goes to Updates from any page (Keyboard Shortcuts, below) |
-| Who has it | with users, whoever is signed in, a viewer too; not in sharing mode (what others wrote to you isn't shown), not a visitor. Without it `/updates` goes to the home page and there is no bell |
+| Who has it | whoever is signed in, a viewer too; not in sharing mode (what others wrote to you isn't shown), not a visitor. Without it `/updates` goes to the home page and there is no bell |
 
 It is grouped by kind, not one list by time: a kind is read as a whole, as in the morning's mail.
 The list switcher of Tasks keeps its **Updates** entry, which leads here, and `/tasks?updates=1` redirects here.
@@ -515,7 +515,7 @@ Tests: `tests/test_tell.py`, `TestTheMorningsMailHasThePagesYouWereToldOf` in `g
 
 ## Watching pages
 
-You watch a page, or a folder, and Zonewiki tells you when someone else changes it (with users, and with git: the news is the history's).
+You watch a page, or a folder, and Zonewiki tells you when someone else changes it (with git: the news is the history's).
 It is the pages' side of what following is for a task (Following a task in `docs/spec/tasks.md`): only yourself, nothing watches by itself, and you are told only of what you see.
 
 ### Watching a page or a folder
@@ -648,14 +648,14 @@ Quick notes: written down now, filed into the wiki later (Move to wiki, Append t
 **c** then **n** creates a note (see Keyboard Shortcuts); so do the phone's action bar's Note (see Action bar) and **+ New** in the Notes page's header (`.notes-new`, also when there are no notes yet; not shown to a viewer).
 
 The user types a title and submits → `POST /api/notes` → the server creates `<YYYY-MM-DD_HH-MM-SS>_<slug>.md` (local time;
-with users in your private folder, `spaces/~/<you>/…`, so notes are your own: see `docs/spec/users.md`) with `# Title\n\n` (`CreateQuicknote`; a title is one line, one with a line break refused, `TitleRefused`, through the form and `write_page`'s note alike;
+in your private folder, `spaces/~/<you>/…`, so notes are your own: see `docs/spec/users.md`) with `# Title\n\n` (`CreateQuicknote`; a title is one line, one with a line break refused, `TitleRefused`, through the form and `write_page`'s note alike;
 a `/` in the title is a hyphen in the name, so it makes no folder, and a second note of the same name in the same second takes the next second) and returns `{ slug }` → the browser navigates to `/edit/<slug>`.
 The editor opens with the cursor under the title, ready for the body, as for a brand-new page: a page that holds only its `# Title` line (`onlyTitle` in `editViewOf`, `data-cursor="end"` on the textarea) starts with the cursor at its end; any other page at its start.
 
 ### Note filenames
 
 **Note filenames** match `QuicknoteRE` (`^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(.+)$`, optionally after `spaces/~/<user>/`) e.g. `2026-03-24_18-50-08_my-note.md`.
-`IsQuicknote(slug)` identifies them: at the top of a user's private folder (a dated page at the top level, from before users, is an ordinary page).
+`IsQuicknote(slug)` identifies them: at the top of a user's private folder (a dated page at the top level, from before the wiki was named, is an ordinary page).
 
 ### The Notes page
 
@@ -747,8 +747,8 @@ Bare-key shortcuts are suppressed when focus is inside an `input`, `textarea`, `
 | **g** then **a** | anywhere | Navigate: all tasks (`/tasks`) |
 | **g** then **t** | anywhere | Navigate: Tasks (its home) |
 | **g** then **c** | anywhere | Navigate: Changes (with git; the user menu's **Changes**) |
-| **g** then **u** | anywhere | Navigate: Updates (with users; the top bar's bell) |
-| **g** then **p** | anywhere | Navigate: your private home (with users) |
+| **g** then **u** | anywhere | Navigate: Updates (the top bar's bell) |
+| **g** then **p** | anywhere | Navigate: your private home |
 | **g** then **g** | anywhere | Navigate: your space's home, or the list of your spaces (in a made space) |
 | **c** then **n** | anywhere | Create: note |
 | **c** then **t** | anywhere | Create: task in your Inbox, starting today |

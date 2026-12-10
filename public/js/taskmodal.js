@@ -839,7 +839,7 @@ function renderComments(task) {
   commentList.before(commentBox);
   // A comment is its author's: only they edit it, and delete it (its
   // space's owners delete any: MayChangeComment in
-  // go/internal/wiki/taskby.go); one by no one, from before users, is anyone's.
+  // go/internal/wiki/taskby.go); one by no one, from before the wiki was named, is anyone's.
   const own = c => !c.by || c.by === people.me;
   commentList.innerHTML = comments.slice().reverse().map(c =>
     `<li data-comment="${esc(c.id)}"><span class="task-history-at">${esc(commentStamp(c))}</span>` +

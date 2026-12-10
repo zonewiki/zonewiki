@@ -338,7 +338,7 @@ Then tell Zonewiki its name and address, and set the login:
 ```
 
 Leave `ZONE_ALLOW_REMOTE` off: the proxy reaches Zonewiki on localhost, and nobody can go around HTTPS to port 5080.
-A wiki without users shows only its page to set the first, through a proxy as everywhere, until it is set.
+A wiki not named yet shows only its first-run page, which sets the first user, through a proxy as everywhere, until it is set.
 A proxy on another machine needs `ZONE_ALLOW_REMOTE=1`, and its address in `trusted-proxies` so that wrong passwords are counted per visitor, not all as the proxy's.
 Any other proxy must pass on the original host name and say the request came over HTTPS (`X-Forwarded-Proto`).
 It must say so truthfully, from the request it got: `$scheme` in nginx, not a fixed `https`.
@@ -426,7 +426,7 @@ This release doesn't move such a wiki: it refuses to start it, and to name one (
 What 0.8 does: a wiki with users that kept private pages in `private/<user>/` and groups' pages in `groups/<group>/` is moved at its first start, in two commits, the folders moved as they are and then the links re-pointed, so each page keeps its history:
 `private/<user>/` becomes `spaces/~/<user>/`, and `groups/<group>/` becomes `spaces/<group>/`, a space whose member list names the group, with the group's owners as its owners.
 To see beforehand what 0.8 will do, run `zonewiki upgrade --dry-run` with 0.8's binary.
-A wiki without users that holds such folders is refused its first user (at the first-run page, by `zonewiki user add`, at a start), saying to start it once with Zonewiki 0.8 if it had users, or else to rename them.
+A wiki not named yet that holds such folders is refused its first user (at the first-run page, by `zonewiki user add`, at a start), saying to start it once with Zonewiki 0.8 if it had users, or else to rename them.
 [The move into spaces/](../spec/deployment.md#the-move-into-spaces) has the rules.
 
 ## The commands an admin uses

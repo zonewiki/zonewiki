@@ -22,7 +22,7 @@ What makes it a note is only that it hasn't been filed yet.
 
 ### Who sees your notes
 
-In a wiki with users, notes are private.
+Notes are private.
 The dialog says **New private note**, and only you see the note until you move it into the wiki.
 The **Notes** module and its pill carry a small lock to remind you.
 
@@ -73,7 +73,7 @@ Zonewiki doesn't change that page by itself: you decide where the link goes.
 Links that pointed to the note now point to the new page.
 The page's history shows the move as "Moved from Notes".
 
-With users, a note moved to a folder outside your private folder can be seen by more people:
+A note moved to a folder outside your private folder can be seen by more people:
 everyone in the main space for a shared folder, the space's members for a space's folder.
 
 ### Append to page

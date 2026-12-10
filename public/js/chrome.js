@@ -282,8 +282,8 @@ if (tasksLinks.length) {
 // ── The user menu, and the spaces' ───────────────────────────────────────────
 // A menu rendered hidden, opened as a popover under the button that was
 // pressed. ↑/↓ move, Esc closes and returns focus. The button at the top
-// right opens one in every wiki (.module-menu: Settings, Help;
-// with users who is signed in, Sign out); for who is in several spaces the switcher's Spaces pill opens
+// right opens one for whoever is signed in (.module-menu: Settings, Help,
+// who is signed in, Sign out); for who is in several spaces the switcher's Spaces pill opens
 // another (.spaces-menu: each space's home), where a click on the link
 // itself would go to the list of them (/spaces, which is what a phone's tab
 // and a browser without JavaScript get); for who has a private space

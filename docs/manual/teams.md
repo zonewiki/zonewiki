@@ -4,11 +4,11 @@ Zonewiki works for one person, and just as well for a team sharing one wiki.
 This page explains how several people use one wiki: signing in, private pages, spaces, groups and roles.
 The second half is for admins: adding people, invite links, sign-up and a public wiki.
 
-## One wiki, with or without users
+## Users
 
-A wiki without users shows only its setup screen, which asks for the first user's name and password.
+A wiki not named yet shows only its setup screen, which asks for the first user's name and password.
 
-A wiki with **users** gives each person their own user name and password.
+A wiki gives each person, each of its **users**, their own user name and password.
 Their changes are committed in their name, so a page's history says who wrote what.
 An AI assistant they connect acts as them, and sees only what they see ([AI assistants](assistants.md)).
 Each user also gets private pages, private notes and private tasks, which no one else sees.
@@ -485,7 +485,7 @@ Without a confirmed address a user gets no mail.
 ### Who changes guides
 
 Guides are the pages assistants follow: `wiki-guide`, and a folder's `AGENTS.md` or `CLAUDE.md` ([The wiki guide](wiki-guide.md)).
-With users, only an admin may change the wiki's guide, because whoever writes it steers everyone's assistant.
+Only an admin may change the wiki's guide, because whoever writes it steers everyone's assistant.
 A space's guide can be changed only by the space's owners, an admin who isn't one neither; a folder's guide outside `spaces/` is the main space's owners'.
 
 ### Commands for self-hosting admins
@@ -518,7 +518,7 @@ Use `./run.sh user …` in the repository, or `zonewiki user …` without the co
 
 ## A public wiki
 
-A wiki with users can also be shown to people who aren't signed in, called **visitors**.
+A wiki can also be shown to people who aren't signed in, called **visitors**.
 Whoever runs the server sets this where Zonewiki is started (in `.env`, or as an environment variable for the binary: [Where settings live](self-hosting.md#where-settings-live)), not an admin in the browser:
 
 | `ZONE_PUBLIC` | Visitors can |
