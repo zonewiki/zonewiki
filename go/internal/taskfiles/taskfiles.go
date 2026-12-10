@@ -1469,16 +1469,38 @@ func (s *Store) plan(user asker.Asker, active, closed []*Task, withClosed bool) 
 	}
 	var files []planned
 	for _, o := range s.Owners(user) {
-		files = append(files, s.planOpen(user, o, open[o], len(open[o]) > 0)...)
+		mine := s.planOpen(user, o, open[o], len(open[o]) > 0)
 		if withClosed {
 			more, err := s.planClosed(user, o, shut[o])
 			if err != nil {
 				return nil, err
 			}
-			files = append(files, more...)
+			mine = append(mine, more...)
 		}
+		if err := s.unlisted(o, mine); err != nil {
+			return nil, err
+		}
+		files = append(files, mine...)
 	}
 	return files, nil
+}
+
+// unlisted: ErrCorrupt (the folder logged) where owner's lists folder
+// can't be listed and files, owner's, change one in it: a list's file
+// that wasn't read is never written with only the tasks put into it.
+func (s *Store) unlisted(owner Owner, files []planned) error {
+	_, err := s.listedDirs(owner)
+	if err == nil {
+		return nil
+	}
+	in := filepath.Join(s.Dir(owner), ListsDirName) + string(filepath.Separator)
+	for _, f := range files {
+		if strings.HasPrefix(f.path, in) && !holds(f.path, f.tasks) {
+			oplog.Logf("task files: %v", err)
+			return ErrCorrupt
+		}
+	}
+	return nil
 }
 
 // planOpen: the files of owner's open tasks, one in each folder a task

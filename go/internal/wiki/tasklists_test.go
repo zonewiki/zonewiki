@@ -694,34 +694,52 @@ func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
 	}
 }
 
-// A lists folder that can't be listed: a write that reads all of its
-// owner's tasks (a list's deletion, here) is refused as an unreadable task
-// file is, with the retry, and so is a new task in one of its lists; a
-// task of another place's still goes on.
+// A lists folder that can't be listed, whether it can be entered or not:
+// a write that reads all of its owner's tasks (a list's deletion, here) is
+// refused as an unreadable task file is, with the retry, and so are a new
+// task in one of its lists and a task moved into one, which would rewrite
+// that list's file without the tasks it holds; a task of another place's
+// still goes on.
 func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root lists any folder")
 	}
-	wk := testWiki(t, nil)
-	withUsers(t, wk, "alice")
-	mustList(t, wk, "alice", "work", false)
-	newTestTask(t, wk, "alice", "Report", false, "list", "work")
-	lists := filepath.Join(wk.TaskFiles.Dir(""), taskfiles.ListsDirName)
-	if err := os.Chmod(lists, 0o000); err != nil {
-		t.Fatal(err)
+	for _, mode := range []os.FileMode{0o000, 0o111, 0o311} {
+		wk := testWiki(t, nil)
+		withUsers(t, wk, "alice")
+		mustList(t, wk, "alice", "work", false)
+		newTestTask(t, wk, "alice", "Report", false, "list", "work")
+		own := newTestTask(t, wk, "alice", "Own", true)
+		lists := filepath.Join(wk.TaskFiles.Dir(""), taskfiles.ListsDirName)
+		if err := os.Chmod(lists, mode); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(lists, 0o755) })
+		if err := wk.CheckListDelete(access.AsUser("alice"), "work", "", false); !errors.Is(err, taskfiles.ErrCorrupt) {
+			t.Errorf("%o: a list's deletion: %v", mode, err)
+		}
+		data := jsonobj.Obj{}
+		data.Set("title", "More")
+		data.Set("list", "work")
+		if _, err := wk.CreateTask(access.AsUser("alice"), data, commitwords.TaskCreated.Say()); !errors.Is(err, taskfiles.ErrCorrupt) {
+			t.Errorf("%o: a new task in the list: %v", mode, err)
+		}
+		err := moveTask(wk, "alice", own.ID, "work", "")
+		if question(err) != "" {
+			err = moveTask(wk, "alice", own.ID, "work", confirmOf(t, err, "work"))
+		}
+		if !errors.Is(err, taskfiles.ErrCorrupt) {
+			t.Errorf("%o: a task moved into the list: %v", mode, err)
+		}
+		newTestTask(t, wk, "alice", "Mine", true)
+		if err := os.Chmod(lists, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got := fileText(t, wk.TaskFiles.PathIn("", "work", "tasks.json")); !strings.Contains(got, "Report") || strings.Contains(got, "More") || strings.Contains(got, "Own") {
+			t.Errorf("%o: the list's file: %s", mode, got)
+		}
 	}
-	t.Cleanup(func() { _ = os.Chmod(lists, 0o755) })
-	if err := wk.CheckListDelete(access.AsUser("alice"), "work", "", false); !errors.Is(err, taskfiles.ErrCorrupt) {
-		t.Errorf("a list's deletion: %v", err)
-	}
-	data := jsonobj.Obj{}
-	data.Set("title", "More")
-	data.Set("list", "work")
-	if _, err := wk.CreateTask(access.AsUser("alice"), data, commitwords.TaskCreated.Say()); !errors.Is(err, taskfiles.ErrCorrupt) {
-		t.Errorf("a new task in the list: %v", err)
-	}
-	newTestTask(t, wk, "alice", "Mine", true)
 }
 
 // A wiki with users that never had a list or a registry: its shared tasks
