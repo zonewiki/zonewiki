@@ -876,7 +876,7 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, and
 - `watch/<user>.json` — the pages and folders each user watches, what they have seen of them (Watching pages in `docs/spec/navigation.md`), the kinds of mail they turned on (Notifications in `docs/spec/users.md`), the pages that mention them or they were told of (Mentions on pages and Telling someone about a page in `docs/spec/navigation.md`), the task lists they follow and the tasks of them they unfollowed (Following a list in `docs/spec/tasks.md`) and, for a day, what they marked read on Updates (so that it can be unread again)
 - `digest.json` — the last morning each user's mail was looked into, and up to when they were told what is new (The morning's mail in `docs/spec/tasks.md`)
 - `wake` — the next moment Zonewiki wants to be started for the morning's mail, one line in UTC; no file when nobody wants it (When to be started, above)
-- `task-files-mixed.json` — the commit HEAD named at the first start after the upgrade, and the ids of the tasks whose files its history holds in the main space's `_tasks/files/` (from when every task's files were kept there) with the commits that touched them: what was committed there up to that commit is closed to everyone; made from the history once, at the first start that needs it, and only when git answers whole (until then that folder's past is closed to everyone, and git is asked again; A task's files in `docs/spec/tasks.md`)
+- `task-files-mixed.json` — what Zonewiki 0.8 kept of the main space's `_tasks/files/` past; this release no longer reads it, and it may be deleted
 - `unsaved-files.json` — who pasted the first file for a task not made yet (a new task's dialog before its first Save), whose those files are until then (A task's files in `docs/spec/tasks.md`)
 - `drafts/<user>/` — an editor's text left in a conflict when its tab closed, for its user's next edit, 30 days at most (`docs/spec/editor.md`)
 - `tmp/` — a three-way merge's scratch files, removed after each merge
@@ -936,7 +936,6 @@ Those whose old or cut copy would change who sees what, or break a recovery, are
 | `spaces/` (the spaces' files, an import's too) | an old copy brings back a member taken off, a lowered role, an ended space |
 | `spaces.log`, as an import writes it | an empty main space's file is mended from it at a start |
 | `.zone-format` | an old number runs a step again, a new one without its files skips it |
-| `task-files-mixed.json` | made again, it closes the main space's tasks' files' past for good |
 | `unsaved-files.json` | lost, a new task's uploads stay stranded |
 | `.zone/secret_key` | one a crash left of its full length with zeros would sign the session cookies with a key anyone knows (a key that is short or has a zero byte is never taken: a start makes a new one and writes it over it) |
 | `.zone/config`, `grants`, `links`, `signed-out`, `removed-users`, `confirms` (`settingsfile.Write`) | an old copy brings back a removed user, a taken-back grant or link, a signed-out session |
@@ -956,7 +955,7 @@ What it reads of a move 0.8 made:
 
 - No undo takes the commit of the links back (`repointedAtUpgrade`): undone, its links would lead where no page is; one of the move's first commit, or of the files saved before it, is refused by where its files lay (`MsgUndoMovedAtUpgrade`); each reader reads them, as any commit, in Zonewiki's words where they don't see all their files.
 - What the history holds in `private/` and `groups/` is read as the space it went to (`HistoryPlaceOf`); what lies there on disk is no one's, and the start's warnings name it (`ClosedFolders`).
-- What the history holds in `_tasks/files/` from before the move (where every task's files lay, whatever its space) stays there, closed to everyone, the main space's own tasks' files' too: no door to the past names those versions (`MixedPast`, `ClosedTaskFilesPast`, A task's files in `docs/spec/tasks.md`); what is committed there after is the main space's, told by each version's commit, a deletion by when what it deleted was written.
+- What the history holds in `_tasks/files/` (where every task's files lay before the move, whatever its space) is the main space's past, every version of it (A task's files in `docs/spec/tasks.md`): a wiki that went through the move doesn't run this release.
 - A wiki an earlier start moved into `spaces/` without its tasks' files (they lay in `_tasks/files/` and answered no one) has them taken to their tasks' spaces at its next start, each named in the log (`MendTaskFiles`; a file of that name already there stays, the one taken goes beside it under a free name).
 - A copy a page's move to another space wrote and didn't put in place (`.moving-<file>` in an uploads' folder, left by a kill or a crash) is taken away at the next start, named in the log (`DropStagedCopies`; Private uploads in `docs/spec/users.md`).
 - Whatever the format, with users or without, the start's warnings name each page and folder with a `~` in its name where no page's name may hold one, which Zonewiki doesn't list, open or search (The users' folders are in `spaces/~/` in `docs/spec/users.md`; `StrayMarks`).

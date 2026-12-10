@@ -644,18 +644,13 @@ func (ac *Access) CanSeePath(user Asker, rel string) bool {
 // became, a connection's limits applied as for that place now, and by no
 // one else. Never asked by a door that shows or writes what lies on disk,
 // where private/ and groups/ are no one's (CanSeePath).
-// Of a task's file in the main space's folder it answers for every
-// version (ClosedTaskFilesPast): a door that reads one asks
-// CanSeeInHistoryAt.
 func (ac *Access) CanSeeInHistory(user Asker, rel string) bool {
 	return ac.seesPathIn(user, rel, ac.HistoryPlaceOf(rel), true, "", nil)
 }
 
 // CanSeeInHistoryAt: CanSeeInHistory of the version of rel the commit sha
-// left (a commit that changed it, as a log lists it; or a later one): a
-// task's file in the main space's folder as committed after the upgrade
-// is the main space's, what was committed there before no one's
-// (ClosedTaskFilesPast).
+// left (a commit that changed it, as a log lists it; or a later one): the
+// same answer for every version.
 func (ac *Access) CanSeeInHistoryAt(user Asker, rel, sha string) bool {
 	return ac.seesPathIn(user, rel, ac.HistoryPlaceOf(rel), true, sha, nil)
 }

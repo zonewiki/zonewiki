@@ -133,10 +133,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	if err := wk.nameAtStart(format, kind); err != nil {
 		Fatal(err)
 	}
-	wk.UntrackState() // what git still tracks in .zone/ (gitstore.go)
-	if wk.Settings().Users != nil {
-		_, _ = wk.MixedPast() // the past of the tasks' files kept apart, before anything is committed there
-	}
+	wk.UntrackState()     // what git still tracks in .zone/ (gitstore.go)
 	wk.MendTaskFiles()    // a task's files outside its space's folder go there (taskfilesmend.go)
 	wk.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
 	wk.ensureHomePage()

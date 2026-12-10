@@ -100,21 +100,6 @@ type Access struct {
 		by   map[string]pagefiles.UnsavedFile
 	}
 
-	// MixedTaskPast: what the history holds in the main space's
-	// _tasks/files/ from when every task's files were kept there, whatever
-	// its space (MixedPast): closed to everyone. Read from
-	// .zone/task-files-mixed.json, made from the history once git answers
-	// whole (until then nil, and tried again after MixedPastRetry); and
-	// what ClosedTaskFilesPast found of a version there, by its commit and
-	// path. Its own lock.
-	MixedTaskPast struct {
-		sync.Mutex
-		path     string // the file it was read from (a test's wiki is another)
-		Past     *TaskFilesPast
-		TriedAt  time.Time // when git last failed to answer
-		Versions map[string]bool
-	}
-
 	// SpaceLists: the made spaces' lists by name, and the look at the
 	// files they were read with (spaceListNames, spacelists.go): what a
 	// commit message names only to who sees a space's tasks (HideNames),

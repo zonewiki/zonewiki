@@ -196,21 +196,6 @@ func TestASyncedSaveStoppedBeforeGitStaysADraft(t *testing.T) {
 	}
 }
 
-// The past of the tasks' files that MixedPast keeps, for a wiki whose
-// history holds tasks' files in the main space's folder from before
-// Zonewiki 0.8's move into spaces/, is written durably: a crash of the
-// host leaves it whole or not there (made again then), never cut.
-func TestTheTaskFilesPastIsKeptDurably(t *testing.T) {
-	wk := taskPastWiki(t)
-	if _, err := taskPastMove(t, wk); err != nil {
-		t.Fatal(err)
-	}
-	synced := selectiveSyncs(t, nil)
-	if _, known := wk.MixedPast(); !known || !durablyWritten(synced(), wk.StatePath(access.MixedPastFile)) {
-		t.Errorf("the past of the tasks' files known %v, written durably %v", known, durablyWritten(synced(), wk.StatePath(access.MixedPastFile)))
-	}
-}
-
 // A watch file of 0 bytes (a write a crash of the host cut off) is none,
 // and the next change writes it; one with anything in it that doesn't
 // read stays as it is.

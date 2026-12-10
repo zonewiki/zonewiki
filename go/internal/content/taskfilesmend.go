@@ -130,19 +130,12 @@ func (cn *Content) taskFilesHome(id, here string) (string, bool) {
 // folder of the task id's files: a deleted task's of another space, a
 // dialog's not saved, which a task restored or imported under that id into
 // owner's space must not take up (it is skipped, as a task whose id is
-// there). So does owner's own folder where it is the main space's and
-// holds files of an id whose files lay there before the upgrade (MixedPast:
-// a task deleted for good then, a private or a group's task's, is no one's),
-// unless the task comes back as Zonewiki had it (known: the undo of its
-// delete).
-func (cn *Content) TaskFolderElsewhere(id string, owner access.Owner, known bool) bool {
+// there). Owner's own folder never does.
+func (cn *Content) TaskFolderElsewhere(id string, owner access.Owner) bool {
 	mine := place.TaskFilesFolder(owner, id)
 	for _, folder := range cn.TaskFilesFolders() {
 		here := folder + "/" + id
 		if here == mine {
-			if !known && cn.ClosedTaskFilesPast(here+"/", "") && pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(here))) {
-				return true
-			}
 			continue
 		}
 		if _, err := os.Lstat(filepath.Join(cn.Cfg.Data, filepath.FromSlash(here))); !errors.Is(err, fs.ErrNotExist) {

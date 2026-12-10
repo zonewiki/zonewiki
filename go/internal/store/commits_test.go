@@ -49,7 +49,7 @@ func TestHeadWithoutACommit(t *testing.T) {
 	}
 }
 
-// IsAncestor, Parents, HasFile and LastWrite answer of a short history,
+// IsAncestor, Parents and HasFile answer of a short history,
 // a commit's id whole, its start or its first parent ("^"); a rev that
 // is none of these (an option, a range) isn't handed to git: ok false.
 func TestCommitsAnswer(t *testing.T) {
@@ -87,24 +87,6 @@ func TestCommitsAnswer(t *testing.T) {
 			t.Errorf("HasFile(%.9s, %s) = %v %v", c.at, c.rel, has, ok)
 		}
 	}
-	for _, c := range []struct{ at, rel, sha string }{{third, "d/a.md", third}, {second, "d/a.md", first}, {third + "^", "b.md", second}, {first, "b.md", ""}} {
-		if sha, ok := st.LastWrite(c.at, c.rel); sha != c.sha || !ok {
-			t.Errorf("LastWrite(%.9s, %s) = %.9s %v", c.at, c.rel, sha, ok)
-		}
-	}
-	if _, ok := st.LastWrite("--all", "b.md"); ok {
-		t.Error("LastWrite answered of an option")
-	}
-	var got []string
-	if err := st.HistoryFiles(third, func(sha string, files []string) { got = append(got, sha[:7]+" "+strings.Join(files, ",")) }); err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{third[:7] + " d/a.md", second[:7] + " b.md", first[:7] + " d/a.md"}; len(got) != 4 || !slices.Equal(got[:3], want) {
-		t.Errorf("HistoryFiles: %q", got)
-	}
-	if st.HistoryFiles("--all", func(string, []string) {}) == nil {
-		t.Error("HistoryFiles read an option")
-	}
 }
 
 // A commit id of SHA-256's length passes commitRev, as one of SHA-1's.
@@ -118,7 +100,7 @@ func TestCommitRevTakesBothLengths(t *testing.T) {
 	}
 }
 
-// IsAncestor, HasFile, LastWrite and Parents answer ok false where git
+// IsAncestor, HasFile and Parents answer ok false where git
 // fails (here every git), never "no".
 func TestCommitsRefuseWhereGitFails(t *testing.T) {
 	st, g := deletedHistoryRepo(t)
@@ -130,9 +112,6 @@ func TestCommitsRefuseWhereGitFails(t *testing.T) {
 	}
 	if _, ok := st.HasFile(head, "a.md"); ok {
 		t.Error("HasFile answered")
-	}
-	if _, ok := st.LastWrite(head, "a.md"); ok {
-		t.Error("LastWrite answered")
 	}
 	if _, ok := st.Parents(head); ok {
 		t.Error("Parents answered")

@@ -1,8 +1,7 @@
 // What the history says about its commits: where HEAD is, which commit
-// comes after which, what a commit has of a file and when it was last
-// written, which files each commit changed, and whether a commit touched
-// a folder or names an author. Facts only: who reads what of them is
-// access's (listChangeHidden, ClosedTaskFilesPast) and a name's owner's
+// comes after which, what a commit has of a file, and whether a commit
+// touched a folder or names an author. Facts only: who reads what of them
+// is access's (listChangeHidden) and a name's owner's
 // (FolderHasHistory, a sign-up's name). Each answers ok false (or an
 // error) where git couldn't say, never "none".
 
@@ -10,10 +9,8 @@ package store
 
 import (
 	"context"
-	"fmt"
 	"regexp"
 	"strings"
-	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 )
@@ -91,34 +88,6 @@ func (st *Store) HasFile(at, rel string) (has, ok bool) {
 		return false, false
 	}
 	return r.Stdout != "", true
-}
-
-// LastWrite: the newest commit up to at that changed the file rel (""
-// for none: rel has no version there); ok false where git couldn't say.
-func (st *Store) LastWrite(at, rel string) (sha string, ok bool) {
-	if !commitRev(at) {
-		return "", false
-	}
-	r := st.RunGit("rev-list", "-1", at, "--", rel)
-	return strings.TrimSpace(r.Stdout), r.Code == 0
-}
-
-// HistoryFiles: every commit of upTo's history, newest first, with the
-// files it changed (a rename as a deletion and an addition), handed to
-// see; an error where git couldn't give it whole (its time limit: ten
-// minutes).
-func (st *Store) HistoryFiles(upTo string, see func(sha string, files []string)) error {
-	if !commitRev(upTo) {
-		return fmt.Errorf("%q is no commit", upTo)
-	}
-	log := st.RunGitFor(10*time.Minute, "log", "-z", "--format=\x1e%H", "--name-only", "--no-renames", upTo)
-	if log.Code != 0 {
-		return fmt.Errorf("git log: %s", strings.TrimSpace(log.Stderr))
-	}
-	for _, record := range history.LogRecords(log.Stdout) {
-		see(record.Head, record.Fields)
-	}
-	return nil
 }
 
 // HasCommit: whether the history has a commit by the user named (its

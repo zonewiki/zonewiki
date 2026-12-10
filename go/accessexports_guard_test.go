@@ -30,14 +30,14 @@ import (
 // instead of emptying it.
 var accessExports = []string{
 	"Access.AddressedPlace", "Access.AppendSpaceLog", "Access.CapRefused", "Access.CarriedWith",
-	"Access.ChangeSpaceFile", "Access.ClosedTaskFilesPast", "Access.DropUnsaved", "Access.EditHeldSpaceFile",
+	"Access.ChangeSpaceFile", "Access.DropUnsaved", "Access.EditHeldSpaceFile",
 	"Access.EndGoneUsersGrants", "Access.EveryPrivateSpace", "Access.EveryReaderAsk", "Access.FolderHasHistory",
 	"Access.FolderHolds", "Access.FolderLabel", "Access.FolderLies", "Access.FolderMoveRefused",
 	"Access.ForgetGuideReadings", "Access.GuidePullRefused", "Access.GuidePullsRefused", "Access.GuideRefused",
 	"Access.HasPrivate", "Access.HideCommitNames", "Access.InFormerFolders", "Access.IsGroupHome",
 	"Access.IsPrivateHome", "Access.KeptFolder", "Access.KeptNowhere", "Access.ListPeople", "Access.ListsOwnerAt",
 	"Access.LockSpaceFile", "Access.Losers", "Access.MainSpaceFileThere",
-	"Access.MayRestore", "Access.MayWriteTaskFiles", "Access.Members", "Access.MixedPast", "Access.MovePullsRefused",
+	"Access.MayRestore", "Access.MayWriteTaskFiles", "Access.Members", "Access.MovePullsRefused",
 	"Access.OfferedTitle", "Access.OwnerHolds", "Access.OwnersWritten", "Access.PastSeer", "Access.PinOwners",
 	"Access.PlacePeople", "Access.ReachesLess", "Access.ReadersAmong", "Access.RegroupGrants",
 	"Access.RemovePlaceFolder", "Access.RemovePrivateSpaceFile", "Access.RoleChanges",
@@ -54,26 +54,26 @@ var accessExports = []string{
 	"Access.CanSeeInHistory", "Access.CanSeeInHistoryAt", "Access.ClaimUnsaved", "Access.EndedPlaces",
 	"Access.HistoryPlaceOf", "Access.MainSpace", "Access.HideNames", "Access.OnePast", "Access.OwnPrivate", "Access.PlaceWho", "Access.PrivateHomeSlug",
 	"Access.ChangeGrants", "Access.Closed", "Access.EditSpaceFile", "Access.GrantsPath", "Access.GuidePage",
-	"Access.GuidePulls", "Access.KeepsUnsaved", "Access.LoadUnsaved", "Access.Member", "Access.MixedTaskPast",
+	"Access.GuidePulls", "Access.KeepsUnsaved", "Access.LoadUnsaved", "Access.Member",
 	"Access.NamesListUnseen", "Access.PlaceMark", "Access.ReadGuidePulls", "Access.SpaceLists", "Access.UnsavedFiles",
 	"Access.WriteUnsaved", "OwnerHeld.Any", "OwnerHeld.Lists", "OwnerHeld.Loose",
 	"OwnerHeld.OneLoose", "OwnerHeld.Open", "OwnerHeld.Tasks", "PastSeer.Ac", "PastSeer.At", "PastSeer.Seer",
 	"AccountGone", "Deref", "EntryWords", "ErrReadOnly", "GroupSpaceEntries", "HoldsFolders", "HomeText",
 	"ListWords", "MemberChoicesOf", "MemberWords", "Missing", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",
 	"PastSeer", "PlaceIcon", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText", "SpacePlace", "SpacesFolderKey",
-	"SpaceTopByName", "StrictRegistry", "TaskFilesPast", "UnreadableTasks", "UploadedBy", "UsersNamed",
+	"SpaceTopByName", "StrictRegistry", "UnreadableTasks", "UploadedBy", "UsersNamed",
 	// The rest that no door uses (4.4): the type and its embedded store,
 	// Place's former methods the doors didn't call (Finds, Own,
 	// RestoredBy), the wiki's helpers and the messages of its refusals, which
 	// the doors get from its operations.
 	"Access", "Access.Store", "Access.Finds", "Access.Own", "Access.RestoredBy", "FoldersWithin", "GroupHomeText", "ImportDepth",
-	"MixedPastFile", "MixedPastRetry", "MsgGroupNameKept", "MsgGroupNotUser", "MsgGuide", "MsgListChangedHidden",
+	"MsgGroupNameKept", "MsgGroupNotUser", "MsgGuide", "MsgListChangedHidden",
 	"MsgListGroupNotMember", "MsgListNoPrivateSpace", "MsgNoPage", "MsgNoPrivate", "MsgPlaceWhoNobody",
 	"MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceGuide", "MsgSpaceName", "MsgSpaceReadsOnly",
 	"MsgSpaceTitleBad", "MsgVisitor", "NamesList", "PlaceName", "PullsNearestFirst", "ReplaceName", "SaysListCameTo",
 	"WritersOf", "UnreadableTasks.Error",
-	// The fields of WritersOf and of what TaskFilesPast keeps on disk.
-	"WritersOf.Names", "WritersOf.Readers", "taskFilesPastKept.Commits", "taskFilesPastKept.IDs", "taskFilesPastKept.UpTo",
+	// The fields of WritersOf.
+	"WritersOf.Names", "WritersOf.Readers",
 }
 
 // accessForDoors: the exported names of package access that web, mcp, main

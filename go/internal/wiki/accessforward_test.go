@@ -15,11 +15,6 @@ const (
 	msgSpaceReadsOnly    = access.MsgSpaceReadsOnly
 )
 
-const (
-	mixedPastFile  = access.MixedPastFile
-	mixedPastRetry = access.MixedPastRetry
-)
-
 func namesList(msg, name string) bool { return access.NamesList(msg, name) }
 func saysListCameTo(msg, name string, owner Owner) bool {
 	return access.SaysListCameTo(msg, name, owner)
