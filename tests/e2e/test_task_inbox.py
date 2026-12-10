@@ -287,30 +287,6 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     expect(dialog.locator(".task-add-field[data-more=home]")).to_be_hidden()
 
 
-def test_leave_out_of_my_tasks_without_users_is_any_lists(page, wiki):
-    """Without users every list is yours: any can be left out of My tasks."""
-    make_list(page, "catalogue")
-    today = date.today().isoformat()
-    page.request.post("/api/tasks", data={"title": "Part 17", "list": "catalogue", "due_date": today})
-    page.request.post("/api/tasks", data={"title": "Call Sam", "due_date": today})
-    page.goto("/tasks?list=catalogue")
-    link = page.locator(".breadcrumb .module-link[data-module=tasks]")
-    expect(link.locator(".module-due")).to_have_text("2")
-    dialog = open_list_settings(page)
-    dialog.locator(".task-add-field[data-more=home]").click()
-    with page.expect_navigation():
-        dialog.get_by_role("button", name="Save").click()
-    assert '"home": "off"' in (wiki.root / "_tasks/lists.json").read_text()
-    expect(page.locator(".tasks-list-facts")).to_have_text("Left out of My tasks.")
-    expect(link.locator(".module-due")).to_have_text("1")
-    page.goto("/tasks?mine=1&view=open&group=none")
-    expect(page.locator(".tasks-mine-line")).to_have_text("Every open task, but the lists left out of it (catalogue).")
-    expect(page.locator(".task-item .task-title")).to_have_text(["Call Sam"])
-    # All tasks has every task, as ever.
-    page.goto("/tasks?view=open&group=none")
-    expect(page.locator(".task-item")).to_have_count(2)
-
-
 def delete_dialog(page):
     page.locator(".page-header .page-menu-btn").click()
     page.locator("#list-delete-btn").click()

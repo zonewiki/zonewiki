@@ -185,7 +185,7 @@ def test_a_page_asks_no_other_host_for_anything(page, wiki):
     page.js_errors.clear()
 
 
-def test_a_wiki_without_a_login_asks_for_one_first(page, wiki, monkeypatch):
+def test_a_wiki_without_a_login_asks_for_one_first(no_users, page, wiki, monkeypatch):
     # No users, and no login on purpose: the first-run page, whichever page
     # was asked for.
     from tests import settings
@@ -205,7 +205,7 @@ def test_a_wiki_without_a_login_asks_for_one_first(page, wiki, monkeypatch):
     expect(page.locator("#logout-form, .logout-btn, form[action='/logout']").first).to_be_attached()
 
 
-def test_a_wiki_on_localhost_asks_for_its_first_user_too(page, wiki, monkeypatch):
+def test_a_wiki_on_localhost_asks_for_its_first_user_too(no_users, page, wiki, monkeypatch):
     # On localhost alone too a wiki without users shows nothing before its
     # first user is set: the first run's form, with nothing to go back to.
     from tests import settings

@@ -10,6 +10,7 @@ from datetime import date
 from playwright.sync_api import expect
 
 from conftest import PHONE, SCREENSHOT_DIR, TABLET, box_of, list_page, make_list
+from tests.conftest import own_tasks_file
 
 BIG = {"width": 1600, "height": 900}
 
@@ -28,8 +29,8 @@ def test_the_lists_are_the_left_column_on_a_big_screen(new_page, wiki):
     rail = page.locator(".lists-rail")
     expect(rail).to_be_visible()
     expect(page.locator(".tasks-places")).to_be_hidden()
-    # The views (My tasks, the Inbox, All tasks), Pinned, every other list A–Z.
-    expect(rail_names(page)).to_have_text(["My tasks", "Inbox", "All tasks", "shop", "garden", "work"])
+    # The views (My tasks, Updates, the Inbox, All tasks), Pinned, every other list A–Z.
+    expect(rail_names(page)).to_have_text(["My tasks", "Updates", "Inbox", "All tasks", "shop", "garden", "work"])
     expect(rail.locator(".lists-rail-head")).to_have_text(["Pinned", "Lists"])
     shop = rail.locator('[data-place="list:shop"]')
     expect(shop).to_have_attribute("aria-current", "page")
@@ -45,11 +46,11 @@ def test_the_lists_are_the_left_column_on_a_big_screen(new_page, wiki):
     icon = lambda sel: rail.locator(sel).evaluate(
         "el => { const s = getComputedStyle(el, '::before');"
         " return [s.maskImage || s.webkitMaskImage, parseFloat(s.width), parseFloat(s.height)]; }")
-    icons = {sel: icon(sel) for sel in ('[data-place="mine"]', '[data-place="inbox"]', ".lists-rail-all",
+    icons = {sel: icon(sel) for sel in ('[data-place="mine"]', '[data-place="updates"]', '[data-place="inbox"]', ".lists-rail-all",
                                         '[data-place="list:shop"]', '[data-place="list:work"]')}
     assert all(mask.startswith('url("data:image/svg+xml') and w == h and 10 <= w <= 16 for mask, w, h in icons.values()), icons
     masks = [mask for mask, _, _ in icons.values()]
-    assert len(set(masks[:4])) == 4 and masks[3] == masks[4], masks
+    assert len(set(masks[:5])) == 5 and masks[4] == masks[5], masks
     for item, name in zip(rail.locator(".lists-rail-item").all(), names):
         left = box_of(item)["x"] + item.evaluate("el => parseFloat(getComputedStyle(el).paddingLeft)")
         assert name["x"] - left >= 13, (name, left)
@@ -128,20 +129,20 @@ def test_the_column_comes_at_1024px_before_the_pages_side_columns(new_page, wiki
 
 def test_the_rows_views_have_their_icons_and_a_rule_after_them(new_page, wiki):
     # On a phone the row says which pills are views and which are lists:
-    # My tasks and the Inbox start with the column's icons, a hairline
+    # My tasks, Updates and the Inbox start with the column's icons, a hairline
     # follows them, and a pinned list is its name alone (no pin glyph).
     page = new_page(viewport=PHONE)
     make_list(page, "shop", pin=True)
     page.goto("/tasks?mine=1")
     row = page.locator(".tasks-places")
-    expect(row.locator(".tasks-place .tasks-place-label")).to_have_text(["My tasks", "Inbox", "shop", "More"])
+    expect(row.locator(".tasks-place .tasks-place-label")).to_have_text(["My tasks", "Updates", "Inbox", "shop", "More"])
     icon = lambda sel: row.locator(sel).evaluate(
         "el => { const s = getComputedStyle(el, '::before');"
         " return [s.content, s.maskImage || s.webkitMaskImage, parseFloat(s.width), parseFloat(s.height)]; }")
-    mine, inbox, shop = (icon(f'[data-place="{key}"]') for key in ("mine", "inbox", "list:shop"))
-    for content, mask, w, h in (mine, inbox):
-        assert content == '""' and mask.startswith('url("data:image/svg+xml') and w == h and 10 <= w <= 16, (mine, inbox)
-    assert mine[1] != inbox[1], (mine, inbox)
+    mine, updates, inbox, shop = (icon(f'[data-place="{key}"]') for key in ("mine", "updates", "inbox", "list:shop"))
+    for content, mask, w, h in (mine, updates, inbox):
+        assert content == '""' and mask.startswith('url("data:image/svg+xml') and w == h and 10 <= w <= 16, (mine, updates, inbox)
+    assert len({mine[1], updates[1], inbox[1]}) == 3, (mine, updates, inbox)
     assert shop[0] in ("none", "normal"), shop                    # a list: no icon
     expect(row.locator('[data-place="list:shop"] svg')).to_have_count(0)
     # The icon sits before the name, in the pill.
@@ -239,8 +240,8 @@ def test_dragging_a_pin_in_the_column_reorders_the_pins(new_page, wiki):
     with page.expect_response("**/tasks/pin-order") as saved:
         line("c").drag_to(line("a"), target_position={"x": 20, "y": 2})     # onto a's top half: above it
     assert saved.value.ok
-    expect(rail_names(page)).to_have_text(["My tasks", "Inbox", "All tasks", "c", "a", "b"])
-    assert '"pinned": ["c", "a", "b"]' in (wiki.root / "_tasks/lists.json").read_text()
+    expect(rail_names(page)).to_have_text(["My tasks", "Updates", "Inbox", "All tasks", "c", "a", "b"])
+    assert '"pinned": ["c", "a", "b"]' in own_tasks_file(wiki.root, "lists.json").read_text()   # the pins are tester's
 
 
 def test_the_column_finds_a_list_and_marks_new_ones(new_page, wiki):

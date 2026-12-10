@@ -287,23 +287,6 @@ def test_a_former_assignee_is_struck_through_and_counts_as_no_one(alice, monkeyp
     assert [e["event"] for e in task(alice, "Bob's old one")["history"]] == ["created"]
 
 
-def test_without_users_there_is_no_assignee(page, wiki):
-    page.request.post("/api/tasks", data={"title": "Call Sam"})
-    page.request.post("/api/tasks", data={"title": "Mail @bob"})
-    page.goto("/tasks?view=open&group=none")
-    expect(card(page, "Call Sam")).to_be_visible()
-    search = page.locator("#task-filter-search")
-    search.fill("@bob")                       # text to find, as any word
-    expect(page.locator(".task-item")).to_have_count(1)
-    search.fill("")
-    modal = open_edit(page, "Call Sam")
-    expect(modal.locator("#task-edit-assignee")).to_have_count(0)
-    modal.get_by_role("button", name="Cancel").click()
-    page.locator("#task-add-btn").click()
-    modal.locator("#task-edit-title").fill("Shop @me")
-    expect(modal.locator("#task-edit-quick")).to_be_hidden()
-
-
 def test_one_page_shows_each_user_their_own_tasks(alice, wiki):
     """[[tasks: assignee=me]]: a locked @me chip; a new task there is yours:
     in your Inbox, where it needs no name and no shared list."""
@@ -758,10 +741,11 @@ def test_a_drop_from_a_list_renamed_since_the_page_was_drawn_is_undone_into_it(a
 
 
 def test_one_person_has_list_and_plan(page, wiki):
-    """Without users, and with no list, the control is what the Plan switch
-    was: List and Plan."""
+    """In your own Inbox every task is yours and it is one list: the control
+    is what the Plan switch was, Flat and Plan (no By person, no By list)."""
     page.request.post("/api/tasks", data={"title": "One"})
-    page.goto("/tasks?view=open&group=none")
+    page.goto("/tasks?list=inbox&view=open&group=none")
+    expect(card(page, "One")).to_be_visible()
     assert cut(page) == ["Flat", "Plan"]
     expect(page.locator(".tasks-cut [data-group=none]")).to_have_attribute("aria-pressed", "true")
     page.locator(".tasks-cut [data-group=day]").click()

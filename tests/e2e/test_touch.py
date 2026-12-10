@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import LONG_PRESS_MS, TOUCH_PHONE, box_of, make_list, open_tab, pick_date, quick_touch, rank, still, wait_until
+from tests import settings
 
 
 def day(offset: int) -> str:
@@ -135,14 +136,14 @@ def test_menu_is_a_bottom_sheet_with_context_items(phone):
     menu = open_menu(phone, "Weekly review")
     items = menu.get_by_role("menuitem")
     expect(items).to_have_text(["Edit…", "Today", "Tomorrow", "Pick…", "Due date…", "Skip this occurrence",
-                                "Importance…", "Move to list…", "Won't do", "Copy link"])
+                                "Importance…", "Move to list…", "Assign…", "Won't do", "Copy link"])
     box = box_of(menu)
     assert box["x"] == 0 and abs(box["y"] + box["height"] - 844) < 1, box
     assert box["width"] == 390
-    # Its groups: Edit…, its time, where it is, what ends it, its link.
+    # Its groups: Edit…, its time, where it is and who has it, what ends it, its link.
     expect(menu.locator(".task-menu-sep")).to_have_count(4)
     assert menu.evaluate("m => [...m.children].slice(1).map(c => c.matches('hr') ? '-' : c.matches('.task-menu-row') ? 'row' : c.textContent)") == [
-        "Edit…", "-", "row", "Due date…", "Skip this occurrence", "-", "Importance…", "Move to list…", "-", "Won't do",
+        "Edit…", "-", "row", "Due date…", "Skip this occurrence", "-", "Importance…", "Move to list…", "Assign…", "-", "Won't do",
         "-", "Copy link"]
     # The start dates are one line, each a finger's size, inside the sheet.
     row = menu.locator(".task-menu-row")
@@ -280,7 +281,7 @@ def test_select_mode_bar_fits_every_action(selecting, wiki):
     bar = pg.locator("#task-selbar")
     pg.locator("#task-selbar [data-sel='all']").tap()
     buttons = bar.locator(".tasks-selbar-actions .btn")
-    expect(buttons).to_have_text(["Tag…", "List…", "Today", "Unplan", "Done", "Won't do"])
+    expect(buttons).to_have_text(["Tag…", "List…", "Assign…", "Today", "Unplan", "Done", "Won't do"])
     assert pg.evaluate("document.documentElement.scrollWidth") <= 390
     box = box_of(bar)
     assert box["x"] == 0 and box["width"] == 390 and abs(box["y"] + box["height"] - 844) < 1, box
@@ -475,7 +476,10 @@ def test_a_tag_typed_on_a_phone_keyboard_becomes_a_chip(phone):
     tags.tap()
     phone.keyboard.insert_text("garden")
     modal.locator("#task-edit-title").focus()      # what Next does
-    expect(modal.locator(".tag-chip-label")).to_have_text(["#garden"])
+    expect(modal.locator(".task-field:has(#task-edit-tags) .tag-chip-label")).to_have_text(["#garden"])
+    # A task of tester's Inbox is private, and so tester's: the assignee
+    # field names them (test_task_assignee.py), apart from the tags.
+    expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text([f"@{settings.TEST_USER}"])
     expect(tags).to_have_value("")
     modal.get_by_role("button", name="Save").tap()
     wait_until(phone, lambda: tasks_by_title(phone)["Weekly review"].get("tags") == ["garden"])
@@ -600,7 +604,10 @@ def test_edit_modal_is_compact_on_phone(phone):
         modal.evaluate("d => [d.scrollHeight, d.clientHeight]")
     def top(sel):
         return box_of(modal.locator(sel))["y"]
-    assert abs(top("[data-date-trigger='task-edit-due']") - top("[data-date-trigger='task-edit-start']")) <= 1.5
+    # The List (signed in, the Inbox's 🔒 at least) and Due share a line,
+    # Start and Importance the next.
+    assert abs(top(".task-prop-list") - top(".task-prop:has([data-date-trigger='task-edit-due'])")) <= 1.5
+    assert abs(top(".task-prop:has([data-date-trigger='task-edit-start'])") - top(".task-prop:has(#task-edit-importance)")) <= 1.5
     assert abs(top(".task-prop:has(#task-edit-rec-type)") - top(".task-prop:has(#task-edit-rec-interval)")) <= 1.5
     # The action bar sits at the bottom edge, within thumb reach.
     save = box_of(modal.get_by_role("button", name="Save"))

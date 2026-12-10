@@ -250,33 +250,10 @@ def test_the_trail_is_its_users_alone(alice, wiki):
     expect(alice.locator("#modal-page-list .page-list-visited a")).to_have_text(["Plans"])
 
 
-def test_without_users_the_menu_is_at_the_top_right(page, wiki):
-    """A wiki without users has no user menu, but the menu: three lines after
-    Search open Connect an assistant and Help."""
-    page.goto("/page/index")
-    expect(page.locator(".breadcrumb .module-link[data-module=notes]")).to_be_visible()
-    btn = page.locator(".top-actions .top-menu")
-    expect(btn).to_be_visible()
-    expect(page.locator(".signout-form")).to_have_count(0)   # no Sign out without a login
-    search, b = box_of(page.locator(".top-search")), box_of(btn)
-    assert b["x"] >= search["x"] + search["width"] and abs(b["width"] - b["height"]) < 1
-    menu = page.locator(".module-menu")
-    expect(menu).to_be_hidden()
-    btn.click()
-    expect(menu).to_be_visible()
-    expect(btn).to_have_attribute("aria-expanded", "true")
-    expect(menu.locator('[role="menuitem"]')).to_have_text(["Changes", "Connect an assistant", "Help"])
-    expect(menu.locator("hr.task-menu-sep")).to_have_count(2)   # no Sign out: no line before it
-    page.keyboard.press("Escape")
-    expect(menu).to_be_hidden()
-    btn.click()
-    menu.get_by_role("menuitem", name="Connect an assistant").click()
-    page.wait_for_url("**/assistant")
-
-
 def test_the_menu_and_g_c_open_changes(page, wiki):
+    # Signed in (tester): Changes is in the account menu.
     page.goto("/page/index")
-    page.locator(".top-actions .top-menu").click()
+    page.locator(".top-actions .top-user").click()
     page.locator(".module-menu").get_by_role("menuitem", name="Changes").click()
     page.wait_for_url("**/changes")
     page.goto("/page/index")
@@ -583,20 +560,6 @@ def test_a_typed_link_from_a_shared_page_to_a_private_one_is_marked(alice, wiki)
     alice.keyboard.type("[[spaces/~/alice/diary]]")
     link = alice.locator("#editor-preview a.wikilink-private")
     expect(link).to_have_attribute("title", "Links to a private page: others see plain text")
-
-
-def test_without_users_private_is_an_ordinary_folder_for_completion(page, wiki):
-    wiki.write(layout.space("diary"), "# Diary\n\n")
-    wiki.write("notes", "# Notes\n\n")
-    items = page.locator(".wikilink-ac-item")
-    page.goto("/edit/notes")
-    page.keyboard.press("Control+End")
-    page.keyboard.type("[[dia")
-    expect(items).to_have_text([layout.space("diary")])
-    page.goto("/edit/spaces/diary")
-    page.keyboard.press("Control+End")
-    page.keyboard.type("[[note")
-    expect(items).to_have_text(["notes"])   # no "New private page" offer
 
 
 # ── The pills' labels ───────────────────────────────────────────────────────────

@@ -21,7 +21,7 @@ def counted(wiki, monkeypatch):
         "logins": 2 + n % 3, "users": 1 + n % 3, "page_views": 140 - 3 * n, "searches": 12 + n, "page_edits": 9 + n % 5,
         "task_edits": 21 - n % 7, "assistant_edits": n % 4, "mcp_calls": 30 + 2 * n} for n in range(1, 40)}
     folder = wiki.root / ".zone" / "usage"
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)   # a signed-in page has counted its login
     (folder / "counts.json").write_text(json.dumps({"days": days}))
     (folder / "users.json").write_text(json.dumps({"bob": (today - timedelta(days=3)).isoformat()}))
     return wiki

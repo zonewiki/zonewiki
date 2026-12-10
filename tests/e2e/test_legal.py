@@ -1,5 +1,5 @@
 """The imprint and privacy links in a browser (docs/spec/users.md): under
-the login form, on a phone too, and under a page of a wiki without a login."""
+the login form, on a phone too, and under a page for a public wiki's visitor."""
 
 from playwright.sync_api import expect
 
@@ -29,12 +29,22 @@ def test_under_the_login_form_on_a_phone(new_page, wiki, monkeypatch):
     expect(pg.locator(".wiki-legal")).to_have_count(0)
 
 
-def test_under_a_page_of_a_wiki_without_a_login(page, wiki, monkeypatch):
+def test_under_a_page_for_a_public_wikis_visitor(page, wiki, monkeypatch):
+    # A public wiki's visitor, who isn't signed in, has them under the page;
+    # whoever is signed in has neither, in the editor too.
     monkeypatch.setattr(settings, "CONFIG_FILE", BOTH)
+    monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
     wiki.write("garden", "# Garden\n\nBeds.\n")
+    assert page.request.post("/logout").ok
     page.goto("/page/garden")
+    expect(page.locator("a:visible", has_text="Sign in")).to_have_count(1)   # a visitor
     text, legal = box_of(page.locator("article").first), box_of(page.locator(".wiki-legal"))
     assert legal["y"] >= text["y"] + text["height"]
+    expect(page.get_by_role("link", name="Imprint")).to_have_attribute("href", "https://example.org/imprint.html")
+    page.request.post("/login", form={"username": settings.TEST_USER, "password": settings.USERS[settings.TEST_USER][0]})
+    page.goto("/page/garden")
+    expect(page.locator("article.page-content")).to_contain_text("Beds.")
+    expect(page.locator(".wiki-legal")).to_have_count(0)
     page.goto("/edit/garden")
     expect(page.locator(".editor-wrap")).to_be_visible()
     expect(page.locator(".wiki-legal")).to_have_count(0)
