@@ -865,7 +865,9 @@ func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 func TestSharingNamesNoListlessTaskOnceTheUsersAreGone(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
-	loose := newTestTask(t, wk, "", "Loose one", false) // no users: in no list
+	withUsers(t, wk, "alice")
+	loose := newTestTask(t, wk, "alice", "Loose one", false, "list", "") // alice's Inbox: in no list
+	wk.Settings().Users = nil
 	entries := []history.LogEntry{{Tasks: []string{loose.ID}}}
 	for _, a := range []access.Asker{{}, access.AsUser("alice")} {
 		if ct := wk.TasksOfChanges(a, entries, true); len(ct.Seen) != 0 {
