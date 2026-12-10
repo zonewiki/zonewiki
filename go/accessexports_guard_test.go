@@ -49,7 +49,8 @@ var accessExports = []string{
 	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
 	"Access.WritesIn", "Access.WriteSpaceFile",
 	// Operations listed for the doors once, which no door calls now:
-	// content, the wiki and their tests ask them.
+	// content, the wiki and their tests ask them (HideNames and PlaceWho
+	// only tests).
 	"Access.CanSeeInHistory", "Access.CanSeeInHistoryAt", "Access.ClaimUnsaved", "Access.EndedPlaces",
 	"Access.HistoryPlaceOf", "Access.MainSpace", "Access.HideNames", "Access.OnePast", "Access.OwnPrivate", "Access.PlaceWho", "Access.PrivateHomeSlug",
 	"Access.ChangeGrants", "Access.Closed", "Access.EditSpaceFile", "Access.GrantsPath", "Access.GuidePage",
