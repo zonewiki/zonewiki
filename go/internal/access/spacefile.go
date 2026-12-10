@@ -451,8 +451,8 @@ func EntryWords(entries []people.SpaceEntry) []string {
 }
 
 // MainSpaceFileThere: the main space has a file (one that can't be read
-// too, and an empty one), which the upgrade leaves as it is but an empty
-// one of its own (WriteMainSpaceUntaken).
+// too, and an empty one), which the naming leaves as it is but an empty
+// one its own cut-off write left (WriteMainSpaceUntaken).
 func (ac *Access) MainSpaceFileThere() bool {
 	_, err := os.Lstat(ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	return !errors.Is(err, os.ErrNotExist)
