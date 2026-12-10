@@ -6,8 +6,7 @@ The second half is for admins: adding people, invite links, sign-up and a public
 
 ## One wiki, with or without users
 
-A wiki without users has one password for everyone, or no login at all.
-Everything in it is shared, and every change is committed as Zonewiki's own, with no person's name.
+A wiki without users shows only its setup screen, which asks for the first user's name and password.
 
 A wiki with **users** gives each person their own user name and password.
 Their changes are committed in their name, so a page's history says who wrote what.

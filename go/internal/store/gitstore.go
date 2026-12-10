@@ -591,7 +591,7 @@ func (st *Store) commitUntrack(dir string) error {
 
 // usersInHistory: a user who made a commit in the wiki's history (Zonewiki
 // commits as "name <name@zone>" for a user: GitCommit), "" if none did.
-// A wiki with such commits whose settings set no login lost its users (a
+// A wiki with such commits whose settings name no user lost its users (a
 // clone of its git remote, which holds no settings file): StartKind. A
 // history git can't read is an error, not one without users: else a lost
 // object opened the wiki. Every branch is read (--all): a repository with
