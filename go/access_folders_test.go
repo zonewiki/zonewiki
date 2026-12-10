@@ -23,9 +23,9 @@ func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
 	wikitest.Rewrite(t, wk.ConfigPath(), "locale = fr\n")
 	wk.ReloadSettings()
-	if got := wk.SettingsError(); got != ".zone/config sets no users and no password now, which leaves the wiki without a login "+
-		": Zonewiki takes that only at its next start, and not where its history has users' changes "+
-		"(where it has none, whoever reaches /setup first then names the wiki) (Zonewiki keeps its settings from before)" {
+	if got := wk.SettingsError(); got != ".zone/config names no user now: a wiki that has users keeps at least one "+
+		"(its files are theirs in format 2), so Zonewiki keeps the settings it had. "+
+		"Restore .zone/config from a backup, or add a user (zonewiki user add NAME) (Zonewiki keeps its settings from before)" {
 		t.Errorf("the reload: %q", got)
 	}
 

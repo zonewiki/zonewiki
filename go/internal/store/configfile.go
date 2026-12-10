@@ -224,24 +224,25 @@ func (st *Store) TakeSettings() (s *Settings, f *settingsfile.File, err error) {
 }
 
 // loginTakenAway: why the settings s, read from a changed file, aren't
-// taken over old, those in effect: the users (or the password) gone, so
-// the wiki would be named no more (whoever reaches /setup first would
-// name it, where its history has no users), only on purpose, at a restart,
-// which a wiki with users in its history refuses (StartKind); the wiki had a login a moment ago, so that
-// is known without git (an emptied file, a truncation, is never taken). And a wiki with
-// users is named (format 2) and stays so: its users' spaces/~/ and the
-// made spaces stay theirs, whatever the file says besides (a wiki
-// password). nil where s may be taken.
+// taken over old, those in effect. A wiki with users is named (format 2)
+// and stays so: its users' spaces/~/ and the made spaces stay theirs,
+// whatever the file says besides (a wiki password). One not named yet
+// keeps its password until it is named: without it, whoever reaches
+// /setup first would name it, which only a restart takes, on purpose,
+// and a history with users' changes refuses (StartKind); the wiki had
+// a login a moment ago, so that is known without git (an emptied file,
+// a truncation, is never taken). nil where s may be taken.
 func loginTakenAway(old, s *Settings) error {
 	switch {
-	case old.AuthOn() && !s.AuthOn():
-		return fmt.Errorf("%s sets no users and no password now, which leaves the wiki without a login "+
-			": Zonewiki takes that only at its next start, and not where its history has users' changes "+
-			"(where it has none, whoever reaches /setup first then names the wiki)", people.ConfigName())
 	case old.Users != nil && s.Users == nil:
 		return fmt.Errorf("%s names no user now: a wiki that has users keeps at least one (its files are theirs in format %d), "+
 			"so Zonewiki keeps the settings it had. Restore %s from a backup, or add a user (zonewiki user add NAME)",
 			people.ConfigName(), SpacesFormat, people.ConfigName())
+	case old.AuthOn() && !s.AuthOn():
+		return fmt.Errorf("%s takes the wiki's password away before the wiki is named: Zonewiki takes that only at its "+
+			"next start, which then shows the setup page, where whoever comes first names the wiki (refused where its "+
+			"history has users' changes). Name it now instead (zonewiki user add NAME), or put the password back",
+			people.ConfigName())
 	}
 	return nil
 }

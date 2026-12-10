@@ -712,8 +712,8 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 			return fail("an MCP token is a user's: %s", way)
 		case key == "no-login" && args[0] == "set":
 			// Of 0.8, read no more: set, it would change nothing (SaveConfig drops it).
-			return fail("no-login is ignored: a wiki without users waits for its first user, an admin, " +
-				"on its setup page in the browser or by zonewiki user add NAME.")
+			return fail("no-login is ignored: a named wiki asks everyone to sign in, and one not named yet shows " +
+				"only its setup page; name it there in the browser, or by zonewiki user add NAME (its first user, an admin).")
 		case key == "password" && len(f.Users) == 0:
 			// Unset, it would leave the next start's naming to whoever comes first.
 			return fail("the wiki's password stays until the wiki is named: zonewiki user add NAME (that ends the password)")

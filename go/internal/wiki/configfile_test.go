@@ -55,11 +55,11 @@ func TestReloadSettings(t *testing.T) {
 	if s := wk.Settings(); s.Locale != "fr" || s.Users["alice"] == nil || wk.SettingsError() != "" {
 		t.Fatalf("fixed: %+v %q", s, wk.SettingsError())
 	}
-	// No users and no password: no login, which only a restart takes.
+	// No users and no password: a named wiki keeps a user.
 	before = wk.Settings()
 	wikitest.Rewrite(t, path, "locale = fr\n")
 	wk.ReloadSettings()
-	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "without a login") {
+	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "names no user now") {
 		t.Fatalf("login off: %q", wk.SettingsError())
 	}
 	// A wiki password, with an old no-login = yes or not, in the users' place:
@@ -106,7 +106,7 @@ func TestAReloadThatDropsTheLoginKeepsIt(t *testing.T) {
 		}
 		wk.ReloadSettings()
 		if wk.Settings() != before || wk.Settings().Users["maria"] == nil ||
-			!strings.Contains(wk.SettingsError(), "without a login") || strings.Contains(wk.SettingsError(), "no-login") {
+			!strings.Contains(wk.SettingsError(), "names no user now") || strings.Contains(wk.SettingsError(), "no-login") {
 			t.Errorf("%q: %q", text, wk.SettingsError())
 		}
 	}

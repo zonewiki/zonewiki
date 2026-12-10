@@ -166,7 +166,8 @@ func TestNoLoginIsIgnored(t *testing.T) {
 		t.Helper()
 		for _, value := range []string{"yes", "no"} {
 			if code, errs := cmd(configMain, "", "set", "no-login", value); code != 1 || noLogin() ||
-				!strings.Contains(errs, "no-login is ignored") || !strings.Contains(errs, "zonewiki user add NAME") {
+				!strings.Contains(errs, "no-login is ignored") || !strings.Contains(errs, "zonewiki user add NAME") ||
+				!strings.Contains(errs, "setup page") || strings.Contains(errs, "without users") {
 				t.Errorf("config set no-login %s, %s: %d %q", value, when, code, errs)
 			}
 		}

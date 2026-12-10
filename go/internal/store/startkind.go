@@ -108,9 +108,9 @@ func (st *Store) lostUsers() error {
 		return err
 	}
 	return fmt.Errorf("this wiki has no history (.git), no format file (%s), and its settings file %s names no user, "+
-		"but %s holds a folder, as a wiki with users keeps its spaces' and users' pages (%s/) or kept its users' and groups' pages "+
-		"before spaces/ (%s/, %s/): if it is a copy of a wiki with users, copy it again with its hidden files (.git, %s/, %s), "+
-		"or restore %s from a backup; if it really is a new wiki without users, rename or remove the folders in %s/, %s/ and %s/",
+		"but %s holds a folder, as a named wiki keeps its spaces' and users' pages (%s/) or kept its users' and groups' pages "+
+		"before spaces/ (%s/, %s/): if it is a copy of a named wiki, copy it again with its hidden files (.git, %s/, %s), "+
+		"or restore %s from a backup; if it really is a new wiki, not named yet, rename or remove the folders in %s/, %s/ and %s/",
 		FormatFileName, people.ConfigName(), folder, spaces, place.FormerUsersFolder(), place.FormerGroupsFolder(),
 		people.StateDirName, FormatFileName, people.ConfigName(), spaces, place.FormerUsersFolder(), place.FormerGroupsFolder())
 }

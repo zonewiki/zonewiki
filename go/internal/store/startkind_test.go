@@ -236,7 +236,8 @@ func TestStartKindOfACopyWithUsersFolders(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "spaces/team holds a folder") {
 		t.Errorf("no .git, a made space's folder: %v %v", kind, err)
 	}
-	for _, says := range []string{"copy it again with its hidden files (.git, .zone/, .zone-format)", "rename or remove the folders in spaces/"} {
+	for _, says := range []string{"copy it again with its hidden files (.git, .zone/, .zone-format)", "rename or remove the folders in spaces/",
+		"if it really is a new wiki, not named yet", "a copy of a named wiki"} {
 		if err != nil && !strings.Contains(err.Error(), says) {
 			t.Errorf("the refusal doesn't say %q: %v", says, err)
 		}
@@ -336,5 +337,25 @@ func TestStartKindFolderThatCantBeListedRefuses(t *testing.T) {
 	}
 	if folder, err := firstFolder(os.DirFS(data), "private"); err != nil || folder != "" {
 		t.Errorf("without the fault: %q %v", folder, err)
+	}
+}
+
+// A reload that takes the users or the wiki's password away is refused,
+// each saying what the operator can do (loginTakenAway): a named wiki
+// keeps a user; one not named yet keeps its password until it is named.
+func TestLoginTakenAwaySaysWhatToDo(t *testing.T) {
+	users := &Settings{Users: map[string]*people.User{"alice": {}}}
+	if err := loginTakenAway(users, &Settings{}); err == nil || !strings.Contains(err.Error(), "names no user now") ||
+		!strings.Contains(err.Error(), "zonewiki user add NAME") {
+		t.Errorf("users taken away: %v", err)
+	}
+	password := &Settings{PasswordHash: "x"}
+	if err := loginTakenAway(password, &Settings{}); err == nil || !strings.Contains(err.Error(), "takes the wiki's password away") ||
+		!strings.Contains(err.Error(), "setup page") || !strings.Contains(err.Error(), "zonewiki user add NAME") ||
+		strings.Contains(err.Error(), "without a login") {
+		t.Errorf("password taken away: %v", err)
+	}
+	if err := loginTakenAway(password, &Settings{Users: users.Users}); err != nil {
+		t.Errorf("named: %v", err)
 	}
 }

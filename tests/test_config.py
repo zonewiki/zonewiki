@@ -85,7 +85,7 @@ def test_removing_every_user_keeps_the_login_until_a_restart(client, config):
     login(client, "alice", "alice-pw")
     write(config, "locale = de-AT\n")
     assert until(lambda: client.get("/api/health", headers=HOST).status_code == 503)
-    assert "without a login" in client.get("/api/health", headers=HOST).get_json()["error"]
+    assert "names no user now" in client.get("/api/health", headers=HOST).get_json()["error"]
     client.post("/logout", headers=HOST)
     assert client.get("/page/index", headers=HOST).status_code == 302
     assert login(client, "alice", "alice-pw").status_code == 302
