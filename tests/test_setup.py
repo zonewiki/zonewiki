@@ -117,14 +117,17 @@ class TestSettingTheLogin:
     def test_with_a_name_where_private_holds_a_folder_the_naming_is_refused(self, client, fresh):
         """private/ holding a user's folder, as a wiki with users kept them
         before spaces/: /setup refuses the naming as a start would (only
-        Zonewiki 0.8 moves them), says both ways out on the form, takes the
+        Zonewiki 0.8 moves them), says so on the form and both ways out in
+        the log (the form names no folder: anyone may reach it), takes the
         change back, and the wiki stays as it was, the form in front of
         everything."""
         write_page(fresh, "private/bob/diary", "# Diary\n")
         resp = client.post("/setup", data={**FORM, "username": "alice"}, headers=HOST)
         body = resp.get_data(as_text=True)
         assert resp.status_code == 400 and 'name="password"' in body, body
-        assert "Zonewiki 0.8" in body and "rename private/ and groups/" in body and "restart" not in body
+        assert "log says why" in body and "private/" not in body and "restart" not in body
+        log = client.live.log.read_text()
+        assert "Zonewiki 0.8" in log and "rename private/ and groups/" in log
         assert "[user alice]" not in config(fresh)
         assert not (fresh / ".zone-format").exists() or (fresh / ".zone-format").read_text() != "2\n"
         resp = client.get("/page/plans", headers=HOST)
