@@ -17,7 +17,7 @@
   <div class="login-form oauth-form" role="status">
     {{- if .Allowed}}
     <h2>Connected</h2>
-    <p><strong>{{.Client}}</strong> may now {{if .Reach.ReadOnly}}read{{else}}use{{end}} this wiki{{if .User}} as <strong>{{.User}}</strong>{{end}}{{if .Reach.ReadOnly}}: it changes nothing{{end}}. You are being sent back to it.</p>
+    <p><strong>{{.Client}}</strong> may now {{if .Reach.ReadOnly}}read{{else}}use{{end}} this wiki as <strong>{{.User}}</strong>{{if .Reach.ReadOnly}}: it changes nothing{{end}}. You are being sent back to it.</p>
     {{- with .Sees}}<p class="welcome-note">It sees only: {{.}}.</p>{{end}}
     {{- else}}
     <h2>Not connected</h2>
@@ -28,7 +28,7 @@
   {{- else}}
   <form class="login-form oauth-form" method="post" action="/oauth/authorize">
     <h2>Connect an assistant?</h2>
-    <p><strong class="oauth-client">{{.Client}}</strong> asks to use this wiki{{if .User}} as you, <strong>{{.User}}</strong>{{end}}.{{if .Reach.Viewer}} You are a viewer: it reads what you see, and changes nothing.{{end}}</p>
+    <p><strong class="oauth-client">{{.Client}}</strong> asks to use this wiki as you, <strong>{{.User}}</strong>.{{if .Reach.Viewer}} You are a viewer: it reads what you see, and changes nothing.{{end}}</p>
     {{- template "reach" .Reach}}
     <p class="welcome-note">That is the name it gave. Its answer goes to <strong class="oauth-host">{{.Host}}</strong>: allow it only if you just asked your assistant to connect, and that is where it lives.</p>
     {{- if .Loopback}}
@@ -41,8 +41,8 @@
     <input type="hidden" name="code_challenge" value="{{.Req.Challenge}}">
     <input type="hidden" name="code_challenge_method" value="S256">
     <input type="hidden" name="resource" value="{{.Req.Resource}}">
-    {{- with .User}}<input type="text" name="username" value="{{.}}" autocomplete="username" hidden>{{end}}
-    <input type="password" name="password" placeholder="{{if .User}}Your password{{else}}The wiki's password{{end}}" autocomplete="current-password" aria-label="Password" autofocus>
+    <input type="text" name="username" value="{{.User}}" autocomplete="username" hidden>
+    <input type="password" name="password" placeholder="Your password" autocomplete="current-password" aria-label="Password" autofocus>
     {{- with .Error}}
     <p class="login-error" role="alert">{{.}}</p>
     {{- end}}

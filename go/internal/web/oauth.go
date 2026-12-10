@@ -42,9 +42,9 @@ func (sv *Server) oauthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /oauth/revoke", sv.oauthRevoke)
 }
 
-// oauthOn: clients may connect through OAuth: the wiki has a login, and
-// the settings don't turn it off.
-func oauthOn(s *wiki.Settings) bool { return s.AuthOn() && !s.NoOAuth }
+// oauthOn: clients may connect through OAuth: the wiki has users (a
+// connection is always one user's), and the settings don't turn it off.
+func oauthOn(s *wiki.Settings) bool { return s.Users != nil && !s.NoOAuth }
 
 // oauthOpen: the OAuth routes a client's server calls with no session and
 // from any origin: they act on nothing a cookie gives (a code and its
@@ -251,7 +251,7 @@ type authRequest struct {
 type consentView struct {
 	view
 	Req      *authRequest
-	User     string // who allows; "": the wiki (no users)
+	User     string // who allows
 	Client   string // the client's name, as it gave it
 	Host     string // where the answer goes
 	Loopback bool   // to this machine: any program on it can ask
@@ -268,7 +268,6 @@ type consentView struct {
 // template for both): the choices, ticked as chosen, and on Change… what
 // the connection has now, so the page knows which choice gives it more.
 type reach struct {
-	Users    bool // the wiki has users: there are places to choose
 	Viewer   bool // its user is a viewer: it only reads, which isn't asked
 	ReadOnly bool // chosen: it reads and changes nothing
 	Private  bool // chosen: the user's private place
@@ -321,7 +320,7 @@ func (sv *Server) reachableSpaces(user asker.Asker) (names, titles []string) {
 // connection that had some of them a space it didn't have: then it keeps
 // the ones it has.
 func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less, form url.Values) (f reach, given wiki.Less, ok bool) {
-	f = reach{Users: s.Users != nil, Viewer: sv.wk.IsViewer(s, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
+	f = reach{Viewer: sv.wk.IsViewer(s, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
 		HadWrite: !had.ReadOnly, HadOwn: !had.NoPrivate}
 	if form != nil {
 		f.ReadOnly = form.Get("may") == "read"
@@ -329,7 +328,7 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less,
 	// A viewer's reads only, and is kept so (the question says it changes
 	// nothing): made an editor later, they don't find it writing.
 	f.ReadOnly = f.ReadOnly || f.Viewer
-	chosen := f.Users && form != nil && form.Get("choose") != ""
+	chosen := form != nil && form.Get("choose") != ""
 	if chosen {
 		f.Private = slices.Contains(form["see"], "private")
 	}
@@ -375,15 +374,12 @@ func seesOffered(see, names []string) bool {
 // givenReach: what the connection is given of f: the spaces given alone
 // where some aren't, or where it had some and gained none.
 func givenReach(f reach, had wiki.Less, spaces []string, gained bool) wiki.Less {
-	given := wiki.Less{ReadOnly: f.ReadOnly}
-	if f.Users {
-		given.NoPrivate = !f.Private
-		if len(spaces) < len(f.Spaces) || had.Spaces != nil && !gained {
-			if spaces == nil {
-				spaces = []string{}
-			}
-			given.Spaces = &spaces
+	given := wiki.Less{ReadOnly: f.ReadOnly, NoPrivate: !f.Private}
+	if len(spaces) < len(f.Spaces) || had.Spaces != nil && !gained {
+		if spaces == nil {
+			spaces = []string{}
 		}
+		given.Spaces = &spaces
 	}
 	return given
 }
@@ -447,8 +443,8 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.User = user.Name
-	// What it may do and see: everything the user may (with users: every
-	// space of theirs), unless the form came with its choices and one is
+	// What it may do and see: everything the user may (every space
+	// of theirs), unless the form came with its choices and one is
 	// left out.
 	var given wiki.Less
 	var yours bool
@@ -524,11 +520,8 @@ func resourceIsMCP(s *wiki.Settings, r *http.Request, resource string) bool {
 }
 
 // validGrantUser: user may have a connection: one of the users, not
-// disabled; or without users the wiki ("").
+// disabled ("" never is).
 func validGrantUser(s *wiki.Settings, user string) bool {
-	if s.Users == nil {
-		return user == ""
-	}
 	u := s.Users[user]
 	return u != nil && !u.Disabled
 }

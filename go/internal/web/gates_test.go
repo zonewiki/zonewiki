@@ -531,6 +531,15 @@ func TestATokenNeverActsAsNoUser(t *testing.T) {
 	}
 }
 
+// A wiki with only its own password has no OAuth, and no connection of
+// "" counts as one that may be, behind the gate too.
+func TestNoConnectionWithoutAUser(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
+	if s := wk.Settings(); oauthOn(s) || validGrantUser(s, "") {
+		t.Errorf("without users: OAuth on %v, a connection of \"\" valid %v", oauthOn(s), validGrantUser(s, ""))
+	}
+}
+
 // A wiki with only its own password: a connection of "" gets no new
 // tokens, and the one signed in with the password reaches no OAuth
 // screen, before the naming.

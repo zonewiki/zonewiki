@@ -14,7 +14,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -232,12 +231,6 @@ func TestAConnectionsReach(t *testing.T) {
 	if f, got, _ := web(wk).chooseReach(wk.Settings(), wiki.AsUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
 		t.Errorf("a viewer's connection: %+v", got)
 	}
-	// Without users only what it may do is asked.
-	wk.Settings().Users = nil
-	if f, got, _ := web(wk).chooseReach(wk.Settings(), asker.Asker{}, everything, url.Values{"may": {"read"}, "see": {"private"}}); f.Users || got != (wiki.Less{ReadOnly: true}) {
-		t.Errorf("without users: %+v %+v", f, got)
-	}
-
 	for _, c := range []struct {
 		name    string
 		had, to wiki.Less
