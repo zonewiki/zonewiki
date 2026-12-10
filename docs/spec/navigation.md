@@ -249,7 +249,6 @@ three lines (`.top-menu`, "Menu") stand where the user button would, and open
 **Changes** (with git),
 **Settings** (when it has a password),
 **Help**, and **Sign out** when there is a password.
-A wiki without a login on purpose (`no-login = yes`) has one settings page, so its menu names it, **Connect an assistant** (the wiki's token).
 No name: there is nobody.
 On phones the three lines are where the user button would be too, at the right end of the breadcrumb's row.
 A public wiki's visitor has no menu, only **Sign in**.

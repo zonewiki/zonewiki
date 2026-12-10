@@ -1,0 +1,55 @@
+package wiki
+
+import (
+	"os"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/people"
+	"zonewiki/internal/settingsfile"
+)
+
+// An old no-login line is ignored: a start logs it, a reload logs it
+// once where it brings it (not again at the next), and any write of the
+// file drops it (a locale set, a password written).
+func TestNoLoginLineLoggedAndDroppedAtAWrite(t *testing.T) {
+	const said = "has a no-login line, which is ignored"
+	wk, path := configWiki(t, "password = "+people.HashPassword("old-password")+"\nno-login = yes\n")
+	if out := stderrOf(t, func() { wk.WarnNoLoginIgnored(nil, wk.Settings()) }); !strings.Contains(out, said) {
+		t.Errorf("start: %q", out)
+	}
+	reload := func(text string) string {
+		t.Helper()
+		if err := settingsfile.Write(path, text); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, time.Now(), time.Now().Add(time.Duration(len(text))*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		return stderrOf(t, func() { wk.ReloadSettings() })
+	}
+	users := "[user maria]\npassword = " + people.HashPassword("pw") + "\n"
+	if out := reload(users); strings.Contains(out, "no-login") || wk.Settings().Users["maria"] == nil {
+		t.Errorf("users, no line: %q %q", out, wk.SettingsError())
+	}
+	if out := reload("no-login = yes\n" + users); !strings.Contains(out, said) || wk.SettingsError() != "" {
+		t.Errorf("a reload that brings it: %q %q", out, wk.SettingsError())
+	}
+	if out := reload("no-login = yes\nlocale = de\n" + users); strings.Contains(out, "no-login") || wk.Settings().Locale != "de" {
+		t.Errorf("a reload that keeps it: %q %q", out, wk.SettingsError())
+	}
+	f, err := people.ReadConfigFile(path)
+	if err != nil || f == nil {
+		t.Fatal(err)
+	}
+	f.Set("", "locale", "fr")
+	if err := wk.SaveConfig(f); err != nil {
+		t.Fatal(err)
+	}
+	if f, err = people.ReadConfigFile(path); err != nil || f == nil {
+		t.Fatal(err)
+	}
+	if _, set := f.Top["no-login"]; set || f.Top["locale"].Value != "fr" || f.User("maria") == nil {
+		t.Errorf("after a write: %q", f.Text())
+	}
+}

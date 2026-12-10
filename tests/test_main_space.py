@@ -638,7 +638,6 @@ def test_a_new_wiki_with_users_gets_the_first_list(no_users, client, wiki_dir, m
 def test_the_first_user_set_in_the_browser_is_in_it(no_users, client, wiki_dir, monkeypatch):
     """The first user set at /setup, in a wiki that ran without users, is in
     the main space from the first page they open."""
-    monkeypatch.setattr(settings, "NO_LOGIN", False)
     (wiki_dir / "plans.md").write_text("# Plans\n")
     client.get("/page/plans", headers=HOST)   # the wiki runs, without users
     resp = client.post("/setup", data={"username": "alice", "password": "correct horse", "again": "correct horse"},

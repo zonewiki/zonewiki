@@ -82,7 +82,7 @@ func startKindUsers(t *testing.T) string {
 
 // Format 2 means named: with users it starts without git asked; without
 // any (a file lost, emptied, the last user removed, a wiki password or
-// no-login left in their place) it is refused, with both ways out.
+// an old no-login line left in their place) it is refused, with both ways out.
 func TestStartKindOfFormat2(t *testing.T) {
 	users := startKindUsers(t)
 	st := startKindStore(t, 2, users)
@@ -150,8 +150,9 @@ func startKindRefusedToOld(t *testing.T, st *Store, what string) {
 }
 
 // Format 0 or 1 without users isn't named yet, unless its users' file was
-// lost: a user's commit, or with no .git old folders, where the file sets
-// no login. A wiki password or no-login says the file wasn't lost.
+// lost: a user's commit, or with no .git old folders. A wiki password or
+// an old no-login line doesn't say the file wasn't lost: such a wiki is
+// refused too, as its naming would be (HadUsersBefore).
 func TestStartKindOfFormat1WithoutUsers(t *testing.T) {
 	st := startKindStore(t, 1, "")
 	startKindCommit(t, st, "", "private/x/p.md") // a 0.8 wiki's own pages there
@@ -164,8 +165,9 @@ func TestStartKindOfFormat1WithoutUsers(t *testing.T) {
 	}
 	for _, text := range []string{"no-login = yes\n", "password = " + people.HashPassword("pw") + "\n"} {
 		startKindSettings(t, st, text)
-		if kind, err := st.StartKind(); err != nil || kind != NotNamed {
-			t.Errorf("%q, a user's commit: %v %v", text, kind, err)
+		if _, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), "maria made changes") ||
+			strings.Contains(err.Error(), "no-login") {
+			t.Errorf("%q, a user's commit: %v", text, err)
 		}
 	}
 	bare := testStore(t, nil)
@@ -178,8 +180,8 @@ func TestStartKindOfFormat1WithoutUsers(t *testing.T) {
 		t.Errorf("no .git, old folders: %v", err)
 	}
 	startKindSettings(t, bare, "no-login = yes\n")
-	if kind, err := bare.StartKind(); err != nil || kind != NotNamed {
-		t.Errorf("no .git, old folders, no-login: %v %v", kind, err)
+	if _, err := bare.StartKind(); err == nil || !strings.Contains(err.Error(), "settings file") {
+		t.Errorf("no .git, old folders, no-login: %v", err)
 	}
 }
 
@@ -224,9 +226,8 @@ func TestStartKindWhenItCantSay(t *testing.T) {
 // settings) that holds a folder in spaces/ had users: a made space's
 // (spaces/team/) or a user's (spaces/~/alice/). It is refused, saying what
 // to do, else their pages were everyone's; so is a wiki never named run
-// without git that holds one. Only a wiki password or no-login says it is
-// run without users on purpose. A spaces/ that can't be listed is refused
-// too.
+// without git that holds one, with an old no-login line too. A spaces/
+// that can't be listed is refused too.
 func TestStartKindOfACopyWithUsersFolders(t *testing.T) {
 	st := testStore(t, nil)
 	startKindSettings(t, st, "")
@@ -248,8 +249,8 @@ func TestStartKindOfACopyWithUsersFolders(t *testing.T) {
 		t.Errorf("no .git, a user's folder: %v %v", kind, err)
 	}
 	startKindSettings(t, st, "no-login = yes\n")
-	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
-		t.Errorf("no .git, a user's folder, no-login: %v %v", kind, err)
+	if _, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), "spaces/~") {
+		t.Errorf("no .git, a user's folder, no-login: %v", err)
 	}
 	st = testStore(t, nil)
 	startKindSettings(t, st, "")

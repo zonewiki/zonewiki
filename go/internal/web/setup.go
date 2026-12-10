@@ -24,15 +24,15 @@ import (
 // needsSetup: the wiki has no users in effect, so nothing but the first-run
 // page answers (setupExempt) until someone names it, wherever the request
 // comes from: localhost, a proxy, the network alike, since Zonewiki can't
-// tell which reach it. Not a wiki without a login on purpose (no-login =
-// yes, until that goes).
+// tell which reach it. An old no-login line changes nothing.
 func needsSetup(s *wiki.Settings) bool {
-	return s.Users == nil && !s.NoLogin
+	return s.Users == nil
 }
 
 // setupFirstMsg: what anything but a page view is told while Zonewiki waits
-// for its first login.
-const setupFirstMsg = "This wiki has no login yet: open it in a browser and set a password first."
+// for its first user.
+const setupFirstMsg = "This wiki has no users yet: open it in a browser and choose a user name and password on its setup page, " +
+	"or on the host: zonewiki user add NAME."
 
 // setupExempt: what answers while Zonewiki waits for its first user (s):
 // the page itself, the healthcheck, the browser code it needs, sign-out,
@@ -59,9 +59,7 @@ type setupView struct {
 }
 
 // setupRoute: GET /setup shows the form, POST /setup names the wiki: its
-// first user, an admin. Only while the wiki has no users, and not where it
-// runs without a login on purpose (no-login = yes, until that goes): there
-// anyone who reaches it would lock everyone else out. A wiki with its own
+// first user, an admin. Only while the wiki has no users. A wiki with its own
 // password (no users) asks for it first: whoever names it has signed in
 // with it (/login, then back here). Decided by the users and the session,
 // not by whether the wiki has a login, so a wiki with a password isn't
@@ -69,7 +67,7 @@ type setupView struct {
 // begins: the route isn't counted as running (checks).
 func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Settings()
-	if s.Users != nil || s.NoLogin {
+	if s.Users != nil {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}

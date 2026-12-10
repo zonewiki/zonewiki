@@ -212,7 +212,7 @@ type Settings struct {
 	External         []string            // the hosts pages may load images, media and frames from (externalRE); "*": any
 	Notice           string              // a line every page shows at the top, for everyone (layout.html); "": none
 	Imprint, Privacy string              // where the wiki's imprint and privacy policy are (legalLink), shown to whoever isn't signed in; "": none
-	NoLogin          bool                // no login on purpose, though other devices reach Zonewiki: no first-run page (setup.go)
+	NoLoginLine      bool                // the file has a no-login line (of 0.8), which nothing reads: logged (WarnNoLoginIgnored), dropped at a write
 	SignupDomains    []string            // the mail domains sign-up takes (signup.go), lowercase; none: any
 	SignupRole       string              // the role an account made by sign-up gets: RoleViewer (default) or RoleEditor
 	SignupApproval   bool                // an account made by sign-up waits for an admin (pending)
@@ -342,7 +342,7 @@ var settingParsers = []settingParser{
 	{"mcp-read-token", parseMCPReadToken},
 	{"base-url", func(s *Settings, v setting) error { s.BaseURL = strings.TrimRight(v.text, "/"); return nil }},
 	{"query-log", yesNo(func(s *Settings) *bool { return &s.QueryLog })},
-	{"no-login", yesNo(func(s *Settings) *bool { return &s.NoLogin })},
+	{"no-login", func(s *Settings, v setting) error { s.NoLoginLine = v.set; return nil }}, // whatever its value: ignored
 	{"signup-approval", yesNo(func(s *Settings) *bool { return &s.SignupApproval })},
 	{"require-email", yesNo(func(s *Settings) *bool { return &s.RequireEmail })},
 	{"signup-role", parseSignupRole},
@@ -934,7 +934,6 @@ func SettingsChange(old, s *Settings) string {
 		{"external-content", !slices.Equal(old.External, s.External)},
 		{"notice", old.Notice != s.Notice},
 		{"imprint", old.Imprint != s.Imprint}, {"privacy", old.Privacy != s.Privacy},
-		{"no-login", old.NoLogin != s.NoLogin},
 		{"signup-domains", !slices.Equal(old.SignupDomains, s.SignupDomains)},
 		{"signup-role", old.SignupRole != s.SignupRole}, {"signup-approval", old.SignupApproval != s.SignupApproval},
 		{"require-email", old.RequireEmail != s.RequireEmail},

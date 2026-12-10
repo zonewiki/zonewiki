@@ -186,10 +186,7 @@ def test_a_page_asks_no_other_host_for_anything(page, wiki):
 
 
 def test_a_wiki_without_a_login_asks_for_one_first(no_users, page, wiki, monkeypatch):
-    # No users, and no login on purpose: the first-run page, whichever page
-    # was asked for.
-    from tests import settings
-    monkeypatch.setattr(settings, "NO_LOGIN", False)
+    # No users: the first-run page, whichever page was asked for.
     wiki.write("plans", "# Plans\n\nsecret words\n")
     page.goto("/page/plans")
     expect(page).to_have_url(re.compile(r"/setup$"))
@@ -209,7 +206,6 @@ def test_a_wiki_on_localhost_asks_for_its_first_user_too(no_users, page, wiki, m
     # On localhost alone too a wiki without users shows nothing before its
     # first user is set: the first run's form, with nothing to go back to.
     from tests import settings
-    monkeypatch.setattr(settings, "NO_LOGIN", False)
     monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
     wiki.write("plans", "# Plans\n\nsecret words\n")
     page.goto("/page/plans")

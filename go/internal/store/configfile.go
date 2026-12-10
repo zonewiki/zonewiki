@@ -142,8 +142,9 @@ func (st *Store) BetweenRequests(s *Settings) {
 // tookSettings: what a change in effect does besides (the remote, then
 // what the layers above do: SettingsTaken), and its lines in the log
 // (require-email's where why it does nothing changed:
-// WarnRequireEmailIdle); for a change of the spaces' files alone (the
-// settings file read as before) that line alone.
+// WarnRequireEmailIdle; an old no-login line come: WarnNoLoginIgnored);
+// for a change of the spaces' files alone (the settings file read as
+// before) that line alone.
 func (st *Store) tookSettings(old, s *Settings) {
 	if old != nil && old.Spaces() != s.Spaces() {
 		oplog.Logf("took up the spaces' files in %s/%s/: %s", people.StateDirName, people.SpaceFilesDir, people.SpacesChange(old.Spaces(), s.Spaces()))
@@ -153,6 +154,7 @@ func (st *Store) tookSettings(old, s *Settings) {
 	}
 	oplog.Logf("reloaded %s", people.ConfigName())
 	st.WarnRequireEmailIdle(old, s)
+	st.WarnNoLoginIgnored(old, s)
 	if s.GitRemote != old.GitRemote {
 		st.setGitRemote()
 	}
@@ -225,19 +227,18 @@ func (st *Store) TakeSettings() (s *Settings, f *settingsfile.File, err error) {
 // loginTakenAway: why the settings s, read from a changed file, aren't
 // taken over old, those in effect: the users (or the password) gone, so
 // everyone could get in and spaces/ would be an ordinary folder, only on
-// purpose, at a restart, which a wiki with users in its history takes
-// only with no-login = yes (StartKind); the wiki had a login a moment ago,
-// so that is known without git: whatever the file says, no-login = yes
-// too (an emptied file, a truncation, is never taken). And a wiki with
+// purpose, at a restart, which a wiki with users in its history refuses
+// (StartKind); the wiki had a login a moment ago, so that is known without
+// git (an emptied file, a truncation, is never taken). And a wiki with
 // users is named (format 2) and stays so: its users' spaces/~/ and the
 // made spaces stay theirs, whatever the file says besides (a wiki
-// password, no-login = yes). nil where s may be taken.
+// password). nil where s may be taken.
 func loginTakenAway(old, s *Settings) error {
 	switch {
 	case old.AuthOn() && !s.AuthOn():
 		return fmt.Errorf("%s sets no users and no password now, which leaves the wiki without a login "+
 			"(and %s/ open to everyone): Zonewiki takes that only at its next start, "+
-			"and where its history has users' changes only with no-login = yes", people.ConfigName(), place.SpacesFolder())
+			"and not where its history has users' changes", people.ConfigName(), place.SpacesFolder())
 	case old.Users != nil && s.Users == nil:
 		return fmt.Errorf("%s names no user now: a wiki that has users keeps at least one (its files are theirs in format %d), "+
 			"so Zonewiki keeps the settings it had. Restore %s from a backup, or add a user (zonewiki user add NAME)",

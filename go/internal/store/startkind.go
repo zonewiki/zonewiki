@@ -36,9 +36,10 @@ const (
 // never "no users". Format 2 means named: without a user it is refused,
 // no git asked. Format 0 or 1 with users is refused where it had users
 // before (a user's commit, or folders in private/ or groups/), which only
-// Zonewiki 0.8 takes on; without users, where a settings file that sets no
-// login lost them (a user's commit, or without .git a folder in
-// spaces/~/, private/ or groups/).
+// Zonewiki 0.8 takes on; without users, where the settings file lost them
+// (a user's commit, or without .git a folder in spaces/~/, private/ or
+// groups/), a wiki password beside or not: its naming would be refused
+// too (HadUsersBefore).
 func (st *Store) StartKind() (StartKind, error) {
 	format, err := st.ReadWikiFormat()
 	if err != nil {
@@ -53,8 +54,6 @@ func (st *Store) StartKind() (StartKind, error) {
 			"restore %s from a backup, or add a user (zonewiki user add NAME)", format, FormatFileName, people.ConfigName())
 	case s.Users != nil:
 		return NameNow, st.HadUsersBefore()
-	case s.AuthOn() || s.NoLogin: // a wiki password or no-login: its file wasn't lost
-		return NotNamed, nil
 	}
 	return NotNamed, st.lostUsers()
 }
@@ -77,7 +76,7 @@ func (st *Store) HadUsersBefore() error {
 	return st.oldFoldersError()
 }
 
-// lostUsers: why a wiki in format 0 or 1 whose settings set no login lost
+// lostUsers: why a wiki in format 0 or 1 whose settings name no user lost
 // its users' file: a user's commit in its history, or without a history
 // (a copy without its dot-files) a folder of its spaces, users or groups
 // (spaces/, private/, groups/), refused also where a wiki never named is
@@ -89,12 +88,11 @@ func (st *Store) lostUsers() error {
 	}
 	if user != "" {
 		return fmt.Errorf("this wiki had users (%s made changes in its history), but its settings file %s, "+
-			"which holds them, sets no users and no password: it isn't there or holds none (Zonewiki doesn't keep it in git, "+
+			"which holds them, names no user: it isn't there or holds none (Zonewiki doesn't keep it in git, "+
 			"so a clone of the git remote has none). "+
 			"Restore %s from a backup, or add the users again with Zonewiki 0.8 (zonewiki user add NAME) and start it once with 0.8, "+
-			"which takes them on, then this release. "+
-			"To run this wiki without a login on purpose: zonewiki config set no-login yes (no-login = yes in %s).",
-			user, people.ConfigName(), people.ConfigName(), people.ConfigName())
+			"which takes them on, then this release.",
+			user, people.ConfigName(), people.ConfigName())
 	}
 	// Any folder in spaces/, not only a user's (spaces/~/): a made space's
 	// pages were its members' alone too.
@@ -109,7 +107,7 @@ func (st *Store) lostUsers() error {
 	if there, err := history.HasGitDir(st.Cfg.Data); err != nil || there || folder == "" {
 		return err
 	}
-	return fmt.Errorf("this wiki has no history (.git), no format file (%s), and its settings file %s sets no users and no password, "+
+	return fmt.Errorf("this wiki has no history (.git), no format file (%s), and its settings file %s names no user, "+
 		"but %s holds a folder, as a wiki with users keeps its spaces' and users' pages (%s/) or kept its users' and groups' pages "+
 		"before spaces/ (%s/, %s/): if it is a copy of a wiki with users, copy it again with its hidden files (.git, %s/, %s), "+
 		"or restore %s from a backup; if it really is a new wiki without users, rename or remove the folders in %s/, %s/ and %s/",

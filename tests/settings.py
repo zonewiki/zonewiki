@@ -39,10 +39,6 @@ QUERY_LOG = False
 GIT_REMOTE = ""
 # No Host check against the test client's (a test of the check turns it on).
 ZONE_ALLOW_REMOTE = True
-# No login on purpose (no-login = yes in the settings file), for a test of
-# a wiki without users or a password that sets it: without it, such a wiki
-# reached like from another device (ZONE_ALLOW_REMOTE) shows /setup.
-NO_LOGIN = False
 HOSTS: frozenset[str] = frozenset()
 NOSHARE_TAGS: frozenset[str] = frozenset({"noshare"})
 NOSHARE_FOLDERS: tuple[str, ...] = ()

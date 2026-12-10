@@ -13,7 +13,6 @@ import (
 // answer 500, with nothing of what git said.
 func TestAHistoryGitCantGiveAnswers500(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	gateOpen(t, wk)
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -21,7 +20,7 @@ func TestAHistoryGitCantGiveAnswers500(t *testing.T) {
 	wikitest.WritePage(t, wk, "p.md")
 	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Cfg.Data, "p.md"))
 	sha := wikitest.HeadSHA(t, wk)
-	h := web(wk).NewHandler()
+	h := gateSignedIn(t, wk)
 	wikitest.FailingGit(t, "")
 	for _, path := range []string{"/history/p", "/revision/p/" + sha, "/diff/p/" + sha, "/changes"} {
 		w := httptest.NewRecorder()

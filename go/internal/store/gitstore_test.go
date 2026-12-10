@@ -544,12 +544,8 @@ func TestStartKindLostUsers(t *testing.T) {
 	writePage(t, st, "q.md")
 	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
 	err := startKindError(st)
-	if err == nil || !strings.Contains(err.Error(), "maria made changes") || !strings.Contains(err.Error(), "zonewiki config set no-login yes") {
+	if err == nil || !strings.Contains(err.Error(), "maria made changes") || strings.Contains(err.Error(), "no-login") {
 		t.Fatalf("users in history: %v", err)
-	}
-	st.Settings().NoLogin = true // no login on purpose
-	if err := startKindError(st); err != nil {
-		t.Errorf("with no-login = yes: %v", err)
 	}
 }
 
@@ -557,10 +553,9 @@ func TestStartKindLostUsers(t *testing.T) {
 // the history is asked: a file emptied (a failed write, a truncation), of
 // comments only, of other keys only, or whose users were all removed is
 // no login on purpose as little as a missing one, and is refused where the
-// history has users; no-login = yes starts. A wiki password starts
-// without git asked (none on the PATH; users are asked about in
-// TestStartKindOfFormat1WithUsers); a history without users starts in
-// every state.
+// history has users; an old no-login = yes or a wiki password beside them
+// too (no-login is ignored). A history without users starts in every
+// state.
 func TestStartKindLostUsersAsksTheSettingsNotTheFile(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -604,19 +599,17 @@ func TestStartKindLostUsersAsksTheSettingsNotTheFile(t *testing.T) {
 	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
 	for name, text := range noLogin {
 		err := starts(st, name, text)
-		if err == nil || !strings.Contains(err.Error(), "maria made changes") || !strings.Contains(err.Error(), "no-login yes") ||
+		if err == nil || !strings.Contains(err.Error(), "maria made changes") || strings.Contains(err.Error(), "no-login") ||
 			strings.Contains(err.Error(), "create an empty") {
 			t.Errorf("users in the history, %s: %v", name, err)
 		}
-		if err := starts(st, name, text+"no-login = yes\n"); name != "missing" && err != nil {
+		if err := starts(st, name, text+"no-login = yes\n"); name != "missing" && (err == nil || !strings.Contains(err.Error(), "maria made changes")) {
 			t.Errorf("users in the history, %s, no-login = yes: %v", name, err)
 		}
 	}
-	t.Setenv("PATH", t.TempDir()) // git asked would fail
-	for _, text := range []string{"password = " + people.HashPassword("pw") + "\n"} {
-		if err := starts(st, "a login", text); err != nil {
-			t.Errorf("a login, %q: %v", text, err)
-		}
+	err := starts(st, "a password", "password = "+people.HashPassword("pw")+"\n")
+	if err == nil || !strings.Contains(err.Error(), "maria made changes") {
+		t.Errorf("users in the history, a wiki password: %v", err)
 	}
 }
 
@@ -782,7 +775,7 @@ func TestStartKindLostUsersWithItsBranchesLost(t *testing.T) {
 	}
 	loseRefs(t, st)
 	err := startKindError(st)
-	if err == nil || !strings.Contains(err.Error(), "maria made changes") || !strings.Contains(err.Error(), "zonewiki config set no-login yes") {
+	if err == nil || !strings.Contains(err.Error(), "maria made changes") || strings.Contains(err.Error(), "no-login") {
 		t.Errorf("branches lost, a user's commit kept: %v", err)
 	}
 }

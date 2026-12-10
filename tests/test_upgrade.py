@@ -28,9 +28,8 @@ GROUPS = "[group ops]\nowners = bob\n\n[group qa]\nowners = alice\n"
 @pytest.fixture(autouse=True)
 def earlier_wiki(no_users, monkeypatch):
     """Each wiki here is an earlier one, made without users (not the
-    tests' TEST_USER, which would name it at its first start) and without
-    a login on purpose; the users come after."""
-    monkeypatch.setattr(settings, "NO_LOGIN", True)
+    tests' TEST_USER, which would name it at its first start); the users
+    come after."""
 
 
 def git(wiki, *args):
@@ -177,7 +176,8 @@ def test_users_that_come_while_it_runs_get_the_spaces(git_wiki_dir, monkeypatch,
         assert "Zonewiki 0.8" in log.read_text() and "rename private/ and groups/" in log.read_text()
         assert not (w / ".zone-format").exists() or (w / ".zone-format").read_text() != "2\n"
         assert not (spaces / "main").exists() and not (spaces / "dev").exists() and (w / "groups" / "dev").exists()
-        assert c.get("/page/private/alice/plan", headers=HOST).status_code == 200   # as before: no login yet
+        resp = c.get("/page/private/alice/plan", headers=HOST)   # as before: no users yet, so the setup page
+        assert (resp.status_code, resp.headers.get("Location")) == (302, "/setup")
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     monkeypatch.setattr(settings, "CONFIG_FILE", GROUPS)

@@ -138,12 +138,11 @@ func TestUserCommands(t *testing.T) {
 	}
 }
 
-// no-login = yes is consent given while there was no login: no write of
-// the file leaves it beside a user or a password (a first user added to a
-// wiki open on purpose, or to one whose no-login line was written by
-// hand), and config set no-login yes on a wiki with a login is refused, so
-// a file that later loses its users doesn't start open.
-func TestNoLoginNeverStaysBesideALogin(t *testing.T) {
+// no-login is ignored: config set no-login is refused with or without
+// users, whatever the value, the file unchanged; a line written by hand is
+// dropped by the next write (a first user added), and where users' commits
+// are in the history a start without them is refused, the line or not.
+func TestNoLoginIsIgnored(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	dir := wk.Cfg.Data
 	env := map[string]string{"ZONE_DATA": dir}
@@ -163,20 +162,35 @@ func TestNoLoginNeverStaysBesideALogin(t *testing.T) {
 		_, set := f.Top["no-login"]
 		return set
 	}
-	if code, errs := cmd(configMain, "", "set", "no-login", "yes"); code != 0 || !noLogin() {
-		t.Fatalf("no-login on a wiki without a login: %q", errs)
+	refused := func(when string) {
+		t.Helper()
+		for _, value := range []string{"yes", "no"} {
+			if code, errs := cmd(configMain, "", "set", "no-login", value); code != 1 || noLogin() ||
+				!strings.Contains(errs, "no-login is ignored") || !strings.Contains(errs, "zonewiki user add NAME") {
+				t.Errorf("config set no-login %s, %s: %d %q", value, when, code, errs)
+			}
+		}
+	}
+	refused("no users")
+	check := func() string {
+		t.Helper()
+		var out, errs bytes.Buffer
+		if code := configMain(wk, []string{"check"}, getenv, strings.NewReader(""), &out, &errs); code != 0 {
+			t.Fatalf("config check: %q", errs.String())
+		}
+		return out.String()
+	}
+	if out := check(); strings.Contains(out, "no-login") {
+		t.Errorf("config check without the line: %q", out)
+	}
+	wikitest.Rewrite(t, wk.ConfigPath(), "no-login = yes\n") // by hand, or from 0.8
+	if out := check(); !strings.Contains(out, "no-login") || !strings.Contains(out, "(ignored)") {
+		t.Errorf("config check with the line: %q", out)
 	}
 	if code, errs := cmd(userMain, "password\npassword\n", "add", "maria"); code != 0 || noLogin() {
 		t.Errorf("user add on a file with no-login = yes: %d %q, no-login kept %v", code, errs, noLogin())
 	}
-	if code, errs := cmd(configMain, "", "set", "no-login", "yes"); code != 1 || noLogin() ||
-		!strings.Contains(errs, "keeps its login") || strings.Contains(errs, "config unset") || strings.Contains(errs, "user remove") {
-		t.Errorf("no-login set beside a user: %d %q", code, errs)
-	}
-	wikitest.Rewrite(t, wk.ConfigPath(), "no-login = yes\n") // by hand: the last user never goes by a command
-	if code, errs := cmd(userMain, "password\npassword\n", "add", "maria"); code != 0 || noLogin() {
-		t.Errorf("user add after no-login by hand: %d %q", code, errs)
-	}
+	refused("a user")
 	// End to end: maria's commit in the history, her section then cut out
 	// by hand: the start is refused, not open.
 	if _, err := exec.LookPath("git"); err == nil {
@@ -186,7 +200,7 @@ func TestNoLoginNeverStaysBesideALogin(t *testing.T) {
 		wikitest.LandFiles(wk, "maria", "By maria", filepath.Join(dir, "vacation.md"))
 		f, _ := people.ReadConfigFile(wk.ConfigPath())
 		f.RemoveUser("maria")
-		wikitest.Rewrite(t, wk.ConfigPath(), f.Text())
+		wikitest.Rewrite(t, wk.ConfigPath(), f.Text()+"no-login = yes\n")
 		f, _ = people.ReadConfigFile(wk.ConfigPath())
 		s, err := people.LoadSettings(f)
 		if err != nil {

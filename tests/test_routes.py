@@ -19,7 +19,7 @@ from tests import layout
 from tests import settings
 from tests.conftest import (HOST, backlinks, content_hash, create_task, list_page, make_list, preview, section_fields,
                             task_backlinks, write_page)
-from tests.goserver import binary
+from tests.goserver import binary, password_hash
 
 
 # ===========================================================================
@@ -3058,7 +3058,8 @@ class TestTheBinaryAlone:
         env = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
         env["ZONE_DATA"] = str(tmp_path)
         (tmp_path / ".zone").mkdir()
-        (tmp_path / ".zone" / "config").write_text("no-login = yes\n")   # past the first-run gate, to its pages
+        # A user, past the first-run gate, signed in below to read its pages.
+        (tmp_path / ".zone" / "config").write_text(f"[user alice]\npassword = {password_hash('alice-pw')}\n")
         proc = subprocess.Popen([str(binary()), "--addr", "127.0.0.1:0"], env=env, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
@@ -3067,8 +3068,15 @@ class TestTheBinaryAlone:
             host, port = line.rsplit(" ", 1)[1].strip().rsplit(":", 1)
             conn = http.client.HTTPConnection(host, int(port), timeout=30)
 
+            conn.request("POST", "/login", body="username=alice&password=alice-pw",
+                         headers={"Host": "localhost", "Content-Type": "application/x-www-form-urlencoded"})
+            resp = conn.getresponse()
+            resp.read()
+            cookie = resp.getheader("Set-Cookie", "").split(";")[0]
+            assert resp.status == 302 and cookie, resp.status
+
             def get(path, **headers):
-                conn.request("GET", path, headers={"Host": "localhost", **headers})
+                conn.request("GET", path, headers={"Host": "localhost", "Cookie": cookie, **headers})
                 resp = conn.getresponse()
                 return resp, resp.read()
 

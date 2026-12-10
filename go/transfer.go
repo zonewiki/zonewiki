@@ -770,8 +770,8 @@ func (r *importRun) report(wk *wiki.Wiki) {
 	}
 	if len(r.users) == 0 {
 		// What its start refuses (StartKind), said before it is tried.
-		said += " Where its history has users' changes, Zonewiki starts on it only with a login, " +
-			"or with no login on purpose: zonewiki config set no-login yes."
+		said += " Where its history has users' changes, Zonewiki doesn't start on it without them: " +
+			"restore its settings file, or add them again with Zonewiki 0.8."
 	}
 	fmt.Fprintln(r.stdout, said)
 	if len(r.left) > 0 {

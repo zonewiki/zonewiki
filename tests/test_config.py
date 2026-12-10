@@ -188,13 +188,12 @@ def test_the_file_is_kept_out_of_git_and_never_shown(client, git_wiki_dir, monke
 def test_a_clone_without_its_users_doesnt_start_open(client, git_wiki_dir, monkeypatch):
     """A wiki whose history has users' commits but no settings file (a clone
     of its git remote) won't start without a login, nor with a file of
-    comments only, nor with no-login = yes: its files are in format 2,
-    which only a named wiki is in."""
+    comments only, nor with an old no-login = yes (ignored): its files are
+    in format 2, which only a named wiki is in."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     login(client, "alice", "alice-pw")
     client.post("/api/notes", data={"title": "Alices"}, headers=HOST)   # a commit by alice
-    monkeypatch.setattr(settings, "USERS", {})
-    monkeypatch.setattr(settings, "NO_LOGIN", False)   # no settings file at all
+    monkeypatch.setattr(settings, "USERS", {})   # no settings file at all
     with pytest.raises(RuntimeError, match="didn't start"):
         client.get("/page/index", headers=HOST)
     log = client.live.log.read_text()
@@ -203,7 +202,7 @@ def test_a_clone_without_its_users_doesnt_start_open(client, git_wiki_dir, monke
     monkeypatch.setattr(settings, "CONFIG_FILE", "# no login, on purpose\n")
     with pytest.raises(RuntimeError, match="didn't start"):
         client.get("/page/index", headers=HOST)
-    monkeypatch.setattr(settings, "NO_LOGIN", True)   # no-login = yes
+    monkeypatch.setattr(settings, "CONFIG_FILE", "no-login = yes\n")
     with pytest.raises(RuntimeError, match="didn't start"):
         client.get("/page/index", headers=HOST)
 
@@ -224,7 +223,6 @@ def test_an_emptied_settings_file_doesnt_open_its_users_pages(client, git_wiki_d
     client.live.stop()
     (git_wiki_dir / ".zone" / "config").write_text("")   # 0 bytes, kept by the harness (it wrote other text)
     monkeypatch.setattr(settings, "USERS", {})
-    monkeypatch.setattr(settings, "NO_LOGIN", False)
     with pytest.raises(RuntimeError, match="didn't start"):
         client.get("/search", query_string={"q": "zanzibaralice"}, headers=HOST)
     assert (git_wiki_dir / ".zone" / "config").read_text() == ""
@@ -232,15 +230,14 @@ def test_an_emptied_settings_file_doesnt_open_its_users_pages(client, git_wiki_d
     assert "its settings name no user" in log and "restore .zone/config" in log
 
 
-def test_no_login_beside_users_is_said_at_start_and_goes_at_a_write(client, git_wiki_dir, monkeypatch):
-    """A file from before that says no-login = yes beside its users: the
-    start logs the line to remove (it changes nothing while they are there,
-    but would open the wiki if they were lost), and the next write of the
-    file, a password changed in the browser, drops it."""
+def test_an_old_no_login_line_is_said_at_start_and_goes_at_a_write(client, git_wiki_dir, monkeypatch):
+    """A file from 0.8 that says no-login = yes beside its users: the start
+    logs that it is ignored, and the next write of the file, a password
+    changed in the browser, drops it."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "CONFIG_FILE", "no-login = yes\n")
     assert client.get("/page/index", headers=HOST).status_code == 302   # a login all the same
-    assert "Remove the line no-login = yes from .zone/config" in client.live.log.read_text()
+    assert ".zone/config has a no-login line, which is ignored" in client.live.log.read_text()
     login(client, "alice", "alice-pw")
     client.get("/password", headers=HOST)
     new = "a-vacation-pw"

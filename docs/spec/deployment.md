@@ -176,7 +176,7 @@ With rootless podman, keep-id (`compose.podman.yaml`) runs Zonewiki as the host 
 ### .zone/config
 
 The wiki's own settings and its users
-(a password, MCP tokens (`mcp-token`, `mcp-read-token`), `hosts`, `base-url`, `git-remote`, `noshare`, `locale`, `date-format`, `timezone`, `query-log`, `semantic-min-score`, `trusted-proxies`, `upload-max`, `storage-max`, `external-content`, `notice`, `imprint`, `privacy`, `no-login`, `mcp-oauth`, `oauth-log`, `signup-domains`, `signup-role`, `signup-approval`, `require-email`),
+(a password, MCP tokens (`mcp-token`, `mcp-read-token`), `hosts`, `base-url`, `git-remote`, `noshare`, `locale`, `date-format`, `timezone`, `query-log`, `semantic-min-score`, `trusted-proxies`, `upload-max`, `storage-max`, `external-content`, `notice`, `imprint`, `privacy`, `no-login` (ignored), `mcp-oauth`, `oauth-log`, `signup-domains`, `signup-role`, `signup-approval`, `require-email`),
 in the wiki,
 kept out of git (it holds the users: back it up with the data folder),
 reloaded when it changes,
@@ -386,7 +386,7 @@ The commands above set it just as well.
 `hosts` are the names and addresses you open Zonewiki by (The Host check in `docs/spec/security.md`);
 without them only localhost gets in, and a browser opening Zonewiki by another name gets a 400 that says to add it (the log names it too).
 `ZONE_ALLOW_REMOTE=1` in `.env` instead lets in any IP address (`http://192.168.1.20:5080`) with nothing to set up; a name (`nas.local`) still goes in `hosts`.
-Until its first user is set Zonewiki shows only its first-run page (`no-login = yes` in the settings file turns that off, for a wiki open on purpose);
+Until its first user is set Zonewiki shows only its first-run page (an old `no-login = yes` is ignored);
 `user token NAME` makes a token for AI clients.
 
 Zonewiki is then at `http://localhost:5080`, or on the network at `http://<nas>:<ZONE_PORT>`.
@@ -747,8 +747,8 @@ Set `ZONE_ALLOW_REMOTE=1` in `.env` (and restart with `./run.sh up`) to bind on 
 `run.sh` then maps `0.0.0.0:5080` and the server's host-header check lets in any IP address (a name goes in `hosts`).
 Phones on the same network reach Zonewiki at `http://<host-LAN-IP>:5080`.
 
-A wiki without users answers only `/setup`, where the first user is chosen, wherever it is reached from,
-unless `no-login = yes` says it is open on purpose (First run in `docs/spec/security.md`, `go/internal/web/setup.go`);
+A wiki without users answers only `/setup`, where the first user is chosen, wherever it is reached from
+(First run in `docs/spec/security.md`, `go/internal/web/setup.go`);
 a first user set from the terminal (`./run.sh user add NAME`) does the same.
 
 The UI is responsive down to phone widths and the editor works on mobile.

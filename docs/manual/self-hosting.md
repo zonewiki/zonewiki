@@ -269,9 +269,7 @@ To do it unattended (a script, a deploy), give the password twice on the standar
 A wiki password from an earlier Zonewiki stays until then: naming the wiki ends it, and `config unset password` refuses to take it away before.
 
 Adding users, roles, groups, spaces and invites is in [Teams](teams.md).
-To keep a wiki on the network open on purpose, without a login: `./run.sh config set no-login yes`.
-Such a wiki gets a login only from the terminal: in the browser, anyone on the network could set one and lock the others out.
-Adding a user or a password there takes `no-login` out again.
+Every wiki has a login: a `no-login = yes` line from Zonewiki 0.8 is ignored (the log says so), and the next change of the settings removes it.
 
 ## Reaching it from other devices
 

@@ -16,7 +16,6 @@ import (
 	"zonewiki/internal/store"
 
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 )
 
@@ -51,10 +50,7 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 // wiki was in and what MakeReady does with its users.
 func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 	wk.StartSettings(s)
-	if s.AuthOn() && s.NoLogin { // a file from before no write kept them together (SaveConfig)
-		oplog.Logf("%s says no-login = yes beside its users or password: it changes nothing now, but would open the wiki "+
-			"if they were lost. Remove the line no-login = yes from %s.", people.ConfigName(), people.ConfigName())
-	}
+	wk.WarnNoLoginIgnored(nil, s)
 	format, kind, err := wk.startKind()
 	if err != nil {
 		Fatal(err)

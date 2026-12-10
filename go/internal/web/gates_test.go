@@ -298,12 +298,12 @@ func TestSetupExemptDecides(t *testing.T) {
 	}
 }
 
-// /setup once the wiki has users, or on a wiki without a login on purpose
-// (no-login = yes), sends the browser home: the form never answers there.
+// /setup once the wiki has users, an old no-login line beside them or
+// not, sends the browser home: the form never answers there.
 func TestSetupRouteClosedSendsHome(t *testing.T) {
 	for name, config := range map[string]string{
-		"user":     "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n",
-		"no-login": "no-login = yes\n",
+		"user":          "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n",
+		"user no-login": "no-login = yes\n[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			wk, _ := wikitest.ConfigWiki(t, config)
@@ -335,16 +335,26 @@ func gatesLogin(t *testing.T, h http.Handler, user, password string) *httptest.R
 	return gatesDo(t, h, "POST", "localhost:5080", "/login", nil, form)
 }
 
-// A wiki without a login on purpose (no-login = yes) has no login form:
-// /login sends home. (Without it, the wiki waits for its first user:
-// TestSetupExemptDecides.)
-func TestLoginWithoutALoginSendsHome(t *testing.T) {
-	wk, _ := wikitest.ConfigWiki(t, "no-login = yes\n")
-	h := web(wk).NewHandler()
-	for _, m := range []string{"GET", "POST"} {
-		w := gatesDo(t, h, m, "localhost:5080", "/login", nil, url.Values{"password": {""}})
-		if w.Code != http.StatusFound || w.Header().Get("Location") != "/" || w.Header().Get("Set-Cookie") != "" {
-			t.Errorf("%s /login: %d to %q, cookie %q", m, w.Code, w.Header().Get("Location"), w.Header().Get("Set-Cookie"))
+// An old no-login = yes opens nothing: a wiki without users waits for its
+// first one, the line or not. A page goes to /setup, /login too (no wiki
+// password to sign in with), anything else is refused, and /setup shows
+// its form.
+func TestNoLoginLineOpensNothing(t *testing.T) {
+	for _, config := range []string{"no-login = yes\n", "no-login = no\n", ""} {
+		wk, _ := wikitest.ConfigWiki(t, config)
+		if !needsSetup(wk.Settings()) {
+			t.Errorf("%q: no gate", config)
+		}
+		h := web(wk).NewHandler()
+		for _, req := range []struct{ method, path string }{{"GET", "/"}, {"GET", "/login"}, {"POST", "/login"}, {"POST", "/api/save/p"}} {
+			w := gatesDo(t, h, req.method, "localhost:5080", req.path, nil, url.Values{"password": {""}})
+			if !gateHeld(w) || w.Header().Get("Set-Cookie") != "" {
+				t.Errorf("%q, %s %s: %d to %q", config, req.method, req.path, w.Code, w.Header().Get("Location"))
+			}
+		}
+		if w := gatesDo(t, h, "GET", "localhost:5080", "/setup", nil, nil); w.Code != http.StatusOK ||
+			!strings.Contains(w.Body.String(), `name="username"`) {
+			t.Errorf("%q, GET /setup: %d", config, w.Code)
 		}
 	}
 }
@@ -421,18 +431,36 @@ func TestLoginAccountKeys(t *testing.T) {
 	}
 }
 
-// gateOpen: wk passes the first-run gate without users, as a wiki without a
-// login on purpose (no-login = yes) does until that goes: for a test of
-// something else that ran on an open wiki. A change of the settings file,
-// which every request's reload reads.
-func gateOpen(t *testing.T, wk *wiki.Wiki) {
+// gateSession: a session cookie of user, one of wk's users in effect
+// (a session key set where wk has none).
+func gateSession(t *testing.T, wk *wiki.Wiki, user string) *http.Cookie {
 	t.Helper()
-	if err := wk.ChangeSettings("", func(f *settingsfile.File) error {
-		f.Set("", "no-login", "yes")
-		return nil
-	}); err != nil || !wk.Settings().NoLogin {
-		t.Fatalf("no-login isn't in effect: %v %s", err, wk.SettingsError())
+	if len(wk.SessionKey) == 0 {
+		wk.SessionKey = []byte(strings.Repeat("k", 64))
 	}
+	w := httptest.NewRecorder()
+	web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), user)
+	cookie := setupCookie(w)
+	if cookie == nil {
+		t.Fatal("no session cookie")
+	}
+	return cookie
+}
+
+// gateSignedIn: wk's handler past the first-run gate, every request
+// signed in as alice, an admin, the wiki's one user: for a test of
+// something else that ran on a wiki without users (no-login = yes) before
+// no-login went.
+func gateSignedIn(t *testing.T, wk *wiki.Wiki) http.Handler {
+	t.Helper()
+	wikitest.WithUsers(t, wk, "alice")
+	wk.Settings().Users["alice"].Role = people.RoleAdmin
+	cookie := gateSession(t, wk, "alice")
+	h := web(wk).NewHandler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.AddCookie(cookie)
+		h.ServeHTTP(w, r)
+	})
 }
 
 // gateHeld: the answer is the first-run gate's: a page sent to /setup, or

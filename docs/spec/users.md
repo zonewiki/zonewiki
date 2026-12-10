@@ -90,7 +90,7 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | `notice` | A line across the top of every page, for everyone (The notice, below) | text, one line, at most 200 characters | none |
 | `imprint` | Where the wiki's imprint is: a link under the page, for whoever isn't signed in (The imprint and privacy links, below) | an address (`https://example.org/imprint`) or a path in the wiki (`/page/imprint`) | none |
 | `privacy` | Where its privacy policy is, beside it | as `imprint` | none |
-| `no-login` | The wiki has no login on purpose, so Zonewiki shows no first-run page (First run, `docs/spec/security.md`); a wiki whose history has users starts without a login only with it (A wiki that lost its users, below). Never beside a login: any write of the file drops it while the file has a user or a password, and setting it on a wiki with one is refused (`noLoginBesideLogin`) | `yes`/`no` (as `query-log`) | no |
+| `no-login` | An old key (Zonewiki 0.8), ignored whatever its value: a wiki without users shows its first-run page all the same (First run, `docs/spec/security.md`). A start logs that it is ignored, and so does a reload that brings it (`WarnNoLoginIgnored`); any write of the file drops it (`SaveConfig`); `config set no-login` is refused | anything (ignored) | — |
 | `mcp-oauth` | `no`: assistants connect with a static token only, not by signing in through the browser (Connecting with OAuth, `docs/spec/mcp.md`) | `yes`/`no` (as `query-log`) | yes, with a login |
 | `oauth-log` | A line in Zonewiki's log for each request of an assistant's connect, naming no secret, to see why a client doesn't connect (The OAuth log, `docs/spec/mcp.md`) | `yes`/`no` (as `query-log`) | no |
 | `storage-max` | How much the wiki may hold: past it, nothing new is made (Storage limit, below) | a size (`5GB`) | no limit |
@@ -273,18 +273,17 @@ Back up `.zone/config` too where the git remote is the only copy, or add the use
 
 #### A wiki that lost its users
 
-A wiki that lost its users doesn't start open (`Store.StartKind`, `go/internal/store/startkind.go`): when the settings it reads set no login (no users and no password) but the history has commits by users (or, without a history, a copy made without its dot-files, its folders say it had users: one in `spaces/` (a made space's or a user's), `private/` or `groups/`),
+A wiki that lost its users doesn't start open (`Store.StartKind`, `go/internal/store/startkind.go`): when the settings it reads name no user (a wiki password or an old `no-login` line doesn't count) but the history has commits by users (or, without a history, a copy made without its dot-files, its folders say it had users: one in `spaces/` (a made space's or a user's), `private/` or `groups/`),
 Zonewiki refuses to start,
 naming one of them,
 and says to restore the file from a backup,
-add the users again with Zonewiki 0.8 and start it once with 0.8, which takes them on (this release's `zonewiki user add` refuses a wiki in format 0 or 1 that had users, as its naming does),
-or set `no-login = yes` (`zonewiki config set no-login yes`) to run without a login on purpose.
-It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys: only `no-login = yes` says no login on purpose.
-Settings with a login (users or a password) ask no git.
+or add the users again with Zonewiki 0.8 and start it once with 0.8, which takes them on (this release's `zonewiki user add` refuses a wiki in format 0 or 1 that had users, as its naming does).
+It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys, a wiki password or an old `no-login`: its first-run page could only name it, and that naming is refused for the same history (`HadUsersBefore`).
+Settings with users ask no git here (their naming asks it).
 A new wiki has no such commits and starts as before, with or without a settings file.
 Without a history, that refusal says to copy the wiki again with its hidden files (`.git`, `.zone/`, `.zone-format`) or restore the settings file, or, where it really is a new wiki without users, to rename or remove the folders: a wiki never named that is run without git and keeps pages in a folder of `spaces/` is refused too, as it can't be told from such a copy.
 A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say there were no users.
-So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git, restore the file, or set `no-login = yes`.
+So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git.
 Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.
 A `.git` symlink to nothing (its repository's volume unmounted) stops every start, with or without the settings file, and no new repository is made in its place.
 A `.git` git doesn't take for a repository (an empty folder: its volume unmounted; one with only `HEAD`, half written) stops every start too, with or without the settings file, before anything is written (`WikiFolderError`): else git's calls would find a repository above the data folder and write in it.
@@ -294,11 +293,11 @@ The history read is the `.git`'s own too, so such a `.git` isn't read as the his
 Every branch counts, not only the one checked out.
 What the repository's own files and config say doesn't hide a user's commit from these reads: no mailmap (a `.mailmap`, `mailmap.file`, `mailmap.blob`), no replace refs (`git replace`), and no conversion before the author is matched, whatever `i18n.logOutputEncoding` or `i18n.commitEncoding` says or a commit's own header names (`git commit` writes `i18n.commitEncoding` there without converting the bytes, so one made under UTF-16 is still a user's: the message then says "someone").
 Where the branches show no user, so do the commits no branch or other ref reaches, among all the repository's objects (`userInObjects`): a user's commit there refuses the start as above, so refs lost (a botched copy) or only partly (a tag or a stash left) can't open the wiki.
-A pack in the repository's own packs folder that lost its index (a `.pack` without its `.idx`), whose objects git passes over, refuses the start too, saying to restore the repository or the file from a backup, or set `no-login = yes`; what else lies in the packs' folder (an interrupted `gc`'s `tmp_pack_*`, a stray file) doesn't.
-A wiki without users and without a login in its settings is refused so too while a `.pack` stands without its `.idx` (a crash, or the moment of a repack), and starts with `no-login = yes`.
+A pack in the repository's own packs folder that lost its index (a `.pack` without its `.idx`), whose objects git passes over, refuses the start too, saying to restore the repository or the file from a backup; what else lies in the packs' folder (an interrupted `gc`'s `tmp_pack_*`, a stray file) doesn't.
+A wiki without users in its settings is refused so too while a `.pack` stands without its `.idx` (a crash, or the moment of a repack).
 So does anything git says on stderr as it lists the objects (an `.idx` empty or corrupt, a damaged object), which it passes over with success; only a partial clone's warning of its promisor remote doesn't.
 A repository without users whose commits no ref reaches (undo's leftovers, a detached `HEAD` whose branch was deleted) starts, and so does one with no commit yet, or only files added.
-This search runs at every start of a wiki whose settings set no login and no `no-login = yes`, and whose branches show no user; on a repository of 100,000 commits it takes about half a second.
+This search runs at every start of a wiki in format 0 or 1 whose settings name no user, and whose branches show no user; on a repository of 100,000 commits it takes about half a second.
 These reads name their repository (`--git-dir`), which git reads whoever owns it (`safe.directory` is passed too): a folder another user owns (root in a container on the host user's folder) starts as before, or is refused for its lost settings file.
 
 ### Commands
@@ -357,11 +356,9 @@ a user who is there already (add) or isn't (the others),
 a value that doesn't check (or isn't one line),
 `config set password`/`mcp-token`/`mcp-read-token` (a user's: `user passwd NAME`, `user token NAME`; without users the command says to name the wiki, `user add NAME`),
 `config unset password` on a wiki without users (unset, it would leave the next start's naming to whoever comes first; `user add NAME` ends it instead), read from the file as the command parsed it, a file it can't read refusing too; `config unset mcp-token` takes the token out (`/mcp` off).
-`config unset no-login` on a wiki without a login isn't refused: only the history says whether the next start takes it, and a wiki whose history has users' commits starts only with a login or `no-login = yes` (A wiki that lost its users, above).
 `user add` of a name with an open invite is refused too (Invite and reset links, below).
-`config set no-login yes` on a wiki with users or a password is refused (the wiki keeps its login), and every write of the file (the commands, the admin page, sign-up, invites, `/setup`, a password changed) drops a `no-login` left beside a login: said before the login, it would open the wiki if the users' sections were later lost.
-An import (`zonewiki import`) takes the archive's file as it is, a `no-login` beside its users too: the start's log line says to remove it, and the next write does.
-A start whose file still has both (written before this) logs the line to remove, and changes nothing.
+`config set no-login` is refused, whatever the value: the key is ignored (a wiki without users waits for its first user, `user add NAME` or the first-run page), and every write of the file (the commands, the admin page, sign-up, invites, `/setup`, a password changed) drops an old `no-login` line.
+An import (`zonewiki import`) takes the archive's file as it is, an old `no-login` too: the start logs that it is ignored, and the next write drops it.
 
 #### Between a password and users
 
@@ -414,10 +411,10 @@ and `GET /api/health` answers 503 with it (without a session: only that there is
 so `zonewiki health` (the container's healthcheck) fails until the file is fixed.
 A broken edit never locks everyone out or opens the wiki.
 A file removed while Zonewiki runs counts the same (taking the users away would open the wiki): Zonewiki keeps its settings until the file is back, or a restart.
-So does a file that takes the login away, no users and no password where there were (by hand, an emptied or truncated file): only a restart takes that, on purpose, and where the history has users' commits only with `no-login = yes` (A wiki that lost its users, above).
-The reload asks no git for it: the running wiki had a login a moment ago, so it keeps it whatever the file says, `no-login = yes` too, and the log says so.
-A wiki already without a login (`no-login = yes`, or no users in its history) takes a change that keeps it without one, `no-login` taken out too: it was open already, and its next start answers for it.
-So does one that takes the last user away while a wiki password or `no-login = yes` stays: a wiki with users is named (format 2) and keeps one (`loginTakenAway`); at a start, format 2 without a user is refused too.
+So does a file that takes the login away, no users and no password where there were (by hand, an emptied or truncated file): only a restart takes that, on purpose, and not where the history has users' commits (A wiki that lost its users, above).
+The reload asks no git for it: the running wiki had a login a moment ago, so it keeps it whatever the file says, and the log says so.
+A wiki already without users takes a change that keeps it without them: it waits for its first user already, and its next start answers for it.
+So does one that takes the last user away while a wiki password stays: a wiki with users is named (format 2) and keeps one (`loginTakenAway`); at a start, format 2 without a user is refused too.
 A change that brings a wiki its first users names it before they are in effect (`nameAtReload`, A wiki without users in `docs/spec/deployment.md`), and is refused where a start would refuse the naming (a user's commit in the history, a folder holding a file in `private/` or `groups/`): the first-run page takes the change back and says why, and a hand edit or `zonewiki user add` is kept in the file, for the next start to answer alike.
 
 #### How the file is written

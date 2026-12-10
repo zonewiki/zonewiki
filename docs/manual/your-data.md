@@ -124,7 +124,6 @@ Changes not committed yet aren't in it.
 > [!WARNING]
 > A git remote has no `.zone/`: no users, no passwords, no settings.
 > A clone of a wiki with users won't start without its `config` (nor with an empty one), and without `.zone/spaces/` no one sees the main space or any space, so keep a copy of `.zone/` beside the remote.
-> To run it without a login on purpose instead: `zonewiki config set no-login yes`.
 > Without `secret_key` everyone signs in again, and without `grants` every assistant connects again.
 
 ### What a backup needn't hold

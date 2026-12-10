@@ -94,7 +94,6 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 // locked meanwhile, and a commit beside it failed ("index.lock: File exists").
 func TestDiffUncommittedTakesNoLock(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	gateOpen(t, wk)
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -113,7 +112,7 @@ func TestDiffUncommittedTakesNoLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(web(wk).NewHandler())
+	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
 	if resp, body := fetch(t, srv, "/diff-uncommitted/p"); resp.StatusCode != 200 || !strings.Contains(string(body), "(no changes)") {
 		t.Fatalf("%d: %.300s", resp.StatusCode, body)
@@ -130,7 +129,6 @@ func TestDiffUncommittedTakesNoLock(t *testing.T) {
 // --no-index exits 1 for a difference: an answer, not a failure).
 func TestDiffUncommittedSaysWhenGitCant(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	gateOpen(t, wk)
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -144,7 +142,7 @@ func TestDiffUncommittedSaysWhenGitCant(t *testing.T) {
 		t.Fatal(err)
 	}
 	wikitest.WritePage(t, wk, "q.md")
-	srv := httptest.NewServer(web(wk).NewHandler())
+	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
 	if resp, body := fetch(t, srv, "/diff-uncommitted/q"); resp.StatusCode != 200 || strings.Contains(string(body), "(no changes)") {
 		t.Errorf("never committed: %d: %.300s", resp.StatusCode, body)

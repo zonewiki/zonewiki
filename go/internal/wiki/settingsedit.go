@@ -53,7 +53,8 @@ var errSettingsMoved = errors.New("the settings file changed since it was read")
 // operation) its entries carried to the new name; and each space whose
 // people it changes by way of a group or admins has a line of who came
 // in and left (logPeopleMoved). by is who a line of .zone/spaces.log
-// names ("" for Zonewiki or the host).
+// names ("" for Zonewiki or the host). An old no-login line, which
+// nothing reads, is left out of what is written.
 func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]string) (st os.FileInfo, moved bool, err error) {
 	if len(f.Lines) == 0 || !strings.HasPrefix(strings.TrimSpace(f.Lines[0]), "#") {
 		header := []string{"# Zonewiki's settings and users (docs/spec/users.md). " +
@@ -63,6 +64,7 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 		}
 		f.Lines = append(header, f.Lines...)
 	}
+	f.Unset("", "no-login") // of 0.8, ignored (WarnNoLoginIgnored): a write drops it
 	parsed, err := people.ParseConfig(f.Text())
 	var s *Settings
 	if err == nil {
@@ -70,9 +72,6 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 	}
 	if err == nil {
 		err = people.KeepsAdmin(SettingsOf(f.Read), s)
-	}
-	if err == nil {
-		err = noLoginBesideLogin(f, s)
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("not changed: %w", err)
@@ -165,24 +164,6 @@ func entriesStuck(before *Settings, by string, come []string, file string, err e
 	}
 	oplog.Logf("%s can't be changed (%v): %s isn't made for %s until the entries naming it there can be taken out", file, err, strings.Join(come, ", "), by)
 	return refusal.RefuseAs(refusal.RefusedConflict, msgEntriesNotNow)
-}
-
-// noLoginBesideLogin: f, whose settings are s, without no-login beside a
-// login. no-login = yes is consent given while the wiki had no
-// login, which a file that later lost its users would start open on
-// (StartKind), so no write leaves it beside a user or a password. Set
-// now on a wiki with a login, it is refused; there already (a first user
-// or a password added, or a file from before), it goes.
-func noLoginBesideLogin(f *settingsfile.File, s *Settings) error {
-	if !s.AuthOn() || !s.NoLogin {
-		return nil
-	}
-	if was := SettingsOf(f.Read); was.AuthOn() && !was.NoLogin {
-		return errors.New("no-login = yes means no login, and the wiki has users or a password: " +
-			"it keeps its login.")
-	}
-	f.Unset("", "no-login")
-	return nil
 }
 
 // SettingsOf: the settings text makes; empty ones if it has an error (a

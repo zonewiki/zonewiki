@@ -62,7 +62,7 @@ func TestReloadSettings(t *testing.T) {
 	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "without a login") {
 		t.Fatalf("login off: %q", wk.SettingsError())
 	}
-	// A wiki password, or one with no-login = yes, in the users' place:
+	// A wiki password, with an old no-login = yes or not, in the users' place:
 	// a named wiki keeps a user (format 2), so that is refused too.
 	for _, text := range []string{"password = " + hash + "\n", "password = " + hash + "\nno-login = yes\n"} {
 		wikitest.Rewrite(t, path, text)
@@ -93,8 +93,8 @@ func TestReloadSettings(t *testing.T) {
 }
 
 // The settings file emptied under a running wiki with users (a failed
-// write, a truncation) keeps its login, and so does one that says
-// no-login = yes: the running wiki had a login a moment ago, so no git is
+// write, a truncation) keeps its login, and so does one with an old
+// no-login = yes, which is ignored: the running wiki had a login a moment ago, so no git is
 // asked, and the log says what the next start takes.
 func TestAReloadThatDropsTheLoginKeepsIt(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "[user maria]\npassword = "+people.HashPassword("pw")+"\n")
@@ -106,7 +106,7 @@ func TestAReloadThatDropsTheLoginKeepsIt(t *testing.T) {
 		}
 		wk.ReloadSettings()
 		if wk.Settings() != before || wk.Settings().Users["maria"] == nil ||
-			!strings.Contains(wk.SettingsError(), "without a login") || !strings.Contains(wk.SettingsError(), "no-login = yes") {
+			!strings.Contains(wk.SettingsError(), "without a login") || strings.Contains(wk.SettingsError(), "no-login") {
 			t.Errorf("%q: %q", text, wk.SettingsError())
 		}
 	}
@@ -419,28 +419,5 @@ func TestGroupOwners(t *testing.T) {
 	if !slices.Equal(now.Users["bob"].Groups, []string{"dev", "zeus"}) || !slices.Equal(now.Includes["all"], []string{"zeus"}) ||
 		!slices.Equal(now.Owners["zeus"], []string{"alice", "carol", "dan", "gone"}) || slices.Contains(now.Groups(), "apollo") {
 		t.Errorf("after the rename:\n%s", f.Text())
-	}
-}
-
-// A wiki password written onto a file whose no-login = yes was written
-// by hand drops it (noLoginBesideLogin), as a first user does
-// (TestNoLoginNeverStaysBesideALogin): left beside the login, it would
-// open the wiki once the password went.
-func TestPasswordWrittenDropsNoLogin(t *testing.T) {
-	t.Parallel()
-	wk, path := wikitest.ConfigWiki(t, "password = "+people.HashPassword("old-password")+"\nno-login = yes\n")
-	f, err := people.ReadConfigFile(path)
-	if err != nil || f == nil {
-		t.Fatal(err)
-	}
-	f.Set("", "password", people.HashPassword("new-password"))
-	if err := wk.SaveConfig(f); err != nil {
-		t.Fatal(err)
-	}
-	if f, err = people.ReadConfigFile(path); err != nil || f == nil {
-		t.Fatal(err)
-	}
-	if _, set := f.Top["no-login"]; set || f.Top["password"].Line == 0 {
-		t.Errorf("after a password written: %q", f.Text())
 	}
 }

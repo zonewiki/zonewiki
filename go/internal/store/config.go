@@ -138,6 +138,18 @@ func (st *Store) WarnRequireEmailIdle(before, s *Settings) {
 	}
 }
 
+// WarnNoLoginIgnored logs, where the settings s come from a file with a
+// no-login line (of Zonewiki 0.8) and those before (nil at a start)
+// didn't, that it is ignored: a wiki without users shows its setup page,
+// the line or not. The next write of the file drops it (SaveConfig).
+func (st *Store) WarnNoLoginIgnored(before, s *Settings) {
+	if s.NoLoginLine && (before == nil || !before.NoLoginLine) {
+		oplog.Logf("%s has a no-login line, which is ignored: a wiki without users waits for its first user, "+
+			"an admin (/setup, or zonewiki user add NAME). The next change of the settings removes the line; "+
+			"or remove it now", people.ConfigName())
+	}
+}
+
 // requireEmailIdle: why require-email does nothing with the settings s, ""
 // where it is off or does something (WarnRequireEmailIdle).
 func (st *Store) requireEmailIdle(s *Settings) string {

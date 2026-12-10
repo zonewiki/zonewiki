@@ -62,7 +62,7 @@ from tests.goserver import config_text
 
 
 def test_the_browser_tests_are_signed_in_as_tester(wiki, page):
-    assert settings.TEST_USER in settings.USERS and "no-login = yes" not in config_text()
+    assert settings.TEST_USER in settings.USERS and f"[user {settings.TEST_USER}]" in config_text()
     page.goto("/")
     assert "/login" not in page.url
     assert any(c["name"] == "session" and c["value"] for c in page.context.cookies())

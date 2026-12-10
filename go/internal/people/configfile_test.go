@@ -55,7 +55,6 @@ func TestLoadSettingsFromFile(t *testing.T) {
 		"\ndate-format = us":            ".zone/config line 2: date-format = us isn't known",
 		"query-log = sometimes":         ".zone/config line 1: query-log = sometimes isn't yes or no",
 		"semantic-min-score = lots":     "line 1: semantic-min-score = lots isn't a similarity",
-		"no-login = sometimes":          ".zone/config line 1: no-login = sometimes isn't yes or no",
 		"mcp-oauth = off":               ".zone/config line 1: mcp-oauth = off isn't yes or no",
 		"timezone = Mars/Olympus":       ".zone/config line 1: timezone = Mars/Olympus isn't a timezone. Use a name like Europe/Vienna",
 		"external-content = X.org/Path": ".zone/config line 1: external-content = x.org/path isn't a host pages may load from",
@@ -293,4 +292,24 @@ func mustParseConfig(t *testing.T, text string) *settingsfile.File {
 		t.Fatal(err)
 	}
 	return f
+}
+
+// An old no-login line is ignored, whatever its value: no error (a 0.8
+// file still starts), nothing read from it but that it is there
+// (NoLoginLine, for the log).
+func TestNoLoginIsIgnored(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{"yes", "no", "", "sometimes"} {
+		f, err := ParseConfig("no-login = " + value + "\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := LoadSettings(f)
+		if err != nil || !s.NoLoginLine || s.AuthOn() {
+			t.Errorf("no-login = %s: %v %+v", value, err, s)
+		}
+	}
+	if s, err := LoadSettings(nil); err != nil || s.NoLoginLine {
+		t.Errorf("no file: %v %+v", err, s)
+	}
 }
