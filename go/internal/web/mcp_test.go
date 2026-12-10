@@ -114,6 +114,11 @@ func TestUploadTicketsWayIn(t *testing.T) {
 	if spend(wiki.UploadTicket{Handed: wiki.Handed{Token: s.Users["alice"].MCPToken}}) {
 		t.Error("a ticket of no user spends through alice's token")
 	}
+	s.Users["alice"].Disabled = true
+	if spend(hers) {
+		t.Error("alice's token's ticket spends once she is disabled")
+	}
+	s.Users["alice"].Disabled = false
 	s.Users = nil
 	if spend(hers) {
 		t.Error("alice's ticket spends once the wiki has no users")
