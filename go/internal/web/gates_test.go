@@ -870,6 +870,18 @@ func TestSetupSaysNoErrorsDetail(t *testing.T) {
 	if strings.Contains(w.Body.String(), "secret-name") || w.Code != http.StatusBadRequest || !strings.Contains(logged, "secret-name") {
 		t.Errorf("GET /setup with a settings error: %d %s, the log: %s", w.Code, w.Body, logged)
 	}
+	for _, text := range []string{"[group secret-team]\nowners = Secret_Owner!\n", "trusted-proxies = secret-host-10.1.2.3\n"} {
+		wk, path := wikitest.ConfigWiki(t, "")
+		sv := web(wk)
+		setupAppend(t, path, text) // no user named: the form gets as far as the write
+		wk.ReloadSettings()
+		for _, form := range []url.Values{nil, setupAlice} {
+			logged := serverStateStderr(t, func() { w = setupSend(t, sv, form, nil) })
+			if strings.Contains(strings.ToLower(w.Body.String()), "secret") || w.Code != http.StatusBadRequest || !strings.Contains(logged, "secret") {
+				t.Errorf("/setup (form %v) with the settings error of %q: %d %s, the log: %s", form != nil, text, w.Code, w.Body, logged)
+			}
+		}
+	}
 	wk, _ = wikitest.ConfigWiki(t, "")
 	wk.Cfg.GitEnabled = true
 	sv = web(wk)
@@ -931,16 +943,19 @@ func TestSetupOwnChangeIsNotMadeTwice(t *testing.T) {
 }
 
 // An error that holds at the second read too (a value the settings refuse)
-// is said on the form, not a server error.
+// is said on the form as a pointer to the log, which has it, not a server
+// error.
 func TestSetupAnErrorTwiceIsSaid(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "")
 	sv := web(wk)
 	if err := settingsfile.Write(path, "query-log = maybe\n"); err != nil {
 		t.Fatal(err)
 	}
-	w := setupSend(t, sv, setupAlice, nil)
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "isn&#39;t yes or no") || setupCookie(w) != nil {
-		t.Errorf("POST /setup: %d %s", w.Code, w.Body)
+	var w *httptest.ResponseRecorder
+	logged := serverStateStderr(t, func() { w = setupSend(t, sv, setupAlice, nil) })
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "see Zonewiki&#39;s log") ||
+		strings.Contains(w.Body.String(), "maybe") || !strings.Contains(logged, "maybe") || setupCookie(w) != nil {
+		t.Errorf("POST /setup: %d %s, the log: %s", w.Code, w.Body, logged)
 	}
 }
 
@@ -953,8 +968,8 @@ func TestSetupADiskErrorIsntShown(t *testing.T) {
 			t.Errorf("%v: said %q", err, said)
 		}
 	}
-	if said := setupErrorSaid(errors.New("not changed: query-log = maybe isn't yes or no.")); !strings.Contains(said, "maybe") {
-		t.Errorf("a settings refusal isn't said: %q", said)
+	if said := setupErrorSaid(errors.New("not changed: query-log = maybe isn't yes or no.")); said != settingsErrorSaid() {
+		t.Errorf("a settings refusal isn't said as a pointer to the log: %q", said)
 	}
 }
 

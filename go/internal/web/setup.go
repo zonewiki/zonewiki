@@ -233,16 +233,19 @@ var (
 )
 
 // setupErrorSaid: what the form says of an error of the naming that isn't
-// one of its own (setLogin): a refusal of the settings ("not changed: ",
-// such as a value they refuse, or the file changed twice meanwhile) as it
-// is; any other, such as a disk's, which names the server's paths to
-// someone who may not be signed in, as a fixed sentence (the log has it).
+// one of its own (setLogin), to someone who may not be signed in, so no
+// error's detail (the log has it): a refusal of the settings ("not
+// changed: ", such as a value in the file they refuse, which may name
+// users, groups and addresses) as /api/health says a settings error
+// (settingsErrorSaid); any other, such as a disk's, which names the
+// server's paths, as a fixed sentence. What the form itself checks is
+// said before (setupFormError).
 func setupErrorSaid(err error) string {
 	var path *fs.PathError
 	var link *os.LinkError
 	var sys *os.SyscallError
 	if strings.HasPrefix(err.Error(), "not changed: ") && !errors.As(err, &path) && !errors.As(err, &link) && !errors.As(err, &sys) {
-		return err.Error()
+		return settingsErrorSaid()
 	}
 	return "The settings file couldn't be read or written, so the wiki isn't named; the server's log says why."
 }
