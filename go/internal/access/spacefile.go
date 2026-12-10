@@ -339,14 +339,14 @@ func (ac *Access) WriteGroupSpaces(s *people.Settings) error {
 // into its file (.zone/spaces/main) with its line in .zone/spaces.log by
 // by ("" for Zonewiki or the host), unless there is a file: one there,
 // also one that can't be read or is empty, is left as it is, as its
-// owners' word; and taken up. For what makes a wiki with users: a start
-// of a new one, the first user set in the browser or by zonewiki user
-// add, the upgrade of a wiki from before the main space had a list.
-// Without it the main space of a wiki with users is no one's.
+// owners' word; and taken up. For zonewiki user add, before it names a
+// wiki's first user, and the tests' wikis; the naming itself writes it
+// with WriteMainSpaceUntaken. Without it the main space of a wiki with
+// users is no one's.
 func (ac *Access) WriteMainSpace(by string) error { return ac.WriteMainSpaceAtStart(by, false) }
 
-// WriteMainSpaceAtStart: WriteMainSpace, an empty file written over where
-// mendEmpty, for a start that is the upgrade (WriteMainSpaceUntaken).
+// WriteMainSpaceAtStart: WriteMainSpace, an empty file a cut-off write
+// left written over where mendEmpty (WriteMainSpaceUntaken).
 func (ac *Access) WriteMainSpaceAtStart(by string, mendEmpty bool) error {
 	if _, err := os.Lstat(ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); err == nil && !(mendEmpty && ac.SpaceFileCutOff(place.MainSpaceFile)) ||
 		err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -356,15 +356,15 @@ func (ac *Access) WriteMainSpaceAtStart(by string, mendEmpty bool) error {
 	return ac.WriteMainSpaceUntaken(by, mendEmpty)
 }
 
-// WriteMainSpaceUntaken: WriteMainSpace, not taken up: for the reload that brings
-// the first users (nameAtReload, ReloadMu held), which reads the spaces'
-// files with the settings it puts in effect, and the move's step, which
-// takes up its files together.
+// WriteMainSpaceUntaken: WriteMainSpace, not taken up: for the naming
+// (nameWiki), whose caller puts the spaces' files in effect with the
+// settings after it (a start, or the reload that brings the first users:
+// nameAtReload, ReloadMu held).
 //
-// mendEmpty: this start is the upgrade (it read a format before
-// store.SpacesFormat, or goes on with a move that one began), whose own write of
-// the file an empty one without a line in the log is, cut off
-// (SpaceFileCutOff): it is written again, and said. Anywhere else, and
+// mendEmpty: this is the naming of a wiki in a format before
+// store.SpacesFormat, whose own earlier write of the file an empty one
+// without a line in the log is, cut off (SpaceFileCutOff): it is written
+// again, and said. Anywhere else, and
 // where the log has the file, an empty file is someone's doing, left as it
 // is, no one's, which the log says (logUnread). A file that can't be
 // looked at (its folder not one) is an error.

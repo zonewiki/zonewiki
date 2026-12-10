@@ -42,8 +42,8 @@ func WriteSynced(path, text string) error {
 // file's; 0o600 as WriteOwnerOnly), the temp file synced to disk before its
 // rename and the folder after it, so that a crash of the host leaves the
 // old file or the new one whole: for a file whose old or cut copy would
-// change who sees what (a space's member list, a list's owners) or break a
-// recovery (an upgrade's journal, the data format). Two syncs, about 10 ms
+// change who sees what (a space's member list, a list's owners) or what
+// the wiki is (the data format, the session key). Two syncs, about 10 ms
 // each on a slow disk: not for a file written at every request.
 func WriteDurable(path, text string, mode os.FileMode) error {
 	return writeFrom(path, strings.NewReader(text), mode, syncFileAndDir)

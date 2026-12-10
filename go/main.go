@@ -122,7 +122,7 @@ func main() {
 	}
 	sv := web.New(wk) // the routes it serves the wiki on
 	wk.MakeReady(format, kind)
-	sv.LogStartWarnings(s) // of the wiki made ready: what a move into spaces/ left
+	sv.LogStartWarnings(s) // of the wiki made ready: pages no one sees, a "~" where none may be, a wiki without users
 	// The semantic index's worker reads tasks: after the task files are set up.
 	wk.StartSemantic(*semanticTest)
 	ln := sv.ListenOn(*addr)
