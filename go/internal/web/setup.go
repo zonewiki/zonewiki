@@ -178,7 +178,7 @@ func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView,
 
 // firstLogin: the change of the settings file that names the wiki: its
 // first user, an admin, with the password's hash, and the wiki's own
-// password and tokens gone (each user has their own). errHasLogin where
+// password and old token lines gone (each user has their own). errHasLogin where
 // the file names a user already; errSignInFirst where it has the wiki's
 // password and signedInWith says the request didn't sign in with it.
 func firstLogin(name, hash string, signedInWith func(wikiHash string) bool) func(f *settingsfile.File) error {

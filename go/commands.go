@@ -315,8 +315,9 @@ func (c *userCommand) setAddedRole(add bool) (firstAdmin bool) {
 	return firstAdmin
 }
 
-// ownKeysGiveWay: the first user added (add): the wiki's own password and
-// tokens give way (with users each has their own); those taken out.
+// ownKeysGiveWay: the first user added (add): the wiki's own password
+// gives way and its old token lines (which open nothing) go (with users
+// each has their own); those taken out.
 func (c *userCommand) ownKeysGiveWay(add bool) []string {
 	var replaced []string
 	for _, key := range people.WikisOwnKeys {

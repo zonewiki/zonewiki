@@ -9,9 +9,12 @@ import pytest
 
 from tests import settings
 from tests.conftest import HOST, write_page
-from tests.goserver import GoServer, _flags, _settings
+from tests.goserver import GoServer, _flags, _settings, token_hash
 
 FORM = {"username": "alice", "password": "correct horse", "again": "correct horse"}
+# The wiki's own MCP token line of an earlier Zonewiki: a known setting
+# that nothing reads, which the naming takes out.
+LEFTOVER_TOKEN = f"mcp-token = {token_hash('wiki-token-wiki-token-wiki-token')}\n"
 
 
 # Without users from the first start (not the tests' TEST_USER): a test
@@ -75,9 +78,10 @@ class TestBeforeALoginIsSet:
     def test_no_token_works(self, client, fresh, monkeypatch):
         """The wiki's own MCP token (an earlier Zonewiki's) works nowhere
         before the naming: not at /mcp, not for an assistant's files."""
-        monkeypatch.setattr(settings, "MCP_TOKEN", "wiki-token-wiki-token-wiki-token")
+        monkeypatch.setattr(settings, "CONFIG_FILE", LEFTOVER_TOKEN)
         bearer = {**HOST, "Authorization": "Bearer wiki-token-wiki-token-wiki-token"}
         resp = client.post("/mcp", headers=bearer, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        assert LEFTOVER_TOKEN in config(fresh)
         assert resp.status_code == 403 and "has no users yet" in resp.get_data(as_text=True)
         assert client.post("/api/upload", headers=bearer, data={"file": "x"}).status_code == 403
         assert client.get("/_assets/x.png", headers=bearer).headers["Location"] == "/setup"
@@ -214,7 +218,8 @@ class TestOnLocalhostToo:
                            headers=HOST).status_code == 302
 
     def test_with_a_name_the_first_user_and_the_wikis_token_ends(self, client, local, monkeypatch):
-        monkeypatch.setattr(settings, "MCP_TOKEN", "wiki-token-wiki-token-wiki-token")
+        monkeypatch.setattr(settings, "CONFIG_FILE", LEFTOVER_TOKEN)
+        assert client.get("/setup", headers=HOST).status_code == 200 and LEFTOVER_TOKEN in config(local)
         assert client.post("/setup", data={**FORM, "username": "alice"}, headers=HOST).status_code == 303
         assert "[user alice]" in config(local) and "role = admin" in config(local)
         assert not re.search(r"^mcp-token", config(local), re.M)

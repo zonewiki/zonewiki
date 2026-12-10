@@ -362,7 +362,7 @@ class TestImport:
         assert (dest / ".zone" / "config").read_text().strip().splitlines()[-1] == "locale = fr"
         assert "password" not in (dest / ".zone" / "config").read_text()
         assert "no users" in r.stdout.decode()
-        # Without it, the wiki keeps its password and token.
+        # Without it, the wiki keeps its password and old token line.
         kept = out / "kept"
         assert zonewiki("import", archive, data=kept).returncode == 0
         assert "password = pbkdf2" in (kept / ".zone" / "config").read_text()
