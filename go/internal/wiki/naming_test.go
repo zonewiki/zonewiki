@@ -225,3 +225,25 @@ func TestNamingStopsWhereItCantWrite(t *testing.T) {
 		t.Error("written before the old folders were seen")
 	}
 }
+
+// A move into spaces/ that Zonewiki 0.8 began and a kill cut off (its
+// journal there, the format already 2, folders still in private/ and
+// groups/) isn't started on as named: the start is refused, sent to 0.8,
+// which finishes the move. So is a journal that can't be looked at.
+func TestNamingRefusesACutOffMove(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, 2, true)
+	if err := os.WriteFile(wk.spacesJournal(), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := namingStart(wk); err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") || strings.Contains(err.Error(), "0.7") {
+		t.Errorf("a journal: %v", err)
+	}
+	_ = os.Remove(wk.spacesJournal())
+	if err := os.Symlink(wk.spacesJournal(), wk.spacesJournal()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := namingStart(wk); err == nil {
+		t.Error("a journal that can't be looked at")
+	}
+}

@@ -60,7 +60,7 @@ var contentNotUsedAbove = map[string]string{
 	"BaseList":              notYetUnexported, "Content.ApplyListRename": notYetUnexported,
 	"Content.CarryTaskFiles": notYetUnexported, "Content.CatchUpTasks": notYetUnexported,
 	"Content.CommitOthersDrafts": notYetUnexported,
-	"Content.LastCommits.Wiki": notYetUnexported, "Content.ListDeleteAsked": notYetUnexported,
+	"Content.LastCommits.Wiki":   notYetUnexported, "Content.ListDeleteAsked": notYetUnexported,
 	"Content.ListDeletedPages": notYetUnexported, "Content.ListRenameAsked": notYetUnexported,
 	"Content.MarkSeen": notYetUnexported, "Content.MoveStatus": notYetUnexported, "Content.NewsFor": notYetUnexported,
 	"Content.NotYoursFolder": notYetUnexported, "Content.PinnedLists": notYetUnexported,

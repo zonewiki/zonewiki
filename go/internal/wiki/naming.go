@@ -8,7 +8,10 @@
 package wiki
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -40,7 +43,7 @@ func (wk *Wiki) nameWiki() error {
 
 // startKind: what StartFromSettings asks of the wiki before git is set up:
 // the temp files of a cut-off write of .zone-format dropped, its format
-// (CheckWikiFormat) and what the start is to do with its users
+// (CheckWikiFormat), a move into spaces/ cut off (cutOffMove) and what the start is to do with its users
 // (StartKind); an error stops the start.
 func (wk *Wiki) startKind() (int, store.StartKind, error) {
 	wk.DropFormatTemps()
@@ -48,8 +51,26 @@ func (wk *Wiki) startKind() (int, store.StartKind, error) {
 	if err != nil {
 		return format, store.NotNamed, err
 	}
+	if err := wk.cutOffMove(); err != nil {
+		return format, store.NotNamed, err
+	}
 	kind, err := wk.StartKind()
 	return format, kind, err
+}
+
+// cutOffMove: why a start won't go on where Zonewiki 0.8's move into
+// spaces/ was cut off (its journal is there, whatever the format says):
+// only 0.8 finishes it. An error too where the journal can't be looked at.
+func (wk *Wiki) cutOffMove() error {
+	_, err := os.Lstat(wk.spacesJournal())
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return fmt.Errorf("%s can't be looked at, to see whether a move into spaces/ was cut off: %v", wk.spacesJournal(), err)
+	}
+	return fmt.Errorf("a move of private/ and groups/ into spaces/ was cut off (%s is there): start the wiki once with Zonewiki 0.8, "+
+		"which finishes it, then this release", wk.spacesJournal())
 }
 
 // nameAtStart: what MakeReady does with the users StartKind found: names
