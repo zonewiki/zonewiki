@@ -127,10 +127,15 @@ def aimed(value):
     return value
 
 
-def write_connections(wiki, connections):
+def write_connections(client, wiki, connections):
     """.zone/grants with a connection for each (token, user, limit): limit
     is what it was given less than its user, as the file keeps it
-    ({"no_private": True, "spaces": []}); the token is its access token."""
+    ({"no_private": True, "spaces": []}); the token is its access token.
+    The server runs with the users first, which names the wiki, as a real
+    wiki is named before its users connect: the start that names a wiki
+    ends every user's connection it finds, as one from a time it had
+    users before."""
+    client.live.ensure()
     later = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     sha = lambda text: "sha256:" + hashlib.sha256(text.encode()).hexdigest()  # noqa: E731
     (wiki / ".zone").mkdir(exist_ok=True)
@@ -357,7 +362,7 @@ def test_a_connection_without_the_main_space_reads_the_wikis_guide_alone(client,
     searches or histories; an admin's (dana's) connection so given reads it
     and doesn't write it."""
     with_crew(wiki)
-    write_connections(wiki, [("alice-conn", "alice", limit), ("dana-conn", "dana", limit)])
+    write_connections(client, wiki, [("alice-conn", "alice", limit), ("dana-conn", "dana", limit)])
     for token in ("alice-conn", "dana-conn"):
         for slug in ("plans", "index", DIARY):
             assert connection(client, token, "read_page", slug=slug).startswith(f'No page "{slug}"'), (token, slug)

@@ -786,10 +786,13 @@ class ConnectionPlace(MainPlace):
         if limit["no_private"]:     # it makes no note of its own to aim from
             self.mcp_writes = [(tool, args) for tool, args in MainPlace.mcp_writes if "{bobs}" not in args.values()]
 
-    def wiki(self, git_wiki_dir, monkeypatch):
+    def wiki(self, git_wiki_dir, monkeypatch, client=None):
+        """The wiki, named by a start of client's server before the
+        connection is written (M.write_connections): client is needed."""
+        assert client is not None, "a connection's place needs the client, whose server names the wiki first"
         wiki = super().wiki(git_wiki_dir, monkeypatch)
         M.with_crew(wiki)
-        M.write_connections(wiki, [(self.users[self.outsiders[0]][1], "alice", self.limit)])
+        M.write_connections(client, wiki, [(self.users[self.outsiders[0]][1], "alice", self.limit)])
         return wiki
 
     def changed_by_them(self, stat, author):
@@ -898,10 +901,10 @@ def test_the_connections_are_alices_and_reach_what_they_were_given(client, git_w
     """The connections' probes ask something: alice reads the main space,
     her connection given crew reads crew, and the one given no space
     answers as hers, of a page it doesn't reach as of none."""
-    MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch)
+    MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch, client)
     assert SECRET in ask(client, MAIN_ONLY_CREW, "alice", "read_page", slug="plans")
     assert "Crew notes" in ask(client, MAIN_ONLY_CREW, "alice-crew", "read_page", slug="spaces/crew/notes")
-    M.write_connections(git_wiki_dir, [(MAIN_NO_SPACE.users["alice-none"][1], "alice", MAIN_NO_SPACE.limit)])
+    M.write_connections(client, git_wiki_dir, [(MAIN_NO_SPACE.users["alice-none"][1], "alice", MAIN_NO_SPACE.limit)])
     assert ask(client, MAIN_NO_SPACE, "alice-none", "read_page", slug="spaces/crew/notes").startswith('No page "spaces/crew/notes"')
 
 
@@ -1020,8 +1023,8 @@ def asked(table, *names):
 
 
 @pytest.fixture()
-def wiki(place, git_wiki_dir, monkeypatch):
-    return place.wiki(git_wiki_dir, monkeypatch)
+def wiki(place, client, git_wiki_dir, monkeypatch):
+    return place.wiki(git_wiki_dir, monkeypatch, **({"client": client} if isinstance(place, ConnectionPlace) else {}))
 
 
 def sign_in(client, place, who):
@@ -1383,7 +1386,7 @@ def journal_list(client, git_wiki_dir, monkeypatch):
     git(wiki, "commit", "-q", "-m", "Her journal's list")
     monkeypatch.setattr(settings, "USERS", {**test_privacy.USERS, "carol": ("carol-pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"role": "admin"}})
-    test_main_space.write_connections(wiki, [("alice-noprivate", "alice", test_main_space.NO_SPACE)])
+    test_main_space.write_connections(client, wiki, [("alice-noprivate", "alice", test_main_space.NO_SPACE)])
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
     assert JOURNAL_LIST_TASK in client.get("/api/tasks", query_string={"list": "private/journal/todo"}, headers=HOST).data.decode()
     assert JOURNAL_LIST_TASK in client.get("/api/tasks", query_string={"list": "Private/Journal/todo"}, headers=HOST).data.decode()
@@ -1627,7 +1630,7 @@ def test_a_space_the_connection_wasnt_given_is_none_to_create_task_list(client, 
     """A connection given crew and alice's own makes no list in the main
     space, by its word or by default, and answers for it as for a space
     there is none of; alice herself makes one there."""
-    wiki = MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch)
+    wiki = MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch, client)
     before = M.main_files(wiki)
     text = ask(client, MAIN_ONLY_CREW, "alice-crew", "create_task_list", name="stolen", space="main", summary="x")
     assert text == ask(client, MAIN_ONLY_CREW, "alice-crew", "create_task_list", name="stolen", space="nospace", summary="x").replace("nospace", "main")
@@ -1639,7 +1642,7 @@ def test_a_space_the_connection_wasnt_given_is_none_to_create_task_list(client, 
     assert ask(client, MAIN_ONLY_CREW, "alice", "create_task_list", name="hers", space="main", summary="x").startswith(
         say.created_list("hers", say.list_seen_main("Wiki", "alice and carol")) + " ")
     none = MAIN_NO_SPACE.users["alice-none"][1]
-    M.write_connections(wiki, [(none, "alice", MAIN_NO_SPACE.limit)])
+    M.write_connections(client, wiki, [(none, "alice", MAIN_NO_SPACE.limit)])
     assert ask(client, MAIN_NO_SPACE, "alice-none", "create_task_list", name="x", space="crew", summary="x") == \
         '"crew" is no space reached here; no space is reached here: only the wiki\'s guide is read'
 
@@ -1651,7 +1654,7 @@ def test_a_write_into_a_list_the_connection_doesnt_reach_names_its_spaces(client
     the main space, moves none there and renames none there: each is
     refused with the spaces it reaches, as a list of a space there is none
     of is, and the main space's files are as they were."""
-    wiki = MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch)
+    wiki = MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch, client)
     conn = lambda tool, **args: ask(client, MAIN_ONLY_CREW, "alice-crew", tool, **args)  # noqa: E731
     assert "Created the list" in conn("create_task_list", name="crewlist", space="crew", summary="x")
     made = conn("create_task", title="Crew's", list="crew/crewlist")
@@ -1678,11 +1681,12 @@ def test_a_space_she_is_in_but_the_connection_wasnt_given_is_none_to_it(client, 
     """The made space lab is alice's, with her list plan, but her connection
     was given crew alone: create_task_list's space lab and a write into a
     list of lab answer as for a space there is none of, list or no list."""
-    wiki = MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch)
+    wiki = MAIN_ONLY_CREW.wiki(git_wiki_dir, monkeypatch, client)
     (wiki / ".zone/spaces/lab").write_text("members = alice:owns\n")
     (wiki / "spaces/lab").mkdir(parents=True, exist_ok=True)
     sign_in(client, MAIN_ONLY_CREW, "alice")
-    assert client.post("/tasks/new-list", data={"name": "plan", "for": "group:lab"}, headers=HOST).headers["Location"] == "/tasks?list=lab/plan"
+    # lab's file is taken up by the running server (it named the wiki first): until then New list… refuses.
+    assert until(lambda: client.post("/tasks/new-list", data={"name": "plan", "for": "group:lab"}, headers=HOST).headers["Location"] == "/tasks?list=lab/plan")
     conn = lambda tool, **args: ask(client, MAIN_ONLY_CREW, "alice-crew", tool, **args)  # noqa: E731
     made = conn("create_task_list", name="stolen", space="lab", summary="x")
     assert made == conn("create_task_list", name="stolen", space="nospace", summary="x").replace("nospace", "lab")
@@ -1777,7 +1781,7 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
     (wiki / ".zone/spaces/~alice/journal").write_text(f"title = {title}\n")
     monkeypatch.setattr(settings, "USERS", {**test_privacy.USERS, "carol": ("carol-pw", ""), "vera": ("vera-pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"role": "admin"}, "vera": {"role": "viewer"}})
-    test_main_space.write_connections(wiki, [("alice-noprivate", "alice", test_main_space.NO_SPACE)])
+    test_main_space.write_connections(client, wiki, [("alice-noprivate", "alice", test_main_space.NO_SPACE)])
     users = {**test_privacy.USERS, "carol": ("carol-pw", ""), "vera": ("vera-pw", "")}
 
     def login(who):
@@ -1829,7 +1833,7 @@ def test_a_private_spaces_own_task_is_its_users_alone(client, git_wiki_dir, monk
     wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
     monkeypatch.setattr(settings, "USERS", {**test_privacy.USERS, "carol": ("carol-pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"role": "admin"}})
-    test_main_space.write_connections(wiki, [("alice-noprivate", "alice", test_main_space.NO_SPACE)])
+    test_main_space.write_connections(client, wiki, [("alice-noprivate", "alice", test_main_space.NO_SPACE)])
     users = {**test_privacy.USERS, "carol": ("carol-pw", "")}
 
     def tasks_of(who):
