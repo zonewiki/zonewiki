@@ -1113,7 +1113,7 @@ Code is left alone, as a rename leaves it; so are a task's comments, a link with
 
 #### Sharing mode
 
-Whenever the wiki comes to format 2 (the move, a wiki with nothing to move, the first users that come while Zonewiki runs), each folder `noshare` names in `private/` or `groups/` is named in `spaces/` too, by name, whether it moves or not (`private/alice/x/` is `spaces/~/alice/x/` too), and `private/` or `groups/` whole is `spaces/` whole too, which hides the users' and the groups' folders made later as well (never less than before, a little more: `noshare` can't name all users' folders alone).
+Whenever the wiki comes to format 2 (a start that names it, `nameWiki`, before format 2 is written; the first users that come while Zonewiki runs), each folder `noshare` names in `private/` or `groups/` is named in `spaces/` too, by name (`private/alice/x/` is `spaces/~/alice/x/` too), and `private/` or `groups/` whole is `spaces/` whole too, which hides the users' and the groups' folders made later as well (never less than before, a little more: `noshare` can't name all users' folders alone).
 The old names stay: they hide the history from before `spaces/` too.
 Where they can't be added to the settings file, a start stops, saying what to mend (or to set `noshare` by hand), and a reload keeps the settings from before.
 A change of the settings that brings the first users asks `usersCame` (from `ReloadSettings`), and `zonewiki upgrade --dry-run` asks `SpacesMoveDryRun` (`upgradeMain` in `go/main.go`).
