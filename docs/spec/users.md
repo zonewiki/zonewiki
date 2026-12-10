@@ -362,7 +362,7 @@ a value that doesn't check (or isn't one line),
 `config unset password` on a wiki without users (unset, it would leave the next start's naming to whoever comes first; `user add NAME` ends it instead), read from the file as the command parsed it, a file it can't read refusing too; `config unset mcp-token` takes the token out (`/mcp` off).
 `config unset no-login` on a wiki without a login isn't refused: only the history says whether the next start takes it, and a wiki whose history has users' commits starts only with a login or `no-login = yes` (A wiki that lost its users, above).
 `user add` of a name with an open invite is refused too (Invite and reset links, below).
-`config set no-login yes` on a wiki with users or a password is refused (the wiki keeps its login: "it keeps its login"), and every write of the file (the commands, the admin page, sign-up, invites, `/setup`, a password changed) drops a `no-login` left beside a login: said before the login, it would open the wiki if the users' sections were later lost.
+`config set no-login yes` on a wiki with users or a password is refused (the wiki keeps its login), and every write of the file (the commands, the admin page, sign-up, invites, `/setup`, a password changed) drops a `no-login` left beside a login: said before the login, it would open the wiki if the users' sections were later lost.
 An import (`zonewiki import`) takes the archive's file as it is, a `no-login` beside its users too: the start's log line says to remove it, and the next write does.
 A start whose file still has both (written before this) logs the line to remove, and changes nothing.
 
