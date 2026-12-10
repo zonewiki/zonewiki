@@ -550,7 +550,7 @@ def test_chips_write_the_kind_into_the_query(page, wiki):
     # it; typing is:… presses its chip. The title list and content matches
     # follow the query.
     wiki.write("heron", "# Heron\n\nThe heron waits.\n")
-    wiki.write("2026-10-27_09-00-00_heron-sighting", "# Heron sighting\n\nA heron again.\n")
+    wiki.write("spaces/~/tester/2026-10-27_09-00-00_heron-sighting", "# Heron sighting\n\nA heron again.\n")
     page.request.post("/api/tasks", data={"title": "Photograph the heron"})
     page.goto("/page/index")
     page.keyboard.press("Control+p")
@@ -569,7 +569,7 @@ def test_chips_write_the_kind_into_the_query(page, wiki):
     expect(chip("note")).to_have_attribute("aria-pressed", "true")
     expect(chip("")).to_have_attribute("aria-pressed", "false")
     expect(titles).to_have_count(1)
-    expect(titles.first).to_have_attribute("data-slug", "2026-10-27_09-00-00_heron-sighting")
+    expect(titles.first).to_have_attribute("data-slug", "spaces/~/tester/2026-10-27_09-00-00_heron-sighting")
     expect(cards).to_have_count(1)
 
     chip("task").click()
