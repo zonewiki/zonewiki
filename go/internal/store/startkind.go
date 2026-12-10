@@ -36,7 +36,8 @@ const (
 // no git asked. Format 0 or 1 with users is refused where it had users
 // before (a user's commit, or folders in private/ or groups/), which only
 // Zonewiki 0.8 takes on; without users, where a settings file that sets no
-// login lost them (a user's commit, or without .git the old folders).
+// login lost them (a user's commit, or without .git a folder in
+// spaces/~/, private/ or groups/).
 func (st *Store) StartKind() (StartKind, error) {
 	format, err := st.ReadWikiFormat()
 	if err != nil {
@@ -74,8 +75,8 @@ func (st *Store) hadUsersBefore() error {
 
 // lostUsers: why a wiki in format 0 or 1 whose settings set no login lost
 // its users' file: a user's commit in its history, or without a history
-// the folders of its users and groups (private/, groups/); nil where
-// nothing says it had users.
+// (a copy without its dot-files) the folders of its users and groups
+// (spaces/~/, private/, groups/); nil where nothing says it had users.
 func (st *Store) lostUsers() error {
 	user, err := st.usersInHistory()
 	if err != nil {
@@ -90,6 +91,9 @@ func (st *Store) lostUsers() error {
 			user, people.ConfigName(), people.ConfigName(), people.ConfigName())
 	}
 	folder, err := st.oldFolder()
+	if err == nil && folder == "" {
+		folder, err = firstFolder(st.Cfg.Data, place.UsersDir)
+	}
 	if err != nil {
 		return err
 	}
@@ -97,8 +101,9 @@ func (st *Store) lostUsers() error {
 		return err
 	}
 	return fmt.Errorf("this wiki has no history, its settings file %s sets no users and no password, and %s holds a folder, "+
-		"as a wiki with users kept its users' and groups' pages before spaces/: if it had users, restore %s from a backup; "+
-		"if not, rename %s/ and %s/", people.ConfigName(), folder, people.ConfigName(), place.FormerUsersFolder(), place.FormerGroupsFolder())
+		"as a wiki with users keeps its users' pages (%s/) or kept its users' and groups' pages before spaces/ (%s/, %s/): "+
+		"if it had users, restore %s from a backup; if not, rename the folder", people.ConfigName(), folder,
+		place.UsersDir, place.FormerUsersFolder(), place.FormerGroupsFolder(), people.ConfigName())
 }
 
 // OldFoldersError: why a wiki can't be named while private/ or groups/
@@ -119,14 +124,24 @@ func (st *Store) OldFoldersError() error {
 // "" where neither holds one; an error where either can't be listed.
 func (st *Store) oldFolder() (string, error) {
 	for _, dir := range []string{place.FormerUsersFolder(), place.FormerGroupsFolder()} {
-		entries, err := os.ReadDir(filepath.Join(st.Cfg.Data, dir))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return "", fmt.Errorf("%s/ can't be listed, to see whether it holds a user's or a group's pages from before spaces/: %v", dir, err)
+		if folder, err := firstFolder(st.Cfg.Data, dir); err != nil || folder != "" {
+			return folder, err
 		}
-		for _, e := range entries {
-			if e.IsDir() || e.Type()&fs.ModeSymlink != 0 { // a link may name a folder
-				return place.FormerFolder(dir, e.Name()), nil
-			}
+	}
+	return "", nil
+}
+
+// firstFolder: the first folder in dir, a folder of the wiki at data
+// ("private/alice"), "" where it holds none or isn't there; an error where
+// it can't be listed.
+func firstFolder(data, dir string) (string, error) {
+	entries, err := os.ReadDir(filepath.Join(data, filepath.FromSlash(dir)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("%s/ can't be listed, to see whether it holds a user's or a group's pages: %v", dir, err)
+	}
+	for _, e := range entries {
+		if e.IsDir() || e.Type()&fs.ModeSymlink != 0 { // a link may name a folder
+			return dir + "/" + e.Name(), nil
 		}
 	}
 	return "", nil

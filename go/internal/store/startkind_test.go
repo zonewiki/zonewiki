@@ -213,3 +213,37 @@ func TestStartKindWhenItCantSay(t *testing.T) {
 		t.Errorf("users, a git that can't start: %v", kind)
 	}
 }
+
+// A wiki copied without its dot-files (no .git, no .zone-format, no
+// settings) that holds a user's folder in spaces/~/ had users: it is
+// refused, else their pages were everyone's. Only a wiki password or
+// no-login says it is run without users on purpose. A spaces/~/ that
+// can't be listed is refused too.
+func TestStartKindOfACopyWithUsersFolders(t *testing.T) {
+	st := testStore(t, nil)
+	startKindSettings(t, st, "")
+	writePage(t, st, "spaces/team/plan.md") // a space's folder alone says nothing
+	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
+		t.Errorf("no .git, a space's folder: %v %v", kind, err)
+	}
+	writePage(t, st, "spaces/~/alice/diary.md")
+	if kind, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), "spaces/~/alice") {
+		t.Errorf("no .git, a user's folder: %v %v", kind, err)
+	}
+	startKindSettings(t, st, "no-login = yes\n")
+	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
+		t.Errorf("no .git, a user's folder, no-login: %v %v", kind, err)
+	}
+	st = testStore(t, nil)
+	startKindSettings(t, st, "")
+	if err := os.MkdirAll(filepath.Join(st.Cfg.Data, "spaces"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	loop := filepath.Join(st.Cfg.Data, "spaces", "~")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	if kind, err := st.StartKind(); err == nil {
+		t.Errorf("spaces/~/ can't be listed: %v", kind)
+	}
+}
