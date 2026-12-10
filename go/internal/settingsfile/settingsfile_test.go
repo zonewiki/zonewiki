@@ -161,3 +161,23 @@ func TestGroupEdits(t *testing.T) {
 		t.Errorf("what the edits wrote: %v", err)
 	}
 }
+
+// A line unset leaves no second blank line where it stood: the first
+// user added takes the wiki's own lines out after its section is written.
+func TestUnsetLeavesNoDoubleBlankLine(t *testing.T) {
+	f, err := parse("# about\n\nlocale = de\nhosts = x\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Set("bella", "password", "h")
+	f.Unset("", "locale")
+	f.Unset("", "hosts")
+	if got, want := f.Text(), "# about\n\n[user bella]\npassword = h\n"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+	f, _ = parse("locale = de\n\n# kept\nhosts = x\n\nnoshare = y\n")
+	f.Unset("", "hosts")
+	if got, want := f.Text(), "locale = de\n\n# kept\n\nnoshare = y\n"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}

@@ -266,6 +266,9 @@ func (f *File) unset(section, key string) {
 	for i := max(start, 0); start >= 0 && i < end; i++ {
 		if k, _, found := strings.Cut(f.Lines[i], "="); found && !isComment(f.Lines[i]) && strings.TrimSpace(k) == key {
 			f.Lines = slices.Delete(f.Lines, i, i+1)
+			if i > 0 && i < len(f.Lines) && strings.TrimSpace(f.Lines[i-1]) == "" && strings.TrimSpace(f.Lines[i]) == "" {
+				f.Lines = slices.Delete(f.Lines, i, i+1) // no second blank line where it stood
+			}
 			return
 		}
 	}
