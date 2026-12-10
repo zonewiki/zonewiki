@@ -643,6 +643,14 @@ func TestConfigCommands(t *testing.T) {
 		!strings.Contains(out, "mcp-token          (ignored)") || strings.Contains(out, "password") || strings.Contains(out, "sha256") {
 		t.Errorf("check with a read-only token:\n%s", out)
 	}
+	// A wiki not named yet, with its own password: shown as set, never its hash.
+	_ = settingsfile.Write(filepath.Join(wiki2, ".zone", "config"), "password = "+hash+"\n")
+	if code, out, _ := run("", "check"); code != 0 || !strings.Contains(out, "password           (set)") ||
+		strings.Contains(out, hash) || strings.Contains(out, "sha256") {
+		t.Errorf("check with the wiki's own password:\n%s", out)
+	}
+	_ = settingsfile.Write(filepath.Join(wiki2, ".zone", "config"), "mcp-token = "+people.HashToken("t")+
+		"\nmcp-read-token = "+people.HashToken("r")+"\n")
 	if code, _, errs := run("", "unset", "mcp-read-token"); code != 0 {
 		t.Fatal(errs)
 	}

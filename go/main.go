@@ -138,6 +138,9 @@ func main() {
 // command (a typo, or upgrade, which was Zonewiki 0.8's): nothing starts.
 func noCommand(word string) string {
 	said := fmt.Sprintf("zonewiki: %q is no command (zonewiki --help lists them)", word)
+	if commands[word] != nil {
+		said = fmt.Sprintf("zonewiki: the command %q goes first, before any flag (zonewiki %s --help)", word, word)
+	}
 	if word == "upgrade" {
 		said += "; upgrade was Zonewiki 0.8's: a wiki from before spaces starts once with 0.8, then with this release"
 	}

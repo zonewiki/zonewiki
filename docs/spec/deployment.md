@@ -269,6 +269,7 @@ An address with a host is taken as written (`--addr 0.0.0.0:5080`), and asks for
 A port another program has stops Zonewiki with what to do (`portTaken` in `go/internal/web/server.go`): the default is not 5000, which a Mac's AirPlay Receiver and a Synology's DSM use, but another program may have 5080 too, most often a Zonewiki started before: `--addr :5081`.
 The message asks whether a Zonewiki runs already, and names AirPlay Receiver only for port 5000.
 `zonewiki --help` lists the flags, the commands (`user`, `group`, `config`, `eval`, `health`, `manual`, `licenses`; each takes `--help` too) and the environment.
+A word left after the flags is refused with exit 2 and nothing starts (`noCommand` in `go/main.go`): a typo, `upgrade` (0.8's), or a command written after a flag.
 `zonewiki version` (or `--version`) prints the version and the build, as the start-up line does (`Zonewiki 0.5.0 (c28ec9e 2026-09-26 19:22)`), without a wiki.
 
 ### What the binary holds

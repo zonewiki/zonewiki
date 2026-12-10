@@ -3034,6 +3034,14 @@ class TestUsage:
         assert r.returncode != 0 and word in r.stderr and "zonewiki --help" in r.stderr, r.stderr
         assert not list(tmp_path.iterdir())
 
+    def test_a_command_after_a_flag_is_told_to_go_first(self, tmp_path):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
+        env["ZONE_DATA"] = str(tmp_path)
+        r = subprocess.run([str(binary()), "--addr", "127.0.0.1:0", "user", "list"], env=env,
+                           capture_output=True, text=True, timeout=10)
+        assert r.returncode != 0 and '"user" goes first' in r.stderr and "no command" not in r.stderr, r.stderr
+        assert not list(tmp_path.iterdir())
+
     @pytest.mark.parametrize("command", ["user", "config", "eval", "health", "licenses", "export", "import"])
     @pytest.mark.parametrize("arg", ["--help", "-h"])
     def test_command(self, command, arg):
