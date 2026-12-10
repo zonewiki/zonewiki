@@ -1145,6 +1145,7 @@ A folder that holds anything is refused, the fresh wiki a first start made inclu
 Empty the folder, or point `ZONE_DATA` at a new one.
 
 The import says what came: how many pages, the format, the users, and the settings it left in the file.
+Without users it says what the start will ask: for an archive in format 2 a user (`zonewiki user add NAME`), for an older one, where its history has users' changes, the users again with Zonewiki 0.8.
 Then start Zonewiki: it brings a wiki of an older format up to date as it does at any start (The data format, above: an earlier Zonewiki's archive of a wiki with users in the layout before `spaces/` is refused, The move into spaces/), and makes the folder's `_assets/`, the session key and the indexes.
 A wiki in a format newer than this Zonewiki knows is refused, with the newer Zonewiki as the way to go.
 

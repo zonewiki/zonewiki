@@ -769,9 +769,7 @@ func (r *importRun) report(wk *wiki.Wiki) {
 		said += ". The archive held no settings file, so no users."
 	}
 	if len(r.users) == 0 {
-		// What its start refuses (StartKind), said before it is tried.
-		said += " Where its history has users' changes, Zonewiki doesn't start on it without them: " +
-			"restore its settings file, or add them again with Zonewiki 0.8."
+		said += usersWantedSaid(r.format)
 	}
 	fmt.Fprintln(r.stdout, said)
 	if len(r.left) > 0 {
@@ -799,6 +797,19 @@ func (r *importRun) report(wk *wiki.Wiki) {
 			"signing in connects again; an MCP token works as before, at this Zonewiki's address.")
 	}
 	fmt.Fprintln(r.stdout, "Start Zonewiki on it now.")
+}
+
+// usersWantedSaid: what an import without users says its start refuses
+// (StartKind), before it is tried: a wiki in format (its archive's) 2 had
+// users, and wants one; an older one wants its users again where its
+// history has their changes.
+func usersWantedSaid(format int) string {
+	if format >= wiki.WikiFormat {
+		return " A wiki in this format had users, and Zonewiki doesn't start on it without one: " +
+			"restore its settings file, or add a user (zonewiki user add NAME)."
+	}
+	return " Where its history has users' changes, Zonewiki doesn't start on it without them: " +
+		"restore its settings file, or add them again with Zonewiki 0.8."
 }
 
 // headRE: what .git/HEAD says when a branch is checked out.

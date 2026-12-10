@@ -146,3 +146,20 @@ func TestAnImportWritesTheSpacesFilesDurably(t *testing.T) {
 		}
 	}
 }
+
+// An import without users says what its start will ask: for a named wiki
+// (format 2) a user (zonewiki user add NAME), as the start's refusal does;
+// for an older one, the users again with Zonewiki 0.8.
+func TestAnImportWithoutUsersSaysHowToAddThem(t *testing.T) {
+	wk := importFolder(t)
+	for _, c := range []struct {
+		format int
+		want   string
+	}{{wiki.WikiFormat, "zonewiki user add NAME"}, {1, "Zonewiki 0.8"}} {
+		var out bytes.Buffer
+		(&importRun{stdout: &out, format: c.format}).report(wk)
+		if !strings.Contains(out.String(), c.want) || c.format == wiki.WikiFormat && strings.Contains(out.String(), "0.8") {
+			t.Errorf("format %d: %s", c.format, out.String())
+		}
+	}
+}
