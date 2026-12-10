@@ -54,25 +54,23 @@
       the top bar's bell);
     - the settings: Settings (the settings pages, which are tabs of each
       other: Connect an assistant, Change password, Groups, Usage;
-      settingsTabs in views.go), in a wiki without a login Connect an
-      assistant, the one there is; Admin for an admin;
+      settingsTabs in views.go); Admin for an admin;
     - Help (the manual, help.go; sharing mode is S, not an item here);
     - Sign out.
-    With users it is the user menu: who is signed in first. A phone has the
+    It is the user menu: who is signed in first. A phone has the
     same menu. An item with a shortcut shows its key
     where there is a keyboard (data-key, as a task's menu does). Opened by
     the top right's button (js/chrome.js). Outside the tab bar's nav: its
     touch handling picks a tab by position. */}}
 {{define "module_menu" -}}
-<div class="module-menu-backdrop" hidden></div><div class="module-menu page-menu" role="menu" aria-label="{{if .user}}Account{{else}}Menu{{end}}" hidden>
+<div class="module-menu-backdrop" hidden></div><div class="module-menu page-menu" role="menu" aria-label="Account" hidden>
 {{- with .user}}<div class="menu-who">Signed in as <strong>{{.}}</strong></div>{{end -}}
 {{- if or .changes .watches}}
 {{- if .changes}}<a href="/changes" role="menuitem" class="menu-changes" data-key="g c">Changes</a>{{end -}}
 {{- if .watches}}<a href="/changes?watched=1" role="menuitem" class="menu-watched">Watched pages</a>{{end -}}
 <hr class="task-menu-sep">
 {{- end -}}
-{{- with .settings}}<a href="{{(index . 0).Href}}" role="menuitem" class="menu-settings">Settings</a>
-{{- else}}<a href="/assistant" role="menuitem" class="menu-assistant">Connect an assistant</a>{{end -}}
+{{- with .settings}}<a href="{{(index . 0).Href}}" role="menuitem" class="menu-settings">Settings</a>{{end -}}
 {{- if .admin}}<a href="/admin" role="menuitem" class="menu-admin">Admin</a>{{end -}}
 <hr class="task-menu-sep">
 {{- ""}}<a href="/help" role="menuitem" class="menu-help" data-key="?">Help</a>

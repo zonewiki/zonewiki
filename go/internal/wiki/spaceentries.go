@@ -84,11 +84,11 @@ type MemberNames struct {
 // admin every user and group an entry may name, as the admin page shows
 // them (MemberChoicesOf, access/membership.go). A user or group not offered is
 // typed by hand. Nothing in sharing mode, to who may not make a space
-// (MayMakeSpace: a viewer, a visitor, a wiki without users), or where the
+// (MayMakeSpace: a viewer, a visitor, no name), or where the
 // settings can't be had.
 func (wk *Wiki) MemberChoices(rq *Req) MemberNames {
 	s := wk.Settings()
-	if rq.Sharing || s == nil || s.Users == nil || !wk.MayMakeSpace(rq.User) {
+	if rq.Sharing || s == nil || !wk.MayMakeSpace(rq.User) {
 		return MemberNames{}
 	}
 	users, groups, all := access.MemberChoicesOf(rq.User, s)

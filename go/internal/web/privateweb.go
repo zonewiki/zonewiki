@@ -15,8 +15,8 @@ import (
 )
 
 // privateRoute: GET /private opens the signed-in user's private home, GET
-// /private/{space} the home of their private space of that name; 404
-// without users (there is nothing private then), and for a name they have
+// /private/{space} the home of their private space of that name; 404 to
+// who is no user (nothing is private to them), and for a name they have
 // no private space of, another user's too. Only a visit that makes the
 // home takes PagesMu, as a page write: the others don't wait for one.
 // Just made (?made, after Make the space), a private space's file may not
@@ -30,7 +30,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if home == "" || !sv.wk.Writes(sv.wk.PlaceOf(home), user) {
-		http.NotFound(w, r) // nothing private without users; and who writes nothing there (a viewer) has no private home
+		http.NotFound(w, r) // nothing private to who is no user; and who writes nothing there (a viewer) has no private home
 		return
 	}
 	if sv.wk.SafePath(home) != "" && pagefiles.Exists(sv.wk.SafePath(home)) {
@@ -54,7 +54,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 // groupRoute: GET /groups/<group> opens the group's home, spaces/<group>/
 // index, and makes it on the first visit of someone in the group who may
 // write (committed in their name); 404 to anyone who isn't in the group,
-// as for a group that isn't, and without users. Only a visit that makes
+// as for a group that isn't, and to who is no user. Only a visit that makes
 // the home takes PagesMu, as a page write.
 func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")

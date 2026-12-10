@@ -303,7 +303,7 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		// Not here: a slip would lock the admin out, and whenever it would
 		// be allowed (another admin left) that admin can do it. The last
 		// user is always the admin themselves, so this also keeps the wiki
-		// from going without a login, which is for the host on purpose.
+		// from losing its last user, which is for the host on purpose.
 		sv.refuseChange(w, r, refusal.Refuse(wiki.MsgAdminNoRemovingSelf, u.Name))
 		return
 	}

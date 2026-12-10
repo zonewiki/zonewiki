@@ -91,7 +91,7 @@ type spaceAsk struct {
 }
 
 // spacesRoute: GET /spaces. 404 for who is no user that can sign in (a
-// visitor, a wiki without users).
+// visitor, no name).
 func (sv *Server) spacesRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return

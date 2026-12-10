@@ -70,7 +70,7 @@ def test_the_wikis_commits_newest_first_with_what_each_changed(client, wiki_dir)
     assert "Plan." in client.get(rows[1][3][0][1], headers=HOST).get_data(as_text=True)
     body = client.get("/changes", headers=HOST).get_data(as_text=True)
     assert '<h2 class="changes-day">Today</h2>' in body and "(MCP)" not in body
-    assert f'<option value="{settings.TEST_USER}">{settings.TEST_USER}</option>' in body   # a filter by user
+    assert '<select name="user">' not in body   # the filter by user is a team's: tester is alone
 
 
 def test_the_same_list_as_the_assistants_history(client, wiki_dir):

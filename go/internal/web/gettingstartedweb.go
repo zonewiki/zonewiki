@@ -37,7 +37,7 @@ func (sv *Server) gettingStarted(rq *wiki.Req, slug, content string) *gettingSta
 	s := sv.wk.Settings()
 	return &gettingStartedView{
 		Examples: !pagefiles.Exists(sv.wk.SafePath(wiki.ExamplesIndex)) && sv.wk.CanWrite(rq.User, wiki.ExamplesIndex),
-		Invite:   s.Users != nil && s.IsAdmin(rq.User.Name),
+		Invite:   s.IsAdmin(rq.User.Name),
 	}
 }
 

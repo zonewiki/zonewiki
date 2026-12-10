@@ -113,7 +113,7 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Settings() // the one set it asks: it isn't counted as running (checks)
 	ok, wait := sv.welcomeThrottle.Try(sv.wk, key, "", func() bool {
 		link = sv.wk.FindLink(r.PathValue("token"))
-		return link != nil && s.Users != nil && (link.Kind != "signup" || sv.wk.SignupOn(s))
+		return link != nil && (link.Kind != "signup" || sv.wk.SignupOn(s))
 	})
 	if wait > 0 {
 		dead(http.StatusTooManyRequests, waitMessage(wait))

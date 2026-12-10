@@ -576,7 +576,7 @@ var visitorEdits = map[string]bool{
 // home: where / leads: the wiki's home page, and who isn't in the main
 // space (its list narrowed, or off for all but its owners) to their
 // personal space's home, the one space they are always in; anyone else
-// (Zonewiki without users, someone with no personal space) to the wiki's
+// (someone with no personal space) to the wiki's
 // home page all the same, which answers them as a page that isn't there.
 func (sv *Server) home(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)

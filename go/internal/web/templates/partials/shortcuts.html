@@ -1,7 +1,8 @@
 {{- /* The ? / Ctrl+/ help: a cheat sheet of every keyboard shortcut, the
     snippets and the search syntax, in groups that flow into as many columns
     as the screen is wide (style.css, Shortcuts modal); then Zonewiki's version
-    and build. Keys only some wikis have (users) show only there. */ -}}
+    and build. Keys only some have show only there: a visitor has no private home
+    or places, and who uses the wiki alone (Team) no one to assign. */ -}}
 {{define "shortcuts" -}}
   <dialog id="shortcuts-modal" class="shortcuts-modal" aria-labelledby="shortcuts-title">
     <div class="sc-top">
@@ -120,7 +121,7 @@
           <dt><kbd>d</kbd></dt><dd>List, Plan, by person, by list</dd>
           <dt><kbd>/</kbd></dt><dd>Filter</dd>
           <dt><kbd>#</kbd></dt><dd>Filter by a tag</dd>
-          {{- if .Users}}
+          {{- if .Team}}
           <dt><kbd>@</kbd></dt><dd>Filter by a person</dd>
           {{- end}}
         </dl>
@@ -134,7 +135,7 @@
           <dt><kbd>i</kbd></dt><dd>Importance: high, low, normal</dd>
           <dt><kbd>t</kbd> <kbd>T</kbd></dt><dd>Add / remove tags</dd>
           <dt><kbd>m</kbd></dt><dd>Move to a list</dd>
-          {{- if .Users}}
+          {{- if .Team}}
           <dt><kbd>a</kbd></dt><dd>Assign</dd>
           {{- end}}
         </dl>
@@ -144,7 +145,7 @@
         <dl>
           <dt><kbd>Ctrl+Enter</kbd> <kbd>Ctrl+S</kbd></dt><dd>Save (task or comment)</dd>
           <dt><kbd>Tab</kbd></dt><dd>Next field</dd>
-          <dt><kbd>Enter</kbd></dt><dd>In Tags{{if .Users}}, Assignee{{end}}: a chip; #word in a title: a tag</dd>
+          <dt><kbd>Enter</kbd></dt><dd>In Tags{{if .Team}}, Assignee{{end}}: a chip; #word in a title: a tag</dd>
           <dt><kbd>Alt+C</kbd></dt><dd>Write a comment</dd>
           <dt><kbd>F2</kbd></dt><dd>Preview the description</dd>
           <dt><kbd>Esc</kbd></dt><dd>Cancel</dd>

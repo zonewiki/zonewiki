@@ -104,7 +104,7 @@ func siteURL(base string, r *http.Request, path string) string {
 
 // tokenOwner: whose token the request's is about, as the latest settings
 // have them: the user signed in. ok false: the user is no longer there,
-// or there are no users (a token is always a user's).
+// or no user is signed in (a token is always a user's).
 func (sv *Server) tokenOwner(r *http.Request) (s *wiki.Settings, name, kept string, ok bool) {
 	s, name, kept, _, ok = sv.tokensOwner(r)
 	return s, name, kept, ok

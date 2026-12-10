@@ -91,7 +91,7 @@ type groupVia struct {
 // groupsRoute: GET /groups: the groups the signed-in user is in, and those
 // they own, each with who is in it; for who manages one the fields that set
 // its people, its owners and its name, and for who may write the form that
-// makes one. 404 without users (and for a visitor, who is no user).
+// makes one. 404 to who is no user (a visitor, no name).
 func (sv *Server) groupsRoute(w http.ResponseWriter, r *http.Request) {
 	if u := sv.wk.LatestSettings().Users[userOf(r).Name]; u == nil || u.Disabled {
 		http.NotFound(w, r)
@@ -250,8 +250,8 @@ func (sv *Server) groupRemoved(group string) string {
 	return "Removed the group " + group + ". No space's member list names it any more."
 }
 
-// noGroupsHere: the request is by no user who can use the wiki (a wiki
-// without users has no groups): answered 404, as GET /groups is.
+// noGroupsHere: the request is by no user who can use the wiki (a
+// visitor, no name): answered 404, as GET /groups is.
 func (sv *Server) noGroupsHere(w http.ResponseWriter, r *http.Request) bool {
 	if u := sv.wk.LatestSettings().Users[userOf(r).Name]; u == nil || u.Disabled {
 		http.NotFound(w, r)

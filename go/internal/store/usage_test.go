@@ -70,9 +70,10 @@ func TestUsageCommitsByKind(t *testing.T) {
 func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
 	t.Parallel()
 	st := countingStore(t)
+	st.Settings().Users = map[string]*User{"alice": {Name: "alice"}}
 	at := clock(t, st, time.Date(2026, 3, 1, 23, 50, 0, 0, time.Local))
-	st.UsageActive("")
-	st.UsageActive("") // the same person, the same day
+	st.UsageActive("alice")
+	st.UsageActive("alice") // the same person, the same day
 	st.CountUsage(func(d *UsageDay) { d.PageViews += 3 })
 	st.FlushUsage()
 	c := readCounts(t, st)
@@ -82,7 +83,7 @@ func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
 
 	// The next day is a day of its own, and the person's last.
 	*at = at.Add(20 * time.Minute)
-	st.UsageActive("")
+	st.UsageActive("alice")
 	st.FlushUsage()
 	c = readCounts(t, st)
 	if len(c.Days) != 2 || c.Days["2026-03-02"].Users != 1 || len(c.LastActive) != 1 || c.LastActive["2026-03-02"] != 1 {
@@ -110,6 +111,19 @@ func TestUsageKeepsEightWeeksAndAUsersLastDay(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(st.usageDir(), "users.json"))
 	if err := json.Unmarshal(b, &seen); err != nil || len(seen) != 0 {
 		t.Fatalf("users.json: %s, %v", b, err)
+	}
+}
+
+// No name is no user's: its last day (a wiki's before its naming) goes at
+// the next write, whether the wiki has users or not yet.
+func TestUsageKeepsNoLastDayOfNoName(t *testing.T) {
+	t.Parallel()
+	st := countingStore(t)
+	clock(t, st, time.Date(2026, 3, 1, 12, 0, 0, 0, time.Local))
+	st.UsageActive("")
+	st.FlushUsage()
+	if c := readCounts(t, st); len(c.LastActive) != 0 {
+		t.Fatalf("no name's last day kept: %v", c.LastActive)
 	}
 }
 

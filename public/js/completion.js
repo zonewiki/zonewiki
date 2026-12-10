@@ -172,19 +172,18 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
     if (m && (m[1] === '' || /^[/a-z0-9_-]/i.test(m[1]))) return ['mdlink', m[1].replace(/^\/page\//, '')];
     // @ and the start of a name, after a space, a bracket or a line's start
     // (not a mail address's @), as the server reads a mention. Not in
-    // sharing mode, which shows no names, nor where the text's page isn't known.
+    // sharing mode, which shows no names, nor where the text's page isn't
+    // known, nor for whoever has no name (a visitor).
     const at = before.match(/(?:^|[\s(\[{>,;:])@([a-z0-9-]*)$/i);
-    if (at && users() && !sharingOn() && slugNow() !== null && !inCode(before)) return ['mention', at[1]];
+    if (at && named() && !sharingOn() && slugNow() !== null && !inCode(before)) return ['mention', at[1]];
     // Not after a letter or digit, so "Note:", 10:30 and http: don't open it.
     const e = before.match(/(?:^|[\s([{"'*_~>])(:([a-z0-9_+-]{2,}))$/i);
     if (e && !inCode(before)) return ['emoji', e[2]];
     return [null];
   }
 
-  // With users (<body data-users>) spaces/ holds the users' private pages
-  // (spaces/~/<user>/, in the folder "~") and the groups'
-  // (spaces/<group>/); without, it is an ordinary folder.
-  const users = () => document.body.dataset.users === '1';
+  // Who is signed in has a name (<body data-user>); a visitor has none.
+  const named = () => !!document.body.dataset.user;
 
   // The page the text is on ('' for none, null: not known).
   const slugNow = () => typeof page === 'function' ? page() : page;
@@ -194,7 +193,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   // group's; on a shared page (or text on no page) the shared ones.
   function offered() {
     const slug = typeof page === 'function' ? page() : page;
-    if (!users() || slug === null || slug.startsWith('spaces/~/')) return wikiPages;
+    if (slug === null || slug.startsWith('spaces/~/')) return wikiPages;
     const own = privateFolder();   // a group's folder here, or ''
     return wikiPages.filter(p => !p.startsWith('spaces/') || own && p.startsWith(own + '/'));
   }
@@ -204,7 +203,6 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   // (data-folder): a private space's ("spaces/~/alice/journal") is no part
   // of the path a slug alone tells.
   function privateFolder() {
-    if (!users()) return '';
     if (ta.dataset.folder !== undefined) return ta.dataset.folder;
     const slug = typeof page === 'function' ? page() : page;
     const m = /^spaces\/(?:~\/[^/]+|[^~/][^/]*)(?=\/)/.exec(slug || '');
@@ -275,7 +273,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
       item.dataset.value = value;
       item.textContent = typeof m === 'string' ? m : m.label;
       // A page of a group: its mark before the slug.
-      if (typeof m === 'string' && users() && mode !== 'emoji' && mode !== 'task' && mode !== 'mention' && /^spaces\/[^~/][^/]*\//.test(m)) {
+      if (typeof m === 'string' && mode !== 'emoji' && mode !== 'task' && mode !== 'mention' && /^spaces\/[^~/][^/]*\//.test(m)) {
         item.textContent = `👥 ${m}`;
       }
       if (m.meta) {

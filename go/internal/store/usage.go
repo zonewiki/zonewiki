@@ -230,8 +230,8 @@ func (st *Store) FlushUsage() {
 }
 
 // pruneUsage drops the days before the first of the UsageDays kept, the
-// users last active before it, and those who are no users now; the caller
-// holds the lock.
+// users last active before it, and those who are no users now (no name
+// among them: a wiki's day before its naming); the caller holds the lock.
 func (st *Store) pruneUsage() {
 	first := st.UsageFirstDay()
 	for day := range st.UsageStats.Days {
@@ -241,7 +241,7 @@ func (st *Store) pruneUsage() {
 	}
 	s := st.Current.Load()
 	for user, day := range st.UsageStats.Seen {
-		if day < first || (s.Users == nil) != (user == "") || (s.Users != nil && s.Users[user] == nil) {
+		if day < first || s.Users[user] == nil {
 			delete(st.UsageStats.Seen, user)
 		}
 	}

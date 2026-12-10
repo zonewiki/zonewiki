@@ -30,6 +30,8 @@
       settings file; tasks-core.js). */}}
   {{- /* With users, spaces/~/<user>/ holds a user's private pages and spaces/<group>/ a group's (js/completion.js, js/chrome.js). */}}
   {{- if .Shell.Users}} data-users="1"{{end}}
+  {{- /* Someone besides them uses the wiki (team, views.go): the team doors show (task JS). */}}
+  {{- if .Shell.Team}} data-team="1"{{end}}
   {{- /* Who is signed in: whose the navigation trail is (js/chrome.js). */}}
   {{- with .Shell.User}} data-user="{{.}}"{{end}}
   {{- /* The made spaces' order in a view of tasks over several spaces (TasksCore.openOrder). */}}
@@ -140,10 +142,11 @@
     </a>
     {{- end}}
     {{- /* A view without the top actions (the editor, the pages before a
-        login): Sign in for a public wiki's visitor, and Sign out in a wiki
-        without users. Every other view has both at the top right, on every
+        login): Sign in for a public wiki's visitor, and Sign out for a
+        session with the wiki's password before naming (the setup page).
+        Every other view has both at the top right, on every
         screen: Sign in in the top actions, Sign out in the menu their last
-        button opens (top_actions, module_menu), with users too. */}}
+        button opens (top_actions, module_menu). */}}
     {{- if not .Shell.ShowActions}}
     {{- with .Shell.SignIn}}<a class="btn signin-link" href="{{.}}">Sign in</a>{{end}}
     {{- if and .Shell.SignOut (not .Shell.User)}}

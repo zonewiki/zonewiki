@@ -69,18 +69,12 @@ func (sv *Server) usageGate(mux *http.ServeMux, next http.Handler) http.Handler 
 	})
 }
 
-// seesUsage: who asks may see the wiki's usage: an admin, and in a wiki
-// without users whoever is let in (signed in with its one password, or
-// anyone where it has no login); never a visitor.
+// seesUsage: who asks may see the wiki's usage: an admin alone.
 func (sv *Server) seesUsage(rq *wiki.Req) bool {
 	if rq == nil || rq.Asked == nil {
 		return false
 	}
-	s := sv.wk.Settings()
-	if s.Users == nil {
-		return rq.User.Name != wiki.Visitor && (!s.AuthOn() || rq.SignedIn())
-	}
-	return s.IsAdmin(rq.User.Name)
+	return sv.wk.Settings().IsAdmin(rq.User.Name)
 }
 
 func (sv *Server) usageRoutes(mux *http.ServeMux) {
@@ -94,7 +88,7 @@ type usageView struct {
 	Spans          []string   // the columns: the last 7 days, 30 days, all that is kept
 	Rows           []usageRow // a count each
 	Days           []usageDayRow
-	Users          []usageUser // with users: each one's last active day
+	Users          []usageUser // each user's last active day
 	Kept           int         // UsageDays
 	Weeks          int
 }
@@ -142,7 +136,7 @@ func (sv *Server) usagePage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for user, day := range sv.wk.UsageStats.Seen {
-			if day >= first && ((s.Users == nil && user == "") || (s.Users != nil && s.Users[user] != nil)) {
+			if day >= first && s.Users[user] != nil {
 				people[i]++
 			}
 		}
@@ -153,14 +147,12 @@ func (sv *Server) usagePage(w http.ResponseWriter, r *http.Request) {
 			v.Days = append(v.Days, usageDayRow{day, *d})
 		}
 	}
-	if s.Users != nil {
-		for name := range s.Users {
-			last := sv.wk.UsageStats.Seen[name]
-			if last < first {
-				last = ""
-			}
-			v.Users = append(v.Users, usageUser{name, last})
+	for name := range s.Users {
+		last := sv.wk.UsageStats.Seen[name]
+		if last < first {
+			last = ""
 		}
+		v.Users = append(v.Users, usageUser{name, last})
 	}
 	sv.wk.UsageStats.Unlock()
 

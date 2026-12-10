@@ -200,7 +200,6 @@ main:has(> .top-actions .top-user) { --top-user-w: 2.6rem; }
   margin-left: .35rem; border-radius: 50%; border-color: var(--border);
   background: var(--surface); font: inherit; font-size: .85rem; font-weight: 600; color: var(--fg);
 }
-.top-actions .top-menu { color: var(--muted); }
 /* A count on a corner or at a line's end: the bell's (Updates). */
 .menu-count {
   min-width: 1.15rem; padding: 0 .3rem; border-radius: 99px; text-align: center;

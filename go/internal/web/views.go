@@ -125,13 +125,13 @@ func diffLines(diff string) []diffLine {
 	return lines
 }
 
-// Zonewiki's modules: the wiki, the tasks, with users your Private home, and the
+// Zonewiki's modules: the wiki, the tasks, your Private home, and the
 // notes. Every view names the one it belongs to (<body data-module>:
 // "private" for a page in your private folder); the matching links are
 // aria-current, and js/actions.js makes "New" create that module's kind.
-// With users the switcher has two groups by kind, the pages (Wiki, Private)
+// The switcher has two groups by kind, the pages (Wiki, Private)
 // and your tools (Tasks, Notes); Private and Notes carry a lock, as only you
-// see them. Without users one group.
+// see them. Who has no private folder (a visitor) has one group.
 var modules = [][3]string{{"wiki", "Wiki", "/"}, {"spaces", "Spaces", "/spaces"}, {"private", "Private", "/private"}, {"tasks", "Tasks", "/tasks"}, {"notes", "Notes", "/notes"}}
 
 // taskCountsTitle: the Tasks links' tooltip, "Tasks: 5 for today · 1
@@ -299,14 +299,14 @@ func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user wik
 
 // moduleLinks: the module links (where each goes, whether it is the current
 // view's, the Tasks's counts, the group it is shown in, whether only you see
-// it). With users Private follows Wiki, Tasks and Notes are a group of their
+// it). Private follows Wiki, Tasks and Notes are a group of their
 // own. The list ends with the menu ("menu": the desktop's button at the top
-// right; with users who is signed in and Sign out too), in every wiki, for
-// everyone but a public wiki's visitor.
+// right; who is signed in and Sign out too), for everyone but a public
+// wiki's visitor.
 // moduleLink: a module's link in the breadcrumb's switcher and the phone's
 // tab bar. Counts: the Tasks link's (nil for the others); Own: only the user sees what is
-// behind it (Private, Notes with users); Menu: not a link but the entry
-// that stands for the menu (the user menu with users).
+// behind it (Private, Notes); Menu: not a link but the entry
+// that stands for the menu (the user menu).
 type moduleLink struct {
 	Key, Label, Href string
 	Current          bool
@@ -595,7 +595,7 @@ type pageShell struct {
 	// menu then names. SettingsTab: the one this view is, "" on any other.
 	Settings    []settingsTab
 	SettingsTab string
-	User        string // who is signed in, with users
+	User        string // who is signed in; "" for a visitor
 	Watches     bool   // they can watch pages: the menu has Watched pages
 	Changes     bool   // git keeps the wiki's history: the menu has Changes
 	// Updates: they have Updates (hasUpdates): the top bar has its bell,
@@ -612,8 +612,12 @@ type pageShell struct {
 	// come back to this view.
 	Visitor bool
 	SignIn  string
+	// Team: someone besides them uses the wiki (team): the doors that make
+	// team things (Assign, Follow, Tell, Discuss, By person, the Changes'
+	// By) show; body data-team for the JS.
+	Team bool
 	// Groups: the groups whose places are theirs (SpacesFor), for the
-	// search modal's Where menu; nil without users or actions.
+	// search modal's Where menu; nil for a visitor.
 	Groups []string
 	// SpaceLabels: what each of Groups is called on the screen, by its
 	// name, for every menu and form that offers a space: they show the
@@ -678,6 +682,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 		sh.User, sh.Users, sh.Viewer, sh.Visitor = "", false, true, true
 		sh.SignIn = "/login?next=" + url.QueryEscape(rq.Asked.Path)
 	}
+	sh.Team = sv.team(s, sh.User)
 	if sh.Users {
 		sv.shellSpaces(rq, sh, sv.wk.SpacesFor(rq.User))
 	}
@@ -713,6 +718,22 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 	_, _ = w.Write(buf.Bytes())
 }
 
+// team: some user besides me uses the wiki (not disabled, not waiting
+// for approval; a viewer counts: they read and are told), so the doors
+// that make team things show. False for a visitor and for no name (a
+// wiki not named yet): fewer doors, never more rights.
+func (sv *Server) team(s *wiki.Settings, me string) bool {
+	if me == "" || me == wiki.Visitor {
+		return false
+	}
+	for name, u := range s.Users {
+		if name != me && u != nil && !u.Disabled && !u.Pending {
+			return true
+		}
+	}
+	return false
+}
+
 // shell: how a view sits in the page shell.
 //
 // settings: the view is one of the settings pages, this tab of theirs
@@ -732,15 +753,13 @@ func (sv *Server) mayChangePassword(rq *wiki.Req) bool {
 	return s.AuthOn() && rq.SignedIn() && !s.SharedAccount(rq.User.Name)
 }
 
-// settingsTabs: the pages about whoever is signed in (with no users, about
-// the wiki), which the menu has as one entry, Settings, and which show each
-// other as a row of tabs (partials/settings_tabs.html): Connect an
-// assistant, Change password where there is one of theirs to change,
-// Notifications for a user of a wiki that sends mail (email.go), with users Groups, and Usage for whoever sees it (seesUsage: an admin; with no
-// users whoever is signed in). Each keeps its own address; the menu's entry
-// opens the first. Nil where there is one page alone (a wiki without users
-// and without a login: Usage is there by its address, and from the help
-// dialog), which the menu names instead, and for a visitor.
+// settingsTabs: the pages about whoever is signed in, which the menu has
+// as one entry, Settings, and which show each other as a row of tabs
+// (partials/settings_tabs.html): Connect an assistant, Change password
+// where there is one of theirs to change, Notifications for a user of a
+// wiki that sends mail (email.go), Groups, Spaces, and Usage for an admin
+// (seesUsage). Each keeps its own address; the menu's entry opens the
+// first. Nil for a visitor, and for no name (fewer than two tabs).
 func (sv *Server) settingsTabs(rq *wiki.Req) []settingsTab {
 	if rq == nil || rq.Asked == nil || rq.User.Name == wiki.Visitor {
 		return nil
@@ -755,7 +774,7 @@ func (sv *Server) settingsTabs(rq *wiki.Req) []settingsTab {
 	if rq.User.Name != "" {
 		tabs = append(tabs, settingsTab{"groups", "Groups", "/groups"}, settingsTab{"spaces", "Spaces", "/spaces"})
 	}
-	if sv.seesUsage(rq) && sv.wk.Settings().AuthOn() {
+	if sv.seesUsage(rq) {
 		tabs = append(tabs, settingsTab{"usage", "Usage", "/usage"})
 	}
 	if len(tabs) < 2 {

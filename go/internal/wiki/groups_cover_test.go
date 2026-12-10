@@ -185,3 +185,18 @@ func TestTaskFilesPeopleCover(t *testing.T) {
 		t.Error("who writes at a private task's files")
 	}
 }
+
+// MemberChoices offers nothing to an asker with no name, on a wiki with
+// users or without them yet: MayMakeSpace refuses them, the wiki's users
+// aside.
+func TestMemberChoicesOfNoName(t *testing.T) {
+	t.Parallel()
+	wk := groupCoverWiki(t)
+	if got := wk.MemberChoices(&Req{User: AsUser("")}); got.All || got.Users != nil || got.Groups != nil {
+		t.Errorf("no name, with users: %+v", got)
+	}
+	bare := testWiki(t, nil)
+	if got := bare.MemberChoices(&Req{User: AsUser("")}); got.All || got.Users != nil || got.Groups != nil {
+		t.Errorf("no name, without users: %+v", got)
+	}
+}

@@ -66,6 +66,9 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	if watches {
 		fresh = sv.wk.FreshFor(rq.User, sv.wk.WatchNews(rq))
 	}
+	if !sv.team(sv.wk.Settings(), rq.User.Name) {
+		users = nil // the By filter is a team's
+	}
 	v := &changesPageView{Of: of, Users: users, Vias: sv.changesVias(rq.User, of, entries),
 		Days:           sv.changeDays(entries, sv.wk.Now(), sv.wk.UndoOffers(rq.User, entries, ct), ct, fresh),
 		Back:           changesURL(of, shown),
@@ -205,7 +208,7 @@ func changesURL(of wiki.ChangesOf, n int) string {
 type changesPageView struct {
 	view
 	Of             wiki.ChangesOf
-	Users          []string // for the filter by user
+	Users          []string // for the filter by user, a team's (team): nil to who is alone
 	Vias           []string // for the filter by connection (changesVias)
 	Days           []changeDay
 	Filtered       bool               // a filter is set

@@ -1,5 +1,5 @@
 // Change password (/password, docs/spec/users.md): whoever is signed in
-// sets a new password in the browser (without users: the wiki's), as
+// sets a new password in the browser, as
 // zonewiki user passwd NAME does on the host. It takes the password they have: a session someone else got hold
 // of mustn't be enough to take the account over. The new password ends the
 // sessions of the old one (signedIn); this one goes on.
@@ -24,21 +24,18 @@ func (sv *Server) passwordRoutes(mux *http.ServeMux) {
 type passwordView struct {
 	view
 	BreadcrumbHTML template.HTML
-	User           string // whose password it is; "": the wiki's (no users)
+	User           string // whose password it is
 	Shared         bool   // a shared account's: not changed here (SharedAccount)
 	Done           bool   // it was just changed
 	Error          string // why it wasn't
 }
 
 // passwordOwner: whose password the request's is about, as the latest
-// settings have them: the user signed in, or with no users the wiki ("").
-// ok false: there is no login, or the user is no longer there. shared: an
+// settings have them: the user signed in. ok false: no user is signed in,
+// or the user is no longer there. shared: an
 // account several people sign in to, whose password isn't changed here.
 func (sv *Server) passwordOwner(r *http.Request) (name, hash string, shared, ok bool) {
 	s := sv.wk.LatestSettings()
-	if s.Users == nil {
-		return "", s.PasswordHash, false, s.AuthOn()
-	}
 	u := s.Users[userOf(r).Name]
 	if u == nil {
 		return "", "", false, false
@@ -114,11 +111,11 @@ func (sv *Server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 	hash := people.HashPassword(password)
 	err := sv.wk.ChangeSettings(name, func(f *settingsfile.File) error {
 		switch {
-		case name != "" && f.User(name) == nil:
+		case name == "":
+			return errors.New("no user is signed in: sign in again.")
+		case f.User(name) == nil:
 			return errors.New("there is no user " + name + " any more.")
-		case name == "" && len(f.Users) > 0:
-			return errors.New("this wiki has users now: sign in again.")
-		case name != "" && people.Truthy(f.User(name).Values["shared"].Value):
+		case people.Truthy(f.User(name).Values["shared"].Value):
 			return errors.New(sharedPasswordMsg(name)) // made shared meanwhile
 		}
 		f.Set(name, "password", hash)
