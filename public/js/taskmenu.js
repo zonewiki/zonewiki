@@ -29,11 +29,14 @@ function closeTaskMenu() {
 // every selected task (runSelectionAction), as the selection bar does.
 function openTaskMenu(id, anchor, at) {
   closeTaskMenu();
+  // Assign…: as the dialog's Assignee field, there only in a team with
+  // someone else to give a task to (CanAssign in go/internal/web/tasksembed.go).
+  const canAssign = !!document.getElementById('task-edit-assignee-field' + app.sfx);
   if (app.inSelection(id)) {
     if (!app.selectionWrites()) return;   // one of them the user only reads: nothing to do to all
     const allDone = st.tasks.filter(t => st.selectedIds.has(t.id)).every(t => t.closed_at);
     const items = grouped([
-      [['tag', 'Tag…', '', 't'], ['list', 'Move to list…', '', 'm'], document.body.dataset.team === '1' && ['assign', 'Assign…', '', 'a']],
+      [['tag', 'Tag…', '', 't'], ['list', 'Move to list…', '', 'm'], canAssign && ['assign', 'Assign…', '', 'a']],
       [!allDone && ['today', 'Start today', '', 'f'], app.anyPlanned() && ['unplan', 'Unplan', '', '0']],
       [['done', allDone ? 'Reopen' : 'Done', '', 'Space'], !allDone && ['wontdo', "Won't do", '', 'Del']],
     ]);
@@ -67,7 +70,6 @@ function openTaskMenu(id, anchor, at) {
   // found by its place: Edit… first, then its time (when it starts, one
   // row, when it is due, this occurrence skipped), where it is and whose,
   // what ends it, and its link last.
-  const team = document.body.dataset.team === '1';
   const open = !task.closed_at;
   const items = grouped([
     [['edit', 'Edit…', '', 'Enter']],
@@ -84,9 +86,9 @@ function openTaskMenu(id, anchor, at) {
     [
       open && ['importance', 'Importance…', '', 'i'],
       open && ['list', 'Move to list…', '', 'm'],
-      // In a team: who has it (a private one is its user's, and goes to
-      // someone else with a shared list).
-      open && team && ['assign', 'Assign…', '', 'a'],
+      // Who has it (a private one is its user's, and goes to someone
+      // else with a shared list).
+      open && canAssign && ['assign', 'Assign…', '', 'a'],
       follow,
     ],
     open ? [

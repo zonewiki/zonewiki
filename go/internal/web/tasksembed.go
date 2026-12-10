@@ -121,6 +121,14 @@ func paramsScope(p wiki.TasksParams) string {
 	return tasksyntax.CleanList(p.Get("list"))
 }
 
+// canAssign: Assign and its kin (the Assignee field, Assign…, the a key,
+// Filter by person) are offered to me: in a team (team), with someone
+// else to give a task to.
+func (sv *Server) canAssign(me string) bool {
+	s := sv.wk.Settings()
+	return sv.team(s, me) && slices.ContainsFunc(s.AssignableUsers(), func(n string) bool { return n != me })
+}
+
 // buildTasksEmbed renders the task app for user on a page (instance numbers
 // a page's embeds); headless hides it but for its edit modal (the editor's
 // Make task, c t on any page), and tasks.js skips its shortcuts. params:
@@ -152,16 +160,13 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 		keep = "1"
 	}
 	newList, made, choices := sv.embedNewList(rq, page, home, params, headless, lists)
-	// Assign and its kin: in a team (team), with someone else to give a task to.
-	canAssign := sv.team(sv.wk.Settings(), user.Name) &&
-		slices.ContainsFunc(sv.wk.Settings().AssignableUsers(), func(n string) bool { return n != user.Name })
 	v := tasksEmbedView{
 		NewList: newList, NewListMade: made,
 		Tag: params.Get("tag"), View: view, Group: group, Settings: settingsAt, ListHome: home,
 		Limit: limit, Labels: labels, InstanceID: instance, Sfx: sfx, Headless: headless,
 		Keep: keep, Home: scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists),
 		NewTags:       strings.Join(tasksyntax.NewTaskTags(params), ","),
-		CanAssign:     canAssign,
+		CanAssign:     sv.canAssign(user.Name),
 		Assignee:      sv.assigneeParam(params),
 		PrivateFolder: sv.wk.PrivateFolder(user),
 		ListsJSON:     sv.listChoicesJSON(user, choices),

@@ -367,6 +367,7 @@ type editView struct {
 	SectionHeading              string
 	FileHash                    string // the file's hash for conflict detection, whole page or section
 	CanRename, CanDelete        bool
+	CanAssign                   bool // the Task list dialog's Filter by person (canAssign)
 	Git                         bool
 	RenameError, RenameName     string
 	RenameAsk                   string   // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
@@ -522,6 +523,7 @@ func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *e
 		PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
 		TaskLists:      sv.wk.ListRefsOn(slug, rq.TaskLists(sv.wk.Content)),
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, a.title, "", "", extra),
+		CanAssign:      sv.canAssign(rq.Who().Name),
 		TasksHTML:      sv.editorTasksHTML(rq, slug)}
 	if v.CanRename {
 		v.RenameName, v.RenameAsk, v.RenameConfirm, v.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))

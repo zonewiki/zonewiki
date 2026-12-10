@@ -668,6 +668,48 @@ def test_by_person_shows_who_has_what_and_a_drop_assigns(alice):
     expect(alice.locator(".tasks-cut [data-group=none]")).to_have_attribute("aria-pressed", "true")
 
 
+def test_by_person_is_not_offered_in_sharing_mode(alice):
+    """Sharing mode keeps the doors it had: no By person, whose sections
+    would head the screen with the users' names."""
+    new(alice, "Bob's", assignee="bob")
+    alice.goto("/tasks?list=team&view=open&group=none")
+    assert cut(alice) == ["Flat", "Plan", "By person"]
+    alice.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": alice.url}])
+    alice.reload()
+    expect(alice.locator("html.sharing")).to_have_count(1)
+    expect(card(alice, "Bob's")).to_be_visible()
+    assert cut(alice) == ["Flat", "Plan"]
+
+
+def test_assign_is_not_offered_beside_only_a_viewer(alice, monkeypatch):
+    """Assign… and the a key go with the dialog's Assignee field: in a team,
+    with someone else to give a task to. Beside only a viewer there is no
+    one, so neither the card's menu, a selection's, the a key nor the
+    editor's list dialog offers it; Follow still shows (a team)."""
+    monkeypatch.setattr(settings, "USERS", {name: ("pw", "") for name in ("alice", "carol")})
+    new(alice, "One")
+    new(alice, "Two")
+    alice.goto("/tasks?list=team&view=open&group=none")
+    expect(alice.locator("#task-edit-assignee-field")).to_have_count(0)
+    card(alice, "One").locator(".task-title").click(button="right")
+    menu = alice.locator(".task-menu")
+    expect(menu.get_by_role("menuitem", name="Follow")).to_be_visible()
+    expect(menu.get_by_role("menuitem", name="Assign…")).to_have_count(0)
+    alice.keyboard.press("Escape")
+    card(alice, "One").locator(".task-title").click()
+    card(alice, "Two").locator(".task-title").click(modifiers=["Shift"])
+    expect(alice.locator(".task-item.task-selected")).to_have_count(2)
+    alice.keyboard.press("a")
+    alice.wait_for_timeout(300)
+    expect(alice.locator(".bulk-assign-modal")).to_have_count(0)
+    card(alice, "Two").locator(".task-title").click(button="right")
+    expect(menu.get_by_role("menuitem", name="Move to list…")).to_be_visible()
+    expect(menu.get_by_role("menuitem", name="Assign…")).to_have_count(0)
+    alice.goto("/edit/fmt")
+    expect(alice.locator("#task-settings-modal-editor")).to_have_count(1)
+    expect(alice.locator("#task-settings-modal-editor [data-more=assignee]")).to_have_count(0)
+
+
 def test_by_list_in_my_tasks_and_a_drop_moves(alice):
     """By list, where a view holds several lists: a section per list, the
     Inbox first; a drop moves the task, a private one into a shared list

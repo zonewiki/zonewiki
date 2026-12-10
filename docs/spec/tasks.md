@@ -310,7 +310,7 @@ not `p`, which starts presentation mode on a page with an embedded tasks.
 |--------|---------|----------|---------------------|---------|
 | **Flat** | `none` | none: one list, the manual order | ranks | always |
 | **Plan** | `day` | Unplanned, Today, Tomorrow, the weekdays, Later (the board, below) | sets the start date | on the Open tab (on Today every task is today's) |
-| **By person** | `person` | Unassigned, You, then everyone else who has tasks here, A–Z | assigns | with users, where tasks have assignees: not in My tasks, a private list or your Inbox |
+| **By person** | `person` | Unassigned, You, then everyone else who has tasks here, A–Z | assigns | with users, where tasks have assignees: not in My tasks, a private list or your Inbox, nor in sharing mode |
 | **By list** | `list` | Inbox, then each list with tasks here, your own before the shared ones | moves the task there | where the view holds several lists (My tasks, All tasks, a tag's view) and the wiki has a list |
 
 One person without lists sees Flat and Plan, and **d** flips between them.
@@ -911,7 +911,7 @@ Its rows are in groups with a line between them, the same groups in the same ord
 | | Skip this occurrence | an open recurring task | Won't do and Skip |
 | Where it is, and whose | Importance… | an open task | High, Normal, Low in the menu's place, the task's own ticked (Importance) |
 | | Move to list… | an open task | The move dialog |
-| | Assign… | with users, an open task | Assigning tasks in `docs/spec/users.md`; a private task is yours, and for someone else asks for a shared list |
+| | Assign… | an open task, where the dialog has its Assignee field (a team with someone else to give it to; so the `a` key) | Assigning tasks in `docs/spec/users.md`; a private task is yours, and for someone else asks for a shared list |
 | | Follow / Unfollow | with users, a shared task | Following a task |
 | What ends it | Won't do | an open task | Won't do and Skip |
 | | Reopen | a closed task | Opens it again |

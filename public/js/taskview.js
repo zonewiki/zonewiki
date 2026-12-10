@@ -4,7 +4,7 @@
 // app (its state in app.st).
 
 import TasksCore from '../tasks-core.js';
-import { todayStr } from './taskutil.js';
+import { people, todayStr } from './taskutil.js';
 import { renderTexts, textsOf } from './tasktexts.js';
 
 const { SORTS } = TasksCore;
@@ -123,13 +123,15 @@ const storedAs = group => Object.keys(STORED).find(k => STORED[k] === group);
 // The choices this view offers: Flat always, Plan (by day) on the Open tab
 // (on Today every task is today's); By person where tasks have assignees
 // (in a team, not in My tasks, a list of the user's own or their Inbox,
-// where every task is theirs); By list where the view holds several lists
+// where every task is theirs; nor in sharing mode, where the people come
+// without names: users []); By list where the view holds several lists
 // (My tasks, All tasks) and the wiki has one.
 function groupsOffered(today = st.today) {
   const own = app.initMine || (app.inboxView ? app.inboxPrivate : !!app.initList && app.isPrivateList(app.initList));
   const several = app.initMine || (!app.initList && !app.inboxView);
+  const named = people.users ? people.users.size > 0 : true;   // not loaded yet: as the team says
   return ['none', ...(today ? [] : ['day']),
-    ...document.body.dataset.team === '1' && !own ? ['person'] : [],
+    ...document.body.dataset.team === '1' && named && !own ? ['person'] : [],
     ...(several && app.listSet.size ? ['list'] : [])];
 }
 // The grouping a tab opens with: what this browser tab chose there, else

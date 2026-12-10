@@ -243,7 +243,10 @@ document.addEventListener('keydown', async e => {
     // m: move the selected tasks to a list (the selection bar's List…).
     e.preventDefault();
     app.openBulkListModal([...st.selectedIds]);
-  } else if (e.key === 'a' && !e.ctrlKey && !e.metaKey && !e.altKey && document.body.dataset.team === '1' && st.selectedIds.size) {
+  } else if (e.key === 'a' && !e.ctrlKey && !e.metaKey && !e.altKey && st.selectedIds.size &&
+             document.getElementById('task-edit-assignee-field' + app.sfx)) {
+    // a: Assign…, as the dialog's Assignee field, there only in a team with
+    // someone else to give a task to (CanAssign in go/internal/web/tasksembed.go).
     e.preventDefault();
     app.openBulkAssignModal([...st.selectedIds]);
   } else if (e.key === 'Escape' && (st.expandedId || st.detailsMode) && !st.selectMode) {
