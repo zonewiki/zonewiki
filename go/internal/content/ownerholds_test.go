@@ -33,6 +33,9 @@ func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
 		if filed := string(got) != ownerHoldsOneTask; filed != c.filed {
 			t.Errorf("%s: filed %v: %s", c.name, filed, got)
 		}
+		if held := tasksHolding(t, cn, "spaces/garden/_tasks", `"Water"`); len(held) != 1 {
+			t.Errorf("%s: the space's task is in %q", c.name, held)
+		}
 	}
 }
 
@@ -46,14 +49,31 @@ func TestAStartBeforeNamingLosesNoSpaceTask(t *testing.T) {
 	putFile(t, cn, "spaces/garden/_tasks/lists/x/tasks.json", []byte(ownerHoldsOneTask))
 	_ = os.Remove(cn.TasksCheckedPath())
 	cn.SetUpTasks()
+	if held := tasksHolding(t, cn, "spaces/garden/_tasks", `"Water"`); len(held) != 1 {
+		t.Errorf("the space's task is in %q", held)
+	}
+}
+
+// tasksHolding: the files under dir (in cn's data) whose text holds what;
+// a walk or a read that fails fails the test rather than counting as none.
+func tasksHolding(t *testing.T, cn *Content, dir, what string) []string {
+	t.Helper()
 	var held []string
-	_ = filepath.WalkDir(filepath.Join(cn.Cfg.Data, "spaces/garden/_tasks"), func(p string, d os.DirEntry, err error) error {
-		if b, _ := os.ReadFile(p); err == nil && !d.IsDir() && strings.Contains(string(b), `"Water"`) {
+	err := filepath.WalkDir(filepath.Join(cn.Cfg.Data, dir), func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(b), what) {
 			held = append(held, p)
 		}
 		return nil
 	})
-	if len(held) != 1 {
-		t.Errorf("the space's task is in %q", held)
+	if err != nil {
+		t.Fatal(err)
 	}
+	return held
 }

@@ -72,10 +72,10 @@ func TestTestsLiveInTheLowestPackage(t *testing.T) {
 	}
 }
 
-// testHomeLeast: fewer tests than each folder holds (2026-12-11: wiki 386,
-// content 266, store 128), with room for the wiki's and the store's to move
-// down.
-var testHomeLeast = map[string]int{"internal/wiki": 300, "internal/content": 240, "internal/store": 110}
+// testHomeLeast: fewer tests than each folder holds (2026-12-11, after the
+// moves: wiki 335, content 315, store 125), with room for the wiki's and the
+// store's to move down.
+var testHomeLeast = map[string]int{"internal/wiki": 300, "internal/content": 290, "internal/store": 110}
 
 // testHomeFixtures: what makes a test's wiki, store, access, content, tools
 // or web, by folder and name; reaching it says nothing about what is tested.
