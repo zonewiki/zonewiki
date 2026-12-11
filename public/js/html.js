@@ -10,12 +10,17 @@ const MADE = Symbol('html');
 /** HTML that is safe to insert: made by html`` or trusted(), never by hand. */
 export class Html {
   #text;
-  /** @param {symbol} token @param {string} text */
-  constructor(token, text) {
+  #foreign;
+  /** @param {symbol} token @param {string} text @param {boolean} [foreign] made by trusted() */
+  constructor(token, text, foreign = false) {
     if (token !== MADE) throw new TypeError('Html is made by html`` or trusted()');
     this.#text = text;
+    this.#foreign = foreign;
   }
   toString() { return this.#text; }
+  /** Whether h came from trusted(), not html``, so its markup was never read.
+   *  @param {Html} h */
+  static foreign(h) { return h.#foreign; }
 }
 
 /** Attributes a tag has only sometimes, made by attrs(): the one thing
@@ -165,7 +170,18 @@ class Scan {
         }
         throw new Error('html``: text or html in tag position; put attributes in with attrs()');
     }
-    if (this.state === TEXT) return v instanceof Html ? String(v) : escape(String(v));
+    if (this.state === TEXT) {
+      if (!(v instanceof Html)) return escape(String(v));
+      // A trusted() that leaves a tag, script, style or comment open would
+      // have the next hole's value read inside it, unchecked:
+      // html`${trusted('<img src=')}${x}>` lets x add attributes.
+      if (Html.foreign(v)) {
+        const inner = new Scan();
+        inner.read(String(v));
+        if (inner.state !== TEXT) throw new Error('html``: a trusted() that leaves a tag, a script, a style or a comment open');
+      }
+      return String(v);
+    }
     // In a quoted attribute value.
     if (UNESCAPABLE(this.attr)) {
       throw new Error(`html\`\`: a value inside the ${this.attr} attribute, where escaping means nothing`);
@@ -186,6 +202,7 @@ class Scan {
  *  an on…, style or srcdoc attribute. A
  *  plain-text href, src, action, formaction, xlink:href, data or srcset
  *  link that isn't the web, mail or this wiki becomes '#'.
+ *  A trusted() that leaves a tag, script, style or comment open is refused too.
  *  @param {TemplateStringsArray} strings @param {...HtmlValue} values @returns {Html} */
 export function html(strings, ...values) {
   const scan = new Scan();
@@ -226,7 +243,7 @@ export function attrs(map) {
 /** Server HTML meant as HTML (rendered markdown, an excerpt, hljs's or
  *  mermaid's output). Say beside the call who sanitized it.
  *  @param {string} text @returns {Html} */
-export function trusted(text) { return new Html(MADE, String(text)); }
+export function trusted(text) { return new Html(MADE, String(text), true); }
 
 /** The one setter: el.innerHTML from an Html, never from a string.
  *  @param {{innerHTML: string}} el @param {Html} h */

@@ -131,6 +131,17 @@ class TestTrustedAndPut:
             "<div><p onclick=\"x\">a &amp; b</p></div>")
         assert run_html("return trusted('<b>') instanceof Html;") is True
 
+    @pytest.mark.parametrize("text", [
+        "<img src=", "<b ", '<a href="x', "<!-- a", "<style>b{}", "<b title='x'"])
+    def test_a_trusted_that_leaves_a_tag_or_comment_open_is_refused(self, text):
+        # Else the next hole's value is read inside it:
+        # html`${trusted('<img src=')}${'x onerror=…'}>` adds attributes.
+        assert "leaves" in threw(built(f"${{trusted({json.dumps(text)})}}${{'x onerror=y'}}>"))
+
+    def test_a_trusted_closed_after_a_style_goes_in(self):
+        assert built("${trusted('<svg><style>b{}</style><g/></svg> <!-- c -->')}") == (
+            "<svg><style>b{}</style><g/></svg> <!-- c -->")
+
     def test_put_html_sets_inner_html_from_an_html(self):
         assert run_html("const el = { innerHTML: '' }; putHtml(el, html`<b>${'<'}</b>`); return el.innerHTML;") == (
             "<b>&lt;</b>")

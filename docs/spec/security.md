@@ -818,6 +818,7 @@ putHtml(el, html`<li title="${task.title}"${attrs({ hidden: off, href: link })}>
 - a value inside `<script>`, `<style>` or a comment, where entities mean nothing;
 - `true` or an object (`${a || b}` that gave true, a task): a mistake, not text;
 - a template that ends inside a tag, a script, a style or a comment (`` html`<b title=` ``): put into another `html`, its holes would be read as in text.
+- a `trusted()` put into an `html` that leaves a tag, a script, a style or a comment open (`` html`${trusted('<img src=')}${x}>` ``): the next value would be read inside it, unchecked. `trusted()` put in alone with `putHtml` is not read.
 
 A thrown error is uncaught in the browser, and the browser tests fail on any (`tests/e2e/conftest.py`), so a misuse is found there.
 
