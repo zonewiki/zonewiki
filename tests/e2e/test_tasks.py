@@ -4578,6 +4578,42 @@ def test_a_comment_delete_with_no_answer_says_not_deleted(page, wiki):
     assert task_by_title(page, "Call Bob")["comments"] == []
 
 
+@pytest.mark.parametrize("what", ["Add", "Delete"])
+def test_a_comment_while_signed_out_says_so_and_stays(page, wiki, what):
+    """The session gone, a comment's write is sent to the sign-in page:
+    the notice says to sign in, the text stays in its enabled field (a
+    deleted comment in the list); signed in again, the same click saves."""
+    task = page.request.post("/api/tasks", data={"title": "Call Bob"}).json()
+    page.request.post(f"/api/tasks/{task['id']}/comments", data={"text": "left a voicemail"})
+    page.goto("/tasks?view=open&group=none")
+    modal = open_edit(page, "Call Bob")
+    field, items = modal.locator("#task-edit-comment"), modal.locator(".task-comment-list li")
+    if what == "Add":
+        modal.locator("#task-edit-title").press("Alt+c")
+        field.fill("Called")
+    signed_in = page.context.cookies()
+    page.context.clear_cookies()
+
+    def click():
+        if what == "Add":
+            modal.locator("#task-edit-comments").get_by_role("button", name="Add").click()
+        else:
+            items.first.hover()
+            items.first.get_by_role("button", name="Delete comment").click()
+    click()
+    expect(page.get_by_text("You are signed out. Sign in in another tab, then try again here.")).to_be_visible()
+    expect(items.locator(".task-comment-text")).to_have_text(["left a voicemail"])
+    if what == "Add":
+        expect(field).to_be_enabled()
+        expect(field).to_be_focused()
+        expect(field).to_have_value("Called")
+
+    page.context.add_cookies(signed_in)
+    click()
+    expect(items.locator(".task-comment-text")).to_have_text(["Called", "left a voicemail"] if what == "Add" else [])
+    assert [c["text"] for c in task_by_title(page, "Call Bob")["comments"]] == (
+        ["left a voicemail", "Called"] if what == "Add" else [])
+
 def _tab_stops(page, modal, limit=30):
     """What Tab focuses in the dialog (its id, or what names it), from where the
     focus is until it is back there. Between the last and the first the focus

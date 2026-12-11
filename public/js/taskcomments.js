@@ -150,7 +150,8 @@ function syncCommentAdd() { commentAddBtn.tabIndex = commentInput.value.trim() ?
 commentInput.addEventListener('input', syncCommentAdd);
 
 // A comment route answered with the task: take it in and redraw. Null
-// when it refused or gave no answer (the network gone), with a notice
+// when it refused, gave no answer (the network gone) or sent the write to
+// the sign-in page (signed out), with a notice
 // ("not deleted" for a DELETE).
 async function commentWrite(url, method, body) {
   const failed = method === 'DELETE' ? 'Comment not deleted' : 'Comment not saved';
@@ -161,6 +162,12 @@ async function commentWrite(url, method, body) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (_) { showNotice(`${failed}: no answer from Zonewiki`); return null; }
+  // The session gone, the write is sent on to the sign-in page (an OK page,
+  // not the task): not saved either, and said so.
+  if (new URL(res.url, location.href).pathname === '/login') {
+    showNotice('You are signed out. Sign in in another tab, then try again here.');
+    return null;
+  }
   if (!res.ok) { await noticeFromResponse(res, failed); return null; }
   const updated = await res.json();
   await renderTexts(textsOf([updated]));

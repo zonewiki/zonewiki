@@ -334,7 +334,7 @@ Tags, the title or the order changed are not news.
 
 A task's dialog ends with **Comments**: click **Write a comment…** (or **Alt+C**), write, and press **Ctrl+Enter** or **Add**.
 A comment is saved at once, not with the task, and keeps its line breaks.
-If it can't be saved (Zonewiki refused it, or gave no answer), a notice says so and the comment stays in its field, so you can try again.
+If it can't be saved (Zonewiki refused it, gave no answer, or you were signed out meanwhile), a notice says so and the comment stays in its field, so you can try again.
 It can use Markdown, links and files.
 You can edit (✎) or delete (×) your own comments; the owners of a space can delete anyone's there.
 A card shows 💬 with the number of comments; its details show the latest three.
