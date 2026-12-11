@@ -840,7 +840,7 @@ A new task's title takes trailing shorthand (`TasksCore.parseQuickAdd`), like `C
 Only trailing words count, and shorthand that would empty the title is ignored.
 `#task-edit-quick` previews the result.
 
-The fields follow the title (`followTitle` in `js/taskmodal.js`): Start, Due, Importance and Assignee show what the title's words say as they are typed, and what they showed before once the word is gone, so the dialog never says two things.
+The fields follow the title (`followTitle` in `js/taskquick.js`): Start, Due, Importance and Assignee show what the title's words say as they are typed, and what they showed before once the word is gone, so the dialog never says two things.
 A field changed by hand takes its word out of the title (`byHand`, `TasksCore.dropQuickWord`) and keeps what the hand gave it: with "Call Bob tomorrow" typed, picking Friday in Start leaves "Call Bob".
 Tags stay words of the title until Save (the line under it names them): the Tags field holds the ones you put there.
 

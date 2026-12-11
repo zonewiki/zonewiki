@@ -1,13 +1,13 @@
 // A task app's edit modal (tasks.js initTasksInstance): a task's fields, its
-// tags as chips, the quick-add shorthand, several new tasks at once (the
-// editor's Make task) and the private box. What it uses of the app comes in
-// app (its state in app.st); the notes are js/tasknotes.js's, history,
-// followers and comments js/taskcomments.js's, the dates, the repeat and the
-// rare fields js/taskdates.js's.
+// tags as chips and the private box. What it uses of the app comes in app
+// (its state in app.st); the notes are js/tasknotes.js's, history, followers
+// and comments js/taskcomments.js's, the dates, the repeat and the rare
+// fields js/taskdates.js's, the quick-add shorthand and several new tasks at
+// once js/taskquick.js's.
 import TasksCore from '../tasks-core.js';
-import { IMPORTANCE, attachTagAc, dateOffset, formatDate, hashWordAtCaret, insertHashTag, listForField, loadPeople, people, tagWordOf, todayStr } from './taskutil.js';
+import { attachTagAc, dateOffset, listForField, loadPeople, people, tagWordOf } from './taskutil.js';
 
-const { tagCounts, rankTags, parseQuickAdd } = TasksCore;
+const { tagCounts, rankTags } = TasksCore;
 
 export function initTaskModal(app) {
 const { st } = app;
@@ -80,7 +80,7 @@ function userNamed(typed) {
 // list's members, else whoever can be given tasks.
 const assignableHere = () => app.assignableIn(app.listSelect?.value || '');
 const assigneeChip = assigneeInput && app.chipField(assigneeInput, {
-  onChange: () => { byHand('assignee'); drawYours(); syncTarget(); },   // the chip taken off
+  onChange: () => { app.byHand('assignee'); drawYours(); syncTarget(); },   // the chip taken off
   label: n => '@' + n,
   mark: (chip, n) => {
     if (!people.users) return;
@@ -92,13 +92,14 @@ const assigneeChip = assigneeInput && app.chipField(assigneeInput, {
       : `${n} can no longer be given tasks`;
   },
 });
+const assigneeNow = () => assigneeChip.words()[0] || '';
 function setAssignee(name) {
   if (!assigneeInput) return;
   if (name === people.me && app.editPrivate()) name = '';   // theirs as it is
   assigneeChip.set(name ? [name] : [], true);
   assigneeInput.value = '';
   assigneeInput.setCustomValidity('');
-  byHand('assignee');
+  app.byHand('assignee');
   drawYours();
   syncTarget();
 }
@@ -155,7 +156,7 @@ const discussing = () => !!aboutPage && document.body.dataset.team === '1';
 const namedNow = () => {
   if (!assigneeInput) return '';
   const typed = cleanName(assigneeInput.value);
-  const name = typed ? userNamed(typed) || typed : assigneeChip.words()[0] || quickParse()?.assignee || '';
+  const name = typed ? userNamed(typed) || typed : assigneeChip.words()[0] || app.quickParse()?.assignee || '';
   return name === people.me || name === 'none' ? '' : name;
 };
 const assignedNow = () => !!namedNow();
@@ -190,7 +191,7 @@ if (assigneeInput) {
   // its answer (c t on a page that loads the task app for it) is read
   // again then, for its @name.
   loadPeople().then(() => {
-    if (app.modal.open) titleChanged();
+    if (app.modal.open) app.titleChanged();
     drawYours();
   });
   assigneeInput.addEventListener('input', () => { assigneeInput.setCustomValidity(''); syncTarget(); });
@@ -213,158 +214,11 @@ function refuseAssignee() {
   assigneeInput.reportValidity();
 }
 
-// A new task's title: the #tag shorthand (TasksCore.parseQuickAdd) gets the
-// same suggestions, from every tag in use. A #word is a tag, always: the
-// list is chosen in the List field.
-if (app.titleInput) attachTagAc(app.titleInput, {
-  word: () => document.getElementById('task-edit-id' + app.sfx).value ? null : hashWordAtCaret(app.titleInput),
-  suggest: w => rankTags(w.partial, tagCounts(st.tasks), w.partial ? 8 : 12),
-  accept: (tag, w) => { insertHashTag(app.titleInput, tag, w); titleChanged(); },
-});
-// And the @name shorthand, from the users who can be assigned.
-if (app.titleInput && assigneeInput) attachTagAc(app.titleInput, {
-  prefix: '@',
-  word: () => document.getElementById('task-edit-id' + app.sfx).value || !titleAssigns() || !people.users
-    ? null : hashWordAtCaret(app.titleInput, '@'),
-  suggest: w => {
-    const counts = {};
-    for (const name of assignableHere()) counts[name] = 1;
-    for (const t of st.tasks) if (t.assignee in counts) counts[t.assignee]++;
-    if (people.me in counts) counts[people.me] += st.tasks.length + 1;
-    return rankTags(w.partial, counts);
-  },
-  // (A name taken from the suggestions is no input event: the fields and
-  // the line under the title follow here.)
-  accept: (name, w) => { insertHashTag(app.titleInput, name, w); titleChanged(); },
-});
-
 // ── Add task ───────────────────────────────────────────────────────────────
 
 app.addBtn.addEventListener('click', () => openEditModal(null));
 
 // ── Edit modal ─────────────────────────────────────────────────────────────
-
-// Quick-add shorthand (TasksCore.parseQuickAdd) — new tasks only: a title
-// ending in "tomorrow #work due:fri" fills those fields, as it is typed
-// (followTitle). The line under the title shows what was recognised, the
-// tags too, which have no field to follow into until they are chips.
-const quickPreview = document.getElementById('task-edit-quick' + app.sfx);
-function quickParse() {
-  if (document.getElementById('task-edit-id' + app.sfx).value) return null;   // editing
-  const q = parseQuickAdd(app.titleInput.value, todayStr(), quickPeople());
-  return q.found ? q : null;
-}
-// Whom the shorthand's @name may name: no one on a private task.
-const quickPeople = () => {
-  if (!titleAssigns()) return null;
-  // (Only who writes in the list's space: anyone else's name is text.)
-  const writers = app.assignableIn(app.listSelect?.value || '');
-  return people.users ? { me: people.me, users: new Set([...people.users].filter(n => writers.has(n))) } : people;
-};
-function quickText(q) {
-  return [
-    q.start_date && `📅 start ${formatDate(q.start_date)}`,
-    q.due_date && `⏰ due ${formatDate(q.due_date)}`,
-    q.importance && IMPORTANCE[q.importance][1].toLowerCase(),
-    ...q.tags.map(t => '#' + t),
-    q.assignee && '@' + q.assignee,
-  ].filter(Boolean).join(' · ');
-}
-
-// Batch mode (the editor's Make task with several lines): the modal makes
-// one task per title. The titles are listed instead of the title field,
-// and the fields apply to all of them; shorthand on a line adds to them.
-let batchTitles = null;
-const titleField = app.titleInput.closest('.task-field');
-const batchField = document.getElementById('task-edit-batch' + app.sfx);
-function setBatch(titles) {
-  batchTitles = titles?.length ? titles : null;
-  titleField.style.display = batchTitles ? 'none' : '';
-  app.titleInput.required = !batchTitles;
-  if (!batchField) return;
-  batchField.style.display = batchTitles ? '' : 'none';
-  if (!batchTitles) return;
-  document.getElementById('task-edit-batch-label' + app.sfx).textContent = `${batchTitles.length} tasks`;
-  const list = document.getElementById('task-edit-batch-list' + app.sfx);
-  list.replaceChildren(...batchTitles.map(t => {
-    const q = parseQuickAdd(t, todayStr(), quickPeople());
-    const li = document.createElement('li');
-    li.textContent = q.title;
-    if (q.found) {
-      const extra = document.createElement('span');
-      extra.className = 'task-quick-preview';
-      extra.textContent = ' ' + quickText(q);
-      li.append(extra);
-    }
-    return li;
-  }));
-}
-
-function syncQuickPreview() {
-  const q = !batchTitles && quickParse();
-  quickPreview.hidden = !q;
-  if (!q) return;
-  quickPreview.textContent = quickText(q);
-}
-
-// A new task's fields follow its title: Start, Due, Importance and
-// Assignee show what the title's words say while they say it, and what they
-// showed before once the word is gone (followed: the fields the title sets
-// now, each with what it held before). So the dialog never says two things:
-// until 2026-11 the line under the title said "tomorrow" and the Start
-// field below it "Today". A field changed by hand takes its word out of the
-// title (byHand) and keeps what the hand gave it.
-const startEl = document.getElementById('task-edit-start' + app.sfx);
-const dueEl = document.getElementById('task-edit-due' + app.sfx);
-const FOLLOW = {
-  start_date: { get: () => startEl.value, set: v => { startEl.value = v; } },
-  due_date: { get: () => dueEl.value, set: v => { dueEl.value = v; } },
-  importance: { get: () => importanceSelect.value, set: v => { importanceSelect.value = v; } },
-  assignee: { get: () => assigneeChip.words()[0] || '', set: v => setAssignee(v) },
-};
-let followed = {};
-let following = false;   // the fields are being set from the title: no hand's change
-function titleSays() {
-  const q = !batchTitles && quickParse();
-  if (!q) return {};
-  return {
-    ...(q.start_date ? { start_date: q.start_date } : {}),
-    ...(q.due_date ? { due_date: q.due_date } : {}),
-    ...(q.importance ? { importance: q.importance } : {}),
-    ...(q.assignee && assigneeInput ? { assignee: q.assignee } : {}),
-  };
-}
-function followTitle() {
-  following = true;
-  const says = titleSays();
-  for (const f of Object.keys(FOLLOW)) {
-    if (f in says) {
-      if (!(f in followed)) followed[f] = FOLLOW[f].get();
-      if (FOLLOW[f].get() !== says[f]) FOLLOW[f].set(says[f]);
-    } else if (f in followed) {
-      FOLLOW[f].set(followed[f]);
-      delete followed[f];
-    }
-  }
-  following = false;
-}
-// The title changed (typed, completed, a word taken out): the fields, the
-// line of what was recognised and the line of where the task goes follow.
-function titleChanged() {
-  followTitle();
-  syncAssigneeField();
-  app.syncDates('title');
-  syncQuickPreview();
-  syncTarget();
-}
-// A field the title set was changed by hand: its word leaves the title.
-function byHand(field) {
-  if (following || !(field in followed)) return;
-  delete followed[field];
-  app.titleInput.value = TasksCore.dropQuickWord(app.titleInput.value, todayStr(), quickPeople(), field);
-  titleChanged();
-}
-importanceSelect.addEventListener('change', () => byHand('importance'));
 
 // The List field: the lists the user sees, their own private ones marked,
 // and the Inbox (no list). A task is as private as its list: one in a private list is
@@ -542,9 +396,9 @@ const targetEl = document.getElementById('task-edit-target' + app.sfx);
 function syncTarget() {
   syncListNote();   // a task being edited says it under its fields
   if (!targetEl) return;
-  const isNew = !document.getElementById('task-edit-id' + app.sfx).value && !batchTitles;
+  const isNew = !document.getElementById('task-edit-id' + app.sfx).value && !app.batch();
   targetEl.hidden = !isNew;
-  if (batchTitles) askForList(false);   // several titles: each says its own
+  if (app.batch()) askForList(false);   // several titles: each says its own
   if (!isNew) return;
   const ref = app.listSelect?.value || '';
   // It says who sees it: a shared list's task can't be made private later.
@@ -602,14 +456,13 @@ app.listSelect?.addEventListener('change', () => {
   autoInbox = false;
   syncAssigneeField();
   app.syncMore();
-  titleChanged();
+  app.titleChanged();
   assignShared();
   app.listSelect.setCustomValidity('');
   syncListNote();
   syncTarget();
-  syncQuickPreview();
+  app.syncQuickPreview();
 });
-app.titleInput.addEventListener('input', titleChanged);
 
 // opts (new tasks): `list` (a ref, instead of the view's or the default
 // list), `tags` (comma-separated; given, even empty, it
@@ -636,11 +489,10 @@ function setReads(task) {
 function openEditModal(taskId, opts) {
   const task = taskId ? st.tasks.find(t => t.id === taskId) : null;
   aboutPage = !task && opts?.about || null;
-  followed = {};
   const defaultTags = opts?.tags || '';
   const givenTags = !!opts && 'tags' in opts;
   onCreated = !task && opts?.onCreated || null;
-  setBatch(!task && opts?.titles);
+  app.startTitle(!task && opts?.titles);
   document.getElementById('task-edit-id' + app.sfx).value = task ? task.id : '';
   app.forgetUploads();
   document.getElementById('task-edit-title' + app.sfx).value = task ? task.title : opts?.title || '';
@@ -658,7 +510,7 @@ function openEditModal(taskId, opts) {
   app.closeCommentBox();
   app.renderComments(task);
   app.titleInput.placeholder = task ? '' : opts?.placeholder || 'e.g. Call Bob tomorrow #work due:fri';
-  syncQuickPreview();
+  app.syncQuickPreview();
   importanceSelect.value = task?.importance || '';
   app.keepCb.checked = task ? !!task.keep : opts && 'keep' in opts ? !!opts.keep : app.initKeep;
   fillLists(task, task ? task.list || '' : opts && 'list' in opts ? opts.list || '' : app.newTaskList());
@@ -681,7 +533,7 @@ function openEditModal(taskId, opts) {
   syncTarget();
   app.wontDoBtn.style.display = task && !task.closed_at ? '' : 'none';
   app.syncDates('open');
-  if (!task) titleChanged();   // a title the dialog opens with (the editor's Make task)
+  if (!task) app.titleChanged();   // a title the dialog opens with (the editor's Make task)
   setReads(task);
   openedData = task ? formData(assigning() ? editAssignee() : null) : null;
   app.modal.showModal();
@@ -695,7 +547,7 @@ function openEditModal(taskId, opts) {
     // Tell…: a comment that starts with @, the names offered at once.
     app.startTell();
   } else if (task && opts?.focusComment && !readsTask) app.openCommentBox();
-  else (batchTitles ? editTagsInput : app.titleInput).focus();
+  else (app.batch() ? editTagsInput : app.titleInput).focus();
 }
 
 app.cancelBtn.addEventListener('click', () => { editTagAc?.hide(); assigneeAc?.hide(); app.modal.close(); });
@@ -790,37 +642,15 @@ app.form.addEventListener('submit', async e => {
   if (!(await app.saveComment())) return;
   const id = document.getElementById('task-edit-id' + app.sfx).value;
   const data = formData(assignee);
-  if (batchTitles && !id) {
-    const titles = batchTitles, created = onCreated;
+  if (app.batch() && !id) {
+    const titles = app.batch(), created = onCreated;
     onCreated = null;
     app.modal.close();
-    const today = todayStr(), made = [];
-    for (const title of titles) {
-      const q = parseQuickAdd(title, today, quickPeople());
-      const task = await app.createTask({
-        ...data, title: q.title,
-        start_date: q.start_date || data.start_date, due_date: q.due_date || data.due_date,
-        importance: q.importance || data.importance,
-        tags: [...new Set([...data.tags, ...q.tags])],
-        ...(q.assignee ? { assignee: q.assignee } : {}),
-      });
-      made.push(task);
-      if (!task) break;
-    }
+    const made = await app.saveBatch(titles, data);
     created?.(made);
     return;
   }
-  // Shorthand in a new task's title is what the fields show (followTitle);
-  // its tags join the Tags field's.
-  const quick = !id && quickParse();
-  if (quick) {
-    data.title = quick.title;
-    if (quick.start_date) data.start_date = quick.start_date;
-    if (quick.due_date) data.due_date = quick.due_date;
-    data.tags = [...new Set([...data.tags, ...quick.tags])];
-    if (quick.importance) data.importance = quick.importance;
-    if (quick.assignee) data.assignee = quick.assignee;
-  }
+  if (!id) app.takeShorthand(data);
   if (!data.title) { document.getElementById('task-edit-title' + app.sfx).focus(); return; }
   // A task for someone, still in the user's Inbox (or a private list): it
   // needs a shared list. New list… in the field makes one.
@@ -876,5 +706,5 @@ app.wontDoBtn.addEventListener('click', () => {
   app.markWontDo(id);
 });
 
-return { byHand, openEditModal };
+return { assigneeNow, assignableHere, setAssignee, titleAssigns, syncAssigneeField, syncTarget, openEditModal };
 }
