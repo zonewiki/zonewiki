@@ -1,0 +1,348 @@
+// Reading and writing one task file: the parse cache, strict and lenient
+// reads, a write, the change counts, and the words a page asks with.
+
+package taskfiles
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/taskmodel"
+)
+
+// ---- reading and writing a file ----
+
+// What a file held when it was last parsed: every page view reads the open
+// tasks (the Tasks links' count), and a write reads every file, so a file
+// is parsed once and handed out as copies until it changes. Zonewiki is one
+// process and writes its task files here (Write, which forgets the file); a
+// file changed by hand is a file with another time, size or inode.
+type parsedFile struct {
+	info  os.FileInfo
+	tasks []*Task
+	ok    bool      // it held a list of tasks
+	used  time.Time // when it was last read
+}
+
+// archiveKept: how long an archive (an earlier month's closed tasks) stays
+// parsed after it was last read. The open tasks and this month's closed
+// ones are read all the time; an archive is read by the Closed view of its
+// year, a search's index and a change to an old task, and a wiki keeps
+// years of them: parsed and kept, they are most of what Zonewiki holds in
+// memory (62 of 163 MB with 80,000 tasks, measured 2026-11-15).
+const archiveKept = 10 * time.Minute
+
+// parses counts the task files parsed (Parsed): what a test and the bench
+// ask to see that something didn't read the wiki's task files.
+var parses atomic.Int64
+
+// Parsed: how many task files were parsed since Zonewiki started.
+func Parsed() int64 { return parses.Load() }
+
+// ForgetParsed: nothing is kept parsed, as when Zonewiki starts.
+func ForgetParsed() {
+	parsed.Lock()
+	clear(parsed.files)
+	parsed.Unlock()
+}
+
+// KeepsParsed: the task file at path is kept parsed (it was read, and not
+// forgotten since).
+func KeepsParsed(path string) bool {
+	parsed.Lock()
+	defer parsed.Unlock()
+	_, ok := parsed.files[path]
+	return ok
+}
+
+// forgetOldArchives drops the archives nobody read for archiveKept (with
+// parsed locked; when a file is parsed, which is when the cache grows).
+func forgetOldArchives(now time.Time) {
+	for path, f := range parsed.files {
+		if archiveNameRE.MatchString(filepath.Base(path)) && now.Sub(f.used) > archiveKept {
+			delete(parsed.files, path)
+		}
+	}
+}
+
+var parsed = struct {
+	sync.Mutex
+	files map[string]parsedFile
+}{files: map[string]parsedFile{}}
+
+// readFile: path's tasks as copies of their own (a caller may change them);
+// exists: there is such a file to read; ok: it holds a list of tasks.
+func readFile(path string) (tasks []*Task, exists, ok bool) {
+	kept, exists, ok := peekFile(path)
+	if !ok {
+		return nil, exists, false
+	}
+	out := make([]*Task, len(kept))
+	for i, t := range kept {
+		out[i] = t.Clone()
+	}
+	return out, true, true
+}
+
+// peekFile: path's tasks as the cache keeps them, for a reader that only
+// looks: no copies, so nothing of them may be changed, and whose they are
+// is not in them (Owner is ""). A write replaces a file's tasks, it never
+// changes them, so they stay what they were for whoever still holds them.
+func peekFile(path string) (tasks []*Task, exists, ok bool) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, !errors.Is(err, os.ErrNotExist), false
+	}
+	now := time.Now()
+	parsed.Lock()
+	defer parsed.Unlock()
+	f, hit := parsed.files[path]
+	if !hit || !os.SameFile(f.info, info) || !f.info.ModTime().Equal(info.ModTime()) || f.info.Size() != info.Size() {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, true, false
+		}
+		// The file as it was read: a write between the stat and the read
+		// shows as a change next time.
+		f = parsedFile{info: info}
+		if strings.TrimSpace(string(raw)) != "" {
+			f.tasks, f.ok = taskmodel.Parse(raw)
+		}
+		parses.Add(1)
+		forgetOldArchives(now)
+	}
+	f.used = now
+	parsed.files[path] = f
+	return f.tasks, true, f.ok
+}
+
+// ReadStrict reads a task list for a write: a file that is there but
+// unusable (empty, not JSON, not a list) is ErrCorrupt, never [].
+func ReadStrict(path string) ([]*Task, error) {
+	tasks, exists, ok := readFile(path)
+	switch {
+	case !exists:
+		return []*Task{}, nil
+	case !ok:
+		return nil, ErrCorrupt
+	}
+	return tasks, nil
+}
+
+// ReadLenient reads a task list for reading: missing or unreadable is [].
+func ReadLenient(path string) []*Task {
+	tasks, _, ok := readFile(path)
+	if !ok {
+		return []*Task{}
+	}
+	return tasks
+}
+
+// WriteHeld: Write, for code that writes a task file on its own under
+// Lock, the write in progress held first (Hold).
+func (s *Store) WriteHeld(path string, tasks []*Task) error {
+	s.Hold()
+	return Write(path, tasks, s.synced())
+}
+
+// synced: the store's writes sync a file's bytes (Synced).
+func (s *Store) synced() bool { return s.Synced != nil && s.Synced() }
+
+// Write writes a task list file, atomically, its bytes on disk before its
+// rename when synced (ZONE_SYNC).
+func Write(path string, tasks []*Task, synced bool) error {
+	text, err := taskmodel.Encode(tasks)
+	if err != nil {
+		return err
+	}
+	return writeTasks(path, tasks, text, false, synced)
+}
+
+// writeTasks writes a task file, atomically: tasks as text (their
+// taskmodel.Encode). Every write of one passes here: the change is counted,
+// and the file is known as parsed from then on (copies of tasks), so the
+// next read doesn't parse what was just written. It is written durably
+// (atomicfile.WriteDurable) where durable (a write between owners:
+// writePlanned, whose files are on disk in the order it writes them) or,
+// where not synced, where it is new: a new file that a crash of the host
+// left empty is refused by every write after (peekFile), a rewrite left
+// so is on most disks flushed with its rename, and is cheap to lose. Where
+// synced (ZONE_SYNC) its bytes are synced before the rename
+// (WriteSynced), a new one's too, so it is never left empty; its folder
+// is then synced by the write's Land (atomicfile.SyncDirs), not twice.
+func writeTasks(path string, tasks []*Task, text string, durable, synced bool) error {
+	parsed.Lock()
+	defer parsed.Unlock()
+	delete(parsed.files, path)
+	changed(path)
+	write := atomicfile.Write
+	if synced {
+		write = atomicfile.WriteSynced
+	}
+	if _, err := os.Stat(path); durable || !synced && errors.Is(err, os.ErrNotExist) {
+		write = func(path, text string) error { return atomicfile.WriteDurable(path, text, 0) }
+	}
+	if err := write(path, text); err != nil {
+		return err
+	}
+	if info, err := os.Stat(path); err == nil {
+		// As a parse of the file would give them: whose they are is not in it
+		// (a reader says: eachOwner, readOwnerStrict).
+		kept := make([]*Task, len(tasks))
+		for i, t := range tasks {
+			kept[i] = t.Clone()
+			kept[i].Owner = taskmodel.SharedOwner
+		}
+		parsed.files[path] = parsedFile{info: info, tasks: kept, ok: true, used: time.Now()}
+	}
+	return nil
+}
+
+// writeFile: writeTasks, for a write of the store's (writeLocked), which a
+// test may stop at any of its files (stops).
+func (s *Store) writeFile(path string, tasks []*Task, text string, durable bool) error {
+	if s.stops != nil {
+		if err := s.stops(path); err != nil {
+			return err
+		}
+	}
+	return writeTasks(path, tasks, text, durable, s.synced())
+}
+
+// StopEach: stop is asked before each task file of a write (stops): what
+// the wiki's tests stop a write at, to see it lose no task. Never set
+// outside tests.
+func (s *Store) StopEach(stop func(path string) error) { s.stops = stop }
+
+// forget: path is no longer the file that was parsed (it is gone).
+func forget(path string) {
+	parsed.Lock()
+	delete(parsed.files, path)
+	parsed.Unlock()
+	changed(path)
+}
+
+func exists(path string) bool { _, err := os.Stat(path); return err == nil }
+
+// holds: path is known to hold exactly tasks (as it was parsed or written,
+// and it is that file still): a write of them changes nothing, and needs
+// neither the file read nor the tasks encoded to find that out. A large
+// file whose tasks a write didn't touch (the closed tasks, when an open one
+// changes) costs a comparison.
+func holds(path string, tasks []*Task) bool {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	parsed.Lock()
+	defer parsed.Unlock()
+	f, hit := parsed.files[path]
+	if !hit || !f.ok || len(f.tasks) != len(tasks) ||
+		!os.SameFile(f.info, info) || !f.info.ModTime().Equal(info.ModTime()) || f.info.Size() != info.Size() {
+		return false
+	}
+	for i, t := range tasks {
+		if !t.Same(f.tasks[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// changes counts the writes of task files and registries since Zonewiki
+// started, each under the folder it is in (a list's, an owner's _tasks/;
+// a registry under its own path), so that a page can ask whether the tasks
+// it holds are still what the server has (Word) without fetching them, and
+// isn't told of a write to a list it doesn't show.
+var changes = struct {
+	sync.Mutex
+	in map[string]int64
+}{in: map[string]int64{}}
+
+var started = time.Now().UnixNano()
+
+// changed: a file at path was written or removed.
+func changed(path string) {
+	changes.Lock()
+	changes.in[filepath.Dir(path)]++
+	changes.Unlock()
+}
+
+// Place: tasks a view holds: owner's in one list ("" none: an Inbox), or
+// with Every all of owner's.
+type Place struct {
+	Owner Owner
+	List  string
+	Every bool
+}
+
+// Word: a word that is another one after any write of a task file of
+// places or of their owners' registries, and after a restart. Not after a
+// file changed by hand, nor after a write to a list that isn't among them,
+// nor after one to a place they don't see: their browser has nothing to load.
+func (s *Store) Word(who asker.Asker, places []Place) string {
+	changes.Lock()
+	defer changes.Unlock()
+	var n int64
+	counted := map[string]bool{}
+	add := func(dir string) {
+		if !counted[dir] {
+			counted[dir] = true
+			n += changes.in[dir]
+		}
+	}
+	for _, p := range places {
+		base := s.Dir(p.Owner)
+		add(base) // the owner's registry is there, and their tasks in no list
+		if !p.Every {
+			add(s.dirOf(p.Owner, p.List))
+			continue
+		}
+		for dir := range changes.in {
+			if strings.HasPrefix(dir, base+string(filepath.Separator)) {
+				add(dir)
+			}
+		}
+	}
+	return strconv.FormatInt(started, 36) + "-" + strconv.FormatInt(n, 10)
+}
+
+// Stamp: a word that is another one when a file changed that the counts of
+// user's tasks are read from: the registries they read, the open tasks,
+// this month's closed ones and last month's archives (RecentClosed), of
+// every folder. By the files' times and sizes, so a change by hand counts
+// as one of Zonewiki's does. It costs a look at each file, not a read.
+func (s *Store) Stamp(user asker.Asker) string {
+	last := s.Now().AddDate(0, -1, 0).Format("2006-01")
+	var b strings.Builder
+	add := func(path string) {
+		if info, err := os.Stat(path); err == nil {
+			b.WriteString(strconv.FormatInt(info.ModTime().UnixNano(), 36))
+			b.WriteByte(':')
+			b.WriteString(strconv.FormatInt(info.Size(), 36))
+		}
+		b.WriteByte(' ')
+	}
+	var places []Place
+	for _, o := range s.Owners(user) {
+		places = append(places, Place{Owner: o, Every: true})
+		add(s.ListsPath(o))
+		for _, d := range s.dirs(user, o) {
+			b.WriteString(filepath.Base(d))
+			b.WriteByte('=')
+			add(openIn(d))
+			add(closedIn(d))
+			add(archiveIn(d, last))
+		}
+	}
+	// Zonewiki's own writes by their count too (Word): two of them within one
+	// tick of the file system's clock that leave a file its size are two.
+	return b.String() + s.Word(user, places)
+}

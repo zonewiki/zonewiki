@@ -1,0 +1,399 @@
+// Reading tasks: what a user sees, and what a write reads first.
+
+package taskfiles
+
+import (
+	"cmp"
+	"maps"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/oplog"
+)
+
+// ---- reading what a user sees ----
+
+// ReadOpenStrict: the open tasks user sees, read for a write.
+func (s *Store) ReadOpenStrict(user asker.Asker) ([]*Task, error) {
+	var err error
+	tasks := eachOwner(s.Owners(user), func(o Owner) []*Task {
+		l, e := s.openOf(user, o, true)
+		err = cmp.Or(err, e)
+		return l
+	})
+	return tasks, err
+}
+
+// readOpen: the open tasks user sees (shared and their own); not one whose
+// newer copy is in a closed file of its owner's (twice).
+func (s *Store) readOpen(user asker.Asker) []*Task {
+	return eachOwner(s.Owners(user), func(o Owner) []*Task {
+		tasks := s.lenient(user, s.openOf)(o)
+		if two := s.twice(user, o); two != nil {
+			tasks = slices.DeleteFunc(tasks, func(t *Task) bool { return two[t.ID] })
+		}
+		return tasks
+	})
+}
+
+// readClosed: the closed tasks user sees that are in closed.json: this
+// month's (and, until the next write, an earlier month's); not one whose
+// newer copy is in an open file of its owner's (twice).
+func (s *Store) readClosed(user asker.Asker) []*Task {
+	return eachOwner(s.Owners(user), func(o Owner) []*Task {
+		tasks := s.lenient(user, s.closedOf)(o)
+		if two := s.twice(user, o); two != nil {
+			tasks = slices.DeleteFunc(tasks, func(t *Task) bool { open, ok := two[t.ID]; return ok && !open })
+		}
+		return tasks
+	})
+}
+
+// openNewer: of a current closed file's tasks (closed.json) of owner's,
+// the one whose newer copy is in an open file (twice).
+func openNewer(two map[string]bool, path string, t *Task) bool {
+	if two == nil || filepath.Base(path) != "closed.json" {
+		return false
+	}
+	closedWins, ok := two[t.ID]
+	return ok && !closedWins
+}
+
+// readArchived: the archived tasks (earlier months') of owners, as who sees them.
+func (s *Store) readArchived(who asker.Asker, owners []Owner) []*Task {
+	return eachOwner(owners, s.lenient(who, s.archivedOf))
+}
+
+// lenient: read as a reader takes it: what can't be read is no task.
+func (s *Store) lenient(who asker.Asker, read func(who asker.Asker, owner Owner, strict bool) ([]*Task, error)) func(Owner) []*Task {
+	return func(owner Owner) []*Task {
+		tasks, _ := read(who, owner, false)
+		return tasks
+	}
+}
+
+// OpenOf: owner's open tasks, read without the lock (the user commands,
+// which have no running Zonewiki).
+func (s *Store) OpenOf(owner Owner) []*Task { return s.lenient(Everyone, s.openOf)(owner) }
+
+// Open: the open tasks user sees, under the lock: a task made private or
+// shared moves between two files, and a read between their writes would
+// miss it.
+func (s *Store) Open(user asker.Asker) []*Task {
+	s.view.RLock()
+	defer s.view.RUnlock()
+	return s.readOpen(user)
+}
+
+// All: every task user sees, archived ones too, one snapshot.
+func (s *Store) All(user asker.Asker) []*Task {
+	s.view.RLock()
+	defer s.view.RUnlock()
+	return slices.Concat(s.readOpen(user), s.readClosed(user), s.readArchived(user, s.Owners(user)))
+}
+
+// Every: every task of every owner (Task.Owner says whose), for what keeps
+// all of them and filters by user later (the search index).
+func (s *Store) Every() []*Task {
+	s.view.RLock()
+	defer s.view.RUnlock()
+	return s.EveryLocked()
+}
+
+func (s *Store) EveryLocked() []*Task {
+	owners := s.EveryOwner()
+	return slices.Concat(eachOwner(owners, s.lenient(Everyone, s.openOf)), eachOwner(owners, s.lenient(Everyone, s.closedOf)),
+		s.readArchived(Everyone, owners))
+}
+
+// Find: the task id among every owner's (Task.Owner says whose; the caller
+// asks who may see it), nil for none: the open and this month's closed ones
+// first, the archives only for one that isn't there. Without one of that id
+// as it is, one whose id is it in another case: a folder named by the id is
+// that task's on a file system that ignores case (macOS, Windows), so who
+// asks by it is asked about that task.
+func (s *Store) Find(id string) *Task {
+	s.view.RLock()
+	defer s.view.RUnlock()
+	owners := s.EveryOwner()
+	var folded *Task
+	for _, read := range []func() []*Task{
+		func() []*Task { return eachOwner(owners, s.lenient(Everyone, s.openOf)) },
+		func() []*Task { return eachOwner(owners, s.lenient(Everyone, s.closedOf)) },
+		func() []*Task { return s.readArchived(Everyone, owners) },
+	} {
+		for _, t := range read() {
+			if t.ID == id {
+				return t
+			}
+			if folded == nil && strings.EqualFold(t.ID, id) {
+				folded = t
+			}
+		}
+	}
+	return folded
+}
+
+// IDsLocked: the ids of every owner's tasks, in lower case, so a restored
+// or imported task never takes one another file has, in any case (their
+// files' folders would be one on a file system that ignores case): look an
+// id up in lower case.
+func (s *Store) IDsLocked() map[string]bool {
+	ids := map[string]bool{}
+	for _, t := range s.EveryLocked() {
+		ids[strings.ToLower(t.ID)] = true
+	}
+	return ids
+}
+
+// ClosedInYear: the Closed view of one year, of the tasks user sees
+// (this year's view takes tasks without a usable date too).
+func (s *Store) ClosedInYear(user asker.Asker, year string) []*Task {
+	current := s.CurrentYear()
+	s.view.RLock()
+	// The current file (this month's, and what has no usable date) and the
+	// year's archives.
+	tasks := s.readClosed(user)
+	tasks = append(tasks, eachOwner(s.Owners(user), func(o Owner) []*Task {
+		l, _ := s.readFiles(user, o, false, func(dir string) ([]string, error) {
+			return slices.DeleteFunc(archivesIn(dir), func(p string) bool { return archiveYear(p) != year }), nil
+		})
+		return l
+	})...)
+	s.view.RUnlock()
+	out := []*Task{}
+	for _, t := range tasks {
+		if year == current && pastYearOf(t, current) == "" || year != current && ClosedYear(t) == year {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// ClosedYears: the years with closed tasks user sees that in takes,
+// newest first; this year always.
+func (s *Store) ClosedYears(user asker.Asker, in func(*Task) bool) []string {
+	current := s.CurrentYear()
+	years := map[string]bool{current: true}
+	s.view.RLock()
+	for _, t := range s.readClosed(user) {
+		if in(t) && pastYearOf(t, current) != "" {
+			years[ClosedYear(t)] = true
+		}
+	}
+	for _, o := range s.Owners(user) {
+		for _, p := range s.archives(user, o) {
+			for _, t := range ReadLenient(p) {
+				if t.Owner = o; in(t) {
+					years[archiveYear(p)] = true
+					break
+				}
+			}
+		}
+	}
+	s.view.RUnlock()
+	out := slices.Sorted(maps.Keys(years))
+	slices.Reverse(out)
+	return out
+}
+
+// ---- reading for a write ----
+
+// readClosedAllStrict: every closed task of owner's, the archives
+// first, for a write (planClosed files each by month again).
+func (s *Store) readClosedAllStrict(who asker.Asker, owner Owner) ([]*Task, error) {
+	tasks, err := s.archivedOf(who, owner, true)
+	if err != nil {
+		return nil, err
+	}
+	l, err := s.closedOf(who, owner, true)
+	if err != nil {
+		return nil, err
+	}
+	return unique(append(tasks, l...)), nil
+}
+
+// readOwnerStrict: owner's open tasks and every closed one, read for a
+// write (ErrCorrupt when a file or a lists folder is unreadable), marked
+// as owner's. Which folder goes to the log, not to whoever asked.
+func (s *Store) readOwnerStrict(who asker.Asker, owner Owner) (active, closed []*Task, err error) {
+	if _, err = s.listedDirs(owner); err != nil {
+		oplog.Logf("task files: %v", err)
+		return nil, nil, ErrCorrupt
+	}
+	if active, err = s.openOf(who, owner, true); err != nil {
+		return nil, nil, err
+	}
+	if closed, err = s.readClosedAllStrict(who, owner); err != nil {
+		return nil, nil, err
+	}
+	for _, t := range slices.Concat(active, closed) {
+		t.Owner = owner
+	}
+	active, closed = oneOfTwo(active, closed)
+	return active, closed, nil
+}
+
+// OwnerTasksStrict: owner's open tasks and every closed one, of every
+// folder of theirs, read strictly (ErrCorrupt when a file is unreadable):
+// for what says whether owner holds any.
+func (s *Store) OwnerTasksStrict(owner Owner) (open, closed []*Task, err error) {
+	return s.readOwnerStrict(Everyone, owner)
+}
+
+// ReadForWriteLocked: the open tasks and every closed task user sees
+// (shared and their own), read for a write.
+func (s *Store) ReadForWriteLocked(user asker.Asker) (active, closed []*Task, err error) {
+	s.scope = nil
+	active, closed = []*Task{}, []*Task{}
+	for _, o := range s.Owners(user) {
+		a, c, err := s.readOwnerStrict(user, o)
+		if err != nil {
+			return nil, nil, err
+		}
+		active, closed = append(active, a...), append(closed, c...)
+	}
+	return active, closed, nil
+}
+
+// ReadTaskForWriteLocked: what a write of the one task id needs
+// (ReadTasksForWriteLocked with that one id).
+func (s *Store) ReadTaskForWriteLocked(user asker.Asker, id string) (active, closed []*Task, err error) {
+	return s.ReadTasksForWriteLocked(user, map[string]bool{id: true})
+}
+
+// ReadTasksForWriteLocked: what a write of the tasks ids needs: the open
+// tasks user sees and, of the closed ones, those of the files that hold one
+// of the tasks (none when they are all open, or when no file has them). A
+// change of tasks then reads and copies their own files, not every closed
+// task of the wiki's years; the write that follows (WriteBothLocked) writes
+// whole only the closed files read here, and reads any other it has to put
+// a task into (planClosed).
+func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (active, closed []*Task, err error) {
+	// Closed tasks that wait to be filed (a month has ended): this write
+	// reads everything and files them,
+	// as every write did; the next one reads its own files again.
+	if s.unfiled(user) {
+		return s.ReadForWriteLocked(user)
+	}
+	s.scope = map[string]bool{}
+	if active, err = s.ReadOpenStrict(user); err != nil {
+		return nil, nil, err
+	}
+	l := &closedLook{s: s, ids: ids, closed: []*Task{}, found: map[string]bool{}} // an id counts once, wherever else it is too
+	for _, t := range active {
+		if ids[t.ID] {
+			l.found[t.ID] = true
+		}
+	}
+	// Closed ones: this month's files first, each that holds one of the
+	// tasks, open or not (a write that stopped between a task's open file
+	// and its closed one left it in both: oneOfTwo keeps one, and this
+	// write leaves it in one file); then the archives, the newest first
+	// (what is changed is mostly what was closed lately), until each task
+	// is found.
+	current := s.currentClosed(user)
+	if err := l.look(current, false); err != nil {
+		return nil, nil, err
+	}
+	if len(l.found) < len(ids) {
+		if err := l.look(archivesOf(current), true); err != nil {
+			return nil, nil, err
+		}
+	}
+	active, closed = oneOfTwo(active, l.closed)
+	return active, closed, nil
+}
+
+// closedFile: a file of closed tasks and whose they are.
+type closedFile struct {
+	path  string
+	owner Owner
+}
+
+// currentClosed: this month's files of closed tasks of every owner user
+// sees.
+func (s *Store) currentClosed(user asker.Asker) []closedFile {
+	var current []closedFile
+	for _, o := range s.Owners(user) {
+		for _, d := range s.dirs(user, o) {
+			current = append(current, closedFile{closedIn(d), o})
+		}
+	}
+	return current
+}
+
+// archivesOf: the archives beside the files current, the newest first.
+func archivesOf(current []closedFile) []closedFile {
+	var archives []closedFile
+	for _, f := range current {
+		for _, p := range archivesIn(filepath.Dir(f.path)) {
+			archives = append(archives, closedFile{p, f.owner})
+		}
+	}
+	sort.SliceStable(archives, func(i, j int) bool { return filepath.Base(archives[i].path) > filepath.Base(archives[j].path) })
+	return archives
+}
+
+// closedLook: ReadTasksForWriteLocked's look for the tasks ids among the
+// closed ones: those found so far, and the closed tasks read.
+type closedLook struct {
+	s      *Store
+	ids    map[string]bool
+	found  map[string]bool
+	closed []*Task
+}
+
+// look: the files that hold one of the tasks read whole into l.closed and
+// the store's scope; of archives, only until each task is found, and only
+// those that hold one not found yet.
+func (l *closedLook) look(files []closedFile, archive bool) error {
+	for _, f := range files {
+		if archive && len(l.found) >= len(l.ids) {
+			break
+		}
+		kept, _, ok := peekFile(f.path)
+		if !ok || !slices.ContainsFunc(kept, func(t *Task) bool { return l.ids[t.ID] && (!archive || !l.found[t.ID]) }) {
+			continue
+		}
+		tasks, err := ReadStrict(f.path)
+		if err != nil {
+			return err
+		}
+		for _, t := range tasks {
+			t.Owner = f.owner
+			if l.ids[t.ID] {
+				l.found[t.ID] = true
+			}
+		}
+		l.closed = append(l.closed, tasks...)
+		l.s.scope[f.path] = true
+	}
+	return nil
+}
+
+// unfiled: a closed task user sees is not in its month's file: a
+// closed.json holds a task of an earlier month. Found by a look at this
+// month's files, which are parsed anyway.
+func (s *Store) unfiled(user asker.Asker) bool { return s.unfiledOf(user, s.Owners(user)) }
+
+// Unfiled: the closed tasks of any of owners (of EveryOwner) wait to be
+// filed (unfiled): what a start has to do something about
+// (ArchiveOldClosed), found without reading the archives.
+func (s *Store) Unfiled(owners []Owner) bool { return s.unfiledOf(Everyone, owners) }
+
+func (s *Store) unfiledOf(who asker.Asker, owners []Owner) bool {
+	current := s.currentMonth()
+	for _, o := range owners {
+		for _, d := range s.dirs(who, o) {
+			old := false
+			lookAt(closedIn(d), o, func(t *Task) { old = old || pastMonthOf(t, current) != "" })
+			if old {
+				return true
+			}
+		}
+	}
+	return false
+}

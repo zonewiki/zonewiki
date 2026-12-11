@@ -1,0 +1,415 @@
+// Where a store's task files are: the folders of the owners and lists,
+// the open, closed and archive files in them, finding and reading them;
+// and the years and months a closed file is named by.
+
+package taskfiles
+
+import (
+	"cmp"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/taskmodel"
+)
+
+// ---- where the files are ----
+
+// Dir: the folder of owner's task files: _tasks/ in owner's Folder (the
+// wiki itself for the shared tasks, taskmodel.SharedOwner), such as
+// spaces/~/<user>/_tasks/ for a user's private ones (taskmodel.UserOwner)
+// and spaces/<group>/_tasks/ for a group's (taskmodel.SpaceOwner).
+// Where a task is kept is who sees it, as for a page: the place's folder.
+func (s *Store) Dir(owner Owner) string {
+	return filepath.Join(s.Root(), s.Folder(owner), DirName)
+}
+
+// FileOwner: whose task file rel is (slash-separated, relative to Root, as
+// git names it): a file of open or closed tasks (tasks.json, closed.json,
+// closed-YYYY-MM.json) in an owner's _tasks/ folder or in
+// a list's folder there: the shared owner, a user's, a group's (Dir's
+// places). False for any other file: a registry (lists.json), a task's
+// files, a page.
+func (s *Store) FileOwner(rel string) (owner Owner, ok bool) {
+	parts := strings.Split(rel, "/")
+	name, dir := parts[len(parts)-1], parts[:len(parts)-1]
+	if name != "tasks.json" && name != "closed.json" && !archiveNameRE.MatchString(name) {
+		return taskmodel.SharedOwner, false
+	}
+	if n := len(dir); n >= 3 && dir[n-2] == ListsDirName && dir[n-3] == DirName && listDirRE.MatchString(dir[n-1]) {
+		dir = dir[:n-2]
+	}
+	switch {
+	case len(dir) == 1 && dir[0] == DirName:
+		return taskmodel.SharedOwner, true
+	case len(dir) > 1 && dir[len(dir)-1] == DirName:
+		return s.FolderOwner(strings.Join(dir[:len(dir)-1], "/"))
+	}
+	return taskmodel.SharedOwner, false
+}
+
+// ListsDirName: the folder of the lists' folders, in an owner's Dir.
+const ListsDirName = "lists"
+
+// listDirRE: a list's name that is its folder's name as it is: lowercase
+// words as CleanList leaves them. Any other name (a dot first, a path
+// separator: none a list has, but a file edited by hand may) has no folder,
+// and its tasks are kept with the Inbox's.
+var listDirRE = regexp.MustCompile(`^[^./\\\x00][^/\\\x00]{0,99}$`)
+
+// dirOf: the folder of the files a task of owner's in list is kept in:
+// the list's own, or owner's Dir for the tasks in no list.
+func (s *Store) dirOf(owner Owner, list string) string {
+	if list == "" || !listDirRE.MatchString(list) {
+		return s.Dir(owner)
+	}
+	return filepath.Join(s.Dir(owner), ListsDirName, list)
+}
+
+// Everyone: who reads every folder (dirs): Zonewiki itself, for what is done
+// over all the tasks (a start's filing, a rename's links, the search index,
+// which filters by user later). No user's name: a name has no NUL.
+var Everyone = asker.Asker{Name: "\x00everyone"}
+
+// dirs: the folders that hold task files of owner's: their Dir, then each
+// list's that is there, A–Z. **Who sees a task is decided by where it is
+// kept**: whose files a user reads and writes is Owners, so a write never
+// touches the files of a place its user doesn't see. A lists folder that
+// can't be listed shows the tasks of the others; what reads strictly
+// (readOwnerStrict: a write, a start's filing) is refused by listedDirs.
+func (s *Store) dirs(who asker.Asker, owner Owner) []string {
+	out, _ := s.listedDirs(owner)
+	return out
+}
+
+// listedDirs: dirs, and the error of a lists folder that is there and
+// can't be listed (none where there is no such folder): its lists' tasks
+// are not among them.
+func (s *Store) listedDirs(owner Owner) ([]string, error) {
+	out := []string{s.Dir(owner)}
+	entries, err := os.ReadDir(filepath.Join(s.Dir(owner), ListsDirName))
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
+	for _, e := range entries {
+		dir := filepath.Join(s.Dir(owner), ListsDirName, e.Name())
+		if e.IsDir() {
+			out = append(out, dir)
+		}
+	}
+	return out, err
+}
+
+// The files of one folder: its open tasks, this month's closed ones (and
+// those without a usable date), and an archive of a month ("2026-03":
+// closed-2026-03.json).
+func openIn(dir string) string            { return filepath.Join(dir, "tasks.json") }
+func closedIn(dir string) string          { return filepath.Join(dir, "closed.json") }
+func archiveIn(dir, period string) string { return filepath.Join(dir, "closed-"+period+".json") }
+
+// OpenPath: the open tasks of owner's that are in no list (the Inbox's).
+func (s *Store) OpenPath(owner Owner) string { return openIn(s.Dir(owner)) }
+
+// ClosedPath, ArchivePath: the same of their closed ones: this month's, and
+// a month's archive. PathIn: one of those files' names in the folder of
+// owner's list.
+func (s *Store) ClosedPath(owner Owner) string { return closedIn(s.Dir(owner)) }
+func (s *Store) ArchivePath(owner Owner, period string) string {
+	return archiveIn(s.Dir(owner), period)
+}
+func (s *Store) PathIn(owner Owner, list, file string) string {
+	return filepath.Join(s.dirOf(owner, list), file)
+}
+
+// Archives: every archive of owner's, of every folder.
+func (s *Store) Archives(owner Owner) []string { return s.archives(Everyone, owner) }
+
+// An archive's name: closed-YYYY-MM.json, a month's. The year is the
+// first group.
+var archiveNameRE = regexp.MustCompile(`^closed-(\d{4})-\d{2}\.json$`)
+
+// archiveYear: the year an archive file is of.
+func archiveYear(path string) string { return archiveNameRE.FindStringSubmatch(filepath.Base(path))[1] }
+
+// archivesIn: a folder's archives (closed-2026-03.json …), sorted; none
+// where it can't be listed (archivesListed: the error).
+func archivesIn(dir string) []string {
+	out, _ := archivesListed(dir)
+	return out
+}
+
+// archivesListed: archivesIn, and the error of a folder that is there and
+// can't be listed (none where there is no such folder): its archives are
+// not among them.
+func archivesListed(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() && archiveNameRE.MatchString(e.Name()) {
+			out = append(out, filepath.Join(dir, e.Name()))
+		}
+	}
+	sort.Strings(out)
+	return out, err
+}
+
+// archives: every archive of owner's, of every folder.
+func (s *Store) archives(who asker.Asker, owner Owner) []string {
+	var out []string
+	for _, d := range s.dirs(who, owner) {
+		out = append(out, archivesIn(d)...)
+	}
+	return out
+}
+
+// File: a task file and whose it is.
+type File struct {
+	Path  string
+	Owner Owner
+}
+
+// Files: every task file of owners, of every folder: open, closed,
+// archives. Where a lists folder or a list's folder can't be listed, the
+// files of the folders that can and the error, which names the folder
+// (for the log; the caller says ErrCorrupt): what goes over all of them (a
+// rename, the filing in #general) stops, and doesn't go on over the tasks
+// it can find.
+func (s *Store) Files(owners []Owner) ([]File, error) {
+	var out []File
+	var unlisted error
+	for _, o := range owners {
+		dirs, err := s.listedDirs(o)
+		unlisted = cmp.Or(unlisted, err)
+		for _, d := range dirs {
+			archives, err := archivesListed(d)
+			unlisted = cmp.Or(unlisted, err)
+			for _, p := range append([]string{openIn(d), closedIn(d)}, archives...) {
+				out = append(out, File{p, o})
+			}
+		}
+	}
+	return out, unlisted
+}
+
+// unique: tasks with one of those that have the same id, the newer
+// (newer), where the first of them was. One task in two files is a write
+// that stopped between them (a task moves to another list's folder: its
+// new file is written first, so nothing is lost); the next write of these
+// tasks drops the other.
+func unique(tasks []*Task) []*Task {
+	at := make(map[string]int, len(tasks))
+	out := tasks[:0]
+	for _, t := range tasks {
+		if i, ok := at[t.ID]; ok && t.ID != "" {
+			if newer(t, out[i]) {
+				out[i] = t
+			}
+			continue
+		}
+		at[t.ID] = len(out)
+		out = append(out, t)
+	}
+	return out
+}
+
+// newer: a is a later state of its task than b, the same task found in two
+// files (a write that stopped between them, the file that gains a task
+// written before the one that loses it): by the time of the last change
+// its history has, then by how many changes it has, then the closed one.
+func newer(a, b *Task) bool {
+	la, lb := lastChange(a), lastChange(b)
+	if la != lb {
+		return la > lb
+	}
+	if len(a.History) != len(b.History) {
+		return len(a.History) > len(b.History)
+	}
+	return !a.IsOpen() && b.IsOpen()
+}
+
+func lastChange(t *Task) string {
+	if len(t.History) == 0 {
+		return ""
+	}
+	return t.History[len(t.History)-1].At
+}
+
+// oneOfTwo: an owner's open tasks and closed ones (Task.Owner says whose)
+// without the copy of a task that both have, the older (newer): a write
+// that stopped between a task's open file and its closed one. So a reader
+// sees it once, and the write that follows a read leaves it in one file.
+func oneOfTwo(active, closed []*Task) ([]*Task, []*Task) {
+	if len(active) == 0 || len(closed) == 0 {
+		return active, closed
+	}
+	key := func(t *Task) string { return t.ID + "\x00" + t.Owner.String() }
+	shut := make(map[string]*Task, len(closed))
+	for _, t := range closed {
+		shut[key(t)] = t
+	}
+	var older map[*Task]bool
+	for _, t := range active {
+		if c := shut[key(t)]; c != nil {
+			if older == nil {
+				older = map[*Task]bool{}
+			}
+			if newer(c, t) {
+				older[t] = true
+			} else {
+				older[c] = true
+			}
+		}
+	}
+	if older == nil {
+		return active, closed
+	}
+	drop := func(t *Task) bool { return older[t] }
+	return slices.DeleteFunc(active, drop), slices.DeleteFunc(closed, drop)
+}
+
+// twice: of owner's tasks, those in one of their open files and one of
+// their current closed files (closed.json) at once (oneOfTwo), by id:
+// true where the closed copy is the newer. nil for none, the usual: the
+// closed ones are looked through, not copied.
+func (s *Store) twice(who asker.Asker, owner Owner) map[string]bool {
+	var shut map[string]*Task
+	dirs := s.dirs(who, owner)
+	for _, d := range dirs {
+		kept, _, _ := peekFile(closedIn(d))
+		for _, t := range kept {
+			if shut == nil {
+				shut = map[string]*Task{}
+			}
+			shut[t.ID] = t
+		}
+	}
+	if shut == nil {
+		return nil
+	}
+	var out map[string]bool
+	for _, d := range dirs {
+		kept, _, _ := peekFile(openIn(d))
+		for _, t := range kept {
+			if c := shut[t.ID]; c != nil {
+				if out == nil {
+					out = map[string]bool{}
+				}
+				out[t.ID] = newer(c, t)
+			}
+		}
+	}
+	return out
+}
+
+// openOf, closedOf, archivedOf: owner's open tasks, their closed ones of
+// the current files, and their archived ones, of every folder. strict: for
+// a write, where a file that is there but unreadable is ErrCorrupt.
+func (s *Store) openOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
+	tasks, err := s.readEach(who, owner, strict, oneFile(openIn))
+	// In the order they were made, as one file kept them (a new task is
+	// its file's last): what shows tasks newest first goes by this order
+	// where two were made in the same second.
+	slices.SortStableFunc(tasks, func(a, b *Task) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) })
+	return tasks, err
+}
+func (s *Store) closedOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
+	return s.readEach(who, owner, strict, oneFile(closedIn))
+}
+func (s *Store) archivedOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
+	return s.readEach(who, owner, strict, archivesListed)
+}
+func (s *Store) readEach(who asker.Asker, owner Owner, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
+	return s.readFiles(who, owner, strict, files)
+}
+
+// oneFile: the file named of each folder, for readFiles.
+func oneFile(name func(dir string) string) func(dir string) ([]string, error) {
+	return func(dir string) ([]string, error) { return []string{name(dir)}, nil }
+}
+
+// readFiles: the tasks of owner's files that files names in each folder
+// (dirs), each once; strict: a file that is there but unreadable, or a
+// folder files can't list, is ErrCorrupt (the folder logged). Every task in
+// a folder of owner's is seen by who sees owner's place: who sees a task is
+// where it is kept.
+func (s *Store) readFiles(who asker.Asker, owner Owner, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
+	return readDirs(s.dirs(who, owner), strict, files)
+}
+
+// readDirs: readFiles of the folders dirs.
+func readDirs(dirs []string, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
+	tasks := []*Task{}
+	for _, d := range dirs {
+		paths, err := files(d)
+		if err != nil && strict {
+			oplog.Logf("task files: %v", err)
+			return nil, ErrCorrupt
+		}
+		for _, p := range paths {
+			var l []*Task
+			if strict {
+				var err error
+				if l, err = ReadStrict(p); err != nil {
+					return nil, err
+				}
+			} else {
+				l = ReadLenient(p)
+			}
+			tasks = append(tasks, l...)
+		}
+	}
+	return unique(tasks), nil
+}
+
+// ---- years ----
+
+var yearRE = regexp.MustCompile(`^\d{4}$`)
+
+// ClosedYear: the year a closed task belongs to ("" when unusable).
+func ClosedYear(t *Task) string {
+	if year := t.ClosedAt; len(year) >= 4 && yearRE.MatchString(year[:4]) {
+		return year[:4]
+	}
+	return ""
+}
+
+// CurrentYear: this year, as the files name it.
+func (s *Store) CurrentYear() string { return s.Now().Format("2006") }
+
+// PastYear: the task's completion year when it is before this one (its
+// archive's), else "" (the current closed file).
+func (s *Store) PastYear(t *Task) string { return pastYearOf(t, s.CurrentYear()) }
+
+func pastYearOf(t *Task, current string) string {
+	if y := ClosedYear(t); y != "" && y < current {
+		return y
+	}
+	return ""
+}
+
+var monthRE = regexp.MustCompile(`^\d{4}-\d{2}$`)
+
+// pastMonthOf: the month a closed task is archived under ("2026-03") when
+// it was closed before the month current, else "" (the current closed
+// file, closed.json, which also takes a task without a usable date). The
+// closed tasks are filed by month so that completing one writes a month's
+// tasks, not a year's: in a large wiki that file is megabytes, written
+// whole, and kept whole in git, at every completion.
+func pastMonthOf(t *Task, current string) string {
+	if m := t.ClosedAt; len(m) >= 7 && monthRE.MatchString(m[:7]) && m[:7] < current {
+		return m[:7]
+	}
+	return ""
+}
+
+// currentMonth: this month, as the files name it.
+func (s *Store) currentMonth() string { return s.Now().Format("2006-01") }
