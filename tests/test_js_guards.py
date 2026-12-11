@@ -96,19 +96,21 @@ def test_the_task_files_ask_for_the_type_check():
         assert text.startswith("// @ts-check\n") and "@ts-nocheck" not in text, path.name
 
 
-@pytest.mark.parametrize("field, passes", [("due_date", True), ("due_dat", False)])
-def test_the_type_check_finds_a_misspelled_task_field(tmp_path, field, passes):
-    # With the config's own settings: a check switched off by them would
-    # pass every file.
+@pytest.mark.parametrize("use, error", [
+    ("due_date", None), ("due_date?.length", None),
+    ("due_dat", "'due_dat'"), ("due_date.length", "possibly 'null'")])
+def test_the_type_check_finds_a_misspelled_task_field_and_a_null(tmp_path, use, error):
+    # With the config's own settings: a check switched off by them, or no
+    # longer strict about null, would pass every file.
     (tmp_path / "planted.js").write_text(
         "// @ts-check\n"
         f"/** @param {{import('{PUBLIC}/tasks-core.js').Task}} task */\n"
-        f"export const due = task => task.{field};\n", encoding="utf-8")
+        f"export const due = task => task.{use};\n", encoding="utf-8")
     config = tmp_path / "tsconfig.json"
     config.write_text(json.dumps({"extends": str(TSCONFIG), "files": ["planted.js"]}), encoding="utf-8")
     out = _type_check(config)
-    assert (out.returncode == 0) is passes, out.stdout + out.stderr
-    assert passes or "planted.js(3," in out.stdout and "'due_dat'" in out.stdout, out.stdout
+    assert (out.returncode == 0) is (error is None), out.stdout + out.stderr
+    assert error is None or "planted.js(3," in out.stdout and error in out.stdout, out.stdout
 
 
 def test_every_script_is_linted():

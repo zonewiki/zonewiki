@@ -30,8 +30,8 @@ import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
  * @property {boolean} closedLoaded
  * @property {number|null} closedCount
  * @property {number} closedLimit
- * @property {number} closedTotal
- * @property {string} closedAsked
+ * @property {number} [closedTotal]
+ * @property {string} [closedAsked]
  * @property {string} closedYear
  * @property {string[]} closedYears
  */
