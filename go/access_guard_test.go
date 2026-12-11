@@ -395,6 +395,14 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	found = s.outside(nil, func(n ast.Node) bool { return s.taskfilesReadsEveryone(n) })
 	holdTo(t, nil, found, reads, "a read of the task store that asks no one ("+strings.Join(everyoneReads, ", ")+"; by path: "+strings.Join(everyoneReadsByPath, ", ")+"), which reads every owner's tasks",
 		"Read with the reader's Asker (Open, All, ReadForWriteLocked …); a use whose answer reaches no reader unasked goes on the list with why.")
+	// A record's FullTask reads its Path (TaskIn, held above): a record is
+	// made only where TaskRecords makes it, of a file Files names, so that
+	// no other path is read through it (a record or a search doc built by
+	// hand around OpenPath(bob)).
+	records := []string{"internal/content/taskrecords.go"}
+	found = s.outside(records, s.buildsTaskRecord)
+	holdTo(t, records, found, nil, "a content.TaskRecord built, or its Path set, whose FullTask reads the task file at that path asking no one",
+		"Take the records TaskRecords makes (a reader keeps those its user sees: CanSeeTask); read a task by its user's Asker.")
 	for _, dir := range goFolders(t) {
 		for _, file := range packageFilesOnDisk(dir) {
 			f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.SkipObjectResolution)
@@ -491,6 +499,35 @@ func (s *source) taskfilesReadsEveryone(n ast.Node) bool {
 	}
 	named, ok := recv.(*types.Named)
 	return ok && named.Obj().Name() == "Store" && inTaskfiles
+}
+
+// buildsTaskRecord: n makes a content.TaskRecord (a literal of it) or
+// sets or takes the address of a record's Path.
+func (s *source) buildsTaskRecord(n ast.Node) bool {
+	named, _ := s.content.Scope().Lookup("TaskRecord").Type().(*types.Named)
+	isRecord := func(typ types.Type) bool {
+		if p, ok := typ.(*types.Pointer); ok {
+			typ = p.Elem()
+		}
+		return types.Identical(typ, named)
+	}
+	isPath := func(e ast.Expr) bool {
+		sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Path" {
+			return false
+		}
+		x, ok := s.info.Selections[sel]
+		return ok && x.Kind() == types.FieldVal && isRecord(x.Recv())
+	}
+	switch x := n.(type) {
+	case *ast.CompositeLit:
+		return isRecord(s.info.TypeOf(x))
+	case *ast.AssignStmt:
+		return slices.ContainsFunc(x.Lhs, isPath)
+	case *ast.UnaryExpr:
+		return x.Op == token.AND && isPath(x.X)
+	}
+	return false
 }
 
 // Where the users' and the groups' folders are is place.go's to say: a
