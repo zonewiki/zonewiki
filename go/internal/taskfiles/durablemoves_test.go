@@ -172,3 +172,29 @@ func TestASyncedWriteOfTwoOwnersSyncsFoldersOnlyBeforeAMove(t *testing.T) {
 		t.Errorf("moved: synced %q, want alice's folder before the shared file and no folder after it", got)
 	}
 }
+
+// With ZONE_SYNC on, a folder sync that fails before the shared file
+// loses a moved task fails the move, and the task stays in its old file.
+func TestAFailedFolderSyncFailsASyncedMove(t *testing.T) {
+	f := newStore(t, "alice", "bob")
+	f.Synced = func() bool { return true }
+	if err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("m1", "", ""), task("a1", "alice", "")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	broken := errors.New("disk gone")
+	was := atomicfile.SyncFile
+	atomicfile.SyncFile = func(file *os.File) error {
+		if st, err := file.Stat(); err == nil && st.IsDir() {
+			return broken
+		}
+		return nil
+	}
+	t.Cleanup(func() { atomicfile.SyncFile = was })
+	err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("m1", "alice", ""), task("a1", "alice", "")}, nil)
+	if !errors.Is(err, broken) {
+		t.Errorf("the move: %v, want %v", err, broken)
+	}
+	if got := f.text(t, "_tasks/tasks.json"); !strings.Contains(got, `"m1"`) {
+		t.Errorf("the shared file lost the task: %q", got)
+	}
+}
