@@ -452,6 +452,10 @@ function askForList(on) {
   if (!sel) return;
   if (on) app.showField('list', true);   // also in a wiki without a list: New list… makes one
   app.fieldEl('list')?.classList.toggle('task-prop-warn', on);
+  // No longer asked (the name taken off, a shared list chosen): a refused
+  // Save's word on List goes with it. Save checks again and stops when a
+  // task still needs a shared list.
+  if (!on) sel.setCustomValidity('');
   const who = namedNow(), user = people.users?.has(who);
   for (const o of sel.options) {
     if (o.value === NEW_LIST || o.dataset.off) continue;

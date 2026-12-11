@@ -296,6 +296,30 @@ def test_several_tasks_for_someone_mark_list_and_turn_the_private_lists_off(page
     expect(diary).to_have_js_property("disabled", False)
 
 
+@pytest.mark.parametrize("text", ["Paint", "Paint\nBuy paint"])
+def test_a_refused_list_is_free_again_once_no_one_else_is_named(page, wiki, monkeypatch, text):
+    # Save stopped at List for bob on a private list; bob taken off again,
+    # nothing needs a shared list and Save saves there, one task or several.
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token"), "bob": ("pw", "t2")})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    make_list(page, "diary", private=True)
+    _edit_with_cursor(page, wiki, text, 0, len(text))
+    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    modal, lists = page.locator("#task-edit-modal"), page.locator("#task-edit-list")
+    diary = lists.locator("option", has_text="diary").get_attribute("value")
+    lists.select_option(diary)
+    modal.locator("#task-edit-assignee").fill("bob")
+    page.keyboard.press("Enter")
+    _save_modal(page)
+    expect(modal).to_be_visible()
+    assert lists.evaluate("s => s.validationMessage") == "A task for someone else needs a shared list"
+    modal.locator(".task-field-assignee .tag-chip-x").click()
+    _save_modal(page)
+    expect(modal).to_be_hidden()
+    made = lambda: {(t["title"], t.get("assignee"), t.get("list")) for t in page.request.get("/api/tasks").json()}
+    wait_until(page, lambda: made() == {(title, None, diary) for title in text.split("\n")})
+
+
 def test_several_tasks_are_read_by_their_own_dialog_while_they_are_made(page, wiki, monkeypatch):
     # The lines are made one after another, after the dialog closed: a
     # line's @name is read by the List of the dialog Save was pressed in,
