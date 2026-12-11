@@ -4,7 +4,8 @@
     Zonewiki mails), and under it what Zonewiki mails them: a box a kind
     (MailChoices in notify.go), none ticked until they tick it. The same
     template is the link's page (/email/confirm/…): one button, or why the
-    link doesn't work. */ -}}
+    link doesn't work. js/notifications.js saves the boxes without loading
+    the page anew. */ -}}
 {{define "body"}}
 {{.BreadcrumbHTML}}
 <div class="sheet settings email-page">
@@ -54,7 +55,7 @@
 <form method="post" action="/email" class="password-form">
   <input type="text" name="username" value="{{.User}}" autocomplete="username" hidden>
   <label>{{if or .Email .Pending}}A new mail address{{else}}Mail address{{end}}
-    <input type="email" name="email" autocomplete="email" maxlength="254" placeholder="name@example.org"></label>
+    <input type="email" name="email" autocomplete="email" maxlength="254"{{with .Typed}} value="{{.}}"{{end}} placeholder="name@example.org"></label>
   <label>Your password
     <input type="password" name="password" autocomplete="current-password" required></label>
   <div class="email-actions">

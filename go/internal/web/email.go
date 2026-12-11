@@ -66,6 +66,7 @@ type emailView struct {
 	Email          string // the confirmed address, "" none
 	Pending        string // the address waiting for its owner's confirmation
 	Done, Error    string
+	Typed          string // the address a refused change was sent with, kept in its field
 	// Required: why the address is asked for, where the wiki requires one
 	// and the user has none confirmed (require-email, NeedsEmail); "": not.
 	Required string
@@ -129,6 +130,9 @@ func (sv *Server) showEmail(w http.ResponseWriter, r *http.Request, status int, 
 	v := &emailView{User: u.Name, Shared: u.Shared, Email: u.Email, Pending: u.EmailPending, Done: done, Error: refused,
 		Viewer:         s.MayViewerDigest(u.Name),
 		BreadcrumbHTML: sv.breadcrumb(rq, sv.settingsCrumb(rq, "Notifications"), "", false, "", "")}
+	if refused != "" {
+		v.Typed = r.PostFormValue("email")
+	}
 	if sv.wk.NeedsEmail(s, u) {
 		v.Required = wiki.MsgEmailRequired.With().String()
 	}

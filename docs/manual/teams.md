@@ -40,6 +40,8 @@ Under **Mail me when**, tick what you want and click **Save**:
 None is on until you tick it, and nothing is sent until you have a mail address you confirmed.
 Every mail's last line leads back to this page, where you turn it off.
 
+Saving the boxes leaves an address you are typing on the same page as it is, and saving the address saves the boxes too.
+
 ### Your mail address
 
 Your address is at the top of the same tab.

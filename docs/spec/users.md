@@ -1207,6 +1207,15 @@ The page has your mail address at the top (Mail addresses, below; with an addres
 | **Each morning** | the day starts: what is new on my tasks, which pages mention me, which pages I watch changed, and what is due today | The morning's mail in `docs/spec/tasks.md`: one mail, and only on a morning that has something |
 
 **Save** keeps what is ticked and turns the rest off; the page says "Saved."
+Saving one part of the page drops nothing you entered in the other:
+
+| You | What you entered elsewhere |
+|-----|----------------------------|
+| **Save** the boxes | The page stays as it is: an address or password you are typing is still there |
+| **Save and send the link**, **Remove my address** or **Send the link again** | Boxes you changed are saved first. Where they can't be (no connection, signed out), the page says so and does nothing else |
+| **Send the link again** or **Remove my address**, with an address typed and not sent | The page asks before that address goes |
+| **Save and send the link** or **Remove my address**, refused (a wrong password, no mail address) | The address is still in its field; the password is typed again |
+
 No password is asked again: like watching a page, the choice is yours alone and changes nothing of the wiki.
 
 | | |
@@ -1219,6 +1228,15 @@ No password is asked again: like watching a page, the choice is yours alone and 
 | My tasks' settings, a list's settings | Have nothing about mail: a mail is about you, not about a list |
 
 Not built: choosing per page or per list what is mailed.
+
+#### How the page keeps what you entered
+
+`js/notifications.js`: **Save** posts to `/notifications` with `fetch`, and counts as saved only where the answer ends at the page's `done=saved`; the login page, another answer or none in 20 seconds is said as an error.
+Another form's submit is held until the boxes are saved the same way, then goes on with the button pressed (`requestSubmit`), where they differ from what was last saved.
+Without JavaScript each form posts and loads the page anew, and the other's unsaved entries go.
+A refused `POST /email` shows the address it came with again (`emailView.Typed`), never the password.
+
+Tests: `tests/e2e/test_settings.py`, `TestARefusedAddressStaysTyped` in `go/internal/web/email_test.go`.
 
 #### How the choices are kept
 

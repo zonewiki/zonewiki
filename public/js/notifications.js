@@ -1,0 +1,84 @@
+// ── Notifications ────────────────────────────────────────────────────────────
+// Settings, Notifications (templates/email.html) has a form for the mail
+// address and one for what is mailed (Mail me when), and saving one drops
+// nothing entered in the other: Mail me when's Save posts in the background
+// and the page stays; another form's submit, which loads the page anew, first
+// saves the boxes the same way where they say something else than was saved,
+// and asks before it drops an address typed and not sent. Without JavaScript
+// both are plain forms.
+
+const page = document.querySelector('.email-page');
+const form = page?.querySelector('.notify-form');
+if (form) {
+  const boxes = [...form.querySelectorAll('[name=mail]')];
+  const kinds = prop => boxes.filter(box => box[prop]).map(box => box.value);
+  const ticked = () => kinds('checked').join();
+  // As the server sent them, not as the browser kept them over a reload;
+  // null after a save that failed: it may have arrived all the same.
+  let saved = kinds('defaultChecked').join();
+
+  async function post() {
+    const sent = ticked();
+    const body = new URLSearchParams(kinds('checked').map(kind => ['mail', kind]));
+    saved = null;
+    try {
+      const res = await fetch(form.action, { method: 'POST', body, signal: AbortSignal.timeout(20000) });
+      await res.text();   // left unread, the page that comes back keeps its connection
+      const at = new URL(res.url);
+      if (at.pathname === '/login') return 'You are signed out. Sign in in another tab, then try again here.';
+      if (!res.ok || at.searchParams.get('done') !== 'saved') return `Zonewiki refused it (${res.status}).`;
+    } catch {
+      return 'Zonewiki couldn’t be reached. Try again.';
+    }
+    saved = sent;
+    return '';
+  }
+  // Saves the boxes, after a save still under way: what went wrong, '' nothing.
+  let saving = Promise.resolve('');
+  const save = () => (saving = saving.then(post));
+
+  let said = null;
+  function say(where, text, failed) {
+    said?.remove();
+    said = document.createElement('p');
+    said.className = failed ? 'users-error' : 'users-done';
+    said.setAttribute('role', failed ? 'alert' : 'status');
+    said.textContent = text;
+    where.append(said);
+  }
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const wrong = await save();
+    say(form, wrong ? 'Not saved. ' + wrong : 'Saved.', !!wrong);
+  });
+  form.addEventListener('change', () => said?.remove());
+
+  const address = page.querySelector('form[action="/email"]');
+  const typed = () => address.elements.email.value.trim();
+  let waiting = false;   // a submit waits for the boxes to be saved
+  let passing = false;   // it goes on now
+  page.addEventListener('submit', async e => {
+    const other = e.target, button = e.submitter;
+    if (other === form || passing) return;
+    if (waiting) { e.preventDefault(); return; }
+    const sendsTyped = other === address && button?.name !== 'remove';
+    if (!sendsTyped && typed() && !confirm(`The address you typed, ${typed()}, isn’t saved, and goes from the form. Go on?`)) {
+      e.preventDefault();
+      return;
+    }
+    if (ticked() === saved) return;
+    e.preventDefault();
+    waiting = true;
+    let wrong = '';
+    while (!wrong && ticked() !== saved) wrong = await save();   // again where a box was ticked meanwhile
+    waiting = false;
+    if (wrong) {
+      say(other, 'Nothing was changed or sent: what you ticked under Mail me when couldn’t be saved. ' + wrong, true);
+      return;
+    }
+    passing = true;
+    other.requestSubmit(button);
+    passing = false;
+  });
+}

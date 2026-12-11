@@ -1,9 +1,15 @@
 package web
 
 import (
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -112,5 +118,62 @@ func TestCountMail(t *testing.T) {
 	}
 	if !count("bob") || !count("bob") {
 		t.Error("bob's resets stop his confirmation links")
+	}
+}
+
+// A refused change of the address shows the page with the address typed
+// still in its field, escaped, and nothing of the password.
+func TestARefusedAddressStaysTyped(t *testing.T) {
+	const right, wrong = "the-right-password", "a-wrong-password"
+	for _, c := range []struct {
+		why, email, password string
+		remove               bool
+		status               int
+	}{
+		{"a wrong password", "new@example.org", wrong, false, http.StatusForbidden},
+		{"a removal's wrong password", "new@example.org", wrong, true, http.StatusForbidden},
+		{"not an address", `a"><script>x</script>`, right, false, http.StatusBadRequest},
+		{"none typed", "", wrong, false, http.StatusForbidden},
+	} {
+		wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword(right)+"\nemail = alice@example.org\n")
+		wikitest.Set(t, &wk.Cfg.Mail.Spool, true)
+		sv := web(wk)
+		post := func() *httptest.ResponseRecorder {
+			form := url.Values{"email": {c.email}, "password": {c.password}}
+			if c.remove {
+				form.Set("remove", "1")
+			}
+			r := httptest.NewRequest("POST", "/email", strings.NewReader(form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			sv.emailRoute(w, withUser(r, "alice"))
+			return w
+		}
+		check := func(w *httptest.ResponseRecorder, status int) {
+			t.Helper()
+			_, field, found := strings.Cut(w.Body.String(), `<input type="email" name="email"`)
+			field, _, _ = strings.Cut(field, ">")
+			want := ` value="` + html.EscapeString(c.email) + `"`
+			if w.Code != status || !found || (c.email != "") != strings.Contains(field, " value=") ||
+				c.email != "" && !strings.Contains(html.UnescapeString(field), html.UnescapeString(want)) {
+				t.Errorf("%s: %d, the field %q", c.why, w.Code, field)
+			}
+			if body := w.Body.String(); strings.Contains(body, c.password) || strings.Contains(body, "<script>x") {
+				t.Errorf("%s: the page has the password, or the address as HTML", c.why)
+			}
+		}
+		check(post(), c.status)
+		if c.password != wrong {
+			continue
+		}
+		// The wait after many: the same.
+		for range 50 {
+			if w := post(); w.Code == http.StatusTooManyRequests {
+				check(w, http.StatusTooManyRequests)
+				break
+			} else if w.Code != c.status {
+				t.Fatalf("%s: %d", c.why, w.Code)
+			}
+		}
 	}
 }

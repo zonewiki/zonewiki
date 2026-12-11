@@ -1,11 +1,14 @@
 """The settings pages in the browser (Assistant, Password, Notifications,
 Groups, Spaces, Usage; docs/spec/routes.md, Settings): one look for all of them,
-their tabs on a phone, a group's line, and the folded address form."""
+their tabs on a phone, a group's line, the folded address form,
+and Notifications' two forms."""
+
+import json
 
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TOUCH_PHONE, box_of
+from conftest import PHONE, TOUCH_PHONE, box_of, wait_until
 from tests import settings
 
 TABS = ["/assistant", "/password", "/notifications", "/groups", "/spaces", "/usage"]
@@ -84,3 +87,172 @@ def test_a_new_address_is_folded_while_there_is_one(page, wiki, users):
     page.locator(".email-change > summary").click()
     expect(field).to_be_visible()
     expect(page.get_by_role("button", name="Remove my address")).to_be_visible()
+
+
+# Notifications: the address and what is mailed are two forms, and saving
+# one drops nothing entered in the other (js/notifications.js).
+
+TASK_GIVEN = "a task is given to me"
+
+
+def mail_of(wiki, name="alice"):
+    """The mail name turned on, as the wiki keeps it."""
+    path = wiki.root / ".zone" / "watch" / f"{name}.json"
+    return json.loads(path.read_text()).get("mail", []) if path.exists() else []
+
+
+def config_of(wiki):
+    return (wiki.root / ".zone" / "config").read_text()
+
+
+def open_notifications(page, user="alice"):
+    """The page, with the form for an address unfolded."""
+    sign_in(page)
+    page.request.post("/login", form={"username": user, "password": "pw"})
+    page.goto("/notifications")
+    if page.locator(".email-change").count():
+        page.locator(".email-change > summary").click()
+    return page
+
+
+def wait_for_bob(page, wiki):
+    """bob's page, his address waiting for his confirmation."""
+    page.request.post("/login", form={"username": "bob", "password": "pw"})
+    page.request.post("/email", form={"email": "bob@example.org", "password": "pw"})
+    return open_notifications(page, "bob")
+
+
+def answers(page, yes):
+    """What the page asks from here on, each answered with yes."""
+    asked = []
+    page.on("dialog", lambda d: (asked.append(d.message), d.accept() if yes else d.dismiss()))
+    return asked
+
+
+def break_the_boxes(page, how):
+    """Saving the boxes fails from here on."""
+    if how == "signed out":
+        page.context.clear_cookies()
+        return
+    def answer(route):
+        if route.request.method != "POST":
+            route.fallback()
+        elif how == "no connection":
+            route.abort()
+        else:
+            route.fulfill(status=403, body="no")
+    page.route("**/notifications", answer)
+
+
+def test_saving_the_boxes_keeps_a_typed_address(page, wiki, users):
+    open_notifications(page)
+    page.locator('input[name="email"]').fill("new@example.org")
+    page.locator('input[name="password"]').fill("half a pass")
+    page.get_by_label(TASK_GIVEN).check()
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.locator('.notify-form [role="status"]')).to_have_text("Saved.")
+    assert mail_of(wiki) == ["assigned"]
+    expect(page.locator('input[name="email"]')).to_have_value("new@example.org")
+    expect(page.locator('input[name="password"]')).to_have_value("half a pass")
+    page.get_by_label(TASK_GIVEN).uncheck()
+    expect(page.locator('.notify-form [role="status"]')).to_have_count(0)   # said of what was saved
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.locator('.notify-form [role="status"]')).to_have_text("Saved.")
+    assert mail_of(wiki) == []
+
+
+def test_saving_the_address_saves_the_boxes_first(page, wiki, users):
+    open_notifications(page)
+    page.get_by_label(TASK_GIVEN).check()
+    page.locator('input[name="email"]').fill("new@example.org")
+    page.locator('input[name="password"]').fill("pw")
+    page.get_by_role("button", name="Save and send the link").click()
+    expect(page.locator(".email-pending")).to_contain_text("new@example.org")
+    assert mail_of(wiki) == ["assigned"]
+    expect(page.get_by_label(TASK_GIVEN)).to_be_checked()
+
+
+def test_removing_the_address_saves_the_boxes_first(page, wiki, users):
+    open_notifications(page)
+    page.get_by_label(TASK_GIVEN).check()
+    page.locator('input[name="password"]').fill("pw")
+    page.get_by_role("button", name="Remove my address").click()
+    expect(page.locator(".users-done")).to_contain_text("Your mail address is removed")
+    assert mail_of(wiki) == ["assigned"]
+    assert "alice@example.org" not in config_of(wiki)
+
+
+def test_sending_the_link_again_saves_the_boxes_and_asks_for_a_typed_address(page, wiki, users):
+    wait_for_bob(page, wiki)
+    page.get_by_label(TASK_GIVEN).check()
+    page.locator('input[name="email"]').fill("new@example.org")
+    asked = answers(page, yes=False)
+    again = page.get_by_role("button", name="Send the link again")
+    again.click()
+    wait_until(page, lambda: len(asked) == 1)
+    assert "new@example.org" in asked[0]
+    expect(page.locator('input[name="email"]')).to_have_value("new@example.org")
+    assert mail_of(wiki, "bob") == []
+    page.locator('input[name="email"]').fill("")
+    again.click()
+    expect(page.locator(".users-done")).to_contain_text("Check your mail")
+    assert len(asked) == 1                  # nothing typed: nothing to ask
+    assert mail_of(wiki, "bob") == ["assigned"]
+
+
+def test_a_typed_address_goes_once_the_page_asked(page, wiki, users):
+    open_notifications(page)
+    page.locator('input[name="email"]').fill("new@example.org")
+    page.locator('input[name="password"]').fill("pw")
+    asked = answers(page, yes=True)
+    page.get_by_role("button", name="Remove my address").click()
+    expect(page.locator(".users-done")).to_contain_text("Your mail address is removed")
+    assert len(asked) == 1
+
+
+@pytest.mark.parametrize("how", ["no connection", "refused", "signed out"])
+def test_boxes_that_cant_be_saved_hold_the_page(page, wiki, users, how):
+    """Save says so and keeps what is entered; so does saving the address,
+    which then changes nothing."""
+    open_notifications(page)
+    before = config_of(wiki)
+    page.get_by_label(TASK_GIVEN).check()
+    page.locator('input[name="email"]').fill("new@example.org")
+    page.locator('input[name="password"]').fill("pw")
+    break_the_boxes(page, how)
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.locator('.notify-form [role="alert"]')).to_contain_text(
+        "signed out" if how == "signed out" else "Not saved.")
+    expect(page.get_by_text("Saved.", exact=True)).to_have_count(0)
+    page.get_by_role("button", name="Save and send the link").click()
+    expect(page.locator('form[action="/email"] [role="alert"]')).to_contain_text("Nothing was changed or sent")
+    expect(page.locator('input[name="email"]')).to_have_value("new@example.org")
+    expect(page.locator('input[name="password"]')).to_have_value("pw")
+    expect(page.get_by_label(TASK_GIVEN)).to_be_checked()
+    assert config_of(wiki) == before and mail_of(wiki) == []
+
+
+def test_the_address_goes_once_the_boxes_can_be_saved(page, wiki, users):
+    open_notifications(page)
+    page.get_by_label(TASK_GIVEN).check()
+    page.locator('input[name="email"]').fill("new@example.org")
+    page.locator('input[name="password"]').fill("pw")
+    break_the_boxes(page, "no connection")
+    button = page.get_by_role("button", name="Save and send the link")
+    button.click()
+    expect(page.locator('form[action="/email"] [role="alert"]')).to_be_visible()
+    page.unroute("**/notifications")
+    button.click()
+    expect(page.locator(".email-pending")).to_contain_text("new@example.org")
+    assert mail_of(wiki) == ["assigned"]
+
+
+def test_a_refused_address_is_still_typed(page, wiki, users):
+    open_notifications(page)
+    page.locator('input[name="email"]').fill("new@example.org")
+    page.locator('input[name="password"]').fill("wrong")
+    page.get_by_role("button", name="Save and send the link").click()
+    expect(page.locator(".users-error")).to_contain_text("Incorrect password")
+    expect(page.locator('input[name="email"]')).to_be_visible()
+    expect(page.locator('input[name="email"]')).to_have_value("new@example.org")
+    expect(page.locator('input[name="password"]')).to_have_value("")
