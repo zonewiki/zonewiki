@@ -149,7 +149,6 @@ let autoInbox = false;
 // says so when more people see that list than see the page.
 let aboutPage = null;
 const discussing = () => !!aboutPage && document.body.dataset.team === '1';
-app.listSelect?.addEventListener('change', () => { autoInbox = false; });
 // Someone else is named on the task: the chip, a name being typed, the
 // title's @name. Yourself doesn't count: a task in your Inbox is yours
 // already, and stays there without a question (Save sends no assignee).
@@ -171,7 +170,6 @@ function syncAssigneeField() {
   if (app.editPrivate() && assigneeChip.words()[0] === people.me) assigneeChip.set([], true);
   drawYours();
 }
-app.listSelect?.addEventListener('change', () => { syncAssigneeField(); app.syncMore(); });
 const assigneeAc = assigneeInput && attachTagAc(assigneeInput, {
   prefix: '@',
   // Something typed, if only "@" (which lists everyone): a click into the
@@ -367,9 +365,6 @@ function byHand(field) {
   titleChanged();
 }
 importanceSelect.addEventListener('change', () => byHand('importance'));
-// The List field changed: the title is read again (whom its @name may
-// name depends on the list).
-app.listSelect?.addEventListener('change', titleChanged);
 
 // The List field: the lists the user sees, their own private ones marked,
 // and the Inbox (no list). A task is as private as its list: one in a private list is
@@ -414,7 +409,7 @@ function fillLists(task, ref) {
   listWas = sel.value;
   app.showField('list', app.listChoices.length > 0 || unknown);
 }
-// Before the field's other listeners: New list… is no list to sync to, so
+// Before the field's other listener: New list… is no list to sync to, so
 // the field goes back to what it said and the name is asked for.
 app.listSelect?.addEventListener('change', e => {
   const sel = app.listSelect;
@@ -503,13 +498,12 @@ function openNewList() {
 // its user, once: what was theirs stays in their My tasks unless they take
 // the name off.
 let sharedByEdit = false;
-app.listSelect?.addEventListener('change', () => {
+function assignShared() {
   if (!privateWas || sharedByEdit || app.editPrivate() || !assigneeInput || !people.users?.has(people.me)) return;
   sharedByEdit = true;
   if (!assigneeChip.words().length) setAssignee(people.me);
   syncAssigneeField();
-});
-app.listSelect?.addEventListener('change', () => app.listSelect.setCustomValidity(''));
+}
 // Names as a line says them: the first three, and how many others.
 function namesOr(names) {
   return names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} others` : names.join(', ');
@@ -541,7 +535,6 @@ function syncListNote() {
   app.listNote.hidden = !text;
   app.listNote.textContent = text;
 }
-app.listSelect?.addEventListener('change', syncListNote);
 
 // Where a new task goes, under its title: the list the List field names,
 // or none, and whether that makes it private.
@@ -601,8 +594,21 @@ function askForList(on) {
     o.title = why;
   }
 }
-app.listSelect?.addEventListener('change', syncTarget);
-app.listSelect?.addEventListener('change', () => syncQuickPreview());
+// The List field changed: one listener, for what follows it follows in this
+// order. assignShared can set the assignee after the title was read again
+// (whom its @name may name depends on the list), so the lines of who sees
+// the task come after both.
+app.listSelect?.addEventListener('change', () => {
+  autoInbox = false;
+  syncAssigneeField();
+  app.syncMore();
+  titleChanged();
+  assignShared();
+  app.listSelect.setCustomValidity('');
+  syncListNote();
+  syncTarget();
+  syncQuickPreview();
+});
 app.titleInput.addEventListener('input', titleChanged);
 
 // opts (new tasks): `list` (a ref, instead of the view's or the default
