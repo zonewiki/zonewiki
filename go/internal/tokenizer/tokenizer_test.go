@@ -141,7 +141,9 @@ func TestEncodeCostsWhatItsTokensDo(t *testing.T) {
 	if got := tok.Encode(strings.Repeat("ab ", 2_000_000)); len(got) != 512 {
 		t.Errorf("a long text: %d ids", len(got))
 	}
-	if d := time.Since(start); d > 10*time.Second { // the loop took minutes for the word alone
+	// The loop took minutes for the word alone; -race -cover (./run.sh test)
+	// takes 4 s on a quiet machine and 17 s at load 49, so a minute it is.
+	if d := time.Since(start); d > time.Minute {
 		t.Errorf("took %v", d)
 	}
 	for i := range cacheMax + 10 {
