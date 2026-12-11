@@ -347,6 +347,7 @@ A repeating task's history runs across the series; each occurrence keeps its own
 
 Paste, drop or attach a file in a task's description or a comment, and it is uploaded with the task.
 **Save** (or **Add** for a comment) pressed while a file still uploads waits for it, the dialog open, and saves the text with the file's link.
+Pressed again while it waits, it saves at once without the file, and a notice says so.
 Closed while a file still uploads (**Cancel**), the dialog doesn't get its link, also when you open the task again: a notice says the file wasn't attached.
 The file belongs to the task: whoever sees the task sees the file, and nobody else.
 A file pasted in a new task's dialog is yours alone until you save the task, and a task deleted for good takes its files with it out of everyone's sight (**Undo** brings them back).

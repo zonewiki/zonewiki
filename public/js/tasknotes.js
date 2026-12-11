@@ -100,9 +100,11 @@ const toggleNotesPreview = () => setNotesPreview(!previewing());
 // Settles once no file uploads into the description: Save waits for it, so
 // it saves the files' links, not their placeholders.
 const uploadsDone = async () => { await notesEditor?.uploadsDone(); };
+// A second Save while they upload: saved without them (js/mdedit.js).
+const skipNotesUploads = () => notesEditor?.skipUploads();
 // The dialog opens on another task: the next new one gets an id of its own
 // (or the one a kept draft had, its files' links point to its folder).
 const forgetUploads = (id = '') => { newTaskId = id; };
 
-return { setNotesPreview, toggleNotesPreview, fitNotes, uploadTask, withId, forgetUploads, uploadsDone };
+return { setNotesPreview, toggleNotesPreview, fitNotes, uploadTask, withId, forgetUploads, uploadsDone, skipNotesUploads };
 }

@@ -183,14 +183,15 @@ const commentsUrl = id => `/api/tasks/${encodeURIComponent(id)}/comments`;
 // another task by now, whose field and Save this one's end leaves alone.
 // A file still uploading into the field: the save waits for its link
 // (commentWait), and goes on if the dialog is closed meanwhile, with the
-// text as it was when Add was pressed (linksFor).
+// text as it was when Add was pressed (linksFor). A second Add or Save
+// meanwhile saves at once, without the files still uploading.
 let commentWait = null;
 async function saveComment() {
   const taskId = st.commentsTaskId;
   if (commentBox.hidden || !taskId) return true;
   if (commentInput.disabled) return false;   // being saved
   const opening = app.opening();
-  if (commentWait?.opening === opening) return commentWait.done;   // pressed again while it waits
+  if (commentWait?.opening === opening) { commentEditor.skipUploads(); return commentWait.done; }
   const typed = commentInput.value, cid = editingCid;
   const wait = { opening, done: null };
   commentWait = wait;
@@ -266,6 +267,8 @@ commentList.addEventListener('click', async e => {
   openCommentBox(cid, comment.text);
 });
 
+// A Save while files upload into the comment field goes on without them.
+const skipCommentUploads = () => commentEditor.skipUploads();
 // The dialog opens on a task (null: a new one).
 function startComments(task) {
   commentInput.disabled = false;   // a comment of the opening before may still be being saved
@@ -282,5 +285,5 @@ function startTell() {
   commentInput.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-return { renderHistory, renderFollow, renderComments, saveComment, openCommentBox, startComments, toComment, startTell };
+return { renderHistory, renderFollow, renderComments, saveComment, skipCommentUploads, openCommentBox, startComments, toComment, startTell };
 }

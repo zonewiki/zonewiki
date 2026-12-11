@@ -721,10 +721,11 @@ app.form.addEventListener('submit', async e => {
   if (assigning() && editAssignee() === undefined) return refuseAssignee();
   // A file still uploading: Save waits, the dialog open, so the text it
   // saves has the file's link, not its placeholder. A second Save meanwhile
-  // does nothing more; Cancel meanwhile, or another opening, ends this one (a comment whose
+  // saves at once without the files still uploading (a notice names them);
+  // Cancel meanwhile, or another opening, ends this one (a comment whose
   // save began is saved all the same).
   const waiting = opened;
-  if (waiting.waits) return;
+  if (waiting.waits) { app.skipCommentUploads(); app.skipNotesUploads(); return; }
   waiting.waits = true;
   let commented = false;
   try {

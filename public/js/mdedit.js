@@ -116,11 +116,11 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   // opening it began in, the files not yet done (left), what each of its
   // placeholders became (outcomes: the link, or '' for none), skipped (a
   // save went on without it), claimed (a save took the text with its
-  // placeholders: linksFor).
+  // placeholders: linksFor), drop (takes the placeholder now shown out).
   const runs = new Set(), waiters = new Set();
   const wake = () => { for (const w of waiters) w(); waiters.clear(); };
   async function uploadFiles(files, unique) {
-    const run = { forTask: task?.(), mine: opening?.(), left: [...files], outcomes: [], skipped: false, claimed: false };
+    const run = { forTask: task?.(), mine: opening?.(), left: [...files], outcomes: [], skipped: false, claimed: false, drop: null };
     runs.add(run);
     try {
       while (run.left.length && !run.skipped) {
@@ -134,6 +134,21 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   // skipped; one that failed took its placeholder out and is no reason to stop.
   async function uploadsDone() {
     while ([...runs].some(r => !r.skipped)) await new Promise(w => waiters.add(w));
+  }
+  // A second Save while one waits: it goes on without the files still
+  // uploading, their placeholders taken out, and a notice names each.
+  // Ending later, they link nowhere. True when there was one.
+  function skipUploads() {
+    const names = [];
+    for (const run of runs) {
+      if (run.skipped) continue;
+      run.skipped = true;
+      run.drop?.();
+      names.push(...run.left.map(f => f.name || 'The file'));
+    }
+    for (const name of names) showNotice(`“${name}” is still uploading: saved without it.`);
+    wake();
+    return names.length > 0;
   }
   // The text (taken from the field before a wait) with the placeholders of
   // the uploads running now made their links ('' for one that failed or was
@@ -175,6 +190,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     const replacePlaceholder = text => { const i = at(); putText(i, textarea.value.startsWith(placeholder, i) ? i + placeholder.length : i, text); };
     const outcome = [placeholder, ''];
     run.outcomes.push(outcome);
+    run.drop = () => { run.drop = null; replacePlaceholder(''); onChange(); };
     const fd = new FormData();
     fd.append('file', file, file.name || 'upload');
     if (unique) fd.append('unique', '1');
@@ -193,6 +209,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
       const link = url && (isImage ? `![${name}](${url})` : `[${name}](${url})`);
       if (!run.skipped) outcome[1] = link;
       if (movedOn()) return;
+      run.drop = null;
       if (res.status === 409) {
         const { filename } = JSON.parse(said);
         // Remove placeholder while dialog is open
@@ -208,6 +225,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
       replacePlaceholder(link);
     } catch (_) {
       if (movedOn()) return;
+      run.drop = null;
       replacePlaceholder('');
     }
     onChange();
@@ -480,7 +498,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     if (btn) applyFormat(btn.dataset.fmt);
   });
 
-  return { applyFormat, replaceRange, selectedLines, insertBlockAfterLine, linkAc, uploadsDone, linksFor };
+  return { applyFormat, replaceRange, selectedLines, insertBlockAfterLine, linkAc, uploadsDone, skipUploads, linksFor };
 }
 
 // ── Upload conflict ───────────────────────────────────────────────────────────

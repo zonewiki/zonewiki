@@ -677,6 +677,43 @@ def test_a_comment_added_while_its_file_uploads_is_saved_after_cancel(alice, the
     assert task(alice, "First")["description"] == "As it was"
 
 
+@pytest.mark.parametrize("field, by", [("description", "Save"), ("comment", "Save"), ("comment", "Add")])
+def test_a_second_save_while_a_file_uploads_saves_without_it(alice, field, by):
+    """An upload that doesn't end holds Save (or Add) no longer than the
+    next press: that one saves at once without the file, its placeholder
+    taken out, and a notice names it; the upload, ending later, links
+    nowhere."""
+    new(alice, "First", description="As it was")
+    alice.goto("/tasks?view=open&group=none")
+    modal = open_edit(alice, "First")
+    notes = modal.locator("#task-edit-desc")
+    if field == "description":
+        notes.fill("Blue ")
+    held = start_upload(alice, modal, field)
+    button = modal.locator(".task-edit-actions" if by == "Save" else "#task-edit-comments").get_by_role("button", name=by)
+    button.click()
+    expect(modal).to_be_visible()
+    button.click()
+    expect(alice.get_by_text("“one.txt” is still uploading: saved without it.")).to_be_visible()
+    if by == "Save":
+        expect(modal).to_be_hidden()
+    else:
+        expect(modal.locator("#task-edit-comment")).to_be_hidden()
+    if field == "description":
+        wait_until(alice, lambda: task(alice, "First")["description"] != "As it was", settled=False)   # the upload still held
+        assert task(alice, "First")["description"].strip() == "Blue"
+    else:
+        wait_until(alice, lambda: task(alice, "First").get("comments"), settled=False)
+        assert [c["text"] for c in task(alice, "First")["comments"]] == ["See"]
+    with alice.expect_response("**/api/upload"):
+        held[0].continue_()
+    if by == "Add":
+        expect(modal.locator("#task-edit-comment")).to_be_hidden()
+        expect(notes).to_have_value("As it was")
+    saved = task(alice, "First")
+    assert "one.txt" not in saved["description"] + "".join(c["text"] for c in saved.get("comments", []))
+
+
 @pytest.mark.parametrize("refused", [False, True])
 @pytest.mark.parametrize("then", ["Second", "First"])
 @pytest.mark.parametrize("by", ["Save", "Add"])
