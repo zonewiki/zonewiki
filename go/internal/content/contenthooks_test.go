@@ -47,7 +47,7 @@ func TestAContentsTaskStoreCatchUpIsItsOwn(t *testing.T) {
 	cn := importOpContent(t)
 	_, file := catchUpLeftover(t, cn)
 	cn.TaskFiles.CatchUp([]string{file})
-	if left := cn.GitUncommittedFiles(); len(left) != 0 {
+	if left := must(cn.GitUncommitted()); len(left) != 0 {
 		t.Errorf("the task store's catch-up left %v uncommitted: the hook isn't this content's", left)
 	}
 }

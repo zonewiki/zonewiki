@@ -1068,15 +1068,10 @@ func (st *Store) RelativeTime(t time.Time) string {
 	return unit(seconds/31536000, "year")
 }
 
-// GitUncommittedFiles: -z, so paths come unquoted (a name with a space or
-// an umlaut). Only under the given paths (relative to the wiki), if any.
-func (st *Store) GitUncommittedFiles(under ...string) []UncommittedFile {
-	files, _ := st.GitUncommitted(under...)
-	return files
-}
-
-// GitUncommitted: GitUncommittedFiles, and an error where git couldn't
-// say which they are.
+// GitUncommitted: the files not committed, from git status -z, so paths
+// come unquoted (a name with a space or an umlaut); only under the given
+// paths (relative to the wiki), if any. An error where git couldn't say
+// which they are, never an empty list in its place.
 func (st *Store) GitUncommitted(under ...string) ([]UncommittedFile, error) {
 	if !st.Cfg.GitEnabled {
 		return nil, nil
@@ -1107,7 +1102,7 @@ func (st *Store) uncommittedSaid(under []string) GitResult {
 }
 
 // UncommittedOf: the files of what git status --porcelain -z said, as
-// GitUncommittedFiles gives them.
+// GitUncommitted gives them.
 func (st *Store) UncommittedOf(said string) []UncommittedFile {
 	fields := strings.Split(said, "\x00")
 	var files []UncommittedFile

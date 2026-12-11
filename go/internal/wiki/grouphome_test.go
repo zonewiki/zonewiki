@@ -30,7 +30,7 @@ func TestMakeGroupHomeOp(t *testing.T) {
 	if got := fileText(t, home); got != wk.SpaceHomeText("shed") {
 		t.Errorf("the home holds %q", got)
 	}
-	if must(wk.UncommittedSet())[home] || len(wk.GitUncommittedFiles("spaces/shed")) != 0 {
+	if must(wk.UncommittedSet())[home] || len(must(wk.GitUncommitted("spaces/shed"))) != 0 {
 		t.Error("the home was left uncommitted")
 	}
 

@@ -100,7 +100,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			setup := wikitest.HeadSHA(t, wk)
 			ghost := wikitest.FileText(t, at("spaces/~/ghost/g.md"))
 			sha := c.do(t, wk)
-			for _, f := range wk.GitUncommittedFiles() {
+			for _, f := range wikitest.Must(wk.GitUncommitted()) {
 				if _, ok := left[f.Filepath]; ok {
 					t.Errorf("left uncommitted: %s", f.Filepath)
 				}

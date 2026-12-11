@@ -44,8 +44,8 @@ func TestTaskWriteSaysItsCommitWasRefused(t *testing.T) {
 	if task == nil || openByID(cn, "alice")[task.ID] == nil {
 		t.Errorf("the task isn't written: %v", task)
 	}
-	if headSHA(t, cn) != head || len(cn.GitUncommittedFiles()) == 0 {
-		t.Errorf("committed, or not in the Uncommitted list: %v", cn.GitUncommittedFiles())
+	if headSHA(t, cn) != head || len(must(cn.GitUncommitted())) == 0 {
+		t.Errorf("committed, or not in the Uncommitted list: %v", must(cn.GitUncommitted()))
 	}
 }
 
@@ -81,7 +81,7 @@ func catchUpLeftover(t *testing.T, cn *Content) (*access.Task, string) {
 	if err := os.Remove(filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")); err != nil {
 		t.Fatal(err)
 	}
-	files := cn.GitUncommittedFiles()
+	files := must(cn.GitUncommitted())
 	if len(files) != 1 || cn.DraftAuthor(filepath.Join(cn.Cfg.Data, files[0].Filepath)) != "alice" {
 		t.Fatalf("not one file left uncommitted, alice's draft: %v", files)
 	}
@@ -111,7 +111,7 @@ func TestTaskWriteCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 	if got, want := catchUpCommit(cn, "HEAD"), "bob\n"+commitwords.TaskCreated.Say()+"\n"+third.ID; got != want {
 		t.Errorf("the write's own commit: %q, want %q", got, want)
 	}
-	if left := cn.GitUncommittedFiles(); len(left) != 0 {
+	if left := must(cn.GitUncommitted()); len(left) != 0 {
 		t.Errorf("still uncommitted: %v", left)
 	}
 }
@@ -140,7 +140,7 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 	if got := strings.TrimSpace(cn.RunGit("rev-list", "--count", head+"..HEAD").Stdout); got != "1" {
 		t.Errorf("commits of the fix: %s, want one", got)
 	}
-	if left := cn.GitUncommittedFiles(); len(left) != 0 {
+	if left := must(cn.GitUncommitted()); len(left) != 0 {
 		t.Errorf("still uncommitted: %v", left)
 	}
 }
@@ -265,7 +265,7 @@ func TestAHeldTaskWriteDoesNoCatchUp(t *testing.T) {
 	if log == "" || strings.Contains(log, commitwords.TasksUncommittedSaved.Say()) {
 		t.Errorf("the move's commits: %q", log)
 	}
-	if left := cn.GitUncommittedFiles(); len(left) != 0 {
+	if left := must(cn.GitUncommitted()); len(left) != 0 {
 		t.Errorf("still uncommitted: %v", left)
 	}
 }

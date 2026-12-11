@@ -86,7 +86,7 @@ func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
 	if _, ok := cn.UploadPath(main, filepath.Base(temp)); ok {
 		t.Error("the temp file is an upload's name")
 	}
-	if files := cn.GitUncommittedFiles(); len(files) != 0 {
+	if files := must(cn.GitUncommitted()); len(files) != 0 {
 		t.Errorf("offered for commit: %+v", files)
 	}
 	cn.DropStagedCopies()
