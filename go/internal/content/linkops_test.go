@@ -126,6 +126,19 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 			t.Fatalf("%s → %s (%s): the page changed: %q", c.slug, c.to, c.why, fileText(t, own))
 		}
 	}
+	// A page in a space alice isn't in is refused as a page that isn't
+	// there is: the answer doesn't tell her it's there.
+	far := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/far/plan")
+	none := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/dev/nothere")
+	if far == nil || none == nil || strings.ReplaceAll(far.Error(), "spaces/far/plan", "T") != strings.ReplaceAll(none.Error(), "spaces/dev/nothere", "T") {
+		t.Errorf("far's page: %v; a page that isn't there: %v", far, none)
+	}
+	// Who reads the page's space alone doesn't point its links.
+	dev := moveLinkPage(t, cn, "spaces/dev/notes", "plan")
+	devWas := fileText(t, dev)
+	if err := cn.RelinkOp(&Req{User: access.AsUser("vera")}, "spaces/dev/notes", "plan", "spaces/dev/plan"); err == nil || fileText(t, dev) != devWas {
+		t.Errorf("vera, who reads dev alone: %v, %q", err, fileText(t, dev))
+	}
 	if err := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/dev/plan"); err != nil {
 		t.Fatal(err)
 	}
