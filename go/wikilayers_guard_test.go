@@ -346,3 +346,49 @@ func wikiFields(s *source) map[types.Object]string {
 	}
 	return fields
 }
+
+// TestSearchShadowsNothingOfContent: no name of Search's own (its fields,
+// its methods, and Search itself) is a field or method of content.Content,
+// of the store's or of the access layer's, which Content embeds. Wiki
+// embeds Search beside Content, so Search's names sit one level deeper than
+// Content's own but above the store's and access's: a Search method named
+// like one of theirs (CanSee, Finds, Settings) would take its place for
+// every wk.X and sr.X without a word from the compiler, and a door would
+// ask search's where it asked access's.
+func TestSearchShadowsNothingOfContent(t *testing.T) {
+	s, _ := readTypedSource(t)
+	search, _ := s.wiki.Scope().Lookup("Search").(*types.TypeName)
+	content, _ := s.content.Scope().Lookup("Content").(*types.TypeName)
+	if search == nil || content == nil {
+		t.Fatal("wiki.Search or content.Content isn't there: the guard would pass whatever they declare.")
+	}
+	in := types.NewPointer(content.Type())
+	if obj, _, _ := types.LookupFieldOrMethod(in, true, s.wiki, "CanSee"); obj == nil {
+		t.Fatal("content.Content's promoted CanSee isn't found: the guard would find no shadow.")
+	}
+	names := searchOwnNames(search.Type().(*types.Named))
+	if len(names) < 50 {
+		t.Fatalf("Search has %d names of its own, fewer than its 10 fields and 45 methods: the guard reads the wrong type.", len(names))
+	}
+	for _, name := range names {
+		if obj, index, _ := types.LookupFieldOrMethod(in, true, s.wiki, name); obj != nil || index != nil {
+			t.Errorf("Search.%s: content.Content has a field or method of that name (%v), so one shadows the other for the wiki's callers. Rename Search's.", name, obj)
+		}
+	}
+}
+
+// searchOwnNames: the names Search declares itself: its own, its fields'
+// but the embedded Content's, and its methods'.
+func searchOwnNames(named *types.Named) []string {
+	names := []string{named.Obj().Name()}
+	st := named.Underlying().(*types.Struct)
+	for i := range st.NumFields() {
+		if f := st.Field(i); !f.Embedded() {
+			names = append(names, f.Name())
+		}
+	}
+	for i := range named.NumMethods() {
+		names = append(names, named.Method(i).Name())
+	}
+	return names
+}

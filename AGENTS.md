@@ -212,7 +212,7 @@ When a guard fails, read its message and do what it asks; its detail is in Guard
   Guard: `TestTheZoneIsAskedInOnePlace`.
 - **The data format** (`.zone-format`, `WikiFormat` in `go/internal/store/wikiformat.go`): a change to what Zonewiki keeps in git that an older Zonewiki would misread raises it, with a start-up step that writes the new number in its own commit (The data format in `docs/spec/deployment.md`).
 - **No new state of the process, no longer or more complex functions**: a variable at the top of a file that changes while Zonewiki runs (a cache, a lock, a count, a setting) is not added, nor a function made longer than 100 lines or of cyclomatic complexity over 15; what is there today is listed and only gets less.
-  What a wiki keeps is a field of `Wiki` or its `Content`, reached by methods of `*Wiki` (`wk`), `*Content` (`cn`), `*Server` (`sv`) or `*Tools` (`tl`); no variable holds a wiki; before adding one, read What a wiki keeps, and who reaches it in `docs/spec/testing.md`.
+  What a wiki keeps is a field of `Wiki`, its `Content` or `Search`, reached by methods of `*Wiki` (`wk`), `*Content` (`cn`), `*Search` (`sr`), `*Server` (`sv`) or `*Tools` (`tl`); before adding one, read What a wiki keeps in `docs/spec/testing.md`.
   In the browser's code HTML is not put together as text in new places (`innerHTML = …`), and the code passes ESLint (some also TypeScript).
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsLonger`, `TestNoFunctionGetsMoreComplex` (`go/structure_guard_test.go`), `tests/test_js_guards.py`.
 - **The Go code is layers whose imports point down**: leaves < `store` < `access` < `content` < `wiki` < `mcp` < `web` < main; only the web serves HTTP, main keeps the flags, the start and the commands.

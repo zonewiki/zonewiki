@@ -83,9 +83,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     users are internal/people), links.go, signup.go, forgot.go (reset
     mail);
   - news and mail: watch.go, mentions.go, tell.go, notify.go, digest.go;
-  - search: retrieval.go (what a search calls), searchdocs.go,
-    searchindex.go, searchrank.go, semantic.go (what it hands
-    internal/semantic);
+  - search: searchstruct.go (Search, sr), retrieval.go (what a search
+    calls), searchdocs.go, searchindex.go, searchrank.go, semantic.go
+    (for internal/semantic);
   - examples/tour/: the pages Add example pages writes (embedded).
 - **internal/content**: pages, tasks, notes, history, undo: Content
   (contentstruct.go, New), in Wiki; *Content (cn); texts:
