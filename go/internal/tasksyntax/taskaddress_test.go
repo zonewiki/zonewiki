@@ -1,12 +1,10 @@
-package content
+package tasksyntax
 
 import (
 	"encoding/json"
 	"os"
 	"testing"
-	"zonewiki/internal/access"
 	"zonewiki/internal/taskmodel"
-	"zonewiki/internal/tasksyntax"
 )
 
 // A list's address taken apart and put together: a plain name, a made
@@ -26,7 +24,7 @@ func TestListAddressParses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range cases {
-		a := tasksyntax.ParseListAddress(c.In)
+		a := ParseListAddress(c.In)
 		if a.Space != c.Space || a.Name != c.Name || a.String() != c.Out {
 			t.Errorf("%q: %+v %q, want %q %q %q", c.In, a, a.String(), c.Space, c.Name, c.Out)
 		}
@@ -41,7 +39,7 @@ func TestListAddressIsWritten(t *testing.T) {
 	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
 	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
 	for _, c := range []struct {
-		owner, home    access.Owner
+		owner, home    taskmodel.Owner
 		ref, refOnPage string
 	}{
 		{main, main, "todo", "todo"},
@@ -58,13 +56,13 @@ func TestListAddressIsWritten(t *testing.T) {
 		{anna, journal, "private/todo", "private/todo"},
 		{main, journal, "todo", "main/todo"},
 	} {
-		if got := tasksyntax.ListRef(c.owner, "todo"); got != c.ref {
+		if got := ListRef(c.owner, "todo"); got != c.ref {
 			t.Errorf("%q: ListRef %q, want %q", c.owner, got, c.ref)
 		}
-		if got := tasksyntax.ListRefOn(c.owner, "todo", c.home); got != c.refOnPage {
+		if got := ListRefOn(c.owner, "todo", c.home); got != c.refOnPage {
 			t.Errorf("%q on %q: %q, want %q", c.owner, c.home, got, c.refOnPage)
 		}
-		if got := tasksyntax.ListRefIn(c.refOnPage, c.home); got != c.ref {
+		if got := ListRefIn(c.refOnPage, c.home); got != c.ref {
 			t.Errorf("%q read on %q: %q, want %q", c.refOnPage, c.home, got, c.ref)
 		}
 	}
@@ -76,10 +74,10 @@ func TestListRefOnAnyPage(t *testing.T) {
 	t.Parallel()
 	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
 	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
-	for _, owner := range []access.Owner{main, dev, anna, journal} {
-		ref := tasksyntax.ListRefOnAnyPage(owner, "todo")
-		for _, home := range []access.Owner{main, dev, anna, journal, taskmodel.SpaceOwner("ops")} {
-			if got, name, ok := tasksyntax.AddressedList(ref, home, anna); !ok || got != owner || name != "todo" {
+	for _, owner := range []taskmodel.Owner{main, dev, anna, journal} {
+		ref := ListRefOnAnyPage(owner, "todo")
+		for _, home := range []taskmodel.Owner{main, dev, anna, journal, taskmodel.SpaceOwner("ops")} {
+			if got, name, ok := AddressedList(ref, home, anna); !ok || got != owner || name != "todo" {
 				t.Errorf("%q (%q) on a page of %q: %q %q %v", owner, ref, home, got, name, ok)
 			}
 		}
@@ -94,8 +92,8 @@ func TestAddressedList(t *testing.T) {
 	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
 	for _, c := range []struct {
 		ref       string
-		home, own access.Owner
-		owner     access.Owner
+		home, own taskmodel.Owner
+		owner     taskmodel.Owner
 		name      string
 		ok        bool
 	}{
@@ -116,7 +114,7 @@ func TestAddressedList(t *testing.T) {
 		{"private/journal/a/b", main, anna, anna, "journal/a/b", true}, // a name no list has
 		{"", main, anna, main, "", false},
 	} {
-		owner, name, ok := tasksyntax.AddressedList(c.ref, c.home, c.own)
+		owner, name, ok := AddressedList(c.ref, c.home, c.own)
 		if ok != c.ok || ok && (owner != c.owner || name != c.name) {
 			t.Errorf("%q in %q: %q %q %v, want %q %q %v", c.ref, c.home, owner, name, ok, c.owner, c.name, c.ok)
 		}
@@ -126,10 +124,10 @@ func TestAddressedList(t *testing.T) {
 // A list's link keeps the slash of its address readable.
 func TestListHrefKeepsTheSlash(t *testing.T) {
 	t.Parallel()
-	if got := tasksyntax.ListHref("recipes/todo"); got != "/tasks?list=recipes/todo" {
+	if got := ListHref("recipes/todo"); got != "/tasks?list=recipes/todo" {
 		t.Errorf("%q", got)
 	}
-	if got := tasksyntax.ListHref("a&b"); got != "/tasks?list=a%26b" {
+	if got := ListHref("a&b"); got != "/tasks?list=a%26b" {
 		t.Errorf("%q", got)
 	}
 }
