@@ -18,14 +18,34 @@ export class Html {
   toString() { return this.#text; }
 }
 
-/** @typedef {string|number|Html|null|undefined|false|readonly HtmlValue[]} HtmlValue */
+/** Attributes a tag has only sometimes, made by attrs(): the one thing
+ *  html`` takes in tag position. */
+export class Attrs {
+  #text;
+  /** @param {symbol} token @param {string} text */
+  constructor(token, text) {
+    if (token !== MADE) throw new TypeError('Attrs are made by attrs()');
+    this.#text = text;
+  }
+  toString() { return this.#text; }
+}
+
+/** @typedef {string|number|Html|Attrs|null|undefined|false|readonly HtmlValue[]} HtmlValue */
 
 // A link to anything but the web, mail or this wiki (javascript:, data:, …)
-// is not one: such a href or src becomes '#'.
+// is not one: such a href, src, … becomes '#'.
 export const SAFE_HREF_RE = /^(?:https?:|mailto:|\/|#|(?![a-z][a-z0-9+.-]*:))/i;
-const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction']);
+const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'data']);
 // What a browser drops from a URL before reading its scheme.
 const safeUrl = (/** @type {string} */ url) => SAFE_HREF_RE.test(url.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+/, ''));
+// Whether `value` is safe in the attribute `name` (lower case): a URL
+// attribute's link, each of a srcset's (its entries' first words).
+const safeIn = (/** @type {string} */ name, /** @type {string} */ value) => name === 'srcset'
+  ? value.split(',').every(entry => safeUrl(entry.trim().split(/\s+/)[0]))
+  : !URL_ATTRS.has(name) || safeUrl(value);
+// Attributes whose value is script, CSS or a document: entities don't make
+// a value safe there, so html`` and attrs() put none in.
+const UNESCAPABLE = (/** @type {string} */ name) => /^on/.test(name) || name === 'style' || name === 'srcdoc';
 
 /** @param {string} s */
 const escape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -111,25 +131,34 @@ class Scan {
   put(v) {
     if (v === null || v === undefined || v === false) return '';
     if (Array.isArray(v)) return v.map(item => this.put(item)).join('');
-    if (!(v instanceof Html) && typeof v !== 'string' && typeof v !== 'number') {
+    if (!(v instanceof Html) && !(v instanceof Attrs) && typeof v !== 'string' && typeof v !== 'number') {
       throw new TypeError(`html\`\`: a ${typeof v === 'boolean' ? 'true' : typeof v} is not text`);
     }
+    const inTag = [TAG_NAME, IN_TAG, ATTR_NAME, AFTER_NAME].includes(this.state);
+    if (v instanceof Attrs && !inTag) throw new Error('html``: attrs() only in tag position');
     switch (this.state) {
       case UNQUOTED: case BEFORE_VALUE:
         throw new Error('html``: a value in an unquoted attribute value; write the quotes');
       case RAW: case COMMENT:
         throw new Error(`html\`\`: a value inside <${this.state === RAW ? this.tag : '!--'}>, where escaping means nothing`);
       case TAG_NAME: case IN_TAG: case ATTR_NAME: case AFTER_NAME:
-        if (v instanceof Html || v === '') return String(v);
-        throw new Error('html``: text in tag position; put attributes in with html`` or trusted()');
+        // Not an Html either: it was made reading ` href="${x}"` as text,
+        // so its link was never checked.
+        if (v instanceof Attrs || v === '') return String(v);
+        throw new Error('html``: text or html in tag position; put attributes in with attrs()');
+    }
+    if (this.state === TEXT) return v instanceof Html ? String(v) : escape(String(v));
+    // In a quoted attribute value.
+    if (UNESCAPABLE(this.attr)) {
+      throw new Error(`html\`\`: a value inside the ${this.attr} attribute, where escaping means nothing`);
     }
     if (v instanceof Html) {
-      if (this.state === QUOTED) this.value += String(v);
+      this.value += String(v);
       return String(v);
     }
     let s = String(v);
-    if (this.state === QUOTED && URL_ATTRS.has(this.attr) && !safeUrl(this.value + s)) s = '#';
-    if (this.state === QUOTED) this.value += s;
+    if (!safeIn(this.attr, this.value + s)) s = '#';
+    this.value += s;
     return escape(s);
   }
 }
@@ -138,8 +167,10 @@ class Scan {
  *  array is joined; null, undefined and false are nothing. Refuses (throws)
  *  a value in an unquoted attribute value, text in tag position, a value in
  *  script, style or a comment, true or an object, and a template that ends
- *  inside a tag, script, style or comment. A plain-text href,
- *  src, action or formaction that isn't the web, mail or this wiki becomes '#'.
+ *  inside a tag, script, style or comment. In tag position only attrs()
+ *  (or '') goes in; no value in an on…, style or srcdoc attribute. A
+ *  plain-text href, src, action, formaction, xlink:href, data or srcset
+ *  link that isn't the web, mail or this wiki becomes '#'.
  *  @param {TemplateStringsArray} strings @param {...HtmlValue} values @returns {Html} */
 export function html(strings, ...values) {
   const scan = new Scan();
@@ -153,6 +184,28 @@ export function html(strings, ...values) {
   // holes with it: html`${html`<b title=`}${x}>` would let x in unquoted.
   if (scan.state !== TEXT) throw new Error('html``: it ends inside a tag, a script, a style or a comment');
   return new Html(MADE, out);
+}
+
+/** attrs({disabled: off, title: name}): the attributes a tag has only
+ *  sometimes, for tag position in html``. Each value escaped, a link
+ *  checked as html`` does; true is a bare attribute, false, null and
+ *  undefined leave it out. Refuses (throws) a name that isn't
+ *  [a-zA-Z][a-zA-Z0-9:-]*, on…, style and srcdoc, and a value that isn't text.
+ *  @param {Record<string, string|number|boolean|null|undefined>} map @returns {Attrs} */
+export function attrs(map) {
+  let out = '';
+  for (const [name, v] of Object.entries(map)) {
+    const lower = name.toLowerCase();
+    if (!/^[a-zA-Z][a-zA-Z0-9:-]*$/.test(name) || UNESCAPABLE(lower)) {
+      throw new Error(`attrs(): the attribute name ${JSON.stringify(name)} is refused`);
+    }
+    if (v === null || v === undefined || v === false) continue;
+    if (v === true) { out += ` ${name}`; continue; }
+    if (typeof v !== 'string' && typeof v !== 'number') throw new TypeError(`attrs(): ${name}'s ${typeof v} is not text`);
+    const s = String(v);
+    out += ` ${name}="${escape(safeIn(lower, s) ? s : '#')}"`;
+  }
+  return new Attrs(MADE, out);
 }
 
 /** Server HTML meant as HTML (rendered markdown, an excerpt, hljs's or

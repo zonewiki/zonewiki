@@ -2,7 +2,7 @@
 // which keeps the press that closes a popup from doing anything else.
 import TasksCore from '../tasks-core.js';
 import { DATES, LOCALE, dateOffset, todayStr } from './taskutil.js';
-import { html, putHtml } from './html.js';
+import { attrs, html, putHtml } from './html.js';
 
 // Custom in-page calendar popup, anchored at `anchor`. Calls cb with the
 // chosen YYYY-MM-DD, or null if the user clicks Clear. Dismissing without a
@@ -81,7 +81,7 @@ export function openDatePicker(current, cb, anchor, min, parent = document.body)
     const ds = dateOffset(days);
     const off = min && ds < min;
     return html`<button type="button" class="dp-quick-btn${ds === current ? ' dp-selected' : ''}" data-date="${ds}"${
-      off ? html` disabled` : ''} title="${name + ': ' + TasksCore.longDayLabel(ds, DATES)}" aria-label="${name}">${label}</button>`;
+      attrs({ disabled: Boolean(off) })} title="${name + ': ' + TasksCore.longDayLabel(ds, DATES)}" aria-label="${name}">${label}</button>`;
   });
 
   function draw() {
@@ -99,7 +99,7 @@ export function openDatePicker(current, cb, anchor, min, parent = document.body)
       if (ds === today) cls.push('dp-today');
       const disabled = min && ds < min;
       if (disabled) cls.push('dp-disabled');
-      cells.push(html`<button type="button" class="${cls.join(' ')}"${disabled ? html` disabled` : ''} data-date="${ds}">${d}</button>`);
+      cells.push(html`<button type="button" class="${cls.join(' ')}"${attrs({ disabled: Boolean(disabled) })} data-date="${ds}">${d}</button>`);
     }
 
     const head = html`<div class="dp-head">${[

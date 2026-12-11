@@ -36,7 +36,7 @@ def run_html(body: str) -> object:
     {"threw": its type and message}."""
     script = (
         f"import * as H from {json.dumps(_html_mjs().as_uri())};"
-        "const { html, trusted, putHtml, Html } = H;"
+        "const { html, trusted, putHtml, attrs, Html } = H;"
         "let out; try { out = (() => {" + body + "})(); }"
         " catch (e) { out = { threw: `${e.constructor.name}: ${e.message}` }; }"
         "process.stdout.write(JSON.stringify(out === undefined ? null : out));"
@@ -79,11 +79,11 @@ class TestEscaping:
                         "return String(html`<ul>${rows.map(r => html`<li>${r}</li>`)}${['<c>']}</ul>`);") == (
             "<ul><li>a&lt;</li><li>b&amp;</li>&lt;c&gt;</ul>")
 
-    def test_an_html_in_tag_position(self):
+    def test_attrs_in_tag_position(self):
         assert run_html("const off = true;"
-                        "return String(html`<button${off ? html` disabled` : ''} type=\"button\">x</button>`);") == (
+                        "return String(html`<button${attrs({disabled: off})} type=\"button\">x</button>`);") == (
             "<button disabled type=\"button\">x</button>")
-        assert built("<button${''}${null}${false}>x</button>") == "<button>x</button>"
+        assert built("<button${''}${null}${false}${[]}>x</button>") == "<button>x</button>"
 
     def test_a_lone_less_than_in_text_is_text(self):
         assert built("a < b ${'<i>'}") == "a < b &lt;i&gt;"
@@ -166,3 +166,70 @@ class TestUrlAttributes:
 
     def test_a_trusted_url_goes_in_as_it_is(self):
         assert built("<a href=\"${trusted('data:x')}\">a</a>") == "<a href=\"data:x\">a</a>"
+
+
+class TestAttrs:
+    """attrs({name: value}): the attributes a tag has only sometimes, the one
+    thing html`` takes in tag position."""
+
+    def test_each_value_escaped_true_bare_false_null_undefined_left_out(self):
+        assert run_html("return String(html`<b${attrs({disabled: true, title: 'a\"<&\\'', hidden: false,"
+                        " x: null, y: undefined, 'data-n': 3, 'xlink:title': ''})}>x</b>`);") == (
+            "<b disabled title=\"a&quot;&lt;&amp;&#39;\" data-n=\"3\" xlink:title=\"\">x</b>")
+        assert built("<b${attrs({})}>x</b>") == "<b>x</b>"
+
+    @pytest.mark.parametrize("name", ["href", "src", "action", "formaction", "xlink:href", "data", "HREF"])
+    def test_an_unsafe_url_becomes_a_hash(self, name):
+        assert run_html(f"return String(html`<a${{attrs({{'{name}': 'javascript:alert(1)'}})}}>a</a>`);") == (
+            f"<a {name}=\"#\">a</a>")
+        assert run_html(f"return String(html`<a${{attrs({{'{name}': '/p?a=1&b'}})}}>a</a>`);") == (
+            f"<a {name}=\"/p?a=1&amp;b\">a</a>")
+
+    def test_every_srcset_entry_is_checked(self):
+        assert run_html("return String(html`<img${attrs({srcset: 'a.png 1x, b.png 2x'})}>`);") == (
+            "<img srcset=\"a.png 1x, b.png 2x\">")
+        assert run_html("return String(html`<img${attrs({srcset: 'a.png 1x, javascript:x 2x'})}>`);") == (
+            "<img srcset=\"#\">")
+
+    @pytest.mark.parametrize("name", ["onclick", "ONload", "style", "Style", "srcdoc", "1x", "a b", "a\"", "", "a=b",
+                                      "-x", "a>b"])
+    def test_names_refused(self, name):
+        assert "attribute name" in threw(run_html(f"return html`<b${{attrs({{{json.dumps(name)}: 'x'}})}}>`;"))
+
+    @pytest.mark.parametrize("value", ["{}", "html`<i>`", "trusted('x')", "() => 1"])
+    def test_a_value_that_is_not_text(self, value):
+        assert "not text" in threw(run_html(f"return html`<b${{attrs({{title: {value}}})}}>`;"))
+
+    @pytest.mark.parametrize("template", ["<p>${attrs({a: 1})}</p>", "<p title=\"${attrs({a: 1})}\">x</p>",
+                                          "${attrs({a: 1})}"])
+    def test_attrs_only_in_tag_position(self, template):
+        assert "only in tag position" in threw(built(template))
+
+    @pytest.mark.parametrize("template", [
+        # The review's probe: a nested html`` read ` href="` as text, so
+        # the link check never saw it.
+        "<a${html` href=\"${'javascript:alert(1)'}\"`}>a</a>",
+        "<button${html` disabled`}>x</button>", "<b${[html` x`]}>", "<b${trusted(' onclick=\"x\"')}>"])
+    def test_an_html_in_tag_position_is_refused(self, template):
+        assert "tag position" in threw(built(template))
+
+
+class TestAttributesWhereEscapingMeansNothing:
+    @pytest.mark.parametrize("template", [
+        "<b onclick=\"${'x'}\">a</b>", "<b ONMOUSEOVER='f(${1})'>a</b>", "<b style=\"color: ${'red'}\">a</b>",
+        "<iframe srcdoc=\"${'<form>'}\"></iframe>", "<b onclick=\"${html`x`}\">a</b>"])
+    def test_a_value_in_an_on_style_or_srcdoc_attribute(self, template):
+        assert "escaping means nothing" in threw(built(template))
+
+    @pytest.mark.parametrize("template, want", [
+        ("<use xlink:href=\"${'javascript:x'}\"/>", "<use xlink:href=\"#\"/>"),
+        ("<object data=\"${'data:text/html,x'}\"></object>", "<object data=\"#\"></object>"),
+        ("<img srcset=\"${'javascript:x 1x'}\">", "<img srcset=\"#\">"),
+        ("<img srcset=\"a.png 1x, ${'javascript:x'} 2x\">", "<img srcset=\"a.png 1x, # 2x\">"),
+        ("<img srcset=\"${'a.png'} 1x\">", "<img srcset=\"a.png 1x\">"),
+    ])
+    def test_more_url_attributes_are_checked(self, template, want):
+        assert built(template) == want
+
+    def test_after_an_attribute_text_is_text_again(self):
+        assert built("<a href=\"/x\" onclick=\"\">${'javascript:y'}</a>") == "<a href=\"/x\" onclick=\"\">javascript:y</a>"

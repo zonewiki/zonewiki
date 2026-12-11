@@ -798,12 +798,13 @@ So the side column's table of contents is made from the parsed headings (`tocLab
 The browser's code builds HTML with the `html` template of `public/js/html.js` and puts it in with `putHtml`:
 
 ```js
-putHtml(el, html`<li title="${task.title}">${name}${off ? html` disabled` : ''}</li>`);
+putHtml(el, html`<li title="${task.title}"${attrs({ hidden: off, href: link })}>${name}</li>`);
 ```
 
 | Part | What it does |
 |------|--------------|
 | `` html`…` `` | Escapes every value (`& < > " '`) in text and in a quoted attribute; another `html` or a `trusted()` goes in as it is, an array joined, `null`, `undefined`, `false` and `''` as nothing |
+| `attrs({name: value, …})` | The attributes a tag has only sometimes, the one thing `html` takes in tag position: each value escaped and a link checked (below), `true` a bare attribute, `false`, `null`, `undefined` left out. It refuses a name that isn't `[a-zA-Z][a-zA-Z0-9:-]*`, a name starting with `on`, `style` and `srcdoc`, and a value that isn't text |
 | `trusted(text)` | Marks HTML someone else made safe, let in as it is: the server's rendered markdown (`renderMd`, then `defuseHTML`), Go's `html/template`, hljs's and mermaid's output. A comment beside each call names who sanitized it |
 | `putHtml(el, h)` | The one setter of `innerHTML`; it refuses a string |
 | `htmlNodes(h)` | The nodes of an `Html`, to append (the hidden task app's markup) |
@@ -811,14 +812,15 @@ putHtml(el, html`<li title="${task.title}">${name}${off ? html` disabled` : ''}<
 `html` reads the template's fixed text to know where each value stands, and refuses (throws) what escaping can't make safe:
 
 - a value in an unquoted attribute value (`href=${x}`): a space or a `>` in it starts another attribute; the fix is to write the quotes;
-- text in tag position (`<b ${x}>`), where a string would be an attribute; an `html` or `''` is allowed there;
+- anything but `attrs()` (or `''`) in tag position (`<b ${x}>`): a string would be an attribute, and an `html` fragment was made reading ` href="…"` as text, so its link was never checked;
+- a value inside an `on…`, `style` or `srcdoc` attribute, which is script, CSS or a document: an escaped `<form>` in `srcdoc` is a form again;
 - a value inside `<script>`, `<style>` or a comment, where entities mean nothing;
 - `true` or an object (`${a || b}` that gave true, a task): a mistake, not text;
 - a template that ends inside a tag, a script, a style or a comment (`` html`<b title=` ``): put into another `html`, its holes would be read as in text.
 
 A thrown error is uncaught in the browser, and the browser tests fail on any (`tests/e2e/conftest.py`), so a misuse is found there.
 
-A plain-text value in a `href`, `src`, `action` or `formaction` must be a link to the web, mail or this wiki (`SAFE_HREF_RE`, read as a browser does, without tabs, line breaks and leading spaces); else it becomes `#`.
+A plain-text value in a `href`, `src`, `action`, `formaction`, `xlink:href` or `data`, and each entry of a `srcset`, must be a link to the web, mail or this wiki (`SAFE_HREF_RE`, read as a browser does, without tabs, line breaks and leading spaces); else it becomes `#`.
 The value so far is what is checked, so after a fixed `/p/` the template's own start counts.
 
 The CSP (Scripts in pages don't run) stays the second wall: a missed escape would be markup, a form or a fake sign-in, not a script.
