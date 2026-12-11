@@ -1,4 +1,4 @@
-package wiki
+package store
 
 import (
 	"os"
@@ -19,22 +19,22 @@ func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
 	}
 	for _, name := range []string{"empty", "only HEAD"} {
 		for _, settings := range []bool{true, false} {
-			wk := testWiki(t, nil)
-			wk.Cfg.GitEnabled = true
-			outer := wk.Cfg.Data
-			if r := wk.RunGit("init", "-q"); r.Code != 0 {
+			st := testStore(t, nil)
+			st.Cfg.GitEnabled = true
+			outer := st.Cfg.Data
+			if r := st.RunGit("init", "-q"); r.Code != 0 {
 				t.Fatal(r.Stderr)
 			}
-			wk.Cfg.Data = filepath.Join(outer, "wiki")
-			git := filepath.Join(wk.Cfg.Data, ".git")
+			st.Cfg.Data = filepath.Join(outer, "wiki")
+			git := filepath.Join(st.Cfg.Data, ".git")
 			if err := os.MkdirAll(git, 0o777); err != nil {
 				t.Fatal(err)
 			}
 			if settings {
-				if err := os.MkdirAll(filepath.Dir(wk.ConfigPath()), 0o777); err != nil {
+				if err := os.MkdirAll(filepath.Dir(st.ConfigPath()), 0o777); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(wk.ConfigPath(), nil, 0o666); err != nil {
+				if err := os.WriteFile(st.ConfigPath(), nil, 0o666); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -44,7 +44,7 @@ func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
 				}
 			}
 			var err error
-			for _, step := range []func() error{wk.WikiFolderError, wk.GitSetup} { // the start's order
+			for _, step := range []func() error{st.WikiFolderError, st.GitSetup} { // the start's order
 				if err = step(); err != nil {
 					break
 				}
@@ -69,43 +69,43 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 	if err != nil {
 		t.Skip("no git")
 	}
-	check := func(what string, wk *Wiki) {
+	check := func(what string, st *Store) {
 		t.Helper()
-		if err := wk.WikiFolderError(); err != nil {
+		if err := st.WikiFolderError(); err != nil {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	wk := testWiki(t, nil)
-	wk.Cfg.GitEnabled = true
-	if r := wk.RunGit("init", "-q"); r.Code != 0 {
+	st := testStore(t, nil)
+	st.Cfg.GitEnabled = true
+	if r := st.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	check("no commit yet", wk)
-	main := wk.Cfg.Data
+	check("no commit yet", st)
+	main := st.Cfg.Data
 
-	wk.Cfg.Data = t.TempDir()
-	if r := wk.RunGit("init", "-q", "--separate-git-dir="+filepath.Join(t.TempDir(), "repo.git")); r.Code != 0 {
+	st.Cfg.Data = t.TempDir()
+	if r := st.RunGit("init", "-q", "--separate-git-dir="+filepath.Join(t.TempDir(), "repo.git")); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	check("a .git file", wk)
+	check("a .git file", st)
 
-	wk.Cfg.Data = main
-	wk.SetCommitter()
-	if r := wk.RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
+	st.Cfg.Data = main
+	st.SetCommitter()
+	if r := st.RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	linked := filepath.Join(t.TempDir(), "linked")
-	if r := wk.RunGit("worktree", "add", "-q", "-b", "side", linked); r.Code != 0 {
+	if r := st.RunGit("worktree", "add", "-q", "-b", "side", linked); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	wk.Cfg.Data = linked
-	check("a linked worktree", wk)
+	st.Cfg.Data = linked
+	check("a linked worktree", st)
 
-	wk.Cfg.Data = t.TempDir()
-	if err := os.Symlink(filepath.Join(main, ".git"), filepath.Join(wk.Cfg.Data, ".git")); err != nil {
+	st.Cfg.Data = t.TempDir()
+	if err := os.Symlink(filepath.Join(main, ".git"), filepath.Join(st.Cfg.Data, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	check("a .git symlink", wk)
+	check("a .git symlink", st)
 
 	bin := t.TempDir()
 	script := "#!/bin/sh\nGIT_TEST_ASSUME_DIFFERENT_OWNER=1 exec " + real + " \"$@\"\n"
@@ -113,18 +113,18 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
-	wk.Cfg.Data = main
-	if r := wk.RunGit("status"); !strings.Contains(r.Stderr, "dubious ownership") {
+	st.Cfg.Data = main
+	if r := st.RunGit("status"); !strings.Contains(r.Stderr, "dubious ownership") {
 		t.Fatalf("git doesn't take the folder for another user's: %d %s", r.Code, r.Stderr)
 	}
-	check("another owner's", wk)
+	check("another owner's", st)
 
-	wk.Cfg.Data = t.TempDir()
-	if err := os.Mkdir(filepath.Join(wk.Cfg.Data, ".git"), 0o777); err != nil {
+	st.Cfg.Data = t.TempDir()
+	if err := os.Mkdir(filepath.Join(st.Cfg.Data, ".git"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	wk.Cfg.GitEnabled = false
-	check("no git installed", wk)
+	st.Cfg.GitEnabled = false
+	check("no git installed", st)
 }
 
 // A bare repository as the wiki's .git (git clone --mirror into it) has no
@@ -135,33 +135,33 @@ func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
-	wk.Cfg.GitEnabled = true
-	src := wk.Cfg.Data
-	if r := wk.RunGit("init", "-q"); r.Code != 0 {
+	st := testStore(t, nil)
+	st.Cfg.GitEnabled = true
+	src := st.Cfg.Data
+	if r := st.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	wk.SetCommitter()
-	if r := wk.RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
+	st.SetCommitter()
+	if r := st.RunGit("commit", "-q", "--allow-empty", "-m", "First"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	mirror := t.TempDir()
-	if r := wk.RunGit("clone", "-q", "--mirror", src, filepath.Join(mirror, ".git")); r.Code != 0 {
+	if r := st.RunGit("clone", "-q", "--mirror", src, filepath.Join(mirror, ".git")); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	linked := filepath.Join(t.TempDir(), "linked")
-	wk.Cfg.Data = filepath.Join(mirror, ".git")
-	if r := wk.RunGit("worktree", "add", "-q", "-b", "side", linked); r.Code != 0 {
+	st.Cfg.Data = filepath.Join(mirror, ".git")
+	if r := st.RunGit("worktree", "add", "-q", "-b", "side", linked); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	wk.Cfg.Data = mirror
+	st.Cfg.Data = mirror
 	// Its advice is a clone without --mirror, not core.bare set to false,
 	// which leaves the folder empty and the next commit deleting the pages.
-	if err := wk.WikiFolderError(); err == nil || !strings.Contains(err.Error(), "without --mirror") || strings.Contains(err.Error(), "core.bare to false") {
+	if err := st.WikiFolderError(); err == nil || !strings.Contains(err.Error(), "without --mirror") || strings.Contains(err.Error(), "core.bare to false") {
 		t.Errorf("a bare repository as .git: %v", err)
 	}
-	wk.Cfg.Data = linked
-	if err := wk.WikiFolderError(); err != nil {
+	st.Cfg.Data = linked
+	if err := st.WikiFolderError(); err != nil {
 		t.Errorf("a worktree of a bare repository: %v", err)
 	}
 }
