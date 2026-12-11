@@ -23,7 +23,7 @@ import (
 // (not in heldFolders), each with why: none decides who sees or changes
 // what, or holds what is told to whom.
 var heldFoldersNot = map[string]string{
-	"internal/asker":         "who asks, as a value the layers above hand down; what an Asker may see is access's to say",
+	"internal/asker":         "who asks: its HasSpace, HasPrivate and Narrowed only take away what a user sees; it imports nothing of Zonewiki, so it names no place or user",
 	"internal/atomicfile":    "writes a file whole; knows no reader",
 	"internal/commitwords":   "the words of the commit subjects; who is told of a commit is history's and the wiki's",
 	"internal/encoder":       "the embedding model's arithmetic",
@@ -37,7 +37,7 @@ var heldFoldersNot = map[string]string{
 	"internal/said":          "the catalog's types",
 	"internal/semantic":      "indexes everything, knowing no wiki and no asker; the wiki's search cuts each answer to the asker's set",
 	"internal/settingsfile":  "the settings file's format; who is who is people's",
-	"internal/taskfiles":     "the task files and their lock; which task a reader gets is the wiki's and tasklogic's",
+	"internal/taskfiles":     "the task files and their lock; it filters every read itself (the Owners hook), and its Everyone, which reads every owner's tasks, is held by TestOnlyTheseReadEveryonesTasks",
 	"internal/taskmodel":     "a task's fields and file format; knows no users",
 	"internal/textsearch":    "BM25 over the docs it is handed; which index an asker reads is the wiki's search",
 	"internal/tokenizer":     "the model's tokenizer",

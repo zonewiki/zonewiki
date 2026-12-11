@@ -331,6 +331,34 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 			"Where there is none, the write is asked of the user (MayWriteTasks, ChangesNothing) and listed in TestAWriteIsAskedWithWhatItWrites.")
 }
 
+// taskfiles.Everyone is Zonewiki itself as an asker: it reads every
+// owner's tasks, whatever the Owners hook would let a user read. It is used
+// where an answer is about all tasks and never shown to a reader as theirs
+// (a cache key, Zonewiki's own spaces), in the functions of today, and
+// nowhere else. taskfiles isn't a package held (held()), so it is matched
+// by its package and name (taskfilesEveryone). The list only gets shorter.
+func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
+	today := map[string]int{
+		"internal/access/membership.go TaskSpaces":     1, // Zonewiki's own: every space
+		"internal/access/spacelists.go spaceListsLook": 1, // a cache key of every list's mtime
+		"internal/content/taskrecords.go TasksMtimes":  1, // a cache key of every list's mtime
+	}
+	s := readSource(t)
+	found := s.outside(nil, func(n ast.Node) bool { return s.taskfilesEveryone(n) })
+	holdTo(t, nil, found, today, "taskfiles.Everyone, which reads every owner's tasks",
+		"Ask for the reader (their Asker): what Everyone reads is no one user's to see.")
+}
+
+// taskfilesEveryone: n is taskfiles.Everyone, by its package and name.
+func (s *source) taskfilesEveryone(n ast.Node) bool {
+	sel, ok := n.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Everyone" {
+		return false
+	}
+	v, ok := s.info.Uses[sel.Sel].(*types.Var)
+	return ok && v.Pkg() != nil && v.Pkg().Path() == "zonewiki/internal/taskfiles"
+}
+
 // Where the users' and the groups' folders are is place.go's to say: a
 // place's folder (Place.Folder, UserFolder, SpaceFolder,
 // OwnerFolder; PrivateFolder, an asker's own, is made of UserFolder),
