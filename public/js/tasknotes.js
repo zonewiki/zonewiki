@@ -88,17 +88,21 @@ const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-1000000000
 // task twice (the server refuses an id it has).
 const uploadTask = () => document.getElementById('task-edit-id' + app.sfx).value || (newTaskId ||= uuid4());
 const withId = data => ({ ...data, id: uploadTask() });
+let notesEditor = null;
 if (app.descTextarea) {
   // page: what the link completion offers (a private task: private pages too).
   const privateDir = app.appEl?.dataset.privateFolder;
-  markdownEditor(app.descTextarea, { bar: notesBar, attachInput: document.getElementById('task-edit-attach' + app.sfx),
+  notesEditor = markdownEditor(app.descTextarea, { bar: notesBar, attachInput: document.getElementById('task-edit-attach' + app.sfx),
                                  tabIndents: false, page: () => app.editPrivate() ? privateDir + '/task' : '', task: uploadTask });
 }
 
 const toggleNotesPreview = () => setNotesPreview(!previewing());
+// Settles once no file uploads into the description: Save waits for it, so
+// it saves the files' links, not their placeholders.
+const uploadsDone = async () => { await notesEditor?.uploadsDone(); };
 // The dialog opens on another task: the next new one gets an id of its own
 // (or the one a kept draft had, its files' links point to its folder).
 const forgetUploads = (id = '') => { newTaskId = id; };
 
-return { setNotesPreview, toggleNotesPreview, fitNotes, uploadTask, withId, forgetUploads };
+return { setNotesPreview, toggleNotesPreview, fitNotes, uploadTask, withId, forgetUploads, uploadsDone };
 }

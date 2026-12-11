@@ -183,10 +183,16 @@ async function saveComment() {
   const taskId = st.commentsTaskId;
   if (commentBox.hidden || !taskId) return true;
   if (commentInput.disabled) return false;   // being saved
+  // A file still uploading into the field: its link, not its placeholder,
+  // is saved. Closed or opened again meanwhile, this save is over.
+  const opening = app.opening();
+  await commentEditor.uploadsDone();
+  if (app.opening() !== opening) return false;
+  if (commentBox.hidden) return true;
+  if (commentInput.disabled) return false;   // saved by a click while this waited
   const text = commentInput.value.trim();
   const comment = editingCid && st.tasks.find(t => t.id === taskId)?.comments?.find(c => c.id === editingCid);
   if (!text || comment?.text === text) { closeCommentBox(); return true; }
-  const opening = app.opening();
   const hadFocus = commentBox.contains(document.activeElement);
   commentInput.disabled = true;
   const ok = comment
@@ -201,7 +207,7 @@ async function saveComment() {
 }
 // The page editor's markdown helpers: lists go on, [[ completes pages, a
 // pasted URL asks for its name, a pasted or dropped file is uploaded.
-markdownEditor(commentInput, { tabIndents: false, page: () => app.editPrivate() ? app.appEl?.dataset.privateFolder + '/task' : '', task: app.uploadTask });
+const commentEditor = markdownEditor(commentInput, { tabIndents: false, page: () => app.editPrivate() ? app.appEl?.dataset.privateFolder + '/task' : '', task: app.uploadTask });
 commentInput.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.isComposing) return;   // the completion's key
   // Esc puts the field away, not the modal.

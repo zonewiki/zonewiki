@@ -543,6 +543,66 @@ def test_an_upload_still_running_leaves_the_next_task_alone(alice, first, then, 
     assert len(held) == 1
 
 
+def drop_upload(page, field, name):
+    """A file of that name dropped on the field (the comment field has no
+    Attach button), as the description's Attach gives one."""
+    files = page.evaluate_handle("""name => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['hello'], name, { type: 'text/plain' }));
+        return dt;
+    }""", name)
+    field.dispatch_event("drop", {"dataTransfer": files})
+
+
+def start_upload(page, modal, field):
+    """one.txt attached in the dialog's field ("description" or "comment"),
+    its upload held: the held routes."""
+    held = held_route(page, "**/api/upload")
+    if field == "comment":
+        modal.locator("#task-edit-title").press("Alt+c")
+        modal.locator("#task-edit-comment").fill("See ")
+        drop_upload(page, modal.locator("#task-edit-comment"), "one.txt")
+    else:
+        modal.locator("#task-edit-attach").set_input_files(ATTACHED[:1])
+    wait_until(page, lambda: held, settled=False)
+    return held
+
+
+@pytest.mark.parametrize("field", ["new description", "description", "comment"])
+def test_save_while_a_file_uploads_waits_for_its_link(alice, field):
+    """Save pressed while a file is still uploading: the dialog stays open
+    until the upload is done, then saves the text with the file's link,
+    never the placeholder [one.txt]()."""
+    new(alice, "First", description="As it was")
+    alice.goto("/tasks?view=open&group=none")
+    modal = alice.locator("#task-edit-modal")
+    if field == "new description":
+        alice.locator("#task-add-btn").click()
+        modal.locator("#task-edit-title").fill("Paint the door")
+    else:
+        open_edit(alice, "First")
+    held = start_upload(alice, modal, field.split()[-1])
+    save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
+    save.click()
+    expect(modal).to_be_visible()
+    save.click()   # a second Save while the first waits does nothing more
+    expect(modal).to_be_visible()
+    held[0].continue_()
+    expect(modal).to_be_hidden()
+    if field == "comment":
+        wait_until(alice, lambda: task(alice, "First").get("comments"))
+        texts = [c["text"] for c in task(alice, "First")["comments"]]
+        assert len(texts) == 1
+        saved = texts[0]
+    else:
+        title = "Paint the door" if field == "new description" else "First"
+        wait_until(alice, lambda: "one.txt" in (next((t for t in alice.request.get("/api/tasks").json()
+                                                       if t["title"] == title), {}).get("description") or ""))
+        saved = task(alice, title)["description"]
+    assert re.search(r"\[one\.txt\]\(/_tasks/files/[^)]+/one\.txt\)", saved), saved
+    assert "[one.txt]()" not in saved
+
+
 @pytest.mark.parametrize("refused", [False, True])
 @pytest.mark.parametrize("then", ["Second", "First"])
 @pytest.mark.parametrize("by", ["Save", "Add"])

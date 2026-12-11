@@ -106,9 +106,21 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   // first one starts (forTask, its id; none on a page). Once the field shows
   // another task (a dialog opened on one meanwhile), nothing more is put in
   // it or uploaded for it: a notice says so.
+  // The uploads under way, so a Save can wait for their links (uploadsDone).
+  const running = new Set();
   async function uploadFiles(files, unique) {
     const forTask = task?.();
-    for (const file of files) await uploadFileAtCursor(file, forTask, null, false, unique);
+    const run = (async () => {
+      for (const file of files) await uploadFileAtCursor(file, forTask, null, false, unique);
+    })();
+    running.add(run);
+    try { await run; } finally { running.delete(run); }
+  }
+  // Settles once no upload runs, also those started while it waits (a file
+  // pasted meanwhile puts its placeholder in too); one that failed took its
+  // placeholder out and is no reason to stop.
+  async function uploadsDone() {
+    while (running.size) await Promise.allSettled([...running]);
   }
 
   async function uploadFileAtCursor(file, forTask, filenameOverride, overwrite, unique) {
@@ -434,7 +446,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     if (btn) applyFormat(btn.dataset.fmt);
   });
 
-  return { applyFormat, replaceRange, selectedLines, insertBlockAfterLine, linkAc };
+  return { applyFormat, replaceRange, selectedLines, insertBlockAfterLine, linkAc, uploadsDone };
 }
 
 // ── Upload conflict ───────────────────────────────────────────────────────────

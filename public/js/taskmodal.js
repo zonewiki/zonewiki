@@ -720,8 +720,20 @@ app.form.addEventListener('submit', async e => {
   // A name typed into Assignee that names no one: say so, save nothing.
   const assignee = assigning() ? editAssignee() : null;
   if (assignee === undefined) return refuseAssignee();
-  // A comment still in its field is saved with the task.
-  if (!(await app.saveComment())) return;
+  // A file still uploading: Save waits, the dialog open, so the text it
+  // saves has the file's link, not its placeholder. A second Save meanwhile
+  // does nothing more; Cancel meanwhile, or another opening, ends this one.
+  const waiting = opened;
+  if (waiting.waits) return;
+  waiting.waits = true;
+  let commented = false;
+  try {
+    await app.uploadsDone();
+    // A comment still in its field is saved with the task (after its files).
+    commented = opening() === waiting && await app.saveComment();
+    if (commented) await app.uploadsDone();   // a file pasted while the comment was saved
+  } finally { waiting.waits = false; }
+  if (!commented || opening() !== waiting) return;
   const id = document.getElementById('task-edit-id' + app.sfx).value;
   const data = formData(assignee);
   if (app.batch() && !id) {

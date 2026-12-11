@@ -346,6 +346,7 @@ A repeating task's history runs across the series; each occurrence keeps its own
 ## A task's files
 
 Paste, drop or attach a file in a task's description or a comment, and it is uploaded with the task.
+**Save** (or **Add** for a comment) pressed while a file still uploads waits for it, the dialog open, and saves the text with the file's link.
 The file belongs to the task: whoever sees the task sees the file, and nobody else.
 A file pasted in a new task's dialog is yours alone until you save the task, and a task deleted for good takes its files with it out of everyone's sight (**Undo** brings them back).
 The file is kept in the task's space and goes with the task when it moves to another list, in its space or another one: its link in the task stays the same.

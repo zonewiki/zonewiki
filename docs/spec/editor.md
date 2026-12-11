@@ -666,6 +666,7 @@ Enter on a selection,
 file paste/drop/attach,
 URL paste,
 and ticking a preview's checkbox (`toggleCheckboxInTextarea`).
+It answers, among its helpers, `uploadsDone()`: a promise that settles once no file uploads into the field (the task dialog's Save waits for it).
 `js/editor.js` adds what only a page has: auto-save, the preview pane, Enter following a wikilink, Make task.
 
 ### Section saves
