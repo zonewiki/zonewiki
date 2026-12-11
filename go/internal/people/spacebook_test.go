@@ -1,0 +1,147 @@
+package people
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
+
+// The space book's answers: a user's private spaces, which can't be read,
+// the spaces that name a user, a group, everyone or the admins.
+func TestTheSpaceBooksAnswers(t *testing.T) {
+	t.Parallel()
+	s, _ := peopleRolesSettings(t)
+	b := s.Spaces()
+	for _, c := range []struct{ user, below, want string }{
+		{"alice", "journal/x", "journal"},
+		{"alice", "journal", ""}, // the file at her folder's top, the personal space's
+		{"alice", "bad/x", ""},   // a file that can't be read is no space
+		{"alice", "nosuch/x", ""},
+		{"bob", "journal/x", ""},
+	} {
+		if got := b.PrivateIn(c.user, c.below); got != c.want {
+			t.Errorf("PrivateIn(%s, %s): %q", c.user, c.below, got)
+		}
+	}
+	if got, ok := b.PrivateUnread("alice", "bad/x"); !ok || got != "bad" {
+		t.Errorf("an empty private space's file: %q %v", got, ok)
+	}
+	for _, below := range []string{"journal/x", "nosuch/x", "bad"} {
+		if got, ok := b.PrivateUnread("alice", below); ok {
+			t.Errorf("PrivateUnread(%s): %q", below, got)
+		}
+	}
+	if !slices.Equal(b.PrivateNames("alice"), []string{"journal"}) || b.PrivateNames("bob") != nil {
+		t.Errorf("private names: %v", b.PrivateNames("alice"))
+	}
+	if got := b.SpacesNaming("bob", []string{"all", "dev"}, true, false); !slices.Equal(got, []string{"arch", "dev", "odd", "old", "open", "ops", "sub"}) {
+		t.Errorf("the spaces naming bob: %v", got)
+	}
+	if got := b.SpacesNaming("alice", nil, true, true); !slices.Equal(got, []string{"open", "ops", "sub"}) {
+		t.Errorf("the spaces naming alice: %v", got)
+	}
+	if got := b.SpacesNaming("zed", nil, false, false); len(got) != 0 {
+		t.Errorf("the spaces naming no one: %v", got)
+	}
+	if !slices.Equal(b.OfGroup("dev"), []string{"dev", "sub"}) || !slices.Equal(b.OfGroup("all"), []string{"ops"}) || b.OfGroup("nope") != nil {
+		t.Errorf("OfGroup: %v %v", b.OfGroup("dev"), b.OfGroup("all"))
+	}
+	if !slices.Equal(b.Names(), []string{"arch", "broken", "dev", "empty", "odd", "old", "open", "ops", "sub"}) || b.MainKept() == nil || b.Key() == "" {
+		t.Errorf("names %v", b.Names())
+	}
+	if odd := b.Space("odd"); !slices.Equal(odd.Unread, []string{"no_one:rules", "everyone:owns"}) || len(odd.Entries) != 1 {
+		t.Errorf("odd: %v %v", odd.Entries, odd.Unread)
+	}
+	var none *spaceBook
+	if none.Space("dev") != nil || none.MainKept() != nil || none.Names() != nil || none.OfGroup("dev") != nil || none.Key() != "" ||
+		none.SpacesNaming("bob", nil, true, true) != nil || none.PrivateNames("alice") != nil || none.PrivateIn("alice", "journal/x") != "" {
+		t.Error("no book answers something")
+	}
+	if _, ok := none.PrivateUnread("alice", "bad/x"); ok {
+		t.Error("no book can't read a private space")
+	}
+}
+
+// A book read again from unchanged files is the same book; each change
+// makes a new one, and SpacesChange names what changed.
+func TestTheSpaceBookIsReadAgain(t *testing.T) {
+	t.Parallel()
+	s, dir := peopleRolesSettings(t)
+	b := s.Spaces()
+	if again := LoadSpaceBook(dir, b); again != b {
+		t.Fatal("unchanged files make a new book")
+	}
+	step := func(change func()) (was, now *spaceBook) {
+		t.Helper()
+		change()
+		now = LoadSpaceBook(dir, b)
+		was, b = b, now
+		if now == was || now.Key() == was.Key() {
+			t.Fatal("a change keeps the book")
+		}
+		return was, now
+	}
+	for _, c := range []struct {
+		change func()
+		want   string
+	}{
+		{func() { peopleRolesWrite(t, dir, map[string]string{"dev": "members = @dev:owns, eve\n"}) }, "dev"},
+		{func() { peopleRolesWrite(t, dir, map[string]string{"new": "members = bob\n"}) }, "new"},
+		{func() { _ = os.Remove(filepath.Join(dir, "open")) }, "open (gone)"},
+		{func() { peopleRolesWrite(t, dir, map[string]string{"main": "members = everyone\n"}) }, "main"},
+		{func() { _ = os.Remove(filepath.Join(dir, "main")) }, "main (gone)"},
+		{func() { peopleRolesWrite(t, dir, map[string]string{"~alice/journal": "title = My journal\n"}) }, "a private space's file"},
+	} {
+		if was, now := step(c.change); SpacesChange(was, now) != c.want {
+			t.Errorf("after the change: %q, want %q", SpacesChange(was, now), c.want)
+		}
+	}
+}
+
+// A space's file read: one missing or empty is broken, under its default
+// title; its title, ended = private, and the main space never ended.
+func TestReadSpace(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	peopleRolesWrite(t, dir, map[string]string{"empty": " \n", "dev": "title = Dev Team\nmembers = bob\n"})
+	if sp := ReadSpace(filepath.Join(dir, "nosuch"), "nosuch"); sp.Broken == "" || sp.Title != "nosuch" {
+		t.Errorf("a missing file: %+v", sp)
+	}
+	if sp := ReadSpace(filepath.Join(dir, "empty"), "main"); sp.Broken != MsgSpaceFileEmpty || sp.Title != MainSpaceTitle {
+		t.Errorf("an empty file: %+v", sp)
+	}
+	if sp := ReadSpace(filepath.Join(dir, "dev"), "dev"); sp.Broken != "" || sp.Title != "Dev Team" || len(sp.Entries) != 1 {
+		t.Errorf("dev: %+v", sp)
+	}
+	if !SpaceFileEmpty(filepath.Join(dir, "empty")) || SpaceFileEmpty(filepath.Join(dir, "dev")) || SpaceFileEmpty(filepath.Join(dir, "nosuch")) {
+		t.Error("SpaceFileEmpty")
+	}
+	if sp := ParseSpace("x", "ended = private\n"); !sp.Ended || !sp.EndedPrivate {
+		t.Errorf("ended = private: %+v", sp)
+	}
+	if sp := ParseSpace("main", "ended = yes\n"); sp.Ended || sp.Broken != "" {
+		t.Errorf("the main space ended: %+v", sp)
+	}
+	if sp := ParseSpace("x", "archived = maybe\n"); sp.Broken == "" || sp.Archived {
+		t.Errorf("archived = maybe: %+v", sp)
+	}
+	if sp := ParseSpace("x", "members = bob\nnonsense = 1\n"); sp.Broken == "" || len(sp.Entries) != 0 {
+		t.Errorf("an unknown key: %+v", sp)
+	}
+}
+
+// What a space's log line says changed in its list: who came, whose role
+// changed, who left (and what couldn't be read, which goes).
+func TestASpaceLogLinesDiff(t *testing.T) {
+	t.Parallel()
+	var l SpaceLogLine
+	l.Diff(Space{Entries: []SpaceEntry{{"bob", SpaceWrites}, {"eve", SpaceReads}}, Unread: []string{"x:y"}},
+		[]SpaceEntry{{"bob", SpaceOwns}, {"carol", SpaceWrites}})
+	if !slices.Equal(l.Added, []string{"carol:writes"}) || !slices.Equal(l.Changed, []string{"bob:owns"}) || !slices.Equal(l.Removed, []string{"eve", "x:y"}) {
+		t.Errorf("added %v changed %v removed %v", l.Added, l.Changed, l.Removed)
+	}
+	if got := MainFirstList(); len(got) != 2 || got[0].String() != "everyone:writes" || got[1].String() != "admins:owns" {
+		t.Errorf("the main space's first list: %v", got)
+	}
+}
