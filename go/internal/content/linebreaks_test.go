@@ -6,7 +6,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 )
 
@@ -75,17 +74,6 @@ func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
 		}
 		if got := wikiFile(cn, "spaces/ops/p.md"); got != "# P\n\n[[tasks: tag=old]]\n" {
 			t.Fatalf("%q: the rename wrote %q", br, got)
-		}
-	}
-}
-
-// A space's title is the first line of its home page and a line of its
-// file: one with any line break is no title.
-func TestASpacesTitleWithALineBreakIsRefused(t *testing.T) {
-	t.Parallel()
-	for _, br := range lineBreaks {
-		if !people.SpaceTitleBad("Team" + br + "@other.md") {
-			t.Errorf("%q: a space's title", br)
 		}
 	}
 }

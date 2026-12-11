@@ -49,3 +49,21 @@ func TestTheSpaceBooksKeyCostsAlikeForAnyNumber(t *testing.T) {
 		t.Errorf("a key costs %v allocations", n)
 	}
 }
+
+// spaceTitleBreaks: the line breaks a heading or a name may hold, each of
+// which a title refuses (as content's lineBreaks).
+var spaceTitleBreaks = []string{"\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e", "\u0085", " ", " "}
+
+// A space's title is the first line of its home page and a line of its
+// file: one with any line break is no title.
+func TestASpacesTitleWithALineBreakIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, br := range spaceTitleBreaks {
+		if !SpaceTitleBad("Team" + br + "@other.md") {
+			t.Errorf("%q: a space's title", br)
+		}
+	}
+	if SpaceTitleBad("Team @other.md") {
+		t.Error("a title of one line is refused")
+	}
+}
