@@ -4369,6 +4369,7 @@ def test_comments_in_edit_modal(page, wiki):
     items.first.hover()
     items.first.get_by_role("button", name="Delete comment").click()
     expect(items.locator(".task-comment-text")).to_have_text(["asked Alex"])
+    expect(page.locator(".task-undo-toast")).to_contain_text("Comment deleted")
     page.locator(".task-undo-btn").click()
     expect(items.locator(".task-comment-text")).to_have_text(["6 people, maybe 7", "asked Alex"])
     # The toast sits in the modal (else the dialog covers it) and stays,
@@ -4441,6 +4442,33 @@ def test_comment_in_its_field_is_saved_with_the_task(page, wiki):
     expect(modal).to_be_hidden()
     task = task_by_title(page, "Call Bob again")
     assert [c["text"] for c in task["comments"]] == ["left a voicemail"]
+
+
+def test_a_refused_comment_keeps_the_dialog_open(page, wiki):
+    # Save saves the comment in its field first; refused, nothing is lost.
+    page.request.post("/api/tasks", data={"title": "Call Bob"})
+    page.goto("/tasks?view=open&group=none")
+    modal = open_edit(page, "Call Bob")
+    title, field = modal.locator("#task-edit-title"), modal.locator("#task-edit-comment")
+    title.press("Alt+c")
+    field.fill("left a voicemail")
+    title.fill("Call Bob again")
+    title.press("Alt+c")                       # already open: goes to it, with its text
+    expect(field).to_be_focused()
+    expect(field).to_have_value("left a voicemail")
+    page.route("**/api/tasks/*/comments", lambda route: route.fulfill(status=500, json={"error": "No room left"}))
+    save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
+    save.click()
+    expect(page.get_by_text("No room left")).to_be_visible()
+    expect(field).to_be_focused()
+    expect(field).to_have_value("left a voicemail")
+    expect(modal).to_be_visible()
+    assert task_by_title(page, "Call Bob")["comments"] == []
+    page.unroute("**/api/tasks/*/comments")
+    save.click()
+    expect(modal).to_be_hidden()
+    wait_for_field(page, "Call Bob again", "title", "Call Bob again")
+    assert [c["text"] for c in task_by_title(page, "Call Bob again")["comments"]] == ["left a voicemail"]
 
 
 def _tab_stops(page, modal, limit=30):
