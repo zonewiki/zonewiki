@@ -887,10 +887,10 @@ Nothing changed, nothing is sent.
 Fields merge that way; a text can't.
 A changed title or description goes with what it started from (`was: {title, description}`; `textUnchanged` in `go/internal/content/tasks.go`), and when the task's text is another one by now the write is refused whole (409, "Someone changed this task's description while you were editing it. …"): the dialog comes back with what was typed still in it, to copy.
 Save closes the dialog before the answer comes; when another dialog has opened by then (or opened and closed again), that one is left alone:
-what was typed is kept in the page's memory (`drafts` in `js/taskmodal.js`, one per task, lost on a reload), a notice says "“First” wasn’t saved: what you typed comes back when you open it again.",
+what was typed is kept in the page's memory (`drafts` in `js/taskmodal.js`, by task, lost on a reload), a notice says "“First” wasn’t saved: what you typed comes back when you open it again.",
 and the task's next opening shows it again ("What you typed in “First” is back: it wasn’t saved yet."), its List before its assignee, with what the refused dialog opened with as what it started from, so the server's check above still holds;
 a save of the task drops it.
-A new task's create comes back the same way when it is refused or gets no answer: the dialog with what was typed and the reason (the editor's Make task still waiting for the task, to write its reference); once another dialog opened, it is kept for the next opening of the same kind, a plain **+ New** or c t, Make task on the same line, Discuss… of the same page (never one for several titles), with the id it was sent with.
+A new task's create comes back the same way when it is refused or gets no answer: the dialog with what was typed and the reason (the editor's Make task still waiting for the task, to write its reference); once another dialog opened, it is kept for the next opening of the same kind, a plain **+ New** or c t, Make task on the same line, Discuss… of the same page (never one for several titles), with the id it was sent with; two of the same kind are both kept and come back one opening each, oldest first.
 `PUT /api/tasks/<id>` takes `was` from any client; without it a write is as it always was.
 
 ### Notices and undo

@@ -740,3 +740,31 @@ def test_a_save_while_signed_out_says_so_and_keeps_what_was_typed(alice, which):
     save.click()
     expect(modal).to_be_hidden()
     wait_for(alice, "First" if which == "existing" else "Paint the door", description="Typed")
+
+
+def test_two_new_tasks_refused_after_another_dialog_opened_both_come_back(alice):
+    """Two new tasks' creates unanswered while another dialog is open: each
+    is kept, and the next two + New bring them back, oldest first."""
+    alice.goto("/tasks?view=open&group=none")
+    held = held_writes(alice, "**/api/tasks", "POST")
+    modal = alice.locator("#task-edit-modal")
+    title = modal.locator("#task-edit-title")
+    save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
+    for t in ("Task A", "Task B"):
+        alice.locator("#task-add-btn").click()
+        title.fill(t)
+        save.click()
+        expect(modal).to_be_hidden()
+    wait_until(alice, lambda: len(held) == 2, settled=False)
+    alice.locator("#task-add-btn").click()
+    for route in held:
+        route.abort()
+    for t in ("Task A", "Task B"):
+        expect(alice.get_by_text(f"“{t}” wasn’t saved: what you typed comes back when you open it again.")).to_be_visible()
+    alice.unroute("**/api/tasks")
+    modal.get_by_role("button", name="Cancel").last.click()
+    for t in ("Task A", "Task B", ""):
+        alice.locator("#task-add-btn").click()
+        expect(title).to_have_value(t)
+        modal.get_by_role("button", name="Cancel").last.click()
+        expect(modal).to_be_hidden()

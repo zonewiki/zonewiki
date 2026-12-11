@@ -556,7 +556,7 @@ function openEditModal(taskId, opts) {
   // the same page (never several titles').
   const key = task ? task.id : opts?.titles ? null
     : 'new ' + JSON.stringify([opts?.about || null, opts?.title || '', opts?.description || '']);
-  const draft = drafts.get(key);
+  const draft = drafts.get(key)?.[0];
   if (draft) fillForm(task, draft);
   setReads(task);
   opened = { key, data: draft ? draft.base : task ? formData(assigning() ? editAssignee() : null) : null };
@@ -629,14 +629,16 @@ function formData(assignee) {
 }
 // What a refused save had typed when another dialog had opened before its
 // answer came (Save closes the dialog at once): kept in the page's memory,
-// one per task by its id (a new task's by where it was opened), until the
-// dialog opens again for it. That opening
+// by the task's id (a new task's by where it was opened: two of a kind
+// queue, oldest first), until the dialog opens again for it. That opening
 // shows it again, and sends what it changes against what the refused one
 // opened with (base), so the server's check that nobody changed the text
 // meanwhile still holds. A save of the task drops it.
 const drafts = new Map();
 function fillForm(task, draft) {
-  drafts.delete(draft.key);
+  const queue = drafts.get(draft.key);
+  queue.shift();
+  if (!queue.length) drafts.delete(draft.key);
   if (!task) app.forgetUploads(draft.newId);   // its files' links point to that id
   const typed = draft.typed, val = (id, v) => { document.getElementById(id + app.sfx).value = v; };
   val('task-edit-title', typed.title);
@@ -750,7 +752,7 @@ app.form.addEventListener('submit', async e => {
   const refused = () => {
     if (opened === mine) { onCreated = created; app.modal.showModal(); return; }
     if (mine.key === null) return;   // nowhere to bring it back (not reached: several titles are made apart)
-    drafts.set(draft.key, draft);
+    drafts.set(draft.key, [...drafts.get(draft.key) || [], draft]);
     showNotice(`“${draft.typed.title}” wasn’t saved: what you typed comes back when you open it again.`);
   };
   if (id) {
