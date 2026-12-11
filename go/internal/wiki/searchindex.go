@@ -18,7 +18,9 @@ import (
 	"strings"
 	"sync"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
@@ -246,7 +248,7 @@ type DocSet struct {
 // that has nothing of one: no word, count or length of a task or of such a
 // page takes part in what they find.
 type DocPlace struct {
-	Place
+	place.Place
 	Tasks bool // the place's tasks, and its pages that say tasks' titles
 }
 
@@ -347,7 +349,7 @@ func (wk *Wiki) placesKey() string {
 
 // Get: the index rq searches (nil: Zonewiki itself, over everything): that
 // of the places rq's asker sees, each asked (DocPlace.SeenBy).
-func (c *IndexCache) Get(wk *Wiki, rq *Req, docs []*SearchDoc) *DocIndex {
+func (c *IndexCache) Get(wk *Wiki, rq *content.Req, docs []*SearchDoc) *DocIndex {
 	return c.View(wk, docs, func(p DocPlace) bool { return rq == nil || p.SeenBy(wk, rq.User) })
 }
 
@@ -775,14 +777,14 @@ func (c *tokenCache) of(wk *Wiki, d *SearchDoc) []string {
 }
 
 // SearchIndex: the index rq searches (nil: Zonewiki itself, over everything).
-func (wk *Wiki) SearchIndex(rq *Req) *DocIndex {
+func (wk *Wiki) SearchIndex(rq *content.Req) *DocIndex {
 	return wk.SearchIndexCache.Get(wk, rq, wk.SearchDocs(rq))
 }
 
 // ChunkIndex: BM25 over page sections and tasks (a task is one
 // result, like a section), as the browser search ranks pages and tasks
 // together.
-func (wk *Wiki) ChunkIndex(rq *Req) *DocIndex {
+func (wk *Wiki) ChunkIndex(rq *content.Req) *DocIndex {
 	return wk.ChunkIndexCache.Get(wk, rq, wk.ChunkDocs(rq))
 }
 

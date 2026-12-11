@@ -144,7 +144,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 func (wk *Wiki) StartSemantic(spec string) {
 	var err error
 	if spec != "" {
-		if wk.Semantic, err = wk.semanticForTest(spec); err != nil {
+		if wk.Semantic, err = wk.SemanticForTest(spec); err != nil {
 			Fatal(fmt.Errorf("--semantic-test: %w", err))
 		}
 	} else if wk.Semantic = wk.SemanticFromEnv(store.Environ); wk.Semantic != nil {

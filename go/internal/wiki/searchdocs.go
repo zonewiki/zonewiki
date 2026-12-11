@@ -527,7 +527,7 @@ func (wk *Wiki) pageSearchDoc(slug, path, content string, mtime time.Time) *Sear
 // A page read for its doc gives its sections from the same read (ChunkDocs
 // takes them), as one read for its sections gives its doc: a page's doc and
 // its sections are stale together, and neither costs a read of its own.
-func (wk *Wiki) PageSearchDocs(rq *Req) []*SearchDoc {
+func (wk *Wiki) PageSearchDocs(rq *content.Req) []*SearchDoc {
 	wk.seedChunkDocs() // the pages' docs too (seededPages); before the sections' cache takes any
 	tasksKey := tasksKeyFor(rq, wk)
 	var sections []pageMade[[]*SearchDoc]
@@ -558,7 +558,7 @@ func freshChunks(tasksKey string) func([]*SearchDoc, string) bool {
 // listed once (PageStats): the page index and the section index of one
 // search go by the same tasks, and the task files are looked at once for
 // both.
-func tasksKeyFor(rq *Req, wk *Wiki) string {
+func tasksKeyFor(rq *content.Req, wk *Wiki) string {
 	if rq == nil {
 		return wk.TasksMtimes()
 	}
@@ -618,7 +618,7 @@ func newTaskDoc(r *content.TaskRecord, key textsearch.DocKey) *SearchDoc {
 }
 
 // SearchDocs: the docs the page search is over: every page and every task.
-func (wk *Wiki) SearchDocs(rq *Req) []*SearchDoc {
+func (wk *Wiki) SearchDocs(rq *content.Req) []*SearchDoc {
 	return append(wk.PageSearchDocs(rq), wk.TaskSearchDocs()...)
 }
 
@@ -699,7 +699,7 @@ func (wk *Wiki) PageChunks(slug, path, content string, mtime time.Time) []*Searc
 // (PageSearchDocs, freshDoc): those of a page with [[task:…]] say the tasks'
 // titles too, so they are made anew when the tasks change, from the read
 // that makes the page's doc anew.
-func (wk *Wiki) ChunkDocs(rq *Req) []*SearchDoc {
+func (wk *Wiki) ChunkDocs(rq *content.Req) []*SearchDoc {
 	wk.seedChunkDocs()
 	tasksKey := tasksKeyFor(rq, wk)
 	var pages []pageMade[*SearchDoc]

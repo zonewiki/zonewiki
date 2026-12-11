@@ -92,8 +92,8 @@ func (wk *Wiki) SemanticStatus() string {
 	return "indexing"
 }
 
-// semanticForTest: the index --semantic-test's spec asks for
+// SemanticForTest: the index --semantic-test's spec asks for
 // (semantic.ForTest), its cache file the wiki's.
-func (wk *Wiki) semanticForTest(spec string) (*semantic.Index, error) {
+func (wk *Wiki) SemanticForTest(spec string) (*semantic.Index, error) {
 	return semantic.ForTest(spec, wk.StatePath("index", "embeddings.json"), wk.SemanticSource())
 }

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/store"
@@ -80,7 +81,7 @@ func (wk *Wiki) AcceptsWhere(q *textsearch.Query, d *SearchDoc) bool {
 
 // HiddenDoc: a search result to leave out for rq (nil: Zonewiki, which sees
 // all): another user's private task (CanSeeTask), a page HiddenPage hides.
-func (wk *Wiki) HiddenDoc(rq *Req, d *SearchDoc) bool {
+func (wk *Wiki) HiddenDoc(rq *content.Req, d *SearchDoc) bool {
 	if d.IsTask() {
 		return rq != nil && !wk.CanSeeTask(rq.User, d.Task)
 	}
@@ -90,7 +91,7 @@ func (wk *Wiki) HiddenDoc(rq *Req, d *SearchDoc) bool {
 // DocHider: HiddenDoc for the docs of one search, asking about each task
 // owner once: who sees a task depends on its place alone (CanSeeTask), and
 // a group's place asks the settings. Not safe for use by several goroutines.
-func (wk *Wiki) DocHider(rq *Req) func(*SearchDoc) bool {
+func (wk *Wiki) DocHider(rq *content.Req) func(*SearchDoc) bool {
 	byOwner := map[access.Owner]bool{} // a task's owner: hidden
 	return func(d *SearchDoc) bool {
 		if !d.IsTask() || rq == nil {
@@ -114,13 +115,13 @@ func (wk *Wiki) DocHider(rq *Req) func(*SearchDoc) bool {
 // take no part in a visitor's ranking either; this asks the page as it is
 // now, for a result made from a doc of a moment before, and for what
 // search's indexes don't answer (Related).
-func (wk *Wiki) VisitorSkips(rq *Req, slug string) bool {
+func (wk *Wiki) VisitorSkips(rq *content.Req, slug string) bool {
 	return SeesNoTask(rq) && wk.PageMetaEntryOf(wk.SafePath(slug), slug).TaskRefs
 }
 
 // SeesNoTask: rq is a public wiki's visitor's, who sees no task (nil:
 // Zonewiki itself, which sees all).
-func SeesNoTask(rq *Req) bool { return rq != nil && rq.User.Name == store.Visitor }
+func SeesNoTask(rq *content.Req) bool { return rq != nil && rq.User.Name == store.Visitor }
 
 // TaskStatus: "open", "done" or "won't do".
 func TaskStatus(t *access.Task) string {
@@ -137,7 +138,7 @@ func TaskStatus(t *access.Task) string {
 // results whose titles look alike: a page's folder and last edit, and who
 // made it when that is known (by, WhoChanged; nil: not), a task's list and
 // status ("Tasks · done 2026-05-01").
-func (wk *Wiki) ResultMeta(d *SearchDoc, names map[string]ListInfo, by func(slug string, mtime time.Time) string) string {
+func (wk *Wiki) ResultMeta(d *SearchDoc, names map[string]tasksyntax.ListInfo, by func(slug string, mtime time.Time) string) string {
 	if d.IsTask() {
 		status := TaskStatus(d.Task)
 		if status != "open" {
@@ -192,7 +193,7 @@ const (
 // The query syntax applies. With under, only sections of pages in that
 // folder, with quicknote only of notes; either way no tasks. Only
 // pages rq may see (nil: Zonewiki itself, which sees all).
-func (wk *Wiki) Retrieve(rq *Req, raw string, limit int, under string, quicknote bool) []*SearchDoc {
+func (wk *Wiki) Retrieve(rq *content.Req, raw string, limit int, under string, quicknote bool) []*SearchDoc {
 	q := textsearch.ParseQuery(raw)
 	if strings.TrimSpace(q.RankingText()) == "" {
 		return nil
@@ -200,7 +201,7 @@ func (wk *Wiki) Retrieve(rq *Req, raw string, limit int, under string, quicknote
 	x := wk.ChunkIndex(rq)
 	pagesOnly := under != "" || quicknote
 	pageOK := func(slug string) bool {
-		return InFolder(slug, under) && (!quicknote || wk.InQuicknote(rq.Who(), slug)) && !wk.HiddenPage(rq, slug) && !wk.VisitorSkips(rq, slug)
+		return content.InFolder(slug, under) && (!quicknote || wk.InQuicknote(rq.Who(), slug)) && !wk.HiddenPage(rq, slug) && !wk.VisitorSkips(rq, slug)
 	}
 	hidden := wk.DocHider(rq)
 	var keep func(*SearchDoc) bool
