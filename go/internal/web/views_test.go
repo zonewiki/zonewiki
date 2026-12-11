@@ -1,6 +1,7 @@
 package web
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -44,27 +45,38 @@ func TestPageViewWalksOnce(t *testing.T) {
 	}
 }
 
-// The editor of a page not made yet walks none of the wiki's folders but
-// its own (its crumbs ask FoundFolder of the folders it is in), however
-// big the wiki: in a folder that holds pages, and in one that doesn't.
+// The editor of a page not made yet never walks the whole wiki, every
+// space's folder with it, for its crumbs: in a folder that holds pages,
+// in one that doesn't and at the top, and in sharing mode with no page of
+// the main space to show, where asking for the top ends at none. Not
+// counted: the walk of the page's own folders, and of the main space's
+// pages for the top (FoundFolder), which ends at the first one found.
 func TestNewPageEditorWalksNone(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"index": "# Home\n", "recipes/soup": "# Soup\n", "other/a": "# A\n"})
-	srv := httptest.NewServer(web(wk).NewHandler())
+	wk := wikitest.New(t, map[string]string{"index": "---\ntags: [noshare]\n---\n# Home\n",
+		"secret/soup": "# Soup\n", "spaces/dev/a": "# A\n"})
+	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
-	for _, path := range []string{"/edit/recipes/new-page", "/edit/recipes/deep/new-page", "/edit/nowhere/new-page"} {
+	for _, at := range [][2]string{{"/edit/secret/new-page", ""}, {"/edit/secret/deep/new-page", ""}, {"/edit/nowhere/new-page", ""},
+		{"/edit/new-page", ""}, {"/edit/nowhere/new-page", "1"}, {"/edit/new-page", "1"}} {
+		path, sharing := at[0], at[1]
 		before := wk.PageWalks.Load()
 		req, _ := http.NewRequest("GET", srv.URL+path, nil)
 		req.Host = "localhost:5000" // the Host check's
+		req.AddCookie(&http.Cookie{Name: sharingCookie, Value: sharing})
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
+		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("%s: status %d", path, resp.StatusCode)
+		if !strings.Contains(string(body), `id="editor-textarea"`) {
+			t.Fatalf("%s: no editor, status %d", path, resp.StatusCode)
+		}
+		if leads := strings.Contains(string(body), `<a href="/folder/">`); leads != (sharing == "") {
+			t.Errorf("%s, sharing %q: the main space's crumb is a link: %v", path, sharing, leads)
 		}
 		if n := wk.PageWalks.Load() - before; n != 0 {
-			t.Errorf("%s: %d walks of the wiki", path, n)
+			t.Errorf("%s, sharing %q: %d walks of the wiki", path, sharing, n)
 		}
 	}
 }

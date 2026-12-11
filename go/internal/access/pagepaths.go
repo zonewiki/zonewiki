@@ -79,7 +79,6 @@ func (ac *Access) WikiRoot() string {
 // list reads its files), a name the file system wouldn't read as written,
 // a "~" anywhere but first in a user's folder (UserMarkPlaced).
 func (ac *Access) IterPages() []pagefiles.PageFile {
-	ac.PageWalks.Add(1)
 	var out []pagefiles.PageFile
 	ac.WalkPages("", func(p pagefiles.PageFile) bool { out = append(out, p); return true }, nil)
 	return out
@@ -91,8 +90,25 @@ func (ac *Access) IterPages() []pagefiles.PageFile {
 // page's file, or a folder's (with "/") that holds a page, nothing in it
 // besides (StrayMarks). A folder under ("" none) keeps it to the pages in
 // that folder and below, going into no other, the folders it is in judged
-// as on the whole walk.
+// as on the whole walk. One of the whole wiki is counted (PageWalks).
 func (ac *Access) WalkPages(under string, page func(pagefiles.PageFile) bool, marked func(rel string)) {
+	if under == "" {
+		ac.PageWalks.Add(1)
+	}
+	ac.walkPages(under, func(string) bool { return false }, page, marked)
+}
+
+// WalkMainPages: WalkPages' walk of the pages in the main space's folder,
+// going into no space's: not into spaces/ (HoldsFolders), where PlaceOf
+// says no page is the main space's. Not counted as a walk of the whole
+// wiki.
+func (ac *Access) WalkMainPages(page func(pagefiles.PageFile) bool) {
+	ac.walkPages("", HoldsFolders, page, nil)
+}
+
+// walkPages: WalkPages, going into no folder skip names (by its path in
+// the wiki).
+func (ac *Access) walkPages(under string, skip func(rel string) bool, page func(pagefiles.PageFile) bool, marked func(rel string)) {
 	root := ac.Cfg.Data
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || p == root || d.Type()&fs.ModeSymlink != 0 {
@@ -100,6 +116,9 @@ func (ac *Access) WalkPages(under string, page func(pagefiles.PageFile) bool, ma
 		}
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
+		if d.IsDir() && skip(rel) {
+			return filepath.SkipDir
+		}
 		if d.IsDir() {
 			return pagefiles.WalkPagesFolder(p, rel, d.Name(), under, marked)
 		}

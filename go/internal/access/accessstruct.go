@@ -81,7 +81,8 @@ type Access struct {
 		data, root string
 	}
 
-	// PageWalks counts IterPages' walks of the wiki (a test's measure).
+	// PageWalks counts the walks of the whole wiki, every space's folder
+	// included (WalkPages; a test's measure).
 	PageWalks atomic.Int64
 
 	// UnsavedFiles: the task folders that got their first file before any

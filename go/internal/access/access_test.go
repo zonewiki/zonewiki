@@ -123,6 +123,36 @@ func TestStrayPrivate(t *testing.T) {
 	}
 }
 
+// WalkMainPages hands on IterPages' pages but those in spaces/, in any
+// case: each page of the main space's folder, so every page its place
+// lists that anyone finds, and, until page ends it, no other.
+func TestWalkMainPagesLeavesSpacesOut(t *testing.T) {
+	ac := testAccess(t, map[string]string{"index": "", "recipes/spaces/bread": "", "spacesuit/a": "", "zoo": "",
+		"spaces/loose": "", "spaces/dev/a": "", "spaces/~/alice/a": "", "SPACES/dev/b": ""})
+	ac.Settings().Users = map[string]*people.User{"alice": {Name: "alice", Role: people.RoleAdmin}}
+	var got []string
+	before := ac.PageWalks.Load()
+	ac.WalkMainPages(func(p pagefiles.PageFile) bool { got = append(got, p.Slug); return true })
+	if n := ac.PageWalks.Load() - before; n != 0 {
+		t.Errorf("counted as %d walks of the whole wiki", n)
+	}
+	var want []string
+	main := ac.PlaceOf("index")
+	for _, p := range ac.IterPages() {
+		if main.Lists(ac.PlaceOf(p.Slug)) && ac.CanFind(AsUser("alice"), p.Slug) {
+			want = append(want, p.Slug)
+		}
+	}
+	if !slices.Equal(got, want) || len(want) != 4 {
+		t.Errorf("walked %q, the main space's are %q", got, want)
+	}
+	calls := 0
+	ac.WalkMainPages(func(pagefiles.PageFile) bool { calls++; return false })
+	if calls != 1 {
+		t.Errorf("%d pages handed on after the end", calls)
+	}
+}
+
 // A "~" where no page's name may hold one (UserMarkPlaced) is named for the
 // start's warning, by its path as on disk: a page's, a folder's that holds
 // pages (once, not what lies in it), one in a user's folder, one in

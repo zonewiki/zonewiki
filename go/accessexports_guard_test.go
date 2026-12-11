@@ -45,7 +45,8 @@ var accessExports = []string{
 	"Access.SeesIn", "Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff",
 	"Access.SpaceWords", "Access.TakeSpaces", "Access.TakeSpacesNow", "Access.TaskFilesFolders",
 	"Access.TaskFolderAnywhere", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth",
-	"Access.UnmakeSpace", "Access.UnsavedBy", "Access.UnseenAtTop", "Access.UploadsKept", "Access.WalkPages",
+	"Access.UnmakeSpace", "Access.UnsavedBy", "Access.UnseenAtTop", "Access.UploadsKept", "Access.WalkMainPages",
+	"Access.WalkPages",
 	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
 	"Access.WritesIn", "Access.WriteSpaceFile",
 	// Operations listed for the doors once, which no door calls now:
