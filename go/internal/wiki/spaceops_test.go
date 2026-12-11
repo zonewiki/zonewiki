@@ -1098,51 +1098,6 @@ func TestAMemberLeavesASpaceWithoutAnOwner(t *testing.T) {
 	}
 }
 
-// whileTasksHeld: op run while the task files' lock is held, and the
-// garden's list changed to members meanwhile, as a member list changes,
-// taking no lock a write holds; then the lock let go: op's error. op asks
-// who writes under that lock, so it answers by the list changed.
-func whileTasksHeld(t *testing.T, wk *Wiki, members string, op func() error) error {
-	t.Helper()
-	wk.TaskFiles.Lock()
-	done := make(chan error, 1)
-	go func() { done <- op() }()
-	time.Sleep(100 * time.Millisecond) // op is past what it asks before the lock
-	writeSpace(t, wk, "garden", members)
-	wk.TaskFiles.Unlock()
-	return <-done
-}
-
-func TestARenameAsksWhoWritesUnderTheTaskFilesLock(t *testing.T) {
-	t.Parallel()
-	wk := opsWiki(t)
-	if _, err := wk.CreateListOp(access.AsUser("alice"), "beds", false, false, "garden", ""); err != nil {
-		t.Fatal(err)
-	}
-	data := jsonobj.Obj{}
-	data.Set("title", "Sow #seed")
-	data.Set("tags", []string{"seed"})
-	data.Set("list", "garden/beds")
-	if _, err := wk.CreateTask(access.AsUser("bob"), data, "Create task"); err != nil {
-		t.Fatal(err)
-	}
-	if err := whileTasksHeld(t, wk, "members = bob:owns, alice:reads\n", func() error {
-		_, err := wk.RenameListOp(access.AsUser("alice"), "garden/beds", "rows", "")
-		return err
-	}); err == nil {
-		t.Error("alice renamed garden's list after she was made to only read")
-	}
-	if err := whileTasksHeld(t, wk, "members = alice:owns, bob:reads\n", func() error {
-		_, err := wk.RenameTagOp(access.AsUser("bob"), "seed", "sprout", false, "")
-		return err
-	}); err == nil {
-		t.Error("bob renamed a tag of garden's after he was made to only read")
-	}
-	if lists := wk.TaskLists(access.AsUser("alice")); lists["garden/beds"].Name != "beds" {
-		t.Errorf("garden's lists: %v", lists)
-	}
-}
-
 // An archived space is read alone by everyone in it (ListOf): bob, who
 // wrote, and alice, its owner, write no page, task or list there and her
 // guide neither, and are told it is archived; alice still manages it, and
@@ -1196,40 +1151,6 @@ func TestRestoringAnArchivedSpaceSaysItComesBackArchived(t *testing.T) {
 	ask, _ := wk.restoreAsk(access.AsUser("alice"), sp)
 	if want := msgSpaceRestoreArchivedAsk.With("Yard", "alice, bob"); ask.String() != want.String() || strings.Contains(ask.String(), "write in it") {
 		t.Errorf("asks %q", ask)
-	}
-}
-
-// A tag on a task of an ended space is no tag in use to its members
-// (SeesTasksAt): a member's rename of their own #foo to #zebra, which only
-// a closed task carries, isn't told that #zebra is in use, as someone
-// outside the space isn't, and leaves the closed task as it was.
-func TestATagOfAClosedTaskIsNoneInUse(t *testing.T) {
-	t.Parallel()
-	wk := opsWiki(t)
-	ref, err := wk.CreateListOp(access.AsUser("alice"), "beds", false, false, "garden", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	closed := jsonobj.Obj{}
-	closed.Set("title", "Water")
-	closed.Set("tags", []string{"zebra"})
-	closed.Set("list", ref)
-	own := jsonobj.Obj{}
-	own.Set("title", "Sow")
-	own.Set("tags", []string{"foo"})
-	for _, data := range []jsonobj.Obj{closed, own} {
-		if _, err := wk.CreateTask(access.AsUser("alice"), data, "Create task"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	writeSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nended = true\n")
-	file := filepath.Join(wk.TaskFiles.Dir(taskmodel.SpaceOwner("garden")), "lists", "beds", "tasks.json")
-	before, _ := os.ReadFile(file)
-	if _, err := wk.RenameTagOp(access.AsUser("alice"), "foo", "zebra", false, ""); err != nil {
-		t.Errorf("alice's rename: %v", err)
-	}
-	if after, _ := os.ReadFile(file); len(before) == 0 || string(after) != string(before) {
-		t.Errorf("the closed task changed:\n%s", after)
 	}
 }
 

@@ -74,36 +74,3 @@ func TestYourAssistantIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 		}
 	}
 }
-
-// Undo all of an assistant's run takes the commits Zonewiki wrote for its
-// user through that connection: a commit by hand as "alice <other@x>",
-// with the same Assistant trailer, is no part of alice's assistant's run.
-func TestAnAssistantsRunTakesNoHandCommitInItsUsersName(t *testing.T) {
-	t.Parallel()
-	wk := historyWiki(t)
-	alice := access.AsUser("alice")
-	trailers := history.CommitTrailers("Claude", "")
-	first := commitText(t, wk, "alice", "a.md", "# A\n", "Create a"+trailers)
-	second := commitText(t, wk, "alice", "b.md", "# B\n", "Create b"+trailers)
-	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "c.md"), []byte("# C\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if r := wk.RunGit("add", "--", "c.md"); r.Code != 0 {
-		t.Fatal(r.Stderr)
-	}
-	if r := wk.RunGit("commit", "-q", "--author", "alice <other@x>", "-m", "Create c"+trailers, "--", "c.md"); r.Code != 0 {
-		t.Fatal(r.Stderr)
-	}
-	hand := headOf(t, wk)
-	entries, err := wk.WikiChanges(alice, ChangesOf{}, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	offers := wk.UndoOffers(alice, entries, wk.TasksOfChanges(alice, entries, false))
-	if got := offers[hand].Session; len(got) != 0 {
-		t.Errorf("the hand commit leads a run: %v", got)
-	}
-	if got := offers[second].Session; len(got) != 2 || got[0] != second || got[1] != first {
-		t.Errorf("alice's assistant's run: %v, want %s, %s", got, second, first)
-	}
-}

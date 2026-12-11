@@ -1,4 +1,4 @@
-package wiki
+package content
 
 import (
 	"os"
@@ -14,21 +14,21 @@ import (
 // none of the upgrade's that once moved folders into spaces/.
 func TestUndoOfAGoneTasksFilesSaysTheTaskIsGone(t *testing.T) {
 	t.Parallel()
-	wk := importOpWiki(t)
+	cn := importOpContent(t)
 	rel := "_tasks/files/t-gone/_assets/g.txt"
-	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || os.WriteFile(p, []byte("g\n"), 0o666) != nil {
 		t.Fatal(rel)
 	}
-	if err := wk.GitCommit("alice", "Attach g.txt", p); err != nil {
+	if err := cn.GitCommit("alice", "Attach g.txt", p); err != nil {
 		t.Fatal(err)
 	}
-	sha := headSHA(t, wk)
+	sha := headSHA(t, cn)
 	alice := access.AsUser("alice")
-	if wk.CanSeePath(alice, rel) || !wk.CanSeeInHistoryAt(alice, rel, sha) {
+	if cn.CanSeePath(alice, rel) || !cn.CanSeeInHistoryAt(alice, rel, sha) {
 		t.Fatalf("alice should read %s in its past alone", rel)
 	}
-	err := wk.CheckUndo(alice, []string{sha})
+	err := cn.CheckUndo(alice, []string{sha})
 	if err == nil || strings.Contains(err.Error(), "upgrade") || !strings.Contains(err.Error(), "task") {
 		t.Errorf("the undo of a gone task's files: %v", err)
 	}

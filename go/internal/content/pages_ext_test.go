@@ -1,4 +1,4 @@
-package wiki_test
+package content
 
 import (
 	"os"
@@ -6,25 +6,23 @@ import (
 	"reflect"
 	"testing"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/wiki"
-	"zonewiki/internal/wiki/wikitest"
 )
 
-// The wiki's pages (pages.go): listing, safe paths, link targets and
+// The pages (pages.go): listing, safe paths, link targets and
 // backlinks, renames' references; and the tasks syntax's tag rules.
 
 // Markdown links count as links (backlinks, renames): [x](slug),
 // [x](slug.md), [x](/page/slug), with an anchor or a title; not URLs.
 func TestMarkdownLinksAreBacklinks(t *testing.T) {
 	t.Parallel()
-	wk := wikitest.New(t, map[string]string{
+	cn := testContent(t, map[string]string{
 		"ivo-petrenko": "# Ivo Petrenko\n", "signals": "# Signals\n", "people/ivo": "# Ivo\n", "golf": "# Golf\n",
 		"state": "# State\n\n## Team\n\n- Kim\n  - [Ivo](ivo-petrenko)\n    - [ ] task\n[[Signals]]\n" +
 			"[Ivo](/page/people/ivo#role \"Ivo\") and [x](/page/)\n[Ghost](nonexistent-page)\n[l](https://example.com/golf)\n",
 		"a": "# A\n\n[Golf](golf.md#werkstatt)\n",
 		"b": "# B\n\n[Golf](golf \"the car\")\n",
 	})
-	targets := pagefiles.PageLinkTargets(pageText(t, wk, "state"), "state")
+	targets := pagefiles.PageLinkTargets(pageText(t, cn, "state"), "state")
 	for _, want := range []string{"ivo-petrenko", "signals", "people/ivo"} {
 		if !targets[want] {
 			t.Errorf("%s not a target of state: %v", want, targets)
@@ -35,7 +33,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 	}
 	backlinks := func(slug string) []string {
 		var out []string
-		for _, b := range wk.FindBacklinks(slug) {
+		for _, b := range cn.FindBacklinks(slug) {
 			out = append(out, b.Slug)
 		}
 		return out
@@ -43,7 +41,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 	if got := backlinks("ivo-petrenko"); !reflect.DeepEqual(got, []string{"state"}) {
 		t.Errorf("backlinks of ivo-petrenko %q", got)
 	}
-	if got := backlinks("people/ivo"); !reflect.DeepEqual(got, []string{"state"}) || wk.AllBacklinkCounts(nil)["people/ivo"] != 1 {
+	if got := backlinks("people/ivo"); !reflect.DeepEqual(got, []string{"state"}) || cn.AllBacklinkCounts(nil)["people/ivo"] != 1 {
 		t.Errorf("backlinks of people/ivo %q", got)
 	}
 	if got := backlinks("golf"); !reflect.DeepEqual(got, []string{"a", "b"}) {
@@ -51,9 +49,9 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 	}
 }
 
-func pageText(t *testing.T, wk *wiki.Wiki, slug string) string {
+func pageText(t *testing.T, cn *Content, slug string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(wk.Cfg.Data, slug+".md"))
+	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, slug+".md"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,26 +13,6 @@ import (
 	"zonewiki/internal/taskfiles"
 )
 
-// commitFiles writes each file (by its path in the wiki) and commits them
-// all, in alice's name.
-func commitFiles(t *testing.T, wk *Wiki, msg string, files map[string]string) {
-	t.Helper()
-	var paths []string
-	for rel, text := range files {
-		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		paths = append(paths, p)
-	}
-	if err := wk.GitCommit("alice", msg, paths...); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // taskPastWiki: a wiki with git and users (alice in dev, bob) whose
 // history holds every task's files in the main space's folder, as an
 // earlier Zonewiki kept them: alice's private task's (t-alice), dev's

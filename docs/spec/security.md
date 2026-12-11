@@ -395,7 +395,7 @@ Every door to what is on disk asks `CanSeePath`, which `PlaceOf` answers (`priva
 Restore and undo write, so they ask `CanWrite` and `CanSeePath`.
 A name whose folder in `spaces/~/` the history holds is taken for a sign-up (`userNameHasHistory`), so no one is handed another's past.
 A group's name is taken by no folder: a group has none, and what the history holds under a space's name is read by who is in that space now, which a new group is in only once a list names it (Entries that name no one, above).
-Tests: `go/internal/content/history_layout_test.go`, `go/internal/wiki/spacespast_ext_test.go`.
+Tests: `go/internal/content/history_layout_test.go`, `go/internal/content/spacespast_test.go`.
 
 ### Who asks is an asker
 

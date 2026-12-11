@@ -17,6 +17,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -621,5 +622,249 @@ func oldLayout(t *testing.T) *Content {
 		moved = append(moved, from, to)
 	}
 	commit("Keep the users' and the groups' pages in spaces", moved...)
+	return cn
+}
+
+// The helpers of the wiki's tasks_newgeneral_test.go its moved tests call,
+// copied with a *Content.
+
+// newGeneralContent: listsContentOpsWiki (garden alice's and bob's, dev
+// alice's, ops alice's and vera's, a viewer; frank in no space) in git,
+// for a test of a new task that names its space's general before there
+// is one.
+func newGeneralContent(t *testing.T) *Content {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	cn := listsContentOpsWiki(t)
+	cn.Cfg.GitEnabled = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	return cn
+}
+
+// newGeneralTask: user's new task titled title in the list ref.
+func newGeneralTask(cn *Content, user access.Asker, title, ref string) (*access.Task, error) {
+	data := jsonobj.Obj{}
+	data.Set("title", title)
+	data.Set("list", ref)
+	return cn.CreateTask(user, data, "Add task "+title)
+}
+
+// whileTasksHeld (the wiki's spaceops_test.go), copied with a *Content.
+
+// whileTasksHeld: op run while the task files' lock is held, and the
+// garden's list changed to members meanwhile, as a member list changes,
+// taking no lock a write holds; then the lock let go: op's error. op asks
+// who writes under that lock, so it answers by the list changed.
+func whileTasksHeld(t *testing.T, cn *Content, members string, op func() error) error {
+	t.Helper()
+	cn.TaskFiles.Lock()
+	done := make(chan error, 1)
+	go func() { done <- op() }()
+	time.Sleep(100 * time.Millisecond) // op is past what it asks before the lock
+	writeSpace(t, cn, "garden", members)
+	cn.TaskFiles.Unlock()
+	return <-done
+}
+
+// ownerHoldsOneTask: a hand-written file of one task (the wiki's
+// oneTaskJSON, ownerholds_test.go).
+const ownerHoldsOneTask = `[{"id":"t1","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`
+
+// viewBackWait: what ch gives within a while, or the test fails on what
+// (the wiki's, viewback_test.go).
+func viewBackWait[T any](t *testing.T, ch <-chan T, what string) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s: still waiting after 10s", what)
+		panic("unreached")
+	}
+}
+
+// taskWrittenContent: a content of alice, bob and carol, with alice's shared
+// list team, whose hook Hooks.TaskWritten
+// records what each task write tells it, in place of testContent's, which
+// tells no one (the wiki's taskWrittenWiki, taskwritten_test.go).
+func taskWrittenContent(t *testing.T) (*Content, *[]TaskWrite) {
+	t.Helper()
+	config := ""
+	for _, name := range []string{"alice", "bob", "carol"} {
+		config += "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
+	}
+	cn, _ := configContent(t, config)
+	if _, err := cn.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	var got []TaskWrite
+	cn.Hooks.TaskWritten = func(w TaskWrite) { got = append(got, w) }
+	return cn, &got
+}
+
+// watchFileContent: listsContentOpsWiki with garden listed (the wiki's
+// askWiki, spaceask_test.go), its clock set; the clock, to move.
+func watchFileContent(t *testing.T) (*Content, *time.Time) {
+	t.Helper()
+	cn := listsContentOpsWiki(t)
+	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nlisted = yes\n")
+	cn.Settings().ListedSpaces = true
+	clock := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
+	set(t, &cn.Clock, func() time.Time { return clock })
+	return cn, &clock
+}
+
+// brokenWatchFile writes user's watch file with text that doesn't read.
+func brokenWatchFile(t *testing.T, cn *Content, user string) string {
+	t.Helper()
+	path := filepath.Join(cn.WatchDir(), user+".json")
+	if err := os.MkdirAll(cn.WatchDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// taskRecordsByID: every task's record, by its id (the wiki's,
+// taskrecords_test.go).
+func taskRecordsByID(cn *Content) map[string]*TaskRecord {
+	out := map[string]*TaskRecord{}
+	for _, r := range cn.TaskRecords() {
+		out[r.Task.ID] = r
+	}
+	return out
+}
+
+// spacesPastOldLayout (wikitest.OldLayout, copied with a *Content): a
+// content with git and users (alice in dev and artemis, bob, carol an
+// admin in neither, vera a viewer in dev; artemis went by apollo) whose
+// history was written in the folders a user's and a group's pages were
+// kept in before spaces/ (private/<user>/, groups/<group>/), then moved by
+// one commit, as an upgrade moves them: private/alice/ to spaces/~/alice/,
+// private/bob/ to spaces/~/bob/, groups/dev/ to spaces/dev/. What else was
+// there stays on disk where it was (groups/apollo/, private/ghost/,
+// groups/nobody/, Private/Alice/, private/alice.md, groups/x_y/), as a
+// folder left by hand. Each commit's message names what it did ("Create
+// private/alice/diary"); the move's is spacesPastOldLayoutMove.
+func spacesPastOldLayout(t *testing.T) *Content {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
+	}
+	cn, _ := configContent(t, user("alice", "groups = dev, artemis\n")+user("bob", "")+user("carol", "role = admin\n")+
+		user("vera", "role = viewer\ngroups = dev\n")+"[group artemis]\nwas = apollo\n")
+	cn.Cfg.GitEnabled = true
+	cn.GitSetup()
+	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
+	commit := func(msg string, rels ...string) {
+		t.Helper()
+		var paths []string
+		for _, rel := range rels {
+			paths = append(paths, at(rel))
+		}
+		if _, err := cn.Land(store.Landing{User: "alice", Message: msg, Paths: paths}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(rel, text, msg string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(at(rel)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at(rel), []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		commit(msg, rel)
+	}
+	move := func(from, to, msg string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(at(to)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(at(from), at(to)); err != nil {
+			t.Fatal(err)
+		}
+		commit(msg, from, to)
+	}
+	remove := func(rel, msg string) {
+		t.Helper()
+		if err := os.Remove(at(rel)); err != nil {
+			t.Fatal(err)
+		}
+		commit(msg, rel)
+	}
+	long := "\n\nlong enough a text to be found again\nline\nline\n"
+	write("private/alice/diary.md", "# Diary\n\nfirst\n", "Create private/alice/diary")
+	write("private/alice/diary.md", "# Diary\n\nfirst\nsecond\n", "Update private/alice/diary")
+	write("private/alice/old.md", "# Old\n\nher old words\n", "Create private/alice/old")
+	remove("private/alice/old.md", "Delete private/alice/old")
+	write("private/bob/b.md", "# B\n", "Create private/bob/b")
+	write("groups/dev/plan.md", "# Plan\n\none\n", "Create groups/dev/plan")
+	write("groups/dev/plan.md", "# Plan\n\none\ntwo\n", "Update groups/dev/plan")
+	write("groups/dev/gone.md", "# Gone\n", "Create groups/dev/gone")
+	remove("groups/dev/gone.md", "Delete groups/dev/gone")
+	write("groups/apollo/a.md", "# A\n", "Create groups/apollo/a")
+	write("private/ghost/g.md", "# G\n", "Create private/ghost/g")
+	write("groups/nobody/n.md", "# N\n", "Create groups/nobody/n")
+	write("Private/Alice/caps.md", "# Caps\n", "Create Private/Alice/caps")
+	write("private/alice.md", "# Alice\n", "Create private/alice")
+	write("groups/x_y/z.md", "# Z\n", "Create groups/x_y/z")
+	write("notes/shared.md", "# Shared\n", "Create notes/shared")
+	write("private/alice/moved.md", "# Moved"+long, "Create private/alice/moved")
+	move("private/alice/moved.md", "notes/moved.md", "Rename private/alice/moved to notes/moved")
+	write("groups/dev/out.md", "# Out"+long, "Create groups/dev/out")
+	move("groups/dev/out.md", "notes/out.md", "Rename groups/dev/out to notes/out")
+	// The upgrade: the folders moved whole, in one commit.
+	var moved []string
+	for from, to := range map[string]string{"private/alice": place.UserFolder("alice"), "private/bob": place.UserFolder("bob"), "groups/dev": place.SpaceFolder("dev")} {
+		if err := os.MkdirAll(filepath.Dir(at(to)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(at(from), at(to)); err != nil {
+			t.Fatal(err)
+		}
+		moved = append(moved, from, to)
+	}
+	commit(spacesPastOldLayoutMove, moved...)
+	return cn
+}
+
+// spacesPastOldLayoutMove: the message of spacesPastOldLayout's commit
+// that moves the folders (wikitest.OldLayoutMove).
+const spacesPastOldLayoutMove = "Keep the users' and the groups' pages in spaces"
+
+// trackedStateContent: a content with git whose .zone/config and .zone/secret_key
+// git tracks, in a commit by hand as an early build made it, beside a page
+// whose name begins with .zone and a file in .zonefoo/; uncommitted: an
+// edit of index.md, and a page staged by hand.
+func trackedStateContent(t *testing.T) *Content {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	cn := testContent(t, map[string]string{"index": "# Home\n", ".zone-notes": "# Notes\n"})
+	cn.Cfg.GitEnabled = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	history.ExcludeState(cn.Cfg.Data)
+	for rel, text := range map[string]string{".zone/config": "[user alice]\npassword = hash\n", ".zone/secret_key": "key", ".zonefoo/x.md": "# X\n"} {
+		pastContentWriteRel(t, cn, rel, text)
+	}
+	moveGitIn(t, cn, "add", "-f", ".zone/config", ".zone/secret_key", ".zonefoo/x.md", ".zone-notes.md")
+	moveGitIn(t, cn, "commit", "-q", "-m", "Save settings")
+	pastContentWriteRel(t, cn, ".zone/config", "[user alice]\npassword = newer\n") // the file as it is now: modified
+	pastContentWriteRel(t, cn, "index.md", "# Home\n\nedited\n")
+	pastContentWriteRel(t, cn, "staged.md", "# Staged\n")
+	moveGitIn(t, cn, "add", "staged.md")
 	return cn
 }

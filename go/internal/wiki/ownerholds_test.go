@@ -93,35 +93,6 @@ func TestAListMovesOnlyBetweenPlacesTheMoverWrites(t *testing.T) {
 	}
 }
 
-// A start files no task of an ended space, nor of one whose file can't be
-// read (whether it is ended isn't known): a hand-written task file there,
-// which a start writes again in Zonewiki's format in an open space, is
-// left as it is until Restore.
-func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
-	t.Parallel()
-	const rel = "spaces/garden/_tasks/lists/x/tasks.json"
-	for _, c := range []struct {
-		name, file string
-		filed      bool
-	}{
-		{"open", "title = The garden\nmembers = alice:owns\n", true},
-		{"ended", "title = The garden\nmembers = alice:owns\nended = yes\n", false},
-		{"unreadable", "members = alice:owns\n[x\n", false},
-	} {
-		wk := opsWiki(t)
-		putTestFile(t, wk, "spaces/garden/_tasks/lists.json", `{"lists":[{"name":"x"}]}`)
-		putTestFile(t, wk, rel, oneTaskJSON)
-		writeSpace(t, wk, "garden", c.file)
-		wk.TakeSpacesNow()
-		_ = os.Remove(wk.TasksCheckedPath())
-		wk.SetUpTasks()
-		got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, rel))
-		if filed := string(got) != oneTaskJSON; filed != c.filed {
-			t.Errorf("%s: filed %v: %s", c.name, filed, got)
-		}
-	}
-}
-
 // An end never follows a link: a space's folder, or its task folder, that
 // is a link (made on the host; Zonewiki writes none) refuses it with
 // nothing changed, as a folder that can't be read does (the delete used
@@ -292,27 +263,5 @@ func TestAPrivateSpacesTasksInNoListAreCountedBesideItsLists(t *testing.T) {
 	writeTasks(t, wk, journalOwner, &Task{ID: "j5", Title: "loose", Owner: journalOwner})
 	if err := wk.RemovePrivateSpaceOp(alice, "journal", ""); err == nil || !strings.Contains(err.Error(), "Its 1 task in no list (1 open task) closes with it: no one sees it") {
 		t.Errorf("Remove of one task asks %v", err)
-	}
-}
-
-// A start of a wiki not named yet over a space's task folder (spaces/ of
-// a wiki before users, no space's file): its tasks are filed or skipped,
-// never lost.
-func TestAStartBeforeNamingLosesNoSpaceTask(t *testing.T) {
-	t.Parallel()
-	wk := testWiki(t, nil)
-	putTestFile(t, wk, "spaces/garden/_tasks/lists.json", `{"lists":[{"name":"x"}]}`)
-	putTestFile(t, wk, "spaces/garden/_tasks/lists/x/tasks.json", oneTaskJSON)
-	_ = os.Remove(wk.TasksCheckedPath())
-	wk.SetUpTasks()
-	var held []string
-	_ = filepath.WalkDir(filepath.Join(wk.Cfg.Data, "spaces/garden/_tasks"), func(p string, d os.DirEntry, err error) error {
-		if b, _ := os.ReadFile(p); err == nil && !d.IsDir() && strings.Contains(string(b), `"Water"`) {
-			held = append(held, p)
-		}
-		return nil
-	})
-	if len(held) != 1 {
-		t.Errorf("the space's task is in %q", held)
 	}
 }

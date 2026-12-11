@@ -1,4 +1,4 @@
-package wiki
+package content
 
 import (
 	"fmt"
@@ -9,16 +9,15 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 )
 
 // fillerCommits: n commits after HEAD, each changing filler.md (one
 // git fast-import), checked out.
-func fillerCommits(t *testing.T, wk *Wiki, n int) {
+func fillerCommits(t *testing.T, cn *Content, n int) {
 	t.Helper()
-	branch, head := gitIn(t, wk, "symbolic-ref", "--short", "HEAD"), gitIn(t, wk, "rev-parse", "HEAD")
+	branch, head := moveGitIn(t, cn, "symbolic-ref", "--short", "HEAD"), moveGitIn(t, cn, "rev-parse", "HEAD")
 	var stream strings.Builder
 	for i := range n {
 		msg, text := fmt.Sprintf("Filler %d", i), fmt.Sprintf("# Filler\n\n%d\n", i)
@@ -28,10 +27,10 @@ func fillerCommits(t *testing.T, wk *Wiki, n int) {
 		}
 		fmt.Fprintf(&stream, "M 100644 inline filler.md\ndata %d\n%s\n", len(text), text)
 	}
-	if r := wk.RunGitIn(history.GitTimeout, stream.String(), "fast-import", "--quiet", "--force"); r.Code != 0 {
+	if r := cn.RunGitIn(history.GitTimeout, stream.String(), "fast-import", "--quiet", "--force"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	gitIn(t, wk, "reset", "-q", "--hard")
+	moveGitIn(t, cn, "reset", "-q", "--hard")
 }
 
 // Changes offers Undo (UndoOffers) for a commit exactly where an undo asked
@@ -45,8 +44,8 @@ func fillerCommits(t *testing.T, wk *Wiki, n int) {
 // see answers as one that isn't there.
 func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	t.Parallel()
-	wk := importOpWiki(t) // alice in dev, bob, vera a viewer
-	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
+	cn := importOpContent(t) // alice in dev, bob, vera a viewer
+	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	commit := func(author, msg string, files ...string) string {
 		t.Helper()
 		var paths []string
@@ -56,22 +55,22 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 			}
 			paths = append(paths, at(files[i]))
 		}
-		if err := wk.GitCommit(author, msg, paths...); err != nil {
+		if err := cn.GitCommit(author, msg, paths...); err != nil {
 			t.Fatal(err)
 		}
-		return headSHA(t, wk)
+		return headSHA(t, cn)
 	}
 	rows := map[string]string{}
 	rows["past the 1,000"] = commit("alice", "Update notes/old", "notes/old.md", "# Old\n\nedited\n")
 	commit("alice", "Create groups/dev/x", "groups/dev/x.md", "# X\n")
-	fillerCommits(t, wk, history.UndoWindow)
-	mow := newTestTask(t, wk, "alice", "Mow", false)
-	rows["a task changed again since"] = headSHA(t, wk)
-	newTestTask(t, wk, "alice", "Water", true)
-	rows["a task change"] = headSHA(t, wk)
+	fillerCommits(t, cn, history.UndoWindow)
+	mow := newTestTask(t, cn, "alice", "Mow", false)
+	rows["a task changed again since"] = headSHA(t, cn)
+	newTestTask(t, cn, "alice", "Water", true)
+	rows["a task change"] = headSHA(t, cn)
 	var team string
 	var b []byte
-	for _, rel := range strings.Fields(wk.RunGit("show", "--name-only", "--format=", rows["a task changed again since"]).Stdout) {
+	for _, rel := range strings.Fields(cn.RunGit("show", "--name-only", "--format=", rows["a task changed again since"]).Stdout) {
 		if text, err := os.ReadFile(at(rel)); err == nil && strings.Contains(string(text), `"Mow"`) {
 			team, b = rel, text
 		}
@@ -83,18 +82,18 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	rows["a page change"] = commit("alice", "Update garden", "garden.md", "# Garden\n")
 	rows["another user's change"] = commit("bob", "Update shed", "shed.md", "# Shed\n")
 	rows["a mixed-place commit"] = commit("alice", "Update two pages", "notes/m.md", "# M\n", place.UserFolder("alice")+"/m.md", "# Mine\n")
-	rows["the upgrade's links (by its subject)"] = commit("", content.SpacesLinksMessage, "notes/l.md", "# L\n")
-	rows["the upgrade's links, with an assistant's mark"] = commit("", content.SpacesLinksMessage+" "+history.AssistantMark+"\n\n"+history.ViaTrailerKey+": Claude", "notes/k.md", "# K\n")
-	gitIn(t, wk, "mv", "groups/dev/x.md", "notes/x.md")
-	gitIn(t, wk, "commit", "-q", "-m", commitwords.FoldersMoved.Say())
-	rows["the upgrade's move (from an old folder)"] = headSHA(t, wk)
-	if err := os.WriteFile(wk.StatePath("stray.txt"), []byte("x"), 0o600); err != nil {
+	rows["the upgrade's links (by its subject)"] = commit("", SpacesLinksMessage, "notes/l.md", "# L\n")
+	rows["the upgrade's links, with an assistant's mark"] = commit("", SpacesLinksMessage+" "+history.AssistantMark+"\n\n"+history.ViaTrailerKey+": Claude", "notes/k.md", "# K\n")
+	moveGitIn(t, cn, "mv", "groups/dev/x.md", "notes/x.md")
+	moveGitIn(t, cn, "commit", "-q", "-m", commitwords.FoldersMoved.Say())
+	rows["the upgrade's move (from an old folder)"] = headSHA(t, cn)
+	if err := os.WriteFile(cn.StatePath("stray.txt"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	gitIn(t, wk, "add", "-f", ".zone/stray.txt")
-	gitIn(t, wk, "commit", "-q", "-m", "Track a stray file")
-	wk.UntrackState()
-	rows["the .zone/ untracking"] = headSHA(t, wk)
+	moveGitIn(t, cn, "add", "-f", ".zone/stray.txt")
+	moveGitIn(t, cn, "commit", "-q", "-m", "Track a stray file")
+	cn.UntrackState()
+	rows["the .zone/ untracking"] = headSHA(t, cn)
 	if mow == nil {
 		t.Fatal("no task")
 	}
@@ -113,10 +112,10 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 		"the .zone/ untracking": {"alice", "bob"},
 	}
 	for name, user := range askers {
-		entries := must(wk.WikiChanges(user, ChangesOf{}, history.UndoWindow+50))
-		offers := wk.UndoOffers(user, entries, wk.TasksOfChanges(user, entries, false))
+		entries := must(cn.WikiChanges(user, history.ChangesOf{}, history.UndoWindow+50))
+		offers := cn.UndoOffers(user, entries, cn.TasksOfChanges(user, entries, false))
 		for row, sha := range rows {
-			offered, err := offers[sha].Undo != "", wk.CheckUndo(user, []string{sha})
+			offered, err := offers[sha].Undo != "", cn.CheckUndo(user, []string{sha})
 			if offered != (err == nil) {
 				t.Errorf("%s, %s: offered %v, asked directly: %v", row, name, offered, err)
 			}
@@ -124,7 +123,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 				t.Errorf("%s, %s: undone %v, want %v (%v)", row, name, err == nil, want, err)
 			}
 			missing := strings.Repeat("ab", 20)
-			if none := wk.CheckUndo(user, []string{missing}); slices.Contains(unseen[row], name) &&
+			if none := cn.CheckUndo(user, []string{missing}); slices.Contains(unseen[row], name) &&
 				(err == nil || err.Error() != strings.Replace(none.Error(), missing, sha, 1)) {
 				t.Errorf("%s, %s: refused as %v, not as a change that isn't there", row, name, err)
 			}
@@ -133,14 +132,14 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	// A move out of groups/ is a move in the main space, whose members see
 	// it and are told to rename the page back.
 	for _, user := range []access.Asker{alice, bob} {
-		if err := wk.CheckUndo(user, []string{rows["the upgrade's move (from an old folder)"]}); err == nil || !strings.Contains(err.Error(), "rename it back") {
+		if err := cn.CheckUndo(user, []string{rows["the upgrade's move (from an old folder)"]}); err == nil || !strings.Contains(err.Error(), "rename it back") {
 			t.Errorf("%s: the undo of a move out of groups/: %v", user.Name, err)
 		}
 	}
-	if err := wk.CheckUndo(alice, []string{rows["past the 1,000"]}); err == nil || !strings.Contains(err.Error(), "latest 1000 changes") {
+	if err := cn.CheckUndo(alice, []string{rows["past the 1,000"]}); err == nil || !strings.Contains(err.Error(), "latest 1000 changes") {
 		t.Errorf("an undo of a change past the 1,000: %v", err)
 	}
-	if _, err := wk.UndoChangesOp(alice, []string{rows["a task file changed by hand"]}, "", nil); err != nil || !strings.Contains(fileText(t, at(team)), `"Mow"`) {
+	if _, err := cn.UndoChangesOp(alice, []string{rows["a task file changed by hand"]}, "", nil); err != nil || !strings.Contains(fileText(t, at(team)), `"Mow"`) {
 		t.Errorf("the undo of the task file changed by hand: %v", err)
 	}
 }

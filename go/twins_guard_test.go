@@ -45,7 +45,6 @@ var wikiHelperTwins = map[string]string{
 	"withGroups":    "WithGroups",
 	"withUsers":     "WithUsers",
 	"writeTestPage": "WritePage",
-	"confirmOf":     "ConfirmOf",
 }
 
 // TestTheWikisHelpersAreWikitests: every declaration of helpers_test.go is

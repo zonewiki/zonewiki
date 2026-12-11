@@ -180,17 +180,6 @@ func mustList(t *testing.T, wk *Wiki, user, name string, private bool) string {
 	return ref
 }
 
-// confirmOf: the yes to the question err asks of a move to the name to, as a
-// door sends it back; fails where err asks nothing.
-func confirmOf(t *testing.T, err error, to string) string {
-	t.Helper()
-	var ask *AskError
-	if !errors.As(err, &ask) {
-		t.Fatalf("asked nothing: %v", err)
-	}
-	return ask.Confirm(to)
-}
-
 // askDigest: the digest of the question err asks (an AskError: a move to
 // another space), as an operation is given its yes; fails where err asks
 // nothing.

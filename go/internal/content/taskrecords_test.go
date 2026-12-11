@@ -1,0 +1,40 @@
+package content
+
+// Task records (taskrecords.go): what content keeps of every task.
+
+import (
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/taskfiles"
+)
+
+// A task archived (from closed.json to closed-<month>.json) gets a new
+// record pointing at its new file, whose whole task has its description:
+// one kept while only its file changed would read it from the old file.
+func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
+	cn := testContent(t, nil)
+	withUsers(t, cn, "alice")
+	mustList(t, cn, "alice", "shop", false)
+	milk := newTestTask(t, cn, "alice", "Milk", false, "list", "shop", "description", "Oat, the barista kind")
+	closeIt := jsonobj.Obj{}
+	closeIt.Set("completed", true)
+	if _, err := cn.UpdateTask(access.AsUser("alice"), milk.ID, closeIt, ""); err != nil {
+		t.Fatal(err)
+	}
+	f := cn.TaskFiles.PathIn("", "shop", "closed.json")
+	tasks := taskfiles.ReadLenient(f)
+	tasks[0].ClosedAt = "2001-05-01T10:00:00"
+	if err := taskfiles.Write(f, tasks, false); err != nil {
+		t.Fatal(err)
+	}
+	if taskRecordsByID(cn)[milk.ID] == nil {
+		t.Fatal("no record before the archive")
+	}
+	cn.TaskFiles.ArchiveOldClosed(cn.TaskFiles.EveryOwner(), "Write", "Archive")
+	r := taskRecordsByID(cn)[milk.ID]
+	archive := cn.TaskFiles.PathIn("", "shop", "closed-2001-05.json")
+	if r.Path != archive || r.WholeTask().Description == "" {
+		t.Errorf("archived task's record: path %s (want %s), whole task %+v", r.Path, archive, r.WholeTask())
+	}
+}

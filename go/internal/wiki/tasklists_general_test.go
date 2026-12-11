@@ -11,10 +11,6 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// generalLookalike: a list name that looks like general (listNameKey),
-// a full-width one: names are kept in lower case, so General is general.
-const generalLookalike = "ｇｅｎｅｒａｌ"
-
 // generalNameRefusal: err is generalNameRefused's refusal of the name
 // given to a list of owner's place.
 func generalNameRefusal(err error, name string, owner access.Owner) bool {

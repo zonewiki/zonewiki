@@ -9,7 +9,6 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/semantic"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -98,35 +97,5 @@ func TestATaskRecordIsKeptWhileItsTaskIsUnchanged(t *testing.T) {
 		if after[id] != recs[id] || docsAfter[id] != docs[id] {
 			t.Errorf("another task changed: unchanged task %s has another record or doc", id)
 		}
-	}
-}
-
-// A task archived (from closed.json to closed-<month>.json) gets a new
-// record pointing at its new file, whose whole task has its description:
-// one kept while only its file changed would read it from the old file.
-func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
-	wk := wikitest.New(t, nil)
-	wikitest.WithUsers(t, wk, "alice")
-	wikitest.MustList(t, wk, "alice", "shop", false)
-	milk := wikitest.NewTask(t, wk, "alice", "Milk", false, "list", "shop", "description", "Oat, the barista kind")
-	closeIt := wiki.JSONObj{}
-	closeIt.Set("completed", true)
-	if _, err := wk.UpdateTask(access.AsUser("alice"), milk.ID, closeIt, ""); err != nil {
-		t.Fatal(err)
-	}
-	f := wk.TaskFiles.PathIn("", "shop", "closed.json")
-	tasks := taskfiles.ReadLenient(f)
-	tasks[0].ClosedAt = "2001-05-01T10:00:00"
-	if err := taskfiles.Write(f, tasks, false); err != nil {
-		t.Fatal(err)
-	}
-	if taskRecordsByID(wk)[milk.ID] == nil {
-		t.Fatal("no record before the archive")
-	}
-	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write", "Archive")
-	r := taskRecordsByID(wk)[milk.ID]
-	archive := wk.TaskFiles.PathIn("", "shop", "closed-2001-05.json")
-	if r.Path != archive || r.WholeTask().Description == "" {
-		t.Errorf("archived task's record: path %s (want %s), whole task %+v", r.Path, archive, r.WholeTask())
 	}
 }
