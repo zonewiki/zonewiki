@@ -1282,7 +1282,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-settings-error { margin: 0; font-size: .85rem; color: #a33232; }
 .task-settings-error[hidden] { display: none; }
 .task-field { display: flex; flex-direction: column; gap: .25rem; }
-/* The Assignee field shows when set or asked for (js/taskmodal.js showField). */
+/* The Assignee field shows when set or asked for (js/taskdates.js showField). */
 .task-field-assignee[hidden] { display: none; }
 /* Notes: one line above the field, as tall as the bar so nothing moves when
    it shows: the label, or while the field has the focus the editor's

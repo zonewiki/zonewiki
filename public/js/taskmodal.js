@@ -1,64 +1,19 @@
-// A task app's edit modal (tasks.js initTasksInstance): a task's fields
-// (the rare ones shown when set or asked for), its tags as chips, the
-// dates with their pickers and warnings, the quick-add shorthand, several
-// new tasks at once (the editor's Make task) and the private box. What it
-// uses of the app comes in app (its state in app.st); the notes are
-// js/tasknotes.js's, history, followers and comments js/taskcomments.js's.
+// A task app's edit modal (tasks.js initTasksInstance): a task's fields, its
+// tags as chips, the quick-add shorthand, several new tasks at once (the
+// editor's Make task) and the private box. What it uses of the app comes in
+// app (its state in app.st); the notes are js/tasknotes.js's, history,
+// followers and comments js/taskcomments.js's, the dates, the repeat and the
+// rare fields js/taskdates.js's.
 import TasksCore from '../tasks-core.js';
-import { openDatePicker } from './datepicker.js';
 import { IMPORTANCE, attachTagAc, dateOffset, formatDate, hashWordAtCaret, insertHashTag, listForField, loadPeople, people, tagWordOf, todayStr } from './taskutil.js';
 
-const { addDays, tagCounts, rankTags, parseQuickAdd } = TasksCore;
+const { tagCounts, rankTags, parseQuickAdd } = TasksCore;
 
 export function initTaskModal(app) {
 const { st } = app;
 
 const importanceSelect = document.getElementById('task-edit-importance' + app.sfx);
 
-// The fields a task rarely has (Repeat with Every and From done, Days
-// before due, Keep after done) show only when set as the dialog opens, or
-// once asked for: the line under the fields (.task-add-fields) has a button
-// for each one not shown, which shows it and goes to it; Keep is ticked by
-// it, since asking for the box is asking for that.
-// A field stays for as long as the dialog is open, also emptied again.
-const propsEl = document.getElementById('task-edit-props' + app.sfx);
-const moreEl = document.getElementById('task-edit-more' + app.sfx);
-const recNote = document.getElementById('task-edit-rec-note' + app.sfx);
-// (Assignee is a field of its own above the boxes.)
-const fieldEl = name => (name === 'assignee' ? app.form : propsEl).querySelector(`[data-field="${name}"]`);
-const fieldShown = name => { const el = fieldEl(name); return !!el && !el.hidden; };
-function showField(name, show = true) {
-  const el = fieldEl(name);
-  if (el) el.hidden = !show;
-}
-// Which buttons the line has: no Repeat for a keep task (it can't repeat),
-// Days before due only with a due date.
-function syncMore() {
-  const can = {
-    repeat: !app.keepCb.checked,
-    lead: !!document.getElementById('task-edit-due' + app.sfx).value,
-    keep: true,
-  };
-  let any = false;
-  moreEl.querySelectorAll('[data-more]').forEach(btn => {
-    btn.hidden = fieldShown(btn.dataset.more) || !can[btn.dataset.more];
-    any = any || !btn.hidden;
-  });
-  moreEl.hidden = !any;
-}
-moreEl.addEventListener('click', e => {
-  const name = e.target.closest('[data-more]')?.dataset.more;
-  if (!name) return;
-  showField(name);
-  const box = { keep: app.keepCb }[name];
-  if (box) {
-    box.checked = true;
-    box.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-  syncDates('more');
-  // A Repeat that is off (no date yet) can't take the focus: the first field that can.
-  [...fieldEl(name).querySelectorAll('input, select')].find(el => !el.disabled)?.focus();
-});
 let privateWas = false;   // as the modal opened: was the task in a private list
 
 // Edit modal Tags field: each tag is a chip; the input holds the one being
@@ -66,25 +21,12 @@ let privateWas = false;   // as the modal opened: was the task in a private list
 // space, or Enter on a tag no suggestion matches makes it a chip (Enter on
 // an empty field saves); Backspace at the start removes the last chip.
 const editTagsInput = document.getElementById('task-edit-tags' + app.sfx);
-const cleanTag = t => t.trim().replace(/^#+/, '').replace(/\s+/g, '-');
-// A chip field of tags: a comma or a space (typed or pasted: "#a #b, c")
-// commits everything before it as chips. Tags are one word each, so a
-// space ends one rather than becoming part of it.
-function chipsOnSeparators(input, chips) {
-  input.addEventListener('input', () => {
-    const parts = input.value.split(/[\s,]+/);
-    if (parts.length < 2) return;
-    const last = parts.pop();
-    chips.set([...chips.words(), ...parts.map(cleanTag).filter(Boolean)], true);
-    input.value = last;
-  });
-}
 const editChips = editTagsInput && app.chipField(editTagsInput, { label: t => '#' + t });
 if (editTagsInput) {
-  chipsOnSeparators(editTagsInput, editChips);
+  app.chipsOnSeparators(editTagsInput, editChips);
   // The typed tag becomes a chip; false when nothing is typed.
   const commitTyped = () => {
-    const typed = cleanTag(editTagsInput.value);
+    const typed = app.cleanTag(editTagsInput.value);
     if (typed) { editChips.add(typed); editTagsInput.value = ''; }
     return !!typed;
   };
@@ -100,7 +42,7 @@ if (editTagsInput) {
 }
 // Every tag in the field: the chips plus a half-typed one (Save takes it too).
 function editTags() {
-  return [...editChips.words(), cleanTag(editTagsInput.value)].filter(Boolean);
+  return [...editChips.words(), app.cleanTag(editTagsInput.value)].filter(Boolean);
 }
 const editTagAc = editTagsInput && attachTagAc(editTagsInput, {
   word: () => tagWordOf(editTagsInput),
@@ -225,11 +167,11 @@ function syncAssigneeField() {
   // Every task shows who has it: a shared one its assignee (or that no one
   // has it), a private one its user. Back in a private list, the user's own
   // name is no longer one the task keeps.
-  showField('assignee', true);
+  app.showField('assignee', true);
   if (app.editPrivate() && assigneeChip.words()[0] === people.me) assigneeChip.set([], true);
   drawYours();
 }
-app.listSelect?.addEventListener('change', () => { syncAssigneeField(); syncMore(); });
+app.listSelect?.addEventListener('change', () => { syncAssigneeField(); app.syncMore(); });
 const assigneeAc = assigneeInput && attachTagAc(assigneeInput, {
   prefix: '@',
   // Something typed, if only "@" (which lists everyone): a click into the
@@ -413,7 +355,7 @@ function followTitle() {
 function titleChanged() {
   followTitle();
   syncAssigneeField();
-  syncDates('title');
+  app.syncDates('title');
   syncQuickPreview();
   syncTarget();
 }
@@ -470,7 +412,7 @@ function fillLists(task, ref) {
   sel.replaceChildren(...options);
   sel.value = unknown || app.listSet.has(ref) ? ref : '';
   listWas = sel.value;
-  showField('list', app.listChoices.length > 0 || unknown);
+  app.showField('list', app.listChoices.length > 0 || unknown);
 }
 // Before the field's other listeners: New list… is no list to sync to, so
 // the field goes back to what it said and the name is asked for.
@@ -647,8 +589,8 @@ function needsListText() {
 function askForList(on) {
   const sel = app.listSelect;
   if (!sel) return;
-  if (on) showField('list', true);   // also in a wiki without a list: New list… makes one
-  fieldEl('list')?.classList.toggle('task-prop-warn', on);
+  if (on) app.showField('list', true);   // also in a wiki without a list: New list… makes one
+  app.fieldEl('list')?.classList.toggle('task-prop-warn', on);
   const who = namedNow(), user = people.users?.has(who);
   for (const o of sel.options) {
     if (o.value === NEW_LIST || o.dataset.off) continue;
@@ -702,7 +644,7 @@ function openEditModal(taskId, opts) {
   document.getElementById('task-edit-start' + app.sfx).value = task ? task.start_date || ''
     : opts && 'start_date' in opts ? opts.start_date || '' : (st.today && st.activeView !== 'closed' ? dateOffset(0) : '');
   const startTags = task ? task.tags || []
-    : givenTags ? defaultTags.split(',').map(cleanTag).filter(Boolean) : app.filterDefaultTags();
+    : givenTags ? defaultTags.split(',').map(app.cleanTag).filter(Boolean) : app.filterDefaultTags();
   editChips.set(startTags, true);
   editTagsInput.value = '';
   app.renderHistory(task);
@@ -727,12 +669,12 @@ function openEditModal(taskId, opts) {
   document.getElementById('task-edit-rec-interval' + app.sfx).value = task?.recurrence?.interval || 1;
   const recFromCb = document.getElementById('task-edit-rec-from' + app.sfx);
   if (recFromCb) recFromCb.checked = task?.recurrence?.from === 'completion';
-  showField('repeat', !!recType);
-  showField('lead', false);
-  showField('keep', app.keepCb.checked);
+  app.showField('repeat', !!recType);
+  app.showField('lead', false);
+  app.showField('keep', app.keepCb.checked);
   syncTarget();
   app.wontDoBtn.style.display = task && !task.closed_at ? '' : 'none';
-  syncDates('open');
+  app.syncDates('open');
   if (!task) titleChanged();   // a title the dialog opens with (the editor's Make task)
   setReads(task);
   openedData = task ? formData(assigning() ? editAssignee() : null) : null;
@@ -749,119 +691,6 @@ function openEditModal(taskId, opts) {
   } else if (task && opts?.focusComment && !readsTask) app.openCommentBox();
   else (batchTitles ? editTagsInput : app.titleInput).focus();
 }
-
-// Every N / From done are only meaningful with a repeat type: they show
-// once Repeat is both enabled and set. "Every 2 weeks": the unit follows
-// the type and the number.
-const REC_UNIT = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' };
-function syncRecFields() {
-  const on = !app.recTypeSelect.disabled && !!app.recTypeSelect.value;
-  const intervalEl = document.getElementById('task-edit-rec-interval' + app.sfx);
-  intervalEl.disabled = !on;
-  intervalEl.closest('.task-prop').hidden = !on;
-  const unit = REC_UNIT[app.recTypeSelect.value] || '';
-  document.getElementById('task-edit-rec-unit' + app.sfx).textContent =
-    unit && (parseInt(intervalEl.value, 10) || 1) > 1 ? unit + 's' : unit;
-  const rf = document.getElementById('task-edit-rec-from' + app.sfx);
-  if (rf) {
-    rf.disabled = !on;
-    rf.closest('.task-prop').hidden = !on;
-  }
-}
-app.recTypeSelect.addEventListener('change', syncRecFields);
-document.getElementById('task-edit-rec-interval' + app.sfx).addEventListener('input', syncRecFields);
-
-// ── Modal date triggers (custom calendar popup, no native <input type=date>) ──
-// Each date field is a hidden <input> holding the value plus a visible button
-// showing it; clicking the button opens the same in-page calendar the cards use.
-function refreshDateTriggers() {
-  app.modal.querySelectorAll('.date-trigger').forEach(btn => {
-    const input = document.getElementById(btn.dataset.dateTrigger);
-    btn.textContent = input && input.value ? formatDate(input.value) : (btn.dataset.placeholder || 'Set date');
-    btn.classList.toggle('date-trigger--set', !!(input && input.value));
-  });
-}
-app.modal.querySelectorAll('.date-trigger').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const input = document.getElementById(btn.dataset.dateTrigger);
-    openDatePicker(input.value || '', d => {
-      input.value = d || '';
-      const which = btn.dataset.dateTrigger === 'task-edit-due' + app.sfx ? 'due' : 'start';
-      byHand(which + '_date');
-      syncDates(which);
-    }, btn, todayStr(), app.modal);
-  });
-});
-
-// "Days before due" is not stored: it is just another way to enter the start
-// date, shown as the gap between the two dates (and that gap is what a
-// recurring task carries to its next instance). `changed` says which field
-// the user touched: typing a number ('lead') sets start = due − N; any other
-// change recomputes the number from the two dates. Moving the due date never
-// moves the start date — like the inline ⏰ edit, one edit changes one date.
-// Also gates Repeat on having at least one date.
-function syncDates(changed) {
-  const leadEl  = document.getElementById('task-edit-lead' + app.sfx);
-  const dueEl   = document.getElementById('task-edit-due' + app.sfx);
-  const startEl = document.getElementById('task-edit-start' + app.sfx);
-  const lead = leadEl.value.trim();
-  if (changed === 'lead' && dueEl.value && lead !== '') {
-    startEl.value = addDays(dueEl.value, -Math.max(0, parseInt(lead, 10) || 0));
-  }
-  if (changed !== 'lead') {
-    const gap = (dueEl.value && startEl.value)
-      ? Math.round((new Date(dueEl.value + 'T00:00:00') - new Date(startEl.value + 'T00:00:00')) / 86400000)
-      : null;
-    leadEl.value = gap != null && gap >= 0 ? gap : '';
-  }
-  // Only meaningful relative to a due date.
-  leadEl.disabled = !dueEl.value;
-  syncDateWarning(changed);
-  refreshDateTriggers();
-  // Repeat requires at least one date to be meaningful, and a keep task
-  // never repeats (Keep and Repeat both say what happens after done).
-  const noDate = !dueEl.value && !startEl.value;
-  app.recTypeSelect.disabled = noDate || app.keepCb.checked;
-  const why = app.keepCb.checked ? 'A keep task does not repeat.'
-    : noDate ? 'To repeat, a task needs a due or start date.' : '';
-  app.recTypeSelect.closest('.task-prop').title = why;
-  // Said under the fields too, where Repeat shows and is off.
-  recNote.hidden = !why || !fieldShown('repeat');
-  recNote.textContent = why;
-  syncRecFields();
-  syncMore();
-}
-app.keepCb.addEventListener('change', () => syncDates('keep'));
-
-// Start after Due: a hint under the dates with a one-click fix that moves
-// the date not just changed (the deadline, or the start when Due was moved
-// before it). It doesn't block saving: a late task may well start later.
-const dateWarn = document.getElementById('task-edit-date-warn' + app.sfx);
-const dateWarnFix = document.getElementById('task-edit-date-warn-fix' + app.sfx);
-let dateWarnMove = null;   // 'due' | 'start'
-function syncDateWarning(changed) {
-  if (!dateWarn) return;
-  const due = document.getElementById('task-edit-due' + app.sfx).value;
-  const start = document.getElementById('task-edit-start' + app.sfx).value;
-  const late = !!(due && start && start > due);
-  dateWarn.hidden = !late;
-  if (!late) return;
-  if (changed === 'open') dateWarnMove = null;
-  if (changed === 'due' || changed === 'start') dateWarnMove = changed === 'due' ? 'start' : 'due';
-  if (!dateWarnMove) dateWarnMove = 'due';
-  document.getElementById('task-edit-date-warn-text' + app.sfx).textContent =
-    `Starts after its deadline (${formatDate(due)}).`;
-  dateWarnFix.textContent = dateWarnMove === 'due'
-    ? `Move deadline to ${formatDate(start)}` : `Move start to ${formatDate(due)}`;
-}
-dateWarnFix?.addEventListener('click', () => {
-  const due = document.getElementById('task-edit-due' + app.sfx);
-  const start = document.getElementById('task-edit-start' + app.sfx);
-  if (dateWarnMove === 'due') due.value = start.value; else start.value = due.value;
-  byHand(dateWarnMove + '_date');
-  syncDates(dateWarnMove);
-});
-document.getElementById('task-edit-lead' + app.sfx).addEventListener('input', () => { syncDates('lead'); byHand('start_date'); });
 
 app.cancelBtn.addEventListener('click', () => { editTagAc?.hide(); assigneeAc?.hide(); app.modal.close(); });
 // Closed without saving (Cancel, Esc): no callback later by mistake.
@@ -991,14 +820,14 @@ app.form.addEventListener('submit', async e => {
   // needs a shared list. New list… in the field makes one.
   if (data.assignee === people.me && app.isPrivateList(data.list || '')) data.assignee = null;   // yours as it is
   if (data.assignee && app.listSelect && app.isPrivateList(data.list || '')) {
-    showField('list', true);
+    app.showField('list', true);
     app.listSelect.setCustomValidity('A task for someone else needs a shared list');
     app.listSelect.reportValidity();
     return;
   }
   // A point on a page, still in the user's Inbox: nobody else would see it.
   if (!id && discussing() && app.listSelect && app.isPrivateList(data.list || '')) {
-    showField('list', true);
+    app.showField('list', true);
     app.listSelect.setCustomValidity('Choose a list the page’s readers see');
     app.listSelect.reportValidity();
     return;
@@ -1041,5 +870,5 @@ app.wontDoBtn.addEventListener('click', () => {
   app.markWontDo(id);
 });
 
-return { cleanTag, chipsOnSeparators, openEditModal };
+return { byHand, openEditModal };
 }

@@ -88,6 +88,20 @@ function chipField(input, { label = w => w, onChange, locked = [], listWord = ()
   return { words: () => [...words], add: w => set([...words, w]), set };
 }
 
+const cleanTag = t => t.trim().replace(/^#+/, '').replace(/\s+/g, '-');
+// A chip field of tags: a comma or a space (typed or pasted: "#a #b, c")
+// commits everything before it as chips. Tags are one word each, so a
+// space ends one rather than becoming part of it.
+function chipsOnSeparators(input, chips) {
+  input.addEventListener('input', () => {
+    const parts = input.value.split(/[\s,]+/);
+    if (parts.length < 2) return;
+    const last = parts.pop();
+    chips.set([...chips.words(), ...parts.map(cleanTag).filter(Boolean)], true);
+    input.value = last;
+  });
+}
+
 // ── Tag autocomplete ───────────────────────────────────────────────────────
 
 // Filter field: tags of the tasks the *other* tag words leave visible in
@@ -158,5 +172,5 @@ function filterDefaultAssignee() {
   return people.users?.has(name) ? name : '';
 }
 
-return { chipField, filterDefaultTags, filterDefaultAssignee };
+return { chipField, cleanTag, chipsOnSeparators, filterDefaultTags, filterDefaultAssignee };
 }

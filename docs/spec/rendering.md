@@ -805,7 +805,7 @@ They share code by `import`, not through `window`:
 | `js/taskutil.js` | What `tasks.js`'s task apps use that holds no state of an app's own (The task app's helpers, below) |
 | `js/tasktexts.js` | Task descriptions and comments rendered as pages are, for every task app on the page (`renderTexts`, `renderedHtml`, `textsOf`; `highlightIn`: their code highlighted in place, the server's HTML kept as it came) |
 | `tasks.js`, `tasks-core.js` | The task app (exports `initTaskApps`, `openTasksEdit`) and its pure logic (`TasksCore`; The task app's modules, below) |
-| `js/taskdata.js`, `js/taskview.js`, `js/taskorder.js`, `js/tasktabs.js`, `js/taskchips.js`, `js/taskrender.js`, `js/tasknotes.js`, `js/taskcomments.js`, `js/taskmodal.js`, `js/taskselect.js`, `js/taskmenu.js`, `js/taskkeys.js`, `js/taskdnd.js`, `js/tasktouch.js`, `js/tasksettings.js` | The task app's parts, each `initTask…(app)` (The task app's modules, below) |
+| `js/taskdata.js`, `js/taskview.js`, `js/taskorder.js`, `js/tasktabs.js`, `js/taskchips.js`, `js/taskrender.js`, `js/tasknotes.js`, `js/taskcomments.js`, `js/taskdates.js`, `js/taskmodal.js`, `js/taskselect.js`, `js/taskmenu.js`, `js/taskkeys.js`, `js/taskdnd.js`, `js/tasktouch.js`, `js/tasksettings.js` | The task app's parts, each `initTask…(app)` (The task app's modules, below) |
 | `js/datepicker.js` | The task app's calendar popup (`openDatePicker`) and `swallowNextClick` |
 
 ### Shared text functions
@@ -835,6 +835,7 @@ The parts, each `initTask…(app)`, called by `initTasksInstance` for each task 
 | `taskrender` | drawing the list (`render`: one function per kind of view, the cards' handlers wired after) |
 | `tasknotes` | the edit modal's Description field: its preview, and the task its files are for |
 | `taskcomments` | the edit modal's history, followers and comments |
+| `taskdates` | the edit modal's dates, its repeat and the fields shown when asked for |
 | `taskmodal` | the edit modal |
 | `taskselect` | selection and the selection bar with bulk tags |
 | `taskmenu` | the ⋯ menus and confirmations |
