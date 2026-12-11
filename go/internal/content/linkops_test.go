@@ -127,16 +127,20 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 		}
 	}
 	// A page in a space alice isn't in is refused as a page that isn't
-	// there is: the answer doesn't tell her it's there.
+	// there is, in words and in kind (its status): the answer doesn't tell
+	// her it's there.
 	far := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/far/plan")
 	none := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/dev/nothere")
-	if far == nil || none == nil || strings.ReplaceAll(far.Error(), "spaces/far/plan", "T") != strings.ReplaceAll(none.Error(), "spaces/dev/nothere", "T") {
+	farRf, farOk := refusal.RefusalOf(far)
+	noneRf, noneOk := refusal.RefusalOf(none)
+	if !farOk || !noneOk || farRf.Kind != noneRf.Kind || strings.ReplaceAll(far.Error(), "spaces/far/plan", "T") != strings.ReplaceAll(none.Error(), "spaces/dev/nothere", "T") {
 		t.Errorf("far's page: %v; a page that isn't there: %v", far, none)
 	}
-	// Who reads the page's space alone doesn't point its links.
+	// Who reads the page's space alone doesn't point its links: refused
+	// as read-only at the write, not before it, and the page unwritten.
 	dev := moveLinkPage(t, cn, "spaces/dev/notes", "plan")
 	devWas := fileText(t, dev)
-	if err := cn.RelinkOp(&Req{User: access.AsUser("vera")}, "spaces/dev/notes", "plan", "spaces/dev/plan"); err == nil || fileText(t, dev) != devWas {
+	if err := cn.RelinkOp(&Req{User: access.AsUser("vera")}, "spaces/dev/notes", "plan", "spaces/dev/plan"); !moveRefusedWith(err, refusal.RefusedReadOnly) || fileText(t, dev) != devWas {
 		t.Errorf("vera, who reads dev alone: %v, %q", err, fileText(t, dev))
 	}
 	if err := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/dev/plan"); err != nil {
