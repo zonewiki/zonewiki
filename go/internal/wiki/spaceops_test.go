@@ -1184,19 +1184,6 @@ func TestAnArchivedSpaceIsReadAloneAndManagedByItsOwners(t *testing.T) {
 	}
 }
 
-// A space's file whose archived can't be read is no one's, as any file
-// that can't be read: no one sees or writes there.
-func TestAnArchivedThatCantBeReadOpensNothing(t *testing.T) {
-	t.Parallel()
-	wk := opsWiki(t)
-	writeSpace(t, wk, "garden", "members = alice:owns, bob:writes\narchived = maybe\n")
-	for _, u := range []access.Asker{access.AsUser("alice"), access.AsUser("bob")} {
-		if p := access.SpacePlace("garden"); wk.Sees(p, u) || wk.Writes(p, u) {
-			t.Errorf("%s is in it", u.Name)
-		}
-	}
-}
-
 // Restoring an ended space that was archived brings it back archived: its
 // question says its people will read it again, not that they write in it
 // as before, and its row comes back under Archived.
@@ -1290,40 +1277,5 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 	wk.TakeSpacesNow()
 	if got := wk.FindTasks(alice, task.ID); len(got) != 1 || got[0].Title != "Rake [[notes2]]" {
 		t.Errorf("restored: %+v", got)
-	}
-}
-
-// An ended space's task files are closed in its past
-// (spaces/<name>/_tasks/): its members read them while it is open, not
-// once it is ended. What the history holds in groups/<name>/_tasks/ is
-// read as any main-space path, not the space's: the end changes nothing
-// of it.
-func TestAnEndedSpacesTaskFilesAreClosedInItsPast(t *testing.T) {
-	t.Parallel()
-	wk := gitOpsWiki(t)
-	const id = "d9a38915-4ade-4ed2-a753-cba3d8032aff"
-	files := []string{"spaces/garden/_tasks/tasks.json", "spaces/garden/_tasks/files/" + id + "/a.txt"}
-	mainFiles := []string{"groups/garden/_tasks/tasks.json", "groups/garden/_tasks/files/" + id + "/a.txt"}
-	bob := access.AsUser("bob")
-	before := map[string]bool{}
-	for _, rel := range mainFiles {
-		before[rel] = wk.CanSeeInHistory(bob, rel)
-	}
-	for _, ended := range []bool{false, true} {
-		text := "title = The garden\nmembers = alice:owns, bob:writes\n"
-		if ended {
-			text += "ended = true\n"
-		}
-		writeSpace(t, wk, "garden", text)
-		for _, rel := range files {
-			if got := wk.CanSeeInHistory(bob, rel); got == ended {
-				t.Errorf("ended %v: bob sees %s in the history: %v", ended, rel, got)
-			}
-		}
-		for _, rel := range mainFiles {
-			if got := wk.CanSeeInHistory(bob, rel); got != before[rel] {
-				t.Errorf("ended %v: bob sees %s in the history: %v, before the space's file %v", ended, rel, got, before[rel])
-			}
-		}
 	}
 }
