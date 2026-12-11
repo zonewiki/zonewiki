@@ -702,3 +702,50 @@ func registryFailopenContent(t *testing.T) (*Content, string, []string, string) 
 	}
 	return cn, sha, files, msg
 }
+
+// Once every user is gone from the settings, the history still tells a
+// commit's words only to who sees all its files: a reader who sees one page
+// of a commit that also wrote alice's own folder reads it without them,
+// as with users; Changes the same.
+func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	withUsers(t, cn, "alice")
+	cn.Cfg.GitEnabled = true
+	if err := cn.GitSetup(); err != nil {
+		t.Skip("no git")
+	}
+	var paths []string
+	for _, rel := range []string{"p.md", "spaces/~/alice/x.md"} {
+		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+		_ = os.MkdirAll(filepath.Dir(p), 0o777)
+		if err := os.WriteFile(p, []byte("# "+rel+"\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, p)
+	}
+	if err := cn.GitCommit("alice", "Write the quokkasecret plan", paths...); err != nil {
+		t.Fatal(err)
+	}
+	cn.Settings().Users = nil
+	for _, a := range []access.Asker{{}, access.AsUser("bob")} {
+		log := must(cn.PageLog(a, filepath.Join(cn.Cfg.Data, "p.md")))
+		if len(log) == 0 {
+			t.Errorf("%q is told no history of p: the test asks nothing", a.Name)
+		}
+		for _, e := range log {
+			if strings.Contains(e.Msg, "quokkasecret") {
+				t.Errorf("%q reads p's history: %q", a.Name, e.Msg)
+			}
+		}
+		for _, e := range must(cn.WikiChanges(a, history.ChangesOf{}, 10)) {
+			if strings.Contains(e.Msg, "quokkasecret") {
+				t.Errorf("%q reads Changes: %q", a.Name, e.Msg)
+			}
+		}
+	}
+	// Zonewiki itself, which may see all, still reads the words: the test asks something.
+	if log := must(cn.GitLogAll("", nil, 4, nil, nil)); len(log) == 0 || !strings.Contains(log[0].Msg, "quokkasecret") {
+		t.Fatalf("the commit: %+v", log)
+	}
+}

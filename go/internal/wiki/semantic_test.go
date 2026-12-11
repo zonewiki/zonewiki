@@ -8,10 +8,11 @@ import (
 
 // A question's docs that the fusion scores the same go by meaning: ranks
 // swapped between the two rankings, and the best by words alone against the
-// best by meaning alone. A doc high in both still comes first.
+// best by meaning alone. A doc high in both still comes first. The fusion
+// reads nothing of a wiki's content: a Search of none does.
 func TestAQuestionsTiesGoByMeaning(t *testing.T) {
 	t.Parallel()
-	wk := NewWiki()
+	sr := &Search{}
 	a, b, c, d := &SearchDoc{Slug: "a"}, &SearchDoc{Slug: "b"}, &SearchDoc{Slug: "c"}, &SearchDoc{Slug: "d"}
 	slugs := func(docs []*SearchDoc) string {
 		var out []string
@@ -34,7 +35,7 @@ func TestAQuestionsTiesGoByMeaning(t *testing.T) {
 		for i, d := range c.meaning {
 			hits = append(hits, docScore{d, 0.9 - float64(i)/10})
 		}
-		if got := slugs(wk.Hybrid(c.ranked, hits, q, nil)); got != c.want {
+		if got := slugs(sr.Hybrid(c.ranked, hits, q, nil)); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}

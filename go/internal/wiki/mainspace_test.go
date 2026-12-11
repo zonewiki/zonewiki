@@ -50,8 +50,8 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 	var c IndexCache
 	placeOf := func() Place {
 		c.View(wk.Search, docs, func(DocPlace) bool { return true })
-		for p, l := range c.Places {
-			for _, d := range l.docs {
+		for p := range c.Places {
+			for _, d := range c.View(wk.Search, docs, func(at DocPlace) bool { return at == p }).All() {
 				if d.Slug == "notes/x" {
 					return p.Place
 				}
