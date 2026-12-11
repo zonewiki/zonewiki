@@ -800,3 +800,16 @@ func TestAQueryIsAFewWords(t *testing.T) {
 		}
 	}
 }
+
+func TestFuse(t *testing.T) {
+	t.Parallel()
+	if got := Fuse([][]string{{"a", "b"}, {"c", "b"}}); got[0] != "b" {
+		t.Errorf("in both lists wins: %q", got)
+	}
+	if got := Fuse([][]string{{"a"}, {"b"}}); !reflect.DeepEqual(got, []string{"a", "b"}) {
+		t.Errorf("ties keep the first list's order: %q", got)
+	}
+	if got := Fuse([][]string{{"a"}, {"a"}}); !reflect.DeepEqual(got, []string{"a"}) {
+		t.Errorf("no duplicates: %q", got)
+	}
+}

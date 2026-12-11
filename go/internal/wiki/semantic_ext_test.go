@@ -1,14 +1,8 @@
 package wiki_test
 
 import (
-	"os"
-	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
-	"zonewiki/internal/history"
-	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -57,37 +51,5 @@ func TestSemanticText(t *testing.T) {
 	title, body := wk.SemanticText("---\ntags: [cars, repair]\ntldr: Notes on the car\n---\n# Golf\n\nBody.\n", "golf")
 	if title != "Golf" || !strings.HasPrefix(body, "Notes on the car\ncars repair") || strings.Contains(body, "# Golf") || strings.Contains(body, "---") {
 		t.Errorf("frontmatter: %q %q", title, body)
-	}
-}
-
-func TestFuse(t *testing.T) {
-	t.Parallel()
-	if got := textsearch.Fuse([][]string{{"a", "b"}, {"c", "b"}}); got[0] != "b" {
-		t.Errorf("in both lists wins: %q", got)
-	}
-	if got := textsearch.Fuse([][]string{{"a"}, {"b"}}); !reflect.DeepEqual(got, []string{"a", "b"}) {
-		t.Errorf("ties keep the first list's order: %q", got)
-	}
-	if got := textsearch.Fuse([][]string{{"a"}, {"a"}}); !reflect.DeepEqual(got, []string{"a"}) {
-		t.Errorf("no duplicates: %q", got)
-	}
-}
-
-// .zone/ (the cache, the session key, the settings file) is in
-// .git/info/exclude, once.
-func TestExcludeFromGit(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	history.ExcludeState(dir)
-	if pagefiles.Exists(filepath.Join(dir, ".git")) {
-		t.Fatal("made a .git")
-	}
-	info := filepath.Join(dir, ".git", "info")
-	_ = os.MkdirAll(info, 0o777)
-	_ = os.WriteFile(filepath.Join(info, "exclude"), []byte("# *~"), 0o666)
-	history.ExcludeState(dir)
-	history.ExcludeState(dir)
-	if b, _ := os.ReadFile(filepath.Join(info, "exclude")); string(b) != "# *~\n/.zone/*\n.*.tmp-[0-9]*\n" {
-		t.Errorf("exclude %q", b)
 	}
 }

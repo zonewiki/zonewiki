@@ -159,3 +159,40 @@ func TestNameAndSpaceRunes(t *testing.T) {
 		t.Errorf("InlineCodeSpans %v", got)
 	}
 }
+
+// Math with a [[ in it is masked as code is, so no [[…]] in it is rewritten.
+func TestMathMasked(t *testing.T) {
+	masked, stash := MaskCode("see $[[e]]$, $$[[f]]$$ and [[g]], \\$[[h]] $ x\n$$\n[[i]]\n$$\n")
+	expectNot(t, masked, "[[e]]", "[[f]]", "[[i]]")
+	expectIn(t, masked, "[[g]]", "[[h]]")
+	if UnmaskCode(masked, stash) != "see $[[e]]$, $$[[f]]$$ and [[g]], \\$[[h]] $ x\n$$\n[[i]]\n$$\n" {
+		t.Error("unmask doesn't give the text back")
+	}
+	// Math without [[ needs no mask, and a link's own math stays in the link.
+	if masked, _ := MaskCode("$x$ and [[h#Area $x_1$]]"); masked != "$x$ and [[h#Area $x_1$]]" {
+		t.Errorf("masked %q", masked)
+	}
+	if got := InlineMathSpans("`$a$` $b$ \\$c$ $d$"); len(got) != 2 || got[0] != [3]int{6, 9, 1} {
+		t.Errorf("InlineMathSpans = %v", got)
+	}
+}
+
+// expectIn: each of want is in text.
+func expectIn(t *testing.T, text string, want ...string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(text, w) {
+			t.Errorf("missing %q in\n%s", w, text)
+		}
+	}
+}
+
+// expectNot: none of unwanted is in text.
+func expectNot(t *testing.T, text string, unwanted ...string) {
+	t.Helper()
+	for _, u := range unwanted {
+		if strings.Contains(text, u) {
+			t.Errorf("unexpected %q in\n%s", u, text)
+		}
+	}
+}

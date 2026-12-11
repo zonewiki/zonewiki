@@ -1,13 +1,20 @@
-package store
+package history
 
-import (
-	"testing"
-	"zonewiki/internal/history"
-)
+import "testing"
 
-// The subjects the wiki says and reads with the commit wordings
-// (go/internal/commitwords): how a page's history names them, what
-// Changes tells, a task's update in steps, a list come to a place.
+// TestMovedPagesAndFilesAreSaid: what a commit says of pages and files
+// moved where its reader sees, pages and files apart, as
+// commitwords.PagesMoved reads it back (TestMovedPagesAndFilesReadBack).
+func TestMovedPagesAndFilesAreSaid(t *testing.T) {
+	for _, c := range []struct {
+		pages, files int
+		said         string
+	}{{20, 12, "20 pages and 12 files"}, {20, 0, "20 pages"}, {0, 12, "12 files"}, {1, 1, "1 page and 1 file"}, {2, 1, "2 pages and 1 file"}} {
+		if got := MovedSaid(c.pages, c.files); got != c.said {
+			t.Errorf("movedSaid(%d, %d) = %q, want %q", c.pages, c.files, got, c.said)
+		}
+	}
+}
 
 // TestOldSubjectsReadAsBefore: subjects written by earlier versions of
 // Zonewiki (the Python one's "Initial import", the wordings unchanged
@@ -53,29 +60,8 @@ func TestOldSubjectsReadAsBefore(t *testing.T) {
 		"Add the example pages":                               "Add the example pages",
 		"Move 32 pages":                                       "Move 32 pages",
 	} {
-		if got := history.VersionLabel(GitEntry{Msg: subject, Path: "notes/b.md"}, entries); got != want {
+		if got := VersionLabel(GitEntry{Msg: subject, Path: "notes/b.md"}, entries); got != want {
 			t.Errorf("%q reads %q, want %q", subject, got, want)
 		}
 	}
-}
-
-// TestMovedPagesAndFilesAreSaid: what a commit says of pages and files
-// moved where its reader sees, pages and files apart, as
-// commitwords.PagesMoved reads it back (TestMovedPagesAndFilesReadBack).
-func TestMovedPagesAndFilesAreSaid(t *testing.T) {
-	for _, c := range []struct {
-		pages, files int
-		said         string
-	}{{20, 12, "20 pages and 12 files"}, {20, 0, "20 pages"}, {0, 12, "12 files"}, {1, 1, "1 page and 1 file"}, {2, 1, "2 pages and 1 file"}} {
-		if got := history.MovedSaid(c.pages, c.files); got != c.said {
-			t.Errorf("movedSaid(%d, %d) = %q, want %q", c.pages, c.files, got, c.said)
-		}
-	}
-}
-
-// hostileNames: names a writer may give a slot that look like the words
-// around it, a slot, a mark, a line break or a regular expression.
-var hostileNames = []string{
-	"recipes", "", "%s", "a%sb", "x to #y", "#", "##x", "x\ny", "café", "Update task",
-	`$1\`, " with the group dev", ": via the assistant (connection x)",
 }

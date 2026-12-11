@@ -2,6 +2,7 @@ package store
 
 import (
 	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 	"zonewiki/internal/pagefiles"
@@ -100,5 +101,12 @@ func TestLoadConfig(t *testing.T) {
 		if _, s, err := st.LoadConfig(env()); err != nil || s.Locale != tag {
 			t.Errorf("locale = %s: %v", tag, err)
 		}
+	}
+}
+
+func TestVersionIsSemver(t *testing.T) {
+	t.Parallel()
+	if !regexp.MustCompile(`^\d+\.\d+\.\d+(-dev)?$`).MatchString(Version) {
+		t.Errorf("version %q", Version)
 	}
 }

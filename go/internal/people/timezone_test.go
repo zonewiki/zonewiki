@@ -1,19 +1,18 @@
-package store
+package people
 
 import (
 	"strings"
 	"testing"
-	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 )
 
 func zoneSettings(t *testing.T, text string) (*Settings, error) {
 	t.Helper()
-	f, err := settingsfile.Parse("config", text, people.SettingsKeys)
+	f, err := settingsfile.Parse("config", text, SettingsKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return people.LoadSettings(f)
+	return LoadSettings(f)
 }
 
 // The setting timezone names a zone of the IANA database, which the binary

@@ -37,17 +37,6 @@ func TestRelativeTime(t *testing.T) {
 	}
 }
 
-func TestCommitMessage(t *testing.T) {
-	t.Parallel()
-	for path, want := range map[string]string{
-		"notes.md": "Save notes", "journal/day.md": "Save journal/day", "_assets/a.png": "Update _assets/a.png",
-	} {
-		if got := history.CommitMessage(path); got != want {
-			t.Errorf("CommitMessage(%q) = %q, want %q", path, got, want)
-		}
-	}
-}
-
 // Regression: git (2.47+) detached its auto-maintenance after each commit;
 // with Zonewiki as the container's PID 1 nobody reaped it, and zombies piled
 // up to the PID limit.
@@ -502,21 +491,6 @@ func benchPaths() (paths, files []string) {
 		}
 	}
 	return paths, files
-}
-
-// A commit starts only after a NUL: a \x1e in a subject (a tag's name in
-// its rename's message) doesn't start another, whose author and files a
-// writer would choose.
-func TestLogRecordsStartAfterANul(t *testing.T) {
-	t.Parallel()
-	out := "\x1eaaa\x1falice\x1fRename tag #x\x1ebbb\x1fdana\x1fy\x00\nM\x00notes/a.md\x00\x1eccc\x1fbob\x1fEmpty\x00"
-	want := []history.LogRecord{
-		{Head: "aaa\x1falice\x1fRename tag #x\x1ebbb\x1fdana\x1fy", Fields: []string{"M", "notes/a.md"}},
-		{Head: "ccc\x1fbob\x1fEmpty", Fields: nil},
-	}
-	if got := history.LogRecords(out); !reflect.DeepEqual(got, want) {
-		t.Errorf("%q", got)
-	}
 }
 
 // A wiki whose history has users' commits but no settings file lost its

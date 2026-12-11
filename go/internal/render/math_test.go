@@ -100,20 +100,3 @@ func TestMathBlockIsAFence(t *testing.T) {
 		t.Errorf("unclosed $$: %d sections, want %d", got, want)
 	}
 }
-
-// Math with a [[ in it is masked as code is, so no [[…]] in it is rewritten.
-func TestMathMasked(t *testing.T) {
-	masked, stash := mdtext.MaskCode("see $[[e]]$, $$[[f]]$$ and [[g]], \\$[[h]] $ x\n$$\n[[i]]\n$$\n")
-	expectNot(t, masked, "[[e]]", "[[f]]", "[[i]]")
-	expectIn(t, masked, "[[g]]", "[[h]]")
-	if mdtext.UnmaskCode(masked, stash) != "see $[[e]]$, $$[[f]]$$ and [[g]], \\$[[h]] $ x\n$$\n[[i]]\n$$\n" {
-		t.Error("unmask doesn't give the text back")
-	}
-	// Math without [[ needs no mask, and a link's own math stays in the link.
-	if masked, _ := mdtext.MaskCode("$x$ and [[h#Area $x_1$]]"); masked != "$x$ and [[h#Area $x_1$]]" {
-		t.Errorf("masked %q", masked)
-	}
-	if got := mdtext.InlineMathSpans("`$a$` $b$ \\$c$ $d$"); len(got) != 2 || got[0] != [3]int{6, 9, 1} {
-		t.Errorf("mdtext.InlineMathSpans = %v", got)
-	}
-}
