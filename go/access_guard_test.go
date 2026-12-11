@@ -620,17 +620,17 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 			"never a switch on its kind elsewhere. A place comes from PlaceOf, PlaceAt, OwnerPlace, PlaceOfTask or Everyone().")
 
 	whose := map[string]int{
-		"internal/content/merge.go CommitOthersDrafts":      1, // Author: whose a draft found uncommitted is, for its commit
-		"internal/content/pageopsedit.go LinkNewOp":         1, // NewFrom: the place a link's new page is offered from
-		"internal/web/render.go Server.wikilinker":          1, // NewFrom: the same, in the link to a page that isn't there
+		"internal/content/merge.go CommitOthersDrafts":        1, // Author: whose a draft found uncommitted is, for its commit
+		"internal/content/pageopsedit.go LinkNewOp":           1, // NewFrom: the place a link's new page is offered from
+		"internal/web/render.go Server.wikilinker":            1, // NewFrom: the same, in the link to a page that isn't there
 		"internal/search/retrieval.go AcceptsWhere":           1, // PlaceName: the place search's in: names
 		"internal/search/searchindex.go IndexCache.PlacePath": 1, // IndexName: where a group's index files are kept
-		"internal/web/pagemenuweb.go Server.apiPagesList":   1, // MarkedAs: the page list's marks
-		"internal/web/editweb.go Server.newPageOfferOf":     1, // NewFrom: is the offer the one the link made
-		"internal/web/routes.go Server.pageViewOf":          1, // MarkedAs: the page view's marks
-		"internal/web/views.go Server.pageMenu":             1, // MarkedAs: the page menu's group, for Discuss…
-		"internal/wiki/accessnames.go MarkedAs":             1, // the wiki's MarkedAs, package access's, for the web
-		"internal/wiki/accessnames.go NewFrom":              1, // the wiki's NewFrom, the same
+		"internal/web/pagemenuweb.go Server.apiPagesList":     1, // MarkedAs: the page list's marks
+		"internal/web/editweb.go Server.newPageOfferOf":       1, // NewFrom: is the offer the one the link made
+		"internal/web/routes.go Server.pageViewOf":            1, // MarkedAs: the page view's marks
+		"internal/web/views.go Server.pageMenu":               1, // MarkedAs: the page menu's group, for Discuss…
+		"internal/wiki/accessnames.go MarkedAs":               1, // the wiki's MarkedAs, package access's, for the web
+		"internal/wiki/accessnames.go NewFrom":                1, // the wiki's NewFrom, the same
 	}
 	found = s.outside(kindFiles, func(n ast.Node) bool {
 		return s.named(n, "MarkedAs", "PlaceName", "NewFrom") || s.of(n, "Place", "Author", "ListsOwner", "IndexName")
