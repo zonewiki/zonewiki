@@ -171,6 +171,31 @@ def test_make_task_refused_comes_back_and_still_writes_the_ref(page, wiki):
         f"# Notes\n\nAction items:\n- [[task:{t['id'][:8]}]]\nend")
 
 
+def test_make_task_made_but_unanswered_still_writes_the_ref_once(page, wiki):
+    """Make task's create made by the server but its answer lost: Save
+    again takes that task, and the line gets its reference; one task."""
+    _edit_with_cursor(page, wiki, "Action items:\n- [ ] Call Bob\nend", 20)
+    sent = []
+
+    def handle(route):
+        if route.request.method != "POST" or sent:
+            return route.fallback()
+        sent.append(1)
+        route.fetch()
+        route.abort()
+    page.route("**/api/tasks", handle)
+    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    modal = page.locator("#task-edit-modal")
+    expect(modal).to_be_visible()
+    _save_modal(page)
+    expect(page.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
+    _save_modal(page)
+    expect(modal).to_be_hidden()
+    [t] = _open_tasks(wiki)
+    expect(page.locator("#editor-textarea")).to_have_value(
+        f"# Notes\n\nAction items:\n- [[task:{t['id'][:8]}]]\nend")
+
+
 def test_make_tasks_from_selected_lines_shares_the_modal_fields(page, wiki):
     existing = _task(page, title="Already a task")
     text = (f"## Action items\n- [ ] First thing\n\n1. Second thing tomorrow #home\n"

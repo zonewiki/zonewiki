@@ -341,9 +341,13 @@ function setClosedYear(year) {
 // A write that got no answer (the network gone, the server down): said so,
 // and taken as refused. A new task's create may have been made all the
 // same: sent again, with the same id (withId in js/tasknotes.js), it is
-// refused as one there is already, which then says where to look.
+// refused as one there is already (any refusal of such an id: the server
+// says so in plain text). Then the task of that id is looked for, and
+// found it is taken as made, as an answer would have.
 const NO_ANSWER = 'Not saved: no answer from Zonewiki';
 const unanswered = new Set();
+const madeMeanwhile = id => fetch('/api/tasks').then(r => r.ok ? r.json() : [])
+  .then(ts => ts.find(t => t.id === id) || null).catch(() => null);
 // The session ended: the server sends a write to the sign-in page, which
 // the browser follows (a page, not the task): no save either.
 function signedOut(res) {
@@ -367,12 +371,13 @@ async function createTask(data) {
     return null;
   }
   if (signedOut(res)) return null;
-  if (res.status === 409 && unanswered.has(data.id)) {
-    showNotice(`“${data.title}” was made when Zonewiki didn’t answer: look for it in its list.`);
-    return null;
+  const made = !res.ok && unanswered.has(data.id) ? await madeMeanwhile(data.id) : null;
+  if (made) {
+    res.text().catch(() => {});
+    showNotice(`“${made.title}” was made when Zonewiki didn’t answer.`);
   }
-  if (res.ok) {
-    const task = await res.json();
+  if (made || res.ok) {
+    const task = made || await res.json();
     await renderTexts(textsOf([task]));
     const msg = leftViewMessage(null, task);
     if (app.inScope(task)) st.tasks.push(app.own(task));

@@ -768,3 +768,37 @@ def test_two_new_tasks_refused_after_another_dialog_opened_both_come_back(alice)
         expect(title).to_have_value(t)
         modal.get_by_role("button", name="Cancel").last.click()
         expect(modal).to_be_hidden()
+
+
+def made_but_unanswered(page):
+    """POST /api/tasks: the first reaches the server, which makes the task,
+    and its answer is lost; the rest go on as ever."""
+    sent = []
+
+    def handle(route):
+        if route.request.method != "POST" or sent:
+            return route.fallback()
+        sent.append(route.request.post_data_json)
+        route.fetch()
+        route.abort()
+    page.route("**/api/tasks", handle)
+    return sent
+
+
+def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice):
+    """A new task the server made but whose answer was lost: Save again
+    finds it, says so, shows it in the list, and makes no second one."""
+    alice.goto("/tasks?view=open&group=none")
+    sent = made_but_unanswered(alice)
+    modal = alice.locator("#task-edit-modal")
+    alice.locator("#task-add-btn").click()
+    modal.locator("#task-edit-title").fill("Paint the door")
+    save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
+    save.click()
+    expect(alice.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
+    expect(modal).to_be_visible()
+    save.click()
+    expect(alice.get_by_text("“Paint the door” was made when Zonewiki didn’t answer.")).to_be_visible()
+    expect(modal).to_be_hidden()
+    expect(card(alice, "Paint the door")).to_be_visible()
+    assert [t["id"] for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"] == [sent[0]["id"]]
