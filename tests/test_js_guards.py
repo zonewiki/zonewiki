@@ -123,14 +123,17 @@ def test_every_script_is_linted():
     assert found == set(SOURCES), sorted(str(p.relative_to(REPO)) for p in found ^ set(SOURCES))
 
 
-# HTML set from text: an assignment to innerHTML or outerHTML (= or +=),
-# insertAdjacentHTML, document.write and createContextualFragment. Not
+# HTML set from text: an assignment to innerHTML or outerHTML (= or +=,
+# also el['innerHTML']), insertAdjacentHTML, document.write,
+# createContextualFragment, setHTMLUnsafe, parseHTMLUnsafe and an iframe's
+# srcdoc (a document of the page's own origin). Not
 # counted: the empty text, which clears an element, and a constant in
 # capitals alone (an icon's markup, written out once); nor html.js's
 # putHtml, the one setter, which takes HTML that html`` escaped.
 HTML_FROM_TEXT = re.compile(
-    r"\.(?:innerHTML|outerHTML)\s*\+?=(?!=)(?=\s*(?P<value>[^\n]*))"
-    r"|\.insertAdjacentHTML\s*\(|\bdocument\.write(?:ln)?\s*\(|\.createContextualFragment\s*\(")
+    r"(?:\.(?:innerHTML|outerHTML)|\[\s*['\"`](?:innerHTML|outerHTML)['\"`]\s*\])\s*\+?=(?!=)(?=\s*(?P<value>[^\n]*))"
+    r"|\.insertAdjacentHTML\s*\(|\bdocument\.write(?:ln)?\s*\(|\.createContextualFragment\s*\("
+    r"|\b(?:setHTMLUnsafe|parseHTMLUnsafe)\s*\(|\.srcdoc\s*=(?!=)|['\"`]srcdoc['\"`]\s*,")
 FIXED = re.compile(r"(''|\"\"|``|[A-Z][A-Z0-9_]*)\s*;")
 SETTER = PUBLIC / "js" / "html.js"
 
@@ -215,6 +218,8 @@ def test_the_count_tells_fixed_markup_from_text():
     assert count("el.insertAdjacentHTML('beforeend', html);\nel.innerHTML =\n  rows.join('');\n") == 2
     assert count("el.innerHTML = ''; el.innerHTML = html;") == 1
     assert count("document.write(x);\ndocument.writeln(x);\nrange.createContextualFragment(x);\n") == 3
+    assert count("el['innerHTML'] = x;\nel[\"outerHTML\"] += x;\nel.setHTMLUnsafe(x);\nDocument.parseHTMLUnsafe(x);\n"
+                 "frame.srcdoc = x;\nframe.setAttribute('srcdoc', x);\n") == 6
     assert count("putHtml(el, html`<b>${name}</b>`);\nputHtml(el, trusted(text));\n") == 0
     trusted = _counted(TRUSTED)
     assert trusted("putHtml(el, trusted(text));\n// trusted(x)\nconst untrusted = 1;\n") == 1
