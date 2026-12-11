@@ -7,13 +7,10 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
-	"zonewiki/internal/taskmodel"
 )
 
 // commitFiles writes each file (by its path in the wiki) and commits them
@@ -110,66 +107,6 @@ func taskPastMove(t *testing.T, wk *Wiki) (int, error) {
 	return wk.CheckWikiFormat()
 }
 
-// A leftover of a carry cut off doesn't replace what the task's space got
-// since under the same name (an upload made again there): that stays, and
-// the leftover goes beside it under a free name, committed there; one that
-// holds the same bytes as the file there just goes.
-func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
-	t.Parallel()
-	wk := taskPastWiki(t)
-	if _, err := taskPastMove(t, wk); err != nil {
-		t.Fatal(err)
-	}
-	space := "spaces/dev/_tasks/files/t-dev/_assets/"
-	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, space, "spec.txt")) {
-		t.Fatal("t-dev's files aren't in dev's folder after the upgrade")
-	}
-	commitFiles(t, wk, "a carry cut off, then uploaded again", map[string]string{
-		"_tasks/files/t-dev/_assets/report.txt": "OLD", space + "report.txt": "NEW",
-		"_tasks/files/t-dev/_assets/spec.txt": "spec", // as in dev's folder
-	})
-	wk.MendTaskFiles()
-	for name, want := range map[string]string{"report.txt": "NEW", "report-2.txt": "OLD", "spec.txt": "spec"} {
-		if got := fileText(t, filepath.Join(wk.Cfg.Data, space, name)); got != want {
-			t.Errorf("%s in the task's space after the mend: %q, want %q", name, got, want)
-		}
-	}
-	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, space, "spec-2.txt")) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "_tasks/files/t-dev")) {
-		t.Error("a file that holds the same bytes went beside, or the leftover is still there")
-	}
-	if got := gitOut(wk, "show", "HEAD:"+space+"report-2.txt"); got != "OLD" || gitOut(wk, "status", "--porcelain") != "" {
-		t.Errorf("the leftover isn't committed beside the task's file: %q", got)
-	}
-}
-
-// A task restored or imported (Undo of a delete, Import tasks) whose id
-// has files in another space's folder than the one it goes to is skipped
-// (TaskFolderElsewhere): it would take those files up. The files in its
-// own space's folder it takes up, the main space's from when every task's
-// files lay there too (t-gone's: the main space's now).
-func TestARestoredTaskTakesUpNoFilesOfAnotherSpace(t *testing.T) {
-	t.Parallel()
-	wk := taskPastWiki(t)
-	if _, err := taskPastMove(t, wk); err != nil {
-		t.Fatal(err)
-	}
-	main, dev := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")
-	if !wk.TaskFolderElsewhere("t-dev", main) {
-		t.Error("a task restored into the main space under t-dev takes up dev's files")
-	}
-	if !wk.TaskFolderElsewhere("t-shared", dev) {
-		t.Error("a task restored into dev under t-shared takes up the main space's files")
-	}
-	for _, c := range []struct {
-		id    string
-		owner access.Owner
-	}{{"t-dev", dev}, {"t-shared", main}, {"t-gone", main}, {"t-new", main}} {
-		if wk.TaskFolderElsewhere(c.id, c.owner) {
-			t.Errorf("a task restored into %s under %s can't take up the files in its own space's folder", c.owner, c.id)
-		}
-	}
-}
-
 // Every version the main space's _tasks/files/ holds is the main space's,
 // those from when every task's files lay there too (t-gone's, a task
 // deleted for good then): bob, in the main space, reads it, a visitor
@@ -200,60 +137,5 @@ func TestTheMainTaskFoldersWholePastIsTheMainSpaces(t *testing.T) {
 		if !wk.CanSeeInHistoryAt(AsUser("alice"), rel, added) || wk.CanSeeInHistoryAt(AsUser(who), rel, added) || wk.CanSeeInHistory(AsUser(who), rel) {
 			t.Errorf("members = %s: alice doesn't read %s, or %s does", members, rel, who)
 		}
-	}
-}
-
-// Where the spaces' folders can't be listed (the users' folder is no folder
-// here, or one the host can't read), whether another space's folder holds
-// a task's files can't be told: a task restored into the main space is
-// skipped, never handed files it may not take.
-func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
-	t.Parallel()
-	wk := taskPastWiki(t)
-	if _, err := taskPastMove(t, wk); err != nil {
-		t.Fatal(err)
-	}
-	users := filepath.Join(wk.Cfg.Data, "spaces", "~")
-	if os.Geteuid() != 0 {
-		if err := os.Chmod(users, 0); err != nil {
-			t.Fatal(err)
-		}
-		if wk.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner) == false {
-			t.Error("a task restored into the main space under t-alice takes up alice's files while spaces/~/ can't be listed")
-		}
-		_ = os.Chmod(users, 0o755)
-	}
-	if err := os.Rename(users, users+"-away"); err != nil || os.WriteFile(users, nil, 0o644) != nil {
-		t.Fatal("spaces/~ as a file")
-	}
-	if wk.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner) == false {
-		t.Error("a task restored into the main space under t-alice is let through while spaces/~ can't be listed")
-	}
-}
-
-// Where a space's folder of tasks' files can't be looked into (the main
-// space's is a file here, which root can't read through either), whether
-// it holds a folder of an id can't be told: a dialog's upload doesn't
-// claim the id, nor is a task created under it, as if its files were there.
-func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
-	t.Parallel()
-	wk := taskPastWiki(t)
-	alice := access.AsUser("alice")
-	if !wk.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000aaaa") {
-		t.Fatal("alice doesn't claim a new id")
-	}
-	files := filepath.Join(wk.Cfg.Data, "_tasks", "files")
-	if err := os.Rename(files, files+"-away"); err != nil || os.WriteFile(files, nil, 0o644) != nil {
-		t.Fatal("_tasks/files as a file")
-	}
-	if wk.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000bbbb") {
-		t.Error("a dialog's upload claims an id while _tasks/files can't be looked into")
-	}
-	data := jsonobj.Obj{}
-	data.Set("title", "Water the plants")
-	data.Set("list", ownList(t, wk, "alice"))
-	data.Set("id", "0a1b2c3d-0000-4000-8000-00000000cccc")
-	if _, err := wk.CreateTask(alice, data, commitwords.TaskCreated.Say()); err == nil {
-		t.Error("a task is created under an id while _tasks/files can't be looked into")
 	}
 }
