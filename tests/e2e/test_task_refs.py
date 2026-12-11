@@ -6,6 +6,7 @@ import json
 import re
 from datetime import date, timedelta
 
+import pytest
 from playwright.sync_api import expect
 
 from conftest import make_list, pick_date
@@ -230,6 +231,38 @@ def test_the_lines_of_several_tasks_are_read_by_the_list_shown(page, wiki, monke
     expect(page.locator(".task-undo-toast")).to_contain_text("2 tasks created")
     made = {t["title"]: (t.get("assignee"), t.get("list")) for t in page.request.get("/api/tasks").json()}
     assert made["Paint the fence"] == ("bob", "team")
+
+
+def test_several_tasks_are_read_by_their_own_dialog_while_they_are_made(page, wiki, monkeypatch):
+    # The lines are made one after another, after the dialog closed: a
+    # line's @name is read by the List of the dialog Save was pressed in,
+    # not by one opened meanwhile.
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token"), "bob": ("pw", "t2")})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    make_list(page, "diary", private=True)
+    make_list(page, "team")
+    text = "One @bob\nTwo @bob\nThree"
+    _edit_with_cursor(page, wiki, text, 0, len("One @bob\nTwo @bob"))
+    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    modal, lists = page.locator("#task-edit-modal"), page.locator("#task-edit-list")
+    lists.select_option("team")
+    held = []
+    page.route("**/api/tasks", lambda r: held.append(r) if r.request.method == "POST" else r.fallback())
+    _save_modal(page)
+    wait_until(page, lambda: len(held) == 1, settled=False)
+    expect(modal).to_be_hidden()
+    off = len("# Notes\n\n") + len("One @bob\nTwo @bob\n")
+    page.locator("#editor-textarea").evaluate(f"ta => {{ ta.focus(); ta.setSelectionRange({off}, {off}); }}")
+    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    expect(page.locator("#task-edit-title")).to_have_value("Three")
+    lists.select_option(lists.locator("option", has_text="diary").get_attribute("value"))
+    held[0].continue_()
+    wait_until(page, lambda: len(held) == 2, settled=False)
+    held[1].continue_()
+    page.unroute("**/api/tasks")
+    wait_until(page, lambda: len(page.request.get("/api/tasks").json()) == 2)
+    made = {(t["title"], t.get("assignee"), t.get("list")) for t in page.request.get("/api/tasks").json()}
+    assert made == {("One", "bob", "team"), ("Two", "bob", "team")}
 
 
 def test_a_line_that_cant_be_made_a_task_stops_the_rest(page, wiki):

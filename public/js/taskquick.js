@@ -177,11 +177,14 @@ function startTitle(titles) {
 const batch = () => batchTitles;
 
 // One task per title, each with the dialog's data and what its line says:
-// the tasks made (a null where that failed, then it stops).
+// the tasks made (a null where that failed, then it stops). Whom a line's
+// @name may name is read once, here, before the first wait: the dialog is
+// closed but still the batch's then; another opened meanwhile (the next
+// Make task) has its own List.
 async function saveBatch(titles, data) {
-  const today = todayStr(), made = [];
+  const today = todayStr(), made = [], who = quickPeople();
   for (const title of titles) {
-    const q = parseQuickAdd(title, today, quickPeople());
+    const q = parseQuickAdd(title, today, who);
     const task = await app.createTask({
       ...data, title: q.title,
       start_date: q.start_date || data.start_date, due_date: q.due_date || data.due_date,
