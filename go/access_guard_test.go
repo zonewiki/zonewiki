@@ -1489,6 +1489,11 @@ func readSource(t *testing.T) *source {
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
+	for _, typ := range functionTypes {
+		if _, ok := s.lookup(typ).(*types.TypeName); !ok {
+			t.Fatalf("functionTypes names %s, which isn't a type of the packages held: the guards would find none of its methods. Name what it is now.", typ)
+		}
+	}
 	if onDisk := placePackageFiles(); !slices.Equal(onDisk, placePackage) {
 		t.Fatalf("package place's files are %q, and placePackage lists %q: list a new file there only if the guards may leave it out as they leave place.go", onDisk, placePackage)
 	}
@@ -1558,13 +1563,19 @@ func (s *source) function(name string) types.Object {
 	if obj, ok := s.lookup(name).(*types.Func); ok {
 		return obj
 	}
-	for _, typ := range []string{"Access", "Wiki", "Content", "Server", "Tools"} {
+	for _, typ := range functionTypes {
 		if obj, ok := s.member(typ, name).(*types.Func); ok {
 			return obj
 		}
 	}
 	return nil
 }
+
+// functionTypes: the types whose methods function finds by name. Each is
+// one of the packages' types, or readSource fails: a type gone (moved,
+// renamed) would leave its methods unfound, and a guard naming one of them
+// would find nothing.
+var functionTypes = []string{"Access", "Wiki", "Content", "Server", "Tools"}
 
 // of: n is x.name, with name one of names and what it selects typ's own
 // field or method of that name. It is asked of what is selected, not of

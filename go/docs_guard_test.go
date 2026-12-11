@@ -32,9 +32,12 @@ import (
 // docFolders: the packages whose exported names are held to a comment, by
 // their folders from go/: the wiki and its store, the tools, the web, the
 // renderer, the semantic index, the task syntax and logic, markdown source
-// text, the pages' files, the tests' wiki and helpers, and the history.
+// text, the pages' files, the tests' wiki and helpers, the history, and
+// the leaves whose names all say what they are (asker, place, refusal …).
+// Every other folder of go/internal/ is in docFoldersNot, with why.
 var docFolders = []string{"internal/wiki", "internal/content", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/render", "internal/semantic", "internal/tasksyntax",
-	"internal/tasklogic", "internal/mdtext", "internal/pagefiles", "internal/wiki/wikitest", "internal/history"}
+	"internal/tasklogic", "internal/mdtext", "internal/pagefiles", "internal/wiki/wikitest", "internal/history",
+	"internal/asker", "internal/atomicfile", "internal/commitwords", "internal/gitrepo", "internal/mdimport", "internal/oplog", "internal/place", "internal/refusal", "internal/said", "internal/settingsfile"}
 
 // TestExportedNamesSayWhatTheyAre: every exported function, method, type,
 // constant and variable of docFolders' packages (their tests aside) has a

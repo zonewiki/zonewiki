@@ -22,6 +22,11 @@ func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 	// name the shared place; semantic.go is what the wiki hands it.
 	searchFiles := []string{"internal/wiki/retrieval.go", "internal/web/retrievalweb.go", "internal/wiki/searchdocs.go", "internal/wiki/searchindex.go", "internal/wiki/searchrank.go", "internal/wiki/semantic.go"}
 	s := readSource(t)
+	for _, f := range searchFiles {
+		if s.files[f] == nil {
+			t.Fatalf("%s isn't read: the test would keep only what the files read say, and pass whatever search's code names", f)
+		}
+	}
 	found := s.outside(nil, func(n ast.Node) bool {
 		return s.named(n, "Everyone") || s.of(n, "Place", "Shared")
 	})

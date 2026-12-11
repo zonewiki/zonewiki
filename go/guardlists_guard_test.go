@@ -1,0 +1,146 @@
+package main
+
+import (
+	"maps"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The guards read the folders their lists name: heldFolders (the code the
+// access guards hold), the packages held() names among them (whose names
+// the guards ask for), docFolders (exported names held to a comment) and
+// catalogFiles (the catalog's texts). A folder of go/internal/ on none of
+// them would pass every one of those guards unread: a package moved out of
+// the wiki (search) would take its checks out of the guards' sight. So
+// each list names every folder of go/internal/, or says in its Not list
+// why it leaves one out, and a new folder fails until one of the two does.
+
+// heldFoldersNot: the folders of go/internal/ the access guards don't read
+// (not in heldFolders), each with why: none decides who sees or changes
+// what, or holds what is told to whom.
+var heldFoldersNot = map[string]string{
+	"internal/asker":         "who asks, as a value the layers above hand down; what an Asker may see is access's to say",
+	"internal/atomicfile":    "writes a file whole; knows no reader",
+	"internal/commitwords":   "the words of the commit subjects; who is told of a commit is history's and the wiki's",
+	"internal/encoder":       "the embedding model's arithmetic",
+	"internal/gitrepo":       "runs git; what is made of its answers is the store's and history's",
+	"internal/jsonobj":       "reads JSON a member at a time",
+	"internal/mdimport":      "turns a folder of notes into pages; knows no users",
+	"internal/mdtext":        "markdown source text, pure functions on strings",
+	"internal/oplog":         "the log on stderr, for whoever runs Zonewiki",
+	"internal/refusal":       "the refusal's type; its texts are held by catalogFiles",
+	"internal/render":        "a page's text as HTML; what it may show comes in Env from the web",
+	"internal/said":          "the catalog's types",
+	"internal/semantic":      "indexes everything, knowing no wiki and no asker; the wiki's search cuts each answer to the asker's set",
+	"internal/settingsfile":  "the settings file's format; who is who is people's",
+	"internal/taskfiles":     "the task files and their lock; which task a reader gets is the wiki's and tasklogic's",
+	"internal/taskmodel":     "a task's fields and file format; knows no users",
+	"internal/textsearch":    "BM25 over the docs it is handed; which index an asker reads is the wiki's search",
+	"internal/tokenizer":     "the model's tokenizer",
+	"internal/wiki/wikitest": "the tests' wiki and helpers, not the server's code",
+	"internal/wikiarchive":   "the file a whole wiki moves in, read and written whole by the commands",
+}
+
+// heldUnnamed: the folders of heldFolders whose package held() leaves out,
+// each with why: the guards read their files, but a name of theirs isn't
+// asked for as the packages' own (lookup, function).
+var heldUnnamed = map[string]string{
+	".":                   "package main: s.pkg, not one of held()'s",
+	"internal/tasksyntax": "its files are read (packageFiles); no guard asks for a name of its as the packages' own",
+	"internal/tasklogic":  "its files are read (packageFiles); no guard asks for a name of its as the packages' own",
+	"internal/history":    "its files are read (packageFiles); no guard asks for a name of its as the packages' own",
+	"internal/pagefiles":  "its files are read (packageFiles); s.pagefiles holds it for pagefilesWikiOnly alone",
+}
+
+// docFoldersNot: the folders of go/internal/ whose exported names aren't
+// held to a comment (not in docFolders), each with why. One whose names
+// all get a comment moves to docFolders.
+var docFoldersNot = map[string]string{
+	"internal/encoder":     "Model.Dim has no comment (2026-12-11)",
+	"internal/jsonobj":     "Obj.Has and IsNull have none",
+	"internal/people":      "SettingsKeys has none",
+	"internal/taskfiles":   "Task, Store.ArchivePath, PathIn and EveryLocked have none",
+	"internal/taskmodel":   "Task has none",
+	"internal/textsearch":  "RuneLen, Query.HasFilters, NewIndex and Hit have none",
+	"internal/tokenizer":   "Load has none",
+	"internal/wikiarchive": "File, UserFileMax and the sources' Next have none",
+}
+
+// TestTheGuardsListsNameEveryFolder: every folder of go/internal/ is in
+// heldFolders or heldFoldersNot and in docFolders or docFoldersNot, never
+// in both; every folder of heldFolders is a package of held() or in
+// heldUnnamed; every messages*.go of go/internal/ is one of catalogFiles';
+// and every entry of the Not lists is a folder that is there.
+func TestTheGuardsListsNameEveryFolder(t *testing.T) {
+	var dirs []string
+	for _, dir := range goFolders(t) {
+		if strings.HasPrefix(dir, "internal/") {
+			dirs = append(dirs, dir)
+		}
+	}
+	if len(dirs) < 30 {
+		t.Fatalf("only %d folders of go/internal/ found: the guard would pass whatever the lists leave out", len(dirs))
+	}
+	for _, l := range []struct {
+		name string
+		read []string
+		not  map[string]string
+	}{{"heldFolders", heldFolders, heldFoldersNot}, {"docFolders", docFolders, docFoldersNot}} {
+		for _, dir := range dirs {
+			_, out := l.not[dir]
+			switch in := slices.Contains(l.read, dir); {
+			case !in && !out:
+				t.Errorf("%s is neither in %s nor in %sNot: the guards that read %s would pass its code unread. Add it to %s, or say in %sNot why they needn't read it.",
+					dir, l.name, l.name, l.name, l.name, l.name)
+			case in && out:
+				t.Errorf("%s is in both %s and %sNot: take it out of %sNot.", dir, l.name, l.name, l.name)
+			}
+		}
+		for _, dir := range slices.Sorted(maps.Keys(l.not)) {
+			if !slices.Contains(dirs, dir) {
+				t.Errorf("%sNot names %s, which isn't a folder of go/internal/ with Go files: take it out.", l.name, dir)
+			}
+		}
+	}
+
+	s, _ := readTypedSource(t)
+	named := map[string]bool{}
+	for _, p := range s.held() {
+		if p == nil {
+			t.Fatal("a package of held() wasn't read: the guards would find none of its names")
+		}
+		named[strings.TrimPrefix(p.Path(), "zonewiki/")] = true
+	}
+	for _, dir := range heldFolders {
+		if _, out := heldUnnamed[dir]; named[dir] == out {
+			t.Errorf("%s: in heldFolders, and held() names its package: %v, heldUnnamed lists it: %v. A folder held is one of the two: "+
+				"add its package to the source's fields and held(), or say in heldUnnamed why its names aren't asked for.", dir, named[dir], out)
+		}
+	}
+	for _, dir := range slices.Sorted(maps.Keys(heldUnnamed)) {
+		if !slices.Contains(heldFolders, dir) {
+			t.Errorf("heldUnnamed names %s, which isn't in heldFolders: take it out.", dir)
+		}
+	}
+
+	catalogs := 0
+	for _, dir := range dirs {
+		names, _ := filepath.Glob(filepath.Join(dir, "messages*.go"))
+		for _, name := range names {
+			name = filepath.ToSlash(name)
+			if strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			catalogs++
+			if !slices.ContainsFunc(catalogFiles, func(pattern string) bool { ok, _ := path.Match(pattern, name); return ok }) {
+				t.Errorf("%s isn't one of catalogFiles': the texts said there would pass the catalog's guard unheld. Add it to catalogFiles.", name)
+			}
+		}
+	}
+	if catalogs < len(catalogFiles) {
+		t.Fatalf("only %d catalog files found: the guard would pass whatever the others say", catalogs)
+	}
+}

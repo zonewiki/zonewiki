@@ -1141,9 +1141,9 @@ func TestMainImportsOnlyThoseBelow(t *testing.T) {
 	}
 }
 
-// TestTheWikisForwardedNamesAreUsedAbove: each name
-// go/internal/wiki/storenames.go, accessnames.go or contentnames.go
-// declares (the store's, the access layer's and content's names the web,
+// TestTheWikisForwardedNamesAreUsedAbove: each name a file
+// go/internal/wiki/*names.go (storenames.go, accessnames.go,
+// contentnames.go, and every one added) declares (the store's, the access layer's and content's names the web,
 // the tools and main read through the wiki, since web and mcp import none
 // of them but content, for PublicDir and DocsDir) is named wiki.X by a
 // file of the web, the tools or main, their tests too. One no longer used
@@ -1151,7 +1151,12 @@ func TestMainImportsOnlyThoseBelow(t *testing.T) {
 // content, so the lists hold only what the layers above need.
 func TestTheWikisForwardedNamesAreUsedAbove(t *testing.T) {
 	used := namedWikiXAbove(t)
-	for _, file := range []string{"storenames.go", "accessnames.go", "contentnames.go"} {
+	files, _ := filepath.Glob("internal/wiki/*names.go")
+	if len(files) < 3 {
+		t.Fatalf("only %d files of forwards (internal/wiki/*names.go): the guard would pass whatever the others declare", len(files))
+	}
+	for _, file := range files {
+		file = filepath.Base(file)
 		f, err := parser.ParseFile(token.NewFileSet(), "internal/wiki/"+file, nil, 0)
 		if err != nil {
 			t.Fatal(err)
