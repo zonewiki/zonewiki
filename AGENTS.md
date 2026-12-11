@@ -136,16 +136,16 @@ Before changing the look, read Styling guidelines in `docs/spec/rendering.md` (f
 
 **A change to search (chunking, tokens, ranking, the model) is held to the retrieval floor** (`tests/retrieval/`, its `README.md`): `./run.sh test` fails when the keyword ranking finds less, or more, than `floors.json` says, `./run.sh retrieval` measures the hybrid ranking too. Raise the floor with a gain, in the same commit; never tune the sample wiki to a question.
 
-**Always add tests as part of the same change** — whenever a new feature is implemented or a bug is fixed, add tests covering the new behavior (and, for bugs, a regression test that fails without the fix).
-A feature or fix is not complete until it has test coverage.
+**Always add tests as part of the same change**: a feature or a fix is complete only with tests of what it does (a fix's fails without it).
 
 **Do not accept flaky tests** — a test that fails once and passes when run again has failed: the suite is not green because a second run was.
 Don't merge, publish or deploy on it, whatever code the test is about and whether or not the change touches it.
 Find why it fails now and then (`./run.sh flaky [N] -k <test>` runs it N times on a busy machine) and fix the test or the code first, or stop and say so.
 
 Two kinds of tests: **Go tests** (`go/*_test.go`, `go/internal/*/`) for what is inside the server; **pytest** (`tests/`) for what a user or client reaches over HTTP, against the real server, a temp wiki and server per test; prefer an HTTP test when the behaviour shows through a route.
+A Go test lives in the lowest package whose code it reaches: a test that reaches nothing of its package but a lower one's goes there (`TestTestsLiveInTheLowestPackage` says which).
 Settings a test changes go in `tests/settings.py` (monkeypatch.setattr; admin `TEST_USER` signed in); helpers and fixtures are in `tests/conftest.py`; pytest runs in parallel (`-n 0` for one process), so tests share nothing outside `tmp_path`.
-Before writing a test, read Harness, Where tests live and Suites and runs in `docs/spec/testing.md` (fixtures, the browser tests' gotchas, the parallel runs); browser tests skip without Playwright, Node tests without Node; keep the `playwright==` pin in `tests/requirements.txt` equal to `Containerfile.tools`' image tag.
+Before writing a test, read Harness, Where tests live and Suites and runs in `docs/spec/testing.md`; browser tests skip without Playwright, Node tests without Node; keep the `playwright==` pin in `tests/requirements.txt` equal to `Containerfile.tools`' image tag.
 CI runs the same `run.sh` commands in the image `Containerfile.tools` builds, so a dependency or a test command changes in one place.
 
 **Secrets never go into the repo.** Turn on the pre-commit hook once per clone (`git config core.hooksPath .githooks`): it refuses a commit whose staged changes contain a secret (gitleaks); CI scans the whole history (`./run.sh leaks`; Secret scanning in `docs/spec/testing.md`).
