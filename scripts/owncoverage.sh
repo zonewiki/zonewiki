@@ -142,6 +142,12 @@ printf '%s\n' "$compared" | while read -r p wcov wtot ncov ntot v; do
     gone) echo "Own coverage: $p is gone (./run.sh owncoverage takes it out)." >&2 ;;
   esac
 done
+# A profile sharing no package with the baseline (another module name, a
+# run of other packages) compared nothing: not a pass.
+if ! printf '%s\n' "$compared" | awk '$6 != "new" && $6 != "gone" { found = 1 } END { exit !found }'; then
+  echo "Own coverage: the profile $profile has none of the baseline's packages: nothing was compared." >&2
+  exit 1
+fi
 drops=$(printf '%s\n' "$compared" | awk '$6 == "drop"')
 [ -z "$drops" ] && exit 0
 

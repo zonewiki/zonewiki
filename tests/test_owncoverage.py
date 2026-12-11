@@ -59,6 +59,14 @@ def test_a_new_package_is_reported_not_failed(tmp_path):
     assert "internal/fresh is new, at 0/10 0.0%" in result.stderr
 
 
+def test_a_profile_with_none_of_the_baselines_packages_fails(tmp_path):
+    # Another module name, or a run of other packages: nothing compared isn't a pass.
+    blocks = [("other/pkg/a.go", 10, 1)]
+    result, _ = owncoverage_run(tmp_path, owncoverage_profile(tmp_path / "c.out", blocks), BASELINE)
+    assert result.returncode == 1
+    assert "none of the baseline's packages" in result.stderr
+
+
 def test_a_missing_empty_or_unreadable_profile_fails(tmp_path):
     for name, text in [("missing.out", None), ("empty.out", ""), ("modeonly.out", "mode: atomic\n"),
                        ("garbage.out", "mode: atomic\nnot a block\n"), ("nomode.out", "hello\n")]:
