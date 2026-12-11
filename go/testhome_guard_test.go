@@ -92,7 +92,7 @@ var testHomeFixtures = map[string]bool{
 // moved, or what of its package it reaches that the guard can't see (a
 // hook). A list that only gets shorter.
 var testHomeToday = map[string]string{
-	"internal/content TestAContentsTaskStoreHooksAreItsOwn":                 "moves to internal/place",
+	"internal/content TestAContentsTaskStoreHooksAreItsOwn":                 "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
 	"internal/content TestAGroupsSpaceLeavesOutAnOwnerOfAKeptName":          "moves to internal/access",
 	"internal/content TestASpaceWhereNoOneWritesIsSaidWithNoNames":          "moves to internal/access",
 	"internal/content TestSaysListCameToReadsTheSubjectsAsBefore":           "moves to internal/access",
@@ -440,7 +440,11 @@ func (g *testHomeGraph) reach(n ast.Node, named map[string]bool, seen map[ast.No
 			return true
 		}
 		if strings.HasSuffix(file, "_test.go") || dir == "internal/wiki/wikitest" {
-			g.reach(g.decls[obj.Pos()], named, seen) // a helper or a test's table: what it reaches counts
+			d := g.decls[obj.Pos()]
+			if d == nil && obj.Parent() == obj.Pkg().Scope() {
+				g.t.Fatalf("%s %s: no declaration recorded, so the guard can't tell what it reaches", dir, obj.Name())
+			}
+			g.reach(d, named, seen) // a helper or a test's table: what it reaches counts
 			return true
 		}
 		if obj.Parent() != nil && obj.Parent() != obj.Pkg().Scope() {
