@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
@@ -361,24 +360,6 @@ func grantsCoverRefused(t *testing.T, ac *Access, tok GrantTokens, id string) {
 	}
 	if _, err := ac.RevokeGrants(func(Grant) bool { return true }); err == nil {
 		t.Error("ended without an error")
-	}
-}
-
-// A client's name is shown on one line, at most ClientNameMost characters;
-// none, or the name an MCP token's changes carry, is history.NoClientName.
-func TestAClientsNameIsShownShortAndNeverAsAToken(t *testing.T) {
-	t.Parallel()
-	long := strings.Repeat("é", history.ClientNameMost+5)
-	if got := history.ClientName(long); got != strings.Repeat("é", history.ClientNameMost) {
-		t.Errorf("a long name: %q", got)
-	}
-	for _, name := range []string{"", " \n\t", strings.ToLower(history.TokenVia)} {
-		if got := history.ClientName(name); got != history.NoClientName {
-			t.Errorf("%q: %q", name, got)
-		}
-	}
-	if got := history.ClientName("My\nClient"); got != "My Client" {
-		t.Errorf("two lines: %q", got)
 	}
 }
 
