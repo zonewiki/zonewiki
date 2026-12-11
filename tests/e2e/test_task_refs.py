@@ -147,6 +147,30 @@ def test_make_task_from_the_current_line_opens_the_tasks_modal(page, wiki):
         f"# Notes\n\nAction items:\n- [[task:{t['id'][:8]}]]\nend")
 
 
+def test_make_task_refused_comes_back_and_still_writes_the_ref(page, wiki):
+    """The editor's Make task refused: the dialog comes back with the title,
+    and its next Save makes the task and puts its reference in the line."""
+    _edit_with_cursor(page, wiki, "Action items:\n- [ ] Call Bob\nend", 20)
+    page.route("**/api/tasks", lambda route: route.fulfill(status=400, json={"error": "No room left"})
+               if route.request.method == "POST" else route.fallback())
+    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    modal = page.locator("#task-edit-modal")
+    expect(modal).to_be_visible()
+    page.locator("#task-edit-title").fill("Call Bob back")
+    _save_modal(page)
+    expect(page.get_by_text("No room left")).to_be_visible()
+    expect(modal).to_be_visible()
+    expect(page.locator("#task-edit-title")).to_have_value("Call Bob back")
+    page.unroute("**/api/tasks")
+    _save_modal(page)
+    expect(modal).to_be_hidden()
+    wait_until(page, lambda: len(_open_tasks(wiki)) == 1)
+    [t] = _open_tasks(wiki)
+    assert t["title"] == "Call Bob back"
+    expect(page.locator("#editor-textarea")).to_have_value(
+        f"# Notes\n\nAction items:\n- [[task:{t['id'][:8]}]]\nend")
+
+
 def test_make_tasks_from_selected_lines_shares_the_modal_fields(page, wiki):
     existing = _task(page, title="Already a task")
     text = (f"## Action items\n- [ ] First thing\n\n1. Second thing tomorrow #home\n"

@@ -665,3 +665,49 @@ def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, 
     expect(modal).to_be_hidden()
     wait_for(alice, "First", description="Typed in First")
     assert task(alice, "Second")["description"] == "As it was"
+
+
+@pytest.mark.parametrize("then", [None, "Second"])
+@pytest.mark.parametrize("answer", ["refused", "no answer"])
+def test_a_new_tasks_refused_create_brings_back_what_was_typed(alice, answer, then):
+    """A new task's create refused or unanswered: its dialog comes back with
+    what was typed, or, once another dialog opened, the next Add task
+    brings it back; its Save makes the task once, with the id it was sent
+    with."""
+    new(alice, "Second", description="As it was")
+    alice.goto("/tasks?view=open&group=none")
+    held = held_writes(alice, "**/api/tasks", "POST")
+    modal = alice.locator("#task-edit-modal")
+    title, notes = modal.locator("#task-edit-title"), modal.locator("#task-edit-desc")
+    save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
+    alice.locator("#task-add-btn").click()
+    title.fill("Paint the door #home")
+    notes.fill("Blue")
+    save.click()
+    wait_until(alice, lambda: held, settled=False)
+    expect(modal).to_be_hidden()
+    sent_id = held[0].request.post_data_json["id"]
+    if then:
+        open_edit(alice, then)
+    if answer == "refused":
+        held[0].fulfill(status=400, json={"error": "No room left"})
+        expect(alice.get_by_text("No room left")).to_be_visible()
+    else:
+        held[0].abort()
+        expect(alice.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
+    alice.unroute("**/api/tasks")
+    if then:
+        expect(alice.get_by_text("“Paint the door #home” wasn’t saved: what you typed comes back when you open it again.")).to_be_visible()
+        expect(title).to_have_value(then)
+        expect(notes).to_have_value("As it was")
+        modal.get_by_role("button", name="Cancel").last.click()
+        alice.locator("#task-add-btn").click()
+    expect(modal).to_be_visible()
+    expect(title).to_have_value("Paint the door #home")
+    expect(notes).to_have_value("Blue")
+    save.click()
+    expect(modal).to_be_hidden()
+    wait_for(alice, "Paint the door", description="Blue")
+    made = [t for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"]
+    assert [(t["id"], t["tags"]) for t in made] == [(sent_id, ["home"])]
+    assert task(alice, "Second")["description"] == "As it was"

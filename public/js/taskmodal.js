@@ -551,7 +551,12 @@ function openEditModal(taskId, opts) {
   app.wontDoBtn.style.display = task && !task.closed_at ? '' : 'none';
   app.syncDates('open');
   if (!task) app.titleChanged();   // a title the dialog opens with (the editor's Make task)
-  const key = task ? task.id : '', draft = drafts.get(key);
+  // A new task's draft comes back where it was typed: a plain Add task's in
+  // the next one, the editor's Make task's on the same line, Discuss…'s for
+  // the same page (never several titles').
+  const key = task ? task.id : opts?.titles ? null
+    : 'new ' + JSON.stringify([opts?.about || null, opts?.title || '', opts?.description || '']);
+  const draft = drafts.get(key);
   if (draft) fillForm(task, draft);
   setReads(task);
   opened = { key, data: draft ? draft.base : task ? formData(assigning() ? editAssignee() : null) : null };
@@ -624,13 +629,15 @@ function formData(assignee) {
 }
 // What a refused save had typed when another dialog had opened before its
 // answer came (Save closes the dialog at once): kept in the page's memory,
-// one per task by its id, until the dialog opens again for it. That opening
+// one per task by its id (a new task's by where it was opened), until the
+// dialog opens again for it. That opening
 // shows it again, and sends what it changes against what the refused one
 // opened with (base), so the server's check that nobody changed the text
 // meanwhile still holds. A save of the task drops it.
 const drafts = new Map();
 function fillForm(task, draft) {
   drafts.delete(draft.key);
+  if (!task) app.forgetUploads(draft.newId);   // its files' links point to that id
   const typed = draft.typed, val = (id, v) => { document.getElementById(id + app.sfx).value = v; };
   val('task-edit-title', typed.title);
   val('task-edit-desc', typed.description);
@@ -741,7 +748,8 @@ app.form.addEventListener('submit', async e => {
   // is kept for the task's next opening (drafts), and a notice says so.
   const draft = { key: mine.key, typed: formData(assignee), base: mine.data, autoInbox, sharedByEdit };
   const refused = () => {
-    if (opened === mine) { app.modal.showModal(); return; }
+    if (opened === mine) { onCreated = created; app.modal.showModal(); return; }
+    if (mine.key === null) return;   // nowhere to bring it back (not reached: several titles are made apart)
     drafts.set(draft.key, draft);
     showNotice(`“${draft.typed.title}” wasn’t saved: what you typed comes back when you open it again.`);
   };
@@ -755,17 +763,20 @@ app.form.addEventListener('submit', async e => {
     else refused();
     return;
   }
+  // A new task: refused or unanswered, it comes back as an existing one's
+  // does, the editor's Make task still waiting for it (onCreated).
+  const sent = app.withId(data);
+  draft.newId = sent.id;
   onCreated = null;
   app.modal.close();
-  if (created) {
-    const task = await app.createTask(app.withId(data));
-    if (task) created(task);
-  } else {
+  const task = await app.createTask(sent);
+  if (!task) return refused();
+  if (created) created(task);
+  else {
     // Select the new task so it is easy to find wherever the view sorts it
     // (on Focus it lands at the end, possibly below the fold). A view that
     // doesn't show it (another list, a filter) leaves the selection alone.
-    const task = await app.createTask(app.withId(data));
-    if (task) app.unfoldFor(task.id);
+    app.unfoldFor(task.id);
     const el = task && app.listEl.querySelector(`.task-item[data-id="${CSS.escape(task.id)}"]`);
     if (el) {
       app.setSelected(task.id);

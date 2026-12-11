@@ -142,7 +142,7 @@ The dialog shows Title, Description, Tags, List, Due, Start and Importance.
 Rarer fields are offered in a line underneath: **+ Repeat**, **+ Days before due** (another way to set the start date) and **+ Keep after done**.
 The description has the editor's formatting bar and **Edit** | **Preview** (**F2**).
 **Save** (or **Ctrl+Enter**) saves; if two people edit the same task, only the fields you changed are saved.
-A save that is refused brings the dialog back with what you typed; if you opened another task meanwhile, what you typed comes back the next time you open the first one.
+A save that is refused, or gets no answer, brings the dialog back with what you typed; if you opened another task meanwhile, what you typed comes back the next time you open the first one (a new task's at the next **+ New**).
 
 ### Completing
 

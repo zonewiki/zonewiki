@@ -338,13 +338,30 @@ function setClosedYear(year) {
   app.render();
 }
 
+// A write that got no answer (the network gone, the server down): said so,
+// and taken as refused. A new task's create may have been made all the
+// same: sent again, with the same id (withId in js/tasknotes.js), it is
+// refused as one there is already, which then says where to look.
+const NO_ANSWER = 'Not saved: no answer from Zonewiki';
+const unanswered = new Set();
 /** @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
 async function createTask(data) {
-  const res = await fetch('/api/tasks', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
+  let res;
+  try {
+    res = await fetch('/api/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+  } catch (_) {
+    if (data.id) unanswered.add(data.id);
+    showNotice(NO_ANSWER);
+    return null;
+  }
+  if (res.status === 409 && unanswered.has(data.id)) {
+    showNotice(`“${data.title}” was made when Zonewiki didn’t answer: look for it in its list.`);
+    return null;
+  }
   if (res.ok) {
     const task = await res.json();
     await renderTexts(textsOf([task]));
@@ -408,11 +425,14 @@ async function setSeen(ids, on) {
 // (askedWrite). The task as it is now, or null (refused, or not said yes to).
 /** @param {string} id @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
 async function updateTask(id, data) {
-  const res = await askedWrite(yes => fetch(`/api/tasks/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(yes[''] ? { ...data, confirm: yes[''] } : data),
-  }), app.confirmMove);
+  let res;
+  try {
+    res = await askedWrite(yes => fetch(`/api/tasks/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(yes[''] ? { ...data, confirm: yes[''] } : data),
+    }), app.confirmMove);
+  } catch (_) { showNotice(NO_ANSWER); return null; }
   if (!res) return null;
   if (res.ok) {
     const updated = await res.json();

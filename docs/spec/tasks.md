@@ -890,11 +890,13 @@ Save closes the dialog before the answer comes; when another dialog has opened b
 what was typed is kept in the page's memory (`drafts` in `js/taskmodal.js`, one per task, lost on a reload), a notice says "“First” wasn’t saved: what you typed comes back when you open it again.",
 and the task's next opening shows it again ("What you typed in “First” is back: it wasn’t saved yet."), its List before its assignee, with what the refused dialog opened with as what it started from, so the server's check above still holds;
 a save of the task drops it.
+A new task's create comes back the same way when it is refused or gets no answer: the dialog with what was typed and the reason (the editor's Make task still waiting for the task, to write its reference); once another dialog opened, it is kept for the next opening of the same kind, a plain **+ New** or c t, Make task on the same line, Discuss… of the same page (never one for several titles), with the id it was sent with.
 `PUT /api/tasks/<id>` takes `was` from any client; without it a write is as it always was.
 
 ### Notices and undo
 
 Rejected writes show the server's error as a toast (`showNotice`).
+A task's write that gets no answer (the network gone, the server down) says "Not saved: no answer from Zonewiki" and counts as refused (`createTask`, `updateTask` in `js/taskdata.js`).
 A toast shown while a modal dialog is open goes into the dialog (`placeToast`), since in `<body>` it would sit under the dialog's top layer and its Undo couldn't be clicked; when the dialog closes the toast moves back to `<body>`.
 
 **One undo at a time** (`showUndo`): only the latest action's undo is live,
@@ -2148,6 +2150,7 @@ An undo of the move takes the files back with the task: the task's undo files it
 A file attached before task files were kept apart (in `_assets/`, as every file before a wiki's first user, or in `spaces/~/<you>/_assets/` for a private task) stays where it is.
 
 The dialog sends the task's id with an upload (`task`, `markdownEditor`'s `task` option); for a new task it makes one up (a version 4 UUID) and creates the task with it (`id` in `POST /api/tasks`: only an id of that form that no task has), so the files pasted before the first Save are the task's from the start.
+A new task is sent with such an id also without files (`withId` in `js/tasknotes.js`): a create that got no answer may have been made, and Save again is then refused as an id there is, and says "“Paint the door” was made when Zonewiki didn’t answer: look for it in its list." instead of making it twice.
 That id also says whether the dialog still shows the task the files were added to (`uploadFiles` in `js/mdedit.js`): opened on another one while they upload, it gets no link and none of the files still to come, and a notice names each file that wasn't attached.
 Until there is a task of that id (the dialog is open), its files wait in their uploader's own space (`spaces/~/<user>/_tasks/files/<id>/`, committed there as that space's past, never in the main space's folder; one without a space of their own attaches nothing before the first Save) and go to the task's space with the commit that makes it; until then they are who put the first one there's alone, as their private place is (`ClaimUnsaved`, `UnsavedBy`: a record in `.zone/unsaved-files.json`, out of git, forgotten after 30 days, as of a dialog closed without a Save): nobody else opens them, adds a file or replaces one, and the history names them to nobody else.
 Made, the task's readers see them; created with an id whose folder is another's, or a deleted task's in any space's folder, the task is refused ("There is a task with this id already").

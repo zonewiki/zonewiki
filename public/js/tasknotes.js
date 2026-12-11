@@ -83,9 +83,11 @@ notesBar?.querySelectorAll('button').forEach(b => { b.tabIndex = -1; });
 let newTaskId = '';
 const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c =>
   (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
-// A new task takes the id its files were uploaded for, when there are any.
-const withId = data => newTaskId ? { ...data, id: newTaskId } : data;
+// A new task takes the id its files were uploaded for, or one made up now:
+// always one, so a create sent again after it got no answer can't make the
+// task twice (the server refuses an id it has).
 const uploadTask = () => document.getElementById('task-edit-id' + app.sfx).value || (newTaskId ||= uuid4());
+const withId = data => ({ ...data, id: uploadTask() });
 if (app.descTextarea) {
   // page: what the link completion offers (a private task: private pages too).
   const privateDir = app.appEl?.dataset.privateFolder;
@@ -94,8 +96,9 @@ if (app.descTextarea) {
 }
 
 const toggleNotesPreview = () => setNotesPreview(!previewing());
-// The dialog opens on another task: the next new one gets an id of its own.
-const forgetUploads = () => { newTaskId = ''; };
+// The dialog opens on another task: the next new one gets an id of its own
+// (or the one a kept draft had, its files' links point to its folder).
+const forgetUploads = (id = '') => { newTaskId = id; };
 
 return { setNotesPreview, toggleNotesPreview, fitNotes, uploadTask, withId, forgetUploads };
 }
