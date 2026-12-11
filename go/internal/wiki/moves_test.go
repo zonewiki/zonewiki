@@ -16,7 +16,6 @@ import (
 	"zonewiki/internal/people"
 )
 
-
 // moveWiki: alice in dev and ops, carol in dev, bob in ops and far, erin
 // in none, dana an admin in none, vera a viewer in dev; the spaces dev
 // (@dev), ops (@ops: overlapping dev), far (@far: disjoint from dev),
