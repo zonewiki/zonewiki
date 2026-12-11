@@ -142,3 +142,15 @@ func TestFolderOwnerReadsAPrivateSpaceBack(t *testing.T) {
 		}
 	}
 }
+
+// The guide's history is the main space's; a space's is its own.
+func TestGuidePastIsMainSpace(t *testing.T) {
+	t.Parallel()
+	if got := (place.Place{Kind: place.OfGuide}).SpaceOfPast(); got != place.Everyone() {
+		t.Errorf("the guide's: %+v", got)
+	}
+	dev := place.Place{Kind: place.OfSpace, Name: "dev"}
+	if got := dev.SpaceOfPast(); got != dev {
+		t.Errorf("dev's: %+v", got)
+	}
+}
