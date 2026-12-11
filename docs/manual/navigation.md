@@ -144,6 +144,7 @@ Where it says `g` then `h`, press the two keys one after the other.
 | `]` / `[` | Next / previous section |
 | `z` | Fold or unfold all sections |
 | `p` | Present |
+| `Enter` | Enlarge the image or diagram reached with `Tab`; then `+` and `-` zoom, `0` fits it, the arrows move it, `Esc` closes it |
 | `Ctrl+Delete` | Delete the page |
 | `n` / `N` | Next / previous search match |
 | `Esc` | Clear the search matches |

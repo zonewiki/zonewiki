@@ -1,4 +1,4 @@
-import { openLightbox } from './page.js';
+import { openEnlarged } from './enlarge.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 
 // ── Presentation mode ─────────────────────────────────────────────────────────
@@ -60,9 +60,14 @@ import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
     const body = overlay.querySelector('.slide-body-wrap');
     body.innerHTML = '';
     body.appendChild(slides[n].cloneNode(true));
-    // Clones don't inherit event listeners - wire lightbox directly
+    // Clones don't inherit event listeners: an image opens enlarged by its
+    // own, and what the page's figures are marked with (js/enlarge.js) goes.
+    body.querySelectorAll('.enlargeable').forEach(el => {
+      el.classList.remove('enlargeable');
+      for (const a of ['tabindex', 'role', 'aria-label']) el.removeAttribute(a);
+    });
     body.querySelectorAll('img').forEach(img => {
-      img.addEventListener('click', () => openLightbox(img.src));
+      img.addEventListener('click', () => openEnlarged(img));
     });
     overlay.querySelector('.slide-counter').textContent = `${n + 1} / ${slides.length}`;
     overlay.querySelector('.slide-progress-fill').style.width =

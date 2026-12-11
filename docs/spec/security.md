@@ -752,6 +752,7 @@ A label `<form method='post' action='/delete/…'>` would post to Zonewiki with 
 
 So the labels are cleaned of form controls, `meta`, `base`, `link`, `script`, frames, `style`, ids and names (`dompurifyConfig` in `js/figures.js`, kept from a diagram's own settings by `secure`).
 What of these the drawn SVG has anyway is taken out before it goes into the page (`defuseDiagram`).
+A diagram enlarged is a copy of those cleaned nodes, never put together from text again (`js/enlarge.js`), in an element marked `data-rendered` (below).
 
 #### A click submits only a form Zonewiki put there
 

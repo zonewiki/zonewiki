@@ -256,6 +256,7 @@ flowchart LR
 ````
 
 Mermaid draws flowcharts, sequence diagrams, timelines and more.
+Click a diagram on a page to see it large and zoom in, as with [an image](pages.md#uploads-and-images).
 If a diagram has a mistake, Zonewiki shows its text with Mermaid's error under it.
 
 ### Sortable tables

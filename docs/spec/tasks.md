@@ -1195,7 +1195,7 @@ Not what only a page has: frontmatter, `[[tasks:]]` embeds, ✎ per section; hea
 In the card the description takes a card's scale (`.task-desc.page-content`: headings the size of the text, tighter spacing, wide tables and code scroll, bullets and checklist boxes in one column a box wide (`--mark`), both centred in it and on the lowercase letters of the first line;
 the bullets are drawn there (`li::before`), since a list marker's place depends on the font;
 text starts at the same place with a box or a bullet, and the first box at the description's edge);
-an image opens full size.
+an image or a diagram opens enlarged (Enlarging an image or a diagram in `docs/spec/rendering.md`).
 
 Comments render the same way, in the cards and the modal (`.task-comment-body`, at the description's scale),
 but keep their lines: a line's end is a line break (`Env.LineBreaks`), so a comment typed on three lines shows on three.

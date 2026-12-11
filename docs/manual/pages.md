@@ -252,7 +252,10 @@ an image as `![name](url)`, which shows the image, any other file as `[name](url
 - A pasted screenshot gets a unique name. A file whose name is taken asks whether to replace it, use another name, or cancel.
 - Your admin may set a size limit for uploads.
 
-Click an image on a page to see it full size.
+Click an image on a page to see it large, filling the window.
+There **+** and **−**, the mouse wheel or a pinch zoom, dragging moves it, and **Fit** shows all of it again.
+`Esc`, **×** or a click beside it closes it.
+An image that is a link stays a link.
 Set an image's width with `|` and a number of pixels in its description: `![Shed plan|300](…)`.
 
 An image from another website isn't loaded, so a page can't leak what you read to other sites.

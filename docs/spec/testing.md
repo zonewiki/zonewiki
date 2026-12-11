@@ -473,6 +473,7 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `test_watch.py` | navigation.md | Watch in the page menu, the dot and the count, a change marked new and read |
 | `test_discuss.py` | tasks.md | Discuss… from the page menu and a heading's bubble, the quote, the list asked for, the page's linked tasks without a reload and in their dialog |
 | `test_editor.py` | editor.md | Auto-save, Done, preview, list continuation, the Task list dialog, slow saves |
+| `test_enlarge.py` | rendering.md | An image or a diagram enlarged: zoomed, dragged, pinched, by the keyboard; what stays a link |
 | `test_figures.py` | rendering.md | Math and Mermaid from the vendored copies |
 | `test_fold.py` | rendering.md | Folding sections |
 | `test_import.py` | editor.md | Import pages from the search list: a zip uploaded, its report, Import, the folder's index, undone from Changes |

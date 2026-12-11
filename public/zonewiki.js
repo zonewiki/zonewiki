@@ -13,7 +13,7 @@ import './js/pagemenu.js';    // the page's ⋯ menu and its dialogs
 import './js/listsrow.js';    // the Tasks page's row of lists: More, its filter, dragging the pills
 import './js/shortcuts.js';   // keyboard shortcuts
 import './js/editor.js';      // the editor
-import './js/page.js';        // the page view: checkboxes, task chips, tables, lightbox
+import './js/page.js';        // the page view: checkboxes, task chips, tables
 import './js/discuss.js';     // Discuss…: a task about the page or a section; a page's linked tasks in their dialog
 import './js/fold.js';        // folding sections
 import './js/present.js';     // presentation mode

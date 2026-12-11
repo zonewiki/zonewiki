@@ -861,34 +861,43 @@ main {
 }
 
 /* Images never overflow, are always shrunk to fit */
-.page-content img { max-width: 100%; height: auto; cursor: zoom-in; }
+.page-content img { max-width: 100%; height: auto; }
+/* What a click enlarges (js/enlarge.js). */
+.enlargeable, .slide-body img { cursor: zoom-in; }
 
 /* clear float after article content */
 .page-content::after { content: ''; display: table; clear: both; }
 
-/* ── Image lightbox ────────────────────────────────────────────────────────── */
+/* ── An image or diagram enlarged (js/enlarge.js) ──────────────────────────── */
 
 #img-lightbox {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
+  width: 100vw; height: 100vh; height: 100dvh;
+  max-width: none; max-height: none;
+  border: none;
   background: rgba(0,0,0,.85);
-  align-items: center;
-  justify-content: center;
-  cursor: zoom-out;
+  color: var(--fg);
 }
-#img-lightbox.open { display: flex; }
-#img-lightbox img {
-  max-width: 95vw;
-  max-height: 95vh;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-  box-shadow: 0 4px 32px rgba(0,0,0,.6);
-  border-radius: 2px;
-  cursor: default;
+#img-lightbox::backdrop { background: none; }
+/* A diagram on the page's sheet, whose colours it is drawn for. */
+#img-lightbox.diagram { background: var(--surface); }
+.lightbox-stage {
+  position: absolute; inset: 0; overflow: hidden; outline: none;
+  touch-action: none; user-select: none; -webkit-user-select: none;
 }
+.lightbox-stage > * { position: absolute; top: 0; left: 0; max-width: none; cursor: grab; }
+.lightbox-stage:active > * { cursor: grabbing; }
+.lightbox-tools {
+  position: absolute; display: flex; gap: .35rem;
+  top: calc(.5rem + env(safe-area-inset-top)); right: calc(.75rem + env(safe-area-inset-right));
+}
+.lightbox-tools button {
+  min-width: 2.5rem; height: 2.5rem; padding: 0 .6rem;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--fg);
+  font-size: 1rem; line-height: 1; cursor: pointer;
+}
+.lightbox-tools button:hover { background: var(--btn-bg); }
+.lightbox-tools button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 
 /* ── Search results page ───────────────────────────────────────────────────── */
 
@@ -3070,7 +3079,7 @@ a.external-image::before { content: "🖼 "; }
   :root { --bg: #fff; --surface: #fff; }
   /* A hair of room at the sides: a border on the sheet's very edge is cut off. */
   main, main.wide { max-width: none; margin: 0; padding: 0 1px; }
-  .breadcrumb, .top-actions, .top-badges, .remote-badge, .action-buttons,
+  #img-lightbox, .breadcrumb, .top-actions, .top-badges, .remote-badge, .action-buttons,
   .rail, .page-foot, .page-header-actions, .page-menu, .page-menu-backdrop,
   .commit-file-form, .section-edit-btn, .section-tasks, .raw-toast,
   .paste-hint { display: none !important; }

@@ -16,7 +16,6 @@
 import TasksCore from './tasks-core.js';
 import { cleanList } from './js/mdtext.js';
 import { linkAutocomplete } from './js/completion.js';
-import { openLightbox } from './js/page.js';
 import { pasteUrlAsLink } from './js/util.js';
 import { people } from './js/taskutil.js';
 import { openDatePicker } from './js/datepicker.js';
@@ -332,11 +331,6 @@ listEl.addEventListener('change', e => {
   const text = (cb.closest('li')?.textContent || '').trim().split('\n')[0];
   const label = text.length > 40 ? text.slice(0, 39) + '…' : text;
   showUndo(`${cb.checked ? 'Checked' : 'Unchecked'} “${label}”`, () => toggleNoteCheck(id, idx));
-});
-// An image in the notes opens full size, as on a page.
-listEl.addEventListener('click', e => {
-  const img = e.target.closest('.task-desc img');
-  if (img) openLightbox(img.src);
 });
 
 // Touch: the first tap on a card selects it (and expands it),

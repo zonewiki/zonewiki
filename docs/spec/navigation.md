@@ -762,6 +762,7 @@ Bare-key shortcuts are suppressed when focus is inside an `input`, `textarea`, `
 | **]** / **[** | page view | Next / previous section (`##`/`###`); see Next and previous section, below |
 | **z** | page view | Fold every section, or unfold them all when all are folded (see Folding sections in `docs/spec/rendering.md`) |
 | **p** | page view | Enter presentation mode |
+| **Enter** | an image or a diagram | Enlarge it; then **+**, **-**, **0** and the arrows (Enlarging an image or a diagram in `docs/spec/rendering.md`) |
 | **Ctrl/⌘+/** | anywhere | Show keyboard shortcuts and snippets (Vimium-safe) |
 | **?** | anywhere | Show keyboard shortcuts and snippets (fallback) |
 | **n** | a task list | The list's own + New (the task app's keys: Keyboard shortcuts in `docs/spec/tasks.md`) |
@@ -782,7 +783,7 @@ the table above, the presentation's keys, the editor's (Formatting bar and Smart
 It lists nothing the code doesn't answer, and leaves out what who asks doesn't have: for a visitor **g p**, **g g** and **g u** (in sharing mode **g u** too); for whoever is alone in the wiki (`pageShell.Team` false, The team's doors) the tasks' **@**; for whoever has nobody to give a task to (`pageShell.CanAssign` false: alone, or beside only a viewer) **a** and the Assignee chip; for a viewer the Create group.
 `tests/e2e/test_shortcuts.py` checks that every key the keydown handlers compare with is on a key cap in it.
 
-Its groups (Anywhere, Go to, Create, Page, Editor, Snippets, Presentation, Tasks: select, Tasks: act, Tasks: view, Tasks: plan, A task's dialog, Search) are short: key caps on the left, a few words on the right.
+Its groups (Anywhere, Go to, Create, Page, Editor, Snippets, Presentation, Image or diagram, Tasks: select, Tasks: act, Tasks: view, Tasks: plan, A task's dialog, Search) are short: key caps on the left, a few words on the right.
 They flow into as many columns of 15rem as the screen is wide (CSS `columns`, a group never split), up to 1480px, so on a desktop (1280×720 and up) the whole dialog fits on screen without scrolling.
 Where it doesn't fit (a phone, at most 640px wide: one column), the dialog stays inside the screen and scrolls within itself, its title and **×** staying at the top; Esc and a click on the backdrop close it too.
 At the bottom are Zonewiki's version and build, and the links to Help (the manual), Connect an AI assistant, Change password, and Groups:

@@ -453,6 +453,31 @@ The SVGs are kept per source and theme (the last 50), so the editor's preview, r
 - **What you were sent to stays in view**: a figure rendering above a page's `#section` or its current search highlight (or the search preview's target) makes the text there taller; `renderFigures` scrolls by as much, when the target was in view, so it stays where it was (`keepInPlace`).
 - highlight.js leaves Mermaid fences alone (`HIGHLIGHT_CODE`), and search highlights skip `.math` and `.mermaid-diagram`.
 
+### Enlarging an image or a diagram
+
+A click on an image or a diagram, or **Enter** (or Space) on it once Tab has reached it, opens it over the whole window, fitted to it: an image no larger than it is, a diagram up to twice.
+
+| To | Do |
+|---|---|
+| zoom | **+** / **−** (the buttons or the keys), the mouse wheel (at the pointer), a pinch |
+| move it | drag it, or the arrow keys |
+| fit it again | **Fit**, or **0** |
+| close it | **×**, **Esc**, a click beside the figure |
+
+It zooms out no further than fitted; resizing the window or turning the phone fits what was fitted again.
+Closing gives the focus back to the figure.
+
+- **Where**: a page's text (an old version's and the manual's too), and a task's description and comments, on its card and in its dialog: wherever `renderFigures` runs, and `WHERE` in `js/enlarge.js` says yes.
+  Not in the editor's preview, the search dialog's, or the task dialog's preview of its description.
+  On a slide an image opens, a diagram doesn't.
+- **What stays as it is**: an image in a link, a button or a `<summary>`, a link in a diagram, and an icon (under 100px, shown no smaller than it is).
+- **How it shows** (`js/enlarge.js`): one `<dialog id="img-lightbox">`, made when first used.
+  An image is loaded into it by its address; a diagram's drawn SVG is copied as nodes (`cloneNode`, never through text or `innerHTML`), so the page stays untouched while it shows.
+  The copy has the original's ids, which name the same things in both (arrowheads, Mermaid's styles).
+  A figure is sized, not scaled, so an SVG stays sharp.
+  A diagram stands on the sheet's colour, for which its theme is drawn, an image on the darkened page.
+  Print leaves the dialog out, and keys in it reach neither the page's shortcuts nor the presentation's.
+
 ## Sortable tables
 
 Clicking a column header of a table in a page's article sorts its rows: ascending, descending, then back to the file's order (`sortTableBy` in `js/page.js`; Enter/Space on a focused header too).
@@ -768,8 +793,9 @@ They share code by `import`, not through `window`:
 | `js/shortcuts.js` | Keyboard shortcuts |
 | `js/mdedit.js` | `markdownEditor`: the markdown helpers of the editor and the task app's task description (formatting bar, completion, snippets, lists, uploads) |
 | `js/editor.js` | The editor: auto-save, preview, Enter on a wikilink, Make task, rename bar |
-| `js/page.js` | Page view: checkboxes, `[[task:…]]` chips, sortable tables, syntax highlighting, lightbox |
+| `js/page.js` | Page view: checkboxes, `[[task:…]]` chips, sortable tables, syntax highlighting |
 | `js/figures.js` | `renderFigures`: math (KaTeX) and Mermaid diagrams, loading each library on first use (Math and diagrams) |
+| `js/enlarge.js` | An image or a diagram opened over the window, zoomed and dragged (`enlargeable`, `openEnlarged`; Enlarging an image or a diagram) |
 | `js/fold.js` | Folding a page view's sections (`foldAll`, `revealElement`) |
 | `js/present.js` | Presentation mode |
 | `js/admin.js` | The admin page's Remove dialog, its Save shown once a field is edited (Managing users in `users.md`) |

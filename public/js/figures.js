@@ -6,6 +6,8 @@
 // something for it. Without them (offline, an error) the source shows as
 // written.
 
+import { enlargeable, enlargeImages } from './enlarge.js';
+
 const KATEX = '/public/vendor/katex/';
 const MERMAID = '/public/vendor/mermaid/mermaid.min.js';
 
@@ -50,8 +52,10 @@ function loadKatex() {
 // skipped, so it is safe to call again on the same content. anchor() is
 // what the reader was sent to (a #section, a search highlight), if
 // anything: a figure rendering above it changes the height there, so the
-// scroll moves with it and it stays in view.
+// scroll moves with it and it stays in view. Its images and diagrams open
+// enlarged (js/enlarge.js says where).
 export async function renderFigures(root, anchor) {
+  enlargeImages(root);
   await Promise.all([renderMath(root, anchor), renderDiagrams(root, anchor)]);
 }
 
@@ -173,5 +177,6 @@ async function renderDiagrams(root, anchor) {
     div.innerHTML = svg;
     defuseDiagram(div);
     keepInPlace(anchor, () => pre.replaceWith(div));
+    enlargeable(div);
   }
 }
