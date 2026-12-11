@@ -455,3 +455,38 @@ def test_a_file_attached_in_the_dialog_is_the_tasks(alice, wiki):
     modal = open_edit(alice, "With a file")
     modal.locator("#task-edit-attach").set_input_files({"name": "more.txt", "mimeType": "text/plain", "buffer": b"more"})
     expect(modal.locator("#task-edit-desc")).to_have_value(re.compile(rf"/_tasks/files/{id}/_assets/more\.txt"))
+
+
+def test_a_file_of_a_new_task_without_random_uuid(alice, wiki):
+    """Over plain http a browser has no crypto.randomUUID: the dialog puts
+    the new task's id together itself, and another one for the next task."""
+    alice.add_init_script("delete Crypto.prototype.randomUUID")
+    alice.goto("/tasks?view=open&group=none")
+    assert alice.evaluate("typeof crypto.randomUUID") == "undefined"
+    modal = alice.locator("#task-edit-modal")
+    ids = []
+    for title in ("One", "Two"):
+        alice.locator("#task-add-btn").click()
+        expect(modal).to_be_visible()
+        modal.locator("#task-edit-title").fill(title)
+        modal.locator("#task-edit-attach").set_input_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
+        notes = modal.locator("#task-edit-desc")
+        expect(notes).to_have_value(re.compile(r"/_tasks/files/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/_assets/notes\.txt\)$"))
+        ids.append(re.search(r"files/([0-9a-f-]{36})/", notes.input_value()).group(1))
+        modal.get_by_role("button", name="Save").click()
+        wait_for(alice, title, id=ids[-1])
+        expect(modal).to_be_hidden()
+    assert ids[0] != ids[1]
+
+
+def test_a_file_pasted_into_a_comment_is_the_tasks(alice, wiki):
+    """A comment's file is kept by the task, as its description's are."""
+    id = new(alice, "Talked about")["id"]
+    alice.goto("/tasks?view=open&group=none")
+    modal = open_edit(alice, "Talked about")
+    modal.locator("#task-edit-comment-open").click()
+    comment = modal.locator("#task-edit-comment")
+    comment.evaluate("""ta => { const data = new DataTransfer();
+        data.items.add(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
+        ta.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }""")
+    expect(comment).to_have_value(re.compile(rf"\(/_tasks/files/{id}/_assets/notes\.txt\)"))

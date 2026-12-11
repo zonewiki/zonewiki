@@ -3838,6 +3838,16 @@ def test_notes_preview_ticks_the_box_the_server_rendered(page, wiki):
     assert "- [ ] hidden" in value and re.search(r"- \[x\] tent <!--d:", value)
 
 
+def test_the_preview_of_an_empty_description_says_so(page, wiki):
+    page.goto("/tasks?view=open&group=none")
+    page.locator("#task-add-btn").click()
+    expect(page.locator("#task-edit-modal")).to_be_visible()
+    page.keyboard.press("F2")
+    preview = page.locator("#task-edit-preview")
+    expect(preview).to_have_text("Nothing to preview")
+    expect(preview).to_be_focused()
+
+
 def test_page_and_tasks_checkboxes_stay_apart(page, wiki):
     # A page with its own checklist and a task list: ticking one never ticks
     # the other, though both render the same checkboxes.
