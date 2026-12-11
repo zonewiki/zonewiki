@@ -313,7 +313,9 @@ case "${1:-up}" in
     # arithmetic once more as a plain go build has it, without the simd
     # experiment the image sets; and the fault matrix's build, -tags
     # faultpoints, of the two packages it changes, and the wiki's naming
-    # killed at each write of a start), then the unit/API
+    # killed at each write of a start; each package's own coverage from the
+    # race run against go/owncoverage.txt, scripts/owncoverage.sh, the other
+    # two runs not counted), then the unit/API
     # tests against it (API_TESTS), in the tools image (Containerfile.tools).
     # In CI on a v* tag (GITHUB_REF, GitHub's and Forgejo's): the tag is the
     # version the binary says (go/internal/store/config.go), or nothing is released, since
@@ -356,7 +358,8 @@ case "${1:-up}" in
        (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
          go vet ./...) || exit 1
        gotests() {
-         cd go && echo "==> go test -race" >&2 && CGO_ENABLED=1 go test -race -timeout 20m ./... &&
+         cd go && echo "==> go test -race, and each package'"'"'s own coverage" >&2 && prof=$(mktemp) &&
+           CGO_ENABLED=1 go test -race -cover -coverprofile="$prof" -timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&
            echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= go test ./internal/encoder &&
            echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints ./internal/atomicfile ./internal/store ./internal/wiki && go test -tags faultpoints ./internal/atomicfile ./internal/store && go test -tags faultpoints -run '^TestNamingKilled' ./internal/wiki
        }
@@ -388,6 +391,17 @@ case "${1:-up}" in
     image=$(build_image zonewiki-tools -f Containerfile.tools)
     say "Running pytest alone in the tools image; gofmt, go vet and go test were skipped (./run.sh test is the full check)…"
     in_image "$image" ${ZONE_TEST_RACE:+-e ZONE_TEST_RACE=1} -- sh -c "$API_TESTS" -- "${@:2}"
+    ;;
+  owncoverage)
+    needs_checkout owncoverage
+    # Raise go/owncoverage.txt from a run of the Go tests as test runs them
+    # (race, -cover), in the commit that adds tests: a line only upward,
+    # unless --lower (its reason then goes in the commit message).
+    image=$(build_image zonewiki-tools -f Containerfile.tools)
+    say "Measuring each package's own coverage (go test -race -cover) in the tools image, to raise go/owncoverage.txt…"
+    in_image "$image" -- sh -c \
+      'cd go && prof=$(mktemp) && CGO_ENABLED=1 go test -race -cover -coverprofile="$prof" -timeout 20m ./... >&2 &&
+       ../scripts/owncoverage.sh --write "$@" "$prof"' -- "${@:2}"
     ;;
   bench)
     needs_checkout bench
@@ -699,6 +713,7 @@ case "${1:-up}" in
     echo "  build  - build the container image only"
     echo "  test   - gofmt, go vet, go test -race and the unit/API tests in the tools image (extra args go to pytest)"
     echo "  api    - the unit/API tests alone, without the Go checks: for narrowed runs while building (-k, a file); a change lands after test"
+    echo "  owncoverage [--lower] - raise go/owncoverage.txt, each package's own coverage, from a run of the Go tests"
     echo "  e2e    - run browser and tasks-core tests in the tools image (extra args go to pytest)"
     echo "  flaky [N] - run chosen browser tests N times each (20) on a busy machine, to find one that fails now and then (extra args go to pytest)"
     echo "  bench  - measure the tasks at a team's size against their budgets, then under the race detector"

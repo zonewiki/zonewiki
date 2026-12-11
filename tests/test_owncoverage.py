@@ -1,0 +1,116 @@
+"""scripts/owncoverage.sh: a package's own coverage doesn't drop below
+go/owncoverage.txt (Where tests live in docs/spec/testing.md). A script of
+run.sh, tested here as the other scripts are (test_tag_message.py)."""
+
+import subprocess
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+SCRIPT = REPO / "scripts" / "owncoverage.sh"
+
+
+def owncoverage_profile(path, blocks):
+    """A go test -coverprofile: blocks are (file, statements, count)."""
+    lines = ["mode: atomic"]
+    for i, (file, stmts, count) in enumerate(blocks):
+        lines.append(f"zonewiki/{file}:{i + 1}.2,{i + 1}.9 {stmts} {count}")
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def owncoverage_run(tmp_path, profile, baseline_text, *flags):
+    baseline = tmp_path / "owncoverage.txt"
+    if baseline_text is not None:
+        baseline.write_text(baseline_text)
+    result = subprocess.run(["sh", str(SCRIPT), *flags, "--baseline", str(baseline), str(profile)],
+                            capture_output=True, text=True, cwd=tmp_path)
+    return result, baseline
+
+
+# internal/wiki: 750 of 1000 statements; the root package: 3 of 4.
+WIKI_750 = [("internal/wiki/a.go", 700, 1), ("internal/wiki/b.go", 50, 3), ("internal/wiki/b.go", 250, 0),
+            ("main.go", 3, 1), ("main.go", 1, 0)]
+BASELINE = "# a comment\n. 3/4 75.0%\ninternal/wiki 750/1000 75.0%\n"
+
+
+def test_the_same_coverage_passes(tmp_path):
+    result, _ = owncoverage_run(tmp_path, owncoverage_profile(tmp_path / "c.out", WIKI_750), BASELINE)
+    assert result.returncode == 0, result.stderr
+
+
+def test_a_drop_beyond_the_tolerance_fails_naming_the_package(tmp_path):
+    blocks = WIKI_750[:1] + [("internal/wiki/b.go", 48, 3), ("internal/wiki/b.go", 252, 0)] + WIKI_750[3:]
+    result, _ = owncoverage_run(tmp_path, owncoverage_profile(tmp_path / "c.out", blocks), BASELINE)
+    assert result.returncode == 1
+    assert "internal/wiki: own coverage 75.0% -> 74.8% (was 750/1000, now 748/1000)" in result.stderr
+
+
+def test_a_drop_within_the_tolerance_passes(tmp_path):
+    # 750/1000 -> 750/1001: 74.93%, 0.07 points down.
+    blocks = WIKI_750 + [("internal/wiki/c.go", 1, 0)]
+    result, _ = owncoverage_run(tmp_path, owncoverage_profile(tmp_path / "c.out", blocks), BASELINE)
+    assert result.returncode == 0, result.stderr
+
+
+def test_a_new_package_is_reported_not_failed(tmp_path):
+    blocks = WIKI_750 + [("internal/fresh/f.go", 10, 0)]
+    result, _ = owncoverage_run(tmp_path, owncoverage_profile(tmp_path / "c.out", blocks), BASELINE)
+    assert result.returncode == 0, result.stderr
+    assert "internal/fresh is new, at 0/10 0.0%" in result.stderr
+
+
+def test_a_missing_empty_or_unreadable_profile_fails(tmp_path):
+    for name, text in [("missing.out", None), ("empty.out", ""), ("modeonly.out", "mode: atomic\n"),
+                       ("garbage.out", "mode: atomic\nnot a block\n"), ("nomode.out", "hello\n")]:
+        if text is not None:
+            (tmp_path / name).write_text(text)
+        result, _ = owncoverage_run(tmp_path, tmp_path / name, BASELINE)
+        assert result.returncode == 1, name
+        assert "Own coverage: the profile" in result.stderr, name
+
+
+def test_a_missing_or_empty_baseline_fails(tmp_path):
+    profile = owncoverage_profile(tmp_path / "c.out", WIKI_750)
+    for text in [None, "", "# only a comment\n", "internal/wiki 75%\n"]:
+        (tmp_path / "owncoverage.txt").unlink(missing_ok=True)
+        result, _ = owncoverage_run(tmp_path, profile, text)
+        assert result.returncode == 1, text
+        assert "the baseline" in result.stderr, text
+
+
+def test_write_raises_only_upward(tmp_path):
+    # The root package up to 4/4, the wiki down to 700/1000.
+    blocks = [("internal/wiki/a.go", 700, 1), ("internal/wiki/b.go", 300, 0), ("main.go", 4, 1),
+              ("internal/fresh/f.go", 2, 1)]
+    profile = owncoverage_profile(tmp_path / "c.out", blocks)
+    result, baseline = owncoverage_run(tmp_path, profile, BASELINE, "--write")
+    assert result.returncode == 0, result.stderr
+    lines = [line for line in baseline.read_text().splitlines() if not line.startswith("#")]
+    assert lines == [". 4/4 100.0%", "internal/fresh 2/2 100.0%", "internal/wiki 750/1000 75.0%"]
+    assert "internal/wiki went down; its line stays" in result.stderr
+
+    result, baseline = owncoverage_run(tmp_path, profile, BASELINE, "--write", "--lower")
+    assert result.returncode == 0, result.stderr
+    assert "internal/wiki 700/1000 70.0%" in baseline.read_text().splitlines()
+    assert "say why in the commit message" in result.stderr
+
+
+def test_write_takes_a_gone_package_out(tmp_path):
+    profile = owncoverage_profile(tmp_path / "c.out", WIKI_750[:3])
+    result, baseline = owncoverage_run(tmp_path, profile, BASELINE, "--write")
+    assert result.returncode == 0, result.stderr
+    assert [line for line in baseline.read_text().splitlines() if not line.startswith("#")] == \
+        ["internal/wiki 750/1000 75.0%"]
+
+
+def test_write_refuses_a_missing_profile_and_keeps_the_baseline(tmp_path):
+    result, baseline = owncoverage_run(tmp_path, tmp_path / "missing.out", BASELINE, "--write")
+    assert result.returncode == 1
+    assert baseline.read_text() == BASELINE
+
+
+def test_write_starts_a_missing_baseline(tmp_path):
+    result, baseline = owncoverage_run(tmp_path, owncoverage_profile(tmp_path / "c.out", WIKI_750), None, "--write")
+    assert result.returncode == 0, result.stderr
+    assert [line for line in baseline.read_text().splitlines() if not line.startswith("#")] == \
+        [". 3/4 75.0%", "internal/wiki 750/1000 75.0%"]

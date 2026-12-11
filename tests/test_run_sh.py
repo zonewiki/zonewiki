@@ -404,8 +404,19 @@ def test_test_checks_the_server_then_runs_pytest_against_it(sandbox):
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     (run,) = [l for l in log.read_text().split("\nrun ") if "go test" in l]
-    assert "gofmt -l ." in run and "go vet ./..." in run and "go test -race -timeout 20m ./..." in run and "--ignore=tests/e2e" in run
+    assert "gofmt -l ." in run and "go vet ./..." in run and "go test -race -cover -coverprofile=\"$prof\" -timeout 20m ./..." in run and "--ignore=tests/e2e" in run
+    # Each package's own coverage, from the race run (scripts/owncoverage.sh).
+    assert '-timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&' in run
     assert run.rstrip().endswith("tests/test_routes.py -k Auth")
+
+
+def test_owncoverage_raises_the_baseline_from_a_race_run_with_its_args(sandbox):
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "owncoverage", "--lower"], cwd=repo, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    (run,) = [l for l in log.read_text().split("\nrun ") if "go test" in l]
+    assert 'go test -race -cover -coverprofile="$prof" -timeout 20m ./... >&2 &&' in run
+    assert '../scripts/owncoverage.sh --write "$@" "$prof"' in run and run.rstrip().endswith("-- --lower")
 
 
 def test_api_runs_pytest_as_test_does_without_the_go_checks(sandbox):
