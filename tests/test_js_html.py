@@ -132,7 +132,8 @@ class TestTrustedAndPut:
         assert run_html("return trusted('<b>') instanceof Html;") is True
 
     @pytest.mark.parametrize("text", [
-        "<img src=", "<b ", '<a href="x', "<!-- a", "<style>b{}", "<b title='x'"])
+        "<img src=", "<b ", '<a href="x', "<!-- a", "<style>b{}", "<b title='x'",
+        "<style></stylex>", "<script></scripts>"])
     def test_a_trusted_that_leaves_a_tag_or_comment_open_is_refused(self, text):
         # Else the next hole's value is read inside it:
         # html`${trusted('<img src=')}${'x onerror=…'}>` adds attributes.

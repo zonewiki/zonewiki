@@ -91,7 +91,10 @@ class Scan {
           if (s.startsWith('-->', i)) { this.state = TEXT; i += 3; continue; }
           break;
         case RAW: {
-          const end = s.toLowerCase().indexOf('</' + this.tag, i);
+          // Only </style followed by a space, / or > ends it: </stylex is text.
+          let end = i - 1;
+          do end = s.toLowerCase().indexOf('</' + this.tag, end + 1);
+          while (end >= 0 && !/^[\t\n\f\r />]/.test(s.slice(end + 2 + this.tag.length, end + 3 + this.tag.length)));
           if (end < 0) return;
           this.state = TAG_NAME; this.closing = true; this.tag = '';
           i = end + 2; continue;
