@@ -24,7 +24,7 @@ internal/semantic 514/598 86.0%
 internal/settingsfile 151/158 95.6%
 internal/store 1273/1658 76.8%
 internal/taskfiles 933/1075 86.8%
-internal/tasklogic 388/595 65.2%
+internal/tasklogic 424/595 71.3%
 internal/taskmodel 183/190 96.3%
 internal/tasksyntax 280/416 67.3%
 internal/textsearch 961/1033 93.0%

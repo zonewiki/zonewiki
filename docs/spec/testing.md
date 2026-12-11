@@ -370,7 +370,7 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `go/internal/web/tasklogic_test.go`, `go/internal/wiki/tasklogic_test.go` | tasks.md, users.md | Per-user task files, `CanSeeTask`, a shared task staying shared, the news' cases |
 | `go/internal/web/tasksettings_test.go` | tasks.md | An embed's parameters set by the settings dialog |
 | `go/internal/tasksyntax/*_test.go` | tasks.md | The task syntax on its own: an embed's parameters and settings, a view's scope, list addresses, tags and lists renamed in text, My tasks' and the open order's case files, a list's moves and refusals |
-| `go/internal/tasklogic/*_test.go` | tasks.md | The task logic on its own: a request's fields, positions and order, recurrence, histories and comments cleaned, backlinks, the commit subjects of a task's update |
+| `go/internal/tasklogic/*_test.go` | tasks.md | The task logic on its own: a request's fields (each of its kind, refused by name; a date read and kept zero-padded, `fields_test.go`), positions and order, recurrence, histories and comments cleaned, backlinks, the commit subjects of a task's update |
 | `go/internal/web/users_test.go`, `go/internal/people/users_test.go` | users.md | The hash format, `Authenticate` |
 | `go/internal/web/views_test.go` | routes.md | A page view and a search walk the wiki once |
 | `go/internal/store/wikiformat_test.go`, `go/internal/wiki/wikiformat_test.go` | deployment.md, tasks.md | `.zone-format`: what it may say, a newer format refused, written once into a new wiki, which a start takes nothing over in |

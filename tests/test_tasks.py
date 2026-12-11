@@ -99,29 +99,10 @@ class TestValidation:
         resp = client.put(f"/api/tasks/{task['id']}", json={"title": ""})
         assert resp.status_code == 400
 
-    def test_create_invalid_due_date(self, client):
-        resp = client.post("/api/tasks", json={"title": "Bad date", "due_date": "not-a-date"})
-        assert resp.status_code == 400
-
     def test_update_invalid_due_date(self, client):
         task = create_task(client, title="Task").get_json()
         resp = client.put(f"/api/tasks/{task['id']}", json={"due_date": "31-12-2025"})
         assert resp.status_code == 400
-
-    def test_create_valid_due_date(self, client):
-        resp = create_task(client, title="Dated", due_date="2025-06-15")
-        assert resp.status_code == 201
-        assert resp.get_json()["due_date"] == "2025-06-15"
-
-    def test_null_date_clears_field(self, client):
-        task = create_task(client, title="Has date", due_date="2025-06-15").get_json()
-        resp = client.put(f"/api/tasks/{task['id']}", json={"due_date": None})
-        assert resp.get_json()["due_date"] is None
-
-    def test_empty_string_date_clears_field(self, client):
-        task = create_task(client, title="Has date", due_date="2025-06-15").get_json()
-        resp = client.put(f"/api/tasks/{task['id']}", json={"due_date": ""})
-        assert resp.get_json()["due_date"] is None
 
     def test_a_date_is_kept_zero_padded(self, client, wiki_dir):
         """A month or a day of one digit (and the space before a day that
@@ -154,13 +135,6 @@ class TestValidation:
         assert resp.get_json()["error"] == "completed must be true or false"
         [same] = client.get("/api/tasks").get_json()
         assert same["closed_at"] is None and same["keep"] is False
-
-    def test_idx_must_be_whole(self, client):
-        task = create_task(client, title="Task", description="- [ ] a").get_json()
-        resp = client.post(f"/api/tasks/{task['id']}/toggle-check", json={"idx": 0.5})
-        assert resp.get_json()["error"] == "idx must be an integer"
-        resp = client.post(f"/api/tasks/{task['id']}/toggle-check", json={"idx": "0"})
-        assert resp.get_json()["description"].startswith("- [x] a")
 
 
 # ---------- Batch Delete ----------
@@ -946,10 +920,6 @@ class TestStartDate:
     def test_create_default_start_date_none(self, client):
         assert create_task(client, title="No plan").get_json()["start_date"] is None
 
-    def test_create_invalid_start_date(self, client):
-        resp = create_task(client, title="Bad", start_date="20-07-2026")
-        assert resp.status_code == 400
-
     def test_update_start_date(self, client):
         task = create_task(client, title="Task").get_json()
         resp = client.put(f"/api/tasks/{task['id']}", json={"start_date": "2026-07-21"})
@@ -959,11 +929,6 @@ class TestStartDate:
         task = create_task(client, title="Task", start_date="2026-07-20").get_json()
         resp = client.put(f"/api/tasks/{task['id']}", json={"start_date": None})
         assert resp.get_json()["start_date"] is None
-
-    def test_update_invalid_start_date(self, client):
-        task = create_task(client, title="Task").get_json()
-        resp = client.put(f"/api/tasks/{task['id']}", json={"start_date": "not-a-date"})
-        assert resp.status_code == 400
 
     def test_recurring_spawn_keeps_zero_gap(self, client):
         task = create_task(client, title="Recurring",
@@ -2028,27 +1993,6 @@ class TestMalformedInput:
         resp = client.post("/api/tasks", json=payload)
         assert resp.status_code == 400, payload
         assert client.get("/api/tasks").get_json() == []
-
-    def test_tags_string_is_split_on_commas(self, client):
-        task = create_task(client, tags="a, b,,c").get_json()
-        assert task["tags"] == ["a", "b", "c"]
-
-    def test_numeric_strings_still_accepted(self, client):
-        task = create_task(client, due_date="2099-01-10",
-                           rec_type="weekly", rec_interval="3").get_json()
-        assert task["recurrence"]["interval"] == 3
-
-    @pytest.mark.parametrize("path", ["/api/tasks/batch-delete", "/api/tasks/batch-complete"])
-    def test_batch_ids_must_be_strings(self, client, path):
-        # An object in the list is unhashable → used to raise building set(ids).
-        assert client.post(path, json={"ids": [{"id": "x"}]}).status_code == 400
-
-    def test_batch_tag_bad_lists_are_400(self, client):
-        task = create_task(client).get_json()
-        assert client.post("/api/tasks/batch-tag",
-                           json={"ids": [task["id"]], "add": "x"}).status_code == 400
-        assert client.post("/api/tasks/batch-tag",
-                           json={"ids": [task["id"]], "add": [1]}).status_code == 400
 
 
 class TestNoTaskLinking:
