@@ -164,8 +164,14 @@ class TestUrlAttributes:
         assert built("<a href='${'java'}${'script:x'}'>a</a>") == "<a href='java#'>a</a>"
         assert built("<a title=\"${'javascript:x'}\">a</a>") == "<a title=\"javascript:x\">a</a>"
 
-    def test_a_trusted_url_goes_in_as_it_is(self):
-        assert built("<a href=\"${trusted('data:x')}\">a</a>") == "<a href=\"data:x\">a</a>"
+    @pytest.mark.parametrize("template", [
+        "<a href=\"${trusted('data:x')}\">a</a>", "<a href=\"${html`${'javascript:x'}`}\">a</a>",
+        "<b title=\"${trusted('\\\" onmouseover=\\\"x')}\">a</b>", "<b title='${html`x`}'>a</b>",
+        "<b title=\"a ${[html`x`]}\">a</b>", "<b title=\"${attrs({a: 1})}\">a</b>"])
+    def test_an_html_or_attrs_in_an_attribute_value_is_refused(self, template):
+        # Only a plain value goes into a value: an Html's quotes would end it,
+        # and its link would go unchecked.
+        assert "attribute value" in threw(built(template))
 
 
 class TestAttrs:
@@ -200,7 +206,7 @@ class TestAttrs:
     def test_a_value_that_is_not_text(self, value):
         assert "not text" in threw(run_html(f"return html`<b${{attrs({{title: {value}}})}}>`;"))
 
-    @pytest.mark.parametrize("template", ["<p>${attrs({a: 1})}</p>", "<p title=\"${attrs({a: 1})}\">x</p>",
+    @pytest.mark.parametrize("template", ["<p>${attrs({a: 1})}</p>", "<p>${[attrs({a: 1})]}</p>",
                                           "${attrs({a: 1})}"])
     def test_attrs_only_in_tag_position(self, template):
         assert "only in tag position" in threw(built(template))
@@ -217,7 +223,7 @@ class TestAttrs:
 class TestAttributesWhereEscapingMeansNothing:
     @pytest.mark.parametrize("template", [
         "<b onclick=\"${'x'}\">a</b>", "<b ONMOUSEOVER='f(${1})'>a</b>", "<b style=\"color: ${'red'}\">a</b>",
-        "<iframe srcdoc=\"${'<form>'}\"></iframe>", "<b onclick=\"${html`x`}\">a</b>"])
+        "<iframe srcdoc=\"${'<form>'}\"></iframe>", "<b onclick=\"a${''}\">a</b>"])
     def test_a_value_in_an_on_style_or_srcdoc_attribute(self, template):
         assert "escaping means nothing" in threw(built(template))
 

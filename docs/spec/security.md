@@ -803,7 +803,7 @@ putHtml(el, html`<li title="${task.title}"${attrs({ hidden: off, href: link })}>
 
 | Part | What it does |
 |------|--------------|
-| `` html`…` `` | Escapes every value (`& < > " '`) in text and in a quoted attribute; another `html` or a `trusted()` goes in as it is, an array joined, `null`, `undefined`, `false` and `''` as nothing |
+| `` html`…` `` | Escapes every value (`& < > " '`) in text and in a quoted attribute; in text another `html` or a `trusted()` goes in as it is, an array joined, `null`, `undefined`, `false` and `''` as nothing |
 | `attrs({name: value, …})` | The attributes a tag has only sometimes, the one thing `html` takes in tag position: each value escaped and a link checked (below), `true` a bare attribute, `false`, `null`, `undefined` left out. It refuses a name that isn't `[a-zA-Z][a-zA-Z0-9:-]*`, a name starting with `on`, `style` and `srcdoc`, and a value that isn't text |
 | `trusted(text)` | Marks HTML someone else made safe, let in as it is: the server's rendered markdown (`renderMd`, then `defuseHTML`), Go's `html/template`, hljs's and mermaid's output. A comment beside each call names who sanitized it |
 | `putHtml(el, h)` | The one setter of `innerHTML`; it refuses a string |
@@ -813,6 +813,7 @@ putHtml(el, html`<li title="${task.title}"${attrs({ hidden: off, href: link })}>
 
 - a value in an unquoted attribute value (`href=${x}`): a space or a `>` in it starts another attribute; the fix is to write the quotes;
 - anything but `attrs()` (or `''`) in tag position (`<b ${x}>`): a string would be an attribute, and an `html` fragment was made reading ` href="…"` as text, so its link was never checked;
+- an `html`, `trusted()` or `attrs()` in an attribute value: its quotes would end the value, and its link would go unchecked; only a plain value goes there;
 - a value inside an `on…`, `style` or `srcdoc` attribute, which is script, CSS or a document: an escaped `<form>` in `srcdoc` is a form again;
 - a value inside `<script>`, `<style>` or a comment, where entities mean nothing;
 - `true` or an object (`${a || b}` that gave true, a task): a mistake, not text;

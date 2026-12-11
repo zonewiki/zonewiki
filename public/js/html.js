@@ -134,6 +134,11 @@ class Scan {
     if (!(v instanceof Html) && !(v instanceof Attrs) && typeof v !== 'string' && typeof v !== 'number') {
       throw new TypeError(`html\`\`: a ${typeof v === 'boolean' ? 'true' : typeof v} is not text`);
     }
+    // Only a plain value goes into an attribute value: an Html's quotes
+    // would end it, and its link would go unchecked.
+    if (this.state === QUOTED && (v instanceof Html || v instanceof Attrs)) {
+      throw new Error('html``: an html, trusted() or attrs() in an attribute value; put a plain value there');
+    }
     const inTag = [TAG_NAME, IN_TAG, ATTR_NAME, AFTER_NAME].includes(this.state);
     if (v instanceof Attrs && !inTag) throw new Error('html``: attrs() only in tag position');
     switch (this.state) {
@@ -152,10 +157,6 @@ class Scan {
     if (UNESCAPABLE(this.attr)) {
       throw new Error(`html\`\`: a value inside the ${this.attr} attribute, where escaping means nothing`);
     }
-    if (v instanceof Html) {
-      this.value += String(v);
-      return String(v);
-    }
     let s = String(v);
     if (!safeIn(this.attr, this.value + s)) s = '#';
     this.value += s;
@@ -163,12 +164,13 @@ class Scan {
   }
 }
 
-/** html`<b>${name}</b>`: every value escaped; an Html goes in as it is; an
+/** html`<b>${name}</b>`: every value escaped; an Html goes in as it is (in text); an
  *  array is joined; null, undefined and false are nothing. Refuses (throws)
  *  a value in an unquoted attribute value, text in tag position, a value in
  *  script, style or a comment, true or an object, and a template that ends
  *  inside a tag, script, style or comment. In tag position only attrs()
- *  (or '') goes in; no value in an on…, style or srcdoc attribute. A
+ *  (or '') goes in; in an attribute value only a plain value, and none in
+ *  an on…, style or srcdoc attribute. A
  *  plain-text href, src, action, formaction, xlink:href, data or srcset
  *  link that isn't the web, mail or this wiki becomes '#'.
  *  @param {TemplateStringsArray} strings @param {...HtmlValue} values @returns {Html} */
