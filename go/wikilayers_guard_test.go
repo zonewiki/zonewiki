@@ -66,11 +66,12 @@ var wikiLayerOf = map[string]string{
 	"accessnames.go":     "base",
 	"contentnames.go":    "base",
 	// search
-	"retrieval.go":   "search",
-	"searchdocs.go":  "search",
-	"searchindex.go": "search",
-	"searchrank.go":  "search",
-	"semantic.go":    "search",
+	"retrieval.go":    "search",
+	"searchdocs.go":   "search",
+	"searchindex.go":  "search",
+	"searchrank.go":   "search",
+	"searchstruct.go": "search",
+	"semantic.go":     "search",
 	// news
 	"digest.go":   "news",
 	"mentions.go": "news",

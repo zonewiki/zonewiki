@@ -1,9 +1,10 @@
 // One wiki, as a running Zonewiki has it: the type Wiki, which holds what
-// the process keeps of a wiki beside its files (the search caches, the
-// semantic index, sessions, throttles, the morning mail's state) and
-// embeds its Content (contentstruct.go: the page writes' locks, the page
-// and task caches, the watches, on the store's config, settings and usage
-// and the access layer's task store and connections), and NewWiki, which
+// the process keeps of a wiki beside its files (sessions, throttles, the
+// morning mail's state) and embeds its Content (package content: the page
+// writes' locks, the page and task caches, the watches, on the store's
+// config, settings and usage and the access layer's task store and
+// connections) and its Search on the same Content (searchstruct.go: the
+// semantic index, the search caches), and NewWiki, which
 // makes it of every layer's parts. A function that reaches a wiki's state
 // is a method of its layer's type in the file of its area, the receiver
 // named for the layer: of the store's *Store (package store) as st, which
@@ -21,7 +22,6 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/content"
-	"zonewiki/internal/semantic"
 	"zonewiki/internal/store"
 )
 
@@ -94,11 +94,11 @@ type Wiki struct {
 	// (wk.PagesMu, wk.Cfg, wk.TaskFiles, wk.CanSee(…)); made by NewWiki.
 	*content.Content
 
-	// Semantic is the index ZONE_SEMANTIC_SEARCH turns on, nil when it is
-	// off: then search is by keywords only and pages have no Related
-	// section. Set once, before the wiki answers a request (main; a test,
-	// before it searches); the index has its own locks.
-	Semantic *semantic.Index
+	// Search: the wiki's search (Search, searchstruct.go: the semantic
+	// index, the docs' and indexes' caches) on the same Content. Embedded,
+	// so its fields and methods are the wiki's (wk.Semantic,
+	// wk.Retrieve(…)); made by NewWiki.
+	*Search
 
 	// Page writes: the locks, and what waits for a write.
 
@@ -113,48 +113,11 @@ type Wiki struct {
 		Busy map[string]bool
 	}
 
-	// Page and search caches: what is read of the pages, the tasks and
-	// the history, kept to be asked again.
+	// Measures.
 
 	// SpacesLogReads counts SpacesChanges' reads of the spaces log (a
 	// test's measure).
 	SpacesLogReads atomic.Int64
-	// DocTexts: the texts of pages and sections read again from their
-	// files, and the docs' texts squashed; its own lock.
-	DocTexts TextCache
-	// SearchDocCache: every page's BM25 doc (PageSearchDocs), until its
-	// file changes; its own lock.
-	SearchDocCache PageCache[*SearchDoc]
-	// TaskDocs: every task's BM25 doc (TaskSearchDocs), each made of its
-	// task's record, as of the records it was made of (of); under Mu, which
-	// is taken before TaskRecs.Mu, never after.
-	TaskDocs struct {
-		Mu   sync.Mutex
-		of   []*content.TaskRecord
-		Docs []*SearchDoc
-		Done bool
-	}
-	// viewTokens: the tokens of the task docs that are in no index file: a
-	// user's own private tasks, and what changed since a place's base was
-	// written. A layer is made again whenever one of its docs changes, and
-	// a task's tokens come from its file: without this each of them read a
-	// user's private archives again. Kept by the docs' keys (what their
-	// tokens are made from), up to viewTokensMax tokens; past it, it starts
-	// over. Its own lock.
-	viewTokens tokenCache
-	// SearchIndexCache, ChunkIndexCache: the page search's index and the
-	// section index's (IndexCache), each with the name of its places'
-	// files; each its own lock.
-	SearchIndexCache, ChunkIndexCache IndexCache
-	// ChunkDocCache: every page's sections as BM25 docs (ChunkDocs), until
-	// its file changes; its own lock.
-	ChunkDocCache PageCache[[]*SearchDoc]
-	// queryLogMu: one line is written to the query log at a time
-	// (LogQuery).
-	queryLogMu sync.Mutex
-	// PageReads counts the pages read from their files for search's docs
-	// and their texts (a test's measure).
-	PageReads atomic.Int64
 
 	// People: their sessions and sign-ins, what slows down or caps what
 	// they try, their connections, mails and watches, and the wiki's use.
@@ -211,12 +174,10 @@ const resetsPerClient = 5
 
 // NewWiki: a wiki that keeps nothing yet.
 func NewWiki() *Wiki {
-	wk := &Wiki{
-		SearchIndexCache: IndexCache{File: "pages.idx"},
-		ChunkIndexCache:  IndexCache{File: "sections.idx"},
-	}
+	wk := &Wiki{}
 	st := store.New(wk.committed, wk.settingsTaken)
 	wk.Content = content.New(st, content.Hooks{TaskWritten: wk.taskWritten})
+	wk.Search = newSearch(wk.Content)
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
 	wk.linksMade = newHourlyCap(LinksPerHour)
