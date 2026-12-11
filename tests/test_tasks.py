@@ -630,6 +630,12 @@ class TestBatchTag:
         resp = client.post("/api/tasks/batch-tag", json={"ids": [task["id"]]})
         assert resp.status_code == 400
 
+    def test_add_and_remove_must_be_lists_of_strings(self, client):
+        task = create_task(client).get_json()
+        for add in ["x", 7, [1]]:
+            assert client.post("/api/tasks/batch-tag",
+                               json={"ids": [task["id"]], "add": add}).status_code == 400
+
     def test_batch_tag_applies_to_completed_task(self, client):
         task = create_task(client, title="A").get_json()
         client.put(f"/api/tasks/{task['id']}", json={"completed": True})
