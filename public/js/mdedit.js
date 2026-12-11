@@ -1,5 +1,6 @@
 import { closeOnBackdropClick, continueList, localDate, pasteUrlAsLink } from './util.js';
 import { linkAutocomplete } from './completion.js';
+import { showNotice } from './taskutil.js';
 
 // ── Markdown textarea ─────────────────────────────────────────────────────────
 // What makes a textarea Zonewiki's markdown editor, shared by the page editor
@@ -101,7 +102,22 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     textarea.setRangeText(text, from, to, 'end');
   }
 
-  async function uploadFileAtCursor(file, filenameOverride, overwrite, unique) {
+  // Files go up one after the other, each for the task the field is of as the
+  // first one starts (forTask, its id; none on a page). Once the field shows
+  // another task (a dialog opened on one meanwhile), nothing more is put in
+  // it or uploaded for it: a notice says so.
+  async function uploadFiles(files, unique) {
+    const forTask = task?.();
+    for (const file of files) await uploadFileAtCursor(file, forTask, null, false, unique);
+  }
+
+  async function uploadFileAtCursor(file, forTask, filenameOverride, overwrite, unique) {
+    const movedOn = () => {
+      if (task?.() === forTask) return false;
+      showNotice(`“${file.name || 'The file'}” wasn’t attached: the dialog shows another task now.`);
+      return true;
+    };
+    if (movedOn()) return;
     const start = textarea.selectionStart, end = textarea.selectionEnd;
     const isImage = file.type.startsWith('image/');
     const name = filenameOverride || file.name || 'file';
@@ -124,26 +140,28 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     // The page the file goes in: a private page's uploads are private too.
     const into = typeof page === 'function' ? page() : page;
     if (into) fd.append('page', into);
-    // The task the file is for (its id): a task's files are seen by who sees it.
-    const forTask = task?.();
+    // A task's files are seen by who sees it.
     if (forTask) fd.append('task', forTask);
     try {
       const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const said = await res.text();
+      if (movedOn()) return;
       if (res.status === 409) {
-        const { filename } = await res.json();
+        const { filename } = JSON.parse(said);
         // Remove placeholder while dialog is open
         replacePlaceholder('');
         onChange();
         const choice = await askConflict(filename);
-        if (choice) await uploadFileAtCursor(file, choice.name, choice.overwrite);
+        if (choice) await uploadFileAtCursor(file, forTask, choice.name, choice.overwrite);
         return;
       }
       // Too large (413) or the wiki full (507): the server says why.
-      if (res.status === 413 || res.status === 507) alert(await res.text());
+      if (res.status === 413 || res.status === 507) alert(said);
       if (!res.ok) throw new Error();
-      const { url } = await res.json();
+      const { url } = JSON.parse(said);
       replacePlaceholder(isImage ? `![${name}](${url})` : `[${name}](${url})`);
     } catch (_) {
+      if (movedOn()) return;
       replacePlaceholder('');
     }
     onChange();
@@ -156,7 +174,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
       const file = fileItem.getAsFile();
       // Clipboard images (screenshots) get a unique UUID — no conflict dialog
       const unique = file.type.startsWith('image/');
-      await uploadFileAtCursor(file, null, false, unique);
+      await uploadFiles([file], unique);
       return;
     }
     await pasteUrlAsLink(textarea, e);
@@ -168,16 +186,14 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     if (!files.length) return;
     e.preventDefault();
     textarea.focus();
-    for (const file of files) {
-      await uploadFileAtCursor(file);
-    }
+    await uploadFiles(files);
   });
 
   attachInput?.addEventListener('change', async () => {
     const files = Array.from(attachInput.files);
     attachInput.value = '';
     textarea.focus();
-    for (const file of files) await uploadFileAtCursor(file);
+    await uploadFiles(files);
   });
 
   // ── Formatting bar ──────────────────────────────────────────────────────────

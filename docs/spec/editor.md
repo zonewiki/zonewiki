@@ -331,6 +331,7 @@ While the file uploads a placeholder stands where it goes (`![uploading…]()`, 
 Both go in as typing does (`putText` in `js/mdedit.js`: `execCommand('insertText')`), so Ctrl+Z takes the link back to the placeholder, a second one takes that out, and what was typed before stays undoable; it once set `textarea.value`, which wiped the undo history.
 The placeholder is looked for where it was put, then anywhere, since text typed before it meanwhile moves it.
 Only where the browser can't insert (the textarea no longer shown, the focus elsewhere) is the text set directly, without an undo step.
+In a task's dialog that shows another task by the time the upload answers, nothing is put in (A task's files in `docs/spec/tasks.md`).
 
 ### Names and clashes
 

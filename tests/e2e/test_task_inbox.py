@@ -490,3 +490,54 @@ def test_a_file_pasted_into_a_comment_is_the_tasks(alice, wiki):
         data.items.add(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
         ta.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }""")
     expect(comment).to_have_value(re.compile(rf"\(/_tasks/files/{id}/_assets/notes\.txt\)"))
+
+
+def held_route(page, url):
+    """The requests to url, held back until a test lets them go."""
+    held = []
+    page.route(url, lambda route: held.append(route))
+    return held
+
+
+ATTACHED = [{"name": n, "mimeType": "text/plain", "buffer": b"hello"} for n in ("one.txt", "two.txt")]
+
+
+@pytest.mark.parametrize("answer", ["uploaded", "cut off", "conflict"])
+@pytest.mark.parametrize("first, then", [("First", "Second"), ("First", None), (None, None)])
+def test_an_upload_still_running_leaves_the_next_task_alone(alice, first, then, answer):
+    """A file still uploading when the dialog opens on another task (None: a
+    new one) isn't linked there, nor are the files after it uploaded for
+    it: a notice says that each wasn't attached."""
+    for title in ("First", "Second"):
+        new(alice, title, description="As it was")
+    alice.goto("/tasks?view=open&group=none")
+    modal = alice.locator("#task-edit-modal")
+    notes = modal.locator("#task-edit-desc")
+
+    def open_dialog(title):
+        if title:
+            return open_edit(alice, title)
+        alice.locator("#task-add-btn").click()
+        expect(modal).to_be_visible()
+        notes.fill("As it was")
+
+    held = held_route(alice, "**/api/upload")
+    open_dialog(first)
+    modal.locator("#task-edit-attach").set_input_files(ATTACHED)
+    wait_until(alice, lambda: held, settled=False)
+    modal.get_by_role("button", name="Cancel").click()
+    expect(modal).to_be_hidden()
+    open_dialog(then)
+    modal.locator("#task-edit-title").focus()
+    if answer == "uploaded":
+        held[0].continue_()
+    elif answer == "cut off":
+        held[0].abort()
+    else:
+        held[0].fulfill(status=409, json={"conflict": True, "filename": "one.txt"})
+    for name in ("one.txt", "two.txt"):
+        expect(alice.get_by_text(f"“{name}” wasn’t attached: the dialog shows another task now.")).to_be_visible()
+    expect(notes).to_have_value("As it was")
+    expect(modal.locator("#task-edit-title")).to_be_focused()
+    expect(alice.locator("#upload-conflict-modal")).to_be_hidden()
+    assert len(held) == 1
