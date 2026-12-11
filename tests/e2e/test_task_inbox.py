@@ -603,6 +603,22 @@ def test_save_while_a_file_uploads_waits_for_its_link(alice, field):
     assert "[one.txt]()" not in saved
 
 
+def test_save_waiting_for_a_file_saves_the_assignee_typed_meanwhile(alice):
+    """Save waits for a file still uploading; the name typed into Assignee
+    meanwhile is the one saved, not the one there when Save was pressed."""
+    new(alice, "First", description="As it was", list="team")
+    alice.goto("/tasks?view=open&group=none")
+    modal = open_edit(alice, "First")
+    held = start_upload(alice, modal, "description")
+    modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
+    expect(modal).to_be_visible()
+    modal.locator("#task-edit-assignee").fill("bob")
+    held[0].continue_()
+    expect(modal).to_be_hidden()
+    wait_until(alice, lambda: "one.txt" in (task(alice, "First").get("description") or ""))
+    assert task(alice, "First").get("assignee") == "bob"
+
+
 @pytest.mark.parametrize("then", ["closed", "reopened"])
 @pytest.mark.parametrize("field", ["description", "comment"])
 def test_an_upload_still_running_when_its_dialog_closes_is_linked_nowhere(alice, field, then):
