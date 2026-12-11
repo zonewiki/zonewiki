@@ -5,7 +5,7 @@
 // fields js/taskdates.js's, the quick-add shorthand and several new tasks at
 // once js/taskquick.js's.
 import TasksCore from '../tasks-core.js';
-import { attachTagAc, dateOffset, listForField, loadPeople, people, tagWordOf } from './taskutil.js';
+import { attachTagAc, dateOffset, listForField, loadPeople, people, showNotice, tagWordOf } from './taskutil.js';
 
 const { tagCounts, rankTags } = TasksCore;
 
@@ -279,7 +279,7 @@ app.listSelect?.addEventListener('change', e => {
 // shared). The list is made at once
 // (POST /api/tasks/lists, as the dialog that moves tasks makes one), every
 // task app of the page learns of it (zone:list-made), and the field names
-// it.
+// it, if its dialogs are still where Create was pressed (a notice instead).
 // New list…'s For of the space home, as an address names it (main,
 // private, private/<space> a private space of the user's, a space's name).
 const homeFor = home => !home || home === 'main' ? '' : home === 'private' ? 'private'
@@ -323,6 +323,7 @@ function openNewList() {
     ev.stopPropagation();
     if (creating) return;
     creating = true;
+    const mine = opening();   // the edit dialog the list is asked for
     let made = null, why = 'The list couldn’t be made';
     try {
       const res = await fetch('/api/tasks/lists', {
@@ -340,7 +341,15 @@ function openNewList() {
       nameInput.focus();
       return;
     }
+    // The list is there whatever the dialogs did meanwhile: every task app learns it.
     document.dispatchEvent(new CustomEvent('zone:list-made', { detail: made }));
+    // This small dialog closed, or its edit dialog closed or opened anew,
+    // while the list was made: no field takes it (Cancel or Esc says "not
+    // this one"), and the person is told what did happen.
+    if (!dlg.open || opening() !== mine) {
+      showNotice(`The list “${made.name || nameInput.value.trim()}” was made; no task was put in it.`);
+      return;
+    }
     fillLists(listTask, made.ref);
     sel.dispatchEvent(new Event('change', { bubbles: true }));
     close();
@@ -534,7 +543,7 @@ function openEditModal(taskId, opts) {
   app.syncDates('open');
   if (!task) app.titleChanged();   // a title the dialog opens with (the editor's Make task)
   setReads(task);
-  openedData = task ? formData(assigning() ? editAssignee() : null) : null;
+  opened = { data: task ? formData(assigning() ? editAssignee() : null) : null };
   app.modal.showModal();
   if (readsTask && task.description) app.setNotesPreview(true, false);
   // A task someone gave you, opened: no longer new, and its History here says so.
@@ -602,20 +611,26 @@ function formData(assignee) {
     ...(assigning() ? { assignee } : {}),
   };
 }
-// What the form held when an existing task's dialog opened: Save sends only
-// what differs from it (changedFields), so a field someone else changed
-// meanwhile isn't written back as it was when the dialog opened.
-let openedData = null;
-// Which opening of an existing task's dialog this is (null: none): after a
-// wait, another one means it was closed meanwhile.
-const opening = () => app.modal.open ? openedData : null;
+// This opening of the dialog, a new object every openEditModal (a new
+// task's too): an answer that comes after a wait belongs to the opening it
+// was asked in. Its data is what the form held when an existing task's
+// dialog opened (null for a new one): Save sends only what differs from it
+// (changedFields), so a field someone else changed meanwhile isn't written
+// back as it was when the dialog opened. A refused save brings back the same
+// opening.
+let opened = null;
+// Which opening this is (null: none open): after a wait, another one means
+// it was closed meanwhile.
+const opening = () => app.modal.open ? opened : null;
+// No other opening since mine (the dialog may be closed meanwhile): `opened === mine`.
 // The fields of data that differ from what the dialog opened with. The
 // repeat's three go together (the server reads them as one), and a
 // private task's assignee with the list that shares it. A changed title or description says what it started from
 // (was): the server refuses it when the task's is another text by now.
 function changedFields(data) {
-  if (!openedData) return data;
-  const same = k => JSON.stringify(data[k]) === JSON.stringify(openedData[k]);
+  const was0 = opened?.data;
+  if (!was0) return data;
+  const same = k => JSON.stringify(data[k]) === JSON.stringify(was0[k]);
   const rec = ['rec_type', 'rec_interval', 'rec_from'];
   const out = {};
   for (const k of Object.keys(data)) {
@@ -629,7 +644,7 @@ function changedFields(data) {
     if ('assignee' in data) out.assignee = data.assignee;
   }
   const was = {};
-  for (const k of ['title', 'description']) if (k in out) was[k] = openedData[k];
+  for (const k of ['title', 'description']) if (k in out) was[k] = was0[k];
   if (Object.keys(was).length) out.was = was;
   return out;
 }

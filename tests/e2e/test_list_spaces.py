@@ -8,6 +8,8 @@ import re
 import pytest
 from playwright.sync_api import expect
 
+from conftest import wait_until
+
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -147,6 +149,54 @@ def test_new_list_in_the_list_field_asks_for_which_space(bob, wiki):
     expect(modal.locator("#task-edit-list")).to_have_value("recipes/stock")
     expect(modal.locator("#task-edit-list option:checked")).to_have_text("Recipes / stock")
     expect(modal.locator("#task-edit-target")).to_have_text(say.adds_to(say.space_sees("Recipes"), "Recipes / stock"))
+
+
+@pytest.mark.parametrize("then", ["small closed", "Add task", "Mine"])
+@pytest.mark.parametrize("start", ["Add task", "Mine"])
+def test_a_list_made_after_its_dialog_closed_is_put_nowhere(bob, wiki, start, then):
+    """New list…'s answer after its dialog was closed (Esc on the small one;
+    or both, and Add task or the private task Mine opened again): the list
+    is made, but no List field names it, so the task stays where it was,
+    seen by bob only; a notice says so."""
+    new_list(bob, "todo", "")                     # a list there is: the List field shows
+    new_task(bob, "Mine", "")
+    bob.goto("/tasks?view=open&group=none")
+    held = []
+    bob.route("**/api/tasks/lists", lambda route: held.append(route) if route.request.method == "POST" else route.fallback())
+    modal = bob.locator("#task-edit-modal")
+    field = modal.locator("#task-edit-list")
+
+    def open_dialog(which):
+        if which == "Mine":
+            return open_edit(bob, "Mine")
+        bob.locator("#task-add-btn").click()
+        expect(modal).to_be_visible()
+
+    open_dialog(start)
+    field.select_option(label="New list…")
+    bob.locator("#task-new-list-name").fill("shop")
+    bob.locator("#task-new-list-create").click()
+    wait_until(bob, lambda: held, settled=False)
+    bob.keyboard.press("Escape")
+    expect(bob.locator(".list-new-modal")).to_have_count(0)
+    which = start
+    if then != "small closed":
+        modal.get_by_role("button", name="Cancel").last.click()
+        expect(modal).to_be_hidden()
+        open_dialog(then)
+        which = then
+    held[0].continue_()
+    expect(bob.get_by_text("The list “shop” was made; no task was put in it.")).to_be_visible()
+    expect(field).to_have_value("")
+    if which == "Add task":
+        expect(modal.locator("#task-edit-target")).to_have_text(say.adds_to(say.ONLY_YOU))
+        modal.locator("#task-edit-title").fill("Secret")
+    else:
+        modal.locator("#task-edit-title").fill("Mine, still")
+    modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
+    expect(modal).to_be_hidden()
+    made = next(t for t in bob.request.get("/api/tasks").json() if t["title"] in ("Secret", "Mine, still"))
+    assert (made.get("list") or "", made["private"]) == ("", True)
 
 
 def test_new_list_in_the_move_dialog_asks_for_which_space(bob, wiki):

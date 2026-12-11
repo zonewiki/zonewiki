@@ -809,6 +809,7 @@ A task in a list the page doesn't know yet (Sections by list) has that list too,
 
 **New list…** asks for a name in a small dialog over this one (`.list-new-modal`, `openNewList`; **For**, as on the Tasks page: Making a list, your own space off for a shared task, which stays shared) and makes the list at once (`POST /api/tasks/lists`, pinned as one made in the dialog that moves tasks: The move dialog); the field then names it, and the task goes into it with Save.
 A name that won't do is said in that dialog; Cancel or Esc leaves the field as it was.
+The list is made by the server's answer, so a dialog closed before it comes (Esc on the small one, or Cancel on the task's and another opened meanwhile) still gets it made, and offered from then on, but no List field takes it: the task stays where its field said, and a notice says "The list “shop” was made; no task was put in it." (`opening` in `js/taskmodal.js`).
 
 A new task starts in the list of the view it was made in, else in the Inbox (Where a new task goes); choosing another moves the task.
 
@@ -1300,6 +1301,7 @@ The field has the description's markdown helpers (`markdownEditor`): lists go on
 ✎ edits a comment in place: the same field takes the comment's place, with its text (Save or Ctrl+Enter saves, Esc cancels without closing the modal); × deletes it with an undo toast.
 A comment still in its field is not lost: the modal's Save saves it with the task, and ✎ or × on another comment saves it first.
 A dialog cancelled while its comment is being saved still saves the comment, but nothing else: what Save was to save after it is dropped, as Cancel says, and a dialog opened meanwhile is left alone (`opening` in `js/taskmodal.js`); a comment refused then is told by the notice only.
+Every opening of the dialog, a new task's too, is its own (`opened`, a new object every `openEditModal`; a refused save brings back the same one): an answer that comes after a wait is used only in the opening it was asked in, and an opening since leaves what is typed there alone.
 The text comes back with a file's line ends (`CommentText`: `\r\n` becomes `\n`).
 
 ### Who may change a comment
