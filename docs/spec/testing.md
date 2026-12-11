@@ -392,6 +392,7 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `go/internal/taskfiles/taskfiles_test.go` | tasks.md | Task files on disk: filing by owner, list and month, parsed-once reads, files changed by hand, `TestHolds` |
 | `go/internal/taskfiles/closed_test.go` | tasks.md | Closed tasks by month and year, archives emptied, archived and forgotten |
 | `go/internal/taskfiles/writes_test.go` | tasks.md | A write: the files it reads and leaves alone, corrupt files, who may write, commits, catch-up |
+| `go/internal/taskmodel/recurrence_test.go` | tasks.md | A series' next occurrence from its date: each unit and interval, a month's day clamped and remembered (the 31st, Feb 29), caught up to today, after today when skipped, from the completion; a recurrence as a request or a snapshot gives it |
 | `go/internal/taskmodel/task_test.go` | tasks.md | A task read leniently and written in key order, assignees, `TestSame`, `TestKnownKeysWrittenOnce` |
 | `go/internal/taskmodel/owner_test.go` | tasks.md | An owner: each constructor, read back from its text and written again for every form (odd ones too: `"@"`, `"@@x"`, `" alice"`, `ſ`), each method's answer for every form, the same answers as the owner's text gave, and owners' order, comparison and JSON as their text's |
 | `go/internal/textsearch/search_test.go` | search.md | BM25, stemming, fuzzy, query syntax, excerpts, an index's views and layers, rank fusion |

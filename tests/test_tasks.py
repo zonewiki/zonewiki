@@ -250,71 +250,6 @@ class TestRecurring:
         assert spawned["due_date"] == _future(11)
         assert spawned["closed_at"] is None
 
-    def test_daily_recurrence_interval(self, client):
-        task = create_task(client, title="Every 3 days",
-                           due_date=_future(10),
-                           rec_type="daily", rec_interval=3).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        spawned = next(t for t in tasks if t["id"] != task["id"])
-        assert spawned["due_date"] == _future(13)
-
-    def test_weekly_recurrence(self, client):
-        task = create_task(client, title="Weekly review",
-                           due_date=_future(3),
-                           rec_type="weekly", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        spawned = next(t for t in tasks if t["id"] != task["id"])
-        assert spawned["due_date"] == _future(10)
-
-    def test_weekly_recurrence_interval(self, client):
-        task = create_task(client, title="Biweekly",
-                           due_date=_future(3),
-                           rec_type="weekly", rec_interval=2).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        spawned = next(t for t in tasks if t["id"] != task["id"])
-        assert spawned["due_date"] == _future(17)
-
-    def test_monthly_recurrence(self, client):
-        task = create_task(client, title="Monthly report",
-                           due_date="2099-01-15",
-                           rec_type="monthly", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        spawned = next(t for t in tasks if t["id"] != task["id"])
-        assert spawned["due_date"] == "2099-02-15"
-
-    def test_monthly_recurrence_day_clamped(self, client):
-        # Jan 31 clamps to the real end of February
-        task = create_task(client, title="End of month",
-                           due_date="2099-01-31",
-                           rec_type="monthly", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        spawned = next(t for t in tasks if t["id"] != task["id"])
-        assert spawned["due_date"] == "2099-02-28"
-
-    def test_monthly_recurrence_leap_year(self, client):
-        task = create_task(client, title="End of month",
-                           due_date="2096-01-31",
-                           rec_type="monthly", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        spawned = next(t for t in tasks if t["id"] != task["id"])
-        assert spawned["due_date"] == "2096-02-29"
-
-    def test_monthly_recurrence_keeps_month_end_day(self, client):
-        # The clamp is per-step, not sticky-forward: Mar 31 → Apr 30
-        task = create_task(client, title="End of month",
-                           due_date="2099-03-31",
-                           rec_type="monthly", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        spawned = next(t for t in tasks if t["id"] != task["id"])
-        assert spawned["due_date"] == "2099-04-30"
-
     def _complete_and_get_spawn(self, client, task_id):
         client.put(f"/api/tasks/{task_id}", json={"completed": True})
         return next(t for t in client.get("/api/tasks").get_json()
@@ -403,15 +338,6 @@ class TestRecurring:
         task = create_task(client, title="Rare", due_date="2099-01-01",
                            rec_type="daily", rec_interval=999).get_json()
         assert self._complete_and_get_spawn(client, task["id"])["due_date"] == "2101-09-27"
-
-    def test_yearly_leap_day_returns_in_leap_years(self, client):
-        task = create_task(client, title="Leap", due_date="2092-02-29",
-                           rec_type="yearly", rec_interval=1).get_json()
-        dues = []
-        for _ in range(4):
-            task = self._complete_and_get_spawn(client, task["id"])
-            dues.append(task["due_date"])
-        assert dues == ["2093-02-28", "2094-02-28", "2095-02-28", "2096-02-29"]
 
     def test_start_only_monthly_does_not_drift(self, client):
         task = create_task(client, title="Start end", start_date="2099-01-31",
@@ -814,28 +740,6 @@ class TestIndependentDates:
 
 
 class TestYearlyRecurrence:
-    def test_yearly_spawn_advances_one_year(self, client):
-        tid = client.post("/api/tasks", json={
-            "title": "Annual", "due_date": "2026-07-01",
-            "rec_type": "yearly", "rec_interval": 1,
-        }).get_json()["id"]
-        client.put(f"/api/tasks/{tid}", json={"completed": True})
-        spawned = [t for t in client.get("/api/tasks").get_json()
-                   if t["id"] != tid and not t["closed_at"]]
-        assert len(spawned) == 1
-        assert spawned[0]["due_date"] == "2027-07-01"
-        assert spawned[0]["recurrence"]["type"] == "yearly"
-
-    def test_yearly_leap_day_clamps(self, client):
-        tid = client.post("/api/tasks", json={
-            "title": "Leap", "due_date": "2028-02-29",
-            "rec_type": "yearly", "rec_interval": 1,
-        }).get_json()["id"]
-        client.put(f"/api/tasks/{tid}", json={"completed": True})
-        spawned = [t for t in client.get("/api/tasks").get_json()
-                   if t["id"] != tid and not t["closed_at"]]
-        assert spawned[0]["due_date"] == "2029-02-28"
-
     def test_yearly_spawn_carries_start_gap(self, client):
         tid = client.post("/api/tasks", json={
             "title": "Annual+lead", "due_date": "2026-07-01", "start_date": "2026-06-21",
@@ -1345,27 +1249,6 @@ class TestCreateFieldParity:
 
 
 class TestRecurrenceCatchUp:
-    def test_overdue_daily_catches_up_to_today(self, client):
-        """Completing a long-overdue daily task never spawns an overdue instance."""
-        past = (date.today() - timedelta(days=30)).isoformat()
-        task = create_task(client, title="Overdue daily", due_date=past,
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        spawned = client.get("/api/tasks").get_json()[0]
-        assert spawned["due_date"] == date.today().isoformat()
-
-    def test_overdue_weekly_stays_calendar_aligned(self, client):
-        """Catch-up advances in whole intervals from the original due date."""
-        base = date.today() - timedelta(days=30)
-        task = create_task(client, title="Overdue weekly", due_date=base.isoformat(),
-                           rec_type="weekly", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        spawned = client.get("/api/tasks").get_json()[0]
-        next_due = date.fromisoformat(spawned["due_date"])
-        assert next_due >= date.today()
-        assert (next_due - base).days % 7 == 0
-        assert (next_due - date.today()).days < 7
-
     def test_from_completion_steps_from_today(self, client):
         """recurrence.from == completion anchors the next due date on today."""
         past = (date.today() - timedelta(days=10)).isoformat()
@@ -1595,14 +1478,6 @@ class TestSkipOccurrence:
 
     # Skipping an overdue occurrence must not bring the series back today:
     # the next one is the first after today (catch-up is > today, not >= today).
-    def test_skip_overdue_daily_due_moves_to_tomorrow(self, client):
-        task = create_task(client, title="Daily", due_date=_past(3),
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"skip": True})
-        active = client.get("/api/tasks").get_json()
-        assert len(active) == 1
-        assert active[0]["due_date"] == _future(1)
-
     def test_skip_overdue_daily_start_moves_to_tomorrow(self, client):
         task = create_task(client, title="Daily on focus", start_date=_past(3),
                            rec_type="daily", rec_interval=1).get_json()
@@ -1611,26 +1486,6 @@ class TestSkipOccurrence:
         assert len(active) == 1
         assert active[0]["start_date"] == _future(1)
         assert active[0]["due_date"] is None
-
-    def test_skip_overdue_weekly_moves_to_next_weekly_date_after_today(self, client):
-        task = create_task(client, title="Weekly", due_date=_past(10),
-                           rec_type="weekly", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"skip": True})
-        active = client.get("/api/tasks").get_json()
-        assert active[0]["due_date"] == _future(4)
-
-    def test_skip_due_today_moves_to_tomorrow(self, client):
-        task = create_task(client, title="Daily today", due_date=_today(),
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"skip": True})
-        assert client.get("/api/tasks").get_json()[0]["due_date"] == _future(1)
-
-    def test_completing_overdue_daily_still_lands_today(self, client):
-        # Completing is unchanged: you did it today, so the next one is due today.
-        task = create_task(client, title="Daily", due_date=_past(3),
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        assert client.get("/api/tasks").get_json()[0]["due_date"] == _today()
 
 
 class TestLimitParam:
@@ -2194,12 +2049,6 @@ class TestMalformedInput:
                            json={"ids": [task["id"]], "add": "x"}).status_code == 400
         assert client.post("/api/tasks/batch-tag",
                            json={"ids": [task["id"]], "add": [1]}).status_code == 400
-
-    def test_restore_bad_interval_degrades_instead_of_500(self, client):
-        resp = client.post("/api/tasks/restore", json={"tasks": [
-            {"title": "T", "recurrence": {"type": "daily", "interval": "x"}}]})
-        assert resp.status_code == 201
-        assert resp.get_json()[0]["recurrence"]["interval"] == 1
 
 
 class TestNoTaskLinking:
