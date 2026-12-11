@@ -20,7 +20,7 @@ func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 	}
 	// The semantic index is a package (go/internal/semantic), which can't
 	// name the shared place; semantic.go is what the wiki hands it.
-	searchFiles := []string{"internal/wiki/retrieval.go", "internal/web/retrievalweb.go", "internal/wiki/searchdocs.go", "internal/wiki/searchindex.go", "internal/wiki/searchrank.go", "internal/wiki/semantic.go"}
+	searchFiles := []string{"internal/wiki/retrieval.go", "internal/web/retrievalweb.go", "internal/wiki/searchdocs.go", "internal/wiki/searchindex.go", "internal/wiki/searchrank.go", "internal/wiki/searchstruct.go", "internal/wiki/semantic.go"}
 	s := readSource(t)
 	for _, f := range searchFiles {
 		if s.files[f] == nil {
