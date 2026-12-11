@@ -4634,6 +4634,45 @@ def test_the_dialog_shows_rare_fields_when_set_or_asked_for(page, wiki):
     expect(modal.locator("#task-edit-rec-note")).to_have_text("To repeat, a task needs a due or start date.")
 
 
+def test_from_done_is_saved_and_shown_again(page, wiki):
+    # From done, in a repeating task's dialog: the next one is counted from
+    # the day it is done, not from its date.
+    page.request.post("/api/tasks", data={"title": "Water plants", "due_date": "2099-01-10", "rec_type": "weekly"})
+    page.goto("/tasks?view=open&group=none")
+    repeats_from = lambda: task_by_title(page, "Water plants")["recurrence"]["from"]
+    for ticked, stored in ((True, "completion"), (False, "due")):
+        modal = open_edit(page, "Water plants")
+        box = modal.locator("#task-edit-rec-from")
+        expect(box).to_be_visible()
+        expect(box).to_be_checked(checked=not ticked)          # as it was saved
+        box.set_checked(ticked)
+        modal.get_by_role("button", name="Save").click()
+        expect(modal).to_be_hidden()
+        wait_until(page, lambda: repeats_from() == stored)
+
+
+def test_a_date_set_by_days_or_the_fix_takes_its_word_out_of_the_title(page, wiki):
+    page.goto("/tasks?view=open&group=none")
+    page.locator("#task-add-btn").click()
+    modal = page.locator("#task-edit-modal")
+    title, start, due = (modal.locator(f"#task-edit-{f}") for f in ("title", "start", "due"))
+    title.fill("Report tomorrow due:+5")
+    expect(start).to_have_value(_day(1))
+    # Days before due sets Start, which no longer is what the title said.
+    modal.locator("#task-edit-more-lead").click()
+    expect(modal.locator("#task-edit-lead")).to_have_value("4")
+    modal.locator("#task-edit-lead").fill("3")
+    expect(title).to_have_value("Report due:+5")
+    expect(start).to_have_value(_day(2))
+    # Start after Due: the fix sets the deadline, and the same goes for it.
+    modal.locator("[data-date-trigger='task-edit-start']").click()
+    _pick(page, _day(6))
+    modal.get_by_role("button", name=re.compile("^Move deadline to")).click()
+    expect(title).to_have_value("Report")
+    expect(start).to_have_value(_day(6))
+    expect(due).to_have_value(_day(6))
+
+
 def test_the_description_grows_and_has_its_bar_while_written_in(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
