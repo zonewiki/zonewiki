@@ -111,6 +111,13 @@ class TestRefused:
     def test_a_hole_in_script_style_or_a_comment(self, template):
         assert threw(built(template)).startswith("Error")
 
+    @pytest.mark.parametrize("template", [
+        "<b title=", "<b ", "<a href=\\\"", "<script>", "<!-- "])
+    def test_an_html_that_ends_inside_a_tag_script_or_comment(self, template):
+        # Put into another, its holes would be read as text: html`${open}${x}>`
+        # with open = html`<b title=` lets x = 'a onclick=…' in unquoted.
+        assert "ends inside" in threw(built(template))
+
     def test_after_a_script_text_is_text_again(self):
         assert built("<script src=\"/a.js\"></script><p>${'<i>'}</p>") == "<script src=\"/a.js\"></script><p>&lt;i&gt;</p>"
 

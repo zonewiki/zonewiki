@@ -137,7 +137,8 @@ class Scan {
 /** html`<b>${name}</b>`: every value escaped; an Html goes in as it is; an
  *  array is joined; null, undefined and false are nothing. Refuses (throws)
  *  a value in an unquoted attribute value, text in tag position, a value in
- *  script, style or a comment, and true or an object. A plain-text href,
+ *  script, style or a comment, true or an object, and a template that ends
+ *  inside a tag, script, style or comment. A plain-text href,
  *  src, action or formaction that isn't the web, mail or this wiki becomes '#'.
  *  @param {TemplateStringsArray} strings @param {...HtmlValue} values @returns {Html} */
 export function html(strings, ...values) {
@@ -148,6 +149,9 @@ export function html(strings, ...values) {
     out += scan.put(values[i]) + strings[i + 1];
     scan.read(strings[i + 1]);
   }
+  // Put into another html``, its end would be read as text, and that one's
+  // holes with it: html`${html`<b title=`}${x}>` would let x in unquoted.
+  if (scan.state !== TEXT) throw new Error('html``: it ends inside a tag, a script, a style or a comment');
   return new Html(MADE, out);
 }
 

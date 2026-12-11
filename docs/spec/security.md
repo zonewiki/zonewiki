@@ -813,7 +813,8 @@ putHtml(el, html`<li title="${task.title}">${name}${off ? html` disabled` : ''}<
 - a value in an unquoted attribute value (`href=${x}`): a space or a `>` in it starts another attribute; the fix is to write the quotes;
 - text in tag position (`<b ${x}>`), where a string would be an attribute; an `html` or `''` is allowed there;
 - a value inside `<script>`, `<style>` or a comment, where entities mean nothing;
-- `true` or an object (`${a || b}` that gave true, a task): a mistake, not text.
+- `true` or an object (`${a || b}` that gave true, a task): a mistake, not text;
+- a template that ends inside a tag, a script, a style or a comment (`` html`<b title=` ``): put into another `html`, its holes would be read as in text.
 
 A thrown error is uncaught in the browser, and the browser tests fail on any (`tests/e2e/conftest.py`), so a misuse is found there.
 
