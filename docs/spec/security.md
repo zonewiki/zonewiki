@@ -803,10 +803,10 @@ putHtml(el, html`<li title="${task.title}"${attrs({ hidden: off, href: link })}>
 
 | Part | What it does |
 |------|--------------|
-| `` html`…` `` | Escapes every value (`& < > " '`) in text and in a quoted attribute; in text another `html` or a `trusted()` goes in as it is, an array joined, `null`, `undefined`, `false` and `''` as nothing |
+| `` html`…` `` | Escapes every value (`& < > " '`) in text and in a quoted attribute; in text another `html` goes in as it is and a `trusted()` as a placeholder (below), an array joined, `null`, `undefined`, `false` and `''` as nothing |
 | `attrs({name: value, …})` | The attributes a tag has only sometimes, the one thing `html` takes in tag position: each value escaped and a link checked (below), `true` a bare attribute, `false`, `null`, `undefined` left out. It refuses a name that isn't `[a-zA-Z][a-zA-Z0-9:-]*`, a name starting with `on`, `style` and `srcdoc`, and a value that isn't text |
 | `trusted(text)` | Marks HTML someone else made safe, let in as it is: the server's rendered markdown (`renderMd`, then `defuseHTML`), Go's `html/template`, the search's excerpts (`textsearch.Excerpt`: escaped text and `<mark>`), hljs's and mermaid's output. A comment beside each call names who sanitized it |
-| `putHtml(el, h)` | The one setter of `innerHTML`; it refuses a string |
+| `putHtml(el, h)` | The one setter of `innerHTML`; it refuses a string. It fills each `trusted()` placeholder with that part's own nodes |
 | `htmlNodes(h)` | The nodes of an `Html`, to append (the hidden task app's markup) |
 
 `html` reads the template's fixed text to know where each value stands, as the browser's parser would (only the HTML spaces end a name, a `/` ends an attribute's name, what follows a non-empty `attrs()` is a new attribute), and refuses (throws) what escaping can't make safe:
@@ -818,7 +818,11 @@ putHtml(el, html`<li title="${task.title}"${attrs({ hidden: off, href: link })}>
 - a value inside `<script>`, `<style>` or a comment, where entities mean nothing;
 - `true` or an object (`${a || b}` that gave true, a task): a mistake, not text;
 - a template that ends inside a tag, a script, a style or a comment (`` html`<b title=` ``): put into another `html`, its holes would be read as in text.
-- a `trusted()` put into an `html` that leaves a tag, a script, a style or a comment open (`` html`${trusted('<img src=')}${x}>` ``): the next value would be read inside it, unchecked. `trusted()` put in alone with `putHtml` is not read.
+- an `html` or `trusted()` inside `<textarea>` or `<title>`, which hold text only.
+
+A `trusted()` in an `html` is never spliced into its text: `html` puts a placeholder there (`<template data-trusted="id">`) and keeps the part beside the text.
+`putHtml` and `htmlNodes` parse the text, collect its placeholders, then replace each with its part parsed on its own, so a part that leaves a tag, an attribute, a comment or a style open (rendered markdown can: an unclosed `<!--`) spoils its own nodes only, never the template's later values; a placeholder inside a part, or written in a value (escaped), is never filled.
+An `Html` with parts isn't text: `String(h)` throws. `putHtml(el, trusted(x))` alone is a plain `innerHTML`.
 
 A thrown error is uncaught in the browser, and the browser tests fail on any (`tests/e2e/conftest.py`), so a misuse is found there.
 

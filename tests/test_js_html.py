@@ -126,22 +126,33 @@ class TestRefused:
 
 
 class TestTrustedAndPut:
-    def test_trusted_goes_in_as_it_is(self):
-        assert run_html("return String(html`<div>${trusted('<p onclick=\"x\">a &amp; b</p>')}</div>`);") == (
-            "<div><p onclick=\"x\">a &amp; b</p></div>")
+    def test_trusted_goes_in_as_a_placeholder_kept_beside_the_text(self):
+        # putHtml fills it with the part parsed on its own (tests/e2e/test_html_trusted.py):
+        # as text, the Html would be its placeholders, so it isn't handed out.
+        assert "putHtml" in threw(run_html("return String(html`<div>${trusted('<p>a</p>')}</div>`);"))
+        assert "putHtml" in threw(run_html("return String(trusted('<p>a</p>'));"))
+        assert "putHtml" in threw(run_html("return `${html`<i>${html`<b>${trusted('x')}</b>`}</i>`}`;"))
         assert run_html("return trusted('<b>') instanceof Html;") is True
 
     @pytest.mark.parametrize("text", [
-        "<img src=", "<b ", '<a href="x', "<!-- a", "<style>b{}", "<b title='x'",
-        "<style></stylex>", "<script></scripts>"])
-    def test_a_trusted_that_leaves_a_tag_or_comment_open_is_refused(self, text):
-        # Else the next hole's value is read inside it:
-        # html`${trusted('<img src=')}${'x onerror=…'}>` adds attributes.
-        assert "leaves" in threw(built(f"${{trusted({json.dumps(text)})}}${{'x onerror=y'}}>"))
+        "<img src=", "<b ", '<a href="x', "<!-- a", "<style>b{}", "<b title='x'", "<!--><img title=\"-->"])
+    def test_a_trusted_that_leaves_a_tag_or_comment_open_goes_in(self, text):
+        # Its own nodes are all it can spoil (tests/e2e/test_html_trusted.py).
+        assert run_html(f"html`${{trusted({json.dumps(text)})}}${{'x onerror=y'}}>`; return 1;") == 1
 
-    def test_a_trusted_closed_after_a_style_goes_in(self):
-        assert built("${trusted('<svg><style>b{}</style><g/></svg> <!-- c -->')}") == (
-            "<svg><style>b{}</style><g/></svg> <!-- c -->")
+    @pytest.mark.parametrize("template", [
+        "<textarea>${trusted('<b>')}</textarea>", "<title>${html`<b>x</b>`}</title>",
+        "<b title=\"${trusted('x')}\">", "<b ${trusted('x')}>", "<style>${trusted('x')}</style>"])
+    def test_a_trusted_where_no_element_goes_is_refused(self, template):
+        assert threw(built(template)).startswith("Error")
+
+    def test_a_textarea_or_title_holds_escaped_text(self):
+        assert built("<textarea>${'</textarea><b>'}</textarea><p>${'<i>'}</p>") == (
+            "<textarea>&lt;/textarea&gt;&lt;b&gt;</textarea><p>&lt;i&gt;</p>")
+
+    @pytest.mark.parametrize("template", ["<style></stylex>${'x'}</style>", "<script></scripts>${'x'}</script>"])
+    def test_a_style_or_script_ends_at_its_own_end_tag_only(self, template):
+        assert "escaping means nothing" in threw(built(template))
 
     def test_put_html_sets_inner_html_from_an_html(self):
         assert run_html("const el = { innerHTML: '' }; putHtml(el, html`<b>${'<'}</b>`); return el.innerHTML;") == (

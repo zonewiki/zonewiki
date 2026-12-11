@@ -7,20 +7,37 @@
 
 const MADE = Symbol('html');
 
-/** HTML that is safe to insert: made by html`` or trusted(), never by hand. */
+// A trusted() part's place in an html``'s text, filled by putHtml with the
+// part parsed on its own: what the part leaves open (a tag, an attribute,
+// a comment) can't take in the template around it.
+let lastPart = 0;
+const placeholder = (/** @type {string} */ id) => `<template data-trusted="${id}"></template>`;
+
+/** @type {(h: Html) => {text: string, parts: Map<string, string>, lone: boolean}} */
+let partsOf;
+
+/** HTML that is safe to insert: made by html`` or trusted(), never by hand.
+ *  Its text holds a placeholder for each trusted() part, kept beside it. */
 export class Html {
   #text;
-  #foreign;
-  /** @param {symbol} token @param {string} text @param {boolean} [foreign] made by trusted() */
-  constructor(token, text, foreign = false) {
+  #parts;
+  #lone;
+  /** @param {symbol} token @param {string} text
+   *  @param {Map<string, string>} parts the trusted() texts by placeholder id
+   *  @param {boolean} [lone] made by trusted(), the one part alone */
+  constructor(token, text, parts, lone = false) {
     if (token !== MADE) throw new TypeError('Html is made by html`` or trusted()');
     this.#text = text;
-    this.#foreign = foreign;
+    this.#parts = parts;
+    this.#lone = lone;
   }
-  toString() { return this.#text; }
-  /** Whether h came from trusted(), not html``, so its markup was never read.
-   *  @param {Html} h */
-  static foreign(h) { return h.#foreign; }
+  static { partsOf = h => ({ text: h.#text, parts: h.#parts, lone: h.#lone }); }
+  /** The HTML as text, for one without trusted() parts: with them, it
+   *  would be placeholders, not the HTML. */
+  toString() {
+    if (this.#parts.size) throw new TypeError('An Html with trusted() in it goes in with putHtml or htmlNodes, not as text');
+    return this.#text;
+  }
 }
 
 /** Attributes a tag has only sometimes, made by attrs(): the one thing
@@ -61,7 +78,7 @@ const escape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g,
 
 // Where a hole stands in the markup, read from the template's fixed text.
 const TEXT = 0, TAG_NAME = 1, IN_TAG = 2, ATTR_NAME = 3, AFTER_NAME = 4, BEFORE_VALUE = 5,
-  UNQUOTED = 6, QUOTED = 7, RAW = 8, COMMENT = 9;
+  UNQUOTED = 6, QUOTED = 7, RAW = 8, COMMENT = 9, RCDATA = 10;
 
 class Scan {
   state = TEXT;
@@ -71,6 +88,8 @@ class Scan {
   quote = '';       // the quoted value's quote
   value = '';       // the quoted value so far, unescaped (for URL attributes)
   rest = '';        // what is left of the fixed text to read
+  /** @type {Map<string, string>} */
+  parts = new Map(); // the trusted() parts put in, by placeholder id
 
   /** Read a piece of fixed text. @param {string} s */
   read(s) {
@@ -90,7 +109,7 @@ class Scan {
         case COMMENT:
           if (s.startsWith('-->', i)) { this.state = TEXT; i += 3; continue; }
           break;
-        case RAW: {
+        case RAW: case RCDATA: {
           // Only </style followed by a space, / or > ends it: </stylex is text.
           let end = i - 1;
           do end = s.toLowerCase().indexOf('</' + this.tag, end + 1);
@@ -138,7 +157,9 @@ class Scan {
   }
 
   endTag() {
-    this.state = !this.closing && (this.tag === 'script' || this.tag === 'style') ? RAW : TEXT;
+    this.state = this.closing ? TEXT
+      : this.tag === 'script' || this.tag === 'style' ? RAW
+      : this.tag === 'textarea' || this.tag === 'title' ? RCDATA : TEXT;
   }
 
   /** The text a hole's value stands for here. @param {HtmlValue} v @returns {string} */
@@ -173,17 +194,16 @@ class Scan {
         }
         throw new Error('html``: text or html in tag position; put attributes in with attrs()');
     }
+    if (this.state === RCDATA) {
+      // Text only: an html's placeholders would be text, not filled.
+      if (v instanceof Html) throw new Error(`html\`\`: an html or trusted() inside <${this.tag}>, which holds text only`);
+      return escape(String(v));
+    }
     if (this.state === TEXT) {
       if (!(v instanceof Html)) return escape(String(v));
-      // A trusted() that leaves a tag, script, style or comment open would
-      // have the next hole's value read inside it, unchecked:
-      // html`${trusted('<img src=')}${x}>` lets x add attributes.
-      if (Html.foreign(v)) {
-        const inner = new Scan();
-        inner.read(String(v));
-        if (inner.state !== TEXT) throw new Error('html``: a trusted() that leaves a tag, a script, a style or a comment open');
-      }
-      return String(v);
+      const { text, parts } = partsOf(v);
+      for (const [id, part] of parts) this.parts.set(id, part);
+      return text;
     }
     // In a quoted attribute value.
     if (UNESCAPABLE(this.attr)) {
@@ -205,7 +225,8 @@ class Scan {
  *  an on…, style or srcdoc attribute. A
  *  plain-text href, src, action, formaction, xlink:href, data or srcset
  *  link that isn't the web, mail or this wiki becomes '#'.
- *  A trusted() that leaves a tag, script, style or comment open is refused too.
+ *  A trusted() goes in as a placeholder that putHtml fills with it parsed
+ *  on its own; none in <textarea> or <title>, which hold text only.
  *  @param {TemplateStringsArray} strings @param {...HtmlValue} values @returns {Html} */
 export function html(strings, ...values) {
   const scan = new Scan();
@@ -218,7 +239,7 @@ export function html(strings, ...values) {
   // Put into another html``, its end would be read as text, and that one's
   // holes with it: html`${html`<b title=`}${x}>` would let x in unquoted.
   if (scan.state !== TEXT) throw new Error('html``: it ends inside a tag, a script, a style or a comment');
-  return new Html(MADE, out);
+  return new Html(MADE, out, scan.parts);
 }
 
 /** attrs({disabled: off, title: name}): the attributes a tag has only
@@ -246,13 +267,29 @@ export function attrs(map) {
 /** Server HTML meant as HTML (rendered markdown, an excerpt, hljs's or
  *  mermaid's output). Say beside the call who sanitized it.
  *  @param {string} text @returns {Html} */
-export function trusted(text) { return new Html(MADE, String(text), true); }
+export function trusted(text) {
+  const id = String(++lastPart);
+  return new Html(MADE, placeholder(id), new Map([[id, String(text)]]), true);
+}
 
-/** The one setter: el.innerHTML from an Html, never from a string.
- *  @param {{innerHTML: string}} el @param {Html} h */
+/** The one setter: el.innerHTML from an Html, never from a string. The
+ *  placeholders found in that parse, collected first, then each get the
+ *  nodes of their trusted() part, parsed on its own (a placeholder in a
+ *  part is never filled). A trusted() alone is a plain innerHTML.
+ *  @param {Element} el @param {Html} h */
 export function putHtml(el, h) {
   if (!(h instanceof Html)) throw new TypeError('putHtml takes html`` or trusted(), not a string');
-  el.innerHTML = String(h);
+  const { text, parts, lone } = partsOf(h);
+  if (lone) { el.innerHTML = [...parts.values()][0]; return; }
+  el.innerHTML = text;
+  if (!parts.size) return;
+  for (const holder of [...el.querySelectorAll('template[data-trusted]')]) {
+    const part = parts.get(holder.getAttribute('data-trusted') ?? '');
+    if (part === undefined) continue;
+    const own = document.createElement('template');
+    own.innerHTML = part;
+    holder.replaceWith(own.content);
+  }
 }
 
 /** The nodes of an Html, to append, insert or replace with. Parsed in a

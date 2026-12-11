@@ -428,7 +428,7 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `tests/test_spaces_ended.py` | users.md | A space ended: its members read its history and Deleted Pages, its pages don't come back while it is ended, nothing else lists it but Ended on Spaces, its list and title stay as they stood; Restore the space, asked first, and who may; its pages moved out telling its members nothing of where; twins: to a stranger and an ex-member taken out before the end, every route and tool that reads or changes it or its past answers as for a name no space has |
 | `tests/test_image.py` | deployment.md, security.md | Guard (above) |
 | `tests/test_js_guards.py` | testing.md | Guards (above): ESLint and the type check over the browser's code, and HTML set from text counted per file |
-| `tests/test_js_html.py` (Node) | security.md | `public/js/html.js`: what `html` and `attrs` escape and refuse, `trusted` (refused where it leaves a tag or comment open), `putHtml`, unsafe URLs made `#` |
+| `tests/test_js_html.py` (Node) | security.md | `public/js/html.js`: what `html` and `attrs` escape and refuse, `trusted` (a placeholder, refused where no element goes), `putHtml`, unsafe URLs made `#` |
 | `tests/test_group_lists.py` | tasks.md | A group's lists: the leak probes, members, moving a list to or from a group, the task's files |
 | `tests/test_import.py` | editor.md, security.md | Import pages: a private, a group's and a shared import, the report, who sees a waiting import, a viewer refused, zips refused (names, not a zip, too big, a full wiki) leaving nothing, the waiting folder gone after Import, Cancel, a second upload, an hour, a restart; a note named as a guide; the import undone |
 | `tests/test_list_owners.py` | tasks.md | A shared list's owners and what a member who is none may do |
@@ -492,6 +492,7 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `test_enlarge.py` | rendering.md | An image or a diagram enlarged: zoomed, dragged, pinched, by the keyboard; what stays a link |
 | `test_figures.py` | rendering.md | Math and Mermaid from the vendored copies |
 | `test_fold.py` | rendering.md | Folding sections |
+| `test_html_trusted.py` | security.md | `trusted()` in an `html` as the browser builds it: a part left open spoils its own nodes only, a forged placeholder isn't filled |
 | `test_import.py` | editor.md | Import pages from the search list: a zip uploaded, its report, Import, the folder's index, undone from Changes |
 | `test_format_bar.py` | editor.md | The formatting bar |
 | `test_groups.py` | users.md | Groups: Share…, the switcher, making, renaming and ending a group, name pills, the narrowing question |
