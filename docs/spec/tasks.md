@@ -1203,7 +1203,7 @@ In the modal a line separates each comment from the one before it; on a card eac
 
 ### Editing a description
 
-The edit modal's Description field is as tall as its text (`fitNotes` in `js/taskmodal.js`): two lines when empty, growing as the text does up to 45% of the window's height, where it scrolls.
+The edit modal's Description field is as tall as its text (`fitNotes` in `js/tasknotes.js`): two lines when empty, growing as the text does up to 45% of the window's height, where it scrolls.
 It has the page editor's markdown helpers (`markdownEditor` in `js/mdedit.js`): its formatting bar (`#task-edit-format`, without Make task, which is the editor's; shown only while the field has the focus, in the place of the "Description" label on the line above the field, which is as tall as the bar, so nothing moves; in a narrow dialog (≤640px) or under a finger on a line of its own under the label, where it scrolls sideways),
 Ctrl+B/I/K,
 Ctrl+Shift+X,

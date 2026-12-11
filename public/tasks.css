@@ -1288,7 +1288,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
    it shows: the label, or while the field has the focus the editor's
    formatting bar in its place (the label stays for screen readers), and
    Edit | Preview at the right. Then the textarea, or the preview in its
-   place (js/taskmodal.js setNotesPreview). */
+   place (js/tasknotes.js setNotesPreview). */
 .task-notes-head { display: flex; align-items: center; gap: .5rem; min-height: 2rem; }
 /* The head is taller than a label: taken back above it, so "Description" is
    as far from the title as "Tags" is from the description. */
@@ -1339,7 +1339,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
   opacity: .4; cursor: not-allowed;
 }
 .task-field textarea { resize: vertical; min-height: 60px; }
-/* The description is as tall as its text (js/taskmodal.js fitNotes), to a point. */
+/* The description is as tall as its text (js/tasknotes.js fitNotes), to a point. */
 .task-notes-field textarea { resize: none; min-height: 0; max-height: 45dvh; }
 /* Custom-calendar date field (replaces native <input type=date> in the modal) */
 .date-trigger {

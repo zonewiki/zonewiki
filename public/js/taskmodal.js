@@ -1,13 +1,11 @@
 // A task app's edit modal (tasks.js initTasksInstance): a task's fields
 // (the rare ones shown when set or asked for), its tags as chips, the
-// dates with their pickers and warnings, the notes
-// edited as a page is (with Edit | Preview), history and comments, the
+// dates with their pickers and warnings, history and comments, the
 // quick-add shorthand, several new tasks at once (the editor's Make task)
 // and the private box. What it uses of the app comes in app (its state in
-// app.st).
+// app.st); the notes are js/tasknotes.js's.
 import TasksCore from '../tasks-core.js';
 import { markdownEditor } from './mdedit.js';
-import { toggleCheckboxText } from './mdtext.js';
 import { renderFigures } from './figures.js';
 import { openDatePicker } from './datepicker.js';
 import { IMPORTANCE, attachTagAc, commentStamp, dateOffset, esc, formatDate, hashWordAtCaret, insertHashTag, listForField, loadPeople, noticeFromResponse, people, shortDate, tagWordOf, todayStr } from './taskutil.js';
@@ -17,92 +15,6 @@ const { addDays, tagCounts, rankTags, parseQuickAdd } = TasksCore;
 
 export function initTaskModal(app) {
 const { st } = app;
-
-// The notes are edited as a page is (js/mdedit.js): the formatting bar
-// (shown while the field has the focus, tasks.css), completion, snippets,
-// lists, file paste and drop. Tab stays the key to the next field (it still
-// expands a snippet). Edit | Preview (or F2) switches the field for the
-// notes as the card will show them, in the field's place and at least as
-// tall; it opens in Edit.
-const notesPreview = document.getElementById('task-edit-preview' + app.sfx);
-const notesBar = document.getElementById('task-edit-format' + app.sfx);
-const notesModeBtns = [...app.modal.querySelectorAll('[data-notes-mode]')];
-async function fetchNotesPreview() {
-  const text = app.descTextarea.value.trim();
-  if (!text) { notesPreview.innerHTML = '<p class="task-notes-empty">Nothing to preview</p>'; return; }
-  try {
-    const res = await fetch('/api/render-notes', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: [text] }),
-    });
-    if (res.ok && app.descTextarea.value.trim() === text) {
-      const got = await res.json();
-      notesPreview.innerHTML = got.notes[0];
-      notesPreview.zoneMarks = { text, marks: got.marks?.[0] || [] };   // where its boxes are in the text
-      highlightIn(notesPreview);
-      renderFigures(notesPreview);
-    }
-  } catch (_) { notesPreview.textContent = 'Could not render the preview'; }
-}
-const previewing = () => !!notesPreview && !notesPreview.hidden;
-function setNotesPreview(show, focus = true) {
-  if (!notesPreview) return;
-  // No shorter than the field, so a short description moves nothing below.
-  if (show) notesPreview.style.minHeight = `${app.descTextarea.offsetHeight}px`;
-  notesPreview.hidden = !show;
-  app.descTextarea.hidden = show;
-  if (notesBar) notesBar.hidden = show;
-  notesModeBtns.forEach(b => b.setAttribute('aria-pressed', String((b.dataset.notesMode === 'preview') === show)));
-  // Focus follows: the hidden field would drop it out of the modal, whose
-  // keys (F2 back, Esc) then wouldn't reach it. Arrows scroll the preview.
-  if (show) { notesPreview.innerHTML = ''; fetchNotesPreview(); if (focus) notesPreview.focus({ preventScroll: true }); }
-  else { fitNotes(); if (focus) app.descTextarea.focus(); }
-}
-// The field is as tall as its text: two lines when empty, growing as the
-// text does up to its max-height (tasks.css), where it scrolls. Measured
-// with the height let go, which must not move what the dialog shows.
-function fitNotes() {
-  const ta = app.descTextarea;
-  if (!ta || ta.hidden || !ta.offsetParent) return;
-  const scrolled = app.modal.scrollTop;
-  ta.style.height = 'auto';
-  ta.style.height = `${ta.scrollHeight + ta.offsetHeight - ta.clientHeight}px`;
-  app.modal.scrollTop = scrolled;
-}
-app.descTextarea?.addEventListener('input', fitNotes);
-notesModeBtns.forEach(b => b.addEventListener('click', () => setNotesPreview(b.dataset.notesMode === 'preview')));
-// Ticking a box in the preview ticks the item in the text, recording when
-// as on the card (the field is hidden, so not through its undo; unticking
-// undoes it); the preview redraws with the date chip, keeping the focus.
-notesPreview?.addEventListener('change', async e => {
-  if (!e.target.matches('.task-list-item-checkbox')) return;
-  const idx = [...notesPreview.querySelectorAll('.task-list-item-checkbox')].indexOf(e.target);
-  const value = app.descTextarea.value, shown = notesPreview.zoneMarks;
-  if (!shown || shown.text !== value.trim()) { e.target.checked = !e.target.checked; return; }
-  // The preview's text is the field's trimmed: its marks count from there.
-  const lead = value.length - value.trimStart().length;
-  app.descTextarea.value = toggleCheckboxText(value, lead + shown.marks[idx]);
-  await fetchNotesPreview();
-  notesPreview.focus({ preventScroll: true });
-});
-// Tab goes from field to field (Title, Description, Tags, the dates …):
-// the formatting bar's buttons are a click or Ctrl+B/I/K away, not a Tab.
-notesBar?.querySelectorAll('button').forEach(b => { b.tabIndex = -1; });
-// The task a pasted or attached file is for: the one being edited, or the
-// new one, by an id made up here that the task then gets (so its files are
-// kept by the task: seen by who sees it, wherever it goes). Without
-// crypto.randomUUID (a page over plain http) the id is put together.
-let newTaskId = '';
-const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c =>
-  (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
-// A new task takes the id its files were uploaded for, when there are any.
-const withId = data => newTaskId ? { ...data, id: newTaskId } : data;
-const uploadTask = () => document.getElementById('task-edit-id' + app.sfx).value || (newTaskId ||= uuid4());
-if (app.descTextarea) {
-  // page: what the link completion offers (a private task: private pages too).
-  const privateDir = app.appEl?.dataset.privateFolder;
-  markdownEditor(app.descTextarea, { bar: notesBar, attachInput: document.getElementById('task-edit-attach' + app.sfx),
-                                 tabIndents: false, page: () => app.editPrivate() ? privateDir + '/task' : '', task: uploadTask });
-}
 
 const importanceSelect = document.getElementById('task-edit-importance' + app.sfx);
 
@@ -934,7 +846,7 @@ async function saveComment() {
 }
 // The page editor's markdown helpers: lists go on, [[ completes pages, a
 // pasted URL asks for its name, a pasted or dropped file is uploaded.
-markdownEditor(commentInput, { tabIndents: false, page: () => app.editPrivate() ? app.appEl?.dataset.privateFolder + '/task' : '', task: uploadTask });
+markdownEditor(commentInput, { tabIndents: false, page: () => app.editPrivate() ? app.appEl?.dataset.privateFolder + '/task' : '', task: app.uploadTask });
 commentInput.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.isComposing) return;   // the completion's key
   // Esc puts the field away, not the modal.
@@ -997,10 +909,10 @@ function openEditModal(taskId, opts) {
   onCreated = !task && opts?.onCreated || null;
   setBatch(!task && opts?.titles);
   document.getElementById('task-edit-id' + app.sfx).value = task ? task.id : '';
-  newTaskId = '';
+  app.forgetUploads();
   document.getElementById('task-edit-title' + app.sfx).value = task ? task.title : opts?.title || '';
   document.getElementById('task-edit-desc' + app.sfx).value = task ? task.description || '' : opts?.description || '';
-  setNotesPreview(false, false);
+  app.setNotesPreview(false, false);
   document.getElementById('task-edit-due' + app.sfx).value = task ? task.due_date || '' : '';
   document.getElementById('task-edit-start' + app.sfx).value = task ? task.start_date || ''
     : opts && 'start_date' in opts ? opts.start_date || '' : (st.today && st.activeView !== 'closed' ? dateOffset(0) : '');
@@ -1040,12 +952,12 @@ function openEditModal(taskId, opts) {
   setReads(task);
   openedData = task ? formData(assigning() ? editAssignee() : null) : null;
   app.modal.showModal();
-  if (readsTask && task.description) setNotesPreview(true, false);
+  if (readsTask && task.description) app.setNotesPreview(true, false);
   // A task someone gave you, opened: no longer new, and its History here says so.
   if (task) app.markSeen(task.id)?.then(seen => {
     if (seen && app.modal.open && document.getElementById('task-edit-id' + app.sfx).value === seen.id) renderHistory(seen);
   });
-  fitNotes();
+  app.fitNotes();
   if (task && opts?.tell) {
     // Tell…: a comment that starts with @, the names offered at once.
     openCommentBox(null, '@');
@@ -1196,7 +1108,7 @@ app.modal.addEventListener('keydown', e => {
 app.modal.addEventListener('keydown', e => {
   if (e.key !== 'F2' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
   e.preventDefault(); e.stopPropagation();
-  setNotesPreview(!previewing());
+  app.toggleNotesPreview();
 }, true);
 
 // The task as the form has it, as a write takes it. assignee: what the
@@ -1321,13 +1233,13 @@ app.form.addEventListener('submit', async e => {
   onCreated = null;
   app.modal.close();
   if (created) {
-    const task = await app.createTask(withId(data));
+    const task = await app.createTask(app.withId(data));
     if (task) created(task);
   } else {
     // Select the new task so it is easy to find wherever the view sorts it
     // (on Focus it lands at the end, possibly below the fold). A view that
     // doesn't show it (another list, a filter) leaves the selection alone.
-    const task = await app.createTask(withId(data));
+    const task = await app.createTask(app.withId(data));
     if (task) app.unfoldFor(task.id);
     const el = task && app.listEl.querySelector(`.task-item[data-id="${CSS.escape(task.id)}"]`);
     if (el) {

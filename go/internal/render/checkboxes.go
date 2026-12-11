@@ -79,7 +79,7 @@ func taskItems(content string, frontmatter bool, logf func(format string, args .
 // TaskMarkOffsets: where content's checkboxes' marks are, in rendered
 // order, as the browser counts a text's characters (UTF-16 code units): an
 // editor's preview ticks the Nth box it shows at the Nth of them
-// (js/mdedit.js toggleCheckboxInTextarea, js/taskmodal.js). logf as
+// (js/mdedit.js toggleCheckboxInTextarea, js/tasknotes.js). logf as
 // taskItems.
 func TaskMarkOffsets(content string, frontmatter bool, logf func(format string, args ...any)) []int {
 	lines := mdtext.SplitLines(content)
