@@ -1231,7 +1231,7 @@ Not built: choosing per page or per list what is mailed.
 
 #### How the page keeps what you entered
 
-`js/notifications.js`: **Save** posts to `/notifications` with `fetch`, and counts as saved only where the answer ends at the page's `done=saved`; the login page, another answer or none in 20 seconds is said as an error.
+`js/notifications.js`: **Save** posts to `/notifications` with `fetch`, and counts as saved only where the answer ends at the page's `done=saved`; the login page, another answer (with the reason its page gives) or none in 20 seconds is said as an error.
 Another form's submit is held until the boxes are saved the same way, then goes on with the button pressed (`requestSubmit`), where they differ from what was last saved.
 Without JavaScript each form posts and loads the page anew, and the other's unsaved entries go.
 A refused `POST /email` shows the address it came with again (`emailView.Typed`), never the password.
@@ -1245,6 +1245,7 @@ The kinds turned on are `"mail": ["assigned", "digest"]` in the user's watch fil
 `mails` is the one question every mail asks before it goes out: the deployment sends mail, the user has a confirmed address, the kind is one of theirs to have, and they turned it on.
 So a viewer made an editor keeps the morning's mail and can tick the others, and an editor made a viewer keeps the morning's mail alone, whatever their file still names.
 `POST /notifications` (`mailChoicesRoute` in `go/internal/web/email.go`) takes `mail` once for each box ticked and passes over what is no kind of the user's; it is among the writes a viewer may make (`viewerWrites`), and 404 for who has no kind to choose.
+Where the user's watch file can't be read nothing is changed or written over (`SetMails` says so), and the answer is the page with the reason, the boxes as they were sent (500).
 The file moves with the wiki: an export takes it along, and an import reads it as anyone's making and keeps the kinds Zonewiki knows (What each user keeps in `docs/spec/deployment.md`).
 
 Tests: `test_the_mail_is_turned_on_and_off_under_notifications` in `tests/test_task_notify.py`, `TestAViewersMorningsMail` in `tests/test_email.py`, `TestAViewersMorningsMail` in `go/internal/wiki/digest_test.go`, `test_notifications_turn_the_mails_on` in `tests/e2e/test_task_assignee.py`.

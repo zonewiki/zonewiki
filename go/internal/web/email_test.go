@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -172,5 +173,48 @@ func TestARefusedAddressStaysTyped(t *testing.T) {
 			w = post()
 		}
 		check(w, http.StatusTooManyRequests)
+	}
+}
+
+// Mail choices that can't be kept, the user's watch file being unreadable,
+// are refused with why, the boxes as they were sent, and the file is left
+// as it is.
+func TestMailChoicesNotKeptAreRefused(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nemail = alice@example.org\n")
+	wikitest.Set(t, &wk.Cfg.Mail.Spool, true)
+	path := filepath.Join(wk.WatchDir(), "alice.json")
+	if err := os.MkdirAll(wk.WatchDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sv := web(wk)
+	post := func(body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/notifications", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		sv.mailChoicesRoute(w, withUser(r, "alice"))
+		return w
+	}
+	for _, kinds := range []string{"mail=assigned&mail=digest", "mail=comments", ""} {
+		w := post(kinds)
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), html.EscapeString(mailChoicesUnread)) {
+			t.Errorf("%q: %d %q", kinds, w.Code, w.Header().Get("Location"))
+		}
+		for _, kind := range people.MailKinds {
+			if on := strings.Contains(w.Body.String(), `value="`+kind+`" checked`); on != strings.Contains(kinds, kind) {
+				t.Errorf("%q: the box %s is ticked: %v", kinds, kind, on)
+			}
+		}
+		if b, _ := os.ReadFile(path); string(b) != "{not json" {
+			t.Fatalf("%q: written over: %q", kinds, b)
+		}
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if w := post("mail=assigned"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != notificationsHref+"?done=saved" {
+		t.Errorf("without the file: %d %q", w.Code, w.Header().Get("Location"))
 	}
 }

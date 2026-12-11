@@ -38,21 +38,25 @@ func (wk *Wiki) mails(s *Settings, user, kind string) bool {
 // have, and the others off; it writes their watch file, beside the wiki,
 // and makes no commit. Who wants the morning's mail may have changed, and
 // with it when Zonewiki asks to be started (.zone/wake).
-func (wk *Wiki) SetMails(s *Settings, user string, on []string) {
+// ok false: their file can't be read, and nothing is changed.
+func (wk *Wiki) SetMails(s *Settings, user string, on []string) (ok bool) {
 	var kinds []string
 	for _, k := range s.MailChoices(user) { // in one order, whatever was sent
 		if slices.Contains(on, k) {
 			kinds = append(kinds, k)
 		}
 	}
-	wk.ChangeWatches(user, func(w *Watched) bool {
+	if !wk.ChangeWatches(user, func(w *Watched) bool {
 		if slices.Equal(w.Mail, kinds) {
 			return false
 		}
 		w.Mail = kinds
 		return true
-	})
+	}) {
+		return false
+	}
 	wk.WriteWake(wk.Now())
+	return true
 }
 
 // mailFooter: a mail's last line: why Zonewiki sent it (why: "when someone

@@ -23,10 +23,14 @@ if (form) {
     saved = null;
     try {
       const res = await fetch(form.action, { method: 'POST', body, signal: AbortSignal.timeout(20000) });
-      await res.text();   // left unread, the page that comes back keeps its connection
+      const text = await res.text();   // left unread, the page that comes back keeps its connection
       const at = new URL(res.url);
       if (at.pathname === '/login') return 'You are signed out. Sign in in another tab, then try again here.';
-      if (!res.ok || at.searchParams.get('done') !== 'saved') return `Zonewiki refused it (${res.status}).`;
+      if (!res.ok || at.searchParams.get('done') !== 'saved') {
+        // Why, where the page that came back says it; its last error, after the address it may ask for.
+        const errors = new DOMParser().parseFromString(text, 'text/html').querySelectorAll('.email-page > .users-error');
+        return [...errors].at(-1)?.textContent ?? `Zonewiki refused it (${res.status}).`;
+      }
     } catch {
       return 'Zonewiki couldn’t be reached. Try again.';
     }

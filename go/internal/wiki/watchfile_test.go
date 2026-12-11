@@ -58,3 +58,26 @@ func TestTellNamesWhoItCouldntTell(t *testing.T) {
 		t.Errorf("written over: %q", b)
 	}
 }
+
+// SetMails says when it turned nothing on: the user's watch file can't be
+// read, and isn't written over.
+func TestSetMailsSaysAWatchFileIsUnread(t *testing.T) {
+	t.Parallel()
+	wk, _ := askWiki(t)
+	path := brokenWatchFile(t, wk, "alice")
+	if wk.SetMails(wk.Settings(), "alice", []string{"mentioned"}) {
+		t.Error("saved, with the file unread")
+	}
+	if b, _ := os.ReadFile(path); string(b) != "{not json" {
+		t.Errorf("written over: %q", b)
+	}
+	if err := os.WriteFile(path, []byte(`{"watch": {"notes": 1}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !wk.SetMails(wk.Settings(), "alice", []string{"mentioned"}) || !wk.SetMails(wk.Settings(), "alice", []string{"mentioned"}) {
+		t.Error("refused, with the file mended")
+	}
+	if w := wk.WatchesOf("alice"); w.Watch["notes"] != 1 || !slices.Equal(w.Mail, []string{"mentioned"}) {
+		t.Errorf("after the write: %+v", w)
+	}
+}

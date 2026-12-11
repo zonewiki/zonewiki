@@ -313,3 +313,26 @@ def test_a_refused_address_is_still_typed(page, wiki, users):
     expect(page.locator('input[name="email"]')).to_be_visible()
     expect(page.locator('input[name="email"]')).to_have_value("new@example.org")
     expect(page.locator('input[name="password"]')).to_have_value("")
+
+
+def test_a_watch_file_that_cant_be_read_is_said(page, wiki, users):
+    """The wiki can't keep the boxes: their Save says why, and saving the
+    address, which saves them first, changes nothing."""
+    watch = wiki.root / ".zone" / "watch" / "alice.json"
+    watch.parent.mkdir(exist_ok=True)
+    watch.write_text("{not json")
+    open_notifications(page)
+    before = config_of(wiki)
+    page.get_by_label(TASK_GIVEN).check()
+    page.locator('input[name="email"]').fill("new@example.org")
+    page.locator('input[name="password"]').fill("pw")
+    page.get_by_role("button", name="Save", exact=True).click()
+    expect(page.locator('.notify-form [role="alert"]')).to_contain_text("can't be read")
+    expect(page.get_by_text("Saved.", exact=True)).to_have_count(0)
+    page.get_by_role("button", name="Save and send the link").click()
+    said = page.locator('form[action="/email"] [role="alert"]')
+    expect(said).to_contain_text("Nothing was changed or sent")
+    expect(said).to_contain_text("can't be read")
+    expect(page.locator('input[name="email"]')).to_have_value("new@example.org")
+    expect(page.get_by_label(TASK_GIVEN)).to_be_checked()
+    assert config_of(wiki) == before and watch.read_text() == "{not json"

@@ -137,6 +137,9 @@ func (sv *Server) showEmail(w http.ResponseWriter, r *http.Request, status int, 
 		v.Required = wiki.MsgEmailRequired.With().String()
 	}
 	on := sv.wk.WatchesOf(u.Name).Mail
+	if sent, ok := r.PostForm["mail"]; ok { // refused: the boxes as they were sent
+		on = sent
+	}
 	for _, kind := range s.MailChoices(u.Name) {
 		v.Choices = append(v.Choices, mailChoice{kind, slices.Contains(on, kind)})
 	}
@@ -172,9 +175,15 @@ func (sv *Server) mailChoicesRoute(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Bad Request", http.StatusBadRequest)
 		return
 	}
-	sv.wk.SetMails(s, u.Name, r.PostForm["mail"])
+	if !sv.wk.SetMails(s, u.Name, r.PostForm["mail"]) {
+		sv.showEmail(w, r, http.StatusInternalServerError, u, "", mailChoicesUnread)
+		return
+	}
 	http.Redirect(w, r, notificationsHref+"?done=saved", http.StatusSeeOther)
 }
+
+// mailChoicesUnread: why a user's choices weren't kept.
+const mailChoicesUnread = "Your choices weren't saved: the file this wiki keeps them in can't be read. Tell whoever runs this wiki: its log says why."
 
 // emailPage: GET /notifications.
 func (sv *Server) emailPage(w http.ResponseWriter, r *http.Request) {
