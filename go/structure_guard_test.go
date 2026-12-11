@@ -69,7 +69,7 @@ func TestTheProcessKeepsNoNewState(t *testing.T) {
 	for _, where := range tasksyntax.SortedKeys(found) {
 		if !today[where] {
 			t.Errorf("%s: a variable at the top of a file that is state of the process (%s), and not among today's.\n"+
-				"What a wiki keeps (a cache, a lock, a count, a setting) is a field of Wiki or of its Store (wiki.go, store.go), "+
+				"What a wiki keeps (a cache, a lock, a count, a setting) is a field of Wiki or of its Content, Search or Store (wiki.go, contentstruct.go, searchstruct.go, store.go), "+
 				"so that a test has its own and two wikis in one process share nothing. "+
 				"A table that never changes isn't counted: make it one (made where it is declared, no assignment, no pointer, no lock). "+
 				"What every wiki of the process is meant to share goes in processOwn, with the reason.",

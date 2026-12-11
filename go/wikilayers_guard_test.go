@@ -314,10 +314,10 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 // wikiTypeLayer: the layer the type Wiki and its fields count as (a
 // method of it as its file's): the lowest above base. A wiki holds the
 // parts of every layer, so each layer above base reaches its own through it
-// (wk.SearchIndexCache, and content's through the embedded Content:
-// wk.WatchStore); base names neither Wiki nor a field of it, and content,
-// the store and the access layer, below the wiki (packages content, store
-// and access), can't: what the store does for the layers above, it hands
+// (search's through the embedded Search: wk.Retrieve(…), content's through
+// the embedded Content: wk.WatchStore); base names neither Wiki nor a field
+// of it, and content, the store and the access layer, below the wiki
+// (packages content, store and access), can't: what the store does for the layers above, it hands
 // them through its hooks, content through its Hooks; access is asked by them.
 const wikiTypeLayer = "search"
 

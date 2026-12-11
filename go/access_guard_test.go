@@ -1663,17 +1663,26 @@ func (s *source) lookup(name string) types.Object {
 // a method of Access, Content, Search or Wiki, which is what a function
 // that reaches a wiki's state is (wiki.go), a method of Server, which is what one of the web is
 // (server.go), or a method of Tools, which is what one of the tools is
-// (mcp.go). nil when there is none.
+// (mcp.go). nil when there is none. A name that is a method of two of
+// them (not the one promoted into another) fails the test: Wiki's would
+// hide Search's from every wk.X, and the guards would match only one.
 func (s *source) function(name string) types.Object {
 	if obj, ok := s.lookup(name).(*types.Func); ok {
 		return obj
 	}
+	var found types.Object
+	var foundIn string
 	for _, typ := range functionTypes {
-		if obj, ok := s.member(typ, name).(*types.Func); ok {
-			return obj
+		obj, ok := s.member(typ, name).(*types.Func)
+		switch {
+		case !ok || obj == found:
+		case found == nil:
+			found, foundIn = obj, typ
+		default:
+			s.t.Fatalf("%s is a method of %s and of %s: the one a wk.%s selects hides the other's, and a guard naming it would see the other's calls no more. Rename one.", name, foundIn, typ, name)
 		}
 	}
-	return nil
+	return found
 }
 
 // functionTypes: the types whose methods function finds by name. Each is
