@@ -277,6 +277,25 @@ def test_several_tasks_for_someone_on_a_private_list_ask_for_a_shared_one(page, 
                     "Buy paint": ("bob" if by == "field" else None, "team", ["paint"])}
 
 
+def test_several_tasks_for_someone_mark_list_and_turn_the_private_lists_off(page, wiki, monkeypatch):
+    # As for one task: while a line needs a shared list, List is marked and
+    # the private lists can't be chosen; a shared list chosen, both are back.
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token"), "bob": ("pw", "t2")})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    make_list(page, "diary", private=True)
+    make_list(page, "team")
+    text = "Paint @bob\nBuy paint"
+    _edit_with_cursor(page, wiki, text, 0, len(text))
+    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    modal, lists = page.locator("#task-edit-modal"), page.locator("#task-edit-list")
+    diary = lists.locator("option", has_text="diary")
+    expect(modal.locator(".task-prop-warn")).to_have_count(1)
+    expect(diary).to_have_js_property("disabled", True)
+    lists.select_option("team")
+    expect(modal.locator(".task-prop-warn")).to_have_count(0)
+    expect(diary).to_have_js_property("disabled", False)
+
+
 def test_several_tasks_are_read_by_their_own_dialog_while_they_are_made(page, wiki, monkeypatch):
     # The lines are made one after another, after the dialog closed: a
     # line's @name is read by the List of the dialog Save was pressed in,
