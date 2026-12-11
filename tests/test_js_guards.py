@@ -13,11 +13,13 @@ they are handed, and a misspelled field of a task, or a null nobody asked
 about, is found the same way. The tools image has it beside ESLint.
 
 HTML put together as text: `el.innerHTML = …` shows what the text says, so
-every value in it has to be escaped by hand, and one forgotten esc() is a
-script of someone else's on the page. Today's places are counted, file by
+every value in it has to be escaped by hand, and one forgotten esc() is
+someone else's markup on the page. Today's places are counted, file by
 file, and may only get fewer: new code builds its elements
-(document.createElement, textContent), or its HTML with a function that
-escapes what it is handed.
+(document.createElement, textContent), or its HTML with html`` and
+putHtml (public/js/html.js), which escape what they are handed. Its
+trusted(), HTML let in as it is, and pages parsed with DOMParser are
+counted the same way.
 
 No body flag data-users: it meant "a wiki with users" and was dropped
 once every wiki has them. A reader of it left behind takes its absence
@@ -90,7 +92,8 @@ def test_the_task_files_ask_for_the_type_check():
     # tsc reads a file of its list without this first line but says nothing
     # of it, and passes.
     files = [(TSCONFIG.parent / name).resolve() for name in json.loads(TSCONFIG.read_text(encoding="utf-8"))["files"]]
-    assert set(files) >= {PUBLIC / "tasks-core.js", PUBLIC / "js" / "taskdata.js", PUBLIC / "js" / "taskutil.js"}
+    assert set(files) >= {PUBLIC / "tasks-core.js", PUBLIC / "js" / "taskdata.js", PUBLIC / "js" / "taskutil.js",
+                          PUBLIC / "js" / "html.js"}
     for path in files:
         text = path.read_text(encoding="utf-8")
         assert text.startswith("// @ts-check\n") and "@ts-nocheck" not in text, path.name
@@ -120,20 +123,20 @@ def test_every_script_is_linted():
     assert found == set(SOURCES), sorted(str(p.relative_to(REPO)) for p in found ^ set(SOURCES))
 
 
-# HTML set from text: an assignment to innerHTML or outerHTML (= or +=) and
-# insertAdjacentHTML. Not counted: the empty text, which clears an element,
-# and a constant in capitals alone (an icon's markup, written out once).
-HTML_FROM_TEXT = re.compile(r"\.(?:innerHTML|outerHTML)\s*\+?=(?!=)(?=\s*(?P<value>[^\n]*))|\.insertAdjacentHTML\s*\(")
+# HTML set from text: an assignment to innerHTML or outerHTML (= or +=),
+# insertAdjacentHTML, document.write and createContextualFragment. Not
+# counted: the empty text, which clears an element, and a constant in
+# capitals alone (an icon's markup, written out once); nor html.js's
+# putHtml, the one setter, which takes HTML that html`` escaped.
+HTML_FROM_TEXT = re.compile(
+    r"\.(?:innerHTML|outerHTML)\s*\+?=(?!=)(?=\s*(?P<value>[^\n]*))"
+    r"|\.insertAdjacentHTML\s*\(|\bdocument\.write(?:ln)?\s*\(|\.createContextualFragment\s*\(")
 FIXED = re.compile(r"(''|\"\"|``|[A-Z][A-Z0-9_]*)\s*;")
+SETTER = PUBLIC / "js" / "html.js"
 
 # Today's count per file. A number only goes down: lower it with the code,
 # take the line out at zero.
 HTML_FROM_TEXT_TODAY = {
-    "js/actions.js": 1,
-    "js/datepicker.js": 1,
-    "js/editor.js": 2,
-    "js/figures.js": 1,
-    "js/present.js": 1,
     "js/search.js": 6,
     "js/taskmenu.js": 1,
     "js/taskcomments.js": 2,
@@ -141,29 +144,65 @@ HTML_FROM_TEXT_TODAY = {
     "js/tasknotes.js": 2,
     "js/taskrender.js": 4,
     "js/taskselect.js": 4,
+}
+
+# trusted(): someone else's HTML (the server's, a library's) let in as it
+# is, the call saying beside it who sanitized it. Counted the same way:
+# the list grows only in the commit that moves a place off
+# HTML_FROM_TEXT_TODAY onto it, and goes down after.
+TRUSTED = re.compile(r"\btrusted\s*\(")
+TRUSTED_TODAY = {
+    "js/actions.js": 1,
+    "js/editor.js": 1,
+    "js/figures.js": 1,
     "js/tasktexts.js": 1,
 }
 
+# A whole page of the server's parsed to take nodes from (DOMParser): Go's
+# html/template escaped it, but a new one is another door for HTML.
+PARSED = re.compile(r"\.parseFromString\s*\(")
+PARSED_TODAY = {
+    "js/discuss.js": 1,
+    "js/listsrow.js": 1,
+    "js/notifications.js": 1,
+    "js/page.js": 1,
+    "js/updates.js": 1,
+}
+
+
+def _code(text: str) -> str:
+    return re.sub(r"^\s*//.*$", "", text, flags=re.M)
+
 
 def _html_from_text(text: str) -> int:
-    text = re.sub(r"^\s*//.*$", "", text, flags=re.M)
-    return sum(1 for m in HTML_FROM_TEXT.finditer(text)
+    return sum(1 for m in HTML_FROM_TEXT.finditer(_code(text))
                if m.group("value") is None or not FIXED.match(m.group("value")))
 
 
-def test_html_is_put_together_as_text_no_more_than_today():
-    found = {str(p.relative_to(PUBLIC)): n for p in SOURCES if (n := _html_from_text(p.read_text(encoding="utf-8")))}
+def _counted(pattern: re.Pattern):
+    return lambda text: len(pattern.findall(_code(text)))
+
+
+@pytest.mark.parametrize("what, count, today, fix", [
+    ("HTML set from text (innerHTML =, outerHTML =, insertAdjacentHTML, document.write)", _html_from_text,
+     HTML_FROM_TEXT_TODAY, "Build the elements (document.createElement, textContent) or the HTML with "
+     "html`` and putHtml (public/js/html.js), which escape what they are handed."),
+    ("trusted() HTML", _counted(TRUSTED), TRUSTED_TODAY,
+     "Pass text to html``; trusted() is for HTML the server or a library made safe, moved here "
+     "off HTML_FROM_TEXT_TODAY."),
+    ("A page parsed from text (DOMParser)", _counted(PARSED), PARSED_TODAY,
+     "Fetch what is needed as JSON, or build it with html``."),
+], ids=["html_from_text", "trusted", "parsed"])
+def test_html_is_put_together_as_text_no_more_than_today(what, count, today, fix):
+    found = {str(p.relative_to(PUBLIC)): n for p in SOURCES
+             if p != SETTER and (n := count(p.read_text(encoding="utf-8")))}
     if os.environ.get("ZONE_GUARD_LIST"):
         print("\n".join(f'    "{name}": {n},' for name, n in sorted(found.items())))
-    more = {name: (n, HTML_FROM_TEXT_TODAY.get(name, 0)) for name, n in found.items()
-            if n > HTML_FROM_TEXT_TODAY.get(name, 0)}
-    assert not more, (
-        f"HTML set from text (innerHTML =, outerHTML =, insertAdjacentHTML) in more places than today, "
-        f"as file: (now, today): {more}. Build the elements (document.createElement, textContent) "
-        f"or the HTML with a function that escapes what it is handed.")
-    fewer = {name: (found.get(name, 0), n) for name, n in HTML_FROM_TEXT_TODAY.items() if found.get(name, 0) < n}
+    more = {name: (n, today.get(name, 0)) for name, n in found.items() if n > today.get(name, 0)}
+    assert not more, f"{what} in more places than today, as file: (now, today): {more}. {fix}"
+    fewer = {name: (found.get(name, 0), n) for name, n in today.items() if found.get(name, 0) < n}
     assert not fewer, (
-        f"Fewer than HTML_FROM_TEXT_TODAY says, as file: (now, listed): {fewer}. "
+        f"{what}: fewer than the list says, as file: (now, listed): {fewer}. "
         f"The numbers only go down: lower them here, and take a file out at zero.")
 
 
@@ -175,6 +214,11 @@ def test_the_count_tells_fixed_markup_from_text():
     assert count("el.innerHTML = `<b>${name}</b>`;\nel.innerHTML += html;\nel.outerHTML = html;\n") == 3
     assert count("el.insertAdjacentHTML('beforeend', html);\nel.innerHTML =\n  rows.join('');\n") == 2
     assert count("el.innerHTML = ''; el.innerHTML = html;") == 1
+    assert count("document.write(x);\ndocument.writeln(x);\nrange.createContextualFragment(x);\n") == 3
+    assert count("putHtml(el, html`<b>${name}</b>`);\nputHtml(el, trusted(text));\n") == 0
+    trusted = _counted(TRUSTED)
+    assert trusted("putHtml(el, trusted(text));\n// trusted(x)\nconst untrusted = 1;\n") == 1
+    assert _counted(PARSED)("new DOMParser().parseFromString(text, 'text/html');") == 1
 
 
 def test_no_reader_of_data_users():

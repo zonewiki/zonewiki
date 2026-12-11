@@ -7,6 +7,7 @@
 
 import TasksCore from '../tasks-core.js';
 import { taskCheckboxOffsets, wikilinkHref } from './mdtext.js';
+import { SAFE_HREF_RE } from './html.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
 /** @typedef {import('../tasks-core.js').People} People */
@@ -390,7 +391,6 @@ const extAttrs = href => {
 // name the dialog asked for) and bare URLs; the rest is text. A link to
 // anything but the web, mail or this wiki (javascript: …) stays text.
 const TITLE_LINK_RE = /\[\[([^\[\]]+)\]\]|\[([^\[\]]*)\]\(([^()\s]+)\)|(https?:\/\/[^\s<>"]+)/g;
-const SAFE_HREF_RE = /^(?:https?:|mailto:|\/|#|(?![a-z][a-z0-9+.-]*:))/i;
 export function linkifyTitle(text) {
   let out = '', last = 0;
   for (const m of text.matchAll(TITLE_LINK_RE)) {

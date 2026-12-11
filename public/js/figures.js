@@ -7,6 +7,7 @@
 // written.
 
 import { enlargeable, enlargeImages } from './enlarge.js';
+import { putHtml, trusted } from './html.js';
 
 const KATEX = '/public/vendor/katex/';
 const MERMAID = '/public/vendor/mermaid/mermaid.min.js';
@@ -174,7 +175,8 @@ async function renderDiagrams(root, anchor) {
     const div = document.createElement('div');
     div.className = 'mermaid-diagram';
     div.dataset.source = src;
-    div.innerHTML = svg;
+    // mermaid's SVG: securityLevel 'strict', DOMPurify (DIAGRAM_PURIFY), then defuseDiagram below.
+    putHtml(div, trusted(svg));
     defuseDiagram(div);
     keepInPlace(anchor, () => pre.replaceWith(div));
     enlargeable(div);

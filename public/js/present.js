@@ -1,5 +1,6 @@
 import { openEnlarged } from './enlarge.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
+import { html, putHtml } from './html.js';
 
 // ── Presentation mode ─────────────────────────────────────────────────────────
 
@@ -98,7 +99,7 @@ import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 
     overlay = document.createElement('div');
     overlay.className = 'presentation-overlay';
-    overlay.innerHTML = `
+    putHtml(overlay, html`
       <div class="presentation-slide">
         <div class="slide-body-wrap"></div>
       </div>
@@ -106,7 +107,7 @@ import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
         <span class="slide-counter"></span>
         <div class="slide-progress"><div class="slide-progress-fill"></div></div>
       </div>
-      <a class="pres-edit-btn" title="Edit section" href="#">✎</a>`;
+      <a class="pres-edit-btn" title="Edit section" href="#">✎</a>`);
 
     overlay.querySelector('.pres-edit-btn').addEventListener('click', () => {
       sessionStorage.setItem('zone_pres_slide', String(currentSlide));

@@ -1,6 +1,7 @@
 import { initTaskApps, openTaskIn, openTasksEdit } from '../tasks.js';
 import { closeOnBackdropClick, localDate, showToast } from './util.js';
 import { openSearchModal } from './search.js';
+import { htmlNodes, trusted } from './html.js';
 
 // ── Quick-task modal ──────────────────────────────────────────────────────────
 
@@ -62,9 +63,8 @@ function loadHeadlessTasks() {
   headlessTasks ??= (async () => {
     const res = await fetch('/api/tasks/headless');
     if (!res.ok) throw new Error(res.status);
-    const holder = document.createElement('div');
-    holder.innerHTML = await res.text();
-    document.body.append(...holder.childNodes);
+    // The task app's markup, from Go's html/template (escaped there).
+    document.body.append(htmlNodes(trusted(await res.text())));
     if (!initTaskApps()) throw new Error('no tasks');
   })().catch(err => { headlessTasks = null; throw err; });
   return headlessTasks;

@@ -1,7 +1,8 @@
 // The task app's calendar popup (openDatePicker), and swallowNextClick,
 // which keeps the press that closes a popup from doing anything else.
 import TasksCore from '../tasks-core.js';
-import { DATES, LOCALE, dateOffset, esc, todayStr } from './taskutil.js';
+import { DATES, LOCALE, dateOffset, todayStr } from './taskutil.js';
+import { html, putHtml } from './html.js';
 
 // Custom in-page calendar popup, anchored at `anchor`. Calls cb with the
 // chosen YYYY-MM-DD, or null if the user clicks Clear. Dismissing without a
@@ -79,10 +80,9 @@ export function openDatePicker(current, cb, anchor, min, parent = document.body)
   const quickHtml = QUICK.map(([label, days, name]) => {
     const ds = dateOffset(days);
     const off = min && ds < min;
-    return `<button type="button" class="dp-quick-btn${ds === current ? ' dp-selected' : ''}" data-date="${ds}"` +
-      `${off ? ' disabled' : ''} title="${esc(name + ': ' + TasksCore.longDayLabel(ds, DATES))}"` +
-      ` aria-label="${esc(name)}">${label}</button>`;
-  }).join('');
+    return html`<button type="button" class="dp-quick-btn${ds === current ? ' dp-selected' : ''}" data-date="${ds}"${
+      off ? html` disabled` : ''} title="${name + ': ' + TasksCore.longDayLabel(ds, DATES)}" aria-label="${name}">${label}</button>`;
+  });
 
   function draw() {
     const first = new Date(viewY, viewM, 1);
@@ -90,8 +90,8 @@ export function openDatePicker(current, cb, anchor, min, parent = document.body)
     const lead = (first.getDay() - WEEK_START + 7) % 7;
     const daysInMonth = new Date(viewY, viewM + 1, 0).getDate();
 
-    let cells = '';
-    for (let i = 0; i < lead; i++) cells += '<span class="dp-day dp-blank"></span>';
+    const cells = [];
+    for (let i = 0; i < lead; i++) cells.push(html`<span class="dp-day dp-blank"></span>`);
     for (let d = 1; d <= daysInMonth; d++) {
       const ds = `${viewY}-${String(viewM + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       const cls = ['dp-day'];
@@ -99,21 +99,19 @@ export function openDatePicker(current, cb, anchor, min, parent = document.body)
       if (ds === today) cls.push('dp-today');
       const disabled = min && ds < min;
       if (disabled) cls.push('dp-disabled');
-      cells += `<button type="button" class="${cls.join(' ')}"${disabled ? ' disabled' : ''} data-date="${ds}">${d}</button>`;
+      cells.push(html`<button type="button" class="${cls.join(' ')}"${disabled ? html` disabled` : ''} data-date="${ds}">${d}</button>`);
     }
 
-    pop.innerHTML =
-      `<div class="dp-quick">${quickHtml}</div>` +
-      `<div class="dp-head">` +
-        `<button type="button" class="dp-nav" data-nav="-1">‹</button>` +
-        `<span class="dp-title">${esc(TasksCore.monthTitle(viewY, viewM, LOCALE))}</span>` +
-        `<button type="button" class="dp-nav" data-nav="1">›</button>` +
-      `</div>` +
-      `<div class="dp-weekdays">${WEEKDAYS.map(w => `<span>${w}</span>`).join('')}</div>` +
-      `<div class="dp-grid">${cells}</div>` +
-      `<div class="dp-foot">` +
-        `<button type="button" class="dp-clear-btn">Clear</button>` +
-      `</div>`;
+    const head = html`<div class="dp-head">${[
+      html`<button type="button" class="dp-nav" data-nav="-1">‹</button>`,
+      html`<span class="dp-title">${TasksCore.monthTitle(viewY, viewM, LOCALE)}</span>`,
+      html`<button type="button" class="dp-nav" data-nav="1">›</button>`]}</div>`;
+    putHtml(pop, html`${[
+      html`<div class="dp-quick">${quickHtml}</div>`,
+      head,
+      html`<div class="dp-weekdays">${WEEKDAYS.map(w => html`<span>${w}</span>`)}</div>`,
+      html`<div class="dp-grid">${cells}</div>`,
+      html`<div class="dp-foot"><button type="button" class="dp-clear-btn">Clear</button></div>`]}`);
     place();
   }
 

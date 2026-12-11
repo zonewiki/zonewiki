@@ -5,6 +5,7 @@
 // shared by every task list app on it, so each text is fetched once.
 
 import { HIGHLIGHT_CODE } from './figures.js';
+import { putHtml, trusted } from './html.js';
 
 export const renderedHtml = { notes: new Map(), comments: new Map() };
 // Until its HTML is here, a text shows as it is (line breaks kept).
@@ -25,7 +26,7 @@ export function highlightIn(root) {
     const key = el.className + '\n' + el.textContent;
     const done = highlighted.get(key);
     if (done) {
-      el.innerHTML = done.html;   // hljs's own, its text escaped
+      putHtml(el, trusted(done.html));   // hljs's own, its text escaped
       el.className = done.cls;
       return;
     }

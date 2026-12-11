@@ -6,6 +6,7 @@ import { markdownEditor } from './mdedit.js';
 import { taskListDialog } from './tasklist.js';
 import { mathFence, mathFenceEnd, opensCodeFence, wikilinkHref } from './mdtext.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
+import { html, putHtml, trusted } from './html.js';
 
 // ── Editor ────────────────────────────────────────────────────────────────────
 
@@ -345,9 +346,9 @@ if (textarea && previewPane) {
     banner.append(msg);
     const actions = document.createElement('span');
     actions.className = 'conflict-actions';
-    actions.innerHTML = '<button type="button" class="btn btn-small" id="conflict-reload">Reload theirs</button>'
-      + (info.conflict ? '<button type="button" class="btn btn-small" id="conflict-merge">Merge by hand</button>' : '')
-      + '<button type="button" class="btn btn-small btn-primary" id="conflict-overwrite">Keep mine</button>';
+    putHtml(actions, html`<button type="button" class="btn btn-small" id="conflict-reload">Reload theirs</button>${
+      info.conflict ? html`<button type="button" class="btn btn-small" id="conflict-merge">Merge by hand</button>` : ''
+    }<button type="button" class="btn btn-small btn-primary" id="conflict-overwrite">Keep mine</button>`);
     banner.append(actions);
     editorForm.parentElement.insertBefore(banner, editorForm);
     document.getElementById('conflict-reload').addEventListener('click', async () => {
@@ -546,7 +547,8 @@ async function fetchPreview() {
       headers: { 'Content-Type': 'text/plain' },
       body: text,
     });
-    previewPane.innerHTML = await res.text();
+    // The page rendered by the server: renderMd, then defuseHTML (go/internal/render).
+    putHtml(previewPane, trusted(await res.text()));
     // Where its boxes are in the text it shows (js/page.js ticks there).
     const marks = res.headers.get('Zone-Task-Marks') || '';
     previewPane.zoneMarks = { text, marks: marks ? marks.split(',').map(Number) : [] };

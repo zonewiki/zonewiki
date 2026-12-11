@@ -703,7 +703,7 @@ It could read, rewrite or send away the whole wiki.
 
 Under `script-src 'self'`, without `'unsafe-inline'` or `'unsafe-eval'`, only Zonewiki's own script files run.
 Zonewiki has no inline scripts, `on…=` handlers or `eval`; the browser tests fail on any CSP violation of Zonewiki's own pages (`docs/spec/testing.md`).
-This holds in the editor's and search's previews too, which insert rendered HTML with `innerHTML`.
+This holds in the editor's and search's previews too, which insert rendered HTML: the editor's as `trusted()` HTML put in with `putHtml`, search's with `innerHTML` (HTML in the browser is escaped by default).
 
 `script-src 'self'` trusts Zonewiki's own origin, so no response of Zonewiki's may run as a script by accident:
 
@@ -792,6 +792,38 @@ One that would be gets `user-content-` in front too (Heading ids in `docs/spec/r
 The defusing holds for the HTML as it is rendered.
 Taking a tag out of it joins what was on either side, which the defusing never saw: `<<a>form` comes out a form, `src<a>doc=` an `srcdoc`, `<<a>meta` a refresh to another site.
 So the side column's table of contents is made from the parsed headings (`tocLabel`, Left: On this page in `docs/spec/routes.md`), not cut out of the article with its links taken out by a pattern.
+
+### HTML in the browser is escaped by default
+
+The browser's code builds HTML with the `html` template of `public/js/html.js` and puts it in with `putHtml`:
+
+```js
+putHtml(el, html`<li title="${task.title}">${name}${off ? html` disabled` : ''}</li>`);
+```
+
+| Part | What it does |
+|------|--------------|
+| `` html`…` `` | Escapes every value (`& < > " '`) in text and in a quoted attribute; another `html` or a `trusted()` goes in as it is, an array joined, `null`, `undefined`, `false` and `''` as nothing |
+| `trusted(text)` | Marks HTML someone else made safe, let in as it is: the server's rendered markdown (`renderMd`, then `defuseHTML`), Go's `html/template`, hljs's and mermaid's output. A comment beside each call names who sanitized it |
+| `putHtml(el, h)` | The one setter of `innerHTML`; it refuses a string |
+| `htmlNodes(h)` | The nodes of an `Html`, to append (the hidden task app's markup) |
+
+`html` reads the template's fixed text to know where each value stands, and refuses (throws) what escaping can't make safe:
+
+- a value in an unquoted attribute value (`href=${x}`): a space or a `>` in it starts another attribute; the fix is to write the quotes;
+- text in tag position (`<b ${x}>`), where a string would be an attribute; an `html` or `''` is allowed there;
+- a value inside `<script>`, `<style>` or a comment, where entities mean nothing;
+- `true` or an object (`${a || b}` that gave true, a task): a mistake, not text.
+
+A thrown error is uncaught in the browser, and the browser tests fail on any (`tests/e2e/conftest.py`), so a misuse is found there.
+
+A plain-text value in a `href`, `src`, `action` or `formaction` must be a link to the web, mail or this wiki (`SAFE_HREF_RE`, read as a browser does, without tabs, line breaks and leading spaces); else it becomes `#`.
+The value so far is what is checked, so after a fixed `/p/` the template's own start counts.
+
+The CSP (Scripts in pages don't run) stays the second wall: a missed escape would be markup, a form or a fake sign-in, not a script.
+
+New places that set HTML from text, new `trusted()` calls and new `DOMParser` parses are refused by a guard, which counts today's per file (`test_html_is_put_together_as_text_no_more_than_today` in `docs/spec/testing.md`).
+The places not yet converted still escape by hand (`esc()` in `public/js/taskutil.js`, `he()` in `public/js/util.js`).
 
 ### A page loads nothing from other hosts
 
@@ -903,7 +935,7 @@ A task snapshot's ids and times are checked (`SanitizeSnapshot` in `go/internal/
 | `by` on a comment or history entry | What could be a user's name | No one |
 
 The browser builds the task cards from these, so markup in them would be an element on every user's task list, a form among them (the same one click as a form in a page).
-The cards escape them as well (`esc()` in `public/js/taskrender.js`), as a tasks file written by hand may hold anything.
+The cards escape them as well (`esc()` in `public/js/taskutil.js`), as a tasks file written by hand may hold anything.
 
 **Nobody is brought in by a snapshot.**
 A `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `CheckArrived` in `go/internal/content/taskby.go`; Who made a change in `docs/spec/users.md`).
