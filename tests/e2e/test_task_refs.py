@@ -8,7 +8,8 @@ from datetime import date, timedelta
 
 from playwright.sync_api import expect
 
-from conftest import make_list
+from conftest import make_list, pick_date
+from tests import settings
 from tests.conftest import own_tasks_file
 from test_usability import wait_until
 
@@ -174,6 +175,57 @@ def test_make_tasks_from_selected_lines_shares_the_modal_fields(page, wiki):
     expect(page.locator("#editor-textarea")).to_have_value(
         f"# Notes\n\n## Action items\n- {ref('First thing')}\n\n1. {ref('Second thing')}\n"
         f"- [[task:{existing['id'][:8]}]]\n{ref('Plain line')}")
+
+
+def test_a_lines_own_shorthand_wins_over_the_modals_fields(page, wiki, monkeypatch):
+    # Several tasks at once: a line's date, importance and name are its own
+    # task's; the other tasks have what the fields say.
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token"), "bob": ("pw", "t2")})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    make_list(page, "team")
+    text = "Paint the fence @bob due:+3 !low\nBuy paint"
+    _edit_with_cursor(page, wiki, text, 0, len(text))
+    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    modal = page.locator("#task-edit-modal")
+    expect(modal.locator("#task-edit-batch-list li").first).to_contain_text("low importance")
+    expect(modal.locator("#task-edit-batch-list li").nth(1)).to_have_text("Buy paint")
+    modal.locator("#task-edit-list").select_option("team")
+    modal.locator("#task-edit-importance").select_option("high")
+    modal.locator("#task-edit-assignee").fill("me")
+    page.keyboard.press("Enter")
+    day = lambda n: (date.today() + timedelta(days=n)).isoformat()
+    modal.locator("[data-date-trigger='task-edit-due']").click()
+    pick_date(page.locator(".tasks-datepicker"), day(5))
+    _save_modal(page)
+    expect(page.locator(".task-undo-toast")).to_contain_text("2 tasks created")
+    made = {t["title"]: (t["due_date"], t.get("importance"), t.get("assignee"), t.get("list"))
+            for t in page.request.get("/api/tasks").json()}
+    assert made == {"Paint the fence": (day(3), "low", "bob", "team"), "Buy paint": (day(5), "high", "alice", "team")}
+
+
+def test_a_line_that_cant_be_made_a_task_stops_the_rest(page, wiki):
+    # The second of three is refused: the third isn't tried, the first is
+    # taken back, and the text stays as it was.
+    tried = []
+
+    def refuse_the_second(route):
+        if route.request.method != "POST":
+            return route.fallback()
+        tried.append(route.request.post_data_json["title"])
+        if tried[-1] == "two":
+            return route.fulfill(status=500, json={"error": "no"})
+        return route.fallback()
+
+    page.route("**/api/tasks", refuse_the_second)
+    text = "one\ntwo\nthree"
+    _edit_with_cursor(page, wiki, text, 0, len(text))
+    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    with page.expect_response("**/api/tasks/batch-delete"):
+        _save_modal(page)
+    expect(page.locator(".task-undo-toast", has_text="Could not create the tasks")).to_be_visible()
+    assert tried == ["one", "two"]
+    wait_until(page, lambda: _open_tasks(wiki) == [])
+    expect(page.locator("#editor-textarea")).to_have_value("# Notes\n\none\ntwo\nthree")
 
 
 def test_batch_modal_then_single_modal_shows_the_title_again(page, wiki):

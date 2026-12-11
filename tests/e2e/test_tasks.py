@@ -1361,6 +1361,35 @@ def test_quick_add_is_not_applied_when_editing(page, wiki):
     assert task_by_title(page, "Old task tomorrow")["start_date"] is None
 
 
+def test_a_titles_tags_join_the_tags_fields(page, wiki):
+    page.goto("/tasks?view=open&group=none")
+    page.locator("#task-add-btn").click()
+    modal = page.locator("#task-edit-modal")
+    modal.locator("#task-edit-tags").press_sequentially("home,work,")
+    modal.locator("#task-edit-title").fill("Call Bob #work #phone")
+    modal.locator("#task-edit-title").press("Enter")
+    expect(card(page, "Call Bob")).to_be_visible()
+    assert task_by_title(page, "Call Bob")["tags"] == ["home", "work", "phone"]
+
+
+def test_a_title_left_unsaved_says_nothing_of_the_next_task(page, wiki):
+    # What a new task's title set is forgotten with it: the fields of the task
+    # opened next are its own, and so is its title, whatever words it has.
+    page.request.post("/api/tasks", data={"title": "Read it !", "importance": "low"})
+    page.goto("/tasks?view=open&group=none")
+    page.locator("#task-add-btn").click()
+    modal = page.locator("#task-edit-modal")
+    modal.locator("#task-edit-title").fill("Pay !high")
+    expect(modal.locator("#task-edit-importance")).to_have_value("high")
+    page.keyboard.press("Escape")
+    expect(modal).to_be_hidden()
+    modal = open_edit(page, "Read it !")
+    expect(modal.locator("#task-edit-importance")).to_have_value("low")
+    modal.locator("#task-edit-importance").select_option("")
+    expect(modal.locator("#task-edit-title")).to_have_value("Read it !")
+    expect(modal.locator("#task-edit-importance")).to_have_value("")
+
+
 # ── Separate lists ([[tasks: list=…]]) ──────────────────────────────────────────
 
 
@@ -3282,6 +3311,28 @@ def test_a_name_on_a_new_inbox_task_asks_for_a_shared_list(page, wiki, monkeypat
     title.fill("Book the room @bob")
     expect(lists).to_have_value("")
     expect(field).to_have_class(marked)
+
+
+def test_the_list_field_shows_for_a_name_where_there_is_no_list(page, wiki, monkeypatch):
+    # In a wiki without a list the dialog has no List field, until the task
+    # needs a shared list: New list… in it makes one.
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token"), "bob": ("pw", "t2")})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    wiki.write("garden", "# Garden\n")
+    page.goto("/page/garden")
+    page.keyboard.press("c")
+    page.keyboard.press("t")
+    modal = page.locator(".task-edit-modal[open]")
+    lists = modal.locator("select[id^=task-edit-list]")
+    title = modal.locator("[id^=task-edit-title]")
+    title.fill("Ask about the loan")
+    expect(lists).to_be_hidden()
+    title.fill("Ask about the loan @bob")
+    expect(lists).to_be_visible()
+    modal.locator("button[type=submit]").click()
+    expect(lists).to_be_visible()
+    assert lists.evaluate("el => el.validationMessage") == "A task for someone else needs a shared list"
+    assert page.request.get("/api/tasks").json() == []
 
 
 def test_a_new_tasks_fields_follow_its_title(page, wiki, monkeypatch):
