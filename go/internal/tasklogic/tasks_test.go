@@ -103,6 +103,8 @@ func TestDaysBetween(t *testing.T) {
 		{"2026-03-29", "2026-03-29", 0},
 		{"2026-10-22", "2026-10-29", 7},
 		{"2026-10-29", "2026-10-22", -7},
+		{"2026-03-01", "2026-11-01", 245},  // both changes
+		{"2028-04-01", "2025-10-01", -913}, // six changes
 	} {
 		if got := DaysBetween(day(c.a), day(c.b)); got != c.want {
 			t.Errorf("%s to %s: %d, want %d", c.a, c.b, got, c.want)
