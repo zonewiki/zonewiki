@@ -181,19 +181,44 @@ const commentsUrl = id => `/api/tasks/${encodeURIComponent(id)}/comments`;
 // when the server refused or gave no answer: the field stays, with its
 // text. False too when the dialog was closed meanwhile: it may be open on
 // another task by now, whose field and Save this one's end leaves alone.
+// A file still uploading into the field: the save waits for its link
+// (commentWait), and goes on if the dialog is closed meanwhile, with the
+// text as it was when Add was pressed (linksFor).
+let commentWait = null;
 async function saveComment() {
   const taskId = st.commentsTaskId;
   if (commentBox.hidden || !taskId) return true;
   if (commentInput.disabled) return false;   // being saved
-  // A file still uploading into the field: its link, not its placeholder,
-  // is saved. Closed or opened again meanwhile, this save is over.
   const opening = app.opening();
-  await commentEditor.uploadsDone();
-  if (app.opening() !== opening) return false;
-  if (commentBox.hidden) return true;
-  if (commentInput.disabled) return false;   // saved by a click while this waited
+  if (commentWait?.opening === opening) return commentWait.done;   // pressed again while it waits
+  const typed = commentInput.value, cid = editingCid;
+  const wait = { opening, done: null };
+  commentWait = wait;
+  wait.done = commentEditor.linksFor(typed).then(linked => {
+    if (commentWait === wait) commentWait = null;
+    if (app.opening() !== opening) return writeClosed(taskId, cid, linked);
+    // The field put away (Esc) while it waited: saved all the same.
+    if (commentBox.hidden) return writeClosed(taskId, cid, linked).then(() => true);
+    return writeComment(taskId, opening);
+  });
+  return wait.done;
+}
+const editedComment = (taskId, cid) => cid && st.tasks.find(t => t.id === taskId)?.comments?.find(c => c.id === cid);
+// The dialog closed or opened again while the comment waited for its
+// files: saved all the same, as Add was pressed; the field (another
+// opening's by now) is left alone. False: this opening is over; a refusal
+// is told by its notice only.
+async function writeClosed(taskId, cid, linked) {
+  const text = linked.trim(), comment = editedComment(taskId, cid);
+  if (text && comment?.text !== text) {
+    await (comment ? commentWrite(`${commentsUrl(taskId)}/${encodeURIComponent(cid)}`, 'PUT', { text })
+      : commentWrite(commentsUrl(taskId), 'POST', { text }));
+  }
+  return false;
+}
+async function writeComment(taskId, opening) {
   const text = commentInput.value.trim();
-  const comment = editingCid && st.tasks.find(t => t.id === taskId)?.comments?.find(c => c.id === editingCid);
+  const comment = editedComment(taskId, editingCid);
   if (!text || comment?.text === text) { closeCommentBox(); return true; }
   const hadFocus = commentBox.contains(document.activeElement);
   commentInput.disabled = true;

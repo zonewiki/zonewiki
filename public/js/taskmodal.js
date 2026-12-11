@@ -721,16 +721,16 @@ app.form.addEventListener('submit', async e => {
   if (assigning() && editAssignee() === undefined) return refuseAssignee();
   // A file still uploading: Save waits, the dialog open, so the text it
   // saves has the file's link, not its placeholder. A second Save meanwhile
-  // does nothing more; Cancel meanwhile, or another opening, ends this one.
+  // does nothing more; Cancel meanwhile, or another opening, ends this one (a comment whose
+  // save began is saved all the same).
   const waiting = opened;
   if (waiting.waits) return;
   waiting.waits = true;
   let commented = false;
   try {
-    await app.uploadsDone();
     // A comment still in its field is saved with the task (after its files).
-    commented = opening() === waiting && await app.saveComment();
-    if (commented) await app.uploadsDone();   // a file pasted while the comment was saved
+    commented = await app.saveComment();
+    if (commented) await app.uploadsDone();
   } finally { waiting.waits = false; }
   if (!commented || opening() !== waiting) return;
   // Read again after the wait: a name typed meanwhile is the one saved.

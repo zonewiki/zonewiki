@@ -111,29 +111,51 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   // it or uploaded for it: a notice says so. The same once the dialog the
   // upload began in was closed, or opened again (on the same task: a new
   // opening, mine): the file is on the server, linked nowhere.
-  // The uploads under way, so a Save can wait for their links (uploadsDone).
-  const running = new Set();
+  // The uploads under way (runs: the files of one paste, drop or attach),
+  // so a Save can wait for their links (uploadsDone). A run: the task and
+  // opening it began in, the files not yet done (left), what each of its
+  // placeholders became (outcomes: the link, or '' for none), skipped (a
+  // save went on without it), claimed (a save took the text with its
+  // placeholders: linksFor).
+  const runs = new Set(), waiters = new Set();
+  const wake = () => { for (const w of waiters) w(); waiters.clear(); };
   async function uploadFiles(files, unique) {
-    const forTask = task?.(), mine = opening?.();
-    const run = (async () => {
-      for (const file of files) await uploadFileAtCursor(file, forTask, mine, null, false, unique);
-    })();
-    running.add(run);
-    try { await run; } finally { running.delete(run); }
+    const run = { forTask: task?.(), mine: opening?.(), left: [...files], outcomes: [], skipped: false, claimed: false };
+    runs.add(run);
+    try {
+      while (run.left.length && !run.skipped) {
+        await uploadFileAtCursor(run.left[0], run, null, false, unique);
+        run.left.shift();
+      }
+    } finally { runs.delete(run); wake(); }
   }
   // Settles once no upload runs, also those started while it waits (a file
-  // pasted meanwhile puts its placeholder in too); one that failed took its
-  // placeholder out and is no reason to stop.
+  // pasted meanwhile puts its placeholder in too), or once those left were
+  // skipped; one that failed took its placeholder out and is no reason to stop.
   async function uploadsDone() {
-    while (running.size) await Promise.allSettled([...running]);
+    while ([...runs].some(r => !r.skipped)) await new Promise(w => waiters.add(w));
+  }
+  // The text (taken from the field before a wait) with the placeholders of
+  // the uploads running now made their links ('' for one that failed or was
+  // skipped), once they are done: for a save that goes on after its dialog
+  // closed (a comment's Add), whose field may be another's by then. Those
+  // uploads link into no field after that, and say nothing.
+  async function linksFor(text) {
+    const mine = [...runs];
+    for (const run of mine) run.claimed = true;
+    await uploadsDone();
+    for (const run of mine) for (const [placeholder, link] of run.outcomes) text = text.replace(placeholder, () => link);
+    return text;
   }
 
-  async function uploadFileAtCursor(file, forTask, mine, filenameOverride, overwrite, unique) {
+  async function uploadFileAtCursor(file, run, filenameOverride, overwrite, unique) {
+    const { forTask, mine } = run;
     const movedOn = () => {
+      if (run.skipped) return true;   // said when it was skipped
       const now = opening?.();
       const why = task?.() !== forTask ? 'the dialog shows another task now'
         : !opening || now === mine ? '' : now ? 'the dialog was opened again' : 'its dialog was closed';
-      if (why) showNotice(`“${file.name || 'The file'}” wasn’t attached: ${why}.`);
+      if (why && !run.claimed) showNotice(`“${file.name || 'The file'}” wasn’t attached: ${why}.`);
       return !!why;
     };
     if (movedOn()) return;
@@ -151,6 +173,8 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
       return i < 0 ? Math.min(start, v.length) : i;
     };
     const replacePlaceholder = text => { const i = at(); putText(i, textarea.value.startsWith(placeholder, i) ? i + placeholder.length : i, text); };
+    const outcome = [placeholder, ''];
+    run.outcomes.push(outcome);
     const fd = new FormData();
     fd.append('file', file, file.name || 'upload');
     if (unique) fd.append('unique', '1');
@@ -164,6 +188,10 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     try {
       const res = await fetch('/api/upload', { method: 'POST', body: fd });
       const said = await res.text();
+      let url = '';
+      try { if (res.ok) url = JSON.parse(said).url || ''; } catch (_) { /* no link */ }
+      const link = url && (isImage ? `![${name}](${url})` : `[${name}](${url})`);
+      if (!run.skipped) outcome[1] = link;
       if (movedOn()) return;
       if (res.status === 409) {
         const { filename } = JSON.parse(said);
@@ -171,14 +199,13 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
         replacePlaceholder('');
         onChange();
         const choice = await askConflict(filename);
-        if (choice) await uploadFileAtCursor(file, forTask, mine, choice.name, choice.overwrite);
+        if (choice) await uploadFileAtCursor(file, run, choice.name, choice.overwrite);
         return;
       }
       // Too large (413) or the wiki full (507): the server says why.
       if (res.status === 413 || res.status === 507) alert(said);
-      if (!res.ok) throw new Error();
-      const { url } = JSON.parse(said);
-      replacePlaceholder(isImage ? `![${name}](${url})` : `[${name}](${url})`);
+      if (!link) throw new Error();
+      replacePlaceholder(link);
     } catch (_) {
       if (movedOn()) return;
       replacePlaceholder('');
@@ -453,7 +480,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     if (btn) applyFormat(btn.dataset.fmt);
   });
 
-  return { applyFormat, replaceRange, selectedLines, insertBlockAfterLine, linkAc, uploadsDone };
+  return { applyFormat, replaceRange, selectedLines, insertBlockAfterLine, linkAc, uploadsDone, linksFor };
 }
 
 // ── Upload conflict ───────────────────────────────────────────────────────────

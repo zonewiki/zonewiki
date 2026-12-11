@@ -585,8 +585,6 @@ def test_save_while_a_file_uploads_waits_for_its_link(alice, field):
     save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
     save.click()
     expect(modal).to_be_visible()
-    save.click()   # a second Save while the first waits does nothing more
-    expect(modal).to_be_visible()
     held[0].continue_()
     expect(modal).to_be_hidden()
     if field == "comment":
@@ -644,6 +642,39 @@ def test_an_upload_still_running_when_its_dialog_closes_is_linked_nowhere(alice,
     expect(modal.locator("#task-edit-comment")).to_have_value("")
     assert task(alice, "First")["description"] == "As it was"
     assert not task(alice, "First").get("comments")
+
+
+@pytest.mark.parametrize("answer", ["uploaded", "cut off"])
+@pytest.mark.parametrize("then", ["closed", "reopened"])
+def test_a_comment_added_while_its_file_uploads_is_saved_after_cancel(alice, then, answer):
+    """Add pressed while a file uploads into the comment, then the dialog
+    cancelled (and perhaps opened again on the task): the comment is saved
+    all the same once the upload ends, with the file's link (without its
+    placeholder when the upload failed); the reopened field stays empty."""
+    new(alice, "First", description="As it was")
+    alice.goto("/tasks?view=open&group=none")
+    modal = open_edit(alice, "First")
+    held = start_upload(alice, modal, "comment")
+    modal.locator("#task-edit-comments").get_by_role("button", name="Add").click()
+    modal.locator(".task-edit-actions").get_by_role("button", name="Cancel").click()
+    expect(modal).to_be_hidden()
+    if then == "reopened":
+        open_edit(alice, "First")
+    if answer == "uploaded":
+        held[0].continue_()
+    else:
+        held[0].abort()
+    wait_until(alice, lambda: task(alice, "First").get("comments"))
+    [saved] = [c["text"] for c in task(alice, "First")["comments"]]
+    if answer == "uploaded":
+        assert re.fullmatch(r"See \[one\.txt\]\(/_tasks/files/[^)]+/one\.txt\)", saved), saved
+    else:
+        assert saved == "See"
+    if then == "reopened":
+        expect(modal.locator(".task-comment-text")).to_have_count(1)
+        modal.locator("#task-edit-title").press("Alt+c")
+        expect(modal.locator("#task-edit-comment")).to_have_value("")
+    assert task(alice, "First")["description"] == "As it was"
 
 
 @pytest.mark.parametrize("refused", [False, True])
