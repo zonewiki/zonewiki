@@ -4522,7 +4522,6 @@ def test_a_refused_comment_keeps_the_dialog_open(page, wiki):
     assert [c["text"] for c in task_by_title(page, "Call Bob again")["comments"]] == ["left a voicemail"]
 
 
-
 @pytest.mark.parametrize("by", ["Save", "Add"])
 def test_a_comment_with_no_answer_comes_back_to_its_field(page, wiki, by):
     """The comment's request gets no answer (the network gone): a notice
@@ -4553,6 +4552,31 @@ def test_a_comment_with_no_answer_comes_back_to_its_field(page, wiki, by):
     else:
         expect(field).to_be_hidden()
     assert [c["text"] for c in task_by_title(page, "Call Bob again" if by == "Save" else "Call Bob")["comments"]] == ["Called"]
+
+
+def test_a_comment_delete_with_no_answer_says_not_deleted(page, wiki):
+    """× gets no answer: the notice says the comment wasn't deleted (not
+    "saved"), and the comment stays in the list; once there is an answer,
+    × deletes it."""
+    task = page.request.post("/api/tasks", data={"title": "Call Bob"}).json()
+    page.request.post(f"/api/tasks/{task['id']}/comments", data={"text": "left a voicemail"})
+    page.goto("/tasks?view=open&group=none")
+    page.route("**/api/tasks/*/comments/*", lambda route: route.abort())
+    modal = open_edit(page, "Call Bob")
+    items = modal.locator(".task-comment-list li")
+    items.first.hover()
+    items.first.get_by_role("button", name="Delete comment").click()
+    expect(page.get_by_text("Comment not deleted: no answer from Zonewiki")).to_be_visible()
+    expect(items.locator(".task-comment-text")).to_have_text(["left a voicemail"])
+    assert [c["text"] for c in task_by_title(page, "Call Bob")["comments"]] == ["left a voicemail"]
+
+    page.unroute("**/api/tasks/*/comments/*")
+    items.first.hover()
+    items.first.get_by_role("button", name="Delete comment").click()
+    expect(items).to_have_count(0)
+    expect(page.locator(".task-undo-toast").filter(has_text="Comment deleted")).to_be_visible()
+    assert task_by_title(page, "Call Bob")["comments"] == []
+
 
 def _tab_stops(page, modal, limit=30):
     """What Tab focuses in the dialog (its id, or what names it), from where the

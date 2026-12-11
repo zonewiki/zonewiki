@@ -1308,7 +1308,7 @@ Under the heading is a line that looks like an empty field, **Write a comment…
 Enter starts a new line; **Ctrl+Enter** (or Add) saves the comment at once, not with Save, so Cancel never loses one, and puts the field away; Esc (or the field's Cancel) puts it away without saving, and doesn't close the modal.
 The field has the description's markdown helpers (`markdownEditor`): lists go on, `[[` completes pages, Ctrl+B/I/K, a pasted URL asks for its name, a pasted or dropped file is uploaded.
 
-✎ edits a comment in place: the same field takes the comment's place, with its text (Save or Ctrl+Enter saves, Esc cancels without closing the modal); × deletes it with an undo toast.
+✎ edits a comment in place: the same field takes the comment's place, with its text (Save or Ctrl+Enter saves, Esc cancels without closing the modal); × deletes it with an undo toast; a delete refused or with no answer leaves the comment in the list, with a notice ("Comment not deleted…").
 A comment still in its field is not lost: the modal's Save saves it with the task, and ✎ or × on another comment saves it first.
 A comment refused, or sent with no answer (the network gone: "Comment not saved: no answer from Zonewiki", `commentWrite`), stays in its field, enabled and focused, with a notice saying why; the modal's Save stops there too, the dialog open, and the same button saves it once there is an answer.
 A dialog cancelled while its comment is being saved still saves the comment, but nothing else: what Save was to save after it is dropped, as Cancel says, and a dialog opened meanwhile is left alone (`opening` in `js/taskmodal.js`); a comment refused then is told by the notice only.

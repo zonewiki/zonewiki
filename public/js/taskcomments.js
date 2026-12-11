@@ -150,16 +150,18 @@ function syncCommentAdd() { commentAddBtn.tabIndex = commentInput.value.trim() ?
 commentInput.addEventListener('input', syncCommentAdd);
 
 // A comment route answered with the task: take it in and redraw. Null
-// when it refused or gave no answer (the network gone), with a notice.
+// when it refused or gave no answer (the network gone), with a notice
+// ("not deleted" for a DELETE).
 async function commentWrite(url, method, body) {
+  const failed = method === 'DELETE' ? 'Comment not deleted' : 'Comment not saved';
   let res;
   try {
     res = await fetch(url, {
       method, headers: { 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
     });
-  } catch (_) { showNotice('Comment not saved: no answer from Zonewiki'); return null; }
-  if (!res.ok) { await noticeFromResponse(res, 'Comment not saved'); return null; }
+  } catch (_) { showNotice(`${failed}: no answer from Zonewiki`); return null; }
+  if (!res.ok) { await noticeFromResponse(res, failed); return null; }
   const updated = await res.json();
   await renderTexts(textsOf([updated]));
   const idx = st.tasks.findIndex(t => t.id === updated.id);
