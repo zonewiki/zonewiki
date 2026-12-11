@@ -27,14 +27,11 @@ func TestSectionLinks(t *testing.T) {
 	}
 }
 
-// Text like the masking tokens survives masking and renames as written.
+// Text like the masking tokens survives a rename as written (the masking
+// round trip: mdtext's TestMaskLookalikes).
 func TestMaskLookalikes(t *testing.T) {
 	t.Parallel()
 	wk := wiki.NewWiki()
-	text := "`a` 0 ``b`1`` 9\n```\n0\n```\n"
-	if got := mdtext.UnmaskCode(mdtext.MaskCode(text)); got != text {
-		t.Errorf("round trip %q", got)
-	}
 	if got := wk.RewritePageLinks("`code` 0 [[old]]\n", "old", "new", "", ""); got != "`code` 0 [[new]]\n" {
 		t.Errorf("rename %q", got)
 	}

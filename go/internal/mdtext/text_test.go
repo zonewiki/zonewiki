@@ -173,3 +173,42 @@ func TestInlineCodeAtALinesStartIsNoFence(t *testing.T) {
 		}
 	}
 }
+
+func TestPlainTaskTitle(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"a < b & c":                   "a < b & c",
+		"[[My Page]]":                 "My Page",
+		"[[my-page|Label]]":           "Label",
+		"see [x](/page/foo) now":      "see x now",
+		"read [x](https://e.x) today": "read x today", // a pasted URL with its name: the label
+		"[](https://e.x)":             "https://e.x",
+	} {
+		if got := PlainTaskTitle(in); got != want {
+			t.Errorf("PlainTaskTitle(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestParseWikilinkRoundTrips(t *testing.T) {
+	t.Parallel()
+	for _, link := range []string{"[[Page]]", "[[Page|Label]]", "[[Page#Sec]]", "[[ a/b #Sec|Label ]]", "[[#Sec]]", "[[Page#]]", "[[Page|]]"} {
+		if got := ParseWikilink(link).String(); got != link {
+			t.Errorf("%s came back as %s", link, got)
+		}
+	}
+	l := ParseWikilink("[[Old Page#Intro|see]]")
+	if l.Page != "Old Page" || l.Section != "Intro" || l.Label != "see" || !l.HasSection || !l.HasLabel {
+		t.Errorf("parts %+v", l)
+	}
+}
+
+// Text like the masking tokens survives masking as written (a rename's
+// side: wiki's TestMaskLookalikes).
+func TestMaskLookalikes(t *testing.T) {
+	t.Parallel()
+	text := "`a` 0 ``b`1`` 9\n```\n0\n```\n"
+	if got := UnmaskCode(MaskCode(text)); got != text {
+		t.Errorf("round trip %q", got)
+	}
+}

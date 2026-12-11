@@ -7,7 +7,6 @@ import (
 	"sort"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -44,22 +43,6 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	for _, slug := range []string{"_notes", "a/_notes"} {
 		if wk.SafePath(slug) == "" {
 			t.Errorf("SafePath(%q) refused", slug)
-		}
-	}
-}
-
-func TestPlainTaskTitle(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[string]string{
-		"a < b & c":                   "a < b & c",
-		"[[My Page]]":                 "My Page",
-		"[[my-page|Label]]":           "Label",
-		"see [x](/page/foo) now":      "see x now",
-		"read [x](https://e.x) today": "read x today", // a pasted URL with its name: the label
-		"[](https://e.x)":             "https://e.x",
-	} {
-		if got := mdtext.PlainTaskTitle(in); got != want {
-			t.Errorf("mdtext.PlainTaskTitle(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -83,19 +82,6 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 	}
 	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "b", "one.md")) {
 		t.Error("b/one.md stayed")
-	}
-}
-
-func TestParseWikilinkRoundTrips(t *testing.T) {
-	t.Parallel()
-	for _, link := range []string{"[[Page]]", "[[Page|Label]]", "[[Page#Sec]]", "[[ a/b #Sec|Label ]]", "[[#Sec]]", "[[Page#]]", "[[Page|]]"} {
-		if got := mdtext.ParseWikilink(link).String(); got != link {
-			t.Errorf("%s came back as %s", link, got)
-		}
-	}
-	l := mdtext.ParseWikilink("[[Old Page#Intro|see]]")
-	if l.Page != "Old Page" || l.Section != "Intro" || l.Label != "see" || !l.HasSection || !l.HasLabel {
-		t.Errorf("parts %+v", l)
 	}
 }
 
