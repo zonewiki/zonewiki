@@ -157,7 +157,7 @@ export function urgencyClass(task) {
   return '';
 }
 
-// String-based escape (mirrors he() in js/util.js); also escapes quotes, since esc
+// String-based escape (html`` in js/html.js escapes the same way); also escapes quotes, since esc
 // output lands in attribute values. No DOM allocation — this runs many times
 // per task per render.
 export function esc(str) {

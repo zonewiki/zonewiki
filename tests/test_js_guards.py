@@ -140,7 +140,6 @@ SETTER = PUBLIC / "js" / "html.js"
 # Today's count per file. A number only goes down: lower it with the code,
 # take the line out at zero.
 HTML_FROM_TEXT_TODAY = {
-    "js/search.js": 6,
     "js/taskmenu.js": 1,
     "js/taskcomments.js": 2,
     "js/taskmodal.js": 1,
@@ -158,6 +157,7 @@ TRUSTED_TODAY = {
     "js/actions.js": 1,
     "js/editor.js": 1,
     "js/figures.js": 1,
+    "js/search.js": 3,
     "js/tasktexts.js": 1,
 }
 

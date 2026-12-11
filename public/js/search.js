@@ -1,4 +1,5 @@
-import { closeOnBackdropClick, hashTarget, he, localizeDates } from './util.js';
+import { closeOnBackdropClick, hashTarget, localizeDates } from './util.js';
+import { html, putHtml, trusted } from './html.js';
 import { sharingOn } from './actions.js';
 import { readTrail } from './chrome.js';
 import { revealElement } from './fold.js';
@@ -60,11 +61,13 @@ async function loadModalPages() {
 }
 
 function renderModalList(pages) {
-  modalPageList.innerHTML = pages.map(p =>
-    `<li class="page-list-item${p.special ? ' page-list-special' : ''}${p.visited ? ' page-list-visited' : ''}" data-title="${he(p.title.toLowerCase())}" data-slug="${he(p.slug)}" data-links="${p.links}" data-mtime="${p.mtime}">` +
-    `<a href="${he(p.href || `/page/${p.slug}`)}">${he(p.title)}</a>` +
-    `<span class="page-item-right">${p.private ? '<span class="lock" title="Private: only you see this page">🔒</span>' : ''}${p.group ? `<span class="lock" title="${he(p.space)}: its members see this page">👥</span>` : ''}<span class="page-slug"><bdi>${he(p.slug)}</bdi></span></span></li>`
-  ).join('');
+  putHtml(modalPageList, html`${pages.map(p => html`\
+<li class="page-list-item${p.special ? ' page-list-special' : ''}${p.visited ? ' page-list-visited' : ''}" data-title="${p.title.toLowerCase()}" data-slug="${p.slug}" data-links="${p.links}" data-mtime="${p.mtime}">\
+<a href="${p.href || `/page/${p.slug}`}">${p.title}</a>\
+<span class="page-item-right">\
+${p.private ? html`<span class="lock" title="Private: only you see this page">🔒</span>` : ''}\
+${p.group ? html`<span class="lock" title="${p.space}: its members see this page">👥</span>` : ''}\
+<span class="page-slug"><bdi>${p.slug}</bdi></span></span></li>`)}`);
 }
 
 // visitedPages: the views visited in this tab (the trail js/chrome.js keeps,
@@ -157,7 +160,7 @@ async function showModalPreview(item) {
   const body = document.createElement('div');
   body.className = 'page-content';
   body.dataset.rendered = '';
-  body.innerHTML = data.html;
+  putHtml(body, trusted(data.html));   // renderMd, then defuseHTML
   localizeDates(body);
   modalPreview.replaceChildren(title, body);
   const marks = markTerms(body, url.searchParams.getAll('hl').filter(Boolean));
@@ -254,17 +257,17 @@ function fuzzyScore(pattern, str) {
   return pi === p.length ? { score, indices } : null;
 }
 
+// str as Html, each run of the characters at indices in a <mark>.
 function highlightIndices(str, indices) {
   const set = new Set(indices);
-  let out = '', inMark = false;
-  for (let i = 0; i < str.length; i++) {
-    const matched = set.has(i);
-    if (matched && !inMark)  { out += '<mark>'; inMark = true; }
-    if (!matched && inMark)  { out += '</mark>'; inMark = false; }
-    out += he(str[i]);
+  const runs = [];
+  for (let i = 0; i < str.length;) {
+    let j = i;
+    while (j < str.length && set.has(j) === set.has(i)) j++;
+    runs.push(set.has(i) ? html`<mark>${str.slice(i, j)}</mark>` : str.slice(i, j));
+    i = j;
   }
-  if (inMark) out += '</mark>';
-  return out;
+  return html`${runs}`;
 }
 
 // How well q matches a page in the title list: the better of its title and
@@ -353,13 +356,13 @@ function applyModalControls() {
     }
     scored.sort((a, b) => b.score - a.score || a.quicknote - b.quicknote
                           || a.depth - b.depth || a.len - b.len);
-    modalPageList.innerHTML = scored.slice(0, 200).map(({ p, indices, field }) => {
-      const titleHtml = field === 'title' ? highlightIndices(p.title, indices) : he(p.title);
-      const slugHtml  = field === 'slug'  ? highlightIndices(p.slug,  indices) : he(p.slug);
-      return `<li class="page-list-item" data-title="${he(p.title.toLowerCase())}" data-slug="${he(p.slug)}" data-links="${p.links}" data-mtime="${p.mtime}">` +
-        `<a href="${he(p.href || `/page/${p.slug}`)}">${titleHtml}</a>` +
-        `<span class="page-item-right"><span class="page-slug"><bdi>${slugHtml}</bdi></span></span></li>`;
-    }).join('');
+    putHtml(modalPageList, html`${scored.slice(0, 200).map(({ p, indices, field }) => {
+      const title = field === 'title' ? highlightIndices(p.title, indices) : p.title;
+      const slug  = field === 'slug'  ? highlightIndices(p.slug,  indices) : p.slug;
+      return html`<li class="page-list-item" data-title="${p.title.toLowerCase()}" data-slug="${p.slug}" data-links="${p.links}" data-mtime="${p.mtime}">\
+<a href="${p.href || `/page/${p.slug}`}">${title}</a>\
+<span class="page-item-right"><span class="page-slug"><bdi>${slug}</bdi></span></span></li>`;
+    })}`);
   } else {
     // No query: static list, sort by dropdown, filter by unlinked checkbox.
     // Sort the data first and render once (no post-render DOM shuffling).
@@ -417,12 +420,12 @@ async function fetchModalContentMatches(q) {
     const results = await res.json();
     if (!results.length) { modalCM.innerHTML = ''; modalCM.classList.add('hidden'); return; }
     const more = results.length > MODAL_RESULTS
-      ? `<a class="search-more" href="/search?q=${encodeURIComponent(q)}${unlinked}">All results →</a>` : '';
-    modalCM.innerHTML = '<p class="section-label">Content matches</p>' +
-      results.slice(0, MODAL_RESULTS).map(r =>
-        `<a class="search-result-card" href="${he(r.href)}"><span class="result-title">${he(r.title)}</span>` +
-        `<span class="result-meta">${he(r.meta || '')}</span><p>${r.excerpt}</p></a>`
-      ).join('') + more;
+      && html`<a class="search-more" href="/search?q=${encodeURIComponent(q)}${unlinked}">All results →</a>`;
+    putHtml(modalCM, html`<p class="section-label">Content matches</p>${
+      results.slice(0, MODAL_RESULTS).map(r => html`\
+<a class="search-result-card" href="${r.href}"><span class="result-title">${r.title}</span>\
+<span class="result-meta">${r.meta}</span><p>${trusted(r.excerpt)}</p></a>`)  // textsearch.Excerpt escapes, <mark> around matches
+    }${more}`);
     modalCM.classList.remove('hidden');
     // Re-clamp active index now that content cards are in the pool; with no
     // title match the first content match is highlighted (Enter opens it).
@@ -490,7 +493,7 @@ async function fetchModalContentMatches(q) {
       if (r.excerpt) {
         const ex = document.createElement('div');
         ex.className = 'note-excerpt';
-        ex.innerHTML = r.excerpt;   // escaped by the server, <mark> around matches
+        putHtml(ex, trusted(r.excerpt));   // textsearch.Excerpt escapes, <mark> around matches
         li.appendChild(ex);
       }
       list.appendChild(li);   // ranked order
@@ -571,11 +574,10 @@ function searchHighlightBar(article, params, marks, terms) {
   const bar = document.createElement('div');
   bar.className = 'search-hl-bar';
   bar.setAttribute('role', 'status');
-  bar.innerHTML =
-    `<span class="search-hl-terms"></span><span class="search-hl-count"></span>` +
-    `<button type="button" data-step="-1" title="Previous (N)" aria-label="Previous match">↑</button>` +
-    `<button type="button" data-step="1" title="Next (n)" aria-label="Next match">↓</button>` +
-    `<button type="button" data-clear title="Clear highlights (Esc)" aria-label="Clear highlights">×</button>`;
+  putHtml(bar, html`<span class="search-hl-terms"></span><span class="search-hl-count"></span>\
+<button type="button" data-step="-1" title="Previous (N)" aria-label="Previous match">↑</button>\
+<button type="button" data-step="1" title="Next (n)" aria-label="Next match">↓</button>\
+<button type="button" data-clear title="Clear highlights (Esc)" aria-label="Clear highlights">×</button>`);
   bar.querySelector('.search-hl-terms').textContent = terms.map(t => `“${t}”`).join(' ');
   document.body.append(bar);
 

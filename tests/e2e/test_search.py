@@ -685,3 +685,26 @@ def test_a_long_file_name_leaves_the_title_its_room(page, wiki):
     assert slug_box["x"] + slug_box["width"] <= row["x"] + row["width"] + 1    # stays in the row
     assert item.locator(".page-slug").evaluate("s => s.scrollWidth > s.clientWidth")   # cut
     page.screenshot(path="tests/e2e/_screenshots/search-long-slug.png")
+
+
+def test_markup_in_a_title_shows_as_text(page, wiki):
+    # The lists are built with html`` (public/js/html.js), which escapes
+    # each value: a title's markup is text in the page list, the fuzzy
+    # list and a content match's card, and makes no element.
+    title = '<b id=evil>x</b> & "q"'
+    wiki.write("markup", f"# {title}\n\nZebrafinch sings.\n")
+    page.goto("/page/index")
+    page.keyboard.press("Control+p")
+    item = page.locator("#modal-page-list .page-list-item[data-slug='markup']")
+    expect(item.locator("a")).to_have_text(title)
+    expect(item).to_have_attribute("data-title", title.lower())
+
+    page.locator("#modal-filter").fill("evil")
+    expect(item.locator("a")).to_have_text(title)
+    expect(item.locator("a mark").first).to_have_text("evil")
+
+    page.locator("#modal-filter").fill("zebrafinch")
+    card = page.locator("#modal-content-matches .search-result-card")
+    expect(card.locator(".result-title")).to_have_text(title)
+    expect(card.locator("mark")).to_have_text("Zebrafinch")
+    expect(page.locator("#evil")).to_have_count(0)

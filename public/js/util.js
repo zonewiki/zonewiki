@@ -48,10 +48,6 @@ export function hashTarget(hash) {
     || document.getElementsByName('user-content-' + id)[0] || el || null;
 }
 
-export function he(s) {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
 // A day as YYYY-MM-DD in local time (toISOString() would give UTC's day,
 // yesterday's shortly after midnight in Europe).
 export const localDate = (d = new Date()) =>
