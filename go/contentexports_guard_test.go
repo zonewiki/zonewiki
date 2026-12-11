@@ -96,13 +96,20 @@ const (
 // through an interface (String, Error), which is listed.
 func TestEveryContentExportIsUsedAbove(t *testing.T) {
 	s, _ := readTypedSource(t)
-	content := s.content
-	if content == nil || content.Scope().Lookup("Content") == nil {
-		t.Fatal("package content or its type Content wasn't read: the guard would pass whatever the source says")
+	checkExportsUsedAbove(t, s, s.content, "Content", "internal/content", "contentNotUsedAbove", contentNotUsedAbove)
+}
+
+// checkExportsUsedAbove: TestEveryContentExportIsUsedAbove's check, of
+// package pkg (folder in go/, declaring the type main) against its list
+// notUsed (named listName).
+func checkExportsUsedAbove(t *testing.T, s *source, pkg *types.Package, main, folder, listName string, notUsed map[string]string) {
+	t.Helper()
+	if pkg == nil || pkg.Scope().Lookup(main) == nil {
+		t.Fatalf("package %s or its type %s wasn't read: the guard would pass whatever the source says", folder, main)
 	}
-	exported := contentExportObjects(content)
+	exported := contentExportObjects(pkg)
 	if len(exported) == 0 {
-		t.Fatal("package content exports nothing the guard found: it would pass whatever the source says")
+		t.Fatalf("package %s exports nothing the guard found: it would pass whatever the source says", folder)
 	}
 	used, uses := map[string]bool{}, 0
 	for id, obj := range s.info.Uses {
@@ -116,12 +123,12 @@ func TestEveryContentExportIsUsedAbove(t *testing.T) {
 		if !ok {
 			continue
 		}
-		if path := filepath.ToSlash(s.fset.Position(id.Pos()).Filename); !strings.HasPrefix(path, "internal/content/") {
+		if path := filepath.ToSlash(s.fset.Position(id.Pos()).Filename); !strings.HasPrefix(path, folder+"/") {
 			used[name], uses = true, uses+1
 		}
 	}
 	if uses == 0 {
-		t.Fatal("no name of package content was found used outside it: the guard would pass whatever the source says")
+		t.Fatalf("no name of package %s was found used outside it: the guard would pass whatever the source says", folder)
 	}
 	declared := map[string]bool{}
 	for _, name := range exported {
@@ -129,21 +136,21 @@ func TestEveryContentExportIsUsedAbove(t *testing.T) {
 	}
 	var unused []string
 	for _, name := range slices.Sorted(maps.Keys(declared)) {
-		if !used[name] && contentNotUsedAbove[name] == "" {
+		if !used[name] && notUsed[name] == "" {
 			unused = append(unused, name)
-			t.Errorf("package content exports %s, which no file outside it uses: unexport it, or put it on contentNotUsedAbove "+
-				"(contentexports_guard_test.go) with why it stays exported.", name)
+			t.Errorf("package %s exports %s, which no file outside it uses: unexport it, or put it on %s "+
+				"with why it stays exported.", folder, name, listName)
 		}
 	}
 	if os.Getenv("ZONE_GUARD_LIST") != "" {
 		t.Logf("unused: %q", unused)
 	}
-	for _, name := range slices.Sorted(maps.Keys(contentNotUsedAbove)) {
+	for _, name := range slices.Sorted(maps.Keys(notUsed)) {
 		switch {
 		case !declared[name]:
-			t.Errorf("contentNotUsedAbove lists %s, which package content doesn't declare (exported): take it out, or name what it is now.", name)
+			t.Errorf("%s lists %s, which package %s doesn't declare (exported): take it out, or name what it is now.", listName, name, folder)
 		case used[name]:
-			t.Errorf("contentNotUsedAbove lists %s, which a file outside package content uses: take it out.", name)
+			t.Errorf("%s lists %s, which a file outside package %s uses: take it out.", listName, name, folder)
 		}
 	}
 }
