@@ -8,9 +8,9 @@
 // both are plain forms.
 
 const page = document.querySelector('.email-page');
-const form = page?.querySelector('.notify-form');
-if (form) {
-  const boxes = [...form.querySelectorAll('[name=mail]')];
+if (page) {
+  const form = page.querySelector('.notify-form');   // null: no mail to choose
+  const boxes = [...form?.querySelectorAll('[name=mail]') ?? []];
   const kinds = prop => boxes.filter(box => box[prop]).map(box => box.value);
   const ticked = () => kinds('checked').join();
   // As the server sent them, not as the browser kept them over a reload;
@@ -51,18 +51,18 @@ if (form) {
     where.append(said);
   }
 
-  form.addEventListener('submit', async e => {
+  form?.addEventListener('submit', async e => {
     e.preventDefault();
     const wrong = await save();
     // Not "Saved." where a box was ticked meanwhile.
     if (wrong || ticked() === saved) say(form, wrong ? 'Not saved. ' + wrong : 'Saved.', !!wrong);
   });
-  form.addEventListener('change', () => said?.remove());
+  form?.addEventListener('change', () => said?.remove());
 
-  const address = page.querySelector('form[action="/email"]');
+  const address = page.querySelector('form[action="/email"]');   // null: a shared account's, or the link's page
   // The address typed; none in the folded form: the browser or a password
   // manager put it there.
-  const typed = () => address.closest('details:not([open])') ? '' : address.elements.email.value.trim();
+  const typed = () => !address || address.closest('details:not([open])') ? '' : address.elements.email.value.trim();
   let waiting = false;   // a submit waits for the boxes to be saved
   let passing = false;   // it goes on now
   page.addEventListener('submit', async e => {

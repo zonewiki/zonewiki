@@ -4,6 +4,7 @@ their tabs on a phone, a group's line, the folded address form,
 and Notifications' two forms."""
 
 import json
+import re
 
 import pytest
 from playwright.sync_api import expect
@@ -336,3 +337,24 @@ def test_a_watch_file_that_cant_be_read_is_said(page, wiki, users):
     expect(page.locator('input[name="email"]')).to_have_value("new@example.org")
     expect(page.get_by_label(TASK_GIVEN)).to_be_checked()
     assert config_of(wiki) == before and watch.read_text() == "{not json"
+
+
+def test_a_page_without_boxes_asks_for_a_typed_address_too(page, wiki, users):
+    """Where there is no mail to choose, the address's form is alone."""
+    wait_for_bob(page, wiki)
+
+    def without_boxes(route):
+        body = re.sub(r'<form [^>]*class="notify-form">.*?</form>', "", page.request.get("/notifications").text(), flags=re.S)
+        route.fulfill(status=200, content_type="text/html", body=body)
+    page.route("**/notifications", without_boxes)
+    open_notifications(page, "bob")
+    expect(page.locator(".notify-form")).to_have_count(0)
+    page.locator('input[name="email"]').fill("new@example.org")
+    asked = answers(page, yes=False)
+    page.get_by_role("button", name="Send the link again").click()
+    wait_until(page, lambda: len(asked) == 1)
+    expect(page.locator('input[name="email"]')).to_have_value("new@example.org")
+    page.locator('input[name="password"]').fill("pw")
+    page.get_by_role("button", name="Save and send the link").click()
+    wait_until(page, lambda: "email-pending = new@example.org" in config_of(wiki))
+    assert len(asked) == 1
