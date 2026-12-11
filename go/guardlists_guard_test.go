@@ -1,6 +1,7 @@
 package main
 
 import (
+	"go/token"
 	"maps"
 	"path"
 	"path/filepath"
@@ -144,5 +145,61 @@ func TestTheGuardsListsNameEveryFolder(t *testing.T) {
 	}
 	if catalogs < len(catalogFiles) {
 		t.Fatalf("only %d catalog files found: the guard would pass whatever the others say", catalogs)
+	}
+}
+
+// heldFoldersNotReach: the packages that say who someone is or where a
+// page is kept (asker, people, place) a folder of heldFoldersNot reaches
+// all the same, through its imports, as "folder package", each with why
+// it still needn't be read. A folder that reaches one unlisted holds
+// something of who sees what, and its reason there may no longer be true.
+var heldFoldersNotReach = map[string]string{
+	"internal/taskfiles internal/asker":      "its reads take an Asker and keep to what the Owners hook gives it; its reads that ask no one are held by TestOnlyTheseReadEveryonesTasks",
+	"internal/wiki/wikitest internal/asker":  "the tests' wiki, not the server's code",
+	"internal/wiki/wikitest internal/people": "the tests' wiki, not the server's code",
+	"internal/wiki/wikitest internal/place":  "the tests' wiki, not the server's code",
+}
+
+// TestTheGuardsListsReasonsStillHold: what the Not lists' reasons rest on
+// is still so. A folder of heldFoldersNot reaches (imports, itself or
+// through what it imports) none of asker, people and place but as
+// heldFoldersNotReach lists; a folder of docFoldersNot still has an
+// exported name without a comment, else it moves to docFolders.
+func TestTheGuardsListsReasonsStillHold(t *testing.T) {
+	knows := []string{"internal/asker", "internal/people", "internal/place"}
+	reached := 0
+	for _, dir := range slices.Sorted(maps.Keys(heldFoldersNot)) {
+		for _, k := range knows {
+			reach := importsReach(t, "zonewiki/"+dir, "zonewiki/"+k)
+			_, listed := heldFoldersNotReach[dir+" "+k]
+			switch {
+			case reach && !listed:
+				t.Errorf("%s, on heldFoldersNot, reaches %s now: what it does may decide who sees what. Put it in heldFolders, "+
+					"or say in heldFoldersNotReach why it still needn't be read.", dir, k)
+			case !reach && listed:
+				t.Errorf("heldFoldersNotReach lists %s %s, which it doesn't reach: take it out.", dir, k)
+			}
+			if reach {
+				reached++
+			}
+		}
+	}
+	if reached == 0 {
+		t.Fatal("no folder of heldFoldersNot reaches asker, people or place: importsReach would pass whatever they import")
+	}
+	for k := range heldFoldersNotReach {
+		if dir, _, _ := strings.Cut(k, " "); heldFoldersNot[dir] == "" {
+			t.Errorf("heldFoldersNotReach lists %s, which isn't on heldFoldersNot: take it out.", k)
+		}
+	}
+
+	s, _ := readTypedSource(t)
+	typed, outside := packagesOf(s)
+	ifaces := interfacesOf(outside)
+	fset := token.NewFileSet()
+	for _, dir := range slices.Sorted(maps.Keys(docFoldersNot)) {
+		if bare, held, _ := undocumentedIn(t, fset, dir, typed[dir], ifaces); len(bare) == 0 && held > 0 {
+			t.Errorf("%s, on docFoldersNot (%q), has a comment on every exported name now: move it to docFolders.", dir, docFoldersNot[dir])
+		}
 	}
 }

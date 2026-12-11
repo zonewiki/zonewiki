@@ -73,7 +73,7 @@ func TestTestsLiveInTheLowestPackage(t *testing.T) {
 }
 
 // testHomeLeast: fewer tests than each folder holds (2026-12-11, after the
-// moves: wiki 293, content 315, store 125, search 42), with room for the wiki's and the
+// moves: wiki 293, content 315, store 125, search 43), with room for the wiki's and the
 // store's to move down.
 var testHomeLeast = map[string]int{"internal/search": 38, "internal/wiki": 260, "internal/content": 290, "internal/store": 110}
 

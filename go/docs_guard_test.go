@@ -55,68 +55,14 @@ func TestExportedNamesSayWhatTheyAre(t *testing.T) {
 	held := 0
 	var exempt []string // the methods without a comment that fulfil an interface from outside, for ZONE_GUARD_LIST
 	for _, dir := range docFolders {
-		names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
-		if len(names) == 0 {
-			t.Fatalf("no Go files in %s: the guard would read nothing there", dir)
-		}
-		pkg := typed[dir]
-		for _, name := range names {
-			if strings.HasSuffix(name, "_test.go") {
-				continue
-			}
-			f, err := parser.ParseFile(fset, name, nil, parser.ParseComments)
-			if err != nil {
-				t.Fatal(err)
-			}
-			bare := func(pos token.Pos, what string) {
-				t.Errorf("%s: %s has no doc comment. Contributors start reading a package at its exported names: "+
-					"say above it what it is or gives, and why or when, in the colon form the code uses (\"// Name: …\"), "+
-					"in plain full sentences; what the arguments mean where the types don't say it, what comes back for "+
-					"the empty or failing case, which lock is held or taken, what it must not be used for. "+
-					"Not the signature again: what a reader can't get from the name and the types.", fset.Position(pos), what)
-			}
-			for _, d := range f.Decls {
-				switch x := d.(type) {
-				case *ast.FuncDecl:
-					if !x.Name.IsExported() {
-						continue
-					}
-					held++
-					if x.Doc != nil {
-						continue
-					}
-					if x.Recv == nil {
-						bare(x.Pos(), "the function "+x.Name.Name)
-					} else if typ := receiver(x.Recv.List[0].Type); !fulfilsOutside(pkg, typ, x.Name.Name, ifaces) {
-						bare(x.Pos(), "the method "+typ+"."+x.Name.Name)
-					} else {
-						exempt = append(exempt, fmt.Sprintf("%s %s.%s", fset.Position(x.Pos()), typ, x.Name.Name))
-					}
-				case *ast.GenDecl:
-					for _, spec := range x.Specs {
-						switch sp := spec.(type) {
-						case *ast.TypeSpec:
-							if !sp.Name.IsExported() {
-								continue
-							}
-							held++
-							if sp.Doc == nil && (x.Lparen.IsValid() || x.Doc == nil) {
-								bare(sp.Pos(), "the type "+sp.Name.Name)
-							}
-						case *ast.ValueSpec:
-							for _, id := range sp.Names {
-								if !id.IsExported() {
-									continue
-								}
-								held++
-								if sp.Doc == nil && sp.Comment == nil && x.Doc == nil {
-									bare(id.Pos(), "the "+x.Tok.String()+" "+id.Name)
-								}
-							}
-						}
-					}
-				}
-			}
+		bare, n, ex := undocumentedIn(t, fset, dir, typed[dir], ifaces)
+		held, exempt = held+n, append(exempt, ex...)
+		for _, b := range bare {
+			t.Errorf("%s has no doc comment. Contributors start reading a package at its exported names: "+
+				"say above it what it is or gives, and why or when, in the colon form the code uses (\"// Name: …\"), "+
+				"in plain full sentences; what the arguments mean where the types don't say it, what comes back for "+
+				"the empty or failing case, which lock is held or taken, what it must not be used for. "+
+				"Not the signature again: what a reader can't get from the name and the types.", b)
 		}
 	}
 	if os.Getenv("ZONE_GUARD_LIST") != "" {
@@ -125,6 +71,72 @@ func TestExportedNamesSayWhatTheyAre(t *testing.T) {
 	if held < 1000 {
 		t.Fatalf("only %d exported names read in %s: the guard would pass whatever they say", held, strings.Join(docFolders, ", "))
 	}
+}
+
+// undocumentedIn: TestExportedNamesSayWhatTheyAre's reading of the folder
+// dir (from go/; pkg its package): its exported names without a doc comment
+// ("file:line: the function F"), how many exported names it read, and the
+// methods without one that fulfil an interface declared outside Zonewiki.
+// No Go file there fails the test.
+func undocumentedIn(t *testing.T, fset *token.FileSet, dir string, pkg *types.Package, ifaces map[string][]*types.Interface) (bare []string, held int, exempt []string) {
+	t.Helper()
+	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	if len(names) == 0 {
+		t.Fatalf("no Go files in %s: the guard would read nothing there", dir)
+	}
+	for _, name := range names {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		say := func(pos token.Pos, what string) { bare = append(bare, fmt.Sprintf("%s: %s", fset.Position(pos), what)) }
+		for _, d := range f.Decls {
+			switch x := d.(type) {
+			case *ast.FuncDecl:
+				if !x.Name.IsExported() {
+					continue
+				}
+				held++
+				if x.Doc != nil {
+					continue
+				}
+				if x.Recv == nil {
+					say(x.Pos(), "the function "+x.Name.Name)
+				} else if typ := receiver(x.Recv.List[0].Type); !fulfilsOutside(pkg, typ, x.Name.Name, ifaces) {
+					say(x.Pos(), "the method "+typ+"."+x.Name.Name)
+				} else {
+					exempt = append(exempt, fmt.Sprintf("%s %s.%s", fset.Position(x.Pos()), typ, x.Name.Name))
+				}
+			case *ast.GenDecl:
+				for _, spec := range x.Specs {
+					switch sp := spec.(type) {
+					case *ast.TypeSpec:
+						if !sp.Name.IsExported() {
+							continue
+						}
+						held++
+						if sp.Doc == nil && (x.Lparen.IsValid() || x.Doc == nil) {
+							say(sp.Pos(), "the type "+sp.Name.Name)
+						}
+					case *ast.ValueSpec:
+						for _, id := range sp.Names {
+							if !id.IsExported() {
+								continue
+							}
+							held++
+							if sp.Doc == nil && sp.Comment == nil && x.Doc == nil {
+								say(id.Pos(), "the "+x.Tok.String()+" "+id.Name)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	return bare, held, exempt
 }
 
 // packagesOf: Zonewiki's packages the source holds, by their folders from
