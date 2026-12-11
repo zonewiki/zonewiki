@@ -20,6 +20,11 @@
 //
 // A Store knows nothing of Zonewiki's process: the wiki's folder, its users,
 // the clock, who may write and how a write is committed are handed to it.
+//
+// This file: the Store, its lock and what a write touched, and the owners
+// a user's tasks are read from. Where the files are: paths.go; one file
+// read or written: fileio.go; reads: reads.go; writes: writes.go; closed
+// tasks and archives: closed.go.
 package taskfiles
 
 import (
