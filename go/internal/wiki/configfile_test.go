@@ -279,7 +279,10 @@ func TestEveryoneIsNoGroupsName(t *testing.T) {
 	}
 }
 
-func TestGroupOwners(t *testing.T) {
+// Who manages a group (its owners and the admins, no viewer), and the
+// edits of a group's section; who owns a group as the file says is
+// people's TestGroupOwners.
+func TestWhoManagesAGroupAndTheGroupEdits(t *testing.T) {
 	t.Parallel()
 	wk := wiki.NewWiki()
 	user := func(name, more string) string {
@@ -296,36 +299,23 @@ func TestGroupOwners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(s.Owners["apollo"], []string{"alice", "carol", "dan", "gone"}) || !slices.Equal(s.Owners["all"], []string{"bob"}) ||
-		!slices.Equal(s.Groups(), []string{"all", "apollo", "dev"}) || !slices.Equal(s.DirectMembers("apollo"), []string{"alice", "bob"}) ||
-		len(s.DirectMembers("all")) != 0 {
-		t.Errorf("owners %v groups %v", s.Owners, s.Groups())
-	}
 	for _, c := range []struct {
-		user, group    string
-		owner, manages bool
+		user, group string
+		manages     bool
 	}{
-		{"alice", "apollo", true, true},
-		{"bob", "apollo", false, false},  // in it, not its owner
-		{"carol", "apollo", true, false}, // a viewer changes nothing
-		{"dan", "apollo", false, false},  // disabled
-		{"gone", "apollo", false, false}, // no user (removed): no error, and no owner
-		{"eve", "apollo", false, true},   // an admin says it of any group
-		{"eve", "dev", false, true},
-		{"bob", "all", true, true},
-		{"alice", "all", false, false},
-		{"alice", "dev", false, false}, // a group without owners is an admin's
+		{"alice", "apollo", true},
+		{"bob", "apollo", false},   // in it, not its owner
+		{"carol", "apollo", false}, // a viewer changes nothing
+		{"dan", "apollo", false},   // disabled
+		{"gone", "apollo", false},  // no user (removed): no error, and no owner
+		{"eve", "apollo", true},    // an admin says it of any group
+		{"eve", "dev", true},
+		{"bob", "all", true},
+		{"alice", "all", false},
+		{"alice", "dev", false}, // a group without owners is an admin's
 	} {
-		if s.OwnerOf(c.user, c.group) != c.owner || wk.ManagesGroup(s, c.user, c.group) != c.manages {
-			t.Errorf("%s and %s: owner %v, manages %v", c.user, c.group, s.OwnerOf(c.user, c.group), wk.ManagesGroup(s, c.user, c.group))
-		}
-	}
-	if _, err := people.ParseConfig(user("alice", "") + "[group apollo]\nmembers = alice\n"); err == nil {
-		t.Error("a key a group's section doesn't have is an error")
-	}
-	if bad, _ := people.ParseConfig(user("alice", "") + "[group apollo]\nowners = alice, no_name\n"); bad != nil {
-		if _, err := people.LoadSettings(bad); err == nil || !strings.Contains(err.Error(), "no_name") {
-			t.Errorf("an owner that is no user's name: %v", err)
+		if wk.ManagesGroup(s, c.user, c.group) != c.manages {
+			t.Errorf("%s and %s: manages %v", c.user, c.group, wk.ManagesGroup(s, c.user, c.group))
 		}
 	}
 	// The line edits: a key that goes leaves the section while it says something else.

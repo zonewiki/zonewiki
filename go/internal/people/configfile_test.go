@@ -317,3 +317,52 @@ func TestNoLoginIsIgnored(t *testing.T) {
 		t.Errorf("no file: %v %+v", err, s)
 	}
 }
+
+// Who owns a group, as the file's [group …] sections say: owners named in
+// any case or with @, a removed user no owner and no error, a disabled
+// user none; the groups there are, and who is in one directly.
+func TestGroupOwners(t *testing.T) {
+	t.Parallel()
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + HashPassword("p") + "\n" + more
+	}
+	text := user("alice", "groups = apollo\n") + user("bob", "groups = apollo, dev\n") + user("carol", "role = viewer\n") +
+		user("dan", "disabled = yes\n") + user("eve", "role = admin\n") +
+		"[group apollo]\nowners = Alice, @carol, dan, gone\n[group all]\nincludes = apollo\nowners = bob\n"
+	s, err := LoadSettings(mustParseConfig(t, text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(s.Owners["apollo"], []string{"alice", "carol", "dan", "gone"}) || !slices.Equal(s.Owners["all"], []string{"bob"}) ||
+		!slices.Equal(s.Groups(), []string{"all", "apollo", "dev"}) || !slices.Equal(s.DirectMembers("apollo"), []string{"alice", "bob"}) ||
+		len(s.DirectMembers("all")) != 0 {
+		t.Errorf("owners %v groups %v", s.Owners, s.Groups())
+	}
+	for _, c := range []struct {
+		user, group string
+		owner       bool
+	}{
+		{"alice", "apollo", true},
+		{"bob", "apollo", false},  // in it, not its owner
+		{"carol", "apollo", true}, // a viewer owns it (and changes nothing: access's ManagesGroup)
+		{"dan", "apollo", false},  // disabled
+		{"gone", "apollo", false}, // no user (removed): no error, and no owner
+		{"eve", "apollo", false},  // an admin is no owner
+		{"eve", "dev", false},
+		{"bob", "all", true},
+		{"alice", "all", false},
+		{"alice", "dev", false}, // a group without owners has none
+	} {
+		if s.OwnerOf(c.user, c.group) != c.owner {
+			t.Errorf("%s and %s: owner %v", c.user, c.group, s.OwnerOf(c.user, c.group))
+		}
+	}
+	if _, err := ParseConfig(user("alice", "") + "[group apollo]\nmembers = alice\n"); err == nil {
+		t.Error("a key a group's section doesn't have is an error")
+	}
+	if bad, _ := ParseConfig(user("alice", "") + "[group apollo]\nowners = alice, no_name\n"); bad != nil {
+		if _, err := LoadSettings(bad); err == nil || !strings.Contains(err.Error(), "no_name") {
+			t.Errorf("an owner that is no user's name: %v", err)
+		}
+	}
+}
