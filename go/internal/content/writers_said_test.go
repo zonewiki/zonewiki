@@ -1,7 +1,6 @@
 package content
 
 import (
-	"encoding/json"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/tasksyntax"
@@ -17,17 +16,6 @@ func TestAPrivateTaskWithANameOnItStaysInItsUsersMyTasks(t *testing.T) {
 	task := &access.Task{Owner: taskmodel.UserOwner("alice"), Assignee: "bob"}
 	if !cn.MineFilter(access.AsUser("alice"), map[string]tasksyntax.ListInfo{})(task) {
 		t.Error("alice's private task is out of her My tasks for the name bob on it")
-	}
-}
-
-// A space where no one who can sign in writes (its owner disabled) is said
-// with names [], never null, which the browser can't read.
-func TestASpaceWhereNoOneWritesIsSaidWithNoNames(t *testing.T) {
-	cn := spacesWiki(t)
-	writeSpace(t, cn, "x", "members = alice:reads, erin:owns\n")
-	raw, _ := json.Marshal(cn.WritersSaid(access.AsUser("alice"))["x"])
-	if string(raw) != `{"names":[]}` {
-		t.Errorf("who writes in x is said as %s", raw)
 	}
 }
 

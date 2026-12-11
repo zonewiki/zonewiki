@@ -1,12 +1,10 @@
-package content
+package access
 
 import (
 	"testing"
-	"zonewiki/internal/access"
-	"zonewiki/internal/tasksyntax"
-
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // TestSaysListCameToReadsTheSubjectsAsBefore: the subjects that tell a
@@ -18,7 +16,7 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 	shed := taskmodel.PrivateSpaceOwner("alice", "shed")
 	for _, c := range []struct {
 		msg   string
-		owner access.Owner
+		owner Owner
 		want  bool
 	}{
 		{"Move list #board to the space dev", dev, true},
@@ -39,7 +37,7 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 		{"Rename list #board to the space dev", dev, false},
 		{"Revert \"Move list #board to the space dev\"", dev, false},
 	} {
-		if got := access.SaysListCameTo(c.msg, "board", c.owner); got != c.want {
+		if got := SaysListCameTo(c.msg, "board", c.owner); got != c.want {
 			t.Errorf("saysListCameTo(%q, board, %q) = %v, want %v", c.msg, c.owner, got, c.want)
 		}
 	}
@@ -56,7 +54,7 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 		"Update notes/board":                 false,
 		"Restore a task moved out of #board": true,
 	} {
-		if got := access.NamesList(msg, "board"); got != want {
+		if got := NamesList(msg, "board"); got != want {
 			t.Errorf("namesList(%q, board) = %v, want %v", msg, got, want)
 		}
 	}

@@ -524,3 +524,8 @@ func writeRegistry(t *testing.T, cn *Content, owner access.Owner, text string) {
 		t.Fatal(err)
 	}
 }
+
+// entriesUser: a user's section of a settings file, with more lines.
+func entriesUser(name, more string) string {
+	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
+}

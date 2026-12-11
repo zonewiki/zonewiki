@@ -93,9 +93,6 @@ var testHomeFixtures = map[string]bool{
 // hook). A list that only gets shorter.
 var testHomeToday = map[string]string{
 	"internal/content TestAContentsTaskStoreHooksAreItsOwn":                 "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
-	"internal/content TestAGroupsSpaceLeavesOutAnOwnerOfAKeptName":          "moves to internal/access",
-	"internal/content TestASpaceWhereNoOneWritesIsSaidWithNoNames":          "moves to internal/access",
-	"internal/content TestSaysListCameToReadsTheSubjectsAsBefore":           "moves to internal/access",
 	"internal/render TestMathMasked":                                        "moves to internal/mdtext",
 	"internal/store TestCommitMessage":                                      "moves to internal/history",
 	"internal/store TestGitPathsCallArgsUpToTheBound":                       "moves to internal/history",
@@ -157,7 +154,6 @@ var testHomeToday = map[string]string{
 	"internal/wiki TestMergeText":                                           "moves to internal/content",
 	"internal/wiki TestMergeTextWithoutAGitThatRuns":                        "moves to internal/content",
 	"internal/wiki TestOthersWritesRewriteTheOldFoldersAsMainPages":         "moves to internal/content",
-	"internal/wiki TestPeopleMovedIsWorkedOutOnceAsAnew":                    "moves to internal/access",
 	"internal/wiki TestSecretKeyIsMadeOnceAndKept":                          "moves to internal/store",
 	"internal/wiki TestSecretKeyWithoutAWritableWiki":                       "moves to internal/store",
 	"internal/wiki TestSharingModeJudgesThePastByItsOwnPath":                "moves to internal/content",
