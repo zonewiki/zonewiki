@@ -444,8 +444,9 @@ func (cn *Content) LeaveDraft(user, path, content, base string) {
 
 // DraftLeft: user's draft of the page at path, if there is one (and not
 // too old: then it goes). One that doesn't parse isn't offered, but stays
-// and the log says so: the text it holds may be saved by hand, and
-// CleanLeftDrafts takes it out by its file's age.
+// and the log says so: the text it holds may be saved by hand, until
+// the user's next save of the page (DropDraft) or CleanLeftDrafts, by its
+// file's age, takes it out.
 func (cn *Content) DraftLeft(user, path string) (*leftDraft, bool) {
 	if user == store.Visitor {
 		return nil, false // none are kept (LeaveDraft)

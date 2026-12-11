@@ -303,3 +303,41 @@ func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
 		}
 	}
 }
+
+// ApplyUndo checks the uploads once more under their lock: where git
+// can't say then whether one holds uncommitted bytes (its index broken
+// between the plan and the write), the undo is refused, the upload left.
+func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	up := filepath.Join(cn.Cfg.Data, "_assets", "pic.png")
+	if err := os.MkdirAll(filepath.Dir(up), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(up, []byte("png"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.GitCommit("alice", "Upload pic", up); err != nil {
+		t.Fatal(err)
+	}
+	alice := access.AsUser("alice")
+	asked, err := cn.UndoAsked(alice, []string{headSHA(t, cn)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := cn.PlanUndo(asked)
+	if err != nil || len(plan.Steps) != 1 || plan.Steps[0].upload == "" {
+		t.Fatalf("the plan: %+v %v", plan, err)
+	}
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, ".git", "index"), []byte("not an index"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cn.ApplyUndo(alice, plan, " (test)"); err == nil {
+		t.Error("git failed, and the upload's undo was written")
+	} else if strings.Contains(err.Error(), "fatal") {
+		t.Errorf("git's words said to the user: %v", err) // they may name any file
+	}
+	if !pagefiles.Exists(up) {
+		t.Error("the upload was taken away")
+	}
+}
