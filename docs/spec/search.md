@@ -239,7 +239,7 @@ A search finds what its user may see and nothing else, and what they may not see
 - **The shared index is one place's among the others**: no index is taken to be every asker's.
   The shared pages are the shared place's, read because that place says who asks sees them, which it says to everyone who can search
   (a public wiki's visitor too), and the shared tasks because it says who asks sees its tasks, which it says to everyone but a visitor;
-  a search for someone it didn't take would read nothing of it (`TestTheSharedIndexIsChosenByItsPlace` in `go/internal/wiki/retrieval_test.go`),
+  a search for someone it didn't take would read nothing of it (`TestTheSharedIndexIsChosenByItsPlace` in `go/internal/search/retrieval_test.go`),
   and `TestEveryAskerReadsTheIndexesOfTheirPlaces` holds which places' indexes each kind of asker reads.
   The shared place's docs are kept among the others' (`IndexCache.Places`), with no field, key or function of the cache their own;
   `TestSearchKeepsNoIndexForEveryoneApart` holds the one spot where search's code names the shared place
@@ -269,7 +269,7 @@ A search finds what its user may see and nothing else, and what they may not see
   Its index is made when a member first searches, for all of them, and kept in files of the group's own (A group's index files):
   every further member's search finds it there, a start too,
   and a page changed in the folder after is a change to it, not a reason to make it again (Nothing is kept per viewer)
-  (`TestAGroupsPagesAreInItsMembersIndexAlone`, `TestAnEditInAGroupReadsOnlyThatPage`, `TestAGroupsIndexIsAFileOfItsOwn` in `go/internal/wiki/retrieval_test.go`).
+  (`TestAGroupsPagesAreInItsMembersIndexAlone`, `TestAnEditInAGroupReadsOnlyThatPage`, `TestAGroupsIndexIsAFileOfItsOwn` in `go/internal/search/retrieval_test.go`).
 - **The semantic index** holds every page's vectors, but a search looks only at the visible ones (pages, sections, tasks, Related, and the pages a new page is compared with).
   A similarity is between the query and one doc, with a fixed floor: no other doc takes part in it, so what an asker doesn't see moves nothing there.
   A page with `[[task:…]]` has its tasks' titles in its vectors too: a visitor's Related leaves such pages out, and shows none on one (`relatedSection`).

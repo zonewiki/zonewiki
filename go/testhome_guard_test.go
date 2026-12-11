@@ -22,11 +22,11 @@ import (
 // nothing) nor fields (wk.Cfg is plumbing) nor locals. A name declared in a
 // _test.go file (a helper, a test's table) or in wikitest is followed into
 // its declaration, and what that reaches counts. The fixtures
-// (testHomeFixtures), which make the wiki, store, access, content, tools or
-// web under test, are neither counted nor followed: counted, every wiki
-// test would name the wiki. A test that reaches something of P belongs; one
-// that reaches nothing of P and only packages P imports fails, naming the
-// one of them that imports the others. One that reaches nothing of
+// (testHomeFixtures), which make the wiki, store, access, content, search,
+// tools or web under test, are neither counted nor followed: counted,
+// every wiki test would name the wiki. A test that reaches something of P
+// belongs; one that reaches nothing of P and only packages P imports
+// fails, naming the one of them that imports the others. One that reaches nothing of
 // Zonewiki's (the standard library only) isn't flagged, nor one that reaches
 // go/ast, go/parser or go/types: a guard, which reads the code rather than
 // runs it. Not seen: wiki code a test runs only through a hook the wiki
@@ -73,15 +73,17 @@ func TestTestsLiveInTheLowestPackage(t *testing.T) {
 }
 
 // testHomeLeast: fewer tests than each folder holds (2026-12-11, after the
-// moves: wiki 335, content 315, store 125), with room for the wiki's and the
+// moves: wiki 293, content 315, store 125), with room for the wiki's and the
 // store's to move down.
-var testHomeLeast = map[string]int{"internal/wiki": 300, "internal/content": 290, "internal/store": 110}
+var testHomeLeast = map[string]int{"internal/wiki": 260, "internal/content": 290, "internal/store": 110}
 
-// testHomeFixtures: what makes a test's wiki, store, access, content, tools
-// or web, by folder and name; reaching it says nothing about what is tested.
+// testHomeFixtures: what makes a test's wiki, store, access, content,
+// search, tools or web, by folder and name; reaching it says nothing about
+// what is tested.
 var testHomeFixtures = map[string]bool{
 	"internal/wiki/wikitest New": true, "internal/wiki testWiki": true, "internal/wiki NewWikiIn": true,
 	"internal/content testContent": true, "internal/content NewIn": true, "internal/content New": true,
+	"internal/search testSearch": true, "internal/search New": true,
 	"internal/access testAccess": true, "internal/access NewIn": true,
 	"internal/store testStore": true, "internal/store NewIn": true, "internal/store New": true,
 	"internal/mcp toolsFor": true, "internal/web web": true, "internal/web New": true, "internal/web newServer": true,
@@ -92,49 +94,10 @@ var testHomeFixtures = map[string]bool{
 // moved, or what of its package it reaches that the guard can't see (a
 // hook). A list that only gets shorter.
 var testHomeToday = map[string]string{
-	"internal/content TestAContentsTaskStoreHooksAreItsOwn":                  "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
-	"internal/wiki TestACommitsHookDoesNotWaitForTheTaskView":                "reaches the wiki's commit hook",
-	"internal/wiki TestAMentionIsToldOnceWhenAPageGainsIt":                   "reaches the wiki's commit hook",
-	"internal/wiki TestFocusCases":                                           "reads testdata/focus_cases.json; tasklogic may import no os (layers guard)",
-	"internal/wiki TestACutArchiveCacheIsMadeAgain":                          "moves to internal/search (T1a)",
-	"internal/wiki TestAGroupsIndexIsAFileOfItsOwn":                          "moves to internal/search (T1a)",
-	"internal/wiki TestAGroupsPagesAreInItsMembersIndexAlone":                "moves to internal/search (T1a)",
-	"internal/wiki TestAGroupsTasksAreInItsMembersIndexAlone":                "moves to internal/search (T1a)",
-	"internal/wiki TestALinkAmongTheGroupsIndexFoldersIsRemoved":             "moves to internal/search (T1a)",
-	"internal/wiki TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed": "moves to internal/search (T1a)",
-	"internal/wiki TestAMembersIndexOfALargeGroup":                           "moves to internal/search (T1a)",
-	"internal/wiki TestASearchHidesWhatHiddenDocDoes":                        "moves to internal/search (T1a)",
-	"internal/wiki TestATaskRecordIsKeptWhileItsTaskIsUnchanged":             "moves to internal/search (T1a)",
-	"internal/wiki TestATaskRecordsSumIsItsTextsSemanticHash":                "moves to internal/search (T1a)",
-	"internal/wiki TestAnEditInAGroupReadsOnlyThatPage":                      "moves to internal/search (T1a)",
-	"internal/wiki TestChunkSections":                                        "moves to internal/search (T1a)",
-	"internal/wiki TestDocMeta":                                              "moves to internal/search (T1a)",
-	"internal/wiki TestDocsReadTheirTextAgain":                               "moves to internal/search (T1a)",
-	"internal/wiki TestEvalNeverWritesTheWikisCache":                         "moves to internal/search (T1a)",
-	"internal/wiki TestEveryAskerReadsTheIndexesOfTheirPlaces":               "moves to internal/search (T1a)",
-	"internal/wiki TestEveryUsersFiles":                                      "moves to internal/search (T1a)",
-	"internal/wiki TestExcludedWordsComeFromTheIndex":                        "moves to internal/search (T1a)",
-	"internal/wiki TestIndexCacheFollowsTheUsers":                            "moves to internal/search (T1a)",
-	"internal/wiki TestIndexCacheStaysAsIfBuiltAfresh":                       "moves to internal/search (T1a)",
-	"internal/wiki TestPhrasesInTheFileAsInMemory":                           "moves to internal/search (T1a)",
-	"internal/wiki TestQueryLogMovesAsideWhenFull":                           "moves to internal/search (T1a)",
-	"internal/wiki TestRebuildReadsOnlyChanges":                              "moves to internal/search (T1a)",
-	"internal/wiki TestRetrieveFindsSectionsByMeaning":                       "moves to internal/search (T1a)",
-	"internal/wiki TestSearchFloor":                                          "moves to internal/search (T1a)",
-	"internal/wiki TestSectionDocsReadWhatTheyShow":                          "moves to internal/search (T1a)",
-	"internal/wiki TestSemanticFromEnv":                                      "moves to internal/search (T1a)",
-	"internal/wiki TestSemanticText":                                         "moves to internal/search (T1a)",
-	"internal/wiki TestStartFindsTheIndexFile":                               "moves to internal/search (T1a)",
-	"internal/wiki TestStartReadsNoPages":                                    "moves to internal/search (T1a)",
-	"internal/wiki TestStartReadsNoPagesOfAGroupWithoutMembers":              "moves to internal/search (T1a)",
-	"internal/wiki TestStateWithUsersWordsIsOwnerOnly":                       "moves to internal/search (T1a)",
-	"internal/wiki TestTheSearchKeepsNothingPerViewer":                       "moves to internal/search (T1a)",
-	"internal/wiki TestTheSearchKeepsRecordsOfTasks":                         "moves to internal/search (T1a)",
-	"internal/wiki TestTheSearchSplitsItsDocsAnewWhenThePlacesChange":        "moves to internal/search (T1a)",
-	"internal/wiki TestTheSharedIndexIsChosenByItsPlace":                     "moves to internal/search (T1a)",
-	"internal/wiki TestTheSharedPlaceWithoutDocsHasNoIndex":                  "moves to internal/search (T1a)",
-	"internal/wiki TestUnreadablePagesAreSkipped":                            "moves to internal/search (T1a)",
-	"internal/wiki TestUsersWithNothingPrivateShareAnIndex":                  "moves to internal/search (T1a)",
+	"internal/content TestAContentsTaskStoreHooksAreItsOwn":   "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
+	"internal/wiki TestACommitsHookDoesNotWaitForTheTaskView": "reaches the wiki's commit hook",
+	"internal/wiki TestAMentionIsToldOnceWhenAPageGainsIt":    "reaches the wiki's commit hook",
+	"internal/wiki TestFocusCases":                            "reads testdata/focus_cases.json; tasklogic may import no os (layers guard)",
 }
 
 // testHomeSource: what a test that reads the code (go/ast, go/parser,

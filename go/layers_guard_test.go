@@ -882,7 +882,8 @@ var searchImports = map[string]string{
 // may import besides searchImports, each with why: only packages below the
 // wiki that don't import search.
 var searchTestImports = map[string]string{
-	"zonewiki/internal/people": "a test's settings with users (searchindex_test.go)",
+	"zonewiki/internal/commitwords": "the words of a task's commit, as a test makes its tasks (searchNewTask)",
+	"zonewiki/internal/people":      "a test's settings with users (searchindex_test.go, testSearch)",
 }
 
 // TestSearchImportsOnlyThoseBelow: the files of package search import of

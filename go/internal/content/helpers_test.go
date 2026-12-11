@@ -731,7 +731,7 @@ func brokenWatchFile(t *testing.T, cn *Content, user string) string {
 	return path
 }
 
-// taskRecordsByID: every task's record, by its id (the wiki's,
+// taskRecordsByID: every task's record, by its id (search's,
 // taskrecords_test.go).
 func taskRecordsByID(cn *Content) map[string]*TaskRecord {
 	out := map[string]*TaskRecord{}

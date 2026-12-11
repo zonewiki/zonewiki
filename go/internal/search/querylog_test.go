@@ -1,4 +1,4 @@
-package wiki_test
+package search_test
 
 import (
 	"os"
@@ -7,13 +7,12 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/search"
-	"zonewiki/internal/wiki/wikitest"
 )
 
 func TestQueryLogMovesAsideWhenFull(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"golf": "# Golf\n\nMechaniker, Bremsen.\n"})
+	wk := testSearch(t, map[string]string{"golf": "# Golf\n\nMechaniker, Bremsen.\n"})
 	wk.Settings().QueryLog = true
-	wikitest.Set(t, &search.QueryLogMax, 10)
+	searchSet(t, &search.QueryLogMax, 10)
 	for _, q := range []string{"git push", "Mechaniker", "Bremsen"} {
 		wk.LogQuery(q, "", nil)
 	}
@@ -31,7 +30,7 @@ func TestQueryLogMovesAsideWhenFull(t *testing.T) {
 // pasted a file for a task not made yet.
 func TestStateWithUsersWordsIsOwnerOnly(t *testing.T) {
 	t.Parallel()
-	wk := wikitest.New(t, map[string]string{"golf": "# Golf\n"})
+	wk := testSearch(t, map[string]string{"golf": "# Golf\n"})
 	wk.Settings().QueryLog = true
 	old := filepath.Join(filepath.Dir(wk.QueryLogPath()), "queries.jsonl")
 	if err := os.MkdirAll(filepath.Dir(old), 0o777); err != nil {
@@ -51,7 +50,7 @@ func TestStateWithUsersWordsIsOwnerOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.MarkSeen("alice", &access.Task{ID: "t1"})
-	wikitest.WithUsers(t, wk, "alice")
+	searchWithUsers(t, wk, "alice")
 	if !wk.ClaimUnsaved(access.AsUser("alice"), "0a1b2c3d-0000-4000-8000-00000000abcd") {
 		t.Fatal("no claim")
 	}
