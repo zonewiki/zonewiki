@@ -227,7 +227,7 @@ The editor helps to fix it instead:
 a missing link on a page carries that page (`?on=<slug>`, `wikilinker` in `go/internal/web/render.go`, kept by the redirect to `/edit/<slug>?on=<slug>`),
 and when you may change that page and it links to the missing one, the editor of the new page lists the pages whose last part is the missing one's (`SameNamePages` in `go/internal/content/pages.go`: only pages you see, and sharing mode shows; at most five, by path):
 **Did you mean `journal/foo`?** with a **Link to journal/foo** button for each, and **Write a new page** (just dismisses it, not remembered).
-**Link to …** (`POST /relink` with `slug`, `on` and `target`; `RelinkOp` in `go/internal/content/pageops.go`) points every link to the missing page on that page at the one chosen, in one commit "Link to journal/foo on <page>", and opens it.
+**Link to …** (`POST /relink` with `slug`, `on` and `target`; `RelinkOp` in `go/internal/content/pageopsedit.go`) points every link to the missing page on that page at the one chosen, in one commit "Link to journal/foo on <page>", and opens it.
 A link keeps its words (`[[Foo]]` becomes `[[journal/foo|Foo]]`; a label stays), code is left alone, and nothing is made under the missing name.
 It is refused (nothing written) when the target isn't a page of that name you see, the missing page is there after all, or the page has no such link.
 The missing page `[[old/foo]]` is offered `new/foo` alike, since only the last part counts.
@@ -516,7 +516,7 @@ Every save of a page is a git commit, so each page has a history of versions, an
 
 ### How a page write is made
 
-Every page write is an operation in `go/internal/content/pageops.go`: delete, rename, restore, create, a save, Keep mine and Set aside after a conflict, a replace across pages, a link pointed at a new page's folder, a task tag's rename, an undo from Changes, a markdown import;
+Every page write is an operation in `go/internal/content/pageops*.go`: delete, rename, restore, create, a save, Keep mine and Set aside after a conflict, a replace across pages, a link pointed at a new page's folder, a task tag's rename, an undo from Changes, a markdown import;
 a note's move and append are in `go/internal/content/quicknotes.go`, and a list's rename (`RenameListOp` in `go/internal/content/listrename.go`) writes pages too, the embeds and links that name the list.
 An operation checks access itself and keeps text not yet in git: `KeepPending` before a write that replaces or removes a page's text, `CommitOthersDraft` before one that continues it.
 The routes and MCP tools only parse their input and turn the result or the refusal into their answer, so a new write is a new operation, with a test through each door in `tests/test_page_writes.py`.
@@ -672,7 +672,7 @@ An undo comes back to the list as it was filtered.
 
 ### Undo
 
-**Undo** (on a row of Changes; `POST /changes/undo`, `UndoChangesOp` in `go/internal/content/pageops.go`; an assistant's `undo_changes`) takes a change back whole: every page it changed is as it was before it, a page it made is deleted again, a page it deleted is back;
+**Undo** (on a row of Changes; `POST /changes/undo`, `UndoChangesOp` in `go/internal/content/pageopsundo.go`; an assistant's `undo_changes`) takes a change back whole: every page it changed is as it was before it, a page it made is deleted again, a page it deleted is back;
 every task it changed is as it was before it (an edit reverted, a completion reopened and the series' next occurrence it made gone again, a move between lists or places moved back), a task it made is deleted again, a task it deleted is back with its id;
 in one commit, "Undo 1a2b3c4: Update garden", and a change of pages and tasks together (a commit made by hand, say) in one commit too.
 One click and no question: the undo is a change like any other, at the top of the list, and undoing it brings the change back.
@@ -700,7 +700,7 @@ No mail goes out for a task given back to someone by an undo.
 - and no page or upload changed again since, by a commit or by what isn't committed yet, and no task changed again since (it isn't as the change left it, by anyone), nor between changes undone together by one not among them: the undo would take that along.
   The page's History restores any version instead; a task's text is in git.
 
-**Changes offers Undo where an undo asked directly goes through**: both ask one function whether the reader may undo the commit, and if not why (`undoRefusal` in `go/internal/content/pageops.go`: every rule of the list above but whether the undo would lose anything, for the button `UndoOffers`, for the route and `undo_changes` `UndoChangesOp`), so no row hides an undo the reader could ask for, and no ask goes through that a button wouldn't show for those rules.
+**Changes offers Undo where an undo asked directly goes through**: both ask one function whether the reader may undo the commit, and if not why (`undoRefusal` in `go/internal/content/pageopsundo.go`: every rule of the list above but whether the undo would lose anything, for the button `UndoOffers`, for the route and `undo_changes` `UndoChangesOp`), so no row hides an undo the reader could ask for, and no ask goes through that a button wouldn't show for those rules.
 What only the attempt knows exactly, a page or a task changed again since, the list says from what it knows (the wiki's latest 1,000 commits for "changed again"; for tasks the commits' Task trailers, no task file read: a change of tasks is offered when the reader sees each task it names and no later commit among those names one of them or changed one of its task files without naming all it changed; a change that doesn't name every task it changed, a task file edited by hand and committed or a write of more than 20, while no later commit changed its task files, as for a page);
 the operation checks again, exactly, so an offer that no longer holds is refused and said ("Not undone. garden was changed again since …", "Not undone. The task “Mow” was changed again since …"), and a change by hand of one task in a file another commit changed since may still be undone asked directly, which the list can't tell without reading the files.
 An undo takes a commit back whole, so the buttons go by all the commit's files, whichever of them the list shows (`LogEntry.whole`): a list of a folder or of the watched pages offers a change's Undo where the list of all changes does (an assistant's run is made of the rows the list shows: under a folder, that folder's changes), not for a commit that also changed a page elsewhere its reader doesn't see or may not write, a file Undo doesn't put back, or a page changed again since; and an Undo there takes back what the commit changed elsewhere too (`test_a_filtered_list_offers_undo_where_the_whole_list_does` in `tests/test_changes.py`).

@@ -266,7 +266,7 @@ If the new slug already exists, nothing is overwritten: the server redirects bac
 (to the editor, which shows the rename bar with the name and the refusal, or with `from=page` to the page view, whose rename dialog reopens with them): the server says the refusal again from that name (`renameAsk`), so no words of a request are shown;
 so does a name in a folder Zonewiki skips (`_…`, `.…`) or another user's private folder.
 The new slug is validated with `SafePath()` before renaming.
-The browser and the MCP tool `rename_page` refuse alike (`RenamePageOp` in `go/internal/content/pageops.go`),
+The browser and the MCP tool `rename_page` refuse alike (`RenamePageOp` in `go/internal/content/pageopsrename.go`),
 and text the page held that wasn't committed yet is committed first (`Save <slug>`), so the rename's commit only moves the page.
 
 ### Links

@@ -90,7 +90,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
 - **internal/content**: pages, tasks, notes, history, undo: Content
   (contentstruct.go, New), in Wiki; *Content (cn); texts:
   messages*.go. Where:
-  - pages: pages.go, pageops.go (the doors' writes),
+  - pages: pages.go, pageops*.go (the doors' writes),
     repointlinks.go, merge.go, folders.go, uploads.go,
     moveuploads.go, quicknotes.go, manual.go (zone_help's docs);
   - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,

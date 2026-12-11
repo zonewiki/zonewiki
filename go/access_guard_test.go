@@ -106,7 +106,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"internal/web/importsweb.go Server.importUpload":    1, // before the upload is read, which says the place
 		"internal/mcp/mcpguides.go Tools.toolList":          1, // which tools a connection is given: a tool is of no place
 		"internal/web/mcpweb.go Server.callMCPTool":         1, // a writing tool, refused before it reads what it is to write
-		"internal/content/pageops.go RenameTagOp":           1, // a tag is in no one list: its rename writes every place's tasks
+		"internal/content/pageopsrename.go RenameTagOp":     1, // a tag is in no one list: its rename writes every place's tasks
 		"internal/web/routes.go Server.apiPagesList":        1, // is Import pages listed: its place is chosen on the form
 		"internal/web/routes.go Server.tasksPageViewOf":     2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
 		"internal/content/tasklists.go newListAsked":        1, // before the name is checked and the list's owner chosen
@@ -516,7 +516,7 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 
 	whose := map[string]int{
 		"internal/content/merge.go CommitOthersDrafts":      1, // Author: whose a draft found uncommitted is, for its commit
-		"internal/content/pageops.go LinkNewOp":             1, // NewFrom: the place a link's new page is offered from
+		"internal/content/pageopsedit.go LinkNewOp":         1, // NewFrom: the place a link's new page is offered from
 		"internal/web/render.go Server.wikilinker":          1, // NewFrom: the same, in the link to a page that isn't there
 		"internal/wiki/retrieval.go AcceptsWhere":           1, // PlaceName: the place search's in: names
 		"internal/wiki/searchindex.go IndexCache.PlacePath": 1, // IndexName: where a group's index files are kept

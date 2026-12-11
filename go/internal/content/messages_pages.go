@@ -1,4 +1,4 @@
-// Messages of the pages: page operations (pageops.go), imports,
+// Messages of the pages: page operations (pageops*.go), imports,
 // places' folders, the search, uploads, room and the example pages, in
 // the order of their calls.
 

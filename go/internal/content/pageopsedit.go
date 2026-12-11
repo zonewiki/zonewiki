@@ -1,0 +1,421 @@
+// Page operations, a page's own writes: delete, restore, create, replace,
+// write several, set aside, keep mine, links to a new page, drafts, a
+// change. The door every write goes through is pageops.go.
+
+package content
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
+)
+
+// DeletePageOp deletes the page, what it held uncommitted committed first
+// (keepPending: Deleted Pages brings back its last text). kept: it did.
+func (cn *Content) DeletePageOp(user access.Asker, slug, suffix string) (kept bool, err error) {
+	path, err := cn.WritablePage(user, slug)
+	if err != nil {
+		return false, err
+	}
+	if cn.IsProtected(slug) {
+		return false, refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotDeleted, slug)
+	}
+	keep := func() (err error) {
+		kept, err = cn.KeepPending(path, slug)
+		return err
+	}
+	if err := cn.WriteFile(user, path, nil, keep); err != nil {
+		return kept, err
+	}
+	cn.ForgetUsage()
+	_, err = cn.Land(store.Landing{User: user.Name, Message: commitwords.PageDeleted.Say(slug) + suffix, Paths: []string{path}})
+	return kept, pagefiles.NotCommitted(err)
+}
+
+// RestorePageOp writes the page's text as of version sha (a commit in its
+// log, PageLog, and no other: one from before the page came into its
+// space answers as one it never had; a deleted page comes back from the
+// version before its deletion), what it held uncommitted committed
+// first. old: its text before, nil when it was deleted.
+func (cn *Content) RestorePageOp(user access.Asker, slug, sha, suffix string) (old *string, kept bool, err error) {
+	if !cn.Cfg.GitEnabled {
+		return nil, false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHistory)
+	}
+	path := ""
+	if cn.CanWrite(user, slug) {
+		path = cn.SafePath(slug)
+	}
+	if path == "" {
+		return nil, false, cn.RefuseNotWritable(user, slug, msgNoPage.With(slug))
+	}
+	short := mdtext.RunePrefix(sha, 7)
+	log, err := cn.PageLog(user, path)
+	if err != nil {
+		return nil, false, err
+	}
+	content, deleted, ok := cn.VersionText(path, log, sha)
+	if !ok || deleted {
+		return nil, false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, short, slug)
+	}
+	return cn.restoreText(user, path, slug, content, short, suffix)
+}
+
+// RestoreDeletedOp brings back the page slug that the commit sha took out
+// of its place, as it was last (DeletedVersion): Deleted Pages' Restore,
+// for a page that is gone, which its history may no longer reach (a page
+// renamed to its name since follows its own past). Refused as
+// RestorePageOp refuses, for who may not write there, for a commit that
+// took no page of that name away, and while a page is at the name (its
+// History restores a version of it).
+func (cn *Content) RestoreDeletedOp(user access.Asker, slug, sha, suffix string) (kept bool, err error) {
+	if !cn.Cfg.GitEnabled {
+		return false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHistory)
+	}
+	path := ""
+	if cn.CanWrite(user, slug) {
+		path = cn.SafePath(slug)
+	}
+	if path == "" {
+		return false, cn.RefuseNotWritable(user, slug, msgNoPage.With(slug))
+	}
+	if pagefiles.Exists(path) {
+		return false, refusal.RefuseAs(refusal.RefusedExists, msgPageExists, slug)
+	}
+	version, content, ok := cn.DeletedVersion(user, slug, sha)
+	if !ok {
+		return false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, mdtext.RunePrefix(sha, 7), slug)
+	}
+	_, kept, err = cn.restoreText(user, path, slug, content, mdtext.RunePrefix(version, 7), suffix)
+	return kept, err
+}
+
+// restoreText writes content, the version short of the page slug (its
+// file path), as user's restore: RestorePageOp's write.
+func (cn *Content) restoreText(user access.Asker, path, slug, content, short, suffix string) (old *string, kept bool, err error) {
+	if old, err = pagefiles.CurrentText(path); err != nil {
+		return nil, false, err
+	}
+	if old != nil && *old == content {
+		return old, false, refusal.RefuseAs(refusal.RefusedUnchanged, msgPageAlreadyVersion, slug, short)
+	}
+	keep := func() (err error) {
+		kept, err = cn.KeepPending(path, slug)
+		return err
+	}
+	if err := cn.WriteFile(user, path, &content, keep); err != nil {
+		return old, kept, err
+	}
+	_, err = cn.Land(store.Landing{User: user.Name, Message: commitwords.PageRestored.Say(slug, short) + suffix, Paths: []string{path}})
+	return old, kept, pagefiles.NotCommitted(err)
+}
+
+// CreatePageOp makes the page slug with content; refused when it
+// exists, or can't be made there by user (another user's folder answers
+// as missing): WritePagesOp with one new page.
+func (cn *Content) CreatePageOp(user access.Asker, slug, content, suffix string) error {
+	_, err := cn.WritePagesOp(user, PagesWrite{
+		Pages:   []PageWrite{{Slug: slug, Text: content, IsNew: true}},
+		Message: commitwords.PageCreated.Say(slug) + suffix,
+	})
+	return err
+}
+
+// PageNewText: a page and the text it is to hold (ReplacePagesOp).
+type PageNewText struct{ Slug, Text string }
+
+// ReplacePagesOp writes each page's new text, all in one commit message:
+// WritePagesOp with pages that are all there already. what names the
+// pages in the note about text kept first (KeepPendingPages). Returns how
+// many pages had text kept.
+func (cn *Content) ReplacePagesOp(user access.Asker, pages []PageNewText, message, what string) (kept int, err error) {
+	w := PagesWrite{Message: message, What: what}
+	for _, p := range pages {
+		w.Pages = append(w.Pages, PageWrite{Slug: p.Slug, Text: p.Text})
+	}
+	return cn.WritePagesOp(user, w)
+}
+
+// PageWrite: a page WritePagesOp writes, the text it is to hold, and
+// whether it is to be new (not there yet) or there already.
+type PageWrite struct {
+	Slug, Text string
+	IsNew      bool
+}
+
+// PagesWrite: what WritePagesOp writes, in one commit.
+type PagesWrite struct {
+	Pages   []PageWrite
+	Message string   // the commit's message, its suffix included
+	What    string   // names the pages in "Save <what>", the commit of text kept first
+	also    []string // other files to commit along, written by the caller (an import's uploads)
+	quiet   bool     // who the pages name is told nothing (mentions.go): an import's text was written elsewhere
+}
+
+// WritePagesOp writes pages, each new or there already, in one commit:
+// the rules of making and of replacing a page, said once. A new page must
+// have a path (SafePath), be user's to write (CanWrite) and not be there
+// yet; one there already must be user's to write (WritablePage). One page
+// that isn't as it was said to be, or is named twice, refuses the whole of
+// it, with nothing written; so does a wiki without room for the new pages'
+// text (CheckRoom; replacing a page's text never asks). What the pages
+// there already held uncommitted is committed first (KeepPendingPages:
+// what, as the note about it names the pages), so the commit holds only
+// this write; also's files go into it too. Returns how many pages had text
+// kept.
+func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err error) {
+	paths := make([]string, len(w.Pages))
+	var there []string
+	var room int64
+	seen := map[string]bool{}
+	for i, p := range w.Pages {
+		if p.IsNew {
+			path := cn.SafePath(p.Slug)
+			switch {
+			case path == "":
+				return 0, pagefiles.UnsafeRefusal(p.Slug, false)
+			case !cn.CanWrite(user, p.Slug):
+				return 0, cn.RefuseNotWritable(user, p.Slug, msgPageFolderNotYours.With(p.Slug, cn.NotYoursFolder(p.Slug)))
+			case pagefiles.Exists(path):
+				return 0, refusal.RefuseAs(refusal.RefusedExists, msgPageExists, p.Slug)
+			}
+			paths[i] = path
+			room += int64(len(p.Text))
+		} else {
+			path, err := cn.WritablePage(user, p.Slug)
+			if err != nil {
+				return 0, err
+			}
+			paths[i] = path
+			there = append(there, path)
+		}
+		if seen[paths[i]] {
+			return 0, refusal.Refuse(msgPageNamedTwice, p.Slug)
+		}
+		seen[paths[i]] = true
+	}
+	if err := cn.CheckRoom(room); err != nil {
+		return 0, err
+	}
+	files := make([]pagefiles.FileWrite, len(w.Pages))
+	for i := range w.Pages {
+		files[i] = pagefiles.FileWrite{Path: paths[i], Text: &w.Pages[i].Text}
+	}
+	keep := func() (err error) {
+		if len(there) > 0 {
+			kept, err = cn.KeepPendingPages(there, w.What)
+		}
+		return err
+	}
+	written, failed, err := cn.WriteFiles(user, FileWrites{Files: files, First: keep})
+	for i, p := range w.Pages {
+		if p.IsNew && slices.Contains(written, paths[i]) {
+			cn.Added(int64(len(p.Text)))
+		}
+	}
+	if err = errors.Join(err, failed); err != nil {
+		return kept, err
+	}
+	_, err = cn.Land(store.Landing{User: user.Name, Message: w.Message, Paths: append(paths, w.also...), Quiet: w.quiet})
+	return kept, pagefiles.NotCommitted(err)
+}
+
+// SetAsideOp: the editor's text mine, which lost to theirs (what the page
+// holds: a conflict's Reload theirs), is committed as user's and the page
+// put back as it is, so what was typed is in the page's history and not
+// lost: two commits, "Set aside an edit of <slug>" and "Reload <slug>".
+// What the page held that was never in git is committed first. Both
+// writes are asked as one, before the first (GuidePullsRefused, of each
+// text against the page as it is now), so a refusal leaves nothing
+// committed, and putting back what the page held is never refused for the
+// text set aside before it. A commit that fails stops it there: putting
+// theirs back would lose the text.
+func (cn *Content) SetAsideOp(user access.Asker, slug, mine, theirs string) error {
+	path, err := cn.WritablePage(user, slug)
+	if err != nil {
+		return err
+	}
+	for _, text := range []*string{&mine, &theirs} {
+		if err := cn.GuidePullsRefused(user, map[string]*string{path: text}); err != nil {
+			return err
+		}
+	}
+	keep := func() error {
+		_, err := cn.KeepPending(path, slug)
+		return err
+	}
+	write := func(text *string, first func() error) error {
+		_, failed, err := cn.WriteFiles(user, FileWrites{Files: []pagefiles.FileWrite{{Path: path, Text: text}}, First: first, asked: true})
+		return errors.Join(err, failed)
+	}
+	if err := write(&mine, keep); err != nil {
+		return err
+	}
+	if _, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageSetAside.Say(slug), Paths: []string{path}}); err != nil {
+		return err
+	}
+	if err := write(&theirs, nil); err != nil {
+		return err
+	}
+	if _, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageReloaded.Say(slug), Paths: []string{path}}); err != nil {
+		return err
+	}
+	cn.DropDraft(user.Name, path)
+	return nil
+}
+
+// KeepMineOp: the editor's Keep mine after a conflict: whatever the page
+// holds is replaced, but never what was never in git, which is committed
+// first (keepPending), once the write may be made; then the text is the
+// user's draft, as any save (WriteDraft).
+func (cn *Content) KeepMineOp(user access.Asker, slug, path string, current *string, text string) error {
+	keep := func() error {
+		_, err := cn.KeepPending(path, slug)
+		return err
+	}
+	return cn.writeDraft(user, slug, path, current, text, false, keep)
+}
+
+// LinkNewOp: the page slug, which isn't there yet and would be a shared one,
+// is to be made in the folder of the page on instead (on: one of user's
+// private pages, or a page of a group they are in, with a link to slug: the
+// link that led to the new page's editor). Every link to slug on that page
+// points at the page in the folder from now (one commit); the page itself
+// is made when its editor first saves. Returns that page's slug.
+func (cn *Content) LinkNewOp(user access.Asker, on, slug string) (target string, err error) {
+	on, slug = mdtext.ToSlug(on), mdtext.ToSlug(slug)
+	p := cn.PlaceOf(on)
+	if on == "" || slug == "" || !cn.CanSee(user, on) || p.Shared() {
+		return "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
+	}
+	if target, _ = cn.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" {
+		return "", refusal.Refuse(msgPageNothingToMake)
+	}
+	if !cn.CanWrite(user, target) {
+		return "", cn.RefuseNotWritable(user, target, msgNoPage.With(target))
+	}
+	return target, cn.pointLinksOp(user, on, slug, target)
+}
+
+// RelinkOp: the missing page slug, opened from a link on the page on, was
+// meant to be target, a page of the same name user sees elsewhere
+// (SameNamePages: the editor's Did you mean). Every link to slug on that
+// page points at target from now (one commit).
+func (cn *Content) RelinkOp(rq *Req, on, slug, target string) error {
+	on, slug, target = mdtext.ToSlug(on), mdtext.ToSlug(slug), mdtext.ToSlug(target)
+	if on == "" || slug == "" || !cn.CanSee(rq.User, on) {
+		return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
+	}
+	if p := cn.SafePath(slug); p == "" || pagefiles.Exists(p) || !slices.Contains(cn.SameNamePages(rq, slug, MaxSameName), target) {
+		return refusal.Refuse(msgPageNotLookedFor, target, slug)
+	}
+	return cn.pointLinksOp(rq.User, on, slug, target)
+}
+
+// MaxSameName: how many pages of a missing page's name the editor offers.
+const MaxSameName = 5
+
+// pointLinksOp: every link to slug on the page on points at target from now,
+// in one commit "Link to <target> on <on>". A link keeps its words:
+// [[Garden]] reads Garden, not the new path. Refused when on has no link
+// to slug.
+func (cn *Content) pointLinksOp(user access.Asker, on, slug, target string) error {
+	_, _, _, err := cn.ChangePageOp(user, on, "Link to "+target+" on", "", func(old string) (string, error) {
+		masked, stash := mdtext.MaskCode(old)
+		masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
+			l := mdtext.ParseWikilink(m)
+			if page := strings.TrimSpace(l.Page); !l.HasLabel && !l.HasSection && mdtext.ToSlug(page) == slug {
+				l.Label, l.HasLabel = page, true
+				return l.String()
+			}
+			return m
+		})
+		text := cn.RewritePageLinks(mdtext.UnmaskCode(masked, stash), slug, target, on, "")
+		if text == old {
+			return "", refusal.Refuse(msgPageNoLinkTo, on, slug)
+		}
+		return text, nil
+	})
+	return err
+}
+
+// WriteDraft writes the editor's text to the page (current: what it holds,
+// nil for none; the same text isn't written again): an auto-save or a
+// ticked checkbox stays a draft, not committed; Done's save (commit)
+// commits it as "Update <slug>", also when only the file was dirty.
+// Either continues the writer's text, so only another user's draft there
+// is committed first (commitOthersDraft), not the writer's own. A page's
+// first save makes it, so it needs room (CheckRoom); an edit never does.
+func (cn *Content) WriteDraft(user access.Asker, slug, path string, current *string, text string, commit bool) error {
+	return cn.writeDraft(user, slug, path, current, text, commit, nil)
+}
+
+// writeDraft: WriteDraft, first done (where not nil) once the write may be
+// made, before another user's draft is committed.
+func (cn *Content) writeDraft(user access.Asker, slug, path string, current *string, text string, commit bool, first func() error) error {
+	if !cn.CanWrite(user, slug) || cn.SafePath(slug) != path {
+		return cn.RefuseNotWritable(user, slug, msgNoPage.With(slug))
+	}
+	if current == nil {
+		if err := cn.CheckRoom(int64(len(text))); err != nil {
+			return err
+		}
+	}
+	others := func() error {
+		if first != nil {
+			if err := first(); err != nil {
+				return err
+			}
+		}
+		return cn.CommitOthersDraft(user, slug, path)
+	}
+	if current == nil || *current != text {
+		if err := cn.WriteFile(user, path, &text, others); err != nil {
+			return err
+		}
+		if current == nil {
+			cn.Added(int64(len(text)))
+		}
+	} else if err := others(); err != nil {
+		return err
+	}
+	if commit {
+		_, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Paths: []string{path}})
+		return pagefiles.NotCommitted(err)
+	} else {
+		cn.NoteDraft(path, user.Name)
+	}
+	return nil
+}
+
+// ChangePageOp writes the page's text as change makes it from the text it
+// has, in one commit "<action> <slug><suffix>"; what it held uncommitted is
+// committed first (keepPending), so the commit holds only this change. A
+// refusal from change leaves everything as it was. Returns the text before
+// and after.
+func (cn *Content) ChangePageOp(user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, kept bool, err error) {
+	path, err := cn.WritablePage(user, slug)
+	if err != nil {
+		return "", "", false, err
+	}
+	if old, err = pagefiles.ReadText(path); err != nil {
+		return "", "", false, err
+	}
+	if text, err = change(old); err != nil {
+		return old, "", false, err
+	}
+	keep := func() (err error) {
+		kept, err = cn.KeepPending(path, slug)
+		return err
+	}
+	if err := cn.WriteFile(user, path, &text, keep); err != nil {
+		return old, text, kept, err
+	}
+	_, err = cn.Land(store.Landing{User: user.Name, Message: action + " " + slug + suffix, Paths: []string{path}})
+	return old, text, kept, pagefiles.NotCommitted(err)
+}

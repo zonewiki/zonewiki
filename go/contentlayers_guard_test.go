@@ -63,6 +63,10 @@ var contentLayerOf = map[string]string{
 	"moveuploads.go":    "pages",
 	"pagemoves.go":      "pages",
 	"pageops.go":        "pages",
+	"pageopsedit.go":    "pages",
+	"pageopsimport.go":  "pages",
+	"pageopsrename.go":  "pages",
+	"pageopsundo.go":    "pages",
 	"pages.go":          "pages",
 	"quicknotes.go":     "pages",
 	"repointlinks.go":   "pages",
@@ -94,8 +98,8 @@ var contentLayerOf = map[string]string{
 // why), a field as its struct. The list only gets shorter.
 var contentAcross = []string{
 	"pages -> both: GitLog",              // merge.go OtherAuthor
-	"pages -> both: PageLog",             // pageops.go RestorePageOp
-	"pages -> both: checkReaders",        // pageops.go checkTarget, pageops.go CheckFolderPages
+	"pages -> both: PageLog",             // pageopsedit.go RestorePageOp
+	"pages -> both: checkReaders",        // pageopsrename.go checkTarget, pageopsrename.go CheckFolderPages
 	"pages -> tasks: Content.CountsKept", // pages.go Req.KeptCounts
 	"pages -> tasks: InboxOwner",         // pages.go Req.HasInbox
 	"pages -> tasks: ListOnPage",         // pages.go Req.ListPages
@@ -109,9 +113,9 @@ var contentAcross = []string{
 	"pages -> tasks: hasUpdates",         // pages.go Req.HasUpdates
 	"pages -> tasks: seenVersion",        // pages.go Req.KeptCounts
 	"pages -> tasks: taskFilesRewritten", // quicknotes.go AppendQuicknote, pages.go MoveWithLinks
-	"pages -> tasks: taskUndoLocked",     // pageops.go CheckUndo, pageops.go ApplyUndo
-	"pages -> tasks: taskUndoPlan",       // pageops.go PlanUndo
-	"pages -> tasks: unlistedTaskFiles",  // pageops.go readTagFiles, pageops.go RenameTagOp
+	"pages -> tasks: taskUndoLocked",     // pageopsundo.go CheckUndo, pageopsundo.go ApplyUndo
+	"pages -> tasks: taskUndoPlan",       // pageopsundo.go PlanUndo
+	"pages -> tasks: unlistedTaskFiles",  // pageopsrename.go readTagFiles, pageopsrename.go RenameTagOp
 	"shared -> pages: DeletedPage",       // contentstruct.go Content
 	"shared -> pages: baseList",          // contentstruct.go Content, contentstruct.go New
 	"shared -> pages: msgUploadBadName",  // uploads.go StoreUpload

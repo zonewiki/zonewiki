@@ -5,7 +5,7 @@
 // (RewritePageLinks, linksInto), a moved page's own links re-based
 // (RebaseLinks), the files written apart by place and committed
 // (repointedApart, commitRepointed), and what kept a link from following
-// (LinksLeft, Partly). What moves the pages is in pages.go and pageops.go.
+// (LinksLeft, Partly). What moves the pages is in pages.go and pageops*.go.
 
 package content
 

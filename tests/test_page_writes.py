@@ -1,6 +1,6 @@
 """Each page write through both doors, the browser's route and the MCP
 tool, on the same wiki: the same checks and the same care for text not
-yet in git, whichever door it came through (go/internal/content/pageops.go)."""
+yet in git, whichever door it came through (go/internal/content/pageops*.go)."""
 
 import html
 import json
