@@ -20,12 +20,13 @@ import (
 
 // decisionsAccess: opsAccess with gus, an editor in no group and in no
 // space but the main one, and the garden's list widened: alice owns it,
-// bob writes in it, frank reads it, vera, a viewer, is named to write.
+// bob writes in it, frank reads it, vera, a viewer, is named to write,
+// and carol, disabled, is named to write too.
 func decisionsAccess(t *testing.T) *Access {
 	t.Helper()
 	ac := opsAccess(t)
 	ac.Settings().Users["gus"] = &people.User{Name: "gus"}
-	writeSpace(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes, frank:reads, vera:writes\n")
+	writeSpace(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes, frank:reads, vera:writes, carol:writes\n")
 	return ac
 }
 
@@ -103,7 +104,7 @@ func TestCanSeeInHistoryAtAndThePastSeerAgree(t *testing.T) {
 		t.Skip("no git")
 	}
 	ac := movedGitOpsAccess(t)
-	writeSpace(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes, frank:reads, vera:writes\n")
+	writeSpace(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes, frank:reads, vera:writes, carol:writes\n")
 	ac.Settings().Users["gus"] = &people.User{Name: "gus"}
 	p := movedWritePage(t, ac, "spaces/~/bob/x.md", "# Mine\n")
 	if err := ac.GitCommit("bob", "Save", p); err != nil {
@@ -183,7 +184,7 @@ func TestMayRestoreAnEndedSpace(t *testing.T) {
 			t.Errorf("%s restores the garden, which hasn't ended", who)
 		}
 	}
-	writeSpace(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes, frank:reads, vera:writes\nended = yes\n")
+	writeSpace(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes, frank:reads, vera:writes, carol:writes\nended = yes\n")
 	decisionsCheck(t, "the garden ended", map[string]bool{"alice": true, "dana": true, "bob": false, "frank": false,
 		"vera": false, "gus": false, "carol": false, "visitor": false}, func(u Asker) bool { return ac.MayRestore(u, garden) })
 	if ac.MayRestore(Asker{Name: "alice", ReadOnly: true}, garden) {
@@ -299,7 +300,7 @@ func TestAListsSpaceIsSaid(t *testing.T) {
 		said, short string
 	}{
 		{"", "the space Wiki, the main space (everyone who uses the wiki)", "the space Wiki, the main space"},
-		{taskmodel.SpaceOwner("garden"), "the space The garden (garden) (alice, bob, frank, vera: alice, bob, frank and vera)", "the space The garden (garden)"},
+		{taskmodel.SpaceOwner("garden"), "the space The garden (garden) (alice, bob, frank, vera, carol: alice, bob, frank and vera)", "the space The garden (garden)"},
 		{taskmodel.UserOwner("bob"), "only bob (a private list, in spaces/~/bob/)", "private: only the user sees it"},
 	} {
 		if got := ac.ListSeenBy(c.owner); got != c.said {
