@@ -237,5 +237,22 @@ class TestAttributesWhereEscapingMeansNothing:
     def test_more_url_attributes_are_checked(self, template, want):
         assert built(template) == want
 
+    @pytest.mark.parametrize("template, refusal", [
+        # Round 2's probe: the browser reads these differently from a
+        # scanner that kept the name going past attrs(), took '/' as
+        # ending a name, or NBSP as space.
+        ("<a x${attrs({title: 't'})}onclick=\"${'a'}\">", "escaping means nothing"),
+        ("<a href ${attrs({title: 't'})}=\"${' onclick=x'}\">", "tag position"),
+        ("<a href/=\"${' onclick=x'}\">", "tag position"),
+        ("<a\\u00a0href=\"${' onclick=x'}\">", "tag position"),
+        ("<scr${attrs({})}ipt>${'x'}</script>", "inside <script>"),
+        ("<b${html``}>", "tag position"),
+    ])
+    def test_the_tag_is_read_as_a_browser_reads_it(self, template, refusal):
+        assert refusal in threw(built(template))
+
+    def test_a_name_right_after_attrs_is_a_new_attribute(self):
+        assert built("<a x${attrs({title: 't'})}href=\"${'javascript:x'}\">") == "<a x title=\"t\"href=\"#\">"
+
     def test_after_an_attribute_text_is_text_again(self):
         assert built("<a href=\"/x\" onclick=\"\">${'javascript:y'}</a>") == "<a href=\"/x\" onclick=\"\">javascript:y</a>"

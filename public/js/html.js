@@ -47,6 +47,9 @@ const safeIn = (/** @type {string} */ name, /** @type {string} */ value) => name
 // a value safe there, so html`` and attrs() put none in.
 const UNESCAPABLE = (/** @type {string} */ name) => /^on/.test(name) || name === 'style' || name === 'srcdoc';
 
+// The browser's spaces in a tag: \s would take NBSP and others for one.
+const SPACE = /[\t\n\f\r ]/;
+
 /** @param {string} s */
 const escape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -89,7 +92,7 @@ class Scan {
           i = end + 2; continue;
         }
         case TAG_NAME:
-          if (/[\s/]/.test(c)) this.state = IN_TAG;
+          if (SPACE.test(c) || c === '/') this.state = IN_TAG;
           else if (c === '>') this.endTag();
           else this.tag += c.toLowerCase();
           break;
@@ -97,21 +100,24 @@ class Scan {
         case AFTER_NAME:
           if (c === '>') this.endTag();
           else if (c === '=' && this.state === AFTER_NAME) this.state = BEFORE_VALUE;
-          else if (!/[\s/]/.test(c)) { this.state = ATTR_NAME; this.attr = c.toLowerCase(); }
+          // A '/' ends a name: in <a href/="x"> the browser starts a new one at '='.
+          else if (c === '/') this.state = IN_TAG;
+          else if (!SPACE.test(c)) { this.state = ATTR_NAME; this.attr = c.toLowerCase(); }
           break;
         case ATTR_NAME:
           if (c === '=') this.state = BEFORE_VALUE;
           else if (c === '>') this.endTag();
-          else if (/[\s/]/.test(c)) this.state = AFTER_NAME;
+          else if (c === '/') this.state = IN_TAG;
+          else if (SPACE.test(c)) this.state = AFTER_NAME;
           else this.attr += c.toLowerCase();
           break;
         case BEFORE_VALUE:
           if (c === '"' || c === "'") { this.state = QUOTED; this.quote = c; this.value = ''; }
           else if (c === '>') this.endTag();
-          else if (!/\s/.test(c)) this.state = UNQUOTED;
+          else if (!SPACE.test(c)) this.state = UNQUOTED;
           break;
         case UNQUOTED:
-          if (/\s/.test(c)) this.state = IN_TAG;
+          if (SPACE.test(c)) this.state = IN_TAG;
           else if (c === '>') this.endTag();
           break;
         case QUOTED:
@@ -149,7 +155,14 @@ class Scan {
       case TAG_NAME: case IN_TAG: case ATTR_NAME: case AFTER_NAME:
         // Not an Html either: it was made reading ` href="${x}"` as text,
         // so its link was never checked.
-        if (v instanceof Attrs || v === '') return String(v);
+        if (v === '') return '';
+        if (v instanceof Attrs) {
+          // What follows a non-empty one starts a new attribute, as the
+          // browser reads it after a closing quote; an empty one joins
+          // its two sides (<scr${attrs({})}ipt> is a script).
+          if (String(v)) this.state = IN_TAG;
+          return String(v);
+        }
         throw new Error('html``: text or html in tag position; put attributes in with attrs()');
     }
     if (this.state === TEXT) return v instanceof Html ? String(v) : escape(String(v));

@@ -809,7 +809,7 @@ putHtml(el, html`<li title="${task.title}"${attrs({ hidden: off, href: link })}>
 | `putHtml(el, h)` | The one setter of `innerHTML`; it refuses a string |
 | `htmlNodes(h)` | The nodes of an `Html`, to append (the hidden task app's markup) |
 
-`html` reads the template's fixed text to know where each value stands, and refuses (throws) what escaping can't make safe:
+`html` reads the template's fixed text to know where each value stands, as the browser's parser would (only the HTML spaces end a name, a `/` ends an attribute's name, what follows a non-empty `attrs()` is a new attribute), and refuses (throws) what escaping can't make safe:
 
 - a value in an unquoted attribute value (`href=${x}`): a space or a `>` in it starts another attribute; the fix is to write the quotes;
 - anything but `attrs()` (or `''`) in tag position (`<b ${x}>`): a string would be an attribute, and an `html` fragment was made reading ` href="…"` as text, so its link was never checked;
