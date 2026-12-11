@@ -1,0 +1,136 @@
+package content
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
+)
+
+// moveCutReader: an upload's body that fails after n bytes (a full disk, a
+// connection lost); no WriteTo, which io.Copy would take over Read.
+type moveCutReader struct {
+	r *bytes.Reader
+	n int
+}
+
+func (c *moveCutReader) Seek(off int64, whence int) (int64, error) { return c.r.Seek(off, whence) }
+
+func (c *moveCutReader) Read(p []byte) (int, error) {
+	if c.n <= 0 {
+		return 0, errors.New("cut off")
+	}
+	if len(p) > c.n {
+		p = p[:c.n]
+	}
+	n, err := c.r.Read(p)
+	c.n -= n
+	return n, err
+}
+
+// moveAssetNames: the names in the main space's uploads folder.
+func moveAssetNames(t *testing.T, cn *Content) []string {
+	t.Helper()
+	entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, "_assets"))
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// An upload cut off while it is written leaves what was there: no file
+// for a new name, the old file's bytes whole for one it replaces, and no
+// temp file beside them.
+func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
+	cn := importOpContent(t)
+	main := cn.PlaceOf("index")
+	body := bytes.Repeat([]byte("n"), 64<<10)
+	err := cn.StoreUpload(access.AsUser("alice"), main, "new.bin", &moveCutReader{bytes.NewReader(body), 4096}, "")
+	if err == nil {
+		t.Fatal("a cut-off upload was stored")
+	}
+	if names := moveAssetNames(t, cn); len(names) != 0 {
+		t.Errorf("a cut-off new upload left %q", names)
+	}
+	old := bytes.Repeat([]byte("o"), 4000)
+	putFile(t, cn, "_assets/old.bin", old)
+	if err := cn.StoreUpload(access.AsUser("alice"), main, "old.bin", &moveCutReader{bytes.NewReader(body), 4096}, ""); err == nil {
+		t.Fatal("a cut-off overwrite was stored")
+	}
+	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "_assets/old.bin")); !bytes.Equal(got, old) {
+		t.Errorf("a cut-off overwrite left %d bytes of %q…", len(got), got[:min(len(got), 8)])
+	}
+	if names := moveAssetNames(t, cn); len(names) != 1 {
+		t.Errorf("a cut-off overwrite left %q", names)
+	}
+	if err := cn.StoreUpload(access.AsUser("alice"), main, "old.bin", bytes.NewReader(body), ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "_assets/old.bin")); !bytes.Equal(got, body) {
+		t.Errorf("an overwrite wrote %d bytes", len(got))
+	}
+}
+
+// A temp file a kill left beside an upload is no upload: not served, not
+// offered for commit, and taken away at a start.
+func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
+	cn := importOpContent(t)
+	main := cn.PlaceOf("index")
+	temp := "_assets/.a.png.tmp-123"
+	putFile(t, cn, temp, []byte("half"))
+	if _, ok := cn.UploadPath(main, filepath.Base(temp)); ok {
+		t.Error("the temp file is an upload's name")
+	}
+	if files := cn.GitUncommittedFiles(); len(files) != 0 {
+		t.Errorf("offered for commit: %+v", files)
+	}
+	cn.DropStagedCopies()
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, temp)) {
+		t.Error("the temp file is left after a start")
+	}
+}
+
+// A file git tracks is no write's temp file, whatever its name: a start
+// leaves it, and takes away the temp file beside it that git doesn't know.
+func TestAStartLeavesATrackedTempLikeFile(t *testing.T) {
+	cn := importOpContent(t)
+	putFile(t, cn, "_assets/.x.tmp-12", []byte("kept"))
+	putFile(t, cn, "_assets/.a.png.tmp-5", []byte("half"))
+	moveGitIn(t, cn, "add", "-f", "_assets/.x.tmp-12")
+	moveGitIn(t, cn, "commit", "-q", "-m", "Keep it", "--", "_assets/.x.tmp-12")
+	cn.DropStagedCopies()
+	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_assets/.x.tmp-12")) {
+		t.Error("a start took away a file git tracks")
+	}
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_assets/.a.png.tmp-5")) {
+		t.Error("a start left a temp file git doesn't know")
+	}
+}
+
+// A git that can't say what it tracks (a broken index) leaves every
+// temp-like file where it is: none is taken for a temp file unasked.
+func TestAStartLeavesTempLikeFilesGitCantTell(t *testing.T) {
+	cn := importOpContent(t)
+	putFile(t, cn, "_assets/.a.png.tmp-5", []byte("half"))
+	putFile(t, cn, ".git/index", []byte("broken"))
+	cn.DropStagedCopies()
+	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_assets/.a.png.tmp-5")) {
+		t.Error("a start took away a file git couldn't say it doesn't track")
+	}
+}
+
+// moveGitIn: git's output of args in the wiki, failing the test where git
+// fails (wiki's gitIn, untrackstate_test.go).
+func moveGitIn(t *testing.T, cn *Content, args ...string) string {
+	t.Helper()
+	r := cn.RunGit(args...)
+	if r.Code != 0 {
+		t.Fatalf("git %v: %s", args, r.Stderr)
+	}
+	return strings.TrimSpace(r.Stdout)
+}
