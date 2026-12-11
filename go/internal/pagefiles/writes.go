@@ -1,6 +1,6 @@
 // A file an operation writes (FileWrite), a write that failed part way
 // (WriteError) and a file whose links couldn't follow (FileErr); the
-// writes themselves are package wiki's pageops.go and repointlinks.go.
+// writes themselves are package content's pageops*.go and repointlinks.go.
 
 package pagefiles
 

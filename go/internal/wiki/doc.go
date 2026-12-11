@@ -5,5 +5,5 @@
 // (Asker) and what was asked, and says what it did or why it refused
 // (Refuse, messages.go). Start at Wiki (wiki.go), whose methods the
 // operations are; then Place, PlaceOf and CanSee (place.go, access.go) for
-// who sees what, and pageops.go for how a page is written.
+// who sees what, and content's pageops.go for how a page is written.
 package wiki

@@ -1,6 +1,6 @@
 // Package refusal: an operation that won't do what was asked says so with
 // a *refusalError, why (its kind) and a message for the user. Page
-// operations (the wiki's pageops.go), task writes (tasks.go) and an embed's
+// operations (content's pageops*.go), task writes (tasks.go) and an embed's
 // settings all refuse this way, and each door turns a refusal into its own
 // answer: the page routes a status or a dialog's message (pageFailed), the
 // tasks API a status with {"error": …} (tasksRoute), the MCP tools a tool

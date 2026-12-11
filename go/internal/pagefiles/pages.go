@@ -5,7 +5,7 @@
 // holds, upload names and how a folder of files moves, a folder's listing,
 // and the error of a write that failed part way. Pure code on paths, text
 // and files: it asks no wiki and no one's access; the wiki decides who may
-// reach a path before it calls in here (package wiki's pages.go, uploads.go,
+// reach a path before it calls in here (package content's pages.go, uploads.go,
 // pageops.go).
 //
 // This file: a page's file and path, page names, link targets, the walk.
