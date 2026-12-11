@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"zonewiki/internal/mdtext"
 )
 
 // A section's new text goes in its place, found by its number or, moved,
@@ -79,6 +80,12 @@ func TestEscapeWikilinkPipes(t *testing.T) {
 		if got := EscapeWikilinkPipes(in); got != want {
 			t.Errorf("EscapeWikilinkPipes(%q) = %q, want %q", in, got, want)
 		}
+	}
+	// Code is the caller's to mask (web's renderMd does): its text stays.
+	table := "| a |\n|---|\n| `[[P|l]]` [[Q|m]] |\n"
+	masked, stash := mdtext.MaskCode(table)
+	if got := mdtext.UnmaskCode(EscapeWikilinkPipes(masked), stash); got != "| a |\n|---|\n| `[[P|l]]` [[Q\\|m]] |\n" {
+		t.Errorf("code in a table: %q", got)
 	}
 }
 
