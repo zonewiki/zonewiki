@@ -632,6 +632,8 @@ with Reload theirs (the left text set aside into git),
 Keep mine (the left text over the page) and Merge by hand (the left text merged with the page from its base, with markers; also after a restart, as the base is in the file).
 Any save of the page by the user takes the kept text away (as does a page that holds it already);
 after 30 days it goes by itself (`DraftLeft`, and `CleanLeftDrafts` at start).
+It is written whole into place (`atomicfile`), so two tabs closed at once leave one text or the other, never a mix;
+a file that doesn't parse all the same (a crash, a full disk) is not offered but kept and logged, for its text to be saved by hand, and goes by its file's age.
 
 ### Another user's draft
 

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
@@ -415,8 +416,10 @@ func (cn *Content) leftDraftPath(user, path string) string {
 
 // LeaveDraft keeps content, user's unsaved text of the page at path, made
 // from the text base, as their draft left behind, which their next edit of
-// the page offers (DraftLeft). Not a visitor's. A draft that can't be
-// written is lost, and the log says so.
+// the page offers (DraftLeft). Not a visitor's. Written whole into place
+// (atomicfile): two tabs closed at once, or a write cut short, leave one
+// text or the other, never a mix. A draft that can't be written is lost,
+// and the log says so.
 func (cn *Content) LeaveDraft(user, path, content, base string) {
 	if user == store.Visitor {
 		// Every visitor of a public wiki is the same one: a draft kept for
@@ -428,7 +431,7 @@ func (cn *Content) LeaveDraft(user, path, content, base string) {
 	b, _ := json.Marshal(leftDraft{Content: content, Base: base, At: time.Now()})
 	err := os.MkdirAll(filepath.Dir(p), 0o700)
 	if err == nil {
-		err = os.WriteFile(p, b, 0o600)
+		err = atomicfile.WriteOwnerOnly(p, string(b))
 	}
 	if err != nil {
 		oplog.Logf("could not keep the draft left in %s: %v", p, err)
@@ -436,7 +439,9 @@ func (cn *Content) LeaveDraft(user, path, content, base string) {
 }
 
 // DraftLeft: user's draft of the page at path, if there is one (and not
-// too old: then it goes).
+// too old: then it goes). One that doesn't parse isn't offered, but stays
+// and the log says so: the text it holds may be saved by hand, and
+// CleanLeftDrafts takes it out by its file's age.
 func (cn *Content) DraftLeft(user, path string) (*leftDraft, bool) {
 	if user == store.Visitor {
 		return nil, false // none are kept (LeaveDraft)
@@ -447,7 +452,11 @@ func (cn *Content) DraftLeft(user, path string) (*leftDraft, bool) {
 		return nil, false
 	}
 	var d leftDraft
-	if json.Unmarshal(b, &d) != nil || time.Since(d.At) > leftDraftDays*24*time.Hour {
+	if err := json.Unmarshal(b, &d); err != nil {
+		oplog.Logf("the draft left in %s doesn't parse, kept: %v", p, err)
+		return nil, false
+	}
+	if time.Since(d.At) > leftDraftDays*24*time.Hour {
 		os.Remove(p)
 		return nil, false
 	}

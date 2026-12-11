@@ -162,8 +162,9 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 // A draft that can't be kept is said in the log, not lost in silence; one
 // that can't be read is not offered but stays on disk, never removed as
 // if there were none; one older than leftDraftDays goes. One that doesn't
-// parse goes too, unlogged: the code as it is, not a rule (a torn write
-// loses the text it still held); its row changes when that is fixed.
+// parse (a write cut by a crash or a full disk) is not offered, but stays
+// and is said in the log: the text it still holds may be saved by hand,
+// and CleanLeftDrafts takes it out by its file's age.
 func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	cn := testContent(t, nil)
 	path := filepath.Join(cn.Cfg.Data, "p.md")
@@ -188,11 +189,26 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	if err := os.Remove(draft); err != nil {
 		t.Fatal(err)
 	}
+	cut := []byte(`{"content":"# P\n\nhalf of what alice wro`)
+	if err := os.WriteFile(draft, cut, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	said = stderrOf(t, func() {
+		if _, ok := cn.DraftLeft("alice", path); ok {
+			t.Error("a draft that doesn't parse is offered")
+		}
+	})
+	if b, err := os.ReadFile(draft); err != nil || string(b) != string(cut) {
+		t.Errorf("a draft that doesn't parse is gone or changed: %q %v", b, err)
+	}
+	if !strings.Contains(said, draft) {
+		t.Errorf("a draft that doesn't parse, logged %q", said)
+	}
 	for what, b := range map[string][]byte{
-		"no JSON":  []byte("{"),
 		"too old":  must(json.Marshal(leftDraft{Content: "old", At: time.Now().AddDate(0, 0, -leftDraftDays-1)})),
 		"no draft": nil,
 	} {
+		os.Remove(draft)
 		if b != nil {
 			if err := os.WriteFile(draft, b, 0o600); err != nil {
 				t.Fatal(err)
@@ -204,6 +220,33 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 		if _, err := os.Stat(draft); !os.IsNotExist(err) {
 			t.Errorf("%s: still there (%v)", what, err)
 		}
+	}
+}
+
+// LeaveDraft puts a new file in the draft's place, never writes over the
+// one there: two tabs closed at once, or a write cut short, can't leave a
+// file holding the start of one text and the tail of another. A reader
+// that has the old file open (here: a second name of it) has it whole.
+func TestLeaveDraftReplacesTheFileWhole(t *testing.T) {
+	cn := testContent(t, nil)
+	path := filepath.Join(cn.Cfg.Data, "p.md")
+	draft := filepath.Join(cn.LeftDraftsDir(), "alice", "p.json")
+	long := "# P\n\n" + strings.Repeat("a long unsaved text ", 50)
+	cn.LeaveDraft("alice", path, long, "")
+	held := filepath.Join(filepath.Dir(draft), "held")
+	if err := os.Link(draft, held); err != nil {
+		t.Skip("no hard links here:", err)
+	}
+	cn.LeaveDraft("alice", path, "# P\n\nshort\n", "")
+	if d, ok := cn.DraftLeft("alice", path); !ok || d.Content != "# P\n\nshort\n" {
+		t.Errorf("the new draft: %+v %v", d, ok)
+	}
+	var old leftDraft
+	if b, err := os.ReadFile(held); err != nil || json.Unmarshal(b, &old) != nil || old.Content != long {
+		t.Errorf("the old file was written over: %q %v", b, err)
+	}
+	if st, err := os.Stat(draft); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("the draft's mode: %v %v", st, err)
 	}
 }
 
