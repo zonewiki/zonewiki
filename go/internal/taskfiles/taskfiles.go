@@ -1676,13 +1676,15 @@ func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed
 // one owner (a task made private, moved to another list or space): every
 // file is then synced to disk in that order, a removed one's folder too,
 // so that a crash of the host never keeps the task in the file of those
-// who are no longer to see it once its new file is lost.
+// who are no longer to see it once its new file is lost. Where synced
+// (ZONE_SYNC) each file's bytes are synced anyway: the order is then kept
+// by one sync of the written files' folders (atomicfile.SyncDirs) before
+// the first file loses a task, none where no task leaves its file (a tag
+// on two owners' tasks), and the write's Land syncs the rest.
 func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable bool) (changed []string, err error) {
 	s.Hold()
-	goes := map[string]bool{}
-	for _, t := range tasks {
-		goes[t.ID] = true
-	}
+	durable, beforeLoss := s.keepOrder(durable)
+	goes := plannedIDs(tasks)
 	var later []planned
 	for _, f := range files {
 		if !reformat && holds(f.path, f.tasks) {
@@ -1716,6 +1718,9 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable b
 			return changed, err
 		}
 	}
+	if err := beforeLoss(later, changed); err != nil {
+		return changed, err
+	}
 	for _, f := range later {
 		if !reformat && holds(f.path, f.tasks) {
 			continue
@@ -1726,6 +1731,30 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable b
 		}
 	}
 	return changed, nil
+}
+
+// keepOrder: how writePlanned keeps a write between owners in order
+// (durable): each file written durably where not synced; where synced
+// (ZONE_SYNC) none, and beforeLoss syncs the folders of the files changed
+// so far (atomicfile.SyncDirs) where a file is then to lose a task (later
+// not empty). beforeLoss does nothing for a write that isn't durable.
+func (s *Store) keepOrder(durable bool) (fileDurable bool, beforeLoss func(later []planned, changed []string) error) {
+	inOrder := durable && s.synced()
+	return durable && !inOrder, func(later []planned, changed []string) error {
+		if !inOrder || len(later) == 0 || len(changed) == 0 {
+			return nil
+		}
+		return atomicfile.SyncDirs(s.Root(), changed...)
+	}
+}
+
+// plannedIDs: the IDs of tasks, as a set.
+func plannedIDs(tasks []*Task) map[string]bool {
+	ids := map[string]bool{}
+	for _, t := range tasks {
+		ids[t.ID] = true
+	}
+	return ids
 }
 
 // mayWritePlanned: user may write the files of each owner whose files

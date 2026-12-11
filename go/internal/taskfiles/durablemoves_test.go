@@ -127,3 +127,48 @@ func TestAFailedSyncFailsAMove(t *testing.T) {
 		t.Errorf("the shared file lost the task: %q", got)
 	}
 }
+
+// durableMovesFolders: the folders among synced (durableMovesSyncs), in
+// order.
+func durableMovesFolders(synced []string) []string {
+	var dirs []string
+	for _, s := range synced {
+		if strings.Contains(s, "/ ") {
+			dirs = append(dirs, s)
+		}
+	}
+	return dirs
+}
+
+// With ZONE_SYNC on, a write of two owners' files that moves no task (a
+// tag on a shared task and one of alice's) syncs only the files' bytes:
+// no order to keep, the write's Land syncs the folders. A task moved from
+// the shared tasks to alice's has her file's folder synced after it and
+// before the shared file loses the task, and no folder synced after that.
+func TestASyncedWriteOfTwoOwnersSyncsFoldersOnlyBeforeAMove(t *testing.T) {
+	f := newStore(t, "alice", "bob")
+	f.Synced = func() bool { return true }
+	s1, a1, m1 := task("s1", "", ""), task("a1", "alice", ""), task("m1", "", "")
+	if durableMovesWrite(f, []*Task{s1, a1, m1}, nil) != nil {
+		t.Fatal("the first write failed")
+	}
+	synced := durableMovesSyncs(t, f, nil)
+	s1, a1 = task("s1", "", ""), task("a1", "alice", "")
+	s1.Title, a1.Title = "tagged", "tagged"
+	if err := durableMovesWrite(f, []*Task{s1, a1, m1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := synced(); len(got) != 2 || len(durableMovesFolders(got)) != 0 {
+		t.Errorf("no task moved: synced %q, want the two files' bytes alone", got)
+	}
+	before := len(synced())
+	if err := durableMovesWrite(f, []*Task{s1, a1, task("m1", "alice", "")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := synced()[before:]
+	mine := slices.Index(got, "spaces/~/alice/_tasks/ tasks.json")
+	shared := slices.Index(got, "_tasks/tasks.json.tmp")
+	if mine < 0 || shared < mine || len(durableMovesFolders(got[shared:])) != 0 {
+		t.Errorf("moved: synced %q, want alice's folder before the shared file and no folder after it", got)
+	}
+}
