@@ -346,8 +346,9 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 // receiver is written as: a field path, an embedded Store, a method value.
 // And Everyone's name, "\x00everyone", is written only where taskfiles
 // declares it, in any file of go/: an asker of that name elsewhere would
-// be Everyone made again (asker.User, Asker{Name: …}). A name put together
-// at run time ("\x00" + word) is out of the guard's reach.
+// be Everyone made again (asker.User, Asker{Name: …}), and so is a sum of
+// literals that spells it ("\x00" + "everyone"). A name put together at
+// run time, or of named constants, is out of the guard's reach.
 func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	today := map[string]int{
 		"internal/access/membership.go TaskSpaces":     1, // Zonewiki's own: every space
@@ -367,6 +368,23 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/wiki/spaceops.go carriedTasksLocked":    1, // user's own private space, or a space Make private allowed (makePrivateRefused)
 		"internal/wiki/spaceops.go carryList":             1, // a list user sees (TaskLists(user)), under a move asked first
 		"internal/wiki/spaceops.go listMovesRead":         1, // the owners user reads (Owners(user)); only whether each can be read
+		// EveryOwner, Files, IDsLocked: every owner's names, task files and task ids.
+		"internal/access/access.go OwnersWritten":                 1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
+		"internal/content/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (followsInto)
+		"internal/content/listrename.go listRenamePlan.scanTasks": 1, // the plan's owners (newListPlan's)
+		"internal/content/pageopsrename.go readTagFiles":          2, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
+		"internal/content/pageopsrename.go RenameTagOp":           1, // the plan's owners (TagOwners(user, …))
+		"internal/content/tasklogic.go pageRefs":                  2, // a page's rename moves its links in every task; returns only the paths written
+		"internal/content/taskrecords.go TasksMtimes":             3, // a cache key of every file's path and mtime
+		"internal/content/taskrecords.go TaskRecords":             2, // every task's record; a reader keeps those its user sees (CanSeeTask)
+		"internal/content/tasks.go CreateTask":                    1, // whether the id is taken anywhere, to refuse it; nothing of the task is handed on
+		"internal/content/tasks.go taskUndoLocked":                1, // whether an id is back where user doesn't see it, to refuse the undo; nothing is handed on
+		"internal/content/tasksetup.go FileInGeneral":             1, // the main space's files, at a start or the naming; no reader
+		"internal/content/tasksetup.go filedOwners":               1, // the owners a start files; no reader
+		"internal/content/tasksetup.go taskDirs":                  1, // the task files' folders, for git; no reader
+		"internal/search/searchindex.go IndexCache.startFiles":    1, // where each place's index file is (PlacePath); which an asker reads is SeenBy's
+		"internal/web/tasksapi.go Server.apiRestore":              1, // ids stay unique across the files; nothing of a task is handed on
+		"internal/web/tasksapi.go Server.planImport":              1, // ids stay unique across the files; nothing of a task is handed on
 	}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool { return s.taskfilesEveryone(n) })
@@ -383,10 +401,11 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 			}
 			n := 0
 			ast.Inspect(f, func(x ast.Node) bool {
-				if lit, ok := x.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-					if v, err := strconv.Unquote(lit.Value); err == nil && v == taskfiles.Everyone.Name {
+				if v, ok := everyoneLiteral(x); ok {
+					if v == taskfiles.Everyone.Name {
 						n++
 					}
+					return false // a sum's parts aren't counted again
 				}
 				return true
 			})
@@ -398,9 +417,32 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	}
 }
 
+// everyoneLiteral: the string x spells out, a literal or a sum of
+// literals ("\x00" + "everyone"), in parentheses too; not ok for anything
+// else.
+func everyoneLiteral(x ast.Node) (string, bool) {
+	switch e := x.(type) {
+	case *ast.BasicLit:
+		v, err := strconv.Unquote(e.Value)
+		return v, e.Kind == token.STRING && err == nil
+	case *ast.ParenExpr:
+		return everyoneLiteral(e.X)
+	case *ast.BinaryExpr:
+		if e.Op == token.ADD {
+			a, okA := everyoneLiteral(e.X)
+			b, okB := everyoneLiteral(e.Y)
+			return a + b, okA && okB
+		}
+	}
+	return "", false
+}
+
 // everyoneReads: the Store's exported reads that ask no one: they read as
-// Everyone, every owner's tasks (or owner's, whoever asks).
-var everyoneReads = []string{"Archives", "Every", "EveryLocked", "Find", "OpenOf", "OwnerTasksStrict", "Unfiled"}
+// Everyone, every owner's tasks (or owner's, whoever asks), or every
+// owner's names, files or task ids (EveryOwner, Files, IDsLocked). A file
+// Files names is read by path (Look, TaskIn, ReadStrict): held here
+// through Files, whose paths they are.
+var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "Files", "Find", "IDsLocked", "OpenOf", "OwnerTasksStrict", "Unfiled"}
 
 // taskfilesEveryone: n is taskfiles.Everyone, by its package and name:
 // the name used, so a dot import (Everyone alone) is seen too.

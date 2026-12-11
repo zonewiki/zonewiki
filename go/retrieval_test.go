@@ -16,7 +16,8 @@ import (
 // The list only gets shorter.
 func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 	today := map[string]int{
-		"internal/search/searchindex.go IndexCache.PlacePath": 1, // its files are in the index folder itself, a group's in a folder there
+		"internal/search/searchindex.go IndexCache.PlacePath":  1, // its files are in the index folder itself, a group's in a folder there
+		"internal/search/searchindex.go IndexCache.startFiles": 1, // every owner's place, to find its index file where PlacePath keeps it
 	}
 	// The semantic index is a package (go/internal/semantic), which can't
 	// name the shared place; semantic.go is what the wiki hands it.
