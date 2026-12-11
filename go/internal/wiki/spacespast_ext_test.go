@@ -79,38 +79,3 @@ func aliceChanges(wk *wiki.Wiki) string {
 	}
 	return strings.Join(msgs, "|")
 }
-
-// What the history holds in spaces/ is read with A–Z folded alone, as the
-// name check (GroupNameTaken, :(icase) in git) finds it: a spelling it
-// can't find (ſpaces/kit/, spaces/Kit/ with a Kelvin sign) is no one's in
-// the history, so a new group of the name reads none of an old one's
-// past; likewise a user's folder.
-func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
-	t.Parallel()
-	wk := wikitest.New(t, nil)
-	wk.Cfg.GitEnabled = true
-	wk.GitSetup()
-	wikitest.WithGroups(t, wk, nil, "alice:kit", "bob")
-	rels := []string{"ſpaces/kit/x.md", "spaces/Kit/y.md", "ſpaces/~bob/z.md"}
-	for _, rel := range rels {
-		p := write(t, wk, rel, "# Old secret\n")
-		if err := wk.GitCommit("alice", "Create", p); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, strings.SplitN(rel, "/", 2)[0])); err != nil {
-			t.Fatal(err)
-		}
-		_ = wk.GitCommit("alice", "Delete", p)
-	}
-	wikitest.WithGroups(t, wk, nil, "alice", "bob:kit")
-	for _, rel := range rels {
-		for _, who := range []string{"alice", "bob"} {
-			if wk.CanSeeInHistory(access.AsUser(who), rel) {
-				t.Errorf("%s reads the history at %s", who, rel)
-			}
-		}
-	}
-	if !wk.CanSeeInHistory(access.AsUser("bob"), "spaces/kit/w.md") || !wk.CanSeeInHistory(access.AsUser("bob"), "Spaces/Kit/w.md") {
-		t.Error("an ASCII spelling of the group's folder isn't the group's")
-	}
-}

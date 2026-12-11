@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/said"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -516,5 +517,35 @@ func TestTheSpaceBooksKeyChangesWithEveryFile(t *testing.T) {
 	ac.TakeSpacesNow()
 	if after := ac.Settings().Spaces().Key(); after != before {
 		t.Errorf("a look with nothing changed changed the key: %q, %q", before, after)
+	}
+}
+
+// Who writes in a space is asked of its list, as who is in it: one it
+// takes in to read alone writes nothing there, one it takes in to write or
+// to own writes, and the account's role caps what the list says (a viewer
+// who owns writes nothing).
+func TestWhoWritesInASpaceIsAskedOfItsList(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "x", "members = frank:owns, alice:reads, bob:writes, vera:owns\n")
+	p := SpacePlace("x")
+	for who, want := range map[string]bool{"alice": false, "bob": true, "frank": true, "vera": false, "dana": false} {
+		if got := ac.Writes(p, AsUser(who)); got != want {
+			t.Errorf("%s writes in x: %v, want %v", who, got, want)
+		}
+	}
+	if !ac.Sees(p, AsUser("alice")) {
+		t.Error("alice, who reads x, doesn't see it")
+	}
+	// Why not: the place's for who reads there, the account's for a viewer,
+	// the connection's for one that only reads, each as one function says.
+	for who, want := range map[string]said.Said{
+		"alice": MsgSpaceReadsOnly.With("x"), "vera": MsgReadOnly.With(),
+	} {
+		if got := ac.WriteRefused(AsUser(who), p); got.String() != want.String() {
+			t.Errorf("%s is told %q, want %q", who, got, want)
+		}
+	}
+	if got := ac.WriteRefused(Asker{Name: "bob", ReadOnly: true}, p); got.String() != MsgReadOnlyConnection.With().String() {
+		t.Errorf("bob's connection that only reads is told %q", got)
 	}
 }

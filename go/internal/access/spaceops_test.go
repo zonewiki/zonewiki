@@ -5,9 +5,11 @@ package access
 // spaceops_test.go).
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/taskfiles"
 )
 
 // movedGitOpsAccess, a copy of the wiki tests' gitOpsWiki: opsAccess with
@@ -71,6 +73,27 @@ func TestAnEndedSpacesTaskFilesAreClosedInItsPast(t *testing.T) {
 		for _, rel := range mainFiles {
 			if got := ac.CanSeeInHistory(bob, rel); got != before[rel] {
 				t.Errorf("ended %v: bob sees %s in the history: %v, before the space's file %v", ended, rel, got, before[rel])
+			}
+		}
+	}
+}
+
+// An _assets or _tasks in a space's folder that is no real folder (a
+// file, or a link made on the host) isn't passed over as the folder is:
+// the pages after it still count, so the space isn't taken for empty.
+func TestAnEndCountsThePagesPastAnAssetsThatIsNoFolder(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"_assets", taskfiles.DirName} {
+		for _, kind := range []string{"file", "link"} {
+			ac := opsAccess(t)
+			at := filepath.Join(ac.Cfg.Data, "spaces/garden", name)
+			if kind == "file" {
+				putTestFile(t, ac, "spaces/garden/"+name, "not a folder")
+			} else if err := os.Symlink(t.TempDir(), at); err != nil {
+				t.Fatal(err)
+			}
+			if _, holds := ac.FolderHolds("spaces/garden"); !holds {
+				t.Errorf("%s as a %s: beds.md isn't counted", name, kind)
 			}
 		}
 	}
