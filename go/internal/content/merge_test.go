@@ -1,0 +1,234 @@
+package content
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/store"
+)
+
+// pastContentMergePage: a content with git and the users alice and bob,
+// its page p.md holding now, as bob left it (his draft); the path.
+func pastContentMergePage(t *testing.T, now string) (*Content, string) {
+	t.Helper()
+	cn := testContent(t, nil)
+	cn.Cfg.GitEnabled = true
+	if err := cn.GitSetup(); err != nil {
+		t.Skip("no git")
+	}
+	withUsers(t, cn, "alice", "bob")
+	path := filepath.Join(cn.Cfg.Data, "p.md")
+	if err := os.WriteFile(path, []byte(now), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	cn.NoteDraft(path, "bob")
+	t.Cleanup(func() { cn.ForgetDrafts("p.md") })
+	return cn, path
+}
+
+// An editor's save that meets bob's change of the same line is merged
+// with both kept: neither side's line is lost, each between git's
+// markers, bob's named, and ConflictBlocks shows both and nothing around
+// them. A save that changed other lines merges clean, with both changes,
+// and its own text is kept as the base of its next save.
+func TestMergeSaveKeepsBothSidesOfAConflict(t *testing.T) {
+	t.Parallel()
+	base := "# P\n\none\ntwo\nthree\n"
+	theirs := "# P\n\none, bob's\ntwo\nthree\n"
+	cn, path := pastContentMergePage(t, theirs)
+	alice := access.AsUser("alice")
+	s := &EditorSave{Slug: "p", Path: path, Text: "# P\n\none, alice's\ntwo\nthree\n", FileHash: cn.KeepGivenBase(base), Current: &theirs}
+	m, ok := cn.MergeSave(s, alice)
+	if !ok || m.Clean || m.By != "bob" || m.SentHash != "" {
+		t.Fatalf("a conflict: ok %v, clean %v, by %q, sent %q", ok, m.Clean, m.By, m.SentHash)
+	}
+	for _, line := range []string{"one, alice's", "one, bob's", "<<<<<<< ", ">>>>>>> bob", "two\nthree\n"} {
+		if !strings.Contains(m.Content, line) {
+			t.Errorf("the merged text lacks %q:\n%s", line, m.Content)
+		}
+	}
+	blocks := ConflictBlocks(m.Content + m.Content)
+	if strings.Count(blocks, "one, alice's") != 2 || strings.Count(blocks, "one, bob's") != 2 || strings.Count(blocks, "…\n") != 1 ||
+		strings.Contains(blocks, "three") || strings.Contains(blocks, "# P") {
+		t.Errorf("the conflict's blocks:\n%s", blocks)
+	}
+	if ConflictBlocks("# P\n\nno conflict\n") != "" {
+		t.Error("blocks of a text without a conflict")
+	}
+
+	mine := "# P\n\none\ntwo\nthree, alice's\n"
+	s.Text = mine
+	m, ok = cn.MergeSave(s, alice)
+	if !ok || !m.Clean || m.Content != "# P\n\none, bob's\ntwo\nthree, alice's\n" || m.SentHash != mdtext.ContentHash(mine) {
+		t.Errorf("a clean merge: ok %v, clean %v, sent %q:\n%s", ok, m.Clean, m.SentHash, m.Content)
+	}
+	if kept, ok := cn.BaseText(m.SentHash); !ok || kept != mine {
+		t.Errorf("the save's own text isn't kept as its next base: %q %v", kept, ok)
+	}
+}
+
+// A section's save is spliced into the text it came from and merged as a
+// whole page: bob's change elsewhere stays, and the section's range is
+// found again in the merge by its heading.
+func TestMergeSaveOfASectionFindsItAgain(t *testing.T) {
+	t.Parallel()
+	base := "# P\n\nintro\n\n## A\n\na\n\n## B\n\nb\n"
+	theirs := "# P\n\nintro, bob's\n\n## A\n\na\n\n## B\n\nb\n"
+	cn, path := pastContentMergePage(t, theirs)
+	start := strings.Index(base, "## B")
+	s := &EditorSave{Slug: "p", Path: path, Text: "## B\n\nb, alice's\n", FileHash: cn.KeepGivenBase(base),
+		Section: true, Start: start, End: len(base), Current: &theirs}
+	m, ok := cn.MergeSave(s, access.AsUser("alice"))
+	if !ok || !m.Clean || m.Content != "# P\n\nintro, bob's\n\n## A\n\na\n\n## B\n\nb, alice's\n" {
+		t.Fatalf("a section: ok %v, clean %v:\n%s", ok, m.Clean, m.Content)
+	}
+	if got := m.Content[m.Start:m.End]; !strings.HasPrefix(got, "## B\n\nb, alice's") {
+		t.Errorf("the section's range: %q", got)
+	}
+	// A range off the text it came from is no merge.
+	s.End = len(base) + 10
+	if _, ok := cn.MergeSave(s, access.AsUser("alice")); ok {
+		t.Error("a section out of its text merged")
+	}
+}
+
+// No merge is made where it can't be: no file now, no hash, a base no
+// longer kept (an old tab), or no git. The save is then not taken (ok
+// false: the caller says it conflicts), never written over the page.
+func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
+	t.Parallel()
+	theirs := "# P\n\nbob's\n"
+	cn, path := pastContentMergePage(t, theirs)
+	hash := cn.KeepGivenBase("# P\n\n")
+	for what, s := range map[string]*EditorSave{
+		"no file":         {Path: path, Text: "# P\n\nmine\n", FileHash: hash},
+		"no hash":         {Path: path, Text: "# P\n\nmine\n", Current: &theirs},
+		"a base not kept": {Path: path, Text: "# P\n\nmine\n", FileHash: mdtext.ContentHash("# P\n\nlong ago\n"), Current: &theirs},
+	} {
+		if m, ok := cn.MergeSave(s, access.AsUser("alice")); ok || m.Content != "" {
+			t.Errorf("%s: merged %q", what, m.Content)
+		}
+	}
+	cn.Cfg.GitEnabled = false
+	if m, ok := cn.MergeSave(&EditorSave{Path: path, Text: "# P\n\nmine\n", FileHash: hash, Current: &theirs}, access.AsUser("alice")); ok {
+		t.Errorf("merged without git: %q", m.Content)
+	}
+	if got := fileText(t, path); got != theirs {
+		t.Errorf("the page after the refused merges: %q", got)
+	}
+}
+
+// A page left in conflict keeps its user's text as their draft, with the
+// text it started from: theirs alone (not another user's, not a
+// visitor's, whom none is kept for), until they save the page.
+func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	withUsers(t, cn, "alice", "bob")
+	path := filepath.Join(cn.Cfg.Data, "notes", "p.md")
+	cn.LeaveDraft("alice", path, "# P\n\nalice's unsaved words\n", "# P\n")
+	d, ok := cn.DraftLeft("alice", path)
+	if !ok || d.Content != "# P\n\nalice's unsaved words\n" || d.Base != "# P\n" || time.Since(d.At) > time.Minute {
+		t.Fatalf("alice's draft: %+v %v", d, ok)
+	}
+	if _, ok := cn.DraftLeft("bob", path); ok {
+		t.Error("bob is offered alice's draft")
+	}
+	if _, err := os.Stat(filepath.Join(cn.LeftDraftsDir(), "alice", "notes", "p.json")); err != nil {
+		t.Errorf("the draft's file: %v", err)
+	}
+	cn.LeaveDraft(store.Visitor, path, "a visitor's", "")
+	if _, ok := cn.DraftLeft(store.Visitor, path); ok {
+		t.Error("a visitor's draft is kept")
+	}
+	if _, err := os.Stat(filepath.Join(cn.LeftDraftsDir(), store.Visitor)); !os.IsNotExist(err) {
+		t.Errorf("a visitor's draft folder: %v", err)
+	}
+	cn.LeaveDraft("", path, "no one's", "")
+	if d, ok := cn.DraftLeft("", path); !ok || d.Content != "no one's" {
+		t.Errorf("an asker of no name: %+v %v", d, ok)
+	}
+	cn.DropDraft("alice", path)
+	if _, ok := cn.DraftLeft("alice", path); ok {
+		t.Error("the draft is still offered after the save")
+	}
+}
+
+// A draft that can't be kept is said in the log, not lost in silence; one
+// that can't be read is not offered but stays on disk, never removed as
+// if there were none; one that doesn't parse, or is older than
+// leftDraftDays, goes.
+func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
+	cn := testContent(t, nil)
+	path := filepath.Join(cn.Cfg.Data, "p.md")
+	draft := filepath.Join(cn.LeftDraftsDir(), "alice", "p.json")
+	if err := os.MkdirAll(filepath.Dir(draft), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Its file a folder: it can't be read, nor written.
+	if err := os.Mkdir(draft, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	said := stderrOf(t, func() { cn.LeaveDraft("alice", path, "# P\n\nunsaved\n", "") })
+	if !strings.Contains(said, "could not keep the draft left in") {
+		t.Errorf("a draft not kept, logged %q", said)
+	}
+	if _, ok := cn.DraftLeft("alice", path); ok {
+		t.Error("a draft that can't be read is offered")
+	}
+	if st, err := os.Stat(draft); err != nil || !st.IsDir() {
+		t.Errorf("what can't be read is gone: %v", err)
+	}
+	if err := os.Remove(draft); err != nil {
+		t.Fatal(err)
+	}
+	for what, b := range map[string][]byte{
+		"no JSON":  []byte("{"),
+		"too old":  must(json.Marshal(leftDraft{Content: "old", At: time.Now().AddDate(0, 0, -leftDraftDays-1)})),
+		"no draft": nil,
+	} {
+		if b != nil {
+			if err := os.WriteFile(draft, b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, ok := cn.DraftLeft("alice", path); ok {
+			t.Errorf("%s: offered", what)
+		}
+		if _, err := os.Stat(draft); !os.IsNotExist(err) {
+			t.Errorf("%s: still there (%v)", what, err)
+		}
+	}
+}
+
+// At start the drafts older than leftDraftDays go, by their file's time;
+// a newer one stays, its text as it was.
+func TestCleanLeftDraftsTakesTheOldOnesOnly(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	old, fresh := filepath.Join(cn.Cfg.Data, "old.md"), filepath.Join(cn.Cfg.Data, "deep", "fresh.md")
+	cn.LeaveDraft("alice", old, "old words", "")
+	cn.LeaveDraft("bob", fresh, "fresh words", "")
+	long := time.Now().AddDate(0, 0, -leftDraftDays-1)
+	if err := os.Chtimes(filepath.Join(cn.LeftDraftsDir(), "alice", "old.json"), long, long); err != nil {
+		t.Fatal(err)
+	}
+	cn.CleanLeftDrafts()
+	if _, err := os.Stat(filepath.Join(cn.LeftDraftsDir(), "alice", "old.json")); !os.IsNotExist(err) {
+		t.Errorf("the old draft: %v", err)
+	}
+	if d, ok := cn.DraftLeft("bob", fresh); !ok || d.Content != "fresh words" {
+		t.Errorf("the fresh draft: %+v %v", d, ok)
+	}
+	// No drafts folder at all: nothing to do, nothing made.
+	empty := testContent(t, nil)
+	empty.CleanLeftDrafts()
+	if _, err := os.Stat(empty.LeftDraftsDir()); !os.IsNotExist(err) {
+		t.Errorf("the drafts folder: %v", err)
+	}
+}
