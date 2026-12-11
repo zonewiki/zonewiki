@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/taskfiles"
 )
 
 // The access code (AGENTS.md, Key Constraints: One permission model) is
@@ -337,17 +338,69 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 // (a cache key, Zonewiki's own spaces), in the functions of today, and
 // nowhere else. taskfiles isn't a package held (held()), so it is matched
 // by its package and name (taskfilesEveryone). The list only gets shorter.
+//
+// The Store's reads that ask no one (everyoneReads: Every, Find, OpenOf …)
+// read as Everyone does, so each use of them is listed too, with why what
+// it reads reaches no reader unasked; matched as a method of the Store (or
+// of an interface, which the Store may stand behind), whatever the
+// receiver is written as: a field path, an embedded Store, a method value.
+// And Everyone's name, "\x00everyone", is written only where taskfiles
+// declares it, in any file of go/: an asker of that name elsewhere would
+// be Everyone made again (asker.User, Asker{Name: …}). A name put together
+// at run time ("\x00" + word) is out of the guard's reach.
 func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	today := map[string]int{
 		"internal/access/membership.go TaskSpaces":     1, // Zonewiki's own: every space
 		"internal/access/spacelists.go spaceListsLook": 1, // a cache key of every list's mtime
 		"internal/content/taskrecords.go TasksMtimes":  1, // a cache key of every list's mtime
 	}
+	reads := map[string]int{
+		"internal/access/membership.go SeesTaskFiles":     1, // the task found is asked of user (CanSeeTask)
+		"internal/access/ownerholds.go OwnerHolds":        1, // counts only, for a space's move or end the wiki asked of user first (spaceops.go)
+		"internal/access/place.go taskFilesOwner":         1, // whose folder a task's files are in; who sees them is asked of that place (SeesTaskFiles, KeptFolder's callers)
+		"internal/access/unsaved.go ClaimUnsaved":         1, // whether any task has the id, to refuse the claim; nothing of the task is handed on
+		"internal/content/listfollow.go FollowListOp":     1, // only ids already in user's own watches, dropped; nothing is shown
+		"internal/content/taskfilesmend.go taskFilesHome": 1, // a start's mend of where a task's files lie; no reader
+		"internal/content/tasks.go AssignedOpen":          1, // counts of the main space's open tasks per assignee, for the admins' Users tab and the commands
+		"internal/content/tasksetup.go SetUpTasks":        1, // a start's filing; no reader
+		"internal/wiki/signup.go namedInTasks":            1, // whether a name is on any task, to keep it from a stranger signing up; a yes or no
+		"internal/wiki/spaceops.go carriedTasksLocked":    1, // user's own private space, or a space Make private allowed (makePrivateRefused)
+		"internal/wiki/spaceops.go carryList":             1, // a list user sees (TaskLists(user)), under a move asked first
+		"internal/wiki/spaceops.go listMovesRead":         1, // the owners user reads (Owners(user)); only whether each can be read
+	}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool { return s.taskfilesEveryone(n) })
 	holdTo(t, nil, found, today, "taskfiles.Everyone, which reads every owner's tasks",
 		"Ask for the reader (their Asker): what Everyone reads is no one user's to see.")
+	found = s.outside(nil, func(n ast.Node) bool { return s.taskfilesReadsEveryone(n) })
+	holdTo(t, nil, found, reads, "a read of the task store that asks no one ("+strings.Join(everyoneReads, ", ")+"), which reads every owner's tasks",
+		"Read with the reader's Asker (Open, All, ReadForWriteLocked …); a use whose answer reaches no reader unasked goes on the list with why.")
+	for _, dir := range goFolders(t) {
+		for _, file := range packageFilesOnDisk(dir) {
+			f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := 0
+			ast.Inspect(f, func(x ast.Node) bool {
+				if lit, ok := x.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+					if v, err := strconv.Unquote(lit.Value); err == nil && v == taskfiles.Everyone.Name {
+						n++
+					}
+				}
+				return true
+			})
+			if want := map[bool]int{true: 1}[file == "internal/taskfiles/taskfiles.go"]; n != want {
+				t.Errorf("%s: Everyone's name (%q) %d times, where %d are allowed: an asker of that name is Everyone made again. Use taskfiles.Everyone where it is listed here; a user is asked as their Asker.",
+					file, taskfiles.Everyone.Name, n, want)
+			}
+		}
+	}
 }
+
+// everyoneReads: the Store's exported reads that ask no one: they read as
+// Everyone, every owner's tasks (or owner's, whoever asks).
+var everyoneReads = []string{"Archives", "Every", "EveryLocked", "Find", "OpenOf", "OwnerTasksStrict", "Unfiled"}
 
 // taskfilesEveryone: n is taskfiles.Everyone, by its package and name:
 // the name used, so a dot import (Everyone alone) is seen too.
@@ -358,6 +411,29 @@ func (s *source) taskfilesEveryone(n ast.Node) bool {
 	}
 	v, ok := s.info.Uses[id].(*types.Var)
 	return ok && v.Pkg() != nil && v.Pkg().Path() == "zonewiki/internal/taskfiles"
+}
+
+// taskfilesReadsEveryone: n names one of everyoneReads, a method of
+// taskfiles.Store or of an interface, however reached (x.TaskFiles.Find,
+// an embedded Store's, a method value or expression).
+func (s *source) taskfilesReadsEveryone(n ast.Node) bool {
+	id, ok := n.(*ast.Ident)
+	if !ok || !slices.Contains(everyoneReads, id.Name) {
+		return false
+	}
+	fn, ok := s.info.Uses[id].(*types.Func)
+	if !ok || fn.Type().(*types.Signature).Recv() == nil {
+		return false
+	}
+	recv := fn.Type().(*types.Signature).Recv().Type()
+	if p, ok := recv.(*types.Pointer); ok {
+		recv = p.Elem()
+	}
+	if types.IsInterface(recv) {
+		return true
+	}
+	named, ok := recv.(*types.Named)
+	return ok && named.Obj().Name() == "Store" && fn.Pkg() != nil && fn.Pkg().Path() == "zonewiki/internal/taskfiles"
 }
 
 // Where the users' and the groups' folders are is place.go's to say: a

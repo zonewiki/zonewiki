@@ -23,7 +23,7 @@ import (
 // (not in heldFolders), each with why: none decides who sees or changes
 // what, or holds what is told to whom.
 var heldFoldersNot = map[string]string{
-	"internal/asker":         "who asks: its HasSpace, HasPrivate and Narrowed only take away what a user sees; it imports nothing of Zonewiki, so it names no place or user",
+	"internal/asker":         "who asks: its HasSpace, HasPrivate and Narrowed only take away what a user sees, and it imports nothing of Zonewiki, so it names no place; its User (and Asker{Name: …}) makes an asker of any name, so who may be whom is the callers', held by TestAskersAreMadeInFewPlaces, and Everyone's name by TestOnlyTheseReadEveryonesTasks",
 	"internal/atomicfile":    "writes a file whole; knows no reader",
 	"internal/commitwords":   "the words of the commit subjects; who is told of a commit is history's and the wiki's",
 	"internal/encoder":       "the embedding model's arithmetic",
@@ -37,7 +37,7 @@ var heldFoldersNot = map[string]string{
 	"internal/said":          "the catalog's types",
 	"internal/semantic":      "indexes everything, knowing no wiki and no asker; the wiki's search cuts each answer to the asker's set",
 	"internal/settingsfile":  "the settings file's format; who is who is people's",
-	"internal/taskfiles":     "the task files and their lock; it filters every read itself (the Owners hook), and its Everyone, which reads every owner's tasks, is held by TestOnlyTheseReadEveryonesTasks",
+	"internal/taskfiles":     "the task files and their lock; a read given an Asker is filtered by it (the Owners hook); its Everyone and the reads that ask no one (Every, Find, OpenOf, OwnerTasksStrict, Archives, Unfiled) read every owner's tasks, each use held by TestOnlyTheseReadEveryonesTasks; a read of an owner or a path the caller names (ReadLists, Files, IDsLocked, Look) is the caller's to ask",
 	"internal/taskmodel":     "a task's fields and file format; knows no users",
 	"internal/textsearch":    "BM25 over the docs it is handed; which index an asker reads is the wiki's search",
 	"internal/tokenizer":     "the model's tokenizer",

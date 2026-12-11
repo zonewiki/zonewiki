@@ -28,14 +28,14 @@ func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 		}
 	}
 	found := s.outside(nil, func(n ast.Node) bool {
-		return s.named(n, "Everyone") || s.of(n, "Place", "Shared") || s.taskfilesEveryone(n)
+		return s.named(n, "Everyone") || s.of(n, "Place", "Shared") || s.taskfilesEveryone(n) || s.taskfilesReadsEveryone(n)
 	})
 	for where := range found {
 		if file, _, _ := strings.Cut(where, " "); !slices.Contains(searchFiles, file) {
 			delete(found, where)
 		}
 	}
-	holdTo(t, []string{"IndexCache.PlacePath (searchindex.go)"}, found, today, "the shared place (Everyone(), Place.Shared) or every owner's tasks (taskfiles.Everyone) in search's code",
+	holdTo(t, []string{"IndexCache.PlacePath (searchindex.go)"}, found, today, "the shared place (Everyone(), Place.Shared) or every owner's tasks (taskfiles.Everyone, the Store's reads that ask no one) in search's code",
 		"The shared place's docs are one place's among the others: ask the doc's place (PlaceOfDoc) and who sees the place (Sees), "+
 			"and keep its index as every place's is kept, not in a field, key or file of its own.")
 }
