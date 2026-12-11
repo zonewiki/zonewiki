@@ -163,8 +163,9 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 // that can't be read is not offered but stays on disk, never removed as
 // if there were none; one older than leftDraftDays goes. One that doesn't
 // parse (a write cut by a crash or a full disk) is not offered, but stays
-// and is said in the log: the text it still holds may be saved by hand,
-// and CleanLeftDrafts takes it out by its file's age.
+// and is said in the log, a save of the page leaving it too: the text it
+// still holds may be saved by hand, and CleanLeftDrafts takes it out by
+// its file's age.
 func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	cn := testContent(t, nil)
 	path := filepath.Join(cn.Cfg.Data, "p.md")
@@ -203,6 +204,12 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	}
 	if !strings.Contains(said, draft) {
 		t.Errorf("a draft that doesn't parse, logged %q", said)
+	}
+	// Saving the page leaves it too: it was never offered, so the save
+	// didn't take its text in.
+	cn.DropDraft("alice", path)
+	if b, err := os.ReadFile(draft); err != nil || string(b) != string(cut) {
+		t.Errorf("a draft that doesn't parse is gone at the save: %q %v", b, err)
 	}
 	for what, b := range map[string][]byte{
 		"too old":  must(json.Marshal(leftDraft{Content: "old", At: time.Now().AddDate(0, 0, -leftDraftDays-1)})),

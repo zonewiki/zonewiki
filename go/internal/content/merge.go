@@ -444,8 +444,8 @@ func (cn *Content) LeaveDraft(user, path, content, base string) {
 
 // DraftLeft: user's draft of the page at path, if there is one (and not
 // too old: then it goes). One that doesn't parse isn't offered, but stays
-// and the log says so: the text it holds may be saved by hand, until
-// the user's next save of the page (DropDraft) or CleanLeftDrafts, by its
+// and the log says so: the text it holds may be saved by hand, until a
+// new draft left for the page replaces it or CleanLeftDrafts, by its
 // file's age, takes it out.
 func (cn *Content) DraftLeft(user, path string) (*leftDraft, bool) {
 	if user == store.Visitor {
@@ -468,8 +468,16 @@ func (cn *Content) DraftLeft(user, path string) (*leftDraft, bool) {
 	return &d, true
 }
 
-// DropDraft: user saved the page at path; a draft they left is done.
-func (cn *Content) DropDraft(user, path string) { os.Remove(cn.leftDraftPath(user, path)) }
+// DropDraft: user saved the page at path; a draft they left is done. One
+// that doesn't parse stays: DraftLeft never offered it, so the save didn't
+// take its text in.
+func (cn *Content) DropDraft(user, path string) {
+	p := cn.leftDraftPath(user, path)
+	if b, err := os.ReadFile(p); err == nil && !json.Valid(b) {
+		return
+	}
+	os.Remove(p)
+}
 
 // CleanLeftDrafts takes out the drafts older than leftDraftDays (at start).
 func (cn *Content) CleanLeftDrafts() {
