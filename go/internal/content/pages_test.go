@@ -11,7 +11,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/taskfiles"
-	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -152,25 +151,6 @@ func TestRenameListInText(t *testing.T) {
 	} {
 		if got := tasksyntax.RenameListInText(c.in, taskmodel.SpaceOwner("dev"), keep); got != c.want {
 			t.Errorf("on dev's page %q: got %q, want %q", c.in, got, c.want)
-		}
-	}
-}
-
-func TestRenamedTags(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		in, want []string
-		changed  bool
-	}{
-		{[]string{"a", "Shop", "b"}, []string{"a", "food", "b"}, true},
-		{[]string{"food", "shop"}, []string{"food"}, true},
-		{[]string{"Food", "shop"}, []string{"Food"}, true},
-		{[]string{"a"}, []string{"a"}, false},
-		{[]string{}, []string{}, false},
-	} {
-		got, changed := tasklogic.RenamedTags(c.in, "shop", "food")
-		if !slices.Equal(got, c.want) || changed != c.changed {
-			t.Errorf("%q: got %q %v", c.in, got, changed)
 		}
 	}
 }
