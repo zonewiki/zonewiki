@@ -8,6 +8,7 @@ package access
 // spaces the task tools reach and the private spaces search offers.
 
 import (
+	"slices"
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -94,5 +95,75 @@ func TestGuidePastIsMainSpace(t *testing.T) {
 	dev := SpacePlace("dev")
 	if got := dev.SpaceOfPast(); got != dev {
 		t.Errorf("dev's: %+v", got)
+	}
+}
+
+// accessCoverAccess, a copy of the wiki tests' accessCoverWiki without its
+// list board, which these tests don't ask: users alice (in dev), bob, and
+// vera, a viewer in dev.
+func accessCoverAccess(t *testing.T) *Access {
+	t.Helper()
+	ac, _ := configAccess(t, entriesUser("alice", "groups = dev\n")+entriesUser("bob", "")+entriesUser("vera", "role = viewer\ngroups = dev\n"))
+	return ac
+}
+
+// A new list is offered only in the spaces its maker writes in: dev to
+// alice, not to vera who only reads it, nor to bob who isn't in it.
+func TestNewListSpacesOnlyWritable(t *testing.T) {
+	t.Parallel()
+	ac := accessCoverAccess(t)
+	for user, want := range map[string][]string{"alice": {"dev"}, "vera": nil, "bob": nil} {
+		if got := ac.NewListSpaces(AsUser(user)); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", user, got, want)
+		}
+	}
+}
+
+// spaces/ and spaces/~ hold places: who has one there sees into them, a
+// visitor, who has none, doesn't; a space's folder only who is in it.
+func TestSeesInHoldingFolder(t *testing.T) {
+	t.Parallel()
+	ac := accessCoverAccess(t)
+	for _, c := range []struct {
+		user, folder string
+		want         bool
+	}{
+		{"alice", "spaces", true},
+		{"bob", "spaces/~", true},
+		{store.Visitor, "spaces", false},
+		{store.Visitor, "spaces/~", false},
+		{"alice", "spaces/dev", true},
+		{"bob", "spaces/dev", false},
+	} {
+		if got := ac.SeesIn(AsUser(c.user), c.folder); got != c.want {
+			t.Errorf("SeesIn(%s, %s) = %v", c.user, c.folder, got)
+		}
+	}
+}
+
+// Who only reads keeps no files of a task not made yet; who writes does.
+func TestKeepsUnsavedReadOnly(t *testing.T) {
+	t.Parallel()
+	ac := accessCoverAccess(t)
+	if ac.KeepsUnsaved(AsUser("vera")) {
+		t.Error("a viewer keeps unsaved files")
+	}
+	if !ac.KeepsUnsaved(AsUser("alice")) {
+		t.Error("a writer keeps no unsaved files")
+	}
+}
+
+// An address's folder outside spaces/ is no place's.
+func TestAddressedPlaceOutsideSpaces(t *testing.T) {
+	t.Parallel()
+	ac := accessCoverAccess(t)
+	if p, ok := ac.AddressedPlace("notes/dev"); ok {
+		t.Errorf("notes/dev is a place: %+v", p)
+	}
+	if p, ok := ac.AddressedPlace(""); !ok || p != place.Everyone() {
+		t.Errorf("the main space's: %+v %v", p, ok)
+	}
+	if p, ok := ac.AddressedPlace("spaces/dev"); !ok || p.Name != "dev" {
+		t.Errorf("dev's: %+v %v", p, ok)
 	}
 }

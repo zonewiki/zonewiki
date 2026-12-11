@@ -14,7 +14,6 @@ import (
 	"testing"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/place"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -263,67 +262,6 @@ func TestCanManageListNeedsWrite(t *testing.T) {
 	}
 	if !wk.CanManageList(AsUser("alice"), l) {
 		t.Error("the list's maker doesn't manage it")
-	}
-}
-
-// A new list is offered only in the spaces its maker writes in: dev to
-// alice, not to vera who only reads it, nor to bob who isn't in it.
-func TestNewListSpacesOnlyWritable(t *testing.T) {
-	t.Parallel()
-	wk := accessCoverWiki(t)
-	for user, want := range map[string][]string{"alice": {"dev"}, "vera": nil, "bob": nil} {
-		if got := wk.NewListSpaces(AsUser(user)); !slices.Equal(got, want) {
-			t.Errorf("%s: %v, want %v", user, got, want)
-		}
-	}
-}
-
-// spaces/ and spaces/~ hold places: who has one there sees into them, a
-// visitor, who has none, doesn't; a space's folder only who is in it.
-func TestSeesInHoldingFolder(t *testing.T) {
-	t.Parallel()
-	wk := accessCoverWiki(t)
-	for _, c := range []struct {
-		user, folder string
-		want         bool
-	}{
-		{"alice", "spaces", true},
-		{"bob", "spaces/~", true},
-		{store.Visitor, "spaces", false},
-		{store.Visitor, "spaces/~", false},
-		{"alice", "spaces/dev", true},
-		{"bob", "spaces/dev", false},
-	} {
-		if got := wk.SeesIn(AsUser(c.user), c.folder); got != c.want {
-			t.Errorf("SeesIn(%s, %s) = %v", c.user, c.folder, got)
-		}
-	}
-}
-
-// Who only reads keeps no files of a task not made yet; who writes does.
-func TestKeepsUnsavedReadOnly(t *testing.T) {
-	t.Parallel()
-	wk := accessCoverWiki(t)
-	if wk.KeepsUnsaved(AsUser("vera")) {
-		t.Error("a viewer keeps unsaved files")
-	}
-	if !wk.KeepsUnsaved(AsUser("alice")) {
-		t.Error("a writer keeps no unsaved files")
-	}
-}
-
-// An address's folder outside spaces/ is no place's.
-func TestAddressedPlaceOutsideSpaces(t *testing.T) {
-	t.Parallel()
-	wk := accessCoverWiki(t)
-	if p, ok := wk.AddressedPlace("notes/dev"); ok {
-		t.Errorf("notes/dev is a place: %+v", p)
-	}
-	if p, ok := wk.AddressedPlace(""); !ok || p != place.Everyone() {
-		t.Errorf("the main space's: %+v %v", p, ok)
-	}
-	if p, ok := wk.AddressedPlace("spaces/dev"); !ok || p.Name != "dev" {
-		t.Errorf("dev's: %+v %v", p, ok)
 	}
 }
 
