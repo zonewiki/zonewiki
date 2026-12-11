@@ -740,9 +740,14 @@ func (cn *Content) renameCut(got []history.GitEntry, name string) (cut int, old 
 	return -1, "", nil
 }
 
-// UncommittedEntries: the uncommitted files, a page's with its slug and title.
-func (cn *Content) UncommittedEntries() []history.UncommittedFile {
-	files := cn.GitUncommittedFiles()
+// UncommittedEntries: the uncommitted files, a page's with its slug and
+// title; an error where git couldn't say which they are (never an empty
+// list, "all committed").
+func (cn *Content) UncommittedEntries() ([]history.UncommittedFile, error) {
+	files, err := cn.GitUncommitted()
+	if err != nil {
+		return nil, err
+	}
 	for i, f := range files {
 		if strings.HasSuffix(f.Filepath, ".md") && !strings.HasPrefix(f.Filepath, "_assets") {
 			f.Slug = strings.TrimSuffix(f.Filepath, ".md")
@@ -758,5 +763,5 @@ func (cn *Content) UncommittedEntries() []history.UncommittedFile {
 			files[i] = f
 		}
 	}
-	return files
+	return files, nil
 }

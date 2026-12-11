@@ -1916,6 +1916,12 @@ class TestHistory:
         text = call(client, "history")[0]
         assert text.startswith("Not committed yet (edited in the browser or on disk): other (")
 
+    def test_says_when_git_cant_tell_what_is_uncommitted(self, client, versions):
+        (versions / "other.md").write_text("# Other\n\nedited on disk\n")
+        (versions / ".git" / "index").write_bytes(b"not an index")
+        text = call(client, "history")[0]
+        assert text.startswith("Couldn't tell which files aren't committed yet: git ")
+
     def test_page_versions_and_a_diff(self, client, versions):
         text, err = call(client, "history", slug="notes/p")
         assert not err

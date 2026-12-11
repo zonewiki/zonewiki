@@ -722,6 +722,21 @@ class TestUncommitted:
         assert sorted(commit_messages(wiki_dir)[:2]) == ["Save index", "Save other"]
         assert is_clean(wiki_dir)
 
+    def test_a_git_failure_is_said_not_an_empty_list(self, client, wiki_dir):
+        """git status failing (here its index broken) is an error, never
+        "no uncommitted changes" or "committed 0"; nothing is committed."""
+        client.post("/api/save/index", data={"content": "# Home\n\nedit\n"}, headers=HOST)
+        before = head_sha(wiki_dir)
+        (wiki_dir / ".git" / "index").write_bytes(b"not an index")
+        resp = client.get("/api/uncommitted", headers=HOST)
+        assert resp.status_code == 500 and "git" in resp.get_json()["error"]
+        assert client.get("/uncommitted", headers=HOST).status_code == 500
+        resp = client.post("/api/commit-all", headers=HOST)
+        assert resp.status_code == 500 and "git" in resp.get_json()["error"]
+        resp = client.post("/api/commit-file", json={"filepath": "index.md"}, headers=HOST)
+        assert resp.status_code == 500 and "git" in resp.get_json()["error"]
+        assert head_sha(wiki_dir) == before
+
 
 # ===========================================================================
 # Git disabled — graceful degradation

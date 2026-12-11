@@ -80,7 +80,11 @@ func TestUncommittedEntriesNameThePagesAsTheyAre(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := map[string][2]string{}
-	for _, f := range cn.UncommittedEntries() {
+	entries, err := cn.UncommittedEntries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range entries {
 		got[f.Filepath] = [2]string{f.Slug, f.Title}
 	}
 	want := map[string][2]string{
@@ -95,5 +99,22 @@ func TestUncommittedEntriesNameThePagesAsTheyAre(t *testing.T) {
 	}
 	if strings.Contains(got["link.md"][1], "Secret") {
 		t.Error("the link is named by the page it leads to")
+	}
+}
+
+// Where git can't say which files aren't committed (its index broken),
+// UncommittedEntries says so: never an empty list, "all committed".
+func TestUncommittedEntriesSayAGitFailure(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	pastContentCommitPage(t, cn, "p.md", "# P\n", "Create p")
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "p.md"), []byte("# P\n\nunsaved\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, ".git", "index"), []byte("not an index"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := cn.UncommittedEntries(); err == nil {
+		t.Errorf("git failed, and UncommittedEntries said %v, no error", files)
 	}
 }

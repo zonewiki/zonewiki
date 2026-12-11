@@ -465,10 +465,14 @@ func (tl *Tools) pageLog(user asker.Asker, path, raw string) ([]wiki.GitEntry, e
 
 // pendingSaid: recentChanges' line of the files under (a folder, "": all)
 // with changes not committed yet, those user sees; none where there are
-// none.
+// none; where git can't say which they are, that it can't.
 func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
+	files, err := tl.wk.GitUncommitted()
+	if err != nil {
+		return []string{"Couldn't tell which files aren't committed yet: " + err.Error()}
+	}
 	var pending []string
-	for _, f := range tl.wk.GitUncommittedFiles() {
+	for _, f := range files {
 		if !tl.wk.CanSeePath(user, f.Filepath) {
 			continue
 		}

@@ -377,7 +377,12 @@ func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	files := sv.visibleUncommitted(rq, sv.wk.UncommittedEntries())
+	entries, err := sv.wk.UncommittedEntries()
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	files := sv.visibleUncommitted(rq, entries)
 	commitAll := slices.ContainsFunc(files, func(f wiki.UncommittedFile) bool { return sv.mayCommit(rq.User, f) })
 	sv.page(w, rq, http.StatusOK, "history/uncommitted.html", "Uncommitted Changes", shell{}, &uncommittedListView{Files: files, CommitAll: commitAll,
 		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "uncommitted", "Uncommitted Changes", "/uncommitted", "")})
@@ -416,8 +421,13 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 
 func (sv *Server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
+	entries, err := sv.wk.UncommittedEntries()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, M{"error": err.Error()})
+		return
+	}
 	out := []M{}
-	for _, f := range sv.visibleUncommitted(rq, sv.wk.UncommittedEntries()) {
+	for _, f := range sv.visibleUncommitted(rq, entries) {
 		var slug any
 		if f.Slug != "" {
 			slug = f.Slug
@@ -453,14 +463,20 @@ func (sv *Server) mayCommit(user asker.Asker, f wiki.UncommittedFile) bool {
 }
 
 // apiCommitAll commits every uncommitted file the user may see and, a page,
-// may write (mayCommit), one commit each.
+// may write (mayCommit), one commit each. Where git can't say which are
+// uncommitted: 500 and its error, nothing committed (never "committed 0").
 func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Cfg.GitEnabled {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
 		return
 	}
+	entries, err := sv.wk.GitUncommitted()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, M{"error": err.Error(), "committed": 0, "files": []string{}})
+		return
+	}
 	committed := []string{}
-	for _, f := range sv.visibleUncommitted(&wiki.Req{User: userOf(r)}, sv.wk.GitUncommittedFiles()) {
+	for _, f := range sv.visibleUncommitted(&wiki.Req{User: userOf(r)}, entries) {
 		if !sv.mayCommit(userOf(r), f) {
 			continue
 		}
@@ -486,8 +502,13 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, M{"error": "No filepath provided"})
 		return
 	}
+	entries, err := sv.wk.GitUncommitted()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, M{"error": err.Error()})
+		return
+	}
 	found := false
-	for _, f := range sv.visibleUncommitted(&wiki.Req{User: userOf(r)}, sv.wk.GitUncommittedFiles()) {
+	for _, f := range sv.visibleUncommitted(&wiki.Req{User: userOf(r)}, entries) {
 		if f.Filepath == fp {
 			if !sv.mayCommit(userOf(r), f) {
 				writeJSON(w, http.StatusForbidden, M{"error": sv.wk.ReadOnlyWhy(userOf(r), strings.TrimSuffix(f.Filepath, ".md")).String()})
