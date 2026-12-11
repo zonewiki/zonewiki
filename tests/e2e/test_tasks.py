@@ -4522,14 +4522,17 @@ def test_a_refused_comment_keeps_the_dialog_open(page, wiki):
     assert [c["text"] for c in task_by_title(page, "Call Bob again")["comments"]] == ["left a voicemail"]
 
 
+@pytest.mark.parametrize("answer", ["none", "a page"])
 @pytest.mark.parametrize("by", ["Save", "Add"])
-def test_a_comment_with_no_answer_comes_back_to_its_field(page, wiki, by):
-    """The comment's request gets no answer (the network gone): a notice
-    says so, the field is enabled again with the text, the dialog stays
-    open; once there is an answer again, the same button saves it."""
+def test_a_comment_with_no_answer_comes_back_to_its_field(page, wiki, by, answer):
+    """The comment's request gets no answer (the network gone), or a page
+    that isn't the task (a proxy's): a notice says so, the field is
+    enabled again with the text, the dialog stays open; once there is an
+    answer again, the same button saves it."""
     page.request.post("/api/tasks", data={"title": "Call Bob"})
     page.goto("/tasks?view=open&group=none")
-    page.route("**/api/tasks/*/comments", lambda route: route.abort())
+    page.route("**/api/tasks/*/comments", lambda route: route.abort() if answer == "none" else
+               route.fulfill(status=200, content_type="text/html", body="<p>Sign in to the hotel's wifi</p>"))
     modal = open_edit(page, "Call Bob")
     title, field = modal.locator("#task-edit-title"), modal.locator("#task-edit-comment")
     title.fill("Call Bob again")

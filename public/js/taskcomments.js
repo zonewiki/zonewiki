@@ -164,7 +164,9 @@ async function commentWrite(url, method, body) {
   } catch (_) { showNotice(`${failed}: no answer from Zonewiki`); return null; }
   if (signedOut(res)) return null;
   if (!res.ok) { await noticeFromResponse(res, failed); return null; }
-  const updated = await res.json();
+  // A 200 that isn't the task (a proxy's page): as no answer.
+  const updated = await res.json().catch(() => null);
+  if (!updated) { showNotice(`${failed}: no answer from Zonewiki`); return null; }
   await renderTexts(textsOf([updated]));
   const idx = st.tasks.findIndex(t => t.id === updated.id);
   if (idx !== -1) st.tasks[idx] = app.own(updated);
