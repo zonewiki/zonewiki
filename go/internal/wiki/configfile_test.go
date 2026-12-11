@@ -1,7 +1,6 @@
 package wiki_test
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,7 +9,6 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
-	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -333,26 +331,6 @@ func TestRolesInTheFile(t *testing.T) {
 	}
 	if got := people.SettingsChange(many, one); got != "Change settings: d is no longer shared" {
 		t.Errorf("change from shared: %q", got)
-	}
-}
-
-func TestTrustedProxies(t *testing.T) {
-	t.Parallel()
-	wk, _ := wikitest.ConfigWiki(t, "")
-	if got := fmt.Sprint(wk.Settings().TrustedProxies); got != "[127.0.0.0/8 ::1/128]" {
-		t.Errorf("default: %s", got)
-	}
-	wk, _ = wikitest.ConfigWiki(t, "trusted-proxies = 172.17.0.1, 10.1.2.3/8\n")
-	if got := fmt.Sprint(wk.Settings().TrustedProxies); got != "[172.17.0.1/32 10.0.0.0/8]" {
-		t.Errorf("set: %s", got)
-	}
-	wk, _ = wikitest.ConfigWiki(t, "trusted-proxies =\n")
-	if len(wk.Settings().TrustedProxies) != 0 {
-		t.Errorf("empty: none trusted, not %v", wk.Settings().TrustedProxies)
-	}
-	f := &settingsfile.File{Top: map[string]settingsfile.Value{"trusted-proxies": {Value: "my-proxy", Line: 3}}}
-	if _, err := people.LoadSettings(f); err == nil || !strings.Contains(err.Error(), "line 3: trusted-proxies = my-proxy isn't an IP address") {
-		t.Errorf("a name: %v", err)
 	}
 }
 

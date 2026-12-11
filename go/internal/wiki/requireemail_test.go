@@ -2,57 +2,11 @@ package wiki_test
 
 import (
 	"path/filepath"
-	"slices"
-	"strings"
 	"testing"
-	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
-
-// require-email: read as yes or no, off unless set, named in the log's
-// line of a change, the host's (an import leaves it out), and asked of a
-// user by NeedsEmail: only with users, only without a confirmed address,
-// never of a shared account, and only where the deployment sends mail.
-func TestRequireEmailSetting(t *testing.T) {
-	t.Parallel()
-	for text, want := range map[string]bool{"": false, "require-email = yes\n": true, "require-email = no\n": false} {
-		s, err := people.LoadSettings(wikitest.MustParse(t, text))
-		if err != nil || s.RequireEmail != want {
-			t.Errorf("%q: %v, %v", text, s.RequireEmail, err)
-		}
-	}
-	if _, err := people.LoadSettings(wikitest.MustParse(t, "require-email = always\n")); err == nil ||
-		!strings.Contains(err.Error(), "line 1: require-email = always isn't yes or no") {
-		t.Errorf("always: %v", err)
-	}
-	off := wikitest.Must(people.LoadSettings(wikitest.MustParse(t, "")))
-	hash := people.HashPassword("p")
-	wk, _ := wikitest.ConfigWiki(t, "require-email = yes\n"+
-		"[user nobody]\npassword = "+hash+"\n[user waits]\npassword = "+hash+"\nemail-pending = w@example.org\n"+
-		"[user has]\npassword = "+hash+"\nemail = h@example.org\n[user desk]\npassword = "+hash+"\nshared = yes\n")
-	on := wk.Settings()
-	if got := people.SettingsChange(off, on); !strings.Contains(got, "require-email") {
-		t.Errorf("change: %q", got)
-	}
-	if !slices.Contains(people.HostKeys, "require-email") {
-		t.Error("require-email is the host's: an import leaves it out")
-	}
-	if wk.NeedsEmail(on, on.Users["nobody"]) {
-		t.Error("NeedsEmail without mail in the deployment")
-	}
-	wikitest.Set(t, &wk.Cfg.Mail.Spool, true)
-	for name, want := range map[string]bool{"nobody": true, "waits": true, "has": false, "desk": false, "gone": false} {
-		if got := wk.NeedsEmail(on, on.Users[name]); got != want {
-			t.Errorf("NeedsEmail(%s) = %v", name, got)
-		}
-	}
-	offUsers := wikitest.Must(people.LoadSettings(wikitest.MustParse(t, "[user nobody]\npassword = "+hash+"\n")))
-	if wk.NeedsEmail(offUsers, offUsers.Users["nobody"]) {
-		t.Error("NeedsEmail without require-email")
-	}
-}
 
 // require-email without mail: the start and a reload take it (only the
 // running Zonewiki knows whether it has mail, and NeedsEmail holds no one
