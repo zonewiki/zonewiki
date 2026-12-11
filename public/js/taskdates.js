@@ -1,7 +1,7 @@
 // The dates of a task app's edit modal (js/taskmodal.js), with their pickers
 // and the warning when Start is after Due, its repeat, and its rare fields,
-// shown when set or asked for. A field the title's words set is told of a
-// hand's change (app.byHand).
+// shown when set or asked for. A date changed by hand takes its word out of the
+// title (app.byHand).
 import TasksCore from '../tasks-core.js';
 import { openDatePicker } from './datepicker.js';
 import { formatDate, todayStr } from './taskutil.js';

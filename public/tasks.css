@@ -345,7 +345,7 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
    js/taskmodal.js), marked in the same colour. */
 .task-prop.task-prop-warn, .task-prop.task-prop-warn:hover { border-color: #b45309; box-shadow: 0 0 0 1px #b45309; }
 .task-prop.task-prop-warn .task-prop-label { color: #b45309; }
-/* Start after Due in the edit modal (syncDateWarning in tasks.js). */
+/* Start after Due in the edit modal (syncDateWarning in js/taskdates.js). */
 .task-date-warning {
   display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem;
   margin: -.25rem 0 .75rem; font-size: .85rem; color: #b45309;
