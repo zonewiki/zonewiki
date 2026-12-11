@@ -390,7 +390,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 				}
 				return true
 			})
-			if want := map[bool]int{true: 1}[file == "internal/taskfiles/taskfiles.go"]; n != want {
+			if want := map[bool]int{true: 1}[file == "internal/taskfiles/paths.go"]; n != want {
 				t.Errorf("%s: Everyone's name (%q) %d times, where %d are allowed: an asker of that name is Everyone made again. Use taskfiles.Everyone where it is listed here; a user is asked as their Asker.",
 					file, taskfiles.Everyone.Name, n, want)
 			}
