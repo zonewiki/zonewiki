@@ -3,7 +3,8 @@
 // once, by their own routes, not with the modal's Save.
 import { markdownEditor } from './mdedit.js';
 import { renderFigures } from './figures.js';
-import { commentStamp, esc, noticeFromResponse, people, shortDate, showNotice, signedOut } from './taskutil.js';
+import { html, putHtml, trusted } from './html.js';
+import { commentStamp, noticeFromResponse, people, shortDate, showNotice, signedOut } from './taskutil.js';
 import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
 
 export function initTaskComments(app) {
@@ -35,12 +36,11 @@ function renderHistory(task) {
   // A series' occurrence names the one before it, where that one's
   // comments are: they stay on the occurrence they were written on.
   const list = task && app.taskList(task);
-  const before = task?.spawned_from ? `<li><a class="task-history-before" href="/tasks?${new URLSearchParams({
-    task: task.spawned_from, view: 'closed', ...(list ? { list } : {}) })}">The occurrence before →</a></li>` : '';
+  const before = task?.spawned_from ? html`<li><a class="task-history-before" href="/tasks?${String(new URLSearchParams({
+    task: task.spawned_from, view: 'closed', ...(list ? { list } : {}) }))}">The occurrence before →</a></li>` : '';
   document.getElementById('task-edit-history-count' + app.sfx).textContent = entries.length || '';
-  document.getElementById('task-edit-history-list' + app.sfx).innerHTML = entries.slice().reverse().map(e =>
-    `<li><span class="task-history-at">${esc(commentStamp(e))}</span> ` +
-    `${esc(HISTORY_TEXT[e.event](e))}</li>`).join('') + before;
+  putHtml(document.getElementById('task-edit-history-list' + app.sfx), html`${entries.slice().reverse().map(e =>
+    html`<li><span class="task-history-at">${commentStamp(e)}</span> ${HISTORY_TEXT[e.event](e)}</li>`)}${before}`);
 }
 
 // The modal's Follow line (in a team, a shared task that is there): who
@@ -96,12 +96,14 @@ function renderComments(task) {
   // space's owners delete any: MayChangeComment in
   // go/internal/wiki/taskby.go); one by no one, from before the wiki was named, is anyone's.
   const own = c => !c.by || c.by === people.me;
-  commentList.innerHTML = comments.slice().reverse().map(c =>
-    `<li data-comment="${esc(c.id)}"><span class="task-history-at">${esc(commentStamp(c))}</span>` +
-    `<div class="task-comment-text task-comment-body page-content" data-rendered>${app.htmlOf('comments', c.text)}</div>` +
-    (own(c) ? `<button type="button" class="task-comment-btn" data-comment-action="edit" tabindex="-1" title="Edit" aria-label="Edit comment">✎</button>` : '') +
-    (own(c) || app.ownsSpaceOf(task) ? `<button type="button" class="task-comment-btn" data-comment-action="delete" tabindex="-1" title="Delete" aria-label="Delete comment">×</button>` : '') +
-    '</li>').join('');
+  const editBtn = html`<button type="button" class="task-comment-btn" data-comment-action="edit" tabindex="-1" title="Edit" aria-label="Edit comment">✎</button>`;
+  const deleteBtn = html`<button type="button" class="task-comment-btn" data-comment-action="delete" tabindex="-1" title="Delete" aria-label="Delete comment">×</button>`;
+  putHtml(commentList, html`${comments.slice().reverse().map(c => {
+    // The server's rendered comment (renderMd, then defuseHTML), or its
+    // text escaped (plainHtml) while that is fetched.
+    const body = trusted(app.htmlOf('comments', c.text));
+    return html`<li data-comment="${c.id}"><span class="task-history-at">${commentStamp(c)}</span><div class="task-comment-text task-comment-body page-content" data-rendered>${body}</div>${own(c) ? editBtn : ''}${own(c) || app.ownsSpaceOf(task) ? deleteBtn : ''}</li>`;
+  })}`);
   // What the comments hold (links, checkboxes) is no stop for Tab either.
   commentList.querySelectorAll('a, input, summary').forEach(el => { el.tabIndex = -1; });
   highlightIn(commentList);

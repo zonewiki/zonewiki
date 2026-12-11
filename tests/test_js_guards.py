@@ -140,12 +140,7 @@ SETTER = PUBLIC / "js" / "html.js"
 # Today's count per file. A number only goes down: lower it with the code,
 # take the line out at zero.
 HTML_FROM_TEXT_TODAY = {
-    "js/taskmenu.js": 1,
-    "js/taskcomments.js": 2,
-    "js/taskmodal.js": 1,
-    "js/tasknotes.js": 2,
     "js/taskrender.js": 4,
-    "js/taskselect.js": 4,
 }
 
 # trusted(): someone else's HTML (the server's, a library's) let in as it
@@ -158,6 +153,8 @@ TRUSTED_TODAY = {
     "js/editor.js": 1,
     "js/figures.js": 1,
     "js/search.js": 3,
+    "js/taskcomments.js": 1,
+    "js/tasknotes.js": 1,
     "js/tasktexts.js": 1,
 }
 

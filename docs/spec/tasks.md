@@ -938,7 +938,7 @@ A group none of whose items is there has no line either (a closed task's menu ha
 Where there is a keyboard (a mouse's pointer, hover), a row whose action has a key shows it at its right, dimmed: Enter, **i**, **m**, **a**, Del; the start buttons name theirs in the tooltip (**f**, **F**, **0**).
 **↑**/**↓** go from line to line, the Start row being one line entered at Today, **←**/**→** along that row, **Enter** picks, **Esc** closes.
 
-How it is built: `openTaskMenu` in `js/taskmenu.js` gives `showMenu` its groups (`grouped` drops what isn't there and puts a `'-'` between the rest); a row of buttons is `{ row, items }`, a key the fourth of an item (`data-key`, drawn by CSS with an empty alternative text, so it is no part of the button's name).
+How it is built: `openTaskMenu` in `js/taskmenu.js` gives `showMenu` its groups (`grouped` drops what isn't there and puts a `'-'` between the rest); a row of buttons is `{ row, items }`, a key the fourth of an item (`data-key`, drawn by CSS with an empty alternative text, so it is no part of the button's name); its title and labels are text, a task's title too (`html`, HTML in the browser is escaped by default in `docs/spec/security.md`).
 The menu has no entry for selecting several tasks: that is Shift+click and Ctrl/Cmd+click with a mouse and a long press on a phone (Selecting several tasks).
 
 On a card in a selection of several the menu offers the selection's actions instead (The selection bar), grouped the same way: Tag…, Move to list…, Assign…; Start today, Unplan; Done (or Reopen), Won't do.

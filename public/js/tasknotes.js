@@ -4,6 +4,7 @@
 import { markdownEditor } from './mdedit.js';
 import { toggleCheckboxText } from './mdtext.js';
 import { renderFigures } from './figures.js';
+import { html, putHtml, trusted } from './html.js';
 import { highlightIn } from './tasktexts.js';
 
 export function initTaskNotes(app) {
@@ -18,14 +19,14 @@ const notesBar = document.getElementById('task-edit-format' + app.sfx);
 const notesModeBtns = [...app.modal.querySelectorAll('[data-notes-mode]')];
 async function fetchNotesPreview() {
   const text = app.descTextarea.value.trim();
-  if (!text) { notesPreview.innerHTML = '<p class="task-notes-empty">Nothing to preview</p>'; return; }
+  if (!text) { putHtml(notesPreview, html`<p class="task-notes-empty">Nothing to preview</p>`); return; }
   try {
     const res = await fetch('/api/render-notes', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: [text] }),
     });
     if (res.ok && app.descTextarea.value.trim() === text) {
       const got = await res.json();
-      notesPreview.innerHTML = got.notes[0];
+      putHtml(notesPreview, trusted(got.notes[0]));   // renderMd, then defuseHTML
       notesPreview.zoneMarks = { text, marks: got.marks?.[0] || [] };   // where its boxes are in the text
       highlightIn(notesPreview);
       renderFigures(notesPreview);

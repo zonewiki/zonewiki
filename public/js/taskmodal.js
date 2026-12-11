@@ -5,6 +5,7 @@
 // fields js/taskdates.js's, the quick-add shorthand and several new tasks at
 // once js/taskquick.js's.
 import TasksCore from '../tasks-core.js';
+import { html, putHtml } from './html.js';
 import { attachTagAc, dateOffset, listForField, loadPeople, people, showNotice, tagWordOf } from './taskutil.js';
 
 const { tagCounts, rankTags } = TasksCore;
@@ -289,7 +290,7 @@ function openNewList() {
   const shared = !!listTask && !listTask.private;
   const dlg = document.createElement('dialog');
   dlg.className = 'modal list-new-modal';
-  dlg.innerHTML = `
+  putHtml(dlg, html`
     <p class="modal-label">New list</p>
     <form>
       <input type="text" id="task-new-list-name" autocomplete="off" spellcheck="false" required
@@ -299,7 +300,7 @@ function openNewList() {
         <button type="submit" class="btn btn-primary" id="task-new-list-create">Create</button>
         <button type="button" class="btn" id="task-new-list-cancel">Cancel</button>
       </div>
-    </form>`;
+    </form>`);
   document.body.appendChild(dlg);
   const nameInput = dlg.querySelector('#task-new-list-name');
   const error = dlg.querySelector('.rename-error');

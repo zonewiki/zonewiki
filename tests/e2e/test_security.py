@@ -6,7 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
-from tests.e2e.conftest import wait_ready, wait_until
+from tests.e2e.conftest import open_tab, wait_ready, wait_until
 
 ATTACKS = (
     "<script>window.pwned = 'script'</script>\n\n"
@@ -152,6 +152,60 @@ def test_a_tasks_id_is_text_on_its_card(page, wiki):
     expect(page.locator("#evil, #evil2, #evil3")).to_have_count(0)
     assert page.locator(".task-item").first.get_attribute("data-id") in (evil, "done-1")
 
+
+
+def test_a_tasks_tag_is_text_in_the_tags_dialog(page, wiki):
+    # A tag written by hand shows as text in the Tags dialog
+    # (public/js/taskselect.js), and makes no element. A list's label (its
+    # space's title) in the Move dialog: test_a_spaces_title_is_text_in_every_dialog.
+    import json
+    (wiki.root / "_tasks").mkdir(exist_ok=True)
+    (wiki.root / "_tasks" / "tasks.json").write_text(json.dumps([{
+        "id": "odd-1", "title": "Odd tag", "created_at": "2026-01-01T10:00:00",
+        "tags": ["<i/id=evil>"]}]))
+    page.goto("/tasks?view=open&group=none")
+    page.locator(".task-item .task-title").click()
+    page.keyboard.press("t")
+    tags = page.locator(".bulk-tag-modal")
+    expect(tags.locator(".bulk-tag-row")).to_have_text(["#<i/id=evil>"])
+    expect(tags.locator(".bulk-tag-row")).to_have_attribute("data-tag", "<i/id=evil>")
+    expect(page.locator("#evil")).to_have_count(0)
+
+
+def test_a_tasks_title_is_text_in_a_plan_headers_menu(page, wiki):
+    # A Plan header's "1 due" lists its tasks by title (public/js/taskmenu.js).
+    from datetime import date, timedelta
+    day = (date.today() + timedelta(days=3)).isoformat()
+    page.request.post("/api/tasks", data={"title": "<i id=evil3>x</i> & more", "due_date": day})
+    page.set_viewport_size({"width": 1280, "height": 1400})
+    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
+    page.goto("/page/tasks?view=open&group=none")
+    open_tab(page, "plan")
+    page.locator(f".board-day-divider[data-drop-day='{day}'] .board-day-due").click()
+    expect(page.locator(".task-menu").get_by_role("menuitem")).to_have_text(["<i id=evil3>x</i> & more"])
+    expect(page.locator("#evil3")).to_have_count(0)
+
+
+def test_who_did_what_is_text_in_a_tasks_history_and_comments(page, wiki):
+    # The names in a task's history and on its comments, written by hand,
+    # show as text in its dialog (public/js/taskcomments.js).
+    import json
+    (wiki.root / "_tasks").mkdir(exist_ok=True)
+    (wiki.root / "_tasks" / "tasks.json").write_text(json.dumps([{
+        "id": "odd-2", "title": "Odd names", "created_at": "2026-01-01T10:00:00",
+        "history": [{"at": "2026-01-02T10:00", "event": "assigned", "by": "<i id=evil4>",
+                     "to": "<i id=evil5>"}],
+        "comments": [{"id": "c-1", "at": "2026-01-03T10:00", "by": "<i id=evil6>", "text": "Fine"}]}]))
+    page.goto("/tasks?view=open&group=none")
+    page.locator(".task-item .task-title").click()
+    page.keyboard.press("Enter")
+    history = page.locator("#task-edit-history")
+    history.locator("summary").click()
+    expect(history.locator("li").first).to_contain_text("· <i id=evil4> Assigned to <i id=evil5>")
+    comment = page.locator("#task-edit-modal [data-comment='c-1']")
+    expect(comment).to_contain_text("· <i id=evil6>")
+    expect(comment.locator(".task-comment-body")).to_have_text("Fine")
+    expect(page.locator("#evil4, #evil5, #evil6")).to_have_count(0)
 
 def test_a_page_asks_no_other_host_for_anything(page, wiki):
     # Whatever a page's HTML names elsewhere, the browser asks for none of

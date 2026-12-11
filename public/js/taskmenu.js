@@ -4,7 +4,8 @@
 // What it uses of the app comes in app (its state in app.st).
 import { copyText } from './util.js';
 import { openDatePicker } from './datepicker.js';
-import { dateOffset, esc, formatDate, noticeFromResponse, people, plainTitle, shortDate, showNotice, subtaskCounts, todayStr } from './taskutil.js';
+import { attrs, html, putHtml } from './html.js';
+import { dateOffset, formatDate, noticeFromResponse, people, plainTitle, shortDate, showNotice, subtaskCounts, todayStr } from './taskutil.js';
 
 export function initTaskMenu(app) {
 const { st } = app;
@@ -110,7 +111,7 @@ function headerTasksMenu(btn) {
   const which = btn.dataset.headerList || 'due';
   const list = section?.[which] || [];
   if (!list.length) return;
-  const items = list.map(t => [t.id, esc(plainTitle(t.title))]);
+  const items = list.map(t => [t.id, plainTitle(t.title)]);
   const title = { due: `Due ${section.label}`, overdue: 'Overdue', carried: 'Carried over' }[which];
   showMenu(title, items, id => { app.unfoldFor(id); app.setSelected(id); }, btn);
 }
@@ -127,24 +128,23 @@ function grouped(groups) {
 // is a keyboard), '-' for a line between two groups, or { row, items } for
 // several small buttons on one line under one label ([action, label, name,
 // key?]: name is the button's full name, "Start today" for Today).
-// `run(action)`.
+// Labels and names are text. `run(action)`.
 function showMenu(title, items, run, anchor, at) {
   const backdrop = document.createElement('div');
   backdrop.className = 'task-menu-backdrop';
   const el = document.createElement('div');
   el.className = 'task-menu';
   el.setAttribute('role', 'menu');
-  el.innerHTML = `<div class="task-menu-title">${esc(title)}</div>` + items.map(item => {
-    if (item === '-') return '<hr class="task-menu-sep">';
+  putHtml(el, html`<div class="task-menu-title">${title}</div>${items.map(item => {
+    if (item === '-') return html`<hr class="task-menu-sep">`;
     if (item.row) {
-      return `<div class="task-menu-row" role="group" aria-label="${esc(item.row)}"><span class="task-menu-row-label">${esc(item.row)}</span>` +
-        item.items.map(([key, label, name, hint]) =>
-          `<button type="button" role="menuitem" data-action="${key}" aria-label="${esc(name)}" title="${esc(name + (hint ? ` (${hint})` : ''))}">${label}</button>`
-        ).join('') + '</div>';
+      const buttons = item.items.map(([key, label, name, hint]) =>
+        html`<button type="button" role="menuitem" data-action="${key}" aria-label="${name}" title="${name + (hint ? ` (${hint})` : '')}">${label}</button>`);
+      return html`<div class="task-menu-row" role="group" aria-label="${item.row}"><span class="task-menu-row-label">${item.row}</span>${buttons}</div>`;
     }
     const [key, label, cls, hint] = item;
-    return `<button type="button" role="menuitem" data-action="${key}"${cls ? ` class="${cls}"` : ''}${hint ? ` data-key="${esc(hint)}"` : ''}>${label}</button>`;
-  }).join('');
+    return html`<button type="button" role="menuitem" data-action="${key}"${attrs({ class: cls || null, 'data-key': hint || null })}>${label}</button>`;
+  })}`);
   document.body.append(backdrop, el);
 
   // Desktop popover: under the button, right-aligned, flipped up if needed.

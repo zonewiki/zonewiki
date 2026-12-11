@@ -5,7 +5,8 @@
 // comes in app (its state in app.st).
 import TasksCore from '../tasks-core.js';
 import { putTask } from './util.js';
-import { askedWrite, attachTagAc, esc, formatDate, listForField, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
+import { attrs, html, putHtml } from './html.js';
+import { askedWrite, attachTagAc, formatDate, listForField, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
 
 const { tagCounts, selectionTags, bulkTagChange, rankTags } = TasksCore;
 // Past this many people the Assign… dialog has a field to find one.
@@ -34,9 +35,9 @@ function openBulkTagModal(ids, removing = false) {
 
   const dlg = document.createElement('dialog');
   dlg.className = 'modal bulk-tag-modal';
-  dlg.innerHTML = `
+  putHtml(dlg, html`
     <p class="modal-label">Tags of ${count} task${count > 1 ? 's' : ''}</p>
-    <ul class="bulk-tag-list"${rows.length ? '' : ' hidden'}></ul>
+    <ul class="bulk-tag-list"${attrs({ hidden: !rows.length })}></ul>
     <div class="task-field">
       <input type="text" id="bulk-tag-input" autocomplete="off" spellcheck="false"
              aria-label="${removing ? 'Tag to remove' : 'Tags to add'}"
@@ -45,18 +46,17 @@ function openBulkTagModal(ids, removing = false) {
     <div class="modal-actions">
       <button type="button" class="btn btn-primary" id="bulk-tag-ok">Apply</button>
       <button type="button" class="btn" id="bulk-tag-cancel">Cancel</button>
-    </div>`;
+    </div>`);
   document.body.appendChild(dlg);
 
   const list = dlg.querySelector('.bulk-tag-list');
   const ARIA = { all: 'true', some: 'mixed', none: 'false' };
   function drawRows() {
-    list.innerHTML = rows.map(r => {
-      const part = initial[r.tag] === 'some' ? `<span class="bulk-tag-count">${r.count} of ${count}</span>` : '';
-      return `<li><button type="button" role="checkbox" class="bulk-tag-row" data-tag="${esc(r.tag)}" aria-checked="${ARIA[states[r.tag]]}">` +
-        `<span class="bulk-tag-box" aria-hidden="true"></span>` +
-        `<span class="task-tag">#${esc(r.tag)}</span>${part}</button></li>`;
-    }).join('');
+    putHtml(list, html`${rows.map(r => {
+      const part = initial[r.tag] === 'some' ? html`<span class="bulk-tag-count">${r.count} of ${count}</span>` : '';
+      const box = html`<span class="bulk-tag-box" aria-hidden="true"></span>`;
+      return html`<li><button type="button" role="checkbox" class="bulk-tag-row" data-tag="${r.tag}" aria-checked="${ARIA[states[r.tag]]}">${box}<span class="task-tag">#${r.tag}</span>${part}</button></li>`;
+    })}`);
   }
   drawRows();
   // all → none → some (if it started so) → all …
@@ -171,14 +171,13 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
       : anyPrivate && !isPrivate && !all ? `shares it with ${withWhom}` + (giveTo ? '' : people.users?.has(people.me) ? ', assigned to you' : '')
       : chosen.some(t => app.widens(t, ref)) ? 'more people will see it'
       : chosen.some(t => app.narrows(t, ref)) ? 'fewer people will see it' : '';
-    const part = note ? `<span class="bulk-tag-count">${esc(note)}</span>`
-      : n && !all ? `<span class="bulk-tag-count">${n} of ${count}</span>` : '';
-    const tip = ref ? ` title="${esc(app.listTooltip(ref))}"` : '';
-    return `<li><button type="button" class="bulk-tag-row bulk-list-row" data-list="${esc(ref)}" aria-current="${all}"${off ? ' disabled' : ''}>` +
-      `<span class="bulk-list-mark" aria-hidden="true">${all ? '✓' : ''}</span>` +
-      `<span class="${ref ? 'task-tag task-tag-list' : 'bulk-list-none'}"${tip}>${label}</span>${part}</button></li>`;
+    const part = note ? html`<span class="bulk-tag-count">${note}</span>`
+      : n && !all ? html`<span class="bulk-tag-count">${n} of ${count}</span>` : '';
+    const mark = html`<span class="bulk-list-mark" aria-hidden="true">${all ? '✓' : ''}</span>`;
+    const name = html`<span class="${ref ? 'task-tag task-tag-list' : 'bulk-list-none'}"${attrs({ title: ref ? app.listTooltip(ref) : null })}>${label}</span>`;
+    return html`<li><button type="button" class="bulk-tag-row bulk-list-row" data-list="${ref}" aria-current="${String(all)}"${attrs({ disabled: off })}>${mark}${name}${part}</button></li>`;
   };
-  const label = ref => esc(app.listLabel(ref));
+  const label = ref => app.listLabel(ref);
   // New list… asks which space the list is for (listForField:
   // the spaces the user writes in, starting with the view's, for private
   // tasks their own: nothing is shared by not looking); a shared task
@@ -192,12 +191,12 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
   const heading = giveTo ? `Give ${tasksWord} to ${giveTo}: choose a shared list` : `Move ${tasksWord} to a list`;
   const dlg = document.createElement('dialog');
   dlg.className = 'modal bulk-tag-modal bulk-list-modal';
-  dlg.innerHTML = `
-    <p class="modal-label">${esc(heading)}</p>
-    ${giveTo ? `<p class="bulk-list-note bulk-give-note">${count > 1 ? 'These tasks are' : 'This task is'} private, yours alone. Whoever sees the list will see and change ${count > 1 ? 'them' : 'it'}, and ${count > 1 ? 'they' : 'it'} can’t be made private again.</p>` : ''}
-    <ul class="bulk-tag-list">${giveTo ? '' : row('', (app.inboxPrivate ? '🔒 ' : '') + 'Inbox', inList(''))}${lists.map(ref => row(ref, label(ref), inList(ref))).join('')}` +
-      `<li><button type="button" class="bulk-tag-row bulk-list-row bulk-list-new" aria-current="false">` +
-      `<span class="bulk-list-mark" aria-hidden="true">+</span><span class="bulk-list-none">New list…</span></button></li></ul>
+  const giveText = giveTo ? html`<p class="bulk-list-note bulk-give-note">${count > 1 ? 'These tasks are' : 'This task is'} private, yours alone. Whoever sees the list will see and change ${count > 1 ? 'them' : 'it'}, and ${count > 1 ? 'they' : 'it'} can’t be made private again.</p>` : '';
+  const newRow = html`<li><button type="button" class="bulk-tag-row bulk-list-row bulk-list-new" aria-current="false"><span class="bulk-list-mark" aria-hidden="true">+</span><span class="bulk-list-none">New list…</span></button></li>`;
+  putHtml(dlg, html`
+    <p class="modal-label">${heading}</p>
+    ${giveText}
+    <ul class="bulk-tag-list">${giveTo ? '' : row('', (app.inboxPrivate ? '🔒 ' : '') + 'Inbox', inList(''))}${lists.map(ref => row(ref, label(ref), inList(ref)))}${newRow}</ul>
     <form class="bulk-list-form" hidden>
       <div class="task-field">
         <input type="text" id="bulk-list-name" autocomplete="off" spellcheck="false" required
@@ -212,7 +211,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
     </form>
     <div class="modal-actions bulk-list-actions">
       <button type="button" class="btn" id="bulk-list-cancel">Cancel</button>
-    </div>`;
+    </div>`);
   document.body.appendChild(dlg);
   const close = () => { if (dlg.open) dlg.close(); };
   dlg.addEventListener('close', () => dlg.remove());
@@ -376,23 +375,25 @@ function openBulkAssignModal(ids) {
   const has = name => chosen.filter(t => (t.assignee || '') === name).length + (name === people.me ? own.length : 0);
   const row = (name, label, n) => {
     const all = n === count;
-    const part = n && !all ? `<span class="bulk-tag-count">${n} of ${count}</span>` : '';
-    return `<li><button type="button" class="bulk-tag-row bulk-list-row" data-assignee="${esc(name)}" aria-current="${all}">` +
-      `<span class="bulk-list-mark" aria-hidden="true">${all ? '✓' : ''}</span>` +
-      `<span class="${name ? 'task-assignee' + (name === people.me ? ' task-assignee-me' : '') : 'bulk-list-none'}">${label}</span>${part}</button></li>`;
+    const part = n && !all ? html`<span class="bulk-tag-count">${n} of ${count}</span>` : '';
+    const mark = html`<span class="bulk-list-mark" aria-hidden="true">${all ? '✓' : ''}</span>`;
+    const who = html`<span class="${name ? 'task-assignee' + (name === people.me ? ' task-assignee-me' : '') : 'bulk-list-none'}">${label}</span>`;
+    return html`<li><button type="button" class="bulk-tag-row bulk-list-row" data-assignee="${name}" aria-current="${String(all)}">${mark}${who}${part}</button></li>`;
   };
   const dlg = document.createElement('dialog');
   dlg.className = 'modal bulk-tag-modal bulk-list-modal bulk-assign-modal';
-  dlg.innerHTML = `
+  const findField = names.length > MANY_PEOPLE ? html`<div class="task-field"><input type="search" id="bulk-assign-find" autocomplete="off" spellcheck="false"
+      aria-label="Find a person" placeholder="Find a person…"></div>` : '';
+  const ownNote = own.length ? html`<p class="bulk-list-note">${own.length === count ? (count > 1 ? 'These tasks are' : 'This task is') + ' private, yours alone'
+      : (own.length > 1 ? `${own.length} of them are` : 'One of them is') + ' private, yours alone'}: for someone else, you choose a shared list next.</p>` : '';
+  putHtml(dlg, html`
     <p class="modal-label">Assign ${count} task${count > 1 ? 's' : ''}</p>
-    ${names.length > MANY_PEOPLE ? `<div class="task-field"><input type="search" id="bulk-assign-find" autocomplete="off" spellcheck="false"
-      aria-label="Find a person" placeholder="Find a person…"></div>` : ''}
-    ${own.length ? `<p class="bulk-list-note">${own.length === count ? (count > 1 ? 'These tasks are' : 'This task is') + ' private, yours alone'
-      : (own.length > 1 ? `${own.length} of them are` : 'One of them is') + ' private, yours alone'}: for someone else, you choose a shared list next.</p>` : ''}
-    <ul class="bulk-tag-list">${names.map(name => row(name, '@' + esc(name), has(name))).join('')}${chosen.length ? row('', 'No one', has('')) : ''}</ul>
+    ${findField}
+    ${ownNote}
+    <ul class="bulk-tag-list">${names.map(name => row(name, '@' + name, has(name)))}${chosen.length ? row('', 'No one', has('')) : ''}</ul>
     <div class="modal-actions">
       <button type="button" class="btn" id="bulk-assign-cancel">Cancel</button>
-    </div>`;
+    </div>`);
   document.body.appendChild(dlg);
   const close = () => { if (dlg.open) dlg.close(); };
   dlg.addEventListener('close', () => dlg.remove());
