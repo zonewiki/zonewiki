@@ -47,3 +47,17 @@ def test_a_forged_placeholder_is_never_filled(page):
       return { ones: div.querySelectorAll('.one').length, text: div.querySelector('p').textContent === forged };
     }""")
     assert got == {"ones": 1, "text": True}
+
+
+@pytest.mark.parametrize("box", ["xmp", "noscript", "iframe", "noembed", "noframes", "template"])
+def test_a_placeholder_the_browser_keeps_no_element_for_is_refused(page, box):
+    # In these the placeholder is text (or inert content), so the part would
+    # be dropped without a word.
+    page.goto("/page/index")
+    got = page.evaluate("""async box => {
+      const { html, trusted, putHtml } = await import('/public/js/html.js');
+      const strings = Object.assign([`<${box}>`, `</${box}>`], { raw: [`<${box}>`, `</${box}>`] });
+      try { putHtml(document.createElement('div'), html(strings, trusted('<b>x</b>'))); return 'filled'; }
+      catch (e) { return String(e); }
+    }""", box)
+    assert "putHtml" in got and "trusted()" in got

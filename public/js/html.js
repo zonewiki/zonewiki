@@ -275,7 +275,8 @@ export function trusted(text) {
 /** The one setter: el.innerHTML from an Html, never from a string. The
  *  placeholders found in that parse, collected first, then each get the
  *  nodes of their trusted() part, parsed on its own (a placeholder in a
- *  part is never filled). A trusted() alone is a plain innerHTML.
+ *  part is never filled); throws if one is never found. A trusted()
+ *  alone is a plain innerHTML.
  *  @param {Element} el @param {Html} h */
 export function putHtml(el, h) {
   if (!(h instanceof Html)) throw new TypeError('putHtml takes html`` or trusted(), not a string');
@@ -283,13 +284,19 @@ export function putHtml(el, h) {
   if (lone) { el.innerHTML = [...parts.values()][0]; return; }
   el.innerHTML = text;
   if (!parts.size) return;
+  const unfilled = new Set(parts.keys());
   for (const holder of [...el.querySelectorAll('template[data-trusted]')]) {
-    const part = parts.get(holder.getAttribute('data-trusted') ?? '');
+    const id = holder.getAttribute('data-trusted') ?? '';
+    const part = parts.get(id);
     if (part === undefined) continue;
     const own = document.createElement('template');
     own.innerHTML = part;
     holder.replaceWith(own.content);
+    unfilled.delete(id);
   }
+  // In <xmp>, <noscript>, <iframe>, … the placeholder is text, in a
+  // <template> inert: its part would be dropped without a word.
+  if (unfilled.size) throw new Error('putHtml: a trusted() inside an element that holds text only or a <template>');
 }
 
 /** The nodes of an Html, to append, insert or replace with. Parsed in a

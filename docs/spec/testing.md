@@ -492,7 +492,7 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `test_enlarge.py` | rendering.md | An image or a diagram enlarged: zoomed, dragged, pinched, by the keyboard; what stays a link |
 | `test_figures.py` | rendering.md | Math and Mermaid from the vendored copies |
 | `test_fold.py` | rendering.md | Folding sections |
-| `test_html_trusted.py` | security.md | `trusted()` in an `html` as the browser builds it: a part left open spoils its own nodes only, a forged placeholder isn't filled |
+| `test_html_trusted.py` | security.md | `trusted()` in an `html` as the browser builds it: a part left open spoils its own nodes only, a forged placeholder isn't filled, one left unfilled is refused |
 | `test_import.py` | editor.md | Import pages from the search list: a zip uploaded, its report, Import, the folder's index, undone from Changes |
 | `test_format_bar.py` | editor.md | The formatting bar |
 | `test_groups.py` | users.md | Groups: Share…, the switcher, making, renaming and ending a group, name pills, the narrowing question |

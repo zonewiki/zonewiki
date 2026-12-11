@@ -822,6 +822,7 @@ putHtml(el, html`<li title="${task.title}"${attrs({ hidden: off, href: link })}>
 
 A `trusted()` in an `html` is never spliced into its text: `html` puts a placeholder there (`<template data-trusted="id">`) and keeps the part beside the text.
 `putHtml` and `htmlNodes` parse the text, collect its placeholders, then replace each with its part parsed on its own, so a part that leaves a tag, an attribute, a comment or a style open (rendered markdown can: an unclosed `<!--`) spoils its own nodes only, never the template's later values; a placeholder inside a part, or written in a value (escaped), is never filled.
+A placeholder the browser keeps no element for (in `<xmp>`, `<noscript>`, `<iframe>`, … it is text, in a `<template>` inert) makes `putHtml` throw rather than drop its part.
 An `Html` with parts isn't text: `String(h)` throws. `putHtml(el, trusted(x))` alone is a plain `innerHTML`.
 
 A thrown error is uncaught in the browser, and the browser tests fail on any (`tests/e2e/conftest.py`), so a misuse is found there.
