@@ -167,3 +167,43 @@ func TestUsageCountsALandingWithoutGit(t *testing.T) {
 		t.Fatalf("git %v; got %+v, want %+v", st.Cfg.GitEnabled, got, want)
 	}
 }
+
+// A store counts nothing till StartUsage, and from then on each count.
+func TestUsageCountsFromStartUsageOn(t *testing.T) {
+	t.Parallel()
+	st := testStore(t, nil)
+	clock(t, st, time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC))
+	logins := func() int {
+		st.UsageStats.Lock()
+		defer st.UsageStats.Unlock()
+		if d := st.UsageStats.Days["2026-03-04"]; d != nil {
+			return d.Logins
+		}
+		return 0
+	}
+	st.CountUsage(func(d *UsageDay) { d.Logins++ })
+	if n := logins(); n != 0 {
+		t.Fatalf("counted before StartUsage: %d", n)
+	}
+	st.StartUsage()
+	st.CountUsage(func(d *UsageDay) { d.Logins++ })
+	st.CountUsage(func(d *UsageDay) { d.Logins++ })
+	if n := logins(); n != 2 {
+		t.Errorf("after StartUsage: %d logins, want 2", n)
+	}
+}
+
+// Add sums every count of a day into another, each field its own.
+func TestUsageDayAddSumsEveryCount(t *testing.T) {
+	t.Parallel()
+	d := UsageDay{Logins: 1, Users: 2, PageViews: 3, Searches: 4, PageEdits: 5, TaskEdits: 6, AssistantEdits: 7, MCPCalls: 8}
+	d.Add(&UsageDay{Logins: 10, Users: 20, PageViews: 30, Searches: 40, PageEdits: 50, TaskEdits: 60, AssistantEdits: 70, MCPCalls: 80})
+	want := UsageDay{Logins: 11, Users: 22, PageViews: 33, Searches: 44, PageEdits: 55, TaskEdits: 66, AssistantEdits: 77, MCPCalls: 88}
+	if d != want {
+		t.Errorf("%+v, want %+v", d, want)
+	}
+	d.Add(&UsageDay{})
+	if d != want {
+		t.Errorf("adding nothing: %+v", d)
+	}
+}
