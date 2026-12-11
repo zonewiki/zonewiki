@@ -3,7 +3,7 @@
 // once, by their own routes, not with the modal's Save.
 import { markdownEditor } from './mdedit.js';
 import { renderFigures } from './figures.js';
-import { commentStamp, esc, noticeFromResponse, people, shortDate, showNotice } from './taskutil.js';
+import { commentStamp, esc, noticeFromResponse, people, shortDate, showNotice, signedOut } from './taskutil.js';
 import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
 
 export function initTaskComments(app) {
@@ -162,12 +162,7 @@ async function commentWrite(url, method, body) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (_) { showNotice(`${failed}: no answer from Zonewiki`); return null; }
-  // The session gone, the write is sent on to the sign-in page (an OK page,
-  // not the task): not saved either, and said so.
-  if (new URL(res.url, location.href).pathname === '/login') {
-    showNotice('You are signed out. Sign in in another tab, then try again here.');
-    return null;
-  }
+  if (signedOut(res)) return null;
   if (!res.ok) { await noticeFromResponse(res, failed); return null; }
   const updated = await res.json();
   await renderTexts(textsOf([updated]));

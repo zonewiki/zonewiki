@@ -7,7 +7,7 @@
 
 import TasksCore from '../tasks-core.js';
 import { pageScopes, refreshDueBadge } from './chrome.js';
-import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, startsAfterDeadline } from './taskutil.js';
+import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
@@ -348,14 +348,6 @@ const NO_ANSWER = 'Not saved: no answer from Zonewiki';
 const unanswered = new Set();
 const madeMeanwhile = id => fetch('/api/tasks').then(r => r.ok ? r.json() : [])
   .then(ts => ts.find(t => t.id === id) || null).catch(() => null);
-// The session ended: the server sends a write to the sign-in page, which
-// the browser follows (a page, not the task): no save either.
-function signedOut(res) {
-  if (!res?.redirected) return false;
-  res.text().catch(() => {});   // read to its end, so the request ends too
-  showNotice('You are signed out. Sign in in another tab, then try again here.');
-  return true;
-}
 /** @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
 async function createTask(data) {
   let res;

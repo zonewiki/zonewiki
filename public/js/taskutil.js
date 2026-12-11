@@ -72,6 +72,16 @@ export async function askedWrite(send, ask) {
   return res;
 }
 
+// The session ended: the server sends a write on to the sign-in page, which
+// the browser follows (an OK page, not the answer asked for): no save. Said
+// so, and true; the page is read to its end, so the request ends too.
+export function signedOut(res) {
+  if (new URL(res.url, location.href).pathname !== '/login') return false;
+  res.text().catch(() => {});
+  showNotice('You are signed out. Sign in in another tab, then try again here.');
+  return true;
+}
+
 export async function noticeFromResponse(res, fallback) {
   try {
     const body = await res.json();
