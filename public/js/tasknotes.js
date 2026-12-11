@@ -93,7 +93,7 @@ if (app.descTextarea) {
   // page: what the link completion offers (a private task: private pages too).
   const privateDir = app.appEl?.dataset.privateFolder;
   notesEditor = markdownEditor(app.descTextarea, { bar: notesBar, attachInput: document.getElementById('task-edit-attach' + app.sfx),
-                                 tabIndents: false, page: () => app.editPrivate() ? privateDir + '/task' : '', task: uploadTask });
+                                 tabIndents: false, page: () => app.editPrivate() ? privateDir + '/task' : '', task: uploadTask, opening: () => app.opening() });
 }
 
 const toggleNotesPreview = () => setNotesPreview(!previewing());

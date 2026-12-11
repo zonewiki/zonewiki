@@ -17,11 +17,14 @@ import { showNotice } from './taskutil.js';
 // Make task), tabIndents (Tab inserts two spaces after a failed snippet; the
 // tasks' modal leaves Tab to move between its fields), page (the slug of
 // the page being edited, or a function giving it: an upload for a private
-// page is private too).
+// page is private too), task (a function: the id of the task the field is
+// of, which an upload is for), opening (a function: the dialog's opening
+// the field is in, null once closed; an upload's link goes only into the
+// opening it began in).
 
 export function markdownEditor(textarea, { bar = null, attachInput = null, onChange = () => {},
                                           onEnter = null, formats = {}, tabIndents = true,
-                                          page = '', task = null } = {}) {
+                                          page = '', task = null, opening = null } = {}) {
   // Page and task completion; its keys (↑/↓, Enter, Tab) come first.
   const linkAc = linkAutocomplete(textarea, { tasks: true, page });
 
@@ -105,13 +108,15 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   // Files go up one after the other, each for the task the field is of as the
   // first one starts (forTask, its id; none on a page). Once the field shows
   // another task (a dialog opened on one meanwhile), nothing more is put in
-  // it or uploaded for it: a notice says so.
+  // it or uploaded for it: a notice says so. The same once the dialog the
+  // upload began in was closed, or opened again (on the same task: a new
+  // opening, mine): the file is on the server, linked nowhere.
   // The uploads under way, so a Save can wait for their links (uploadsDone).
   const running = new Set();
   async function uploadFiles(files, unique) {
-    const forTask = task?.();
+    const forTask = task?.(), mine = opening?.();
     const run = (async () => {
-      for (const file of files) await uploadFileAtCursor(file, forTask, null, false, unique);
+      for (const file of files) await uploadFileAtCursor(file, forTask, mine, null, false, unique);
     })();
     running.add(run);
     try { await run; } finally { running.delete(run); }
@@ -123,11 +128,13 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     while (running.size) await Promise.allSettled([...running]);
   }
 
-  async function uploadFileAtCursor(file, forTask, filenameOverride, overwrite, unique) {
+  async function uploadFileAtCursor(file, forTask, mine, filenameOverride, overwrite, unique) {
     const movedOn = () => {
-      if (task?.() === forTask) return false;
-      showNotice(`“${file.name || 'The file'}” wasn’t attached: the dialog shows another task now.`);
-      return true;
+      const now = opening?.();
+      const why = task?.() !== forTask ? 'the dialog shows another task now'
+        : !opening || now === mine ? '' : now ? 'the dialog was opened again' : 'its dialog was closed';
+      if (why) showNotice(`“${file.name || 'The file'}” wasn’t attached: ${why}.`);
+      return !!why;
     };
     if (movedOn()) return;
     const start = textarea.selectionStart, end = textarea.selectionEnd;
@@ -164,7 +171,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
         replacePlaceholder('');
         onChange();
         const choice = await askConflict(filename);
-        if (choice) await uploadFileAtCursor(file, forTask, choice.name, choice.overwrite);
+        if (choice) await uploadFileAtCursor(file, forTask, mine, choice.name, choice.overwrite);
         return;
       }
       // Too large (413) or the wiki full (507): the server says why.

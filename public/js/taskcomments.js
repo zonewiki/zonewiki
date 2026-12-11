@@ -207,7 +207,7 @@ async function saveComment() {
 }
 // The page editor's markdown helpers: lists go on, [[ completes pages, a
 // pasted URL asks for its name, a pasted or dropped file is uploaded.
-const commentEditor = markdownEditor(commentInput, { tabIndents: false, page: () => app.editPrivate() ? app.appEl?.dataset.privateFolder + '/task' : '', task: app.uploadTask });
+const commentEditor = markdownEditor(commentInput, { tabIndents: false, page: () => app.editPrivate() ? app.appEl?.dataset.privateFolder + '/task' : '', task: app.uploadTask, opening: () => app.opening() });
 commentInput.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.isComposing) return;   // the completion's key
   // Esc puts the field away, not the modal.

@@ -667,6 +667,7 @@ file paste/drop/attach,
 URL paste,
 and ticking a preview's checkbox (`toggleCheckboxInTextarea`).
 It answers, among its helpers, `uploadsDone()`: a promise that settles once no file uploads into the field (the task dialog's Save waits for it).
+Its `opening` option (the task dialog's) names the dialog's opening: an upload's link goes only into the opening it began in; the page editor gives none.
 `js/editor.js` adds what only a page has: auto-save, the preview pane, Enter following a wikilink, Make task.
 
 ### Section saves

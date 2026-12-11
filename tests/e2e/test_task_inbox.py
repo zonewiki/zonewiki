@@ -603,6 +603,33 @@ def test_save_while_a_file_uploads_waits_for_its_link(alice, field):
     assert "[one.txt]()" not in saved
 
 
+@pytest.mark.parametrize("then", ["closed", "reopened"])
+@pytest.mark.parametrize("field", ["description", "comment"])
+def test_an_upload_still_running_when_its_dialog_closes_is_linked_nowhere(alice, field, then):
+    """A file still uploading when its dialog is cancelled, and the dialog
+    perhaps opened again on the same task: its link goes into no field (not
+    the closed one, not the reopened one); a notice says it wasn't
+    attached, and why."""
+    new(alice, "First", description="As it was")
+    alice.goto("/tasks?view=open&group=none")
+    modal = open_edit(alice, "First")
+    held = start_upload(alice, modal, field)
+    modal.locator(".task-edit-actions").get_by_role("button", name="Cancel").click()
+    expect(modal).to_be_hidden()
+    if then == "reopened":
+        open_edit(alice, "First")
+    held[0].continue_()
+    why = "its dialog was closed" if then == "closed" else "the dialog was opened again"
+    expect(alice.get_by_text(f"“one.txt” wasn’t attached: {why}.")).to_be_visible()
+    if then == "closed":
+        open_edit(alice, "First")
+    expect(modal.locator("#task-edit-desc")).to_have_value("As it was")
+    modal.locator("#task-edit-title").press("Alt+c")
+    expect(modal.locator("#task-edit-comment")).to_have_value("")
+    assert task(alice, "First")["description"] == "As it was"
+    assert not task(alice, "First").get("comments")
+
+
 @pytest.mark.parametrize("refused", [False, True])
 @pytest.mark.parametrize("then", ["Second", "First"])
 @pytest.mark.parametrize("by", ["Save", "Add"])
