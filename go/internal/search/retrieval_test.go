@@ -1749,3 +1749,39 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 		}
 	}
 }
+
+// Sharing mode leaves a page out as soon as new settings make its tag one
+// not for sharing: what content keeps of the old settings' noshare tags is
+// forgotten when the new ones are taken (testSearch's settings hook, as the
+// wiki's), though the page's file didn't change.
+func TestSharingModeTakesUpANewNoshareTag(t *testing.T) {
+	wk := testSearch(t, map[string]string{"garden": "---\ntags: [draft]\n---\n# Garden\n\nquillfeather beds\n"})
+	rq := &content.Req{Sharing: true}
+	finds := func() bool {
+		for _, d := range wk.Retrieve(rq, "quillfeather", 8, "", false) {
+			if d.Slug == "garden" {
+				return true
+			}
+		}
+		return false
+	}
+	if !finds() {
+		t.Fatal("sharing mode left out a page whose tag the settings don't name")
+	}
+	path := filepath.Join(t.TempDir(), "settings")
+	if err := os.WriteFile(path, []byte("noshare = #noshare, #draft, secret/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := people.ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wk.BetweenRequests(after.WithSpaceBook(people.LoadSpaceBook(wk.StatePath(people.SpaceFilesDir), wk.Settings().Spaces())))
+	if finds() {
+		t.Error("sharing mode still finds a page whose tag the new settings keep from sharing")
+	}
+}

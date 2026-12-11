@@ -46,20 +46,17 @@ type searchWiki struct {
 // content's testContent makes one: a store of a fresh folder with these
 // pages (slug → text; pages under secret/ are not for sharing) and the
 // settings wikitest.New writes, and the main space's first list written.
-// Of the store's hooks, a commit marks the task files as the wiki's does
-// (NoteTaskCommit), and a change of the settings does access's and
-// content's parts of the wiki's settingsTaken; a task written tells no
-// one. When the test ends, what it still had running has ended, as
+// Of the store's hooks, a commit does nothing (no git), and a change of
+// the settings does access's and content's parts of the wiki's
+// settingsTaken; a task written tells no one. When the test ends, what it still had running has ended, as
 // Wiki.Settle waits for it.
 func testSearch(t testing.TB, pages map[string]string) *searchWiki {
 	t.Helper()
 	var cn *content.Content
 	cn, err := content.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
-		func(c store.Commit) {
-			if c.Sha != "" {
-				cn.NoteTaskCommit(c.Changed, c.Sha)
-			}
-		},
+		// Nothing to note: NewIn keeps no git, so no commit has the sha
+		// the wiki's hook (NoteTaskCommit) needs.
+		func(store.Commit) {},
 		func(old, s *people.Settings) {
 			_ = cn.EndGoneUsersGrants(old, s)
 			cn.ForgetSettingsCaches()
