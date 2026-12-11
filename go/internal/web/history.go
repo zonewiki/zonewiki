@@ -386,7 +386,7 @@ func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 	files := sv.visibleUncommitted(rq, entries)
 	commitAll := slices.ContainsFunc(files, func(f wiki.UncommittedFile) bool { return sv.mayCommit(rq.User, f) })
 	sv.page(w, rq, http.StatusOK, "history/uncommitted.html", "Uncommitted Changes", shell{}, &uncommittedListView{Files: files, CommitAll: commitAll,
-		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "uncommitted", "Uncommitted Changes", "/uncommitted", "")})
+		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", "")})
 }
 
 func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
@@ -416,7 +416,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	title := mdtext.PageTitle(content, slug)
 	sv.page(w, rq, http.StatusOK, "history/diff_uncommitted.html", "Diff — "+title, shell{}, &uncommittedDiffView{PageTitle: title,
 		Filepath: rel, Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: rel}), DiffLines: diffLines(text),
-		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "uncommitted", "Uncommitted Changes", "/uncommitted", "",
+		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", "",
 			wiki.Crumb{Label: title, Href: "/uncommitted"}, wiki.Crumb{Label: "Diff", Href: ""})})
 }
 

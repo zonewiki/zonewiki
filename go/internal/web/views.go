@@ -562,6 +562,7 @@ func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right templa
 
 // builtInBreadcrumb: the breadcrumb of a view in no space (Deleted Pages,
 // Uncommitted Changes): its name first, a link to href when more follows.
+// key: the view's in the navigation trail, which no page's slug can be.
 func (sv *Server) builtInBreadcrumb(rq *wiki.Req, key, title, href string, right template.HTML, extra ...wiki.Crumb) template.HTML {
 	if len(extra) == 0 {
 		href = ""

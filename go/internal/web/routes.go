@@ -252,7 +252,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 	var toc []render.TOCEntry
 	var links []string
 	if fromUncommitted {
-		bc = sv.builtInBreadcrumb(rq, "uncommitted", "Uncommitted Changes", "/uncommitted", chip, wiki.Crumb{Label: title, Href: ""})
+		bc = sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", chip, wiki.Crumb{Label: title, Href: ""})
 		article = htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Page: slug, TOC: &toc, Links: &links}))
 	} else {
 		qs := ""

@@ -307,6 +307,7 @@ Deleted Pages and Uncommitted Changes are in no space: their breadcrumb starts w
 The main space's crumb is a link wherever its view would list something for the asker, also on a page not made yet (`buildBreadcrumb` asks `FoundFolder` for the top, a walk of the main space's pages, never into `spaces/`, up to the first one found), and a plain word where that view would answer 404.
 
 The navigation trail, the last six views visited in the tab (each view with a `data-slug` on its breadcrumb), is recorded by `js/chrome.js` and shown in the search modal, not in the breadcrumb (Recently visited, above); Delete goes back to the page before it.
+A page's key there is its slug, a view's one that is no page's (`/uncommitted`, also that of a page opened from Uncommitted Changes; `_deleted`, `folder:recipes`), so a page and a view never take each other's place.
 The trail is its user's: it is kept in `sessionStorage` with who visited (the body's `data-user`), and who signs in next in the same tab starts a trail of their own, never seeing the pages (nor their titles) of the one before, which may be in a space they aren't in.
 
 ### Top actions

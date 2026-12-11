@@ -236,6 +236,26 @@ def test_empty_query_lists_the_visited_pages_first(new_page, wiki):
     expect(page.locator("#modal-page-list .page-list-visited")).to_have_count(0)
 
 
+def test_a_page_named_uncommitted_is_visited_beside_the_view(page, wiki):
+    # Regression: the Uncommitted Changes view, and a page opened from it,
+    # had the trail's key "uncommitted", a page's name: visiting one dropped
+    # the other, and the dialog left that page out while the view was open.
+    seed(wiki)
+    wiki.write("uncommitted", "# Not in git\n")
+    visited = page.locator("#modal-page-list .page-list-visited a")
+    for url in ("/page/uncommitted", "/page/gardening", "/uncommitted"):
+        page.goto(url)
+    page.keyboard.press("Control+p")
+    expect(visited).to_have_text(["Gardening", "Not in git"])
+    page.goto("/page/garage?from=uncommitted")
+    page.keyboard.press("Control+p")
+    expect(visited).to_have_text(["Gardening", "Not in git"])
+    page.goto("/page/uncommitted")
+    page.keyboard.press("Control+p")
+    expect(visited).to_have_text(["Uncommitted Changes", "Gardening"])
+    expect(visited.first).to_have_attribute("href", "/page/garage?from=uncommitted")
+
+
 def test_phone_reaches_quicknote_list_in_one_tap(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
     phone.goto("/page/index")
