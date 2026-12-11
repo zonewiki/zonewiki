@@ -1,0 +1,126 @@
+package content
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/tasklogic"
+)
+
+// A checkbox of a task's notes is ticked and unticked by its place among
+// them, the rest of the notes as they were; one that isn't there changes
+// nothing, and bob can't tick one of alice's private task.
+func TestToggleNoteCheckTicksTheNthBoxAlone(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	alice := access.AsUser("alice")
+	made := newTestTask(t, cn, "alice", "Errand", true, "description", "Before the boxes.\n- [ ] one\n- [ ] two\nAfter them.\n")
+	id, notes := made.ID, made.Description
+	task, err := cn.ToggleNoteCheck(alice, id, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := task.Description
+	if !strings.Contains(d, "- [ ] one\n") || !strings.Contains(d, "[x] two") || !strings.HasPrefix(d, "Before the boxes.\n") || !strings.Contains(d, "After them.") {
+		t.Errorf("ticked:\n%s", d)
+	}
+	if got := openByID(cn, "alice")[id].Description; got != d {
+		t.Errorf("as written:\n%s", got)
+	}
+	head := headSHA(t, cn)
+	if task, err := cn.ToggleNoteCheck(alice, id, 7); err != nil || task.Description != d || headSHA(t, cn) != head {
+		t.Errorf("a box that isn't there: %v, wrote %v", err, headSHA(t, cn) != head)
+	}
+	if _, err := cn.ToggleNoteCheck(access.AsUser("bob"), id, 0); err == nil {
+		t.Error("bob ticks a box of alice's private task")
+	}
+	if got := openByID(cn, "alice")[id].Description; got != d || headSHA(t, cn) != head {
+		t.Errorf("after bob:\n%s", got)
+	}
+	task, err = cn.ToggleNoteCheck(alice, id, 1)
+	if err != nil || task.Description != notes {
+		t.Errorf("unticked: %v\n%s", err, task.Description)
+	}
+}
+
+// Tags are added and taken off several tasks in one commit, case
+// ignored: a tag a task has keeps its spelling, a new one is as given. Without ids or tags it is
+// refused; a task bob can't write is never changed by his batch.
+func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	alice := access.AsUser("alice")
+	a := newTestTask(t, cn, "alice", "A", true).ID
+	b := newTestTask(t, cn, "alice", "B", false).ID
+	if _, err := cn.TagTasks(alice, []string{a}, []string{"Home"}, nil, "Tag tasks"); err != nil {
+		t.Fatal(err)
+	}
+	head := headSHA(t, cn)
+	updated, err := cn.TagTasks(alice, []string{a, b}, []string{"home", "Work"}, nil, "Tag tasks")
+	if err != nil || len(updated) != 2 {
+		t.Fatalf("tagged: %v, %d", err, len(updated))
+	}
+	tags := func(id string) []string { return openByID(cn, "alice")[id].Tags }
+	if !slices.Equal(tags(a), []string{"Home", "Work"}) || !slices.Equal(tags(b), []string{"home", "Work"}) {
+		t.Errorf("added: %q %q", tags(a), tags(b))
+	}
+	if n := pastContentGitOut(cn, "rev-list", "--count", head+"..HEAD"); n != "1" {
+		t.Errorf("%s commits", n)
+	}
+	if _, err := cn.TagTasks(alice, []string{a}, nil, []string{"HOME"}, "Tag tasks"); err != nil || !slices.Equal(tags(a), []string{"Work"}) {
+		t.Errorf("taken off: %v %q", err, tags(a))
+	}
+	head = headSHA(t, cn)
+	for what, c := range map[string]struct{ ids, add, remove []string }{
+		"no ids":  {nil, []string{"x"}, nil},
+		"no tags": {[]string{a}, nil, nil},
+		"a blank": {[]string{a}, []string{" "}, nil},
+	} {
+		if _, err := cn.TagTasks(alice, c.ids, c.add, c.remove, "Tag tasks"); err == nil || !strings.Contains(err.Error(), string(msgTaskTagsMissing)) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if headSHA(t, cn) != head {
+		t.Error("a refused batch was committed")
+	}
+	if updated, err := cn.TagTasks(access.AsUser("bob"), []string{a}, []string{"bobs"}, nil, "Tag tasks"); err == nil && len(updated) != 0 {
+		t.Errorf("bob tagged alice's private task: %+v", updated[0])
+	}
+	if !slices.Equal(tags(a), []string{"Work"}) {
+		t.Errorf("alice's task after bob's batch: %q", tags(a))
+	}
+}
+
+// What alice brought in with an import she may delete for good though
+// others made it, while Zonewiki runs: before she brought it she may not,
+// nor may she what bob brought; past tasklogic.BroughtMax the oldest is
+// forgotten, and with it her leave.
+func TestNoteBroughtLetsItsImporterDeleteAlone(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	alice := access.AsUser("alice")
+	task := newTestTask(t, cn, "bob", "Bob's shared", false)
+	other := newTestTask(t, cn, "bob", "Another", false)
+	if cn.MayDeleteTask(alice, task) {
+		t.Fatal("alice may delete bob's shared task before any import")
+	}
+	cn.NoteBrought("alice", []string{task.ID})
+	cn.NoteBrought("bob", []string{other.ID})
+	if !cn.MayDeleteTask(alice, task) {
+		t.Error("alice may not delete the task she brought")
+	}
+	if cn.MayDeleteTask(alice, other) {
+		t.Error("alice may delete the task bob brought")
+	}
+	cn.NoteBrought("alice", []string{task.ID}) // again: still the oldest
+	more := make([]string, tasklogic.BroughtMax-1)
+	for i := range more {
+		more[i] = fmt.Sprintf("t%05d", i)
+	}
+	cn.NoteBrought("alice", more)
+	if cn.MayDeleteTask(alice, task) || len(cn.Brought.By) != tasklogic.BroughtMax {
+		t.Errorf("past the most kept: %v, %d kept", cn.MayDeleteTask(alice, task), len(cn.Brought.By))
+	}
+}
