@@ -40,7 +40,7 @@ func sharingChanges(cn *Content) string {
 // private/ hides it.
 func TestSharingModeJudgesThePastByItsOwnPath(t *testing.T) {
 	t.Parallel()
-	cn := spacesPastOldLayout(t)
+	cn := oldLayout(t)
 	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
 	p := spacesPastWrite(t, cn, "spaces/~/alice/diary.md", "---\ntags: [noshare]\n---\n# Diary\n\nfirst\nsecond\n")
 	if err := cn.GitCommit("alice", "Tag spaces/~/alice/diary", p); err != nil {
@@ -53,7 +53,7 @@ func TestSharingModeJudgesThePastByItsOwnPath(t *testing.T) {
 		t.Error("the #noshare tag of what private/alice/diary became judges its past in sharing mode")
 	}
 
-	cn = spacesPastOldLayout(t)
+	cn = oldLayout(t)
 	alice := access.AsUser("alice")
 	cn.Settings().NoshareFolder = []string{"spaces/"}
 	shownOut := cn.SeesPast(&Req{User: alice}, "private/alice/old")
