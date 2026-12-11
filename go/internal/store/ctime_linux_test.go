@@ -13,8 +13,9 @@ type ctimeInfo struct{ os.FileInfo }
 func (ctimeInfo) Sys() any           { return nil }
 func (ctimeInfo) ModTime() time.Time { return time.Unix(1_000_000, 0) }
 
-// ChangeTime is the file's ctime, which a change of its mode moves and its
-// mtime set back doesn't; facts without a stat_t give the mtime.
+// ChangeTime is the file's ctime, not its mtime: an mtime set back leaves
+// the ctime at the time of the change; facts without a stat_t give the
+// mtime.
 func TestChangeTimeIsTheFilesCtime(t *testing.T) {
 	t.Parallel()
 	p := filepath.Join(t.TempDir(), "a.md")
