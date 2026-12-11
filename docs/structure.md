@@ -71,7 +71,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   tool (mcpwrite.go, mcpreplace.go, mcptasks.go, mcpguides.go, mcpfiles.go
   …, mcpargs.go what they share). Nothing of net/http.
 - **internal/wiki**: the operations over content: access, refusals,
-  settings, users, mail, search, its start (startup.go, imports.go). Wiki
+  settings, users, mail, its start (startup.go, imports.go). Wiki
   (wiki.go) holds a wiki's state, by methods of *Wiki (wk);
   contentnames.go forwards content's names. Where to look:
   - spaces and groups: spaceops.go, spaceview.go, spaceentries.go,
@@ -83,9 +83,6 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     users are internal/people), links.go, signup.go, forgot.go (reset
     mail);
   - news and mail: watch.go, mentions.go, tell.go, notify.go, digest.go;
-  - search: searchstruct.go (Search, sr), retrieval.go (what a search
-    calls), searchdocs.go, searchindex.go, searchrank.go, semantic.go
-    (for internal/semantic);
   - examples/tour/: the pages Add example pages writes (embedded).
 - **internal/content**: pages, tasks, notes, history, undo: Content
   (contentstruct.go, New), in Wiki; *Content (cn); texts:
@@ -100,6 +97,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     internal/tasksyntax, internal/tasklogic);
   - history: changes.go, lastchange.go, deletedpages.go (commit
     subjects' words: internal/commitwords);
+- **internal/search**: Search (searchstruct.go, sr), in Wiki:
+  retrieval.go (what a search calls), searchdocs.go, searchindex.go,
+  searchrank.go, semantic.go.
 - **internal/store**: land.go, gitstore.go, versions.go, pagehistory.go,
   deletedhistory.go, commits.go, textgit.go, historyreader.go,
   configfile.go, config.go, mail.go, spool.go,

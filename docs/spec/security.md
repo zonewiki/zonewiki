@@ -501,7 +501,7 @@ the admin and account pages,
 and `/mcp`, which wants a token as ever.
 Renaming, deleting and uploading stay out of `edit` on purpose: an anonymous edit is undone from the page's history, a deleted page or a wiki filled with files less easily.
 
-**Search** leaves out, for a visitor, a page that refers to tasks (`[[task:…]]`; `VisitorSkips` in `go/internal/wiki/retrieval.go`).
+**Search** leaves out, for a visitor, a page that refers to tasks (`[[task:…]]`; `VisitorSkips` in `go/internal/search/retrieval.go`).
 Search reads such a page with the tasks' titles in place of the references, so a match or an excerpt would give a title away.
 The page itself they open and read.
 Nor do the tasks and those pages take part in what a visitor does find:

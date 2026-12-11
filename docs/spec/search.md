@@ -45,7 +45,7 @@ Each such word is compared with every word of the index, so before these limits 
 
 ### Kinds and places
 
-`is:` and `in:` say which docs a search wants, by what they are, where they are kept and, for a task, how far it is (`Query.Kinds`, `Places`, `Statuses` and their exclusions, parsed by `ParseQuery`; `AcceptsWhere` in `go/internal/wiki/retrieval.go` asks them of a doc):
+`is:` and `in:` say which docs a search wants, by what they are, where they are kept and, for a task, how far it is (`Query.Kinds`, `Places`, `Statuses` and their exclusions, parsed by `ParseQuery`; `AcceptsWhere` in `go/internal/search/retrieval.go` asks them of a doc):
 
 - **The kind** is a task's for a task, a note's for a page whose slug is a note's (`IsQuicknote`: at the top of a user's private folder, as the Notes page lists them), a page's for any other page or section.
 - **The status** is a task's alone: `open` while it isn't done (`Task.IsOpen`), `done` once it is done or closed as won't do, as the search's results say it (`TaskStatus`).
@@ -398,7 +398,7 @@ In `go/internal/textsearch/search.go` unless said otherwise:
   and, only when it has neither, 0.5 for each of up to 3 close typos (`fuzzyWeight`; words of 4 characters or more, difflib's ratio at least 0.8, `closeMatchesIn`).
 - A title's words count 3 more times (`TitleWeight`), a slug's words once.
 - With semantic search:
-  each ranking goes 30 deep into the fusion, or as deep as the list asked for (`fuseDepth` in `go/internal/wiki/searchrank.go`), fused with `rrfK = 60`;
+  each ranking goes 30 deep into the fusion, or as deep as the list asked for (`fuseDepth` in `go/internal/search/searchrank.go`), fused with `rrfK = 60`;
   sections longer than 800 characters are split at paragraphs (`semantic.MaxChunkChars` in `go/internal/semantic/embed.go`);
   the model reads at most 512 tokens and gives vectors of 768 dimensions (`maxTokens`, `embedDim` in `go/internal/semantic/embed_model.go`);
   its floors are 0.25 for search and Related pages and 0.3 for tasks (`thresholds` in `go/internal/semantic/embed.go`; 0.4 each for a model without its own).
