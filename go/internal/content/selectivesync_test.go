@@ -260,3 +260,27 @@ func pastContentVaultPlan(folder string) *mdimport.Plan {
 		Files: []mdimport.File{{Src: "My Vault/attachments/pic.png", Name: "pic.png"}, {Src: "My Vault/deck.pdf", Name: "deck.pdf"}},
 	}
 }
+
+// With ZONE_SYNC on, a task that makes its file new (a private one, the
+// first in alice's own list, made before) syncs each folder once: the write's Land
+// syncs the file's folder, the write itself doesn't as well.
+func TestATaskFolderIsSyncedOnceWithZoneSync(t *testing.T) {
+	cn, synced := pastContentSyncWiki(t, true)
+	ownList(t, cn, "alice") // its registry is written durably, on its own
+	before := len(synced())
+	newTestTask(t, cn, "alice", "Mine", true)
+	seen := map[string]int{}
+	for _, s := range synced()[before:] {
+		if !strings.Contains(filepath.Base(s), ".tmp-") {
+			seen[s]++
+		}
+	}
+	for dir, n := range seen {
+		if n != 1 {
+			t.Errorf("%s synced %d times, want once: %q", dir, n, synced())
+		}
+	}
+	if len(seen) == 0 {
+		t.Errorf("no folder synced: %q", synced())
+	}
+}

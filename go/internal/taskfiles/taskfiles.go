@@ -853,10 +853,13 @@ func Write(path string, tasks []*Task, synced bool) error {
 // and the file is known as parsed from then on (copies of tasks), so the
 // next read doesn't parse what was just written. It is written durably
 // (atomicfile.WriteDurable) where durable (a write between owners:
-// writePlanned) or where it is new: a new file that a crash of the host
+// writePlanned, whose files are on disk in the order it writes them) or,
+// where not synced, where it is new: a new file that a crash of the host
 // left empty is refused by every write after (peekFile), a rewrite left
-// so is on most disks flushed with its rename, and is cheap to lose; where
-// synced (ZONE_SYNC) its bytes are synced all the same (WriteSynced).
+// so is on most disks flushed with its rename, and is cheap to lose. Where
+// synced (ZONE_SYNC) its bytes are synced before the rename
+// (WriteSynced), a new one's too, so it is never left empty; its folder
+// is then synced by the write's Land (atomicfile.SyncDirs), not twice.
 func writeTasks(path string, tasks []*Task, text string, durable, synced bool) error {
 	parsed.Lock()
 	defer parsed.Unlock()
@@ -866,7 +869,7 @@ func writeTasks(path string, tasks []*Task, text string, durable, synced bool) e
 	if synced {
 		write = atomicfile.WriteSynced
 	}
-	if _, err := os.Stat(path); durable || errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(path); durable || !synced && errors.Is(err, os.ErrNotExist) {
 		write = func(path, text string) error { return atomicfile.WriteDurable(path, text, 0) }
 	}
 	if err := write(path, text); err != nil {
