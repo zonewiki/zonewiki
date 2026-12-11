@@ -49,7 +49,7 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 	docs := wk.PageSearchDocs(nil)
 	var c IndexCache
 	placeOf := func() Place {
-		c.View(wk, docs, func(DocPlace) bool { return true })
+		c.View(wk.Search, docs, func(DocPlace) bool { return true })
 		for p, l := range c.Places {
 			for _, d := range l.docs {
 				if d.Slug == "notes/x" {
@@ -73,7 +73,7 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 	// by the searches of who is in the main space alone.
 	for _, tasks := range []bool{false, true} {
 		at := DocPlace{Place: Place{Kind: place.OfGuide}, Tasks: tasks}
-		if at.SeenBy(wk, access.AsUser("bob")) || !at.SeenBy(wk, access.AsUser("alice")) {
+		if at.SeenBy(wk.Search, access.AsUser("bob")) || !at.SeenBy(wk.Search, access.AsUser("alice")) {
 			t.Errorf("the guide's docs (tasks: %v) are searched by bob, outside the main space, or not by alice", tasks)
 		}
 	}

@@ -10,7 +10,8 @@
 // named for the layer: of the store's *Store (package store) as st, which
 // the store's files keep to (they name no Wiki), of *Content as cn in
 // content's files (the layers tasks and pages), which name no Wiki either,
-// of *Wiki as wk above them, or of the web's *Server (server.go, as sv.wk)
+// of *Search as sr in search's files, which don't either, of *Wiki as wk
+// above them, or of the web's *Server (server.go, as sv.wk)
 // or the tools' *Tools (mcp.go, as tl.wk), or in package main a function
 // that takes wk first; main makes the wiki the process serves, a test makes
 // its own, and no variable holds one.
@@ -45,12 +46,15 @@ import (
 //     in the access layer's files (ac.TaskFiles, ac.Sees(…), and the
 //     store's as ac.Cfg.Data), which reach nothing of Wiki either; of
 //     *Content, called cn, in content's files (cn.PagesMu, cn.CanSee(…)),
+//     which reach nothing of Wiki either; of *Search, called sr, in
+//     search's files (searchstruct.go: sr.SearchIndexCache, sr.CanSee(…)),
 //     which reach nothing of Wiki either; of *Wiki, called wk, above them
 //     (wk.CanSee(…), and the store's as wk.Cfg.Data). It lives in the file
 //     of its area, not here.
 //   - A method of another type that reaches it takes wk *Wiki as its first
-//     parameter (p.SeenBy(wk, user)), or cn *Content in content's files
-//     (rq.PageFiles(cn); a caller above hands it wk.Content). Where
+//     parameter, or cn *Content in content's files (rq.PageFiles(cn); a
+//     caller above hands it wk.Content), or sr *Search in search's
+//     (p.SeenBy(sr, user); a caller above hands it wk.Search). Where
 //     something else calls the method by its name and can't hand it one (a
 //     template, the markdown library, encoding/json), the value keeps its
 //     wiki or content in a field, set where the value is made (APITask,

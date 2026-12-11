@@ -777,16 +777,16 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 			out = append(out, fmt.Sprintf("[%d] ", i+1)+tl.mcpTaskText(d.WholeTask(), base, user, lists))
 			continue
 		}
-		body, ok := d.Body(tl.wk)
+		body, ok := d.Body(tl.wk.Search)
 		if !ok {
 			continue // the page is gone
 		}
 		where := d.Title
-		if path := d.Path(tl.wk); path != "" {
+		if path := d.Path(tl.wk.Search); path != "" {
 			where += " › " + path
 		}
 		out = append(out, fmt.Sprintf("[%d] %s\nslug: %s\nedited: %s\nurl: %s%s%s\nfile: %s\n\n%s", i+1, where, d.Slug,
-			tl.wk.LastEdit(d, by), base, mdtext.PathURL("page", d.Slug), d.Anchor(tl.wk), tl.hostFile(d.Slug), body))
+			tl.wk.LastEdit(d, by), base, mdtext.PathURL("page", d.Slug), d.Anchor(tl.wk.Search), tl.hostFile(d.Slug), body))
 	}
 	return strings.Join(out, "\n\n---\n\n"), nil
 }

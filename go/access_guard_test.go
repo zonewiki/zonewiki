@@ -1660,8 +1660,8 @@ func (s *source) lookup(name string) types.Object {
 }
 
 // function: a function of the package by its name: one declared at its top,
-// a method of Access or of Wiki, which is what a function that reaches a
-// wiki's state is (wiki.go), a method of Server, which is what one of the web is
+// a method of Access, Content, Search or Wiki, which is what a function
+// that reaches a wiki's state is (wiki.go), a method of Server, which is what one of the web is
 // (server.go), or a method of Tools, which is what one of the tools is
 // (mcp.go). nil when there is none.
 func (s *source) function(name string) types.Object {
@@ -1680,7 +1680,7 @@ func (s *source) function(name string) types.Object {
 // one of the packages' types, or readSource fails: a type gone (moved,
 // renamed) would leave its methods unfound, and a guard naming one of them
 // would find nothing.
-var functionTypes = []string{"Access", "Wiki", "Content", "Server", "Tools"}
+var functionTypes = []string{"Access", "Wiki", "Search", "Content", "Server", "Tools"}
 
 // of: n is x.name, with name one of names and what it selects typ's own
 // field or method of that name. It is asked of what is selected, not of
@@ -1857,11 +1857,11 @@ func declared(d ast.Decl) []declaration {
 	switch x := d.(type) {
 	case *ast.FuncDecl:
 		name := x.Name.Name
-		// A method of Wiki, of Content, its pages and tasks
-		// (contentstruct.go), or of Access, its access layer
-		// (accessstruct.go), is a function that is handed its wiki: named as
-		// a function, so that a list's entry stays what it was when one
-		// becomes another.
+		// A method of Wiki, of Search, its search (searchstruct.go), of
+		// Content, its pages and tasks (contentstruct.go), or of Access, its
+		// access layer (accessstruct.go), is a function that is handed its
+		// wiki: named as a function, so that a list's entry stays what it
+		// was when one becomes another.
 		// A method of Server, the web's (server.go), or
 		// of Tools, the tools' (mcp.go), is named with its type as any other
 		// method: Server.page, Tools.readPage. So is a method of Store, the
@@ -1869,7 +1869,7 @@ func declared(d ast.Decl) []declaration {
 		// taskfiles.Store's methods with it, which this sees by the name of
 		// their type alone.
 		if r := ""; x.Recv != nil && len(x.Recv.List) == 1 {
-			if r = receiver(x.Recv.List[0].Type); r != "Wiki" && r != "Content" && r != "Access" {
+			if r = receiver(x.Recv.List[0].Type); r != "Wiki" && r != "Search" && r != "Content" && r != "Access" {
 				name = r + "." + name
 			}
 		}

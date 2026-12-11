@@ -326,7 +326,7 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker) []*wiki.SearchDo
 		for w := range s.want {
 			all = all && have[w]
 		}
-		if all && tasksyntax.InScope(d.Task, s.scope, s.lists, tl.wk.InboxOwner(user)) && tl.wk.AssigneeParamMatches(d.Task, s.assignee, user) && (!q.HasFilters() || tl.wk.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk), d.Tags, d.Date(tl.wk)) && !q.HoldsExcluded(d.IndexTokens(tl.wk))) {
+		if all && tasksyntax.InScope(d.Task, s.scope, s.lists, tl.wk.InboxOwner(user)) && tl.wk.AssigneeParamMatches(d.Task, s.assignee, user) && (!q.HasFilters() || tl.wk.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk.Search), d.Tags, d.Date(tl.wk.Search)) && !q.HoldsExcluded(d.IndexTokens(tl.wk.Search))) {
 			docs = append(docs, d)
 		}
 	}

@@ -297,7 +297,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 				if d.Section {
 					d.TaskRefs = false
 				}
-				return textsearch.IndexDoc{Tokens: docs[i].IndexTokens(wk), Key: d.Key, Text: textsearch.Squash(docs[i].Text(wk)), Meta: wiki.DocMeta(&d)}
+				return textsearch.IndexDoc{Tokens: docs[i].IndexTokens(wk.Search), Key: d.Key, Text: textsearch.Squash(docs[i].Text(wk.Search)), Meta: wiki.DocMeta(&d)}
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -479,8 +479,8 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 			t.Errorf("%s: a visitor's zebrinx finds %v, want z by the typo", when, got)
 		}
 		for _, d := range wikitest.DocsOf(x) {
-			if body, ok := d.Body(wk); d.Slug == "e" && (ok || body != "" || d.Heading(wk) != "" || strings.Contains(strings.Join(d.IndexTokens(wk), " "), "plan") || d.HasPhrase(wk, "plan")) {
-				t.Errorf("%s: the page's doc gives its text now: %q %q %v", when, body, d.Heading(wk), d.IndexTokens(wk))
+			if body, ok := d.Body(wk.Search); d.Slug == "e" && (ok || body != "" || d.Heading(wk.Search) != "" || strings.Contains(strings.Join(d.IndexTokens(wk.Search), " "), "plan") || d.HasPhrase(wk.Search, "plan")) {
+				t.Errorf("%s: the page's doc gives its text now: %q %q %v", when, body, d.Heading(wk.Search), d.IndexTokens(wk.Search))
 			}
 		}
 	}
@@ -508,10 +508,10 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 					}
 				}
 			}
-			nothing(when, ix.cache.Get(wk, guest(), docs)) // …and reads them for their tokens after the save
+			nothing(when, ix.cache.Get(wk.Search, guest(), docs)) // …and reads them for their tokens after the save
 			// Someone signed in doesn't find the page by its new words in
 			// that search either.
-			if got := ix.cache.Get(wk, alice(), docs).Search("plan", 10); finds(got, "e") {
+			if got := ix.cache.Get(wk.Search, alice(), docs).Search("plan", 10); finds(got, "e") {
 				t.Errorf("%s: the search that listed the page before the save finds it by the task's title", when)
 			}
 			// A third save takes the reference out again, so the page is
@@ -519,7 +519,7 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 			// nothing of the second, whose text was read for it.
 			if step == "a change to the index" {
 				wikitest.WritePageNow(t, wk, "e", plain)
-				nothing(when+", saved once more", ix.cache.Get(wk, guest(), docs))
+				nothing(when+", saved once more", ix.cache.Get(wk.Search, guest(), docs))
 				wikitest.WritePageNow(t, wk, "e", withRef)
 			}
 			// The next search has the page where it belongs, whatever the

@@ -23,11 +23,11 @@ func TestEvalRank(t *testing.T) {
 	byHeading := map[string]*wiki.SearchDoc{}
 	for _, d := range wikitest.DocsOf(wk.ChunkIndex(nil)) {
 		if d.Slug == "golf" {
-			byHeading[d.Heading(wk)] = d
+			byHeading[d.Heading(wk.Search)] = d
 		}
 	}
 	results := []*wiki.SearchDoc{byHeading["Reifen"], byHeading["Werkstatt"]}
-	if results[0] == nil || results[1] == nil || results[0].Anchor(wk) != "#reifen" {
+	if results[0] == nil || results[1] == nil || results[0].Anchor(wk.Search) != "#reifen" {
 		t.Fatalf("golf's sections: %v", byHeading)
 	}
 	for _, c := range []struct {

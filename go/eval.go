@@ -348,7 +348,7 @@ func matchesTarget(wk *wiki.Wiki, d *wiki.SearchDoc, target string) bool {
 		return d.IsTask() && d.TaskID() == id
 	}
 	slug, anchor, _ := strings.Cut(target, "#")
-	return !d.IsTask() && d.Slug == slug && (anchor == "" || d.Anchor(wk) == "#"+anchor)
+	return !d.IsTask() && d.Slug == slug && (anchor == "" || d.Anchor(wk.Search) == "#"+anchor)
 }
 
 // rankOf: the 1-based rank of the first result matching a target, 0 if none does.
@@ -371,7 +371,7 @@ func unknownTargets(wk *wiki.Wiki, questions []question) []string {
 		if d.IsTask() {
 			tasks[d.TaskID()] = true
 		} else {
-			sections[d.Slug+"#"+strings.TrimPrefix(d.Anchor(wk), "#")] = true
+			sections[d.Slug+"#"+strings.TrimPrefix(d.Anchor(wk.Search), "#")] = true
 			slugs[d.Slug] = true
 		}
 	}

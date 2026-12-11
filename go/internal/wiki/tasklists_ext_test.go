@@ -171,10 +171,10 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	if full := d.WholeTask(); full.Description == "" || len(full.Comments) != 1 || len(full.History) == 0 {
 		t.Errorf("the whole task: %+v", full)
 	}
-	if !slices.Contains(d.IndexTokens(wk), "barista") {
-		t.Errorf("its tokens: %v", d.IndexTokens(wk))
+	if !slices.Contains(d.IndexTokens(wk.Search), "barista") {
+		t.Errorf("its tokens: %v", d.IndexTokens(wk.Search))
 	}
-	if docs[hers.ID].Task.Owner != "alice" || docs[old.ID].Task.Owner != "" || docs[old.ID].TaskStatus() != "done" || docs[old.ID].TaskYear(wk) != "2001" {
+	if docs[hers.ID].Task.Owner != "alice" || docs[old.ID].Task.Owner != "" || docs[old.ID].TaskStatus() != "done" || docs[old.ID].TaskYear(wk.Search) != "2001" {
 		t.Errorf("the archives' docs: %+v %+v", docs[hers.ID].Task, docs[old.ID].Tk)
 	}
 	// A change of one task: its file's docs anew, the others the docs they were.

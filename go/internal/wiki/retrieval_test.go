@@ -85,18 +85,18 @@ func TestIndexCacheFollowsTheUsers(t *testing.T) {
 	}
 	var c wiki.IndexCache
 	alice, bob := &wiki.Req{User: access.AsUser("alice")}, &wiki.Req{User: access.AsUser("bob")}
-	if got := c.Get(wk, alice, docs); got.Count() != 1 || wikitest.DocsOf(got)[0].Slug != "plans" || got.Ix.Search("secretword", 5) != nil {
+	if got := c.Get(wk.Search, alice, docs); got.Count() != 1 || wikitest.DocsOf(got)[0].Slug != "plans" || got.Ix.Search("secretword", 5) != nil {
 		t.Fatalf("not named yet, alice's index holds %d docs: spaces/~/alice/ read as hers before she is a user", got.Count())
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	if got := c.Get(wk, bob, docs); got.Count() != 1 || wikitest.DocsOf(got)[0].Slug != "plans" || got.Ix.Search("secretword", 5) != nil {
+	if got := c.Get(wk.Search, bob, docs); got.Count() != 1 || wikitest.DocsOf(got)[0].Slug != "plans" || got.Ix.Search("secretword", 5) != nil {
 		t.Errorf("after users were added bob's index holds %d docs, and finds secretword: %v", got.Count(), got.Ix.Search("secretword", 5))
 	}
-	if got := c.Get(wk, alice, docs); got.Count() != 2 || len(got.Ix.Search("secretword", 5)) != 1 {
+	if got := c.Get(wk.Search, alice, docs); got.Count() != 2 || len(got.Ix.Search("secretword", 5)) != 1 {
 		t.Errorf("after users were added alice's index is the one cached before them: %d docs, without her diary", got.Count())
 	}
 	wk.Settings().Users = nil
-	if got := c.Get(wk, alice, docs); got.Count() != 1 || got.Ix.Search("secretword", 5) != nil {
+	if got := c.Get(wk.Search, alice, docs); got.Count() != 1 || got.Ix.Search("secretword", 5) != nil {
 		t.Errorf("after the users were removed alice's index is the one cached with them: %d docs, with her diary", got.Count())
 	}
 }
@@ -204,7 +204,7 @@ func indexCacheStaysAsIfBuiltAfresh(t *testing.T, file string) {
 			}
 		}
 		for name, rq := range viewers {
-			got := c.Get(wk, rq, docs)
+			got := c.Get(wk.Search, rq, docs)
 			var visible []*wiki.SearchDoc
 			for _, d := range docs {
 				if rq == nil || wk.DocVisible(rq.User, d) {
@@ -280,7 +280,7 @@ func indexCacheStaysAsIfBuiltAfresh(t *testing.T, file string) {
 
 // testKey: a test doc's key, from what it is and its tokens.
 func testKey(wk *wiki.Wiki, d *wiki.SearchDoc) textsearch.DocKey {
-	return wiki.DocKey("test", d.Slug, d.TaskID(), strings.Join(d.IndexTokens(wk), " "))
+	return wiki.DocKey("test", d.Slug, d.TaskID(), strings.Join(d.IndexTokens(wk.Search), " "))
 }
 
 // A start finds the base in its file and doesn't build it: no doc's tokens
@@ -299,7 +299,9 @@ func TestStartFindsTheIndexFile(t *testing.T) {
 	for i := range 100 {
 		docs = append(docs, doc(fmt.Sprintf("p%d", i), "apple", fmt.Sprintf("w%d", i%7)))
 	}
-	search := func(c *wiki.IndexCache) []*wiki.SearchDoc { return c.Get(wk, nil, docs).Search("apple w3", 1000) }
+	search := func(c *wiki.IndexCache) []*wiki.SearchDoc {
+		return c.Get(wk.Search, nil, docs).Search("apple w3", 1000)
+	}
 	want := search(&wiki.IndexCache{File: "pages.idx"})
 	if asked != len(docs) {
 		t.Fatalf("the first build asked for %d docs' tokens", asked)
@@ -364,9 +366,9 @@ func TestUsersWithNothingPrivateShareAnIndex(t *testing.T) {
 		{Slug: "spaces/~/alice/a", Tokens: fixedTokens("fig")},
 	}
 	var c wiki.IndexCache
-	c.Get(wk, &wiki.Req{User: access.AsUser("bob")}, docs)
+	c.Get(wk.Search, &wiki.Req{User: access.AsUser("bob")}, docs)
 	docs[1] = &wiki.SearchDoc{Slug: "p2", Tokens: fixedTokens("pear", "plum")} // an edit: the base now has changes
-	bob, carol, alice := c.Get(wk, &wiki.Req{User: access.AsUser("bob")}, docs), c.Get(wk, &wiki.Req{User: access.AsUser("carol")}, docs), c.Get(wk, &wiki.Req{User: access.AsUser("alice")}, docs)
+	bob, carol, alice := c.Get(wk.Search, &wiki.Req{User: access.AsUser("bob")}, docs), c.Get(wk.Search, &wiki.Req{User: access.AsUser("carol")}, docs), c.Get(wk.Search, &wiki.Req{User: access.AsUser("alice")}, docs)
 	if len(wikitest.SharedIn(&c).Dead)+len(wikitest.SharedIn(&c).Delta) == 0 {
 		t.Fatal("the base should have changes")
 	}
@@ -392,10 +394,10 @@ func TestExcludedWordsComeFromTheIndex(t *testing.T) {
 		{Slug: "c", Tokens: fixedTokens("apple", "spam")},
 	}
 	var c wiki.IndexCache
-	c.Get(wk, nil, docs)
+	c.Get(wk.Search, nil, docs)
 	docs[1] = &wiki.SearchDoc{Slug: "b", Tokens: fixedTokens("apple", "spam")} // an edit: now it holds it
 	docs[2] = &wiki.SearchDoc{Slug: "c", Tokens: fixedTokens("apple")}         // and this one doesn't
-	x := c.Get(wk, nil, docs)
+	x := c.Get(wk.Search, nil, docs)
 	var got []string
 	for _, d := range wk.Bm25(x, textsearch.ParseQuery("apple -spam"), 10, nil) {
 		got = append(got, d.Slug)
@@ -416,17 +418,17 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 		t.Fatalf("%d docs", len(docs))
 	}
 	d := docs[0]
-	body, ok := d.Body(wk)
+	body, ok := d.Body(wk.Search)
 	if !ok || body != wk.SearchText("garden", page) || strings.Contains(body, "zzqtarget") {
 		t.Errorf("the page's text: %v %q", ok, body)
 	}
-	if !slices.Contains(d.IndexTokens(wk), "zzqrose") || !d.HasPhrase(wk, "red zzqrose here") {
-		t.Errorf("tokens %v", d.IndexTokens(wk))
+	if !slices.Contains(d.IndexTokens(wk.Search), "zzqrose") || !d.HasPhrase(wk.Search, "red zzqrose here") {
+		t.Errorf("tokens %v", d.IndexTokens(wk.Search))
 	}
 	var tulips *wiki.SearchDoc
-	for _, chunks := range wiki.PerPage(wk, &wk.ChunkDocCache, (*wiki.Req)(nil).PageStats(wk.Content), wk.PageChunks, "", nil) {
+	for _, chunks := range wiki.PerPage(wk.Search, &wk.ChunkDocCache, (*wiki.Req)(nil).PageStats(wk.Content), wk.PageChunks, "", nil) {
 		for _, c := range chunks {
-			if c.Heading(wk) == "Tulips" {
+			if c.Heading(wk.Search) == "Tulips" {
 				tulips = c
 			}
 		}
@@ -434,17 +436,17 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 	if tulips == nil {
 		t.Fatal("no Tulips section")
 	}
-	if body, ok := tulips.Body(wk); !ok || body != "Yellow   Straße zzqtulip." || !strings.HasSuffix(tulips.Text(wk), "Tulips\nYellow   Straße zzqtulip.") {
-		t.Errorf("the section's text: %v %q / %q", ok, body, tulips.Text(wk))
+	if body, ok := tulips.Body(wk.Search); !ok || body != "Yellow   Straße zzqtulip." || !strings.HasSuffix(tulips.Text(wk.Search), "Tulips\nYellow   Straße zzqtulip.") {
+		t.Errorf("the section's text: %v %q / %q", ok, body, tulips.Text(wk.Search))
 	}
-	if toks := tulips.IndexTokens(wk); !slices.Contains(toks, "zzqtulip") || slices.Contains(toks, "zzqrose") {
+	if toks := tulips.IndexTokens(wk.Search); !slices.Contains(toks, "zzqtulip") || slices.Contains(toks, "zzqrose") {
 		t.Errorf("the section's tokens: %v", toks)
 	}
 	// What goes into the index file: the same tokens, the text squashed.
 	for _, doc := range []*wiki.SearchDoc{d, tulips} {
-		toks, squashed, same := doc.Indexed(wk)
-		if !slices.Equal(toks, doc.IndexTokens(wk)) || squashed != textsearch.Squash(doc.Text(wk)) || !same {
-			t.Errorf("%s %q: indexed %q (same file %v), want %q", doc.Slug, doc.Heading(wk), squashed, same, textsearch.Squash(doc.Text(wk)))
+		toks, squashed, same := doc.Indexed(wk.Search)
+		if !slices.Equal(toks, doc.IndexTokens(wk.Search)) || squashed != textsearch.Squash(doc.Text(wk.Search)) || !same {
+			t.Errorf("%s %q: indexed %q (same file %v), want %q", doc.Slug, doc.Heading(wk.Search), squashed, same, textsearch.Squash(doc.Text(wk.Search)))
 		}
 	}
 
@@ -456,8 +458,8 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, doc := range []*wiki.SearchDoc{d, tulips} {
-		if _, _, same := doc.Indexed(wk); same {
-			t.Errorf("%s %q: a changed file read as the same", doc.Slug, doc.Heading(wk))
+		if _, _, same := doc.Indexed(wk.Search); same {
+			t.Errorf("%s %q: a changed file read as the same", doc.Slug, doc.Heading(wk.Search))
 		}
 	}
 
@@ -465,10 +467,10 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 	if err := os.Remove(filepath.Join(wk.Cfg.Data, "garden.md")); err != nil {
 		t.Fatal(err)
 	}
-	if body, ok := d.Body(wk); ok || body != "" {
+	if body, ok := d.Body(wk.Search); ok || body != "" {
 		t.Errorf("a page gone: %v %q", ok, body)
 	}
-	if _, ok := tulips.Body(wk); ok {
+	if _, ok := tulips.Body(wk.Search); ok {
 		t.Error("a page gone: its section still has text")
 	}
 }
@@ -488,7 +490,7 @@ func TestPhrasesInTheFileAsInMemory(t *testing.T) {
 	same := func(label string, c *wiki.IndexCache) {
 		t.Helper()
 		docs := wk.PageSearchDocs(nil)
-		got, want := c.Get(wk, nil, docs), wk.NewDocIndex(docs)
+		got, want := c.Get(wk.Search, nil, docs), wk.NewDocIndex(docs)
 		if got.Ix.Keys() == nil {
 			t.Fatalf("%s: the index isn't from a file", label)
 		}
@@ -536,13 +538,13 @@ func TestSectionDocsReadWhatTheyShow(t *testing.T) {
 	}
 	for i, s := range want {
 		d := docs[i]
-		if d.Heading(wk) != s.Heading || d.Path(wk) != s.Path || d.Anchor(wk) != wiki.SectionAnchorOf(s.Heading, s.Level) ||
-			d.SemKey(wk) != semantic.ChunkKey(title, semantic.ChunkText(s.Path, s.Body)) {
-			t.Errorf("section %d: %q %q %q, want %+v", i, d.Heading(wk), d.Path(wk), d.Anchor(wk), s)
+		if d.Heading(wk.Search) != s.Heading || d.Path(wk.Search) != s.Path || d.Anchor(wk.Search) != wiki.SectionAnchorOf(s.Heading, s.Level) ||
+			d.SemKey(wk.Search) != semantic.ChunkKey(title, semantic.ChunkText(s.Path, s.Body)) {
+			t.Errorf("section %d: %q %q %q, want %+v", i, d.Heading(wk.Search), d.Path(wk.Search), d.Anchor(wk.Search), s)
 		}
 	}
-	if d := wk.PageSearchDocs(nil)[0]; d.Heading(wk) != "" || d.Anchor(wk) != "" || d.Path(wk) != "" {
-		t.Errorf("a page doc has a section's: %q %q %q", d.Heading(wk), d.Anchor(wk), d.Path(wk))
+	if d := wk.PageSearchDocs(nil)[0]; d.Heading(wk.Search) != "" || d.Anchor(wk.Search) != "" || d.Path(wk.Search) != "" {
+		t.Errorf("a page doc has a section's: %q %q %q", d.Heading(wk.Search), d.Anchor(wk.Search), d.Path(wk.Search))
 	}
 }
 
@@ -626,9 +628,9 @@ func TestStartReadsNoPages(t *testing.T) {
 		t.Fatalf("%d page docs, %d section docs", pagesIx.Count(), chunksIx.Count())
 	}
 	for _, d := range chunksIx.All() {
-		if d.Slug == "notes/p07" && d.Heading(wk) == "Über" {
-			if body, ok := d.Body(wk); !ok || body != "Plums." || d.Anchor(wk) != "#über" || d.Path(wk) != "Page 7 › Pears › Über" && d.Path(wk) != "Pears › Über" {
-				t.Errorf("a section from the file: %q %v %q %q", body, ok, d.Anchor(wk), d.Path(wk))
+		if d.Slug == "notes/p07" && d.Heading(wk.Search) == "Über" {
+			if body, ok := d.Body(wk.Search); !ok || body != "Plums." || d.Anchor(wk.Search) != "#über" || d.Path(wk.Search) != "Page 7 › Pears › Über" && d.Path(wk.Search) != "Pears › Über" {
+				t.Errorf("a section from the file: %q %v %q %q", body, ok, d.Anchor(wk.Search), d.Path(wk.Search))
 			}
 		}
 	}
@@ -796,13 +798,13 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 	}
 	for _, c := range []*wiki.IndexCache{&wk.SearchIndexCache, &wk.ChunkIndexCache} {
 		for _, tasks := range []bool{false, true} {
-			if path := c.PlacePath(wk, wiki.DocPlace{Place: wk.OwnerPlace(taskmodel.SpaceOwner("dev")), Tasks: tasks}); path != "" {
+			if path := c.PlacePath(wk.Search, wiki.DocPlace{Place: wk.OwnerPlace(taskmodel.SpaceOwner("dev")), Tasks: tasks}); path != "" {
 				t.Errorf("a group whose index folder is a link has its index at %q, want in memory", path)
 			}
 		}
 	}
 	// A place that was told its file before the link came opens none.
-	if (&wiki.DocSet{Path: filepath.Join(real, "pages.idx")}).Load(wk) {
+	if (&wiki.DocSet{Path: filepath.Join(real, "pages.idx")}).Load(wk.Search) {
 		t.Error("an index was loaded from where the link points")
 	}
 
@@ -924,13 +926,13 @@ func TestRebuildReadsOnlyChanges(t *testing.T) {
 		docs = append(docs, doc(fmt.Sprintf("p%d", i), "apple", fmt.Sprintf("w%d", i%7)))
 	}
 	c := &wiki.IndexCache{File: "pages.idx"}
-	c.Get(wk, nil, docs)
+	c.Get(wk.Search, nil, docs)
 	first := wikitest.SharedIn(c).Base
 	for i := 0; i < 40; i++ { // past MaxChanges: built again
 		docs[i*2] = doc(fmt.Sprintf("p%d", i*2), "apple", "pear", fmt.Sprintf("w%d", i%5))
 	}
 	asked = 0
-	got := c.Get(wk, nil, docs).Search("apple pear w3", 1000)
+	got := c.Get(wk.Search, nil, docs).Search("apple pear w3", 1000)
 	if wikitest.SharedIn(c).Base == first {
 		t.Fatal("not built again")
 	}
@@ -964,7 +966,7 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 		}
 		alice := &wiki.Req{User: access.AsUser("alice")}
 		c := &wiki.IndexCache{File: file}
-		c.Get(wk, alice, docs)
+		c.Get(wk.Search, alice, docs)
 		dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: place.OfSpace, Name: "dev"}}]
 		shared, group := wikitest.SharedIn(c).Base, dev.Base
 		if asked != len(docs) || group == nil {
@@ -976,7 +978,7 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 		docs[7] = doc("spaces/dev/g3", "apple", "plum", "w3")
 		docs = slices.Delete(docs, 21, 22) // spaces/dev/g10 is deleted
 		docs = slices.Insert(docs, 40, doc("spaces/dev/new", "plum", "plum"))
-		got := c.Get(wk, alice, docs).Search("apple pear w3 plum", 1000)
+		got := c.Get(wk.Search, alice, docs).Search("apple pear w3 plum", 1000)
 		if asked != 2 || dev.Base != group || len(dev.Dead) != 2 || len(dev.Delta) != 2 || wikitest.SharedIn(c).Base != shared || len(wikitest.SharedIn(c).Dead)+len(wikitest.SharedIn(c).Delta) != 0 {
 			t.Errorf("%q: after three changes in the group: %d docs' tokens asked for (want the 2 new), the group's index made anew: %v, %d dead and %d new in it, %d changes to the shared one",
 				file, asked, dev.Base != group, len(dev.Dead), len(dev.Delta), len(wikitest.SharedIn(c).Dead)+len(wikitest.SharedIn(c).Delta))
@@ -987,7 +989,7 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 		}
 		// Who is not in the group searches the shared index as it was.
 		asked = 0
-		if bob := c.Get(wk, &wiki.Req{User: access.AsUser("bob")}, docs); bob != wikitest.SharedIn(c).Base || asked != 0 {
+		if bob := c.Get(wk.Search, &wiki.Req{User: access.AsUser("bob")}, docs); bob != wikitest.SharedIn(c).Base || asked != 0 {
 			t.Errorf("%q: bob's index is not the shared one, or docs were asked for it (%d)", file, asked)
 		}
 
@@ -999,7 +1001,7 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 			}
 		}
 		asked = 0
-		got = c.Get(wk, alice, docs).Search("apple pear w3 plum", 1000)
+		got = c.Get(wk.Search, alice, docs).Search("apple pear w3 plum", 1000)
 		if dev.Base == group || wikitest.SharedIn(c).Base != shared || len(dev.Dead)+len(dev.Delta) != 0 {
 			t.Errorf("%q: past MaxChanges: the group's index built again: %v, the shared one: %v", file, dev.Base != group, wikitest.SharedIn(c).Base != shared)
 		}
@@ -1045,11 +1047,11 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 
 	// Who is not in the group makes no file of it.
 	c := &wiki.IndexCache{File: "pages.idx"}
-	c.Get(wk, bob, docs)
+	c.Get(wk.Search, bob, docs)
 	if !exists(sharedFile) || exists(pagesFile) || exists(tasksFile) {
 		t.Fatalf("after bob's search: the shared file %v, the group's %v and %v", exists(sharedFile), exists(pagesFile), exists(tasksFile))
 	}
-	want := c.Get(wk, alice, docs).Search("apple ocelotharp devtask w3", 1000)
+	want := c.Get(wk.Search, alice, docs).Search("apple ocelotharp devtask w3", 1000)
 	if !exists(pagesFile) || !exists(tasksFile) {
 		t.Fatalf("after alice's search: the group's files %v and %v", exists(pagesFile), exists(tasksFile))
 	}
@@ -1096,14 +1098,14 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 	// member finds the same, another member with her.
 	asked = 0
 	c = &wiki.IndexCache{File: "pages.idx"}
-	if got := c.Get(wk, alice, docs).Search("apple ocelotharp devtask w3", 1000); !slices.Equal(got, want) || asked != 2 {
+	if got := c.Get(wk.Search, alice, docs).Search("apple ocelotharp devtask w3", 1000); !slices.Equal(got, want) || asked != 2 {
 		t.Errorf("a start: %d docs' tokens asked for (want alice's own 2), the same hits: %v", asked, slices.Equal(got, want))
 	}
 	asked = 0
-	if got := c.Get(wk, carol, docs).Search("ocelotharp", 1000); len(got) != 20 || asked != 0 {
+	if got := c.Get(wk.Search, carol, docs).Search("ocelotharp", 1000); len(got) != 20 || asked != 0 {
 		t.Errorf("carol after alice: %d of the group's 20 pages, %d docs' tokens asked for", len(got), asked)
 	}
-	if got := c.Get(wk, bob, docs).Search("ocelotharp ocelothar devtask", 1000); len(got) != 0 {
+	if got := c.Get(wk.Search, bob, docs).Search("ocelotharp ocelothar devtask", 1000); len(got) != 0 {
 		t.Errorf("bob finds %d of the group's docs", len(got))
 	}
 
@@ -1112,7 +1114,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 	docs[3] = doc("spaces/dev/g1", nil, "apple", "ocelotharp", "plum")
 	asked = 0
 	c = &wiki.IndexCache{File: "pages.idx"}
-	got := c.Get(wk, alice, docs).Search("plum ocelotharp", 1000)
+	got := c.Get(wk.Search, alice, docs).Search("plum ocelotharp", 1000)
 	if dev := c.Places[wiki.DocPlace{Place: wiki.Place{Kind: place.OfSpace, Name: "dev"}}]; asked != 3 || len(dev.Dead) != 1 || len(dev.Delta) != 1 || got[0] != docs[3] {
 		t.Errorf("a start after an edit in the group: %d docs' tokens asked for (want alice's own 2 and the page), %d dead, %d new", asked, len(dev.Dead), len(dev.Delta))
 	}
@@ -1120,32 +1122,32 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 	// The group's tasks are gone: their file goes, the pages' stays; then
 	// the pages too, and the folder with them.
 	noTasks := slices.DeleteFunc(slices.Clone(docs), func(d *wiki.SearchDoc) bool { return d.TaskID() == "t1" })
-	c.Get(wk, alice, noTasks)
+	c.Get(wk.Search, alice, noTasks)
 	if exists(tasksFile) || !exists(pagesFile) {
 		t.Errorf("the group's tasks gone: their file is there %v, the pages' %v", exists(tasksFile), exists(pagesFile))
 	}
 	none := slices.DeleteFunc(slices.Clone(noTasks), func(d *wiki.SearchDoc) bool { return strings.HasPrefix(d.Slug, "spaces/") })
-	c.Get(wk, alice, none)
+	c.Get(wk.Search, alice, none)
 	if exists(pagesFile) || exists(filepath.Dir(pagesFile)) {
 		t.Errorf("the group's pages gone: their file is there %v, its folder %v", exists(pagesFile), exists(filepath.Dir(pagesFile)))
 	}
 
 	// Files left by a group that went while Zonewiki was down go at the
 	// start's first search; another index's files there are left alone.
-	c.Get(wk, alice, docs)
+	c.Get(wk.Search, alice, docs)
 	other := wk.StatePath("index", "spaces", "dev", "sections.idx")
 	if err := os.WriteFile(other, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	(&wiki.IndexCache{File: "pages.idx"}).Get(wk, bob, none)
+	(&wiki.IndexCache{File: "pages.idx"}).Get(wk.Search, bob, none)
 	if exists(pagesFile) || exists(tasksFile) || !exists(other) {
 		t.Errorf("a start without the group: its files are there %v %v, another index's %v", exists(pagesFile), exists(tasksFile), exists(other))
 	}
 
 	// A wiki only read (zonewiki eval) writes and removes none.
-	(&wiki.IndexCache{File: "pages.idx"}).Get(wk, alice, docs)
+	(&wiki.IndexCache{File: "pages.idx"}).Get(wk.Search, alice, docs)
 	wk.WriteIndexFiles = false
-	(&wiki.IndexCache{File: "pages.idx"}).Get(wk, alice, none)
+	(&wiki.IndexCache{File: "pages.idx"}).Get(wk.Search, alice, none)
 	if !exists(pagesFile) {
 		t.Error("a wiki only read: the group's file was removed")
 	}
@@ -1171,7 +1173,7 @@ func TestAGroupsPagesAreInItsMembersIndexAlone(t *testing.T) {
 	}
 	docs := slices.Concat(shared[:2], groups, shared[2:])
 	var c wiki.IndexCache
-	bob, alice, carol := c.Get(wk, &wiki.Req{User: access.AsUser("bob")}, docs), c.Get(wk, &wiki.Req{User: access.AsUser("alice")}, docs), c.Get(wk, &wiki.Req{User: access.AsUser("carol")}, docs)
+	bob, alice, carol := c.Get(wk.Search, &wiki.Req{User: access.AsUser("bob")}, docs), c.Get(wk.Search, &wiki.Req{User: access.AsUser("alice")}, docs), c.Get(wk.Search, &wiki.Req{User: access.AsUser("carol")}, docs)
 	if !slices.Equal(wikitest.DocsOf(bob), shared) {
 		t.Fatalf("bob's index has %d docs, want the %d shared ones", bob.Count(), len(shared))
 	}
@@ -1205,7 +1207,7 @@ func TestAGroupsPagesAreInItsMembersIndexAlone(t *testing.T) {
 		t.Errorf("alice's search for the group's word: %d hits, want her groups' three", len(hits))
 	}
 	// Zonewiki itself has every doc.
-	if all := c.Get(wk, nil, docs); all.Count() != len(docs) {
+	if all := c.Get(wk.Search, nil, docs); all.Count() != len(docs) {
 		t.Errorf("Zonewiki's own index has %d docs", all.Count())
 	}
 }
@@ -1229,11 +1231,11 @@ func TestAGroupsTasksAreInItsMembersIndexAlone(t *testing.T) {
 	}
 	docs := slices.Concat(shared[:2], theirs, shared[2:])
 	var c wiki.IndexCache
-	bob, alice := c.Get(wk, &wiki.Req{User: access.AsUser("bob")}, docs), c.Get(wk, &wiki.Req{User: access.AsUser("alice")}, docs)
+	bob, alice := c.Get(wk.Search, &wiki.Req{User: access.AsUser("bob")}, docs), c.Get(wk.Search, &wiki.Req{User: access.AsUser("alice")}, docs)
 	if !slices.Equal(wikitest.DocsOf(bob), shared) {
 		t.Fatalf("bob's index has %d docs, want the %d shared ones", bob.Count(), len(shared))
 	}
-	if alice.Count() != 5 || !slices.Equal(wikitest.DocsOf(alice), wikitest.DocsOf(c.Get(wk, &wiki.Req{User: access.AsUser("carol")}, docs))) {
+	if alice.Count() != 5 || !slices.Equal(wikitest.DocsOf(alice), wikitest.DocsOf(c.Get(wk.Search, &wiki.Req{User: access.AsUser("carol")}, docs))) {
 		t.Errorf("alice's index has %d docs, want the shared ones and the group's two", alice.Count())
 	}
 	without := wk.NewDocIndex(shared)
@@ -1250,7 +1252,7 @@ func TestAGroupsTasksAreInItsMembersIndexAlone(t *testing.T) {
 	}
 	// Carol leaves the group: her next search has none of its tasks.
 	wikitest.WithGroups(t, wk, nil, "alice:hiring", "bob", "carol")
-	if carol := c.Get(wk, &wiki.Req{User: access.AsUser("carol")}, docs); carol.Count() != 3 {
+	if carol := c.Get(wk.Search, &wiki.Req{User: access.AsUser("carol")}, docs); carol.Count() != 3 {
 		t.Errorf("carol out of the group: her index has %d docs", carol.Count())
 	}
 }
@@ -1319,14 +1321,14 @@ func TestAMembersIndexOfALargeGroup(t *testing.T) {
 	}
 	var c wiki.IndexCache
 	start := time.Now()
-	c.Get(wk, &wiki.Req{User: access.AsUser("outsider")}, docs)
+	c.Get(wk.Search, &wiki.Req{User: access.AsUser("outsider")}, docs)
 	base := time.Since(start)
 	start = time.Now()
-	first := c.Get(wk, &wiki.Req{User: access.AsUser("m0")}, docs)
+	first := c.Get(wk.Search, &wiki.Req{User: access.AsUser("m0")}, docs)
 	view := time.Since(start)
 	start = time.Now()
 	for i := 1; i < 20; i++ {
-		c.Get(wk, &wiki.Req{User: access.AsUser(fmt.Sprintf("m%d", i))}, docs)
+		c.Get(wk.Search, &wiki.Req{User: access.AsUser(fmt.Sprintf("m%d", i))}, docs)
 	}
 	others := time.Since(start) / 19
 	start = time.Now()
@@ -1395,7 +1397,7 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 	// alone, and nothing of the shared place is made or read.
 	c := &wiki.IndexCache{File: "pages.idx"}
 	member := access.AsUser("carol")
-	got := c.View(wk, docs, func(p wiki.DocPlace) bool { return !p.Shared() && wk.Sees(p.Place, member) })
+	got := c.View(wk.Search, docs, func(p wiki.DocPlace) bool { return !p.Shared() && wk.Sees(p.Place, member) })
 	var groups []*wiki.SearchDoc
 	for _, d := range docs {
 		if p := wk.PlaceOfDoc(d); !p.Shared() && wk.Sees(p.Place, member) {
@@ -1435,7 +1437,7 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 		var visible []*wiki.SearchDoc
 		shared := 0
 		for _, d := range docs {
-			if p := wk.PlaceOfDoc(d); p.SeenBy(wk, rq.User) {
+			if p := wk.PlaceOfDoc(d); p.SeenBy(wk.Search, rq.User) {
 				visible = append(visible, d)
 				if p.Shared() {
 					shared++
@@ -1445,7 +1447,7 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 		if want := map[bool]int{false: 4, true: 3}[rq == visitorRq]; shared != want {
 			t.Errorf("%s: the shared place takes them for %d of its 4 docs, want %d", who, shared, want)
 		}
-		same(who, c.Get(wk, rq, docs), visible)
+		same(who, c.Get(wk.Search, rq, docs), visible)
 	}
 	if wikitest.SharedIn(c).Base == nil || !exists(sharedFile) {
 		t.Errorf("the shared place's index was made (%v), its file is there (%v)", wikitest.SharedIn(c).Base != nil, exists(sharedFile))
@@ -1457,7 +1459,7 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 	// and nothing of it was read for them (its file is the tasks' own).
 	c = &wiki.IndexCache{File: "pages.idx"}
 	clear(asked)
-	if slices.Contains(wikitest.DocsOf(c.Get(wk, visitorRq, docs)), sharedTask) || !wk.HiddenDoc(visitorRq, sharedTask) ||
+	if slices.Contains(wikitest.DocsOf(c.Get(wk.Search, visitorRq, docs)), sharedTask) || !wk.HiddenDoc(visitorRq, sharedTask) ||
 		asked[sharedTask.Slug+"/"+sharedTask.TaskID()] != 0 || c.Places[wk.PlaceOfDoc(sharedTask)].Base != nil {
 		t.Error("a visitor's search read the shared place's task")
 	}
@@ -1561,7 +1563,7 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 					want = append(want, d)
 				}
 			}
-			got := wikitest.DocsOf(c.Get(wk, &wiki.Req{User: user}, docs))
+			got := wikitest.DocsOf(c.Get(wk.Search, &wiki.Req{User: user}, docs))
 			read += len(got)
 			if !slices.Equal(got, want) {
 				var a, b []string
@@ -1578,15 +1580,15 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 			ask(who, a.user)
 		}
 		ask("a visitor", access.AsUser(store.Visitor))
-		if all := c.Get(wk, nil, docs); !slices.Equal(wikitest.DocsOf(all), docs) {
+		if all := c.Get(wk.Search, nil, docs); !slices.Equal(wikitest.DocsOf(all), docs) {
 			t.Errorf("public %q: Zonewiki itself reads %d of the %d docs", public, all.Count(), len(docs))
 		}
 	}
 	// The visitor's own name's tasks are a place's that takes the visitor,
 	// and the cases above have a member's, a user's own and no one's read.
 	visitors := docs[len(docs)-3]
-	if at := wk.PlaceOfDoc(visitors); kinds[visitors].whose != "the visitor's" || !wk.Sees(at.Place, access.AsUser(store.Visitor)) || at.SeenBy(wk, access.AsUser(store.Visitor)) || read < 3*(len(askers)+1)*3 {
-		t.Errorf("the test should ask a place that takes a visitor for its tasks (it sees %v, reads %v), and read some docs (%d)", wk.Sees(at.Place, access.AsUser(store.Visitor)), at.SeenBy(wk, access.AsUser(store.Visitor)), read)
+	if at := wk.PlaceOfDoc(visitors); kinds[visitors].whose != "the visitor's" || !wk.Sees(at.Place, access.AsUser(store.Visitor)) || at.SeenBy(wk.Search, access.AsUser(store.Visitor)) || read < 3*(len(askers)+1)*3 {
+		t.Errorf("the test should ask a place that takes a visitor for its tasks (it sees %v, reads %v), and read some docs (%d)", wk.Sees(at.Place, access.AsUser(store.Visitor)), at.SeenBy(wk.Search, access.AsUser(store.Visitor)), read)
 	}
 }
 
@@ -1619,7 +1621,7 @@ func TestTheSharedPlaceWithoutDocsHasNoIndex(t *testing.T) {
 					visible = append(visible, d)
 				}
 			}
-			got, want := c.Get(wk, rq, docs), wk.NewDocIndex(visible)
+			got, want := c.Get(wk.Search, rq, docs), wk.NewDocIndex(visible)
 			if !slices.Equal(wikitest.DocsOf(got), visible) {
 				t.Errorf("%s, %s: the index is over %d docs, want %d", step, who, got.Count(), len(visible))
 			}

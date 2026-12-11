@@ -68,23 +68,23 @@ func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 	}
 	for _, d := range docs {
 		var section *wiki.SearchDoc
-		body, ok := d.Body(sv.wk)
+		body, ok := d.Body(sv.wk.Search)
 		if !ok {
 			continue // the page is gone
 		}
 		excerptOf := body
 		if !d.IsTask() {
 			if section = sections[d.Slug]; section != nil {
-				sectionBody, _ := section.Body(sv.wk)
-				excerptOf = strings.TrimSpace(section.Heading(sv.wk) + "\n" + sectionBody)
+				sectionBody, _ := section.Body(sv.wk.Search)
+				excerptOf = strings.TrimSpace(section.Heading(sv.wk.Search) + "\n" + sectionBody)
 			}
 		}
 		r := M{"slug": d.Slug, "title": d.Title, "excerpt": htmlOf(textsearch.Excerpt(excerptOf, text)),
 			"meta": sv.wk.ResultMeta(d, names, by)}
 		if d.IsTask() {
 			r["type"], r["task_id"], r["status"] = "task", d.TaskID(), d.TaskStatus()
-			if d.TaskYear(sv.wk) != "" {
-				r["year"] = d.TaskYear(sv.wk)
+			if d.TaskYear(sv.wk.Search) != "" {
+				r["year"] = d.TaskYear(sv.wk.Search)
 			}
 			tab := "open"
 			if d.TaskStatus() == "done" {
@@ -94,7 +94,7 @@ func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 			if list != "" {
 				r["list"] = list
 			}
-			r["href"] = tasksyntax.TaskHref(d.TaskID(), tab, list, d.TaskYear(sv.wk))
+			r["href"] = tasksyntax.TaskHref(d.TaskID(), tab, list, d.TaskYear(sv.wk.Search))
 		} else {
 			href := mdtext.PathURL("page", d.Slug)
 			// The page highlights what matched (js/search.js); before the #anchor.
@@ -106,7 +106,7 @@ func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 				href += "?" + strings.Join(hl, "&")
 			}
 			if section != nil {
-				href += section.Anchor(sv.wk)
+				href += section.Anchor(sv.wk.Search)
 			}
 			r["href"] = href
 		}
