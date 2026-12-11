@@ -218,6 +218,10 @@ def test_the_lines_of_several_tasks_are_read_by_the_list_shown(page, wiki, monke
     named, text_only = re.compile(r"^Paint the fence ⏰ due .*@bob$"), "Paint the fence due:+3 @bob"
     for _ in range(2):
         page.locator('.fmt-btn[data-fmt="maketask"]').click()
+        # (In the Inbox the line's task for bob needs a shared list: the
+        # private lists are off until one is chosen.)
+        expect(line).to_have_text(re.compile(r"^Paint the fence ⏰ due .*@bob · needs a shared list$"))
+        lists.select_option("team")
         expect(line).to_have_text(named)
         lists.select_option(lists.locator("option", has_text="diary").get_attribute("value"))
         expect(line).to_have_text(text_only)
@@ -231,6 +235,46 @@ def test_the_lines_of_several_tasks_are_read_by_the_list_shown(page, wiki, monke
     expect(page.locator(".task-undo-toast")).to_contain_text("2 tasks created")
     made = {t["title"]: (t.get("assignee"), t.get("list")) for t in page.request.get("/api/tasks").json()}
     assert made["Paint the fence"] == ("bob", "team")
+
+
+@pytest.mark.parametrize("by", ["line", "field"])
+def test_several_tasks_for_someone_on_a_private_list_ask_for_a_shared_one(page, wiki, monkeypatch, by):
+    # As for one task: a line for someone else on a private list (a line's
+    # @name in the Inbox nobody chose, or the Assignee field's name with a
+    # private list chosen) needs a shared list. The line says so, and Save
+    # says it in List, sends nothing and keeps the dialog as it was.
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token"), "bob": ("pw", "t2")})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    make_list(page, "diary", private=True)
+    make_list(page, "team")
+    text = "Paint @bob\nBuy paint"
+    _edit_with_cursor(page, wiki, text, 0, len(text))
+    posts = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" and r.url.endswith("/api/tasks") else None)
+    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    modal, lines, lists = page.locator("#task-edit-modal"), page.locator("#task-edit-batch-list li"), page.locator("#task-edit-list")
+    if by == "field":
+        lists.select_option(lists.locator("option", has_text="diary").get_attribute("value"))
+        modal.locator("#task-edit-assignee").fill("bob")
+        page.keyboard.press("Enter")
+    expect(lines.first).to_contain_text("needs a shared list")
+    if by == "field":   # the field's name is every line's
+        expect(lines.nth(1)).to_contain_text("needs a shared list")
+    else:
+        expect(lines.nth(1)).to_have_text("Buy paint")
+    modal.locator("#task-edit-tags").click()
+    page.keyboard.type("paint,")
+    _save_modal(page)
+    expect(modal).to_be_visible()
+    assert lists.evaluate("s => s.validationMessage") == "A task for someone else needs a shared list"
+    assert posts == []
+    lists.select_option("team")
+    expect(lines.first).not_to_contain_text("needs a shared list")
+    _save_modal(page)
+    expect(page.locator(".task-undo-toast")).to_contain_text("2 tasks created")
+    made = {t["title"]: (t.get("assignee"), t.get("list"), t["tags"]) for t in page.request.get("/api/tasks").json()}
+    assert made == {"Paint": ("bob", "team", ["paint"]),
+                    "Buy paint": ("bob" if by == "field" else None, "team", ["paint"])}
 
 
 def test_several_tasks_are_read_by_their_own_dialog_while_they_are_made(page, wiki, monkeypatch):

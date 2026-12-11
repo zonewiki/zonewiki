@@ -826,6 +826,7 @@ What isn't a field of the task is no stop (`tabindex="-1"`) and has its own key 
 
 The dialog of a new task can take several titles (`openEditModal` with `titles`: the editor's Make task on several lines, Task references in `docs/spec/rendering.md`): it lists them ("One task per line; the fields below apply to all of them.", `#task-edit-batch`), and Save makes one task per title with the fields shared.
 Each title's shorthand is shown as Save will read it, again whenever the List field changes (`drawBatch` in `js/taskquick.js`): in a private list you chose, an `@name` is text.
+A line for someone else (its `@name`, else the Assignee field's name; yourself counts as no one) on a private list needs a shared list, as one task does (`batchNeeds`): the line says "· needs a shared list", List is marked with the private lists off, and Save stops at List ("A task for someone else needs a shared list") before the dialog closes, so nothing is sent and what was entered stays.
 Save reads whom a line's `@name` may name once, before the first task is sent (`saveBatch`): the tasks are made one after another after the dialog closed, and a dialog opened meanwhile (the next Make task, another List) doesn't change how the rest are read.
 
 ### Quick-add

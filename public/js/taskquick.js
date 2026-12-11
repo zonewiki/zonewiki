@@ -81,12 +81,24 @@ function setBatch(titles) {
   if (!batchTitles) return;
   document.getElementById('task-edit-batch-label' + app.sfx).textContent = `${batchTitles.length} tasks`;
 }
+// Which titles need a shared list, as one task does (submit in
+// js/taskmodal.js): the list is private and the line is for someone else,
+// by its @name, else by the dialog's assignee (yourself counts as no one).
+function batchNeeds(assignee) {
+  const who = quickPeople(), list = app.listSelect?.value || '';
+  const priv = !!app.listSelect && app.isPrivateList(list);
+  return (batchTitles || []).map(t => {
+    const name = priv && (parseQuickAdd(t, todayStr(), who).assignee || assignee) || '';
+    return !!name && name !== people.me;
+  });
+}
 // Each title with what its line says, as Save reads it now: whom an @name may
-// name hangs on the List field.
+// name hangs on the List field. A line that needs a shared list says so.
 function drawBatch() {
   if (!batchTitles || !batchField) return;
   const list = document.getElementById('task-edit-batch-list' + app.sfx);
-  list.replaceChildren(...batchTitles.map(t => {
+  const needs = batchNeeds(app.namedNow());
+  list.replaceChildren(...batchTitles.map((t, i) => {
     const q = parseQuickAdd(t, todayStr(), quickPeople());
     const li = document.createElement('li');
     li.textContent = q.title;
@@ -95,6 +107,12 @@ function drawBatch() {
       extra.className = 'task-quick-preview';
       extra.textContent = ' ' + quickText(q);
       li.append(extra);
+    }
+    if (needs[i]) {
+      const warn = document.createElement('span');
+      warn.className = 'task-batch-warn';
+      warn.textContent = ' · needs a shared list';
+      li.append(warn);
     }
     return li;
   }));
@@ -211,5 +229,5 @@ function takeShorthand(data) {
   }
 }
 
-return { quickParse, titleChanged, byHand, syncQuickPreview, startTitle, batch, saveBatch, takeShorthand };
+return { quickParse, titleChanged, byHand, syncQuickPreview, startTitle, batch, batchNeeds, saveBatch, takeShorthand };
 }

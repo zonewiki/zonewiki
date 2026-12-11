@@ -114,6 +114,7 @@ See [Tasks](tasks.md) for what a task list on a page can do.
 
 **Make a task** turns text into tasks and leaves references to them in its place, handy for action items in meeting notes.
 One line opens the task dialog to check it first; several lines become several tasks, one per line, sharing the tags and dates you set.
+A line for someone else (`@bob`, or a name in Assignee) needs a shared list, as one task does: the line says so, and Save waits until List names one.
 Each task's description links back to the page.
 
 ## Editing one section

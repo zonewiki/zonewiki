@@ -407,7 +407,12 @@ function syncTarget() {
   if (!targetEl) return;
   const isNew = !document.getElementById('task-edit-id' + app.sfx).value && !app.batch();
   targetEl.hidden = !isNew;
-  if (app.batch()) askForList(false);   // several titles: each says its own
+  if (app.batch()) {
+    // Several titles: each says its own, and List asks for a shared list
+    // when one of them needs it.
+    app.syncQuickPreview();
+    askForList(app.batchNeeds(namedNow()).some(Boolean));
+  }
   if (!isNew) return;
   const ref = app.listSelect?.value || '';
   // It says who sees it: a shared list's task can't be made private later.
@@ -649,6 +654,13 @@ function changedFields(data) {
   return out;
 }
 
+// Save stops at the List field: it shows, says why, and nothing is sent.
+function refuseList(why) {
+  app.showField('list', true);
+  app.listSelect.setCustomValidity(why);
+  app.listSelect.reportValidity();
+}
+
 app.form.addEventListener('submit', async e => {
   e.preventDefault();
   if (readsTask) return;   // nothing to save
@@ -660,6 +672,9 @@ app.form.addEventListener('submit', async e => {
   const id = document.getElementById('task-edit-id' + app.sfx).value;
   const data = formData(assignee);
   if (app.batch() && !id) {
+    // A line for someone else on a private list: as for one task (below),
+    // nothing is sent until List names a shared list.
+    if (app.batchNeeds(data.assignee).some(Boolean)) return refuseList('A task for someone else needs a shared list');
     const titles = app.batch(), created = onCreated;
     onCreated = null;
     app.modal.close();
@@ -672,19 +687,9 @@ app.form.addEventListener('submit', async e => {
   // A task for someone, still in the user's Inbox (or a private list): it
   // needs a shared list. New list… in the field makes one.
   if (data.assignee === people.me && app.isPrivateList(data.list || '')) data.assignee = null;   // yours as it is
-  if (data.assignee && app.listSelect && app.isPrivateList(data.list || '')) {
-    app.showField('list', true);
-    app.listSelect.setCustomValidity('A task for someone else needs a shared list');
-    app.listSelect.reportValidity();
-    return;
-  }
+  if (data.assignee && app.listSelect && app.isPrivateList(data.list || '')) return refuseList('A task for someone else needs a shared list');
   // A point on a page, still in the user's Inbox: nobody else would see it.
-  if (!id && discussing() && app.listSelect && app.isPrivateList(data.list || '')) {
-    app.showField('list', true);
-    app.listSelect.setCustomValidity('Choose a list the page’s readers see');
-    app.listSelect.reportValidity();
-    return;
-  }
+  if (!id && discussing() && app.listSelect && app.isPrivateList(data.list || '')) return refuseList('Choose a list the page’s readers see');
   const created = onCreated;
   if (id) {
     // Only what was changed here; nothing changed, nothing written. When
@@ -723,5 +728,5 @@ app.wontDoBtn.addEventListener('click', () => {
   app.markWontDo(id);
 });
 
-return { assigneeNow, assignableHere, setAssignee, titleAssigns, syncAssigneeField, syncTarget, openEditModal, opening };
+return { assigneeNow, namedNow, assignableHere, setAssignee, titleAssigns, syncAssigneeField, syncTarget, openEditModal, opening };
 }
