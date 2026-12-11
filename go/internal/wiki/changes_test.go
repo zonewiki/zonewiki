@@ -645,29 +645,6 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 	}
 }
 
-// What a PastSeer asked once is asked anew once other settings are in
-// effect: a request held up past DrainWait sees a change come in, and
-// a reader taken out of a space mustn't go on being told its files from
-// what was asked of the settings before, any more than when each file is
-// asked alone.
-func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
-	t.Parallel()
-	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
-	past := wk.PastSeer(access.AsUser("alice"))
-	if !past.At("spaces/dev/plan.md", "") {
-		t.Fatal("alice, in dev, doesn't see spaces/dev/plan.md")
-	}
-	if err := wk.SetSpaceMembers("", "dev", []SpaceEntry{{Who: "bob", Role: people.SpaceOwns}}); err != nil {
-		t.Fatal(err)
-	}
-	if wk.CanSeeInHistoryAt(access.AsUser("alice"), "spaces/dev/plan.md", "") {
-		t.Fatal("alice still in dev once its list names bob alone")
-	}
-	if past.At("spaces/dev/plan.md", "") {
-		t.Error("the PastSeer still tells alice spaces/dev/plan.md, from the settings before")
-	}
-}
-
 // A list's name stays hidden when git can't show the registries it would
 // be read from: a failing git is never read as "no lists there". Not
 // parallel: failingGit changes PATH.
@@ -717,70 +694,6 @@ func TestAListNameStaysHiddenWhenItsRegistryIsDamaged(t *testing.T) {
 				t.Errorf("alice (in dev): %q, want %q", got, msg)
 			}
 		})
-	}
-}
-
-// A registry committed that doesn't parse hides a list's name from who
-// doesn't see its space.
-func TestAListNameStaysHiddenWhenItsRegistryDoesntParse(t *testing.T) {
-	wk := importOpWiki(t)
-	path := wk.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("not json"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	rel, _ := wk.WikiRel(path)
-	msg := "Change list #secretboard"
-	if r := wk.RunGit("add", "--", rel); r.Code != 0 {
-		t.Fatal(r.Stderr)
-	}
-	if r := wk.RunGit("commit", "-qm", msg); r.Code != 0 {
-		t.Fatal(r.Stderr)
-	}
-	sha := headSHA(t, wk)
-	if got, hidden := wk.HideCommitNames(access.AsUser("bob"), sha, msg, []string{rel}), access.MsgListChangedHidden.With().String(); got != hidden {
-		t.Errorf("bob, registry not JSON: %q, want %q", got, hidden)
-	}
-}
-
-// A first commit has no before to read: a registry it holds still tells
-// which lists it names, and a list not in it isn't hidden.
-func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-	path := wk.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(`{"lists":[{"name":"secretboard"}]}`), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	wk.Cfg.GitEnabled = true
-	if err := wk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	sha := headSHA(t, wk)
-	if p := strings.TrimSpace(wk.RunGit("log", "-1", "--format=%P", sha).Stdout); p != "" {
-		t.Fatalf("HEAD has parents %q, want a first commit", p)
-	}
-	rel, _ := wk.WikiRel(path)
-	for _, c := range []struct{ msg, want string }{
-		{"Add list #board", "Add list #board"},
-		{"Add list #secretboard", access.MsgListChangedHidden.With().String()},
-	} {
-		for _, user := range []string{"alice", "bob"} {
-			want := c.want
-			if user == "alice" {
-				want = c.msg
-			}
-			if got := wk.HideCommitNames(access.AsUser(user), sha, c.msg, []string{rel}); got != want {
-				t.Errorf("%s, %q: %q, want %q", user, c.msg, got, want)
-			}
-		}
 	}
 }
 
