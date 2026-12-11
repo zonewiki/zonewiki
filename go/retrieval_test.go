@@ -20,8 +20,12 @@ func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 		"internal/search/searchindex.go IndexCache.startFiles": 1, // every owner's place, to find its index file where PlacePath keeps it
 	}
 	// The semantic index is a package (go/internal/semantic), which can't
-	// name the shared place; semantic.go is what the wiki hands it.
-	searchFiles := []string{"internal/search/retrieval.go", "internal/web/retrievalweb.go", "internal/search/searchdocs.go", "internal/search/searchindex.go", "internal/search/searchrank.go", "internal/search/searchstruct.go", "internal/search/semantic.go"}
+	// name the shared place; semantic.go is what the wiki hands it. Every
+	// file of package search is read, a new one too.
+	searchFiles := append(packageFilesOnDisk("internal/search"), "internal/web/retrievalweb.go")
+	if len(searchFiles) < 7 {
+		t.Fatalf("only %q found: the test would pass whatever search's other files name", searchFiles)
+	}
 	s := readSource(t)
 	for _, f := range searchFiles {
 		if s.files[f] == nil {
