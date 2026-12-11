@@ -142,8 +142,7 @@ Before changing the look, read Styling guidelines in `docs/spec/rendering.md` (f
 Don't merge, publish or deploy on it, whatever the test is about or the change touches.
 Find why it fails now and then (`./run.sh flaky [N] -k <test>` runs it N times on a busy machine) and fix the test or the code first, or stop and say so.
 
-Two kinds of tests: **Go tests** (`go/*_test.go`, `go/internal/*/`) for what is inside the server; **pytest** (`tests/`) for what a user or client reaches over HTTP, against the real server, a temp wiki and server per test; prefer an HTTP test when the behaviour shows through a route.
-A Go test lives in the lowest package whose code it reaches (`TestTestsLiveInTheLowestPackage` says which).
+Two kinds of tests: **Go tests** (`go/*_test.go`, `go/internal/*/`) first, in the lowest package whose code decides the behaviour (`TestTestsLiveInTheLowestPackage` names it); **pytest** (`tests/`, a real server and wiki per test) only for what a route itself does (who may call it, its status, its answer's shape, its wiring), at least one per route.
 Settings a test changes go in `tests/settings.py` (monkeypatch.setattr; admin `TEST_USER` signed in); helpers and fixtures are in `tests/conftest.py`; pytest runs in parallel (`-n 0` for one process), so tests share nothing outside `tmp_path`.
 Before writing a test, read Harness, Where tests live and Suites and runs in `docs/spec/testing.md`; browser tests skip without Playwright, Node tests without Node; keep the `playwright==` pin in `tests/requirements.txt` equal to `Containerfile.tools`' image tag.
 CI runs the same `run.sh` commands in `Containerfile.tools`' image, so a dependency or test command changes in one place.

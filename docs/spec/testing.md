@@ -312,7 +312,9 @@ Guards: `TestRenderImportsOnlyLeaves`; `TestPlaceImportsOnlyLeaves`; `TestPeople
 ## Where tests live
 
 Kinds: **Go** (`go test`, inside the server), **API** (pytest over HTTP against the real server), **browser** (Playwright), **Node** (pytest running browser code under Node).
-Prefer an API test when the behaviour shows through a route, a Go test when it doesn't.
+A test goes first in Go, in the lowest package whose code decides the behaviour: a rule, a refusal and its words, a parse, a render, a file written, who sees what.
+An API test is for what the route itself does: who may call it, its status, the shape of its answer, and that it reaches the operation (its wiring); every route and every tool keeps at least one, and the probes (`tests/test_places.py`, `test_public.py`, `test_roles.py`) ask every route and tool who may call it.
+A test moved down asserts the same rows it did over HTTP, an access rule both ways (who may, who may not); one that was its route's only test stays as that route's API test, cut to the route's part.
 
 ### Go
 
