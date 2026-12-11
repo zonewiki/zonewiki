@@ -1,4 +1,4 @@
-package wiki
+package content
 
 import (
 	"errors"
@@ -18,7 +18,7 @@ import (
 // importSyncPlan: vaultPlan with n more pages, the import that
 // importSync's tests make with ZONE_SYNC on.
 func importSyncPlan(n int) *mdimport.Plan {
-	plan := vaultPlan("bulk")
+	plan := moveVaultPlan("bulk")
 	for i := range n {
 		plan.Pages = append(plan.Pages, mdimport.Page{Slug: fmt.Sprintf("bulk/p%02d", i), Text: fmt.Sprintf("# Page %d\n\nWords of page %d.\n", i, i)})
 	}
@@ -27,13 +27,13 @@ func importSyncPlan(n int) *mdimport.Plan {
 
 // importSyncTargets: the files under their final names that plan writes,
 // with what each holds.
-func importSyncTargets(wk *Wiki, plan *mdimport.Plan) map[string]string {
+func importSyncTargets(cn *Content, plan *mdimport.Plan) map[string]string {
 	targets := map[string]string{}
 	for _, p := range append(plan.Pages, plan.Index) {
-		targets[filepath.Join(wk.Cfg.Data, filepath.FromSlash(p.Slug)+".md")] = p.Text
+		targets[filepath.Join(cn.Cfg.Data, filepath.FromSlash(p.Slug)+".md")] = p.Text
 	}
 	for _, f := range plan.Files {
-		targets[filepath.Join(wk.Cfg.Data, "_assets", f.Name)] = string(vaultFiles[f.Src].Data)
+		targets[filepath.Join(cn.Cfg.Data, "_assets", f.Name)] = string(moveVaultFiles[f.Src].Data)
 	}
 	return targets
 }
@@ -45,10 +45,10 @@ func importSyncTargets(wk *Wiki, plan *mdimport.Plan) map[string]string {
 // time: not a sync's wait per file. Not parallel: it swaps
 // atomicfile.SyncFile.
 func TestAnImportSyncsItsFilesAsOneBatch(t *testing.T) {
-	wk := importOpWiki(t)
-	wk.Cfg.Sync = true
+	cn := importOpContent(t)
+	cn.Cfg.Sync = true
 	plan := importSyncPlan(12)
-	targets := importSyncTargets(wk, plan)
+	targets := importSyncTargets(cn, plan)
 	var mu sync.Mutex
 	synced, named := map[string]bool{}, []string{}
 	inFlight, most := 0, 0
@@ -83,7 +83,7 @@ func TestAnImportSyncsItsFilesAsOneBatch(t *testing.T) {
 		defer func() { mu.Lock(); inFlight--; mu.Unlock() }()
 		return was(f)
 	})
-	if _, err := wk.ImportOp(access.AsUser("alice"), "bulk", plan, vaultFiles, "Bulk", ""); err != nil {
+	if _, err := cn.ImportOp(access.AsUser("alice"), "bulk", plan, moveVaultFiles, "Bulk", ""); err != nil {
 		t.Fatal(err)
 	}
 	for p := range targets {
@@ -106,10 +106,10 @@ func TestAnImportSyncsItsFilesAsOneBatch(t *testing.T) {
 func TestAFailedSyncInAnImportLeavesNoFileCutOff(t *testing.T) {
 	for _, nth := range []int{1, 2, 7, 15} {
 		t.Run(fmt.Sprint(nth), func(t *testing.T) {
-			wk := importOpWiki(t)
-			wk.Cfg.Sync = true
+			cn := importOpContent(t)
+			cn.Cfg.Sync = true
 			plan := importSyncPlan(12)
-			targets := importSyncTargets(wk, plan)
+			targets := importSyncTargets(cn, plan)
 			var mu sync.Mutex
 			seen := 0
 			was := atomicfile.SyncFile
@@ -125,7 +125,7 @@ func TestAFailedSyncInAnImportLeavesNoFileCutOff(t *testing.T) {
 				}
 				return was(f)
 			})
-			if _, err := wk.ImportOp(access.AsUser("alice"), "bulk", plan, vaultFiles, "Bulk", ""); err == nil {
+			if _, err := cn.ImportOp(access.AsUser("alice"), "bulk", plan, moveVaultFiles, "Bulk", ""); err == nil {
 				t.Fatal("the import didn't fail")
 			}
 			for p, text := range targets {
@@ -133,7 +133,7 @@ func TestAFailedSyncInAnImportLeavesNoFileCutOff(t *testing.T) {
 					t.Errorf("%s holds %q, not its text", p, b)
 				}
 			}
-			_ = filepath.WalkDir(wk.Cfg.Data, func(p string, d fs.DirEntry, err error) error {
+			_ = filepath.WalkDir(cn.Cfg.Data, func(p string, d fs.DirEntry, err error) error {
 				if err == nil && d.Name() == ".git" {
 					return filepath.SkipDir
 				}

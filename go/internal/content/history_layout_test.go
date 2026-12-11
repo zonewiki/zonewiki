@@ -1,4 +1,4 @@
-package wiki_test
+package content
 
 import (
 	"os"
@@ -6,8 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/wiki"
-	"zonewiki/internal/wiki/wikitest"
+	"zonewiki/internal/history"
 )
 
 // What lies in private/ and groups/ at the top, where Zonewiki 0.7 kept a
@@ -25,58 +24,58 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		name string
-		do   func(t *testing.T, wk *wiki.Wiki) (sha string)
+		do   func(t *testing.T, cn *Content) (sha string)
 	}{
-		{"a rename", func(t *testing.T, wk *wiki.Wiki) string {
-			if _, _, err := wk.RenamePageOp(access.AsUser("bob"), "notes/shared", "notes/shared2", "", ""); err != nil {
+		{"a rename", func(t *testing.T, cn *Content) string {
+			if _, _, err := cn.RenamePageOp(access.AsUser("bob"), "notes/shared", "notes/shared2", "", ""); err != nil {
 				t.Fatal(err)
 			}
-			return wikitest.HeadSHA(t, wk)
+			return headSHA(t, cn)
 		}},
-		{"a folder's move", func(t *testing.T, wk *wiki.Wiki) string {
-			if _, _, _, err := wk.MoveFolderOp(access.AsUser("bob"), "notes", "notes2", "", ""); err != nil {
+		{"a folder's move", func(t *testing.T, cn *Content) string {
+			if _, _, _, err := cn.MoveFolderOp(access.AsUser("bob"), "notes", "notes2", "", ""); err != nil {
 				t.Fatal(err)
 			}
-			return wikitest.HeadSHA(t, wk)
+			return headSHA(t, cn)
 		}},
-		{"a note appended", func(t *testing.T, wk *wiki.Wiki) string {
-			note, err := wk.CreateQuicknote(access.AsUser("bob"), "Idea", nil, "")
+		{"a note appended", func(t *testing.T, cn *Content) string {
+			note, err := cn.CreateQuicknote(access.AsUser("bob"), "Idea", nil, "")
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, rel := range []string{"Private/Alice/caps.md", "groups/apollo/a.md", "spaces/~/ghost/g.md"} {
-				p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-				text := wikitest.FileText(t, p)
+				p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+				text := fileText(t, p)
 				if err := os.WriteFile(p, []byte(text+" [["+note+"]]\n"), 0o666); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if _, _, _, err := wk.AppendQuicknote(access.AsUser("bob"), note, "notes/shared", "Idea", ""); err != nil {
+			if _, _, _, err := cn.AppendQuicknote(access.AsUser("bob"), note, "notes/shared", "Idea", ""); err != nil {
 				t.Fatal(err)
 			}
-			return wikitest.HeadSHA(t, wk)
+			return headSHA(t, cn)
 		}},
-		{"a tag renamed", func(t *testing.T, wk *wiki.Wiki) string {
-			if _, err := wk.RenameTagOp(access.AsUser("bob"), "foo", "bar", false, ""); err != nil {
+		{"a tag renamed", func(t *testing.T, cn *Content) string {
+			if _, err := cn.RenameTagOp(access.AsUser("bob"), "foo", "bar", false, ""); err != nil {
 				t.Fatal(err)
 			}
-			sha := wikitest.HeadSHA(t, wk)
-			if _, err := wk.UndoChangesOp(access.AsUser("bob"), []string{sha}, "", nil); err != nil {
+			sha := headSHA(t, cn)
+			if _, err := cn.UndoChangesOp(access.AsUser("bob"), []string{sha}, "", nil); err != nil {
 				t.Errorf("bob can't undo his tag's rename: %v", err)
 			}
 			return sha
 		}},
-		{"a list renamed", func(t *testing.T, wk *wiki.Wiki) string {
-			if _, err := wk.RenameListOp(access.AsUser("bob"), "team", "crew", ""); err != nil {
+		{"a list renamed", func(t *testing.T, cn *Content) string {
+			if _, err := cn.RenameListOp(access.AsUser("bob"), "team", "crew", ""); err != nil {
 				t.Fatal(err)
 			}
-			return wikitest.HeadSHA(t, wk)
+			return headSHA(t, cn)
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			wk := wikitest.OldLayout(t)
-			wikitest.TeamList(t, wk, "bob")
-			at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
+			cn := oldLayout(t)
+			teamList(t, cn, "bob")
+			at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 			embeds := " [[notes/shared]] [[tasks: tag=foo]] [[tasks: list=team]]\n"
 			left := map[string]string{
 				"Private/Alice/caps.md": "# Caps\n\nsecretlivewords" + embeds,
@@ -87,29 +86,29 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			wikitest.WritePage(t, wk, "spaces/~/ghost/g.md")
+			writeTestPage(t, cn, "spaces/~/ghost/g.md")
 			if err := os.WriteFile(at("spaces/~/ghost/g.md"), []byte("# G\n\n[[notes/shared]]\n"), 0o666); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(at("notes/shared.md"), []byte("# Shared\n\n[[tasks: tag=foo]] [[tasks: list=team]]\n"), 0o666); err != nil {
 				t.Fatal(err)
 			}
-			if err := wk.GitCommit("bob", "Save", at("notes/shared.md"), at("spaces/~/ghost/g.md")); err != nil {
+			if err := cn.GitCommit("bob", "Save", at("notes/shared.md"), at("spaces/~/ghost/g.md")); err != nil {
 				t.Fatal(err)
 			}
-			setup := wikitest.HeadSHA(t, wk)
-			ghost := wikitest.FileText(t, at("spaces/~/ghost/g.md"))
-			sha := c.do(t, wk)
-			for _, f := range wikitest.Must(wk.GitUncommitted()) {
+			setup := headSHA(t, cn)
+			ghost := fileText(t, at("spaces/~/ghost/g.md"))
+			sha := c.do(t, cn)
+			for _, f := range must(cn.GitUncommitted()) {
 				if _, ok := left[f.Filepath]; ok {
 					t.Errorf("left uncommitted: %s", f.Filepath)
 				}
 			}
 			// Each page there is in bob's change, and in the Changes of
 			// alice, a member of the main space.
-			out := wk.RunGit("show", "--name-only", "--format=", sha).Stdout
+			out := cn.RunGit("show", "--name-only", "--format=", sha).Stdout
 			seen := map[string]bool{}
-			for _, e := range wikitest.Must(wk.WikiChanges(access.AsUser("alice"), wiki.ChangesOf{}, 5)) {
+			for _, e := range must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 5)) {
 				if e.Sha == setup {
 					break
 				}
@@ -122,7 +121,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 					t.Errorf("%s isn't in the change (%q) or alice's Changes", rel, out)
 				}
 			}
-			if (c.name == "a rename" || c.name == "a folder's move") && wikitest.FileText(t, at("spaces/~/ghost/g.md")) != ghost {
+			if (c.name == "a rename" || c.name == "a folder's move") && fileText(t, at("spaces/~/ghost/g.md")) != ghost {
 				t.Error("a no one's page outside the main space was rewritten")
 			}
 		})

@@ -1,12 +1,9 @@
 package wiki
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -58,33 +55,5 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	wk.TakeSpacesNow()
 	if path, ok := wk.UploadPath(garden, "a.png"); !ok || !pagefiles.Exists(path) {
 		t.Errorf("a restored space's upload isn't served: %q %v", path, ok)
-	}
-}
-
-// A space whose file can't be read may be ended: its uploads are served
-// to no one until it can be read.
-func TestAnUnreadableSpacesUploadsAreServedToNoOne(t *testing.T) {
-	t.Parallel()
-	wk := opsWiki(t)
-	endedUploadsPut(t, wk)
-	file := wk.StatePath(people.SpaceFilesDir, "garden")
-	if err := os.Chmod(file, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(file, 0o600) })
-	if _, err := os.ReadFile(file); err == nil {
-		t.Skip("the file is read anyway (root with DAC_OVERRIDE)")
-	}
-	wk.TakeSpacesNow()
-	garden := Place{Kind: place.OfSpace, Name: "garden"}
-	if path, ok := wk.UploadPath(garden, "a.png"); ok {
-		t.Errorf("an upload of a space whose file can't be read is served: %s", path)
-	}
-	if err := os.Chmod(file, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	wk.TakeSpacesNow()
-	if path, ok := wk.UploadPath(garden, "a.png"); !ok || !pagefiles.Exists(filepath.Clean(path)) {
-		t.Errorf("once readable, its upload isn't served: %q %v", path, ok)
 	}
 }

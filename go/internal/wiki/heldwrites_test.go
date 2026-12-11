@@ -273,31 +273,6 @@ func TestAWriteRefusedByAChangeWaitingSaysItsReason(t *testing.T) {
 	}
 }
 
-// A task's files follow its place under a change waiting: bob, taken off
-// recipes, uploads to a task of its list no more, while he still sees the
-// files until the swap.
-func TestATaskFileUploadIsRefusedAtOnceToAMemberRemoved(t *testing.T) {
-	t.Parallel()
-	wk, _ := heldWiki(t)
-	bob := access.AsUser("bob")
-	list, err := wk.CreateListOp(access.AsUser("alice"), "soups", false, false, "recipes", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := place.PlaceOfTask(newTestTask(t, wk, "alice", "Soup", false, "list", list).ID)
-	if wk.MayUpload(bob, files) != nil {
-		t.Fatal("bob doesn't upload to the task's files before the change")
-	}
-	whileHeld(t, wk, func() { writeSpace(t, wk, "recipes", "members = alice:owns\n") }, func() {
-		if wk.MayUpload(bob, files) == nil {
-			t.Error("bob, taken off recipes, uploads to a task of its list")
-		}
-		if !wk.Sees(files, bob) {
-			t.Error("what bob reads changed before the swap")
-		}
-	})
-}
-
 // An admin who owns a space and is lowered while a request holds the
 // change back still manages it, as an admin, but lists it no more: who
 // lists is asked under the change waiting too (OwnsSpace).

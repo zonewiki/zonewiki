@@ -3,12 +3,9 @@ package wiki_test
 import (
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
-	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/history"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -62,31 +59,5 @@ func TestStateWithUsersWordsIsOwnerOnly(t *testing.T) {
 		if st, err := os.Stat(path); err != nil || st.Mode().Perm()&0o077 != 0 {
 			t.Errorf("%s: %v %v", path, st.Mode(), err)
 		}
-	}
-}
-
-func TestGrepTimeout(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
-	wk.Cfg.GitEnabled = true
-	wikitest.Set(t, &history.GrepTimeout, time.Nanosecond)
-	if _, err := wk.GrepPages(access.Asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
-		t.Errorf("err %v", err)
-	}
-}
-
-// git grep is told folders as patterns: one whose name holds a wildcard is
-// itself, and what is below Zonewiki's own folders (_…, .…) isn't searched.
-func TestGrepFoldersAreThemselves(t *testing.T) {
-	t.Parallel()
-	wk := wikitest.New(t, map[string]string{"top": "needle", "a[1]*?/x": "needle", "a1/x": "hay", "notes/_drafts/y": "needle",
-		"notes/.old/z": "needle", "notes/n": "needle"})
-	wk.Cfg.GitEnabled = true
-	hits, err := wk.GrepPages(access.Asker{}, "needle", false)
-	var slugs []string
-	for _, h := range hits {
-		slugs = append(slugs, h.Slug)
-	}
-	if sort.Strings(slugs); err != nil || strings.Join(slugs, " ") != "a[1]*?/x notes/n top" {
-		t.Errorf("%v %v", slugs, err)
 	}
 }

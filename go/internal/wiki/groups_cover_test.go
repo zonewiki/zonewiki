@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 )
@@ -169,20 +168,6 @@ func TestMemberChoicesCover(t *testing.T) {
 		if got := wk.MemberChoices(rq); got.All || got.Users != nil || got.Groups != nil {
 			t.Errorf("%s (read-only %v, sharing %v): %+v", rq.User.Name, rq.User.ReadOnly, rq.Sharing, got)
 		}
-	}
-}
-
-// A task's files have no member list: their people are who sees the task,
-// asked one by one (PlacePeople, UsersWhere); a private task's, its user.
-func TestTaskFilesPeopleCover(t *testing.T) {
-	t.Parallel()
-	wk := groupCoverWiki(t)
-	own := newTestTask(t, wk, "member", "mine", true)
-	if got := wk.PlaceSeers(place.PlaceOfTask(own.ID)); !slices.Equal(got, []string{"member"}) {
-		t.Errorf("a private task's files: %v", got)
-	}
-	if wk.WritesIn(wk.Settings(), place.PlaceOfTask(own.ID), "other") || !wk.WritesIn(wk.Settings(), place.PlaceOfTask(own.ID), "member") {
-		t.Error("who writes at a private task's files")
 	}
 }
 

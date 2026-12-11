@@ -3,6 +3,7 @@ package content
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -281,5 +282,61 @@ func TestCleanLeftDraftsTakesTheOldOnesOnly(t *testing.T) {
 	empty.CleanLeftDrafts()
 	if _, err := os.Stat(empty.LeftDraftsDir()); !os.IsNotExist(err) {
 		t.Errorf("the drafts folder: %v", err)
+	}
+}
+
+func mergeWiki(t *testing.T) *Content {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	cn := testContent(t, nil)
+	cn.Cfg.GitEnabled = true
+	return cn
+}
+
+func TestMergeText(t *testing.T) {
+	t.Parallel()
+	cn := mergeWiki(t)
+	base := "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
+	for _, c := range []struct {
+		name, base, theirs, mine, want string
+		clean                          bool
+	}{
+		{"different sections", base,
+			strings.Replace(base, "First.", "First, by Bob.", 1),
+			strings.Replace(base, "Second.", "Second, by Alice.", 1),
+			"# Plans\n\n## One\n\nFirst, by Bob.\n\n## Two\n\nSecond, by Alice.\n", true},
+		{"the same change on both sides", base,
+			strings.Replace(base, "First.", "Same.", 1), strings.Replace(base, "First.", "Same.", 1),
+			strings.Replace(base, "First.", "Same.", 1), true},
+		{"mine only", base, base, base + "\nMore.\n", base + "\nMore.\n", true},
+		{"no final newline", "a\nb\nc", "A\nb\nc", "a\nb\nC", "A\nb\nC", true},
+		{"empty base", "", "", "New.\n", "New.\n", true},
+		{"the same line", base,
+			strings.Replace(base, "First.", "Bob's.", 1), strings.Replace(base, "First.", "Alice's.", 1),
+			"# Plans\n\n## One\n\n<<<<<<< yours\nAlice's.\n=======\nBob's.\n>>>>>>> bob\n\n## Two\n\nSecond.\n", false},
+	} {
+		got, clean, err := cn.MergeText(c.base, c.theirs, c.mine, "bob")
+		if err != nil || got != c.want || clean != c.clean {
+			t.Errorf("%s: %q %v %v", c.name, got, clean, err)
+		}
+	}
+	// Its temporary files go.
+	if entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, ".zone", "tmp")); len(entries) != 0 {
+		t.Errorf("left %d files", len(entries))
+	}
+	cn.Cfg.GitEnabled = false
+	if _, _, err := cn.MergeText(base, base, base, "bob"); err != ErrNoMerge {
+		t.Errorf("without git: %v", err)
+	}
+}
+
+// A git that doesn't start is an error, not a conflict with no text.
+func TestMergeTextWithoutAGitThatRuns(t *testing.T) {
+	cn := mergeWiki(t)
+	t.Setenv("PATH", t.TempDir())
+	if _, _, err := cn.MergeText("a\n", "b\n", "c\n", "bob"); err == nil {
+		t.Error("no error")
 	}
 }

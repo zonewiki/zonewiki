@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -623,4 +624,81 @@ func pastContentWriteWikiFiles(t *testing.T, cn *Content, message string, files 
 			t.Fatal(err)
 		}
 	}
+}
+
+// A list's name stays hidden when git can't show the registries it would
+// be read from: a failing git is never read as "no lists there". Not
+// parallel: failingGit changes PATH.
+func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
+	cn, sha, files, msg := registryFailopenContent(t)
+	hidden := access.MsgListChangedHidden.With().String()
+	if got := cn.HideCommitNames(access.AsUser("bob"), sha, msg, files); got != hidden {
+		t.Errorf("bob, git working: %q, want %q", got, hidden)
+	}
+	if got := cn.HideCommitNames(access.AsUser("alice"), sha, msg, files); got != msg {
+		t.Errorf("alice (in dev), git working: %q, want %q", got, msg)
+	}
+	failingGit(t, "show")
+	if got := cn.HideCommitNames(access.AsUser("bob"), sha, msg, files); got != hidden {
+		t.Errorf("bob, git show failing: %q, want %q", got, hidden)
+	}
+	if got := cn.HideCommitNames(access.AsUser("alice"), sha, msg, files); got != msg {
+		t.Errorf("alice, git show failing: %q, want %q (she sees dev)", got, msg)
+	}
+	failingGit(t, "")
+	if got := cn.HideCommitNames(access.AsUser("bob"), sha, msg, files); got != hidden {
+		t.Errorf("bob, every git failing: %q, want %q", got, hidden)
+	}
+}
+
+// A registry whose object is gone from the repository (its blob, the tree
+// of its folder, or the commit before) hides the list's name too: git
+// answers each differently, none as "the commit has no registry".
+func TestAListNameStaysHiddenWhenItsRegistryIsDamaged(t *testing.T) {
+	for name, object := range map[string]func(sha, rel string) string{
+		"blob":   func(sha, rel string) string { return sha + "^:" + rel },
+		"tree":   func(sha, rel string) string { return sha + "^:" + path.Dir(rel) },
+		"commit": func(sha, rel string) string { return sha + "^" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cn, sha, files, msg := registryFailopenContent(t)
+			rel, _ := cn.WikiRel(cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
+			id := strings.TrimSpace(cn.RunGit("rev-parse", object(sha, rel)).Stdout)
+			obj := filepath.Join(cn.Cfg.Data, ".git", "objects", id[:2], id[2:])
+			if err := os.Remove(obj); err != nil {
+				t.Fatalf("the registry's %s isn't a loose object: %v", name, err)
+			}
+			if got, hidden := cn.HideCommitNames(access.AsUser("bob"), sha, msg, files), access.MsgListChangedHidden.With().String(); got != hidden {
+				t.Errorf("bob, registry before damaged: %q, want %q", got, hidden)
+			}
+			if got := cn.HideCommitNames(access.AsUser("alice"), sha, msg, files); got != msg {
+				t.Errorf("alice (in dev): %q, want %q", got, msg)
+			}
+		})
+	}
+}
+
+// registryFailopenContent: alice's list secretboard, made in dev with a task,
+// deleted into main's board; the delete's commit, its files and message.
+func registryFailopenContent(t *testing.T) (*Content, string, []string, string) {
+	t.Helper()
+	cn := importOpContent(t)
+	ref, err := cn.CreateListOp(access.AsUser("alice"), "secretboard", false, false, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustList(t, cn, "alice", "board", false)
+	newTestTask(t, cn, "alice", "Secret one", false, "list", ref)
+	if _, asked := cn.DeleteListOp(access.AsUser("alice"), ref, "board", false, "", ""); asked != nil {
+		if _, err := cn.DeleteListOp(access.AsUser("alice"), ref, "board", false, askDigest(t, asked), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sha := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%H").Stdout)
+	files := strings.Fields(cn.RunGit("diff-tree", "--no-commit-id", "--name-only", "-r", sha).Stdout)
+	msg := "Delete list #secretboard"
+	if got := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%s").Stdout); got != msg {
+		t.Fatalf("the last commit says %q, want %q", got, msg)
+	}
+	return cn, sha, files, msg
 }

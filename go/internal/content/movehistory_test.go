@@ -1,0 +1,122 @@
+package content
+
+// A moved page's history starts at the move (docs/spec/rendering.md,
+// Renames in the history): a page's history doesn't cross spaces, for
+// anyone, also for who is in both; the versions before the move are the
+// old space's, read at the old name there.
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
+)
+
+// logOf: the page rel's versions as user reads them.
+func logOf(cn *Content, user access.Asker, rel string) []history.GitEntry {
+	return must(cn.PageLog(user, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))))
+}
+
+// hasSha: whether one of entries is the commit sha.
+func hasSha(entries []history.GitEntry, sha string) bool {
+	return history.VersionIndex(entries, sha) >= 0
+}
+
+// A page moved from dev to ops: in ops its history is the move alone, for
+// alice, who is in both, as for bob, in ops only; bob's entry names no
+// place, alice's names where it was. In dev the old name keeps its
+// versions up to the move, for carol and alice. A version from before the
+// move is restored in ops as one the page never had: refused alike.
+func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
+	t.Parallel()
+	cn := moveHistoryContent(t)
+	alice, bob, carol := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("carol")
+	first := moveCommitText(t, cn, "alice", "spaces/dev/p.md", "# P\n\nfirst dev words\n", "Create spaces/dev/p")
+	moveCommitText(t, cn, "carol", "spaces/dev/p.md", "# P\n\nsecond dev words\n", "Update spaces/dev/p")
+	never := moveCommitText(t, cn, "alice", "other.md", "# Other\n", "Create other")
+	moveRenameAsked(t, cn, alice, "spaces/dev/p", "spaces/ops/p")
+	for _, u := range []access.Asker{alice, bob} {
+		log := logOf(cn, u, "spaces/ops/p.md")
+		if len(log) != 1 || log[0].Path != "spaces/ops/p.md" {
+			t.Errorf("%s reads %d versions in ops: %+v", u.Name, len(log), log)
+		}
+	}
+	bobs := logOf(cn, bob, "spaces/ops/p.md")
+	if label := history.VersionLabel(bobs[0], bobs); label != commitwords.MovedInMessage {
+		t.Errorf("bob's label of the move: %q", label)
+	}
+	alices := logOf(cn, alice, "spaces/ops/p.md")
+	if label := history.VersionLabel(alices[0], alices); !strings.Contains(label, "spaces/dev/p") {
+		t.Errorf("alice's label of the move: %q", label)
+	}
+	for _, u := range []access.Asker{alice, carol} {
+		if log := logOf(cn, u, "spaces/dev/p.md"); len(log) != 3 || !hasSha(log, first) {
+			t.Errorf("%s reads %d versions of the old name in dev", u.Name, len(log))
+		}
+	}
+	if log := logOf(cn, bob, "spaces/dev/p.md"); len(log) != 0 {
+		t.Errorf("bob reads the old name's versions in dev: %+v", log)
+	}
+	_, _, before := cn.RestorePageOp(alice, "spaces/ops/p", first, "")
+	_, _, unknown := cn.RestorePageOp(alice, "spaces/ops/p", never, "")
+	if before == nil || unknown == nil ||
+		strings.ReplaceAll(before.Error(), first[:7], "?") != strings.ReplaceAll(unknown.Error(), never[:7], "?") {
+		t.Errorf("a version from before the move restored: %v; one it never had: %v", before, unknown)
+	}
+	if text := fileText(t, filepath.Join(cn.Cfg.Data, "spaces/ops/p.md")); strings.Contains(text, "first dev words") {
+		t.Errorf("dev's past restored into ops: %q", text)
+	}
+	if _, _, ok := cn.VersionText(filepath.Join(cn.Cfg.Data, "spaces/ops/p.md"), alices, first); ok {
+		t.Error("a version from before the move is read in ops")
+	}
+}
+
+// A to B to A: in dev the history holds dev's two stretches, under its one
+// name, and never ops's; ops keeps its own stretch at the old name there,
+// from the move in to the move out.
+func TestAPageMovedAwayAndBackReadsOnlyItsSpacesStretches(t *testing.T) {
+	t.Parallel()
+	cn := moveHistoryContent(t)
+	alice, bob, carol := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("carol")
+	one := moveCommitText(t, cn, "carol", "spaces/dev/p.md", "# P\n\ndev one\n", "Create spaces/dev/p")
+	moveRenameAsked(t, cn, alice, "spaces/dev/p", "spaces/ops/p")
+	secret := moveCommitText(t, cn, "bob", "spaces/ops/p.md", "# P\n\nops secret\n", "Update spaces/ops/p")
+	moveRenameAsked(t, cn, alice, "spaces/ops/p", "spaces/dev/p")
+	moveCommitText(t, cn, "carol", "spaces/dev/p.md", "# P\n\ndev two\n", "Update spaces/dev/p")
+	for _, u := range []access.Asker{alice, carol} {
+		log := logOf(cn, u, "spaces/dev/p.md")
+		if len(log) != 4 || !hasSha(log, one) || hasSha(log, secret) {
+			t.Errorf("%s reads in dev %+v", u.Name, log)
+		}
+		for _, e := range log {
+			if e.Path != "spaces/dev/p.md" {
+				t.Errorf("%s reads a version of %s in dev", u.Name, e.Path)
+			}
+		}
+	}
+	carols := logOf(cn, carol, "spaces/dev/p.md")
+	for _, e := range carols {
+		if strings.Contains(history.VersionLabel(e, carols), "ops") {
+			t.Errorf("carol is told of ops: %q", history.VersionLabel(e, carols))
+		}
+	}
+	for _, u := range []access.Asker{alice, bob} {
+		if log := logOf(cn, u, "spaces/ops/p.md"); len(log) != 3 || !hasSha(log, secret) || hasSha(log, one) {
+			t.Errorf("%s reads at the old name in ops %+v", u.Name, log)
+		}
+	}
+}
+
+// A rename inside one space is followed, as before.
+func TestARenameInsideASpaceKeepsItsHistory(t *testing.T) {
+	t.Parallel()
+	cn := moveHistoryContent(t)
+	alice := access.AsUser("alice")
+	one := moveCommitText(t, cn, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
+	moveRenameAsked(t, cn, alice, "spaces/dev/p", "spaces/dev/q")
+	if log := logOf(cn, alice, "spaces/dev/q.md"); len(log) != 2 || !hasSha(log, one) || log[1].Path != "spaces/dev/p.md" {
+		t.Errorf("the renamed page's versions: %+v", log)
+	}
+}
