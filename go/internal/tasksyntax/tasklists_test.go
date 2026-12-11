@@ -3,6 +3,7 @@ package tasksyntax
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -89,5 +90,137 @@ func TestOpenOrderCases(t *testing.T) {
 		if !slices.Equal(got, c.Want) {
 			t.Errorf("%s: %v, want %v", c.Name, got, c.Want)
 		}
+	}
+}
+
+// A view's scope lists a task of a list the viewer sees when the scope
+// names that list (alone, or among others joined by "|"), and the Inbox
+// holds the viewer's own tasks in no list; nothing else is in: another
+// list's task, a list the viewer doesn't see, another user's or a shared
+// task in no list, and My tasks' or Updates' scope, which name no list.
+func TestInScopeListsInAndLeavesOut(t *testing.T) {
+	t.Parallel()
+	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
+	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
+	lists := map[string]ListInfo{
+		"shop":                 {Ref: "shop", Name: "shop", Owner: main},
+		"dev/todo":             {Ref: "dev/todo", Name: "todo", Owner: dev},
+		"private/home":         {Ref: "private/home", Name: "home", Owner: anna},
+		"private/journal/days": {Ref: "private/journal/days", Name: "days", Owner: journal},
+	}
+	shop := &taskmodel.Task{List: "shop", Owner: main}
+	devTodo := &taskmodel.Task{List: "todo", Owner: dev}
+	home := &taskmodel.Task{List: "home", Owner: anna}
+	days := &taskmodel.Task{List: "days", Owner: journal}
+	opsTodo := &taskmodel.Task{List: "todo", Owner: taskmodel.SpaceOwner("ops")} // a space anna isn't in
+	annaLoose := &taskmodel.Task{Owner: anna}
+	journalLoose := &taskmodel.Task{Owner: journal}
+	boLoose := &taskmodel.Task{Owner: taskmodel.UserOwner("bo")}
+	sharedLoose := &taskmodel.Task{Owner: main}
+	for _, c := range []struct {
+		name  string
+		task  *taskmodel.Task
+		scope string
+		want  bool
+	}{
+		{"every task", opsTodo, "", true},
+		{"its list", shop, "shop", true},
+		{"its list by main/", shop, "main/shop", true},
+		{"a space's list", devTodo, "dev/todo", true},
+		{"one of several", devTodo, "shop|dev/todo", true},
+		{"one's own list", home, "private/home", true},
+		{"a private space's list", days, "private/journal/days", true},
+		{"another list", shop, "dev/todo", false},
+		{"a plain name is the main space's", devTodo, "todo", false},
+		{"a list not seen", opsTodo, "ops/todo", false},
+		{"a list not seen among others", opsTodo, "shop|ops/todo", false},
+		{"Inbox: one's own", annaLoose, "inbox", true},
+		{"Inbox by none", annaLoose, "none", true},
+		{"Inbox: one's private space's", journalLoose, "inbox", true},
+		{"Inbox: a listed task", home, "inbox", false},
+		{"Inbox: another user's", boLoose, "inbox", false},
+		{"Inbox: a shared task in no list", sharedLoose, "inbox", false},
+		{"My tasks' scope names no list", shop, MineScope, false},
+		{"Updates' scope names no list", shop, UpdatesScope, false},
+	} {
+		if got := InScope(c.task, c.scope, lists, anna); got != c.want {
+			t.Errorf("%s: InScope(%q, %q) = %v, want %v", c.name, c.task.Owner, c.scope, got, c.want)
+		}
+	}
+	// A list called inbox from before the name was kept is that list, not
+	// the Inbox.
+	old := map[string]ListInfo{"inbox": {Ref: "inbox", Name: "inbox", Owner: main}}
+	if !InScope(&taskmodel.Task{List: "inbox", Owner: main}, "inbox", old, anna) || InScope(annaLoose, "inbox", old, anna) {
+		t.Error("a list called inbox is a list")
+	}
+}
+
+// Moves one after the other: after an id, else before one, else first;
+// an id not in the order isn't moved, and an After or Before not in it
+// puts the id first.
+func TestMoveIDs(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		moves []TaskMove
+		want  string
+	}{
+		{"none", nil, "a b c d"},
+		{"after", []TaskMove{{ID: "a", After: "c"}}, "b c a d"},
+		{"before", []TaskMove{{ID: "d", Before: "b"}}, "a d b c"},
+		{"after wins over before", []TaskMove{{ID: "a", After: "d", Before: "b"}}, "b c d a"},
+		{"neither: first", []TaskMove{{ID: "c"}}, "c a b d"},
+		{"an unknown after: before", []TaskMove{{ID: "a", After: "x", Before: "d"}}, "b c a d"},
+		{"unknown both: first", []TaskMove{{ID: "d", After: "x", Before: "y"}}, "d a b c"},
+		{"an id not there", []TaskMove{{ID: "x", After: "a"}}, "a b c d"},
+		{"in turn", []TaskMove{{ID: "a", After: "d"}, {ID: "b", After: "a"}}, "c d a b"},
+		{"after itself: first", []TaskMove{{ID: "b", After: "b"}}, "b a c d"},
+	} {
+		got := strings.Join(MoveIDs(strings.Fields("a b c d"), c.moves), " ")
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A space named empty or everyone, in any case, is none; any other name is
+// one.
+func TestNoSpaceName(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]bool{"": true, "  ": true, "everyone": true, " Everyone ": true, "EVERYONE": true,
+		"dev": false, "everyones": false, "main": false, "every one": false} {
+		if got := NoSpaceName(name); got != want {
+			t.Errorf("NoSpaceName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// Why a member who is no owner can't change the list: its space's owners
+// for a list with none, else its owners by name, each with "'s and".
+func TestNotOwnerMsg(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		owners []string
+		want   string
+	}{
+		{nil, "#board is changed by the owners of its space: its tasks are yours to change, the list itself (its name, its settings, deleting it) is not."},
+		{[]string{"anna"}, "#board is anna's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and its space's owners'."},
+		{[]string{"anna", "bo", "cy"}, "#board is anna's and bo's and cy's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and its space's owners'."},
+	} {
+		if got := NotOwnerMsg(ListInfo{Name: "board", Owners: c.owners}).String(); got != c.want {
+			t.Errorf("%q: %q", c.owners, got)
+		}
+	}
+}
+
+// A task's link as a task: its id, title, list and owner, nothing else.
+func TestTaskLinkObj(t *testing.T) {
+	t.Parallel()
+	got := TaskLinkObj(TaskLink{ID: "t1", Title: "Buy milk", List: "shop", Owner: taskmodel.SpaceOwner("dev"), Section: "S", Anchor: "s", Comments: 3})
+	if want := (taskmodel.Task{ID: "t1", Title: "Buy milk", List: "shop", Owner: taskmodel.SpaceOwner("dev")}); !reflect.DeepEqual(*got, want) {
+		t.Errorf("%+v, want %+v", *got, want)
+	}
+	if TaskListRef(got, map[string]ListInfo{"dev/shop": {Owner: taskmodel.SpaceOwner("dev")}}) != "dev/shop" {
+		t.Error("the link's task is not in its list")
 	}
 }
