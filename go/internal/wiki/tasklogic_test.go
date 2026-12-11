@@ -44,21 +44,6 @@ func TestLastActivity(t *testing.T) {
 	}
 }
 
-func TestParseTasksParams(t *testing.T) {
-	t.Parallel()
-	for raw, want := range map[string]map[string]string{
-		"":         {},
-		"tag=work": {"tag": "work"},
-		"tag=work view=plan limit=5 sort=due_date": {"tag": "work", "view": "plan", "limit": "5", "sort": "due_date"},
-		"list=groceries":     {"list": "groceries"},
-		"Tag=work VIEW=plan": {"tag": "work", "view": "plan"},
-	} {
-		if got := tasksyntax.ParseTasksParams(raw).M; !reflect.DeepEqual(got, want) {
-			t.Errorf("ParseTasksParams(%q) = %v, want %v", raw, got, want)
-		}
-	}
-}
-
 func titles(tasks []*access.Task) []string {
 	out := []string{}
 	for _, t := range tasks {

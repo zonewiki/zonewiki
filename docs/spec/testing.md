@@ -360,7 +360,9 @@ A test's wiki and the helpers the tests of every package share are in `go/intern
 | `go/internal/store/storage_test.go`, `go/internal/store/storage_ext_test.go`, `go/internal/people/rules_test.go`, `go/internal/people/configfile_test.go` | security.md, users.md | Sizes, the size settings, what counts toward `storage-max`, `CheckRoom` |
 | `go/internal/web/tasklists_test.go`, `go/internal/wiki/tasklists_test.go`, `go/internal/wiki/tasklists_ext_test.go` | tasks.md | Lists as places, the Inbox, a start's #general, My tasks, pins, the case files, the search's task records, archives read at start |
 | `go/internal/web/tasklogic_test.go`, `go/internal/wiki/tasklogic_test.go` | tasks.md, users.md | Per-user task files, `CanSeeTask`, a shared task staying shared, the news' cases |
-| `go/internal/web/tasksettings_test.go`, `go/internal/wiki/tasksettings_test.go` | tasks.md | An embed's parameters set by the settings dialog |
+| `go/internal/web/tasksettings_test.go` | tasks.md | An embed's parameters set by the settings dialog |
+| `go/internal/tasksyntax/*_test.go` | tasks.md | The task syntax on its own: an embed's parameters and settings, list addresses, tags and lists renamed in text, My tasks' and the open order's case files, a list's moves and refusals |
+| `go/internal/tasklogic/*_test.go` | tasks.md | The task logic on its own: a request's fields, positions and order, recurrence, histories and comments cleaned, backlinks, the commit subjects of a task's update |
 | `go/internal/web/users_test.go`, `go/internal/people/users_test.go` | users.md | The hash format, `Authenticate` |
 | `go/internal/web/views_test.go` | routes.md | A page view and a search walk the wiki once |
 | `go/internal/store/wikiformat_test.go`, `go/internal/wiki/wikiformat_test.go` | deployment.md, tasks.md | `.zone-format`: what it may say, a newer format refused, written once into a new wiki, which a start takes nothing over in |
@@ -501,11 +503,11 @@ A case added for one side is a case for both.
 | File | Server side | Browser side |
 |------|-------------|--------------|
 | `go/testdata/golden.json.gz` | `TestGolden` (`go/internal/web/golden_test.go`) | `tests/test_text_parity.py` (`public/js/mdtext.js`: slugs, heading ids, a wikilink's parts, the checkboxes of a text and a tick (the browser's alone: no Go function gives them now), a query's words and its `is:`/`in:` filters, a list's name, a date word) |
-| `go/testdata/mine_cases.json` | `TestInMineCases` (`go/internal/wiki/tasklists_ext_test.go`) | `TestMyTasks` (`tests/test_tasks_core.py`) |
+| `go/testdata/mine_cases.json` | `TestInMineCases` (`go/internal/tasksyntax/tasklists_test.go`) | `TestMyTasks` (`tests/test_tasks_core.py`) |
 | `go/testdata/news_cases.json` | `TestNewsCases` (`go/internal/wiki/tasklogic_test.go`) | `TestNewsCases` (`tests/test_tasks_core.py`) |
 | `go/testdata/filter_cases.json` | `TestFilterCases` (`go/internal/wiki/tasklists_ext_test.go`) | `TestFilterCases` (`tests/test_tasks_core.py`) |
 | `go/testdata/focus_cases.json` | `TestFocusCases` (`go/internal/wiki/tasklists_ext_test.go`) | `TestFocusCases` (`tests/test_tasks_core.py`) |
-| `go/testdata/order_cases.json` | `TestOpenOrderCases` (`go/internal/wiki/tasklists_ext_test.go`) | `TestOrderCases` (`tests/test_tasks_core.py`) |
+| `go/testdata/order_cases.json` | `TestOpenOrderCases` (`go/internal/tasksyntax/tasklists_test.go`) | `TestOrderCases` (`tests/test_tasks_core.py`) |
 
 `golden.json.gz` holds the text functions' answers on every string in the tests from when Zonewiki was ported from Python (recorded from the Python Zonewiki) and on edge cases added since.
 After a deliberate change to one of those functions, `ZONE_GOLDEN_UPDATE=1 go test -run TestGolden` (in `go/`) logs every case that changed and writes the new answers; then make the JavaScript give them too.

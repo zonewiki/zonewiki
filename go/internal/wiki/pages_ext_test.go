@@ -6,9 +6,7 @@ import (
 	"reflect"
 	"sort"
 	"testing"
-	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -43,38 +41,6 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	for _, slug := range []string{"_notes", "a/_notes"} {
 		if wk.SafePath(slug) == "" {
 			t.Errorf("SafePath(%q) refused", slug)
-		}
-	}
-}
-
-func TestNewTaskTags(t *testing.T) {
-	t.Parallel()
-	for raw, want := range map[string][]string{
-		"list=Shop tag=weekly,food": {"weekly", "food"}, // its list is no tag
-		"tag=work,-mary":            {"work"},
-		"list=task tag=a|b":         nil,
-		"":                          nil,
-		"tag=weekly new=Milk,eggs":  {"Milk", "eggs"}, // new= in place of the filter's
-	} {
-		if got := tasksyntax.NewTaskTags(tasksyntax.ParseTasksParams(raw)); len(got)+len(want) > 0 && !reflect.DeepEqual(got, want) {
-			t.Errorf("NewTaskTags(%q) = %q, want %q", raw, got, want)
-		}
-	}
-}
-
-// An embed's tag= on the server (the due count), as tasks-core.js reads it.
-func TestTagParamMatches(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		raw  string
-		tags []string
-		want bool
-	}{
-		{"", []string{"a"}, true}, {"a", []string{"A", "b"}, true}, {"a,b", []string{"a"}, false}, {"a,b", []string{"a", "b"}, true},
-		{"a,-b", []string{"a", "b"}, false}, {"a,-b", []string{"a"}, true}, {"a|b", []string{"b"}, true}, {"a|b", []string{"c"}, false},
-	} {
-		if got := tasksyntax.TagParamMatches(&access.Task{Tags: c.tags}, c.raw); got != c.want {
-			t.Errorf("tag=%q on %v: %v", c.raw, c.tags, got)
 		}
 	}
 }
@@ -137,16 +103,5 @@ func TestRelInside(t *testing.T) {
 		if _, ok := pagefiles.RelInside("/w", p); ok {
 			t.Errorf("RelInside(/w, %s) inside", p)
 		}
-	}
-}
-
-func TestRetag(t *testing.T) {
-	t.Parallel()
-	got := tasksyntax.Retag([]string{"Work", "home"}, []string{"work", "New", "new"}, []string{"HOME"})
-	if !reflect.DeepEqual(got, []string{"Work", "New"}) {
-		t.Errorf("retag: %q", got)
-	}
-	if got := tasksyntax.Retag(nil, nil, nil); got == nil || len(got) != 0 {
-		t.Errorf("retag of nothing: %#v", got)
 	}
 }
