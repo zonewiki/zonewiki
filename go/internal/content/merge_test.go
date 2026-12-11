@@ -161,8 +161,9 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 
 // A draft that can't be kept is said in the log, not lost in silence; one
 // that can't be read is not offered but stays on disk, never removed as
-// if there were none; one that doesn't parse, or is older than
-// leftDraftDays, goes.
+// if there were none; one older than leftDraftDays goes. One that doesn't
+// parse goes too, unlogged: the code as it is, not a rule (a torn write
+// loses the text it still held); its row changes when that is fixed.
 func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	cn := testContent(t, nil)
 	path := filepath.Join(cn.Cfg.Data, "p.md")
