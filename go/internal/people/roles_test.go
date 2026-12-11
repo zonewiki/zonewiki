@@ -288,7 +288,7 @@ func TestThePeopleOfAPlace(t *testing.T) {
 	if again := s.People().Place(spaceOf("dev"), dev); !slices.Equal(again.In(), got.In()) {
 		t.Error("the people kept differ")
 	}
-	if s.People() != s.People() {
+	if kept := s.People(); s.People() != kept {
 		t.Error("the people of the same settings are worked out again")
 	}
 	// Asked as themselves: the users who can sign in, those the questions

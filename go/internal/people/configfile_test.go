@@ -360,9 +360,8 @@ func TestGroupOwners(t *testing.T) {
 	if _, err := ParseConfig(user("alice", "") + "[group apollo]\nmembers = alice\n"); err == nil {
 		t.Error("a key a group's section doesn't have is an error")
 	}
-	if bad, _ := ParseConfig(user("alice", "") + "[group apollo]\nowners = alice, no_name\n"); bad != nil {
-		if _, err := LoadSettings(bad); err == nil || !strings.Contains(err.Error(), "no_name") {
-			t.Errorf("an owner that is no user's name: %v", err)
-		}
+	bad := mustParseConfig(t, user("alice", "")+"[group apollo]\nowners = alice, no_name\n")
+	if _, err := LoadSettings(bad); err == nil || !strings.Contains(err.Error(), "no_name") {
+		t.Errorf("an owner that is no user's name: %v", err)
 	}
 }
