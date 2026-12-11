@@ -80,6 +80,11 @@ function setBatch(titles) {
   batchField.style.display = batchTitles ? '' : 'none';
   if (!batchTitles) return;
   document.getElementById('task-edit-batch-label' + app.sfx).textContent = `${batchTitles.length} tasks`;
+}
+// Each title with what its line says, as Save reads it now: whom an @name may
+// name hangs on the List field.
+function drawBatch() {
+  if (!batchTitles || !batchField) return;
   const list = document.getElementById('task-edit-batch-list' + app.sfx);
   list.replaceChildren(...batchTitles.map(t => {
     const q = parseQuickAdd(t, todayStr(), quickPeople());
@@ -96,6 +101,7 @@ function setBatch(titles) {
 }
 
 function syncQuickPreview() {
+  drawBatch();
   const q = !batchTitles && quickParse();
   quickPreview.hidden = !q;
   if (!q) return;

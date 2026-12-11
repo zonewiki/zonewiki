@@ -203,6 +203,35 @@ def test_a_lines_own_shorthand_wins_over_the_modals_fields(page, wiki, monkeypat
     assert made == {"Paint the fence": (day(3), "low", "bob", "team"), "Buy paint": (day(5), "high", "alice", "team")}
 
 
+def test_the_lines_of_several_tasks_are_read_by_the_list_shown(page, wiki, monkeypatch):
+    # A line's @name is a name where Save takes it as one: in the Inbox nobody
+    # chose and in a shared list. Each time by the dialog's own List field,
+    # not by the one of the opening before.
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token"), "bob": ("pw", "t2")})
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    make_list(page, "diary", private=True)
+    make_list(page, "team")
+    text = "Paint the fence due:+3 @bob\nBuy paint"
+    _edit_with_cursor(page, wiki, text, 0, len(text))
+    line, lists = page.locator("#task-edit-batch-list li").first, page.locator("#task-edit-list")
+    named, text_only = re.compile(r"^Paint the fence ⏰ due .*@bob$"), "Paint the fence due:+3 @bob"
+    for _ in range(2):
+        page.locator('.fmt-btn[data-fmt="maketask"]').click()
+        expect(line).to_have_text(named)
+        lists.select_option(lists.locator("option", has_text="diary").get_attribute("value"))
+        expect(line).to_have_text(text_only)
+        page.keyboard.press("Escape")
+        expect(page.locator("#task-edit-modal")).to_be_hidden()
+        page.locator("#editor-textarea").evaluate("ta => ta.setSelectionRange(9, ta.value.length)")
+    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    lists.select_option("team")
+    expect(line).to_have_text(named)
+    _save_modal(page)
+    expect(page.locator(".task-undo-toast")).to_contain_text("2 tasks created")
+    made = {t["title"]: (t.get("assignee"), t.get("list")) for t in page.request.get("/api/tasks").json()}
+    assert made["Paint the fence"] == ("bob", "team")
+
+
 def test_a_line_that_cant_be_made_a_task_stops_the_rest(page, wiki):
     # The second of three is refused: the third isn't tried, the first is
     # taken back, and the text stays as it was.

@@ -824,6 +824,7 @@ What isn't a field of the task is no stop (`tabindex="-1"`) and has its own key 
 #### Several tasks at once
 
 The dialog of a new task can take several titles (`openEditModal` with `titles`: the editor's Make task on several lines, Task references in `docs/spec/rendering.md`): it lists them ("One task per line; the fields below apply to all of them.", `#task-edit-batch`), and Save makes one task per title with the fields shared.
+Each title's shorthand is shown as Save will read it, again whenever the List field changes (`drawBatch` in `js/taskquick.js`): in a private list you chose, an `@name` is text.
 
 ### Quick-add
 
