@@ -50,12 +50,15 @@ if (form) {
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const wrong = await save();
-    say(form, wrong ? 'Not saved. ' + wrong : 'Saved.', !!wrong);
+    // Not "Saved." where a box was ticked meanwhile.
+    if (wrong || ticked() === saved) say(form, wrong ? 'Not saved. ' + wrong : 'Saved.', !!wrong);
   });
   form.addEventListener('change', () => said?.remove());
 
   const address = page.querySelector('form[action="/email"]');
-  const typed = () => address.elements.email.value.trim();
+  // The address typed; none in the folded form: the browser or a password
+  // manager put it there.
+  const typed = () => address.closest('details:not([open])') ? '' : address.elements.email.value.trim();
   let waiting = false;   // a submit waits for the boxes to be saved
   let passing = false;   // it goes on now
   page.addEventListener('submit', async e => {
@@ -63,7 +66,7 @@ if (form) {
     if (other === form || passing) return;
     if (waiting) { e.preventDefault(); return; }
     const sendsTyped = other === address && button?.name !== 'remove';
-    if (!sendsTyped && typed() && !confirm(`The address you typed, ${typed()}, isn’t saved, and goes from the form. Go on?`)) {
+    if (!sendsTyped && typed() && !confirm(`The address in the form, ${typed()}, isn’t saved, and goes from it. Go on?`)) {
       e.preventDefault();
       return;
     }

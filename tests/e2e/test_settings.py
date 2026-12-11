@@ -139,9 +139,19 @@ def break_the_boxes(page, how):
             route.fallback()
         elif how == "no connection":
             route.abort()
+        elif how == "another page":
+            route.fulfill(status=200, body="Welcome to the hotel's network")
         else:
             route.fulfill(status=403, body="no")
     page.route("**/notifications", answer)
+
+
+def hold_the_boxes(page):
+    """The next save of the boxes waits until what the list gets goes on."""
+    held = []
+    page.route("**/notifications",
+               lambda r: held.append(r) if r.request.method == "POST" and not held else r.fallback())
+    return held
 
 
 def test_saving_the_boxes_keeps_a_typed_address(page, wiki, users):
@@ -200,6 +210,53 @@ def test_sending_the_link_again_saves_the_boxes_and_asks_for_a_typed_address(pag
     assert mail_of(wiki, "bob") == ["assigned"]
 
 
+def test_an_address_filled_into_the_folded_form_isnt_asked_about(page, wiki, users):
+    """By the browser or a password manager: nobody typed it."""
+    wait_for_bob(page, wiki)
+    page.reload()                           # the form folded again
+    expect(page.locator('input[name="email"]')).to_be_hidden()
+    page.evaluate("document.querySelector('input[name=email]').value = 'bob@else.org'")
+    asked = answers(page, yes=False)
+    page.get_by_role("button", name="Send the link again").click()
+    expect(page.locator(".users-done")).to_contain_text("Check your mail")
+    assert asked == []
+
+
+def test_a_submit_waits_for_the_boxes_and_goes_once(page, wiki, users):
+    """Pressed again meanwhile it doesn't go twice or ask twice, and a box
+    ticked meanwhile is saved too."""
+    open_notifications(page)
+    page.get_by_label(TASK_GIVEN).check()
+    page.locator('input[name="email"]').fill("new@example.org")
+    page.locator('input[name="password"]').fill("pw")
+    asked, held = answers(page, yes=True), hold_the_boxes(page)
+    remove = page.get_by_role("button", name="Remove my address")
+    remove.click()
+    wait_until(page, lambda: held, settled=False)
+    remove.click()
+    page.get_by_label("someone mentions me").check()
+    held[0].continue_()
+    expect(page.locator(".users-done")).to_contain_text("Your mail address is removed")
+    assert len(asked) == 1
+    assert sorted(mail_of(wiki)) == ["assigned", "mentioned"]
+
+
+def test_saved_isnt_said_of_a_box_ticked_meanwhile(page, wiki, users):
+    open_notifications(page)
+    held = hold_the_boxes(page)
+    page.get_by_label(TASK_GIVEN).check()
+    save = page.get_by_role("button", name="Save", exact=True)
+    save.click()
+    wait_until(page, lambda: held, settled=False)
+    page.get_by_label("someone mentions me").check()
+    held[0].continue_()
+    wait_until(page, lambda: mail_of(wiki) == ["assigned"])
+    expect(page.locator('.notify-form [role="status"]')).to_have_count(0)
+    save.click()
+    expect(page.locator('.notify-form [role="status"]')).to_have_text("Saved.")
+    assert sorted(mail_of(wiki)) == ["assigned", "mentioned"]
+
+
 def test_a_typed_address_goes_once_the_page_asked(page, wiki, users):
     open_notifications(page)
     page.locator('input[name="email"]').fill("new@example.org")
@@ -210,7 +267,7 @@ def test_a_typed_address_goes_once_the_page_asked(page, wiki, users):
     assert len(asked) == 1
 
 
-@pytest.mark.parametrize("how", ["no connection", "refused", "signed out"])
+@pytest.mark.parametrize("how", ["no connection", "refused", "signed out", "another page"])
 def test_boxes_that_cant_be_saved_hold_the_page(page, wiki, users, how):
     """Save says so and keeps what is entered; so does saving the address,
     which then changes nothing."""

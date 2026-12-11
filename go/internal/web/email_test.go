@@ -167,13 +167,10 @@ func TestARefusedAddressStaysTyped(t *testing.T) {
 			continue
 		}
 		// The wait after many: the same.
-		for range 50 {
-			if w := post(); w.Code == http.StatusTooManyRequests {
-				check(w, http.StatusTooManyRequests)
-				break
-			} else if w.Code != c.status {
-				t.Fatalf("%s: %d", c.why, w.Code)
-			}
+		w := post()
+		for i := 0; i < 50 && w.Code == c.status; i++ {
+			w = post()
 		}
+		check(w, http.StatusTooManyRequests)
 	}
 }
