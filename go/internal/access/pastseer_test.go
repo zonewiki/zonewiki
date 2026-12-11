@@ -271,4 +271,7 @@ func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
 	if got := ac.HideNames(AsUser("outsider"), msg, nil); got == msg {
 		t.Errorf("the new space's list is named to an outsider: %q", got)
 	}
+	if got := ac.HideNames(AsUser("owner"), msg, nil); got != msg {
+		t.Errorf("hidden from frsh's owner: %q", got)
+	}
 }
