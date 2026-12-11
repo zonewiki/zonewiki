@@ -1126,6 +1126,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 				"(then only the wiki may use it) or not (then say why on peopleForAnyone).", key)
 		}
 	}
+	searchAsked := map[string]bool{}
 	for id, obj := range s.info.Uses {
 		switch o := obj.(type) { // a method or field of a generic type, as used, is its instance's: the one listed is its origin
 		case *types.Func:
@@ -1138,16 +1139,32 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 			continue
 		}
 		at := s.fset.Position(id.Pos())
-		// internal/search: a layer of the wiki's own (Wiki embeds it), as
-		// content is; its placesKey reads the spaces' member lists as an
-		// index's key (Settings.Spaces().Key), not to answer who is in what.
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/search" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
+		file := filepath.ToSlash(at.Filename)
+		if searchAsksWhoIsInWhat[file+" "+what] != "" {
+			searchAsked[file+" "+what] = true
+			continue
+		}
+		if dir := path.Dir(file); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
 			t.Errorf("%s: %s, which only the wiki asks: it decides who is in what before the wiki has narrowed the asker "+
 				"(what a connection was given less) or put it under the newest settings. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
 				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
 		}
 	}
+	for _, k := range slices.Sorted(maps.Keys(searchAsksWhoIsInWhat)) {
+		if !searchAsked[k] {
+			t.Errorf("searchAsksWhoIsInWhat lists %s, which search doesn't use there: take it out.", k)
+		}
+	}
 	peopleWikiOnlyInterfaces(t, s, only)
+}
+
+// searchAsksWhoIsInWhat: the names of peopleWikiOnly search uses, as
+// "file name", each with why. Search is a layer of the wiki's own (Wiki
+// embeds it), as content is, but it is handed askers the wiki narrowed:
+// it asks who is in what of the wiki (Sees, PlaceOf …), not of people.
+var searchAsksWhoIsInWhat = map[string]string{
+	"internal/search/searchindex.go Settings.Spaces": "placesKey keys an index by the spaces' member lists (Settings.Spaces().Key), not to answer who is in what",
+	"internal/search/searchindex.go spaceBook.Key":   "the same key (placesKey)",
 }
 
 // tasklogicWikiOnly: the names of package tasklogic that the wiki alone
@@ -1715,11 +1732,22 @@ func (s *source) lookup(name string) types.Object {
 // (mcp.go). nil when there is none. A name that is a method of two of
 // them (not the one promoted into another) fails the test: Wiki's would
 // hide Search's from every wk.X, and the guards would match only one. So
-// does a name that is both a function at the top of a package (lookup's)
-// and one of their methods: the guards would match the function alone,
+// does a name that is both a function at the top of a package (lookup's,
+// or the one a forward of the wiki's stands for) and one of their methods:
+// the guards would match the function alone,
 // and every call of the method would pass unseen.
 func (s *source) function(name string) types.Object {
 	top, _ := s.lookup(name).(*types.Func)
+	if _, forward := s.lookup(name).(*types.Var); forward {
+		// A forward (wiki's searchnames.go: var DocMeta = search.DocMeta)
+		// is held by its function, of the same name in a package below.
+		for _, p := range s.held() {
+			if f, ok := p.Scope().Lookup(name).(*types.Func); ok {
+				top = f
+				break
+			}
+		}
+	}
 	var found *types.Func
 	for _, typ := range functionTypes {
 		obj, ok := s.member(typ, name).(*types.Func)
