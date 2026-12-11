@@ -3,7 +3,7 @@
 // floor; the index that ZONE_SEMANTIC_SEARCH or --semantic-test asks for,
 // and how content search works now, for the search dialog.
 
-package wiki
+package search
 
 import (
 	"math"

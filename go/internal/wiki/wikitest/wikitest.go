@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
@@ -305,28 +306,28 @@ func ExpectIn(t *testing.T, html string, want ...string) {
 // RestartSearch: search's caches as a start finds them, empty, but for the
 // index files in .zone/index.
 func RestartSearch(wk *wiki.Wiki) {
-	wk.SearchDocCache = wiki.PageCache[*wiki.SearchDoc]{}
-	wk.ChunkDocCache = wiki.PageCache[[]*wiki.SearchDoc]{}
-	wk.SearchIndexCache = wiki.IndexCache{File: "pages.idx"}
-	wk.ChunkIndexCache = wiki.IndexCache{File: "sections.idx"}
-	wk.DocTexts = wiki.TextCache{}
+	wk.SearchDocCache = search.PageCache[*search.SearchDoc]{}
+	wk.ChunkDocCache = search.PageCache[[]*search.SearchDoc]{}
+	wk.SearchIndexCache = search.IndexCache{File: "pages.idx"}
+	wk.ChunkIndexCache = search.IndexCache{File: "sections.idx"}
+	wk.DocTexts = search.TextCache{}
 }
 
 // SharedDocs: the shared place's pages (those that say no task's title).
-var SharedDocs = wiki.DocPlace{Place: place.Everyone()}
+var SharedDocs = search.DocPlace{Place: place.Everyone()}
 
 // SharedIn: the shared place's pages in c with their index, as the cache has
 // them among its places (none yet: an empty one).
-func SharedIn(c *wiki.IndexCache) *wiki.PlaceDocs {
+func SharedIn(c *search.IndexCache) *search.PlaceDocs {
 	if p := c.Places[SharedDocs]; p != nil {
 		return p
 	}
-	return &wiki.PlaceDocs{}
+	return &search.PlaceDocs{}
 }
 
 // DocsOf: the docs an index is over, in order.
-func DocsOf(x *wiki.DocIndex) []*wiki.SearchDoc {
-	var docs []*wiki.SearchDoc
+func DocsOf(x *search.DocIndex) []*search.SearchDoc {
+	var docs []*search.SearchDoc
 	for _, d := range x.All() {
 		docs = append(docs, d)
 	}

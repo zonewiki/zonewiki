@@ -32,14 +32,17 @@ import (
 //     neither can import the wiki, so neither names Wiki. Below it too is
 //     content (pages and tasks: package content, go/internal/content, on
 //     the access layer, which Wiki embeds; contentnames.go forwards its
-//     names), which imports what layers_guard_test.go's contentImports says.
-//   - search: the indexes, the ranking, semantic search.
+//     names), which imports what layers_guard_test.go's contentImports says,
+//     and search (the indexes, the ranking, semantic search: package search,
+//     go/internal/search, on content, which Wiki embeds beside it;
+//     searchnames.go forwards its names), which imports what searchImports
+//     says.
 //   - news: watching, mentions, what is told and mailed.
 //   - spaces: spaces made, moved and given away, sign-up, the settings'
 //     edits.
 //   - start: what runs at start: the upgrades, imports, getting started;
 //     NewWiki, which makes a wiki of every layer's parts.
-var wikiLayers = []string{"base", "search", "news", "spaces", "start"}
+var wikiLayers = []string{"base", "news", "spaces", "start"}
 
 // wikiLayerOf: every file of go/internal/wiki but its tests, by its name,
 // with its layer. The files go build leaves out here (wikiNotBuilt) are
@@ -65,13 +68,7 @@ var wikiLayerOf = map[string]string{
 	"peoplealias.go":     "base",
 	"accessnames.go":     "base",
 	"contentnames.go":    "base",
-	// search
-	"retrieval.go":    "search",
-	"searchdocs.go":   "search",
-	"searchindex.go":  "search",
-	"searchrank.go":   "search",
-	"searchstruct.go": "search",
-	"semantic.go":     "search",
+	"searchnames.go":     "base",
 	// news
 	"digest.go":   "news",
 	"mentions.go": "news",
@@ -316,10 +313,11 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 // parts of every layer, so each layer above base reaches its own through it
 // (search's through the embedded Search: wk.Retrieve(…), content's through
 // the embedded Content: wk.WatchStore); base names neither Wiki nor a field
-// of it, and content, the store and the access layer, below the wiki
-// (packages content, store and access), can't: what the store does for the layers above, it hands
-// them through its hooks, content through its Hooks; access is asked by them.
-const wikiTypeLayer = "search"
+// of it, and search, content, the store and the access layer, below the
+// wiki (packages search, content, store and access), can't: what the store
+// does for the layers above, it hands them through its hooks, content
+// through its Hooks; access is asked by them, and search by them.
+const wikiTypeLayer = "news"
 
 // wikiFields: every field declared in a top-level declaration of a file of
 // go/internal/wiki, with the name of that declaration (its struct's, or the
@@ -357,10 +355,10 @@ func wikiFields(s *source) map[types.Object]string {
 // ask search's where it asked access's.
 func TestSearchShadowsNothingOfContent(t *testing.T) {
 	s, _ := readTypedSource(t)
-	search, _ := s.wiki.Scope().Lookup("Search").(*types.TypeName)
+	search, _ := s.search.Scope().Lookup("Search").(*types.TypeName)
 	content, _ := s.content.Scope().Lookup("Content").(*types.TypeName)
 	if search == nil || content == nil {
-		t.Fatal("wiki.Search or content.Content isn't there: the guard would pass whatever they declare.")
+		t.Fatal("search.Search or content.Content isn't there: the guard would pass whatever they declare.")
 	}
 	in := types.NewPointer(content.Type())
 	if obj, _, _ := types.LookupFieldOrMethod(in, true, s.wiki, "CanSee"); obj == nil {

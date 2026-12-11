@@ -623,8 +623,8 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 		"internal/content/merge.go CommitOthersDrafts":      1, // Author: whose a draft found uncommitted is, for its commit
 		"internal/content/pageopsedit.go LinkNewOp":         1, // NewFrom: the place a link's new page is offered from
 		"internal/web/render.go Server.wikilinker":          1, // NewFrom: the same, in the link to a page that isn't there
-		"internal/wiki/retrieval.go AcceptsWhere":           1, // PlaceName: the place search's in: names
-		"internal/wiki/searchindex.go IndexCache.PlacePath": 1, // IndexName: where a group's index files are kept
+		"internal/search/retrieval.go AcceptsWhere":           1, // PlaceName: the place search's in: names
+		"internal/search/searchindex.go IndexCache.PlacePath": 1, // IndexName: where a group's index files are kept
 		"internal/web/pagemenuweb.go Server.apiPagesList":   1, // MarkedAs: the page list's marks
 		"internal/web/editweb.go Server.newPageOfferOf":     1, // NewFrom: is the offer the one the link made
 		"internal/web/routes.go Server.pageViewOf":          1, // MarkedAs: the page view's marks
@@ -1096,7 +1096,10 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 			continue
 		}
 		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
+		// internal/search: a layer of the wiki's own (Wiki embeds it), as
+		// content is; its placesKey reads the spaces' member lists as an
+		// index's key (Settings.Spaces().Key), not to answer who is in what.
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/search" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
 			t.Errorf("%s: %s, which only the wiki asks: it decides who is in what before the wiki has narrowed the asker "+
 				"(what a connection was given less) or put it under the newest settings. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
 				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
@@ -1564,10 +1567,14 @@ type source struct {
 	// content: package content (pages and tasks), which Wiki embeds; its
 	// names are the wiki's to the guards, as they were in package wiki.
 	content *types.Package
-	mcp     *types.Package
-	web     *types.Package
-	place   *types.Package
-	people  *types.Package
+	// search: package search (the indexes, the ranking, semantic search),
+	// which Wiki embeds beside content; its names are the wiki's to the
+	// guards, as they were in package wiki.
+	search *types.Package
+	mcp    *types.Package
+	web    *types.Package
+	place  *types.Package
+	people *types.Package
 	// pagefiles: package pagefiles, whose WriteText writes a page and whose
 	// pagefilesWikiOnly names only the wiki calls; its files are held
 	// (heldFolders), its names aren't among held()'s.
@@ -1579,7 +1586,7 @@ type source struct {
 // package main writes with the package's name in front (wiki.PlaceOf,
 // place.Everyone).
 func (s *source) held() []*types.Package {
-	return []*types.Package{s.wiki, s.content, s.store, s.access, s.mcp, s.web, s.place, s.people}
+	return []*types.Package{s.wiki, s.content, s.search, s.store, s.access, s.mcp, s.web, s.place, s.people}
 }
 
 // readSource: the files of package main, the wiki, the tools, the web and
@@ -1590,7 +1597,7 @@ func (s *source) held() []*types.Package {
 func readSource(t *testing.T) *source {
 	t.Helper()
 	typed, _ := readTypedSource(t)
-	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
+	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, search: typed.search, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
@@ -1973,7 +1980,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/content/pageops.go textBatch.write": 1, // the door's (WriteFiles, its only caller): a page written, unsynced
 		"internal/content/pageops.go removeFile":      1, // the door's (WriteFiles, its only caller): a page taken away
 		"internal/wiki/startup.go ensureHomePage":     1, // a new wiki's home at its start, before any request, a fixed text, so nothing a guide pulls in is asked
-		"internal/wiki/retrieval.go LogQuery":         1, // the query log, kept in Zonewiki's own folder: no page
+		"internal/search/retrieval.go LogQuery":       1, // the query log, kept in Zonewiki's own folder: no page
 		"internal/store/spool.go Store.SpoolMail":     1, // a mail into the spool: no page
 		"transfer.go importRun.moveIntoPlace":         1, // zonewiki import on the host: a whole wiki put in place
 		"transfer.go writeArchiveFile":                1, // zonewiki export on the host: the archive, outside the wiki
@@ -2036,7 +2043,9 @@ var reachedThroughLayer = []struct {
 	pkg, typ string
 	inside   []string
 }{
-	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/store", "internal/access"}},
+	// internal/search: a layer of the wiki's own, as content is (Wiki
+	// embeds both); it reads the settings, the state folder and the clock.
+	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/search", "internal/store", "internal/access"}},
 }
 
 // layerMembersToday: today's uses of those members outside, keyed

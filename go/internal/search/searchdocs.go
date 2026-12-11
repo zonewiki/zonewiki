@@ -7,7 +7,7 @@
 // index of each place's docs is in searchindex.go; what a search calls is
 // in retrieval.go, how its rankings become one list in searchrank.go.
 
-package wiki
+package search
 
 import (
 	"crypto/sha256"

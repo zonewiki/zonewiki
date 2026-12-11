@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/search"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/wiki"
@@ -153,8 +154,8 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	if !pagefiles.Exists(archive) || !pagefiles.Exists(herArchive) {
 		t.Fatal("no archives to test with")
 	}
-	byID := func() map[string]*wiki.SearchDoc {
-		out := map[string]*wiki.SearchDoc{}
+	byID := func() map[string]*search.SearchDoc {
+		out := map[string]*search.SearchDoc{}
 		for _, d := range wk.TaskSearchDocs() {
 			out[d.TaskID()] = d
 		}
@@ -290,10 +291,10 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 	}
 	// The places' indexes made, of whichever index the search asks (the
 	// sections'), and how many docs each has changed since it was made.
-	changes := map[wiki.DocPlace]int{}
-	layers := func() map[wiki.DocPlace]*wiki.DocIndex {
-		made := map[wiki.DocPlace]*wiki.DocIndex{}
-		for _, c := range []*wiki.IndexCache{&wk.SearchIndexCache, &wk.ChunkIndexCache} {
+	changes := map[search.DocPlace]int{}
+	layers := func() map[search.DocPlace]*search.DocIndex {
+		made := map[search.DocPlace]*search.DocIndex{}
+		for _, c := range []*search.IndexCache{&wk.SearchIndexCache, &wk.ChunkIndexCache} {
 			c.Mu.Lock()
 			for p, l := range c.Places {
 				if l.Base != nil {
@@ -307,7 +308,7 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 		}
 		return made
 	}
-	var first map[wiki.DocPlace]*wiki.DocIndex
+	var first map[search.DocPlace]*search.DocIndex
 	for round := 0; round < 2; round++ {
 		for _, u := range names {
 			if own, others := finds(u); own != 1 || others != 0 {

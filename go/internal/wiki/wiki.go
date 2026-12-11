@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/content"
+	"zonewiki/internal/search"
 	"zonewiki/internal/store"
 )
 
@@ -98,11 +99,11 @@ type Wiki struct {
 	// (wk.PagesMu, wk.Cfg, wk.TaskFiles, wk.CanSee(…)); made by NewWiki.
 	*content.Content
 
-	// Search: the wiki's search (Search, searchstruct.go: the semantic
-	// index, the docs' and indexes' caches) on the same Content. Embedded,
-	// so its fields and methods are the wiki's (wk.Semantic,
-	// wk.Retrieve(…)); made by NewWiki.
-	*Search
+	// Search: the wiki's search (package search: the semantic index, the
+	// docs' and indexes' caches) on the same Content. Embedded, so its
+	// fields and methods are the wiki's (wk.Semantic, wk.Retrieve(…));
+	// made by NewWiki.
+	*search.Search
 
 	// Page writes: the locks, and what waits for a write.
 
@@ -181,7 +182,7 @@ func NewWiki() *Wiki {
 	wk := &Wiki{}
 	st := store.New(wk.committed, wk.settingsTaken)
 	wk.Content = content.New(st, content.Hooks{TaskWritten: wk.taskWritten})
-	wk.Search = newSearch(wk.Content)
+	wk.Search = search.New(wk.Content)
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
 	wk.linksMade = newHourlyCap(LinksPerHour)

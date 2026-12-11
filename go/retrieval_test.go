@@ -16,11 +16,11 @@ import (
 // The list only gets shorter.
 func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 	today := map[string]int{
-		"internal/wiki/searchindex.go IndexCache.PlacePath": 1, // its files are in the index folder itself, a group's in a folder there
+		"internal/search/searchindex.go IndexCache.PlacePath": 1, // its files are in the index folder itself, a group's in a folder there
 	}
 	// The semantic index is a package (go/internal/semantic), which can't
 	// name the shared place; semantic.go is what the wiki hands it.
-	searchFiles := []string{"internal/wiki/retrieval.go", "internal/web/retrievalweb.go", "internal/wiki/searchdocs.go", "internal/wiki/searchindex.go", "internal/wiki/searchrank.go", "internal/wiki/searchstruct.go", "internal/wiki/semantic.go"}
+	searchFiles := []string{"internal/search/retrieval.go", "internal/web/retrievalweb.go", "internal/search/searchdocs.go", "internal/search/searchindex.go", "internal/search/searchrank.go", "internal/search/searchstruct.go", "internal/search/semantic.go"}
 	s := readSource(t)
 	for _, f := range searchFiles {
 		if s.files[f] == nil {
@@ -48,7 +48,7 @@ func TestSearchKeepsNoIndexForEveryoneApart(t *testing.T) {
 // what of the results they see is retrieval.go's (DocHider).
 func TestADocIsWhatItIsWhoeverSearches(t *testing.T) {
 	s := readSource(t)
-	for _, f := range []string{"internal/wiki/searchdocs.go", "internal/content/taskrecords.go"} {
+	for _, f := range []string{"internal/search/searchdocs.go", "internal/content/taskrecords.go"} {
 		if s.files[f] == nil {
 			t.Fatalf("%s isn't there: the test would pass reading nothing", f)
 		}

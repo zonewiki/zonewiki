@@ -6,6 +6,7 @@ package wiki_test
 import (
 	"testing"
 	"zonewiki/internal/content"
+	"zonewiki/internal/search"
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/semantic"
@@ -70,8 +71,8 @@ func TestATaskRecordIsKeptWhileItsTaskIsUnchanged(t *testing.T) {
 	milk := wikitest.NewTask(t, wk, "alice", "Milk", false, "list", "shop")
 	eggs := wikitest.NewTask(t, wk, "alice", "Eggs", false, "list", "shop")
 	rake := wikitest.NewTask(t, wk, "alice", "Rake", false, "list", "garden")
-	docsByID := func() map[string]*wiki.SearchDoc {
-		out := map[string]*wiki.SearchDoc{}
+	docsByID := func() map[string]*search.SearchDoc {
+		out := map[string]*search.SearchDoc{}
 		for _, d := range wk.TaskSearchDocs() {
 			out[d.TaskID()] = d
 		}

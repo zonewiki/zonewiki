@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/search"
 )
 
 // narrowedMain: spacesWiki with the main space narrowed to the group dev
@@ -49,9 +50,9 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 	docs := wk.PageSearchDocs(nil)
 	var c IndexCache
 	placeOf := func() Place {
-		c.View(wk.Search, docs, func(DocPlace) bool { return true })
+		c.View(wk.Search, docs, func(search.DocPlace) bool { return true })
 		for p := range c.Places {
-			for _, d := range c.View(wk.Search, docs, func(at DocPlace) bool { return at == p }).All() {
+			for _, d := range c.View(wk.Search, docs, func(at search.DocPlace) bool { return at == p }).All() {
 				if d.Slug == "notes/x" {
 					return p.Place
 				}
@@ -72,7 +73,7 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 	// The guide's docs, with the tasks a page of it names too, are read
 	// by the searches of who is in the main space alone.
 	for _, tasks := range []bool{false, true} {
-		at := DocPlace{Place: Place{Kind: place.OfGuide}, Tasks: tasks}
+		at := search.DocPlace{Place: Place{Kind: place.OfGuide}, Tasks: tasks}
 		if at.SeenBy(wk.Search, access.AsUser("bob")) || !at.SeenBy(wk.Search, access.AsUser("alice")) {
 			t.Errorf("the guide's docs (tasks: %v) are searched by bob, outside the main space, or not by alice", tasks)
 		}

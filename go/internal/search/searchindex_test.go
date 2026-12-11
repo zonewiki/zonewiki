@@ -1,4 +1,4 @@
-package wiki
+package search
 
 import (
 	"testing"
@@ -18,7 +18,7 @@ func TestSearchsPlacesKeyIsKeptWithoutUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sr := newSearch(cn)
+	sr := New(cn)
 	cn.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
 	if sr.placesKey() == "" {
 		t.Fatal("placesKey with alice: \"\", so the test asks nothing")

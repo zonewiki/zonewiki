@@ -37,11 +37,15 @@ import (
 //     readings. TestAccessImportsOnlyThoseBelow keeps it from importing
 //     more of Zonewiki than accessImports names (the store and leaves),
 //     and from net/http.
+//   - search (go/internal/search): the wiki's search on content: its
+//     indexes per place, who sees a document, the ranking, semantic search.
+//     TestSearchImportsOnlyThoseBelow keeps it from importing more of
+//     Zonewiki than searchImports names (content, the access layer, the
+//     store and leaves), and from net/http.
 //   - the wiki (go/internal/wiki): the operations: pages, tasks, lists,
 //     notes, places and access, history, undo, the catalog of refusals,
-//     settings, users, mail, the files Zonewiki keeps beside the pages, and
-//     the wiki's own search: its indexes per place, who sees a document,
-//     the ranking. TestWikiImportsOnlyThoseBelow keeps it from importing
+//     settings, users, mail, the files Zonewiki keeps beside the pages.
+//     TestWikiImportsOnlyThoseBelow keeps it from importing
 //     more of Zonewiki than wikiImports names (the leaf packages, the
 //     store, the access layer, the renderer and the semantic index), and from net/http.
 //   - the assistants' tools (go/internal/mcp): the MCP protocol, the tools
@@ -852,6 +856,76 @@ func TestContentImportsOnlyThoseBelow(t *testing.T) {
 	}
 }
 
+// searchImports: the packages of Zonewiki search (go/internal/search: the
+// indexes, the ranking, semantic search, which Wiki embeds beside content)
+// imports, each with why: content, the access layer, the store and leaves,
+// what the wiki imports itself. Not the wiki (Go refuses that anyway: the
+// wiki imports search), nor the tools or the web.
+var searchImports = map[string]string{
+	"zonewiki/internal/access":     "the access layer: a place's label and icon in a result, who finds a place's docs",
+	"zonewiki/internal/content":    "content, which Search embeds: the pages and tasks it indexes, who may see each",
+	"zonewiki/internal/jsonobj":    "JSON read a member at a time: the query log's lines",
+	"zonewiki/internal/mdtext":     "markdown source text: titles, headings, sections, tags",
+	"zonewiki/internal/oplog":      "Zonewiki's log, where an index file that can't be read or written is told",
+	"zonewiki/internal/pagefiles":  "the pages as files: a page's text and its stat",
+	"zonewiki/internal/place":      "what a place is, which a doc's index is chosen by",
+	"zonewiki/internal/render":     "a page's sections as the parser finds them",
+	"zonewiki/internal/semantic":   "the semantic index, which search hands its pages and tasks and asks by meaning",
+	"zonewiki/internal/store":      "the wiki's store: the settings in effect, the state folder the index files are kept in",
+	"zonewiki/internal/taskfiles":  "the task store, whose owners' files a start of the indexes reads",
+	"zonewiki/internal/taskmodel":  "a task and its owner, as a task's doc names them",
+	"zonewiki/internal/tasksyntax": "the task syntax: list names, references, a task's title in a page",
+	"zonewiki/internal/textsearch": "BM25 over a place's docs, its index files, the words of a query",
+}
+
+// searchTestImports: what of Zonewiki search's tests (its _test.go files)
+// may import besides searchImports, each with why: only packages below the
+// wiki that don't import search.
+var searchTestImports = map[string]string{
+	"zonewiki/internal/people": "a test's settings with users (searchindex_test.go)",
+}
+
+// TestSearchImportsOnlyThoseBelow: the files of package search import of
+// Zonewiki only what searchImports names (and search itself; its tests
+// also what searchTestImports names), and nothing of net/http: the wiki,
+// the tools and the web are above it.
+func TestSearchImportsOnlyThoseBelow(t *testing.T) {
+	names, _ := filepath.Glob("internal/search/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/search: the guard would pass whatever search imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			allowed := searchImports[path] != "" || path == "zonewiki/internal/search" ||
+				strings.HasSuffix(name, "_test.go") && searchTestImports[path] != ""
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: search imports of Zonewiki only content, the access layer, the store and the leaves "+
+					"searchImports names, its tests also those searchTestImports names (layers_guard_test.go), "+
+					"and nothing of net/http.", name, path)
+			}
+		}
+	}
+	for path := range searchImports {
+		if wikiImports[path] == "" || path == "zonewiki/internal/search" {
+			t.Errorf("searchImports names %s, which the wiki doesn't import itself: search imports only what is below the wiki", path)
+		}
+	}
+	for path := range searchTestImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/search" ||
+			importsReach(t, path, "zonewiki/internal/search") {
+			t.Errorf("searchTestImports names %s, which the wiki doesn't import itself, or which imports search: "+
+				"search's tests import only what is below the wiki and below search", path)
+		}
+	}
+}
+
 // wikiImports: the packages of Zonewiki the wiki (go/internal/wiki)
 // imports, each with why: leaf packages, which import nothing of Zonewiki
 // or only other leaves, the renderer and the semantic index, which import
@@ -863,6 +937,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/access":       "the access layer: places, who is in one, who may see and change what (Access there), which Wiki embeds",
 	"zonewiki/internal/asker":        "who asks, as every question of who may see or change something takes it",
 	"zonewiki/internal/content":      "content: pages and tasks (Content there), which Wiki embeds",
+	"zonewiki/internal/search":       "search: the indexes, the ranking, semantic search (Search there), which Wiki embeds beside content",
 	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the registries, the settings' companions, the caches",
 	"zonewiki/internal/commitwords":  "the words of Zonewiki's commit subjects, which a write says and a history reads",
 	"zonewiki/internal/gitrepo":      "git run in the wiki's repository, under a time limit (gitstore.go)",

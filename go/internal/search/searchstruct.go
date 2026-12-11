@@ -1,9 +1,9 @@
-// The wiki's search (the layer search of the package): the type Search,
-// which holds what the process keeps for it beside the wiki's files (the
-// semantic index, the docs' and indexes' caches, the query log's lock),
-// and newSearch, which makes it on the wiki's content.
+// The wiki's search (package search, the layer between content and the
+// wiki): the type Search, which holds what the process keeps for it beside
+// the wiki's files (the semantic index, the docs' and indexes' caches, the
+// query log's lock), and New, which makes it on the wiki's content.
 
-package wiki
+package search
 
 import (
 	"sync"
@@ -13,7 +13,7 @@ import (
 )
 
 // Search is a wiki's search: what the process keeps for it beside the
-// files, on the wiki's content. Made by newSearch, embedded in Wiki beside
+// files, on the wiki's content. Made by New, embedded in Wiki beside
 // the same Content, and handed on as a pointer, never copied: its locks
 // are its own. Its methods' receiver is sr; a method of another type that
 // reaches it takes sr *Search first (p.SeenBy(sr, user); a caller above
@@ -70,9 +70,9 @@ type Search struct {
 	PageReads atomic.Int64
 }
 
-// newSearch: the search of the wiki whose content is cn, keeping nothing
+// New: the search of the wiki whose content is cn, keeping nothing
 // yet but its indexes' file names.
-func newSearch(cn *content.Content) *Search {
+func New(cn *content.Content) *Search {
 	return &Search{
 		Content:          cn,
 		SearchIndexCache: IndexCache{File: "pages.idx"},

@@ -8,7 +8,7 @@
 // search reads, in searchindex.go; how the rankings, by words and by
 // meaning (go/internal/semantic), become one list in searchrank.go.
 
-package wiki
+package search
 
 import (
 	"fmt"

@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/search"
 	"zonewiki/internal/wiki/wikitest"
 )
 
 func TestQueryLogMovesAsideWhenFull(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"golf": "# Golf\n\nMechaniker, Bremsen.\n"})
 	wk.Settings().QueryLog = true
-	wikitest.Set(t, &wiki.QueryLogMax, 10)
+	wikitest.Set(t, &search.QueryLogMax, 10)
 	for _, q := range []string{"git push", "Mechaniker", "Bremsen"} {
 		wk.LogQuery(q, "", nil)
 	}
