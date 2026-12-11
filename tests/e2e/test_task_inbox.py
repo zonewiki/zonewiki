@@ -541,3 +541,75 @@ def test_an_upload_still_running_leaves_the_next_task_alone(alice, first, then, 
     expect(modal.locator("#task-edit-title")).to_be_focused()
     expect(alice.locator("#upload-conflict-modal")).to_be_hidden()
     assert len(held) == 1
+
+
+@pytest.mark.parametrize("refused", [False, True])
+@pytest.mark.parametrize("then", ["Second", "First"])
+@pytest.mark.parametrize("by", ["Save", "Add"])
+def test_a_comment_still_being_saved_leaves_the_next_dialog_alone(alice, by, then, refused):
+    """The dialog cancelled while its comment is saved and opened again, on
+    another task or the same: the end of that save neither saves, closes
+    nor changes what is written there by now."""
+    new(alice, "First", list="team", assignee="bob")
+    new(alice, "Second", list="team")
+    alice.goto("/tasks?list=team&view=open&group=none")
+    held = held_route(alice, "**/api/tasks/*/comments")
+    modal = open_edit(alice, "First")
+    title, field = modal.locator("#task-edit-title"), modal.locator("#task-edit-comment")
+    title.fill("First, renamed")
+    title.press("Alt+c")
+    field.fill("Called")
+    modal.locator(".task-edit-actions" if by == "Save" else "#task-edit-comments").get_by_role("button", name=by).click()
+    wait_until(alice, lambda: held, settled=False)
+    modal.get_by_role("button", name="Cancel").last.click()
+    expect(modal).to_be_hidden()
+
+    open_edit(alice, then)
+    title.fill("Another title")
+    title.press("Alt+c")
+    expect(field).to_be_enabled()
+    field.fill("A draft")
+    title.focus()
+    if refused:
+        held[0].fulfill(status=500, json={"error": "No room left"})
+        expect(alice.get_by_text("No room left")).to_be_visible()
+    else:
+        held[0].continue_()
+        expect(alice.locator(".task-item", has_text="First").locator(".task-comments-btn")).to_contain_text("1")
+    expect(title).to_be_focused()
+    expect(title).to_have_value("Another title")
+    expect(field).to_have_value("A draft")
+    assert {t["title"]: t.get("assignee") for t in alice.request.get("/api/tasks").json()} == {"First": "bob", "Second": None}
+
+    # And the dialog saves as ever, its comment too.
+    alice.unroute("**/api/tasks/*/comments")
+    modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
+    expect(modal).to_be_hidden()
+    wait_for(alice, "Another title", assignee="bob" if then == "First" else None)
+    assert [c["text"] for c in task(alice, "Another title")["comments"]] == (
+        ["Called"] if then == "First" and not refused else []) + ["A draft"]
+
+
+def test_cancel_while_the_comment_is_being_saved_drops_the_rest(alice):
+    """Save saves the comment first; cancelled meanwhile, the comment is
+    there and the task is as it was."""
+    new(alice, "First", list="team")
+    alice.goto("/tasks?list=team&view=open&group=none")
+    held = held_route(alice, "**/api/tasks/*/comments")
+    modal = open_edit(alice, "First")
+    title = modal.locator("#task-edit-title")
+    title.fill("First, renamed")
+    title.press("Alt+c")
+    modal.locator("#task-edit-comment").fill("Called")
+    modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
+    wait_until(alice, lambda: held, settled=False)
+    modal.get_by_role("button", name="Cancel").last.click()
+    expect(modal).to_be_hidden()
+    sent = []
+    alice.on("request", lambda r: sent.append((r.method, r.url.rsplit("/api/", 1)[-1])) if r.method != "GET" else None)
+    held[0].continue_()
+    expect(card(alice, "First").locator(".task-comments-btn")).to_contain_text("1")
+    alice.wait_for_load_state("networkidle")
+    assert [s for s in sent if s[1] != "render-notes"] == []
+    expect(modal).to_be_hidden()
+    assert task(alice, "First")["comments"][0]["text"] == "Called"

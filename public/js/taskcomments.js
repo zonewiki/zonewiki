@@ -168,7 +168,9 @@ async function commentWrite(url, method, body) {
 const commentsUrl = id => `/api/tasks/${encodeURIComponent(id)}/comments`;
 // Saves what the field holds (a new comment, or the edited one's text) and
 // puts the field away; an empty or unchanged text only puts it away. False
-// when the server refused: the field stays, with its text.
+// when the server refused: the field stays, with its text. False too when the
+// dialog was closed meanwhile: it may be open on another task by now, whose
+// field and Save this one's end leaves alone.
 async function saveComment() {
   const taskId = st.commentsTaskId;
   if (commentBox.hidden || !taskId) return true;
@@ -176,11 +178,13 @@ async function saveComment() {
   const text = commentInput.value.trim();
   const comment = editingCid && st.tasks.find(t => t.id === taskId)?.comments?.find(c => c.id === editingCid);
   if (!text || comment?.text === text) { closeCommentBox(); return true; }
+  const opening = app.opening();
   const hadFocus = commentBox.contains(document.activeElement);
   commentInput.disabled = true;
   const ok = comment
     ? await commentWrite(`${commentsUrl(taskId)}/${encodeURIComponent(comment.id)}`, 'PUT', { text })
     : await commentWrite(commentsUrl(taskId), 'POST', { text });
+  if (app.opening() !== opening) return false;
   commentInput.disabled = false;
   if (!ok) { commentInput.focus(); return false; }
   closeCommentBox();
@@ -221,6 +225,12 @@ commentList.addEventListener('click', async e => {
   openCommentBox(cid, comment.text);
 });
 
+// The dialog opens on a task (null: a new one).
+function startComments(task) {
+  commentInput.disabled = false;   // a comment of the opening before may still be being saved
+  closeCommentBox();
+  renderComments(task);
+}
 // The modal's Alt+C: to the field, opened if it isn't.
 function toComment() {
   if (commentBox.hidden) openCommentBox(); else commentInput.focus();
@@ -231,5 +241,5 @@ function startTell() {
   commentInput.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-return { renderHistory, renderFollow, renderComments, saveComment, openCommentBox, closeCommentBox, toComment, startTell };
+return { renderHistory, renderFollow, renderComments, saveComment, openCommentBox, startComments, toComment, startTell };
 }

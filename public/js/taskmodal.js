@@ -507,8 +507,7 @@ function openEditModal(taskId, opts) {
   editTagsInput.value = '';
   app.renderHistory(task);
   app.renderFollow(task);
-  app.closeCommentBox();
-  app.renderComments(task);
+  app.startComments(task);
   app.titleInput.placeholder = task ? '' : opts?.placeholder || 'e.g. Call Bob tomorrow #work due:fri';
   app.syncQuickPreview();
   importanceSelect.value = task?.importance || '';
@@ -607,6 +606,9 @@ function formData(assignee) {
 // what differs from it (changedFields), so a field someone else changed
 // meanwhile isn't written back as it was when the dialog opened.
 let openedData = null;
+// Which opening of an existing task's dialog this is (null: none): after a
+// wait, another one means it was closed meanwhile.
+const opening = () => app.modal.open ? openedData : null;
 // The fields of data that differ from what the dialog opened with. The
 // repeat's three go together (the server reads them as one), and a
 // private task's assignee with the list that shares it. A changed title or description says what it started from
@@ -706,5 +708,5 @@ app.wontDoBtn.addEventListener('click', () => {
   app.markWontDo(id);
 });
 
-return { assigneeNow, assignableHere, setAssignee, titleAssigns, syncAssigneeField, syncTarget, openEditModal };
+return { assigneeNow, assignableHere, setAssignee, titleAssigns, syncAssigneeField, syncTarget, openEditModal, opening };
 }

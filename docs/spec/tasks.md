@@ -1299,6 +1299,7 @@ The field has the description's markdown helpers (`markdownEditor`): lists go on
 
 ✎ edits a comment in place: the same field takes the comment's place, with its text (Save or Ctrl+Enter saves, Esc cancels without closing the modal); × deletes it with an undo toast.
 A comment still in its field is not lost: the modal's Save saves it with the task, and ✎ or × on another comment saves it first.
+A dialog cancelled while its comment is being saved still saves the comment, but nothing else: what Save was to save after it is dropped, as Cancel says, and a dialog opened meanwhile is left alone (`opening` in `js/taskmodal.js`); a comment refused then is told by the notice only.
 The text comes back with a file's line ends (`CommentText`: `\r\n` becomes `\n`).
 
 ### Who may change a comment
