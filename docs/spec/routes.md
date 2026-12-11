@@ -109,7 +109,7 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 | GET    | `/page/_deleted`      | Auto-generated list of pages deleted from git history, with one-click restore (git only) |
 | GET    | `/uncommitted`        | Uncommitted Changes: the files changed since their last commit that the user sees (git only; 404 without) |
 | GET    | `/diff-uncommitted/<slug>` | What a page's uncommitted change is, against its last commit (git only) |
-| GET    | `/api/uncommitted`    | JSON `[{ slug, title, filepath }]`: the uncommitted files the user sees (the status badge's count); 500 `{ error }` where git can't say which they are (as `/uncommitted`), never an empty list |
+| GET    | `/api/uncommitted`    | JSON `[{ slug, title, filepath }]`: the uncommitted files the user sees (the status badge's count); 500 `{ error }` where git can't say which they are (as `/uncommitted`; git's words in the log alone), never an empty list |
 | POST   | `/api/commit-all`     | Commit every uncommitted file the user may commit, each in its own commit; `{ committed, files }` (400 without git; 500 `{ error }`, nothing committed, where git can't say which are uncommitted) |
 | POST   | `/api/commit-file`    | Commit one: body `{ filepath }`; `{ success: true }`, 400 for a file that isn't uncommitted, 403 for one the user may not write, 500 where git can't say which are uncommitted |
 

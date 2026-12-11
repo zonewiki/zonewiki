@@ -161,7 +161,11 @@ func (cn *Content) CommitDrafts() {
 	authors := cn.Drafts()
 	for _, rel := range tasksyntax.SortedKeys(authors) {
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		if !cn.IsUncommitted(path) {
+		if held, err := cn.IsUncommitted(path); err != nil {
+			// Nothing written or thrown away: the text stays in its file.
+			oplog.Logf("%s's draft of %s: %v", authors[rel], rel, err)
+			continue
+		} else if !held {
 			continue
 		}
 		if _, err := cn.Land(store.Landing{User: authors[rel], Message: history.CommitMessage(rel), Paths: []string{path}}); err != nil {

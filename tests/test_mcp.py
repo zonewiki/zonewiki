@@ -1920,7 +1920,7 @@ class TestHistory:
         (versions / "other.md").write_text("# Other\n\nedited on disk\n")
         (versions / ".git" / "index").write_bytes(b"not an index")
         text = call(client, "history")[0]
-        assert text.startswith("Couldn't tell which files aren't committed yet: git ")
+        assert text.startswith("Couldn't tell which files aren't committed yet (see Zonewiki's log).\n")
 
     def test_page_versions_and_a_diff(self, client, versions):
         text, err = call(client, "history", slug="notes/p")

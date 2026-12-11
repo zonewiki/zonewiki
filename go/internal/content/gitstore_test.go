@@ -81,7 +81,7 @@ func TestCommitDrafts(t *testing.T) {
 	if got := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%an: %s", "--", "p.md").Stdout); got != "alice: Save p" {
 		t.Errorf("alice's draft: %q", got)
 	}
-	if cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "p.md")) || !cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "q.md")) {
+	if must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "p.md"))) || !must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "q.md"))) {
 		t.Error("the draft isn't committed, or a file nobody's draft is")
 	}
 	if cn.DraftAuthor(filepath.Join(cn.Cfg.Data, "p.md")) != "" {

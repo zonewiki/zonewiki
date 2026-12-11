@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
@@ -423,7 +424,7 @@ func (sv *Server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	entries, err := sv.wk.UncommittedEntries()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, M{"error": err.Error()})
+		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})
 		return
 	}
 	out := []M{}
@@ -435,6 +436,14 @@ func (sv *Server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
 		out = append(out, M{"slug": slug, "title": f.Title, "filepath": f.Filepath})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// uncommittedUnknown: the answer where git couldn't say which files aren't
+// committed; git's words (git status reads the whole wiki: they may name
+// any file) go to the log alone, as serverError's.
+func uncommittedUnknown(r *http.Request, err error) string {
+	oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+	return "Which files aren't committed couldn't be read (see Zonewiki's log)"
 }
 
 // visibleUncommitted: the uncommitted files the request may see: pages
@@ -472,7 +481,7 @@ func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 	}
 	entries, err := sv.wk.GitUncommitted()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, M{"error": err.Error(), "committed": 0, "files": []string{}})
+		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err), "committed": 0, "files": []string{}})
 		return
 	}
 	committed := []string{}
@@ -504,7 +513,7 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 	}
 	entries, err := sv.wk.GitUncommitted()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, M{"error": err.Error()})
+		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})
 		return
 	}
 	found := false

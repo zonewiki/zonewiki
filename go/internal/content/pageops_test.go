@@ -1,6 +1,7 @@
 package content
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -188,7 +189,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if got, _ := moveDataFile(t, cn, "index.md"); got != "# Home\n\nChanged.\n" {
 		t.Errorf("the home after planning: %q", got)
 	}
-	if _, there := moveDataFile(t, cn, "made.md"); !there || headSHA(t, cn) != sha || cn.IsUncommitted(home) {
+	if _, there := moveDataFile(t, cn, "made.md"); !there || headSHA(t, cn) != sha || must(cn.IsUncommitted(home)) {
 		t.Error("planning wrote something")
 	}
 
@@ -263,5 +264,42 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 				t.Errorf("kept %v; log:\n%s", kept, log)
 			}
 		})
+	}
+}
+
+// Where git can't say whether a file holds uncommitted text (its index
+// broken), an undo's plan is refused: one file asked file by file
+// (IsUncommitted), more than undoBatch asked at once (UncommittedSet).
+// Never read as "nothing uncommitted", which would write over that text.
+func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{1, undoBatch + 1} {
+		cn := importOpContent(t)
+		var paths []string
+		for i := range n {
+			p := filepath.Join(cn.Cfg.Data, fmt.Sprintf("p%d.md", i))
+			if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			paths = append(paths, p)
+		}
+		if err := cn.GitCommit("alice", "Make pages", paths...); err != nil {
+			t.Fatal(err)
+		}
+		asked, err := cn.UndoAsked(access.AsUser("alice"), []string{headSHA(t, cn)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(paths[0], []byte("# P\n\nunsaved\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cn.Cfg.Data, ".git", "index"), []byte("not an index"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if plan, err := cn.PlanUndo(asked); err == nil {
+			t.Errorf("%d files: git failed, and the undo was planned: %d steps", n, len(plan.Steps))
+		} else if strings.Contains(err.Error(), "fatal") {
+			t.Errorf("%d files: git's words said to the user: %v", n, err) // they may name any file
+		}
 	}
 }

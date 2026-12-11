@@ -199,7 +199,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	if !strings.HasPrefix(r.Stdout, "Rename list #shop to #market (test)\n") || !strings.Contains(r.Stdout, "\nshopping.md") || strings.Contains(r.Stdout, "~bob") {
 		t.Errorf("the rename's commit: %q", r.Stdout)
 	}
-	if cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "shopping.md")) {
+	if must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "shopping.md"))) {
 		t.Error("a page the rename wrote isn't committed")
 	}
 }

@@ -728,13 +728,14 @@ class TestUncommitted:
         client.post("/api/save/index", data={"content": "# Home\n\nedit\n"}, headers=HOST)
         before = head_sha(wiki_dir)
         (wiki_dir / ".git" / "index").write_bytes(b"not an index")
+        said = "Which files aren't committed couldn't be read (see Zonewiki's log)"
         resp = client.get("/api/uncommitted", headers=HOST)
-        assert resp.status_code == 500 and "git" in resp.get_json()["error"]
+        assert resp.status_code == 500 and resp.get_json()["error"] == said  # git's words in the log alone
         assert client.get("/uncommitted", headers=HOST).status_code == 500
         resp = client.post("/api/commit-all", headers=HOST)
-        assert resp.status_code == 500 and "git" in resp.get_json()["error"]
+        assert resp.status_code == 500 and resp.get_json()["error"] == said
         resp = client.post("/api/commit-file", json={"filepath": "index.md"}, headers=HOST)
-        assert resp.status_code == 500 and "git" in resp.get_json()["error"]
+        assert resp.status_code == 500 and resp.get_json()["error"] == said
         assert head_sha(wiki_dir) == before
 
 

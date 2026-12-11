@@ -949,13 +949,18 @@ func (st *Store) OldestCommit(shas []string) string {
 }
 
 // UncommittedSet: the files (relative to the wiki) git status calls
-// changed, in one call, as IsUncommitted asks for one file.
-func (st *Store) UncommittedSet() map[string]bool {
+// changed, in one call, as IsUncommitted asks for one file; an error
+// where git couldn't say (never an empty set).
+func (st *Store) UncommittedSet() (map[string]bool, error) {
+	files, err := st.GitUncommitted()
+	if err != nil {
+		return nil, err
+	}
 	set := map[string]bool{}
-	for _, f := range st.GitUncommittedFiles() {
+	for _, f := range files {
 		set[f.Filepath] = true
 	}
-	return set
+	return set, nil
 }
 
 // LatestCommits: the wiki's n latest commits, as history.RecentCommits.
@@ -997,17 +1002,21 @@ func (st *Store) NewestFirst(n int) map[string]int {
 }
 
 // IsUncommitted: the file differs from its last commit (or was never
-// committed): edits auto-saved by the editor, or made on disk.
-func (st *Store) IsUncommitted(path string) bool {
+// committed): edits auto-saved by the editor, or made on disk. An error
+// where git couldn't say (never "not uncommitted").
+func (st *Store) IsUncommitted(path string) (bool, error) {
 	if !st.Cfg.GitEnabled {
-		return false
+		return false, nil
 	}
 	rel, ok := st.WikiRel(path)
 	if !ok {
-		return false
+		return false, nil
 	}
 	r := st.RunGit("status", "--porcelain", "--", rel)
-	return r.Code == 0 && strings.TrimSpace(r.Stdout) != ""
+	if r.Code != 0 {
+		return false, fmt.Errorf("git couldn't say whether %s is committed (exit %d): %s", rel, r.Code, strings.TrimSpace(r.Stderr))
+	}
+	return strings.TrimSpace(r.Stdout) != "", nil
 }
 
 // GitShow: a file as a commit has it (ok false when it hasn't).

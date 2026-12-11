@@ -1831,7 +1831,10 @@ func (p *undoPlan) Message() string {
 // is written.
 func (cn *Content) PlanUndo(a *undoAsk) (*undoPlan, error) {
 	plan := &undoPlan{commits: a.Commits, Done: &history.Undone{}}
-	history, dirty := cn.undoLookups(a.shas(), len(a.Files))
+	history, dirty, err := cn.undoLookups(a.shas(), len(a.Files))
+	if err != nil {
+		return nil, err
+	}
 	for _, rel := range a.Files {
 		if err := plan.file(cn, a, rel, history, dirty); err != nil {
 			return nil, err
@@ -1881,7 +1884,9 @@ func (p *undoPlan) file(cn *Content, a *undoAsk, rel string, history history.Fil
 	if len(last) != len(ours) {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoHistoryLost, slug)
 	}
-	if dirty.has(cn, rel, path) {
+	if held, err := dirty.has(cn, rel, path); err != nil {
+		return err
+	} else if held {
 		if isUpload {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUncommitted, rel)
 		}
@@ -1987,14 +1992,8 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 		// uploaded meanwhile isn't overwritten.
 		cn.UploadMu.Lock()
 		defer cn.UploadMu.Unlock()
-		history, dirty := cn.undoLookups(plan.shas(), uploads)
-		for _, s := range plan.Steps {
-			if s.upload == "" {
-				continue
-			}
-			if last := cn.HistoryOf(history, s.upload, 1); len(last) != 1 || last[0] != s.newest || dirty.has(cn, s.upload, s.Path) {
-				return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, s.upload)
-			}
+		if err := cn.uploadsAsLeft(plan, uploads); err != nil {
+			return nil, err
 		}
 	}
 	paths, err := plan.write(cn, user)
@@ -2033,6 +2032,29 @@ func (p *undoPlan) write(cn *Content, user access.Asker) ([]string, error) {
 	return paths, nil
 }
 
+// uploadsAsLeft: ApplyUndo's check, under UploadMu, that each upload of
+// plan is still as these changes left it (refused where one changed
+// since, or holds what isn't committed, or git can't say).
+func (cn *Content) uploadsAsLeft(plan *undoPlan, uploads int) error {
+	history, dirty, err := cn.undoLookups(plan.shas(), uploads)
+	if err != nil {
+		return err
+	}
+	for _, s := range plan.Steps {
+		if s.upload == "" {
+			continue
+		}
+		held, err := dirty.has(cn, s.upload, s.Path)
+		if err != nil {
+			return err
+		}
+		if last := cn.HistoryOf(history, s.upload, 1); len(last) != 1 || last[0] != s.newest || held {
+			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, s.upload)
+		}
+	}
+	return nil
+}
+
 // undoBatch: from how many files on an undo asks git about all of them at
 // once (HistorySince, UncommittedSet) rather than file by file: an import
 // undone is thousands of files, two git processes each; an old change of
@@ -2042,27 +2064,36 @@ const undoBatch = 20
 // undoLookups: how UndoChangesOp asks, for files of the changes shas,
 // what changed each since and whether it holds what isn't committed: at
 // once for more than undoBatch files, else file by file (nil history,
-// nil set).
-func (cn *Content) undoLookups(shas []string, files int) (history.FileHistory, uncommitted) {
+// nil set). Where git can't say what isn't committed, an error: the undo
+// is refused, nothing written (it would write over that text).
+func (cn *Content) undoLookups(shas []string, files int) (history.FileHistory, uncommitted, error) {
 	if files <= undoBatch {
-		return nil, nil
+		return nil, nil, nil
 	}
 	history, ok := cn.HistorySince(cn.OldestCommit(shas))
 	if !ok {
 		history = nil
 	}
-	return history, cn.UncommittedSet()
+	set, err := cn.UncommittedSet()
+	if err != nil {
+		return nil, nil, pendingUnknown(err)
+	}
+	return history, set, nil
 }
 
 // uncommitted: the files git status calls changed (UncommittedSet); nil
 // asks git for each (IsUncommitted).
 type uncommitted map[string]bool
 
-func (u uncommitted) has(cn *Content, rel, path string) bool {
+func (u uncommitted) has(cn *Content, rel, path string) (bool, error) {
 	if u == nil {
-		return cn.IsUncommitted(path)
+		held, err := cn.IsUncommitted(path)
+		if err != nil {
+			return false, pendingUnknown(err)
+		}
+		return held, nil
 	}
-	return u[rel]
+	return u[rel], nil
 }
 
 // keepPending: before a write that replaces or removes the page at path,

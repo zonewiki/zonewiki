@@ -404,7 +404,9 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	state := ""
 	if !pagefiles.Exists(path) {
 		state = " (deleted: restore_page brings back a version)"
-	} else if tl.wk.IsUncommitted(path) {
+	} else if held, err := tl.wk.IsUncommitted(path); err != nil {
+		oplog.Logf("history of %s: %v", slug, err) // a note on the list alone: the list stays
+	} else if held {
 		state = " (it has changes not committed yet, newer than the first version listed)"
 	}
 	return "Versions of " + slug + state + ", newest first (" + shown + "); version | when | lines added and " +
@@ -469,7 +471,8 @@ func (tl *Tools) pageLog(user asker.Asker, path, raw string) ([]wiki.GitEntry, e
 func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
 	files, err := tl.wk.GitUncommitted()
 	if err != nil {
-		return []string{"Couldn't tell which files aren't committed yet: " + err.Error()}
+		oplog.Logf("which files aren't committed: %v", err) // git's words may name any file
+		return []string{"Couldn't tell which files aren't committed yet (see Zonewiki's log)."}
 	}
 	var pending []string
 	for _, f := range files {
