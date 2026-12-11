@@ -5,7 +5,7 @@ internal/access 1384/1974 70.1%
 internal/asker 9/10 90.0%
 internal/atomicfile 158/173 91.3%
 internal/commitwords 22/44 50.0%
-internal/content 4573/5968 76.6%
+internal/content 4633/5971 77.6%
 internal/encoder 600/613 97.9%
 internal/gitrepo 96/112 85.7%
 internal/history 161/313 51.4%

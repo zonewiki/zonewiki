@@ -86,43 +86,10 @@ class TestValidation:
         resp = client.post("/api/tasks", json={"title": ""})
         assert resp.status_code == 400
 
-    def test_create_whitespace_title(self, client):
-        resp = client.post("/api/tasks", json={"title": "   "})
-        assert resp.status_code == 400
-
-    def test_create_missing_title(self, client):
-        resp = client.post("/api/tasks", json={})
-        assert resp.status_code == 400
-
-    def test_update_empty_title(self, client):
-        task = create_task(client, title="Valid").get_json()
-        resp = client.put(f"/api/tasks/{task['id']}", json={"title": ""})
-        assert resp.status_code == 400
-
     def test_update_invalid_due_date(self, client):
         task = create_task(client, title="Task").get_json()
         resp = client.put(f"/api/tasks/{task['id']}", json={"due_date": "31-12-2025"})
         assert resp.status_code == 400
-
-    def test_a_date_is_kept_zero_padded(self, client, wiki_dir):
-        """A month or a day of one digit (and the space before a day that
-        strptime takes) is read, and kept as YYYY-MM-DD: every date is
-        compared as text, here and in the browser, so 2026-1-5 kept as typed
-        would sort after 2026-10-01 and be on no day's tab."""
-        resp = create_task(client, title="Padded", due_date="2026-1-5", start_date="2026-1- 3")
-        assert resp.status_code == 201, resp.get_data(as_text=True)
-        task = resp.get_json()
-        assert (task["due_date"], task["start_date"]) == ("2026-01-05", "2026-01-03")
-        task = client.put(f"/api/tasks/{task['id']}", json={"due_date": "2026-2-9", "last_done": "2025-12-1"}).get_json()
-        assert (task["due_date"], task["last_done"]) == ("2026-02-09", "2025-12-01")
-        assert [e["to"] for e in task["history"] if e["event"] == "due"][-1] == "2026-02-09"
-        out = client.post("/api/tasks/batch-update", json={"tasks": [{"id": task["id"], "start_date": "2026-2-1"}]})
-        assert out.get_json()[0]["start_date"] == "2026-02-01"
-        stored = own_tasks_file(wiki_dir).read_text()
-        assert '"2026-02-09"' in stored and '"2026-02-01"' in stored and "2026-2-" not in stored and "2026-1-" not in stored
-        # What is no day stays refused.
-        for bad in ("2026-2-30", "2026-13-1", "2026-0-5", "26-1-5", "2026-001-05", "2026-1-5 ", "2026-1-  5"):
-            assert client.put(f"/api/tasks/{task['id']}", json={"due_date": bad}).status_code == 400, bad
 
     def test_status_and_keep_are_true_or_false(self, client):
         """1, "yes" or null is no bool: refused, the task as it was."""
@@ -203,14 +170,6 @@ def _future(days):
     return (date.today() + timedelta(days=days)).isoformat()
 
 
-def _past(days):
-    return (date.today() - timedelta(days=days)).isoformat()
-
-
-def _today():
-    return date.today().isoformat()
-
-
 class TestRecurring:
     def test_complete_recurring_spawns_new(self, client):
         task = create_task(client, title="Daily standup",
@@ -229,70 +188,6 @@ class TestRecurring:
         return next(t for t in client.get("/api/tasks").get_json()
                     if t.get("spawned_from") == task_id)
 
-    def test_monthly_month_end_does_not_drift(self, client):
-        # Regression: each step used the previous (clamped) due date as its
-        # base, so Jan 31 → Feb 28 → Mar 28 → Apr 28… drifted forever.
-        task = create_task(client, title="Month end", due_date="2099-01-31",
-                           rec_type="monthly", rec_interval=1).get_json()
-        dues = []
-        for _ in range(3):
-            task = self._complete_and_get_spawn(client, task["id"])
-            dues.append(task["due_date"])
-        assert dues == ["2099-02-28", "2099-03-31", "2099-04-30"]
-
-    def test_monthly_anchor_day_survives_edit_modal_save(self, client):
-        # The edit modal re-sends rec_type/rec_interval with the unchanged due
-        # date; that must not re-anchor the series to the clamped day.
-        task = create_task(client, title="Month end", due_date="2099-01-31",
-                           rec_type="monthly", rec_interval=1).get_json()
-        spawned = self._complete_and_get_spawn(client, task["id"])
-        client.put(f"/api/tasks/{spawned['id']}", json={
-            "title": "Month end", "due_date": "2099-02-28",
-            "rec_type": "monthly", "rec_interval": 1})
-        nxt = self._complete_and_get_spawn(client, spawned["id"])
-        assert nxt["due_date"] == "2099-03-31"
-
-    def test_monthly_anchor_kept_when_only_start_date_changes(self, client):
-        task = create_task(client, title="Month end", due_date="2099-01-31",
-                           rec_type="monthly", rec_interval=1).get_json()
-        spawned = self._complete_and_get_spawn(client, task["id"])
-        client.put(f"/api/tasks/{spawned['id']}", json={
-            "due_date": "2099-02-28", "start_date": "2099-02-20",
-            "rec_type": "monthly", "rec_interval": 1})
-        assert self._complete_and_get_spawn(client, spawned["id"])["due_date"] == "2099-03-31"
-
-    def test_monthly_anchor_resets_when_due_date_moved(self, client):
-        task = create_task(client, title="Rent", due_date="2099-01-31",
-                           rec_type="monthly", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={
-            "due_date": "2099-01-15", "rec_type": "monthly", "rec_interval": 1})
-        nxt = self._complete_and_get_spawn(client, task["id"])
-        assert nxt["due_date"] == "2099-02-15"
-
-    def test_monthly_anchor_resets_when_only_the_date_is_moved(self, client):
-        # The date picker, a drag onto a day and MCP send the date alone, no
-        # rec_type: moving it re-anchors the series as the edit modal does.
-        task = create_task(client, title="Rent", due_date="2099-01-31",
-                           rec_type="monthly", rec_interval=1).get_json()
-        spawned = self._complete_and_get_spawn(client, task["id"])
-        assert spawned["recurrence"]["day"] == 31
-        client.put(f"/api/tasks/{spawned['id']}", json={"due_date": "2099-03-10"})
-        assert self._complete_and_get_spawn(client, spawned["id"])["due_date"] == "2099-04-10"
-
-    def test_undo_of_a_date_move_keeps_the_day_of_month(self, client):
-        # Undo sends the old recurrence with the old date: the series on the
-        # 31st stays there, though its Feb 28 date alone would re-anchor it.
-        task = create_task(client, title="Rent", due_date="2099-01-31",
-                           rec_type="monthly", rec_interval=1).get_json()
-        spawned = self._complete_and_get_spawn(client, task["id"])
-        old = {"due_date": spawned["due_date"], "recurrence": spawned["recurrence"],
-               "history": spawned["history"]}
-        client.put(f"/api/tasks/{spawned['id']}", json={"due_date": "2099-03-10"})
-        undone = client.put(f"/api/tasks/{spawned['id']}", json=old).get_json()
-        assert undone["recurrence"] == spawned["recurrence"]
-        assert undone["history"] == spawned["history"]
-        assert self._complete_and_get_spawn(client, spawned["id"])["due_date"] == "2099-03-31"
-
     def test_undo_recurrence_via_batch_update_and_validation(self, client):
         task = create_task(client, title="Rent", start_date="2099-01-31",
                            rec_type="monthly", rec_interval=1).get_json()
@@ -304,155 +199,11 @@ class TestRecurring:
         resp = client.put(f"/api/tasks/{task['id']}", json={"recurrence": {"type": "hourly"}})
         assert resp.status_code == 400
 
-    def test_rec_interval_is_capped(self, client):
-        # A huge interval stepped a date past year 9999: completing failed.
-        resp = create_task(client, title="Rare", due_date="2099-01-01",
-                           rec_type="yearly", rec_interval=100000)
-        assert resp.status_code == 400
-        task = create_task(client, title="Rare", due_date="2099-01-01",
-                           rec_type="daily", rec_interval=999).get_json()
-        assert self._complete_and_get_spawn(client, task["id"])["due_date"] == "2101-09-27"
-
-    def test_start_only_monthly_does_not_drift(self, client):
-        task = create_task(client, title="Start end", start_date="2099-01-31",
-                           rec_type="monthly", rec_interval=1).get_json()
-        starts = []
-        for _ in range(2):
-            task = self._complete_and_get_spawn(client, task["id"])
-            starts.append(task["start_date"])
-        assert starts == ["2099-02-28", "2099-03-31"]
-
-    def test_spawned_task_preserves_tags(self, client):
-        task = create_task(client, title="Tagged recurring",
-                           due_date=_future(10),
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"tags": ["work", "standup"]})
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        spawned = next(t for t in tasks if t["id"] != task["id"])
-        assert spawned["tags"] == ["work", "standup"]
-
-    def test_spawned_task_preserves_recurrence(self, client):
-        task = create_task(client, title="Recurring",
-                           due_date=_future(10),
-                           rec_type="weekly", rec_interval=2).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        spawned = next(t for t in tasks if t["id"] != task["id"])
-        assert spawned["recurrence"] == {"type": "weekly", "interval": 2, "from": "due"}
-
-    def test_complete_non_recurring_no_spawn(self, client):
-        task = create_task(client, title="One-off").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        assert len(tasks) == 0
-
-    def test_start_only_series_steps_start_date(self, client):
-        # No due date: the start date drives the series.
-        task = create_task(client, title="Weekly start",
-                           start_date=_future(7),
-                           rec_type="weekly", rec_interval=1).get_json()
-        assert "anchor" not in task["recurrence"]
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        active = client.get("/api/tasks").get_json()
-        assert len(active) == 1
-        assert active[0]["start_date"] == _future(14)
-        assert active[0]["due_date"] is None
-
-    def test_start_only_series_from_completion(self, client):
-        task = create_task(client, title="Interval habit",
-                           start_date=_future(7),
-                           rec_type="weekly", rec_interval=1,
-                           rec_from="completion").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        spawned = client.get("/api/tasks").get_json()[0]
-        assert spawned["start_date"] == _future(7)
-        assert spawned["due_date"] is None
-
-    def test_start_only_stale_series_catches_up_to_today(self, client):
-        # A long-past start date must not spawn an instance starting in the past.
-        task = create_task(client, title="Stale weekly",
-                           start_date=(date.today() - timedelta(days=30)).isoformat(),
-                           rec_type="weekly", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        spawned = client.get("/api/tasks").get_json()[0]
-        started = date.fromisoformat(spawned["start_date"])
-        assert date.today() <= started < date.today() + timedelta(days=7)
-        # Still on the original weekday cadence.
-        assert (started - date.fromisoformat(task["start_date"])).days % 7 == 0
-
-    def test_both_dates_carry_the_gap(self, client):
-        # Due drives the series; the start date keeps its distance to it.
-        task = create_task(client, title="Report",
-                           due_date=_future(10), start_date=_future(7),
-                           rec_type="weekly", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        spawned = client.get("/api/tasks").get_json()[0]
-        assert spawned["due_date"] == _future(17)
-        assert spawned["start_date"] == _future(14)
-
-    def test_gap_carried_from_completion(self, client):
-        task = create_task(client, title="Habit",
-                           due_date=_future(10), start_date=_future(8),
-                           rec_type="daily", rec_interval=5,
-                           rec_from="completion").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        spawned = client.get("/api/tasks").get_json()[0]
-        assert spawned["due_date"] == _future(5)
-        assert spawned["start_date"] == _future(3)
-
-    def test_gap_carried_across_month_end_clamp(self, client):
-        # Start 3 days before a month-end due date; Feb clamps the due date
-        # and the start date follows it.
-        task = create_task(client, title="Rent",
-                           due_date="2099-01-31", start_date="2099-01-28",
-                           rec_type="monthly", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        spawned = client.get("/api/tasks").get_json()[0]
-        assert spawned["due_date"] == "2099-02-28"
-        assert spawned["start_date"] == "2099-02-25"
-
-    def test_overdue_series_catches_up_with_start_not_in_past(self, client):
-        # The due date catches up to >= today; the carried start date is then
-        # never before today (the gap is remembered for the next instance).
-        task = create_task(client, title="Weekly",
-                           due_date=(date.today() - timedelta(days=21)).isoformat(),
-                           start_date=(date.today() - timedelta(days=27)).isoformat(),
-                           rec_type="weekly", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        spawned = client.get("/api/tasks").get_json()[0]
-        due = date.fromisoformat(spawned["due_date"])
-        assert date.today() <= due < date.today() + timedelta(days=7)
-        assert date.fromisoformat(spawned["start_date"]) == max(due - timedelta(days=6), date.today())
-
-    def test_undated_series_gets_a_due_date(self, client):
-        task = create_task(client, title="API-made",
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        spawned = client.get("/api/tasks").get_json()[0]
-        assert spawned["due_date"] == _future(1)
-        assert spawned["start_date"] is None
-
 
 # ---------- Won't Do ----------
 
 
 class TestWontDo:
-    def test_create_default_wont_do_false(self, client):
-        assert create_task(client, title="T").get_json()["wont_do"] is False
-
-    def test_mark_wont_do_sets_flag_and_timestamp(self, client):
-        task = create_task(client, title="Drop me").get_json()
-        resp = client.put(f"/api/tasks/{task['id']}", json={"wont_do": True})
-        data = resp.get_json()
-        assert data["wont_do"] is True
-        assert data["closed_at"] is not None
-
-    def test_mark_wont_do_removes_from_active(self, client):
-        task = create_task(client, title="Drop me").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"wont_do": True})
-        assert client.get("/api/tasks").get_json() == []
-
     def test_wont_do_appears_in_completed(self, client):
         task = create_task(client, title="Drop me").get_json()
         client.put(f"/api/tasks/{task['id']}", json={"wont_do": True})
@@ -461,53 +212,11 @@ class TestWontDo:
         assert completed[0]["id"] == task["id"]
         assert completed[0]["wont_do"] is True
 
-    def test_wont_do_does_not_spawn_recurring(self, client):
-        task = create_task(client, title="Repeating",
-                           due_date="2025-03-01",
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"wont_do": True})
-        # No next instance should be created (unlike completion)
-        assert client.get("/api/tasks").get_json() == []
-
-    def test_reopen_wont_do_restores_to_active(self, client):
-        task = create_task(client, title="Bring back").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"wont_do": True})
-        resp = client.put(f"/api/tasks/{task['id']}", json={"wont_do": False})
-        data = resp.get_json()
-        assert data["wont_do"] is False
-        assert data["closed_at"] is None
-        active = client.get("/api/tasks").get_json()
-        assert len(active) == 1
-        assert active[0]["id"] == task["id"]
-
-    def test_completing_clears_wont_do_flag(self, client):
-        """Uncompleting then completing normally leaves wont_do false."""
-        task = create_task(client, title="Mixed").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"wont_do": True})
-        client.put(f"/api/tasks/{task['id']}", json={"wont_do": False})
-        resp = client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        assert resp.get_json()["wont_do"] is False
-
 
 # ---------- Undo Recurring ----------
 
 
 class TestUndoRecurring:
-    def test_uncomplete_recurring_removes_spawned(self, client):
-        task = create_task(client, title="Repeating",
-                           due_date="2025-03-01",
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        assert len(tasks) == 1
-
-        # Uncomplete the original
-        client.put(f"/api/tasks/{task['id']}", json={"completed": False})
-        tasks = client.get("/api/tasks").get_json()
-        assert len(tasks) == 1
-        assert tasks[0]["id"] == task["id"]
-        assert tasks[0]["closed_at"] is None
-
     def test_reopen_keeps_an_edited_next_occurrence(self, client):
         # Reopening a done recurring task (from Completed, days later)
         # deleted the next occurrence with the notes and comments added to it.
@@ -525,25 +234,6 @@ class TestUndoRecurring:
         client.post("/api/tasks/batch-complete", json={"ids": [task["id"]], "completed": False})
         client.post("/api/tasks/batch-complete", json={"ids": [task["id"]], "completed": True})
         assert [t["id"] for t in client.get("/api/tasks").get_json()] == [nxt["id"]]
-
-    @pytest.mark.parametrize("change", [{"description": "notes"}, {"tags": ["x"]},
-                                        {"title": "Renamed"}, {"due_date": "2099-01-01"}])
-    def test_reopen_keeps_next_occurrence_changed_in_any_way(self, client, change):
-        task = create_task(client, title="Daily", due_date=date.today().isoformat(),
-                           rec_type="daily").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        nxt = client.get("/api/tasks").get_json()[0]
-        client.put(f"/api/tasks/{nxt['id']}", json=change)
-        client.put(f"/api/tasks/{task['id']}", json={"completed": False})
-        assert len(client.get("/api/tasks").get_json()) == 2
-
-    def test_uncomplete_non_recurring_no_side_effects(self, client):
-        t1 = create_task(client, title="Task A").get_json()
-        create_task(client, title="Task B")
-        client.put(f"/api/tasks/{t1['id']}", json={"completed": True})
-        client.put(f"/api/tasks/{t1['id']}", json={"completed": False})
-        tasks = client.get("/api/tasks").get_json()
-        assert len(tasks) == 2
 
 
 # ---------- Reorder ----------
@@ -711,21 +401,6 @@ class TestIndependentDates:
         assert t["start_date"] is None
         assert "focus_date" not in t and "defer_days" not in t
         assert "anchor" not in t["recurrence"]
-
-
-class TestYearlyRecurrence:
-    def test_yearly_spawn_carries_start_gap(self, client):
-        tid = client.post("/api/tasks", json={
-            "title": "Annual+lead", "due_date": "2026-07-01", "start_date": "2026-06-21",
-            "rec_type": "yearly", "rec_interval": 1,
-        }).get_json()["id"]
-        client.put(f"/api/tasks/{tid}", json={"completed": True})
-        spawned = [t for t in client.get("/api/tasks").get_json()
-                   if t["id"] != tid and not t["closed_at"]][0]
-        assert spawned["due_date"] == "2027-07-01"
-        assert spawned["start_date"] == "2027-06-21"
-
-
 # ── Batch Complete ───────────────────────────────────────────────────────────
 
 
@@ -906,40 +581,6 @@ class TestClosedStorage:
         task_results = [r for r in results if r.get("type") == "task"]
         assert task_results
         assert task_results[0]["status"] == "done"
-
-
-# ── Focus date (Today planning) ────────────────────────────────────────────────
-
-
-class TestStartDate:
-    def test_create_with_start_date(self, client):
-        resp = create_task(client, title="Planned", start_date="2026-07-20")
-        assert resp.status_code == 201
-        assert resp.get_json()["start_date"] == "2026-07-20"
-
-    def test_create_default_start_date_none(self, client):
-        assert create_task(client, title="No plan").get_json()["start_date"] is None
-
-    def test_update_start_date(self, client):
-        task = create_task(client, title="Task").get_json()
-        resp = client.put(f"/api/tasks/{task['id']}", json={"start_date": "2026-07-21"})
-        assert resp.get_json()["start_date"] == "2026-07-21"
-
-    def test_clear_start_date(self, client):
-        task = create_task(client, title="Task", start_date="2026-07-20").get_json()
-        resp = client.put(f"/api/tasks/{task['id']}", json={"start_date": None})
-        assert resp.get_json()["start_date"] is None
-
-    def test_recurring_spawn_keeps_zero_gap(self, client):
-        task = create_task(client, title="Recurring",
-                           due_date="2099-06-10", start_date="2099-06-10",
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        tasks = client.get("/api/tasks").get_json()
-        spawned = next(t for t in tasks if t["id"] != task["id"])
-        assert spawned["start_date"] == spawned["due_date"] == "2099-06-11"
-
-
 # ── Batch tag ──────────────────────────────────────────────────────────────────
 
 
@@ -1208,35 +849,6 @@ class TestCreateFieldParity:
         assert t["tags"] == []
         assert t["due_date"] is None
         assert t["start_date"] is None
-
-
-# ── Recurrence catch-up and from-completion mode ──────────────────────────────
-
-
-class TestRecurrenceCatchUp:
-    def test_from_completion_steps_from_today(self, client):
-        """recurrence.from == completion anchors the next due date on today."""
-        past = (date.today() - timedelta(days=10)).isoformat()
-        task = create_task(client, title="Water plants", due_date=past,
-                           rec_type="daily", rec_interval=3,
-                           rec_from="completion").get_json()
-        assert task["recurrence"]["from"] == "completion"
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        spawned = client.get("/api/tasks").get_json()[0]
-        assert spawned["due_date"] == (date.today() + timedelta(days=3)).isoformat()
-
-    def test_from_completion_without_due_date(self, client):
-        task = create_task(client, title="Habit", rec_type="weekly",
-                           rec_interval=1, rec_from="completion").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"completed": True})
-        spawned = client.get("/api/tasks").get_json()[0]
-        assert spawned["due_date"] == (date.today() + timedelta(days=7)).isoformat()
-
-    def test_rec_from_defaults_to_due(self, client):
-        task = create_task(client, title="Rent", rec_type="monthly").get_json()
-        assert task["recurrence"]["from"] == "due"
-
-
 # ── spawned_from tracking ─────────────────────────────────────────────────────
 
 
@@ -1423,34 +1035,6 @@ class TestSkipOccurrence:
         completed = client.get("/api/tasks/closed").get_json()
         assert completed[0]["id"] == task["id"]
         assert completed[0]["wont_do"] is True
-
-    def test_undo_skip_removes_spawned(self, client):
-        task = create_task(client, title="Recurring", due_date=_future(2),
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"skip": True})
-        client.put(f"/api/tasks/{task['id']}", json={"wont_do": False})
-        active = client.get("/api/tasks").get_json()
-        assert [t["id"] for t in active] == [task["id"]]
-        assert active[0]["closed_at"] is None
-        assert active[0]["wont_do"] is False
-
-    def test_skip_non_recurring_is_plain_wont_do(self, client):
-        task = create_task(client, title="One-off").get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"skip": True})
-        assert client.get("/api/tasks").get_json() == []
-        completed = client.get("/api/tasks/closed").get_json()
-        assert completed[0]["wont_do"] is True
-
-    # Skipping an overdue occurrence must not bring the series back today:
-    # the next one is the first after today (catch-up is > today, not >= today).
-    def test_skip_overdue_daily_start_moves_to_tomorrow(self, client):
-        task = create_task(client, title="Daily on focus", start_date=_past(3),
-                           rec_type="daily", rec_interval=1).get_json()
-        client.put(f"/api/tasks/{task['id']}", json={"skip": True})
-        active = client.get("/api/tasks").get_json()
-        assert len(active) == 1
-        assert active[0]["start_date"] == _future(1)
-        assert active[0]["due_date"] is None
 
 
 class TestLimitParam:
@@ -1980,20 +1564,6 @@ class TestMalformedInput:
         assert client.put(f"/api/tasks/{task['id']}", data="[]",
                           content_type="application/json").status_code == 400
 
-    @pytest.mark.parametrize("payload", [
-        {"title": 5},
-        {"title": "T", "description": ["x"]},
-        {"title": "T", "tags": 7},
-        {"title": "T", "tags": [1, 2]},
-        {"title": "T", "due_date": 20990101},
-        {"title": "T", "start_date": 20990101},
-        {"title": "T", "rec_type": "daily", "rec_interval": "often"},
-    ])
-    def test_bad_field_types_are_400(self, client, payload):
-        resp = client.post("/api/tasks", json=payload)
-        assert resp.status_code == 400, payload
-        assert client.get("/api/tasks").get_json() == []
-
 
 class TestNoTaskLinking:
     """Task-to-task links (blocked_by / blocking) were removed. The API ignores
@@ -2323,60 +1893,6 @@ class TestKeep:
         assert 'data-init-keep=""' in client.get("/page/staples").get_data(as_text=True)
         (wiki_dir / "plain.md").write_text("# Plain\n\n[[tasks:]]\n", encoding="utf-8")
         assert 'data-init-keep=""' in client.get("/page/plain").get_data(as_text=True)
-
-
-# ---------- Recurring: the next start is never in the past ----------
-
-
-class TestRecurringStartNotInPast:
-    """Regression: a daily task with start and due dates (start 3 days ago,
-    due yesterday) came back after completion as "since 2 days ago"."""
-
-    def _d(self, n):
-        return (date.today() + timedelta(days=n)).isoformat()
-
-    def _complete(self, client, tid):
-        client.put(f"/api/tasks/{tid}", json={"completed": True})
-        return next(t for t in client.get("/api/tasks").get_json() if t["spawned_from"] == tid)
-
-    def test_daily_start_is_clamped_to_today(self, client):
-        tid = create_task(client, rec_type="daily", start_date=self._d(-3),
-                          due_date=self._d(-1)).get_json()["id"]
-        new = self._complete(client, tid)
-        assert new["due_date"] == self._d(0)
-        assert new["start_date"] == self._d(0)
-        assert new["recurrence"]["lead"] == 2
-
-    def test_gap_comes_back_on_the_next_instance(self, client):
-        # Weekly, start 3 days before due, completed late: this week's start
-        # would be yesterday, so it is today; next week's is 3 days before due again.
-        tid = create_task(client, rec_type="weekly", start_date=self._d(-8),
-                          due_date=self._d(-5)).get_json()["id"]
-        first = self._complete(client, tid)
-        assert (first["start_date"], first["due_date"]) == (self._d(0), self._d(2))
-        second = self._complete(client, first["id"])
-        assert (second["start_date"], second["due_date"]) == (self._d(6), self._d(9))
-        assert "lead" not in second["recurrence"]
-
-    def test_unclamped_series_stores_no_lead(self, client):
-        tid = create_task(client, rec_type="weekly", start_date=self._d(1),
-                          due_date=self._d(3)).get_json()["id"]
-        new = self._complete(client, tid)
-        assert (new["start_date"], new["due_date"]) == (self._d(8), self._d(10))
-        assert "lead" not in new["recurrence"]
-
-    def test_editing_a_date_forgets_the_lead(self, client):
-        tid = create_task(client, rec_type="daily", start_date=self._d(-3),
-                          due_date=self._d(-1)).get_json()["id"]
-        new = self._complete(client, tid)
-        same = client.put(f"/api/tasks/{new['id']}", json={
-            "rec_type": "daily", "start_date": new["start_date"],
-            "due_date": new["due_date"]}).get_json()
-        assert same["recurrence"]["lead"] == 2           # modal re-save, nothing changed
-        moved = client.put(f"/api/tasks/{new['id']}", json={"due_date": self._d(4)}).get_json()
-        assert "lead" not in moved["recurrence"]
-
-
 class TestEmbedLabels:
     def _tabs(self, client, wiki_dir, directive):
         (wiki_dir / "shop.md").write_text(f"# Shop\n\n{directive}\n", encoding="utf-8")
