@@ -23,6 +23,7 @@ func TestNameRefused(t *testing.T) {
 		{"spaces/~alice/x", tilde("spaces/~alice/x")},
 		{"notes/~x", tilde("notes/~x")},
 		{"spaces/~/alice/~x", tilde("spaces/~/alice/~x")},
+		{"spaces/~/alice/~", tilde("spaces/~/alice/~")}, // "~" placed only right after spaces/
 	} {
 		why, ok := NameRefused(c.slug)
 		if got := why.String(); !ok || got != c.want {
