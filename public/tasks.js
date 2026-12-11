@@ -376,7 +376,8 @@ listEl.addEventListener('click', e => {
   // followed on the selected card, and selects any other, as the title does.
   const listLink = !!card && !pressedSelected && e.target.closest('a.task-tag-list');
   if (listLink) e.preventDefault();
-  else if (!card || e.target.closest('input, button, a, label, .task-clickable-date')) return;
+  // A figure in the notes or comments opens enlarged (js/enlarge.js).
+  else if (!card || e.target.closest('input, button, a, label, .task-clickable-date, .enlargeable')) return;
   const id = card.dataset.id;
   if (pressedSelected) { openEditModal(id); return; }
   setSelected(id);

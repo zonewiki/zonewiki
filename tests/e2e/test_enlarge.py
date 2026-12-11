@@ -5,7 +5,7 @@ JS error or a Content-Security-Policy violation."""
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TOUCH_PHONE, box_of, still, wait_until
+from conftest import LONG_PRESS_MS, PHONE, TOUCH_PHONE, box_of, quick_touch, still, wait_until
 
 DIAGRAM = "```mermaid\nflowchart LR\n" + "\n".join(
     f"  A{i}[Step number {i}] --> A{i + 1}[Step number {i + 1}]" for i in range(12)) + "\n```\n"
@@ -291,6 +291,69 @@ def test_a_tasks_notes_and_comments_have_it_too(page, wiki):
     page.keyboard.press("Escape")
     expect(_viewer(page)).to_be_hidden()
     expect(modal).to_be_visible()
+
+
+def _card_with_figures(page, wiki):
+    """A card whose notes and comments show figures, its details open."""
+    _svg_file(wiki, "wide.svg", 2400, 1200)
+    tid = page.request.post("/api/tasks", data={
+        "title": "Draw", "description": "![Plan](/_assets/wide.svg)\n\n" + DIAGRAM}).json()["id"]
+    page.request.post(f"/api/tasks/{tid}/comments", data={"text": "![Photo](/_assets/wide.svg)"})
+    page.goto("/tasks?view=open&group=none")
+    card = page.locator(".task-item").filter(has=page.get_by_text("Draw", exact=True))
+    card.get_by_role("button", name="Has a description").click()
+    expect(card.locator(".task-desc .mermaid-diagram.enlargeable svg")).to_be_visible()
+    expect(card.locator("img.enlargeable")).to_have_count(2)
+    return card
+
+
+CARD_FIGURES = (".task-desc img", ".task-desc .mermaid-diagram", ".task-comment-body img")
+
+
+@pytest.mark.parametrize("touch", [True, False])
+def test_a_tap_or_click_on_a_cards_figure_opens_the_viewer_alone(new_page, wiki, touch):
+    # On touch a tap on the selected card opens the task's dialog; with the
+    # mouse a double click does.
+    page = new_page(**(TOUCH_PHONE if touch else {}))
+    card = _card_with_figures(page, wiki)
+    for at in CARD_FIGURES:
+        el = card.locator(at)
+        el.tap() if touch else el.dblclick()
+        expect(_viewer(page)).to_be_visible()
+        expect(page.locator(".task-edit-modal[open]")).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(_viewer(page)).to_be_hidden()
+        expect(page.locator(".task-edit-modal[open]")).to_have_count(0)
+    if touch:                                                          # beside a figure it still does
+        card.get_by_text("Draw", exact=True).tap()
+        expect(page.locator(".task-edit-modal[open]")).to_be_visible()
+
+
+@pytest.mark.parametrize("at", CARD_FIGURES)
+def test_a_long_press_or_a_swipe_on_a_cards_figure_opens_nothing(new_page, wiki, at):
+    page = new_page(**TOUCH_PHONE)
+    el = _card_with_figures(page, wiki).locator(at)
+    el.scroll_into_view_if_needed()
+    still(page)
+    b = box_of(el)
+    x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+    cdp = page.context.new_cdp_session(page)
+
+    def finger(kind, *at):
+        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": px, "y": y} for px in at]})
+    page.evaluate("addEventListener('touchend', e => (window.ends ??= []).push(e.defaultPrevented))")
+    quick_touch(page, cdp, (x, y), (x - 15, y))                        # a swipe, let go short of its action
+    finger("touchMove", x - 40)
+    finger("touchEnd")
+    wait_until(page, lambda: page.evaluate("window.ends") == [True])
+    finger("touchStart", x)
+    page.wait_for_timeout(LONG_PRESS_MS + 300)
+    finger("touchEnd")
+    expect(page.locator(".tasks-app")).to_contain_class("tasks-selecting")   # selection mode, as anywhere on a card
+    expect(page.locator("#img-lightbox[open], .task-edit-modal[open]")).to_have_count(0)
+    # There a tap drops the card, or adds it.
+    el.tap()
+    expect(page.locator("#img-lightbox[open], .task-edit-modal[open]")).to_have_count(0)
 
 
 def test_a_diagram_in_a_task_with_a_form_posts_nothing_enlarged(page, wiki):
