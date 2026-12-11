@@ -72,7 +72,8 @@ func TestGivenToOthers(t *testing.T) {
 	}
 }
 
-// Whole days between two days, a day the clocks went back counted as one.
+// Whole days between two days, a day either clock change made 23 or 25
+// hours long counted as one.
 func TestDaysBetween(t *testing.T) {
 	t.Parallel()
 	vienna, err := time.LoadLocation("Europe/Vienna")
@@ -96,6 +97,12 @@ func TestDaysBetween(t *testing.T) {
 		{"2026-10-24", "2026-10-26", 2}, // the 25th has 25 hours
 		{"2026-10-25", "2026-10-26", 1},
 		{"2025-12-31", "2026-01-31", 31},
+		{"2026-03-29", "2026-03-30", 1}, // the 29th has 23 hours
+		{"2026-03-30", "2026-03-29", -1},
+		{"2026-03-26", "2026-04-02", 7},
+		{"2026-03-29", "2026-03-29", 0},
+		{"2026-10-22", "2026-10-29", 7},
+		{"2026-10-29", "2026-10-22", -7},
 	} {
 		if got := DaysBetween(day(c.a), day(c.b)); got != c.want {
 			t.Errorf("%s to %s: %d, want %d", c.a, c.b, got, c.want)

@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -328,10 +329,10 @@ func UUID4() string {
 // UUID4RE: an id as UUID4 makes them.
 var UUID4RE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
-// DaysBetween: the whole days from a to b, rounded to the hour first, so a
-// day that a clock change made 23 or 25 hours long is one.
+// DaysBetween: the whole days from a to b, two midnights, rounded to the
+// nearest day, so a day that a clock change made 23 or 25 hours long is one.
 func DaysBetween(a, b time.Time) int {
-	return int(b.Sub(a).Round(time.Hour).Hours() / 24)
+	return int(math.Round(b.Sub(a).Hours() / 24))
 }
 
 // A task's history: what happened and when, newest last, capped. Undo
