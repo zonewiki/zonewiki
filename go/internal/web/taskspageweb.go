@@ -1,0 +1,225 @@
+// The Tasks page in the browser (docs/spec/tasks.md): its cases (all,
+// mine, a list) and its view. The route table is in routes.go.
+
+package web
+
+import (
+	"html/template"
+	"net/http"
+	"net/url"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/tasklogic"
+	"zonewiki/internal/tasksyntax"
+	"zonewiki/internal/wiki"
+)
+
+// tasksPage: /tasks, every task; with ?list= that list (by its ref), with
+// its settings, ?list=none the tasks in no list; with ?mine=1 My tasks,
+// the user's home view (mineFilter); with ?tag= every task, filtered by the tag (tasks.js
+// reads it). Every link to "the tasks" goes here; [[tasks: …]] embeds are
+// for views on ordinary pages.
+func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
+	rq := sv.newReq(r)
+	q := r.URL.Query()
+	var c tasksCase
+	switch ref := tasksyntax.CleanList(q.Get("list")); {
+	case ref != "":
+		c = sv.listTasksCase(rq, ref)
+	case q.Get("mine") != "":
+		// ?mine=1: My tasks, one task app; with no list in the wiki that is
+		// every task, at /tasks.
+		if len(rq.TaskLists(sv.wk.Content)) == 0 {
+			http.Redirect(w, r, "/tasks", http.StatusFound)
+			return
+		}
+		c = sv.mineTasksCase(rq)
+	case q.Get("updates") != "":
+		// ?updates=1: where Updates was, a view of the tasks until it became
+		// a page of its own (updates.go), which sends who has none on.
+		http.Redirect(w, r, tasklogic.UpdatesHref, http.StatusFound)
+		return
+	default:
+		c = sv.allTasksCase(rq.Who())
+	}
+	if c.place != "" {
+		rq.TasksPlace = c.place
+		rememberTasksPlace(w, r, c.place)
+	}
+	// Wide: the side columns on big screens, the lists on the left.
+	sv.page(w, rq, http.StatusOK, "tasks_page.html", c.title, shell{wide: true}, sv.tasksPageViewOf(rq, q, c))
+}
+
+// tasksCase: which view /tasks shows (All tasks, a list, the Inbox, My
+// tasks, or a list that isn't there) and what it is called. place is the
+// view's key in the list switcher ("all", "list:<ref>", the Inbox's,
+// "mine"; "" for a missing list: nothing in the switcher is current); key
+// names the view for the navigation trail (the breadcrumb's; no page has
+// it); sections and chip: a list's Backlinks.
+type tasksCase struct {
+	params         wiki.TasksParams
+	title, heading string
+	list           *wiki.ListInfo
+	missing        string // the name ?list= gave when no list has it
+	mine, inbox    bool
+	sections       []linkSection
+	chip           template.HTML
+	crumbs         []wiki.Crumb
+	key, place     string
+}
+
+// allTasksCase: /tasks, every task.
+func (sv *Server) allTasksCase(user asker.Asker) tasksCase {
+	return tasksCase{params: sv.allTasksParams(user), title: "Tasks", heading: "All tasks",
+		crumbs: []wiki.Crumb{{Label: "Tasks", Href: ""}}, key: "/tasks", place: "all"}
+}
+
+// mineTasksCase: ?mine=1, My tasks.
+func (sv *Server) mineTasksCase(rq *wiki.Req) tasksCase {
+	return tasksCase{params: sv.wk.MineParams(rq.Who()), title: "My tasks", heading: "My tasks", mine: true,
+		crumbs: []wiki.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: "My tasks", Href: ""}}, key: tasklogic.MineHref, place: "mine"}
+}
+
+// listTasksCase: ?list=<ref>: the list of that ref, the Inbox (?list=inbox,
+// the tasks in no list), or, when there is neither, the name it gave.
+func (sv *Server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
+	c := tasksCase{key: "/tasks?list=" + ref}
+	name := ref
+	if l, ok := tasksyntax.ResolveList(ref, rq.TaskLists(sv.wk.Content)); ok {
+		c.list, c.params, name, c.place = &l, l.Params, sv.listLabel(l), "list:"+l.Ref // the name as the list has it, with its space
+		// Backlinks: the pages that embed the list, as a page's are.
+		if pages := rq.ListPages(sv.wk.Content, l.Ref); len(pages) > 0 {
+			c.sections = []linkSection{{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(pages)}}
+			c.chip = macro("backlinks_chip", pageLinks(pages))
+		}
+		c.title, c.heading = "List: "+name, "List: "+name
+	} else if tasksyntax.IsInbox(ref, rq.TaskLists(sv.wk.Content)) && rq.HasInbox(sv.wk.Content) {
+		c.params, name, c.place, c.title, c.heading = sv.inboxParams(rq.Who()), "Inbox", tasksyntax.InboxRef, "Inbox", "Inbox"
+		c.inbox = true
+	} else {
+		c.missing, c.title, c.heading = ref, "List: "+name, "List: "+name
+	}
+	c.crumbs = []wiki.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: name, Href: ""}}
+	return c
+}
+
+// tasksPageViewOf: the data of /tasks for the view c: its tasks, the list
+// switcher, the ⋯ menu and its dialogs (q: a dialog back from a refusal).
+func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *tasksPageView {
+	var tasksHTML string
+	if c.missing != "" {
+		tasksHTML = sv.noListHTML(rq, c.missing, "", 0)
+	} else {
+		tasksHTML = sv.buildTasksEmbed(rq, c.params, 0, false, "", "", sv.tasksInitial(rq, paramsScope(c.params)))
+	}
+	more, places := sv.taskSwitcher(rq, c.place)
+	v := &tasksPageView{Heading: c.heading, Missing: c.missing,
+		Menu: !rq.Sharing && (c.missing == "" || sv.wk.MayWriteTasks(rq.Who()) == nil), Write: sv.wk.MayWriteTasks(rq.Who()) == nil, Users: sv.wk.PrivateFolder(rq.User) != "",
+		Mine: c.mine, MineAssigns: c.mine && sv.wk.MineAssigns(rq.Who()), Inbox: c.inbox, InboxPrivate: c.inbox && !sv.wk.InboxOwner(rq.Who()).Shared(),
+		NewListName: q.Get("newlist_name"), Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections,
+		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
+	v.NewListPlaces = sv.newListPlaces(rq.Who())
+	v.Main, v.Groups = sv.wk.SpacesWritten(rq.Who())
+	sv.newListDialog(rq, q, v, c.list)
+	if c.mine {
+		v.LeftOutLists = sv.leftOutLinks(rq)
+		if v.MineAssigns {
+			v.Given, v.GivenHref = tasklogic.GivenToOthers(rq.Who(), rq.OpenTasks(sv.wk.Content)), tasklogic.GivenHref
+		}
+	}
+	if c.list != nil {
+		sv.listMenuOf(rq, q, v, c.list)
+	} else {
+		sv.tagMenuOf(rq, q, v, c.place)
+	}
+	return v
+}
+
+// taskSwitcher: the list switcher: the pills, the view at place the current
+// one; a view that has no pill is under More, which then names it.
+func (sv *Server) taskSwitcher(rq *wiki.Req, place string) (*TasksMore, []TaskPlace) {
+	more := sv.taskMore(rq, place)
+	var places []TaskPlace
+	if more != nil {
+		places = sv.taskPlaces(rq)
+		for i := range places {
+			places[i].Current = places[i].Key == place
+		}
+	}
+	return more, places
+}
+
+// tasksPageView: /tasks (tasks_page.html). List: the list shown, nil for
+// all tasks and My tasks; Missing: the name ?list= gave when no
+// list has it; Tag: the one tag ?tag= names; Places: the list switcher's
+// pills and More its last one (nil: no switcher);
+// Mine: the view is My tasks (MineAssigns: assignment counts in it for
+// this user, MineAssigns), LeftOutLists: the lists left out of it; Inbox:
+// the view is the Inbox (InboxPrivate: the user's own);
+// Unassigned: a shared list's open tasks that no one has (in a team);
+// LeftOut: the list is left out of the user's My tasks; DeleteToGeneral: a
+// deleted shared list's tasks go to the #general of its place when no list
+// is named, DeleteGeneral (its ref: a space's is named with its space);
+// LinkSections: a list's Backlinks (with them the page has a page view's
+// columns). Menu: the ⋯ menu (Export tasks; with Write, for who may change
+// tasks, New list…, a list's pin, Make shared…, a tag's Rename tag…, the
+// pills' order; with Manage a list's Rename…, Delete…); Users: the user has a private folder (not a viewer), so New list… has its For. Pin: how the
+// user pinned List ("", "1", "first": their first pinned list); Follow: whether they follow it; MoveTo: where its tasks can go
+// when it is deleted. The …Name and …Error fields: a dialog back from a
+// refusal.
+type tasksPageView struct {
+	view
+	Heading, Missing, Tag           string
+	List                            *wiki.ListInfo
+	Pin                             string
+	Follow                          int // in a team, a shared or group's list: 1 the user follows it, -1 not; 0 no Follow in the menu
+	MoveTo                          []wiki.ListInfo
+	OpenInList                      int // the list's open tasks (Delete…'s "Close its open tasks")
+	RenameName, RenameError         string
+	RenameMerge                     string // a name in use: the yes to merging into it the form sends (tagRenameAsk)
+	ListRenameName, ListRenameError string
+	DeleteError, ShareError         string // a refusal or question said again (listMenuOf)
+	DeleteTo                        string // the list Delete… came back with (its tasks to go there)
+	DeleteConfirm                   string // and the yes to its question the form sends (wiki.ConfirmValue)
+	DeleteClose                     bool   // the box it came back with
+	ShareFor                        string // the For Make shared… came back with
+	ShareConfirm                    string // and the yes to its question the form sends (wiki.ConfirmValue)
+	Menu, Write, Users              bool
+	Manage                          bool   // the list is the user's to rename, delete and set (CanManageList)
+	WritesList                      bool   // the user writes its tasks (CanWriteList): its unassigned ones are theirs to take
+	ReadsAlone                      string // and where not, why (listReadsWhy), said below the heading as a page says it
+	// Who sees it… (a shared or group's list's, for its owners): why the
+	// dialog came back; Members: a group's list's members by name; Main
+	// and Groups: whether the main space and which made spaces a For
+	// offers, those the user writes in (SpacesWritten).
+	ForError                  string
+	ForValue                  string // what its For starts with: the list's place, or the one the dialog came back with
+	ForConfirm                string // the yes to its question the form sends (wiki.ConfirmValue): Save again goes on
+	Members, Groups           []string
+	Main                      bool
+	Mine, MineAssigns         bool
+	NewListName, NewListError string
+	NewListFor                string      // what New list…'s For starts with ("group:dev"): the view's space, or what the dialog came back with
+	NewListOpen               bool        // New list… opens with the page: back from a refusal, or a link's ?newlist_for=@dev (New list on a group's entry of Groups)
+	NewListPlaces             []listPlace // the spaces New list… offers (newListPlaces)
+	Places                    []TaskPlace
+	More                      *TasksMore
+	Inbox, InboxPrivate       bool
+	LeftOutLists              []listLink
+	Unassigned                int
+	GivenHref                 string
+	Given                     int // My tasks: the open tasks the user made that someone else has (tasklogic.GivenToOthers)
+	LeftOut, DeleteToGeneral  bool
+	DeleteGeneral             string
+	LinkSections              []linkSection
+	TasksHTML, BreadcrumbHTML template.HTML
+}
+
+// HasPins: a pinned list is among the places (the left column's pins).
+func (v *tasksPageView) HasPins() bool {
+	for _, p := range v.Places {
+		if p.Pinned {
+			return true
+		}
+	}
+	return false
+}

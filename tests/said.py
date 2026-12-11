@@ -334,7 +334,7 @@ EVERYONE_OPENS = f"{EVERYONE} can open it"         # WhoOpens
 
 
 def members_see(label):
-    """A space offered for a list or a page (routes.go, the templates): "Recipes (recipes): its members see it"."""
+    """A space offered for a list or a page (listsweb.go, editweb.go, the templates): "Recipes (recipes): its members see it"."""
     return f"{label}: its members see it"
 
 

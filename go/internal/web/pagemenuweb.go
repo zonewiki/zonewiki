@@ -1,0 +1,310 @@
+// The page menu's writes in the browser: a new page, rename, promote a
+// note, append, delete, and the page list (/api/pages). The route table
+// is in routes.go.
+
+package web
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+	"slices"
+	"sort"
+	"strings"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/wiki"
+)
+
+// newPageView: /new (new.html): the groups the user is in, whose folders a
+// new page can be made in.
+type newPageView struct {
+	view
+	Main   bool // the user writes in the main space
+	Groups []string
+	For    string // what For starts at: "", "private", "group:<name>"
+	In     string // the folder it is made in (newPageFolder), which then decides its space; "" none
+}
+
+// createPage: /new, the form for a new page's name (pages are made from
+// links to them; this is its form without JavaScript); private=1 (or
+// for=private) puts the page in the user's private folder, for=group:<name>
+// in the folder of a group they are in, in=<folder> in that folder (the
+// folder view's New page here).
+func (sv *Server) createPage(w http.ResponseWriter, r *http.Request) {
+	raw := r.PostFormValue("slug")
+	if err := pagefiles.TitleRefused(raw); err != nil { // the new page's title: one line
+		pageFailed(w, r, err)
+		return
+	}
+	slug := mdtext.ToSlug(raw)
+	who := r.PostFormValue("for")
+	// in: the folder named by New page here; the write asks who may write there.
+	if in := r.PostFormValue("in"); in != "" && slug != "" {
+		slug, who = mdtext.ToSlug(in+"/"+raw), ""
+	} else if own := sv.wk.PrivateFolder(userOf(r)); own != "" && slug != "" && (r.PostFormValue("private") == "1" || who == "private") &&
+		!strings.HasPrefix(slug, own+"/") {
+		slug = own + "/" + slug
+	}
+	if _, folder, ok := sv.wk.GroupOffered(userOf(r), who); ok && slug != "" && !strings.HasPrefix(slug, folder+"/") {
+		slug = folder + "/" + slug
+	}
+	if slug == "" {
+		badRequestPage(w)
+		return
+	}
+	// A page by that name is there already: it opens in the editor.
+	if err := sv.wk.CreatePageOp(userOf(r), slug, "# "+mdtext.TitleWords(strings.TrimSpace(raw))+"\n\n", ""); err != nil {
+		if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedExists {
+			pageFailed(w, r, err)
+			return
+		}
+	}
+	http.Redirect(w, r, mdtext.PathURL("edit", slug), http.StatusFound)
+}
+
+func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	// Back to where the rename was asked for: the editor, or the page view's
+	// ⋯ menu (which reopens its dialog with the error).
+	back := mdtext.PathURL("edit", slug)
+	if r.PostFormValue("from") == "page" {
+		back = mdtext.PathURL("page", slug)
+	}
+	// share_to: a space Share… or Make shared… showed with the move's
+	// question (ShareTargets), sent as the yes to it (wiki.AskError.Confirm): the name
+	// and the yes at once, while it is one of the spaces offered.
+	raw, shared := r.PostFormValue("new_name"), r.PostFormValue("share_to")
+	if shared != "" {
+		raw, _ = wiki.SplitConfirm(shared)
+	}
+	// mdtext.ToSlug keeps underscores, so note timestamps survive a rename.
+	newSlug := mdtext.ToSlug(strings.TrimSpace(raw))
+	if newSlug == "" {
+		newSlug = slug
+	}
+	// confirmed: the yes to the question of a move to another space the
+	// rename dialog put of that name (renameAsk), its digest with it: a yes
+	// to one name is none to another, and one to a question changed since
+	// (a member list, say) asks again.
+	confirm := r.PostFormValue("confirmed")
+	if shared != "" {
+		confirm = ""
+		if slices.ContainsFunc(sv.wk.ShareTargets(userOf(r), slug), func(t wiki.ShareTarget) bool { return t.Slug == newSlug }) {
+			confirm = shared
+		}
+	}
+	_, _, err := sv.wk.RenamePageOp(userOf(r), slug, newSlug, "", wiki.ConfirmedDigest(confirm, newSlug))
+	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+		// The name alone: the dialog puts the question again (renameAsk).
+		http.Redirect(w, r, back+"?rename_name="+quote(newSlug), http.StatusFound)
+		return
+	}
+	if _, err = wiki.Partly(err); err != nil {
+		switch pe, ok := refusal.RefusalOf(err); {
+		case !ok || pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedProtected || pe.Kind == refusal.RefusedReadOnly:
+			pageFailed(w, r, err)
+		case pe.Kind == refusal.RefusedUnchanged:
+			http.Redirect(w, r, back, http.StatusFound)
+		default:
+			// The name alone here too: the dialog says the refusal again
+			// from it (renameAsk), so no words of a request are shown.
+			http.Redirect(w, r, back+"?rename_name="+quote(newSlug), http.StatusFound)
+		}
+		return
+	}
+	http.Redirect(w, r, mdtext.PathURL("page", newSlug), http.StatusFound)
+}
+
+// quicknoteArg: the note a Move to wiki or Append route acts on
+// (400 for another page, 404 for none).
+func (sv *Server) quicknoteArg(w http.ResponseWriter, r *http.Request) (string, bool) {
+	slug := r.PathValue("slug")
+	if _, err := sv.wk.NotePath(userOf(r), slug); err != nil {
+		pageFailed(w, r, err)
+		return "", false
+	}
+	return slug, true
+}
+
+// promotePage moves a note into the wiki (the Move to wiki dialog),
+// links to it following, with its own commit message.
+func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
+	slug, ok := sv.quicknoteArg(w, r)
+	if !ok {
+		return
+	}
+	rawLink := strings.TrimSpace(r.PostFormValue("link_from"))
+	folder, name, keepDate := r.PostFormValue("folder"), r.PostFormValue("name"), r.PostFormValue("keep_date") != ""
+	date := ""
+	if keepDate {
+		date = wiki.NoteDate(slug)
+	}
+	to := mdtext.PromotedSlug(folder, name, date)
+	// A refusal and a question both go back with the name alone (and the
+	// page to link from typed): the page view says them again from it
+	// (promoteAsk), so no words of a request are shown in the dialog.
+	back := mdtext.PathURL("page", slug) + "?promote_to=" + url.QueryEscape(to) + "&promote_link=" + url.QueryEscape(rawLink)
+	linkSlug, linkPath, ok := sv.linkFrom(userOf(r), slug, rawLink)
+	if !ok {
+		http.Redirect(w, r, back, http.StatusFound)
+		return
+	}
+	// confirmed: the yes to the question the dialog put of that name, its
+	// digest with it (asked again below, the dialog filled in with it).
+	newSlug, _, err := sv.wk.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
+	if _, err = wiki.Partly(err); err != nil {
+		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*wiki.AskError)) {
+			http.Redirect(w, r, back, http.StatusFound)
+			return
+		}
+		serverError(w, r, err)
+		return
+	}
+	// The page to link it from opens in the editor, the link to paste where
+	// it belongs (js/pagemenu.js copied it on Move); a page linking to the
+	// note already links here now: nothing to paste.
+	if linkPath != "" {
+		text, _ := pagefiles.ReadText(linkPath)
+		if !pagefiles.PageLinkTargets(text, linkSlug)[newSlug] {
+			copied := ""
+			if r.PostFormValue("copied") == "1" {
+				copied = "&copied=1"
+			}
+			http.Redirect(w, r, mdtext.PathURL("edit", linkSlug)+"?paste="+quote(newSlug)+copied, http.StatusFound)
+			return
+		}
+	}
+	http.Redirect(w, r, mdtext.PathURL("page", newSlug), http.StatusFound)
+}
+
+// linkFrom: the page a note's Move to wiki is to be linked from, as typed
+// in its dialog (raw; "" for none): its slug and file. ok false where there
+// is no such page user may change, or it is the note itself.
+func (sv *Server) linkFrom(user wiki.Asker, slug, raw string) (linkSlug, linkPath string, ok bool) {
+	if raw == "" {
+		return "", "", true
+	}
+	linkSlug = sv.wk.PageFromInput(raw)
+	if linkSlug != "" && sv.wk.CanWrite(user, linkSlug) {
+		linkPath = sv.wk.SafePath(linkSlug)
+	}
+	if linkPath == "" || !pagefiles.Exists(linkPath) || linkSlug == slug {
+		return linkSlug, "", false
+	}
+	return linkSlug, linkPath, true
+}
+
+// appendPage appends a note to a page as a section and deletes the
+// note; links to the note point at that section, all in one commit.
+func (sv *Server) appendPage(w http.ResponseWriter, r *http.Request) {
+	slug, ok := sv.quicknoteArg(w, r)
+	if !ok {
+		return
+	}
+	raw, heading := strings.TrimSpace(r.PostFormValue("page")), r.PostFormValue("heading")
+	// A refusal goes back with the page and the heading typed alone: the
+	// page view says it again from them (appendAsk), so no words of a
+	// request are shown in the dialog.
+	back := mdtext.PathURL("page", slug) + "?append_page=" + url.QueryEscape(raw) + "&append_heading=" + url.QueryEscape(heading)
+	target := sv.wk.PageFromInput(raw)
+	if sv.appendAsk(userOf(r), slug, raw, heading) != "" {
+		http.Redirect(w, r, back, http.StatusFound)
+		return
+	}
+	anchor, _, _, err := sv.wk.AppendQuicknote(userOf(r), slug, target, heading, "")
+	if _, err = wiki.Partly(err); err != nil {
+		if _, refused := refusal.RefusalOf(err); refused {
+			http.Redirect(w, r, back, http.StatusFound)
+			return
+		}
+		serverError(w, r, err)
+		return
+	}
+	http.Redirect(w, r, mdtext.PathURL("page", target)+"#"+anchor, http.StatusFound)
+}
+
+// appendAsk: why Append to page's dialog can't append the note slug to the
+// page typed (raw) under heading, said; "" when it can. The page typed is
+// in no sentence: it stays in its field.
+func (sv *Server) appendAsk(user wiki.Asker, slug, raw, heading string) string {
+	target := sv.wk.PageFromInput(raw)
+	if target != "" && sv.wk.ReadOnly(user, target) {
+		return sv.wk.ReadOnlyWhy(user, target).String()
+	}
+	if raw != "" && (target == "" || !sv.wk.CanWrite(user, target) || sv.wk.SafePath(target) == "" || !pagefiles.Exists(sv.wk.SafePath(target))) {
+		return "There is no page of that name"
+	}
+	if pe, ok := refusal.RefusalOf(sv.wk.CheckAppend(user, slug, target, heading)); ok {
+		return pe.Text()
+	}
+	return ""
+}
+
+func (sv *Server) deletePage(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	if _, err := sv.wk.DeletePageOp(userOf(r), slug, ""); err != nil {
+		pageFailed(w, r, err)
+		return
+	}
+	next := r.PostFormValue("next")
+	if !isLocalPath(next) || strings.Contains(next, "/page/"+slug) || strings.Contains(next, "/edit/"+slug) {
+		next = "/page/index"
+	}
+	http.Redirect(w, r, next, http.StatusFound)
+}
+
+// apiPagesList: every page for the search modal's list, and the built-in
+// ones: Tasks and Notes are modules (typing finds them); Changes and
+// Deleted Pages are pinned to the top of the empty query's list (special).
+func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
+	rq := sv.newReq(r)
+	counts := sv.wk.AllBacklinkCounts(rq)
+	pages := []M{}
+	for _, p := range rq.PageFiles(sv.wk.Content) {
+		if sv.wk.HiddenPage(rq, p.Slug) {
+			continue
+		}
+		title, _ := sv.wk.PageMeta(p.Path, p.Slug)
+		st, err := os.Stat(p.Path)
+		if err != nil {
+			continue
+		}
+		// Not hidden above: a private page is the user's own, a group's page one of the user's groups'.
+		private, group, in := wiki.MarkedAs(sv.wk.PlaceOf(p.Slug))
+		space := ""
+		if group != "" {
+			space = sv.wk.SpaceTitle(sv.wk.PlaceOf(p.Slug)) // the 👥's tooltip names it by its title
+		}
+		pages = append(pages, M{"slug": p.Slug, "title": title, "links": counts[p.Slug], "private": private,
+			"group": group, "space": space, "in": in, // the search modal's Where
+			"note":  sv.wk.IsQuicknote(p.Slug), // the search modal's Notes filter
+			"mtime": st.ModTime().Unix(), "created": sv.wk.FmtDate(wiki.ChangeTime(st)), "edited": sv.wk.FmtDate(st.ModTime())})
+	}
+	sort.SliceStable(pages, func(i, j int) bool {
+		return strings.ToLower(pages[i]["title"].(string)) < strings.ToLower(pages[j]["title"].(string))
+	})
+	if rq.User.Name == wiki.Visitor {
+		// A public wiki's visitor: the pages, not the views that need an account.
+		writeJSON(w, http.StatusOK, pages)
+		return
+	}
+	out := []M{}
+	if sv.wk.Cfg.GitEnabled {
+		out = append(out,
+			M{"slug": "/changes", "title": "Changes", "href": "/changes", "links": 0, "mtime": 0, "builtin": true, "special": true},
+			M{"slug": "_deleted", "title": "Deleted Pages", "links": 0, "mtime": 0, "builtin": true, "special": true})
+	}
+	out = append(out, pages...)
+	out = append(out,
+		M{"slug": "/tasks", "title": "Tasks", "href": "/tasks", "links": 0, "mtime": 0, "builtin": true},
+		M{"slug": "/notes", "title": "Notes", "href": "/notes", "links": 0, "mtime": 0, "builtin": true},
+		M{"slug": "/help", "title": "Help", "href": "/help", "links": 0, "mtime": 0, "builtin": true})
+	if !sv.wk.ChangesNothing(rq.User) {
+		// Found by typing, as Help is: the one way to Import pages.
+		out = append(out, M{"slug": "/import", "title": "Import pages", "href": "/import", "links": 0, "mtime": 0, "builtin": true})
+	}
+	writeJSON(w, http.StatusOK, out)
+}

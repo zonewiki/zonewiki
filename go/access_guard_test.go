@@ -101,21 +101,21 @@ import (
 // and the list says for each why there is none.
 func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 	today := map[string]int{
-		"internal/content/changes.go UndoOffers":            1, // no Undo at all, before a commit is looked at: the commits are of many places
-		"internal/web/importsweb.go Server.importForm":      1, // Import pages' form, on which the place is chosen
-		"internal/web/importsweb.go Server.importUpload":    1, // before the upload is read, which says the place
-		"internal/mcp/mcpguides.go Tools.toolList":          1, // which tools a connection is given: a tool is of no place
-		"internal/web/mcpweb.go Server.callMCPTool":         1, // a writing tool, refused before it reads what it is to write
-		"internal/content/pageopsrename.go RenameTagOp":     1, // a tag is in no one list: its rename writes every place's tasks
-		"internal/web/routes.go Server.apiPagesList":        1, // is Import pages listed: its place is chosen on the form
-		"internal/web/routes.go Server.tasksPageViewOf":     2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
-		"internal/content/tasklists.go newListAsked":        1, // before the name is checked and the list's owner chosen
-		"internal/content/tasklists.go listForWrite":        1, // its message, also for a list that isn't there
-		"internal/content/tasks.go ReorderTasks":            1, // before the tasks are read
-		"internal/content/tasks.go taskUndoLocked":          1, // before the tasks are read
-		"internal/web/tasksapi.go Server.apiImport":         1, // before the file's lists are known
-		"internal/web/tasksembed.go Server.buildTasksEmbed": 2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
-		"internal/web/views.go Server.mayDiscuss":           1, // is Discuss… offered: the task's list is chosen in its dialog
+		"internal/content/changes.go UndoOffers":              1, // no Undo at all, before a commit is looked at: the commits are of many places
+		"internal/web/importsweb.go Server.importForm":        1, // Import pages' form, on which the place is chosen
+		"internal/web/importsweb.go Server.importUpload":      1, // before the upload is read, which says the place
+		"internal/mcp/mcpguides.go Tools.toolList":            1, // which tools a connection is given: a tool is of no place
+		"internal/web/mcpweb.go Server.callMCPTool":           1, // a writing tool, refused before it reads what it is to write
+		"internal/content/pageopsrename.go RenameTagOp":       1, // a tag is in no one list: its rename writes every place's tasks
+		"internal/web/pagemenuweb.go Server.apiPagesList":     1, // is Import pages listed: its place is chosen on the form
+		"internal/web/taskspageweb.go Server.tasksPageViewOf": 2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
+		"internal/content/tasklists.go newListAsked":          1, // before the name is checked and the list's owner chosen
+		"internal/content/tasklists.go listForWrite":          1, // its message, also for a list that isn't there
+		"internal/content/tasks.go ReorderTasks":              1, // before the tasks are read
+		"internal/content/tasks.go taskUndoLocked":            1, // before the tasks are read
+		"internal/web/tasksapi.go Server.apiImport":           1, // before the file's lists are known
+		"internal/web/tasksembed.go Server.buildTasksEmbed":   2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
+		"internal/web/views.go Server.mayDiscuss":             1, // is Discuss… offered: the task's list is chosen in its dialog
 	}
 	s := readSource(t)
 	found := s.outside(accessFile, func(n ast.Node) bool { return s.named(n, "ChangesNothing", "MayWriteTasks") })
@@ -520,8 +520,8 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 		"internal/web/render.go Server.wikilinker":          1, // NewFrom: the same, in the link to a page that isn't there
 		"internal/wiki/retrieval.go AcceptsWhere":           1, // PlaceName: the place search's in: names
 		"internal/wiki/searchindex.go IndexCache.PlacePath": 1, // IndexName: where a group's index files are kept
-		"internal/web/routes.go Server.apiPagesList":        1, // MarkedAs: the page list's marks
-		"internal/web/routes.go Server.newPageOfferOf":      1, // NewFrom: is the offer the one the link made
+		"internal/web/pagemenuweb.go Server.apiPagesList":   1, // MarkedAs: the page list's marks
+		"internal/web/editweb.go Server.newPageOfferOf":     1, // NewFrom: is the offer the one the link made
 		"internal/web/routes.go Server.pageViewOf":          1, // MarkedAs: the page view's marks
 		"internal/web/views.go Server.pageMenu":             1, // MarkedAs: the page menu's group, for Discuss…
 		"internal/wiki/accessnames.go MarkedAs":             1, // the wiki's MarkedAs, package access's, for the web
@@ -578,13 +578,13 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 		"internal/access/users.go ManagesGroup":        1, // who may say who is in a group: its owners and the admins
 	}
 	names := map[string]int{
-		"internal/web/importsweb.go Server.showImport":  1, // Import pages' form: the spaces it offers, those written in
-		"internal/web/oauth.go Server.reachableSpaces":  1, // the spaces a connection can be given: a grant keeps their names
-		"internal/web/routes.go Server.newListPlaces":   1, // New list…'s For: the spaces a list may be made in
-		"internal/web/routes.go Server.pageRoutes":      1, // New page's form: the spaces it offers, those written in
-		"internal/web/routes.go Server.tasksPageViewOf": 1, // a list's Who sees it… and Make shared…: the spaces written in
-		"internal/wiki/tell.go Tellables":               1, // Tell…'s menu names the groups
-		"internal/web/views.go Server.page":             1, // every page's layout: search's Where menu
+		"internal/web/importsweb.go Server.showImport":        1, // Import pages' form: the spaces it offers, those written in
+		"internal/web/oauth.go Server.reachableSpaces":        1, // the spaces a connection can be given: a grant keeps their names
+		"internal/web/listsweb.go Server.newListPlaces":       1, // New list…'s For: the spaces a list may be made in
+		"internal/web/routes.go Server.pageRoutes":            1, // New page's form: the spaces it offers, those written in
+		"internal/web/taskspageweb.go Server.tasksPageViewOf": 1, // a list's Who sees it… and Make shared…: the spaces written in
+		"internal/wiki/tell.go Tellables":                     1, // Tell…'s menu names the groups
+		"internal/web/views.go Server.page":                   1, // every page's layout: search's Where menu
 	}
 	s := readSource(t)
 	found := s.outside(membershipFile, func(n ast.Node) bool {

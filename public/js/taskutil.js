@@ -426,7 +426,7 @@ export function dragChip(item) {
 export const privateFor = v => v === 'private' || String(v ?? '').startsWith('private:');
 // New list…'s For: the spaces the user may make a list in,
 // the task app's data-list-places ([{for, label}]: newListPlaces in
-// go/internal/web/routes.go, each asked of its place), as a select that
+// go/internal/web/listsweb.go, each asked of its place), as a select that
 // starts on `preset` (Discuss…: the page's space; a private task's: the
 // user's own), else on the space of
 // the view (data-list-for), else the main space; their own and their

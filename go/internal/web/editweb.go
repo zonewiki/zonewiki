@@ -1,0 +1,511 @@
+// The editor in the browser (docs/spec/editor.md): its view (GET
+// /edit), a save and its conflicts, set aside and keep mine, and the new
+// page a link offers. The route table is in routes.go.
+
+package web
+
+import (
+	"html/template"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/render"
+	"zonewiki/internal/wiki"
+)
+
+// editView: the editor (edit.html).
+type editView struct {
+	view
+	Slug, PageTitle, Content    string
+	OnlyTitle                   bool   // nothing but the title yet: the cursor starts after it
+	Folder                      string // its place's folder where that is a user's or a group's ("spaces/~/alice/journal"), "" elsewhere: where `[[` offers a new page (completion.js)
+	HasSection                  bool   // one section (Section, its heading line, its range StartChar–EndChar)
+	Section, StartChar, EndChar int
+	SectionHeading              string
+	FileHash                    string // the file's hash for conflict detection, whole page or section
+	CanRename, CanDelete        bool
+	CanAssign                   bool // the Task list dialog's Filter by person (canAssign)
+	Git                         bool
+	RenameError, RenameName     string
+	RenameAsk                   string   // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
+	RenameConfirm               string   // and the yes to it the form sends (wiki.AskError.Confirm)
+	PrivateOffer                string   // a new shared page from a private one, or a group's: the slug in that folder to link instead
+	OfferGroup                  string   // the group whose folder PrivateOffer is in ("": the user's own)
+	OfferOn                     string   // the page whose link led here, when Make it … can point that link at PrivateOffer ("": the note only says how)
+	SameName                    []string // a new page opened from a link on LinkOn: the pages of its name elsewhere it may have meant (Did you mean)
+	LinkOn                      string   // the page whose link to this missing one SameName's buttons re-point
+	LeftDraft                   *leftDraftView
+	Paste                       *pasteHintView // after Move to wiki (pasteHint)
+	TaskLists                   []string       // the lists there are as this page names them, for the Task list dialog
+	BreadcrumbHTML, TasksHTML   template.HTML
+}
+
+// leftDraftView: changes the user left here in conflict, offered again.
+type leftDraftView struct{ Content, At, Conflict string }
+
+var onlyTitleRE = regexp.MustCompile(`^# [^\n]*\n*$`)
+
+func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
+	rq := sv.newReq(r)
+	a, ok := sv.readEditAsked(w, r, rq)
+	if !ok {
+		return
+	}
+	if !a.isNew {
+		sv.wk.KeepGivenBase(a.content) // what a later save from this editor is merged from
+	}
+	// Changes the user left here in conflict: offered on the whole page.
+	var left *leftDraftView
+	if d, ok := sv.wk.DraftLeft(rq.User.Name, a.path); ok && !a.isNew && d.Content == a.content {
+		sv.wk.DropDraft(rq.User.Name, a.path) // the page holds it now: nothing to offer
+	} else if ok && !a.isNew {
+		if a.hasSection {
+			http.Redirect(w, r, mdtext.PathURL("edit", a.slug), http.StatusFound)
+			return
+		}
+		left = &leftDraftView{Content: d.Content, At: d.At.Format("2006-01-02 15:04")}
+		if d.Base != "" {
+			if merged, _, err := sv.wk.MergeText(d.Base, a.content, d.Content, "theirs"); err == nil {
+				left.Conflict = merged
+			}
+		}
+	}
+	sv.page(w, rq, http.StatusOK, "edit.html", "Edit — "+a.title, shell{editor: true}, sv.editViewOf(rq, a, left))
+}
+
+// editAsked: what the editor is opened on: the page (slug, its file at
+// path), its text and title now or, a new page, its first line; the
+// section asked for (?section=, ?h=) and the rest of the query.
+type editAsked struct {
+	slug, path, title, content string
+	isNew                      bool
+	section                    int
+	hasSection                 bool
+	q                          url.Values
+}
+
+// readEditAsked reads what the editor is opened on, or answers it (a bad
+// name, a page the user doesn't see or may not change, a full wiki, an
+// error).
+func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (*editAsked, bool) {
+	a := &editAsked{slug: r.PathValue("slug")}
+	if a.path = sv.wk.SafePath(a.slug); a.path == "" {
+		badPageName(w, a.slug)
+		return nil, false
+	}
+	if sv.refusePage(w, r, rq, a.slug) || sv.refuseWrite(w, r, a.slug) {
+		return nil, false // a viewer's editor on a shared page: 403 before anything is typed
+	}
+	if a.isNew = !pagefiles.Exists(a.path); a.isNew {
+		a.title = mdtext.SlugDisplayName(a.slug)
+		a.content = "# " + a.title + "\n\n"
+		// Full: refused before anything is typed, not at its first save.
+		if err := sv.wk.CheckRoom(int64(len(a.content))); err != nil {
+			pageFailed(w, r, err)
+			return nil, false
+		}
+	} else {
+		var err error
+		if a.content, err = pagefiles.ReadText(a.path); err != nil {
+			serverError(w, r, err)
+			return nil, false
+		}
+		a.title = mdtext.PageTitle(a.content, a.slug)
+	}
+	a.q = r.URL.Query()
+	a.section, a.hasSection = intArg(a.q.Get("section"), a.q.Has("section"))
+	return a, true
+}
+
+// editViewOf: the editor's data for what a asks, left the changes the user
+// left here in conflict (nil: none).
+func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *editView {
+	slug, q, isNew := a.slug, a.q, a.isNew
+	content, section, hasSection := a.content, a.section, a.hasSection
+	fileHash, start, end, heading := "", 0, 0, ""
+	if hasSection && !isNew {
+		s, e, ok := 0, 0, false
+		if key := q.Get("h"); key != "" {
+			// A ✎ from a page view older than the page: the section it was
+			// on, wherever that is by now.
+			section, s, e, ok = render.FindSection(content, section, key)
+		} else {
+			s, e, ok = render.SectionRange(content, section)
+		}
+		if ok {
+			fileHash, start, end = mdtext.ContentHash(content), s, e
+			content = strings.TrimRight(mdtext.RuneSlice(content, s, e), "\r\n")
+			heading = mdtext.FirstLine(content)
+		} else {
+			hasSection = false // no such section: the whole page
+		}
+	}
+	editable := !isNew && !hasSection // a whole existing page
+	// Nothing but the title yet (a new page, a new note): the cursor
+	// starts after it, ready for the body.
+	onlyTitle := !hasSection && onlyTitleRE.MatchString(content)
+	if !isNew && !hasSection {
+		fileHash = mdtext.ContentHash(content)
+	}
+	var offer newPageOffer
+	if isNew && !hasSection {
+		offer = sv.newPageOfferOf(rq, slug, q)
+	}
+	extra := wiki.Crumb{Label: "Edit", Href: ""}
+	if hasSection {
+		extra = wiki.Crumb{Label: "§ " + strconv.Itoa(section), Href: ""}
+	}
+	v := &editView{Slug: slug,
+		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: linkedFolder(sv.wk.PlaceOf(slug)),
+		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash,
+		// A visitor (a public wiki) edits and makes pages, and moves none.
+		CanRename: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor,
+		Git: sv.wk.Cfg.GitEnabled, LeftDraft: left,
+		PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
+		TaskLists:      sv.wk.ListRefsOn(slug, rq.TaskLists(sv.wk.Content)),
+		BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, a.title, "", "", extra),
+		CanAssign:      sv.canAssign(rq.Who().Name),
+		TasksHTML:      sv.editorTasksHTML(rq, slug)}
+	if v.CanRename {
+		v.RenameName, v.RenameAsk, v.RenameConfirm, v.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
+	}
+	return v
+}
+
+// linkedFolder: the folder of p where p is a user's or a group's, the folder
+// a new page from a page there is offered in ("spaces/~/alice", a private
+// space's "spaces/~/alice/journal", "spaces/dev"); "" for any other place.
+func linkedFolder(p wiki.Place) string {
+	if p.Personal() || p.ForMembers() {
+		return p.Folder()
+	}
+	return ""
+}
+
+// newPageOffer: what the editor of a new page offers besides making it
+// where its name says (editView's PrivateOffer, OfferGroup, OfferOn and
+// SameName).
+type newPageOffer struct {
+	private, group, on string
+	sameName           []string
+}
+
+// newPageOfferOf: the offers of the editor of the new page slug, opened
+// from a link (q: from, the link's page's folder; on, the link's page).
+func (sv *Server) newPageOfferOf(rq *wiki.Req, slug string, q url.Values) newPageOffer {
+	var o newPageOffer
+	// A new page from a link on a private page, or a group's: shared, unless
+	// it is made in that folder.
+	o.private, o.group = sv.wk.SharedNewOffer(rq.User, slug, q.Get("from"))
+	// The page the link is on, when it is one of that folder they may
+	// change: one click makes the new page there and points the link at it.
+	if on := q.Get("on"); o.private != "" && on == mdtext.ToSlug(on) && wiki.NewFrom(sv.wk.PlaceOf(on)) == q.Get("from") &&
+		!sv.wk.PlaceOf(on).Shared() && sv.wk.CanWrite(rq.User, on) && sv.wk.SafePath(on) != "" && pagefiles.Exists(sv.wk.SafePath(on)) {
+		o.on = on
+	}
+	// A new page from a link on a page they may change: pages of its name
+	// elsewhere, one of which the link may have meant (Did you mean).
+	if linkOn := q.Get("on"); linkOn != "" && linkOn == mdtext.ToSlug(linkOn) && sv.wk.CanWrite(rq.User, linkOn) {
+		if p := sv.wk.SafePath(linkOn); p != "" {
+			if text, err := pagefiles.ReadText(p); err == nil && pagefiles.PageLinkTargets(text, linkOn)[slug] {
+				o.sameName = sv.wk.SameNamePages(rq, slug, wiki.MaxSameName)
+			}
+		}
+	}
+	return o
+}
+
+// editorTasksHTML: the editor's hidden task app, for Make task; none for a
+// public wiki's visitor, who makes no tasks.
+func (sv *Server) editorTasksHTML(rq *wiki.Req, slug string) template.HTML {
+	if rq.User.Name == wiki.Visitor {
+		return ""
+	}
+	return htmlOf(sv.buildTasksEmbed(rq, wiki.TasksParams{}, 0, true, "", "", ""))
+}
+
+// postedContent: the editor's text, the browser's CRLF line ends as LF.
+func postedContent(r *http.Request) string {
+	return pagefiles.Newlines(r.PostFormValue("content"))
+}
+
+// readEditorSave reads the editor's post, or answers it (bad slug, error).
+func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*wiki.EditorSave, bool) {
+	s := &wiki.EditorSave{Slug: r.PathValue("slug")}
+	if s.Path = sv.wk.SafePath(s.Slug); s.Path == "" {
+		badPageName(w, s.Slug)
+		return nil, false
+	}
+	if sv.refuseWrite(w, r, s.Slug) {
+		return nil, false
+	}
+	s.Text, s.FileHash = postedContent(r), r.PostFormValue("file_hash")
+	start, okS := formInt(r, "start_char")
+	end, okE := formInt(r, "end_char")
+	s.Start, s.End, s.Section = start, end, s.FileHash != "" && okS && okE
+	current, err := pagefiles.CurrentText(s.Path)
+	if err != nil {
+		serverError(w, r, err)
+		return nil, false
+	}
+	s.Current = current
+	return s, true
+}
+
+// linkNew: POST /link-new: the new page slug, opened from a link on the
+// page on (one of the user's private pages, or a group's), is made in on's
+// folder instead of shared: the link on on points there, and the editor
+// opens for the page in that folder (LinkNewOp).
+func (sv *Server) linkNew(w http.ResponseWriter, r *http.Request) {
+	target, err := sv.wk.LinkNewOp(userOf(r), r.PostFormValue("on"), r.PostFormValue("slug"))
+	if err != nil && !pagefiles.WrittenAnyway(err) {
+		pageFailed(w, r, err)
+		return
+	}
+	http.Redirect(w, r, mdtext.PathURL("edit", target), http.StatusSeeOther)
+}
+
+// relink: POST /relink: the editor of the missing page slug, opened from a
+// link on the page on, offered target, a page of that name elsewhere (Did
+// you mean): the link on on points there (RelinkOp), and target is shown.
+func (sv *Server) relink(w http.ResponseWriter, r *http.Request) {
+	target := r.PostFormValue("target")
+	if err := sv.wk.RelinkOp(sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && !pagefiles.WrittenAnyway(err) {
+		pageFailed(w, r, err)
+		return
+	}
+	http.Redirect(w, r, mdtext.PathURL("page", mdtext.ToSlug(target)), http.StatusSeeOther)
+}
+
+func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
+	s, ok := sv.readEditorSave(w, r)
+	if !ok {
+		return
+	}
+	content := s.Text
+	conflict := mdtext.PathURL("edit", s.Slug) + "?conflict=1"
+	var changed bool
+	if s.Section {
+		var spliced string
+		if spliced, _, _, _, ok = mdtext.SpliceSection(s.Current, s.FileHash, s.Start, s.End, content); ok {
+			content = spliced
+		}
+		changed = !ok
+	} else {
+		changed = s.ChangedSince()
+	}
+	if changed {
+		// Changed since the editor loaded it: merged, if it merges cleanly.
+		m, ok := sv.wk.MergeSave(s, userOf(r))
+		if !ok || !m.Clean {
+			http.Redirect(w, r, conflict, http.StatusFound)
+			return
+		}
+		content = m.Content
+	}
+	if err := sv.wk.WriteDraft(userOf(r), s.Slug, s.Path, s.Current, content, true); err != nil {
+		pageFailed(w, r, err)
+		return
+	}
+	sv.wk.KeepBase(content)
+	sv.wk.DropDraft(userOf(r).Name, s.Path)
+	http.Redirect(w, r, mdtext.PathURL("page", s.Slug), http.StatusFound)
+}
+
+// apiSave: the editor's auto-save (no commit): a whole page, a section
+// (guarded by the file's hash), or force_section (spliced where the section
+// with section_heading is now, refused if that can't be told). A
+// save onto a file that changed since is merged when the editor takes a
+// merged answer (merge=1: it puts the merged text into its textarea) and
+// the lines don't clash; else 409.
+func (sv *Server) apiSave(w http.ResponseWriter, r *http.Request) {
+	s, ok := sv.readEditorSave(w, r)
+	if !ok {
+		return
+	}
+	force, okF := formInt(r, "force_section")
+	isForce := okF && force >= 1
+	if r.PostFormValue("set_aside") == "1" {
+		sv.setAside(w, r, s, force)
+		return
+	}
+	if r.PostFormValue("keep_left") == "1" {
+		// Leaving the page with the banner up or markers left: kept for the
+		// next visit, the page left as it is.
+		sv.keepLeftDraft(r, s)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	t, ok := sv.checkSave(w, r, s, force, isForce)
+	if !ok {
+		return
+	}
+	write := sv.wk.WriteDraft
+	if isForce || r.PostFormValue("overwrite") == "1" {
+		// Keep mine: whatever the page holds, but never what was never in git.
+		write = func(user asker.Asker, slug, path string, current *string, text string, _ bool) error {
+			return sv.wk.KeepMineOp(user, slug, path, current, text)
+		}
+	}
+	if err := write(userOf(r), s.Slug, s.Path, s.Current, t.content, false); err != nil {
+		pageFailed(w, r, err)
+		return
+	}
+	sv.wk.DropDraft(userOf(r).Name, s.Path)
+	sv.wk.KeepBase(t.content)
+	writeJSON(w, http.StatusOK, t.answer(s, isForce))
+}
+
+// savedText: what an auto-save writes: the page's whole text, its hash
+// and, for a section, the section's range in it; merged when the save was
+// merged with a change made since (saveConflict).
+type savedText struct {
+	content, hash string
+	start, end    int
+	merged        *wiki.MergeOutcome
+}
+
+// checkSave: what the auto-save s writes, after its checks: force (>= 1:
+// isForce) into the section found by its heading, a section guarded by
+// the file's hash, or the whole page; a change made since merged when it
+// can be. ok false when it was answered (the file or section gone, a
+// conflict).
+func (sv *Server) checkSave(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, force int, isForce bool) (*savedText, bool) {
+	t := &savedText{}
+	switch {
+	case isForce:
+		// Into the file as it is now, without the hash guard: the section
+		// the editor was on, found by its heading, or nothing is written.
+		if s.Current == nil {
+			http.NotFound(w, r)
+			return nil, false
+		}
+		_, start, end, ok := render.FindSection(*s.Current, force, render.HeadingKey(r.PostFormValue("section_heading")))
+		if !ok {
+			writeJSON(w, http.StatusConflict, M{"error": "section_gone", "file_hash": sv.wk.KeepGivenBase(*s.Current)})
+			return nil, false
+		}
+		t.content, t.hash, t.start, t.end, _ = mdtext.SpliceSection(s.Current, mdtext.ContentHash(*s.Current), start, end, s.Text)
+	case s.Section:
+		var ok bool
+		if t.content, t.hash, t.start, t.end, ok = mdtext.SpliceSection(s.Current, s.FileHash, s.Start, s.End, s.Text); !ok && sv.saveConflict(w, r, s, t) {
+			return nil, false
+		}
+	default:
+		// The whole page: a hash checks for a conflict.
+		t.content = s.Text
+		if s.ChangedSince() && sv.saveConflict(w, r, s, t) {
+			return nil, false
+		}
+	}
+	return t, true
+}
+
+// saveConflict: the file changed since the editor loaded it. Merged into
+// t if it can be and the editor takes a merged answer (false), else a 409
+// (true).
+func (sv *Server) saveConflict(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, t *savedText) bool {
+	m, ok := sv.wk.MergeSave(s, userOf(r))
+	if ok && m.Clean && r.PostFormValue("merge") == "1" {
+		t.merged, t.content = &m, m.Content
+		t.hash, t.start, t.end = mdtext.ContentHash(t.content), m.Start, m.End
+		return false
+	}
+	answer := M{"error": "file_changed"}
+	if s.Current != nil {
+		answer["file_hash"] = sv.wk.KeepGivenBase(*s.Current) // Merge by hand saves from it
+	}
+	if ok {
+		answer["by"] = m.By
+		if !m.Clean && !s.Section {
+			// The lines that clash, with git's markers, for Merge by hand.
+			answer["conflict"] = m.Content
+		}
+	}
+	if r.PostFormValue("leaving") == "1" {
+		sv.keepLeftDraft(r, s)
+	}
+	writeJSON(w, http.StatusConflict, answer)
+	return true
+}
+
+// answer: the auto-save's answer once t is written (s the save, isForce
+// a force_section).
+func (t *savedText) answer(s *wiki.EditorSave, isForce bool) M {
+	switch {
+	case t.merged != nil:
+		// The merged text, for the editor's textarea: the section's, as /edit
+		// gives it; and the save's own, which an editor typed on meanwhile
+		// saves from next.
+		text := t.content
+		answer := M{"file_hash": t.hash, "merged": true, "by": t.merged.By, "sent_hash": t.merged.SentHash}
+		if s.Section {
+			text = strings.TrimRight(mdtext.RuneSlice(t.content, t.start, t.end), "\n")
+			answer["start_char"], answer["end_char"] = t.start, t.end
+			answer["sent_start"], answer["sent_end"] = t.merged.SentStart, t.merged.SentEnd
+		}
+		answer["content"] = text
+		return answer
+	case s.Section || isForce:
+		return M{"file_hash": t.hash, "start_char": t.start, "end_char": t.end}
+	default:
+		// Also for a save without a hash (a new page's first, Keep mine):
+		// the editor's next save then goes from what this one wrote.
+		return M{"file_hash": mdtext.ContentHash(t.content)}
+	}
+}
+
+// setAside: Reload theirs after a conflict, the editor's text (a whole
+// page, or a section by index) committed as the user's first, then the
+// page back as it is now, so what was typed is in the page's history, not
+// lost. {set_aside: false}: without git there is no history to keep it in.
+func (sv *Server) setAside(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, section int) {
+	if s.Current == nil {
+		http.NotFound(w, r)
+		return
+	}
+	theirs, mine := *s.Current, s.Text
+	if section >= 1 {
+		// Only for the page's history, so a section that can't be told loses
+		// nothing: the text is added at the end there.
+		mine, _ = render.SpliceIntoPage(theirs, section, r.PostFormValue("section_heading"), s.Text)
+	}
+	if !sv.wk.Cfg.GitEnabled || mine == theirs {
+		writeJSON(w, http.StatusOK, M{"set_aside": false})
+		return
+	}
+	if err := sv.wk.SetAsideOp(userOf(r), s.Slug, mine, theirs); err != nil {
+		pageFailed(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, M{"set_aside": true})
+}
+
+// keepLeftDraft: the editor's save on leaving the page (leaving=1) was
+// refused: its text, as a whole page, is kept for its user (LeaveDraft).
+// A section goes into the text it came from, or, that not kept, into the
+// page as it is now at its index (section_idx).
+func (sv *Server) keepLeftDraft(r *http.Request, s *wiki.EditorSave) {
+	base, _ := sv.wk.BaseText(s.FileHash)
+	whole := s.Text
+	if s.Section {
+		var ok bool
+		switch idx, hasIdx := formInt(r, "section_idx"); {
+		case base != "":
+			whole, _, _, _, ok = mdtext.SpliceSection(&base, s.FileHash, s.Start, s.End, s.Text)
+		case hasIdx && s.Current != nil:
+			// A section that can't be told: at the end, for the banner's choices.
+			whole, _ = render.SpliceIntoPage(*s.Current, idx, r.PostFormValue("section_heading"), s.Text)
+			ok = true
+		}
+		if !ok {
+			return
+		}
+	}
+	sv.wk.LeaveDraft(userOf(r).Name, s.Path, whole, base)
+}
