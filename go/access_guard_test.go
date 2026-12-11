@@ -1665,24 +1665,45 @@ func (s *source) lookup(name string) types.Object {
 // (server.go), or a method of Tools, which is what one of the tools is
 // (mcp.go). nil when there is none. A name that is a method of two of
 // them (not the one promoted into another) fails the test: Wiki's would
-// hide Search's from every wk.X, and the guards would match only one.
+// hide Search's from every wk.X, and the guards would match only one. So
+// does a name that is both a function at the top of a package (lookup's)
+// and one of their methods: the guards would match the function alone,
+// and every call of the method would pass unseen.
 func (s *source) function(name string) types.Object {
-	if obj, ok := s.lookup(name).(*types.Func); ok {
-		return obj
-	}
-	var found types.Object
-	var foundIn string
+	top, _ := s.lookup(name).(*types.Func)
+	var found *types.Func
 	for _, typ := range functionTypes {
 		obj, ok := s.member(typ, name).(*types.Func)
 		switch {
 		case !ok || obj == found:
 		case found == nil:
-			found, foundIn = obj, typ
+			found = obj
 		default:
-			s.t.Fatalf("%s is a method of %s and of %s: the one a wk.%s selects hides the other's, and a guard naming it would see the other's calls no more. Rename one.", name, foundIn, typ, name)
+			s.t.Fatalf("%s is a method of %s and of %s: the one a wk.%s selects hides the other's, and a guard naming it would see the other's calls no more. Rename one.", name, declaredOn(found), declaredOn(obj), name)
 		}
 	}
-	return found
+	switch {
+	case top != nil && found != nil:
+		s.t.Fatalf("%s is a function of package %s and a method of %s: a guard naming it would see the function's calls and not the method's. Rename one.", name, top.Pkg().Name(), declaredOn(found))
+	case top != nil:
+		return top
+	case found != nil:
+		return found
+	}
+	return nil
+}
+
+// declaredOn: the type that declares the method f (wiki.Search for a
+// method of Search's that Wiki has too), as the clash messages name it.
+func declaredOn(f *types.Func) string {
+	t := f.Type().(*types.Signature).Recv().Type()
+	if p, ok := t.(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	if n, ok := types.Unalias(t).(*types.Named); ok {
+		return n.Obj().Pkg().Name() + "." + n.Obj().Name()
+	}
+	return t.String()
 }
 
 // functionTypes: the types whose methods function finds by name. Each is
