@@ -897,6 +897,7 @@ A new task's create comes back the same way when it is refused or gets no answer
 
 Rejected writes show the server's error as a toast (`showNotice`).
 A task's write that gets no answer (the network gone, the server down) says "Not saved: no answer from Zonewiki" and counts as refused (`createTask`, `updateTask` in `js/taskdata.js`).
+One the server sends to the sign-in page (the session ended; the browser follows the redirect and gets a page, not the task) says "You are signed out. Sign in in another tab, then try again here." and counts as refused too (`signedOut`): the dialog comes back with what was typed, and Save after signing in writes it.
 A toast shown while a modal dialog is open goes into the dialog (`placeToast`), since in `<body>` it would sit under the dialog's top layer and its Undo couldn't be clicked; when the dialog closes the toast moves back to `<body>`.
 
 **One undo at a time** (`showUndo`): only the latest action's undo is live,

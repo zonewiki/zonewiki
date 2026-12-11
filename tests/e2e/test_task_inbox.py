@@ -711,3 +711,32 @@ def test_a_new_tasks_refused_create_brings_back_what_was_typed(alice, answer, th
     made = [t for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"]
     assert [(t["id"], t["tags"]) for t in made] == [(sent_id, ["home"])]
     assert task(alice, "Second")["description"] == "As it was"
+
+
+@pytest.mark.parametrize("which", ["existing", "new"])
+def test_a_save_while_signed_out_says_so_and_keeps_what_was_typed(alice, which):
+    """The session gone, a task's save is sent to the sign-in page: that is
+    no save. The notice says to sign in, the dialog comes back with what
+    was typed; signed in again, Save writes it."""
+    new(alice, "First", description="As it was")
+    alice.goto("/tasks?view=open&group=none")
+    modal = alice.locator("#task-edit-modal")
+    title, notes = modal.locator("#task-edit-title"), modal.locator("#task-edit-desc")
+    if which == "existing":
+        open_edit(alice, "First")
+    else:
+        alice.locator("#task-add-btn").click()
+        title.fill("Paint the door")
+    notes.fill("Typed")
+    signed_in = alice.context.cookies()
+    alice.context.clear_cookies()
+    save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
+    save.click()
+    expect(alice.get_by_text("You are signed out. Sign in in another tab, then try again here.")).to_be_visible()
+    expect(modal).to_be_visible()
+    expect(notes).to_have_value("Typed")
+
+    alice.context.add_cookies(signed_in)
+    save.click()
+    expect(modal).to_be_hidden()
+    wait_for(alice, "First" if which == "existing" else "Paint the door", description="Typed")

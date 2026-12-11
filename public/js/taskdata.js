@@ -344,6 +344,14 @@ function setClosedYear(year) {
 // refused as one there is already, which then says where to look.
 const NO_ANSWER = 'Not saved: no answer from Zonewiki';
 const unanswered = new Set();
+// The session ended: the server sends a write to the sign-in page, which
+// the browser follows (a page, not the task): no save either.
+function signedOut(res) {
+  if (!res?.redirected) return false;
+  res.text().catch(() => {});   // read to its end, so the request ends too
+  showNotice('You are signed out. Sign in in another tab, then try again here.');
+  return true;
+}
 /** @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
 async function createTask(data) {
   let res;
@@ -358,6 +366,7 @@ async function createTask(data) {
     showNotice(NO_ANSWER);
     return null;
   }
+  if (signedOut(res)) return null;
   if (res.status === 409 && unanswered.has(data.id)) {
     showNotice(`“${data.title}” was made when Zonewiki didn’t answer: look for it in its list.`);
     return null;
@@ -433,7 +442,7 @@ async function updateTask(id, data) {
       body: JSON.stringify(yes[''] ? { ...data, confirm: yes[''] } : data),
     }), app.confirmMove);
   } catch (_) { showNotice(NO_ANSWER); return null; }
-  if (!res) return null;
+  if (!res || signedOut(res)) return null;
   if (res.ok) {
     const updated = await res.json();
     await renderTexts(textsOf([updated]));
