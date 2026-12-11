@@ -1,0 +1,522 @@
+package tasklogic
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/render"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
+)
+
+// tlObj: a write's JSON object, as a request's body gives it.
+func tlObj(t *testing.T, s string) jsonobj.Obj {
+	t.Helper()
+	var o jsonobj.Obj
+	if err := json.Unmarshal([]byte(s), &o); err != nil {
+		t.Fatalf("%s: %v", s, err)
+	}
+	return o
+}
+
+// tlSays: err is a refusal of kind whose text has want in it.
+func tlSays(err error, kind refusal.Refusal, want string) bool {
+	r, ok := refusal.RefusalOf(err)
+	return ok && r.Kind == kind && strings.Contains(r.Text(), want)
+}
+
+// What a user gave to others: their open tasks of a shared or made space
+// that someone else has; not one they have themselves or no one has,
+// not one someone else made, and never a private one, given or not.
+func TestGivenToOthers(t *testing.T) {
+	t.Parallel()
+	anna := asker.User("anna")
+	main, dev := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")
+	for _, c := range []struct {
+		name string
+		task taskmodel.Task
+		in   bool
+	}{
+		{"shared, given to bo", taskmodel.Task{Owner: main, CreatedBy: "anna", Assignee: "bo"}, true},
+		{"a space's, given to bo", taskmodel.Task{Owner: dev, CreatedBy: "anna", Assignee: "bo"}, true},
+		{"her own to do", taskmodel.Task{Owner: main, CreatedBy: "anna", Assignee: "anna"}, false},
+		{"no one's", taskmodel.Task{Owner: main, CreatedBy: "anna"}, false},
+		{"bo's, given to cy", taskmodel.Task{Owner: main, CreatedBy: "bo", Assignee: "cy"}, false},
+		{"bo's, given to anna", taskmodel.Task{Owner: main, CreatedBy: "bo", Assignee: "anna"}, false},
+		{"private, given to bo", taskmodel.Task{Owner: taskmodel.UserOwner("anna"), CreatedBy: "anna", Assignee: "bo"}, false},
+	} {
+		task := c.task
+		want := 0
+		if c.in {
+			want = 1
+		}
+		if got := GivenToOthers(anna, []*taskmodel.Task{&task}); got != want {
+			t.Errorf("%s: %d, want %d", c.name, got, want)
+		}
+	}
+	all := []*taskmodel.Task{
+		{Owner: main, CreatedBy: "anna", Assignee: "bo"}, {Owner: dev, CreatedBy: "anna", Assignee: "cy"},
+		{Owner: main, CreatedBy: "bo", Assignee: "cy"},
+	}
+	if got := GivenToOthers(anna, all); got != 2 {
+		t.Errorf("of three: %d, want 2", got)
+	}
+	if got := GivenToOthers(asker.User("bo"), all); got != 1 {
+		t.Errorf("bo's: %d, want 1", got)
+	}
+}
+
+// Whole days between two days, a day the clocks went back counted as one.
+func TestDaysBetween(t *testing.T) {
+	t.Parallel()
+	vienna, err := time.LoadLocation("Europe/Vienna")
+	if err != nil {
+		t.Skip("no zone data:", err)
+	}
+	day := func(s string) time.Time {
+		d, err := time.ParseInLocation("2006-01-02", s, vienna)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	for _, c := range []struct {
+		a, b string
+		want int
+	}{
+		{"2026-01-10", "2026-01-10", 0},
+		{"2026-01-10", "2026-01-13", 3},
+		{"2026-01-13", "2026-01-10", -3},
+		{"2026-10-24", "2026-10-26", 2}, // the 25th has 25 hours
+		{"2026-10-25", "2026-10-26", 1},
+		{"2025-12-31", "2026-01-31", 31},
+	} {
+		if got := DaysBetween(day(c.a), day(c.b)); got != c.want {
+			t.Errorf("%s to %s: %d, want %d", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+// A spawn may go when its task is reopened only as the spawn made it: its
+// history ending with the repeat, not kept, its title, notes, tags,
+// importance as the task's and no comment the task hasn't.
+func TestUntouchedSpawn(t *testing.T) {
+	t.Parallel()
+	c1 := taskmodel.Comment{ID: "c1", At: "2026-01-01T10:00", By: "anna", Text: "hi"}
+	task := taskmodel.Task{Title: "Water", Description: "the plants", Tags: []string{"home"}, Importance: "high", Comments: []taskmodel.Comment{c1}}
+	spawned := func(change func(*taskmodel.Task)) *taskmodel.Task {
+		s := task
+		s.Tags = slices.Clone(task.Tags)
+		s.History = []taskmodel.HistoryEntry{{Event: "created"}, {Event: "repeat"}}
+		change(&s)
+		return &s
+	}
+	for _, c := range []struct {
+		name   string
+		change func(*taskmodel.Task)
+		want   bool
+	}{
+		{"as made", func(*taskmodel.Task) {}, true},
+		{"no comments", func(s *taskmodel.Task) { s.Comments = nil }, true},
+		{"no history", func(s *taskmodel.Task) { s.History = nil }, false},
+		{"changed since", func(s *taskmodel.Task) { s.History = append(s.History, taskmodel.HistoryEntry{Event: "due"}) }, false},
+		{"kept", func(s *taskmodel.Task) { s.Keep = true }, false},
+		{"title", func(s *taskmodel.Task) { s.Title = "Water!" }, false},
+		{"notes", func(s *taskmodel.Task) { s.Description = "" }, false},
+		{"tags", func(s *taskmodel.Task) { s.Tags = append(s.Tags, "x") }, false},
+		{"importance", func(s *taskmodel.Task) { s.Importance = "" }, false},
+		{"a new comment", func(s *taskmodel.Task) { s.Comments = append(s.Comments, taskmodel.Comment{ID: "c2", Text: "new"}) }, false},
+	} {
+		if got := UntouchedSpawn(spawned(c.change), &task); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// A comment found by its id, after the comments are cleaned; an id no
+// comment has is not found.
+func TestTaskComment(t *testing.T) {
+	t.Parallel()
+	task := &taskmodel.Task{Comments: []taskmodel.Comment{
+		{ID: "a1", At: "2026-01-01T10:00:59", Text: "one"},
+		{ID: "x", At: "2026-01-01T10:01", Text: "  "}, // no text: cleaned away
+		{ID: "b2", At: "2026-01-01T10:02", Text: " two "},
+	}}
+	if i, err := TaskComment(task, "b2"); err != nil || i != 1 || task.Comments[i].Text != "two" {
+		t.Errorf("b2: %d %v %+v", i, err, task.Comments)
+	}
+	if task.Comments[0].At != "2026-01-01T10:00" {
+		t.Errorf("not cleaned: %+v", task.Comments)
+	}
+	for _, id := range []string{"x", "", "zz"} {
+		if _, err := TaskComment(task, id); err != refusal.ErrNotFound {
+			t.Errorf("%q: %v, want not found", id, err)
+		}
+	}
+}
+
+// The tasks keep passes and their ids, in their order; none passing,
+// none and an empty set.
+func TestSelectTasks(t *testing.T) {
+	t.Parallel()
+	tasks := []*taskmodel.Task{{ID: "a", Assignee: "bo"}, {ID: "b"}, {ID: "c", Assignee: "bo"}}
+	got, ids := SelectTasks(tasks, func(x *taskmodel.Task) bool { return x.Assignee == "bo" })
+	if len(got) != 2 || got[0] != tasks[0] || got[1] != tasks[2] || len(ids) != 2 || !ids["a"] || !ids["c"] || ids["b"] {
+		t.Errorf("%v %v", got, ids)
+	}
+	got, ids = SelectTasks(tasks, func(*taskmodel.Task) bool { return false })
+	if got != nil || len(ids) != 0 {
+		t.Errorf("none: %v %v", got, ids)
+	}
+}
+
+// A position as a write sends it, read and written back the same way;
+// anything else is refused, and no position or null is none.
+func TestPositionField(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		body string
+		want OrderPos
+		has  bool
+	}{
+		{`{}`, OrderPos{}, false},
+		{`{"position": null}`, OrderPos{}, false},
+		{`{"position": "top"}`, OrderPos{At: "top"}, true},
+		{`{"position": "bottom"}`, OrderPos{At: "bottom"}, true},
+		{`{"position": {"after": "t1"}}`, OrderPos{At: "after", Task: "t1"}, true},
+		{`{"position": {"before": "t2"}}`, OrderPos{At: "before", Task: "t2"}, true},
+	} {
+		pos, has, err := PositionField(tlObj(t, c.body))
+		if err != nil || pos != c.want || has != c.has {
+			t.Errorf("%s: %+v %v %v", c.body, pos, has, err)
+		}
+		if !has {
+			continue
+		}
+		raw, _ := json.Marshal(map[string]any{"position": pos.Field()})
+		if back, _, err := PositionField(tlObj(t, string(raw))); err != nil || back != pos {
+			t.Errorf("%s written back as %s: %+v %v", c.body, raw, back, err)
+		}
+	}
+	for _, body := range []string{`{"position": "middle"}`, `{"position": ""}`, `{"position": 3}`, `{"position": {}}`,
+		`{"position": {"after": ""}}`, `{"position": {"after": 1}}`, `{"position": {"under": "t1"}}`,
+		`{"position": {"after": "t1", "before": "t2"}}`, `{"position": ["top"]}`} {
+		if pos, has, err := PositionField(tlObj(t, body)); !tlSays(err, refusal.RefusedInvalid, "position must be") || has || pos != (OrderPos{}) {
+			t.Errorf("%s: %+v %v %v, want refused", body, pos, has, err)
+		}
+	}
+}
+
+// keep and importance as a write sets them; importance's null is normal;
+// a word not high, normal or low and a keep not true or false are
+// refused.
+func TestApplyOrder(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		body, was, want string
+		keep            bool
+	}{
+		{`{}`, "high", "high", false},
+		{`{"keep": true}`, "", "", true},
+		{`{"importance": " HIGH "}`, "", "high", false},
+		{`{"importance": "low", "keep": false}`, "high", "low", false},
+		{`{"importance": "normal"}`, "high", "", false},
+		{`{"importance": ""}`, "low", "", false},
+		{`{"importance": null}`, "high", "", false},
+	} {
+		task := &taskmodel.Task{Importance: c.was, Keep: !c.keep && strings.Contains(c.body, "keep")}
+		if err := ApplyOrder(task, tlObj(t, c.body)); err != nil || task.Importance != c.want || task.Keep != c.keep {
+			t.Errorf("%s: %q %v %v", c.body, task.Importance, task.Keep, err)
+		}
+	}
+	for body, want := range map[string]string{
+		`{"importance": "urgent"}`: "importance must be", `{"importance": 3}`: "importance must be",
+		`{"keep": "yes"}`: "keep must be true or false",
+	} {
+		task := &taskmodel.Task{Importance: "low"}
+		if err := ApplyOrder(task, tlObj(t, body)); !tlSays(err, refusal.RefusedInvalid, want) || task.Importance != "low" {
+			t.Errorf("%s: %v, want refused", body, err)
+		}
+	}
+}
+
+// A whole number, or a string of one; anything else is refused by name.
+func TestAsInt(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]int{`12`: 12, `-3`: -3, `"12"`: 12, `" -3 "`: -3, `0`: 0} {
+		if n, err := AsInt(json.RawMessage(raw), "limit"); err != nil || n != want {
+			t.Errorf("%s: %d %v", raw, n, err)
+		}
+	}
+	for _, raw := range []string{`1.5`, `"1.5"`, `"x"`, `""`, `true`, `null`, `[1]`} {
+		if _, err := AsInt(json.RawMessage(raw), "limit"); !tlSays(err, refusal.RefusedInvalid, "limit must be an integer") {
+			t.Errorf("%s: %v, want refused", raw, err)
+		}
+	}
+}
+
+// A write that says what text it started from goes through while the
+// task's text is still that, and is refused as a conflict when someone
+// changed it meanwhile; a was that isn't an object is refused.
+func TestTextUnchanged(t *testing.T) {
+	t.Parallel()
+	task := &taskmodel.Task{Title: "Buy milk", Description: "two"}
+	for _, body := range []string{
+		`{}`, `{"title": "x"}`,
+		`{"title": "x", "was": {"title": " Buy milk "}}`,
+		`{"title": "x", "description": "y", "was": {"title": "Buy milk", "description": "two"}}`,
+		`{"description": "y", "was": {"title": "Old"}}`, // the title isn't written
+		`{"title": "x", "was": {"description": "old"}}`, // the notes aren't written
+	} {
+		if err := TextUnchanged(task, tlObj(t, body)); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	for body, want := range map[string]string{
+		`{"title": "x", "was": {"title": "Buy bread"}}`:       "changed this task's title",
+		`{"description": "y", "was": {"description": "one"}}`: "changed this task's description",
+	} {
+		if err := TextUnchanged(task, tlObj(t, body)); !tlSays(err, refusal.RefusedConflict, want) {
+			t.Errorf("%s: %v, want a conflict", body, err)
+		}
+	}
+	if err := TextUnchanged(task, tlObj(t, `{"title": "x", "was": "Buy milk"}`)); !tlSays(err, refusal.RefusedInvalid, "was must be an object") {
+		t.Errorf("was a string: %v", err)
+	}
+}
+
+// A history from a request or snapshot: entries with a time and an event
+// Zonewiki knows, the time to the minute, who by only if it could be a
+// user's name, a dated event's days only if they are days, a named one's
+// users only if they are names; the rest left out, and capped.
+func TestCleanHistory(t *testing.T) {
+	t.Parallel()
+	raw := `[
+		{"at": "2026-01-01T10:00:59Z", "event": "created", "by": "anna"},
+		{"at": "2026-01-01T10:01", "event": "hacked", "by": "anna"},
+		{"at": 5, "event": "done"},
+		{"at": "2026-01-01T10:02", "event": 7},
+		5,
+		{"at": "2026-01-01T10:03", "event": "done", "by": "Anna <a@b>", "from": "2026-01-01", "to": "x"},
+		{"at": "2026-01-01T10:04", "event": "due", "by": "bo", "from": "2026-01-01", "to": "2026-13-45x"},
+		{"at": "2026-01-01T10:05", "event": "assigned", "from": "bo", "to": "<script>"}
+	]`
+	want := []taskmodel.HistoryEntry{
+		{At: "2026-01-01T10:00", Event: "created", By: "anna"},
+		{At: "2026-01-01T10:03", Event: "done"},
+		{At: "2026-01-01T10:04", Event: "due", By: "bo", From: "2026-01-01"},
+		{At: "2026-01-01T10:05", Event: "assigned", From: "bo"},
+	}
+	if got := CleanHistory(json.RawMessage(raw)); !slices.Equal(got, want) {
+		t.Errorf("got %+v\nwant %+v", got, want)
+	}
+	for _, raw := range []string{`null`, `{}`, `"x"`, `[]`} {
+		if got := CleanHistory(json.RawMessage(raw)); got == nil || len(got) != 0 {
+			t.Errorf("%s: %#v, want none", raw, got)
+		}
+	}
+	// Forty date moves after the making: the oldest go, the making stays.
+	entries := []map[string]string{{"at": "2026-01-01T09:00", "event": "created", "by": "anna"}}
+	for i := range 40 {
+		entries = append(entries, map[string]string{"at": fmt.Sprintf("2026-01-02T10:%02d", i), "event": "due", "by": "anna"})
+	}
+	b, _ := json.Marshal(entries)
+	if got := CleanHistory(b); len(got) != historyLimit+1 || got[0].Event != "created" {
+		t.Errorf("capped to %d, first %+v", len(got), got[0])
+	}
+}
+
+// Comments from a request or snapshot: text and a time needed, an id kept
+// only if it could be one and isn't taken already, who by only a user's
+// name.
+func TestCleanComments(t *testing.T) {
+	t.Parallel()
+	raw := `[
+		{"id": "c1", "at": "2026-01-01T10:00:59", "by": "anna", "text": " hello "},
+		{"id": "c1", "at": "2026-01-01T10:01", "by": "bo", "text": "again"},
+		{"id": "bad id!", "at": "2026-01-01T10:02", "by": "Bo Smith", "text": "x"},
+		{"id": "c4", "by": "anna", "text": "no time"},
+		{"id": "c5", "at": "2026-01-01T10:03", "text": 5},
+		{"id": "c6", "at": "2026-01-01T10:04", "text": "   "},
+		"x"
+	]`
+	got := CleanComments(json.RawMessage(raw))
+	if len(got) != 3 {
+		t.Fatalf("%+v", got)
+	}
+	if got[0] != (taskmodel.Comment{ID: "c1", At: "2026-01-01T10:00", By: "anna", Text: "hello"}) {
+		t.Errorf("first: %+v", got[0])
+	}
+	if got[1].ID == "c1" || len(got[1].ID) != 8 || got[1].By != "bo" || got[1].Text != "again" {
+		t.Errorf("a taken id: %+v", got[1])
+	}
+	if got[2].ID == "bad id!" || len(got[2].ID) != 8 || got[2].By != "" || got[2].ID == got[1].ID {
+		t.Errorf("a bad id and author: %+v", got[2])
+	}
+	if got := CleanComments(json.RawMessage(`null`)); got == nil || len(got) != 0 {
+		t.Errorf("none: %#v", got)
+	}
+}
+
+// The open tasks whose title or notes link to a page, by a wikilink (its
+// name or slug) or a markdown link, with the first section linked; not a
+// link to another page, or a page whose slug starts the same.
+func TestFindTaskBacklinks(t *testing.T) {
+	t.Parallel()
+	open := []*taskmodel.Task{
+		{ID: "t1", Title: "Read [[Garden Plan]]", List: "home", Owner: taskmodel.UserOwner("anna")},
+		{ID: "t2", Title: "Dig", Description: "see [[garden-plan#Soil Prep]] and [[garden-plan#Water]]", Comments: []taskmodel.Comment{{ID: "c"}}},
+		{ID: "t3", Title: "Plant", Description: "[how](/page/garden-plan#seed-depth)"},
+		{ID: "t4", Title: "[[Other]] and [x](/page/garden-planner)"},
+		{ID: "t5", Title: "[[garden-plan|the plan]]"},
+		{ID: "t6", Title: "Nothing"},
+	}
+	got := FindTaskBacklinks(open, "garden-plan")
+	var ids []string
+	for _, l := range got {
+		ids = append(ids, l.ID)
+	}
+	if !slices.Equal(ids, []string{"t1", "t2", "t3", "t5"}) {
+		t.Fatalf("%v", ids)
+	}
+	if got[0].Section != "" || got[0].List != "home" || got[0].Owner != taskmodel.UserOwner("anna") || got[0].Title != open[0].Title {
+		t.Errorf("t1: %+v", got[0])
+	}
+	if got[1].Section != "Soil Prep" || got[1].Anchor != render.SectionAnchor("Soil Prep") || got[1].Comments != 1 {
+		t.Errorf("t2: %+v", got[1])
+	}
+	if got[2].Section != "seed depth" || got[2].Anchor != render.HeadingID("seed-depth") {
+		t.Errorf("t3: %+v", got[2])
+	}
+	if FindTaskBacklinks(open, "other-page") != nil {
+		t.Error("a page none links to has backlinks")
+	}
+}
+
+// A write's recurrence: its type, interval (at least one, at most
+// RecIntervalMax) and what it counts from; the series' day of month and
+// a start's lead kept while the dates stay, dropped when they move; an
+// undo's whole recurrence as sent, null none, one without a type refused.
+func TestApplyRecurrence(t *testing.T) {
+	t.Parallel()
+	lead := 2
+	monthly := func() *taskmodel.Recurrence {
+		l := lead
+		return &taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due", Day: 31, Lead: &l}
+	}
+	for _, c := range []struct {
+		name, body, due, start string
+		want                   taskmodel.Recurrence
+		none                   bool
+	}{
+		{"weekly", `{"rec_type": "weekly"}`, "2026-01-31", "", taskmodel.Recurrence{Type: "weekly", Interval: 1, From: "due"}, false},
+		{"every 3 from completion", `{"rec_type": "daily", "rec_interval": "3", "rec_from": "completion"}`, "2026-01-31", "", taskmodel.Recurrence{Type: "daily", Interval: 3, From: "completion"}, false},
+		{"interval 0 is 1", `{"rec_type": "yearly", "rec_interval": 0}`, "2026-01-31", "", taskmodel.Recurrence{Type: "yearly", Interval: 1, From: "due"}, false},
+		{"the most", `{"rec_type": "daily", "rec_interval": 999}`, "2026-01-31", "", taskmodel.Recurrence{Type: "daily", Interval: 999, From: "due"}, false},
+		{"resent: day and lead kept", `{"rec_type": "monthly"}`, "2026-01-31", "2026-01-29", taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due", Day: 31, Lead: &lead}, false},
+		{"another type: lead kept, day not", `{"rec_type": "weekly"}`, "2026-01-31", "2026-01-29", taskmodel.Recurrence{Type: "weekly", Interval: 1, From: "due", Lead: &lead}, false},
+		{"due moved: both dropped", `{"rec_type": "monthly"}`, "2026-02-27", "2026-01-29", taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due"}, false},
+		{"start moved: lead dropped", `{"rec_type": "monthly"}`, "2026-01-31", "2026-01-20", taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due", Day: 31}, false},
+		{"no rec_type, due moved", `{}`, "2026-02-27", "2026-01-29", taskmodel.Recurrence{Type: "monthly", Interval: 1, From: "due"}, false},
+		{"no rec_type, nothing moved", `{}`, "2026-01-31", "2026-01-29", *monthly(), false},
+		{"rec_type none", `{"rec_type": "none"}`, "2026-01-31", "2026-01-29", taskmodel.Recurrence{}, true},
+		{"an undo's", `{"recurrence": {"type": "daily", "interval": 2, "day": 5, "lead": 2}}`, "2026-03-01", "", taskmodel.Recurrence{Type: "daily", Interval: 2, From: "due", Day: 5, Lead: &lead}, false},
+		{"an undo's null", `{"recurrence": null}`, "2026-01-31", "2026-01-29", taskmodel.Recurrence{}, true},
+	} {
+		task := &taskmodel.Task{DueDate: c.due, StartDate: c.start, Recurrence: monthly()}
+		err := ApplyRecurrence(task, tlObj(t, c.body), "2026-01-31", "2026-01-29", monthly())
+		switch {
+		case err != nil:
+			t.Errorf("%s: %v", c.name, err)
+		case c.none != (task.Recurrence == nil):
+			t.Errorf("%s: %+v", c.name, task.Recurrence)
+		case !c.none && !tlSameRec(*task.Recurrence, c.want):
+			t.Errorf("%s: %+v, want %+v", c.name, *task.Recurrence, c.want)
+		}
+	}
+	for body, want := range map[string]string{
+		`{"rec_type": "daily", "rec_interval": 1000}`: "rec_interval must be at most 999",
+		`{"rec_type": "daily", "rec_interval": "x"}`:  "rec_interval must be an integer",
+		`{"recurrence": {"type": "hourly"}}`:          "recurrence must be null or have a type",
+	} {
+		task := &taskmodel.Task{DueDate: "2026-01-31"}
+		if err := ApplyRecurrence(task, tlObj(t, body), "2026-01-31", "", &taskmodel.Recurrence{}); !tlSays(err, refusal.RefusedInvalid, want) {
+			t.Errorf("%s: %v, want refused", body, err)
+		}
+	}
+}
+
+// tlSameRec: two recurrences alike, their leads by value.
+func tlSameRec(a, b taskmodel.Recurrence) bool {
+	if (a.Lead == nil) != (b.Lead == nil) || a.Lead != nil && *a.Lead != *b.Lead {
+		return false
+	}
+	a.Lead, b.Lead = nil, nil
+	return a == b
+}
+
+// A task put between two whose places are used up gets room made there:
+// only the tasks of its space around that place are numbered anew, each
+// in the order it had, those further off and another space's left as they
+// were.
+func TestMakeRoomRenumbersOnlyAround(t *testing.T) {
+	t.Parallel()
+	place := func(f float64) *float64 { return &f }
+	dev := taskmodel.SpaceOwner("dev")
+	var active []*taskmodel.Task
+	for i := range 20 {
+		f := float64(i)
+		if i >= 11 {
+			f = float64(i - 1)
+		}
+		if i == 11 {
+			f = 10 + 1e-7 // crowded against 10
+		}
+		active = append(active, &taskmodel.Task{ID: string(rune('a' + i)), Owner: dev, SortOrder: place(f)})
+	}
+	x := &taskmodel.Task{ID: "x", Owner: dev, SortOrder: place(50)}
+	other := &taskmodel.Task{ID: "Z", Owner: taskmodel.SharedOwner, SortOrder: place(10.00000005)}
+	active = append(active, x, other)
+	before := map[string]float64{}
+	for _, task := range active {
+		before[task.ID] = *task.SortOrder
+	}
+	PlaceTasks(active, []tasksyntax.TaskMove{{ID: "x", After: "k", Before: "l"}})
+	ranked := slices.Clone(active[:21])
+	slices.SortStableFunc(ranked, func(a, b *taskmodel.Task) int {
+		switch {
+		case *a.SortOrder < *b.SortOrder:
+			return -1
+		case *a.SortOrder > *b.SortOrder:
+			return 1
+		}
+		return 0
+	})
+	var order string
+	for _, task := range ranked {
+		order += task.ID
+	}
+	if order != "abcdefghijkxlmnopqrst" {
+		t.Errorf("order %s", order)
+	}
+	for i, task := range ranked[:len(ranked)-1] {
+		if next := *ranked[i+1].SortOrder; next-*task.SortOrder < orderStep {
+			t.Errorf("%s and %s: %v apart", task.ID, ranked[i+1].ID, next-*task.SortOrder)
+		}
+	}
+	changed := ""
+	for _, task := range active {
+		if *task.SortOrder != before[task.ID] {
+			changed += task.ID
+		}
+	}
+	if changed != "hijklmnox" {
+		t.Errorf("numbered anew: %s, want those around the place and x", changed)
+	}
+}
