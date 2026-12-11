@@ -17,7 +17,9 @@ func TestSeriesLeadOverTheSpringClockChange(t *testing.T) {
 	if err != nil {
 		t.Skip("no zone data:", err)
 	}
-	cn.Settings().Zone = vienna
+	s := *cn.Settings() // the settings in effect are shared: never changed in place
+	s.Zone = vienna
+	cn.Current.Store(&s)
 	clock(t, cn, time.Date(2026, 3, 20, 9, 0, 0, 0, time.UTC))
 	task := newTestTask(t, cn, "alice", "Bins out", false, "start_date", "2026-03-29", "due_date", "2026-03-30", "rec_type", "weekly")
 	done := jsonobj.Obj{}
