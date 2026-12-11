@@ -27,6 +27,7 @@ import { initTaskTabs } from './js/tasktabs.js';
 import { initTaskKeys } from './js/taskkeys.js';
 import { initTaskRender } from './js/taskrender.js';
 import { initTaskNotes } from './js/tasknotes.js';
+import { initTaskComments } from './js/taskcomments.js';
 import { initTaskModal } from './js/taskmodal.js';
 import { initTaskSelect } from './js/taskselect.js';
 import { initTaskMenu } from './js/taskmenu.js';
@@ -738,6 +739,7 @@ Object.assign(app, initTaskTabs(app));
 const { VIEWS, syncClosedLink, markActiveTab, filterChips, filterQuery } = app;
 
 Object.assign(app, initTaskNotes(app));
+Object.assign(app, initTaskComments(app));
 Object.assign(app, initTaskModal(app));
 initTaskSettings(app);
 const { openEditModal } = app;

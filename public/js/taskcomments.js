@@ -1,0 +1,235 @@
+// A task's history, who follows it, and its comments, as a task app's edit
+// modal (js/taskmodal.js) shows them. A comment and a follow are saved at
+// once, by their own routes, not with the modal's Save.
+import { markdownEditor } from './mdedit.js';
+import { renderFigures } from './figures.js';
+import { commentStamp, esc, noticeFromResponse, people, shortDate } from './taskutil.js';
+import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
+
+export function initTaskComments(app) {
+const { st } = app;
+
+// The modal's History section: the task's logged events, newest first
+// (logEvent in go/taskstore.go), with its creation as the oldest. Closed on every open;
+// hidden for a new task. Tasks from before the log existed get their
+// creation from created_at.
+const historyDetails = document.getElementById('task-edit-history' + app.sfx);
+const HISTORY_TEXT = {
+  created: () => 'Created', done: () => 'Done', reopened: () => 'Reopened',
+  wontdo: () => "Won't do", skipped: () => 'Skipped',
+  private: () => 'Made private', shared: () => 'Made shared', moved: () => 'Moved to another space', seen: () => 'Seen', mentioned: e => `Mentioned ${e.to || ''}`.trim(),
+  described: () => 'Description changed',
+  start: e => `Start ${historyDate(e.from)} → ${historyDate(e.to)}`,
+  due: e => `Due ${historyDate(e.from)} → ${historyDate(e.to)}`,
+  repeat: e => `Repeats: next ${historyDate(e.to)}`,
+  assigned: e => (e.to ? `Assigned to ${e.to}` : 'Unassigned') + (e.from ? ` (was ${e.from})` : ''),
+};
+function historyDate(d) { return d ? shortDate(d) : '—'; }
+function renderHistory(task) {
+  const entries = (task?.history || []).filter(e => HISTORY_TEXT[e.event]);
+  if (task?.created_at && !entries.some(e => e.event === 'created')) {
+    entries.unshift({ at: task.created_at.slice(0, 16), event: 'created' });
+  }
+  historyDetails.hidden = !entries.length;
+  historyDetails.open = false;
+  // A series' occurrence names the one before it, where that one's
+  // comments are: they stay on the occurrence they were written on.
+  const list = task && app.taskList(task);
+  const before = task?.spawned_from ? `<li><a class="task-history-before" href="/tasks?${new URLSearchParams({
+    task: task.spawned_from, view: 'closed', ...(list ? { list } : {}) })}">The occurrence before →</a></li>` : '';
+  document.getElementById('task-edit-history-count' + app.sfx).textContent = entries.length || '';
+  document.getElementById('task-edit-history-list' + app.sfx).innerHTML = entries.slice().reverse().map(e =>
+    `<li><span class="task-history-at">${esc(commentStamp(e))}</span> ` +
+    `${esc(HISTORY_TEXT[e.event](e))}</li>`).join('') + before;
+}
+
+// The modal's Follow line (in a team, a shared task that is there): who
+// follows it, and the button that makes the user one of them or no longer.
+// Saved at once, as a comment is (app.setFollow): it is no field of the form.
+const followLine = document.getElementById('task-edit-follow' + app.sfx);
+const followBtn = document.getElementById('task-edit-follow-btn' + app.sfx);
+function renderFollow(task) {
+  const shows = !!task && !task.private && document.body.dataset.team === '1' && !!people.me;
+  followLine.hidden = !shows;
+  if (!shows) return;
+  // In a list the user follows, the task is followed with it (listSince).
+  const names = task.followers || [], byList = !!people.listSince(task);
+  const mine = names.includes(people.me) || byList;
+  const others = names.filter(n => n !== people.me);
+  const who = [...(mine ? [byList && !names.includes(people.me) ? `you (with the list ${app.listLabel(app.taskList(task))})` : 'you'] : []), ...others];
+  document.getElementById('task-edit-followers' + app.sfx).textContent =
+    who.length ? `👁 Followed by ${who.join(', ')}` : '';
+  followBtn.textContent = mine ? 'Unfollow' : 'Follow';
+  followBtn.dataset.follow = mine ? '0' : '1';
+}
+followBtn?.addEventListener('click', async () => {
+  const id = document.getElementById('task-edit-id' + app.sfx).value;
+  if (!id) return;
+  const updated = await app.setFollow(id, followBtn.dataset.follow === '1');
+  if (updated && app.modal.open && document.getElementById('task-edit-id' + app.sfx).value === id) renderFollow(updated);
+});
+
+// The modal's Comments: markdown, a line or several, newest first. They are
+// saved at once through their own routes (not with Save), so a comment is
+// never lost to Cancel. Hidden for a new task. "Write a comment…" shows the field
+// (Ctrl+Enter or Add saves it, Esc or Cancel puts it away); ✎ puts the
+// field in a comment's place, with its text; × deletes one with undo.
+const commentsBox = document.getElementById('task-edit-comments' + app.sfx);
+const commentBox = document.getElementById('task-edit-comment-box' + app.sfx);
+const commentInput = document.getElementById('task-edit-comment' + app.sfx);
+const commentOpenBtn = document.getElementById('task-edit-comment-open' + app.sfx);
+const commentAddBtn = document.getElementById('task-edit-comment-add' + app.sfx);
+const commentList = document.getElementById('task-edit-comment-list' + app.sfx);
+st.commentsTaskId = null;
+let editingCid = null;   // the comment the field edits; null: a new one
+const commentItem = cid => cid ? [...commentList.children].find(li => li.dataset.comment === cid) : null;
+function renderComments(task) {
+  st.commentsTaskId = task?.id || null;
+  commentsBox.hidden = !task;
+  if (!task) return;
+  const comments = task.comments || [];
+  document.getElementById('task-edit-comments-count' + app.sfx).textContent = comments.length || '';
+  // The field may be in a comment's place: out of the list while it is redrawn.
+  const focused = document.activeElement === commentInput;
+  commentList.before(commentBox);
+  // A comment is its author's: only they edit it, and delete it (its
+  // space's owners delete any: MayChangeComment in
+  // go/internal/wiki/taskby.go); one by no one, from before the wiki was named, is anyone's.
+  const own = c => !c.by || c.by === people.me;
+  commentList.innerHTML = comments.slice().reverse().map(c =>
+    `<li data-comment="${esc(c.id)}"><span class="task-history-at">${esc(commentStamp(c))}</span>` +
+    `<div class="task-comment-text task-comment-body page-content" data-rendered>${app.htmlOf('comments', c.text)}</div>` +
+    (own(c) ? `<button type="button" class="task-comment-btn" data-comment-action="edit" tabindex="-1" title="Edit" aria-label="Edit comment">✎</button>` : '') +
+    (own(c) || app.ownsSpaceOf(task) ? `<button type="button" class="task-comment-btn" data-comment-action="delete" tabindex="-1" title="Delete" aria-label="Delete comment">×</button>` : '') +
+    '</li>').join('');
+  // What the comments hold (links, checkboxes) is no stop for Tab either.
+  commentList.querySelectorAll('a, input, summary').forEach(el => { el.tabIndex = -1; });
+  highlightIn(commentList);
+  renderFigures(commentList);
+  if (!commentBox.hidden) {
+    placeCommentBox();
+    if (focused) commentInput.focus();
+  }
+}
+// The field goes where it is used: in the edited comment's place, or (a new
+// comment, or the edited one is gone) above the list.
+function placeCommentBox() {
+  const li = commentItem(editingCid);
+  if (li) {
+    li.classList.add('task-comment-editing');
+    li.append(commentBox);
+  } else {
+    editingCid = null;
+    commentList.before(commentBox);
+  }
+  commentAddBtn.textContent = editingCid ? 'Save' : 'Add';
+}
+function openCommentBox(cid = null, text = '') {
+  commentItem(editingCid)?.classList.remove('task-comment-editing');
+  editingCid = cid;
+  commentInput.value = text;
+  commentBox.hidden = false;
+  commentOpenBtn.hidden = true;
+  commentOpenBtn.setAttribute('aria-expanded', 'true');
+  placeCommentBox();
+  syncCommentAdd();
+  commentInput.focus();
+  commentInput.setSelectionRange(text.length, text.length);
+}
+function closeCommentBox() {
+  commentItem(editingCid)?.classList.remove('task-comment-editing');
+  editingCid = null;
+  commentInput.value = '';
+  commentBox.hidden = true;
+  commentList.before(commentBox);
+  commentOpenBtn.hidden = false;
+  commentOpenBtn.setAttribute('aria-expanded', 'false');
+}
+// Add (or Save) is a stop for Tab only with a comment to add.
+function syncCommentAdd() { commentAddBtn.tabIndex = commentInput.value.trim() ? 0 : -1; }
+commentInput.addEventListener('input', syncCommentAdd);
+
+// A comment route answered with the task: take it in and redraw.
+async function commentWrite(url, method, body) {
+  const res = await fetch(url, {
+    method, headers: { 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) { await noticeFromResponse(res, 'Comment not saved'); return null; }
+  const updated = await res.json();
+  await renderTexts(textsOf([updated]));
+  const idx = st.tasks.findIndex(t => t.id === updated.id);
+  if (idx !== -1) st.tasks[idx] = app.own(updated);
+  if (st.commentsTaskId === updated.id && app.modal.open) renderComments(updated);
+  app.render();
+  app.refreshOtherInstances(app.instanceId);
+  return updated;
+}
+const commentsUrl = id => `/api/tasks/${encodeURIComponent(id)}/comments`;
+// Saves what the field holds (a new comment, or the edited one's text) and
+// puts the field away; an empty or unchanged text only puts it away. False
+// when the server refused: the field stays, with its text.
+async function saveComment() {
+  const taskId = st.commentsTaskId;
+  if (commentBox.hidden || !taskId) return true;
+  if (commentInput.disabled) return false;   // being saved
+  const text = commentInput.value.trim();
+  const comment = editingCid && st.tasks.find(t => t.id === taskId)?.comments?.find(c => c.id === editingCid);
+  if (!text || comment?.text === text) { closeCommentBox(); return true; }
+  const hadFocus = commentBox.contains(document.activeElement);
+  commentInput.disabled = true;
+  const ok = comment
+    ? await commentWrite(`${commentsUrl(taskId)}/${encodeURIComponent(comment.id)}`, 'PUT', { text })
+    : await commentWrite(commentsUrl(taskId), 'POST', { text });
+  commentInput.disabled = false;
+  if (!ok) { commentInput.focus(); return false; }
+  closeCommentBox();
+  if (hadFocus && app.modal.open) commentOpenBtn.focus();
+  return true;
+}
+// The page editor's markdown helpers: lists go on, [[ completes pages, a
+// pasted URL asks for its name, a pasted or dropped file is uploaded.
+markdownEditor(commentInput, { tabIndents: false, page: () => app.editPrivate() ? app.appEl?.dataset.privateFolder + '/task' : '', task: app.uploadTask });
+commentInput.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.isComposing) return;   // the completion's key
+  // Esc puts the field away, not the modal.
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCommentBox(); commentOpenBtn.focus(); }
+});
+commentOpenBtn.addEventListener('click', () => openCommentBox());
+commentAddBtn.addEventListener('click', saveComment);
+document.getElementById('task-edit-comment-cancel' + app.sfx).addEventListener('click', () => { closeCommentBox(); commentOpenBtn.focus(); });
+commentList.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-comment-action]');
+  const li = btn?.closest('[data-comment]');
+  if (!li || !st.commentsTaskId) return;
+  const taskId = st.commentsTaskId, cid = li.dataset.comment;
+  // What the field holds is saved before it is used for another comment.
+  if (!(await saveComment()) || st.commentsTaskId !== taskId) return;
+  const task = st.tasks.find(t => t.id === taskId);
+  const comment = task?.comments?.find(c => c.id === cid);
+  if (!comment) return;
+  if (btn.dataset.commentAction === 'delete') {
+    const before = task.comments;
+    app.dismissUndo();
+    commentWrite(`${commentsUrl(taskId)}/${encodeURIComponent(cid)}`, 'DELETE').then(ok => {
+      if (ok) app.showUndo('Comment deleted', () => app.updateTask(taskId, { comments: before }).then(t => {
+        if (t && st.commentsTaskId === taskId && app.modal.open) renderComments(t);
+      }));
+    });
+    return;
+  }
+  openCommentBox(cid, comment.text);
+});
+
+// The modal's Alt+C: to the field, opened if it isn't.
+function toComment() {
+  if (commentBox.hidden) openCommentBox(); else commentInput.focus();
+}
+// The menu's Tell…: the field with the @ that offers the names.
+function startTell() {
+  openCommentBox(null, '@');
+  commentInput.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+return { renderHistory, renderFollow, renderComments, saveComment, openCommentBox, closeCommentBox, toComment, startTell };
+}

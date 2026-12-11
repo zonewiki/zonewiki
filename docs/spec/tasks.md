@@ -1288,7 +1288,7 @@ Comments are not part of the History: they are never capped, undo of other chang
 
 ### Writing a comment
 
-Comments are the edit dialog's last section (`renderComments` in `js/taskmodal.js`), after every field of the task and History, set apart by a line: they are saved at once and not with Save, whose bar stays at the dialog's bottom edge.
+Comments are the edit dialog's last section (`renderComments` in `js/taskcomments.js`), after every field of the task and History, set apart by a line: they are saved at once and not with Save, whose bar stays at the dialog's bottom edge.
 Hidden for a new task; the list is newest first and as long as it is (the dialog scrolls, not the list).
 
 Under the heading is a line that looks like an empty field, **Write a comment…** (`.task-comment-open`, a button): a click puts the real field in its place, a text field of a few lines that grows with its text, focused.
@@ -1369,7 +1369,7 @@ A look that names no comment (an older one), or one whose comment is gone, goes 
 **Follow** in a shared task's ⋯ menu and in its dialog (**Unfollow** the other way; a toast with Undo) makes you one of its followers (`applyFollow` in `go/internal/content/tasks.go`, `Task.Followers`), and from then on you are told what its maker is told: a comment, closed, reopened, its due date or description changed, given to someone else.
 It is not yours to do for that: it is in no My tasks, and with news it is in Updates, as what you gave away is.
 At a team's size most of what matters to you is neither assigned to you nor made by you: a task your work waits for, one of your team's.
-The dialog names the followers above History ("👁 Followed by you, bob"; `renderFollow` in `js/taskmodal.js`), and the button there is saved at once as a comment is (`setFollow` in `js/taskdata.js`).
+The dialog names the followers above History ("👁 Followed by you, bob"; `renderFollow` in `js/taskcomments.js`), and the button there is saved at once as a comment is (`setFollow` in `js/taskdata.js`).
 A series' next occurrence keeps them.
 `is:following` in the filter lists what you follow; an assistant's `search_tasks` says "the user follows it", only while the follow counts (`FollowedBy`: who only reads the task's space is told nothing).
 

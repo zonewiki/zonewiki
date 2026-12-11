@@ -34,7 +34,7 @@
   {{- with .Shell.User}} data-user="{{.}}"{{end}}
   {{- /* The made spaces' order in a view of tasks over several spaces (TasksCore.openOrder). */}}
   {{- with .Shell.SpaceOrder}} data-space-order="{{.}}"{{end}}
-  {{- /* An admin may delete anyone's task comment (js/taskmodal.js). */}}
+  {{- /* An admin may delete anyone's task comment (js/taskcomments.js). */}}
   {{- if .Shell.Admin}} data-admin="1"{{end}}
   {{- /* A viewer makes nothing: no New note or New task (style.css, js/shortcuts.js). */}}
   {{- if .Shell.Viewer}} data-viewer="1"{{end}}
