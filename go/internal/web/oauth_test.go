@@ -298,29 +298,6 @@ func TestACodeExchangedAsItsUserGoesMakesNoConnection(t *testing.T) {
 	}
 }
 
-// A user taken out of the settings file by hand loses their connections
-// with the reload, as one the admin page removes does: else they came
-// alive again for a user later made under that name.
-func TestAUserRemovedByHandLosesTheirConnections(t *testing.T) {
-	bob := "[user bob]\npassword = " + people.HashPassword("bob-pw") + "\nrole = admin\n"
-	wk, path := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"+bob)
-	yes := func(string) bool { return true }
-	for _, user := range []string{"alice", "bob"} {
-		if _, _, err := wk.NewGrant(user, "C", people.HashToken("c"), "client.example", wiki.Less{}, yes); err != nil {
-			t.Fatal(err)
-		}
-	}
-	wikitest.Rewrite(t, path, bob)
-	wk.ReloadSettings()
-	if wk.Settings().Users["alice"] != nil {
-		t.Fatal("alice wasn't removed")
-	}
-	grants, _ := wk.ReadGrants()
-	if len(grants) != 1 || grants[0].User != "bob" {
-		t.Errorf("connections left: %+v", grants)
-	}
-}
-
 // A code exchanged as its user is disabled makes no connection: one made
 // under the set the request began with came alive again once they were
 // enabled.

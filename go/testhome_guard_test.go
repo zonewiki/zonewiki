@@ -93,12 +93,6 @@ var testHomeFixtures = map[string]bool{
 // hook). A list that only gets shorter.
 var testHomeToday = map[string]string{
 	"internal/content TestAContentsTaskStoreHooksAreItsOwn":                 "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
-	"internal/web TestASignupLinkSpentMeanwhileMakesNoSecondUser":           "moves to internal/wiki",
-	"internal/web TestAUserRemovedByHandLosesTheirConnections":              "moves to internal/wiki",
-	"internal/web TestMailResetMailsTheConfirmedAddress":                    "moves to internal/wiki",
-	"internal/web TestResetTargetNamesOnlyWhoMayHaveALink":                  "moves to internal/wiki",
-	"internal/web TestResetTargetWithoutUsersIsNoOne":                       "moves to internal/wiki",
-	"internal/web TestTheKeptFoldersInWords":                                "moves to internal/mcp",
 	"internal/wiki TestACommitsHookDoesNotWaitForTheTaskView":               "reaches the wiki's commit hook",
 	"internal/wiki TestACopyIsServedOnlyOnceItsMoveIsMade":                  "moves to internal/content",
 	"internal/wiki TestAFailedSyncInAnImportLeavesNoFileCutOff":             "moves to internal/content",
@@ -136,7 +130,7 @@ var testHomeToday = map[string]string{
 	"internal/wiki TestAnotherSitesAssetsStayAsWritten":                     "moves to internal/content",
 	"internal/wiki TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy":          "moves to internal/content",
 	"internal/wiki TestFindsOnlyZonesPublic":                                "moves to internal/content",
-	"internal/wiki TestFocusCases":                                          "moves to internal/tasklogic",
+	"internal/wiki TestFocusCases":                                          "reads testdata/focus_cases.json; tasklogic may import no os (layers guard)",
 	"internal/wiki TestGrepFoldersAreThemselves":                            "moves to internal/content",
 	"internal/wiki TestGrepOfWhoSeesNoFolderReadsNoPage":                    "moves to internal/content",
 	"internal/wiki TestGrepTimeout":                                         "moves to internal/content",
