@@ -1,7 +1,56 @@
+// @ts-check
 // ── Tasks core — pure task logic, no DOM ──────────────────────────────────────
 // An ES module imported by tasks.js and the editor (Make task's quick-add
 // parser), and by the Node tests (tests/test_tasks_core.py), which is why
 // nothing here may touch the DOM, fetch, or per-instance state.
+// The types below are read by tsc alone (// @ts-check; the files it checks
+// are in tests/eslint/tsconfig.json, tests/test_js_guards.py runs it).
+
+// A task as /api/tasks answers it: the fields of go/internal/taskmodel/task.go
+// (JSON, HistoryEntry, Comment, Recurrence), those it leaves out when empty
+// optional.
+/** @typedef {{at: string, event: string, by?: string, from?: string|null, to?: string|null}} TaskEvent */
+/** @typedef {{id: string, at: string, by?: string, text: string}} TaskComment */
+/** @typedef {{type: string, interval: number, from: string, day?: number, lead?: number}} Recurrence */
+/**
+ * @typedef {object} Task
+ * @property {string} id
+ * @property {string} title
+ * @property {string} description
+ * @property {string[]} tags
+ * @property {string} [list]  its list's address; none: the Inbox
+ * @property {string} [assignee]
+ * @property {string} [created_by]
+ * @property {string[]} [followers]
+ * @property {string|null} start_date
+ * @property {string|null} due_date
+ * @property {string|null} created_at
+ * @property {string|null} closed_at
+ * @property {boolean} wont_do
+ * @property {boolean} keep
+ * @property {'high'|'low'} [importance]  none: normal
+ * @property {string|null} last_done
+ * @property {number|null} sort_order
+ * @property {Recurrence|null} recurrence
+ * @property {string|null} spawned_from
+ * @property {TaskEvent[]} history
+ * @property {TaskComment[]} comments
+ * @property {boolean} [private]
+ * @property {string} [space]  a made space's task: its name (go/internal/content/taskalias.go)
+ */
+/** @typedef {{kind: string, by: string, at: string, text?: string}} News */
+// Who is signed in and who a task can be given to (js/taskutil.js people);
+// writers: by the space, who writes there, or who reads alone with readers;
+// members: by a group's list, who sees it.
+/**
+ * @typedef {object} People
+ * @property {string} me
+ * @property {Set<string>|null} users  null: not known (yet)
+ * @property {Record<string, {names: string[], readers?: boolean}>} [writers]
+ * @property {Record<string, string[]>} [members]
+ * @property {Set<string>} unfollowed
+ * @property {(task: Task) => string} listSince
+ */
 
 function dateToStr(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -21,6 +70,7 @@ function addDays(dateStr, n) {
 // go/internal/web/tasksembed.go, for the Tasks links); both run through
 // go/testdata/focus_cases.json.
 
+/** @param {Task} t */
 function isOverdue(t, today) {
   return !!t.due_date && t.due_date < today;
 }
@@ -28,6 +78,7 @@ function isOverdue(t, today) {
 // Available now: started, or due today (or earlier). The Focus tab shows
 // exactly these — on the board: Today (carried-over tasks included), and
 // overdue tasks wherever their start date puts them.
+/** @param {Task} t */
 function isFocus(t, today) {
   return (!!t.start_date && t.start_date <= today) || (!!t.due_date && t.due_date <= today);
 }
@@ -39,6 +90,7 @@ function isFocus(t, today) {
 // made) first, newest first, as the server places it at the next move
 // (placeUnplaced in go/internal/wiki/tasks.go), then by sort_order. Every view that
 // reorders edits this one order (placeInOrder).
+/** @param {Task} a @param {Task} b */
 function byOpenOrder(a, b) {
   if (a.sort_order == null && b.sort_order == null) return (b.created_at || '').localeCompare(a.created_at || '');
   if (a.sort_order == null) return -1;
@@ -48,6 +100,7 @@ function byOpenOrder(a, b) {
 
 // A task's space, as the manual order goes by it: '' the main space, '~' the
 // asker's own (its JSON's private), else the made space's name (its space).
+/** @param {Task} t */
 function spaceOf(t) {
   return t.private ? '~' : t.space || '';
 }
@@ -77,6 +130,7 @@ function openOrder(spaces) {
 
 // Nearest deadline first, then Open's order; tasks without one last, in
 // Open's order. The Due sort of Open and Plan, and Unplanned's overdue list.
+/** @param {Task} a @param {Task} b */
 function byDeadline(a, b) {
   if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date) || byOpenOrder(a, b);
   return a.due_date ? -1 : b.due_date ? 1 : byOpenOrder(a, b);
@@ -85,6 +139,7 @@ function byDeadline(a, b) {
 // Newest first: the Created sort of Open and Plan. Tasks created in the
 // same second (created_at has no finer resolution) keep the order they
 // come in, so callers reverse the list first, as for the manual order.
+/** @param {Task} a @param {Task} b */
 function byCreated(a, b) {
   return (b.created_at || '').localeCompare(a.created_at || '');
 }
@@ -255,6 +310,7 @@ function filterActive(f) {
 // address names it, who writes there, or who reads alone with readers).
 // The name stays on it, so when they write there again it is theirs as
 // before.
+/** @param {Task} t @param {People|null} [people] */
 function assigneeGone(t, people) {
   const a = (t.assignee || '').toLowerCase();
   if (!a || !people?.users) return false;
@@ -292,6 +348,7 @@ function listParts(ref) {
 
 // The user name writes in the space of the list ref (people.writers, which
 // names only the spaces where some read alone): who its tasks are given to.
+/** @param {string} ref @param {string} name @param {People|null} [people] */
 function writesIn(ref, name, people) {
   const w = people?.writers?.[listParts(ref).space || 'main'];
   return !w || !!w.readers !== w.names.includes(name);
@@ -302,6 +359,7 @@ function writesIn(ref, name, people) {
 // (assigneeGone) counts as no one's too, so it comes up where the team
 // looks for what nobody has; it still matches the name, so it can be found
 // and handed on.
+/** @param {Task} t @param {string} word @param {People|null} [people] */
 function assigneeIs(t, word, people) {
   const a = (t.assignee || '').toLowerCase();
   // A private task has no assignee and is its user's own: theirs, not no one's.
@@ -320,6 +378,7 @@ function assigneeIs(t, word, people) {
 // { me, assigns (assignment counts for this user: not for a
 // viewer, where every list is the user's own), people (who has a
 // task: assigneeGone) }.
+/** @param {Task} t */
 function inMine(t, out, who) {
   if (who?.assigns && !t.private) return (t.assignee || '').toLowerCase() === who.me && !assigneeGone(t, who.people);
   return !out;
@@ -354,6 +413,7 @@ function inMine(t, out, who) {
 // A change of the task's dates or description: comes with giving it, and
 // doesn't take the place of 'given' (lesserNews in go/internal/wiki/tasklogic.go).
 const LESSER = new Set(['due', 'described', 'start']);
+/** @param {Task} t @param {string} me @param {string} [since] @param {People|null} [people] @returns {News|null} */
 function newsFor(t, me, since = '', people = null) {
   const all = newsAll(t, me, since, people);
   if (!all.length) return null;
@@ -374,6 +434,7 @@ function newsFor(t, me, since = '', people = null) {
 // they unfollowed the task; listSince in go/internal/wiki/listfollow.go): they are told
 // what who follows the task is told, and that someone else added it
 // ('added'), of what came from then on.
+/** @param {Task} t @param {string} me @param {string} [since] @param {People|null} [people] @returns {News[]} */
 function newsAll(t, me, since = '', people = null) {
   if (!me || !t || t.private) return [];
   const minute = at => String(at || '').slice(0, 16);
@@ -389,6 +450,7 @@ function newsAll(t, me, since = '', people = null) {
   });
   let myComment = -1, said = '';
   comments.forEach((c, i) => { if (c.by === me) { myComment = i; said = minute(c.at); } });
+  /** @type {News[]} */
   const all = [];
   const take = (kind, by, at, text) => { all.push(text === undefined ? { kind, by, at } : { kind, by, at, text }); };
   for (let i = mine + 1; i < history.length; i++) {
@@ -456,6 +518,7 @@ function newsText(all, you = 'you', sep = ' · ') {
 
 // A task someone else gave the user that they haven't opened: the news its
 // card calls "new". Returns who gave it and when ({ at, by }), or null.
+/** @param {Task} t @param {string} me */
 function givenToMe(t, me) {
   const news = newsFor(t, me);
   return news && news.kind === 'given' ? { at: news.at, by: news.by } : null;
@@ -469,6 +532,7 @@ function importanceWord(w) {
   return m ? (m[1] || 'high').toLowerCase() : '';
 }
 
+/** @param {Task} t */
 function matchesFilter(t, f) {
   if (f.importance && (t.importance || '') !== f.importance) return false;
   if (f.updated && !newsFor(t, f.people?.me, f.people?.listSince?.(t), f.people)) return false;
@@ -498,6 +562,7 @@ function matchesFilter(t, f) {
 // still waiting for a day is in the board's Unplanned section).
 // Updates ('updates', a view of its own with no tabs): every task it
 // holds, the closed ones too: what it holds is the news.
+/** @param {Task[]} tasks */
 function tasksInView(tasks, f, view, today) {
   const filtering = filterActive(f);
   return tasks.filter(t => (!filtering || matchesFilter(t, f)) &&
@@ -551,6 +616,7 @@ function sanitizeTagInput(value, caret, list) {
 }
 
 // How many tasks carry each tag — the tie-breaker for suggestions.
+/** @param {Task[]} tasks */
 function tagCounts(tasks) {
   const counts = {};
   for (const t of tasks) for (const tag of t.tags || []) counts[tag] = (counts[tag] || 0) + 1;
@@ -560,6 +626,7 @@ function tagCounts(tasks) {
 // The tags a selection of tasks carries (the bulk tag dialog): each with
 // how many of the tasks have it, case ignored (the first spelling seen),
 // most common first, then A–Z.
+/** @param {Task[]} tasks */
 function selectionTags(tasks) {
   const byLower = new Map();
   for (const t of tasks) {
@@ -611,6 +678,7 @@ function rankTags(partial, counts, limit = 8) {
 // on Today (it is in Focus, today's load), its card saying since when, and
 // Today's header counts them (`carried`), so a plan that keeps slipping
 // stays visible.
+/** @param {Task} t */
 function isCarried(t, today) {
   return !!t.start_date && t.start_date < today && !t.closed_at;
 }
@@ -620,6 +688,7 @@ function isCarried(t, today) {
 // start date decides, overdue or not (a missed deadline shows on the card,
 // and Unplanned's header counts its overdue tasks); only a deadline today
 // puts an unplanned task on Today.
+/** @param {Task} t */
 function bucketKey(t, today) {
   if (t.start_date && t.start_date < today) return today;
   if (!t.start_date) return t.due_date === today ? today : 'unplanned';
@@ -672,7 +741,7 @@ function weekStart(locale) {
   if (!locale) return 1;
   try {
     const loc = new Intl.Locale(locale);
-    const info = loc.getWeekInfo ? loc.getWeekInfo() : loc.weekInfo;
+    const info = loc.getWeekInfo ? loc.getWeekInfo() : /** @type {any} */ (loc).weekInfo;   // the older name, not in tsc's library
     if (info && info.firstDay) return info.firstDay % 7;
   } catch (e) { /* not a locale this engine knows: Monday */ }
   return 1;
@@ -702,8 +771,10 @@ function monthTitle(year, month, locale) {
 // `ordered`: the manual order is only edited where it is shown. Days past
 // tomorrow are labelled as `dates` says (dateSettings). `open`: the manual
 // order the view shows (openOrder over several spaces).
+/** @param {Task[]} list */
 function boardBuckets(list, today, sort, dates, open = byOpenOrder) {
   const by = SORTS[sort];
+  /** @type {Record<string, Task[]>} */
   const groups = {};
   // Reversed first, so tasks created in the same second (created_at has no
   // finer resolution) keep newest-first too, as on Open.
@@ -723,7 +794,7 @@ function boardBuckets(list, today, sort, dates, open = byOpenOrder) {
     const due = list.filter(t => t.due_date === d).sort(open);
     const tasks = (groups[d] || []).sort(by || open);
     const carried = i === 0
-      ? tasks.filter(t => isCarried(t, today)).sort((a, b) => a.start_date.localeCompare(b.start_date) || open(a, b))
+      ? tasks.filter(t => isCarried(t, today)).sort((a, b) => /** @type {string} */ (a.start_date).localeCompare(/** @type {string} */ (b.start_date)) || open(a, b))
       : undefined;
     sections.push({ key: d, label, date: d, droppable: true, ordered: !by, tasks, due, carried });
   }
@@ -750,18 +821,20 @@ function boardBuckets(list, today, sort, dates, open = byOpenOrder) {
 // they are where a task is let go and taken. Each names its overdue tasks
 // (`overdue`), the most overdue first. `sort` and `open` as for boardBuckets.
 // people: { me, users (a Set of who can be assigned) }.
+/** @param {Task[]} list */
 function personBuckets(list, today, sort, people, open = byOpenOrder) {
   const by = SORTS[sort];
   const me = people?.me || '';
+  /** @type {Map<string, Task[]>} */
   const groups = new Map([['', []], [me, []]]);
   [...list].reverse().forEach(t => {
     const name = assigneeIs(t, 'none', people) ? '' : t.private ? me : (t.assignee || '').toLowerCase();
     if (!groups.has(name)) groups.set(name, []);
-    groups.get(name).push(t);
+    /** @type {Task[]} */ (groups.get(name)).push(t);
   });
   const names = [...groups.keys()].filter(n => n && n !== me).sort((a, b) => a.localeCompare(b));
   return ['', ...(me ? [me] : []), ...names].map(name => {
-    const tasks = groups.get(name).sort(by || open);
+    const tasks = /** @type {Task[]} */ (groups.get(name)).sort(by || open);
     return { key: 'p:' + name, person: name, label: !name ? 'Unassigned' : name === me ? 'You' : '@' + name,
       date: null, droppable: true, ordered: !by, tasks,
       overdue: tasks.filter(t => isOverdue(t, today)).sort(byDeadline) };
@@ -784,19 +857,21 @@ function spacedName(ref) {
 // it (labelOf(ref): the page's listLabel; here its space, if any, before
 // its name, so two of one name read apart); it takes no drop, since the
 // page doesn't know who sees it.
+/** @param {Task[]} list */
 function listBuckets(list, today, sort, lists, listOf, open = byOpenOrder, labelOf = spacedName) {
   const by = SORTS[sort];
+  /** @type {Map<string, Task[]>} */
   const groups = new Map([['', []]]);
   [...list].reverse().forEach(t => {
     const ref = listOf(t) || '';
     if (!groups.has(ref)) groups.set(ref, []);
-    groups.get(ref).push(t);
+    /** @type {Task[]} */ (groups.get(ref)).push(t);
   });
   const known = lists.filter(l => l.ref && groups.has(l.ref));
   const unknown = [...groups.keys()].filter(r => r && !lists.some(l => l.ref === r)).sort()
     .map(r => ({ ref: r, label: labelOf(r), unknown: true }));
   return [{ ref: '', label: 'Inbox' }, ...known, ...unknown].map(l => {
-    const tasks = groups.get(l.ref).sort(by || open);
+    const tasks = /** @type {Task[]} */ (groups.get(l.ref)).sort(by || open);
     return { key: 'l:' + l.ref, list: l.ref, label: l.label, date: null, droppable: !l.unknown, ordered: !by, tasks,
       overdue: tasks.filter(t => isOverdue(t, today)).sort(byDeadline) };
   });
@@ -879,8 +954,10 @@ const titleWords = input => (input || '').trim().split(/\s+/).filter(Boolean);
 // Unrecognised input (or shorthand that would leave no title) comes back
 // unchanged, found=false. `people` ({ me, users }, once known): `@name`
 // assigns the task (quickAssignee); one name only, a second stays text.
+/** @param {string} input @param {string} today @param {People|null} [people] */
 function parseQuickAdd(input, today, people) {
   const words = titleWords(input);
+  /** @type {{title: string, start_date: string|null, due_date: string|null, tags: string[], importance: string, assignee: string, found: boolean}} */
   const out = { title: words.join(' '), start_date: null, due_date: null, tags: [], importance: '', assignee: '', found: false };
   const found = quickWords(words, today, people);
   if (!found.length) return out;

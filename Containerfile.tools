@@ -113,11 +113,12 @@ RUN cd /tmp/gomod/go && go mod download && rm -rf /tmp/gomod
 COPY tests/requirements.txt /tmp/requirements.txt
 RUN pip install --break-system-packages --no-cache-dir -r /tmp/requirements.txt
 
-# ESLint reads the browser's code (tests/test_js_guards.py, a part of
-# ./run.sh test; its rules in tests/eslint/eslint.config.mjs). npm ci
+# ESLint and TypeScript's check (tsc) read the browser's code
+# (tests/test_js_guards.py, a part of ./run.sh test; their rules in
+# tests/eslint/: eslint.config.mjs, tsconfig.json). npm ci
 # installs exactly what tests/eslint/package-lock.json names, each package
 # checked against the hash there, and runs no package's install script. To
-# update it, raise the version in package.json and write the lock file anew
+# update one, raise its version in package.json and write the lock file anew
 # (npm install --package-lock-only --ignore-scripts, in tests/eslint/). npm
 # is only needed for this step; it stays, in a layer after all the others,
 # so that a change here rebuilds nothing else.

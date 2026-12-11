@@ -11,7 +11,7 @@ import subprocess
 import pytest
 
 from tests.settings import REPO
-from tests.test_js_guards import IMAGE_ESLINT
+from tests.test_js_guards import IMAGE_ESLINT, IMAGE_TSC
 
 CONTAINERFILE = (REPO / "Containerfile").read_text(encoding="utf-8")
 TOOLS = (REPO / "Containerfile.tools").read_text(encoding="utf-8")
@@ -455,19 +455,25 @@ def test_the_tools_that_answer_questions_are_pinned():
     assert TOOLS.index("ARG AST_GREP_VERSION") < first_copy and TOOLS.index("ARG GOPLS_VERSION") < first_copy
 
 
-def test_eslint_is_installed_as_the_lock_file_says():
-    # ESLint reads the browser's code in ./run.sh test (tests/test_js_guards.py,
-    # which skips without it): the tools image has it, where that test looks
-    # for it, at the version package.json names, with every package it
-    # brings named by its hash in the lock file, and no install script run.
+def test_eslint_and_tsc_are_installed_as_the_lock_file_says():
+    # ESLint and TypeScript read the browser's code in ./run.sh test
+    # (tests/test_js_guards.py, which skips without them): the tools image
+    # has them, where that test looks for them, at the versions package.json
+    # names, with every package they bring named by its hash in the lock
+    # file, and no install script run. tsc is a native binary per platform:
+    # the lock has those of both the image is built for.
     lint = REPO / "tests" / "eslint"
     assert "COPY tests/eslint/package.json tests/eslint/package-lock.json /opt/zonewiki-lint/" in TOOLS
     assert "cd /opt/zonewiki-lint && npm ci --ignore-scripts" in TOOLS
-    assert IMAGE_ESLINT.startswith("/opt/zonewiki-lint/")
+    assert IMAGE_ESLINT.startswith("/opt/zonewiki-lint/") and IMAGE_TSC.startswith("/opt/zonewiki-lint/")
     wanted = json.loads((lint / "package.json").read_text(encoding="utf-8"))["devDependencies"]
-    assert list(wanted) == ["eslint"] and re.fullmatch(r"\d+\.\d+\.\d+", wanted["eslint"])
+    assert list(wanted) == ["eslint", "typescript"]
     packages = json.loads((lint / "package-lock.json").read_text(encoding="utf-8"))["packages"]
-    assert packages["node_modules/eslint"]["version"] == wanted["eslint"]
+    for name, version in wanted.items():
+        assert re.fullmatch(r"\d+\.\d+\.\d+", version), name
+        assert packages[f"node_modules/{name}"]["version"] == version
+    for arch in ("x64", "arm64"):
+        assert f"node_modules/@typescript/typescript-linux-{arch}" in packages
     for name, package in packages.items():
         if name:   # "" is this folder itself
             assert package["integrity"].startswith("sha512-"), name

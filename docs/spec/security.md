@@ -1140,7 +1140,7 @@ So what builds Zonewiki is named by hash:
 - **every CI action by its commit**, in every workflow: `uses: actions/checkout@<40 hex> # v4.4.0`;
 - **Go, gitleaks, ast-grep and the model**, by version and SHA-256 (Pins and vendored libraries, below);
   **gopls**, which only reads the code in the tools image, by version, built there with its Go and its modules checked by Go's checksum database;
-  **ESLint**, which only reads the browser's code in the tools image, by `tests/eslint/package-lock.json` (each package's version and hash, installed with `npm ci --ignore-scripts`).
+  **ESLint and TypeScript** (its type check alone), which only read the browser's code in the tools image, by `tests/eslint/package-lock.json` (each package's version and hash, installed with `npm ci --ignore-scripts`).
   Nothing else runs the model: the binary does, in Go (Running the model in `docs/spec/search.md`), so no runtime or native library is downloaded, linked or loaded.
 
 One thing is not: on GitHub `docker/setup-buildx-action` (pinned by its commit) starts BuildKit from the `moby/buildkit` image by its tag (`buildx-stable-1`, its default).
@@ -1184,4 +1184,4 @@ The binary carries them all (`zonewiki licenses` prints them).
   A Go update may change `simd`: the package's tests and `./run.sh retrieval` say whether the vectors stayed.
   With `ZONE_SEMANTIC_SEARCH` on at build time the image has the model in `/opt/zonewiki-model` (the `Containerfile`'s `semantic` stage, its own layer); elsewhere it is downloaded on first use.
 - The tests' Python packages (`tests/requirements.txt`: pytest, pytest-xdist, Playwright, werkzeug), pinned too, live only in the tools image;
-  so does ESLint, which reads the browser's code (`tests/eslint/`: its version in `package.json`, every package's hash in `package-lock.json`, its rules in `eslint.config.mjs`).
+  so do ESLint and TypeScript, which read the browser's code (`tests/eslint/`: their versions in `package.json`, every package's hash in `package-lock.json`, their rules in `eslint.config.mjs` and `tsconfig.json`).

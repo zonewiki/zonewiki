@@ -1,3 +1,4 @@
+// @ts-check
 // The task app's tasks, read and written (tasks.js initTasksInstance): the
 // list fetched and kept in app.st.tasks, a task created, changed, completed,
 // skipped or closed undone through /api/tasks, each change redrawn and told to the
@@ -8,6 +9,61 @@ import TasksCore from '../tasks-core.js';
 import { pageScopes, refreshDueBadge } from './chrome.js';
 import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, startsAfterDeadline } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
+
+/** @typedef {import('../tasks-core.js').Task} Task */
+/** @typedef {import('../tasks-core.js').News} News */
+// A list the user sees (the task app's data-lists: listChoice in
+// go/internal/web/tasksembed.go).
+/** @typedef {{ref: string, name: string, private: boolean, space: string, space_title: string, group?: string, members?: string[], following?: string, owns?: boolean, reads?: boolean}} ListChoice */
+// What this file uses of the app's state and of the app, by name: one more
+// of either is added here, and a misspelled one is found by tsc.
+/**
+ * @typedef {object} TaskState
+ * @property {Task[]} tasks
+ * @property {Map<string, Task>} ticked
+ * @property {Map<string, News|null>} news
+ * @property {(() => unknown)|null} pendingUndo
+ * @property {string} activeView
+ * @property {boolean} today
+ * @property {string} cut
+ * @property {number} [loadedAt]
+ * @property {boolean} closedLoaded
+ * @property {number|null} closedCount
+ * @property {number} closedLimit
+ * @property {number} closedTotal
+ * @property {string} closedAsked
+ * @property {string} closedYear
+ * @property {string[]} closedYears
+ */
+/**
+ * @typedef {object} TaskApp
+ * @property {TaskState} st
+ * @property {HTMLElement} appEl
+ * @property {HTMLElement} listEl
+ * @property {string} instanceId
+ * @property {boolean} headless
+ * @property {boolean} initUpdates
+ * @property {boolean} ownsOrder
+ * @property {string} listHome
+ * @property {string} thisYear
+ * @property {ListChoice[]} listChoices
+ * @property {() => void} render
+ * @property {() => void} syncClosedLink
+ * @property {(exceptId: string) => void} refreshOtherInstances
+ * @property {() => boolean} busy
+ * @property {(t: Task) => Task} own
+ * @property {(ids: string[]) => void} setOwnOrder
+ * @property {(t: Task) => boolean} inScope
+ * @property {(t: Task) => News|null} newsOf
+ * @property {(t: Task) => string|null} taskList
+ * @property {(ref: string) => string} listLabel
+ * @property {() => string} scopeQuery
+ * @property {() => string} filterQuery
+ * @property {() => string|null} activeSort
+ * @property {(id: string, day: string) => Promise<unknown>} planOnDay
+ * @property {(question: string) => Promise<boolean>} confirmMove
+ * @property {(tasks: Task[]) => Promise<boolean>} confirmOpenSubtasks
+ */
 
 const { matchesFilter, parseFilter } = TasksCore;
 
@@ -22,13 +78,16 @@ const { matchesFilter, parseFilter } = TasksCore;
 // which would go into the cards as HTML), and raw HTML makes no <script>
 // (go/markdown.go defuseHTML).
 const INITIAL = '.tasks-app > script.tasks-initial[type="application/json"]';
+/** @type {string|undefined} */
 let initialJSON;   // undefined: not looked for yet; '': none
+/** @type {string[]|null} */
 let initialOrder = null;   // with them: the user's own order of My tasks (ids)
+/** @returns {Task[]|null} */
 function initialTasks() {
   if (initialJSON === undefined) {
     initialJSON = '';
     try {
-      const data = JSON.parse(document.querySelector(INITIAL).textContent);
+      const data = JSON.parse(/** @type {Element} */ (document.querySelector(INITIAL)).textContent);   // none: thrown, caught below
       if (data.people) setPeople(data.people);
       if (data.word) document.body.dataset.tasksWord = data.word;
       if (Array.isArray(data.order)) initialOrder = data.order;
@@ -42,12 +101,15 @@ function initialTasks() {
 }
 export function forgetInitialTasks() { initialJSON = ''; }
 
+/** @param {TaskApp} app */
 export function initTaskData(app) {
 const { st } = app;
 
 // ── Undo toast ────────────────────────────────────────────────────────────
 
+/** @type {number|null} */
 let undoTimer = null;
+/** @type {HTMLElement|null} */
 let undoToastEl = null;
 
 function dismissUndo() {
@@ -59,6 +121,7 @@ function dismissUndo() {
 // An action that writes first and arms its undo after the response calls
 // dismissUndo() before the write: until its own undo is armed, Ctrl+Z (or
 // the old toast's button) would otherwise undo the action before it.
+/** @param {string} msg @param {() => unknown} undoFn */
 function showUndo(msg, undoFn) {
   dismissUndo();
   st.pendingUndo = undoFn;
@@ -125,7 +188,9 @@ async function fetchTasks() {
   // An answer that a write of this list overtook (updateTask's, answered
   // while the tasks were on their way: `wrote`) is from before it, and
   // would put the task back as it was: asked again.
-  let fetched, at, first = true;
+  /** @type {Task[]} */
+  let fetched;
+  let at, first = true;
   do {
     at = wrote;
     const [all] = await Promise.all([(first && initial) || load(), loadPeople()]);
@@ -187,6 +252,7 @@ async function refresh() {
   if (st.activeView === 'closed') await fetchClosed();
 }
 
+/** @type {Promise<void>|null} */
 let closedLoading = null;
 function fetchClosed() {
   if (st.closedLoaded) return Promise.resolve();
@@ -202,13 +268,15 @@ function closedQuery() {
   const q = new URLSearchParams(app.scopeQuery().slice(1));
   if (st.closedYear) q.set('year', st.closedYear);
   if (app.filterQuery()) q.set('q', TasksCore.filterAddresses(app.filterQuery(), app.listHome));
-  q.set('limit', st.closedLimit);
+  q.set('limit', String(st.closedLimit));
   const linked = new URLSearchParams(location.search).get('task');
   if (linked) q.set('task', linked);
   return q.toString();
 }
 async function loadClosed() {
-  let closed, gen, asked, total = 0;
+  /** @type {Task[]} */
+  let closed;
+  let gen, asked, total = 0;
   // Only for the Closed view. If fetchTasks replaced `tasks` meanwhile (a
   // reload of the list while these were on their way), or the filter or
   // the number shown is another one by now, fetch again.
@@ -236,10 +304,11 @@ async function loadClosed() {
 // The Closed view shows what it asked for: when the filter, or how many it
 // shows, is another one by now, it asks again (a moment after the last
 // key).
+/** @type {number|null} */
 let closedSoon = null;
 function closedStale() {
   if (st.activeView !== 'closed' || !st.closedLoaded || st.closedAsked === closedQuery()) return;
-  clearTimeout(closedSoon);
+  clearTimeout(/** @type {number} */ (closedSoon));
   closedSoon = setTimeout(() => {
     if (st.activeView !== 'closed' || st.closedAsked === closedQuery()) return;
     st.closedLoaded = false;
@@ -257,6 +326,7 @@ async function loadClosedYears() {
 // Show another year in Closed: drop the loaded closed tasks (the
 // match count in the other views counts whatever is loaded) and fetch that
 // year's. tasksGen tells a load in flight that its year is gone.
+/** @param {string} year */
 function setClosedYear(year) {
   year = year === app.thisYear ? '' : year;
   if (year === st.closedYear) return;
@@ -268,6 +338,7 @@ function setClosedYear(year) {
   app.render();
 }
 
+/** @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
 async function createTask(data) {
   const res = await fetch('/api/tasks', {
     method: 'POST',
@@ -294,11 +365,12 @@ async function createTask(data) {
 // it is no longer new to them (TasksCore.givenToMe: its card's mark, the
 // Tasks links' count), and whoever gave it sees that it arrived.
 const seenSent = new Set();
+/** @param {string} id */
 function markSeen(id) {
   const task = st.tasks.find(t => t.id === id);
   if (!task || !TasksCore.newsFor(task, people.me, people.listSince(task), people)) return null;
   // Once for one piece of news: a second look at the same news says nothing.
-  const news = TasksCore.newsFor(task, people.me, people.listSince(task), people), key = [id, news.kind, news.by, news.at].join('|');
+  const news = /** @type {News} */ (TasksCore.newsFor(task, people.me, people.listSince(task), people)), key = [id, news.kind, news.by, news.at].join('|');
   if (seenSent.has(key)) return null;
   seenSent.add(key);
   return updateTask(id, { seen: true });   // the task as it is now, for who shows its history
@@ -310,10 +382,12 @@ function markSeen(id) {
 // a card, Undo after Mark all read): the tasks have their news again.
 const updatesNow = () => st.tasks.filter(t => TasksCore.newsFor(t, people.me, people.listSince(t), people));
 const markAllSeen = () => setSeen(updatesNow().map(t => t.id), true);
+/** @param {string[]} ids */
 function markUnseen(ids) {
   for (const key of [...seenSent]) if (ids.includes(key.split('|')[0])) seenSent.delete(key);
   return setSeen(ids, false);
 }
+/** @param {string[]} ids @param {boolean} on */
 async function setSeen(ids, on) {
   if (!ids.length) return [];
   const seen = await Promise.all(ids.map(id => fetch(`/api/tasks/${id}`, {
@@ -332,6 +406,7 @@ async function setSeen(ids, on) {
 
 // The fields data of the task id; a move to another space asked first
 // (askedWrite). The task as it is now, or null (refused, or not said yes to).
+/** @param {string} id @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
 async function updateTask(id, data) {
   const res = await askedWrite(yes => fetch(`/api/tasks/${id}`, {
     method: 'PUT',
@@ -369,6 +444,7 @@ async function updateTask(id, data) {
 // Follow the task, or no longer: the user is told of its news from now on
 // (a comment, closed, reopened, given on) without it being theirs to do.
 // Saved at once, with an undo; the task as it is then, or null.
+/** @param {string} id @param {boolean} follow */
 async function setFollow(id, follow) {
   const updated = await writeFollow(id, follow);
   if (updated) {
@@ -381,6 +457,7 @@ async function setFollow(id, follow) {
 // theirs (setTaskUnfollowed in go/internal/wiki/listfollow.go): so does the page, before
 // the write, so that the card it draws has the news as it is then; put back
 // when the write fails.
+/** @param {string} id @param {boolean} follow */
 async function writeFollow(id, follow) {
   const before = st.tasks.find(t => t.id === id);
   const byList = !!before && !!app.listChoices.find(l => l.ref === app.taskList(before))?.following;
@@ -393,6 +470,7 @@ async function writeFollow(id, follow) {
 }
 
 // A task saved out of a list view, into another list or none; say where it went.
+/** @param {Task} task */
 function listMovedNotice(task) {
   const ref = app.taskList(task);
   return ref ? `Saved to list “${app.listLabel(ref)}”.` : 'Saved; it no longer shows here.';
@@ -401,6 +479,7 @@ function listMovedNotice(task) {
 // Why a saved task left this view, or null if it still shows: it went
 // into another list (or out of this one), or it no longer passes the
 // filter (e.g. #sam removed on Sam's page). `before` null: a new task.
+/** @param {Task|null} before @param {Task} after */
 function leftViewMessage(before, after) {
   if (!app.inScope(after)) return listMovedNotice(after);
   const f = parseFilter(app.filterQuery(), people, app.listHome);
@@ -415,6 +494,7 @@ function leftViewMessage(before, after) {
 // history goes too, so the undo leaves no trace. Not the list of a task
 // that was private: a save that shared it can't be taken back (a shared
 // task stays shared).
+/** @param {Task} t */
 function editSnapshot(t) {
   const rec = t.recurrence;
   return {
@@ -434,6 +514,7 @@ function editSnapshot(t) {
 // A save took tasks out of this view: say where they went, with an undo
 // that PUTs each [id, fields] back. The tasks are no longer in `tasks`, so
 // the tasks reloads to bring them back.
+/** @param {string} msg @param {[string, Record<string, unknown>][]} restores */
 function offerUndoLeave(msg, restores) {
   if (app.headless) return;
   showUndo(msg, async () => {
@@ -464,6 +545,7 @@ function offerUndoLeave(msg, restores) {
 // untick, once nothing is in the user's hands (app.busy). The views draw
 // shownTasks(): the tasks held, a ticked one as it was.
 const TICKED_FOR = 10 * 60 * 1000;
+/** @type {number|null} */
 let tickedTimer = null;
 let tickedIn = '';
 const tickSaves = new Map();   // id → the tick's write, while it is on its way
@@ -476,7 +558,7 @@ function shownTasks() {
 }
 // The ticked tasks stay TICKED_FOR from now.
 function holdTicked() {
-  clearTimeout(tickedTimer);
+  clearTimeout(/** @type {number} */ (tickedTimer));
   tickedTimer = st.ticked.size ? setTimeout(letTickedGo, TICKED_FOR) : null;
 }
 function letTickedGo() {
@@ -485,7 +567,7 @@ function letTickedGo() {
   tickedTimer = setTimeout(() => { dropTicked(); app.render(); }, 400);
 }
 function dropTicked() {
-  clearTimeout(tickedTimer);
+  clearTimeout(/** @type {number} */ (tickedTimer));
   tickedTimer = null;
   st.ticked.clear();
 }
@@ -500,11 +582,13 @@ function tickedHere() {
 // has them, are held beside the open ones, as one ticked alone is (its PUT
 // answers it). They are the latest closed; one that isn't among them (others
 // closed more meanwhile) doesn't stay.
+/** @param {string[]} ids */
 async function holdClosed(ids) {
   ids = ids.filter(id => st.ticked.has(id) && !st.tasks.some(t => t.id === id));
   if (!ids.length) return;
   const q = new URLSearchParams(app.scopeQuery().slice(1));
-  q.set('limit', ids.length + 50);
+  q.set('limit', String(ids.length + 50));
+  /** @type {Task[]} */
   let closed = [];
   try {
     const res = await fetch('/api/tasks/closed?' + q);
@@ -513,7 +597,7 @@ async function holdClosed(ids) {
   const byId = new Map(closed.map(t => [t.id, t]));
   for (const id of ids) {
     if (!st.ticked.has(id) || st.tasks.some(t => t.id === id)) continue;
-    if (byId.has(id)) st.tasks.push(app.own(byId.get(id)));
+    if (byId.has(id)) st.tasks.push(app.own(/** @type {Task} */ (byId.get(id))));
     else st.ticked.delete(id);
   }
   app.render();
@@ -523,6 +607,7 @@ async function holdClosed(ids) {
 // subtasks are still open. False when they cancelled, or it wasn't saved.
 // Updates holds closed tasks as they are, so there the card is the closed
 // task's at once.
+/** @param {string} id */
 async function tickTask(id) {
   const task = st.tasks.find(t => t.id === id);
   if (!task || st.ticked.has(id)) return !!task;
@@ -531,7 +616,7 @@ async function tickTask(id) {
     st.ticked.set(id, { ...task });
     holdTicked();
     const li = app.listEl.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`);
-    const cb = li?.querySelector('.task-checkbox input');
+    const cb = /** @type {HTMLInputElement|null|undefined} */ (li?.querySelector('.task-checkbox input'));
     if (cb) cb.checked = true;
     if (li) li.classList.add('task-completing');
   }
@@ -546,6 +631,7 @@ async function tickTask(id) {
 // A ticked task unticked: open again as it was, with no trace in its
 // history (a keep task gets its dates back; a repeating one's next
 // occurrence goes, which the list is asked again for).
+/** @param {string} id */
 async function untickTask(id) {
   const before = st.ticked.get(id);
   if (!before) return;
@@ -559,6 +645,7 @@ async function untickTask(id) {
 
 // What completing a keep task changes (mirrors keepDone in go/taskstore.go), so
 // undo can put it back.
+/** @param {Task} t */
 function keepSnapshot(t) {
   return { start_date: t.start_date || null, due_date: t.due_date || null,
            last_done: t.last_done || null, history: t.history || [] };
@@ -595,12 +682,14 @@ async function afterBatchWrite() {
 // series keeps its day of month (moving a date re-anchors it).
 const oldHistory = id => st.tasks.find(t => t.id === id)?.history || [];
 
+/** @param {string} id */
 function markWontDo(id) {
   const history = oldHistory(id);
   updateTask(id, { wont_do: true });
   showUndo("Marked won't do", () => updateTask(id, { wont_do: false, history }));
 }
 
+/** @param {string} id */
 function skipOccurrence(id) {
   const history = oldHistory(id);
   updateTask(id, { skip: true });
@@ -610,9 +699,10 @@ function skipOccurrence(id) {
 // One task's start date (null: none), with an undo; a day past its deadline
 // asks first (planOnDay). Whether it was written. What sets a start date
 // quickly calls startOn (js/taskselect.js), which comes here for one task.
+/** @param {string} id @param {string|null} startDate */
 async function setStart(id, startDate) {
   const task = st.tasks.find(t => t.id === id);
-  if (startsAfterDeadline(task, startDate)) return !!await app.planOnDay(id, startDate);
+  if (startsAfterDeadline(task, startDate)) return !!await app.planOnDay(id, /** @type {string} */ (startDate));
   const prev = task?.start_date ?? null;
   const recurrence = task?.recurrence ?? null;
   const history = oldHistory(id);
@@ -625,6 +715,7 @@ async function setStart(id, startDate) {
 
 // Close the open tasks among `ids` undone (won't do), in one change with
 // one undo, which reopens them. One task alone goes through markWontDo.
+/** @param {string[]} ids */
 async function wontDoMany(ids) {
   const open = ids.filter(id => { const t = st.tasks.find(tk => tk.id === id); return t && !t.closed_at; });
   if (open.length === 1) return markWontDo(open[0]);

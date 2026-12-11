@@ -1,8 +1,9 @@
 {
   "name": "zonewiki-lint",
   "private": true,
-  "description": "ESLint for the browser's code (public/), installed in the tools image only; nothing here is shipped",
+  "description": "ESLint and TypeScript (its type check only) for the browser's code (public/), installed in the tools image only; nothing here is shipped",
   "devDependencies": {
-    "eslint": "9.39.5"
+    "eslint": "9.39.5",
+    "typescript": "7.0.2"
   }
 }

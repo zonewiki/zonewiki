@@ -1,3 +1,4 @@
+// @ts-check
 // ── Task app helpers ─────────────────────────────────────────────────────────
 // What tasks.js's task apps use that holds no state of an app's own: how
 // dates read and are classed, notices and the toast's place, escaping, tag
@@ -6,6 +7,9 @@
 
 import TasksCore from '../tasks-core.js';
 import { taskCheckboxOffsets, wikilinkHref } from './mdtext.js';
+
+/** @typedef {import('../tasks-core.js').Task} Task */
+/** @typedef {import('../tasks-core.js').People} People */
 
 const { dateToStr, sanitizeTagInput } = TasksCore;
 
@@ -22,6 +26,7 @@ export const LOCALE = DATES.locale;
 // everywhere else a start date is set (setStart, the 📅 picker, f/F, 1–7). The
 // exception: an overdue task started today, the normal way to catch up on a
 // missed deadline.
+/** @param {Task|null|undefined} task @param {string|null} day */
 export function startsAfterDeadline(task, day) {
   if (!day || !task?.due_date || day <= task.due_date) return false;
   const today = todayStr();
@@ -80,6 +85,7 @@ export function todayStr() {
   return dateToStr(new Date());
 }
 
+/** @param {Task} t @param {string} today */
 export function isDueNow(t, today) {
   return !!t.due_date && t.due_date <= today;
 }
@@ -106,7 +112,7 @@ export function formatDate(dateStr) {
   const d = new Date(dateStr + 'T00:00:00');
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const diff = Math.round((d - today) / 86400000);
+  const diff = Math.round((d.getTime() - today.getTime()) / 86400000);
   if (diff === 0) return 'Today';
   if (diff === 1) return 'Tomorrow';
   if (diff === -1) return 'Yesterday';
@@ -118,6 +124,7 @@ export function shortDate(dateStr) {
   return TasksCore.shortDate(dateStr, todayStr(), DATES);
 }
 
+/** @param {Task} task */
 export function dueDateClass(task) {
   if (!task.due_date || task.closed_at) return '';
   const today = todayStr();
@@ -126,10 +133,11 @@ export function dueDateClass(task) {
   return '';
 }
 
+/** @param {Task} task */
 export function urgencyClass(task) {
   if (!task.due_date || task.closed_at) return '';
   const diff = Math.round(
-    (new Date(task.due_date + 'T00:00:00') - new Date(todayStr() + 'T00:00:00')) / 86400000
+    (new Date(task.due_date + 'T00:00:00').getTime() - new Date(todayStr() + 'T00:00:00').getTime()) / 86400000
   );
   if (diff < 0)  return 'task-urg-overdue';
   if (diff === 0) return 'task-urg-today';
@@ -158,7 +166,11 @@ export function esc(str) {
 //   onEnter()       optional: Enter also does this after completing
 //   prefix          what an offered word starts with: '#', or '@' for users
 export function attachTagAc(input, { word, suggest, accept, onEnter, prefix = '#' }) {
-  let el = null, idx = 0, tags = [];
+  /** @type {HTMLElement|null} */
+  let el = null;
+  let idx = 0;
+  /** @type {string[]} */
+  let tags = [];
   const hide = () => { el?.remove(); el = null; tags = []; };
   function highlight(i) {
     idx = i;
@@ -183,7 +195,7 @@ export function attachTagAc(input, { word, suggest, accept, onEnter, prefix = '#
       item.textContent = prefix + tag;
       item.addEventListener('mouseenter', () => highlight(i));
       item.addEventListener('mousedown', e => { e.preventDefault(); choose(i); });
-      el.appendChild(item);
+      /** @type {HTMLElement} */ (el).appendChild(item);
     });
     // Inside the field's parent (not <body>): in the edit modal the dropdown
     // must be in the dialog's top layer to be visible at all.
@@ -268,7 +280,9 @@ export function hashWordAtCaret(input, sigil = '#') {
 // no syntax), and for a visitor, who is told no names. A page view with a task list brings them
 // along with its tasks (setPeople, from js/taskdata.js initialTasks); any
 // other page asks once (GET /api/tasks/assignable).
+/** @type {People} */
 export const people = { me: '', users: null, unfollowed: new Set(), listSince: () => '' };
+/** @type {Promise<People>|null} */
 let peopleLoading = null;
 export function setPeople(d) {
   people.me = d.me || '';
@@ -308,8 +322,9 @@ export function commentStamp(c) {
 // A task's importance, before its title: "!" for high, "↓" for low; normal
 // (most tasks) shows nothing.
 export const IMPORTANCE = { high: ['!', 'High importance'], low: ['↓', 'Low importance'] };
+/** @param {Task} task */
 export function importanceMark(task) {
-  const mark = IMPORTANCE[task.importance];
+  const mark = IMPORTANCE[/** @type {'high'|'low'} */ (task.importance)];   // none: undefined
   return mark
     ? `<span class="task-importance task-importance-${task.importance}" title="${mark[1]}" aria-label="${mark[1]}">${mark[0]}</span>`
     : '';

@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "target": "ES2024",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": [],
+    "strict": true,
+    "noImplicitAny": false
+  },
+  "files": [
+    "../../public/tasks-core.js",
+    "../../public/js/taskdata.js",
+    "../../public/js/taskutil.js"
+  ]
+}

@@ -1,4 +1,4 @@
-"""The browser's code (public/*.js, public/js/) is held to three things no
+"""The browser's code (public/*.js, public/js/) is held to four things no
 other test sees.
 
 ESLint: a name that isn't there, a class used above its definition, == and
@@ -6,6 +6,11 @@ what is left over are found when the file is read, not when a browser runs
 the line. Its rules and the browser's names are in tests/eslint/; the tools
 image installs it (Containerfile.tools), so ./run.sh test runs it. Without
 ESLint (a pytest run outside the image) the test skips.
+
+TypeScript's check (tsc, which writes nothing here: the files are served as
+they are): the files tests/eslint/tsconfig.json names say with JSDoc what
+they are handed, and a misspelled field of a task, or a null nobody asked
+about, is found the same way. The tools image has it beside ESLint.
 
 HTML put together as text: `el.innerHTML = …` shows what the text says, so
 every value in it has to be escaped by hand, and one forgotten esc() is a
@@ -19,6 +24,7 @@ once every wiki has them. A reader of it left behind takes its absence
 for no users, and its permissive branch for everyone.
 """
 
+import json
 import os
 import re
 import shutil
@@ -52,6 +58,57 @@ def test_the_browsers_code_passes_eslint():
          *[str(p.relative_to(REPO)) for p in SOURCES]],
         cwd=REPO, capture_output=True, text=True)
     assert out.returncode == 0, out.stdout + out.stderr
+
+
+# TypeScript's check, beside ESLint in the tools image; ZONE_TSC names another.
+IMAGE_TSC = "/opt/zonewiki-lint/node_modules/.bin/tsc"
+TSCONFIG = REPO / "tests" / "eslint" / "tsconfig.json"
+
+
+def _tsc() -> str:
+    """Where tsc is; a test without one skips, but not in the tools image,
+    where it belongs beside ESLint: an image without it would check nothing."""
+    for path in (os.environ.get("ZONE_TSC"), IMAGE_TSC, shutil.which("tsc")):
+        if path and os.path.exists(path):
+            return path
+    if os.path.exists(IMAGE_ESLINT):
+        pytest.fail(f"the tools image has ESLint but no tsc ({IMAGE_TSC}): build it anew")
+    pytest.skip("TypeScript not installed (the tools image has it: ./run.sh test)")
+
+
+def _type_check(config) -> subprocess.CompletedProcess:
+    return subprocess.run([_tsc(), "-p", str(config), "--pretty", "false"],
+                          cwd=REPO, capture_output=True, text=True)
+
+
+def test_the_task_files_pass_the_type_check():
+    out = _type_check(TSCONFIG)
+    assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_the_task_files_ask_for_the_type_check():
+    # tsc reads a file of its list without this first line but says nothing
+    # of it, and passes.
+    files = [(TSCONFIG.parent / name).resolve() for name in json.loads(TSCONFIG.read_text(encoding="utf-8"))["files"]]
+    assert set(files) >= {PUBLIC / "tasks-core.js", PUBLIC / "js" / "taskdata.js", PUBLIC / "js" / "taskutil.js"}
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        assert text.startswith("// @ts-check\n") and "@ts-nocheck" not in text, path.name
+
+
+@pytest.mark.parametrize("field, passes", [("due_date", True), ("due_dat", False)])
+def test_the_type_check_finds_a_misspelled_task_field(tmp_path, field, passes):
+    # With the config's own settings: a check switched off by them would
+    # pass every file.
+    (tmp_path / "planted.js").write_text(
+        "// @ts-check\n"
+        f"/** @param {{import('{PUBLIC}/tasks-core.js').Task}} task */\n"
+        f"export const due = task => task.{field};\n", encoding="utf-8")
+    config = tmp_path / "tsconfig.json"
+    config.write_text(json.dumps({"extends": str(TSCONFIG), "files": ["planted.js"]}), encoding="utf-8")
+    out = _type_check(config)
+    assert (out.returncode == 0) is passes, out.stdout + out.stderr
+    assert passes or "planted.js(3," in out.stdout and "'due_dat'" in out.stdout, out.stdout
 
 
 def test_every_script_is_linted():
