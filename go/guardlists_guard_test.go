@@ -38,7 +38,7 @@ var heldFoldersNot = map[string]string{
 	"internal/said":          "the catalog's types",
 	"internal/semantic":      "indexes everything, knowing no wiki and no asker; the wiki's search cuts each answer to the asker's set",
 	"internal/settingsfile":  "the settings file's format; who is who is people's",
-	"internal/taskfiles":     "the task files and their lock; a read given an Asker is filtered by it (the Owners hook); its Everyone and the reads that ask no one (Every, Find, OpenOf, OwnerTasksStrict, Archives, Unfiled; EveryOwner, Files, IDsLocked) read every owner's tasks, or names, files and ids, each use held by TestOnlyTheseReadEveryonesTasks; a read of an owner or a path the caller names (ReadLists, Look, TaskIn) is the caller's to ask",
+	"internal/taskfiles":     "the task files and their lock; a read given an Asker is filtered by it (the Owners hook); its Everyone and the reads that ask no one (Every, Find, OpenOf, OwnerTasksStrict, Archives, Unfiled; EveryOwner, Files, IDsLocked) read every owner's tasks, or names, files and ids, and so do Look, TaskIn, ReadStrict and ReadLenient, which read a file by its path; each use held by TestOnlyTheseReadEveryonesTasks; a read of an owner the caller names (ReadLists) is the caller's to ask",
 	"internal/taskmodel":     "a task's fields and file format; knows no users",
 	"internal/textsearch":    "BM25 over the docs it is handed; which index an asker reads is the wiki's search",
 	"internal/tokenizer":     "the model's tokenizer",

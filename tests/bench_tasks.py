@@ -418,7 +418,8 @@ def test_the_tasks_at_a_teams_size(team, client):
 
 # Groups, shared pages, and pages in each group's folder.
 GROUPS, SHARED_PAGES, GROUP_PAGES = {"small": (3, 200, 20), "team": (10, 2000, 200)}[os.environ.get("ZONE_BENCH_SIZE", "team")]
-# People who search: more than the server keeps indexes for (IndexCache in go/internal/search/searchindex.go).
+# People who search, in turn and at once: none has an index of their own, each searches the one layer
+# of each place they see (IndexCache in go/internal/search/searchindex.go).
 SEARCHERS = 30
 
 
