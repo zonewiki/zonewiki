@@ -10,7 +10,8 @@
 # a line a package, "internal/wiki 41230/53110 77.6%" (covered/total
 # statements; the percent is for reading). A package passes when its percent
 # now is at least the baseline's less TOLERANCE points; a package new to the
-# baseline, or gone from the code, is reported, not failed. On a drop it
+# baseline is reported, not failed; one of the baseline missing from the
+# profile fails (a rename would start it over), until --lower drops it. On a drop it
 # names the functions at 0% in the go files changed since main (git
 # merge-base), when git finds main. --write rewrites the baseline from the
 # profile, a line only upward, unless --lower: a lowered line needs its
@@ -116,13 +117,19 @@ if [ -n "$write" ]; then
       echo "Own coverage: $p went down; its line stays (--lower lowers it)." >&2
     done
   fi
+  gone=$(printf '%s\n' "$compared" | awk '$6 == "gone" { print $1 }')
+  if [ -n "$gone" ] && [ -z "$lower" ]; then
+    printf '%s\n' "$gone" | while read -r p; do
+      echo "Own coverage: $p is not in the profile; its line stays (--lower drops it)." >&2
+    done
+  fi
   tmp=$baseline.tmp
   {
     echo "# Each package's own coverage: statements its own tests run / its statements"
     echo "# (go test -cover). scripts/owncoverage.sh checks it; ./run.sh owncoverage raises it."
     printf '%s\n' "$compared" | while read -r p wcov wtot ncov ntot v; do
       case "$v" in
-        gone) ;;
+        gone) [ -n "$lower" ] || echo "$p $(line "$wcov" "$wtot")" ;;
         drop|within) if [ -n "$lower" ]; then echo "$p $(line "$ncov" "$ntot")"; else echo "$p $(line "$wcov" "$wtot")"; fi ;;
         *) echo "$p $(line "$ncov" "$ntot")" ;;
       esac
@@ -130,7 +137,7 @@ if [ -n "$write" ]; then
   } >"$tmp"
   mv "$tmp" "$baseline"
   echo "Own coverage: wrote $baseline." >&2
-  if [ -n "$lower" ] && [ -n "$drops" ]; then
+  if [ -n "$lower" ] && [ -n "$drops$gone" ]; then
     echo "Lowered lines: say why in the commit message." >&2
   fi
   exit 0
@@ -139,7 +146,7 @@ fi
 printf '%s\n' "$compared" | while read -r p wcov wtot ncov ntot v; do
   case "$v" in
     new) echo "Own coverage: $p is new, at $(line "$ncov" "$ntot") (./run.sh owncoverage adds it)." >&2 ;;
-    gone) echo "Own coverage: $p is gone (./run.sh owncoverage takes it out)." >&2 ;;
+    gone) echo "Own coverage: $p is in the baseline but not in the profile (./run.sh owncoverage --lower drops it)." >&2 ;;
   esac
 done
 # A profile sharing no package with the baseline (another module name, a
@@ -149,7 +156,11 @@ if ! printf '%s\n' "$compared" | awk '$6 != "new" && $6 != "gone" { found = 1 } 
   exit 1
 fi
 drops=$(printf '%s\n' "$compared" | awk '$6 == "drop"')
-[ -z "$drops" ] && exit 0
+if [ -z "$drops" ]; then
+  # A package of the baseline missing from the profile fails (said above).
+  printf '%s\n' "$compared" | awk '$6 == "gone" { exit 1 }' || exit 1
+  exit 0
+fi
 
 printf '%s\n' "$drops" | while read -r p wcov wtot ncov ntot v; do
   echo "$p: own coverage $(line "$wcov" "$wtot" | cut -d' ' -f2) -> $(line "$ncov" "$ntot" | cut -d' ' -f2)" \

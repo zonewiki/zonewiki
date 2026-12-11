@@ -103,12 +103,28 @@ def test_write_raises_only_upward(tmp_path):
     assert "say why in the commit message" in result.stderr
 
 
-def test_write_takes_a_gone_package_out(tmp_path):
+def test_a_package_missing_from_the_profile_fails(tmp_path):
+    # A rename would otherwise start the package over at whatever it has.
+    profile = owncoverage_profile(tmp_path / "c.out", WIKI_750[:3])
+    result, _ = owncoverage_run(tmp_path, profile, BASELINE)
+    assert result.returncode == 1
+    assert "Own coverage: . is in the baseline but not in the profile (./run.sh owncoverage --lower drops it)." \
+        in result.stderr
+
+
+def test_write_drops_a_missing_package_only_with_lower(tmp_path):
     profile = owncoverage_profile(tmp_path / "c.out", WIKI_750[:3])
     result, baseline = owncoverage_run(tmp_path, profile, BASELINE, "--write")
     assert result.returncode == 0, result.stderr
     assert [line for line in baseline.read_text().splitlines() if not line.startswith("#")] == \
+        [". 3/4 75.0%", "internal/wiki 750/1000 75.0%"]
+    assert ". is not in the profile; its line stays (--lower drops it)" in result.stderr
+
+    result, baseline = owncoverage_run(tmp_path, profile, BASELINE, "--write", "--lower")
+    assert result.returncode == 0, result.stderr
+    assert [line for line in baseline.read_text().splitlines() if not line.startswith("#")] == \
         ["internal/wiki 750/1000 75.0%"]
+    assert "say why in the commit message" in result.stderr
 
 
 def test_write_refuses_a_missing_profile_and_keeps_the_baseline(tmp_path):
