@@ -23,8 +23,10 @@ export function enlargeable(el) {
   el.setAttribute('role', image ? 'button' : 'group');
   el.setAttribute('aria-label', !image ? 'Diagram, Enter enlarges it' : el.alt ? `Enlarge image: ${el.alt}` : 'Enlarge image');
   el.addEventListener('click', e => {
-    // A link in a diagram is followed; text selected in it stays selected.
-    if (!e.target.closest('a') && getSelection().isCollapsed) openEnlarged(el);
+    // A link in a diagram is followed; the click that ends selecting its text opens nothing.
+    const selection = getSelection();
+    const selecting = !selection.isCollapsed && el.contains(selection.anchorNode);
+    if (!e.target.closest('a') && !selecting) openEnlarged(el);
   });
   el.addEventListener('keydown', e => {
     if (e.target !== el || e.ctrlKey || e.metaKey || e.altKey || e.key !== 'Enter' && e.key !== ' ') return;
@@ -168,13 +170,15 @@ const KEYS = {
   '+': () => zoom(1.4), '=': () => zoom(1.4), '-': () => zoom(1 / 1.4), 0: fit,
   ArrowLeft: () => pan(STEP, 0), ArrowRight: () => pan(-STEP, 0),
   ArrowUp: () => pan(0, STEP), ArrowDown: () => pan(0, -STEP),
+  // Nothing here, and they would scroll the page behind.
+  PageUp() {}, PageDown() {}, Home() {}, End() {}, ' '() {},
 };
 function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   // The page's, the task list's and the presentation's keys wait (Escape
   // closes this dialog alone).
   e.stopPropagation();
-  if (!Object.hasOwn(KEYS, e.key)) return;
+  if (!Object.hasOwn(KEYS, e.key) || e.key === ' ' && e.target.closest('button')) return;
   e.preventDefault();
   KEYS[e.key]();
 }
@@ -219,6 +223,8 @@ function listenToPointers() {
   stage.addEventListener('click', e => {
     // The click that ends a drag closes nothing and follows no link.
     if (dragged && e.detail) e.preventDefault();
-    else if (e.target === stage) dialog.close();
+    // Beside the figure (not the second tap of a double tap that opened it),
+    // and a link to a section, perhaps of this page, which would stay covered.
+    else if (e.target === stage && e.detail < 2 || e.target.closest('a[*|href*="#"]')) dialog.close();
   });
 }

@@ -462,7 +462,7 @@ A click on an image or a diagram, or **Enter** (or Space) on it once Tab has rea
 | zoom | **+** / **−** (the buttons or the keys), the mouse wheel (at the pointer), a pinch |
 | move it | drag it, or the arrow keys |
 | fit it again | **Fit**, or **0** |
-| close it | **×**, **Esc**, a click beside the figure |
+| close it | **×**, **Esc**, a click beside the figure, a link in a diagram to a section |
 
 It zooms out no further than fitted; resizing the window or turning the phone fits what was fitted again.
 Closing gives the focus back to the figure.

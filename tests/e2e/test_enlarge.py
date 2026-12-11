@@ -177,6 +177,63 @@ def test_a_link_in_a_diagram_stays_a_link(page, wiki):
     page.wait_for_url("**/page/there")
 
 
+@pytest.mark.parametrize("href", ["#far", "/page/fig#far"])
+def test_a_link_to_a_section_in_an_enlarged_diagram_closes_it(page, wiki, href):
+    _page(page, wiki, f'```mermaid\nflowchart LR\n  A[Go far] --> B\n  click A href "{href}"\n```\n\n'
+                      + "Filler.\n\n" * 80 + "## Far\n\n" + "Filler.\n\n" * 80)
+    page.locator(".mermaid-diagram.enlargeable").focus()
+    page.keyboard.press("Enter")
+    _viewer(page).locator("svg a").first.click()
+    expect(_viewer(page)).to_be_hidden()
+    expect(page.locator("article h2")).to_be_in_viewport()
+    assert page.url.endswith("/page/fig#far")
+
+
+def test_text_selected_elsewhere_keeps_no_figure_from_opening(page, wiki):
+    article = _page(page, wiki, "Alpha beta.\n\n![Plan](/_assets/wide.svg)\n\n" + DIAGRAM)
+    figures = (article.locator("img"), article.locator(".mermaid-diagram.enlargeable"))
+    expect(figures[1]).to_be_visible()
+    for el in figures:
+        page.evaluate("getSelection().selectAllChildren(document.querySelector('article p'))")
+        assert page.evaluate("getSelection().toString()") == "Alpha beta."
+        el.click()
+        expect(_viewer(page)).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(_viewer(page)).to_be_hidden()
+    # In a diagram, the click that ends a selection opens nothing.
+    figures[1].evaluate("""d => { getSelection().selectAllChildren(d.querySelector('.nodeLabel'));
+                                  d.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); }""")
+    expect(_viewer(page)).to_be_hidden()
+
+
+def test_keys_that_scroll_leave_the_page_behind_where_it_is(page, wiki):
+    _page(page, wiki, "![Plan](/_assets/wide.svg)\n\n" + "Filler.\n\n" * 80).locator("img").click()
+    expect(_viewer(page)).to_be_visible()
+    page.evaluate("addEventListener('scroll', () => { window.scrolled = true; })")
+    for key in ("PageDown", " ", "End"):
+        page.keyboard.press(key)
+        still(page)
+    assert not page.evaluate("window.scrolled")
+    zoom_in = _viewer(page).get_by_role("button", name="Zoom in")
+    fitted = _shown(page, "img")
+    zoom_in.focus()
+    page.keyboard.press(" ")                                           # a button's Space is its own
+    _zoomed_is(page, "img", lambda b: b["width"] > fitted["width"] * 1.3)
+
+
+def test_a_double_tap_opens_it_and_leaves_it_open(new_page, wiki):
+    page = new_page(**TOUCH_PHONE)
+    b = box_of(_page(page, wiki, "![Plan](/_assets/wide.svg)\n\n" + "Filler.\n\n" * 80).locator("img"))
+    page.evaluate("addEventListener('click', e => (window.clicks ??= []).push(e.detail), true)")
+    for _ in range(2):                                                 # the second lands beside the fitted figure
+        page.touchscreen.tap(b["x"] + 100, b["y"] + 10)
+    wait_until(page, lambda: page.evaluate("window.clicks") == [1, 2])
+    expect(_viewer(page)).to_be_visible()
+    page.wait_for_timeout(600)                                         # past a double tap
+    page.touchscreen.tap(b["x"] + 100, b["y"] + 10)
+    expect(_viewer(page)).to_be_hidden()
+
+
 def test_the_editors_preview_opens_nothing(page, wiki):
     _svg_file(wiki, "wide.svg", 2400, 1200)
     wiki.write("fig", "# Fig\n\n![Plan](/_assets/wide.svg)\n\n" + DIAGRAM)
