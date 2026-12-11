@@ -376,8 +376,14 @@ async function createTask(data) {
     res.text().catch(() => {});
     showNotice(`“${made.title}” was made when Zonewiki didn’t answer.`);
   }
-  if (made || res.ok) {
-    const task = made || await res.json();
+  // A 200 that isn't the task (a proxy's page): as no answer, it may be made.
+  const task = made || (res.ok ? await res.json().catch(() => null) : null);
+  if (res.ok && !task) {
+    unanswered.add(data.id);
+    showNotice(NO_ANSWER);
+    return null;
+  }
+  if (task) {
     await renderTexts(textsOf([task]));
     const msg = leftViewMessage(null, task);
     if (app.inScope(task)) st.tasks.push(app.own(task));
@@ -448,8 +454,10 @@ async function updateTask(id, data) {
     }), app.confirmMove);
   } catch (_) { showNotice(NO_ANSWER); return null; }
   if (!res || signedOut(res)) return null;
-  if (res.ok) {
-    const updated = await res.json();
+  // A 200 that isn't the task (a proxy's page): as no answer.
+  const updated = res.ok ? await res.json().catch(() => null) : null;
+  if (res.ok && !updated) { showNotice(NO_ANSWER); return null; }
+  if (updated) {
     await renderTexts(textsOf([updated]));
     wrote++;
     const idx = st.tasks.findIndex(t => t.id === id);

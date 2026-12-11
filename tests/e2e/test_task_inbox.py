@@ -802,3 +802,26 @@ def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice):
     expect(modal).to_be_hidden()
     expect(card(alice, "Paint the door")).to_be_visible()
     assert [t["id"] for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"] == [sent[0]["id"]]
+
+
+@pytest.mark.parametrize("which", ["existing", "new"])
+def test_a_save_answered_by_a_page_not_the_task_is_not_saved(alice, which):
+    """A 200 that isn't the task (a proxy's page, say): no save as far as
+    the dialog knows; the notice says so and the dialog keeps the text."""
+    new(alice, "First", description="As it was")
+    alice.goto("/tasks?view=open&group=none")
+    modal = alice.locator("#task-edit-modal")
+    notes = modal.locator("#task-edit-desc")
+    method = "PUT" if which == "existing" else "POST"
+    alice.route("**/api/tasks**", lambda route: route.fulfill(status=200, content_type="text/html", body="<p>Hello</p>")
+                if route.request.method == method else route.fallback())
+    if which == "existing":
+        open_edit(alice, "First")
+    else:
+        alice.locator("#task-add-btn").click()
+        modal.locator("#task-edit-title").fill("Paint the door")
+    notes.fill("Typed")
+    modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
+    expect(alice.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
+    expect(modal).to_be_visible()
+    expect(notes).to_have_value("Typed")
