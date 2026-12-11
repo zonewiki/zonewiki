@@ -4522,6 +4522,38 @@ def test_a_refused_comment_keeps_the_dialog_open(page, wiki):
     assert [c["text"] for c in task_by_title(page, "Call Bob again")["comments"]] == ["left a voicemail"]
 
 
+
+@pytest.mark.parametrize("by", ["Save", "Add"])
+def test_a_comment_with_no_answer_comes_back_to_its_field(page, wiki, by):
+    """The comment's request gets no answer (the network gone): a notice
+    says so, the field is enabled again with the text, the dialog stays
+    open; once there is an answer again, the same button saves it."""
+    page.request.post("/api/tasks", data={"title": "Call Bob"})
+    page.goto("/tasks?view=open&group=none")
+    page.route("**/api/tasks/*/comments", lambda route: route.abort())
+    modal = open_edit(page, "Call Bob")
+    title, field = modal.locator("#task-edit-title"), modal.locator("#task-edit-comment")
+    title.fill("Call Bob again")
+    title.press("Alt+c")
+    field.fill("Called")
+    button = modal.locator(".task-edit-actions" if by == "Save" else "#task-edit-comments").get_by_role("button", name=by)
+    button.click()
+    expect(page.get_by_text("Comment not saved: no answer from Zonewiki")).to_be_visible()
+    expect(field).to_be_enabled()
+    expect(field).to_be_focused()
+    expect(field).to_have_value("Called")
+    expect(modal).to_be_visible()
+    assert task_by_title(page, "Call Bob")["comments"] == []
+
+    page.unroute("**/api/tasks/*/comments")
+    button.click()
+    if by == "Save":
+        expect(modal).to_be_hidden()
+        wait_for_field(page, "Call Bob again", "title", "Call Bob again")
+    else:
+        expect(field).to_be_hidden()
+    assert [c["text"] for c in task_by_title(page, "Call Bob again" if by == "Save" else "Call Bob")["comments"]] == ["Called"]
+
 def _tab_stops(page, modal, limit=30):
     """What Tab focuses in the dialog (its id, or what names it), from where the
     focus is until it is back there. Between the last and the first the focus

@@ -3,7 +3,7 @@
 // once, by their own routes, not with the modal's Save.
 import { markdownEditor } from './mdedit.js';
 import { renderFigures } from './figures.js';
-import { commentStamp, esc, noticeFromResponse, people, shortDate } from './taskutil.js';
+import { commentStamp, esc, noticeFromResponse, people, shortDate, showNotice } from './taskutil.js';
 import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
 
 export function initTaskComments(app) {
@@ -149,12 +149,16 @@ function closeCommentBox() {
 function syncCommentAdd() { commentAddBtn.tabIndex = commentInput.value.trim() ? 0 : -1; }
 commentInput.addEventListener('input', syncCommentAdd);
 
-// A comment route answered with the task: take it in and redraw.
+// A comment route answered with the task: take it in and redraw. Null
+// when it refused or gave no answer (the network gone), with a notice.
 async function commentWrite(url, method, body) {
-  const res = await fetch(url, {
-    method, headers: { 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method, headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (_) { showNotice('Comment not saved: no answer from Zonewiki'); return null; }
   if (!res.ok) { await noticeFromResponse(res, 'Comment not saved'); return null; }
   const updated = await res.json();
   await renderTexts(textsOf([updated]));
@@ -168,9 +172,9 @@ async function commentWrite(url, method, body) {
 const commentsUrl = id => `/api/tasks/${encodeURIComponent(id)}/comments`;
 // Saves what the field holds (a new comment, or the edited one's text) and
 // puts the field away; an empty or unchanged text only puts it away. False
-// when the server refused: the field stays, with its text. False too when the
-// dialog was closed meanwhile: it may be open on another task by now, whose
-// field and Save this one's end leaves alone.
+// when the server refused or gave no answer: the field stays, with its
+// text. False too when the dialog was closed meanwhile: it may be open on
+// another task by now, whose field and Save this one's end leaves alone.
 async function saveComment() {
   const taskId = st.commentsTaskId;
   if (commentBox.hidden || !taskId) return true;
