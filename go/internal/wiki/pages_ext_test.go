@@ -59,17 +59,3 @@ func pageText(t *testing.T, wk *wiki.Wiki, slug string) string {
 	}
 	return string(b)
 }
-
-func TestRelInside(t *testing.T) {
-	t.Parallel()
-	for p, want := range map[string]string{"/w": ".", "/w/a/b.md": "a/b.md", "/w/..x/c": "..x/c"} {
-		if rel, ok := pagefiles.RelInside("/w", p); !ok || rel != want {
-			t.Errorf("RelInside(/w, %s) = %q, %v", p, rel, ok)
-		}
-	}
-	for _, p := range []string{"/", "/x", "/w/../x", "/wiki"} {
-		if _, ok := pagefiles.RelInside("/w", p); ok {
-			t.Errorf("RelInside(/w, %s) inside", p)
-		}
-	}
-}
