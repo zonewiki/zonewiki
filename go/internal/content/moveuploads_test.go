@@ -180,7 +180,7 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
-	cn.Settings().BaseURL = "https://example.org"
+	cn.Settings().BaseURL = "https://wiki.example.org"
 	for _, f := range []string{"a.png", "b.png", "doc.pdf", "My Deck.pdf"} {
 		putFile(t, cn, "_assets/"+f, []byte(f))
 	}
@@ -199,7 +199,7 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 		"[Deck](/_assets/My Deck.pdf)\n":                         "[Deck](/spaces/dev/_assets/My%20Deck.pdf)\n",
 		"[Deck](/_assets/My%20Deck.pdf)\n":                       "[Deck](/spaces/dev/_assets/My%20Deck.pdf)\n",
 		"<img srcset=\"/_assets/a.png 1x,/_assets/b.png 2x\">\n": "<img srcset=\"/spaces/dev/_assets/a.png 1x,/spaces/dev/_assets/b.png 2x\">\n",
-		"[w](https://example.org/_assets/a.png)\n":               "[w](https://example.org/spaces/dev/_assets/a.png)\n",
+		"[w](https://wiki.example.org/_assets/a.png)\n":          "[w](https://wiki.example.org/spaces/dev/_assets/a.png)\n",
 		"[r](https://example.com/go?to=/_assets/a.png)\n":        "[r](https://example.com/go?to=/_assets/a.png)\n",
 		"[o](https://example.com/_assets/a.png)\n":               "[o](https://example.com/_assets/a.png)\n",
 		"`/_assets/a.png`\n":                                     "`/_assets/a.png`\n",
