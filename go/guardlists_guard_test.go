@@ -12,11 +12,12 @@ import (
 // The guards read the folders their lists name: heldFolders (the code the
 // access guards hold), the packages held() names among them (whose names
 // the guards ask for), docFolders (exported names held to a comment) and
-// catalogFiles (the catalog's texts). A folder of go/internal/ on none of
-// them would pass every one of those guards unread: a package moved out of
-// the wiki (search) would take its checks out of the guards' sight. So
-// each list names every folder of go/internal/, or says in its Not list
-// why it leaves one out, and a new folder fails until one of the two does.
+// catalogFiles (the catalog's texts). A folder of go/ (package main's
+// aside) on none of them would pass every one of those guards unread: a
+// package moved out of the wiki (search) would take its checks out of the
+// guards' sight. So each list names every such folder, or says in its Not
+// list why it leaves one out, and a new folder fails until one of the two
+// does.
 
 // heldFoldersNot: the folders of go/internal/ the access guards don't read
 // (not in heldFolders), each with why: none decides who sees or changes
@@ -69,20 +70,21 @@ var docFoldersNot = map[string]string{
 	"internal/wikiarchive": "File, UserFileMax and the sources' Next have none",
 }
 
-// TestTheGuardsListsNameEveryFolder: every folder of go/internal/ is in
+// TestTheGuardsListsNameEveryFolder: every folder of go/ but package
+// main's (go/internal/'s, and one made beside it: go/cmd/x) is in
 // heldFolders or heldFoldersNot and in docFolders or docFoldersNot, never
 // in both; every folder of heldFolders is a package of held() or in
-// heldUnnamed; every messages*.go of go/internal/ is one of catalogFiles';
+// heldUnnamed; every messages*.go of those folders is one of catalogFiles';
 // and every entry of the Not lists is a folder that is there.
 func TestTheGuardsListsNameEveryFolder(t *testing.T) {
 	var dirs []string
 	for _, dir := range goFolders(t) {
-		if strings.HasPrefix(dir, "internal/") {
+		if dir != "." { // package main: in heldFolders; its exports are none
 			dirs = append(dirs, dir)
 		}
 	}
 	if len(dirs) < 30 {
-		t.Fatalf("only %d folders of go/internal/ found: the guard would pass whatever the lists leave out", len(dirs))
+		t.Fatalf("only %d folders of go/ found: the guard would pass whatever the lists leave out", len(dirs))
 	}
 	for _, l := range []struct {
 		name string
@@ -101,7 +103,7 @@ func TestTheGuardsListsNameEveryFolder(t *testing.T) {
 		}
 		for _, dir := range slices.Sorted(maps.Keys(l.not)) {
 			if !slices.Contains(dirs, dir) {
-				t.Errorf("%sNot names %s, which isn't a folder of go/internal/ with Go files: take it out.", l.name, dir)
+				t.Errorf("%sNot names %s, which isn't a folder of go/ with Go files: take it out.", l.name, dir)
 			}
 		}
 	}
