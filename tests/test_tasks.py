@@ -401,6 +401,8 @@ class TestIndependentDates:
         assert t["start_date"] is None
         assert "focus_date" not in t and "defer_days" not in t
         assert "anchor" not in t["recurrence"]
+
+
 # ── Batch Complete ───────────────────────────────────────────────────────────
 
 
@@ -581,6 +583,8 @@ class TestClosedStorage:
         task_results = [r for r in results if r.get("type") == "task"]
         assert task_results
         assert task_results[0]["status"] == "done"
+
+
 # ── Batch tag ──────────────────────────────────────────────────────────────────
 
 
@@ -849,6 +853,8 @@ class TestCreateFieldParity:
         assert t["tags"] == []
         assert t["due_date"] is None
         assert t["start_date"] is None
+
+
 # ── spawned_from tracking ─────────────────────────────────────────────────────
 
 
@@ -1893,6 +1899,8 @@ class TestKeep:
         assert 'data-init-keep=""' in client.get("/page/staples").get_data(as_text=True)
         (wiki_dir / "plain.md").write_text("# Plain\n\n[[tasks:]]\n", encoding="utf-8")
         assert 'data-init-keep=""' in client.get("/page/plain").get_data(as_text=True)
+
+
 class TestEmbedLabels:
     def _tabs(self, client, wiki_dir, directive):
         (wiki_dir / "shop.md").write_text(f"# Shop\n\n{directive}\n", encoding="utf-8")
