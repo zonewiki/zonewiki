@@ -520,3 +520,101 @@ func TestMakeRoomRenumbersOnlyAround(t *testing.T) {
 		t.Errorf("numbered anew: %s, want those around the place and x", changed)
 	}
 }
+
+// tlOrder: the ids of owner's tasks among active in their manual order,
+// "-" for each with no place.
+func tlOrder(active []*taskmodel.Task, owner taskmodel.Owner) string {
+	var placed []*taskmodel.Task
+	unplaced := ""
+	for _, task := range active {
+		switch {
+		case task.Owner != owner:
+		case task.SortOrder == nil:
+			unplaced += "-"
+		default:
+			placed = append(placed, task)
+		}
+	}
+	slices.SortStableFunc(placed, func(a, b *taskmodel.Task) int {
+		switch {
+		case *a.SortOrder < *b.SortOrder:
+			return -1
+		case *a.SortOrder > *b.SortOrder:
+			return 1
+		}
+		return 0
+	})
+	out := ""
+	for _, task := range placed {
+		out += task.ID
+	}
+	return out + unplaced
+}
+
+// Tasks put at a position in their space's manual order: on top, at the
+// bottom, after or before a task, several in the order asked; refused with
+// nothing changed when a task is not open, the task to put them by is
+// gone, is one of them or is in another space, or the position is none.
+// Unplaced tasks of the space moved in are placed first, newest on top;
+// another space's are left alone.
+func TestMoveTo(t *testing.T) {
+	t.Parallel()
+	dev, main := taskmodel.SpaceOwner("dev"), taskmodel.SharedOwner
+	tasks := func() []*taskmodel.Task {
+		var out []*taskmodel.Task
+		for i, id := range []string{"a", "b", "c", "d"} {
+			f := float64(i + 1)
+			out = append(out, &taskmodel.Task{ID: id, Owner: dev, SortOrder: &f})
+		}
+		one := 1.0
+		return append(out, &taskmodel.Task{ID: "s", Owner: main, SortOrder: &one})
+	}
+	for _, c := range []struct {
+		ids  string
+		pos  OrderPos
+		want string
+	}{
+		{"d", OrderPos{At: "top"}, "dabc"},
+		{"a", OrderPos{At: "bottom"}, "bcda"},
+		{"a", OrderPos{At: "after", Task: "c"}, "bcad"},
+		{"d", OrderPos{At: "before", Task: "b"}, "adbc"},
+		{"d a", OrderPos{At: "after", Task: "b"}, "bdac"},
+		{"c a", OrderPos{At: "top"}, "cabd"},
+	} {
+		active := tasks()
+		if err := MoveTo(active, strings.Fields(c.ids), c.pos); err != nil || tlOrder(active, dev) != c.want || tlOrder(active, main) != "s" {
+			t.Errorf("%s at %+v: %s %v, want %s", c.ids, c.pos, tlOrder(active, dev), err, c.want)
+		}
+	}
+	for _, c := range []struct {
+		ids  string
+		pos  OrderPos
+		want string
+	}{
+		{"x", OrderPos{At: "top"}, "Only an open task"},
+		{"a", OrderPos{At: "after", Task: "zz"}, "is closed or not there"},
+		{"a b", OrderPos{At: "after", Task: "b"}, "can't be put after or before itself"},
+		{"a", OrderPos{At: "before", Task: "s"}, "is in another space"},
+		{"a s", OrderPos{At: "after", Task: "b"}, "is in another space"},
+		{"a", OrderPos{At: "middle"}, "A position is top, bottom"},
+	} {
+		active := tasks()
+		if err := MoveTo(active, strings.Fields(c.ids), c.pos); !tlSays(err, refusal.RefusedInvalid, c.want) || tlOrder(active, dev) != "abcd" || tlOrder(active, main) != "s" {
+			t.Errorf("%s at %+v: %v, %s, want refused", c.ids, c.pos, err, tlOrder(active, dev))
+		}
+	}
+	// Tasks of a space and the main space's on top at once: each on top of
+	// its own.
+	active := tasks()
+	if err := MoveTo(active, []string{"c", "s"}, OrderPos{At: "top"}); err != nil || tlOrder(active, dev) != "cabd" || tlOrder(active, main) != "s" {
+		t.Errorf("two spaces: %v %s", err, tlOrder(active, dev))
+	}
+	// The unplaced of the space moved in: on top, newest first; the main
+	// space's unplaced task is not written.
+	active = tasks()
+	active = append(active, &taskmodel.Task{ID: "u", Owner: dev, CreatedAt: "2026-01-01"}, &taskmodel.Task{ID: "v", Owner: dev, CreatedAt: "2026-01-02"},
+		&taskmodel.Task{ID: "w", Owner: main})
+	if err := MoveTo(active, []string{"a"}, OrderPos{At: "bottom"}); err != nil || tlOrder(active, dev) != "vubcda" || tlOrder(active, main) != "s-" {
+		t.Errorf("unplaced: %v %s %s", err, tlOrder(active, dev), tlOrder(active, main))
+	}
+}

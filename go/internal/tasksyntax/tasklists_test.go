@@ -224,3 +224,60 @@ func TestTaskLinkObj(t *testing.T) {
 		t.Error("the link's task is not in its list")
 	}
 }
+
+// A list's name as it is kept (cleaned, composed), or why it can't be
+// one: none, too long, a character that would break an address or an
+// embed, or the Inbox's names.
+func TestCheckListName(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{"Shop": "shop", " #Big  Plans ": "big-plans", "cafe\u0301": "café", strings.Repeat("a", 60): strings.Repeat("a", 60), "inboxes": "inboxes"} {
+		if got, err := CheckListName(in); err != nil || got != want {
+			t.Errorf("%q: %q %v, want %q", in, got, err, want)
+		}
+	}
+	for in, want := range map[string]string{
+		"": "needs a name", " # ": "needs a name", strings.Repeat("a", 61): "at most 60",
+		"a/b": "can't contain", "a|b": "can't contain", "a,b": "can't contain", "a=b": "can't contain", "a]]": "can't contain",
+		"a`b": "can't contain", "Inbox": "can't be called inbox", "none": "can't be called none",
+	} {
+		if got, err := CheckListName(in); err == nil || !strings.Contains(err.Error(), want) || got != "" {
+			t.Errorf("%q: %q %v, want refused: %s", in, got, err, want)
+		}
+	}
+}
+
+// Where a new list of owner is made, as CreateListOp takes it: a user's
+// own private, a private space's private with its name, a made space's by
+// its name, the main space's neither.
+func TestNewListPlace(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		owner   taskmodel.Owner
+		private bool
+		group   string
+	}{
+		{taskmodel.UserOwner("anna"), true, ""},
+		{taskmodel.PrivateSpaceOwner("anna", "shed"), true, "shed"},
+		{taskmodel.SpaceOwner("dev"), false, "dev"},
+		{taskmodel.SharedOwner, false, ""},
+	} {
+		if private, group := NewListPlace(c.owner); private != c.private || group != c.group {
+			t.Errorf("%q: %v %q, want %v %q", c.owner, private, group, c.private, c.group)
+		}
+	}
+}
+
+// A text cut to its first n characters, not bytes, with the tail only
+// when it was longer.
+func TestCutRunes(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		in   string
+		n    int
+		want string
+	}{{"café au lait", 4, "café…"}, {"café", 4, "café"}, {"", 3, ""}, {"äöü", 2, "äö…"}} {
+		if got := CutRunes(c.in, c.n, "…"); got != c.want {
+			t.Errorf("%q to %d: %q, want %q", c.in, c.n, got, c.want)
+		}
+	}
+}
