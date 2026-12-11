@@ -349,13 +349,14 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"Ask for the reader (their Asker): what Everyone reads is no one user's to see.")
 }
 
-// taskfilesEveryone: n is taskfiles.Everyone, by its package and name.
+// taskfilesEveryone: n is taskfiles.Everyone, by its package and name:
+// the name used, so a dot import (Everyone alone) is seen too.
 func (s *source) taskfilesEveryone(n ast.Node) bool {
-	sel, ok := n.(*ast.SelectorExpr)
-	if !ok || sel.Sel.Name != "Everyone" {
+	id, ok := n.(*ast.Ident)
+	if !ok || id.Name != "Everyone" {
 		return false
 	}
-	v, ok := s.info.Uses[sel.Sel].(*types.Var)
+	v, ok := s.info.Uses[id].(*types.Var)
 	return ok && v.Pkg() != nil && v.Pkg().Path() == "zonewiki/internal/taskfiles"
 }
 
