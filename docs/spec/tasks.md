@@ -882,10 +882,14 @@ Following and pinning the list stay.
 
 ### Two people on one task
 
-The dialog remembers the task as it opened and **Save sends only the fields changed in it** (`changedFields`, `openedData` in `js/taskmodal.js`; the repeat's three together, a private task's assignee with the list that shares it), so a deadline, a tag or an assignee someone else set meanwhile is not written back as it was.
+The dialog remembers the task as it opened and **Save sends only the fields changed in it** (`changedFields`, `opened` in `js/taskmodal.js`; the repeat's three together, a private task's assignee with the list that shares it), so a deadline, a tag or an assignee someone else set meanwhile is not written back as it was.
 Nothing changed, nothing is sent.
 Fields merge that way; a text can't.
 A changed title or description goes with what it started from (`was: {title, description}`; `textUnchanged` in `go/internal/content/tasks.go`), and when the task's text is another one by now the write is refused whole (409, "Someone changed this task's description while you were editing it. …"): the dialog comes back with what was typed still in it, to copy.
+Save closes the dialog before the answer comes; when another dialog has opened by then (or opened and closed again), that one is left alone:
+what was typed is kept in the page's memory (`drafts` in `js/taskmodal.js`, one per task, lost on a reload), a notice says "“First” wasn’t saved: what you typed comes back when you open it again.",
+and the task's next opening shows it again ("What you typed in “First” is back: it wasn’t saved yet."), its List before its assignee, with what the refused dialog opened with as what it started from, so the server's check above still holds;
+a save of the task drops it.
 `PUT /api/tasks/<id>` takes `was` from any client; without it a write is as it always was.
 
 ### Notices and undo

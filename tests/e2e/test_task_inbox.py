@@ -613,3 +613,55 @@ def test_cancel_while_the_comment_is_being_saved_drops_the_rest(alice):
     assert [s for s in sent if s[1] != "render-notes"] == []
     expect(modal).to_be_hidden()
     assert task(alice, "First")["comments"][0]["text"] == "Called"
+
+
+def held_writes(page, url, method):
+    """The requests to url of this method, held back until a test lets them
+    go; the others go on as ever."""
+    held = []
+    page.route(url, lambda route: held.append(route) if route.request.method == method else route.fallback())
+    return held
+
+
+@pytest.mark.parametrize("then_closed", [False, True])
+def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, then_closed):
+    """A task's save refused once another dialog opened (and maybe closed
+    again): that dialog is left alone, a notice says so, and what was typed
+    comes back when the task opens again, saved by its Save."""
+    for title in ("First", "Second"):
+        new(alice, title, description="As it was")
+    alice.goto("/tasks?view=open&group=none")
+    held = held_writes(alice, "**/api/tasks/*", "PUT")
+    modal = open_edit(alice, "First")
+    title, notes = modal.locator("#task-edit-title"), modal.locator("#task-edit-desc")
+    notes.fill("Typed in First")
+    modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
+    wait_until(alice, lambda: held, settled=False)
+    expect(modal).to_be_hidden()
+
+    open_edit(alice, "Second")
+    title.fill("Second, renamed")
+    if then_closed:
+        modal.get_by_role("button", name="Cancel").last.click()
+        expect(modal).to_be_hidden()
+    else:
+        title.focus()
+    held[0].fulfill(status=409, json={"error": "Changed meanwhile"})
+    expect(alice.get_by_text("“First” wasn’t saved: what you typed comes back when you open it again.")).to_be_visible()
+    if then_closed:
+        expect(modal).to_be_hidden()
+    else:
+        expect(title).to_be_focused()
+        expect(title).to_have_value("Second, renamed")
+        expect(notes).to_have_value("As it was")
+        modal.get_by_role("button", name="Cancel").last.click()
+    alice.unroute("**/api/tasks/*")
+    assert task(alice, "First")["description"] == "As it was"
+
+    open_edit(alice, "First")
+    expect(notes).to_have_value("Typed in First")
+    expect(alice.get_by_text("What you typed in “First” is back: it wasn’t saved yet.")).to_be_visible()
+    modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
+    expect(modal).to_be_hidden()
+    wait_for(alice, "First", description="Typed in First")
+    assert task(alice, "Second")["description"] == "As it was"

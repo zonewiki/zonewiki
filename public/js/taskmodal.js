@@ -551,8 +551,10 @@ function openEditModal(taskId, opts) {
   app.wontDoBtn.style.display = task && !task.closed_at ? '' : 'none';
   app.syncDates('open');
   if (!task) app.titleChanged();   // a title the dialog opens with (the editor's Make task)
+  const key = task ? task.id : '', draft = drafts.get(key);
+  if (draft) fillForm(task, draft);
   setReads(task);
-  opened = { data: task ? formData(assigning() ? editAssignee() : null) : null };
+  opened = { key, data: draft ? draft.base : task ? formData(assigning() ? editAssignee() : null) : null };
   app.modal.showModal();
   if (readsTask && task.description) app.setNotesPreview(true, false);
   // A task someone gave you, opened: no longer new, and its History here says so.
@@ -620,6 +622,44 @@ function formData(assignee) {
     ...(assigning() ? { assignee } : {}),
   };
 }
+// What a refused save had typed when another dialog had opened before its
+// answer came (Save closes the dialog at once): kept in the page's memory,
+// one per task by its id, until the dialog opens again for it. That opening
+// shows it again, and sends what it changes against what the refused one
+// opened with (base), so the server's check that nobody changed the text
+// meanwhile still holds. A save of the task drops it.
+const drafts = new Map();
+function fillForm(task, draft) {
+  drafts.delete(draft.key);
+  const typed = draft.typed, val = (id, v) => { document.getElementById(id + app.sfx).value = v; };
+  val('task-edit-title', typed.title);
+  val('task-edit-desc', typed.description);
+  val('task-edit-due', typed.due_date || '');
+  val('task-edit-start', typed.start_date || '');
+  editChips.set(typed.tags, true);
+  importanceSelect.value = typed.importance === 'normal' ? '' : typed.importance;
+  app.keepCb.checked = typed.keep;
+  app.recTypeSelect.value = typed.rec_type || '';
+  val('task-edit-rec-interval', typed.rec_interval);
+  const recFromCb = document.getElementById('task-edit-rec-from' + app.sfx);
+  if (recFromCb) recFromCb.checked = typed.rec_from === 'completion';
+  app.showField('repeat', !!typed.rec_type);
+  app.showField('keep', typed.keep);
+  // The list first: whom the field can name depends on it. Set without
+  // its change event, which would give the task to who shares it.
+  if ('list' in typed) fillLists(task, typed.list);
+  autoInbox = draft.autoInbox;
+  sharedByEdit = draft.sharedByEdit;
+  syncListNote();
+  if ('assignee' in typed) setAssignee(typed.assignee || '');
+  syncAssigneeField();
+  syncTarget();
+  app.syncDates('open');
+  app.titleChanged();
+  app.syncQuickPreview();
+  showNotice(`What you typed in “${typed.title}” is back: it wasn’t saved yet.`);
+}
+
 // This opening of the dialog, a new object every openEditModal (a new
 // task's too): an answer that comes after a wait belongs to the opening it
 // was asked in. Its data is what the form held when an existing task's
@@ -694,15 +734,25 @@ app.form.addEventListener('submit', async e => {
   if (data.assignee && app.listSelect && app.isPrivateList(data.list || '')) return refuseList('A task for someone else needs a shared list');
   // A point on a page, still in the user's Inbox: nobody else would see it.
   if (!id && discussing() && app.listSelect && app.isPrivateList(data.list || '')) return refuseList('Choose a list the page’s readers see');
-  const created = onCreated;
+  const created = onCreated, mine = opened;
+  // A refused save (a text someone else changed meanwhile, a list that
+  // won't do): the dialog comes back with what was typed still in it. Once
+  // another dialog opened meanwhile, that one is left alone: what was typed
+  // is kept for the task's next opening (drafts), and a notice says so.
+  const draft = { key: mine.key, typed: formData(assignee), base: mine.data, autoInbox, sharedByEdit };
+  const refused = () => {
+    if (opened === mine) { app.modal.showModal(); return; }
+    drafts.set(draft.key, draft);
+    showNotice(`“${draft.typed.title}” wasn’t saved: what you typed comes back when you open it again.`);
+  };
   if (id) {
-    // Only what was changed here; nothing changed, nothing written. When
-    // the save is refused (a text someone else changed meanwhile, a list
-    // that won't do) the dialog comes back with what was typed still in it.
+    // Only what was changed here; nothing changed, nothing written.
     const changed = changedFields(data);
     onCreated = null;
     app.modal.close();
-    if (Object.keys(changed).length && !(await app.updateTask(id, changed))) app.modal.showModal();
+    if (!Object.keys(changed).length) return;
+    if (await app.updateTask(id, changed)) drafts.delete(id);
+    else refused();
     return;
   }
   onCreated = null;
