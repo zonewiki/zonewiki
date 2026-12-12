@@ -229,6 +229,30 @@ func (r Repo) removeStaleTemps() {
 	}
 }
 
+// RemoveCutPacks removes the packs a git add or repack that was stopped
+// while it wrote them left (tmp_pack_*: a kill, a host's crash), as large
+// as they got, which git never takes away: only a regular file last
+// changed before before (the start of the process that asks: a git of its
+// own is newer). It says which it removed, and the error where the folder
+// can't be read (what is in it is left then). A start asks it (the store's
+// GitSetup).
+func (r Repo) RemoveCutPacks(before time.Time) (removed []string, err error) {
+	entries, err := os.ReadDir(r.packDir())
+	if os.IsNotExist(err) {
+		err = nil
+	}
+	for _, e := range entries {
+		info, ierr := e.Info()
+		if !strings.HasPrefix(e.Name(), "tmp_pack_") || ierr != nil || !info.Mode().IsRegular() || !info.ModTime().Before(before) {
+			continue
+		}
+		if p := filepath.Join(r.packDir(), e.Name()); os.Remove(p) == nil {
+			removed = append(removed, p)
+		}
+	}
+	return removed, err
+}
+
 // NoDeltaAttributes: lines for the repository's .git/info/attributes that
 // keep git from looking for differences between the files under each of
 // folders (glob patterns of folders: "_assets", "private/*/_assets"):

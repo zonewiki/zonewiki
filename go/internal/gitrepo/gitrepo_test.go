@@ -653,3 +653,43 @@ func TestARepoWithoutAWorkingFolderRunsNoGit(t *testing.T) {
 		t.Errorf("Stream: %+v, read %v", res, read)
 	}
 }
+
+// RemoveCutPacks takes away the packs a stopped git left (tmp_pack_*, a
+// regular file) last changed before the time it is given, and says which;
+// a newer one, a folder and a pack stay. A packs' folder that can't be
+// read is an error, with nothing taken.
+func TestRemoveCutPacks(t *testing.T) {
+	r := repo(t)
+	old := time.Now().Add(-time.Hour)
+	for name, at := range map[string]time.Time{"tmp_pack_cut": old, "tmp_pack_new": time.Now().Add(time.Hour), "pack-x.pack": old} {
+		p := filepath.Join(r.packDir(), name)
+		if err := os.WriteFile(p, []byte("x"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(r.packDir(), "tmp_pack_dir"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := r.RemoveCutPacks(time.Now())
+	if err != nil || len(removed) != 1 || filepath.Base(removed[0]) != "tmp_pack_cut" {
+		t.Errorf("removed %v, %v: want tmp_pack_cut alone", removed, err)
+	}
+	for name, want := range map[string]bool{"tmp_pack_cut": false, "tmp_pack_new": true, "pack-x.pack": true, "tmp_pack_dir": true} {
+		if _, err := os.Lstat(filepath.Join(r.packDir(), name)); (err == nil) != want {
+			t.Errorf("%s there: %v, want %v", name, err == nil, want)
+		}
+	}
+	if err := os.Chmod(r.packDir(), 0o300); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(r.packDir(), 0o755)
+	if _, err := os.ReadDir(r.packDir()); err == nil {
+		t.Skip("the mode keeps nobody out here (root?)")
+	}
+	if removed, err := r.RemoveCutPacks(time.Now().Add(2 * time.Hour)); err == nil || len(removed) != 0 {
+		t.Errorf("an unreadable packs' folder: removed %v, %v", removed, err)
+	}
+}

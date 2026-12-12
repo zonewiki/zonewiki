@@ -111,7 +111,7 @@ func commitRels(o *Options, root string, l storage.Landing, rels []string) (stor
 	candidates, err := commitCandidates(o.Git, root, l.Message, rels)
 	var changed []string
 	if err == nil && len(candidates) > 0 {
-		changed, err = stageCandidates(o.Git, l.Message, candidates)
+		changed, err = stageCandidates(o, root, l.Message, candidates)
 	}
 	if err == nil && len(changed) > 0 {
 		d, err = commitChanged(o, l, changed)
@@ -197,14 +197,31 @@ func commitFailed(message, what string, r gitrepo.Result) error {
 }
 
 // stageCandidates stages the candidates (git add) and says which of them
-// changed: the commit's paths, none when the files are as committed.
-func stageCandidates(git Git, message string, candidates []string) ([]string, error) {
-	if r := git.RunGitPaths(candidates, "--literal-pathspecs", "add", "-A"); r.Code != 0 {
+// changed: the commit's paths, none when the files are as committed. With
+// o.Sync, packMin of them or more are a bulk landing: git add writes their
+// blobs into one pack (core.bigFileThreshold=1, git's bulk checkin), synced
+// once with its index, instead of syncing each loose object, and the packs'
+// folder is synced after it: git syncs the pack before its rename, not the
+// folder after, so a host's crash could keep the commit that names them
+// and lose the pack's name.
+func stageCandidates(o *Options, root, message string, candidates []string) ([]string, error) {
+	add := []string{"--literal-pathspecs", "add", "-A"}
+	packDir := filepath.Join(root, ".git", "objects", "pack")
+	bulk := o.Sync && len(candidates) >= packMin && isFolder(packDir)
+	if bulk {
+		add = append([]string{"-c", "core.bigFileThreshold=1"}, add...)
+	}
+	if r := o.Git.RunGitPaths(candidates, add...); r.Code != 0 {
 		return nil, commitFailed(message, "add", r)
 	}
-	r := git.RunGitShares(candidates, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z")
+	r := o.Git.RunGitShares(candidates, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z")
 	if r.Code != 0 {
 		return nil, commitFailed(message, "diff", r)
+	}
+	if bulk {
+		if err := atomicfile.SyncDirs(packDir, packDir); err != nil {
+			return nil, fmt.Errorf("commit %q: the packs' folder not synced: %w", message, err)
+		}
 	}
 	var changed []string
 	for _, f := range strings.Split(r.Stdout, "\x00") {
@@ -213,6 +230,19 @@ func stageCandidates(git Git, message string, candidates []string) ([]string, er
 		}
 	}
 	return changed, nil
+}
+
+// packMin: how many files a landing has from which it is a bulk one
+// (stageCandidates): git's own sync of a loose object costs about 6 ms
+// each on a disk, a pack's a few syncs whatever it holds.
+const packMin = 32
+
+// isFolder: p is a folder (no link to one). Only there a bulk landing
+// knows the packs' folder to sync: a .git that names its repository
+// elsewhere (a gitdir file) lands each object on its own.
+func isFolder(p string) bool {
+	st, err := os.Lstat(p)
+	return err == nil && st.IsDir()
 }
 
 // committedRE: the commit git commit says it made ("[main 3b1b793] Update

@@ -883,11 +883,14 @@ func TestStartKindLostUsersWithCommitsNoBranchReaches(t *testing.T) {
 	}
 }
 
-// A pack whose index is lost is an object git can't read, which may hold a
-// user's commit (git passes over a .pack without its .idx, so the search
-// among all objects finds nothing): with no settings file, the start is
-// refused. What an interrupted gc leaves in objects/pack (tmp_pack_*) and
-// a stray file there don't refuse the start of a wiki without users.
+// A pack whose index is lost (a bulk add or a repack cut off between the
+// pack's rename and its index's) is indexed again by git, so the search
+// among all objects reads it: a user's commit there is found, and with no
+// settings file the start is refused for it, not for the pack. One git
+// can't index (cut short) is objects lost: the start is refused, saying
+// to restore the repository. What an interrupted gc leaves in
+// objects/pack (tmp_pack_*) and a stray file there don't refuse the start
+// of a wiki without users.
 func TestStartKindLostUsersWithAPackIndexLost(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -910,6 +913,15 @@ func TestStartKindLostUsersWithAPackIndexLost(t *testing.T) {
 	if err := startKindError(st); err != nil {
 		t.Errorf("litter in objects/pack: %v", err)
 	}
+	lone, _ := filepath.Glob(filepath.Join(pack, "*.idx"))
+	for _, idx := range lone {
+		if err := os.Remove(idx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := startKindError(st); err != nil || len(lone) == 0 {
+		t.Errorf("%d packs without their index, no user's commit: %v", len(lone), err)
+	}
 	writePage(t, st, "q.md")
 	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
 	if r := st.RunGit("repack", "-adq"); r.Code != 0 {
@@ -923,10 +935,26 @@ func TestStartKindLostUsersWithAPackIndexLost(t *testing.T) {
 	if err := os.Remove(idx[0]); err != nil {
 		t.Fatal(err)
 	}
-	// The history can't be read: said so, without the no-login advice of
-	// a lost settings file.
+	if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+		t.Errorf("a pack without its index holding maria's commit, the refs lost: %v", err)
+	}
+	if !pagefiles.Exists(idx[0]) {
+		t.Errorf("the pack's index wasn't written again")
+	}
+	// Cut short: the history can't be read, said so, without the
+	// no-login advice of a lost settings file.
+	if err := os.Remove(idx[0]); err != nil {
+		t.Fatal(err)
+	}
+	packFile := strings.TrimSuffix(idx[0], ".idx") + ".pack"
+	if err := os.Chmod(packFile, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(packFile, 40); err != nil {
+		t.Fatal(err)
+	}
 	if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "restore the repository") || strings.Contains(err.Error(), "no-login") {
-		t.Errorf("a pack without its index, the refs lost: %v", err)
+		t.Errorf("a pack cut short without its index, the refs lost: %v", err)
 	}
 }
 
@@ -1354,6 +1382,41 @@ func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
 		err := st.GitCommit("", "Add p.md", filepath.Join(st.Cfg.Data, "p.md"))
 		if _, statErr := os.Stat(lock); (statErr == nil) != tc.left || (err == nil) == tc.left {
 			t.Errorf("lock %v old: left %v, commit %v", tc.age, statErr == nil, err)
+		}
+	}
+}
+
+// A start takes away the packs a git add or repack stopped while it wrote
+// them left (tmp_pack_*), when they are older than the process; a newer
+// one (a git of this process) stays, and so do a folder and a pack.
+func TestGitSetupRemovesCutPacks(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	st := testStore(t, nil)
+	st.Cfg.GitEnabled = true
+	if err := st.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	pack := filepath.Join(st.Cfg.Data, ".git", "objects", "pack")
+	old := time.Now().Add(-time.Hour)
+	for name, at := range map[string]time.Time{"tmp_pack_cut": old, "tmp_pack_new": time.Now().Add(time.Hour), "pack-x.pack": old} {
+		if err := os.WriteFile(filepath.Join(pack, name), []byte("x"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(pack, name), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(pack, "tmp_pack_dir"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.GitSetup(); err != nil { // the next start
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"tmp_pack_cut": false, "tmp_pack_new": true, "pack-x.pack": true, "tmp_pack_dir": true} {
+		if got := pagefiles.Exists(filepath.Join(pack, name)); got != want {
+			t.Errorf("%s there: %v, want %v", name, got, want)
 		}
 	}
 }

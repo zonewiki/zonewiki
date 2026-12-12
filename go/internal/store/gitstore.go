@@ -154,6 +154,7 @@ func (st *Store) GitSetup() error {
 	} else {
 		oplog.Logf("found a git repository in %s: the wiki's history goes on from it", st.Cfg.Data)
 		st.removeStaleIndexLock()
+		st.removeCutPacks()
 		if strings.TrimSpace(st.RunGit("config", "user.name").Stdout) == "" {
 			st.SetCommitter()
 		}
@@ -180,6 +181,23 @@ func (st *Store) removeStaleIndexLock() {
 		oplog.Logf("could not remove %s, %v old, which a stopped git left (%v): commits fail until it is removed", lock, age, err)
 	} else {
 		oplog.Logf("removed %s, %v old, which a stopped git left", lock, age)
+	}
+}
+
+// processStart: when this process started (as its package was set up): a
+// pack git began before it is no git's of this process (RemoveCutPacks).
+var processStart = time.Now()
+
+// removeCutPacks: the packs a stopped git left, older than this process,
+// taken away (gitrepo's RemoveCutPacks), each said in the log. GitSetup
+// asks it at a start, beside removeStaleIndexLock.
+func (st *Store) removeCutPacks() {
+	removed, err := st.WikiRepo().RemoveCutPacks(processStart)
+	for _, p := range removed {
+		oplog.Logf("took away %s, a pack a stopped git left", p)
+	}
+	if err != nil {
+		oplog.Logf("can't read the repository's packs for those a stopped git left (%v): they are left", err)
 	}
 }
 
@@ -548,6 +566,11 @@ func (st *Store) usersInHistory() (string, error) {
 	// there, the bytes unconverted), each of which could be UTF-16.
 	git := []string{"-c", "safe.directory=" + data, "-c", "log.mailmap=false", "-c", "i18n.logOutputEncoding=",
 		"--no-replace-objects", "--git-dir=" + filepath.Join(data, ".git")}
+	// A pack without its index first (lostPackIndex): git passes over its
+	// objects, in the branches' history too.
+	if err := st.lostPackIndex(git); err != nil {
+		return "", err
+	}
 	r := st.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--author=@leaf>", "--format=%an")...)
 	if r.Code != 0 {
 		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(r.Stderr))
@@ -571,9 +594,6 @@ func (st *Store) usersInHistory() (string, error) {
 // word there and success. Only a partial clone's warning of its promisor
 // remote, which every listing of one gives, is no error.
 func (st *Store) userInObjects(git []string) (string, error) {
-	if err := st.lostPackIndex(git); err != nil {
-		return "", err
-	}
 	r := st.RunGitEnv(history.GitTimeout, "", []string{"LC_ALL=C"}, // git's own words, not a translation
 		append(git, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objecttype) %(objectname)")...)
 	if strings.TrimSpace(strings.ReplaceAll(r.Stderr, history.PromisorWarning, "")) != "" {
@@ -597,11 +617,15 @@ func (st *Store) userInObjects(git []string) (string, error) {
 	return history.Author(r.Stdout), nil
 }
 
-// lostPackIndex: an error when a pack of the repository has lost its index
-// (a .pack without its .idx), whose objects git passes over, so a user's
-// commit there would go unseen; or when the packs' folder can't be read.
-// What else lies there (an interrupted gc's tmp_pack_*, a stray file),
-// which git calls garbage too, is no error.
+// lostPackIndex: a pack of the repository that has lost its index (a .pack
+// without its .idx, whose objects git passes over, so a user's commit there
+// would go unseen) gets it back from git (index-pack), said in the log: a
+// bulk add or a repack cut off between the pack's rename and its index's
+// leaves one, whole (git synced it before the rename). An error when git
+// can't index it (a pack cut short or damaged, whose objects are lost), or
+// when the packs' folder can't be read. What else lies there (an
+// interrupted gc's tmp_pack_*, a stray file), which git calls garbage too,
+// is no error.
 func (st *Store) lostPackIndex(git []string) error {
 	r := st.RunGit(append(git, "rev-parse", "--git-path", "objects/pack")...)
 	dir := strings.TrimSpace(r.Stdout)
@@ -616,9 +640,15 @@ func (st *Store) lostPackIndex(git []string) error {
 		return fmt.Errorf("the wiki's history can't be read, to see whether it had users: %v", err)
 	}
 	for _, e := range entries {
-		if base, ok := strings.CutSuffix(e.Name(), ".pack"); ok && !pagefiles.Exists(filepath.Join(dir, base+".idx")) {
-			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't read, "+
-				"so its history can't say whether it had users: restore the repository from a backup", filepath.Join(dir, e.Name()))
+		base, ok := strings.CutSuffix(e.Name(), ".pack")
+		if !ok || pagefiles.Exists(filepath.Join(dir, base+".idx")) {
+			continue
+		}
+		pack := filepath.Join(dir, e.Name())
+		oplog.Logf("the wiki's git repository has a pack without its index (%s), as a bulk add or a repack cut off leaves one: git indexes it again", pack)
+		if r := st.RunGitEnv(history.GitTimeout, "", nil, append(git, "index-pack", pack)...); r.Code != 0 {
+			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't read (%s), "+
+				"so its history can't say whether it had users: restore the repository from a backup", pack, strings.TrimSpace(r.Stderr))
 		}
 	}
 	return nil
