@@ -889,6 +889,7 @@ Picking a role saves nothing by itself; Enter in a field saves as its button doe
 Without JavaScript the buttons are there all along.
 Done, it answers with a redirect to `/admin/users?done=…&user=…`, and the page says what was done from a fixed set of messages, so a link can't make it say anything else.
 Refused, the page comes back saying why (`refuseChange`): 409 for what the settings file refuses (`SaveConfig`), 400 for what the page itself refuses (disabling or removing yourself, a name in the Groups field that is no group's).
+A file it can't read or write (`.zone/config`, and `.zone/links` for a link not made) is named by its name in the wiki's folder, never by the server's path to it; the log has the whole error (`usersTabSaid`).
 An admin who demoted themselves is sent to the home page.
 
 The page keeps the commands' rules: it edits the settings file with `go/internal/settingsfile` and saves it with `SaveConfig` (checked, locked, only onto the file as read: a change made meanwhile by hand or a command is never overwritten),

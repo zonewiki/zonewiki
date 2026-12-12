@@ -64,7 +64,7 @@ func (sv *Server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, 
 	}
 	token, err := sv.wk.MakeLink(sv.wk.LatestSettings(), kind, name, role, userOf(r).Name)
 	if err != nil {
-		sv.showUsers(w, r, http.StatusConflict, "", "not made: "+err.Error())
+		sv.showUsers(w, r, http.StatusConflict, "", "not made: "+sv.usersTabSaid(err))
 		return
 	}
 	v := sv.usersData(r)

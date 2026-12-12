@@ -214,13 +214,31 @@ func (sv *Server) afterChange(w http.ResponseWriter, r *http.Request, done, name
 	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
-// refuseChange: the change wasn't made; the list again, saying why.
+// refuseChange: the change wasn't made; the list again, saying why
+// (usersTabSaid: the settings file a change reads and writes,
+// ChangeSettings, by its name in the wiki's folder, as a removal not
+// noted is, RemovalNotNoted).
 func (sv *Server) refuseChange(w http.ResponseWriter, r *http.Request, err error) {
 	status := http.StatusConflict // what the settings file itself refuses (SaveConfig): no refusal of a kind
 	if ref, ok := refusal.RefusalOf(err); ok {
 		status = refusalStatus(ref.Kind)
 	}
-	sv.showUsers(w, r, status, "", err.Error())
+	sv.showUsers(w, r, status, "", sv.usersTabSaid(err))
+}
+
+// usersTabSaid: err as the Users tab says it (refuseChange, a link not
+// made): each path into the wiki's folder by the file's name in it
+// (.zone/config), never the server's path; the log has the whole error
+// where one was taken out.
+func (sv *Server) usersTabSaid(err error) string {
+	said := err.Error()
+	if data := sv.wk.Cfg.Data; data != "" {
+		said = strings.ReplaceAll(said, filepath.Clean(data)+string(filepath.Separator), "")
+	}
+	if said != err.Error() {
+		oplog.Logf("a change on the Users tab refused: %v", err)
+	}
+	return said
 }
 
 func (sv *Server) userRoleRoute(w http.ResponseWriter, r *http.Request) {

@@ -268,6 +268,39 @@ class TestRefused:
         assert str(git_wiki_dir) not in body
         assert config(git_wiki_dir) == before and section(git_wiki_dir, "carol") is not None
 
+    @pytest.mark.parametrize("path,data", [("/admin/users/carol/remove", {}), ("/admin/users/bob/role", {"role": "viewer"})])
+    def test_a_settings_file_that_cant_be_read_is_said_without_the_path(self, admin, git_wiki_dir, path, data):
+        # Every change on the Users tab reads .zone/config first: one it
+        # can't read is said by the file's name in the wiki's folder,
+        # not by the server's path to it (the log has the whole error).
+        conf = git_wiki_dir / ".zone" / "config"
+        text = conf.read_text()
+        conf.unlink()
+        conf.mkdir()
+        try:
+            resp = post(admin, path, **data)
+            body = resp.data.decode()
+            assert resp.status_code == 409 and ".zone/config" in body, body
+            assert str(git_wiki_dir) not in body
+        finally:
+            conf.rmdir()
+            conf.write_text(text)
+
+    def test_a_link_that_cant_be_kept_is_said_without_the_path(self, admin, git_wiki_dir):
+        # .zone/links unreadable: the link isn't made, and the Users tab
+        # says the file by its name in the wiki's folder.
+        links = git_wiki_dir / ".zone" / "links"
+        if links.exists():
+            links.unlink()
+        links.mkdir()
+        try:
+            resp = post(admin, "/admin/users/invite", name="dave", role="editor")
+            body = resp.data.decode()
+            assert resp.status_code == 409 and ".zone/links" in body, body
+            assert str(git_wiki_dir) not in body
+        finally:
+            links.rmdir()
+
     def test_the_last_user_is_removed_only_on_the_host(self, client, monkeypatch, git_wiki_dir):
         monkeypatch.setattr(settings, "USERS", {"alice": USERS["alice"]})
         monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
