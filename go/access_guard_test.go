@@ -2221,13 +2221,14 @@ func receiver(t ast.Expr) string {
 // cmd/); os.Rename in the held folders. Not seen: a page taken away by
 // os.Remove (called on many files that are no pages: a delete can only
 // make the guide pull in less, as its pulls are read nearest first) or
-// written another way (os.WriteFile, atomicfile's writers).
+// written another way (os.WriteFile, atomicfile's writers). atomicfile's
+// staging and WriteFiles' own helpers are held by stagingHeld.
 func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	today := map[string]int{
 		"internal/content/pageops.go WriteFiles":      2, // the door itself: a file moved and moved back
-		"internal/content/pageops.go stagedTexts":     1, // the door's (WriteFiles, its only caller): its texts written as a batch, synced
-		"internal/content/pageops.go textBatch.write": 1, // the door's (WriteFiles, its only caller): a page written, unsynced
-		"internal/content/pageops.go removeFile":      1, // the door's (WriteFiles, its only caller): a page taken away
+		"internal/content/pageops.go stagedTexts":     1, // the door's (writeFilesOwn: WriteFiles its only caller): its texts written as a batch, synced
+		"internal/content/pageops.go textBatch.write": 1, // the door's (writeFilesOwn): a page written, unsynced
+		"internal/content/pageops.go removeFile":      1, // the door's (writeFilesOwn): a page taken away
 		"internal/wiki/startup.go ensureHomePage":     1, // a new wiki's home at its start, before any request, a fixed text, so nothing a guide pulls in is asked
 		"internal/search/retrieval.go LogQuery":       1, // the query log, kept in Zonewiki's own folder: no page
 		"internal/store/spool.go Store.SpoolMail":     1, // a mail into the spool: no page
@@ -2279,6 +2280,113 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	holdTo(t, nil, found, today, "a page written (WriteText, atomicfile.StageSynced), a file moved (os.Rename, atomicfile.Rename) or taken away (atomicfile.Remove)",
 		"Write a page through WriteFiles, with every other file the operation writes, so that what the wiki's guide "+
 			"pulls in after it is asked of them all at once (GuidePullsRefused) before anything is written.")
+	stagingHeld(t, typed)
+}
+
+// stagingToday: the functions that use atomicfile's staging (StageSynced,
+// StageNew, a Staged's methods), each with how many uses and why it may.
+// The door's are WriteFiles' own (writeFilesOwn holds that it is their only
+// caller); the import's uploads are new files beside the pages, never one.
+var stagingToday = map[string]int{
+	"internal/content/pageops.go stagedTexts":        1, // the door's: its texts staged, synced
+	"internal/content/pageops.go textBatch.write":    1, // the door's: a staged text put under its name
+	"internal/content/pageops.go textBatch.drop":     1, // the door's: the staged texts not put, taken away
+	"internal/content/pageopsimport.go copyNewFiles": 3, // an import's uploads, staged, put or dropped: no page
+}
+
+// writeFilesOwn: the helpers of WriteFiles (go/internal/content/pageops.go)
+// that write, place or take away its files, which the lists of
+// TestAPageIsWrittenInOnePlace and stagingHeld allow as the door's: each
+// is used in WriteFiles alone.
+var writeFilesOwn = []string{"Content.stagedTexts", "textBatch.write", "textBatch.drop", "removeFile"}
+
+// stagingHeld: atomicfile's staging (StageSynced, StageNew and every
+// exported method of Staged, found by what they are) is used only in the
+// functions stagingToday lists, as often as it says, in package main and
+// every package it imports; and the helpers writeFilesOwn names are used in
+// WriteFiles alone, so that the list's "the door's" is checked, not
+// trusted. A name not found, or a helper never used, fails: the guard
+// would pass whatever the source says.
+func stagingHeld(t *testing.T, typed *source) {
+	t.Helper()
+	atomicfile, content := typedSource.im.pkgs["zonewiki/internal/atomicfile"], typed.content
+	if atomicfile == nil || content == nil || len(typed.files) == 0 {
+		t.Fatal("package atomicfile or content wasn't read: the guard would pass whatever the source says")
+	}
+	staging := []types.Object{atomicfile.Scope().Lookup("StageSynced"), atomicfile.Scope().Lookup("StageNew")}
+	if tn, ok := atomicfile.Scope().Lookup("Staged").(*types.TypeName); ok {
+		if named, ok := tn.Type().(*types.Named); ok {
+			for m := range named.Methods() {
+				if m.Exported() {
+					staging = append(staging, m)
+				}
+			}
+		}
+	}
+	for _, o := range staging {
+		if _, ok := o.(*types.Func); !ok {
+			t.Fatal("package atomicfile has no function StageSynced or StageNew: the guard would pass whatever the source says. Name what stages a write now.")
+		}
+	}
+	if len(staging) < 4 {
+		t.Fatal("package atomicfile's Staged has no Place or Drop: the guard would pass whatever the source says. Name what places a staged file now.")
+	}
+	found := typed.outside(nil, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		return ok && slices.Contains(staging, typed.info.Uses[id])
+	})
+	holdTo(t, nil, found, stagingToday, "a file staged or placed (atomicfile.StageSynced, StageNew, Staged's methods)",
+		"Write a page through WriteFiles, which stages its texts itself; a file that is no page goes on stagingToday with why.")
+	const door = "internal/content/pageops.go WriteFiles"
+	if w := methodObject(content, "Content.WriteFiles"); w == nil || filepath.ToSlash(typed.fset.Position(w.Pos()).Filename) != "internal/content/pageops.go" {
+		t.Fatalf("package content has no WriteFiles in internal/content/pageops.go: the guard would pass whatever the source says. Name the door now.")
+	}
+	for _, name := range writeFilesOwn {
+		obj := methodObject(content, name)
+		if obj == nil {
+			t.Fatalf("writeFilesOwn names %s, which package content doesn't have: the guard would pass whatever the source says. Name what it is now.", name)
+		}
+		uses := typed.outside(nil, func(n ast.Node) bool {
+			id, ok := n.(*ast.Ident)
+			return ok && typed.info.Uses[id] == obj
+		})
+		if len(uses[door]) == 0 {
+			t.Errorf("%s isn't used in WriteFiles (%v): the lists allow it as the door's. Take it off writeFilesOwn and the lists.", name, uses)
+		}
+		for where, at := range uses {
+			if where != door {
+				t.Errorf("%s: %s, WriteFiles' own, used in %s: it writes past the door's ask. Call WriteFiles.",
+					strings.Join(at, ", "), name, where)
+			}
+		}
+	}
+}
+
+// methodObject: the function "name" or the method "Type.method" of pkg,
+// nil for none.
+func methodObject(pkg *types.Package, name string) types.Object {
+	typ, method, isMethod := strings.Cut(name, ".")
+	if !isMethod {
+		f, _ := pkg.Scope().Lookup(name).(*types.Func)
+		if f == nil {
+			return nil
+		}
+		return f
+	}
+	tn, _ := pkg.Scope().Lookup(typ).(*types.TypeName)
+	if tn == nil {
+		return nil
+	}
+	named, _ := tn.Type().(*types.Named)
+	if named == nil {
+		return nil
+	}
+	for m := range named.Methods() {
+		if m.Name() == method {
+			return m
+		}
+	}
+	return nil
 }
 
 // reachedThroughLayer: a type of a layer whose fields and methods only the
