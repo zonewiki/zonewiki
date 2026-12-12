@@ -316,6 +316,15 @@ class GoClient:
         self._sign_in = threading.RLock()  # threads sharing a client wait for its sign-in
         self._signing = False
 
+    @classmethod
+    def beside(cls, other: "GoClient") -> "GoClient":
+        """Another client of other's server, with cookies of its own, for a
+        test that signs several people in at once; it signs no one in itself."""
+        c = cls.__new__(cls)
+        c.live, c.cookies, c.signed_in = other.live, {}, True
+        c._sign_in, c._signing = threading.RLock(), False
+        return c
+
     def close(self) -> None:
         self.live.stop()
 
