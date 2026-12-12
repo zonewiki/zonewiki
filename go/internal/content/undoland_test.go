@@ -92,3 +92,22 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 		t.Error("a commit made")
 	}
 }
+
+// An undo that brings back a deleted page asks no room, as a restore
+// doesn't (Storage limit: what is there can always be changed back):
+// the page is back in a full wiki.
+func TestAnUndoBringingBackADeletedPageAsksNoRoom(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	moveCommitText(t, cn, "alice", "gone.md", "# Gone\n\nA page that was deleted.\n", "Create gone")
+	if _, err := cn.DeletePageOp(access.AsUser("alice"), "gone", ""); err != nil {
+		t.Fatal(err)
+	}
+	s := *cn.Settings()
+	s.StorageMax = cn.UsedBytes(true) + 5
+	cn.Current.Store(&s)
+	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{headSHA(t, cn)}, "", nil); err != nil {
+		t.Errorf("the undo in a full wiki: %v", err)
+	}
+	undoLandHolds(t, cn, "# Gone\n\nA page that was deleted.\n", "gone.md")
+}

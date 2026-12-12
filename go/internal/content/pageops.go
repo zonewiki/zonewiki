@@ -480,7 +480,7 @@ func (cn *Content) EnsurePrivateHome(user access.Asker, name string) (string, er
 	if name != "" {
 		text = access.PrivateSpaceHomeText(cn.PrivateSpaceTitle(user, name))
 	}
-	_, err := cn.MakeHomeOp(user, slug, text)
+	err := cn.EnsureHomeOp(user, slug, text)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return "", err
 	}
@@ -496,12 +496,21 @@ func (cn *Content) EnsurePrivateHome(user access.Asker, name string) (string, er
 // zero Expect: landPage refuses it as there). made: it was written,
 // also where the error says it is not committed.
 func (cn *Content) MakeHomeOp(user access.Asker, slug, text string) (made bool, err error) {
-	return cn.makeHomeIn(user, slug, text, cn.PageStore())
+	return cn.makeHomeIn(user, slug, text, cn.PageStore(), false)
+}
+
+// EnsureHomeOp: MakeHomeOp for a visit that opens the home after it (a
+// private space's, a made space's): a home made by hand after the look
+// is the home to open, no refusal (it is never written over).
+func (cn *Content) EnsureHomeOp(user access.Asker, slug, text string) error {
+	_, err := cn.makeHomeIn(user, slug, text, cn.PageStore(), true)
+	return err
 }
 
 // makeHomeIn: MakeHomeOp, whether the home is there asked of pages (the
-// wiki's PageStore; another only in a test, to look otherwise).
-func (cn *Content) makeHomeIn(user access.Asker, slug, text string, pages storage.Pages) (made bool, err error) {
+// wiki's PageStore; another only in a test, to look otherwise); ensure:
+// EnsureHomeOp's.
+func (cn *Content) makeHomeIn(user access.Asker, slug, text string, pages storage.Pages, ensure bool) (made bool, err error) {
 	file := cn.SafePath(slug)
 	if file == "" {
 		return false, cn.unsafeRefusal(user, slug)
@@ -510,6 +519,9 @@ func (cn *Content) makeHomeIn(user access.Asker, slug, text string, pages storag
 		return false, err
 	}
 	_, err = cn.landPage(user, slug, fileLand{path: file, text: &text}, FileWrites{}, commitwords.PageCreated.Say(slug), doorBrowser)
+	if r, ok := refusal.RefusalOf(err); ok && ensure && r.Kind == refusal.RefusedExists {
+		return false, nil // made meanwhile: the home to open
+	}
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return false, err
 	}

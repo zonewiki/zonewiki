@@ -92,8 +92,12 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 		sv.wk.PagesMu.Lock()
 		err = sv.wk.MakeGroupHomeOp(user, group)
 		sv.wk.PagesMu.Unlock()
-		if _, refused := refusal.RefusalOf(err); refused {
-			http.NotFound(w, r) // its write taken away since the check above
+		if pe, refused := refusal.RefusalOf(err); refused {
+			if pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly {
+				http.NotFound(w, r) // its write taken away since the check above
+			} else {
+				http.Error(w, pe.Text(), refusalStatus(pe.Kind)) // a full wiki, as /private says it
+			}
 			return
 		}
 		if err != nil {

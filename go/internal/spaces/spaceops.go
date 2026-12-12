@@ -318,7 +318,7 @@ func (sps *Spaces) SpaceHomeText(name string) string {
 
 // MakeGroupHomeOp makes the home of group (GroupHomeSlug), SpaceHomeText
 // written as any page and committed in user's name, when it isn't there
-// yet; one there is left as it is (MakeHomeOp). The caller holds PagesMu,
+// yet; one there is left as it is (EnsureHomeOp). The caller holds PagesMu,
 // as for every page write, so two first visits make it once. Who may not
 // write there is refused as for any page.
 func (sps *Spaces) MakeGroupHomeOp(user access.Asker, group string) error {
@@ -330,8 +330,7 @@ func (sps *Spaces) MakeGroupHomeOp(user access.Asker, group string) error {
 	if file == "" {
 		return sps.RefuseNotWritable(user, slug, access.MsgNoPage.With(slug))
 	}
-	_, err := sps.MakeHomeOp(user, slug, sps.SpaceHomeText(group))
-	return err
+	return sps.EnsureHomeOp(user, slug, sps.SpaceHomeText(group))
 }
 
 // spaceHomeText: SpaceHomeText of a space titled title.
@@ -1943,7 +1942,11 @@ func (sps *Spaces) shareMove(user access.Asker, folder, to string, moves map[str
 func (sps *Spaces) shareHome(user access.Asker, pages storage.Pages, slug, was, title string) {
 	user.Under = sps.LatestSettings()
 	text, at, err := pages.Read(context.Background(), path.Clean(slug))
-	if err != nil || text != was {
+	if err != nil {
+		oplog.Logf("Share… left the home %s as it was: it couldn't be read: %v", slug, err)
+		return
+	}
+	if text != was {
 		return
 	}
 	_, err = sps.WritePagesOp(user, content.PagesWrite{Message: commitwords.PageUpdated.Say(slug), What: slug,

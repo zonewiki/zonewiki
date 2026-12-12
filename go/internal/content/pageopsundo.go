@@ -567,7 +567,7 @@ func (cn *Content) landUndo(user access.Asker, plan *undoPlan, message string) (
 	for i, s := range plan.Steps {
 		files[i] = fileLand{path: s.Path, text: s.Text, at: s.at}
 	}
-	written, landed, err := cn.landFiles(user, files, FileWrites{}, store.Landing{User: user.Name, Message: message})
+	written, landed, err := cn.landFiles(user, files, FileWrites{}, store.Landing{User: user.Name, Message: message, Restores: true})
 	if len(written) > 0 {
 		cn.ForgetUsage()
 	}
