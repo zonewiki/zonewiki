@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -96,5 +97,57 @@ func TestAppendAsksOfAPageThatCantBeLookedAt(t *testing.T) {
 	}
 	if got := sv.appendAsk(wiki.AsUser("alice"), "notes/2026-01-01-x", "c", ""); got != "There is no page of that name" {
 		t.Errorf("c: %q", got)
+	}
+}
+
+// storeReadsOnce: a context whose first look (Err) finds it going and
+// every later one ended: the page's read, which looks once, succeeds, and
+// the listing after it, which looks at each entry, fails as a whole.
+type storeReadsOnce struct {
+	context.Context
+	looks atomic.Int32
+}
+
+func (c *storeReadsOnce) Err() error {
+	if c.looks.Add(1) > 1 {
+		return context.Canceled
+	}
+	return nil
+}
+
+// A page that reads but whose wiki can't be listed (its backlinks, a
+// note's pages to link from, related pages) is an error, never a page
+// nothing links to: the view's listing check on its own, the page read
+// before it going well.
+func TestAViewWhoseListingAloneFailsFails(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, map[string]string{"a": "# A\n", "b": "# B\n\n[[a]]\n"})
+	wikitest.WithUsers(t, wk, "alice")
+	sv := web(wk)
+	ctx := &storeReadsOnce{Context: context.Background()}
+	r := withUser(httptest.NewRequest("GET", "/page/a", nil).WithContext(ctx), "alice")
+	r.SetPathValue("slug", "a")
+	w := httptest.NewRecorder()
+	sv.viewPage(w, r)
+	if w.Code != http.StatusInternalServerError || ctx.looks.Load() < 2 {
+		t.Errorf("/page/a, its listing failing alone: %d after %d looks, %.200s", w.Code, ctx.looks.Load(), w.Body.String())
+	}
+}
+
+// A page to link a note from whose file can't be looked at (a folder in
+// its place) is no page to link from: no link is offered on a guess.
+func TestANoteIsLinkedFromNoPageThatCantBeLookedAt(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
+	wikitest.WithUsers(t, wk, "alice")
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b.md"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	sv, alice := web(wk), wiki.AsUser("alice")
+	if got, ok := sv.linkFrom(alice, "note", "b"); ok || got != "" {
+		t.Errorf("linkFrom(b): %q, %v", got, ok)
+	}
+	if got, ok := sv.linkFrom(alice, "note", "a"); !ok || got != "a" {
+		t.Errorf("linkFrom(a): %q, %v", got, ok)
 	}
 }

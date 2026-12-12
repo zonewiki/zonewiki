@@ -19,7 +19,7 @@ import (
 // still be there) instead of emptying it.
 var contentNotUsedAbove = map[string]string{
 	"PageListed": "the rows Req.ListedFacts hands the doors, which they range over without naming the type",
-	"BaseBytes": forWikiTests, "BaseCount": forWikiTests, "baseList.Texts": forWikiTests,
+	"BaseBytes":  forWikiTests, "BaseCount": forWikiTests, "baseList.Texts": forWikiTests,
 	"Content.ApplyAssignee": forWikiTests, "Content.ApplyListDelete": forWikiTests, "Content.ApplyUndo": forWikiTests,
 	"Content.Brought": forWikiTests, "Content.Brought.By": forWikiTests, "Content.ChangesSeen": forWikiTests,
 	"Content.CommitOthersDraft": forWikiTests, "Content.CountsKept": forWikiTests,

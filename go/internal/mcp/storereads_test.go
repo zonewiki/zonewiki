@@ -62,3 +62,30 @@ func TestListPagesSaysThePagesCouldntBeListed(t *testing.T) {
 		t.Errorf("list_pages: %q", got)
 	}
 }
+
+// A page the user can't see is "No page" to the tools even where its file
+// can't be looked at (a folder in its place): an error there would tell
+// that something is.
+func TestAPageNotSeenThatCantBeLookedAtIsNoPage(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, map[string]string{"spaces/~/alice/a": "# A\n"})
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces", "~", "bob", "x.md"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	tl, alice := toolsFor(wk), wiki.AsUser("alice")
+	for name, call := range map[string]func() (string, error){
+		"read_page":  func() (string, error) { return tl.readPage(storeReadsArgs("slug", "spaces/~/bob/x"), "", alice) },
+		"watch_page": func() (string, error) { return tl.watchPageTool(storeReadsArgs("slug", "spaces/~/bob/x"), "", alice) },
+		"write_page": func() (string, error) {
+			return tl.writePage(storeReadsArgs("slug", "spaces/~/bob/x", "content", "# X\n"), "", alice)
+		},
+	} {
+		got, err := call()
+		if te := (*toolError)(nil); !errors.As(err, &te) || strings.Contains(err.Error(), "couldn't be told") {
+			t.Errorf("%s of bob's page that can't be looked at: %q, %v", name, got, err)
+		} else if name != "write_page" && !strings.Contains(err.Error(), "No page") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
