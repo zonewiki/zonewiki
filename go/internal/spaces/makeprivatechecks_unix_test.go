@@ -176,6 +176,26 @@ func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 			}
 		}
 	})
+	// The Private itself, or spaces/~ above it, entered but not listed:
+	// what the listing skipped is no folder of another name below it.
+	if !modetest.FolderModeHolds(t) {
+		return
+	}
+	for _, top := range []string{"spaces/~/alice", "spaces/~"} {
+		wk := listNamesWiki(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
+		dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(top))
+		if err := os.Chmod(dir, 0o311); err != nil {
+			t.Fatal(err)
+		}
+		_, err := wk.MakePrivateSpaceOp(access.AsUser("alice"), "journal", "")
+		_ = os.Chmod(dir, 0o755)
+		if _, refused := refusal.RefusalOf(err); !refused || strings.Contains(err.Error(), wk.Cfg.Data) {
+			t.Errorf("%s not listed: %v", top, err)
+		}
+		if pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, "~alice", "journal")) {
+			t.Errorf("%s not listed: the space's file was written", top)
+		}
+	}
 }
 
 // Only me of journal isn't stopped by another folder of alice's Private
