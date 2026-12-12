@@ -85,7 +85,7 @@ func TestNewsHooksAreTheWikisAlone(t *testing.T) {
 		"internal/wiki/startup.go committed":     1, // TellCommit: the store's commit hook
 		"internal/wiki/startup.go settingsTaken": 1, // KickDigests: the store's settings hook
 		"internal/wiki/startup.go taskWritten":   1, // TaskWritten: content's task hook, start's forwarder
-		"internal/wiki/spaceask.go AskToJoin":    1, // Mails: whether an owner gets the ask's mail
+		"internal/spaces/spaceask.go AskToJoin":  1, // Mails: whether an owner gets the ask's mail
 		"internal/wiki/wiki.go NewWiki":          3, // committed, settingsTaken, taskWritten handed to store.New and content.New
 		"main.go main":                           1, // StartDigests: the morning's mail's loop, started once
 	}

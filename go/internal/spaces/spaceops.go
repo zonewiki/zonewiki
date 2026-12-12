@@ -23,7 +23,7 @@
 // entry takes in access/membership.go's; what is done to the folder when a space
 // ends spacefolders.go's and access/placefolders.go's.
 
-package wiki
+package spaces
 
 import (
 	"cmp"

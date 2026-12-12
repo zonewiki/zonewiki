@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"errors"
@@ -12,6 +12,8 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 
+	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -24,14 +26,14 @@ import (
 // Private make none.
 func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	alice, bob := AsUser("alice"), AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	if name, err := wk.MakePrivateSpaceOp(alice, " Journal ", "My journal"); err != nil || name != "journal" {
 		t.Fatalf("alice's journal: %q, %v", name, err)
 	}
 	if b, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "~alice", "journal")); err != nil || string(b) != "title = My journal\n" {
 		t.Errorf("its file: %q, %v", b, err)
 	}
-	for _, who := range []Asker{bob, alice} {
+	for _, who := range []access.Asker{bob, alice} {
 		if _, err := wk.MakePrivateSpaceOp(who, "dev", ""); err != nil {
 			t.Errorf("%s's dev beside the made space dev: %v", who.Name, err)
 		}
@@ -42,7 +44,7 @@ func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) 
 	if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "~bob", "journal")); string(b) != "title = journal\n" {
 		t.Errorf("a file with no title given holds the name: %q", b)
 	}
-	if got := wk.PlaceOf("spaces/~/bob/journal/x"); got != (Place{Kind: place.OfUser, Name: "bob", Space: "journal"}) {
+	if got := wk.PlaceOf("spaces/~/bob/journal/x"); got != (place.Place{Kind: place.OfUser, Name: "bob", Space: "journal"}) {
 		t.Errorf("bob's journal: %+v", got)
 	}
 	if got := wk.PrivateSpaceTitle(alice, "journal"); got != "My journal" {
@@ -60,7 +62,7 @@ func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) 
 	if _, err := wk.MakePrivateSpaceOp(alice, "lines", "a b"); err == nil {
 		t.Error("a title of two lines")
 	}
-	for _, who := range []Asker{AsUser("vera"), AsUser(store.Visitor), {}, {Name: "alice", NoPrivate: true}} {
+	for _, who := range []access.Asker{access.AsUser("vera"), access.AsUser(store.Visitor), {}, {Name: "alice", NoPrivate: true}} {
 		if _, err := wk.MakePrivateSpaceOp(who, "notes", ""); err == nil || wk.MayMakePrivateSpace(who) {
 			t.Errorf("%+v made one", who)
 		}
@@ -77,7 +79,7 @@ func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) 
 // no home of that name.
 func TestAPrivateSpaceAdoptsItsFolderAndMakesItsHomeAtTheFirstVisit(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	for _, rel := range []string{"spaces/~/alice/journal/day.md", "spaces/~/alice/journal.md"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, rel)), 0o777); err != nil {
 			t.Fatal(err)
@@ -98,7 +100,7 @@ func TestAPrivateSpaceAdoptsItsFolderAndMakesItsHomeAtTheFirstVisit(t *testing.T
 	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal.md")) {
 		t.Error("a page moved")
 	}
-	if got := wk.PrivateSpaceHome(AsUser("bob"), "journal"); got != "" {
+	if got := wk.PrivateSpaceHome(access.AsUser("bob"), "journal"); got != "" {
 		t.Errorf("bob's home of alice's journal: %q", got)
 	}
 	slug, err := wk.EnsurePrivateHome(alice, "journal")
@@ -116,7 +118,7 @@ func TestAPrivateSpaceAdoptsItsFolderAndMakesItsHomeAtTheFirstVisit(t *testing.T
 // file away alone: its pages stay, a folder of Private.
 func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	alice, bob := AsUser("alice"), AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	page := filepath.Join(wk.Cfg.Data, "spaces/~/alice/papers/draft.md")
 	if err := os.MkdirAll(filepath.Dir(page), 0o777); err != nil {
 		t.Fatal(err)
@@ -136,7 +138,7 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Papers"); err != nil || wk.PrivateSpaceTitle(alice, "papers") != "Papers" {
 		t.Errorf("its title: %q, %v", wk.PrivateSpaceTitle(alice, "papers"), err)
 	}
-	ask := (*AskError)(nil)
+	ask := (*content.AskError)(nil)
 	if err := wk.RemovePrivateSpaceOp(alice, "papers", ""); !errors.As(err, &ask) || ask.Text() != "Papers will be a folder of Private again; its pages stay." {
 		t.Fatalf("not asked: %v", err)
 	}
@@ -146,7 +148,7 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 	if err := wk.RemovePrivateSpaceOp(alice, "papers", removeYes(wk, alice, "papers")); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.PlaceOf("spaces/~/alice/papers/draft"); got != (Place{Kind: place.OfUser, Name: "alice"}) || !pagefiles.Exists(page) {
+	if got := wk.PlaceOf("spaces/~/alice/papers/draft"); got != (place.Place{Kind: place.OfUser, Name: "alice"}) || !pagefiles.Exists(page) {
 		t.Errorf("after: %+v, its page there: %v", got, pagefiles.Exists(page))
 	}
 	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Again"); err != refusal.ErrNotFound {
@@ -159,7 +161,7 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 // second folder of the name beside it.
 func TestAPrivateSpaceMakesItsHomeInItsFolderAsSpelled(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	for _, rel := range []string{"spaces/~/alice/Journal/day.md", "spaces/~/alice/Notes/Index.md"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, rel)), 0o777); err != nil {
 			t.Fatal(err)
@@ -188,7 +190,7 @@ func TestAPrivateSpaceMakesItsHomeInItsFolderAsSpelled(t *testing.T) {
 // page, their watches of the folder and its page, its guide.
 func TestAPrivateSpaceMadeAndRemovedKeepsItsUsersTasksWatchesAndGuide(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	alice, bob := AsUser("alice"), AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	for _, rel := range []string{"spaces/~/alice/journal/day.md", "spaces/~/alice/journal/CLAUDE.md", "spaces/~/alice/journal/_tasks/open.md"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, rel)), 0o777); err != nil {
 			t.Fatal(err)
@@ -259,13 +261,13 @@ func TestAPrivateSpaceNotWrittenIsNoSpace(t *testing.T) {
 	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "~bob"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.MakePrivateSpaceOp(AsUser("bob"), "journal", ""); err == nil {
+	if _, err := wk.MakePrivateSpaceOp(access.AsUser("bob"), "journal", ""); err == nil {
 		t.Error("made")
 	}
-	if got := wk.PrivateSpaces(AsUser("bob")); len(got) != 0 {
+	if got := wk.PrivateSpaces(access.AsUser("bob")); len(got) != 0 {
 		t.Errorf("listed: %+v", got)
 	}
-	if _, err := wk.MakePrivateSpaceOp(AsUser("alice"), "journal", ""); err != nil {
+	if _, err := wk.MakePrivateSpaceOp(access.AsUser("alice"), "journal", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{wk.StatePath(people.SpaceFilesDir, "~alice"), wk.StatePath(people.SpaceFilesDir, "~alice", "journal")} {

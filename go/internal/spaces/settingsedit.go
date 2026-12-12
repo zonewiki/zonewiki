@@ -6,7 +6,7 @@
 // (ChangeSettings). And a group in a line, and who a change took out of
 // one.
 
-package wiki
+package spaces
 
 import (
 	"cmp"

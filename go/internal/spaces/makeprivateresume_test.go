@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"errors"
@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 )
@@ -112,7 +113,7 @@ func TestMakePrivateAgainFinishesAStoppedOne(t *testing.T) {
 			if err := c.stop(t, wk); err == nil || !strings.Contains(err.Error(), "Make private again finishes it") {
 				t.Fatalf("the stop: %v", err)
 			}
-			var ask *AskError
+			var ask *content.AskError
 			if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) ||
 				!strings.Contains(ask.Text(), "already") || !strings.Contains(ask.Text(), "Its task lists "+c.left+" go into it") {
 				t.Fatalf("asked again: %v", err)
@@ -147,7 +148,7 @@ func TestMakePrivateAgainRefusesAListOnBothSides(t *testing.T) {
 	}
 	made, private := filesUnder(t, wk.TaskFiles.Dir(shedOwner)), filesUnder(t, wk.TaskFiles.Dir(shedPrivate))
 	err := wk.MakePrivateOp(alice, "shed", "")
-	var ask *AskError
+	var ask *content.AskError
 	if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "has a list #todo, and so has the space.") {
 		t.Fatalf("made private again: %v", err)
 	}
@@ -196,7 +197,7 @@ func TestMakePrivateIntoTheOwnersPrivateSpaceOfItsName(t *testing.T) {
 		t.Fatal(err)
 	}
 	spacesWriteTestPage(t, wk, "spaces/~/alice/shed/hay.md")
-	var ask *AskError
+	var ask *content.AskError
 	if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) ||
 		!strings.Contains(ask.Text(), "your private space My shed is in your Private already") || !strings.Contains(ask.Text(), "#tools go into it") {
 		t.Fatalf("the question: %v", err)
@@ -247,7 +248,7 @@ func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 	alice, page := access.AsUser("alice"), "spaces/~/alice/shed/mine"
 	before := filesUnder(t, filepath.Join(wk.Cfg.Data, "spaces"))
 	err := wk.MakePrivateOp(alice, "shed", "")
-	var ask *AskError
+	var ask *content.AskError
 	if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "#errands") || !strings.Contains(err.Error(), "private/errands") ||
 		!strings.Contains(err.Error(), "Only me") {
 		t.Fatalf("made private again: %v", err)

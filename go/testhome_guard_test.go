@@ -73,9 +73,10 @@ func TestTestsLiveInTheLowestPackage(t *testing.T) {
 }
 
 // testHomeLeast: fewer tests than each folder holds (2026-12-12, after the
-// moves: wiki 267, content 315, store 125, search 43, news 30), with room for the wiki's and the
+// moves: wiki 267, content 315, store 125, search 43, news 30; after
+// spaces' move, wiki 80 and spaces 192), with room for the wiki's and the
 // store's to move down.
-var testHomeLeast = map[string]int{"internal/search": 38, "internal/news": 26, "internal/wiki": 260, "internal/content": 290, "internal/store": 110}
+var testHomeLeast = map[string]int{"internal/search": 38, "internal/news": 26, "internal/spaces": 180, "internal/wiki": 75, "internal/content": 290, "internal/store": 110}
 
 // testHomeFixtures: what makes a test's wiki, store, access, content,
 // search, tools or web, by folder and name; reaching it says nothing about
@@ -85,6 +86,7 @@ var testHomeFixtures = map[string]bool{
 	"internal/content testContent": true, "internal/content NewIn": true, "internal/content New": true,
 	"internal/search testSearch": true, "internal/search New": true,
 	"internal/news testNews": true, "internal/news New": true,
+	"internal/spaces testSpaces": true, "internal/spaces New": true,
 	"internal/access testAccess": true, "internal/access NewIn": true,
 	"internal/store testStore": true, "internal/store NewIn": true, "internal/store New": true,
 	"internal/mcp toolsFor": true, "internal/web web": true, "internal/web New": true, "internal/web newServer": true,
@@ -95,10 +97,35 @@ var testHomeFixtures = map[string]bool{
 // moved, or what of its package it reaches that the guard can't see (a
 // hook). A list that only gets shorter.
 var testHomeToday = map[string]string{
-	"internal/content TestAContentsTaskStoreHooksAreItsOwn":   "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
-	"internal/wiki TestACommitsHookDoesNotWaitForTheTaskView": "reaches the wiki's commit hook",
-	"internal/wiki TestAMentionIsToldOnceWhenAPageGainsIt":    "reaches the wiki's commit hook",
-	"internal/wiki TestFocusCases":                            "reads testdata/focus_cases.json; tasklogic may import no os (layers guard)",
+	"internal/content TestAContentsTaskStoreHooksAreItsOwn":                  "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
+	"internal/spaces TestAListMovesOnlyBetweenPlacesTheMoverWrites":          "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
+	"internal/spaces TestAPrivateSpacesPagesStayInTheirUsersSight":           "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
+	"internal/spaces TestAPrivateSpacesUploadIsKnownByItsAddress":            "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
+	"internal/spaces TestCanManageListNeedsWrite":                            "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
+	"internal/spaces TestHistoryHidesAListNameByTheFilesWithoutACommit":      "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
+	"internal/spaces TestHistoryHidesAListNameWhenASpacesRegistryCantBeRead": "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
+	"internal/spaces TestHistoryHidesAListNameWhenSpacesCantBeListed":        "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
+	"internal/spaces TestHistoryHidesTheNameOfAListOfASpaceUnseen":           "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
+	"internal/spaces TestHistoryNamesAListMovedToWhereTheReaderSees":         "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
+	"internal/wiki TestACommitsHookDoesNotWaitForTheTaskView":                "reaches the wiki's commit hook",
+	"internal/wiki TestAGeneralIsMadeByItsPlacesOwnersAlone":                 "moves to internal/spaces (T1)",
+	"internal/wiki TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem":            "moves to internal/spaces (T1)",
+	"internal/wiki TestAMentionIsToldOnceWhenAPageGainsIt":                   "reaches the wiki's commit hook",
+	"internal/wiki TestAReloadThatDropsTheLoginKeepsIt":                      "moves to internal/spaces (T1)",
+	"internal/wiki TestASignupLinkSpentMeanwhileMakesNoSecondUser":           "moves to internal/spaces (T1)",
+	"internal/wiki TestAUserRemovedByHandLosesTheirConnections":              "moves to internal/spaces (T1)",
+	"internal/wiki TestChangeSettingsEndsAFormerAdminsLinks":                 "reaches start's settings hook (settingsTaken), which hands the change to spaces",
+	"internal/wiki TestEveryMoveToAnotherSpaceStartsTheHistory":              "moves to internal/spaces (T1)",
+	"internal/wiki TestEveryoneIsNoGroupsName":                               "moves to internal/spaces (T1)",
+	"internal/wiki TestFocusCases":                                           "reads testdata/focus_cases.json; tasklogic may import no os (layers guard)",
+	"internal/wiki TestNoLoginLineLoggedAndDroppedAtAWrite":                  "moves to internal/spaces (T1)",
+	"internal/wiki TestReloadClearsNoshare":                                  "moves to internal/spaces (T1)",
+	"internal/wiki TestReloadDoesNotCommit":                                  "moves to internal/spaces (T1)",
+	"internal/wiki TestReloadSettings":                                       "moves to internal/spaces (T1)",
+	"internal/wiki TestRequireEmailIdleLoggedAsItsReasonChanges":             "moves to internal/spaces (T1)",
+	"internal/wiki TestShareTargetsYesIsTheMovesYes":                         "moves to internal/spaces (T1)",
+	"internal/wiki TestSpacesStartLinesBeforeNaming":                         "moves to internal/spaces (T1)",
+	"internal/wiki TestTheMainSpaceEndsNotByHand":                            "moves to internal/spaces (T1)",
 }
 
 // testHomeSource: what a test that reads the code (go/ast, go/parser,

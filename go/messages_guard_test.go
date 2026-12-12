@@ -46,14 +46,15 @@ import (
 // could carry no text, or one past the catalog.
 
 // catalogNames: the files of the catalog that name the types message and
-// said, the wiki's and content's; catalogTypes: the
+// said, the wiki's, content's and spaces'; catalogTypes: the
 // file that declares them, internal/said's Message and Said, whose
 // composite literal With writes.
-var catalogNames = []string{"internal/wiki/messages.go", "internal/content/messages.go"}
+var catalogNames = []string{"internal/wiki/messages.go", "internal/content/messages.go", "internal/spaces/messages_spaces.go"}
 
 const catalogTypes = "internal/said/said.go"
 
-// catalogFiles: the catalog's files, the wiki's messages*.go, the store's
+// catalogFiles: the catalog's files, the wiki's, content's and spaces'
+// messages*.go, the store's
 // messages.go (a wiki with no room left), package people's messages.go
 // (the texts of the settings file's parser and the space book, which the
 // wiki's refusals repeat), package refusal's (the
@@ -64,7 +65,7 @@ const catalogTypes = "internal/said/said.go"
 // says too) and package pagefiles's (a page's name and title, a moved page
 // not written). Each pattern has a file, or the guard
 // fails: a catalog moved away would leave its texts unheld.
-var catalogFiles = []string{"internal/wiki/messages*.go", "internal/content/messages*.go", "internal/store/messages.go", "internal/access/messages.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go",
+var catalogFiles = []string{"internal/wiki/messages*.go", "internal/content/messages*.go", "internal/spaces/messages*.go", "internal/store/messages.go", "internal/access/messages.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go",
 	"internal/tasklogic/messages.go", "internal/pagefiles/messages.go"}
 
 // refusalPath: the package whose Refuse and RefuseAs say a text of the
@@ -475,14 +476,14 @@ func (s *source) calls(call *ast.CallExpr, names ...string) bool {
 }
 
 // heldFolders: the folders of the code the guards hold, by their paths from
-// go/: package main, the wiki, its content, search, news and store, the tools, the web, place,
+// go/: package main, the wiki, its content, search, news, spaces and store, the tools, the web, place,
 // people, the task syntax (tasksyntax: who manages a list, and what is in My tasks, are
 // asked there), the task logic (tasklogic: who is told what of a task,
 // what is given to others, which an asker's name decides), history (what a
 // commit's reader is told of it) and the pages' files (pagefiles: a page is
 // written there, WriteText, and its path is checked, ResolvePath,
 // RelInside).
-var heldFolders = []string{".", "internal/wiki", "internal/content", "internal/search", "internal/news", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
+var heldFolders = []string{".", "internal/wiki", "internal/content", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
 	"internal/tasklogic", "internal/history", "internal/pagefiles"}
 
 // packageFiles: the source's files of the folders held (heldFolders), the

@@ -9,7 +9,7 @@
 // admin, its name neither, but a listed one's name, title and owners
 // (ListedSpaces).
 
-package wiki
+package spaces
 
 import (
 	"bufio"

@@ -52,9 +52,16 @@ import (
 //     TestNewsImportsOnlyThoseBelow keeps it from importing more of
 //     Zonewiki than newsImports names (content, the access layer, the
 //     store and leaves), and from net/http.
-//   - the wiki (go/internal/wiki): the operations: pages, tasks, lists,
-//     notes, places and access, history, undo, the catalog of refusals,
-//     settings, users, mail, the files Zonewiki keeps beside the pages.
+//   - spaces (go/internal/spaces): the wiki's spaces on content and news:
+//     spaces made, moved and given away, groups, sign-up, links, the
+//     settings' edits, the naming of a wiki. TestSpacesImportsOnlyThoseBelow
+//     keeps it from importing more of Zonewiki than spacesImports names
+//     (news, content, the access layer, the store and leaves; not search),
+//     and from net/http.
+//   - the wiki (go/internal/wiki): what runs at start (the upgrades,
+//     imports, getting started), NewWiki, which makes a wiki of content,
+//     search, news and spaces, the catalog's texts the doors and the start
+//     say, and the names the doors read through it.
 //     TestWikiImportsOnlyThoseBelow keeps it from importing
 //     more of Zonewiki than wikiImports names (the leaf packages, the
 //     store, the access layer, the renderer and the semantic index), and from net/http.
@@ -1076,6 +1083,83 @@ func TestNewsImportsOnlyThoseBelow(t *testing.T) {
 	}
 }
 
+// spacesImports: the packages of Zonewiki spaces (go/internal/spaces:
+// spaces made, moved and given away, groups, sign-up, links, the
+// settings' edits, the naming of a wiki, which Wiki embeds beside
+// content, search and news) imports, each with why: news, content, the
+// access layer, the store and leaves, what the wiki imports itself. Not
+// search (spaces asks nothing of the indexes), nor the wiki (Go refuses
+// that anyway: the wiki imports spaces), nor the tools or the web.
+var spacesImports = map[string]string{
+	"zonewiki/internal/access":       "the access layer: who may see, write or manage a place, a space or a list, asked for every operation",
+	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the links' and removed users' files",
+	"zonewiki/internal/commitwords":  "the words of Zonewiki's commit subjects, which a space's move, end or share commits with",
+	"zonewiki/internal/content":      "content, which Spaces embeds: the pages and tasks a space's operation moves, ends or shares",
+	"zonewiki/internal/history":      "what Zonewiki makes of git's answers: whether a folder or a name has a history",
+	"zonewiki/internal/news":         "news: whether an owner gets an ask's mail (Mails), the mail's footer",
+	"zonewiki/internal/oplog":        "Zonewiki's log, where what a naming or a sweep couldn't do is told",
+	"zonewiki/internal/pagefiles":    "the pages as files: a space's folder and its pages, moved or deleted",
+	"zonewiki/internal/people":       "who the people are: the settings, users, groups, the spaces' files and member lists, which spaces write",
+	"zonewiki/internal/place":        "what a place is and where it is kept: a space's folder, a private space's",
+	"zonewiki/internal/refusal":      "an operation's refusal, its kind and its text of the catalog",
+	"zonewiki/internal/said":         "the types of the catalog's texts (messages_spaces.go)",
+	"zonewiki/internal/settingsfile": "the settings file's and the spaces' files' format, read and edited",
+	"zonewiki/internal/store":        "the wiki's store: the settings in effect and their reload, the state folder, the clock, a write landed",
+	"zonewiki/internal/taskfiles":    "the task store's files and registries, which a space's lists move with it",
+	"zonewiki/internal/tasklogic":    "the task logic: a list's name quoted in a refusal",
+	"zonewiki/internal/taskmodel":    "a task's owner, a space's or a person's, whose lists a space's operation moves",
+	"zonewiki/internal/tasksyntax":   "the task syntax: list names, sorted keys",
+}
+
+// spacesTestImports: what of Zonewiki spaces's tests (its _test.go files)
+// may import besides spacesImports, each with why: only packages below
+// the wiki that don't import spaces. Not search: spaces' tests call none
+// of its methods.
+var spacesTestImports = map[string]string{
+	"zonewiki/internal/jsonobj": "a task request's fields, as a test gives a task (makeprivatelists_test.go, privateshare_test.go)",
+}
+
+// TestSpacesImportsOnlyThoseBelow: the files of package spaces import of
+// Zonewiki only what spacesImports names (and spaces itself; its tests
+// also what spacesTestImports names), and nothing of net/http: the wiki,
+// the tools and the web are above it.
+func TestSpacesImportsOnlyThoseBelow(t *testing.T) {
+	names, _ := filepath.Glob("internal/spaces/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/spaces: the guard would pass whatever spaces imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			allowed := spacesImports[path] != "" || path == "zonewiki/internal/spaces" ||
+				strings.HasSuffix(name, "_test.go") && spacesTestImports[path] != ""
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: spaces imports of Zonewiki only news, content, the access layer, the store and "+
+					"the leaves spacesImports names, its tests also those spacesTestImports names (layers_guard_test.go), "+
+					"and nothing of net/http.", name, path)
+			}
+		}
+	}
+	for path := range spacesImports {
+		if wikiImports[path] == "" || path == "zonewiki/internal/spaces" || path == "zonewiki/internal/search" {
+			t.Errorf("spacesImports names %s, which the wiki doesn't import itself, or search: spaces imports only what is below the wiki, and not search", path)
+		}
+	}
+	for path := range spacesTestImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/spaces" ||
+			path == "zonewiki/internal/search" || importsReach(t, path, "zonewiki/internal/spaces") {
+			t.Errorf("spacesTestImports names %s, which the wiki doesn't import itself, which is search, or which imports spaces: "+
+				"spaces' tests import only what is below the wiki and below spaces", path)
+		}
+	}
+}
+
 // wikiImports: the packages of Zonewiki the wiki (go/internal/wiki)
 // imports, each with why: leaf packages, which import nothing of Zonewiki
 // or only other leaves, the renderer and the semantic index, which import
@@ -1089,6 +1173,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/content":      "content: pages and tasks (Content there), which Wiki embeds",
 	"zonewiki/internal/search":       "search: the indexes, the ranking, semantic search (Search there), which Wiki embeds beside content",
 	"zonewiki/internal/news":         "news: watching, mentions, what is told and mailed (News there), which Wiki embeds beside content and search",
+	"zonewiki/internal/spaces":       "spaces: spaces made, moved and given away, groups, sign-up, links, the settings' edits, the naming (Spaces there), which Wiki embeds beside content, search and news",
 	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the registries, the settings' companions, the caches",
 	"zonewiki/internal/commitwords":  "the words of Zonewiki's commit subjects, which a write says and a history reads",
 	"zonewiki/internal/gitrepo":      "git run in the wiki's repository, under a time limit (gitstore.go)",

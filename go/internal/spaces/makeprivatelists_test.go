@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"errors"
@@ -13,6 +13,8 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasksyntax"
 
+	"zonewiki/internal/content"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -87,7 +89,7 @@ func shedTasks(t *testing.T, wk *spacesTestWiki, owner access.Owner) map[string]
 func TestMakePrivateCarriesTheListsWithoutAssigneesOrFollowers(t *testing.T) {
 	wk := shedWithLists(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
-	var ask *AskError
+	var ask *content.AskError
 	if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) ||
 		!strings.Contains(ask.Text(), "#general, #later, #todo") || !strings.Contains(ask.Text(), "4 tasks") || !strings.Contains(ask.Text(), "assigned") {
 		t.Fatalf("the question: %v", err)
@@ -211,7 +213,7 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 			wk.PagesMu.Lock()
 			err := wk.MakePrivateOp(alice, "shed", yes)
 			wk.PagesMu.Unlock()
-			if err == nil || errors.As(err, new(*AskError)) || wk.MakePrivateYes(alice, "shed") != "" {
+			if err == nil || errors.As(err, new(*content.AskError)) || wk.MakePrivateYes(alice, "shed") != "" {
 				t.Fatalf("made private: %v", err)
 			}
 			if spacesHeadOf(t, wk) != head || registries() != before {
@@ -326,11 +328,11 @@ func TestShareCarriesTheGeneralOfASpaceMadePrivate(t *testing.T) {
 	share := func(yes string) error {
 		wk.PagesMu.Lock()
 		defer wk.PagesMu.Unlock()
-		_, err := wk.SharePrivateOp(alice, "shed", "barn", "", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, yes)
+		_, err := wk.SharePrivateOp(alice, "shed", "barn", "", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, yes)
 		return err
 	}
 	err := share("")
-	if !errors.As(err, new(*AskError)) {
+	if !errors.As(err, new(*content.AskError)) {
 		t.Fatalf("Share… with general: %v", err)
 	}
 	if err := share(spacesAskDigest(t, err)); err != nil {
@@ -377,8 +379,8 @@ func TestMakePrivateAsksOnceTheKeptListsAreEmptied(t *testing.T) {
 	if _, err := wk.MakePrivateSpaceOp(alice, "shed", ""); err != nil {
 		t.Fatal(err)
 	}
-	var ask *AskError
-	inbox := JSONObj{}
+	var ask *content.AskError
+	inbox := jsonobj.Obj{}
 	inbox.Set("list", "private/todo")
 	if _, err := wk.UpdateTask(alice, "p4", inbox, ""); errors.As(err, &ask) {
 		inbox.Set("confirm", ask.Yes())

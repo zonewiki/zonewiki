@@ -23,7 +23,7 @@
 // of a settings file edited by hand writes no space's file: entries naming
 // no one then count for no one, as said.
 
-package wiki
+package spaces
 
 import (
 	"errors"

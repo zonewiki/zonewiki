@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"fmt"
@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 )
 
 // askWiki: opsWiki with garden listed, frank outside it, and a clock of
@@ -37,11 +38,11 @@ func TestAnAskTellsAgainAfterADay(t *testing.T) {
 	if err := wk.AskToJoin(frank, "garden"); err != nil || wk.WatchesOf("alice").Asks["garden/frank"].At != at {
 		t.Fatalf("asked again within a day: %v, %+v", err, wk.WatchesOf("alice").Asks)
 	}
-	if !wk.ListedSpaces(&Req{User: frank}, "")[0].Asked {
+	if !wk.ListedSpaces(&content.Req{User: frank}, "")[0].Asked {
 		t.Error("the row says Asked within the day")
 	}
 	*clock = clock.Add(2 * time.Hour)
-	if wk.ListedSpaces(&Req{User: frank}, "")[0].Asked || len(wk.AsksFor(access.AsUser("alice"))) != 0 {
+	if wk.ListedSpaces(&content.Req{User: frank}, "")[0].Asked || len(wk.AsksFor(access.AsUser("alice"))) != 0 {
 		t.Error("a day-old ask is shown")
 	}
 	if err := wk.AskToJoin(frank, "garden"); err != nil || wk.WatchesOf("alice").Asks["garden/frank"].At == at {

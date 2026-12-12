@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 // What a page that moves to another space takes along of the uploads it
 // shows (docs/spec/users.md, Private uploads): copies of the files of the
@@ -8,7 +8,6 @@ package wiki
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,16 +29,6 @@ func spacesPutFile(t *testing.T, wk *spacesTestWiki, rel string, data []byte) {
 	}
 }
 
-// copiesSaid: a plan's copies, each as the space it goes to names it and
-// whether it was there already.
-func copiesSaid(plan content.UploadPlan) []string {
-	var out []string
-	for _, c := range plan.Copies {
-		out = append(out, fmt.Sprintf("%s:%v", c.Rel, c.There))
-	}
-	return out
-}
-
 // A space ended into another whose uploads' folder is in the way is
 // refused before the end's question, as a move is.
 func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
@@ -52,7 +41,7 @@ func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
 	_, err := wk.EndSpaceOp(access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds", "", false)
-	var ask *AskError
+	var ask *content.AskError
 	if errors.As(err, &ask) {
 		t.Errorf("asked first, refused only after the yes: %s", ask.Text())
 	}

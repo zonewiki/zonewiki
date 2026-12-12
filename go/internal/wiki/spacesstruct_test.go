@@ -1,45 +1,50 @@
 package wiki
 
 import (
+	"reflect"
 	"testing"
 
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/spaces"
 )
 
 // A wiki's spaces are made on the wiki's own Content and News, NewWiki's
 // and NewWikiIn's alike, so spaces read the store NewWikiIn swaps in and
 // mail through the wiki's news (a nil news would make AskToJoin panic),
-// with their four hourly caps made, each to its limit (Take on a nil cap
-// panics, and a cap of another limit lets more through or fewer).
-// testSpaces's spaces (spaces' own tests) are held to the same, and to
-// being made without git, as testWiki's wiki is: with git on, a sign-up's
-// check also reads the history (userNameHasHistory), and the tests made on
-// it would check something else without saying so.
+// with their four hourly caps made, each to the limit spaces.New gives it
+// (Take on a nil cap panics, and a cap of another limit lets more through
+// or fewer; spaces' TestTestSpacesAreOnItsContentAndNews holds New's
+// limits to spaces' constants). The news field and the limits are spaces'
+// own, read here by reflection. Made without git, as testWiki's wiki is:
+// with git on, a sign-up's check also reads the history
+// (userNameHasHistory), and the tests made on it would check something
+// else without saying so.
 func TestAWikisSpacesAreOnItsContentAndNews(t *testing.T) {
-	ofWiki := func(wk *Wiki) spacesTestWiki {
-		return spacesTestWiki{Content: wk.Content, News: wk.News, Spaces: wk.Spaces}
-	}
-	for when, made := range map[string]func() spacesTestWiki{
-		"new":         func() spacesTestWiki { return ofWiki(NewWiki()) },
-		"of a folder": func() spacesTestWiki { return ofWiki(testWiki(t, nil)) },
-		"testSpaces":  func() spacesTestWiki { return *testSpaces(t, nil) },
-	} {
+	for when, made := range map[string]func() *Wiki{"new": NewWiki, "of a folder": func() *Wiki { return testWiki(t, nil) }} {
 		wk := made()
 		if wk.Spaces == nil {
 			t.Fatalf("%s: the wiki has no spaces", when)
 		}
-		sps := wk.Spaces
-		for what, wrong := range map[string]bool{
-			"made without git":                                 wk.Cfg != nil && wk.Cfg.GitEnabled,
-			"on the wiki's Content":                            sps.Content != wk.Content,
-			"on the wiki's Store":                              sps.Store != wk.Content.Store,
-			"on the wiki's News":                               sps.news == nil || sps.news != wk.News,
-			"capping sign-ups per client at signupsPerClient":  sps.SignupsByClient == nil || sps.SignupsByClient.limit != signupsPerClient,
-			"capping sign-ups in all at signupsPerHour":        sps.SignupsInAll == nil || sps.SignupsInAll.limit != signupsPerHour,
-			"capping reset asks per client at resetsPerClient": sps.ResetsByClient == nil || sps.ResetsByClient.limit != resetsPerClient,
-			"capping an admin's links at LinksPerHour":         sps.linksMade == nil || sps.linksMade.limit != LinksPerHour,
-		} {
+		own := reflect.ValueOf(wk.Spaces).Elem()
+		fresh := reflect.ValueOf(spaces.New(wk.Content, wk.News)).Elem()
+		limit := func(sps reflect.Value, field string) int64 { // -1: no cap made
+			if c := sps.FieldByName(field); !c.IsNil() {
+				return c.Elem().FieldByName("limit").Int()
+			}
+			return -1
+		}
+		news := own.FieldByName("news")
+		wrongs := map[string]bool{
+			"made without git":      wk.Cfg != nil && wk.Cfg.GitEnabled,
+			"on the wiki's Content": wk.Spaces.Content != wk.Content,
+			"on the wiki's Store":   wk.Spaces.Store != wk.Content.Store,
+			"on the wiki's News":    news.IsNil() || news.Pointer() != reflect.ValueOf(wk.News).Pointer(),
+		}
+		for _, field := range []string{"SignupsByClient", "SignupsInAll", "ResetsByClient", "linksMade"} {
+			wrongs["capping "+field+" as spaces.New does"] = limit(own, field) < 0 || limit(own, field) != limit(fresh, field)
+		}
+		for what, wrong := range wrongs {
 			if wrong {
 				t.Errorf("%s: the wiki's spaces aren't %s", when, what)
 			}

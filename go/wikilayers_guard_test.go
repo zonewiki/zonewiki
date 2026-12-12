@@ -39,13 +39,14 @@ import (
 //     says, and news (watching, mentions, what is told and mailed: package
 //     news, go/internal/news, on content, which Wiki embeds beside it and
 //     search; newsnames.go forwards its names), which imports what
-//     newsImports says.
-//   - spaces: spaces made, moved and given away, sign-up, the settings'
-//     edits, the naming of a wiki (its first users taken on), and their
-//     texts (messages_spaces.go).
+//     newsImports says, and spaces (spaces made, moved and given away,
+//     sign-up, the settings' edits, the naming of a wiki, and their texts:
+//     package spaces, go/internal/spaces, on content and news, which Wiki
+//     embeds beside them; spacesnames.go forwards its names), which
+//     imports what spacesImports says.
 //   - start: what runs at start: the upgrades, imports, getting started;
 //     NewWiki, which makes a wiki of every layer's parts.
-var wikiLayers = []string{"base", "spaces", "start"}
+var wikiLayers = []string{"base", "start"}
 
 // wikiLayerOf: every file of go/internal/wiki but its tests, by its name,
 // with its layer. The files go build leaves out here (wikiNotBuilt) are
@@ -72,22 +73,7 @@ var wikiLayerOf = map[string]string{
 	"contentnames.go":    "base",
 	"searchnames.go":     "base",
 	"newsnames.go":       "base",
-	// spaces
-	"forgot.go":          "spaces",
-	"groupops.go":        "spaces",
-	"links.go":           "spaces",
-	"messages_spaces.go": "spaces",
-	"naming.go":          "spaces",
-	"settingsedit.go":    "spaces",
-	"signup.go":          "spaces",
-	"spaceask.go":        "spaces",
-	"spaceentries.go":    "spaces",
-	"spacefolders.go":    "spaces",
-	"spacemoves.go":      "spaces",
-	"spaceops.go":        "spaces",
-	"spacesstruct.go":    "spaces",
-	"spacetransfer.go":   "spaces",
-	"spaceview.go":       "spaces",
+	"spacesnames.go":     "base",
 	// start
 	"gettingstarted.go": "start",
 	"imports.go":        "start",
@@ -306,17 +292,18 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 }
 
 // wikiTypeLayer: the layer the type Wiki and its fields count as (a
-// method of it as its file's): the lowest above base. A wiki holds the
-// parts of every layer, so each layer above base reaches its own through it
-// (news's through the embedded News: wk.Tellables(…), search's through the
-// embedded Search: wk.Retrieve(…), content's through the embedded Content:
-// wk.WatchStore); base names neither Wiki nor a field of it, and news,
-// search, content, the store and the access layer, below the wiki
-// (packages news, search, content, store and access), can't: what the
-// store does for the layers above, it hands them through its hooks,
-// content through its Hooks; access is asked by them, and search and news
-// by them.
-const wikiTypeLayer = "spaces"
+// method of it as its file's): the lowest above base, start, the one
+// layer the wiki has left above base, which makes a wiki and reaches the
+// parts below through it (spaces' through the embedded Spaces:
+// wk.EndFormerAdminsLinks(…), news's through the embedded News:
+// wk.TellCommit(…), content's through the embedded Content:
+// wk.NoteTaskCommit); base names neither Wiki nor a field of it, and
+// spaces, news, search, content, the store and the access layer, below
+// the wiki (packages spaces, news, search, content, store and access),
+// can't: what the store does for the layers above, it hands them through
+// its hooks, content through its Hooks; access is asked by them, and
+// search, news and spaces by them.
+const wikiTypeLayer = "start"
 
 // wikiFields: every field declared in a top-level declaration of a file of
 // go/internal/wiki, with the name of that declaration (its struct's, or the
@@ -434,16 +421,16 @@ func TestNewsShadowsNothingBelow(t *testing.T) {
 // door's wk.ChangeSettings or wk.MakeLink from spaces unseen.
 func TestSpacesShadowsNothingBelow(t *testing.T) {
 	s, _ := readTypedSource(t)
-	spaces, _ := s.wiki.Scope().Lookup("Spaces").(*types.TypeName)
+	spaces, _ := s.spaces.Scope().Lookup("Spaces").(*types.TypeName)
 	wiki, _ := s.wiki.Scope().Lookup("Wiki").(*types.TypeName)
 	news, _ := s.news.Scope().Lookup("News").(*types.TypeName)
 	search, _ := s.search.Scope().Lookup("Search").(*types.TypeName)
 	content, _ := s.content.Scope().Lookup("Content").(*types.TypeName)
 	if spaces == nil || wiki == nil || news == nil || search == nil || content == nil {
-		t.Fatal("wiki.Spaces, wiki.Wiki, news.News, search.Search or content.Content isn't there: the guard would pass whatever they declare.")
+		t.Fatal("spaces.Spaces, wiki.Wiki, news.News, search.Search or content.Content isn't there: the guard would pass whatever they declare.")
 	}
 	below := map[string]types.Type{"content.Content": types.NewPointer(content.Type()), "search.Search": types.NewPointer(search.Type()), "news.News": types.NewPointer(news.Type())}
-	if obj, _, _ := types.LookupFieldOrMethod(below["content.Content"], true, s.wiki, "CanSee"); obj == nil {
+	if obj, _, _ := types.LookupFieldOrMethod(below["content.Content"], true, s.spaces, "CanSee"); obj == nil {
 		t.Fatal("content.Content's promoted CanSee isn't found: the guard would find no shadow.")
 	}
 	names := searchOwnNames(spaces.Type().(*types.Named))
@@ -453,12 +440,12 @@ func TestSpacesShadowsNothingBelow(t *testing.T) {
 	ofSpaces, ofWiki := types.NewPointer(spaces.Type()), types.NewPointer(wiki.Type())
 	for _, name := range names {
 		for what, in := range below {
-			if obj, index, _ := types.LookupFieldOrMethod(in, true, s.wiki, name); obj != nil || index != nil {
+			if obj, index, _ := types.LookupFieldOrMethod(in, true, s.spaces, name); obj != nil || index != nil {
 				t.Errorf("Spaces.%s: %s has a field or method of that name (%v), so one shadows the other for the wiki's callers. Rename Spaces'.", name, what, obj)
 			}
 		}
-		own, _, _ := types.LookupFieldOrMethod(ofSpaces, true, s.wiki, name)
-		got, _, _ := types.LookupFieldOrMethod(ofWiki, true, s.wiki, name)
+		own, _, _ := types.LookupFieldOrMethod(ofSpaces, true, s.spaces, name)
+		got, _, _ := types.LookupFieldOrMethod(ofWiki, true, s.spaces, name)
 		if name == spaces.Name() {
 			if v, ok := got.(*types.Var); !ok || !v.Embedded() || !types.Identical(v.Type(), ofSpaces) {
 				t.Errorf("Wiki.Spaces is %v, not the embedded *Spaces: the wiki's callers wouldn't reach spaces' names.", got)

@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"errors"
@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 
+	"zonewiki/internal/access"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -26,16 +27,16 @@ func journalToShare(t *testing.T) *spacesTestWiki {
 	dir := wk.TaskFiles.Dir(journalOwner)
 	reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "todo", Owner: journalOwner}, {Name: "reading", Owner: journalOwner}}}
 	wk.TaskFiles.Lock()
-	_, err := wk.TaskFiles.WriteListsLocked(AsUser("alice"), journalOwner, reg)
+	_, err := wk.TaskFiles.WriteListsLocked(access.AsUser("alice"), journalOwner, reg)
 	wk.TaskFiles.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
-	j1 := &Task{ID: "j1", Title: "write", List: "todo", CreatedAt: "2026-01-01T10:00:00",
+	j1 := &access.Task{ID: "j1", Title: "write", List: "todo", CreatedAt: "2026-01-01T10:00:00",
 		Comments: []content.Comment{{ID: "c1", At: "2026-01-02T10:00:00", By: "alice", Text: "a note"}}}
-	j0 := &Task{ID: "j0", Title: "read old", List: "todo", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"}
-	j3 := &Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
-	for file, tasks := range map[string][]*Task{
+	j0 := &access.Task{ID: "j0", Title: "read old", List: "todo", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"}
+	j3 := &access.Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
+	for file, tasks := range map[string][]*access.Task{
 		"lists/todo/tasks.json": {j1}, "lists/todo/closed-2025-01.json": {j0}, "lists/reading/tasks.json": {j3},
 	} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0o777); err != nil {
@@ -69,10 +70,10 @@ func writeFiles(t *testing.T, wk *spacesTestWiki, files map[string]string) {
 
 // askShare: Share… of alice's journal into the made space journal, bob
 // writing, asked first: its question.
-func askShare(t *testing.T, wk *spacesTestWiki) *AskError {
+func askShare(t *testing.T, wk *spacesTestWiki) *content.AskError {
 	t.Helper()
-	ask := (*AskError)(nil)
-	if _, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, ""); !errors.As(err, &ask) {
+	ask := (*content.AskError)(nil)
+	if _, err := wk.SharePrivateOp(access.AsUser("alice"), "journal", "journal", "", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, ""); !errors.As(err, &ask) {
 		t.Fatalf("not asked: %v", err)
 	}
 	return ask
@@ -82,12 +83,12 @@ func askShare(t *testing.T, wk *spacesTestWiki) *AskError {
 func shareYes(wk *spacesTestWiki, yes string) error {
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	_, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, yes)
+	_, err := wk.SharePrivateOp(access.AsUser("alice"), "journal", "journal", "", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, yes)
 	return err
 }
 
 // spaceTask: the task id of owner, read strictly, or nil.
-func spaceTask(t *testing.T, wk *spacesTestWiki, owner Owner, id string) *Task {
+func spaceTask(t *testing.T, wk *spacesTestWiki, owner access.Owner, id string) *access.Task {
 	t.Helper()
 	open, closed, err := wk.TaskFiles.OwnerTasksStrict(owner)
 	if err != nil {
@@ -110,7 +111,7 @@ func spaceTask(t *testing.T, wk *spacesTestWiki, owner Owner, id string) *Task {
 // own page follows to the made space's list.
 func TestSharePrivateCarriesItsListsWithTheirTasks(t *testing.T) {
 	wk := journalToShare(t)
-	alice, bob := AsUser("alice"), AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	ask := askShare(t, wk)
 	if got := ask.Text(); !strings.Contains(got, "The task lists #reading, #todo of Journal go along: 3 tasks, each with its comments and history.") {
 		t.Errorf("the question: %s", got)
@@ -159,16 +160,16 @@ func TestSharePrivateAsksAgainWhenItsListsChanged(t *testing.T) {
 	wk := journalToShare(t)
 	ask := askShare(t, wk)
 	dir := wk.TaskFiles.Dir(journalOwner)
-	j3 := &Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
-	j4 := &Task{ID: "j4", Title: "another", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
-	if err := taskfiles.Write(filepath.Join(dir, "lists/reading/tasks.json"), []*Task{j3, j4}, false); err != nil {
+	j3 := &access.Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
+	j4 := &access.Task{ID: "j4", Title: "another", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
+	if err := taskfiles.Write(filepath.Join(dir, "lists/reading/tasks.json"), []*access.Task{j3, j4}, false); err != nil {
 		t.Fatal(err)
 	}
-	again := (*AskError)(nil)
+	again := (*content.AskError)(nil)
 	if err := shareYes(wk, ask.Digest()); !errors.As(err, &again) || !strings.Contains(again.Text(), "4 tasks") {
 		t.Fatalf("not asked again: %v", err)
 	}
-	if wk.SpaceNameTaken("journal") || wk.PrivateSpaceTitle(AsUser("alice"), "journal") == "" {
+	if wk.SpaceNameTaken("journal") || wk.PrivateSpaceTitle(access.AsUser("alice"), "journal") == "" {
 		t.Error("written on a stale yes")
 	}
 }
@@ -186,7 +187,7 @@ func TestSharePrivateRefusesTaskFilesItCantCarry(t *testing.T) {
 			return "lists.json can't be read"
 		},
 		"a task in no list": func(t *testing.T, wk *spacesTestWiki) string {
-			spacesWriteTasks(t, wk, journalOwner, &Task{ID: "j9", Title: "loose", CreatedAt: "2026-01-01T10:00:00"})
+			spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j9", Title: "loose", CreatedAt: "2026-01-01T10:00:00"})
 			return "1 task in no list"
 		},
 		"her own task file unreadable": func(t *testing.T, wk *spacesTestWiki) string {
@@ -213,8 +214,8 @@ func TestSharePrivateRefusesTaskFilesItCantCarry(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			wk := journalToShare(t)
 			want := spoil(t, wk)
-			_, err := wk.SharePrivateOp(AsUser("alice"), "journal", "journal", "", []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "")
-			if err == nil || errors.As(err, new(*AskError)) || !strings.Contains(err.Error(), want) {
+			_, err := wk.SharePrivateOp(access.AsUser("alice"), "journal", "journal", "", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "")
+			if err == nil || errors.As(err, new(*content.AskError)) || !strings.Contains(err.Error(), want) {
 				t.Fatalf("not refused with %q: %v", want, err)
 			}
 			if wk.SpaceNameTaken("journal") || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) {
@@ -242,7 +243,7 @@ func stopBeforeLists(t *testing.T, stop func()) {
 // (listShareAsked takes a private space's list).
 func TestSharePrivateStoppedAfterThePagesLeavesTheListsHers(t *testing.T) {
 	wk := journalToShare(t)
-	alice, bob := AsUser("alice"), AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	ask := askShare(t, wk)
 	own := wk.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
 	stopBeforeLists(t, func() { writeFiles(t, wk, map[string]string{"spaces/~/alice/_tasks/tasks.json": "{"}) })
@@ -276,7 +277,7 @@ func TestSharePrivateStoppedAfterThePagesLeavesTheListsHers(t *testing.T) {
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
 	err = wk.CheckShareList(alice, "private/journal/todo", "journal")
-	again := (*AskError)(nil)
+	again := (*content.AskError)(nil)
 	if !errors.As(err, &again) {
 		t.Fatalf("Make shared… of the journal's list: %v", err)
 	}
@@ -296,7 +297,7 @@ func TestSharePrivateStoppedAfterThePagesLeavesTheListsHers(t *testing.T) {
 func TestSharePrivateShowsTheListsPastAsMakeSharedDoes(t *testing.T) {
 	t.Parallel()
 	wk := spacesImportOpWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	if _, err := wk.MakePrivateSpaceOp(alice, "journal", "Journal"); err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +336,7 @@ func TestSharePrivateShowsTheListsPastAsMakeSharedDoes(t *testing.T) {
 // sees the space, and none of them before.
 func TestSharePrivateListsAreSeenWholeOrNotAtAll(t *testing.T) {
 	wk := journalToShare(t)
-	bob := AsUser("bob")
+	bob := access.AsUser("bob")
 	ask := askShare(t, wk)
 	done, seen := make(chan struct{}), make(chan string, 1)
 	go func() {
@@ -379,9 +380,9 @@ func TestSharePrivateKeepsAListWhoseTasksChangedAfterTheYes(t *testing.T) {
 	wk := journalToShare(t)
 	ask := askShare(t, wk)
 	stopBeforeLists(t, func() {
-		j3 := &Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
-		j5 := &Task{ID: "j5", Title: "unasked", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
-		if err := taskfiles.Write(filepath.Join(wk.TaskFiles.Dir(journalOwner), "lists/reading/tasks.json"), []*Task{j3, j5}, false); err != nil {
+		j3 := &access.Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
+		j5 := &access.Task{ID: "j5", Title: "unasked", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
+		if err := taskfiles.Write(filepath.Join(wk.TaskFiles.Dir(journalOwner), "lists/reading/tasks.json"), []*access.Task{j3, j5}, false); err != nil {
 			t.Error(err)
 		}
 	})
@@ -389,10 +390,10 @@ func TestSharePrivateKeepsAListWhoseTasksChangedAfterTheYes(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "#reading") || !strings.Contains(err.Error(), "Why it stopped: #reading has changed since you said yes") {
 		t.Fatalf("the stop: %v", err)
 	}
-	if j5 := spaceTask(t, wk, journalOwner, "j5"); j5 == nil || wk.CanSeeTask(AsUser("bob"), j5) {
+	if j5 := spaceTask(t, wk, journalOwner, "j5"); j5 == nil || wk.CanSeeTask(access.AsUser("bob"), j5) {
 		t.Errorf("j5: %+v", j5)
 	}
-	if wk.PrivateSpaceTitle(AsUser("alice"), "journal") == "" {
+	if wk.PrivateSpaceTitle(access.AsUser("alice"), "journal") == "" {
 		t.Error("the private space's file went with a list left")
 	}
 }
@@ -401,9 +402,9 @@ func TestSharePrivateKeepsAListWhoseTasksChangedAfterTheYes(t *testing.T) {
 // j3) is shared whole, as todo is (open j1, closed j0).
 func TestSharePrivateCarriesAListWhoseTasksArentInIdOrder(t *testing.T) {
 	wk := journalToShare(t)
-	j9 := &Task{ID: "j9", Title: "another book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
-	j3 := &Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
-	if err := taskfiles.Write(filepath.Join(wk.TaskFiles.Dir(journalOwner), "lists/reading/tasks.json"), []*Task{j9, j3}, false); err != nil {
+	j9 := &access.Task{ID: "j9", Title: "another book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
+	j3 := &access.Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
+	if err := taskfiles.Write(filepath.Join(wk.TaskFiles.Dir(journalOwner), "lists/reading/tasks.json"), []*access.Task{j9, j3}, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := shareYes(wk, askShare(t, wk).Digest()); err != nil {
@@ -425,7 +426,7 @@ func TestSharePrivateSaysThePagesMovedWhenItsTasksCantBeReadAfter(t *testing.T) 
 	if err == nil || !strings.Contains(err.Error(), "The pages are in Journal, but spaces/~/alice/journal/_tasks/lists.json can't be read") {
 		t.Fatalf("the stop: %v", err)
 	}
-	if wk.PrivateSpaceTitle(AsUser("alice"), "journal") == "" {
+	if wk.PrivateSpaceTitle(access.AsUser("alice"), "journal") == "" {
 		t.Error("the private space's file went")
 	}
 }

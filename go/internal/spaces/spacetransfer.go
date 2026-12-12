@@ -8,7 +8,7 @@
 // group of the imported settings is left out, so an imported list takes
 // in no one a later user or group of that name would be.
 
-package wiki
+package spaces
 
 import (
 	"bufio"

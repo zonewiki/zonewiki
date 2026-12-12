@@ -1,13 +1,11 @@
-package wiki
+package spaces
 
-// The helpers spaces' own tests will call once they move with spaces
-// (go/internal/spaces, wiki-layers plan S2): spaces over a content and
-// news of their own (testSpaces), made as NewWiki makes a wiki's, but
-// without one, and copies of the wiki's helpers (helpers_test.go) those
-// tests use, each with a *spacesTestWiki. Named spaces…, so none meets a
-// name of another package's tests; the file moves with spaces' tests as
-// it is. Until it moves, nothing holds a copy to its twin (the twins
-// guard compares folders): a change to one is made to both by hand.
+// The helpers spaces' own tests call: spaces over a content and news of
+// their own (testSpaces), made as NewWiki makes a wiki's, but without
+// one, and copies of the wiki's test helpers those tests use, each with a
+// *spacesTestWiki. Named spaces…, so none meets a name of another
+// package's tests; TestSpacesHelpersAreTheWikis (go/twins_guard_test.go)
+// holds each copy to its twin among the wiki's tests.
 
 import (
 	"errors"
@@ -38,6 +36,15 @@ import (
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasksyntax"
 )
+
+// TestMain: a change of the settings file is read at once (no wait of
+// people.ReloadEvery since the last look), for every test, set once
+// before any runs, as the wiki's tests do: a test that set it itself
+// would race the tests running beside it.
+func TestMain(m *testing.M) {
+	people.ReloadEvery = 0
+	os.Exit(m.Run())
+}
 
 // spacesTestWiki: a content, the news on it and the spaces on both, side
 // by side as a Wiki embeds them, so that a test reaches all three as it
@@ -82,7 +89,7 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 		t.Fatal(err)
 	}
 	nw = news.New(cn)
-	sps = newSpaces(cn, nw)
+	sps = New(cn, nw)
 	t.Cleanup(func() { settleSpaces(cn) })
 	if err := cn.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
@@ -644,17 +651,23 @@ func spacesTaskFilesOf(t *testing.T, wk *spacesTestWiki, owners []access.Owner) 
 // of NewWiki's hooks, a condition or a goroutine around one, or a hook
 // added, fails here until testSpaces has it too; so does a hook set
 // anywhere else, in package wiki's code or in testSpaces. It reads the
-// source of package wiki (after the move, S2: startup.go and wiki.go are
-// ../wiki's).
+// source of package wiki (../wiki: wiki.go, startup.go) and spaces' own;
+// it alone catches EndFormerAdminsLinks dropped from the wiki's own
+// settingsTaken.
 func TestTestSpacesWiresNewWikisHooks(t *testing.T) {
 	fset := token.NewFileSet()
-	names, err := filepath.Glob("*.go")
+	names, err := filepath.Glob("../wiki/*.go")
 	if err != nil || len(names) == 0 {
-		t.Fatal("no Go files of package wiki here:", err)
+		t.Fatal("no Go files of package wiki in ../wiki:", err)
 	}
+	own, err := filepath.Glob("*.go") // spaces' own: no hook is set here either
+	if err != nil || !slices.Contains(own, "spaceshelpers_test.go") {
+		t.Fatal("spaceshelpers_test.go isn't here:", err)
+	}
+	names = append(names, own...)
 	files := map[string]*ast.File{}
 	for _, n := range names {
-		if files[n], err = parser.ParseFile(fset, n, nil, 0); err != nil {
+		if files[filepath.Base(n)], err = parser.ParseFile(fset, n, nil, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -731,7 +744,7 @@ func TestTestSpacesWiresNewWikisHooks(t *testing.T) {
 		}
 	}
 	// A hook is set where it is made and nowhere else: no assignment to a
-	// hook's field in the package's code or in testSpaces.
+	// hook's field in the wiki's code, spaces' or testSpaces.
 	for n, f := range files {
 		var in ast.Node = f
 		if strings.HasSuffix(n, "_test.go") {

@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"os"
@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 
+	"zonewiki/internal/access"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskmodel"
 )
@@ -20,7 +21,7 @@ var embedListRE = regexp.MustCompile(`\[\[tasks: list=([^\]\s]+)`)
 
 // shownList: the list the embed list=<ref> on page shows alice, "" for none.
 func shownList(wk *spacesTestWiki, ref, page string) string {
-	l, ok := wk.ListOnPage(ref, page, wk.TaskLists(AsUser("alice")))
+	l, ok := wk.ListOnPage(ref, page, wk.TaskLists(access.AsUser("alice")))
 	if !ok {
 		return ""
 	}
@@ -58,9 +59,9 @@ func TestOnlyMeKeepsWhatAFoldersPlainListNamesShow(t *testing.T) {
 		"spaces/~/alice/journal/sub/two": "# Two\n\n[[tasks: list=todo]]\n",
 		"spaces/~/alice/note":            "# Note\n\n[[tasks: list=todo]]\n",
 	})
-	alice, day, two := AsUser("alice"), "spaces/~/alice/journal/day", "spaces/~/alice/journal/sub/two"
+	alice, day, two := access.AsUser("alice"), "spaces/~/alice/journal/day", "spaces/~/alice/journal/sub/two"
 	spacesMustList(t, wk, "alice", "todo", true)
-	spacesWriteTasks(t, wk, taskmodel.UserOwner("alice"), &Task{ID: "t-todo", Title: "mine", List: "todo", Owner: taskmodel.UserOwner("alice")})
+	spacesWriteTasks(t, wk, taskmodel.UserOwner("alice"), &access.Task{ID: "t-todo", Title: "mine", List: "todo", Owner: taskmodel.UserOwner("alice")})
 	before := shownList(wk, "todo", day)
 	if before != "alice:todo" {
 		t.Fatalf("before: the embed shows %q", before)
@@ -113,7 +114,7 @@ func TestOnlyMeLeavesTheFoldersOwnListsAndWritesNothingWithoutPages(t *testing.T
 		"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n",
 		"spaces/~/alice/plain/day":   "# Day\n\n[[tasks: list=x]]\n",
 	})
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	spacesMustList(t, wk, "alice", "todo", true)
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	journalList(t, wk, "todo")
@@ -146,7 +147,7 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 		"spaces/~/alice/journal/shut": "# Shut\n\n[[tasks: list=todo]]\n",
 		"spaces/~/alice/notes/day":    "# Day\n\n[[tasks: list=todo]]\n",
 	})
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	spacesMustList(t, wk, "alice", "todo", true)
 	nothingMade := func(name, page, says string, err error) {
 		t.Helper()
@@ -188,7 +189,7 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 	t.Parallel()
 	wk := listNamesWiki(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
-	alice, day := AsUser("alice"), "spaces/~/alice/journal/day"
+	alice, day := access.AsUser("alice"), "spaces/~/alice/journal/day"
 	spacesMustList(t, wk, "alice", "todo", true)
 	head := wk.RunGit("rev-parse", "HEAD").Stdout
 	unchanged := func(when string, err error) {

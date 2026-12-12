@@ -68,3 +68,10 @@ func TestANewTaskMakesNoOtherList(t *testing.T) {
 		t.Error("something was committed")
 	}
 }
+
+// readOnly: the user name through a connection that only reads.
+func readOnly(name string) access.Asker {
+	a := access.AsUser(name)
+	a.ReadOnly = true
+	return a
+}

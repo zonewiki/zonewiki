@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"bufio"
@@ -34,7 +34,7 @@ func naiveSpaceChanges(wk *spacesTestWiki, user access.Asker, name string) []Spa
 	sc := bufio.NewScanner(f)
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
-		var l spaceLogLine
+		var l people.SpaceLogLine
 		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Space != name || l.Ended || l.Restored {
 			continue
 		}

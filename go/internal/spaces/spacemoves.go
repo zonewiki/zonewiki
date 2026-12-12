@@ -1,7 +1,7 @@
 // Where Share… offers a page to go (ShareTargets), each space with its
 // move's question (movequestions.go), and pagesSaid.
 
-package wiki
+package spaces
 
 import (
 	"strings"

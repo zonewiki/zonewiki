@@ -138,7 +138,7 @@ var accessForDoors = []string{
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki
-// (with its layers content, search and news) and go/internal/access (their
+// (with its layers content, search, news and spaces) and go/internal/access (their
 // tests, internal/wiki/wikitest, web, mcp, main and the rest, test
 // files included) uses a name of accessExports. Each package is
 // type-checked with its tests against readTypedSource's packages, and a use
@@ -168,8 +168,9 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 		// internal/search: a layer of the wiki's own, as content is (Wiki
 		// embeds both): which places' docs an asker finds is its index's.
 		// internal/news: the same (Wiki embeds it too): who reads a page,
-		// asked for each person it tells.
-		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/search" || dir == "internal/news" || dir == "internal/access" {
+		// asked for each person it tells. internal/spaces: the same (Wiki
+		// embeds it too): it asks the access layer for every operation.
+		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/search" || dir == "internal/news" || dir == "internal/spaces" || dir == "internal/access" {
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)

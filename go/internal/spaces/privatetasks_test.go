@@ -1,10 +1,11 @@
-package wiki
+package spaces
 
 import (
 	"os"
 	"slices"
 	"testing"
 
+	"zonewiki/internal/access"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -23,12 +24,12 @@ func TestAPrivateSpaceMadeInARequestIsItsOwnerThere(t *testing.T) {
 			t.Fatal(err)
 		}
 	}, func() {
-		under := AsUser("alice")
+		under := access.AsUser("alice")
 		under.Under = wk.LatestSettings()
-		if !slices.Contains(wk.TaskFiles.Owners(under), journalOwner) || !wk.CanSeeTask(under, &Task{Owner: journalOwner}) {
+		if !slices.Contains(wk.TaskFiles.Owners(under), journalOwner) || !wk.CanSeeTask(under, &access.Task{Owner: journalOwner}) {
 			t.Error("the request that made the journal hasn't its tasks")
 		}
-		if slices.Contains(wk.TaskFiles.Owners(AsUser("alice")), journalOwner) {
+		if slices.Contains(wk.TaskFiles.Owners(access.AsUser("alice")), journalOwner) {
 			t.Error("another request has the journal before the change is in effect")
 		}
 	})
@@ -41,10 +42,10 @@ func journalList(t *testing.T, wk *spacesTestWiki, name string) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: name, Owner: journalOwner}}}
-	if _, err := wk.TaskFiles.WriteListsLocked(AsUser("alice"), journalOwner, reg); err != nil {
+	if _, err := wk.TaskFiles.WriteListsLocked(access.AsUser("alice"), journalOwner, reg); err != nil {
 		t.Fatal(err)
 	}
-	spacesWriteTasks(t, wk, journalOwner, &Task{ID: "j-" + name, Title: "day", List: name, Owner: journalOwner})
+	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j-" + name, Title: "day", List: name, Owner: journalOwner})
 }
 
 // unreadable: path made unreadable for the test (back at its end); skips

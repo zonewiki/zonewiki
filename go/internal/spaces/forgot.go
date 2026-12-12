@@ -4,7 +4,7 @@
 // address. The link is a reset link as an admin's (links.go), with no
 // maker and marked mailed. The page and the limits are forgotweb.go's.
 
-package wiki
+package spaces
 
 import (
 	"fmt"

@@ -258,6 +258,7 @@ var spacesHelperTwins = map[string]string{
 	"spacesOwnList":       "ownList",
 	"spacesPutFile":       "putFile",
 	"spacesPutTestFile":   "putTestFile",
+	"spacesReadOnly":      "readOnly",
 	"spacesRefusedWith":   "refusedWith",
 	"spacesSet":           "set",
 	"spacesSpacesWiki":    "spacesWiki",

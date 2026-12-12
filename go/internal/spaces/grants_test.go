@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"os"
@@ -17,7 +17,7 @@ func TestALinkWrittenAfterItsMakersDemotionTookEffectIsNotMade(t *testing.T) {
 		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n")
 	before := wk.Settings()
 	after := *before
-	after.Users = map[string]*User{"bob": before.Users["bob"]}
+	after.Users = map[string]*people.User{"bob": before.Users["bob"]}
 	wk.BetweenRequests(&after)
 	if _, err := wk.MakeLink(before, "invite", "carol", people.RoleEditor, "alice"); err == nil {
 		t.Error("a link of who is no admin any more was made")
@@ -73,7 +73,7 @@ func TestALinkOfAnAdminDemotedWhileUnreadableEndsWhenMadeAdminAgain(t *testing.T
 	demoted := *admin
 	bob := *admin.Users["bob"]
 	bob.Role = people.RoleEditor
-	demoted.Users = map[string]*User{"alice": admin.Users["alice"], "bob": &bob}
+	demoted.Users = map[string]*people.User{"alice": admin.Users["alice"], "bob": &bob}
 	endingsRemovedWhileUnreadable(t, wk.linksPath(), func() { wk.EndFormerAdminsLinks(admin, &demoted) })
 	wk.EndFormerAdminsLinks(&demoted, admin)
 	if l := wk.FindLink(token); l != nil {

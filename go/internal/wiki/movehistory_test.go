@@ -14,6 +14,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/spaces"
 
 	"zonewiki/internal/commitwords"
 )
@@ -96,7 +97,7 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 	ended := gitOpsWiki(t)
 	writeSpace(t, ended, "shed", "members = alice:owns\n")
 	commitText(t, ended, "alice", "spaces/garden/beds.md", "# Beds\n\nmore\n", "Update spaces/garden/beds")
-	if _, err := endIt(t, ended, access.AsUser("alice"), "garden", SpacePagesMove, "shed", "old-garden"); err != nil {
+	if _, err := endIt(t, ended, access.AsUser("alice"), "garden", spaces.SpacePagesMove, "shed", "old-garden"); err != nil {
 		t.Fatal(err)
 	}
 	if log := logOf(ended, access.AsUser("alice"), "spaces/shed/old-garden/beds.md"); len(log) != 1 {

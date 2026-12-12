@@ -6,7 +6,7 @@
 // asked, by placefolders.go. This file uses nothing groups.go declares
 // (TestAPlacesFolderNeedsNoGroupsPage).
 
-package wiki
+package spaces
 
 import (
 	"path/filepath"

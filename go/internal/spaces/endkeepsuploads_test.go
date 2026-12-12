@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"errors"
@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -118,7 +119,7 @@ func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 	wk.PagesMu.Lock()
 	_, err := wk.EndSpaceOp(alice, "shed", "", "", "", "", false)
 	wk.PagesMu.Unlock()
-	var ask *AskError
+	var ask *content.AskError
 	if !errors.As(err, &ask) || ask.Text() != msgSpaceEndAloneFilesMakePrivate.With(msgSpaceEndFilesAsk.With("The shed")).String() {
 		t.Fatalf("asked %v", err)
 	}
@@ -160,7 +161,7 @@ func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
 		wk.PagesMu.Lock()
 		_, err := wk.EndSpaceOp(alice, "shed", "", "", "", yes, false)
 		wk.PagesMu.Unlock()
-		var ask *AskError
+		var ask *content.AskError
 		if !errors.As(err, &ask) || ask.Text() != want.String() {
 			t.Fatalf("asked %v", err)
 		}
@@ -220,7 +221,7 @@ func endFilesWordsAsked(t *testing.T, wk *spacesTestWiki, pages string, sharing 
 	t.Helper()
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	var ask *AskError
+	var ask *content.AskError
 	if _, err := wk.EndSpaceOp(access.AsUser("alice"), "shed", pages, place.MainSpaceFile, "old-shed", "", sharing); !errors.As(err, &ask) {
 		t.Fatalf("%s: not asked: %v", pages, err)
 	}
@@ -297,7 +298,7 @@ func TestAYesToEndingWithoutFilesIsNoYesOnceOneIsThere(t *testing.T) {
 	wk.PagesMu.Lock()
 	_, err := wk.EndSpaceOp(alice, "shed", SpacePagesDelete, "", "", yes, false)
 	wk.PagesMu.Unlock()
-	var ask *AskError
+	var ask *content.AskError
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "Its files stay closed with it") {
 		t.Fatalf("asked %v", err)
 	}

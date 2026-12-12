@@ -9,6 +9,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -327,7 +328,7 @@ func TestWhoManagesAGroupAndTheGroupEdits(t *testing.T) {
 	}
 	// A rename: on the users, in what includes it, its section.
 	f, _ = people.ParseConfig(text)
-	wiki.RenameGroupInFile(f, wiki.SettingsOf(f.Text()), "apollo", "zeus")
+	spaces.RenameGroupInFile(f, wiki.SettingsOf(f.Text()), "apollo", "zeus")
 	now := wiki.SettingsOf(f.Text())
 	if !slices.Equal(now.Users["bob"].Groups, []string{"dev", "zeus"}) || !slices.Equal(now.Includes["all"], []string{"zeus"}) ||
 		!slices.Equal(now.Owners["zeus"], []string{"alice", "carol", "dan", "gone"}) || slices.Contains(now.Groups(), "apollo") {

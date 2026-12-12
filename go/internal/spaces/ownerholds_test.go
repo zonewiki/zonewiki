@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"fmt"
@@ -9,7 +9,10 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // spacesPutTestFile: the wiki's putTestFile for spaces' tests, a copy of
@@ -55,7 +58,7 @@ func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 		for rel, text := range c.files {
 			spacesPutTestFile(t, wk, rel, text)
 		}
-		if _, err := spacesEndIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 		for rel := range c.files {
@@ -76,13 +79,13 @@ func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 func TestAListMovesOnlyBetweenPlacesTheMoverWrites(t *testing.T) {
 	t.Parallel()
 	wk := spacesGitOpsWiki(t)
-	alice, garden := AsUser("alice"), taskmodel.SpaceOwner("garden")
+	alice, garden := access.AsUser("alice"), taskmodel.SpaceOwner("garden")
 	if _, err := wk.CreateListOp(alice, "chores", false, false, "garden", ""); err != nil {
 		t.Fatal(err)
 	}
 	head := spacesHeadSHA(t, wk)
 	wk.TaskFiles.Lock()
-	err := wk.MoveListTo(alice, ListInfo{Name: "chores", Owner: garden}, taskmodel.SpaceOwner("nowhere"), "Move", nil, nil)
+	err := wk.MoveListTo(alice, tasksyntax.ListInfo{Name: "chores", Owner: garden}, taskmodel.SpaceOwner("nowhere"), "Move", nil, nil)
 	wk.TaskFiles.Unlock()
 	if ref, ok := refusal.RefusalOf(err); !ok || ref.Kind != refusal.RefusedConflict {
 		t.Errorf("moved: %v", err)
@@ -118,7 +121,7 @@ func TestAnEndNeverFollowsALink(t *testing.T) {
 			mustDo(t, os.Remove(at))
 		}
 		mustDo(t, os.Symlink(outside, at))
-		_, err := spacesEndIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", "")
+		_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", "")
 		switch {
 		case c.want == "" && err != nil:
 			t.Errorf("%s: %v", c.name, err)
@@ -152,7 +155,7 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			wk := spacesOpsWiki(t)
-			alice := AsUser("alice")
+			alice := access.AsUser("alice")
 			if c.list {
 				if _, err := wk.CreateListOp(alice, "chores", false, false, "garden", ""); err != nil {
 					t.Fatal(err)
@@ -165,7 +168,7 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 			}
 			for who, want := range map[string]string{"alice": c.said, "dana": c.counted} {
 				wk.PagesMu.Lock()
-				_, err := wk.EndSpaceOp(AsUser(who), "garden", SpacePagesDelete, "", "", "", false)
+				_, err := wk.EndSpaceOp(access.AsUser(who), "garden", SpacePagesDelete, "", "", "", false)
 				wk.PagesMu.Unlock()
 				if !strings.Contains(fmt.Sprint(err), want) {
 					t.Errorf("%s is asked %v", who, err)
@@ -199,7 +202,7 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 func TestARestoreIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	spacesPutTestFile(t, wk, "spaces/garden/_tasks/tasks.json", oneTaskJSON)
 	if _, err := spacesEndIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
 		t.Fatal(err)
@@ -230,7 +233,7 @@ func TestAMadePrivateEndRefusesATaskWrittenSinceItsCount(t *testing.T) {
 	}
 	mk := makePrivate{space: mustSpace(t, wk, "garden"), from: "spaces/garden", to: "Garden"}
 	wk.PagesMu.Lock()
-	left, err := wk.endEmptyMadePrivate(AsUser("alice"), mk, path, nil)
+	left, err := wk.endEmptyMadePrivate(access.AsUser("alice"), mk, path, nil)
 	wk.PagesMu.Unlock()
 	unlock()
 	if left == nil || err != nil || !strings.Contains(left.Error(), "still holds 1 task") {
@@ -247,22 +250,22 @@ func TestAPrivateSpacesTasksInNoListAreCountedBesideItsLists(t *testing.T) {
 	t.Parallel()
 	wk := spacesSpacesWiki(t)
 	journalWithLists(t, wk)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	spacesWriteTasks(t, wk, journalOwner,
-		&Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner},
-		&Task{ID: "j2", Title: "bread", List: "errands", Owner: journalOwner},
-		&Task{ID: "j3", Title: "a book", List: "reading", Owner: journalOwner},
-		&Task{ID: "j5", Title: "loose", Owner: journalOwner})
+		&access.Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner},
+		&access.Task{ID: "j2", Title: "bread", List: "errands", Owner: journalOwner},
+		&access.Task{ID: "j3", Title: "a book", List: "reading", Owner: journalOwner},
+		&access.Task{ID: "j5", Title: "loose", Owner: journalOwner})
 	const both = "task lists #errands, #reading and 1 task in no list (4 open tasks)"
 	if err := wk.RemovePrivateSpaceOp(alice, "journal", ""); err == nil || !strings.Contains(err.Error(), "Its "+both+" close with it") {
 		t.Errorf("Remove asks %v", err)
 	}
-	if err := wk.shareEnd(alice, "journal", Space{Name: "garden", Title: "The garden"}, nil); err == nil || !strings.Contains(err.Error(), "still holds "+both) {
+	if err := wk.shareEnd(alice, "journal", people.Space{Name: "garden", Title: "The garden"}, nil); err == nil || !strings.Contains(err.Error(), "still holds "+both) {
 		t.Errorf("Share's lists left: %v", err)
 	}
 	wk = spacesSpacesWiki(t)
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
-	spacesWriteTasks(t, wk, journalOwner, &Task{ID: "j5", Title: "loose", Owner: journalOwner})
+	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j5", Title: "loose", Owner: journalOwner})
 	if err := wk.RemovePrivateSpaceOp(alice, "journal", ""); err == nil || !strings.Contains(err.Error(), "Its 1 task in no list (1 open task) closes with it: no one sees it") {
 		t.Errorf("Remove of one task asks %v", err)
 	}

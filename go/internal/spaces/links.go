@@ -7,7 +7,7 @@
 // only, not committed: it is state, like the session key), with whom it is
 // for, what it does, who made it and when it expires.
 
-package wiki
+package spaces
 
 import (
 	"encoding/json"

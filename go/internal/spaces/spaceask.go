@@ -9,7 +9,7 @@
 // most askDayMost spaces a person a day. Who asks learns nothing but that
 // they asked.
 
-package wiki
+package spaces
 
 import (
 	"crypto/sha256"

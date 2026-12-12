@@ -4,7 +4,7 @@
 // each, and which names are taken, is asked of groups.go first; each
 // change is written to the settings file (ChangeSettings, settingsedit.go).
 
-package wiki
+package spaces
 
 import (
 	"slices"

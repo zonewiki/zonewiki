@@ -2,9 +2,9 @@
 // groups, sign-up, links, the settings' edits, the naming of a wiki): the
 // type Spaces, which holds what the process keeps for them beside the
 // wiki's files (the links' and removed users' locks, the hourly caps, a
-// measure), and newSpaces, which makes it on the wiki's content and news.
+// measure), and New, which makes it on the wiki's content and news.
 
-package wiki
+package spaces
 
 import (
 	"sync"
@@ -14,7 +14,7 @@ import (
 )
 
 // Spaces is a wiki's spaces: what the process keeps for them beside the
-// files, on the wiki's content. Made by newSpaces, embedded in Wiki beside
+// files, on the wiki's content. Made by New, embedded in Wiki beside
 // the same Content, and handed on as a pointer, never copied: its locks
 // are its own. Its methods' receiver is sps.
 type Spaces struct {
@@ -57,9 +57,9 @@ type Spaces struct {
 // forgotweb.go) and keep every user's link back.
 const resetsPerClient = 5
 
-// newSpaces: the spaces of the wiki whose content is cn and news nw,
+// New: the spaces of the wiki whose content is cn and news nw,
 // keeping nothing yet but their hourly caps, each empty.
-func newSpaces(cn *content.Content, nw *news.News) *Spaces {
+func New(cn *content.Content, nw *news.News) *Spaces {
 	return &Spaces{
 		Content:         cn,
 		news:            nw,

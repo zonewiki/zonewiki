@@ -28,6 +28,7 @@ import (
 	"zonewiki/internal/content"
 	"zonewiki/internal/news"
 	"zonewiki/internal/search"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 )
 
@@ -103,7 +104,7 @@ import (
 //   - A field's zero value is ready to use where that can be; what has to
 //     be made (a map, a channel) is made in NewWiki, content's in
 //     content.New, news's (its kick) in news.New, spaces' (the hourly
-//     caps) in newSpaces, access's (the task store) in NewAccess, and the store's
+//     caps) in spaces.New, access's (the task store) in NewAccess, and the store's
 //     (the drafts map, a sync.Cond on a lock) in store.New.
 type Wiki struct {
 	// Content: the wiki's pages and tasks (Content, contentstruct.go), with
@@ -123,11 +124,11 @@ type Wiki struct {
 	// are the wiki's (wk.DigestsSent, wk.Tellables(…)); made by NewWiki.
 	*news.News
 
-	// Spaces: the wiki's spaces (spacesstruct.go: the links' and removed
+	// Spaces: the wiki's spaces (package spaces: the links' and removed
 	// users' locks, the hourly caps) on the same Content and News.
 	// Embedded, so its fields and methods are the wiki's
 	// (wk.SignupsByClient, wk.ChangeSettings(…)); made by NewWiki.
-	*Spaces
+	*spaces.Spaces
 
 	// ImportsMu: the imports' folder lock, held to find, add and remove
 	// one, never while unpacking or writing; busy: those being imported
@@ -149,7 +150,7 @@ func NewWiki() *Wiki {
 	wk.Content = content.New(st, content.Hooks{TaskWritten: wk.taskWritten})
 	wk.Search = search.New(wk.Content)
 	wk.News = news.New(wk.Content)
-	wk.Spaces = newSpaces(wk.Content, wk.News)
+	wk.Spaces = spaces.New(wk.Content, wk.News)
 	return wk
 }
 

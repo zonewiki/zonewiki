@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"os"
@@ -66,7 +66,7 @@ func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 		write func() error
 	}{
 		{dev, func() error {
-			return wk.SetSpaceMembers("", "dev", []SpaceEntry{{Who: "bob", Role: people.SpaceOwns}, {Who: "alice", Role: people.SpaceWrites}})
+			return wk.SetSpaceMembers("", "dev", []people.SpaceEntry{{Who: "bob", Role: people.SpaceOwns}, {Who: "alice", Role: people.SpaceWrites}})
 		}},
 		{dev, func() error { return wk.rewriteSpaceMembers("", "dev", map[string]string{"bob": ""}) }},
 		{wk.TaskFiles.ListsPath(taskmodel.SharedOwner), func() error { spacesMustList(t, wk, "alice", "shop", false); return nil }},

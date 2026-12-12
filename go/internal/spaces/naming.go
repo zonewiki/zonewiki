@@ -5,7 +5,7 @@
 // naming was cut off, or not begun (zonewiki user add): the next start
 // names it.
 
-package wiki
+package spaces
 
 import (
 	"errors"

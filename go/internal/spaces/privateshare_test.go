@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"errors"
@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 )
@@ -23,7 +25,7 @@ func sharedJournal(t *testing.T) *spacesTestWiki {
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/plans.md"), []byte("# Plans\n\n[[spaces/~/alice/journal/day]]\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.MakePrivateSpaceOp(AsUser("alice"), "journal", "Journal"); err != nil {
+	if _, err := wk.MakePrivateSpaceOp(access.AsUser("alice"), "journal", "Journal"); err != nil {
 		t.Fatal(err)
 	}
 	return wk
@@ -36,9 +38,9 @@ func sharedJournal(t *testing.T) *spacesTestWiki {
 // sees the pages then, and alice's link from her personal page follows.
 func TestSharePrivateAsksWhoWillSeeThenWritesTheFileMovesAndTakesThePrivateFileAway(t *testing.T) {
 	wk := sharedJournal(t)
-	alice, bob := AsUser("alice"), AsUser("bob")
-	entries := []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}
-	ask := (*AskError)(nil)
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	entries := []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}
+	ask := (*content.AskError)(nil)
 	_, err := wk.SharePrivateOp(alice, "journal", "journal", "", entries, "")
 	if !errors.As(err, &ask) {
 		t.Fatalf("not asked: %v", err)
@@ -73,22 +75,22 @@ func TestSharePrivateAsksWhoWillSeeThenWritesTheFileMovesAndTakesThePrivateFileA
 // not make a made space are refused, and nothing is written.
 func TestSharePrivateRefusesWhatMakeASpaceRefusesAndAnotherUsersSpace(t *testing.T) {
 	wk := sharedJournal(t)
-	alice := AsUser("alice")
-	ask := (*AskError)(nil)
-	if _, err := wk.SharePrivateOp(alice, "journal", "jj", "", []SpaceEntry{{Who: "everyone", Role: people.SpaceReads}}, ""); !errors.As(err, &ask) ||
+	alice := access.AsUser("alice")
+	ask := (*content.AskError)(nil)
+	if _, err := wk.SharePrivateOp(alice, "journal", "jj", "", []people.SpaceEntry{{Who: "everyone", Role: people.SpaceReads}}, ""); !errors.As(err, &ask) ||
 		!strings.Contains(ask.Text(), "will be seen by everyone") || !strings.Contains(ask.Text(), "bob") || !strings.Contains(ask.Text(), "dana") {
 		t.Errorf("everyone: %v", err)
 	}
 	for _, c := range []struct {
-		who         Asker
+		who         access.Asker
 		space, name string
-		entries     []SpaceEntry
+		entries     []people.SpaceEntry
 		want        string
 	}{
-		{alice, "journal", "jj", []SpaceEntry{{Who: "nobody", Role: people.SpaceWrites}}, "nobody"},
+		{alice, "journal", "jj", []people.SpaceEntry{{Who: "nobody", Role: people.SpaceWrites}}, "nobody"},
 		{alice, "journal", "dev", nil, "taken"},
-		{AsUser("bob"), "journal", "jj", nil, "not found"},
-		{AsUser("vera"), "journal", "jj", nil, ""},
+		{access.AsUser("bob"), "journal", "jj", nil, "not found"},
+		{access.AsUser("vera"), "journal", "jj", nil, ""},
 		{alice, "nosuch", "jj", nil, "not found"},
 	} {
 		_, err := wk.SharePrivateOp(c.who, c.space, c.name, "", c.entries, "")
@@ -109,15 +111,15 @@ func TestSharePrivateRefusesWhatCantMoveBeforeAsking(t *testing.T) {
 	wk := sharedJournal(t)
 	spacesWritePages(t, wk, "spaces/~/alice/journal/AGENTS")
 	for _, c := range []struct {
-		who  Asker
+		who  access.Asker
 		want string
-	}{{AsUser("alice").WithSpaces([]string{"private"}), "aren't yours to move"}, {AsUser("alice"), "spaces/~/alice/journal/AGENTS is a guide"}, {AsUser("alice"), "move or delete it first"}} {
+	}{{access.AsUser("alice").WithSpaces([]string{"private"}), "aren't yours to move"}, {access.AsUser("alice"), "spaces/~/alice/journal/AGENTS is a guide"}, {access.AsUser("alice"), "move or delete it first"}} {
 		_, err := wk.SharePrivateOp(c.who, "journal", "jj", "", nil, "x")
-		if ask := (*AskError)(nil); err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), c.want) {
+		if ask := (*content.AskError)(nil); err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v: %v", c.who, err)
 		}
 	}
-	if pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, "jj")) || wk.PrivateSpaceTitle(AsUser("alice"), "journal") != "Journal" {
+	if pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, "jj")) || wk.PrivateSpaceTitle(access.AsUser("alice"), "journal") != "Journal" {
 		t.Error("something written")
 	}
 }
@@ -132,8 +134,8 @@ func TestSharePrivateWhoseMoveFailsLeavesNoMadeSpace(t *testing.T) {
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	alice := AsUser("alice")
-	ask := (*AskError)(nil)
+	alice := access.AsUser("alice")
+	ask := (*content.AskError)(nil)
 	if _, err := wk.SharePrivateOp(alice, "journal", "jj", "", nil, ""); !errors.As(err, &ask) {
 		t.Fatalf("not asked: %v", err)
 	}
@@ -161,15 +163,15 @@ func TestSharePrivateWhoseMoveFailsLeavesNoMadeSpace(t *testing.T) {
 // list, is a taken name: Share… makes its space or none.
 func TestSharePrivateIntoAnExistingSpaceIsTaken(t *testing.T) {
 	wk := sharedJournal(t)
-	alice := AsUser("alice")
-	entries := []SpaceEntry{{Who: "bob", Role: people.SpaceReads}}
+	alice := access.AsUser("alice")
+	entries := []people.SpaceEntry{{Who: "bob", Role: people.SpaceReads}}
 	if _, err := wk.MakeSpaceOp(alice, "journal", "Journal", entries); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", entries, ""); err == nil || !strings.Contains(err.Error(), "taken") {
 		t.Errorf("an existing space: %v", err)
 	}
-	if !wk.CanSee(alice, "spaces/~/alice/journal/day") || wk.CanSee(AsUser("bob"), "spaces/~/alice/journal/day") {
+	if !wk.CanSee(alice, "spaces/~/alice/journal/day") || wk.CanSee(access.AsUser("bob"), "spaces/~/alice/journal/day") {
 		t.Error("the pages")
 	}
 }
@@ -179,7 +181,7 @@ func TestSharePrivateIntoAnExistingSpaceIsTaken(t *testing.T) {
 // say what moves it; a folder in it moves.
 func TestAFolderMoveRefusesASpacesOwnFolder(t *testing.T) {
 	wk := sharedJournal(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	spacesWritePages(t, wk, "spaces/dev/a/b")
 	for folder, want := range map[string]string{
 		"spaces/dev":             "spaces/dev/ is a space's own folder",
@@ -201,15 +203,15 @@ func TestAFolderMoveRefusesASpacesOwnFolder(t *testing.T) {
 // written for the space made.
 func TestSharePrivateMovesThePagesInTheRequestThatWritesTheFile(t *testing.T) {
 	wk := sharedJournal(t)
-	if _, err := wk.EnsurePrivateHome(AsUser("alice"), "journal"); err != nil {
+	if _, err := wk.EnsurePrivateHome(access.AsUser("alice"), "journal"); err != nil {
 		t.Fatal(err)
 	}
 	writePrivateHome := access.PrivateSpaceHomeText("Journal")
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/index.md"), []byte(writePrivateHome), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	alice, entries := AsUser("alice"), []SpaceEntry{{Who: "bob", Role: people.SpaceReads}}
-	ask := (*AskError)(nil)
+	alice, entries := access.AsUser("alice"), []people.SpaceEntry{{Who: "bob", Role: people.SpaceReads}}
+	ask := (*content.AskError)(nil)
 	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", entries, ""); !errors.As(err, &ask) {
 		t.Fatalf("not asked: %v", err)
 	}
@@ -219,7 +221,7 @@ func TestSharePrivateMovesThePagesInTheRequestThatWritesTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("shared in one request: %v", err)
 	}
-	if !wk.CanSee(AsUser("bob"), "spaces/journal/day") || wk.PrivateSpaceTitle(alice, "journal") != "" {
+	if !wk.CanSee(access.AsUser("bob"), "spaces/journal/day") || wk.PrivateSpaceTitle(alice, "journal") != "" {
 		t.Error("not shared")
 	}
 	home, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/journal/index.md"))
@@ -255,9 +257,9 @@ func linkedJournal(t *testing.T) *spacesTestWiki {
 			t.Fatal(err)
 		}
 	}
-	data := JSONObj{}
+	data := jsonobj.Obj{}
 	data.Set("title", "read [[spaces/~/alice/journal/day]]")
-	if _, err := wk.CreateTask(AsUser("alice"), data, "Create task"); err != nil {
+	if _, err := wk.CreateTask(access.AsUser("alice"), data, "Create task"); err != nil {
 		t.Fatal(err)
 	}
 	return wk
@@ -296,7 +298,7 @@ func dataTexts(t *testing.T, wk *spacesTestWiki) map[string]string {
 // and in her task follow alike; a guide she doesn't write (ro's) keeps
 // its link, as the move's rule says.
 func TestSharePrivateRepointsLinksAsMoveFolderDoes(t *testing.T) {
-	alice, entries := AsUser("alice"), []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}
+	alice, entries := access.AsUser("alice"), []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}
 	moved := linkedJournal(t)
 	if _, err := moved.MakeSpaceOp(alice, "journal", "Journal", entries); err != nil {
 		t.Fatal(err)
@@ -305,7 +307,7 @@ func TestSharePrivateRepointsLinksAsMoveFolderDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, _, err := moved.MoveFolderOp(alice, "spaces/~/alice/journal", "spaces/journal", "", "")
-	if ask := (*AskError)(nil); errors.As(err, &ask) {
+	if ask := (*content.AskError)(nil); errors.As(err, &ask) {
 		_, _, _, err = moved.MoveFolderOp(alice, "spaces/~/alice/journal", "spaces/journal", "", ask.Digest())
 	}
 	if err != nil {
@@ -316,7 +318,7 @@ func TestSharePrivateRepointsLinksAsMoveFolderDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = shared.SharePrivateOp(alice, "journal", "journal", "", entries, "")
-	if ask := (*AskError)(nil); errors.As(err, &ask) {
+	if ask := (*content.AskError)(nil); errors.As(err, &ask) {
 		shared.BeginRequest() // as the route runs it: the made space waits for the request's end
 		_, err = shared.SharePrivateOp(alice, "journal", "journal", "", entries, ask.Digest())
 		shared.EndRequest()
@@ -344,16 +346,16 @@ func TestSharePrivateRepointsLinksAsMoveFolderDoes(t *testing.T) {
 // is to bob alone, so Share… asks again, naming frank, and writes nothing.
 func TestSharePrivateAsksAgainWhenTheListTakesInSomeoneNew(t *testing.T) {
 	wk := sharedJournal(t)
-	alice, entries := AsUser("alice"), []SpaceEntry{{Who: "@design", Role: people.SpaceReads}}
-	ask := (*AskError)(nil)
+	alice, entries := access.AsUser("alice"), []people.SpaceEntry{{Who: "@design", Role: people.SpaceReads}}
+	ask := (*content.AskError)(nil)
 	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", entries, ""); !errors.As(err, &ask) {
 		t.Fatalf("not asked: %v", err)
 	}
 	s := wk.Settings().WithUsers(maps.Clone(wk.Settings().Users))
-	s.Users["frank"] = &User{Name: "frank", Groups: []string{"design"}}
+	s.Users["frank"] = &people.User{Name: "frank", Groups: []string{"design"}}
 	s.JoinGroups()
 	wk.Current.Store(s)
-	again := (*AskError)(nil)
+	again := (*content.AskError)(nil)
 	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", entries, ask.Digest()); !errors.As(err, &again) || !strings.Contains(again.Text(), "frank") {
 		t.Fatalf("not asked again: %v", err)
 	}
@@ -369,8 +371,8 @@ func TestSharePrivateLeavesAHomeAliceChanged(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/index.md"), []byte(home), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	alice := AsUser("alice")
-	ask := (*AskError)(nil)
+	alice := access.AsUser("alice")
+	ask := (*content.AskError)(nil)
 	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, ""); !errors.As(err, &ask) {
 		t.Fatalf("not asked: %v", err)
 	}
@@ -388,8 +390,8 @@ func TestSharePrivateLeavesAHomeAliceChanged(t *testing.T) {
 func TestSharePrivateIsSeenWholeOrNotAtAll(t *testing.T) {
 	wk := sharedJournal(t)
 	spacesWritePages(t, wk, "spaces/~/alice/journal/a", "spaces/~/alice/journal/b", "spaces/~/alice/journal/c")
-	alice, bob, entries := AsUser("alice"), AsUser("bob"), []SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}
-	ask := (*AskError)(nil)
+	alice, bob, entries := access.AsUser("alice"), access.AsUser("bob"), []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}
+	ask := (*content.AskError)(nil)
 	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", entries, ""); !errors.As(err, &ask) {
 		t.Fatalf("not asked: %v", err)
 	}

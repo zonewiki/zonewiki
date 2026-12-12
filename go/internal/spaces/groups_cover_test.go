@@ -1,10 +1,12 @@
-package wiki
+package spaces
 
 import (
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 )
@@ -27,8 +29,8 @@ func groupCoverWiki(t *testing.T) *spacesTestWiki {
 
 // groupCoverReadOnly: user as an asker who may only read (a read-only
 // connection).
-func groupCoverReadOnly(name string) Asker {
-	a := AsUser(name)
+func groupCoverReadOnly(name string) access.Asker {
+	a := access.AsUser(name)
 	a.ReadOnly = true
 	return a
 }
@@ -39,17 +41,17 @@ func groupCoverReadOnly(name string) Asker {
 func TestGroupOpsRefuseCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
-	root, owner, member, viewer := AsUser("root"), AsUser("owner"), AsUser("member"), AsUser("viewer")
+	root, owner, member, viewer := access.AsUser("root"), access.AsUser("owner"), access.AsUser("member"), access.AsUser("viewer")
 	for _, c := range []struct {
 		name string
 		op   func() error
-		kind Refusal
+		kind refusal.Refusal
 		says string
 	}{
 		{"make by a viewer", func() error { _, err := wk.MakeGroupOp(viewer, "ops", ""); return err }, refusal.RefusedReadOnly, ""},
 		{"make read-only", func() error { _, err := wk.MakeGroupOp(groupCoverReadOnly("owner"), "ops", ""); return err }, refusal.RefusedReadOnly, ""},
-		{"make by the disabled", func() error { _, err := wk.MakeGroupOp(AsUser("gone"), "ops", ""); return err }, refusal.RefusedReadOnly, ""},
-		{"make by no user", func() error { _, err := wk.MakeGroupOp(AsUser("ghost"), "ops", ""); return err }, refusal.RefusedReadOnly, ""},
+		{"make by the disabled", func() error { _, err := wk.MakeGroupOp(access.AsUser("gone"), "ops", ""); return err }, refusal.RefusedReadOnly, ""},
+		{"make by no user", func() error { _, err := wk.MakeGroupOp(access.AsUser("ghost"), "ops", ""); return err }, refusal.RefusedReadOnly, ""},
 		{"make two names", func() error { _, err := wk.MakeGroupOp(owner, "dev2, ops", ""); return err }, refusal.RefusedInvalid, "isn't a group's name"},
 		{"make with no user", func() error { _, err := wk.MakeGroupOp(owner, "ops", "member, ghost"); return err }, refusal.RefusedInvalid, `"ghost" is not a user`},
 		{"make with no name", func() error { _, err := wk.MakeGroupOp(owner, "ops", "member, a b!"); return err }, refusal.RefusedInvalid, "is not a user"},
@@ -62,9 +64,9 @@ func TestGroupOpsRefuseCover(t *testing.T) {
 		{"no owner left", func() error { _, err := wk.GroupPeopleOp(owner, "dev", "member, owner", ""); return err }, refusal.RefusedInvalid, "keeps an owner"},
 		{"leave as its owner", func() error { return wk.LeaveGroupOp(owner, "dev") }, refusal.RefusedNotFound, ""},
 		{"leave as an admin owner", func() error { return wk.LeaveGroupOp(root, "all") }, refusal.RefusedNotFound, ""},
-		{"leave not in it", func() error { return wk.LeaveGroupOp(AsUser("other"), "dev") }, refusal.RefusedNotFound, ""},
+		{"leave not in it", func() error { return wk.LeaveGroupOp(access.AsUser("other"), "dev") }, refusal.RefusedNotFound, ""},
 		{"leave as a viewer", func() error { return wk.LeaveGroupOp(viewer, "dev") }, refusal.RefusedNotFound, ""},
-		{"leave as the disabled", func() error { return wk.LeaveGroupOp(AsUser("gone"), "dev") }, refusal.RefusedNotFound, ""},
+		{"leave as the disabled", func() error { return wk.LeaveGroupOp(access.AsUser("gone"), "dev") }, refusal.RefusedNotFound, ""},
 		{"leave read-only", func() error { return wk.LeaveGroupOp(groupCoverReadOnly("member"), "dev") }, refusal.RefusedNotFound, ""},
 		{"leave one without owners", func() error { return wk.LeaveGroupOp(member, "lone") }, refusal.RefusedNotFound, ""},
 		{"leave one in by another", func() error { return wk.LeaveGroupOp(member, "all") }, refusal.RefusedNotFound, ""},
@@ -112,7 +114,7 @@ func groupCoverSettingsText(t *testing.T, wk *spacesTestWiki) string {
 func TestLeaveGroupOpCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
-	if err := wk.LeaveGroupOp(AsUser("member"), "dev"); err != nil {
+	if err := wk.LeaveGroupOp(access.AsUser("member"), "dev"); err != nil {
 		t.Fatal(err)
 	}
 	s := wk.LatestSettings()
@@ -130,15 +132,15 @@ func TestLeaveGroupOpCover(t *testing.T) {
 func TestAdminRemovesIncludedGroupCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
-	if err := wk.GroupKept(wk.LatestSettings(), AsUser("owner"), "dev"); !spacesRefusedWith(err, refusal.RefusedConflict) {
+	if err := wk.GroupKept(wk.LatestSettings(), access.AsUser("owner"), "dev"); !spacesRefusedWith(err, refusal.RefusedConflict) {
 		t.Fatalf("GroupKept for its owner: %v", err)
 	}
-	if err := wk.RemoveGroupOp(AsUser("root"), "dev"); err != nil {
+	if err := wk.RemoveGroupOp(access.AsUser("root"), "dev"); err != nil {
 		t.Fatal(err)
 	}
 	s := wk.LatestSettings()
-	if slices.Contains(KnownGroups(s), "dev") || slices.Contains(s.Includes["all"], "dev") || s.MemberOf("member", "all") {
-		t.Errorf("dev is left: known %v, all includes %v, member in %v", KnownGroups(s), s.Includes["all"], s.GroupsOf("member"))
+	if slices.Contains(access.KnownGroups(s), "dev") || slices.Contains(s.Includes["all"], "dev") || s.MemberOf("member", "all") {
+		t.Errorf("dev is left: known %v, all includes %v, member in %v", access.KnownGroups(s), s.Includes["all"], s.GroupsOf("member"))
 	}
 }
 
@@ -149,21 +151,21 @@ func TestMemberChoicesCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
 	s := wk.Settings()
-	admin := wk.MemberChoices(&Req{User: AsUser("root")})
-	if !admin.All || !slices.Equal(admin.Users, entryUsers(s)) || !slices.Equal(admin.Groups, KnownGroups(s)) || !slices.Contains(admin.Groups, "seen") {
+	admin := wk.MemberChoices(&content.Req{User: access.AsUser("root")})
+	if !admin.All || !slices.Equal(admin.Users, entryUsers(s)) || !slices.Equal(admin.Groups, access.KnownGroups(s)) || !slices.Contains(admin.Groups, "seen") {
 		t.Errorf("admin: %+v", admin)
 	}
-	mine := wk.MemberChoices(&Req{User: AsUser("member")})
+	mine := wk.MemberChoices(&content.Req{User: access.AsUser("member")})
 	if mine.All || !slices.Equal(mine.Users, s.AssignableUsers()) || slices.Contains(mine.Users, "gone") ||
 		!slices.Equal(mine.Groups, []string{"all", "dev", "lone"}) {
 		t.Errorf("member: %+v", mine)
 	}
-	if none := wk.MemberChoices(&Req{User: AsUser("other")}); none.All || !slices.Equal(none.Users, s.AssignableUsers()) || len(none.Groups) != 0 {
+	if none := wk.MemberChoices(&content.Req{User: access.AsUser("other")}); none.All || !slices.Equal(none.Users, s.AssignableUsers()) || len(none.Groups) != 0 {
 		t.Errorf("in no group: %+v", none)
 	}
-	for _, rq := range []*Req{
-		{User: AsUser("viewer")}, {User: AsUser("gone")}, {User: groupCoverReadOnly("member")},
-		{User: AsUser(store.Visitor)}, {User: AsUser("root"), Sharing: true},
+	for _, rq := range []*content.Req{
+		{User: access.AsUser("viewer")}, {User: access.AsUser("gone")}, {User: groupCoverReadOnly("member")},
+		{User: access.AsUser(store.Visitor)}, {User: access.AsUser("root"), Sharing: true},
 	} {
 		if got := wk.MemberChoices(rq); got.All || got.Users != nil || got.Groups != nil {
 			t.Errorf("%s (read-only %v, sharing %v): %+v", rq.User.Name, rq.User.ReadOnly, rq.Sharing, got)
@@ -177,11 +179,11 @@ func TestMemberChoicesCover(t *testing.T) {
 func TestMemberChoicesOfNoName(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
-	if got := wk.MemberChoices(&Req{User: AsUser("")}); got.All || got.Users != nil || got.Groups != nil {
+	if got := wk.MemberChoices(&content.Req{User: access.AsUser("")}); got.All || got.Users != nil || got.Groups != nil {
 		t.Errorf("no name, with users: %+v", got)
 	}
 	bare := testSpaces(t, nil)
-	if got := bare.MemberChoices(&Req{User: AsUser("")}); got.All || got.Users != nil || got.Groups != nil {
+	if got := bare.MemberChoices(&content.Req{User: access.AsUser("")}); got.All || got.Users != nil || got.Groups != nil {
 		t.Errorf("no name, without users: %+v", got)
 	}
 }

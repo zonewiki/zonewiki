@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"errors"
@@ -13,6 +13,8 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasksyntax"
 
+	"zonewiki/internal/content"
+	"zonewiki/internal/history"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -22,16 +24,16 @@ import (
 func journalWithLists(t *testing.T, wk *spacesTestWiki) string {
 	t.Helper()
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	for _, l := range []string{"errands", "reading"} {
 		if _, err := wk.CreateListOp(alice, l, true, false, "journal", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
 	spacesWriteTasks(t, wk, journalOwner,
-		&Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner},
-		&Task{ID: "j2", Title: "bread", List: "errands", Owner: journalOwner},
-		&Task{ID: "j3", Title: "a book", List: "reading", Owner: journalOwner})
+		&access.Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner},
+		&access.Task{ID: "j2", Title: "bread", List: "errands", Owner: journalOwner},
+		&access.Task{ID: "j3", Title: "a book", List: "reading", Owner: journalOwner})
 	if err := os.WriteFile(wk.TaskFiles.Dir(journalOwner)+"/closed.json", []byte(`[{"id":"j4","title":"read","list":"reading","done":true,"closed_at":"2026-12-01T10:00:00"}]`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -59,8 +61,8 @@ func filesUnder(t *testing.T, dir string) map[string]string {
 // removeYes: the yes to the question Remove of user's private space name
 // asks now, as its door shows it: the question's digest; "" where it is
 // refused, not asked.
-func removeYes(wk *spacesTestWiki, user Asker, name string) string {
-	var ask *AskError
+func removeYes(wk *spacesTestWiki, user access.Asker, name string) string {
+	var ask *content.AskError
 	if !errors.As(wk.RemovePrivateSpaceOp(user, name, ""), &ask) {
 		return ""
 	}
@@ -70,7 +72,7 @@ func removeYes(wk *spacesTestWiki, user Asker, name string) string {
 // removeAsked: alice's Remove of journal answered yes to its question.
 func removeAsked(t *testing.T, wk *spacesTestWiki) error {
 	t.Helper()
-	return wk.RemovePrivateSpaceOp(AsUser("alice"), "journal", removeYes(wk, AsUser("alice"), "journal"))
+	return wk.RemovePrivateSpaceOp(access.AsUser("alice"), "journal", removeYes(wk, access.AsUser("alice"), "journal"))
 }
 
 // Remove of a private space asks with its lists named and their open
@@ -82,26 +84,26 @@ func TestRemovingAPrivateSpaceClosesItsLists(t *testing.T) {
 	t.Parallel()
 	wk := spacesSpacesWiki(t)
 	dir := journalWithLists(t, wk)
-	alice := AsUser("alice")
-	var ask *AskError
+	alice := access.AsUser("alice")
+	var ask *content.AskError
 	if err := wk.RemovePrivateSpaceOp(alice, "journal", ""); !errors.As(err, &ask) ||
 		!strings.Contains(ask.Error(), "#errands, #reading (3 open tasks) close with it") || !strings.Contains(ask.Error(), "Make the space journal again") {
 		t.Fatalf("the question: %v", err)
 	}
 	stale := ask.Digest() // the yes to the question shown, as its door pairs them
-	spacesWriteTasks(t, wk, journalOwner, &Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner})
+	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner})
 	if err := wk.RemovePrivateSpaceOp(alice, "journal", stale); !errors.As(err, &ask) || !strings.Contains(ask.Error(), "(1 open task)") {
 		t.Fatalf("a yes to another state: %v", err)
 	}
 	spacesWriteTasks(t, wk, journalOwner,
-		&Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner},
-		&Task{ID: "j2", Title: "bread", List: "errands", Owner: journalOwner},
-		&Task{ID: "j3", Title: "a book", List: "reading", Owner: journalOwner})
+		&access.Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner},
+		&access.Task{ID: "j2", Title: "bread", List: "errands", Owner: journalOwner},
+		&access.Task{ID: "j3", Title: "a book", List: "reading", Owner: journalOwner})
 	before := filesUnder(t, dir)
 	if err := removeAsked(t, wk); err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(wk.TaskFiles.Owners(alice), journalOwner) || wk.CanSeeTask(alice, &Task{Owner: journalOwner}) {
+	if slices.Contains(wk.TaskFiles.Owners(alice), journalOwner) || wk.CanSeeTask(alice, &access.Task{Owner: journalOwner}) {
 		t.Error("alice still has the journal's tasks")
 	}
 	for ref := range wk.TaskLists(alice) {
@@ -164,15 +166,15 @@ func TestRemoveRefusesWhereItsListsCantBeRead(t *testing.T) {
 				t.Fatal(err)
 			}
 			spoil(t, dir)
-			err := wk.RemovePrivateSpaceOp(AsUser("alice"), "journal", "")
-			var ask *AskError
+			err := wk.RemovePrivateSpaceOp(access.AsUser("alice"), "journal", "")
+			var ask *content.AskError
 			if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "spaces/~/alice/journal/_tasks") {
 				t.Errorf("Remove: %v", err)
 			}
-			if removeYes(wk, AsUser("alice"), "journal") != "" {
+			if removeYes(wk, access.AsUser("alice"), "journal") != "" {
 				t.Error("a yes is offered")
 			}
-			if !wk.ownPrivateSpace(AsUser("alice"), "journal") {
+			if !wk.ownPrivateSpace(access.AsUser("alice"), "journal") {
 				t.Error("the space was removed")
 			}
 		})
@@ -187,26 +189,26 @@ func TestNoListIsMadeInARemovedPrivateSpace(t *testing.T) {
 	t.Parallel()
 	wk := spacesSpacesWiki(t)
 	dir := journalWithLists(t, wk)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	tasksFile := strings.TrimPrefix(filepath.Join(dir, "tasks.json"), wk.Cfg.Data+"/")
 	refused := func(when string) {
 		t.Helper()
-		_, err := wk.CreateListOp(AsUser("alice"), "late", true, false, "journal", "")
-		_, never := wk.CreateListOp(AsUser("alice"), "late", true, false, "nospace", "")
+		_, err := wk.CreateListOp(access.AsUser("alice"), "late", true, false, "journal", "")
+		_, never := wk.CreateListOp(access.AsUser("alice"), "late", true, false, "nospace", "")
 		if err == nil || never == nil || err.Error() != strings.ReplaceAll(never.Error(), "nospace", "journal") {
 			t.Errorf("%s: making a list in the removed journal: %v (one never made: %v)", when, err, never)
 		}
-		if err := wk.MayWriteTasksAt(AsUser("alice"), wk.OwnerPlace(journalOwner)); err == nil || err.Error() != strings.ReplaceAll(never.Error(), "nospace", "journal") {
+		if err := wk.MayWriteTasksAt(access.AsUser("alice"), wk.OwnerPlace(journalOwner)); err == nil || err.Error() != strings.ReplaceAll(never.Error(), "nospace", "journal") {
 			t.Errorf("%s: writing the removed journal's tasks: %v", when, err)
 		}
 		if tasksyntax.RegTaken(wk.TaskFiles.ReadLists(journalOwner), "late") {
 			t.Errorf("%s: written into the journal's registry", when)
 		}
-		if _, err := wk.UndoFileRefusal(AsUser("alice"), "", "abc1234", FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err == nil {
+		if _, err := wk.UndoFileRefusal(access.AsUser("alice"), "", "abc1234", history.FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err == nil {
 			t.Errorf("%s: an undo writes the removed journal's task file", when)
 		}
 	}
-	if _, err := wk.UndoFileRefusal(alice, "", "abc1234", FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err != nil {
+	if _, err := wk.UndoFileRefusal(alice, "", "abc1234", history.FileChange{Path: tasksFile, Kind: 'M'}, nil, nil); err != nil {
 		t.Fatalf("the journal's task file isn't alice's to undo: %v", err)
 	}
 	whileHeld(t, wk, func() {
@@ -261,14 +263,14 @@ func TestPuttingIntoARemovedPrivateSpaceSaysItIsGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	gone := wk.MayPutAt(alice, journalOwner)
 	never := wk.MayPutAt(alice, taskmodel.PrivateSpaceOwner("alice", "nospace"))
 	want := wk.MayWriteTasksAt(alice, wk.OwnerPlace(journalOwner))
 	if gone == nil || want == nil || gone.Error() != want.Error() || never == nil || gone.Error() != strings.ReplaceAll(never.Error(), "nospace", "journal") {
 		t.Errorf("putting into the removed journal: %v (one never made: %v; a write there: %v)", gone, never, want)
 	}
-	if err := wk.MayPutAt(Asker{Name: "alice", NoPrivate: true}, journalOwner); err == nil || err.Error() != string(access.MsgNoPrivate) {
+	if err := wk.MayPutAt(access.Asker{Name: "alice", NoPrivate: true}, journalOwner); err == nil || err.Error() != string(access.MsgNoPrivate) {
 		t.Errorf("a connection not given the private pages: %v", err)
 	}
 }
@@ -287,11 +289,11 @@ func TestEndOverAStrayListEntryNamesItOnlyToTheSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	folder := strings.TrimPrefix(filepath.Dir(dir), wk.Cfg.Data+"/") + "/"
-	if _, err := wk.EndSpaceOp(AsUser("dana"), "dev", "", "", "", "", false); err == nil || strings.Contains(err.Error(), "secretplans") || !strings.Contains(err.Error(), folder+" can't be read") {
+	if _, err := wk.EndSpaceOp(access.AsUser("dana"), "dev", "", "", "", "", false); err == nil || strings.Contains(err.Error(), "secretplans") || !strings.Contains(err.Error(), folder+" can't be read") {
 		t.Errorf("an admin outside the space: %v", err)
 	}
 	wk.Settings().Users["alice"].Role = people.RoleAdmin // in dev, to manage it
-	if _, err := wk.EndSpaceOp(AsUser("alice"), "dev", "", "", "", "", false); err == nil || !strings.Contains(err.Error(), folder+"lists/secretplans can't be read") {
+	if _, err := wk.EndSpaceOp(access.AsUser("alice"), "dev", "", "", "", "", false); err == nil || !strings.Contains(err.Error(), folder+"lists/secretplans can't be read") {
 		t.Errorf("a member: %v", err)
 	}
 }
@@ -303,9 +305,9 @@ func TestRemovesYesIsToItsOwnSpace(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	spacesWriteSpace(t, wk, "~alice/diary", "title = Journal\n")
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	yes := removeYes(wk, alice, "journal")
-	var ask *AskError
+	var ask *content.AskError
 	if err := wk.RemovePrivateSpaceOp(alice, "diary", yes); !errors.As(err, &ask) {
 		t.Fatalf("the journal's yes for the diary: %v", err)
 	}
@@ -321,14 +323,14 @@ func TestRemovesYesIsToItsOwnSpace(t *testing.T) {
 func TestARenameRepointsARemovedPrivateSpacesTasks(t *testing.T) {
 	t.Parallel()
 	wk := spacesGitOpsWiki(t)
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	spacesPutTestFile(t, wk, "notes.md", "# Notes\n")
 	mustDo(t, wk.GitCommit("alice", "Save", filepath.Join(wk.Cfg.Data, "notes.md")))
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	if _, err := wk.CreateListOp(alice, "errands", true, false, "journal", ""); err != nil {
 		t.Fatal(err)
 	}
-	spacesWriteTasks(t, wk, journalOwner, &Task{ID: "j1", Title: "Read [[notes]]", List: "errands", Owner: journalOwner})
+	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j1", Title: "Read [[notes]]", List: "errands", Owner: journalOwner})
 	if err := removeAsked(t, wk); err != nil {
 		t.Fatal(err)
 	}

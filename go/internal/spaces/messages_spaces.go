@@ -1,11 +1,25 @@
-// Messages of spaces: the spaces' files and operations (spaceops.go,
-// spaceentries.go, settingsedit.go), the pages counted (spacemoves.go), a
-// place's folder moved (spacefolders.go), groups (groupops.go) and signing
-// up (signup.go).
+// Messages of spaces: the texts its refusals and answers say, a part of
+// the catalog (go/internal/wiki/messages.go says how one is added;
+// go/messages_guard_test.go holds them): the spaces' files and operations
+// (spaceops.go, spaceentries.go, settingsedit.go), the pages counted
+// (spacemoves.go), a place's folder moved (spacefolders.go), groups
+// (groupops.go) and signing up (signup.go). This file names the types
+// message and said (of internal/said).
 
-package wiki
+package spaces
 
-import "zonewiki/internal/access"
+import (
+	"zonewiki/internal/access"
+	saidpkg "zonewiki/internal/said"
+)
+
+// message: a text of the catalog, a format its values are put into
+// (said.Message).
+type message = saidpkg.Message
+
+// said: a text of the catalog with its values, made by with
+// (msgSpaceName.With(name)) and told by String() (said.Said).
+type said = saidpkg.Said
 
 // Writing a space's member list or title (SetSpaceMembers, SetSpaceTitle,
 // ChangeSpaceFile).
