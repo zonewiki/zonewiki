@@ -162,7 +162,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	current := pageExists && sv.wk.IsCurrent(path, entries)
+	current := pageExists && sv.wk.IsCurrent(r.Context(), slug, entries)
 	var rows []historyRow
 	for i, e := range entries {
 		href := mdtext.PathURL("revision", slug) + "/" + e.Sha
@@ -235,7 +235,11 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	i := history.VersionIndex(entries, sha)
-	content, deleted, found := sv.wk.VersionText(path, entries, sha)
+	content, deleted, found, err := sv.wk.VersionText(r.Context(), path, entries, sha)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	gone := false
 	if !found && !pagefiles.Exists(path) {
 		// Deleted Pages' line of a page gone that the history of its name no
@@ -255,7 +259,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	}
 	title := mdtext.PageTitle(content, slug)
 	pageExists := pagefiles.Exists(path)
-	current := pageExists && sv.wk.IsCurrent(path, entries)
+	current := pageExists && sv.wk.IsCurrent(r.Context(), slug, entries)
 	when := mdtext.RunePrefix(sha, 7)
 	if i >= 0 {
 		when = entries[i].Time

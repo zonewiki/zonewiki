@@ -68,7 +68,7 @@ func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 	if text := fileText(t, filepath.Join(cn.Cfg.Data, "spaces/ops/p.md")); strings.Contains(text, "first dev words") {
 		t.Errorf("dev's past restored into ops: %q", text)
 	}
-	if _, _, ok := cn.VersionText(filepath.Join(cn.Cfg.Data, "spaces/ops/p.md"), alices, first); ok {
+	if _, _, ok, err := cn.VersionText(t.Context(), filepath.Join(cn.Cfg.Data, "spaces/ops/p.md"), alices, first); ok || err != nil {
 		t.Error("a version from before the move is read in ops")
 	}
 }

@@ -89,7 +89,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     watchfile.go, tasksyntax.go, taskaddress.go,
     taskalias.go (taskmodel's types), tasksetup.go (syntax and logic:
     internal/tasksyntax, internal/tasklogic);
-  - history: changes.go, lastchange.go, deletedpages.go (commit
+  - history: changes.go, lastchange.go, deletedpages.go, versions.go (commit
     subjects' words: internal/commitwords);
 - **internal/search**: Search (searchstruct.go, sr), in Wiki:
   retrieval.go (what a search calls), searchdocs.go, searchindex.go,

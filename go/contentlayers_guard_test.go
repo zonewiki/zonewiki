@@ -30,7 +30,7 @@ import (
 //     lists followed, the tasks' news), the wiki's newest versions (the
 //     undo's and the task undo's, latestversions.go).
 //   - pages: pages, notes, folders, links, moves, merges, deleted pages,
-//     who changed a page last, grep.
+//     who changed a page last, a version's text (versions.go), grep.
 //   - tasks: tasks, lists, their syntax in page text, records, what a user
 //     has seen, a start's pass over the task files.
 //   - both: what works on pages and tasks alike: Changes and a page's
@@ -68,6 +68,7 @@ var contentLayerOf = map[string]string{
 	"pagemoves.go":      "pages",
 	"pageops.go":        "pages",
 	"pageopsedit.go":    "pages",
+	"versions.go":       "pages",
 	"pageopsimport.go":  "pages",
 	"pageopsrename.go":  "pages",
 	"pageopsundo.go":    "pages",

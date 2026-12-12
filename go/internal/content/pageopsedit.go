@@ -94,7 +94,10 @@ func (cn *Content) RestorePageOp(user access.Asker, slug, sha, suffix string) (o
 	if err != nil {
 		return nil, false, err
 	}
-	content, deleted, ok := cn.VersionText(path, log, sha)
+	content, deleted, ok, err := cn.VersionText(context.Background(), path, log, sha)
+	if err != nil {
+		return nil, false, err
+	}
 	if !ok || deleted {
 		return nil, false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, short, slug)
 	}

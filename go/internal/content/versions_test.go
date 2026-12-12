@@ -1,0 +1,166 @@
+package content
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/history"
+)
+
+// versionsTestWrite writes rel's text and, with a message, commits it; the
+// commit ("" without one).
+func versionsTestWrite(t *testing.T, cn *Content, rel, text, message string) string {
+	t.Helper()
+	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if message == "" {
+		return ""
+	}
+	if err := cn.GitCommit("", message, p); err != nil {
+		t.Fatal(err)
+	}
+	return headSHA(t, cn)
+}
+
+// versionsTestGit runs git in the wiki, failing the test where it fails;
+// the commit HEAD names after it.
+func versionsTestGit(t *testing.T, cn *Content, args ...string) string {
+	t.Helper()
+	if r := cn.RunGit(args...); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	return headSHA(t, cn)
+}
+
+// versionsTestPage: a page a.md written twice, renamed to c.md, written
+// again and deleted, each a commit; its entries newest first, as a page's
+// log gives them (each with the path the commit left it at), and the
+// commits.
+func versionsTestPage(t *testing.T, cn *Content) (entries []history.GitEntry, first, second, moved, third, gone string) {
+	t.Helper()
+	first = versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
+	second = versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
+	versionsTestGit(t, cn, "mv", "a.md", "c.md")
+	moved = versionsTestGit(t, cn, "commit", "-q", "-m", "Rename a.md")
+	third = versionsTestWrite(t, cn, "c.md", "# A\nthree\n", "Update c")
+	versionsTestGit(t, cn, "rm", "-q", "c.md")
+	gone = versionsTestGit(t, cn, "commit", "-q", "-m", "Delete c")
+	entries = []history.GitEntry{{Sha: gone, Path: "c.md"}, {Sha: third, Path: "c.md"}, {Sha: moved, Path: "c.md"},
+		{Sha: second, Path: "a.md"}, {Sha: first, Path: "a.md"}}
+	return entries, first, second, moved, third, gone
+}
+
+// A version's path is the file's name at that commit (before a rename,
+// the old one); a sha none of the entries is leaves the path as asked.
+// Its text is the file at that commit, or for the commit that deleted it
+// the text deleted (deleted true); a sha that isn't the page's is no
+// version (ok false), not an empty text.
+func TestAVersionIsReadAtItsOwnPath(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	entries, first, second, moved, third, gone := versionsTestPage(t, cn)
+	now := filepath.Join(cn.Cfg.Data, "c.md")
+	if got := cn.VersionPath(now, entries, second[:10]); got != filepath.Join(cn.Cfg.Data, "a.md") {
+		t.Errorf("before the rename: %s", got)
+	}
+	if got := cn.VersionPath(now, entries, third); got != now {
+		t.Errorf("after the rename: %s", got)
+	}
+	other := filepath.Join(cn.Cfg.Data, "other.md")
+	if got := cn.VersionPath(other, entries, "0123456789abcdef"); got != other {
+		t.Errorf("no such version: %s", got)
+	}
+	for _, c := range []struct {
+		sha, want string
+		deleted   bool
+	}{{first, "# A\none\n", false}, {second, "# A\ntwo\n", false}, {moved, "# A\ntwo\n", false},
+		{third, "# A\nthree\n", false}, {gone, "# A\nthree\n", true}} {
+		text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, c.sha[:10])
+		if err != nil || !ok || text != c.want || deleted != c.deleted {
+			t.Errorf("%s: %q deleted %v ok %v %v, want %q deleted %v", c.sha[:7], text, deleted, ok, err, c.want, c.deleted)
+		}
+	}
+	if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, "0123456789abcdef"); ok || err != nil || text != "" || deleted {
+		t.Errorf("a sha that isn't the page's: %q %v %v %v", text, deleted, ok, err)
+	}
+	// The first version of a file in the wiki's first commit: no version
+	// before it to have deleted it from.
+	root := strings.TrimSpace(cn.RunGit("rev-list", "--max-parents=0", "HEAD").Stdout)
+	if text, deleted, ok, err := cn.VersionText(t.Context(), now, []history.GitEntry{{Sha: root, Path: "c.md"}}, root); ok || err != nil || deleted {
+		t.Errorf("a version without the file and no parent: %q %v %v %v", text, deleted, ok, err)
+	}
+}
+
+// A version whose text the history can't read (its blob gone from
+// .git/objects, or the wiki's .git gone) is an error: never read as
+// deleted in it, with the version before shown in its place (H1), nor as
+// no such version.
+func TestAVersionThatCantBeReadIsAnError(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
+	second := versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
+	entries := []history.GitEntry{{Sha: second, Path: "a.md"}, {Sha: first, Path: "a.md"}}
+	now := filepath.Join(cn.Cfg.Data, "a.md")
+	blob := strings.TrimSpace(cn.RunGit("rev-parse", second+":a.md").Stdout)
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, ".git", "objects", blob[:2], blob[2:])); err != nil {
+		t.Fatal(err)
+	}
+	if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, second); err == nil {
+		t.Errorf("a damaged version read: %q deleted %v ok %v", text, deleted, ok)
+	}
+	// The version that deleted it reads the damaged one's text: an error
+	// too, not "no text".
+	versionsTestGit(t, cn, "rm", "-q", "a.md")
+	gone := versionsTestGit(t, cn, "commit", "-q", "-m", "Delete a")
+	withGone := append([]history.GitEntry{{Sha: gone, Path: "a.md"}}, entries...)
+	if text, deleted, ok, err := cn.VersionText(t.Context(), now, withGone, gone); err == nil {
+		t.Errorf("the deletion of a damaged version read: %q deleted %v ok %v", text, deleted, ok)
+	}
+	if text, _, ok, err := cn.VersionText(t.Context(), now, entries, first); err != nil || !ok || text != "# A\none\n" {
+		t.Errorf("the version before: %q %v %v", text, ok, err)
+	}
+	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
+		t.Fatal(err)
+	}
+	if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, first); err == nil {
+		t.Errorf(".git gone: %q deleted %v ok %v", text, deleted, ok)
+	}
+}
+
+// The newest version is current while the page holds its text: not with
+// an edit on disk since, not once the file is gone, not without entries,
+// and not when the history can't give the version (a sha it doesn't know).
+func TestIsCurrentOnlyWhileThePageHoldsTheNewestVersion(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
+	second := versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
+	path := filepath.Join(cn.Cfg.Data, "a.md")
+	entries := []history.GitEntry{{Sha: second, Path: "a.md"}, {Sha: first, Path: "a.md"}}
+	if !cn.IsCurrent(t.Context(), "a", entries) {
+		t.Error("the page as committed isn't current")
+	}
+	if cn.IsCurrent(t.Context(), "a", entries[1:]) {
+		t.Error("an older version is current")
+	}
+	if cn.IsCurrent(t.Context(), "a", nil) {
+		t.Error("no entries: current")
+	}
+	if cn.IsCurrent(t.Context(), "a", []history.GitEntry{{Sha: "0123456789abcdef0123456789abcdef01234567", Path: "a.md"}}) {
+		t.Error("a version the history can't give: current")
+	}
+	versionsTestWrite(t, cn, "a.md", "# A\ntwo, edited\n", "")
+	if cn.IsCurrent(t.Context(), "a", entries) {
+		t.Error("an edit on disk since: current")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if cn.IsCurrent(t.Context(), "a", entries) {
+		t.Error("the file gone: current")
+	}
+}
