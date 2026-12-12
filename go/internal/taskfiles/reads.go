@@ -147,7 +147,11 @@ func (s *Store) FindStrict(id string) (*Task, error) {
 
 // FindEachStrict: FindStrict of each of ids, the task files read once for
 // all of them: by id, the task found (an id found in no case is absent).
+// No ids reads nothing.
 func (s *Store) FindEachStrict(ids []string) (map[string]*Task, error) {
+	if len(ids) == 0 {
+		return map[string]*Task{}, nil
+	}
 	s.view.RLock()
 	defer s.view.RUnlock()
 	tasks, err := s.everyStrict()

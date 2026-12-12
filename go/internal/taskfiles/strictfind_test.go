@@ -65,3 +65,38 @@ func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 		})
 	}
 }
+
+// FindEachStrict finds each id as FindStrict would, the files read once:
+// an exact id over one that differs in case only, a case-only match where
+// there is no exact one, an absent id not in the answer; no ids read nothing.
+func TestFindEachStrictFindsEachIDInOneRead(t *testing.T) {
+	f := newStore(t, "alice")
+	if err := Write(f.OpenPath(taskmodel.SharedOwner), []*Task{task("ab", "", ""), task("AB", "", ""), task("Cd", "", "")}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(f.ArchivePath(taskmodel.UserOwner("alice"), "2026-03"), []*Task{task("ef", "", "2026-03-02T10:00:00Z")}, false); err != nil {
+		t.Fatal(err)
+	}
+	before := f.Looked()
+	found, err := f.FindEachStrict([]string{"AB", "cd", "ef", "gone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := f.Looked() - before
+	for id, want := range map[string]string{"AB": "AB", "cd": "Cd", "ef": "ef"} {
+		if got := found[id]; got == nil || got.ID != want {
+			t.Errorf("%s: found %v, want %s", id, got, want)
+		}
+	}
+	if _, has := found["gone"]; has || len(found) != 3 {
+		t.Errorf("found %v", found)
+	}
+	before = f.Looked()
+	if _, err := f.FindStrict("ab"); err != nil || f.Looked()-before != one {
+		t.Errorf("one id looked at %d files, four at %d (%v)", f.Looked()-before, one, err)
+	}
+	before = f.Looked()
+	if found, err := f.FindEachStrict(nil); err != nil || len(found) != 0 || f.Looked() != before {
+		t.Errorf("no ids: %v, %v, %d looked", found, err, f.Looked()-before)
+	}
+}

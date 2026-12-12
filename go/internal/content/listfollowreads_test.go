@@ -35,3 +35,18 @@ func TestFollowingAListReadsTheTaskFilesOnce(t *testing.T) {
 		t.Errorf("following with one id unfollowed looked at %d task files, with six %d", one, six)
 	}
 }
+
+// With nothing unfollowed, following a list reads no task file at all.
+func TestFollowingAListWithNothingUnfollowedReadsNoTaskFile(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	teamList(t, cn, "alice")
+	cn.ChangeWatches("alice", func(w *Watched) bool { w.Unfollowed = nil; return true })
+	before := cn.TaskFiles.Looked()
+	if _, err := cn.FollowListOp(access.AsUser("alice"), "team", true); err != nil {
+		t.Fatal(err)
+	}
+	if n := cn.TaskFiles.Looked() - before; n != 0 {
+		t.Errorf("following with nothing unfollowed looked at %d task files", n)
+	}
+}

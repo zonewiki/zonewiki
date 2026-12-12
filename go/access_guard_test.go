@@ -483,8 +483,8 @@ func (s *source) taskfilesEveryone(n ast.Node) bool {
 // taskfilesReadsEveryone: n names one of everyoneReads, a method of
 // taskfiles.Store or of an interface, however reached (x.TaskFiles.Find,
 // an embedded Store's, a method value or expression), or one of
-// everyoneReadsByPath, a method of taskfiles.Store alone (an interface's
-// method of the name is another's).
+// everyoneReadsByPath, a method of taskfiles.Store; a method of an
+// interface of any of those names counts too (the Store may be behind it).
 func (s *source) taskfilesReadsEveryone(n ast.Node) bool {
 	id, ok := n.(*ast.Ident)
 	if !ok {
@@ -504,7 +504,7 @@ func (s *source) taskfilesReadsEveryone(n ast.Node) bool {
 		recv = p.Elem()
 	}
 	if types.IsInterface(recv) {
-		return !byPath
+		return true
 	}
 	named, ok := recv.(*types.Named)
 	return ok && named.Obj().Name() == "Store" && inTaskfiles
