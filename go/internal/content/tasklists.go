@@ -968,10 +968,15 @@ func (cn *Content) PlanListDelete(user access.Asker, l tasksyntax.ListInfo, targ
 	if toGeneral {
 		target = general
 	}
-	// The refs to it: in its owner's registry, and the pins of who sees it
-	// (PinOwners), as their follows go; no other place's registry.
+	// The refs to it (pins, own tabs): in its owner's registry, and of who
+	// sees it (PinOwners), as their follows go; of a private space's list,
+	// its user's own registry, where their pins and tabs are; no other
+	// place's registry.
 	owners := []access.Owner{l.Owner}
-	if !l.Private() {
+	if _, inSpace := l.Owner.Space(); inSpace {
+		user, _ := l.Owner.User()
+		owners = append(owners, taskmodel.UserOwner(user))
+	} else if !l.Private() {
 		owners = append(owners, slices.DeleteFunc(cn.PinOwners(l), func(o access.Owner) bool { return o == l.Owner })...)
 	}
 	plan := &tasksyntax.ListDeletePlan{List: l, Regs: map[access.Owner]*taskfiles.Registry{}}

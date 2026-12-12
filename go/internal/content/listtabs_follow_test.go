@@ -1,0 +1,180 @@
+package content
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
+)
+
+// listTabsFollowShared: the shared set of tabs the tests give a list.
+const listTabsFollowShared = "[\n      {\"name\": \"Open\", \"open\": \"1\"},\n      {\"name\": \"Work\", \"filter\": \"#work\"}\n    ]"
+
+// listTabsFollowSetShared gives owner's list name the shared set
+// listTabsFollowShared, in its entry, committed.
+func listTabsFollowSetShared(t *testing.T, cn *Content, owner access.Owner, name string) {
+	t.Helper()
+	reg, err := cn.TaskFiles.ReadListsStrict(owner)
+	if err != nil || reg.Find(name) == nil {
+		t.Fatalf("no list %s: %v", name, err)
+	}
+	if reg.Find(name).Extra == nil {
+		reg.Find(name).Extra = map[string]json.RawMessage{}
+	}
+	reg.Find(name).Extra["tabs"] = json.RawMessage(listTabsFollowShared)
+	listTabsFollowWrite(t, cn, owner, reg.Encode())
+}
+
+// listTabsFollowWrite writes owner's registry as text, committed.
+func listTabsFollowWrite(t *testing.T, cn *Content, owner access.Owner, text string) {
+	t.Helper()
+	rel, err := filepath.Rel(cn.Cfg.Data, cn.TaskFiles.ListsPath(owner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listsContentWriteWikiFiles(t, cn, "Registry", filepath.ToSlash(rel), text)
+}
+
+// listTabsFollowText: owner's registry as the file has it.
+func listTabsFollowText(t *testing.T, cn *Content, owner access.Owner) string {
+	t.Helper()
+	return fileText(t, cn.TaskFiles.ListsPath(owner))
+}
+
+// listTabsFollowOwn: a user's registry of no pins whose list_tabs holds
+// own tabs of key and, beside it, a key whose value is no set of tabs.
+func listTabsFollowOwn(key string) string {
+	return "{\n  \"lists\": [],\n  \"list_tabs\": {\n    \"zz/hand\": {\"a\" :1,  \"b\":[ ]} ,\n    \"" + key +
+		"\": [{\"name\": \"Mine\", \"filter\": \"@me\"}]\n  }\n}\n"
+}
+
+// A rename keeps the list's shared set in its entry, and renames the key
+// of bob's own tabs of it, who has no pin of it: his registry changed in
+// its tabs alone and is written, in Zonewiki's commit, the hand-written
+// key beside it byte for byte.
+func TestARenameKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	mustList(t, cn, "alice", "board", false)
+	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner, "board")
+	bob := taskmodel.UserOwner("bob")
+	listTabsFollowWrite(t, cn, bob, listTabsFollowOwn("board"))
+	if _, err := cn.RenameListOp(access.AsUser("alice"), "board", "plank", ""); err != nil {
+		t.Fatal(err)
+	}
+	if l, ok := tasksyntax.ResolveList("plank", cn.TaskLists(access.AsUser("alice"))); !ok || string(l.Tabs) != listTabsFollowShared ||
+		!slices.Equal(tasksyntax.ListTabsOf(l), []tasksyntax.TaskTab{{Name: "Open", Open: true}, {Name: "Work", Filter: "#work"}}) {
+		t.Errorf("plank: %+v %v", l, ok)
+	}
+	want := "\"zz/hand\": {\"a\" :1,  \"b\":[ ]},\n    \"plank\": [{\"name\": \"Mine\", \"filter\": \"@me\"}]\n  }"
+	if got := listTabsFollowText(t, cn, bob); !strings.Contains(got, want) || strings.Contains(got, "board") {
+		t.Errorf("bob's registry:\n%s", got)
+	}
+	if r := cn.RunGit("show", "--name-only", "--format=%s", "HEAD"); strings.Join(strings.Fields(r.Stdout), " ") != "Re-point links and pins to a renamed list spaces/~/bob/_tasks/lists.json" {
+		t.Errorf("the tabs' commit:\n%s", r.Stdout)
+	}
+}
+
+// A move into dev takes the list's shared set with its entry; alice's own
+// tabs of it (no pin) follow it to dev/board; bob's, who isn't in dev,
+// stay under the old ref, his registry untouched, as his pins would.
+func TestAMoveKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	alice, bob := access.AsUser("alice"), taskmodel.UserOwner("bob")
+	mustList(t, cn, "alice", "board", false)
+	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner, "board")
+	listTabsFollowWrite(t, cn, taskmodel.UserOwner("alice"), listTabsFollowOwn("board"))
+	listTabsFollowWrite(t, cn, bob, listTabsFollowOwn("board"))
+	bobWas := listTabsFollowText(t, cn, bob)
+	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
+	cn.PagesMu.Lock()
+	ref, err := cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "")
+	cn.PagesMu.Unlock()
+	if err != nil || ref != "dev/board" {
+		t.Fatalf("the move: %q, %v", ref, err)
+	}
+	if reg := cn.TaskFiles.ReadLists(taskmodel.SpaceOwner("dev")); reg.Find("board") == nil || string(reg.Find("board").Extra["tabs"]) != listTabsFollowShared {
+		t.Errorf("dev's registry:\n%s", reg.Encode())
+	}
+	reg := cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice"))
+	if got := tasksyntax.OwnListTabs(reg, "dev/board", ""); !slices.Equal(got, []tasksyntax.TaskTab{{Name: "Mine", Filter: "@me"}}) ||
+		!strings.Contains(string(reg.Raw("list_tabs")), "\"zz/hand\": {\"a\" :1,  \"b\":[ ]}") {
+		t.Errorf("alice's list_tabs: %s", reg.Raw("list_tabs"))
+	}
+	if got := listTabsFollowText(t, cn, bob); got != bobWas {
+		t.Errorf("bob's registry:\n%s", got)
+	}
+}
+
+// A delete drops bob's own tabs of the list, who has no pin of it, and
+// writes his registry for it; the key beside it stays.
+func TestADeleteDropsOwnTabs(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	mustList(t, cn, "alice", "board", false)
+	bob := taskmodel.UserOwner("bob")
+	listTabsFollowWrite(t, cn, bob, listTabsFollowOwn("board"))
+	if _, err := cn.DeleteListOp(access.AsUser("alice"), "board", "", false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	want := "\"list_tabs\": {\n    \"zz/hand\": {\"a\" :1,  \"b\":[ ]}\n  }"
+	if got := listTabsFollowText(t, cn, bob); !strings.Contains(got, want) || strings.Contains(got, "board") {
+		t.Errorf("bob's registry:\n%s", got)
+	}
+}
+
+// The delete of a list in alice's private space drops her pin and her own
+// tabs of it, kept in her own registry (not the space's); her other keys
+// stay.
+func TestADeleteInAPrivateSpaceReachesItsUsersRegistry(t *testing.T) {
+	t.Parallel()
+	cn := spacesWiki(t)
+	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	listsContentJournalList(t, cn, "todo")
+	alice := taskmodel.UserOwner("alice")
+	listTabsFollowWrite(t, cn, alice, "{\n  \"lists\": [],\n  \"pinned\": [\"private/journal/todo\", \"x\"],\n"+
+		"  \"list_tabs\": {\n    \"private/journal/todo\": [{\"name\": \"A\"}],\n    \"x\": [{\"name\": \"B\"}]\n  }\n}\n")
+	if _, err := cn.DeleteListOp(access.AsUser("alice"), "private/journal/todo", "", false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	reg := cn.TaskFiles.ReadLists(alice)
+	if !slices.Equal(reg.Pinned, []string{"x"}) || string(reg.Raw("list_tabs")) != "{\n    \"x\": [{\"name\": \"B\"}]\n  }" {
+		t.Errorf("alice's registry:\n%s", reg.Encode())
+	}
+}
+
+// A connection narrowed to the main space renames a list's key of own
+// tabs in no registry it doesn't reach: not bob's, nor alice's own (her
+// private space isn't given it); the list's shared set goes with it.
+func TestANarrowedRenameWritesNoOwnTabsOutsideItsReach(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	mustList(t, cn, "alice", "board", false)
+	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner, "board")
+	owners := []access.Owner{taskmodel.UserOwner("alice"), taskmodel.UserOwner("bob")}
+	var was []string
+	for _, o := range owners {
+		listTabsFollowWrite(t, cn, o, listTabsFollowOwn("board"))
+		was = append(was, listTabsFollowText(t, cn, o))
+	}
+	narrowed := access.Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main"})
+	cn.PagesMu.Lock()
+	_, err := cn.RenameListOp(narrowed, "board", "plank", "")
+	cn.PagesMu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, o := range owners {
+		if got := listTabsFollowText(t, cn, o); got != was[i] {
+			t.Errorf("%s's registry:\n%s", o, got)
+		}
+	}
+	if reg := cn.TaskFiles.ReadLists(taskmodel.SharedOwner); reg.Find("plank") == nil || string(reg.Find("plank").Extra["tabs"]) != listTabsFollowShared {
+		t.Errorf("the shared registry:\n%s", reg.Encode())
+	}
+}
