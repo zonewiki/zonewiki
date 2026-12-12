@@ -28,7 +28,7 @@ func (s *Store) walk(ctx context.Context, in storage.Scope, page func(p, slug st
 	if in.Empty() {
 		return nil
 	}
-	if err := in.Valid(s.rules); err != nil {
+	if err := in.Valid(s.rules, storage.PagesOnly); err != nil {
 		return err
 	}
 	root := s.root

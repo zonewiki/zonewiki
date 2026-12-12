@@ -89,19 +89,44 @@ func (s Scope) But(rels ...string) Scope {
 // folders); a refused one is not empty.
 func (s Scope) Empty() bool { return len(s.parts) == 0 && s.bad == "" }
 
-// Valid: nil where a store may read the scope under the rules; else an
-// error that is ErrBadScope: Under(""), a folder the rules refuse, a rel
-// left out that is neither a folder nor a page they accept.
-func (s Scope) Valid(rules NameRules) error {
+// ScopeKind: the kind of question a scope is checked for (Valid).
+type ScopeKind int
+
+const (
+	// PagesOnly: a question about pages (the Pages methods): each folder
+	// is one a page may lie in under the name rules (no "_" or "."
+	// folder, a "~" only where the users' folders have it).
+	PagesOnly ScopeKind = iota + 1
+	// AnyFile: a question about any stored file (history, a file's
+	// entries, grep), which reaches _tasks and _assets too: each folder
+	// only a clean rel (CleanRel: nothing in .zone or .git, no "..", no
+	// leading "/").
+	AnyFile
+)
+
+// Valid: nil where a store may read the scope for a question of kind;
+// else an error that is ErrBadScope: Under(""), a folder that kind's rule
+// refuses, a rel left out that it refuses (for PagesOnly one that is
+// neither a folder nor a page the rules accept), an unknown kind.
+func (s Scope) Valid(rules NameRules, kind ScopeKind) error {
 	if s.bad != "" {
 		return fmt.Errorf("%w: %s", ErrBadScope, s.bad)
 	}
+	var folderOK, butOK func(string) bool
+	switch kind {
+	case PagesOnly:
+		folderOK, butOK = rules.FolderOK, func(b string) bool { return rules.FolderOK(b) || rules.PageOK(b) }
+	case AnyFile:
+		folderOK, butOK = func(f string) bool { return f == "" || CleanRel(f) }, CleanRel
+	default:
+		return fmt.Errorf("%w: no kind of question", ErrBadScope)
+	}
 	for _, p := range s.parts {
-		if p.kind != partWhole && !rules.FolderOK(p.folder) {
+		if p.kind != partWhole && !folderOK(p.folder) {
 			return fmt.Errorf("%w: the folder %q", ErrBadScope, p.folder)
 		}
 		for _, b := range p.but {
-			if b == "" || !rules.FolderOK(b) && !rules.PageOK(b) {
+			if b == "" || !butOK(b) {
 				return fmt.Errorf("%w: left out: %q", ErrBadScope, b)
 			}
 		}

@@ -25,7 +25,7 @@ internal/said 0/2 0.0%
 internal/search 821/979 83.9%
 internal/semantic 514/598 86.0%
 internal/settingsfile 151/158 95.6%
-internal/storage 77/79 97.5%
+internal/storage 84/86 97.7%
 internal/storage/storagetest 0/103 0.0%
 internal/store 1273/1658 76.8%
 internal/taskfiles 933/1075 86.8%

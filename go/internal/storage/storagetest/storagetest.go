@@ -218,7 +218,7 @@ func contractListing(t *testing.T, ctx context.Context, st storage.Pages, list f
 			t.Errorf("%s: %q, %v; want %q", c.name, got, err, c.want)
 		}
 	}
-	for _, in := range []storage.Scope{storage.Under(""), storage.Under("_x"), storage.Under(".zone"), storage.Under("notes/../_x"),
+	for _, in := range []storage.Scope{storage.Under(""), storage.Under("_x"), storage.Under("_tasks"), storage.Under("_assets"), storage.Under(".zone"), storage.Under(".git"), storage.Under("notes/../_x"),
 		storage.Under("notes/~x"), storage.In("../x"), storage.Whole().But(".."), storage.Whole().And(storage.Under(""))} {
 		if got, err := slugs(in); !errors.Is(err, storage.ErrBadScope) || got != nil {
 			t.Errorf("%+v: %q, %v: not ErrBadScope", in, got, err)

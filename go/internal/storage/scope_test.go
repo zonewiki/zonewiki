@@ -17,15 +17,15 @@ var rules = NameRules{Page: func(slug string) bool { return !strings.HasPrefix(s
 func TestTheZeroScopeHoldsNothing(t *testing.T) {
 	t.Parallel()
 	for name, s := range map[string]Scope{"zero": {}, "Under()": Under(), "In()": In(), "zero.But": Scope{}.But("a")} {
-		if !s.Empty() || s.Covers("a") || s.Covers("a/b") || s.Enters("a") || s.Valid(rules) != nil {
-			t.Errorf("%s: empty %v, covers %v, enters %v, valid %v", name, s.Empty(), s.Covers("a"), s.Enters("a"), s.Valid(rules))
+		if !s.Empty() || s.Covers("a") || s.Covers("a/b") || s.Enters("a") || s.Valid(rules, PagesOnly) != nil {
+			t.Errorf("%s: empty %v, covers %v, enters %v, valid %v", name, s.Empty(), s.Covers("a"), s.Enters("a"), s.Valid(rules, PagesOnly))
 		}
 	}
 	bad := Under("")
-	if bad.Empty() || !errors.Is(bad.Valid(rules), ErrBadScope) || bad.Covers("a") || bad.Enters("a") {
-		t.Errorf(`Under(""): empty %v, valid %v`, bad.Empty(), bad.Valid(rules))
+	if bad.Empty() || !errors.Is(bad.Valid(rules, PagesOnly), ErrBadScope) || bad.Covers("a") || bad.Enters("a") {
+		t.Errorf(`Under(""): empty %v, valid %v`, bad.Empty(), bad.Valid(rules, PagesOnly))
 	}
-	if !errors.Is(Whole().And(Under("")).Valid(rules), ErrBadScope) || !errors.Is(Under("").But("a").Valid(rules), ErrBadScope) {
+	if !errors.Is(Whole().And(Under("")).Valid(rules, PagesOnly), ErrBadScope) || !errors.Is(Under("").But("a").Valid(rules, PagesOnly), ErrBadScope) {
 		t.Error(`Under("") joined to another scope is read`)
 	}
 	if !Whole().Covers("a") || !Whole().Covers("a/b/c") || !Whole().Enters("a/b") {
@@ -79,12 +79,12 @@ func TestAScopeCoversItsFoldersOnly(t *testing.T) {
 func TestAScopeNamesOnlyWhatTheRulesAccept(t *testing.T) {
 	t.Parallel()
 	for _, s := range []Scope{Under("_x"), Under("a/../b"), Under(".zone"), Under(".git"), Under("/a"), Under(`a\b`), In("a//b"), Whole().But(""), Whole().But("_x"), Whole().But("..")} {
-		if err := s.Valid(rules); !errors.Is(err, ErrBadScope) {
+		if err := s.Valid(rules, PagesOnly); !errors.Is(err, ErrBadScope) {
 			t.Errorf("%+v: %v", s, err)
 		}
 	}
 	for _, s := range []Scope{Whole(), In(""), Under("a/b"), Whole().But("a", "a/b")} {
-		if err := s.Valid(rules); err != nil {
+		if err := s.Valid(rules, PagesOnly); err != nil {
 			t.Errorf("%+v: %v", s, err)
 		}
 	}
@@ -144,5 +144,33 @@ func TestExistsKeepsAFailedStat(t *testing.T) {
 		if there != c.there || (err != nil) != c.fails {
 			t.Errorf("%v: %v, %v", c.err, there, err)
 		}
+	}
+}
+
+// A scope for any stored file reaches _tasks and _assets, which one for
+// pages refuses; both refuse what leaves the wiki or lies in .zone or
+// .git; no kind is no check.
+func TestAScopeForAnyFileReachesZonewikisFolders(t *testing.T) {
+	t.Parallel()
+	for _, s := range []Scope{Under("_tasks"), Under("_assets"), Under("notes/_assets"), In("_tasks/lists"), Whole().But("_tasks"), In("")} {
+		if err := s.Valid(rules, AnyFile); err != nil {
+			t.Errorf("AnyFile %+v: %v", s, err)
+		}
+	}
+	for _, s := range []Scope{Under("_tasks"), Under("_assets"), Whole().But("_tasks")} {
+		if err := s.Valid(rules, PagesOnly); !errors.Is(err, ErrBadScope) {
+			t.Errorf("PagesOnly %+v: %v", s, err)
+		}
+	}
+	for _, s := range []Scope{Under(".zone"), Under(".git"), Under(".git/objects"), In(".zone"), Under(".."), Under("a/../b"), Under("/a"), Under(`a\b`),
+		Whole().But(".zone"), Whole().But(".git"), Whole().But(""), Under("")} {
+		for _, kind := range []ScopeKind{PagesOnly, AnyFile} {
+			if err := s.Valid(rules, kind); !errors.Is(err, ErrBadScope) {
+				t.Errorf("kind %d %+v: %v", kind, s, err)
+			}
+		}
+	}
+	if err := Whole().Valid(rules, 0); !errors.Is(err, ErrBadScope) {
+		t.Errorf("no kind: %v", err)
 	}
 }
