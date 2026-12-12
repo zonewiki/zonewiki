@@ -7,6 +7,7 @@ package web
 
 import (
 	"cmp"
+	"errors"
 	"html/template"
 	"io"
 	"net/http"
@@ -408,11 +409,11 @@ func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	content, err := pagefiles.ReadText(path)
-	if err != nil {
-		serverError(w, r, err)
+	s, ok := sv.readToTick(w, r)
+	if !ok {
 		return
 	}
+	content := *s.Current
 	// The item is the one whose line the page view had (key): at idx, or,
 	// the page changed since the view loaded, wherever it is now, if it is
 	// there once. Checked on every tick: a view that ticked an item found
@@ -437,11 +438,37 @@ func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	toggled := render.ToggleNthCheckbox(content, idx, true, sv.wk.Now(), oplog.Logf)
-	if err := sv.wk.WriteDraft(userOf(r), r.PathValue("slug"), path, &content, toggled, false); err != nil {
-		pageFailed(w, r, err)
+	if err := sv.wk.WriteDraft(userOf(r), s, toggled, false); err != nil {
+		sv.tickFailed(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, M{"file_hash": mdtext.ContentHash(toggled)})
+}
+
+// tickFailed: the answer to a tick not written: the page changed since
+// it was read (by hand, before the write) as one changed since the view
+// (409 page_changed, the answer the page handles), else pageFailed's.
+func (sv *Server) tickFailed(w http.ResponseWriter, r *http.Request, err error) {
+	if sv.wk.ChangedMeanwhile(err) {
+		writeJSON(w, http.StatusConflict, M{"error": "page_changed"})
+		return
+	}
+	pageFailed(w, r, err)
+}
+
+// readToTick: the page a checkbox is ticked on, its text and the stamp
+// the tick rests on (EditorRead); ok false where it was answered (it
+// couldn't be read, or went away since the look before).
+func (sv *Server) readToTick(w http.ResponseWriter, r *http.Request) (*wiki.EditorSave, bool) {
+	s, err := sv.wk.EditorRead(r.PathValue("slug"))
+	if err == nil && s.Current == nil {
+		err = errors.New("the page went away while it was read")
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return nil, false
+	}
+	return s, true
 }
 
 // apiPreview renders posted markdown (the editor's live preview, a task

@@ -45,11 +45,12 @@ A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 `POST /api/save/<slug>` returns 200 `{ file_hash }`; for section edits `{ file_hash, start_char, end_char }` with updated anchors.
 A clean merge with another's change (`merge=1`) adds `merged`, `by` and the merged `content`.
 A conflict is 409 `{ error: "file_changed", file_hash, by, conflict }` (Merge on save in `docs/spec/editor.md`).
+A page changed on disk between the save's read and its write (by hand) is a conflict too, nothing written: 409 `{ error: "file_changed", file_hash }`, the hash of the text it holds now; Done's save (`POST /edit/<slug>`) then opens the conflict (`?conflict=1`).
 
 #### Ticking a checkbox
 
 `POST /api/toggle-checkbox/<slug>` finds the item by its line's `key` when the page changed since.
-It returns 200 `{ file_hash }`, or 409 `{ error: "page_changed" }` when the line is no longer there once (Task list checkboxes in `docs/spec/editor.md`).
+It returns 200 `{ file_hash }`, or 409 `{ error: "page_changed" }` when the line is no longer there once, or the page changed on disk between the tick's read and its write (nothing written) (Task list checkboxes in `docs/spec/editor.md`).
 
 #### A new page from a private page's link
 

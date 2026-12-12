@@ -26,6 +26,9 @@ const (
 	// msgPageChangedMeanwhile: a page changed between its read and the
 	// write (storage.ErrChanged).
 	msgPageChangedMeanwhile message = "Nothing was written: “%s” was changed meanwhile. Open it again and write again."
+	// msgPageChangedCallAgain: the same, said to an assistant
+	// (replace_in_pages).
+	msgPageChangedCallAgain message = "Nothing was written: “%s” was changed meanwhile. Read it again and call again."
 )
 
 // Linking to a new page in a folder (LinkNewOp).
@@ -109,7 +112,10 @@ const (
 	msgImportPageOutside       message = "Nothing was imported: “%s” isn't in %s/"
 	msgImportBadUploadName     message = "Nothing was imported: %q can't be an upload's name there"
 	msgImportUploadedMeanwhile message = "Nothing was imported: a file named %q was uploaded there meanwhile. Import again."
-	msgImportNoSuchFile        message = "Nothing was imported: %q is no file of what was imported"
+	// msgImportChangedMeanwhile: a page the import replaces changed
+	// between its look and the write (storage.ErrChanged).
+	msgImportChangedMeanwhile message = "Nothing was imported: “%s” was changed meanwhile. Import again."
+	msgImportNoSuchFile       message = "Nothing was imported: %q is no file of what was imported"
 )
 
 // Undoing changes (UndoChangesOp).

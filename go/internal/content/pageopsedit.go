@@ -204,11 +204,12 @@ type PageNewText struct {
 
 // ReplacePagesOp writes each page's new text, all in one commit message:
 // WritePagesOp with pages that are all there already, each resting on
-// its At (a page changed since refuses the whole, none written). what names the
+// its At (a page changed since refuses the whole, none written, the
+// assistant told to read it and call again). what names the
 // pages in the note about text kept first (KeepPendingPages). Returns how
 // many pages had text kept.
 func (cn *Content) ReplacePagesOp(user access.Asker, pages []PageNewText, message, what string) (kept int, err error) {
-	w := PagesWrite{Message: message, What: what}
+	w := PagesWrite{Message: message, What: what, door: doorAssistant}
 	for _, p := range pages {
 		w.Pages = append(w.Pages, PageWrite{Slug: p.Slug, Text: p.Text, At: p.At})
 	}
@@ -228,10 +229,11 @@ type PageWrite struct {
 // PagesWrite: what WritePagesOp writes, in one commit.
 type PagesWrite struct {
 	Pages   []PageWrite
-	Message string   // the commit's message, its suffix included
-	What    string   // names the pages in "Save <what>", the commit of text kept first
-	also    []string // other files to commit along, written by the caller (an import's uploads)
-	quiet   bool     // who the pages name is told nothing (news's mentions.go): an import's text was written elsewhere
+	Message string    // the commit's message, its suffix included
+	What    string    // names the pages in "Save <what>", the commit of text kept first
+	also    []string  // other files to commit along, written by the caller (an import's uploads)
+	quiet   bool      // who the pages name is told nothing (news's mentions.go): an import's text was written elsewhere
+	door    writeDoor // who is told of a page changed meanwhile (changedRefusal's words)
 }
 
 // WritePagesOp writes pages, each new or there already, in one commit:
@@ -284,8 +286,8 @@ func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err 
 			cn.Added(int64(len(p.Text)))
 		}
 	}
-	if errors.Is(err, storage.ErrChanged) {
-		return kept, cn.changedRefusal(w.Pages, files)
+	if cn.ChangedMeanwhile(err) { // never what was written all the same
+		return kept, cn.changedRefusal(w.Pages, files, w.door)
 	}
 	return kept, err
 }
@@ -327,9 +329,9 @@ func (cn *Content) pageStamp(slug string) (storage.Stamp, error) {
 // they were looked at (storage.ErrChanged), nothing written: the first new
 // page made meanwhile is said to exist (pageTaken), else the first page
 // there already whose stamp is not the one its write rested on (files',
-// as pageToWrite made them) said to have changed (msgPageChangedMeanwhile),
+// as pageToWrite made them) said to have changed (in door's words),
 // or the first there already where none is seen to differ.
-func (cn *Content) changedRefusal(pages []PageWrite, files []fileLand) error {
+func (cn *Content) changedRefusal(pages []PageWrite, files []fileLand, door writeDoor) error {
 	changed, first := "", ""
 	for i, p := range pages {
 		if p.IsNew {
@@ -345,8 +347,26 @@ func (cn *Content) changedRefusal(pages []PageWrite, files []fileLand) error {
 			}
 		}
 	}
-	return refusal.RefuseAs(refusal.RefusedConflict, msgPageChangedMeanwhile, cmp.Or(changed, first, pages[0].Slug))
+	slug := cmp.Or(changed, first, pages[0].Slug)
+	switch door {
+	case doorAssistant:
+		return refusal.RefuseAs(refusal.RefusedConflict, msgPageChangedCallAgain, slug)
+	case doorImport:
+		return refusal.RefuseAs(refusal.RefusedConflict, msgImportChangedMeanwhile, slug)
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgPageChangedMeanwhile, slug)
 }
+
+// writeDoor: who asked for a write of pages, as its refusals word it:
+// a person in the browser (the zero writeDoor), an assistant over MCP,
+// an import.
+type writeDoor int
+
+const (
+	doorBrowser writeDoor = iota
+	doorAssistant
+	doorImport
+)
 
 // SetAsideOp: the editor's text mine, which lost to theirs (what the page
 // holds: a conflict's Reload theirs), is committed as user's and the page
@@ -396,12 +416,12 @@ func (cn *Content) SetAsideOp(user access.Asker, slug, mine, theirs string) erro
 // holds is replaced, but never what was never in git, which is committed
 // first (keepPending), once the write may be made; then the text is the
 // user's draft, as any save (WriteDraft).
-func (cn *Content) KeepMineOp(user access.Asker, slug, path string, current *string, text string) error {
+func (cn *Content) KeepMineOp(user access.Asker, s *EditorSave, text string) error {
 	keep := func() error {
-		_, err := cn.KeepPending(path, slug)
+		_, err := cn.KeepPending(s.Path, s.Slug)
 		return err
 	}
-	return cn.writeDraft(user, slug, path, current, text, false, keep)
+	return cn.writeDraft(user, s, text, false, keep)
 }
 
 // LinkNewOp: the page slug, which isn't there yet and would be a shared one,
@@ -476,20 +496,24 @@ func (cn *Content) pointLinksOp(user access.Asker, on, slug, target string) erro
 	return err
 }
 
-// WriteDraft writes the editor's text to the page (current: what it holds,
-// nil for none; the same text isn't written again): an auto-save or a
-// ticked checkbox stays a draft, not committed; Done's save (commit)
+// WriteDraft writes the editor's text to the page s (s.Current: what it
+// holds, nil for none, read at its stamp: EditorRead; the same text isn't
+// written again): an auto-save or a ticked checkbox stays a draft, not
+// committed, the writer's (a draft Landing); Done's save (commit)
 // commits it as "Update <slug>", also when only the file was dirty.
 // Either continues the writer's text, so only another user's draft there
 // is committed first (commitOthersDraft), not the writer's own. A page's
 // first save makes it, so it needs room (CheckRoom); an edit never does.
-func (cn *Content) WriteDraft(user access.Asker, slug, path string, current *string, text string, commit bool) error {
-	return cn.writeDraft(user, slug, path, current, text, commit, nil)
+// The write rests on that stamp: a page changed since (by hand, between the
+// read and the write) refuses it, nothing written (ChangedMeanwhile).
+func (cn *Content) WriteDraft(user access.Asker, s *EditorSave, text string, commit bool) error {
+	return cn.writeDraft(user, s, text, commit, nil)
 }
 
 // writeDraft: WriteDraft, first done (where not nil) once the write may be
 // made, before another user's draft is committed.
-func (cn *Content) writeDraft(user access.Asker, slug, path string, current *string, text string, commit bool, first func() error) error {
+func (cn *Content) writeDraft(user access.Asker, s *EditorSave, text string, commit bool, first func() error) error {
+	slug, path, current := s.Slug, s.Path, s.Current
 	if !cn.CanWrite(user, slug) || cn.SafePath(slug) != path {
 		return cn.RefuseNotWritable(user, slug, msgNoPage.With(slug))
 	}
@@ -506,23 +530,18 @@ func (cn *Content) writeDraft(user access.Asker, slug, path string, current *str
 		}
 		return cn.CommitOthersDraft(user, slug, path)
 	}
-	if current == nil || *current != text {
-		if err := cn.WriteFile(user, path, &text, others); err != nil {
+	l := store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Draft: !commit}
+	if current != nil && *current == text {
+		if err := others(); err != nil || !commit {
 			return err
 		}
-		if current == nil {
-			cn.Added(int64(len(text)))
-		}
-	} else if err := others(); err != nil {
-		return err
+		return pagefiles.NotCommitted(cn.commitThere(user.Name, l.Message, path)) // the writer's own draft
 	}
-	if commit {
-		_, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Paths: []string{path}})
-		return pagefiles.NotCommitted(err)
-	} else {
-		cn.NoteDraft(path, user.Name)
+	_, err := cn.landFiles(user, []fileLand{{path: path, text: &text, at: s.at}}, others, l)
+	if current == nil && (err == nil || pagefiles.WrittenAnyway(err)) {
+		cn.Added(int64(len(text)))
 	}
-	return nil
+	return err
 }
 
 // ChangePageOp writes the page's text as change makes it from the text it

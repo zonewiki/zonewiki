@@ -58,6 +58,12 @@ type Landing struct {
 	Writes  []Write // placed in the order given; all or none, but for the MayFail ones
 	Expect  []Expect
 	Draft   bool // put in place, no version made; User kept as the writer of each
+	// Also: rels already in place, uncommitted (text left by a draft or
+	// written by hand, files written above the store), taken into the
+	// version with the writes, as they are; never taken back. A rel with
+	// nothing unversioned adds nothing (no version where nothing else
+	// changed, no error). Never with Draft.
+	Also []string
 	// Placed: called once by each Land (the task files' view given back,
 	// B6.3b): once the writes are in place or taken back, before the
 	// store makes the version, under its lock; and where the Landing is

@@ -251,8 +251,7 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cn := pullsWiki(t, true, map[string]string{"notes/a.md": "# A\n"})
 			writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns, dana:writes\n")
-			cur := "# A\n"
-			if err := cn.WriteDraft(access.AsUser("dana"), "notes/a", cn.SafePath("notes/a"), &cur, "# A\n\nDana's draft.\n", false); err != nil {
+			if err := cn.WriteDraft(access.AsUser("dana"), draftSaveRead(cn, "notes/a"), "# A\n\nDana's draft.\n", false); err != nil {
 				t.Fatal(err)
 			}
 			kept, err := move(cn)

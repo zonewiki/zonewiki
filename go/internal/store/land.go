@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"zonewiki/internal/atomicfile"
@@ -36,6 +37,11 @@ type Landing struct {
 	Expect []storage.Expect
 	Draft  bool
 	Placed func()
+	// Also: files in place already, uncommitted (a draft's text, one
+	// written by hand), committed as they are with the Writes, or alone,
+	// under CommitMu (storage.Landing's Also), as paths; never with Draft.
+	Also []string
+	also []string // Paths' and Also's rels, as the git store is handed them
 }
 
 // Step: a named point of a write, where a test (Steps) may stop it.
@@ -106,13 +112,13 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 			oplog.Logf("commit %q: %v", l.Message, err)
 		}
 	}()
-	switch writes := len(l.Writes) > 0 || len(l.Expect) > 0 || l.Draft; {
-	case !writes:
+	if !l.places() {
 		return st.landPaths(l)
-	case l.Draft && len(l.Paths) > 0:
-		return storage.Landed{}, errors.New("a draft with files written (Paths): refused, nothing written")
 	}
-	also, err := st.pathRels(l)
+	if l.Draft && len(l.Paths)+len(l.Also) > 0 {
+		return storage.Landed{}, errors.New("a draft with files written (Paths, Also): refused, nothing written")
+	}
+	also, err := st.pathRels(l.Message, append(slices.Clip(l.Paths), l.Also...))
 	if err != nil {
 		return storage.Landed{}, err
 	}
@@ -132,6 +138,13 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 	}
 }
 
+// places: l is the git store's to place or commit under its lock
+// (gitstore.Land): it writes, expects, is a draft or commits Also; else
+// it lands files on disk (Paths) as they did before.
+func (l Landing) places() bool {
+	return len(l.Writes) > 0 || len(l.Expect) > 0 || l.Draft || len(l.Also) > 0
+}
+
 // addedBytes: the bytes of l's texts written where nothing is to be
 // (an Expect of the zero stamp).
 func addedBytes(l Landing) int64 {
@@ -148,7 +161,7 @@ func addedBytes(l Landing) int64 {
 
 // storage: l as the store is handed it.
 func (l Landing) storage() storage.Landing {
-	return storage.Landing{User: l.User, Message: l.Message, Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Placed: l.Placed}
+	return storage.Landing{User: l.User, Message: l.Message, Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Placed: l.Placed}
 }
 
 // landStore: the git store of the wiki's pages (OpenPages'), landing as
@@ -162,16 +175,15 @@ func (st *Store) landStore(l *Landing, also []string) (*gitstore.Store, error) {
 	if !open {
 		return nil, fmt.Errorf("the pages' store isn't open for %s: nothing written", st.Cfg.Data)
 	}
-	o := st.gitOptions(l)
-	o.Also = also
-	return gs.With(o), nil
+	l.also = also
+	return gs.With(st.gitOptions(l)), nil
 }
 
 // landPaths: Land of files on disk (l.Paths), as the git store lands
 // them (gitstore.LandPaths). A path outside the wiki is an error, before
 // anything is synced.
 func (st *Store) landPaths(l Landing) (storage.Landed, error) {
-	rels, err := st.pathRels(l)
+	rels, err := st.pathRels(l.Message, l.Paths)
 	if err != nil {
 		return storage.Landed{}, err
 	}
@@ -179,13 +191,14 @@ func (st *Store) landPaths(l Landing) (storage.Landed, error) {
 	return gitstore.LandPaths(&o, st.Cfg.Data, l.storage(), rels)
 }
 
-// pathRels: l.Paths as rels of the wiki; an error for one outside it.
-func (st *Store) pathRels(l Landing) ([]string, error) {
-	rels := make([]string, 0, len(l.Paths))
-	for _, p := range l.Paths {
+// pathRels: paths, of a Landing with message, as rels of the wiki; an
+// error for one outside it.
+func (st *Store) pathRels(message string, paths []string) ([]string, error) {
+	rels := make([]string, 0, len(paths))
+	for _, p := range paths {
 		rel, ok := st.WikiRel(p)
 		if !ok || rel == ".." || strings.HasPrefix(rel, "../") {
-			return nil, fmt.Errorf("commit %q: %s is outside the wiki", l.Message, p)
+			return nil, fmt.Errorf("commit %q: %s is outside the wiki", message, p)
 		}
 		rels = append(rels, rel)
 	}
@@ -198,7 +211,7 @@ func (st *Store) pathRels(l Landing) ([]string, error) {
 // does (landed), each told of l as Steps hears it (nil: the Landing the
 // store hands on).
 func (st *Store) gitOptions(l *Landing) gitstore.Options {
-	o := gitstore.Options{CommitLock: &st.CommitMu, Drafts: relDrafts{st}, Sync: st.Cfg.Sync, Author: commitAuthor,
+	o := gitstore.Options{CommitLock: &st.CommitMu, Drafts: &st.drafts, Sync: st.Cfg.Sync, Author: commitAuthor,
 		Hooks: storage.Hooks{
 			Landed: func(sl storage.Landing, d storage.Landed) { st.landed(asStore(l, sl), d) },
 			Step:   func(step storage.Step, sl storage.Landing) error { return st.landStep(step, asStore(l, sl)) },

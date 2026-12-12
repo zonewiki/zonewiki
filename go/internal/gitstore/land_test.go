@@ -38,31 +38,8 @@ func (g gitLandGit) RunGitEnv(timeout time.Duration, input string, env []string,
 	return g.repo.Run(context.Background(), gitrepo.Call{Timeout: timeout, Input: input, Env: env}, args...)
 }
 
-// gitLandDrafts: the drafts a test's store notes, by rel.
-type gitLandDrafts struct {
-	mu sync.Mutex
-	by map[string]string
-}
-
-func (d *gitLandDrafts) DraftAuthor(rel string) string {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.by[rel]
-}
-
-func (d *gitLandDrafts) NoteDraft(rel, user string) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.by[rel] = user
-}
-
-func (d *gitLandDrafts) ForgetDrafts(rels ...string) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	for _, rel := range rels {
-		delete(d.by, rel)
-	}
-}
+// gitLandDrafts: the drafts a test's store notes, by rel (the store's own).
+type gitLandDrafts = DraftMap
 
 // gitLandStore: a git store over a new repository holding files,
 // committed, opened with rules and hooks; its drafts.
@@ -634,7 +611,8 @@ func TestGitstoreLandCommitsAlsoWithItsWrites(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(st.root, "up.png"), []byte("png"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	with := st.With(Options{Git: st.opts.Git, Drafts: drafts, Also: []string{"up.png"}})
+	with := st.With(Options{Git: st.opts.Git, Drafts: drafts})
+	up := []string{"up.png"}
 	with.failAt = func(what, path string) error {
 		if filepath.Base(path) == "b.md" {
 			return errors.New("the disk refused " + what)
@@ -642,7 +620,7 @@ func TestGitstoreLandCommitsAlsoWithItsWrites(t *testing.T) {
 		return nil
 	}
 	two := []storage.Write{{Rel: "a.md", Text: storagetest.Text("A2")}, {Rel: "b.md", Text: storagetest.Text("B2")}}
-	if _, err := with.Land(context.Background(), storage.Landing{User: "alice", Writes: two}); err == nil || pagefiles.WrittenAnyway(err) ||
+	if _, err := with.Land(context.Background(), storage.Landing{User: "alice", Writes: two, Also: up}); err == nil || pagefiles.WrittenAnyway(err) ||
 		drafts.DraftAuthor("up.png") != "" {
 		t.Errorf("taken back whole: %v, drafts %v: want the write's error, nothing noted", err, drafts.by)
 	}
@@ -653,12 +631,12 @@ func TestGitstoreLandCommitsAlsoWithItsWrites(t *testing.T) {
 		}
 		return inner(what, path)
 	}
-	if _, err := with.Land(context.Background(), storage.Landing{User: "alice", Writes: two}); !errors.Is(err, storage.ErrTakeBack) ||
+	if _, err := with.Land(context.Background(), storage.Landing{User: "alice", Writes: two, Also: up}); !errors.Is(err, storage.ErrTakeBack) ||
 		drafts.DraftAuthor("up.png") != "alice" || drafts.DraftAuthor("a.md") != "alice" {
 		t.Errorf("a take-back that failed: %v, drafts %v: want up.png and a.md alice's", err, drafts.by)
 	}
 	with.failAt = nil
-	d, err := with.Land(context.Background(), storage.Landing{User: "alice", Message: "both", Writes: two[1:]})
+	d, err := with.Land(context.Background(), storage.Landing{User: "alice", Message: "both", Writes: two[1:], Also: up})
 	if err != nil || !slices.Equal(d.Changed, []string{"b.md", "up.png"}) {
 		t.Errorf("%+v, %v: want b.md and up.png in one version", d, err)
 	}

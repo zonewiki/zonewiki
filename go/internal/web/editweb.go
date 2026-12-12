@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"zonewiki/internal/asker"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/render"
@@ -236,24 +235,23 @@ func postedContent(r *http.Request) string {
 
 // readEditorSave reads the editor's post, or answers it (bad slug, error).
 func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*wiki.EditorSave, bool) {
-	s := &wiki.EditorSave{Slug: r.PathValue("slug")}
-	if s.Path = sv.wk.SafePath(s.Slug); s.Path == "" {
-		badPageName(w, s.Slug)
+	slug := r.PathValue("slug")
+	if sv.wk.SafePath(slug) == "" {
+		badPageName(w, slug)
 		return nil, false
 	}
-	if sv.refuseWrite(w, r, s.Slug) {
+	if sv.refuseWrite(w, r, slug) {
+		return nil, false
+	}
+	s, err := sv.wk.EditorRead(slug) // the text now and the stamp the save rests on
+	if err != nil {
+		serverError(w, r, err)
 		return nil, false
 	}
 	s.Text, s.FileHash = postedContent(r), r.PostFormValue("file_hash")
 	start, okS := formInt(r, "start_char")
 	end, okE := formInt(r, "end_char")
 	s.Start, s.End, s.Section = start, end, s.FileHash != "" && okS && okE
-	current, err := pagefiles.CurrentText(s.Path)
-	if err != nil {
-		serverError(w, r, err)
-		return nil, false
-	}
-	s.Current = current
 	return s, true
 }
 
@@ -308,7 +306,11 @@ func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 		}
 		content = m.Content
 	}
-	if err := sv.wk.WriteDraft(userOf(r), s.Slug, s.Path, s.Current, content, true); err != nil {
+	if err := sv.wk.WriteDraft(userOf(r), s, content, true); err != nil {
+		if sv.wk.ChangedMeanwhile(err) { // changed by hand since it was read: as one changed since the editor's load
+			http.Redirect(w, r, conflict, http.StatusFound)
+			return
+		}
 		pageFailed(w, r, err)
 		return
 	}
@@ -345,20 +347,36 @@ func (sv *Server) apiSave(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	write := sv.wk.WriteDraft
+	var err error
 	if isForce || r.PostFormValue("overwrite") == "1" {
 		// Keep mine: whatever the page holds, but never what was never in git.
-		write = func(user asker.Asker, slug, path string, current *string, text string, _ bool) error {
-			return sv.wk.KeepMineOp(user, slug, path, current, text)
-		}
+		err = sv.wk.KeepMineOp(userOf(r), s, t.content)
+	} else {
+		err = sv.wk.WriteDraft(userOf(r), s, t.content, false)
 	}
-	if err := write(userOf(r), s.Slug, s.Path, s.Current, t.content, false); err != nil {
+	if sv.wk.ChangedMeanwhile(err) {
+		sv.changedMeanwhile(w, s)
+		return
+	}
+	if err != nil {
 		pageFailed(w, r, err)
 		return
 	}
 	sv.wk.DropDraft(userOf(r).Name, s.Path)
 	sv.wk.KeepBase(t.content)
 	writeJSON(w, http.StatusOK, t.answer(s, isForce))
+}
+
+// changedMeanwhile: the auto-save s refused, its page changed by hand
+// between the read and the write: the editor's conflict, as saveConflict
+// answers one changed since it loaded (409 file_changed), with the hash
+// of the text the page holds now to merge by hand from.
+func (sv *Server) changedMeanwhile(w http.ResponseWriter, s *wiki.EditorSave) {
+	answer := M{"error": "file_changed"}
+	if now, err := sv.wk.EditorRead(s.Slug); err == nil && now.Current != nil {
+		answer["file_hash"] = sv.wk.KeepGivenBase(*now.Current)
+	}
+	writeJSON(w, http.StatusConflict, answer)
 }
 
 // savedText: what an auto-save writes: the page's whole text, its hash

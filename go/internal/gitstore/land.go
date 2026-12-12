@@ -41,13 +41,6 @@ type Options struct {
 	Sync bool
 	// Author: git's --author for a user ("": none, the committer's).
 	Author func(user string) string
-	// Also: rels written above the store (internal/store's Paths, until
-	// their writers land through Land: the import's uploads, B6.2b),
-	// committed with the writes once they are placed and never taken
-	// back; where the writes are refused or taken back whole, left to
-	// the caller, who wrote them; where any are left in place uncommitted
-	// (ErrNotCommitted), User's drafts with them.
-	Also []string
 }
 
 // Drafts: who wrote a rel's uncommitted text (internal/store's drafts,
@@ -87,6 +80,28 @@ func (o *Options) keepDrafts(user string, rels []string) {
 			o.Drafts.NoteDraft(rel, user)
 		}
 	}
+}
+
+// draftPlaced: a draft's writes, rels, in place: the hook's step sync and
+// their folders synced (as a version's are), then each rel l.User's
+// draft (with git; a draft's writer wins over one noted before). A sync
+// that fails is ErrNotCommitted: the text is in place all the same, the
+// writer's.
+func (o *Options) draftPlaced(root string, l storage.Landing, rels []string) error {
+	err := o.step(storage.StepSync, l)
+	if err == nil && o.Sync {
+		paths := make([]string, len(rels))
+		for i, rel := range rels {
+			paths[i] = filepath.Join(root, filepath.FromSlash(rel))
+		}
+		err = atomicfile.SyncDirs(root, paths...)
+	}
+	if o.Drafts != nil && o.Git != nil {
+		for _, rel := range rels {
+			o.Drafts.NoteDraft(rel, l.User)
+		}
+	}
+	return notCommitted(err)
 }
 
 // step: the hook's stop at step, nil without one.
@@ -142,21 +157,16 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	placed()
 	if err != nil {
 		if errors.Is(err, storage.ErrNotCommitted) { // the take-back left some: Also's stand with them
-			s.opts.keepDrafts(l.User, s.opts.Also)
+			s.opts.keepDrafts(l.User, l.Also)
 		}
 		s.opts.keepDrafts(l.User, d.Written)
 		return d, err
 	}
 	p.kept = true
 	if l.Draft {
-		if s.opts.Drafts != nil && s.opts.Git != nil {
-			for _, rel := range d.Written {
-				s.opts.Drafts.NoteDraft(rel, l.User)
-			}
-		}
-		return d, nil
+		return d, s.opts.draftPlaced(s.root, l, d.Written)
 	}
-	c, err := landPlaced(&s.opts, s.root, l, append(p.touched(), s.opts.Also...))
+	c, err := landPlaced(&s.opts, s.root, l, append(p.touched(), l.Also...))
 	d.Version, d.Parent, d.Changed, d.Tells = c.Version, c.Parent, c.Changed, c.Tells
 	return d, notCommitted(err)
 }
@@ -191,6 +201,9 @@ func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 	p := &landPlan{s: s, l: l, before: map[string][]byte{}}
 	if err := storage.NamedTwice(l.Writes); err != nil {
 		return nil, err
+	}
+	if l.Draft && len(l.Also) > 0 {
+		return nil, errors.New("gitstore: a draft with rels already in place (Also): refused, nothing written")
 	}
 	for _, w := range l.Writes {
 		to, err := s.writable(w.Rel)

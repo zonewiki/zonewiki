@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"zonewiki/internal/gitstore"
 	"zonewiki/internal/settingsfile"
 )
 
@@ -51,10 +52,10 @@ type Store struct {
 	spoolMu sync.Mutex
 	// drafts: a page's file, as git names it (WikiRel) → the user whose
 	// save last wrote it without a commit (the editor's auto-save, a ticked
-	// checkbox), under draftsMu. In memory, as Zonewiki is one process;
-	// after a restart an uncommitted file's author is unknown.
-	draftsMu sync.Mutex
-	drafts   map[string]string
+	// checkbox): the git store's (gitstore.DraftMap), noted by its Land.
+	// In memory, as Zonewiki is one process; after a restart an
+	// uncommitted file's author is unknown.
+	drafts gitstore.DraftMap
 
 	// used: what the wiki holds, in bytes, as storage-max counts it: every
 	// file in the data directory but .git/ and Zonewiki's own folder
@@ -167,7 +168,6 @@ type Store struct {
 // own (NewWiki), a test of the store alone passes no-ops.
 func New(committed func(c Commit), settingsSwapped func(), settingsTaken func(old, s *Settings)) *Store {
 	st := &Store{
-		drafts:          map[string]string{},
 		Committed:       committed,
 		SettingsSwapped: settingsSwapped,
 		SettingsTaken:   settingsTaken,

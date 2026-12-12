@@ -196,6 +196,7 @@ func (cn *Content) landFiles(user access.Asker, files []fileLand, first func() e
 		l.Writes = append(l.Writes, storage.Write{Rel: rel, Text: f.text})
 		l.Expect = append(l.Expect, storage.Expect{Rel: rel, At: f.at})
 	}
+	cn.PageStore() // opened, as a write may be the first thing cn does
 	d, err := cn.LandWrites(context.Background(), l)
 	for _, rel := range d.Written {
 		written = append(written, paths[rel])
@@ -371,7 +372,7 @@ func (cn *Content) KeepPending(path, slug string) (bool, error) {
 	if files, err := cn.GitUncommitted(rel); err != nil || len(files) == 0 {
 		return false, pendingUnknown(err)
 	}
-	if _, err := cn.Land(store.Landing{User: cn.commitAuthorOf(path, ""), Message: commitwords.PageSaved.Say(slug), Paths: []string{path}}); err != nil {
+	if err := cn.commitThere(cn.commitAuthorOf(path, ""), commitwords.PageSaved.Say(slug), path); err != nil {
 		return false, pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
 	}
 	return true, nil
@@ -425,7 +426,7 @@ func (cn *Content) KeepPendingPages(paths []string, what string) (int, error) {
 		}
 	}
 	for _, a := range authors {
-		if _, err := cn.Land(store.Landing{User: a, Message: commitwords.PageSaved.Say(what), Paths: byAuthor[a]}); err != nil {
+		if err := cn.commitThere(a, commitwords.PageSaved.Say(what), byAuthor[a]...); err != nil {
 			return 0, pagefiles.WriteFailed("nothing was changed: pages with text not in git yet couldn't be committed first", err)
 		}
 	}

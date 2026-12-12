@@ -145,6 +145,7 @@ func contractLand(t *testing.T, make StoreMaker, _ Unlistable) {
 		"Placed once, before the hook":    landPlacedOnce,
 		"removes and moves":               landRemovesAndMoves,
 		"a draft makes no version":        landDraft,
+		"Also adds nothing versioned":     landAlsoVersioned,
 		"an ended context writes nothing": landEndedContext,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -412,6 +413,27 @@ func landDraft(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	v, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "notes/c.md", Text: Text("# C\n")}}})
 	if err != nil || v.Version == "" || !slices.Equal(v.Changed, []string{"notes/c.md"}) {
 		t.Errorf("a version after the draft: %+v, %v; want notes/c.md alone changed", v, err)
+	}
+}
+
+// landAlsoVersioned: Also of a rel with nothing unversioned makes no
+// version and no error, alone or beside a write; a draft with Also is
+// refused, nothing written.
+func landAlsoVersioned(t *testing.T, ctx context.Context, st landPages, h *hooked) {
+	d, err := st.Land(ctx, storage.Landing{User: "alice", Message: "nothing", Also: []string{"notes/a.md"}})
+	if err != nil || d.Version != "" || len(d.Changed) != 0 || len(h.calls()) != 0 {
+		t.Errorf("Also alone: %+v, %v, hook %+v; want no version, no error, no hook", d, err, h.calls())
+	}
+	v, err := st.Land(ctx, storage.Landing{User: "alice", Message: "c", Also: []string{"notes/a.md"}, Writes: []storage.Write{{Rel: "notes/c.md", Text: Text("# C\n")}}})
+	if err != nil || v.Version == "" || !slices.Equal(v.Changed, []string{"notes/c.md"}) {
+		t.Errorf("Also beside a write: %+v, %v; want notes/c.md alone changed", v, err)
+	}
+	was := landTexts(t, ctx, st)
+	if _, err := st.Land(ctx, storage.Landing{User: "bob", Draft: true, Also: []string{"notes/a.md"}, Writes: []storage.Write{{Rel: "notes/d.md", Text: Text("x")}}}); err == nil {
+		t.Error("a draft with Also: landed; want refused")
+	}
+	if now := landTexts(t, ctx, st); !maps.Equal(now, was) {
+		t.Errorf("a refused draft wrote: %v, was %v", now, was)
 	}
 }
 

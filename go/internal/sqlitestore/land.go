@@ -105,6 +105,9 @@ func (s *Store) landable(l storage.Landing) error {
 	if err := storage.NamedTwice(l.Writes); err != nil {
 		return err
 	}
+	if l.Draft && len(l.Also) > 0 { // Also: nothing is ever unversioned here
+		return errors.New("sqlitestore: a draft with rels already in place (Also): refused, nothing written")
+	}
 	for _, w := range l.Writes {
 		if !s.writable(w.Rel) || w.From != "" && !s.writable(w.From) {
 			return fmt.Errorf("%q from %q: %w", w.Rel, w.From, storage.ErrBadName)

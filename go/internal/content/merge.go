@@ -6,10 +6,12 @@
 package content
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -27,6 +29,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 )
@@ -46,13 +49,26 @@ func (cn *Content) CommitOthersDraft(user access.Asker, slug, path string) error
 	if files, err := cn.GitUncommitted(rel); err != nil || len(files) == 0 {
 		return pendingUnknown(err)
 	}
-	if _, err := cn.Land(store.Landing{User: author, Message: commitwords.PageSaved.Say(slug), Paths: []string{path}}); err != nil {
+	if err := cn.commitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
 		if !cn.CanSeePath(user, rel) {
 			return cn.unseenNotCommitted(err)
 		}
 		return pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s's draft of %s couldn't be committed first", author, slug), err)
 	}
 	return nil
+}
+
+// commitThere: what the files at paths hold uncommitted (a draft, an
+// edit on disk), committed as they are as user's with message, under the
+// commit lock (a Landing of Also, the pages' store opened first): the
+// one way content commits text it didn't write itself. Who user is, and
+// what may go into one commit, its callers decide (a draft's author, a
+// private folder's owner, Zonewiki for a group's place the writer
+// doesn't see).
+func (cn *Content) commitThere(user, message string, paths ...string) error {
+	cn.PageStore()
+	_, err := cn.LandWrites(context.Background(), store.Landing{User: user, Message: message, Also: paths})
+	return err
 }
 
 // unseenNotCommitted: what the writer is told when what another left
@@ -127,7 +143,7 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 		for i, fp := range files {
 			paths[i] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if _, err := cn.Land(store.Landing{User: "", Message: msg, Paths: paths}); err != nil {
+		if err := cn.commitThere("", msg, paths...); err != nil {
 			return cn.unseenNotCommitted(err)
 		}
 	}
@@ -141,7 +157,7 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 		for i, fp := range files {
 			paths[i] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if _, err := cn.Land(store.Landing{User: owner, Message: msg, Paths: paths}); err != nil {
+		if err := cn.commitThere(owner, msg, paths...); err != nil {
 			if !cn.CanSeePath(user, files[0]) {
 				return cn.unseenNotCommitted(err)
 			}
@@ -168,7 +184,7 @@ func (cn *Content) CommitDrafts() {
 		} else if !held {
 			continue
 		}
-		if _, err := cn.Land(store.Landing{User: authors[rel], Message: history.CommitMessage(rel), Paths: []string{path}}); err != nil {
+		if err := cn.commitThere(authors[rel], history.CommitMessage(rel), path); err != nil {
 			oplog.Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
 		}
 	}
@@ -188,8 +204,7 @@ func (cn *Content) CommitFile(user access.Asker, rel string) error {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, strings.TrimSuffix(rel, ".md")))
 	}
 	path := filepath.Join(cn.Cfg.Data, rel)
-	_, err := cn.Land(store.Landing{User: cn.commitAuthorOf(path, user.Name), Message: history.CommitMessage(rel), Paths: []string{path}})
-	return err
+	return cn.commitThere(cn.commitAuthorOf(path, user.Name), history.CommitMessage(rel), path)
 }
 
 // mayCommit: user may commit the uncommitted file at rel: a page they may
@@ -297,12 +312,39 @@ func (cn *Content) MergeText(base, theirs, mine, theirName string) (merged strin
 
 // EditorSave is what the editor posts: the text, the file's hash as the
 // editor loaded it, the section's range (when editing one), and the page's
-// text now (nil: no file).
+// text now (nil: no file) with the stamp of that read (EditorRead), which
+// the save's write rests on (its Expect).
 type EditorSave struct {
 	Slug, Path, Text, FileHash string
 	Start, End                 int
 	Section                    bool
 	Current                    *string
+	at                         storage.Stamp // the read Current came from
+}
+
+// EditorRead: the page slug as a save to it rests on: its path, its text
+// now (nil: no file there; line ends as "\n") and the stamp of that read
+// (the zero Stamp for none). A page the store can't read is an error,
+// never "no file".
+func (cn *Content) EditorRead(slug string) (*EditorSave, error) {
+	s := &EditorSave{Slug: slug, Path: cn.SafePath(slug)}
+	text, at, err := cn.PageStore().Read(context.Background(), path.Clean(slug))
+	switch {
+	case errors.Is(err, storage.ErrNotExist):
+	case err != nil:
+		return nil, err
+	default:
+		s.Current, s.at = &text, at
+	}
+	return s, nil
+}
+
+// ChangedMeanwhile: err says a save's page changed after the read it
+// rested on (storage.ErrChanged), nothing written: the editor's conflict.
+// A write that is in place all the same (pagefiles.WrittenAnyway) never
+// is one.
+func (cn *Content) ChangedMeanwhile(err error) bool {
+	return !pagefiles.WrittenAnyway(err) && errors.Is(err, storage.ErrChanged)
 }
 
 // ChangedSince: the page changed since the editor loaded it (whole-page edits).

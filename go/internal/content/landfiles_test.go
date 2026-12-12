@@ -181,8 +181,8 @@ func TestAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
 		landFilesWrite(t, cn, "index.md", "# Home\n\nTyped by hand during the copy.\n")
 	}}
 	_, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), src, "My Vault", "")
-	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msgPageChangedMeanwhile.With("index").String() {
-		t.Errorf("%v: want %q", err, msgPageChangedMeanwhile.With("index"))
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msgImportChangedMeanwhile.With("index").String() {
+		t.Errorf("%v: want %q", err, msgImportChangedMeanwhile.With("index"))
 	}
 	if !src.edited {
 		t.Fatal("the upload was never opened")
@@ -199,10 +199,15 @@ func TestAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
 
 // A note whose name is taken meanwhile (storage.ErrChanged) is tried
 // again once; taken again on the second try, it is refused as the name
-// taken, not answered as the store's error.
+// taken, not answered as the store's error; one written all the same
+// (ErrNotCommitted) is never tried again, whatever else it wraps.
 func TestANoteWhoseNameStaysTakenIsRefused(t *testing.T) {
 	t.Parallel()
 	changed := fmt.Errorf("%q is there: %w", "n.md", storage.ErrChanged)
+	written := pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, changed))
+	if retry, err := noteLanded("n", written, 1); retry || err != written {
+		t.Errorf("written all the same: retry %v, %v; want its error, no retry", retry, err)
+	}
 	if retry, err := noteLanded("n", changed, 1); !retry || err != nil {
 		t.Errorf("first try: retry %v, %v", retry, err)
 	}

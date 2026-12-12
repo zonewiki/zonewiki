@@ -2626,6 +2626,7 @@ var layerMembersToday = map[string]bool{
 	"internal/wiki/wikitest Store.RunGit":        true,
 	"internal/wiki/wikitest Store.Settings":      true,
 	"internal/wiki/wikitest Store.StartSettings": true,
+	"internal/wiki/wikitest Store.Steps":         true, // AtCommitOf: a test's hand edit at a commit step, no access given
 }
 
 // TestTheStoreIsReachedThroughTheWiki: outside the folders reachedThroughLayer

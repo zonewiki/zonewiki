@@ -207,10 +207,10 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return err
 		},
 		"the editor's save": func(cn *Content) error {
-			return cn.WriteDraft(dana, "wiki-guide", cn.SafePath("wiki-guide"), &guide, added, true)
+			return cn.WriteDraft(dana, draftSaveRead(cn, "wiki-guide"), added, true)
 		},
 		"the editor's draft": func(cn *Content) error {
-			return cn.WriteDraft(dana, "wiki-guide", cn.SafePath("wiki-guide"), &guide, added, false)
+			return cn.WriteDraft(dana, draftSaveRead(cn, "wiki-guide"), added, false)
 		},
 		"an edit set aside": func(cn *Content) error { return cn.SetAsideOp(dana, "wiki-guide", added, guide) },
 		"a rename": func(cn *Content) error {
@@ -317,7 +317,7 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 		},
 		"Keep mine after a conflict": func(cn *Content, _ string) error {
 			cur := wikiFile(cn, "wiki-guide.md")
-			return cn.KeepMineOp(dana, "wiki-guide", cn.SafePath("wiki-guide"), &cur, cur+"@diary.md\n")
+			return cn.KeepMineOp(dana, draftSaveRead(cn, "wiki-guide"), cur+"@diary.md\n")
 		},
 		"a rename": func(cn *Content, _ string) error {
 			_, _, err := cn.RenamePageOp(dana, "spaces/ops/q", "notes/x", "", "")
@@ -343,8 +343,7 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			cur := "# A\n"
-			if err := cn.WriteDraft(access.AsUser("owner"), "notes/a", cn.SafePath("notes/a"), &cur, "# A\n\nThe owner's draft.\n", false); err != nil {
+			if err := cn.WriteDraft(access.AsUser("owner"), draftSaveRead(cn, "notes/a"), "# A\n\nThe owner's draft.\n", false); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(cn.SafePath("spaces/ops/q"), []byte("# Q\n\n@../diary.md\n\nNot in git yet.\n"), 0o666); err != nil {

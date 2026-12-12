@@ -280,6 +280,19 @@ func LandFiles(wk *wiki.Wiki, user, message string, paths ...string) error {
 	return err
 }
 
+// AtCommitOf: do, each time a Land of user's that writes nothing itself
+// (text left uncommitted, committed as it is: a draft committed before
+// another's write) reaches its commit step: a hand edit between a write's
+// read and its write, for the tests of what the write then does.
+func AtCommitOf(wk *wiki.Wiki, user string, do func()) {
+	wk.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepCommit && len(l.Writes) == 0 && l.User == user {
+			do()
+		}
+		return nil
+	}
+}
+
 // HeadSHA: the commit the wiki's repository is at.
 func HeadSHA(t *testing.T, wk *wiki.Wiki) string {
 	t.Helper()

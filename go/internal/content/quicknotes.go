@@ -90,7 +90,7 @@ func (cn *Content) CreateQuicknote(user access.Asker, title string, content *str
 // written: not the store's error.
 func noteLanded(slug string, err error, tries int) (retry bool, _ error) {
 	switch {
-	case !errors.Is(err, storage.ErrChanged):
+	case pagefiles.WrittenAnyway(err) || !errors.Is(err, storage.ErrChanged): // written all the same: never tried again
 		return false, err
 	case tries == 1:
 		return true, nil
