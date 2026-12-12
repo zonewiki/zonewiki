@@ -48,7 +48,7 @@ A keep task can't repeat: both say what happens after done.
 
 - **c t** on any page opens a new task in your **Inbox**, starting today; you stay on the page.
   On a phone, the **Task** button in the bottom bar does the same.
-- **+ New** (or **n**) in a task list makes a task there: in that list, with its tags, and starting on the first day of the tab you are on (today on Today).
+- **+ New** (or **n**) in a task list makes a task there: in that list, with its tags, and starting on the first day of the tab you are on (today on Today, none on Open).
   A task list of no one list on a page of the main space or of a space you write in starts a new task in that space's list **general** (made with the first task when the space has none), so that whoever reads the page sees it (one that shows tasks by person, `assignee=`, keeps it in your Inbox); choose **🔒 Inbox** in **List** to keep it yours.
   On your own pages and your private spaces' it starts in your Inbox.
 - **Make a task** in the editor's formatting bar turns lines of a page into tasks and puts references to them in their place, handy for action items in meeting notes ([Make task](../spec/rendering.md#make-task)).
@@ -93,8 +93,8 @@ Every tab but Open is a saved filter: Today is the filter `by:today`, and in **M
 A tab follows its days: on Today a new task starts today, on a tab of the next two days it starts today too, and on a tab from next Monday on it starts on that Monday.
 A tab of one day has no Plan board; empty, a tab says what it covers ("Nothing planned up to tomorrow").
 
-Which tab a list opens on depends on what it is: your own tasks open on the first tab after Open (Today, unless you changed it), a shared list or your Inbox on Open.
-A link can open a tab by its name: `/tasks?mine=1&view=next_2_days` opens the tab **Next 2 days**.
+Which tab a list opens on depends on what it is: your own tasks open on the first tab besides Open (Today, unless you changed it), a shared list or your Inbox on Open.
+A link can open a tab by its name: `/tasks?mine=1&view=next_2_days` opens a tab you saved as **Next 2 days**.
 **Tab** and **Shift+Tab** switch tabs.
 
 ### Saving tabs
@@ -105,7 +105,7 @@ In **My tasks** and **All tasks** the tabs are yours to arrange:
   The tab keeps the filter, and the grouping and order you see.
 - The **⋯** right of the tabs, or a right-click on a tab, has **Rename…**, **Edit…**, **Move left**, **Move right** and **Delete**.
   **Edit…** changes the name, the filter, how the tab shows its tasks, its order and its WIP limit.
-- The first tab after Open can be renamed, edited and moved, but not deleted; **Open** can be renamed and moved.
+- The first tab besides Open, wherever Open stands, can be renamed, edited and moved, but not deleted; **Open** can be renamed and moved.
 
 My tasks' tabs are yours alone.
 All tasks' tabs are everyone's, set by the owners of the main space; anyone else can add tabs of their own after them, and **Edit…** on a tab of everyone's saves your own version of it, which takes its place for you.
@@ -214,7 +214,7 @@ A date word takes a day as a new task's title does: `today`, `tomorrow`, a weekd
 To plan tomorrow, filter the **Open** tab with `by:tomorrow`: everything that will be on Today tomorrow, as one list (`/tasks?mine=1&view=open&group=none&search=by:tomorrow`); **Save as tab** keeps it as a tab.
 An assistant knows the date words too: ask it for your tasks up to tomorrow, or those due before Friday.
 
-A new task made while filtering gets the filter's tags.
+A new task made while filtering gets the filter's tags, and on a saved tab the tab's tags too.
 The full syntax is in [Filtering](../spec/tasks.md#filtering); to search tasks and pages together, see [Search](search.md).
 
 ## Lists
