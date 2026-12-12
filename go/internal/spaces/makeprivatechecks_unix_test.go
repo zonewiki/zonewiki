@@ -1,0 +1,148 @@
+//go:build unix
+
+package spaces
+
+import (
+	"os"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+)
+
+// spacesMakePrivateSkips: spacesS3Skips' kinds of entry a page listing
+// skips, but a socket in place of the pipe: no file either, and one that
+// a read which got past the listing can't hang on (open fails at once),
+// so a check taken away fails its test, not the run's timeout.
+var spacesMakePrivateSkips = map[string]func(t *testing.T, wk *spacesTestWiki, rel string){
+	"socket":        spacesMakePrivateSocket,
+	"locked folder": spacesS3Skips["locked folder"],
+}
+
+// spacesMakePrivateSocket plants a socket at rel (a page's path) in wk:
+// bound where its name is short enough, then moved there.
+func spacesMakePrivateSocket(t *testing.T, wk *spacesTestWiki, rel string) {
+	t.Helper()
+	short, err := os.MkdirTemp("", "zs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(short) })
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Bind(fd, &syscall.SockaddrUnix{Name: filepath.Join(short, "s")}); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(short, "s"), p); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// spacesMakePrivateEach runs test once for each kind of skipped entry.
+func spacesMakePrivateEach(t *testing.T, test func(t *testing.T, skip func(t *testing.T, wk *spacesTestWiki, rel string))) {
+	for kind, skip := range spacesMakePrivateSkips {
+		t.Run(kind, func(t *testing.T) { test(t, skip) })
+	}
+}
+
+// makePrivateAgain's listing of the space's pages (inFrom), alone: where
+// it skipped an entry it is an error, never "no pages left", which would
+// make a folder of the name in Private the finish of a Make private that
+// stopped, pages perhaps left behind. The plan's question takes its yes
+// from that listing, so it is the plan's one look at them.
+func TestMakePrivateAgainsListingOfTheSpaceRefusesWhatItSkipped(t *testing.T) {
+	spacesMakePrivateEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
+		wk := spacesSpacesWiki(t)
+		spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+		spacesPutFile(t, wk, "spaces/~/alice/shed/beds.md", []byte("# Beds\n"))
+		alice := access.AsUser("alice")
+		sp, p := spacesMakePrivateSpace(t, wk, "shed")
+		if again, _, _, err := wk.makePrivateAgain(alice, sp, p); !again || err != nil {
+			t.Fatalf("no finish before: %v, %v", again, err)
+		}
+		skip(t, wk, "spaces/shed/deep/odd.md")
+		if again, _, _, err := wk.makePrivateAgain(alice, sp, p); again || err == nil {
+			t.Errorf("past the entry skipped: again %v, %v", again, err)
+		}
+	})
+}
+
+// makePrivateAgain's listing of the folder of the space's name in
+// Private (inTo), alone: where it skipped an entry (a socket named as a
+// page), and no page it could read is there, it is an error, never "no
+// folder of pages there", which folderInTheWay would let by as empty. A
+// folder that can't be listed never gets there: makePrivateAgain looks
+// at the folder first and finishes nothing (lookedAt), folderInTheWay
+// refusing it.
+func TestMakePrivateAgainsListingOfTheFolderInPrivateRefusesWhatItSkipped(t *testing.T) {
+	wk := spacesSpacesWiki(t)
+	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+	sp, p := spacesMakePrivateSpace(t, wk, "shed")
+	spacesMakePrivateSocket(t, wk, "spaces/~/alice/shed/deep/odd.md")
+	if again, _, _, err := wk.makePrivateAgain(access.AsUser("alice"), sp, p); again || err == nil {
+		t.Errorf("past the entry skipped: again %v, %v", again, err)
+	}
+}
+
+// folderInTheWay, alone: a folder of the space's name in Private whose
+// listing skipped an entry is in the way, never an empty one.
+func TestMakePrivatesFolderInTheWayRefusesWhatItSkipped(t *testing.T) {
+	spacesMakePrivateEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
+		wk := makePrivateWiki(t)
+		sp, p := spacesMakePrivateSpace(t, wk, "shed")
+		skip(t, wk, "spaces/~/alice/shed/odd.md")
+		if err := wk.folderInTheWay(access.AsUser("alice"), sp, p); err == nil {
+			t.Error("a folder whose listing skipped an entry is none in the way")
+		}
+	})
+}
+
+// The move's own listing (moveIntoPrivate's privateMoveYes), alone: an
+// entry skipped after the question was asked, in a space that held no
+// page then, refuses the move with nothing done: no private space's file,
+// the space not ended.
+func TestMakePrivatesMoveRefusesWhatItsListingSkipped(t *testing.T) {
+	spacesMakePrivateEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
+		wk := spacesSpacesWiki(t)
+		spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+		alice := access.AsUser("alice")
+		mk, err := wk.planMakePrivate(alice, "shed")
+		if err != nil {
+			t.Fatal(err)
+		}
+		skip(t, wk, "spaces/shed/deep/odd.md")
+		wk.PagesMu.Lock()
+		err = wk.moveIntoPrivate(alice, mk)
+		wk.PagesMu.Unlock()
+		if err == nil {
+			t.Error("moved past the entry skipped")
+		}
+		if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))); err == nil {
+			t.Error("the private space's file was written")
+		}
+		if sp, _ := wk.Space("shed"); sp.Ended {
+			t.Error("the shed ended")
+		}
+	})
+}
+
+// spacesMakePrivateSpace: the space name and its place, as Make private
+// reads them.
+func spacesMakePrivateSpace(t *testing.T, wk *spacesTestWiki, name string) (people.Space, place.Place) {
+	t.Helper()
+	sp, ok := wk.Space(name)
+	p, mok := managedPlace(name)
+	if !ok || !mok {
+		t.Fatalf("no space %s", name)
+	}
+	return sp, p
+}
