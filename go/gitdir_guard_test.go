@@ -2,8 +2,10 @@ package main
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"path/filepath"
 	"regexp"
@@ -31,22 +33,30 @@ var gitDirToday = map[string]int{
 	"internal/wiki/imports.go":            1, // an import leaves a repository's folder out
 	"internal/store/config.go":            2, // the start's kind: a folder with a history (until B6.8a, Upkeep)
 	"internal/store/gitstore.go":          6, // git set up, the untracking index, the lock (until B6.8a, Upkeep)
-	"internal/store/startkind.go":         2, // the start's messages, which name the folder
+	"internal/store/startkind.go":         1, // the start's message, which names the folder
 	"internal/store/storage.go":           1, // the usage count leaves git's folder out
 	"internal/wikiarchive/wikiarchive.go": 4, // an export's layout: the repository in it
 }
 
 // gitDirName: a string that names .git as a part of a path (not .github,
-// .gitignore and their kin).
-var gitDirName = regexp.MustCompile(`(^|[^A-Za-z0-9_-])\.git($|[^A-Za-z0-9_-])`)
+// .gitignore and their kin), in any case (a folder that ignores case, as
+// macOS's and Windows' do, takes .GIT for .git).
+var gitDirName = regexp.MustCompile(`(?i)(^|[^a-z0-9_-])\.git($|[^a-z0-9_-])`)
 
-// TestOnlyTheStoreNamesGitsFolder: the name .git is written in a string
-// (a path to stat, a folder to skip, a message) only in gitDirFolders'
-// packages, and elsewhere only as gitDirToday lists. Comments don't count;
-// the tests don't either (they set repositories up).
+// TestOnlyTheStoreNamesGitsFolder: the name .git is written (a path to
+// stat, a folder to skip, a message) only in gitDirFolders' packages, and
+// elsewhere only as gitDirToday lists. What counts is the value of a
+// constant expression, as go/types folds it (readTypedSource): a literal,
+// a concatenation ("." + "git"), a constant of one of gitDirFolders'
+// packages used outside them (history.GitFolder), and a slice or array of
+// bytes or runes written out ([]byte{46, 103, 105, 116}); a constant
+// declared outside them counts once, where it is written. A file go build
+// doesn't take here (another system's, a tag's) is read without types: its
+// string literals only. Comments don't count; the tests don't either (they
+// set repositories up).
 func TestOnlyTheStoreNamesGitsFolder(t *testing.T) {
+	s, _ := readTypedSource(t)
 	found := map[string]int{}
-	fset := token.NewFileSet()
 	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -54,22 +64,22 @@ func TestOnlyTheStoreNamesGitsFolder(t *testing.T) {
 		if d.IsDir() && (p == "testdata" || strings.HasSuffix(p, "/testdata") || p == "vendor") {
 			return filepath.SkipDir
 		}
-		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || gitDirFree(p) {
 			return nil
 		}
-		for _, folder := range gitDirFolders {
-			if strings.HasPrefix(p, folder) {
-				return nil
-			}
+		p = filepath.ToSlash(p)
+		if f := s.files[p]; f != nil {
+			found[p] += gitDirTyped(s, f)
+			return nil
 		}
-		f, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution)
+		f, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return err
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
 				if v, err := strconv.Unquote(lit.Value); err == nil && gitDirName.MatchString(v) {
-					found[filepath.ToSlash(p)]++
+					found[p]++
 				}
 			}
 			return true
@@ -93,4 +103,91 @@ func TestOnlyTheStoreNamesGitsFolder(t *testing.T) {
 			t.Errorf("%s: gitDirToday lists %d, and the source has %d: lower it, or take the entry out (the list only gets shorter)", file, n, found[file])
 		}
 	}
+}
+
+// gitDirFree: whether the file at p (from go/) is in one of gitDirFolders.
+func gitDirFree(p string) bool {
+	for _, folder := range gitDirFolders {
+		if strings.HasPrefix(filepath.ToSlash(p), folder) {
+			return true
+		}
+	}
+	return false
+}
+
+// gitDirTyped: how many times the type-checked file f names .git, by the
+// values of its outermost constant expressions and written-out byte and
+// rune lists (TestOnlyTheStoreNamesGitsFolder).
+func gitDirTyped(s *source, f *ast.File) int {
+	n := 0
+	ast.Inspect(f, func(node ast.Node) bool {
+		e, ok := node.(ast.Expr)
+		if !ok {
+			return true
+		}
+		if tv, ok := s.info.Types[e]; ok && tv.Value != nil {
+			if tv.Value.Kind() == constant.String && gitDirCounts(s, e) && gitDirName.MatchString(constant.StringVal(tv.Value)) {
+				n++
+			}
+			return false
+		}
+		if v, ok := gitDirChars(s, e); ok && gitDirName.MatchString(v) {
+			n++
+			return false
+		}
+		return true
+	})
+	return n
+}
+
+// gitDirCounts: whether a constant expression counts where it is used: all
+// do but a name of a constant declared outside gitDirFolders, counted at its
+// declaration.
+func gitDirCounts(s *source, e ast.Expr) bool {
+	id, ok := ast.Unparen(e).(*ast.Ident)
+	if sel, isSel := ast.Unparen(e).(*ast.SelectorExpr); isSel {
+		id, ok = sel.Sel, true
+	}
+	if !ok {
+		return true
+	}
+	c, ok := s.info.Uses[id].(*types.Const)
+	return !ok || c.Pkg() == nil || gitDirFree(strings.TrimPrefix(c.Pkg().Path(), "zonewiki/")+"/")
+}
+
+// gitDirChars: the text of a slice or array of bytes or runes written out
+// with constant elements ([]byte{'.', 'g', 'i', 't'}).
+func gitDirChars(s *source, e ast.Expr) (string, bool) {
+	lit, ok := e.(*ast.CompositeLit)
+	if !ok {
+		return "", false
+	}
+	var elem types.Type
+	switch u := s.info.TypeOf(lit).Underlying().(type) {
+	case *types.Slice:
+		elem = u.Elem()
+	case *types.Array:
+		elem = u.Elem()
+	default:
+		return "", false
+	}
+	if b, ok := elem.Underlying().(*types.Basic); !ok || b.Info()&types.IsInteger == 0 {
+		return "", false
+	}
+	var out []rune
+	for _, el := range lit.Elts {
+		if kv, ok := el.(*ast.KeyValueExpr); ok {
+			el = kv.Value // keyed: the order written, enough for a name spelled out
+		}
+		tv := s.info.Types[el]
+		if tv.Value == nil {
+			return "", false
+		}
+		r, ok := constant.Int64Val(constant.ToInt(tv.Value))
+		if !ok {
+			return "", false
+		}
+		out = append(out, rune(r))
+	}
+	return string(out), true
 }
