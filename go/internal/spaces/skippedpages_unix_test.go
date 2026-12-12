@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"zonewiki/internal/access"
@@ -159,20 +160,28 @@ func TestAnEndStopsWhereAPageCantBeListed(t *testing.T) {
 }
 
 // An end that moves the pages into a folder that can't be looked at
-// (its space's folder can't be listed) takes it for none in the way no
-// more: it moves nothing and doesn't end (moveFolderInto).
+// (its space's folder, or a folder on its way, can't be listed) takes it
+// for none in the way no more: it moves nothing and doesn't end
+// (moveFolderInto), and its answer doesn't name the wiki's folder on the
+// host (as a failed mkdir's would).
 func TestAnEndDoesntMoveIntoAFolderItCantLookAt(t *testing.T) {
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("this process lists a folder past its mode")
 	}
-	wk := spacesOpsWiki(t)
-	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
-	spacesPutFile(t, wk, "spaces/shed/tools.md", []byte("# Tools\n"))
-	spacesS3Lock(t, wk, "spaces/shed")
-	_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds")
-	spacesS3Refused(t, "End", err)
-	spacesS3Still(t, wk, "spaces/garden/beds.md")
-	if sp, _ := wk.Space("garden"); sp.Ended {
-		t.Error("the garden ended")
+	for locked, folder := range map[string]string{"spaces/shed": "beds", "spaces/shed/deep": "deep/beds"} {
+		wk := spacesOpsWiki(t)
+		spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
+		spacesPutFile(t, wk, "spaces/shed/tools.md", []byte("# Tools\n"))
+		spacesPutFile(t, wk, "spaces/shed/deep/x.md", []byte("# X\n"))
+		spacesS3Lock(t, wk, locked)
+		_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesMove, "shed", folder)
+		spacesS3Refused(t, "End", err)
+		if err != nil && strings.Contains(err.Error(), wk.Cfg.Data) {
+			t.Errorf("%s: the answer names the wiki's folder: %v", folder, err)
+		}
+		spacesS3Still(t, wk, "spaces/garden/beds.md")
+		if sp, _ := wk.Space("garden"); sp.Ended {
+			t.Errorf("%s: the garden ended", folder)
+		}
 	}
 }
