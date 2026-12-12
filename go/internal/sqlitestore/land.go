@@ -43,27 +43,36 @@ const (
 )
 
 // Land: the Landing in one transaction; storage.Lander says what it
-// promises.
+// promises. l.Placed is called once its writes are in the transaction or
+// refused, before the COMMIT; never with ErrBusy, which a COMMIT after it
+// therefore doesn't answer (the Landing was rolled back all the same).
 func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, error) {
+	placed := func() {
+		if l.Placed != nil {
+			l.Placed()
+		}
+	}
 	if err := s.landable(l); err != nil {
+		placed()
 		return storage.Landed{}, err
 	}
 	conn, err := s.write.Conn(ctx)
 	if err != nil {
-		return storage.Landed{}, busyOr(err)
+		return storage.Landed{}, busyOr(err, placed)
 	}
 	defer conn.Close()
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
-		return storage.Landed{}, busyOr(err)
+		return storage.Landed{}, busyOr(err, placed)
 	}
 	defer tx.Rollback()
 	d, err := s.landIn(ctx, tx, l)
-	if err == nil {
-		err = tx.Commit()
-	}
 	if err != nil {
-		return storage.Landed{}, busyOr(err)
+		return storage.Landed{}, busyOr(err, placed)
+	}
+	placed()
+	if err := tx.Commit(); err != nil {
+		return storage.Landed{}, err
 	}
 	if d.Version != "" && s.hooks.Landed != nil {
 		s.hooks.Landed(l, d)
@@ -72,12 +81,13 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 }
 
 // busyOr: err as ErrBusy where SQLite was busy or locked (another's
-// write), else as it is.
-func busyOr(err error) error {
+// write), else as it is, the Landing's Placed called (placed).
+func busyOr(err error, placed func()) error {
 	var e *sqlite.Error
 	if errors.As(err, &e) && (e.Code()&0xff == 5 || e.Code()&0xff == 6) { // SQLITE_BUSY, SQLITE_LOCKED
 		return fmt.Errorf("%w: %v", storage.ErrBusy, err)
 	}
+	placed()
 	return err
 }
 

@@ -554,7 +554,7 @@ then under the commit lock (which is also where a move's folders are made and a 
 A placing that fails (but a `MayFail` one, which is reported and the rest goes on) takes back all placed before it, the last first: a file changed gets its old bytes, one the landing made is taken away with the folders made for it, a move goes back; nothing is committed.
 A failure once the writes are placed (the folders' sync, the steps `sync` and `commit`, git) is `storage.ErrNotCommitted`, as `NotCommitted` (written, not committed: `WrittenAnyway`), the writes in `Landed.Written` and the user's drafts; any earlier refusal says nothing was written.
 A take-back that fails itself is `storage.ErrTakeBack`, which is `ErrNotCommitted` too, what it left changed in `Landed.Written` and the user's drafts, never "nothing written".
-`Landing.Placed` is called once by every landing, also one refused before anything is placed; a commit git made but didn't name still runs the hook (its sha "").
+`Landing.Placed` is called once by every landing, also one refused before anything is placed, in every store (the SQLite store after its inserts, before its `COMMIT`; never with `ErrBusy`, so a store calls it at most once per try and the door once in all); a commit git made but didn't name still runs the hook (its sha "").
 Its door retries a landing the store answers `ErrBusy` (none from the git store), never one that placed anything (`ErrNotCommitted` wins over an `ErrBusy` it wraps), refuses one whose adds (a text written with an `Expect` that it isn't there) the wiki has no room for (`CheckRoom`), and one with both `Paths` and `Writes`; the git store opened for reads (`OpenPages`) lands nothing, the door hands it the options of now (`With`).
 
 ### A page's history (`/history`)

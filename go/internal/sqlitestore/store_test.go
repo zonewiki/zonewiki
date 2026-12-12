@@ -164,7 +164,8 @@ func TestSqlitestoreReadsNoBrokenRowAsAPage(t *testing.T) {
 }
 
 // Another process's write lock held past the wait: ErrBusy, nothing
-// written; the same Landing lands once the lock is gone.
+// written, Placed not called; the same Landing lands once the lock is
+// gone, calling it once.
 func TestSqlitestoreAnswersALockHeldByAnotherWithErrBusy(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -182,16 +183,17 @@ func TestSqlitestoreAnswersALockHeldByAnotherWithErrBusy(t *testing.T) {
 	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 		t.Fatal(err)
 	}
-	l := storage.Landing{Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("x")}}}
-	if d, err := s.Land(ctx, l); !errors.Is(err, storage.ErrBusy) || len(d.Written) != 0 {
-		t.Errorf("%+v, %v; want ErrBusy", d, err)
+	placed := 0
+	l := storage.Landing{Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("x")}}, Placed: func() { placed++ }}
+	if d, err := s.Land(ctx, l); !errors.Is(err, storage.ErrBusy) || len(d.Written) != 0 || placed != 0 {
+		t.Errorf("%+v, %v, Placed called %d times; want ErrBusy, Placed not called", d, err, placed)
 	}
 	if _, err := conn.ExecContext(ctx, "ROLLBACK"); err != nil {
 		t.Fatal(err)
 	}
 	conn.Close()
-	if _, err := s.Land(ctx, l); err != nil {
-		t.Errorf("the same Landing after the lock: %v", err)
+	if _, err := s.Land(ctx, l); err != nil || placed != 1 {
+		t.Errorf("the same Landing after the lock: %v, Placed called %d times", err, placed)
 	}
 	if text, _, err := s.Read(ctx, "a"); err != nil || text != "x" {
 		t.Errorf("%q, %v", text, err)
