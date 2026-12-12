@@ -27,8 +27,8 @@ import (
 // SaveConfig writes f, if the settings it makes are good, and carries what
 // it does to the users' and groups' names into the spaces' lists
 // (saveConfig).
-func (wk *Wiki) SaveConfig(f *settingsfile.File) error {
-	_, moved, err := wk.saveConfig(f, "", nil)
+func (sps *Spaces) SaveConfig(f *settingsfile.File) error {
+	_, moved, err := sps.saveConfig(f, "", nil)
 	if moved {
 		return fmt.Errorf("not changed: %s changed while this command ran. Run it again.", people.ConfigName())
 	}
@@ -55,7 +55,7 @@ var errSettingsMoved = errors.New("the settings file changed since it was read")
 // in and left (logPeopleMoved). by is who a line of .zone/spaces.log
 // names ("" for Zonewiki or the host). An old no-login line, which
 // nothing reads, is left out of what is written.
-func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]string) (st os.FileInfo, moved bool, err error) {
+func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[string]string) (st os.FileInfo, moved bool, err error) {
 	if len(f.Lines) == 0 || !strings.HasPrefix(strings.TrimSpace(f.Lines[0]), "#") {
 		header := []string{"# Zonewiki's settings and users (docs/spec/users.md). " +
 			"Zonewiki reloads this file when it changes."}
@@ -78,22 +78,22 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 	}
 	// One command at a time, and only onto the file it read: another's
 	// change in between (a command, an editor) isn't overwritten.
-	if err := os.MkdirAll(filepath.Dir(wk.ConfigPath()), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Dir(sps.ConfigPath()), 0o777); err != nil {
 		return nil, false, err
 	}
-	unlock, err := store.LockFile(wk.ConfigPath() + ".lock")
+	unlock, err := store.LockFile(sps.ConfigPath() + ".lock")
 	if err != nil {
 		return nil, false, err
 	}
 	defer unlock()
-	b, err := os.ReadFile(wk.ConfigPath())
+	b, err := os.ReadFile(sps.ConfigPath())
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, false, err
 	}
 	if string(b) != f.Read {
 		return nil, true, errSettingsMoved
 	}
-	before, known := wk.settingsBefore(f.Read)
+	before, known := sps.settingsBefore(f.Read)
 	if !known {
 		// Which users and groups there were isn't known, so neither which
 		// names the change makes, whose entries would have to be taken out
@@ -105,16 +105,16 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 		return nil, false, fmt.Errorf("not changed: %w", err)
 	}
 	come, gone := namesChange(before, s)
-	if file, err := wk.takeOutEntries(by, come); err != nil {
+	if file, err := sps.takeOutEntries(by, come); err != nil {
 		return nil, false, fmt.Errorf("not changed: %w", entriesStuck(before, by, come, file, err))
 	}
-	if err := settingsfile.Write(wk.ConfigPath(), f.Text()); err != nil {
+	if err := settingsfile.Write(sps.ConfigPath(), f.Text()); err != nil {
 		return nil, false, err
 	}
-	st, err = os.Stat(wk.ConfigPath())
-	wk.entriesAfter(by, gone, renamed, s)
+	st, err = os.Stat(sps.ConfigPath())
+	sps.entriesAfter(by, gone, renamed, s)
 	if known {
-		wk.logPeopleMoved(by, before, s, renamed)
+		sps.logPeopleMoved(by, before, s, renamed)
 	}
 	return st, false, err
 }
@@ -141,13 +141,13 @@ func settingsError(text string) error {
 // settings SettingsOf gives for a file with an error, against which every
 // user and group would count as made, and every entry naming one would be
 // taken out.
-func (wk *Wiki) settingsBefore(text string) (s *people.Settings, known bool) {
+func (sps *Spaces) settingsBefore(text string) (s *people.Settings, known bool) {
 	if f, err := people.ParseConfig(text); err == nil {
 		if s, err := people.LoadSettings(f); err == nil {
 			return s, true
 		}
 	}
-	if s := wk.Settings(); s != nil {
+	if s := sps.Settings(); s != nil {
 		return s, true
 	}
 	return nil, false
@@ -267,14 +267,14 @@ func LeftGroup(before, now *people.Settings, group string) []string {
 // commands do (SaveConfig), then has Zonewiki take it now instead of within
 // the second (it takes effect once the requests running end, this one
 // too). The log names user as who made it.
-func (wk *Wiki) ChangeSettings(user string, edit func(f *settingsfile.File) error) error {
-	return wk.changeSettings(user, nil, edit)
+func (sps *Spaces) ChangeSettings(user string, edit func(f *settingsfile.File) error) error {
+	return sps.changeSettings(user, nil, edit)
 }
 
 // changeSettings: ChangeSettings, renamed saying which groups the change
 // renames (old → new name), so the spaces' lists carry them (saveConfig).
-func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func(f *settingsfile.File) error) error {
-	f, err := people.ReadConfigFile(wk.ConfigPath())
+func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit func(f *settingsfile.File) error) error {
+	f, err := people.ReadConfigFile(sps.ConfigPath())
 	if err != nil {
 		return err
 	}
@@ -285,19 +285,19 @@ func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func
 	if err := edit(f); err != nil {
 		return err
 	}
-	if _, moved, err := wk.saveConfig(f, user, renamed); moved {
+	if _, moved, err := sps.saveConfig(f, user, renamed); moved {
 		return fmt.Errorf("not changed: %w (%s, while this was saved). Try again.", errSettingsMoved, people.ConfigName())
 	} else if err != nil {
 		return err
 	}
-	wk.SettingsAuthor.Store(&user)
-	wk.ReloadMu.Lock()
-	wk.LastLook = time.Time{}
-	wk.ReloadMu.Unlock()
-	if err := wk.reloadSettings(); err != nil {
+	sps.SettingsAuthor.Store(&user)
+	sps.ReloadMu.Lock()
+	sps.LastLook = time.Time{}
+	sps.ReloadMu.Unlock()
+	if err := sps.reloadSettings(); err != nil {
 		// Refused (the first users, where the naming can't be done): the
 		// change is taken back, and its form says why.
-		if back := wk.settingsChangeTakenBack(f, existed); back != nil {
+		if back := sps.settingsChangeTakenBack(f, existed); back != nil {
 			return fmt.Errorf("refused (%v), %w", err, back) // not SettingsRefused: the form isn't to say "not changed"
 		}
 		return &SettingsRefused{err}
@@ -311,13 +311,13 @@ func (wk *Wiki) changeSettings(user string, renamed map[string]string, edit func
 // isn't that after (changed since, by a host or by a naming whose own
 // take-back failed, or a write that failed): the change may be in it, so
 // it isn't "not changed".
-func (wk *Wiki) settingsChangeTakenBack(f *settingsfile.File, existed bool) error {
-	now, err := os.ReadFile(wk.ConfigPath())
+func (sps *Spaces) settingsChangeTakenBack(f *settingsfile.File, existed bool) error {
+	now, err := os.ReadFile(sps.ConfigPath())
 	if err == nil && string(now) == f.Text() {
 		if existed {
-			err = settingsfile.Write(wk.ConfigPath(), f.Read)
+			err = settingsfile.Write(sps.ConfigPath(), f.Read)
 		} else {
-			err = os.Remove(wk.ConfigPath())
+			err = os.Remove(sps.ConfigPath())
 		}
 		if err == nil {
 			return nil
@@ -333,7 +333,7 @@ func (wk *Wiki) settingsChangeTakenBack(f *settingsfile.File, existed bool) erro
 // ReloadEvery), its settings take effect between requests (BetweenRequests).
 // A file with an error, or one that is gone, keeps the settings from before,
 // and the log says why (SettingsFailed).
-func (wk *Wiki) ReloadSettings() { _ = wk.reloadSettings() }
+func (sps *Spaces) ReloadSettings() { _ = sps.reloadSettings() }
 
 // reloadSettings: ReloadSettings, one look at a time from the file's read
 // to the settings put in effect (ReloadMu), so two never cross; the
@@ -344,30 +344,30 @@ func (wk *Wiki) ReloadSettings() { _ = wk.reloadSettings() }
 // the first users (nameAtReload: the wiki named first, noshare in spaces/
 // too) add to the file TakeSettings read, and where the file changed since, nothing
 // is taken from this look and the next takes the newest through the checks.
-func (wk *Wiki) reloadSettings() error {
-	wk.ReloadMu.Lock()
-	defer wk.ReloadMu.Unlock()
-	due := time.Since(wk.LastLook) >= people.ReloadEvery
-	s, f, err := wk.TakeSettings()
+func (sps *Spaces) reloadSettings() error {
+	sps.ReloadMu.Lock()
+	defer sps.ReloadMu.Unlock()
+	due := time.Since(sps.LastLook) >= people.ReloadEvery
+	s, f, err := sps.TakeSettings()
 	if s == nil {
 		if due {
-			wk.TakeSpaces() // the settings as they are, a file with an error too: the spaces' files alone
+			sps.TakeSpaces() // the settings as they are, a file with an error too: the spaces' files alone
 		}
 		return err
 	}
-	s, err = wk.nameAtReload(wk.LatestSettings(), s, f)
+	s, err = sps.nameAtReload(sps.LatestSettings(), s, f)
 	if s != nil {
-		s = s.WithSpaceBook(people.LoadSpaceBook(wk.StatePath(people.SpaceFilesDir), wk.LatestSettings().Spaces()))
+		s = s.WithSpaceBook(people.LoadSpaceBook(sps.StatePath(people.SpaceFilesDir), sps.LatestSettings().Spaces()))
 	}
 	switch {
 	case errors.Is(err, errSettingsMoved):
-		wk.LastStat = nil // the next look takes the newest file
+		sps.LastStat = nil // the next look takes the newest file
 		return nil
 	case err != nil:
-		wk.SettingsFailed(err)
+		sps.SettingsFailed(err)
 		return err
 	}
-	wk.BetweenRequests(s)
+	sps.BetweenRequests(s)
 	return nil
 }
 

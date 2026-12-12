@@ -56,7 +56,7 @@ func TestHourlyCap(t *testing.T) {
 	t.Parallel()
 	wk := NewWiki()
 	c := newHourlyCap(2)
-	if !c.Take(wk, "a") || !c.Take(wk, "a") || c.Take(wk, "a") || !c.Take(wk, "b") {
+	if !c.Take(wk.Spaces, "a") || !c.Take(wk.Spaces, "a") || c.Take(wk.Spaces, "a") || !c.Take(wk.Spaces, "b") {
 		t.Error("cap")
 	}
 }

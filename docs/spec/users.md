@@ -1014,7 +1014,7 @@ While an invite is open its name is taken: `user add` of it is refused.
 A link is valid 7 days (an invite) or 24 hours (a reset), **once**.
 A new link for the same name replaces the old one; **Revoke** on the Users tab (open links: for whom, what, by whom, until when) deletes it.
 Expired links go at the next change.
-**A link is as good as its maker**: one an admin made on the Users tab ends when they are an admin no longer (demoted, disabled or removed, on the Users tab, by a command or in the settings file by hand), for good, so making them admin again doesn't bring it back (`MadeByAdmin`, `endFormerAdminsLinks`, at start and with every change of the settings); otherwise an invite as an admin outlived the admin who made it. A link whose maker is demoted while they make it isn't made (asked again of the newest settings as it is written).
+**A link is as good as its maker**: one an admin made on the Users tab ends when they are an admin no longer (demoted, disabled or removed, on the Users tab, by a command or in the settings file by hand), for good, so making them admin again doesn't bring it back (`MadeByAdmin`, `EndFormerAdminsLinks`, at start and with every change of the settings); otherwise an invite as an admin outlived the admin who made it. A link whose maker is demoted while they make it isn't made (asked again of the newest settings as it is written).
 A link made on the host (`zonewiki user invite`, `reset`) has no maker and stays, as does one a user asked for by mail (Forgot your password, below: no maker either, `mailed` in `.zone/links`; the Users tab lists it as "mailed to them").
 The Users tab makes 10 links per admin in an hour at most (`LinksPerHour`, in memory; 429 "You made 10 links in the last hour: try again later."), so a stolen session can't fill the list; the commands aren't capped.
 
@@ -1074,7 +1074,7 @@ A mail that can't be sent is logged, and its link taken back.
 ### The mailed link
 
 A reset link as an admin's (Invite and reset links, above): valid **24 hours**, **once**; its page sets the new password, which ends every session of the old one and the connections of the assistants they allowed.
-It has no maker (`by` empty, `mailed = true`), so it doesn't end with an admin's demotion (`endFormerAdminsLinks`).
+It has no maker (`by` empty, `mailed = true`), so it doesn't end with an admin's demotion (`EndFormerAdminsLinks`).
 It keeps the address it was mailed to (`email`), and **works only while it holds** (`LinkHolds`, asked as the link is opened and again as its form is used): the user's confirmed address is still that one (compared as everywhere, `SameEmail`), and they may still have a mailed link (not shared, disabled or waiting).
 So a link left in a mailbox its user gave up (a new address, or none) sets no password, nor does one while its user is disabled, shared or waiting (it works again if they are restored within its 24 hours, still only to their own confirmed address; removing a user takes their open link back anyway); it answers as a link that expired ("This link doesn't work", 404).
 **A mailed link replaces the user's open reset link**, one an admin made too: a user has one open link at a time.

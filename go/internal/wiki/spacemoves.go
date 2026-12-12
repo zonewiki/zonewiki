@@ -44,10 +44,10 @@ type ShareTarget struct {
 // users, a page user may not write, a home, or a note, which Move to wiki
 // takes out of the folder. A new page is made where it belongs from the
 // start (SharedNewOffer).
-func (wk *Wiki) ShareTargets(user access.Asker, slug string) []ShareTarget {
-	s := wk.Settings()
-	from := wk.PlaceOf(slug)
-	if s.Users[user.Name] == nil || wk.IsProtected(slug) || wk.IsQuicknote(slug) || !wk.CanWrite(user, slug) {
+func (sps *Spaces) ShareTargets(user access.Asker, slug string) []ShareTarget {
+	s := sps.Settings()
+	from := sps.PlaceOf(slug)
+	if s.Users[user.Name] == nil || sps.IsProtected(slug) || sps.IsQuicknote(slug) || !sps.CanWrite(user, slug) {
 		return nil
 	}
 	rest := slug
@@ -57,19 +57,19 @@ func (wk *Wiki) ShareTargets(user access.Asker, slug string) []ShareTarget {
 		}
 	}
 	var folders []string
-	for _, p := range append(wk.SpacePlaces(user), wk.PrivatePlaces(user)...) {
+	for _, p := range append(sps.SpacePlaces(user), sps.PrivatePlaces(user)...) {
 		folders = append(folders, p.Folder())
 	}
 	var out []ShareTarget
 	for _, t := range append(access.Prefixed(folders, rest), rest) {
-		to := wk.PlaceOf(t)
+		to := sps.PlaceOf(t)
 		// Not onto a page that is there, nor where they may not write (a guide's
 		// name), nor into a space a page's path inside its folder names.
-		if p := wk.SafePath(t); to == from || p == "" || pagefiles.Exists(p) || !wk.CanWrite(user, t) ||
+		if p := sps.SafePath(t); to == from || p == "" || pagefiles.Exists(p) || !sps.CanWrite(user, t) ||
 			(t == rest) != to.Shared() {
 			continue
 		}
-		out = append(out, wk.shareTarget(slug, t, to))
+		out = append(out, sps.shareTarget(slug, t, to))
 	}
 	return out
 }
@@ -77,9 +77,9 @@ func (wk *Wiki) ShareTargets(user access.Asker, slug string) []ShareTarget {
 // shareTarget: Share… of slug to t in the place to, with the move's
 // question and its yes; between two private spaces of one user it asks
 // nothing (Place.SamePeople), and the yes is the name alone.
-func (wk *Wiki) shareTarget(slug, t string, to place.Place) ShareTarget {
-	target := ShareTarget{t, wk.OfferedTitle(to), "", t}
-	if ask := wk.MoveQuestion(map[string]string{slug: t}); ask != nil {
+func (sps *Spaces) shareTarget(slug, t string, to place.Place) ShareTarget {
+	target := ShareTarget{t, sps.OfferedTitle(to), "", t}
+	if ask := sps.MoveQuestion(map[string]string{slug: t}); ask != nil {
 		target.Ask, target.Confirm = ask.Text(), ask.Confirm(t)
 	}
 	return target

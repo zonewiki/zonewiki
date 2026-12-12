@@ -32,33 +32,33 @@ import (
 // the place they came from. left is the message of the commit that
 // touches from alone, doing a log line's. Returns why nothing moved (err),
 // or that it moved but not all of it is committed (uncommitted).
-func (wk *Wiki) moveFolderInto(user access.Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
+func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
 	switch {
-	case wk.SafePath(folder+"/page") == "":
+	case sps.SafePath(folder+"/page") == "":
 		return nil, pagefiles.UnsafeRefusal(folder, true)
-	case pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))):
+	case pagefiles.Exists(filepath.Join(sps.Cfg.Data, filepath.FromSlash(folder))):
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgShareFolderExists, folder)
 	}
-	if err := wk.FolderMoveRefused(user, from, folder); err != nil {
+	if err := sps.FolderMoveRefused(user, from, folder); err != nil {
 		return nil, err
 	}
 	if len(paths) > 0 {
 		keep := func() error {
-			_, err := wk.KeepPendingPages(paths, from+"/")
+			_, err := sps.KeepPendingPages(paths, from+"/")
 			return err
 		}
-		if _, _, err := wk.MoveFolder(user, from, folder, moved, keep); err != nil {
+		if _, _, err := sps.MoveFolder(user, from, folder, moved, keep); err != nil {
 			if _, linksOnly := err.(*content.LinksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
 				return nil, err // nothing moved
 			}
 			uncommitted = err
 			oplog.Logf("%s: %s", doing, content.ErrLogDetail(err))
 		}
-		wk.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
+		sps.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
 	}
 	// What else is left goes with the folder (it stays in git), but for
 	// its task folder and its uploads (RemovePlaceFolder).
-	if err := wk.RemovePlaceFolder(user, from, left, true); err != nil {
+	if err := sps.RemovePlaceFolder(user, from, left, true); err != nil {
 		uncommitted = content.ErrOrElse(uncommitted, err)
 	}
 	return uncommitted, nil
@@ -70,11 +70,11 @@ func (wk *Wiki) moveFolderInto(user access.Asker, from, folder string, paths []s
 // pages restored from its Deleted Pages too), in one commit with the
 // message given; what it deletes stays in git. Returns why nothing was
 // deleted (err), or that it was but isn't committed (uncommitted).
-func (wk *Wiki) deletePlaceFolder(user access.Asker, folder string, paths []string, message string, keepUploads bool) (uncommitted, err error) {
-	if _, err := wk.KeepPendingPages(paths, folder+"/"); err != nil {
+func (sps *Spaces) deletePlaceFolder(user access.Asker, folder string, paths []string, message string, keepUploads bool) (uncommitted, err error) {
+	if _, err := sps.KeepPendingPages(paths, folder+"/"); err != nil {
 		return nil, err
 	}
-	if err := wk.RemovePlaceFolder(user, folder, message, keepUploads); err != nil {
+	if err := sps.RemovePlaceFolder(user, folder, message, keepUploads); err != nil {
 		if !pagefiles.WrittenAnyway(err) {
 			return nil, err
 		}

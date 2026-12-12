@@ -48,7 +48,7 @@ func (sv *Server) forgotRoute(w http.ResponseWriter, r *http.Request) {
 		// Counted for every ask, whoever it names, before anything is
 		// looked up: the answer and its time are the same either way.
 		v.Sent = true
-		if sv.wk.ResetsByClient.Take(sv.wk, sv.clientKey(r)) {
+		if sv.wk.ResetsByClient.Take(sv.wk.Spaces, sv.clientKey(r)) {
 			go sv.mailReset(r.PostFormValue("who"))
 		}
 	}

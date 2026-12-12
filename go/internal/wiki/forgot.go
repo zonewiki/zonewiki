@@ -18,8 +18,8 @@ import (
 // ResetByMailOn: a user may ask for a reset link by mail: the deployment
 // has mail, the wiki has users, and base-url says the wiki's address, which
 // the mail's link is on (never the address a request came in on).
-func (wk *Wiki) ResetByMailOn(s *people.Settings) bool {
-	return wk.Cfg.Mail.On() && s.Users != nil && s.BaseURL != ""
+func (sps *Spaces) ResetByMailOn(s *people.Settings) bool {
+	return sps.Cfg.Mail.On() && s.Users != nil && s.BaseURL != ""
 }
 
 // ResetTarget: the user typed names, as the login reads it (with an @ the
@@ -42,18 +42,18 @@ func ResetTarget(s *people.Settings, typed string) *people.User {
 // MailReset makes u a reset link, replacing their open one, and mails it
 // to their confirmed address; a mail that can't be sent takes the link
 // back.
-func (wk *Wiki) MailReset(s *people.Settings, u *people.User) error {
-	token, err := wk.makeLink(s, "reset", u.Name, "", "", u.Email)
+func (sps *Spaces) MailReset(s *people.Settings, u *people.User) error {
+	token, err := sps.makeLink(s, "reset", u.Name, "", "", u.Email)
 	if err != nil {
 		return err
 	}
-	err = wk.SendMail(wk.Cfg.Mail, u.Email, "A new password on "+store.AppName, fmt.Sprintf(
+	err = sps.SendMail(sps.Cfg.Mail, u.Email, "A new password on "+store.AppName, fmt.Sprintf(
 		"Someone, maybe you, asked for a new password for the user %s on %s (%s).\n\n"+
 			"To choose one, open this link within 24 hours; it works once:\n\n%s\n\n"+
 			"If it wasn't you, you can ignore this mail: nothing has changed, and your password stays as it is.\n",
 		u.Name, store.AppName, s.BaseURL, LinkURL(s.BaseURL, token)))
 	if err != nil {
-		if err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
+		if err := sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 			return slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Hash == people.HashToken(token) }), nil
 		}); err != nil {
 			oplog.Logf("taking back the reset link for %s: %v", u.Name, err)
@@ -65,8 +65,8 @@ func (wk *Wiki) MailReset(s *people.Settings, u *people.User) error {
 // forgotHint: what sign-up's mail to an address with an account says of a
 // forgotten password: the page that mails a reset link where u may have
 // one, else to ask an admin.
-func (wk *Wiki) forgotHint(s *people.Settings, u *people.User) string {
-	if wk.ResetByMailOn(s) && ResetMailable(u) {
+func (sps *Spaces) forgotHint(s *people.Settings, u *people.User) string {
+	if sps.ResetByMailOn(s) && ResetMailable(u) {
 		return "If you forgot your password, get a new one at " + s.BaseURL + "/password/forgot\n"
 	}
 	return "If you forgot your password, ask an admin of the wiki for a new one.\n"

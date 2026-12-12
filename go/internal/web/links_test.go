@@ -71,7 +71,7 @@ func TestLinkAddresses(t *testing.T) {
 }
 
 // An invite made by an admin who is lowered while the link is used: the
-// link is ended (endFormerAdminsLinks), and the invite makes no user:
+// link is ended (EndFormerAdminsLinks), and the invite makes no user:
 // it is judged at its write (UseLink).
 func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
 	wk := raceWiki(t)

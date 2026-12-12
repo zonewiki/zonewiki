@@ -87,9 +87,9 @@ type MemberNames struct {
 // typed by hand. Nothing in sharing mode, to who may not make a space
 // (MayMakeSpace: a viewer, a visitor, no name), or where the
 // settings can't be had.
-func (wk *Wiki) MemberChoices(rq *content.Req) MemberNames {
-	s := wk.Settings()
-	if rq.Sharing || s == nil || !wk.MayMakeSpace(rq.User) {
+func (sps *Spaces) MemberChoices(rq *content.Req) MemberNames {
+	s := sps.Settings()
+	if rq.Sharing || s == nil || !sps.MayMakeSpace(rq.User) {
 		return MemberNames{}
 	}
 	users, groups, all := access.MemberChoicesOf(rq.User, s)
@@ -145,8 +145,8 @@ func keptNameCome(before, after *people.Settings) error {
 // spaceFileNames: the spaces' files in .zone/spaces/, A–Z: each made
 // space's and the main space's; a temporary file, a lock, a name no space
 // has are none.
-func (wk *Wiki) spaceFileNames() ([]string, error) {
-	entries, err := os.ReadDir(wk.StatePath(people.SpaceFilesDir))
+func (sps *Spaces) spaceFileNames() ([]string, error) {
+	entries, err := os.ReadDir(sps.StatePath(people.SpaceFilesDir))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -172,17 +172,17 @@ func (wk *Wiki) spaceFileNames() ([]string, error) {
 // and where even that can't be done (or the file can't be written) the
 // error names the file (file), stopping at the first when stop says so,
 // else going on to the other spaces and giving the first.
-func (wk *Wiki) rewriteEntries(by string, change map[string]string, stop bool) (file string, err error) {
+func (sps *Spaces) rewriteEntries(by string, change map[string]string, stop bool) (file string, err error) {
 	if len(change) == 0 {
 		return "", nil
 	}
-	names, err := wk.spaceFileNames()
+	names, err := sps.spaceFileNames()
 	if err != nil {
 		return people.StateDirName + "/" + people.SpaceFilesDir, err
 	}
 	var first error
 	for _, name := range names {
-		err := wk.rewriteSpaceMembers(by, name, change)
+		err := sps.rewriteSpaceMembers(by, name, change)
 		if err != nil && first == nil {
 			file, first = people.SpaceFileName(name), err
 		}
@@ -201,8 +201,8 @@ func (wk *Wiki) rewriteEntries(by string, change map[string]string, stop bool) (
 // name would name it again once the file is mended. An error where a line
 // is no key = value, comment or section (rewrittenLines), where the file
 // can't be read or written.
-func (wk *Wiki) rewriteSpaceMembers(by, name string, change map[string]string) error {
-	path, unlock, err := wk.LockSpaceFile(name)
+func (sps *Spaces) rewriteSpaceMembers(by, name string, change map[string]string) error {
+	path, unlock, err := sps.LockSpaceFile(name)
 	if err != nil {
 		return err
 	}
@@ -214,7 +214,7 @@ func (wk *Wiki) rewriteSpaceMembers(by, name string, change map[string]string) e
 	if err != nil {
 		return err
 	}
-	line := people.SpaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
+	line := people.SpaceLogLine{At: sps.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
 	text, err := rewrittenLines(string(b), change, &line)
 	if err != nil || text == string(b) {
 		return err
@@ -222,7 +222,7 @@ func (wk *Wiki) rewriteSpaceMembers(by, name string, change map[string]string) e
 	if err := atomicfile.WriteDurable(path, text, 0o600); err != nil {
 		return err
 	}
-	return wk.AppendSpaceLog(line)
+	return sps.AppendSpaceLog(line)
 }
 
 // rewrittenLines: a space's file's text with change made to every line
@@ -359,12 +359,12 @@ func looseWho(word string) string {
 // takeOutEntries: every entry naming one of names ("member", "@ops") taken out
 // of every space's list (rewriteEntries), stopping at the first file that
 // can't be changed, which file names.
-func (wk *Wiki) takeOutEntries(by string, names []string) (file string, err error) {
+func (sps *Spaces) takeOutEntries(by string, names []string) (file string, err error) {
 	change := map[string]string{}
 	for _, n := range names {
 		change[n] = ""
 	}
-	return wk.rewriteEntries(by, change, true)
+	return sps.rewriteEntries(by, change, true)
 }
 
 // entriesAfter: what a change of the settings does to the spaces' lists
@@ -373,7 +373,7 @@ func (wk *Wiki) takeOutEntries(by string, names []string) (file string, err erro
 // group there is after) carried to its new name. What can't be written is
 // logged: such an entry names no one, so it counts for no one, and the next
 // user or group of that name has it taken out first.
-func (wk *Wiki) entriesAfter(by string, gone []string, renamed map[string]string, after *people.Settings) {
+func (sps *Spaces) entriesAfter(by string, gone []string, renamed map[string]string, after *people.Settings) {
 	change := map[string]string{}
 	is := entryNames(after)
 	for _, n := range gone {
@@ -382,7 +382,7 @@ func (wk *Wiki) entriesAfter(by string, gone []string, renamed map[string]string
 			change[n] = "@" + renamed[g]
 		}
 	}
-	if file, err := wk.rewriteEntries(by, change, false); err != nil {
+	if file, err := sps.rewriteEntries(by, change, false); err != nil {
 		oplog.Logf("%s can't be changed (%v), nor perhaps others: what is left of %s in them names no one, and counts for no one; "+
 			"making that name again is refused until it can be taken out", file, err, strings.Join(gone, ", "))
 	}
@@ -399,7 +399,7 @@ func (wk *Wiki) entriesAfter(by string, gone []string, renamed map[string]string
 // nor does any space when the settings before aren't known. Who of whom
 // is in which group, and who is an admin, is compared once for all the
 // lists (peopleChange), and where no one moves no file is read.
-func (wk *Wiki) logPeopleMoved(by string, before, after *people.Settings, renamed map[string]string) {
+func (sps *Spaces) logPeopleMoved(by string, before, after *people.Settings, renamed map[string]string) {
 	if before == nil || after == nil || before == after {
 		return
 	}
@@ -407,7 +407,7 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *people.Settings, rename
 	if !change.MovesAny(renamed) {
 		return
 	}
-	names, err := wk.spaceFileNames()
+	names, err := sps.spaceFileNames()
 	if err != nil {
 		return
 	}
@@ -416,7 +416,7 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *people.Settings, rename
 		oldName[now] = old
 	}
 	for _, name := range names {
-		sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name)
+		sp := people.ReadSpace(sps.StatePath(people.SpaceFilesDir, name), name)
 		if sp.Broken != "" || sp.Ended {
 			continue
 		}
@@ -427,11 +427,11 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *people.Settings, rename
 				was.Entries[i].Who = "@" + oldName[g]
 			}
 		}
-		line := people.SpaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
+		line := people.SpaceLogLine{At: sps.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
 		if line.CameIn, line.Left = people.PeopleMoved(change, was, sp); len(line.CameIn)+len(line.Left) == 0 {
 			continue
 		}
-		if err := wk.AppendSpaceLog(line); err != nil {
+		if err := sps.AppendSpaceLog(line); err != nil {
 			oplog.Logf("%s can't be written (%v): who came into %s and left it isn't recorded", people.StateDirName+"/"+people.SpacesLogName, err, people.SpaceFileName(name))
 		}
 	}
@@ -440,11 +440,11 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *people.Settings, rename
 // GroupSpacesSeen: the titles of the spaces whose member list names the
 // group (an entry that is read: spaceBook's), those user is in alone, A–Z
 // by name, for the Groups page: no space is named to anyone outside it.
-func (wk *Wiki) GroupSpacesSeen(user access.Asker, group string) []string {
+func (sps *Spaces) GroupSpacesSeen(user access.Asker, group string) []string {
 	var out []string
-	book := wk.Settings().Spaces()
+	book := sps.Settings().Spaces()
 	for _, name := range book.OfGroup(group) {
-		if p, ok := wk.PlaceAt(place.SpaceFolder(name)); ok && wk.Sees(p, user) {
+		if p, ok := sps.PlaceAt(place.SpaceFolder(name)); ok && sps.Sees(p, user) {
 			out = append(out, book.Space(name).Title)
 		}
 	}

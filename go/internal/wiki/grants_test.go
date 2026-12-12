@@ -150,7 +150,7 @@ func TestAStartLeavesAnUnreadableGrantsFileAsItIs(t *testing.T) {
 // A link made by an admin whose request was judged under the set before,
 // and written after their demotion took effect (a request that ran past
 // DrainWait), isn't made: else it outlived the end of the former admins'
-// links (endFormerAdminsLinks), and came back if they were made admin
+// links (EndFormerAdminsLinks), and came back if they were made admin
 // again.
 func TestALinkWrittenAfterItsMakersDemotionTookEffectIsNotMade(t *testing.T) {
 	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n"+
@@ -177,7 +177,7 @@ func TestTheEndOfTheFormerAdminsLinksLogsAnUnreadableFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := stderrOf(t, func() { wk.endFormerAdminsLinks(nil, without) }); !strings.Contains(got, "ending the links of who is no admin any more: reading the links:") {
+	if got := stderrOf(t, func() { wk.EndFormerAdminsLinks(nil, without) }); !strings.Contains(got, "ending the links of who is no admin any more: reading the links:") {
 		t.Errorf("log: %q", got)
 	}
 }
@@ -214,8 +214,8 @@ func TestALinkOfAnAdminDemotedWhileUnreadableEndsWhenMadeAdminAgain(t *testing.T
 	bob := *admin.Users["bob"]
 	bob.Role = people.RoleEditor
 	demoted.Users = map[string]*User{"alice": admin.Users["alice"], "bob": &bob}
-	endingsRemovedWhileUnreadable(t, wk.linksPath(), func() { wk.endFormerAdminsLinks(admin, &demoted) })
-	wk.endFormerAdminsLinks(&demoted, admin)
+	endingsRemovedWhileUnreadable(t, wk.linksPath(), func() { wk.EndFormerAdminsLinks(admin, &demoted) })
+	wk.EndFormerAdminsLinks(&demoted, admin)
 	if l := wk.FindLink(token); l != nil {
 		t.Errorf("bob's old link opens again: %+v", l)
 	}

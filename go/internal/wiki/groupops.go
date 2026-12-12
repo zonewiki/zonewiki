@@ -41,9 +41,9 @@ func setMembers(f *settingsfile.File, s *people.Settings, group string, members 
 // is taken (GroupNameTaken) or no group's (OneGroupName). An entry of a
 // space's list that already names it is taken out before the settings are
 // written (saveConfig): the group is in no space until a list names it.
-func (wk *Wiki) MakeGroupOp(user access.Asker, nameText, people string) (string, error) {
-	s := wk.LatestSettings()
-	if !wk.MayMakeGroup(s, user) {
+func (sps *Spaces) MakeGroupOp(user access.Asker, nameText, people string) (string, error) {
+	s := sps.LatestSettings()
+	if !sps.MayMakeGroup(s, user) {
 		return "", access.ErrReadOnly
 	}
 	name, err := access.OneGroupName(nameText)
@@ -57,7 +57,7 @@ func (wk *Wiki) MakeGroupOp(user access.Asker, nameText, people string) (string,
 	if !slices.Contains(members, user.Name) {
 		members = append(members, user.Name)
 	}
-	return name, wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+	return name, sps.ChangeSettings(user.Name, func(f *settingsfile.File) error {
 		// Judged on the file as it is read for the change, not as it was a
 		// moment ago: two who make the same group don't both get it.
 		now := SettingsOf(f.Text())
@@ -80,9 +80,9 @@ func (wk *Wiki) MakeGroupOp(user access.Asker, nameText, people string) (string,
 // Who is in it by way of a group it includes is not this field's. A group
 // keeps an owner unless an admin takes the last out (it is an admin's
 // then, as a group made on the host). Returns who is no longer in it.
-func (wk *Wiki) GroupPeopleOp(user access.Asker, group, people, owners string) (left []string, err error) {
-	before := wk.LatestSettings()
-	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(before), group) || !wk.ManagesGroup(before, user.Name, group) {
+func (sps *Spaces) GroupPeopleOp(user access.Asker, group, people, owners string) (left []string, err error) {
+	before := sps.LatestSettings()
+	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(before), group) || !sps.ManagesGroup(before, user.Name, group) {
 		return nil, refusal.ErrNotFound
 	}
 	members, err := access.UsersNamed(before, people)
@@ -96,9 +96,9 @@ func (wk *Wiki) GroupPeopleOp(user access.Asker, group, people, owners string) (
 	if len(own) == 0 && !before.IsAdmin(user.Name) {
 		return nil, refusal.Refuse(msgGroupKeepsOwner)
 	}
-	err = wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+	err = sps.ChangeSettings(user.Name, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
-		if !wk.ManagesGroup(now, user.Name, group) {
+		if !sps.ManagesGroup(now, user.Name, group) {
 			return refusal.ErrNotFound
 		}
 		setMembers(f, now, group, members)
@@ -108,19 +108,19 @@ func (wk *Wiki) GroupPeopleOp(user access.Asker, group, people, owners string) (
 	if err != nil {
 		return nil, err
 	}
-	return LeftGroup(before, wk.LatestSettings(), group), nil
+	return LeftGroup(before, sps.LatestSettings(), group), nil
 }
 
 // LeaveGroupOp takes user out of group, for themselves: the group's name
 // goes from their groups, and with it what is the group's from their sight
 // (to fewer, and only for the one who asks). Its owners put them back.
-func (wk *Wiki) LeaveGroupOp(user access.Asker, group string) error {
-	if !place.GroupNameRE.MatchString(group) || !wk.MayLeave(wk.LatestSettings(), user, group) {
+func (sps *Spaces) LeaveGroupOp(user access.Asker, group string) error {
+	if !place.GroupNameRE.MatchString(group) || !sps.MayLeave(sps.LatestSettings(), user, group) {
 		return refusal.ErrNotFound
 	}
-	return wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+	return sps.ChangeSettings(user.Name, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
-		if !wk.MayLeave(now, user, group) {
+		if !sps.MayLeave(now, user, group) {
 			return refusal.ErrNotFound
 		}
 		SetGroups(f, user.Name, slices.DeleteFunc(slices.Clone(now.Users[user.Name].Groups), func(g string) bool { return g == group }))
@@ -168,9 +168,9 @@ func RenameGroupInFile(f *settingsfile.File, s *people.Settings, old, name strin
 // nobody else is let in, as a group made later as old has such entries
 // taken out first. A connection's limit names spaces, not groups, so it
 // stays as it is.
-func (wk *Wiki) RenameGroupOp(user access.Asker, old, nameText string) (string, error) {
-	s := wk.LatestSettings()
-	if !place.GroupNameRE.MatchString(old) || !slices.Contains(access.KnownGroups(s), old) || !wk.ManagesGroup(s, user.Name, old) {
+func (sps *Spaces) RenameGroupOp(user access.Asker, old, nameText string) (string, error) {
+	s := sps.LatestSettings()
+	if !place.GroupNameRE.MatchString(old) || !slices.Contains(access.KnownGroups(s), old) || !sps.ManagesGroup(s, user.Name, old) {
 		return "", refusal.ErrNotFound
 	}
 	name, err := access.OneGroupName(nameText)
@@ -180,9 +180,9 @@ func (wk *Wiki) RenameGroupOp(user access.Asker, old, nameText string) (string, 
 	if name == old {
 		return "", refusal.RefuseAs(refusal.RefusedUnchanged, msgGroupAlreadyCalled, old)
 	}
-	return name, wk.changeSettings(user.Name, map[string]string{old: name}, func(f *settingsfile.File) error {
+	return name, sps.changeSettings(user.Name, map[string]string{old: name}, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
-		if !wk.ManagesGroup(now, user.Name, old) {
+		if !sps.ManagesGroup(now, user.Name, old) {
 			return refusal.ErrNotFound
 		}
 		if access.GroupNameTaken(now, name) {
@@ -222,20 +222,20 @@ func removeGroupInFile(f *settingsfile.File, s *people.Settings, name string) {
 // for no one, and are taken out when a group of the name is made. A group
 // has no pages, so nothing else is asked; a group another includes is an
 // admin's to end (GroupKept).
-func (wk *Wiki) RemoveGroupOp(user access.Asker, group string) error {
-	s := wk.LatestSettings()
-	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(s), group) || !wk.ManagesGroup(s, user.Name, group) {
+func (sps *Spaces) RemoveGroupOp(user access.Asker, group string) error {
+	s := sps.LatestSettings()
+	if !place.GroupNameRE.MatchString(group) || !slices.Contains(access.KnownGroups(s), group) || !sps.ManagesGroup(s, user.Name, group) {
 		return refusal.ErrNotFound
 	}
-	if err := wk.GroupKept(s, user, group); err != nil {
+	if err := sps.GroupKept(s, user, group); err != nil {
 		return err
 	}
-	return wk.ChangeSettings(user.Name, func(f *settingsfile.File) error {
+	return sps.ChangeSettings(user.Name, func(f *settingsfile.File) error {
 		now := SettingsOf(f.Text())
-		if !wk.ManagesGroup(now, user.Name, group) {
+		if !sps.ManagesGroup(now, user.Name, group) {
 			return refusal.ErrNotFound
 		}
-		if err := wk.GroupKept(now, user, group); err != nil {
+		if err := sps.GroupKept(now, user, group); err != nil {
 			return err
 		}
 		removeGroupInFile(f, now, group)

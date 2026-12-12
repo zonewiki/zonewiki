@@ -50,7 +50,7 @@ func (sv *Server) signupRoute(w http.ResponseWriter, r *http.Request) {
 		case !wiki.DomainAllowed(s, v.Email):
 			v.Error, status = "This wiki takes sign-ups only with an address at "+wiki.OrList(s.SignupDomains)+".",
 				http.StatusBadRequest
-		case !sv.wk.SignupsByClient.Take(sv.wk, sv.clientKey(r)) || !sv.wk.SignupsInAll.Take(sv.wk, ""):
+		case !sv.wk.SignupsByClient.Take(sv.wk.Spaces, sv.clientKey(r)) || !sv.wk.SignupsInAll.Take(sv.wk.Spaces, ""):
 			v.Error, status = "Too many sign-ups in the last hour: try again later.", http.StatusTooManyRequests
 		default:
 			if err := sv.wk.MailSignup(s, v.Email); err != nil {

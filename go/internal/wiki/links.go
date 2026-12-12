@@ -42,11 +42,11 @@ type WelcomeLink struct {
 	Expires time.Time `json:"expires"`
 }
 
-func (wk *Wiki) linksPath() string { return wk.StatePath("links") }
+func (sps *Spaces) linksPath() string { return sps.StatePath("links") }
 
 // ReadLinks: the links that still work, oldest first.
-func (wk *Wiki) ReadLinks() ([]WelcomeLink, error) {
-	b, err := os.ReadFile(wk.linksPath())
+func (sps *Spaces) ReadLinks() ([]WelcomeLink, error) {
+	b, err := os.ReadFile(sps.linksPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -55,25 +55,25 @@ func (wk *Wiki) ReadLinks() ([]WelcomeLink, error) {
 	}
 	var all []WelcomeLink
 	if err := json.Unmarshal(b, &all); err != nil {
-		return nil, fmt.Errorf("%s: %w", filepath.Base(store.StateDirIn(wk.Cfg.Data))+"/links", err)
+		return nil, fmt.Errorf("%s: %w", filepath.Base(store.StateDirIn(sps.Cfg.Data))+"/links", err)
 	}
-	return slices.DeleteFunc(all, func(l WelcomeLink) bool { return !wk.Now().Before(l.Expires) }), nil
+	return slices.DeleteFunc(all, func(l WelcomeLink) bool { return !sps.Now().Before(l.Expires) }), nil
 }
 
 // changeLinks reads the links, lets change edit them, and writes them back
 // whole (expired ones gone), owner-only.
-func (wk *Wiki) changeLinks(change func(links []WelcomeLink) ([]WelcomeLink, error)) error {
-	wk.linksMu.Lock()
-	defer wk.linksMu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(wk.linksPath()), 0o777); err != nil {
+func (sps *Spaces) changeLinks(change func(links []WelcomeLink) ([]WelcomeLink, error)) error {
+	sps.linksMu.Lock()
+	defer sps.linksMu.Unlock()
+	if err := os.MkdirAll(filepath.Dir(sps.linksPath()), 0o777); err != nil {
 		return err
 	}
-	unlock, err := store.LockFile(wk.linksPath() + ".lock")
+	unlock, err := store.LockFile(sps.linksPath() + ".lock")
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	links, err := wk.ReadLinks()
+	links, err := sps.ReadLinks()
 	if err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func (wk *Wiki) changeLinks(change func(links []WelcomeLink) ([]WelcomeLink, err
 		links = []WelcomeLink{}
 	}
 	b, _ := json.MarshalIndent(links, "", "  ")
-	return settingsfile.Write(wk.linksPath(), string(b)+"\n")
+	return settingsfile.Write(sps.linksPath(), string(b)+"\n")
 }
 
 // LinkFor: the open link for name, nil if there is none.
@@ -100,13 +100,13 @@ func LinkFor(links []WelcomeLink, name string) *WelcomeLink {
 // MakeLink makes a link for name (an invite with its role, or a reset) by
 // the admin by, replacing an open one for name; it returns the token, to
 // show once. An invite is for a name no user has, a reset for a user there.
-func (wk *Wiki) MakeLink(s *people.Settings, kind, name, role, by string) (string, error) {
-	return wk.makeLink(s, kind, name, role, by, "")
+func (sps *Spaces) MakeLink(s *people.Settings, kind, name, role, by string) (string, error) {
+	return sps.makeLink(s, kind, name, role, by, "")
 }
 
 // makeLink: MakeLink; mailedTo, for a reset the user asked for by mail,
 // the address it is mailed to.
-func (wk *Wiki) makeLink(s *people.Settings, kind, name, role, by, mailedTo string) (string, error) {
+func (sps *Spaces) makeLink(s *people.Settings, kind, name, role, by, mailedTo string) (string, error) {
 	switch {
 	case !place.UserNameRE.MatchString(name):
 		return "", fmt.Errorf("%q isn't a user name. Use lowercase letters, digits and hyphens (e.g. alice, mary-ann).", name)
@@ -126,23 +126,23 @@ func (wk *Wiki) makeLink(s *people.Settings, kind, name, role, by, mailedTo stri
 	if kind == "reset" {
 		lifetime, role = resetLifetime, ""
 	}
-	err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
+	err := sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 		// Asked again under the links' lock, of the newest set: an admin
 		// demoted since s was read makes none, else it outlived the end of
-		// the former admins' links (endFormerAdminsLinks).
-		if by != "" && !wk.LatestSettings().IsAdmin(by) {
+		// the former admins' links (EndFormerAdminsLinks).
+		if by != "" && !sps.LatestSettings().IsAdmin(by) {
 			return nil, errors.New("you are no admin any more.")
 		}
 		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.User == name })
 		return append(links, WelcomeLink{Hash: people.HashToken(token), User: name, Kind: kind, Role: role, By: by, Mailed: mailedTo != "", Email: mailedTo,
-			Expires: wk.Now().Add(lifetime).UTC().Truncate(time.Second)}), nil
+			Expires: sps.Now().Add(lifetime).UTC().Truncate(time.Second)}), nil
 	})
 	return token, err
 }
 
 // RevokeLink deletes name's open link; false if there was none.
-func (wk *Wiki) RevokeLink(name string) (found bool, err error) {
-	err = wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
+func (sps *Spaces) RevokeLink(name string) (found bool, err error) {
+	err = sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 		n := len(links)
 		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.User == name })
 		found = len(links) < n
@@ -177,20 +177,20 @@ func ResetMailable(u *people.User) bool {
 	return u.Email != "" && !u.Shared && !u.Disabled && !u.Pending
 }
 
-// endFormerAdminsLinks drops the links whose maker is no admin in s, for
+// EndFormerAdminsLinks drops the links whose maker is no admin in s, for
 // good: made admin again, they don't bring them back. At start and with
 // every change of the settings (settingsTaken), whoever made it. With a
 // change, an admin in s who wasn't in old loses theirs too: else a link
 // left by a sweep that couldn't read the file opened again (an admin new
 // in s made none yet: MakeLink asks the set before until s is in effect).
 // At start there is no old. A failure is logged, and returned.
-func (wk *Wiki) endFormerAdminsLinks(old, s *people.Settings) error {
+func (sps *Spaces) EndFormerAdminsLinks(old, s *people.Settings) error {
 	stale := func(l WelcomeLink) bool { return !MadeByAdmin(s, l) || old != nil && !MadeByAdmin(old, l) }
 	// Looked at under the links' lock: one being written (MakeLink, its
 	// maker an admin still in the set before) is seen here.
-	wk.linksMu.Lock()
-	links, err := wk.ReadLinks()
-	wk.linksMu.Unlock()
+	sps.linksMu.Lock()
+	links, err := sps.ReadLinks()
+	sps.linksMu.Unlock()
 	if err != nil {
 		// The next sweep looks again, against the settings in effect then.
 		oplog.Logf("ending the links of who is no admin any more: reading the links: %v", err)
@@ -199,7 +199,7 @@ func (wk *Wiki) endFormerAdminsLinks(old, s *people.Settings) error {
 	if !slices.ContainsFunc(links, stale) {
 		return nil
 	}
-	if err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
+	if err := sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 		return slices.DeleteFunc(links, stale), nil
 	}); err != nil {
 		oplog.Logf("ending the links of who is no admin any more: %v", err)
@@ -211,17 +211,17 @@ func (wk *Wiki) endFormerAdminsLinks(old, s *people.Settings) error {
 // FindLink: the open link token opens, nil if none does (wrong, used,
 // expired, made by who is no admin any more or a mailed one that no longer
 // holds, LinkHolds: the same).
-func (wk *Wiki) FindLink(token string) *WelcomeLink {
+func (sps *Spaces) FindLink(token string) *WelcomeLink {
 	if token == "" {
 		return nil
 	}
-	links, err := wk.ReadLinks()
+	links, err := sps.ReadLinks()
 	if err != nil {
 		oplog.Logf("%v", err)
 		return nil
 	}
 	for i := range links {
-		if people.TokenMatches(token, links[i].Hash) && LinkHolds(wk.Settings(), links[i]) {
+		if people.TokenMatches(token, links[i].Hash) && LinkHolds(sps.Settings(), links[i]) {
 			return &links[i]
 		}
 	}
@@ -241,15 +241,15 @@ const LinksPerHour = 10
 
 // MayMakeLink counts a link by admin; false when they made LinksPerHour
 // in the last hour.
-func (wk *Wiki) MayMakeLink(admin string) bool { return wk.linksMade.Take(wk, admin) }
+func (sps *Spaces) MayMakeLink(admin string) bool { return sps.linksMade.Take(sps, admin) }
 
 // linkOpens: the settings file f makes, if link still opens under them:
 // it is still in the links (not revoked or used meanwhile) and its maker
 // an admin in f, or a mailed one holds (LinkHolds); else why not. Asked as the link's change
 // is written, so a change since the route found the link (its form may
 // take as long as its sender likes) lets no one in.
-func (wk *Wiki) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.Settings, error) {
-	links, err := wk.ReadLinks()
+func (sps *Spaces) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.Settings, error) {
+	links, err := sps.ReadLinks()
 	if err != nil {
 		return nil, err
 	}
@@ -266,10 +266,10 @@ func (wk *Wiki) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.Sett
 // UseLink: the link's change (the user added, or their new password) in
 // the settings file (logged as the user's: they chose it), and
 // the link gone; the password's hash, for the session.
-func (wk *Wiki) UseLink(link *WelcomeLink, password string) (string, error) {
+func (sps *Spaces) UseLink(link *WelcomeLink, password string) (string, error) {
 	hash := people.HashPassword(password)
-	err := wk.ChangeSettings(link.User, func(f *settingsfile.File) error {
-		if _, err := wk.linkOpens(f, link); err != nil {
+	err := sps.ChangeSettings(link.User, func(f *settingsfile.File) error {
+		if _, err := sps.linkOpens(f, link); err != nil {
 			return err
 		}
 		exists := f.User(link.User) != nil
@@ -290,13 +290,13 @@ func (wk *Wiki) UseLink(link *WelcomeLink, password string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := wk.RevokeLink(link.User); err != nil {
+	if _, err := sps.RevokeLink(link.User); err != nil {
 		oplog.Logf("removing %s's link: %v", link.User, err)
 	}
 	if link.Kind == "reset" {
 		// Whoever needed a reset may have lost the account to someone: the
 		// assistants allowed in their name are let go with the sessions.
-		wk.RevokeGrantsOf(link.User)
+		sps.RevokeGrantsOf(link.User)
 	}
 	return hash, nil
 }

@@ -1,5 +1,5 @@
 // The naming of a wiki: its first users taken on, format 2 written last
-// (nameWiki); and what a start does with the users it finds (nameAtStart;
+// (nameWiki); and what a start does with the users it finds (NameAtStart;
 // what it finds, startKind, is start's, in startup.go). Format 2 means named, so a wiki in format 0 or 1 whose
 // settings name users and whose history has no user's commit is one whose
 // naming was cut off, or not begun (zonewiki user add): the next start
@@ -33,22 +33,22 @@ import (
 // filed tasks and noshare are left as they are). The caller puts the
 // users and the spaces' files in effect after, so none is in effect, and
 // no user's commit made, before the format says 2.
-func (wk *Wiki) nameWiki(beforeFormat func() error) error {
-	if err := wk.HadUsersBefore(); err != nil {
+func (sps *Spaces) nameWiki(beforeFormat func() error) error {
+	if err := sps.HadUsersBefore(); err != nil {
 		return fmt.Errorf("the wiki can't be named: %w", err)
 	}
-	if err := wk.WriteMainSpaceUntaken("", true); err != nil {
+	if err := sps.WriteMainSpaceUntaken("", true); err != nil {
 		return fmt.Errorf("%s can't be written (%v), and the wiki's naming writes it: mend it (the folder, its owner, the disk) "+
 			"and start again", people.SpaceFileName(place.MainSpaceFile), err)
 	}
-	if err := wk.FileInGeneral(); err != nil {
+	if err := sps.FileInGeneral(); err != nil {
 		return fmt.Errorf("the shared tasks without a list can't be given the list general, as the wiki's naming does (%v): "+
 			"mend that and start again", err)
 	}
 	if err := beforeFormat(); err != nil {
 		return err
 	}
-	return wk.NoteFormat(store.SpacesFormat)
+	return sps.NoteFormat(store.SpacesFormat)
 }
 
 // NamingRefused: why a first user can't be added to the wiki, asked by
@@ -57,15 +57,15 @@ func (wk *Wiki) nameWiki(beforeFormat func() error) error {
 // a running Zonewiki and a start refuse it with; a format that can't be
 // read refuses too. In format 2 (its users' file lost) a user is what it
 // needs: nil.
-func (wk *Wiki) NamingRefused() error {
-	format, err := wk.ReadWikiFormat()
+func (sps *Spaces) NamingRefused() error {
+	format, err := sps.ReadWikiFormat()
 	if err != nil {
 		return fmt.Errorf("%s can't be read (%v), to see whether the wiki can be named", store.FormatFileName, err)
 	}
 	if format >= store.SpacesFormat {
 		return nil
 	}
-	if err := wk.HadUsersBefore(); err != nil {
+	if err := sps.HadUsersBefore(); err != nil {
 		return fmt.Errorf("the wiki can't be named: %w", err)
 	}
 	return nil
@@ -78,27 +78,27 @@ func (wk *Wiki) NamingRefused() error {
 // added to f, noshareInFile), or why s can't be, and the reload keeps
 // those before (ChangeSettings takes the change back). Before format 2,
 // every connection and admin link from a time the wiki had users ends
-// (endFormerAdminsLinks, EndGoneUsersGrants against old), and a sweep that
+// (EndFormerAdminsLinks, EndGoneUsersGrants against old), and a sweep that
 // fails stops the naming: once named, every later sweep looks only at who
 // went since. Called by the reload, ReloadMu held (never PagesMu: a page
 // write takes ReloadMu under it).
-func (wk *Wiki) nameAtReload(old, s *people.Settings, f *settingsfile.File) (*people.Settings, error) {
+func (sps *Spaces) nameAtReload(old, s *people.Settings, f *settingsfile.File) (*people.Settings, error) {
 	if old == nil || old.Users != nil || s.Users == nil {
 		return s, nil
 	}
 	wrote := false
-	err := wk.nameWiki(func() error {
-		if err := errors.Join(wk.endFormerAdminsLinks(old, s), wk.EndGoneUsersGrants(old, s)); err != nil {
+	err := sps.nameWiki(func() error {
+		if err := errors.Join(sps.EndFormerAdminsLinks(old, s), sps.EndGoneUsersGrants(old, s)); err != nil {
 			return fmt.Errorf("the wiki's naming first ends every connection and admin link from a time it had users, "+
 				"and that failed (%v): mend that (the file, its folder, its owner, the disk) and name it again", err)
 		}
-		named, err := wk.noshareInFile(s, f)
+		named, err := sps.noshareInFile(s, f)
 		wrote = err == nil && named != s
 		s = named
 		return err
 	})
 	if err != nil && wrote {
-		wk.noshareTakenBack(f)
+		sps.noshareTakenBack(f)
 	}
 	if err != nil {
 		return nil, err
@@ -112,37 +112,37 @@ func (wk *Wiki) nameAtReload(old, s *people.Settings, f *settingsfile.File) (*pe
 // it, so a change ChangeSettings takes back is taken back whole, and one
 // a host wrote stays as written. A file changed by anyone else since is
 // left; a failure is logged.
-func (wk *Wiki) noshareTakenBack(f *settingsfile.File) {
-	unlock, err := store.LockFile(wk.ConfigPath() + ".lock")
+func (sps *Spaces) noshareTakenBack(f *settingsfile.File) {
+	unlock, err := store.LockFile(sps.ConfigPath() + ".lock")
 	if err != nil {
 		oplog.Logf("%s: noshare's folders in spaces/ couldn't be taken back out after the naming failed: %v", people.ConfigName(), err)
 		return
 	}
 	defer unlock()
-	if now, err := os.ReadFile(wk.ConfigPath()); err != nil || string(now) != f.Text() {
+	if now, err := os.ReadFile(sps.ConfigPath()); err != nil || string(now) != f.Text() {
 		return
 	}
-	if err := settingsfile.Write(wk.ConfigPath(), f.Read); err != nil {
+	if err := settingsfile.Write(sps.ConfigPath(), f.Read); err != nil {
 		oplog.Logf("%s: noshare's folders in spaces/ couldn't be taken back out after the naming failed: %v", people.ConfigName(), err)
 		return
 	}
-	if st, err := os.Stat(wk.ConfigPath()); err == nil {
-		wk.LastStat = st // as the reload read it: no look takes it again
+	if st, err := os.Stat(sps.ConfigPath()); err == nil {
+		sps.LastStat = st // as the reload read it: no look takes it again
 	}
 }
 
-// nameAtStart: what MakeReady does with the users StartKind found: names
+// NameAtStart: what MakeReady does with the users StartKind found: names
 // the wiki (NameNow) and puts its spaces' files in effect, or notes a new
 // wiki not named yet as FirstFormat; an error stops the start.
-func (wk *Wiki) nameAtStart(format int, kind store.StartKind) error {
+func (sps *Spaces) NameAtStart(format int, kind store.StartKind) error {
 	switch {
 	case kind == store.NameNow:
-		if err := wk.nameWiki(wk.noshareToSpaces); err != nil {
+		if err := sps.nameWiki(sps.noshareToSpaces); err != nil {
 			return err
 		}
-		wk.TakeSpacesNow()
+		sps.TakeSpacesNow()
 	case kind == store.NotNamed && format == 0:
-		return wk.NoteFormat(store.FirstFormat)
+		return sps.NoteFormat(store.FirstFormat)
 	}
 	return nil
 }
@@ -177,12 +177,12 @@ func noshareAdded(s *people.Settings) (string, bool) {
 // noshareToSpaces: noshareAdded, at start, written into the settings file
 // and taken (ChangeSettings), when the wiki comes to format 2; what can't
 // be written stops the start, as sharing mode would show what noshare hid.
-func (wk *Wiki) noshareToSpaces() error {
-	value, added := noshareAdded(wk.Settings())
+func (sps *Spaces) noshareToSpaces() error {
+	value, added := noshareAdded(sps.Settings())
 	if !added {
 		return nil
 	}
-	if err := wk.ChangeSettings("", func(f *settingsfile.File) error {
+	if err := sps.ChangeSettings("", func(f *settingsfile.File) error {
 		f.Set("", "noshare", value)
 		return nil
 	}); err != nil {
@@ -199,13 +199,13 @@ func (wk *Wiki) noshareToSpaces() error {
 // since it was read: nothing is written, and the next look takes the
 // newest. Called by the reload itself (nameAtReload, ReloadMu held), so it
 // writes the file without reloading it: the reload takes what it returns.
-func (wk *Wiki) noshareInFile(s *people.Settings, f *settingsfile.File) (*people.Settings, error) {
+func (sps *Spaces) noshareInFile(s *people.Settings, f *settingsfile.File) (*people.Settings, error) {
 	value, added := noshareAdded(s)
 	if !added {
 		return s, nil
 	}
 	f.Set("", "noshare", value)
-	st, moved, err := wk.saveConfig(f, "", nil)
+	st, moved, err := sps.saveConfig(f, "", nil)
 	if moved {
 		return nil, errSettingsMoved
 	}
@@ -213,7 +213,7 @@ func (wk *Wiki) noshareInFile(s *people.Settings, f *settingsfile.File) (*people
 		return nil, fmt.Errorf("noshare's folders in spaces/ can't be added to %s (%v), and without them sharing mode would show what is "+
 			"in spaces/ that noshare hid in private/ and groups/", people.ConfigName(), err)
 	}
-	wk.LastStat = st                            // what is written is taken here, not by a look at it
+	sps.LastStat = st                           // what is written is taken here, not by a look at it
 	parsed, err := people.ParseConfig(f.Text()) // as written: f's own values are those it was read with
 	if err != nil {
 		return nil, err

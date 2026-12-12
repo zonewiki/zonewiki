@@ -48,16 +48,16 @@ type SpaceShown struct {
 // SpacesOf: the spaces rq's user is in, as the Spaces page shows them:
 // the main space first, where they are in it, then the made ones
 // (SpacePlaces), A–Z by name.
-func (wk *Wiki) SpacesOf(rq *content.Req) []SpaceShown {
+func (sps *Spaces) SpacesOf(rq *content.Req) []SpaceShown {
 	var out []SpaceShown
-	user, pages, named := rq.User, wk.spacePages(rq), entryNames(wk.Settings())
-	if wk.Sees(place.Everyone(), user) {
-		if sp, ok := wk.spaceShown(user, place.MainSpaceFile, pages, named); ok {
+	user, pages, named := rq.User, sps.spacePages(rq), entryNames(sps.Settings())
+	if sps.Sees(place.Everyone(), user) {
+		if sp, ok := sps.spaceShown(user, place.MainSpaceFile, pages, named); ok {
 			out = append(out, sp)
 		}
 	}
-	for _, p := range wk.SpacePlaces(user) {
-		if sp, ok := wk.spaceShown(user, path.Base(p.Folder()), pages, named); ok {
+	for _, p := range sps.SpacePlaces(user) {
+		if sp, ok := sps.spaceShown(user, path.Base(p.Folder()), pages, named); ok {
 			out = append(out, sp)
 		}
 	}
@@ -67,20 +67,20 @@ func (wk *Wiki) SpacesOf(rq *content.Req) []SpaceShown {
 // EverySpace: every space there is a file of, the main one first, but the
 // ended ones (EndedSpaces), as the Spaces page shows them to rq's user, an
 // admin; nil for anyone else.
-func (wk *Wiki) EverySpace(rq *content.Req) []SpaceShown { return wk.adminsSpaces(rq, false) }
+func (sps *Spaces) EverySpace(rq *content.Req) []SpaceShown { return sps.adminsSpaces(rq, false) }
 
 // EndedSpaces: the ended spaces, as Ended on the Spaces page shows them to
 // rq's user: those they are in (EndedPlaces), to an admin every one, A–Z
 // by name.
-func (wk *Wiki) EndedSpaces(rq *content.Req) []SpaceShown {
+func (sps *Spaces) EndedSpaces(rq *content.Req) []SpaceShown {
 	user := rq.User
-	if wk.Settings().IsAdmin(user.Name) {
-		return wk.adminsSpaces(rq, true)
+	if sps.Settings().IsAdmin(user.Name) {
+		return sps.adminsSpaces(rq, true)
 	}
 	var out []SpaceShown
-	pages, named := wk.spacePages(rq), entryNames(wk.Settings())
-	for _, p := range wk.EndedPlaces(user) {
-		if sp, ok := wk.spaceShown(user, path.Base(p.Folder()), pages, named); ok {
+	pages, named := sps.spacePages(rq), entryNames(sps.Settings())
+	for _, p := range sps.EndedPlaces(user) {
+		if sp, ok := sps.spaceShown(user, path.Base(p.Folder()), pages, named); ok {
 			out = append(out, sp)
 		}
 	}
@@ -90,15 +90,15 @@ func (wk *Wiki) EndedSpaces(rq *content.Req) []SpaceShown {
 // adminsSpaces: every space there is a file of that is ended, or every
 // other one (the main one first), as the Spaces page shows them to rq's
 // user, an admin; nil for anyone else.
-func (wk *Wiki) adminsSpaces(rq *content.Req, ended bool) []SpaceShown {
+func (sps *Spaces) adminsSpaces(rq *content.Req, ended bool) []SpaceShown {
 	user := rq.User
-	if !wk.Settings().IsAdmin(user.Name) {
+	if !sps.Settings().IsAdmin(user.Name) {
 		return nil
 	}
 	var out []SpaceShown
-	pages, named := wk.spacePages(rq), entryNames(wk.Settings())
-	for _, name := range append([]string{place.MainSpaceFile}, wk.SpaceNames()...) {
-		if sp, ok := wk.spaceShown(user, name, pages, named); ok && sp.Ended == ended {
+	pages, named := sps.spacePages(rq), entryNames(sps.Settings())
+	for _, name := range append([]string{place.MainSpaceFile}, sps.SpaceNames()...) {
+		if sp, ok := sps.spaceShown(user, name, pages, named); ok && sp.Ended == ended {
 			out = append(out, sp)
 		}
 	}
@@ -118,16 +118,16 @@ type ListedSpace struct {
 // one, nothing in it to join while it is), A–Z by name,
 // while the wiki lists spaces (ListingOn); none in sharing mode. The space
 // justAsked says Asked whatever its owners hold: the answer to the ask.
-func (wk *Wiki) ListedSpaces(rq *content.Req, justAsked string) []ListedSpace {
-	s, user := wk.Settings(), rq.User
-	if rq.Sharing || !wk.ListingOn() {
+func (sps *Spaces) ListedSpaces(rq *content.Req, justAsked string) []ListedSpace {
+	s, user := sps.Settings(), rq.User
+	if rq.Sharing || !sps.ListingOn() {
 		return nil
 	}
 	var out []ListedSpace
 	for _, name := range s.Spaces().Names() {
-		if sp, p, ok := wk.listedTo(s, user, name); ok {
+		if sp, p, ok := sps.listedTo(s, user, name); ok {
 			out = append(out, ListedSpace{Name: name, Title: sp.Title, Owners: listedOwners(s, sp),
-				Asked: name == justAsked || wk.asked(s, sp, p, user.Name)})
+				Asked: name == justAsked || sps.asked(s, sp, p, user.Name)})
 		}
 	}
 	return out
@@ -166,16 +166,16 @@ func listedOwners(s *people.Settings, sp people.Space) []string {
 // spaceShown: the space name (main: the main space), as shown to user,
 // with pages its count of pages (spacePages) and named the names an entry
 // may name (entryNames), both worked out once for all the rows.
-func (wk *Wiki) spaceShown(user access.Asker, name string, pages map[string]int, named map[string]bool) (SpaceShown, bool) {
-	sp, ok := wk.spaceOf(name)
+func (sps *Spaces) spaceShown(user access.Asker, name string, pages map[string]int, named map[string]bool) (SpaceShown, bool) {
+	sp, ok := sps.spaceOf(name)
 	p, placed := managedPlace(name)
 	if !ok || !placed {
 		return SpaceShown{}, false
 	}
-	s := wk.Settings()
-	them := wk.PlacePeople(s, p)
-	v := SpaceShown{Space: sp, People: slices.Clone(them.In()), Owns: wk.OwnedBy(p, user), In: wk.Sees(p, user), Writes: wk.Writes(p, user),
-		Manages: wk.ManagesSpace(user, name), Lists: wk.OwnsSpace(user, name), Pages: pages[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
+	s := sps.Settings()
+	them := sps.PlacePeople(s, p)
+	v := SpaceShown{Space: sp, People: slices.Clone(them.In()), Owns: sps.OwnedBy(p, user), In: sps.Sees(p, user), Writes: sps.Writes(p, user),
+		Manages: sps.ManagesSpace(user, name), Lists: sps.OwnsSpace(user, name), Pages: pages[name], Restores: sp.Ended && sps.RestoresSpace(user, name)}
 	for _, e := range sp.Entries {
 		if e.Who != place.EveryoneEntry && e.Who != place.AdminsEntry && !named[e.Who] {
 			v.NoOne = append(v.NoOne, e.Who)
@@ -189,22 +189,22 @@ func (wk *Wiki) spaceShown(user access.Asker, name string, pages map[string]int,
 	// Its owners as its list takes them in (PlacePeople): the list as read
 	// where it can be read and the space isn't ended, the only case asked.
 	v.NoOwner = !sp.Ended && sp.Broken == "" &&
-		!slices.ContainsFunc(them.Owners(), func(name string) bool { return !wk.IsViewer(s, name) })
+		!slices.ContainsFunc(them.Owners(), func(name string) bool { return !sps.IsViewer(s, name) })
 	return v, true
 }
 
 // spacePages: how many pages each space holds, by its name: a made
 // space's folder, the main space (main) the pages outside spaces/; from
 // rq's list of the pages (PageFiles), walked once for the request.
-func (wk *Wiki) spacePages(rq *content.Req) map[string]int {
+func (sps *Spaces) spacePages(rq *content.Req) map[string]int {
 	out := map[string]int{}
-	for _, p := range rq.PageFiles(wk.Content) {
+	for _, p := range rq.PageFiles(sps.Content) {
 		switch {
 		case place.InSpaceFolder(p.Slug) && !place.InUserFolder(p.Slug):
 			_, rest, _ := strings.Cut(p.Slug, "/")
 			name, _, _ := strings.Cut(rest, "/")
 			out[name]++
-		case wk.PlaceOf(p.Slug).Shared():
+		case sps.PlaceOf(p.Slug).Shared():
 			out[place.MainSpaceFile]++
 		}
 	}
@@ -215,11 +215,11 @@ func (wk *Wiki) spacePages(rq *content.Req) map[string]int {
 // what lies there outside the users' folders that no space's file is of
 // (StraySpaces, less the folders of spaces whose list takes in no one);
 // a spaces/ that can't be listed the error, with what was read.
-func (wk *Wiki) FoldersNoSpace() ([]string, error) {
-	stray, err := wk.StraySpaces()
+func (sps *Spaces) FoldersNoSpace() ([]string, error) {
+	stray, err := sps.StraySpaces()
 	var out []string
 	for _, f := range stray {
-		if _, ok := wk.Space(path.Base(f)); !ok {
+		if _, ok := sps.Space(path.Base(f)); !ok {
 			out = append(out, f)
 		}
 	}
@@ -237,18 +237,18 @@ func (wk *Wiki) FoldersNoSpace() ([]string, error) {
 // after the naming either, but a user's folder (StrayPrivate). A wiki that
 // came to spaces/ before the upgrade wrote the spaces' files (a
 // development build's) is not mended: these lines name what it lacks.
-func (wk *Wiki) SpacesStartLines() []string {
+func (sps *Spaces) SpacesStartLines() []string {
 	var lines []string
-	if _, ok := wk.MainSpace(); !ok && wk.Settings().Users != nil {
+	if _, ok := sps.MainSpace(); !ok && sps.Settings().Users != nil {
 		lines = append(lines, fmt.Sprintf("%s isn't there: the main space, everything outside the spaces' folders, is no one's, and no one "+
 			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", people.SpaceFileName(place.MainSpaceFile),
 			strings.Join(access.EntryWords(people.MainFirstList()), ", ")))
 	}
-	stray, err := wk.StraySpaces()
+	stray, err := sps.StraySpaces()
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("what lies in the spaces' folders that no one sees isn't known: %v", err))
 	}
-	noSpace, _ := wk.FoldersNoSpace() // its error is stray's, said above
+	noSpace, _ := sps.FoldersNoSpace() // its error is stray's, said above
 	if len(noSpace) > 0 {
 		lines = append(lines, fmt.Sprintf("%s: no space's file names them (%s), so no one sees what lies there, and Zonewiki doesn't guess "+
 			"who should from a name. An admin says who is in each: zonewiki space add NAME --existing-folder +ENTRY:owns (where the name "+
@@ -285,8 +285,8 @@ const spaceChangesShown = 20
 
 // SpaceChanges: the latest changes to the space name's member list and
 // title, as SpacesChanges lists them.
-func (wk *Wiki) SpaceChanges(user access.Asker, name string) []SpaceChange {
-	return wk.SpacesChanges(user, name)[name]
+func (sps *Spaces) SpaceChanges(user access.Asker, name string) []SpaceChange {
+	return sps.SpacesChanges(user, name)[name]
 }
 
 // SpacesChanges: by name, for each of the spaces names, the latest changes
@@ -297,20 +297,20 @@ func (wk *Wiki) SpaceChanges(user access.Asker, name string) []SpaceChange {
 // nor for an ended space, which is no one's, and a line of such a space is
 // passed over. A log that can't be read lists none: the list itself is
 // what holds.
-func (wk *Wiki) SpacesChanges(user access.Asker, names ...string) map[string][]SpaceChange {
+func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) map[string][]SpaceChange {
 	out := map[string][]SpaceChange{}
 	for _, name := range names {
 		p, ok := managedPlace(name)
-		sp, there := wk.spaceOf(name)
-		if ok && there && !sp.Ended && (wk.Sees(p, user) || wk.ManagesSpace(user, name)) {
+		sp, there := sps.spaceOf(name)
+		if ok && there && !sp.Ended && (sps.Sees(p, user) || sps.ManagesSpace(user, name)) {
 			out[name] = []SpaceChange{}
 		}
 	}
 	if len(out) == 0 {
 		return out
 	}
-	wk.SpacesLogReads.Add(1)
-	f, err := os.Open(wk.StatePath(people.SpacesLogName))
+	sps.SpacesLogReads.Add(1)
+	f, err := os.Open(sps.StatePath(people.SpacesLogName))
 	if err != nil {
 		return out
 	}

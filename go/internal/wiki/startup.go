@@ -79,7 +79,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 	// Demoted or removed while Zonewiki was down. At a naming a failed
 	// sweep stops the start, before format 2: every later start sweeps only
 	// who went while it was down.
-	linksErr := wk.endFormerAdminsLinks(before, s)
+	linksErr := wk.EndFormerAdminsLinks(before, s)
 	grantsErr := wk.EndGoneUsersGrants(before, s)
 	if err := errors.Join(linksErr, grantsErr); err != nil && kind == store.NameNow {
 		Fatal(fmt.Errorf("the wiki is named at this start, which first ends every connection and admin link from a time it had users, "+
@@ -99,7 +99,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 func (wk *Wiki) settingsTaken(old, s *Settings) {
 	_ = wk.EndGoneUsersGrants(old, s) // logged
 	wk.ForgetSettingsCaches()
-	_ = wk.endFormerAdminsLinks(old, s)
+	_ = wk.EndFormerAdminsLinks(old, s)
 	wk.KickDigests()
 }
 
@@ -127,7 +127,7 @@ func (wk *Wiki) taskWritten(w content.TaskWrite) {
 }
 
 // MakeReady: the wiki made ready to serve: the session key, git, the
-// excludes, its users as StartFromSettings found them (nameAtStart: the
+// excludes, its users as StartFromSettings found them (NameAtStart: the
 // wiki named, or a new one noted as format 1), .zone/ out of git, the
 // home page, what an earlier run left (drafts, imports, cut-off writes'
 // temp files; the start's warning of "~" in names), the task files and the
@@ -139,7 +139,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	}
 	history.ExcludeState(wk.Cfg.Data) // .zone/: the settings file, the secret key, the caches
 	history.NoDeltaForUploads(wk.Cfg.Data)
-	if err := wk.nameAtStart(format, kind); err != nil {
+	if err := wk.NameAtStart(format, kind); err != nil {
 		Fatal(err)
 	}
 	wk.UntrackState()     // what git still tracks in .zone/ (gitstore.go)

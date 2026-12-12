@@ -50,7 +50,7 @@ func namingWiki(t *testing.T, format int, users bool) *Wiki {
 	return wk
 }
 
-// namingStart: what a start does up to the naming (startKind, nameAtStart),
+// namingStart: what a start does up to the naming (startKind, NameAtStart),
 // as StartFromSettings and MakeReady do it, the kind it found and its
 // error.
 func namingStart(wk *Wiki) (store.StartKind, error) {
@@ -58,7 +58,7 @@ func namingStart(wk *Wiki) (store.StartKind, error) {
 	if err != nil {
 		return kind, err
 	}
-	return kind, wk.nameAtStart(format, kind)
+	return kind, wk.NameAtStart(format, kind)
 }
 
 // namingNamed: wk is named as a naming leaves it: format 2 committed by
@@ -264,7 +264,7 @@ func TestNamingStopsWhereItCantWrite(t *testing.T) {
 	if err := os.Mkdir(wk.FormatPath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.nameAtStart(0, store.NotNamed); err == nil {
+	if err := wk.NameAtStart(0, store.NotNamed); err == nil {
 		t.Error("format 1 can't be noted")
 	}
 
@@ -400,7 +400,7 @@ func TestNamingAtStartSaysNoshareInSpacesBeforeFormat2(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.FormatPath(), "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.nameAtStart(format, kind); err == nil {
+	if err := wk.NameAtStart(format, kind); err == nil {
 		t.Fatal("format 2 was written")
 	}
 	if text := fileText(t, path); !strings.Contains(text, "noshare = private/, spaces/") {

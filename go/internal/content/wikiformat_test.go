@@ -33,7 +33,7 @@ func TestWikiFormatNoted(t *testing.T) {
 			t.Fatal(err)
 		}
 		cn.SetUpTasks()
-		if format == 0 { // as a start of a wiki without users notes it (nameAtStart)
+		if format == 0 { // as a start of a wiki without users notes it (NameAtStart)
 			_ = cn.NoteFormat(store.FirstFormat)
 		}
 	}

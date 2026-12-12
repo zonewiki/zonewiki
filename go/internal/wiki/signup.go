@@ -49,15 +49,15 @@ const (
 // with a mail server), the wiki has users, and base-url says the wiki's
 // address, which the mail's link is on (never the address a request came
 // in on: a forged Host would send the link elsewhere).
-func (wk *Wiki) SignupOn(s *people.Settings) bool {
-	return wk.Cfg.Signup && wk.Cfg.Mail.On() && s.Users != nil && s.BaseURL != ""
+func (sps *Spaces) SignupOn(s *people.Settings) bool {
+	return sps.Cfg.Signup && sps.Cfg.Mail.On() && s.Users != nil && s.BaseURL != ""
 }
 
 // SignupOffReason: why sign-up is off though the deployment allows it,
 // for the log at start; "" if it isn't off for a reason in the settings.
-func (wk *Wiki) SignupOffReason(s *people.Settings) string {
+func (sps *Spaces) SignupOffReason(s *people.Settings) string {
 	switch {
-	case !wk.Cfg.Signup:
+	case !sps.Cfg.Signup:
 		return ""
 	case s.Users == nil:
 		return "sign-up (ZONE_SIGNUP) is off: the wiki has no users. Add the first with: zonewiki user add NAME"
@@ -102,10 +102,10 @@ func newHourlyCap(limit int) *hourlyCap {
 }
 
 // Take counts one for key; false when key had limit in the last hour.
-func (c *hourlyCap) Take(wk *Wiki, key string) bool {
+func (c *hourlyCap) Take(sps *Spaces, key string) bool {
 	c.Lock()
 	defer c.Unlock()
-	now := wk.Now()
+	now := sps.Now()
 	expired := func(t time.Time) bool { return now.Sub(t) >= time.Hour }
 	if now.Sub(c.swept) >= time.Hour {
 		maps.DeleteFunc(c.by, func(_ string, ts []time.Time) bool { return len(ts) == 0 || expired(ts[len(ts)-1]) })
@@ -128,16 +128,16 @@ var ErrTooManySignups = errors.New("too many sign-up links open")
 // MailSignup mails email its sign-up link; to an address that has an
 // account already, a reminder of its user name instead, so the form says
 // the same either way.
-func (wk *Wiki) MailSignup(s *people.Settings, email string) error {
+func (sps *Spaces) MailSignup(s *people.Settings, email string) error {
 	app := store.AppName
 	if u := s.UserByEmail(email); u != nil {
-		return wk.SendMail(wk.Cfg.Mail, email, "Your account on "+app, fmt.Sprintf(
+		return sps.SendMail(sps.Cfg.Mail, email, "Your account on "+app, fmt.Sprintf(
 			"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
 				"You have one already: your user name is %s. Sign in at %s/login\n\n%s"+
-				"If it wasn't you, you can ignore this mail.\n", app, s.BaseURL, u.Name, s.BaseURL, wk.forgotHint(s, u)))
+				"If it wasn't you, you can ignore this mail.\n", app, s.BaseURL, u.Name, s.BaseURL, sps.forgotHint(s, u)))
 	}
 	token := store.NewToken()
-	err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
+	err := sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Kind == "signup" && people.SameEmail(l.Email, email) })
 		open := 0
 		for _, l := range links {
@@ -149,18 +149,18 @@ func (wk *Wiki) MailSignup(s *people.Settings, email string) error {
 			return nil, ErrTooManySignups
 		}
 		return append(links, WelcomeLink{Hash: people.HashToken(token), Kind: "signup", Email: email,
-			Expires: wk.Now().Add(signupLifetime).UTC().Truncate(time.Second)}), nil
+			Expires: sps.Now().Add(signupLifetime).UTC().Truncate(time.Second)}), nil
 	})
 	if err != nil {
 		return err
 	}
-	err = wk.SendMail(wk.Cfg.Mail, email, "Confirm your account on "+app, fmt.Sprintf(
+	err = sps.SendMail(sps.Cfg.Mail, email, "Confirm your account on "+app, fmt.Sprintf(
 		"Someone, maybe you, asked for an account on %s (%s) with this address.\n\n"+
 			"To make it, open this link within 24 hours and choose your user name and password:\n\n%s\n\n"+
 			"If it wasn't you, you can ignore this mail: no account is made.\n",
 		app, s.BaseURL, LinkURL(s.BaseURL, token)))
 	if err != nil {
-		_ = wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
+		_ = sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 			return slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Hash == people.HashToken(token) }), nil
 		})
 	}
@@ -187,43 +187,43 @@ func OrList(items []string) string {
 // a name: it would hand them the removed user's private pages, tasks and
 // lists, and their comments to change. An admin may still give it again
 // (user add, an invite).
-func (wk *Wiki) userNameHasHistory(name string) bool {
-	if wk.wasRemoved(name) || pagefiles.Exists(filepath.Join(wk.LeftDraftsDir(), name)) || pagefiles.Exists(wk.SeenPath(name)) ||
-		pagefiles.Exists(wk.WatchPath(name)) || wk.namedInTasks(name) {
+func (sps *Spaces) userNameHasHistory(name string) bool {
+	if sps.wasRemoved(name) || pagefiles.Exists(filepath.Join(sps.LeftDraftsDir(), name)) || pagefiles.Exists(sps.SeenPath(name)) ||
+		pagefiles.Exists(sps.WatchPath(name)) || sps.namedInTasks(name) {
 		return true
 	}
-	if wk.FolderLies(place.UserFolder(name)) {
+	if sps.FolderLies(place.UserFolder(name)) {
 		return true
 	}
-	if !wk.Cfg.GitEnabled {
+	if !sps.Cfg.GitEnabled {
 		return false
 	}
-	return wk.FolderHasHistory(place.UserFolder(name)) || wk.authoredBy(name)
+	return sps.FolderHasHistory(place.UserFolder(name)) || sps.authoredBy(name)
 }
 
 // authoredBy: a commit of the history names the user name as its author,
 // or git couldn't say (HasCommit: not where it has no commit at all).
-func (wk *Wiki) authoredBy(name string) bool {
-	found, err := wk.HasCommit(name)
+func (sps *Spaces) authoredBy(name string) bool {
+	found, err := sps.HasCommit(name)
 	return found || err != nil
 }
 
 // namedInTasks: a shared or a group's list names name among its owners, or
 // a task as its assignee or a follower: what a user is named in that others
 // wrote.
-func (wk *Wiki) namedInTasks(name string) bool {
+func (sps *Spaces) namedInTasks(name string) bool {
 	owners := []access.Owner{taskmodel.SharedOwner}
-	for _, g := range access.KnownGroups(wk.Settings()) {
+	for _, g := range access.KnownGroups(sps.Settings()) {
 		owners = append(owners, taskmodel.SpaceOwner(g))
 	}
 	for _, o := range owners {
-		for _, l := range wk.TaskFiles.ReadLists(o).Lists {
+		for _, l := range sps.TaskFiles.ReadLists(o).Lists {
 			if slices.Contains(l.Owners(), name) {
 				return true
 			}
 		}
 	}
-	for _, t := range wk.TaskFiles.Every() {
+	for _, t := range sps.TaskFiles.Every() {
 		if t.Assignee == name || slices.Contains(t.Followers, name) {
 			return true
 		}
@@ -236,21 +236,21 @@ func (wk *Wiki) namedInTasks(name string) bool {
 // removed, on the Users tab or by zonewiki user remove, for sign-up
 // (userNameHasHistory), so what of theirs Zonewiki keeps under the name no
 // stranger gets, whatever it is.
-func (wk *Wiki) removedUsersPath() string { return wk.StatePath("removed-users") }
+func (sps *Spaces) removedUsersPath() string { return sps.StatePath("removed-users") }
 
 // NoteRemoved adds name to the removed users' names.
-func (wk *Wiki) NoteRemoved(name string) error {
-	wk.removedMu.Lock()
-	defer wk.removedMu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(wk.removedUsersPath()), 0o777); err != nil {
+func (sps *Spaces) NoteRemoved(name string) error {
+	sps.removedMu.Lock()
+	defer sps.removedMu.Unlock()
+	if err := os.MkdirAll(filepath.Dir(sps.removedUsersPath()), 0o777); err != nil {
 		return err
 	}
-	unlock, err := store.LockFile(wk.removedUsersPath() + ".lock")
+	unlock, err := store.LockFile(sps.removedUsersPath() + ".lock")
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	names, err := wk.removedUsers()
+	names, err := sps.removedUsers()
 	if err != nil {
 		return err
 	}
@@ -260,12 +260,12 @@ func (wk *Wiki) NoteRemoved(name string) error {
 	names = append(names, name)
 	slices.Sort(names)
 	b, _ := json.MarshalIndent(names, "", "  ")
-	return settingsfile.Write(wk.removedUsersPath(), string(b)+"\n")
+	return settingsfile.Write(sps.removedUsersPath(), string(b)+"\n")
 }
 
 // removedUsers: the names in .zone/removed-users (none without the file).
-func (wk *Wiki) removedUsers() ([]string, error) {
-	b, err := os.ReadFile(wk.removedUsersPath())
+func (sps *Spaces) removedUsers() ([]string, error) {
+	b, err := os.ReadFile(sps.removedUsersPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -274,15 +274,15 @@ func (wk *Wiki) removedUsers() ([]string, error) {
 		err = json.Unmarshal(b, &names)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s/removed-users: %w", filepath.Base(store.StateDirIn(wk.Cfg.Data)), err)
+		return nil, fmt.Errorf("%s/removed-users: %w", filepath.Base(store.StateDirIn(sps.Cfg.Data)), err)
 	}
 	return names, nil
 }
 
 // wasRemoved: name is among the removed users' names; a file Zonewiki can't
 // read counts as naming everyone (a sign-up waits for it to be fixed).
-func (wk *Wiki) wasRemoved(name string) bool {
-	names, err := wk.removedUsers()
+func (sps *Spaces) wasRemoved(name string) bool {
+	names, err := sps.removedUsers()
 	if err != nil {
 		oplog.Logf("%v", err)
 		return true
@@ -295,26 +295,26 @@ func (wk *Wiki) wasRemoved(name string) bool {
 // the password's hash, for the session, and whether the account waits for
 // an admin. A name that is taken, or isn't one, is refused with a
 // message for the form, and the link stays.
-func (wk *Wiki) UseSignup(link *WelcomeLink, name, password string) (hash string, pending bool, err error) {
-	s := wk.LatestSettings()
-	links, _ := wk.ReadLinks()
+func (sps *Spaces) UseSignup(link *WelcomeLink, name, password string) (hash string, pending bool, err error) {
+	s := sps.LatestSettings()
+	links, _ := sps.ReadLinks()
 	switch {
 	case !place.UserNameRE.MatchString(name):
 		return "", false, refusal.Refuse(msgSignupNameInvalid)
 	case people.NewUserNameRefused(name):
 		return "", false, refusal.RefuseSaid(refusal.RefusedInvalid, people.ReservedNameMsg(name))
-	case s.Users[name] != nil, LinkFor(links, name) != nil, wk.userNameHasHistory(name):
+	case s.Users[name] != nil, LinkFor(links, name) != nil, sps.userNameHasHistory(name):
 		return "", false, refusal.Refuse(msgSignupNameTaken, name)
 	}
 	hash = people.HashPassword(password)
-	err = wk.ChangeSettings(name, func(f *settingsfile.File) error {
+	err = sps.ChangeSettings(name, func(f *settingsfile.File) error {
 		// As the file is now: sign-up may have gone off since the form
 		// was shown, its role or approval changed.
-		now, err := wk.linkOpens(f, link)
+		now, err := sps.linkOpens(f, link)
 		switch {
 		case err != nil:
 			return err
-		case !wk.SignupOn(now):
+		case !sps.SignupOn(now):
 			return errors.New("this wiki takes no sign-ups any more.")
 		case len(f.Users) == 0:
 			return errors.New("this wiki has no users any more, so it takes no sign-ups.")
@@ -338,7 +338,7 @@ func (wk *Wiki) UseSignup(link *WelcomeLink, name, password string) (hash string
 	if err != nil {
 		return "", false, err
 	}
-	if err := wk.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
+	if err := sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
 		return slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.Hash == link.Hash }), nil
 	}); err != nil {
 		oplog.Logf("removing the sign-up link for %s: %v", link.Email, err)
