@@ -121,3 +121,22 @@ func TestAMoveRefusesAFileItCantLookAt(t *testing.T) {
 		t.Errorf("a file of the space that can't be looked at: %q, %v; want refused", copiesSaid(plan), err)
 	}
 }
+
+// A move's copy whose name in bob's (real) uploads' folder
+// is a link to alice's file is refused at the plan: only
+// writableUploadPath sees it (uploadCopyOf's folder Lstat finds a folder).
+func TestNoMoveCopyGoesOntoALinkAtItsName(t *testing.T) {
+	cn := importOpContent(t)
+	putFile(t, cn, "spaces/~/alice/_assets/a.png", []byte("a"))
+	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "spaces/~/bob/_assets"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(cn.Cfg.Data, "spaces/~/alice/_assets/a.png"), filepath.Join(cn.Cfg.Data, "spaces/~/bob/_assets/a.png")); err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, cn, "_assets/a.png", []byte("a"))
+	putFile(t, cn, "shown.md", []byte("# Shown\n\n![a](/_assets/a.png)\n"))
+	if plan, err := cn.PlanUploads(map[string]string{"shown": "spaces/~/bob/shown"}); err == nil {
+		t.Errorf("a move's copy planned onto a link at its name: %q", copiesSaid(plan))
+	}
+}
