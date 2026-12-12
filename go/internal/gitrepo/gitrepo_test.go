@@ -750,3 +750,62 @@ func TestJoinKeepsBlobsNoCommitReachedYet(t *testing.T) {
 		t.Errorf("the landing's blobs dropped by the join: %s%s", res.Stdout, res.Stderr)
 	}
 }
+
+// A join's pack is written while commits go on: the commit lock is held
+// for its listing only. Here git's pack-objects waits until a commit has
+// been made beside it (a git on PATH that says when it starts).
+func TestJoinPacksBesideCommits(t *testing.T) {
+	r := repo(t)
+	for first := 0; first < 6; first += 3 {
+		commitFiles(t, r, Call{}, first, 3)
+		must(t, r, Call{}, "repack", "-q")
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	started, proceed := filepath.Join(dir, "started"), filepath.Join(dir, "go")
+	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" pack-objects \"*) : > '%s'; while [ ! -e '%s' ]; do sleep 0.02; done;; esac\nexec '%s' \"$@\"\n", started, proceed, real)
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	commits := &sync.Mutex{}
+	type joined struct {
+		old []string
+		res Result
+	}
+	done := make(chan joined, 1)
+	go func() {
+		old, res := r.Join(context.Background(), time.Minute, commits)
+		done <- joined{old, res}
+	}()
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(started); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the join's pack-objects never started")
+		}
+	}
+	if commits.TryLock() {
+		commitFiles(t, r, Call{}, 100, 2)
+		commits.Unlock()
+	} else {
+		t.Error("the commit lock is held while the join's pack is written")
+	}
+	if err := os.WriteFile(proceed, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	j := <-done
+	if j.res.Code != 0 || len(j.old) != 2 {
+		t.Fatalf("join: %+v, %d to drop", j.res, len(j.old))
+	}
+	commits.Lock()
+	r.Drop(j.old)
+	commits.Unlock()
+	if got := must(t, r, Call{}, "show", "HEAD:f101.txt"); got != "file 101\n" {
+		t.Errorf("the commit made beside the join: %q", got)
+	}
+}
