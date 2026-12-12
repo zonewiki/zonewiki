@@ -111,41 +111,53 @@ func (s Scope) Valid(rules NameRules) error {
 
 // Enters: whether a walk goes into the folder dir (a rel; not "", the top
 // is always entered): whether a part may hold something in it or below.
-// False for a folder left out, which the walk then skips whole.
+// False for a folder left out, which the walk then skips whole. A loop,
+// not a closure: it is asked for every folder of a walk.
 func (s Scope) Enters(dir string) bool {
-	return slices.ContainsFunc(s.parts, func(p scopePart) bool {
-		if leftOut(p.but, dir) {
-			return false
-		}
-		switch p.kind {
-		case partWhole:
+	for _, p := range s.parts {
+		if !leftOut(p.but, dir) && p.enters(dir) {
 			return true
-		case partUnder:
-			return within(dir, p.folder) || within(p.folder, dir)
-		case partIn:
-			return dir == p.folder || within(p.folder, dir)
 		}
-		return false
-	})
+	}
+	return false
 }
 
-// Covers: whether rel (a page's slug, a file's rel) is in the scope.
+// enters: Enters for the part alone, what it leaves out aside.
+func (p scopePart) enters(dir string) bool {
+	switch p.kind {
+	case partWhole:
+		return true
+	case partUnder:
+		return within(dir, p.folder) || within(p.folder, dir)
+	case partIn:
+		return dir == p.folder || within(p.folder, dir)
+	}
+	return false
+}
+
+// Covers: whether rel (a page's slug, a file's rel) is in the scope. A
+// loop, not a closure: it is asked for every page of a walk.
 func (s Scope) Covers(rel string) bool {
-	return slices.ContainsFunc(s.parts, func(p scopePart) bool {
-		if leftOut(p.but, rel) {
-			return false
-		}
-		switch p.kind {
-		case partWhole:
+	for _, p := range s.parts {
+		if !leftOut(p.but, rel) && p.covers(rel) {
 			return true
-		case partUnder:
-			return strings.HasPrefix(rel, p.folder+"/")
-		case partIn:
-			dir := path.Dir(rel)
-			return dir == p.folder || dir == "." && p.folder == ""
 		}
-		return false
-	})
+	}
+	return false
+}
+
+// covers: Covers for the part alone, what it leaves out aside.
+func (p scopePart) covers(rel string) bool {
+	switch p.kind {
+	case partWhole:
+		return true
+	case partUnder:
+		return strings.HasPrefix(rel, p.folder+"/")
+	case partIn:
+		dir := path.Dir(rel)
+		return dir == p.folder || dir == "." && p.folder == ""
+	}
+	return false
 }
 
 // within: rel is folder or lies below it.
@@ -153,5 +165,10 @@ func within(rel, folder string) bool { return rel == folder || strings.HasPrefix
 
 // leftOut: rel is one of but or lies below one.
 func leftOut(but []string, rel string) bool {
-	return slices.ContainsFunc(but, func(b string) bool { return within(rel, b) })
+	for _, b := range but {
+		if within(rel, b) {
+			return true
+		}
+	}
+	return false
 }

@@ -36,13 +36,16 @@ func Rules() storage.NameRules {
 		if !place.UserMarkPlaced(clean) {
 			return false
 		}
-		parts := strings.Split(clean, "/")
-		for i, part := range parts {
-			if part == ".." || !pagefiles.PagePart(part) || i < len(parts)-1 && (strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".")) {
+		for rest := clean; ; { // part by part, allocating nothing: a walk asks it of every page
+			part, after, more := strings.Cut(rest, "/")
+			if part == ".." || !pagefiles.PagePart(part) || more && (strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".")) {
 				return false
 			}
+			if !more {
+				return true
+			}
+			rest = after
 		}
-		return true
 	}
 	return storage.NameRules{Page: page, File: page}
 }
