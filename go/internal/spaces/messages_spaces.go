@@ -101,8 +101,11 @@ const (
 
 // Ending a space (EndSpaceOp).
 const (
-	msgSpaceMainEnds    message = "The main space can't be removed."
-	msgSpaceEndHow      message = "Say what becomes of its pages: move them to another space you write in, or delete them."
+	msgSpaceMainEnds message = "The main space can't be removed."
+	msgSpaceEndHow   message = "Say what becomes of its pages: move them to another space you write in, or delete them."
+	// What else a space's folder holds that git doesn't keep as it is,
+	// which an end or Make private would lose (endUnkeptRefused).
+	msgSpaceEndUnkept   message = "Nothing was changed: %s/ holds files that aren't pages and aren't kept in the history. Move or remove them first, then try again."
 	msgSpaceEndOutside  message = "An admin who isn't in a space removes it only by deleting its pages: moving them is for who writes in both spaces."
 	msgSpaceEndNoTarget message = "You don't write in a space called %s: choose one of yours."
 	msgSpaceEndEmptyAsk message = "Remove %s? It holds nothing. Its name stays taken."

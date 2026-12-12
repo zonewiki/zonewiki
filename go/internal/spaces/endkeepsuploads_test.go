@@ -29,7 +29,7 @@ func endKeepsUploadsGarden(t *testing.T) *spacesTestWiki {
 	spacesPutTestFile(t, wk, "spaces/garden/stray.md", "# Stray\n")
 	spacesPutTestFile(t, wk, "spaces/garden/notes.txt", "notes")
 	if err := wk.GitCommit("alice", "Save", filepath.Join(wk.Cfg.Data, "spaces/garden/notes.txt")); err != nil {
-		t.Fatal(err) // in git, so a delete loses it not (endDeleteUnkept)
+		t.Fatal(err) // in git, so a delete loses it not (endUnkeptRefused)
 	}
 	return wk
 }

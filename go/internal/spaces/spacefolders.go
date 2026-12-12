@@ -25,7 +25,9 @@ import (
 // files: FolderHolds) to folder, a folder of another place that isn't
 // there yet, with the links on that place's pages re-pointed and the files
 // they show, so who sees that place sees them; what else is left in from,
-// but its uploads, goes with it (it stays in git). The links on the pages of every other
+// but its uploads, is deleted with it: its caller has refused a folder
+// holding anything git doesn't keep as it is (endUnkeptRefused), so it
+// stays in git. The links on the pages of every other
 // place stay as they were: who reads there isn't told where the pages
 // went, and nothing is written in a place the mover may not be in. Its
 // uploads (_assets/) stay where they are, the originals of the copies the
@@ -64,8 +66,9 @@ func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths 
 		}
 		sps.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
 	}
-	// What else is left goes with the folder (it stays in git), but for
-	// its task folder and its uploads (RemovePlaceFolder).
+	// What else is left is deleted with the folder, but for its task folder
+	// and its uploads (RemovePlaceFolder): kept in git, as planSpaceEnd
+	// refused it otherwise (endUnkeptRefused).
 	if err := sps.RemovePlaceFolder(user, from, left, true); err != nil {
 		uncommitted = content.ErrOrElse(uncommitted, err)
 	}
@@ -76,7 +79,8 @@ func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths 
 // FolderHolds) and what else is in it but its task folder, and but its
 // uploads where keepUploads (End's: they come back with Restore, for the
 // pages restored from its Deleted Pages too), in one commit with the
-// message given; what it deletes stays in git. Returns why nothing was
+// message given; what it deletes stays in git where its caller asked
+// (endUnkeptRefused; Make private's end deletes its uploads unasked). Returns why nothing was
 // deleted (err), or that it was but isn't committed (uncommitted).
 func (sps *Spaces) deletePlaceFolder(user access.Asker, folder string, paths []string, message string, keepUploads bool) (uncommitted, err error) {
 	if _, err := sps.KeepPendingPages(paths, folder+"/"); err != nil {

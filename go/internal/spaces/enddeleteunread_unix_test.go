@@ -56,9 +56,9 @@ func TestAnEndThatDeletesStopsWhereAPageCantBeListed(t *testing.T) {
 
 // An end that deletes the pages, where the space's folder holds what the
 // page listing never looks at (a folder named _x or .x, a file that is no
-// page) and git doesn't keep as it is, is refused the same way: the
+// page) and git doesn't keep as it is, is refused, in words saying what to do: the
 // question counted only the pages, and the delete would lose the rest.
-// Kept by git as it is, it goes with the pages (endDeleteUnkept).
+// Kept by git as it is, it goes with the pages (endUnkeptRefused).
 func TestAnEndThatDeletesStopsWhereItWouldLoseWhatIsNoPage(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -80,7 +80,7 @@ func TestAnEndThatDeletesStopsWhereItWouldLoseWhatIsNoPage(t *testing.T) {
 			_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", "")
 			_, kept := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "garden", filepath.FromSlash(rel)))
 			sp, _ := wk.Space("garden")
-			want := content.MsgFolderDeleteUnread.With("spaces/garden").String()
+			want := msgSpaceEndUnkept.With("spaces/garden").String()
 			switch {
 			case committed && (err != nil || !sp.Ended):
 				t.Errorf("%s committed: %v, ended %v", rel, err, sp.Ended)
@@ -102,7 +102,7 @@ func TestAnEndThatDeletesStopsAtAFolderOfNoPagesItCantLookInto(t *testing.T) {
 	spacesPutFile(t, wk, "spaces/garden/_notes/x.md", []byte("# X\n"))
 	spacesS3Lock(t, wk, "spaces/garden/_notes")
 	_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", "")
-	if want := content.MsgFolderDeleteUnread.With("spaces/garden").String(); err == nil || err.Error() != want {
+	if want := msgSpaceEndUnkept.With("spaces/garden").String(); err == nil || err.Error() != want {
 		t.Errorf("End: %v, not %q", err, want)
 	}
 	spacesS3Still(t, wk, "spaces/garden/beds.md")

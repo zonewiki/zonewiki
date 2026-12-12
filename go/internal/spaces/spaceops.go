@@ -837,7 +837,9 @@ func (sps *Spaces) endAsked(end spaceEnd, to string) *content.AskError {
 // known (spaceTasks), and its pages go where they may; pages to delete
 // are all listed (folderListed), else none is: the question would count
 // what the listing could read and the delete go past the rest, an edit
-// not yet committed among them.
+// not yet committed among them; and pages deleted or moved leave nothing
+// else in the folder that git doesn't keep (endUnkeptRefused), which
+// either loses with the folder.
 func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText string) (spaceEnd, error) {
 	sp, p, err := sps.spaceToManage(user, name)
 	if err != nil {
@@ -859,11 +861,17 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText s
 		end.pages = ""
 	case pages == SpacePagesDelete:
 		end.pages = pages
-		if !sps.folderListed(end.from, func(string) {}) || sps.endDeleteUnkept(end.from, end.others) {
+		if !sps.folderListed(end.from, func(string) {}) {
 			return spaceEnd{}, refusal.Refuse(content.MsgFolderDeleteUnread, end.from)
+		}
+		if err := sps.endUnkeptRefused(end.from, end.others); err != nil {
+			return spaceEnd{}, err
 		}
 	case pages == SpacePagesMove:
 		end.pages = pages
+		if err := sps.endUnkeptRefused(end.from, end.others); err != nil {
+			return spaceEnd{}, err
+		}
 		return end, sps.endTarget(user, &end, to, folderText)
 	default:
 		return spaceEnd{}, refusal.Refuse(msgSpaceEndHow)
@@ -871,23 +879,25 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText s
 	return end, nil
 }
 
-// endDeleteUnkept: the delete of a space's pages would lose what else
-// its folder holds (others: FolderHolds), which the question doesn't
-// count, unless git keeps each as it is (tracked, unchanged); a git that
-// can't say, or none, keeps nothing. The files go to the log.
-func (sps *Spaces) endDeleteUnkept(folder string, others []string) bool {
+// endUnkeptRefused: the refusal of an end of a space, or Make private,
+// whose delete or move of its pages would lose what else its folder holds
+// (others: FolderHolds), which their questions don't count, the folder
+// being removed after them (RemovePlaceFolder): nil where git keeps each
+// as it is (tracked, unchanged); a git that can't say, or none, keeps
+// nothing. Asked before anything moves; the files go to the log only.
+func (sps *Spaces) endUnkeptRefused(folder string, others []string) error {
 	if len(others) == 0 {
-		return false
+		return nil
 	}
 	tracked, err := sps.TrackedFiles(others)
 	all, ok := sps.AllCommitted(others...)
 	for _, rel := range others {
 		if err != nil || !tracked[rel] || !all || !ok {
 			oplog.Logf("ending: %s/ holds what isn't its pages and git doesn't keep as it is: %q", folder, others)
-			return true
+			return refusal.Refuse(msgSpaceEndUnkept, folder)
 		}
 	}
-	return false
+	return nil
 }
 
 // spaceTasks: what the task folder of the space sp holds (OwnerHolds),
@@ -1987,8 +1997,10 @@ func (sps *Spaces) OffersMakePrivate(user access.Asker, name string) bool {
 // offered while its member list is one entry, user by name, owning (a
 // group, everyone or admins, even one that takes in only user, refuse it;
 // so does the main space, an archived one, what would stop its task
-// lists' move (makePrivateTasks), and a private space of the name or
-// anything where its folder would land). Asked first (AskError) unless
+// lists' move (makePrivateTasks), a file in its folder that is no page
+// and git doesn't keep as it is, which its end would delete
+// (endUnkeptRefused), and a private space of the name or anything where
+// its folder would land). Asked first (AskError) unless
 // confirmed is the yes to that question (MakePrivateYes), which names its
 // lists and stands for their tasks. Then, under the space's file's lock
 // and from its list as stored, which must still be that one entry (an
@@ -2052,7 +2064,11 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string) (makePrivate,
 	if err != nil {
 		return makePrivate{}, err
 	}
-	mk.paths, _, _ = sps.FolderHolds(mk.from)
+	var others []string
+	mk.paths, _, others = sps.FolderHolds(mk.from)
+	if err := sps.endUnkeptRefused(mk.from, others); err != nil {
+		return makePrivate{}, err // its end would refuse it, after the pages moved
+	}
 	yes := sps.moveYes(mk.moves) // a listing that isn't whole refused in makePrivateAgain, pages or none
 	if len(mk.paths) > 0 {
 		if _, err := sps.CheckFolderPages(user, mk.from, mk.to, yes); err != nil {
