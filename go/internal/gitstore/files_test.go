@@ -1,0 +1,177 @@
+package gitstore
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/storage/storagetest"
+)
+
+// gitFilesWiki: alice's and bob's uploads, bob's folder of them a link to
+// alice's, a link to alice's file in the shared uploads, a folder and a
+// pipe at an upload's name.
+func gitFilesWiki(t *testing.T) *Store {
+	t.Helper()
+	alice, bob := "spaces/~/alice/_assets", "spaces/~/bob"
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{alice + "/secret.png": "alice's", bob + "/p.md": "# P\n",
+		"_assets/logo.png": "png", "_assets/dir.png/x.md": "a folder at an upload's name", "notes/x.pdf": "pdf", "notes/.git": "gitdir: elsewhere"})
+	for link, to := range map[string]string{bob + "/_assets": filepath.Join(st.root, alice), "_assets/linked.png": filepath.Join(st.root, alice, "secret.png"),
+		"_assets/dangling.png": filepath.Join(st.root, "none")} {
+		if err := os.Symlink(to, filepath.Join(st.root, filepath.FromSlash(link))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := syscall.Mkfifo(filepath.Join(st.root, "_assets", "pipe.png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// A rel with a link on the way, there or not (a write by its path would
+// go into alice's folder), or a link at its place, there or dangling, is
+// an error to Stat and Open, never "not there"; so is a folder or a pipe
+// at a file's name (the pipe opened without waiting).
+func TestGitstoreFilesGoThroughNoLink(t *testing.T) {
+	t.Parallel()
+	st, ctx := gitFilesWiki(t), context.Background()
+	for _, rel := range []string{"spaces/~/bob/_assets/secret.png", "spaces/~/bob/_assets/new.png", "_assets/linked.png", "_assets/dangling.png",
+		"_assets/dir.png", "_assets/pipe.png"} {
+		if info, err := st.Files().Stat(ctx, rel); err == nil || errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("Stat %s: %+v, %v; want an error that isn't ErrNotExist", rel, info, err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			f, err := st.Files().Open(ctx, rel)
+			if f != nil {
+				f.Close()
+			}
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if err == nil || errors.Is(err, storage.ErrNotExist) {
+				t.Errorf("Open %s: %v; want an error that isn't ErrNotExist", rel, err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("Open %s waits", rel)
+		}
+	}
+	if f, err := st.Files().Open(ctx, "spaces/~/alice/_assets/secret.png"); err != nil {
+		t.Errorf("alice's own file: %v", err)
+	} else {
+		f.Close()
+	}
+}
+
+// List of a folder that is a link is an error, never none; in a folder,
+// List names regular files only (no link, folder or pipe).
+func TestGitstoreFilesListNoLink(t *testing.T) {
+	t.Parallel()
+	st, ctx := gitFilesWiki(t), context.Background()
+	if infos, err := st.Files().List(ctx, "spaces/~/bob/_assets"); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("List of a linked folder: %v, %v; want an error", infos, err)
+	}
+	infos, err := st.Files().List(ctx, "_assets")
+	var got []string
+	for _, info := range infos {
+		got = append(got, info.Rel)
+	}
+	if err != nil || !slices.Equal(got, []string{"_assets/logo.png"}) {
+		t.Errorf("List _assets: %q, %v; want logo.png alone", got, err)
+	}
+	if infos, err := st.Files().List(ctx, "notes/x.pdf"); err != nil || infos != nil {
+		t.Errorf("List of a file: %v, %v; want none (nothing lies in it)", infos, err)
+	}
+}
+
+// Entries hands out a link as one, of no size, and goes into no folder
+// through one; a pipe is a file of its kind; a folder below the top that
+// can't be read is a Skipped naming it, all else handed out; a .git file
+// (an inner repository's) is git's, not handed out.
+func TestGitstoreFilesEntriesNameLinks(t *testing.T) {
+	t.Parallel()
+	st, ctx := gitFilesWiki(t), context.Background()
+	gitstoreLocked(t, st, "spaces/~/carol/_assets")
+	got := map[string]storage.Kind{}
+	err := st.Files().Entries(ctx, storage.Whole(), func(e storage.Entry) bool {
+		got[e.Rel] = e.Kind
+		if e.Kind == storage.KindLink && e.Size != 0 {
+			t.Errorf("%s: a link of size %d", e.Rel, e.Size)
+		}
+		return true
+	})
+	want := map[string]storage.Kind{"spaces/~/alice/_assets/secret.png": storage.KindUpload, "spaces/~/bob/p.md": storage.KindPage,
+		"spaces/~/bob/_assets": storage.KindLink, "_assets/logo.png": storage.KindUpload, "_assets/dir.png/x.md": storage.KindUpload,
+		"_assets/linked.png": storage.KindLink, "_assets/dangling.png": storage.KindLink, "_assets/pipe.png": storage.KindUpload,
+		"notes/x.pdf": storage.KindOther}
+	var sk *storage.Skipped
+	if !errors.As(err, &sk) || !slices.Equal(sk.Folders, []string{"spaces/~/carol/_assets"}) {
+		t.Errorf("err %v; want a Skipped naming carol's folder", err)
+	}
+	if len(got) != len(want) {
+		t.Errorf("%v; want %v", got, want)
+	}
+	for rel, k := range want {
+		if got[rel] != k {
+			t.Errorf("%s: kind %d, want %d", rel, got[rel], k)
+		}
+	}
+}
+
+// A file a link takes the place of, and a folder on the way to it that a
+// link takes the place of, again and again while it is opened (between
+// the store's look and its open), never has a file outside read: Open
+// opens the file in the wiki's own folder that it judged, or fails.
+func TestGitstoreFilesOpenNoLinkSwappedIn(t *testing.T) {
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"_assets/a.png": "mine", "spaces/dev/_assets/b.png": "mine"})
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "b.png"), []byte("secret"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	file, dir, kept := filepath.Join(st.root, "_assets", "a.png"), filepath.Join(st.root, "spaces", "dev", "_assets"), filepath.Join(st.root, "kept")
+	var stop atomic.Bool
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		link, fresh := filepath.Join(st.root, "l"), filepath.Join(st.root, "f")
+		for !stop.Load() {
+			_ = os.Symlink(filepath.Join(outside, "b.png"), link)
+			_ = os.Rename(link, file)
+			_ = os.WriteFile(fresh, []byte("mine"), 0o666)
+			_ = os.Rename(fresh, file)
+			_ = os.Rename(dir, kept)
+			_ = os.Symlink(outside, dir)
+			_ = os.Remove(dir)
+			_ = os.Rename(kept, dir)
+		}
+	}()
+	defer func() { stop.Store(true); <-done }()
+	ctx := context.Background()
+	for end, opens := time.Now().Add(time.Second), 0; time.Now().Before(end); opens++ {
+		for _, rel := range []string{"_assets/a.png", "spaces/dev/_assets/b.png"} {
+			f, err := st.Files().Open(ctx, rel)
+			if err != nil {
+				continue
+			}
+			if text := gitFilesRead(t, f); text != "mine" {
+				t.Fatalf("%s read %q through a link swapped in, after %d opens", rel, text, opens)
+			}
+		}
+	}
+}
+
+// gitFilesRead: f's bytes, f closed.
+func gitFilesRead(t *testing.T, f storage.File) string {
+	t.Helper()
+	defer f.Close()
+	b := make([]byte, 64)
+	n, _ := f.Read(b)
+	return string(b[:n])
+}

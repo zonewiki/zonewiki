@@ -34,12 +34,13 @@ var onlyYet = map[string]string{
 // a store has it, and its contract.
 type storeContract struct {
 	has func(storage.Pages) bool
-	run func(t *testing.T, make StoreMaker, unlistable Unlistable)
+	run func(t *testing.T, make StoreMaker, unlistable Unlistable, failing Failing)
 }
 
 // storeContracts: every operation of storage.Store beyond storage.Pages,
 // by its name.
 var storeContracts = map[string]storeContract{
+	"Files": {func(p storage.Pages) bool { _, ok := p.(filesStore); return ok }, contractFiles},
 	"Land":  {func(p storage.Pages) bool { _, ok := p.(storage.Lander); return ok }, contractLand},
 	"Size":  {func(p storage.Pages) bool { _, ok := p.(sizer); return ok }, contractSize},
 	"Taken": {func(p storage.Pages) bool { _, ok := p.(taker); return ok }, contractTaken},
@@ -57,8 +58,8 @@ type taker interface {
 // operation a subtest of its name, for the store named store (as onlyYet
 // names it); an operation of storage.Store without a contract fails it,
 // and so does one the store lacks that onlyYet doesn't list, or has that
-// it does.
-func RunStore(t *testing.T, store string, make StoreMaker, unlistable Unlistable) {
+// it does. failing makes a file the store can't read (Files' contract).
+func RunStore(t *testing.T, store string, make StoreMaker, unlistable Unlistable, failing Failing) {
 	t.Helper()
 	st := make(t, Rules(), storage.Hooks{}, nil)
 	full := reflect.TypeFor[storage.Store]()
@@ -80,7 +81,7 @@ func RunStore(t *testing.T, store string, make StoreMaker, unlistable Unlistable
 		case !has && !listed:
 			t.Errorf("the %s store lacks storage.Store.%s, and onlyYet doesn't name the piece that brings it", store, name)
 		case has:
-			t.Run(name, func(t *testing.T) { c.run(t, make, unlistable) })
+			t.Run(name, func(t *testing.T) { c.run(t, make, unlistable, failing) })
 		}
 	}
 	for key := range onlyYet {
@@ -132,7 +133,7 @@ func landStore(t *testing.T, make StoreMaker) (landPages, *hooked) {
 func Text(text string) *string { return &text }
 
 // contractLand: Land's contract, a subtest each.
-func contractLand(t *testing.T, make StoreMaker, _ Unlistable) {
+func contractLand(t *testing.T, make StoreMaker, _ Unlistable, _ Failing) {
 	ctx := context.Background()
 	for name, f := range map[string]func(t *testing.T, ctx context.Context, st landPages, h *hooked){
 		"puts in one version":             landPuts,
@@ -455,7 +456,7 @@ var sizeWiki = map[string]string{"index.md": "# Home\n", "notes/a.txt": "12345",
 
 // contractSize: every kind of file counted, Land's writes counted at once,
 // an empty store 0, and a folder the store can't read an error.
-func contractSize(t *testing.T, make StoreMaker, unlistable Unlistable) {
+func contractSize(t *testing.T, make StoreMaker, unlistable Unlistable, _ Failing) {
 	ctx := context.Background()
 	size := func(st storage.Pages) (int64, error) { return st.(sizer).Size(ctx) }
 	t.Run("counts every file", func(t *testing.T) {
@@ -502,7 +503,7 @@ var takenWiki = map[string]string{"spaces/Dev/p.md": "x", alice + "/_assets/x.pn
 
 // contractTaken: a name in any case, a file or a folder holding anything;
 // a name that isn't clean an error, never false.
-func contractTaken(t *testing.T, make StoreMaker, _ Unlistable) {
+func contractTaken(t *testing.T, make StoreMaker, _ Unlistable, _ Failing) {
 	t.Parallel()
 	ctx := context.Background()
 	st := make(t, Rules(), storage.Hooks{}, maps.Clone(takenWiki)).(taker)

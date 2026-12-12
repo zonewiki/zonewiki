@@ -36,6 +36,18 @@ func (r NameRules) FolderOK(folder string) bool {
 	return folder == "" || r.PageOK(folder+"/"+folderProbe)
 }
 
+// FileOK: rel is a clean rel (CleanRel) and File accepts it.
+func (r NameRules) FileOK(rel string) bool {
+	return CleanRel(rel) && r.File != nil && r.File(rel)
+}
+
+// FileFolderOK: folder ("" the top) is one a file may lie in: the top, or
+// a clean rel such that a file directly in it passes File (a page's
+// folder, an uploads' folder).
+func (r NameRules) FileFolderOK(folder string) bool {
+	return folder == "" || r.FileOK(folder+"/"+folderProbe)
+}
+
 // CleanRel: rel is a clean slash path inside the wiki and not in what the
 // store or the file system keeps for itself: not empty, no leading "/", no
 // backslash, no empty, "." or ".." part, no part that is .zone or .git (at

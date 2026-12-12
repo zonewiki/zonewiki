@@ -551,6 +551,37 @@ func UploadFolderGlobs() []string {
 		UsersDir + "/*/_assets", UsersDir + "/*/" + TaskFilesDir + "/*/_assets", UsersDir + "/*/*/_assets"}
 }
 
+// UploadIn: the name of the file rel where rel lies directly in an
+// uploads' folder (UploadFolderGlobs: the folder matches one of them part
+// by part, each "*" a part starOK takes), ok false where it lies in none.
+// The name itself is the caller's to judge, as are the parts starOK is
+// asked about: the wiki's file rule (access) and the stores' tests' copy
+// of it hold their rules to the one list of folders.
+func UploadIn(rel string, starOK func(part string) bool) (name string, ok bool) {
+	i := strings.LastIndex(rel, "/")
+	if i < 0 {
+		return "", false
+	}
+	parts := strings.Split(rel[:i], "/")
+	for _, glob := range UploadFolderGlobs() {
+		if globParts := strings.Split(glob, "/"); len(globParts) == len(parts) && partsMatch(globParts, parts, starOK) {
+			return rel[i+1:], true
+		}
+	}
+	return "", false
+}
+
+// partsMatch: each of parts is its glob's part, or one starOK takes where
+// that is "*" (UploadIn).
+func partsMatch(glob, parts []string, starOK func(string) bool) bool {
+	for i, g := range glob {
+		if g == "*" && !starOK(parts[i]) || g != "*" && g != parts[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // TaskFolderRE: a task's id as a folder's name: a uuid as Zonewiki makes them,
 // or what an import brought, as long as it is one plain word.
 var TaskFolderRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)

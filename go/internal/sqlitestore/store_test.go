@@ -69,6 +69,17 @@ func sqliteUnlistable(t *testing.T, st storage.Pages, rel string) {
 	}
 }
 
+// sqliteFilesFailing: the file rel, its entry's stamp and size no
+// numbers (sqliteUnlistable's broken row).
+func sqliteFilesFailing(t *testing.T, st storage.Pages, rel string) {
+	t.Helper()
+	s := st.(*Store)
+	sqlitePut(t, s, rel, "locked", 1<<30)
+	if _, err := s.write.Exec("UPDATE entries SET stamp = 'broken', size = 'broken' WHERE rel = ?", rel); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The SQLite store holds the pages' contract.
 func TestSqlitestoreHoldsThePagesContract(t *testing.T) {
 	t.Parallel()
@@ -82,7 +93,7 @@ func TestSqlitestoreHoldsTheStoresContract(t *testing.T) {
 	t.Parallel()
 	storagetest.RunStore(t, "sqlite", func(t *testing.T, rules storage.NameRules, hooks storage.Hooks, files map[string]string) storage.Pages {
 		return sqliteWith(t, rules, hooks, files)
-	}, sqliteUnlistable)
+	}, sqliteUnlistable, sqliteFilesFailing)
 }
 
 // The SQLite store keeps no History yet (storagetest's historyYet: B6.4d).

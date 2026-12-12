@@ -1,0 +1,73 @@
+//go:build sqlitestore
+
+package sqlitestore
+
+import (
+	"context"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/storage/storagetest"
+)
+
+// A file whose chunks aren't all there, or one of which is cut short, is
+// an error to Open (told before anything is read), and a chunk lost after
+// the open an error to the Read that comes to it: never fewer bytes, nor
+// "not there".
+func TestSqlitestoreFilesRefuseLostChunks(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	text := strings.Repeat("0123456789abcdef", 3<<16) // 3 MiB: three chunks
+	for name, broken := range map[string]string{
+		"a chunk gone":     "DELETE FROM chunks WHERE n = 1",
+		"a chunk cut":      "UPDATE chunks SET data = substr(data, 1, 10) WHERE n = 2",
+		"a chunk too many": "INSERT INTO chunks (blob, n, data) SELECT blob, 3, data FROM chunks WHERE n = 0",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil)
+			if _, err := s.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "_assets/big.bin", Text: storagetest.Text(text)}}}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.write.Exec(broken); err != nil {
+				t.Fatal(err)
+			}
+			if f, err := s.Files().Open(ctx, "_assets/big.bin"); err == nil || errors.Is(err, storage.ErrNotExist) {
+				t.Errorf("Open: %v; want an error that isn't ErrNotExist", err)
+				if f != nil {
+					f.Close()
+				}
+			}
+		})
+	}
+	for name, broken := range map[string]string{
+		"a chunk lost after the open": "DELETE FROM chunks WHERE n = 2",
+		"a chunk cut after the open":  "UPDATE chunks SET data = substr(data, 1, 10) WHERE n = 1",
+	} {
+		t.Run(name, func(t *testing.T) { sqliteFilesBrokenAfterOpen(t, text, broken) })
+	}
+}
+
+// sqliteFilesBrokenAfterOpen: a file of text landed and opened, then its
+// chunks broken by the statement broken: reading it through fails.
+func sqliteFilesBrokenAfterOpen(t *testing.T, text, broken string) {
+	t.Parallel()
+	ctx := context.Background()
+	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil)
+	if _, err := s.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "_assets/big.bin", Text: storagetest.Text(text)}}}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.Files().Open(ctx, "_assets/big.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := s.write.Exec(broken); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := io.ReadAll(f); err == nil {
+		t.Errorf("read %d bytes and no error; want an error at the broken chunk", len(b))
+	}
+}

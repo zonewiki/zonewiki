@@ -76,12 +76,39 @@ func SafeSlug(slug string) (string, bool) {
 	return clean, true
 }
 
-// pageRules: the name rules the wiki's store holds its pages to
-// (PageStore): SafeSlug's, for a page's slug and a file's rel alike.
-var pageRules = storage.NameRules{Page: slugOK, File: slugOK}
+// pageRules: the name rules the wiki's store holds its pages and files to
+// (PageStore): SafeSlug's for a page's slug, fileOK for a file's rel.
+var pageRules = storage.NameRules{Page: slugOK, File: fileOK}
 
 // slugOK: SafeSlug accepts slug.
 func slugOK(slug string) bool { _, ok := SafeSlug(slug); return ok }
+
+// fileOK: rel names a file the store may hold: one SafeSlug accepts (a
+// file put by hand in a page's folder, notes/x.pdf, as a page's name), or
+// an upload, a file in one of the uploads' folders (place.UploadIn: the
+// shared _assets, a space's, a user's, a private space's in its user's
+// folder, a task's files' _assets) under a name an upload may have
+// (pagefiles.UploadNamed: no leading ".", so no temp file or staged
+// copy). spaces/~/<user>/<folder>/_assets is an upload's folder by its
+// name whether <folder> is a private space or a page's folder: the rule
+// says what the store may name, who may write there is decided above it.
+func fileOK(rel string) bool {
+	if slugOK(rel) {
+		return true
+	}
+	name, ok := place.UploadIn(rel, uploadFolderPartOK)
+	return ok && pagefiles.UploadNamed(name)
+}
+
+// uploadFolderPartOK: part may be what an uploads' folder has for a "*"
+// (a space's, a user's, a task's id, a private space's): a name a page's
+// folder may have (pagefiles.PagePart, no refused rune, no leading "_",
+// "." or '"'), and no "~", which only the users' folder is.
+func uploadFolderPartOK(part string) bool {
+	return part != "" && pagefiles.PagePart(part) && !strings.ContainsFunc(part, mdtext.BadNameRune) &&
+		!strings.HasPrefix(part, "_") && !strings.HasPrefix(part, ".") && !strings.HasPrefix(part, `"`) &&
+		!strings.Contains(part, place.UserMark)
+}
 
 // PageStore: the wiki's pages as its store keeps them (store.OpenPages),
 // held to the name rules SafePath holds a slug to (pageRules) on every

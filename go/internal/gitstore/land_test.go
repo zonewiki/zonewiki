@@ -71,7 +71,8 @@ func TestGitstoreHoldsTheStoresContract(t *testing.T) {
 	storagetest.RunStore(t, "git", func(t *testing.T, rules storage.NameRules, hooks storage.Hooks, files map[string]string) storage.Pages {
 		st, _ := gitLandStore(t, rules, hooks, files)
 		return st
-	}, func(t *testing.T, st storage.Pages, rel string) { gitstoreUnlistable(t, st.(*Store), rel) })
+	}, func(t *testing.T, st storage.Pages, rel string) { gitstoreUnlistable(t, st.(*Store), rel) },
+		func(t *testing.T, st storage.Pages, rel string) { gitstoreFilesFailing(t, st.(*Store), rel) })
 }
 
 // gitLandFiles: what the wiki's folder holds, but .git: each file's text

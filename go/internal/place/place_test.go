@@ -154,3 +154,23 @@ func TestGuidePastIsMainSpace(t *testing.T) {
 		t.Errorf("dev's: %+v", got)
 	}
 }
+
+// UploadIn: a file directly in a folder of UploadFolderGlobs, part by
+// part, each "*" asked of starOK; its name handed back unjudged.
+func TestUploadInMatchesTheUploadsFolders(t *testing.T) {
+	t.Parallel()
+	notTilde := func(part string) bool { return part != "~" && part != "" }
+	for rel, name := range map[string]string{"_assets/x.png": "x.png", "spaces/dev/_assets/.tmp": ".tmp", "_tasks/files/t1/_assets/f": "f",
+		"spaces/dev/_tasks/files/t1/_assets/g": "g", "spaces/~/alice/_assets/a": "a", "spaces/~/alice/_tasks/files/t/_assets/b": "b",
+		"spaces/~/alice/notes/_assets/n": "n"} {
+		if got, ok := place.UploadIn(rel, notTilde); !ok || got != name {
+			t.Errorf("%s: %q, %v; want %q", rel, got, ok, name)
+		}
+	}
+	for _, rel := range []string{"x.png", "_assets", "notes/_assets/x", "spaces/~/_assets/x", "_assets/sub/x", "spaces/dev/_tasks/files/_assets/x",
+		"spaces/~/alice/a/b/_assets/x", "_ASSETS/x"} {
+		if got, ok := place.UploadIn(rel, notTilde); ok {
+			t.Errorf("%s: %q taken", rel, got)
+		}
+	}
+}

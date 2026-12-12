@@ -25,27 +25,18 @@ import (
 // The SQLite store is a storage.Store.
 var _ storage.Store = (*Store)(nil)
 
-// The kinds of entries.kind.
+// The kinds of entries.kind: storage.Kind's numbers.
 const (
-	kindPage   = 1
-	kindUpload = 2
-	kindTask   = 3
-	kindOther  = 4
+	kindPage   = int(storage.KindPage)
+	kindUpload = int(storage.KindUpload)
+	kindTask   = int(storage.KindTask)
+	kindOther  = int(storage.KindOther)
 )
 
-// kindOf: what rel is: a task file (in a _tasks folder), an upload (in an
-// _assets folder), a page (a slug the rules take, and ".md"), or other.
-func (s *Store) kindOf(rel string) int {
-	switch {
-	case strings.HasPrefix(rel, "_tasks/") || strings.Contains(rel, "/_tasks/"):
-		return kindTask
-	case strings.HasPrefix(rel, "_assets/") || strings.Contains(rel, "/_assets/"):
-		return kindUpload
-	case strings.HasSuffix(rel, ".md") && s.rules.PageOK(strings.TrimSuffix(rel, ".md")):
-		return kindPage
-	}
-	return kindOther
-}
+// kindOf: what rel is (storage.KindOf): a task file (in a _tasks folder),
+// an upload (in an _assets folder), a page (a slug the rules take, and
+// ".md"), or other.
+func (s *Store) kindOf(rel string) int { return int(storage.KindOf(s.rules, rel)) }
 
 // fold: rel as entries.fold keeps it: each rune as the least of those
 // strings.EqualFold takes for it, so two rels EqualFold takes for one

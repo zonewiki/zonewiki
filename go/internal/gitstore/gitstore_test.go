@@ -86,6 +86,20 @@ func gitstoreUnlistable(t *testing.T, st *Store, rel string) {
 	cur.Close()
 }
 
+// gitstoreFilesFailing: the file rel in st's wiki, its folder made
+// unreadable (gitstoreLocked): neither it nor its facts can be read.
+func gitstoreFilesFailing(t *testing.T, st *Store, rel string) {
+	t.Helper()
+	p := filepath.Join(st.root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("locked"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitstoreLocked(t, st, filepath.ToSlash(filepath.Dir(rel)))
+}
+
 // gitstoreLocked: the folder rel of st's wiki made unreadable (mode 0,
 // put back at the test's end); skips the test where the process reads it
 // still (root, unless it dropped DAC_OVERRIDE and DAC_READ_SEARCH).

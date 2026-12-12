@@ -47,7 +47,23 @@ func Rules() storage.NameRules {
 			rest = after
 		}
 	}
-	return storage.NameRules{Page: page, File: page}
+	return storage.NameRules{Page: page, File: rulesFile(page)}
+}
+
+// rulesFile: the file rule beside the page rule page: a page's name, or a
+// file directly in an uploads' folder (place.UploadIn, each "*" a folder's
+// name with no "~") under an upload's name (pagefiles.UploadNamed):
+// access's file rule.
+func rulesFile(page func(string) bool) func(string) bool {
+	return func(rel string) bool {
+		if page(rel) {
+			return true
+		}
+		name, ok := place.UploadIn(rel, func(part string) bool {
+			return page(part) && !strings.HasPrefix(part, "_") && !strings.HasPrefix(part, ".") && !strings.Contains(part, place.UserMark)
+		})
+		return ok && pagefiles.UploadNamed(name)
+	}
 }
 
 // Unlistable: in st, a store its Maker made, a folder below rel (made
