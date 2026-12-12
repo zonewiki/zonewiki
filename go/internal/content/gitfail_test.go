@@ -70,3 +70,28 @@ func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 		t.Error("drafts git couldn't say are pending: written on")
 	}
 }
+
+// What reads a page's history on the side, and finds git failing, says
+// so in Zonewiki's log and tells nothing it doesn't know: no other author.
+// News's half, no changes since a watcher looked, is news's test of the
+// same name.
+func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
+	cn := testContent(t, nil)
+	cn.Cfg.GitEnabled = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	withUsers(t, cn, "alice", "bob")
+	path := filepath.Join(cn.Cfg.Data, "p.md")
+	writeTestPage(t, cn, "p.md")
+	cn.GitCommit("bob", "Add p", path)
+	failingGit(t, "log")
+	var author string
+	said := stderrOf(t, func() { author = cn.OtherAuthor(path, "alice") })
+	if author != "" {
+		t.Errorf("told: author %q", author)
+	}
+	if strings.Count(said, "couldn't give") != 1 || strings.Contains(said, "bob") {
+		t.Errorf("logged: %q", said)
+	}
+}

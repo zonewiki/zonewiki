@@ -1,0 +1,184 @@
+package wiki
+
+// How many changes a watcher is told of since they looked, and by whom
+// (changesSince): from the move on, for a moved page, and nothing a git
+// that fails can't give. On news's own helpers (testNews), so the file
+// moves with news (go/internal/news) as it is.
+
+import (
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/content"
+	"zonewiki/internal/people"
+)
+
+// newsHistory: test news with git and users: alice in dev and ops, carol
+// in dev, bob in ops; the main space everyone's (the wiki's historyWiki).
+func newsHistory(t *testing.T) *newsWiki {
+	t.Helper()
+	wk := testNews(t, nil)
+	newsWithGroups(t, wk, nil, "alice:dev,ops", "carol:dev", "bob:ops")
+	return wk
+}
+
+// newsWithGroups: users as "name" or "name:group,group", and the groups
+// made of groups (group → what it includes), as a settings file would give
+// them; each group's folder its people's, as a space's file of
+// @<group>:writes makes it (the wiki's withGroups).
+func newsWithGroups(t *testing.T, wk *newsWiki, includes map[string][]string, users ...string) {
+	t.Helper()
+	s := wk.Settings()
+	s.Users, s.Includes = map[string]*people.User{}, includes
+	for _, u := range users {
+		name, groups, _ := strings.Cut(u, ":")
+		s.Users[name] = &people.User{Name: name}
+		if groups != "" {
+			s.Users[name].Groups = strings.Split(groups, ",")
+		}
+	}
+	s.JoinGroups()
+	if err := wk.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// newsWithUsers: these users and no groups (the wiki's withUsers).
+func newsWithUsers(t *testing.T, wk *newsWiki, names ...string) {
+	t.Helper()
+	wk.Settings().Users = map[string]*people.User{}
+	for _, n := range names {
+		wk.Settings().Users[n] = &people.User{Name: n}
+	}
+}
+
+// newsCommitText writes text to the page rel and commits it as user with
+// msg; the commit's sha (the wiki's commitText).
+func newsCommitText(t *testing.T, wk *newsWiki, user, rel, text, msg string) string {
+	t.Helper()
+	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	_ = os.MkdirAll(filepath.Dir(p), 0o777)
+	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.GitCommit(user, msg, p); err != nil {
+		t.Fatal(err)
+	}
+	return newsHeadOf(t, wk)
+}
+
+// newsHeadOf: the content's latest commit.
+func newsHeadOf(t *testing.T, wk *newsWiki) string {
+	t.Helper()
+	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+}
+
+// newsMovePageTo renames slug to newSlug as user, asked and answered (the
+// wiki's movePageTo, through content's RenamePageOp as the wiki's door).
+func newsMovePageTo(t *testing.T, wk *newsWiki, user access.Asker, slug, newSlug string) {
+	t.Helper()
+	_, _, err := wk.CheckRename(user, slug, newSlug, "")
+	yes := ""
+	var ask *content.AskError
+	if errors.As(err, &ask) {
+		yes = ask.Digest()
+	}
+	if _, _, err := wk.RenamePageOp(user, slug, newSlug, "", yes); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// newsFailingGit: from here to the test's end git exits 1, saying nothing
+// on its standard output, when one of its arguments is sub, and is itself
+// otherwise ("": it always fails). It changes PATH: no t.Parallel() (the
+// wiki's failingGit).
+func newsFailingGit(t *testing.T, sub string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do [ -z '" + sub + "' ] || [ \"$a\" = '" + sub + "' ] && { echo 'fatal: failing on purpose' >&2; exit 1; }; done\n" +
+		"[ -z '" + sub + "' ] && exit 1\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// newsStderrOf: what f writes on standard error, Zonewiki's log among it.
+// It swaps os.Stderr, the process's: never from a test that runs in
+// parallel (the wiki's stderrOf).
+func newsStderrOf(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := os.Stderr
+	os.Stderr = w
+	done := make(chan string)
+	go func() {
+		b, _ := io.ReadAll(r)
+		done <- string(b)
+	}()
+	f()
+	os.Stderr = was
+	w.Close()
+	return <-done
+}
+
+// Updates count only what happened since the move on a moved watched page:
+// alice saw p in dev, carol changed it there, alice moved it to ops, bob
+// changed it there: one change, bob's, and no version from before the move
+// to diff from.
+func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
+	t.Parallel()
+	wk := newsHistory(t)
+	alice := access.AsUser("alice")
+	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
+	wk.SetWatch(alice, "spaces/dev/p", true)
+	wk.ChangeWatches("alice", func(w *content.Watched) bool {
+		if w.Seen == nil {
+			w.Seen = map[string]content.SeenAt{}
+		}
+		w.Seen["spaces/dev/p"] = content.SeenAt{At: 1, Sha: seen}
+		return true
+	})
+	newsCommitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p")
+	newsCommitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\nthree\n", "Update spaces/dev/p")
+	newsMovePageTo(t, wk, alice, "spaces/dev/p", "spaces/ops/p")
+	newsCommitText(t, wk, "bob", "spaces/ops/p.md", "# P\n\nfour\n", "Update spaces/ops/p")
+	n, by, base := changesSince(wk.WatchesOf("alice"), wk.News, alice, "spaces/ops/p")
+	if n != 1 || by != "bob" || base != "" {
+		t.Errorf("news of the moved page: %d by %q since %q", n, by, base)
+	}
+}
+
+// What tells a watcher the changes since they looked, and finds git
+// failing, says so in Zonewiki's log and tells nothing it doesn't know: no
+// changes (the row keeps the last change). Content's half, no other
+// author, is content's test of the same name.
+func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
+	wk := testNews(t, nil)
+	newsWithUsers(t, wk, "alice", "bob")
+	newsCommitText(t, wk, "bob", "p.md", "# P\n", "Add p")
+	newsFailingGit(t, "log")
+	var n int
+	var by, base string
+	said := newsStderrOf(t, func() {
+		n, by, base = changesSince(content.Watched{}, wk.News, access.AsUser("alice"), "p")
+	})
+	if n != 0 || by != "" || base != "" {
+		t.Errorf("told: %d %q %q", n, by, base)
+	}
+	if strings.Count(said, "couldn't give") != 1 || strings.Contains(said, "bob") {
+		t.Errorf("logged: %q", said)
+	}
+}

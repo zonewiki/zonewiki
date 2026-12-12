@@ -5,12 +5,13 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 )
 
-// ownChangeByHand writes text to the page rel and commits it as a terminal
+// newsChangeByHand writes text to the page rel and commits it as a terminal
 // would, its author "name <email>"; the commit's sha.
-func ownChangeByHand(t *testing.T, wk *Wiki, rel, text, name, email string) string {
+func newsChangeByHand(t *testing.T, wk *newsWiki, rel, text, name, email string) string {
 	t.Helper()
 	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
@@ -19,7 +20,7 @@ func ownChangeByHand(t *testing.T, wk *Wiki, rel, text, name, email string) stri
 	if r := wk.RunGit("commit", "-q", "--author", name+" <"+email+">", "-m", "by hand", "--", rel); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	return headOf(t, wk)
+	return newsHeadOf(t, wk)
 }
 
 // A change is the watcher's own, and no news to them, only when Zonewiki
@@ -28,27 +29,27 @@ func ownChangeByHand(t *testing.T, wk *Wiki, rel, text, name, email string) stri
 // her from 2026-10-27 to 10-31), is news, as anyone else's.
 func TestAChangeIsOnlyOwnAsZonewikiWroteIt(t *testing.T) {
 	t.Parallel()
-	wk := historyWiki(t)
+	wk := newsHistory(t)
 	alice := access.AsUser("alice")
 	saw := func(sha string) {
-		wk.ChangeWatches("alice", func(w *Watched) bool {
+		wk.ChangeWatches("alice", func(w *content.Watched) bool {
 			if w.Seen == nil {
-				w.Seen = map[string]SeenAt{}
+				w.Seen = map[string]content.SeenAt{}
 			}
-			w.Seen["spaces/dev/p"] = SeenAt{At: 1, Sha: sha}
+			w.Seen["spaces/dev/p"] = content.SeenAt{At: 1, Sha: sha}
 			return true
 		})
 	}
-	seen := commitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
+	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
 	wk.SetWatch(alice, "spaces/dev/p", true)
 	saw(seen)
-	commitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p")
+	newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p")
 	if news := wk.WatchNewsFor(alice, nil); len(news) != 0 {
 		t.Fatalf("alice's own change through Zonewiki is news to her: %v", news)
 	}
 	for _, email := range []string{"other@x", "alice@leaf", ""} {
-		saw(headOf(t, wk))
-		ownChangeByHand(t, wk, "spaces/dev/p.md", "# P\n\n"+email+"\n", "alice", email)
+		saw(newsHeadOf(t, wk))
+		newsChangeByHand(t, wk, "spaces/dev/p.md", "# P\n\n"+email+"\n", "alice", email)
 		if news := wk.WatchNewsFor(alice, nil); len(news) != 1 {
 			t.Errorf("a commit by alice <%s> is no news to alice: %v", email, news)
 		}
@@ -62,7 +63,7 @@ func TestAChangeIsOnlyOwnAsZonewikiWroteIt(t *testing.T) {
 // reader's name, not of one by hand as "alice <other@x>".
 func TestYourAssistantIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 	t.Parallel()
-	wk := testWiki(t, nil)
+	wk := testNews(t, nil)
 	for email, want := range map[string]string{
 		"alice@zone": "your assistant (Claude)",
 		"other@x":    "alice's assistant (Claude)",

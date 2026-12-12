@@ -101,30 +101,3 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 		t.Errorf("an ended space's page in shed: %d versions, want the move alone", len(log))
 	}
 }
-
-// Updates count only what happened since the move on a moved watched page:
-// alice saw p in dev, carol changed it there, alice moved it to ops, bob
-// changed it there: one change, bob's, and no version from before the move
-// to diff from.
-func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
-	t.Parallel()
-	wk := historyWiki(t)
-	alice := access.AsUser("alice")
-	seen := commitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
-	wk.SetWatch(alice, "spaces/dev/p", true)
-	wk.ChangeWatches("alice", func(w *Watched) bool {
-		if w.Seen == nil {
-			w.Seen = map[string]SeenAt{}
-		}
-		w.Seen["spaces/dev/p"] = SeenAt{At: 1, Sha: seen}
-		return true
-	})
-	commitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p")
-	commitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\nthree\n", "Update spaces/dev/p")
-	movePageTo(t, wk, alice, "spaces/dev/p", "spaces/ops/p")
-	commitText(t, wk, "bob", "spaces/ops/p.md", "# P\n\nfour\n", "Update spaces/ops/p")
-	n, by, base := changesSince(wk.WatchesOf("alice"), wk.News, alice, "spaces/ops/p")
-	if n != 1 || by != "bob" || base != "" {
-		t.Errorf("news of the moved page: %d by %q since %q", n, by, base)
-	}
-}
