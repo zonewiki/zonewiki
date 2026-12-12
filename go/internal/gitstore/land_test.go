@@ -600,3 +600,26 @@ func TestGitstoreLandMakesAMovesFolderUnderTheLock(t *testing.T) {
 		t.Errorf("%+v, %v; want the move landed", d, err)
 	}
 }
+
+// A take-back that fails on a rel that holds what it held before (a.md
+// written with its own bytes) leaves nothing changed: the write's own
+// error, nothing written, never ErrTakeBack naming nothing.
+func TestGitstoreLandTakeBackLeavingNothingChangedSaysNothingWritten(t *testing.T) {
+	t.Parallel()
+	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a.md": "# A\n", "b.md": "# B\n"})
+	st.failAt = func(what, path string) error {
+		if what == "back" || filepath.Base(path) == "b.md" {
+			return errors.New("the disk refused " + what)
+		}
+		return nil
+	}
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
+		{Rel: "a.md", Text: storagetest.Text("# A\n")}, {Rel: "b.md", Text: storagetest.Text("B2")},
+	}})
+	if err == nil || errors.Is(err, storage.ErrNotCommitted) || pagefiles.WrittenAnyway(err) || len(d.Written) != 0 {
+		t.Errorf("%+v, %v: want the write's error, nothing written", d, err)
+	}
+	if len(drafts.by) != 0 {
+		t.Errorf("drafts noted for nothing changed: %v", drafts.by)
+	}
+}

@@ -41,7 +41,9 @@ var (
 	// placed before it (a store that places files one by one: the git
 	// store): what is left stays, as with ErrNotCommitted, which every
 	// ErrTakeBack also is; Landed.Written names only the rels left
-	// changed, so the Landing is in place in part. The caller does as for
+	// changed (never none: a take-back that fails but leaves each
+	// rel as it was is the write's own error), so the Landing is in
+	// place in part. The caller does as for
 	// ErrNotCommitted and tells its user the change is in part written.
 	ErrTakeBack = errors.New("a failed write could not be taken back")
 )

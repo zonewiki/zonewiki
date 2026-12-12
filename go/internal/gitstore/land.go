@@ -390,8 +390,11 @@ func (p *landPlan) place() (storage.Landed, error) {
 				continue
 			}
 			err = fmt.Errorf("gitstore: write %d, %q: %w", i, w.Rel, err)
-			if left, berr := p.takeBack(); berr != nil {
+			switch left, berr := p.takeBack(); {
+			case len(left) > 0:
 				return storage.Landed{Written: left}, notCommitted(fmt.Errorf("%w: %w; taking back: %w", storage.ErrTakeBack, err, berr))
+			case berr != nil: // each rel holds what it held: nothing written
+				return storage.Landed{}, fmt.Errorf("%w; taking back, though nothing is left changed: %v", err, berr)
 			}
 			return storage.Landed{}, err
 		}
@@ -461,7 +464,8 @@ func (p *landPlan) restore(path string, old []byte, was bool) error {
 }
 
 // takeBack: each write placed taken back, the last first, then the
-// folders made; the rels a take-back that failed left changed, and why.
+// folders made; the rels a take-back that failed left changed (none
+// where each holds what it held: a write of its own bytes), and why.
 func (p *landPlan) takeBack() (left []string, err error) {
 	var errs []error
 	for j := len(p.back) - 1; j >= 0; j-- {
@@ -479,7 +483,7 @@ func (p *landPlan) takeBack() (left []string, err error) {
 			}
 		}
 	}
-	p.kept = true // what is left needs its folders
+	p.kept = len(left) > 0 // what is left needs its folders
 	return left, errors.Join(errs...)
 }
 
