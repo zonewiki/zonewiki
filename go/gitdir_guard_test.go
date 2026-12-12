@@ -47,15 +47,20 @@ var gitDirName = regexp.MustCompile(`(?i)(^|[^a-z0-9_-])\.git($|[^a-z0-9_-])`)
 // stat, a folder to skip, a message) only in gitDirFolders' packages, and
 // elsewhere only as gitDirToday lists. What counts is the value of a
 // constant expression, as go/types folds it (readTypedSource): a literal,
-// a concatenation ("." + "git"), a constant of one of gitDirFolders'
-// packages used outside them (history.GitFolder), and a slice or array of
-// bytes or runes written out ([]byte{46, 103, 105, 116}); a constant
-// declared outside them counts once, where it is written. A file go build
+// a concatenation ("." + "git"), a slice or array of bytes or runes
+// written out ([]byte{46, 103, 105, 116}), and a name of a constant or of
+// a variable declared with such a value (gitDirVars) used in another file
+// than its declaration's, of any package (history.GitFolder, a listed
+// file's constant used in the web): a name used in its own file counts
+// once, at its declaration. Not seen: a string built at run time
+// (fmt.Sprintf, strings.Join, a variable + "git", a list built in init)
+// or a function that answers the name. A file go build
 // doesn't take here (another system's, a tag's) is read without types: its
 // string literals only. Comments don't count; the tests don't either (they
 // set repositories up).
 func TestOnlyTheStoreNamesGitsFolder(t *testing.T) {
 	s, _ := readTypedSource(t)
+	vars := gitDirVars(s)
 	found := map[string]int{}
 	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -69,7 +74,7 @@ func TestOnlyTheStoreNamesGitsFolder(t *testing.T) {
 		}
 		p = filepath.ToSlash(p)
 		if f := s.files[p]; f != nil {
-			found[p] += gitDirTyped(s, f)
+			found[p] += gitDirTyped(s, f, vars)
 			return nil
 		}
 		f, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.SkipObjectResolution)
@@ -116,9 +121,10 @@ func gitDirFree(p string) bool {
 }
 
 // gitDirTyped: how many times the type-checked file f names .git, by the
-// values of its outermost constant expressions and written-out byte and
-// rune lists (TestOnlyTheStoreNamesGitsFolder).
-func gitDirTyped(s *source, f *ast.File) int {
+// values of its outermost constant expressions, written-out byte and rune
+// lists, and names of gitDirVars used here though declared in another file
+// (TestOnlyTheStoreNamesGitsFolder).
+func gitDirTyped(s *source, f *ast.File, vars map[types.Object]bool) int {
 	n := 0
 	ast.Inspect(f, func(node ast.Node) bool {
 		e, ok := node.(ast.Expr)
@@ -126,9 +132,13 @@ func gitDirTyped(s *source, f *ast.File) int {
 			return true
 		}
 		if tv, ok := s.info.Types[e]; ok && tv.Value != nil {
-			if tv.Value.Kind() == constant.String && gitDirCounts(s, e) && gitDirName.MatchString(constant.StringVal(tv.Value)) {
+			if tv.Value.Kind() == constant.String && gitDirCounts(s, f, e) && gitDirName.MatchString(constant.StringVal(tv.Value)) {
 				n++
 			}
+			return false
+		}
+		if id, ok := e.(*ast.Ident); ok && vars[s.info.Uses[id]] && !gitDirSameFile(s, f, s.info.Uses[id]) {
+			n++
 			return false
 		}
 		if v, ok := gitDirChars(s, e); ok && gitDirName.MatchString(v) {
@@ -140,10 +150,11 @@ func gitDirTyped(s *source, f *ast.File) int {
 	return n
 }
 
-// gitDirCounts: whether a constant expression counts where it is used: all
-// do but a name of a constant declared outside gitDirFolders, counted at its
-// declaration.
-func gitDirCounts(s *source, e ast.Expr) bool {
+// gitDirCounts: whether a constant expression counts in the file f: all do
+// but a name of a constant declared in f, counted once, at its declaration.
+// One declared in another file counts at each use, whatever its package:
+// a file's allowance, or a free package's constant, isn't handed on.
+func gitDirCounts(s *source, f *ast.File, e ast.Expr) bool {
 	id, ok := ast.Unparen(e).(*ast.Ident)
 	if sel, isSel := ast.Unparen(e).(*ast.SelectorExpr); isSel {
 		id, ok = sel.Sel, true
@@ -152,7 +163,46 @@ func gitDirCounts(s *source, e ast.Expr) bool {
 		return true
 	}
 	c, ok := s.info.Uses[id].(*types.Const)
-	return !ok || c.Pkg() == nil || gitDirFree(strings.TrimPrefix(c.Pkg().Path(), "zonewiki/")+"/")
+	return !ok || !gitDirSameFile(s, f, c)
+}
+
+// gitDirSameFile: whether obj is declared in the file f.
+func gitDirSameFile(s *source, f *ast.File, obj types.Object) bool {
+	return obj.Pos().IsValid() && s.fset.File(obj.Pos()) == s.fset.File(f.Pos())
+}
+
+// gitDirVars: the variables at the top of a file of the source, free
+// packages' too, whose value as declared names .git (var GitFolder =
+// ".git"): each use in another file counts, as a constant's does. One set
+// later, or holding the name inside a list, isn't seen.
+func gitDirVars(s *source) map[types.Object]bool {
+	vars := map[types.Object]bool{}
+	for _, f := range s.files {
+		for _, d := range f.Decls {
+			gd, ok := d.(*ast.GenDecl)
+			if !ok || gd.Tok != token.VAR {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				vs := spec.(*ast.ValueSpec)
+				if len(vs.Values) != len(vs.Names) {
+					continue
+				}
+				for i, v := range vs.Values {
+					text, ok := "", false
+					if tv := s.info.Types[v]; tv.Value != nil && tv.Value.Kind() == constant.String {
+						text, ok = constant.StringVal(tv.Value), true
+					} else {
+						text, ok = gitDirChars(s, v)
+					}
+					if ok && gitDirName.MatchString(text) {
+						vars[s.info.Defs[vs.Names[i]]] = true
+					}
+				}
+			}
+		}
+	}
+	return vars
 }
 
 // gitDirChars: the text of a slice or array of bytes or runes written out
