@@ -131,8 +131,8 @@ try {
 // are from when it was the Plan switch).
 const STORED = { list: 'none', days: 'day', person: 'person', lists: 'list' };
 const storedAs = group => Object.keys(STORED).find(k => STORED[k] === group);
-// The choices this view offers: Flat always, Plan (by day) on Open and on
-// a filter tab whose days are more than one (Today's are one); By person where tasks have assignees
+// The choices this view offers: Flat always, Plan (by day) but on a filter
+// tab of one day (Today's: every task is today's); By person where tasks have assignees
 // (in a team, not in My tasks, a list of the user's own or their Inbox,
 // where every task is theirs; nor in sharing mode, where the people come
 // without names: users []); By list where the view holds several lists
@@ -141,7 +141,7 @@ function groupsOffered(tab = st.tab) {
   const own = app.initMine || (app.inboxView ? app.inboxPrivate : !!app.initList && app.isPrivateList(app.initList));
   const several = app.initMine || (!app.initList && !app.inboxView);
   const named = people.users ? people.users.size > 0 : true;   // not loaded yet: as the team says
-  return ['none', ...(!tab || TasksCore.spansDays(app.daysOf(tab)) ? ['day'] : []),
+  return ['none', ...(TasksCore.oneDay(app.daysOf(tab)) ? [] : ['day']),
     ...document.body.dataset.team === '1' && named && !own ? ['person'] : [],
     ...(several && app.listSet.size ? ['list'] : [])];
 }

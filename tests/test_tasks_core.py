@@ -1099,26 +1099,26 @@ class TestTabDays:
         got = run_core(f"TasksCore.tabDays(TasksCore.parseFilter({json.dumps(q)}, null, '', '{TODAY}').dates, '{TODAY}')")
         assert (got["from"], got["to"], got["dated"]) == days
 
-    @pytest.mark.parametrize("q,start,spans,today", [
+    @pytest.mark.parametrize("q,start,one,today", [
         ("", None, False, False),
-        ("by:today", "2026-07-26", False, True),
-        ("by:+1", "2026-07-26", True, True),
-        ("start:+3", "2026-07-29", False, False),
-        ("start:>=+3", "2026-07-29", True, False),
-        ("start:>=2026-07-01", "2026-07-26", True, True),
+        ("by:today", "2026-07-26", True, True),
+        ("by:+1", "2026-07-26", False, True),
+        ("start:+3", "2026-07-29", True, False),
+        ("start:>=+3", "2026-07-29", False, False),
+        ("start:>=2026-07-01", "2026-07-26", False, True),
         ("due:+1", None, False, False),
         ("start:none", None, False, False),
     ])
-    def test_what_the_tab_offers(self, q, start, spans, today):
-        got = run_core(f"(d => [TasksCore.tabStartDay(d), TasksCore.spansDays(d), TasksCore.takesToday(d, '{TODAY}')])"
+    def test_what_the_tab_offers(self, q, start, one, today):
+        got = run_core(f"(d => [TasksCore.tabStartDay(d), TasksCore.oneDay(d), TasksCore.takesToday(d, '{TODAY}')])"
                        f"(TasksCore.tabDays(TasksCore.parseFilter({json.dumps(q)}, null, '', '{TODAY}').dates, '{TODAY}'))")
-        assert got == [start, spans, today]
+        assert got == [start, one, today]
 
     @pytest.mark.parametrize("q,words", [
         ("by:today", "Nothing planned for today"),
         ("by:+2 #work", "Nothing planned up to <2026-07-28>"),
         ("start:>=+7", "Nothing planned from <2026-08-02>"),
-        ("start:+3", "Nothing planned up to <2026-07-29>"),
+        ("start:+3", "Nothing planned for <2026-07-29>"),
         ("#work", "Nothing here"),
         ("due:<=+1", "Nothing here"),
     ])

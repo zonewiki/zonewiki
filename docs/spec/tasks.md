@@ -293,8 +293,8 @@ The names of before 2026-11 (`view=focus`, `view=plan`, `plan=on|off`) are no vi
 
 A view's tabs are saved filters: Open, then filter tabs, the first of them Today (`by:today`) unless the view saved its own (`mine_tabs`, `all_tabs`: The registry).
 A filter tab is Open with a filter (`st.tab`, set in `tasks.js` and `js/tasktabs.js`: its index, name, words, limit, grouping and sort): it shows the Open tab's tasks that pass its words and the filter field's both (its words are no chips in the field), and draws them as the Open tab draws its own (`st.activeView`: `open` one list, `plan` the board by what `st.cut` says, `closed`), so the grouping below works on every tab, each keeping its own choice.
-What was Today's alone is a rule of each filter tab, from the days its date words cover (`TasksCore.tabDays`; `daysOf` in `js/tasktabs.js`): a new task there starts on its first day (`tabStartDay`; none on a tab without a start or `by:` word, a `due:`-only one too) with its single tags and the filter field's; its swipes are Today's where its first day is today (`takesToday`), else Open's; it offers Plan where it covers more than one day (`spansDays`); empty, it says "Nothing planned up to <day>", "…from <day>" when it has no end, or "Nothing here." undated (`tabEmptyWords`), Today its own words below.
-Closed, opened from a filter tab, takes its words but its date words (`undatedWords`): it shows those tags, lists and people, and its link has no number.
+What was Today's alone is a rule of each filter tab, from the days its date words cover (`TasksCore.tabDays`; `daysOf` in `js/tasktabs.js`): a new task there starts on its first day (`tabStartDay`; none on a tab without a start or `by:` word, a `due:`-only one too) with its single tags and the filter field's; its swipes are Today's where it covers today alone (`oneDay`, `takesToday`), else Open's; it offers Plan but where it covers one day (`oneDay`: an undated tab covers every day, as Open); empty, it says "Nothing planned for <day>" on one day, "…up to <day>", "…from <day>" when it has no end, or "Nothing here." undated (`tabEmptyWords`), Today its own words below.
+Closed, opened from a filter tab, takes its words but its date words (`undatedWords`): it shows those tags, lists and people, and its link has no number; this browser tab keeps which tab it was (`zone-tasks-back:`), so a reload of Closed still takes its words.
 A filter tab with a limit warns at it, and the board flags a day at the shown tab's limit (Open's at the first filter tab's).
 Which tabs a view shows is the server's (`tabsOf` in `web/tasksembed.go`): My tasks its `mine_tabs`; All tasks everyone's `all_tabs`, only to who sees the main space (anyone else the default), then your own, one of yours of a shared tab's name in its place (`MergeTabs`); a list and an embed on a page the default from their `labels` and `limit`.
 A tab is asked for and remembered by a word (`tab:<i>` the filter tab of that index, from 0; `open` or `plan` the Open tab drawn that way, `closed`; a `focus` remembered from before reads as `tab:0`); `namedView` turns the names of links and embeds into that where a page opens.
@@ -314,7 +314,7 @@ not `p`, which starts presentation mode on a page with an embedded tasks.
 | Choice | `group` | Sections | A drop on a section | Offered |
 |--------|---------|----------|---------------------|---------|
 | **Flat** | `none` | none: one list, the manual order | ranks | always |
-| **Plan** | `day` | Unplanned, Today, Tomorrow, the weekdays, Later (the board, below) | sets the start date | on Open and a filter tab covering more than one day (not on Today, whose tasks are all today's) |
+| **Plan** | `day` | Unplanned, Today, Tomorrow, the weekdays, Later (the board, below) | sets the start date | but on a filter tab of one day (on Today every task is today's) |
 | **By person** | `person` | Unassigned, You, then everyone else who has tasks here, A–Z | assigns | with someone else in the wiki (The team's doors in `docs/spec/navigation.md`), where tasks have assignees: not in My tasks, a private list or your Inbox, nor in sharing mode |
 | **By list** | `list` | Inbox, then each list with tasks here, your own before the shared ones | moves the task there | where the view holds several lists (My tasks, All tasks, a tag's view) and the wiki has a list |
 
@@ -2254,7 +2254,7 @@ The browser's own long-press menu is suppressed on a card while a touch gesture 
 
 ### Swipes
 
-Swipes (`swipeActions`; they may start on a date chip, which sits on the first line where a thumb starts, a mere tap still opening its picker) only move tasks in and out of Today (a filter tab whose first day is today swipes as Today, any other as the Open tab):
+Swipes (`swipeActions`; they may start on a date chip, which sits on the first line where a thumb starts, a mere tap still opening its picker) only move tasks in and out of Today (a filter tab of today alone swipes as Today, any other as the Open tab):
 
 | Swipe | Does | Where |
 |-------|------|-------|

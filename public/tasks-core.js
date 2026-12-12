@@ -307,17 +307,21 @@ function tabDays(dates, today) {
 
 // A new task's start on a tab covering `days` (tabDays): its first day.
 const tabStartDay = days => days.dated ? days.from : null;
-// The tab covers more than one day: the Plan board is offered on it.
-const spansDays = days => days.dated && (days.to === null || days.to > days.from);
-// The tab's first day is today: tasks are swiped there as on Today.
+// The tab covers one day alone: no Plan board on it (an undated tab covers
+// every day, as Open does).
+const oneDay = days => days.dated && days.to === days.from;
+// The tab's first day is today (its tasks are swiped there as on Today
+// where it is today alone: oneDay).
 const takesToday = (days, today) => days.dated && days.from === today;
 
 // What an empty tab covering `days` (tabDays) says, its days written by
-// fmt: Today's own words on one day that is today; the last day it covers,
-// or the first of an open-ended one; an undated tab no day at all.
+// fmt: Today's own words on one day that is today, another single day's;
+// the last day it covers, or the first of an open-ended one; an undated
+// tab no day at all.
 function tabEmptyWords(days, today, fmt) {
   if (!days.dated) return 'Nothing here';
   if (days.from === today && days.to === today) return 'Nothing planned for today';
+  if (days.to === days.from) return `Nothing planned for ${fmt(days.to)}`;
   return days.to ? `Nothing planned up to ${fmt(days.to)}` : `Nothing planned from ${fmt(days.from)}`;
 }
 
@@ -1079,7 +1083,7 @@ const TasksCore = {
   rankTags, sanitizeTagInput,
   parseFilter, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
-  tabDays, tabStartDay, spansDays, takesToday, tabEmptyWords, undatedWords, tabNamed,
+  tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, tabNamed,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
 };
 

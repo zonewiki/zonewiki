@@ -240,29 +240,36 @@ def test_the_first_tab_takes_the_views_group(page, wiki):
 
 
 def save_mine_tabs(page, *extra):
-    """My tasks' tabs: Open, Today, then `extra` (name, words). (In a wiki
-    without lists ?mine=1 goes to /tasks: make one.)"""
+    """My tasks' tabs: Open, Today, then `extra` (name, words, and more of
+    the tab's fields). (In a wiki without lists ?mine=1 goes to /tasks:
+    make one.)"""
     make_list(page, "chores")
     page.goto("/tasks?mine=1")
     was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
     tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
-            *({"name": name, "filter": words} for name, words in extra)]
+            *({"name": name, "filter": words, **(more[0] if more else {})} for name, words, *more in extra)]
     assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
 
 
+def day_number(days: int) -> str:
+    return str((date.today() + timedelta(days=days)).day)
+
+
 @pytest.mark.parametrize("words,start,empty,plan", [
-    ("by:+2 #work", 0, "Nothing planned up to ", True),
-    ("start:>=+7 #work", 7, "Nothing planned from ", True),
-    ("#work", None, "Nothing here.", False),
+    ("by:+2 #work", 0, rf"Nothing planned up to \D*\b{day_number(2)}\b", True),
+    ("start:>=+7 #work", 7, rf"Nothing planned from \D*\b{day_number(7)}\b", True),
+    ("start:+3 #work", 3, rf"Nothing planned for \D*\b{day_number(3)}\b", False),
+    ("#work", None, r"^Nothing here\.$", True),
 ])
 def test_a_tabs_rules_come_from_its_days(page, wiki, words, start, empty, plan):
     """A filter tab's rules go by the days its words cover (tabDays): what
-    it says empty, whether it offers Plan, and a new task made on it starts
-    on its first day (none on an undated one) with its single tags."""
+    it says empty (its day), Plan but on a tab of one day (an undated one
+    covers every day, as Open), and a new task made on it starts on its
+    first day (none on an undated one) with its single tags."""
     save_mine_tabs(page, ("Work", words))
     page.goto("/tasks?mine=1&view=work")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Work"])
-    expect(page.locator(".tasks-empty")).to_contain_text(empty)
+    expect(page.locator(".tasks-empty")).to_have_text(re.compile(empty))
     day = page.locator(".tasks-cut [data-group=day]")
     expect(day).to_be_visible() if plan else expect(day).to_be_hidden()
     page.locator(".tasks-app").get_by_role("button", name="New task").click()
@@ -287,6 +294,26 @@ def test_closed_takes_the_tabs_words_but_its_days(page, wiki):
     open_tab(page, "closed")
     expect(card(page, "Old work")).to_be_visible()
     expect(card(page, "Old home")).to_have_count(0)
+    # A reload keeps it of the tab, and of the tab its link goes back to.
+    page.reload()
+    expect(card(page, "Old work")).to_be_visible()
+    expect(card(page, "Old home")).to_have_count(0)
+    expect(page.locator("#task-closed-link")).to_have_text("← Back to Work")
+
+
+def test_the_board_flags_a_day_at_the_shown_tabs_limit(page, wiki):
+    """A filter tab's board flags a day at the tab's own limit; Open's at
+    the first filter tab's (Today's, none here)."""
+    save_mine_tabs(page, ("Work", "by:+3 #work", {"group": "day", "limit": "2"}))
+    for title in ("One", "Two"):
+        page.request.post("/api/tasks", data={"title": title, "tags": ["work"], "start_date": date.today().isoformat()})
+    page.goto("/tasks?mine=1&view=work")
+    today = page.locator(f".board-day-divider[data-drop-day='{date.today().isoformat()}']")
+    expect(today).to_have_class(re.compile(r"\bboard-day--over\b"))
+    page.locator("#tasks-tabs [data-view='open']").click()
+    page.locator(".tasks-cut [data-group=day]").click()
+    expect(today).to_be_visible()
+    expect(today).not_to_have_class(re.compile(r"\bboard-day--over\b"))
 
 
 def test_focus_shows_everything_whose_start_date_has_arrived(page, wiki):

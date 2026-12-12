@@ -664,7 +664,16 @@ const tabStorageKey = `zone-tasks-tab:${location.pathname}#${instanceId}`;
 // a reload comes back to. The tab the user chose is what a plain [[tasks:]]
 // opens on; a link's tab isn't remembered for that.
 const shownStorageKey = `zone-tasks-shown:${location.pathname}#${instanceId}`;
-function saveShownTab(f) { try { sessionStorage.setItem(shownStorageKey, f); } catch (_) {} }
+// Closed kept so keeps the tab it was opened from (backStorageKey), whose
+// words it takes (closedTabWords) and which its link goes back to.
+const backStorageKey = `zone-tasks-back:${location.pathname}#${instanceId}`;
+function saveShownTab(f) {
+  try {
+    sessionStorage.setItem(shownStorageKey, f);
+    if (f === 'closed') sessionStorage.setItem(backStorageKey, st.lastTab);
+  } catch (_) {}
+}
+function loadBackTab() { try { return sessionStorage.getItem(backStorageKey); } catch (_) { return null; } }
 function loadShownTab() { try { return sessionStorage.getItem(shownStorageKey); } catch (_) { return null; } }
 function saveActiveTab(f) { saveShownTab(f); try { sessionStorage.setItem(tabStorageKey, f); } catch (_) {} }
 function loadActiveTab() { try { return sessionStorage.getItem(tabStorageKey); } catch (_) { return null; } }
@@ -672,7 +681,7 @@ function loadActiveTab() { try { return sessionStorage.getItem(tabStorageKey); }
 // remembered give way to the new defaults.
 function forgetSession() {
   try {
-    sessionStorage.removeItem(tabStorageKey); sessionStorage.removeItem(shownStorageKey);
+    sessionStorage.removeItem(tabStorageKey); sessionStorage.removeItem(shownStorageKey); sessionStorage.removeItem(backStorageKey);
     sessionStorage.removeItem(groupKey());
   } catch (_) {}
 }
@@ -825,6 +834,12 @@ initCut(urlView === 'plan' && ['day', 'person', 'list'].includes(urlGroup) && by
 st.tab = app.tabOf(asked);
 st.activeView = !st.tab ? asked
   : urlView === asked && byLink && ['none', 'person', 'list'].includes(urlGroup) ? app.filterTabView(st.tab, urlGroup) : app.filterTabView(st.tab);
+// Closed this browser tab kept (not one a link or the embed asks for) is
+// still of the tab it was opened from.
+if (asked === 'closed' && (!byLink || ![urlView, embedView].includes('closed')) && isWord(loadBackTab())) {
+  st.lastTab = loadBackTab();
+  st.tab = app.tabOf(st.lastTab);
+}
 if (initUpdates) {
   // Updates is one view ('updates'), whatever a link or this browser tab
   // says of tabs; it remembers none.

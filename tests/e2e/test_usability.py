@@ -1,11 +1,12 @@
 """Tasks filter field, commit link, phone editor menu, card swipes, checkbox undo."""
 
 import re
+import json
 from datetime import date, timedelta
 
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, quick_touch, still, wait_until
+from conftest import TOUCH_PHONE, box_of, make_list, quick_touch, still, wait_until
 
 
 def card(page, title):
@@ -263,6 +264,24 @@ def test_swipe_left_on_focus_moves_back_to_open(new_page, wiki):
     wait_until(phone, lambda: task(phone, "Water plants")["start_date"] is None)
     expect(c).to_have_count(0)   # left Focus
     expect(phone.locator(".task-undo-toast")).to_contain_text("Start date cleared")
+
+
+def test_a_tab_of_more_days_than_today_swipes_as_open(new_page, wiki):
+    """Only a tab of today alone swipes as Today: on one of the next days
+    (by:+3), a task starting later is swiped right to start today."""
+    phone = new_page(**TOUCH_PHONE)
+    make_list(phone, "chores")
+    phone.request.post("/api/tasks", data={"title": "Water plants", "start_date": (date.today() + timedelta(days=2)).isoformat()})
+    phone.goto("/tasks?mine=1")
+    was = json.loads(phone.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
+    tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}, {"name": "Soon", "filter": "by:+3"}]
+    assert phone.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
+    phone.goto("/tasks?mine=1&view=soon&group=none")
+    c = card(phone, "Water plants")
+    send = swipe(phone, c, 200, release=False)
+    expect(c).to_have_class(re.compile(r"\btask-swipe-armed\b"))
+    send("touchEnd", [])
+    wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == TODAY)
 
 
 def test_swipe_right_on_focus_does_nothing(new_page, wiki):

@@ -42,8 +42,9 @@ function swipeActions(task) {
   // committing to it again, which takes its "since" badge away.
   const carried = TasksCore.isCarried(task, today) ? 'start' : null;
   if (st.activeView === 'closed') return { right: null, left: null };
-  // As on Today, however it is drawn, on a tab whose first day is today.
-  if (TasksCore.takesToday(app.shownDays(), today)) return { right: null, left: unplan };
+  // As on Today, however it is drawn, on a tab of today alone.
+  const days = app.shownDays();
+  if (TasksCore.oneDay(days) && TasksCore.takesToday(days, today)) return { right: null, left: unplan };
   if (st.activeView === 'open') return { right: start, left: null };
   if (st.activeView === 'plan') return { right: start || carried, left: unplan };
   return { right: null, left: null };
