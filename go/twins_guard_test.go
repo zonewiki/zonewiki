@@ -212,43 +212,143 @@ var newsOwnHelpers = map[string]string{
 // TestNewsHelpersAreTheWikis: every helper of news's tests named news… is
 // a copy of its twin among the wiki's tests, or listed as its own.
 func TestNewsHelpersAreTheWikis(t *testing.T) {
-	copies, twins := testFilesDecls(t, "internal/news"), testFilesDecls(t, "internal/wiki")
-	rename := map[string]string{"newsWiki": "Wiki", "testNews": "testWiki", "newsSMTP": "fakeSMTP"}
-	for name, twin := range newsHelperTwins {
+	checkHelperTwins(t, helperCopies{
+		pkg: "news", twins: newsHelperTwins, own: newsOwnHelpers,
+		rename: map[string]string{"newsWiki": "Wiki", "testNews": "testWiki", "newsSMTP": "fakeSMTP"},
+		out:    []string{"wiki", "people", "content", "store"},
+	})
+}
+
+// Spaces' tests (go/internal/spaces) keep copies of the wiki's test
+// helpers they were written on, named spaces…, as news's do, held to
+// their twins the same way; the packages' names that differ are also
+// "refusal." and "history." (refusal.Refusal, history.ChangesOf, where the
+// wiki says Refusal and ChangesOf).
+
+// spacesHelperTwins: each copy among spaces' tests by its name there, and
+// its twin's name among the wiki's tests.
+var spacesHelperTwins = map[string]string{
+	"spacesTestWiki":      "", // the type only: mapped to Wiki, not compared
+	"spacesAskDigest":     "askDigest",
+	"spacesChangesSay":    "changesSay",
+	"spacesClock":         "clock",
+	"spacesConfig":        "configWiki",
+	"spacesDigestOf":      "digestOf",
+	"spacesEntriesUser":   "entriesUser",
+	"spacesFailingGit":    "failingGit",
+	"spacesFileText":      "fileText",
+	"spacesGitIn":         "gitIn",
+	"spacesGitOpsWiki":    "gitOpsWiki",
+	"spacesGitOut":        "gitOut",
+	"spacesHeadCommit":    "headCommit",
+	"spacesHeadOf":        "headOf",
+	"spacesHeadSHA":       "headSHA",
+	"spacesImportOpWiki":  "importOpWiki",
+	"spacesMembersOf":     "membersOf",
+	"spacesMembersWiki":   "membersWiki",
+	"spacesMust":          "must",
+	"spacesMustList":      "mustList",
+	"spacesMustParse":     "mustParse",
+	"spacesNamingNamed":   "namingNamed",
+	"spacesNamingWiki":    "namingWiki",
+	"spacesNewTestTask":   "newTestTask",
+	"spacesOldTask":       "oldTask",
+	"spacesOpenByID":      "openByID",
+	"spacesOpsWiki":       "opsWiki",
+	"spacesOwnList":       "ownList",
+	"spacesPutFile":       "putFile",
+	"spacesPutTestFile":   "putTestFile",
+	"spacesRefusedWith":   "refusedWith",
+	"spacesSet":           "set",
+	"spacesSpacesWiki":    "spacesWiki",
+	"spacesStderrOf":      "stderrOf",
+	"spacesTaskFilesOf":   "taskFilesOf",
+	"spacesTeamList":      "teamList",
+	"spacesWithGroups":    "withGroups",
+	"spacesWithUsers":     "withUsers",
+	"spacesWritePages":    "writePages",
+	"spacesWriteSpace":    "writeSpace",
+	"spacesWriteTasks":    "writeTasks",
+	"spacesWriteTestPage": "writeTestPage",
+	"spacesYesTo":         "yesTo",
+}
+
+// spacesOwnHelpers: spaces' helpers named spaces… that are no copy, and
+// why.
+var spacesOwnHelpers = map[string]string{
+	"spacesEndIt":           "the wiki's endIt with the yes planned (spacesEndSpaceYes), not taken from EndSpaceOp's question: the wiki can't plan an end",
+	"spacesEndSpaceYes":     "plans the end through spaces' unexported planSpaceEnd and endAsked: the wiki's tests take the yes from the question instead",
+	"spacesRestoreSpaceYes": "asks spaces' unexported restoreAsk: the wiki's tests take the yes from RestoreSpaceOp's question (restoreIt)",
+	"spacesSpaceMembersYes": "asks spaces' unexported membersAsked; no test of the wiki's needs it",
+	"spacesHookBody":        "TestTestSpacesWiresNewWikisHooks' reading of a hook's body: no twin",
+}
+
+// TestSpacesHelpersAreTheWikis: every helper of spaces' tests named
+// spaces… is a copy of its twin among the wiki's tests, or listed as its
+// own.
+func TestSpacesHelpersAreTheWikis(t *testing.T) {
+	checkHelperTwins(t, helperCopies{
+		pkg: "spaces", twins: spacesHelperTwins, own: spacesOwnHelpers,
+		rename: map[string]string{"spacesTestWiki": "Wiki", "testSpaces": "testWiki"},
+		out:    []string{"wiki", "people", "content", "store", "refusal", "history"},
+	})
+}
+
+// helperCopies: the copies of the wiki's test helpers in the tests of
+// go/internal/<pkg>, each named <pkg>…: twins maps a copy to the wiki's
+// helper it copies ("" for a type only renamed), own names those that are
+// no copy and why; rename maps the package's own names to the wiki's
+// (besides the copies' to their twins), and out lists the packages whose
+// names go before comparing.
+type helperCopies struct {
+	pkg        string
+	twins, own map[string]string
+	rename     map[string]string
+	out        []string
+}
+
+// checkHelperTwins: every helper of c.pkg's tests named c.pkg… is a copy
+// of its twin among the wiki's tests, token for token, or one of c.own;
+// every name listed is declared.
+func checkHelperTwins(t *testing.T, c helperCopies) {
+	t.Helper()
+	copies, twins := testFilesDecls(t, "internal/"+c.pkg), testFilesDecls(t, "internal/wiki")
+	rename := maps.Clone(c.rename)
+	for name, twin := range c.twins {
 		if twin != "" && !strings.Contains(name, ".") {
 			rename[name] = twin
 		}
 	}
 	for _, name := range tasksyntax.SortedKeys(copies) {
-		if !strings.HasPrefix(name, "news") {
+		if !strings.HasPrefix(name, c.pkg) {
 			continue
 		}
-		twin, ok := newsHelperTwins[name]
+		twin, ok := c.twins[name]
 		switch {
-		case !ok && newsOwnHelpers[name] == "":
-			t.Errorf("news's tests declare %s, neither a copy listed in newsHelperTwins nor one of newsOwnHelpers: "+
-				"list the wiki's helper it copies, or say in newsOwnHelpers why it is news's own.", name)
+		case !ok && c.own[name] == "":
+			t.Errorf("%s's tests declare %s, neither a copy listed in %sHelperTwins nor one of %sOwnHelpers: "+
+				"list the wiki's helper it copies, or say in %sOwnHelpers why it is %s's own.", c.pkg, name, c.pkg, c.pkg, c.pkg, c.pkg)
 		case !ok || twin == "":
 		case twins[twin] == "":
-			t.Errorf("%s in news's tests is the copy of the wiki's %s, which isn't there: "+
-				"take the copy out, or change its entry in newsHelperTwins.", name, twin)
+			t.Errorf("%s in %s's tests is the copy of the wiki's %s, which isn't there: "+
+				"take the copy out, or change its entry in %sHelperTwins.", name, c.pkg, twin, c.pkg)
 		default:
-			mine := helperTokensOut(copies[name], rename, "wiki", "people", "content", "store")
-			theirs := helperTokensOut(twins[twin], nil, "wiki", "people", "content", "store")
+			mine := helperTokensOut(copies[name], rename, c.out...)
+			theirs := helperTokensOut(twins[twin], nil, c.out...)
 			if !slices.Equal(mine, theirs) {
-				t.Errorf("%s (news's tests) is no longer the wiki's %s: a helper is changed in both, the same way.\n"+
-					"  news: %s\n  wiki: %s", name, twin, strings.Join(mine, " "), strings.Join(theirs, " "))
+				t.Errorf("%s (%s's tests) is no longer the wiki's %s: a helper is changed in both, the same way.\n"+
+					"  %s: %s\n  wiki: %s", name, c.pkg, twin, c.pkg, strings.Join(mine, " "), strings.Join(theirs, " "))
 			}
 		}
 	}
-	for _, name := range tasksyntax.SortedKeys(newsHelperTwins) {
+	for _, name := range tasksyntax.SortedKeys(c.twins) {
 		if copies[name] == "" {
-			t.Errorf("newsHelperTwins lists %s, which news's tests don't declare: take the entry out.", name)
+			t.Errorf("%sHelperTwins lists %s, which %s's tests don't declare: take the entry out.", c.pkg, name, c.pkg)
 		}
 	}
-	for _, name := range tasksyntax.SortedKeys(newsOwnHelpers) {
+	for _, name := range tasksyntax.SortedKeys(c.own) {
 		if copies[name] == "" {
-			t.Errorf("newsOwnHelpers lists %s, which news's tests don't declare: take the entry out.", name)
+			t.Errorf("%sOwnHelpers lists %s, which %s's tests don't declare: take the entry out.", c.pkg, name, c.pkg)
 		}
 	}
 }
