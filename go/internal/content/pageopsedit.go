@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -42,7 +43,7 @@ func (cn *Content) DeletePageOp(user access.Asker, slug, suffix string) (kept bo
 		kept, err = cn.KeepPending(file, slug)
 		return err
 	}
-	_, err = cn.landPage(user, slug, fileLand{path: file, at: at}, FileWrites{First: keep}, commitwords.PageDeleted.Say(slug)+suffix)
+	_, err = cn.landPage(user, slug, fileLand{path: file, at: at}, FileWrites{First: keep}, commitwords.PageDeleted.Say(slug)+suffix, doorOf(suffix))
 	cn.ForgetUsage()
 	return kept, err
 }
@@ -51,14 +52,24 @@ func (cn *Content) DeletePageOp(user access.Asker, slug, suffix string) (kept bo
 // away, and the stamp of the read it rests on, the zero Stamp for a page
 // not there) as user's, in one commit message, before done first:
 // landFiles. A page not as it was read refuses it, nothing written
-// (changedRefusal, a person's words). placed: the page's stamp as
+// (changedRefusal, in door's words). placed: the page's stamp as
 // written, what a write after it rests on.
-func (cn *Content) landPage(user access.Asker, slug string, page fileLand, before FileWrites, message string) (placed storage.Stamp, err error) {
+func (cn *Content) landPage(user access.Asker, slug string, page fileLand, before FileWrites, message string, door writeDoor) (placed storage.Stamp, err error) {
 	_, at, err := cn.landFiles(user, []fileLand{page}, before, store.Landing{User: user.Name, Message: message})
 	if cn.ChangedMeanwhile(err) {
-		return placed, cn.changedRefusal([]PageWrite{{Slug: slug, IsNew: page.at.IsZero()}}, []fileLand{page}, doorBrowser)
+		return placed, cn.changedRefusal([]PageWrite{{Slug: slug, IsNew: page.at.IsZero()}}, []fileLand{page}, door)
 	}
 	return at[page.path], err
+}
+
+// doorOf: who asked for a write whose commit message ends in suffix: an
+// assistant where it carries the assistant's trailer (mcp's msgSuffix,
+// history.AssistantWrote), else a person in the browser.
+func doorOf(suffix string) writeDoor {
+	if history.AssistantWrote(suffix) {
+		return doorAssistant
+	}
+	return doorBrowser
 }
 
 // RestorePageOp writes the page's text as of version sha (a commit in its
@@ -86,7 +97,7 @@ func (cn *Content) RestorePageOp(user access.Asker, slug, sha, suffix string) (o
 	if !ok || deleted {
 		return nil, false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, short, slug)
 	}
-	return cn.restoreText(user, path, slug, content, short, suffix)
+	return cn.restoreText(user, path, slug, content, short, suffix, false)
 }
 
 // RestoreDeletedOp brings back the page slug that the commit sha took out
@@ -117,7 +128,7 @@ func (cn *Content) RestoreDeletedOp(user access.Asker, slug, sha, suffix string)
 	if !ok {
 		return false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, mdtext.RunePrefix(sha, 7), slug)
 	}
-	_, kept, err = cn.restoreText(user, path, slug, content, mdtext.RunePrefix(version, 7), suffix)
+	_, kept, err = cn.restoreText(user, path, slug, content, mdtext.RunePrefix(version, 7), suffix, true)
 	return kept, err
 }
 
@@ -183,12 +194,16 @@ func (cn *Content) pageTaken(slug string) error {
 
 // restoreText writes content, the version short of the page slug (its
 // file), as user's restore: RestorePageOp's write, resting on the read of
-// what the page holds (a page made or changed by hand since is not
-// overwritten: landPage).
-func (cn *Content) restoreText(user access.Asker, file, slug, content, short, suffix string) (old *string, kept bool, err error) {
+// what the page holds; a deleted page's (gone: RestoreDeletedOp) on no page
+// being there, as pageTaken found it (a page made or changed by hand since
+// is not overwritten: landPage).
+func (cn *Content) restoreText(user access.Asker, file, slug, content, short, suffix string, gone bool) (old *string, kept bool, err error) {
 	old, at, err := cn.currentPageAt(context.Background(), slug)
 	if err != nil {
 		return nil, false, err
+	}
+	if gone {
+		at = storage.Stamp{}
 	}
 	if old != nil && *old == content {
 		return old, false, refusal.RefuseAs(refusal.RefusedUnchanged, msgPageAlreadyVersion, slug, short)
@@ -197,7 +212,7 @@ func (cn *Content) restoreText(user access.Asker, file, slug, content, short, su
 		kept, err = cn.KeepPending(file, slug)
 		return err
 	}
-	_, err = cn.landPage(user, slug, fileLand{path: file, text: &content, at: at}, FileWrites{First: keep}, commitwords.PageRestored.Say(slug, short)+suffix)
+	_, err = cn.landPage(user, slug, fileLand{path: file, text: &content, at: at}, FileWrites{First: keep}, commitwords.PageRestored.Say(slug, short)+suffix, doorOf(suffix))
 	return old, kept, err
 }
 
@@ -394,10 +409,13 @@ const (
 // text against the page as it is now), so a refusal leaves nothing
 // committed, and putting back what the page held is never refused for the
 // text set aside before it. A commit that fails stops it there: putting
-// theirs back would lose the text. The first write rests on the page as
-// WritablePage found it, the second on the page as the first left it: a
-// hand edit before either is not overwritten (landPage).
-func (cn *Content) SetAsideOp(user access.Asker, slug, mine, theirs string) error {
+// theirs back would lose the text. The first write rests on the read of
+// theirs (s, EditorRead; where s has no stamp, the page as WritablePage
+// found it), the second on the page as the first left it: a hand edit
+// before either is not overwritten (landPage); one before the second is
+// told as mine set aside and the page not reloaded.
+func (cn *Content) SetAsideOp(user access.Asker, s *EditorSave, mine, theirs string) error {
+	slug := s.Slug
 	file, err := cn.WritablePage(user, slug)
 	if err != nil {
 		return err
@@ -407,18 +425,24 @@ func (cn *Content) SetAsideOp(user access.Asker, slug, mine, theirs string) erro
 			return err
 		}
 	}
-	at, err := cn.pageStamp(slug)
-	if err != nil {
-		return err
+	at := s.at
+	if at.IsZero() {
+		if at, err = cn.pageStamp(slug); err != nil {
+			return err
+		}
 	}
 	keep := func() error {
 		_, err := cn.KeepPending(file, slug)
 		return err
 	}
-	if at, err = cn.landPage(user, slug, fileLand{path: file, text: &mine, at: at}, FileWrites{First: keep, asked: true}, commitwords.PageSetAside.Say(slug)); err != nil {
+	if at, err = cn.landPage(user, slug, fileLand{path: file, text: &mine, at: at}, FileWrites{First: keep, asked: true}, commitwords.PageSetAside.Say(slug), doorBrowser); err != nil {
 		return err
 	}
-	if _, err := cn.landPage(user, slug, fileLand{path: file, text: &theirs, at: at}, FileWrites{asked: true}, commitwords.PageReloaded.Say(slug)); err != nil {
+	_, _, err = cn.landFiles(user, []fileLand{{path: file, text: &theirs, at: at}}, FileWrites{asked: true}, store.Landing{User: user.Name, Message: commitwords.PageReloaded.Say(slug)})
+	switch {
+	case cn.ChangedMeanwhile(err):
+		return refusal.RefuseAs(refusal.RefusedConflict, msgPageSetAsideNotReloaded, slug)
+	case err != nil:
 		return err
 	}
 	cn.DropDraft(user.Name, file)
@@ -611,7 +635,7 @@ func (cn *Content) ChangePageOp(user access.Asker, slug, action, suffix string, 
 		case !cn.ChangedMeanwhile(err):
 			return old, text, kept, err
 		case try == 2:
-			return old, text, kept, cn.changedRefusal([]PageWrite{{Slug: slug}}, []fileLand{page}, doorBrowser)
+			return old, text, kept, cn.changedRefusal([]PageWrite{{Slug: slug}}, []fileLand{page}, doorOf(suffix))
 		}
 	}
 }

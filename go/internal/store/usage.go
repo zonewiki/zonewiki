@@ -19,7 +19,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
@@ -173,7 +172,7 @@ func (st *Store) UsageActive(user string) {
 func (st *Store) usageCommit(message string, changed []string) {
 	st.CountUsage(func(d *UsageDay) {
 		switch {
-		case strings.Contains(message, "\n"+history.ViaTrailerKey+": "):
+		case history.AssistantWrote(message):
 			d.AssistantEdits++
 		case !slices.ContainsFunc(changed, func(rel string) bool { return !tasksyntax.IsTaskFile(rel) }):
 			d.TaskEdits++

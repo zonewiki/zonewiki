@@ -82,6 +82,7 @@ func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (str
 	} else {
 		var kept bool
 		old, content, kept, err = tl.wk.ChangePageOp(user, slug, "Update", suffix, func(old string) (string, error) {
+			merged = "" // made again of a page changed meanwhile (ChangePageOp)
 			if baseHash, _ := jsonobj.As[string](args["base_hash"]); baseHash != "" && baseHash != mdtext.ContentHash(old) {
 				merged = "\nThe page had changed since you read it; your changes were merged with the others (they touched different lines)."
 				return tl.mergeWrite(slug, path, old, content, baseHash, user)

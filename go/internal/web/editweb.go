@@ -497,7 +497,7 @@ func (sv *Server) setAside(w http.ResponseWriter, r *http.Request, s *wiki.Edito
 		writeJSON(w, http.StatusOK, M{"set_aside": false})
 		return
 	}
-	if err := sv.wk.SetAsideOp(userOf(r), s.Slug, mine, theirs); err != nil {
+	if err := sv.wk.SetAsideOp(userOf(r), s, mine, theirs); err != nil {
 		pageFailed(w, r, err)
 		return
 	}

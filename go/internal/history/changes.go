@@ -40,6 +40,12 @@ const AssistantMark = "(MCP)"
 // no line break in docs/spec/security.md).
 const ViaTrailerKey = "Assistant"
 
+// AssistantWrote: message is the commit message of an assistant's write,
+// its trailer (CommitTrailers) after the first line.
+func AssistantWrote(message string) bool {
+	return strings.Contains(message, "\n"+ViaTrailerKey+": ")
+}
+
 // TokenVia: what the Assistant trailer names for a write with an MCP token,
 // which names no client (ClientName keeps a client from calling itself so).
 const TokenVia = "MCP token"

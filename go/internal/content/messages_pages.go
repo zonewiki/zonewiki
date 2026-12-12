@@ -29,6 +29,9 @@ const (
 	// msgPageChangedCallAgain: the same, said to an assistant
 	// (replace_in_pages).
 	msgPageChangedCallAgain message = "Nothing was written: “%s” was changed meanwhile. Read it again and call again."
+	// msgPageSetAsideNotReloaded: Set aside's text committed, the page
+	// changed before it was put back (SetAsideOp's second write).
+	msgPageSetAsideNotReloaded message = "Your text is set aside in the history of “%s”, but the page was changed meanwhile and was not reloaded. Open it again."
 )
 
 // Linking to a new page in a folder (LinkNewOp).

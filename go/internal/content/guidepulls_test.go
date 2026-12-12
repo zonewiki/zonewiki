@@ -212,7 +212,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 		"the editor's draft": func(cn *Content) error {
 			return cn.WriteDraft(dana, draftSaveRead(cn, "wiki-guide"), added, false)
 		},
-		"an edit set aside": func(cn *Content) error { return cn.SetAsideOp(dana, "wiki-guide", added, guide) },
+		"an edit set aside": func(cn *Content) error { return cn.SetAsideOp(dana, draftSaveRead(cn, "wiki-guide"), added, guide) },
 		"a rename": func(cn *Content) error {
 			_, _, err := cn.RenamePageOp(dana, "spaces/ops/p", "notes/x", "", "")
 			return err
@@ -284,7 +284,7 @@ func TestSettingAsideAnEditOfTheGuidePutsItBack(t *testing.T) {
 	theirs := "# Guide\n\n@diary.md\n\nThe owner's words.\n"
 	cn := pullsWiki(t, true, map[string]string{"wiki-guide.md": theirs})
 	dana := access.AsUser("dana")
-	if err := cn.SetAsideOp(dana, "wiki-guide", "# Guide\n\nDana's words.\n", theirs); err != nil {
+	if err := cn.SetAsideOp(dana, draftSaveRead(cn, "wiki-guide"), "# Guide\n\nDana's words.\n", theirs); err != nil {
 		t.Errorf("set aside refused: %v", err)
 	}
 	if got := wikiFile(cn, "wiki-guide.md"); got != theirs {
