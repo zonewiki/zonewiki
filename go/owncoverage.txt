@@ -32,6 +32,6 @@ internal/tasksyntax 280/416 67.3%
 internal/textsearch 961/1033 93.0%
 internal/tokenizer 110/147 74.8%
 internal/web 3033/6583 46.1%
-internal/wiki 1899/2378 79.9%
+internal/wiki 1898/2380 79.7%
 internal/wiki/wikitest 0/292 0.0%
 internal/wikiarchive 184/194 94.8%
