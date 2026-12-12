@@ -147,21 +147,44 @@ func (w *folderHeld) other(p string) {
 }
 
 // UploadsKept: the uploads folder (_assets/) of the place's folder from
-// holds a file, or can't be read all through, so it may: what End leaves
-// closed with the space and Restore brings back (RemovePlaceFolder).
+// holds a file (a link too), or can't be read all through, so it may:
+// what End leaves closed with the space and Restore brings back
+// (RemovePlaceFolder).
 func (ac *Access) UploadsKept(from string) bool {
+	return len(ac.uploads(from, true)) > 0
+}
+
+// UploadFiles: the files of the uploads folder (_assets/) of the place's
+// folder from, by paths in the wiki, and a part of it that can't be read,
+// but a link (removed alone, what it leads to kept): what Make private's
+// end deletes with the folder (RemovePlaceFolder), which git must keep.
+func (ac *Access) UploadFiles(from string) []string {
+	return ac.uploads(from, false)
+}
+
+// uploads: UploadFiles, and the links in from/_assets too where links,
+// then stopping at the first (UploadsKept asks only whether there is one).
+func (ac *Access) uploads(from string, links bool) []string {
 	dir := filepath.Join(ac.Cfg.Data, from, "_assets")
 	if Missing(dir) {
-		return false
+		return nil
 	}
-	found := errors.New("found")
-	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && d.IsDir() {
+	var files []string
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err == nil && d.IsDir():
+			return nil
+		case err == nil && d.Type()&fs.ModeSymlink != 0 && !links:
 			return nil
 		}
-		return found // a file, or a part that can't be read
+		rel, _ := filepath.Rel(ac.Cfg.Data, p)
+		files = append(files, filepath.ToSlash(rel)) // a file, or a part that can't be read
+		if links {
+			return fs.SkipAll
+		}
+		return nil
 	})
-	return err != nil
+	return files
 }
 
 // RemovePlaceFolder deletes what is left of a place's folder (pages,

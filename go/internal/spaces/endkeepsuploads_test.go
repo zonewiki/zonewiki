@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -119,6 +120,7 @@ func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 	alice := access.AsUser("alice")
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 	spacesPutTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
+	endFilesCommitted(t, wk) // so Make private is done, and offered
 	wk.PagesMu.Lock()
 	_, err := wk.EndSpaceOp(alice, "shed", "", "", "", "", false)
 	wk.PagesMu.Unlock()
@@ -174,6 +176,7 @@ func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
 		}
 	}
 	spacesPutTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
+	endFilesCommitted(t, wk) // so Make private is done, and offered
 	withFile := spacesEndSpaceYes(wk, alice, "shed", "", "", "")
 	if err := os.Remove(file); err != nil {
 		t.Fatal(err)
@@ -186,11 +189,13 @@ func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
 
 // Make private's end deletes what no page took along, its uploads too,
 // only once its checks pass (planSpaceEnd): refused (frank doesn't manage
-// garden), it deletes nothing.
+// garden), it deletes nothing. The upload is in git, as Make private
+// asks (makePrivateUnkept).
 func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	spacesPutTestFile(t, wk, "spaces/garden/_assets/a.png", "png")
+	endFilesCommitted(t, wk)
 	sp, _ := wk.Space("garden")
 	mk := makePrivate{space: sp, from: "spaces/garden", to: "spaces/~/frank/garden"}
 	end := func(user access.Asker) error {
@@ -281,6 +286,7 @@ func TestEndSaysItsFilesStayAndComeBack(t *testing.T) {
 			}
 			if c.files {
 				spacesPutTestFile(t, wk, "spaces/shed/_assets/a.pdf", "pdf")
+				endFilesCommitted(t, wk) // so Make private is done, and offered
 			}
 			if got := endFilesWordsAsked(t, wk, c.pages, c.sharing); got != c.want {
 				t.Errorf("asked\n%q\nwant\n%q", got, c.want)
@@ -308,5 +314,19 @@ func TestAYesToEndingWithoutFilesIsNoYesOnceOneIsThere(t *testing.T) {
 	wk.TakeSpacesNow()
 	if sp, ok := wk.Space("shed"); !ok || sp.Ended {
 		t.Fatalf("the shed is ended: %+v", sp)
+	}
+}
+
+// endFilesCommitted: git turned on in wk and what is there committed, so
+// Make private, whose end deletes the uploads, is done, and offered
+// (makePrivateUnkept); skips the test where there is no git.
+func endFilesCommitted(t *testing.T, wk *spacesTestWiki) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
 	}
 }

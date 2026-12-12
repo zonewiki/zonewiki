@@ -314,7 +314,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/placefolders.go FolderHolds":                1,
 	"internal/access/placefolders.go Missing":                    1,
 	"internal/access/placefolders.go RemovePlaceFolder":          4,
-	"internal/access/placefolders.go UploadsKept":                1,
+	"internal/access/placefolders.go uploads":                    1,
 	"internal/access/spacefile.go AppendSpaceLog":                1,
 	"internal/access/spacefile.go EditHeldSpaceFile":             1,
 	"internal/access/spacefile.go LockSpaceFile":                 1,

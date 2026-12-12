@@ -538,6 +538,7 @@ func TestMakePrivateAfterShareWithUploads(t *testing.T) {
 	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/_assets/a.png")) || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets/b.pdf")) {
 		t.Fatal("Share… didn't copy a.png or took b.pdf")
 	}
+	endFilesCommitted(t, wk) // the copies its end deletes are in git
 	if err := makePrivateNow(t, wk, alice, "journal"); err != nil {
 		t.Fatalf("made private: %v", err)
 	}

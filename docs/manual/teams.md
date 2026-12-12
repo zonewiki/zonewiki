@@ -229,7 +229,7 @@ A space's task lists close with it, and so do tasks in no list: the question nam
 Nobody sees them while the space is removed, its members neither, and **Restore the space…** brings them back as they were.
 If its task files can't be read, Remove names the file or folder and removes nothing until it is fixed.
 If a page in it can't be read, Remove says so, naming the space's folder, and deletes or moves nothing.
-If its folder holds files that aren't pages and aren't kept in the history (a file not yet committed, or any where the wiki keeps no history), Remove says so and changes nothing, as removing the folder would lose them: move or remove them on the server first.
+If its folder holds files that aren't pages and aren't kept in the history (a file not yet committed, or any where the wiki keeps no history), Remove says so and changes nothing, as removing the folder would lose them: an admin moves or removes them on the server first (the server's log names them), so anyone else is told to ask one.
 The files uploaded to the space stay with it, also those that deleted pages showed, and nobody is served them while it is removed; moved pages take copies of the ones they show.
 A removed space is kept, closed: its members find it under **Ended** on **Spaces**, with its **Changes** and **Deleted Pages**, and nothing in it changes any more, its member list neither.
 It is listed nowhere else, and its name stays taken.
@@ -245,9 +245,9 @@ The question names the lists and counts their tasks: in your private space nobod
 If someone was added to the space meanwhile, nothing moves.
 A space made private is never restored, not even by an admin, so nobody added to it later reads its pages' past.
 Under **Ended** it is marked **closed for good by its owner: it can't be restored**, and offers no **Restore the space…**.
-Tasks in no list, a task file that can't be read, or files in its folder that aren't pages and aren't kept in the history (as for **Remove…**) stop it before anything moves; a private space of that name, or a folder of that name in your Private that holds pages, is in the way too, and Zonewiki says so.
+Tasks in no list, a task file that can't be read, or files in its folder that aren't pages and aren't kept in the history (as for **Remove…**; its uploads too, since it deletes the files its pages don't show) stop it before anything moves; a private space of that name, or a folder of that name in your Private that holds pages, is in the way too, and Zonewiki says so.
 A folder there that holds no pages, only uploads or other files (what **Share…** leaves behind), is no obstacle: it becomes the private space's folder again.
-If making it private stops after the pages have moved, Zonewiki says so, and names the lists still in the space, which stays yours alone and isn't removed while it holds any ([the full rules](../spec/spaces.md#making-a-space-private)).
+If making it private stops after the pages have moved, Zonewiki says so (where such a file was put in its folder meanwhile, too), and names the lists still in the space, which stays yours alone and isn't removed while it holds any ([the full rules](../spec/spaces.md#making-a-space-private)).
 For a space without lists: remove the space on **Spaces**, then make the space again under **Make a space** with **Only me** and its name, and the folder becomes the private space.
 
 ### Restoring a space

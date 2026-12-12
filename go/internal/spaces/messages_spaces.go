@@ -104,11 +104,17 @@ const (
 	msgSpaceMainEnds message = "The main space can't be removed."
 	msgSpaceEndHow   message = "Say what becomes of its pages: move them to another space you write in, or delete them."
 	// What else a space's folder holds that git doesn't keep as it is,
-	// which an end or Make private would lose (endUnkeptRefused).
-	msgSpaceEndUnkept   message = "Nothing was changed: %s/ holds files that aren't pages and aren't kept in the history. Move or remove them first, then try again."
-	msgSpaceEndOutside  message = "An admin who isn't in a space removes it only by deleting its pages: moving them is for who writes in both spaces."
-	msgSpaceEndNoTarget message = "You don't write in a space called %s: choose one of yours."
-	msgSpaceEndEmptyAsk message = "Remove %s? It holds nothing. Its name stays taken."
+	// which an end or Make private would lose (endUnkeptRefused): to an
+	// admin, who is to move them on the server, and to anyone else, who
+	// asks an admin. The same once Make private's pages moved
+	// (makePrivateUnkept): the folder they are in, the space's.
+	msgSpaceEndUnkept         message = "Nothing was changed: %s/ holds files that aren't pages and aren't kept in the history, which this would delete. Ask an admin to move or remove them on the server (its log names them), then try again."
+	msgSpaceEndUnkeptAdmin    message = "Nothing was changed: %s/ holds files that aren't pages and aren't kept in the history, which this would delete. The server's log names them: move or remove them on the server, then try again."
+	msgMakePrivateUnkept      message = "Its pages are in %s, but %s/ holds files that aren't pages and aren't kept in the history, so the space isn't removed. Ask an admin to move or remove them on the server (its log names them); then Make private again finishes it."
+	msgMakePrivateUnkeptAdmin message = "Its pages are in %s, but %s/ holds files that aren't pages and aren't kept in the history, so the space isn't removed. The server's log names them: move or remove them on the server, and Make private again finishes it."
+	msgSpaceEndOutside        message = "An admin who isn't in a space removes it only by deleting its pages: moving them is for who writes in both spaces."
+	msgSpaceEndNoTarget       message = "You don't write in a space called %s: choose one of yours."
+	msgSpaceEndEmptyAsk       message = "Remove %s? It holds nothing. Its name stays taken."
 	// A space with task lists and no pages, and one whose uploads stay
 	// closed with it (UploadsKept), with or without lists (endQuestion).
 	msgSpaceEndNoPagesAsk message = "Remove %s? It holds no pages. Its name stays taken."

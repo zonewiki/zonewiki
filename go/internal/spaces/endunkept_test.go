@@ -4,8 +4,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 )
 
 // endUnkeptWiki: the space solo, alice's alone, holding the page a.md
@@ -53,12 +57,25 @@ var endUnkeptOps = []struct {
 // off), are refused before anything moves, in the words that say what to
 // do: the page is where it was, the file kept, the space not ended. Kept
 // by git as it is, the file goes with the space's folder and each ends
-// it (endUnkeptRefused).
+// it (endUnkeptRefused). An admin is told to move the files on the
+// server, anyone else to ask an admin.
 func TestAnEndThatMovesRefusesUpFrontWhatItWouldLose(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	want := msgSpaceEndUnkept.With("spaces/solo").String()
+	for _, admin := range []bool{false, true} {
+		want := msgSpaceEndUnkept.With("spaces/solo").String()
+		if admin {
+			want = msgSpaceEndUnkeptAdmin.With("spaces/solo").String()
+		}
+		endUnkeptUpFront(t, admin, want)
+	}
+}
+
+// endUnkeptUpFront: TestAnEndThatMovesRefusesUpFrontWhatItWouldLose's
+// cases, alice an admin or not, told want.
+func endUnkeptUpFront(t *testing.T, admin bool, want string) {
+	t.Helper()
 	for _, op := range endUnkeptOps {
 		for _, c := range []struct {
 			rel       string
@@ -67,6 +84,9 @@ func TestAnEndThatMovesRefusesUpFrontWhatItWouldLose(t *testing.T) {
 			{"notes.txt", true, false}, {"_notes/x.md", true, false}, {"notes.txt", false, false}, {"notes.txt", true, true},
 		} {
 			wk := endUnkeptWiki(t, c.git, c.kept, c.rel)
+			if admin {
+				wk.Settings().Users["alice"].Role = people.RoleAdmin
+			}
 			err := op.do(t, wk)
 			wk.TakeSpacesNow()
 			sp, _ := wk.Space("solo")
@@ -77,10 +97,126 @@ func TestAnEndThatMovesRefusesUpFrontWhatItWouldLose(t *testing.T) {
 			case c.kept && (err != nil || !sp.Ended || moved != nil || file == nil):
 				t.Errorf("%s, %s kept by git: %v, ended %v, moved %v, file left %v", op.name, c.rel, err, sp.Ended, moved, file)
 			case !c.kept && (err == nil || err.Error() != want):
-				t.Errorf("%s, %s (git %v): told %v, not %q", op.name, c.rel, c.git, err, want)
+				t.Errorf("%s, %s (git %v, admin %v): told %v, not %q", op.name, c.rel, c.git, admin, err, want)
 			case !c.kept && (file != nil || page != nil || moved == nil || sp.Ended):
 				t.Errorf("%s, %s (git %v): file %v, page %v, moved %v, ended %v", op.name, c.rel, c.git, file, page, moved, sp.Ended)
 			}
 		}
+	}
+}
+
+// Make private, whose end deletes the space's uploads (_assets/), is
+// refused before anything moves where one isn't kept by git as it is
+// (not committed, or git off), in End's words: the page and the upload
+// stay, the space isn't ended. One kept by git goes with the folder, in
+// its history still. End by Delete or Move keeps the uploads closed with
+// the space, so the same upload doesn't stop it.
+func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	want := msgSpaceEndUnkept.With("spaces/solo").String()
+	upload := filepath.Join("spaces", "solo", "_assets", "a.png")
+	for _, c := range []struct{ git, kept bool }{{true, false}, {false, false}, {true, true}} {
+		wk := endUnkeptWiki(t, c.git, c.kept, "_assets/a.png")
+		err := makePrivateNow(t, wk, access.AsUser("alice"), "solo")
+		wk.TakeSpacesNow()
+		sp, _ := wk.Space("solo")
+		_, file := os.Lstat(filepath.Join(wk.Cfg.Data, upload))
+		_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "solo", "a.md"))
+		switch {
+		case !c.kept && (err == nil || err.Error() != want):
+			t.Errorf("git %v, not kept: told %v, not %q", c.git, err, want)
+		case !c.kept && (file != nil || moved == nil || sp.Ended):
+			t.Errorf("git %v, not kept: upload %v, moved %v, ended %v", c.git, file, moved, sp.Ended)
+		case c.kept && (err != nil || !sp.Ended || moved != nil || file == nil):
+			t.Errorf("kept: %v, ended %v, moved %v, upload left %v", err, sp.Ended, moved, file)
+		case c.kept:
+			out, err := exec.Command("git", "-C", wk.Cfg.Data, "log", "--format=%h", "--", filepath.ToSlash(upload)).Output()
+			if err != nil || len(strings.Fields(string(out))) < 2 {
+				t.Errorf("the deleted upload's history: %q, %v", out, err)
+			}
+		}
+	}
+	for _, pages := range []string{SpacePagesDelete, SpacePagesMove} {
+		wk := endUnkeptWiki(t, true, false, "_assets/a.png")
+		if _, err := spacesEndIt(t, wk, access.AsUser("alice"), "solo", pages, "shed", "old"); err != nil {
+			t.Errorf("end by %s: %v", pages, err)
+		}
+		wk.TakeSpacesNow()
+		sp, _ := wk.Space("solo")
+		if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, upload)); err != nil || !sp.Ended {
+			t.Errorf("end by %s: upload %v, ended %v", pages, err, sp.Ended)
+		}
+	}
+}
+
+// Make private's end checks the uploads again once the pages moved, under
+// the space file's lock: one put there after the question stops the end,
+// nothing deleted, the space live, its page in Private; the answer is a
+// conflict saying the pages moved and that Make private again finishes
+// it, never that nothing was changed.
+func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	for _, admin := range []bool{false, true} {
+		wk := endUnkeptWiki(t, true, true, "_assets/a.png")
+		alice := access.AsUser("alice")
+		want := msgMakePrivateUnkept.With("spaces/~/alice/solo", "spaces/solo").String()
+		if admin {
+			wk.Settings().Users["alice"].Role = people.RoleAdmin
+			want = msgMakePrivateUnkeptAdmin.With("spaces/~/alice/solo", "spaces/solo").String()
+		}
+		wk.PagesMu.Lock()
+		mk, err := wk.planMakePrivate(alice, "solo")
+		if err != nil {
+			wk.PagesMu.Unlock()
+			t.Fatal(err)
+		}
+		spacesPutFile(t, wk, "spaces/solo/_assets/b.png", []byte("not in git\n"))
+		err = wk.moveIntoPrivate(alice, mk)
+		wk.PagesMu.Unlock()
+		wk.TakeSpacesNow()
+		re, ok := refusal.RefusalOf(err)
+		switch {
+		case !ok || re.Kind != refusal.RefusedConflict:
+			t.Errorf("admin %v: %v is no conflict", admin, err)
+		case re.Text() != want || strings.Count(want, "Make private again finishes it") != 1 || strings.Contains(want, "Nothing was changed"):
+			t.Errorf("admin %v: told %q, not %q", admin, re.Text(), want)
+		}
+		sp, _ := wk.Space("solo")
+		_, file := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "solo", "_assets", "b.png"))
+		_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "solo", "a.md"))
+		if file != nil || moved != nil || sp.Ended {
+			t.Errorf("admin %v: upload %v, moved %v, ended %v", admin, file, moved, sp.Ended)
+		}
+	}
+}
+
+// A refusal of Make private's end after the pages moved (here: who asks
+// no longer manages the space, so it is no space of theirs) is a
+// conflict saying the pages moved and why it stopped, not a bare Not
+// Found.
+func TestMakePrivatesEndSaysAnInnerRefusalAfterTheMove(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := endUnkeptWiki(t, true, true, "notes.txt")
+	wk.PagesMu.Lock()
+	defer wk.PagesMu.Unlock()
+	mk, err := wk.planMakePrivate(access.AsUser("alice"), "solo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, unlock, err := wk.LockSpaceFile("solo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	err = wk.endMadePrivate(access.AsUser("bob"), mk, path, nil, false)
+	want := msgStoppedWhy.With(msgMakePrivateEmptyNotEnded.With(mk.to, mk.space.Title), refusal.ErrNotFound.Error()).String()
+	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || re.Text() != want {
+		t.Errorf("told %v, not a conflict %q", err, want)
 	}
 }
