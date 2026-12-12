@@ -18,14 +18,14 @@ import (
 // ResetByMailOn: a user may ask for a reset link by mail: the deployment
 // has mail, the wiki has users, and base-url says the wiki's address, which
 // the mail's link is on (never the address a request came in on).
-func (wk *Wiki) ResetByMailOn(s *Settings) bool {
+func (wk *Wiki) ResetByMailOn(s *people.Settings) bool {
 	return wk.Cfg.Mail.On() && s.Users != nil && s.BaseURL != ""
 }
 
 // ResetTarget: the user typed names, as the login reads it (with an @ the
 // user whose confirmed address it is, else a user name), if they may have
 // a reset link mailed (ResetMailable, links.go); nil otherwise.
-func ResetTarget(s *Settings, typed string) *User {
+func ResetTarget(s *people.Settings, typed string) *people.User {
 	if len(typed) > 320 {
 		return nil
 	}
@@ -42,7 +42,7 @@ func ResetTarget(s *Settings, typed string) *User {
 // MailReset makes u a reset link, replacing their open one, and mails it
 // to their confirmed address; a mail that can't be sent takes the link
 // back.
-func (wk *Wiki) MailReset(s *Settings, u *User) error {
+func (wk *Wiki) MailReset(s *people.Settings, u *people.User) error {
 	token, err := wk.makeLink(s, "reset", u.Name, "", "", u.Email)
 	if err != nil {
 		return err
@@ -65,7 +65,7 @@ func (wk *Wiki) MailReset(s *Settings, u *User) error {
 // forgotHint: what sign-up's mail to an address with an account says of a
 // forgotten password: the page that mails a reset link where u may have
 // one, else to ask an admin.
-func (wk *Wiki) forgotHint(s *Settings, u *User) string {
+func (wk *Wiki) forgotHint(s *people.Settings, u *people.User) string {
 	if wk.ResetByMailOn(s) && ResetMailable(u) {
 		return "If you forgot your password, get a new one at " + s.BaseURL + "/password/forgot\n"
 	}

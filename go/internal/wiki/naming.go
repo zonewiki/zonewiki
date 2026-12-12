@@ -82,7 +82,7 @@ func (wk *Wiki) NamingRefused() error {
 // fails stops the naming: once named, every later sweep looks only at who
 // went since. Called by the reload, ReloadMu held (never PagesMu: a page
 // write takes ReloadMu under it).
-func (wk *Wiki) nameAtReload(old, s *Settings, f *settingsfile.File) (*Settings, error) {
+func (wk *Wiki) nameAtReload(old, s *people.Settings, f *settingsfile.File) (*people.Settings, error) {
 	if old == nil || old.Users != nil || s.Users == nil {
 		return s, nil
 	}
@@ -154,7 +154,7 @@ func (wk *Wiki) nameAtStart(format int, kind store.StartKind) error {
 // of now and of later (never fewer than before: noshare can't name all
 // users' folders alone); the old names stay, for the history from before.
 // False when nothing is added.
-func noshareAdded(s *Settings) (string, bool) {
+func noshareAdded(s *people.Settings) (string, bool) {
 	var items []string
 	for _, tag := range tasksyntax.SortedKeys(s.NoshareTags) {
 		items = append(items, "#"+tag)
@@ -199,7 +199,7 @@ func (wk *Wiki) noshareToSpaces() error {
 // since it was read: nothing is written, and the next look takes the
 // newest. Called by the reload itself (nameAtReload, ReloadMu held), so it
 // writes the file without reloading it: the reload takes what it returns.
-func (wk *Wiki) noshareInFile(s *Settings, f *settingsfile.File) (*Settings, error) {
+func (wk *Wiki) noshareInFile(s *people.Settings, f *settingsfile.File) (*people.Settings, error) {
 	value, added := noshareAdded(s)
 	if !added {
 		return s, nil

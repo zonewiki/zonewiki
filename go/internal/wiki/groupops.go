@@ -9,6 +9,7 @@ package wiki
 import (
 	"slices"
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
@@ -18,7 +19,7 @@ import (
 // setMembers writes who is in group by name, in the file f whose settings
 // are s: each user's groups gain or lose that one name, and nothing else of
 // theirs changes.
-func setMembers(f *settingsfile.File, s *Settings, group string, members []string) {
+func setMembers(f *settingsfile.File, s *people.Settings, group string, members []string) {
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		groups := s.Users[name].Groups
 		has, wanted := slices.Contains(groups, group), slices.Contains(members, name)
@@ -65,7 +66,7 @@ func (wk *Wiki) MakeGroupOp(user access.Asker, nameText, people string) (string,
 		}
 		for _, m := range members {
 			if now.Users[m] == nil {
-				return refusal.Refuse(msgGroupNotUser, m)
+				return refusal.Refuse(access.MsgGroupNotUser, m)
 			}
 		}
 		setMembers(f, now, name, members)
@@ -131,7 +132,7 @@ func (wk *Wiki) LeaveGroupOp(user access.Asker, group string) error {
 // file f (whose settings are s) names it: on the users, in the groups that
 // include it, and its own section (with what it says, a was written before
 // a group had no folder too).
-func RenameGroupInFile(f *settingsfile.File, s *Settings, old, name string) {
+func RenameGroupInFile(f *settingsfile.File, s *people.Settings, old, name string) {
 	swap := func(groups []string) []string {
 		out := slices.Clone(groups)
 		for i, g := range out {
@@ -195,7 +196,7 @@ func (wk *Wiki) RenameGroupOp(user access.Asker, old, nameText string) (string, 
 // removeGroupInFile takes the group name out of the settings file f (whose
 // settings are s): off the users, out of the groups that include it, and
 // its section.
-func removeGroupInFile(f *settingsfile.File, s *Settings, name string) {
+func removeGroupInFile(f *settingsfile.File, s *people.Settings, name string) {
 	without := func(groups []string) []string {
 		return slices.DeleteFunc(slices.Clone(groups), func(g string) bool { return g == name })
 	}

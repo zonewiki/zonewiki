@@ -41,7 +41,7 @@ const (
 // says which). A file that can't be read at all, or of a name no space's
 // file has, is written not at all (why says so): its space is no one's,
 // as with no file, until an admin says who is in it.
-func ImportedSpaceFile(name, text string, s *Settings) (out string, left []string, why string) {
+func ImportedSpaceFile(name, text string, s *people.Settings) (out string, left []string, why string) {
 	if !IsSpaceFile(name) {
 		return "", nil, "no space's name"
 	}
@@ -89,7 +89,7 @@ func ImportedSpacesLog(raw []byte) (out string, left int) {
 	sc := bufio.NewScanner(bytes.NewReader(raw))
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
 	for sc.Scan() {
-		var line spaceLogLine
+		var line people.SpaceLogLine
 		dec := json.NewDecoder(bytes.NewReader(sc.Bytes()))
 		dec.DisallowUnknownFields()
 		if dec.Decode(&line) != nil || !ownLogLine(line) {
@@ -112,7 +112,7 @@ func ImportedSpacesLog(raw []byte) (out string, left int) {
 // what was taken out by the name an entry has (an entry Zonewiki couldn't
 // read, which it logs as it was, is no such name, and its line is left
 // out too), users' names who came in or left, a title a space may have.
-func ownLogLine(line spaceLogLine) bool {
+func ownLogLine(line people.SpaceLogLine) bool {
 	if _, err := time.Parse(time.RFC3339, line.At); err != nil || !IsSpaceFile(line.Space) ||
 		line.By != "" && !place.UserNameRE.MatchString(line.By) || line.Title != nil && people.SpaceTitleBad(*line.Title) {
 		return false
@@ -164,7 +164,7 @@ func privateSpacesUser(folder string) (string, bool) {
 // of a user s doesn't have, of a name no private space has, or that can't
 // be read is written not at all (why says so): the user's folder, which
 // the history brings, stays a folder of Private.
-func ImportedPrivateSpaceFile(folder, name, text string, s *Settings) (out, why string) {
+func ImportedPrivateSpaceFile(folder, name, text string, s *people.Settings) (out, why string) {
 	user, ok := privateSpacesUser(folder)
 	switch {
 	case !ok:

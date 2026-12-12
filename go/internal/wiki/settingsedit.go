@@ -66,7 +66,7 @@ func (wk *Wiki) saveConfig(f *settingsfile.File, by string, renamed map[string]s
 	}
 	f.Unset("", "no-login") // of 0.8, ignored (WarnNoLoginIgnored): a write drops it
 	parsed, err := people.ParseConfig(f.Text())
-	var s *Settings
+	var s *people.Settings
 	if err == nil {
 		s, err = people.LoadSettings(parsed)
 	}
@@ -141,7 +141,7 @@ func settingsError(text string) error {
 // settings SettingsOf gives for a file with an error, against which every
 // user and group would count as made, and every entry naming one would be
 // taken out.
-func (wk *Wiki) settingsBefore(text string) (s *Settings, known bool) {
+func (wk *Wiki) settingsBefore(text string) (s *people.Settings, known bool) {
 	if f, err := people.ParseConfig(text); err == nil {
 		if s, err := people.LoadSettings(f); err == nil {
 			return s, true
@@ -158,7 +158,7 @@ func (wk *Wiki) settingsBefore(text string) (s *Settings, known bool) {
 // to the host (by "") and an admin the file and why, to mend it; to anyone
 // else (someone signing up, a group's maker) only that it can't be done
 // now, no space named, and the log tells the host.
-func entriesStuck(before *Settings, by string, come []string, file string, err error) error {
+func entriesStuck(before *people.Settings, by string, come []string, file string, err error) error {
 	if by == "" || before.IsAdmin(by) {
 		return refusal.Refuse(msgEntriesFileStuck, strings.Join(come, ", "), file, err)
 	}
@@ -168,13 +168,13 @@ func entriesStuck(before *Settings, by string, come []string, file string, err e
 
 // SettingsOf: the settings text makes; empty ones if it has an error (a
 // file Zonewiki doesn't start with has no admin to keep).
-func SettingsOf(text string) *Settings {
+func SettingsOf(text string) *people.Settings {
 	if f, err := people.ParseConfig(text); err == nil {
 		if s, err := people.LoadSettings(f); err == nil {
 			return s
 		}
 	}
-	return &Settings{}
+	return &people.Settings{}
 }
 
 // SetUserRole writes a user's role in the settings file (editor, the
@@ -237,7 +237,7 @@ func setGroupKey(f *settingsfile.File, name, key string, values []string) {
 
 // GroupLine: a group as the commands and the admin page say it: "product
 // includes dev, design: alice, bob", "dev: alice", "old: nobody is in it".
-func GroupLine(s *Settings, group string) string {
+func GroupLine(s *people.Settings, group string) string {
 	line := group
 	if in := s.Includes[group]; len(in) > 0 {
 		line += " includes " + strings.Join(in, ", ")
@@ -253,7 +253,7 @@ func GroupLine(s *Settings, group string) string {
 
 // LeftGroup: who was in group with the settings before and is no longer,
 // A–Z: whom a narrowing takes its lists and pages from.
-func LeftGroup(before, now *Settings, group string) []string {
+func LeftGroup(before, now *people.Settings, group string) []string {
 	var left []string
 	for _, name := range before.GroupMembers(group) {
 		if !now.MemberOf(name, group) {

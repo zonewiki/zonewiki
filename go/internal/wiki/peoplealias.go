@@ -19,18 +19,6 @@ type (
 	Space = people.Space
 	// SpaceEntry: an entry of a space's member list (SetSpaceMembers).
 	SpaceEntry = people.SpaceEntry
-	// SpaceRole: what an entry lets those it takes in do there.
-	SpaceRole = people.SpaceRole
-	// memberList: a place's member list as its people are asked of it
-	// (MembersIn); memberEntry one of its entries.
-	memberList  = people.MemberList
-	memberEntry = people.MemberEntry
-	// membership: the way an asker is in a place (member).
-	membership = people.Membership
-	// peopleOf: a place's people, writers and owners (PlacePeople).
-	peopleOf = people.PeopleOf
-	// spaceEdit: a change of a space's file; spaceLogLine a line of the
-	// spaces' log.
-	spaceEdit    = people.SpaceEdit
+	// spaceLogLine: a line of the spaces' log.
 	spaceLogLine = people.SpaceLogLine
 )

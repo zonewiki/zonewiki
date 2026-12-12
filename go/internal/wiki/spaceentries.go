@@ -35,6 +35,7 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/content"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -47,7 +48,7 @@ import (
 // Not a user called everyone or admins (made before those names were kept
 // from users: UserNameKept): an entry of that word is every user or the
 // admins, never them, so nothing done to such a user touches it.
-func entryNames(s *Settings) map[string]bool {
+func entryNames(s *people.Settings) map[string]bool {
 	out := map[string]bool{}
 	for _, name := range entryUsers(s) {
 		out[name] = true
@@ -61,7 +62,7 @@ func entryNames(s *Settings) map[string]bool {
 // entryUsers: the users an entry may name, A–Z: every user of the settings
 // s (viewers, disabled and waiting ones too), but one called everyone or
 // admins, whose word is the word's.
-func entryUsers(s *Settings) []string {
+func entryUsers(s *people.Settings) []string {
 	var out []string
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		if name != place.EveryoneEntry && name != place.AdminsEntry {
@@ -86,7 +87,7 @@ type MemberNames struct {
 // typed by hand. Nothing in sharing mode, to who may not make a space
 // (MayMakeSpace: a viewer, a visitor, no name), or where the
 // settings can't be had.
-func (wk *Wiki) MemberChoices(rq *Req) MemberNames {
+func (wk *Wiki) MemberChoices(rq *content.Req) MemberNames {
 	s := wk.Settings()
 	if rq.Sharing || s == nil || !wk.MayMakeSpace(rq.User) {
 		return MemberNames{}
@@ -103,7 +104,7 @@ func (wk *Wiki) MemberChoices(rq *Req) MemberNames {
 // wasn't there, and a user approved, who waited for an admin until now and
 // was in no space meanwhile) and those it ends (gone), each as an entry
 // writes it, A–Z.
-func namesChange(before, after *Settings) (come, gone []string) {
+func namesChange(before, after *people.Settings) (come, gone []string) {
 	was, is := entryNames(before), entryNames(after)
 	for n := range is {
 		if u, b := after.Users[n], before.Users[n]; !was[n] || u != nil && b != nil && b.Pending && !u.Pending {
@@ -127,10 +128,10 @@ func namesChange(before, after *Settings) (come, gone []string) {
 // made before the name was kept) is left as it is: a group's stops the
 // upgrade, which names it (groupStops), and a user's is never an entry
 // (entryNames).
-func keptNameCome(before, after *Settings) error {
+func keptNameCome(before, after *people.Settings) error {
 	for _, g := range access.KnownGroups(after) {
 		if people.GroupNameKept(g) && !slices.Contains(access.KnownGroups(before), g) {
-			return refusal.RefuseSaid(refusal.RefusedInvalid, msgGroupNameKept.With(g))
+			return refusal.RefuseSaid(refusal.RefusedInvalid, access.MsgGroupNameKept.With(g))
 		}
 	}
 	for name := range after.Users {
@@ -213,7 +214,7 @@ func (wk *Wiki) rewriteSpaceMembers(by, name string, change map[string]string) e
 	if err != nil {
 		return err
 	}
-	line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
+	line := people.SpaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
 	text, err := rewrittenLines(string(b), change, &line)
 	if err != nil || text == string(b) {
 		return err
@@ -238,7 +239,7 @@ func (wk *Wiki) rewriteSpaceMembers(by, name string, change map[string]string) e
 // is read as one line there: an entry after it ("title = x\rmembers =
 // @ops:owns") would be read once an editor mended the file, so it is
 // taken out as one on a line of its own is.
-func rewrittenLines(text string, change map[string]string, log *spaceLogLine) (string, error) {
+func rewrittenLines(text string, change map[string]string, log *people.SpaceLogLine) (string, error) {
 	lines := strings.Split(text, "\n")
 	for i, raw := range lines {
 		l, cr := strings.CutSuffix(raw, "\r")
@@ -279,7 +280,7 @@ func lineBreak(r rune) bool {
 
 // rewrittenLine: one line l of a space's file (rewrittenLines), without
 // its line break, with change made where it may hold entries.
-func rewrittenLine(l string, change map[string]string, log *spaceLogLine) (string, error) {
+func rewrittenLine(l string, change map[string]string, log *people.SpaceLogLine) (string, error) {
 	t := strings.TrimSpace(l)
 	if t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
 		return l, nil
@@ -306,7 +307,7 @@ func rewrittenLine(l string, change map[string]string, log *spaceLogLine) (strin
 // never carried, since carried it could become one that is read. Every
 // other entry, and the commas and spaces between, are left as written, so
 // no entry is made more readable than it was.
-func rewrittenMembers(value string, change map[string]string, line *spaceLogLine) (string, bool) {
+func rewrittenMembers(value string, change map[string]string, line *people.SpaceLogLine) (string, bool) {
 	var out []string
 	ok := false
 	for _, piece := range strings.Split(value, ",") {
@@ -327,7 +328,7 @@ func rewrittenMembers(value string, change map[string]string, line *spaceLogLine
 		if to == "" || !read {
 			continue
 		}
-		carried := SpaceEntry{Who: to, Role: e.Role}.String()
+		carried := people.SpaceEntry{Who: to, Role: e.Role}.String()
 		out = append(out, piece[:len(piece)-len(strings.TrimLeftFunc(piece, unicode.IsSpace))]+carried)
 		line.Added = append(line.Added, carried)
 	}
@@ -372,7 +373,7 @@ func (wk *Wiki) takeOutEntries(by string, names []string) (file string, err erro
 // group there is after) carried to its new name. What can't be written is
 // logged: such an entry names no one, so it counts for no one, and the next
 // user or group of that name has it taken out first.
-func (wk *Wiki) entriesAfter(by string, gone []string, renamed map[string]string, after *Settings) {
+func (wk *Wiki) entriesAfter(by string, gone []string, renamed map[string]string, after *people.Settings) {
 	change := map[string]string{}
 	is := entryNames(after)
 	for _, n := range gone {
@@ -398,7 +399,7 @@ func (wk *Wiki) entriesAfter(by string, gone []string, renamed map[string]string
 // nor does any space when the settings before aren't known. Who of whom
 // is in which group, and who is an admin, is compared once for all the
 // lists (peopleChange), and where no one moves no file is read.
-func (wk *Wiki) logPeopleMoved(by string, before, after *Settings, renamed map[string]string) {
+func (wk *Wiki) logPeopleMoved(by string, before, after *people.Settings, renamed map[string]string) {
 	if before == nil || after == nil || before == after {
 		return
 	}
@@ -426,7 +427,7 @@ func (wk *Wiki) logPeopleMoved(by string, before, after *Settings, renamed map[s
 				was.Entries[i].Who = "@" + oldName[g]
 			}
 		}
-		line := spaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
+		line := people.SpaceLogLine{At: wk.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
 		if line.CameIn, line.Left = people.PeopleMoved(change, was, sp); len(line.CameIn)+len(line.Left) == 0 {
 			continue
 		}

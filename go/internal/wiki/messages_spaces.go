@@ -1,5 +1,7 @@
-// Messages of the spaces' files (spacefile.go, spaceentries.go), in the
-// order of their calls.
+// Messages of spaces: the spaces' files and operations (spaceops.go,
+// spaceentries.go, settingsedit.go), the pages counted (spacemoves.go), a
+// place's folder moved (spacefolders.go), groups (groupops.go) and signing
+// up (signup.go), in the order of their calls.
 
 package wiki
 
@@ -197,4 +199,32 @@ const (
 	// The folder there with no file whose pages name her personal lists by
 	// plain names (makePrivateResumeHers): its pages are maybe hers.
 	msgMakePrivateResumeHers message = "Nothing was made private: pages in %s name your own task lists %s by their plain names, which in a private space name its own lists. Write each as private/ and its name on those pages (private/%s), or first make %s a private space with Only me under Make a space, which keeps them pointing at your lists; then Make private again carries the space's lists into it."
+)
+
+// How many pages (pagesSaid): one, more or none.
+const (
+	msgOnePage    message = "1 page"
+	msgPagesCount message = "%d pages"
+)
+
+// Moving a place's folder into another place (moveFolderInto).
+const (
+	msgShareFolderExists message = "There is a folder %q in the wiki already: give the pages' folder another name."
+)
+
+// Changing who is in a group (GroupPeopleOp).
+const (
+	msgGroupKeepsOwner message = "A group keeps an owner: name who takes it over before you take yourself out."
+)
+
+// Renaming a group (RenameGroupOp).
+const (
+	msgGroupAlreadyCalled message = "The group is called %s already."
+)
+
+// Signing up with a welcome link (UseSignup, signup.go).
+const (
+	msgSignupNameInvalid  message = "Use lowercase letters, digits and hyphens for your user name (e.g. alice, mary-ann)."
+	msgSignupNameTaken    message = "The user name %s is taken: choose another."
+	msgSignupAddressTaken message = "There is an account with your address already: sign in with it."
 )

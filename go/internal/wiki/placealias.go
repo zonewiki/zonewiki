@@ -12,7 +12,4 @@ type (
 	// Place: whose a page, a file, a task or a list is (PlaceOf,
 	// OwnerPlace, PlaceOfTask, Everyone).
 	Place = place.Place
-	// PlaceKind: whose a place is: no one's, everyone's, a user's, a
-	// group's, a task's files' or the wiki's guide's.
-	PlaceKind = place.PlaceKind
 )

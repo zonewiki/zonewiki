@@ -100,13 +100,13 @@ func LinkFor(links []WelcomeLink, name string) *WelcomeLink {
 // MakeLink makes a link for name (an invite with its role, or a reset) by
 // the admin by, replacing an open one for name; it returns the token, to
 // show once. An invite is for a name no user has, a reset for a user there.
-func (wk *Wiki) MakeLink(s *Settings, kind, name, role, by string) (string, error) {
+func (wk *Wiki) MakeLink(s *people.Settings, kind, name, role, by string) (string, error) {
 	return wk.makeLink(s, kind, name, role, by, "")
 }
 
 // makeLink: MakeLink; mailedTo, for a reset the user asked for by mail,
 // the address it is mailed to.
-func (wk *Wiki) makeLink(s *Settings, kind, name, role, by, mailedTo string) (string, error) {
+func (wk *Wiki) makeLink(s *people.Settings, kind, name, role, by, mailedTo string) (string, error) {
 	switch {
 	case !place.UserNameRE.MatchString(name):
 		return "", fmt.Errorf("%q isn't a user name. Use lowercase letters, digits and hyphens (e.g. alice, mary-ann).", name)
@@ -156,13 +156,13 @@ func (wk *Wiki) RevokeLink(name string) (found bool, err error) {
 // mailed reset's, which Zonewiki made). A link gives what its maker may give, so one whose maker
 // was demoted, disabled or removed since lets no one in (an invite as an
 // admin least of all).
-func MadeByAdmin(s *Settings, l WelcomeLink) bool { return l.By == "" || s.IsAdmin(l.By) }
+func MadeByAdmin(s *people.Settings, l WelcomeLink) bool { return l.By == "" || s.IsAdmin(l.By) }
 
 // LinkHolds: the link still opens under s: its maker is an admin
 // (MadeByAdmin), and a mailed reset's user may still have one
 // (ResetMailable) at the address it went to, so a link in a mailbox its
 // user gave up, or mailed before they were disabled, sets no password.
-func LinkHolds(s *Settings, l WelcomeLink) bool {
+func LinkHolds(s *people.Settings, l WelcomeLink) bool {
 	if !l.Mailed {
 		return MadeByAdmin(s, l)
 	}
@@ -173,7 +173,7 @@ func LinkHolds(s *Settings, l WelcomeLink) bool {
 // ResetMailable: u may have a reset link mailed: they have a confirmed
 // address, and are no shared account (a new password would lock the
 // others out), not disabled and not waiting for approval.
-func ResetMailable(u *User) bool {
+func ResetMailable(u *people.User) bool {
 	return u.Email != "" && !u.Shared && !u.Disabled && !u.Pending
 }
 
@@ -184,7 +184,7 @@ func ResetMailable(u *User) bool {
 // left by a sweep that couldn't read the file opened again (an admin new
 // in s made none yet: MakeLink asks the set before until s is in effect).
 // At start there is no old. A failure is logged, and returned.
-func (wk *Wiki) endFormerAdminsLinks(old, s *Settings) error {
+func (wk *Wiki) endFormerAdminsLinks(old, s *people.Settings) error {
 	stale := func(l WelcomeLink) bool { return !MadeByAdmin(s, l) || old != nil && !MadeByAdmin(old, l) }
 	// Looked at under the links' lock: one being written (MakeLink, its
 	// maker an admin still in the set before) is seen here.
@@ -248,7 +248,7 @@ func (wk *Wiki) MayMakeLink(admin string) bool { return wk.linksMade.Take(wk, ad
 // an admin in f, or a mailed one holds (LinkHolds); else why not. Asked as the link's change
 // is written, so a change since the route found the link (its form may
 // take as long as its sender likes) lets no one in.
-func (wk *Wiki) linkOpens(f *settingsfile.File, link *WelcomeLink) (*Settings, error) {
+func (wk *Wiki) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.Settings, error) {
 	links, err := wk.ReadLinks()
 	if err != nil {
 		return nil, err

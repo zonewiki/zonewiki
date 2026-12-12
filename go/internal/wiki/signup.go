@@ -49,13 +49,13 @@ const (
 // with a mail server), the wiki has users, and base-url says the wiki's
 // address, which the mail's link is on (never the address a request came
 // in on: a forged Host would send the link elsewhere).
-func (wk *Wiki) SignupOn(s *Settings) bool {
+func (wk *Wiki) SignupOn(s *people.Settings) bool {
 	return wk.Cfg.Signup && wk.Cfg.Mail.On() && s.Users != nil && s.BaseURL != ""
 }
 
 // SignupOffReason: why sign-up is off though the deployment allows it,
 // for the log at start; "" if it isn't off for a reason in the settings.
-func (wk *Wiki) SignupOffReason(s *Settings) string {
+func (wk *Wiki) SignupOffReason(s *people.Settings) string {
 	switch {
 	case !wk.Cfg.Signup:
 		return ""
@@ -70,7 +70,7 @@ func (wk *Wiki) SignupOffReason(s *Settings) string {
 
 // SignupWho: " with an address at a.org or b.org" for the log, "" for
 // any address.
-func SignupWho(s *Settings) string {
+func SignupWho(s *people.Settings) string {
 	if len(s.SignupDomains) == 0 {
 		return ""
 	}
@@ -79,7 +79,7 @@ func SignupWho(s *Settings) string {
 
 // DomainAllowed: the address is in one of the signup-domains (or there
 // are none).
-func DomainAllowed(s *Settings, email string) bool {
+func DomainAllowed(s *people.Settings, email string) bool {
 	if len(s.SignupDomains) == 0 {
 		return true
 	}
@@ -128,7 +128,7 @@ var ErrTooManySignups = errors.New("too many sign-up links open")
 // MailSignup mails email its sign-up link; to an address that has an
 // account already, a reminder of its user name instead, so the form says
 // the same either way.
-func (wk *Wiki) MailSignup(s *Settings, email string) error {
+func (wk *Wiki) MailSignup(s *people.Settings, email string) error {
 	app := store.AppName
 	if u := s.UserByEmail(email); u != nil {
 		return wk.SendMail(wk.Cfg.Mail, email, "Your account on "+app, fmt.Sprintf(

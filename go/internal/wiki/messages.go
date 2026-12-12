@@ -19,7 +19,7 @@
 // A helper that says why something can't be done, for a refusal and for
 // other doors too (ReadOnlyWhy: a refusal, a tool's error, an HTTP
 // answer), returns a said: a key with its values, made by with
-// (msgNoPage.With(slug)); refusal.RefuseSaid refuses with it, and a door
+// (access.MsgNoPage.With(slug)); refusal.RefuseSaid refuses with it, and a door
 // that wants the text calls String(). So does a helper that says a part of a text
 // (PlaceWho: "only alice"), handed over as the value of the text's %s;
 // names say themselves in any language and stay strings (a tasksyntax.NameList where
@@ -39,7 +39,7 @@ import (
 type message = saidpkg.Message
 
 // said: a text of the catalog with its values, made by with
-// (msgNoPage.With(slug)) and told by String() (said.Said).
+// (access.MsgNoPage.With(slug)) and told by String() (said.Said).
 type said = saidpkg.Said
 
 // Who changes nothing and is told so when they try (WriteRefused), and
@@ -59,10 +59,4 @@ const (
 const (
 	MsgNoList      = content.MsgNoList
 	MsgTaskNoInbox = content.MsgTaskNoInbox
-)
-
-// How many pages (pagesSaid): one, more or none.
-const (
-	msgOnePage    message = "1 page"
-	msgPagesCount message = "%d pages"
 )

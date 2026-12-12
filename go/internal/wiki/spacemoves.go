@@ -7,6 +7,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 )
 
 // pagesSaid: how many pages, "1 page" for one ("12 pages"), the value of
@@ -76,7 +77,7 @@ func (wk *Wiki) ShareTargets(user access.Asker, slug string) []ShareTarget {
 // shareTarget: Share… of slug to t in the place to, with the move's
 // question and its yes; between two private spaces of one user it asks
 // nothing (Place.SamePeople), and the yes is the name alone.
-func (wk *Wiki) shareTarget(slug, t string, to Place) ShareTarget {
+func (wk *Wiki) shareTarget(slug, t string, to place.Place) ShareTarget {
 	target := ShareTarget{t, wk.OfferedTitle(to), "", t}
 	if ask := wk.MoveQuestion(map[string]string{slug: t}); ask != nil {
 		target.Ask, target.Confirm = ask.Text(), ask.Confirm(t)

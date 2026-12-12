@@ -22,9 +22,9 @@ import (
 
 // wikiLayers: the layers of go/internal/wiki, bottom first.
 //
-//   - base: the catalog of refusals, the other packages' names under the
-//     wiki's (the *alias.go files, storenames.go: the store's,
-//     accessnames.go: the access layer's). The store itself (the wiki's
+//   - base: the catalog of refusals but spaces' texts, the other
+//     packages' names under the wiki's (the *alias.go files,
+//     storenames.go: the store's, accessnames.go: the access layer's). The store itself (the wiki's
 //     settings, clock, storage, git, mail, the files Zonewiki keeps) is
 //     package store (go/internal/store), below the wiki, and so is the
 //     access layer (places, who is in one, who may see and change what,
@@ -41,7 +41,8 @@ import (
 //     search; newsnames.go forwards its names), which imports what
 //     newsImports says.
 //   - spaces: spaces made, moved and given away, sign-up, the settings'
-//     edits, the naming of a wiki (its first users taken on).
+//     edits, the naming of a wiki (its first users taken on), and their
+//     texts (messages_spaces.go).
 //   - start: what runs at start: the upgrades, imports, getting started;
 //     NewWiki, which makes a wiki of every layer's parts.
 var wikiLayers = []string{"base", "spaces", "start"}
@@ -58,7 +59,6 @@ var wikiLayerOf = map[string]string{
 	"messages_notes.go":  "base",
 	"messages_pages.go":  "base",
 	"messages_people.go": "base",
-	"messages_spaces.go": "base",
 	"messages_tasks.go":  "base",
 	"refusalalias.go":    "base",
 	"storenames.go":      "base",
@@ -73,19 +73,20 @@ var wikiLayerOf = map[string]string{
 	"searchnames.go":     "base",
 	"newsnames.go":       "base",
 	// spaces
-	"forgot.go":        "spaces",
-	"groupops.go":      "spaces",
-	"links.go":         "spaces",
-	"naming.go":        "spaces",
-	"settingsedit.go":  "spaces",
-	"signup.go":        "spaces",
-	"spaceask.go":      "spaces",
-	"spaceentries.go":  "spaces",
-	"spacefolders.go":  "spaces",
-	"spacemoves.go":    "spaces",
-	"spaceops.go":      "spaces",
-	"spacetransfer.go": "spaces",
-	"spaceview.go":     "spaces",
+	"forgot.go":          "spaces",
+	"groupops.go":        "spaces",
+	"links.go":           "spaces",
+	"messages_spaces.go": "spaces",
+	"naming.go":          "spaces",
+	"settingsedit.go":    "spaces",
+	"signup.go":          "spaces",
+	"spaceask.go":        "spaces",
+	"spaceentries.go":    "spaces",
+	"spacefolders.go":    "spaces",
+	"spacemoves.go":      "spaces",
+	"spaceops.go":        "spaces",
+	"spacetransfer.go":   "spaces",
+	"spaceview.go":       "spaces",
 	// start
 	"gettingstarted.go": "start",
 	"imports.go":        "start",

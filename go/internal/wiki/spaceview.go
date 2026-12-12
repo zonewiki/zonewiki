@@ -22,13 +22,14 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
 // SpaceShown: a space as the Spaces page shows it to someone.
 type SpaceShown struct {
-	Space
+	people.Space
 	People  []string // the users its list takes in, A–Z
 	Owns    bool     // the one it is shown to owns it
 	Writes  bool     // they change what is in it (Writes): not who reads it alone, nor a viewer
@@ -47,7 +48,7 @@ type SpaceShown struct {
 // SpacesOf: the spaces rq's user is in, as the Spaces page shows them:
 // the main space first, where they are in it, then the made ones
 // (SpacePlaces), A–Z by name.
-func (wk *Wiki) SpacesOf(rq *Req) []SpaceShown {
+func (wk *Wiki) SpacesOf(rq *content.Req) []SpaceShown {
 	var out []SpaceShown
 	user, pages, named := rq.User, wk.spacePages(rq), entryNames(wk.Settings())
 	if wk.Sees(place.Everyone(), user) {
@@ -66,12 +67,12 @@ func (wk *Wiki) SpacesOf(rq *Req) []SpaceShown {
 // EverySpace: every space there is a file of, the main one first, but the
 // ended ones (EndedSpaces), as the Spaces page shows them to rq's user, an
 // admin; nil for anyone else.
-func (wk *Wiki) EverySpace(rq *Req) []SpaceShown { return wk.adminsSpaces(rq, false) }
+func (wk *Wiki) EverySpace(rq *content.Req) []SpaceShown { return wk.adminsSpaces(rq, false) }
 
 // EndedSpaces: the ended spaces, as Ended on the Spaces page shows them to
 // rq's user: those they are in (EndedPlaces), to an admin every one, A–Z
 // by name.
-func (wk *Wiki) EndedSpaces(rq *Req) []SpaceShown {
+func (wk *Wiki) EndedSpaces(rq *content.Req) []SpaceShown {
 	user := rq.User
 	if wk.Settings().IsAdmin(user.Name) {
 		return wk.adminsSpaces(rq, true)
@@ -89,7 +90,7 @@ func (wk *Wiki) EndedSpaces(rq *Req) []SpaceShown {
 // adminsSpaces: every space there is a file of that is ended, or every
 // other one (the main one first), as the Spaces page shows them to rq's
 // user, an admin; nil for anyone else.
-func (wk *Wiki) adminsSpaces(rq *Req, ended bool) []SpaceShown {
+func (wk *Wiki) adminsSpaces(rq *content.Req, ended bool) []SpaceShown {
 	user := rq.User
 	if !wk.Settings().IsAdmin(user.Name) {
 		return nil
@@ -117,7 +118,7 @@ type ListedSpace struct {
 // one, nothing in it to join while it is), A–Z by name,
 // while the wiki lists spaces (ListingOn); none in sharing mode. The space
 // justAsked says Asked whatever its owners hold: the answer to the ask.
-func (wk *Wiki) ListedSpaces(rq *Req, justAsked string) []ListedSpace {
+func (wk *Wiki) ListedSpaces(rq *content.Req, justAsked string) []ListedSpace {
 	s, user := wk.Settings(), rq.User
 	if rq.Sharing || !wk.ListingOn() {
 		return nil
@@ -137,7 +138,7 @@ func (wk *Wiki) ListedSpaces(rq *Req, justAsked string) []ListedSpace {
 // A–Z, then "admins" and "a group" once each where such an entry owns,
 // never whom they take in: who is in a group, or an admin, no other user
 // sees (Groups); nor how many such entries there are.
-func listedOwners(s *Settings, sp Space) []string {
+func listedOwners(s *people.Settings, sp people.Space) []string {
 	var users []string
 	admins, group := false, false
 	for _, e := range sp.Entries {
@@ -181,7 +182,7 @@ func (wk *Wiki) spaceShown(user access.Asker, name string, pages map[string]int,
 		}
 	}
 	v.Main = name == place.MainSpaceFile
-	if i := slices.IndexFunc(sp.Entries, func(e SpaceEntry) bool { return e.Who == user.Name }); i >= 0 && v.In && !sp.Ended {
+	if i := slices.IndexFunc(sp.Entries, func(e people.SpaceEntry) bool { return e.Who == user.Name }); i >= 0 && v.In && !sp.Ended {
 		rest := slices.Delete(slices.Clone(sp.Entries), i, i+1)
 		v.Leaves = sp.Entries[i].Role != people.SpaceOwns || keepsOwner(rest)
 	}
@@ -195,7 +196,7 @@ func (wk *Wiki) spaceShown(user access.Asker, name string, pages map[string]int,
 // spacePages: how many pages each space holds, by its name: a made
 // space's folder, the main space (main) the pages outside spaces/; from
 // rq's list of the pages (PageFiles), walked once for the request.
-func (wk *Wiki) spacePages(rq *Req) map[string]int {
+func (wk *Wiki) spacePages(rq *content.Req) map[string]int {
 	out := map[string]int{}
 	for _, p := range rq.PageFiles(wk.Content) {
 		switch {
@@ -317,7 +318,7 @@ func (wk *Wiki) SpacesChanges(user access.Asker, names ...string) map[string][]S
 	sc := bufio.NewScanner(f)
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
-		var l spaceLogLine
+		var l people.SpaceLogLine
 		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Ended || l.Restored {
 			continue
 		}
