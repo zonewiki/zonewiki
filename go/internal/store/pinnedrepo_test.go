@@ -20,10 +20,10 @@ func pinnedFindGit(dir string, args ...string) gitrepo.Result {
 
 // pinnedStoreOuter: a store whose wiki is the folder "wiki" of a git
 // repository (outer) that holds a commit of its own (secret.md, "outer
-// secret"); the wiki has a repository and a commit of its own, and then a
-// .git git doesn't take for one (a garbage HEAD). Returns the store and
-// outer.
-func pinnedStoreOuter(t *testing.T) (*Store, string) {
+// secret"); the wiki has a repository and a commit of its own, and then
+// damage makes its .git one git doesn't take for a repository. Returns the
+// store and outer.
+func pinnedStoreOuter(t *testing.T, damage func(git string) error) (*Store, string) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -51,7 +51,7 @@ func pinnedStoreOuter(t *testing.T) (*Store, string) {
 		t.Fatal(err)
 	}
 	pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
-	if err := os.WriteFile(filepath.Join(wiki, ".git", "HEAD"), []byte("garbage\n"), 0o666); err != nil {
+	if err := damage(filepath.Join(wiki, ".git")); err != nil {
 		t.Fatal(err)
 	}
 	return st, outer
@@ -104,12 +104,33 @@ func pinnedStoreCheck(t *testing.T, st *Store, outer string) {
 	}
 }
 
-// A wiki's .git that git doesn't take for a repository (a garbage HEAD)
-// is git's error for every git the store runs: none finds the repository
-// around the wiki's folder and reads from it or commits to it, and the
-// start stops. (By a relative folder and under a ':': gitrepo's
-// TestARepoNamesItsOwnRepository.)
+// A wiki's .git that git doesn't take for a repository (a garbage HEAD,
+// an empty folder: an unmounted mount point, a .git file naming a
+// repository that isn't there) is git's error for every git the store
+// runs: none finds the repository around the wiki's folder and reads from
+// it or commits to it, and the start stops. (By a relative folder and
+// under a ':': gitrepo's TestARepoNamesItsOwnRepository.)
 func TestADamagedRepositoryKeepsTheStoreFromAnOuterOne(t *testing.T) {
-	st, outer := pinnedStoreOuter(t)
-	pinnedStoreCheck(t, st, outer)
+	for name, damage := range map[string]func(git string) error{
+		"garbage HEAD": func(git string) error {
+			return os.WriteFile(filepath.Join(git, "HEAD"), []byte("garbage\n"), 0o666)
+		},
+		"empty .git": func(git string) error {
+			if err := os.RemoveAll(git); err != nil {
+				return err
+			}
+			return os.Mkdir(git, 0o777)
+		},
+		".git file naming nothing": func(git string) error {
+			if err := os.RemoveAll(git); err != nil {
+				return err
+			}
+			return os.WriteFile(git, []byte("gitdir: ../gone.git\n"), 0o666)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, outer := pinnedStoreOuter(t, damage)
+			pinnedStoreCheck(t, st, outer)
+		})
+	}
 }
