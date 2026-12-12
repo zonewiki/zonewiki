@@ -25,8 +25,6 @@ type (
 	// LogEntry: a commit of the wiki's log, package history's; the files
 	// its reader doesn't see are the wiki's alone (HiddenChanges).
 	LogEntry = history.LogEntry
-	// LogRecord: one record of git's log as read, package history's.
-	LogRecord = history.LogRecord
 	// UncommittedFile: a file git has changes of not yet committed, package
 	// history's.
 	UncommittedFile = history.UncommittedFile

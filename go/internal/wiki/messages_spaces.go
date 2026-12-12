@@ -1,7 +1,7 @@
 // Messages of spaces: the spaces' files and operations (spaceops.go,
 // spaceentries.go, settingsedit.go), the pages counted (spacemoves.go), a
 // place's folder moved (spacefolders.go), groups (groupops.go) and signing
-// up (signup.go), in the order of their calls.
+// up (signup.go).
 
 package wiki
 
