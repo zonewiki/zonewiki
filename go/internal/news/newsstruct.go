@@ -46,6 +46,12 @@ type News struct {
 	// digestKick: the loop looks again now instead of within the minute: the
 	// settings changed (an address was confirmed, the wiki's timezone set).
 	digestKick chan struct{}
+	// mentionsOwed: the pages whose mentions a commit's tell couldn't read
+	// (oweMention), told at the next commit's (tellOwedMentions).
+	mentionsOwed struct {
+		sync.Mutex
+		of []owedMention
+	}
 	// wakeWritten: what .zone/wake holds, as this Zonewiki last left it ("":
 	// no file), so a minute that changes nothing writes nothing.
 	wakeWritten struct {
