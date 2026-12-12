@@ -14,7 +14,18 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// OpenPages: the wiki's pages (storage.Pages) in its folder cfg.Data,
+// Pages: the wiki's pages as its store keeps them (storage.Pages), with
+// what the access layer asks of the store beside them: whether a name is
+// taken in any case (storage.Store's Taken), and the file a page's slug
+// names for the writes that go by paths until Land takes them (PagePath:
+// the git store's, until the storage design's B6.1).
+type Pages interface {
+	storage.Pages
+	Taken(ctx context.Context, rel string) (bool, error)
+	PagePath(ctx context.Context, slug string) (string, error)
+}
+
+// OpenPages: the wiki's pages (Pages) in its folder cfg.Data,
 // holding to rules on every method: the access layer's, the one caller
 // (Access.PageStore). Opened once a folder (a test may set another) and
 // kept; one that couldn't be opened (a folder whose links can't be
@@ -22,7 +33,7 @@ import (
 // it can't be opened, or rules are others than the store was opened on (a
 // second caller's: its functions not the same), a store that answers
 // every call with why: never one that reads as "no page there".
-func (st *Store) OpenPages(rules storage.NameRules) storage.Pages {
+func (st *Store) OpenPages(rules storage.NameRules) Pages {
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
 	ps := &st.pageStore
@@ -78,3 +89,9 @@ func (u unopened) Texts(context.Context, storage.Scope, func(storage.PageInfo, s
 
 // Folders: the store's error, no folder.
 func (u unopened) Folders(context.Context, string) ([]string, error) { return nil, u.err }
+
+// Taken: the store's error, never "not taken".
+func (u unopened) Taken(context.Context, string) (bool, error) { return false, u.err }
+
+// PagePath: the store's error, no file.
+func (u unopened) PagePath(context.Context, string) (string, error) { return "", u.err }

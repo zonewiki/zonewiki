@@ -181,11 +181,14 @@ func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
 		"spaces/~/alice/x": "# X\n", "notes/a": "# A\n"})
-	if _, left := cn.seenScope(access.AsUser("alice")); !slices.Equal(left, []string{"spaces.md"}) {
+	if _, left, err := cn.seenScope(access.AsUser("alice")); err != nil || !slices.Equal(left, []string{"spaces.md"}) {
 		t.Errorf("not named yet: %q", left)
 	}
 	withUsers(t, cn, "alice")
-	folders, left := cn.seenScope(access.AsUser("alice"))
+	folders, left, err := cn.seenScope(access.AsUser("alice"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{"", "spaces/~/alice", "notes"} {
 		if !slices.Contains(folders, want) {
 			t.Errorf("no folder %q in %q", want, folders)

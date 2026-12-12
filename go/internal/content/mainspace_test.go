@@ -33,7 +33,8 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 	cn := narrowedMain(t)
 	writePages(t, cn, "plans", "notes/x", "spaces/~/bob/mine")
 	for who, want := range map[string]string{"alice": "|notes", "dana": "|notes", "bob": "spaces/~/bob", "frank": ""} {
-		if got := strings.Join(cn.SeenFolders(access.AsUser(who)), "|"); got != want {
+		folders, err := cn.SeenFolders(access.AsUser(who))
+		if got := strings.Join(folders, "|"); err != nil || got != want {
 			t.Errorf("%s greps %q, want %q", who, got, want)
 		}
 	}

@@ -49,6 +49,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -59,6 +60,11 @@ func SpacesFolderKey(key string) bool {
 	folder, ok := strings.CutSuffix(key, "/")
 	return ok && HoldsFolders(folder)
 }
+
+// mainPagesScope: the store's scope of the main space's pages
+// (WalkMainPages): the whole wiki but spaces/, which it doesn't go into
+// (one spelled in another case is left out by its pages, HoldsFolders).
+func mainPagesScope() storage.Scope { return storage.Whole().But(place.SpacesDir) }
 
 // HoldsFolders: rel (slash-separated, cleaned) is spaces/ itself or the
 // users' folder in it, spaces/~, spaces in any case: a folder that holds

@@ -489,6 +489,7 @@ Without a confirmed address a user gets no mail.
 Guides are the pages assistants follow: `wiki-guide`, and a folder's `AGENTS.md` or `CLAUDE.md` ([The wiki guide](wiki-guide.md)).
 Only an admin may change the wiki's guide, because whoever writes it steers everyone's assistant.
 A space's guide can be changed only by the space's owners, an admin who isn't one neither; a folder's guide outside `spaces/` is the main space's owners'.
+While a guide can't be read for a moment (its file can't be opened on the server), the pages it might take in can be changed only by who may change the guide: the others are told to try again.
 
 ### Commands for self-hosting admins
 

@@ -25,9 +25,8 @@ package access
 
 import (
 	"cmp"
-	"io/fs"
+	"context"
 	"maps"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -43,6 +42,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/said"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -260,10 +260,39 @@ func (ac *Access) refusedAs(user Asker, p place.Place) Asker {
 // steers every assistant that reads it: a member, or an assistant that
 // read a prompt injection, could have them copy what they read into the
 // open.
+//
+// Where a guide couldn't be read (a reading that failed), a page it may
+// pull in is taken for one, so a write of it is refused to who doesn't
+// write that guide (writesUnread), while who reads it stays as read
+// (fewer pulls: fewer readers).
 func (ac *Access) GuideRefused(user Asker, slug string) bool {
 	return !ac.UnderBoth(user, func(u Asker) bool {
-		return !ac.GuidePage(slug) || ac.writesGuide(ac.PlaceOf(slug), u)
+		p := ac.PlaceOf(slug)
+		return (!ac.GuidePage(slug) || ac.writesGuide(p, u)) && ac.writesUnread(slug, p, u)
 	})
+}
+
+// writesUnread: user may write slug (in its place p) as far as the guide
+// readings that failed go: where the wiki's guide couldn't be read, a page
+// of the main space's folder only who writes the wiki's guide; where the
+// spaces' guides couldn't be, a page of a place whose guide steers
+// someone (othersFollow) only who writes that place's guides.
+func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
+	ac.GuidePulls.Lock()
+	ac.keepGuidePulls()
+	wikiFailed := ac.GuidePulls.reading.failed != nil
+	ac.GuidePulls.Unlock()
+	ac.imports.Lock()
+	ac.keepImports()
+	spacesFailed := ac.imports.reading.failed != nil
+	ac.imports.Unlock()
+	switch {
+	case wikiFailed && inMainFolder(path.Clean(slug)+".md") && !ac.writesGuide(ac.PlaceOf(GuideSlug), user):
+		return false
+	case spacesFailed && othersFollow(p) && !ac.writesGuide(p, user):
+		return false
+	}
+	return true
 }
 
 // GuidePage: slug is a guide: the wiki's (wiki-guide), a folder's
@@ -327,49 +356,26 @@ func (ac *Access) readGuideImports() map[string]bool { return ac.spaceGuidesRead
 // only pages of its own place, so what one space's guides pull in is
 // theirs alone.
 func (ac *Access) spaceGuidesReading() GuideReading {
-	root := pagefiles.ResolvePath(ac.Cfg.Data)
-	textOf := func(file string) (string, bool) {
-		text, err := pagefiles.ReadText(file)
-		return text, err == nil
-	}
+	root, r := ac.WikiRoot(), guideReader{ac: ac}
+	textOf := func(file string) (string, bool) { return r.text(root, file) }
 	// A space's guide: a folder's AGENTS.md or CLAUDE.md but those at the
-	// top, where an assistant follows one (othersFollow).
-	guide := func(p, rel string) bool {
-		return GuideFiles[strings.ToLower(filepath.Base(p))] && filepath.Dir(p) != root && othersFollow(ac.PlaceOf(strings.TrimSuffix(rel, ".md")))
-	}
+	// top (not one straight in spaces/ itself either: no one's), where an
+	// assistant follows one (othersFollow): one no one sees (a folder in
+	// spaces/ of no user or space) steers no one.
 	var starts []string
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
+	r.keep(ac.wikiPages().Names(context.Background(), storage.Whole(), func(slug string) bool {
+		if GuideFiles[strings.ToLower(path.Base(slug))+".md"] && strings.Contains(slug, "/") && othersFollow(ac.PlaceOf(slug)) {
+			starts = append(starts, filepath.Join(root, filepath.FromSlash(slug)+".md"))
 		}
-		rel, _ := pagefiles.RelInside(root, p)
-		rel = filepath.ToSlash(rel)
-		if d.IsDir() {
-			name := d.Name()
-			if p != root && (strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".")) {
-				return filepath.SkipDir
-			}
-			// Only where an assistant follows a guide (othersFollow): one no
-			// one sees (a folder in spaces/ of no user or space) steers no
-			// one. spaces/ itself and spaces/~ are walked
-			// for the spaces' folders in them (HoldsFolders).
-			if p != root && !HoldsFolders(rel) && !othersFollow(ac.PlaceOf(rel+"/x")) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if guide(p, rel) { // not one straight in spaces/ itself: no one's
-			starts = append(starts, p)
-		}
-		return nil
-	})
+		return true
+	}))
 	// A guide pulls in only pages of its own place.
 	pulls := func(from, target string) bool { return ac.samePlace(root, from, target) }
 	start := map[string]bool{}
 	for _, s := range starts {
 		start[s] = true
 	}
-	return GuideReading{start, PullsNearestFirst(root, starts, textOf, pulls), pulls}
+	return GuideReading{start, PullsNearestFirst(root, starts, textOf, pulls), pulls, r.failed}
 }
 
 // samePlace: the files a and b (absolute, resolved) are in the wiki
@@ -987,22 +993,23 @@ func (ac *Access) VisibleSlugs(user Asker) map[string]bool {
 // top that is the main space's, where they are in it, and in spaces/ the
 // folders of the places user sees (PlaceOf, which judges in lower case: a
 // hand-made Spaces/~/Alice/ is alice's, and only alice's).
-// Slash-separated, relative to the wiki, as they are on disk. Zonewiki's own
-// folders (_…, .…) are none of them, and the caller leaves them out below
-// these too. Listed from what is there: a folder made since isn't searched,
-// rather than searched unasked.
-func (ac *Access) SeenFolders(user Asker) []string {
+// Slash-separated, relative to the wiki, as they are on disk: the store's
+// folders that hold something (Pages.Folders). Zonewiki's own folders
+// (_…, .…) are none of them, and the caller leaves them out below these
+// too. Listed from what is there: a folder made since isn't searched,
+// rather than searched unasked. A folder that couldn't be listed is the
+// error, and none of them: what reads them refuses (the grep).
+func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 	var out []string
 	main := ac.PlaceOf("page") // the main space's, whose folder is the wiki's top
 	if ac.Sees(main, user) {
 		out = append(out, "")
 	}
-	top, _ := os.ReadDir(ac.Cfg.Data)
-	for _, e := range top {
-		name := e.Name()
-		if !e.IsDir() || strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") {
-			continue
-		}
+	top, err := ac.wikiPages().Folders(context.Background(), "")
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range top {
 		if p := ac.PlaceOf(name + "/page"); p.Shared() {
 			if ac.Sees(p, user) {
 				out = append(out, name)
@@ -1011,43 +1018,58 @@ func (ac *Access) SeenFolders(user Asker) []string {
 		}
 		// spaces/: its folders are places, each its own, and so are those
 		// in spaces/~.
-		out = append(out, ac.seenPlacesIn(user, name)...)
+		in, err := ac.seenPlacesIn(user, name)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, in...)
 	}
-	return out
+	return out, nil
 }
 
 // seenPlacesIn: the folders in dir (spaces/ as on disk) whose place user
 // sees, and those in the users' folder there
-// (HoldsFolders), relative to the wiki (SeenFolders).
-func (ac *Access) seenPlacesIn(user Asker, dir string) []string {
+// (HoldsFolders), relative to the wiki (SeenFolders); the error of one
+// that couldn't be listed.
+func (ac *Access) seenPlacesIn(user Asker, dir string) ([]string, error) {
 	var out []string
-	inside, _ := os.ReadDir(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)))
-	for _, f := range inside {
-		folder := dir + "/" + f.Name()
+	inside, err := ac.wikiPages().Folders(context.Background(), dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, folder := range inside {
 		switch {
-		case !f.IsDir():
 		case HoldsFolders(folder):
-			out = append(out, ac.seenPlacesIn(user, folder)...)
+			in, err := ac.seenPlacesIn(user, folder)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, in...)
 		case ac.Sees(ac.PlaceOf(folder+"/page"), user):
 			out = append(out, folder)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // UnseenAtTop: the files of the pages at the wiki's top user doesn't see,
 // by their names on disk ("Spaces.md": a page named spaces
 // is no one's), for what reads the top's pages itself
-// (grepSpecs) and must leave these out.
-func (ac *Access) UnseenAtTop(user Asker) []string {
+// (grepSpecs) and must leave these out: the store's pages there
+// (Pages.Names of storage.In("")). A listing that skipped an entry or
+// failed is the error, never a shorter list: what reads the top refuses.
+func (ac *Access) UnseenAtTop(user Asker) ([]string, error) {
 	var out []string
-	top, _ := os.ReadDir(ac.Cfg.Data)
-	for _, e := range top {
-		if slug, ok := strings.CutSuffix(e.Name(), ".md"); ok && !e.IsDir() && !ac.CanFind(user, slug) {
-			out = append(out, e.Name())
+	err := ac.wikiPages().Names(context.Background(), storage.In(""), func(slug string) bool {
+		if !ac.CanFind(user, slug) {
+			out = append(out, slug+".md")
 		}
+		return true
+	})
+	if err != nil {
+		return nil, err
 	}
-	return out
+	return out, nil
 }
 
 // nameGoesOn: after a path privateNameRE found in a commit message, at a

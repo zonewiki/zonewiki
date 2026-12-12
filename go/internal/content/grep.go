@@ -20,13 +20,14 @@ import (
 // seenScope: what git grep is told to read for user (GrepPages, the
 // store's GrepText): the folders of SeenFolders and, where the wiki's top
 // is one, the pages there user doesn't see (UnseenAtTop: a
-// page named spaces is no one's), left out.
-func (cn *Content) seenScope(user access.Asker) (folders, leftOutAtTop []string) {
-	folders = cn.SeenFolders(user)
-	if slices.Contains(folders, "") {
-		leftOutAtTop = cn.UnseenAtTop(user)
+// page named spaces is no one's), left out. A listing that failed is the
+// error, never fewer folders or fewer pages left out: the grep is refused.
+func (cn *Content) seenScope(user access.Asker) (folders, leftOutAtTop []string, err error) {
+	if folders, err = cn.SeenFolders(user); err != nil || !slices.Contains(folders, "") {
+		return folders, nil, err
 	}
-	return folders, leftOutAtTop
+	leftOutAtTop, err = cn.UnseenAtTop(user)
+	return folders, leftOutAtTop, err
 }
 
 // GrepPages: every line of every page user sees matching a regex, in file
@@ -46,7 +47,11 @@ func (cn *Content) GrepPages(user access.Asker, pattern string, ignoreCase bool)
 	if !cn.Cfg.GitEnabled {
 		return cn.plainGrep(slugs, pattern, ignoreCase), nil
 	}
-	folders, leftOut := cn.seenScope(user)
+	folders, leftOut, err := cn.seenScope(user)
+	if err != nil {
+		oplog.Logf("the folders to grep couldn't be listed: %v", err)
+		return nil, refusal.Refuse(msgGrepUnlisted)
+	}
 	found, err := cn.GrepText(pattern, ignoreCase, folders, leftOut)
 	var e *store.GrepError
 	switch {

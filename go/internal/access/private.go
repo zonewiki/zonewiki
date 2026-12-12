@@ -6,12 +6,13 @@
 package access
 
 import (
+	"context"
 	"net/url"
 	"path"
 	"regexp"
 	"strings"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 )
 
 // PrivateHomeText is what a new private home holds.
@@ -142,7 +143,8 @@ func (ac *Access) GroupOffered(user Asker, who string) (group, folder string, ok
 // (?from=group:<name>) that would be shared: the slug in that folder a link
 // could name instead (the editor's note says so), and the group it would be
 // for ("" for the user's own). "" when there is nothing to offer (not from
-// such a page, the page isn't a shared one, that page exists, or
+// such a page, the page isn't a shared one, that page exists or can't be
+// told not to, or
 // the user doesn't write there: a space they read alone).
 func (ac *Access) SharedNewOffer(user Asker, slug, from string) (target, group string) {
 	folder := ""
@@ -155,7 +157,9 @@ func (ac *Access) SharedNewOffer(user Asker, slug, from string) (target, group s
 		return "", ""
 	}
 	target = folder + "/" + slug
-	if p := ac.SafePath(target); p == "" || pagefiles.Exists(p) || !ac.CanWrite(user, target) {
+	// A page that may be there (the store can't say) is no page to offer.
+	clean, _ := SafeSlug(target)
+	if there, err := storage.Exists(context.Background(), ac.PageStore(), clean); ac.SafePath(target) == "" || there || err != nil || !ac.CanWrite(user, target) {
 		return "", ""
 	}
 	return target, group

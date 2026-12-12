@@ -6,17 +6,19 @@
 package access
 
 import (
+	"context"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // SafePath is the page's file when it is inside the wiki and not in a
@@ -40,26 +42,24 @@ import (
 // ("Assistant: Claude"), and git quotes such a name where it lists files
 // (cleanPath hides it).
 func (ac *Access) SafePath(slug string) string {
-	clean, ok := safeSlug(slug)
+	clean, ok := SafeSlug(slug)
 	if !ok {
 		return ""
 	}
-	target := filepath.Join(ac.WikiRoot(), filepath.FromSlash(clean+".md"))
-	if pagefiles.ResolvePath(target) != target {
+	// The disk's rules are the store's: a link on the way or in the file's
+	// place, or a path that can't be judged, is no page's file.
+	p, err := ac.wikiPages().PagePath(context.Background(), clean)
+	if err != nil {
 		return ""
 	}
-	// A link that leads nowhere resolves to itself: a write would go through it.
-	if st, err := os.Lstat(target); err == nil && st.Mode()&fs.ModeSymlink != 0 {
-		return ""
-	}
-	return target
+	return p
 }
 
-// safeSlug: SafePath's name rules, which ask nothing of the disk: slug
+// SafeSlug: SafePath's name rules, which ask nothing of the disk: slug
 // cleaned, and whether a page may have that name. The store holds the
 // wiki's pages to them on every method (pageRules), and keeps the disk's
-// rules itself.
-func safeSlug(slug string) (string, bool) {
+// rules itself (no link on the way, the name read as written).
+func SafeSlug(slug string) (string, bool) {
 	if strings.HasPrefix(slug, "/") || strings.HasPrefix(slug, `"`) || strings.ContainsFunc(slug, mdtext.BadNameRune) {
 		return "", false
 	}
@@ -77,16 +77,20 @@ func safeSlug(slug string) (string, bool) {
 }
 
 // pageRules: the name rules the wiki's store holds its pages to
-// (PageStore): safeSlug's, for a page's slug and a file's rel alike.
+// (PageStore): SafeSlug's, for a page's slug and a file's rel alike.
 var pageRules = storage.NameRules{Page: slugOK, File: slugOK}
 
-// slugOK: safeSlug accepts slug.
-func slugOK(slug string) bool { _, ok := safeSlug(slug); return ok }
+// slugOK: SafeSlug accepts slug.
+func slugOK(slug string) bool { _, ok := SafeSlug(slug); return ok }
 
 // PageStore: the wiki's pages as its store keeps them (store.OpenPages),
 // held to the name rules SafePath holds a slug to (pageRules) on every
 // method: what content reads a page's text and lists the pages by.
-func (ac *Access) PageStore() storage.Pages { return ac.Store.OpenPages(pageRules) }
+func (ac *Access) PageStore() storage.Pages { return ac.wikiPages() }
+
+// wikiPages: PageStore with what access asks of the store beside the
+// pages: Taken (FolderLies) and PagePath (SafePath).
+func (ac *Access) wikiPages() store.Pages { return ac.Store.OpenPages(pageRules) }
 
 // WikiRoot: the wiki's folder, its symlinks followed (cfg.Data is so from
 // the start, but a test may set another), which SafePath finds pages in;
@@ -100,11 +104,15 @@ func (ac *Access) WikiRoot() string {
 	return ac.wikiRoots.root
 }
 
-// IterPages lists every page, skipping _* folders (assets, the tasks) and
-// hidden ones (.zone, .git), which it doesn't walk into, and what SafePath
-// opens no page by: a symlink (to a file or a folder; whoever reads the
-// list reads its files), a name the file system wouldn't read as written,
-// a "~" anywhere but first in a user's folder (UserMarkPlaced).
+// IterPages lists every page, as the store lists the whole wiki
+// (Pages.Names of storage.Whole): not in _* folders (assets, the tasks)
+// or hidden ones (.zone, .git), which it doesn't walk into, nor what
+// SafePath opens no page by: a symlink (to a file or a folder; whoever
+// reads the list reads its files), a name the file system wouldn't read
+// as written, a "~" anywhere but first in a user's folder
+// (UserMarkPlaced). A page the store couldn't read is left out and
+// logged, and a listing that failed as a whole is none (walkStore): what
+// decides on the whole of a folder lists it itself (folderPages).
 func (ac *Access) IterPages() []pagefiles.PageFile {
 	var out []pagefiles.PageFile
 	ac.WalkPages("", func(p pagefiles.PageFile) bool { out = append(out, p); return true }, nil)
@@ -112,28 +120,77 @@ func (ac *Access) IterPages() []pagefiles.PageFile {
 }
 
 // WalkPages: IterPages' walk, each page handed to page, which answers
-// false to end it; and, when marked isn't nil, what it skips for a "~"
-// alone (UserMarkPlaced) handed to marked, by its path as on disk: a
-// page's file, or a folder's (with "/") that holds a page, nothing in it
-// besides (StrayMarks). A folder under ("" none) keeps it to the pages in
-// that folder and below, going into no other, the folders it is in judged
-// as on the whole walk. One of the whole wiki is counted (PageWalks).
+// false to end it. A folder under ("" none) keeps it to the pages in that
+// folder and below (storage.Under). One of the whole wiki is counted
+// (PageWalks). When marked isn't nil, the walk is the disk's of the start
+// (StartWalk's, which the store's Upkeep takes over: the storage design's
+// B6.8), and what it skips for a "~" alone (UserMarkPlaced) is handed to
+// marked, by its path as on disk: a page's file, or a folder's (with "/")
+// that holds a page, nothing in it besides (StrayMarks).
 func (ac *Access) WalkPages(under string, page func(pagefiles.PageFile) bool, marked func(rel string)) {
 	if under == "" {
 		ac.PageWalks.Add(1)
 	}
-	ac.walkPages(under, func(string) bool { return false }, page, marked, nil)
+	if marked != nil {
+		ac.walkPages(under, func(string) bool { return false }, page, marked, nil)
+		return
+	}
+	in := storage.Whole()
+	if under != "" {
+		in = storage.Under(under)
+	}
+	ac.walkStore(in, page)
 }
 
 // WalkMainPages: WalkPages' walk of the pages in the main space's folder,
-// going into no space's: not into spaces/ (HoldsFolders), where PlaceOf
-// says no page is the main space's. Not counted as a walk of the whole
-// wiki.
+// going into no space's: not into spaces/ in any case (HoldsFolders),
+// where PlaceOf says no page is the main space's. Not counted as a walk of
+// the whole wiki.
 func (ac *Access) WalkMainPages(page func(pagefiles.PageFile) bool) {
-	ac.walkPages("", HoldsFolders, page, nil, nil)
+	ac.walkStore(mainPagesScope(), func(p pagefiles.PageFile) bool {
+		top, _, _ := strings.Cut(p.Slug, "/")
+		return strings.Contains(p.Slug, "/") && HoldsFolders(top) || page(p)
+	})
 }
 
-// walkPages: WalkPages, going into no folder skip names (by its path in
+// walkStore: the store's pages in the scope in, each handed to page until
+// it answers false. A page the store skipped (storage.Skipped) is left
+// out and logged, as a list shown leaves it out; a listing that failed as
+// a whole is logged and ends the walk where it was.
+func (ac *Access) walkStore(in storage.Scope, page func(pagefiles.PageFile) bool) {
+	err := ac.wikiPages().Names(context.Background(), in, func(slug string) bool { return page(ac.pageFile(slug)) })
+	switch {
+	case storage.OnlySkipped(err):
+		oplog.Logf("the pages were listed without some: %v", err)
+	case err != nil:
+		oplog.Logf("the pages couldn't be listed: %v", err)
+	}
+}
+
+// folderPages: the pages in folder and below, by slug, every one of them
+// or an error: a page the store skipped is an error here, for what decides
+// on the whole folder (its move, whether it is empty), which refuses or
+// takes the folder for holding something rather than go on past it.
+func (ac *Access) folderPages(folder string) ([]pagefiles.PageFile, error) {
+	var out []pagefiles.PageFile
+	err := ac.wikiPages().Names(context.Background(), storage.Under(folder), func(slug string) bool {
+		out = append(out, ac.pageFile(slug))
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	return pagefiles.SortPages(out), nil
+}
+
+// pageFile: the page slug, a name the store listed, with its file in the
+// wiki's folder.
+func (ac *Access) pageFile(slug string) pagefiles.PageFile {
+	return pagefiles.PageFile{Path: filepath.Join(ac.Cfg.Data, filepath.FromSlash(slug)+".md"), Slug: slug}
+}
+
+// walkPages: the disk's walk of the start (StartWalk, WalkPages with
+// marked), going into no folder skip names (by its path in
 // the wiki), and when temp isn't nil each regular file in the folders it
 // goes into whose name is a temp file's (atomicfile.IsTemp) handed to it
 // by its path (StartWalk).

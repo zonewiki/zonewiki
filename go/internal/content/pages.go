@@ -327,7 +327,10 @@ func (cn *Content) IsNoshare(slug string) bool {
 	}
 	p := cn.SafePath(slug)
 	if p == "" {
-		return false
+		// No page's name: no page. A name whose file the store can't
+		// judge (a link on the way, a path it can't follow): hidden.
+		_, named := access.SafeSlug(slug)
+		return named
 	}
 	st, err := os.Stat(p)
 	if err != nil {

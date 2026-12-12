@@ -6,17 +6,21 @@
 package access
 
 import (
+	"context"
+	"errors"
 	"maps"
-	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 )
 
 // GuideSlug: the user's guide for keeping this wiki, a page like any other.
@@ -69,7 +73,7 @@ func (ac *Access) keepGuidePulls() {
 // guide's or one a guide pulls in: so the write check and what an
 // assistant is given of the guides change together, at once.
 func (ac *Access) ForgetGuideReadings(paths []string) {
-	root := pagefiles.ResolvePath(ac.Cfg.Data)
+	root := ac.WikiRoot()
 	ac.GuidePulls.Lock()
 	wikiReading := ac.GuidePulls.reading
 	ac.GuidePulls.Unlock()
@@ -107,7 +111,7 @@ func (ac *Access) ReadGuidePulls(over map[string]*string) map[string]bool {
 // pulledSlugs: the pages pulled in, by their paths from the wiki without
 // .md.
 func (r GuideReading) pulledSlugs(ac *Access) map[string]bool {
-	root := pagefiles.ResolvePath(ac.Cfg.Data)
+	root := ac.WikiRoot()
 	slugs := map[string]bool{}
 	for file := range r.steps {
 		rel, _ := pagefiles.RelInside(root, file)
@@ -125,6 +129,11 @@ type GuideReading struct {
 	starts map[string]bool
 	steps  map[string]int
 	pulls  func(from, target string) bool
+	// failed: why the reading may have missed what a guide pulls in (a
+	// listing or a file it couldn't read); nil where it read all. Fewer
+	// pulls are fewer readers, but fewer guarded pages: a write it could
+	// be about is refused (writesUnread).
+	failed error
 }
 
 // Reads: the lines of file (absolute, resolved) are read for what they
@@ -168,21 +177,20 @@ func (ac *Access) WikiGuideReading() GuideReading {
 // wikiGuideReading: WikiGuideReading as it would be with the files of
 // over holding the text over gives (readGuidePulls).
 func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
-	root := pagefiles.ResolvePath(ac.Cfg.Data)
+	root, r := ac.WikiRoot(), guideReader{ac: ac}
 	textOf := func(file string) (string, bool) {
 		if text, ok := over[file]; ok {
 			return Deref(text), text != nil
 		}
-		text, err := pagefiles.ReadText(file)
-		return text, err == nil
+		return r.text(root, file)
 	}
 	tops := map[string]bool{}
-	top, _ := os.ReadDir(root)
-	for _, e := range top {
-		if e.Type().IsRegular() && GuideAtTop(e.Name()) {
-			tops[filepath.Join(root, e.Name())] = true
+	r.keep(ac.wikiPages().Names(context.Background(), storage.In(""), func(slug string) bool {
+		if GuideAtTop(slug + ".md") {
+			tops[filepath.Join(root, slug+".md")] = true
 		}
-	}
+		return true
+	}))
 	for file := range over {
 		if filepath.Dir(file) == root && GuideAtTop(filepath.Base(file)) {
 			tops[file] = true // one a write makes (a page renamed to wiki-guide)
@@ -193,7 +201,41 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 		return inside && inMainFolder(filepath.ToSlash(rel))
 	}
 	steps := PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls)
-	return GuideReading{tops, steps, pulls}
+	return GuideReading{tops, steps, pulls, r.failed}
+}
+
+// guideReader: one reading's reads of the store (wikiGuideReading,
+// spaceGuidesReading), and the first that failed: a guide's listing or a
+// file that couldn't be read is no proof it pulls in nothing.
+type guideReader struct {
+	ac     *Access
+	failed error
+}
+
+// text: the text of the page whose file is file (absolute, resolved, in
+// the wiki's folder root), false where it isn't there or can't be read,
+// the latter kept (keep).
+func (r *guideReader) text(root, file string) (string, bool) {
+	rel, ok := pagefiles.RelInside(root, file)
+	slug, md := strings.CutSuffix(filepath.ToSlash(rel), ".md")
+	if !ok || !md {
+		return "", false
+	}
+	text, _, err := r.ac.wikiPages().Read(context.Background(), slug)
+	if errors.Is(err, storage.ErrNotExist) {
+		return "", false
+	}
+	r.keep(err)
+	return text, err == nil
+}
+
+// keep: err, the first a reading met (a page not there is none; an entry
+// a listing skipped is one: it may be a guide's).
+func (r *guideReader) keep(err error) {
+	if err != nil && r.failed == nil {
+		oplog.Logf("the guides couldn't all be read: %v", err)
+		r.failed = err
+	}
 }
 
 // PullsNearestFirst: the files the guide files starts (absolute, resolved,
@@ -323,7 +365,7 @@ func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
 	if len(over) == 0 {
 		return nil
 	}
-	if main := place.Everyone(); ac.Sees(main, user) && ac.Writes(main, user) {
+	if ac.writesMain(user) {
 		return nil
 	}
 	root, before := ac.WikiRoot(), ac.ReadGuidePulls(nil)
@@ -336,13 +378,24 @@ func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
 	if !read {
 		return nil
 	}
-	after := ac.ReadGuidePulls(over)
+	reading := ac.wikiGuideReading(over)
+	if reading.failed != nil {
+		return refusal.RefuseAs(refusal.RefusedReadOnly, msgGuideUnread)
+	}
+	after := reading.pulledSlugs(ac)
 	for _, slug := range slices.Sorted(maps.Keys(after)) {
 		if p := ac.placeApart(slug); !before[slug] && !(ac.Sees(p, user) && ac.Writes(p, user)) {
 			return refusal.RefuseAs(refusal.RefusedNotFound, MsgNoPage, slug)
 		}
 	}
 	return nil
+}
+
+// writesMain: user is in the main space and writes there, so may have
+// the wiki's guide pull in any page it may (GuidePullsRefused).
+func (ac *Access) writesMain(user Asker) bool {
+	main := place.Everyone()
+	return ac.Sees(main, user) && ac.Writes(main, user)
 }
 
 // GuidePullRefused: GuidePullsRefused of one file, path, to hold text:
@@ -359,6 +412,8 @@ func (ac *Access) GuidePullRefused(user Asker, path, text string) error {
 // a move is refused before its question is asked (checkReaders) or the
 // guides are; the move's write asks it again with the links it re-points
 // (WriteFiles).
+// A page that can't be read can't be asked: the move is refused for who
+// GuidePullsRefused asks at all.
 func (ac *Access) MovePullsRefused(user Asker, moved map[string]string) error {
 	over := map[string]*string{}
 	for slug := range moved {
@@ -366,11 +421,23 @@ func (ac *Access) MovePullsRefused(user Asker, moved map[string]string) error {
 			over[from] = nil
 		}
 	}
+	var unread error
 	for slug, to := range moved {
 		from, dest := ac.SafePath(slug), ac.SafePath(to)
-		if text, err := pagefiles.ReadText(from); from != "" && dest != "" && err == nil {
+		if from == "" || dest == "" {
+			continue
+		}
+		text, _, err := ac.wikiPages().Read(context.Background(), path.Clean(slug))
+		switch {
+		case err == nil:
 			over[dest] = &text
+		case !errors.Is(err, storage.ErrNotExist):
+			unread = err
 		}
 	}
-	return ac.GuidePullsRefused(user, over)
+	if err := ac.GuidePullsRefused(user, over); err != nil || unread == nil || ac.writesMain(user) {
+		return err
+	}
+	oplog.Logf("a moved page couldn't be read for the guides' check: %v", unread)
+	return refusal.RefuseAs(refusal.RefusedReadOnly, msgGuideUnread)
 }

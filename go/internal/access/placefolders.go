@@ -12,12 +12,14 @@
 package access
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
@@ -41,33 +43,14 @@ func (ac *Access) FolderHasHistory(folders ...string) bool {
 }
 
 // FolderLies: one of the folders (as place.go gives them: SpaceFolder,
-// UserFolder) lies on disk in the wiki, in any case (EqualFold, wider
-// than git's ASCII: on disk more names are taken, never fewer), whatever
-// is in it: for whether a name is taken. A folder that can't be listed
-// holds it (liesFolded).
+// UserFolder) lies in the wiki, in any case (the store's Taken: EqualFold,
+// wider than git's ASCII: on disk more names are taken, never fewer),
+// whatever is in it: for whether a name is taken. Where the store can't
+// tell (a folder on the way it can't list, a name it holds none by), the
+// name is taken.
 func (ac *Access) FolderLies(folders ...string) bool {
 	for _, f := range folders {
-		if liesFolded(ac.Cfg.Data, strings.Split(f, "/")) {
-			return true
-		}
-	}
-	return false
-}
-
-// liesFolded: the path of names lies in dir, each name in any case
-// (EqualFold), each but the last a folder, the last anything. A folder on
-// the way that can't be listed is no proof of nothing there: it holds
-// the name; only one that isn't there holds nothing.
-func liesFolded(dir string, names []string) bool {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return !errors.Is(err, fs.ErrNotExist)
-	}
-	for _, e := range entries {
-		if !strings.EqualFold(e.Name(), names[0]) {
-			continue
-		}
-		if len(names) == 1 || e.IsDir() && liesFolded(filepath.Join(dir, e.Name()), names[1:]) {
+		if taken, err := ac.wikiPages().Taken(context.Background(), f); taken || err != nil {
 			return true
 		}
 	}
@@ -82,13 +65,16 @@ func liesFolded(dir string, names []string) bool {
 // GuideRefused, as the assistants that read the guide follow them). A place's folder
 // moves with its pages whoever wrote them (a group renamed or ended, by
 // who manages it), so where they come from isn't asked, but where they
-// land is, as a move asks it (checkTarget).
+// land is, as a move asks it (checkTarget). Pages the store can't list
+// all of (folderPages) can't be asked: the move is refused.
 func (ac *Access) FolderMoveRefused(user Asker, from, to string) error {
-	for _, p := range ac.SortedPages() {
-		rest, ok := strings.CutPrefix(p.Slug, from+"/")
-		if !ok {
-			continue
-		}
+	pages, err := ac.folderPages(from)
+	if err != nil {
+		oplog.Logf("the pages of %s couldn't be listed: %v", from, err)
+		return refusal.Refuse(msgPlaceFolderUnlisted, from)
+	}
+	for _, p := range pages {
+		rest, _ := strings.CutPrefix(p.Slug, from+"/")
 		n := to + "/" + rest
 		switch {
 		case ac.SafePath(n) == "":
@@ -106,16 +92,19 @@ func (ac *Access) FolderMoveRefused(user Asker, from, to string) error {
 // (RemovePlaceFolder): pages, other files; a part of it that can't be read
 // holds something, so it is never taken for empty, as does an _assets or
 // _tasks that is no real folder (a file, a link), and a page the index
-// holds.
+// holds. Pages the store can't list all of (folderPages) are none in
+// paths, and the folder holds something.
 func (ac *Access) FolderHolds(from string) (paths []string, holds bool) {
 	dir := filepath.Join(ac.Cfg.Data, from)
-	for _, p := range ac.SortedPages() {
-		if strings.HasPrefix(p.Slug, from+"/") {
-			paths = append(paths, p.Path)
-		}
+	pages, err := ac.folderPages(from)
+	if err != nil {
+		oplog.Logf("the pages of %s couldn't be listed: %v", from, err)
+	}
+	for _, p := range pages {
+		paths = append(paths, p.Path)
 	}
 	tasks, uploads := filepath.Join(dir, taskfiles.DirName), filepath.Join(dir, "_assets")
-	holds = len(paths) > 0
+	holds = len(paths) > 0 || err != nil
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		switch {
 		case (p == tasks || p == uploads) && err == nil && d.IsDir():

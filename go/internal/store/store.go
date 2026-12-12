@@ -142,7 +142,7 @@ type Store struct {
 		sync.Mutex
 		data  string
 		rules storage.NameRules
-		pages storage.Pages
+		pages Pages
 	}
 
 	// The configuration (config.go).

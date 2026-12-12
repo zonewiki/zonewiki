@@ -74,8 +74,10 @@ func TestSharingModeHidesAPageWhoseFileIsNoFile(t *testing.T) {
 	}
 	rq := &Req{User: access.AsUser("alice"), Sharing: true}
 	for _, slug := range []string{"notes/dir", "notes/file/x"} {
-		if cn.SafePath(slug) == "" {
-			t.Fatalf("%s has no path: the test asks nothing", slug)
+		// A file on the way: SafePath opens nothing (the store can't judge
+		// the path); the folder: a path, whose read fails.
+		if (cn.SafePath(slug) == "") != (slug == "notes/file/x") {
+			t.Fatalf("%s: path %q", slug, cn.SafePath(slug))
 		}
 		for range 2 {
 			if !cn.IsNoshare(slug) || !cn.HiddenPage(rq, slug) {

@@ -5,34 +5,20 @@ package access
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
-// A folder on the way that can't be listed is no proof that nothing of
-// the name lies there: the name reads as taken (fail closed); one that
-// isn't there is nothing, and a listed one answers as it holds.
-func TestLiesFoldedTakesAFolderItCantList(t *testing.T) {
-	if !folderModeHolds(t) {
-		t.Skip("root lists any folder")
-	}
-	dir := t.TempDir()
-	locked := filepath.Join(dir, "spaces", "~")
-	if err := os.MkdirAll(filepath.Join(locked, "Alice"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if !liesFolded(dir, strings.Split("spaces/~/alice", "/")) || liesFolded(dir, strings.Split("spaces/~/bob", "/")) {
+// A name the store can't tell is free (a folder on the way it can't
+// list, a name it holds none by) is taken; one that lies there in another
+// case is, and one that isn't there isn't (the store's Taken).
+func TestFolderLiesTakesWhatTheStoreCantTell(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, map[string]string{"spaces/~/Alice/p": "# P\n"})
+	if !ac.FolderLies("spaces/~/alice") || ac.FolderLies("spaces/~/bob") {
 		t.Fatal("a listed folder doesn't answer as it holds")
 	}
-	if liesFolded(dir, strings.Split("nowhere/~/bob", "/")) {
-		t.Error("a folder that isn't there holds bob")
-	}
-	if err := os.Chmod(locked, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
-	if !liesFolded(dir, strings.Split("spaces/~/bob", "/")) {
-		t.Error("a folder that can't be listed reads as holding nothing")
+	if !ac.FolderLies("spaces/~/bob", "spaces/.git") {
+		t.Error("a name the store holds none by reads as free")
 	}
 }
 

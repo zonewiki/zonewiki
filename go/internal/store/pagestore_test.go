@@ -42,3 +42,30 @@ func TestPagestoreOpensAgainAfterAFailedOpen(t *testing.T) {
 		t.Error("Names on other rules: no error")
 	}
 }
+
+// A store that couldn't be opened answers every call with why: no name
+// is free (Taken), no slug has a file (PagePath), no listing is empty.
+func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
+	st := testStore(t, map[string]string{"a": "# A\n"})
+	ctx := context.Background()
+	st.Cfg.Data = filepath.Join(t.TempDir(), "nowhere")
+	p := st.OpenPages(pagestoreRules)
+	if taken, err := p.Taken(ctx, "spaces/dev"); err == nil && !taken {
+		t.Error("Taken: free")
+	}
+	if path, err := p.PagePath(ctx, "a"); err == nil || path != "" {
+		t.Errorf("PagePath: %q, %v", path, err)
+	}
+	if _, err := p.Stat(ctx, "a"); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Stat: %v", err)
+	}
+	if err := p.List(ctx, storage.Whole(), func(storage.PageInfo) bool { return true }); err == nil {
+		t.Error("List: no error")
+	}
+	if err := p.Texts(ctx, storage.Whole(), func(storage.PageInfo, string) bool { return true }); err == nil {
+		t.Error("Texts: no error")
+	}
+	if _, err := p.Folders(ctx, ""); err == nil {
+		t.Error("Folders: no error")
+	}
+}

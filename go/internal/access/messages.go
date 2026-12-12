@@ -65,6 +65,7 @@ const (
 // Moving a place's folder whole (FolderMoveRefused).
 const (
 	msgPlaceFolderCantBePage   said.Message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)."
+	msgPlaceFolderUnlisted     said.Message = "Nothing was moved: the pages in %s couldn't all be read, so where each would land can't be checked. Try again, or ask whoever runs this wiki to look at its folder."
 	msgPlaceFolderWouldBeGuide said.Message = "Nothing was moved: %s would be a page a guide pulls in, which every user's assistant follows, so only an admin of this wiki changes it. Choose another name, or ask an admin."
 )
 
@@ -76,7 +77,9 @@ const (
 	// MsgSpaceGuide: the same of a space's guide (the main space's folder
 	// guides, a made space's), which only the space's owners change; its
 	// title.
-	MsgSpaceGuide said.Message = "Only an owner of the space %s can change this page: it is a guide, which the " +
+	// msgGuideUnread: a write a guide that couldn't be read may be about.
+	msgGuideUnread said.Message = "Nothing was changed: a guide this may be part of couldn't be read just now, so who may change it can't be told. Try again in a moment."
+	MsgSpaceGuide  said.Message = "Only an owner of the space %s can change this page: it is a guide, which the " +
 		"assistant of everyone in the space follows (or a page a guide pulls in). Ask one of its owners."
 )
 
