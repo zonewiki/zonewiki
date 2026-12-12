@@ -623,7 +623,7 @@ var storageReadsToday = map[string]int{
 	"internal/wiki/links.go ReadLinks":                           1,
 	"internal/wiki/links.go changeLinks":                         2,
 	"internal/wiki/naming.go NamingRefused":                      2,
-	"internal/wiki/naming.go nameAtStart":                        1,
+	"internal/wiki/naming.go NameAtStart":                        1,
 	"internal/wiki/naming.go nameWiki":                           2,
 	"internal/wiki/naming.go noshareTakenBack":                   4,
 	"internal/wiki/settingsedit.go changeSettings":               1,
