@@ -2,6 +2,7 @@ package content
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -170,5 +171,54 @@ func BenchmarkPageMetaByStamp(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// A page asked once as for sharing, then given a noshare tag (a new
+// stamp), is hidden in sharing mode: the cached answer holds only for
+// its stamp.
+func TestSharingModeHidesAPageTaggedSinceItWasAsked(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, map[string]string{"notes/a": "# A\n"})
+	if cn.IsNoshare("notes/a") {
+		t.Fatal("notes/a is noshare before its tag")
+	}
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "notes", "a.md"), []byte("---\ntags: noshare\n---\n# A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !cn.IsNoshare("notes/a") {
+		t.Error("notes/a tagged noshare since it was asked: still for sharing")
+	}
+}
+
+// metaStampUnread: the wiki's pages, but every Read fails (not "not
+// there") after its Stat answered, as for a file without permission, for
+// root too; then (if set) runs during the read.
+type metaStampUnread struct {
+	storage.Pages
+	during func()
+}
+
+// Read: an error, never the text.
+func (u metaStampUnread) Read(context.Context, string) (string, storage.Stamp, error) {
+	if u.during != nil {
+		u.during()
+	}
+	return "", storage.Stamp{}, errors.New("permission denied")
+}
+
+// A page that can be stamped but not read is not known to be for
+// sharing: hidden, and nothing is kept, so it shows again once it reads.
+func TestSharingModeHidesAPageItStampsButCantRead(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, map[string]string{"notes/plain": "# Plain\n"})
+	if !cn.noshareIn(metaStampUnread{Pages: cn.PageStore()}, "notes/plain") {
+		t.Error("a page whose read failed is for sharing")
+	}
+	if _, kept := cn.NoshareCache["notes/plain"]; kept {
+		t.Error("a failed read is kept")
+	}
+	if cn.IsNoshare("notes/plain") {
+		t.Error("readable: still hidden")
 	}
 }

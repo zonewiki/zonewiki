@@ -327,7 +327,11 @@ func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
 // a .git folder), which SafePath may take, is a page the store won't read:
 // true; so is a name the rules take whose file SafePath can't judge (a
 // link on the way, which the store's Stat reads as no page).
-func (cn *Content) IsNoshare(slug string) bool {
+func (cn *Content) IsNoshare(slug string) bool { return cn.noshareIn(cn.PageStore(), slug) }
+
+// noshareIn: IsNoshare, the page's tags read from pages (the wiki's store;
+// a test's whose reads fail).
+func (cn *Content) noshareIn(pages storage.Pages, slug string) bool {
 	s := cn.Settings()
 	if cn.inNoshareFolder(slug) {
 		return true
@@ -346,7 +350,7 @@ func (cn *Content) IsNoshare(slug string) bool {
 		_, named := access.SafeSlug(slug)
 		return named
 	}
-	ctx, pages := context.Background(), cn.PageStore()
+	ctx := context.Background()
 	pi, err := pages.Stat(ctx, clean)
 	if err != nil {
 		return !errors.Is(err, storage.ErrNotExist)
