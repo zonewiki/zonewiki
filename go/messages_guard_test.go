@@ -475,14 +475,14 @@ func (s *source) calls(call *ast.CallExpr, names ...string) bool {
 }
 
 // heldFolders: the folders of the code the guards hold, by their paths from
-// go/: package main, the wiki, its content, search and store, the tools, the web, place,
+// go/: package main, the wiki, its content, search, news and store, the tools, the web, place,
 // people, the task syntax (tasksyntax: who manages a list, and what is in My tasks, are
 // asked there), the task logic (tasklogic: who is told what of a task,
 // what is given to others, which an asker's name decides), history (what a
 // commit's reader is told of it) and the pages' files (pagefiles: a page is
 // written there, WriteText, and its path is checked, ResolvePath,
 // RelInside).
-var heldFolders = []string{".", "internal/wiki", "internal/content", "internal/search", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
+var heldFolders = []string{".", "internal/wiki", "internal/content", "internal/search", "internal/news", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
 	"internal/tasklogic", "internal/history", "internal/pagefiles"}
 
 // packageFiles: the source's files of the folders held (heldFolders), the

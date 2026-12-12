@@ -20,6 +20,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
+	"zonewiki/internal/news"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
@@ -146,7 +147,7 @@ func (wk *Wiki) askMail(s *Settings, name, by, title string) {
 	if s.BaseURL != "" {
 		b.WriteString(":\n  " + s.BaseURL + "/spaces")
 	}
-	b.WriteString("\n" + MailFooter(s, "when someone mentions you, wants you to see a page or asks to join a space of yours"))
+	b.WriteString("\n" + news.MailFooter(s, "when someone mentions you, wants you to see a page or asks to join a space of yours"))
 	to, subject, body := s.Users[name].Email, by+" asks to join "+store.OneLine(title), b.String()
 	go func() {
 		if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {

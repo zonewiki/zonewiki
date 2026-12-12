@@ -94,10 +94,19 @@ var testHomeFixtures = map[string]bool{
 // moved, or what of its package it reaches that the guard can't see (a
 // hook). A list that only gets shorter.
 var testHomeToday = map[string]string{
-	"internal/content TestAContentsTaskStoreHooksAreItsOwn":   "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
-	"internal/wiki TestACommitsHookDoesNotWaitForTheTaskView": "reaches the wiki's commit hook",
-	"internal/wiki TestAMentionIsToldOnceWhenAPageGainsIt":    "reaches the wiki's commit hook",
-	"internal/wiki TestFocusCases":                            "reads testdata/focus_cases.json; tasklogic may import no os (layers guard)",
+	"internal/content TestAContentsTaskStoreHooksAreItsOwn":         "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
+	"internal/wiki TestACommitsHookDoesNotWaitForTheTaskView":       "reaches the wiki's commit hook",
+	"internal/wiki TestAMentionIsToldOnceWhenAPageGainsIt":          "reaches the wiki's commit hook",
+	"internal/wiki TestFocusCases":                                  "reads testdata/focus_cases.json; tasklogic may import no os (layers guard)",
+	"internal/wiki TestAFolderWatchFollowsAMoveToTheSpacesFolder":   "moves to internal/news (N3)",
+	"internal/wiki TestAMentionFollowsAMove":                        "moves to internal/news (N3)",
+	"internal/wiki TestAWatchFileNotLoadedIsNotWrittenOver":         "moves to internal/news (N3)",
+	"internal/wiki TestAWatchFileRepairedIsReadAgain":               "moves to internal/news (N3)",
+	"internal/wiki TestAWatchFollowsAMoveForWhoAwaitsApproval":      "moves to internal/news (N3)",
+	"internal/wiki TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile": "moves to internal/news (N3)",
+	"internal/wiki TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace": "moves to internal/news (N3)",
+	"internal/wiki TestAnEmptyWatchFileIsWrittenOver":               "moves to internal/news (N3)",
+	"internal/wiki TestNoWriteGoesOverAWatchFileThatCantBeRead":     "moves to internal/news (N3)",
 }
 
 // testHomeSource: what a test that reads the code (go/ast, go/parser,

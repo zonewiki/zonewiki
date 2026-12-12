@@ -1,4 +1,4 @@
-package wiki
+package news
 
 // How many changes a watcher is told of since they looked, and by whom
 // (changesSince): from the move on, for a moved page, and nothing a git

@@ -1,4 +1,4 @@
-package wiki
+package news
 
 import (
 	"os"
@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
+	"zonewiki/internal/people"
 )
 
 // brokenWatchFile writes user's watch file with text that doesn't read.
@@ -27,7 +28,7 @@ func brokenWatchFile(t *testing.T, cn *content.Content, user string) string {
 // the file nor is dropped by the next write.
 func TestAWatchFilesUnknownKeyIsKept(t *testing.T) {
 	t.Parallel()
-	wk, _ := askWiki(t)
+	wk, _ := newsConfig(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nemail = alice@example.org\n")
 	path := brokenWatchFile(t, wk.Content, "alice")
 	if err := os.WriteFile(path, []byte(`{"watch": {"notes": 1}, "later": {"a": [1, 2]}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -64,7 +65,7 @@ func TestTellNamesWhoItCouldntTell(t *testing.T) {
 // read, and isn't written over.
 func TestSetMailsSaysAWatchFileIsUnread(t *testing.T) {
 	t.Parallel()
-	wk, _ := askWiki(t)
+	wk, _ := newsConfig(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nemail = alice@example.org\n")
 	path := brokenWatchFile(t, wk.Content, "alice")
 	if wk.SetMails(wk.Settings(), "alice", []string{"mentioned"}) {
 		t.Error("saved, with the file unread")

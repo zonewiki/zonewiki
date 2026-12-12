@@ -8,7 +8,7 @@
 // such a task is marked on its card and counted on the Tasks links
 // (NewsFor), from the task alone.
 
-package wiki
+package news
 
 import (
 	"fmt"

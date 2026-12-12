@@ -42,6 +42,11 @@ import (
 //     TestSearchImportsOnlyThoseBelow keeps it from importing more of
 //     Zonewiki than searchImports names (content, the access layer, the
 //     store and leaves), and from net/http.
+//   - news (go/internal/news): the wiki's news on content, beside search:
+//     watching, mentions, what is told and mailed, the morning's mail.
+//     TestNewsImportsOnlyThoseBelow keeps it from importing more of
+//     Zonewiki than newsImports names (content, the access layer, the
+//     store and leaves), and from net/http.
 //   - the wiki (go/internal/wiki): the operations: pages, tasks, lists,
 //     notes, places and access, history, undo, the catalog of refusals,
 //     settings, users, mail, the files Zonewiki keeps beside the pages.
@@ -927,6 +932,76 @@ func TestSearchImportsOnlyThoseBelow(t *testing.T) {
 	}
 }
 
+// newsImports: the packages of Zonewiki news (go/internal/news: watching,
+// mentions, what is told and mailed, which Wiki embeds beside content and
+// search) imports, each with why: content, the access layer, the store and
+// leaves, what the wiki imports itself. Not search (news and search are
+// siblings on content), nor the wiki (Go refuses that anyway: the wiki
+// imports news), nor the tools or the web.
+var newsImports = map[string]string{
+	"zonewiki/internal/access":     "the access layer: who may see a page or task, as each person told or mailed is asked",
+	"zonewiki/internal/atomicfile": "a file written so that no reader sees half of it: the morning mail's state, .zone/wake",
+	"zonewiki/internal/content":    "content, which News embeds: the pages and tasks it tells of, the watch files, who may see each",
+	"zonewiki/internal/history":    "what Zonewiki makes of git's answers: commit marks and log entries, who changed a page since a look",
+	"zonewiki/internal/mdtext":     "markdown source text: titles, the @names a page mentions",
+	"zonewiki/internal/oplog":      "Zonewiki's log, where a mail or a file that failed is told",
+	"zonewiki/internal/pagefiles":  "the pages as files: a page's file and path",
+	"zonewiki/internal/people":     "who the people are: the settings, users and their addresses, who can be told",
+	"zonewiki/internal/place":      "what a place is, whose groups Tell… offers",
+	"zonewiki/internal/store":      "the wiki's store: the settings in effect, the mail server, the state folder, a commit as its hook hands it",
+	"zonewiki/internal/tasklogic":  "the task logic: a task's news for a reader, in the morning's mail and a task's mails",
+	"zonewiki/internal/tasksyntax": "the task syntax: list names and a task's references, as a mail names them",
+}
+
+// newsTestImports: what of Zonewiki news's tests (its _test.go files) may
+// import besides newsImports, each with why: only packages below the wiki
+// that don't import news.
+var newsTestImports = map[string]string{
+	"zonewiki/internal/jsonobj":      "a task request's fields, as a test gives a task (digest_test.go)",
+	"zonewiki/internal/settingsfile": "a test's settings file written (newshelpers_test.go)",
+}
+
+// TestNewsImportsOnlyThoseBelow: the files of package news import of
+// Zonewiki only what newsImports names (and news itself; its tests also
+// what newsTestImports names), and nothing of net/http: the wiki, the
+// tools and the web are above it.
+func TestNewsImportsOnlyThoseBelow(t *testing.T) {
+	names, _ := filepath.Glob("internal/news/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/news: the guard would pass whatever news imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			allowed := newsImports[path] != "" || path == "zonewiki/internal/news" ||
+				strings.HasSuffix(name, "_test.go") && newsTestImports[path] != ""
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: news imports of Zonewiki only content, the access layer, the store and the leaves "+
+					"newsImports names, its tests also those newsTestImports names (layers_guard_test.go), "+
+					"and nothing of net/http.", name, path)
+			}
+		}
+	}
+	for path := range newsImports {
+		if wikiImports[path] == "" || path == "zonewiki/internal/news" || path == "zonewiki/internal/search" {
+			t.Errorf("newsImports names %s, which the wiki doesn't import itself, or search: news imports only what is below the wiki, beside search", path)
+		}
+	}
+	for path := range newsTestImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/news" ||
+			importsReach(t, path, "zonewiki/internal/news") {
+			t.Errorf("newsTestImports names %s, which the wiki doesn't import itself, or which imports news: "+
+				"news's tests import only what is below the wiki and below news", path)
+		}
+	}
+}
+
 // wikiImports: the packages of Zonewiki the wiki (go/internal/wiki)
 // imports, each with why: leaf packages, which import nothing of Zonewiki
 // or only other leaves, the renderer and the semantic index, which import
@@ -939,6 +1014,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/asker":        "who asks, as every question of who may see or change something takes it",
 	"zonewiki/internal/content":      "content: pages and tasks (Content there), which Wiki embeds",
 	"zonewiki/internal/search":       "search: the indexes, the ranking, semantic search (Search there), which Wiki embeds beside content",
+	"zonewiki/internal/news":         "news: watching, mentions, what is told and mailed (News there), which Wiki embeds beside content and search",
 	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the registries, the settings' companions, the caches",
 	"zonewiki/internal/commitwords":  "the words of Zonewiki's commit subjects, which a write says and a history reads",
 	"zonewiki/internal/gitrepo":      "git run in the wiki's repository, under a time limit (gitstore.go)",

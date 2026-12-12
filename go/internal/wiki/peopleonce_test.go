@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/news"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
@@ -239,7 +240,7 @@ func peopleAnswers(wk *Wiki, naive bool) string {
 }
 
 // naiveTellables: Tellables worked out anew, MentionableOn's people too.
-func naiveTellables(wk *Wiki, user access.Asker, slug string) (names []string, groups []TellGroup) {
+func naiveTellables(wk *Wiki, user access.Asker, slug string) (names []string, groups []news.TellGroup) {
 	s := wk.Settings()
 	if s.Users == nil || user.Name == "" || user.Name == store.Visitor || !wk.CanSee(user, slug) {
 		return nil, nil
@@ -258,7 +259,7 @@ func naiveTellables(wk *Wiki, user access.Asker, slug string) (names []string, g
 			}
 		}
 		if len(who) > 0 {
-			groups = append(groups, TellGroup{g, who})
+			groups = append(groups, news.TellGroup{Name: g, Who: who})
 		}
 	}
 	return names, groups

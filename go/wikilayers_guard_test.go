@@ -36,13 +36,15 @@ import (
 //     and search (the indexes, the ranking, semantic search: package search,
 //     go/internal/search, on content, which Wiki embeds beside it;
 //     searchnames.go forwards its names), which imports what searchImports
-//     says.
-//   - news: watching, mentions, what is told and mailed.
+//     says, and news (watching, mentions, what is told and mailed: package
+//     news, go/internal/news, on content, which Wiki embeds beside it and
+//     search; newsnames.go forwards its names), which imports what
+//     newsImports says.
 //   - spaces: spaces made, moved and given away, sign-up, the settings'
 //     edits.
 //   - start: what runs at start: the upgrades, imports, getting started;
 //     NewWiki, which makes a wiki of every layer's parts.
-var wikiLayers = []string{"base", "news", "spaces", "start"}
+var wikiLayers = []string{"base", "spaces", "start"}
 
 // wikiLayerOf: every file of go/internal/wiki but its tests, by its name,
 // with its layer. The files go build leaves out here (wikiNotBuilt) are
@@ -69,13 +71,7 @@ var wikiLayerOf = map[string]string{
 	"accessnames.go":     "base",
 	"contentnames.go":    "base",
 	"searchnames.go":     "base",
-	// news
-	"digest.go":     "news",
-	"mentions.go":   "news",
-	"newsstruct.go": "news",
-	"notify.go":     "news",
-	"tell.go":       "news",
-	"watch.go":      "news",
+	"newsnames.go":       "base",
 	// spaces
 	"forgot.go":        "spaces",
 	"groupops.go":      "spaces",
@@ -312,13 +308,15 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 // wikiTypeLayer: the layer the type Wiki and its fields count as (a
 // method of it as its file's): the lowest above base. A wiki holds the
 // parts of every layer, so each layer above base reaches its own through it
-// (search's through the embedded Search: wk.Retrieve(…), content's through
-// the embedded Content: wk.WatchStore); base names neither Wiki nor a field
-// of it, and search, content, the store and the access layer, below the
-// wiki (packages search, content, store and access), can't: what the store
-// does for the layers above, it hands them through its hooks, content
-// through its Hooks; access is asked by them, and search by them.
-const wikiTypeLayer = "news"
+// (news's through the embedded News: wk.Tellables(…), search's through the
+// embedded Search: wk.Retrieve(…), content's through the embedded Content:
+// wk.WatchStore); base names neither Wiki nor a field of it, and news,
+// search, content, the store and the access layer, below the wiki
+// (packages news, search, content, store and access), can't: what the
+// store does for the layers above, it hands them through its hooks,
+// content through its Hooks; access is asked by them, and search and news
+// by them.
+const wikiTypeLayer = "spaces"
 
 // wikiFields: every field declared in a top-level declaration of a file of
 // go/internal/wiki, with the name of that declaration (its struct's, or the
@@ -389,15 +387,15 @@ func TestSearchShadowsNothingOfContent(t *testing.T) {
 // unseen.
 func TestNewsShadowsNothingBelow(t *testing.T) {
 	s, _ := readTypedSource(t)
-	news, _ := s.wiki.Scope().Lookup("News").(*types.TypeName)
+	news, _ := s.news.Scope().Lookup("News").(*types.TypeName)
 	wiki, _ := s.wiki.Scope().Lookup("Wiki").(*types.TypeName)
 	search, _ := s.search.Scope().Lookup("Search").(*types.TypeName)
 	content, _ := s.content.Scope().Lookup("Content").(*types.TypeName)
 	if news == nil || wiki == nil || search == nil || content == nil {
-		t.Fatal("wiki.News, wiki.Wiki, search.Search or content.Content isn't there: the guard would pass whatever they declare.")
+		t.Fatal("news.News, wiki.Wiki, search.Search or content.Content isn't there: the guard would pass whatever they declare.")
 	}
 	below := map[string]types.Type{"content.Content": types.NewPointer(content.Type()), "search.Search": types.NewPointer(search.Type())}
-	if obj, _, _ := types.LookupFieldOrMethod(below["content.Content"], true, s.wiki, "CanSee"); obj == nil {
+	if obj, _, _ := types.LookupFieldOrMethod(below["content.Content"], true, s.news, "CanSee"); obj == nil {
 		t.Fatal("content.Content's promoted CanSee isn't found: the guard would find no shadow.")
 	}
 	names := searchOwnNames(news.Type().(*types.Named))
@@ -407,12 +405,12 @@ func TestNewsShadowsNothingBelow(t *testing.T) {
 	ofNews, ofWiki := types.NewPointer(news.Type()), types.NewPointer(wiki.Type())
 	for _, name := range names {
 		for what, in := range below {
-			if obj, index, _ := types.LookupFieldOrMethod(in, true, s.wiki, name); obj != nil || index != nil {
+			if obj, index, _ := types.LookupFieldOrMethod(in, true, s.news, name); obj != nil || index != nil {
 				t.Errorf("News.%s: %s has a field or method of that name (%v), so one shadows the other for the wiki's callers. Rename News's.", name, what, obj)
 			}
 		}
-		own, _, _ := types.LookupFieldOrMethod(ofNews, true, s.wiki, name)
-		got, _, _ := types.LookupFieldOrMethod(ofWiki, true, s.wiki, name)
+		own, _, _ := types.LookupFieldOrMethod(ofNews, true, s.news, name)
+		got, _, _ := types.LookupFieldOrMethod(ofWiki, true, s.news, name)
 		if name == news.Name() {
 			if v, ok := got.(*types.Var); !ok || !v.Embedded() || !types.Identical(v.Type(), ofNews) {
 				t.Errorf("Wiki.News is %v, not the embedded *News: the wiki's callers wouldn't reach news's names.", got)

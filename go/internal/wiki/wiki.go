@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/content"
+	"zonewiki/internal/news"
 	"zonewiki/internal/search"
 	"zonewiki/internal/store"
 )
@@ -109,11 +110,10 @@ type Wiki struct {
 	// made by NewWiki.
 	*search.Search
 
-	// News: the wiki's news (News, newsstruct.go: the morning mail's
-	// state, its loop's kick) on the same Content. Embedded, so its fields
-	// and methods are the wiki's (wk.DigestsSent, wk.Tellables(…)); made
-	// by NewWiki.
-	*News
+	// News: the wiki's news (package news: the morning mail's state, its
+	// loop's kick) on the same Content. Embedded, so its fields and methods
+	// are the wiki's (wk.DigestsSent, wk.Tellables(…)); made by NewWiki.
+	*news.News
 
 	// Page writes: the locks, and what waits for a write.
 
@@ -166,7 +166,7 @@ func NewWiki() *Wiki {
 	st := store.New(wk.committed, wk.settingsTaken)
 	wk.Content = content.New(st, content.Hooks{TaskWritten: wk.taskWritten})
 	wk.Search = search.New(wk.Content)
-	wk.News = newNews(wk.Content)
+	wk.News = news.New(wk.Content)
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
 	wk.linksMade = newHourlyCap(LinksPerHour)

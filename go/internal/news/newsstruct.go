@@ -1,9 +1,10 @@
-// The wiki's news (the layer news: watching, mentions, what is told and
-// mailed): the type News, which holds what the process keeps for it beside
-// the wiki's files (the morning mail's state, its loop's kick, what
-// .zone/wake holds), and newNews, which makes it on the wiki's content.
+// The wiki's news (package news, the layer between content and the wiki:
+// watching, mentions, what is told and mailed): the type News, which holds
+// what the process keeps for it beside the wiki's files (the morning mail's
+// state, its loop's kick, what .zone/wake holds), and New, which makes it
+// on the wiki's content.
 
-package wiki
+package news
 
 import (
 	"sync"
@@ -12,7 +13,7 @@ import (
 )
 
 // News is a wiki's news: what the process keeps for it beside the files,
-// on the wiki's content. Made by newNews, embedded in Wiki beside the same
+// on the wiki's content. Made by New, embedded in Wiki beside the same
 // Content, and handed on as a pointer, never copied: its locks are its
 // own. Its methods' receiver is nw; a method of another type that reaches
 // it takes nw *News first (changesSince(w, nw, user, slug); a caller above
@@ -54,9 +55,9 @@ type News struct {
 	}
 }
 
-// newNews: the news of the wiki whose content is cn, keeping nothing yet
-// but the channel its mails' loop is kicked by.
-func newNews(cn *content.Content) *News {
+// New: the news of the wiki whose content is cn, keeping nothing yet but
+// the channel its mails' loop is kicked by.
+func New(cn *content.Content) *News {
 	return &News{
 		Content:    cn,
 		digestKick: make(chan struct{}, 1),

@@ -909,7 +909,7 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 		"internal/web/listsweb.go Server.newListPlaces":       1, // New list…'s For: the spaces a list may be made in
 		"internal/web/routes.go Server.pageRoutes":            1, // New page's form: the spaces it offers, those written in
 		"internal/web/taskspageweb.go Server.tasksPageViewOf": 1, // a list's Who sees it… and Make shared…: the spaces written in
-		"internal/wiki/tell.go Tellables":                     1, // Tell…'s menu names the groups
+		"internal/news/tell.go Tellables":                     1, // Tell…'s menu names the groups
 		"internal/web/views.go Server.page":                   1, // every page's layout: search's Where menu
 	}
 	s := readSource(t)
@@ -1809,6 +1809,10 @@ type source struct {
 	// which Wiki embeds beside content; its names are the wiki's to the
 	// guards, as they were in package wiki.
 	search *types.Package
+	// news: package news (watching, mentions, what is told and mailed),
+	// which Wiki embeds beside content and search; its names are the
+	// wiki's to the guards, as they were in package wiki.
+	news   *types.Package
 	mcp    *types.Package
 	web    *types.Package
 	place  *types.Package
@@ -1824,7 +1828,7 @@ type source struct {
 // package main writes with the package's name in front (wiki.PlaceOf,
 // place.Everyone).
 func (s *source) held() []*types.Package {
-	return []*types.Package{s.wiki, s.content, s.search, s.store, s.access, s.mcp, s.web, s.place, s.people}
+	return []*types.Package{s.wiki, s.content, s.search, s.news, s.store, s.access, s.mcp, s.web, s.place, s.people}
 }
 
 // readSource: the files of package main, the wiki, the tools, the web and
@@ -1835,7 +1839,7 @@ func (s *source) held() []*types.Package {
 func readSource(t *testing.T) *source {
 	t.Helper()
 	typed, _ := readTypedSource(t)
-	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, search: typed.search, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
+	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, search: typed.search, news: typed.news, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
@@ -2418,7 +2422,9 @@ var reachedThroughLayer = []struct {
 }{
 	// internal/search: a layer of the wiki's own, as content is (Wiki
 	// embeds both); it reads the settings, the state folder and the clock.
-	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/search", "internal/store", "internal/access"}},
+	// internal/news: the same (Wiki embeds it too); it reads the settings,
+	// the state folder, the clock and git's answers, and sends mail.
+	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/search", "internal/news", "internal/store", "internal/access"}},
 }
 
 // layerMembersToday: today's uses of those members outside, keyed

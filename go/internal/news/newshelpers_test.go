@@ -1,4 +1,4 @@
-package wiki
+package news
 
 // The helpers news's own tests call: news over a content of its own
 // (testNews), made as NewWiki makes a wiki's, but without one, and copies
@@ -21,6 +21,15 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
 )
+
+// TestMain: a change of the settings file is read at once (no wait of
+// people.ReloadEvery since the last look), for every test, set once
+// before any runs, as the wiki's tests do: a test that set it itself
+// would race the tests running beside it.
+func TestMain(m *testing.M) {
+	people.ReloadEvery = 0
+	os.Exit(m.Run())
+}
 
 // newsWiki: a content and the news on it, side by side as a Wiki embeds
 // them, so that a test reaches both as it did on a wiki.
@@ -64,7 +73,7 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nw = newNews(cn)
+	nw = New(cn)
 	t.Cleanup(func() { settleNews(cn) })
 	if err := cn.WriteMainSpace(""); err != nil {
 		t.Fatal(err)

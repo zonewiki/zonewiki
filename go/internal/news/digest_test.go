@@ -1,4 +1,4 @@
-package wiki
+package news
 
 import (
 	"encoding/json"

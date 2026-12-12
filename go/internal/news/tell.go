@@ -6,7 +6,7 @@
 // file as a mention that was told (PageMention.Told), so it shows, is read
 // and is mailed as a mention on a page does (mentions.go).
 
-package wiki
+package news
 
 import (
 	"errors"

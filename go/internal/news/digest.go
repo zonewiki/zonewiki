@@ -6,7 +6,7 @@
 // (NewsFor, hasNews, MineFilter), asked for the user it goes to:
 // nothing in it that they don't see.
 
-package wiki
+package news
 
 import (
 	"encoding/json"

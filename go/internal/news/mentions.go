@@ -8,7 +8,7 @@
 // its user watches (Watched.Mentions), theirs alone, until they open the
 // page or mark everything read.
 
-package wiki
+package news
 
 import (
 	"os"
