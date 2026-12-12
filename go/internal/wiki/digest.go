@@ -3,7 +3,7 @@
 // since the last one (updates on their tasks, changes to the pages they
 // watch) and what is due today. A morning with nothing of those sends
 // nothing. It is a listing made of the same rules the app shows by
-// (NewsFor, news, MineFilter), asked for the user it goes to:
+// (NewsFor, hasNews, MineFilter), asked for the user it goes to:
 // nothing in it that they don't see.
 
 package wiki
@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -157,7 +158,7 @@ func (wk *Wiki) sendDigests(t time.Time) {
 func (wk *Wiki) wakePath() string { return wk.StatePath("wake") }
 
 // nextWake: the moment the file names at t, ok false for none.
-func (wk *Wiki) nextWake(s *Settings, t time.Time) (at time.Time, ok bool) {
+func (wk *Wiki) nextWake(s *people.Settings, t time.Time) (at time.Time, ok bool) {
 	if !wk.Cfg.Mail.On() {
 		return time.Time{}, false
 	}
@@ -339,7 +340,7 @@ func (d digest) subject() string {
 
 // mail: the mail's subject and text. Links only where Zonewiki knows its
 // own address (base-url), as its other mails.
-func (d digest) mail(s *Settings) (subject, body string) {
+func (d digest) mail(s *people.Settings) (subject, body string) {
 	subject = d.subject()
 	var b strings.Builder
 	link := func(path string) {

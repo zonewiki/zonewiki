@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -112,11 +113,11 @@ func (wk *Wiki) tellMentions(by, sha string, pages map[string]string, before []s
 			if name == by || slices.Contains(before, name) || !wk.CanSee(access.AsUser(name), slug) {
 				continue
 			}
-			wk.ChangeWatches(name, func(w *Watched) bool {
+			wk.ChangeWatches(name, func(w *content.Watched) bool {
 				if w.Mentions == nil {
-					w.Mentions = map[string]PageMention{}
+					w.Mentions = map[string]content.PageMention{}
 				}
-				w.Mentions[slug] = PageMention{At: wk.Now().Unix(), By: by, Sha: sha}
+				w.Mentions[slug] = content.PageMention{At: wk.Now().Unix(), By: by, Sha: sha}
 				return true
 			})
 			if wk.mails(s, name, "mentioned") {
@@ -128,7 +129,7 @@ func (wk *Wiki) tellMentions(by, sha string, pages map[string]string, before []s
 
 // pageMentionMail: the mail about a mention on a page, sent in the
 // background (a write doesn't wait for a mail server); a failure is logged.
-func (wk *Wiki) pageMentionMail(s *Settings, name, by, slug string) {
+func (wk *Wiki) pageMentionMail(s *people.Settings, name, by, slug string) {
 	title := mdtext.SlugDisplayName(slug)
 	var b strings.Builder
 	b.WriteString(by + " mentioned you on " + store.AppName + ", on this page:\n\n  " + store.OneLine(title) + "\n")
@@ -256,7 +257,7 @@ func (wk *Wiki) readMention(user, slug string) {
 	if _, has := wk.WatchesOf(user).Mentions[slug]; !has {
 		return
 	}
-	wk.ChangeWatches(user, func(w *Watched) bool {
+	wk.ChangeWatches(user, func(w *content.Watched) bool {
 		if _, has := w.Mentions[slug]; !has {
 			return false
 		}
@@ -272,7 +273,7 @@ func (wk *Wiki) MarkMentionsRead(user string, slugs ...string) {
 	if len(wk.WatchesOf(user).Mentions) == 0 {
 		return
 	}
-	wk.ChangeWatches(user, func(w *Watched) bool {
+	wk.ChangeWatches(user, func(w *content.Watched) bool {
 		if len(slugs) == 0 {
 			slugs = tasksyntax.SortedKeys(w.Mentions)
 		}
@@ -292,7 +293,7 @@ func (wk *Wiki) MarkMentionsRead(user string, slugs ...string) {
 // without opening the pages are unread again; not one whose page has
 // named them anew since.
 func (wk *Wiki) UnreadMentions(user string, slugs ...string) {
-	wk.ChangeWatches(user, func(w *Watched) bool {
+	wk.ChangeWatches(user, func(w *content.Watched) bool {
 		if w.Read == nil {
 			return false
 		}
@@ -304,7 +305,7 @@ func (wk *Wiki) UnreadMentions(user string, slugs ...string) {
 			}
 			if _, anew := w.Mentions[slug]; !anew {
 				if w.Mentions == nil {
-					w.Mentions = map[string]PageMention{}
+					w.Mentions = map[string]content.PageMention{}
 				}
 				w.Mentions[slug] = m
 			}
@@ -322,7 +323,7 @@ func (wk *Wiki) UnreadMentions(user string, slugs ...string) {
 // mentions go (mentionsOf). nil, so every name stays text, for an asker
 // of no name and for a visitor: who isn't signed in isn't shown who the
 // users are.
-func (wk *Wiki) MentionChips(rq *Req, slug string) func(name string) (chip, me bool) {
+func (wk *Wiki) MentionChips(rq *content.Req, slug string) func(name string) (chip, me bool) {
 	if rq == nil || rq.Who().Name == "" || rq.Who().Name == store.Visitor {
 		return nil
 	}

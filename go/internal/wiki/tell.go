@@ -13,8 +13,10 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 )
@@ -122,11 +124,11 @@ func (wk *Wiki) TellPage(by access.Asker, slug string, names, groups []string, n
 	note = TellNote(note)
 	s := wk.Settings()
 	for _, name := range told {
-		if !wk.ChangeWatches(name, func(w *Watched) bool {
+		if !wk.ChangeWatches(name, func(w *content.Watched) bool {
 			if w.Mentions == nil {
-				w.Mentions = map[string]PageMention{}
+				w.Mentions = map[string]content.PageMention{}
 			}
-			w.Mentions[slug] = PageMention{At: wk.Now().Unix(), By: by.Name, Told: true, Note: note}
+			w.Mentions[slug] = content.PageMention{At: wk.Now().Unix(), By: by.Name, Told: true, Note: note}
 			return true
 		}) {
 			untold = append(untold, name)
@@ -139,7 +141,7 @@ func (wk *Wiki) TellPage(by access.Asker, slug string, names, groups []string, n
 
 // tellMail: the mail that by wants name to see the page slug, sent in the
 // background; a failure is logged.
-func (wk *Wiki) tellMail(s *Settings, name, by, slug, note string) {
+func (wk *Wiki) tellMail(s *people.Settings, name, by, slug, note string) {
 	title, _ := wk.shownTitle(slug)
 	if title == "" {
 		title = mdtext.SlugDisplayName(slug)

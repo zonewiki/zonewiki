@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 )
@@ -26,7 +27,7 @@ import (
 // mails: user gets the mails of kind: the deployment sends mail, they have
 // a confirmed address, the kind is one of theirs to have (MailChoices) and
 // they turned it on.
-func (wk *Wiki) mails(s *Settings, user, kind string) bool {
+func (wk *Wiki) mails(s *people.Settings, user, kind string) bool {
 	u := s.Users[user]
 	if !wk.Cfg.Mail.On() || u == nil || u.Email == "" {
 		return false
@@ -39,14 +40,14 @@ func (wk *Wiki) mails(s *Settings, user, kind string) bool {
 // and makes no commit. Who wants the morning's mail may have changed, and
 // with it when Zonewiki asks to be started (.zone/wake).
 // ok false: their file can't be read, and nothing is changed.
-func (wk *Wiki) SetMails(s *Settings, user string, on []string) (ok bool) {
+func (wk *Wiki) SetMails(s *people.Settings, user string, on []string) (ok bool) {
 	var kinds []string
 	for _, k := range s.MailChoices(user) { // in one order, whatever was sent
 		if slices.Contains(on, k) {
 			kinds = append(kinds, k)
 		}
 	}
-	if !wk.ChangeWatches(user, func(w *Watched) bool {
+	if !wk.ChangeWatches(user, func(w *content.Watched) bool {
 		if slices.Equal(w.Mail, kinds) {
 			return false
 		}
@@ -61,7 +62,7 @@ func (wk *Wiki) SetMails(s *Settings, user string, on []string) (ok bool) {
 
 // mailFooter: a mail's last line: why Zonewiki sent it (why: "when someone
 // gives you a task") and where its reader turns it off.
-func mailFooter(s *Settings, why string) string {
+func mailFooter(s *people.Settings, why string) string {
 	where := "open Settings, then Notifications"
 	if s.BaseURL != "" {
 		where = "open " + s.BaseURL + "/notifications"
@@ -71,7 +72,7 @@ func mailFooter(s *Settings, why string) string {
 
 // taskMail: a mail about one task, sent in the background (a task write
 // doesn't wait for a mail server); a failure is logged.
-func (wk *Wiki) taskMail(s *Settings, name, subject, intro string, t *access.Task, text, kindLine string) {
+func (wk *Wiki) taskMail(s *people.Settings, name, subject, intro string, t *access.Task, text, kindLine string) {
 	var b strings.Builder
 	b.WriteString(intro + "\n\n  " + store.OneLine(t.Title) + "\n")
 	if s.BaseURL != "" {
@@ -145,7 +146,7 @@ func (wk *Wiki) tellComment(by string, t *access.Task, text string, named []stri
 // with this write: one mail a user, sent in the background, since a task
 // write doesn't wait for a mail server; a failure is logged. Nothing for a
 // task one takes oneself, or given by no one (by "").
-func (wk *Wiki) TellAssigned(by string, before AssignedBefore, tasks ...*access.Task) {
+func (wk *Wiki) TellAssigned(by string, before content.AssignedBefore, tasks ...*access.Task) {
 	s := wk.Settings()
 	if by == "" || !wk.Cfg.Mail.On() {
 		return
@@ -181,7 +182,7 @@ func (wk *Wiki) TellAssigned(by string, before AssignedBefore, tasks ...*access.
 
 // assignedMail: the text of the mail about tasks by gave a user: each
 // task's title and, where Zonewiki knows its own address (base-url), its link.
-func assignedMail(s *Settings, by string, tasks []*access.Task) string {
+func assignedMail(s *people.Settings, by string, tasks []*access.Task) string {
 	var b strings.Builder
 	if len(tasks) == 1 {
 		fmt.Fprintf(&b, "%s assigned this task to you on %s:\n", by, store.AppName)
