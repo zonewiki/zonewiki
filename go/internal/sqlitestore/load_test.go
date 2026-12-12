@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/gitstore"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
@@ -317,7 +318,7 @@ func TestSqlitestoreLoadsNoTreeInPart(t *testing.T) {
 		"a link's folder": func(dir string) error { return os.Symlink("notes", filepath.Join(dir, "linked")) },
 		"a pipe":          func(dir string) error { return syscall.Mkfifo(filepath.Join(dir, "notes", "pipe"), 0o644) },
 	}
-	if folderModeHolds(t) { // root reads what no one may
+	if modetest.FolderModeHolds(t) { // root reads what no one may
 		cases["a file no one may read"] = func(dir string) error { return os.Chmod(filepath.Join(dir, "notes", "a.md"), 0) }
 		cases["a folder no one may list"] = func(dir string) error { return os.Chmod(filepath.Join(dir, "notes", "deep"), 0) }
 	}

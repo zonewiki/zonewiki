@@ -11,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
+	"zonewiki/internal/modetest"
 )
 
 // spacesS3Skips: the two entries a page listing skips in a folder, each
@@ -28,7 +29,7 @@ var spacesS3Skips = map[string]func(t *testing.T, wk *spacesTestWiki, rel string
 		}
 	},
 	"locked folder": func(t *testing.T, wk *spacesTestWiki, rel string) {
-		if !folderModeHolds(t) {
+		if !modetest.FolderModeHolds(t) {
 			t.Skip("this process lists a folder past its mode")
 		}
 		spacesPutFile(t, wk, rel, []byte("# Locked\n"))
@@ -154,7 +155,7 @@ func TestAnEndStopsWhereAPageCantBeListed(t *testing.T) {
 // (its space's folder can't be listed) takes it for none in the way no
 // more: it moves nothing and doesn't end (moveFolderInto).
 func TestAnEndDoesntMoveIntoAFolderItCantLookAt(t *testing.T) {
-	if !folderModeHolds(t) {
+	if !modetest.FolderModeHolds(t) {
 		t.Skip("this process lists a folder past its mode")
 	}
 	wk := spacesOpsWiki(t)

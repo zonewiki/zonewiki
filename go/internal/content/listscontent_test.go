@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -585,7 +586,7 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 // task files again, rather than taking them for filed.
 func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
 	t.Parallel()
-	if !folderModeHolds(t) {
+	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	cn := testContent(t, nil)
@@ -618,7 +619,7 @@ func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
 // still goes on.
 func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 	t.Parallel()
-	if !folderModeHolds(t) {
+	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	for _, mode := range []os.FileMode{0o000, 0o111, 0o311} {

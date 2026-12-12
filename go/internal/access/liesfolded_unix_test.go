@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/modetest"
 )
 
 // A name the store can't tell is free (a folder on the way it can't
@@ -25,7 +26,7 @@ func TestFolderLiesTakesWhatTheStoreCantTell(t *testing.T) {
 // A spaces/ or spaces/~/ that can't be listed is no proof that nothing
 // stray lies there: the start's warnings get the error, not an empty list.
 func TestStrayFoldersCantBeListed(t *testing.T) {
-	if !folderModeHolds(t) {
+	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	ac := testAccess(t, map[string]string{"spaces/~/carol/c": "# C\n", "spaces/loose": "# L\n"})

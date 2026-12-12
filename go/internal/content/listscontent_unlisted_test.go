@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -79,7 +80,7 @@ func TestAnExportStopsWhereAListsFolderCantBeListed(t *testing.T) {
 // space then is hers at once, its tasks no longer found by bob.
 func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
 	t.Parallel()
-	if !folderModeHolds(t) {
+	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	for _, mode := range listsContentUnlistedListsModes {
@@ -160,7 +161,7 @@ func TestArchivesStopWhereAListsOwnFolderCantBeListed(t *testing.T) {
 // A month's filing where a list's own folder can't be listed: the archive
 // it can't see is never rewritten without its tasks (refused, retry).
 func TestFilingKeepsTheArchiveOfAnUnlistedList(t *testing.T) {
-	if !folderModeHolds(t) {
+	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	cn := testContent(t, map[string]string{"notes/a": "# A\n"})

@@ -646,6 +646,7 @@ var storageLayerTestImports = map[string]map[string]string{
 	"internal/sqlitestore": {
 		"zonewiki/internal/storage/storagetest": "the contract every store's tests run",
 		"zonewiki/internal/gitstore":            "a tree loaded into the store read back as the git store reads it, and the two measured on one tree (BenchmarkStores)",
+		"zonewiki/internal/modetest":            "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 	},
 }
 
@@ -682,8 +683,23 @@ func TestStoragesImportOnlyLeaves(t *testing.T) {
 // storeTestImports: what of Zonewiki the store's tests (its _test.go
 // files) may import besides storeImports, each with why: only packages
 // below the wiki (ones the wiki imports itself), never the wiki or a layer
-// above it. None today: they import what the store does.
-var storeTestImports = map[string]string{}
+// above it.
+var storeTestImports = map[string]string{
+	"zonewiki/internal/modetest": "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+}
+
+// testOnlyLeaves: the packages made for tests alone that the tests of a
+// layer below the wiki may import though the wiki doesn't (it imports no
+// test's helper), each with why: they import nothing of Zonewiki.
+var testOnlyLeaves = map[string]string{
+	"zonewiki/internal/modetest": "a test's probe of a file's mode; imports nothing of Zonewiki",
+}
+
+// belowTheWikiForTests: whether path is below the wiki for a layer's
+// tests: a package the wiki imports, or one of testOnlyLeaves.
+func belowTheWikiForTests(path string) bool {
+	return wikiImports[path] != "" || testOnlyLeaves[path] != ""
+}
 
 // TestStoreImportsOnlyLeaves: the files of package store, its tests too,
 // import of Zonewiki only what storeImports names (and the store itself;
@@ -718,7 +734,7 @@ func TestStoreImportsOnlyLeaves(t *testing.T) {
 		}
 	}
 	for path := range storeTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/store" ||
+		if !strings.HasPrefix(path, "zonewiki/internal/") || !belowTheWikiForTests(path) || path == "zonewiki/internal/store" ||
 			importsReach(t, path, "zonewiki/internal/store") {
 			t.Errorf("storeTestImports names %s, which the wiki doesn't import itself, or which imports the store: "+
 				"the store's tests import only what is below the wiki and below the store", path)
@@ -818,9 +834,10 @@ var accessImports = map[string]string{
 
 // accessTestImports: what of Zonewiki the access layer's tests may import
 // besides accessImports, each with why: only packages below the wiki that
-// don't import access, never the wiki or a layer above it. None: its tests
-// import what access does.
-var accessTestImports = map[string]string{}
+// don't import access, never the wiki or a layer above it.
+var accessTestImports = map[string]string{
+	"zonewiki/internal/modetest": "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+}
 
 // TestAccessImportsOnlyThoseBelow: the files of package access, its tests
 // too, import of Zonewiki only what accessImports names (and access itself;
@@ -855,7 +872,7 @@ func TestAccessImportsOnlyThoseBelow(t *testing.T) {
 		}
 	}
 	for path := range accessTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/access" ||
+		if !strings.HasPrefix(path, "zonewiki/internal/") || !belowTheWikiForTests(path) || path == "zonewiki/internal/access" ||
 			importsReach(t, path, "zonewiki/internal/access") {
 			t.Errorf("accessTestImports names %s, which the wiki doesn't import itself, or which imports access: "+
 				"access's tests import only what is below the wiki and below access", path)
@@ -900,6 +917,7 @@ var contentImports = map[string]string{
 // below the wiki that don't import content.
 var contentTestImports = map[string]string{
 	"zonewiki/internal/settingsfile": "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings)",
+	"zonewiki/internal/modetest":     "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
 // TestContentImportsOnlyThoseBelow: the files of package content import of
@@ -935,7 +953,7 @@ func TestContentImportsOnlyThoseBelow(t *testing.T) {
 		}
 	}
 	for path := range contentTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/content" ||
+		if !strings.HasPrefix(path, "zonewiki/internal/") || !belowTheWikiForTests(path) || path == "zonewiki/internal/content" ||
 			importsReach(t, path, "zonewiki/internal/content") {
 			t.Errorf("contentTestImports names %s, which the wiki doesn't import itself, or which imports content: "+
 				"content's tests import only what is below the wiki and below content", path)
@@ -1119,7 +1137,8 @@ var spacesImports = map[string]string{
 // the wiki that don't import spaces. Not search: spaces' tests call none
 // of its methods.
 var spacesTestImports = map[string]string{
-	"zonewiki/internal/jsonobj": "a task request's fields, as a test gives a task (makeprivatelists_test.go, privateshare_test.go)",
+	"zonewiki/internal/jsonobj":  "a task request's fields, as a test gives a task (makeprivatelists_test.go, privateshare_test.go)",
+	"zonewiki/internal/modetest": "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
 // TestSpacesImportsOnlyThoseBelow: the files of package spaces import of
@@ -1155,7 +1174,7 @@ func TestSpacesImportsOnlyThoseBelow(t *testing.T) {
 		}
 	}
 	for path := range spacesTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/spaces" ||
+		if !strings.HasPrefix(path, "zonewiki/internal/") || !belowTheWikiForTests(path) || path == "zonewiki/internal/spaces" ||
 			path == "zonewiki/internal/search" || importsReach(t, path, "zonewiki/internal/spaces") {
 			t.Errorf("spacesTestImports names %s, which the wiki doesn't import itself, which is search, or which imports spaces: "+
 				"spaces' tests import only what is below the wiki and below spaces", path)
@@ -1211,6 +1230,7 @@ var wikiImports = map[string]string{
 var wikiTestImports = map[string]string{
 	"zonewiki/internal/wiki":          "the wiki itself, which they test (external tests) or make for a test (wikitest)",
 	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of both packages share (external tests only)",
+	"zonewiki/internal/modetest":      "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
 // TestWikiImportsOnlyThoseBelow: the wiki's files, its tests too, import of
@@ -1230,7 +1250,9 @@ func TestWikiImportsOnlyThoseBelow(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ofTests := f.Name.Name == "wiki_test" || f.Name.Name == "wikitest"
+		// An internal test (package wiki) may import them too: the wiki and
+		// wikitest it can't (a cycle), which leaves modetest.
+		ofTests := f.Name.Name == "wiki_test" || f.Name.Name == "wikitest" || strings.HasSuffix(name, "_test.go")
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := wikiImports[path] != "" ||

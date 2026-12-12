@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/taskfiles"
@@ -180,7 +181,7 @@ func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	users := filepath.Join(cn.Cfg.Data, "spaces", "~")
-	if folderModeHolds(t) {
+	if modetest.FolderModeHolds(t) {
 		if err := os.Chmod(users, 0); err != nil {
 			t.Fatal(err)
 		}

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/refusal"
 )
 
@@ -29,7 +30,7 @@ func pageThereUnsayable(t *testing.T, cn *Content, how string) {
 	d := filepath.Join(cn.Cfg.Data, "d")
 	switch how {
 	case "no permission":
-		if !folderModeHolds(t) {
+		if !modetest.FolderModeHolds(t) {
 			t.Skip("root reads a folder without permission")
 		}
 		if err := os.MkdirAll(d, 0o755); err != nil {

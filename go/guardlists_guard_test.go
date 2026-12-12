@@ -44,6 +44,7 @@ var heldFoldersNot = map[string]string{
 	"internal/textsearch":    "BM25 over the docs it is handed; which index an asker reads is the wiki's search",
 	"internal/tokenizer":     "the model's tokenizer",
 	"internal/wiki/wikitest": "the tests' wiki and helpers, not the server's code",
+	"internal/modetest":      "the tests' probe of a file's mode, not the server's code; it imports nothing of Zonewiki",
 	"internal/wikiarchive":   "the file a whole wiki moves in, read and written whole by the commands",
 
 	// The storage plan's (B4.1).

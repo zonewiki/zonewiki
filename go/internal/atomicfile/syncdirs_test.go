@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"zonewiki/internal/modetest"
 )
 
 // syncDirsSeen swaps SyncFile for the test: what SyncDirs syncs, as
@@ -74,7 +75,7 @@ func TestSyncDirsIgnoresOnlyAFolderThatCantSync(t *testing.T) {
 
 // A folder that can't be opened is an error, not a folder synced.
 func TestSyncDirsFailsOnAFolderItCantOpen(t *testing.T) {
-	if !folderModeHolds(t) {
+	if !modetest.FolderModeHolds(t) {
 		t.Skip("root opens any folder")
 	}
 	top := t.TempDir()

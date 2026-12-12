@@ -19,6 +19,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -1303,7 +1304,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		}},
 	}
 	for _, kind := range []string{"page", "task"} {
-		if kind == "page" && !folderModeHolds(t) {
+		if kind == "page" && !modetest.FolderModeHolds(t) {
 			t.Log("pages not tried: this process writes into a read-only folder")
 			continue
 		}

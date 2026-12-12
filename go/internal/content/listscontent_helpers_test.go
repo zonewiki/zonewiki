@@ -13,6 +13,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
@@ -271,7 +272,7 @@ func listsContentTitles(tasks []*access.Task) []string {
 // (relist).
 func listsContentUnlistedListsWiki(t *testing.T, mode os.FileMode) (cn *Content, relist func()) {
 	t.Helper()
-	if !folderModeHolds(t) {
+	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	cn = testContent(t, map[string]string{"notes/a": "# A\n"})

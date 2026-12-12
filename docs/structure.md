@@ -120,7 +120,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   own for each test of main, the tools, the web and the wiki's external
   tests (New, NewWikiIn, Settle); internal/wiki/helpers_test.go holds
   copies of its helpers for the wiki's internal tests, held to them by
-  TestTheWikisHelpersAreWikitests (go/twins_guard_test.go). A package's
+  TestTheWikisHelpersAreWikitests (go/twins_guard_test.go);
+  internal/modetest says whether a file's mode holds against the tests'
+  process (FolderModeHolds), for every package's tests. A package's
   tests name nothing above it; package x_test (x_test.go, or x_ext_test.go
   beside an internal x_test.go) where they name only what it exports,
   package x where they need its inside. Shared case files: go/testdata/.

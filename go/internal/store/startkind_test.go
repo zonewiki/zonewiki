@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 )
 
@@ -287,7 +288,7 @@ func TestStartKindCountsOnlyAFolderThatHoldsAFile(t *testing.T) {
 		t.Errorf("empty and dot-named only: %v %v", kind, err)
 	}
 	locked := filepath.Join(st.Cfg.Data, "private", "x", "y")
-	if folderModeHolds(t) {
+	if modetest.FolderModeHolds(t) {
 		if err := os.Chmod(locked, 0); err != nil {
 			t.Fatal(err)
 		}
