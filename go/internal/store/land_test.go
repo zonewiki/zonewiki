@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -249,5 +250,30 @@ func TestLandFailsWhereGitCantSayWhatItTracks(t *testing.T) {
 	deletedHistoryFailingGit(t, "ls-files")
 	if _, err := st.Land(Landing{User: "alice", Message: "Delete gone", Paths: []string{p}}); err == nil || st.DraftAuthor(p) != "alice" {
 		t.Errorf("a deletion with ls-files failing: %v, draft of %q", err, st.DraftAuthor(p))
+	}
+}
+
+// A landing the store answers ErrBusy after placing its writes (a step's
+// refusal after placing, as if busy) is never handed in again: its writes
+// are in place, so the door answers ErrNotCommitted, the write named in
+// Written and on disk, after one try.
+func TestLandNeverRetriesABusyLandingItPlaced(t *testing.T) {
+	st, _, _ := landWritesStore(t)
+	tries := 0
+	st.Steps = func(step Step, l Landing) error {
+		if step == StepCommit {
+			tries++
+			return fmt.Errorf("refused for now: %w", storage.ErrBusy)
+		}
+		return nil
+	}
+	text := "# P\n"
+	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Add p",
+		Writes: []storage.Write{{Rel: "d/p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "d/p.md"}}})
+	if tries != 1 || !errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrChanged) || !slices.Equal(d.Written, []string{"d/p.md"}) {
+		t.Errorf("tries %d, %+v, %v: want one try, ErrNotCommitted, d/p.md written", tries, d, err)
+	}
+	if b, rerr := os.ReadFile(filepath.Join(st.Cfg.Data, "d", "p.md")); rerr != nil || string(b) != text {
+		t.Errorf("d/p.md: %q, %v", b, rerr)
 	}
 }

@@ -89,9 +89,10 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 
 // LandWrites: Land, with what the git store says it did (storage.Landed).
 // A Landing the store refuses for now (ErrBusy) is handed in again, up to
-// landBusyTries times; one whose adds (a write expected not to be there)
-// the wiki has no room for (CheckRoom) is refused before the store is
-// asked. l.Placed is called once, whatever the answer (storage.Landing's).
+// landBusyTries times, unless anything of it was placed (ErrNotCommitted,
+// which wins over an ErrBusy it wraps: never handed in again); one whose
+// adds (a write expected not to be there) the wiki has no room for
+// (CheckRoom) is refused before the store is asked. l.Placed is called once, whatever the answer (storage.Landing's).
 func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, err error) {
 	if l.Placed != nil {
 		l.Placed = sync.OnceFunc(l.Placed)
@@ -118,7 +119,7 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 	sl := l.storage()
 	for try := 1; ; try++ {
 		d, err = gs.Land(ctx, sl)
-		if !errors.Is(err, storage.ErrBusy) || try == landBusyTries {
+		if !errors.Is(err, storage.ErrBusy) || errors.Is(err, storage.ErrNotCommitted) || try == landBusyTries {
 			return d, err
 		}
 	}

@@ -21,7 +21,9 @@ var (
 	// again.
 	ErrChanged = errors.New("changed since it was read")
 	// ErrBusy: refused for now (a lock, a timeout). The caller may hand
-	// the same Landing in again.
+	// the same Landing in again, but never one whose error is also
+	// ErrNotCommitted: that one placed its writes (an ErrBusy after
+	// placing), and ErrNotCommitted wins.
 	ErrBusy = errors.New("the store is busy")
 	// ErrBadName: a Write's Rel or From, or an Expect's Rel, that the
 	// name rules refuse. The caller tells its user the name is refused.
