@@ -283,9 +283,10 @@ type Quicknote struct {
 }
 
 // NoshareEntry: whether a page is hidden by a noshare tag of its
-// frontmatter (Hidden), as read from its file at Mtime (IsNoshare's cache).
+// frontmatter (Hidden), as read from its file when the store stamped it
+// At (IsNoshare's cache).
 type NoshareEntry struct {
-	Mtime  time.Time
+	At     storage.Stamp
 	Hidden bool
 }
 
@@ -382,10 +383,11 @@ func PageLinkTargets(content, slug string) map[string]bool {
 	return targets
 }
 
-// PageMetaEntry: what the wiki keeps of a page once read, as of its file's
-// Mtime: its title, the pages it links to, its [[tasks: …]] embeds.
+// PageMetaEntry: what the wiki keeps of a page once read, as of the text
+// the store stamped At: its title, the pages it links to, its [[tasks: …]]
+// embeds.
 type PageMetaEntry struct {
-	Mtime   time.Time
+	At      storage.Stamp
 	Title   string
 	Targets map[string]bool
 	Embeds  []tasksyntax.TasksParams

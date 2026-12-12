@@ -84,13 +84,13 @@ type Content struct {
 	// Page and search caches: what is read of the pages, the tasks and
 	// the history, kept to be asked again.
 
-	// noshareCache: the noshare tags of each page, by its file's mtime,
-	// under noshareMu.
+	// noshareCache: the noshare tags of each page, by the store's stamp of
+	// the text read, under noshareMu.
 	noshareMu    sync.Mutex
 	NoshareCache map[string]pagefiles.NoshareEntry
-	// metaCache: per page, by its file's mtime: title, link targets, task
-	// list embeds' params, and its summary once a folder lists it. Edits made outside the app show, as the mtime
-	// changes. A page that is gone (deleted, renamed, moved) leaves the
+	// metaCache: per page, by the store's stamp of the text read: title,
+	// link targets, task list embeds' params, and its summary once a folder
+	// lists it. Edits made outside the app show, as the stamp changes. A page that is gone (deleted, renamed, moved) leaves the
 	// cache when it is next asked for, or with the next look at every page
 	// (prunePageMeta). metaMu locks it and metaPruned, prunePageMeta's last
 	// look.

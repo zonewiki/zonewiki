@@ -5,7 +5,7 @@
 package content
 
 import (
-	"os"
+	"context"
 	"path"
 	"sort"
 	"strings"
@@ -39,7 +39,7 @@ func (cn *Content) ListFolder(rq *Req, folder string, ask pagefiles.FolderAsk) (
 				continue
 			}
 		}
-		if page, ok := cn.folderPage(p); ok {
+		if page, ok := cn.folderPage(rq.context(), p); ok {
 			out.Pages = append(out.Pages, page)
 		}
 	}
@@ -75,39 +75,40 @@ func (cn *Content) FoundFolder(rq *Req, dir string) (found string, ok bool) {
 	return "", false
 }
 
-// folderPage: p as a folder lists it; ok false for a page gone meanwhile.
-func (cn *Content) folderPage(p pagefiles.PageFile) (pagefiles.FolderPage, bool) {
-	st, err := os.Stat(p.Path)
+// folderPage: p as a folder lists it, by one Stat of the store: its time
+// and the stamp its meta entry is asked by (metaAt); ok false for a page
+// gone meanwhile, or one whose stamp can't be read.
+func (cn *Content) folderPage(ctx context.Context, p pagefiles.PageFile) (pagefiles.FolderPage, bool) {
+	pi, err := cn.PageStore().Stat(ctx, p.Slug)
 	if err != nil {
 		return pagefiles.FolderPage{}, false
 	}
-	e := cn.PageMetaEntryOf(p.Path, p.Slug)
-	return pagefiles.FolderPage{Slug: p.Slug, Title: e.Title, Summary: cn.folderSummary(p, e), Edited: st.ModTime()}, true
+	e := cn.metaAt(ctx, p.Slug, pi.At)
+	return pagefiles.FolderPage{Slug: p.Slug, Title: e.Title, Summary: cn.folderSummary(ctx, p.Slug, e), Edited: pi.Modified}, true
 }
 
-// folderSummary: e's summary, worked out from p's file when e has none yet
-// and kept in the cache's entry, as long as that is still e (the same
-// mtime) and the file wasn't changed since it was read: a summary of older
-// text never goes on a newer entry. A file that can't be read gives none,
-// kept nowhere.
-func (cn *Content) folderSummary(p pagefiles.PageFile, e pagefiles.PageMetaEntry) string {
+// folderSummary: e's summary, worked out from the page slug's text when e
+// has none yet and kept in the cache's entry, as long as that is still e
+// (the same stamp) and the text read is of that stamp: a summary of older
+// text never goes on a newer entry, nor a newer one on an older. A page
+// that can't be read gives none, kept nowhere.
+func (cn *Content) folderSummary(ctx context.Context, slug string, e pagefiles.PageMetaEntry) string {
 	if e.Summarized {
 		return e.Summary
 	}
-	b, err := os.ReadFile(p.Path)
+	text, at, err := cn.PageStore().Read(ctx, slug)
 	if err != nil {
 		return ""
 	}
-	summary := strings.Clone(pagefiles.PageSummary(pagefiles.Newlines(strings.ToValidUTF8(string(b), "�"))))
-	st, err := os.Stat(p.Path)
-	if err != nil || !st.ModTime().Equal(e.Mtime) {
+	summary := strings.Clone(pagefiles.PageSummary(strings.ToValidUTF8(text, "�")))
+	if e.At.IsZero() || at != e.At {
 		return summary
 	}
 	cn.metaMu.Lock()
 	defer cn.metaMu.Unlock()
-	if cached, ok := cn.MetaCache[p.Slug]; ok && cached.Mtime.Equal(e.Mtime) {
+	if cached, ok := cn.MetaCache[slug]; ok && cached.At == e.At {
 		cached.Summary, cached.Summarized = summary, true
-		cn.MetaCache[p.Slug] = cached
+		cn.MetaCache[slug] = cached
 	}
 	return summary
 }

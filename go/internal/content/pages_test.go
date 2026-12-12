@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -148,7 +149,7 @@ func TestPageMetaLeavesSummariesToFolders(t *testing.T) {
 }
 
 // A summary is kept only on the entry of the text it was worked out from:
-// a page edited since its entry was made (a later mtime) gives its new
+// a page edited since its entry was made (another stamp) gives its new
 // summary, but the old entry isn't marked as summed up with it.
 func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	t.Parallel()
@@ -158,11 +159,7 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	if err := os.WriteFile(p.Path, []byte("# A\n\nSecond.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	later := e.Mtime.Add(time.Hour)
-	if err := os.Chtimes(p.Path, later, later); err != nil {
-		t.Fatal(err)
-	}
-	if got := cn.folderSummary(p, e); got != "Second." {
+	if got := cn.folderSummary(context.Background(), p.Slug, e); got != "Second." {
 		t.Errorf("summary %q, want the edited text's", got)
 	}
 	cn.metaMu.Lock()

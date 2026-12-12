@@ -315,11 +315,18 @@ func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
 }
 
 // IsNoshare: a page the noshare setting names: in a noshare folder, or with a
-// noshare tag in its frontmatter. A page whose file can't be read (any
-// error but its not being there) is not known to be for sharing: true, and
-// not kept in NoshareCache, so the next ask reads again (one already
-// cached as not noshare keeps that while its mtime holds). A page with no
-// file (a deleted one Changes names) has no tags: its folder alone says.
+// noshare tag in its frontmatter, read through the store and kept in
+// NoshareCache by the stamp of the text read. A page whose file can't be
+// read or stamped (any error but its not being there) is not known to be
+// for sharing: true, and not kept, so the next ask reads again (one
+// already cached as not noshare keeps that only while its stamp is the one
+// the store gives now). A page with no file (a deleted one Changes names)
+// has no tags: its folder alone says, as for a name the page rules refuse
+// (SafePath's, which the store holds: not there to it). A name every store
+// refuses whatever the rules say (storage.CleanRel: lost+found at the top,
+// a .git folder), which SafePath may take, is a page the store won't read:
+// true; so is a name the rules take whose file SafePath can't judge (a
+// link on the way, which the store's Stat reads as no page).
 func (cn *Content) IsNoshare(slug string) bool {
 	s := cn.Settings()
 	if cn.inNoshareFolder(slug) {
@@ -328,26 +335,31 @@ func (cn *Content) IsNoshare(slug string) bool {
 	if len(s.NoshareTags) == 0 {
 		return false
 	}
-	p := cn.SafePath(slug)
-	if p == "" {
+	clean := path.Clean(slug)
+	if !storage.CleanRel(clean) {
+		return true
+	}
+	if cn.SafePath(slug) == "" {
 		// No page's name: no page. A name whose file the store can't
-		// judge (a link on the way, a path it can't follow): hidden.
+		// judge (a link on the way, a path it can't follow): hidden (the
+		// store's Stat below takes a link on the way for no page).
 		_, named := access.SafeSlug(slug)
 		return named
 	}
-	st, err := os.Stat(p)
+	ctx, pages := context.Background(), cn.PageStore()
+	pi, err := pages.Stat(ctx, clean)
 	if err != nil {
-		return !errors.Is(err, fs.ErrNotExist)
+		return !errors.Is(err, storage.ErrNotExist)
 	}
 	cn.noshareMu.Lock()
-	cached, ok := cn.NoshareCache[slug]
+	cached, ok := cn.NoshareCache[clean]
 	cn.noshareMu.Unlock()
-	if ok && cached.Mtime.Equal(st.ModTime()) {
+	if ok && cached.At == pi.At {
 		return cached.Hidden
 	}
-	text, err := pagefiles.ReadText(p)
+	text, at, err := pages.Read(ctx, clean)
 	if err != nil {
-		return !errors.Is(err, fs.ErrNotExist)
+		return !errors.Is(err, storage.ErrNotExist)
 	}
 	hidden := false
 	meta, _ := mdtext.ParseFrontmatter(text)
@@ -357,7 +369,7 @@ func (cn *Content) IsNoshare(slug string) bool {
 		}
 	}
 	cn.noshareMu.Lock()
-	cn.NoshareCache[slug] = pagefiles.NoshareEntry{Mtime: st.ModTime(), Hidden: hidden}
+	cn.NoshareCache[clean] = pagefiles.NoshareEntry{At: at, Hidden: hidden}
 	cn.noshareMu.Unlock()
 	return hidden
 }
@@ -420,36 +432,88 @@ func (cn *Content) PageTaskRefs(user access.Asker, content string) map[string]bo
 }
 
 // PageMetaEntryOf: the meta entry (title, link targets, embeds, task refs)
-// of the page slug in the file p, from metaCache while the file's mtime is
-// the one it was read at; for a file that can't be read, the slug's
-// display name as its title and nothing else (and its cache entry goes).
+// of the page slug, its stamp asked of the store (Stat), then as metaAt
+// gives it. p, the page's file, is not read: the store reads by slug (the
+// callers above content still hand it). A page that isn't there, or whose
+// stamp can't be read, has the slug's display name as its title and
+// nothing else, and its cache entry goes: a cached entry is never served
+// without a stamp it holds for.
 func (cn *Content) PageMetaEntryOf(p, slug string) pagefiles.PageMetaEntry {
-	st, err := os.Stat(p)
+	pi, err := cn.PageStore().Stat(context.Background(), slug)
 	if err != nil {
 		cn.metaMu.Lock()
 		delete(cn.MetaCache, slug)
 		cn.metaMu.Unlock()
-		return pagefiles.PageMetaEntry{Title: mdtext.SlugDisplayName(slug), Targets: map[string]bool{}}
+		return noPageMeta(slug)
 	}
+	return cn.metaAt(context.Background(), slug, pi.At)
+}
+
+// metaAt: the meta entry of the page slug, which the store stamped at
+// (just now: its listing or Stat), from MetaCache while the entry is of
+// that stamp, else read and kept with the stamp of the text read. A page
+// that can't be read has its display name alone, kept nowhere.
+func (cn *Content) metaAt(ctx context.Context, slug string, at storage.Stamp) pagefiles.PageMetaEntry {
 	cn.metaMu.Lock()
 	cached, ok := cn.MetaCache[slug]
 	cn.metaMu.Unlock()
-	if ok && cached.Mtime.Equal(st.ModTime()) {
+	if ok && cached.At == at {
 		return cached
 	}
-	b, err := os.ReadFile(p)
+	text, read, err := cn.PageStore().Read(ctx, slug)
 	if err != nil {
-		return pagefiles.PageMetaEntry{Title: mdtext.SlugDisplayName(slug), Targets: map[string]bool{}}
+		return noPageMeta(slug)
 	}
-	content := pagefiles.Newlines(strings.ToValidUTF8(string(b), "�"))
-	// A clone: the title is a piece of content, and would keep the whole file in memory.
-	entry := pagefiles.PageMetaEntry{Mtime: st.ModTime(), Title: strings.Clone(mdtext.PageTitle(content, slug)),
-		Targets: pagefiles.PageLinkTargets(content, slug), Embeds: pagefiles.PageTasksEmbeds(content),
-		TaskRefs: tasksyntax.TaskRefRE.MatchString(content)}
+	entry := pageMetaOf(slug, read, text)
 	cn.metaMu.Lock()
 	cn.MetaCache[slug] = entry
 	cn.metaMu.Unlock()
 	return entry
+}
+
+// noPageMeta: the meta entry of a page that can't be read: its slug's
+// display name as its title.
+func noPageMeta(slug string) pagefiles.PageMetaEntry {
+	return pagefiles.PageMetaEntry{Title: mdtext.SlugDisplayName(slug), Targets: map[string]bool{}}
+}
+
+// pageMetaOf: the meta entry of the page slug whose text, stamped at, is
+// text.
+func pageMetaOf(slug string, at storage.Stamp, text string) pagefiles.PageMetaEntry {
+	text = strings.ToValidUTF8(text, "�")
+	// A clone: the title is a piece of the text, and would keep all of it in memory.
+	return pagefiles.PageMetaEntry{At: at, Title: strings.Clone(mdtext.PageTitle(text, slug)),
+		Targets: pagefiles.PageLinkTargets(text, slug), Embeds: pagefiles.PageTasksEmbeds(text),
+		TaskRefs: tasksyntax.TaskRefRE.MatchString(text)}
+}
+
+// fillPageMeta: MetaCache filled for every page by one read of them all
+// (the store's Texts), where it holds none yet (the first look at every
+// page after a start), for a caller about to ask every page's entry: one
+// walk in place of a stat and a read per page. Nothing is kept of a
+// listing that failed as a whole (listed); an entry already there (asked
+// meanwhile) is kept.
+func (cn *Content) fillPageMeta(ctx context.Context) {
+	cn.metaMu.Lock()
+	empty := len(cn.MetaCache) == 0
+	cn.metaMu.Unlock()
+	if !empty {
+		return
+	}
+	got := map[string]pagefiles.PageMetaEntry{}
+	if listed(cn.PageStore().Texts(ctx, storage.Whole(), func(pi storage.PageInfo, text string) bool {
+		got[pi.Slug] = pageMetaOf(pi.Slug, pi.At, text)
+		return true
+	})) != nil {
+		return
+	}
+	cn.metaMu.Lock()
+	defer cn.metaMu.Unlock()
+	for slug, e := range got {
+		if _, ok := cn.MetaCache[slug]; !ok {
+			cn.MetaCache[slug] = e
+		}
+	}
 }
 
 // prunePageMeta drops the cache's entries of pages that aren't among pages
@@ -487,11 +551,11 @@ func (rq *Req) ListPages(cn *Content, ref string) []pagefiles.PageRef {
 	lists := rq.TaskLists(cn)
 	list, ok := tasksyntax.ResolveList(ref, lists)
 	var out []pagefiles.PageRef
-	for _, p := range rq.PageFiles(cn) {
+	for _, p := range rq.metaPages(cn) {
 		if !ok || cn.HiddenPage(rq, p.Slug) {
 			continue
 		}
-		e := cn.PageMetaEntryOf(p.Path, p.Slug)
+		e := cn.metaAt(rq.context(), p.Slug, p.At)
 		for _, l := range pagefiles.EmbedsLists(e.Embeds) {
 			if shown, ok := cn.ListOnPage(l.Name, p.Slug, lists); ok && shown.Ref == list.Ref {
 				out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
@@ -607,16 +671,29 @@ func (rq *Req) SignedIn() bool {
 	return rq.Asked.SignedIn()
 }
 
+// metaPages: every page the request lists, each with its stamp
+// (ListedStats: none where that failed as a whole, as PageFiles), for a
+// caller about to ask their meta entries by those stamps (metaAt), so no
+// page is asked again for its own; the cache filled first where it is
+// empty (fillPageMeta).
+func (rq *Req) metaPages(cn *Content) []pagefiles.PageStat {
+	stats, err := rq.ListedStats(cn)
+	if err != nil {
+		return nil
+	}
+	cn.fillPageMeta(rq.context())
+	return stats
+}
+
 // AllBacklinkCounts: how many pages link to each slug, of those the
 // request may see (rq nil: all).
 func (cn *Content) AllBacklinkCounts(rq *Req) map[string]int {
 	counts := map[string]int{}
-	for _, p := range rq.PageFiles(cn) {
+	for _, p := range rq.metaPages(cn) {
 		if cn.HiddenPage(rq, p.Slug) {
 			continue
 		}
-		_, targets := cn.PageMeta(p.Path, p.Slug)
-		for t := range targets {
+		for t := range cn.metaAt(rq.context(), p.Slug, p.At).Targets {
 			if t != p.Slug {
 				counts[t]++
 			}
@@ -633,6 +710,7 @@ func (cn *Content) FindBacklinks(slug string) []pagefiles.PageRef {
 // FindBacklinksIn: FindBacklinks among pages.
 func (cn *Content) FindBacklinksIn(pages []pagefiles.PageFile, slug string) []pagefiles.PageRef {
 	var out []pagefiles.PageRef
+	cn.fillPageMeta(context.Background())
 	for _, p := range pages {
 		if p.Slug == slug {
 			continue

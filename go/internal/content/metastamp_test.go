@@ -1,0 +1,174 @@
+package content
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"zonewiki/internal/storage"
+)
+
+// metaStampNoFile: the page slug's file made a folder, which the store
+// can't stamp (an error, not "not there") for root too.
+func metaStampNoFile(t *testing.T, cn *Content, slug string) {
+	t.Helper()
+	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md")
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(p, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cn.PageStore().Stat(context.Background(), slug); err == nil || os.IsNotExist(err) {
+		t.Fatalf("%s's stamp read as %v: the test asks nothing", slug, err)
+	}
+}
+
+// A page's meta entry or noshare answer cached by its stamp is never
+// served once the stamp can't be read: the meta entry is the slug's name
+// alone (and goes from the cache), and sharing mode hides the page.
+func TestCachesByStampServeNothingWithoutAStamp(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, map[string]string{"notes/a": "# Alpha\n\n[[b]]\n"})
+	if e := cn.PageMetaEntryOf("", "notes/a"); e.Title != "Alpha" {
+		t.Fatalf("title %q", e.Title)
+	}
+	if cn.IsNoshare("notes/a") {
+		t.Fatal("notes/a is noshare")
+	}
+	metaStampNoFile(t, cn, "notes/a")
+	if e := cn.PageMetaEntryOf("", "notes/a"); e.Title == "Alpha" || e.Targets["b"] {
+		t.Errorf("the cached entry served without a stamp: %+v", e)
+	}
+	cn.metaMu.Lock()
+	_, kept := cn.MetaCache["notes/a"]
+	cn.metaMu.Unlock()
+	if kept {
+		t.Error("the entry of a page whose stamp can't be read stays cached")
+	}
+	if !cn.IsNoshare("notes/a") {
+		t.Error("the cached noshare answer served without a stamp")
+	}
+}
+
+// A page at a name every store refuses whatever the rules say
+// (storage.CleanRel: a file system's own folder at the top), which
+// SafePath takes, is not known to be for sharing: hidden in sharing mode,
+// with its noshare tag or without.
+func TestSharingModeHidesAPageTheStoreWontRead(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, map[string]string{"notes/index": "# Notes\n"})
+	dir := filepath.Join(cn.Cfg.Data, "lost+found")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"tagged": "---\ntags: noshare\n---\n# T\n", "plain": "# P\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name+".md"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		slug := "lost+found/" + name
+		if cn.SafePath(slug) == "" {
+			t.Fatalf("SafePath refuses %s: the test asks nothing", slug)
+		}
+		if !cn.IsNoshare(slug) {
+			t.Errorf("%s, which the store won't read, is for sharing", slug)
+		}
+	}
+}
+
+// metaStampEnding: a context that ends after its Err was asked left
+// times: a listing that hands out pages and then fails as a whole.
+type metaStampEnding struct {
+	context.Context
+	left int
+}
+
+// Err: nil left times, then context.Canceled.
+func (c *metaStampEnding) Err() error {
+	if c.left--; c.left < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+// The meta cache's first fill reads every page in one listing of their
+// texts, each entry by the stamp of the text read; a listing that fails
+// as a whole after it handed out pages (the request's context ended)
+// keeps nothing, and a filled cache isn't filled again.
+func TestPageMetaFillsThroughTexts(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n"})
+	ctx, count := context.Background(), &metaStampEnding{Context: context.Background(), left: 1 << 30}
+	if err := cn.PageStore().Texts(count, storage.Whole(), func(storage.PageInfo, string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	asks, handed := 1<<30-count.left, 0
+	err := cn.PageStore().Texts(&metaStampEnding{ctx, asks - 1}, storage.Whole(), func(storage.PageInfo, string) bool { handed++; return true })
+	if err == nil || handed == 0 {
+		t.Fatalf("the listing ending at its last ask handed %d pages, %v: the test asks nothing", handed, err)
+	}
+	cn.fillPageMeta(&metaStampEnding{ctx, asks - 1})
+	if n := len(cn.MetaCache); n != 0 {
+		t.Fatalf("%d entries kept of a listing that failed", n)
+	}
+	cn.fillPageMeta(ctx)
+	for _, slug := range []string{"a", "b"} {
+		pi, err := cn.PageStore().Stat(ctx, slug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e, ok := cn.MetaCache[slug]; !ok || e.At != pi.At {
+			t.Errorf("%s: kept %v, at %v, now %v", slug, ok, e.At, pi.At)
+		}
+	}
+	if !cn.MetaCache["a"].Targets["b"] {
+		t.Errorf("a's targets %v", cn.MetaCache["a"].Targets)
+	}
+	delete(cn.MetaCache, "b")
+	if cn.fillPageMeta(ctx); len(cn.MetaCache) != 1 {
+		t.Errorf("a filled cache filled again: %d entries", len(cn.MetaCache))
+	}
+}
+
+// metaStampWiki: a wiki of n pages in folders of 100, each linking to
+// the next, its meta cache filled.
+func metaStampWiki(b *testing.B, n int) *Content {
+	pages := map[string]string{}
+	for i := range n {
+		pages[fmt.Sprintf("f%d/p%d", i/100, i)] = fmt.Sprintf("# P%d\n\n[[p%d]]\n", i, i+1)
+	}
+	cn := testContent(b, pages)
+	cn.AllBacklinkCounts(nil)
+	return cn
+}
+
+// Every page's meta entry, warm, asked as a view asks it: by its file
+// (PageMetaEntryOf: a Stat of the store a page) or by the stamp the
+// request's listing gave (metaAt: none). The saving design section 5
+// names; measured by alternating runs on a quiet machine, never under
+// load.
+func BenchmarkPageMetaByStamp(b *testing.B) {
+	for _, n := range []int{5000, 20000} {
+		cn := metaStampWiki(b, n)
+		stats, err := (*Req)(nil).ListedStats(cn)
+		if err != nil {
+			b.Fatal(err)
+		}
+		ctx := context.Background()
+		b.Run(fmt.Sprintf("stat/%d", n), func(b *testing.B) {
+			for b.Loop() {
+				for _, p := range stats {
+					cn.PageMetaEntryOf(p.Path, p.Slug)
+				}
+			}
+		})
+		b.Run(fmt.Sprintf("listed/%d", n), func(b *testing.B) {
+			for b.Loop() {
+				for _, p := range stats {
+					cn.metaAt(ctx, p.Slug, p.At)
+				}
+			}
+		})
+	}
+}
