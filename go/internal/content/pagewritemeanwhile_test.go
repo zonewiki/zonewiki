@@ -200,7 +200,7 @@ func TestARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
 	if err := os.WriteFile(hand, []byte(meanwhileHand), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	script := "#!/bin/sh\ncase \" $* \" in *\" show \"*) [ -f '" + mark + "' ] || { cp '" + hand + "' '" + page + "'; : > '" + mark + "'; } ;; esac\nexec '" + real + "' \"$@\"\n"
+	script := "#!/bin/sh\ncase \" $* \" in *\" cat-file blob \"*) [ -f '" + mark + "' ] || { cp '" + hand + "' '" + page + "'; : > '" + mark + "'; } ;; esac\nexec '" + real + "' \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

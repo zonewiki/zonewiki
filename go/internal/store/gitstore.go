@@ -5,11 +5,9 @@
 package store
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -688,32 +686,6 @@ func (st *Store) LogError(r GitResult, what string) error {
 	return fmt.Errorf("git couldn't give the %s (exit %d): %s", what, r.Code, strings.TrimSpace(r.Stderr))
 }
 
-// RenamedTo: which file commit sha renamed to make rel (git's rename
-// detection, as --follow uses it, on that one commit; "": none), and the
-// lines the rename added and deleted; an error where git couldn't say.
-func (st *Store) RenamedTo(sha, rel string) (added, deleted int, old string, err error) {
-	r := st.ownDiff("", "diff-tree", "--no-textconv", "--no-ext-diff", "-M", "-r", "--numstat", "-z", sha)
-	if r.Code != 0 {
-		return 0, 0, "", fmt.Errorf("git couldn't tell what commit %s renamed (exit %d): %s", sha, r.Code, strings.TrimSpace(r.Stderr))
-	}
-	// -z: "added\tdeleted\tpath\0", a rename "added\tdeleted\t\0old\0new\0".
-	fields := strings.Split(r.Stdout, "\x00")
-	for i := 0; i < len(fields); i++ {
-		cols := strings.SplitN(fields[i], "\t", 3)
-		if len(cols) != 3 || cols[2] != "" || i+2 >= len(fields) {
-			continue
-		}
-		src, dst := fields[i+1], fields[i+2]
-		i += 2
-		if dst == rel {
-			added, _ = strconv.Atoi(cols[0])
-			deleted, _ = strconv.Atoi(cols[1])
-			return added, deleted, src, nil
-		}
-	}
-	return 0, 0, "", nil
-}
-
 // GitLogAll: the wiki's commits, newest first, at most limit; since a day
 // (YYYY-MM-DD, from its start; "" for all), of these paths (pathspecs: a
 // file, or a folder with a "/" after it; none for all). The paths choose
@@ -796,119 +768,6 @@ func (st *Store) CommitOf(version string) (sha, what string, ok bool) {
 	return parts[0], history.CommitWhat(parts[3], history.CommitMarkOf(parts[1], parts[2])), true
 }
 
-// CommitChanges: every file the commit changed, with how (a rename is a
-// deletion and an addition; a merge changed none).
-func (st *Store) CommitChanges(sha string) []FileChange {
-	r := st.RunGit("diff-tree", "--root", "--no-commit-id", "-r", "--name-status", "--no-renames", "-z", sha)
-	if r.Code != 0 {
-		return nil
-	}
-	var out []FileChange
-	parts := strings.Split(r.Stdout, "\x00")
-	for i := 0; i+1 < len(parts); i += 2 {
-		if parts[i] != "" && parts[i+1] != "" {
-			out = append(out, FileChange{Path: parts[i+1], Kind: parts[i][0]})
-		}
-	}
-	return out
-}
-
-// CommitsChanges: the files each of the commits shas changed, by sha, from
-// one git (diff-tree --stdin; -z: a commit's sha, then each file's letter
-// and name): of a merge those it changed against each of its parents
-// (-m), each file once. A commit git didn't answer for (a failed call, an
-// empty commit) has none: its files aren't known, and whoever asks what
-// it says is told in Zonewiki's words (PastSeer.split).
-func (st *Store) CommitsChanges(shas []string) map[string][]FileChange {
-	out := map[string][]FileChange{}
-	if len(shas) == 0 {
-		return out
-	}
-	r := st.RunGitIn(history.GitTimeout, strings.Join(shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-m", "-r", "--name-status", "--no-renames", "-z")
-	if r.Code != 0 {
-		return out
-	}
-	parts := strings.Split(r.Stdout, "\x00")
-	sha := ""
-	listed := map[string]map[string]bool{} // by sha, its files listed
-	for i := 0; i < len(parts); i++ {
-		switch p := strings.TrimSpace(parts[i]); {
-		case p == "":
-		case history.ShaRE.MatchString(p) && len(p) >= 40:
-			sha = p
-			if listed[sha] == nil {
-				listed[sha] = map[string]bool{}
-			}
-		case i+1 < len(parts) && sha != "":
-			if path := parts[i+1]; !listed[sha][path] {
-				listed[sha][path] = true
-				out[sha] = append(out[sha], FileChange{Path: path, Kind: p[0]})
-			}
-			i++
-		}
-	}
-	return out
-}
-
-// lastCommitsOf: the n latest commits that changed the file (relative to
-// the wiki), newest first; not across renames.
-func (st *Store) lastCommitsOf(rel string, n int) []string {
-	return strings.Fields(st.RunGit("log", "-n", strconv.Itoa(n), "--format=%H", "--", rel).Stdout)
-}
-
-// HistorySince: for every file, the commits from oldest (it included) to
-// HEAD that changed it, newest first. A file's lastCommitsOf(rel, n) is
-// its first n here as long as every commit asked about is in the range;
-// ok false when the range holds a merge, which a log limited to a path
-// simplifies and a plain one doesn't: then ask file by file (of).
-func (st *Store) HistorySince(oldest string) (history.FileHistory, bool) {
-	args := []string{"log", "-z", "--name-only", "--no-renames", "--format=%x1e%H %P", "HEAD"}
-	if parent := st.RunGit("rev-parse", "--verify", "-q", oldest+"^"); parent.Code == 0 {
-		args = append(args, "--not", strings.TrimSpace(parent.Stdout))
-	}
-	r := st.RunGit(args...)
-	if r.Code != 0 {
-		return nil, false
-	}
-	h := history.FileHistory{}
-	for _, record := range history.LogRecords(r.Stdout) {
-		head := strings.Fields(record.Head)
-		if len(head) == 0 {
-			continue
-		}
-		if len(head) > 2 {
-			return nil, false // a merge
-		}
-		for _, name := range record.Fields {
-			if name != "" {
-				h[name] = append(h[name], head[0])
-			}
-		}
-	}
-	return h, true
-}
-
-// HistoryOf: the last n commits that changed rel, as lastCommitsOf gives
-// them, from h; a nil history asks git.
-func (st *Store) HistoryOf(h history.FileHistory, rel string, n int) []string {
-	if h == nil {
-		return st.lastCommitsOf(rel, n)
-	}
-	last := h[rel]
-	return last[:min(n, len(last))]
-}
-
-// OldestCommit: of commits on HEAD's line, the one furthest from HEAD.
-func (st *Store) OldestCommit(shas []string) string {
-	oldest, far := "", -1
-	for _, sha := range shas {
-		if n, err := strconv.Atoi(strings.TrimSpace(st.RunGit("rev-list", "--count", sha+"..HEAD").Stdout)); err == nil && n > far {
-			oldest, far = sha, n
-		}
-	}
-	return oldest
-}
-
 // UncommittedSet: the files (relative to the wiki) git status calls
 // changed, in one call, as IsUncommitted asks for one file; an error
 // where git couldn't say (never an empty set).
@@ -941,27 +800,6 @@ func (st *Store) LatestCommits(n int) history.RecentCommits {
 	return out
 }
 
-// LatestShas: the wiki's n latest commits, as LatestCommits finds them
-// (the same git log), by sha.
-func (st *Store) LatestShas(n int) map[string]bool {
-	out := map[string]bool{}
-	for _, sha := range strings.Fields(st.RunGit("log", "-n", strconv.Itoa(n), "--format=%H").Stdout) {
-		out[sha] = true
-	}
-	return out
-}
-
-// NewestFirst: where each of the wiki's n latest commits stands among
-// them, newest first, children before their parents (--topo-order: commits
-// of one second are in their order too).
-func (st *Store) NewestFirst(n int) map[string]int {
-	at := map[string]int{}
-	for i, sha := range strings.Fields(st.RunGit("rev-list", "--topo-order", "-n", strconv.Itoa(n), "HEAD", "--").Stdout) {
-		at[sha] = i
-	}
-	return at
-}
-
 // IsUncommitted: the file differs from its last commit (or was never
 // committed): edits auto-saved by the editor, or made on disk. An error
 // where git couldn't say (never "not uncommitted").
@@ -978,31 +816,6 @@ func (st *Store) IsUncommitted(path string) (bool, error) {
 		return false, fmt.Errorf("git couldn't say whether %s is committed (exit %d): %s", rel, r.Code, strings.TrimSpace(r.Stderr))
 	}
 	return strings.TrimSpace(r.Stdout) != "", nil
-}
-
-// GitShow: a file as a commit has it (ok false when it hasn't).
-func (st *Store) GitShow(sha, path string) (string, bool) {
-	rel, ok := st.WikiRel(path)
-	if !ok {
-		return "", false
-	}
-	r := st.RunGit("show", sha+":"+rel)
-	return r.Stdout, r.Code == 0
-}
-
-// GitBlob: the file rel (relative to the wiki) as a commit has it, byte
-// for byte (ok false when it hasn't): an upload put back as it was. Not
-// GitShow, which reads text and makes its line ends "\n", which would
-// change a picture's bytes.
-func (st *Store) GitBlob(sha, rel string) ([]byte, bool) {
-	var buf bytes.Buffer
-	failed := false
-	r := st.WikiRepo().Stream(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, func(out io.Reader) bool {
-		_, err := io.Copy(&buf, out)
-		failed = err != nil
-		return false
-	}, "cat-file", "blob", sha+":"+rel)
-	return buf.Bytes(), r.Code == 0 && !failed
 }
 
 // RelativeTime: "2 days ago".
@@ -1086,40 +899,4 @@ func (st *Store) UncommittedOf(said string) []UncommittedFile {
 		files = append(files, f)
 	}
 	return files
-}
-
-// gitDiff: what a commit changed in a file; also: its name before the
-// commit, when the commit renamed it, so the rename is seen as one.
-func (st *Store) gitDiff(sha string, paths ...string) (string, bool) {
-	args := []string{"show", "--no-textconv", "--no-ext-diff", "--format=", "--patch", "-M", sha, "--"}
-	seen := map[string]bool{}
-	for _, p := range paths {
-		rel, ok := st.WikiRel(p)
-		if !ok {
-			return "", false
-		}
-		if !seen[rel] {
-			seen[rel] = true
-			args = append(args, rel)
-		}
-	}
-	r := st.ownDiff("", args...)
-	return strings.TrimSpace(r.Stdout), r.Code == 0
-}
-
-// GitDiffRange: what changed in a page from the commit from to the commit
-// to, as one patch: its file then (fromPath) against its file now
-// (toPath), which a rename in between makes two names.
-func (st *Store) GitDiffRange(from, to, fromPath, toPath string) (string, bool) {
-	a, ok := st.WikiRel(fromPath)
-	b, ok2 := st.WikiRel(toPath)
-	if !ok || !ok2 {
-		return "", false
-	}
-	args := []string{"diff", "--no-textconv", "--no-ext-diff", "-M", from, to, "--", a}
-	if b != a {
-		args = append(args, b)
-	}
-	r := st.ownDiff("", args...)
-	return strings.TrimSpace(r.Stdout), r.Code == 0
 }

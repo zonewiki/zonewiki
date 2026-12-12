@@ -1,0 +1,163 @@
+package store
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// versionReadsRepo: a wiki whose a.md is written (wrote), an upload with
+// "\r\n" in it put beside it, a.md changed (changed), then moved to b.md
+// (moved), one commit each.
+func versionReadsRepo(t *testing.T) (st *Store, wrote, changed, moved string) {
+	t.Helper()
+	st = pageHistoryRepo(t)
+	text := "# A\nsome lines to keep it the same file\nand more of them\n"
+	wrote = pageHistoryWrite(t, st, "a.md", text, "Create a")
+	pageHistoryWrite(t, st, "u.bin", "one\r\ntwo\r\n", "Upload u")
+	changed = pageHistoryWrite(t, st, "a.md", text+"two\n", "Update a")
+	moved = pageHistoryRename(t, st, "a.md", "b.md")
+	return st, wrote, changed, moved
+}
+
+// versionReadsNone: whether each read the store hands on to the history
+// says it couldn't (ok false, an error, or none where its callers take
+// none for that), never what it would answer with the history readable;
+// what answered otherwise, one line each.
+func versionReadsNone(st *Store, wrote, changed, moved string) []string {
+	var wrong []string
+	say := func(what string, bad bool) {
+		if bad {
+			wrong = append(wrong, what)
+		}
+	}
+	a, b := filepath.Join(st.Cfg.Data, "a.md"), filepath.Join(st.Cfg.Data, "b.md")
+	_, ok := st.GitShow(changed, a)
+	say("GitShow", ok)
+	_, ok = st.GitBlob(changed, "u.bin")
+	say("GitBlob", ok)
+	say("CommitChanges", st.CommitChanges(moved) != nil)
+	say("CommitsChanges", len(st.CommitsChanges([]string{moved})) != 0)
+	say("CommitsRenames", len(st.CommitsRenames([]string{moved})) != 0)
+	_, _, _, err := st.RenamedTo(moved, "b.md")
+	say("RenamedTo", err == nil)
+	say("HistoryOf", st.HistoryOf(nil, "b.md", 2) != nil)
+	_, ok = st.HistorySince(wrote)
+	say("HistorySince", ok)
+	_, ok = st.HistorySince("")
+	say("HistorySince from the first", ok)
+	say("OldestCommit", st.OldestCommit([]string{changed, wrote}) != "")
+	say("LatestShas", len(st.LatestShas(3)) != 0)
+	say("NewestFirst", len(st.NewestFirst(3)) != 0)
+	_, ok = st.gitDiff(changed, a)
+	say("gitDiff", ok)
+	_, ok = st.GitDiffRange(wrote, moved, a, b)
+	say("GitDiffRange", ok)
+	_, _, ok = st.PageChange("b.md", b)
+	say("PageChange", ok)
+	return wrong
+}
+
+// The reads answer what the history says: a file at a version and its
+// parent ("^"), byte for byte for an upload; a move as a removal and an
+// addition in the order of their names, and as a rename with its lines;
+// the latest versions; a version's diff and a range's across the move.
+func TestVersionReadsAnswer(t *testing.T) {
+	t.Parallel()
+	st, wrote, changed, moved := versionReadsRepo(t)
+	a, b := filepath.Join(st.Cfg.Data, "a.md"), filepath.Join(st.Cfg.Data, "b.md")
+	if text, ok := st.GitShow(moved+"^", a); !ok || !strings.HasSuffix(text, "two\n") {
+		t.Errorf("GitShow of a at moved^: %q %v", text, ok)
+	}
+	if text, ok := st.GitShow("HEAD", a); ok {
+		t.Errorf("GitShow of a at HEAD, after its move: %q", text)
+	}
+	if text, ok := st.GitShow("HEAD~1", a); ok {
+		t.Errorf("GitShow of a revision no commitRev: %q", text)
+	}
+	if blob, ok := st.GitBlob(changed, "u.bin"); !ok || string(blob) != "one\r\ntwo\r\n" {
+		t.Errorf("GitBlob: %q %v", blob, ok)
+	}
+	if got := st.CommitChanges(moved); len(got) != 2 || got[0].Path != "a.md" || got[0].Kind != 'D' || got[1].Path != "b.md" || got[1].Kind != 'A' {
+		t.Errorf("CommitChanges of the move: %+v", got)
+	}
+	if got := st.CommitsChanges([]string{changed, "--all"}); len(got) != 1 || len(got[changed]) != 1 || got[changed][0].Kind != 'M' {
+		t.Errorf("CommitsChanges: %+v", got)
+	}
+	if added, deleted, old, err := st.RenamedTo(moved, "b.md"); old != "a.md" || added != 0 || deleted != 0 || err != nil {
+		t.Errorf("RenamedTo: %s +%d -%d %v", old, added, deleted, err)
+	}
+	if _, _, old, err := st.RenamedTo(changed, "b.md"); old != "" || err != nil {
+		t.Errorf("RenamedTo of a commit that didn't touch b.md: %q %v", old, err)
+	}
+	if got := st.LatestShas(2); len(got) != 2 || !got[moved] || !got[changed] {
+		t.Errorf("LatestShas: %v", got)
+	}
+	if got := st.NewestFirst(3); len(got) != 3 || got[moved] != 0 || got[changed] != 1 || slices.Contains(slices.Collect(maps.Keys(got)), wrote) {
+		t.Errorf("NewestFirst: %v", got)
+	}
+	if len(st.LatestShas(0)) != 0 || len(st.NewestFirst(0)) != 0 || st.HistoryOf(nil, "b.md", 0) != nil {
+		t.Error("none asked: some")
+	}
+	if d, ok := st.gitDiff(moved, b, a); !ok || !strings.Contains(d, "rename from a.md") {
+		t.Errorf("gitDiff of the move: %q %v", d, ok)
+	}
+	if d, ok := st.GitDiffRange(wrote, "HEAD", a, b); !ok || !strings.Contains(d, "+two") {
+		t.Errorf("GitDiffRange across the move: %q %v", d, ok)
+	}
+	if _, at, ok := st.PageChange("b.md", b); !ok || at.IsZero() {
+		t.Errorf("PageChange of b: %v %v", at, ok)
+	}
+}
+
+// Each read says it couldn't where every git it runs fails, where the
+// wiki's .git is gone under a running wiki, and where the wiki's folder
+// is: never "none there", "no history" or an empty diff.
+func TestVersionReadsRefuseWhereTheHistoryCant(t *testing.T) {
+	t.Run("git fails", func(t *testing.T) {
+		st, wrote, changed, moved := versionReadsRepo(t)
+		deletedHistoryFailingGit(t, "rev-parse", "log", "cat-file", "ls-tree", "diff-tree", "merge-base", "hash-object", "show", "diff", "status")
+		if wrong := versionReadsNone(st, wrote, changed, moved); len(wrong) > 0 {
+			t.Errorf("answered: %v", wrong)
+		}
+	})
+	t.Run(".git gone", func(t *testing.T) {
+		st, wrote, changed, moved := versionReadsRepo(t)
+		if err := os.Rename(filepath.Join(st.Cfg.Data, ".git"), filepath.Join(st.Cfg.Data, ".git-away")); err != nil {
+			t.Fatal(err)
+		}
+		if wrong := versionReadsNone(st, wrote, changed, moved); len(wrong) > 0 {
+			t.Errorf("answered: %v", wrong)
+		}
+	})
+	t.Run("folder gone", func(t *testing.T) {
+		st, wrote, changed, moved := versionReadsRepo(t)
+		st.Cfg.Data = filepath.Join(t.TempDir(), "gone")
+		if wrong := versionReadsNone(st, wrote, changed, moved); len(wrong) > 0 {
+			t.Errorf("answered: %v", wrong)
+		}
+	})
+}
+
+// Where the history can't give oldest's own commit (its log fails), but
+// would give the versions after it, HistorySince says it couldn't, never
+// the whole log as for a commit with no parent; where the count of a
+// move's lines fails, RenamedTo is an error, never "no rename".
+func TestVersionReadsRefuseWhereOnePartFails(t *testing.T) {
+	st, _, changed, moved := versionReadsRepo(t)
+	deletedHistoryFailingGit(t, "--no-walk")
+	if h, ok := st.HistorySince(changed); ok {
+		t.Errorf("HistorySince: %v", h)
+	}
+	if got := st.HistoryOf(nil, "b.md", 3); !slices.Equal(got, []string{moved}) {
+		t.Errorf("HistoryOf b, its log readable: %v", got)
+	}
+
+	deletedHistoryFailingGit(t, "diff-tree")
+	if added, deleted, old, err := st.RenamedTo(moved, "b.md"); err == nil {
+		t.Errorf("RenamedTo: %s +%d -%d", old, added, deleted)
+	}
+}

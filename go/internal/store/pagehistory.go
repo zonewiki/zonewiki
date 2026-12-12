@@ -1,6 +1,6 @@
 // A page's history as git keeps it, read for the layers above, which ask
 // these operations and pass git no arguments of their own: a file's log
-// (FileLog), what commits renamed (CommitsRenames), what a page's file
+// (FileLog), what a page's file
 // has not yet committed (UncommittedDiff, PageChange). Beside versions.go,
 // which reads a page's versions from such a log. Who may see any of it is
 // decided above, with the same inputs as before; these only read. What
@@ -17,6 +17,7 @@ import (
 	"time"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/storage"
 )
 
 // FileLog: the commits of the file rel (relative to the wiki), newest
@@ -81,41 +82,6 @@ func (st *Store) parseFileLog(out, rel string) []GitEntry {
 	return entries
 }
 
-// CommitsRenames: what each of the commits shas renamed, old → new path,
-// as git finds renames against a commit's first parent, asked of one git
-// (the commits on its standard input); none for a commit git didn't
-// answer, or that isn't a commit's id (not asked).
-func (st *Store) CommitsRenames(shas []string) map[string]map[string]string {
-	got := map[string]map[string]string{}
-	var asked []string
-	for _, sha := range shas {
-		if history.ShaRE.MatchString(sha) {
-			asked = append(asked, sha)
-		}
-	}
-	if len(asked) == 0 {
-		return got
-	}
-	out := st.ownDiff(strings.Join(asked, "\n")+"\n", "diff-tree", "--no-textconv", "--no-ext-diff", "--stdin", "--root", "-M", "-r", "--name-status", "-z").Stdout
-	f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
-	at := ""
-	for i := 0; i < len(f); i++ {
-		switch p := strings.TrimSpace(f[i]); {
-		case history.ShaRE.MatchString(p) && len(p) >= 40: // the commit
-			at = p
-		case strings.HasPrefix(p, "R") && i+2 < len(f) && at != "":
-			if got[at] == nil {
-				got[at] = map[string]string{}
-			}
-			got[at][f[i+1]] = f[i+2]
-			i += 2
-		default:
-			i++
-		}
-	}
-	return got
-}
-
 // UncommittedDiff: what is changed in the file at path since its last
 // commit, as a patch (a file never committed: all of it added); "" for
 // none. An error where git couldn't say (a failed or timed-out status or
@@ -162,14 +128,19 @@ func (st *Store) PageChange(rel, path string) (dirty bool, at time.Time, ok bool
 	}
 	ok = r.Code == 0
 	if rel, in := st.WikiRel(path); in {
-		// The file is as committed under this name, so its latest commit is
-		// this name's (no --follow, which walks the whole history: 0.1 s at
-		// 200,000 commits, where the commit-graph's filters answer in 5 ms).
-		r := st.RunGit("log", "-n", "1", "--format=%at", "--", rel)
-		if secs, err := strconv.ParseInt(strings.TrimSpace(r.Stdout), 10, 64); err == nil {
-			at = time.Unix(secs, 0)
+		// The file is as committed under this name, so its latest version is
+		// this name's (the history's Log of one name, not followed through
+		// moves, which would walk the whole history: 0.1 s at 200,000
+		// commits, where the commit-graph's filters answer in 5 ms).
+		h, ctx, cancel, err := st.history()
+		if err == nil {
+			err = h.Log(ctx, storage.LogAsk{Rel: rel, Max: 1}, func(c storage.Change) bool {
+				at = c.At
+				return false
+			})
+			cancel()
 		}
-		ok = ok && r.Code == 0
+		ok = ok && err == nil
 	}
 	return false, at, ok
 }
