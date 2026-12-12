@@ -1331,10 +1331,14 @@ func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func
 		found(a.Name)
 		return tasksyntax.ListRefOn(mine, a.Name, space)
 	}
+	pages, err := sps.privateFolderPages(folder)
+	if err != nil {
+		return nil, nil, err
+	}
 	var files []pagefiles.FileWrite
 	var paths []string
-	for _, page := range sps.IterPages() {
-		if !strings.HasPrefix(strings.ToLower(page.Slug), strings.ToLower(folder)+"/") || sps.ListsHome(page.Slug) != mine {
+	for _, page := range pages {
+		if sps.ListsHome(page.Slug) != mine {
 			continue
 		}
 		text, err := pagefiles.ReadText(page.Path)
@@ -1346,6 +1350,33 @@ func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func
 		}
 	}
 	return files, paths, nil
+}
+
+// privateFolderPages: the pages of folder, a folder of a user's Private
+// (spaces/~/<user>/<name>), in any case of its name, as PlaceOf reads a
+// path, every one of them by the store's listing (Folders, then Names
+// of each). A listing that isn't whole, one that skipped an entry too
+// (storage.Skipped), refuses Only me with nothing written, logged with
+// what it skipped: a page left out would keep a plain list name that the
+// space then reads as its own.
+func (sps *Spaces) privateFolderPages(folder string) ([]pagefiles.PageFile, error) {
+	ctx, top := context.Background(), path.Dir(folder)
+	var pages []pagefiles.PageFile
+	found, err := sps.PageStore().Folders(ctx, top)
+	for _, f := range found {
+		if err != nil || !strings.EqualFold(f, folder) {
+			continue
+		}
+		err = sps.PageStore().Names(ctx, storage.Under(f), func(slug string) bool {
+			pages = append(pages, pagefiles.PageFile{Path: filepath.Join(sps.Cfg.Data, filepath.FromSlash(slug)+".md"), Slug: slug})
+			return true
+		})
+	}
+	if err != nil {
+		oplog.Logf("only me of %s: %v", folder, err)
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgPrivatePagesUnlisted, folder)
+	}
+	return pagefiles.SortPages(pages), nil
 }
 
 // privateListsUnread: Only me of folder refused, nothing written, for the

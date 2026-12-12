@@ -5,25 +5,28 @@ package spaces
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 )
 
-// spacesMakePrivateSkips: spacesS3Skips' kinds of entry a page listing
+// privateChecksSkips: spacesS3Skips' kinds of entry a page listing
 // skips, but a socket in place of the pipe: no file either, and one that
 // a read which got past the listing can't hang on (open fails at once),
 // so a check taken away fails its test, not the run's timeout.
-var spacesMakePrivateSkips = map[string]func(t *testing.T, wk *spacesTestWiki, rel string){
-	"socket":        spacesMakePrivateSocket,
+var privateChecksSkips = map[string]func(t *testing.T, wk *spacesTestWiki, rel string){
+	"socket":        privateChecksSocket,
 	"locked folder": spacesS3Skips["locked folder"],
 }
 
-// spacesMakePrivateSocket plants a socket at rel (a page's path) in wk:
+// privateChecksSocket plants a socket at rel (a page's path) in wk:
 // bound where its name is short enough, then moved there.
-func spacesMakePrivateSocket(t *testing.T, wk *spacesTestWiki, rel string) {
+func privateChecksSocket(t *testing.T, wk *spacesTestWiki, rel string) {
 	t.Helper()
 	short, err := os.MkdirTemp("", "zs")
 	if err != nil {
@@ -47,9 +50,9 @@ func spacesMakePrivateSocket(t *testing.T, wk *spacesTestWiki, rel string) {
 	}
 }
 
-// spacesMakePrivateEach runs test once for each kind of skipped entry.
-func spacesMakePrivateEach(t *testing.T, test func(t *testing.T, skip func(t *testing.T, wk *spacesTestWiki, rel string))) {
-	for kind, skip := range spacesMakePrivateSkips {
+// privateChecksEach runs test once for each kind of skipped entry.
+func privateChecksEach(t *testing.T, test func(t *testing.T, skip func(t *testing.T, wk *spacesTestWiki, rel string))) {
+	for kind, skip := range privateChecksSkips {
 		t.Run(kind, func(t *testing.T) { test(t, skip) })
 	}
 }
@@ -60,12 +63,12 @@ func spacesMakePrivateEach(t *testing.T, test func(t *testing.T, skip func(t *te
 // stopped, pages perhaps left behind. The plan's question takes its yes
 // from that listing, so it is the plan's one look at them.
 func TestMakePrivateAgainsListingOfTheSpaceRefusesWhatItSkipped(t *testing.T) {
-	spacesMakePrivateEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
+	privateChecksEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := spacesSpacesWiki(t)
 		spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 		spacesPutFile(t, wk, "spaces/~/alice/shed/beds.md", []byte("# Beds\n"))
 		alice := access.AsUser("alice")
-		sp, p := spacesMakePrivateSpace(t, wk, "shed")
+		sp, p := privateChecksSpace(t, wk, "shed")
 		if again, _, _, err := wk.makePrivateAgain(alice, sp, p); !again || err != nil {
 			t.Fatalf("no finish before: %v, %v", again, err)
 		}
@@ -86,8 +89,8 @@ func TestMakePrivateAgainsListingOfTheSpaceRefusesWhatItSkipped(t *testing.T) {
 func TestMakePrivateAgainsListingOfTheFolderInPrivateRefusesWhatItSkipped(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
-	sp, p := spacesMakePrivateSpace(t, wk, "shed")
-	spacesMakePrivateSocket(t, wk, "spaces/~/alice/shed/deep/odd.md")
+	sp, p := privateChecksSpace(t, wk, "shed")
+	privateChecksSocket(t, wk, "spaces/~/alice/shed/deep/odd.md")
 	if again, _, _, err := wk.makePrivateAgain(access.AsUser("alice"), sp, p); again || err == nil {
 		t.Errorf("past the entry skipped: again %v, %v", again, err)
 	}
@@ -96,9 +99,9 @@ func TestMakePrivateAgainsListingOfTheFolderInPrivateRefusesWhatItSkipped(t *tes
 // folderInTheWay, alone: a folder of the space's name in Private whose
 // listing skipped an entry is in the way, never an empty one.
 func TestMakePrivatesFolderInTheWayRefusesWhatItSkipped(t *testing.T) {
-	spacesMakePrivateEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
+	privateChecksEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := makePrivateWiki(t)
-		sp, p := spacesMakePrivateSpace(t, wk, "shed")
+		sp, p := privateChecksSpace(t, wk, "shed")
 		skip(t, wk, "spaces/~/alice/shed/odd.md")
 		if err := wk.folderInTheWay(access.AsUser("alice"), sp, p); err == nil {
 			t.Error("a folder whose listing skipped an entry is none in the way")
@@ -111,7 +114,7 @@ func TestMakePrivatesFolderInTheWayRefusesWhatItSkipped(t *testing.T) {
 // page then, refuses the move with nothing done: no private space's file,
 // the space not ended.
 func TestMakePrivatesMoveRefusesWhatItsListingSkipped(t *testing.T) {
-	spacesMakePrivateEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
+	privateChecksEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := spacesSpacesWiki(t)
 		spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 		alice := access.AsUser("alice")
@@ -135,9 +138,9 @@ func TestMakePrivatesMoveRefusesWhatItsListingSkipped(t *testing.T) {
 	})
 }
 
-// spacesMakePrivateSpace: the space name and its place, as Make private
+// privateChecksSpace: the space name and its place, as Make private
 // reads them.
-func spacesMakePrivateSpace(t *testing.T, wk *spacesTestWiki, name string) (people.Space, place.Place) {
+func privateChecksSpace(t *testing.T, wk *spacesTestWiki, name string) (people.Space, place.Place) {
 	t.Helper()
 	sp, ok := wk.Space(name)
 	p, mok := managedPlace(name)
@@ -145,4 +148,29 @@ func spacesMakePrivateSpace(t *testing.T, wk *spacesTestWiki, name string) (peop
 		t.Fatalf("no space %s", name)
 	}
 	return sp, p
+}
+
+// Only me of a folder of Private whose listing skipped an entry (a socket
+// named as a page, a folder below that can't be listed, in any case of
+// the folder's name) refuses, nothing written: no page re-pointed, no
+// space's file. Skipped, a page there would keep a plain name of alice's
+// list that the space then reads as its own (keepPlainListsFind).
+func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
+	privateChecksEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
+		for _, folder := range []string{"journal", "Journal"} {
+			wk := listNamesWiki(t, map[string]string{"spaces/~/alice/" + folder + "/day": "# Day\n\n[[tasks: list=todo]]\n"})
+			spacesMustList(t, wk, "alice", "todo", true)
+			skip(t, wk, "spaces/~/alice/"+folder+"/deep/odd.md")
+			_, err := wk.MakePrivateSpaceOp(access.AsUser("alice"), "journal", "")
+			if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), "spaces/~/alice/journal") || strings.Contains(err.Error(), wk.Cfg.Data) {
+				t.Errorf("%s: %v", folder, err)
+			}
+			if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/" + folder + "/day")); !strings.Contains(text, "[[tasks: list=todo]]") {
+				t.Errorf("%s: the page was re-pointed: %s", folder, text)
+			}
+			if pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, "~alice", "journal")) {
+				t.Errorf("%s: the space's file was written", folder)
+			}
+		}
+	})
 }

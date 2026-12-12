@@ -14,7 +14,7 @@ func TestASpacesNameIsTakenByAWatchOfItsFolder(t *testing.T) {
 	if wk.SpaceNameTaken("garden") {
 		t.Fatal("taken before anything names it")
 	}
-	spacesNameTakenFile(t, filepath.Join(wk.WatchDir(), "bob.json"), `{"watch":{"spaces/Garden/plan":1}}`)
+	nameTakenWrite(t, filepath.Join(wk.WatchDir(), "bob.json"), `{"watch":{"spaces/Garden/plan":1}}`)
 	if !wk.SpaceNameTaken("garden") {
 		t.Error("a watch of a page in its folder: the name isn't taken")
 	}
@@ -28,17 +28,17 @@ func TestASpacesNameIsTakenByAWatchOfItsFolder(t *testing.T) {
 func TestASpacesNameIsTakenWhereWhatNamesItCantBeRead(t *testing.T) {
 	plant := map[string]func(t *testing.T, wk *spacesTestWiki){
 		"grants file": func(t *testing.T, wk *spacesTestWiki) {
-			spacesNameTakenFile(t, wk.GrantsPath(), "{not json")
+			nameTakenWrite(t, wk.GrantsPath(), "{not json")
 		},
 		"watch file": func(t *testing.T, wk *spacesTestWiki) {
-			spacesNameTakenFile(t, filepath.Join(wk.WatchDir(), "bob.json"), "{not json")
+			nameTakenWrite(t, filepath.Join(wk.WatchDir(), "bob.json"), "{not json")
 		},
 		"watch folder": func(t *testing.T, wk *spacesTestWiki) {
 			if !folderModeHolds(t) {
 				t.Skip("this process lists a folder past its mode")
 			}
-			spacesNameTakenFile(t, filepath.Join(wk.WatchDir(), "bob.json"), "{}")
-			spacesNameTakenLock(t, wk.WatchDir())
+			nameTakenWrite(t, filepath.Join(wk.WatchDir(), "bob.json"), "{}")
+			nameTakenLock(t, wk.WatchDir())
 		},
 	}
 	for what, plant := range plant {
@@ -71,7 +71,7 @@ func TestASpacesNameIsTakenWhereItsFileCantBeLookedAt(t *testing.T) {
 	if !wk.FolderFreeToTake("garden") || wk.SpaceNameTaken("loft") {
 		t.Fatal("taken before anything names it")
 	}
-	spacesNameTakenLock(t, wk.StatePath(people.SpaceFilesDir))
+	nameTakenLock(t, wk.StatePath(people.SpaceFilesDir))
 	if !wk.SpaceNameTaken("loft") {
 		t.Error("loft isn't taken")
 	}
@@ -80,8 +80,8 @@ func TestASpacesNameIsTakenWhereItsFileCantBeLookedAt(t *testing.T) {
 	}
 }
 
-// spacesNameTakenFile writes text into the file p, its folder made.
-func spacesNameTakenFile(t *testing.T, p, text string) {
+// nameTakenWrite writes text into the file p, its folder made.
+func nameTakenWrite(t *testing.T, p, text string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
@@ -91,8 +91,8 @@ func spacesNameTakenFile(t *testing.T, p, text string) {
 	}
 }
 
-// spacesNameTakenLock makes the folder dir unreadable until the test ends.
-func spacesNameTakenLock(t *testing.T, dir string) {
+// nameTakenLock makes the folder dir unreadable until the test ends.
+func nameTakenLock(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.Chmod(dir, 0); err != nil {
 		t.Fatal(err)

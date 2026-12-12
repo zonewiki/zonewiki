@@ -146,6 +146,7 @@ const (
 const (
 	msgSpaceHasTasks        message = "%s has %s in no list. Move or delete them first."
 	msgSpaceTasksUnreadable message = "Nothing was done to %s: %s can't be read, so what it holds isn't known. Fix it or bring it back from its history first."
+	msgPrivatePagesUnlisted message = "Nothing was done to %s: not all of its pages can be read, so what they show isn't known. Fix them or bring them back from their history first."
 )
 
 // What a change in an ended space is refused with (WriteRefused), and
