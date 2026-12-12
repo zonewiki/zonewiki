@@ -271,7 +271,7 @@ Every link to "the tasks" goes here (the Tasks module links without a task list 
   and the pages that embed the list as its Backlinks (with a page view's side columns on big screens).
 - `?list=inbox` shows the Inbox, the tasks in no list, your own (Lists → The Inbox in `docs/spec/tasks.md`; `?list=none` too).
 - A name no list has shows a line that says so.
-- `?mine=1` shows My tasks, your home view, as one task app (Lists → My tasks in `docs/spec/tasks.md`; in a wiki without lists a redirect to `/tasks`).
+- `?mine=1` shows My tasks, your home view, as one task app (Lists → My tasks in `docs/spec/tasks.md`; in a wiki without lists a redirect to `/tasks` with the rest of the query: the tab, the grouping, the filter).
 - `?updates=1` redirects to `/updates`: Updates was a view here until it became a page of its own.
 - `?view=`, `?task=`, `?tag=`, `?search=`, `?new=1` work as for any embed.
 

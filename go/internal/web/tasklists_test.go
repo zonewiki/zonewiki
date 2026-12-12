@@ -183,6 +183,21 @@ func TestInboxScope(t *testing.T) {
 	}
 }
 
+// My tasks in a wiki without lists is every task, at /tasks: the link
+// keeps the rest of what it asks (the tab, the grouping, the filter), as
+// the manual's planning link /tasks?mine=1&view=open&group=none&search=by:tomorrow.
+func TestMyTasksWithoutListsKeepsTheQuery(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	w := team15aGet(t, wk, "alice", "/tasks?mine=1&view=open&group=none&search=by%3Atomorrow")
+	if loc := w.Header().Get("Location"); w.Code != 302 || loc != "/tasks?group=none&search=by%3Atomorrow&view=open" {
+		t.Errorf("%d %q", w.Code, loc)
+	}
+	if loc := team15aGet(t, wk, "alice", "/tasks?mine=1").Header().Get("Location"); loc != "/tasks" {
+		t.Errorf("mine alone: %q", loc)
+	}
+}
+
 // What /tasks?list= shows is chosen before anything is rendered
 // (listTasksCase): a list by its ref, named as the list has it, with the
 // pages that embed it as its Backlinks; the Inbox for inbox; and a name no

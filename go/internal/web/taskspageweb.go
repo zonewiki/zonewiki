@@ -33,9 +33,12 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 		c = sv.listTasksCase(rq, ref)
 	case q.Get("mine") != "":
 		// ?mine=1: My tasks, one task app; with no list in the wiki that is
-		// every task, at /tasks.
+		// every task, at /tasks, with the rest of what the link asks (the
+		// tab, the grouping, the filter).
 		if len(rq.TaskLists(sv.wk.Content)) == 0 {
-			http.Redirect(w, r, "/tasks", http.StatusFound)
+			q.Del("mine")
+			to := url.URL{Path: "/tasks", RawQuery: q.Encode()}
+			http.Redirect(w, r, to.String(), http.StatusFound)
 			return
 		}
 		c = sv.mineTasksCase(rq)
