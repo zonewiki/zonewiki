@@ -668,3 +668,28 @@ var storageReadsToday = map[string]int{
 	"transferstate.go spaceFiles.write":                          2,
 	"transferstate.go userFiles.write":                           1,
 }
+
+// The store keeps the page store it was first opened on, with the name
+// rules of that first call (store.OpenPages: functions can't be compared,
+// so a later caller's are never looked at): a second caller, opening it
+// first with rules of its own, would hold the access layer's page store to
+// those. So OpenPages has one caller, Access.PageStore, which hands the
+// access layer's pageRules every time; a use anywhere else (a call or a
+// value handed on) fails here. Not seen: the tests, which open stores of
+// their own folders.
+func TestThePageStoreIsOpenedByAccessAlone(t *testing.T) {
+	s, _ := readTypedSource(t)
+	var open types.Object
+	if tn, _ := s.store.Scope().Lookup("Store").(*types.TypeName); tn != nil {
+		open, _, _ = types.LookupFieldOrMethod(types.NewPointer(tn.Type()), true, s.store, "OpenPages")
+	}
+	if _, ok := open.(*types.Func); !ok {
+		t.Fatal("the store has no method Store.OpenPages: the guard would pass whatever the source says. Name what opens the pages now.")
+	}
+	found := s.outside(nil, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		return ok && s.info.Uses[id] == open
+	})
+	holdTo(t, nil, found, map[string]int{"internal/access/pagepaths.go PageStore": 1}, "an opening of the pages' store (Store.OpenPages) but Access.PageStore's",
+		"Ask Access.PageStore for the pages, which opens them on the access layer's name rules.")
+}

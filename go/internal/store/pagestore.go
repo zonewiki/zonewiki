@@ -28,7 +28,8 @@ type Pages interface {
 // caller (Access.PageStore) hands on every call, the same each time (its
 // package's pageRules): the store keeps those it was first opened on (a
 // caller with other rules would be held to those: functions can't be
-// compared, so none is looked for). Opened once a folder
+// compared, so none is looked for; so a second caller fails
+// TestThePageStoreIsOpenedByAccessAlone). Opened once a folder
 // (a test may set another) and kept; one that couldn't be opened (a folder
 // whose links can't be followed, a mount not there yet) is tried again on
 // the next call, and meanwhile answers every call with why: never "no
