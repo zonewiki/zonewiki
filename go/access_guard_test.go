@@ -1262,20 +1262,8 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 	if s.people == nil {
 		t.Fatal("package people wasn't read: the guard would pass whatever the source says")
 	}
-	find := func(key string) types.Object {
-		typ, name, method := strings.Cut(key, ".")
-		if !method {
-			return s.people.Scope().Lookup(key)
-		}
-		tn, ok := s.people.Scope().Lookup(typ).(*types.TypeName)
-		if !ok {
-			return nil
-		}
-		obj, _, _ := types.LookupFieldOrMethod(tn.Type(), true, s.people, name)
-		return obj
-	}
 	lookup := func(key string) types.Object { // an unexported name is no one else's to use: listed, it would guard nothing
-		if obj := find(key); obj != nil && obj.Exported() {
+		if obj := peopleObject(s.people, key); obj != nil && obj.Exported() {
 			return obj
 		}
 		return nil
@@ -1335,6 +1323,54 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 		}
 	}
 	peopleWikiOnlyInterfaces(t, s, only)
+	peopleWikiOnlyInterfacesTagged(t, s, only)
+}
+
+// peopleObject: the name key ("Name", or "Type.Method" or "Type.Field")
+// of package people; nil where it has none.
+func peopleObject(people *types.Package, key string) types.Object {
+	typ, name, method := strings.Cut(key, ".")
+	if !method {
+		return people.Scope().Lookup(key)
+	}
+	tn, ok := people.Scope().Lookup(typ).(*types.TypeName)
+	if !ok {
+		return nil
+	}
+	obj, _, _ := types.LookupFieldOrMethod(tn.Type(), true, people, name)
+	return obj
+}
+
+// peopleWikiOnlyInterfacesTagged: peopleWikiOnlyInterfaces over the files
+// only the build with the tag sqlitestore takes (the SQLite store,
+// go/sqlitestore.go), read and type-checked as that build
+// (readTaggedSource), so that the store, which Zonewiki's own build leaves
+// out, declares no interface a value of package people's could answer
+// either. only's names are found again by their keys in that build's
+// package people. A tagged build without the store's files fails: the
+// guard would read nothing there.
+func peopleWikiOnlyInterfacesTagged(t *testing.T, s *source, only map[types.Object]string) {
+	t.Helper()
+	tagged := readTaggedSource(t)
+	files := map[string]*ast.File{}
+	for name, f := range tagged.files {
+		if s.files[name] == nil {
+			files[name] = f
+		}
+	}
+	if files[sqliteMainFile] == nil || files[sqliteStoreFolder+"/open.go"] == nil || tagged.people == nil {
+		t.Fatalf("the build with the tag sqlitestore has no %s, %s/open.go or package people of its own (%d files only it takes): the guard would read nothing there", sqliteMainFile, sqliteStoreFolder, len(files))
+	}
+	taggedOnly := map[types.Object]string{}
+	for _, key := range only {
+		obj := peopleObject(tagged.people, key)
+		if obj == nil {
+			t.Fatalf("%s isn't in the tagged build's package people: the guard would hold the store to less there", key)
+		}
+		taggedOnly[obj] = key
+	}
+	tagged.files = files
+	peopleWikiOnlyInterfaces(t, tagged, taggedOnly)
 }
 
 // searchAsksWhoIsInWhat: the names of peopleWikiOnly search uses, as
