@@ -923,6 +923,7 @@ One timezone for the wiki, not one a user: with one each, "due today" would be a
 `timezone` is read with the settings (`LoadZone` in `go/internal/people/configfile.go`); a name that is no timezone is an error in the file, as any other, and the Wiki tab refuses it before it is written.
 The binary carries the timezone database (Go's `time/tzdata`), so an image without one knows the names too; `Local` isn't taken, since unset already says that.
 `Zone()` in `go/internal/store/clock.go` is the one place that says which timezone holds, and `Now()` is the clock in it: code never asks `time.Local` or `.Local()` (`TestTheZoneIsAskedInOnePlace` fails for one that does).
+The day is `Today()` (`go/internal/content/tasksyntax.go`), and a time shown to someone is `t.In(Zone())`: `time.Local` is the process's, not the wiki's.
 Git is run with `TZ` set to the timezone (`ZoneEnv`), so a commit carries its offset, and history asks git for times in it (`--date=format-local`): a commit made elsewhere, or before the timezone was set, reads in the wiki's time too.
 A change holds at once, as every change to the settings file; an import with `--users-only` takes `timezone` along, as it takes `locale`.
 
