@@ -1,0 +1,267 @@
+package wiki
+
+// The helpers news's own tests call: news over a content of its own
+// (testNews), made as NewWiki makes a wiki's, but without one, and copies
+// of the wiki's helpers those tests used, each with a *newsWiki. Named
+// news…, so none meets a name of another package's tests; the file moves
+// with news's tests (go/internal/news) as it is.
+
+import (
+	"bufio"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"zonewiki/internal/content"
+	"zonewiki/internal/people"
+	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
+)
+
+// newsWiki: a content and the news on it, side by side as a Wiki embeds
+// them, so that a test reaches both as it did on a wiki.
+type newsWiki struct {
+	*content.Content
+	*News
+}
+
+// testNews gives the test news of its own, on a content as content's
+// testContent makes one: a store of a fresh folder with these pages (slug
+// → text; pages under secret/ are not for sharing) and the settings
+// testWiki writes, the main space's first list written, and git on. Its
+// hooks are NewWiki's, bound to the news once it is made (news needs the
+// content, the content its hooks): a commit marks the task files
+// (NoteTaskCommit) and tells who its pages name anew (TellCommit); a
+// change of the settings does access's and content's parts of the wiki's
+// settingsTaken and kicks the morning's mail (KickDigests), but ends no
+// former admin's links (spaces'); a task written is news's (TaskWritten).
+// When the test ends, what it still had running has ended, as Wiki.Settle
+// waits for it.
+func testNews(t testing.TB, pages map[string]string) *newsWiki {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	var nw *News
+	var cn *content.Content
+	cn, err := content.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
+		func(c store.Commit) {
+			if c.Sha != "" {
+				cn.NoteTaskCommit(c.Changed, c.Sha)
+			}
+			nw.TellCommit(c)
+		},
+		func(old, s *people.Settings) {
+			_ = cn.EndGoneUsersGrants(old, s)
+			cn.ForgetSettingsCaches()
+			nw.KickDigests()
+		},
+		content.Hooks{TaskWritten: func(w content.TaskWrite) { nw.TaskWritten(w) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nw = newNews(cn)
+	t.Cleanup(func() { settleNews(cn) })
+	if err := cn.WriteMainSpace(""); err != nil {
+		t.Fatal(err)
+	}
+	cn.Cfg.GitEnabled = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	return &newsWiki{Content: cn, News: nw}
+}
+
+// settleNews: what the content still has running ended, as Wiki.Settle
+// waits for it: a pack a commit started (waited for up to ten seconds), a
+// change of the settings waiting for the requests running, and the mark
+// that follows a commit of task files not written (EndTasksMark).
+func settleNews(cn *content.Content) {
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		cn.Packing.Lock()
+		running := cn.Packing.Running
+		cn.Packing.Unlock()
+		if !running || time.Now().After(end) {
+			break
+		}
+	}
+	cn.Draining.Wait()
+	cn.EndTasksMark()
+}
+
+// newsConfig: test news with this settings file, Zonewiki started on it,
+// and a space's file for each group it names (WriteGroupSpaces), as the
+// wiki's configWiki.
+func newsConfig(t *testing.T, text string) (*newsWiki, string) {
+	t.Helper()
+	wk := testNews(t, nil)
+	path := wk.ConfigPath()
+	if text != "" {
+		if err := settingsfile.Write(path, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := people.ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+	if people.ReloadEvery != 0 { // the package's TestMain sets it once, for tests that run at once
+		newsSet(t, &people.ReloadEvery, 0)
+	}
+	wk.StartSettings(s)
+	return wk, path
+}
+
+// newsSet changes a variable for one test.
+func newsSet[T any](t *testing.T, v *T, to T) {
+	old := *v
+	*v = to
+	t.Cleanup(func() { *v = old })
+}
+
+// newsMailOn: the mails name turned on, kinds comma-separated ("" none).
+func newsMailOn(t *testing.T, wk *newsWiki, name, kinds string) {
+	t.Helper()
+	wk.SetMails(wk.Settings(), name, strings.Split(kinds, ","))
+}
+
+// newsWritePageSaying writes a page whose text is what (each change
+// another).
+func newsWritePageSaying(t *testing.T, wk *newsWiki, rel, what string) string {
+	t.Helper()
+	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("# P\n\n"+what+"\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// newsCommitPage changes a page and commits it, by Zonewiki's GitCommit.
+func newsCommitPage(t *testing.T, wk *newsWiki, rel, user, msg string) string {
+	t.Helper()
+	path := newsWritePageSaying(t, wk, rel, msg)
+	if err := wk.GitCommit(user, msg, path); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// newsZoneSettings: the settings this settings file's text gives.
+func newsZoneSettings(t *testing.T, text string) (*people.Settings, error) {
+	t.Helper()
+	f, err := settingsfile.Parse("config", text, people.SettingsKeys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return people.LoadSettings(f)
+}
+
+// newsSMTP: an SMTP server on localhost that takes mail without TLS (the
+// wiki's fakeSMTP, without STARTTLS). It keeps the commands and the last
+// mail's text.
+type newsSMTP struct {
+	ln       net.Listener
+	mu       sync.Mutex
+	commands []string
+	data     string
+}
+
+// newsStartSMTP: a newsSMTP listening until the test ends.
+func newsStartSMTP(t *testing.T) *newsSMTP {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &newsSMTP{ln: ln}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go s.serve(conn)
+		}
+	}()
+	return s
+}
+
+func (s *newsSMTP) serve(conn net.Conn) {
+	defer conn.Close()
+	r := bufio.NewReader(conn)
+	say := func(line string) { conn.Write([]byte(line + "\r\n")) }
+	say("220 fake ESMTP")
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return
+		}
+		line = strings.TrimRight(line, "\r\n")
+		s.mu.Lock()
+		s.commands = append(s.commands, line)
+		s.mu.Unlock()
+		switch verb := strings.ToUpper(strings.Fields(line + " x")[0]); verb {
+		case "EHLO":
+			say("250 fake")
+		case "DATA":
+			say("354 go on")
+			var b strings.Builder
+			for {
+				l, err := r.ReadString('\n')
+				if err != nil || l == ".\r\n" {
+					break
+				}
+				b.WriteString(l)
+			}
+			s.mu.Lock()
+			s.data = b.String()
+			s.mu.Unlock()
+			say("250 ok")
+		case "QUIT":
+			say("221 bye")
+			return
+		default:
+			say("250 ok")
+		}
+	}
+}
+
+// config: the mail settings that send to this server, with this TLS mode.
+func (s *newsSMTP) config(tlsMode string) store.MailConfig {
+	host, port, _ := net.SplitHostPort(s.ln.Addr().String())
+	env := map[string]string{"ZONE_SMTP_HOST": host, "ZONE_SMTP_PORT": port,
+		"ZONE_SMTP_TLS": tlsMode, "ZONE_MAIL_FROM": "wiki@example.org"}
+	m, err := store.LoadMail(func(k string) string { return env[k] })
+	if err != nil {
+		panic(err)
+	}
+	return m
+}
+
+// mailsSent: how many mails the server took, and the last one's text.
+func (s *newsSMTP) mailsSent() (int, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, c := range s.commands {
+		if strings.EqualFold(c, "DATA") {
+			n++
+		}
+	}
+	return n, strings.ReplaceAll(s.data, "\r\n", "\n")
+}

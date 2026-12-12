@@ -7,13 +7,14 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
 )
 
 // brokenWatchFile writes user's watch file with text that doesn't read.
-func brokenWatchFile(t *testing.T, wk *Wiki, user string) string {
+func brokenWatchFile(t *testing.T, cn *content.Content, user string) string {
 	t.Helper()
-	path := filepath.Join(wk.WatchDir(), user+".json")
-	if err := os.MkdirAll(wk.WatchDir(), 0o700); err != nil {
+	path := filepath.Join(cn.WatchDir(), user+".json")
+	if err := os.MkdirAll(cn.WatchDir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
@@ -27,7 +28,7 @@ func brokenWatchFile(t *testing.T, wk *Wiki, user string) string {
 func TestAWatchFilesUnknownKeyIsKept(t *testing.T) {
 	t.Parallel()
 	wk, _ := askWiki(t)
-	path := brokenWatchFile(t, wk, "alice")
+	path := brokenWatchFile(t, wk.Content, "alice")
 	if err := os.WriteFile(path, []byte(`{"watch": {"notes": 1}, "later": {"a": [1, 2]}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -43,10 +44,10 @@ func TestAWatchFilesUnknownKeyIsKept(t *testing.T) {
 func TestTellNamesWhoItCouldntTell(t *testing.T) {
 	t.Parallel()
 	wk, _, _ := digestWiki(t)
-	if err := wk.GitCommit("bob", "Save roadmap", writePageSaying(t, wk, "roadmap.md", "Q1 and Q2.")); err != nil {
+	if err := wk.GitCommit("bob", "Save roadmap", newsWritePageSaying(t, wk, "roadmap.md", "Q1 and Q2.")); err != nil {
 		t.Fatal(err)
 	}
-	path := brokenWatchFile(t, wk, "alice")
+	path := brokenWatchFile(t, wk.Content, "alice")
 	wk.WatchStore.Lock()
 	wk.WatchStore.By = nil // read again, as at a start
 	wk.WatchStore.Unlock()
@@ -64,7 +65,7 @@ func TestTellNamesWhoItCouldntTell(t *testing.T) {
 func TestSetMailsSaysAWatchFileIsUnread(t *testing.T) {
 	t.Parallel()
 	wk, _ := askWiki(t)
-	path := brokenWatchFile(t, wk, "alice")
+	path := brokenWatchFile(t, wk.Content, "alice")
 	if wk.SetMails(wk.Settings(), "alice", []string{"mentioned"}) {
 		t.Error("saved, with the file unread")
 	}

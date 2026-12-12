@@ -8,26 +8,25 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/content"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 )
 
-// digestWiki: a wiki in git with alice, bob (both with an address) and
+// digestWiki: news in git with alice, bob (both with an address) and
 // vera (a viewer), a mail server, a shared list team, and the clock at the
 // last 7:00 there was. alice turned the morning's mail on.
-func digestWiki(t *testing.T) (*Wiki, *fakeSMTP, time.Time) {
+func digestWiki(t *testing.T) (*newsWiki, *newsSMTP, time.Time) {
 	t.Helper()
-	wk := lastCommitsWiki(t, false)
 	user := func(name, more string) string {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\nemail = " + name + "@example.org\n" + more
 	}
-	wk, _ = configWiki(t, "base-url = https://wiki.example.org\n"+user("alice", "")+user("bob", "")+user("vera", "role = viewer\n"))
-	wk.Cfg.GitEnabled = true
-	wk.GitSetup()
-	smtp := startSMTP(t, false)
-	set(t, &wk.Cfg.Mail, smtp.config("none"))
+	wk, _ := newsConfig(t, "base-url = https://wiki.example.org\n"+user("alice", "")+user("bob", "")+user("vera", "role = viewer\n"))
+	smtp := newsStartSMTP(t)
+	newsSet(t, &wk.Cfg.Mail, smtp.config("none"))
 	y, m, d := time.Now().Date()
 	morning := time.Date(y, m, d, 7, 0, 0, 0, time.Local)
 	if time.Now().Before(morning) {
@@ -37,22 +36,17 @@ func digestWiki(t *testing.T) (*Wiki, *fakeSMTP, time.Time) {
 		morning = morning.AddDate(0, 0, -1)
 	}
 	clock := morning
-	set(t, &wk.Clock, func() time.Time { return clock })
+	newsSet(t, &wk.Clock, func() time.Time { return clock })
 	if _, err := wk.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	mailOn(t, wk, "alice", "digest")
+	newsMailOn(t, wk, "alice", "digest")
 	return wk, smtp, morning
 }
 
-func mailOn(t *testing.T, wk *Wiki, name, kinds string) {
+func digestTaskBy(t *testing.T, wk *newsWiki, by string, fields map[string]string) *access.Task {
 	t.Helper()
-	wk.SetMails(wk.Settings(), name, strings.Split(kinds, ","))
-}
-
-func digestTaskBy(t *testing.T, wk *Wiki, by string, fields map[string]string) *access.Task {
-	t.Helper()
-	data := JSONObj{}
+	data := jsonobj.Obj{}
 	for k, v := range fields {
 		data[k], _ = json.Marshal(v)
 	}
@@ -63,21 +57,8 @@ func digestTaskBy(t *testing.T, wk *Wiki, by string, fields map[string]string) *
 	return task
 }
 
-// mailsSent: how many mails the server took, and the last one's text.
-func (s *fakeSMTP) mailsSent() (int, string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	n := 0
-	for _, c := range s.commands {
-		if strings.EqualFold(c, "DATA") {
-			n++
-		}
-	}
-	return n, strings.ReplaceAll(s.data, "\r\n", "\n")
-}
-
 // A run of the morning's mails that looked into someone tells whoever
-// listens (the web's idle exit, Wiki.DigestsSent), once per run; a run
+// listens (the web's idle exit, News.DigestsSent), once per run; a run
 // outside the morning, or one that finds everyone looked into today,
 // tells no one.
 func TestTheMorningsMailTellsWhenItLooked(t *testing.T) {
@@ -113,11 +94,11 @@ func TestTheMorningsMail(t *testing.T) {
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Call the bank", "due_date": day})
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "File the taxes", "due_date": tasksyntax.IsoDay(morning.AddDate(0, 0, -3))})
 	digestTaskBy(t, wk, "bob", map[string]string{"title": "Bob's secret errand", "due_date": day})
-	commitPage(t, wk, "roadmap.md", "alice", "Create roadmap")
-	commitPage(t, wk, "other.md", "alice", "Create other")
+	newsCommitPage(t, wk, "roadmap.md", "alice", "Create roadmap")
+	newsCommitPage(t, wk, "other.md", "alice", "Create other")
 	wk.SetWatch(access.AsUser("alice"), "roadmap", true)
-	commitPage(t, wk, "roadmap.md", "bob", "Update roadmap")
-	commitPage(t, wk, "other.md", "bob", "Update other")
+	newsCommitPage(t, wk, "roadmap.md", "bob", "Update roadmap")
+	newsCommitPage(t, wk, "other.md", "bob", "Update other")
 
 	// Before 7 and from noon on: nothing.
 	wk.sendDigests(morning.Add(-time.Minute))
@@ -160,7 +141,7 @@ func TestTheMorningsMail(t *testing.T) {
 	// The next morning nothing is new: the update and the page were told
 	// (she has looked at the page since), and what was due is only overdue
 	// now. No mail.
-	wk.ReadWatched(&Req{User: access.AsUser("alice")})
+	wk.ReadWatched(&content.Req{User: access.AsUser("alice")})
 	next := morning.AddDate(0, 0, 1)
 	wk.sendDigests(next.Add(30 * time.Minute))
 	if n, mail := smtp.mailsSent(); n != 1 {
@@ -169,7 +150,7 @@ func TestTheMorningsMail(t *testing.T) {
 
 	// The morning after, bob has commented again: one mail, with the
 	// update, what is overdue along with it, and no page.
-	set(t, &wk.Clock, func() time.Time { return next.Add(3 * time.Hour) })
+	newsSet(t, &wk.Clock, func() time.Time { return next.Add(3 * time.Hour) })
 	if _, err := wk.AddComment(access.AsUser("bob"), given.ID, "Signed", "Comment"); err != nil {
 		t.Fatal(err)
 	}
@@ -185,11 +166,11 @@ func TestTheMorningsMail(t *testing.T) {
 func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 	t.Parallel()
 	wk, smtp, morning := digestWiki(t)
-	mailOn(t, wk, "bob", "digest")
+	newsMailOn(t, wk, "bob", "digest")
 	// alice's private page, which bob watches by its folder, and her
 	// private task: nothing of either is bob's news.
-	wk.SetWatch(access.AsUser("bob"), FolderKey("spaces/~/alice"), true)
-	commitPage(t, wk, "spaces/~/alice/diary.md", "alice", "Update spaces/~/alice/diary")
+	wk.SetWatch(access.AsUser("bob"), content.FolderKey("spaces/~/alice"), true)
+	newsCommitPage(t, wk, "spaces/~/alice/diary.md", "alice", "Update spaces/~/alice/diary")
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Her private errand", "due_date": tasksyntax.IsoDay(morning)})
 	wk.sendDigests(morning.Add(30 * time.Minute))
 	n, mail := smtp.mailsSent()
@@ -218,7 +199,7 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 func TestNoMorningsMailWithoutAMailServer(t *testing.T) {
 	t.Parallel()
 	wk, _, morning := digestWiki(t)
-	set(t, &wk.Cfg.Mail, store.MailConfig{})
+	newsSet(t, &wk.Cfg.Mail, store.MailConfig{})
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Call the bank", "due_date": tasksyntax.IsoDay(morning)})
 	wk.sendDigests(morning.Add(30 * time.Minute))
 	if pagefiles.Exists(wk.digestPath()) {
@@ -226,7 +207,7 @@ func TestNoMorningsMailWithoutAMailServer(t *testing.T) {
 	}
 }
 
-func wakeFile(t *testing.T, wk *Wiki) string {
+func wakeFile(t *testing.T, wk *newsWiki) string {
 	t.Helper()
 	b, err := os.ReadFile(wk.wakePath())
 	if err != nil && !os.IsNotExist(err) {
@@ -274,17 +255,17 @@ func TestWhenToBeStarted(t *testing.T) {
 		t.Errorf("the file: %v, %v", fi, err)
 	}
 	// Nobody wants the mail: no file. Nor without a way to send mail.
-	mailOn(t, wk, "alice", "assigned")
+	newsMailOn(t, wk, "alice", "assigned")
 	wk.WriteWake(morning)
 	if got := wakeFile(t, wk); got != "" {
 		t.Errorf("nobody wants the morning's mail: %q", got)
 	}
-	mailOn(t, wk, "alice", "digest")
+	newsMailOn(t, wk, "alice", "digest")
 	wk.WriteWake(morning)
 	if wakeFile(t, wk) == "" {
 		t.Fatal("no file again")
 	}
-	set(t, &wk.Cfg.Mail, store.MailConfig{})
+	newsSet(t, &wk.Cfg.Mail, store.MailConfig{})
 	wk.WriteWake(morning)
 	if got := wakeFile(t, wk); got != "" {
 		t.Errorf("no mail set up: %q", got)
@@ -301,7 +282,7 @@ func TestWhenToBeStartedInTheWikisTimezone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := zoneSettings(t, "timezone = Europe/Vienna\n"+string(text))
+	s, err := newsZoneSettings(t, "timezone = Europe/Vienna\n"+string(text))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,11 +307,11 @@ func TestWhenToBeStartedInTheWikisTimezone(t *testing.T) {
 func TestAViewersMorningsMail(t *testing.T) {
 	t.Parallel()
 	wk, smtp, morning := digestWiki(t)
-	mailOn(t, wk, "alice", "")
+	newsMailOn(t, wk, "alice", "")
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Shared and due", "list": "team", "due_date": tasksyntax.IsoDay(morning)})
-	commitPage(t, wk, "handbook.md", "alice", "Create handbook")
+	newsCommitPage(t, wk, "handbook.md", "alice", "Create handbook")
 	wk.SetWatch(access.AsUser("vera"), "handbook", true)
-	commitPage(t, wk, "handbook.md", "bob", "Update handbook")
+	newsCommitPage(t, wk, "handbook.md", "bob", "Update handbook")
 	s := wk.Settings()
 	if wk.Mails(s, "vera", "digest") {
 		t.Fatal("a viewer has the mail before turning it on")
@@ -387,8 +368,8 @@ func TestAViewersMorningsMail(t *testing.T) {
 func TestTheMorningsMailHasTheMentions(t *testing.T) {
 	t.Parallel()
 	wk, smtp, morning := digestWiki(t)
-	mailOn(t, wk, "vera", "digest")
-	if err := wk.GitCommit("bob", "Save roadmap", writePageSaying(t, wk, "roadmap.md", "Ask @alice and @vera.")); err != nil {
+	newsMailOn(t, wk, "vera", "digest")
+	if err := wk.GitCommit("bob", "Save roadmap", newsWritePageSaying(t, wk, "roadmap.md", "Ask @alice and @vera.")); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"alice", "vera"} {
@@ -455,7 +436,7 @@ func TestWhatARowOfUpdatesSays(t *testing.T) {
 func TestTheMorningsMailHasThePagesYouWereToldOf(t *testing.T) {
 	t.Parallel()
 	wk, _, morning := digestWiki(t)
-	if err := wk.GitCommit("bob", "Save roadmap", writePageSaying(t, wk, "roadmap.md", "Q1 and Q2.")); err != nil {
+	if err := wk.GitCommit("bob", "Save roadmap", newsWritePageSaying(t, wk, "roadmap.md", "Q1 and Q2.")); err != nil {
 		t.Fatal(err)
 	}
 	if told, _, err := wk.TellPage(access.AsUser("bob"), "roadmap", []string{"alice"}, nil, "Look at  Q1\nfirst"); err != nil || len(told) != 1 {

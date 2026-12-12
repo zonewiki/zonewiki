@@ -56,7 +56,7 @@ A server makes the wiki a git repository at start (`GitSetup`), so every module'
 
 - Mail: `FakeSMTP` in `tests/test_signup.py` is an SMTP server in the test (`ZONE_SMTP_TLS=none`); `tests/test_task_notify.py` uses it too.
   Task mail is sent in the background, so `mails(smtp, n)` waits for it.
-  The Go side has `fakeSMTP` in `go/internal/wiki/mail_test.go` and `storeSMTP` in `go/internal/store/mail_test.go`.
+  The Go side has `fakeSMTP` in `go/internal/wiki/mail_test.go`, `newsSMTP` (news's tests, `go/internal/wiki/newshelpers_test.go`) and `storeSMTP` in `go/internal/store/mail_test.go`.
 - A failed commit: `tests/test_upgrade.py` puts a `pre-commit` hook in the wiki's repository to stop the move into `spaces/` half way, which the next start finishes (`test_a_start_stopped_half_way_is_finished_by_the_next`).
 - `run.sh` without an engine: `tests/test_run_sh.py` puts a stub `podman` first on `PATH` (it logs its arguments; `run`/`start` exit with `FAKE_EXIT`), in a scratch git repo holding copies of `run.sh` and `.githooks/pre-commit`.
   Its hook tests skip when a local gitleaks is on `PATH` beside bash; one in a folder of its own (the tools image's) is left off the scratch repo's `PATH`, so they run there and in CI.
