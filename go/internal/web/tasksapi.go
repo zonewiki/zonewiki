@@ -36,7 +36,9 @@ import (
 // changed meanwhile), a move to another space that asks first as 409
 // {"error": the question, "confirm": the yes to send back with the same
 // write} (wiki.AskError.Yes),
-// 404, or 503 when a task list file is unreadable (the client retries).
+// 404, or 503 when a task list file is unreadable (the client retries), in
+// ErrCorrupt's own words as MCP says it: what wraps it (a path, by %w or
+// errors.Join) goes to the log, never to the client.
 func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		err := h(w, r)
@@ -47,7 +49,10 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 		case errors.As(err, &ask):
 			writeJSON(w, http.StatusConflict, map[string]string{"error": ask.Text(), "confirm": ask.Yes()})
 		case errors.Is(err, taskfiles.ErrCorrupt):
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+			if err != taskfiles.ErrCorrupt {
+				oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+			}
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": taskfiles.ErrCorrupt.Error()})
 		case refused && (rf.Kind == refusal.RefusedInvalid || rf.Kind == refusal.RefusedReadOnly || rf.Kind == refusal.RefusedConflict):
 			// tasks.js shows the error (a viewer's: MsgReadOnly).
 			writeJSON(w, refusalStatus(rf.Kind), map[string]string{"error": rf.Text()})
