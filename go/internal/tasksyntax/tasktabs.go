@@ -511,9 +511,10 @@ func OwnListTabs(reg *taskfiles.Registry, ref, where string) []TaskTab {
 // SetOwnListTabs: reg with the user's own tabs of the list ref (as
 // CheckTabs gave them for OwnAllTabs) from now in list_tabs' key ref (the
 // first of that spelling, the one read), a tab a line; none takes out
-// every key of that spelling (and list_tabs, when they were the last). Every other key stays as it is, never
-// pruned. A list_tabs that is no object (null aside, which is none) is
-// ErrCorrupt: refused, never replaced.
+// every key of that spelling (and list_tabs, when they were the last).
+// Every other key stays as it is, never pruned. A list_tabs that is no
+// object (null aside, which is none) is ErrCorrupt: refused, never
+// replaced.
 func SetOwnListTabs(reg *taskfiles.Registry, ref string, tabs []TaskTab) error {
 	var members []listTabsMember
 	if raw := listTabsRaw(reg); raw != nil {
