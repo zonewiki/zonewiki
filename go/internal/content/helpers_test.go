@@ -54,8 +54,8 @@ func testContent(t testing.TB, pages map[string]string) *Content {
 			}
 		},
 		func(old, s *people.Settings) {
-			cn.EndGoneUsersGrants(old, s)
 			cn.ForgetSettingsCaches()
+			cn.EndGoneUsersGrants(old, s)
 		},
 		Hooks{TaskWritten: func(TaskWrite) {}})
 	if err != nil {

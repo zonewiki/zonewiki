@@ -58,8 +58,8 @@ func testSearch(t testing.TB, pages map[string]string) *searchWiki {
 		// the wiki's hook (NoteTaskCommit) needs.
 		func(store.Commit) {},
 		func(old, s *people.Settings) {
-			_ = cn.EndGoneUsersGrants(old, s)
 			cn.ForgetSettingsCaches()
+			_ = cn.EndGoneUsersGrants(old, s)
 		},
 		content.Hooks{TaskWritten: func(content.TaskWrite) {}})
 	if err != nil {

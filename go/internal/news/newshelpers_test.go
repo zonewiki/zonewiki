@@ -66,8 +66,8 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 			nw.TellCommit(c)
 		},
 		func(old, s *people.Settings) {
-			_ = cn.EndGoneUsersGrants(old, s)
 			cn.ForgetSettingsCaches()
+			_ = cn.EndGoneUsersGrants(old, s)
 			nw.KickDigests()
 		},
 		content.Hooks{TaskWritten: func(w content.TaskWrite) { nw.TaskWritten(w) }})

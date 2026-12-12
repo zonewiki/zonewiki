@@ -115,6 +115,7 @@ var testHomeToday = map[string]string{
 	"internal/wiki TestASignupLinkSpentMeanwhileMakesNoSecondUser":           "moves to internal/spaces (T1)",
 	"internal/wiki TestAUserRemovedByHandLosesTheirConnections":              "moves to internal/spaces (T1)",
 	"internal/wiki TestChangeSettingsEndsAFormerAdminsLinks":                 "reaches start's settings hook (settingsTaken), which hands the change to spaces",
+	"internal/wiki TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep":  "holds the order of start's settings hook (settingsTaken): content's noshare answers forgotten before the connections' sweep",
 	"internal/wiki TestEveryMoveToAnotherSpaceStartsTheHistory":              "moves to internal/spaces (T1)",
 	"internal/wiki TestEveryoneIsNoGroupsName":                               "moves to internal/spaces (T1)",
 	"internal/wiki TestFocusCases":                                           "reads testdata/focus_cases.json; tasklogic may import no os (layers guard)",

@@ -89,16 +89,17 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 }
 
 // settingsTaken: what changes with the settings beyond reading them and
-// the git remote (SettingsTaken, from tookSettings): the connections of
-// who is no user any more, however they went (the admin page ends them
-// too, at once), else one came alive again for a user later made under
-// that name; content's caches (ForgetSettingsCaches); the links of who
-// is no admin; and the morning's mail, whose loop looks again now (who has
-// an address, and the wiki's timezone, say when it is due) and says so in
-// .zone/wake.
+// the git remote (SettingsTaken, from tookSettings): content's caches
+// first (ForgetSettingsCaches), else a page asked while the rest runs was
+// answered by the old noshare tags; the connections of who is no user any
+// more, however they went (the admin page ends them too, at once), else
+// one came alive again for a user later made under that name; the links
+// of who is no admin; and the morning's mail, whose loop looks again now
+// (who has an address, and the wiki's timezone, say when it is due) and
+// says so in .zone/wake.
 func (wk *Wiki) settingsTaken(old, s *Settings) {
-	_ = wk.EndGoneUsersGrants(old, s) // logged
 	wk.ForgetSettingsCaches()
+	_ = wk.EndGoneUsersGrants(old, s) // logged
 	_ = wk.EndFormerAdminsLinks(old, s)
 	wk.KickDigests()
 }

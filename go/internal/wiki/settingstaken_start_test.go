@@ -1,6 +1,13 @@
 package wiki
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+	"zonewiki/internal/people"
+	"zonewiki/internal/settingsfile"
+)
 
 // A wiki NewWiki makes has its hook SettingsTaken: the call isn't
 // nil-guarded (tookSettings), so a wiki without it would panic at the
@@ -9,5 +16,47 @@ import "testing"
 func TestSettingsTakenIsSetByNewWiki(t *testing.T) {
 	if NewWiki().SettingsTaken == nil {
 		t.Fatal("NewWiki left SettingsTaken nil")
+	}
+}
+
+// A tag the admin just made noshare hides its page from the moment the
+// new settings are in place: start's settingsTaken forgets content's
+// noshare answers (ForgetSettingsCaches) before it ends gone users'
+// connections, else a page asked meanwhile (here: as the sweep reads
+// the connections, whose expiry asks the wiki's clock) was answered from
+// an entry the old tags judged, and shown in sharing mode.
+func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
+	alice := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
+	wk, _ := configWiki(t, "noshare = #other\n"+alice)
+	if _, _, err := wk.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "p.md"), []byte("---\ntags: [hush]\n---\n# P\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if wk.IsNoshare("p") { // judged by the old tags, and kept
+		t.Fatal("p noshare under the old tags")
+	}
+	asked, shown := 0, 0
+	set(t, &wk.Clock, func() time.Time {
+		if wk.Settings().NoshareTags["hush"] {
+			asked++
+			if !wk.IsNoshare("p") {
+				shown++
+			}
+		}
+		return time.Now()
+	})
+	if err := wk.ChangeSettings("alice", func(f *settingsfile.File) error { f.Set("", "noshare", "#other, #hush"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if asked == 0 {
+		t.Fatal("the clock was never asked under the new settings: the test sees nothing")
+	}
+	if shown != 0 {
+		t.Errorf("p was for sharing %d of %d times under the new tags", shown, asked)
+	}
+	if !wk.IsNoshare("p") {
+		t.Error("p for sharing after the change")
 	}
 }
