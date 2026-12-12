@@ -35,14 +35,25 @@ func gitFilesWiki(t *testing.T) *Store {
 }
 
 // A rel with a link on the way, there or not (a write by its path would
-// go into alice's folder), or a link at its place, there or dangling, is
-// an error to Stat and Open, never "not there"; so is a folder or a pipe
-// at a file's name (the pipe opened without waiting).
+// go into alice's folder), live or dangling (dave's uploads a link to
+// erin's not made yet, a space's folder a link out of the wiki to nothing),
+// or a link at its place, there or dangling, is an error to Stat and Open,
+// never "not there"; so is a folder or a pipe at a file's name (the pipe
+// opened without waiting).
 func TestGitstoreFilesGoThroughNoLink(t *testing.T) {
 	t.Parallel()
 	st, ctx := gitFilesWiki(t), context.Background()
-	for _, rel := range []string{"spaces/~/bob/_assets/secret.png", "spaces/~/bob/_assets/new.png", "_assets/linked.png", "_assets/dangling.png",
-		"_assets/dir.png", "_assets/pipe.png"} {
+	if err := os.MkdirAll(filepath.Join(st.root, "spaces", "~", "dave"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	for link, to := range map[string]string{"spaces/~/dave/_assets": filepath.Join(st.root, "spaces", "~", "erin", "_assets"),
+		"spaces/dev": "/nonexistent-outside"} {
+		if err := os.Symlink(to, filepath.Join(st.root, filepath.FromSlash(link))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, rel := range []string{"spaces/~/bob/_assets/secret.png", "spaces/~/bob/_assets/new.png", "spaces/~/dave/_assets/new.png",
+		"spaces/dev/_assets/x.png", "_assets/linked.png", "_assets/dangling.png", "_assets/dir.png", "_assets/pipe.png"} {
 		if info, err := st.Files().Stat(ctx, rel); err == nil || errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Stat %s: %+v, %v; want an error that isn't ErrNotExist", rel, info, err)
 		}

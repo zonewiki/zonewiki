@@ -83,7 +83,8 @@ type File interface {
 // Files: the files a store holds, by rel. A rel the store's File rule (or
 // CleanRel) refuses is not there to Open, Stat and List; a link on the
 // way to a rel, or at its place, is an error, never "not there", and so
-// is anything the store couldn't look at.
+// is a folder at its name (one wrapping syscall.EISDIR) and anything the
+// store couldn't look at.
 type Files interface {
 	// Open: the regular file at rel, to read.
 	Open(ctx context.Context, rel string) (File, error)

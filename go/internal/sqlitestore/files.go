@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"syscall"
 	"time"
 	"zonewiki/internal/storage"
 )
@@ -33,7 +34,7 @@ func (s *Store) fileInfo(e entry) storage.FileInfo {
 
 // file: the entry of the file rel, read and checked, and its bytes where
 // withData and the row keeps them; ErrNotExist for a rel the rules refuse
-// (FileOK) and one with no entry.
+// (FileOK) and one with no entry (folderAt: EISDIR where a folder is).
 func (s *Store) file(ctx context.Context, rel string, withData bool) (scanned, entry, error) {
 	if err := ctx.Err(); err != nil {
 		return scanned{}, entry{}, err
@@ -47,12 +48,25 @@ func (s *Store) file(ctx context.Context, rel string, withData bool) (scanned, e
 	}
 	sc, err := scanEntry(s.read.QueryRowContext(ctx, "SELECT "+entryCols+", "+data+entryFrom+" WHERE e.rel = ?", rel))
 	if errors.Is(err, sql.ErrNoRows) {
-		return scanned{}, entry{}, fmt.Errorf("%q: %w", rel, storage.ErrNotExist)
+		return scanned{}, entry{}, s.folderAt(ctx, rel)
 	} else if err != nil {
 		return scanned{}, entry{}, err
 	}
 	e, err := entryOf(sc)
 	return sc, e, err
+}
+
+// folderAt: the error for rel, which no entry has: EISDIR where entries
+// lie under it (a folder at its name, as git answers), else ErrNotExist.
+func (s *Store) folderAt(ctx context.Context, rel string) error {
+	var folder bool
+	if err := s.read.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM entries WHERE rel >= ? AND rel < ?)", rel+"/", past(rel+"/")).Scan(&folder); err != nil {
+		return err
+	}
+	if folder {
+		return fmt.Errorf("%q is a folder: %w", rel, syscall.EISDIR)
+	}
+	return fmt.Errorf("%q: %w", rel, storage.ErrNotExist)
 }
 
 // Stat: the file's entry.

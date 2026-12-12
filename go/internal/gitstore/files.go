@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"zonewiki/internal/storage"
 )
@@ -49,6 +50,9 @@ func (s *Store) judgeFile(rel string) (string, fs.FileInfo, error) {
 	st, err := os.Lstat(target)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
+		if err := s.danglingOnWay(rel); err != nil {
+			return "", nil, err
+		}
 		return target, nil, nil
 	case err != nil:
 		return "", nil, throughAFile(rel, err)
@@ -56,6 +60,27 @@ func (s *Store) judgeFile(rel string) (string, fs.FileInfo, error) {
 		return "", nil, fmt.Errorf("%q: %w", rel, errLinkOnWay)
 	}
 	return target, st, nil
+}
+
+// danglingOnWay: errLinkOnWay where a folder on the way to rel, which
+// isn't there, is a link to nothing (resolveStrictly can't follow one, so
+// takes the way as asked); nil where the way ends in a part that isn't
+// there, the error where a part can't be looked at.
+func (s *Store) danglingOnWay(rel string) error {
+	p := s.root
+	for _, part := range strings.Split(rel, "/") {
+		p = filepath.Join(p, part)
+		st, err := os.Lstat(p)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil
+		case err != nil:
+			return throughAFile(rel, err)
+		case st.Mode()&fs.ModeSymlink != 0:
+			return fmt.Errorf("%q: %w", rel, errLinkOnWay)
+		}
+	}
+	return nil
 }
 
 // regularFile: judgeFile's facts where a regular file is there:

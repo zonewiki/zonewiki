@@ -15,6 +15,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -93,11 +94,12 @@ func filesOpen(t *testing.T, make StoreMaker) filesStore {
 // contractFiles: the files' contract, a subtest each.
 func contractFiles(t *testing.T, make StoreMaker, unlistable Unlistable, failing Failing) {
 	for name, f := range map[string]func(t *testing.T, ctx context.Context, st filesStore){
-		"Open reads and seeks":                filesOpenReads,
-		"Open and Stat hold the File rule":    filesRule,
-		"List lists a folder's files":         filesList,
-		"Entries hands out every rel":         filesEntries,
-		"an ended context fails every method": filesEnded,
+		"Open reads and seeks":                                                    filesOpenReads,
+		"Open and Stat hold the File rule":                                        filesRule,
+		"List lists a folder's files":                                             filesList,
+		"Entries hands out every rel":                                             filesEntries,
+		"an ended context fails every method":                                     filesEnded,
+		"a folder at a file's name is an error to Stat and Open, never not there": filesFolderAtAFile,
 	} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); f(t, context.Background(), filesOpen(t, make)) })
 	}
@@ -176,6 +178,24 @@ func filesRule(t *testing.T, ctx context.Context, st filesStore) {
 		}
 		if info, err := st.Files().Stat(ctx, rel); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Stat %q: %+v, %v, want ErrNotExist", rel, info, err)
+		}
+	}
+}
+
+// filesFolderAtAFile: a rel the File rule takes where a folder is (files
+// lie under it) is an error to Open and Stat that says so (EISDIR), never
+// ErrNotExist: a file landed there would sit beside a folder of its name,
+// which git can't hold.
+func filesFolderAtAFile(t *testing.T, ctx context.Context, st filesStore) {
+	for _, rel := range []string{"notes", "spaces/dev"} {
+		if f, err := st.Files().Open(ctx, rel); err == nil || errors.Is(err, storage.ErrNotExist) || !errors.Is(err, syscall.EISDIR) {
+			t.Errorf("Open %q: %v; want an error of EISDIR, not ErrNotExist", rel, err)
+			if f != nil {
+				f.Close()
+			}
+		}
+		if info, err := st.Files().Stat(ctx, rel); err == nil || errors.Is(err, storage.ErrNotExist) || !errors.Is(err, syscall.EISDIR) {
+			t.Errorf("Stat %q: %+v, %v; want an error of EISDIR, not ErrNotExist", rel, info, err)
 		}
 	}
 }
