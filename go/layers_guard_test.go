@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -699,6 +700,52 @@ var testOnlyLeaves = map[string]string{
 // tests: a package the wiki imports, or one of testOnlyLeaves.
 func belowTheWikiForTests(path string) bool {
 	return wikiImports[path] != "" || testOnlyLeaves[path] != ""
+}
+
+// TestTestOnlyLeavesAreForTestsAlone: each of testOnlyLeaves is what its
+// comment says: its own files import nothing of Zonewiki, and no file
+// under go/ imports it but a test's (_test.go), so a layer's tests that
+// may import it reach nothing above them through it, and no code of
+// Zonewiki's leans on a test's helper.
+func TestTestOnlyLeavesAreForTestsAlone(t *testing.T) {
+	fset := token.NewFileSet()
+	read := 0
+	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && p != "." && (d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".")) {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(p, ".go") {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, p, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		read++
+		self := "zonewiki/" + filepath.ToSlash(filepath.Dir(p))
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if testOnlyLeaves[path] != "" && !strings.HasSuffix(p, "_test.go") {
+				t.Errorf("%s imports %s, which testOnlyLeaves names (layers_guard_test.go): only a test's file may", p, path)
+			}
+			if testOnlyLeaves[self] != "" && !strings.HasSuffix(p, "_test.go") && path != self &&
+				(path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) {
+				t.Errorf("%s imports %s: a package testOnlyLeaves names (layers_guard_test.go) imports nothing of Zonewiki", p, path)
+			}
+		}
+		return nil
+	})
+	if err != nil || read == 0 {
+		t.Fatalf("the Go files under go/ unread (%v): the guard would pass what it didn't read", err)
+	}
+	for path := range testOnlyLeaves {
+		if names, _ := filepath.Glob(filepath.Join(strings.TrimPrefix(path, "zonewiki/"), "*.go")); len(names) == 0 {
+			t.Errorf("testOnlyLeaves names %s, which has no Go files", path)
+		}
+	}
 }
 
 // TestStoreImportsOnlyLeaves: the files of package store, its tests too,
