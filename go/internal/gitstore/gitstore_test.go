@@ -105,14 +105,14 @@ func gitstoreLocked(t *testing.T, st *Store, rel string) {
 
 // A folder the server may not read (as a user that isn't root) fails
 // every listing that covers it, where the name rules accept the folder; a
-// folder they refuse (lost+found, as at a file system's top, which is
-// root's; _x; .git) is never read, so it fails none. The contract holds
+// folder they refuse (lost+found at the wiki's top, where a mount puts
+// it, which is root's; _x; .git) is never read, so it fails none. The contract holds
 // the same with a failure root can't get around (gitstoreUnlistable).
 func TestGitstoreListsPastOnlyTheFoldersItWouldNotList(t *testing.T) {
 	t.Parallel()
 	st := gitstoreFails(t)
 	ctx := context.Background()
-	for _, rel := range []string{"lost+found", "_x", ".git", "notes/lost+found"} {
+	for _, rel := range []string{"lost+found", "_x", ".git"} {
 		gitstoreLocked(t, st, rel)
 	}
 	if err := st.Names(ctx, storage.Whole(), func(string) bool { return true }); err != nil {
@@ -127,6 +127,35 @@ func TestGitstoreListsPastOnlyTheFoldersItWouldNotList(t *testing.T) {
 	}
 	if got, err := st.Folders(ctx, "notes"); err == nil {
 		t.Errorf("Folders(\"notes\") over a folder it can't read: %q", got)
+	}
+}
+
+// lost+found is the file system's only at the wiki's top: below it, it is
+// a folder like any other, its pages listed and read, and one that can't
+// be listed an error, never "none" (gitstoreUnlistable: root too).
+func TestGitstoreTakesLostFoundBelowTheTopAsAFolder(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"notes/lost+found/p.md": "# P\n", "lost+found/q.md": "# Q\n"})
+	var names []string
+	if err := st.Names(ctx, storage.Whole(), func(slug string) bool { names = append(names, slug); return true }); err != nil || !slices.Equal(names, []string{"notes/lost+found/p"}) {
+		t.Errorf("Names: %q, %v", names, err)
+	}
+	if text, _, err := st.Read(ctx, "notes/lost+found/p"); err != nil || text != "# P\n" {
+		t.Errorf("Read: %q, %v", text, err)
+	}
+	if _, _, err := st.Read(ctx, "lost+found/q"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Read at the top's lost+found: %v", err)
+	}
+	if got, err := st.Folders(ctx, "notes"); err != nil || !slices.Equal(got, []string{"notes/lost+found"}) {
+		t.Errorf("Folders(\"notes\"): %q, %v", got, err)
+	}
+	gitstoreUnlistable(t, st, "notes/lost+found/locked")
+	if err := st.Names(ctx, storage.Whole(), func(string) bool { return true }); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Names over notes/lost+found that can't be listed: %v", err)
+	}
+	if got, err := st.Folders(ctx, "notes/lost+found"); err == nil {
+		t.Errorf("Folders(\"notes/lost+found\") over a folder it can't list: %q", got)
 	}
 }
 

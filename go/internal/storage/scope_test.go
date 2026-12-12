@@ -113,12 +113,17 @@ func TestAScopeNamesOnlyWhatTheRulesAccept(t *testing.T) {
 func TestCleanRelRefusesWhatLeavesTheWiki(t *testing.T) {
 	t.Parallel()
 	for _, rel := range []string{"", "/a", "a/", "a//b", "./a", "a/.", "..", "a/../b", `a\b`, ".zone", ".zone/config", ".git/HEAD",
-		".GIT", ".Zone/config", "a/.zone", "notes/.git", "notes/.Git/HEAD", "lost+found", "x/LOST+FOUND/y", "System Volume Information", "d/$Recycle.Bin"} {
+		".GIT", ".Zone/config", "a/.zone", "notes/.git", "notes/.Git/HEAD", "lost+found", "LOST+FOUND/y", "System Volume Information", "$Recycle.Bin/x",
+		// what Windows or macOS reads as .git or .zone: a trailing dot or
+		// space, an 8.3 short name, a code point a file system ignores
+		".git.", ".git ", "a/.git. . ", ".zone./config", "GIT~1", "a/git~2/HEAD", "ZONE~1", "Zone~12", ".g\u200cit", ".git\ufeff",
+		"a/.\u200dzone", ".GI\u034fT", ".git\U000e0001", "lost+found."} {
 		if CleanRel(rel) {
 			t.Errorf("%q is clean", rel)
 		}
 	}
-	for _, rel := range []string{"a", "a/b", ".zonex", "a/.gitx", "~", "lost+foundx", "git"} {
+	for _, rel := range []string{"a", "a/b", ".zonex", "a/.gitx", "~", "lost+foundx", "git", "x/lost+found", "x/LOST+FOUND/y", "d/$Recycle.Bin",
+		"git~", "GIT~X", "GIT~1x", "a.b.", "notes ", "g\u200cit"} {
 		if !CleanRel(rel) {
 			t.Errorf("%q is not clean", rel)
 		}

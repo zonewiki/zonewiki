@@ -154,7 +154,7 @@ func (s *Store) Folders(ctx context.Context, under string) ([]string, error) {
 		if !e.IsDir() || !s.rules.FolderOK(rel) {
 			continue
 		}
-		holds, err := holdsFile(ctx, filepath.Join(dir, e.Name()))
+		holds, err := s.holdsFile(ctx, filepath.Join(dir, e.Name()), rel)
 		if err != nil {
 			return nil, err
 		}
@@ -165,11 +165,14 @@ func (s *Store) Folders(ctx context.Context, under string) ([]string, error) {
 	return out, nil
 }
 
-// holdsFile: something that is no folder and no link lies in dir or below
-// it (links aren't followed): a folder is there exactly when something is
-// in it, as in git. An error where a folder on the way can't be listed:
-// it may hold one.
-func holdsFile(ctx context.Context, dir string) (bool, error) {
+// holdsFile: something that is no folder and no link lies in dir (rel in
+// the wiki) or below it (links aren't followed): a folder is there exactly
+// when something is in it, as in git. A folder below that the name rules
+// refuse (_assets, .git, a misplaced ~) counts as something there and is
+// never read, as the walk reads none (it is the store's own, or the file
+// system's, and may be one the server can't list). An error where a folder
+// on the way that the rules accept can't be listed: it may hold one.
+func (s *Store) holdsFile(ctx context.Context, dir, rel string) (bool, error) {
 	found := false
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		switch {
@@ -177,7 +180,9 @@ func holdsFile(ctx context.Context, dir string) (bool, error) {
 			return nil
 		case err != nil:
 			return err
-		case p == dir || d.IsDir() || d.Type()&fs.ModeSymlink != 0:
+		case p == dir || d.Type()&fs.ModeSymlink != 0:
+			return ctx.Err()
+		case d.IsDir() && s.rules.FolderOK(rel+filepath.ToSlash(strings.TrimPrefix(p, dir))):
 			return ctx.Err()
 		}
 		found = true

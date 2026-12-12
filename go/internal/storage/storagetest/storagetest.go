@@ -149,7 +149,10 @@ func RunPages(t *testing.T, make Maker, unlistable Unlistable) {
 	t.Run("a failed listing", func(t *testing.T) {
 		t.Parallel()
 		st := open(t)
-		for _, rel := range []string{"notes/long", "only/long", "lost+found", "_x", ".git"} {
+		// The refused ones in spaces/dev sort before its page d.md and
+		// after it: Folders("spaces") looks into spaces/dev and must not
+		// go into them.
+		for _, rel := range []string{"notes/long", "only/long", "lost+found", "_x", ".git", "spaces/dev/.git", "spaces/dev/_x", "spaces/dev/~x"} {
 			unlistable(t, st, rel)
 		}
 		contractFailedListing(t, ctx, st)
@@ -278,8 +281,8 @@ func contractFolders(t *testing.T, ctx context.Context, st storage.Pages) {
 // covers it, with an error that is not ErrNotExist: no shorter list taken
 // for the whole (access's walk read it as a wiki without that folder's
 // pages). A scope that doesn't cover it still answers, and so does every
-// listing past a folder the rules refuse (lost+found, _x, .git), which no
-// store reads.
+// listing past a folder the rules refuse (lost+found at the top, _x,
+// .git, a misplaced ~), at the top or one level down, which no store reads.
 func contractFailedListing(t *testing.T, ctx context.Context, st storage.Pages) {
 	listings := map[string]func(storage.Scope) error{
 		"Names": func(in storage.Scope) error { return st.Names(ctx, in, func(string) bool { return true }) },
