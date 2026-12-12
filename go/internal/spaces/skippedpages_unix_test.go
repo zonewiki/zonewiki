@@ -19,7 +19,7 @@ import (
 // spacesS3Skips: the two entries a page listing skips in a folder, each
 // planting one at rel (a page's path) in wk: a pipe where the page's
 // file would be (no file; as root too), and a folder holding the page
-// that can't be listed (where modes hold, folderModeHolds).
+// that can't be listed (where modes hold, modetest.FolderModeHolds).
 var spacesS3Skips = map[string]func(t *testing.T, wk *spacesTestWiki, rel string){
 	"pipe": func(t *testing.T, wk *spacesTestWiki, rel string) {
 		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))

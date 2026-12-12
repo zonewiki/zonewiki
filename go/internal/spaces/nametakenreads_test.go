@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 )
 
@@ -34,7 +35,7 @@ func TestASpacesNameIsTakenWhereWhatNamesItCantBeRead(t *testing.T) {
 			nameTakenWrite(t, filepath.Join(wk.WatchDir(), "bob.json"), "{not json")
 		},
 		"watch folder": func(t *testing.T, wk *spacesTestWiki) {
-			if !folderModeHolds(t) {
+			if !modetest.FolderModeHolds(t) {
 				t.Skip("this process lists a folder past its mode")
 			}
 			nameTakenWrite(t, filepath.Join(wk.WatchDir(), "bob.json"), "{}")
@@ -63,7 +64,7 @@ func TestASpacesNameIsTakenWhereWhatNamesItCantBeRead(t *testing.T) {
 // searched, where modes hold) takes the name, as one there does: for a
 // new space, and for a space made on its folder (FolderFreeToTake).
 func TestASpacesNameIsTakenWhereItsFileCantBeLookedAt(t *testing.T) {
-	if !folderModeHolds(t) {
+	if !modetest.FolderModeHolds(t) {
 		t.Skip("this process lists a folder past its mode")
 	}
 	wk := testSpaces(t, nil)
