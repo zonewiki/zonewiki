@@ -90,10 +90,11 @@ func (wk *Wiki) taskMail(s *people.Settings, name, subject, intro string, t *acc
 	}()
 }
 
-// taskWritten: the task layer's hook (Hooks.TaskWritten): a comment is
-// told as one (tellComment); any other write tells who was given the task
-// (TellAssigned), then who its text names (TellMentioned).
-func (wk *Wiki) taskWritten(w content.TaskWrite) {
+// TaskWritten: the task layer's hook (Hooks.TaskWritten, through start's
+// taskWritten): a comment is told as one (tellComment); any other write
+// tells who was given the task (TellAssigned), then who its text names
+// (TellMentioned).
+func (wk *Wiki) TaskWritten(w content.TaskWrite) {
 	if w.Commented {
 		wk.tellComment(w.By, w.Task, w.Comment, w.Named)
 		return

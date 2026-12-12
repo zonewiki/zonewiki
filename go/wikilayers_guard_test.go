@@ -70,11 +70,12 @@ var wikiLayerOf = map[string]string{
 	"contentnames.go":    "base",
 	"searchnames.go":     "base",
 	// news
-	"digest.go":   "news",
-	"mentions.go": "news",
-	"notify.go":   "news",
-	"tell.go":     "news",
-	"watch.go":    "news",
+	"digest.go":     "news",
+	"mentions.go":   "news",
+	"newsstruct.go": "news",
+	"notify.go":     "news",
+	"tell.go":       "news",
+	"watch.go":      "news",
 	// spaces
 	"forgot.go":        "spaces",
 	"groupops.go":      "spaces",

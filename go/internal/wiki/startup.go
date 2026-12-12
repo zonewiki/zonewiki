@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -119,6 +121,14 @@ func (wk *Wiki) committed(c store.Commit) {
 // processStart: when this process started (as its package was set up):
 // a temp file older than that is no write's of this process (SweepAtStart).
 var processStart = time.Now()
+
+// taskWritten: what a task write does beyond its files (Hooks.TaskWritten,
+// handed to content.New by NewWiki): news tells who it concerns
+// (TaskWritten). Start's own, as committed and settingsTaken are, so the
+// hook is bound to the wiki, whose News is made after its Content.
+func (wk *Wiki) taskWritten(w content.TaskWrite) {
+	wk.TaskWritten(w)
+}
 
 // MakeReady: the wiki made ready to serve: the session key, git, the
 // excludes, its users as StartFromSettings found them (nameAtStart: the

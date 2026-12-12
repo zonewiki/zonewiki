@@ -105,6 +105,12 @@ type Wiki struct {
 	// made by NewWiki.
 	*search.Search
 
+	// News: the wiki's news (News, newsstruct.go: the morning mail's
+	// state, its loop's kick) on the same Content. Embedded, so its fields
+	// and methods are the wiki's (wk.DigestsSent, wk.Tellables(…)); made
+	// by NewWiki.
+	*News
+
 	// Page writes: the locks, and what waits for a write.
 
 	// linksMu with the file lock: one change of the welcome links at a
@@ -142,33 +148,6 @@ type Wiki struct {
 	// linksMade: the welcome links each admin made in the last hour, at
 	// most LinksPerHour.
 	linksMade *hourlyCap
-	// digestState: .zone/digest.json, user → digestSent. Lost with Zonewiki's
-	// folder, the next morning's mail tells of the last day.
-	digestState struct {
-		sync.Mutex
-		dir string
-		by  map[string]digestSent
-	}
-	// DigestsRunning: the morning's mails are being made or sent: Zonewiki
-	// doesn't exit for being idle meanwhile (idleLongEnough).
-	DigestsRunning atomic.Bool
-	// DigestsSent: told when a run of the morning's mails looked into
-	// someone, so that a Zonewiki nobody asked counts its minute to sleep
-	// from then (the web's idle exit, exitWhenIdle). Set once, where main
-	// makes the web's server (New), before the mails' loop starts
-	// (StartDigests); nil where no server was made, as in most tests:
-	// then no one is told.
-	DigestsSent func()
-	// digestKick: the loop looks again now instead of within the minute: the
-	// settings changed (an address was confirmed, the wiki's timezone set).
-	digestKick chan struct{}
-	// wakeWritten: what .zone/wake holds, as this Zonewiki last left it ("":
-	// no file), so a minute that changes nothing writes nothing.
-	wakeWritten struct {
-		sync.Mutex
-		dir, line string
-		known     bool
-	}
 }
 
 // Asks for a reset link by mail a client makes in an hour, at most,
@@ -183,11 +162,11 @@ func NewWiki() *Wiki {
 	st := store.New(wk.committed, wk.settingsTaken)
 	wk.Content = content.New(st, content.Hooks{TaskWritten: wk.taskWritten})
 	wk.Search = search.New(wk.Content)
+	wk.News = newNews(wk.Content)
 
 	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
 	wk.linksMade = newHourlyCap(LinksPerHour)
 	wk.ResetsByClient = newHourlyCap(resetsPerClient)
-	wk.digestKick = make(chan struct{}, 1)
 
 	return wk
 }
