@@ -1,0 +1,184 @@
+// The git store's walk of the pages (Names, List, Texts) and its folders
+// one level at a time (Folders): access's walk of the wiki (walkPages),
+// with the name rules handed in and a scope in place of its under, and
+// every error of the file system returned, never taken for fewer pages.
+
+package gitstore
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"zonewiki/internal/storage"
+)
+
+// walk hands page each page in the scope in: a file NAME.md whose slug the
+// name rules accept, in a folder they accept (no "_" or "." folder, a "~"
+// only where the users' folders have it), reached through no symlink (a
+// link is no page and no folder: the walk goes into none). page answers
+// false to end the walk. The zero Scope walks nothing. An error of the
+// file system ends the walk with it (a folder that can't be listed is no
+// folder without pages); a file or folder that went away meanwhile is
+// gone, not an error. So is the walk's end: ctx's error.
+func (s *Store) walk(ctx context.Context, in storage.Scope, page func(p, slug string, d fs.DirEntry) (bool, error)) error {
+	if in.Empty() {
+		return nil
+	}
+	if err := in.Valid(s.rules); err != nil {
+		return err
+	}
+	root := s.root
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil && p != root && errors.Is(err, fs.ErrNotExist):
+			return nil
+		case err != nil:
+			return err
+		case p == root:
+			return nil
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		slug, err := s.pageAt(in, root, p, d)
+		if slug == "" || err != nil {
+			return err
+		}
+		goOn, err := page(p, slug, d)
+		if err != nil {
+			return err
+		}
+		if !goOn {
+			return filepath.SkipAll
+		}
+		return nil
+	})
+}
+
+// pageAt: the slug of the page at p (d its entry) where the walk hands it
+// out; "" where it doesn't, with filepath.SkipDir for a folder it doesn't
+// go into (a link is neither page nor folder), or an error for a page's
+// name on something that is no file.
+func (s *Store) pageAt(in storage.Scope, root, p string, d fs.DirEntry) (string, error) {
+	if d.Type()&fs.ModeSymlink != 0 {
+		return "", nil
+	}
+	rel, err := filepath.Rel(root, p)
+	if err != nil {
+		return "", err
+	}
+	rel = filepath.ToSlash(rel)
+	if d.IsDir() {
+		if !s.rules.FolderOK(rel) || !in.Enters(rel) {
+			return "", filepath.SkipDir
+		}
+		return "", nil
+	}
+	slug, ok := strings.CutSuffix(rel, ".md")
+	switch {
+	case !ok || !s.rules.PageOK(slug) || !in.Covers(slug):
+		return "", nil
+	case !d.Type().IsRegular():
+		return "", fmt.Errorf("%s: the page's file is no file (%v)", rel, d.Type())
+	}
+	return slug, nil
+}
+
+// Names: the walk's slugs, from the folders' entries alone (no stat).
+func (s *Store) Names(ctx context.Context, in storage.Scope, see func(slug string) bool) error {
+	return s.walk(ctx, in, func(_, slug string, _ fs.DirEntry) (bool, error) { return see(slug), nil })
+}
+
+// List: the walk's pages, each with one lstat (its entry's Info).
+func (s *Store) List(ctx context.Context, in storage.Scope, see func(storage.PageInfo) bool) error {
+	return s.walk(ctx, in, func(_, slug string, d fs.DirEntry) (bool, error) {
+		st, err := d.Info()
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return true, nil
+		case err != nil:
+			return false, err
+		}
+		return see(pageInfo(slug, st)), nil
+	})
+}
+
+// Texts: the walk's pages, each read, with the facts of the file read.
+func (s *Store) Texts(ctx context.Context, in storage.Scope, see func(storage.PageInfo, string) bool) error {
+	return s.walk(ctx, in, func(p, slug string, _ fs.DirEntry) (bool, error) {
+		text, st, err := readFile(p)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return true, nil
+		case err != nil:
+			return false, err
+		}
+		return see(pageInfo(slug, st), text), nil
+	})
+}
+
+// Folders: the folders directly in under ("" the top) that the name rules
+// accept and that hold a file somewhere below (holdsFile): one ReadDir,
+// and for each folder a walk to its first file. None where under is not
+// there or is reached through a link; ErrBadScope where the rules refuse
+// it; any other error of the file system the error, never "none".
+func (s *Store) Folders(ctx context.Context, under string) ([]string, error) {
+	if !s.rules.FolderOK(under) {
+		return nil, fmt.Errorf("%w: the folder %q", storage.ErrBadScope, under)
+	}
+	dir := filepath.Join(s.root, filepath.FromSlash(under))
+	resolved, err := resolveStrictly(dir)
+	if err != nil {
+		return nil, err
+	}
+	if resolved != dir {
+		return nil, nil
+	}
+	entries, err := os.ReadDir(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		rel := strings.TrimPrefix(under+"/"+e.Name(), "/")
+		if !e.IsDir() || !s.rules.FolderOK(rel) {
+			continue
+		}
+		holds, err := holdsFile(ctx, filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		if holds {
+			out = append(out, rel)
+		}
+	}
+	return out, nil
+}
+
+// holdsFile: something that is no folder and no link lies in dir or below
+// it (links aren't followed): a folder is there exactly when something is
+// in it, as in git. An error where a folder on the way can't be listed:
+// it may hold one.
+func holdsFile(ctx context.Context, dir string) (bool, error) {
+	found := false
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil && p != dir && errors.Is(err, fs.ErrNotExist):
+			return nil
+		case err != nil:
+			return err
+		case p == dir || d.IsDir() || d.Type()&fs.ModeSymlink != 0:
+			return ctx.Err()
+		}
+		found = true
+		return filepath.SkipAll
+	})
+	return found, err
+}

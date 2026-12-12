@@ -1,0 +1,113 @@
+// The storage interface: what the wiki holds, as every store keeps it
+// (the git store in internal/gitstore, a database later), and what a store
+// answers: the page reads (Pages), the stamps, the errors that keep "not
+// there" apart from "failed". A leaf: it imports nothing of Zonewiki.
+
+package storage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"time"
+)
+
+// Stamp: what a thing was when it was looked at. Two stamps of the same
+// thing from the same store that are equal say it did not change between
+// the looks, as far as the store can tell (each store says how it tells).
+// Nothing else may be asked of one: no order, no time. The zero Stamp is
+// "not there", and no store hands it out for a thing that is there. A
+// stamp can be written down (String, ParseStamp) so an index on disk can
+// keep it; one from another store or another kind of store never equals.
+type Stamp struct{ a, b, c int64 }
+
+// MakeStamp: a store's stamp from its three numbers, which only the store
+// that makes it reads meaning into. A store makes sure that one of them is
+// not zero for a thing that is there (IsZero is "not there").
+func MakeStamp(a, b, c int64) Stamp { return Stamp{a, b, c} }
+
+// IsZero: the stamp is the zero Stamp, "not there".
+func (s Stamp) IsZero() bool { return s == Stamp{} }
+
+// String: the stamp written down, for an index on disk; ParseStamp reads
+// it back.
+func (s Stamp) String() string {
+	return fmt.Sprintf("s1.%x.%x.%x", uint64(s.a), uint64(s.b), uint64(s.c))
+}
+
+// ParseStamp: a stamp String wrote; an error for anything else, never a
+// zero Stamp taken for one.
+func ParseStamp(text string) (Stamp, error) {
+	var a, b, c uint64
+	if n, err := fmt.Sscanf(text, "s1.%x.%x.%x", &a, &b, &c); err != nil || n != 3 {
+		return Stamp{}, fmt.Errorf("not a stamp: %q", text)
+	}
+	s := Stamp{int64(a), int64(b), int64(c)}
+	if s.String() != text {
+		return Stamp{}, fmt.Errorf("not a stamp: %q", text)
+	}
+	return s, nil
+}
+
+// Version: a landed change, as the store names it. Opaque: shown and
+// handed back, never parsed or compared but for equality. "" is none.
+type Version string
+
+// PageInfo: a page without its text: its slug, its stamp, and the times
+// and size the views show and sort by.
+type PageInfo struct {
+	Slug     string
+	At       Stamp
+	Modified time.Time // shown and sorted by, never compared to see a change (At is)
+	Created  time.Time // zero where the store does not know
+	Size     int64
+}
+
+// The errors every store answers with, each tested with errors.Is.
+var (
+	// ErrNotExist: the thing is not there, and nothing else is meant by it:
+	// a failed read is never this.
+	ErrNotExist = fs.ErrNotExist
+	// ErrBadScope: a scope no caller may build (Under(""), a folder the
+	// name rules refuse): a mistake in the code, to be logged.
+	ErrBadScope = errors.New("a scope no store reads")
+)
+
+// Pages: the page texts, by slug. A slug the store's NameRules refuse is
+// no page to any method. Every method takes a context and answers "not
+// there" by ErrNotExist alone; any other error means the store could not
+// say, and a listing that returns one was not whole: what it handed out
+// is to be dropped.
+type Pages interface {
+	// Read: the page's text, its line ends as "\n", and what it was.
+	Read(ctx context.Context, slug string) (text string, at Stamp, err error)
+	// Stat: the page without its text.
+	Stat(ctx context.Context, slug string) (PageInfo, error)
+	// Names: the slug of every page in the scope, each handed to see until
+	// it answers false; in no promised order. The zero Scope sees nothing
+	// and returns nil. The store looks at no page for it.
+	Names(ctx context.Context, in Scope, see func(slug string) bool) error
+	// List: Names, each page with its stamp, times and size.
+	List(ctx context.Context, in Scope, see func(PageInfo) bool) error
+	// Texts: List, each page with its text, for what reads them all (the
+	// meta cache's first fill, an index's build).
+	Texts(ctx context.Context, in Scope, see func(PageInfo, string) bool) error
+	// Folders: the names of the folders directly in the folder under (""
+	// the top) that hold a page or a file somewhere below, in no promised
+	// order; none, and no error, where under is not there.
+	Folders(ctx context.Context, under string) ([]string, error)
+}
+
+// Exists: whether the page slug is there, the error kept: false with nil
+// is "not there", any error is "could not say", never false alone.
+func Exists(ctx context.Context, p Pages, slug string) (bool, error) {
+	_, err := p.Stat(ctx, slug)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, ErrNotExist):
+		return false, nil
+	}
+	return false, err
+}

@@ -1,0 +1,148 @@
+package storage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// rules: every clean name but those with "x" folders, for the scope's own
+// tests (the real rules are storagetest.Rules).
+var rules = NameRules{Page: func(slug string) bool { return !strings.HasPrefix(slug, "_") }}
+
+// The zero Scope and one of no folders hold nothing; Under("") is refused,
+// never the whole wiki; only Whole() covers everything.
+func TestTheZeroScopeHoldsNothing(t *testing.T) {
+	t.Parallel()
+	for name, s := range map[string]Scope{"zero": {}, "Under()": Under(), "In()": In(), "zero.But": Scope{}.But("a")} {
+		if !s.Empty() || s.Covers("a") || s.Covers("a/b") || s.Enters("a") || s.Valid(rules) != nil {
+			t.Errorf("%s: empty %v, covers %v, enters %v, valid %v", name, s.Empty(), s.Covers("a"), s.Enters("a"), s.Valid(rules))
+		}
+	}
+	bad := Under("")
+	if bad.Empty() || !errors.Is(bad.Valid(rules), ErrBadScope) || bad.Covers("a") || bad.Enters("a") {
+		t.Errorf(`Under(""): empty %v, valid %v`, bad.Empty(), bad.Valid(rules))
+	}
+	if !errors.Is(Whole().And(Under("")).Valid(rules), ErrBadScope) || !errors.Is(Under("").But("a").Valid(rules), ErrBadScope) {
+		t.Error(`Under("") joined to another scope is read`)
+	}
+	if !Whole().Covers("a") || !Whole().Covers("a/b/c") || !Whole().Enters("a/b") {
+		t.Error("Whole() leaves something out")
+	}
+}
+
+// What each kind of scope covers and walks into.
+func TestAScopeCoversItsFoldersOnly(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		s              Scope
+		covers, misses []string
+		enters, skips  []string
+	}{
+		{Under("a"), []string{"a/x", "a/b/x"}, []string{"a", "ab/x", "x"}, []string{"a", "a/b"}, []string{"ab", "b"}},
+		{Under("a/b"), []string{"a/b/x"}, []string{"a/x", "a/bc/x"}, []string{"a", "a/b", "a/b/c"}, []string{"a/c", "b"}},
+		{In(""), []string{"x"}, []string{"a/x"}, nil, []string{"a"}},
+		{In("a"), []string{"a/x"}, []string{"x", "a/b/x"}, []string{"a"}, []string{"a/b", "b"}},
+		{Whole().But("spaces"), []string{"x", "a/x"}, []string{"spaces", "spaces/x", "spaces/a/x"}, []string{"a"}, []string{"spaces", "spaces/a"}},
+		{In("").But("x"), []string{"y"}, []string{"x", "a/y"}, nil, []string{"a"}},
+		{Under("a").And(In("")), []string{"a/x", "x"}, []string{"b/x"}, []string{"a"}, []string{"b"}},
+		{Under("a").But("a/b").And(Under("a/b/c")), []string{"a/x", "a/b/c/x"}, []string{"a/b/x"}, []string{"a/b", "a/b/c"}, []string{"a/b/d"}},
+	}
+	for i, c := range cases {
+		for _, rel := range c.covers {
+			if !c.s.Covers(rel) {
+				t.Errorf("%d: %s not covered", i, rel)
+			}
+		}
+		for _, rel := range c.misses {
+			if c.s.Covers(rel) {
+				t.Errorf("%d: %s covered", i, rel)
+			}
+		}
+		for _, dir := range c.enters {
+			if !c.s.Enters(dir) {
+				t.Errorf("%d: %s not entered", i, dir)
+			}
+		}
+		for _, dir := range c.skips {
+			if c.s.Enters(dir) {
+				t.Errorf("%d: %s entered", i, dir)
+			}
+		}
+	}
+}
+
+// A scope's folders and what it leaves out pass the name rules and the
+// clean-path rule; anything else is ErrBadScope.
+func TestAScopeNamesOnlyWhatTheRulesAccept(t *testing.T) {
+	t.Parallel()
+	for _, s := range []Scope{Under("_x"), Under("a/../b"), Under(".zone"), Under(".git"), Under("/a"), Under(`a\b`), In("a//b"), Whole().But(""), Whole().But("_x"), Whole().But("..")} {
+		if err := s.Valid(rules); !errors.Is(err, ErrBadScope) {
+			t.Errorf("%+v: %v", s, err)
+		}
+	}
+	for _, s := range []Scope{Whole(), In(""), Under("a/b"), Whole().But("a", "a/b")} {
+		if err := s.Valid(rules); err != nil {
+			t.Errorf("%+v: %v", s, err)
+		}
+	}
+	if (NameRules{}).PageOK("a") || (NameRules{}).FolderOK("a") {
+		t.Error("no rules accept a name")
+	}
+}
+
+// A clean rel and what is not one.
+func TestCleanRelRefusesWhatLeavesTheWiki(t *testing.T) {
+	t.Parallel()
+	for _, rel := range []string{"", "/a", "a/", "a//b", "./a", "a/.", "..", "a/../b", `a\b`, ".zone", ".zone/config", ".git/HEAD"} {
+		if CleanRel(rel) {
+			t.Errorf("%q is clean", rel)
+		}
+	}
+	for _, rel := range []string{"a", "a/b", ".zonex", "a/.zone", "~"} {
+		if !CleanRel(rel) {
+			t.Errorf("%q is not clean", rel)
+		}
+	}
+}
+
+// A stamp written down reads back as itself; nothing else reads as one.
+func TestAStampReadsBackAsWritten(t *testing.T) {
+	t.Parallel()
+	for _, s := range []Stamp{MakeStamp(1, 2, 3), MakeStamp(-1, 0, 1<<62)} {
+		got, err := ParseStamp(s.String())
+		if err != nil || got != s || got.IsZero() {
+			t.Errorf("%v: %v, %v", s, got, err)
+		}
+	}
+	for _, text := range []string{"", "s1.1.2", "s2.1.2.3", "s1.1.2.3x", "s1.01.2.3"} {
+		if s, err := ParseStamp(text); err == nil || !s.IsZero() {
+			t.Errorf("%q read as %v", text, s)
+		}
+	}
+}
+
+// pagesStub: a Pages whose Stat answers err.
+type pagesStub struct {
+	Pages
+	err error
+}
+
+func (p pagesStub) Stat(context.Context, string) (PageInfo, error) { return PageInfo{}, p.err }
+
+// Exists keeps "not there" apart from "could not say".
+func TestExistsKeepsAFailedStat(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		err   error
+		there bool
+		fails bool
+	}{{nil, true, false}, {ErrNotExist, false, false}, {fmt.Errorf("x: %w", ErrNotExist), false, false}, {errors.New("disk"), false, true}} {
+		there, err := Exists(context.Background(), pagesStub{err: c.err}, "a")
+		if there != c.there || (err != nil) != c.fails {
+			t.Errorf("%v: %v, %v", c.err, there, err)
+		}
+	}
+}

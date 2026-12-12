@@ -28,6 +28,11 @@ import (
 //     meaning. TestSemanticImportsOnlyLeaves keeps it from importing more
 //     of Zonewiki than semanticImports names, and from net/http but for
 //     the client that downloads its model.
+//   - the storage interface (go/internal/storage) and its stores (the git
+//     store, go/internal/gitstore): what the wiki holds, as a store keeps
+//     it, below the wiki's store, which is to hold one.
+//     TestStoragesImportOnlyLeaves keeps each from importing more of
+//     Zonewiki than storageLayerImports names for it, and from net/http.
 //   - the wiki's store (go/internal/store): the commits, the settings in
 //     effect and their reloading, the config, the mail spool, the storage
 //     and usage counts. TestStoreImportsOnlyLeaves keeps it from importing
@@ -594,7 +599,66 @@ var storeImports = map[string]string{
 	"zonewiki/internal/refusal":      "a refusal and its kind, which a write the wiki has no room for gets (CheckRoom)",
 	"zonewiki/internal/said":         "the type of the catalog's texts (messages.go)",
 	"zonewiki/internal/settingsfile": "the settings file's format, read strictly",
+	"zonewiki/internal/storage":      "the storage interface, which the store is to hold a store of (storage plan B4)",
+	"zonewiki/internal/gitstore":     "the git store, the store's backend for a wiki under git (storage plan B4)",
 	"zonewiki/internal/tasksyntax":   "whether a changed file is a task file, which the usage counts tell apart (usageCommit)",
+}
+
+// storageLayerImports: the packages of Zonewiki the storage interface
+// and its stores import, by the folder from go/, each with why: the
+// interface (go/internal/storage) none, a leaf; its contract tests
+// (storagetest) and the git store (go/internal/gitstore) the interface
+// and leaves. Not the store, access or anything above: a store answers
+// what is there, and who sees it is decided above it. Their tests also
+// what storageLayerTestImports names.
+var storageLayerImports = map[string]map[string]string{
+	"internal/storage": {},
+	"internal/storage/storagetest": {
+		"zonewiki/internal/storage":   "the interface the contract holds a store to",
+		"zonewiki/internal/mdtext":    "the name rules' refused characters (BadNameRune), as access's",
+		"zonewiki/internal/pagefiles": "the name rules' parts the file systems read as written (PagePart), as access's",
+		"zonewiki/internal/place":     "the name rules' users' mark, and the users' folders the contract's wiki holds",
+	},
+	"internal/gitstore": {
+		"zonewiki/internal/storage":   "the interface it is a store of",
+		"zonewiki/internal/pagefiles": "the pure half of the pages' files: line ends (Newlines), a path's links followed (ResolvePath)",
+	},
+}
+
+// storageLayerTestImports: what the tests of storageLayerImports' folders
+// may import besides, each with why.
+var storageLayerTestImports = map[string]map[string]string{
+	"internal/gitstore": {"zonewiki/internal/storage/storagetest": "the contract every store's tests run"},
+}
+
+// TestStoragesImportOnlyLeaves: the files of the storage interface and its
+// stores, their tests too, import of Zonewiki only what
+// storageLayerImports names for their folder (and the package itself; the
+// tests also storageLayerTestImports'), and nothing of net/http.
+func TestStoragesImportOnlyLeaves(t *testing.T) {
+	fset := token.NewFileSet()
+	for dir, allowed := range storageLayerImports {
+		names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		if len(names) == 0 {
+			t.Fatalf("no files in %s: the guard would pass whatever it imports", dir)
+		}
+		for _, name := range names {
+			f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, im := range f.Imports {
+				path, _ := strconv.Unquote(im.Path.Value)
+				ok := allowed[path] != "" || path == "zonewiki/"+dir ||
+					strings.HasSuffix(name, "_test.go") && storageLayerTestImports[dir][path] != ""
+				if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !ok ||
+					path == "net/http" || strings.HasPrefix(path, "net/http/") {
+					t.Errorf("%s imports %s: %s imports of Zonewiki only what storageLayerImports names for it (layers_guard_test.go), "+
+						"and nothing of net/http. A store answers what is there; who sees it is decided above the store.", name, path, dir)
+				}
+			}
+		}
+	}
 }
 
 // storeTestImports: what of Zonewiki the store's tests (its _test.go

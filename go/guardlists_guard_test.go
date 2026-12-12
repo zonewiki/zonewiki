@@ -44,6 +44,11 @@ var heldFoldersNot = map[string]string{
 	"internal/tokenizer":     "the model's tokenizer",
 	"internal/wiki/wikitest": "the tests' wiki and helpers, not the server's code",
 	"internal/wikiarchive":   "the file a whole wiki moves in, read and written whole by the commands",
+
+	// The storage plan's (B4.1).
+	"internal/storage":             "the storage interface's types, scopes and errors: a leaf that knows no reader and names no place",
+	"internal/storage/storagetest": "the stores' contract tests and their name rules, not the server's code",
+	"internal/gitstore":            "the git store: what is on disk under the name rules the wiki hands it; who sees what is asked above it, and nothing above the store imports it",
 }
 
 // heldUnnamed: the folders of heldFolders whose package held() leaves out,
@@ -154,6 +159,14 @@ func TestTheGuardsListsNameEveryFolder(t *testing.T) {
 // it still needn't be read. A folder that reaches one unlisted holds
 // something of who sees what, and its reason there may no longer be true.
 var heldFoldersNotReach = map[string]string{
+	// The storage plan's (B4.1).
+	"internal/gitstore internal/asker":             "through pagefiles' pure half (line ends, a path's links followed); it names no one and is handed its name rules",
+	"internal/gitstore internal/people":            "through pagefiles' pure half (line ends, a path's links followed); it names no one and is handed its name rules",
+	"internal/gitstore internal/place":             "through pagefiles' pure half (line ends, a path's links followed); it names no place and is handed its name rules",
+	"internal/storage/storagetest internal/asker":  "the stores' contract tests, not the server's code",
+	"internal/storage/storagetest internal/people": "the stores' contract tests, not the server's code",
+	"internal/storage/storagetest internal/place":  "the stores' contract tests, not the server's code",
+
 	"internal/taskfiles internal/asker":      "its reads take an Asker and keep to what the Owners hook gives it; its reads that ask no one are held by TestOnlyTheseReadEveryonesTasks",
 	"internal/wiki/wikitest internal/asker":  "the tests' wiki, not the server's code",
 	"internal/wiki/wikitest internal/people": "the tests' wiki, not the server's code",

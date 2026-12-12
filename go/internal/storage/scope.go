@@ -1,0 +1,157 @@
+// Scope: the part of the wiki a question about many pages is about. The
+// zero Scope is nothing, the whole wiki is Whole() and nothing else, and
+// "" is never everything (check H1 of the storage design).
+
+package storage
+
+import (
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+)
+
+// Scope: the part of the wiki a question is about. The zero Scope is
+// nothing: a question about it sees nothing and asks the store nothing.
+// Only Whole() is the whole wiki. A scope is a union of parts (And), each
+// with the rels left out of it (But).
+type Scope struct {
+	parts []scopePart
+	bad   string // why no store reads it (Under("")): ErrBadScope
+}
+
+// scopePart: one part of a scope: the whole wiki, a folder with everything
+// below it, or a folder with only what lies directly in it; but: rels (a
+// folder with all below it, or one page) left out of it.
+type scopePart struct {
+	kind   partKind
+	folder string
+	but    []string
+}
+
+type partKind int
+
+const (
+	partWhole partKind = iota + 1
+	partUnder
+	partIn
+)
+
+// Whole: every page, every file. Written at the few callers that mean it.
+func Whole() Scope { return Scope{parts: []scopePart{{kind: partWhole}}} }
+
+// Under: the folders, each with everything below it. No folders is the
+// zero Scope; "" is refused (ErrBadScope from every method): the whole
+// wiki is Whole(), the top folder's own pages In("").
+func Under(folders ...string) Scope {
+	var s Scope
+	for _, f := range folders {
+		if f == "" {
+			return Scope{bad: `Under("") names no folder: the whole wiki is Whole(), the top's own pages In("")`}
+		}
+		s.parts = append(s.parts, scopePart{kind: partUnder, folder: f})
+	}
+	return s
+}
+
+// In: what lies directly in each folder, nothing below it; In("") the
+// pages at the top. No folders is the zero Scope.
+func In(folders ...string) Scope {
+	var s Scope
+	for _, f := range folders {
+		s.parts = append(s.parts, scopePart{kind: partIn, folder: f})
+	}
+	return s
+}
+
+// And: what s or t holds.
+func (s Scope) And(t Scope) Scope {
+	out := Scope{bad: s.bad}
+	if out.bad == "" {
+		out.bad = t.bad
+	}
+	out.parts = append(slices.Clone(s.parts), t.parts...)
+	return out
+}
+
+// But: s without the rels (each a folder with everything below it, or one
+// page by its slug). It only takes away: the zero Scope stays nothing.
+func (s Scope) But(rels ...string) Scope {
+	out := Scope{bad: s.bad, parts: make([]scopePart, len(s.parts))}
+	for i, p := range s.parts {
+		p.but = append(slices.Clone(p.but), rels...)
+		out.parts[i] = p
+	}
+	return out
+}
+
+// Empty: the scope holds nothing (the zero Scope, or one built from no
+// folders); a refused one is not empty.
+func (s Scope) Empty() bool { return len(s.parts) == 0 && s.bad == "" }
+
+// Valid: nil where a store may read the scope under the rules; else an
+// error that is ErrBadScope: Under(""), a folder the rules refuse, a rel
+// left out that is neither a folder nor a page they accept.
+func (s Scope) Valid(rules NameRules) error {
+	if s.bad != "" {
+		return fmt.Errorf("%w: %s", ErrBadScope, s.bad)
+	}
+	for _, p := range s.parts {
+		if p.kind != partWhole && !rules.FolderOK(p.folder) {
+			return fmt.Errorf("%w: the folder %q", ErrBadScope, p.folder)
+		}
+		for _, b := range p.but {
+			if b == "" || !rules.FolderOK(b) && !rules.PageOK(b) {
+				return fmt.Errorf("%w: left out: %q", ErrBadScope, b)
+			}
+		}
+	}
+	return nil
+}
+
+// Enters: whether a walk goes into the folder dir (a rel; not "", the top
+// is always entered): whether a part may hold something in it or below.
+// False for a folder left out, which the walk then skips whole.
+func (s Scope) Enters(dir string) bool {
+	return slices.ContainsFunc(s.parts, func(p scopePart) bool {
+		if leftOut(p.but, dir) {
+			return false
+		}
+		switch p.kind {
+		case partWhole:
+			return true
+		case partUnder:
+			return within(dir, p.folder) || within(p.folder, dir)
+		case partIn:
+			return dir == p.folder || within(p.folder, dir)
+		}
+		return false
+	})
+}
+
+// Covers: whether rel (a page's slug, a file's rel) is in the scope.
+func (s Scope) Covers(rel string) bool {
+	return slices.ContainsFunc(s.parts, func(p scopePart) bool {
+		if leftOut(p.but, rel) {
+			return false
+		}
+		switch p.kind {
+		case partWhole:
+			return true
+		case partUnder:
+			return strings.HasPrefix(rel, p.folder+"/")
+		case partIn:
+			dir := path.Dir(rel)
+			return dir == p.folder || dir == "." && p.folder == ""
+		}
+		return false
+	})
+}
+
+// within: rel is folder or lies below it.
+func within(rel, folder string) bool { return rel == folder || strings.HasPrefix(rel, folder+"/") }
+
+// leftOut: rel is one of but or lies below one.
+func leftOut(but []string, rel string) bool {
+	return slices.ContainsFunc(but, func(b string) bool { return within(rel, b) })
+}

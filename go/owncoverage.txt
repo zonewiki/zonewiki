@@ -8,6 +8,7 @@ internal/commitwords 22/44 50.0%
 internal/content 4664/6002 77.7%
 internal/encoder 600/613 97.9%
 internal/gitrepo 96/112 85.7%
+internal/gitstore 136/155 87.7%
 internal/history 161/313 51.4%
 internal/jsonobj 37/57 64.9%
 internal/mcp 744/2651 28.1%
@@ -24,6 +25,8 @@ internal/said 0/2 0.0%
 internal/search 821/979 83.9%
 internal/semantic 514/598 86.0%
 internal/settingsfile 151/158 95.6%
+internal/storage 73/75 97.3%
+internal/storage/storagetest 0/101 0.0%
 internal/store 1273/1658 76.8%
 internal/taskfiles 933/1075 86.8%
 internal/tasklogic 424/595 71.3%

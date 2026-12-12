@@ -59,9 +59,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   templates (templates/, embedded by views.go), login, sessions, OAuth,
   the browser's files (static.go), the HTTP door of /mcp (mcpweb.go), all
   through its Server (server.go), which main makes (New) and serves. A
-  route's file is named after its page or area, mostly `<area>web.go`
-  (spacesweb.go, groupsweb.go, importsweb.go …); request checks and the
-  session in security.go; the [[tasks:]] embed in tasksembed.go and the
+  route's file is named after its page or area, `<area>web.go`; request
+  checks and the session in security.go; the [[tasks:]] embed in tasksembed.go and the
   /api/tasks routes in tasksapi.go; the render's door (Server.markdown) in
   render.go.
 - **internal/mcp**: the assistants' tools under the web, which names them
@@ -69,7 +68,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   Tools (mcp.go), the table of all tools (ToolTable in mcptools.go) and
   their definitions as clients see them (mcp_tools.json); a file a kind of
   tool (mcpwrite.go, mcpreplace.go, mcptasks.go, mcpguides.go, mcpfiles.go
-  …, mcpargs.go what they share). Nothing of net/http.
+  …, mcpargs.go what they share).
 - **internal/wiki**: the operations over content: access, refusals,
   settings, users, mail, its start (startup.go, imports.go). Wiki
   (wiki.go) holds a wiki's state, by methods of *Wiki (wk);
@@ -102,6 +101,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   searchrank.go, semantic.go.
 - **internal/news**: News (newsstruct.go, nw), in Wiki: watch.go,
   mentions.go, tell.go, notify.go, digest.go.
+- **internal/storage**, **gitstore**: the storage interface, the git store.
 - **internal/store**: land.go, gitstore.go, versions.go, pagehistory.go,
   deletedhistory.go, commits.go, textgit.go, historyreader.go,
   configfile.go, config.go, mail.go, spool.go,
