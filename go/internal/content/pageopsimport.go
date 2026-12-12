@@ -26,7 +26,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 )
 
 // ImportInto: where an import into a folder goes (checkImportFolder): the
@@ -273,19 +272,8 @@ func (cn *Content) importHome(user access.Asker, to ImportInto) (string, storage
 	if file == "" || !cn.CanWrite(user, to.home) {
 		return "", storage.Stamp{}, cn.RefuseNotWritable(user, to.home, msgNoPage.With(to.home))
 	}
-	there, err := cn.pageThere(context.Background(), to.home)
-	if err != nil {
+	if _, err := cn.MakeHomeOp(user, to.home, access.HomeText(to.Up)); err != nil {
 		return "", storage.Stamp{}, err
-	}
-	if !there {
-		text := access.HomeText(to.Up)
-		if err := cn.WriteFile(user, file, &text, nil); err != nil {
-			return "", storage.Stamp{}, err
-		}
-		cn.Added(int64(len(text)))
-		if _, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(to.home), Paths: []string{file}}); err != nil {
-			return "", storage.Stamp{}, pagefiles.NotCommitted(err)
-		}
 	}
 	text, at, err := cn.PageStore().Read(context.Background(), path.Clean(to.home))
 	if errors.Is(err, storage.ErrNotExist) {

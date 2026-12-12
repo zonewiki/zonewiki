@@ -2344,7 +2344,6 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/gitstore/land.go landPlan.placeOne": 3, // the git store's Land, landFiles' writes: a write moved, moved back, taken away
 		"internal/gitstore/land.go landPlan.restore":  2, // the git store's Land: a write taken back (its old text, or the new file taken away)
 		"internal/gitstore/land.go landPlan.stage":    1, // the git store's Land: its texts staged before its lock
-		"internal/wiki/startup.go ensureHomePage":     1, // a new wiki's home at its start, before any request, a fixed text, so nothing a guide pulls in is asked
 		"internal/search/retrieval.go LogQuery":       1, // the query log, kept in Zonewiki's own folder: no page
 		"internal/store/spool.go Store.SpoolMail":     1, // a mail into the spool: no page
 		"transfer.go importRun.moveIntoPlace":         1, // zonewiki import on the host: a whole wiki put in place

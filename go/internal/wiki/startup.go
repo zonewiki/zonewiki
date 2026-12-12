@@ -11,17 +11,14 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"time"
 
+	"zonewiki/internal/access"
 	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
-
-	"zonewiki/internal/commitwords"
-	"zonewiki/internal/pagefiles"
 )
 
 // OpenFolder: the settings (the environment's and the wiki's settings file),
@@ -182,15 +179,13 @@ func Fatal(err error) {
 }
 
 // ensureHomePage gives a wiki without index.md (a new one) its home page,
-// committed: "/" opens it, and it can't be renamed or deleted.
+// committed: "/" opens it, and it can't be renamed or deleted. Made as
+// any home (MakeHomeOp, by no one): whole or not at all, so a crash
+// halfway leaves no cut-off home, which, being there, would never be
+// written again; a look that fails makes none, said in the log.
 func (wk *Wiki) ensureHomePage() {
-	path := filepath.Join(wk.Cfg.Data, "index.md")
-	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		// Atomic: a crash halfway leaves no cut-off home, which, being
-		// there, would never be written again.
-		if pagefiles.WriteText(path, "# Home\n\n", wk.Cfg.Sync) == nil {
-			wk.Land(store.Landing{User: "", Message: commitwords.PageCreated.Say("index"), Paths: []string{path}})
-		}
+	if _, err := wk.MakeHomeOp(access.Asker{}, "index", "# Home\n\n"); err != nil {
+		oplog.Logf("the wiki's home page index.md: %v", err)
 	}
 }
 

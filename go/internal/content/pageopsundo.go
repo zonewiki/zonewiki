@@ -6,6 +6,7 @@ package content
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -308,9 +310,10 @@ func (cn *Content) UndoFileRefusal(user access.Asker, v, short string, c history
 // the changes, or nothing where they made it.
 type undoStep struct {
 	Slug, Path string
-	Text       *string // nil: the page or upload is taken away
-	upload     string  // an upload: its path in the wiki, and its
-	newest     string  // latest commit, one of these changes
+	Text       *string       // nil: the page or upload is taken away
+	upload     string        // an upload: its path in the wiki, and its
+	newest     string        // latest commit, one of these changes
+	at         storage.Stamp // a page: the stamp of the plan's read of it, which its write rests on
 }
 
 // undoPlan: what an undo will do, worked out and not yet done (planUndo):
@@ -462,7 +465,7 @@ func (p *undoPlan) upload(cn *Content, rel, path, newest, oldest string, added b
 // again where the changes made it, else its text from before, unless it
 // already is so.
 func (p *undoPlan) page(cn *Content, slug, path, oldest string, made bool) error {
-	current, err := cn.currentPage(context.Background(), slug)
+	current, at, err := cn.currentPageAt(context.Background(), slug)
 	if err != nil {
 		return err
 	}
@@ -473,7 +476,7 @@ func (p *undoPlan) page(cn *Content, slug, path, oldest string, made bool) error
 		if cn.IsProtected(slug) {
 			return refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotDeleted, slug)
 		}
-		p.Steps = append(p.Steps, undoStep{Slug: slug, Path: path})
+		p.Steps = append(p.Steps, undoStep{Slug: slug, Path: path, at: at})
 		p.Done.Gone = append(p.Done.Gone, slug)
 		return nil
 	}
@@ -484,7 +487,7 @@ func (p *undoPlan) page(cn *Content, slug, path, oldest string, made bool) error
 	if current != nil && *current == before {
 		return nil
 	}
-	p.Steps = append(p.Steps, undoStep{Slug: slug, Path: path, Text: &before})
+	p.Steps = append(p.Steps, undoStep{Slug: slug, Path: path, Text: &before, at: at})
 	p.Done.Back = append(p.Done.Back, slug)
 	return nil
 }
@@ -521,21 +524,14 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 			return nil, err
 		}
 	}
-	paths, err := plan.write(cn, user)
-	if err != nil {
-		return nil, err
-	}
-	if len(plan.Steps) > 0 {
-		cn.ForgetUsage()
-	}
 	// The undo's commit as git named it when it made it, under CommitMu:
 	// HEAD by now may be another's commit, made right after.
 	var sha string
-	if tw != nil {
-		sha, err = cn.TaskFiles.WriteBothCommitted(user, tw.Active, tw.Closed, message+suffix, paths...)
+	var err error
+	if tw == nil && len(done.FilesBack)+len(done.FilesGone) == 0 {
+		sha, err = cn.landUndo(user, plan, message+suffix)
 	} else {
-		sha, err = cn.Land(store.Landing{User: user.Name, Message: message + suffix, Paths: paths})
-		err = pagefiles.NotCommitted(err)
+		sha, err = cn.undoWrittenAbove(user, plan, tw, message+suffix)
 	}
 	if err == nil && sha != "" {
 		done.Sha, _, _ = cn.CommitOf(sha)
@@ -543,8 +539,62 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 	return done, err
 }
 
+// undoWrittenAbove: an undo with tasks (tw: in the tasks' commit,
+// WriteBothCommitted) or uploads, which the store takes as Writes only
+// once B6.2b and B6.1d2 land: the plan's pages and uploads written here
+// (write), then committed with message. The version made.
+func (cn *Content) undoWrittenAbove(user access.Asker, plan *undoPlan, tw *tasklogic.TaskUndoWrite, message string) (string, error) {
+	paths, err := plan.write(cn, user)
+	if err != nil {
+		return "", err
+	}
+	if len(plan.Steps) > 0 {
+		cn.ForgetUsage()
+	}
+	if tw != nil {
+		return cn.TaskFiles.WriteBothCommitted(user, tw.Active, tw.Closed, message, paths...)
+	}
+	sha, err := cn.Land(store.Landing{User: user.Name, Message: message, Paths: paths})
+	return sha, pagefiles.NotCommitted(err)
+}
+
+// landUndo: the plan's pages (no upload) written or taken away by user,
+// in one commit (landFiles): all or none, each page resting on the plan's
+// read of it, so one changed since is not written over (refused as
+// changed since, nothing written). The version made.
+func (cn *Content) landUndo(user access.Asker, plan *undoPlan, message string) (string, error) {
+	files := make([]fileLand, len(plan.Steps))
+	for i, s := range plan.Steps {
+		files[i] = fileLand{path: s.Path, text: s.Text, at: s.at}
+	}
+	written, landed, err := cn.landFiles(user, files, FileWrites{}, store.Landing{User: user.Name, Message: message})
+	if len(written) > 0 {
+		cn.ForgetUsage()
+	}
+	if cn.ChangedMeanwhile(err) {
+		return "", cn.undoChangedRefusal(plan)
+	}
+	return landed.version, err
+}
+
+// undoChangedRefusal: an undo the store found a page of not as the plan
+// read it, nothing written: refused as changed since, naming the first
+// page whose stamp isn't the plan's (or the first page, where none is
+// seen to differ now).
+func (cn *Content) undoChangedRefusal(plan *undoPlan) error {
+	first := ""
+	for _, s := range plan.Steps {
+		first = cmp.Or(first, s.Slug)
+		if at, err := cn.pageStamp(s.Slug); err != nil && !errors.Is(err, storage.ErrNotExist) || at != s.at {
+			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, s.Slug)
+		}
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, first)
+}
+
 // write: the plan's pages and uploads written or taken away by user
-// (WriteFiles); the paths it was to write, for the commit.
+// (WriteFiles), for an undo with tasks (whose commit holds the task files
+// too, WriteBothCommitted) or uploads; the paths it was to write.
 func (p *undoPlan) write(cn *Content, user access.Asker) ([]string, error) {
 	paths := make([]string, len(p.Steps))
 	files := make([]pagefiles.FileWrite, len(p.Steps))

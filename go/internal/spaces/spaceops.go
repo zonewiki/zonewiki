@@ -318,9 +318,9 @@ func (sps *Spaces) SpaceHomeText(name string) string {
 
 // MakeGroupHomeOp makes the home of group (GroupHomeSlug), SpaceHomeText
 // written as any page and committed in user's name, when it isn't there
-// yet; one there is left as it is. The caller holds PagesMu, as for every
-// page write, so two first visits make it once. Who may not write there
-// is refused as for any page.
+// yet; one there is left as it is (MakeHomeOp). The caller holds PagesMu,
+// as for every page write, so two first visits make it once. Who may not
+// write there is refused as for any page.
 func (sps *Spaces) MakeGroupHomeOp(user access.Asker, group string) error {
 	slug := access.GroupHomeSlug(group)
 	file := ""
@@ -330,16 +330,8 @@ func (sps *Spaces) MakeGroupHomeOp(user access.Asker, group string) error {
 	if file == "" {
 		return sps.RefuseNotWritable(user, slug, access.MsgNoPage.With(slug))
 	}
-	if pagefiles.Exists(file) {
-		return nil
-	}
-	text := sps.SpaceHomeText(group)
-	if err := sps.WriteFile(user, file, &text, nil); err != nil {
-		return err
-	}
-	sps.Added(int64(len(text)))
-	_, err := sps.Land(store.Landing{User: user.Name, Message: commitwords.PageCreatedMessage(slug), Paths: []string{file}})
-	return pagefiles.NotCommitted(err)
+	_, err := sps.MakeHomeOp(user, slug, sps.SpaceHomeText(group))
+	return err
 }
 
 // spaceHomeText: SpaceHomeText of a space titled title.
@@ -1588,7 +1580,7 @@ func (sps *Spaces) SharePrivateOp(user access.Asker, space, nameText, title stri
 		}
 		return "", err
 	}
-	sps.shareHome(user, moves[home], was, sp.Title)
+	sps.shareHome(user, sps.PageStore(), moves[home], was, sp.Title)
 	defer sps.TakeSpacesNow() // after shareEnd's task lock (R5: ReloadMu without it)
 	stop := sps.shareLists(user, space, sp.Name, held)
 	return sp.Name, sps.shareEnd(user, space, sp, stop)
@@ -1944,15 +1936,19 @@ func (sps *Spaces) shareMove(user access.Asker, folder, to string, moves map[str
 // shareHome: the home Share… moved (slug), where it still holds what
 // Zonewiki wrote for the private space (was), made a made space's home
 // titled title, so it doesn't say its user alone sees it; else as it is.
-func (sps *Spaces) shareHome(user access.Asker, slug, was, title string) {
-	p := sps.SafePath(slug)
-	if text, err := pagefiles.ReadText(p); p == "" || err != nil || text != was {
+// The home is read from pages (the wiki's PageStore; another only in a
+// test) and written resting on that read (PageWrite.At): one changed by
+// hand since is left as it is. user is asked under the settings with the
+// made space in, as shareMove asks.
+func (sps *Spaces) shareHome(user access.Asker, pages storage.Pages, slug, was, title string) {
+	user.Under = sps.LatestSettings()
+	text, at, err := pages.Read(context.Background(), path.Clean(slug))
+	if err != nil || text != was {
 		return
 	}
-	text := spaceHomeText(title)
-	werr := sps.WriteFile(user, p, &text, nil)
-	_, cerr := sps.Land(store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Paths: []string{p}})
-	if err := errors.Join(werr, pagefiles.NotCommitted(cerr)); err != nil {
+	_, err = sps.WritePagesOp(user, content.PagesWrite{Message: commitwords.PageUpdated.Say(slug), What: slug,
+		Pages: []content.PageWrite{{Slug: slug, Text: spaceHomeText(title), At: at}}})
+	if err != nil {
 		oplog.Logf("Share… left the home %s as it was: %v", slug, err)
 	}
 }

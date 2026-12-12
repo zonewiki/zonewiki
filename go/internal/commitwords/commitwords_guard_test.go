@@ -51,6 +51,7 @@ var subjectTakers = map[string][]int{
 	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
 	"DeleteTask": {2}, "TagTasks": {4}, "ReorderMine": {1}, "PositionMine": {3},
 	"commitThere": {1}, "changeRegistry": {2}, "landPage": {4},
+	"landUndo": {2}, "undoWrittenAbove": {3},
 }
 
 // subjectLiterals: the types whose literals take a commit message, by
@@ -537,6 +538,7 @@ var listedFolders = map[string]string{
 	"commitTasks": "../access", "CreateTask": "../content", "writeNewTaskLocked": "../content", "AddComment": "../content",
 	"DeleteTask": "../content", "TagTasks": "../content", "ReorderMine": "../content", "PositionMine": "../content",
 	"commitThere": "../content", "changeRegistry": "../content", "landPage": "../content",
+	"landUndo": "../content", "undoWrittenAbove": "../content",
 }
 
 // typeName: the name of a literal's type (Landing, store.Landing); "" for

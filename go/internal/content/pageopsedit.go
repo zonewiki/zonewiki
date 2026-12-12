@@ -55,11 +55,11 @@ func (cn *Content) DeletePageOp(user access.Asker, slug, suffix string) (kept bo
 // (changedRefusal, in door's words). placed: the page's stamp as
 // written, what a write after it rests on.
 func (cn *Content) landPage(user access.Asker, slug string, page fileLand, before FileWrites, message string, door writeDoor) (placed storage.Stamp, err error) {
-	_, at, err := cn.landFiles(user, []fileLand{page}, before, store.Landing{User: user.Name, Message: message})
+	_, landed, err := cn.landFiles(user, []fileLand{page}, before, store.Landing{User: user.Name, Message: message})
 	if cn.ChangedMeanwhile(err) {
 		return placed, cn.changedRefusal([]PageWrite{{Slug: slug, IsNew: page.at.IsZero()}}, []fileLand{page}, door)
 	}
-	return at[page.path], err
+	return landed.at[page.path], err
 }
 
 // doorOf: who asked for a write whose commit message ends in suffix: an

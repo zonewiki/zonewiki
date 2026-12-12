@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -174,23 +175,24 @@ type fileLand struct {
 // place, also where the error says they are uncommitted
 // (storage.ErrNotCommitted, which is pagefiles.WrittenAnyway: never
 // "nothing written"); any other error (storage.ErrChanged where a file
-// isn't as it was read) leaves none written. at: each file written's
-// stamp as placed, what a write after it rests on (SetAsideOp).
-func (cn *Content) landFiles(user access.Asker, files []fileLand, before FileWrites, l store.Landing) (written []string, at map[string]storage.Stamp, err error) {
+// isn't as it was read) leaves none written. landed: each file written's
+// stamp as placed, what a write after it rests on (SetAsideOp), and the
+// version made.
+func (cn *Content) landFiles(user access.Asker, files []fileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
 	w := FileWrites{First: before.First, asked: before.asked}
 	for _, f := range files {
 		w.Files = append(w.Files, pagefiles.FileWrite{Path: f.path, Text: f.text})
 	}
 	over, _ := writesOver(w) // no moves: nothing to read
 	if err := cn.beforeWrites(user, w, over); err != nil {
-		return nil, nil, err
+		return nil, landed, err
 	}
 	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	paths := map[string]string{} // each file's path by its rel
 	for _, f := range files {
 		rel, ok := cn.WikiRel(f.path)
 		if !ok || !filepath.IsLocal(rel) {
-			return nil, nil, fmt.Errorf("nothing was written: %s is outside the wiki", f.path)
+			return nil, landed, fmt.Errorf("nothing was written: %s is outside the wiki", f.path)
 		}
 		rel = filepath.ToSlash(rel)
 		paths[rel] = f.path
@@ -202,11 +204,18 @@ func (cn *Content) landFiles(user access.Asker, files []fileLand, before FileWri
 	for _, rel := range d.Written {
 		written = append(written, paths[rel])
 	}
-	at = map[string]storage.Stamp{}
+	landed = filesLanded{at: map[string]storage.Stamp{}, version: string(d.Version)}
 	for rel, stamp := range d.At {
-		at[paths[rel]] = stamp
+		landed.at[paths[rel]] = stamp
 	}
-	return written, at, err
+	return written, landed, err
+}
+
+// filesLanded: what landFiles placed: each file's stamp by its path, and
+// the version made ("" for none).
+type filesLanded struct {
+	at      map[string]storage.Stamp
+	version string
 }
 
 // textBatch: the texts WriteFiles writes, staged (atomicfile.StageSynced)
@@ -330,13 +339,6 @@ func heldBefore(path string, whole bool) *pagefiles.FileWrite {
 		return &pagefiles.FileWrite{Path: path, Text: &raw}
 	}
 	return nil
-}
-
-// WriteFile: WriteFiles of one file, path, to hold text (nil: taken away),
-// first done before it: an error when it isn't written.
-func (cn *Content) WriteFile(user access.Asker, path string, text *string, first func() error) error {
-	_, failed, err := cn.WriteFiles(user, FileWrites{Files: []pagefiles.FileWrite{{Path: path, Text: text}}, First: first})
-	return errors.Join(err, failed)
 }
 
 // uncommitted: the files git status calls changed (UncommittedSet); nil
@@ -474,16 +476,43 @@ func (cn *Content) EnsurePrivateHome(user access.Asker, name string) (string, er
 		}
 		return slug, nil
 	}
-	if there, err := cn.pageThere(context.Background(), slug); err != nil || there {
-		return slug, err
-	}
 	text := access.PrivateHomeText
 	if name != "" {
 		text = access.PrivateSpaceHomeText(cn.PrivateSpaceTitle(user, name))
 	}
-	if err := cn.WriteFile(user, p, &text, nil); err != nil {
+	_, err := cn.MakeHomeOp(user, slug, text)
+	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return "", err
 	}
-	_, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(slug), Paths: []string{p}})
-	return slug, pagefiles.NotCommitted(err)
+	return slug, err
+}
+
+// MakeHomeOp makes the page slug, a home (a space's, the wiki's, an
+// import's), with text where it isn't there, committed in user's name
+// ("Create <slug>"); one there is left as it is. Whose home it is, and
+// whether user may make it, is asked by the caller. Whether it is there
+// is asked of the store, a look it can't make refusing it (never "not
+// there"); a page made after the look is not written over (the write's
+// zero Expect: landPage refuses it as there). made: it was written,
+// also where the error says it is not committed.
+func (cn *Content) MakeHomeOp(user access.Asker, slug, text string) (made bool, err error) {
+	return cn.makeHomeIn(user, slug, text, cn.PageStore())
+}
+
+// makeHomeIn: MakeHomeOp, whether the home is there asked of pages (the
+// wiki's PageStore; another only in a test, to look otherwise).
+func (cn *Content) makeHomeIn(user access.Asker, slug, text string, pages storage.Pages) (made bool, err error) {
+	file := cn.SafePath(slug)
+	if file == "" {
+		return false, cn.unsafeRefusal(user, slug)
+	}
+	if there, err := storage.Exists(context.Background(), pages, path.Clean(slug)); err != nil || there {
+		return false, err
+	}
+	_, err = cn.landPage(user, slug, fileLand{path: file, text: &text}, FileWrites{}, commitwords.PageCreated.Say(slug), doorBrowser)
+	if err != nil && !pagefiles.WrittenAnyway(err) {
+		return false, err
+	}
+	cn.Added(int64(len(text)))
+	return true, err
 }

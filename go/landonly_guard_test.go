@@ -183,19 +183,14 @@ var landOnPathsToday = map[string]int{
 	"internal/content/listrename.go ApplyListRename":    1,
 	"internal/content/pagemoves.go MoveFolder":          1,
 	"internal/content/pagemoves.go movePage":            1,
-	"internal/content/pageops.go EnsurePrivateHome":     1,
 	"internal/content/pageopsedit.go WritePagesOp":      1, // the import's uploads beside its pages' Writes, until B6.2b
-	"internal/content/pageopsimport.go importHome":      1,
 	"internal/content/pageopsrename.go RenameTagOp":     1,
-	"internal/content/pageopsundo.go ApplyUndo":         1,
+	"internal/content/pageopsundo.go undoWrittenAbove":  1, // an undo with tasks or uploads, until B6.1d2 and B6.2b
 	"internal/content/quicknotes.go AppendQuicknote":    1,
 	"internal/content/repointlinks.go commitApart":      1,
 	"internal/content/taskfilesmend.go MendTaskFiles":   1,
 	"internal/content/tasklists.go CommitLists":         1,
 	"internal/content/tasklogic.go catchUpTasks":        1,
 	"internal/content/uploads.go StoreUpload":           1,
-	"internal/spaces/spaceops.go MakeGroupHomeOp":       1,
 	"internal/spaces/spaceops.go keepPlainLists":        1,
-	"internal/spaces/spaceops.go shareHome":             1,
-	"internal/wiki/startup.go ensureHomePage":           1,
 }
