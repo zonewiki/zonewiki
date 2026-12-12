@@ -499,7 +499,10 @@ func (cn *Content) pointLinksOp(user access.Asker, on, slug, target string) erro
 // WriteDraft writes the editor's text to the page s (s.Current: what it
 // holds, nil for none, read at its stamp: EditorRead; the same text isn't
 // written again): an auto-save or a ticked checkbox stays a draft, not
-// committed, the writer's (a draft Landing); Done's save (commit)
+// committed, the writer's (a draft Landing; one placed whose folder sync
+// failed is written all the same, logged; one of the text the page holds
+// writes nothing and notes the writer where nobody is noted, as after a
+// crash); Done's save (commit)
 // commits it as "Update <slug>", also when only the file was dirty.
 // Either continues the writer's text, so only another user's draft there
 // is committed first (commitOthersDraft), not the writer's own. A page's
@@ -532,16 +535,35 @@ func (cn *Content) writeDraft(user access.Asker, s *EditorSave, text string, com
 	}
 	l := store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Draft: !commit}
 	if current != nil && *current == text {
-		if err := others(); err != nil || !commit {
-			return err
-		}
-		return pagefiles.NotCommitted(cn.commitThere(user.Name, l.Message, path)) // the writer's own draft
+		return cn.sameTextDraft(path, l, others)
 	}
-	_, err := cn.landFiles(user, []fileLand{{path: path, text: &text, at: s.at}}, others, l)
+	written, err := cn.landFiles(user, []fileLand{{path: path, text: &text, at: s.at}}, others, l)
 	if current == nil && (err == nil || pagefiles.WrittenAnyway(err)) {
 		cn.Added(int64(len(text)))
 	}
+	if l.Draft && len(written) > 0 && pagefiles.WrittenAnyway(err) {
+		// A draft in place, the writer's, its folder's sync failed: written,
+		// as the editor and the page are told (never where nothing was placed).
+		oplog.Logf("the draft of %s, written: %v", slug, err)
+		return nil
+	}
 	return err
+}
+
+// sameTextDraft: writeDraft l of the text path holds, nothing written:
+// others first; a draft notes its writer where nobody is noted (forgotten
+// by a crash; never another's taken over), Done commits the writer's own.
+func (cn *Content) sameTextDraft(path string, l store.Landing, others func() error) error {
+	if err := others(); err != nil {
+		return err
+	}
+	if l.Draft {
+		if cn.DraftAuthor(path) == "" {
+			cn.NoteDraft(path, l.User)
+		}
+		return nil
+	}
+	return pagefiles.NotCommitted(cn.commitThere(l.User, l.Message, path)) // the writer's own draft
 }
 
 // ChangePageOp writes the page's text as change makes it from the text it
