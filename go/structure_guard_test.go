@@ -621,7 +621,7 @@ var complexFuncs = map[string]int{
 // maxReadFirstBytes and maxStructureBytes: what AGENTS.md and
 // docs/structure.md may have together, and structure.md alone.
 const (
-	maxReadFirstBytes = 39000
+	maxReadFirstBytes = 40000
 	maxStructureBytes = 16000
 )
 

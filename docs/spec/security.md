@@ -196,6 +196,7 @@ The session is a signed cookie, so without this a copy of it would work on, and 
 How it works:
 
 - Each session has a random id (`session.ID`), kept as the cookie is renewed (`renewSession`).
+  A renewal never goes through `setSession`, which is for a sign-in: it makes a new id, so the browser would go on under an id other than its copies', and a sign-out from the one would no longer end the other.
 - `POST /logout` puts the id of the cookie it was sent (only one Zonewiki signed) into `.zone/signed-out`, with until when to keep it, never the cookie.
   The file is 0600 and not in git, like the session key.
 - `SignedIn` refuses a session whose id is there.

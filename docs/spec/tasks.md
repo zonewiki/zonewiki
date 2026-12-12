@@ -1743,6 +1743,7 @@ Who only reads the space it goes to counts among who sees it there, so is neithe
 Within one space it asks nothing.
 There is no further rule for a move to fewer people: who made the task, an admin or a space's owner moves it as anyone who writes in both spaces does.
 Into a personal space nothing moves (a shared task stays shared); a space the mover isn't in, an ended one and one that doesn't exist answer alike ("No list #…" for a task, "You aren't in a space called …" for a list), with a yes or without.
+Both are held where a write sets a task's list (`applyList` in `go/internal/content/tasks.go`): a shared task put into a private list or the Inbox is refused, and a private task leaves for a shared list only with the yes to the question (`confirm`); an assistant's `share`, the yes before the question, is refused.
 
 **The yes is to that move alone** (`AskError`, `ConfirmValue`): the address of the list it goes to, `#`, and a digest of the question, what moves (the task's id, the list's address and the ids of the tasks it takes along, where they go), who gains and who loses it, by name, and both member lists with their roles.
 A yes to one task is none to another, one to a list none to another list, and a member list or a task added since asks again.
