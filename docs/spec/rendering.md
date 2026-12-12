@@ -546,6 +546,15 @@ The converter's callbacks come from `importOptions` (the folder checked as for t
 A page is written with `WriteText` (UTF-8, through `atomicfile.Write`: a link written through, a new file 0666 less the umask), after `SafePath()` and `os.MkdirAll` for its folder.
 `Land` returns an error, which the write returns (`NotCommitted`); links a move couldn't re-point are no failure (`LinksLeft`: logged, and the MCP tools say so).
 
+`Store.Land` (`go/internal/store/land.go`) is the door to the git store (`go/internal/gitstore`), which makes the commit: its candidates (a path that can't be looked at, or a deletion `git ls-files` can't be asked about, is an error, never "nothing to commit"), `git add`, `git diff --cached`, `git commit` as the user's, the drafts forgotten, then the hook (`landed`: the usage counted, a pack when it is time, the step `tell`, `Committed`), all under `CommitMu`, which the git store is handed as its commit lock; the commit is named by its full sha.
+A `Landing` with `Paths` (files written above the store, by every write today) is synced and passes the steps `sync` and `commit` before the lock, as before.
+A `Landing` with `Writes` (`storage.Write`: a text, a removal, a move; only tests hand one in until the page writes move to it, from B6.1a2 on) is placed by the git store itself (`gitstore.Land`), in order:
+the names checked (the name rules, nothing on the way a link: `ErrBadName`, before anything is staged); each text staged beside its place, its folders made (synced where `ZONE_SYNC` is on), holding no lock;
+then under the commit lock each `Expect` looked at (`ErrChanged` where it doesn't hold; a stat that fails refuses), what each file written, removed or moved holds read (one that can't be read refuses the landing: it could never be put back), a write that would fail for what is there refused (a removal or a move from what isn't there, a move onto what is), the moves placed, then the texts and removals in their order, `Landing.Placed` called, the folders synced, the steps `sync` and `commit`, the commit and the hook.
+A placing that fails (but a `MayFail` one, which is reported and the rest goes on) takes back all placed before it, the last first: a file changed gets its old bytes, one the landing made is taken away with the folders made for it, a move goes back; nothing is committed.
+A take-back that fails itself is `storage.ErrTakeBack`, as `NotCommitted` (written, not committed: `WrittenAnyway`), what it left changed in `Landed.Written` and the user's drafts, never "nothing written".
+Its door retries a landing the store answers `ErrBusy` (none from the git store), refuses one whose adds (a text written with an `Expect` that it isn't there) the wiki has no room for (`CheckRoom`), and one with both `Paths` and `Writes`; the git store opened for reads (`OpenPages`) lands nothing, the door hands it the options of now (`With`).
+
 ### A page's history (`/history`)
 
 History is in the page view's ⋯ menu (and the breadcrumb of a revision or diff links back to it).

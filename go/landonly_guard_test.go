@@ -15,9 +15,10 @@ import (
 // told, with the fault points between: a commit made elsewhere would skip
 // them. Counted, by what they are (a call or a value handed on, promoted
 // through Content or Wiki): the store's GitCommit (a one-line caller of
-// Land, kept for the format's note), and commitChanged, the
-// commit step of Land; and a git subcommand that makes a commit
-// (landOnlySubcommands), as a string: in the store and gitrepo, where an
+// Land, kept for the format's note), and the git store's commitChanged,
+// the commit step of Land (go/internal/gitstore); and a git subcommand
+// that makes a commit (landOnlySubcommands), as a string: in the store,
+// the git store and gitrepo, where an
 // argument list for git is written, every such string wherever it goes (a
 // constant, a wrapper's argument, an append); elsewhere, where
 // TestGitIsAskedThroughTheStore holds every call of git, one in a list (an
@@ -32,24 +33,26 @@ func TestContentIsCommittedByLandOnly(t *testing.T) {
 	git := gitArgsCallers(t, s)
 	commits := map[types.Object]bool{}
 	tn, _ := s.store.Scope().Lookup("Store").(*types.TypeName)
-	for _, name := range []string{"GitCommit", "commitChanged"} {
-		var fn *types.Func
-		if tn != nil {
-			obj, _, _ := types.LookupFieldOrMethod(types.NewPointer(tn.Type()), true, s.store, name)
-			fn, _ = obj.(*types.Func)
-		}
-		if fn == nil {
-			t.Fatalf("the store has no method Store.%s: the guard would pass whatever the source says. Name what commits now.", name)
-		}
-		commits[fn] = true
+	var fn *types.Func
+	if tn != nil {
+		obj, _, _ := types.LookupFieldOrMethod(types.NewPointer(tn.Type()), true, s.store, "GitCommit")
+		fn, _ = obj.(*types.Func)
 	}
+	if gs := typedSource.im.pkgs["zonewiki/internal/gitstore"]; fn != nil && gs != nil {
+		commits[fn] = true
+		fn, _ = gs.Scope().Lookup("commitChanged").(*types.Func)
+	}
+	if fn == nil {
+		t.Fatal("the store has no method Store.GitCommit, or the git store no function commitChanged: the guard would pass whatever the source says. Name what commits now.")
+	}
+	commits[fn] = true
 	// A subcommand's literal: in the store and gitrepo any; elsewhere one
 	// in an argument of a call of what runs git, and "commit" as an element
 	// of a literal too (the other words are a form's or a tool's there:
 	// "notes", "merge").
 	toGit := map[*ast.BasicLit]bool{}
 	for name, f := range s.files {
-		gitLists := strings.HasPrefix(name, "internal/store/") || strings.HasPrefix(name, "internal/gitrepo/")
+		gitLists := strings.HasPrefix(name, "internal/store/") || strings.HasPrefix(name, "internal/gitrepo/") || strings.HasPrefix(name, "internal/gitstore/")
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.BasicLit:
@@ -105,15 +108,14 @@ func landOnlyCommitWord(e ast.Expr, marked map[*ast.BasicLit]bool) {
 	}
 }
 
-// landOnlyToday: Land's own commit step (commitChanged: git's "commit" and
-// the word a failure names, history.CommitFailed's), the step's name
-// (StepCommit, no git), the repository's first commit and the untrack's
+// landOnlyToday: Land's own commit step (the git store's commitChanged:
+// git's "commit" and the word a failure names, commitFailed's; and
+// commitRels, its one caller), the repository's first commit and the untrack's
 // (neither a write of content), and the format's note (NoteFormat), which
 // keeps GitCommit.
 var landOnlyToday = map[string]int{
-	"internal/store/land.go Store.Land":              1,
-	"internal/store/gitstore.go Store.commitChanged": 2,
-	"internal/store/land.go StepCommit":              1,
+	"internal/gitstore/commit.go commitChanged":      2,
+	"internal/gitstore/commit.go commitRels":         1,
 	"internal/store/gitstore.go Store.GitSetup":      1,
 	"internal/store/gitstore.go Store.commitUntrack": 1,
 	"internal/store/wikiformat.go Store.NoteFormat":  1,

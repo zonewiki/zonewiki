@@ -4,7 +4,10 @@
 
 package store
 
-import "maps"
+import (
+	"maps"
+	"path/filepath"
+)
 
 // NoteDraft: user's save wrote path without committing it.
 func (st *Store) NoteDraft(path, user string) {
@@ -15,21 +18,6 @@ func (st *Store) NoteDraft(path, user string) {
 		st.draftsMu.Lock()
 		st.drafts[rel] = user
 		st.draftsMu.Unlock()
-	}
-}
-
-// keepDrafts: a commit by user of paths failed (*err): the files stay as
-// written, uncommitted, so the ones whose writer Zonewiki doesn't know yet
-// are user's drafts, and a later commit (commitOthersDraft, keepPending)
-// names user, not whoever writes there next.
-func (st *Store) keepDrafts(user string, paths []string, err *error) {
-	if *err == nil || user == "" {
-		return
-	}
-	for _, path := range paths {
-		if st.DraftAuthor(path) == "" {
-			st.NoteDraft(path, user)
-		}
 	}
 }
 
@@ -57,3 +45,20 @@ func (st *Store) Drafts() map[string]string {
 	defer st.draftsMu.Unlock()
 	return maps.Clone(st.drafts)
 }
+
+// relDrafts: the drafts by the names git gives the files (the git store's
+// gitstore.Drafts).
+type relDrafts struct{ st *Store }
+
+// DraftAuthor: DraftAuthor of the file rel.
+func (d relDrafts) DraftAuthor(rel string) string {
+	return d.st.DraftAuthor(filepath.Join(d.st.Cfg.Data, filepath.FromSlash(rel)))
+}
+
+// NoteDraft: NoteDraft of the file rel.
+func (d relDrafts) NoteDraft(rel, user string) {
+	d.st.NoteDraft(filepath.Join(d.st.Cfg.Data, filepath.FromSlash(rel)), user)
+}
+
+// ForgetDrafts: as the store's.
+func (d relDrafts) ForgetDrafts(rels ...string) { d.st.ForgetDrafts(rels...) }

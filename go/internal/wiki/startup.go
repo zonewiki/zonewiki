@@ -104,7 +104,7 @@ func (wk *Wiki) settingsTaken(old, s *Settings) {
 }
 
 // committed: what a commit git made does beyond git (Committed, from
-// commitChanged, under CommitMu): the mark of the task files follows it
+// the store's Land, under CommitMu): the mark of the task files follows it
 // (NoteTaskCommit), and with Tells who its pages name anew, and its parent
 // didn't, is told (news's TellCommit).
 func (wk *Wiki) committed(c store.Commit) {

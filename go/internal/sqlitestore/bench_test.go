@@ -172,7 +172,7 @@ func storeBenchOps(b *testing.B, kind string, n int) {
 	dir, db := storeBenchPrepared(b, n)
 	open := func() (storage.Pages, func()) {
 		if kind == "git" {
-			g, err := gitstore.Open(dir, rules)
+			g, err := gitstore.Open(dir, rules, gitstore.Options{})
 			if err != nil {
 				b.Fatal(err)
 			}

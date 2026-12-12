@@ -193,7 +193,7 @@ func sqlitePagefilesPure(t *testing.T, fset *token.FileSet, f *ast.File) {
 
 // onlyYetToday: storagetest's onlyYet as it is, line by line: the
 // operations a store lacks yet, a list that only gets shorter.
-var onlyYetToday = map[string]int{"git Land": 1, "git Size": 1}
+var onlyYetToday = map[string]int{"git Size": 1}
 
 // TestStoresLackOnlyWhatOnlyYetSaid: storagetest's onlyYet (an operation
 // of storage.Store a store lacks, and the piece that brings it) holds no

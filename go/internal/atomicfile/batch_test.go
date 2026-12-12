@@ -77,3 +77,30 @@ func TestABatchSyncsAllBeforeAnyIsNamed(t *testing.T) {
 		t.Error("a dropped file is named")
 	}
 }
+
+// StageTexts unsynced stages and places as StageSynced does, the mode of
+// the file it replaces kept, without a sync of any temp. Not parallel: it
+// swaps SyncFile.
+func TestStageTextsUnsyncedSyncsNothing(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.md")
+	if err := os.WriteFile(p, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	was := SyncFile
+	t.Cleanup(func() { SyncFile = was })
+	SyncFile = func(*os.File) error { return errors.New("synced") }
+	staged, errs := StageTexts([]string{p}, []string{"new"}, false)
+	if errs[0] != nil {
+		t.Fatal(errs[0])
+	}
+	if err := staged[0].Place(); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(p); err != nil || string(b) != "new" {
+		t.Errorf("%q, %v", b, err)
+	}
+	if st, err := os.Stat(p); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("the mode: %v, %v", st, err)
+	}
+}

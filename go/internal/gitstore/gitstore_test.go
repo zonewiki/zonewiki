@@ -28,7 +28,7 @@ func gitstoreWith(t *testing.T, rules storage.NameRules, files map[string]string
 			t.Fatal(err)
 		}
 	}
-	st, err := Open(dir, rules)
+	st, err := Open(dir, rules, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,15 +39,6 @@ func gitstoreWith(t *testing.T, rules storage.NameRules, files map[string]string
 func TestGitstoreHoldsThePagesContract(t *testing.T) {
 	t.Parallel()
 	storagetest.RunPages(t, func(t *testing.T, rules storage.NameRules, files map[string]string) storage.Pages {
-		return gitstoreWith(t, rules, files)
-	}, func(t *testing.T, st storage.Pages, rel string) { gitstoreUnlistable(t, st.(*Store), rel) })
-}
-
-// The git store holds the store's contract as far as it has the store's
-// operations: none yet (storagetest's onlyYet).
-func TestGitstoreHoldsTheStoresContract(t *testing.T) {
-	t.Parallel()
-	storagetest.RunStore(t, "git", func(t *testing.T, rules storage.NameRules, _ storage.Hooks, files map[string]string) storage.Pages {
 		return gitstoreWith(t, rules, files)
 	}, func(t *testing.T, st storage.Pages, rel string) { gitstoreUnlistable(t, st.(*Store), rel) })
 }
@@ -329,24 +320,24 @@ func TestGitstoreStopsAtTheContextsEnd(t *testing.T) {
 func TestGitstoreOpensOnlyAFolderWithRules(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if _, err := Open(dir, storage.NameRules{}); err == nil {
+	if _, err := Open(dir, storage.NameRules{}, Options{}); err == nil {
 		t.Error("opened without a page rule")
 	}
-	if _, err := Open(filepath.Join(dir, "none"), storagetest.Rules()); err == nil {
+	if _, err := Open(filepath.Join(dir, "none"), storagetest.Rules(), Options{}); err == nil {
 		t.Error("opened a folder that isn't there")
 	}
 	f := filepath.Join(dir, "f")
 	if err := os.WriteFile(f, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(f, storagetest.Rules()); err == nil {
+	if _, err := Open(f, storagetest.Rules(), Options{}); err == nil {
 		t.Error("opened a file")
 	}
 	loop := filepath.Join(dir, "loop")
 	if err := os.Symlink("loop", loop); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := Open(filepath.Join(loop, "wiki"), storagetest.Rules()); err == nil {
+	if st, err := Open(filepath.Join(loop, "wiki"), storagetest.Rules(), Options{}); err == nil {
 		t.Errorf("opened a folder whose links can't be followed, at %s", st.root)
 	}
 	wiki := filepath.Join(dir, "wiki")
@@ -359,7 +350,7 @@ func TestGitstoreOpensOnlyAFolderWithRules(t *testing.T) {
 	if err := os.Symlink(wiki, filepath.Join(dir, "current")); err != nil {
 		t.Fatal(err)
 	}
-	st, err := Open(filepath.Join(dir, "current"), storagetest.Rules())
+	st, err := Open(filepath.Join(dir, "current"), storagetest.Rules(), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

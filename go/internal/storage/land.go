@@ -24,6 +24,11 @@ var (
 	// ErrBadName: a Write's Rel or From, or an Expect's Rel, that the
 	// name rules refuse.
 	ErrBadName = errors.New("a name the store's rules refuse")
+	// ErrTakeBack: a write failed and so did the taking back of those
+	// placed before it: what is left stays, without a version, and
+	// Landed.Written names it (a store that places files one by one: the
+	// git store). Unlike the others it says something was written.
+	ErrTakeBack = errors.New("a failed write could not be taken back")
 )
 
 // Landing: what one Land puts in place: its writes in the order given,
@@ -36,6 +41,10 @@ type Landing struct {
 	Writes  []Write // placed in the order given; all or none, but for the MayFail ones
 	Expect  []Expect
 	Draft   bool // put in place, no version made; User kept as the writer of each
+	// Placed: called once the writes are in place or taken back, before
+	// the store makes the version, under its lock (the task files' view
+	// given back, B6.3b); nil: nothing.
+	Placed func()
 }
 
 // Write: one rel's new text, its removal (Text nil, From ""), or its move
@@ -67,23 +76,42 @@ type Landed struct {
 	Changed []string         // the rels the version changed, as the store found them: a write of the same bytes is none
 	Tells   bool             // the hook may tell people: not Quiet
 	At      map[string]Stamp // each rel written (put or moved to) and its new stamp
-	Written []string         // the Writes' rels in place: all but Failed's on success, none on an error
+	Written []string         // the Writes' rels in place: all but Failed's on success; on an error none, but as Lander says
 	Failed  []WriteErr       // the MayFail ones that failed
 }
+
+// Step: a named point of a Land, where a test or the fault matrix's build
+// may stop it (Hooks.Step).
+type Step string
+
+// The steps, in their order.
+const (
+	StepWrite  Step = "write"  // before each file is put in place (the fault point's alone)
+	StepSync   Step = "sync"   // in place, folders not yet synced
+	StepCommit Step = "commit" // synced, the version not yet made
+	StepTell   Step = "tell"   // the version made, the hook not yet run
+)
 
 // Hooks: handed to a store when it is opened.
 type Hooks struct {
 	// Landed: after each version, in the versions' order, before the
 	// next Land may begin (so it may not Land itself); nil: none (a
-	// test's store).
+	// test's store). A store that keeps no history calls it after each
+	// Land that is no draft, Version "".
 	Landed func(Landing, Landed)
+	// Step: a test's stop of a Land at sync or commit (a store with such
+	// steps: the git store), the Landing failing with its error; nil:
+	// none.
+	Step func(Step, Landing) error
 }
 
 // Lander: the one way what a store holds changes. err == nil: every write
 // but the reported MayFail ones is in place, in one version unless Draft
-// or nothing changed, and the hook has run. Any error: nothing of the
-// Landing is in place (ErrChanged, ErrBusy, ErrBadName, or the store's
-// own, naming the write that failed).
+// or nothing changed, and the hook has run. ErrChanged, ErrBusy,
+// ErrBadName, or the store's own error naming the write that failed:
+// nothing of the Landing is in place. Any other error (ErrTakeBack, a
+// version the git store couldn't make): no version, and Landed.Written
+// names what is in place all the same, uncommitted, User's drafts.
 type Lander interface {
 	Land(ctx context.Context, l Landing) (Landed, error)
 }

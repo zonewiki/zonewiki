@@ -11,9 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -299,83 +297,6 @@ func (st *Store) GitCommit(user, message string, paths ...string) error {
 	return err
 }
 
-// commitCandidates: the paths relative to the wiki (rels), and those of
-// them a commit may take (candidates): those on disk, and those gone that
-// git has (a deletion), less what .gitignore leaves out. An error, logged,
-// for a path outside the wiki, before git is asked anything, or when git
-// check-ignore fails. Called with CommitMu held.
-func (st *Store) commitCandidates(message string, paths []string) (rels, candidates []string, err error) {
-	var missing []string
-	for _, p := range paths {
-		rel, ok := st.WikiRel(p)
-		if !ok || rel == ".." || strings.HasPrefix(rel, "../") {
-			err := fmt.Errorf("commit %q: %s is outside the wiki", message, p)
-			oplog.Logf("%v", err)
-			return nil, nil, err
-		}
-		rels = append(rels, rel)
-		if pagefiles.Exists(p) {
-			candidates = append(candidates, rel)
-		} else {
-			missing = append(missing, rel)
-		}
-	}
-	if len(missing) > 0 {
-		// A deletion: only of what git has (a file, or a folder's files).
-		r := st.RunGitShares(missing, "--literal-pathspecs", "ls-files", "-z")
-		tracked := map[string]bool{} // its files and their folders
-		for _, f := range strings.Split(r.Stdout, "\x00") {
-			for ; f != "" && f != "." && !tracked[f]; f = path.Dir(f) {
-				tracked[f] = true
-			}
-		}
-		for _, rel := range missing {
-			if tracked[rel] {
-				candidates = append(candidates, rel)
-			}
-		}
-	}
-	if len(candidates) > 0 {
-		// What .gitignore leaves out (and git doesn't track) stays out: git
-		// add would refuse it (exit 1, 0 when some are).
-		// check-ignore takes names, not pathspecs, and refuses the literal
-		// kind (package gitrepo's environment).
-		r := st.RunGitEnv(history.GitTimeout, strings.Join(candidates, "\x00")+"\x00", []string{"GIT_LITERAL_PATHSPECS=0"},
-			"check-ignore", "-z", "--stdin")
-		if r.Code > 1 {
-			return nil, nil, history.CommitFailed(message, "check-ignore", r)
-		}
-		ignored := map[string]bool{}
-		for _, f := range strings.Split(r.Stdout, "\x00") {
-			ignored[f] = true
-		}
-		candidates = slices.DeleteFunc(candidates, func(rel string) bool { return ignored[rel] })
-	}
-	return rels, candidates, nil
-}
-
-// stageCandidates stages the candidates (git add) and says which of them
-// changed: the commit's paths, none when the files are as committed. An
-// error, logged, when git add or diff fails. Called with CommitMu held:
-// another's add between this one and its commit would go into that commit.
-func (st *Store) stageCandidates(message string, candidates []string) ([]string, error) {
-	if r := st.RunGitPaths(candidates, "--literal-pathspecs", "add", "-A"); r.Code != 0 {
-		return nil, history.CommitFailed(message, "add", r)
-	}
-	// What of them changed: the commit's paths.
-	r := st.RunGitShares(candidates, "--literal-pathspecs", "diff", "--cached", "--no-renames", "--name-only", "-z")
-	if r.Code != 0 {
-		return nil, history.CommitFailed(message, "diff", r)
-	}
-	var changed []string
-	for _, f := range strings.Split(r.Stdout, "\x00") {
-		if f != "" {
-			changed = append(changed, f)
-		}
-	}
-	return changed, nil
-}
-
 // Commit: a commit git made, as the hook Committed hears of it: by User
 // (as asked: Visitor for a public wiki's visitor), its Sha as git named
 // it ("" when its answer didn't say), its Changed paths, and Tells: who its
@@ -385,56 +306,6 @@ type Commit struct {
 	User, Sha, Parent string
 	Changed           []string
 	Tells             bool
-}
-
-// commitChanged commits the staged paths changed, by l's user, and after
-// the commit forgets the drafts of rels, counts the commit (usageCommit,
-// packSoon) and hands it to the hook Committed (telling, unless l is
-// Quiet, with HEAD before it as its parent) unless the step tell stops it
-// (landStep: logged, the commit stands); the commit, as git commit says it
-// made it (an abbreviation of its sha). An error, logged, when git commit
-// fails: then nothing after it is done. A tells whose HEAD git can't say
-// tells nobody. Called with CommitMu held: HEAD before the commit is its
-// parent.
-func (st *Store) commitChanged(l Landing, rels, changed []string) (string, error) {
-	user, message, tells := l.User, l.Message, !l.Quiet
-	parent := ""
-	if tells {
-		// Exit 1 and not a word: no HEAD yet, nothing before (a git that
-		// didn't start says exit 1 too, with why in stderr).
-		r := st.RunGit("rev-parse", "--verify", "-q", "HEAD")
-		parent = strings.TrimSpace(r.Stdout)
-		if r.Code != 0 && (r.Code != 1 || parent != "" || strings.TrimSpace(r.Stderr) != "") {
-			oplog.Logf("commit %q tells nobody: git rev-parse HEAD failed: %s", message, strings.TrimSpace(r.Stderr))
-			tells, parent = false, ""
-		}
-	}
-	asked := user
-	args := []string{"--literal-pathspecs", "commit", "-m", message}
-	if user == Visitor {
-		user = people.VisitorAuthor // a public wiki's visitor has no name
-	}
-	if user != "" {
-		args = append(args, "--author", user+" <"+history.AuthorEmail(user)+">")
-	}
-	r := st.RunGitPaths(changed, args...)
-	if r.Code != 0 {
-		return "", history.CommitFailed(message, "commit", r)
-	}
-	st.ForgetDrafts(rels...) // committed: no one's draft now
-	st.usageCommit(message, changed)
-	st.packSoon()
-	// The commit it made ("[main 3b1b793] Update task").
-	sha := ""
-	if m := history.CommittedRE.FindStringSubmatch(r.Stdout); m != nil {
-		sha = m[1]
-	}
-	if err := st.landStep(StepTell, l); err != nil {
-		oplog.Logf("commit %q: %s stopped before its hook: %v", message, sha, err)
-		return sha, nil
-	}
-	st.Committed(Commit{User: asked, Sha: sha, Parent: parent, Changed: changed, Tells: tells})
-	return sha, nil
 }
 
 // packSoon counts a commit and starts a pack when it is time.

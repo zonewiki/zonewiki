@@ -42,6 +42,15 @@ func StageSynced(paths, texts []string) (staged []*Staged, errs []error) {
 	})
 }
 
+// StageTexts: StageSynced, each temp synced to disk only when synced
+// (the git store's Land, where ZONE_SYNC is off: as Write, up to the
+// rename).
+func StageTexts(paths, texts []string, synced bool) (staged []*Staged, errs []error) {
+	return stageAll(len(paths), func(i int) (*Staged, error) {
+		return stage(paths[i], strings.NewReader(texts[i]), 0, synced)
+	})
+}
+
 // StageNew: CreateFrom of what open(i) reads to paths[i] (synced when
 // synced), up to the link, stagers at once, as StageSynced: Place then
 // links each under its name, an error (os.ErrExist) where one is there.

@@ -25,14 +25,19 @@ import (
 type Store struct {
 	root  string // the wiki's folder, its links followed (resolveStrictly)
 	rules storage.NameRules
+	opts  Options
+	// failAt: a test's failure of a Land's placing ("write") or take-back
+	// ("back") at a path; nil but in a test.
+	failAt func(what, path string) error
 }
 
 // Open: the git store of the wiki in the folder dir, holding to rules on
-// every method. It walks and reads nothing: an error where rules has no
+// every method, its Land as opts say. It walks and reads nothing: an
+// error where rules has no
 // page rule (every name would be refused), dir isn't a folder, or its
 // links can't be followed (no root taken as it is written, which every
 // read would then find "through a link": "failed" read as "not there").
-func Open(dir string, rules storage.NameRules) (*Store, error) {
+func Open(dir string, rules storage.NameRules, opts Options) (*Store, error) {
 	if rules.Page == nil {
 		return nil, errors.New("gitstore: no page name rule")
 	}
@@ -47,7 +52,8 @@ func Open(dir string, rules storage.NameRules) (*Store, error) {
 	if !st.IsDir() {
 		return nil, fmt.Errorf("gitstore: %s is no folder", root)
 	}
-	return &Store{root: root, rules: rules}, nil
+	opts.lock()
+	return &Store{root: root, rules: rules, opts: opts}, nil
 }
 
 // PagePath: the file of the page slug, there or not, where the slug

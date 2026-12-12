@@ -2338,6 +2338,9 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/content/pageops.go stagedTexts":     1, // the door's (writeFilesOwn: WriteFiles its only caller): its texts written as a batch, synced
 		"internal/content/pageops.go textBatch.write": 1, // the door's (writeFilesOwn): a page written, unsynced
 		"internal/content/pageops.go removeFile":      1, // the door's (writeFilesOwn): a page taken away
+		"internal/gitstore/land.go landPlan.placeOne": 3, // the git store's Land (B6.1a2 makes it the one place): a write moved, moved back, taken away
+		"internal/gitstore/land.go landPlan.restore":  2, // the git store's Land: a write taken back (its old text, or the new file taken away)
+		"internal/gitstore/land.go landPlan.stage":    1, // the git store's Land: its texts staged before its lock
 		"internal/wiki/startup.go ensureHomePage":     1, // a new wiki's home at its start, before any request, a fixed text, so nothing a guide pulls in is asked
 		"internal/search/retrieval.go LogQuery":       1, // the query log, kept in Zonewiki's own folder: no page
 		"internal/store/spool.go Store.SpoolMail":     1, // a mail into the spool: no page
@@ -2355,7 +2358,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	typed, _ := readTypedSource(t)
 	var moves []types.Object
 	if p := typedSource.im.pkgs["zonewiki/internal/atomicfile"]; p != nil {
-		moves = []types.Object{p.Scope().Lookup("Rename"), p.Scope().Lookup("Remove"), p.Scope().Lookup("StageSynced")}
+		moves = []types.Object{p.Scope().Lookup("Rename"), p.Scope().Lookup("Remove"), p.Scope().Lookup("StageSynced"), p.Scope().Lookup("StageTexts")}
 	}
 	for _, m := range moves {
 		if _, ok := m.(*types.Func); !ok {
@@ -2401,6 +2404,10 @@ var stagingToday = map[string]int{
 	"internal/content/pageops.go textBatch.write":    1, // the door's: a staged text put under its name
 	"internal/content/pageops.go textBatch.drop":     1, // the door's: the staged texts not put, taken away
 	"internal/content/pageopsimport.go copyNewFiles": 3, // an import's uploads, staged, put or dropped: no page
+	"internal/gitstore/land.go landPlan.stage":       1, // the git store's Land: its texts staged before its lock
+	"internal/gitstore/land.go landPlan.placeOne":    1, // the git store's Land: a staged text placed
+	"internal/gitstore/land.go landPlan.restore":     2, // the git store's Land: a text taken back, staged and placed
+	"internal/gitstore/land.go landPlan.drop":        1, // the git store's Land: the texts not placed, taken away
 }
 
 // writeFilesOwn: the helpers of WriteFiles (go/internal/content/pageops.go)
@@ -2437,11 +2444,11 @@ func stagingHeld(t *testing.T, typed *source) {
 	}
 }
 
-// stagingObjects: atomicfile's StageSynced, StageNew and every exported
+// stagingObjects: atomicfile's StageSynced, StageTexts, StageNew and every exported
 // method of Staged; fails where one isn't there.
 func stagingObjects(t *testing.T, atomicfile *types.Package) []types.Object {
 	t.Helper()
-	staging := []types.Object{atomicfile.Scope().Lookup("StageSynced"), atomicfile.Scope().Lookup("StageNew")}
+	staging := []types.Object{atomicfile.Scope().Lookup("StageSynced"), atomicfile.Scope().Lookup("StageTexts"), atomicfile.Scope().Lookup("StageNew")}
 	for _, o := range staging {
 		if _, ok := o.(*types.Func); !ok {
 			t.Fatal("package atomicfile has no function StageSynced or StageNew: the guard would pass whatever the source says. Name what stages a write now.")

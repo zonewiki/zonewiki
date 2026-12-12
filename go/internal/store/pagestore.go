@@ -41,7 +41,9 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 	if ps.pages != nil && ps.data == st.Cfg.Data {
 		return ps.pages
 	}
-	gs, err := gitstore.Open(st.Cfg.Data, rules)
+	// Its Land refuses (no git handed in): a write lands through the
+	// store's Land, which hands it the options of now (landStore).
+	gs, err := gitstore.Open(st.Cfg.Data, rules, gitstore.Options{})
 	if err != nil {
 		// Not wrapped: a folder not there would read as "no page" (ErrNotExist).
 		return unopened{fmt.Errorf("the pages' store couldn't be opened: %v", err)}

@@ -27,7 +27,6 @@ type StoreMaker func(t *testing.T, rules storage.NameRules, hooks storage.Hooks,
 // (take the line out) and for one that lacks one not listed: the list only
 // gets shorter, and is empty when both stores are whole (B6.8).
 var onlyYet = map[string]string{
-	"git Land": "B6.1a",
 	"git Size": "B6.2b",
 }
 
@@ -116,10 +115,17 @@ func (h *hooked) calls() []storage.Landed {
 	return slices.Clone(h.got)
 }
 
-// landStore: a new store of landWiki, as a Store, and its hook's calls.
-func landStore(t *testing.T, make StoreMaker) (storage.Store, *hooked) {
+// landPages: a store's pages and its Land, what Land's contract asks of
+// a store (one without Size yet among them: onlyYet).
+type landPages interface {
+	storage.Pages
+	storage.Lander
+}
+
+// landStore: a new store of landWiki, and its hook's calls.
+func landStore(t *testing.T, make StoreMaker) (landPages, *hooked) {
 	h := &hooked{}
-	return make(t, Rules(), h.hooks(), maps.Clone(landWiki)).(storage.Store), h
+	return make(t, Rules(), h.hooks(), maps.Clone(landWiki)).(landPages), h
 }
 
 // Text: a pointer to text, for a Write.
@@ -128,7 +134,7 @@ func Text(text string) *string { return &text }
 // contractLand: Land's contract, a subtest each.
 func contractLand(t *testing.T, make StoreMaker, _ Unlistable) {
 	ctx := context.Background()
-	for name, f := range map[string]func(t *testing.T, ctx context.Context, st storage.Store, h *hooked){
+	for name, f := range map[string]func(t *testing.T, ctx context.Context, st landPages, h *hooked){
 		"puts in one version":             landPuts,
 		"same bytes make no version":      landSameBytes,
 		"an Expect that moved refuses":    landExpect,
@@ -149,7 +155,7 @@ func contractLand(t *testing.T, make StoreMaker, _ Unlistable) {
 
 // landTexts: the pages' texts by slug, and their stamps, the missing ones
 // absent: what a refused Land must leave as it was.
-func landTexts(t *testing.T, ctx context.Context, st storage.Store) map[string]string {
+func landTexts(t *testing.T, ctx context.Context, st landPages) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	err := st.Texts(ctx, storage.Whole(), func(pi storage.PageInfo, text string) bool {
@@ -162,7 +168,7 @@ func landTexts(t *testing.T, ctx context.Context, st storage.Store) map[string]s
 	return out
 }
 
-func landPuts(t *testing.T, ctx context.Context, st storage.Store, h *hooked) {
+func landPuts(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	_, before, _ := st.Read(ctx, "notes/a")
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Message: "two", Writes: []storage.Write{
 		{Rel: "notes/c.md", Text: Text("# C\r\n")}, {Rel: "index.md", Text: Text("# Home 2\n")},
@@ -189,7 +195,7 @@ func landPuts(t *testing.T, ctx context.Context, st storage.Store, h *hooked) {
 
 // landParent: a second version after d's: its parent d's, not told
 // (Quiet), the hook's call after d's.
-func landParent(t *testing.T, ctx context.Context, st storage.Store, h *hooked, d storage.Landed) {
+func landParent(t *testing.T, ctx context.Context, st landPages, h *hooked, d storage.Landed) {
 	d2, err := st.Land(ctx, storage.Landing{User: "bob", Quiet: true, Writes: []storage.Write{{Rel: "notes/c.md", Text: Text("# C 2\n")}}})
 	if err != nil || d2.Parent != d.Version || d2.Version == d.Version || d2.Version == "" || d2.Tells {
 		t.Errorf("the second version: %+v, %v; want the parent %s and Tells false (Quiet)", d2, err, d.Version)
@@ -199,7 +205,7 @@ func landParent(t *testing.T, ctx context.Context, st storage.Store, h *hooked, 
 	}
 }
 
-func landSameBytes(t *testing.T, ctx context.Context, st storage.Store, h *hooked) {
+func landSameBytes(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "notes/a.md", Text: Text("# A\n")}}})
 	if err != nil || d.Version != "" || len(d.Changed) != 0 || !slices.Equal(d.Written, []string{"notes/a.md"}) {
 		t.Errorf("%+v, %v: want no version, nothing changed", d, err)
@@ -209,7 +215,7 @@ func landSameBytes(t *testing.T, ctx context.Context, st storage.Store, h *hooke
 	}
 }
 
-func landExpect(t *testing.T, ctx context.Context, st storage.Store, h *hooked) {
+func landExpect(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	_, at, err := st.Read(ctx, "notes/a")
 	if err != nil {
 		t.Fatal(err)
@@ -239,7 +245,7 @@ func landExpect(t *testing.T, ctx context.Context, st storage.Store, h *hooked) 
 	}
 }
 
-func landAllOrNone(t *testing.T, ctx context.Context, st storage.Store, h *hooked) {
+func landAllOrNone(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	was := landTexts(t, ctx, st)
 	for name, last := range map[string]storage.Write{
 		"a removal of what isn't there": {Rel: "notes/missing.md"},
@@ -261,7 +267,7 @@ func landAllOrNone(t *testing.T, ctx context.Context, st storage.Store, h *hooke
 	}
 }
 
-func landMayFail(t *testing.T, ctx context.Context, st storage.Store, h *hooked) {
+func landMayFail(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{
 		{Rel: "notes/new.md", Text: Text("x")}, {Rel: "notes/missing.md", MayFail: true}, {Rel: "notes/b.md", Text: Text("# B 2\n")},
 	}})
@@ -281,7 +287,7 @@ func landMayFail(t *testing.T, ctx context.Context, st storage.Store, h *hooked)
 var refusedRels = []string{"", "..", "../x.md", "notes/../index.md", "/index.md", "notes//a.md", `notes\a.md`, ".zone/config", ".git/HEAD",
 	".GIT/x.md", "notes/.git/x.md", "_x/page.md", "notes/~x/f.md", "lost+found/x.md", "bad\x01name.md"}
 
-func landBadNames(t *testing.T, ctx context.Context, st storage.Store, h *hooked) {
+func landBadNames(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	was := landTexts(t, ctx, st)
 	for _, rel := range refusedRels {
 		for name, l := range map[string]storage.Landing{
@@ -307,7 +313,7 @@ func landBadNames(t *testing.T, ctx context.Context, st storage.Store, h *hooked
 	}
 }
 
-func landRemovesAndMoves(t *testing.T, ctx context.Context, st storage.Store, h *hooked) {
+func landRemovesAndMoves(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{
 		{Rel: "notes/b.md"}, {Rel: "moved/a.md", From: "notes/a.md"}, {Rel: "renamed.md", From: "index.md", Text: Text("# Renamed\n")},
 	}})
@@ -336,7 +342,7 @@ func landRemovesAndMoves(t *testing.T, ctx context.Context, st storage.Store, h 
 	}
 }
 
-func landDraft(t *testing.T, ctx context.Context, st storage.Store, h *hooked) {
+func landDraft(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	d, err := st.Land(ctx, storage.Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "notes/a.md", Text: Text("# A draft\n")}}})
 	if err != nil || d.Version != "" || !slices.Equal(d.Written, []string{"notes/a.md"}) {
 		t.Fatalf("%+v, %v", d, err)
@@ -353,7 +359,7 @@ func landDraft(t *testing.T, ctx context.Context, st storage.Store, h *hooked) {
 	}
 }
 
-func landEndedContext(t *testing.T, ctx context.Context, st storage.Store, h *hooked) {
+func landEndedContext(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	was := landTexts(t, ctx, st)
 	ended, cancel := context.WithCancel(ctx)
 	cancel()

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/storage"
 )
 
 // landRun: a page written into a new folder of a wiki with git (or
@@ -162,5 +164,88 @@ func TestLandSyncsTheFoldersWithoutGit(t *testing.T) {
 	want := []string{filepath.Join(st.Cfg.Data, "d"), filepath.Clean(st.Cfg.Data)}
 	if _, err := st.Land(Landing{User: "alice", Message: "Update p", Paths: []string{p}}); err != nil || !slices.Equal(synced(), want) {
 		t.Errorf("Land without git: %v, synced %q, want %q", err, synced(), want)
+	}
+}
+
+// landWritesStore: a wiki with git whose pages' store is open (OpenPages,
+// every name a page's), its steps and the hook's commits noted.
+func landWritesStore(t *testing.T) (*Store, *[]Step, *[]Commit) {
+	t.Helper()
+	st := textGitRepo(t)
+	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	var steps []Step
+	var hooked []Commit
+	st.Committed = func(c Commit) { hooked = append(hooked, c) }
+	st.Steps = func(step Step, l Landing) error {
+		if step != StepTell && st.CommitMu.TryLock() {
+			st.CommitMu.Unlock()
+			t.Errorf("a Landing with writes at %s: the commit lock not held", step)
+		}
+		steps = append(steps, step)
+		return nil
+	}
+	return st, &steps, &hooked
+}
+
+// A Landing with writes is placed, synced and committed by the git store
+// under the commit lock (steps sync and commit inside it), as alice's,
+// the hook told of the commit by its full sha; one the store refuses
+// (an Expect that doesn't hold) writes and tells nothing.
+func TestLandPlacesWritesUnderTheCommitLock(t *testing.T) {
+	st, steps, hooked := landWritesStore(t)
+	text := "# P\n"
+	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Add p",
+		Writes: []storage.Write{{Rel: "d/p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "d/p.md"}}})
+	if err != nil || len(d.Version) != 40 || !slices.Equal(*steps, []Step{StepSync, StepCommit, StepTell}) {
+		t.Fatalf("%+v, %v; steps %q", d, err, *steps)
+	}
+	if len(*hooked) != 1 || (*hooked)[0].Sha != string(d.Version) || (*hooked)[0].User != "alice" || !slices.Equal((*hooked)[0].Changed, []string{"d/p.md"}) {
+		t.Errorf("the hook heard %+v", *hooked)
+	}
+	if log := st.RunGit("log", "-1", "--format=%an %s"); strings.TrimSpace(log.Stdout) != "alice Add p" {
+		t.Errorf("the commit: %q", log.Stdout)
+	}
+	if _, err := st.LandWrites(context.Background(), Landing{User: "bob", Message: "Add p again",
+		Writes: []storage.Write{{Rel: "d/p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "d/p.md"}}}); !errors.Is(err, storage.ErrChanged) || len(*hooked) != 1 {
+		t.Errorf("an Expect that doesn't hold: %v, hooked %d", err, len(*hooked))
+	}
+}
+
+// Writes are refused where the pages' store isn't open (no name rules to
+// hold them to), and beside Paths: nothing written.
+func TestLandRefusesWritesItCantJudge(t *testing.T) {
+	st := textGitRepo(t)
+	text := "x"
+	l := Landing{User: "alice", Message: "Add p", Writes: []storage.Write{{Rel: "p.md", Text: &text}}}
+	if _, err := st.Land(l); err == nil {
+		t.Error("writes landed without the pages' store")
+	}
+	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	l.Paths = []string{filepath.Join(st.Cfg.Data, "q.md")}
+	if _, err := st.Land(l); err == nil {
+		t.Error("writes landed beside paths")
+	}
+	if _, err := os.Stat(filepath.Join(st.Cfg.Data, "p.md")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("p.md: %v", err)
+	}
+}
+
+// A deletion git can't be asked about (ls-files fails) is no "nothing to
+// commit": Land fails and the file stays alice's draft.
+func TestLandFailsWhereGitCantSayWhatItTracks(t *testing.T) {
+	st := textGitRepo(t)
+	p := filepath.Join(st.Cfg.Data, "gone.md")
+	if err := os.WriteFile(p, []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Land(Landing{User: "alice", Message: "Add gone", Paths: []string{p}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	deletedHistoryFailingGit(t, "ls-files")
+	if _, err := st.Land(Landing{User: "alice", Message: "Delete gone", Paths: []string{p}}); err == nil || st.DraftAuthor(p) != "alice" {
+		t.Errorf("a deletion with ls-files failing: %v, draft of %q", err, st.DraftAuthor(p))
 	}
 }

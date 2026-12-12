@@ -75,7 +75,7 @@ type Store struct {
 	// at once (reloadSettings, TakeSpacesNow). Handed to New; never nil.
 	SettingsTaken func(old, s *Settings)
 	// Committed: what a commit git made does in the layers above
-	// (committed), called by commitChanged under CommitMu, after the
+	// (committed), called by Land's hook (landed) under CommitMu, after the
 	// commit. Handed to New; never nil.
 	Committed func(c Commit)
 	// Steps: a test's stop of a write (Land) at a step, a non-nil error

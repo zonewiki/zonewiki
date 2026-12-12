@@ -238,7 +238,7 @@ func TestSqlitestoreLoadsATreeAsTheGitStoreReadsIt(t *testing.T) {
 		} else {
 			sqliteLoadWrite(t, dir, files)
 		}
-		git, err := gitstore.Open(dir, storagetest.Rules())
+		git, err := gitstore.Open(dir, storagetest.Rules(), gitstore.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}

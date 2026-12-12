@@ -1,99 +1,230 @@
-// A content write's way into the wiki once its files are on disk (Land):
-// its folders synced, its paths committed, the commit's hook told, with a
-// test's stop between the steps (Steps).
+// A content write's way into the wiki (Land): its files handed to the git
+// store, which places them, syncs their folders, commits them and tells
+// the commit's hook, with a test's stop between the steps (Steps); or,
+// for a write whose files are on disk already (Paths), the same from the
+// folders' sync on.
 
 package store
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/gitstore"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
+	"zonewiki/internal/storage"
 )
 
-// Landing: what a content write hands over once its files are on disk.
+// Landing: what a content write hands over: its files on disk (Paths),
+// or the write itself (Writes, Expect, Draft: storage.Landing's), never
+// both.
 type Landing struct {
 	User    string   // whom the commit names ("": Zonewiki itself)
 	Message string   // the commit's message, said with commitwords' words
 	Paths   []string // every path the write touched: written, both ends of a move, removed
 	Quiet   bool     // tells nobody of the names its pages hold (an import brings text written elsewhere)
+	// Writes, Expect, Draft, Placed: as storage.Landing's, placed by the
+	// git store (gitstore.Land).
+	Writes []storage.Write
+	Expect []storage.Expect
+	Draft  bool
+	Placed func()
 }
 
 // Step: a named point of a write, where a test (Steps) may stop it.
-type Step string
+type Step = storage.Step
 
+// The steps, as storage names them.
 const (
-	StepWrite  Step = "write"  // before each file is put in place
-	StepSync   Step = "sync"   // files written, folders not yet synced
-	StepCommit Step = "commit" // synced, git not yet asked
-	StepTell   Step = "tell"   // committed, the hook not yet run
+	StepWrite  = storage.StepWrite
+	StepSync   = storage.StepSync
+	StepCommit = storage.StepCommit
+	StepTell   = storage.StepTell
 )
 
-// Land makes the write at l.Paths durable and committed, and tells who is
-// to be told. Its folders are synced (atomicfile.SyncDirs, where
-// ZONE_SYNC is on: Config.Sync) before git is asked, also in a wiki
-// without git, where the write then counts as one (usage.go) and nothing
-// is committed. Then the paths, and only they,
-// are staged and committed together as l.User's, the committer always
-// Zonewiki, one commit at a time (CommitMu): another's add between this
-// add and its commit would go into this commit, in this user's name.
-// Whatever else is staged (a git add by hand on the host) stays staged,
-// out of this commit. A path neither on disk nor in git (the old name of a
-// page never committed) has nothing to commit; nothing to commit at all is
-// no error. Under the same CommitMu the commit's hook runs (Committed),
-// which tells who the commit's pages name anew unless l is Quiet.
+// landBusyTries: how many times Land hands a Landing in that the store
+// answered ErrBusy (nothing written) before it says so.
+const landBusyTries = 3
+
+// Land makes the write durable and committed, and tells who is to be told.
+// Its folders are synced (where ZONE_SYNC is on: Config.Sync) before git is
+// asked, also in a wiki without git, where the write then counts as one
+// (usage.go) and nothing is committed. Then the paths, and only they, are
+// staged and committed together as l.User's, the committer always
+// Zonewiki, one commit at a time (CommitMu, the git store's commit lock):
+// another's add between this add and its commit would go into this commit,
+// in this user's name. Whatever else is staged (a git add by hand on the
+// host) stays staged, out of this commit. A path neither on disk nor in git
+// (the old name of a page never committed) has nothing to commit; nothing
+// to commit at all is no error. Under the same CommitMu the commit's hook
+// runs (Committed), which tells who the commit's pages name anew unless l
+// is Quiet.
 //
-// sha is the commit as git named it, "" when no commit was made or git
-// didn't name it; only err says whether Land failed. A failure (a sync
-// the disk refused, a stale index.lock, a hook that refuses) is logged
-// and returned: the files stay as written, in the Uncommitted list, and
-// stay l.User's drafts (keepDrafts), so a later commit still names them.
+// With Writes the git store places them first (gitstore.Land: all or
+// none, an Expect that doesn't hold refusing them), and the sync, the
+// commit and the hook run under CommitMu; with Paths the files are on
+// disk, and the sync and the steps sync and commit run before it, as they
+// did before Land took the writes.
+//
+// sha is the commit, "" when no commit was made or git didn't name it;
+// only err says whether Land failed. A failure (a sync the disk refused,
+// a stale index.lock, a hook that refuses) is logged and returned: what
+// was written stays, in the Uncommitted list, l.User's drafts, so a later
+// commit still names them.
 //
 // A test's stop (Steps) at sync or commit is such a failure; at tell git
 // has committed: the drafts are forgotten and the commit counted, only
 // the hook is skipped, the stop logged and nil returned.
 func (st *Store) Land(l Landing) (sha string, err error) {
-	defer st.keepDrafts(l.User, l.Paths, &err)
-	if err = st.landStep(StepSync, l); err != nil {
-		return "", err
+	d, err := st.LandWrites(context.Background(), l)
+	return string(d.Version), err
+}
+
+// LandWrites: Land, with what the git store says it did (storage.Landed).
+// A Landing the store refuses for now (ErrBusy) is handed in again, up to
+// landBusyTries times; one whose adds (a write expected not to be there)
+// the wiki has no room for (CheckRoom) is refused before the store is
+// asked.
+func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, err error) {
+	defer func() {
+		if err != nil {
+			oplog.Logf("commit %q: %v", l.Message, err)
+		}
+	}()
+	switch writes := len(l.Writes) > 0 || len(l.Expect) > 0 || l.Draft; {
+	case !writes:
+		return st.landPaths(l)
+	case len(l.Paths) > 0:
+		return storage.Landed{}, errors.New("a Landing with both files written (Paths) and writes to place: refused, nothing written")
 	}
-	if st.Cfg.Sync {
-		if err = atomicfile.SyncDirs(st.Cfg.Data, l.Paths...); err != nil {
-			oplog.Logf("commit %q: the folders not synced: %v", l.Message, err)
-			return "", err
+	if err := st.CheckRoom(addedBytes(l)); err != nil {
+		return storage.Landed{}, err
+	}
+	gs, err := st.landStore(&l)
+	if err != nil {
+		return storage.Landed{}, err
+	}
+	sl := l.storage()
+	for try := 1; ; try++ {
+		d, err = gs.Land(ctx, sl)
+		if !errors.Is(err, storage.ErrBusy) || try == landBusyTries {
+			return d, err
 		}
 	}
-	if !st.Cfg.GitEnabled {
-		// No history: a write still counts as one (usage.go), by its paths.
-		var rels []string
-		for _, p := range l.Paths {
-			if rel, ok := st.WikiRel(p); ok {
-				rels = append(rels, rel)
+}
+
+// addedBytes: the bytes of l's texts written where nothing is to be
+// (an Expect of the zero stamp).
+func addedBytes(l Landing) int64 {
+	var n int64
+	for _, w := range l.Writes {
+		for _, e := range l.Expect {
+			if e.Rel == w.Rel && e.At.IsZero() && w.Text != nil {
+				n += int64(len(*w.Text))
 			}
 		}
-		st.usageCommit(l.Message, rels)
-		return "", nil
 	}
-	if err = st.landStep(StepCommit, l); err != nil {
-		return "", err
+	return n
+}
+
+// storage: l as the store is handed it.
+func (l Landing) storage() storage.Landing {
+	return storage.Landing{User: l.User, Message: l.Message, Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Placed: l.Placed}
+}
+
+// landStore: the git store of the wiki's pages (OpenPages'), landing as
+// l: an error where OpenPages hasn't opened it (no name rules to hold the
+// writes to).
+func (st *Store) landStore(l *Landing) (*gitstore.Store, error) {
+	st.pageStore.Lock()
+	gs, ok := st.pageStore.pages.(*gitstore.Store)
+	open := ok && st.pageStore.data == st.Cfg.Data
+	st.pageStore.Unlock()
+	if !open {
+		return nil, fmt.Errorf("the pages' store isn't open for %s: nothing written", st.Cfg.Data)
 	}
-	st.CommitMu.Lock()
-	defer st.CommitMu.Unlock()
-	rels, candidates, err := st.commitCandidates(l.Message, l.Paths)
-	if err != nil {
-		return "", err
+	return gs.With(st.gitOptions(l)), nil
+}
+
+// landPaths: Land of files on disk (l.Paths), as the git store lands
+// them (gitstore.LandPaths). A path outside the wiki is an error, before
+// anything is synced.
+func (st *Store) landPaths(l Landing) (storage.Landed, error) {
+	rels := make([]string, 0, len(l.Paths))
+	for _, p := range l.Paths {
+		rel, ok := st.WikiRel(p)
+		if !ok || rel == ".." || strings.HasPrefix(rel, "../") {
+			return storage.Landed{}, fmt.Errorf("commit %q: %s is outside the wiki", l.Message, p)
+		}
+		rels = append(rels, rel)
 	}
-	if len(candidates) == 0 {
-		st.ForgetDrafts(rels...)
-		return "", nil
+	o := st.gitOptions(&l)
+	return gitstore.LandPaths(&o, st.Cfg.Data, l.storage(), rels)
+}
+
+// gitOptions: what the git store lands with: the wiki's git (none where
+// it keeps no history), CommitMu, the drafts, the sync setting, the
+// commit's author, and the hooks: the steps (landStep) and what a version
+// does (landed), each told of l as Steps hears it (nil: the Landing the
+// store hands on).
+func (st *Store) gitOptions(l *Landing) gitstore.Options {
+	o := gitstore.Options{CommitLock: &st.CommitMu, Drafts: relDrafts{st}, Sync: st.Cfg.Sync, Author: commitAuthor,
+		Hooks: storage.Hooks{
+			Landed: func(sl storage.Landing, d storage.Landed) { st.landed(asStore(l, sl), d) },
+			Step:   func(step storage.Step, sl storage.Landing) error { return st.landStep(step, asStore(l, sl)) },
+		}}
+	if st.Cfg.GitEnabled {
+		o.Git = st
+	} else {
+		o.NoHistory = true
 	}
-	changed, err := st.stageCandidates(l.Message, candidates)
-	if err != nil {
-		return "", err
+	return o
+}
+
+// asStore: the Landing Steps hears: l, or sl's where there is none.
+func asStore(l *Landing, sl storage.Landing) Landing {
+	if l != nil {
+		return *l
 	}
-	if len(changed) == 0 {
-		st.ForgetDrafts(rels...)
-		return "", nil
+	return Landing{User: sl.User, Message: sl.Message, Quiet: sl.Quiet, Writes: sl.Writes, Expect: sl.Expect, Draft: sl.Draft}
+}
+
+// commitAuthor: git's --author for user: a public wiki's visitor has no
+// name (people.VisitorAuthor); "" for Zonewiki itself.
+func commitAuthor(user string) string {
+	if user == Visitor {
+		user = people.VisitorAuthor
 	}
-	return st.commitChanged(l, rels, changed)
+	if user == "" {
+		return ""
+	}
+	return user + " <" + history.AuthorEmail(user) + ">"
+}
+
+// landed: what a Land the git store made does, under CommitMu: counted
+// (usageCommit); with git, a pack started when it is time (packSoon) and
+// the hook Committed told (telling, unless l is Quiet, with HEAD before
+// it as its parent) unless the step tell stops it (landStep: logged, the
+// commit stands).
+func (st *Store) landed(l Landing, d storage.Landed) {
+	st.usageCommit(l.Message, d.Changed)
+	if !st.Cfg.GitEnabled {
+		return
+	}
+	st.packSoon()
+	if err := st.landStep(StepTell, l); err != nil {
+		oplog.Logf("commit %q: %s stopped before its hook: %v", l.Message, d.Version, err)
+		return
+	}
+	parent := ""
+	if d.Tells {
+		parent = string(d.Parent)
+	}
+	st.Committed(Commit{User: l.User, Sha: string(d.Version), Parent: parent, Changed: d.Changed, Tells: d.Tells})
 }
 
 // landStep: what the fault point of a build for the fault matrix
