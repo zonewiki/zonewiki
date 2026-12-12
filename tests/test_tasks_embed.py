@@ -62,8 +62,8 @@ class TestTasksLinkRender:
     def test_view_tabs_are_a_segmented_control_in_order(self, client, wiki_dir):
         html = preview(client, "[[tasks:]]\n")
         assert 'class="view-tabs" id="tasks-tabs" role="tablist"' in html
-        tabs = re.findall(r'<button type="button" role="tab" data-view="(\w+)"[^>]*>([^<]+)</button>', html)
-        assert tabs == [("open", "Open"), ("focus", "Today")]
+        tabs = re.findall(r'<button type="button" role="tab" data-(view="\w+"|tab="\d+")[^>]*>([^<]+)</button>', html)
+        assert tabs == [('view="open"', "Open"), ('tab="0"', "Today")]
         # Completed is a link under the list, not a tab.
         assert 'id="task-closed-link"' in html
 

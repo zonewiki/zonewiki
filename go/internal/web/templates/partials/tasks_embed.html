@@ -7,9 +7,16 @@
 {{define "tasks_embed" -}}
 <div class="tasks-app" id="tasks-app{{.Sfx}}"{{if .Headless}} data-headless="1" style="display:none"{{end}} data-init-tag="{{.Tag}}"{{with .Assignee}} data-init-assignee="{{.}}"{{end}} data-init-list="{{.List}}"{{with .ListHome}} data-list-home="{{.}}"{{end}}{{with .Mine}} data-init-mine="{{.}}" data-init-out="{{$.Out}}"{{end}}{{if .Updates}} data-init-updates="1"{{end}} data-lists="{{.ListsJSON}}"{{with .ListPlaces}} data-list-places="{{.}}" data-list-for="{{$.ListFor}}"{{end}}{{with .Unfollowed}} data-unfollowed="{{.}}"{{end}}{{if .InboxPrivate}} data-inbox-private="1"{{end}}{{with .NewList}} data-new-list="{{.}}"{{if not $.NewListMade}} data-new-list-pending="1"{{end}}{{end}} data-init-view="{{.View}}"{{with .DefaultView}} data-default-view="{{.}}"{{end}} data-init-group="{{.Group}}" data-init-limit="{{.Limit}}" data-init-keep="{{.Keep}}"{{with .PrivateFolder}} data-private-folder="{{.}}"{{end}} data-init-new="" data-instance="{{.InstanceID}}"{{if .Home}} data-home="1"{{end}}{{with .NewTags}} data-new-tags="{{.}}"{{end}}{{if .Writes}} data-writes="1"{{end}}{{with .Settings}} data-settings-page="{{.Page}}" data-settings-index="{{.Index}}" data-settings-raw="{{.Raw}}"{{if .Embed}} data-settings-embed="1"{{end}}{{if .Mine}} data-settings-mine="1"{{end}}{{with .List}} data-settings-list="{{.}}"{{end}}{{with .ListSettings}} data-settings-list-set="{{.}}"{{end}}{{if .Home}} data-settings-home="1"{{end}}{{end}}>{{.Data}}
   <div class="tasks-header">
-    <div class="view-tabs" id="tasks-tabs{{.Sfx}}" role="tablist" aria-label="View">
-      <button type="button" role="tab" data-view="open" aria-selected="false">{{index .Labels 0}}</button>
-      <button type="button" role="tab" data-view="focus" aria-selected="false">{{index .Labels 1}}</button>
+    {{- /* One button per tab (tabsOf), in order: Open (data-view), each
+        filter tab by its count among them (data-tab, from 0) with what it
+        shows (js/tasktabs.js readTabs). data-tabs-*: each set of tabs the
+        view has, as a save's was_tabs wants it, and which the user may save
+        (data-tabs-whose). */}}
+    <div class="view-tabs" id="tasks-tabs{{.Sfx}}" role="tablist" aria-label="View"{{with .Tabs.Mine}} data-tabs-mine="{{.}}"{{end}}{{with .Tabs.Shared}} data-tabs-shared="{{.}}"{{end}}{{with .Tabs.Own}} data-tabs-own="{{.}}"{{end}}{{with .Tabs.Whose}} data-tabs-whose="{{.}}"{{end}}>
+      {{- range .Tabs.Tabs}}
+      {{if .Open}}<button type="button" role="tab" data-view="open" aria-selected="false">{{.Name}}</button>
+      {{- else}}<button type="button" role="tab" data-tab="{{.Index}}" data-tab-filter="{{.Filter}}" data-tab-group="{{.Group}}" data-tab-sort="{{.Sort}}" data-tab-limit="{{.Limit}}"{{if .Own}} data-tab-own="1"{{end}} aria-selected="false">{{.Name}}</button>{{end}}
+      {{- end}}
     </div>
     {{- /* What the Open tab shows (js/taskview.js): one list, the Plan board by
         start date, a section per person or per list; the last two only where

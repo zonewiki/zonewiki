@@ -40,7 +40,7 @@ type tasksEmbedView struct {
 	Updates       bool             // Updates (/updates): the tasks with news for the user, in no tab and no order
 	Group         string           // none, day, person, list (tasksGroups) or "": the embed doesn't say
 	Limit         string           // the WIP limit, "" none
-	Labels        []string         // the Open and Focus tabs' names
+	Tabs          viewTabs         // the tabs it shows (tabsOf)
 	InstanceID    int              // which embed of the page
 	Sfx           string           // "-<InstanceID>" after the first: its elements' ids end in it
 	Headless      bool             // hidden: only its edit modal is used (the editor's Make task, a new task from any page)
@@ -152,8 +152,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 	}
 	// view=: the tab; group=: how the Open tab shows its tasks.
 	view, group := tasksyntax.EmbedView(params), tasksyntax.EmbedGroup(params)
-	limit, labels := tasksyntax.EmbedLimit(params), tasksyntax.EmbedLabels(params)
-	scope := paramsScope(params)
+	limit, scope := tasksyntax.EmbedLimit(params), paramsScope(params)
 	sfx := ""
 	if instance > 0 {
 		sfx = "-" + strconv.Itoa(instance)
@@ -166,7 +165,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 	v := tasksEmbedView{
 		NewList: newList, NewListMade: made,
 		Tag: params.Get("tag"), View: view, Group: group, Settings: settingsAt, ListHome: home,
-		Limit: limit, Labels: labels, InstanceID: instance, Sfx: sfx, Headless: headless,
+		Limit: limit, Tabs: sv.tabsOf(user, params), InstanceID: instance, Sfx: sfx, Headless: headless,
 		Keep: keep, Home: scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists),
 		NewTags:       strings.Join(tasksyntax.NewTaskTags(params), ","),
 		CanAssign:     sv.canAssign(user.Name),
@@ -388,18 +387,87 @@ func (sv *Server) noListHTML(rq *wiki.Req, ref, page string, instance int) strin
 	return b.String()
 }
 
-// seesShared: user sees the shared lists and their registry, kept in the
-// main space (OwnerPlace): they are in it, and no visitor (CanSeeTask's
-// rule).
-func (sv *Server) seesShared(user asker.Asker) bool {
-	return user.Name != wiki.Visitor && sv.wk.Sees(sv.wk.OwnerPlace(taskmodel.SharedOwner), user)
-}
-
 // setsAllTasks: user changes the settings of All tasks, kept in the shared
 // registry, the main space's: AllTasksRefused, which a write asks, lets
 // them, so the dialog is offered exactly when its save would pass.
 func (sv *Server) setsAllTasks(user asker.Asker) bool {
 	return sv.wk.AllTasksRefused(user) == nil
+}
+
+// viewTab: a tab as the tab control draws it: Index counts the filter
+// tabs before it (data-tab; Open's is -1), Own: one of the user's own
+// tabs of All tasks (data-tab-own).
+type viewTab struct {
+	tasksyntax.TaskTab
+	Index int
+	Own   bool
+}
+
+// viewTabs: the tabs a view shows (tabsOf), and for the save of a set of
+// them (P4's dialog) each set the view has, as the save's was_tabs wants it
+// (EncodeTabs; "" not this view's): Mine My tasks', Shared everyone's of
+// All tasks, Own the user's own of it; Whose: the sets the user may save
+// here, by name ("mine"; "own", "shared"), spaces between.
+type viewTabs struct {
+	Tabs              []viewTab
+	Mine, Shared, Own string
+	Whose             string
+}
+
+// tabsOf: the tabs the view with params shows user. My tasks: their own set
+// (MineTabs). All tasks: everyone's (the shared registry's) to who sees the
+// main space (SeesShared), else the default of the params they get
+// (allTasksParams), then their own (OwnAllTabs) where they have a private
+// place, MergeTabs. A list, the Inbox, Updates and an embed on a page (its
+// Src.Index >= 0): the default of its params (DefaultTabs).
+func (sv *Server) tabsOf(user asker.Asker, params wiki.TasksParams) viewTabs {
+	if params.Src != nil && params.Src.Index < 0 {
+		switch paramsScope(params) {
+		case tasksyntax.MineScope:
+			mine := sv.wk.TabsOf(user, tasksyntax.MineTabs)
+			return viewTabs{Tabs: tabViews(mine, nil), Mine: string(tasksyntax.EncodeTabs(mine)), Whose: "mine"}
+		case "":
+			return sv.allTasksTabs(user, params)
+		}
+	}
+	return viewTabs{Tabs: tabViews(tasksyntax.DefaultTabs(params), nil)}
+}
+
+// allTasksTabs: the tabs of All tasks (params: allTasksParams) for user, as
+// tabsOf says.
+func (sv *Server) allTasksTabs(user asker.Asker, params wiki.TasksParams) viewTabs {
+	var v viewTabs
+	var whose []string
+	shared := sv.wk.TabsOf(user, tasksyntax.SharedAllTabs)
+	if shared != nil {
+		v.Shared = string(tasksyntax.EncodeTabs(shared))
+	} else {
+		shared = tasksyntax.DefaultTabs(params)
+	}
+	own := sv.wk.TabsOf(user, tasksyntax.OwnAllTabs)
+	if own != nil {
+		v.Own, whose = string(tasksyntax.EncodeTabs(own)), append(whose, "own")
+	}
+	if sv.setsAllTasks(user) {
+		whose = append(whose, "shared")
+	}
+	v.Tabs, v.Whose = tabViews(tasksyntax.MergeTabs(shared, own), own), strings.Join(whose, " ")
+	return v
+}
+
+// tabViews: tabs as the tab control draws them (viewTab), those of own's
+// names (a filter tab, as MergeTabs takes them) marked Own.
+func tabViews(tabs, own []tasksyntax.TaskTab) []viewTab {
+	out, n := make([]viewTab, 0, len(tabs)), 0
+	for _, t := range tabs {
+		v := viewTab{TaskTab: t, Index: -1}
+		if !t.Open {
+			v.Index, n = n, n+1
+			v.Own = slices.ContainsFunc(own, func(o tasksyntax.TaskTab) bool { return strings.EqualFold(o.Name, t.Name) })
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // ---- the settings dialog ----
@@ -412,7 +480,7 @@ func (sv *Server) setsAllTasks(user asker.Asker) bool {
 // (ValidSettings).
 func (sv *Server) allTasksParams(user asker.Asker) wiki.TasksParams {
 	var set map[string]string
-	if sv.seesShared(user) {
+	if sv.wk.SeesShared(user) {
 		set = tasksyntax.ValidSettings(sv.wk.TaskFiles.ReadLists(taskmodel.SharedOwner).All, tasksyntax.AllSettingKeys, sv.wk.TaskFiles.ListsPath(taskmodel.SharedOwner))
 	}
 	raw := tasksyntax.SetEmbedArgs("", set)

@@ -1,0 +1,155 @@
+package web
+
+import (
+	"html"
+	"regexp"
+	"strings"
+	"testing"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/people"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// tabsViewButtons: the tab buttons of a task app's HTML, each as
+// "name|filter|own" ("name|open" for Open), in order.
+func tabsViewButtons(h string) []string {
+	var out []string
+	for _, m := range regexp.MustCompile(`<button type="button" role="tab" ([^>]*)>([^<]*)</button>`).FindAllStringSubmatch(h, -1) {
+		name := html.UnescapeString(m[2])
+		if strings.Contains(m[1], `data-view="open"`) {
+			out = append(out, name+"|open")
+			continue
+		}
+		f := regexp.MustCompile(`data-tab-filter="([^"]*)"`).FindStringSubmatch(m[1])
+		own := ""
+		if strings.Contains(m[1], `data-tab-own="1"`) {
+			own = "|own"
+		}
+		out = append(out, name+"|"+html.UnescapeString(f[1])+own)
+	}
+	return out
+}
+
+// tabsViewAttr: the value of the attribute name in h, and whether it is there.
+func tabsViewAttr(h, name string) (string, bool) {
+	m := regexp.MustCompile(` ` + name + `="([^"]*)"`).FindStringSubmatch(h)
+	if m == nil {
+		return "", false
+	}
+	return html.UnescapeString(m[1]), true
+}
+
+// tabsViewSave: set s of who's tabs saved as tabs ("name=filter", the
+// first one Open's name when s isn't one's own).
+func tabsViewSave(t *testing.T, wk *wiki.Wiki, who asker.Asker, s tasksyntax.TabSet, tabs ...string) {
+	t.Helper()
+	var set []tasksyntax.TaskTab
+	for i, tab := range tabs {
+		name, filter, _ := strings.Cut(tab, "=")
+		set = append(set, tasksyntax.TaskTab{Name: name, Filter: filter, Open: i == 0 && s != tasksyntax.OwnAllTabs})
+	}
+	owner := wk.MineOwner(who)
+	if s == tasksyntax.SharedAllTabs {
+		owner = taskmodel.SharedOwner
+	}
+	was := tasksyntax.TabsIn(wk.TaskFiles.ReadLists(owner), s, "")
+	if err := wk.SetTabs(who, s, was, set); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// My tasks shows the user's saved set, the filter tabs counted from 0,
+// with the set's text and whose it is for the settings' save; an embed of
+// a list shows the default, with no set to save.
+func TestMyTasksShowsItsSavedTabs(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	alice := wiki.AsUser("alice")
+	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Backlog", "Now=by:today", "Next 2 days=by:+1 #work")
+	sv := web(wk)
+	h := sv.buildTasksEmbed(&wiki.Req{User: alice}, wk.MineParams(alice), 0, false, "", "", "")
+	if got := tabsViewButtons(h); strings.Join(got, ",") != "Backlog|open,Now|by:today,Next 2 days|by:+1 #work" {
+		t.Errorf("tabs: %q", got)
+	}
+	if !strings.Contains(h, `data-tab="1"`) || strings.Contains(h, `data-tab="2"`) {
+		t.Errorf("the filter tabs aren't counted from 0:\n%s", h)
+	}
+	if whose, _ := tabsViewAttr(h, "data-tabs-whose"); whose != "mine" {
+		t.Errorf("whose: %q", whose)
+	}
+	if raw, _ := tabsViewAttr(h, "data-tabs-mine"); raw != string(tasksyntax.EncodeTabs(wk.TabsOf(alice, tasksyntax.MineTabs))) || !strings.Contains(raw, `"Next 2 days"`) {
+		t.Errorf("mine's text: %q", raw)
+	}
+	list := tasksyntax.ParseTasksParams("list=x labels=All,Soon")
+	h = sv.buildTasksEmbed(&wiki.Req{User: alice}, list, 0, false, "", "", "")
+	if got := tabsViewButtons(h); strings.Join(got, ",") != "All|open,Soon|by:today" {
+		t.Errorf("a list's tabs: %q", got)
+	}
+	for _, a := range []string{"data-tabs-whose", "data-tabs-mine", "data-tabs-shared", "data-tabs-own"} {
+		if _, ok := tabsViewAttr(h, a); ok {
+			t.Errorf("a list has %s", a)
+		}
+	}
+}
+
+// All tasks shows everyone's tabs, then the user's own, one of theirs
+// taking the place of everyone's of its name; who doesn't see the main
+// space (a connection not given it, a visitor) gets none of everyone's,
+// not even a name, and the default in their place.
+func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	wk.Settings().Users["bob"].Role = people.RoleAdmin
+	alice, bob := wiki.AsUser("alice"), wiki.AsUser("bob")
+	tabsViewSave(t, wk, bob, tasksyntax.SharedAllTabs, "Everything", "Due soon=due:<+3", "Team secret=#hush")
+	tabsViewSave(t, wk, alice, tasksyntax.OwnAllTabs, "Mine first=@me", "due soon=due:today")
+	sv := web(wk)
+	all := func(who asker.Asker) string {
+		return sv.buildTasksEmbed(&wiki.Req{User: who}, sv.allTasksParams(who), 0, false, "", "", "")
+	}
+	h := all(alice)
+	if got := tabsViewButtons(h); strings.Join(got, ",") != "Everything|open,due soon|due:today|own,Team secret|#hush,Mine first|@me|own" {
+		t.Errorf("alice's All tasks: %q", got)
+	}
+	whose, _ := tabsViewAttr(h, "data-tabs-whose")
+	shared, hasShared := tabsViewAttr(h, "data-tabs-shared")
+	own, _ := tabsViewAttr(h, "data-tabs-own")
+	if whose != "own" || !hasShared || !strings.Contains(shared, "Team secret") || !strings.Contains(own, "Mine first") {
+		t.Errorf("alice: whose %q, shared %q, own %q", whose, shared, own)
+	}
+	h = all(bob)
+	if whose, _ := tabsViewAttr(h, "data-tabs-whose"); whose != "own shared" {
+		t.Errorf("bob, who sets All tasks: whose %q", whose)
+	}
+	if own, _ := tabsViewAttr(h, "data-tabs-own"); own != "[]" {
+		t.Errorf("bob's own, none: %q", own)
+	}
+	narrowed := asker.Asker{Name: "alice", OnlySpaces: true}
+	for _, c := range []struct {
+		who  asker.Asker
+		want string
+	}{
+		{narrowed, "Open|open,Today|by:today,Mine first|@me|own,due soon|due:today|own"},
+		{asker.User(wiki.Visitor), "Open|open,Today|by:today"},
+	} {
+		who, want := c.who, c.want
+		h := all(who)
+		if got := tabsViewButtons(h); strings.Join(got, ",") != want {
+			t.Errorf("%+v: %q", who, got)
+		}
+		for _, secret := range []string{"Team secret", "#hush", "Everything", "data-tabs-shared"} {
+			if strings.Contains(h, secret) {
+				t.Errorf("%+v sees %q", who, secret)
+			}
+		}
+	}
+	if whose, _ := tabsViewAttr(all(narrowed), "data-tabs-whose"); whose != "own" {
+		t.Errorf("narrowed: whose %q", whose)
+	}
+	if _, ok := tabsViewAttr(all(asker.User(wiki.Visitor)), "data-tabs-own"); ok {
+		t.Error("a visitor has own tabs")
+	}
+}

@@ -1,5 +1,5 @@
 // A task app's tabs and its filter field (tasks.js initTasksInstance): Open
-// and Today (Open with a filter), each as one list or a board, the Closed
+// and the filter tabs (Open with a saved filter), each as one list or a board, the Closed
 // view behind its link, and the filter's chips and text. What it uses of the app comes in
 // app (its state in app.st).
 
@@ -12,21 +12,35 @@ export function initTaskTabs(app) {
 const { st } = app;
 
 // ── Tabs ───────────────────────────────────────────────────────────────────
-// Segmented control: one button per view, data-view = the view's name.
+// Segmented control: one button per tab (tasks_embed.html): Open
+// (data-view="open"), then each filter tab, a saved filter, by its count
+// among them (data-tab="<i>", from 0) with its words, grouping, sort and limit.
 
-const tabButtons = () => Array.from(app.tabsEl.querySelectorAll('[data-view]'));
-// A view is two things, as view= and group= say them: which tasks (st.today:
-// only those to do now, the Today tab; else every open one, the Open tab)
-// and how they are drawn (st.activeView: 'open' one list, 'plan' the board
-// by what st.cut says, 'closed' the Closed view). Today is Open with a
-// filter: both tabs draw the same way, grouped or not. A tab is asked for,
-// and remembered, by a word: 'focus' Today, 'open' or 'plan' the Open tab
-// drawn that way, 'closed'.
-const VIEWS = ['open', 'plan', 'focus', 'closed'];
-// shown: the word of what is shown now.
-const shown = () => st.activeView !== 'closed' && st.today ? 'focus' : st.activeView;
+const tabButtons = () => Array.from(app.tabsEl.querySelectorAll('[data-view], [data-tab]'));
+// The filter tabs, in order: { index, name, words (as typed), limit (null
+// none), group, sort ('' the view's), own (one of the user's own) }.
+const tabs = Array.from(app.tabsEl.querySelectorAll('[data-tab]')).map(b => ({
+  index: Number(b.dataset.tab), name: b.textContent.trim(), words: b.dataset.tabFilter || '',
+  limit: parseInt(b.dataset.tabLimit, 10) || null, group: b.dataset.tabGroup || '', sort: b.dataset.tabSort || '',
+  own: b.dataset.tabOwn === '1' }));
+// A view is two things, as view= and group= say them: which tasks (st.tab:
+// a filter tab, the Open tab's tasks that pass its words; null the Open
+// tab, every open one) and how they are drawn (st.activeView: 'open' one
+// list, 'plan' the board by what st.cut says, 'closed' the Closed view).
+// A filter tab is Open with a filter: every tab draws the same way, grouped
+// or not. A tab is asked for, and remembered, by a word: 'tab:<i>' a filter
+// tab, 'open' or 'plan' the Open tab drawn that way, 'closed'.
+const tabOf = word => tabs[/^tab:\d+$/.test(word || '') ? Number(word.slice(4)) : -1] || null;
+const isWord = word => ['open', 'plan', 'closed'].includes(word) || !!tabOf(word);
+// The first filter tab is shown (Today's rules: a new task starts today,
+// swipes, no Plan, the empty state).
+const firstTab = () => st.tab?.index === 0;
+// shown: the word of what is shown now; tabWord: of the tab button marked.
+const shown = () => st.activeView !== 'closed' && st.tab ? `tab:${st.tab.index}` : st.activeView;
+const tabWord = () => st.activeView === 'closed' ? 'closed' : st.tab ? `tab:${st.tab.index}` : 'open';
+const wordOf = b => b.dataset.tab != null ? `tab:${b.dataset.tab}` : b.dataset.view;
 // The tab to return to from Closed (the link's "back" state).
-st.lastTab = 'focus';
+st.lastTab = tabs.length ? 'tab:0' : 'open';
 
 // While the filter field is in use (or the embed has a tag), the link has
 // no number: the total would read as the number of closed tasks the filter
@@ -52,26 +66,26 @@ function markActiveTab(view) {
   // Closed: the lines above the list that are about its open tasks ("4
   // unassigned", Given to others, what the view is for) aren't shown (CSS).
   app.appEl?.closest('.page-content')?.classList.toggle('tasks-shows-closed', view === 'closed');
-  const tab = view === 'closed' ? view : st.today ? 'focus' : 'open';
+  const tab = tabWord();
   tabButtons().forEach(b => {
-    const on = b.dataset.view === tab;
+    const on = wordOf(b) === tab;
     b.classList.toggle('active', on);
     b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
 }
 
-// switchTab('focus'): the Today tab, drawn as its grouping says;
+// switchTab('tab:<i>'): that filter tab, drawn as its grouping says;
 // switchTab('open' | 'plan'): the Open tab, drawn that way; 'closed': the
 // Closed view. keepTab: only how the tab shown draws its tasks changes (the
 // grouping control).
 function switchTab(view, keepTab = false) {
-  if (app.initUpdates || !VIEWS.includes(view)) return;   // Updates has no tabs
+  if (app.initUpdates || !isWord(view)) return;   // Updates has no tabs
   if (st.selectMode) app.exitSelectMode();
-  if (view === 'focus') {
-    st.today = true;
-    view = app.todayView();
+  if (tabOf(view)) {
+    st.tab = tabOf(view);
+    view = app.filterTabView(st.tab);
   } else if (view !== 'closed' && !keepTab) {
-    st.today = false;
+    st.tab = null;
   }
   st.activeView = view;
   if (view !== 'closed') st.lastTab = shown();
@@ -85,7 +99,7 @@ function switchTab(view, keepTab = false) {
   // Keyboard focus follows the active view (Tab-cycling from a focused tab
   // would otherwise leave the focus ring on the previous one).
   if (app.tabsEl.contains(document.activeElement)) {
-    app.tabsEl.querySelector(`[data-view="${st.today ? 'focus' : 'open'}"]`)?.focus();
+    tabButtons().find(b => wordOf(b) === tabWord())?.focus();
   }
   app.saveActiveTab(shown());
   if (st.activeView === 'closed') app.fetchClosed();
@@ -93,8 +107,8 @@ function switchTab(view, keepTab = false) {
 }
 
 app.tabsEl.addEventListener('click', e => {
-  const btn = e.target.closest('[data-view]');
-  if (btn) switchTab(app.tabView(btn.dataset.view));
+  const btn = e.target.closest('[data-view], [data-tab]');
+  if (btn) switchTab(app.tabView(wordOf(btn)));
 });
 app.closedLink?.addEventListener('click', () => {
   switchTab(st.activeView === 'closed' ? st.lastTab : 'closed');
@@ -177,5 +191,5 @@ if (app.filterSearch) {
   });
 }
 
-return { tabButtons, VIEWS, syncClosedLink, markActiveTab, switchTab, embedFilterWords, filterChips, filterQuery, userFiltering, shown, showFilter, syncFilterShown };
+return { tabButtons, tabs, tabOf, isWord, firstTab, tabWord, wordOf, syncClosedLink, markActiveTab, switchTab, embedFilterWords, filterChips, filterQuery, userFiltering, shown, showFilter, syncFilterShown };
 }

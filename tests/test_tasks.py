@@ -1911,10 +1911,11 @@ class TestEmbedLabels:
     def _tabs(self, client, wiki_dir, directive):
         (wiki_dir / "shop.md").write_text(f"# Shop\n\n{directive}\n", encoding="utf-8")
         body = client.get("/page/shop").get_data(as_text=True)
-        return re.findall(r'role="tab" data-view="(\w+)" aria-selected="false">([^<]*)</button>', body)
+        tabs = re.findall(r'role="tab" data-(?:view="(\w+)"|tab="(\d+)")[^>]*>([^<]*)</button>', body)
+        return [(view or f"tab:{tab}", name) for view, tab, name in tabs]
 
     def test_default_labels(self, client, wiki_dir):
-        assert self._tabs(client, wiki_dir, "[[tasks:]]") == [("open", "Open"), ("focus", "Today")]
+        assert self._tabs(client, wiki_dir, "[[tasks:]]") == [("open", "Open"), ("tab:0", "Today")]
 
     def _named(self, client, labels):
         client.post("/tasks/new-list", data={"name": "shop", "pin": "0"})
@@ -1925,12 +1926,12 @@ class TestEmbedLabels:
         # embed's own labels= is ignored.
         self._named(client, "Catalogue,Shopping_list")
         assert self._tabs(client, wiki_dir, "[[tasks: list=shop]]") == [
-            ("open", "Catalogue"), ("focus", "Shopping list")]
+            ("open", "Catalogue"), ("tab:0", "Shopping list")]
         assert self._tabs(client, wiki_dir, "[[tasks: labels=Catalogue,Shopping]]") == [
-            ("open", "Open"), ("focus", "Today")]
+            ("open", "Open"), ("tab:0", "Today")]
         self._named(client, ",Shopping")
         assert self._tabs(client, wiki_dir, "[[tasks: list=shop]]") == [
-            ("open", "Open"), ("focus", "Shopping")]
+            ("open", "Open"), ("tab:0", "Shopping")]
 
     def test_labels_are_escaped(self, client, wiki_dir):
         self._named(client, "<b>x</b>")

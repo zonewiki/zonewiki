@@ -312,6 +312,14 @@ const spansDays = days => days.dated && (days.to === null || days.to > days.from
 // The tab's first day is today: tasks are swiped there as on Today.
 const takesToday = (days, today) => days.dated && days.from === today;
 
+// The filter tab a link's ?view=<name> names, of the tabs' names in order:
+// its index, -1 none. `_` stands for a space, the case doesn't count.
+function tabNamed(names, word) {
+  const key = n => String(n).replace(/_/g, ' ').trim().toLowerCase();
+  const w = key(word);
+  return w ? names.findIndex(n => key(n) === w) : -1;
+}
+
 // A list word's part as an address is read: cleaned as a list's name is
 // (cleanList in js/mdtext.js, CleanList on the server, which ParseTaskFilter
 // reads it with): lowercase, a leading '#' dropped (a '#' is a tag's, no part
@@ -632,11 +640,13 @@ function matchesFilter(t, f) {
 // Closed holds the page the server filtered (GET /api/tasks/closed) on the
 // wiki's today: its date words aren't read again on the browser's, which
 // may be another day.
+// tab: a filter tab's own words (parseFilter), which a task of the Open tab
+// passes too to be on it (a saved tab: view 'open'); null none.
 /** @param {Task[]} tasks */
-function tasksInView(tasks, f, view, today) {
+function tasksInView(tasks, f, view, today, tab = null) {
   const filtering = filterActive(f);
   const g = view === 'closed' ? { ...f, dates: [] } : f;
-  return tasks.filter(t => (!filtering || matchesFilter(t, g)) &&
+  return tasks.filter(t => (!filtering || matchesFilter(t, g)) && (!tab || matchesFilter(t, tab)) &&
     (view === 'updates' ? true
       : view === 'closed' ? !!t.closed_at
       : view === 'focus' ? !t.closed_at && isFocus(t, today)
@@ -1057,7 +1067,7 @@ const TasksCore = {
   rankTags, sanitizeTagInput,
   parseFilter, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
-  tabDays, tabStartDay, spansDays, takesToday,
+  tabDays, tabStartDay, spansDays, takesToday, tabNamed,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
 };
 

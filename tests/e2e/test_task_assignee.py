@@ -1418,7 +1418,7 @@ def test_today_is_open_with_a_filter_and_groups_as_open_does(alice):
     alice.locator('#tasks-tabs [data-view="open"]').click()
     expect(cut.locator("[aria-pressed='true']")).to_have_text(["Plan"])
     expect(card(alice, "Bob's later")).to_be_visible()
-    alice.locator('#tasks-tabs [data-view="focus"]').click()
+    alice.locator('#tasks-tabs [data-tab="0"]').click()
     expect(cut.locator("[aria-pressed='true']")).to_have_text(["By person"])
     expect(heads).to_have_text(["Unassigned", "You", "@bob"])
     # A link says it too.

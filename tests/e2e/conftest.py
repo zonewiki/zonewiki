@@ -401,7 +401,7 @@ def open_tab(page, view: str):
         page.locator("#tasks-tabs [data-view='open']").click()
         page.locator(f".tasks-cut [data-group='{'day' if view == 'plan' else 'none'}']").first.click()
     else:
-        page.locator(f"#tasks-tabs [data-view='{view}']").click()
+        page.locator("#tasks-tabs [data-tab='0']" if view == "focus" else f"#tasks-tabs [data-view='{view}']").click()
     settle(page)
 
 

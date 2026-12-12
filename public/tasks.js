@@ -172,7 +172,9 @@ const app = {
   get listChoices() { return listChoices; },
   get titleInput() { return titleInput; },
   get descTextarea() { return descTextarea; },
-  get LIMIT() { return LIMIT; },
+  // WIP limit: Plan flags a day at >= LIMIT tasks, the first filter tab's
+  // (a filter tab warns at its own: taskrender.js); null none.
+  get LIMIT() { return app.tabs[0]?.limit || null; },
   get tabLabel() { return tabLabel; },
   get thisYear() { return thisYear; },
   get initList() { return initList; },
@@ -190,7 +192,7 @@ const app = {
 st.tasks = [];
 st.closedLoaded = false;   // the closed tasks are among st.tasks
 st.activeView = 'open';   // how the tab shown draws its tasks: 'open', 'plan', 'closed' (tasktabs.js)
-st.today = true;           // the Today tab: the Open tab's tasks filtered
+st.tab = null;             // the filter tab shown (tasktabs.js tabs: the Open tab's tasks filtered), null Open
 st.draggedId = null;
 st.selectedId  = null;
 st.selectedIds = new Set();
@@ -404,9 +406,6 @@ const urlParams = new URLSearchParams(window.location.search);
 const initTag = appEl?.dataset.initTag || urlParams.get('tag') || '';
 // [[tasks: assignee=…]] / ?assignee=: whose tasks.
 const initAssignee = appEl?.dataset.initAssignee || urlParams.get('assignee') || '';
-// WIP limit: Today warns and Plan flags a day at >= LIMIT tasks. Off unless
-// the view shown has one: a list's, My tasks' or All tasks' limit.
-const LIMIT = parseInt(appEl?.dataset.initLimit, 10) || null;
 // Lists: a list is a place a task is in (its `list`; one, or none). A view
 // of a list ([[tasks: list=<name>]], /tasks?list=) shows its tasks, and a
 // new task there goes into it; My tasks (data-init-mine, with the lists
@@ -584,10 +583,11 @@ function listTooltip(ref) {
   if (listGroup(r)) return `The group ${spaceTitleOf(r)}'s list: only its members (${[...(listMembers(r) || [])].join(', ')}) see it and its tasks`;
   return privateLists.has(r) ? 'List (private: only you see it)' : 'List';
 }
-// The tabs' names: Open/Plan/Focus, or an embed's own (`labels=`, rendered
-// into the tab buttons by templates/partials/tasks_embed.html, so they are
-// read back from there).
-const tabLabel = view => tabsEl.querySelector(`[data-view="${view === 'plan' ? 'open' : view}"]`)?.textContent.trim() || view;
+// The tabs' names, by their words (tasktabs.js): a filter tab's, Open's
+// (Plan is Open drawn as a board), as the tab buttons have them
+// (templates/partials/tasks_embed.html).
+const tabLabel = view => app.tabOf(view)?.name
+  || tabsEl.querySelector(`[data-view="${view === 'plan' ? 'open' : view}"]`)?.textContent.trim() || view;
 // [[tasks: keep=1]]: new tasks are keep tasks (a shopping list of staples).
 const initKeep = appEl?.dataset.initKeep === '1';
 Object.assign(app, initTaskView(app));
@@ -633,11 +633,13 @@ function pendingList(ref) {
 // Inbox: the task is (or will be) the user's alone.
 function isPrivateList(ref) { return ref ? privateLists.has(ref) : inboxPrivate; }
 function editPrivate() { return isPrivateList(listSelect?.value || ''); }
-// ?view= / [[tasks: view=…]] pick the tab, by the views' names: today,
-// open, closed, and with open group= how it shows its tasks (none, day,
-// person, list; without it as the view's own group= says). The app keeps a
-// tab by a word (namedView: 'focus' Today, 'open' the Open tab as one list,
-// 'plan' as the board, 'closed'; tasktabs.js); any other name is none.
+// ?view= / [[tasks: view=…]] pick the tab, by the views' names: today (the
+// first filter tab), open, closed, and with open group= how it shows its
+// tasks (none, day, person, list; without it as the view's own group=
+// says); a link's also a filter tab by its name (tabNamed). The app keeps a
+// tab by a word (namedView: 'tab:<i>' a filter tab, 'open' the Open tab as
+// one list, 'plan' as the board, 'closed'; tasktabs.js); any other name is
+// none.
 const urlViewName = urlParams.get('view') || '';   // explicit per-navigation override
 const urlGroup = urlParams.get('group') || '';
 const embedViewName = appEl?.dataset.initView || '';   // [[tasks: view=…]] — always wins when specified
@@ -685,8 +687,10 @@ const { headerTasksMenu, confirmDeadlineMove } = app;
 // `query` defaults to the filter field; the tag autocomplete passes the
 // field minus the word being typed.
 function filterTasks(query = filterQuery()) {
-  // Today is Open with a filter (tasktabs.js): 'focus' is the word for it.
-  return tasksInView(app.shownTasks(), parseFilter(query, people, listHome, todayStr()), app.shown(), todayStr());
+  // A filter tab is Open with its words (tasktabs.js); the filter field's
+  // words narrow it further.
+  const tab = st.tab && st.activeView !== 'closed' ? parseFilter(st.tab.words, people, listHome, todayStr()) : null;
+  return tasksInView(app.shownTasks(), parseFilter(query, people, listHome, todayStr()), tab ? 'open' : app.shown(), todayStr(), tab);
 }
 
 Object.assign(app, initTaskOrder(app));
@@ -738,7 +742,7 @@ if (titleInput) {
 Object.assign(app, initTaskChips(app));
 
 Object.assign(app, initTaskTabs(app));
-const { VIEWS, syncClosedLink, markActiveTab, filterChips, filterQuery } = app;
+const { isWord, syncClosedLink, markActiveTab, filterChips, filterQuery } = app;
 
 Object.assign(app, initTaskNotes(app));
 Object.assign(app, initTaskComments(app));
@@ -790,30 +794,37 @@ if (filterSearch) {
 // on their tab, and a plain [[tasks:]] on the one last shown in this browser
 // tab. A reload (F5) is not opening the page: it stays on the tab it showed,
 // whatever the URL or the embed say, so the tab it showed comes first. A
-// name that isn't one of VIEWS is passed over.
+// name that is no tab's is passed over.
 const isReload = performance.getEntriesByType?.('navigation')[0]?.type === 'reload';
 // What nothing else says: the view's own default (data-default-view: today
 // for what is the user's to do, open for a place they look into).
-const namedView = (name, group) => name === 'today' ? 'focus' : name === 'closed' ? 'closed' : name !== 'open' ? ''
+const namedView = (name, group) => name === 'today' ? 'tab:0' : name === 'closed' ? 'closed' : name !== 'open' ? ''
   : group === 'none' ? 'open' : ['day', 'person', 'list'].includes(group) ? 'plan' : app.openView();
-const urlView = namedView(urlViewName, urlGroup);
+// A link's view names a filter tab too; an unknown name is none.
+function linkView(name) {
+  const i = TasksCore.tabNamed(app.tabs.map(t => t.name), name);
+  return namedView(name, urlGroup) || (i >= 0 ? `tab:${i}` : '');
+}
+const urlView = linkView(urlViewName);
 const embedView = namedView(embedViewName, appEl?.dataset.initGroup || '');
-const asked = [isReload && loadShownTab(), urlView, embedView, loadActiveTab(),
-  namedView(appEl?.dataset.defaultView || '', appEl?.dataset.initGroup || '')].find(v => VIEWS.includes(v)) || 'focus';
+// A word this browser tab kept as 'focus' (Today's until 2026-12) is the first filter tab's.
+const kept = word => word === 'focus' ? 'tab:0' : word;
+const asked = [isReload && kept(loadShownTab()), urlView, embedView, kept(loadActiveTab()),
+  namedView(appEl?.dataset.defaultView || '', appEl?.dataset.initGroup || '')].find(isWord) || (app.tabs.length ? 'tab:0' : 'open');
 // The board's sections on the Open tab: what a link's ?view=open&group=
 // says, else what the view or this browser tab says.
-const byLink = !(isReload && VIEWS.includes(loadShownTab()));
+const byLink = !(isReload && isWord(kept(loadShownTab())));
 initCut(urlView === 'plan' && ['day', 'person', 'list'].includes(urlGroup) && byLink, urlGroup);
-// Today is the Open tab's tasks filtered (st.today), drawn as its own
-// grouping says: a link's ?view=today&group=, else this browser tab's or
-// the view's.
-st.today = asked === 'focus';
-st.activeView = !st.today ? asked
-  : urlView === 'focus' && byLink && ['none', 'person', 'list'].includes(urlGroup) ? app.todayView(urlGroup) : app.todayView();
+// A filter tab is the Open tab's tasks filtered (st.tab), drawn as its own
+// grouping says: a link's ?view=<name>&group=, else this browser tab's, the
+// tab's or the view's.
+st.tab = app.tabOf(asked);
+st.activeView = !st.tab ? asked
+  : urlView === asked && byLink && ['none', 'person', 'list'].includes(urlGroup) ? app.filterTabView(st.tab, urlGroup) : app.filterTabView(st.tab);
 if (initUpdates) {
   // Updates is one view ('updates'), whatever a link or this browser tab
   // says of tabs; it remembers none.
-  st.today = false;
+  st.tab = null;
   st.activeView = 'updates';
 } else {
   saveShownTab(app.shown());
@@ -829,7 +840,7 @@ syncClosedLink();
 // and briefly highlighted. By id, not by title: a title can be shared, or
 // contain a #word the filter field would read as a tag.
 // Not after a reload on another tab than the link's: the user has moved on.
-const initTaskId = isReload && VIEWS.includes(urlView) && app.shown() !== urlView ? '' : urlParams.get('task') || '';
+const initTaskId = isReload && isWord(urlView) && app.shown() !== urlView ? '' : urlParams.get('task') || '';
 function revealTask(id) {
   if (!st.tasks.some(t => t.id === id)) {
     // Deleted (or in another list). One notice per page.

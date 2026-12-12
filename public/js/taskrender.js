@@ -65,7 +65,7 @@ function renderEmpty() {
   if (st.selectedIds.size) app.clearSelection();
   if (st.activeView === 'updates') {
     putHtml(app.listEl, html`<li class="tasks-empty">No updates. A task someone gives you, a comment on one of yours or a mention shows here.</li>`);
-  } else if (st.today && st.activeView !== 'closed') {
+  } else if (app.firstTab() && st.activeView !== 'closed') {
     putHtml(app.listEl, html`<li class="tasks-empty">Nothing planned for today. <button type="button" class="btn btn-sm" data-goto-tab="plan">Plan your day</button></li>`);
     app.listEl.querySelector('[data-goto-tab]').addEventListener('click', () => { st.cut = 'day'; app.switchTab('plan'); });
   } else {
@@ -310,10 +310,11 @@ function planHTML(filtered) {
 function listHTML(orderedTasks) {
   const out = [];
   let truncated = false;
-  if (st.today && st.activeView === 'open') {
+  // A filter tab with a limit warns at it.
+  if (st.tab?.limit && st.activeView === 'open') {
     const inFocus = live(orderedTasks).length;
-    if (app.LIMIT && inFocus >= app.LIMIT) {
-      out.push(html`<li class="today-limit-bar today-over-limit"><span>⚠ ${inFocus} tasks in ${app.tabLabel('focus')} (limit: ${app.LIMIT})</span></li>`);
+    if (inFocus >= st.tab.limit) {
+      out.push(html`<li class="today-limit-bar today-over-limit"><span>⚠ ${inFocus} tasks in ${st.tab.name} (limit: ${st.tab.limit})</span></li>`);
     }
   }
   // No tab is highlighted in Closed, so the list says where you are.
@@ -541,11 +542,11 @@ function render() {
   app.syncClosedLink();
   tellUpdates();
   app.syncFilterShown();   // a phone shows the filter field while it filters
-  let filtered = app.filterTasks();
-  // Today as a board: the tasks to do now in their sections.
-  if (st.today && st.activeView === 'plan') filtered = filtered.filter(t => TasksCore.isFocus(t, todayStr()));
+  const filtered = app.filterTasks();
+  // A filter tab as a board: its tasks (filterTasks) in their sections, and
+  // nothing to say when there are none.
   const orderedTasks = inViewOrder(filtered);
-  const nothing = st.activeView === 'plan' ? st.today && !filtered.length : orderedTasks.length === 0;
+  const nothing = st.activeView === 'plan' ? !!st.tab && !filtered.length : orderedTasks.length === 0;
   if (nothing) {
     renderEmpty();
     return;

@@ -18,13 +18,22 @@ import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
 // What this file uses of the app's state and of the app, by name: one more
 // of either is added here, and a misspelled one is found by tsc.
 /**
+ * @typedef {object} TaskTab a filter tab (tasktabs.js tabs)
+ * @property {number} index
+ * @property {string} name
+ * @property {string} words
+ * @property {number|null} limit
+ * @property {string} group
+ * @property {string} sort
+ * @property {boolean} own
+ *
  * @typedef {object} TaskState
  * @property {Task[]} tasks
  * @property {Map<string, Task>} ticked
  * @property {Map<string, News|null>} news
  * @property {(() => unknown)|null} pendingUndo
  * @property {string} activeView
- * @property {boolean} today
+ * @property {TaskTab|null} tab
  * @property {string} cut
  * @property {number} [loadedAt]
  * @property {boolean} closedLoaded
@@ -606,7 +615,7 @@ function dropTicked() {
   st.ticked.clear();
 }
 function tickedHere() {
-  const key = [st.activeView, st.today, st.cut, app.activeSort(), app.filterQuery()].join('\n');
+  const key = [st.activeView, st.tab?.index, st.cut, app.activeSort(), app.filterQuery()].join('\n');
   if (key === tickedIn) return;
   tickedIn = key;
   if (st.ticked.size) dropTicked();

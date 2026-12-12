@@ -159,6 +159,47 @@ def test_view_url_param_picks_the_tab(page, wiki):
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
 
 
+def test_a_saved_tab_shows_its_tasks_and_is_kept(page, wiki):
+    """A second filter tab saved in My tasks ("Next 2 days", by:+1 #work)
+    shows only the tasks its words take; a link names it (?view=, `_` for a
+    space), Tab cycles through every tab, and the session keeps it across a
+    reload. (In a wiki without lists ?mine=1 goes to /tasks: make one.)"""
+    make_list(page, "chores")
+    for title, tags, start in (("Work today", ["work"], date.today().isoformat()), ("Work tomorrow", ["work"], tomorrow()),
+                               ("Home tomorrow", ["home"], tomorrow()), ("Work later", ["work"], "2099-01-01")):
+        page.request.post("/api/tasks", data={"title": title, "tags": tags, "start_date": start})
+    page.goto("/tasks?mine=1")
+    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
+    tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
+            {"name": "Next 2 days", "filter": "by:+1 #work", "group": "none"}]
+    assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
+
+    page.goto("/tasks?mine=1&view=next_2_days")
+    active = page.locator("#tasks-tabs .active")
+    expect(active).to_have_text(["Next 2 days"])
+    expect(card(page, "Work today")).to_be_visible()
+    expect(card(page, "Work tomorrow")).to_be_visible()
+    expect(card(page, "Home tomorrow")).to_have_count(0)
+    expect(card(page, "Work later")).to_have_count(0)
+    # The tab's words are no chips in the filter field.
+    expect(page.locator(".tasks-header .chip")).to_have_count(0)
+
+    page.keyboard.press("Tab")
+    expect(active).to_have_text(["Open"])
+    page.keyboard.press("Tab")
+    expect(active).to_have_text(["Today"])
+    expect(card(page, "Work tomorrow")).to_have_count(0)
+    page.keyboard.press("Tab")
+    expect(active).to_have_text(["Next 2 days"])
+    expect(card(page, "Work tomorrow")).to_be_visible()
+
+    page.goto("/tasks?mine=1")
+    expect(active).to_have_text(["Next 2 days"])
+    page.reload()
+    expect(active).to_have_text(["Next 2 days"])
+    expect(card(page, "Home tomorrow")).to_have_count(0)
+
+
 def test_focus_shows_everything_whose_start_date_has_arrived(page, wiki):
     # The plan date is a *start* date: from that day on the task is available.
     # A task that started days ago is simply part of Focus — not "carried over"
@@ -6262,7 +6303,7 @@ def test_plan_default_and_all_tasks_settings(page, wiki):
     expect(plan).to_have_attribute("aria-pressed", "false")
     plan.click()
     expect(plan).to_have_attribute("aria-pressed", "true")
-    page.locator("#tasks-tabs [data-view='focus']").click()
+    page.locator("#tasks-tabs [data-tab='0']").click()
     page.locator("#tasks-tabs [data-view='open']").click()
     expect(plan).to_have_attribute("aria-pressed", "true")
     # A new browser tab starts at the default again.

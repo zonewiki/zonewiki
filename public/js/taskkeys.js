@@ -161,8 +161,8 @@ document.addEventListener('keydown', async e => {
     e.preventDefault();
     // Only the tabs: Closed (reached by its link) is not in the cycle,
     // and from there Tab goes to the first tab, Shift+Tab to the last.
-    const views = app.tabButtons().map(b => b.dataset.view);
-    const i = views.indexOf(st.activeView === 'closed' ? 'closed' : st.today ? 'focus' : 'open');
+    const views = app.tabButtons().map(app.wordOf);
+    const i = views.indexOf(app.tabWord());
     const n = views.length;
     app.switchTab(app.tabView(views[i < 0 ? (e.shiftKey ? n - 1 : 0) : e.shiftKey ? (i - 1 + n) % n : (i + 1) % n]));
     return;

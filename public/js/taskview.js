@@ -67,15 +67,18 @@ const SORT_TITLES = { manual: 'the manual order', due: 'by deadline', created: '
 const sortKey = () => 'zone-tasks-sort:' + [location.pathname, app.appEl?.dataset.initList || '',
   app.appEl?.dataset.initTag || '', app.instanceId].join('|');
 const sortReset = app.sortSel?.parentElement.querySelector('.tasks-sort-reset');
-let sortModes = {};   // sortTab() → 'due' | 'created'; missing: manual
+let sortModes = {};   // sortTab() → 'manual' | 'due' | 'created'; missing: the tab's own
 try { sortModes = JSON.parse(sessionStorage.getItem(sortKey())) || {}; } catch (_) {}
-// The shown tab's sort, when not the manual order. Today's is its own
-// ('focus'), however it is drawn: Open sorted by deadline leaves Today, which
-// is worked top to bottom, in its order.
+// Today's sort was kept as 'focus' until 2026-12: the first filter tab's.
+if ('focus' in sortModes) { sortModes['tab:0'] ??= sortModes.focus; delete sortModes.focus; }
+// The shown tab's sort, when not the manual order. A filter tab's is its
+// own ('tab:<i>'), however it is drawn, and starts as the tab says (its
+// sort): Open sorted by deadline leaves Today, which is worked top to
+// bottom, in its order.
 const sorts = () => st.activeView === 'open' || st.activeView === 'plan';
-const sortTab = () => st.today ? 'focus' : st.activeView;
-const activeSort = () => sorts() && SORTS[sortModes[sortTab()]]
-  ? sortModes[sortTab()] : null;
+const sortTab = () => st.tab ? `tab:${st.tab.index}` : st.activeView;
+const sortOf = () => sortModes[sortTab()] ?? st.tab?.sort;
+const activeSort = () => sorts() && SORTS[sortOf()] ? sortOf() : null;
 function applySort() {
   if (!app.sortSel) return;
   app.sortSel.hidden = !sorts();
@@ -87,7 +90,8 @@ function applySort() {
 }
 function setSort(mode) {
   if (!sorts()) return;
-  if (SORTS[mode]) sortModes[sortTab()] = mode; else delete sortModes[sortTab()];
+  // Manual where the tab sorts by itself is said, so it isn't the tab's sort again.
+  if (SORTS[mode] || SORTS[st.tab?.sort]) sortModes[sortTab()] = mode; else delete sortModes[sortTab()];
   try { sessionStorage.setItem(sortKey(), JSON.stringify(sortModes)); } catch (_) {}
   applySort();
   app.render();
@@ -113,36 +117,36 @@ sortReset?.addEventListener('click', () => { setSort('manual'); app.sortSel.focu
 // (sessionStorage), as the active tab is, so a fresh load is back at the
 // default.
 const isOpenTab = view => view === 'open' || view === 'plan';
-// A tab's choice is remembered for itself: Today's and Open's.
-const groupKey = (today = st.today) => 'zone-tasks-group:' + [location.pathname, app.appEl?.dataset.initList || '',
-  app.appEl?.dataset.initTag || '', app.instanceId].join('|') + (today ? '|today' : '');
+// A tab's choice is remembered for itself: each filter tab's and Open's.
+const groupKey = (tab = st.tab) => 'zone-tasks-group:' + [location.pathname, app.appEl?.dataset.initList || '',
+  app.appEl?.dataset.initTag || '', app.instanceId].join('|') + (tab ? `|tab:${tab.index}` : '');
 const initGroup = app.appEl?.dataset.initGroup || '';   // [[tasks: group=none|day|person|list]]
 // What the session remembers, by the control's names ('days' and 'list'
 // are from when it was the Plan switch).
 const STORED = { list: 'none', days: 'day', person: 'person', lists: 'list' };
 const storedAs = group => Object.keys(STORED).find(k => STORED[k] === group);
-// The choices this view offers: Flat always, Plan (by day) on the Open tab
-// (on Today every task is today's); By person where tasks have assignees
+// The choices this view offers: Flat always, Plan (by day) but on the
+// first filter tab (Today's: every task is today's); By person where tasks have assignees
 // (in a team, not in My tasks, a list of the user's own or their Inbox,
 // where every task is theirs; nor in sharing mode, where the people come
 // without names: users []); By list where the view holds several lists
 // (My tasks, All tasks) and the wiki has one.
-function groupsOffered(today = st.today) {
+function groupsOffered(tab = st.tab) {
   const own = app.initMine || (app.inboxView ? app.inboxPrivate : !!app.initList && app.isPrivateList(app.initList));
   const several = app.initMine || (!app.initList && !app.inboxView);
   const named = people.users ? people.users.size > 0 : true;   // not loaded yet: as the team says
-  return ['none', ...(today ? [] : ['day']),
+  return ['none', ...(tab?.index === 0 ? [] : ['day']),
     ...document.body.dataset.team === '1' && named && !own ? ['person'] : [],
     ...(several && app.listSet.size ? ['list'] : [])];
 }
 // The grouping a tab opens with: what this browser tab chose there, else
-// the view's own (group=), else Plan; one the tab doesn't offer is Plan on
-// Open and one list on Today.
-function defaultGroup(today = false) {
+// the filter tab's own, else the view's (group=), else Plan; one the tab
+// doesn't offer is Plan on Open and one list on a filter tab.
+function defaultGroup(tab = null) {
   let stored = null;
-  try { stored = sessionStorage.getItem(groupKey(today)); } catch (_) {}
-  const group = STORED[stored] || initGroup || 'day';
-  return groupsOffered(today).includes(group) ? group : today ? 'none' : 'day';
+  try { stored = sessionStorage.getItem(groupKey(tab)); } catch (_) {}
+  const group = STORED[stored] || tab?.group || initGroup || 'day';
+  return groupsOffered(tab).includes(group) ? group : tab ? 'none' : 'day';
 }
 const viewOf = group => group === 'none' ? 'open' : 'plan';
 // What the board's sections stand for; set whenever a tab is shown grouped.
@@ -154,10 +158,11 @@ function openGroup() {
   if (group !== 'none') st.cut = group;
   return viewOf(group);
 }
-// todayView: how the Today tab draws its tasks (and the board's sections
-// with it): its own choice, a link's ?view=today&group=, the view's group=.
-function todayView(group = defaultGroup(true)) {
-  if (!groupsOffered(true).includes(group)) group = 'none';
+// filterTabView: how filter tab draws its tasks (and the board's sections
+// with it): its own choice, a link's ?view=<name>&group=, the tab's group,
+// the view's group=.
+function filterTabView(tab, group = defaultGroup(tab)) {
+  if (!groupsOffered(tab).includes(group)) group = 'none';
   if (group !== 'none') st.cut = group;
   return viewOf(group);
 }
@@ -167,7 +172,7 @@ function applyGroup() {
   // Not where there is nothing to choose: Today of one person without lists.
   app.cutEl.hidden = !isOpenTab(st.activeView) || offered.length < 2;
   if (st.activeView === 'plan' && !offered.includes(st.cut)) {
-    if (st.today) st.activeView = 'open'; else st.cut = 'day';
+    if (st.tab) st.activeView = 'open'; else st.cut = 'day';
   }
   const now = st.activeView === 'plan' ? st.cut : 'none';
   for (const b of app.cutEl.querySelectorAll('[data-group]')) {
@@ -196,12 +201,12 @@ app.cutEl?.addEventListener('click', e => {
 // group=; a reload): its sections are what group= or this browser tab says.
 // A link says by what (?view=open&group=person), where the view offers it.
 function initCut(byLink, linkGroup = '') {
-  const group = byLink ? (groupsOffered(false).includes(linkGroup) ? linkGroup : 'day') : defaultGroup();
+  const group = byLink ? (groupsOffered(null).includes(linkGroup) ? linkGroup : 'day') : defaultGroup();
   st.cut = group === 'none' ? 'day' : group;
 }
-// The view a tab opens: Open its remembered grouping; Today is asked for
-// as 'focus' (switchTab). A click on the tab shown changes nothing.
-const tabView = tab => tab !== 'open' ? tab : !st.today && isOpenTab(st.activeView) ? st.activeView : openGroup();
+// The view a tab opens: Open its remembered grouping; a filter tab is asked
+// for as 'tab:<i>' (switchTab). A click on the tab shown changes nothing.
+const tabView = tab => tab !== 'open' ? tab : !st.tab && isOpenTab(st.activeView) ? st.activeView : openGroup();
 
 // Every task is one line (title, then tags, markers and dates; notes and
 // comments hidden). One task at a time is expanded: the selected one (a
@@ -303,5 +308,5 @@ function finishCollapse(now = false) {
   }
 }
 
-return { foldId, toggleFold, unfoldFor, SORT_TITLES, activeSort, applySort, cycleSort, isOpenTab, groupKey, applyGroup, setGroup, cycleGroup, initCut, tabView, openView, todayView, collapseAll, EXPAND_ICON, MORE_ICON, setExpanded, toggleDetails, expandSelected };
+return { foldId, toggleFold, unfoldFor, SORT_TITLES, activeSort, applySort, cycleSort, isOpenTab, groupKey, applyGroup, setGroup, cycleGroup, initCut, tabView, openView, filterTabView, collapseAll, EXPAND_ICON, MORE_ICON, setExpanded, toggleDetails, expandSelected };
 }

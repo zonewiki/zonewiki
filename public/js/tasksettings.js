@@ -182,7 +182,7 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
     form.dataset.embed = embed ? '1' : '';
     // Opens on: the tabs by their names here; Closed only where a page says so.
     f.view.replaceChildren(...['open', 'today', fields.view === 'closed' && 'closed'].filter(Boolean)
-      .map(v => new Option(v === 'closed' ? 'Closed' : tabLabel(v === 'today' ? 'focus' : v), v)));
+      .map(v => new Option(v === 'closed' ? 'Closed' : tabLabel(v === 'today' ? 'tab:0' : v), v)));
     for (const k of ['view', 'label_open', 'label_focus', 'limit', 'new', 'tag']) f[k].value = fields[k];
     // By person where tasks have assignees (in a team; not My tasks nor a
     // list of the user's own), By list where the view holds several lists;

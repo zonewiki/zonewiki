@@ -291,25 +291,28 @@ The names of before 2026-11 (`view=focus`, `view=plan`, `plan=on|off`) are no vi
 | Today | The open tasks that are to do now, drawn as Open draws its own | Today |
 | Closed | The closed tasks, a page at a time; a link under the list, no tab | Closed |
 
-Today is Open with a filter (`st.today`, set in `tasks.js` and `js/tasktabs.js`): the Today tab shows the Open tab's tasks that are to do now, and draws them as the Open tab draws its own (`st.activeView`: `open` one list, `plan` the board by what `st.cut` says, `closed`), so the grouping below works on both tabs, each keeping its own choice.
-What is Today's alone is a rule on the filter, not a view of its own: a new task there starts today, the limit's warning, the empty state, which way a swipe goes.
-A tab is asked for and remembered by a word (`focus` Today, `open` or `plan` the Open tab drawn that way, `closed`); `namedView` turns the names of links and embeds into that where a page opens.
+A view's tabs are saved filters: Open, then filter tabs, the first of them Today (`by:today`) unless the view saved its own (`mine_tabs`, `all_tabs`: The registry).
+A filter tab is Open with a filter (`st.tab`, set in `tasks.js` and `js/tasktabs.js`: its index, name, words, limit, grouping and sort): it shows the Open tab's tasks that pass its words and the filter field's both (its words are no chips in the field), and draws them as the Open tab draws its own (`st.activeView`: `open` one list, `plan` the board by what `st.cut` says, `closed`), so the grouping below works on every tab, each keeping its own choice.
+What is Today's alone is a rule of the first filter tab, not a view of its own: a new task there starts today, the empty state, which way a swipe goes, no Plan; a filter tab with a limit warns at it.
+Which tabs a view shows is the server's (`tabsOf` in `web/tasksembed.go`): My tasks its `mine_tabs`; All tasks everyone's `all_tabs`, only to who sees the main space (anyone else the default), then your own, one of yours of a shared tab's name in its place (`MergeTabs`); a list and an embed on a page the default from their `labels` and `limit`.
+A tab is asked for and remembered by a word (`tab:<i>` the filter tab of that index, from 0; `open` or `plan` the Open tab drawn that way, `closed`; a `focus` remembered from before reads as `tab:0`); `namedView` turns the names of links and embeds into that where a page opens.
 
 ### The tabs and the Open tab's control
 
-A segmented control (`.view-tabs`, one `<button data-view>` each) in the order **Open · Today** (`data-view` `open`/`focus`).
+A segmented control (`.view-tabs`, one button per tab in the set's order: Open `data-view="open"`, each filter tab `data-tab="<i>"` with `data-tab-filter`, `-group`, `-sort`, `-limit`, and `data-tab-own` for one of your own on All tasks); by default **Open · Today**.
+The control carries each set the view has as a save's `was_tabs` wants it (`data-tabs-mine`, `data-tabs-shared`, `data-tabs-own`) and which you may save (`data-tabs-whose`: `mine`; `own`, `shared`).
 On phones the tabs' control spans the full width.
 
 A tab shows its tasks one of a few ways (`activeView`, and `st.cut` in `js/taskview.js`): as one list, or in sections (the board): by start date, by person or by list.
 The control right after the tabs picks one (`.tasks-cut`, a segmented control of `<button data-group>`, the current one `aria-pressed`; outside the toolbar: it modifies the tab shown).
-It shows on the Open tab and on Today, where there is something to choose (Today of one person without lists is one list, and has no control).
+It shows on the Open tab and on the filter tabs, where there is something to choose (Today of one person without lists is one list, and has no control).
 **d** goes through its choices;
 not `p`, which starts presentation mode on a page with an embedded tasks.
 
 | Choice | `group` | Sections | A drop on a section | Offered |
 |--------|---------|----------|---------------------|---------|
 | **Flat** | `none` | none: one list, the manual order | ranks | always |
-| **Plan** | `day` | Unplanned, Today, Tomorrow, the weekdays, Later (the board, below) | sets the start date | on the Open tab (on Today every task is today's) |
+| **Plan** | `day` | Unplanned, Today, Tomorrow, the weekdays, Later (the board, below) | sets the start date | but on the first filter tab (on Today every task is today's) |
 | **By person** | `person` | Unassigned, You, then everyone else who has tasks here, A–Z | assigns | with someone else in the wiki (The team's doors in `docs/spec/navigation.md`), where tasks have assignees: not in My tasks, a private list or your Inbox, nor in sharing mode |
 | **By list** | `list` | Inbox, then each list with tasks here, your own before the shared ones | moves the task there | where the view holds several lists (My tasks, All tasks, a tag's view) and the wiki has a list |
 
@@ -318,13 +321,14 @@ A control of named choices rather than a dropdown: each is one click, the one sh
 "Flat", not "List": a list is a place a task is in (Lists), and By list, beside it, means that.
 
 Its default is the view's `group=` (Plan without it; `data-init-group`), set in the settings dialog (The Open tab shows).
-A choice is remembered for the browser tab only (`sessionStorage` `zone-tasks-group:<path>|<list>|<tag>|<instance>`, with `|today` after it for Today's: `list`, `days`, `person` or `lists`), as the active tab is, so a fresh load is back at the default, and the Open tab (a click, Tab) opens it (`tabView`, `openGroup`); one the view doesn't offer is Plan on the Open tab and one list on Today (`groupsOffered`, `defaultGroup`, `todayView`).
+A choice is remembered for the browser tab only (`sessionStorage` `zone-tasks-group:<path>|<list>|<tag>|<instance>`, with `|tab:<i>` after it for a filter tab's: `list`, `days`, `person` or `lists`), as the active tab is, so a fresh load is back at the default (a filter tab's own `group` before the view's), and the Open tab (a click, Tab) opens it (`tabView`, `openGroup`); one the view doesn't offer is Plan on the Open tab and one list on a filter tab (`groupsOffered`, `defaultGroup`, `filterTabView`).
 With more than two choices the control is `.tasks-cut--more`.
 On a phone the control has the line under the tabs, with the Order (The header).
 
 ### Which tab a page opens on
 
 Initial view, when a page is opened: URL `?view=` > embed `view=` > tab remembered in `sessionStorage` > the view's default (`data-default-view`, `DefaultView` in `buildTasksEmbed`).
+`view=today` is the first filter tab; a link's `?view=<name>` also opens the filter tab of that name (`_` or a space, any case: `?view=next_2_days`; `TasksCore.tabNamed`), an unknown name the default.
 
 **What is yours to do opens on Today, a place you look into on Open.**
 Today: My tasks, a list of your own, a view of every task on a page, and `/tasks` where the Tasks links go there (a wiki without lists).
@@ -335,7 +339,7 @@ The tab the user chose is kept apart (`zone-tasks-tab:<path>#<instance>`): it is
 So a task opened from a link (`/tasks?task=…&view=open`) and then left for Today is still on Today after F5; the link's task is then not selected again either.
 Opening the page anew (a link, the address bar, another browser tab) follows the URL and the embed as before.
 
-**Tab**/**Shift+Tab** cycle the tabs: on the Tasks page, and on any page while a task is selected or the focus is in the list; a page that only embeds a list keeps Tab for the next link or field.
+**Tab**/**Shift+Tab** cycle through every tab: on the Tasks page, and on any page while a task is selected or the focus is in the list; a page that only embeds a list keeps Tab for the next link or field.
 
 ### Open as one list
 
@@ -361,8 +365,8 @@ The × is the shown tab's, as the sort is: Open sorted leaves Today without one.
 
 Each tab's sort is remembered per task list for this browser tab only, as the grouping and the active tab are: it survives a reload and a visit to another page, and a new browser tab starts in the manual order again.
 A sort answers a passing question, and the manual order is the one you drag in, so a sort picked last week doesn't decide what you see today.
-(`sessionStorage` `zone-tasks-sort:<path>|<list>|<tag>|<instance>`, JSON `{"focus": "due", "open": "due", "plan": "created"}`; missing means manual.)
-Today's is its own (`focus`, however Today is drawn; `sortTab` in `js/taskview.js`): Open sorted by deadline leaves Today, which is worked top to bottom, in the manual order.
+(`sessionStorage` `zone-tasks-sort:<path>|<list>|<tag>|<instance>`, JSON `{"tab:0": "due", "open": "due", "plan": "created"}`; missing means the tab's own `sort`, else manual.)
+A filter tab's is its own (`tab:<i>`, however it is drawn; `sortTab` in `js/taskview.js`): Open sorted by deadline leaves Today, which is worked top to bottom, in the manual order.
 
 ### The Plan board
 
@@ -456,7 +460,7 @@ A task's section is the list its `list` names, known to the page or not: the pag
 
 ### Today
 
-**Today** (the tab; `focus` in the code) is what you're working on now (`TasksCore.isFocus`: `start_date <= today`, or due today/overdue; on the board: Today, its carried-over tasks included, and overdue tasks wherever their start date puts them).
+**Today** (the first filter tab by default, `by:today`) is what you're working on now (`TasksCore.isFocus`: `start_date <= today`, or due today/overdue; on the board: Today, its carried-over tasks included, and overdue tasks wherever their start date puts them).
 It is Open filtered: one list in the same order (`byOpenOrder`), so there is one manual order, and ordering on Today orders Open (The manual order).
 That fits a shopping list: Open is the shop's order, Today today's list, and an item added on Today (on top) is dragged into place among today's items, which places it in the shop's order.
 Due and overdue tasks have no section of their own: they keep their place in the order, marked by their deadline colour.

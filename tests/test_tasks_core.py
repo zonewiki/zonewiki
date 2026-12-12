@@ -610,6 +610,17 @@ class TestTasksInView:
     def test_open_and_the_plan_board_show_every_open_task(self):
         assert self.ids("open") == self.ids("plan") == ["started", "later", "due", "plain"]
 
+    def test_a_filter_tab_is_open_with_its_words_and_the_fields(self):
+        """A filter tab: the Open tab's tasks that pass its own words and the
+        filter field's both; the default first tab (by:today) shows Today's."""
+        def tab(words, query=""):
+            return run_core(f"TasksCore.tasksInView({json.dumps(self.TASKS)}, TasksCore.parseFilter({json.dumps(query)}), "
+                            f"'open', '{TODAY}', TasksCore.parseFilter({json.dumps(words)}, null, '', '{TODAY}')).map(t => t.id)")
+        assert tab("by:today") == self.ids("focus")
+        assert tab("by:today", "#work") == ["due"]
+        assert tab("#work") == ["later", "due"]
+        assert tab("") == self.ids("open")
+
     def test_completed_shows_only_the_completed(self):
         assert self.ids("closed") == ["done"]
 
@@ -1125,3 +1136,13 @@ class TestPrivateSpaceAddresses:
         people = "{writers: {'private/journal': {names: ['alice']}, private: {names: ['bob']}}}"
         assert run_core(f"['alice', 'bob'].map(n => TasksCore.writesIn('private/journal/todo', n, {people}))") == [True, False]
         assert run_core(f"['alice', 'bob'].map(n => TasksCore.writesIn('private/todo', n, {people}))") == [False, True]
+
+
+class TestTabNamed:
+    """?view=<name> finds a filter tab by its name: `_` or a space, any case."""
+
+    def test_a_tab_is_found_by_its_name(self):
+        names = json.dumps(["Today", "Next 2 days", "Waiting_on"])
+        got = run_core(f"['next_2_days', 'NEXT 2 DAYS', ' today ', 'waiting on', 'later', '', 'next__2_days']"
+                       f".map(w => TasksCore.tabNamed({names}, w))")
+        assert got == [1, 1, 0, 2, -1, -1, -1]

@@ -193,7 +193,7 @@ def test_a_shared_list_says_how_many_of_its_tasks_no_one_has(alice):
     link = facts.locator("a.tasks-unassigned")
     expect(link).to_have_attribute("href", "/tasks?list=team&view=open&assignee=none")
     expect(alice.locator(".task-item")).to_have_count(4)
-    alice.locator("#tasks-tabs [data-view='focus']").click()
+    alice.locator("#tasks-tabs [data-tab='0']").click()
     expect(alice.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Today"])
     link.click()
     alice.wait_for_url(re.compile(r"/tasks\?list=team&view=open&assignee=none$"))

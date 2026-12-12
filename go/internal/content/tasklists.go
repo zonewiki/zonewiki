@@ -239,6 +239,33 @@ func (cn *Content) MineParams(user access.Asker) tasksyntax.TasksParams {
 	return p
 }
 
+// SeesShared: user sees the shared lists and their registry, kept in the
+// main space (OwnerPlace): they are in it, and no visitor (CanSeeTask's
+// rule).
+func (cn *Content) SeesShared(user access.Asker) bool {
+	return user.Name != store.Visitor && cn.Sees(cn.OwnerPlace(taskmodel.SharedOwner), user)
+}
+
+// TabsOf: set s of user's tabs as a view shows them (TabsIn), what the page
+// draws and a save of them compares with (SetTabs' was): My tasks' from the
+// registry MineParams reads; everyone's of All tasks to who sees the shared
+// registry (SeesShared), their own of All tasks to who has a registry of
+// their own (listRegistries). nil: not user's to see, whom All tasks shows
+// its default (or nothing of their own) instead.
+func (cn *Content) TabsOf(user access.Asker, s tasksyntax.TabSet) []tasksyntax.TaskTab {
+	if s == tasksyntax.MineTabs {
+		return tasksyntax.TabsIn(cn.mineRegistry(user), s, cn.TaskFiles.ListsPath(cn.MineOwner(user)))
+	}
+	shared, own, _ := cn.listRegistries(user)
+	switch {
+	case s == tasksyntax.SharedAllTabs && cn.SeesShared(user):
+		return tasksyntax.TabsIn(shared, s, cn.TaskFiles.ListsPath(taskmodel.SharedOwner))
+	case s == tasksyntax.OwnAllTabs && own != nil:
+		return tasksyntax.TabsIn(own, s, cn.TaskFiles.ListsPath(taskmodel.UserOwner(user.Name)))
+	}
+	return nil
+}
+
 // SetMineParams writes user's settings of My tasks with those of set
 // changed, in a commit by user; was: the params as the dialog saw them.
 func (cn *Content) SetMineParams(user access.Asker, was string, set map[string]string) error {
