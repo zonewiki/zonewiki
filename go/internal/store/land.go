@@ -37,7 +37,8 @@ type Landing struct {
 	Expect []storage.Expect
 	Draft  bool
 	Placed func()
-	// Restores: brings back what was there (an undo): no room asked for
+	// Restores: brings back what history held (an undo, a restore of a
+	// version or of a deleted page): no room asked for
 	// its adds, as a restore is never refused for room (CheckRoom).
 	Restores bool
 	// Also: files in place already, uncommitted (a draft's text, one

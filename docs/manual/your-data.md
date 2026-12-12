@@ -197,7 +197,8 @@ See [Export and import](../spec/tasks.md#export-and-import) for the details.
 
 `storage-max` counts every file in the folder but the history and `.zone/`.
 When the wiki is full, Zonewiki refuses new pages, new notes and uploads, and says "The wiki is full".
-It never refuses an edit to a page, a delete, a rename or a task, so nothing you typed is lost.
+A new user's private home, or a group's home on its first visit, is a new page too: it is made once there is room again.
+It never refuses an edit to a page, a delete, a rename, a task, an undo or a restore, so nothing you typed is lost.
 Delete pages or files to make room.
 See [Storage limit](../spec/users.md#storage-limit).
 
