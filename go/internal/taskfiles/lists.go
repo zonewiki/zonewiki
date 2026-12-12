@@ -219,9 +219,13 @@ func textObject(order []string, m map[string]string, extra map[string]json.RawMe
 	return b.Bytes()
 }
 
-// Encode: the registry's text: each list on a line of its own (so a list is added or changed by hand in one line, and a commit
-// shows the list that changed), the pins, the settings of All tasks, and
-// the keys Zonewiki doesn't know, A–Z. What is empty has no key.
+// Encode: the registry's text: each list on a line of its own (so a list
+// is added or changed by hand in one line, and a commit shows the list
+// that changed), but for its shared set of tabs ("tabs", a tab a line
+// below it), the pins, the settings of My tasks and All tasks, the order,
+// and the keys no field holds, A–Z, each as it is (the views' tabs, a
+// user's own tabs of lists, list_tabs, keys Zonewiki doesn't know). What
+// is empty has no key.
 func (r *Registry) Encode() string {
 	var b bytes.Buffer
 	b.WriteString("{\n  \"lists\": [")

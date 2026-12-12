@@ -402,7 +402,7 @@ func (cn *Content) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []t
 		if len(tabs) == 0 && reg.Raw(s.Key()) == nil {
 			return errRegistryUnchanged
 		}
-		raw := tasksyntax.EncodeTabs(tabs)
+		raw := tasksyntax.EncodeTabs(tabs, 4)
 		if len(tabs) == 0 {
 			raw = nil
 		}

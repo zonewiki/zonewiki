@@ -82,6 +82,45 @@ func TestRegistryKeepsTabs(t *testing.T) {
 	}
 }
 
+// A list's shared set of tabs ("tabs" in its entry, a tab a line) and a
+// user's own tabs of lists (list_tabs) are kept as they are: written back
+// byte for byte by a writer that doesn't change them (a pin, an older
+// Zonewiki), a hand-written value no set of tabs among them; an entry
+// without tabs, as an older one was, stays on its line.
+func TestRegistryKeepsListTabs(t *testing.T) {
+	const text = `{
+  "lists": [
+    {"name": "old", "view": "today", "owners": ["anna"]},
+    {"name": "task", "limit": "8", "owners": ["anna"], "tabs": [
+      {"name": "Open", "open": "1"},
+      {"name": "Today", "filter": "by:today"}
+    ], "zz": 1}
+  ],
+  "pinned": ["task"],
+  "list_tabs": {
+    "task": [
+      {"name": "Mine", "filter": "@me"}
+    ],
+    "gone/x": "hand  written"
+  }
+}
+`
+	r, ok := ParseRegistry([]byte(text))
+	if !ok {
+		t.Fatal("not read")
+	}
+	if got := r.Encode(); got != text {
+		t.Errorf("written as\n%s\nwant\n%s", got, text)
+	}
+	if l := r.Find("task"); l == nil || string(l.Extra["tabs"]) != "[\n      {\"name\": \"Open\", \"open\": \"1\"},\n      {\"name\": \"Today\", \"filter\": \"by:today\"}\n    ]" {
+		t.Errorf("task's tabs: %+v", l)
+	}
+	r.Pinned = nil
+	if got := r.Encode(); !strings.Contains(got, `"gone/x": "hand  written"`) || !strings.Contains(got, `"pinned": []`) {
+		t.Errorf("after a pin's change:\n%s", got)
+	}
+}
+
 // A registry has no version: .zone-format says the format of the wiki's
 // files. One written before 2026-11-20 says one, which is dropped, not
 // kept as a key Zonewiki doesn't know. home, a list's being left out of My

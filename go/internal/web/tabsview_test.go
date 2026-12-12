@@ -81,7 +81,7 @@ func TestMyTasksShowsItsSavedTabs(t *testing.T) {
 	if whose, _ := tabsViewAttr(h, "data-tabs-whose"); whose != "mine" {
 		t.Errorf("whose: %q", whose)
 	}
-	if raw, _ := tabsViewAttr(h, "data-tabs-mine"); raw != string(tasksyntax.EncodeTabs(wk.TabsOf(alice, tasksyntax.MineTabs))) || !strings.Contains(raw, `"Next 2 days"`) {
+	if raw, _ := tabsViewAttr(h, "data-tabs-mine"); raw != string(tasksyntax.EncodeTabs(wk.TabsOf(alice, tasksyntax.MineTabs), 4)) || !strings.Contains(raw, `"Next 2 days"`) {
 		t.Errorf("mine's text: %q", raw)
 	}
 	list := tasksyntax.ParseTasksParams("list=x labels=All,Soon")

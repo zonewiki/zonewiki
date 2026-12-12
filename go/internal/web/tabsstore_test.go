@@ -43,7 +43,7 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 			t.Errorf("%s: %v", bad, err)
 		}
 	}
-	was := string(tasksyntax.EncodeTabs(tasksyntax.TabsIn(wk.TaskFiles.ReadLists("alice"), tasksyntax.MineTabs, "")))
+	was := string(tasksyntax.EncodeTabs(tasksyntax.TabsIn(wk.TaskFiles.ReadLists("alice"), tasksyntax.MineTabs, ""), 4))
 	var body tasksSettingsBody
 	if err := json.Unmarshal([]byte(`{"mine": true, "tabs": `+set+`, "was_tabs": `+was+`}`), &body); err != nil {
 		t.Fatal(err)

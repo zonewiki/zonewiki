@@ -2486,7 +2486,10 @@ A group's lists are in its folder's own registry, `spaces/<group>/_tasks/lists.j
 {
   "lists": [
     {"name": "shop", "view": "today", "limit": "8", "keep": "1", "labels": "Catalogue,Shopping", "home": "off"},
-    {"name": "task"}
+    {"name": "task", "tabs": [
+      {"name": "Open", "open": "1"},
+      {"name": "Today", "filter": "by:today"}
+    ]}
   ],
   "pinned": ["task", "shop"],
   "mine": {"view": "today"},
@@ -2494,6 +2497,11 @@ A group's lists are in its folder's own registry, `spaces/<group>/_tasks/lists.j
   "all_tabs": [
     {"name": "Next 2 days", "filter": "by:+1", "group": "day"}
   ],
+  "list_tabs": {
+    "task": [
+      {"name": "Mine", "filter": "@me"}
+    ]
+  },
   "mine_tabs": [
     {"name": "Open", "open": "1"},
     {"name": "Today", "filter": "by:today", "limit": "5"},
@@ -2505,8 +2513,9 @@ A group's lists are in its folder's own registry, `spaces/<group>/_tasks/lists.j
 That is a user's registry; the shared one has `all` (All tasks' settings) and `all_tabs` (everyone's, with Open) in place of `mine`, `order` and `mine_tabs`.
 
 Each list is one line: its name and its settings (`view`, `limit`, `group`, `keep`, `labels`, `new`, `noshare`, `home`), with `owners` where it has them, their values text as an embed writes them, a setting that isn't set no key.
-Each tab is one line too: `name`, `open` (`"1"`, the Open entry) or `filter`, `group`, `sort`, `limit` (`EncodeTabs`), in the order the control shows them; the two tabs keys come after the others, A–Z, as unknown keys do.
+Each tab is one line too: `name`, `open` (`"1"`, the Open entry) or `filter`, `group`, `sort`, `limit` (`EncodeTabs`), in the order the control shows them; the tabs keys come after the others, A–Z, as unknown keys do.
 So a list or a tab can be added or changed by hand in one line, and a commit shows the one that changed.
+A list's shared set of tabs, `tabs`, is the one part of its entry on lines of its own, a tab a line, so a commit shows the tab that changed.
 
 | Key | Holds |
 |-----|-------|
@@ -2517,12 +2526,19 @@ So a list or a tab can be added or changed by hand in one line, and a commit sho
 | `order` | The manual order of My tasks, as task ids (the same owner as `mine`) |
 | `mine_tabs` | My tasks' tabs (a user's own), a tab a line |
 | `all_tabs` | The tabs of All tasks: everyone's in the shared one, a user's own in theirs (no Open entry), a tab a line |
+| `list_tabs` | A user's own tabs of lists (in theirs): an object keyed by the list's address as pins keep it (`todo`, `dev/todo`, `private/todo`), a set a key, a tab a line |
 
-A view without its tabs key shows the default, Open and Today (`by:today`) named by its `labels` and with its `limit` (`TabsIn`, `DefaultTabs`), and nothing is written for it; a user without `all_tabs` has no tabs of their own on All tasks.
+A view without its tabs key shows the default, Open and Today (`by:today`) named by its `labels` and with its `limit` (`TabsIn`, `DefaultTabs`, `ListTabsOf`), and nothing is written for it; a user without `all_tabs` has no tabs of their own on All tasks.
+A list's `tabs` is read as everyone's of All tasks, when the list is drawn (`ListTabsOf`); a key of `list_tabs` as your own of All tasks, with no Open (`OwnListTabs`).
+`list_tabs` is changed a key at a time, never written whole: every other key keeps its value as the file has it, byte for byte, be it no set of tabs (written by hand), and a key is looked up by the address exactly as Zonewiki writes it (another spelling is kept, never shown).
+A `list_tabs` that is no object is left as it is (logged), and a save of your own tabs of a list refuses on it (`SetOwnListTabs`), never replacing it; `null` counts as none.
+A list's tabs follow it: its `tabs` go with its entry when it is renamed, moved or shared, and go when it is deleted; the keys of `list_tabs` are renamed and dropped as pins are (`RenameRefs`, `DropRefs`), in the registries of who sees the list where the rename, move or delete reaches, and a registry whose tabs alone change is written too.
+A key renamed onto one already there (a stale key of a list gone) takes its place.
+The delete of a list in a private space drops its pins and tabs in its user's own registry too.
 A tab that is wrong (written by hand) is left out and logged, and a set is mended as a save would be refused, never dropped whole: of several Open entries the first is kept, of two tabs with one name the first (one left out claims no name), of more than 12 filter tabs the first 12, filter tabs without Open get the default's Open first, your own tabs of All tasks keep no Open; what is left out is logged.
 A set left without a first tab is the default.
 
-**Older wikis**: `mine_tabs` and `all_tabs` are keys an older Zonewiki doesn't read and writes back as they are (unknown keys, below), so no start changes a registry for them and the wiki's format stays.
+**Older wikis**: `mine_tabs`, `all_tabs`, `list_tabs` and a list's `tabs` are keys an older Zonewiki doesn't read and writes back as they are (unknown keys, below), so no start changes a registry for them and the wiki's format stays.
 An older Zonewiki shows the default tabs, from the `labels` and `limit` a save of tabs leaves in `mine` and `all`; back on this one, the saved tabs are there again.
 
 A setting in `mine` or `all` whose value is none of its values (`"view": "focus"`, a name from before, written by hand) is left out and logged, the settings beside it stay (`ValidSettings`: My tasks keeps its mail with a wrong tab); the next save of those settings writes them without it.

@@ -1,12 +1,15 @@
-// This file: a view's tabs as saved filters (My tasks', All tasks'): a
-// tab, a set of them, how a registry keeps a set, and the default set an
-// older view's labels= and limit= make.
+// This file: a view's tabs as saved filters (My tasks', All tasks', a
+// list's): a tab, a set of them, how a registry keeps a set, a user's own
+// tabs of each list (list_tabs), and the default set an older view's
+// labels= and limit= make.
 
 package tasksyntax
 
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -175,9 +178,10 @@ func DecodeTabs(raw json.RawMessage) (tabs []TaskTab, ok bool) {
 }
 
 // EncodeTabs: tabs as a registry keeps them: a list, one tab per line (a
-// commit shows the tab that changed), at the registry's indent; what is
-// empty has no key.
-func EncodeTabs(tabs []TaskTab) json.RawMessage {
+// commit shows the tab that changed), each tab indent spaces in and the
+// closing "]" two less (4: a top-level key's; 6: a list's entry's and a
+// member of list_tabs'); what is empty has no key.
+func EncodeTabs(tabs []TaskTab, indent int) json.RawMessage {
 	if len(tabs) == 0 {
 		return json.RawMessage("[]")
 	}
@@ -187,7 +191,7 @@ func EncodeTabs(tabs []TaskTab) json.RawMessage {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		b.WriteString("\n    {")
+		b.WriteString("\n" + strings.Repeat(" ", indent) + "{")
 		open := ""
 		if t.Open {
 			open = "1"
@@ -204,7 +208,7 @@ func EncodeTabs(tabs []TaskTab) json.RawMessage {
 		}
 		b.WriteByte('}')
 	}
-	b.WriteString("\n  ]")
+	b.WriteString("\n" + strings.Repeat(" ", max(0, indent-2)) + "]")
 	return b.Bytes()
 }
 
@@ -259,29 +263,35 @@ func lenientTabs(raw json.RawMessage, where string) []TaskTab {
 	return out
 }
 
-// TabsIn: set s as reg keeps it, read leniently (lenientTabs), as the
-// view shows it, mended as a save would be refused, what is left out
+// TabsIn: set s as reg keeps it (tabsFrom, with s's rules and the
+// default from the view's labels and limit there, defaultTabsIn). where:
+// the file, for the log.
+func TabsIn(reg *taskfiles.Registry, s TabSet, where string) []TaskTab {
+	return tabsFrom(reg.Raw(s.Key()), defaultTabsIn(reg, s, where), s, where+": "+s.Key())
+}
+
+// tabsFrom: the set of tabs raw holds, read leniently (lenientTabs), as
+// the view shows it, mended as a save would be refused, what is left out
 // logged: of Open entries the first alone, of two tabs with one name the
 // first kept (a tab left out claims no name), of filter tabs the first 12
-// (tabsMax). One's own tabs of All tasks keep no Open, and are none when
-// there are none. My tasks' and everyone's set of All tasks is the default
-// (DefaultTabs, from the view's labels and limit there) when nothing is
-// left of it; filter tabs without Open get the default's Open first.
-// where: the file, for the log.
-func TabsIn(reg *taskfiles.Registry, s TabSet, where string) []TaskTab {
-	def := defaultTabsIn(reg, s, where)
-	raw := reg.Raw(s.Key())
-	read := lenientTabs(raw, where)
-	if s != OwnAllTabs && len(read) > 0 && !slices.ContainsFunc(read, func(t TaskTab) bool { return t.Open }) {
-		oplog.Logf("%s: %s: no Open, the default's put first", where, s.Key())
+// (tabsMax). rules: the set whose rules it follows. One's own tabs
+// (OwnAllTabs: of All tasks, of a list) keep no Open, and are none when
+// there are none. A set with Open (MineTabs, SharedAllTabs: My tasks',
+// everyone's of All tasks, a list's shared set) is def when nothing is
+// left of it; filter tabs without Open get def's Open first. label: the
+// file and key, for the log.
+func tabsFrom(raw json.RawMessage, def []TaskTab, rules TabSet, label string) []TaskTab {
+	read := lenientTabs(raw, label)
+	if rules != OwnAllTabs && len(read) > 0 && !slices.ContainsFunc(read, func(t TaskTab) bool { return t.Open }) {
+		oplog.Logf("%s: no Open, the default's put first", label)
 		read = append([]TaskTab{def[0]}, read...)
 	}
-	tabs, opens := mendTabs(read, s, where)
-	if s == OwnAllTabs || opens == 1 && len(tabs) > 1 {
+	tabs, opens := mendTabs(read, rules, label)
+	if rules == OwnAllTabs || opens == 1 && len(tabs) > 1 {
 		return tabs
 	}
 	if raw != nil {
-		oplog.Logf("%s: %s: no first tab left, the default shown", where, s.Key())
+		oplog.Logf("%s: no first tab left, the default shown", label)
 	}
 	return def
 }
@@ -297,15 +307,15 @@ func defaultTabsIn(reg *taskfiles.Registry, s TabSet, where string) []TaskTab {
 	return DefaultTabs(ParseTasksParams(SetEmbedArgs("", ValidSettings(old, TabLegacyKeys, where))))
 }
 
-// mendTabs: of read, what a save of set s would take, in order, and how
-// many Open entries are among it: the first Open (none in one's own), of
-// two with one name the first (one left out claims none), the first
-// tabsMax filter tabs; what is left out is logged.
-func mendTabs(read []TaskTab, s TabSet, where string) ([]TaskTab, int) {
+// mendTabs: of read, what a save of a set of s's rules would take, in
+// order, and how many Open entries are among it: the first Open (none in
+// one's own), of two with one name the first (one left out claims none),
+// the first tabsMax filter tabs; what is left out is logged (label).
+func mendTabs(read []TaskTab, s TabSet, label string) ([]TaskTab, int) {
 	tabs, opens, names := []TaskTab{}, 0, map[string]bool{}
 	for _, t := range read {
 		if t.Open && (s == OwnAllTabs || opens > 0) || !t.Open && len(tabs)-opens >= tabsMax || names[strings.ToLower(t.Name)] {
-			oplog.Logf("%s: %s: tab %q left out", where, s.Key(), t.Name)
+			oplog.Logf("%s: tab %q left out", label, t.Name)
 			continue
 		}
 		names[strings.ToLower(t.Name)] = true
@@ -332,4 +342,185 @@ func MergeTabs(shared, own []TaskTab) []TaskTab {
 		}
 	}
 	return out
+}
+
+// ListTabsOf: the list l's shared set of tabs as its view shows it: the
+// "tabs" of its registry's entry (ListInfo.Tabs) read as everyone's of All
+// tasks are (tabsFrom, its default from the list's labels and limit), a
+// wrong one logged when drawn.
+func ListTabsOf(l ListInfo) []TaskTab {
+	return tabsFrom(l.Tabs, DefaultTabs(l.Params), SharedAllTabs, "list "+l.Ref+": tabs")
+}
+
+// listTabsKey: the key of a user's registry that holds their own tabs of
+// lists: {"<list ref>": [tabs], …}, keyed by the list's address as pins
+// keep it (ListInfo.Ref, read in the main space). It is changed a key at
+// a time and never written whole: every other key's value stays as the
+// file has it, byte for byte, be it no set of tabs (written by hand).
+const listTabsKey = "list_tabs"
+
+// listTabsMember: a member of list_tabs as the file has it: its key read
+// (name) and as written (key), and its value.
+type listTabsMember struct {
+	name     string
+	key, val json.RawMessage
+}
+
+// listTabsMembers: the members of raw, a JSON object, in the file's order,
+// each key and value as written (two of one name both); ok false when raw
+// is no object.
+func listTabsMembers(raw json.RawMessage) (members []listTabsMember, ok bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil, false
+	}
+	for dec.More() {
+		from := dec.InputOffset()
+		tok, err := dec.Token()
+		name, isKey := tok.(string)
+		if err != nil || !isKey {
+			return nil, false
+		}
+		key := bytes.TrimLeft(raw[from:dec.InputOffset()], " \t\r\n,")
+		var val json.RawMessage
+		if err := dec.Decode(&val); err != nil {
+			return nil, false
+		}
+		members = append(members, listTabsMember{name, key, val})
+	}
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') {
+		return nil, false
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, false
+	}
+	return members, true
+}
+
+// encodeListTabs: list_tabs of members, a member a line (its value as it
+// is), at a top-level key's indent; nil (no key) for none.
+func encodeListTabs(members []listTabsMember) json.RawMessage {
+	if len(members) == 0 {
+		return nil
+	}
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, m := range members {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString("\n    ")
+		b.Write(m.key)
+		b.WriteString(": ")
+		b.Write(m.val)
+	}
+	b.WriteString("\n  }")
+	return b.Bytes()
+}
+
+// editListTabs: reg's list_tabs with edit's members in their place, written
+// only when changed says so; false, nothing changed, where there is no
+// list_tabs, and where it is no object, which is left as it is (logged:
+// what follows a list never replaces what it can't read).
+func editListTabs(reg *taskfiles.Registry, edit func([]listTabsMember) ([]listTabsMember, bool)) bool {
+	raw := reg.Raw(listTabsKey)
+	if raw == nil {
+		return false
+	}
+	members, ok := listTabsMembers(raw)
+	if !ok {
+		oplog.Logf("%s: no object, left as it is", listTabsKey)
+		return false
+	}
+	members, changed := edit(members)
+	if changed {
+		reg.SetRaw(listTabsKey, encodeListTabs(members))
+	}
+	return changed
+}
+
+// renameListTabs: reg's list_tabs with each key rename changes renamed
+// (its value as it is); true when one was. A key renamed onto one that
+// stays (a stale key of a list gone) takes its place; of two renamed onto
+// one name the first, the other keeps its key (logged), so nothing is lost.
+func renameListTabs(reg *taskfiles.Registry, rename func(ref string) string) bool {
+	return editListTabs(reg, func(members []listTabsMember) ([]listTabsMember, bool) {
+		out, moved, renamed := slices.Clone(members), make([]bool, len(members)), map[string]bool{}
+		for i, m := range out {
+			switch n := rename(m.name); {
+			case n == m.name:
+			case renamed[n]:
+				oplog.Logf("%s: %q not renamed to %q, which another key took", listTabsKey, m.name, n)
+			default:
+				renamed[n], moved[i] = true, true
+				out[i].name, out[i].key = n, json.RawMessage(jsonobj.Text(n))
+			}
+		}
+		var kept []listTabsMember
+		for i, m := range out {
+			if moved[i] || !renamed[m.name] {
+				kept = append(kept, m)
+			}
+		}
+		return kept, len(renamed) > 0
+	})
+}
+
+// dropListTabs: reg's list_tabs without the keys drop names; true when one
+// went.
+func dropListTabs(reg *taskfiles.Registry, drop func(ref string) bool) bool {
+	return editListTabs(reg, func(members []listTabsMember) ([]listTabsMember, bool) {
+		kept := slices.DeleteFunc(slices.Clone(members), func(m listTabsMember) bool { return drop(m.name) })
+		return kept, len(kept) != len(members)
+	})
+}
+
+// OwnListTabs: the user's own tabs of the list ref (ListInfo.Ref) in their
+// registry reg, as a view shows them: the value of list_tabs' key ref
+// (that key as it is spelled; the first of two) read as one's own of All
+// tasks are (tabsFrom: no Open, none when there are none). A list_tabs that
+// is no object holds none (logged). where: the file, for the log.
+func OwnListTabs(reg *taskfiles.Registry, ref, where string) []TaskTab {
+	raw := reg.Raw(listTabsKey)
+	if raw == nil {
+		return []TaskTab{}
+	}
+	members, ok := listTabsMembers(raw)
+	if !ok {
+		oplog.Logf("%s: %s: no object, none read", where, listTabsKey)
+	}
+	at := slices.IndexFunc(members, func(m listTabsMember) bool { return m.name == ref })
+	if at < 0 {
+		return []TaskTab{}
+	}
+	return tabsFrom(members[at].val, nil, OwnAllTabs, where+": "+listTabsKey+": "+ref)
+}
+
+// SetOwnListTabs: reg with the user's own tabs of the list ref (as
+// CheckTabs gave them for OwnAllTabs) from now in list_tabs' key ref (the
+// first of that spelling), a tab a line; none takes the key out (and
+// list_tabs, when it was the last). Every other key stays as it is, never
+// pruned. A list_tabs that is no object is ErrCorrupt: refused, never
+// replaced.
+func SetOwnListTabs(reg *taskfiles.Registry, ref string, tabs []TaskTab) error {
+	var members []listTabsMember
+	if raw := reg.Raw(listTabsKey); raw != nil {
+		var ok bool
+		if members, ok = listTabsMembers(raw); !ok {
+			return taskfiles.ErrCorrupt
+		}
+	}
+	at := slices.IndexFunc(members, func(m listTabsMember) bool { return m.name == ref })
+	switch {
+	case len(tabs) == 0 && at >= 0:
+		members = slices.Delete(members, at, at+1)
+	case len(tabs) == 0:
+		return nil
+	case at >= 0:
+		members[at].val = EncodeTabs(tabs, 6)
+	default:
+		members = append(members, listTabsMember{ref, json.RawMessage(jsonobj.Text(ref)), EncodeTabs(tabs, 6)})
+	}
+	reg.SetRaw(listTabsKey, encodeListTabs(members))
+	return nil
 }

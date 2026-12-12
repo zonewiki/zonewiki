@@ -6,6 +6,7 @@
 package tasksyntax
 
 import (
+	"encoding/json"
 	"fmt"
 	"golang.org/x/text/unicode/norm"
 	"net/url"
@@ -36,6 +37,7 @@ type ListInfo struct {
 	Params  TasksParams     // its settings as an embed's params, with list=<Ref>
 	NoShare bool            // left out in sharing mode
 	Owners  []string        // a shared or group's list's owners (CanManageList); none: a list from before owners, and a general (ListInfoOf)
+	Tabs    json.RawMessage // its shared set of tabs as its entry has it ("tabs"; nil none), read when drawn (ListTabsOf)
 }
 
 // Private: only its owner sees the list and the tasks in it.
@@ -74,7 +76,7 @@ func ListInfoOf(l *taskfiles.List, ref string) ListInfo {
 		}
 	}
 	return ListInfo{Ref: ref, Name: l.Name, Owner: l.Owner, Params: ParseTasksParams(strings.Join(args, " ")),
-		NoShare: IsTrue(l.Settings["noshare"]), Owners: owners}
+		NoShare: IsTrue(l.Settings["noshare"]), Owners: owners, Tabs: l.Extra["tabs"]}
 }
 
 // SpaceListOwners: the owners in the task store of the main space and of
@@ -398,10 +400,12 @@ func GeneralIn(reg *taskfiles.Registry) (name string, made bool) {
 	return GeneralListName, true
 }
 
-// RenameRefs: a registry's pins with the refs rename changes renamed;
-// true when one was.
+// RenameRefs: a registry's pins and the keys of its own tabs of lists
+// (list_tabs, renameListTabs) with the refs rename changes renamed; true
+// when one was, of either: a registry whose tabs alone follow is written
+// too.
 func RenameRefs(reg *taskfiles.Registry, rename func(ref string) string) bool {
-	changed := false
+	changed := renameListTabs(reg, rename)
 	for i, ref := range reg.Pinned {
 		if n := rename(ref); n != ref {
 			reg.Pinned[i], changed = n, true
@@ -410,11 +414,12 @@ func RenameRefs(reg *taskfiles.Registry, rename func(ref string) string) bool {
 	return changed
 }
 
-// DropRefs: a registry's pins without those drop names; true when one went.
+// DropRefs: a registry's pins and own tabs of lists (list_tabs,
+// dropListTabs) without those drop names; true when one went, of either.
 func DropRefs(reg *taskfiles.Registry, drop func(ref string) bool) bool {
 	n := len(reg.Pinned)
 	reg.Pinned = slices.DeleteFunc(reg.Pinned, drop)
-	return len(reg.Pinned) != n
+	return dropListTabs(reg, drop) || len(reg.Pinned) != n
 }
 
 // RenameListInText: page or task text of the space home with the lists its

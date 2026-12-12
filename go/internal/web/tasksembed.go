@@ -427,7 +427,7 @@ func (sv *Server) tabsOf(user asker.Asker, params wiki.TasksParams) viewTabs {
 		switch paramsScope(params) {
 		case tasksyntax.MineScope:
 			if mine := sv.wk.TabsOf(user, tasksyntax.MineTabs); mine != nil {
-				return viewTabs{Tabs: tabViews(mine, nil), Mine: string(tasksyntax.EncodeTabs(mine)), Whose: sv.tabsWhose(user, tasksyntax.MineTabs)}
+				return viewTabs{Tabs: tabViews(mine, nil), Mine: string(tasksyntax.EncodeTabs(mine, 4)), Whose: sv.tabsWhose(user, tasksyntax.MineTabs)}
 			}
 		case "":
 			return sv.allTasksTabs(user, params)
@@ -442,12 +442,12 @@ func (sv *Server) allTasksTabs(user asker.Asker, params wiki.TasksParams) viewTa
 	var v viewTabs
 	shared, own := sv.wk.AllTabs(user)
 	if shared != nil {
-		v.Shared = string(tasksyntax.EncodeTabs(shared))
+		v.Shared = string(tasksyntax.EncodeTabs(shared, 4))
 	} else {
 		shared = tasksyntax.DefaultTabs(params)
 	}
 	if own != nil {
-		v.Own = string(tasksyntax.EncodeTabs(own))
+		v.Own = string(tasksyntax.EncodeTabs(own, 4))
 	}
 	v.Tabs, v.Whose = tabViews(tasksyntax.MergeTabs(shared, own), own), sv.tabsWhose(user, tasksyntax.OwnAllTabs, tasksyntax.SharedAllTabs)
 	for i, t := range v.Tabs {

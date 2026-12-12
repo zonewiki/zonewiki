@@ -120,13 +120,13 @@ func TestDecodeTabs(t *testing.T) {
 func TestEncodeTabs(t *testing.T) {
 	tabs := []TaskTab{{Name: "Open", Open: true}, {Name: "Next 2 days", Filter: "by:+2 #work", Group: "day", Sort: "due", Limit: "8"}}
 	want := "[\n    {\"name\": \"Open\", \"open\": \"1\"},\n    {\"name\": \"Next 2 days\", \"filter\": \"by:+2 #work\", \"group\": \"day\", \"sort\": \"due\", \"limit\": \"8\"}\n  ]"
-	if got := string(EncodeTabs(tabs)); got != want {
+	if got := string(EncodeTabs(tabs, 4)); got != want {
 		t.Errorf("encoded\n%s", got)
 	}
-	if back, ok := DecodeTabs(EncodeTabs(tabs)); !ok || !slices.Equal(back, tabs) {
+	if back, ok := DecodeTabs(EncodeTabs(tabs, 4)); !ok || !slices.Equal(back, tabs) {
 		t.Errorf("read back %+v", back)
 	}
-	if got := string(EncodeTabs(nil)); got != "[]" {
+	if got := string(EncodeTabs(nil, 4)); got != "[]" {
 		t.Errorf("none: %s", got)
 	}
 }
