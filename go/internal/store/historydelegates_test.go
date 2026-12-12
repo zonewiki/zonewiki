@@ -3,6 +3,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -130,5 +131,68 @@ func TestHistoryDelegatesRefuseWhereTheRemovalsCantBeRead(t *testing.T) {
 	}
 	if rm, ok := st.LastRemoval("a.md", func(Removal) bool { return true }); ok {
 		t.Errorf("LastRemoval: %+v", rm)
+	}
+}
+
+// Where the wiki's folder can't be opened (gone, as a volume unmounted
+// under a running wiki), every delegate says it couldn't, never "none".
+func TestHistoryDelegatesRefuseWithoutTheFolder(t *testing.T) {
+	t.Parallel()
+	st, wrote, changed, removed := historyDelegatesRepo(t)
+	st.Cfg.Data = filepath.Join(t.TempDir(), "gone")
+	if sha, ok := st.Head(); ok {
+		t.Errorf("Head: %q", sha)
+	}
+	if is, ok := st.IsAncestor(wrote, changed); ok {
+		t.Errorf("IsAncestor: %v", is)
+	}
+	if ps, ok := st.Parents(changed); ok {
+		t.Errorf("Parents: %v", ps)
+	}
+	if has, ok := st.HasFile(changed, "a.md"); ok {
+		t.Errorf("HasFile: %v", has)
+	}
+	if committed, ok := st.CommittedSince(wrote); ok {
+		t.Errorf("CommittedSince: %v", committed)
+	}
+	if all, rs, ok := st.RemovalsSince("", removed); ok {
+		t.Errorf("RemovalsSince: %v %+v", all, rs)
+	}
+	if texts, ok := st.RemovedTexts([]Removal{{Parent: changed, Path: "a.md"}}); ok {
+		t.Errorf("RemovedTexts: %q", texts)
+	}
+	if rm, ok := st.LastRemoval("a.md", func(Removal) bool { return true }); ok {
+		t.Errorf("LastRemoval: %+v", rm)
+	}
+	if to, v, ok := st.Removed(removed, "a.md"); ok {
+		t.Errorf("Removed: %q %q", to, v)
+	}
+}
+
+// HEAD and an id followed by "^" name the commits they name; the first
+// commit's "^" and an id git hasn't name none: ok false.
+func TestHistoryDelegatesTakeHEADAndAParent(t *testing.T) {
+	t.Parallel()
+	st, wrote, changed, removed := historyDelegatesRepo(t)
+	if ps, ok := st.Parents("HEAD"); !ok || len(ps) != 1 || ps[0] != changed {
+		t.Errorf("Parents of HEAD: %v %v", ps, ok)
+	}
+	if is, ok := st.IsAncestor(removed+"^", "HEAD"); !ok || !is {
+		t.Errorf("IsAncestor(removed^, HEAD): %v %v", is, ok)
+	}
+	if has, ok := st.HasFile(removed+"^", "a.md"); !ok || !has {
+		t.Errorf("HasFile at removed^: %v %v", has, ok)
+	}
+	first := strings.TrimSpace(st.RunGit("rev-list", "--max-parents=0", "HEAD").Stdout)
+	for _, rev := range []string{first + "^", strings.Repeat("0", 40) + "^"} {
+		if has, ok := st.HasFile(rev, "a.md"); ok {
+			t.Errorf("HasFile at %s: %v", rev, has)
+		}
+	}
+	if is, ok := st.IsAncestor(wrote, strings.Repeat("0", 40)); ok {
+		t.Errorf("IsAncestor of no commit: %v", is)
+	}
+	if committed, ok := st.CommittedSince(strings.Repeat("0", 40) + "^"); ok {
+		t.Errorf("CommittedSince no commit's parent: %v", committed)
 	}
 }
