@@ -105,7 +105,7 @@ var accessForDoors = []string{
 	"Access.ReadOnlyWhy", "Access.RefreshGrant", "Access.RevokeGrants", "Access.RevokeGrantsOf", "Access.SafePath",
 	"Access.SetSpaceMembers", "Access.SetSpaceTitle", "Access.SharedNewOffer", "Access.SortedPages", "Access.Space",
 	"Access.SpaceGuidesReading", "Access.SpaceLabel", "Access.SpaceNames", "Access.SpaceOrder", "Access.SpacePlaces",
-	"Access.SpaceTitle", "Access.SpaceTop", "Access.SpacesFor", "Access.SpacesWritten", "Access.StrayMarks",
+	"Access.SpaceTitle", "Access.SpaceTop", "Access.SpacesFor", "Access.SpacesWritten", "Access.StartWalk", "Access.StrayMarks",
 	"Access.StrayMarksLine", "Access.StrayPrivate", "Access.StraySpaces", "Access.TaskFiles", "Access.UserGrant",
 	"Access.VisiblePages", "Access.VisibleSlugs", "Access.WhoOpens", "Access.WhoSees", "Access.WikiGuideReading",
 	"Access.WriteGroupSpaces", "Access.WriteMainSpace", "Access.WriteRefused", "Access.WritersSaid",

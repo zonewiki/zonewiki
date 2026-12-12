@@ -4,7 +4,7 @@ package content
 // shows (docs/spec/users.md, Private uploads): copies of the files of the
 // space it leaves, each once, under names free in the space it enters,
 // streamed, served only once the move is made; and the temp files a start
-// takes away (DropStagedCopies): only those git doesn't track, however
+// takes away (SweepAtStart): only those git doesn't track, however
 // many.
 
 import (

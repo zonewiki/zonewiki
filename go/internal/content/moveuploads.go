@@ -486,11 +486,9 @@ func copyUpload(src, dest string, synced bool) error {
 // DropStagedCopies: at start, the copies a move wrote and didn't put in
 // place (stagingPrefix: cut off by a kill or a crash, a move that never
 // was made) are taken away from every uploads' folder, each said in the
-// log, as are the temp files of uploads' writes a kill cut off
-// (atomicfile.TempsIn) that git doesn't track. They were never served nor
-// committed. A folder that can't be read is said in the log and left.
+// log; they were never served nor committed (the temp files of uploads'
+// writes a kill cut off: SweepAtStart).
 func (cn *Content) DropStagedCopies() {
-	var temps []string
 	for _, glob := range place.UploadFolderGlobs() {
 		dirs, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, filepath.FromSlash(glob)))
 		for _, dir := range dirs {
@@ -500,22 +498,13 @@ func (cn *Content) DropStagedCopies() {
 					oplog.Logf("took away %s, a moved page's copy its move left unplaced", f)
 				}
 			}
-			found, err := atomicfile.TempsIn(dir)
-			if err != nil {
-				oplog.Logf("can't read all of %s for the temp files of cut-off uploads (%v): what wasn't read is left", dir, err)
-			}
-			temps = append(temps, found...)
-		}
-	}
-	for _, f := range cn.untracked(temps) {
-		if err := os.Remove(f); err == nil {
-			oplog.Logf("took away %s, an upload's write cut off", f)
 		}
 	}
 }
 
 // untracked: those of paths (in the wiki's folder) git doesn't track, by
-// the store's TrackedFiles when there are any; a git error leaves none, said in the log.
+// the store's TrackedFiles when there are any; a git error leaves none,
+// said in the log (SweepAtStart).
 func (cn *Content) untracked(paths []string) []string {
 	if len(paths) == 0 || !cn.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(cn.Cfg.Data, ".git")) {
 		return paths
@@ -527,7 +516,7 @@ func (cn *Content) untracked(paths []string) []string {
 	}
 	tracked, err := cn.TrackedFiles(rels)
 	if err != nil {
-		oplog.Logf("git can't say whether it tracks %d temp-like files in the uploads folders (%v): all are left", len(paths), err)
+		oplog.Logf("git can't say whether it tracks %d temp-like files (%v): all are left", len(paths), err)
 		return nil
 	}
 	var left []string

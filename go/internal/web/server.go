@@ -125,8 +125,8 @@ func logUnlisted(where string, err error) {
 // LogStartWarnings: what a start warns of: a wiki that waits for its first
 // user, sign-up, require-email where it does nothing (without
 // users or mail: WarnRequireEmailIdle, which a reload asks too), a public wiki,
-// pages in the users' and the groups' folders that no one sees, pages and
-// folders with a "~" where no page's name may hold one (StrayMarks: the
+// pages in the users' and the groups' folders that no one sees (those
+// with a "~" where no page's name may hold one: MakeReady, from the
 // start's one walk of the wiki).
 func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	if needsSetup(sv.wk.Settings()) {
@@ -168,9 +168,6 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 		}
 		oplog.Logf("%s is in %s/ but no user's folder there: no one sees it (a removed user's?). "+
 			"Move it to a user's folder (%s/) or out of %s/.", p, place.SpacesFolder(), place.UserFolder("<name>"), place.SpacesFolder())
-	}
-	if line := sv.wk.StrayMarksLine(sv.wk.StrayMarks()); line != "" {
-		oplog.Logf("%s", line)
 	}
 }
 

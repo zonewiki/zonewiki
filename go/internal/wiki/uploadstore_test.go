@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/store"
 )
@@ -12,7 +13,9 @@ import (
 // (uploadstore_test.go); this one needs the wiki's start (MakeReady).
 
 // An uploads folder that can't be read stops no start: the others are
-// swept as ever (skipped for root, who reads it anyway).
+// swept as ever (skipped for root, who reads it anyway). The temp files
+// are older than the process's start, as a kill before it left them, in
+// the pages' folders too; one newer (a write running now) is left.
 func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a folder without read permission")
@@ -20,6 +23,14 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 	wk := importOpWiki(t)
 	putFile(t, wk, "_assets/.a.png.tmp-5", []byte("half"))
 	putFile(t, wk, "spaces/dev/_assets/.b.png.tmp-6", []byte("half"))
+	putFile(t, wk, "notes/.p.md.tmp-7", []byte("half"))
+	putFile(t, wk, "notes/.q.md.tmp-8", []byte("running"))
+	old := processStart.Add(-time.Hour)
+	for _, rel := range []string{"_assets/.a.png.tmp-5", "spaces/dev/_assets/.b.png.tmp-6", "notes/.p.md.tmp-7"} {
+		if err := os.Chtimes(filepath.Join(wk.Cfg.Data, rel), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
 	shut := filepath.Join(wk.Cfg.Data, "_assets")
 	if err := os.Chmod(shut, 0); err != nil {
 		t.Fatal(err)
@@ -32,6 +43,9 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 	wk.MakeReady(format, store.Named)
 	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/.b.png.tmp-6")) {
 		t.Error("the readable uploads folder kept its temp file")
+	}
+	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "notes/.p.md.tmp-7")) || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "notes/.q.md.tmp-8")) {
+		t.Error("a start left a page's cut-off temp file, or took away a running write's")
 	}
 	_ = os.Chmod(shut, 0o755)
 	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "_assets/.a.png.tmp-5")) {

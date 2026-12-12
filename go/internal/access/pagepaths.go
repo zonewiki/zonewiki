@@ -10,7 +10,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -95,7 +97,7 @@ func (ac *Access) WalkPages(under string, page func(pagefiles.PageFile) bool, ma
 	if under == "" {
 		ac.PageWalks.Add(1)
 	}
-	ac.walkPages(under, func(string) bool { return false }, page, marked)
+	ac.walkPages(under, func(string) bool { return false }, page, marked, nil)
 }
 
 // WalkMainPages: WalkPages' walk of the pages in the main space's folder,
@@ -103,12 +105,14 @@ func (ac *Access) WalkPages(under string, page func(pagefiles.PageFile) bool, ma
 // says no page is the main space's. Not counted as a walk of the whole
 // wiki.
 func (ac *Access) WalkMainPages(page func(pagefiles.PageFile) bool) {
-	ac.walkPages("", HoldsFolders, page, nil)
+	ac.walkPages("", HoldsFolders, page, nil, nil)
 }
 
 // walkPages: WalkPages, going into no folder skip names (by its path in
-// the wiki).
-func (ac *Access) walkPages(under string, skip func(rel string) bool, page func(pagefiles.PageFile) bool, marked func(rel string)) {
+// the wiki), and when temp isn't nil each regular file in the folders it
+// goes into whose name is a temp file's (atomicfile.IsTemp) handed to it
+// by its path (StartWalk).
+func (ac *Access) walkPages(under string, skip func(rel string) bool, page func(pagefiles.PageFile) bool, marked func(rel string), temp func(p string)) {
 	root := ac.Cfg.Data
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || p == root || d.Type()&fs.ModeSymlink != 0 {
@@ -122,8 +126,25 @@ func (ac *Access) walkPages(under string, skip func(rel string) bool, page func(
 		if d.IsDir() {
 			return pagefiles.WalkPagesFolder(p, rel, d.Name(), under, marked)
 		}
+		if temp != nil && d.Type().IsRegular() && atomicfile.IsTemp(d.Name()) {
+			temp(p)
+			return nil
+		}
 		return pagefiles.WalkPagesFile(p, rel, d.Name(), under, page, marked)
 	})
+}
+
+// StartWalk: the start's one walk of the wiki (counted as WalkPages'):
+// StrayMarks, and the paths of the temp files in the folders IterPages
+// goes into (atomicfile.IsTemp: regular files, no link, nothing in a
+// hidden or Zonewiki's own folder), for the start to take away those of
+// writes a kill cut off (SweepAtStart).
+func (ac *Access) StartWalk() (marks, temps []string) {
+	ac.PageWalks.Add(1)
+	ac.walkPages("", func(string) bool { return false }, func(pagefiles.PageFile) bool { return true },
+		func(rel string) { marks = append(marks, rel) }, func(p string) { temps = append(temps, p) })
+	slices.Sort(marks)
+	return marks, temps
 }
 
 // SortedPages: every page of the wiki (IterPages), by slug, whoever may see

@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 	"zonewiki/internal/history"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 
@@ -114,11 +116,16 @@ func (wk *Wiki) committed(c store.Commit) {
 	}
 }
 
+// processStart: when this process started (as its package was set up):
+// a temp file older than that is no write's of this process (SweepAtStart).
+var processStart = time.Now()
+
 // MakeReady: the wiki made ready to serve: the session key, git, the
 // excludes, its users as StartFromSettings found them (nameAtStart: the
 // wiki named, or a new one noted as format 1), .zone/ out of git, the
-// home page, what an earlier run left (drafts, imports), the task files
-// and the packing.
+// home page, what an earlier run left (drafts, imports, cut-off writes'
+// temp files; the start's warning of "~" in names), the task files and the
+// packing.
 func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	wk.SessionKey = store.SecretKey(wk.Cfg.Data)
 	if err := wk.GitSetup(); err != nil {
@@ -132,6 +139,11 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	wk.UntrackState()     // what git still tracks in .zone/ (gitstore.go)
 	wk.MendTaskFiles()    // a task's files outside its space's folder go there (taskfilesmend.go)
 	wk.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
+	// The start's one walk of the wiki: the temp files of writes a kill
+	// cut off, and the pages with a "~" where none may be (cuttemps.go).
+	if line := wk.StrayMarksLine(wk.SweepAtStart(processStart)); line != "" {
+		oplog.Logf("%s", line)
+	}
 	wk.ensureHomePage()
 	wk.CleanLeftDrafts()
 	wk.clearImports() // what waited when Zonewiki stopped (imports.go)

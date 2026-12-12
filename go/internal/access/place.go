@@ -48,7 +48,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -570,12 +569,10 @@ const strayMarksShown = 20
 // paths as on disk, sorted, a folder's with "/": named or not,
 // what Zonewiki lists, opens, searches and re-points links on none of, for
 // a warning at start (StrayMarksLine). IterPages' walk,
-// what it skips handed back.
+// what it skips handed back (StartWalk's).
 func (ac *Access) StrayMarks() []string {
-	var found []string
-	ac.WalkPages("", func(pagefiles.PageFile) bool { return true }, func(rel string) { found = append(found, rel) })
-	slices.Sort(found)
-	return found
+	marks, _ := ac.StartWalk()
+	return marks
 }
 
 // StrayMarksLine: what a start says of StrayMarks (paths,

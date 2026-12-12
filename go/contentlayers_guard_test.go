@@ -61,6 +61,7 @@ var contentLayerOf = map[string]string{
 	"messages_notes.go": "pages",
 	"messages_pages.go": "pages",
 	"moveuploads.go":    "pages",
+	"cuttemps.go":       "pages",
 	"pagemoves.go":      "pages",
 	"pageops.go":        "pages",
 	"pageopsedit.go":    "pages",

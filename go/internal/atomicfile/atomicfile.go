@@ -160,15 +160,29 @@ var beforeRename = func(string) error { return nil }
 const tempMark = ".tmp-"
 
 // TempGlob matches the names of temp files (createTemp): a dot, the
-// target's name, tempMark, a number. A dot file, so a folder's names that
-// skip dot files (an upload's: wiki.UploadNamed) never take one up, and git
-// leaves them out (wiki.ExcludeState).
+// target's name (or shortTemp), tempMark, a number. A dot file, so a
+// folder's names that skip dot files (an upload's: wiki.UploadNamed) never
+// take one up, and git leaves them out (wiki.ExcludeState).
 const TempGlob = ".*" + tempMark + "[0-9]*"
 
-// createTemp: a new file beside path, named after it (TempGlob), made with
-// perm less the umask.
+// shortTemp: what a temp file's name has in place of its target's where
+// that one is too long for the temp's name to fit in nameMax bytes
+// (createTemp): such a temp names no target (tempTarget), so only TempsIn
+// and the sweep at start find it, never DropTemps.
+const shortTemp = "~"
+
+// nameMax: the most bytes a file's name may have (ext4's, btrfs', XFS',
+// APFS' 255).
+const nameMax = 255
+
+// createTemp: a new file beside path, named after it (TempGlob), or short
+// (shortTemp) where path's name is too long for that, made with perm less
+// the umask.
 func createTemp(path string, perm os.FileMode) (*os.File, error) {
 	dir, base := filepath.Split(path)
+	if len(".")+len(base)+len(tempMark)+len("4294967295") > nameMax {
+		base = shortTemp
+	}
 	for range 100 {
 		name := fmt.Sprintf("%s.%s%s%d", dir, base, tempMark, rand.Uint32())
 		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
@@ -189,7 +203,8 @@ func DropTemps(path string) []string {
 		// An earlier version named a dot file's temp without the added dot (target
 		// "zone-format" for ".zone-format"): a kill before an upgrade
 		// left it, and nothing else takes it away.
-		return target == name || "."+target == name
+		// A short-named temp ("") is no one path's.
+		return target != "" && (target == name || "."+target == name)
 	})
 	var dropped []string
 	for _, f := range temps {
@@ -201,8 +216,8 @@ func DropTemps(path string) []string {
 }
 
 // TempsIn: the paths of the temp files of every file in dir (an uploads
-// folder), for the caller to take away (DropTemps); an error is a folder
-// read in part or not at all.
+// folder), the short-named ones too, for the caller to take away
+// (DropTemps); an error is a folder read in part or not at all.
 func TempsIn(dir string) ([]string, error) {
 	return tempsIn(dir, func(string) bool { return true })
 }
@@ -220,9 +235,18 @@ func tempsIn(dir string, of func(target string) bool) ([]string, error) {
 	return temps, err
 }
 
+// IsTemp: name is a temp file's (createTemp), in the writer's own form
+// (tempTarget): for the sweep at start, which takes such a file away only
+// where it is a regular file git doesn't track.
+func IsTemp(name string) bool {
+	_, ok := tempTarget(name)
+	return ok
+}
+
 // tempTarget: the name of the file a temp file's name is written for
-// (createTemp), and whether name is a temp file's: only in the writer's
-// own form, its number a Uint32 as %d writes it (no sign, no leading 0).
+// (createTemp), "" for a short-named one (shortTemp), and whether name is
+// a temp file's: only in the writer's own form, its number a Uint32 as %d
+// writes it (no sign, no leading 0).
 func tempTarget(name string) (string, bool) {
 	i := strings.LastIndex(name, tempMark)
 	if i < 2 || name[0] != '.' {
@@ -231,6 +255,9 @@ func tempTarget(name string) (string, bool) {
 	n := name[i+len(tempMark):]
 	if v, err := strconv.ParseUint(n, 10, 32); err != nil || strconv.FormatUint(v, 10) != n {
 		return "", false
+	}
+	if name[1:i] == shortTemp {
+		return "", true
 	}
 	return name[1:i], true
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 )
@@ -89,7 +90,7 @@ func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
 	if files := must(cn.GitUncommitted()); len(files) != 0 {
 		t.Errorf("offered for commit: %+v", files)
 	}
-	cn.DropStagedCopies()
+	cn.SweepAtStart(time.Now().Add(time.Minute))
 	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, temp)) {
 		t.Error("the temp file is left after a start")
 	}
@@ -103,7 +104,7 @@ func TestAStartLeavesATrackedTempLikeFile(t *testing.T) {
 	putFile(t, cn, "_assets/.a.png.tmp-5", []byte("half"))
 	moveGitIn(t, cn, "add", "-f", "_assets/.x.tmp-12")
 	moveGitIn(t, cn, "commit", "-q", "-m", "Keep it", "--", "_assets/.x.tmp-12")
-	cn.DropStagedCopies()
+	cn.SweepAtStart(time.Now().Add(time.Minute))
 	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_assets/.x.tmp-12")) {
 		t.Error("a start took away a file git tracks")
 	}
@@ -118,7 +119,7 @@ func TestAStartLeavesTempLikeFilesGitCantTell(t *testing.T) {
 	cn := importOpContent(t)
 	putFile(t, cn, "_assets/.a.png.tmp-5", []byte("half"))
 	putFile(t, cn, ".git/index", []byte("broken"))
-	cn.DropStagedCopies()
+	cn.SweepAtStart(time.Now().Add(time.Minute))
 	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_assets/.a.png.tmp-5")) {
 		t.Error("a start took away a file git couldn't say it doesn't track")
 	}
