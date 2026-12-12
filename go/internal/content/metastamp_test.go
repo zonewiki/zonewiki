@@ -193,17 +193,11 @@ func TestSharingModeHidesAPageTaggedSinceItWasAsked(t *testing.T) {
 
 // metaStampUnread: the wiki's pages, but every Read fails (not "not
 // there") after its Stat answered, as for a file without permission, for
-// root too; then (if set) runs during the read.
-type metaStampUnread struct {
-	storage.Pages
-	during func()
-}
+// root too.
+type metaStampUnread struct{ storage.Pages }
 
 // Read: an error, never the text.
-func (u metaStampUnread) Read(context.Context, string) (string, storage.Stamp, error) {
-	if u.during != nil {
-		u.during()
-	}
+func (metaStampUnread) Read(context.Context, string) (string, storage.Stamp, error) {
 	return "", storage.Stamp{}, errors.New("permission denied")
 }
 
@@ -212,7 +206,7 @@ func (u metaStampUnread) Read(context.Context, string) (string, storage.Stamp, e
 func TestSharingModeHidesAPageItStampsButCantRead(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"notes/plain": "# Plain\n"})
-	if !cn.noshareIn(metaStampUnread{Pages: cn.PageStore()}, "notes/plain") {
+	if !cn.noshareIn(metaStampUnread{cn.PageStore()}, "notes/plain") {
 		t.Error("a page whose read failed is for sharing")
 	}
 	if _, kept := cn.NoshareCache["notes/plain"]; kept {
@@ -221,4 +215,37 @@ func TestSharingModeHidesAPageItStampsButCantRead(t *testing.T) {
 	if cn.IsNoshare("notes/plain") {
 		t.Error("readable: still hidden")
 	}
+}
+
+// An answer judged by the noshare tags of settings that were replaced
+// while the page was read (and the caches cleared) is not kept: the next
+// ask judges by the new tags.
+func TestSharingModeKeepsNoAnswerOfOldSettings(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, map[string]string{"notes/a": "---\ntags: private\n---\n# A\n"})
+	reads := metaStampSwapReads{Pages: cn.PageStore(), during: func() {
+		s := *cn.Settings()
+		s.NoshareTags = map[string]bool{"private": true}
+		cn.Current.Store(&s)
+		cn.ForgetSettingsCaches()
+	}}
+	if cn.noshareIn(reads, "notes/a") {
+		t.Fatal("hidden by the old settings' tags")
+	}
+	if !cn.IsNoshare("notes/a") {
+		t.Error("the old settings' answer kept past their change")
+	}
+}
+
+// metaStampSwapReads: the wiki's pages, during running in each Read
+// before the text is handed back.
+type metaStampSwapReads struct {
+	storage.Pages
+	during func()
+}
+
+// Read: the page's text, after during.
+func (r metaStampSwapReads) Read(ctx context.Context, slug string) (string, storage.Stamp, error) {
+	r.during()
+	return r.Pages.Read(ctx, slug)
 }

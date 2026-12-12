@@ -372,8 +372,13 @@ func (cn *Content) noshareIn(pages storage.Pages, slug string) bool {
 			hidden = true
 		}
 	}
+	// Kept only under the settings it was judged by: new ones are in place
+	// before ForgetSettingsCaches clears (tookSettings), so an answer of
+	// the old ones never stays past the clear.
 	cn.noshareMu.Lock()
-	cn.NoshareCache[clean] = pagefiles.NoshareEntry{At: at, Hidden: hidden}
+	if cn.Settings() == s {
+		cn.NoshareCache[clean] = pagefiles.NoshareEntry{At: at, Hidden: hidden}
+	}
 	cn.noshareMu.Unlock()
 	return hidden
 }
