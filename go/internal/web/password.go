@@ -129,7 +129,7 @@ func (sv *Server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		v.Error = err.Error()
+		v.Error = sv.withoutDataPath(err)
 		sv.showPassword(w, r, http.StatusConflict, v)
 		return
 	}

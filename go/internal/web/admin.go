@@ -215,7 +215,7 @@ func (sv *Server) afterChange(w http.ResponseWriter, r *http.Request, done, name
 }
 
 // refuseChange: the change wasn't made; the list again, saying why
-// (usersTabSaid: the settings file a change reads and writes,
+// (withoutDataPath: the settings file a change reads and writes,
 // ChangeSettings, by its name in the wiki's folder, as a removal not
 // noted is, RemovalNotNoted).
 func (sv *Server) refuseChange(w http.ResponseWriter, r *http.Request, err error) {
@@ -223,22 +223,7 @@ func (sv *Server) refuseChange(w http.ResponseWriter, r *http.Request, err error
 	if ref, ok := refusal.RefusalOf(err); ok {
 		status = refusalStatus(ref.Kind)
 	}
-	sv.showUsers(w, r, status, "", sv.usersTabSaid(err))
-}
-
-// usersTabSaid: err as the Users tab says it (refuseChange, a link not
-// made): each path into the wiki's folder by the file's name in it
-// (.zone/config), never the server's path; the log has the whole error
-// where one was taken out.
-func (sv *Server) usersTabSaid(err error) string {
-	said := err.Error()
-	if data := sv.wk.Cfg.Data; data != "" {
-		said = strings.ReplaceAll(said, filepath.Clean(data)+string(filepath.Separator), "")
-	}
-	if said != err.Error() {
-		oplog.Logf("a change on the Users tab refused: %v", err)
-	}
-	return said
+	sv.showUsers(w, r, status, "", sv.withoutDataPath(err))
 }
 
 func (sv *Server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
@@ -433,7 +418,7 @@ func (sv *Server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		sv.showAdminWiki(w, r, http.StatusConflict, "", err.Error(), name)
+		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), name)
 		return
 	}
 	http.Redirect(w, r, "/admin/wiki?done=timezone", http.StatusSeeOther)
@@ -453,7 +438,7 @@ func (sv *Server) listedSpacesRoute(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		sv.showAdminWiki(w, r, http.StatusConflict, "", err.Error(), "")
+		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), "")
 		return
 	}
 	http.Redirect(w, r, "/admin/wiki?done=listed-spaces", http.StatusSeeOther)

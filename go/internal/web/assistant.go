@@ -253,7 +253,7 @@ func (sv *Server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 	token := wiki.NewToken()
 	if err := sv.setToken(r, name, people.HashToken(token), readKind(r)); err != nil {
 		v := sv.assistantData(r)
-		v.Error = err.Error()
+		v.Error = sv.withoutDataPath(err)
 		sv.showAssistant(w, r, http.StatusConflict, v)
 		return
 	}
@@ -275,7 +275,7 @@ func (sv *Server) assistantRevokeRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := sv.setToken(r, name, "", readKind(r)); err != nil {
 		v := sv.assistantData(r)
-		v.Error = err.Error()
+		v.Error = sv.withoutDataPath(err)
 		sv.showAssistant(w, r, http.StatusConflict, v)
 		return
 	}

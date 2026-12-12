@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -116,6 +117,22 @@ func refuseName(w http.ResponseWriter, slug string) bool {
 func serverError(w http.ResponseWriter, r *http.Request, err error) {
 	oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
 	http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+}
+
+// withoutDataPath: err as a page says it to whoever sent the request (an
+// admin, a group's owner, a user changing their own settings, someone
+// with a link, not signed in): each path into the wiki's folder as the
+// file's name in it (.zone/config, .zone/links), never the server's
+// path; the log has the whole error where one was taken out.
+func (sv *Server) withoutDataPath(err error) string {
+	said := err.Error()
+	if data := sv.wk.Cfg.Data; data != "" {
+		said = strings.ReplaceAll(said, filepath.Clean(data)+string(filepath.Separator), "")
+	}
+	if said != err.Error() {
+		oplog.Logf("refused, said without the server's path: %v", err)
+	}
+	return said
 }
 
 func htmlOf(s string) template.HTML { return template.HTML(s) }

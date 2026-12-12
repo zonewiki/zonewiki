@@ -2,6 +2,7 @@
 changes roles, disables, enables and removes users in the browser; it
 writes the settings file as zonewiki user does, under the same rules."""
 
+import contextlib
 import hashlib
 import json
 import re
@@ -301,6 +302,37 @@ class TestRefused:
         finally:
             links.rmdir()
 
+    def test_a_link_used_while_the_settings_file_cant_be_read_is_said_without_the_path(self, admin, client, git_wiki_dir):
+        # The holder of an invite link isn't signed in: the welcome page
+        # names the file by its name in the wiki's folder, never the
+        # server's path to it.
+        link = make_link(admin, "/admin/users/invite", name="dave", role="editor")
+        client.post("/logout", headers=HOST)
+        with settings_file_unreadable(git_wiki_dir):
+            body = post(client, link, password="dave-password", again="dave-password").data.decode()
+        assert ".zone/config" in body and str(git_wiki_dir) not in body, body
+
+    @pytest.mark.parametrize("path,data", [("/admin/wiki/timezone", {"timezone": "Europe/Vienna"}),
+                                           ("/admin/wiki/listed-spaces", {"listed": "no"})])
+    def test_the_wiki_tab_says_a_settings_file_it_cant_read_without_the_path(self, admin, git_wiki_dir, path, data):
+        with settings_file_unreadable(git_wiki_dir):
+            resp = post(admin, path, **data)
+        body = resp.data.decode()
+        assert resp.status_code == 409 and ".zone/config" in body, body
+        assert str(git_wiki_dir) not in body
+
+    @pytest.mark.parametrize("who,path,data", [
+        ("bob", "/password", {"current": "bob-pw", "password": "bob-new-password", "again": "bob-new-password"}),
+        ("bob", "/assistant/revoke", {}),
+    ])
+    def test_a_users_own_settings_say_a_file_they_cant_read_without_the_path(self, client, users, git_wiki_dir, who, path, data):
+        login(client, who)
+        with settings_file_unreadable(git_wiki_dir):
+            resp = post(client, path, **data)
+        body = resp.data.decode()
+        assert resp.status_code == 409 and ".zone/config" in body, body
+        assert str(git_wiki_dir) not in body
+
     def test_the_last_user_is_removed_only_on_the_host(self, client, monkeypatch, git_wiki_dir):
         monkeypatch.setattr(settings, "USERS", {"alice": USERS["alice"]})
         monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
@@ -322,6 +354,20 @@ class TestRefused:
         path.write_text(path.read_text() + "\n# a note by hand\n")
         post(admin, "/admin/users/bob/role", role="viewer")
         assert "# a note by hand" in config(git_wiki_dir) and "role = viewer" in section(git_wiki_dir, "bob")
+
+
+@contextlib.contextmanager
+def settings_file_unreadable(wiki):
+    """.zone/config a folder for the while: every read or write of it fails."""
+    conf = wiki / ".zone" / "config"
+    text = conf.read_text()
+    conf.unlink()
+    conf.mkdir()
+    try:
+        yield
+    finally:
+        conf.rmdir()
+        conf.write_text(text)
 
 
 def make_link(admin, path, **data):

@@ -224,7 +224,7 @@ func (sv *Server) refuseGroups(w http.ResponseWriter, r *http.Request, err error
 		}
 		status = refusalStatus(ref.Kind)
 	}
-	sv.showGroups(w, r, status, "", err.Error(), newName, newPeople)
+	sv.showGroups(w, r, status, "", sv.withoutDataPath(err), newName, newPeople)
 }
 
 // groupRemoveRoute: POST /groups/{group}/remove: the group ends, and its

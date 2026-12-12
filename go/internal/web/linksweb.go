@@ -64,7 +64,7 @@ func (sv *Server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, 
 	}
 	token, err := sv.wk.MakeLink(sv.wk.LatestSettings(), kind, name, role, userOf(r).Name)
 	if err != nil {
-		sv.showUsers(w, r, http.StatusConflict, "", "not made: "+sv.usersTabSaid(err))
+		sv.showUsers(w, r, http.StatusConflict, "", "not made: "+sv.withoutDataPath(err))
 		return
 	}
 	v := sv.usersData(r)
@@ -153,7 +153,7 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			if err != nil {
-				v.Error = err.Error()
+				v.Error = sv.withoutDataPath(err)
 				break
 			}
 			if pending {
@@ -166,7 +166,7 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 		default:
 			hash, err := sv.wk.UseLink(link, password)
 			if err != nil {
-				v.Error = err.Error()
+				v.Error = sv.withoutDataPath(err)
 				break
 			}
 			sv.setSessionHash(w, r, link.User, hash)

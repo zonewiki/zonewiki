@@ -613,3 +613,16 @@ def test_what_was_done_is_said_only_to_who_sees_the_group(client, wiki):
             assert shown == (group in sees), (who, link)
             if group not in sees:
                 assert "No longer in it" not in body, (who, link)
+
+
+def test_an_owner_is_told_a_settings_file_that_cant_be_read_without_the_path(client, wiki):
+    # A group's owner, no admin: the file is named by its name in the
+    # wiki's folder, never by the server's path to it.
+    from tests.test_admin import settings_file_unreadable
+    sign_in(client, "alice")
+    assert make(client, "apollo", "bob").status_code == 303
+    with settings_file_unreadable(wiki):
+        resp = client.post("/groups/apollo/people", data={"people": "alice, carol", "owners": "alice"}, headers=HOST)
+    body = said(resp)
+    assert resp.status_code == 409 and ".zone/config" in body, body
+    assert str(wiki) not in body

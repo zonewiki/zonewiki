@@ -249,7 +249,7 @@ func (sv *Server) emailRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := sv.setPending(u.Name, u.Name, email); err != nil {
-		sv.showEmail(w, r, http.StatusConflict, u, "", err.Error())
+		sv.showEmail(w, r, http.StatusConflict, u, "", sv.withoutDataPath(err))
 		return
 	}
 	if remove {
@@ -353,7 +353,7 @@ func (sv *Server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		v.Error = err.Error()
+		v.Error = sv.withoutDataPath(err)
 		show(http.StatusConflict)
 		return
 	}
