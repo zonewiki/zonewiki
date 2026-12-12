@@ -182,3 +182,37 @@ func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 		t.Errorf("logged: %q", said)
 	}
 }
+
+// The changes told stop at the first version the watcher couldn't see
+// (design row 4): a page's history goes on across a rename in its place,
+// and here it was a hidden file (notes/.draft.md, no one's page), changed
+// twice by dave by hand, before it was renamed to notes/p.md and alice
+// changed it. Bob, who watches it since long before, is told of the
+// rename and alice's change, never of dave's.
+func TestAWatchersNewsStopAtAVersionTheyCouldntSee(t *testing.T) {
+	t.Parallel()
+	wk := testNews(t, nil)
+	newsWithUsers(t, wk, "alice", "bob")
+	hand := func(args ...string) {
+		if r := wk.RunGit(args...); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+	draft := filepath.Join(wk.Cfg.Data, "notes", ".draft.md")
+	for _, text := range []string{"# P\n\none\n", "# P\n\none\ntwo\n"} {
+		_ = os.MkdirAll(filepath.Dir(draft), 0o777)
+		if err := os.WriteFile(draft, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		hand("add", "notes/.draft.md")
+		hand("commit", "-q", "--author", "dave <dave@example.org>", "-m", "draft", "--", "notes/.draft.md")
+	}
+	hand("mv", "notes/.draft.md", "notes/p.md")
+	hand("commit", "-q", "--author", "carol <carol@example.org>", "-m", "publish")
+	newsCommitText(t, wk, "alice", "notes/p.md", "# P\n\none\ntwo\nthree\n", "Update notes/p")
+	w := content.Watched{Watch: map[string]int64{"notes/p": 1}}
+	n, by, base := changesSince(w, wk.News, access.AsUser("bob"), "notes/p")
+	if n != 2 || strings.Contains(by, "dave") || base != "" {
+		t.Errorf("bob's news of the page: %d by %q since %q, want 2, none of dave's, since none", n, by, base)
+	}
+}
