@@ -1676,13 +1676,16 @@ func TestOnlyTheListedPagefilesWrite(t *testing.T) {
 }
 
 // peopleWikiOnlyInterfaces: an interface declared outside the wiki, its
-// store and package people that declares a method with the name and the
+// store and package people whose method set (embedded interfaces' methods
+// too, from those folders as well) has a method with the name and the
 // signature of one of only's methods fails: a value of package people's
-// type would answer it past the wiki without its type being named (one of
-// another signature, such as storage.Pages.Names, it could not answer). In package people such an interface is
-// held only where its own method is on peopleWikiOnly (Type.Method), so
-// that its uses are held too; any other fails, a type or one written out
-// alike.
+// type would answer it past the wiki without its type being named. One of
+// another signature, such as storage.Pages.Names, it could not answer;
+// one whose signature mentions a type parameter (interface{ Names() T })
+// is matched by name alone, since an instance could have only's. In
+// package people such an interface is held only where its own method is
+// on peopleWikiOnly (Type.Method), so that its uses are held too; any
+// other fails, a type or one written out alike.
 func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]string) {
 	t.Helper()
 	methods := map[string]string{}
@@ -1695,9 +1698,9 @@ func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]str
 	}
 	// answers: whether a method so declared could be answered by one of
 	// only's: the same name and the same signature (receivers aside).
-	answers := func(id *ast.Ident) bool {
-		def := s.info.Defs[id]
-		return def != nil && slices.ContainsFunc(sigs[id.Name], func(sig types.Type) bool { return types.Identical(sig, def.Type()) })
+	answers := func(m *types.Func) bool {
+		return peopleTypeParamIn(m.Type()) ||
+			slices.ContainsFunc(sigs[m.Name()], func(sig types.Type) bool { return types.Identical(sig, m.Type()) })
 	}
 	for name, f := range s.files {
 		dir := path.Dir(name)
@@ -1709,20 +1712,65 @@ func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]str
 			if !ok {
 				return true
 			}
-			for _, field := range it.Methods.List {
-				for _, id := range field.Names {
-					if _, held := only[s.info.Defs[id]]; dir == "internal/people" && held {
-						continue
-					}
-					if what, ok := methods[id.Name]; ok && answers(id) {
-						t.Errorf("%s: an interface declares %s, named as %s, which only the wiki asks: through the interface it would be asked "+
-							"past the wiki without naming its type. Ask the wiki.", s.fset.Position(id.Pos()), id.Name, what)
-					}
+			iface, ok := s.info.Types[it].Type.(*types.Interface)
+			if !ok {
+				t.Fatalf("%s: an interface without its type: the guard would pass whatever it declares", s.fset.Position(it.Pos()))
+			}
+			for m := range iface.Methods() {
+				if _, held := only[m.Origin()]; dir == "internal/people" && held {
+					continue
+				}
+				at := m.Pos() // an embedded interface's method is reported where it is embedded
+				if at < it.Pos() || at >= it.End() {
+					at = it.Pos()
+				}
+				if what, ok := methods[m.Name()]; ok && answers(m) {
+					t.Errorf("%s: an interface declares %s, named as %s, which only the wiki asks: through the interface it would be asked "+
+						"past the wiki without naming its type. Ask the wiki.", s.fset.Position(at), m.Name(), what)
 				}
 			}
 			return true
 		})
 	}
+}
+
+// peopleTypeParamIn: whether a type parameter is in t, so that an
+// instance could make it any type (peopleWikiOnlyInterfaces).
+func peopleTypeParamIn(t types.Type) bool {
+	switch t := types.Unalias(t).(type) { // an alias, generic too, by what it stands for
+	case *types.TypeParam:
+		return true
+	case *types.Signature:
+		for v := range t.Params().Variables() {
+			if peopleTypeParamIn(v.Type()) {
+				return true
+			}
+		}
+		for v := range t.Results().Variables() {
+			if peopleTypeParamIn(v.Type()) {
+				return true
+			}
+		}
+	case *types.Map:
+		return peopleTypeParamIn(t.Key()) || peopleTypeParamIn(t.Elem())
+	case interface{ Elem() types.Type }: // slice, array, pointer, channel
+		return peopleTypeParamIn(t.Elem())
+	case *types.Named:
+		return slices.ContainsFunc(slices.Collect(t.TypeArgs().Types()), peopleTypeParamIn)
+	case *types.Struct:
+		for f := range t.Fields() {
+			if peopleTypeParamIn(f.Type()) {
+				return true
+			}
+		}
+	case *types.Interface:
+		for m := range t.Methods() {
+			if peopleTypeParamIn(m.Type()) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // peopleExported: package people's exported names, at its top ("Name") and
@@ -2579,7 +2627,7 @@ func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
 		if !layerMembersToday[key] {
 			slices.Sort(found[key])
 			t.Errorf("%s: selected outside its layer (%s), and not among today's uses (layerMembersToday).\n"+
-				"Call the wiki's operation that checks who may instead; if the use is deliberate, add %q to the list with the reason in the commit.",
+				"Call the wiki's operation that checks who may instead; if the use is deliberate and gives no access, add %q to the list with its reason beside it.",
 				key, strings.Join(found[key], ", "), key)
 		}
 	}
