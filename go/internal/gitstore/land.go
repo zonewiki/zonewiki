@@ -195,7 +195,8 @@ type landPlan struct {
 	made   []string             // the folders made for the writes, the deepest first
 	before map[string][]byte    // what each path written or removed held; absent: not there
 	back   []func() error       // the take-back of each write placed, in their order
-	failed map[int]error        // the MayFail writes failed before placing (their Body, a folder at their place), and why
+	failed map[int]error        // the MayFail writes failed with nothing of them placed (their Body, a folder at their place, their placing), and why
+	unmade map[string]bool      // the folders made for a failed MayFail Body: dropped even where the writes stand
 	kept   bool                 // the writes stand: the folders made stay
 }
 
@@ -204,7 +205,7 @@ type landPlan struct {
 // it: storage.LeadsThroughAWrite, and for a path named twice:
 // storage.NamedTwice), before anything is staged.
 func (s *Store) plan(l storage.Landing) (*landPlan, error) {
-	p := &landPlan{s: s, l: l, before: map[string][]byte{}, failed: map[int]error{}}
+	p := &landPlan{s: s, l: l, before: map[string][]byte{}, failed: map[int]error{}, unmade: map[string]bool{}}
 	if err := storage.NamedTwice(l.Writes); err != nil {
 		return nil, err
 	}
@@ -269,8 +270,9 @@ func (s *Store) writable(rel string) (string, error) {
 // file beside its place (synced when synced): the texts at once, then
 // each Body called in turn, writing its temp (storage.WriteBody: its
 // Size); the first error, but a MayFail Body's, which fails alone
-// (p.failed), the folders made for it dropped. A move's folders are made
-// as it is placed (placeOne), under the commit lock.
+// (p.failed), the folders made for it left to drop, under the commit
+// lock (p.unmade). A move's folders are made as it is placed (placeOne),
+// under the commit lock too.
 func (p *landPlan) stage(synced bool) error {
 	if err := p.stageTexts(synced); err != nil {
 		return err
@@ -286,11 +288,10 @@ func (p *landPlan) stage(synced bool) error {
 		st, err := atomicfile.StageWritten(p.to[i], func(f io.Writer) error { return storage.WriteBody(w, f) }, synced)
 		switch {
 		case err != nil && w.MayFail:
-			mine := len(p.made) - had // makeFolders puts them first
-			for _, d := range p.made[:mine] {
-				_ = os.Remove(d)
+			for _, d := range p.made[:len(p.made)-had] { // makeFolders puts them first
+				p.unmade[d] = true
 			}
-			p.made, p.failed[i] = p.made[mine:], err
+			p.failed[i] = err
 		case err != nil:
 			return fmt.Errorf("gitstore: write %d, %q: %w", i, w.Rel, err)
 		}
@@ -349,15 +350,16 @@ func makeFolders(dir string) ([]string, error) {
 }
 
 // drop: the temps never placed taken away, and, unless the writes stand,
-// the folders made for them (each only where nothing else is in it).
+// the folders made for them (each only where nothing else is in it); a
+// failed MayFail Body's folders (p.unmade) even where they stand.
 func (p *landPlan) drop() {
 	for _, st := range p.staged {
 		if st != nil {
 			st.Drop()
 		}
 	}
-	if !p.kept {
-		for _, d := range p.made {
+	for _, d := range p.made {
+		if !p.kept || p.unmade[d] {
 			_ = os.Remove(d)
 		}
 	}
@@ -474,9 +476,12 @@ func (p *landPlan) place() (storage.Landed, error) {
 			if (w.From != "") != (pass == 0) {
 				continue
 			}
-			err := p.failed[i]
+			err, placed := p.failed[i], len(p.back)
 			if err == nil {
 				err = p.placeOne(i)
+			}
+			if err != nil && w.MayFail && len(p.back) == placed {
+				p.failed[i] = err // nothing of it placed: not touched
 			}
 			if err == nil {
 				continue
@@ -602,10 +607,14 @@ func (p *landPlan) rel(path string) string {
 }
 
 // touched: the rels the writes changed: each write's and each move's
-// source.
+// source, but a failed MayFail write's with nothing of it placed
+// (p.failed), whose rel may hold what someone else left there.
 func (p *landPlan) touched() []string {
 	var rels []string
 	for i, w := range p.l.Writes {
+		if p.failed[i] != nil {
+			continue
+		}
 		rels = append(rels, w.Rel)
 		if p.from[i] != "" {
 			rels = append(rels, w.From)

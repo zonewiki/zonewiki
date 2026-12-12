@@ -712,3 +712,63 @@ func TestGitstoreLandABodyWhoseFolderCantBeMade(t *testing.T) {
 		t.Errorf("the folder holds %q, was %q", now, was)
 	}
 }
+
+// A MayFail write that fails, over a folder or at its placing, leaves
+// what someone else left at its rel out of the commit of the rest: bob's
+// uncommitted drafts stay out of alice's commit, out of Changed, and his.
+func TestGitstoreLandCommitsNothingAtAFailedMayFailWrite(t *testing.T) {
+	t.Parallel()
+	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "notes/kept.md": "k"})
+	for rel, text := range map[string]string{"notes/bobs.md": "bob's draft", "b.md": "bob's b"} {
+		if err := os.WriteFile(filepath.Join(st.root, filepath.FromSlash(rel)), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		drafts.by[rel] = "bob"
+	}
+	st.failAt = func(what, path string) error {
+		if what == "write" && filepath.Base(path) == "b.md" {
+			return errors.New("the disk refused")
+		}
+		return nil
+	}
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "m", Writes: []storage.Write{
+		{Rel: "notes", Text: storagetest.Text("x"), MayFail: true}, {Rel: "b.md", Text: storagetest.Text("alice's b"), MayFail: true},
+		{Rel: "a.md", Text: storagetest.Text("a")}}})
+	if err != nil || !slices.Equal(d.Written, []string{"a.md"}) || len(d.Failed) != 2 || !slices.Equal(d.Changed, []string{"a.md"}) {
+		t.Errorf("%+v, %v: want a.md written and alone changed, notes and b.md failed", d, err)
+	}
+	if r := st.opts.Git.RunGit("show", "--name-only", "--format=", "HEAD"); r.Stdout != "a.md\n" {
+		t.Errorf("alice's commit holds %q, want a.md alone", r.Stdout)
+	}
+	if drafts.by["notes/bobs.md"] != "bob" || drafts.by["b.md"] != "bob" {
+		t.Errorf("bob's drafts now %v", drafts.by)
+	}
+}
+
+// The folders made for a MayFail Body that fails stand until the commit
+// lock is held, where a move's are made (drop), and are gone after.
+func TestGitstoreLandDropsAFailedBodysFoldersUnderTheLock(t *testing.T) {
+	t.Parallel()
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n"})
+	var during error
+	st.failAt = func(what, path string) error {
+		if what == "write" && filepath.Base(path) == "a.md" {
+			_, during = os.Stat(filepath.Join(st.root, "notes", "p", "q"))
+		}
+		return nil
+	}
+	fails := func(w io.Writer) error { io.WriteString(w, "ab"); return errors.New("gone") }
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "m", Writes: []storage.Write{
+		{Rel: "notes/p/q/m.png", Body: fails, Size: 5, MayFail: true}, {Rel: "a.md", Text: storagetest.Text("a")}}})
+	if err != nil || !slices.Equal(d.Written, []string{"a.md"}) || len(d.Failed) != 1 {
+		t.Errorf("%+v, %v: want a.md written, the Body failed", d, err)
+	}
+	if during != nil {
+		t.Errorf("the Body's folder gone before the lock: %v", during)
+	}
+	for f := range gitLandFiles(t, st) {
+		if strings.HasPrefix(f, "notes") {
+			t.Errorf("left: %s", f)
+		}
+	}
+}
