@@ -135,13 +135,15 @@ func helperTokens(decl string, rename map[string]string) []string {
 }
 
 // helperTokensOut: helperTokens with the packages out whose names go
-// ("people." of people.User, where the wiki says User).
+// ("wiki." of wiki.X, where the wiki's own tests say X); a name rename
+// maps to a qualified one (a forward: people.User) is written as its
+// three tokens, but where it names a field (User: …).
 func helperTokensOut(decl string, rename map[string]string, out ...string) []string {
 	var s scanner.Scanner
 	fset := token.NewFileSet()
 	s.Init(fset.AddFile("", -1, len(decl)), []byte(decl), nil, 0)
 	var words []string
-	prev := token.ILLEGAL
+	prev, forwarded := token.ILLEGAL, "" // forwarded: the name just read as a forward
 	for {
 		_, tok, lit := s.Scan()
 		if tok == token.EOF {
@@ -151,8 +153,15 @@ func helperTokensOut(decl string, rename map[string]string, out ...string) []str
 		if lit != "" && tok != token.SEMICOLON { // a line's end is a semicolon as any other
 			word = lit
 		}
+		if tok == token.COLON && forwarded != "" { // a field's name (Owner: …), no forward
+			words = append(words[:len(words)-3], forwarded)
+		}
+		forwarded = ""
 		if tok == token.IDENT && prev != token.PERIOD && rename[lit] != "" {
 			word = rename[lit]
+			if pkg, sel, ok := strings.Cut(word, "."); ok { // a forward: as the copy writes it
+				words, word, forwarded = append(words, pkg, "."), sel, lit
+			}
 		}
 		if tok == token.PERIOD && len(words) > 0 && slices.Contains(out, words[len(words)-1]) && prev == token.IDENT {
 			words = words[:len(words)-1]
@@ -169,9 +178,10 @@ func helperTokensOut(decl string, rename map[string]string, out ...string) []str
 // they were written on, named news…: package news can't import the wiki's
 // tests. This guard holds each copy to its twin among the wiki's tests as
 // the one above holds the wiki's to wikitest: the same declaration, token
-// for token, once the packages' names that differ ("wiki.", "people.",
-// "content.", "store.") are taken out and the helpers' names are mapped to
-// each other. A helper named news… that is neither listed as a copy nor
+// for token, once the wiki's forwards are read as the qualified names
+// they forward to (User as people.User: wikiForwards) and the helpers'
+// names are mapped to each other; any other name, qualified or not, as
+// written. A helper named news… that is neither listed as a copy nor
 // in newsOwnHelpers with why fails, and so does a listed one that is gone.
 
 // newsHelperTwins: each copy among news's tests by its name there, and its
@@ -215,7 +225,6 @@ func TestNewsHelpersAreTheWikis(t *testing.T) {
 	checkHelperTwins(t, helperCopies{
 		pkg: "news", twins: newsHelperTwins, own: newsOwnHelpers,
 		rename: map[string]string{"newsWiki": "Wiki", "testNews": "testWiki", "newsSMTP": "fakeSMTP"},
-		out:    []string{"wiki", "people", "content", "store"},
 	})
 }
 
@@ -296,7 +305,6 @@ func TestSpacesHelpersAreTheWikis(t *testing.T) {
 	checkHelperTwins(t, helperCopies{
 		pkg: "spaces", twins: spacesHelperTwins, own: spacesOwnHelpers,
 		rename: map[string]string{"spacesTestWiki": "Wiki", "testSpaces": "testWiki"},
-		out:    []string{"wiki", "people", "content", "store", "refusal", "history"},
 	})
 }
 
@@ -304,21 +312,23 @@ func TestSpacesHelpersAreTheWikis(t *testing.T) {
 // go/internal/<pkg>, each named <pkg>…: twins maps a copy to the wiki's
 // helper it copies ("" for a type only renamed), own names those that are
 // no copy and why; rename maps the package's own names to the wiki's
-// (besides the copies' to their twins), and out lists the packages whose
-// names go before comparing.
+// (besides the copies' to their twins).
 type helperCopies struct {
 	pkg        string
 	twins, own map[string]string
 	rename     map[string]string
-	out        []string
 }
 
 // checkHelperTwins: every helper of c.pkg's tests named c.pkg… is a copy
 // of its twin among the wiki's tests, token for token, or one of c.own;
-// every name listed is declared.
+// every name listed is declared. Names are compared as written, qualified:
+// only the wiki's forwards (wikiForwards: User for people.User) are read
+// as what they forward to, so a copy's content.X is no twin of a wiki's
+// own X.
 func checkHelperTwins(t *testing.T, c helperCopies) {
 	t.Helper()
 	copies, twins := testFilesDecls(t, "internal/"+c.pkg), testFilesDecls(t, "internal/wiki")
+	forwards := wikiForwards(t)
 	rename := maps.Clone(c.rename)
 	for name, twin := range c.twins {
 		if twin != "" && !strings.Contains(name, ".") {
@@ -339,8 +349,8 @@ func checkHelperTwins(t *testing.T, c helperCopies) {
 			t.Errorf("%s in %s's tests is the copy of the wiki's %s, which isn't there: "+
 				"take the copy out, or change its entry in %sHelperTwins.", name, c.pkg, twin, c.pkg)
 		default:
-			mine := helperTokensOut(copies[name], rename, c.out...)
-			theirs := helperTokensOut(twins[twin], nil, c.out...)
+			mine := helperTokensOut(copies[name], rename)
+			theirs := helperTokensOut(twins[twin], forwards)
 			if !slices.Equal(mine, theirs) {
 				t.Errorf("%s (%s's tests) is no longer the wiki's %s: a helper is changed in both, the same way.\n"+
 					"  %s: %s\n  wiki: %s", name, c.pkg, twin, c.pkg, strings.Join(mine, " "), strings.Join(theirs, " "))
@@ -360,6 +370,54 @@ func checkHelperTwins(t *testing.T, c helperCopies) {
 }
 
 // testFilesDecls: topDecls of every _test.go file of the folder, together.
+// wikiForwards: the wiki's names that are another package's under the
+// wiki's name (an alias or a value, Settings = people.Settings, in its
+// files outside the tests), each as the qualified name it forwards to.
+func wikiForwards(t *testing.T) map[string]string {
+	t.Helper()
+	paths, _ := filepath.Glob("internal/wiki/*.go")
+	fset := token.NewFileSet()
+	out := map[string]string{}
+	for _, p := range paths {
+		if strings.HasSuffix(p, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, p, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, spec := range g.Specs {
+				var names []*ast.Ident
+				var values []ast.Expr
+				switch x := spec.(type) {
+				case *ast.TypeSpec:
+					if x.Assign.IsValid() {
+						names, values = []*ast.Ident{x.Name}, []ast.Expr{x.Type}
+					}
+				case *ast.ValueSpec:
+					names, values = x.Names, x.Values
+				}
+				for i, v := range values {
+					if sel, ok := v.(*ast.SelectorExpr); ok && i < len(names) {
+						if pkg, ok := sel.X.(*ast.Ident); ok {
+							out[names[i].Name] = pkg.Name + "." + sel.Sel.Name
+						}
+					}
+				}
+			}
+		}
+	}
+	if out["Settings"] != "people.Settings" {
+		t.Fatalf("the wiki's forwards weren't read (Settings: %q): the guard would compare unqualified names", out["Settings"])
+	}
+	return out
+}
+
 func testFilesDecls(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	paths, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
