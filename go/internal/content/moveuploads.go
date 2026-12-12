@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -503,11 +504,24 @@ func (cn *Content) DropStagedCopies() {
 }
 
 // untracked: those of paths (in the wiki's folder) git doesn't track, by
-// the store's TrackedFiles when there are any; a git error leaves none,
-// said in the log (SweepAtStart).
+// the store's TrackedFiles when there are any; all of them where the wiki
+// has no history (no .git, folder or gitdir file: history.HasGitDir), none
+// where it has one git can't be asked about (not on PATH, an error), said
+// in the log (SweepAtStart).
 func (cn *Content) untracked(paths []string) []string {
-	if len(paths) == 0 || !cn.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(cn.Cfg.Data, ".git")) {
+	if len(paths) == 0 {
 		return paths
+	}
+	has, err := history.HasGitDir(cn.Cfg.Data)
+	if err == nil && !has {
+		return paths
+	}
+	if err == nil && !cn.Cfg.GitEnabled {
+		err = errors.New("git isn't on PATH")
+	}
+	if err != nil {
+		oplog.Logf("git can't say whether it tracks %d temp-like files (%v): all are left", len(paths), err)
+		return nil
 	}
 	rels := make([]string, len(paths))
 	for i, p := range paths {

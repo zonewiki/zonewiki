@@ -98,3 +98,71 @@ func TestAnImportTakesAnUploadOf250Bytes(t *testing.T) {
 		t.Errorf("temp files left: %q %v", temps, err)
 	}
 }
+
+// cutTempsOutside: a folder outside the wiki holding rel, a file of a
+// temp's name older than any start, for a link in the wiki to reach.
+func cutTempsOutside(t *testing.T, rel string) (dir, file string) {
+	t.Helper()
+	dir = t.TempDir()
+	file = filepath.Join(dir, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(file), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.WriteFile(file, []byte("theirs"), 0o666); err != nil || os.Chtimes(file, old, old) != nil {
+		t.Fatal("can't make the file outside")
+	}
+	return dir, file
+}
+
+// A start never sweeps an uploads' folder reached through a link, the
+// folder itself linked (_assets) or one it is in (a space's folder), with
+// git or without: what lies there is outside the wiki, no write's of its.
+func TestAStartSweepsNoLinkedUploadsFolder(t *testing.T) {
+	for _, git := range []bool{true, false} {
+		cn := importOpContent(t)
+		cn.Cfg.GitEnabled = git
+		assets, inAssets := cutTempsOutside(t, ".theirs.png.tmp-7")
+		space, inSpace := cutTempsOutside(t, "_assets/.theirs.png.tmp-8")
+		_ = os.RemoveAll(filepath.Join(cn.Cfg.Data, "_assets"))
+		for link, to := range map[string]string{"_assets": assets, "spaces/ext": space} {
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(cn.Cfg.Data, link)), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(to, filepath.Join(cn.Cfg.Data, filepath.FromSlash(link))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cn.SweepAtStart(time.Now())
+		if !pagefiles.Exists(inAssets) || !pagefiles.Exists(inSpace) {
+			t.Errorf("git %v: a start took away a file outside the wiki, through a linked folder", git)
+		}
+	}
+}
+
+// Where the wiki has a history (.git, a folder or a gitdir file) and git
+// can't be asked (not on PATH), or git's folder is named by a file (a
+// worktree), a file git tracks is never taken for a temp file.
+func TestAStartLeavesTrackedTempsWhereGitCantBeAsked(t *testing.T) {
+	for _, gitdirFile := range []bool{false, true} {
+		cn := importOpContent(t)
+		rel := "notes/.mine.md.tmp-5"
+		putFile(t, cn, rel, []byte("mine"))
+		moveGitIn(t, cn, "add", "-f", rel)
+		moveGitIn(t, cn, "commit", "-q", "-m", "Keep it", "--", rel)
+		cutTempsOld(t, cn, rel)
+		if gitdirFile {
+			moved := filepath.Join(t.TempDir(), "repo.git")
+			if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), moved); err != nil {
+				t.Fatal(err)
+			}
+			putFile(t, cn, ".git", []byte("gitdir: "+moved+"\n"))
+		} else {
+			cn.Cfg.GitEnabled = false // git not on PATH
+		}
+		cn.SweepAtStart(time.Now())
+		if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, rel)) {
+			t.Errorf("gitdir file %v: a start took away a file git tracks", gitdirFile)
+		}
+	}
+}

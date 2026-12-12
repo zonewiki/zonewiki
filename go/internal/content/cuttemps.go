@@ -7,6 +7,7 @@ package content
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
@@ -18,17 +19,21 @@ import (
 // kill cut off taken away, each said in the log: those in the folders the
 // walk goes into (a page's write, a batch's staging) and in every uploads'
 // folder (atomicfile.TempsIn: an upload's write, an import's), short-named
-// ones too. Only a file in the writer's own form (atomicfile.IsTemp), a
+// ones too, never in a folder reached through a link
+// (cutTempsRealFolder). Only a file in the writer's own form (atomicfile.IsTemp), a
 // regular one (a link is never followed nor removed), last changed before
 // before (the process's start: a write running now is newer) and one git
-// doesn't track (untracked: a git error leaves them all) is taken away:
-// a person's file of a name like it is left. A folder that can't be read
-// is said in the log and left.
+// doesn't track (untracked: a history git can't be asked about leaves
+// them all) is taken away. A folder that can't be read is said in the log
+// and left.
 func (cn *Content) SweepAtStart(before time.Time) []string {
 	marks, temps := cn.StartWalk()
 	for _, glob := range place.UploadFolderGlobs() {
 		dirs, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, filepath.FromSlash(glob)))
 		for _, dir := range dirs {
+			if !cutTempsRealFolder(cn.Cfg.Data, dir) {
+				continue // reached through a link: not the wiki's to sweep
+			}
 			found, err := atomicfile.TempsIn(dir)
 			if err != nil {
 				oplog.Logf("can't read all of %s for the temp files of cut-off uploads (%v): what wasn't read is left", dir, err)
@@ -48,4 +53,22 @@ func (cn *Content) SweepAtStart(before time.Time) []string {
 		}
 	}
 	return marks
+}
+
+// cutTempsRealFolder: dir (in data) is a folder there, and so is every
+// folder it is in below data, none of them a link (Lstat), nor one that
+// can't be looked at.
+func cutTempsRealFolder(data, dir string) bool {
+	rel, err := filepath.Rel(data, dir)
+	if err != nil || !filepath.IsLocal(rel) {
+		return false
+	}
+	at := data
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		at = filepath.Join(at, part)
+		if st, err := os.Lstat(at); err != nil || !st.IsDir() {
+			return false
+		}
+	}
+	return true
 }
