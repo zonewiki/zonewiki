@@ -72,6 +72,7 @@ const (
 	msgFolderMoveCantBePage message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"
 	msgFolderMovePagesExist message = "These pages already exist, so nothing was moved: %s"
 	MsgFolderMoveUnread     message = "Nothing was moved: %s/ holds a page that couldn't be read. Try again later, or move the pages one by one."
+	MsgFolderDeleteUnread   message = "Nothing was deleted: %s/ holds a page that couldn't be read. Try again later, or delete the pages one by one."
 	msgFolderNothingMoved   message = "Nothing was moved: %s"
 )
 

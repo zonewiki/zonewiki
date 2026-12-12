@@ -833,7 +833,10 @@ func (sps *Spaces) endAsked(end spaceEnd, to string) *content.AskError {
 
 // planSpaceEnd: the end of the space name as user asked for it, checked:
 // they manage it, it is no main space, what its task folder holds is
-// known (spaceTasks), and its pages go where they may.
+// known (spaceTasks), and its pages go where they may; pages to delete
+// are all listed (folderListed), else none is: the question would count
+// what the listing could read and the delete go past the rest, an edit
+// not yet committed among them.
 func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText string) (spaceEnd, error) {
 	sp, p, err := sps.spaceToManage(user, name)
 	if err != nil {
@@ -855,6 +858,9 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText s
 		end.pages = ""
 	case pages == SpacePagesDelete:
 		end.pages = pages
+		if !sps.folderListed(end.from, func(string) {}) {
+			return spaceEnd{}, refusal.Refuse(content.MsgFolderDeleteUnread, end.from)
+		}
 	case pages == SpacePagesMove:
 		end.pages = pages
 		return end, sps.endTarget(user, &end, to, folderText)
@@ -1723,16 +1729,29 @@ func (sps *Spaces) shareSpace(user access.Asker, space, nameText, title string, 
 // Make private, End's move).
 func (sps *Spaces) folderMoves(folder, to string) (map[string]string, error) {
 	moves := map[string]string{}
-	err := sps.PageStore().Names(context.Background(), storage.Under(folder), func(slug string) bool {
+	whole := sps.folderListed(folder, func(slug string) {
 		rest, _ := strings.CutPrefix(slug, folder+"/")
 		moves[slug] = to + "/" + rest
+	})
+	if !whole {
+		return nil, refusal.Refuse(content.MsgFolderMoveUnread, folder)
+	}
+	return moves, nil
+}
+
+// folderListed hands each page in folder and below to each, by the
+// store's listing of folder, and says whether it was whole; one that
+// isn't (folderMoves) is logged with its entries, which the caller's
+// refusal doesn't name.
+func (sps *Spaces) folderListed(folder string, each func(slug string)) (whole bool) {
+	err := sps.PageStore().Names(context.Background(), storage.Under(folder), func(slug string) bool {
+		each(slug)
 		return true
 	})
 	if err != nil {
 		oplog.Logf("listing the pages of %s/: %v", folder, err)
-		return nil, refusal.Refuse(content.MsgFolderMoveUnread, folder)
 	}
-	return moves, nil
+	return err == nil
 }
 
 // shareRefused: why Share… can't move the pages (moves: folder's, each to
