@@ -172,9 +172,10 @@ const app = {
   get listChoices() { return listChoices; },
   get titleInput() { return titleInput; },
   get descTextarea() { return descTextarea; },
-  // WIP limit: Plan flags a day at >= LIMIT tasks, the first filter tab's
-  // (a filter tab warns at its own: taskrender.js); null none.
-  get LIMIT() { return app.tabs[0]?.limit || null; },
+  // WIP limit: Plan flags a day at >= LIMIT tasks, the shown filter tab's,
+  // on Open the first filter tab's (a filter tab warns at its own too:
+  // taskrender.js); null none.
+  get LIMIT() { return (app.st.tab || app.tabs[0])?.limit || null; },
   get tabLabel() { return tabLabel; },
   get thisYear() { return thisYear; },
   get initList() { return initList; },
@@ -690,8 +691,10 @@ function filterTasks(query = filterQuery()) {
   // A filter tab is Open with its words (tasktabs.js); the filter field's
   // words narrow it further. Its words are parsed again on every call, not
   // kept parsed: a date word (by:today, by:+1) then moves on at midnight.
+  // Closed takes the tab's words but its days (closedTabWords).
   const tab = st.tab && st.activeView !== 'closed' ? parseFilter(st.tab.words, people, listHome, todayStr()) : null;
-  return tasksInView(app.shownTasks(), parseFilter(query, people, listHome, todayStr()), tab ? 'open' : app.shown(), tab);
+  const f = parseFilter(`${query} ${app.closedTabWords()}`, people, listHome, todayStr());
+  return tasksInView(app.shownTasks(), f, tab ? 'open' : app.shown(), tab);
 }
 
 Object.assign(app, initTaskOrder(app));

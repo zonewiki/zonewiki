@@ -312,6 +312,19 @@ const spansDays = days => days.dated && (days.to === null || days.to > days.from
 // The tab's first day is today: tasks are swiped there as on Today.
 const takesToday = (days, today) => days.dated && days.from === today;
 
+// What an empty tab covering `days` (tabDays) says, its days written by
+// fmt: Today's own words on one day that is today; the last day it covers,
+// or the first of an open-ended one; an undated tab no day at all.
+function tabEmptyWords(days, today, fmt) {
+  if (!days.dated) return 'Nothing here';
+  if (days.from === today && days.to === today) return 'Nothing planned for today';
+  return days.to ? `Nothing planned up to ${fmt(days.to)}` : `Nothing planned from ${fmt(days.from)}`;
+}
+
+// The words `q` without its date words (by:, start:, due:, as parseFilter
+// reads them): a tab's tags, lists and people, which Closed takes over.
+const undatedWords = q => (q || '').trim().split(/\s+/).filter(w => w && !/^(by|start|due):/i.test(w)).join(' ');
+
 // The filter tab a link's ?view=<name> names, of the tabs' names in order:
 // its index, -1 none. `_` stands for a space, the case doesn't count.
 function tabNamed(names, word) {
@@ -1066,7 +1079,7 @@ const TasksCore = {
   rankTags, sanitizeTagInput,
   parseFilter, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
-  tabDays, tabStartDay, spansDays, takesToday, tabNamed,
+  tabDays, tabStartDay, spansDays, takesToday, tabEmptyWords, undatedWords, tabNamed,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
 };
 

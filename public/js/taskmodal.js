@@ -6,7 +6,7 @@
 // once js/taskquick.js's.
 import TasksCore from '../tasks-core.js';
 import { html, putHtml } from './html.js';
-import { attachTagAc, dateOffset, listForField, loadPeople, people, showNotice, tagWordOf } from './taskutil.js';
+import { attachTagAc, listForField, loadPeople, people, showNotice, tagWordOf } from './taskutil.js';
 
 const { tagCounts, rankTags } = TasksCore;
 
@@ -519,7 +519,7 @@ function openEditModal(taskId, opts) {
   app.setNotesPreview(false, false);
   document.getElementById('task-edit-due' + app.sfx).value = task ? task.due_date || '' : '';
   document.getElementById('task-edit-start' + app.sfx).value = task ? task.start_date || ''
-    : opts && 'start_date' in opts ? opts.start_date || '' : (app.firstTab() && st.activeView !== 'closed' ? dateOffset(0) : '');
+    : opts && 'start_date' in opts ? opts.start_date || '' : TasksCore.tabStartDay(app.shownDays()) || '';
   const startTags = task ? task.tags || []
     : givenTags ? defaultTags.split(',').map(app.cleanTag).filter(Boolean) : app.filterDefaultTags();
   editChips.set(startTags, true);

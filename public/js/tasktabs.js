@@ -4,7 +4,7 @@
 // app (its state in app.st).
 
 import TasksCore from '../tasks-core.js';
-import { people } from './taskutil.js';
+import { people, todayStr } from './taskutil.js';
 
 const { parseFilter, tagParamToQuery } = TasksCore;
 
@@ -32,9 +32,15 @@ const tabs = Array.from(app.tabsEl.querySelectorAll('[data-tab]')).map(b => ({
 // tab, 'open' or 'plan' the Open tab drawn that way, 'closed'.
 const tabOf = word => tabs[/^tab:\d+$/.test(word || '') ? Number(word.slice(4)) : -1] || null;
 const isWord = word => ['open', 'plan', 'closed'].includes(word) || !!tabOf(word);
-// The first filter tab is shown (Today's rules: a new task starts today,
-// swipes, no Plan, the empty state).
-const firstTab = () => st.tab?.index === 0;
+// The days a filter tab covers (TasksCore.tabDays of its date words, read
+// on today's date each time: by:+1 moves on at midnight), which its rules
+// go by: a new task's start, swipes, Plan, the empty state. Open's none.
+const daysOf = (tab = st.tab) => TasksCore.tabDays(tab ? parseFilter(tab.words, people, app.listHome, todayStr()).dates : [], todayStr());
+// The shown tab's, while it is shown (not in Closed).
+const shownDays = () => daysOf(st.activeView === 'closed' ? null : st.tab);
+// The words Closed takes over from the tab it was opened from: its tags,
+// lists and people, not its days ('' from Open).
+const closedTabWords = () => st.activeView === 'closed' && st.tab ? TasksCore.undatedWords(st.tab.words) : '';
 // shown: the word of what is shown now; tabWord: of the tab button marked.
 const shown = () => st.activeView !== 'closed' && st.tab ? `tab:${st.tab.index}` : st.activeView;
 const tabWord = () => st.activeView === 'closed' ? 'closed' : st.tab ? `tab:${st.tab.index}` : 'open';
@@ -55,7 +61,9 @@ function syncClosedLink() {
   // Any word of the filter: list:, from:, ! and is:updated too; but not the
   // view's own list (a list's or the Inbox's locked list: chip): the count
   // is of that list already (scopeQuery).
-  const filtering = TasksCore.filterActive(parseFilter(filterQuery(scopeWord), people, app.listHome));
+  // A tab's own words count too: Closed takes them over (closedTabWords).
+  const tabWords = st.tab ? TasksCore.undatedWords(st.tab.words) : '';
+  const filtering = TasksCore.filterActive(parseFilter(`${filterQuery(scopeWord)} ${tabWords}`, people, app.listHome));
   app.closedLink.textContent = st.activeView === 'closed' ? `← Back to ${app.tabLabel(st.lastTab)}`
     : filtering ? 'Closed →'
     : `Closed${st.closedCount != null ? ` (${st.closedCount})` : ''} →`;
@@ -191,5 +199,5 @@ if (app.filterSearch) {
   });
 }
 
-return { tabButtons, tabs, tabOf, isWord, firstTab, tabWord, wordOf, syncClosedLink, markActiveTab, switchTab, embedFilterWords, filterChips, filterQuery, userFiltering, shown, showFilter, syncFilterShown };
+return { tabButtons, tabs, tabOf, isWord, daysOf, shownDays, closedTabWords, tabWord, wordOf, syncClosedLink, markActiveTab, switchTab, embedFilterWords, filterChips, filterQuery, userFiltering, shown, showFilter, syncFilterShown };
 }

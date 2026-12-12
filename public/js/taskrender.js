@@ -60,14 +60,21 @@ function inViewOrder(filtered) {
   return orderedTasks;
 }
 
-// A tab with nothing to show says so (Focus offers the Plan board).
+// A day in an empty tab's words: "up to tomorrow", "from Sep 21".
+const emptyDay = d => formatDate(d).replace(/^(Today|Tomorrow|Yesterday)$/, w => w.toLowerCase());
+
+// A tab with nothing to show says so, by the days a filter tab covers
+// (TasksCore.tabEmptyWords); one of today alone offers the Plan board.
 function renderEmpty() {
   if (st.selectedIds.size) app.clearSelection();
   if (st.activeView === 'updates') {
     putHtml(app.listEl, html`<li class="tasks-empty">No updates. A task someone gives you, a comment on one of yours or a mention shows here.</li>`);
-  } else if (app.firstTab() && st.activeView !== 'closed') {
-    putHtml(app.listEl, html`<li class="tasks-empty">Nothing planned for today. <button type="button" class="btn btn-sm" data-goto-tab="plan">Plan your day</button></li>`);
-    app.listEl.querySelector('[data-goto-tab]').addEventListener('click', () => { st.cut = 'day'; app.switchTab('plan'); });
+  } else if (st.tab && st.activeView !== 'closed') {
+    const days = app.shownDays();
+    const plan = days.dated && days.to === todayStr();
+    putHtml(app.listEl, html`<li class="tasks-empty">${TasksCore.tabEmptyWords(days, todayStr(), emptyDay)}.${plan
+      ? html` <button type="button" class="btn btn-sm" data-goto-tab="plan">Plan your day</button>` : ''}</li>`);
+    app.listEl.querySelector('[data-goto-tab]')?.addEventListener('click', () => { st.cut = 'day'; app.switchTab('plan'); });
   } else {
     putHtml(app.listEl, html`<li class="tasks-empty">No tasks here.</li>`);
   }

@@ -152,15 +152,17 @@ if (app.filterSearch) attachTagAc(app.filterSearch, {
   },
   accept: acceptFilterWord,
 });
-// A new task starts with the tags the filter requires (single-tag words;
-// an OR word doesn't say which one), so it shows up in the current view.
+// A new task starts with the tags the filter and the shown tab require
+// (single-tag words; an OR word doesn't say which one), so it shows up in
+// the current view.
 // [[tasks: new=a,b]] gives new
 // tasks those tags in place of the embed's own filter words.
 const newTags = (app.appEl?.dataset.newTags || '').split(',').filter(Boolean);
 function filterDefaultTags() {
   const locked = new Set(newTags.length ? app.embedFilterWords.map(w => w.toLowerCase()) : []);
   const own = (app.filterChips?.words() || []).filter(w => !locked.has(w.toLowerCase()));
-  const query = newTags.length ? [...own, app.filterSearch?.value || ''].join(' ') : app.filterQuery();
+  const tab = app.st.activeView !== 'closed' && app.st.tab ? app.st.tab.words : '';
+  const query = [newTags.length ? [...own, app.filterSearch?.value || ''].join(' ') : app.filterQuery(), tab].join(' ');
   return [...newTags, ...parseFilter(query).tagGroups.filter(g => g.length === 1).map(g => g[0])];
 }
 // Likewise its assignee: the one user the filter names (@anna, or @me),

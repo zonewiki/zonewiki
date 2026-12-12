@@ -1114,6 +1114,23 @@ class TestTabDays:
                        f"(TasksCore.tabDays(TasksCore.parseFilter({json.dumps(q)}, null, '', '{TODAY}').dates, '{TODAY}'))")
         assert got == [start, spans, today]
 
+    @pytest.mark.parametrize("q,words", [
+        ("by:today", "Nothing planned for today"),
+        ("by:+2 #work", "Nothing planned up to <2026-07-28>"),
+        ("start:>=+7", "Nothing planned from <2026-08-02>"),
+        ("start:+3", "Nothing planned up to <2026-07-29>"),
+        ("#work", "Nothing here"),
+        ("due:<=+1", "Nothing here"),
+    ])
+    def test_what_an_empty_tab_says(self, q, words):
+        got = run_core(f"TasksCore.tabEmptyWords(TasksCore.tabDays(TasksCore.parseFilter({json.dumps(q)}, null, '', '{TODAY}').dates,"
+                       f" '{TODAY}'), '{TODAY}', d => '<' + d + '>')")
+        assert got == words
+
+    def test_closed_takes_the_tabs_words_but_its_dates(self):
+        got = run_core("TasksCore.undatedWords('by:+2  #work BY:today list:shop start:>=+7 @anna due:none buy')")
+        assert got == "#work list:shop @anna buy"
+
 
 class TestPrivateSpaceAddresses:
     """A private space's list private/<space>/<name> (ParseListAddress): its

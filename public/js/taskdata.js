@@ -68,6 +68,7 @@ import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
  * @property {(ref: string) => string} listLabel
  * @property {() => string} scopeQuery
  * @property {() => string} filterQuery
+ * @property {() => string} closedTabWords
  * @property {() => string|null} activeSort
  * @property {(id: string, day: string) => Promise<unknown>} planOnDay
  * @property {(question: string) => Promise<boolean>} confirmMove
@@ -269,14 +270,15 @@ function fetchClosed() {
   return closedLoading ||= loadClosed().finally(() => { closedLoading = null; });
 }
 // What the Closed view asks the server for: the year, this list's scope,
-// the filter field's words, how many it shows (st.closedLimit) and the
+// the filter field's words and the tab's it came from (closedTabWords), how many it shows (st.closedLimit) and the
 // task a link names, which is among them however far down. The server
 // answers that page and how many there are in all (st.closedTotal): a
 // year of a team's closed tasks is far more than the view shows.
 function closedQuery() {
   const q = new URLSearchParams(app.scopeQuery().slice(1));
   if (st.closedYear) q.set('year', st.closedYear);
-  if (app.filterQuery()) q.set('q', TasksCore.filterAddresses(app.filterQuery(), app.listHome));
+  const words = `${app.filterQuery()} ${app.closedTabWords()}`.trim();
+  if (words) q.set('q', TasksCore.filterAddresses(words, app.listHome));
   q.set('limit', String(st.closedLimit));
   const linked = new URLSearchParams(location.search).get('task');
   if (linked) q.set('task', linked);

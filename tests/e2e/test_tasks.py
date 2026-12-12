@@ -239,6 +239,56 @@ def test_the_first_tab_takes_the_views_group(page, wiki):
     expect(page.locator(".tasks-cut [data-group=list]")).to_have_attribute("aria-pressed", "true")
 
 
+def save_mine_tabs(page, *extra):
+    """My tasks' tabs: Open, Today, then `extra` (name, words). (In a wiki
+    without lists ?mine=1 goes to /tasks: make one.)"""
+    make_list(page, "chores")
+    page.goto("/tasks?mine=1")
+    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
+    tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
+            *({"name": name, "filter": words} for name, words in extra)]
+    assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
+
+
+@pytest.mark.parametrize("words,start,empty,plan", [
+    ("by:+2 #work", 0, "Nothing planned up to ", True),
+    ("start:>=+7 #work", 7, "Nothing planned from ", True),
+    ("#work", None, "Nothing here.", False),
+])
+def test_a_tabs_rules_come_from_its_days(page, wiki, words, start, empty, plan):
+    """A filter tab's rules go by the days its words cover (tabDays): what
+    it says empty, whether it offers Plan, and a new task made on it starts
+    on its first day (none on an undated one) with its single tags."""
+    save_mine_tabs(page, ("Work", words))
+    page.goto("/tasks?mine=1&view=work")
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Work"])
+    expect(page.locator(".tasks-empty")).to_contain_text(empty)
+    day = page.locator(".tasks-cut [data-group=day]")
+    expect(day).to_be_visible() if plan else expect(day).to_be_hidden()
+    page.locator(".tasks-app").get_by_role("button", name="New task").click()
+    modal = page.locator("#task-edit-modal")
+    modal.locator("#task-edit-title").fill("Made on the tab")
+    modal.locator("#task-edit-title").press("Enter")
+    want = None if start is None else (date.today() + timedelta(days=start)).isoformat()
+    wait_for_field(page, "Made on the tab", "tags", ["work"])
+    assert task_by_title(page, "Made on the tab").get("start_date") == want
+
+
+def test_closed_takes_the_tabs_words_but_its_days(page, wiki):
+    """Closed, opened from a filter tab, shows the closed tasks of its tags,
+    lists and people, whenever they started (not its date words), and its
+    link has no count, as with a word in the filter field."""
+    save_mine_tabs(page, ("Work", "by:+2 #work"))
+    for title, tags in (("Old work", ["work"]), ("Old home", ["home"])):
+        page.request.post("/api/tasks", data={"title": title, "tags": tags, "start_date": "2020-01-01"})
+        page.request.put(f"/api/tasks/{task_by_title(page, title)['id']}", data={"completed": True})
+    page.goto("/tasks?mine=1&view=work")
+    expect(page.locator("#task-closed-link")).to_have_text("Closed →")
+    open_tab(page, "closed")
+    expect(card(page, "Old work")).to_be_visible()
+    expect(card(page, "Old home")).to_have_count(0)
+
+
 def test_focus_shows_everything_whose_start_date_has_arrived(page, wiki):
     # The plan date is a *start* date: from that day on the task is available.
     # A task that started days ago is simply part of Focus — not "carried over"
