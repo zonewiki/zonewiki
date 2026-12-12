@@ -8,7 +8,7 @@ internal/commitwords 22/44 50.0%
 internal/content 5171/6464 80.0%
 internal/encoder 600/613 97.9%
 internal/gitrepo 109/125 87.2%
-internal/gitstore 1144/1244 92.0%
+internal/gitstore 1204/1304 92.3%
 internal/history 264/414 63.8%
 internal/jsonobj 37/57 64.9%
 internal/mcp 992/2688 36.9%

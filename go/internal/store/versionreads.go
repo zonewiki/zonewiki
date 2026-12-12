@@ -1,8 +1,8 @@
 // What a version holds and did, read for the layers above from the git
 // store's History (storage.History), as the store's own git read it
 // before (B6.4a2b): a file as a version has it (GitShow, GitBlob), the
-// files a version changed or moved (CommitChanges, CommitsChanges,
-// CommitsRenames, RenamedTo), the latest versions (LatestShas,
+// files a version changed or moved (CommitChanges, and CommitsChanges and
+// CommitsRenames many at once, RenamedTo), the latest versions (LatestShas,
 // NewestFirst), a file's latest versions (HistoryOf, HistorySince,
 // OldestCommit) and a version's diff (gitDiff, GitDiffRange). Each asks
 // within GitTimeout (history) and answers ok false (or an error, or none
@@ -115,81 +115,70 @@ func (st *Store) CommitChanges(sha string) []FileChange {
 	return filesOf(c)
 }
 
-// CommitsChanges and CommitsRenames keep their one git for all the
-// commits until B6.4b1b: storage.History reads one Change a call, and a
-// page history asks for every version of the page (400 versions: 12 ms
-// in one git, 5 s one Change at a time).
-
-// CommitsChanges: the files each of the commits shas changed, by sha, from
-// one git (diff-tree --stdin; -z: a commit's sha, then each file's letter
-// and name): of a merge those it changed against each of its parents
-// (-m), each file once. A commit git didn't answer for (a failed call, an
-// empty commit) has none: its files aren't known, and whoever asks what
-// it says is told in Zonewiki's words (PastSeer.split).
+// CommitsChanges: the files each of the commits shas changed, by sha (a
+// rename a deletion and an addition, as filesOf lists them): of a merge
+// those it changed against each of its parents, each file once. A commit
+// the history didn't answer for (an id it doesn't know, an empty commit;
+// every commit where the history couldn't say) has none: its files
+// aren't known, and whoever asks what it says is told in Zonewiki's words
+// (PastSeer.split).
 func (st *Store) CommitsChanges(shas []string) map[string][]FileChange {
 	out := map[string][]FileChange{}
-	if len(shas) == 0 {
-		return out
-	}
-	r := st.RunGitIn(history.GitTimeout, strings.Join(shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-m", "-r", "--name-status", "--no-renames", "-z")
-	if r.Code != 0 {
-		return out
-	}
-	parts := strings.Split(r.Stdout, "\x00")
-	sha := ""
-	listed := map[string]map[string]bool{} // by sha, its files listed
-	for i := 0; i < len(parts); i++ {
-		switch p := strings.TrimSpace(parts[i]); {
-		case p == "":
-		case history.ShaRE.MatchString(p) && len(p) >= 40:
-			sha = p
-			if listed[sha] == nil {
-				listed[sha] = map[string]bool{}
-			}
-		case i+1 < len(parts) && sha != "":
-			if path := parts[i+1]; !listed[sha][path] {
-				listed[sha][path] = true
-				out[sha] = append(out[sha], FileChange{Path: path, Kind: p[0]})
-			}
-			i++
+	if !st.changesOf(shas, false, func(c storage.Change) {
+		if files := filesOf(c); len(files) > 0 {
+			out[string(c.ID)] = files
 		}
+	}) {
+		return map[string][]FileChange{}
 	}
 	return out
 }
 
 // CommitsRenames: what each of the commits shas renamed, old → new path,
-// as git finds renames against a commit's first parent, asked of one git
-// (the commits on its standard input); none for a commit git didn't
-// answer, or that isn't a commit's id (not asked).
+// as the history finds moves (of a merge none); none for a commit the
+// history didn't answer for, or that isn't a commit's id (not asked), and
+// none at all where it couldn't say.
 func (st *Store) CommitsRenames(shas []string) map[string]map[string]string {
 	got := map[string]map[string]string{}
-	var asked []string
-	for _, sha := range shas {
-		if history.ShaRE.MatchString(sha) {
-			asked = append(asked, sha)
+	if !st.changesOf(shas, true, func(c storage.Change) {
+		if len(c.Parents) > 1 {
+			return
 		}
-	}
-	if len(asked) == 0 {
-		return got
-	}
-	out := st.ownDiff(strings.Join(asked, "\n")+"\n", "diff-tree", "--no-textconv", "--no-ext-diff", "--stdin", "--root", "-M", "-r", "--name-status", "-z").Stdout
-	f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
-	at := ""
-	for i := 0; i < len(f); i++ {
-		switch p := strings.TrimSpace(f[i]); {
-		case history.ShaRE.MatchString(p) && len(p) >= 40: // the commit
-			at = p
-		case strings.HasPrefix(p, "R") && i+2 < len(f) && at != "":
-			if got[at] == nil {
-				got[at] = map[string]string{}
+		for _, f := range c.Files {
+			if f.How != storage.Moved {
+				continue
 			}
-			got[at][f[i+1]] = f[i+2]
-			i += 2
-		default:
-			i++
+			if got[string(c.ID)] == nil {
+				got[string(c.ID)] = map[string]string{}
+			}
+			got[string(c.ID)][f.From] = f.Rel
 		}
+	}) {
+		return map[string]map[string]string{}
 	}
 	return got
+}
+
+// changesOf: see with each of the commits shas (history.ShaRE's; others
+// not asked) the history knows, by its whole id, read together (moves
+// found or not); false where the history couldn't say, though some were
+// seen.
+func (st *Store) changesOf(shas []string, moves bool, see func(c storage.Change)) bool {
+	var ids []storage.Version
+	for _, sha := range shas {
+		if history.ShaRE.MatchString(sha) {
+			ids = append(ids, storage.Version(sha))
+		}
+	}
+	if len(ids) == 0 {
+		return true
+	}
+	h, ctx, cancel, err := st.history()
+	if err != nil {
+		return false
+	}
+	defer cancel()
+	return h.Changes(ctx, ids, storage.ChangesAsk{Moves: moves}, func(c storage.Change) bool { see(c); return true }) == nil
 }
 
 // RenamedTo: which file commit sha renamed to make rel (the history's

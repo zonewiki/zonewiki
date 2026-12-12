@@ -1,12 +1,15 @@
 package store
 
 import (
+	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // versionReadsRepo: a wiki whose a.md is written (wrote), an upload with
@@ -191,5 +194,78 @@ func TestCommitsChangesOfAMergeListsEachFileOnce(t *testing.T) {
 	}
 	if seen["x.md"] != 1 || seen["y.md"] != 1 {
 		t.Errorf("the merge's files: %+v, want x.md and y.md once each", got)
+	}
+}
+
+// A page of 400 versions: CommitsChanges and CommitsRenames (a page
+// history's, every version of the page) cost about what one diff-tree
+// --stdin of them all costs, as before B6.4a2b (once a Change a version,
+// 5 s against 12 ms: owed point 8); 20 times it is ample headroom.
+func TestCommitsChangesOfManyVersionsCostAboutOneGit(t *testing.T) {
+	st := pageHistoryRepo(t)
+	n := 400
+	var b strings.Builder
+	for i := range n {
+		text := fmt.Sprintf("# A\nversion %d\n", i)
+		fmt.Fprintf(&b, "commit refs/heads/main\ncommitter a <a@b> %d +0000\ndata 1\nx\n", 1700000000+i)
+		fmt.Fprintf(&b, "M 100644 inline a.md\ndata %d\n%s\n", len(text), text)
+	}
+	if r := st.RunGitIn(time.Minute, b.String(), "fast-import", "--quiet"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	versionReadsGit(t, st, "symbolic-ref", "HEAD", "refs/heads/main")
+	shas := strings.Fields(versionReadsGit(t, st, "rev-list", "HEAD"))
+	start := time.Now()
+	if r := st.RunGitIn(time.Minute, strings.Join(shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-m", "-r", "--name-status", "--no-renames", "-z"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	one := time.Since(start)
+	start = time.Now()
+	got := st.CommitsChanges(shas)
+	changes := time.Since(start)
+	start = time.Now()
+	st.CommitsRenames(shas)
+	renames := time.Since(start)
+	t.Logf("%d versions: one diff-tree %v, CommitsChanges %v, CommitsRenames %v", n, one, changes, renames)
+	if len(got) != n {
+		t.Errorf("%d of %d versions answered", len(got), n)
+	}
+	if limit := 20 * max(one, 10*time.Millisecond); changes > limit || renames > limit {
+		t.Errorf("CommitsChanges %v, CommitsRenames %v of %d versions; one diff-tree %v", changes, renames, n, one)
+	}
+}
+
+// versionReadsGit: git run in st's wiki, its output trimmed; fails the
+// test where git does.
+func versionReadsGit(t *testing.T, st *Store, args ...string) string {
+	t.Helper()
+	r := st.RunGit(args...)
+	if r.Code != 0 {
+		t.Fatalf("git %v: %s", args, r.Stderr)
+	}
+	return strings.TrimSpace(r.Stdout)
+}
+
+// Where the history's read fails after it handed out some commits (git's
+// log gives them all, then fails), CommitsChanges and CommitsRenames have
+// none: never the commits read before the failure as all there is.
+func TestCommitsChangesFailingPartWayHaveNone(t *testing.T) {
+	st, wrote, changed, moved := versionReadsRepo(t)
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	script := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in log) " + real + " \"$@\"; echo 'fatal: failing on purpose' >&2; exit 128;; esac; done\nexec " + real + " \"$@\"\n"
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	shas := []string{wrote, changed, moved}
+	if got := st.CommitsChanges(shas); len(got) != 0 {
+		t.Errorf("CommitsChanges: %v, want none", got)
+	}
+	if got := st.CommitsRenames(shas); len(got) != 0 {
+		t.Errorf("CommitsRenames: %v, want none", got)
 	}
 }

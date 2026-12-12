@@ -76,6 +76,11 @@ type LogAsk struct {
 	Lines  bool      // count the lines of the Rel's change (with Rel only: ErrUnsupported else)
 }
 
+// ChangesAsk: how Changes reads its versions.
+type ChangesAsk struct {
+	Moves bool // a move as Moved with From, as Change finds it; else a Removed and an Added
+}
+
 // DiffAsk: two versions of a file, or of a file and what is there now.
 type DiffAsk struct {
 	From, To       Version // To "": what is there now; From "": To's first parent (for To "": the newest version)
@@ -141,6 +146,15 @@ type History interface {
 	// Change: the version v (or the short form the store shows, as
 	// ShortVersion), its Files filled, moves found.
 	Change(ctx context.Context, v Version) (Change, error)
+	// Changes: the versions ids name (as Change takes them), each once,
+	// in the order asked, as Change reads each (Files filled, a merge's
+	// against each parent, each file once; moves as ask says), read
+	// together (git: one log of them all): a page's every version at
+	// once. An id the store doesn't know is skipped, no error and no
+	// Change for it: whoever reads a version's files from it takes "none
+	// handed out" for "not known", never for "no files". A failed read is
+	// an error (what was handed out before it is dropped, as a walk's).
+	Changes(ctx context.Context, ids []Version, ask ChangesAsk, see func(Change) bool) error
 	// TextAt: the file rel as v has it, its line ends "\n".
 	TextAt(ctx context.Context, v Version, rel string) (string, error)
 	// OpenAt: the file rel as v has it, byte for byte.

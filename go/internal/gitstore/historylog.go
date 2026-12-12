@@ -217,7 +217,7 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 		if ownText, err = s.ownTextEnv(ctx); err != nil {
 			return err
 		}
-		if lines, err = s.lineCounts(ctx, ownText, revs, ask.Rel); err != nil {
+		if lines, err = s.lineCounts(ctx, ownText, revs, ask); err != nil {
 			return err
 		}
 		see = s.movesCounted(ctx, ownText, ask.Rel, see, &err)
@@ -314,13 +314,7 @@ func logArgs(ask storage.LogAsk, revs []string) (args, env []string, in storage.
 			args = append(args, "--full-diff")
 		}
 	}
-	if ask.Author != "" {
-		args = append(args, "--fixed-strings", "--author=<"+ask.Author+"@zone>", "--author=<"+ask.Author+"@leaf>")
-	}
-	if !ask.Since.IsZero() {
-		args = append(args, "--since="+strconv.FormatInt(ask.Since.Unix(), 10))
-	}
-	args = append(append(args, "--end-of-options"), revs...)
+	args = append(append(append(args, logPicks(ask)...), "--end-of-options"), revs...)
 	switch in = ask.In; {
 	case ask.Rel != "":
 		args = append(args, "--", ask.Rel)
@@ -331,6 +325,18 @@ func logArgs(ask storage.LogAsk, revs []string) (args, env []string, in storage.
 		args = append(args, pathspecs(ask.In, "")...)
 	}
 	return args, env, in
+}
+
+// logPicks: git log's flags for ask's Author and Since.
+func logPicks(ask storage.LogAsk) []string {
+	var args []string
+	if ask.Author != "" {
+		args = append(args, "--fixed-strings", "--author=<"+ask.Author+"@zone>", "--author=<"+ask.Author+"@leaf>")
+	}
+	if !ask.Since.IsZero() {
+		args = append(args, "--since="+strconv.FormatInt(ask.Since.Unix(), 10))
+	}
+	return args
 }
 
 // moves: git's flag for finding moves, or not.
@@ -378,11 +384,16 @@ func changesIn(c storage.Change, in storage.Scope, folded bool) bool {
 // keep until it answers false; an error where git failed, though some
 // were handed.
 func (s *Store) logStream(ctx context.Context, env []string, keep func(storage.Change) bool, args ...string) error {
+	return s.logStreamIn(ctx, "", env, keep, args...)
+}
+
+// logStreamIn: logStream, input on git's stdin.
+func (s *Store) logStreamIn(ctx context.Context, input string, env []string, keep func(storage.Change) bool, args ...string) error {
 	repo, call, err := s.historyRepo(ctx)
 	if err != nil {
 		return err
 	}
-	call.Env = env
+	call.Input, call.Env = input, env
 	var parseErr error
 	r := repo.Stream(ctx, call, func(out io.Reader) bool {
 		stopped, err := logParse(out, keep)
@@ -501,13 +512,19 @@ func hasFile(files []storage.FileChange, rel string) bool {
 	return false
 }
 
-// lineCounts: the lines each commit of revs added and deleted in rel
-// (by id, then by the path git counted them under; -1 where binary), of
-// its own text (env ownTextEnv's; no textconv nor external diff), from
-// one git log --numstat of rel alone: never a whole commit's count.
-func (s *Store) lineCounts(ctx context.Context, env, revs []string, rel string) (map[string]map[string]int, error) {
-	args := append(append([]string{}, logConfig...), "log", "-z", "--format=%x1e%H", "--numstat", "--no-textconv", "--no-ext-diff", "--diff-merges=first-parent", "--end-of-options")
-	r, err := s.historyGit(ctx, "", env, append(append(args, revs...), "--", rel)...)
+// lineCounts: the lines each commit of revs added and deleted in ask's
+// Rel (by id, then by the path git counted them under; -1 where binary),
+// of its own text (env ownTextEnv's; no textconv nor external diff), from
+// one git log --numstat of the Rel alone (never a whole commit's count),
+// of the commits Log hands out: as ask picks them, in its order, at most
+// its Max.
+func (s *Store) lineCounts(ctx context.Context, env, revs []string, ask storage.LogAsk) (map[string]map[string]int, error) {
+	args := append(append([]string{}, logConfig...), "log", "-z", "--date-order", "--format=%x1e%H", "--numstat", "--no-textconv", "--no-ext-diff", "--diff-merges=first-parent")
+	if ask.Max > 0 {
+		args = append(args, "--max-count="+strconv.Itoa(ask.Max))
+	}
+	args = append(append(args, logPicks(ask)...), "--end-of-options")
+	r, err := s.historyGit(ctx, "", env, append(append(args, revs...), "--", ask.Rel)...)
 	if err != nil {
 		return nil, err
 	} else if r.Code != 0 {

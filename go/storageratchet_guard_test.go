@@ -334,7 +334,6 @@ var storageReadsToday = map[string]int{
 	"internal/content/changes.go ChangesSeen":                    1,
 	"internal/content/changes.go GitLog":                         1,
 	"internal/content/changes.go UncommittedEntries":             1,
-	"internal/content/changes.go renames.of":                     1,
 	"internal/content/contentstruct.go NewIn":                    1,
 	"internal/content/cuttemps.go SweepAtStart":                  4,
 	"internal/content/cuttemps.go cutPacks":                      2,

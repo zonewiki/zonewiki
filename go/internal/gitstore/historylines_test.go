@@ -82,3 +82,26 @@ func TestGitstoreLogWhoseMoveCantBeCountedFails(t *testing.T) {
 		t.Errorf("no error (%d versions handed out)", seen)
 	}
 }
+
+// Log's Lines count only the versions the log hands out: at most its Max
+// (owed point 7, L-1: no count of every version back to the first), and
+// those of its Author.
+func TestGitstoreLogCountsLinesOfTheVersionsItHandsOut(t *testing.T) {
+	t.Parallel()
+	dir, h, _ := historyLinesRepo(t)
+	s := h.(*Store)
+	revs := []string{"HEAD"}
+	for _, c := range []struct {
+		ask  storage.LogAsk
+		want int
+	}{
+		{storage.LogAsk{Rel: "a.md"}, 3},
+		{storage.LogAsk{Rel: "a.md", Max: 1}, 1},
+		{storage.LogAsk{Rel: "a.md", Author: "nobody"}, 0},
+	} {
+		got, err := s.lineCounts(t.Context(), nil, revs, c.ask)
+		if err != nil || len(got) != c.want {
+			t.Errorf("lineCounts(%+v) in %s: %d versions %v, want %d", c.ask, dir, len(got), err, c.want)
+		}
+	}
+}
