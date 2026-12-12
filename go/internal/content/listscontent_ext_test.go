@@ -234,6 +234,13 @@ func TestFilterCases(t *testing.T) {
 		if got := cn.ParseTaskFilter(c.Q, owner(c.Home)).Matches(cn, task, access.AsUser("anna")); got != c.Want {
 			t.Errorf("%s (%q): %v, want %v", c.Name, c.Q, got, c.Want)
 		}
+		// A case of date words alone is search_tasks' too (DateWords),
+		// where a day that names none is refused before any task is read.
+		if f, rest, bad := cn.DateWords(c.Q, cn.Today()); strings.TrimSpace(rest) == "" && bad == "" {
+			if got := f.Matches(cn, task, access.AsUser("anna")); got != c.Want {
+				t.Errorf("%s (%q), as search_tasks' date words: %v, want %v", c.Name, c.Q, got, c.Want)
+			}
+		}
 	}
 }
 
@@ -589,8 +596,8 @@ func TestDateWordsLeaveTheRestOfTheQuery(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
 	clock(t, cn, time.Date(2026, 12, 10, 12, 0, 0, 0, cn.Zone())) // a Thursday
-	f, rest, bad := cn.DateWords(`budget BY:fri "meet due:x then" -start:y due:<=+2 notes`)
-	if got := strings.Join(rest, " "); got != `budget "meet due:x then" -start:y notes` || bad != "" {
+	f, rest, bad := cn.DateWords(`budget BY:fri "meet due:x then" -start:y due:<=+2 notes`, cn.Today())
+	if got := strings.Join(strings.Fields(rest), " "); got != `budget "meet due:x then" -start:y notes` || bad != "" {
 		t.Errorf("rest %q, bad %q", got, bad)
 	}
 	for due, want := range map[string]bool{"2026-12-11": true, "2026-12-12": false} {
@@ -598,8 +605,15 @@ func TestDateWordsLeaveTheRestOfTheQuery(t *testing.T) {
 			t.Errorf("due %s: %v", due, got)
 		}
 	}
+	// A quote that opens no phrase, as the search reads one (ParseQuery):
+	// the date word in its reach is still one.
+	for q, want := range map[string]string{`"budget by:today`: `"budget`, `x"a by:today b"`: `x"a b"`} {
+		if _, rest, _ := cn.DateWords(q, cn.Today()); strings.Join(strings.Fields(rest), " ") != want {
+			t.Errorf("%s: rest %q, want %q", q, rest, want)
+		}
+	}
 	for q, want := range map[string]string{"due:xyz by:nope": "due:xyz", "a by:": "by:", "due:none by:today": ""} {
-		if _, _, bad := cn.DateWords(q); bad != want {
+		if _, _, bad := cn.DateWords(q, cn.Today()); bad != want {
 			t.Errorf("%s: bad %q, want %q", q, bad, want)
 		}
 	}

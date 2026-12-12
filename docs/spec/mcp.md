@@ -330,7 +330,7 @@ A task with news says in its line of facts what is new, all of it since the user
 
 With a query (at most 500 characters, as `search_wiki`'s), ranked by BM25 within the filter (fused with semantic hits: Retrieval).
 The query also takes the Tasks filter's date words, read on the wiki's today (the day the answer starts with): `by:D` (Today's rule up to day D: started or due by then, carried over and overdue too), `start:D` and `due:D` (that date on D, or `<`, `<=`, `>`, `>=` D; `none`: without it), D as quick-add reads a day (`today`, `tomorrow`, a weekday, `+3`, `+2w`, ISO; Filtering in `docs/spec/tasks.md`).
-They are taken out of the query before the search reads it (`DateWords`, the filter's own `takeDateWord`), so `by:tomorrow` alone lists by deadline and `by:tomorrow budget` ranks by `budget` among them; one inside a `"phrase"` or after a `-` stays the search's.
+They are taken out of the query before the search reads it (`DateWords`, the filter's own `takeDateWord` over the parts the search reads, `TakeWords`), so `by:tomorrow` alone lists by deadline and `by:tomorrow budget` ranks by `budget` among them; one inside a `"phrase"` or after a `-` stays the search's.
 A date word that names no day (`due:xyz`, `by:`) is a tool error saying which word isn't a day, where the Tasks filter finds nothing: an assistant that misread a day learns it rather than reporting no tasks.
 The query's `in:` keeps the tasks of one place (`in:private`, a space's `in:dev`, the main space's `in:main`); `is:page` or `is:note` find no task; `is:open` and `is:done` say the same as `status`.
 Without, open tasks by deadline, then start date, then title, done ones newest first.

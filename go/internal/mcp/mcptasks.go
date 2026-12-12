@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
@@ -231,6 +232,7 @@ type taskSearch struct {
 	order    string // deadline or manual
 	lists    map[string]wiki.ListInfo
 	dates    func(*wiki.Task) bool // the query's by:, start: and due: hold
+	today    time.Time             // the wiki's, read once: the answer's and the date words'
 }
 
 func (tl *Tools) searchTasks(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
@@ -262,7 +264,7 @@ func (tl *Tools) taskSearchAsked(args jsonobj.Obj, user asker.Asker) (*taskSearc
 	if _, err := queryArg(args, false); err != nil {
 		return nil, err
 	}
-	s := &taskSearch{assignee: assignee, lists: tl.wk.TaskLists(user)}
+	s := &taskSearch{assignee: assignee, lists: tl.wk.TaskLists(user), today: tl.wk.Today()}
 	if list = tasksyntax.CleanList(strings.TrimLeft(strings.TrimSpace(list), "#")); list != "" {
 		if l, ok := tasksyntax.ResolveList(list, s.lists); ok {
 			s.scope = l.Ref
@@ -300,7 +302,7 @@ func (tl *Tools) taskSearchAsked(args jsonobj.Obj, user asker.Asker) (*taskSearc
 }
 
 // taskSearchWords: s's tags, the query's date words (DateWords: by:,
-// start:, due:, on the wiki's today) and the rest of the query, the
+// start:, due:, on s.today) and the rest of the query, the
 // search's. A date word that names no day would find nothing, so it is
 // refused, saying which.
 func (tl *Tools) taskSearchWords(s *taskSearch, tag, query string, user asker.Asker) error {
@@ -310,12 +312,12 @@ func (tl *Tools) taskSearchWords(s *taskSearch, tag, query string, user asker.As
 			s.want[t] = true
 		}
 	}
-	dates, rest, bad := tl.wk.DateWords(query)
+	dates, rest, bad := tl.wk.DateWords(query, s.today)
 	if bad != "" {
 		return ToolErr(bad + " names no day: a day is today, tomorrow, a weekday, +3, +2w or YYYY-MM-DD")
 	}
 	s.dates = func(t *wiki.Task) bool { return dates.Matches(tl.wk.Content, t, user) }
-	s.q = textsearch.ParseQuery(strings.Join(rest, " "))
+	s.q = textsearch.ParseQuery(rest)
 	return nil
 }
 
@@ -436,7 +438,7 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*wiki.SearchDoc, user asker.Ask
 // the first of them, as many as s asks.
 func (tl *Tools) taskSearchText(docs []*wiki.SearchDoc, s *taskSearch, base string, user asker.Asker) string {
 	limit := s.limit
-	day := tasksyntax.IsoDay(tl.wk.Today())
+	day := tasksyntax.IsoDay(s.today)
 	if len(docs) == 0 {
 		return "Today is " + day + ". No matching tasks."
 	}

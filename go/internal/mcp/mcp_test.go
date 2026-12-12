@@ -325,10 +325,9 @@ func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
 }
 
 // search_tasks' query takes the Tasks filter's date words, read on the
-// wiki's today: by:D started or due by D (overdue too), due: and start:
-// compared with D or none, beside words the search ranks by; one inside a
-// "phrase" or after a - is the search's. A word that names no day is
-// refused, saying which, rather than finding nothing.
+// wiki's today (what they match: TestFilterCases), beside words the search
+// ranks by; one inside a "phrase" or after a - is the search's. A word
+// that names no day is refused, saying which, rather than finding nothing.
 func TestSearchTasksTakesDateWords(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	day := func(n int) string { return wk.Today().AddDate(0, 0, n).Format("2006-01-02") }
@@ -345,11 +344,7 @@ func TestSearchTasksTakesDateWords(t *testing.T) {
 	tl, user := toolsFor(wk), wiki.AsUser("")
 	for _, c := range []struct{ query, want string }{
 		{"by:tomorrow", "alpha bravo charlie"},
-		{"BY:today", "alpha bravo"},
-		{"due:>tomorrow", "delta"},
-		{"due:<=" + day(0) + " start:none", "alpha bravo"},
 		{"due:none", "charlie echo"},
-		{"start:+3", "delta"},
 		{"by:tomorrow bravo", "bravo"},
 		{`"undated by:tomorrow"`, "echo"},
 		{"-due:x by:+5", "alpha bravo charlie delta"},

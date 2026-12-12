@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
+	"zonewiki/internal/textsearch"
 )
 
 // AssigneeGone: the shared task's assignee no longer has it
@@ -319,22 +320,21 @@ func (f *taskFilter) takeDateWord(cn *Content, w string, today time.Time) bool {
 }
 
 // DateWords: the filter's date words in q (takeDateWord: by:, start:,
-// due:, read on the wiki's today) as a filter, the rest of q's words, and
-// the first date word that names no day ("" when each names one), so
-// search_tasks' query takes them beside the search's own words and can
-// say which word isn't a day. A word inside a "phrase" stays in it.
-func (cn *Content) DateWords(q string) (f taskFilter, rest []string, bad string) {
-	today, quoted := cn.Today(), false
-	for _, w := range strings.Fields(q) {
-		if !quoted && f.takeDateWord(cn, w, today) {
-			if d := f.dates[len(f.dates)-1]; d.day == "" && d.op != "none" && bad == "" {
-				bad = w
-			}
-			continue
+// due:, read on today) as a filter, the rest of q, and the first date word
+// that names no day ("" when each names one), so search_tasks' query
+// takes them beside the search's own words and can say which word isn't
+// a day. Only the words the search reads as plain ones are offered
+// (TakeWords): one in a "phrase" or after a - stays the search's.
+func (cn *Content) DateWords(q string, today time.Time) (f taskFilter, rest, bad string) {
+	rest = textsearch.TakeWords(q, func(w string) bool {
+		if !f.takeDateWord(cn, w, today) {
+			return false
 		}
-		quoted = quoted != (strings.Count(w, `"`)%2 == 1)
-		rest = append(rest, w)
-	}
+		if d := f.dates[len(f.dates)-1]; d.day == "" && d.op != "none" && bad == "" {
+			bad = w
+		}
+		return true
+	})
 	return f, rest, bad
 }
 

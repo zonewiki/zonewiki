@@ -813,3 +813,19 @@ func TestFuse(t *testing.T) {
 		t.Errorf("no duplicates: %q", got)
 	}
 }
+
+// TakeWords offers the plain words as ParseQuery reads them: not a closed
+// "phrase", not a -word; a quote that opens no phrase is part of a word.
+func TestTakeWordsOffersThePlainWords(t *testing.T) {
+	take := func(w string) bool { return strings.HasPrefix(w, "by:") }
+	for raw, want := range map[string]string{
+		`a by:x "b by:y" -by:z c`: `a "b by:y" -by:z c`,
+		`"open by:x`:              `"open`,
+		`x"a by:y b"`:             `x"a b"`,
+		`by:x`:                    ``,
+	} {
+		if got := strings.Join(strings.Fields(TakeWords(raw, take)), " "); got != want {
+			t.Errorf("%s: %q, want %q", raw, got, want)
+		}
+	}
+}

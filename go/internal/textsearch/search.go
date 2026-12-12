@@ -339,6 +339,22 @@ func ParseQuery(raw string) *Query {
 	return q
 }
 
+// TakeWords: raw without the plain words take takes, its parts read as
+// ParseQuery reads them (a "phrase" and a -word are never offered), so a
+// caller's own filter words (search_tasks' date words) leave the query
+// before the search reads it.
+func TakeWords(raw string, take func(w string) bool) string {
+	var out strings.Builder
+	last := 0
+	for _, m := range queryPartRE.FindAllStringSubmatchIndex(raw, -1) {
+		if m[6] >= 0 && m[3] == m[2] && take(raw[m[6]:m[7]]) {
+			out.WriteString(raw[last:m[0]])
+			last = m[1]
+		}
+	}
+	return out.String() + raw[last:]
+}
+
 // Phrase: the query's words as one phrase, when there are two or more.
 func (q *Query) Phrase() string {
 	if len(strings.Fields(q.Text)) >= 2 {
