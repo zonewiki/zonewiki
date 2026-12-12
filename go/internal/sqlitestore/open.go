@@ -14,7 +14,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
+	"os"
+	"strings"
 
 	_ "modernc.org/sqlite" // the driver, registered as "sqlite"
 )
@@ -46,9 +49,17 @@ type Store struct {
 // tables, at SchemaVersion) when the file is missing or empty. It refuses,
 // and changes nothing, where the database was made at another schema
 // version (ErrNewerSchema for a newer one), where it holds tables and no
-// version (not a store), and where WAL can't be turned on, since readers
-// would then wait for the writer.
+// version (not a store), where it is at SchemaVersion without the tables
+// and meta's rows a store has, and where WAL can't be turned on, since
+// readers would then wait for the writer. What it refuses it asks on a
+// read-only connection without pragmas (probe), so the file isn't
+// switched to WAL or locked for writing first.
 func Open(ctx context.Context, path string, o Options) (*Store, error) {
+	name := "file:" + (&url.URL{Path: path}).EscapedPath() + "?"
+	fresh, err := probe(ctx, path, name)
+	if err != nil {
+		return nil, fmt.Errorf("sqlitestore %s: %w", path, err)
+	}
 	durability := "FULL"
 	if o.NoSync {
 		durability = "NORMAL"
@@ -57,14 +68,13 @@ func Open(ctx context.Context, path string, o Options) (*Store, error) {
 		"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(" + durability + ")",
 		"foreign_keys(1)", "cache_size(-2000)", "mmap_size(0)",
 	}}
-	name := "file:" + (&url.URL{Path: path}).EscapedPath() + "?"
 	w, err := sql.Open("sqlite", name+pragmas.Encode()+"&_txlock=immediate")
 	if err != nil {
 		return nil, err
 	}
 	w.SetMaxOpenConns(1)
 	s := &Store{write: w}
-	if err := s.prepare(ctx); err != nil {
+	if err := s.prepare(ctx, fresh); err != nil {
 		w.Close()
 		return nil, fmt.Errorf("sqlitestore %s: %w", path, err)
 	}
@@ -82,15 +92,69 @@ func (s *Store) Close() error {
 	return errors.Join(s.read.Close(), s.write.Close())
 }
 
-// prepare: the database checked at the writer's first connection, and
-// made at SchemaVersion if it is new, in one transaction.
-func (s *Store) prepare(ctx context.Context) error {
+// storeTables: the tables a store has, which probe asks for in a database
+// at SchemaVersion.
+var storeTables = []string{"meta", "blobs", "chunks", "entries", "versions", "changes"}
+
+// probe: whether the database at path (name: its URI, ending in "?") is
+// new, missing or empty, to be made; nil for a store at SchemaVersion with
+// its tables and meta's stamp and id; else why it is refused. Asked on a
+// connection that only reads (mode=ro) and sets no pragma, so a file
+// refused is left byte for byte.
+func probe(ctx context.Context, path, name string) (fresh bool, err error) {
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	} else if err != nil {
+		return false, err
+	}
+	db, err := sql.Open("sqlite", name+"mode=ro")
+	if err != nil {
+		return false, err
+	}
+	defer db.Close()
+	var version, tables, ours, rows int
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return false, err
+	}
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema").Scan(&tables); err != nil {
+		return false, err
+	}
+	switch {
+	case version > SchemaVersion:
+		return false, fmt.Errorf("%w (schema %d; this one knows %d)", ErrNewerSchema, version, SchemaVersion)
+	case version == 0 && tables == 0:
+		return true, nil
+	case version != SchemaVersion:
+		return false, fmt.Errorf("schema version %d with %d tables: not a store this Zonewiki made", version, tables)
+	}
+	q := "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN ('" + strings.Join(storeTables, "', '") + "')"
+	if err := db.QueryRowContext(ctx, q).Scan(&ours); err != nil {
+		return false, err
+	}
+	if ours == len(storeTables) {
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM meta WHERE key IN ('stamp', 'store')").Scan(&rows); err != nil {
+			return false, err
+		}
+	}
+	if ours != len(storeTables) || rows != 2 {
+		return false, fmt.Errorf("schema version %d without a store's tables and meta's two rows (%d of %d tables, %d rows): not a store", version, ours, len(storeTables), rows)
+	}
+	return false, nil
+}
+
+// prepare: WAL checked at the writer's first connection, and a new
+// database (fresh, by probe) made at SchemaVersion in one transaction,
+// which finds it still empty first.
+func (s *Store) prepare(ctx context.Context, fresh bool) error {
 	var mode string
 	if err := s.write.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
 		return err
 	}
 	if mode != "wal" {
 		return fmt.Errorf("journal mode %q, not WAL: readers would wait for the writer", mode)
+	}
+	if !fresh {
+		return nil
 	}
 	tx, err := s.write.BeginTx(ctx, nil)
 	if err != nil {
@@ -104,13 +168,8 @@ func (s *Store) prepare(ctx context.Context) error {
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema").Scan(&tables); err != nil {
 		return err
 	}
-	switch {
-	case version > SchemaVersion:
-		return fmt.Errorf("%w (schema %d; this one knows %d)", ErrNewerSchema, version, SchemaVersion)
-	case version == SchemaVersion:
-		return nil
-	case version != 0 || tables != 0:
-		return fmt.Errorf("schema version %d with %d tables: not a store this Zonewiki made", version, tables)
+	if version != 0 || tables != 0 {
+		return fmt.Errorf("made by another while it was opened (schema version %d, %d tables)", version, tables)
 	}
 	id := make([]byte, 16)
 	rand.Read(id)

@@ -315,9 +315,9 @@ case "${1:-up}" in
     # faultpoints, of the two packages it changes, and the wiki's naming
     # killed at each write of a start; and the SQLite store's build, -tags
     # sqlitestore, vetted, its package tested, and a plain build's modules
-    # checked as the release's are (scripts/released-modules.sh); each package's own coverage from the
-    # race run against go/owncoverage.txt, scripts/owncoverage.sh, the other
-    # two runs not counted), then the unit/API
+    # checked as the release's are (scripts/released-modules.sh); each
+    # package's own coverage from the race run against go/owncoverage.txt,
+    # scripts/owncoverage.sh, the other runs not counted), then the unit/API
     # tests against it (API_TESTS), in the tools image (Containerfile.tools).
     # In CI on a v* tag (GITHUB_REF, GitHub's and Forgejo's): the tag is the
     # version the binary says (go/internal/store/config.go), or nothing is released, since

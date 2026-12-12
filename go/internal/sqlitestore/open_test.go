@@ -173,3 +173,66 @@ func TestOpenRefusesAFileThatIsNoDatabase(t *testing.T) {
 		t.Errorf("the file changed: %q", got)
 	}
 }
+
+// sqliteForeign: a database at a new path in rollback mode (not WAL), as
+// another program leaves one, made by qs; its bytes after closing.
+func sqliteForeign(t *testing.T, qs ...string) (string, []byte) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "other.db")
+	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: path}).EscapedPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range qs {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path, b
+}
+
+func TestOpenLeavesAFileItRefusesByteForByte(t *testing.T) {
+	cases := map[string][]string{
+		"a newer schema":     {"CREATE TABLE meta (x)", "PRAGMA user_version = 2"},
+		"tables, no version": {"CREATE TABLE notes (x)", "INSERT INTO notes VALUES (1)"},
+		"an unknown version": {"PRAGMA user_version = -1"},
+	}
+	for name, qs := range cases {
+		path, before := sqliteForeign(t, qs...)
+		if _, err := Open(context.Background(), path, Options{}); err == nil {
+			t.Fatalf("%s: Open took it", name)
+		} else if name == "a newer schema" && !errors.Is(err, ErrNewerSchema) {
+			t.Errorf("%s: %v, want ErrNewerSchema", name, err)
+		}
+		if after, _ := os.ReadFile(path); string(after) != string(before) {
+			t.Errorf("%s: the file changed though Open refused it (bytes 18, 19: %v, were %v)", name, after[18:20], before[18:20])
+		}
+		for _, side := range []string{"-wal", "-shm", "-journal"} {
+			if _, err := os.Stat(path + side); err == nil {
+				t.Errorf("%s: Open left %s beside it", name, filepath.Base(path+side))
+			}
+		}
+	}
+}
+
+func TestOpenRefusesAStoreWithoutWhatItReadsAtOpen(t *testing.T) {
+	path, _ := sqliteForeign(t, "PRAGMA user_version = 1")
+	if s, err := Open(context.Background(), path, Options{}); err == nil {
+		s.Close()
+		t.Error("a database at the schema's version without its tables was taken as a store")
+	}
+	s, path := sqliteOpenFresh(t, Options{})
+	s.Close()
+	if _, err := sqliteRaw(t, path).Exec("DELETE FROM meta WHERE key = 'store'"); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := Open(context.Background(), path, Options{}); err == nil {
+		s.Close()
+		t.Error("a store without its id in meta was opened")
+	}
+}

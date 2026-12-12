@@ -1206,7 +1206,7 @@ Nothing else; add a dependency only when it clearly pays for itself.
 raise a version,
 run `./run.sh test` and `./run.sh e2e`,
 and commit the new pins.
-**What Zonewiki ships keeps its license notices**: a new or updated Go module, Go release or model changes `THIRD_PARTY_LICENSES`, a new vendored library brings its `LICENSE`; `tests/test_image.py` checks.
+**What Zonewiki ships keeps its license notices**: a new or updated Go module a release links (not the SQLite driver's, above), Go release or model changes `THIRD_PARTY_LICENSES`, a new vendored library brings its `LICENSE`; `tests/test_image.py` checks.
 The binary carries them all (`zonewiki licenses` prints them).
 
 - `highlight.js` 11.9.0 is vendored in `public/vendor/highlight/`, committed as downloaded: no CDN, no npm.
