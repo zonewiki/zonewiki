@@ -184,11 +184,7 @@ var landOnPathsToday = map[string]int{
 	"internal/content/pagemoves.go MoveFolder":          1,
 	"internal/content/pagemoves.go movePage":            1,
 	"internal/content/pageops.go EnsurePrivateHome":     1,
-	"internal/content/pageopsedit.go ChangePageOp":      1,
-	"internal/content/pageopsedit.go DeletePageOp":      1,
-	"internal/content/pageopsedit.go SetAsideOp":        2,
 	"internal/content/pageopsedit.go WritePagesOp":      1, // the import's uploads beside its pages' Writes, until B6.2b
-	"internal/content/pageopsedit.go restoreText":       1,
 	"internal/content/pageopsimport.go importHome":      1,
 	"internal/content/pageopsrename.go RenameTagOp":     1,
 	"internal/content/pageopsundo.go ApplyUndo":         1,

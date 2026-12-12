@@ -24,14 +24,21 @@ func (cn *Content) readPage(ctx context.Context, slug string) (string, error) {
 // currentPage: readPage as pagefiles.CurrentText answers: nil and no error
 // where the page isn't there.
 func (cn *Content) currentPage(ctx context.Context, slug string) (*string, error) {
-	text, err := cn.readPage(ctx, slug)
+	text, _, err := cn.currentPageAt(ctx, slug)
+	return text, err
+}
+
+// currentPageAt: currentPage and the stamp of the read (the zero Stamp
+// where the page isn't there): what a write made from it rests on.
+func (cn *Content) currentPageAt(ctx context.Context, slug string) (*string, storage.Stamp, error) {
+	text, at, err := cn.PageStore().Read(ctx, path.Clean(slug))
 	switch {
 	case errors.Is(err, storage.ErrNotExist):
-		return nil, nil
+		return nil, storage.Stamp{}, nil
 	case err != nil:
-		return nil, err
+		return nil, storage.Stamp{}, err
 	}
-	return &text, nil
+	return &text, at, nil
 }
 
 // pageThere: whether the page slug is there (cleaned, as readPage cleans

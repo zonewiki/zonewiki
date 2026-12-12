@@ -72,7 +72,7 @@ func (cn *Content) CreateQuicknote(user access.Asker, title string, content *str
 		if err := cn.CheckRoom(int64(len(text))); err != nil {
 			return "", err
 		}
-		written, err := cn.landFiles(user, []fileLand{{path: path, text: &text}}, nil,
+		written, _, err := cn.landFiles(user, []fileLand{{path: path, text: &text}}, FileWrites{},
 			store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(slug) + suffix})
 		if len(written) > 0 {
 			cn.Added(int64(len(text)))

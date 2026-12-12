@@ -168,28 +168,29 @@ type fileLand struct {
 
 // landFiles: the door of the writes the git store places itself
 // (store.Landing's Writes): what WriteFiles asks first, of all files at
-// once (GuidePullsRefused, then first), then l with files as its Writes,
-// in their order, each with its Expect (at), landed in one (LandWrites):
-// all or none. written: the files in place, also where the error says
-// they are uncommitted (storage.ErrNotCommitted, which is
-// pagefiles.WrittenAnyway: never "nothing written"); any other error
-// (storage.ErrChanged where a file isn't as it was read) leaves none
-// written.
-func (cn *Content) landFiles(user access.Asker, files []fileLand, first func() error, l store.Landing) (written []string, err error) {
-	w := FileWrites{First: first}
+// once (GuidePullsRefused unless before asked it, then before.First),
+// then l with files as its Writes, in their order, each with its Expect
+// (at), landed in one (LandWrites): all or none. written: the files in
+// place, also where the error says they are uncommitted
+// (storage.ErrNotCommitted, which is pagefiles.WrittenAnyway: never
+// "nothing written"); any other error (storage.ErrChanged where a file
+// isn't as it was read) leaves none written. at: each file written's
+// stamp as placed, what a write after it rests on (SetAsideOp).
+func (cn *Content) landFiles(user access.Asker, files []fileLand, before FileWrites, l store.Landing) (written []string, at map[string]storage.Stamp, err error) {
+	w := FileWrites{First: before.First, asked: before.asked}
 	for _, f := range files {
 		w.Files = append(w.Files, pagefiles.FileWrite{Path: f.path, Text: f.text})
 	}
 	over, _ := writesOver(w) // no moves: nothing to read
 	if err := cn.beforeWrites(user, w, over); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	paths := map[string]string{} // each file's path by its rel
 	for _, f := range files {
 		rel, ok := cn.WikiRel(f.path)
 		if !ok || !filepath.IsLocal(rel) {
-			return nil, fmt.Errorf("nothing was written: %s is outside the wiki", f.path)
+			return nil, nil, fmt.Errorf("nothing was written: %s is outside the wiki", f.path)
 		}
 		rel = filepath.ToSlash(rel)
 		paths[rel] = f.path
@@ -201,7 +202,11 @@ func (cn *Content) landFiles(user access.Asker, files []fileLand, first func() e
 	for _, rel := range d.Written {
 		written = append(written, paths[rel])
 	}
-	return written, err
+	at = map[string]storage.Stamp{}
+	for rel, stamp := range d.At {
+		at[paths[rel]] = stamp
+	}
+	return written, at, err
 }
 
 // textBatch: the texts WriteFiles writes, staged (atomicfile.StageSynced)

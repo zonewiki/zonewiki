@@ -24,24 +24,41 @@ import (
 
 // DeletePageOp deletes the page, what it held uncommitted committed first
 // (keepPending: Deleted Pages brings back its last text). kept: it did.
+// The removal rests on the page as WritablePage found it: one changed by
+// hand since is not taken away (landPage).
 func (cn *Content) DeletePageOp(user access.Asker, slug, suffix string) (kept bool, err error) {
-	path, err := cn.WritablePage(user, slug)
+	file, err := cn.WritablePage(user, slug)
 	if err != nil {
 		return false, err
 	}
 	if cn.IsProtected(slug) {
 		return false, refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotDeleted, slug)
 	}
+	at, err := cn.pageStamp(slug)
+	if err != nil {
+		return false, err
+	}
 	keep := func() (err error) {
-		kept, err = cn.KeepPending(path, slug)
+		kept, err = cn.KeepPending(file, slug)
 		return err
 	}
-	if err := cn.WriteFile(user, path, nil, keep); err != nil {
-		return kept, err
-	}
+	_, err = cn.landPage(user, slug, fileLand{path: file, at: at}, FileWrites{First: keep}, commitwords.PageDeleted.Say(slug)+suffix)
 	cn.ForgetUsage()
-	_, err = cn.Land(store.Landing{User: user.Name, Message: commitwords.PageDeleted.Say(slug) + suffix, Paths: []string{path}})
-	return kept, pagefiles.NotCommitted(err)
+	return kept, err
+}
+
+// landPage: one page's write (page: its file, its text, nil to take it
+// away, and the stamp of the read it rests on, the zero Stamp for a page
+// not there) as user's, in one commit message, before done first:
+// landFiles. A page not as it was read refuses it, nothing written
+// (changedRefusal, a person's words). placed: the page's stamp as
+// written, what a write after it rests on.
+func (cn *Content) landPage(user access.Asker, slug string, page fileLand, before FileWrites, message string) (placed storage.Stamp, err error) {
+	_, at, err := cn.landFiles(user, []fileLand{page}, before, store.Landing{User: user.Name, Message: message})
+	if cn.ChangedMeanwhile(err) {
+		return placed, cn.changedRefusal([]PageWrite{{Slug: slug, IsNew: page.at.IsZero()}}, []fileLand{page}, doorBrowser)
+	}
+	return at[page.path], err
 }
 
 // RestorePageOp writes the page's text as of version sha (a commit in its
@@ -165,23 +182,23 @@ func (cn *Content) pageTaken(slug string) error {
 }
 
 // restoreText writes content, the version short of the page slug (its
-// file path), as user's restore: RestorePageOp's write.
-func (cn *Content) restoreText(user access.Asker, path, slug, content, short, suffix string) (old *string, kept bool, err error) {
-	if old, err = cn.currentPage(context.Background(), slug); err != nil {
+// file), as user's restore: RestorePageOp's write, resting on the read of
+// what the page holds (a page made or changed by hand since is not
+// overwritten: landPage).
+func (cn *Content) restoreText(user access.Asker, file, slug, content, short, suffix string) (old *string, kept bool, err error) {
+	old, at, err := cn.currentPageAt(context.Background(), slug)
+	if err != nil {
 		return nil, false, err
 	}
 	if old != nil && *old == content {
 		return old, false, refusal.RefuseAs(refusal.RefusedUnchanged, msgPageAlreadyVersion, slug, short)
 	}
 	keep := func() (err error) {
-		kept, err = cn.KeepPending(path, slug)
+		kept, err = cn.KeepPending(file, slug)
 		return err
 	}
-	if err := cn.WriteFile(user, path, &content, keep); err != nil {
-		return old, kept, err
-	}
-	_, err = cn.Land(store.Landing{User: user.Name, Message: commitwords.PageRestored.Say(slug, short) + suffix, Paths: []string{path}})
-	return old, kept, pagefiles.NotCommitted(err)
+	_, err = cn.landPage(user, slug, fileLand{path: file, text: &content, at: at}, FileWrites{First: keep}, commitwords.PageRestored.Say(slug, short)+suffix)
+	return old, kept, err
 }
 
 // CreatePageOp makes the page slug with content; refused when it
@@ -280,7 +297,7 @@ func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err 
 		}
 		return err
 	}
-	written, err := cn.landFiles(user, files, keep, store.Landing{User: user.Name, Message: w.Message, Paths: w.also, Quiet: w.quiet})
+	written, _, err := cn.landFiles(user, files, FileWrites{First: keep}, store.Landing{User: user.Name, Message: w.Message, Paths: w.also, Quiet: w.quiet})
 	for i, p := range w.Pages {
 		if p.IsNew && slices.Contains(written, paths[i]) {
 			cn.Added(int64(len(p.Text)))
@@ -377,38 +394,34 @@ const (
 // text against the page as it is now), so a refusal leaves nothing
 // committed, and putting back what the page held is never refused for the
 // text set aside before it. A commit that fails stops it there: putting
-// theirs back would lose the text.
+// theirs back would lose the text. The first write rests on the page as
+// WritablePage found it, the second on the page as the first left it: a
+// hand edit before either is not overwritten (landPage).
 func (cn *Content) SetAsideOp(user access.Asker, slug, mine, theirs string) error {
-	path, err := cn.WritablePage(user, slug)
+	file, err := cn.WritablePage(user, slug)
 	if err != nil {
 		return err
 	}
 	for _, text := range []*string{&mine, &theirs} {
-		if err := cn.GuidePullsRefused(user, map[string]*string{path: text}); err != nil {
+		if err := cn.GuidePullsRefused(user, map[string]*string{file: text}); err != nil {
 			return err
 		}
 	}
+	at, err := cn.pageStamp(slug)
+	if err != nil {
+		return err
+	}
 	keep := func() error {
-		_, err := cn.KeepPending(path, slug)
+		_, err := cn.KeepPending(file, slug)
 		return err
 	}
-	write := func(text *string, first func() error) error {
-		_, failed, err := cn.WriteFiles(user, FileWrites{Files: []pagefiles.FileWrite{{Path: path, Text: text}}, First: first, asked: true})
-		return errors.Join(err, failed)
-	}
-	if err := write(&mine, keep); err != nil {
+	if at, err = cn.landPage(user, slug, fileLand{path: file, text: &mine, at: at}, FileWrites{First: keep, asked: true}, commitwords.PageSetAside.Say(slug)); err != nil {
 		return err
 	}
-	if _, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageSetAside.Say(slug), Paths: []string{path}}); err != nil {
+	if _, err := cn.landPage(user, slug, fileLand{path: file, text: &theirs, at: at}, FileWrites{asked: true}, commitwords.PageReloaded.Say(slug)); err != nil {
 		return err
 	}
-	if err := write(&theirs, nil); err != nil {
-		return err
-	}
-	if _, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageReloaded.Say(slug), Paths: []string{path}}); err != nil {
-		return err
-	}
-	cn.DropDraft(user.Name, path)
+	cn.DropDraft(user.Name, file)
 	return nil
 }
 
@@ -537,7 +550,7 @@ func (cn *Content) writeDraft(user access.Asker, s *EditorSave, text string, com
 	if current != nil && *current == text {
 		return cn.sameTextDraft(path, l, others)
 	}
-	written, err := cn.landFiles(user, []fileLand{{path: path, text: &text, at: s.at}}, others, l)
+	written, _, err := cn.landFiles(user, []fileLand{{path: path, text: &text, at: s.at}}, FileWrites{First: others}, l)
 	if current == nil && (err == nil || pagefiles.WrittenAnyway(err)) {
 		cn.Added(int64(len(text)))
 	}
@@ -569,26 +582,36 @@ func (cn *Content) sameTextDraft(path string, l store.Landing, others func() err
 // ChangePageOp writes the page's text as change makes it from the text it
 // has, in one commit "<action> <slug><suffix>"; what it held uncommitted is
 // committed first (keepPending), so the commit holds only this change. A
-// refusal from change leaves everything as it was. Returns the text before
-// and after.
+// refusal from change leaves everything as it was. The write rests on the
+// read: a page changed by hand between the two is read again and change
+// made once more of what it holds (so change may run twice); changed
+// again, it is refused (landPage), nothing written. Returns the text
+// before and after.
 func (cn *Content) ChangePageOp(user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, kept bool, err error) {
-	path, err := cn.WritablePage(user, slug)
+	file, err := cn.WritablePage(user, slug)
 	if err != nil {
 		return "", "", false, err
 	}
-	if old, err = cn.readPage(context.Background(), slug); err != nil {
-		return "", "", false, err
-	}
-	if text, err = change(old); err != nil {
-		return old, "", false, err
-	}
-	keep := func() (err error) {
-		kept, err = cn.KeepPending(path, slug)
+	keep := func() error {
+		k, err := cn.KeepPending(file, slug)
+		kept = kept || k
 		return err
 	}
-	if err := cn.WriteFile(user, path, &text, keep); err != nil {
-		return old, text, kept, err
+	for try := 1; ; try++ {
+		var at storage.Stamp
+		if old, at, err = cn.PageStore().Read(context.Background(), path.Clean(slug)); err != nil {
+			return "", "", kept, err
+		}
+		if text, err = change(old); err != nil {
+			return old, "", kept, err
+		}
+		page := fileLand{path: file, text: &text, at: at}
+		_, _, err = cn.landFiles(user, []fileLand{page}, FileWrites{First: keep}, store.Landing{User: user.Name, Message: action + " " + slug + suffix})
+		switch {
+		case !cn.ChangedMeanwhile(err):
+			return old, text, kept, err
+		case try == 2:
+			return old, text, kept, cn.changedRefusal([]PageWrite{{Slug: slug}}, []fileLand{page}, doorBrowser)
+		}
 	}
-	_, err = cn.Land(store.Landing{User: user.Name, Message: action + " " + slug + suffix, Paths: []string{path}})
-	return old, text, kept, pagefiles.NotCommitted(err)
 }

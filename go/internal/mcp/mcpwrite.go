@@ -336,6 +336,7 @@ func (tl *Tools) editPageTool(args jsonobj.Obj, base string, user asker.Asker) (
 	// and the page is written only when every one of them matched.
 	total := 0
 	content, text, kept, err := tl.wk.ChangePageOp(user, slug, "Update", suffix, func(text string) (string, error) {
+		total = 0 // made again of a page changed meanwhile (ChangePageOp)
 		for i, e := range edits {
 			which := ""
 			if several {
