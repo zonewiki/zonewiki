@@ -178,3 +178,39 @@ func TestANarrowedRenameWritesNoOwnTabsOutsideItsReach(t *testing.T) {
 		t.Errorf("the shared registry:\n%s", reg.Encode())
 	}
 }
+
+// ListTabs draws a list's shared set for each who sees it, and beside it
+// one's own tabs of it from one's own registry alone: bob's to bob, none to
+// alice, nil to a connection not given bob's private place; who may save
+// own tabs is OwnListTabsRefused's: not a read-only connection nor one not
+// given that place.
+func TestListTabsDrawnAreOnesOwn(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	mustList(t, cn, "alice", "board", false)
+	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner, "board")
+	listTabsFollowWrite(t, cn, taskmodel.UserOwner("bob"), listTabsFollowOwn("board"))
+	l, ok := tasksyntax.ResolveList("board", cn.TaskLists(access.AsUser("bob")))
+	if !ok {
+		t.Fatal("bob doesn't see board")
+	}
+	shared := []tasksyntax.TaskTab{{Name: "Open", Open: true}, {Name: "Work", Filter: "#work"}}
+	for _, c := range []struct {
+		who     access.Asker
+		own     []tasksyntax.TaskTab
+		refused bool
+	}{
+		{access.AsUser("bob"), []tasksyntax.TaskTab{{Name: "Mine", Filter: "@me"}}, false},
+		{access.AsUser("alice"), []tasksyntax.TaskTab{}, false},
+		{access.Asker{Name: "bob", NoPrivate: true}, nil, true},
+		{access.Asker{Name: "bob", ReadOnly: true}, []tasksyntax.TaskTab{{Name: "Mine", Filter: "@me"}}, true},
+	} {
+		gotShared, gotOwn := cn.ListTabs(c.who, l)
+		if !slices.Equal(gotShared, shared) || !slices.Equal(gotOwn, c.own) || (gotOwn == nil) != (c.own == nil) {
+			t.Errorf("%+v: shared %+v, own %+v", c.who, gotShared, gotOwn)
+		}
+		if err := cn.OwnListTabsRefused(c.who); (err != nil) != c.refused {
+			t.Errorf("%+v: refused %v", c.who, err)
+		}
+	}
+}

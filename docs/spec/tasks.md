@@ -299,7 +299,8 @@ Which tabs a view shows is the server's (`tabsOf` in `web/tasksembed.go`), from 
 |------|----------|
 | My tasks (`/tasks?mine=1`) | Your `mine_tabs`, else the default (`TabsOf`); the default to one with no private folder |
 | All tasks (`/tasks`) | Everyone's `all_tabs`, only to who sees the main space (anyone else the default), then your own `all_tabs`: one of yours named as one of everyone's filter tabs (in any case) takes its place, one named as everyone's Open entry is left out (`AllTabs`, `MergeTabs`) |
-| A list, the Inbox, Updates, any embed on a page (`mine=1` too) | The default |
+| A list's page, and a `list=` embed of it | The list's own set (its entry's `tabs`, else the default), then your own tabs of it (your registry's `list_tabs`, under the list's address), merged as on All tasks (`ListTabs`); a list sharing mode hides draws the default |
+| The Inbox, Updates, any other embed on a page (`mine=1` too) | The default |
 
 The default is Open and Today (`by:today`), named by the view's `labels` and with its `limit` as Today's WIP limit (`DefaultTabs`): a list's own settings, the Inbox's and an embed of no list's those of All tasks, a `mine=1` embed's those of My tasks (Tab names, The WIP limit).
 
@@ -326,7 +327,7 @@ A tab is undated without a `start:` or `by:` word (a `due:`-only one too), with 
 
 ### The tabs and the Open tab's control
 
-A segmented control (`.view-tabs`, one button per tab in the set's order: Open `data-view="open"`, each filter tab `data-tab="<i>"` with `data-tab-filter`, `-group`, `-sort`, `-limit`, `data-tab-own` for one of your own on All tasks and `data-tab-over` for one of those in the place of everyone's); by default **Open · Today**.
+A segmented control (`.view-tabs`, one button per tab in the set's order: Open `data-view="open"`, each filter tab `data-tab="<i>"` with `data-tab-filter`, `-group`, `-sort`, `-limit`, `data-tab-own` for one of your own on All tasks or a list and `data-tab-over` for one of those in the place of everyone's); by default **Open · Today**.
 The control carries each set the view has as a save's `was_tabs` wants it (`data-tabs-mine`, `data-tabs-shared`, `data-tabs-own`) and which you may save (`data-tabs-whose`: `mine`; `own`, `shared`; each exactly where its save would pass, `TabsRefused`).
 Where you may save one, a **⋯** follows the tabs (`.tasks-tab-more`: the shown tab's menu, Saving and editing tabs).
 On phones the tabs' control spans the full width.
@@ -376,7 +377,8 @@ Any save of a set of tabs forgets both (`forgetSession`), so a remembered index 
 ### Saving and editing tabs
 
 My tasks' tabs are yours; All tasks' are everyone's set, changed by the main space's owners, and each user's own beside it.
-A list, the Inbox and an embed on a page show their default tabs, which aren't edited.
+A list draws its own set and yours (`data-tabs-list` its address, `data-tabs-whose` `shared` for who manages it, `own` for who may save tabs of their own, `OwnListTabsRefused`), not yet edited on the page.
+The Inbox and any other embed on a page show their default tabs, which aren't edited.
 What the page offers is what `data-tabs-whose` names, which is where the save would pass (`js/taskeditabs.js`); the save decides (Saving settings).
 
 | Where | You save |

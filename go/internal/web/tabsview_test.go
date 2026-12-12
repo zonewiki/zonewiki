@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"html"
 	"regexp"
 	"slices"
@@ -223,5 +224,163 @@ func TestTabsViewKeepsTheLegacyLabelsAndLimit(t *testing.T) {
 		if got := tasksyntax.DefaultTabs(p); !slices.Equal(got, want) {
 			t.Errorf("%s: %+v", name, got)
 		}
+	}
+}
+
+// listTabsViewSet gives the list name of owner the shared set shared (its
+// entry's "tabs", as JSON text) and the settings set, when not nil.
+func listTabsViewSet(t *testing.T, wk *wiki.Wiki, owner taskmodel.Owner, name, shared string, set map[string]string) {
+	t.Helper()
+	reg := wk.TaskFiles.ReadLists(owner)
+	l := reg.Find(name)
+	if l == nil {
+		t.Fatalf("no list %s", name)
+	}
+	if l.Extra == nil {
+		l.Extra = map[string]json.RawMessage{}
+	}
+	if shared != "" {
+		l.Extra["tabs"] = json.RawMessage(shared)
+	}
+	for k, v := range set {
+		l.Settings[k] = v
+	}
+	if _, err := wk.TaskFiles.WriteListsOf(owner, reg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// listTabsViewOwn gives user their own tabs of the list ref ("name=filter").
+func listTabsViewOwn(t *testing.T, wk *wiki.Wiki, user, ref string, tabs ...string) {
+	t.Helper()
+	var set []tasksyntax.TaskTab
+	for _, tab := range tabs {
+		name, filter, _ := strings.Cut(tab, "=")
+		set = append(set, tasksyntax.TaskTab{Name: name, Filter: filter})
+	}
+	owner := taskmodel.UserOwner(user)
+	reg := wk.TaskFiles.ReadLists(owner)
+	if err := tasksyntax.SetOwnListTabs(reg, ref, set); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.TaskFiles.WriteListsOf(owner, reg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// listTabsViewSetup: a wiki where bob (admin) manages the shared list team,
+// which alice, carol (a viewer) and bob see, with its shared set, alice's
+// and bob's own tabs of it; and alice's private list journal with a set.
+func listTabsViewSetup(t *testing.T) (*wiki.Wiki, *Server) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
+	wk.Settings().Users["bob"].Role = people.RoleAdmin
+	wk.Settings().Users["carol"].Role = people.RoleViewer
+	wikitest.TeamList(t, wk, "bob")
+	wikitest.MustList(t, wk, "alice", "journal", true)
+	listTabsViewSet(t, wk, taskmodel.SharedOwner, "team", `[{"name": "Open", "open": "1"}, {"name": "Due soon", "filter": "due:<+3"}, {"name": "Team secret", "filter": "#hush"}]`, nil)
+	listTabsViewSet(t, wk, taskmodel.UserOwner("alice"), "journal", `[{"name": "Open", "open": "1"}, {"name": "Diary", "filter": "#diary"}]`, nil)
+	listTabsViewOwn(t, wk, "alice", "team", "Mine first=@me", "due soon=#alicedue")
+	listTabsViewOwn(t, wk, "bob", "team", "Bob only=#bobsecret")
+	return wk, web(wk)
+}
+
+// listTabsViewOf: the task app of the list ref as rq's user's list page
+// draws it (embed false), or a list= embed on a page; the defaults' params
+// where they don't see it.
+func listTabsViewOf(sv *Server, rq *wiki.Req, ref string, embed bool) string {
+	params := tasksyntax.ParseTasksParams("list=" + ref)
+	if l, ok := tasksyntax.ResolveList(ref, rq.TaskLists(sv.wk.Content)); ok {
+		params = l.Params
+		if embed {
+			on := tasksyntax.ParseTasksParams("list=" + ref + " tag=x")
+			on.Src = &wiki.EmbedSrc{Index: 0, Raw: "list=" + ref + " tag=x"}
+			params = listEmbedParams(l, on)
+		}
+	}
+	return sv.buildTasksEmbed(rq, params, 0, false, "", "", "")
+}
+
+// A list's page and a list= embed draw its shared set, then the viewer's
+// own tabs of it marked as All tasks marks them; data-tabs-list names it,
+// data-tabs-whose says what the saves allow (own: who may write their own
+// registry; shared: who manages it). One user's own tabs reach no one else.
+func TestAListDrawsItsTabsThenOnesOwn(t *testing.T) {
+	_, sv := listTabsViewSetup(t)
+	for _, c := range []struct {
+		who          asker.Asker
+		tabs, whose  string
+		own, secrets string
+	}{
+		{wiki.AsUser("alice"), "Open|open,due soon|#alicedue|own,Team secret|#hush,Mine first|@me|own", "own", "Mine first", "Bob only,#bobsecret"},
+		{wiki.AsUser("bob"), "Open|open,Due soon|due:<+3,Team secret|#hush,Bob only|#bobsecret|own", "own shared", "Bob only", "Mine first,@me,#alicedue"},
+		{wiki.AsUser("carol"), "Open|open,Due soon|due:<+3,Team secret|#hush", "", "", "Mine first,Bob only,#bobsecret,@me"},
+		{asker.Asker{Name: "alice", ReadOnly: true}, "Open|open,due soon|#alicedue|own,Team secret|#hush,Mine first|@me|own", "", "Mine first", "Bob only"},
+		// Not given her private place: none of her own tabs.
+		{asker.Asker{Name: "alice", NoPrivate: true}, "Open|open,Due soon|due:<+3,Team secret|#hush", "", "", "Mine first,Bob only,data-tabs-own"},
+		{asker.Asker{Name: "bob", NoPrivate: true}, "Open|open,Due soon|due:<+3,Team secret|#hush", "shared", "", "Mine first,Bob only,data-tabs-own"},
+	} {
+		for _, embed := range []bool{false, true} {
+			h := listTabsViewOf(sv, &wiki.Req{User: c.who}, "team", embed)
+			if got := strings.Join(tabsViewButtons(h), ","); got != c.tabs {
+				t.Errorf("%+v (embed %v): %q", c.who, embed, got)
+			}
+			list, _ := tabsViewAttr(h, "data-tabs-list")
+			whose, _ := tabsViewAttr(h, "data-tabs-whose")
+			own, _ := tabsViewAttr(h, "data-tabs-own")
+			shared, _ := tabsViewAttr(h, "data-tabs-shared")
+			if list != "team" || whose != c.whose || !strings.Contains(own, c.own) || !strings.Contains(shared, `"Due soon"`) {
+				t.Errorf("%+v (embed %v): list %q, whose %q, own %q, shared %q", c.who, embed, list, whose, own, shared)
+			}
+			for _, s := range strings.Split(c.secrets, ",") {
+				if strings.Contains(h, s) {
+					t.Errorf("%+v (embed %v) is shown %q", c.who, embed, s)
+				}
+			}
+		}
+	}
+}
+
+// A list's tabs reach only who sees it: another user's private list, a
+// visitor, a list sharing mode hides (noshare) draw the defaults, no name
+// or filter of its sets and no data-tabs-list; a registry of one's own that
+// can't be read draws none of one's own tabs, and never another's.
+func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
+	wk, sv := listTabsViewSetup(t)
+	for _, c := range []struct {
+		name string
+		rq   *wiki.Req
+		ref  string
+	}{
+		{"bob, alice's private list", &wiki.Req{User: wiki.AsUser("bob")}, "private/journal"},
+		{"bob, alice's private list by her name", &wiki.Req{User: wiki.AsUser("bob")}, "alice/journal"},
+		{"a visitor", &wiki.Req{User: asker.User(wiki.Visitor)}, "team"},
+	} {
+		h := listTabsViewOf(sv, c.rq, c.ref, false)
+		for _, s := range []string{"Diary", "#diary", "Team secret", "#hush", "Mine first", "Bob only", "data-tabs-list", "data-tabs-whose"} {
+			if strings.Contains(h, s) {
+				t.Errorf("%s: shown %q", c.name, s)
+			}
+		}
+	}
+	if h := listTabsViewOf(sv, &wiki.Req{User: wiki.AsUser("alice")}, "private/journal", false); !strings.Contains(h, "Diary") {
+		t.Error("alice doesn't see her own list's tabs")
+	}
+	listTabsViewSet(t, wk, taskmodel.SharedOwner, "team", "", map[string]string{"noshare": "1"})
+	for _, embed := range []bool{false, true} {
+		h := listTabsViewOf(sv, &wiki.Req{User: wiki.AsUser("alice"), Sharing: true}, "team", embed)
+		if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open,Today|by:today" {
+			t.Errorf("sharing mode, a noshare list (embed %v): %q", embed, got)
+		}
+		for _, s := range []string{"Team secret", "#hush", "Mine first", "data-tabs-list", "data-tabs-whose", "data-tabs-shared", "data-tabs-own"} {
+			if strings.Contains(h, s) {
+				t.Errorf("sharing mode (embed %v): shown %q", embed, s)
+			}
+		}
+	}
+	wikitest.Rewrite(t, wk.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), "{not json")
+	h := listTabsViewOf(sv, &wiki.Req{User: wiki.AsUser("alice")}, "team", false)
+	if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open,Due soon|due:<+3,Team secret|#hush" {
+		t.Errorf("alice, her registry unreadable: %q", got)
 	}
 }

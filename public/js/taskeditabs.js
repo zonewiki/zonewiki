@@ -27,7 +27,9 @@ export function initTabEdit(app) {
 const { st, sfx, tabsEl } = app;
 const whose = new Set((tabsEl?.dataset.tabsWhose || '').split(/\s+/).filter(Boolean));
 const dialog = document.getElementById('task-tab-modal' + sfx);
-if (!whose.size || !dialog) return {};
+// A list's tabs (data-tabs-list) are drawn, not yet changed here: their
+// sets aren't All tasks', which this would save.
+if (!whose.size || !dialog || tabsEl.dataset.tabsList) return {};
 const sets = { mine: parse(tabsEl.dataset.tabsMine), shared: parse(tabsEl.dataset.tabsShared), own: parse(tabsEl.dataset.tabsOwn) || [] };
 const mineView = whose.has('mine');
 // Where a new tab goes: My tasks' set; on All tasks everyone's for who may

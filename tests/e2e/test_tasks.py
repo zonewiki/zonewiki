@@ -319,6 +319,18 @@ def test_the_first_tab_offers_no_delete(page, wiki):
     expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Move right"])
 
 
+
+def test_a_lists_tabs_are_drawn_not_edited_yet(page, wiki):
+    """A list's page names the list its tabs are of and whose sets the
+    viewer may save, but offers no edit yet: the page's save is All
+    tasks'."""
+    make_list(page, "shop")
+    page.goto("/tasks?list=shop")
+    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-list", "shop")
+    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
+    expect(page.locator("#tasks-tabs button")).to_have_text(["Open", "Today"])
+    expect(page.locator(".tasks-tab-more")).to_have_count(0)
+
 def test_a_member_has_tabs_of_their_own_on_all_tasks(team15b_mate, page, wiki):
     """pat, who doesn't own the main space: a tab saved on All tasks is
     their own, and an edit of everyone's Today one of theirs of its name;

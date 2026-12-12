@@ -10,9 +10,9 @@
     {{- /* One button per tab (tabsOf), in order: Open (data-view), each
         filter tab by its count among them (data-tab, from 0) with what it
         shows (js/tasktabs.js readTabs). data-tabs-*: each set of tabs the
-        view has, as a save's was_tabs wants it, and which the user may save
-        (data-tabs-whose). */}}
-    <div class="view-tabs" id="tasks-tabs{{.Sfx}}" role="tablist" aria-label="View"{{with .Tabs.Mine}} data-tabs-mine="{{.}}"{{end}}{{with .Tabs.Shared}} data-tabs-shared="{{.}}"{{end}}{{with .Tabs.Own}} data-tabs-own="{{.}}"{{end}}{{with .Tabs.Whose}} data-tabs-whose="{{.}}"{{end}}>
+        view has, as a save's was_tabs wants it, which the user may save
+        (data-tabs-whose), and the list they are of (data-tabs-list). */}}
+    <div class="view-tabs" id="tasks-tabs{{.Sfx}}" role="tablist" aria-label="View"{{with .Tabs.Mine}} data-tabs-mine="{{.}}"{{end}}{{with .Tabs.Shared}} data-tabs-shared="{{.}}"{{end}}{{with .Tabs.Own}} data-tabs-own="{{.}}"{{end}}{{with .Tabs.Whose}} data-tabs-whose="{{.}}"{{end}}{{with .Tabs.List}} data-tabs-list="{{.}}"{{end}}>
       {{- range .Tabs.Tabs}}
       {{if .Open}}<button type="button" role="tab" data-view="open" aria-selected="false">{{.Name}}</button>
       {{- else}}<button type="button" role="tab" data-tab="{{.Index}}" data-tab-filter="{{.Filter}}" data-tab-group="{{.Group}}" data-tab-sort="{{.Sort}}" data-tab-limit="{{.Limit}}"{{if .Own}} data-tab-own="1"{{end}}{{if .Over}} data-tab-over="1"{{end}} aria-selected="false">{{.Name}}</button>{{end}}

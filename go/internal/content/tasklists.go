@@ -283,6 +283,18 @@ func (cn *Content) AllTabs(user access.Asker) (shared, own []tasksyntax.TaskTab)
 	return shared, own
 }
 
+// ListTabs: the tabs of the list l (one of user's TaskLists) as they are
+// drawn for user: its shared set (ListTabsOf), and user's own of it
+// (OwnListTabs) from their own registry as listRegistries reads it, never
+// another's: nil for one who has none (a visitor, a connection not given
+// it), none where it can't be read (ReadLists' empty registry).
+func (cn *Content) ListTabs(user access.Asker, l tasksyntax.ListInfo) (shared, own []tasksyntax.TaskTab) {
+	if _, ownReg, _ := cn.listRegistries(user); ownReg != nil {
+		own = tasksyntax.OwnListTabs(ownReg, l.Ref, cn.TaskFiles.ListsPath(taskmodel.UserOwner(user.Name)))
+	}
+	return tasksyntax.ListTabsOf(l), own
+}
+
 // SetMineParams writes user's settings of My tasks with those of set
 // changed, in a commit by user; was: the params as the dialog saw them.
 func (cn *Content) SetMineParams(user access.Asker, was string, set map[string]string) error {
@@ -363,6 +375,16 @@ func (cn *Content) TabsRefused(user access.Asker, s tasksyntax.TabSet) error {
 	if s == tasksyntax.SharedAllTabs {
 		return cn.AllTasksRefused(user)
 	}
+	return cn.OwnListTabsRefused(user)
+}
+
+// OwnListTabsRefused: why user may not change tabs of their own (My
+// tasks', theirs of All tasks or of a list they see), nil when they may:
+// those are in user's registry, so one with no private folder, or not
+// given it, has none (inboxRefused), and a viewer or a read-only
+// connection writes none (CapRefused); asked before any list is read, so
+// an unseen list and an unknown one are refused alike afterwards.
+func (cn *Content) OwnListTabsRefused(user access.Asker) error {
 	if err := cn.inboxRefused(user); err != nil {
 		return err
 	}
