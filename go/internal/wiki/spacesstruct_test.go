@@ -12,8 +12,16 @@ import (
 // mail through the wiki's news (a nil news would make AskToJoin panic),
 // with their four hourly caps made, each to its limit (Take on a nil cap
 // panics, and a cap of another limit lets more through or fewer).
+// testSpaces's spaces (spaces' own tests) are held to the same.
 func TestAWikisSpacesAreOnItsContentAndNews(t *testing.T) {
-	for when, made := range map[string]func() *Wiki{"new": NewWiki, "of a folder": func() *Wiki { return testWiki(t, nil) }} {
+	ofWiki := func(wk *Wiki) spacesTestWiki {
+		return spacesTestWiki{Content: wk.Content, News: wk.News, Spaces: wk.Spaces}
+	}
+	for when, made := range map[string]func() spacesTestWiki{
+		"new":         func() spacesTestWiki { return ofWiki(NewWiki()) },
+		"of a folder": func() spacesTestWiki { return ofWiki(testWiki(t, nil)) },
+		"testSpaces":  func() spacesTestWiki { return *testSpaces(t, nil) },
+	} {
 		wk := made()
 		if wk.Spaces == nil {
 			t.Fatalf("%s: the wiki has no spaces", when)

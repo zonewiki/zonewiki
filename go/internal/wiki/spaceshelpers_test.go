@@ -1,0 +1,416 @@
+package wiki
+
+// The helpers spaces' own tests will call once they move with spaces
+// (go/internal/spaces, wiki-layers plan S2): spaces over a content and
+// news of their own (testSpaces), made as NewWiki makes a wiki's, but
+// without one, and copies of the wiki's helpers (helpers_test.go) those
+// tests use, each with a *spacesTestWiki. Named spaces…, so none meets a
+// name of another package's tests; the file moves with spaces' tests as
+// it is. Until it moves, nothing holds a copy to its twin (the twins
+// guard compares folders): a change to one is made to both by hand.
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/content"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/news"
+	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
+	"zonewiki/internal/tasksyntax"
+)
+
+// spacesTestWiki: a content, the news on it and the spaces on both, side
+// by side as a Wiki embeds them, so that a test reaches all three as it
+// did on a wiki. No Search: spaces' tests call none of its methods.
+type spacesTestWiki struct {
+	*content.Content
+	*news.News
+	*Spaces
+}
+
+// testSpaces gives the test spaces of their own, as testWiki gives it a
+// wiki: a fresh folder with these pages (slug → text; pages under secret/
+// are not for sharing), the settings testWiki writes, the main space's
+// first list written, and without git (a test that needs git turns it on
+// itself). Its hooks are NewWiki's, bound to the news and the spaces once
+// they are made (both need the content, the content its hooks): a commit
+// marks the task files (NoteTaskCommit) and tells who its pages name anew
+// (TellCommit); a change of the settings is the wiki's settingsTaken
+// (EndGoneUsersGrants, ForgetSettingsCaches, EndFormerAdminsLinks,
+// KickDigests); a task written is news's (TaskWritten). When the test
+// ends, what it still had running has ended, as Wiki.Settle waits for it.
+func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
+	t.Helper()
+	var sps *Spaces
+	var nw *news.News
+	var cn *content.Content
+	cn, err := content.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
+		func(c store.Commit) {
+			if c.Sha != "" {
+				cn.NoteTaskCommit(c.Changed, c.Sha)
+			}
+			nw.TellCommit(c)
+		},
+		func(old, s *people.Settings) {
+			_ = cn.EndGoneUsersGrants(old, s)
+			cn.ForgetSettingsCaches()
+			_ = sps.EndFormerAdminsLinks(old, s)
+			nw.KickDigests()
+		},
+		content.Hooks{TaskWritten: func(w content.TaskWrite) { nw.TaskWritten(w) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nw = news.New(cn)
+	sps = newSpaces(cn, nw)
+	t.Cleanup(func() { settleSpaces(cn) })
+	if err := cn.WriteMainSpace(""); err != nil {
+		t.Fatal(err)
+	}
+	return &spacesTestWiki{Content: cn, News: nw, Spaces: sps}
+}
+
+// settleSpaces: what the content still has running ended, as Wiki.Settle
+// waits for it: a pack a commit started (waited for up to ten seconds), a
+// change of the settings waiting for the requests running, and the mark
+// that follows a commit of task files not written (EndTasksMark).
+func settleSpaces(cn *content.Content) {
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		cn.Packing.Lock()
+		running := cn.Packing.Running
+		cn.Packing.Unlock()
+		if !running || time.Now().After(end) {
+			break
+		}
+	}
+	cn.Draining.Wait()
+	cn.EndTasksMark()
+}
+
+func spacesWithUsers(t *testing.T, wk *spacesTestWiki, names ...string) {
+	t.Helper()
+	wk.Settings().Users = map[string]*people.User{}
+	for _, n := range names {
+		wk.Settings().Users[n] = &people.User{Name: n}
+	}
+}
+
+// spacesConfig: test spaces with this settings file, Zonewiki started on
+// it, and a space's file for each group it names (WriteGroupSpaces), as
+// the wiki's configWiki.
+func spacesConfig(t *testing.T, text string) (*spacesTestWiki, string) {
+	t.Helper()
+	wk := testSpaces(t, nil)
+	path := wk.ConfigPath()
+	if text != "" {
+		if err := settingsfile.Write(path, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := people.ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
+		spacesSet(t, &people.ReloadEvery, 0)
+	}
+	wk.StartSettings(s)
+	return wk, path
+}
+
+func spacesMustParse(t *testing.T, text string) *settingsfile.File {
+	t.Helper()
+	f, err := people.ParseConfig(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func spacesWriteTestPage(t *testing.T, wk *spacesTestWiki, rel string) {
+	t.Helper()
+	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// spacesImportOpWiki: test spaces with git and users: alice in the group
+// dev, bob, and vera a viewer; its home page committed.
+func spacesImportOpWiki(t *testing.T) *spacesTestWiki {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
+	}
+	wk, _ := spacesConfig(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wk.Cfg.GitEnabled = true
+	wk.GitSetup()
+	return wk
+}
+
+func spacesHeadSHA(t *testing.T, wk *spacesTestWiki) string {
+	t.Helper()
+	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+}
+
+// spacesSet changes a variable for one test.
+func spacesSet[T any](t *testing.T, v *T, to T) {
+	old := *v
+	*v = to
+	t.Cleanup(func() { *v = old })
+}
+
+// spacesClock replaces now for a test.
+func spacesClock(t *testing.T, wk *spacesTestWiki, at time.Time) *time.Time {
+	t.Helper()
+	cur := at
+	spacesSet(t, &wk.Clock, func() time.Time { return cur })
+	return &cur
+}
+
+// spacesOpenByID: the open tasks user sees, by id.
+func spacesOpenByID(wk *spacesTestWiki, user string) map[string]*access.Task {
+	out := map[string]*access.Task{}
+	for _, t := range wk.TaskFiles.Open(access.AsUser(user)) {
+		out[t.ID] = t
+	}
+	return out
+}
+
+// spacesMustList makes a list, unpinned (as an assistant's
+// create_task_list does).
+func spacesMustList(t *testing.T, wk *spacesTestWiki, user, name string, private bool) string {
+	t.Helper()
+	ref, err := wk.CreateListOp(access.AsUser(user), name, private, false, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ref
+}
+
+// spacesAskDigest: the digest of the question err asks (an AskError: a
+// move to another space), as an operation is given its yes; fails where
+// err asks nothing.
+func spacesAskDigest(t *testing.T, err error) string {
+	t.Helper()
+	var ask *content.AskError
+	if !errors.As(err, &ask) {
+		t.Fatalf("asked nothing: %v", err)
+	}
+	return ask.Digest()
+}
+
+func spacesRefusedWith(err error, kind refusal.Refusal) bool {
+	rf, ok := refusal.RefusalOf(err)
+	return ok && rf.Kind == kind
+}
+
+// spacesOwnList: user's private list "own", made when it isn't there.
+func spacesOwnList(t *testing.T, wk *spacesTestWiki, user string) string {
+	t.Helper()
+	if _, ok := wk.TaskLists(access.AsUser(user))["private/own"]; !ok {
+		if _, err := wk.CreateListOp(access.AsUser(user), "own", true, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return "private/own"
+}
+
+// spacesTeamList: the shared list "team", made when it isn't there.
+func spacesTeamList(t *testing.T, wk *spacesTestWiki, user string) string {
+	t.Helper()
+	if _, ok := tasksyntax.ResolveList("team", wk.TaskLists(access.AsUser(user))); !ok {
+		if _, err := wk.CreateListOp(access.AsUser(user), "team", false, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return "team"
+}
+
+// spacesNewTestTask creates a task as user through the API's path, as the
+// wiki's newTestTask: private in their list "own"; a shared one, with
+// users, in the shared list "team" unless more names "list".
+func spacesNewTestTask(t *testing.T, wk *spacesTestWiki, user, title string, private bool, more ...string) *access.Task {
+	t.Helper()
+	data := jsonobj.Obj{}
+	data.Set("title", title)
+	if private {
+		data.Set("list", spacesOwnList(t, wk, user))
+	} else if wk.InboxOwner(access.AsUser(user)) != "" && !slices.Contains(more, "list") {
+		data.Set("list", spacesTeamList(t, wk, user))
+	}
+	for i := 0; i+1 < len(more); i += 2 {
+		data.Set(more[i], more[i+1])
+	}
+	task, err := wk.CreateTask(access.AsUser(user), data, commitwords.TaskCreated.Say())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return task
+}
+
+func spacesFileText(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// spacesMust: v, where err is nil; a panic, failing the test, otherwise.
+func spacesMust[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+// spacesFailingGit: from here to the test's end git exits 1, saying
+// nothing on its standard output, when one of its arguments is sub, and
+// is itself otherwise ("": it always fails). It changes PATH: no
+// t.Parallel().
+func spacesFailingGit(t *testing.T, sub string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do [ -z '" + sub + "' ] || [ \"$a\" = '" + sub + "' ] && { echo 'fatal: failing on purpose' >&2; exit 1; }; done\n" +
+		"[ -z '" + sub + "' ] && exit 1\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// testSpaces's hooks are NewWiki's, each doing its part: one left out of
+// testSpaces fails its part here. A commit of task files moves the task
+// files' mark to it (NoteTaskCommit), and a commit of a page that names
+// someone anew tells them (TellCommit); a change of the settings ends a
+// gone user's connections (EndGoneUsersGrants), forgets the pages'
+// noshare tags (ForgetSettingsCaches), ends the links of an admin no
+// longer one (EndFormerAdminsLinks) and kicks the morning's mail
+// (KickDigests); a task given to someone tells them (TaskWritten). Not in
+// parallel: it shortens content.TaskMarkDelay, which every commit reads.
+func TestTestSpacesHasNewWikisHooks(t *testing.T) {
+	spacesSet(t, &content.TaskMarkDelay, 10*time.Millisecond)
+	user := func(name, more string) string {
+		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\nemail = " + name + "@example.org\n" + more
+	}
+	t.Run("commit", func(t *testing.T) {
+		if _, err := exec.LookPath("git"); err != nil {
+			t.Skip("no git")
+		}
+		wk, _ := spacesConfig(t, user("alice", "")+user("bob", ""))
+		wk.Cfg.GitEnabled = true
+		if err := wk.GitSetup(); err != nil {
+			t.Fatal(err)
+		}
+		spacesNewTestTask(t, wk, "alice", "Milk", false)
+		wk.SetUpTasks() // the mark, at the commit the repository is at
+		if !wk.TasksChecked() {
+			t.Fatal("the task files aren't checked after a start")
+		}
+		spacesNewTestTask(t, wk, "alice", "Eggs", false)
+		for end := time.Now().Add(5 * time.Second); !wk.TasksChecked() && time.Now().Before(end); {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if !wk.TasksChecked() {
+			t.Error("the mark didn't follow Zonewiki's own commit of a task file")
+		}
+		page := filepath.Join(wk.Cfg.Data, "plan.md")
+		if err := os.WriteFile(page, []byte("# Plan\n\nAsk @alice.\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if err := wk.GitCommit("bob", "Save plan", page); err != nil {
+			t.Fatal(err)
+		}
+		if m := wk.WatchesOf("alice").Mentions; m["plan"].By != "bob" {
+			t.Errorf("alice, named on plan by bob, wasn't told: %+v", m)
+		}
+	})
+	t.Run("settings", func(t *testing.T) {
+		wk, _ := spacesConfig(t, user("alice", "role = admin\n")+user("bob", "")+user("carol", "role = admin\n"))
+		if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "p.md"), []byte("---\ntags: [noshare]\n---\n# P\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := wk.NewGrant("bob", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := wk.MakeLink(wk.Settings(), "invite", "dave", people.RoleEditor, "alice"); err != nil {
+			t.Fatal(err)
+		}
+		if !wk.IsNoshare("p") {
+			t.Fatal("p, tagged noshare, is for sharing")
+		}
+		wk.Kicked() // a kick from before, if any
+		if err := wk.ChangeSettings("carol", func(f *settingsfile.File) error {
+			f.Set("", "noshare", "#other")
+			f.RemoveUser("bob")
+			f.Set("alice", "role", people.RoleEditor)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if grants, err := wk.ReadGrants(); err != nil || len(grants) != 0 {
+			t.Errorf("bob, gone, keeps his connections: %+v (%v)", grants, err)
+		}
+		if wk.IsNoshare("p") {
+			t.Error("p is still not for sharing, by a tag the settings no longer name")
+		}
+		if links, err := wk.ReadLinks(); err != nil || len(links) != 0 {
+			t.Errorf("alice, no longer admin, keeps her links: %+v (%v)", links, err)
+		}
+		if !wk.Kicked() {
+			t.Error("the morning's mail wasn't told to look again")
+		}
+	})
+	t.Run("task written", func(t *testing.T) {
+		wk, _ := spacesConfig(t, user("alice", "")+user("bob", ""))
+		spacesSet(t, &wk.Cfg.Mail, store.MailConfig{Spool: true})
+		wk.SetMails(wk.Settings(), "bob", []string{"assigned"})
+		spacesNewTestTask(t, wk, "alice", "Offer for Acme", false, "assignee", "bob")
+		for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			mails, _ := filepath.Glob(filepath.Join(wk.StatePath("outbox"), "*"))
+			var text strings.Builder
+			for _, m := range mails {
+				text.WriteString(spacesFileText(t, m))
+			}
+			if strings.Contains(text.String(), "alice gave you a task: Offer for Acme") {
+				break
+			}
+			if time.Now().After(end) {
+				t.Fatalf("bob's mail about the task he was given didn't come: the task hook tells no one (%q)", text.String())
+			}
+		}
+	})
+}
