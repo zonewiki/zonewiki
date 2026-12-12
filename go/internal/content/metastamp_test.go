@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
 
@@ -248,4 +250,57 @@ type metaStampSwapReads struct {
 func (r metaStampSwapReads) Read(ctx context.Context, slug string) (string, storage.Stamp, error) {
 	r.during()
 	return r.Pages.Read(ctx, slug)
+}
+
+// A folder's summary is kept only on the entry it was worked out for:
+// an entry of another stamp cached meanwhile (another request's) stays
+// without it.
+func TestAFolderKeepsNoSummaryOnAnotherEntry(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, map[string]string{"a": "# A\n\nFirst.\n"})
+	e := cn.PageMetaEntryOf("", "a")
+	other := storage.MakeStamp(1, 2, 3)
+	cn.MetaCache["a"] = pagefiles.PageMetaEntry{At: other, Title: "Other"}
+	if got := cn.folderSummary(context.Background(), "a", e); got != "First." {
+		t.Errorf("summary %q", got)
+	}
+	if c := cn.MetaCache["a"]; c.Summarized || c.At != other {
+		t.Errorf("the other entry holds %q (summarized %v)", c.Summary, c.Summarized)
+	}
+}
+
+// An entry is kept with the stamp of the text read, not the older one
+// its caller listed: the page changed between the two.
+func TestPageMetaKeepsTheStampOfTheTextRead(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, map[string]string{"a": "# A\n"})
+	ctx := context.Background()
+	listed, err := cn.PageStore().Stat(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "a.md"), []byte("# Again\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	now, err := cn.PageStore().Stat(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := cn.metaAt(ctx, "a", listed.At); e.Title != "Again" || e.At != now.At || cn.MetaCache["a"].At != now.At {
+		t.Errorf("entry %q at %v, kept at %v; the text read is at %v", e.Title, e.At, cn.MetaCache["a"].At, now.At)
+	}
+}
+
+// A page the request listed whose stamp can't be read by the time its
+// folder lists it (its file made a folder) is left out, no blank row.
+func TestAFolderLeavesOutAPageItCantStamp(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, map[string]string{"notes/x": "# X\n", "notes/y": "# Y\n"})
+	rq := &Req{}
+	rq.PageFiles(cn)
+	metaStampNoFile(t, cn, "notes/x")
+	l, _ := cn.ListFolder(rq, "notes", pagefiles.FolderAsk{})
+	if got := pastContentSlugsOf(l); !slices.Equal(got, []string{"notes/y"}) {
+		t.Errorf("listed %v", got)
+	}
 }
