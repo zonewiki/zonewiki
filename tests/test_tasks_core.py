@@ -1168,3 +1168,92 @@ class TestTabNamed:
         got = run_core(f"['next_2_days', 'NEXT 2 DAYS', ' today ', 'waiting on', 'later', '', 'next__2_days']"
                        f".map(w => TasksCore.tabNamed({names}, w))")
         assert got == [1, 1, 0, 2, -1, -1, -1]
+
+
+TAB_CASES = Path(__file__).resolve().parent.parent / "go" / "testdata" / "tab_cases.json"
+
+
+class TestTabCheck:
+    """The browser's pre-check of a tab takes and refuses what the server
+    does: the one case file both sides run (go/testdata/tab_cases.json,
+    TestTabCases in go/internal/tasksyntax/tasktabs_test.go)."""
+
+    def test_the_shared_cases(self):
+        cases = json.loads(TAB_CASES.read_text(encoding="utf-8"))
+        got = run_core(f"{json.dumps([c['tab'] for c in cases])}.map(t => TasksCore.checkTab(t))")
+        for case, tab in zip(cases, got):
+            assert ("error" not in tab) == case["ok"], (case["name"], tab)
+            if case["ok"]:
+                assert tab["name"] == tab["name"].strip(), case["name"]
+                assert tab.get("group", "") == tab.get("group", "").lower(), case["name"]
+
+
+SET = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today", "limit": "5"},
+       {"name": "Work", "filter": "#work", "group": "none"}]
+
+
+def tabs_after(op: str, arg: dict, own: bool = False, tabs: list | None = None) -> dict:
+    return run_core(f"TasksCore.tabsAfter({json.dumps(op)}, {json.dumps(SET if tabs is None else tabs)}, "
+                    f"{json.dumps(arg)}, {json.dumps(own)})")
+
+
+class TestTabsAfter:
+    """A set of tabs after an edit (tabsAfter): the whole set a save sends,
+    or why the server would refuse it."""
+
+    def test_add(self):
+        got = tabs_after("add", {"tab": {"name": " Home ", "filter": "#home", "group": "Day", "sort": "due"}})
+        assert got == {"tabs": SET + [{"name": "Home", "filter": "#home", "group": "day", "sort": "due"}]}
+
+    def test_add_refuses_a_taken_name_in_any_case(self):
+        assert "Two tabs are called work" in tabs_after("add", {"tab": {"name": "work"}})["error"]
+
+    def test_add_refuses_a_bad_tab(self):
+        assert tabs_after("add", {"tab": {"name": "x", "limit": "100"}}) == {"error": "The limit is a number from 1 to 99"}
+
+    def test_add_refuses_a_thirteenth_tab(self):
+        many = [{"name": "Open", "open": "1"}] + [{"name": f"t{i}"} for i in range(12)]
+        assert "at most 12" in tabs_after("add", {"tab": {"name": "x"}}, tabs=many)["error"]
+
+    def test_rename(self):
+        got = tabs_after("rename", {"name": "today", "to": "Now"})["tabs"]
+        assert [t["name"] for t in got] == ["Open", "Now", "Work"]
+        assert got[1] == {"name": "Now", "filter": "by:today", "limit": "5"}
+        assert tabs_after("rename", {"name": "Open", "to": "Backlog"})["tabs"][0] == {"name": "Backlog", "open": "1"}
+
+    def test_rename_refuses_a_taken_name_and_no_name(self):
+        assert "error" in tabs_after("rename", {"name": "Today", "to": "WORK"})
+        assert "error" in tabs_after("rename", {"name": "Today", "to": " "})
+        assert tabs_after("rename", {"name": "Later", "to": "x"}) == {"error": "No tab of that name"}
+
+    def test_edit(self):
+        tab = {"name": "Work", "filter": "#work -#later", "group": "list", "sort": "created", "limit": "3"}
+        assert tabs_after("edit", {"name": "Work", "tab": tab})["tabs"][2] == tab
+        # Open keeps a name alone.
+        got = tabs_after("edit", {"name": "Open", "tab": {"name": "All", "filter": "#x"}})["tabs"][0]
+        assert got == {"name": "All", "open": "1"}
+
+    def test_edit_refuses_a_bad_filter(self):
+        assert "filter" in tabs_after("edit", {"name": "Work", "tab": {"name": "Work", "filter": "[[x]]"}})["error"]
+
+    def test_move(self):
+        names = lambda got: [t["name"] for t in got["tabs"]]
+        assert names(tabs_after("move", {"name": "Work", "by": -1})) == ["Open", "Work", "Today"]
+        assert names(tabs_after("move", {"name": "Open", "by": 1})) == ["Today", "Open", "Work"]
+        assert names(tabs_after("move", {"name": "Work", "by": 1})) == ["Open", "Today", "Work"]
+
+    def test_delete(self):
+        assert [t["name"] for t in tabs_after("delete", {"name": "work"})["tabs"]] == ["Open", "Today"]
+
+    def test_delete_refuses_the_first_tab_and_open(self):
+        first = "The first tab can’t be deleted: a set of tabs keeps one besides Open"
+        assert tabs_after("delete", {"name": "Today"}) == {"error": first}
+        moved = tabs_after("move", {"name": "Work", "by": -1})["tabs"]
+        assert tabs_after("delete", {"name": "Work"}, tabs=moved) == {"error": first}
+        assert "error" in tabs_after("delete", {"name": "Open"})
+
+    def test_ones_own_tabs(self):
+        own = [{"name": "Mine", "filter": "@me"}]
+        assert tabs_after("delete", {"name": "Mine"}, own=True, tabs=own) == {"tabs": []}
+        assert tabs_after("add", {"tab": {"name": "x"}}, own=True, tabs=[])["tabs"] == [{"name": "x"}]
+        assert "Open tab is everyone" in tabs_after("add", {"tab": {"name": "x", "open": "1"}}, own=True, tabs=[])["error"]
