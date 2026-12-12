@@ -2313,7 +2313,31 @@ func stagingHeld(t *testing.T, typed *source) {
 	if atomicfile == nil || content == nil || len(typed.files) == 0 {
 		t.Fatal("package atomicfile or content wasn't read: the guard would pass whatever the source says")
 	}
+	staging := stagingObjects(t, atomicfile)
+	found := typed.outside(nil, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		return ok && slices.Contains(staging, typed.info.Uses[id])
+	})
+	holdTo(t, nil, found, stagingToday, "a file staged or placed (atomicfile.StageSynced, StageNew, Staged's methods)",
+		"Write a page through WriteFiles, which stages its texts itself; a file that is no page goes on stagingToday with why.")
+	if w := methodObject(content, "Content.WriteFiles"); w == nil || filepath.ToSlash(typed.fset.Position(w.Pos()).Filename) != "internal/content/pageops.go" {
+		t.Fatalf("package content has no WriteFiles in internal/content/pageops.go: the guard would pass whatever the source says. Name the door now.")
+	}
+	for _, name := range writeFilesOwn {
+		writeFilesOwnHeld(t, typed, content, name)
+	}
+}
+
+// stagingObjects: atomicfile's StageSynced, StageNew and every exported
+// method of Staged; fails where one isn't there.
+func stagingObjects(t *testing.T, atomicfile *types.Package) []types.Object {
+	t.Helper()
 	staging := []types.Object{atomicfile.Scope().Lookup("StageSynced"), atomicfile.Scope().Lookup("StageNew")}
+	for _, o := range staging {
+		if _, ok := o.(*types.Func); !ok {
+			t.Fatal("package atomicfile has no function StageSynced or StageNew: the guard would pass whatever the source says. Name what stages a write now.")
+		}
+	}
 	if tn, ok := atomicfile.Scope().Lookup("Staged").(*types.TypeName); ok {
 		if named, ok := tn.Type().(*types.Named); ok {
 			for m := range named.Methods() {
@@ -2323,41 +2347,32 @@ func stagingHeld(t *testing.T, typed *source) {
 			}
 		}
 	}
-	for _, o := range staging {
-		if _, ok := o.(*types.Func); !ok {
-			t.Fatal("package atomicfile has no function StageSynced or StageNew: the guard would pass whatever the source says. Name what stages a write now.")
-		}
-	}
 	if len(staging) < 4 {
 		t.Fatal("package atomicfile's Staged has no Place or Drop: the guard would pass whatever the source says. Name what places a staged file now.")
 	}
-	found := typed.outside(nil, func(n ast.Node) bool {
-		id, ok := n.(*ast.Ident)
-		return ok && slices.Contains(staging, typed.info.Uses[id])
-	})
-	holdTo(t, nil, found, stagingToday, "a file staged or placed (atomicfile.StageSynced, StageNew, Staged's methods)",
-		"Write a page through WriteFiles, which stages its texts itself; a file that is no page goes on stagingToday with why.")
+	return staging
+}
+
+// writeFilesOwnHeld: name, one of writeFilesOwn, is used in WriteFiles, and
+// nowhere else.
+func writeFilesOwnHeld(t *testing.T, typed *source, content *types.Package, name string) {
+	t.Helper()
 	const door = "internal/content/pageops.go WriteFiles"
-	if w := methodObject(content, "Content.WriteFiles"); w == nil || filepath.ToSlash(typed.fset.Position(w.Pos()).Filename) != "internal/content/pageops.go" {
-		t.Fatalf("package content has no WriteFiles in internal/content/pageops.go: the guard would pass whatever the source says. Name the door now.")
+	obj := methodObject(content, name)
+	if obj == nil {
+		t.Fatalf("writeFilesOwn names %s, which package content doesn't have: the guard would pass whatever the source says. Name what it is now.", name)
 	}
-	for _, name := range writeFilesOwn {
-		obj := methodObject(content, name)
-		if obj == nil {
-			t.Fatalf("writeFilesOwn names %s, which package content doesn't have: the guard would pass whatever the source says. Name what it is now.", name)
-		}
-		uses := typed.outside(nil, func(n ast.Node) bool {
-			id, ok := n.(*ast.Ident)
-			return ok && typed.info.Uses[id] == obj
-		})
-		if len(uses[door]) == 0 {
-			t.Errorf("%s isn't used in WriteFiles (%v): the lists allow it as the door's. Take it off writeFilesOwn and the lists.", name, uses)
-		}
-		for where, at := range uses {
-			if where != door {
-				t.Errorf("%s: %s, WriteFiles' own, used in %s: it writes past the door's ask. Call WriteFiles.",
-					strings.Join(at, ", "), name, where)
-			}
+	uses := typed.outside(nil, func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		return ok && typed.info.Uses[id] == obj
+	})
+	if len(uses[door]) == 0 {
+		t.Errorf("%s isn't used in WriteFiles (%v): the lists allow it as the door's. Take it off writeFilesOwn and the lists.", name, uses)
+	}
+	for where, at := range uses {
+		if where != door {
+			t.Errorf("%s: %s, WriteFiles' own, used in %s: it writes past the door's ask. Call WriteFiles.",
+				strings.Join(at, ", "), name, where)
 		}
 	}
 }

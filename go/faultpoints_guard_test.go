@@ -24,13 +24,48 @@ const faultPointsFile = "internal/atomicfile/faultpoints.go"
 // variable and has no fault point to set. Every Go file of go/ but the
 // tests is parsed here as it is (go/parser), whatever its build tags: the
 // typed guards read only what go build takes, so they never see the file.
-// The string is seen written whole, and built of parts by + out of string
-// literals and constants (faultConstFold): "ZONE_"+"FAULT", or a constant
-// of the package or of another of go/ that is part of it.
+// The string is seen written whole, and built by + of parts the compiler
+// folds (faultFolder): "ZONE_"+"FAULT", a constant of the package (a
+// dot-imported one too) or of another of go/, a conversion, a slice of a
+// literal. A fold too deep to follow fails rather than pass. Out of
+// reach: a variable holding a part, and a string built at run time
+// (strings.Join, fmt.Sprintf, a []byte).
 func TestOnlyTheMatrixBuildHasAFaultPoint(t *testing.T) {
-	fset := token.NewFileSet()
+	fset, paths, files := faultReadFiles(t)
+	ff := newFaultFolder(files)
+	seen := map[string]bool{}
+	for _, path := range paths {
+		ast.Inspect(files[path], func(n ast.Node) bool {
+			what := ff.what(path, n)
+			if what == "" {
+				return true
+			}
+			if path == faultPointsFile {
+				seen[what] = true
+			} else {
+				t.Errorf("%s: %s, outside %s: only the matrix's build reads the variable and sets the fault point.", fset.Position(n.Pos()), what, faultPointsFile)
+			}
+			return !strings.HasSuffix(what, "of parts") // the parts aren't said again
+		})
+	}
+	if !faultPointsTagged(files[faultPointsFile]) {
+		t.Errorf("%s has no //go:build faultpoints line: Zonewiki's own build would read ZONE_FAULT.", faultPointsFile)
+	}
+	for _, at := range ff.tooDeep {
+		t.Errorf("%s: a string of too many constants or parts to fold: the guard can't tell it isn't ZONE_FAULT. Write it in fewer.", fset.Position(at))
+	}
+	if !seen["the string ZONE_FAULT"] || !seen["the name faultAt"] {
+		t.Fatalf("%s doesn't read ZONE_FAULT and set faultAt (%v): the guard would pass whatever the source says. Name the file that does.", faultPointsFile, seen)
+	}
+}
+
+// faultReadFiles: every Go file of go/ but the tests, whatever its build
+// tags, by its path from go/ (paths in the walk's order); fails when
+// faultPointsFile or the rest of go/ isn't read.
+func faultReadFiles(t *testing.T) (*token.FileSet, []string, map[string]*ast.File) {
+	t.Helper()
+	fset, files := token.NewFileSet(), map[string]*ast.File{}
 	var paths []string
-	files := map[string]*ast.File{}
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -42,12 +77,9 @@ func TestOnlyTheMatrixBuildHasAFaultPoint(t *testing.T) {
 			return nil
 		}
 		f, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
-		if err != nil {
-			return err
-		}
 		path = filepath.ToSlash(path)
 		paths, files[path] = append(paths, path), f
-		return nil
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -55,135 +87,225 @@ func TestOnlyTheMatrixBuildHasAFaultPoint(t *testing.T) {
 	if files[faultPointsFile] == nil || len(files) < 10 {
 		t.Fatalf("%s or the rest of go/ wasn't read (%d files): the guard would pass whatever the source says. Name the file that reads ZONE_FAULT.", faultPointsFile, len(files))
 	}
-	fold := faultConstFold(files)
-	seen := map[string]bool{}
-	for _, path := range paths {
-		f := files[path]
-		ast.Inspect(f, func(n ast.Node) bool {
-			var what string
-			switch x := n.(type) {
-			case *ast.BasicLit:
-				if v, err := strconv.Unquote(x.Value); x.Kind == token.STRING && err == nil && strings.Contains(v, "ZONE_FAULT") {
-					what = "the string ZONE_FAULT"
-				}
-			case *ast.BinaryExpr:
-				if slices.ContainsFunc(fold(path, f, x, 0), func(v string) bool { return strings.Contains(v, "ZONE_FAULT") }) {
-					what = "the string ZONE_FAULT built of parts"
-				}
-			case *ast.Ident:
-				if x.Name == "faultAt" {
-					what = "the name faultAt"
-				}
-			}
-			if what != "" && path == faultPointsFile {
-				seen[what] = true
-			} else if what != "" {
-				t.Errorf("%s: %s, outside %s: only the matrix's build reads the variable and sets the fault point.", fset.Position(n.Pos()), what, faultPointsFile)
-			}
-			return !strings.HasSuffix(what, "of parts") // the parts aren't said again
-		})
-		if path == faultPointsFile && !faultPointsTagged(f) {
-			t.Errorf("%s has no //go:build faultpoints line: Zonewiki's own build would read ZONE_FAULT.", path)
-		}
-	}
-	if !seen["the string ZONE_FAULT"] || !seen["the name faultAt"] {
-		t.Fatalf("%s doesn't read ZONE_FAULT and set faultAt (%v): the guard would pass whatever the source says. Name the file that does.", faultPointsFile, seen)
-	}
+	return fset, paths, files
 }
 
-// faultConstFold: a function that hands back the strings an expression of
-// the file f (at path) may be, folded as the compiler would (go/constant):
-// a string literal, a + of two, a conversion string(…), and a constant's
-// name, of f's package or (pkg.Name) of another package of go/, whatever
-// its build tags or scope. A name declared as a constant more than once in
-// a package (in files of other tags, or in two functions) may be each of
+// faultFolder: the strings an expression of go/ may be, folded as the
+// compiler would: a string literal, a + of parts (a chain of any length,
+// flat), a conversion (any call of one argument), a slice of a string with
+// literal bounds, and a constant's name, of the file's package or a
+// dot-imported one or (pkg.Name) another package of go/, whatever its
+// build tags or scope. A name declared as a constant more than once in a
+// package (in files of other tags, or in two functions) may be each of
 // them; faultPointsFile's constants are left out, so that its own don't
 // count against the files beside it. Anything else is no string (none).
-func faultConstFold(files map[string]*ast.File) func(path string, f *ast.File, e ast.Expr, depth int) []string {
-	consts := map[string]map[string][]ast.Expr{} // folder -> name -> values
-	where := map[ast.Expr]string{}               // a value -> its file
+// A fold past faultFoldLimit (constants looked up one through another, or
+// strings it may be) is noted in tooDeep, for the guard to fail on.
+type faultFolder struct {
+	files   map[string]*ast.File
+	consts  map[string]map[string][]faultConst // folder -> name -> values
+	tooDeep []token.Pos
+}
+
+// faultConst: a constant's value and the file it is in.
+type faultConst struct {
+	path  string
+	value ast.Expr
+}
+
+// faultFoldLimit: how many constants a fold looks up one through another,
+// and how many strings one may be, before it gives up (tooDeep).
+const faultFoldLimit = 32
+
+// newFaultFolder: a faultFolder of files, its constants collected.
+func newFaultFolder(files map[string]*ast.File) *faultFolder {
+	ff := &faultFolder{files: files, consts: map[string]map[string][]faultConst{}}
 	for path, f := range files {
 		if path == faultPointsFile {
 			continue
 		}
-		dir := pathpkg.Dir(path)
-		if consts[dir] == nil {
-			consts[dir] = map[string][]ast.Expr{}
-		}
 		ast.Inspect(f, func(n ast.Node) bool {
-			g, ok := n.(*ast.GenDecl)
-			if !ok || g.Tok != token.CONST {
-				return true
-			}
-			for _, spec := range g.Specs {
-				vs := spec.(*ast.ValueSpec)
-				for i, name := range vs.Names {
-					if i < len(vs.Values) {
-						consts[dir][name.Name] = append(consts[dir][name.Name], vs.Values[i])
-						where[vs.Values[i]] = path
-					}
-				}
+			if g, ok := n.(*ast.GenDecl); ok && g.Tok == token.CONST {
+				ff.addConsts(path, g)
 			}
 			return true
 		})
 	}
-	var fold func(path string, f *ast.File, e ast.Expr, depth int) []string
-	named := func(dir, name string, depth int) []string {
-		var out []string
-		for _, v := range consts[dir][name] {
-			out = append(out, fold(where[v], files[where[v]], v, depth+1)...)
-		}
-		return out
+	return ff
+}
+
+// addConsts: the constants g declares with a value, under path's folder.
+func (ff *faultFolder) addConsts(path string, g *ast.GenDecl) {
+	dir := pathpkg.Dir(path)
+	if ff.consts[dir] == nil {
+		ff.consts[dir] = map[string][]faultConst{}
 	}
-	fold = func(path string, f *ast.File, e ast.Expr, depth int) []string {
-		if depth > 32 || f == nil {
+	for _, spec := range g.Specs {
+		vs := spec.(*ast.ValueSpec)
+		for i, name := range vs.Names[:min(len(vs.Names), len(vs.Values))] {
+			ff.consts[dir][name.Name] = append(ff.consts[dir][name.Name], faultConst{path, vs.Values[i]})
+		}
+	}
+}
+
+// what: what of the fault point n, in the file at path, is: the string
+// ZONE_FAULT whole or built of parts, the name faultAt, or "".
+func (ff *faultFolder) what(path string, n ast.Node) string {
+	switch x := n.(type) {
+	case *ast.BasicLit:
+		if v, err := strconv.Unquote(x.Value); x.Kind == token.STRING && err == nil && strings.Contains(v, "ZONE_FAULT") {
+			return "the string ZONE_FAULT"
+		}
+	case *ast.BinaryExpr:
+		before := len(ff.tooDeep)
+		strs := ff.fold(path, x, 0)
+		if len(ff.tooDeep) > before { // said where the expression is, not where the fold gave up
+			ff.tooDeep = append(ff.tooDeep[:before], x.Pos())
+		}
+		if slices.ContainsFunc(strs, func(v string) bool { return strings.Contains(v, "ZONE_FAULT") }) {
+			return "the string ZONE_FAULT built of parts"
+		}
+	case *ast.Ident:
+		if x.Name == "faultAt" {
+			return "the name faultAt"
+		}
+	}
+	return ""
+}
+
+// fold: the strings e, in the file at path, may be, after lookups
+// constants looked up one through another; a + chain is read flat, its
+// terms one by one.
+func (ff *faultFolder) fold(path string, e ast.Expr, lookups int) []string {
+	out := []string{""}
+	for _, term := range addTerms(e) {
+		vs := ff.term(path, term, lookups)
+		if len(vs) == 0 {
 			return nil
 		}
-		switch x := e.(type) {
-		case *ast.BasicLit:
-			if v := constant.MakeFromLiteral(x.Value, x.Kind, 0); v.Kind() == constant.String {
-				return []string{constant.StringVal(v)}
-			}
-		case *ast.ParenExpr:
-			return fold(path, f, x.X, depth+1)
-		case *ast.CallExpr:
-			if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "string" && len(x.Args) == 1 {
-				return fold(path, f, x.Args[0], depth+1)
-			}
-		case *ast.BinaryExpr:
-			if x.Op != token.ADD {
-				return nil
-			}
-			var out []string
-			for _, a := range fold(path, f, x.X, depth+1) {
-				for _, b := range fold(path, f, x.Y, depth+1) {
-					if len(out) < 64 {
-						out = append(out, a+b)
-					}
-				}
-			}
-			return out
-		case *ast.Ident:
-			return named(pathpkg.Dir(path), x.Name, depth)
-		case *ast.SelectorExpr:
-			id, ok := x.X.(*ast.Ident)
-			if !ok {
-				return nil
-			}
-			for _, im := range f.Imports {
-				p, _ := strconv.Unquote(im.Path.Value)
-				dir, ok := strings.CutPrefix(p, "zonewiki/")
-				if !ok {
-					continue
-				}
-				if im.Name != nil && im.Name.Name == id.Name || im.Name == nil && pathpkg.Base(p) == id.Name {
-					return named(dir, x.Sel.Name, depth)
-				}
+		var next []string
+		for _, a := range out {
+			for _, b := range vs {
+				next = append(next, a+b)
 			}
 		}
+		if len(next) > faultFoldLimit {
+			ff.tooDeep = append(ff.tooDeep, term.Pos())
+			return nil
+		}
+		out = next
+	}
+	return out
+}
+
+// addTerms: the terms of a + chain (e itself if it is none), left to
+// right, parentheses taken away, without recursion.
+func addTerms(e ast.Expr) []ast.Expr {
+	var terms []ast.Expr
+	stack := []ast.Expr{e}
+	for len(stack) > 0 {
+		x := ast.Unparen(stack[len(stack)-1])
+		stack = stack[:len(stack)-1]
+		if b, ok := x.(*ast.BinaryExpr); ok && b.Op == token.ADD {
+			stack = append(stack, b.Y, b.X)
+			continue
+		}
+		terms = append(terms, x)
+	}
+	return terms
+}
+
+// term: the strings one term of a + chain may be.
+func (ff *faultFolder) term(path string, e ast.Expr, lookups int) []string {
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		if v := constant.MakeFromLiteral(x.Value, x.Kind, 0); v.Kind() == constant.String {
+			return []string{constant.StringVal(v)}
+		}
+	case *ast.CallExpr:
+		if len(x.Args) == 1 { // string(…), a named string type's conversion; anything else folds to nothing that matters
+			return ff.fold(path, x.Args[0], lookups)
+		}
+	case *ast.SliceExpr:
+		return sliced(ff.fold(path, x.X, lookups), x)
+	case *ast.Ident:
+		return ff.named(append(ff.dotDirs(path), pathpkg.Dir(path)), x, lookups)
+	case *ast.SelectorExpr:
+		return ff.selected(path, x, lookups)
+	}
+	return nil
+}
+
+// sliced: each of strs sliced as x says, where its bounds are literals that
+// fit.
+func sliced(strs []string, x *ast.SliceExpr) []string {
+	var out []string
+	for _, s := range strs {
+		lo, okLo := sliceBound(x.Low, 0)
+		hi, okHi := sliceBound(x.High, len(s))
+		if okLo && okHi && !x.Slice3 && lo <= hi && hi <= len(s) {
+			out = append(out, s[lo:hi])
+		}
+	}
+	return out
+}
+
+// sliceBound: a slice's bound written as a literal, def where none is.
+func sliceBound(e ast.Expr, def int) (int, bool) {
+	if e == nil {
+		return def, true
+	}
+	lit, ok := e.(*ast.BasicLit)
+	if !ok || lit.Kind != token.INT {
+		return 0, false
+	}
+	n, err := strconv.Atoi(lit.Value)
+	return n, err == nil && n >= 0
+}
+
+// named: the strings the constant id, of one of dirs' packages, may be.
+func (ff *faultFolder) named(dirs []string, id *ast.Ident, lookups int) []string {
+	if lookups >= faultFoldLimit {
+		ff.tooDeep = append(ff.tooDeep, id.Pos())
 		return nil
 	}
-	return fold
+	var out []string
+	for _, dir := range dirs {
+		for _, c := range ff.consts[dir][id.Name] {
+			out = append(out, ff.fold(c.path, c.value, lookups+1)...)
+		}
+	}
+	return out
+}
+
+// selected: the strings pkg.Name, a constant of another package of go/
+// imported by the file at path, may be.
+func (ff *faultFolder) selected(path string, x *ast.SelectorExpr, lookups int) []string {
+	id, ok := x.X.(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	for _, im := range ff.files[path].Imports {
+		p, _ := strconv.Unquote(im.Path.Value)
+		dir, ours := strings.CutPrefix(p, "zonewiki/")
+		if ours && (im.Name != nil && im.Name.Name == id.Name || im.Name == nil && pathpkg.Base(p) == id.Name) {
+			return ff.named([]string{dir}, x.Sel, lookups)
+		}
+	}
+	return nil
+}
+
+// dotDirs: the folders of the packages of go/ the file at path imports
+// with a dot.
+func (ff *faultFolder) dotDirs(path string) []string {
+	var dirs []string
+	for _, im := range ff.files[path].Imports {
+		p, _ := strconv.Unquote(im.Path.Value)
+		if dir, ours := strings.CutPrefix(p, "zonewiki/"); ours && im.Name != nil && im.Name.Name == "." {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
 }
 
 // faultPointsTagged: f's build line is exactly //go:build faultpoints.
