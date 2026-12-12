@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
@@ -80,27 +79,6 @@ func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 		}
 		if got := synced()[before:]; !durablyWritten(got, c.path) {
 			t.Errorf("%s not written durably: synced %q", c.path, got)
-		}
-	}
-}
-
-// A watch file of 0 bytes (a write a crash of the host cut off) is none,
-// and the next change writes it; one with anything in it that doesn't
-// read stays as it is.
-func TestAnEmptyWatchFileIsWrittenOver(t *testing.T) {
-	t.Parallel()
-	for _, text := range []string{"", " ", "{"} {
-		wk := testWiki(t, map[string]string{"roadmap": "# Roadmap\n"})
-		withUsers(t, wk, "alice")
-		path := wk.WatchPath("alice")
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil || os.WriteFile(path, []byte(text), 0o600) != nil {
-			t.Fatal(err)
-		}
-		wk.SetWatch(access.AsUser("alice"), "roadmap", true)
-		_, watched := wk.WatchesOf("alice").Watch["roadmap"]
-		b, _ := os.ReadFile(path)
-		if written := strings.Contains(string(b), "roadmap"); watched != (text == "") || written != (text == "") {
-			t.Errorf("%q: watched %v, the file %q", text, watched, b)
 		}
 	}
 }

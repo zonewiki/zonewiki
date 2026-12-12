@@ -72,10 +72,10 @@ func TestTestsLiveInTheLowestPackage(t *testing.T) {
 	}
 }
 
-// testHomeLeast: fewer tests than each folder holds (2026-12-11, after the
-// moves: wiki 293, content 315, store 125, search 43), with room for the wiki's and the
+// testHomeLeast: fewer tests than each folder holds (2026-12-12, after the
+// moves: wiki 267, content 315, store 125, search 43, news 30), with room for the wiki's and the
 // store's to move down.
-var testHomeLeast = map[string]int{"internal/search": 38, "internal/wiki": 260, "internal/content": 290, "internal/store": 110}
+var testHomeLeast = map[string]int{"internal/search": 38, "internal/news": 26, "internal/wiki": 260, "internal/content": 290, "internal/store": 110}
 
 // testHomeFixtures: what makes a test's wiki, store, access, content,
 // search, tools or web, by folder and name; reaching it says nothing about
@@ -84,6 +84,7 @@ var testHomeFixtures = map[string]bool{
 	"internal/wiki/wikitest New": true, "internal/wiki testWiki": true, "internal/wiki NewWikiIn": true,
 	"internal/content testContent": true, "internal/content NewIn": true, "internal/content New": true,
 	"internal/search testSearch": true, "internal/search New": true,
+	"internal/news testNews": true, "internal/news New": true,
 	"internal/access testAccess": true, "internal/access NewIn": true,
 	"internal/store testStore": true, "internal/store NewIn": true, "internal/store New": true,
 	"internal/mcp toolsFor": true, "internal/web web": true, "internal/web New": true, "internal/web newServer": true,
@@ -94,19 +95,10 @@ var testHomeFixtures = map[string]bool{
 // moved, or what of its package it reaches that the guard can't see (a
 // hook). A list that only gets shorter.
 var testHomeToday = map[string]string{
-	"internal/content TestAContentsTaskStoreHooksAreItsOwn":         "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
-	"internal/wiki TestACommitsHookDoesNotWaitForTheTaskView":       "reaches the wiki's commit hook",
-	"internal/wiki TestAMentionIsToldOnceWhenAPageGainsIt":          "reaches the wiki's commit hook",
-	"internal/wiki TestFocusCases":                                  "reads testdata/focus_cases.json; tasklogic may import no os (layers guard)",
-	"internal/wiki TestAFolderWatchFollowsAMoveToTheSpacesFolder":   "moves to internal/news (N3)",
-	"internal/wiki TestAMentionFollowsAMove":                        "moves to internal/news (N3)",
-	"internal/wiki TestAWatchFileNotLoadedIsNotWrittenOver":         "moves to internal/news (N3)",
-	"internal/wiki TestAWatchFileRepairedIsReadAgain":               "moves to internal/news (N3)",
-	"internal/wiki TestAWatchFollowsAMoveForWhoAwaitsApproval":      "moves to internal/news (N3)",
-	"internal/wiki TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile": "moves to internal/news (N3)",
-	"internal/wiki TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace": "moves to internal/news (N3)",
-	"internal/wiki TestAnEmptyWatchFileIsWrittenOver":               "moves to internal/news (N3)",
-	"internal/wiki TestNoWriteGoesOverAWatchFileThatCantBeRead":     "moves to internal/news (N3)",
+	"internal/content TestAContentsTaskStoreHooksAreItsOwn":   "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
+	"internal/wiki TestACommitsHookDoesNotWaitForTheTaskView": "reaches the wiki's commit hook",
+	"internal/wiki TestAMentionIsToldOnceWhenAPageGainsIt":    "reaches the wiki's commit hook",
+	"internal/wiki TestFocusCases":                            "reads testdata/focus_cases.json; tasklogic may import no os (layers guard)",
 }
 
 // testHomeSource: what a test that reads the code (go/ast, go/parser,
