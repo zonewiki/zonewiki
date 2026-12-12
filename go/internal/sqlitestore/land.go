@@ -101,11 +101,15 @@ func (s *Store) writable(rel string) bool {
 	return storage.CleanRel(rel) && (page && s.rules.PageOK(slug) || s.rules.File != nil && s.rules.File(rel))
 }
 
-// landable: nil where every name of l is writable and named once (else
-// ErrBadName: storage.NamedTwice) and a draft only puts texts (a removal
-// or a move unversioned has no row).
+// landable: nil where every name of l is writable, named once and under
+// no file written with it (else ErrBadName: storage.NamedTwice,
+// storage.LeadsThroughAWrite) and a draft only puts texts (a removal or
+// a move unversioned has no row).
 func (s *Store) landable(l storage.Landing) error {
 	if err := storage.NamedTwice(l.Writes); err != nil {
+		return err
+	}
+	if err := storage.LeadsThroughAWrite(l.Writes); err != nil {
 		return err
 	}
 	if l.Draft && len(l.Also) > 0 { // Also: nothing is ever unversioned here
@@ -337,7 +341,7 @@ func clashes(ctx context.Context, tx *sql.Tx, rel string) error {
 		var file string
 		err := tx.QueryRowContext(ctx, "SELECT rel FROM entries WHERE rel IN (?"+strings.Repeat(", ?", len(above)-1)+") LIMIT 1", above...).Scan(&file)
 		if err == nil {
-			return fmt.Errorf("%q leads through the file %q: %w", rel, file, storage.ErrBadName)
+			return fmt.Errorf("%q leads through a file, %q: %w", rel, file, storage.ErrBadName)
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}

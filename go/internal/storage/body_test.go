@@ -9,7 +9,7 @@ import (
 
 // BodyRule takes a Body alone (any Size from 0) and refuses it with a
 // text, in a move, of a negative Size or in a draft; a write without one
-// passes, whatever else it holds.
+// passes, whatever else it holds, but a Size (never a removal then).
 func TestBodyRule(t *testing.T) {
 	body := func(io.Writer) error { return nil }
 	text := "x"
@@ -23,6 +23,7 @@ func TestBodyRule(t *testing.T) {
 	}
 	for name, w := range map[string]Write{
 		"with a text": {Rel: "a", Body: body, Text: &text}, "in a move": {Rel: "a", Body: body, From: "b"}, "negative": {Rel: "a", Body: body, Size: -1},
+		"missing, a size given": {Rel: "a", Size: 3},
 	} {
 		if err := BodyRule(w, false); err == nil {
 			t.Errorf("a body %s: taken", name)

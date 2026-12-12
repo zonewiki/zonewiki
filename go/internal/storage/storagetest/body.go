@@ -11,7 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
@@ -124,6 +126,8 @@ func landBodyRefused(t *testing.T, ctx context.Context, st landPages, h *hooked)
 		"in a move":       {Writes: []storage.Write{{Rel: "notes/c.md", From: "notes/a.md", Body: body, Size: 1}}},
 		"a negative size": {Writes: []storage.Write{{Rel: "_assets/a.png", Body: body, Size: -1}}},
 		"in a draft":      {Draft: true, User: "alice", Writes: []storage.Write{{Rel: "notes/c.md", Body: body, Size: 1}}},
+		// a Size with its Body nil by mistake: never a removal
+		"a size with none": {Writes: []storage.Write{{Rel: "notes/a.md", Size: 3}}},
 	} {
 		if d, err := st.Land(ctx, l); err == nil || len(d.Written) != 0 {
 			t.Errorf("a body %s: %+v, %v; want refused", name, d, err)
@@ -134,27 +138,34 @@ func landBodyRefused(t *testing.T, ctx context.Context, st landPages, h *hooked)
 	}
 }
 
-// landFileClash: a file is never put over a folder holding something, nor
-// under a file (a text, a body, a move's place; in one Landing too, in
-// either order): the Landing refused, nothing written.
+// landFileClash: a file is never put over a folder holding something
+// (fs.ErrExist, "is a folder"), nor under a file (ErrBadName, "leads
+// through a file"; in one Landing too, in either order): the Landing
+// refused, nothing written.
 func landFileClash(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	if _, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "notes/f", Text: Text("a file")}}}); err != nil {
 		t.Fatal(err)
 	}
 	was, versions := landTexts(t, ctx, st), len(h.calls())
 	body, _ := bodyOf("x", false)
-	for name, ws := range map[string][]storage.Write{
-		"a text over a folder":           {{Rel: "notes", Text: Text("x")}},
-		"a body over a folder":           {{Rel: "notes", Body: body, Size: 1}},
-		"a move onto a folder":           {{Rel: "notes", From: "index.md"}},
-		"a text under a file":            {{Rel: "notes/f/g.md", Text: Text("x")}},
-		"a body under a file":            {{Rel: "notes/f/g.png", Body: body, Size: 1}},
-		"a move under a file":            {{Rel: "notes/f/g.md", From: "index.md"}},
-		"a file, then one under it":      {{Rel: "notes/h", Text: Text("x")}, {Rel: "notes/h/i.md", Text: Text("x")}},
-		"a file, then one over its fold": {{Rel: "notes/h/i.md", Text: Text("x")}, {Rel: "notes/h", Text: Text("x")}},
+	const folder, through = `"notes" is a folder`, `"notes/f/g.md" leads through a file`
+	for name, c := range map[string]struct {
+		ws    []storage.Write
+		class error
+		words string
+	}{
+		"a text over a folder":           {[]storage.Write{{Rel: "notes", Text: Text("x")}}, fs.ErrExist, folder},
+		"a body over a folder":           {[]storage.Write{{Rel: "notes", Body: body, Size: 1}}, fs.ErrExist, folder},
+		"a move onto a folder":           {[]storage.Write{{Rel: "notes", From: "index.md"}}, fs.ErrExist, folder},
+		"a text under a file":            {[]storage.Write{{Rel: "notes/f/g.md", Text: Text("x")}}, storage.ErrBadName, through},
+		"a body under a file":            {[]storage.Write{{Rel: "notes/f/g.png", Body: body, Size: 1}}, storage.ErrBadName, "leads through a file"},
+		"a move under a file":            {[]storage.Write{{Rel: "notes/f/g.md", From: "index.md"}}, storage.ErrBadName, through},
+		"a file, then one under it":      {[]storage.Write{{Rel: "notes/h", Text: Text("x")}, {Rel: "notes/h/i.md", Text: Text("x")}}, storage.ErrBadName, `"notes/h/i.md" leads through a file`},
+		"a file, then one over its fold": {[]storage.Write{{Rel: "notes/h/i.md", Text: Text("x")}, {Rel: "notes/h", Text: Text("x")}}, storage.ErrBadName, `"notes/h/i.md" leads through a file`},
 	} {
-		if d, err := st.Land(ctx, storage.Landing{Writes: ws}); err == nil || len(d.Written) != 0 {
-			t.Errorf("%s: %+v, %v; want refused", name, d, err)
+		d, err := st.Land(ctx, storage.Landing{Writes: c.ws})
+		if !errors.Is(err, c.class) || !strings.Contains(fmt.Sprint(err), c.words) || len(d.Written) != 0 {
+			t.Errorf("%s: %+v, %v; want refused as %v, saying %s", name, d, err, c.class, c.words)
 		}
 	}
 	if now := landTexts(t, ctx, st); !maps.Equal(now, was) || len(h.calls()) != versions {
@@ -166,6 +177,45 @@ func landFileClash(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	for _, rel := range []string{"notes/h", "notes/h/i.md"} {
 		if _, there := bodyRead(t, ctx, st, rel); there {
 			t.Errorf("%s is there", rel)
+		}
+	}
+}
+
+// landBodyMayFail: a MayFail write whose Body fails (bytes other than
+// its Size, or its own error) fails alone, in Landed.Failed, nothing of
+// it placed, and the rest of the Landing lands.
+func landBodyMayFail(t *testing.T, ctx context.Context, st landPages, h *hooked) {
+	broken := errors.New("the source is gone")
+	for i, text := range []string{"short", strings.Repeat("n", filesLargeSize)} {
+		body, _ := bodyOf(text, false)
+		fails := func(w io.Writer) error {
+			if _, err := io.WriteString(w, text[:2]); err != nil {
+				return err
+			}
+			return broken
+		}
+		for name, c := range map[string]struct {
+			w    storage.Write
+			want error
+		}{
+			"of another size": {storage.Write{Body: body, Size: int64(len(text)) - 1}, storage.ErrBodySize},
+			"failing":         {storage.Write{Body: fails, Size: int64(len(text))}, broken},
+		} {
+			rel, page := fmt.Sprintf("_assets/m%d.bin", i), fmt.Sprintf("notes/new%d.md", i)
+			c.w.Rel, c.w.MayFail = rel, true
+			d, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: page, Text: Text("x")}, c.w}})
+			if err != nil || len(d.Failed) != 1 || d.Failed[0].Rel != rel || !errors.Is(d.Failed[0].Err, c.want) || !slices.Equal(d.Written, []string{page}) {
+				t.Errorf("%d bytes, a body %s: %+v, %v; want %s failed (%v), %s written", len(text), name, d, err, rel, c.want, page)
+			}
+			if _, there := bodyRead(t, ctx, st, rel); there {
+				t.Errorf("%d bytes, a body %s: %s placed", len(text), name, rel)
+			}
+			if got, _ := bodyRead(t, ctx, st, page); got != "x" {
+				t.Errorf("%d bytes, a body %s: %s holds %q", len(text), name, page, got)
+			}
+			if _, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: page}}}); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }

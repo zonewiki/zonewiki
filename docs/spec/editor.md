@@ -391,7 +391,7 @@ A note that would become a folder's guide (`AGENTS.md`, `CLAUDE.md`: a guide is 
 | Limit | Refused with |
 |---|---|
 | The zip at most upload-max (100 MB unless set; Request bodies in `docs/spec/security.md`) | "The zip is too large: an upload may be at most 100 MB" (413) |
-| What it unpacks to at most four times upload-max, and at most what the wiki has room for under storage-max | "The zip holds too much" (413), "The wiki has no room for what the zip holds" (507) |
+| What it unpacks to at most four times upload-max, and at most what the wiki has room for under storage-max | "The zip holds too much" (413), "The wiki has no room for what the zip holds" (507); where the room is found none and then some (room made meanwhile), "The wiki's room changed while the zip was unpacked: try again." (409) |
 | At most 20,000 entries, kept or not (`importMaxEntries`) | "The zip holds more than 20000 files and folders, more than one import takes. Import its folders in parts, each into a folder of its own; links between the parts then lead nowhere until you point them again." (413) |
 | Every name inside the folder unpacked into (no `..`, no `/` first, no backslash or control character, UTF-8), only files and folders, no file twice | "not a zip of notes: the name … in it" (400) |
 | Not a zip at all, or cut off | "not a zip of notes (a zip): …" (400) |

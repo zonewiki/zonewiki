@@ -101,9 +101,12 @@ var ErrBodySize = errors.New("the file changed while it was read")
 func (w Write) Puts() bool { return w.Text != nil || w.Body != nil }
 
 // BodyRule: nil where w's Body, if any, is one a store takes: not with a
-// Text, a From or a negative Size, and not in a draft.
+// Text, a From or a negative Size, and not in a draft; and no Size without
+// a Body (a Body nil by mistake is never read as a removal).
 func BodyRule(w Write, draft bool) error {
 	switch {
+	case w.Body == nil && w.Size != 0:
+		return fmt.Errorf("%q: %d bytes but no body to write them", w.Rel, w.Size)
 	case w.Body == nil:
 		return nil
 	case w.Text != nil:
@@ -169,6 +172,28 @@ func NamedTwice(ws []Write) error {
 				return fmt.Errorf("%q is named by two of the writes: %w", rel, ErrBadName)
 			}
 			seen[rel] = true
+		}
+	}
+	return nil
+}
+
+// LeadsThroughAWrite: ErrBadName where a write's Rel lies under the Rel
+// of another that puts a file there (a text, a body, a move's place), in
+// either order: a file never holds a folder. Every store refuses such a
+// Landing before anything is placed, in the same words as a file under a
+// file already there.
+func LeadsThroughAWrite(ws []Write) error {
+	files := map[string]bool{}
+	for _, w := range ws {
+		if w.Puts() || w.From != "" {
+			files[w.Rel] = true
+		}
+	}
+	for _, w := range ws {
+		for i := range len(w.Rel) {
+			if w.Rel[i] == '/' && files[w.Rel[:i]] {
+				return fmt.Errorf("%q leads through a file, %q, written with it: %w", w.Rel, w.Rel[:i], ErrBadName)
+			}
 		}
 	}
 	return nil

@@ -149,6 +149,9 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 		err = s.expect(l.Expect)
 	}
 	if err == nil {
+		err = p.overFolders()
+	}
+	if err == nil {
 		err = p.readBefore()
 	}
 	if err != nil {
@@ -192,15 +195,20 @@ type landPlan struct {
 	made   []string             // the folders made for the writes, the deepest first
 	before map[string][]byte    // what each path written or removed held; absent: not there
 	back   []func() error       // the take-back of each write placed, in their order
+	failed map[int]error        // the MayFail writes failed before placing (their Body, a folder at their place), and why
 	kept   bool                 // the writes stand: the folders made stay
 }
 
 // plan: l's writes judged by the name rules (ErrBadName for any they
-// refuse, or that leads through a link, and for a path named twice:
+// refuse, or that leads through a link or a file, there or written with
+// it: storage.LeadsThroughAWrite, and for a path named twice:
 // storage.NamedTwice), before anything is staged.
 func (s *Store) plan(l storage.Landing) (*landPlan, error) {
-	p := &landPlan{s: s, l: l, before: map[string][]byte{}}
+	p := &landPlan{s: s, l: l, before: map[string][]byte{}, failed: map[int]error{}}
 	if err := storage.NamedTwice(l.Writes); err != nil {
+		return nil, err
+	}
+	if err := storage.LeadsThroughAWrite(l.Writes); err != nil {
 		return nil, err
 	}
 	if l.Draft && len(l.Also) > 0 {
@@ -245,8 +253,11 @@ func (s *Store) writable(rel string) (string, error) {
 	if err != nil && !errors.Is(err, syscall.ENOTDIR) {
 		return "", err
 	}
-	if err != nil || resolved != target {
-		return "", fmt.Errorf("%q leads through a link or a file: %w", rel, storage.ErrBadName)
+	if err != nil {
+		return "", fmt.Errorf("%q leads through a file: %w", rel, storage.ErrBadName)
+	}
+	if resolved != target {
+		return "", fmt.Errorf("%q leads through a link: %w", rel, storage.ErrBadName)
 	}
 	if st, err := os.Lstat(target); err == nil && st.Mode()&fs.ModeSymlink != 0 {
 		return "", fmt.Errorf("%q is a link: %w", rel, storage.ErrBadName)
@@ -257,8 +268,9 @@ func (s *Store) writable(rel string) (string, error) {
 // stage: the folders each text and body needs made, and each in a temp
 // file beside its place (synced when synced): the texts at once, then
 // each Body called in turn, writing its temp (storage.WriteBody: its
-// Size); the first error. A move's folders are made as it is placed
-// (placeOne), under the commit lock.
+// Size); the first error, but a MayFail Body's, which fails alone
+// (p.failed), the folders made for it dropped. A move's folders are made
+// as it is placed (placeOne), under the commit lock.
 func (p *landPlan) stage(synced bool) error {
 	if err := p.stageTexts(synced); err != nil {
 		return err
@@ -267,11 +279,19 @@ func (p *landPlan) stage(synced bool) error {
 		if w.Body == nil {
 			continue
 		}
+		had := len(p.made)
 		if err := p.makeFolders(i); err != nil {
 			return err
 		}
 		st, err := atomicfile.StageWritten(p.to[i], func(f io.Writer) error { return storage.WriteBody(w, f) }, synced)
-		if err != nil {
+		switch {
+		case err != nil && w.MayFail:
+			mine := len(p.made) - had // makeFolders puts them first
+			for _, d := range p.made[:mine] {
+				_ = os.Remove(d)
+			}
+			p.made, p.failed[i] = p.made[mine:], err
+		case err != nil:
 			return fmt.Errorf("gitstore: write %d, %q: %w", i, w.Rel, err)
 		}
 		p.staged[i] = st
@@ -369,6 +389,27 @@ func notThere(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
+// overFolders: an error where a write puts a file (a text, a body, a
+// move's place) where a folder is (fs.ErrExist: a file never takes a
+// folder's place), before readBefore reads it; a MayFail one fails alone
+// (p.failed). A stat that can't be told is left to readBefore's read.
+func (p *landPlan) overFolders() error {
+	for i, w := range p.l.Writes {
+		if p.failed[i] != nil || !w.Puts() && w.From == "" {
+			continue
+		}
+		if st, err := os.Lstat(p.to[i]); err != nil || !st.IsDir() {
+			continue
+		}
+		err := fmt.Errorf("%q is a folder: %w", w.Rel, fs.ErrExist)
+		if !w.MayFail {
+			return fmt.Errorf("gitstore: write %d, %q: %w", i, w.Rel, err)
+		}
+		p.failed[i] = err
+	}
+	return nil
+}
+
 // readBefore: what each rel written or removed holds, and each move's
 // source, for the take-back: an error where one can't be read (never taken
 // as "nothing to take back"). A write that would fail for what is there
@@ -377,6 +418,9 @@ func notThere(err error) bool {
 // onto what is.
 func (p *landPlan) readBefore() error {
 	for i, w := range p.l.Writes {
+		if p.failed[i] != nil {
+			continue
+		}
 		for _, path := range []string{p.from[i], p.to[i]} {
 			if path == "" {
 				continue
@@ -430,7 +474,10 @@ func (p *landPlan) place() (storage.Landed, error) {
 			if (w.From != "") != (pass == 0) {
 				continue
 			}
-			err := p.placeOne(i)
+			err := p.failed[i]
+			if err == nil {
+				err = p.placeOne(i)
+			}
 			if err == nil {
 				continue
 			}

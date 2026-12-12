@@ -150,6 +150,7 @@ func contractLand(t *testing.T, make StoreMaker, _ Unlistable, _ Failing) {
 		"a body of another size refuses":  landBodySize,
 		"a body only alone refuses":       landBodyRefused,
 		"no file over a folder or a file": landFileClash,
+		"a MayFail body fails alone":      landBodyMayFail,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

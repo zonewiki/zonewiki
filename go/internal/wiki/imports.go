@@ -224,11 +224,8 @@ func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName 
 	}
 	defer f.Close()
 	max, full := wk.importRoom()
-	if max <= 0 { // the wiki is full, or its size can't be told: CheckRoom's words
-		if err := wk.CheckRoom(1); err != nil {
-			return err
-		}
-		return refusal.RefuseAs(refusal.RefusedFull, msgImportNoRoom, store.FormatSize(0)) // room made meanwhile: never "unpacked" with nothing
+	if err := noImportRoom(max, wk.CheckRoom); err != nil {
+		return err
 	}
 	obsidian := map[string]bool{}
 	notes := filepath.Join(wi.Dir(wk), "notes")
@@ -285,6 +282,22 @@ func (wk *Wiki) ConvertImport(wi WaitingImport, opts mdimport.Options) (*mdimpor
 		return nil, refusal.Refuse(msgImportNoNotes)
 	}
 	return plan, err
+}
+
+// noImportRoom: why an import with room for max bytes is refused: nil
+// where max > 0; where it has none (the wiki full, or its size untold),
+// check's words (CheckRoom); and where check then finds room after all
+// (room made meanwhile, or a walk that couldn't tell before), that the
+// room changed, try again: never a figure of no room, never "unpacked"
+// with nothing.
+func noImportRoom(max int64, check func(int64) error) error {
+	if max > 0 {
+		return nil
+	}
+	if err := check(1); err != nil {
+		return err
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgImportRoomChanged)
 }
 
 // importRoom: the most an import may unpack, importUnpackRate times

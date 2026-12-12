@@ -238,7 +238,7 @@ A running Zonewiki then keeps the settings it had and says so in its log; a Zone
 | `date-format` | `.zone/config` | `iso`: dates as `2026-11-19` |
 | `timezone` | `.zone/config` | The wiki's timezone: `Europe/Vienna`; an admin sets it in the browser too ([The wiki's timezone](teams.md#the-wikis-timezone)) |
 | `upload-max` | `.zone/config` | The biggest upload (default `100MB`) |
-| `storage-max` | `.zone/config` | How much the wiki may hold (default: no limit); while a folder in the wiki can't be read by the server, nothing new is added, as its size can't be told ([How storage is counted](../spec/users.md#how-storage-is-counted)) |
+| `storage-max` | `.zone/config` | How much the wiki may hold (default: no limit); while a folder in the wiki can't be read by the server, nothing new is added, as its size can't be told ([Storage limit](../spec/users.md#storage-limit)) |
 | `external-content` | `.zone/config` | Sites pages may show images and frames from: `upload.wikimedia.org` |
 | `trusted-proxies` | `.zone/config` | A reverse proxy's address, when it isn't on the same machine |
 | `imprint`, `privacy` | `.zone/config` | Links to your imprint and privacy policy under the page, for whoever isn't signed in: `https://example.org/imprint` ([The imprint and privacy links](../spec/users.md#the-imprint-and-privacy-links)) |
