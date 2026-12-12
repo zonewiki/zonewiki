@@ -602,12 +602,12 @@ class TestTasksInView:
 
     def ids(self, view, query=""):
         return run_core(f"TasksCore.tasksInView({json.dumps(self.TASKS)}, TasksCore.parseFilter({json.dumps(query)}), "
-                        f"'{view}', '{TODAY}').map(t => t.id)")
+                        f"'{view}').map(t => t.id)")
 
     def tab(self, words, query=""):
         """A filter tab of words: view 'open' with them as its own filter."""
         return run_core(f"TasksCore.tasksInView({json.dumps(self.TASKS)}, TasksCore.parseFilter({json.dumps(query)}), "
-                        f"'open', '{TODAY}', TasksCore.parseFilter({json.dumps(words)}, null, '', '{TODAY}')).map(t => t.id)")
+                        f"'open', TasksCore.parseFilter({json.dumps(words)}, null, '', '{TODAY}')).map(t => t.id)")
 
     def test_the_default_first_tab_is_what_is_available_now(self):
         assert self.tab("by:today") == ["started", "due"]
@@ -638,7 +638,7 @@ class TestTasksInView:
     def test_the_filter_takes_an_importance(self):
         tasks = [{"id": "a", "importance": "high"}, {"id": "b"}, {"id": "c", "importance": "low", "tags": ["work"]}]
         ids = lambda q: run_core(f"TasksCore.tasksInView({json.dumps(tasks)}, TasksCore.parseFilter({json.dumps(q)}), "
-                                 f"'open', '{TODAY}').map(t => t.id)")
+                                 f"'open').map(t => t.id)")
         assert ids("!high") == ids("!") == ["a"] and ids("!low") == ["c"] and ids("") == ["a", "b", "c"]
         assert ids("!low #work") == ["c"] and ids("!high #work") == []
         assert ids("!x") == []                  # any other word is text to find
@@ -650,7 +650,7 @@ class TestTasksInView:
         tasks = [{"id": "done", "tags": ["work"], "due_date": "2026-07-27", "closed_at": "2026-07-27T10:00:00"},
                  {"id": "open", "due_date": "2026-07-27"}]
         ids = lambda q, view: run_core(f"TasksCore.tasksInView({json.dumps(tasks)}, TasksCore.parseFilter({json.dumps(q)}, null, '', '{TODAY}'), "
-                                       f"'{view}', '{TODAY}').map(t => t.id)")
+                                       f"'{view}').map(t => t.id)")
         assert ids("due:today", "closed") == ["done"] and ids("due:today", "open") == []
         assert ids("due:today #home", "closed") == []
 
@@ -674,7 +674,7 @@ class TestAssignee:
 
     def ids(self, query, people=PEOPLE):
         return run_core(f"TasksCore.tasksInView({json.dumps(self.TASKS)}, "
-                        f"TasksCore.parseFilter({json.dumps(query)}, {people}), 'open', '{TODAY}').map(t => t.id)")
+                        f"TasksCore.parseFilter({json.dumps(query)}, {people}), 'open').map(t => t.id)")
 
     def test_who_is_none_of_a_lists_members_no_longer_has_its_task(self):
         # A list for some (people.members, by the list's ref): the task of
@@ -687,7 +687,7 @@ class TestAssignee:
         gone = run_core(f"{json.dumps(tasks)}.map(t => TasksCore.assigneeGone(t, {people}))")
         assert gone == [True, False, False]
         ids = lambda q: run_core(f"TasksCore.tasksInView({json.dumps(tasks)}, TasksCore.parseFilter({json.dumps(q)}, {people}), "
-                                 f"'open', '{TODAY}').map(t => t.id)")
+                                 f"'open').map(t => t.id)")
         assert ids("@none") == ["h"] and ids("@bob") == ["h", "t"] and ids("@alice") == ["a"]
         # By person: under Unassigned, not under a name.
         heads = run_core(f"TasksCore.personBuckets({json.dumps(tasks)}, '{TODAY}', '', {people}).map(b => [b.label, b.tasks.map(t => t.id)])")
@@ -743,7 +743,7 @@ class TestAssignee:
         """It has no assignee: its user sees it alone, so it is theirs."""
         tasks = [*self.TASKS, {"id": "p", "title": "Private", "private": True}]
         ids = lambda q: run_core(f"TasksCore.tasksInView({json.dumps(tasks)}, "
-                                 f"TasksCore.parseFilter({json.dumps(q)}, {self.PEOPLE}), 'open', '{TODAY}').map(t => t.id)")
+                                 f"TasksCore.parseFilter({json.dumps(q)}, {self.PEOPLE}), 'open').map(t => t.id)")
         assert ids("@me") == ["a", "p"] and ids("@none") == ["z", "n"]
         assert ids("-@me") == ["b", "z", "n"] and ids("@alice") == ["a"]
 

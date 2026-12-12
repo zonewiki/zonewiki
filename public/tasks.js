@@ -691,7 +691,7 @@ function filterTasks(query = filterQuery()) {
   // words narrow it further. Its words are parsed again on every call, not
   // kept parsed: a date word (by:today, by:+1) then moves on at midnight.
   const tab = st.tab && st.activeView !== 'closed' ? parseFilter(st.tab.words, people, listHome, todayStr()) : null;
-  return tasksInView(app.shownTasks(), parseFilter(query, people, listHome, todayStr()), tab ? 'open' : app.shown(), todayStr(), tab);
+  return tasksInView(app.shownTasks(), parseFilter(query, people, listHome, todayStr()), tab ? 'open' : app.shown(), tab);
 }
 
 Object.assign(app, initTaskOrder(app));

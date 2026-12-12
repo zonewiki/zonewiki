@@ -634,8 +634,7 @@ function matchesFilter(t, f) {
 // The tasks a tab shows, of `tasks`: those passing the filter f (parseFilter)
 // that are the tab's kind. Closed: the closed (done or won't do); Open and
 // the Plan board: every open task (one still waiting for a day is in the
-// board's Unplanned section). today: unused since Today became a filter
-// tab (its words carry the day), kept for the callers' order.
+// board's Unplanned section).
 // Updates ('updates', a view of its own with no tabs): every task it
 // holds, the closed ones too: what it holds is the news.
 // Closed holds the page the server filtered (GET /api/tasks/closed) on the
@@ -644,7 +643,7 @@ function matchesFilter(t, f) {
 // tab: a filter tab's own words (parseFilter), which a task of the Open tab
 // passes too to be on it (a saved tab: view 'open'); null none.
 /** @param {Task[]} tasks */
-function tasksInView(tasks, f, view, today, tab = null) {
+function tasksInView(tasks, f, view, tab = null) {
   const filtering = filterActive(f);
   const g = view === 'closed' ? { ...f, dates: [] } : f;
   return tasks.filter(t => (!filtering || matchesFilter(t, g)) && (!tab || matchesFilter(t, tab)) &&

@@ -77,7 +77,7 @@ The chip is locked, and a new task here is assigned to the one user it names.
 
 `view=` opens on that tab whenever the page is opened; a URL `?view=` overrides it, and a reload stays on the tab it showed (Which tab a page opens on).
 `closed` is the Closed view, which has no tab.
-Case doesn't matter; any other name (`views`, `focus`, `plan`) opens the default, unless a link's names a filter tab (Which tab a page opens on).
+Case doesn't matter; any other name (`views`, `focus`, `plan`) opens the default, unless a link's `?view=` names a filter tab (Which tab a page opens on).
 
 `group=` says how the Open tab shows its tasks (Views): one list (`none`), the Plan board by start date (`day`), a section per assignee (`person`) or per list (`list`).
 It says nothing of the tab: `view=open` alone opens the Open tab as `group=` says, or by day.
@@ -321,8 +321,8 @@ A control of named choices rather than a dropdown: each is one click, the one sh
 "Flat", not "List": a list is a place a task is in (Lists), and By list, beside it, means that.
 
 Its default is the view's `group=` (Plan without it; `data-init-group`), set in the settings dialog (The Open tab shows).
-A filter tab opens with its own `group`, and one saved without it opens Flat (`none`): only the Open tab takes the view's `group=`.
-A choice is remembered for the browser tab only (`sessionStorage` `zone-tasks-group:<path>|<list>|<tag>|<instance>`, with `|tab:<i>` after it for a filter tab's: `list`, `days`, `person` or `lists`), as the active tab is, so a fresh load is back at the default (a filter tab's own `group`, else Flat), and the Open tab (a click, Tab) opens it (`tabView`, `openGroup`); one the view doesn't offer is Plan on the Open tab and one list on a filter tab (`groupsOffered`, `defaultGroup`, `filterTabView`).
+A filter tab opens with its own `group`; without one the first filter tab takes the view's `group=` and a later one opens Flat (`none`).
+A choice is remembered for the browser tab only (`sessionStorage` `zone-tasks-group:<path>|<list>|<tag>|<instance>`, with `|tab:<i>` after it for a filter tab's: `list`, `days`, `person` or `lists`), as the active tab is, so a fresh load is back at the default (a filter tab's own `group`, else the view's for the first and Flat for a later one), and the Open tab (a click, Tab) opens it (`tabView`, `openGroup`); one the view doesn't offer is Plan on the Open tab and one list on a filter tab (`groupsOffered`, `defaultGroup`, `filterTabView`).
 With more than two choices the control is `.tasks-cut--more`.
 On a phone the control has the line under the tabs, with the Order (The header).
 

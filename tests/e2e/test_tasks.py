@@ -227,6 +227,18 @@ def test_a_later_tab_without_a_group_opens_flat(page, wiki):
     assert page.evaluate(f"sessionStorage.getItem('{old}')") is None
 
 
+def test_the_first_tab_takes_the_views_group(page, wiki):
+    """The first filter tab (Today) opens as the view's group= says, where
+    it offers it (By list here), as before filter tabs had groups of their
+    own; only a later tab without a group opens Flat."""
+    make_list(page, "chores")
+    page.request.post("/api/tasks", data={"title": "Some task", "start_date": date.today().isoformat()})
+    wiki.write("board", "# Board\n\n[[tasks: group=list]]\n")
+    page.goto("/page/board")
+    page.locator("#tasks-tabs [data-tab='0']").click()
+    expect(page.locator(".tasks-cut [data-group=list]")).to_have_attribute("aria-pressed", "true")
+
+
 def test_focus_shows_everything_whose_start_date_has_arrived(page, wiki):
     # The plan date is a *start* date: from that day on the task is available.
     # A task that started days ago is simply part of Focus — not "carried over"

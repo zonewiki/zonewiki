@@ -146,13 +146,13 @@ function groupsOffered(tab = st.tab) {
     ...(several && app.listSet.size ? ['list'] : [])];
 }
 // The grouping a tab opens with: what this browser tab chose there, else
-// a filter tab's own (one list when it says none), Open's the view's
-// (group=), else Plan; one the tab doesn't offer is Plan on Open and one
+// a filter tab's own, the first one's else the view's (group=) and a
+// later one's else one list; Open's the view's, else Plan; one the tab doesn't offer is Plan on Open and one
 // list on a filter tab.
 function defaultGroup(tab = null) {
   let stored = null;
   try { stored = sessionStorage.getItem(groupKey(tab)); } catch (_) {}
-  const group = STORED[stored] || (tab ? tab.group || 'none' : initGroup || 'day');
+  const group = STORED[stored] || (tab ? tab.group || (tab.index === 0 ? initGroup : 'none') : initGroup || 'day');
   return groupsOffered(tab).includes(group) ? group : tab ? 'none' : 'day';
 }
 const viewOf = group => group === 'none' ? 'open' : 'plan';
