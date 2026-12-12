@@ -1360,29 +1360,45 @@ func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func
 
 // privateFolderPages: the pages of folder, a folder of a user's Private
 // (spaces/~/<user>/<name>), in any case of its name, as PlaceOf reads a
-// path, every one of them by the store's listing (Folders, then Names
-// of each). A listing that isn't whole, one that skipped an entry too
-// (storage.Skipped), refuses Only me with nothing written, logged with
-// what it skipped: a page left out would keep a plain list name that the
-// space then reads as its own.
+// path, every one of them by the store's listing of the Private (Names).
+// A listing that isn't whole refuses Only me with nothing written, logged
+// with what it skipped: a page left out would keep a plain list name
+// that the space then reads as its own; but for one that skipped only
+// folders of other names (privateSkipsElsewhere), whose pages none moves.
 func (sps *Spaces) privateFolderPages(folder string) ([]pagefiles.PageFile, error) {
-	ctx, top := context.Background(), path.Dir(folder)
+	top, name := path.Dir(folder), path.Base(folder)
 	var pages []pagefiles.PageFile
-	found, err := sps.PageStore().Folders(ctx, top)
-	for _, f := range found {
-		if err != nil || !strings.EqualFold(f, folder) {
-			continue
-		}
-		err = sps.PageStore().Names(ctx, storage.Under(f), func(slug string) bool {
+	err := sps.PageStore().Names(context.Background(), storage.Under(top), func(slug string) bool {
+		rest, _ := strings.CutPrefix(slug, top+"/")
+		if first, _, below := strings.Cut(rest, "/"); below && strings.EqualFold(first, name) {
 			pages = append(pages, pagefiles.PageFile{Path: filepath.Join(sps.Cfg.Data, filepath.FromSlash(slug)+".md"), Slug: slug})
-			return true
-		})
-	}
+		}
+		return true
+	})
 	if err != nil {
 		oplog.Logf("only me of %s: %v", folder, err)
+	}
+	if err != nil && !privateSkipsElsewhere(err, top, name) {
 		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgPrivatePagesUnlisted, folder)
 	}
 	return pagefiles.SortPages(pages), nil
+}
+
+// privateSkipsElsewhere: err, the listing of the folder top, skipped
+// folders only (a skipped page's place isn't known), each below a folder
+// of top not called name in any case.
+func privateSkipsElsewhere(err error, top, name string) bool {
+	var sk *storage.Skipped
+	if !errors.As(err, &sk) || len(sk.Entries) != len(sk.Folders) {
+		return false
+	}
+	for _, f := range sk.Folders {
+		rest, in := strings.CutPrefix(f, top+"/")
+		if first, _, _ := strings.Cut(rest, "/"); !in || first == "" || strings.EqualFold(first, name) {
+			return false
+		}
+	}
+	return true
 }
 
 // privateListsUnread: Only me of folder refused, nothing written, for the

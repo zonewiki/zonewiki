@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -175,4 +176,24 @@ func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Only me of journal isn't stopped by another folder of alice's Private
+// that can't be listed, nor by one below it: journal's pages are all
+// listed, so the space is made (privateFolderPages).
+func TestOnlyMeIsntStoppedByAnotherFolderOfPrivate(t *testing.T) {
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("this process lists a folder past its mode")
+	}
+	for _, locked := range []string{"aaa", "other", "other/deep"} {
+		wk := listNamesWiki(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
+		spacesMustList(t, wk, "alice", "todo", true)
+		spacesS3Skips["locked folder"](t, wk, "spaces/~/alice/"+locked+"/odd.md")
+		if _, err := wk.MakePrivateSpaceOp(access.AsUser("alice"), "journal", ""); err != nil {
+			t.Errorf("%s locked: %v", locked, err)
+		}
+		if !pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, "~alice", "journal")) {
+			t.Errorf("%s locked: no space's file", locked)
+		}
+	}
 }

@@ -276,6 +276,7 @@ The name is a space's name (A space's name, below), checked against your own pri
 A name of a list the folder's own `_tasks/` holds (the space's, kept from before a Remove: it meant that list already) stays plain, and so do a name of no list, an address (`private/…`, `main/todo`, `dev/todo`), a link to `/tasks?list=` and code (`keepPlainLists`, through the rewriter of list renames and page moves).
 A page or a registry that can't be read refuses it, naming the file, with nothing written;
 so does a folder whose pages can't all be listed (a folder in it that can't be read, a page's name on something that is no file), naming the folder ("Nothing was done to spaces/~/alice/journal: not all of its pages can be read…"), as a page left out would keep a plain name the space then reads as its own.
+A folder of another name in the Private that can't be listed, or one below it, doesn't stop it, as none of its pages moves; a page's name on what is no file anywhere in the Private does, as the listing doesn't say whose folder it is in (`privateFolderPages`).
 A stop after the pages and before the file leaves them meaning what they meant, and **Only me** again rewrites nothing more.
 Then the file is written, as for a made space: the home is made at the first visit (`MakePrivateSpaceOp`, beside `MakeSpaceOp` in `go/internal/spaces/spaceops.go`).
 Not for a viewer, who has no personal space offered, or a visitor.
