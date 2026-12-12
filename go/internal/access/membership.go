@@ -338,7 +338,7 @@ func (ac *Access) SpacesFor(user Asker) []string {
 	return out
 }
 
-// MemberChoicesOf: the asker's part of MemberChoices (spaceentries.go),
+// MemberChoicesOf: the asker's part of MemberChoices (spaces' spaceentries.go),
 // asked of the settings s: for an admin no users (MemberChoices offers
 // every user an entry may name), every group, and all; for another user
 // the users a task can be assigned to (AssignableUsers) and the groups

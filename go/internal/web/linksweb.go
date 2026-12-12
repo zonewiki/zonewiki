@@ -1,7 +1,7 @@
 // Invite and reset links in the browser (docs/spec/users.md, Invite and
 // reset links): the Users tab's open links, the routes that make and revoke
 // one, and the welcome page a link opens (/welcome/<token>), on the links
-// links.go keeps.
+// spaces' links.go keeps.
 
 package web
 

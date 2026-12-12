@@ -8,7 +8,8 @@
 // space there is, and is told of those without an owner, the folders in
 // spaces/ that are no space and the entries that name no one, and is led
 // into the pages of none. Each form is a route that asks an operation of
-// spaceops.go and says what it did, why it refused, or what it asks first.
+// spaces' spaceops.go and says what it did, why it refused, or what it
+// asks first.
 // A space's name is shown to no one who isn't in it but an admin: not in
 // a choice, a message or a redirect; a listed one's name, title and owners
 // alone, under Listed spaces.

@@ -69,19 +69,14 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   their definitions as clients see them (mcp_tools.json); a file a kind of
   tool (mcpwrite.go, mcpreplace.go, mcptasks.go, mcpguides.go, mcpfiles.go
   …, mcpargs.go what they share).
-- **internal/wiki**: the operations over content: access, refusals,
-  settings, users, mail, its start (startup.go, imports.go). Wiki
-  (wiki.go) holds a wiki's state, by methods of *Wiki (wk);
-  contentnames.go forwards content's names. Where to look:
-  - spaces and groups: spaceops.go, spaceview.go, spaceentries.go,
-    spacemoves.go, spacetransfer.go, spacefolders.go, groupops.go;
-  - refusals: the texts in messages.go and messages_<area>.go (constants
-    alone; go/messages_guard_test.go; their types are internal/said's, a
-    refusal is internal/refusal's, refusalalias.go names its type);
-  - settings and people: settingsedit.go (the settings' edits; keys and
-    users are internal/people), links.go, signup.go, forgot.go (reset
-    mail);
-  - examples/tour/: the pages Add example pages writes (embedded).
+- **internal/wiki**: the wiki made of its parts and started: Wiki
+  (wiki.go: NewWiki, by methods of *Wiki, wk), its start (startup.go,
+  imports.go, gettingstarted.go; examples/tour/: the pages Add example
+  pages writes, embedded); the names the doors read through it
+  (contentnames.go, spacesnames.go …); refusals: the texts in messages.go
+  and messages_<area>.go (constants alone; go/messages_guard_test.go;
+  their types are internal/said's, a refusal is internal/refusal's,
+  refusalalias.go names its type).
 - **internal/content**: pages, tasks, notes, history, undo: Content
   (contentstruct.go, New), in Wiki; *Content (cn); texts:
   messages*.go. Where:
@@ -101,6 +96,12 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   searchrank.go, semantic.go.
 - **internal/news**: News (newsstruct.go, nw), in Wiki: watch.go,
   mentions.go, tell.go, notify.go, digest.go.
+- **internal/spaces**: Spaces (spacesstruct.go, New, sps), in Wiki, on
+  content and news: spaces and groups (spaceops.go, spaceview.go,
+  spaceentries.go, spacemoves.go, spacetransfer.go, spacefolders.go,
+  spaceask.go, groupops.go), the settings' edits (settingsedit.go; keys
+  and users are internal/people), links.go, signup.go, forgot.go (reset
+  mail), the naming (naming.go); texts: messages_spaces.go.
 - **internal/storage**, **gitstore**: the storage interface, the git store.
 - **internal/store**: land.go, gitstore.go, versions.go, pagehistory.go,
   deletedhistory.go, commits.go, textgit.go, historyreader.go,

@@ -5,7 +5,7 @@
 // settings and usage and the access layer's task store and connections),
 // its Search on the same Content (package search: the semantic index, the
 // search caches), its News on it too (package news: the morning mail's
-// state) and its Spaces on it and the News (spacesstruct.go: the links'
+// state) and its Spaces on it and the News (package spaces: the links'
 // and removed users' locks, the hourly caps), and NewWiki, which makes it
 // of every layer's parts. A function that reaches a wiki's state is a
 // method of its layer's type in the file of its area, the receiver named
@@ -56,7 +56,7 @@ import (
 //     search's files (searchstruct.go: sr.SearchIndexCache, sr.CanSee(…)),
 //     which reach nothing of Wiki either; of *News, called nw, in news's
 //     files (newsstruct.go: nw.digestState, nw.CanSee(…)), which reach
-//     nothing of Wiki either; of *Spaces, called sps, in the spaces files
+//     nothing of Wiki either; of *Spaces, called sps, in spaces' files
 //     (spacesstruct.go: sps.linksMu, sps.CanSee(…)), which reach nothing
 //     of Wiki either; of *Wiki, called wk, above them
 //     (wk.CanSee(…), and the store's as wk.Cfg.Data). It lives in the file

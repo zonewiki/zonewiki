@@ -1,7 +1,7 @@
 // Forgot your password (/password/forgot, docs/spec/users.md, Forgot your
 // password): the form that takes a name or mail address, and what it says
 // back, the same whoever it names and in the same time: the link is made
-// and mailed after the answer (forgot.go).
+// and mailed after the answer (spaces' forgot.go).
 
 package web
 

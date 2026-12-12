@@ -1,7 +1,7 @@
 // What is done to a place's folder (docs/spec/users.md, A space ended):
 // what no page shows removed after its pages moved into another place's
 // folder or deleted when the place ends (that move and that deletion are
-// spacefolders.go's), whether they may move, and whether it has a
+// spaces' spacefolders.go's), whether they may move, and whether it has a
 // history. A place's folder is one folder with a name and a history,
 // whoever is in the place: the functions here take the folder as place.go
 // gives it, and the words that say what is done from the caller, which

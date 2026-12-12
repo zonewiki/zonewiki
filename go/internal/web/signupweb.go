@@ -1,6 +1,6 @@
 // The sign-up page (/signup, docs/spec/users.md, Sign-up): the form that
 // takes a mail address, and what it says back, the same whatever the
-// address; the mail and the account are signup.go's.
+// address; the mail and the account are spaces' signup.go's.
 
 package web
 

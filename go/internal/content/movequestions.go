@@ -7,7 +7,7 @@
 // may move it is asked by the doors' own checks before (CanWrite of both
 // ends; CanWriteList, CanManageList, MayPutAt): this file says only
 // whether a move crosses spaces, what it asks and whether a yes is to
-// that question; where Share… offers a page to go is spacemoves.go's.
+// that question; where Share… offers a page to go is spaces' spacemoves.go's.
 
 package content
 

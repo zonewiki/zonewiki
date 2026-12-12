@@ -785,7 +785,7 @@ Done, the page says who is in the group now, and who no longer is (`?done=includ
 The new name must be free, as a new group's (A name that is taken, above), and no name no group has.
 There is no command for it.
 
-The settings name it anew, on the users, in the groups that include it and its own section, and every space's member list that names `@old` names `@new`, with the role the entry had, in the same operation (`saveConfig`, `go/internal/wiki/spaceentries.go`): its people are where they were.
+The settings name it anew, on the users, in the groups that include it and its own section, and every space's member list that names `@old` names `@new`, with the role the entry had, in the same operation (`saveConfig`, `go/internal/spaces/spaceentries.go`): its people are where they were.
 Each list it changes is a line of `.zone/spaces.log` by whoever renamed it.
 Nothing moves and nothing is committed: a group has no folder, so its spaces' folders, pages, uploads, lists and watches stay as they are.
 A connection's limit names spaces, not groups, so it stays as it is too (A connection's limit names spaces, in `docs/spec/mcp.md`).
@@ -799,7 +799,7 @@ should the last one stop part way, a list still saying `@old` names no group the
 
 ### A group ended
 
-**Remove** at the foot of Manage… on `/groups` ends a group (`RemoveGroupOp` in `go/internal/wiki/groupops.go`), for its owners and an admin (`POST /groups/<group>/remove`), after a plain question: a group has no pages, so nothing else is asked.
+**Remove** at the foot of Manage… on `/groups` ends a group (`RemoveGroupOp` in `go/internal/spaces/groupops.go`), for its owners and an admin (`POST /groups/<group>/remove`), after a plain question: a group has no pages, so nothing else is asked.
 A group that was made by mistake, or has done its work, goes: its name comes off its people, out of the groups made of it, and its section goes;
 and its entries leave every space's member list in the same operation, after the settings file is written, each change a line of `.zone/spaces.log`.
 That takes out the last entry that owns a space too, which leaves the space without an owner: it stays as it is for its other members, and an admin (Manage… on Spaces) or the host (`zonewiki space members`) names a new one (Making and managing a space, below).
@@ -996,7 +996,7 @@ Tests: `tests/test_usage.py` (who sees it, each count through its door, the file
 
 ## Invite and reset links
 
-A link that lets one person set a password, once (`go/internal/wiki/links.go`).
+A link that lets one person set a password, once (`go/internal/spaces/links.go`).
 Zonewiki doesn't mail an admin's links: the admin copies the link and sends it any way they like.
 Zonewiki mails a link only to whoever asks for it themselves: a reset to a user's own confirmed address (Forgot your password, below), and sign-up's (below).
 
@@ -1049,7 +1049,7 @@ Not `no-referrer`: under it a browser sends the form with `Origin: null`, which 
 
 ## Forgot your password
 
-A user who forgot their password asks for a reset link by mail, without an admin (`go/internal/wiki/forgot.go`, `go/internal/web/forgotweb.go`).
+A user who forgot their password asks for a reset link by mail, without an admin (`go/internal/spaces/forgot.go`, `go/internal/web/forgotweb.go`).
 
 ### When it is on
 
@@ -1097,7 +1097,7 @@ What is left: someone with many addresses (more than 10 clients, or networks) ca
 
 ## Sign-up
 
-People may ask for an account themselves, with their mail address (`go/internal/wiki/signup.go`).
+People may ask for an account themselves, with their mail address (`go/internal/spaces/signup.go`).
 It is the deployment's to allow and the wiki's admin's to shape:
 
 ```bash
@@ -1453,7 +1453,7 @@ A private page shows 🔒 (`.lock`) beside its title, in the search modal's page
 
 ### Make shared
 
-**Make shared…** (the ⋯ menu of your own private page, `ShareTargets` in `go/internal/wiki/spacemoves.go`, `#page-privacy-dialog`) moves it out of your folder (`spaces/~/alice/notes/x` → `notes/x`).
+**Make shared…** (the ⋯ menu of your own private page, `ShareTargets` in `go/internal/spaces/spacemoves.go`, `#page-privacy-dialog`) moves it out of your folder (`spaces/~/alice/notes/x` → `notes/x`).
 In a group, the entry is **Share…** and offers your groups' folders too (Share… under Group pages, below).
 The dialog says where it goes and that everyone who uses the wiki then sees and changes it,
 and submits the ordinary rename (`POST /rename/<slug>` with `from=page`: links re-point on the pages and in the tasks whose readers all see where it went (Links in `docs/spec/editor.md`), the uploads it shows of the space it leaves are copied to `_assets/` (Private uploads, below), one commit `Rename <old> to <new>`; a refusal comes back in the Rename dialog; a place whose name is taken isn't offered).
@@ -1680,7 +1680,7 @@ A write of a space's list or title (`SetSpaceMembers`, `SetSpaceTitle`: Spaces a
 
 #### Entries that name no one
 
-A list names users and groups by their names, so what becomes of a name is carried into every list (the main space's file `.zone/spaces/main` too) in the same change of the settings file, under its lock (`saveConfig`, `go/internal/wiki/spaceentries.go`), each list changed a line of `.zone/spaces.log`:
+A list names users and groups by their names, so what becomes of a name is carried into every list (the main space's file `.zone/spaces/main` too) in the same change of the settings file, under its lock (`saveConfig`, `go/internal/spaces/spaceentries.go`), each list changed a line of `.zone/spaces.log`:
 
 | The settings change | Its entries in every list |
 |---------------------|---------------------------|
@@ -1703,7 +1703,7 @@ A user called `everyone` or `admins` from before those names were kept is never 
 
 ### Making and managing a space
 
-**Spaces** (`/spaces`, a tab of Settings beside Groups; `go/internal/web/spacesweb.go`, the operations in `go/internal/wiki/spaceops.go`) lists the spaces you are in, the main one first: each by its title, with its name, its member list as written, the people it comes to (more than eight by their number) and your role (you own it, write in it or read in it: `Writes`, from `Writes`, so a viewer reads).
+**Spaces** (`/spaces`, a tab of Settings beside Groups; `go/internal/web/spacesweb.go`, the operations in `go/internal/spaces/spaceops.go`) lists the spaces you are in, the main one first: each by its title, with its name, its member list as written, the people it comes to (more than eight by their number) and your role (you own it, write in it or read in it: `Writes`, from `Writes`, so a viewer reads).
 **A title is anyone's to give, the name a space's own**: wherever a space is offered among others by its title (the Spaces menu and its tooltip, search's Where, a new page's, an import's and a list's For, Share…, Remove's targets) its name stands beside it where the two differ, "The garden (garden)" (`SpaceLabel`), so a space made to look like another is told apart.
 
 | Action | Who may | What it does |
@@ -1743,7 +1743,7 @@ Everywhere else it stays as hidden as any space they aren't in: the Spaces menu,
 Who owns it is asked as a write is (`OwnsSpace`): under the settings in effect and a change waiting too, so an owner lowered lists nothing from the change on; a member who doesn't own, one who reads and an admin outside it are refused (403), anyone else as for a space that isn't (404); the main space is never listed (400), whatever its file says.
 An ended space and one whose file can't be read are listed to no one; an archived one neither while it is, whatever its `listed` says, which stays in its file: there is nothing to join in it, and an outsider tells it from an unlisted space by no answer. Unarchived, it is listed again as before. Its owners still switch Listed under Archived, which holds once it is unarchived.
 
-**Ask to join**, in each row of Listed spaces, tells the space's owners who asks (`POST /spaces/<name>/ask`, `AskToJoin` in `go/internal/wiki/spaceask.go`); the row then says **Asked** in its place.
+**Ask to join**, in each row of Listed spaces, tells the space's owners who asks (`POST /spaces/<name>/ask`, `AskToJoin` in `go/internal/spaces/spaceask.go`); the row then says **Asked** in its place.
 It is a message, not a request that waits: no list of asks, no accept or decline; an owner who wants the person adds them under Manage… as anyone.
 
 | | |
@@ -1757,7 +1757,7 @@ It is a message, not a request that waits: no list of asks, no accept or decline
 
 How: the ask is kept in each owner's watch file (`asks` in `.zone/watch/<user>.json`, by space and asker: when, a digest of the member list then, whether it was read), which is both their row and what stops a second ask; an entry over a day old is dropped at the next write of that file.
 Asked on the asker's row is read from the owners' files (`asked`): an entry of the day under the member list the space has now; a watch file that can't be read holds none and is never written over, by an ask or any other write (`watchStore.unread`, `ChangeWatches`): the write is dropped, logged once while the file stays so, and the file is read again at the next write and at a read of its user's watches (at most once a minute), so one repaired on disk is taken without a restart; Tell names whom it couldn't tell for it (`untold`). Keys a watch file has that this version doesn't know are kept as they were (`Watched.Extra`).
-Tests: `tests/test_spaces_ask.py`, `go/internal/wiki/spaceask_test.go`, `test_ask_to_join_tells_the_owner` in `tests/e2e/test_spaces.py`.
+Tests: `tests/test_spaces_ask.py`, `go/internal/spaces/spaceask_test.go`, `test_ask_to_join_tells_the_owner` in `tests/e2e/test_spaces.py`.
 An admin turns listing off for the wiki on the Admin page's Wiki tab (`listed-spaces = no`, `POST /admin/wiki/listed-spaces`): no space is shown to who isn't in it, one already marked listed too, Manage… offers no Listed and its write is refused (400); it holds at once, under the settings in effect and a change waiting (`ListingOn`).
 
 An admin also sees **Other spaces**: every space there is but the ended ones, with its member list, how many pages it holds, whether it is without an owner (no entry that owns takes in anyone who may change things), the entries that name no one or can't be read; and the folders in `spaces/` that are no space (`FoldersNoSpace`), with how the host gives one a file (`zonewiki space add NAME --existing-folder`, below; no route does). No link leads them into the pages of a space they aren't in.
@@ -1857,7 +1857,7 @@ A page of the main space shows the same mark while its everyone isn't in it (**�
 
 ### Share…
 
-**Share…** (the ⋯ menu, `ShareTargets` in `go/internal/wiki/spacemoves.go`, `#page-privacy-dialog`): on any page you may change it offers the spaces you write in but the page's own (the groups' folders you are in, A–Z, your private folder, the shared wiki where you write there), each by its title with where the page goes (the same path below the folder: `spaces/~/alice/notes/x` → `spaces/dev/notes/x` → `notes/x`) and the move's question (Who may move a page to another space, below).
+**Share…** (the ⋯ menu, `ShareTargets` in `go/internal/spaces/spacemoves.go`, `#page-privacy-dialog`): on any page you may change it offers the spaces you write in but the page's own (the groups' folders you are in, A–Z, your private folder, the shared wiki where you write there), each by its title with where the page goes (the same path below the folder: `spaces/~/alice/notes/x` → `spaces/dev/notes/x` → `notes/x`) and the move's question (Who may move a page to another space, below).
 The choice submits the ordinary rename with `share_to=<that name>`, which is the yes to that name, since the dialog showed its question: links re-point, the files it shows go with it, one commit.
 A private page whose only other space is the shared wiki keeps the plain **Make shared…**, which shows the same question; a viewer, a private home, a note, a page whose every other name is taken and a guide that isn't yours to change are offered nothing, and sharing mode, which names no space around the page, offers no Share… (`shareOffer`).
 **A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and the shared wiki's, each where you write (`FolderChoices`), and not `spaces/` itself.

@@ -10,8 +10,9 @@
 // for their group alone, as an admin's does for any. A rename carries the
 // group's name into every space's list that names it, and an end takes it
 // out of them, in the same change of the settings file (saveConfig,
-// spaceentries.go). This file says who may and which names are taken;
-// the operations are groupops.go's, the Groups page (/groups) groupsweb.go's.
+// spaces' spaceentries.go). This file says who may and which names are
+// taken; the operations are spaces' groupops.go's, the Groups page
+// (/groups) groupsweb.go's.
 
 package access
 

@@ -211,7 +211,7 @@ type Settings struct {
 	Notice           string              // a line every page shows at the top, for everyone (layout.html); "": none
 	Imprint, Privacy string              // where the wiki's imprint and privacy policy are (legalLink), shown to whoever isn't signed in; "": none
 	NoLoginLine      bool                // the file has a no-login line (of 0.8), which nothing reads: logged (WarnNoLoginIgnored), dropped at a write
-	SignupDomains    []string            // the mail domains sign-up takes (signup.go), lowercase; none: any
+	SignupDomains    []string            // the mail domains sign-up takes (spaces' signup.go), lowercase; none: any
 	SignupRole       string              // the role an account made by sign-up gets: RoleViewer (default) or RoleEditor
 	SignupApproval   bool                // an account made by sign-up waits for an admin (pending)
 	RequireEmail     bool                // require-email = yes: every account confirms a mail address before it uses the browser (Wiki.NeedsEmail)

@@ -52,7 +52,7 @@ type Watched struct {
 	// that they no longer follow, by id.
 	Lists      map[string]string `json:"lists,omitempty"`
 	Unfollowed []string          `json:"unfollowed,omitempty"`
-	// Asks: who asked to join a space the user owns (spaceask.go), by
+	// Asks: who asked to join a space the user owns (spaces' spaceask.go), by
 	// askKey: the message and what stops a second ask, kept for a day.
 	Asks map[string]SpaceAsk `json:"asks,omitempty"`
 	// extra: keys this version doesn't know (a newer one wrote them), as

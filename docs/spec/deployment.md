@@ -916,7 +916,7 @@ a number in `.zone/` would still say the newer format, so the older Zonewiki wou
 A backup or a copy of the folder has the file either way, and a clone of the remote has it too.
 No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
-**How it works** (`go/internal/store/wikiformat.go`): `CheckWikiFormat` reads the file before anything at start writes, and `NoteFormat` writes the number in a commit of its own: a new wiki not named yet gets `FirstFormat` at its first start, and a wiki named at start (its first users) gets `SpacesFormat` last of its naming (`nameWiki`, `go/internal/wiki/naming.go`); one named while Zonewiki runs (/setup, `zonewiki user add`) gets it the same way, before the users are in effect (`nameAtReload`). Format 2 means named: a wiki in it has a user, and a reload that takes the last one away is refused, whatever the file says besides (`loginTakenAway`).
+**How it works** (`go/internal/store/wikiformat.go`): `CheckWikiFormat` reads the file before anything at start writes, and `NoteFormat` writes the number in a commit of its own: a new wiki not named yet gets `FirstFormat` at its first start, and a wiki named at start (its first users) gets `SpacesFormat` last of its naming (`nameWiki`, `go/internal/spaces/naming.go`); one named while Zonewiki runs (/setup, `zonewiki user add`) gets it the same way, before the users are in effect (`nameAtReload`). Format 2 means named: a wiki in it has a user, and a reload that takes the last one away is refused, whatever the file says besides (`loginTakenAway`).
 A change to what Zonewiki keeps in git that an older Zonewiki would misread raises `WikiFormat`, with a step at start that takes a wiki of the format before over and writes the new number into the same commit (`WriteWikiFormat`).
 Readers stay lenient all the same: the number says which steps Zonewiki ran, not that every file is as Zonewiki wrote it (a file edited by hand or pulled from elsewhere is read as before).
 The settings file and the rest of `.zone/` aren't covered: they are no wiki data (What is in .zone/, above), though a step follows in them what names a path it moves.
@@ -1105,7 +1105,7 @@ So after a move every space is its members' as before, the main space too.
 Each user's private spaces' files (`.zone/spaces/~<user>/<name>`, Private spaces in `docs/spec/spaces.md`) come along under the same limit, not counted among the spaces: a private space is one again where the wiki moves to, with its title (its folder and pages are in the history anyway).
 
 An import makes a whole wiki and never adds to one, so no space it writes is there before it.
-It doesn't copy such a file: it reads it as a start would and writes what it understood (`ImportedSpaceFile` in `go/internal/wiki/spacetransfer.go`), so an imported list is never wider than the archive's file says:
+It doesn't copy such a file: it reads it as a start would and writes what it understood (`ImportedSpaceFile` in `go/internal/spaces/spacetransfer.go`), so an imported list is never wider than the archive's file says:
 
 | In an archive | The import |
 |---|---|

@@ -812,7 +812,7 @@ func authExempt(r *http.Request) bool {
 	case p == "/login", p == "/logout", p == "/mcp", p == "/api/health", p == "/setup", p == "/signup", p == "/password/forgot":
 		return true
 	case strings.HasPrefix(p, "/welcome/"):
-		return true // an invite or reset link: the person has no password yet (links.go)
+		return true // an invite or reset link: the person has no password yet (spaces' links.go)
 	case oauthOpen(p):
 		return true
 	case strings.HasPrefix(p, "/public/"):
