@@ -228,7 +228,10 @@ func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
 }
 
 // IsNoshare: a page the noshare setting names: in a noshare folder, or with a
-// noshare tag in its frontmatter.
+// noshare tag in its frontmatter. A page whose file can't be read (any
+// error but its not being there) is not known to be for sharing: true, and
+// not kept in NoshareCache, so the next ask reads again. A page with no
+// file (a deleted one Changes names) has no tags: its folder alone says.
 func (cn *Content) IsNoshare(slug string) bool {
 	s := cn.Settings()
 	if cn.inNoshareFolder(slug) {
@@ -243,7 +246,7 @@ func (cn *Content) IsNoshare(slug string) bool {
 	}
 	st, err := os.Stat(p)
 	if err != nil {
-		return false
+		return !errors.Is(err, fs.ErrNotExist)
 	}
 	cn.noshareMu.Lock()
 	cached, ok := cn.NoshareCache[slug]
@@ -251,13 +254,15 @@ func (cn *Content) IsNoshare(slug string) bool {
 	if ok && cached.Mtime.Equal(st.ModTime()) {
 		return cached.Hidden
 	}
+	text, err := pagefiles.ReadText(p)
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist)
+	}
 	hidden := false
-	if text, err := pagefiles.ReadText(p); err == nil {
-		meta, _ := mdtext.ParseFrontmatter(text)
-		for _, t := range meta.Tags {
-			if s.NoshareTags[strings.ToLower(t)] {
-				hidden = true
-			}
+	meta, _ := mdtext.ParseFrontmatter(text)
+	for _, t := range meta.Tags {
+		if s.NoshareTags[strings.ToLower(t)] {
+			hidden = true
 		}
 	}
 	cn.noshareMu.Lock()
