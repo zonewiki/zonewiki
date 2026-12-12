@@ -76,10 +76,11 @@ type Store struct {
 	SettingsTaken func(old, s *Settings)
 	// SettingsSwapped: what the layers above keep of the settings,
 	// forgotten in the step that puts new ones in effect (swapSettings,
-	// under FlightMu, no request running): no request sees the new
-	// settings beside an answer of the old (content's noshare tags,
-	// ForgetSettingsCaches). Quick, and takes no lock of the store's.
-	// Handed to New; never nil.
+	// under FlightMu, so no request begins meanwhile; none is running
+	// either, but for one past DrainWait, which the log names): a request
+	// begun after the swap sees no answer of the old settings beside the
+	// new (content's noshare tags, ForgetSettingsCaches). Quick, and
+	// takes no lock of the store's. Handed to New; never nil.
 	SettingsSwapped func()
 	// Committed: what a commit git made does in the layers above
 	// (committed), called by Land's hook (landed) under CommitMu, after the
