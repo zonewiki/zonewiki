@@ -19,11 +19,19 @@ import (
 // on an error; its output trimmed.
 func historyGitRun(t *testing.T, dir, user string, at time.Time, args ...string) string {
 	t.Helper()
+	return historyGitRunAuthored(t, dir, user, at, at, args...)
+}
+
+// historyGitRunAuthored: historyGitRun, its author's date authorAt (in
+// its own offset).
+func historyGitRunAuthored(t *testing.T, dir, user string, at, authorAt time.Time, args ...string) string {
+	t.Helper()
 	cmd := exec.Command("git", args...)
 	date := strconv.FormatInt(at.Unix(), 10) + " +0000"
+	authored := strconv.FormatInt(authorAt.Unix(), 10) + " " + authorAt.Format("-0700")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME="+user, "GIT_AUTHOR_EMAIL="+user+"@zone", "GIT_COMMITTER_NAME="+user,
-		"GIT_COMMITTER_EMAIL="+user+"@zone", "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date,
+		"GIT_COMMITTER_EMAIL="+user+"@zone", "GIT_AUTHOR_DATE="+authored, "GIT_COMMITTER_DATE="+date,
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -66,7 +74,11 @@ func historyGitMake(t *testing.T, rules storage.NameRules, steps []storagetest.H
 			historyGitRun(t, dir, s.User, s.At, "mv", "--", from, to)
 		}
 		historyGitRun(t, dir, s.User, s.At, "add", "-A")
-		historyGitRun(t, dir, s.User, s.At, "commit", "-q", "--allow-empty", "-m", s.Message)
+		authorAt := s.AuthorAt
+		if authorAt.IsZero() {
+			authorAt = s.At
+		}
+		historyGitRunAuthored(t, dir, s.User, s.At, authorAt, "commit", "-q", "--allow-empty", "-m", s.Message)
 		vs = append(vs, storage.Version(historyGitRun(t, dir, s.User, s.At, "rev-parse", "HEAD")))
 	}
 	for rel, text := range unversioned {

@@ -55,9 +55,13 @@ type Change struct {
 	Parents []Version // one; none for the first; two or more for a merge a remote brought
 	Author  string    // as written
 	Email   string
-	At      time.Time
-	Message string       // whole, with its trailers
-	Files   []FileChange // LogAsk.Files, and from Change: every file of the version, whatever the ask's scope picked
+	At      time.Time // when it was made (git: committed)
+	// AuthorAt: when its author wrote it, in the author's own offset (git:
+	// the author date; a version a remote brought, or rebased, has another
+	// than At).
+	AuthorAt time.Time
+	Message  string       // whole, with its trailers
+	Files    []FileChange // LogAsk.Files, and from Change: every file of the version, whatever the ask's scope picked
 }
 
 // LogAsk: which versions Log hands out.

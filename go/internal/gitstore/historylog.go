@@ -188,8 +188,9 @@ func (s *Store) parentsOf(ctx context.Context, sha string) ([]string, error) {
 }
 
 // logFormat: a commit as logParse reads it: a record mark, then id,
-// parents, author, email, time and message, each ended by a NUL.
-const logFormat = "--format=%x1e%H%x00%P%x00%an%x00%ae%x00%ct%x00%B%x00"
+// parents, author, email, time, the author's time (in seconds, and
+// strict ISO 8601 in its offset) and message, each ended by a NUL.
+const logFormat = "--format=%x1e%H%x00%P%x00%an%x00%ae%x00%ct%x00%at%x00%aI%x00%B%x00"
 
 // logConfig: what a history git runs with whatever the repository's
 // config says: no mailmap (a name's commits are its own, as written), no
@@ -456,7 +457,7 @@ func logParse(out io.Reader, keep func(storage.Change) bool) (stopped bool, err 
 
 // logCommit: the commit id, its other fields read by next (logFormat's).
 func logCommit(id string, next func() (string, bool)) (storage.Change, error) {
-	var f [5]string
+	var f [7]string
 	for i := range f {
 		var ok bool
 		if f[i], ok = next(); !ok {
@@ -467,11 +468,30 @@ func logCommit(id string, next func() (string, bool)) (storage.Change, error) {
 	if err != nil {
 		return storage.Change{}, fmt.Errorf("gitstore: git log's time %q", f[3])
 	}
-	c := storage.Change{ID: storage.Version(id), Author: f[1], Email: f[2], At: time.Unix(secs, 0), Message: f[4]}
+	c := storage.Change{ID: storage.Version(id), Author: f[1], Email: f[2], At: time.Unix(secs, 0), AuthorAt: authorTime(f[4], f[5]), Message: f[6]}
+	if c.AuthorAt.IsZero() {
+		c.AuthorAt = c.At
+	}
 	for _, p := range strings.Fields(f[0]) {
 		c.Parents = append(c.Parents, storage.Version(p))
 	}
 	return c, nil
+}
+
+// authorTime: a commit's author's time from git's %at (secs) and %aI
+// (iso): in its offset; in UTC where git wrote an offset it can't keep
+// (+9999, which imported history has, makes iso "+99:99"); the zero time
+// where the commit has no author's time (git writes the format's letters
+// then), which logCommit takes as the commit's own. Never an error: one
+// odd commit leaves every log through it readable.
+func authorTime(secs, iso string) time.Time {
+	if t, err := time.Parse(time.RFC3339, iso); err == nil {
+		return t
+	}
+	if n, err := strconv.ParseInt(secs, 10, 64); err == nil {
+		return time.Unix(n, 0).UTC()
+	}
+	return time.Time{}
 }
 
 // logFile: a file's change of --name-status -z, its status read, its

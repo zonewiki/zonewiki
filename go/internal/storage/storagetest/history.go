@@ -25,17 +25,21 @@ import (
 // storage design that brings it. RunHistory fails for a store listed here
 // that has one (take its line out) and for one that lacks one not listed.
 // B6.4d's SQLite History answers Changes from one query of all the ids,
-// never one a version (a page's history asks for every version of it).
+// never one a version (a page's history asks for every version of it),
+// and keeps each version's author's time with its offset (AuthorAt).
 var historyYet = map[string]string{"sqlite": "B6.4d"}
 
 // HistoryStep: one version a contract's store is made with, oldest first.
 type HistoryStep struct {
 	User    string // its author, as the wiki names the user
 	Message string
-	At      time.Time         // to the second
-	Put     map[string]string // rel to its new text
-	Remove  []string
-	Move    map[string]string // to rel from rel, the text kept
+	At      time.Time // to the second
+	// AuthorAt: when its author wrote it, to the second, in the author's
+	// zone; zero: At (a version a remote brought, or rebased, has another).
+	AuthorAt time.Time
+	Put      map[string]string // rel to its new text
+	Remove   []string
+	Move     map[string]string // to rel from rel, the text kept
 }
 
 // HistoryKit: how a store's tests make a store with versions, and break
@@ -63,14 +67,14 @@ type HistoryKit struct {
 var historyAt = time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
 
 // historySteps: the contract wiki's versions: v0 alice's first, v1 bob's
-// change in two folders, v2 a move, v3 a removal, v4 a change in a folder
+// change in two folders (written years before, at +09:00), v2 a move, v3 a removal, v4 a change in a folder
 // named in another case and a move out of other/.
 func historySteps() []HistoryStep {
 	at := func(h int) time.Time { return historyAt.Add(time.Duration(h) * time.Hour) }
 	return []HistoryStep{
 		{User: "alice", Message: "first", At: at(0), Put: map[string]string{
 			"index.md": "# Home\r\nline\r\n", "notes/a.md": "# A\nold\n", "notes/b.md": "# B\nmoved text\n", "_tasks/t.json": "{}\n"}},
-		{User: "bob", Message: "two folders", At: at(1), Put: map[string]string{"notes/a.md": "# A\nnew\n", "other/x.md": "# X\n"}},
+		{User: "bob", Message: "two folders", At: at(1), AuthorAt: time.Date(2020, 1, 2, 23, 30, 0, 0, time.FixedZone("", 9*3600)), Put: map[string]string{"notes/a.md": "# A\nnew\n", "other/x.md": "# X\n"}},
 		{User: "alice", Message: "a move", At: at(2), Move: map[string]string{"notes/c.md": "notes/b.md"}},
 		{User: "bob", Message: "a removal", At: at(3), Remove: []string{"notes/a.md"}},
 		{User: "alice", Message: "in another case", At: at(4), Put: map[string]string{"Other/y.md": "# Y\n"},
@@ -190,7 +194,23 @@ func historyRels(files []storage.FileChange) []string {
 	return out
 }
 
-// Log: the whole wiki newest first, each version as it was made; Head
+// historyAuthorAt: s's AuthorAt, At where it has none.
+func historyAuthorAt(s HistoryStep) time.Time {
+	if s.AuthorAt.IsZero() {
+		return s.At
+	}
+	return s.AuthorAt
+}
+
+// historySameTime: a and b are the same time in the same offset.
+func historySameTime(a, b time.Time) bool {
+	_, ao := a.Zone()
+	_, bo := b.Zone()
+	return a.Equal(b) && ao == bo
+}
+
+// Log: the whole wiki newest first, each version as it was made (its
+// author's time apart from its own, in the author's offset); Head
 // the newest; see answering false stops the walk without an error.
 func historyLog(t *testing.T, h storage.History, v []storage.Version) {
 	ctx := context.Background()
@@ -206,6 +226,9 @@ func historyLog(t *testing.T, h storage.History, v []storage.Version) {
 		s := steps[4-i]
 		if c.Author != s.User || strings.TrimSpace(c.Message) != s.Message || !c.At.Equal(s.At) || c.Files != nil {
 			t.Errorf("version %d: %q %q %v, %d files; want %q %q %v and no files (Files not asked)", 4-i, c.Author, c.Message, c.At, len(c.Files), s.User, s.Message, s.At)
+		}
+		if !historySameTime(c.AuthorAt, historyAuthorAt(s)) {
+			t.Errorf("version %d's author's time: %v, want %v", 4-i, c.AuthorAt, historyAuthorAt(s))
 		}
 		if i < 4 && !slices.Equal(c.Parents, historyPick(v, 3-i)) || i == 4 && len(c.Parents) != 0 {
 			t.Errorf("version %d's parents: %q", 4-i, c.Parents)
