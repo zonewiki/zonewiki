@@ -359,7 +359,14 @@ if (textarea && previewPane) {
       appendSectionFields(data, 'force_section');
       try {
         const res = await queueSave(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
-        if (!res.ok) return;
+        if (!res.ok) {
+          // A refusal's words (pageFailed's plain text), such as a page
+          // changed between the set aside and the reload.
+          const plain = (res.headers.get('Content-Type') || '').startsWith('text/plain');
+          const said = plain && [403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
+          msg.textContent = '⚠ ' + (said || 'Zonewiki couldn’t set your text aside (its log says why). Your text is still here.');
+          return;
+        }
       } catch { return; }
       formSubmitting = true;   // nothing more to save on the way out
       window.location.reload();
