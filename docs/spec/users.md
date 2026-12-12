@@ -299,7 +299,7 @@ Settings that name no user are refused so too while a `.pack` stands without its
 So does anything git says on stderr as it lists the objects (an `.idx` empty or corrupt, a damaged object), which it passes over with success; only a partial clone's warning of its promisor remote doesn't.
 A repository with no user's commit among those no ref reaches (undo's leftovers, a detached `HEAD` whose branch was deleted) starts, and so does one with no commit yet, or only files added.
 This search runs at every start of a wiki in format 0 or 1 whose settings name no user, and whose branches show no user; on a repository of 100,000 commits it takes about half a second.
-These reads name their repository (`--git-dir`), which git reads whoever owns it (`safe.directory` is passed too): a folder another user owns (root in a container on the host user's folder) starts as before, or is refused for its lost settings file.
+These reads name their repository (`--git-dir`), which git reads whoever owns it (`safe.directory` is passed too); a folder another user owns (root in a container on the host user's folder) is refused before them, by the folder's check (`anotherOwnerError` in `deployment.md`).
 
 ### Commands
 

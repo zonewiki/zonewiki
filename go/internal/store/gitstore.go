@@ -191,6 +191,9 @@ func (st *Store) WikiFolderError() error {
 	if !st.Cfg.GitEnabled {
 		return nil
 	}
+	if err := anotherOwnerError(st.Cfg.Data); err != nil {
+		return err
+	}
 	if there, err := history.HasGitDir(st.Cfg.Data); err != nil {
 		return err // one git would pass over
 	} else if !there {
@@ -206,6 +209,9 @@ func (st *Store) WikiFolderError() error {
 		return err
 	}
 	git := filepath.Join(data, ".git")
+	if err := anotherOwnerError(git); err != nil {
+		return err
+	}
 	// Asked alone (Find: no GIT_WORK_TREE beside it, which would make any
 	// repository one with a working tree), as --git-dir names it: git looks
 	// for no other.
@@ -220,6 +226,21 @@ func (st *Store) WikiFolderError() error {
 	if strings.HasSuffix(strings.TrimSpace(r.Stdout), "\ntrue") {
 		return fmt.Errorf("the wiki's %s is a bare repository (core.bare is true), which has no working tree for the wiki's files: "+
 			"clone it without --mirror or --bare, then start Zonewiki again", git)
+	}
+	return nil
+}
+
+// anotherOwnerError: an error when path (the wiki's folder, its .git)
+// belongs to another user than the one Zonewiki runs as. git refuses such a repository
+// (safe.directory: its config could run another user's commands), but
+// every git of the wiki names its repository (gitrepo.Repo), which skips
+// that check; so the start makes it. A file that can't be read is left to
+// the checks after it.
+func anotherOwnerError(path string) error {
+	if uid, ok := fileOwner(path); ok && uid != os.Geteuid() {
+		return fmt.Errorf("%s belongs to another user (uid %d) than the one Zonewiki runs as (uid %d), "+
+			"and git keeps no history in a folder of another user's: run Zonewiki as that user, "+
+			"or give the folder to this one (chown -R), then start Zonewiki again", path, uid, os.Geteuid())
 	}
 	return nil
 }

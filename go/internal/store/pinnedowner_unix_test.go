@@ -1,0 +1,59 @@
+//go:build unix
+
+package store
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// pinnedOwnerOther: an uid that isn't the one the test runs as.
+const pinnedOwnerOther = 54321
+
+// pinnedOwnerChown gives path to pinnedOwnerOther, and back at the end
+// (else the test's folder can't be removed); skips where it can't (not root).
+func pinnedOwnerChown(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Lchown(path, pinnedOwnerOther, -1); err != nil {
+		t.Skipf("can't give a file to another user: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Lchown(path, os.Geteuid(), -1) })
+}
+
+// Every git names the wiki's repository, which skips git's own check of
+// who owns it (safe.directory), so the start makes it: a wiki's folder, or
+// its .git, that another user owns stops the start at the folder's check
+// (WikiFolderError), with or without a repository there yet, and the
+// folder is left as it was.
+func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
+	for _, owned := range []string{"folder", "folder without .git", ".git"} {
+		t.Run(owned, func(t *testing.T) {
+			st := testStore(t, nil)
+			st.Cfg.GitEnabled = true
+			st.Cfg.Data = filepath.Join(t.TempDir(), "wiki")
+			git := filepath.Join(st.Cfg.Data, ".git")
+			if err := os.MkdirAll(st.Cfg.Data, 0o777); err != nil {
+				t.Fatal(err)
+			}
+			if owned != "folder without .git" {
+				if r := st.RunGit("init", "-q"); r.Code != 0 {
+					t.Fatal(r.Stderr)
+				}
+			}
+			if owned == ".git" {
+				pinnedOwnerChown(t, git)
+			} else {
+				pinnedOwnerChown(t, st.Cfg.Data)
+			}
+			err := st.WikiFolderError()
+			if err == nil || !strings.Contains(err.Error(), "another user") {
+				t.Errorf("the start goes on: %v", err)
+			}
+			if _, statErr := os.Stat(git); owned == "folder without .git" && statErr == nil {
+				t.Errorf("a repository was made")
+			}
+		})
+	}
+}

@@ -24,3 +24,17 @@ func OwnFolder(path string) bool {
 	}
 	return (sys.Uid == 0 || int(sys.Uid) == os.Geteuid()) && st.Mode().Perm()&0o002 == 0
 }
+
+// fileOwner: the uid that owns path (what it links to counts); ok false
+// where it can't be read.
+func fileOwner(path string) (uid int, ok bool) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return 0, false
+	}
+	sys, ok := st.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0, false
+	}
+	return int(sys.Uid), true
+}

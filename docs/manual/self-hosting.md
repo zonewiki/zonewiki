@@ -59,6 +59,7 @@ ZONE_DATA=~/Documents/notes ./zonewiki --init
 ```
 
 Without it, Zonewiki won't start on a folder that holds files and isn't a wiki yet, and says what it found there: a typo in the folder's name could otherwise make your home folder a wiki.
+Zonewiki also won't start on a folder another user owns than the one it runs as (a container running as root on your own folder): run it as that user, or give it the folder (`chown -R`).
 
 Zonewiki runs as long as the terminal is open; `Ctrl+C` stops it, and your wiki stays as it is.
 
