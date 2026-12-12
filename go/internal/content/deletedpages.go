@@ -128,9 +128,10 @@ func deletedPageName(slug string) bool {
 }
 
 // addDeletedTitles gives each page its title as its last version has it
-// (DeletedTitle), those not known yet asked of git in one call (kept for
-// the next look unless that call failed: asked again then); under
-// deletions' lock.
+// (DeletedTitle), those not known yet asked of the history in one go
+// (RemovedTexts: the removals with their texts, one git log and one
+// cat-file --batch; kept for the next look unless that read failed: asked
+// again then); under deletions' lock.
 func (cn *Content) addDeletedTitles(pages []DeletedPage) {
 	if cn.deletions.titles == nil {
 		cn.deletions.titles = map[string]string{}

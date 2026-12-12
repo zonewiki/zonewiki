@@ -9,6 +9,9 @@ package store
 
 import (
 	"errors"
+	"path"
+	"slices"
+	"strings"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 )
@@ -62,11 +65,22 @@ func (st *Store) RemovalsSince(known, head string) (all bool, rs []Removal, ok b
 }
 
 // RemovedTexts: each removal's file (Path) as its Parent has it ("" where
-// that has none, and for a name or parent with a line break); ok false
-// where the history couldn't read one, the others' texts given.
+// that has none, and for a name with a line break), all read in one go:
+// the removals of the folders they lie directly in, with their texts
+// (storage.History's Deleted). ok false where the history couldn't read
+// one, or has no such removal in HEAD's line (any longer): the others'
+// texts given.
 func (st *Store) RemovedTexts(rs []Removal) (texts []string, ok bool) {
 	texts, ok = make([]string, len(rs)), true
-	if len(rs) == 0 {
+	asked := map[string][]int{} // each removal's indexes in rs
+	var dirs []string
+	for i, rm := range rs {
+		if key := rm.Parent + ":" + rm.Path; !strings.ContainsAny(key, "\n\r") {
+			asked[key] = append(asked[key], i)
+			dirs = append(dirs, strings.TrimSuffix(path.Dir(rm.Path), "."))
+		}
+	}
+	if len(asked) == 0 {
 		return texts, true
 	}
 	h, ctx, cancel, err := st.history()
@@ -74,16 +88,20 @@ func (st *Store) RemovedTexts(rs []Removal) (texts []string, ok bool) {
 		return texts, false
 	}
 	defer cancel()
-	for i, rm := range rs {
-		text, err := h.TextAt(ctx, storage.Version(rm.Parent), rm.Path)
-		switch {
-		case err == nil:
-			texts[i] = text
-		case !errors.Is(err, storage.ErrNotExist) && !errors.Is(err, storage.ErrNoVersion):
-			ok = false
+	found := map[string]bool{}
+	slices.Sort(dirs)
+	err = h.Deleted(ctx, storage.DeletedAsk{In: storage.In(slices.Compact(dirs)...), Texts: true}, func(rm storage.Removal) bool {
+		key := string(rm.Parent) + ":" + rm.Rel
+		if _, is := asked[key]; is && !found[key] {
+			found[key] = true
+			for _, i := range asked[key] {
+				texts[i] = rm.Text
+			}
+			ok = ok && (rm.TextErr == nil || errors.Is(rm.TextErr, storage.ErrNotExist))
 		}
-	}
-	return texts, ok
+		return true
+	})
+	return texts, ok && err == nil && len(found) == len(asked)
 }
 
 // LastRemoval: the newest commit that took the file rel away and that

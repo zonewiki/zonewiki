@@ -101,21 +101,69 @@ func TestRemovalsSinceRefusesWhatIsNoCommit(t *testing.T) {
 	}
 }
 
-// RemovedTexts gives each file's text at its parent, "" where that has
-// none or the name can't go on a line.
+// RemovedTexts gives each removal's text at its parent, "" for a name
+// that can't go on a line; a file at a parent that isn't one of HEAD's
+// removals is no answer (ok false), never "".
 func TestRemovedTextsOfTheirParents(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
-	g.write(st, "a.md", "# A\n")
-	first := commitsHead(t, st)
-	g.write(st, "a.md", "# A, later\n")
-	second := commitsHead(t, st)
-	texts, ok := st.RemovedTexts([]Removal{{Parent: second, Path: "a.md"}, {Parent: first, Path: "a.md"}, {Parent: first, Path: "none.md"}, {Parent: first, Path: "a\n.md"}, {Parent: second, Path: "a.md"}})
-	if want := []string{"# A, later\n", "# A\n", "", "", "# A, later\n"}; !ok || strings.Join(texts, "|") != strings.Join(want, "|") {
+	g.write(st, "d/a.md", "# A\n")
+	g.remove(st, "d/a.md")
+	g.write(st, "d/a.md", "# A, later\n")
+	g.remove(st, "d/a.md")
+	_, rs, ok := st.RemovalsSince("", commitsHead(t, st))
+	if !ok || len(rs) != 2 {
+		t.Fatalf("removals: %+v %v", rs, ok)
+	}
+	texts, ok := st.RemovedTexts([]Removal{rs[0], rs[1], {Parent: rs[0].Parent, Path: "d/a\n.md"}, rs[0]})
+	if want := []string{"# A, later\n", "# A\n", "", "# A, later\n"}; !ok || strings.Join(texts, "|") != strings.Join(want, "|") {
 		t.Errorf("%q %v", texts, ok)
 	}
 	if texts, ok := st.RemovedTexts(nil); !ok || len(texts) != 0 {
 		t.Errorf("none asked: %q %v", texts, ok)
+	}
+	if texts, ok := st.RemovedTexts([]Removal{rs[1], {Parent: rs[0].Parent, Path: "d/none.md"}}); ok || texts[0] != "# A\n" {
+		t.Errorf("no such removal: %q %v", texts, ok)
+	}
+}
+
+// RemovedTexts reads the texts of many removals in one go: asking for
+// three costs the gits asking for one does (Deleted's one batch), not a
+// git each.
+func TestRemovedTextsInOneBatch(t *testing.T) {
+	st, g := deletedHistoryRepo(t)
+	for _, rel := range []string{"a.md", "b.md", "c.md"} {
+		g.write(st, rel, "# "+rel+"\n")
+		g.remove(st, rel)
+	}
+	_, rs, ok := st.RemovalsSince("", commitsHead(t, st))
+	if !ok || len(rs) != 3 {
+		t.Fatalf("removals: %+v %v", rs, ok)
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, runs := t.TempDir(), filepath.Join(t.TempDir(), "runs")
+	script := "#!/bin/sh\necho >> " + runs + "\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	gits := func(rs []Removal) int {
+		t.Helper()
+		os.Remove(runs)
+		texts, ok := st.RemovedTexts(rs)
+		for i, text := range texts {
+			if !ok || text != "# "+rs[i].Path+"\n" {
+				t.Fatalf("%q %v", texts, ok)
+			}
+		}
+		b, _ := os.ReadFile(runs)
+		return strings.Count(string(b), "\n")
+	}
+	if one, three := gits(rs[:1]), gits(rs); one != three {
+		t.Errorf("one removal's text: %d gits, three's: %d", one, three)
 	}
 }
 
