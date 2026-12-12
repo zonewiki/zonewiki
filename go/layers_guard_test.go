@@ -631,7 +631,7 @@ var storageLayerImports = map[string]map[string]string{
 		"zonewiki/internal/storage":    "the interface it is a store of",
 		"zonewiki/internal/pagefiles":  "the pure half of the pages' files: line ends (Newlines), a path's links followed (ResolvePath); a write that stands uncommitted (NotCommitted)",
 		"zonewiki/internal/atomicfile": "Land's texts staged and placed, its moves and removals, its folders synced, at the fault points of the matrix",
-		"zonewiki/internal/gitrepo":    "the result of git, which the wiki's store runs for Land's commit (Git)",
+		"zonewiki/internal/gitrepo":    "the result of git, which the wiki's store runs for Land's commit (Git); git run in the wiki's repository, under a time limit: the history (historylog.go)",
 	},
 	"internal/sqlitestore": {
 		"zonewiki/internal/storage":   "the interface it is a store of",

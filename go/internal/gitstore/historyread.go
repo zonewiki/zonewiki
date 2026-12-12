@@ -1,0 +1,355 @@
+// The git store's history, the files of its versions (storage.History,
+// B6.4a1): a file as a version has it (TextAt, OpenAt, judged by ls-tree
+// where git can't give it: missing apart from damaged), a diff, what the
+// versions took away (Deleted), and what is not yet in a version
+// (Unversioned). The versions themselves are historylog.go's.
+
+package gitstore
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/storage"
+)
+
+// TextAt: storage.History's TextAt.
+func (s *Store) TextAt(ctx context.Context, v storage.Version, rel string) (string, error) {
+	b, err := s.blobAt(ctx, v, rel)
+	return pagefiles.Newlines(string(b)), err
+}
+
+// OpenAt: storage.History's OpenAt.
+func (s *Store) OpenAt(ctx context.Context, v storage.Version, rel string) (io.ReadCloser, error) {
+	b, err := s.blobAt(ctx, v, rel)
+	if err != nil {
+		return nil, err
+	}
+	return io.NopCloser(bytes.NewReader(b)), nil
+}
+
+// blobAt: the bytes of rel as v has it; where git can't give them,
+// missing judges why.
+func (s *Store) blobAt(ctx context.Context, v storage.Version, rel string) ([]byte, error) {
+	if !versionRE.MatchString(string(v)) {
+		return nil, fmt.Errorf("%q: %w", v, storage.ErrNoVersion)
+	}
+	if !storage.CleanRel(rel) {
+		return nil, fmt.Errorf("%q: %w", rel, storage.ErrNotExist)
+	}
+	repo, call, err := s.historyRepo(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	var readErr error
+	r := repo.Stream(ctx, call, func(out io.Reader) bool {
+		_, readErr = io.Copy(&buf, out)
+		return false
+	}, append(append([]string{}, logConfig...), "cat-file", "blob", "--end-of-options", string(v)+":"+rel)...)
+	switch {
+	case readErr != nil:
+		return nil, fmt.Errorf("gitstore: reading %q in %s: %w", rel, v, readErr)
+	case r.Code == 0:
+		return buf.Bytes(), ctx.Err()
+	}
+	return nil, s.missing(ctx, string(v), rel, gitFailed("cat-file", r))
+}
+
+// missing: why git couldn't give rel as v has it: ErrNoVersion where v
+// names no commit, ErrNotExist where v's tree lists no file rel (git
+// answers alike for both and for a blob gone from .git/objects, which
+// ls-tree still lists), else failed, or ls-tree's own failure.
+func (s *Store) missing(ctx context.Context, v, rel string, failed error) error {
+	sha, err := s.resolve(ctx, storage.Version(v))
+	if err != nil {
+		return err
+	}
+	r, err := s.historyGit(ctx, "", nil, "ls-tree", "-z", "--end-of-options", sha, "--", rel)
+	switch {
+	case err != nil:
+		return err
+	case r.Code != 0:
+		return gitFailed("ls-tree", r)
+	}
+	// "<mode> <type> <object>\t<path>\0"
+	if f := strings.Fields(r.Stdout); len(f) < 2 || f[1] != "blob" {
+		return fmt.Errorf("%q in %s: %w", rel, short(sha), storage.ErrNotExist)
+	}
+	return fmt.Errorf("gitstore: %q in %s is listed but can't be read (a damaged object?): %w", rel, short(sha), failed)
+}
+
+// short: storage.ShortVersion of a commit's id.
+func short(sha string) string { return storage.ShortVersion(storage.Version(sha)) }
+
+// Diff: storage.History's Diff, as git diffs (a committed .gitattributes
+// left out: the empty tree's attributes).
+func (s *Store) Diff(ctx context.Context, ask storage.DiffAsk) (string, error) {
+	rels := []string{ask.FromRel}
+	if ask.ToRel != "" && ask.ToRel != ask.FromRel {
+		rels = append(rels, ask.ToRel)
+	}
+	for _, rel := range rels {
+		if !storage.CleanRel(rel) {
+			return "", fmt.Errorf("%w: the file %q", storage.ErrBadScope, rel)
+		}
+	}
+	tree, err := s.historyGit(ctx, "", nil, "hash-object", "-t", "tree", "--stdin")
+	if err != nil {
+		return "", err
+	} else if tree.Code != 0 {
+		return "", gitFailed("hash-object", tree)
+	}
+	env := []string{"GIT_ATTR_SOURCE=" + strings.TrimSpace(tree.Stdout)}
+	if ask.To == "" && ask.From == "" {
+		return s.unversionedDiff(ctx, env, rels[0])
+	}
+	args, err := s.diffArgs(ctx, ask)
+	if err != nil {
+		return "", err
+	}
+	r, err := s.historyGit(ctx, "", env, append(append(args, "--"), rels...)...)
+	if err != nil {
+		return "", err
+	} else if r.Code != 0 {
+		return "", gitFailed(args[0], r)
+	}
+	return r.Stdout, nil
+}
+
+// diffArgs: the git diff of ask's versions (From, To or both), as git
+// diffs text whatever the repository's settings say.
+func (s *Store) diffArgs(ctx context.Context, ask storage.DiffAsk) ([]string, error) {
+	plain := []string{"--no-textconv", "--no-ext-diff", "--no-color", "-M", "--end-of-options"}
+	var from, to string
+	var err error
+	if ask.From != "" {
+		if from, err = s.resolve(ctx, ask.From); err != nil {
+			return nil, err
+		}
+	}
+	if ask.To != "" {
+		if to, err = s.resolve(ctx, ask.To); err != nil {
+			return nil, err
+		}
+	}
+	switch {
+	case to == "":
+		return append(append([]string{"diff"}, plain...), from), nil
+	case from == "":
+		return append(append([]string{"show", "--format=", "--diff-merges=first-parent"}, plain...), to), nil
+	}
+	return append(append([]string{"diff"}, plain...), from, to), nil
+}
+
+// unversionedDiff: what changed in rel since the newest version (a file
+// never versioned: all of it added); "" for nothing.
+func (s *Store) unversionedDiff(ctx context.Context, env []string, rel string) (string, error) {
+	status, err := s.historyGit(ctx, "", nil, "status", "--porcelain", "-z", "--untracked-files=all", "--", rel)
+	if err != nil {
+		return "", err
+	} else if status.Code != 0 {
+		return "", gitFailed("status", status)
+	}
+	if strings.HasPrefix(status.Stdout, "??") {
+		// --no-index exits 1 where the files differ, as a new one always
+		// does: an exit 1 with nothing is a failure.
+		r, err := s.historyGit(ctx, "", env, "diff", "--no-textconv", "--no-ext-diff", "--no-color", "--no-index", "--", "/dev/null", rel)
+		if err != nil {
+			return "", err
+		} else if r.Code != 0 && (r.Code != 1 || r.Stdout == "") {
+			return "", gitFailed("diff --no-index", r)
+		}
+		return r.Stdout, nil
+	}
+	// diff-files, not diff: git diff writes back the index it refreshed.
+	r, err := s.historyGit(ctx, "", env, "diff-files", "--no-textconv", "--no-ext-diff", "--no-color", "-p", "--", rel)
+	if err != nil {
+		return "", err
+	} else if r.Code != 0 {
+		return "", gitFailed("diff-files", r)
+	}
+	return r.Stdout, nil
+}
+
+// Deleted: storage.History's Deleted: the removals and moves away in
+// HEAD's line (after After), newest first, moves as git finds them
+// against each commit's first parent; a root commit's none.
+func (s *Store) Deleted(ctx context.Context, ask storage.DeletedAsk, see func(storage.Removal) bool) error {
+	if ask.Rel == "" && ask.In.Empty() {
+		return ctx.Err()
+	}
+	if err := s.askOK(ask.Rel, ask.In); err != nil {
+		return err
+	}
+	revs, err := s.logRevs(ctx, "", ask.After, "")
+	if err != nil || len(revs) == 0 {
+		return err
+	}
+	rs, err := s.removals(ctx, ask, revs)
+	if err != nil {
+		return err
+	}
+	if ask.Texts {
+		if err := s.removedTexts(ctx, rs); err != nil {
+			return err
+		}
+	}
+	for _, rm := range rs {
+		if !see(rm) {
+			return nil
+		}
+	}
+	return nil
+}
+
+// removals: what the commits of revs took away of ask's file or scope,
+// newest first; for one file, where each move took it (a log of one file
+// sees a move away as a removal).
+func (s *Store) removals(ctx context.Context, ask storage.DeletedAsk, revs []string) ([]storage.Removal, error) {
+	args := append(append([]string{}, logConfig...), "log", "-z", logFormat, "--name-status", "-M", "--diff-filter=DR", "--end-of-options")
+	args = append(args, revs...)
+	if ask.Rel != "" {
+		args = append(args, "--", ask.Rel)
+	} else {
+		args = append(args, pathspecs(ask.In, "")...)
+	}
+	var rs []storage.Removal
+	err := s.logStream(ctx, nil, func(c storage.Change) bool {
+		for _, f := range c.Files {
+			rm := storage.Removal{Version: c.ID, At: c.At, Rel: f.Rel}
+			if f.How == storage.Moved {
+				rm.Rel, rm.To = f.From, f.Rel
+			}
+			if len(c.Parents) > 0 && (ask.Rel != "" && rm.Rel == ask.Rel || ask.Rel == "" && ask.In.Covers(rm.Rel)) {
+				rm.Parent = c.Parents[0]
+				rs = append(rs, rm)
+			}
+		}
+		return true
+	}, args...)
+	for i := range rs {
+		if err == nil && ask.Rel != "" && rs[i].To == "" {
+			rs[i].To, err = s.movedTo(ctx, rs[i].Version, rs[i].Rel)
+		}
+	}
+	return rs, err
+}
+
+// movedTo: where the commit v moved rel, as git finds moves against its
+// first parent; "" where it removed it.
+func (s *Store) movedTo(ctx context.Context, v storage.Version, rel string) (string, error) {
+	c, err := s.Change(ctx, v)
+	if err != nil {
+		return "", err
+	}
+	for _, f := range c.Files {
+		if f.How == storage.Moved && f.From == rel {
+			return f.Rel, nil
+		}
+	}
+	return "", nil
+}
+
+// removedTexts: each removal's text as its Parent has it, from one git
+// cat-file --batch; a file it calls missing judged (missing) into TextErr,
+// so that a damaged one is never "none". An error where git failed.
+func (s *Store) removedTexts(ctx context.Context, rs []storage.Removal) error {
+	var ask strings.Builder
+	for i, rm := range rs {
+		if strings.ContainsAny(string(rm.Parent)+rm.Rel, "\n\r") {
+			rs[i].TextErr = fmt.Errorf("gitstore: %q: a name with a line break isn't asked", rm.Rel)
+			continue
+		}
+		ask.WriteString(string(rm.Parent) + ":" + rm.Rel + "\n")
+	}
+	if ask.Len() == 0 {
+		return nil
+	}
+	repo, call, err := s.historyRepo(ctx)
+	if err != nil {
+		return err
+	}
+	call.Input = ask.String()
+	var out []byte
+	var readErr error
+	r := repo.Stream(ctx, call, func(o io.Reader) bool {
+		out, readErr = io.ReadAll(o)
+		return false
+	}, append(append([]string{}, logConfig...), "cat-file", "--batch")...)
+	if readErr != nil {
+		return readErr
+	} else if r.Code != 0 {
+		return gitFailed("cat-file --batch", r)
+	}
+	for i, rm := range rs {
+		if rs[i].TextErr != nil {
+			continue
+		}
+		line, rest, _ := bytes.Cut(out, []byte("\n"))
+		f := strings.Fields(string(line))
+		if len(f) == 3 && f[1] == "blob" {
+			size, err := strconv.Atoi(f[2])
+			if err != nil || size > len(rest) {
+				return fmt.Errorf("gitstore: cat-file --batch said %q", line)
+			}
+			rs[i].Text = pagefiles.Newlines(string(rest[:size]))
+			out = bytes.TrimPrefix(rest[size:], []byte("\n"))
+			continue
+		}
+		out = rest
+		rs[i].TextErr = s.missing(ctx, string(rm.Parent), rm.Rel, fmt.Errorf("cat-file said %q", line))
+	}
+	return nil
+}
+
+// Unversioned: storage.History's Unversioned, as git status says it.
+func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
+	if ask.Rel == "" && ask.In.Empty() {
+		return nil, ctx.Err()
+	}
+	if err := s.askOK(ask.Rel, ask.In); err != nil {
+		return nil, err
+	}
+	args := []string{"status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"}
+	if ask.Rel != "" {
+		args = append(args, "--", ask.Rel)
+	} else {
+		args = append(args, pathspecs(ask.In, "")...)
+	}
+	r, err := s.historyGit(ctx, "", nil, args...)
+	if err != nil {
+		return nil, err
+	} else if r.Code != 0 {
+		return nil, gitFailed("status", r)
+	}
+	out := []storage.Unversioned{}
+	for _, entry := range strings.Split(strings.TrimSuffix(r.Stdout, "\x00"), "\x00") {
+		if u, ok := statusEntry(entry); ok && (ask.Rel == u.Rel || ask.Rel == "" && ask.In.Covers(u.Rel)) {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+
+// statusEntry: an entry of git status --porcelain -z ("XY rel"); ok false
+// for an ignored one or none.
+func statusEntry(entry string) (storage.Unversioned, bool) {
+	if len(entry) < 4 || entry[0] == '!' {
+		return storage.Unversioned{}, false
+	}
+	u := storage.Unversioned{Rel: entry[3:], How: storage.Changed}
+	switch x, y := entry[0], entry[1]; {
+	case x == '?':
+		u.How = storage.Untracked
+	case x == 'A':
+		u.How = storage.Added
+	case x == 'D' || y == 'D':
+		u.How = storage.Removed
+	}
+	return u, true
+}

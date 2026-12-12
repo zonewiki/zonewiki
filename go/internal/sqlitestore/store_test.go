@@ -85,6 +85,12 @@ func TestSqlitestoreHoldsTheStoresContract(t *testing.T) {
 	}, sqliteUnlistable)
 }
 
+// The SQLite store keeps no History yet (storagetest's historyYet: B6.4d).
+func TestSqlitestoreHoldsTheHistorysContract(t *testing.T) {
+	t.Parallel()
+	storagetest.RunHistory(t, "sqlite", sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil), storagetest.HistoryKit{})
+}
+
 // A store whose database fails answers every method with an error, never
 // "not there", an empty list, a size of 0 or a name free.
 func TestSqlitestoreAnswersAFailedQueryWithAnError(t *testing.T) {

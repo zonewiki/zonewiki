@@ -1,0 +1,512 @@
+// The git store's history, its versions (storage.History, B6.4a1): where
+// the repository is and how git runs in it (historyGit), Head, Log and
+// Change, read from one parser of git log -z (logParse). The files of a
+// version and what is not yet in one are historyread.go's. Written beside
+// the wiki store's own git code (internal/store), which moves onto it in
+// B6.4a2.
+
+package gitstore
+
+import (
+	"bufio"
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/storage"
+)
+
+// historyTimeout: how long one git of the history may run where ctx has
+// no deadline of its own (a deadline of ctx's wins: the last change's scan
+// sets a longer one).
+const historyTimeout = 60 * time.Second
+
+// versionRE: what the store hands git as a version: a commit's id or its
+// start, never an option, a range or a ref's name.
+var versionRE = regexp.MustCompile(`^[0-9a-f]{4,64}$`)
+
+// historyGit: git run in the wiki's repository with input on its stdin
+// and env added; an error, and no git run, where the wiki's folder has no
+// .git (git would find a repository above it, or none: never "no history").
+func (s *Store) historyGit(ctx context.Context, input string, env []string, args ...string) (gitrepo.Result, error) {
+	repo, call, err := s.historyRepo(ctx)
+	if err != nil {
+		return gitrepo.Result{}, err
+	}
+	call.Input, call.Env = input, env
+	return repo.Run(ctx, call, args...), nil
+}
+
+// historyRepo: the wiki's repository and the call a history git runs
+// with: historyTimeout, or no limit of its own where ctx has a deadline.
+func (s *Store) historyRepo(ctx context.Context) (gitrepo.Repo, gitrepo.Call, error) {
+	if err := ctx.Err(); err != nil {
+		return gitrepo.Repo{}, gitrepo.Call{}, err
+	}
+	if _, err := os.Lstat(filepath.Join(s.root, ".git")); err != nil {
+		// %v: a .git that isn't there is no file that isn't there.
+		return gitrepo.Repo{}, gitrepo.Call{}, fmt.Errorf("gitstore: the wiki's repository: %v", err)
+	}
+	call := gitrepo.Call{Timeout: historyTimeout}
+	if _, ok := ctx.Deadline(); ok {
+		call.Timeout = 30 * 24 * time.Hour
+	}
+	return gitrepo.Repo{Dir: s.root}, call, nil
+}
+
+// gitFailed: the error of a git that failed.
+func gitFailed(what string, r gitrepo.Result) error {
+	return fmt.Errorf("gitstore: git %s failed (exit %d): %s", what, r.Code, strings.TrimSpace(r.Stderr))
+}
+
+// Head: the commit HEAD is at; "" with nil where the repository has no
+// commit yet (HEAD names a branch not made, and no ref is there).
+func (s *Store) Head(ctx context.Context) (storage.Version, error) {
+	r, err := s.historyGit(ctx, "", nil, "rev-parse", "--verify", "-q", "HEAD^{commit}")
+	if err != nil {
+		return "", err
+	}
+	if sha := strings.TrimSpace(r.Stdout); r.Code == 0 && sha != "" {
+		return storage.Version(sha), nil
+	}
+	if r.Code == 1 {
+		sym, err := s.historyGit(ctx, "", nil, "symbolic-ref", "-q", "HEAD")
+		if err != nil {
+			return "", err
+		}
+		refs, err := s.historyGit(ctx, "", nil, "for-each-ref", "--count=1")
+		if err != nil {
+			return "", err
+		}
+		if sym.Code == 0 && refs.Code == 0 && strings.TrimSpace(refs.Stdout) == "" {
+			return "", nil
+		}
+	}
+	return "", gitFailed("rev-parse HEAD", r)
+}
+
+// resolve: the commit v names, whole; ErrNoVersion where it names none
+// (git's quiet exit 1), another error where git failed.
+func (s *Store) resolve(ctx context.Context, v storage.Version) (string, error) {
+	if !versionRE.MatchString(string(v)) {
+		return "", fmt.Errorf("%q: %w", v, storage.ErrNoVersion)
+	}
+	r, err := s.historyGit(ctx, "", nil, "rev-parse", "--verify", "-q", "--end-of-options", string(v)+"^{commit}")
+	switch {
+	case err != nil:
+		return "", err
+	case r.Code == 0:
+		return strings.TrimSpace(r.Stdout), nil
+	case r.Code == 1 && strings.TrimSpace(r.Stderr) == "":
+		return "", fmt.Errorf("%q: %w", v, storage.ErrNoVersion)
+	}
+	return "", gitFailed("rev-parse", r)
+}
+
+// inLine: ErrNoVersion where the commit a is not head or in head's
+// history, nil where it is, another error where git failed.
+func (s *Store) inLine(ctx context.Context, a, head string) error {
+	r, err := s.historyGit(ctx, "", nil, "merge-base", "--is-ancestor", a, head)
+	switch {
+	case err != nil:
+		return err
+	case r.Code == 0:
+		return nil
+	case r.Code == 1 && strings.TrimSpace(r.Stderr) == "":
+		return fmt.Errorf("%s is not in %s's line: %w", a, head, storage.ErrNoVersion)
+	}
+	return gitFailed("merge-base", r)
+}
+
+// logRevs: the revisions a log walks, up to upto (the newest: Head) or
+// before before, after after; none (and nil) where there is nothing to
+// walk (no commit yet, before the first).
+func (s *Store) logRevs(ctx context.Context, upto, after, before storage.Version) ([]string, error) {
+	if before != "" && upto != "" {
+		return nil, errors.New("gitstore: a log asked with both Upto and Before")
+	}
+	var head string
+	var err error
+	if top := cmp.Or(before, upto); top != "" {
+		head, err = s.resolve(ctx, top)
+	} else {
+		var v storage.Version
+		v, err = s.Head(ctx)
+		head = string(v)
+	}
+	if err != nil || head == "" {
+		return nil, err
+	}
+	revs := []string{head}
+	if before != "" {
+		if revs, err = s.parentsOf(ctx, head); err != nil || len(revs) == 0 {
+			return nil, err
+		}
+	}
+	if after != "" {
+		a, err := s.resolve(ctx, after)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.inLine(ctx, a, head); err != nil {
+			return nil, err
+		}
+		revs = append(revs, "^"+a)
+	}
+	return revs, nil
+}
+
+// parentsOf: the commit sha's parents (none for the first).
+func (s *Store) parentsOf(ctx context.Context, sha string) ([]string, error) {
+	r, err := s.historyGit(ctx, "", nil, "rev-parse", sha+"^@")
+	if err != nil {
+		return nil, err
+	} else if r.Code != 0 {
+		return nil, gitFailed("rev-parse", r)
+	}
+	return strings.Fields(r.Stdout), nil
+}
+
+// logFormat: a commit as logParse reads it: a record mark, then id,
+// parents, author, email, time and message, each ended by a NUL.
+const logFormat = "--format=%x1e%H%x00%P%x00%an%x00%ae%x00%ct%x00%B%x00"
+
+// logConfig: what a history git runs with whatever the repository's
+// config says: no mailmap (a name's commits are its own, as written), no
+// replace refs, a root commit's files shown, no log that follows a file.
+var logConfig = []string{"-c", "log.mailmap=false", "-c", "log.showRoot=true", "-c", "log.follow=false", "--no-replace-objects"}
+
+// Log: storage.History's Log.
+func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Change) bool) error {
+	if ask.Rel == "" && ask.In.Empty() {
+		return ctx.Err()
+	}
+	if err := s.askOK(ask.Rel, ask.In); err != nil {
+		return err
+	}
+	if ask.Lines && ask.Rel == "" {
+		return fmt.Errorf("gitstore: lines counted for a part of the wiki: %w", errors.ErrUnsupported)
+	}
+	revs, err := s.logRevs(ctx, ask.Upto, ask.After, ask.Before)
+	if err != nil || len(revs) == 0 {
+		return err
+	}
+	var lines map[string]map[string]int
+	if ask.Lines {
+		if lines, err = s.lineCounts(ctx, revs, ask.Rel); err != nil {
+			return err
+		}
+	}
+	args, env, in := logArgs(ask, revs)
+	return s.logStream(ctx, env, logKeeper(ask, in, lines, see), args...)
+}
+
+// logKeeper: what Log hands see of each commit git gives: only those that
+// changed something in in (where no Rel was asked), lines counted, files
+// dropped where not asked, until see answers false or Max were handed.
+func logKeeper(ask storage.LogAsk, in storage.Scope, lines map[string]map[string]int, see func(storage.Change) bool) func(storage.Change) bool {
+	seen := 0
+	return func(c storage.Change) bool {
+		if ask.Rel == "" && !changesIn(c, in, ask.Fold) {
+			return true
+		}
+		if lines != nil {
+			countLines(&c, lines[string(c.ID)], ask.Rel)
+		}
+		if !ask.Files && !ask.Lines {
+			c.Files = nil
+		}
+		seen++
+		return see(c) && (ask.Max == 0 || seen < ask.Max)
+	}
+}
+
+// askOK: nil where a history question about the file rel, or with rel ""
+// the scope in, may be read: rel clean (storage.CleanRel), in valid for
+// any stored file; else an error that is storage.ErrBadScope.
+func (s *Store) askOK(rel string, in storage.Scope) error {
+	if rel != "" && !storage.CleanRel(rel) {
+		return fmt.Errorf("%w: the file %q", storage.ErrBadScope, rel)
+	} else if rel == "" {
+		return in.Valid(s.rules, storage.AnyFile)
+	}
+	return nil
+}
+
+// logArgs: the git log of ask over revs, the environment it runs with,
+// and the scope its versions are picked by (changesIn; Folded for Fold).
+func logArgs(ask storage.LogAsk, revs []string) (args, env []string, in storage.Scope) {
+	args = append(append([]string{}, logConfig...), "log", "-z", "--date-order", logFormat)
+	if ask.Files || ask.Lines || ask.Rel == "" {
+		args = append(args, "--name-status", "--diff-merges=separate", moves(ask.Moves))
+		if ask.Files || ask.Lines {
+			args = append(args, "--full-diff")
+		}
+	}
+	if ask.Author != "" {
+		args = append(args, "--fixed-strings", "--author=<"+ask.Author+"@zone>", "--author=<"+ask.Author+"@leaf>")
+	}
+	if !ask.Since.IsZero() {
+		args = append(args, "--since="+strconv.FormatInt(ask.Since.Unix(), 10))
+	}
+	args = append(append(args, "--end-of-options"), revs...)
+	switch in = ask.In; {
+	case ask.Rel != "":
+		args = append(args, "--", ask.Rel)
+	case ask.Fold:
+		env, in = []string{"GIT_LITERAL_PATHSPECS=0"}, in.Folded()
+		args = append(args, pathspecs(ask.In, ":(icase,literal)")...)
+	default:
+		args = append(args, pathspecs(ask.In, "")...)
+	}
+	return args, env, in
+}
+
+// moves: git's flag for finding moves, or not.
+func moves(find bool) string {
+	if find {
+		return "-M"
+	}
+	return "--no-renames"
+}
+
+// pathspecs: "--" and the folders in's parts lie in (its Prefixes), each
+// with magic before it; none where a part is the whole wiki or its top
+// (the log is then read whole and changesIn decides).
+func pathspecs(in storage.Scope, magic string) []string {
+	out := []string{"--"}
+	for _, pre := range in.Prefixes() {
+		if pre == "" {
+			return nil
+		}
+		out = append(out, magic+strings.TrimSuffix(pre, "/"))
+	}
+	return out
+}
+
+// changesIn: c changed a file (or moved one from a rel) in (folded: in is
+// Folded, each rel compared in lower case).
+func changesIn(c storage.Change, in storage.Scope, folded bool) bool {
+	covers := func(rel string) bool {
+		if folded {
+			rel = storage.FoldRel(rel)
+		}
+		return rel != "" && in.Covers(rel)
+	}
+	for _, f := range c.Files {
+		if covers(f.Rel) || covers(f.From) {
+			return true
+		}
+	}
+	return false
+}
+
+// logStream: git log with args, each commit read (logParse) handed to
+// keep until it answers false; an error where git failed, though some
+// were handed.
+func (s *Store) logStream(ctx context.Context, env []string, keep func(storage.Change) bool, args ...string) error {
+	repo, call, err := s.historyRepo(ctx)
+	if err != nil {
+		return err
+	}
+	call.Env = env
+	var parseErr error
+	r := repo.Stream(ctx, call, func(out io.Reader) bool {
+		stopped, err := logParse(out, keep)
+		parseErr = err
+		return stopped || err != nil
+	}, args...)
+	switch {
+	case parseErr != nil:
+		return parseErr
+	case r.Code != 0:
+		return gitFailed("log", r)
+	}
+	return ctx.Err()
+}
+
+// logParse: the commits of git log -z with logFormat (and --name-status,
+// -m: a merge once a parent, read as one, each file once), each handed to
+// keep; stopped where keep answered false.
+func logParse(out io.Reader, keep func(storage.Change) bool) (stopped bool, err error) {
+	br := bufio.NewReaderSize(out, 64<<10)
+	next := func() (string, bool) {
+		tok, err := br.ReadString(0)
+		if err != nil {
+			return tok, tok != ""
+		}
+		return tok[:len(tok)-1], true
+	}
+	var cur *storage.Change
+	for {
+		tok, ok := next()
+		switch {
+		case !ok:
+			return cur != nil && !keep(*cur), nil
+		case strings.HasPrefix(tok, "\x1e"):
+			c, err := logCommit(tok[1:], next)
+			if err != nil {
+				return false, err
+			}
+			if cur != nil && cur.ID == c.ID {
+				continue // a merge's next parent
+			}
+			if cur != nil && !keep(*cur) {
+				return true, nil
+			}
+			cur = &c
+		case strings.TrimLeft(tok, "\n") != "":
+			if cur == nil {
+				return false, fmt.Errorf("gitstore: git log gave a file before a commit: %q", tok)
+			}
+			fc, err := logFile(strings.TrimLeft(tok, "\n"), next)
+			if err != nil {
+				return false, err
+			}
+			if !hasFile(cur.Files, fc.Rel) {
+				cur.Files = append(cur.Files, fc)
+			}
+		}
+	}
+}
+
+// logCommit: the commit id, its other fields read by next (logFormat's).
+func logCommit(id string, next func() (string, bool)) (storage.Change, error) {
+	var f [5]string
+	for i := range f {
+		var ok bool
+		if f[i], ok = next(); !ok {
+			return storage.Change{}, errors.New("gitstore: git log ended within a commit")
+		}
+	}
+	secs, err := strconv.ParseInt(f[3], 10, 64)
+	if err != nil {
+		return storage.Change{}, fmt.Errorf("gitstore: git log's time %q", f[3])
+	}
+	c := storage.Change{ID: storage.Version(id), Author: f[1], Email: f[2], At: time.Unix(secs, 0), Message: f[4]}
+	for _, p := range strings.Fields(f[0]) {
+		c.Parents = append(c.Parents, storage.Version(p))
+	}
+	return c, nil
+}
+
+// logFile: a file's change of --name-status -z, its status read, its
+// path (a move's and a copy's two) by next.
+func logFile(status string, next func() (string, bool)) (storage.FileChange, error) {
+	fc, paths := storage.FileChange{How: storage.Changed}, 1
+	switch status[0] {
+	case 'A':
+		fc.How = storage.Added
+	case 'C': // a copy: its source first
+		fc.How, paths = storage.Added, 2
+	case 'D':
+		fc.How = storage.Removed
+	case 'R':
+		fc.How, paths = storage.Moved, 2
+	}
+	var p [2]string
+	for i := range paths {
+		var ok bool
+		if p[i], ok = next(); !ok {
+			return fc, errors.New("gitstore: git log ended within a file's change")
+		}
+	}
+	fc.Rel = p[paths-1]
+	if fc.How == storage.Moved {
+		fc.From = p[0]
+	}
+	return fc, nil
+}
+
+// hasFile: files has a change of rel.
+func hasFile(files []storage.FileChange, rel string) bool {
+	for _, f := range files {
+		if f.Rel == rel {
+			return true
+		}
+	}
+	return false
+}
+
+// lineCounts: the lines each commit of revs added and deleted in rel
+// (by id, then by the path git counted them under; -1 where binary), from
+// one git log --numstat of rel alone: never a whole commit's count.
+func (s *Store) lineCounts(ctx context.Context, revs []string, rel string) (map[string]map[string]int, error) {
+	args := append(append([]string{}, logConfig...), "log", "-z", "--format=%x1e%H", "--numstat", "--diff-merges=first-parent", "--end-of-options")
+	r, err := s.historyGit(ctx, "", nil, append(append(args, revs...), "--", rel)...)
+	if err != nil {
+		return nil, err
+	} else if r.Code != 0 {
+		return nil, gitFailed("log --numstat", r)
+	}
+	out := map[string]map[string]int{}
+	var id string
+	toks := strings.Split(r.Stdout, "\x00")
+	for i := 0; i < len(toks); i++ {
+		tok := strings.TrimLeft(toks[i], "\n")
+		if strings.HasPrefix(tok, "\x1e") {
+			id, out[tok[1:]] = tok[1:], map[string]int{}
+			continue
+		}
+		f := strings.SplitN(tok, "\t", 3)
+		if len(f) != 3 || id == "" {
+			continue
+		}
+		added, deleted := count(f[0]), count(f[1])
+		out[id]["+"+f[2]], out[id]["-"+f[2]] = added, deleted
+	}
+	return out, nil
+}
+
+// count: a numstat's number, -1 for "-" (binary).
+func count(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// countLines: the counts of rel's change in c (by its name, or its move's
+// source) from counts (lineCounts' for c).
+func countLines(c *storage.Change, counts map[string]int, rel string) {
+	for i, f := range c.Files {
+		if f.Rel != rel && f.From != rel {
+			continue
+		}
+		for _, name := range []string{f.Rel, f.From} {
+			if a, ok := counts["+"+name]; ok && name != "" {
+				c.Files[i].Added, c.Files[i].Deleted = a, counts["-"+name]
+				break
+			}
+		}
+	}
+}
+
+// Change: storage.History's Change: the commit v, its files against each
+// parent (a merge's each once), moves found.
+func (s *Store) Change(ctx context.Context, v storage.Version) (storage.Change, error) {
+	sha, err := s.resolve(ctx, v)
+	if err != nil {
+		return storage.Change{}, err
+	}
+	var got []storage.Change
+	args := append(append([]string{}, logConfig...), "log", "-z", "--no-walk", logFormat,
+		"--name-status", "--diff-merges=separate", "-M", "--end-of-options", sha)
+	err = s.logStream(ctx, nil, func(c storage.Change) bool { got = append(got, c); return true }, args...)
+	switch {
+	case err != nil:
+		return storage.Change{}, err
+	case len(got) != 1:
+		return storage.Change{}, fmt.Errorf("gitstore: git log gave %d commits for %s", len(got), sha)
+	}
+	return got[0], nil
+}

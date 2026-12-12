@@ -1,0 +1,576 @@
+// The history's contract (RunHistory): the versions newest first, a scope
+// picking versions while Files lists all of a version's files, the zero
+// Scope reading nothing, "not in this version" (ErrNotExist) and "no such
+// version" (ErrNoVersion) kept apart from "failed", a walk that fails
+// part way an error, a text the store lost never "none", a merge's files
+// alike in Log and Change. Each store makes its versions in its own way
+// (HistoryKit); a store that keeps no history yet is on historyYet.
+
+package storagetest
+
+import (
+	"context"
+	"errors"
+	"io"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/storage"
+)
+
+// historyYet: the stores that keep no History yet, to the piece of the
+// storage design that brings it. RunHistory fails for a store listed here
+// that has one (take its line out) and for one that lacks one not listed.
+var historyYet = map[string]string{"sqlite": "B6.4d"}
+
+// HistoryStep: one version a contract's store is made with, oldest first.
+type HistoryStep struct {
+	User    string // its author, as the wiki names the user
+	Message string
+	At      time.Time         // to the second
+	Put     map[string]string // rel to its new text
+	Remove  []string
+	Move    map[string]string // to rel from rel, the text kept
+}
+
+// HistoryKit: how a store's tests make a store with versions, and break
+// it, for the contract.
+type HistoryKit struct {
+	// Make: a store of rules holding steps' versions (their versions in
+	// the steps' order), then unversioned's files written beside them.
+	Make func(t *testing.T, rules storage.NameRules, steps []HistoryStep, unversioned map[string]string) (storage.History, []storage.Version)
+	// Break: every history read of h fails from now on, in the store's
+	// own way (git: a repository git can't read).
+	Break func(t *testing.T, h storage.History)
+	// LoseVersion: the record of v gone, so a walk past it fails; nil
+	// where the store can't lose one.
+	LoseVersion func(t *testing.T, h storage.History, v storage.Version)
+	// LoseText: rel's text in v gone while v still lists rel (git: its
+	// blob); nil where the store can't lose one.
+	LoseText func(t *testing.T, h storage.History, v storage.Version, rel string)
+	// Merged: a store whose newest version merges two lines, and its
+	// versions (the base, each line's, the merge); nil where the store
+	// has no merges.
+	Merged func(t *testing.T, rules storage.NameRules) (storage.History, []storage.Version)
+}
+
+// historyAt: the contract wiki's version times.
+var historyAt = time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+
+// historySteps: the contract wiki's versions: v0 alice's first, v1 bob's
+// change in two folders, v2 a move, v3 a removal, v4 a change in a folder
+// named in another case.
+func historySteps() []HistoryStep {
+	at := func(h int) time.Time { return historyAt.Add(time.Duration(h) * time.Hour) }
+	return []HistoryStep{
+		{User: "alice", Message: "first", At: at(0), Put: map[string]string{
+			"index.md": "# Home\r\nline\r\n", "notes/a.md": "# A\nold\n", "notes/b.md": "# B\nmoved text\n", "_tasks/t.json": "{}\n"}},
+		{User: "bob", Message: "two folders", At: at(1), Put: map[string]string{"notes/a.md": "# A\nnew\n", "other/x.md": "# X\n"}},
+		{User: "alice", Message: "a move", At: at(2), Move: map[string]string{"notes/c.md": "notes/b.md"}},
+		{User: "bob", Message: "a removal", At: at(3), Remove: []string{"notes/a.md"}},
+		{User: "alice", Message: "in another case", At: at(4), Put: map[string]string{"Other/y.md": "# Y\n"}},
+	}
+}
+
+// historyUnversioned: what lies beside the versions: index.md changed,
+// new.md never versioned.
+var historyUnversioned = map[string]string{"index.md": "# Home\nedited\n", "new.md": "# New\n"}
+
+// RunHistory: the history's contract for the store named store (as
+// historyYet names it), st one of its stores: each case a subtest.
+func RunHistory(t *testing.T, store string, st storage.Pages, kit HistoryKit) {
+	t.Helper()
+	_, has := storage.HistoryOf(st)
+	piece, listed := historyYet[store]
+	switch {
+	case has && listed:
+		t.Fatalf("the %s store has a History, which historyYet says %s brings: take its line out", store, piece)
+	case !has && !listed:
+		t.Fatalf("the %s store keeps no History, and historyYet doesn't name the piece that brings it", store)
+	case !has:
+		return
+	}
+	make := func(t *testing.T) (storage.History, []storage.Version) {
+		return kit.Make(t, Rules(), historySteps(), historyUnversioned)
+	}
+	for name, f := range map[string]func(t *testing.T, h storage.History, v []storage.Version){
+		"Log":              historyLog,
+		"LogPicks":         historyLogPicks,
+		"LogLines":         historyLogLines,
+		"Change":           historyChange,
+		"TextAt":           historyTextAt,
+		"Diff":             historyDiff,
+		"Deleted":          historyDeleted,
+		"Unversioned":      historyUnversionedFiles,
+		"ZeroScope":        func(t *testing.T, h storage.History, _ []storage.Version) { historyZeroScope(t, h, kit.Break) },
+		"BadScope":         historyBadScope,
+		"FailedIsNoAnswer": func(t *testing.T, h storage.History, v []storage.Version) { historyFailed(t, h, v, kit.Break) },
+	} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); h, v := make(t); f(t, h, v) })
+	}
+	t.Run("WalkFailingPartWay", func(t *testing.T) {
+		if kit.LoseVersion == nil {
+			t.Skip("the store can't lose a version")
+		}
+		t.Parallel()
+		h, v := make(t)
+		historyWalkFails(t, h, v, kit.LoseVersion)
+	})
+	t.Run("LostText", func(t *testing.T) {
+		if kit.LoseText == nil {
+			t.Skip("the store can't lose a text")
+		}
+		t.Parallel()
+		h, v := make(t)
+		historyLostText(t, h, v, kit.LoseText)
+	})
+	t.Run("Merge", func(t *testing.T) {
+		if kit.Merged == nil {
+			t.Skip("the store has no merges")
+		}
+		t.Parallel()
+		h, v := kit.Merged(t, Rules())
+		historyMerge(t, h, v)
+	})
+}
+
+// historyIDs: the versions Log hands out for ask, failing on an error.
+func historyIDs(t *testing.T, h storage.History, ask storage.LogAsk) []storage.Version {
+	t.Helper()
+	var got []storage.Version
+	if err := h.Log(context.Background(), ask, func(c storage.Change) bool { got = append(got, c.ID); return true }); err != nil {
+		t.Fatalf("Log(%+v): %v", ask, err)
+	}
+	return got
+}
+
+// historyChanges: the changes Log hands out for ask, failing on an error.
+func historyChanges(t *testing.T, h storage.History, ask storage.LogAsk) []storage.Change {
+	t.Helper()
+	var got []storage.Change
+	if err := h.Log(context.Background(), ask, func(c storage.Change) bool { got = append(got, c); return true }); err != nil {
+		t.Fatalf("Log(%+v): %v", ask, err)
+	}
+	return got
+}
+
+// historyPick: the versions of v at the indexes, in their order.
+func historyPick(v []storage.Version, at ...int) []storage.Version {
+	var out []storage.Version
+	for _, i := range at {
+		out = append(out, v[i])
+	}
+	return out
+}
+
+// historyRels: the files' rels and hows, sorted ("R notes/c.md<notes/b.md").
+func historyRels(files []storage.FileChange) []string {
+	var out []string
+	for _, f := range files {
+		s := string(f.How) + " " + f.Rel
+		if f.From != "" {
+			s += "<" + f.From
+		}
+		out = append(out, s)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Log: the whole wiki newest first, each version as it was made; Head
+// the newest; see answering false stops the walk without an error.
+func historyLog(t *testing.T, h storage.History, v []storage.Version) {
+	ctx := context.Background()
+	if head, err := h.Head(ctx); err != nil || head != v[4] {
+		t.Errorf("Head: %q %v, want %q", head, err, v[4])
+	}
+	if ids := historyIDs(t, h, storage.LogAsk{In: storage.Whole()}); !slices.Equal(ids, historyPick(v, 4, 3, 2, 1, 0)) {
+		t.Fatalf("Log of the whole: %q, want the five newest first %q", ids, historyPick(v, 4, 3, 2, 1, 0))
+	}
+	got := historyChanges(t, h, storage.LogAsk{In: storage.Whole()})
+	steps := historySteps()
+	for i, c := range got {
+		s := steps[4-i]
+		if c.Author != s.User || strings.TrimSpace(c.Message) != s.Message || !c.At.Equal(s.At) || c.Files != nil {
+			t.Errorf("version %d: %q %q %v, %d files; want %q %q %v and no files (Files not asked)", 4-i, c.Author, c.Message, c.At, len(c.Files), s.User, s.Message, s.At)
+		}
+		if i < 4 && !slices.Equal(c.Parents, historyPick(v, 3-i)) || i == 4 && len(c.Parents) != 0 {
+			t.Errorf("version %d's parents: %q", 4-i, c.Parents)
+		}
+	}
+	historyLogStops(t, h, v)
+}
+
+// historyLogStops: see answering false, and Max, stop the walk, with no
+// error.
+func historyLogStops(t *testing.T, h storage.History, v []storage.Version) {
+	n := 0
+	if err := h.Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { n++; return n < 2 }); err != nil || n != 2 {
+		t.Errorf("Log stopped by see after 2: saw %d, %v", n, err)
+	}
+	if got := historyIDs(t, h, storage.LogAsk{In: storage.Whole(), Max: 2}); !slices.Equal(got, historyPick(v, 4, 3)) {
+		t.Errorf("Log Max 2: %q", got)
+	}
+}
+
+// LogPicks: a file, a part (in any case too), an author, a time and a
+// range pick versions; a part's version lists all of its files (trap d);
+// an unknown version is ErrNoVersion.
+func historyLogPicks(t *testing.T, h storage.History, v []storage.Version) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		ask  storage.LogAsk
+		want []int
+	}{
+		{storage.LogAsk{Rel: "notes/a.md"}, []int{3, 1, 0}},
+		{storage.LogAsk{In: storage.Under("notes")}, []int{3, 2, 1, 0}},
+		{storage.LogAsk{In: storage.Under("other")}, []int{1}},
+		{storage.LogAsk{In: storage.Under("other"), Fold: true}, []int{4, 1}},
+		{storage.LogAsk{In: storage.Under("_tasks")}, []int{0}},
+		{storage.LogAsk{In: storage.In("")}, []int{0}},
+		{storage.LogAsk{In: storage.Under("notes").But("notes/a.md")}, []int{2, 0}},
+		{storage.LogAsk{In: storage.Whole(), Author: "bob"}, []int{3, 1}},
+		{storage.LogAsk{In: storage.Whole(), Since: historyAt.Add(2 * time.Hour)}, []int{4, 3, 2}},
+		{storage.LogAsk{In: storage.Whole(), After: v[1]}, []int{4, 3, 2}},
+		{storage.LogAsk{In: storage.Whole(), Upto: v[2]}, []int{2, 1, 0}},
+		{storage.LogAsk{In: storage.Whole(), Before: v[2]}, []int{1, 0}},
+		{storage.LogAsk{In: storage.Whole(), Before: v[0]}, nil},
+		{storage.LogAsk{In: storage.Whole(), After: v[1], Upto: v[3]}, []int{3, 2}},
+	} {
+		if got := historyIDs(t, h, c.ask); !slices.Equal(got, historyPick(v, c.want...)) {
+			t.Errorf("Log(%+v): %q, want versions %v", c.ask, got, c.want)
+		}
+	}
+	got := historyChanges(t, h, storage.LogAsk{In: storage.Under("other"), Files: true})
+	if len(got) != 1 || !slices.Equal(historyRels(got[0].Files), []string{"A other/x.md", "M notes/a.md"}) {
+		t.Errorf("Log of other/ with Files: %+v, want v1 with both of its files (In picks versions, Files lists all)", got)
+	}
+	moved := historyChanges(t, h, storage.LogAsk{Rel: "notes/c.md", Files: true, Moves: true})
+	if len(moved) != 1 || !slices.Equal(historyRels(moved[0].Files), []string{"R notes/c.md<notes/b.md"}) {
+		t.Errorf("Log of notes/c.md with Moves: %+v, want v2's move", moved)
+	}
+	split := historyChanges(t, h, storage.LogAsk{In: storage.Whole(), After: v[1], Upto: v[2], Files: true})
+	if len(split) != 1 || !slices.Equal(historyRels(split[0].Files), []string{"A notes/c.md", "D notes/b.md"}) {
+		t.Errorf("Log of v2 without Moves: %+v, want the move as a removal and an add", split)
+	}
+	for _, ask := range []storage.LogAsk{
+		{In: storage.Whole(), After: "0000000000000000000000000000000000000001"},
+		{In: storage.Whole(), Upto: "0000000000000000000000000000000000000001"},
+		{In: storage.Whole(), Upto: "not a version"},
+		{In: storage.Whole(), After: v[3], Upto: v[1]},
+	} {
+		if err := h.Log(ctx, ask, func(storage.Change) bool { return true }); !errors.Is(err, storage.ErrNoVersion) {
+			t.Errorf("Log(%+v): %v, want ErrNoVersion", ask, err)
+		}
+	}
+}
+
+// LogLines: a file's log counts the lines of its own change.
+func historyLogLines(t *testing.T, h storage.History, v []storage.Version) {
+	got := historyChanges(t, h, storage.LogAsk{Rel: "notes/a.md", Lines: true, Upto: v[1]})
+	if len(got) != 2 {
+		t.Fatalf("Log of notes/a.md with Lines: %d versions", len(got))
+	}
+	for i, want := range [][2]int{{1, 1}, {2, 0}} {
+		f := got[i].Files
+		at := slices.IndexFunc(f, func(f storage.FileChange) bool { return f.Rel == "notes/a.md" })
+		if at < 0 || f[at].Added != want[0] || f[at].Deleted != want[1] {
+			t.Errorf("version %d's lines: %+v, want notes/a.md's +%d -%d", 1-i, f, want[0], want[1])
+		}
+	}
+	if err := h.Log(context.Background(), storage.LogAsk{In: storage.Whole(), Lines: true}, func(storage.Change) bool { return true }); !errors.Is(err, errors.ErrUnsupported) {
+		t.Errorf("Lines for a part: %v, want ErrUnsupported", err)
+	}
+}
+
+// Change: a version whole, by its short form too, its move found;
+// ErrNoVersion for one the store doesn't know.
+func historyChange(t *testing.T, h storage.History, v []storage.Version) {
+	ctx := context.Background()
+	for _, id := range []storage.Version{v[2], storage.Version(storage.ShortVersion(v[2]))} {
+		c, err := h.Change(ctx, id)
+		if err != nil || c.ID != v[2] || !slices.Equal(c.Parents, historyPick(v, 1)) || !slices.Equal(historyRels(c.Files), []string{"R notes/c.md<notes/b.md"}) {
+			t.Errorf("Change(%q): %+v %v", id, c, err)
+		}
+	}
+	if c, err := h.Change(ctx, v[0]); err != nil || len(c.Parents) != 0 || len(c.Files) != 4 {
+		t.Errorf("Change of the first version: %+v %v, want no parents and its four files", c, err)
+	}
+	for _, id := range []storage.Version{"0000000000000000000000000000000000000001", "--all", "HEAD", ""} {
+		if _, err := h.Change(ctx, id); !errors.Is(err, storage.ErrNoVersion) {
+			t.Errorf("Change(%q): %v, want ErrNoVersion", id, err)
+		}
+	}
+}
+
+// TextAt: a file as a version has it ("\n" line ends; OpenAt byte for
+// byte), any stored file; ErrNotExist where the version hasn't it,
+// ErrNoVersion for an unknown version.
+func historyTextAt(t *testing.T, h storage.History, v []storage.Version) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		v         storage.Version
+		rel, want string
+	}{
+		{v[0], "notes/a.md", "# A\nold\n"}, {v[1], "notes/a.md", "# A\nnew\n"}, {v[0], "index.md", "# Home\nline\n"},
+		{v[0], "_tasks/t.json", "{}\n"}, {v[2], "notes/c.md", "# B\nmoved text\n"},
+	} {
+		if got, err := h.TextAt(ctx, c.v, c.rel); err != nil || got != c.want {
+			t.Errorf("TextAt(%s): %q %v, want %q", c.rel, got, err, c.want)
+		}
+	}
+	if r, err := h.OpenAt(ctx, v[0], "index.md"); err != nil {
+		t.Errorf("OpenAt: %v", err)
+	} else if b, err := io.ReadAll(r); err != nil || string(b) != "# Home\r\nline\r\n" || r.Close() != nil {
+		t.Errorf("OpenAt's bytes: %q %v, want them as written", b, err)
+	}
+	for _, c := range []struct {
+		v   storage.Version
+		rel string
+	}{{v[3], "notes/a.md"}, {v[2], "notes/b.md"}, {v[0], "none.md"}, {v[0], "notes"}, {v[0], "../x.md"}, {v[0], ".git/HEAD"}} {
+		if _, err := h.TextAt(ctx, c.v, c.rel); !errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("TextAt(%s): %v, want ErrNotExist", c.rel, err)
+		}
+		if _, err := h.OpenAt(ctx, c.v, c.rel); !errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("OpenAt(%s): %v, want ErrNotExist", c.rel, err)
+		}
+	}
+	if _, err := h.TextAt(ctx, "0000000000000000000000000000000000000001", "index.md"); !errors.Is(err, storage.ErrNoVersion) {
+		t.Errorf("TextAt of an unknown version: %v, want ErrNoVersion", err)
+	}
+}
+
+// Diff: between two versions, a version and its parent, a version and
+// now, and what is unversioned; "" where nothing differs. Compared by its
+// lines gone and come, not its bytes.
+func historyDiff(t *testing.T, h storage.History, v []storage.Version) {
+	ctx := context.Background()
+	for _, ask := range []storage.DiffAsk{
+		{From: v[0], To: v[1], FromRel: "notes/a.md"}, {To: v[1], FromRel: "notes/a.md"},
+	} {
+		d, err := h.Diff(ctx, ask)
+		if err != nil || !strings.Contains(d, "\n-old\n") || !strings.Contains(d, "\n+new\n") {
+			t.Errorf("Diff(%+v): %q %v", ask, d, err)
+		}
+	}
+	if d, err := h.Diff(ctx, storage.DiffAsk{From: v[1], FromRel: "index.md"}); err != nil || !strings.Contains(d, "\n+edited\n") {
+		t.Errorf("Diff to now: %q %v", d, err)
+	}
+	if d, err := h.Diff(ctx, storage.DiffAsk{FromRel: "new.md"}); err != nil || !strings.Contains(d, "\n+# New\n") {
+		t.Errorf("Diff of a file never versioned: %q %v", d, err)
+	}
+	if d, err := h.Diff(ctx, storage.DiffAsk{From: v[1], To: v[2], FromRel: "index.md"}); err != nil || d != "" {
+		t.Errorf("Diff of an unchanged file: %q %v, want \"\"", d, err)
+	}
+	if d, err := h.Diff(ctx, storage.DiffAsk{From: v[1], To: v[2], FromRel: "notes/b.md", ToRel: "notes/c.md"}); err != nil || strings.Contains(d, "\n-moved text\n") {
+		t.Errorf("Diff across a move, the text kept: %q %v, want no line gone", d, err)
+	}
+	if _, err := h.Diff(ctx, storage.DiffAsk{From: "0000000000000000000000000000000000000001", To: v[1], FromRel: "index.md"}); !errors.Is(err, storage.ErrNoVersion) {
+		t.Errorf("Diff from an unknown version: %v, want ErrNoVersion", err)
+	}
+}
+
+// historyRemovals: what Deleted hands out for ask, failing on an error.
+func historyRemovals(t *testing.T, h storage.History, ask storage.DeletedAsk) []storage.Removal {
+	t.Helper()
+	var got []storage.Removal
+	if err := h.Deleted(context.Background(), ask, func(r storage.Removal) bool { got = append(got, r); return true }); err != nil {
+		t.Fatalf("Deleted(%+v): %v", ask, err)
+	}
+	return got
+}
+
+// Deleted: the removals and moves away, newest first, with their last
+// texts; one file's, though moved; after a version; ErrNoVersion for one
+// not in the line.
+func historyDeleted(t *testing.T, h storage.History, v []storage.Version) {
+	got := historyRemovals(t, h, storage.DeletedAsk{In: storage.Whole(), Texts: true})
+	want := []storage.Removal{
+		{Version: v[3], Parent: v[2], At: historyAt.Add(3 * time.Hour), Rel: "notes/a.md", Text: "# A\nnew\n"},
+		{Version: v[2], Parent: v[1], At: historyAt.Add(2 * time.Hour), Rel: "notes/b.md", To: "notes/c.md", Text: "# B\nmoved text\n"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("Deleted of the whole: %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if g := got[i]; g.Version != want[i].Version || g.Parent != want[i].Parent || !g.At.Equal(want[i].At) ||
+			g.Rel != want[i].Rel || g.To != want[i].To || g.Text != want[i].Text || g.TextErr != nil {
+			t.Errorf("removal %d: %+v, want %+v", i, g, want[i])
+		}
+	}
+	historyDeletedPicks(t, h, v)
+}
+
+// historyDeletedPicks: one file's removals, though moved; those after a
+// version; ErrNoVersion for one not in the line.
+func historyDeletedPicks(t *testing.T, h storage.History, v []storage.Version) {
+	if got := historyRemovals(t, h, storage.DeletedAsk{Rel: "notes/b.md"}); len(got) != 1 || got[0].To != "notes/c.md" || got[0].Text != "" {
+		t.Errorf("Deleted of notes/b.md: %+v, want its move, no text (not asked)", got)
+	}
+	if got := historyRemovals(t, h, storage.DeletedAsk{In: storage.Under("notes"), After: v[2]}); len(got) != 1 || got[0].Version != v[3] {
+		t.Errorf("Deleted after v2: %+v, want v3's", got)
+	}
+	if got := historyRemovals(t, h, storage.DeletedAsk{In: storage.Under("other")}); len(got) != 0 {
+		t.Errorf("Deleted in other/: %+v, want none", got)
+	}
+	err := h.Deleted(context.Background(), storage.DeletedAsk{In: storage.Whole(), After: "0000000000000000000000000000000000000001"}, func(storage.Removal) bool { return true })
+	if !errors.Is(err, storage.ErrNoVersion) {
+		t.Errorf("Deleted after an unknown version: %v, want ErrNoVersion", err)
+	}
+}
+
+// Unversioned: the files not as the newest version has them, for the
+// whole, one file, a part.
+func historyUnversionedFiles(t *testing.T, h storage.History, _ []storage.Version) {
+	ctx := context.Background()
+	show := func(us []storage.Unversioned) []string {
+		var out []string
+		for _, u := range us {
+			out = append(out, string(u.How)+" "+u.Rel)
+		}
+		slices.Sort(out)
+		return out
+	}
+	for _, c := range []struct {
+		ask  storage.UnversionedAsk
+		want []string
+	}{
+		{storage.UnversionedAsk{In: storage.Whole()}, []string{"? new.md", "M index.md"}},
+		{storage.UnversionedAsk{Rel: "index.md"}, []string{"M index.md"}},
+		{storage.UnversionedAsk{In: storage.In("")}, []string{"? new.md", "M index.md"}},
+		{storage.UnversionedAsk{In: storage.Under("notes")}, nil},
+	} {
+		if got, err := h.Unversioned(ctx, c.ask); err != nil || !slices.Equal(show(got), c.want) {
+			t.Errorf("Unversioned(%+v): %q %v, want %q", c.ask, show(got), err, c.want)
+		}
+	}
+}
+
+// ZeroScope (trap c): the zero Scope reads nothing, and asks the store
+// nothing: so even a broken store answers it with nothing and no error.
+func historyZeroScope(t *testing.T, h storage.History, broke func(*testing.T, storage.History)) {
+	ctx := context.Background()
+	for _, broken := range []bool{false, true} {
+		if broken {
+			broke(t, h)
+		}
+		if err := h.Log(ctx, storage.LogAsk{}, func(storage.Change) bool { t.Error("Log of the zero Scope saw a version"); return true }); err != nil {
+			t.Errorf("Log of the zero Scope (broken %v): %v", broken, err)
+		}
+		if err := h.Deleted(ctx, storage.DeletedAsk{}, func(storage.Removal) bool { t.Error("Deleted of the zero Scope saw one"); return true }); err != nil {
+			t.Errorf("Deleted of the zero Scope (broken %v): %v", broken, err)
+		}
+		if got, err := h.Unversioned(ctx, storage.UnversionedAsk{}); err != nil || len(got) != 0 {
+			t.Errorf("Unversioned of the zero Scope (broken %v): %v %v", broken, got, err)
+		}
+	}
+}
+
+// BadScope: a scope or file outside the content is ErrBadScope.
+func historyBadScope(t *testing.T, h storage.History, _ []storage.Version) {
+	ctx := context.Background()
+	for _, ask := range []storage.LogAsk{{In: storage.Under(".git")}, {In: storage.Under("notes/../..")}, {Rel: "../x.md"}, {Rel: ".zone/config"}} {
+		if err := h.Log(ctx, ask, func(storage.Change) bool { return true }); !errors.Is(err, storage.ErrBadScope) {
+			t.Errorf("Log(%+v): %v, want ErrBadScope", ask, err)
+		}
+	}
+	if err := h.Deleted(ctx, storage.DeletedAsk{In: storage.Under(".zone")}, func(storage.Removal) bool { return true }); !errors.Is(err, storage.ErrBadScope) {
+		t.Errorf("Deleted of .zone: %v, want ErrBadScope", err)
+	}
+	if _, err := h.Unversioned(ctx, storage.UnversionedAsk{Rel: ".git/HEAD"}); !errors.Is(err, storage.ErrBadScope) {
+		t.Errorf("Unversioned of .git/HEAD: %v, want ErrBadScope", err)
+	}
+}
+
+// historyNoAnswer: err is a failure: not nil, not ErrNotExist (trap a),
+// not ErrNoVersion (trap e).
+func historyNoAnswer(t *testing.T, what string, err error) {
+	t.Helper()
+	if err == nil || errors.Is(err, storage.ErrNotExist) || errors.Is(err, storage.ErrNoVersion) {
+		t.Errorf("%s of a broken store: %v, want a failure (neither \"not there\" nor \"no such version\")", what, err)
+	}
+}
+
+// FailedIsNoAnswer (traps a, b, e): every read of a broken store is an
+// error that says neither "not there" nor "no such version", and no
+// listing answers empty.
+func historyFailed(t *testing.T, h storage.History, v []storage.Version, broke func(*testing.T, storage.History)) {
+	ctx := context.Background()
+	broke(t, h)
+	_, err := h.Head(ctx)
+	historyNoAnswer(t, "Head", err)
+	_, err = h.Change(ctx, v[1])
+	historyNoAnswer(t, "Change", err)
+	_, err = h.TextAt(ctx, v[1], "notes/a.md")
+	historyNoAnswer(t, "TextAt", err)
+	_, err = h.TextAt(ctx, v[1], "none.md")
+	historyNoAnswer(t, "TextAt of a file not there", err)
+	_, err = h.OpenAt(ctx, v[1], "notes/a.md")
+	historyNoAnswer(t, "OpenAt", err)
+	_, err = h.Diff(ctx, storage.DiffAsk{From: v[0], To: v[1], FromRel: "notes/a.md"})
+	historyNoAnswer(t, "Diff", err)
+	historyNoAnswer(t, "Log", h.Log(ctx, storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { return true }))
+	historyNoAnswer(t, "Log after a version", h.Log(ctx, storage.LogAsk{In: storage.Whole(), After: v[1]}, func(storage.Change) bool { return true }))
+	historyNoAnswer(t, "Log of a file", h.Log(ctx, storage.LogAsk{Rel: "notes/a.md"}, func(storage.Change) bool { return true }))
+	historyNoAnswer(t, "Deleted", h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole(), After: v[1]}, func(storage.Removal) bool { return true }))
+	got, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()})
+	historyNoAnswer(t, "Unversioned", err)
+	if got != nil {
+		t.Errorf("Unversioned of a broken store handed out %v", got)
+	}
+}
+
+// WalkFailingPartWay (trap b): a walk that meets a lost version after
+// handing out the newer ones is an error, not a short list.
+func historyWalkFails(t *testing.T, h storage.History, v []storage.Version, lose func(*testing.T, storage.History, storage.Version)) {
+	ctx := context.Background()
+	lose(t, h, v[1])
+	n := 0
+	err := h.Log(ctx, storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { n++; return true })
+	if err == nil || errors.Is(err, storage.ErrNoVersion) || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Log past a lost version: %v after %d versions, want a failure", err, n)
+	}
+	err = h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole()}, func(storage.Removal) bool { return true })
+	if err == nil || errors.Is(err, storage.ErrNoVersion) || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Deleted past a lost version: %v, want a failure", err)
+	}
+}
+
+// LostText (trap a, check F1): a text the version lists but the store
+// lost is a failure, never "not in this version": by TextAt, OpenAt and a
+// removal's TextErr.
+func historyLostText(t *testing.T, h storage.History, v []storage.Version, lose func(*testing.T, storage.History, storage.Version, string)) {
+	ctx := context.Background()
+	lose(t, h, v[2], "notes/a.md")
+	_, err := h.TextAt(ctx, v[2], "notes/a.md")
+	historyNoAnswer(t, "TextAt of a lost text", err)
+	_, err = h.OpenAt(ctx, v[2], "notes/a.md")
+	historyNoAnswer(t, "OpenAt of a lost text", err)
+	var got []storage.Removal
+	err = h.Deleted(ctx, storage.DeletedAsk{Rel: "notes/a.md", Texts: true}, func(r storage.Removal) bool { got = append(got, r); return true })
+	if err != nil {
+		t.Fatalf("Deleted with a lost text: %v, want the removal with its TextErr", err)
+	}
+	if len(got) != 1 || got[0].Text != "" || got[0].TextErr == nil || errors.Is(got[0].TextErr, storage.ErrNotExist) {
+		t.Errorf("Deleted with a lost text: %+v, want its TextErr a failure, not ErrNotExist", got)
+	}
+}
+
+// Merge (check F6): a merge's files are those against each parent, each
+// once, alike in Log and Change.
+func historyMerge(t *testing.T, h storage.History, v []storage.Version) {
+	m := v[len(v)-1]
+	c, err := h.Change(context.Background(), m)
+	if err != nil || len(c.Parents) != 2 {
+		t.Fatalf("Change of the merge: %+v %v, want two parents", c, err)
+	}
+	logged := historyChanges(t, h, storage.LogAsk{In: storage.Whole(), Files: true, Moves: true, Max: 1})
+	if len(logged) != 1 || logged[0].ID != m {
+		t.Fatalf("Log's newest: %+v, want the merge", logged)
+	}
+	rels := historyRels(c.Files)
+	if !slices.Equal(historyRels(logged[0].Files), rels) || len(rels) < 2 || len(slices.Compact(slices.Clone(rels))) != len(rels) {
+		t.Errorf("the merge's files: Change %q, Log %q; want them alike, each once, from both lines", rels, historyRels(logged[0].Files))
+	}
+}

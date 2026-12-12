@@ -11,8 +11,9 @@ import (
 )
 
 // Git is asked through the store's operations: an argument list for git is
-// written in the store (go/internal/store) or in gitrepo, which runs git
-// (go/internal/gitrepo), and above them a layer asks an operation that says
+// written in the store (go/internal/store), the git store
+// (go/internal/gitstore, which takes the store's git over: storage plan
+// B6) or in gitrepo, which runs git (go/internal/gitrepo), and above them a layer asks an operation that says
 // what it reads (FileLog, UncommittedDiff … in pagehistory.go). So the
 // rules a git call keeps (a pathspec after "--", a commit's id checked, the
 // repository's own diff settings left out) are kept in one place, and a new
@@ -37,7 +38,7 @@ func TestGitIsAskedThroughTheStore(t *testing.T) {
 		id, ok := n.(*ast.Ident)
 		return ok && git[s.info.Uses[id]]
 	}) {
-		if !strings.HasPrefix(where, "internal/store/") && !strings.HasPrefix(where, "internal/gitrepo/") {
+		if !strings.HasPrefix(where, "internal/store/") && !strings.HasPrefix(where, "internal/gitstore/") && !strings.HasPrefix(where, "internal/gitrepo/") {
 			found[where] = append(found[where], at...)
 		}
 	}
@@ -53,7 +54,7 @@ func TestGitIsAskedThroughTheStore(t *testing.T) {
 	if os.Getenv("ZONE_GUARD_LIST") != "" {
 		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q: %d,", where, len(found[where])) }))
 	}
-	holdTo(t, []string{"internal/store", "internal/gitrepo"}, found, gitArgsToday, "git called with an argument list (or a program started)",
+	holdTo(t, []string{"internal/store", "internal/gitstore", "internal/gitrepo"}, found, gitArgsToday, "git called with an argument list (or a program started)",
 		"Ask the store's operation for it (internal/store/pagehistory.go), or add one there that says what it reads.")
 }
 
