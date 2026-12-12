@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdimport"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 )
 
@@ -223,5 +224,33 @@ func TestAStartDropsCutPacks(t *testing.T) {
 	linked.SweepAtStart(time.Now().Add(-time.Hour))
 	if !pagefiles.Exists(filepath.Join(outside, "tmp_pack_theirs")) {
 		t.Error("a pack in a linked packs' folder taken away")
+	}
+}
+
+// A packs' folder that can't be read, and a cut pack that can't be taken
+// away (its folder not writable), are said in the log; the pack stays.
+func TestAStartLogsCutPacksItCantTake(t *testing.T) {
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("root reads and writes any folder")
+	}
+	cn := importOpContent(t)
+	rel := ".git/objects/pack/tmp_pack_stuck"
+	putFile(t, cn, rel, []byte("half"))
+	cutTempsOld(t, cn, rel)
+	packs := filepath.Join(cn.Cfg.Data, ".git", "objects", "pack")
+	for mode, want := range map[os.FileMode]string{0o555: "can't take away " + filepath.Join(packs, "tmp_pack_stuck"), 0: "can't read " + packs} {
+		if err := os.Chmod(packs, mode); err != nil {
+			t.Fatal(err)
+		}
+		logged := stderrOf(t, func() { cn.SweepAtStart(time.Now().Add(-time.Hour)) })
+		if err := os.Chmod(packs, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(logged, want) {
+			t.Errorf("mode %o: the log says %q, want %q", mode, logged, want)
+		}
+		if !pagefiles.Exists(filepath.Join(packs, "tmp_pack_stuck")) {
+			t.Errorf("mode %o: the pack taken away", mode)
+		}
 	}
 }
