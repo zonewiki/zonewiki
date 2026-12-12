@@ -5,7 +5,9 @@ import (
 	"go/parser"
 	"go/scanner"
 	"go/token"
+	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -81,8 +83,9 @@ func TestTheWikisHelpersAreWikitests(t *testing.T) {
 	}
 }
 
-// topDecls: the file's functions and variables by name, each as its text
-// without its doc comment.
+// topDecls: the file's functions, variables and types by name (a method
+// by its type's and its own: newsSMTP.config), each as its text without
+// its doc comment.
 func topDecls(t *testing.T, path string) map[string]string {
 	t.Helper()
 	src, err := os.ReadFile(path)
@@ -101,10 +104,21 @@ func topDecls(t *testing.T, path string) map[string]string {
 	for _, d := range f.Decls {
 		switch x := d.(type) {
 		case *ast.FuncDecl:
-			out[x.Name.Name] = text(x)
+			name := x.Name.Name
+			if x.Recv != nil { // a method, by its type: newsSMTP.config
+				recv := x.Recv.List[0].Type
+				if star, ok := recv.(*ast.StarExpr); ok {
+					recv = star.X
+				}
+				name = recv.(*ast.Ident).Name + "." + name
+			}
+			out[name] = text(x)
 		case *ast.GenDecl:
 			if x.Tok == token.VAR {
 				out[x.Specs[0].(*ast.ValueSpec).Names[0].Name] = text(x)
+			}
+			if x.Tok == token.TYPE {
+				out[x.Specs[0].(*ast.TypeSpec).Name.Name] = text(x)
 			}
 		}
 	}
@@ -117,10 +131,16 @@ func topDecls(t *testing.T, path string) map[string]string {
 // helperTokens: a declaration's tokens, "wiki." taken out, and each name
 // rename maps (one not selected, not x.Name) written as it maps it.
 func helperTokens(decl string, rename map[string]string) []string {
+	return helperTokensOut(decl, rename, "wiki")
+}
+
+// helperTokensOut: helperTokens with the packages out whose names go
+// ("people." of people.User, where the wiki says User).
+func helperTokensOut(decl string, rename map[string]string, out ...string) []string {
 	var s scanner.Scanner
 	fset := token.NewFileSet()
 	s.Init(fset.AddFile("", -1, len(decl)), []byte(decl), nil, 0)
-	var out []string
+	var words []string
 	prev := token.ILLEGAL
 	for {
 		_, tok, lit := s.Scan()
@@ -134,13 +154,115 @@ func helperTokens(decl string, rename map[string]string) []string {
 		if tok == token.IDENT && prev != token.PERIOD && rename[lit] != "" {
 			word = rename[lit]
 		}
-		if tok == token.PERIOD && len(out) > 0 && out[len(out)-1] == "wiki" && prev == token.IDENT {
-			out = out[:len(out)-1]
+		if tok == token.PERIOD && len(words) > 0 && slices.Contains(out, words[len(words)-1]) && prev == token.IDENT {
+			words = words[:len(words)-1]
 			prev = tok
 			continue
 		}
-		out = append(out, word)
+		words = append(words, word)
 		prev = tok
+	}
+	return words
+}
+
+// News's tests (go/internal/news) keep copies of the wiki's test helpers
+// they were written on, named news…: package news can't import the wiki's
+// tests. This guard holds each copy to its twin among the wiki's tests as
+// the one above holds the wiki's to wikitest: the same declaration, token
+// for token, once the packages' names that differ ("wiki.", "people.",
+// "content.", "store.") are taken out and the helpers' names are mapped to
+// each other. A helper named news… that is neither listed as a copy nor
+// in newsOwnHelpers with why fails, and so does a listed one that is gone.
+
+// newsHelperTwins: each copy among news's tests by its name there, and its
+// twin's name among the wiki's tests (a method as Type.name).
+var newsHelperTwins = map[string]string{
+	"newsWiki":            "", // the type only: mapped to Wiki, not compared
+	"newsConfig":          "configWiki",
+	"newsSet":             "set",
+	"newsWritePageSaying": "writePageSaying",
+	"newsCommitPage":      "commitPage",
+	"newsZoneSettings":    "zoneSettings",
+	"newsWithGroups":      "withGroups",
+	"newsWithUsers":       "withUsers",
+	"newsCommitText":      "commitText",
+	"newsHeadOf":          "headOf",
+	"newsFailingGit":      "failingGit",
+	"newsStderrOf":        "stderrOf",
+	"newsWriteTestPage":   "writeTestPage",
+	"newsWriteSpace":      "writeSpace",
+	"newsMoveWiki":        "moveWiki",
+}
+
+// newsOwnHelpers: news's helpers named news… that are no copy, and why.
+var newsOwnHelpers = map[string]string{
+	"newsAskWiki":        "the wiki's askWiki, opsWiki and membersWiki in one: news has no spaces' ops to make them",
+	"newsChangeByHand":   "the wiki's ownChangeByHand, moved here whole: no twin is left",
+	"newsHistory":        "the wiki's historyWiki without its git set-up: testNews turns git on",
+	"newsMailOn":         "digest_test's mailOn, moved here whole: no twin is left",
+	"newsMovePageTo":     "the wiki's movePageTo through content's CheckRename and RenamePageOp, the wiki's door",
+	"newsYesTo":          "the wiki's yesTo with its digestOf in it",
+	"newsSMTP":           "the wiki's fakeSMTP without STARTTLS",
+	"newsSMTP.serve":     "fakeSMTP's serve without STARTTLS",
+	"newsSMTP.config":    "fakeSMTP's config with a map's lookup for the wiki's envMap",
+	"newsSMTP.mailsSent": "the wiki's mail tests ask fakeSMTP's fields: no twin",
+	"newsStartSMTP":      "the wiki's startSMTP without STARTTLS",
+}
+
+// TestNewsHelpersAreTheWikis: every helper of news's tests named news… is
+// a copy of its twin among the wiki's tests, or listed as its own.
+func TestNewsHelpersAreTheWikis(t *testing.T) {
+	copies, twins := testFilesDecls(t, "internal/news"), testFilesDecls(t, "internal/wiki")
+	rename := map[string]string{"newsWiki": "Wiki", "testNews": "testWiki", "newsSMTP": "fakeSMTP"}
+	for name, twin := range newsHelperTwins {
+		if twin != "" && !strings.Contains(name, ".") {
+			rename[name] = twin
+		}
+	}
+	for _, name := range tasksyntax.SortedKeys(copies) {
+		if !strings.HasPrefix(name, "news") {
+			continue
+		}
+		twin, ok := newsHelperTwins[name]
+		switch {
+		case !ok && newsOwnHelpers[name] == "":
+			t.Errorf("news's tests declare %s, neither a copy listed in newsHelperTwins nor one of newsOwnHelpers: "+
+				"list the wiki's helper it copies, or say in newsOwnHelpers why it is news's own.", name)
+		case !ok || twin == "":
+		case twins[twin] == "":
+			t.Errorf("%s in news's tests is the copy of the wiki's %s, which isn't there: "+
+				"take the copy out, or change its entry in newsHelperTwins.", name, twin)
+		default:
+			mine := helperTokensOut(copies[name], rename, "wiki", "people", "content", "store")
+			theirs := helperTokensOut(twins[twin], nil, "wiki", "people", "content", "store")
+			if !slices.Equal(mine, theirs) {
+				t.Errorf("%s (news's tests) is no longer the wiki's %s: a helper is changed in both, the same way.\n"+
+					"  news: %s\n  wiki: %s", name, twin, strings.Join(mine, " "), strings.Join(theirs, " "))
+			}
+		}
+	}
+	for _, name := range tasksyntax.SortedKeys(newsHelperTwins) {
+		if copies[name] == "" {
+			t.Errorf("newsHelperTwins lists %s, which news's tests don't declare: take the entry out.", name)
+		}
+	}
+	for _, name := range tasksyntax.SortedKeys(newsOwnHelpers) {
+		if copies[name] == "" {
+			t.Errorf("newsOwnHelpers lists %s, which news's tests don't declare: take the entry out.", name)
+		}
+	}
+}
+
+// testFilesDecls: topDecls of every _test.go file of the folder, together.
+func testFilesDecls(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("%s: no tests found (%v): the guard would compare nothing", dir, err)
+	}
+	out := map[string]string{}
+	for _, p := range paths {
+		maps.Copy(out, topDecls(t, p))
 	}
 	return out
 }
