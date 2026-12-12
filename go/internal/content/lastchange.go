@@ -111,10 +111,12 @@ func (cn *Content) LastCommitsNow(rq *Req) bool {
 	if !cn.scanGave(done, deadline) {
 		return false
 	}
-	at, err := cn.HistoryReader().Stamp(context.Background())
-	stamp := at.String()
+	stamp := ""
+	if at, err := cn.HistoryReader().Stamp(context.Background()); err == nil {
+		stamp = at.String() // where it failed: "", as startScan keeps it, and moved
+	}
 	lc.RLock()
-	head, moved := lc.head, err != nil || stamp != lc.stamp
+	head, moved := lc.head, stamp == "" || stamp != lc.stamp
 	lc.RUnlock()
 	if !moved {
 		return true

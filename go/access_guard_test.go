@@ -1676,23 +1676,32 @@ func TestOnlyTheListedPagefilesWrite(t *testing.T) {
 }
 
 // peopleWikiOnlyInterfaces: an interface declared outside the wiki, its
-// store and package people that declares a method named as one of only's methods
-// fails: a value of package people's type would answer it past the wiki
-// without its type being named. In package people such an interface is
+// store and package people that declares a method with the name and the
+// signature of one of only's methods fails: a value of package people's
+// type would answer it past the wiki without its type being named (one of
+// another signature, such as storage.Pages.Names, it could not answer). In package people such an interface is
 // held only where its own method is on peopleWikiOnly (Type.Method), so
 // that its uses are held too; any other fails, a type or one written out
 // alike.
 func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]string) {
 	t.Helper()
 	methods := map[string]string{}
+	sigs := map[string][]types.Type{} // each such method's signatures, by name
 	for obj, key := range only {
 		if _, isFunc := obj.(*types.Func); isFunc && strings.Contains(key, ".") {
 			methods[obj.Name()] = key
+			sigs[obj.Name()] = append(sigs[obj.Name()], obj.Type())
 		}
+	}
+	// answers: whether a method so declared could be answered by one of
+	// only's: the same name and the same signature (receivers aside).
+	answers := func(id *ast.Ident) bool {
+		def := s.info.Defs[id]
+		return def != nil && slices.ContainsFunc(sigs[id.Name], func(sig types.Type) bool { return types.Identical(sig, def.Type()) })
 	}
 	for name, f := range s.files {
 		dir := path.Dir(name)
-		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/store" || dir == "internal/storage" {
+		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/store" {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -1705,7 +1714,7 @@ func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]str
 					if _, held := only[s.info.Defs[id]]; dir == "internal/people" && held {
 						continue
 					}
-					if what, ok := methods[id.Name]; ok {
+					if what, ok := methods[id.Name]; ok && answers(id) {
 						t.Errorf("%s: an interface declares %s, named as %s, which only the wiki asks: through the interface it would be asked "+
 							"past the wiki without naming its type. Ask the wiki.", s.fset.Position(id.Pos()), id.Name, what)
 					}
@@ -2432,7 +2441,9 @@ var reachedThroughLayer = []struct {
 // "<folder from go/> <Type>.<member>": by package, not by function and count
 // as holdTo's lists are, since the question is whether a package may touch
 // the member at all, and a handler split in two shouldn't move an entry.
-// The list only gets shorter: an entry whose uses are gone fails.
+// An entry whose uses are gone fails. A new entry comes only with its reason
+// beside it, for a member that gives no access (a stamp, a fact of git),
+// in place of what the package did itself before.
 // Today's are what the doors used of the wiki before the store was a
 // package of its own (3.3-M1): the settings, the clock, git, the usage, a
 // request's bookkeeping. None of the names exported for the move (GitBlob,
@@ -2574,7 +2585,7 @@ func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
 	}
 	for key := range layerMembersToday {
 		if found[key] == nil {
-			t.Errorf("%s: listed in layerMembersToday, and the source no longer selects it there: take the entry out (the list only gets shorter).", key)
+			t.Errorf("%s: listed in layerMembersToday, and the source no longer selects it there: take the entry out.", key)
 		}
 	}
 }

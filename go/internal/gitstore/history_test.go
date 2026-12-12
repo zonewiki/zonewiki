@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"zonewiki/internal/storage/storagetest"
 )
@@ -45,7 +46,7 @@ func historyWriteAnew(t *testing.T, p string) {
 
 // The history's stamp moves with the reflog (a commit, a reset) and with
 // git's index written anew (an add, a checkout), though its size and time
-// stay; it stays through a hand edit of a page, which the page's own stamp
+// stay (on Linux, by the change time and inode); it stays through a hand edit of a page, which the page's own stamp
 // speaks for (storage.History.Stamp).
 func TestGitstoreHistoryStampMovesWithTheLogAndTheIndex(t *testing.T) {
 	t.Parallel()
@@ -72,7 +73,9 @@ func TestGitstoreHistoryStampMovesWithTheLogAndTheIndex(t *testing.T) {
 	}
 	historyWriteAnew(t, filepath.Join(st.root, ".git", "index"))
 	added := historyStampOf(t, st)
-	if added == first {
+	// Only Linux's stamp has the change time and the inode (stamp_linux.go);
+	// elsewhere the modification time and size, which this write keeps.
+	if added == first && runtime.GOOS == "linux" {
 		t.Error("the index written anew left the stamp")
 	}
 	log, err := os.OpenFile(filepath.Join(st.root, ".git", "logs", "HEAD"), os.O_APPEND|os.O_WRONLY, 0)

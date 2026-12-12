@@ -380,7 +380,7 @@ It uses a small negative top margin (`margin: -1.1rem 0 1.5rem`) to sit close un
 The line says only how long ago: "Changed 3 days ago", in Zonewiki's own words, in a `<time>` whose `title` holds the day and time (`2026-11-24 14:05`, the server's time zone), shown on hover and, on paper, after the words.
 What git says of the page for that line (`lastChanged` in `go/internal/web/views.go`: changes not committed, so the file's time, or the last commit's time) is kept per page while neither the page's file nor the repository changed (`changeStamp`: the file's time and size, and the history's stamp, `History.Stamp`, from `.git/logs/HEAD` and `.git/index`, which Zonewiki's commits write and so do a commit, pull or checkout in a terminal; a hand edit moves only the file's part),
 so a view of a page seen before starts no git process;
-a repository without a reflog is asked at every view.
+a repository without a reflog, or whose index can't be looked at, is asked at every view.
 
 #### The tldr toggle
 
