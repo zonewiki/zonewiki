@@ -86,7 +86,7 @@ var (
 func guardedSources(t *testing.T) map[string]*ast.File {
 	t.Helper()
 	files := map[string]*ast.File{}
-	for _, dir := range []string{".", "../wiki", "../content", "../store", "../access", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
+	for _, dir := range []string{".", "../wiki", "../spaces", "../content", "../store", "../access", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
 		names, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(names) == 0 {
 			t.Fatalf("no Go files in %s (%v)", dir, err)
@@ -526,7 +526,7 @@ var listedFolders = map[string]string{
 	"CommitFiles": "../taskfiles", "CommitLists": "../content",
 	"WriteBothLocked": "../taskfiles", "WriteBothCommitted": "../taskfiles", "WriteOpenLocked": "../taskfiles",
 	"movePage": "../content", "MoveFolder": "../content", "MoveListTo": "../content",
-	"deletePlaceFolder": "../wiki", "RemovePlaceFolder": "../access", "moveFolderInto": "../wiki",
+	"deletePlaceFolder": "../spaces", "RemovePlaceFolder": "../access", "moveFolderInto": "../spaces",
 	"commitApart": "../content", "ReorderTasks": "../content", "DeleteTasksLocked": "../content", "ReplacePagesOp": "../content",
 	"commitTasks": "../access", "CreateTask": "../content", "writeNewTaskLocked": "../content", "AddComment": "../content",
 	"DeleteTask": "../content", "TagTasks": "../content", "ReorderMine": "../content", "PositionMine": "../content",
