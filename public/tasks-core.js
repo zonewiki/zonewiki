@@ -283,6 +283,8 @@ function dateHolds(t, d) {
 // the earliest day, today or later, to the latest (null: no end) that the
 // words admit for a task's start, every word narrowing it. `by:D` today to
 // D; `start:` words as they compare; `due:` words leave the start free.
+// It is the range a new task's start is drawn from, not every task the words
+// match: `by:D` also takes a task due by D whatever its start.
 // { from, to, dated }: not dated, from null, without a start word or by:,
 // with `start:none`, a word that names no day, or days that don't meet.
 function tabDays(dates, today) {

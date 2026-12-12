@@ -1074,6 +1074,10 @@ class TestTabDays:
         ("start:2026-08-03 by:+3", NOT),
         ("start:someday", NOT),                      # names no day
         ("by:+3 due:someday", NOT),
+        ("by:someday", NOT),
+        ("start:<=today", ("2026-07-26", "2026-07-26", True)),
+        ("start:<2026-08-01", ("2026-07-26", "2026-07-31", True)),   # across a month's start
+        ("start:>=+2 start:<=+2", ("2026-07-28", "2026-07-28", True)),
     ])
     def test_days(self, q, days):
         got = run_core(f"TasksCore.tabDays(TasksCore.parseFilter({json.dumps(q)}, null, '', '{TODAY}').dates, '{TODAY}')")
