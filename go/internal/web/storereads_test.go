@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"strings"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -149,5 +150,25 @@ func TestANoteIsLinkedFromNoPageThatCantBeLookedAt(t *testing.T) {
 	}
 	if got, ok := sv.linkFrom(alice, "note", "a"); !ok || got != "a" {
 		t.Errorf("linkFrom(a): %q, %v", got, ok)
+	}
+}
+
+// A file where the private folder would be is told to its owner as the
+// refusal it is, not as a server error.
+func TestPrivateHomePastAFileIsRefused(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(wk.PrivateFolder(wiki.AsUser("alice"))))
+	if err := os.MkdirAll(filepath.Dir(dir), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("raw"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	web(wk).privateRoute(w, withUser(httptest.NewRequest("GET", "/private", nil), "alice"))
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "a file is where a folder on its way would be") {
+		t.Errorf("%d %q", w.Code, w.Body.String())
 	}
 }

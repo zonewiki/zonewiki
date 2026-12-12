@@ -48,6 +48,10 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if pe, ok := refusal.RefusalOf(err); ok { // a file in the way, told only to its owner
+		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
+		return
+	}
 	if err != nil {
 		serverError(w, r, err)
 		return
