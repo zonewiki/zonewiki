@@ -230,6 +230,7 @@ type taskSearch struct {
 	limit    int
 	order    string // deadline or manual
 	lists    map[string]wiki.ListInfo
+	dates    func(*wiki.Task) bool // the query's by:, start: and due: hold
 }
 
 func (tl *Tools) searchTasks(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
@@ -295,14 +296,38 @@ func (tl *Tools) taskSearchAsked(args jsonobj.Obj, user asker.Asker) (*taskSearc
 	if s.order != "deadline" && s.order != "manual" {
 		return nil, ToolErr("order must be deadline or manual")
 	}
+	return s, tl.taskSearchWords(s, tag, query, user)
+}
+
+// taskSearchWords: s's tags, the query's date words (DateWords: by:,
+// start:, due:, on the wiki's today) and the rest of the query, the
+// search's. A date word that names no day would find nothing, so it is
+// refused, saying which.
+func (tl *Tools) taskSearchWords(s *taskSearch, tag, query string, user asker.Asker) error {
 	s.want = map[string]bool{}
 	for _, t := range strings.Split(tag, ",") {
 		if t = strings.ToLower(strings.TrimLeft(strings.TrimSpace(t), "#")); t != "" {
 			s.want[t] = true
 		}
 	}
-	s.q = textsearch.ParseQuery(query)
-	return s, nil
+	dates, rest, bad := tl.wk.DateWords(query)
+	if bad != "" {
+		return ToolErr(bad + " names no day: a day is today, tomorrow, a weekday, +3, +2w or YYYY-MM-DD")
+	}
+	s.dates = func(t *wiki.Task) bool { return dates.Matches(tl.wk.Content, t, user) }
+	s.q = textsearch.ParseQuery(strings.Join(rest, " "))
+	return nil
+}
+
+// holds: t has every tag s wants and passes its date words.
+func (s *taskSearch) holds(t *wiki.Task) bool {
+	have := tasksyntax.TaskTagsLower(t)
+	for w := range s.want {
+		if !have[w] {
+			return false
+		}
+	}
+	return s.dates(t)
 }
 
 // matchingTasks: the tasks user sees that s matches, as the wiki's search
@@ -323,12 +348,7 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker) []*wiki.SearchDo
 		if !tl.wk.CanSeeTask(user, d.Task) || s.status != "all" && (s.status == "open") != d.Task.IsOpen() || s.updated && !news[d.TaskID()] {
 			continue
 		}
-		have := tasksyntax.TaskTagsLower(d.Task)
-		all := true
-		for w := range s.want {
-			all = all && have[w]
-		}
-		if all && tasksyntax.InScope(d.Task, s.scope, s.lists, tl.wk.InboxOwner(user)) && tl.wk.AssigneeParamMatches(d.Task, s.assignee, user) && (!q.HasFilters() || tl.wk.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk.Search), d.Tags, d.Date(tl.wk.Search)) && !q.HoldsExcluded(d.IndexTokens(tl.wk.Search))) {
+		if s.holds(d.Task) && tasksyntax.InScope(d.Task, s.scope, s.lists, tl.wk.InboxOwner(user)) && tl.wk.AssigneeParamMatches(d.Task, s.assignee, user) && (!q.HasFilters() || tl.wk.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk.Search), d.Tags, d.Date(tl.wk.Search)) && !q.HoldsExcluded(d.IndexTokens(tl.wk.Search))) {
 			docs = append(docs, d)
 		}
 	}

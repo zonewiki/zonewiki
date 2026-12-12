@@ -80,8 +80,8 @@ class TestToolDefinitions:
         # (29250 until rename_page got narrow, 29400 until undo_changes, 30200 until source,
         # 30750 until a task's place, 31400 until history's assistant and outside,
         # 31700 until update_task's mine, 31950 until watch_page and history's watched,
-        # 32700 until watch_page's lists, 32750 until tell; go/internal/mcp/mcp_test.go caps the file.)
-        assert len(json.dumps(list(tools.values()))) < 33650
+        # 32700 until watch_page's lists, 32750 until tell, 33650 until search_tasks' dates; go/internal/mcp/mcp_test.go caps the file.)
+        assert len(json.dumps(list(tools.values()))) < 33750
         props = tools["write_page"]["inputSchema"]["properties"]
         assert len(props["summary"]["description"]) < 100 and len(props["guides"]["description"]) < 100
         assert "refused until its id" in tools["read_guides"]["description"]

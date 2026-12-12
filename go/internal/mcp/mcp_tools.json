@@ -39,7 +39,7 @@
  {
   "name": "search_tasks",
   "title": "Search tasks",
-  "description": "List the user's tasks, filtered by tag and status, each with its fields and a link. Without a query, open tasks come by deadline, then start date; done ones newest first. With a query, by relevance. Starts with today's date.",
+  "description": "List the user's tasks, filtered by tag, status and date, each with its fields and a link. Without a query, open tasks come by deadline, then start date; done ones newest first. With a query, by relevance. Starts with today's date.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -68,7 +68,7 @@
     },
     "query": {
      "type": "string",
-     "description": "Words to look for in title, description and tags; \"exact phrase\", -word and edited:/after:/before: (last activity, e.g. after:2026-09-01) work too, and in:main/private/<space>."
+     "description": "Words to look for in title, description and tags; \"exact phrase\", -word and edited:/after:/before: (last activity, e.g. after:2026-09-01) work too, and in:main/private/<space>. Dates: by:D (started or due by D), due:D, start:D, due:<D (<=, >, >=), due:none; D: today, tomorrow, friday, +3, +2w, YYYY-MM-DD."
     },
     "order": {
      "type": "string",

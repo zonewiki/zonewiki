@@ -744,8 +744,9 @@ The **filter field** (`#task-filter-search`, `TasksCore.parseFilter`/`matchesFil
 
 A date word's day is one quick-add reads (`ParseDateWord`, `TasksCore.parseDateWord`: `today`, `tomorrow`/`tmrw`, a weekday, the next one, never today, `+3`, `+3d`, `+2w`, `2026-10-03`), read on today whenever the filter runs, so a saved `by:+1` keeps meaning up to tomorrow:
 on Open and Today the browser's today (`todayStr()`), as the Today tab counts it;
-on Closed the wiki's (`Today()`), where the server filters the page, and the browser doesn't read the date words again (`tasksInView`).
-Its prefix is of any case; a word whose day is none (`due:xyz`, `by:`, `by:<today`, `by:none`) finds nothing, in the server's filter and the browser's alike (`takeDateWord`, `TasksCore.dateWord`); several must all hold; a leading `-` (`-by:today`) leaves it text.
+on Closed the wiki's (`Today()`), where the server filters the page, and the browser doesn't read the date words again (`tasksInView`);
+in `search_tasks`' query the wiki's too (`DateWords`; `search_tasks` in `docs/spec/mcp.md`).
+Its prefix is of any case; a word whose day is none (`due:xyz`, `by:`, `by:<today`, `by:none`) finds nothing, in the server's filter and the browser's alike (`takeDateWord`, `TasksCore.dateWord`; `search_tasks` refuses it, naming the word); several must all hold; a leading `-` (`-by:today`) leaves it text.
 
 `/` focuses it and `#` focuses it and starts a tag; with someone else in the wiki `@` focuses the field and starts a name, and typing one suggests `me`, `none` and who has tasks here.
 Esc leaves the field.

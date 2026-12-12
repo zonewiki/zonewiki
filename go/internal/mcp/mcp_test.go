@@ -133,9 +133,11 @@ func TestMCPToolDefinitions(t *testing.T) {
 	// From 38000 for is: and in: in search_wiki's and search_tasks' query
 	// (2026-11): the search modal's filters by kind and place, at both doors.
 	// From 38100 for tell (2026-11): what a person tells others of a page in
-	// the browser, their assistant tells for them.
+	// the browser, their assistant tells for them. From 39100 for the date
+	// words in search_tasks' query (2026-12): the Tasks filter's by:, start:
+	// and due:, at the assistant's door.
 	// tests/test_mcp.py caps what is served (the same list, compact).
-	if len(mcpToolsJSON) > 39100 {
+	if len(mcpToolsJSON) > 39200 {
 		t.Errorf("the definitions grew to %d bytes: every session loads them", len(mcpToolsJSON))
 	}
 }
@@ -318,6 +320,59 @@ func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
 	} {
 		if _, err := toolsFor(wk).taskSearchAsked(c.args, user); err == nil || err.Error() != c.want {
 			t.Errorf("%v: %v, want %q", c.args, err, c.want)
+		}
+	}
+}
+
+// search_tasks' query takes the Tasks filter's date words, read on the
+// wiki's today: by:D started or due by D (overdue too), due: and start:
+// compared with D or none, beside words the search ranks by; one inside a
+// "phrase" or after a - is the search's. A word that names no day is
+// refused, saying which, rather than finding nothing.
+func TestSearchTasksTakesDateWords(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	day := func(n int) string { return wk.Today().AddDate(0, 0, n).Format("2006-01-02") }
+	list := wikitest.TeamList(t, wk, "")
+	task := func(title string, dates ...string) {
+		wikitest.NewTask(t, wk, "", title, false, append(dates, "list", list)...)
+	}
+	task("alpha overdue", "due_date", day(-2))
+	task("bravo today", "due_date", day(0))
+	task("charlie starts", "start_date", day(1))
+	task("delta later", "due_date", day(5), "start_date", day(3))
+	task("echo undated by:tomorrow")
+	all := []string{"alpha", "bravo", "charlie", "delta", "echo"}
+	tl, user := toolsFor(wk), wiki.AsUser("")
+	for _, c := range []struct{ query, want string }{
+		{"by:tomorrow", "alpha bravo charlie"},
+		{"BY:today", "alpha bravo"},
+		{"due:>tomorrow", "delta"},
+		{"due:<=" + day(0) + " start:none", "alpha bravo"},
+		{"due:none", "charlie echo"},
+		{"start:+3", "delta"},
+		{"by:tomorrow bravo", "bravo"},
+		{`"undated by:tomorrow"`, "echo"},
+		{"-due:x by:+5", "alpha bravo charlie delta"},
+	} {
+		args := jsonobj.Obj{}
+		args["query"], _ = json.Marshal(c.query)
+		got, err := tl.searchTasks(args, "", user)
+		if err != nil {
+			t.Fatalf("%s: %v", c.query, err)
+		}
+		for _, w := range all {
+			if strings.Contains(got, w) != strings.Contains(" "+c.want+" ", " "+w+" ") {
+				t.Errorf("%s: %s, want %s", c.query, got, c.want)
+				break
+			}
+		}
+	}
+	for _, q := range []string{"due:xyz", "bravo by:"} {
+		args := jsonobj.Obj{}
+		args["query"], _ = json.Marshal(q)
+		word := strings.Fields(q)[len(strings.Fields(q))-1]
+		if _, err := tl.searchTasks(args, "", user); err == nil || !strings.HasPrefix(err.Error(), word+" names no day: a day is today") {
+			t.Errorf("%s: %v", q, err)
 		}
 	}
 }

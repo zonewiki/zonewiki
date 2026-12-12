@@ -581,3 +581,26 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		t.Error("checked without git")
 	}
 }
+
+// DateWords takes the filter's date words out of a query, read on the
+// wiki's today, and leaves the rest in order: a word inside a "phrase"
+// and one after a - stay, and the first word that names no day is said.
+func TestDateWordsLeaveTheRestOfTheQuery(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	clock(t, cn, time.Date(2026, 12, 10, 12, 0, 0, 0, cn.Zone())) // a Thursday
+	f, rest, bad := cn.DateWords(`budget BY:fri "meet due:x then" -start:y due:<=+2 notes`)
+	if got := strings.Join(rest, " "); got != `budget "meet due:x then" -start:y notes` || bad != "" {
+		t.Errorf("rest %q, bad %q", got, bad)
+	}
+	for due, want := range map[string]bool{"2026-12-11": true, "2026-12-12": false} {
+		if got := f.Matches(cn, &access.Task{Title: "t", DueDate: due}, access.AsUser("")); got != want {
+			t.Errorf("due %s: %v", due, got)
+		}
+	}
+	for q, want := range map[string]string{"due:xyz by:nope": "due:xyz", "a by:": "by:", "due:none by:today": ""} {
+		if _, _, bad := cn.DateWords(q); bad != want {
+			t.Errorf("%s: bad %q, want %q", q, bad, want)
+		}
+	}
+}

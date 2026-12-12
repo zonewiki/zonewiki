@@ -318,6 +318,26 @@ func (f *taskFilter) takeDateWord(cn *Content, w string, today time.Time) bool {
 	return true
 }
 
+// DateWords: the filter's date words in q (takeDateWord: by:, start:,
+// due:, read on the wiki's today) as a filter, the rest of q's words, and
+// the first date word that names no day ("" when each names one), so
+// search_tasks' query takes them beside the search's own words and can
+// say which word isn't a day. A word inside a "phrase" stays in it.
+func (cn *Content) DateWords(q string) (f taskFilter, rest []string, bad string) {
+	today, quoted := cn.Today(), false
+	for _, w := range strings.Fields(q) {
+		if !quoted && f.takeDateWord(cn, w, today) {
+			if d := f.dates[len(f.dates)-1]; d.day == "" && d.op != "none" && bad == "" {
+				bad = w
+			}
+			continue
+		}
+		quoted = quoted != (strings.Count(w, `"`)%2 == 1)
+		rest = append(rest, w)
+	}
+	return f, rest, bad
+}
+
 // datesHold: t passes every date word of f.
 func (f taskFilter) datesHold(t *access.Task) bool {
 	for _, d := range f.dates {

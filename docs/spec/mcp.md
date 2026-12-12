@@ -290,7 +290,7 @@ Annotated `readOnlyHint`.
 | Tool | Does |
 |------|------|
 | `search_wiki(query, limit=8, under, notes)` | The most relevant **sections** of pages, full text, best first, and matching tasks; `under` a folder, `notes` only notes. |
-| `search_tasks(tag, list, assignee, status="open", query, order="deadline", limit=50)` | Tasks filtered by tag, list, assignee and status, ranked by a query or listed by deadline or the manual order. |
+| `search_tasks(tag, list, assignee, status="open", query, order="deadline", limit=50)` | Tasks filtered by tag, list, assignee, status and date, ranked by a query or listed by deadline or the manual order. |
 | `read_page(slug, heading)` | A page's raw markdown with its facts (URL, file, hash), its task references, the open tasks that link to it and its place in the link graph; `heading` one section. |
 | `grep_wiki(pattern, ignore_case=false, under, limit=50)` | Every line of every page matching a regex. |
 | `list_pages(limit=100, under, orphans=false, notes=false)` | Pages, most recently edited first, with how many link to each; one folder, orphans or notes only. |
@@ -329,6 +329,9 @@ Tasks filtered by these, separate lists included:
 A task with news says in its line of facts what is new, all of it since the user last looked, the oldest first, with the time of the latest, as its card in Updates does: "update: bob commented twice, anna closed it (2026-03-12 09:30)" (`NewsAll`, `NewsText`; Updates in `docs/spec/tasks.md`); an assistant reading a task doesn't see it for the user: no tool logs `seen`.
 
 With a query (at most 500 characters, as `search_wiki`'s), ranked by BM25 within the filter (fused with semantic hits: Retrieval).
+The query also takes the Tasks filter's date words, read on the wiki's today (the day the answer starts with): `by:D` (Today's rule up to day D: started or due by then, carried over and overdue too), `start:D` and `due:D` (that date on D, or `<`, `<=`, `>`, `>=` D; `none`: without it), D as quick-add reads a day (`today`, `tomorrow`, a weekday, `+3`, `+2w`, ISO; Filtering in `docs/spec/tasks.md`).
+They are taken out of the query before the search reads it (`DateWords`, the filter's own `takeDateWord`), so `by:tomorrow` alone lists by deadline and `by:tomorrow budget` ranks by `budget` among them; one inside a `"phrase"` or after a `-` stays the search's.
+A date word that names no day (`due:xyz`, `by:`) is a tool error saying which word isn't a day, where the Tasks filter finds nothing: an assistant that misread a day learns it rather than reporting no tasks.
 The query's `in:` keeps the tasks of one place (`in:private`, a space's `in:dev`, the main space's `in:main`); `is:page` or `is:note` find no task; `is:open` and `is:done` say the same as `status`.
 Without, open tasks by deadline, then start date, then title, done ones newest first.
 `order="manual"` lists the open ones in the manual order instead (`sort_order`, the Open view's list, top first: their priority), as the Open view shows it: a new task on top of its space, and the spaces one after the other, the main space, the user's own, then the made spaces by title (`OpenOrder`; The manual order in `docs/spec/tasks.md`).
