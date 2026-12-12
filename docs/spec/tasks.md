@@ -801,6 +801,7 @@ A task assigned to someone who can't be given tasks here comes in as no one's, a
 #### A task keeps its id
 
 One whose id is in the wiki already is skipped: importing the same file twice adds nothing, and a file exported here brings back only what was deleted since (an id that isn't a UUID is replaced).
+The ids are every owner's, read strictly (`Store.IDsLocked`): while a task file of any owner can't be read, whether an id is free can't be told, and the import, a restore (Undo of a delete), an undo that brings a task back and a new task under its dialog's id are refused (503, "task storage temporarily unavailable"), never let through to make two tasks of one id.
 It keeps the occurrence before it (`spawned_from`) only when it comes back as Zonewiki had it (a task deleted since; an admin's import keeps the file's), else a `[[task:…]]` of a closed task would stand for it (Names in comments and history).
 So a list can't be duplicated within one wiki this way.
 
@@ -1536,7 +1537,7 @@ A comment's mail goes to who follows the list as to who follows the task (`tellC
 | By who may change tasks | As a task is followed: a viewer (to whom no task is given) doesn't (`MayWrite`), and their menu has none |
 | Only who sees it | A list you don't see is no list to follow ("No list #…", as one that isn't there); one moved to a group you aren't in tells you nothing, the rule asks the task |
 | The list renamed or moved | Who followed it follows it by its new name and place (`listFollowsMoved`), moved to another space only who sees it there: anyone else lets go of it, as of a page moved where they don't see it; deleted, nobody follows it |
-| Following again | Keeps nothing of before: it starts anew, and forgets the tasks unfollowed in it |
+| Following again | Keeps nothing of before: it starts anew, and forgets the tasks unfollowed in it (those found gone too); one whose task can't be found because a task file can't be read stays unfollowed (`Store.FindStrict`) |
 
 ### Updates
 
@@ -1903,7 +1904,7 @@ The main space's lists are hidden so from who isn't in it, and a private list's 
 Which list a commit named is told by the commit's files and the list registries as that commit has them (`listChangeHidden`), not by the names the lists have now: a list moved into a space and renamed there, its old name given to a new list of the main space, stays unnamed in the move's commit.
 A list moved out of a space into a place the reader sees is named to them: that commit wrote the registry they see with the list in it.
 The names are the main space's lists' and every made space's lists' (`spaceListNames` in `go/internal/access/spacelists.go`), whatever the groups are called (a list stays the space's when the group of its name is renamed or ended), a space with no file among them, whose lists' names are no one's;
-they are kept as read until the folders in `spaces/` or a space's registry change, so a message shown costs a look at those files, not a read; when `spaces/` or a space's registry can't be read, a message with `#` is hidden from everyone, and the failed reading isn't kept.
+they are kept as read until the folders in `spaces/` or a space's registry change, so a message shown costs a look at those files, not a read; when `spaces/` or a space's registry can't be read, a message with `#` is hidden from everyone, and the failed reading isn't kept; nor are names read while a registry couldn't be looked at (its folder can't be searched): the next message reads them again.
 The tasks' word leaves it out for anyone else (`Store.Word(who, …)`): a write to it doesn't make their browser load its lists again.
 
 ### Who manages a list
@@ -2277,7 +2278,7 @@ The same holds for the description and the comment field alike once the dialog t
 Save waits while a file uploads into the description or the comment field (`uploadsDone`, from `markdownEditor`), the dialog open, so the text it saves holds the file's link, never its placeholder (`[one.txt]()`); a file put in while it waits is waited for too, one that fails takes its placeholder out and the save goes on.
 A comment's Add waits the same way. An upload that doesn't end holds Save no longer than the next press: a second Save (or Add) while one waits saves at once without the files still uploading, their placeholders taken out (`skipUploads`), and a notice names each ("“one.txt” is still uploading: saved without it."); ending later, they link nowhere, and no timer is used (the wait is the opening's, `opening` in `js/taskmodal.js`).
 A comment whose Add (or Save) was pressed is saved even if the dialog is cancelled, or opened again, while it waits: with the text as it was when pressed, the file's link once the upload ends, or without the placeholder when it failed (`linksFor`); its upload then links into no field and says nothing.
-Until there is a task of that id (the dialog is open), its files wait in their uploader's own space (`spaces/~/<user>/_tasks/files/<id>/`, committed there as that space's past, never in the main space's folder; one without a space of their own attaches nothing before the first Save) and go to the task's space with the commit that makes it; until then they are who put the first one there's alone, as their private place is (`ClaimUnsaved`, `UnsavedBy`: a record in `.zone/unsaved-files.json`, out of git, forgotten after 30 days, as of a dialog closed without a Save): nobody else opens them, adds a file or replaces one, and the history names them to nobody else.
+Until there is a task of that id (the dialog is open), its files wait in their uploader's own space (`spaces/~/<user>/_tasks/files/<id>/`, committed there as that space's past, never in the main space's folder; one without a space of their own attaches nothing before the first Save) and go to the task's space with the commit that makes it; until then they are who put the first one there's alone, as their private place is (`ClaimUnsaved`, `UnsavedBy`, never an id whose task may be in a task file that can't be read, `Store.FindStrict`: a record in `.zone/unsaved-files.json`, out of git, forgotten after 30 days, as of a dialog closed without a Save): nobody else opens them, adds a file or replaces one, and the history names them to nobody else.
 Made, the task's readers see them; created with an id whose folder is another's, or a deleted task's in any space's folder, the task is refused ("There is a task with this id already").
 Once there is no task of that id any more (deleted for good; the files stay in its space's folder, for the undo), they are no one's, its maker's neither, until the undo brings the task back.
 Never a visitor's.

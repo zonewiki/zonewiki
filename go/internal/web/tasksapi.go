@@ -537,6 +537,20 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// readWithIDsLocked: what a restore or an import reads under the task
+// files' lock: the tasks user sees, for a write, and every owner's ids
+// (IDsLocked: ids stay unique across the files; refused while a file of
+// any owner can't be read).
+func (sv *Server) readWithIDsLocked(user asker.Asker) (active, closed []*wiki.Task, ids map[string]bool, err error) {
+	if active, closed, err = sv.wk.TaskFiles.ReadForWriteLocked(user); err != nil {
+		return nil, nil, nil, err
+	}
+	if ids, err = sv.wk.TaskFiles.IDsLocked(); err != nil {
+		return nil, nil, nil, err
+	}
+	return active, closed, ids, nil
+}
+
 // apiRestore re-inserts task snapshots (undo after delete), their ids and
 // dates kept, each where PlaceSnapshot puts it (its list, else its
 // place's general); ids that exist already are skipped.
@@ -552,11 +566,10 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 	sv.wk.TaskFiles.Lock()
 	defer sv.wk.TaskFiles.Unlock()
 	user := userOf(r)
-	active, closed, err := sv.wk.TaskFiles.ReadForWriteLocked(user)
+	active, closed, existing, err := sv.readWithIDsLocked(user)
 	if err != nil {
 		return err
 	}
-	existing := sv.wk.TaskFiles.IDsLocked() // every owner's: ids stay unique across the files
 	restored := []*wiki.Task{}
 	lists, generals := sv.wk.TaskLists(user), map[wiki.Owner]bool{}
 	for _, s := range snaps {
@@ -801,12 +814,11 @@ type taskImport struct {
 // id unless it is no UUID; one whose id is here already is skipped. It
 // writes no file; refused when a task can't be read.
 func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []string, to importTarget) (*taskImport, error) {
-	active, closed, err := sv.wk.TaskFiles.ReadForWriteLocked(user)
+	active, closed, existing, err := sv.readWithIDsLocked(user)
 	if err != nil {
 		return nil, err
 	}
 	plan := &taskImport{ids: []string{}, generals: map[wiki.Owner]bool{}}
-	existing := sv.wk.TaskFiles.IDsLocked() // every owner's: ids stay unique across the files
 	for _, s := range snaps {
 		snap, _ := jsonobj.As[jsonobj.Obj](s)
 		t := sv.wk.SanitizeSnapshot(snap)

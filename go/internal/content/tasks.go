@@ -57,7 +57,11 @@ func (cn *Content) CreateTask(user access.Asker, data jsonobj.Obj, message strin
 		if !tasklogic.UUID4RE.MatchString(id) {
 			return nil, refusal.Refuse(msgTaskIdNotNew)
 		}
-		if cn.TaskFiles.IDsLocked()[id] || cn.TaskFolderAnywhere(id) && !cn.SeesTaskFiles(user, id) {
+		taken, err := cn.TaskFiles.IDsLocked()
+		if err != nil {
+			return nil, err
+		}
+		if taken[id] || cn.TaskFolderAnywhere(id) && !cn.SeesTaskFiles(user, id) {
 			return nil, refusal.RefuseAs(refusal.RefusedExists, msgTaskIdExists)
 		}
 		t.ID = id
@@ -1030,6 +1034,18 @@ func (cn *Content) taskUndoPlan(shas []string, files map[string][]history.FileCh
 	return plan, nil
 }
 
+// taskUndoBackIDs: every owner's ids (IDsLocked, strict) where plan brings
+// back a task user has none of now (not in current), so that one there
+// again where user doesn't see it is refused; nil where none comes back.
+func (cn *Content) taskUndoBackIDs(plan []*tasklogic.TaskUndo, current map[string]*access.Task) (map[string]bool, error) {
+	for _, u := range plan {
+		if current[u.ID] == nil && u.Left == nil {
+			return cn.TaskFiles.IDsLocked()
+		}
+	}
+	return nil, nil
+}
+
 // taskUndoLocked: the tasks of plan put back (under TaskFiles.Lock), as
 // the write that does it: each that is as the changes left it (Same, and
 // kept by the same owner: not changed again since, by anyone), back as it
@@ -1056,19 +1072,17 @@ func (cn *Content) taskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo)
 			current[t.ID] = t
 		}
 	}
-	var every map[string]bool // every owner's ids: read when a task is to come back
+	every, err := cn.taskUndoBackIDs(plan, current)
+	if err != nil {
+		return nil, err
+	}
 	lists := cn.TaskLists(user)
 	tw := &tasklogic.TaskUndoWrite{}
 	put := map[string]bool{}
 	for _, u := range plan {
 		cur := current[u.ID]
-		if cur == nil && u.Left == nil {
-			if every == nil {
-				every = cn.TaskFiles.IDsLocked()
-			}
-			if every[strings.ToLower(u.ID)] { // there again, where user doesn't see it
-				return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskChangedSince, u.Title())
-			}
+		if cur == nil && u.Left == nil && every[strings.ToLower(u.ID)] { // there again, where user doesn't see it
+			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskChangedSince, u.Title())
 		}
 		switch {
 		case tasklogic.SameTask(cur, u.To):

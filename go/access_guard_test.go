@@ -380,13 +380,12 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/content/taskrecords.go taskFileRecords":         1, // the records of a file TaskRecords reads, for it
 		"internal/content/taskrecords.go TaskRecord.FullTask":     1, // a record's own task from its own file; a record reaches a reader only where its user sees it (CanSeeTask)
 		"internal/content/tasks.go CreateTask":                    1, // whether the id is taken anywhere, to refuse it; nothing of the task is handed on
-		"internal/content/tasks.go taskUndoLocked":                1, // whether an id is back where user doesn't see it, to refuse the undo; nothing is handed on
+		"internal/content/tasks.go taskUndoBackIDs":               1, // whether an id is back where user doesn't see it, to refuse the undo; nothing is handed on
 		"internal/content/tasksetup.go FileInGeneral":             2, // the main space's files, at a start or the naming; no reader
 		"internal/content/tasksetup.go filedOwners":               1, // the owners a start files; no reader
 		"internal/content/tasksetup.go taskDirs":                  1, // the task files' folders, for git; no reader
 		"internal/search/searchindex.go IndexCache.startFiles":    1, // where each place's index file is (PlacePath); which an asker reads is SeenBy's
-		"internal/web/tasksapi.go Server.apiRestore":              1, // ids stay unique across the files; nothing of a task is handed on
-		"internal/web/tasksapi.go Server.planImport":              1, // ids stay unique across the files; nothing of a task is handed on
+		"internal/web/tasksapi.go Server.readWithIDsLocked":       1, // a restore's or an import's: ids stay unique across the files; nothing of a task is handed on
 	}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool { return s.taskfilesEveryone(n) })
@@ -461,7 +460,7 @@ func everyoneLiteral(x ast.Node) (string, bool) {
 // everyoneReads: the Store's exported reads that ask no one: they read as
 // Everyone, every owner's tasks (or owner's, whoever asks), or every
 // owner's names, files or task ids (EveryOwner, Files, IDsLocked).
-var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "Files", "Find", "IDsLocked", "OpenOf", "OwnerTasksStrict", "Unfiled"}
+var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FindStrict", "IDsLocked", "OpenOf", "OwnerTasksStrict", "Unfiled"}
 
 // everyoneReadsByPath: taskfiles' package functions that read the tasks
 // of a file by its path, asking no one. Any owner's path is to be had

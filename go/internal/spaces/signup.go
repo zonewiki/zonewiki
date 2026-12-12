@@ -210,20 +210,28 @@ func (sps *Spaces) authoredBy(name string) bool {
 
 // namedInTasks: a shared or a group's list names name among its owners, or
 // a task as its assignee or a follower: what a user is named in that others
-// wrote.
+// wrote. A file that can't be read may name them: named.
 func (sps *Spaces) namedInTasks(name string) bool {
 	owners := []access.Owner{taskmodel.SharedOwner}
 	for _, g := range access.KnownGroups(sps.Settings()) {
 		owners = append(owners, taskmodel.SpaceOwner(g))
 	}
 	for _, o := range owners {
-		for _, l := range sps.TaskFiles.ReadLists(o).Lists {
+		reg, err := sps.TaskFiles.ReadListsStrict(o)
+		if err != nil {
+			return true
+		}
+		for _, l := range reg.Lists {
 			if slices.Contains(l.Owners(), name) {
 				return true
 			}
 		}
 	}
-	for _, t := range sps.TaskFiles.Every() {
+	every, err := sps.TaskFiles.EveryStrict()
+	if err != nil {
+		return true
+	}
+	for _, t := range every {
 		if t.Assignee == name || slices.Contains(t.Followers, name) {
 			return true
 		}

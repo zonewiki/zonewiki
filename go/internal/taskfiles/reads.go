@@ -136,16 +136,67 @@ func (s *Store) Find(id string) *Task {
 	return folded
 }
 
+// FindStrict: Find read as a write reads (readOwnerStrict): a task file
+// or a lists folder that can't be read is ErrCorrupt, never "no task", for
+// what an absent task lets through (a folder claimed for a new task's
+// files, an unfollowed id dropped).
+func (s *Store) FindStrict(id string) (*Task, error) {
+	s.view.RLock()
+	defer s.view.RUnlock()
+	tasks, err := s.everyStrict()
+	if err != nil {
+		return nil, err
+	}
+	var folded *Task
+	for _, t := range tasks {
+		if t.ID == id {
+			return t, nil
+		}
+		if folded == nil && strings.EqualFold(t.ID, id) {
+			folded = t
+		}
+	}
+	return folded, nil
+}
+
+// EveryStrict: Every read as a write reads (ErrCorrupt where a task file
+// or a lists folder can't be read), for what a task's absence lets
+// through (a removed user's name free to a stranger).
+func (s *Store) EveryStrict() ([]*Task, error) {
+	s.view.RLock()
+	defer s.view.RUnlock()
+	return s.everyStrict()
+}
+
+// everyStrict: every owner's open tasks, then their closed ones (the
+// archives too), each owner's read by readOwnerStrict.
+func (s *Store) everyStrict() ([]*Task, error) {
+	var open, closed []*Task
+	for _, o := range s.EveryOwner() {
+		a, c, err := s.readOwnerStrict(Everyone, o)
+		if err != nil {
+			return nil, err
+		}
+		open, closed = append(open, a...), append(closed, c...)
+	}
+	return slices.Concat(open, closed), nil
+}
+
 // IDsLocked: the ids of every owner's tasks, in lower case, so a restored
 // or imported task never takes one another file has, in any case (their
 // files' folders would be one on a file system that ignores case): look an
-// id up in lower case.
-func (s *Store) IDsLocked() map[string]bool {
+// id up in lower case. Read strictly, wiki-wide: where a file of any owner
+// can't be read, which ids are free can't be told (ErrCorrupt).
+func (s *Store) IDsLocked() (map[string]bool, error) {
+	tasks, err := s.everyStrict()
+	if err != nil {
+		return nil, err
+	}
 	ids := map[string]bool{}
-	for _, t := range s.EveryLocked() {
+	for _, t := range tasks {
 		ids[strings.ToLower(t.ID)] = true
 	}
-	return ids
+	return ids, nil
 }
 
 // ClosedInYear: the Closed view of one year, of the tasks user sees

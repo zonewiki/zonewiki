@@ -373,7 +373,7 @@ func TestEveryUsersFiles(t *testing.T) {
 	if !found {
 		t.Error("the search index lacks alice's task")
 	}
-	if !wk.TaskFiles.IDsLocked()[mine.ID] {
+	if ids, err := wk.TaskFiles.IDsLocked(); err != nil || !ids[mine.ID] {
 		t.Error("taskIDsLocked")
 	}
 }

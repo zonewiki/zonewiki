@@ -30,3 +30,21 @@ func FolderModeHolds(t testing.TB) bool {
 	}
 	return err != nil
 }
+
+// Unreadable: path (a file or a folder) made mode 000 until the test
+// ends, its mode before given back then; the test skips where a mode
+// doesn't hold against this process (FolderModeHolds).
+func Unreadable(t testing.TB, path string) {
+	t.Helper()
+	if !FolderModeHolds(t) {
+		t.Skip("this process reads past a file's mode")
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, st.Mode().Perm()) })
+}

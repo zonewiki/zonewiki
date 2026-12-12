@@ -6,6 +6,8 @@
 package access
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"slices"
 	"strconv"
@@ -35,10 +37,11 @@ func (ac *Access) spaceListNames() (names map[string][]Owner, ok bool) {
 	if err != nil {
 		return nil, false
 	}
-	if b := ac.SpaceLists.Load(); b != nil && slices.Equal(b.Spaces, spaces) && b.Look == ac.spaceListsLook(spaces) {
+	look, sure := ac.spaceListsLook(spaces)
+	if b := ac.SpaceLists.Load(); sure && b != nil && slices.Equal(b.Spaces, spaces) && b.Look == look {
 		return b.Names, true
 	}
-	b := &tasksyntax.SpaceListBook{Spaces: spaces, Look: ac.spaceListsLook(spaces), Names: map[string][]Owner{}}
+	b := &tasksyntax.SpaceListBook{Spaces: spaces, Look: look, Names: map[string][]Owner{}}
 	for _, owner := range tasksyntax.SpaceListOwners(spaces) {
 		r, err := ac.TaskFiles.ReadListsStrict(owner)
 		if err != nil {
@@ -48,7 +51,9 @@ func (ac *Access) spaceListNames() (names map[string][]Owner, ok bool) {
 			b.Names[l.Name] = append(b.Names[l.Name], owner)
 		}
 	}
-	ac.SpaceLists.Store(b)
+	if sure {
+		ac.SpaceLists.Store(b)
+	}
 	return b.Names, true
 }
 
@@ -56,9 +61,13 @@ func (ac *Access) spaceListNames() (names map[string][]Owner, ok bool) {
 // have changed: spaces/ itself, the main space's registry and each of
 // spaces' by its time and size (a change by hand too), and the task
 // store's count of its own writes to them (Word: two within one tick of
-// the file system's clock). A look at each file, not a read.
-func (ac *Access) spaceListsLook(spaces []string) string {
+// the file system's clock). A look at each file, not a read. sure false
+// where a registry couldn't be looked at (an error but "not there"): the
+// word then says nothing, and what is read by it is not kept, so the
+// next look reads again rather than keeping names a blank stood for.
+func (ac *Access) spaceListsLook(spaces []string) (word string, sure bool) {
 	var b strings.Builder
+	sure = true
 	add := func(st os.FileInfo) {
 		if st != nil {
 			b.WriteString(strconv.FormatInt(st.ModTime().UnixNano(), 36) + ":" + strconv.FormatInt(st.Size(), 36))
@@ -68,9 +77,12 @@ func (ac *Access) spaceListsLook(spaces []string) string {
 	add(ac.spacesFolderStat())
 	var places []taskfiles.Place
 	for _, owner := range tasksyntax.SpaceListOwners(spaces) {
-		st, _ := os.Stat(ac.TaskFiles.ListsPath(owner))
+		st, err := os.Stat(ac.TaskFiles.ListsPath(owner))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			sure = false
+		}
 		add(st)
 		places = append(places, taskfiles.Place{Owner: owner})
 	}
-	return b.String() + ac.TaskFiles.Word(taskfiles.Everyone, places)
+	return b.String() + ac.TaskFiles.Word(taskfiles.Everyone, places), sure
 }

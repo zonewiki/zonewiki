@@ -71,9 +71,13 @@ func (ac *Access) WriteUnsaved() error {
 // task's folder (SeesTaskFiles answers for it), another's, or one with
 // files and no record in any space's folder (a task deleted for good, a
 // record forgotten), and
-// for an asker that may keep no such folder (keepsUnsaved).
+// for an asker that may keep no such folder (keepsUnsaved). Where a task
+// file can't be read (FindStrict's error) a task may have the id: false.
 func (ac *Access) ClaimUnsaved(user Asker, id string) bool {
-	if !ac.KeepsUnsaved(user) || ac.TaskFiles.Find(id) != nil {
+	if !ac.KeepsUnsaved(user) {
+		return false
+	}
+	if t, err := ac.TaskFiles.FindStrict(id); t != nil || err != nil {
 		return false
 	}
 	ac.UnsavedFiles.Lock()

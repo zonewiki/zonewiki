@@ -3,6 +3,7 @@ package content
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -233,8 +234,11 @@ func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 				t.Fatal("the move went through")
 			}
 			cn.TaskFiles.Lock()
-			ids := cn.TaskFiles.IDsLocked()
+			ids, err := cn.TaskFiles.IDsLocked()
 			cn.TaskFiles.Unlock()
+			if err != nil {
+				t.Fatal(err)
+			}
 			if !ids[strings.ToLower(task.ID)] {
 				t.Error("the task is in no space's files")
 			}
@@ -242,11 +246,12 @@ func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 	}
 }
 
-// inNoFile: the task id is in no space's task files.
+// inNoFile: the task id is in no space's task files, of those that can be
+// read (a file a test put a folder in the way of can't).
 func inNoFile(cn *Content, id string) bool {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
-	return !cn.TaskFiles.IDsLocked()[strings.ToLower(id)]
+	return !slices.ContainsFunc(cn.TaskFiles.EveryLocked(), func(t *access.Task) bool { return strings.EqualFold(t.ID, id) })
 }
 
 // A write that fails part way loses no task, whatever file of whichever

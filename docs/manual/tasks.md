@@ -432,6 +432,7 @@ Renaming to a tag that already exists merges the two, after asking.
 **Export tasks** in a list's ⋯ menu downloads its tasks as a JSON file, open and closed, with descriptions, comments and history; it is there for everyone who sees the list, a viewer too.
 **Import tasks…** reads such a file into the list you are in, if you may add tasks to it; you can give the imported tasks a tag of your own, to find them again.
 A task already in the wiki is skipped, so importing twice adds nothing, and the notice has **Undo**.
+While a task file of the wiki can't be read, the import is refused ("please retry"): which tasks are already here can't be told.
 A plain JSON list such as `[{"title": "Buy seeds"}]` works too.
 See [Export and import](../spec/tasks.md#export-and-import) and [Your data](your-data.md).
 
