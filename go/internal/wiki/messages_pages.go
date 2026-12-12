@@ -13,7 +13,7 @@ const (
 const (
 	msgImportTooManyFiles   message = "The zip holds more than %d files and folders, more than one import takes. Import its folders in parts, each into a folder of its own; links between the parts then lead nowhere until you point them again."
 	msgImportNoRoom         message = "The wiki has no room for what the zip holds: it has room for %s more."
-	msgImportRoomChanged    message = "The wiki's room changed while the zip was unpacked: try again."
+	msgImportRoomChanged    message = "The wiki's room changed as the import began: try again."
 	msgImportUnpacksTooMuch message = "The zip holds too much: it may unpack to at most %s."
 	msgImportZipBroken      message = "Nothing was imported: %s."
 )

@@ -35,12 +35,13 @@ func TestUnpackImportRefusesWhereTheSizeCantBeTold(t *testing.T) {
 }
 
 // An import whose room was found none, then some by CheckRoom (room made
-// meanwhile) is refused as changed, try again, with no figure of room;
+// meanwhile) is refused as changed, try again, with no figure of room
+// and no word of unpacking (it is found before anything is unpacked);
 // one with room goes on, one CheckRoom refuses in its words.
 func TestNoImportRoomSaysTheRoomChanged(t *testing.T) {
 	err := noImportRoom(0, func(int64) error { return nil })
-	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedConflict || !strings.Contains(pe.Text(), "try again") || strings.Contains(pe.Text(), "bytes") {
-		t.Errorf("%v; want refused as changed, try again, no figure", err)
+	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedConflict || !strings.Contains(pe.Text(), "try again") || strings.Contains(pe.Text(), "bytes") || strings.Contains(pe.Text(), "unpacked") {
+		t.Errorf("%v; want refused as changed, try again, no figure, nothing said unpacked (it runs before)", err)
 	}
 	full := refusal.RefuseAs(refusal.RefusedFull, msgImportNoRoom, "1 KB")
 	if err := noImportRoom(0, func(int64) error { return full }); err != full {
