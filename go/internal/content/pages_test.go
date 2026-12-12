@@ -155,7 +155,7 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"a": "# A\n\nFirst.\n"})
 	p := pagefiles.PageFile{Slug: "a", Path: filepath.Join(cn.Cfg.Data, "a.md")}
-	e := cn.PageMetaEntryOf(p.Path, p.Slug)
+	e := cn.PageMetaEntryOf(p.Slug)
 	if err := os.WriteFile(p.Path, []byte("# A\n\nSecond.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -442,12 +442,11 @@ func (cn *Content) PageTaskRefs(user access.Asker, content string) map[string]bo
 
 // PageMetaEntryOf: the meta entry (title, link targets, embeds, task refs)
 // of the page slug, its stamp asked of the store (Stat), then as metaAt
-// gives it. p, the page's file, is not read: the store reads by slug (the
-// callers above content still hand it). A page that isn't there, or whose
+// gives it. A page that isn't there, or whose
 // stamp can't be read, has the slug's display name as its title and
 // nothing else, and its cache entry goes: a cached entry is never served
 // without a stamp it holds for.
-func (cn *Content) PageMetaEntryOf(p, slug string) pagefiles.PageMetaEntry {
+func (cn *Content) PageMetaEntryOf(slug string) pagefiles.PageMetaEntry {
 	pi, err := cn.PageStore().Stat(context.Background(), slug)
 	if err != nil {
 		cn.metaMu.Lock()
@@ -549,7 +548,7 @@ func (cn *Content) prunePageMeta(pages []pagefiles.PageFile) {
 
 // PageMeta: a page's title and outgoing link targets, cached by mtime.
 func (cn *Content) PageMeta(p, slug string) (string, map[string]bool) {
-	e := cn.PageMetaEntryOf(p, slug)
+	e := cn.PageMetaEntryOf(slug)
 	return e.Title, e.Targets
 }
 

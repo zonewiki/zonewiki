@@ -35,14 +35,14 @@ func metaStampNoFile(t *testing.T, cn *Content, slug string) {
 func TestCachesByStampServeNothingWithoutAStamp(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"notes/a": "# Alpha\n\n[[b]]\n"})
-	if e := cn.PageMetaEntryOf("", "notes/a"); e.Title != "Alpha" {
+	if e := cn.PageMetaEntryOf("notes/a"); e.Title != "Alpha" {
 		t.Fatalf("title %q", e.Title)
 	}
 	if cn.IsNoshare("notes/a") {
 		t.Fatal("notes/a is noshare")
 	}
 	metaStampNoFile(t, cn, "notes/a")
-	if e := cn.PageMetaEntryOf("", "notes/a"); e.Title == "Alpha" || e.Targets["b"] {
+	if e := cn.PageMetaEntryOf("notes/a"); e.Title == "Alpha" || e.Targets["b"] {
 		t.Errorf("the cached entry served without a stamp: %+v", e)
 	}
 	cn.metaMu.Lock()
@@ -164,7 +164,7 @@ func BenchmarkPageMetaByStamp(b *testing.B) {
 		b.Run(fmt.Sprintf("stat/%d", n), func(b *testing.B) {
 			for b.Loop() {
 				for _, p := range stats {
-					cn.PageMetaEntryOf(p.Path, p.Slug)
+					cn.PageMetaEntryOf(p.Slug)
 				}
 			}
 		})
@@ -260,7 +260,7 @@ func (r metaStampSwapReads) Read(ctx context.Context, slug string) (string, stor
 func TestAFolderKeepsNoSummaryOnAnotherEntry(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"a": "# A\n\nFirst.\n"})
-	e := cn.PageMetaEntryOf("", "a")
+	e := cn.PageMetaEntryOf("a")
 	other := storage.MakeStamp(1, 2, 3)
 	cn.MetaCache["a"] = pagefiles.PageMetaEntry{At: other, Title: "Other"}
 	if got := cn.folderSummary(context.Background(), "a", e); got != "First." {
