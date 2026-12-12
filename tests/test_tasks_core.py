@@ -626,6 +626,17 @@ class TestTasksInView:
         assert ids("!low #work") == ["c"] and ids("!high #work") == []
         assert ids("!x") == []                  # any other word is text to find
 
+    def test_closed_leaves_the_date_words_to_the_server(self):
+        """Closed shows the page the server filtered on the wiki's today
+        (GET /api/tasks/closed): its date words aren't read again on the
+        browser's, which may be another day; its other words still are."""
+        tasks = [{"id": "done", "tags": ["work"], "due_date": "2026-07-27", "closed_at": "2026-07-27T10:00:00"},
+                 {"id": "open", "due_date": "2026-07-27"}]
+        ids = lambda q, view: run_core(f"TasksCore.tasksInView({json.dumps(tasks)}, TasksCore.parseFilter({json.dumps(q)}, null, '', '{TODAY}'), "
+                                       f"'{view}', '{TODAY}').map(t => t.id)")
+        assert ids("due:today", "closed") == ["done"] and ids("due:today", "open") == []
+        assert ids("due:today #home", "closed") == []
+
     def test_the_filter_narrows_every_tab(self):
         assert self.ids("open", "#work") == ["later", "due"]
         assert self.ids("focus", "#work") == ["due"]

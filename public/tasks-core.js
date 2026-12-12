@@ -596,10 +596,14 @@ function matchesFilter(t, f) {
 // still waiting for a day is in the board's Unplanned section).
 // Updates ('updates', a view of its own with no tabs): every task it
 // holds, the closed ones too: what it holds is the news.
+// Closed holds the page the server filtered (GET /api/tasks/closed) on the
+// wiki's today: its date words aren't read again on the browser's, which
+// may be another day.
 /** @param {Task[]} tasks */
 function tasksInView(tasks, f, view, today) {
   const filtering = filterActive(f);
-  return tasks.filter(t => (!filtering || matchesFilter(t, f)) &&
+  const g = view === 'closed' ? { ...f, dates: [] } : f;
+  return tasks.filter(t => (!filtering || matchesFilter(t, g)) &&
     (view === 'updates' ? true
       : view === 'closed' ? !!t.closed_at
       : view === 'focus' ? !t.closed_at && isFocus(t, today)

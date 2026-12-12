@@ -742,7 +742,9 @@ The **filter field** (`#task-filter-search`, `TasksCore.parseFilter`/`matchesFil
 | `due:<today`, `due:<=+3`, `start:>tomorrow`, `start:>=2026-10-03` | the tasks whose date compares so with the day; one without the date doesn't match |
 | `start:none`, `due:none` | the tasks without that date |
 
-A date word's day is one quick-add reads (`ParseDateWord`, `TasksCore.parseDateWord`: `today`, `tomorrow`/`tmrw`, a weekday, the next one, never today, `+3`, `+3d`, `+2w`, `2026-10-03`), read on the wiki's today whenever the filter runs (the browser's today, as the Today tab counts it; the server's `Today()` on Closed), so a saved `by:+1` keeps meaning up to tomorrow.
+A date word's day is one quick-add reads (`ParseDateWord`, `TasksCore.parseDateWord`: `today`, `tomorrow`/`tmrw`, a weekday, the next one, never today, `+3`, `+3d`, `+2w`, `2026-10-03`), read on today whenever the filter runs, so a saved `by:+1` keeps meaning up to tomorrow:
+on Open and Today the browser's today (`todayStr()`), as the Today tab counts it;
+on Closed the wiki's (`Today()`), where the server filters the page, and the browser doesn't read the date words again (`tasksInView`).
 Its prefix is of any case; a word whose day is none (`due:xyz`, `by:`, `by:<today`, `by:none`) finds nothing, in the server's filter and the browser's alike (`takeDateWord`, `TasksCore.dateWord`); several must all hold; a leading `-` (`-by:today`) leaves it text.
 
 `/` focuses it and `#` focuses it and starts a tag; with someone else in the wiki `@` focuses the field and starts a name, and typing one suggests `me`, `none` and who has tasks here.
