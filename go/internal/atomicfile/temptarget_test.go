@@ -10,7 +10,7 @@ import (
 // tempTarget reads a name as a temp file's only in the writer's own form
 // (createTemp: a dot, the target's name, tempMark, a Uint32 as %d writes
 // it), and no name stops it: the sweep at start reads every name in the
-// data folder and the uploads folders.
+// data folder and the uploads folders; IsTemp says the same.
 func TestTempTargetNames(t *testing.T) {
 	long := strings.Repeat("ä", 120) + ".png"
 	for _, c := range []struct {
@@ -31,6 +31,9 @@ func TestTempTargetNames(t *testing.T) {
 		target, ok := tempTarget(c.name)
 		if target != c.target || ok != c.ok {
 			t.Errorf("tempTarget(%q) = %q, %v; want %q, %v", c.name, target, ok, c.target, c.ok)
+		}
+		if IsTemp(c.name) != c.ok {
+			t.Errorf("IsTemp(%q) = %v; want %v", c.name, !c.ok, c.ok)
 		}
 	}
 }
