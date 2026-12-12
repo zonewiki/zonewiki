@@ -26,8 +26,9 @@ const (
 // TestOnlyTheTaggedBuildHasTheDriver: every file of sqliteStoreFolder, its
 // tests too, and sqliteMainFile begin with //go:build sqlitestore, and
 // they alone import the store, the driver or another module it pulls in
-// (sqliteDriverModules), or write the driver's import path in a string; the store imports nothing of Zonewiki, since the typed
-// guards don't read it. So Zonewiki's own build (no tag) links neither
+// (sqliteDriverModules), or write the driver's import path in a string; the
+// store imports of Zonewiki only what storageLayerImports names for it,
+// since the typed guards don't read it. So Zonewiki's own build (no tag) links neither
 // and its go.mod naming the driver changes no byte of the binary. Every Go
 // file of go/ is parsed as it is (go/parser), whatever its build tags, as
 // TestOnlyTheMatrixBuildHasAFaultPoint does: the typed guards read only
@@ -59,8 +60,8 @@ func TestOnlyTheTaggedBuildHasTheDriver(t *testing.T) {
 		}
 		for _, imp := range f.Imports {
 			p, _ := strconv.Unquote(imp.Path.Value)
-			if mayName && path != sqliteMainFile && strings.HasPrefix(p, "zonewiki/") {
-				t.Errorf("%s imports %s: the store imports nothing of Zonewiki yet, since the typed guards (layers, access) don't read a file built only with the tag.", fset.Position(imp.Pos()), p)
+			if mayName && path != sqliteMainFile && strings.HasPrefix(p, "zonewiki/") && !sqliteMayImport(path, p) {
+				t.Errorf("%s imports %s: the store imports of Zonewiki only what storageLayerImports names for it (its tests also storageLayerTestImports'), since the typed guards (layers, access) don't read a file built only with the tag.", fset.Position(imp.Pos()), p)
 			}
 			if sqliteNamed(p, mods) {
 				seen[path+" "+p] = true
@@ -86,6 +87,14 @@ func TestOnlyTheTaggedBuildHasTheDriver(t *testing.T) {
 	if !seen[sqliteMainFile+" zonewiki/"+sqliteStoreFolder] || !seen[sqliteStoreFolder+"/open.go "+sqliteDriver] {
 		t.Fatalf("%s doesn't import the store, or %s/open.go the driver (%v): the guard would pass whatever the source says. Name the files that do.", sqliteMainFile, sqliteStoreFolder, seen)
 	}
+}
+
+// sqliteMayImport: whether the store's file path may import p of
+// Zonewiki: the store itself, or what storageLayerImports names for its
+// folder (a test also storageLayerTestImports').
+func sqliteMayImport(path, p string) bool {
+	return p == "zonewiki/"+sqliteStoreFolder || storageLayerImports[sqliteStoreFolder][p] != "" ||
+		strings.HasSuffix(path, "_test.go") && storageLayerTestImports[sqliteStoreFolder][p] != ""
 }
 
 // sqliteNamed: whether an import path is a package of one of mods (the

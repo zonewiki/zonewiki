@@ -11,7 +11,9 @@
 //
 // Start reading at schema.go (the tables, and what each is for) and
 // open.go (Open: the connections, their pragmas, and the schema's version,
-// which a newer database than this binary knows refuses). It knows
-// nothing of Zonewiki's other packages yet: the store's reads and writes
-// come later.
+// which a newer database than this binary knows refuses), then pages.go
+// (the page reads, Size, Taken) and land.go (Land: one transaction, all
+// or none). It is a storage.Store, held to the contract every store holds
+// (storagetest.RunPages, RunStore); of Zonewiki it imports the interface
+// and leaves alone.
 package sqlitestore

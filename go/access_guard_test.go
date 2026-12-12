@@ -2696,6 +2696,9 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string) *
 				if dir == "." && filepath.Base(name) == sqliteMainFile && spec.Path.Value == strconv.Quote("zonewiki/"+sqliteStoreFolder) {
 					continue // the tagged build's store, which imports nothing of Zonewiki: TestOnlyTheTaggedBuildHasTheDriver
 				}
+				if dir == sqliteStoreFolder && sqliteMayImport(name, strings.Trim(spec.Path.Value, `"`)) {
+					continue // the tagged store's interface and leaves, which reach no wiki: TestOnlyTheTaggedBuildHasTheDriver
+				}
 				if strings.HasPrefix(strings.Trim(spec.Path.Value, `"`), "zonewiki/") {
 					t.Fatalf("%s is not built on %s, so the guard can't read it, and it imports %s: keep code that may reach the wiki in files every system builds",
 						name, build.Default.GOOS, spec.Path.Value)
@@ -2715,7 +2718,7 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string) *
 	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{},
 		Types: map[ast.Expr]types.TypeAndValue{}, Instances: map[*ast.Ident]types.Instance{}}
 	if dir == sqliteStoreFolder && len(byName) == 0 {
-		return info // built only with the tag sqlitestore; it imports nothing of Zonewiki (TestOnlyTheTaggedBuildHasTheDriver)
+		return info // built only with the tag sqlitestore; it imports of Zonewiki only the storage interface and leaves (TestOnlyTheTaggedBuildHasTheDriver)
 	}
 	if own == "" || len(byName) > 2 || len(byName) == 2 && byName[own+"_test"] == nil {
 		t.Fatalf("%s holds the packages %v: the guard reads one package and its external tests", dir, slices.Sorted(maps.Keys(byName)))

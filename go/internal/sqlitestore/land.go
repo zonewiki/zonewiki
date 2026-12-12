@@ -1,0 +1,397 @@
+//go:build sqlitestore
+
+// Land in the SQLite store: one transaction (BEGIN IMMEDIATE on the one
+// writer) that checks each Expect, places the writes in their order (a
+// MayFail one under a savepoint of its own), and unless a draft makes the
+// version of what changed; all of it or nothing. The hook is called after
+// the commit, before the writer is given up, so versions are told in
+// their order.
+
+package sqlitestore
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"strconv"
+	"strings"
+	"time"
+	"zonewiki/internal/storage"
+
+	"modernc.org/sqlite"
+)
+
+// chunkSize: the most bytes a blob keeps in its row; a larger one is kept
+// in chunks of it.
+const chunkSize = 1 << 20
+
+// The changes' how.
+const (
+	howAdded   = 1
+	howChanged = 2
+	howRemoved = 3
+	howMoved   = 4
+)
+
+// Land: the Landing in one transaction; storage.Lander says what it
+// promises.
+func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, error) {
+	if err := s.landable(l); err != nil {
+		return storage.Landed{}, err
+	}
+	conn, err := s.write.Conn(ctx)
+	if err != nil {
+		return storage.Landed{}, busyOr(err)
+	}
+	defer conn.Close()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return storage.Landed{}, busyOr(err)
+	}
+	defer tx.Rollback()
+	d, err := s.landIn(ctx, tx, l)
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		return storage.Landed{}, busyOr(err)
+	}
+	if d.Version != "" && s.hooks.Landed != nil {
+		s.hooks.Landed(l, d)
+	}
+	return d, nil
+}
+
+// busyOr: err as ErrBusy where SQLite was busy or locked (another's
+// write), else as it is.
+func busyOr(err error) error {
+	var e *sqlite.Error
+	if errors.As(err, &e) && (e.Code()&0xff == 5 || e.Code()&0xff == 6) { // SQLITE_BUSY, SQLITE_LOCKED
+		return fmt.Errorf("%w: %v", storage.ErrBusy, err)
+	}
+	return err
+}
+
+// writable: rel is a name a Landing may write: clean, and a page's or a
+// file's the rules take.
+func (s *Store) writable(rel string) bool {
+	slug, page := strings.CutSuffix(rel, ".md")
+	return storage.CleanRel(rel) && (page && s.rules.PageOK(slug) || s.rules.File != nil && s.rules.File(rel))
+}
+
+// landable: nil where every name of l is writable (else ErrBadName) and a
+// draft only puts texts (a removal or a move unversioned has no row).
+func (s *Store) landable(l storage.Landing) error {
+	for _, w := range l.Writes {
+		if !s.writable(w.Rel) || w.From != "" && !s.writable(w.From) {
+			return fmt.Errorf("%q from %q: %w", w.Rel, w.From, storage.ErrBadName)
+		}
+		if l.Draft && (w.Text == nil || w.From != "") {
+			return fmt.Errorf("sqlitestore: a draft puts texts only, not the removal or move of %q", w.Rel)
+		}
+	}
+	for _, e := range l.Expect {
+		if !s.writable(e.Rel) {
+			return fmt.Errorf("%q: %w", e.Rel, storage.ErrBadName)
+		}
+	}
+	return nil
+}
+
+// landing: what landIn keeps while it places the writes.
+type landing struct {
+	tx      *sql.Tx
+	l       storage.Landing
+	next    int64                    // the counter's last value
+	now     int64                    // unix nanoseconds
+	before  map[string]sql.NullInt64 // each rel touched: its landed blob before the Landing
+	touched []string                 // in their first touch's order
+	movedTo map[string]string        // a move's Rel: its From
+}
+
+// landIn: the Landing in tx.
+func (s *Store) landIn(ctx context.Context, tx *sql.Tx, l storage.Landing) (storage.Landed, error) {
+	ld := &landing{tx: tx, l: l, now: time.Now().UnixNano(), before: map[string]sql.NullInt64{}, movedTo: map[string]string{}}
+	if err := tx.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = 'stamp'").Scan(&ld.next); err != nil {
+		return storage.Landed{}, err
+	}
+	if err := s.expect(ctx, tx, l.Expect); err != nil {
+		return storage.Landed{}, err
+	}
+	var parent sql.NullInt64
+	if err := tx.QueryRowContext(ctx, "SELECT max(id) FROM versions").Scan(&parent); err != nil {
+		return storage.Landed{}, err
+	}
+	d := storage.Landed{Tells: !l.Quiet, At: map[string]storage.Stamp{}}
+	if parent.Valid {
+		d.Parent = storage.Version(strconv.FormatInt(parent.Int64, 10))
+	}
+	for i, w := range l.Writes {
+		if err := s.landOne(ctx, ld, w, &d); err != nil {
+			if !w.MayFail {
+				return storage.Landed{}, fmt.Errorf("sqlitestore: write %d, %q: %w", i, w.Rel, err)
+			}
+			d.Failed = append(d.Failed, storage.WriteErr{Rel: w.Rel, Err: err})
+			continue
+		}
+		d.Written = append(d.Written, w.Rel)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE meta SET value = ? WHERE key = 'stamp'", ld.next); err != nil {
+		return storage.Landed{}, err
+	}
+	if l.Draft {
+		return d, nil
+	}
+	return d, s.version(ctx, ld, &d)
+}
+
+// expect: ErrChanged where an Expect doesn't hold: a rel there that
+// should not be, or not there, or at another stamp.
+func (s *Store) expect(ctx context.Context, tx *sql.Tx, es []storage.Expect) error {
+	for _, e := range es {
+		var n any
+		err := tx.QueryRowContext(ctx, "SELECT stamp FROM entries WHERE rel = ?", e.Rel).Scan(&n)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		there := err == nil
+		stamp, ok := n.(int64)
+		if there && (!ok || stamp <= 0) {
+			return fmt.Errorf("sqlitestore: the entry %q holds %v where its stamp belongs", e.Rel, n)
+		}
+		if there != !e.At.IsZero() || there && s.stampOf(stamp) != e.At {
+			return fmt.Errorf("%q: %w", e.Rel, storage.ErrChanged)
+		}
+	}
+	return nil
+}
+
+// landOne: one write, under a savepoint where it may fail, so a failure
+// takes back what it did and the rest goes on.
+func (s *Store) landOne(ctx context.Context, ld *landing, w storage.Write, d *storage.Landed) error {
+	if w.MayFail {
+		if _, err := ld.tx.ExecContext(ctx, "SAVEPOINT write"); err != nil {
+			return err
+		}
+	}
+	at, err := s.place(ctx, ld, w)
+	if w.MayFail && err != nil {
+		if _, serr := ld.tx.ExecContext(ctx, "ROLLBACK TO write"); serr != nil {
+			return errors.Join(err, serr)
+		}
+	}
+	if w.MayFail {
+		if _, serr := ld.tx.ExecContext(ctx, "RELEASE write"); serr != nil {
+			return errors.Join(err, serr)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	delete(d.At, w.From)
+	if delete(d.At, w.Rel); !at.IsZero() {
+		d.At[w.Rel] = at
+	}
+	for _, rel := range []string{w.Rel, w.From} {
+		if rel != "" && !ld.seen(rel) {
+			ld.touched = append(ld.touched, rel)
+		}
+	}
+	return nil
+}
+
+// seen: rel is one of the rels touched.
+func (ld *landing) seen(rel string) bool {
+	for _, t := range ld.touched {
+		if t == rel {
+			return true
+		}
+	}
+	return false
+}
+
+// place: the write w in place; the new stamp of w.Rel (zero for a
+// removal).
+func (s *Store) place(ctx context.Context, ld *landing, w storage.Write) (storage.Stamp, error) {
+	for _, rel := range []string{w.Rel, w.From} {
+		if _, ok := ld.before[rel]; rel != "" && !ok {
+			var landed sql.NullInt64
+			err := ld.tx.QueryRowContext(ctx, "SELECT landed FROM entries WHERE rel = ?", rel).Scan(&landed)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return storage.Stamp{}, err
+			}
+			ld.before[rel] = landed
+		}
+	}
+	switch {
+	case w.From != "":
+		return s.move(ctx, ld, w)
+	case w.Text == nil:
+		res, err := ld.tx.ExecContext(ctx, "DELETE FROM entries WHERE rel = ?", w.Rel)
+		if err != nil {
+			return storage.Stamp{}, err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return storage.Stamp{}, errors.Join(err, fmt.Errorf("%q: %w", w.Rel, storage.ErrNotExist))
+		}
+		return storage.Stamp{}, nil
+	}
+	blob, size, err := putBlob(ctx, ld.tx, []byte(*w.Text))
+	if err != nil {
+		return storage.Stamp{}, err
+	}
+	var writer any
+	if ld.l.Draft {
+		writer = ld.l.User
+	}
+	ld.next++
+	_, err = ld.tx.ExecContext(ctx, `INSERT INTO entries (rel, fold, kind, blob, stamp, modified, created, size, writer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (rel) DO UPDATE SET kind = excluded.kind, blob = excluded.blob, stamp = excluded.stamp, modified = excluded.modified, size = excluded.size, writer = excluded.writer`,
+		w.Rel, fold(w.Rel), s.kindOf(w.Rel), blob, ld.next, ld.now, ld.now, size, writer)
+	return s.stampOf(ld.next), err
+}
+
+// move: w.From's entry to w.Rel, with w.Text where given; an error where
+// From isn't there or Rel is (a move takes nothing's place).
+func (s *Store) move(ctx context.Context, ld *landing, w storage.Write) (storage.Stamp, error) {
+	var blob, created, size int64
+	err := ld.tx.QueryRowContext(ctx, "SELECT blob, created, size FROM entries WHERE rel = ?", w.From).Scan(&blob, &created, &size)
+	if errors.Is(err, sql.ErrNoRows) {
+		return storage.Stamp{}, fmt.Errorf("%q: %w", w.From, storage.ErrNotExist)
+	} else if err != nil {
+		return storage.Stamp{}, err
+	}
+	var there bool
+	if err := ld.tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM entries WHERE rel = ?)", w.Rel).Scan(&there); err != nil {
+		return storage.Stamp{}, err
+	} else if there {
+		return storage.Stamp{}, fmt.Errorf("%q: %w", w.Rel, fs.ErrExist)
+	}
+	if w.Text != nil {
+		if blob, size, err = putBlob(ctx, ld.tx, []byte(*w.Text)); err != nil {
+			return storage.Stamp{}, err
+		}
+	}
+	ld.next++
+	if _, err := ld.tx.ExecContext(ctx, "INSERT INTO entries (rel, fold, kind, blob, stamp, modified, created, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		w.Rel, fold(w.Rel), s.kindOf(w.Rel), blob, ld.next, ld.now, created, size); err != nil {
+		return storage.Stamp{}, err
+	}
+	if _, err := ld.tx.ExecContext(ctx, "DELETE FROM entries WHERE rel = ?", w.From); err != nil {
+		return storage.Stamp{}, err
+	}
+	ld.movedTo[w.Rel] = w.From
+	return s.stampOf(ld.next), nil
+}
+
+// putBlob: the blob of b, added where no blob holds the same bytes; its
+// id and size.
+func putBlob(ctx context.Context, tx *sql.Tx, b []byte) (int64, int64, error) {
+	sum := sha256.Sum256(b)
+	var id int64
+	err := tx.QueryRowContext(ctx, "SELECT id FROM blobs WHERE sha256 = ?", sum[:]).Scan(&id)
+	if err == nil || !errors.Is(err, sql.ErrNoRows) {
+		return id, int64(len(b)), err
+	}
+	var data any = b
+	if len(b) > chunkSize {
+		data = nil
+	}
+	res, err := tx.ExecContext(ctx, "INSERT INTO blobs (sha256, size, data) VALUES (?, ?, ?)", sum[:], len(b), data)
+	if err == nil {
+		id, err = res.LastInsertId()
+	}
+	for n := 0; err == nil && data == nil && n*chunkSize < len(b); n++ {
+		_, err = tx.ExecContext(ctx, "INSERT INTO chunks (blob, n, data) VALUES (?, ?, ?)", id, n, b[n*chunkSize:min(len(b), (n+1)*chunkSize)])
+	}
+	return id, int64(len(b)), err
+}
+
+// change: a row of changes.
+type change struct {
+	rel           string
+	how           int
+	after, before sql.NullInt64
+	from          any
+}
+
+// version: the version of what the Landing changed against the last one
+// (each touched rel's landed blob before and its blob now), its entries
+// marked landed; none where nothing changed.
+func (s *Store) version(ctx context.Context, ld *landing, d *storage.Landed) error {
+	after := map[string]sql.NullInt64{}
+	for _, rel := range ld.touched {
+		var blob sql.NullInt64
+		err := ld.tx.QueryRowContext(ctx, "SELECT blob FROM entries WHERE rel = ?", rel).Scan(&blob)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if blob.Valid {
+			if _, err := ld.tx.ExecContext(ctx, "UPDATE entries SET landed = blob, writer = NULL WHERE rel = ?", rel); err != nil {
+				return err
+			}
+		}
+		after[rel] = blob
+	}
+	var changes []change
+	for _, rel := range ld.touched {
+		if after[rel] == ld.before[rel] {
+			continue
+		}
+		d.Changed = append(d.Changed, rel)
+		if c, ok := s.changeOf(ld, rel, after); ok {
+			changes = append(changes, c)
+		}
+	}
+	if len(changes) == 0 {
+		return nil
+	}
+	res, err := ld.tx.ExecContext(ctx, "INSERT INTO versions (at, author, email, message) VALUES (?, ?, '', ?)", ld.now, ld.l.User, ld.l.Message)
+	if err != nil {
+		return err
+	}
+	id, err := res.LastInsertId()
+	for _, c := range changes {
+		if err != nil {
+			return err
+		}
+		_, err = ld.tx.ExecContext(ctx, "INSERT INTO changes (version, rel, how, blob, before, from_rel) VALUES (?, ?, ?, ?, ?, ?)",
+			id, c.rel, c.how, c.after, c.before, c.from)
+	}
+	d.Version = storage.Version(strconv.FormatInt(id, 10))
+	return err
+}
+
+// changeOf: the change of rel, which changed (after: each touched rel's
+// blob now): moved (from a rel of the last version), added, removed or
+// changed; none for a rel a move took away, whose move's row says it.
+func (s *Store) changeOf(ld *landing, rel string, after map[string]sql.NullInt64) (change, bool) {
+	b, a := ld.before[rel], after[rel]
+	c := change{rel: rel, how: howChanged, after: a, before: b}
+	from := ld.movedTo[rel]
+	switch {
+	case !b.Valid && from != "" && ld.before[from].Valid:
+		c.how, c.before, c.from = howMoved, ld.before[from], from
+	case !b.Valid:
+		c.how = howAdded
+	case !a.Valid && s.movedAway(ld, rel, after):
+		return change{}, false
+	case !a.Valid:
+		c.how = howRemoved
+	}
+	return c, true
+}
+
+// movedAway: rel is gone because a move took it to a rel whose change is
+// that move (its row says so: no row of rel's own).
+func (s *Store) movedAway(ld *landing, rel string, after map[string]sql.NullInt64) bool {
+	for to, from := range ld.movedTo {
+		if from == rel && after[to].Valid && !ld.before[to].Valid && ld.before[rel].Valid {
+			return true
+		}
+	}
+	return false
+}

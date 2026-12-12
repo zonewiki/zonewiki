@@ -194,6 +194,32 @@ func (p scopePart) covers(rel string) bool {
 	return false
 }
 
+// Prefixes: the prefixes of the rels a store reads by range for s (a
+// database's key range): every rel s covers begins with one, "" for a part
+// that is the whole wiki or the top folder's own pages; none for the zero
+// Scope; none of them begins with another, so no rel is read twice. What
+// a range holds beyond s (what But leaves out, what lies below an In's
+// folder) the store drops by Covers.
+func (s Scope) Prefixes() []string {
+	var out []string
+	for _, p := range s.parts {
+		pre := ""
+		if p.kind != partWhole && p.folder != "" {
+			pre = p.folder + "/"
+		}
+		out = append(out, pre)
+	}
+	slices.Sort(out)
+	out = slices.Compact(out)
+	kept := out[:0]
+	for _, pre := range out {
+		if len(kept) == 0 || !strings.HasPrefix(pre, kept[len(kept)-1]) {
+			kept = append(kept, pre)
+		}
+	}
+	return kept
+}
+
 // within: rel is folder or lies below it.
 func within(rel, folder string) bool { return rel == folder || strings.HasPrefix(rel, folder+"/") }
 

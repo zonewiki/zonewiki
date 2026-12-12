@@ -18,6 +18,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
+	"zonewiki/internal/storage"
 
 	_ "modernc.org/sqlite" // the driver, registered as "sqlite"
 )
@@ -37,15 +39,29 @@ type Options struct {
 	// every commit (synchronous NORMAL, not FULL): for ZONE_SYNC off,
 	// where a crash may lose the last writes but never breaks the file.
 	NoSync bool
+	// Hooks: what Land calls after each version (storage.Hooks).
+	Hooks storage.Hooks
+	// busy: how long a write waits for another process's lock before
+	// ErrBusy; zero: busyWait. A test's, to see ErrBusy without waiting.
+	busy time.Duration
 }
 
+// busyWait: how long a write waits for another's lock (busy_timeout).
+const busyWait = 5 * time.Second
+
 // Store: a wiki kept in one SQLite database; made by Open, ended by Close.
+// It is a storage.Store.
 type Store struct {
 	write *sql.DB // one connection; its transactions begin IMMEDIATE
 	read  *sql.DB // up to readConns, query_only
+	rules storage.NameRules
+	hooks storage.Hooks
+	id    [2]int64 // meta's 'store', the first two numbers of every stamp
 }
 
-// Open: the store in the database file at path, made there (with its
+// Open: the store in the database file at path, holding to rules on every
+// method (an error where rules has no page rule: every name would be
+// refused), made there (with its
 // tables, at SchemaVersion) when the file is missing or empty. It refuses,
 // and changes nothing, where the database was made at another schema
 // version (ErrNewerSchema for a newer one), where it holds tables and no
@@ -54,7 +70,10 @@ type Store struct {
 // readers would then wait for the writer. What it refuses it asks on a
 // read-only connection without pragmas (probe), so the file isn't
 // switched to WAL or locked for writing first.
-func Open(ctx context.Context, path string, o Options) (*Store, error) {
+func Open(ctx context.Context, path string, rules storage.NameRules, o Options) (*Store, error) {
+	if rules.Page == nil {
+		return nil, errors.New("sqlitestore: no page name rule")
+	}
 	name := "file:" + (&url.URL{Path: path}).EscapedPath() + "?"
 	fresh, err := probe(ctx, path, name)
 	if err != nil {
@@ -64,8 +83,12 @@ func Open(ctx context.Context, path string, o Options) (*Store, error) {
 	if o.NoSync {
 		durability = "NORMAL"
 	}
+	busy := o.busy
+	if busy == 0 {
+		busy = busyWait
+	}
 	pragmas := url.Values{"_pragma": {
-		"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(" + durability + ")",
+		fmt.Sprintf("busy_timeout(%d)", busy.Milliseconds()), "journal_mode(WAL)", "synchronous(" + durability + ")",
 		"foreign_keys(1)", "cache_size(-2000)", "mmap_size(0)",
 	}}
 	w, err := sql.Open("sqlite", name+pragmas.Encode()+"&_txlock=immediate")
@@ -73,7 +96,7 @@ func Open(ctx context.Context, path string, o Options) (*Store, error) {
 		return nil, err
 	}
 	w.SetMaxOpenConns(1)
-	s := &Store{write: w}
+	s := &Store{write: w, rules: rules, hooks: o.Hooks}
 	if err := s.prepare(ctx, fresh); err != nil {
 		w.Close()
 		return nil, fmt.Errorf("sqlitestore %s: %w", path, err)
@@ -84,7 +107,29 @@ func Open(ctx context.Context, path string, o Options) (*Store, error) {
 		return nil, err
 	}
 	s.read.SetMaxOpenConns(readConns)
+	if s.id, err = readID(ctx, s.read); err != nil {
+		s.Close()
+		return nil, fmt.Errorf("sqlitestore %s: %w", path, err)
+	}
 	return s, nil
+}
+
+// readID: meta's 'store', 32 hex digits, as the two numbers every stamp
+// of the store begins with; an error for anything else.
+func readID(ctx context.Context, db *sql.DB) ([2]int64, error) {
+	var text string
+	if err := db.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = 'store'").Scan(&text); err != nil {
+		return [2]int64{}, err
+	}
+	b, err := hex.DecodeString(text)
+	if err != nil || len(b) != 16 {
+		return [2]int64{}, fmt.Errorf("the store's id %q is no 32 hex digits", text)
+	}
+	var id [2]int64
+	for i, x := range b {
+		id[i/8] = id[i/8]<<8 | int64(x)
+	}
+	return id, nil
 }
 
 // Close: both pools closed; the store isn't used after.

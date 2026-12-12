@@ -196,3 +196,27 @@ func TestAScopeForAnyFileReachesZonewikisFolders(t *testing.T) {
 		t.Errorf("no kind: %v", err)
 	}
 }
+
+// A scope's prefixes cover every rel it covers, each once, none for the
+// zero Scope.
+func TestAScopesPrefixesCoverItOnce(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		s    Scope
+		want string
+	}{
+		"zero":            {Scope{}, ""},
+		"Whole":           {Whole().But("spaces"), `""`},
+		`In("")`:          {In(""), `""`},
+		"Under, In":       {Under("notes", "notes-x").And(In("a/b")), `"a/b/" "notes-x/" "notes/"`},
+		"nested":          {Under("a/b", "a").And(Under("a/b/c")), `"a/"`},
+		"top and folders": {Under("a").And(In("")), `""`},
+		"twice":           {Under("a").And(In("a")), `"a/"`},
+	}
+	for name, c := range cases {
+		got := Scope.Prefixes(c.s)
+		if s := strings.Trim(fmt.Sprintf("%q", got), "[]"); s != c.want {
+			t.Errorf("%s: %s, want %s", name, s, c.want)
+		}
+	}
+}

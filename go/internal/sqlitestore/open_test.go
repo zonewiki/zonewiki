@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"testing"
+	"zonewiki/internal/storage/storagetest"
 )
 
 // sqliteOpenFresh: a store opened in a new database under t's folder, and
@@ -19,7 +20,7 @@ import (
 func sqliteOpenFresh(t *testing.T, o Options) (*Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "wiki?#%.db") // characters a URI would take apart
-	s, err := Open(context.Background(), path, o)
+	s, err := Open(context.Background(), path, storagetest.Rules(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +112,7 @@ func TestOpenAgainKeepsTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
-	s, err := Open(context.Background(), path, Options{})
+	s, err := Open(context.Background(), path, storagetest.Rules(), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +132,7 @@ func TestOpenRefusesANewerSchemaAndLeavesIt(t *testing.T) {
 	if _, err := raw.Exec("PRAGMA user_version = 2"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(context.Background(), path, Options{}); !errors.Is(err, ErrNewerSchema) {
+	if _, err := Open(context.Background(), path, storagetest.Rules(), Options{}); !errors.Is(err, ErrNewerSchema) {
 		t.Fatalf("Open of a newer schema: %v, want ErrNewerSchema", err)
 	}
 	if v := sqliteAsk[int](t, raw, "PRAGMA user_version"); v != 2 {
@@ -150,7 +151,7 @@ func TestOpenRefusesADatabaseItDidNotMake(t *testing.T) {
 		if _, err := raw.Exec(q); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Open(context.Background(), path, Options{}); err == nil || errors.Is(err, ErrNewerSchema) {
+		if _, err := Open(context.Background(), path, storagetest.Rules(), Options{}); err == nil || errors.Is(err, ErrNewerSchema) {
 			t.Errorf("%s: Open answered %v, want a refusal", name, err)
 		}
 		if n := sqliteAsk[int](t, raw, "SELECT count(*) FROM sqlite_schema WHERE name = 'meta'"); n != 0 {
@@ -165,7 +166,7 @@ func TestOpenRefusesAFileThatIsNoDatabase(t *testing.T) {
 	if err := os.WriteFile(path, text, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := Open(context.Background(), path, Options{}); err == nil {
+	if s, err := Open(context.Background(), path, storagetest.Rules(), Options{}); err == nil {
 		s.Close()
 		t.Fatal("Open took a page for a database")
 	}
@@ -204,7 +205,7 @@ func TestOpenLeavesAFileItRefusesByteForByte(t *testing.T) {
 	}
 	for name, qs := range cases {
 		path, before := sqliteForeign(t, qs...)
-		if _, err := Open(context.Background(), path, Options{}); err == nil {
+		if _, err := Open(context.Background(), path, storagetest.Rules(), Options{}); err == nil {
 			t.Fatalf("%s: Open took it", name)
 		} else if name == "a newer schema" && !errors.Is(err, ErrNewerSchema) {
 			t.Errorf("%s: %v, want ErrNewerSchema", name, err)
@@ -222,7 +223,7 @@ func TestOpenLeavesAFileItRefusesByteForByte(t *testing.T) {
 
 func TestOpenRefusesAStoreWithoutWhatItReadsAtOpen(t *testing.T) {
 	path, _ := sqliteForeign(t, "PRAGMA user_version = 1")
-	if s, err := Open(context.Background(), path, Options{}); err == nil {
+	if s, err := Open(context.Background(), path, storagetest.Rules(), Options{}); err == nil {
 		s.Close()
 		t.Error("a database at the schema's version without its tables was taken as a store")
 	}
@@ -231,7 +232,7 @@ func TestOpenRefusesAStoreWithoutWhatItReadsAtOpen(t *testing.T) {
 	if _, err := sqliteRaw(t, path).Exec("DELETE FROM meta WHERE key = 'store'"); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := Open(context.Background(), path, Options{}); err == nil {
+	if s, err := Open(context.Background(), path, storagetest.Rules(), Options{}); err == nil {
 		s.Close()
 		t.Error("a store without its id in meta was opened")
 	}

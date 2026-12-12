@@ -623,12 +623,17 @@ var storageLayerImports = map[string]map[string]string{
 		"zonewiki/internal/storage":   "the interface it is a store of",
 		"zonewiki/internal/pagefiles": "the pure half of the pages' files: line ends (Newlines), a path's links followed (ResolvePath)",
 	},
+	"internal/sqlitestore": {
+		"zonewiki/internal/storage":   "the interface it is a store of",
+		"zonewiki/internal/pagefiles": "the pure half of the pages' files: line ends (Newlines), as the git store's",
+	},
 }
 
 // storageLayerTestImports: what the tests of storageLayerImports' folders
 // may import besides, each with why.
 var storageLayerTestImports = map[string]map[string]string{
-	"internal/gitstore": {"zonewiki/internal/storage/storagetest": "the contract every store's tests run"},
+	"internal/gitstore":    {"zonewiki/internal/storage/storagetest": "the contract every store's tests run"},
+	"internal/sqlitestore": {"zonewiki/internal/storage/storagetest": "the contract every store's tests run"},
 }
 
 // TestStoragesImportOnlyLeaves: the files of the storage interface and its

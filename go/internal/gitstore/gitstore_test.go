@@ -42,6 +42,15 @@ func TestGitstoreHoldsThePagesContract(t *testing.T) {
 	}, func(t *testing.T, st storage.Pages, rel string) { gitstoreUnlistable(t, st.(*Store), rel) })
 }
 
+// The git store holds the store's contract as far as it has the store's
+// operations: none yet (storagetest's onlyYet).
+func TestGitstoreHoldsTheStoresContract(t *testing.T) {
+	t.Parallel()
+	storagetest.RunStore(t, "git", func(t *testing.T, rules storage.NameRules, _ storage.Hooks, files map[string]string) storage.Pages {
+		return gitstoreWith(t, rules, files)
+	}, func(t *testing.T, st storage.Pages, rel string) { gitstoreUnlistable(t, st.(*Store), rel) })
+}
+
 // gitstoreFails: a store over a wiki with notes/a and the folder notes/deep,
 // for the failure tests.
 func gitstoreFails(t *testing.T) *Store {
