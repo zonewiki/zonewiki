@@ -23,7 +23,7 @@ import (
 // name rules the wiki hands it. It holds nothing else: no page list, no
 // stamps. It is a storage.Pages.
 type Store struct {
-	root  string // the wiki's folder, its links followed (resolveStrictly)
+	root  string // the wiki's folder, absolute, its links followed (resolveStrictly)
 	rules storage.NameRules
 	opts  Options
 	// failAt: a test's failure of a Land's placing ("write") or take-back
@@ -41,7 +41,14 @@ func Open(dir string, rules storage.NameRules, opts Options) (*Store, error) {
 	if rules.Page == nil {
 		return nil, errors.New("gitstore: no page name rule")
 	}
-	root, err := resolveStrictly(filepath.Clean(dir))
+	// Absolute (and clean), so every git the store runs is pinned to the
+	// wiki's own repository by its full path (historyRepo), never one
+	// found from wherever the process stands.
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, fmt.Errorf("gitstore: %w", err)
+	}
+	root, err := resolveStrictly(abs)
 	if err != nil {
 		return nil, fmt.Errorf("gitstore: %w", err)
 	}

@@ -59,10 +59,13 @@ func (s *Store) historyRepo(ctx context.Context) (gitrepo.Repo, gitrepo.Call, er
 	if _, ok := ctx.Deadline(); ok {
 		call.Timeout = 30 * 24 * time.Hour
 	}
-	// Git looks for the repository in the wiki's folder alone: a .git
-	// there it can't read (a damaged HEAD) is an error, never a
-	// repository around the wiki found by walking up.
-	return gitrepo.Repo{Dir: s.root, Env: []string{"GIT_CEILING_DIRECTORIES=" + filepath.Dir(s.root)}}, call, nil
+	// Git is handed the wiki's repository and work tree outright (root is
+	// absolute, Open), so it looks for no repository: a .git it can't
+	// read (a damaged HEAD) is an error, never a repository around the
+	// wiki found by walking up. Not GIT_CEILING_DIRECTORIES: git ignores
+	// a relative entry and splits a path at its ':'.
+	env := []string{"GIT_DIR=" + filepath.Join(s.root, ".git"), "GIT_WORK_TREE=" + s.root}
+	return gitrepo.Repo{Dir: s.root, Env: env}, call, nil
 }
 
 // gitFailed: the error of a git that failed.

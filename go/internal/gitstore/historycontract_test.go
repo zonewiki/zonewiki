@@ -229,6 +229,44 @@ func TestGitstoreUnversionedTellsTheIndexApart(t *testing.T) {
 func TestGitstoreHistoryOfADamagedRepositoryIsAnError(t *testing.T) {
 	t.Parallel()
 	outer := t.TempDir()
+	wiki, sha := historyDamagedOuter(t, outer)
+	historyDamagedCheck(t, wiki, sha)
+}
+
+// The same where the wiki's root is relative ("wiki" from the outer
+// folder, "." from the wiki's): git ignores a relative
+// GIT_CEILING_DIRECTORIES, so only the wiki's repository named outright
+// keeps git from walking up to the outer one.
+func TestGitstoreHistoryOfADamagedRepositoryByARelativeRoot(t *testing.T) {
+	outer := t.TempDir()
+	wiki, sha := historyDamagedOuter(t, outer)
+	t.Run("wiki", func(t *testing.T) {
+		t.Chdir(outer)
+		historyDamagedCheck(t, "wiki", sha)
+	})
+	t.Run("dot", func(t *testing.T) {
+		t.Chdir(wiki)
+		historyDamagedCheck(t, ".", sha)
+	})
+}
+
+// The same where the wiki's parent has a ':' in its name, which splits
+// a GIT_CEILING_DIRECTORIES list in two.
+func TestGitstoreHistoryOfADamagedRepositoryUnderAColon(t *testing.T) {
+	t.Parallel()
+	outer := filepath.Join(t.TempDir(), "a:b")
+	if err := os.Mkdir(outer, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wiki, sha := historyDamagedOuter(t, outer)
+	historyDamagedCheck(t, wiki, sha)
+}
+
+// historyDamagedOuter: a repository in outer with o.md committed, and a
+// wiki repository in outer/wiki with a.md committed; the wiki's folder
+// and the outer commit's id.
+func historyDamagedOuter(t *testing.T, outer string) (string, string) {
+	t.Helper()
 	historyGitRun(t, outer, "x", time.Now(), "init", "-q", "-b", "main")
 	historyGitWrite(t, outer, "o.md", "outer secret\n")
 	historyGitRun(t, outer, "x", time.Now(), "add", "-A")
@@ -239,7 +277,14 @@ func TestGitstoreHistoryOfADamagedRepositoryIsAnError(t *testing.T) {
 	historyGitWrite(t, wiki, "a.md", "a\n")
 	historyGitRun(t, wiki, "x", time.Now(), "add", "-A")
 	historyGitRun(t, wiki, "x", time.Now(), "commit", "-q", "-m", "wiki")
-	st, err := Open(wiki, storagetest.Rules())
+	return wiki, sha
+}
+
+// historyDamagedCheck: the store opened at dir, its .git broken, answers
+// every history ask with an error and nothing of the outer commit sha.
+func historyDamagedCheck(t *testing.T, dir, sha string) {
+	t.Helper()
+	st, err := Open(dir, storagetest.Rules())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,6 +296,9 @@ func TestGitstoreHistoryOfADamagedRepositoryIsAnError(t *testing.T) {
 	}
 	if text, err := st.TextAt(ctx, storage.Version(sha), "o.md"); err == nil {
 		t.Errorf("TextAt of the outer repository's commit: %q, want an error", text)
+	}
+	if v, err := st.Head(ctx); err == nil {
+		t.Errorf("Head of a damaged .git: %q, want an error", v)
 	}
 	if got, err := st.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()}); err == nil {
 		t.Errorf("Unversioned of a damaged .git: %v, want an error", got)
