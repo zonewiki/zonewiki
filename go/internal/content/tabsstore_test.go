@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -187,5 +188,68 @@ func TestTabsOfACorruptRegistryRefused(t *testing.T) {
 		if err := cn.SetTabs(access.AsUser(who), s, def, tabsStoreSet("x")); err == nil || fileText(t, path) != `{"lists": [` {
 			t.Errorf("%s: %v\n%s", owner, err, fileText(t, path))
 		}
+	}
+}
+
+// tabsOfShared: the shared registry written by hand: everyone's tabs of
+// All tasks, and My tasks' tabs that are no one's there (a hand edit).
+func tabsOfShared(t *testing.T, cn *Content) {
+	t.Helper()
+	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner)
+	if err := os.MkdirAll(strings.TrimSuffix(path, "lists.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	text := `{"lists": [], "all_tabs": [{"name": "Everything", "open": "1"}, {"name": "Team secret", "filter": "#hush"}],
+"mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Stray", "filter": "#stray"}]}`
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Which tabs of All tasks each one gets: a member of the main space
+// everyone's and their own; one outside it, a connection not given it and
+// a visitor none of everyone's (nil: the view shows its default), though
+// the shared registry has them; one with no own registry no own tabs.
+func TestTabsOfEveryonesOnlyToTheMainSpace(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	tabsOfShared(t, cn)
+	alice := access.AsUser("alice")
+	own := tabsStoreSet("Mine")[1:]
+	if err := cn.SetTabs(alice, tasksyntax.OwnAllTabs, []tasksyntax.TaskTab{}, own); err != nil {
+		t.Fatal(err)
+	}
+	if shared := cn.TabsOf(alice, tasksyntax.SharedAllTabs); !cn.SeesShared(alice) || len(shared) != 2 || shared[1].Name != "Team secret" {
+		t.Errorf("alice, a member: %v %+v", cn.SeesShared(alice), shared)
+	}
+	if got := cn.TabsOf(alice, tasksyntax.OwnAllTabs); !slices.Equal(got, own) {
+		t.Errorf("alice's own: %+v", got)
+	}
+	for _, who := range []access.Asker{access.AsUser("bob"), {Name: "alice", OnlySpaces: true}, access.AsUser(store.Visitor)} {
+		if got := cn.TabsOf(who, tasksyntax.SharedAllTabs); cn.SeesShared(who) || got != nil {
+			t.Errorf("%+v: %v %+v", who, cn.SeesShared(who), got)
+		}
+	}
+	for _, who := range []access.Asker{{}, {Name: "alice", NoPrivate: true}, access.AsUser(store.Visitor)} {
+		if got := cn.TabsOf(who, tasksyntax.OwnAllTabs); got != nil {
+			t.Errorf("%+v, no own registry: %+v", who, got)
+		}
+	}
+}
+
+// My tasks' tabs are one's own registry's: one with no private folder (the
+// nameless asker, a visitor) or not given it has none, nil, and never
+// those a hand edit put in the shared registry.
+func TestMyTabsOfNoPrivateFolderNone(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	tabsOfShared(t, cn)
+	for _, who := range []access.Asker{{}, access.AsUser(store.Visitor), {Name: "alice", NoPrivate: true}} {
+		if got := cn.TabsOf(who, tasksyntax.MineTabs); got != nil {
+			t.Errorf("%+v: %+v", who, got)
+		}
+	}
+	if got := cn.TabsOf(access.AsUser("alice"), tasksyntax.MineTabs); len(got) != 2 || got[1].Name != "Today" {
+		t.Errorf("alice's, the default: %+v", got)
 	}
 }

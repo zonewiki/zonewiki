@@ -153,3 +153,38 @@ func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
 		t.Error("a visitor has own tabs")
 	}
 }
+
+// data-tabs-whose offers a set exactly where its save would pass
+// (TabsRefused): not to a read-only connection, nor My tasks' to one with
+// no own registry, who is shown the default and no set to save.
+func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	wk.Settings().Users["bob"].Role = people.RoleAdmin
+	sv := web(wk)
+	render := func(who asker.Asker, params wiki.TasksParams) string {
+		return sv.buildTasksEmbed(&wiki.Req{User: who}, params, 0, false, "", "", "")
+	}
+	for _, c := range []struct {
+		who       asker.Asker
+		mine, all string
+	}{
+		{wiki.AsUser("alice"), "mine", "own"},
+		{asker.Asker{Name: "alice", ReadOnly: true}, "", ""},
+		{asker.Asker{Name: "alice", NoPrivate: true}, "", ""},
+		{asker.Asker{Name: "alice", OnlySpaces: true}, "mine", "own"},
+		{wiki.AsUser("bob"), "mine", "own shared"},
+		{asker.Asker{Name: "bob", ReadOnly: true}, "", ""},
+		{asker.User(wiki.Visitor), "", ""},
+	} {
+		mine, all := render(c.who, wk.MineParams(c.who)), render(c.who, sv.allTasksParams(c.who))
+		gotMine, _ := tabsViewAttr(mine, "data-tabs-whose")
+		gotAll, _ := tabsViewAttr(all, "data-tabs-whose")
+		if gotMine != c.mine || gotAll != c.all {
+			t.Errorf("%+v: My tasks %q, All tasks %q", c.who, gotMine, gotAll)
+		}
+		if _, ok := tabsViewAttr(mine, "data-tabs-mine"); ok != (wk.PrivateFolder(c.who) != "" && !c.who.NoPrivate) {
+			t.Errorf("%+v: data-tabs-mine %v", c.who, ok)
+		}
+	}
+}

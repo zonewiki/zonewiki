@@ -247,23 +247,38 @@ func (cn *Content) SeesShared(user access.Asker) bool {
 }
 
 // TabsOf: set s of user's tabs as a view shows them (TabsIn), what the page
-// draws and a save of them compares with (SetTabs' was): My tasks' from the
-// registry MineParams reads; everyone's of All tasks to who sees the shared
-// registry (SeesShared), their own of All tasks to who has a registry of
-// their own (listRegistries). nil: not user's to see, whom All tasks shows
-// its default (or nothing of their own) instead.
+// draws and a save of them compares with (SetTabs' was): My tasks' from
+// user's own registry, to who has one (inboxRefused: never the shared
+// registry's, where MineOwner would point one with no private folder);
+// those of All tasks as AllTabs gives them. nil: not user's to see, whom
+// the view shows its default (or nothing of their own) instead.
 func (cn *Content) TabsOf(user access.Asker, s tasksyntax.TabSet) []tasksyntax.TaskTab {
 	if s == tasksyntax.MineTabs {
+		if cn.inboxRefused(user) != nil {
+			return nil
+		}
 		return tasksyntax.TabsIn(cn.mineRegistry(user), s, cn.TaskFiles.ListsPath(cn.MineOwner(user)))
 	}
-	shared, own, _ := cn.listRegistries(user)
-	switch {
-	case s == tasksyntax.SharedAllTabs && cn.SeesShared(user):
-		return tasksyntax.TabsIn(shared, s, cn.TaskFiles.ListsPath(taskmodel.SharedOwner))
-	case s == tasksyntax.OwnAllTabs && own != nil:
-		return tasksyntax.TabsIn(own, s, cn.TaskFiles.ListsPath(taskmodel.UserOwner(user.Name)))
+	shared, own := cn.AllTabs(user)
+	if s == tasksyntax.SharedAllTabs {
+		return shared
 	}
-	return nil
+	return own
+}
+
+// AllTabs: the two sets of tabs of All tasks user gets, from one read of
+// their registries (listRegistries): everyone's to who sees the shared
+// registry (SeesShared), their own to who has a registry of their own;
+// nil where not (TabsOf).
+func (cn *Content) AllTabs(user access.Asker) (shared, own []tasksyntax.TaskTab) {
+	sharedReg, ownReg, _ := cn.listRegistries(user)
+	if cn.SeesShared(user) {
+		shared = tasksyntax.TabsIn(sharedReg, tasksyntax.SharedAllTabs, cn.TaskFiles.ListsPath(taskmodel.SharedOwner))
+	}
+	if ownReg != nil {
+		own = tasksyntax.TabsIn(ownReg, tasksyntax.OwnAllTabs, cn.TaskFiles.ListsPath(taskmodel.UserOwner(user.Name)))
+	}
+	return shared, own
 }
 
 // SetMineParams writes user's settings of My tasks with those of set
@@ -336,21 +351,20 @@ func (cn *Content) AllTasksRefused(user access.Asker) error {
 	return nil
 }
 
-// tabsOwner: whose registry set s is in for user, and why user may not
-// change it there: everyone's of All tasks is the shared registry's
-// (AllTasksRefused); My tasks' and one's own of All tasks are in user's
-// registry, so one with no private folder, or not given it, has none and
-// is refused before any registry is named (MineOwner would name the
-// shared one).
-func (cn *Content) tabsOwner(user access.Asker, s tasksyntax.TabSet) (access.Owner, error) {
+// TabsRefused: why user may not change set s of their tabs, nil when they
+// may; what a save asks (SetTabs) and the page offers by (data-tabs-whose).
+// Everyone's of All tasks are the shared registry's (AllTasksRefused); My
+// tasks' and one's own of All tasks are in user's registry, so one with
+// no private folder, or not given it, has none and is refused before any
+// registry is named (MineOwner would name the shared one).
+func (cn *Content) TabsRefused(user access.Asker, s tasksyntax.TabSet) error {
 	if s == tasksyntax.SharedAllTabs {
-		return taskmodel.SharedOwner, cn.AllTasksRefused(user)
+		return cn.AllTasksRefused(user)
 	}
 	if err := cn.inboxRefused(user); err != nil {
-		return taskmodel.SharedOwner, err
+		return err
 	}
-	owner := taskmodel.UserOwner(user.Name)
-	return owner, cn.CapRefused(user, cn.OwnerPlace(owner))
+	return cn.CapRefused(user, cn.OwnerPlace(taskmodel.UserOwner(user.Name)))
 }
 
 // SetTabs writes set s of user's tabs (My tasks', everyone's of All tasks,
@@ -361,11 +375,15 @@ func (cn *Content) tabsOwner(user access.Asker, s tasksyntax.TabSet) (access.Own
 // registry written: anything else is ErrTabsChanged, a registry that can't
 // be read refuses (never "no tabs").
 func (cn *Content) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []tasksyntax.TaskTab) error {
-	owner, err := cn.tabsOwner(user, s)
-	if err != nil {
+	if err := cn.TabsRefused(user, s); err != nil {
 		return err
 	}
-	if tabs, err = tasksyntax.CheckTabs(tabs, s); err != nil {
+	owner := taskmodel.UserOwner(user.Name)
+	if s == tasksyntax.SharedAllTabs {
+		owner = taskmodel.SharedOwner
+	}
+	tabs, err := tasksyntax.CheckTabs(tabs, s)
+	if err != nil {
 		return err
 	}
 	words := commitwords.MyTabsChanged.Say()

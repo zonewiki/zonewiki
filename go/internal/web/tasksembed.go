@@ -415,17 +415,19 @@ type viewTabs struct {
 }
 
 // tabsOf: the tabs the view with params shows user. My tasks: their own set
-// (MineTabs). All tasks: everyone's (the shared registry's) to who sees the
-// main space (SeesShared), else the default of the params they get
-// (allTasksParams), then their own (OwnAllTabs) where they have a private
-// place, MergeTabs. A list, the Inbox, Updates and an embed on a page (its
-// Src.Index >= 0): the default of its params (DefaultTabs).
+// (MineTabs), to who has one. All tasks: everyone's (the shared registry's)
+// to who sees the main space (SeesShared), else the default of the params
+// they get (allTasksParams), then their own (OwnAllTabs) where they have a
+// private place, MergeTabs. A list, the Inbox, Updates, an embed on a page
+// (its Src.Index >= 0) and My tasks of one with no own registry: the
+// default of its params (DefaultTabs).
 func (sv *Server) tabsOf(user asker.Asker, params wiki.TasksParams) viewTabs {
 	if params.Src != nil && params.Src.Index < 0 {
 		switch paramsScope(params) {
 		case tasksyntax.MineScope:
-			mine := sv.wk.TabsOf(user, tasksyntax.MineTabs)
-			return viewTabs{Tabs: tabViews(mine, nil), Mine: string(tasksyntax.EncodeTabs(mine)), Whose: "mine"}
+			if mine := sv.wk.TabsOf(user, tasksyntax.MineTabs); mine != nil {
+				return viewTabs{Tabs: tabViews(mine, nil), Mine: string(tasksyntax.EncodeTabs(mine)), Whose: sv.tabsWhose(user, tasksyntax.MineTabs)}
+			}
 		case "":
 			return sv.allTasksTabs(user, params)
 		}
@@ -437,22 +439,30 @@ func (sv *Server) tabsOf(user asker.Asker, params wiki.TasksParams) viewTabs {
 // tabsOf says.
 func (sv *Server) allTasksTabs(user asker.Asker, params wiki.TasksParams) viewTabs {
 	var v viewTabs
-	var whose []string
-	shared := sv.wk.TabsOf(user, tasksyntax.SharedAllTabs)
+	shared, own := sv.wk.AllTabs(user)
 	if shared != nil {
 		v.Shared = string(tasksyntax.EncodeTabs(shared))
 	} else {
 		shared = tasksyntax.DefaultTabs(params)
 	}
-	own := sv.wk.TabsOf(user, tasksyntax.OwnAllTabs)
 	if own != nil {
-		v.Own, whose = string(tasksyntax.EncodeTabs(own)), append(whose, "own")
+		v.Own = string(tasksyntax.EncodeTabs(own))
 	}
-	if sv.setsAllTasks(user) {
-		whose = append(whose, "shared")
-	}
-	v.Tabs, v.Whose = tabViews(tasksyntax.MergeTabs(shared, own), own), strings.Join(whose, " ")
+	v.Tabs, v.Whose = tabViews(tasksyntax.MergeTabs(shared, own), own), sv.tabsWhose(user, tasksyntax.OwnAllTabs, tasksyntax.SharedAllTabs)
 	return v
+}
+
+// tabsWhose: of sets, those user may save (TabsRefused, which the save
+// asks), by name as data-tabs-whose has them, spaces between.
+func (sv *Server) tabsWhose(user asker.Asker, sets ...tasksyntax.TabSet) string {
+	names := map[tasksyntax.TabSet]string{tasksyntax.MineTabs: "mine", tasksyntax.OwnAllTabs: "own", tasksyntax.SharedAllTabs: "shared"}
+	var whose []string
+	for _, s := range sets {
+		if sv.wk.TabsRefused(user, s) == nil {
+			whose = append(whose, names[s])
+		}
+	}
+	return strings.Join(whose, " ")
 }
 
 // tabViews: tabs as the tab control draws them (viewTab), those of own's
