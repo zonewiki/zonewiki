@@ -1501,7 +1501,7 @@ The tab is there where Zonewiki sends mail (the deployment's mail server, `ZONE_
 | the day starts: what is new on my tasks, which pages I watch changed, and what is due today | The morning's mail, below | once a morning, and only one that has something |
 
 The first three come with the task's link where Zonewiki knows its address (`base-url`), sent in the background (a write doesn't wait for the mail server; a failure is in Zonewiki's log), never for what you did yourself.
-Each mail's last line says why it was sent and where to turn it off: the Notifications tab, by its link where Zonewiki knows its address (`mailFooter`).
+Each mail's last line says why it was sent and where to turn it off: the Notifications tab, by its link where Zonewiki knows its address (`MailFooter`).
 A viewer, to whom no task is given, has the mention's alone of these three, for a page that names them.
 
 ### The morning's mail
@@ -1546,7 +1546,7 @@ How: the choice is kept as anyone's (How the choices are kept in `docs/spec/user
 `.zone/digest.json` keeps, a user, the last day looked into and the moment up to which they were told (`{"alice": {"day": "2026-11-25", "at": 1764054000}}`, out of git, owner-only); it is written before the mail goes out, so a mail is rather lost than sent twice, and the first mail tells of the last 24 hours.
 `digestFor` asks everything as the user the mail goes to (`AsUser`): `UpdatesFor` and `NewsAll` for the tasks (the rule of Updates), `WatchNewsFor` for the pages (the rule of the count), `MineFilter` for what is due; nothing in it that they don't see, and nothing of a task or page they see no longer.
 While the mails go out Zonewiki doesn't exit for being idle (`DigestsRunning`, `idleLongEnough`).
-After each look the loop leaves `.zone/wake` as `nextWake` says (`WriteWake`); a change to the settings has it look at once (`kickDigests`), and a user's change of which mail they get writes the file itself (`SetMineParams`).
+After each look the loop leaves `.zone/wake` as `nextWake` says (`WriteWake`); a change to the settings has it look at once (`KickDigests`), and a user's change of which mail they get writes the file itself (`SetMineParams`).
 A mail that fails is in Zonewiki's log, and not sent again.
 
 ### What you have seen
