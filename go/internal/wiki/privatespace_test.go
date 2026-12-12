@@ -13,8 +13,8 @@ import (
 // whose name is no space's: ~alice is none, so its files are no made
 // space's, in the book or in what the commands list.
 func TestAPrivateSpacesFileIsNoMadeSpaces(t *testing.T) {
-	wk := spacesWiki(t)
-	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	wk := spacesSpacesWiki(t)
+	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	names, err := wk.spaceFileNames()
 	if err != nil || slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "~") || n == "journal" }) {
 		t.Errorf("%v %v", names, err)
@@ -30,9 +30,9 @@ func TestAPrivateSpacesFileIsNoMadeSpaces(t *testing.T) {
 // made space's is (no Delete, no Rename), and to anyone else none of it is
 // there.
 func TestAPrivateSpacesPagesStayInTheirUsersSight(t *testing.T) {
-	wk := spacesWiki(t)
-	writePages(t, wk, "spaces/~/alice/note", "spaces/~/alice/journal/index", "spaces/~/alice/journal/day")
-	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	wk := spacesSpacesWiki(t)
+	spacesWritePages(t, wk, "spaces/~/alice/note", "spaces/~/alice/journal/index", "spaces/~/alice/journal/day")
+	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	alice, bob := &Req{User: AsUser("alice")}, &Req{User: AsUser("bob")}
 	l, ok := wk.ListFolder(alice, "spaces/~/alice", FolderAsk{})
 	if !ok || len(l.Folders) != 1 || l.Folders[0].Name != "journal" || l.Folders[0].Pages != 2 || len(l.Pages) != 1 {
@@ -55,8 +55,8 @@ func TestAPrivateSpacesPagesStayInTheirUsersSight(t *testing.T) {
 // assistant's read_file and the route (PrivateUploadRE), a link written
 // with spaces (SpacedUploadRE). A made space has no folder in its name.
 func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
-	wk := spacesWiki(t)
-	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	wk := spacesSpacesWiki(t)
+	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	p, ok := wk.UploadPlace(AsUser("alice"), "spaces/~/alice/journal/x")
 	if want := (Place{Kind: place.OfUser, Name: "alice", Space: "journal"}); !ok || p != want {
 		t.Fatalf("UploadPlace %+v %v", p, ok)

@@ -24,6 +24,19 @@ func putTestFile(t *testing.T, wk *Wiki, rel, text string) {
 	}
 }
 
+// spacesPutTestFile: putTestFile for spaces' tests, a copy of it; the wiki's
+// tests that stay call the original.
+func spacesPutTestFile(t *testing.T, wk *spacesTestWiki, rel, text string) {
+	t.Helper()
+	path := filepath.Join(wk.Cfg.Data, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 const oneTaskJSON = `[{"id":"t1","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`
 
 func mustDo(t *testing.T, err error) {
@@ -49,11 +62,11 @@ func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 		}},
 		{"unreadable tasks in no list", "spaces/garden/_tasks/ can't be read", map[string]string{"spaces/garden/_tasks/tasks.json": "{not json"}},
 	} {
-		wk := opsWiki(t)
+		wk := spacesOpsWiki(t)
 		for rel, text := range c.files {
-			putTestFile(t, wk, rel, text)
+			spacesPutTestFile(t, wk, rel, text)
 		}
-		if _, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := spacesEndIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", ""); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 		for rel := range c.files {
@@ -73,12 +86,12 @@ func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 // refused at the other's, so it was in none).
 func TestAListMovesOnlyBetweenPlacesTheMoverWrites(t *testing.T) {
 	t.Parallel()
-	wk := gitOpsWiki(t)
+	wk := spacesGitOpsWiki(t)
 	alice, garden := AsUser("alice"), taskmodel.SpaceOwner("garden")
 	if _, err := wk.CreateListOp(alice, "chores", false, false, "garden", ""); err != nil {
 		t.Fatal(err)
 	}
-	head := headSHA(t, wk)
+	head := spacesHeadSHA(t, wk)
 	wk.TaskFiles.Lock()
 	err := wk.MoveListTo(alice, ListInfo{Name: "chores", Owner: garden}, taskmodel.SpaceOwner("nowhere"), "Move", nil, nil)
 	wk.TaskFiles.Unlock()
@@ -88,7 +101,7 @@ func TestAListMovesOnlyBetweenPlacesTheMoverWrites(t *testing.T) {
 	if reg, err := wk.TaskFiles.ReadListsStrict(garden); err != nil || reg.Find("chores") == nil {
 		t.Errorf("the list left its registry: %v", err)
 	}
-	if headSHA(t, wk) != head {
+	if spacesHeadSHA(t, wk) != head {
 		t.Error("committed")
 	}
 }
@@ -107,7 +120,7 @@ func TestAnEndNeverFollowsALink(t *testing.T) {
 		{"linked task folder", "spaces/garden/_tasks", "spaces/garden/_tasks/ can't be read"},
 		{"linked folder among its pages", "spaces/garden/sub", ""},
 	} {
-		wk := opsWiki(t)
+		wk := spacesOpsWiki(t)
 		outside := t.TempDir()
 		mustDo(t, os.WriteFile(filepath.Join(outside, "kept.md"), []byte("# Kept\n"), 0o644))
 		at := filepath.Join(wk.Cfg.Data, c.link)
@@ -116,7 +129,7 @@ func TestAnEndNeverFollowsALink(t *testing.T) {
 			mustDo(t, os.Remove(at))
 		}
 		mustDo(t, os.Symlink(outside, at))
-		_, err := endIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", "")
+		_, err := spacesEndIt(t, wk, AsUser("alice"), "garden", SpacePagesDelete, "", "")
 		switch {
 		case c.want == "" && err != nil:
 			t.Errorf("%s: %v", c.name, err)
@@ -149,16 +162,16 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 		{"cut-off move", gone, "Its 1 task in no list (1 open task) closes", "Its 1 task in no list (1 open task) closes", "Its 1 task in no list (1 open task) comes back", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			wk := opsWiki(t)
+			wk := spacesOpsWiki(t)
 			alice := AsUser("alice")
 			if c.list {
 				if _, err := wk.CreateListOp(alice, "chores", false, false, "garden", ""); err != nil {
 					t.Fatal(err)
 				}
-				newTestTask(t, wk, "alice", "Rake", false, "list", "garden/chores")
+				spacesNewTestTask(t, wk, "alice", "Rake", false, "list", "garden/chores")
 			}
-			putTestFile(t, wk, "spaces/garden/_tasks/tasks.json", c.tasks)
-			if openByID(wk, "alice")["t1"] == nil {
+			spacesPutTestFile(t, wk, "spaces/garden/_tasks/tasks.json", c.tasks)
+			if spacesOpenByID(wk, "alice")["t1"] == nil {
 				t.Fatal("alice doesn't see the open space's task")
 			}
 			for who, want := range map[string]string{"alice": c.said, "dana": c.counted} {
@@ -169,22 +182,22 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 					t.Errorf("%s is asked %v", who, err)
 				}
 			}
-			if _, err := endIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
+			if _, err := spacesEndIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
 				t.Fatal(err)
 			}
 			if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/garden/_tasks/tasks.json")); string(got) != c.tasks {
 				t.Errorf("the end changed the tasks in no list: %s", got)
 			}
-			if openByID(wk, "alice")["t1"] != nil {
+			if spacesOpenByID(wk, "alice")["t1"] != nil {
 				t.Error("alice sees the ended space's task")
 			}
 			if a, err := wk.restoreAsk(alice, mustSpace(t, wk, "garden")); err != nil || !strings.Contains(a.String(), c.back) {
 				t.Errorf("restore asks %q, %v", a, err)
 			}
-			if err := wk.RestoreSpaceOp(alice, "garden", restoreSpaceYes(wk, alice, "garden")); err != nil {
+			if err := wk.RestoreSpaceOp(alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {
 				t.Fatal(err)
 			}
-			if openByID(wk, "alice")["t1"] == nil {
+			if spacesOpenByID(wk, "alice")["t1"] == nil {
 				t.Error("the task didn't come back")
 			}
 		})
@@ -196,14 +209,14 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 // "none".
 func TestARestoreIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 	t.Parallel()
-	wk := opsWiki(t)
+	wk := spacesOpsWiki(t)
 	alice := AsUser("alice")
-	putTestFile(t, wk, "spaces/garden/_tasks/tasks.json", oneTaskJSON)
-	if _, err := endIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
+	spacesPutTestFile(t, wk, "spaces/garden/_tasks/tasks.json", oneTaskJSON)
+	if _, err := spacesEndIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	putTestFile(t, wk, "spaces/garden/_tasks/tasks.json", "{not json")
-	if yes := restoreSpaceYes(wk, alice, "garden"); yes != "" {
+	spacesPutTestFile(t, wk, "spaces/garden/_tasks/tasks.json", "{not json")
+	if yes := spacesRestoreSpaceYes(wk, alice, "garden"); yes != "" {
 		t.Errorf("a yes to restore: %q", yes)
 	}
 	if err := wk.RestoreSpaceOp(alice, "garden", ""); err == nil || !strings.Contains(err.Error(), "spaces/garden/_tasks/ can't be read") {
@@ -220,8 +233,8 @@ func TestARestoreIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 // restored. Nothing is written: the space isn't ended, the task stays.
 func TestAMadePrivateEndRefusesATaskWrittenSinceItsCount(t *testing.T) {
 	t.Parallel()
-	wk := opsWiki(t)
-	putTestFile(t, wk, "spaces/garden/_tasks/tasks.json", oneTaskJSON)
+	wk := spacesOpsWiki(t)
+	spacesPutTestFile(t, wk, "spaces/garden/_tasks/tasks.json", oneTaskJSON)
 	path, unlock, err := wk.LockSpaceFile("garden")
 	if err != nil {
 		t.Fatal(err)
@@ -243,10 +256,10 @@ func TestAMadePrivateEndRefusesATaskWrittenSinceItsCount(t *testing.T) {
 // no list beside its lists; one task in no list alone closes, singular.
 func TestAPrivateSpacesTasksInNoListAreCountedBesideItsLists(t *testing.T) {
 	t.Parallel()
-	wk := spacesWiki(t)
+	wk := spacesSpacesWiki(t)
 	journalWithLists(t, wk)
 	alice := AsUser("alice")
-	writeTasks(t, wk, journalOwner,
+	spacesWriteTasks(t, wk, journalOwner,
 		&Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner},
 		&Task{ID: "j2", Title: "bread", List: "errands", Owner: journalOwner},
 		&Task{ID: "j3", Title: "a book", List: "reading", Owner: journalOwner},
@@ -258,9 +271,9 @@ func TestAPrivateSpacesTasksInNoListAreCountedBesideItsLists(t *testing.T) {
 	if err := wk.shareEnd(alice, "journal", Space{Name: "garden", Title: "The garden"}, nil); err == nil || !strings.Contains(err.Error(), "still holds "+both) {
 		t.Errorf("Share's lists left: %v", err)
 	}
-	wk = spacesWiki(t)
-	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
-	writeTasks(t, wk, journalOwner, &Task{ID: "j5", Title: "loose", Owner: journalOwner})
+	wk = spacesSpacesWiki(t)
+	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
+	spacesWriteTasks(t, wk, journalOwner, &Task{ID: "j5", Title: "loose", Owner: journalOwner})
 	if err := wk.RemovePrivateSpaceOp(alice, "journal", ""); err == nil || !strings.Contains(err.Error(), "Its 1 task in no list (1 open task) closes with it: no one sees it") {
 		t.Errorf("Remove of one task asks %v", err)
 	}

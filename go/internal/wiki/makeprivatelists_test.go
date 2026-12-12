@@ -23,14 +23,14 @@ var shedOwner, shedPrivate = taskmodel.SpaceOwner("shed"), taskmodel.PrivateSpac
 // space shed's lists todo, later and general, its plan page showing todo
 // by its plain name; s1 in todo assigned to bob, followed by bob and
 // carol, s2 in later, s3 in general, s4 closed in todo.
-func shedWithLists(t *testing.T) *Wiki {
+func shedWithLists(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := makePrivateWiki(t)
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/shed/plan.md"), []byte("# Plan\n\n[[tasks: list=todo]]\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	alice := access.AsUser("alice")
-	mustList(t, wk, "alice", "todo", true)
+	spacesMustList(t, wk, "alice", "todo", true)
 	for _, l := range []string{"todo", "later"} {
 		if _, err := wk.CreateListOp(alice, l, false, false, "shed", ""); err != nil {
 			t.Fatal(err)
@@ -42,7 +42,7 @@ func shedWithLists(t *testing.T) *Wiki {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeTasks(t, wk, shedOwner,
+	spacesWriteTasks(t, wk, shedOwner,
 		&access.Task{ID: "s1", Title: "dig", List: "todo", Owner: shedOwner, Assignee: "bob", Followers: []string{"bob", "carol"}},
 		&access.Task{ID: "s2", Title: "paint", List: "later", Owner: shedOwner},
 		&access.Task{ID: "s3", Title: "sweep", List: "general", Owner: shedOwner})
@@ -65,7 +65,7 @@ func makePrivateLeftover(t *testing.T, dir, name string) {
 }
 
 // shedTasks: the tasks of owner by id, open and closed.
-func shedTasks(t *testing.T, wk *Wiki, owner access.Owner) map[string]*access.Task {
+func shedTasks(t *testing.T, wk *spacesTestWiki, owner access.Owner) map[string]*access.Task {
 	t.Helper()
 	open, closed, err := wk.TaskFiles.OwnerTasksStrict(owner)
 	if err != nil {
@@ -152,32 +152,32 @@ func TestMakePrivateCarriesTheListsWithoutAssigneesOrFollowers(t *testing.T) {
 // doesn't name, a task in no list, and a list of the same name kept in the
 // private space's folder from a Remove.
 func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
-	for name, spoil := range map[string]func(t *testing.T, wk *Wiki){
-		"lists.json unreadable": func(t *testing.T, wk *Wiki) { unreadable(t, wk.TaskFiles.ListsPath(shedOwner)) },
-		"tasks.json unreadable": func(t *testing.T, wk *Wiki) {
+	for name, spoil := range map[string]func(t *testing.T, wk *spacesTestWiki){
+		"lists.json unreadable": func(t *testing.T, wk *spacesTestWiki) { unreadable(t, wk.TaskFiles.ListsPath(shedOwner)) },
+		"tasks.json unreadable": func(t *testing.T, wk *spacesTestWiki) {
 			// Written past the store, so its parse of the file as it was isn't taken for it.
 			p := wk.TaskFiles.OpenPath(shedOwner)
-			if err := os.WriteFile(p, []byte(fileText(t, p)+"\n"), 0o600); err != nil {
+			if err := os.WriteFile(p, []byte(spacesFileText(t, p)+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			unreadable(t, p)
 		},
-		"her own tasks unreadable": func(t *testing.T, wk *Wiki) {
+		"her own tasks unreadable": func(t *testing.T, wk *spacesTestWiki) {
 			p := wk.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
 			if err := os.WriteFile(p, []byte(`[{"id":"a1","title":"mine","list":"todo"}]`), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			unreadable(t, p)
 		},
-		"a list folder": func(t *testing.T, wk *Wiki) {
+		"a list folder": func(t *testing.T, wk *spacesTestWiki) {
 			if err := os.MkdirAll(filepath.Join(wk.TaskFiles.Dir(shedOwner), "lists", "stray"), 0o700); err != nil {
 				t.Fatal(err)
 			}
 		},
-		"a task in no list": func(t *testing.T, wk *Wiki) {
-			writeTasks(t, wk, shedOwner, &access.Task{ID: "s1", Title: "dig", List: "todo", Owner: shedOwner}, &access.Task{ID: "s9", Title: "lost", Owner: shedOwner})
+		"a task in no list": func(t *testing.T, wk *spacesTestWiki) {
+			spacesWriteTasks(t, wk, shedOwner, &access.Task{ID: "s1", Title: "dig", List: "todo", Owner: shedOwner}, &access.Task{ID: "s9", Title: "lost", Owner: shedOwner})
 		},
-		"a kept list of the name": func(t *testing.T, wk *Wiki) {
+		"a kept list of the name": func(t *testing.T, wk *spacesTestWiki) {
 			reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "later", Owner: shedPrivate}}}
 			if _, err := wk.TaskFiles.WriteListsOf(shedPrivate, reg); err != nil {
 				t.Fatal(err)
@@ -185,15 +185,15 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 		},
 		// What a private space of the name she removed left in its folder,
 		// which a list's move would fail on or merge with after the pages moved.
-		"her removed space's tasks.json unreadable": func(t *testing.T, wk *Wiki) {
+		"her removed space's tasks.json unreadable": func(t *testing.T, wk *spacesTestWiki) {
 			p := wk.TaskFiles.OpenPath(shedPrivate) // written past the store, which would take its parse for it
 			makePrivateLeftover(t, filepath.Dir(p), filepath.Base(p))
 			unreadable(t, p)
 		},
-		"her removed space's file lists/todo": func(t *testing.T, wk *Wiki) {
+		"her removed space's file lists/todo": func(t *testing.T, wk *spacesTestWiki) {
 			makePrivateLeftover(t, filepath.Join(wk.TaskFiles.Dir(shedPrivate), "lists"), "todo")
 		},
-		"her removed space's folder lists/todo": func(t *testing.T, wk *Wiki) {
+		"her removed space's folder lists/todo": func(t *testing.T, wk *spacesTestWiki) {
 			makePrivateLeftover(t, filepath.Join(wk.TaskFiles.Dir(shedPrivate), "lists", "todo"), "note.md")
 		},
 	} {
@@ -207,14 +207,14 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 				kept, _ := os.ReadFile(wk.TaskFiles.ListsPath(shedPrivate))
 				return string(made) + "\n" + string(kept)
 			}
-			head, before := headOf(t, wk), registries()
+			head, before := spacesHeadOf(t, wk), registries()
 			wk.PagesMu.Lock()
 			err := wk.MakePrivateOp(alice, "shed", yes)
 			wk.PagesMu.Unlock()
 			if err == nil || errors.As(err, new(*AskError)) || wk.MakePrivateYes(alice, "shed") != "" {
 				t.Fatalf("made private: %v", err)
 			}
-			if headOf(t, wk) != head || registries() != before {
+			if spacesHeadOf(t, wk) != head || registries() != before {
 				t.Error("a commit was made or a registry changed")
 			}
 			if want := "Only me"; strings.HasPrefix(name, "her removed") || name == "a kept list of the name" {
@@ -246,7 +246,7 @@ func TestMakePrivateStoppedPartwayKeepsTheSpaceAndItsLists(t *testing.T) {
 	listCarrying = func(n string) {
 		if moving++; moving == 2 {
 			open, _, _ := wk.TaskFiles.OwnerTasksStrict(shedOwner)
-			writeTasks(t, wk, shedOwner, append(open, &access.Task{ID: "s5", Title: "late", List: n, Owner: shedOwner})...)
+			spacesWriteTasks(t, wk, shedOwner, append(open, &access.Task{ID: "s5", Title: "late", List: n, Owner: shedOwner})...)
 		}
 	}
 	t.Cleanup(func() { listCarrying = nil })
@@ -297,7 +297,7 @@ func TestMakePrivateTakesTasksStoredOutOfOrder(t *testing.T) {
 	if _, err := wk.CreateListOp(alice, "todo", false, false, "shed", ""); err != nil {
 		t.Fatal(err)
 	}
-	writeTasks(t, wk, shedOwner,
+	spacesWriteTasks(t, wk, shedOwner,
 		&access.Task{ID: "s9", Title: "late", List: "todo", Owner: shedOwner},
 		&access.Task{ID: "s3", Title: "early", List: "todo", Owner: shedOwner})
 	if err := os.WriteFile(wk.TaskFiles.Dir(shedOwner)+"/closed.json", []byte(`[{"id":"s1","title":"done","list":"todo","done":true,"closed_at":"2026-12-01T10:00:00"}]`), 0o600); err != nil {
@@ -333,14 +333,14 @@ func TestShareCarriesTheGeneralOfASpaceMadePrivate(t *testing.T) {
 	if !errors.As(err, new(*AskError)) {
 		t.Fatalf("Share… with general: %v", err)
 	}
-	if err := share(askDigest(t, err)); err != nil {
+	if err := share(spacesAskDigest(t, err)); err != nil {
 		t.Fatal(err)
 	}
 	barn := taskmodel.SpaceOwner("barn")
 	if wk.TaskFiles.ReadLists(barn).Find(tasksyntax.GeneralListName) == nil {
 		t.Error("barn has no general")
 	}
-	if got := openByID(wk, "alice")["s3"]; got == nil || got.Owner != barn || got.List != tasksyntax.GeneralListName {
+	if got := spacesOpenByID(wk, "alice")["s3"]; got == nil || got.Owner != barn || got.List != tasksyntax.GeneralListName {
 		t.Errorf("general's task: %+v", got)
 	}
 }
@@ -358,7 +358,7 @@ func TestMakePrivateAsksOnceTheKeptListsAreEmptied(t *testing.T) {
 	if _, err := wk.TaskFiles.WriteListsOf(shedPrivate, reg); err != nil {
 		t.Fatal(err)
 	}
-	writeTasks(t, wk, shedPrivate, &access.Task{ID: "p1", Title: "fix", List: "jobs", Owner: shedPrivate},
+	spacesWriteTasks(t, wk, shedPrivate, &access.Task{ID: "p1", Title: "fix", List: "jobs", Owner: shedPrivate},
 		&access.Task{ID: "p4", Title: "loose", Owner: shedPrivate})
 	dir := wk.TaskFiles.Dir(shedPrivate)
 	for file, text := range map[string]string{"closed.json": `[{"id":"p2","title":"oil","list":"jobs","done":true,"closed_at":"2026-12-01T10:00:00"}]`,

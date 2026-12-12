@@ -19,7 +19,7 @@ import (
 // space (task folders aside), the private space's title, alice's lists
 // and where each is, each task's list, assignee and followers, what the
 // made space still holds and whether it ended as one made private.
-func makePrivateResumeState(t *testing.T, wk *Wiki) []string {
+func makePrivateResumeState(t *testing.T, wk *spacesTestWiki) []string {
 	t.Helper()
 	alice := access.AsUser("alice")
 	var out []string
@@ -55,7 +55,7 @@ func makePrivateResumeState(t *testing.T, wk *Wiki) []string {
 // at its k-th list (a task added to it under the task lock, so the yes no
 // longer stands for it; taken out again after the stop, so what is left
 // is the stop alone); the stop's error.
-func makePrivateResumeStopAt(t *testing.T, wk *Wiki, k int) error {
+func makePrivateResumeStopAt(t *testing.T, wk *spacesTestWiki, k int) error {
 	t.Helper()
 	alice := access.AsUser("alice")
 	yes := wk.MakePrivateYes(alice, "shed")
@@ -63,7 +63,7 @@ func makePrivateResumeStopAt(t *testing.T, wk *Wiki, k int) error {
 	listCarrying = func(n string) {
 		if carrying++; carrying == k {
 			open, _, _ := wk.TaskFiles.OwnerTasksStrict(shedOwner)
-			writeTasks(t, wk, shedOwner, append(open, &access.Task{ID: "s5", Title: "late", List: n, Owner: shedOwner})...)
+			spacesWriteTasks(t, wk, shedOwner, append(open, &access.Task{ID: "s5", Title: "late", List: n, Owner: shedOwner})...)
 		}
 	}
 	defer func() { listCarrying = nil }()
@@ -71,7 +71,7 @@ func makePrivateResumeStopAt(t *testing.T, wk *Wiki, k int) error {
 	err := wk.MakePrivateOp(alice, "shed", yes)
 	wk.PagesMu.Unlock()
 	open, _, _ := wk.TaskFiles.OwnerTasksStrict(shedOwner)
-	writeTasks(t, wk, shedOwner, slices.DeleteFunc(open, func(task *access.Task) bool { return task.ID == "s5" })...)
+	spacesWriteTasks(t, wk, shedOwner, slices.DeleteFunc(open, func(task *access.Task) bool { return task.ID == "s5" })...)
 	return err
 }
 
@@ -89,10 +89,10 @@ func TestMakePrivateAgainFinishesAStoppedOne(t *testing.T) {
 	want := makePrivateResumeState(t, whole)
 	for _, c := range []struct {
 		name string
-		stop func(t *testing.T, wk *Wiki) error
+		stop func(t *testing.T, wk *spacesTestWiki) error
 		left string
 	}{
-		{"after the pages", func(t *testing.T, wk *Wiki) error {
+		{"after the pages", func(t *testing.T, wk *spacesTestWiki) error {
 			lock := wk.StatePath(people.SpaceFilesDir, "~alice", ".shed.lock")
 			if err := os.MkdirAll(lock, 0o700); err != nil {
 				t.Fatal(err)
@@ -102,8 +102,8 @@ func TestMakePrivateAgainFinishesAStoppedOne(t *testing.T) {
 			defer wk.PagesMu.Unlock()
 			return wk.MakePrivateOp(access.AsUser("alice"), "shed", wk.MakePrivateYes(access.AsUser("alice"), "shed"))
 		}, "#general, #later, #todo"},
-		{"after the file", func(t *testing.T, wk *Wiki) error { return makePrivateResumeStopAt(t, wk, 1) }, "#general, #later, #todo"},
-		{"partway through the lists", func(t *testing.T, wk *Wiki) error { return makePrivateResumeStopAt(t, wk, 2) }, "#later, #todo"},
+		{"after the file", func(t *testing.T, wk *spacesTestWiki) error { return makePrivateResumeStopAt(t, wk, 1) }, "#general, #later, #todo"},
+		{"partway through the lists", func(t *testing.T, wk *spacesTestWiki) error { return makePrivateResumeStopAt(t, wk, 2) }, "#later, #todo"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			wk := shedWithLists(t)
@@ -185,17 +185,17 @@ func TestMakePrivateAgainNamesAListFolderThereAsAFolder(t *testing.T) {
 // space, there already, and moves them in, its pages and title as they
 // were; the made space ends.
 func TestMakePrivateIntoTheOwnersPrivateSpaceOfItsName(t *testing.T) {
-	wk := spacesWiki(t)
+	wk := spacesSpacesWiki(t)
 	alice := access.AsUser("alice")
-	writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 	if _, err := wk.CreateListOp(alice, "tools", false, false, "shed", ""); err != nil {
 		t.Fatal(err)
 	}
-	writeTasks(t, wk, shedOwner, &access.Task{ID: "t1", Title: "rake", List: "tools", Owner: shedOwner})
+	spacesWriteTasks(t, wk, shedOwner, &access.Task{ID: "t1", Title: "rake", List: "tools", Owner: shedOwner})
 	if _, err := wk.MakePrivateSpaceOp(alice, "shed", "My shed"); err != nil {
 		t.Fatal(err)
 	}
-	writeTestPage(t, wk, "spaces/~/alice/shed/hay.md")
+	spacesWriteTestPage(t, wk, "spaces/~/alice/shed/hay.md")
 	var ask *AskError
 	if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) ||
 		!strings.Contains(ask.Text(), "your private space My shed is in your Private already") || !strings.Contains(ask.Text(), "#tools go into it") {
@@ -218,17 +218,17 @@ func TestMakePrivateIntoTheOwnersPrivateSpaceOfItsName(t *testing.T) {
 // makePrivateResumeOwnFolder: a made space shed of alice alone with no
 // pages and a list tools, alice's personal lists errands and tools, and a
 // folder shed in her Private with no file and a page holding text.
-func makePrivateResumeOwnFolder(t *testing.T, text string) *Wiki {
+func makePrivateResumeOwnFolder(t *testing.T, text string) *spacesTestWiki {
 	t.Helper()
-	wk := spacesWiki(t)
+	wk := spacesSpacesWiki(t)
 	alice := access.AsUser("alice")
-	writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 	if _, err := wk.CreateListOp(alice, "tools", false, false, "shed", ""); err != nil {
 		t.Fatal(err)
 	}
-	mustList(t, wk, "alice", "errands", true)
-	mustList(t, wk, "alice", "tools", true)
-	writeTestPage(t, wk, "spaces/~/alice/shed/mine.md")
+	spacesMustList(t, wk, "alice", "errands", true)
+	spacesMustList(t, wk, "alice", "tools", true)
+	spacesWriteTestPage(t, wk, "spaces/~/alice/shed/mine.md")
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/mine.md"), []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}

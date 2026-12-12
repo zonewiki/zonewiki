@@ -17,7 +17,7 @@ var journalOwner = taskmodel.PrivateSpaceOwner("alice", "journal")
 // the settings it wrote), and to no other until the change is in effect.
 func TestAPrivateSpaceMadeInARequestIsItsOwnerThere(t *testing.T) {
 	t.Parallel()
-	wk := spacesWiki(t)
+	wk := spacesSpacesWiki(t)
 	whileHeld(t, wk, func() {
 		if err := wk.setPrivateTitle("alice", "journal", "Journal", func(*settingsfile.File) bool { return true }); err != nil {
 			t.Fatal(err)
@@ -36,7 +36,7 @@ func TestAPrivateSpaceMadeInARequestIsItsOwnerThere(t *testing.T) {
 
 // journalList: alice's private space journal with the list name of its
 // own (written past Zonewiki: no door makes one yet), a task in it.
-func journalList(t *testing.T, wk *Wiki, name string) {
+func journalList(t *testing.T, wk *spacesTestWiki, name string) {
 	t.Helper()
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
@@ -44,7 +44,7 @@ func journalList(t *testing.T, wk *Wiki, name string) {
 	if _, err := wk.TaskFiles.WriteListsLocked(AsUser("alice"), journalOwner, reg); err != nil {
 		t.Fatal(err)
 	}
-	writeTasks(t, wk, journalOwner, &Task{ID: "j-" + name, Title: "day", List: name, Owner: journalOwner})
+	spacesWriteTasks(t, wk, journalOwner, &Task{ID: "j-" + name, Title: "day", List: name, Owner: journalOwner})
 }
 
 // unreadable: path made unreadable for the test (back at its end); skips

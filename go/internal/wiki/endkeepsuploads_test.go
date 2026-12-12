@@ -16,22 +16,22 @@ import (
 // endKeepsUploadsGarden: gitOpsWiki with garden's beds showing a.png, an
 // upload no page shows (b.pdf), a page on disk the index may not hold
 // (stray.md) and another file (notes.txt).
-func endKeepsUploadsGarden(t *testing.T) *Wiki {
+func endKeepsUploadsGarden(t *testing.T) *spacesTestWiki {
 	t.Helper()
-	wk := gitOpsWiki(t)
-	putTestFile(t, wk, "spaces/garden/beds.md", "# Beds\n\n![a](/spaces/garden/_assets/a.png)\n")
+	wk := spacesGitOpsWiki(t)
+	spacesPutTestFile(t, wk, "spaces/garden/beds.md", "# Beds\n\n![a](/spaces/garden/_assets/a.png)\n")
 	if err := wk.GitCommit("alice", "Save", filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")); err != nil {
 		t.Fatal(err)
 	}
-	putTestFile(t, wk, "spaces/garden/_assets/a.png", "png")
-	putTestFile(t, wk, "spaces/garden/_assets/b.pdf", "pdf")
-	putTestFile(t, wk, "spaces/garden/stray.md", "# Stray\n")
-	putTestFile(t, wk, "spaces/garden/notes.txt", "notes")
+	spacesPutTestFile(t, wk, "spaces/garden/_assets/a.png", "png")
+	spacesPutTestFile(t, wk, "spaces/garden/_assets/b.pdf", "pdf")
+	spacesPutTestFile(t, wk, "spaces/garden/stray.md", "# Stray\n")
+	spacesPutTestFile(t, wk, "spaces/garden/notes.txt", "notes")
 	return wk
 }
 
 // endKeepsUploadsCheck: each of rels is there, or (there false) isn't.
-func endKeepsUploadsCheck(t *testing.T, wk *Wiki, there bool, rels ...string) {
+func endKeepsUploadsCheck(t *testing.T, wk *spacesTestWiki, there bool, rels ...string) {
 	t.Helper()
 	for _, rel := range rels {
 		if pagefiles.Exists(filepath.Join(wk.Cfg.Data, rel)) != there {
@@ -56,10 +56,10 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 			alice, garden := access.AsUser("alice"), access.SpacePlace("garden")
 			to, folder := "", ""
 			if pages == SpacePagesMove {
-				writeSpace(t, wk, "shed", "members = alice:owns\n")
+				spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
 				to, folder = "shed", "old-garden"
 			}
-			if _, err := endIt(t, wk, alice, "garden", pages, to, folder); err != nil {
+			if _, err := spacesEndIt(t, wk, alice, "garden", pages, to, folder); err != nil {
 				t.Fatal(err)
 			}
 			wk.TakeSpacesNow()
@@ -72,13 +72,13 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 			if path, ok := wk.UploadPath(garden, "a.png"); ok {
 				t.Errorf("an ended space's kept upload is served: %s", path)
 			}
-			if _, err := wk.MakeSpaceOp(access.AsUser("bob"), "garden", "", nil); !refusedWith(err, refusal.RefusedExists) {
+			if _, err := wk.MakeSpaceOp(access.AsUser("bob"), "garden", "", nil); !spacesRefusedWith(err, refusal.RefusedExists) {
 				t.Errorf("a new space took the ended one's name: %v", err)
 			}
 			if _, err := wk.MakeSpaceOnHost("garden", entries(t, wk, "bob:owns"), true); err == nil {
 				t.Error("the host made a new space on the ended one's folder")
 			}
-			if err := wk.RestoreSpaceOp(alice, "garden", restoreSpaceYes(wk, alice, "garden")); err != nil {
+			if err := wk.RestoreSpaceOp(alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {
 				t.Fatal(err)
 			}
 			wk.TakeSpacesNow()
@@ -95,10 +95,10 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 			if _, err := wk.RestoreDeletedOp(alice, "spaces/garden/beds", sha, ""); err != nil {
 				t.Fatal(err)
 			}
-			if text := fileText(t, filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")); !strings.Contains(text, "/spaces/garden/_assets/a.png") {
+			if text := spacesFileText(t, filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")); !strings.Contains(text, "/spaces/garden/_assets/a.png") {
 				t.Errorf("beds restored reads %q", text)
 			}
-			if path, ok := wk.UploadPath(wk.PlaceOf("spaces/garden/beds"), "a.png"); !ok || fileText(t, path) != "png" {
+			if path, ok := wk.UploadPath(wk.PlaceOf("spaces/garden/beds"), "a.png"); !ok || spacesFileText(t, path) != "png" {
 				t.Errorf("the image of beds restored isn't served: %q %v", path, ok)
 			}
 		})
@@ -111,10 +111,10 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 // keeps them.
 func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 	t.Parallel()
-	wk := opsWiki(t)
+	wk := spacesOpsWiki(t)
 	alice := access.AsUser("alice")
-	writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
-	putTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
+	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+	spacesPutTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
 	wk.PagesMu.Lock()
 	_, err := wk.EndSpaceOp(alice, "shed", "", "", "", "", false)
 	wk.PagesMu.Unlock()
@@ -122,7 +122,7 @@ func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 	if !errors.As(err, &ask) || ask.Text() != msgSpaceEndAloneFilesMakePrivate.With(msgSpaceEndFilesAsk.With("The shed")).String() {
 		t.Fatalf("asked %v", err)
 	}
-	if _, err := endIt(t, wk, alice, "shed", "", "", ""); err != nil {
+	if _, err := spacesEndIt(t, wk, alice, "shed", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()
@@ -133,7 +133,7 @@ func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 	}
 
 	dir := filepath.Join(wk.Cfg.Data, "spaces/garden/_assets")
-	putTestFile(t, wk, "spaces/garden/_assets/x/a.png", "png")
+	spacesPutTestFile(t, wk, "spaces/garden/_assets/x/a.png", "png")
 	if err := os.Chmod(filepath.Join(dir, "x"), 0); err != nil {
 		t.Fatal(err)
 	}
@@ -151,9 +151,9 @@ func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 // as empty, asks again and ends nothing.
 func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
 	t.Parallel()
-	wk := opsWiki(t)
+	wk := spacesOpsWiki(t)
 	alice := access.AsUser("alice")
-	writeSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 	file := filepath.Join(wk.Cfg.Data, "spaces/shed/_assets/a.png")
 	asked := func(yes string, want said) {
 		t.Helper()
@@ -169,14 +169,14 @@ func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
 			t.Fatalf("the shed is ended: %+v", sp)
 		}
 	}
-	putTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
-	withFile := endSpaceYes(wk, alice, "shed", "", "", "")
+	spacesPutTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
+	withFile := spacesEndSpaceYes(wk, alice, "shed", "", "", "")
 	if err := os.Remove(file); err != nil {
 		t.Fatal(err)
 	}
 	asked(withFile, msgSpaceEndEmptyAsk.With("The shed"))
-	empty := endSpaceYes(wk, alice, "shed", "", "", "")
-	putTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
+	empty := spacesEndSpaceYes(wk, alice, "shed", "", "", "")
+	spacesPutTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
 	asked(empty, msgSpaceEndAloneFilesMakePrivate.With(msgSpaceEndFilesAsk.With("The shed")))
 }
 
@@ -185,8 +185,8 @@ func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
 // garden), it deletes nothing.
 func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 	t.Parallel()
-	wk := opsWiki(t)
-	putTestFile(t, wk, "spaces/garden/_assets/a.png", "png")
+	wk := spacesOpsWiki(t)
+	spacesPutTestFile(t, wk, "spaces/garden/_assets/a.png", "png")
 	sp, _ := wk.Space("garden")
 	mk := makePrivate{space: sp, from: "spaces/garden", to: "spaces/~/frank/garden"}
 	end := func(user access.Asker) error {
@@ -216,7 +216,7 @@ func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 
 // endFilesWordsAsked: End's question of the shed to alice, under PagesMu
 // as the route holds it.
-func endFilesWordsAsked(t *testing.T, wk *Wiki, pages string, sharing bool) string {
+func endFilesWordsAsked(t *testing.T, wk *spacesTestWiki, pages string, sharing bool) string {
 	t.Helper()
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
@@ -265,18 +265,18 @@ func TestEndSaysItsFilesStayAndComeBack(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			wk := spacesWiki(t)
+			wk := spacesSpacesWiki(t)
 			members := "alice:owns"
 			if c.notAlone {
 				members += ", bob:writes"
 			}
-			writeSpace(t, wk, "shed", "title = The shed\nmembers = "+members+"\n")
+			spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = "+members+"\n")
 			if c.pagesThere {
-				writeTestPage(t, wk, "spaces/shed/beds.md")
-				writeTestPage(t, wk, "spaces/shed/plan.md")
+				spacesWriteTestPage(t, wk, "spaces/shed/beds.md")
+				spacesWriteTestPage(t, wk, "spaces/shed/plan.md")
 			}
 			if c.files {
-				putTestFile(t, wk, "spaces/shed/_assets/a.pdf", "pdf")
+				spacesPutTestFile(t, wk, "spaces/shed/_assets/a.pdf", "pdf")
 			}
 			if got := endFilesWordsAsked(t, wk, c.pages, c.sharing); got != c.want {
 				t.Errorf("asked\n%q\nwant\n%q", got, c.want)
@@ -292,8 +292,8 @@ func TestAYesToEndingWithoutFilesIsNoYesOnceOneIsThere(t *testing.T) {
 	t.Parallel()
 	wk := makePrivateWiki(t)
 	alice := access.AsUser("alice")
-	yes := endSpaceYes(wk, alice, "shed", SpacePagesDelete, "", "")
-	putTestFile(t, wk, "spaces/shed/_assets/a.pdf", "pdf")
+	yes := spacesEndSpaceYes(wk, alice, "shed", SpacePagesDelete, "", "")
+	spacesPutTestFile(t, wk, "spaces/shed/_assets/a.pdf", "pdf")
 	wk.PagesMu.Lock()
 	_, err := wk.EndSpaceOp(alice, "shed", SpacePagesDelete, "", "", yes, false)
 	wk.PagesMu.Unlock()

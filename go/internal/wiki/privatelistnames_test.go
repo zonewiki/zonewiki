@@ -19,7 +19,7 @@ import (
 var embedListRE = regexp.MustCompile(`\[\[tasks: list=([^\]\s]+)`)
 
 // shownList: the list the embed list=<ref> on page shows alice, "" for none.
-func shownList(wk *Wiki, ref, page string) string {
+func shownList(wk *spacesTestWiki, ref, page string) string {
 	l, ok := wk.ListOnPage(ref, page, wk.TaskLists(AsUser("alice")))
 	if !ok {
 		return ""
@@ -28,13 +28,13 @@ func shownList(wk *Wiki, ref, page string) string {
 }
 
 // listNamesWiki: a wiki with git, alice and bob, the pages committed.
-func listNamesWiki(t *testing.T, pages map[string]string) *Wiki {
+func listNamesWiki(t *testing.T, pages map[string]string) *spacesTestWiki {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, pages)
-	withUsers(t, wk, "alice", "bob")
+	wk := testSpaces(t, pages)
+	spacesWithUsers(t, wk, "alice", "bob")
 	wk.Cfg.GitEnabled = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -59,8 +59,8 @@ func TestOnlyMeKeepsWhatAFoldersPlainListNamesShow(t *testing.T) {
 		"spaces/~/alice/note":            "# Note\n\n[[tasks: list=todo]]\n",
 	})
 	alice, day, two := AsUser("alice"), "spaces/~/alice/journal/day", "spaces/~/alice/journal/sub/two"
-	mustList(t, wk, "alice", "todo", true)
-	writeTasks(t, wk, taskmodel.UserOwner("alice"), &Task{ID: "t-todo", Title: "mine", List: "todo", Owner: taskmodel.UserOwner("alice")})
+	spacesMustList(t, wk, "alice", "todo", true)
+	spacesWriteTasks(t, wk, taskmodel.UserOwner("alice"), &Task{ID: "t-todo", Title: "mine", List: "todo", Owner: taskmodel.UserOwner("alice")})
 	before := shownList(wk, "todo", day)
 	if before != "alice:todo" {
 		t.Fatalf("before: the embed shows %q", before)
@@ -83,7 +83,7 @@ func TestOnlyMeKeepsWhatAFoldersPlainListNamesShow(t *testing.T) {
 	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/note")); !strings.Contains(text, "list=todo]]") {
 		t.Errorf("a page outside the folder was rewritten: %s", text)
 	}
-	subject, files := headCommit(t, wk)
+	subject, files := spacesHeadCommit(t, wk)
 	if subject != "Re-point embeds to your own lists before making the space journal" || len(files) != 2 {
 		t.Errorf("the commit: %q %v", subject, files)
 	}
@@ -114,8 +114,8 @@ func TestOnlyMeLeavesTheFoldersOwnListsAndWritesNothingWithoutPages(t *testing.T
 		"spaces/~/alice/plain/day":   "# Day\n\n[[tasks: list=x]]\n",
 	})
 	alice := AsUser("alice")
-	mustList(t, wk, "alice", "todo", true)
-	writeSpace(t, wk, "~alice/journal", "title = Journal\n")
+	spacesMustList(t, wk, "alice", "todo", true)
+	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	journalList(t, wk, "todo")
 	if err := wk.RemovePrivateSpaceOp(alice, "journal", removeYes(wk, alice, "journal")); err != nil {
 		t.Fatal(err)
@@ -147,7 +147,7 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 		"spaces/~/alice/notes/day":    "# Day\n\n[[tasks: list=todo]]\n",
 	})
 	alice := AsUser("alice")
-	mustList(t, wk, "alice", "todo", true)
+	spacesMustList(t, wk, "alice", "todo", true)
 	nothingMade := func(name, page, says string, err error) {
 		t.Helper()
 		if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), says) {
@@ -189,7 +189,7 @@ func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 	t.Parallel()
 	wk := listNamesWiki(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
 	alice, day := AsUser("alice"), "spaces/~/alice/journal/day"
-	mustList(t, wk, "alice", "todo", true)
+	spacesMustList(t, wk, "alice", "todo", true)
 	head := wk.RunGit("rev-parse", "HEAD").Stdout
 	unchanged := func(when string, err error) {
 		t.Helper()

@@ -23,7 +23,7 @@ import (
 // into .zone/spaces.log. A viewer, a visitor and a connection not given
 // Private make none.
 func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) {
-	wk := spacesWiki(t)
+	wk := spacesSpacesWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
 	if name, err := wk.MakePrivateSpaceOp(alice, " Journal ", "My journal"); err != nil || name != "journal" {
 		t.Fatalf("alice's journal: %q, %v", name, err)
@@ -76,7 +76,7 @@ func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) 
 // first visit, saying that only its user sees its pages; another user has
 // no home of that name.
 func TestAPrivateSpaceAdoptsItsFolderAndMakesItsHomeAtTheFirstVisit(t *testing.T) {
-	wk := spacesWiki(t)
+	wk := spacesSpacesWiki(t)
 	alice := AsUser("alice")
 	for _, rel := range []string{"spaces/~/alice/journal/day.md", "spaces/~/alice/journal.md"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, rel)), 0o777); err != nil {
@@ -115,7 +115,7 @@ func TestAPrivateSpaceAdoptsItsFolderAndMakesItsHomeAtTheFirstVisit(t *testing.T
 // papers are a space that isn't there. Remove asks first, then takes the
 // file away alone: its pages stay, a folder of Private.
 func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
-	wk := spacesWiki(t)
+	wk := spacesSpacesWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
 	page := filepath.Join(wk.Cfg.Data, "spaces/~/alice/papers/draft.md")
 	if err := os.MkdirAll(filepath.Dir(page), 0o777); err != nil {
@@ -158,7 +158,7 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 // its home is made in it, or is the index it holds in any case: never a
 // second folder of the name beside it.
 func TestAPrivateSpaceMakesItsHomeInItsFolderAsSpelled(t *testing.T) {
-	wk := spacesWiki(t)
+	wk := spacesSpacesWiki(t)
 	alice := AsUser("alice")
 	for _, rel := range []string{"spaces/~/alice/Journal/day.md", "spaces/~/alice/Notes/Index.md"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, rel)), 0o777); err != nil {
@@ -187,7 +187,7 @@ func TestAPrivateSpaceMakesItsHomeInItsFolderAsSpelled(t *testing.T) {
 // still that page, a task list file kept in the folder left there and no
 // page, their watches of the folder and its page, its guide.
 func TestAPrivateSpaceMadeAndRemovedKeepsItsUsersTasksWatchesAndGuide(t *testing.T) {
-	wk := spacesWiki(t)
+	wk := spacesSpacesWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
 	for _, rel := range []string{"spaces/~/alice/journal/day.md", "spaces/~/alice/journal/CLAUDE.md", "spaces/~/alice/journal/_tasks/open.md"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, rel)), 0o777); err != nil {
@@ -197,8 +197,8 @@ func TestAPrivateSpaceMadeAndRemovedKeepsItsUsersTasksWatchesAndGuide(t *testing
 			t.Fatal(err)
 		}
 	}
-	task := oldTask("aaaa", "Write [the day](/spaces/~/alice/journal/day)")
-	writeTasks(t, wk, taskmodel.UserOwner("alice"), task)
+	task := spacesOldTask("aaaa", "Write [the day](/spaces/~/alice/journal/day)")
+	spacesWriteTasks(t, wk, taskmodel.UserOwner("alice"), task)
 	wk.SetWatch(alice, wk.WatchKey(alice, "spaces/~/alice/journal/day", ""), true)
 	wk.SetWatch(alice, wk.WatchKey(alice, "", "spaces/~/alice/journal"), true)
 	check := func(when string) {
@@ -255,7 +255,7 @@ func TestAPrivateSpaceMadeAndRemovedKeepsItsUsersTasksWatchesAndGuide(t *testing
 // so: bob's folder in .zone/spaces/ is a file here. Alice's folder there
 // is hers alone to read, as the spaces' files are.
 func TestAPrivateSpaceNotWrittenIsNoSpace(t *testing.T) {
-	wk := spacesWiki(t)
+	wk := spacesSpacesWiki(t)
 	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "~bob"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
