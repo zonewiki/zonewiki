@@ -7,6 +7,7 @@
 package content
 
 import (
+	"context"
 	"regexp"
 	"slices"
 	"strings"
@@ -175,7 +176,7 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 	case heading == "":
 		return "", "", "", refusal.Refuse(msgNoteHeadingMissing)
 	}
-	pageText, err := pagefiles.ReadText(targetPath)
+	pageText, err := cn.readPage(context.Background(), target)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -186,7 +187,7 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 			return "", "", "", refusal.Refuse(msgNoteSectionExists, target, heading)
 		}
 	}
-	note, err := pagefiles.ReadText(oldPath)
+	note, err := cn.readPage(context.Background(), slug)
 	if err != nil {
 		return "", "", "", err
 	}

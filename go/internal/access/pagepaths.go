@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 )
 
 // SafePath is the page's file when it is inside the wiki and not in a
@@ -39,18 +40,9 @@ import (
 // ("Assistant: Claude"), and git quotes such a name where it lists files
 // (cleanPath hides it).
 func (ac *Access) SafePath(slug string) string {
-	if strings.HasPrefix(slug, "/") || strings.HasPrefix(slug, `"`) || strings.ContainsFunc(slug, mdtext.BadNameRune) {
+	clean, ok := safeSlug(slug)
+	if !ok {
 		return ""
-	}
-	clean := path.Clean(slug)
-	if !place.UserMarkPlaced(clean) {
-		return ""
-	}
-	parts := strings.Split(clean, "/")
-	for i, part := range parts {
-		if part == ".." || !pagefiles.PagePart(part) || i < len(parts)-1 && (strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".")) {
-			return ""
-		}
 	}
 	target := filepath.Join(ac.WikiRoot(), filepath.FromSlash(clean+".md"))
 	if pagefiles.ResolvePath(target) != target {
@@ -62,6 +54,39 @@ func (ac *Access) SafePath(slug string) string {
 	}
 	return target
 }
+
+// safeSlug: SafePath's name rules, which ask nothing of the disk: slug
+// cleaned, and whether a page may have that name. The store holds the
+// wiki's pages to them on every method (pageRules), and keeps the disk's
+// rules itself.
+func safeSlug(slug string) (string, bool) {
+	if strings.HasPrefix(slug, "/") || strings.HasPrefix(slug, `"`) || strings.ContainsFunc(slug, mdtext.BadNameRune) {
+		return "", false
+	}
+	clean := path.Clean(slug)
+	if !place.UserMarkPlaced(clean) {
+		return "", false
+	}
+	parts := strings.Split(clean, "/")
+	for i, part := range parts {
+		if part == ".." || !pagefiles.PagePart(part) || i < len(parts)-1 && (strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".")) {
+			return "", false
+		}
+	}
+	return clean, true
+}
+
+// pageRules: the name rules the wiki's store holds its pages to
+// (PageStore): safeSlug's, for a page's slug and a file's rel alike.
+var pageRules = storage.NameRules{Page: slugOK, File: slugOK}
+
+// slugOK: safeSlug accepts slug.
+func slugOK(slug string) bool { _, ok := safeSlug(slug); return ok }
+
+// PageStore: the wiki's pages as its store keeps them (store.OpenPages),
+// held to the name rules SafePath holds a slug to (pageRules) on every
+// method: what content reads a page's text and lists the pages by.
+func (ac *Access) PageStore() storage.Pages { return ac.Store.OpenPages(pageRules) }
 
 // WikiRoot: the wiki's folder, its symlinks followed (cfg.Data is so from
 // the start, but a test may set another), which SafePath finds pages in;

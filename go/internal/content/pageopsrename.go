@@ -4,6 +4,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -353,7 +354,7 @@ func (cn *Content) tagSeenInTasks(user access.Asker, files []tagFileTasks, old, 
 func (cn *Content) tagSeenInPages(user access.Asker, pages []pagefiles.PageFile, old string) (texts []string, seen, shared bool, err error) {
 	texts = make([]string, len(pages))
 	for i, p := range pages {
-		text, err := pagefiles.ReadText(p.Path)
+		text, err := cn.readPage(context.Background(), p.Slug)
 		if err != nil {
 			oplog.Logf("rename of tag #%s: %v", old, err)
 			return nil, false, false, refusal.Refuse(msgRenamePageUnreadable)

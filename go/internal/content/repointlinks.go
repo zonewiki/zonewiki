@@ -10,6 +10,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"regexp"
 	"slices"
@@ -191,7 +192,7 @@ func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) boo
 		}
 		if !ok {
 			var err error
-			if content, err = pagefiles.ReadText(p.Path); err != nil {
+			if content, err = cn.readPage(context.Background(), p.Slug); err != nil {
 				errs = append(errs, &pagefiles.FileErr{Path: p.Path, Err: err})
 				continue
 			}

@@ -6,6 +6,7 @@ package content
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -461,7 +462,7 @@ func (p *undoPlan) upload(cn *Content, rel, path, newest, oldest string, added b
 // again where the changes made it, else its text from before, unless it
 // already is so.
 func (p *undoPlan) page(cn *Content, slug, path, oldest string, made bool) error {
-	current, err := pagefiles.CurrentText(path)
+	current, err := cn.currentPage(context.Background(), slug)
 	if err != nil {
 		return err
 	}

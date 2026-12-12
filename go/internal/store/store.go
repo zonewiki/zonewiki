@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 )
 
 // Store is the part of a wiki its store keeps: the commit lock and the
@@ -135,6 +136,13 @@ type Store struct {
 	// Clock: the time a test wants it to be (now, clock.go); nil, as it
 	// is but in a test: the machine's.
 	Clock func() time.Time
+
+	// pageStore: OpenPages' store, opened for the folder data.
+	pageStore struct {
+		sync.Mutex
+		data  string
+		pages storage.Pages
+	}
 
 	// The configuration (config.go).
 

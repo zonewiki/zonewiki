@@ -805,12 +805,13 @@ func (sv *Server) settingsCrumb(rq *wiki.Req, own string) []wiki.Crumb {
 const sharingCookie = "zone-sharing"
 
 // sharingOn: the request comes from a browser in sharing mode.
-// newReq: the Req of a request r: who asks and its sharing mode, read
+// newReq: the Req of a request r: who asks, its sharing mode and its
+// context (the store's reads end with it), read
 // now, and what the views ask of it later (RequestFacts): its host and
 // path read now, whether a session holds and a cookie asked of r when a
 // view asks.
 func (sv *Server) newReq(r *http.Request) *wiki.Req {
-	return &wiki.Req{User: userOf(r), Sharing: sharingOn(r), Asked: &wiki.RequestFacts{Host: r.Host, Path: r.URL.Path,
+	return &wiki.Req{User: userOf(r), Sharing: sharingOn(r), Ctx: r.Context(), Asked: &wiki.RequestFacts{Host: r.Host, Path: r.URL.Path,
 		SignedIn: func() bool { return sv.isSignedIn(r) },
 		Cookie: func(name string) (string, bool) {
 			c, err := r.Cookie(name)

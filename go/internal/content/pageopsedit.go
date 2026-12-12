@@ -5,6 +5,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -98,7 +99,7 @@ func (cn *Content) RestoreDeletedOp(user access.Asker, slug, sha, suffix string)
 // restoreText writes content, the version short of the page slug (its
 // file path), as user's restore: RestorePageOp's write.
 func (cn *Content) restoreText(user access.Asker, path, slug, content, short, suffix string) (old *string, kept bool, err error) {
-	if old, err = pagefiles.CurrentText(path); err != nil {
+	if old, err = cn.currentPage(context.Background(), slug); err != nil {
 		return nil, false, err
 	}
 	if old != nil && *old == content {
@@ -403,7 +404,7 @@ func (cn *Content) ChangePageOp(user access.Asker, slug, action, suffix string, 
 	if err != nil {
 		return "", "", false, err
 	}
-	if old, err = pagefiles.ReadText(path); err != nil {
+	if old, err = cn.readPage(context.Background(), slug); err != nil {
 		return "", "", false, err
 	}
 	if text, err = change(old); err != nil {

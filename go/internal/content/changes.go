@@ -9,6 +9,8 @@
 package content
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -17,9 +19,10 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -751,14 +754,14 @@ func (cn *Content) UncommittedEntries() ([]history.UncommittedFile, error) {
 	for i, f := range files {
 		if strings.HasSuffix(f.Filepath, ".md") && !strings.HasPrefix(f.Filepath, "_assets") {
 			f.Slug = strings.TrimSuffix(f.Filepath, ".md")
-			// Its title from the page SafePath opens: not through a symlink,
-			// whose target may be a page the list's reader doesn't see.
-			if p := cn.SafePath(f.Slug); p == "" {
-				f.Title = mdtext.SlugDisplayName(f.Slug)
-			} else if text, err := pagefiles.ReadText(p); err == nil {
+			// Its title from the page the store reads: not through a symlink,
+			// whose target may be a page the list's reader doesn't see; its
+			// name where there's none to read (a title is no secret).
+			f.Title = mdtext.SlugDisplayName(f.Slug)
+			if text, err := cn.readPage(context.Background(), f.Slug); err == nil {
 				f.Title = mdtext.PageTitle(text, f.Slug)
-			} else {
-				f.Title = mdtext.SlugDisplayName(f.Slug)
+			} else if !errors.Is(err, storage.ErrNotExist) {
+				oplog.Logf("the uncommitted page %s couldn't be read: %v", f.Slug, err)
 			}
 			files[i] = f
 		}

@@ -8,6 +8,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -22,6 +23,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -35,14 +37,17 @@ import (
 // them would see the list from before: none does. The web makes it from
 // the request (Server.newReq); it holds nothing of HTTP.
 type Req struct {
-	User       access.Asker // who is asking (userOf): its Name "" for no one (Zonewiki itself)
-	Sharing    bool         // sharing mode: what shows other pages around the page is hidden, pages not for sharing left out
-	stamp      string       // TaskFiles.Stamp of the user (tasksStamp)
+	User access.Asker // who is asking (userOf): its Name "" for no one (Zonewiki itself)
+	// Ctx: the request's context, which the store's reads take (context):
+	// they end when it does. nil for a Req made without a request.
+	Ctx        context.Context
+	Sharing    bool   // sharing mode: what shows other pages around the page is hidden, pages not for sharing left out
+	stamp      string // TaskFiles.Stamp of the user (tasksStamp)
 	pinnedDone bool
 	pinned     []tasksyntax.ListInfo // the pinned lists (PinnedLists), once
 	Counts     *tasklogic.TaskCounts // the Tasks links' counts, once (the web's taskCountsOnce)
 	WatchNews  *int                  // WatchCount, once
-	files      []pagefiles.PageFile  // IterPages, once
+	files      []pagefiles.PageFile  // the store's listing of the pages, once (PageFiles)
 	stats      []pagefiles.PageStat  // the same with their mtimes, once
 	TasksTimes string                // TasksMtimes, once (tasksKeyFor)
 	slugs      map[string]bool
@@ -57,18 +62,48 @@ type Req struct {
 	Asked *pagefiles.RequestFacts
 }
 
-// PageFiles: IterPages, once per request (rq nil: listed now).
+// PageFiles: every page, as the store lists the whole wiki (Pages.Names),
+// once per request (rq nil: listed now). A listing that failed is none:
+// what it handed out is dropped (a shorter list would read as pages that
+// aren't there), and why is logged.
 func (rq *Req) PageFiles(cn *Content) []pagefiles.PageFile {
 	if rq == nil {
-		return cn.IterPages()
+		return cn.pageFiles(context.Background())
 	}
 	if rq.files == nil {
-		rq.files = cn.IterPages()
-		if rq.files == nil {
-			rq.files = []pagefiles.PageFile{}
-		}
+		rq.files = cn.pageFiles(rq.context())
 	}
 	return rq.files
+}
+
+// pageFiles: PageFiles' listing, counted as a walk of the whole wiki
+// (PageWalks); none, not nil, where it failed.
+func (cn *Content) pageFiles(ctx context.Context) []pagefiles.PageFile {
+	cn.PageWalks.Add(1)
+	out := []pagefiles.PageFile{}
+	if err := cn.PageStore().Names(ctx, storage.Whole(), func(slug string) bool {
+		out = append(out, cn.pageFile(slug))
+		return true
+	}); err != nil {
+		oplog.Logf("the pages couldn't be listed: %v", err)
+		return []pagefiles.PageFile{}
+	}
+	return out
+}
+
+// pageFile: the page slug, a name the store listed, with its file in the
+// wiki's folder.
+func (cn *Content) pageFile(slug string) pagefiles.PageFile {
+	return pagefiles.PageFile{Path: filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md"), Slug: slug}
+}
+
+// context: the request's context (Ctx), which every read of the store
+// takes; the background's where there is no request or it has none.
+func (rq *Req) context() context.Context {
+	if rq == nil || rq.Ctx == nil {
+		return context.Background()
+	}
+	return rq.Ctx
 }
 
 // RecentClosed: the closed tasks of this month and the last that have news
@@ -98,21 +133,46 @@ func (rq *Req) OpenTasks(cn *Content) []*access.Task {
 }
 
 // PageStats: every page with its file's mtime, once per request (rq nil:
-// now), so that a search's indexes look at each file once between them. A
-// page whose file is gone meanwhile is left out.
+// now), so that a search's indexes look at each file once between them:
+// the store's listing with each page's facts (Pages.List), or, where the
+// request listed its pages already, each of them looked at (Pages.Stat),
+// one gone meanwhile left out. A listing or a look that failed is none, as
+// in PageFiles.
 func (rq *Req) PageStats(cn *Content) []pagefiles.PageStat {
 	if rq != nil && rq.stats != nil {
 		return rq.stats
 	}
-	files := rq.PageFiles(cn)
-	out := make([]pagefiles.PageStat, 0, len(files))
-	for _, p := range files {
-		if st, err := os.Stat(p.Path); err == nil {
-			out = append(out, pagefiles.PageStat{PageFile: p, Mtime: st.ModTime()})
+	ctx, out := rq.context(), []pagefiles.PageStat{}
+	if rq != nil && rq.files != nil {
+		for _, p := range rq.files {
+			pi, err := cn.PageStore().Stat(ctx, p.Slug)
+			if errors.Is(err, storage.ErrNotExist) {
+				continue
+			} else if err != nil {
+				oplog.Logf("the pages couldn't be listed: %v", err)
+				out = []pagefiles.PageStat{}
+				break
+			}
+			out = append(out, pagefiles.PageStat{PageFile: p, Mtime: pi.Modified})
+		}
+	} else {
+		cn.PageWalks.Add(1)
+		if err := cn.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
+			out = append(out, pagefiles.PageStat{PageFile: cn.pageFile(pi.Slug), Mtime: pi.Modified})
+			return true
+		}); err != nil {
+			oplog.Logf("the pages couldn't be listed: %v", err)
+			out = []pagefiles.PageStat{}
 		}
 	}
 	if rq != nil {
 		rq.stats = out
+		if rq.files == nil {
+			rq.files = make([]pagefiles.PageFile, 0, len(out))
+			for _, p := range out {
+				rq.files = append(rq.files, p.PageFile)
+			}
+		}
 	}
 	return out
 }
@@ -689,7 +749,7 @@ func (cn *Content) movedText(user access.Asker, p pagefiles.PageFile, moves, pat
 	if !rebase && !moving {
 		return pagefiles.FileWrite{}, false, nil
 	}
-	content, err := pagefiles.ReadText(p.Path)
+	content, err := cn.readPage(context.Background(), p.Slug)
 	if err != nil {
 		return pagefiles.FileWrite{}, false, &pagefiles.FileErr{Path: p.Path, Err: err}
 	}

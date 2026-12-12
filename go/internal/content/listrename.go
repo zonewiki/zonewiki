@@ -9,6 +9,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"zonewiki/internal/access"
@@ -308,7 +309,7 @@ func (p *listRenamePlan) scanPages(cn *Content, user access.Asker) error {
 		if !p.into(cn.PlaceOf(page.Slug)) || cn.GuideRefused(user, page.Slug) {
 			continue
 		}
-		text, err := pagefiles.ReadText(page.Path)
+		text, err := cn.readPage(context.Background(), page.Slug)
 		if err != nil {
 			oplog.Logf("rename of list #%s: %v", p.l.Name, err)
 			return refusal.Refuse(msgRenamePageUnreadable)

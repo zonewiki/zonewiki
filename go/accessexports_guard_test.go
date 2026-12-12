@@ -98,7 +98,7 @@ var accessForDoors = []string{
 	"Access.MarkLabel", "Access.MayLeave", "Access.MayMakeGroup", "Access.MayMakePageIn", "Access.MayPutAt",
 	"Access.MayWriteTasks", "Access.MayWriteTasksAt", "Access.MenuSpaces", "Access.NewGrant", "Access.NewListSpaces",
 	"Access.OwnerPlace", "Access.OwnsTasksAt", "Access.PageMark",
-	"Access.PageSeenBy", "Access.PageWalks", "Access.PlaceAt", "Access.PlaceCrumb", "Access.PlaceOf",
+	"Access.PageSeenBy", "Access.PageStore", "Access.PageWalks", "Access.PlaceAt", "Access.PlaceCrumb", "Access.PlaceOf",
 	"Access.PlaceSeers", "Access.PrivateFolder", "Access.PrivatePlaces",
 	"Access.PrivateSpaceHome", "Access.PrivateSpaceTitle", "Access.PrivateSpaces", "Access.PrivateWhere",
 	"Access.PublicMode", "Access.ReachGrant", "Access.ReachSaid", "Access.ReadGrants", "Access.ReadOnly",

@@ -24,28 +24,35 @@ import (
 	"zonewiki/internal/textsearch"
 )
 
-// A page whose file vanishes or can't be read between listing and reading is
-// left out of the search, not a failed search.
+// A page whose file vanishes between listing and reading is left out of
+// the search, not a failed search; a link is no page at all. A page's name
+// on something that is no file (a socket) can't be listed as a page: the
+// listing fails, and the search reads none rather than a part that would
+// pass for the whole (content's PageStats).
 func TestUnreadablePagesAreSkipped(t *testing.T) {
 	t.Parallel()
 	wk := testSearch(t, map[string]string{"fine": "# Fine\n\nzzqword here\n"})
-	// A socket by a page's name can't be read (a link is no page at all:
-	// IterPages skips it).
+	if err := os.Symlink(filepath.Join(wk.Cfg.Data, "nowhere.md"), filepath.Join(wk.Cfg.Data, "gone.md")); err != nil {
+		t.Fatal(err)
+	}
+	searched := func() []string {
+		var slugs []string
+		for _, d := range wk.PageSearchDocs(nil) {
+			slugs = append(slugs, d.Slug)
+		}
+		return slugs
+	}
+	if slugs := searched(); len(slugs) != 1 || slugs[0] != "fine" {
+		t.Errorf("pages searched: %q", slugs)
+	}
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(wk.Cfg.Data, "unread.md"), Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	l.SetUnlinkOnClose(false)
 	l.Close()
-	if err := os.Symlink(filepath.Join(wk.Cfg.Data, "nowhere.md"), filepath.Join(wk.Cfg.Data, "gone.md")); err != nil {
-		t.Fatal(err)
-	}
-	var slugs []string
-	for _, d := range wk.PageSearchDocs(nil) {
-		slugs = append(slugs, d.Slug)
-	}
-	if len(slugs) != 1 || slugs[0] != "fine" {
-		t.Errorf("pages searched: %q", slugs)
+	if slugs := searched(); len(slugs) != 0 {
+		t.Errorf("pages searched beside a socket by a page's name: %q, want none", slugs)
 	}
 }
 

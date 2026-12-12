@@ -4,6 +4,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -11,8 +12,8 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -81,8 +82,11 @@ func (cn *Content) plainGrep(slugs map[string]bool, pattern string, ignoreCase b
 		if !slugs[p.Slug] {
 			continue
 		}
-		text, err := pagefiles.ReadText(p.Path)
+		text, err := cn.readPage(context.Background(), p.Slug)
 		if err != nil {
+			if !errors.Is(err, storage.ErrNotExist) { // gone meanwhile: no hit
+				oplog.Logf("grep: %s couldn't be read: %v", p.Slug, err)
+			}
 			continue
 		}
 		for n, line := range mdtext.SplitLines(strings.ToValidUTF8(text, "\uFFFD")) {

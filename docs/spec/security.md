@@ -306,6 +306,9 @@ A link made on the host, to a file or a folder, inside the wiki or out of it, is
 It opens nothing and nothing writes through it (400).
 So a shared name linking to another user's private page, or to a file outside the wiki, shows nothing of it.
 The wiki's own folder may be a symlink: Zonewiki follows it once, at start.
+A link swapped in for a page's file while it is read is not read either: the git store reads only the file it looked at (`os.SameFile` of the open file and its look, the open not following a link), and looks again when the file changed between the two (`TestGitstoreReadsNoLinkSwappedInBetweenItsLookAndItsOpen`).
+Content reads a page's text through the store (`Access.PageStore`), which holds every name to `SafePath`'s name rules.
+A listing of the pages that fails (a folder that can't be read, a page's name on something that is no file) lists none: the views and the search show no pages rather than a part that would pass for the whole, and the log says why (`TestPageReadsDropAListingThatFailed`).
 
 **A name the file system would read as another is refused**:
 

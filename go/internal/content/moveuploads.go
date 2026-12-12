@@ -9,6 +9,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"net/url"
 	"os"
@@ -24,6 +25,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -106,9 +108,11 @@ func (cn *Content) PlanUploads(moved map[string]string) (UploadPlan, error) {
 		if !takesUploads(from, to) {
 			continue
 		}
-		text, err := pagefiles.ReadText(cn.SafePath(slug))
-		if err != nil {
-			continue
+		text, err := cn.readPage(context.Background(), slug)
+		if errors.Is(err, storage.ErrNotExist) {
+			continue // no page to move: nothing of it to carry
+		} else if err != nil {
+			return UploadPlan{}, err // its links unknown: copies it may need not made
 		}
 		for _, u := range cn.uploadLinks(text, from, plan.host) {
 			src, ok := cn.UploadPath(u.place, u.file)

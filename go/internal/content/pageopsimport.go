@@ -6,6 +6,7 @@ package content
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -278,7 +279,7 @@ func (cn *Content) importHome(user access.Asker, to ImportInto) (string, error) 
 			return "", pagefiles.NotCommitted(err)
 		}
 	}
-	text, err := pagefiles.CurrentText(file)
+	text, err := cn.currentPage(context.Background(), to.home)
 	if err != nil {
 		return "", err
 	}
