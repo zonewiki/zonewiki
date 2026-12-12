@@ -12,7 +12,6 @@
 package web
 
 import (
-	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -312,7 +311,7 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	// noted isn't removed.
 	if err := sv.wk.NoteRemoved(u.Name); err != nil {
 		oplog.Logf("noting %s removed: %v", u.Name, err)
-		sv.refuseChange(w, r, fmt.Errorf("%s couldn't be noted as removed in %s/removed-users, so isn't removed: %w", u.Name, people.StateDirName, err))
+		sv.refuseChange(w, r, wiki.RemovalNotNoted(u.Name, err))
 		return
 	}
 	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {

@@ -611,7 +611,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	// of theirs (userNameHasHistory): noted first, and a name that can't be
 	// noted isn't removed (noted and still a user is the same as before).
 	if err := wk.NoteRemoved(c.name); err != nil {
-		return c.fail("%s couldn't be noted as removed in %s/removed-users, so isn't removed: %v", c.name, people.StateDirName, err)
+		return c.fail("%v", wiki.RemovalNotNoted(c.name, err))
 	}
 	wiki.DropOwner(c.f, c.name)
 	c.f.RemoveUser(c.name)

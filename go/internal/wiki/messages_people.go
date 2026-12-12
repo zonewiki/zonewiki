@@ -13,7 +13,8 @@ const (
 	MsgAdminNoDisablingSelf message = "not changed: you can't disable yourself here. Another admin can."
 )
 
-// Removing a user (userRemoveRoute, admin.go).
+// Removing a user (userRemoveRoute, admin.go; zonewiki user remove).
 const (
 	MsgAdminNoRemovingSelf message = "not changed: you can't remove yourself here. Another admin can, or it's done on the host: zonewiki user remove %s."
+	msgRemovalNotNoted     message = "%s couldn't be noted as removed in %s/removed-users, so isn't removed: %s"
 )

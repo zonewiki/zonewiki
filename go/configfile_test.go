@@ -144,7 +144,8 @@ func TestUserCommands(t *testing.T) {
 // are in the history a start without them is refused, the line or not.
 // A user whose removal can't be noted (.zone/removed-users can't be
 // written) isn't removed: the command fails and they stay, as a name not
-// noted would be open to a stranger's sign-up.
+// noted would be open to a stranger's sign-up. The failure names the file
+// in the wiki's folder (.zone/removed-users), not by its absolute path.
 func TestUserRemoveStopsWhereItCantNoteTheName(t *testing.T) {
 	wk := wiki.NewWiki()
 	dir := t.TempDir()
@@ -162,7 +163,7 @@ func TestUserRemoveStopsWhereItCantNoteTheName(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, ".zone", "removed-users"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if code, errs := run("", "remove", "bob"); code == 0 || !strings.Contains(errs, "removed-users") {
+	if code, errs := run("", "remove", "bob"); code == 0 || !strings.Contains(errs, ".zone/removed-users") || strings.Contains(errs, dir) {
 		t.Errorf("remove: %d %q", code, errs)
 	}
 	f, err := people.ReadConfigFile(filepath.Join(dir, ".zone", "config"))

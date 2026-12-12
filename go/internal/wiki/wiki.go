@@ -23,10 +23,14 @@
 package wiki
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"sync"
 	"time"
 	"zonewiki/internal/content"
 	"zonewiki/internal/news"
+	"zonewiki/internal/people"
 	"zonewiki/internal/search"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
@@ -189,4 +193,21 @@ func (wk *Wiki) Settle() {
 	}
 	wk.Draining.Wait()
 	wk.EndTasksMark()
+}
+
+// RemovalNotNoted: the answer to a removal whose name NoteRemoved couldn't
+// note (err), on the Users tab and from zonewiki user remove: the file by
+// its name in the wiki's folder and why, never the server's path to it (a
+// file's or a link's error names it: only its reason is said; the Users
+// tab logs the whole error).
+func RemovalNotNoted(name string, err error) error {
+	var path *fs.PathError
+	var link *os.LinkError
+	switch {
+	case errors.As(err, &path):
+		err = path.Err
+	case errors.As(err, &link):
+		err = link.Err
+	}
+	return errors.New(msgRemovalNotNoted.With(name, people.StateDirName, err).String())
 }
