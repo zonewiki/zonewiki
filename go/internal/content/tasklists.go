@@ -262,9 +262,14 @@ func (cn *Content) SetMineParams(user access.Asker, was string, set map[string]s
 	})
 }
 
+// errRegistryUnchanged: what a change of changeRegistry answers when it
+// changes nothing: no write and no commit, and nil to the caller.
+var errRegistryUnchanged = errors.New("registry unchanged")
+
 // changeRegistry: owner's registry, read strictly under the lock (one that
-// can't be read refuses), changed by change (its error refuses), written
-// and committed by user with words.
+// can't be read refuses), changed by change (its error refuses;
+// errRegistryUnchanged writes nothing), written and committed by user with
+// words.
 func (cn *Content) changeRegistry(user access.Asker, owner access.Owner, words string, change func(*taskfiles.Registry) error) error {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
@@ -273,6 +278,9 @@ func (cn *Content) changeRegistry(user access.Asker, owner access.Owner, words s
 		return err
 	}
 	if err := change(reg); err != nil {
+		if errors.Is(err, errRegistryUnchanged) {
+			return nil
+		}
 		return err
 	}
 	path, err := cn.TaskFiles.WriteListsLocked(user, owner, reg)
@@ -320,7 +328,8 @@ func (cn *Content) tabsOwner(user access.Asker, s tasksyntax.TabSet) (access.Own
 
 // SetTabs writes set s of user's tabs (My tasks', everyone's of All tasks,
 // their own of All tasks) as tabs, in a commit by user; own tabs of none
-// take the key out (everyone's tabs alone then). was: the set as the page
+// take the key out (everyone's tabs alone then), and write nothing where
+// there is none. was: the set as the page
 // showed it (TabsIn), compared under the lock with a strict read of the one
 // registry written: anything else is ErrTabsChanged, a registry that can't
 // be read refuses (never "no tabs").
@@ -342,6 +351,9 @@ func (cn *Content) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []t
 	return cn.changeRegistry(user, owner, words, func(reg *taskfiles.Registry) error {
 		if !slices.Equal(tasksyntax.TabsIn(reg, s, cn.TaskFiles.ListsPath(owner)), was) {
 			return tasksyntax.ErrTabsChanged
+		}
+		if len(tabs) == 0 && reg.Raw(s.Key()) == nil {
+			return errRegistryUnchanged
 		}
 		raw := tasksyntax.EncodeTabs(tabs)
 		if len(tabs) == 0 {

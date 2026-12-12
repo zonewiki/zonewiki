@@ -396,11 +396,10 @@ func (sv *Server) seesShared(user asker.Asker) bool {
 }
 
 // setsAllTasks: user changes the settings of All tasks, kept in the shared
-// registry, the main space's: they see it and own it (OwnsTasksAt), as they
-// would manage one of its lists.
+// registry, the main space's: AllTasksRefused, which a write asks, lets
+// them, so the dialog is offered exactly when its save would pass.
 func (sv *Server) setsAllTasks(user asker.Asker) bool {
-	p := sv.wk.OwnerPlace(taskmodel.SharedOwner)
-	return sv.wk.Sees(p, user) && sv.wk.OwnsTasksAt(user, p)
+	return sv.wk.AllTasksRefused(user) == nil
 }
 
 // ---- the settings dialog ----
@@ -487,15 +486,15 @@ type tasksSettingsBody struct {
 // My tasks', {all: true} everyone's of All tasks, {all: true, own: true}
 // the user's own of All tasks ([] takes them out), each with tabs and
 // was_tabs (the set as the page showed it). tabs goes with nothing else:
-// a body that has set, list or page too, or not one of mine and all, is
-// refused, so it never reaches another write.
+// a body that has set, list or page too, not one of mine and all, or no
+// was_tabs, is refused, so it never reaches another write.
 func (sv *Server) setTabsOp(user asker.Asker, body tasksSettingsBody) error {
 	if body.Tabs == nil || body.Set != nil || body.List != "" || body.Page != "" || body.Mine == body.All || body.Own && !body.All {
 		return refusal.Refuse(wiki.MsgTabsBodyInvalid)
 	}
 	tabs, ok := tasksyntax.DecodeTabs(body.Tabs)
 	was, wasOK := tasksyntax.DecodeTabs(body.WasTabs)
-	if !ok || !wasOK && body.WasTabs != nil {
+	if !ok || !wasOK {
 		return refusal.Refuse(wiki.MsgTabsBodyInvalid)
 	}
 	set := tasksyntax.MineTabs

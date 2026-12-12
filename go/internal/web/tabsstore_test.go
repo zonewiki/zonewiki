@@ -33,6 +33,7 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 		`{"mine": true, "tabs": null}`,
 		`{"mine": true, "tabs": {"name": "x"}}`,
 		`{"mine": true, "tabs": ` + set + `, "was_tabs": "Open"}`,
+		`{"mine": true, "tabs": ` + set + `}`,
 	} {
 		var body tasksSettingsBody
 		if err := json.Unmarshal([]byte(bad), &body); err != nil {

@@ -119,6 +119,20 @@ func TestOwnTabsOfAllTasks(t *testing.T) {
 	}
 }
 
+// Taking out one's own tabs of All tasks where there are none writes
+// nothing: no registry is made for it, and no commit.
+func TestNoOwnTabsTakenOutWritesNothing(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	path := cn.TaskFiles.ListsPath("alice")
+	if fileText(t, path) != "" {
+		t.Fatal("alice has a registry already")
+	}
+	if err := cn.SetTabs(access.AsUser("alice"), tasksyntax.OwnAllTabs, []tasksyntax.TaskTab{}, []tasksyntax.TaskTab{}); err != nil || fileText(t, path) != "" {
+		t.Errorf("none taken out: %v\n%s", err, fileText(t, path))
+	}
+}
+
 // My tasks' and one's own tabs are in one's own registry: one who has no
 // private folder (the nameless asker, Zonewiki itself), or a connection
 // not given it, is refused before any registry is named, so nothing goes

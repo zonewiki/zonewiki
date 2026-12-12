@@ -2,6 +2,7 @@ package tasksyntax
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -171,6 +172,18 @@ func TestTabsIn(t *testing.T) {
 	}
 	if got := TabsIn(reg, SharedAllTabs, "x"); len(got) != 2 || got[1].Name != "Today" {
 		t.Errorf("not a list: the default, %+v", got)
+	}
+	many := []string{}
+	for i := range 13 {
+		many = append(many, fmt.Sprintf(`{"name": "T%d", "filter": "#t%d"}`, i, i))
+	}
+	reg = tabsStoreRegistry(t, `{"mine_tabs": [{"name": "Open", "open": "1"}, `+strings.Join(many, ", ")+`],
+		"all_tabs": [{"name": "First", "filter": "#a"}, {"name": "Open", "open": "1"}, {"name": "Backlog", "open": "1"}, {"name": "Bad", "limit": "0"}]}`)
+	if got := TabsIn(reg, MineTabs, "x"); len(got) != 13 || !got[0].Open || got[1].Name != "T0" || got[12].Name != "T11" {
+		t.Errorf("13 filter tabs: cut to 12, %+v", got)
+	}
+	if got, want := TabsIn(reg, SharedAllTabs, "x"), []TaskTab{{Name: "First", Filter: "#a"}, {Name: "Open", Open: true}}; !slices.Equal(got, want) {
+		t.Errorf("Open twice: the first kept, %+v", got)
 	}
 }
 

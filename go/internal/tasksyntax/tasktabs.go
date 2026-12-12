@@ -85,7 +85,7 @@ func checkTab(t TaskTab) (TaskTab, error) {
 		return t, refusal.Refuse(msgTabNameInvalid)
 	case t.Open && t.Filter+t.Group+t.Sort+t.Limit != "":
 		return t, refusal.Refuse(msgTabOpenHasMore)
-	case len(t.Filter) > 300 || !tabText(t.Filter, 300):
+	case !tabText(t.Filter, 300):
 		return t, refusal.Refuse(msgTabFilterInvalid)
 	case t.Group != "" && !slices.Contains(tasksGroups, t.Group):
 		return t, refusal.Refuse(msgTaskEmbedValueInvalid, "group", t.Group)
@@ -256,31 +256,35 @@ func lenientTabs(raw json.RawMessage, where string) []TaskTab {
 }
 
 // TabsIn: set s as reg keeps it, read leniently (lenientTabs), as the
-// view shows it: My tasks' and everyone's set of All tasks the default
+// view shows it, mended as a save would be refused: of Open entries the
+// first alone, of filter tabs the first 12 (tabsMax), what is left out
+// logged. One's own tabs of All tasks keep no Open, and are none when
+// there are none; My tasks' and everyone's set of All tasks is the default
 // (DefaultTabs, from the view's labels and limit there) when there is
-// none, or none that CheckTabs takes; one's own tabs of All tasks none
-// then. where: the file, for the log.
+// none, or what is left has no Open or no first tab. where: the file, for
+// the log.
 func TabsIn(reg *taskfiles.Registry, s TabSet, where string) []TaskTab {
 	raw := reg.Raw(s.Key())
-	if s == OwnAllTabs {
-		tabs := []TaskTab{}
-		for _, t := range lenientTabs(raw, where) {
-			if !t.Open && len(tabs) < tabsMax {
-				tabs = append(tabs, t)
-			}
+	tabs, opens := []TaskTab{}, 0
+	for _, t := range lenientTabs(raw, where) {
+		if t.Open && (s == OwnAllTabs || opens > 0) || !t.Open && len(tabs)-opens >= tabsMax {
+			oplog.Logf("%s: %s: tab %q left out", where, s.Key(), t.Name)
+			continue
 		}
+		if t.Open {
+			opens++
+		}
+		tabs = append(tabs, t)
+	}
+	if s == OwnAllTabs || opens == 1 && len(tabs) > 1 {
 		return tabs
+	}
+	if raw != nil {
+		oplog.Logf("%s: %s: no Open or no first tab left, the default shown", where, s.Key())
 	}
 	settings, keys := reg.Mine, MineSettingKeys
 	if s == SharedAllTabs {
 		settings, keys = reg.All, AllSettingKeys
-	}
-	if raw != nil {
-		tabs, err := CheckTabs(lenientTabs(raw, where), s)
-		if err == nil {
-			return tabs
-		}
-		oplog.Logf("%s: %s: %v", where, s.Key(), err)
 	}
 	old := map[string]string{"labels": settings["labels"], "limit": settings["limit"]}
 	return DefaultTabs(ParseTasksParams(SetEmbedArgs("", ValidSettings(old, keys, where))))
