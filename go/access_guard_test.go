@@ -1692,7 +1692,7 @@ func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]str
 	}
 	for name, f := range s.files {
 		dir := path.Dir(name)
-		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/store" {
+		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/store" || dir == "internal/storage" {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -2483,6 +2483,7 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.Now":                     true,
 	"internal/web Store.Packing":                 true,
 	"internal/web Store.PageChange":              true,
+	"internal/web Store.HistoryStamp":            true, // in place of the web's own stats of .git (storage plan B4.4b)
 	"internal/web Store.PackingNow":              true,
 	"internal/web Store.RelativeTime":            true,
 	"internal/web Store.SendMail":                true,

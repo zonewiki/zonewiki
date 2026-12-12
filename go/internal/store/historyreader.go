@@ -12,7 +12,9 @@ import (
 	"io"
 	"strings"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
+	"zonewiki/internal/storage"
 )
 
 // HistoryReader: reads of the wiki's whole history bound to the
@@ -37,13 +39,21 @@ func (h HistoryReader) Head() (sha string, ok bool) {
 	return headOf(h.repo)
 }
 
-// Stamp: the stamp of the repository's reflog (history.ReflogStamp), which
-// moves with HEAD.
-func (h HistoryReader) Stamp() (string, bool) {
+// Stamp: the history's stamp of the repository (gitstore.RepoStamp), which
+// moves with HEAD and with git's index; an error where it can't be told
+// (no reflog), and for a HistoryReader bound to none.
+func (h HistoryReader) Stamp(ctx context.Context) (storage.Stamp, error) {
 	if !h.bound() {
-		return "", false
+		return storage.Stamp{}, fmt.Errorf("history stamp: no repository")
 	}
-	return history.ReflogStamp(h.repo.Dir)
+	return gitstore.RepoStamp(ctx, h.repo.Dir)
+}
+
+// HistoryStamp: the history's stamp of the wiki's repository as it is now
+// (HistoryReader.Stamp), for the page view's cache of what git says of a
+// page, which also keys by the page's own file.
+func (st *Store) HistoryStamp(ctx context.Context) (storage.Stamp, error) {
+	return st.HistoryReader().Stamp(ctx)
 }
 
 // Changes: the commits after from ("" from the start) up to to, newest

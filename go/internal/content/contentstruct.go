@@ -116,7 +116,7 @@ type Content struct {
 		Wiki     string // the wiki they are of (cfg.Data then)
 		gen      int    // the scan filling them; a scan of an older one is dropped
 		head     string // the commit they are as of; "" for an empty repository
-		stamp    string // the reflog's stamp when head was asked (history.ReflogStamp)
+		stamp    string // the history's stamp when head was asked (HistoryReader.Stamp), written down
 		Pages    map[string]history.LastCommit
 		done     chan struct{} // closed when the scan of gen ended; nil before one started
 		deadline time.Time     // how long a search waits for that scan

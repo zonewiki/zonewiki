@@ -1,12 +1,10 @@
 // A page's last commit as the history pass reads it (LastCommit, its
-// stamp and wait), and what git says of a page (ChangeFacts); the wiki's
+// wait), and what git says of a page (ChangeFacts); the wiki's
 // lastchange.go keeps them by page.
 
 package history
 
 import (
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -75,17 +73,6 @@ func LastCommitOf(head string, names map[string]string) (LastCommit, bool) {
 		return s
 	}
 	return LastCommit{Author: one(parts[0]), Email: one(parts[1]), Assistant: one(mark.Assistant), At: at, Sha: strings.Clone(sha)}, true
-}
-
-// ReflogStamp: the time and size of the reflog of the wiki in that folder,
-// which every commit, reset, checkout and pull changes, Zonewiki's and a
-// terminal's alike; false without one (git is asked each time then).
-func ReflogStamp(wiki string) (string, bool) {
-	st, err := os.Stat(filepath.Join(wiki, ".git", "logs", "HEAD"))
-	if err != nil {
-		return "", false
-	}
-	return strconv.FormatInt(st.ModTime().UnixNano(), 10) + "/" + strconv.FormatInt(st.Size(), 10), true
 }
 
 // ChangeFacts: what git says of a page: it has changes not committed

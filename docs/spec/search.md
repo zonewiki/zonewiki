@@ -163,7 +163,7 @@ Sharing mode names them, as Changes and a page's history do; it leaves out the p
 
 - **The first search scans the history** (`scanLastCommits`): one `git log --name-status` from the newest commit back, read as git writes it and stopped once every page on disk is seen (so to the history's start when a page was never committed or not changed since the first commit).
   The search starts it before it ranks (`LastCommitsSoon`), and it runs on beside it; a search waits for it until a second after it started (`LastCommitWait`), and until it is done results go without names.
-- **After that, a search looks at the reflog** (`.git/logs/HEAD`, its time and size: one `stat`), which every commit, reset, checkout and pull writes, Zonewiki's and a terminal's alike.
+- **After that, a search looks at the history's stamp** (`History.Stamp`, `go/internal/gitstore/history.go`: the change time, size and inode of `.git/logs/HEAD` and `.git/index`, two `stat`s), which every commit, reset, checkout and pull moves, Zonewiki's and a terminal's alike; where it can't be told (no reflog, a stat that failed) git is asked each time.
   When it moved, git is asked for the commits since (`lastCommitsSince`: `rev-parse`, `merge-base --is-ancestor`, then `log` of those alone): a page they changed takes the newest, a page they deleted has none.
   When the commit it knew is no longer in the history (a reset, a rewrite), the history is scanned again.
 - **Nothing of it is on disk**: each start scans at its first search.

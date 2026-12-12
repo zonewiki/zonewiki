@@ -7,6 +7,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"errors"
 	"fmt"
@@ -1351,19 +1352,16 @@ func (sv *Server) changeOf(slug, path string, st os.FileInfo) wiki.ChangeFacts {
 }
 
 // changeStamp: what a page's ChangeFacts depend on, as a string that differs
-// when any of it changed: the page's file (its time and size), and the
-// repository's reflog and index, which every commit, checkout, pull, reset,
-// add and rm writes, Zonewiki's own and those made in a terminal. Without a
-// reflog (a repository that keeps none, or a .git that is a file) nothing is
-// kept, and git is asked at every view, as before.
+// when any of it changed: the page's file (its time and size: a hand edit
+// moves nothing of git's), and the history's stamp (Store.HistoryStamp),
+// which every commit, checkout, pull, reset, add and rm moves, Zonewiki's
+// own and those made in a terminal. Where the history's stamp can't be told
+// (no reflog, or a .git that is a file) nothing is kept, and git is asked
+// at every view, as before.
 func (sv *Server) changeStamp(page os.FileInfo) (string, bool) {
-	log, err := os.Stat(filepath.Join(sv.wk.Cfg.Data, ".git", "logs", "HEAD"))
+	history, err := sv.wk.HistoryStamp(context.Background()) // a stat: nothing to cancel
 	if err != nil {
 		return "", false
 	}
-	stamp := fmt.Sprintf("%d/%d %d/%d", page.ModTime().UnixNano(), page.Size(), log.ModTime().UnixNano(), log.Size())
-	if index, err := os.Stat(filepath.Join(sv.wk.Cfg.Data, ".git", "index")); err == nil {
-		stamp += fmt.Sprintf(" %d/%d", index.ModTime().UnixNano(), index.Size())
-	}
-	return stamp, true
+	return fmt.Sprintf("%d/%d %s", page.ModTime().UnixNano(), page.Size(), history), true
 }

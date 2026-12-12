@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,8 +55,8 @@ func TestHistoryReaderReadsItsRepository(t *testing.T) {
 	if head != shas[2] || !ok {
 		t.Fatalf("head %q, want %q", head, shas[2])
 	}
-	if stamp, ok := h.Stamp(); !ok || stamp == "" {
-		t.Errorf("no stamp: %q %v", stamp, ok)
+	if stamp, err := h.Stamp(context.Background()); err != nil || stamp.IsZero() {
+		t.Errorf("no stamp: %v %v", stamp, err)
 	}
 	all := historyReaderChanges(t, h, "", head, 0)
 	want := []string{shas[2][:7] + " M a.md", shas[1][:7] + " A d/b.md", shas[0][:7] + " A a.md"}
@@ -158,8 +159,8 @@ func TestHistoryReaderOfNoRepositoryReadsNone(t *testing.T) {
 	if sha, ok := h.Head(); sha != "" || ok {
 		t.Errorf("Head: %q %v", sha, ok)
 	}
-	if stamp, ok := h.Stamp(); stamp != "" || ok {
-		t.Errorf("Stamp: %q %v", stamp, ok)
+	if stamp, err := h.Stamp(context.Background()); !stamp.IsZero() || err == nil {
+		t.Errorf("Stamp: %v %v", stamp, err)
 	}
 	seen := 0
 	if err := h.Changes("", "HEAD", func(history.LogRecord) bool { seen++; return false }); err == nil || seen != 0 {

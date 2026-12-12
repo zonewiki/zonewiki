@@ -9,6 +9,7 @@
 package content
 
 import (
+	"context"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
@@ -110,9 +111,10 @@ func (cn *Content) LastCommitsNow(rq *Req) bool {
 	if !cn.scanGave(done, deadline) {
 		return false
 	}
-	stamp, stamped := history.ReflogStamp(cn.Cfg.Data)
+	at, err := cn.HistoryReader().Stamp(context.Background())
+	stamp := at.String()
 	lc.RLock()
-	head, moved := lc.head, !stamped || stamp != lc.stamp
+	head, moved := lc.head, err != nil || stamp != lc.stamp
 	lc.RUnlock()
 	if !moved {
 		return true
@@ -172,7 +174,10 @@ func (cn *Content) startScan(pages []pagefiles.PageFile) {
 	repo := cn.HistoryReader()
 	go func() {
 		defer close(done)
-		stamp, _ := repo.Stamp()
+		stamp := ""
+		if at, err := repo.Stamp(context.Background()); err == nil {
+			stamp = at.String() // where it failed: "", which no stamp read later equals
+		}
 		head, pages, err := cn.scanLastCommits(repo, want)
 		lc.Lock()
 		defer lc.Unlock()
