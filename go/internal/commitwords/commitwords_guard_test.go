@@ -194,7 +194,7 @@ func (c *subjectCheck) said(e ast.Expr) bool {
 // literalField: e reads the message field of a variable of a type
 // subjectLiterals names (w.Message of WritePagesOp's w PagesWrite), whose
 // literals are read where they are made: every declaration of the name in
-// the function is a parameter (or a closure's) of that type (not a result,
+// the function is a parameter or the receiver (or a closure's parameter) of that type (not a result,
 // not a parameter of a func type written elsewhere), and nothing else binds
 // or assigns it. Not seen: a value of the type made without a literal
 // (json.Unmarshal, a conversion from a look-alike struct), or a literal
@@ -212,6 +212,11 @@ func (c *subjectCheck) literalField(e *ast.SelectorExpr) bool {
 		switch n := n.(type) {
 		case *ast.FuncDecl:
 			ft = n.Type
+			if n.Recv != nil { // a method's receiver is read as a parameter (Landing.storage's l)
+				for _, f := range n.Recv.List {
+					params[f] = true
+				}
+			}
 		case *ast.FuncLit:
 			ft = n.Type
 		}
