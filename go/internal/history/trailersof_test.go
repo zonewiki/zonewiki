@@ -53,10 +53,11 @@ func trailersOfCases() []string {
 		"Update notes\n\nKey  : v\nOther key: v\n-dash: v\n: no key\nTask:a",
 		"Update notes\n\n  Task: indented\nTask: b",
 		"# a comment\nUpdate notes\n\nTask: a",
-		"\n\nTask: a",
 		"Update notes\n\nTask: a\nTask: a\nMore-Tasks: x\nMore-Tasks: 3",
 		"Update notes\n\nhttps://x.example/a: b\nTask: a",
 		"Update notes\n\nTask: é\nAssistant: ünïcode name",
+		"\nAssistant: Claude\nTask: a", "  \r\n\t\nAssistant: Claude", "\n\nTask: a\n\nTask: b",
+		"Update notes\n\nMore-Tasks:\nMore-Tasks: 3", "Update notes\n\nAssistant:\nAssistant: Claude\nTask:\nTask: a",
 	}
 }
 
@@ -114,6 +115,9 @@ func TestTrailersOfReadsAsGit(t *testing.T) {
 	t.Parallel()
 	git := trailersOfRepo(t)
 	for _, msg := range trailersOfCases() {
+		if msg != "" && blankLine(msg, 0) {
+			continue // git log skips a message's leading blank lines, interpret-trailers doesn't: TestMarksOfAMessageAreGitFormats has them
+		}
 		got := TrailersOf(msg)
 		if want := git(msg, "interpret-trailers", "--parse", "--no-divider"); trailersOfSaid(got, true) != want {
 			t.Errorf("TrailersOf(%q) unfolded:\n%q\nwant (git --parse):\n%q", msg, trailersOfSaid(got, true), want)
@@ -145,26 +149,30 @@ func trailersOfKinds() []string {
 	return msgs
 }
 
-// The marks read from a commit's message are those git log's formats give
-// (MarkFormat, TasksFormat), for every kind of commit Zonewiki writes and
-// for the edges of git's rules: each committed as Zonewiki commits, then
-// read both ways.
-func TestMarksOfAMessageAreGitFormats(t *testing.T) {
-	t.Parallel()
-	git := trailersOfRepo(t)
-	msgs := append(trailersOfKinds(), trailersOfCases()...)
-	for _, msg := range msgs {
-		git("", "-c", "user.name=t", "-c", "user.email=t@zone", "commit", "-q", "--allow-empty", "--allow-empty-message", "-m", msg)
-	}
-	out := git("", "log", "--format=%x1e%B%x00"+MarkFormat+"\x1f"+TasksFormat)
+// trailersOfCommitRaw: a commit with this message exactly, as git
+// commit -m wouldn't make it (a message starting with a blank line, say)
+// but a hand-made or imported commit can be; its id.
+func trailersOfCommitRaw(git func(input string, args ...string) string, msg string) string {
+	head := "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor t <t@zone> 0 +0000\ncommitter t <t@zone> 0 +0000\n\n"
+	return git(head+msg, "hash-object", "-t", "commit", "-w", "--literally", "--stdin")
+}
+
+// trailersOfMarksRead: compares the marks of each message with those git
+// log's formats give for its commit (records: %B or "", a \x00, then
+// MarkFormat and TasksFormat; a message of msgs where %B is ""); the
+// number of commits marked as an assistant's, and of tasks read.
+func trailersOfMarksRead(t *testing.T, out string, msgs []string) (assistants, tasks int) {
+	t.Helper()
 	records := strings.Split(out, "\x1e")[1:]
 	if len(records) != len(msgs) {
 		t.Fatalf("%d commits read, %d made", len(records), len(msgs))
 	}
-	assistants, tasks := 0, 0
-	for _, record := range records {
+	for i, record := range records {
 		message, formats, _ := strings.Cut(record, "\x00")
-		f := strings.Split(formats, "\x1f")
+		if message == "" {
+			message = msgs[i]
+		}
+		f := strings.Split(strings.TrimSuffix(formats, "\n"), "\x1f")
 		if len(f) != 4 {
 			t.Fatalf("record %q", record)
 		}
@@ -178,7 +186,38 @@ func TestMarksOfAMessageAreGitFormats(t *testing.T) {
 		assistants += min(len(CommitMarkOfMessage(message).Assistant), 1)
 		tasks += len(got.Tasks)
 	}
+	return assistants, tasks
+}
+
+// The marks read from a commit's message are those git log's formats give
+// (MarkFormat, TasksFormat), for every kind of commit Zonewiki writes and
+// for the edges of git's rules: each committed as Zonewiki commits, and
+// the edges committed raw too, then read both ways.
+func TestMarksOfAMessageAreGitFormats(t *testing.T) {
+	t.Parallel()
+	git := trailersOfRepo(t)
+	msgs := append(trailersOfKinds(), trailersOfCases()...)
+	for _, msg := range msgs {
+		git("", "-c", "user.name=t", "-c", "user.email=t@zone", "commit", "-q", "--allow-empty", "--allow-empty-message", "-m", msg)
+	}
+	formats := MarkFormat + "\x1f" + TasksFormat
+	assistants, tasks := trailersOfMarksRead(t, git("", "log", "--reverse", "--format=%x1e%B%x00"+formats), msgs)
 	if assistants < 3*len(oldSubjectLabels) || tasks < len(oldSubjectLabels)*(2+TaskTrailersMost) {
 		t.Errorf("only %d assistants' commits and %d tasks read: the kinds weren't written", assistants, tasks)
+	}
+	var ids strings.Builder
+	for _, msg := range trailersOfCases() {
+		ids.WriteString(trailersOfCommitRaw(git, msg))
+	}
+	trailersOfMarksRead(t, git(ids.String(), "log", "--no-walk=unsorted", "--stdin", "--format=%x1e%x00"+formats), trailersOfCases())
+}
+
+// TrailersOf reads a trailer's continuation lines in time linear in the
+// message: no copy of the trailer so far for each (a hand-made commit of
+// 64 KB took 87 ms, 2026-12-12).
+func TestTrailersOfCopiesNoTrailerPerLine(t *testing.T) {
+	msg := "Update notes\n\nTask: a\n" + strings.Repeat(" x\n", 21000)
+	if allocs := testing.AllocsPerRun(3, func() { TrailersOf(msg) }); allocs > 50 {
+		t.Errorf("%v allocations for one trailer of 21000 lines", allocs)
 	}
 }

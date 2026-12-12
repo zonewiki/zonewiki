@@ -37,8 +37,13 @@ var gitGeneratedPrefixes = []string{"Signed-off-by: ", "(cherry picked from comm
 // doesn't end the message): those of its last paragraph after the first,
 // when that paragraph is all trailers and continuation lines, or holds a
 // line git generates and is a quarter trailers; lines starting with "#" and
-// what follows a cut line are left out. Nil for a message without.
+// what follows a cut line are left out, and blank lines before the first
+// line are skipped (git log reads a message from its subject on). Nil for a
+// message without.
 func TrailersOf(message string) []Trailer {
+	for message != "" && blankLine(message, 0) {
+		message = message[nextLine(message, 0):]
+	}
 	end := len(message) - ignoredMessageBytes(message)
 	start := trailerBlockStart(message, end)
 	var trailers []Trailer
@@ -66,15 +71,19 @@ func TaskMarkOfMessage(message string) TaskMark {
 
 // trailerValues: the values of the trailers whose key is key (in any case,
 // as %(trailers:key=…) matches), joined with sep, as
-// %(trailers:key=…,valueonly,separator=…) gives them.
+// %(trailers:key=…,valueonly,separator=…) gives them: no sep while
+// nothing is written yet (an empty value first adds none).
 func trailerValues(trailers []Trailer, key, sep string) string {
-	var values []string
+	var b strings.Builder
 	for _, t := range trailers {
 		if strings.EqualFold(t.Key, key) {
-			values = append(values, t.Value)
+			if b.Len() > 0 {
+				b.WriteString(sep)
+			}
+			b.WriteString(t.Value)
 		}
 	}
-	return strings.Join(values, sep)
+	return b.String()
 }
 
 // gitSpace: a byte git's isspace takes for a space (no \v nor \f).
@@ -261,18 +270,18 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 
 // trailerBlockLines: the lines of a trailer block, each with the
 // continuation lines (starting with a space) after it joined to it where it
-// is a trailer (git's trailer_block_get).
+// is a trailer (git's trailer_block_get): a joined line is the block's
+// text from the trailer to its last continuation line, not a copy.
 func trailerBlockLines(block string) []string {
 	var lines []string
-	joins := false
+	joins, start := false, 0
 	for i := 0; i < len(block); {
 		next := nextLine(block, i)
-		line := block[i:next]
-		if joins && gitSpace(line[0]) {
-			lines[len(lines)-1] += line
+		if joins && gitSpace(block[i]) {
+			lines[len(lines)-1] = block[start:next]
 		} else {
-			lines = append(lines, line)
-			joins = trailerSeparator(line) >= 1
+			lines, start = append(lines, block[i:next]), i
+			joins = trailerSeparator(block[i:next]) >= 1
 		}
 		i = next
 	}
