@@ -8,11 +8,11 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"sort"
 	"strings"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
@@ -147,7 +147,7 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 	// page to link from typed): the page view says them again from it
 	// (promoteAsk), so no words of a request are shown in the dialog.
 	back := mdtext.PathURL("page", slug) + "?promote_to=" + url.QueryEscape(to) + "&promote_link=" + url.QueryEscape(rawLink)
-	linkSlug, linkPath, ok := sv.linkFrom(userOf(r), slug, rawLink)
+	linkSlug, ok := sv.linkFrom(userOf(r), slug, rawLink)
 	if !ok {
 		http.Redirect(w, r, back, http.StatusFound)
 		return
@@ -166,8 +166,10 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 	// The page to link it from opens in the editor, the link to paste where
 	// it belongs (js/pagemenu.js copied it on Move); a page linking to the
 	// note already links here now: nothing to paste.
-	if linkPath != "" {
-		text, _ := pagefiles.ReadText(linkPath)
+	// A text that can't be read is taken for one without the link: the
+	// editor opens, which says so itself.
+	if linkSlug != "" {
+		text, _ := sv.wk.PageText(sv.newReq(r), linkSlug)
 		if !pagefiles.PageLinkTargets(text, linkSlug)[newSlug] {
 			copied := ""
 			if r.PostFormValue("copied") == "1" {
@@ -181,20 +183,24 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 }
 
 // linkFrom: the page a note's Move to wiki is to be linked from, as typed
-// in its dialog (raw; "" for none): its slug and file. ok false where there
-// is no such page user may change, or it is the note itself.
-func (sv *Server) linkFrom(user wiki.Asker, slug, raw string) (linkSlug, linkPath string, ok bool) {
+// in its dialog (raw; "" for none): its slug, "" for none. ok false where
+// there is no such page user may change (or whether there is couldn't be
+// told: no link is offered on a guess), or it is the note itself.
+func (sv *Server) linkFrom(user wiki.Asker, slug, raw string) (linkSlug string, ok bool) {
 	if raw == "" {
-		return "", "", true
+		return "", true
 	}
 	linkSlug = sv.wk.PageFromInput(raw)
-	if linkSlug != "" && sv.wk.CanWrite(user, linkSlug) {
-		linkPath = sv.wk.SafePath(linkSlug)
+	if linkSlug == "" || linkSlug == slug || !sv.wk.CanWrite(user, linkSlug) {
+		return "", false
 	}
-	if linkPath == "" || !pagefiles.Exists(linkPath) || linkSlug == slug {
-		return linkSlug, "", false
+	if there, err := sv.wk.PageThere(nil, linkSlug); !there {
+		if err != nil {
+			oplog.Logf("whether %s is there to link from couldn't be told: %v", linkSlug, err)
+		}
+		return "", false
 	}
-	return linkSlug, linkPath, true
+	return linkSlug, true
 }
 
 // appendPage appends a note to a page as a section and deletes the
@@ -234,8 +240,16 @@ func (sv *Server) appendAsk(user wiki.Asker, slug, raw, heading string) string {
 	if target != "" && sv.wk.ReadOnly(user, target) {
 		return sv.wk.ReadOnlyWhy(user, target).String()
 	}
-	if raw != "" && (target == "" || !sv.wk.CanWrite(user, target) || sv.wk.SafePath(target) == "" || !pagefiles.Exists(sv.wk.SafePath(target))) {
-		return "There is no page of that name"
+	if raw != "" {
+		if target == "" || !sv.wk.CanWrite(user, target) {
+			return "There is no page of that name"
+		}
+		if there, err := sv.wk.PageThere(nil, target); err != nil {
+			oplog.Logf("whether %s is there to append to couldn't be told: %v", target, err)
+			return "That page couldn't be read just now"
+		} else if !there {
+			return "There is no page of that name"
+		}
 	}
 	if pe, ok := refusal.RefusalOf(sv.wk.CheckAppend(user, slug, target, heading)); ok {
 		return pe.Text()
@@ -261,17 +275,18 @@ func (sv *Server) deletePage(w http.ResponseWriter, r *http.Request) {
 // Deleted Pages are pinned to the top of the empty query's list (special).
 func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
+	listed, err := rq.ListedFacts(sv.wk.Content)
+	if err != nil {
+		serverError(w, r, err) // not a wiki without pages
+		return
+	}
 	counts := sv.wk.AllBacklinkCounts(rq)
 	pages := []M{}
-	for _, p := range rq.PageFiles(sv.wk.Content) {
+	for _, p := range listed {
 		if sv.wk.HiddenPage(rq, p.Slug) {
 			continue
 		}
 		title, _ := sv.wk.PageMeta(p.Path, p.Slug)
-		st, err := os.Stat(p.Path)
-		if err != nil {
-			continue
-		}
 		// Not hidden above: a private page is the user's own, a group's page one of the user's groups'.
 		private, group, in := wiki.MarkedAs(sv.wk.PlaceOf(p.Slug))
 		space := ""
@@ -281,7 +296,7 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 		pages = append(pages, M{"slug": p.Slug, "title": title, "links": counts[p.Slug], "private": private,
 			"group": group, "space": space, "in": in, // the search modal's Where
 			"note":  sv.wk.IsQuicknote(p.Slug), // the search modal's Notes filter
-			"mtime": st.ModTime().Unix(), "created": sv.wk.FmtDate(wiki.ChangeTime(st)), "edited": sv.wk.FmtDate(st.ModTime())})
+			"mtime": p.Info.Modified.Unix(), "created": sv.wk.FmtDate(p.Info.Created), "edited": sv.wk.FmtDate(p.Info.Modified)})
 	}
 	sort.SliceStable(pages, func(i, j int) bool {
 		return strings.ToLower(pages[i]["title"].(string)) < strings.ToLower(pages[j]["title"].(string))

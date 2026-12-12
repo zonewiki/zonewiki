@@ -70,6 +70,7 @@ var contentLayerOf = map[string]string{
 	"pageopsrename.go":  "pages",
 	"pageopsundo.go":    "pages",
 	"pages.go":          "pages",
+	"pageslisted.go":    "pages",
 	"quicknotes.go":     "pages",
 	"repointlinks.go":   "pages",
 	// tasks

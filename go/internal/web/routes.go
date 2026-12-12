@@ -159,13 +159,16 @@ type notesView struct {
 // embeds are left out.
 func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
-	path := sv.wk.SafePath(slug)
-	if path == "" || !pagefiles.Exists(path) || sv.wk.HiddenPage(rq, slug) {
+	if sv.wk.SafePath(slug) == "" || sv.wk.HiddenPage(rq, slug) {
 		http.NotFound(w, r)
 		return
 	}
-	content, err := pagefiles.ReadText(path)
-	if err != nil {
+	content, err := sv.wk.PageText(rq, slug)
+	switch {
+	case wiki.IsNoPage(err):
+		http.NotFound(w, r)
+		return
+	case err != nil:
 		serverError(w, r, err)
 		return
 	}
@@ -186,12 +189,19 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 	if sv.refusePage(w, r, rq, slug) {
 		return
 	}
-	if !pagefiles.Exists(path) {
+	content, err := sv.wk.PageText(rq, slug)
+	switch {
+	case wiki.IsNoPage(err):
 		sv.pageNotThere(w, r, rq, slug)
 		return
+	case err != nil:
+		serverError(w, r, err)
+		return
 	}
-	content, err := pagefiles.ReadText(path)
-	if err != nil {
+	// The view's backlinks, the note's pages to link from and the related
+	// pages go by the request's listing: one that failed is an error, not a
+	// page nothing links to.
+	if _, err := rq.ListedPages(sv.wk.Content); err != nil {
 		serverError(w, r, err)
 		return
 	}

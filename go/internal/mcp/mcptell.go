@@ -35,7 +35,10 @@ func (tl *Tools) tellTool(args jsonobj.Obj, base string, user asker.Asker) (stri
 	if err != nil {
 		return "", err
 	}
-	slug := tl.mcpPageSlug(strings.TrimSpace(raw), user)
+	slug, err := tl.mcpPageSlug(strings.TrimSpace(raw), user)
+	if err != nil {
+		return "", err
+	}
 	if slug == "" {
 		return "", ToolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug.")
 	}

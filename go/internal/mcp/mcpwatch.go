@@ -54,7 +54,9 @@ func (tl *Tools) watchPageTool(args jsonobj.Obj, base string, user asker.Asker) 
 	key := ""
 	if strings.HasSuffix(raw, "/") {
 		key = tl.wk.WatchKey(user, "", raw)
-	} else if slug := tl.mcpPageSlug(raw, user); slug != "" {
+	} else if slug, err := tl.mcpPageSlug(raw, user); err != nil {
+		return "", err
+	} else if slug != "" {
 		key = tl.wk.WatchKey(user, slug, "")
 	}
 	if key == "" {

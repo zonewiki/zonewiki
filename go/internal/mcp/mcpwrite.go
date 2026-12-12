@@ -26,6 +26,19 @@ import (
 
 func unixNano(n int64) time.Time { return time.Unix(0, n) }
 
+// pageToWrite: the existing page write_page's slug (raw) names, "" for a
+// new one; refused where it is there and overwrite isn't set, and an
+// error where whether it is there couldn't be told: no new page is made
+// over one that couldn't be looked at.
+func (tl *Tools) pageToWrite(raw string, user asker.Asker, overwrite bool) (string, error) {
+	existing, err := tl.mcpPageSlug(raw, user)
+	if err == nil && existing != "" && !overwrite {
+		err = ToolErr("Page " + strconv.Quote(existing) + " already exists. Change it with edit_page or append_to_page, " +
+			"or set overwrite=true to replace all of it.")
+	}
+	return existing, err
+}
+
 func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	content, err := strArg(args, "content", true)
 	if err != nil {
@@ -42,10 +55,9 @@ func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (str
 	if err != nil {
 		return "", err
 	}
-	existing := tl.mcpPageSlug(raw, user)
-	if existing != "" && !overwrite {
-		return "", ToolErr("Page " + strconv.Quote(existing) + " already exists. Change it with edit_page or append_to_page, " +
-			"or set overwrite=true to replace all of it.")
+	existing, err := tl.pageToWrite(raw, user, overwrite)
+	if err != nil {
+		return "", err
 	}
 	slug := existing
 	if slug == "" {
@@ -199,9 +211,9 @@ func (tl *Tools) fileNote(args jsonobj.Obj, base string, user asker.Asker) (stri
 		return "", err
 	}
 	if page != "" {
-		target := tl.mcpPageSlug(page, user)
-		if target == "" {
-			return "", ToolErr("No page " + strconv.Quote(page) + ". Use search_wiki or list_pages to find its slug.")
+		target, err := tl.namedPage(page, user)
+		if err != nil {
+			return "", err
 		}
 		heading, err := strArg(args, "heading", false)
 		if err != nil {
@@ -417,7 +429,12 @@ func (tl *Tools) appendToPage(args jsonobj.Obj, base string, user asker.Asker) (
 // "" for a page.
 func (tl *Tools) folderArg(raw string, user asker.Asker) string {
 	folder := pagefiles.CleanFolder(raw)
-	if folder == "" || !strings.HasSuffix(strings.TrimSpace(raw), "/") && tl.mcpPageSlug(raw, user) != "" {
+	if folder == "" {
+		return ""
+	}
+	// A page whose being there couldn't be told is taken for the page: the
+	// rename then reads it, and says why it can't.
+	if slug, err := tl.mcpPageSlug(raw, user); !strings.HasSuffix(strings.TrimSpace(raw), "/") && (slug != "" || err != nil) {
 		return ""
 	}
 	for _, p := range tl.wk.VisiblePages(user) {

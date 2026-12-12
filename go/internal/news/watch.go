@@ -376,7 +376,15 @@ func (nw *News) UnreadWatched(rq *content.Req, slugs ...string) {
 // for neither.
 func (nw *News) WatchKey(user access.Asker, page, folder string) string {
 	if page = strings.TrimSuffix(strings.TrimSpace(page), ".md"); page != "" {
-		if path := nw.SafePath(page); path != "" && nw.CanSee(user, page) && pagefiles.Exists(path) {
+		if nw.SafePath(page) == "" || !nw.CanSee(user, page) {
+			return ""
+		}
+		// One that can't be looked at is no page to watch (logged).
+		there, err := nw.PageThere(nil, page)
+		if err != nil {
+			oplog.Logf("news: whether %s is there couldn't be told: %v", page, err)
+		}
+		if there {
 			return page
 		}
 		return ""

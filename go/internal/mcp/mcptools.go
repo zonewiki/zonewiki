@@ -10,7 +10,6 @@ package mcp
 import (
 	"fmt"
 	"maps"
-	"os"
 	"path"
 	"slices"
 	"sort"
@@ -74,11 +73,11 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 	if !ok || strings.TrimSpace(raw) == "" {
 		return "", ToolErr("slug must be a non-empty string")
 	}
-	slug := tl.mcpPageSlug(raw, user)
-	if slug == "" {
-		return "", ToolErr("No page " + strconv.Quote(raw) + ". Use search_wiki or list_pages to find its slug.")
+	slug, err := tl.namedPage(raw, user)
+	if err != nil {
+		return "", err
 	}
-	content, err := readPageText(tl.wk.SafePath(slug))
+	content, err := tl.pageText(slug)
 	if err != nil {
 		return "", err
 	}
@@ -111,6 +110,14 @@ func (tl *Tools) isOrphan(slug string, counts map[string]int) bool {
 	return counts[slug] == 0 && !tl.wk.IsProtected(slug) && !strings.EqualFold(slug, wiki.GuideSlug) && !tl.wk.IsQuicknote(slug)
 }
 
+// listsPage: list_pages lists the page slug to user: one they may find,
+// under the folder asked (under), and an orphan or a note where only
+// those are asked for.
+func (tl *Tools) listsPage(user asker.Asker, slug, under string, orphans, notes bool, counts map[string]int) bool {
+	return tl.wk.CanFind(user, slug) && wiki.InFolder(slug, under) && (!orphans || tl.isOrphan(slug, counts)) &&
+		(!notes || tl.wk.InQuicknote(user, slug))
+}
+
 func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	limit, err := mcpInt(args, "limit", 100, 1000)
 	if err != nil {
@@ -128,22 +135,25 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 	if err != nil {
 		return "", err
 	}
-	counts := tl.wk.AllBacklinkCounts(&wiki.Req{User: user})
+	// The pages as the store lists them with their times: a listing that
+	// failed is an error, never a wiki without pages.
+	rq := &wiki.Req{User: user}
+	listed, err := rq.ListedFacts(tl.wk.Content)
+	if err != nil {
+		return "", err
+	}
+	counts := tl.wk.AllBacklinkCounts(rq)
 	type row struct {
 		mtime       int64
 		slug, title string
 	}
 	var rows []row
-	for _, p := range tl.wk.VisiblePages(user) {
-		if !wiki.InFolder(p.Slug, under) || orphans && !tl.isOrphan(p.Slug, counts) || onlyQuicknote && !tl.wk.InQuicknote(user, p.Slug) {
-			continue
-		}
-		st, err := os.Stat(p.Path)
-		if err != nil {
+	for _, p := range listed {
+		if !tl.listsPage(user, p.Slug, under, orphans, onlyQuicknote, counts) {
 			continue
 		}
 		title, _ := tl.wk.PageMeta(p.Path, p.Slug)
-		rows = append(rows, row{st.ModTime().UnixNano(), p.Slug, title})
+		rows = append(rows, row{p.Info.Modified.UnixNano(), p.Slug, title})
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]

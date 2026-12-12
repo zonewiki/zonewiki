@@ -5,7 +5,7 @@ package mcp
 
 import (
 	"encoding/json"
-	"os"
+	"fmt"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -127,20 +127,34 @@ func idsArg(args jsonobj.Obj, name, msg string) (map[string]bool, error) {
 
 // mcpPageSlug: the existing page a slug-ish string names (a slug,
 // "/page/<slug>", a full URL, "<slug>.md", or the page's name, "Git
-// Remote"); "" when none, or when user may not see it.
-func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) string {
+// Remote"); "" when none, or when user may not see it. An error where
+// whether a page user sees is there couldn't be told (Pages.Stat): neither
+// "there" nor "not there", which a write would go on from.
+func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
 	for _, slug := range []string{raw, mdtext.ToSlug(raw)} {
-		if slug == "" {
+		if slug == "" || tl.wk.SafePath(slug) == "" || !tl.wk.CanSee(user, slug) {
 			continue
 		}
-		if p := tl.wk.SafePath(slug); p != "" {
-			if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && tl.wk.CanSee(user, slug) {
-				return slug
-			}
+		there, err := tl.wk.PageThere(nil, slug)
+		if err != nil {
+			return "", fmt.Errorf("whether %s is there couldn't be told: %w", slug, err)
+		}
+		if there {
+			return slug, nil
 		}
 	}
-	return ""
+	return "", nil
+}
+
+// namedPage: the existing page raw names (mcpPageSlug), refused where
+// there is none user sees.
+func (tl *Tools) namedPage(raw string, user asker.Asker) (string, error) {
+	slug, err := tl.mcpPageSlug(raw, user)
+	if err == nil && slug == "" {
+		err = ToolErr("No page " + strconv.Quote(raw) + ". Use search_wiki or list_pages to find its slug.")
+	}
+	return slug, err
 }
 
 // slugInput: a page argument without what may come with a slug: the
@@ -168,6 +182,13 @@ func (tl *Tools) pageInfo(slug, base string) string {
 	return "url: " + base + mdtext.PathURL("page", slug) + "\nfile: " + tl.hostFile(slug) + tl.wk.PageSeenBy(slug)
 }
 
+// pageText: the text of the page slug, read through the store, undecodable
+// bytes as U+FFFD; wiki.IsNoPage where it isn't there.
+func (tl *Tools) pageText(slug string) (string, error) {
+	text, err := tl.wk.PageText(nil, slug)
+	return strings.ToValidUTF8(text, "�"), err
+}
+
 // readPageText: a page's text, undecodable bytes as U+FFFD.
 func readPageText(path string) (string, error) {
 	text, err := pagefiles.ReadText(path)
@@ -179,9 +200,9 @@ func (tl *Tools) existingPage(args jsonobj.Obj, name string, user asker.Asker) (
 	if err != nil {
 		return "", "", err
 	}
-	slug := tl.mcpPageSlug(raw, user)
-	if slug == "" {
-		return "", "", ToolErr("No page " + strconv.Quote(raw) + ". Use search_wiki or list_pages to find its slug.")
+	slug, err := tl.namedPage(raw, user)
+	if err != nil {
+		return "", "", err
 	}
 	return slug, tl.wk.SafePath(slug), nil
 }
@@ -282,8 +303,8 @@ func lastPart(slug string) string { return slug[strings.LastIndex(slug, "/")+1:]
 // pageOrNewSlug: the existing page raw names, else the slug a new page of
 // that name would get (a deleted page's, say), for a tool that writes it.
 func (tl *Tools) pageOrNewSlug(raw string, user asker.Asker) (string, error) {
-	if slug := tl.mcpPageSlug(raw, user); slug != "" {
-		return slug, nil
+	if slug, err := tl.mcpPageSlug(raw, user); slug != "" || err != nil {
+		return slug, err
 	}
 	return tl.newSlug(raw, user)
 }
@@ -294,8 +315,8 @@ func (tl *Tools) pageOrNewSlug(raw string, user asker.Asker) (string, error) {
 // asks too. One they may not see is refused as newSlug refuses it, saying
 // nothing of whether it is there.
 func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
-	if slug := tl.mcpPageSlug(raw, user); slug != "" {
-		return slug, nil
+	if slug, err := tl.mcpPageSlug(raw, user); slug != "" || err != nil {
+		return slug, err
 	}
 	slug, err := tl.pageName(raw)
 	if err == nil && !tl.wk.CanSee(user, slug) {

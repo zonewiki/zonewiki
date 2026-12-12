@@ -1252,7 +1252,7 @@ func (sv *Server) renameAsk(user wiki.Asker, slug, name string) (shown, ask, con
 // the page to link from typed (link), as renameAsk does a rename's.
 func (sv *Server) promoteAsk(user wiki.Asker, slug, to, link string) (refused, ask, confirm string) {
 	// Not named: the name is the request's, and it stays in its field.
-	if _, _, ok := sv.linkFrom(user, slug, link); !ok {
+	if _, ok := sv.linkFrom(user, slug, link); !ok {
 		return "There is no page of that name to link from", "", ""
 	}
 	err := sv.wk.CheckQuicknoteMove(user, slug, to, "")

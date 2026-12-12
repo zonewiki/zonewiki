@@ -218,7 +218,6 @@ func storageReadNames(t *testing.T, s *source) map[*types.Func]bool {
 	}
 	add(s.pagefiles, storageReadsPagefiles...)
 	add(s.store, "ChangeTime") // a file's facts read for its time, as ModTime
-	add(s.wiki, "ChangeTime")
 	return reads
 }
 
@@ -468,7 +467,6 @@ var storageReadsToday = map[string]int{
 	"internal/content/watchfile.go readWatched":                  1,
 	"internal/mcp/mcp.go Tools.HandleMCP":                        2,
 	"internal/mcp/mcpargs.go Tools.hostFile":                     1,
-	"internal/mcp/mcpargs.go Tools.mcpPageSlug":                  1,
 	"internal/mcp/mcpargs.go readPageText":                       1,
 	"internal/mcp/mcpfiles.go Tools.UploadFile":                  1,
 	"internal/mcp/mcpfiles.go Tools.readFileTool":                3,
@@ -484,7 +482,6 @@ var storageReadsToday = map[string]int{
 	"internal/mcp/mcptasks.go Tools.positionText":                1,
 	"internal/mcp/mcptasks.go Tools.taskUpdateText":              1,
 	"internal/mcp/mcptools.go Tools.history":                     1,
-	"internal/mcp/mcptools.go Tools.listPages":                   2,
 	"internal/mcp/mcptools.go Tools.listTags":                    1,
 	"internal/mcp/mcptools.go Tools.mcpListsText":                1,
 	"internal/mcp/mcptools.go Tools.pageChange":                  1,
@@ -495,13 +492,10 @@ var storageReadsToday = map[string]int{
 	"internal/news/digest.go digestFor":                          1,
 	"internal/news/digest.go loadDigests":                        1,
 	"internal/news/digest.go sendDigests":                        2,
-	"internal/news/mentions.go MentionsFor":                      1,
 	"internal/news/mentions.go pageMentionMail":                  1,
-	"internal/news/mentions.go pageTextNow":                      1,
 	"internal/news/notify.go TellAssigned":                       1,
 	"internal/news/notify.go taskMail":                           1,
 	"internal/news/tell.go tellMail":                             1,
-	"internal/news/watch.go WatchKey":                            1,
 	"internal/search/retrieval.go LogQuery":                      2,
 	"internal/search/searchindex.go DocSet.Load":                 1,
 	"internal/search/searchindex.go DocSet.build":                3,
@@ -531,15 +525,7 @@ var storageReadsToday = map[string]int{
 	"internal/web/importsweb.go Server.importApply":              1,
 	"internal/web/importsweb.go Server.importUpload":             2,
 	"internal/web/importsweb.go Server.readImportForm":           1,
-	"internal/web/pagemenuweb.go Server.apiPagesList":            4,
-	"internal/web/pagemenuweb.go Server.appendAsk":               1,
-	"internal/web/pagemenuweb.go Server.linkFrom":                1,
-	"internal/web/pagemenuweb.go Server.promotePage":             1,
-	"internal/web/privateweb.go Server.groupRoute":               1,
-	"internal/web/privateweb.go Server.privateRoute":             1,
-	"internal/web/routes.go Server.apiPagePreview":               2,
 	"internal/web/routes.go Server.apiToggleCheckbox":            3,
-	"internal/web/routes.go Server.viewPage":                     2,
 	"internal/web/security.go Server.setSessionHash":             1,
 	"internal/web/server.go Listen":                              1,
 	"internal/web/server.go Server.checks":                       1,
@@ -634,7 +620,6 @@ var storageReadsToday = map[string]int{
 	"internal/wiki/startup.go cutOffMove":                        1,
 	"internal/wiki/startup.go ensureHomePage":                    3,
 	"internal/wiki/startup.go startKind":                         3,
-	"internal/wiki/storenames.go ChangeTime":                     1,
 	"internal/wiki/storenames.go LockFile":                       1,
 	"internal/wiki/storenames.go ReadFormatFile":                 1,
 	"internal/wiki/wiki.go NewWikiIn":                            1,

@@ -9,7 +9,6 @@
 package wiki
 
 import (
-	"os"
 	"time"
 	"zonewiki/internal/store"
 )
@@ -72,9 +71,6 @@ func TrimNewlines(s string) string { return store.TrimNewlines(s) }
 
 // FormatSize: n bytes as a person reads them, store.FormatSize.
 func FormatSize(n int64) string { return store.FormatSize(n) }
-
-// ChangeTime: when st's file last changed, store.ChangeTime.
-func ChangeTime(st os.FileInfo) time.Time { return store.ChangeTime(st) }
 
 // IsHelp: arg asks for help, store.IsHelp.
 func IsHelp(arg string) bool { return store.IsHelp(arg) }

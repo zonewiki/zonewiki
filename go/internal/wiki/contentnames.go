@@ -80,6 +80,8 @@ var (
 	HelpNameRE = content.HelpNameRE
 	// InFolder: package content's InFolder.
 	InFolder = content.InFolder
+	// IsNoPage: package content's IsNoPage.
+	IsNoPage = content.IsNoPage
 	// ListFollowKey: package content's ListFollowKey.
 	ListFollowKey = content.ListFollowKey
 	// ManualPages: package content's ManualPages.

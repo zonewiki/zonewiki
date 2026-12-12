@@ -11,7 +11,6 @@
 package news
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -21,7 +20,6 @@ import (
 	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
@@ -33,11 +31,20 @@ import (
 // not someone writing to someone.
 const mentionMostPages = 20
 
-// pageTextNow: the text of the wiki's file rel ("/" between) as it is on
-// disk, ok false when it isn't there.
+// pageTextNow: the text of the page whose file is rel ("/" between) as the
+// store reads it now (Pages.Read), ok false when it isn't there or
+// couldn't be read (logged): what reads it then tells and shows nothing of
+// the page, never more.
 func (nw *News) pageTextNow(rel string) (string, bool) {
-	b, err := os.ReadFile(filepath.Join(nw.Cfg.Data, filepath.FromSlash(rel)))
-	return string(b), err == nil
+	slug, isPage := strings.CutSuffix(rel, ".md")
+	if !isPage {
+		return "", false
+	}
+	text, err := nw.PageText(nil, slug)
+	if err != nil && !content.IsNoPage(err) {
+		oplog.Logf("news: %s couldn't be read: %v", slug, err)
+	}
+	return text, err == nil
 }
 
 // mentionable: the pages among a commit's changed paths (in the wiki, "/"
@@ -245,7 +252,14 @@ func (nw *News) MentionsFor(user access.Asker) []ShownMention {
 	}
 	var out []ShownMention
 	for slug, m := range nw.WatchesOf(user.Name).Mentions {
-		if !nw.CanSee(user, slug) || !pagefiles.Exists(filepath.Join(nw.Cfg.Data, filepath.FromSlash(slug+".md"))) {
+		if !nw.CanSee(user, slug) {
+			continue
+		}
+		// One that can't be looked at is left out, as one gone is (logged).
+		if there, err := nw.PageThere(nil, slug); !there {
+			if err != nil {
+				oplog.Logf("news: whether %s is there couldn't be told: %v", slug, err)
+			}
 			continue
 		}
 		href := mentionHref(slug, user.Name)

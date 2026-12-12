@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
@@ -34,7 +33,11 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r) // nothing private to who is no user; and who writes nothing there (a viewer) has no private home
 		return
 	}
-	if sv.wk.SafePath(home) != "" && pagefiles.Exists(sv.wk.SafePath(home)) {
+	// A home that can't be looked at is neither there nor made anew.
+	if there, err := sv.wk.PageThere(sv.newReq(r), home); err != nil {
+		serverError(w, r, err)
+		return
+	} else if there {
 		http.Redirect(w, r, mdtext.PathURL("page", home), http.StatusFound)
 		return
 	}
@@ -72,14 +75,18 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	file := sv.wk.SafePath(slug)
-	if file == "" || !pagefiles.Exists(file) {
+	there, err := sv.wk.PageThere(sv.newReq(r), slug)
+	if err != nil {
+		serverError(w, r, err) // neither there nor made anew
+		return
+	}
+	if !there {
 		if !sv.wk.CanWrite(user, slug) {
 			http.NotFound(w, r) // a viewer makes nothing: no home until someone else made it
 			return
 		}
 		sv.wk.PagesMu.Lock()
-		err := sv.wk.MakeGroupHomeOp(user, group)
+		err = sv.wk.MakeGroupHomeOp(user, group)
 		sv.wk.PagesMu.Unlock()
 		if _, refused := refusal.RefusalOf(err); refused {
 			http.NotFound(w, r) // its write taken away since the check above

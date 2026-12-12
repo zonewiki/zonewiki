@@ -24,6 +24,12 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 	var c tasksCase
 	switch ref := tasksyntax.CleanList(q.Get("list")); {
 	case ref != "":
+		// A list's Backlinks go by the request's listing: one that failed is
+		// an error, not a list no page embeds.
+		if _, err := rq.ListedPages(sv.wk.Content); err != nil {
+			serverError(w, r, err)
+			return
+		}
 		c = sv.listTasksCase(rq, ref)
 	case q.Get("mine") != "":
 		// ?mine=1: My tasks, one task app; with no list in the wiki that is
