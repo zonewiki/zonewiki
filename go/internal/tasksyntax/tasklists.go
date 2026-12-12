@@ -403,9 +403,9 @@ func GeneralIn(reg *taskfiles.Registry) (name string, made bool) {
 // RenameRefs: a registry's pins and the keys of its own tabs of lists
 // (list_tabs, renameListTabs) with the refs rename changes renamed; true
 // when one was, of either: a registry whose tabs alone follow is written
-// too.
-func RenameRefs(reg *taskfiles.Registry, rename func(ref string) string) bool {
-	changed := renameListTabs(reg, rename)
+// too. where: the registry's file, for the log.
+func RenameRefs(reg *taskfiles.Registry, rename func(ref string) string, where string) bool {
+	changed := renameListTabs(reg, rename, where)
 	for i, ref := range reg.Pinned {
 		if n := rename(ref); n != ref {
 			reg.Pinned[i], changed = n, true
@@ -416,10 +416,11 @@ func RenameRefs(reg *taskfiles.Registry, rename func(ref string) string) bool {
 
 // DropRefs: a registry's pins and own tabs of lists (list_tabs,
 // dropListTabs) without those drop names; true when one went, of either.
-func DropRefs(reg *taskfiles.Registry, drop func(ref string) bool) bool {
+// where: the registry's file, for the log.
+func DropRefs(reg *taskfiles.Registry, drop func(ref string) bool, where string) bool {
 	n := len(reg.Pinned)
 	reg.Pinned = slices.DeleteFunc(reg.Pinned, drop)
-	return dropListTabs(reg, drop) || len(reg.Pinned) != n
+	return dropListTabs(reg, drop, where) || len(reg.Pinned) != n
 }
 
 // RenameListInText: page or task text of the space home with the lists its

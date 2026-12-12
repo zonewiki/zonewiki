@@ -995,7 +995,7 @@ func (cn *Content) PlanListDelete(user access.Asker, l tasksyntax.ListInfo, targ
 	plan.Active, plan.Closed = active, closed
 	plan.Moved = cn.moveListTasks(user, slices.Concat(active, closed), l, target)
 	for _, o := range owners {
-		gone := tasksyntax.DropRefs(plan.Regs[o], func(r string) bool { return addressNames(r, taskmodel.SharedOwner, o, l) })
+		gone := tasksyntax.DropRefs(plan.Regs[o], func(r string) bool { return addressNames(r, taskmodel.SharedOwner, o, l) }, cn.TaskFiles.ListsPath(o))
 		if o == l.Owner || gone {
 			plan.Writes = append(plan.Writes, o)
 		}
@@ -1182,7 +1182,7 @@ func (cn *Content) MoveListTo(user access.Asker, l tasksyntax.ListInfo, to acces
 	if err != nil {
 		return err
 	}
-	for _, o := range plan.pinsFollow() {
+	for _, o := range plan.pinsFollow(cn) {
 		if failed == nil && o != l.Owner && o != to {
 			var path []string
 			path, failed = cn.TaskFiles.WriteListsOf(o, plan.regs[o])

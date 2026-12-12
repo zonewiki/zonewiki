@@ -359,6 +359,16 @@ func ListTabsOf(l ListInfo) []TaskTab {
 // file has it, byte for byte, be it no set of tabs (written by hand).
 const listTabsKey = "list_tabs"
 
+// listTabsRaw: reg's list_tabs as the file has it; nil where there is
+// none, and where it is null, which holds nothing (a save writes an
+// object in its place).
+func listTabsRaw(reg *taskfiles.Registry) json.RawMessage {
+	if raw := reg.Raw(listTabsKey); !jsonobj.IsNull(raw) {
+		return raw
+	}
+	return nil
+}
+
 // listTabsMember: a member of list_tabs as the file has it: its key read
 // (name) and as written (key), and its value.
 type listTabsMember struct {
@@ -422,14 +432,14 @@ func encodeListTabs(members []listTabsMember) json.RawMessage {
 // only when changed says so; false, nothing changed, where there is no
 // list_tabs, and where it is no object, which is left as it is (logged:
 // what follows a list never replaces what it can't read).
-func editListTabs(reg *taskfiles.Registry, edit func([]listTabsMember) ([]listTabsMember, bool)) bool {
-	raw := reg.Raw(listTabsKey)
+func editListTabs(reg *taskfiles.Registry, where string, edit func([]listTabsMember) ([]listTabsMember, bool)) bool {
+	raw := listTabsRaw(reg)
 	if raw == nil {
 		return false
 	}
 	members, ok := listTabsMembers(raw)
 	if !ok {
-		oplog.Logf("%s: no object, left as it is", listTabsKey)
+		oplog.Logf("%s: %s: no object, left as it is", where, listTabsKey)
 		return false
 	}
 	members, changed := edit(members)
@@ -441,24 +451,26 @@ func editListTabs(reg *taskfiles.Registry, edit func([]listTabsMember) ([]listTa
 
 // renameListTabs: reg's list_tabs with each key rename changes renamed
 // (its value as it is); true when one was. A key renamed onto one that
-// stays (a stale key of a list gone) takes its place; of two renamed onto
-// one name the first, the other keeps its key (logged), so nothing is lost.
-func renameListTabs(reg *taskfiles.Registry, rename func(ref string) string) bool {
-	return editListTabs(reg, func(members []listTabsMember) ([]listTabsMember, bool) {
-		out, moved, renamed := slices.Clone(members), make([]bool, len(members)), map[string]bool{}
+// stays as it is (a stale key of a list gone) takes its place; of two
+// renamed onto one name the first, the other keeps its key (logged) and
+// is no stale key to a third renamed onto that, so nothing is lost.
+func renameListTabs(reg *taskfiles.Registry, rename func(ref string) string, where string) bool {
+	return editListTabs(reg, where, func(members []listTabsMember) ([]listTabsMember, bool) {
+		out, stays, renamed := slices.Clone(members), make([]bool, len(members)), map[string]bool{}
 		for i, m := range out {
 			switch n := rename(m.name); {
 			case n == m.name:
+				stays[i] = true
 			case renamed[n]:
-				oplog.Logf("%s: %q not renamed to %q, which another key took", listTabsKey, m.name, n)
+				oplog.Logf("%s: %s: %q not renamed to %q, which another key took", where, listTabsKey, m.name, n)
 			default:
-				renamed[n], moved[i] = true, true
+				renamed[n] = true
 				out[i].name, out[i].key = n, json.RawMessage(jsonobj.Text(n))
 			}
 		}
 		var kept []listTabsMember
 		for i, m := range out {
-			if moved[i] || !renamed[m.name] {
+			if !stays[i] || !renamed[m.name] {
 				kept = append(kept, m)
 			}
 		}
@@ -468,8 +480,8 @@ func renameListTabs(reg *taskfiles.Registry, rename func(ref string) string) boo
 
 // dropListTabs: reg's list_tabs without the keys drop names; true when one
 // went.
-func dropListTabs(reg *taskfiles.Registry, drop func(ref string) bool) bool {
-	return editListTabs(reg, func(members []listTabsMember) ([]listTabsMember, bool) {
+func dropListTabs(reg *taskfiles.Registry, drop func(ref string) bool, where string) bool {
+	return editListTabs(reg, where, func(members []listTabsMember) ([]listTabsMember, bool) {
 		kept := slices.DeleteFunc(slices.Clone(members), func(m listTabsMember) bool { return drop(m.name) })
 		return kept, len(kept) != len(members)
 	})
@@ -481,7 +493,7 @@ func dropListTabs(reg *taskfiles.Registry, drop func(ref string) bool) bool {
 // tasks are (tabsFrom: no Open, none when there are none). A list_tabs that
 // is no object holds none (logged). where: the file, for the log.
 func OwnListTabs(reg *taskfiles.Registry, ref, where string) []TaskTab {
-	raw := reg.Raw(listTabsKey)
+	raw := listTabsRaw(reg)
 	if raw == nil {
 		return []TaskTab{}
 	}
@@ -498,13 +510,13 @@ func OwnListTabs(reg *taskfiles.Registry, ref, where string) []TaskTab {
 
 // SetOwnListTabs: reg with the user's own tabs of the list ref (as
 // CheckTabs gave them for OwnAllTabs) from now in list_tabs' key ref (the
-// first of that spelling), a tab a line; none takes the key out (and
-// list_tabs, when it was the last). Every other key stays as it is, never
-// pruned. A list_tabs that is no object is ErrCorrupt: refused, never
-// replaced.
+// first of that spelling, the one read), a tab a line; none takes out
+// every key of that spelling (and list_tabs, when they were the last). Every other key stays as it is, never
+// pruned. A list_tabs that is no object (null aside, which is none) is
+// ErrCorrupt: refused, never replaced.
 func SetOwnListTabs(reg *taskfiles.Registry, ref string, tabs []TaskTab) error {
 	var members []listTabsMember
-	if raw := reg.Raw(listTabsKey); raw != nil {
+	if raw := listTabsRaw(reg); raw != nil {
 		var ok bool
 		if members, ok = listTabsMembers(raw); !ok {
 			return taskfiles.ErrCorrupt
@@ -513,7 +525,7 @@ func SetOwnListTabs(reg *taskfiles.Registry, ref string, tabs []TaskTab) error {
 	at := slices.IndexFunc(members, func(m listTabsMember) bool { return m.name == ref })
 	switch {
 	case len(tabs) == 0 && at >= 0:
-		members = slices.Delete(members, at, at+1)
+		members = slices.DeleteFunc(members, func(m listTabsMember) bool { return m.name == ref })
 	case len(tabs) == 0:
 		return nil
 	case at >= 0:

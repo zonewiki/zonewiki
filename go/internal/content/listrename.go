@@ -341,7 +341,7 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 		// The list's tasks say its new name: into the folder of that name.
 		written = append(written, cn.TaskFiles.FileByListLocked([]access.Owner{l.Owner})...)
 	}
-	changed := plan.pinsFollow()
+	changed := plan.pinsFollow(cn)
 	for _, o := range plan.pins {
 		if failed == nil && (o == l.Owner || slices.Contains(changed, o)) {
 			var path []string
@@ -406,12 +406,13 @@ func (cn *Content) writeListRefs(user access.Asker, plan *listRenamePlan) (writt
 	return written, failed, nil
 }
 
-// pinsFollow: plan's registries with their pins of the list re-pointed
-// (tasksyntax.RenameRefs), not written; the owners of those whose pins changed.
-func (p *listRenamePlan) pinsFollow() []access.Owner {
+// pinsFollow: plan's registries with their pins and own tabs of the list
+// re-pointed (tasksyntax.RenameRefs), not written; the owners of those
+// whose pins or own tabs changed.
+func (p *listRenamePlan) pinsFollow(cn *Content) []access.Owner {
 	var changed []access.Owner
 	for _, o := range p.pins {
-		if tasksyntax.RenameRefs(p.regs[o], pinsRenamed(p.renameFor(o))) {
+		if tasksyntax.RenameRefs(p.regs[o], pinsRenamed(p.renameFor(o)), cn.TaskFiles.ListsPath(o)) {
 			changed = append(changed, o)
 		}
 	}
