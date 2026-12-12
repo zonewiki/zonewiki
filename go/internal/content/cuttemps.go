@@ -24,7 +24,8 @@ import (
 // regular one (a link is never followed nor removed), last changed before
 // before (the process's start: a write running now is newer) and one git
 // doesn't track (untracked: a history git can't be asked about leaves
-// them all) is taken away. A folder that can't be read is said in the log
+// them all), nor in a repository of a person's own inside the wiki
+// (cutTempsInnerRepo), is taken away. A folder that can't be read is said in the log
 // and left.
 func (cn *Content) SweepAtStart(before time.Time) []string {
 	marks, temps := cn.StartWalk()
@@ -43,7 +44,7 @@ func (cn *Content) SweepAtStart(before time.Time) []string {
 	}
 	var old []string
 	for _, f := range temps {
-		if st, err := os.Lstat(f); err == nil && st.Mode().IsRegular() && st.ModTime().Before(before) {
+		if st, err := os.Lstat(f); err == nil && st.Mode().IsRegular() && st.ModTime().Before(before) && !cutTempsInnerRepo(cn.Cfg.Data, f) {
 			old = append(old, f)
 		}
 	}
@@ -53,6 +54,18 @@ func (cn *Content) SweepAtStart(before time.Time) []string {
 		}
 	}
 	return marks
+}
+
+// cutTempsInnerRepo: f is in a repository of its own inside the wiki (a
+// .git, of any kind, or one that can't be looked at, in a folder between
+// data and f): the wiki's git calls its files untracked, so they are left.
+func cutTempsInnerRepo(data, f string) bool {
+	for dir := filepath.Dir(f); dir != data && len(dir) > len(data); dir = filepath.Dir(dir) {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); !os.IsNotExist(err) {
+			return true
+		}
+	}
+	return false
 }
 
 // cutTempsRealFolder: dir (in data) is a folder there, and so is every

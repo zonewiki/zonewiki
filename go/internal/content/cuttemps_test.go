@@ -166,3 +166,18 @@ func TestAStartLeavesTrackedTempsWhereGitCantBeAsked(t *testing.T) {
 		}
 	}
 }
+
+// A person's own repository inside a page folder (notes/sub/.git) is not
+// the wiki's history: the wiki's git calls its files untracked, so a file
+// there named like a temp file is left, committed in it or not.
+func TestAStartLeavesTempsInAnInnerRepository(t *testing.T) {
+	cn := importOpContent(t)
+	rel := "notes/sub/.mine.md.tmp-5"
+	putFile(t, cn, rel, []byte("mine"))
+	putFile(t, cn, "notes/sub/.git/HEAD", []byte("ref: refs/heads/main\n"))
+	cutTempsOld(t, cn, rel)
+	cn.SweepAtStart(time.Now())
+	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) {
+		t.Error("a start took away a file in a person's own repository inside the wiki")
+	}
+}
