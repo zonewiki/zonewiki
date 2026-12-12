@@ -10,10 +10,12 @@ import "testing"
 func TestAWikisNewsIsOnItsContent(t *testing.T) {
 	for when, made := range map[string]func() *Wiki{"new": NewWiki, "of a folder": func() *Wiki { return testWiki(t, nil) }} {
 		wk := made()
+		if wk.News == nil {
+			t.Fatalf("%s: the wiki has no news", when)
+		}
 		wk.KickDigests()
 		wk.KickDigests()
 		for what, wrong := range map[string]bool{
-			"made":                       wk.News == nil,
 			"on the wiki's Content":      wk.News.Content != wk.Content,
 			"on the wiki's Store":        wk.News.Store != wk.Content.Store,
 			"kicked by a channel of one": !wk.Kicked() || wk.Kicked(),

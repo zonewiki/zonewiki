@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
@@ -83,6 +84,57 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 		t.Fatal(err)
 	}
 	return &newsWiki{Content: cn, News: nw}
+}
+
+// testNews's hooks are NewWiki's, each doing its part: one left out of
+// testNews fails its part here. A commit of task files moves the task
+// files' mark to it (NoteTaskCommit); a change of the settings ends a gone
+// user's connections (EndGoneUsersGrants), forgets the pages' noshare tags
+// (ForgetSettingsCaches) and kicks the morning's mail (KickDigests). Not
+// in parallel: it shortens content.TaskMarkDelay, which every commit reads.
+func TestTestNewsHasNewWikisHooks(t *testing.T) {
+	newsSet(t, &content.TaskMarkDelay, 10*time.Millisecond)
+	t.Run("commit", func(t *testing.T) {
+		wk := testNews(t, nil)
+		newsWithUsers(t, wk, "alice")
+		digestTaskBy(t, wk, "alice", map[string]string{"title": "Milk"})
+		wk.SetUpTasks() // the mark, at the commit the repository is at
+		if !wk.TasksChecked() {
+			t.Fatal("the task files aren't checked after a start")
+		}
+		digestTaskBy(t, wk, "alice", map[string]string{"title": "Eggs"})
+		for end := time.Now().Add(5 * time.Second); !wk.TasksChecked() && time.Now().Before(end); {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if !wk.TasksChecked() {
+			t.Error("the mark didn't follow Zonewiki's own commit of a task file")
+		}
+	})
+	t.Run("settings", func(t *testing.T) {
+		wk := testNews(t, map[string]string{"p": "---\ntags: [noshare]\n---\n# P\n"})
+		newsWithUsers(t, wk, "alice", "bob")
+		if _, _, err := wk.NewGrant("bob", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
+			t.Fatal(err)
+		}
+		if !wk.IsNoshare("p") {
+			t.Fatal("p, tagged noshare, is for sharing")
+		}
+		wk.Kicked() // a kick from before, if any
+		after, err := newsZoneSettings(t, "noshare = #other\n[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		wk.BetweenRequests(after)
+		if grants, err := wk.ReadGrants(); err != nil || len(grants) != 0 {
+			t.Errorf("bob, gone, keeps his connections: %+v (%v)", grants, err)
+		}
+		if wk.IsNoshare("p") {
+			t.Error("p is still not for sharing, by a tag the settings no longer name")
+		}
+		if !wk.Kicked() {
+			t.Error("the morning's mail wasn't told to look again")
+		}
+	})
 }
 
 // settleNews: what the content still has running ended, as Wiki.Settle

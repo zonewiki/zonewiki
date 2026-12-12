@@ -361,6 +361,48 @@ func TestAViewersMorningsMail(t *testing.T) {
 	}
 }
 
+// A viewer is told of no task's news in the morning's mail (digestFor's
+// cut): vera made a task of the shared list while she was an editor, and
+// bob commented on it since; as an editor she is told, as a viewer not.
+func TestAViewersMorningsMailHasNoUpdates(t *testing.T) {
+	t.Parallel()
+	wk, _, morning := digestWiki(t)
+	vera := wk.Settings().Users["vera"]
+	vera.Role = people.RoleEditor
+	made := digestTaskBy(t, wk, "vera", map[string]string{"title": "Order paper", "list": "team"})
+	if _, err := wk.AddComment(access.AsUser("bob"), made.ID, "Ordered", "Comment"); err != nil {
+		t.Fatal(err)
+	}
+	since := morning.Add(-time.Hour)
+	if d := wk.digestFor("vera", since, morning); len(d.Updates)+d.OlderUpdates != 1 {
+		t.Fatalf("as an editor, vera isn't told of bob's comment: %+v", d)
+	}
+	vera.Role = people.RoleViewer
+	if d := wk.digestFor("vera", since, morning); len(d.Updates)+d.OlderUpdates != 0 {
+		t.Errorf("a viewer is told of a task's news: %+v", d)
+	}
+}
+
+// What is due in the morning's mail is of My tasks alone: of the shared
+// list's tasks due today, all of which alice sees, the one assigned to
+// her; not bob's, nor the one no one has (its list's, not hers).
+func TestTheMorningsMailIsDueOfMyTasksAlone(t *testing.T) {
+	t.Parallel()
+	wk, _, morning := digestWiki(t)
+	day := tasksyntax.IsoDay(morning)
+	for title, assignee := range map[string]string{"Hers": "alice", "Bob's": "bob", "No one's": ""} {
+		digestTaskBy(t, wk, "alice", map[string]string{"title": title, "list": "team", "assignee": assignee, "due_date": day})
+	}
+	d := wk.digestFor("alice", morning.Add(-time.Hour), morning)
+	var due []string
+	for _, task := range slices.Concat(d.DueToday, d.Overdue) {
+		due = append(due, task.Title)
+	}
+	if !slices.Equal(due, []string{"Hers"}) {
+		t.Errorf("due in alice's mail: %q", due)
+	}
+}
+
 // The morning's mail names the pages that mention its reader since the
 // last one, above the watched pages, and a mention alone sends it: to a
 // viewer too, whom a page can name. A mention read, or from before the
