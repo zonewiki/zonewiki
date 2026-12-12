@@ -37,15 +37,15 @@ type TellGroup struct {
 // member list: SeersAmong, the names A–Z as MentionableOn gives them).
 // Nothing for a page user doesn't see, for an asker of no name, for a
 // visitor.
-func (wk *Wiki) Tellables(user access.Asker, slug string) (names []string, groups []TellGroup) {
-	names = wk.MentionableOn(user, slug, false)
+func (nw *News) Tellables(user access.Asker, slug string) (names []string, groups []TellGroup) {
+	names = nw.MentionableOn(user, slug, false)
 	if len(names) == 0 {
 		return nil, nil
 	}
-	s := wk.Settings()
-	for _, g := range wk.SpacesFor(user) {
-		p, _ := wk.PlaceAt(place.SpaceFolder(g))
-		if who := wk.SeersAmong(s, p, names); len(who) > 0 {
+	s := nw.Settings()
+	for _, g := range nw.SpacesFor(user) {
+		p, _ := nw.PlaceAt(place.SpaceFolder(g))
+		if who := nw.SeersAmong(s, p, names); len(who) > 0 {
 			groups = append(groups, TellGroup{g, who})
 		}
 	}
@@ -84,8 +84,8 @@ func (e *TellRefusedError) Error() string {
 // A–Z; untold: who couldn't be, their watch file unreadable (no mail
 // either). A name or group by can't tell about this page refuses all of it,
 // saying which.
-func (wk *Wiki) TellPage(by access.Asker, slug string, names, groups []string, note string) (told, untold []string, err error) {
-	canNames, canGroups := wk.Tellables(by, slug)
+func (nw *News) TellPage(by access.Asker, slug string, names, groups []string, note string) (told, untold []string, err error) {
+	canNames, canGroups := nw.Tellables(by, slug)
 	if len(canNames) == 0 {
 		return nil, nil, ErrTellNobodyElse
 	}
@@ -122,18 +122,18 @@ func (wk *Wiki) TellPage(by access.Asker, slug string, names, groups []string, n
 	}
 	slices.Sort(told)
 	note = TellNote(note)
-	s := wk.Settings()
+	s := nw.Settings()
 	for _, name := range told {
-		if !wk.ChangeWatches(name, func(w *content.Watched) bool {
+		if !nw.ChangeWatches(name, func(w *content.Watched) bool {
 			if w.Mentions == nil {
 				w.Mentions = map[string]content.PageMention{}
 			}
-			w.Mentions[slug] = content.PageMention{At: wk.Now().Unix(), By: by.Name, Told: true, Note: note}
+			w.Mentions[slug] = content.PageMention{At: nw.Now().Unix(), By: by.Name, Told: true, Note: note}
 			return true
 		}) {
 			untold = append(untold, name)
-		} else if wk.mails(s, name, "mentioned") {
-			wk.tellMail(s, name, by.Name, slug, note)
+		} else if nw.Mails(s, name, "mentioned") {
+			nw.tellMail(s, name, by.Name, slug, note)
 		}
 	}
 	return slices.DeleteFunc(told, func(n string) bool { return slices.Contains(untold, n) }), untold, nil
@@ -141,8 +141,8 @@ func (wk *Wiki) TellPage(by access.Asker, slug string, names, groups []string, n
 
 // tellMail: the mail that by wants name to see the page slug, sent in the
 // background; a failure is logged.
-func (wk *Wiki) tellMail(s *people.Settings, name, by, slug, note string) {
-	title, _ := wk.shownTitle(slug)
+func (nw *News) tellMail(s *people.Settings, name, by, slug, note string) {
+	title, _ := nw.shownTitle(slug)
 	if title == "" {
 		title = mdtext.SlugDisplayName(slug)
 	}
@@ -154,10 +154,10 @@ func (wk *Wiki) tellMail(s *people.Settings, name, by, slug, note string) {
 	if note != "" {
 		b.WriteString("\n" + by + " wrote: " + note + "\n")
 	}
-	b.WriteString(mailFooter(s, "when someone mentions you or wants you to see a page"))
+	b.WriteString(MailFooter(s, "when someone mentions you or wants you to see a page"))
 	to, subject, body := s.Users[name].Email, by+" wants you to see: "+store.OneLine(title), b.String()
 	go func() {
-		if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {
+		if err := nw.SendMail(nw.Cfg.Mail, to, subject, body); err != nil {
 			oplog.Logf("mail to %s about the page %s: %v", name, slug, err)
 		}
 	}()

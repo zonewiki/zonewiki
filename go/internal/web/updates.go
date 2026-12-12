@@ -60,7 +60,7 @@ func (sv *Server) updatesCount(rq *wiki.Req) int {
 	if !rq.HasUpdates(sv.wk.Content) {
 		return 0
 	}
-	return sv.taskCountsOnce(rq).New + len(sv.wk.MentionsFor(rq.Who())) + len(sv.wk.AsksFor(rq.Who())) + wiki.WatchCount(rq, sv.wk)
+	return sv.taskCountsOnce(rq).New + len(sv.wk.MentionsFor(rq.Who())) + len(sv.wk.AsksFor(rq.Who())) + sv.wk.WatchCount(rq)
 }
 
 // updatesReadRoute: POST /updates/read: the mentions on the pages named

@@ -4,7 +4,7 @@
 // (CreateTask and updateTaskLocked through Hooks.TaskWritten,
 // apiBatchUpdate itself), with who had each task before. No mail without
 // an SMTP server (mail.go), to a user without an address, or to one who
-// didn't turn that mail on (mails; Settings, Notifications). In the app
+// didn't turn that mail on (Mails; Settings, Notifications). In the app
 // such a task is marked on its card and counted on the Tasks links
 // (NewsFor), from the task alone.
 
@@ -24,15 +24,15 @@ import (
 	"zonewiki/internal/tasklogic"
 )
 
-// mails: user gets the mails of kind: the deployment sends mail, they have
+// Mails: user gets the mails of kind: the deployment sends mail, they have
 // a confirmed address, the kind is one of theirs to have (MailChoices) and
 // they turned it on.
-func (wk *Wiki) mails(s *people.Settings, user, kind string) bool {
+func (nw *News) Mails(s *people.Settings, user, kind string) bool {
 	u := s.Users[user]
-	if !wk.Cfg.Mail.On() || u == nil || u.Email == "" {
+	if !nw.Cfg.Mail.On() || u == nil || u.Email == "" {
 		return false
 	}
-	return slices.Contains(s.MailChoices(user), kind) && slices.Contains(wk.WatchesOf(user).Mail, kind)
+	return slices.Contains(s.MailChoices(user), kind) && slices.Contains(nw.WatchesOf(user).Mail, kind)
 }
 
 // SetMails turns on the kinds of mail in on for user, of those they can
@@ -40,14 +40,14 @@ func (wk *Wiki) mails(s *people.Settings, user, kind string) bool {
 // and makes no commit. Who wants the morning's mail may have changed, and
 // with it when Zonewiki asks to be started (.zone/wake).
 // ok false: their file can't be read, and nothing is changed.
-func (wk *Wiki) SetMails(s *people.Settings, user string, on []string) (ok bool) {
+func (nw *News) SetMails(s *people.Settings, user string, on []string) (ok bool) {
 	var kinds []string
 	for _, k := range s.MailChoices(user) { // in one order, whatever was sent
 		if slices.Contains(on, k) {
 			kinds = append(kinds, k)
 		}
 	}
-	if !wk.ChangeWatches(user, func(w *content.Watched) bool {
+	if !nw.ChangeWatches(user, func(w *content.Watched) bool {
 		if slices.Equal(w.Mail, kinds) {
 			return false
 		}
@@ -56,13 +56,13 @@ func (wk *Wiki) SetMails(s *people.Settings, user string, on []string) (ok bool)
 	}) {
 		return false
 	}
-	wk.WriteWake(wk.Now())
+	nw.WriteWake(nw.Now())
 	return true
 }
 
-// mailFooter: a mail's last line: why Zonewiki sent it (why: "when someone
+// MailFooter: a mail's last line: why Zonewiki sent it (why: "when someone
 // gives you a task") and where its reader turns it off.
-func mailFooter(s *people.Settings, why string) string {
+func MailFooter(s *people.Settings, why string) string {
 	where := "open Settings, then Notifications"
 	if s.BaseURL != "" {
 		where = "open " + s.BaseURL + "/notifications"
@@ -72,7 +72,7 @@ func mailFooter(s *people.Settings, why string) string {
 
 // taskMail: a mail about one task, sent in the background (a task write
 // doesn't wait for a mail server); a failure is logged.
-func (wk *Wiki) taskMail(s *people.Settings, name, subject, intro string, t *access.Task, text, kindLine string) {
+func (nw *News) taskMail(s *people.Settings, name, subject, intro string, t *access.Task, text, kindLine string) {
 	var b strings.Builder
 	b.WriteString(intro + "\n\n  " + store.OneLine(t.Title) + "\n")
 	if s.BaseURL != "" {
@@ -81,10 +81,10 @@ func (wk *Wiki) taskMail(s *people.Settings, name, subject, intro string, t *acc
 	if text = strings.TrimSpace(text); text != "" {
 		b.WriteString("\n" + mdtext.RunePrefix(text, 2000) + "\n")
 	}
-	b.WriteString(mailFooter(s, kindLine))
+	b.WriteString(MailFooter(s, kindLine))
 	to, body := s.Users[name].Email, b.String()
 	go func() {
-		if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {
+		if err := nw.SendMail(nw.Cfg.Mail, to, subject, body); err != nil {
 			oplog.Logf("mail to %s about a task: %v", name, err)
 		}
 	}()
@@ -94,25 +94,25 @@ func (wk *Wiki) taskMail(s *people.Settings, name, subject, intro string, t *acc
 // taskWritten): a comment is told as one (tellComment); any other write
 // tells who was given the task (TellAssigned), then who its text names
 // (TellMentioned).
-func (wk *Wiki) TaskWritten(w content.TaskWrite) {
+func (nw *News) TaskWritten(w content.TaskWrite) {
 	if w.Commented {
-		wk.tellComment(w.By, w.Task, w.Comment, w.Named)
+		nw.tellComment(w.By, w.Task, w.Comment, w.Named)
 		return
 	}
-	wk.TellAssigned(w.By, w.Before, w.Task)
-	wk.TellMentioned(w.By, w.Task, w.Named)
+	nw.TellAssigned(w.By, w.Before, w.Task)
+	nw.TellMentioned(w.By, w.Task, w.Named)
 }
 
 // TellMentioned mails the users a comment or a description of by's named
 // with @name (logMentions), those who turned that mail on.
-func (wk *Wiki) TellMentioned(by string, t *access.Task, named []string, text ...string) {
-	s := wk.Settings()
-	if by == "" || !wk.Cfg.Mail.On() {
+func (nw *News) TellMentioned(by string, t *access.Task, named []string, text ...string) {
+	s := nw.Settings()
+	if by == "" || !nw.Cfg.Mail.On() {
 		return
 	}
 	for _, name := range named {
-		if name != by && wk.mails(s, name, "mentioned") && wk.CanSeeTask(access.AsUser(name), t) {
-			wk.taskMail(s, name, by+" mentioned you: "+store.OneLine(t.Title), by+" mentioned you on "+store.AppName+", in this task:", t,
+		if name != by && nw.Mails(s, name, "mentioned") && nw.CanSeeTask(access.AsUser(name), t) {
+			nw.taskMail(s, name, by+" mentioned you: "+store.OneLine(t.Title), by+" mentioned you on "+store.AppName+", in this task:", t,
 				strings.Join(text, ""), "when someone mentions you")
 		}
 	}
@@ -122,23 +122,23 @@ func (wk *Wiki) TellMentioned(by string, t *access.Task, named []string, text ..
 // it and who follows it (not to its author, nor to one the comment names: they get the
 // mention's mail), those who turned that mail on; and the mention's mail to
 // who it names.
-func (wk *Wiki) tellComment(by string, t *access.Task, text string, named []string) {
-	s := wk.Settings()
-	if by == "" || !wk.Cfg.Mail.On() || t.Private() {
+func (nw *News) tellComment(by string, t *access.Task, text string, named []string) {
+	s := nw.Settings()
+	if by == "" || !nw.Cfg.Mail.On() || t.Private() {
 		return
 	}
-	wk.TellMentioned(by, t, named, text)
+	nw.TellMentioned(by, t, named, text)
 	var told []string
-	of := wk.TaskAsTold(t)
-	for _, name := range slices.Concat([]string{of.Assignee, of.CreatedBy}, of.Followers, wk.ListFollowers(t)) {
+	of := nw.TaskAsTold(t)
+	for _, name := range slices.Concat([]string{of.Assignee, of.CreatedBy}, of.Followers, nw.ListFollowers(t)) {
 		// (Who made it or has it may be none of its list's members by now: a
 		// list narrowed since. They don't see the task, so no mail tells them.)
-		if name == "" || name == by || slices.Contains(named, name) || slices.Contains(told, name) || !wk.mails(s, name, "comments") ||
-			!wk.CanSeeTask(access.AsUser(name), t) {
+		if name == "" || name == by || slices.Contains(named, name) || slices.Contains(told, name) || !nw.Mails(s, name, "comments") ||
+			!nw.CanSeeTask(access.AsUser(name), t) {
 			continue
 		}
 		told = append(told, name)
-		wk.taskMail(s, name, by+" commented: "+store.OneLine(t.Title), by+" commented on this task on "+store.AppName+":", t, text,
+		nw.taskMail(s, name, by+" commented: "+store.OneLine(t.Title), by+" commented on this task on "+store.AppName+":", t, text,
 			"when someone comments on a task you have, gave or follow")
 	}
 }
@@ -147,14 +147,14 @@ func (wk *Wiki) tellComment(by string, t *access.Task, text string, named []stri
 // with this write: one mail a user, sent in the background, since a task
 // write doesn't wait for a mail server; a failure is logged. Nothing for a
 // task one takes oneself, or given by no one (by "").
-func (wk *Wiki) TellAssigned(by string, before content.AssignedBefore, tasks ...*access.Task) {
-	s := wk.Settings()
-	if by == "" || !wk.Cfg.Mail.On() {
+func (nw *News) TellAssigned(by string, before content.AssignedBefore, tasks ...*access.Task) {
+	s := nw.Settings()
+	if by == "" || !nw.Cfg.Mail.On() {
 		return
 	}
 	given := map[string][]*access.Task{}
 	for _, t := range tasks {
-		if to := t.Assignee; to != "" && to != by && to != before[t.ID] && t.IsOpen() && !t.Private() && wk.CanSeeTask(access.AsUser(to), t) {
+		if to := t.Assignee; to != "" && to != by && to != before[t.ID] && t.IsOpen() && !t.Private() && nw.CanSeeTask(access.AsUser(to), t) {
 			given[to] = append(given[to], t)
 		}
 	}
@@ -164,7 +164,7 @@ func (wk *Wiki) TellAssigned(by string, before content.AssignedBefore, tasks ...
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		if !wk.mails(s, name, "assigned") {
+		if !nw.Mails(s, name, "assigned") {
 			continue
 		}
 		to, subject, body := s.Users[name].Email, "", assignedMail(s, by, given[name])
@@ -174,7 +174,7 @@ func (wk *Wiki) TellAssigned(by string, before content.AssignedBefore, tasks ...
 			subject = fmt.Sprintf("%s gave you %d tasks", by, n)
 		}
 		go func() {
-			if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {
+			if err := nw.SendMail(nw.Cfg.Mail, to, subject, body); err != nil {
 				oplog.Logf("mail to %s about assigned tasks: %v", name, err)
 			}
 		}()
@@ -199,6 +199,6 @@ func assignedMail(s *people.Settings, by string, tasks []*access.Task) string {
 	if s.BaseURL != "" {
 		b.WriteString("\nAll your tasks: " + s.BaseURL + tasklogic.MineHref + "\n")
 	}
-	b.WriteString(mailFooter(s, "when someone gives you a task"))
+	b.WriteString(MailFooter(s, "when someone gives you a task"))
 	return b.String()
 }

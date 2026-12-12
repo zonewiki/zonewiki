@@ -310,7 +310,7 @@ func (sv *Server) apiDueCount(w http.ResponseWriter, r *http.Request) {
 			wiki.TaskCounts
 			Watched int `json:"watched,omitempty"`
 			Updates int `json:"updates,omitempty"`
-		}{sv.taskCounts(rq), wiki.WatchCount(rq, sv.wk), sv.updatesCount(rq)})
+		}{sv.taskCounts(rq), sv.wk.WatchCount(rq), sv.updatesCount(rq)})
 		return
 	}
 	c := sv.taskCounts(rq)
@@ -322,7 +322,7 @@ func (sv *Server) apiDueCount(w http.ResponseWriter, r *http.Request) {
 	if n := sv.updatesCount(rq); n > 0 {
 		out["updates"] = n
 	}
-	if n := wiki.WatchCount(rq, sv.wk); n > 0 {
+	if n := sv.wk.WatchCount(rq); n > 0 {
 		out["watched"] = n
 	}
 	writeJSON(w, http.StatusOK, out)

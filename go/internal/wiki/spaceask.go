@@ -130,7 +130,7 @@ func (wk *Wiki) AskToJoin(user access.Asker, name string) error {
 			w.Asks[key], told = ask, true
 			return true
 		})
-		if told && wk.mails(s, owner, "mentioned") {
+		if told && wk.Mails(s, owner, "mentioned") {
 			wk.askMail(s, owner, user.Name, sp.Title)
 		}
 	}
@@ -146,7 +146,7 @@ func (wk *Wiki) askMail(s *Settings, name, by, title string) {
 	if s.BaseURL != "" {
 		b.WriteString(":\n  " + s.BaseURL + "/spaces")
 	}
-	b.WriteString("\n" + mailFooter(s, "when someone mentions you, wants you to see a page or asks to join a space of yours"))
+	b.WriteString("\n" + MailFooter(s, "when someone mentions you, wants you to see a page or asks to join a space of yours"))
 	to, subject, body := s.Users[name].Email, by+" asks to join "+store.OneLine(title), b.String()
 	go func() {
 		if err := wk.SendMail(wk.Cfg.Mail, to, subject, body); err != nil {

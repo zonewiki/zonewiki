@@ -332,16 +332,16 @@ func TestAViewersMorningsMail(t *testing.T) {
 	wk.SetWatch(access.AsUser("vera"), "handbook", true)
 	commitPage(t, wk, "handbook.md", "bob", "Update handbook")
 	s := wk.Settings()
-	if wk.mails(s, "vera", "digest") {
+	if wk.Mails(s, "vera", "digest") {
 		t.Fatal("a viewer has the mail before turning it on")
 	}
 	wk.SetMails(s, "vera", []string{"digest", "assigned"})
 	for _, kind := range []string{"assigned", "mentioned", "comments"} {
-		if wk.mails(s, "vera", kind) {
+		if wk.Mails(s, "vera", kind) {
 			t.Errorf("a viewer gets the mail %q", kind)
 		}
 	}
-	if !wk.mails(s, "vera", "digest") {
+	if !wk.Mails(s, "vera", "digest") {
 		t.Fatal("the morning's mail isn't on")
 	}
 	wk.sendDigests(morning.Add(10 * time.Minute))
@@ -370,13 +370,13 @@ func TestAViewersMorningsMail(t *testing.T) {
 		t.Error("the choice went with the last watch")
 	}
 	wk.Settings().Users["vera"].Disabled = true
-	if wk.mails(wk.Settings(), "vera", "digest") {
+	if wk.Mails(wk.Settings(), "vera", "digest") {
 		t.Error("a disabled viewer has the mail")
 	}
 	wk.Settings().Users["vera"].Disabled = false
 	wk.SetMails(wk.Settings(), "vera", nil)
-	if wk.mails(wk.Settings(), "vera", "digest") || pagefiles.Exists(wk.WatchPath("vera")) {
-		t.Errorf("off: %v, file %v", wk.mails(wk.Settings(), "vera", "digest"), pagefiles.Exists(wk.WatchPath("vera")))
+	if wk.Mails(wk.Settings(), "vera", "digest") || pagefiles.Exists(wk.WatchPath("vera")) {
+		t.Errorf("off: %v, file %v", wk.Mails(wk.Settings(), "vera", "digest"), pagefiles.Exists(wk.WatchPath("vera")))
 	}
 }
 

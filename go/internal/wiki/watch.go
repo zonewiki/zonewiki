@@ -23,7 +23,7 @@ import (
 )
 
 // keep: the MarkReadUndo to note something in, made when there is none.
-func keep(w *content.Watched, wk *Wiki) *content.MarkReadUndo {
+func keep(w *content.Watched, nw *News) *content.MarkReadUndo {
 	if w.Read == nil {
 		w.Read = &content.MarkReadUndo{}
 	}
@@ -33,22 +33,22 @@ func keep(w *content.Watched, wk *Wiki) *content.MarkReadUndo {
 	if w.Read.Seen == nil {
 		w.Read.Seen = map[string]content.SeenAt{}
 	}
-	w.Read.At = wk.Now().Unix()
+	w.Read.At = nw.Now().Unix()
 	return w.Read
 }
 
 // hasNews: the page slug, whose last commit is c, has news for user: they
 // watch it, see it, and someone else changed it since the watch began and
 // since they last looked.
-func hasNews(w content.Watched, wk *Wiki, user access.Asker, slug string, c history.LastCommit) bool {
-	return w.Newer(user, slug, c.At, c.Sha, wk.CommitAuthor(c.Author), c.Email, c.Assistant) && wk.CanSee(user, slug)
+func hasNews(w content.Watched, nw *News, user access.Asker, slug string, c history.LastCommit) bool {
+	return w.Newer(user, slug, c.At, c.Sha, nw.CommitAuthor(c.Author), c.Email, c.Assistant) && nw.CanSee(user, slug)
 }
 
 // commitChangedBy: who made the commit c, as its reader name is told: the author,
 // "your assistant" or "bob's assistant" for what an assistant wrote, with
 // the connection it came through; "" where Zonewiki names no author.
-func (wk *Wiki) commitChangedBy(c history.LastCommit, name string) string {
-	by := wk.CommitAuthor(c.Author)
+func (nw *News) commitChangedBy(c history.LastCommit, name string) string {
+	by := nw.CommitAuthor(c.Author)
 	if m := (history.CommitMark{Assistant: c.Assistant}); m.ByAssistant() {
 		if by == "" {
 			by = "an assistant"
@@ -73,11 +73,11 @@ type ShownWatched struct {
 	Slug, Title, Folder, By, Href, DiffHref string
 	Changes                                 int
 	At                                      time.Time
-	wk                                      *Wiki // the wiki it is of, whose clock says how long ago (Ago)
+	nw                                      *News // the wiki it is of, whose clock says how long ago (Ago)
 }
 
 // Ago: when it changed, as a row says it ("2 hours ago").
-func (s ShownWatched) Ago() string { return s.wk.RelativeTime(s.At) }
+func (s ShownWatched) Ago() string { return s.nw.RelativeTime(s.At) }
 
 // watchedShownMost: how many watched pages with news Updates lists (the
 // rest is a number and the link to Changes); watchedLogMost: how far back
@@ -89,12 +89,12 @@ const (
 
 // WatchedShown: the watched pages with news for the request's user, the
 // latest change first: at most watchedShownMost, and how many more.
-func (wk *Wiki) WatchedShown(rq *content.Req) (out []ShownWatched, more int) {
+func (nw *News) WatchedShown(rq *content.Req) (out []ShownWatched, more int) {
 	user := rq.Who()
-	w := wk.WatchesOf(user.Name)
-	for slug, c := range wk.WatchNews(rq) {
-		out = append(out, ShownWatched{wk: wk, Slug: slug, By: wk.commitChangedBy(c, user.Name), Changes: 1, Href: mdtext.PathURL("page", slug),
-			DiffHref: mdtext.PathURL("diff", slug) + "/" + mdtext.RunePrefix(c.Sha, 7), At: time.Unix(c.At, 0).In(wk.Zone())})
+	w := nw.WatchesOf(user.Name)
+	for slug, c := range nw.WatchNews(rq) {
+		out = append(out, ShownWatched{nw: nw, Slug: slug, By: nw.commitChangedBy(c, user.Name), Changes: 1, Href: mdtext.PathURL("page", slug),
+			DiffHref: mdtext.PathURL("diff", slug) + "/" + mdtext.RunePrefix(c.Sha, 7), At: time.Unix(c.At, 0).In(nw.Zone())})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if !out[i].At.Equal(out[j].At) {
@@ -107,8 +107,8 @@ func (wk *Wiki) WatchedShown(rq *content.Req) (out []ShownWatched, more int) {
 	}
 	for i := range out {
 		s := &out[i]
-		s.Title, s.Folder = wk.shownTitle(s.Slug)
-		n, by, base := changesSince(w, wk, user, s.Slug)
+		s.Title, s.Folder = nw.shownTitle(s.Slug)
+		n, by, base := changesSince(w, nw, user, s.Slug)
 		if n > 1 {
 			s.Changes, s.By = n, by
 			if base != "" {
@@ -122,9 +122,9 @@ func (wk *Wiki) WatchedShown(rq *content.Req) (out []ShownWatched, more int) {
 // shownTitle: a page as a row of Updates names it: its title (its
 // heading, else its name) and the folder it is in ("minutes/"; "" at the
 // wiki's root), which tells two pages of one name apart.
-func (wk *Wiki) shownTitle(slug string) (title, folder string) {
+func (nw *News) shownTitle(slug string) (title, folder string) {
 	title = mdtext.SlugDisplayName(slug)
-	if text, ok := wk.pageTextNow(slug + ".md"); ok {
+	if text, ok := nw.pageTextNow(slug + ".md"); ok {
 		title = mdtext.PageTitle(text, slug)
 	}
 	if i := strings.LastIndex(slug, "/"); i >= 0 {
@@ -140,25 +140,25 @@ func (wk *Wiki) shownTitle(slug string) (title, folder string) {
 // the diff from there is what changed since), "" when the history doesn't
 // reach it or the page is as new as the news. A history git couldn't give
 // tells none of it: the page's row says its last change, as it is known.
-func changesSince(w content.Watched, wk *Wiki, user access.Asker, slug string) (n int, by, base string) {
-	path := wk.SafePath(slug)
+func changesSince(w content.Watched, nw *News, user access.Asker, slug string) (n int, by, base string) {
+	path := nw.SafePath(slug)
 	if path == "" {
 		return 0, "", ""
 	}
 	since, _ := w.Covers(slug)
 	seen := w.Seen[slug]
 	var names []string
-	log, err := wk.GitLog(path, watchedLogMost)
+	log, err := nw.GitLog(path, watchedLogMost)
 	if err != nil {
 		oplog.Logf("what changed on %s since its watcher looked: %v", slug, err)
 	}
 	for _, e := range log {
-		if !wk.CanSeeInHistoryAt(user, e.Path, e.Sha) {
+		if !nw.CanSeeInHistoryAt(user, e.Path, e.Sha) {
 			break
 		}
 		// The commit seen, or one from before the watch (a log's time is
 		// to the minute: a change within the watch's minute is told).
-		at, err := time.ParseInLocation("2006-01-02 15:04", e.Time, wk.Zone())
+		at, err := time.ParseInLocation("2006-01-02 15:04", e.Time, nw.Zone())
 		if (seen.Sha != "" && e.Sha == seen.Sha) || (err == nil && at.Unix()+59 < max(since, seen.At)) {
 			base = e.Sha
 			break
@@ -167,7 +167,7 @@ func changesSince(w content.Watched, wk *Wiki, user access.Asker, slug string) (
 			continue
 		}
 		n++
-		if name := wk.commitChangedBy(history.LastCommit{Author: e.Author, Email: e.Email, Assistant: e.Assistant}, user.Name); name != "" && !slices.Contains(names, name) {
+		if name := nw.commitChangedBy(history.LastCommit{Author: e.Author, Email: e.Email, Assistant: e.Assistant}, user.Name); name != "" && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}
@@ -193,34 +193,34 @@ func joinNames(names []string) string {
 // A–Z, each with its last commit; none in sharing mode (as Updates), for
 // who watches nothing, or while who changed the pages last isn't known
 // (LastCommitsNow).
-func (wk *Wiki) WatchNews(rq *content.Req) map[string]history.LastCommit {
+func (nw *News) WatchNews(rq *content.Req) map[string]history.LastCommit {
 	if rq.Sharing {
 		return nil
 	}
-	return wk.WatchNewsFor(rq.Who(), rq)
+	return nw.WatchNewsFor(rq.Who(), rq)
 }
 
 // WatchNewsFor: the watched pages with news for user (rq: the request
 // that asks, nil for none: a tool, the morning's mail).
-func (wk *Wiki) WatchNewsFor(user access.Asker, rq *content.Req) map[string]history.LastCommit {
-	if !wk.MayWatch(user) {
+func (nw *News) WatchNewsFor(user access.Asker, rq *content.Req) map[string]history.LastCommit {
+	if !nw.MayWatch(user) {
 		return nil
 	}
-	w := wk.WatchesOf(user.Name)
-	if len(w.Watch) == 0 || !wk.Cfg.GitEnabled || !wk.LastCommitsNow(rq) {
+	w := nw.WatchesOf(user.Name)
+	if len(w.Watch) == 0 || !nw.Cfg.GitEnabled || !nw.LastCommitsNow(rq) {
 		return nil
 	}
-	return newsIn(w, wk, user)
+	return newsIn(w, nw, user)
 }
 
 // FreshFor: a function saying whether a commit of Changes is news to user:
 // it changed a watched page that has news for them, after what they saw of
 // it. nil for who has no news.
-func (wk *Wiki) FreshFor(user access.Asker, news map[string]history.LastCommit) func(history.LogEntry) bool {
+func (nw *News) FreshFor(user access.Asker, news map[string]history.LastCommit) func(history.LogEntry) bool {
 	if len(news) == 0 {
 		return nil
 	}
-	w := wk.WatchesOf(user.Name)
+	w := nw.WatchesOf(user.Name)
 	return func(e history.LogEntry) bool {
 		for _, f := range e.Files {
 			slug, isPage := strings.CutSuffix(f, ".md")
@@ -234,20 +234,20 @@ func (wk *Wiki) FreshFor(user access.Asker, news map[string]history.LastCommit) 
 
 // newsIn: the pages with news for user among the pages' last commits as
 // they are known (LastCommits).
-func newsIn(w content.Watched, wk *Wiki, user access.Asker) map[string]history.LastCommit {
+func newsIn(w content.Watched, nw *News, user access.Asker) map[string]history.LastCommit {
 	out := map[string]history.LastCommit{}
-	wk.LastCommits.RLock()
-	defer wk.LastCommits.RUnlock()
+	nw.LastCommits.RLock()
+	defer nw.LastCommits.RUnlock()
 	if w.Folders() {
-		for name, c := range wk.LastCommits.Pages {
-			if slug, isPage := strings.CutSuffix(name, ".md"); isPage && hasNews(w, wk, user, slug, c) {
+		for name, c := range nw.LastCommits.Pages {
+			if slug, isPage := strings.CutSuffix(name, ".md"); isPage && hasNews(w, nw, user, slug, c) {
 				out[slug] = c
 			}
 		}
 		return out
 	}
 	for slug := range w.Watch {
-		if c, ok := wk.LastCommits.Pages[slug+".md"]; ok && hasNews(w, wk, user, slug, c) {
+		if c, ok := nw.LastCommits.Pages[slug+".md"]; ok && hasNews(w, nw, user, slug, c) {
 			out[slug] = c
 		}
 	}
@@ -256,9 +256,9 @@ func newsIn(w content.Watched, wk *Wiki, user access.Asker) map[string]history.L
 
 // WatchCount: how many watched pages have news for the request's user,
 // once a request.
-func WatchCount(rq *content.Req, wk *Wiki) int {
+func (nw *News) WatchCount(rq *content.Req) int {
 	if rq.WatchNews == nil {
-		n := len(wk.WatchNews(rq))
+		n := len(nw.WatchNews(rq))
 		rq.WatchNews = &n
 	}
 	return *rq.WatchNews
@@ -266,18 +266,18 @@ func WatchCount(rq *content.Req, wk *Wiki) int {
 
 // SetWatch: user watches the page or folder key from now on, or no longer
 // (on false). A page is seen as it is when its watch begins.
-func (wk *Wiki) SetWatch(user access.Asker, key string, on bool) {
+func (nw *News) SetWatch(user access.Asker, key string, on bool) {
 	var last history.LastCommit
-	if on && wk.Cfg.GitEnabled && !strings.HasSuffix(key, "/") && wk.LastCommitsNow(nil) {
-		wk.LastCommits.RLock()
-		last = wk.LastCommits.Pages[key+".md"]
-		wk.LastCommits.RUnlock()
+	if on && nw.Cfg.GitEnabled && !strings.HasSuffix(key, "/") && nw.LastCommitsNow(nil) {
+		nw.LastCommits.RLock()
+		last = nw.LastCommits.Pages[key+".md"]
+		nw.LastCommits.RUnlock()
 	}
-	wk.ChangeWatches(user.Name, func(w *content.Watched) bool {
+	nw.ChangeWatches(user.Name, func(w *content.Watched) bool {
 		_, has := w.Watch[key]
 		switch {
 		case on && !has:
-			w.Watch[key] = wk.Now().Unix()
+			w.Watch[key] = nw.Now().Unix()
 			if _, covered := w.Seen[key]; !covered && last.Sha != "" {
 				w.Seen[key] = content.SeenAt{At: last.At, Sha: last.Sha}
 			}
@@ -293,14 +293,14 @@ func (wk *Wiki) SetWatch(user access.Asker, key string, on bool) {
 // LookedAt: the request's user looked at the page slug (its view, or the
 // diff of its last change): its news is read. Nothing is written for a
 // page without news for them.
-func (wk *Wiki) LookedAt(rq *content.Req, slug string) {
-	wk.readMention(rq.Who().Name, slug) // and what named them there
-	c, ok := wk.WatchNews(rq)[slug]
+func (nw *News) LookedAt(rq *content.Req, slug string) {
+	nw.readMention(rq.Who().Name, slug) // and what named them there
+	c, ok := nw.WatchNews(rq)[slug]
 	if !ok {
 		return
 	}
 	rq.WatchNews = nil
-	wk.ChangeWatches(rq.Who().Name, func(w *content.Watched) bool {
+	nw.ChangeWatches(rq.Who().Name, func(w *content.Watched) bool {
 		w.Seen[slug] = content.SeenAt{At: c.At, Sha: c.Sha}
 		return true
 	})
@@ -308,10 +308,10 @@ func (wk *Wiki) LookedAt(rq *content.Req, slug string) {
 
 // LastCommitIs: the page slug's last commit is sha (a diff of it is a look
 // at the page as it is).
-func (wk *Wiki) LastCommitIs(slug, sha string) bool {
-	wk.LastCommits.RLock()
-	defer wk.LastCommits.RUnlock()
-	c, ok := wk.LastCommits.Pages[slug+".md"]
+func (nw *News) LastCommitIs(slug, sha string) bool {
+	nw.LastCommits.RLock()
+	defer nw.LastCommits.RUnlock()
+	c, ok := nw.LastCommits.Pages[slug+".md"]
 	return ok && c.Sha != "" && strings.HasPrefix(c.Sha, sha) && len(sha) >= 7
 }
 
@@ -319,8 +319,8 @@ func (wk *Wiki) LastCommitIs(slug, sha string) bool {
 // request's user, of all of them with none named (Mark read and Mark all
 // read on Updates). What they had seen of each before is kept (MarkReadUndo),
 // for UnreadWatched.
-func (wk *Wiki) ReadWatched(rq *content.Req, slugs ...string) {
-	news := wk.WatchNews(rq)
+func (nw *News) ReadWatched(rq *content.Req, slugs ...string) {
+	news := nw.WatchNews(rq)
 	if len(slugs) > 0 {
 		only := map[string]history.LastCommit{}
 		for _, slug := range slugs {
@@ -334,8 +334,8 @@ func (wk *Wiki) ReadWatched(rq *content.Req, slugs ...string) {
 		return
 	}
 	rq.WatchNews = nil
-	wk.ChangeWatches(rq.Who().Name, func(w *content.Watched) bool {
-		back := keep(w, wk)
+	nw.ChangeWatches(rq.Who().Name, func(w *content.Watched) bool {
+		back := keep(w, nw)
 		for slug, c := range news {
 			back.Seen[slug] = w.Seen[slug]
 			w.Seen[slug] = content.SeenAt{At: c.At, Sha: c.Sha}
@@ -347,9 +347,9 @@ func (wk *Wiki) ReadWatched(rq *content.Req, slugs ...string) {
 // UnreadWatched: the watched pages slugs that the request's user marked
 // read without opening them have their news again: what they had seen of
 // each before is put back.
-func (wk *Wiki) UnreadWatched(rq *content.Req, slugs ...string) {
+func (nw *News) UnreadWatched(rq *content.Req, slugs ...string) {
 	rq.WatchNews = nil
-	wk.ChangeWatches(rq.Who().Name, func(w *content.Watched) bool {
+	nw.ChangeWatches(rq.Who().Name, func(w *content.Watched) bool {
 		if w.Read == nil {
 			return false
 		}
@@ -374,14 +374,14 @@ func (wk *Wiki) UnreadWatched(rq *content.Req, slugs ...string) {
 // WatchKey: the watch a request names: its page (a page the user sees,
 // which is there) or its folder (one they may name: WatchesFolder). ""
 // for neither.
-func (wk *Wiki) WatchKey(user access.Asker, page, folder string) string {
+func (nw *News) WatchKey(user access.Asker, page, folder string) string {
 	if page = strings.TrimSuffix(strings.TrimSpace(page), ".md"); page != "" {
-		if path := wk.SafePath(page); path != "" && wk.CanSee(user, page) && pagefiles.Exists(path) {
+		if path := nw.SafePath(page); path != "" && nw.CanSee(user, page) && pagefiles.Exists(path) {
 			return page
 		}
 		return ""
 	}
-	if folder = pagefiles.CleanFolder(folder); wk.WatchesFolder(user, folder) {
+	if folder = pagefiles.CleanFolder(folder); nw.WatchesFolder(user, folder) {
 		return content.FolderKey(folder)
 	}
 	return ""
@@ -400,14 +400,14 @@ type WatchedItem struct {
 // WatchedItems: what user watches, A–Z, of what they see: a page they see,
 // a folder they see pages in or below (SeesIn: spaces/ itself too,
 // for who has a place there).
-func (wk *Wiki) WatchedItems(user access.Asker) []WatchedItem {
+func (nw *News) WatchedItems(user access.Asker) []WatchedItem {
 	var items []WatchedItem
-	for key := range wk.WatchesOf(user.Name).Watch {
+	for key := range nw.WatchesOf(user.Name).Watch {
 		if folder, isFolder := strings.CutSuffix(key, "/"); isFolder {
-			if wk.SeesIn(user, folder) {
+			if nw.SeesIn(user, folder) {
 				items = append(items, WatchedItem{Key: folder, Label: key, Href: "/changes?under=" + url.QueryEscape(folder), Folder: true})
 			}
-		} else if wk.CanSee(user, key) {
+		} else if nw.CanSee(user, key) {
 			items = append(items, WatchedItem{Key: key, Label: key, Href: mdtext.PathURL("page", key)})
 		}
 	}

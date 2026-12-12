@@ -52,7 +52,7 @@ func TestAChangeIsOnlyOwnAsZonewikiWroteIt(t *testing.T) {
 		if news := wk.WatchNewsFor(alice, nil); len(news) != 1 {
 			t.Errorf("a commit by alice <%s> is no news to alice: %v", email, news)
 		}
-		if n, by, _ := changesSince(wk.WatchesOf("alice"), wk, alice, "spaces/dev/p"); n != 1 || by != "alice" {
+		if n, by, _ := changesSince(wk.WatchesOf("alice"), wk.News, alice, "spaces/dev/p"); n != 1 || by != "alice" {
 			t.Errorf("alice <%s>'s change: %d by %q", email, n, by)
 		}
 	}

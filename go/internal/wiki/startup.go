@@ -99,23 +99,18 @@ func (wk *Wiki) settingsTaken(old, s *Settings) {
 	_ = wk.EndGoneUsersGrants(old, s) // logged
 	wk.ForgetSettingsCaches()
 	_ = wk.endFormerAdminsLinks(old, s)
-	wk.kickDigests()
+	wk.KickDigests()
 }
 
 // committed: what a commit git made does beyond git (Committed, from
 // commitChanged, under CommitMu): the mark of the task files follows it
 // (NoteTaskCommit), and with Tells who its pages name anew, and its parent
-// didn't, is told (mentionsBefore, tellMentions).
+// didn't, is told (news's TellCommit).
 func (wk *Wiki) committed(c store.Commit) {
 	if c.Sha != "" {
 		wk.NoteTaskCommit(c.Changed, c.Sha)
 	}
-	if !c.Tells {
-		return
-	}
-	if pages, before, tells := wk.mentionsBefore(c.User, c.Changed, c.Parent); tells {
-		wk.tellMentions(c.User, c.Sha, pages, before)
-	}
+	wk.TellCommit(c)
 }
 
 // processStart: when this process started (as its package was set up):
@@ -127,7 +122,7 @@ var processStart = time.Now()
 // (TaskWritten). Start's own, as committed and settingsTaken are, so the
 // hook is bound to the wiki, whose News is made after its Content.
 func (wk *Wiki) taskWritten(w content.TaskWrite) {
-	wk.TaskWritten(w)
+	wk.News.TaskWritten(w)
 }
 
 // MakeReady: the wiki made ready to serve: the session key, git, the
