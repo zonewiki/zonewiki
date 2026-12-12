@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -180,8 +181,8 @@ func (cn *Content) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug
 // by taskReferences.
 func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, []error) {
 	var files []pagefiles.FileWrite
-	var errs []error
-	for _, p := range cn.IterPages() {
+	pages, errs := cn.relinkPages()
+	for _, p := range pages {
 		given, ok := over[p.Path]
 		if !into(cn.PlaceOf(p.Slug)) || !ok && cn.GuideRefused(user, p.Slug) {
 			continue
@@ -203,6 +204,29 @@ func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) boo
 	}
 	return files, errs
 }
+
+// relinkPages: every page, for a re-pointing of the links in them (the
+// store's listing of the whole wiki), and an error where the listing
+// skipped an entry or failed (errPagesUnlisted): links there may be left,
+// which the caller tells (linkErrors) without naming the entry, which may
+// be in a place user doesn't see; the log names it.
+func (cn *Content) relinkPages() ([]pagefiles.PageFile, []error) {
+	cn.PageWalks.Add(1)
+	var out []pagefiles.PageFile
+	err := cn.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
+		out = append(out, cn.pageFile(slug))
+		return true
+	})
+	if err != nil {
+		oplog.Logf("re-pointing links: %v", err)
+		return out, []error{errPagesUnlisted}
+	}
+	return out, nil
+}
+
+// errPagesUnlisted: a re-pointing whose listing of the pages skipped an
+// entry or failed: links there may be left (relinkPages).
+var errPagesUnlisted = errors.New("not every page could be listed")
 
 // taskReferences: how the links to oldSlug are rewritten in the tasks of
 // the places into says yes to (to a section of newSlug, as

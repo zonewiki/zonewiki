@@ -704,8 +704,8 @@ func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, pa
 	// Each page's links re-based from where it moves to, read before
 	// anything moves, at the path it will be at.
 	var files []pagefiles.FileWrite
-	var errs []error
-	for _, p := range cn.IterPages() {
+	pages, errs := cn.relinkPages()
+	for _, p := range pages {
 		f, ok, err := cn.movedText(user, p, moves, paths, into, plan)
 		switch {
 		case err != nil:
