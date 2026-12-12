@@ -488,7 +488,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	}
 	// Closed years ago: an archive.
 	closedFile := cn.TaskFiles.PathIn("", "shop", "closed.json")
-	tasks := taskfiles.ReadLenient(closedFile)
+	tasks := cn.TaskFiles.ReadLenient(closedFile)
 	tasks[0].ClosedAt = "2001-05-01T10:00:00"
 	if err := taskfiles.Write(closedFile, tasks, false); err != nil {
 		t.Fatal(err)

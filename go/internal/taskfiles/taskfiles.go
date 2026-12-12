@@ -31,6 +31,7 @@ import (
 	"errors"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/taskmodel"
@@ -133,6 +134,9 @@ type Store struct {
 	// stops: nil, or what a test of this package makes of a write's task
 	// file at path before it is written (writeFile): an error fails it.
 	stops func(path string) error
+	// looked: how many times a task file was looked at (peekFile), parsed
+	// or not: Looked.
+	looked atomic.Int64
 }
 
 // touchedTasks: of each task a write's files held or hold, by id, what the

@@ -1537,7 +1537,7 @@ A comment's mail goes to who follows the list as to who follows the task (`tellC
 | By who may change tasks | As a task is followed: a viewer (to whom no task is given) doesn't (`MayWrite`), and their menu has none |
 | Only who sees it | A list you don't see is no list to follow ("No list #…", as one that isn't there); one moved to a group you aren't in tells you nothing, the rule asks the task |
 | The list renamed or moved | Who followed it follows it by its new name and place (`listFollowsMoved`), moved to another space only who sees it there: anyone else lets go of it, as of a page moved where they don't see it; deleted, nobody follows it |
-| Following again | Keeps nothing of before: it starts anew, and forgets the tasks unfollowed in it (those found gone too); one whose task can't be found because a task file can't be read stays unfollowed (`Store.FindStrict`) |
+| Following again | Keeps nothing of before: it starts anew, and forgets the tasks unfollowed in it (those found gone too); one whose task can't be found because a task file can't be read stays unfollowed (`Store.FindEachStrict`: the task files read once for all of them) |
 
 ### Updates
 

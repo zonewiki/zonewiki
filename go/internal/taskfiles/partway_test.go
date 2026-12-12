@@ -256,7 +256,7 @@ func (c partCase) run(t *testing.T, all bool, k int) partRun {
 	f.Carry = func(moved []Moved) []string {
 		for _, m := range moved {
 			src, dest := f.filesOf(m.From, m.ID), f.filesOf(m.To, m.ID)
-			if m.New || !exists(src) {
+			if m.New || !f.exists(src) {
 				continue
 			}
 			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {

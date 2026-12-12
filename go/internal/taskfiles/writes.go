@@ -93,7 +93,7 @@ func (s *Store) unlisted(owner Owner, files []planned) error {
 	}
 	in := filepath.Join(s.Dir(owner), ListsDirName) + string(filepath.Separator)
 	for _, f := range files {
-		if strings.HasPrefix(f.path, in) && !holds(f.path, f.tasks) {
+		if strings.HasPrefix(f.path, in) && !s.holds(f.path, f.tasks) {
 			oplog.Logf("task files: %v", err)
 			return ErrCorrupt
 		}
@@ -139,7 +139,7 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 	var order []string
 	if s.scope == nil {
 		for _, d := range s.dirs(who, owner) {
-			order = append(append(order, closedIn(d)), archivesIn(d)...)
+			order = append(append(order, closedIn(d)), s.archivesIn(d)...)
 		}
 	} else {
 		for p := range s.scope {
@@ -162,10 +162,10 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 		}
 		if _, ok := in[p]; !ok {
 			in[p] = []*Task{}
-			if s.scope == nil || !exists(p) {
+			if s.scope == nil || !s.exists(p) {
 				fresh = append(fresh, p)
 			} else {
-				there, err := ReadStrict(p)
+				there, err := s.ReadStrict(p)
 				if err != nil {
 					return nil, err
 				}
@@ -245,10 +245,10 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable b
 	goes := plannedIDs(tasks)
 	var later []planned
 	for _, f := range files {
-		if !reformat && holds(f.path, f.tasks) {
+		if !reformat && s.holds(f.path, f.tasks) {
 			continue
 		}
-		old, exists, ok := peekFile(f.path)
+		old, exists, ok := s.peekFile(f.path)
 		if exists && !ok {
 			return changed, ErrCorrupt
 		}
@@ -280,10 +280,10 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable b
 		return changed, err
 	}
 	for _, f := range later {
-		if !reformat && holds(f.path, f.tasks) {
+		if !reformat && s.holds(f.path, f.tasks) {
 			continue
 		}
-		old, _, _ := peekFile(f.path)
+		old, _, _ := s.peekFile(f.path)
 		if changed, err = s.writePlannedFile(changed, f, old, f.tasks, reformat, durable); err != nil {
 			return changed, err
 		}
@@ -329,7 +329,7 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, [
 	var owners []Owner
 	var written []planned
 	for _, f := range files {
-		if holds(f.path, f.tasks) {
+		if s.holds(f.path, f.tasks) {
 			continue
 		}
 		raw, rerr := os.ReadFile(f.path)
@@ -344,7 +344,7 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, [
 	}
 	asked := owners[:0]
 	for _, o := range owners {
-		if s.mayWrite(user, o) != nil && refiledOnly(o, files) {
+		if s.mayWrite(user, o) != nil && s.refiledOnly(o, files) {
 			files = slices.DeleteFunc(files, func(f planned) bool { return f.owner == o })
 		} else {
 			asked = append(asked, o)
@@ -363,13 +363,13 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, [
 // now, each as it is: its open files each the same tasks in the same
 // order, its closed ones together the same tasks, wherever each is filed.
 // False where one can't be read or a task is in two of them now.
-func refiledOnly(owner Owner, files []planned) bool {
+func (s *Store) refiledOnly(owner Owner, files []planned) bool {
 	now, to := map[string]*Task{}, map[string]*Task{}
 	for _, f := range files {
 		if f.owner != owner {
 			continue
 		}
-		kept, exists, ok := peekFile(f.path)
+		kept, exists, ok := s.peekFile(f.path)
 		if exists && !ok || !f.closed && !slices.EqualFunc(kept, f.tasks, (*Task).Same) {
 			return false
 		}

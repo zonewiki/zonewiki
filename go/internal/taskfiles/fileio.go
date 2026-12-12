@@ -46,6 +46,11 @@ var parses atomic.Int64
 // Parsed: how many task files were parsed since Zonewiki started.
 func Parsed() int64 { return parses.Load() }
 
+// Looked: how many times the store looked at a task file (its cache
+// asked, the file parsed or not): what a test counts to see a read go over
+// the files once, not once per thing it looks for.
+func (s *Store) Looked() int64 { return s.looked.Load() }
+
 // ForgetParsed: nothing is kept parsed, as when Zonewiki starts.
 func ForgetParsed() {
 	parsed.Lock()
@@ -79,8 +84,8 @@ var parsed = struct {
 
 // readFile: path's tasks as copies of their own (a caller may change them);
 // exists: there is such a file to read; ok: it holds a list of tasks.
-func readFile(path string) (tasks []*Task, exists, ok bool) {
-	kept, exists, ok := peekFile(path)
+func (s *Store) readFile(path string) (tasks []*Task, exists, ok bool) {
+	kept, exists, ok := s.peekFile(path)
 	if !ok {
 		return nil, exists, false
 	}
@@ -95,7 +100,8 @@ func readFile(path string) (tasks []*Task, exists, ok bool) {
 // looks: no copies, so nothing of them may be changed, and whose they are
 // is not in them (Owner is ""). A write replaces a file's tasks, it never
 // changes them, so they stay what they were for whoever still holds them.
-func peekFile(path string) (tasks []*Task, exists, ok bool) {
+func (s *Store) peekFile(path string) (tasks []*Task, exists, ok bool) {
+	s.looked.Add(1)
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil, !errors.Is(err, os.ErrNotExist), false
@@ -125,8 +131,8 @@ func peekFile(path string) (tasks []*Task, exists, ok bool) {
 
 // ReadStrict reads a task list for a write: a file that is there but
 // unusable (empty, not JSON, not a list) is ErrCorrupt, never [].
-func ReadStrict(path string) ([]*Task, error) {
-	tasks, exists, ok := readFile(path)
+func (s *Store) ReadStrict(path string) ([]*Task, error) {
+	tasks, exists, ok := s.readFile(path)
 	switch {
 	case !exists:
 		return []*Task{}, nil
@@ -137,8 +143,8 @@ func ReadStrict(path string) ([]*Task, error) {
 }
 
 // ReadLenient reads a task list for reading: missing or unreadable is [].
-func ReadLenient(path string) []*Task {
-	tasks, _, ok := readFile(path)
+func (s *Store) ReadLenient(path string) []*Task {
+	tasks, _, ok := s.readFile(path)
 	if !ok {
 		return []*Task{}
 	}
@@ -229,14 +235,14 @@ func forget(path string) {
 	changed(path)
 }
 
-func exists(path string) bool { _, err := os.Stat(path); return err == nil }
+func (s *Store) exists(path string) bool { _, err := os.Stat(path); return err == nil }
 
 // holds: path is known to hold exactly tasks (as it was parsed or written,
 // and it is that file still): a write of them changes nothing, and needs
 // neither the file read nor the tasks encoded to find that out. A large
 // file whose tasks a write didn't touch (the closed tasks, when an open one
 // changes) costs a comparison.
-func holds(path string, tasks []*Task) bool {
+func (s *Store) holds(path string, tasks []*Task) bool {
 	info, err := os.Stat(path)
 	if err != nil {
 		return false

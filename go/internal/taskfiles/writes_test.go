@@ -84,7 +84,7 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 			byPath[p] = append(byPath[p], x)
 		}
 		for _, p := range archives {
-			if !holds(p, byPath[p]) {
+			if !f.holds(p, byPath[p]) {
 				t.Errorf("%s isn't known to hold its tasks (fresh %v)", p, fresh)
 			}
 		}

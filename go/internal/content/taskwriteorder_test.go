@@ -99,7 +99,7 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 		task := newTestTask(t, cn, "alice", "Sow", false, "list", "board")
 		open := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "tasks.json")
 		closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json")
-		tasks, err := taskfiles.ReadStrict(open)
+		tasks, err := cn.TaskFiles.ReadStrict(open)
 		if err != nil || len(tasks) != 1 {
 			t.Fatalf("open: %v %v", tasks, err)
 		}
@@ -141,8 +141,8 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 		if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
 			t.Fatal(err)
 		}
-		a, _ := taskfiles.ReadStrict(open)
-		c, _ := taskfiles.ReadStrict(closed)
+		a, _ := cn.TaskFiles.ReadStrict(open)
+		c, _ := cn.TaskFiles.ReadStrict(closed)
 		if len(a)+len(c) != 1 || closedNewer != (len(c) == 1) {
 			t.Errorf("closed newer %v: after a write open %d, closed %d", closedNewer, len(a), len(c))
 		}
@@ -270,7 +270,7 @@ func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
 			t.Fatal(err)
 		}
 		closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json")
-		tasks, err := taskfiles.ReadStrict(closed)
+		tasks, err := cn.TaskFiles.ReadStrict(closed)
 		if err != nil || len(tasks) != 1 {
 			t.Fatalf("closed: %v %v", tasks, err)
 		}

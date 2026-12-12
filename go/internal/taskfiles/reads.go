@@ -141,22 +141,36 @@ func (s *Store) Find(id string) *Task {
 // what an absent task lets through (a folder claimed for a new task's
 // files, an unfollowed id dropped).
 func (s *Store) FindStrict(id string) (*Task, error) {
+	found, err := s.FindEachStrict([]string{id})
+	return found[id], err
+}
+
+// FindEachStrict: FindStrict of each of ids, the task files read once for
+// all of them: by id, the task found (an id found in no case is absent).
+func (s *Store) FindEachStrict(ids []string) (map[string]*Task, error) {
 	s.view.RLock()
 	defer s.view.RUnlock()
 	tasks, err := s.everyStrict()
 	if err != nil {
 		return nil, err
 	}
-	var folded *Task
-	for _, t := range tasks {
-		if t.ID == id {
-			return t, nil
+	found := map[string]*Task{}
+	for _, id := range ids {
+		var folded *Task
+		for _, t := range tasks {
+			if t.ID == id {
+				folded = t
+				break
+			}
+			if folded == nil && strings.EqualFold(t.ID, id) {
+				folded = t
+			}
 		}
-		if folded == nil && strings.EqualFold(t.ID, id) {
-			folded = t
+		if folded != nil {
+			found[id] = folded
 		}
 	}
-	return folded, nil
+	return found, nil
 }
 
 // EveryStrict: Every read as a write reads (ErrCorrupt where a task file
@@ -209,7 +223,7 @@ func (s *Store) ClosedInYear(user asker.Asker, year string) []*Task {
 	tasks := s.readClosed(user)
 	tasks = append(tasks, eachOwner(s.Owners(user), func(o Owner) []*Task {
 		l, _ := s.readFiles(user, o, false, func(dir string) ([]string, error) {
-			return slices.DeleteFunc(archivesIn(dir), func(p string) bool { return archiveYear(p) != year }), nil
+			return slices.DeleteFunc(s.archivesIn(dir), func(p string) bool { return archiveYear(p) != year }), nil
 		})
 		return l
 	})...)
@@ -236,7 +250,7 @@ func (s *Store) ClosedYears(user asker.Asker, in func(*Task) bool) []string {
 	}
 	for _, o := range s.Owners(user) {
 		for _, p := range s.archives(user, o) {
-			for _, t := range ReadLenient(p) {
+			for _, t := range s.ReadLenient(p) {
 				if t.Owner = o; in(t) {
 					years[archiveYear(p)] = true
 					break
@@ -350,7 +364,7 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 		return nil, nil, err
 	}
 	if len(l.found) < len(ids) {
-		if err := l.look(archivesOf(current), true); err != nil {
+		if err := l.look(s.archivesOf(current), true); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -377,10 +391,10 @@ func (s *Store) currentClosed(user asker.Asker) []closedFile {
 }
 
 // archivesOf: the archives beside the files current, the newest first.
-func archivesOf(current []closedFile) []closedFile {
+func (s *Store) archivesOf(current []closedFile) []closedFile {
 	var archives []closedFile
 	for _, f := range current {
-		for _, p := range archivesIn(filepath.Dir(f.path)) {
+		for _, p := range s.archivesIn(filepath.Dir(f.path)) {
 			archives = append(archives, closedFile{p, f.owner})
 		}
 	}
@@ -405,11 +419,11 @@ func (l *closedLook) look(files []closedFile, archive bool) error {
 		if archive && len(l.found) >= len(l.ids) {
 			break
 		}
-		kept, _, ok := peekFile(f.path)
+		kept, _, ok := l.s.peekFile(f.path)
 		if !ok || !slices.ContainsFunc(kept, func(t *Task) bool { return l.ids[t.ID] && (!archive || !l.found[t.ID]) }) {
 			continue
 		}
-		tasks, err := ReadStrict(f.path)
+		tasks, err := l.s.ReadStrict(f.path)
 		if err != nil {
 			return err
 		}
@@ -440,7 +454,7 @@ func (s *Store) unfiledOf(who asker.Asker, owners []Owner) bool {
 	for _, o := range owners {
 		for _, d := range s.dirs(who, o) {
 			old := false
-			lookAt(closedIn(d), o, func(t *Task) { old = old || pastMonthOf(t, current) != "" })
+			s.lookAt(closedIn(d), o, func(t *Task) { old = old || pastMonthOf(t, current) != "" })
 			if old {
 				return true
 			}

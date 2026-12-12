@@ -23,7 +23,7 @@ func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := cn.TaskFiles.PathIn("", "shop", "closed.json")
-	tasks := taskfiles.ReadLenient(f)
+	tasks := cn.TaskFiles.ReadLenient(f)
 	tasks[0].ClosedAt = "2001-05-01T10:00:00"
 	if err := taskfiles.Write(f, tasks, false); err != nil {
 		t.Fatal(err)

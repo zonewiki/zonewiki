@@ -209,7 +209,7 @@ func TestReadersBesideWriters(t *testing.T) {
 					// As the search does: every file looked through, nothing copied.
 					files, _ := s.Files(s.EveryOwner())
 					for _, file := range files {
-						Look(file.Path, file.Owner, func(x *Task) { _ = x.Title + x.List })
+						s.Look(file.Path, file.Owner, func(x *Task) { _ = x.Title + x.List })
 					}
 					s.Every()
 				}

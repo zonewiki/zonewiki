@@ -460,9 +460,9 @@ func everyoneLiteral(x ast.Node) (string, bool) {
 // everyoneReads: the Store's exported reads that ask no one: they read as
 // Everyone, every owner's tasks (or owner's, whoever asks), or every
 // owner's names, files or task ids (EveryOwner, Files, IDsLocked).
-var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FindStrict", "IDsLocked", "OpenOf", "OwnerTasksStrict", "Unfiled"}
+var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FindEachStrict", "FindStrict", "IDsLocked", "OpenOf", "OwnerTasksStrict", "Unfiled"}
 
-// everyoneReadsByPath: taskfiles' package functions that read the tasks
+// everyoneReadsByPath: taskfiles.Store's methods that read the tasks
 // of a file by its path, asking no one. Any owner's path is to be had
 // (Files, and the Store's OpenPath, ClosedPath, ArchivePath, PathIn, Dir),
 // so each use is held as a read of everyoneReads is, wherever its path
@@ -483,7 +483,8 @@ func (s *source) taskfilesEveryone(n ast.Node) bool {
 // taskfilesReadsEveryone: n names one of everyoneReads, a method of
 // taskfiles.Store or of an interface, however reached (x.TaskFiles.Find,
 // an embedded Store's, a method value or expression), or one of
-// everyoneReadsByPath, a function of taskfiles (called or as a value).
+// everyoneReadsByPath, a method of taskfiles.Store alone (an interface's
+// method of the name is another's).
 func (s *source) taskfilesReadsEveryone(n ast.Node) bool {
 	id, ok := n.(*ast.Ident)
 	if !ok {
@@ -494,10 +495,8 @@ func (s *source) taskfilesReadsEveryone(n ast.Node) bool {
 		return false
 	}
 	inTaskfiles := fn.Pkg() != nil && fn.Pkg().Path() == "zonewiki/internal/taskfiles"
-	if fn.Type().(*types.Signature).Recv() == nil {
-		return inTaskfiles && slices.Contains(everyoneReadsByPath, id.Name)
-	}
-	if !slices.Contains(everyoneReads, id.Name) {
+	byPath := slices.Contains(everyoneReadsByPath, id.Name)
+	if fn.Type().(*types.Signature).Recv() == nil || !byPath && !slices.Contains(everyoneReads, id.Name) {
 		return false
 	}
 	recv := fn.Type().(*types.Signature).Recv().Type()
@@ -505,7 +504,7 @@ func (s *source) taskfilesReadsEveryone(n ast.Node) bool {
 		recv = p.Elem()
 	}
 	if types.IsInterface(recv) {
-		return true
+		return !byPath
 	}
 	named, ok := recv.(*types.Named)
 	return ok && named.Obj().Name() == "Store" && inTaskfiles

@@ -37,7 +37,7 @@ func partContent(t *testing.T) (*Content, map[string]string) {
 	partComplete(t, cn, ids["Rake"], true)
 	// Rake into its month's archive, as a write files a task closed then.
 	closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json")
-	tasks, err := taskfiles.ReadStrict(closed)
+	tasks, err := cn.TaskFiles.ReadStrict(closed)
 	if err != nil || len(tasks) != 1 {
 		t.Fatalf("closed: %v %v", tasks, err)
 	}

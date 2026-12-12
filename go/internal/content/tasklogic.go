@@ -550,7 +550,7 @@ func (cn *Content) pageRefs(rewrite func(owner access.Owner, text string) string
 	}
 	for _, f := range all {
 		p := f.Path
-		tasks, err := taskfiles.ReadStrict(p)
+		tasks, err := cn.TaskFiles.ReadStrict(p)
 		if err != nil {
 			errs = append(errs, &pagefiles.FileErr{Path: p, Err: err})
 			continue

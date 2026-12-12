@@ -37,24 +37,26 @@ import (
 // taskRecord), the task file it is in (Path), its last activity (Edited),
 // and the SHA1 of its searchable text (Sum: semantic.SHA1Hex of
 // TaskSearchText, what the semantic index knows its vector by). The whole
-// task is read from its file when it is asked for (WholeTask). So a wiki's
+// task is read from its file, through the task store it came from (from),
+// when it is asked for (WholeTask). So a wiki's
 // closed tasks of years are a few hundred bytes each in memory. Only to
 // read: the records are kept and shared (TaskRecords).
 type TaskRecord struct {
 	Task              *access.Task
 	Path, Edited, Sum string
+	from              *taskfiles.Store
 }
 
 // newTaskRecord: the record of the task t (only read here), which is in the
 // task file at path and owner's.
-func newTaskRecord(t *access.Task, path string, owner access.Owner) *TaskRecord {
-	return &TaskRecord{Task: taskRecord(t, owner), Path: path, Edited: SharedText(LastActivity(t)), Sum: semantic.SHA1Hex(TaskSearchText(t))}
+func (cn *Content) newTaskRecord(t *access.Task, path string, owner access.Owner) *TaskRecord {
+	return &TaskRecord{Task: taskRecord(t, owner), Path: path, Edited: SharedText(LastActivity(t)), Sum: semantic.SHA1Hex(TaskSearchText(t)), from: cn.TaskFiles}
 }
 
 // FullTask: the record's whole task, read from its file (a copy); nil when
 // the file no longer holds it (the next TaskRecords makes it anew).
 func (r *TaskRecord) FullTask() *access.Task {
-	return taskfiles.TaskIn(r.Path, r.Task.ID, r.Task.Owner)
+	return r.from.TaskIn(r.Path, r.Task.ID, r.Task.Owner)
 }
 
 // WholeTask: FullTask, or the record when its file no longer holds it.
@@ -79,7 +81,7 @@ func SharedText[T ~string](text T) T {
 
 // taskRecord: a task as a search doc keeps it: all of it but what is long
 // (its description, comments, history, and keys Zonewiki doesn't know), owner's.
-// t is only read (it may be the store's own: taskfiles.Look).
+// t is only read (it may be the store's own: Store.Look).
 func taskRecord(t *access.Task, owner access.Owner) *access.Task {
 	r := *t
 	r.Owner = SharedText(owner)
@@ -160,7 +162,7 @@ type taskDocFile struct {
 // TaskRecords: every task's record, every owner's (a reader keeps those its
 // user sees: CanSeeTask). Kept file by file, as of TasksMtimes: when a task
 // file changes, that file's records are made anew (from what the store has
-// parsed, without a copy of the tasks: taskfiles.Look), and every other
+// parsed, without a copy of the tasks: Store.Look), and every other
 // file's stay, unread. An archive's records are also kept in Zonewiki's
 // folder (archiveDocs), so a start doesn't read the wiki's closed tasks of
 // years to know them. A task that didn't change keeps its record, the same
@@ -229,7 +231,7 @@ func (cn *Content) taskFileRecords(f taskfiles.File, previous map[string]*TaskRe
 	if docs, ok := cn.archiveDocs(f.Path, f.Owner, stamp); archive && ok {
 		kept.docs = docs
 	} else {
-		taskfiles.Look(f.Path, f.Owner, func(t *access.Task) { kept.docs = append(kept.docs, newTaskRecord(t, f.Path, f.Owner)) })
+		cn.TaskFiles.Look(f.Path, f.Owner, func(t *access.Task) { kept.docs = append(kept.docs, cn.newTaskRecord(t, f.Path, f.Owner)) })
 		if archive {
 			cn.SaveArchiveDocs(f.Path, stamp, kept.docs)
 		}
@@ -336,7 +338,7 @@ func (cn *Content) archiveDocs(path string, owner access.Owner, stamp string) ([
 		if d.Task.ID == "" {
 			return nil, false
 		}
-		docs[i] = &TaskRecord{Task: taskRecord(&d.Task, owner), Path: path, Edited: SharedText(d.Edited), Sum: d.Sum}
+		docs[i] = &TaskRecord{Task: taskRecord(&d.Task, owner), Path: path, Edited: SharedText(d.Edited), Sum: d.Sum, from: cn.TaskFiles}
 	}
 	return docs, true
 }

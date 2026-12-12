@@ -139,15 +139,15 @@ func archiveYear(path string) string { return archiveNameRE.FindStringSubmatch(f
 
 // archivesIn: a folder's archives (closed-2026-03.json …), sorted; none
 // where it can't be listed (archivesListed: the error).
-func archivesIn(dir string) []string {
-	out, _ := archivesListed(dir)
+func (s *Store) archivesIn(dir string) []string {
+	out, _ := s.archivesListed(dir)
 	return out
 }
 
 // archivesListed: archivesIn, and the error of a folder that is there and
 // can't be listed (none where there is no such folder): its archives are
 // not among them.
-func archivesListed(dir string) ([]string, error) {
+func (s *Store) archivesListed(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		err = nil
@@ -166,7 +166,7 @@ func archivesListed(dir string) ([]string, error) {
 func (s *Store) archives(who asker.Asker, owner Owner) []string {
 	var out []string
 	for _, d := range s.dirs(who, owner) {
-		out = append(out, archivesIn(d)...)
+		out = append(out, s.archivesIn(d)...)
 	}
 	return out
 }
@@ -190,7 +190,7 @@ func (s *Store) Files(owners []Owner) ([]File, error) {
 		dirs, err := s.listedDirs(o)
 		unlisted = cmp.Or(unlisted, err)
 		for _, d := range dirs {
-			archives, err := archivesListed(d)
+			archives, err := s.archivesListed(d)
 			unlisted = cmp.Or(unlisted, err)
 			for _, p := range append([]string{openIn(d), closedIn(d)}, archives...) {
 				out = append(out, File{p, o})
@@ -284,7 +284,7 @@ func (s *Store) twice(who asker.Asker, owner Owner) map[string]bool {
 	var shut map[string]*Task
 	dirs := s.dirs(who, owner)
 	for _, d := range dirs {
-		kept, _, _ := peekFile(closedIn(d))
+		kept, _, _ := s.peekFile(closedIn(d))
 		for _, t := range kept {
 			if shut == nil {
 				shut = map[string]*Task{}
@@ -297,7 +297,7 @@ func (s *Store) twice(who asker.Asker, owner Owner) map[string]bool {
 	}
 	var out map[string]bool
 	for _, d := range dirs {
-		kept, _, _ := peekFile(openIn(d))
+		kept, _, _ := s.peekFile(openIn(d))
 		for _, t := range kept {
 			if c := shut[t.ID]; c != nil {
 				if out == nil {
@@ -325,7 +325,7 @@ func (s *Store) closedOf(who asker.Asker, owner Owner, strict bool) ([]*Task, er
 	return s.readEach(who, owner, strict, oneFile(closedIn))
 }
 func (s *Store) archivedOf(who asker.Asker, owner Owner, strict bool) ([]*Task, error) {
-	return s.readEach(who, owner, strict, archivesListed)
+	return s.readEach(who, owner, strict, s.archivesListed)
 }
 func (s *Store) readEach(who asker.Asker, owner Owner, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
 	return s.readFiles(who, owner, strict, files)
@@ -342,11 +342,11 @@ func oneFile(name func(dir string) string) func(dir string) ([]string, error) {
 // a folder of owner's is seen by who sees owner's place: who sees a task is
 // where it is kept.
 func (s *Store) readFiles(who asker.Asker, owner Owner, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
-	return readDirs(s.dirs(who, owner), strict, files)
+	return s.readDirs(s.dirs(who, owner), strict, files)
 }
 
 // readDirs: readFiles of the folders dirs.
-func readDirs(dirs []string, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
+func (s *Store) readDirs(dirs []string, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
 	tasks := []*Task{}
 	for _, d := range dirs {
 		paths, err := files(d)
@@ -358,11 +358,11 @@ func readDirs(dirs []string, strict bool, files func(dir string) ([]string, erro
 			var l []*Task
 			if strict {
 				var err error
-				if l, err = ReadStrict(p); err != nil {
+				if l, err = s.ReadStrict(p); err != nil {
 					return nil, err
 				}
 			} else {
-				l = ReadLenient(p)
+				l = s.ReadLenient(p)
 			}
 			tasks = append(tasks, l...)
 		}

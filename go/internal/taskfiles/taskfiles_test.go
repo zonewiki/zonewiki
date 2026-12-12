@@ -268,31 +268,32 @@ func TestWriteFilesByOwnerAndMonth(t *testing.T) {
 // holds: a file is known to hold tasks only as long as it is the file that
 // was read or written, and the tasks are those, in that order.
 func TestHolds(t *testing.T) {
+	s := &Store{}
 	path := filepath.Join(t.TempDir(), "tasks.json")
 	order := 1.0
 	tasks := []*Task{{ID: "1", Title: "One", Tags: []string{"a"}, SortOrder: &order, Owner: "alice"}, {ID: "2", Title: "Two"}}
-	if holds(path, nil) || holds(path, []*Task{}) {
+	if s.holds(path, nil) || s.holds(path, []*Task{}) {
 		t.Error("a file that isn't there holds no tasks")
 	}
 	if err := Write(path, tasks, false); err != nil {
 		t.Fatal(err)
 	}
-	if !holds(path, tasks) {
+	if !s.holds(path, tasks) {
 		t.Error("not known after a write")
 	}
 	// What the caller does to its tasks afterwards is not what the file holds.
 	tasks[0].Tags[0] = "z"
-	if holds(path, tasks) {
+	if s.holds(path, tasks) {
 		t.Error("a tag changed in place")
 	}
 	tasks[0].Tags[0] = "a"
 	*tasks[0].SortOrder = 2
-	if holds(path, tasks) {
+	if s.holds(path, tasks) {
 		t.Error("an order changed in place")
 	}
 	*tasks[0].SortOrder = 1
-	read, err := ReadStrict(path)
-	if err != nil || !holds(path, read) || !holds(path, tasks) {
+	read, err := s.ReadStrict(path)
+	if err != nil || !s.holds(path, read) || !s.holds(path, tasks) {
 		t.Errorf("not known after a read: %v", err)
 	}
 	if read[0].Owner != "" {
@@ -300,20 +301,20 @@ func TestHolds(t *testing.T) {
 	}
 	for what, other := range map[string][]*Task{"fewer": read[:1], "more": append(slices.Clone(read), task("3", "", "")),
 		"another order": {read[1], read[0]}, "none": {}} {
-		if holds(path, other) {
+		if s.holds(path, other) {
 			t.Errorf("holds %s", what)
 		}
 	}
 	read[1].Title = "Changed"
-	if holds(path, read) {
+	if s.holds(path, read) {
 		t.Error("holds a changed task")
 	}
 	// Read from a file Zonewiki didn't write (another process's cache: none).
 	forgetAll()
-	if holds(path, tasks) {
+	if s.holds(path, tasks) {
 		t.Error("known without having been read")
 	}
-	if read, _ = ReadStrict(path); !holds(path, read) {
+	if read, _ = s.ReadStrict(path); !s.holds(path, read) {
 		t.Error("not known after the first read")
 	}
 	// Changed by hand: no longer the file that was read.
@@ -321,18 +322,18 @@ func TestHolds(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Replace(string(text), "Two", "Two, by hand", 1)), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if holds(path, read) {
+	if s.holds(path, read) {
 		t.Error("holds what a hand edit replaced")
 	}
 	// Unusable, empty, gone.
 	for _, bad := range []string{"{", ""} {
 		_ = os.WriteFile(path, []byte(bad), 0o666)
-		if _, err := ReadStrict(path); !errors.Is(err, ErrCorrupt) || holds(path, []*Task{}) || holds(path, nil) {
+		if _, err := s.ReadStrict(path); !errors.Is(err, ErrCorrupt) || s.holds(path, []*Task{}) || s.holds(path, nil) {
 			t.Errorf("an unusable file (%q) holds no tasks: %v", bad, err)
 		}
 	}
 	_ = os.Remove(path)
-	if ReadLenient(path); holds(path, []*Task{}) {
+	if s.ReadLenient(path); s.holds(path, []*Task{}) {
 		t.Error("a removed file holds no tasks")
 	}
 }
@@ -461,15 +462,16 @@ func TestTheStartWritesZonesFormat(t *testing.T) {
 // tasks shows in no later read, and a file that changed (written by Zonewiki,
 // or by hand) is read again.
 func TestReadsAreCopiesOfAFileParsedOnce(t *testing.T) {
+	s := &Store{}
 	path := filepath.Join(t.TempDir(), "tasks.json")
 	order := 1.0
 	if err := Write(path, []*Task{{ID: "1", Title: "One", Tags: []string{"a"}, SortOrder: &order}}, false); err != nil {
 		t.Fatal(err)
 	}
-	first := ReadLenient(path)
+	first := s.ReadLenient(path)
 	first[0].Title, first[0].Tags[0] = "Changed", "z"
 	*first[0].SortOrder = 9
-	second, err := ReadStrict(path)
+	second, err := s.ReadStrict(path)
 	if err != nil || len(second) != 1 || second[0].Title != "One" || second[0].Tags[0] != "a" || *second[0].SortOrder != 1 {
 		t.Errorf("a read changed the next one: %+v, %v", second[0], err)
 	}
@@ -477,7 +479,7 @@ func TestReadsAreCopiesOfAFileParsedOnce(t *testing.T) {
 	if err := Write(path, []*Task{{ID: "1", Title: "Two"}}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := ReadLenient(path); len(got) != 1 || got[0].Title != "Two" {
+	if got := s.ReadLenient(path); len(got) != 1 || got[0].Title != "Two" {
 		t.Errorf("after a write: %+v", got)
 	}
 	// Changed by hand (another size): read again; and unusable then.
@@ -485,23 +487,23 @@ func TestReadsAreCopiesOfAFileParsedOnce(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Replace(string(text), "Two", "Three, by hand", 1)), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if got := ReadLenient(path); len(got) != 1 || got[0].Title != "Three, by hand" {
+	if got := s.ReadLenient(path); len(got) != 1 || got[0].Title != "Three, by hand" {
 		t.Errorf("after a hand edit: %+v", got)
 	}
 	if err := os.WriteFile(path, []byte("not json at all"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ReadStrict(path); !errors.Is(err, ErrCorrupt) {
+	if _, err := s.ReadStrict(path); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("an unusable file: %v", err)
 	}
-	if got := ReadLenient(path); len(got) != 0 {
+	if got := s.ReadLenient(path); len(got) != 0 {
 		t.Errorf("an unusable file, read leniently: %+v", got)
 	}
 	// Gone: no tasks, and no error.
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := ReadStrict(path); err != nil || len(got) != 0 {
+	if got, err := s.ReadStrict(path); err != nil || len(got) != 0 {
 		t.Errorf("a missing file: %+v, %v", got, err)
 	}
 }

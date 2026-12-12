@@ -16,7 +16,6 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -349,7 +348,7 @@ func (cn *Content) readTagFiles() ([]tagFileTasks, error) {
 		return nil, unlistedTaskFiles(err)
 	}
 	for _, f := range all {
-		tasks, err := taskfiles.ReadStrict(f.Path)
+		tasks, err := cn.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			return nil, err
 		}
@@ -473,7 +472,7 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 		return nil, unlistedTaskFiles(err)
 	}
 	for _, f := range all {
-		tasks, err := taskfiles.ReadStrict(f.Path)
+		tasks, err := cn.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			return nil, err
 		}

@@ -136,13 +136,16 @@ func (cn *Content) FollowListOp(user access.Asker, ref string, on bool) (tasksyn
 	key := ListFollowKey(l.Owner, l.Name)
 	// What of the list was unfollowed is said again by following it, or
 	// says nothing once it isn't; so is what is gone. Looked up before the
-	// store's lock: a task may be in the archives. One that can't be told
-	// (a task file that can't be read) is kept.
+	// store's lock: a task may be in the archives; the task files read once
+	// for all of them. None is dropped while one can't be told (a task file
+	// that can't be read).
 	var drop []string
-	for _, id := range cn.WatchesOf(user.Name).Unfollowed {
-		t, err := cn.TaskFiles.FindStrict(id)
-		if err == nil && (t == nil || t.Owner == l.Owner && t.List == l.Name) {
-			drop = append(drop, id)
+	unfollowed := cn.WatchesOf(user.Name).Unfollowed
+	if found, err := cn.TaskFiles.FindEachStrict(unfollowed); err == nil {
+		for _, id := range unfollowed {
+			if t := found[id]; t == nil || t.Owner == l.Owner && t.List == l.Name {
+				drop = append(drop, id)
+			}
 		}
 	}
 	cn.ChangeWatches(user.Name, func(w *Watched) bool {

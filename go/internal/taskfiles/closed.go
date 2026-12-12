@@ -36,7 +36,7 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) err
 			continue
 		}
 		for _, t := range closed {
-			moved = moved || pastMonthOf(t, s.currentMonth()) != "" && !exists(archiveIn(s.dirOf(o, t.List), pastMonthOf(t, s.currentMonth())))
+			moved = moved || pastMonthOf(t, s.currentMonth()) != "" && !s.exists(archiveIn(s.dirOf(o, t.List), pastMonthOf(t, s.currentMonth())))
 		}
 		changed = append(changed, s.fileOwner(o, active, closed, true)...)
 	}
@@ -101,11 +101,11 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 		two := s.twice(user, o)
 		for _, d := range s.dirs(user, o) {
 			files := []string{closedIn(d)}
-			if p := filepath.Join(d, last); exists(p) {
+			if p := filepath.Join(d, last); s.exists(p) {
 				files = append(files, p)
 			}
 			for _, p := range files {
-				lookAt(p, o, func(t *Task) {
+				s.lookAt(p, o, func(t *Task) {
 					if !openNewer(two, p, t) && keep(t) {
 						c := t.Clone()
 						out = append(out, c)
@@ -120,8 +120,8 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 // lookAt shows fn each task of the file at path, owner's, without copying
 // what the cache keeps: a look-alike of the task whose lists and texts are
 // the cache's own, so fn only reads it (and keeps none of it).
-func lookAt(path string, owner Owner, fn func(*Task)) {
-	tasks, _, ok := peekFile(path)
+func (s *Store) lookAt(path string, owner Owner, fn func(*Task)) {
+	tasks, _, ok := s.peekFile(path)
 	if !ok {
 		return
 	}
@@ -152,13 +152,13 @@ func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool,
 		two := s.twice(user, o)
 		for _, d := range s.dirs(user, o) {
 			files := []string{closedIn(d)}
-			for _, p := range archivesIn(d) {
+			for _, p := range s.archivesIn(d) {
 				if archiveYear(p) == year {
 					files = append(files, p)
 				}
 			}
 			for _, p := range files {
-				lookAt(p, o, func(t *Task) {
+				s.lookAt(p, o, func(t *Task) {
 					if !openNewer(two, p, t) && (year == current && pastYearOf(t, current) == "" || year != current && ClosedYear(t) == year) && keep(t) {
 						all = append(all, found{t.ClosedAt, t.ID, p, o})
 					}
@@ -185,7 +185,7 @@ func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool,
 	}
 	page = []*Task{}
 	for _, f := range all[:min(limit, len(all))] {
-		if t := TaskIn(f.path, f.id, f.owner); t != nil {
+		if t := s.TaskIn(f.path, f.id, f.owner); t != nil {
 			page = append(page, t)
 		}
 	}
@@ -195,18 +195,18 @@ func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool,
 // Look shows fn each task of the task file at path, owner's, without a copy
 // (lookAt): for who keeps something of each and not the task (the search's
 // records). False when the file is not there or can't be read.
-func Look(path string, owner Owner, fn func(*Task)) bool {
-	_, _, ok := peekFile(path)
+func (s *Store) Look(path string, owner Owner, fn func(*Task)) bool {
+	_, _, ok := s.peekFile(path)
 	if ok {
-		lookAt(path, owner, fn)
+		s.lookAt(path, owner, fn)
 	}
 	return ok
 }
 
 // TaskIn: the task id of the task file at path, owner's, as a copy; nil
 // when the file doesn't hold it (any more).
-func TaskIn(path, id string, owner Owner) *Task {
-	tasks, _, ok := peekFile(path)
+func (s *Store) TaskIn(path, id string, owner Owner) *Task {
+	tasks, _, ok := s.peekFile(path)
 	if !ok {
 		return nil
 	}
@@ -240,14 +240,14 @@ func (s *Store) CountClosedInYear(user asker.Asker, year string, in func(*Task) 
 			}
 		}
 		for _, d := range s.dirs(user, o) {
-			lookAt(closedIn(d), o, func(t *Task) {
+			s.lookAt(closedIn(d), o, func(t *Task) {
 				if !openNewer(two, closedIn(d), t) {
 					count(t)
 				}
 			})
-			for _, p := range archivesIn(d) {
+			for _, p := range s.archivesIn(d) {
 				if archiveYear(p) == year {
-					lookAt(p, o, count)
+					s.lookAt(p, o, count)
 				}
 			}
 		}
@@ -271,12 +271,12 @@ func (s *Store) ReadAllStrict(user asker.Asker) (open, closed []*Task, err error
 			oplog.Logf("task files: %v", err)
 			return nil, nil, ErrCorrupt
 		}
-		a, err := readDirs(dirs, true, oneFile(openIn))
+		a, err := s.readDirs(dirs, true, oneFile(openIn))
 		if err != nil {
 			return nil, nil, err
 		}
-		c, err := readDirs(dirs, true, func(dir string) ([]string, error) {
-			archives, err := archivesListed(dir)
+		c, err := s.readDirs(dirs, true, func(dir string) ([]string, error) {
+			archives, err := s.archivesListed(dir)
 			return append(archives, closedIn(dir)), err
 		})
 		if err != nil {

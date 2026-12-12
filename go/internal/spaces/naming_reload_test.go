@@ -13,7 +13,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -71,7 +70,7 @@ func spacesNamingNamed(t *testing.T, wk *spacesTestWiki) {
 		t.Error("the main space's file isn't in effect: alice, an admin, doesn't manage it")
 	}
 	for _, f := range spacesTaskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner}) {
-		tasks, err := taskfiles.ReadStrict(f.Path)
+		tasks, err := wk.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -249,7 +249,7 @@ func (p *listRenamePlan) scanTasks(cn *Content) error {
 		return unlistedTaskFiles(err)
 	}
 	for _, f := range files {
-		tasks, err := taskfiles.ReadStrict(f.Path)
+		tasks, err := cn.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			return err
 		}

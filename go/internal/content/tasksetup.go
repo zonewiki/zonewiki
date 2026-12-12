@@ -106,7 +106,7 @@ func (cn *Content) FileInGeneral() error {
 		return unlistedTaskFiles(err)
 	}
 	for _, f := range all {
-		tasks, err := taskfiles.ReadStrict(f.Path)
+		tasks, err := cn.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			return errors.New(f.Path + ": " + err.Error())
 		}
