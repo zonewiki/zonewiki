@@ -12,10 +12,11 @@ import (
 // The wiki's files are read through the store (storage plan, the ratchet):
 // above it, in package main and the layers that hold the wiki's code
 // (storageReadsAbove), what reads the disk itself is counted, by what it
-// is (any import name, a call or a value handed on): os's ReadFile, Open,
-// ReadDir, Stat and Lstat, filepath's WalkDir, Walk and Glob, fs.WalkDir,
-// any method ModTime (a file's facts read for its time), and the disk half
-// of pagefiles (storageReadsPagefiles). storageReadsToday lists today's,
+// is (any import name, a call or a value handed on): whatever of os, io/fs
+// and path/filepath reads a file or a folder (storageReadsStd: an open, a
+// listing, a stat, a link read or followed, a walk, a Glob, an FS made of a
+// folder or read), any method ModTime and ChangeTime (a file's facts read
+// for its time), and the disk half of pagefiles (storageReadsPagefiles). storageReadsToday lists today's,
 // each function with how many; the list only gets shorter, as the pieces
 // of the plan move each read onto the store's interface (storage.Pages),
 // down to the readers that stay (the commands, the settings, .zone's
@@ -39,7 +40,7 @@ func TestTheWikisFilesAreReadThroughTheStore(t *testing.T) {
 	if os.Getenv("ZONE_GUARD_LIST") != "" {
 		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q: %d,", where, len(found[where])) }))
 	}
-	holdTo(t, nil, found, storageReadsToday, "the wiki's folder read past the store (os.ReadFile, Open, ReadDir, Stat, Lstat, a walk, a Glob, a ModTime, pagefiles' disk half)",
+	holdTo(t, nil, found, storageReadsToday, "the wiki's folder read past the store (an open, a listing, a stat, a link, a walk, a Glob, an FS, a ModTime, pagefiles' disk half)",
 		"Ask the store (storage.Pages: Read, Stat, Names, List, Texts, Folders), which keeps \"not there\" apart from \"failed\" and holds the name rules.")
 }
 
@@ -66,6 +67,29 @@ func storageReadAbove(where string) bool {
 // whether something is there, a path's links followed, the walk's steps.
 var storageReadsPagefiles = []string{"ReadText", "CurrentText", "Exists", "IsDir", "ResolvePath", "WalkPagesFolder", "WalkPagesFile"}
 
+// storageReadsStd: what of os, io/fs and path/filepath reads a file or a
+// folder, by package; a "Type.Method" is a method (of an interface too: a
+// call through fs.FS's Open counts, embed.FS's own Open doesn't, it reads
+// no disk). Each package's exported functions were gone through; left out:
+// what only writes (Create, WriteFile, Mkdir, Remove, Rename, Chmod, …,
+// and Root's of these: a write is not a read past the store's name rules,
+// and MkdirAll/RemoveAll look only to write); what doesn't read the wiki's
+// folder (Getwd, Chdir, Executable, the user's folders, TempDir, Pipe,
+// NewFile, StartProcess, filepath.Abs, which asks only Getwd); what reads
+// nothing (fs.Sub, SameFile, FileInfoToDirEntry, the Format functions,
+// filepath's names); and what reads through a file already opened (File's
+// Read, ReadAt, Stat, Seek, WriteTo: the open is counted), but for a
+// folder's listing, which is a read of its own each time.
+var storageReadsStd = map[string][]string{
+	"os": {"ReadFile", "Open", "OpenFile", "OpenInRoot", "OpenRoot", "ReadDir", "Stat", "Lstat", "Readlink", "DirFS", "CopyFS",
+		"File.ReadDir", "File.Readdir", "File.Readdirnames",
+		"Root.Open", "Root.OpenFile", "Root.OpenRoot", "Root.ReadFile", "Root.Readlink", "Root.Stat", "Root.Lstat", "Root.FS"},
+	"path/filepath": {"WalkDir", "Walk", "Glob", "EvalSymlinks"},
+	"io/fs": {"WalkDir", "ReadFile", "ReadDir", "Stat", "Lstat", "ReadLink", "Glob",
+		"FS.Open", "ReadFileFS.ReadFile", "ReadDirFS.ReadDir", "StatFS.Stat", "GlobFS.Glob", "ReadLinkFS.ReadLink", "ReadLinkFS.Lstat",
+		"ReadDirFile.ReadDir"},
+}
+
 // storageReadNames: the functions the ratchet counts but ModTime, found by
 // their packages; fails where one isn't found, as the guard would pass
 // whatever the source says.
@@ -74,21 +98,55 @@ func storageReadNames(t *testing.T, s *source) map[*types.Func]bool {
 	reads := map[*types.Func]bool{}
 	add := func(pkg *types.Package, names ...string) {
 		for _, name := range names {
-			var fn *types.Func
-			if pkg != nil {
-				fn, _ = pkg.Scope().Lookup(name).(*types.Func)
+			if fn := storageReadFunc(pkg, name); fn != nil {
+				reads[fn] = true
+				continue
 			}
-			if fn == nil {
-				t.Fatalf("no function %s.%s: the guard would pass whatever the source says. Name what reads the disk now.", pkg, name)
-			}
-			reads[fn] = true
+			t.Fatalf("no function %s.%s: the guard would pass whatever the source says. Name what reads the disk now.", pkg, name)
 		}
 	}
-	add(typedSource.im.pkgs["os"], "ReadFile", "Open", "ReadDir", "Stat", "Lstat")
-	add(typedSource.im.pkgs["path/filepath"], "WalkDir", "Walk", "Glob")
-	add(typedSource.im.pkgs["io/fs"], "WalkDir")
+	for path, names := range storageReadsStd {
+		add(typedSource.im.pkgs[path], names...)
+	}
 	add(s.pagefiles, storageReadsPagefiles...)
+	add(s.store, "ChangeTime") // a file's facts read for its time, as ModTime
+	add(s.wiki, "ChangeTime")
 	return reads
+}
+
+// storageReadFunc: pkg's function name, or the method "Type.Method" of
+// one of its types (an interface's too); nil where there is none.
+func storageReadFunc(pkg *types.Package, name string) *types.Func {
+	if pkg == nil {
+		return nil
+	}
+	typ, method, isMethod := strings.Cut(name, ".")
+	if !isMethod {
+		fn, _ := pkg.Scope().Lookup(name).(*types.Func)
+		return fn
+	}
+	tn, _ := pkg.Scope().Lookup(typ).(*types.TypeName)
+	if tn == nil {
+		return nil
+	}
+	if iface, ok := tn.Type().Underlying().(*types.Interface); ok {
+		for i := range iface.NumExplicitMethods() {
+			if m := iface.ExplicitMethod(i); m.Name() == method {
+				return m
+			}
+		}
+		return nil
+	}
+	named, _ := tn.Type().(*types.Named)
+	if named == nil {
+		return nil
+	}
+	for i := range named.NumMethods() {
+		if m := named.Method(i); m.Name() == method {
+			return m
+		}
+	}
+	return nil
 }
 
 // storageReadsToday: today's reads of the wiki's folder above the store,
@@ -129,6 +187,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/placefolders.go UploadsKept":                1,
 	"internal/access/placefolders.go liesFolded":                 1,
 	"internal/access/private.go SharedNewOffer":                  1,
+	"internal/access/spacefile.go AppendSpaceLog":                1,
 	"internal/access/spacefile.go MainSpaceFileThere":            1,
 	"internal/access/spacefile.go SpaceFileCutOff":               1,
 	"internal/access/spacefile.go WriteGroupSpaces":              1,
@@ -141,15 +200,20 @@ var storageReadsToday = map[string]int{
 	"internal/content/cuttemps.go SweepAtStart":                  3,
 	"internal/content/cuttemps.go cutTempsInnerRepo":             1,
 	"internal/content/cuttemps.go cutTempsRealFolder":            1,
-	"internal/content/files.go DocsRoot":                         2,
+	"internal/content/files.go DocsRoot":                         4,
 	"internal/content/files.go ModTime":                          1,
+	"internal/content/files.go PublicFiles":                      1,
 	"internal/content/files.go PublicNear":                       1,
+	"internal/content/files.go ReadDoc":                          1,
 	"internal/content/files.go builtTime":                        2,
+	"internal/content/files.go fsExists":                         1,
 	"internal/content/folders.go folderPage":                     2,
 	"internal/content/folders.go folderSummary":                  3,
 	"internal/content/grep.go plainGrep":                         1,
 	"internal/content/listrename.go listRenamePlan.scanPages":    1,
-	"internal/content/manual.go ManualFind":                      1,
+	"internal/content/manual.go ManualFind":                      2,
+	"internal/content/manual.go ManualPages":                     1,
+	"internal/content/manual.go ManualTopics":                    1,
 	"internal/content/merge.go CleanLeftDrafts":                  2,
 	"internal/content/merge.go DraftLeft":                        1,
 	"internal/content/merge.go DropDraft":                        1,
@@ -170,8 +234,9 @@ var storageReadsToday = map[string]int{
 	"internal/content/pageopsedit.go RestoreDeletedOp":           1,
 	"internal/content/pageopsedit.go WritePagesOp":               1,
 	"internal/content/pageopsedit.go restoreText":                1,
-	"internal/content/pageopsimport.go ImportOp":                 2,
+	"internal/content/pageopsimport.go ImportOp":                 3,
 	"internal/content/pageopsimport.go checkImportFolder":        1,
+	"internal/content/pageopsimport.go copyNewFiles":             1,
 	"internal/content/pageopsimport.go freeImportName":           1,
 	"internal/content/pageopsimport.go importHome":               2,
 	"internal/content/pageopsimport.go isEmptyFolder":            2,
@@ -224,7 +289,7 @@ var storageReadsToday = map[string]int{
 	"internal/news/mentions.go MentionsFor":                      1,
 	"internal/news/mentions.go pageTextNow":                      1,
 	"internal/news/watch.go WatchKey":                            1,
-	"internal/search/retrieval.go LogQuery":                      1,
+	"internal/search/retrieval.go LogQuery":                      2,
 	"internal/search/searchdocs.go PerPage":                      1,
 	"internal/search/searchdocs.go TextCache.of":                 3,
 	"internal/search/searchindex.go groupIndexDirs":              1,
@@ -239,11 +304,16 @@ var storageReadsToday = map[string]int{
 	"internal/web/email.go Server.countMail":                     1,
 	"internal/web/gettingstartedweb.go Server.examplePagesRoute": 1,
 	"internal/web/gettingstartedweb.go Server.gettingStarted":    1,
+	"internal/web/help.go Server.ManualMain":                     2,
+	"internal/web/help.go specDocs":                              1,
 	"internal/web/history.go Server.diffUncommitted":             2,
 	"internal/web/history.go Server.diffView":                    1,
 	"internal/web/history.go Server.historyView":                 2,
 	"internal/web/history.go Server.revisionView":                2,
-	"internal/web/pagemenuweb.go Server.apiPagesList":            3,
+	"internal/web/importsweb.go Server.importApply":              1,
+	"internal/web/importsweb.go Server.importUpload":             1,
+	"internal/web/importsweb.go Server.readImportForm":           1,
+	"internal/web/pagemenuweb.go Server.apiPagesList":            4,
 	"internal/web/pagemenuweb.go Server.appendAsk":               1,
 	"internal/web/pagemenuweb.go Server.linkFrom":                1,
 	"internal/web/pagemenuweb.go Server.promotePage":             1,
@@ -254,6 +324,9 @@ var storageReadsToday = map[string]int{
 	"internal/web/routes.go Server.viewPage":                     2,
 	"internal/web/server.go Listen":                              1,
 	"internal/web/signout.go readSignedOut":                      1,
+	"internal/web/static.go serveFS":                             1,
+	"internal/web/static.go serveGzipped":                        2,
+	"internal/web/static.go servePacked":                         2,
 	"internal/web/static.go servePath":                           1,
 	"internal/web/tellweb.go Server.tellRoute":                   1,
 	"internal/web/uploadsweb.go Server.apiUpload":                1,
@@ -265,7 +338,9 @@ var storageReadsToday = map[string]int{
 	"internal/web/views.go Server.pasteHint":                     2,
 	"internal/wiki/gettingstarted.go ExamplePagesOp":             1,
 	"internal/wiki/gettingstarted.go examplePages":               1,
+	"internal/wiki/imports.go ConvertImport":                     1,
 	"internal/wiki/imports.go DropImportsOf":                     1,
+	"internal/wiki/imports.go PlanSize":                          1,
 	"internal/wiki/imports.go SweepImports":                      3,
 	"internal/wiki/imports.go UnpackImport":                      2,
 	"internal/wiki/imports.go readWaiting":                       1,
@@ -294,6 +369,9 @@ var storageReadsToday = map[string]int{
 	"internal/wiki/spaceops.go watchesName":                      2,
 	"internal/wiki/spaceview.go SpacesChanges":                   1,
 	"internal/wiki/startup.go ensureHomePage":                    1,
+	"internal/wiki/storenames.go ChangeTime":                     1,
+	"main.go licenseFiles":                                       1,
+	"main.go licensesMain":                                       1,
 	"transfer.go archiveBranch":                                  1,
 	"transfer.go countPages":                                     1,
 	"transfer.go exportRun.addSettings":                          1,
