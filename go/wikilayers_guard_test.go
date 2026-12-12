@@ -16,9 +16,9 @@ import (
 // The layers inside go/internal/wiki, which layers_guard_test.go's header
 // tells about. Bottom first (wikiLayers); each file of the package is in
 // one (wikiLayerOf), and a declaration should use only what is declared in
-// its own layer or below. Today the package is one tangle, and the uses
-// that point up are listed (wikiUpward): the list only gets shorter, so the
-// tangle can be taken apart and doesn't grow meanwhile.
+// its own layer or below. The uses that pointed up were listed
+// (wikiUpward) and taken out one by one; none is left, and the list only
+// gets shorter, so none comes back.
 
 // wikiLayers: the layers of go/internal/wiki, bottom first.
 //
@@ -41,7 +41,7 @@ import (
 //     search; newsnames.go forwards its names), which imports what
 //     newsImports says.
 //   - spaces: spaces made, moved and given away, sign-up, the settings'
-//     edits.
+//     edits, the naming of a wiki (its first users taken on).
 //   - start: what runs at start: the upgrades, imports, getting started;
 //     NewWiki, which makes a wiki of every layer's parts.
 var wikiLayers = []string{"base", "spaces", "start"}
@@ -76,6 +76,7 @@ var wikiLayerOf = map[string]string{
 	"forgot.go":        "spaces",
 	"groupops.go":      "spaces",
 	"links.go":         "spaces",
+	"naming.go":        "spaces",
 	"settingsedit.go":  "spaces",
 	"signup.go":        "spaces",
 	"spaceask.go":      "spaces",
@@ -88,7 +89,6 @@ var wikiLayerOf = map[string]string{
 	// start
 	"gettingstarted.go": "start",
 	"imports.go":        "start",
-	"naming.go":         "start",
 	"startup.go":        "start",
 	"wiki.go":           "start",
 }
@@ -111,14 +111,12 @@ var storeNotBuilt = []string{"ctime_other.go", "filelock_other.go", "ownfolder_o
 // read as they read the wiki's. None today.
 var accessNotBuilt = []string{}
 
-// wikiUpward: today's uses that point up, each "lower -> higher: name": a
+// wikiUpward: the uses that point up (none today), each "lower -> higher: name": a
 // declaration in a file of the lower layer uses name, declared in a file of
 // the higher. A method is named with its type (Wiki.CanSee, Place.Shared), a
 // field as its struct (PageFile for p.Slug).
 // The list only gets shorter.
-var wikiUpward = []string{
-	"spaces -> start: Wiki.nameAtReload",
-}
+var wikiUpward = []string{}
 
 // TestTheWikisLayersPointDown: every file of go/internal/wiki is in
 // wikiLayerOf, and what its declarations use of the package (functions,
