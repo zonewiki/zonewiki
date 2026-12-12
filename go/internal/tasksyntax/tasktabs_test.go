@@ -185,6 +185,14 @@ func TestTabsIn(t *testing.T) {
 	if got, want := TabsIn(reg, SharedAllTabs, "x"), []TaskTab{{Name: "First", Filter: "#a"}, {Name: "Open", Open: true}}; !slices.Equal(got, want) {
 		t.Errorf("Open twice: the first kept, %+v", got)
 	}
+	reg = tabsStoreRegistry(t, `{"mine": {"labels": "Backlog"}, "mine_tabs": [{"name": "Today", "filter": "by:today"}, {"name": "Work", "filter": "#work"}, {"name": "backlog", "filter": "#b"}],
+		"all_tabs": [{"name": "Open", "open": "1"}, {"name": "Later", "open": "1"}, {"name": "later", "filter": "#later"}]}`)
+	if got, want := TabsIn(reg, MineTabs, "x"), []TaskTab{{Name: "Backlog", Open: true}, {Name: "Today", Filter: "by:today"}, {Name: "Work", Filter: "#work"}}; !slices.Equal(got, want) {
+		t.Errorf("no Open: the default's put first, the filter tabs kept, %+v", got)
+	}
+	if got, want := TabsIn(reg, SharedAllTabs, "x"), []TaskTab{{Name: "Open", Open: true}, {Name: "later", Filter: "#later"}}; !slices.Equal(got, want) {
+		t.Errorf("an Open left out claims no name, %+v", got)
+	}
 }
 
 // All tasks shows everyone's tabs, then one's own; one of theirs of a

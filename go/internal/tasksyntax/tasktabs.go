@@ -232,62 +232,80 @@ func DefaultTabs(params TasksParams) []TaskTab {
 	return []TaskTab{{Name: labels[0], Open: true}, {Name: labels[1], Filter: "by:today", Limit: EmbedLimit(params)}}
 }
 
-// lenientTabs: of raw's tabs, those checkTab takes, each on its own, and
-// of two with one name the first: one that is wrong (a registry edited by
-// hand) is left out and logged. where: the file, for the log.
+// lenientTabs: of raw's tabs, those checkTab takes, each on its own: one
+// that is wrong (a registry edited by hand) is left out and logged. where:
+// the file, for the log.
 func lenientTabs(raw json.RawMessage, where string) []TaskTab {
 	var out []TaskTab
-	names := map[string]bool{}
 	for _, o := range jsonobj.List(raw) {
 		t := TaskTab{Name: o.Str("name"), Open: IsTrue(o.Str("open")), Filter: o.Str("filter"), Group: o.Str("group"),
 			Sort: o.Str("sort"), Limit: o.Str("limit")}
 		t, err := checkTab(t)
-		if err == nil && names[strings.ToLower(t.Name)] {
-			err = refusal.Refuse(msgTabNameTaken, t.Name)
-		}
 		if err != nil {
 			oplog.Logf("%s: a tab: %v", where, err)
 			continue
 		}
-		names[strings.ToLower(t.Name)] = true
 		out = append(out, t)
 	}
 	return out
 }
 
 // TabsIn: set s as reg keeps it, read leniently (lenientTabs), as the
-// view shows it, mended as a save would be refused: of Open entries the
-// first alone, of filter tabs the first 12 (tabsMax), what is left out
-// logged. One's own tabs of All tasks keep no Open, and are none when
-// there are none; My tasks' and everyone's set of All tasks is the default
-// (DefaultTabs, from the view's labels and limit there) when there is
-// none, or what is left has no Open or no first tab. where: the file, for
-// the log.
+// view shows it, mended as a save would be refused, what is left out
+// logged: of Open entries the first alone, of two tabs with one name the
+// first kept (a tab left out claims no name), of filter tabs the first 12
+// (tabsMax). One's own tabs of All tasks keep no Open, and are none when
+// there are none. My tasks' and everyone's set of All tasks is the default
+// (DefaultTabs, from the view's labels and limit there) when nothing is
+// left of it; filter tabs without Open get the default's Open first.
+// where: the file, for the log.
 func TabsIn(reg *taskfiles.Registry, s TabSet, where string) []TaskTab {
+	def := defaultTabsIn(reg, s, where)
 	raw := reg.Raw(s.Key())
-	tabs, opens := []TaskTab{}, 0
-	for _, t := range lenientTabs(raw, where) {
-		if t.Open && (s == OwnAllTabs || opens > 0) || !t.Open && len(tabs)-opens >= tabsMax {
-			oplog.Logf("%s: %s: tab %q left out", where, s.Key(), t.Name)
-			continue
-		}
-		if t.Open {
-			opens++
-		}
-		tabs = append(tabs, t)
+	read := lenientTabs(raw, where)
+	if s != OwnAllTabs && len(read) > 0 && !slices.ContainsFunc(read, func(t TaskTab) bool { return t.Open }) {
+		oplog.Logf("%s: %s: no Open, the default's put first", where, s.Key())
+		read = append([]TaskTab{def[0]}, read...)
 	}
+	tabs, opens := mendTabs(read, s, where)
 	if s == OwnAllTabs || opens == 1 && len(tabs) > 1 {
 		return tabs
 	}
 	if raw != nil {
-		oplog.Logf("%s: %s: no Open or no first tab left, the default shown", where, s.Key())
+		oplog.Logf("%s: %s: no first tab left, the default shown", where, s.Key())
 	}
+	return def
+}
+
+// defaultTabsIn: set s's default (DefaultTabs) from the labels and limit
+// of its view's settings in reg.
+func defaultTabsIn(reg *taskfiles.Registry, s TabSet, where string) []TaskTab {
 	settings, keys := reg.Mine, MineSettingKeys
 	if s == SharedAllTabs {
 		settings, keys = reg.All, AllSettingKeys
 	}
 	old := map[string]string{"labels": settings["labels"], "limit": settings["limit"]}
 	return DefaultTabs(ParseTasksParams(SetEmbedArgs("", ValidSettings(old, keys, where))))
+}
+
+// mendTabs: of read, what a save of set s would take, in order, and how
+// many Open entries are among it: the first Open (none in one's own), of
+// two with one name the first (one left out claims none), the first
+// tabsMax filter tabs; what is left out is logged.
+func mendTabs(read []TaskTab, s TabSet, where string) ([]TaskTab, int) {
+	tabs, opens, names := []TaskTab{}, 0, map[string]bool{}
+	for _, t := range read {
+		if t.Open && (s == OwnAllTabs || opens > 0) || !t.Open && len(tabs)-opens >= tabsMax || names[strings.ToLower(t.Name)] {
+			oplog.Logf("%s: %s: tab %q left out", where, s.Key(), t.Name)
+			continue
+		}
+		names[strings.ToLower(t.Name)] = true
+		if t.Open {
+			opens++
+		}
+		tabs = append(tabs, t)
+	}
+	return tabs, opens
 }
 
 // MergeTabs: the tabs All tasks shows a user: everyone's (shared), then
