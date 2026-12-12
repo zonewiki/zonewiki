@@ -39,7 +39,7 @@ type tasksEmbedView struct {
 	Mine          string           // My tasks (mine=1): "assign" where assignment counts for the user, else "lists"
 	Updates       bool             // Updates (/updates): the tasks with news for the user, in no tab and no order
 	Group         string           // none, day, person, list (tasksGroups) or "": the embed doesn't say
-	Limit         string           // the WIP limit, "" none
+	Limit         string           // the view's WIP limit, "" none (data-init-limit, which route tests read; the browser reads each tab's, data-tab-limit)
 	Tabs          viewTabs         // the tabs it shows (tabsOf)
 	InstanceID    int              // which embed of the page
 	Sfx           string           // "-<InstanceID>" after the first: its elements' ids end in it

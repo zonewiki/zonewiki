@@ -604,19 +604,25 @@ class TestTasksInView:
         return run_core(f"TasksCore.tasksInView({json.dumps(self.TASKS)}, TasksCore.parseFilter({json.dumps(query)}), "
                         f"'{view}', '{TODAY}').map(t => t.id)")
 
-    def test_focus_is_what_is_available_now(self):
-        assert self.ids("focus") == ["started", "due"]
+    def tab(self, words, query=""):
+        """A filter tab of words: view 'open' with them as its own filter."""
+        return run_core(f"TasksCore.tasksInView({json.dumps(self.TASKS)}, TasksCore.parseFilter({json.dumps(query)}), "
+                        f"'open', '{TODAY}', TasksCore.parseFilter({json.dumps(words)}, null, '', '{TODAY}')).map(t => t.id)")
+
+    def test_the_default_first_tab_is_what_is_available_now(self):
+        assert self.tab("by:today") == ["started", "due"]
+
+    def test_a_view_of_no_tab_shows_every_open_task(self):
+        """The view focus was Today's until 2026-12: no view of its own now."""
+        assert self.ids("focus") == self.ids("open")
 
     def test_open_and_the_plan_board_show_every_open_task(self):
         assert self.ids("open") == self.ids("plan") == ["started", "later", "due", "plain"]
 
     def test_a_filter_tab_is_open_with_its_words_and_the_fields(self):
         """A filter tab: the Open tab's tasks that pass its own words and the
-        filter field's both; the default first tab (by:today) shows Today's."""
-        def tab(words, query=""):
-            return run_core(f"TasksCore.tasksInView({json.dumps(self.TASKS)}, TasksCore.parseFilter({json.dumps(query)}), "
-                            f"'open', '{TODAY}', TasksCore.parseFilter({json.dumps(words)}, null, '', '{TODAY}')).map(t => t.id)")
-        assert tab("by:today") == self.ids("focus")
+        filter field's both."""
+        tab = self.tab
         assert tab("by:today", "#work") == ["due"]
         assert tab("#work") == ["later", "due"]
         assert tab("") == self.ids("open")
@@ -650,7 +656,6 @@ class TestTasksInView:
 
     def test_the_filter_narrows_every_tab(self):
         assert self.ids("open", "#work") == ["later", "due"]
-        assert self.ids("focus", "#work") == ["due"]
         assert self.ids("closed", "#home") == []
         assert self.ids("open", "dates") == ["plain"]
 
