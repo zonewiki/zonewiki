@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -14,6 +15,7 @@ import (
 // A restore or an import that keeps a task's id isn't made while a task
 // file of any owner can't be read (here bob's, which alice doesn't see):
 // whether the id is free can't be told, and a task of it may be there.
+// The refusal is a 503 that names neither bob nor his file.
 func TestATaskRestoreOrImportIsRefusedWhileAnyTaskFileCantBeRead(t *testing.T) {
 	const id = "0a1b2c3d-0000-4000-8000-00000000eeee"
 	for path, body := range map[string]string{
@@ -40,8 +42,12 @@ func TestATaskRestoreOrImportIsRefusedWhileAnyTaskFileCantBeRead(t *testing.T) {
 			web(wk).tasksRoutes(mux)
 			w := httptest.NewRecorder()
 			mux.ServeHTTP(w, withUser(httptest.NewRequest("POST", path, strings.NewReader(body)), "alice"))
-			if w.Code < 400 {
+			// Refused as "try later", naming neither bob nor his file.
+			if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), taskfiles.ErrCorrupt.Error()) {
 				t.Errorf("%s: %d %s", path, w.Code, w.Body)
+			}
+			if strings.Contains(w.Body.String(), "bob") || strings.Contains(w.Body.String(), "_tasks") {
+				t.Errorf("%s names bob's file: %s", path, w.Body)
 			}
 			filepath.WalkDir(wk.Cfg.Data, func(p string, d os.DirEntry, err error) error {
 				if b, _ := os.ReadFile(p); err == nil && !d.IsDir() && strings.Contains(string(b), "Sow the beans") {
