@@ -10,6 +10,7 @@ package content
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -84,7 +85,7 @@ func (rq *Req) listedPages(cn *Content) ([]pagefiles.PageFile, error) {
 	}
 	cn.PageWalks.Add(1)
 	out := []pagefiles.PageFile{}
-	if err := listed(cn.PageStore().Names(rq.context(), storage.Whole(), func(slug string) bool {
+	if err := cn.listed(cn.PageStore().Names(rq.context(), storage.Whole(), func(slug string) bool {
 		out = append(out, cn.pageFile(slug))
 		return true
 	})); err != nil {
@@ -97,14 +98,16 @@ func (rq *Req) listedPages(cn *Content) ([]pagefiles.PageFile, error) {
 }
 
 // listed: a listing's error as its caller takes it: nil where the store
-// only skipped entries it couldn't read (logged, as a list shown leaves
+// only skipped entries it couldn't read (each logged once, logSkipped, as a list shown leaves
 // them out), the error otherwise (logged, but for the request's end).
-func listed(err error) error {
+func (cn *Content) listed(err error) error {
 	switch {
 	case err == nil:
 		return nil
 	case storage.OnlySkipped(err):
-		oplog.Logf("the pages were listed without some: %v", err)
+		var sk *storage.Skipped
+		errors.As(err, &sk)
+		cn.logSkipped(sk.Entries...)
 		return nil
 	case !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded):
 		oplog.Logf("the pages couldn't be listed: %v", err)
@@ -175,14 +178,14 @@ func (rq *Req) ListedStats(cn *Content) ([]pagefiles.PageStat, error) {
 			case err != nil && ctx.Err() != nil:
 				return nil, ctx.Err()
 			case err != nil:
-				oplog.Logf("the pages were listed without %s: %v", p.Slug, err)
+				cn.logSkipped(fmt.Sprintf("%s: %v", p.Slug, err))
 				continue
 			}
 			out = append(out, pagefiles.PageStat{PageFile: p, Mtime: pi.Modified, At: pi.At})
 		}
 	} else {
 		cn.PageWalks.Add(1)
-		if err := listed(cn.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
+		if err := cn.listed(cn.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
 			out = append(out, pagefiles.PageStat{PageFile: cn.pageFile(pi.Slug), Mtime: pi.Modified, At: pi.At})
 			return true
 		})); err != nil {
@@ -875,8 +878,12 @@ func (cn *Content) PageFromInput(raw string) string {
 	raw = strings.TrimPrefix(strings.TrimSpace(raw), "/page/")
 	raw, _, _ = strings.Cut(raw, "#")
 	raw = strings.Trim(raw, "/")
-	if raw != "" {
-		if p := cn.SafePath(raw); p != "" && pagefiles.Exists(p) {
+	if raw != "" && cn.SafePath(raw) != "" {
+		there, err := cn.pageThere(context.Background(), raw)
+		if err != nil {
+			oplog.Logf("a page field's %q couldn't be looked up: %v", raw, err)
+		}
+		if there {
 			return raw
 		}
 	}

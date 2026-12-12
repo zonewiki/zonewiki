@@ -269,7 +269,11 @@ func (cn *Content) importHome(user access.Asker, to ImportInto) (string, error) 
 	if file == "" || !cn.CanWrite(user, to.home) {
 		return "", cn.RefuseNotWritable(user, to.home, msgNoPage.With(to.home))
 	}
-	if !pagefiles.Exists(file) {
+	there, err := cn.pageThere(context.Background(), to.home)
+	if err != nil {
+		return "", err
+	}
+	if !there {
 		text := access.HomeText(to.Up)
 		if err := cn.WriteFile(user, file, &text, nil); err != nil {
 			return "", err

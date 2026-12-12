@@ -100,3 +100,37 @@ func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
 		t.Errorf("p's last commit: %+v %v", c, ok)
 	}
 }
+
+// Nor when the history was rewritten (a reset: the head it knew is no
+// longer in it), which scans the history anew: a request whose listing
+// failed starts no scan, which would know no page's last commit (review
+// B4.3a1 r2 L2); the next request's does.
+func TestLastCommitsNowScansNothingOnAFailedListingAfterARewrite(t *testing.T) {
+	cn := lastCommitsWiki(t)
+	commitPage(t, cn, "p.md", "alice", "Update p")
+	alice := access.AsUser("alice")
+	wantWho(t, "scanned", whoFor(t, cn, alice, "p"), map[string]string{"p": "by alice"})
+	commitPage(t, cn, "p.md", "bob", "Update p again")
+	wantWho(t, "moved", whoFor(t, cn, alice, "p"), map[string]string{"p": "by bob"})
+	if r := cn.RunGit("reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	past := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(cn.Cfg.Data, "p.md"), past, past); err != nil {
+		t.Fatal(err)
+	}
+	lc := &cn.LastCommits
+	lc.RLock()
+	gen := lc.gen
+	lc.RUnlock()
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	cn.LastCommitsNow(&Req{User: alice, Ctx: ended})
+	lc.RLock()
+	started := lc.gen != gen
+	lc.RUnlock()
+	if started {
+		t.Error("a scan started on a listing that failed")
+	}
+	wantWho(t, "rewritten", whoFor(t, cn, alice, "p"), map[string]string{"p": "by alice"})
+}

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 )
 
@@ -31,4 +32,40 @@ func (cn *Content) currentPage(ctx context.Context, slug string) (*string, error
 		return nil, err
 	}
 	return &text, nil
+}
+
+// pageThere: whether the page slug is there (cleaned, as readPage cleans
+// it), asked of the store (storage.Exists): false with no error where it
+// isn't, a name no page may have, or one reached through a link; an error
+// where the store couldn't say (a stat refused, a page's name on a
+// folder), which no caller takes for "not there".
+func (cn *Content) pageThere(ctx context.Context, slug string) (bool, error) {
+	return storage.Exists(ctx, cn.PageStore(), path.Clean(slug))
+}
+
+// maxSkipsLogged: how many skipped entries the log names in a run.
+const maxSkipsLogged = 1000
+
+// logSkipped names in the log, in one line, the entries a listing of the
+// pages skipped (storage.Skipped's, each its path and why) that it hasn't
+// named yet: one that lasts (a socket by a page's name) is named once,
+// not on every request that lists the pages; after maxSkipsLogged, none
+// more.
+func (cn *Content) logSkipped(entries ...string) {
+	sl := &cn.skipsLogged
+	sl.Lock()
+	if sl.seen == nil {
+		sl.seen = map[string]bool{}
+	}
+	var news []string
+	for _, e := range entries {
+		if !sl.seen[e] && len(sl.seen) < maxSkipsLogged {
+			sl.seen[e] = true
+			news = append(news, e)
+		}
+	}
+	sl.Unlock()
+	if len(news) > 0 {
+		oplog.Logf("the pages were listed without some they couldn't read: %v", news)
+	}
 }

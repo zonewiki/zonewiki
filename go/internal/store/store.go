@@ -15,7 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/storage"
 )
 
 // Store is the part of a wiki its store keeps: the commit lock and the
@@ -141,7 +140,6 @@ type Store struct {
 	pageStore struct {
 		sync.Mutex
 		data  string
-		rules storage.NameRules
 		pages Pages
 	}
 

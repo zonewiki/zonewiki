@@ -323,6 +323,7 @@ var contentFieldLayer = map[string]string{
 	"Brought":         "tasks",
 	"CountsKept":      "tasks",
 	"tasksSetUp":      "tasks",
+	"skipsLogged":     "shared",
 }
 
 // contentLayerFields: every field declared in a top-level declaration of a

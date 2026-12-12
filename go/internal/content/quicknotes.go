@@ -70,7 +70,9 @@ func (cn *Content) CreateQuicknote(user access.Asker, title string, content *str
 			}
 			return "", cn.RefuseNotWritable(user, slug, msgNoteNotMade.With(title))
 		}
-		if !pagefiles.Exists(path) {
+		if there, err := cn.pageThere(context.Background(), slug); err != nil {
+			return "", err
+		} else if !there {
 			break
 		}
 		at = at.Add(time.Second)
@@ -161,12 +163,18 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 	}
 	// [ ] | would break the wikilinks that now point at the section.
 	heading = strings.TrimSpace(mdtext.WikilinkBreakers.ReplaceAllString(heading, ""))
-	targetPath := ""
+	targetPath, there := "", false
 	if target != "" && cn.CanWrite(user, target) {
 		targetPath = cn.SafePath(target)
 	}
+	if targetPath != "" {
+		var err error
+		if there, err = cn.pageThere(context.Background(), target); err != nil {
+			return "", "", "", err
+		}
+	}
 	switch {
-	case targetPath == "" || !pagefiles.Exists(targetPath):
+	case !there:
 		if target == "" {
 			return "", "", "", refusal.Refuse(msgNoteTargetMissing)
 		}

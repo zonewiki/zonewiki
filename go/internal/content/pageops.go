@@ -12,12 +12,14 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
@@ -28,13 +30,21 @@ import (
 )
 
 // WritablePage: the file of an existing page user may change; refused as
-// missing otherwise, as a page user may not see is.
+// missing otherwise, as a page user may not see is; the store's error
+// where it couldn't say whether the page is there.
 func (cn *Content) WritablePage(user access.Asker, slug string) (string, error) {
 	p := ""
 	if cn.CanWrite(user, slug) {
 		p = cn.SafePath(slug)
 	}
-	if p == "" || !pagefiles.Exists(p) {
+	there := false
+	if p != "" {
+		var err error
+		if there, err = cn.pageThere(context.Background(), slug); err != nil {
+			return "", err
+		}
+	}
+	if !there {
 		return "", cn.RefuseNotWritable(user, slug, msgNoPage.With(slug))
 	}
 	return p, nil
@@ -294,11 +304,15 @@ func (u uncommitted) has(cn *Content, rel, path string) (bool, error) {
 // in git, and its own commit holds only its change. True when it did.
 // (A write that continues the text, an auto-save or a checkbox, commits
 // only another user's draft: commitOthersDraft.) A commit that fails
-// stops the write: the text would be lost.
+// stops the write: the text would be lost; so does a page the store
+// couldn't say is there.
 func (cn *Content) KeepPending(path, slug string) (bool, error) {
 	rel, ok := cn.WikiRel(path)
-	if path == "" || !ok || !pagefiles.Exists(path) {
+	if path == "" || !ok {
 		return false, nil
+	}
+	if there, err := cn.pageThere(context.Background(), strings.TrimSuffix(rel, ".md")); err != nil || !there {
+		return false, err
 	}
 	if files, err := cn.GitUncommitted(rel); err != nil || len(files) == 0 {
 		return false, pendingUnknown(err)
@@ -392,8 +406,11 @@ func (cn *Content) EnsurePrivateHome(user access.Asker, name string) (string, er
 		return "", nil
 	}
 	p := cn.SafePath(slug)
-	if p == "" || pagefiles.Exists(p) {
+	if p == "" {
 		return slug, nil
+	}
+	if there, err := cn.pageThere(context.Background(), slug); err != nil || there {
+		return slug, err
 	}
 	text := access.PrivateHomeText
 	if name != "" {

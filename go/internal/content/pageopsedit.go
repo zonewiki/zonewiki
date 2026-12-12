@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
@@ -85,8 +86,8 @@ func (cn *Content) RestoreDeletedOp(user access.Asker, slug, sha, suffix string)
 	if path == "" {
 		return false, cn.RefuseNotWritable(user, slug, msgNoPage.With(slug))
 	}
-	if pagefiles.Exists(path) {
-		return false, refusal.RefuseAs(refusal.RefusedExists, msgPageExists, slug)
+	if err := cn.pageTaken(slug); err != nil {
+		return false, err
 	}
 	version, content, ok := cn.DeletedVersion(user, slug, sha)
 	if !ok {
@@ -94,6 +95,21 @@ func (cn *Content) RestoreDeletedOp(user access.Asker, slug, sha, suffix string)
 	}
 	_, kept, err = cn.restoreText(user, path, slug, content, mdtext.RunePrefix(version, 7), suffix)
 	return kept, err
+}
+
+// pageTaken: nil where no page is at slug, a name user may write (the
+// caller asked) and found free for a page to be made there; refused as
+// existing where one is (msgPageExists), the store's error where it
+// couldn't say: never "free" unsaid.
+func (cn *Content) pageTaken(slug string) error {
+	there, err := cn.pageThere(context.Background(), slug)
+	switch {
+	case err != nil:
+		return err
+	case there:
+		return refusal.RefuseAs(refusal.RefusedExists, msgPageExists, slug)
+	}
+	return nil
 }
 
 // restoreText writes content, the version short of the page slug (its
@@ -182,8 +198,9 @@ func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err 
 				return 0, pagefiles.UnsafeRefusal(p.Slug, false)
 			case !cn.CanWrite(user, p.Slug):
 				return 0, cn.RefuseNotWritable(user, p.Slug, msgPageFolderNotYours.With(p.Slug, cn.NotYoursFolder(p.Slug)))
-			case pagefiles.Exists(path):
-				return 0, refusal.RefuseAs(refusal.RefusedExists, msgPageExists, p.Slug)
+			}
+			if err := cn.pageTaken(p.Slug); err != nil {
+				return 0, err
 			}
 			paths[i] = path
 			room += int64(len(p.Text))
@@ -312,7 +329,16 @@ func (cn *Content) RelinkOp(rq *Req, on, slug, target string) error {
 	if on == "" || slug == "" || !cn.CanSee(rq.User, on) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
-	if p := cn.SafePath(slug); p == "" || pagefiles.Exists(p) || !slices.Contains(cn.SameNamePages(rq, slug, MaxSameName), target) {
+	if cn.SafePath(slug) == "" || !slices.Contains(cn.SameNamePages(rq, slug, MaxSameName), target) {
+		return refusal.Refuse(msgPageNotLookedFor, target, slug)
+	}
+	// A page there, or one the store couldn't say isn't, is not what was
+	// looked for; the error only logged: slug may be a page the user
+	// doesn't see, which the refusal says nothing of.
+	if there, err := cn.pageThere(rq.context(), slug); there || err != nil {
+		if err != nil {
+			oplog.Logf("relink: %s couldn't be looked up: %v", slug, err)
+		}
 		return refusal.Refuse(msgPageNotLookedFor, target, slug)
 	}
 	return cn.pointLinksOp(rq.User, on, slug, target)

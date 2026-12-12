@@ -4,14 +4,15 @@
 package content
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -76,16 +77,21 @@ func (cn *Content) writtenBy(files []string) func(rel string) bool {
 // re-pointed in Zonewiki's right after: repointedApart, commitRepointed): returns the (slug, new slug) moves, A–Z, and the
 // files whose links changed (moveWithLinks).
 // The caller checks that no target exists. Other files in the folder
-// (images…) stay; folders left empty go. first, then the other users'
+// (images…) stay; folders left empty go. Nothing moves where the listing
+// of the folder's pages skipped one it couldn't read (folderPages). first, then the other users'
 // drafts, as for movePage.
 func (cn *Content) MoveFolder(user access.Asker, folder, newFolder, message string, first func() error) ([][2]string, []string, error) {
 	var moves, pairs [][2]string
 	var touched []string
 	moved, paths := map[string]string{}, map[string]string{}
-	for _, p := range cn.SortedPages() {
-		if !strings.HasPrefix(p.Slug, folder+"/") {
-			continue
-		}
+	pages, err := cn.folderPages(context.Background(), folder)
+	switch {
+	case storage.OnlySkipped(err):
+		return nil, nil, cn.folderUnread(folder, err)
+	case err != nil:
+		return nil, nil, err
+	}
+	for _, p := range pages {
 		newSlug := newFolder + p.Slug[len(folder):]
 		newPath := filepath.Join(cn.Cfg.Data, filepath.FromSlash(newSlug+".md"))
 		moves = append(moves, [2]string{p.Slug, newSlug})
@@ -131,4 +137,22 @@ func (cn *Content) MoveFolder(user access.Asker, folder, newFolder, message stri
 		return moves, still, pagefiles.NotCommitted(err)
 	}
 	return moves, still, moreLinksLeft(linkErr, cn.commitRepointed(user, newFolder+"/", theirs))
+}
+
+// folderPages: the pages in folder and below, A–Z, each with its file, as
+// the store lists them (Pages.Names under folder), and the listing's
+// error: a storage.Skipped where it went past an entry it couldn't read
+// (the pages, all it could read), any other where it failed (none). What
+// decides on the whole of a folder (its move) refuses on either: it can't
+// go past a page it couldn't read, which would be left behind.
+func (cn *Content) folderPages(ctx context.Context, folder string) ([]pagefiles.PageFile, error) {
+	var out []pagefiles.PageFile
+	err := cn.PageStore().Names(ctx, storage.Under(folder), func(slug string) bool {
+		out = append(out, cn.pageFile(slug))
+		return true
+	})
+	if err != nil && !storage.OnlySkipped(err) {
+		return nil, err
+	}
+	return pagefiles.SortPages(out), err
 }

@@ -212,6 +212,12 @@ type Content struct {
 		wiki, commit string
 		timer        *time.Timer
 	}
+	// skipsLogged: the entries a listing of the pages skipped that the log
+	// named already (logSkipped), at most maxSkipsLogged of them.
+	skipsLogged struct {
+		sync.Mutex
+		seen map[string]bool
+	}
 }
 
 // New: the content of a wiki on st, which keeps nothing yet, telling

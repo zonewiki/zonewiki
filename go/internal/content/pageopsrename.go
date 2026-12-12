@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -56,8 +57,9 @@ func (cn *Content) checkTarget(user access.Asker, slug, newSlug, yes string) err
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, newSlug))
 	case !cn.CanWrite(user, newSlug):
 		return refusal.Refuse(msgPageFolderNotYours, newSlug, cn.NotYoursFolder(newSlug))
-	case pagefiles.Exists(newPath):
-		return refusal.RefuseAs(refusal.RefusedExists, msgPageExists, newSlug)
+	}
+	if err := cn.pageTaken(newSlug); err != nil {
+		return err
 	}
 	if err := cn.MovePullsRefused(user, map[string]string{slug: newSlug}); err != nil {
 		return err
@@ -111,7 +113,9 @@ func (cn *Content) folderTopRefused(user access.Asker, folder string) error {
 // it is and where it lands (CanWrite of both; one of a place they see but don't write, a space
 // they read alone, refused as that place says: ReadOnlyWhy); a move to
 // another space is asked once for them all (checkReaders, yes as for
-// CheckRename).
+// CheckRename). The pages are listed whole or not moved: a listing that
+// skipped an entry it couldn't read refuses the move (the page would be
+// left behind), and so does a target the store couldn't say is free.
 func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes string) ([]string, error) {
 	switch {
 	case newFolder == folder:
@@ -123,12 +127,13 @@ func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes st
 	case cn.SafePath(folder+"/page") == "":
 		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder) // a name with a line break, as SafePath
 	}
+	pages, listErr := cn.folderPages(context.Background(), folder)
+	if listErr != nil && !storage.OnlySkipped(listErr) {
+		return nil, listErr
+	}
 	var paths, taken []string
 	moved, hidden := map[string]string{}, false
-	for _, p := range cn.SortedPages() {
-		if !strings.HasPrefix(p.Slug, folder+"/") {
-			continue
-		}
+	for _, p := range pages {
 		// A page user doesn't see is no page to them: a folder of a space
 		// they aren't in is refused as one that isn't there.
 		if !cn.CanSee(user, p.Slug) {
@@ -136,20 +141,11 @@ func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes st
 			continue
 		}
 		n := newFolder + p.Slug[len(folder):]
-		for _, s := range []string{p.Slug, n} {
-			// One they see and may not change says why (a space they read
-			// alone); anywhere else the refusal names no place.
-			if cn.ReadOnly(user, s) && cn.SafePath(s) != "" {
-				return nil, refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, s))
-			} else if !cn.CanWrite(user, s) {
-				return nil, refusal.Refuse(MsgFolderMoveNotYours, folder)
-			}
+		there, err := cn.folderMoveTarget(user, folder, p.Slug, n)
+		if err != nil {
+			return nil, err
 		}
-		np := cn.SafePath(n)
-		if np == "" {
-			return nil, refusal.Refuse(msgFolderMoveCantBePage, n)
-		}
-		if pagefiles.Exists(np) {
+		if there {
 			taken = append(taken, n)
 		}
 		paths = append(paths, p.Path)
@@ -161,6 +157,8 @@ func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes st
 	case hidden:
 		// spaces/ itself, say: it holds the spaces of others too.
 		return nil, refusal.Refuse(MsgFolderMoveNotYours, folder)
+	case listErr != nil:
+		return nil, cn.folderUnread(folder, listErr)
 	}
 	if len(taken) > 0 {
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgFolderMovePagesExist, strings.Join(taken, ", "))
@@ -178,6 +176,33 @@ func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes st
 		return nil, err
 	}
 	return paths, nil
+}
+
+// folderMoveTarget: whether a page is at n already, where the page slug
+// of folder, which user sees, moves to; refused where user may not change
+// either (one they see and may not change says why: a space they read
+// alone; anywhere else the refusal names no place), where n can't be a
+// page, or where the store couldn't say whether one is there.
+func (cn *Content) folderMoveTarget(user access.Asker, folder, slug, n string) (bool, error) {
+	for _, s := range []string{slug, n} {
+		if cn.ReadOnly(user, s) && cn.SafePath(s) != "" {
+			return false, refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, s))
+		} else if !cn.CanWrite(user, s) {
+			return false, refusal.Refuse(MsgFolderMoveNotYours, folder)
+		}
+	}
+	if cn.SafePath(n) == "" {
+		return false, refusal.Refuse(msgFolderMoveCantBePage, n)
+	}
+	return cn.pageThere(context.Background(), n)
+}
+
+// folderUnread: the refusal of a folder's move whose listing skipped what
+// it couldn't read (err, logged: it names the entries, which the refusal
+// doesn't), so that no page of the folder is left behind.
+func (cn *Content) folderUnread(folder string, err error) error {
+	oplog.Logf("the move of %s/ is refused: %v", folder, err)
+	return refusal.Refuse(msgFolderMoveUnread, folder)
 }
 
 // MoveFolderOp moves every page in the folder, links following, in one

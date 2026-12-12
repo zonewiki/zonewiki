@@ -17,9 +17,8 @@ func pagestoreAny(string) bool { return true }
 
 // A store of the pages that couldn't be opened (the wiki's folder not
 // there yet: a mount not ready) fails every call, never "no page", and is
-// tried again on the next: the folder there, its pages are read; and the
-// store opened once answers a caller with other name rules by an error,
-// never with the store held to the first ones.
+// tried again on the next: the folder there, its pages are read, held to
+// the rules it was opened on.
 func TestPagestoreOpensAgainAfterAFailedOpen(t *testing.T) {
 	st := testStore(t, map[string]string{"a": "# A\n"})
 	ctx := context.Background()
@@ -34,12 +33,19 @@ func TestPagestoreOpensAgainAfterAFailedOpen(t *testing.T) {
 	if text, _, err := st.OpenPages(pagestoreRules).Read(ctx, "a"); err != nil || text != "# A\n" {
 		t.Errorf("Read once the folder is there: %q, %v", text, err)
 	}
-	other := storage.NameRules{Page: func(string) bool { return false }, File: pagestoreAny}
-	if _, _, err := st.OpenPages(other).Read(ctx, "a"); err == nil || errors.Is(err, storage.ErrNotExist) {
-		t.Errorf("Read on other rules: %v", err)
+	if err := os.WriteFile(filepath.Join(data, "b.md"), []byte("# B\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if err := st.OpenPages(other).Names(ctx, storage.Whole(), func(string) bool { return true }); err == nil {
-		t.Error("Names on other rules: no error")
+	only := storage.NameRules{Page: func(slug string) bool { return slug == "a" }}
+	st.Cfg.Data = filepath.Join(t.TempDir(), "held")
+	if err := os.Symlink(data, st.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.OpenPages(only).Read(ctx, "b"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Read of a name its rules refuse: %v", err)
+	}
+	if _, _, err := st.OpenPages(pagestoreRules).Read(ctx, "b"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Read of a name the rules it was opened on refuse: %v", err)
 	}
 }
 
