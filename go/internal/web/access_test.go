@@ -1,7 +1,9 @@
 package web
 
 import (
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -42,10 +44,11 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 	}
 }
 
-// What UploadPath gives, for every door to an upload, is the file the name
-// says in the place's uploads: no '\' (which leads out of the folder on
-// Windows) or other name SafePath refuses, no file or folder reached
-// through a symlink; validName refuses a '\' too.
+// What UploadPath gives, for every door to an upload, is the rel of the
+// file the name says in the place's uploads: no '\' (which leads out of
+// the folder on Windows) or other name SafePath refuses; a file or folder
+// reached through a symlink is opened by no door (OpenUpload, StatUpload:
+// an error, and not "not there"); validName refuses a '\' too.
 func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
@@ -72,8 +75,21 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 	for _, c := range []struct {
 		p    wiki.Place
 		name string
+	}{{shared, "leak.png"}, {shared, "passwd.txt"}, {shared, "gone.png"}, {bob, "photo.png"}, {bob, "new.png"}} {
+		if f, err := wk.OpenUpload(c.p, c.name); err == nil || errors.Is(err, fs.ErrNotExist) {
+			if f != nil {
+				f.Close()
+			}
+			t.Errorf("OpenUpload(%v, %q) through a link: %v", c.p, c.name, err)
+		}
+		if _, err := wk.StatUpload(c.p, c.name); err == nil || errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("StatUpload(%v, %q) through a link: %v", c.p, c.name, err)
+		}
+	}
+	for _, c := range []struct {
+		p    wiki.Place
+		name string
 	}{
-		{shared, "leak.png"}, {shared, "passwd.txt"}, {shared, "gone.png"}, {bob, "photo.png"}, {bob, "new.png"},
 		{bob, `..\alice\_assets\photo.png`}, {shared, `a\..\..\private\alice\_assets\photo.png`},
 		{shared, ".."}, {shared, ".git"}, {shared, "a/b.png"}, {shared, "pic."}, {shared, "pic "}, {shared, ""},
 	} {
@@ -81,10 +97,13 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 			t.Errorf("UploadPath(%v, %q) = %s", c.p, c.name, p)
 		}
 	}
-	if p, ok := wk.UploadPath(alice, "photo.png"); !ok || p != filepath.Join(root, "spaces/~/alice/_assets/photo.png") {
+	if p, ok := wk.UploadPath(alice, "photo.png"); !ok || p != "spaces/~/alice/_assets/photo.png" {
 		t.Errorf("her own upload: %q %v", p, ok)
 	}
-	if p, ok := wk.UploadPath(shared, "new.png"); !ok || p != filepath.Join(root, "_assets/new.png") {
+	if st, err := wk.StatUpload(alice, "photo.png"); err != nil || st.Size() != 4 || st.Name() != "photo.png" {
+		t.Errorf("her own upload's facts: %v %v", st, err)
+	}
+	if p, ok := wk.UploadPath(shared, "new.png"); !ok || p != "_assets/new.png" {
 		t.Errorf("a new shared upload: %q %v", p, ok)
 	}
 	if pagefiles.UploadName(`C:\Users\bob\pic.png`) != "" || pagefiles.UploadName("pic.") != "" || pagefiles.UploadName("dir/pic.png") != "pic.png" {
@@ -284,5 +303,39 @@ func TestATaskRestoreOrImportWaitsForTheEndOfItsSpace(t *testing.T) {
 				return nil
 			})
 		})
+	}
+}
+
+// An upload is served from the file the store opened: a range of its
+// bytes as asked (http.ServeContent seeks in it), and 404 for one reached
+// through a link or in a folder that can't be looked into, never its bytes.
+func TestAnUploadIsServedAsTheStoreOpensIt(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, nil)
+	root := wk.Cfg.Data
+	if err := os.MkdirAll(filepath.Join(root, "_assets"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "_assets/a.txt"), []byte("abcdef"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "_assets/a.txt"), filepath.Join(root, "_assets/l.txt")); err != nil {
+		t.Fatal(err)
+	}
+	sv := web(wk)
+	serve := func(name, rng string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/_assets/"+name, nil)
+		if rng != "" {
+			r.Header.Set("Range", rng)
+		}
+		w := httptest.NewRecorder()
+		sv.serveUploadFile(w, r, place.Everyone(), name)
+		return w
+	}
+	if w := serve("a.txt", "bytes=1-2"); w.Code != http.StatusPartialContent || w.Body.String() != "bc" {
+		t.Errorf("a range of a.txt: %d %q", w.Code, w.Body)
+	}
+	if w := serve("l.txt", ""); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "abc") {
+		t.Errorf("a link's upload: %d %q", w.Code, w.Body)
 	}
 }

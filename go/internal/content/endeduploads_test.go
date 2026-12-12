@@ -5,9 +5,7 @@ package content
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
@@ -42,7 +40,7 @@ func TestAnUnreadableSpacesUploadsAreServedToNoOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	cn.TakeSpacesNow()
-	if path, ok := cn.UploadPath(garden, "a.png"); !ok || !pagefiles.Exists(filepath.Clean(path)) {
-		t.Errorf("once readable, its upload isn't served: %q %v", path, ok)
+	if _, err := cn.StatUpload(garden, "a.png"); err != nil {
+		t.Errorf("once readable, its upload isn't served: %v", err)
 	}
 }

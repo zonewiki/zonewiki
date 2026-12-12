@@ -8,9 +8,10 @@ package web
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
-	"os"
 	"strings"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mcp"
@@ -88,11 +89,17 @@ var inlineTypes = func() map[string]bool {
 	return inlineTypes
 }()
 
-// serveUploadFile: filename in the uploads of p (UploadPath: no other
-// file, 404 for a name that is none there), inline only as one of inlineTypes.
+// serveUploadFile: filename in the uploads of p, opened through the store
+// (OpenUpload: no other file, no link on the way or at its place), inline
+// only as one of inlineTypes. 404 for a name that is none there, and for
+// one the store couldn't open, whose error goes to the log (an unreadable
+// folder, a link): never served unjudged.
 func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki.Place, filename string) {
-	path, ok := sv.wk.UploadPath(p, filename)
-	if !ok {
+	f, err := sv.wk.OpenUpload(p, filename)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			oplog.Logf("the upload %s can't be served: %v", filename, err)
+		}
 		http.NotFound(w, r)
 		return
 	}
@@ -120,7 +127,26 @@ func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 	// its user left the space. Asked for again each time, who sees it is
 	// asked again too (a 304 only to them).
 	w.Header().Set("Cache-Control", "private, no-cache")
-	servePath(w, r, path, filename, disposition)
+	serveOpened(w, r, f, filename, disposition)
+}
+
+// uploadTaken: whether a file has the name filename in owner's uploads,
+// as the store has it (StatUpload), for the "replace?" question. ok false
+// for a name no upload can have, and for a link there or what the store
+// can't look at (logged): nothing is written then, never "not taken".
+func (sv *Server) uploadTaken(owner wiki.Place, filename string) (taken, ok bool) {
+	if _, ok := sv.wk.UploadPath(owner, filename); !ok {
+		return false, false
+	}
+	_, err := sv.wk.StatUpload(owner, filename)
+	switch {
+	case err == nil:
+		return true, true
+	case errors.Is(err, fs.ErrNotExist):
+		return false, true
+	}
+	oplog.Logf("an upload to %s can't be written: %v", filename, err)
+	return false, false
 }
 
 func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
@@ -196,12 +222,12 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	if byToken(r) {
 		filename = sv.wk.FreeUploadName(owner, filename)
 	}
-	dest, ok := sv.wk.UploadPath(owner, filename)
+	taken, ok := sv.uploadTaken(owner, filename)
 	if !ok {
-		http.Error(w, "Bad Request", http.StatusBadRequest) // a link there, or no name an upload can have
+		http.Error(w, "Bad Request", http.StatusBadRequest)
 		return
 	}
-	if _, err := os.Stat(dest); err == nil && r.FormValue("overwrite") != "1" {
+	if taken && r.FormValue("overwrite") != "1" {
 		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": filename})
 		return
 	}

@@ -9,8 +9,10 @@
 package content
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -38,13 +40,14 @@ type UploadPlan struct {
 	Copies []uploadCopy
 	names  map[string]map[string]string
 	host   string
-	synced bool // each copy's bytes synced before it is closed (ZONE_SYNC: Config.Sync)
+	synced bool          // each copy's bytes synced before it is closed (ZONE_SYNC: Config.Sync)
+	files  storage.Files // the store the copies are read from, and where they go looked at
 }
 
 // uploadCopy: one upload a move takes along: the page that takes it first
-// (for what a failure says), the file it is copied from, the file the copy
-// goes to and that file in the wiki as the space it goes to names it, and
-// whether that file holds the same bytes already (it was there).
+// (for what a failure says), the file it is copied from (its rel), the file
+// the copy goes to (its path on disk) and that file's rel, and whether that
+// file holds the same bytes already (it was there).
 type uploadCopy struct {
 	page, Src, dest, Rel string
 	There                bool
@@ -101,7 +104,7 @@ func (cn *Content) ownHost() string {
 // space it leaves that can't be opened (uploadCopyOf), named in a space
 // whoever moves the page writes in.
 func (cn *Content) PlanUploads(moved map[string]string) (UploadPlan, error) {
-	plan := UploadPlan{names: map[string]map[string]string{}, host: cn.ownHost(), synced: cn.Cfg.Sync}
+	plan := UploadPlan{names: map[string]map[string]string{}, host: cn.ownHost(), synced: cn.Cfg.Sync, files: cn.FileStore()}
 	chosen, claimed := map[copyKey]string{}, map[string]bool{}
 	for _, slug := range tasksyntax.SortedKeys(moved) {
 		from, to := cn.PlaceOf(slug), cn.PlaceOf(moved[slug])
@@ -115,14 +118,16 @@ func (cn *Content) PlanUploads(moved map[string]string) (UploadPlan, error) {
 			return UploadPlan{}, err // its links unknown: copies it may need not made
 		}
 		for _, u := range cn.uploadLinks(text, from, plan.host) {
-			src, ok := cn.UploadPath(u.place, u.file)
-			if st, e := os.Lstat(src); !ok || e != nil || !st.Mode().IsRegular() {
+			src, err := cn.uploadSource(slug, u)
+			if err != nil {
+				return UploadPlan{}, err
+			} else if src == nil {
 				continue // no upload of the space's: a name no file has
 			}
-			key := copyKey{src, to}
+			key := copyKey{src.Rel, to}
 			name, done := chosen[key]
 			if !done {
-				c, err := cn.uploadCopyOf(slug, u.place, to, u.file, src, claimed)
+				c, err := cn.uploadCopyOf(slug, to, u.file, *src, claimed)
 				if err != nil {
 					return UploadPlan{}, err
 				}
@@ -136,6 +141,29 @@ func (cn *Content) PlanUploads(moved map[string]string) (UploadPlan, error) {
 		}
 	}
 	return plan, nil
+}
+
+// uploadSource: the file of the space's uploads the link u of the page
+// slug names, as the store has it (Files.Stat); nil where no file of the
+// space's has that name (UploadPath refuses it, or it isn't there). Any
+// other error, what the store couldn't look at (an unreadable folder, a
+// link on the way, a folder at its name), refuses the move
+// (msgMoveUploadUnreadable): never "not an upload", which would move the
+// page with a link to a file its new readers can't open.
+func (cn *Content) uploadSource(slug string, u shownUpload) (*storage.FileInfo, error) {
+	rel, ok := cn.UploadPath(u.place, u.file)
+	if !ok {
+		return nil, nil
+	}
+	st, err := cn.FileStore().Stat(context.Background(), rel)
+	switch {
+	case errors.Is(err, storage.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		oplog.Logf("a move of %s can't look at %s: %v", slug, rel, err)
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, rel)
+	}
+	return &st, nil
 }
 
 // shownUpload: a file of a place's uploads a page links to (uploadLinks):
@@ -296,22 +324,14 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 	return r, name != ""
 }
 
-// uploadCopyOf: where the copy of file (at src) of from's uploads goes when
-// the page slug takes it into to's: file's own name in to's uploads, or
-// with a number where a different file has it or another copy of the move
-// goes (claimed). err names what stops it: src can't be opened, or there
-// is something in the way (no folder where the uploads' folder is, no file
-// under a file's name, a link on the way).
-func (cn *Content) uploadCopyOf(slug string, from, to place.Place, file, src string, claimed map[string]bool) (uploadCopy, error) {
-	f, err := os.Open(src)
-	if err != nil {
-		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, pagefiles.UploadRel(from, file))
-	}
-	st, err := f.Stat()
-	_ = f.Close()
-	if err != nil {
-		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, pagefiles.UploadRel(from, file))
-	}
+// uploadCopyOf: where the copy of file (src, as the store has it) of the
+// space a page leaves goes when the page slug takes it into to's: file's
+// own name in to's uploads, or with a number where a different file has it
+// or another copy of the move goes (claimed). err names what stops it:
+// something in the way (no folder where the uploads' folder is, no file
+// under a file's name, a link on the way: writableUploadPath), or a file
+// that couldn't be compared with src (src unreadable).
+func (cn *Content) uploadCopyOf(slug string, to place.Place, file string, src storage.FileInfo, claimed map[string]bool) (uploadCopy, error) {
 	folder, _ := to.Uploads()
 	if fst, e := os.Lstat(filepath.Join(cn.WikiRoot(), filepath.FromSlash(folder))); e == nil && !fst.IsDir() {
 		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, folder)
@@ -320,28 +340,71 @@ func (cn *Content) uploadCopyOf(slug string, from, to place.Place, file, src str
 	if i := strings.LastIndex(base, "."); i > 0 {
 		base, ext = base[:i], base[i:]
 	}
+	files := cn.FileStore()
 	for n := 1; ; n++ {
 		name := file
 		if n > 1 {
 			name = base + "-" + strconv.Itoa(n) + ext
 		}
-		dest, ok := cn.UploadPath(to, name)
-		c := uploadCopy{page: slug, Src: src, dest: dest, Rel: pagefiles.UploadRel(to, name)}
-		if !ok {
+		c := uploadCopy{page: slug, Src: src.Rel, Rel: pagefiles.UploadRel(to, name)}
+		dest, have, err := cn.writableUploadPath(to, name)
+		if err != nil {
 			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, c.Rel)
 		}
+		c.dest = dest
 		if claimed[dest] {
 			continue
 		}
-		have, err := os.Lstat(dest)
-		switch {
-		case os.IsNotExist(err):
+		if have == nil {
 			return c, nil
-		case err != nil || !have.Mode().IsRegular():
-			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, c.Rel)
-		case have.Size() == st.Size() && pagefiles.SameBytes(src, dest):
+		}
+		if have.Size != src.Size {
+			continue
+		}
+		same, err := sameUploadBytes(files, src.Rel, have.Rel)
+		if err != nil {
+			oplog.Logf("a move of %s can't compare %s with %s: %v", slug, src.Rel, have.Rel, err)
+			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, src.Rel)
+		}
+		if same {
 			c.There = true
 			return c, nil
+		}
+	}
+}
+
+// sameUploadBytes: the files a and b (rels) hold the same bytes, each read
+// through the store (files) a piece at a time, none held whole; an error
+// where either can't be read, never "different" nor "the same" then.
+func sameUploadBytes(files storage.Files, a, b string) (bool, error) {
+	ctx := context.Background()
+	fa, err := files.Open(ctx, a)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = fa.Close() }()
+	fb, err := files.Open(ctx, b)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = fb.Close() }()
+	if fa.Info().Size != fb.Info().Size {
+		return false, nil
+	}
+	ba, bb := make([]byte, 64<<10), make([]byte, 64<<10)
+	for {
+		na, errA := io.ReadFull(fa, ba)
+		nb, errB := io.ReadFull(fb, bb)
+		if !bytes.Equal(ba[:na], bb[:nb]) {
+			return false, nil
+		}
+		for _, err := range []error{errA, errB} {
+			if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+				return false, err
+			}
+		}
+		if errA != nil || errB != nil {
+			return errA != nil && errB != nil, nil
 		}
 	}
 }
@@ -425,7 +488,7 @@ func (s stagedCopies) Place() []string {
 // copy failed, as the space it goes to names it; the cause goes to the log.
 func ShareUploads(plan UploadPlan) (stagedCopies, error) {
 	for _, c := range plan.Copies {
-		if !c.stillAsPlanned() {
+		if !c.stillAsPlanned(plan.files) {
 			return stagedCopies{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, c.page, c.Rel)
 		}
 	}
@@ -440,7 +503,7 @@ func ShareUploads(plan UploadPlan) (stagedCopies, error) {
 		s.made = append(made, s.made...)
 		if err == nil {
 			_ = os.Remove(staged) // one a move cut off left
-			err = copyUpload(c.Src, staged, plan.synced)
+			err = copyUpload(plan.files, c.Src, staged, plan.synced)
 		}
 		if err != nil {
 			s.drop()
@@ -452,14 +515,16 @@ func ShareUploads(plan UploadPlan) (stagedCopies, error) {
 	return s, nil
 }
 
-// stillAsPlanned: where the copy goes is as planUploads found it: no
-// file there, or one of the same bytes (there).
-func (c uploadCopy) stillAsPlanned() bool {
-	st, err := os.Lstat(c.dest)
+// stillAsPlanned: where the copy goes is as planUploads found it, as the
+// store (files) has it: no file there, or one of the same bytes (there).
+// Anything it can't look at or read is no.
+func (c uploadCopy) stillAsPlanned(files storage.Files) bool {
+	_, err := files.Stat(context.Background(), c.Rel)
 	if !c.There {
-		return os.IsNotExist(err)
+		return errors.Is(err, storage.ErrNotExist)
 	}
-	return err == nil && st.Mode().IsRegular() && pagefiles.SameBytes(c.Src, c.dest)
+	same, err := sameUploadBytes(files, c.Src, c.Rel)
+	return err == nil && same
 }
 
 // makeFolders makes the folder dir and those on the way to it that
@@ -475,11 +540,12 @@ func makeFolders(dir string) ([]string, error) {
 	return missing, os.MkdirAll(dir, 0o777)
 }
 
-// copyUpload copies the file src to dest, a file that isn't there yet,
-// streamed, whole before dest is named, its bytes on disk first when
-// synced (atomicfile.CreateFrom); one that fails leaves no file.
-func copyUpload(src, dest string, synced bool) error {
-	in, err := os.Open(src)
+// copyUpload copies the file src (a rel, read through the store: files)
+// to dest, a file that isn't there yet, streamed, whole before dest is
+// named, its bytes on disk first when synced (atomicfile.CreateFrom); one
+// that fails leaves no file.
+func copyUpload(files storage.Files, src, dest string, synced bool) error {
+	in, err := files.Open(context.Background(), src)
 	if err != nil {
 		return err
 	}

@@ -294,7 +294,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			!wk.Within(p, place.Everyone()) || !wk.Within(wk.PlaceOf("spaces/~/alice/x"), p) {
 			t.Errorf("%s: %+v isn't everyone's", how, p)
 		}
-		if path, ok := wk.UploadPath(p, "a.png"); !ok || path != filepath.Join(root, "_assets/a.png") {
+		if path, ok := wk.UploadPath(p, "a.png"); !ok || path != "_assets/a.png" {
 			t.Errorf("%s: its upload is %q, %v", how, path, ok)
 		}
 	}

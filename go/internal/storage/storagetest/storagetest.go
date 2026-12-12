@@ -51,17 +51,15 @@ func Rules() storage.NameRules {
 }
 
 // rulesFile: the file rule beside the page rule page: a page's name, or a
-// file directly in an uploads' folder (place.UploadIn, each "*" a folder's
-// name with no "~") under an upload's name (pagefiles.UploadNamed):
-// access's file rule.
+// file directly in an uploads' folder (place.UploadIn, each "*" a part
+// pagefiles.UploadFolderPart takes, access's own check) under an upload's
+// name (pagefiles.UploadNamed): access's file rule.
 func rulesFile(page func(string) bool) func(string) bool {
 	return func(rel string) bool {
 		if page(rel) {
 			return true
 		}
-		name, ok := place.UploadIn(rel, func(part string) bool {
-			return page(part) && !strings.HasPrefix(part, "_") && !strings.HasPrefix(part, ".") && !strings.Contains(part, place.UserMark)
-		})
+		name, ok := place.UploadIn(rel, pagefiles.UploadFolderPart)
 		return ok && pagefiles.UploadNamed(name)
 	}
 }

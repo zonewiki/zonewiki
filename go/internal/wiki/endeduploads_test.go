@@ -7,7 +7,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 )
 
@@ -57,8 +56,8 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()
-	if path, ok := wk.UploadPath(garden, "a.png"); !ok || !pagefiles.Exists(path) {
-		t.Errorf("a restored space's upload isn't served: %q %v", path, ok)
+	if _, err := wk.StatUpload(garden, "a.png"); err != nil {
+		t.Errorf("a restored space's upload isn't served: %v", err)
 	}
 }
 

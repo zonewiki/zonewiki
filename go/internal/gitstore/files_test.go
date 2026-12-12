@@ -239,3 +239,30 @@ func gitFilesRead(t *testing.T, f storage.File) string {
 	n, _ := f.Read(b)
 	return string(b[:n])
 }
+
+// A folder that can be listed but whose entries can't be looked at (read
+// but no search permission): List, its folder opened and read, fails on the
+// entry it can't look at, never leaving it out as not there; Entries names
+// it in a Skipped (its Info's error other than ENOENT), never a whole walk.
+func TestGitstoreFilesUnlookableEntryIsAnError(t *testing.T) {
+	t.Parallel()
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"_assets/a.png": "png", "notes.md": "# N\n"})
+	dir := filepath.Join(st.root, "_assets")
+	if err := os.Chmod(dir, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if _, err := os.Lstat(filepath.Join(dir, "a.png")); err == nil {
+		t.Skip("the entry is looked at anyway (root with DAC_READ_SEARCH)")
+	}
+	ctx := context.Background()
+	if infos, err := st.Files().List(ctx, "_assets"); err == nil {
+		t.Errorf("List of a folder whose entry can't be looked at: %v, nil; want an error", infos)
+	}
+	var seen []string
+	err := st.Files().Entries(ctx, storage.Whole(), func(e storage.Entry) bool { seen = append(seen, e.Rel); return true })
+	var sk *storage.Skipped
+	if !errors.As(err, &sk) || len(sk.Entries) != 1 || slices.Contains(seen, "_assets/a.png") || !slices.Contains(seen, "notes.md") {
+		t.Errorf("Entries past an entry it can't look at: %q, %v; want notes.md and a Skipped of one", seen, err)
+	}
+}

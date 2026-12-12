@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -193,19 +192,9 @@ func serveFS(w http.ResponseWriter, r *http.Request, files fs.FS, name, disposit
 	serveOpened(w, r, f, name, disposition)
 }
 
-// servePath serves the file at path (one its caller found: UploadPath), by
-// name, as serveFS does.
-func servePath(w http.ResponseWriter, r *http.Request, path, name, disposition string) {
-	f, err := os.Open(path)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	serveOpened(w, r, f, name, disposition)
-}
-
 // serveOpened serves the open file f by name and closes it (a folder is
-// none: 404).
+// none: 404): a file of the binary or the checkout (serveFS), an upload
+// the store opened (serveUploadFile).
 func serveOpened(w http.ResponseWriter, r *http.Request, f fs.File, name, disposition string) {
 	defer f.Close()
 	st, err := f.Stat()

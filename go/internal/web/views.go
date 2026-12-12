@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"html"
 	"html/template"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -1005,8 +1006,10 @@ func fileKind(name string) string {
 // and images, the targets its render parsed, in the page's order, each once),
 // those the reader may open (UploadFile, the door an assistant's read_file
 // asks too: a shared upload, their own private ones, a group's they are in,
-// a task's they see). A link to an upload that isn't there, or isn't theirs,
-// is left out alike, so the list says nothing of another's files. A link
+// a task's they see), as the store has them (StatUpload). A link to an
+// upload that isn't there, or isn't theirs, is left out alike, so the list
+// says nothing of another's files; one the store couldn't look at is left
+// out too, and said in the log. A link
 // with the wiki's address before it counts, one to another site doesn't.
 func (sv *Server) pageFiles(rq *wiki.Req, targets []string) []shownFile {
 	var files []shownFile
@@ -1020,13 +1023,17 @@ func (sv *Server) pageFiles(rq *wiki.Req, targets []string) []shownFile {
 			u.Host != "" && !strings.EqualFold(u.Host, requestHost(rq)) {
 			continue
 		}
-		path, name, ok := sv.tools().UploadFile(u.Path, rq.User)
-		if !ok || seen[path] {
+		owner, name, ok := sv.tools().UploadFile(u.Path, rq.User)
+		rel, _ := sv.wk.UploadPath(owner, name)
+		if !ok || seen[rel] {
 			continue
 		}
-		seen[path] = true
-		st, err := os.Stat(path)
+		seen[rel] = true
+		st, err := sv.wk.StatUpload(owner, name)
 		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				oplog.Logf("a page's file %s can't be looked at: %v", rel, err)
+			}
 			continue
 		}
 		files = append(files, shownFile{Href: mdtext.PathURL(strings.Split(strings.TrimPrefix(u.Path, "/"), "/")...),

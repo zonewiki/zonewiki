@@ -553,7 +553,8 @@ func UploadFolderGlobs() []string {
 
 // UploadIn: the name of the file rel where rel lies directly in an
 // uploads' folder (UploadFolderGlobs: the folder matches one of them part
-// by part, each "*" a part starOK takes), ok false where it lies in none.
+// by part, each "*" a part starOK takes and with no UserMark, which only
+// the users' folder is), ok false where it lies in none.
 // The name itself is the caller's to judge, as are the parts starOK is
 // asked about: the wiki's file rule (access) and the stores' tests' copy
 // of it hold their rules to the one list of folders.
@@ -575,7 +576,7 @@ func UploadIn(rel string, starOK func(part string) bool) (name string, ok bool) 
 // that is "*" (UploadIn).
 func partsMatch(glob, parts []string, starOK func(string) bool) bool {
 	for i, g := range glob {
-		if g == "*" && !starOK(parts[i]) || g != "*" && g != parts[i] {
+		if g == "*" && (strings.Contains(parts[i], UserMark) || !starOK(parts[i])) || g != "*" && g != parts[i] {
 			return false
 		}
 	}

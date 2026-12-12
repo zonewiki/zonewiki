@@ -11,6 +11,9 @@ import (
 	"testing"
 )
 
+// storedInfoWhy: why storedInfo's methods stay exported.
+const storedInfoWhy = "fs.FileInfo's methods, which StatUpload's answer and OpenUpload's file's Stat are to the doors"
+
 // contentNotUsedAbove: the exported names of package content
 // (go/internal/content) that no file outside it but a test uses, in
 // accessExports' form ("Type.Member" for a method or field, else a name
@@ -18,8 +21,11 @@ import (
 // Written out, so that a later rename fails the guard (each name must
 // still be there) instead of emptying it.
 var contentNotUsedAbove = map[string]string{
-	"PageListed": "the rows Req.ListedFacts hands the doors, which they range over without naming the type",
-	"BaseBytes":  forWikiTests, "BaseCount": forWikiTests, "baseList.Texts": forWikiTests,
+	"PageListed":       "the rows Req.ListedFacts hands the doors, which they range over without naming the type",
+	"storedFile.Stat":  "fs.File's method, which OpenUpload's file is to the doors (serveOpened, read_file)",
+	"storedInfo.IsDir": storedInfoWhy, "storedInfo.ModTime": storedInfoWhy, "storedInfo.Mode": storedInfoWhy,
+	"storedInfo.Name": storedInfoWhy, "storedInfo.Size": storedInfoWhy, "storedInfo.Sys": storedInfoWhy,
+	"BaseBytes": forWikiTests, "BaseCount": forWikiTests, "baseList.Texts": forWikiTests,
 	"Content.ApplyAssignee": forWikiTests, "Content.ApplyListDelete": forWikiTests, "Content.ApplyUndo": forWikiTests,
 	"Content.Brought": forWikiTests, "Content.Brought.By": forWikiTests, "Content.ChangesSeen": forWikiTests,
 	"Content.CommitOthersDraft": forWikiTests, "Content.CountsKept": forWikiTests,

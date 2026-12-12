@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -249,7 +250,7 @@ func TestACopyIsServedOnlyOnceItsMoveIsMade(t *testing.T) {
 		t.Fatal(err)
 	}
 	dev := cn.PlaceOf("spaces/dev/x")
-	if p, _ := cn.UploadPath(dev, "a.png"); pagefiles.Exists(p) {
+	if _, err := cn.StatUpload(dev, "a.png"); !errors.Is(err, fs.ErrNotExist) {
 		t.Error("the copy is there before the move is made")
 	}
 	if _, ok := cn.UploadPath(dev, StagingPrefix+"a.png"); ok {

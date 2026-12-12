@@ -96,24 +96,19 @@ func fileOK(rel string) bool {
 	if slugOK(rel) {
 		return true
 	}
-	name, ok := place.UploadIn(rel, uploadFolderPartOK)
+	name, ok := place.UploadIn(rel, pagefiles.UploadFolderPart)
 	return ok && pagefiles.UploadNamed(name)
-}
-
-// uploadFolderPartOK: part may be what an uploads' folder has for a "*"
-// (a space's, a user's, a task's id, a private space's): a name a page's
-// folder may have (pagefiles.PagePart, no refused rune, no leading "_",
-// "." or '"'), and no "~", which only the users' folder is.
-func uploadFolderPartOK(part string) bool {
-	return part != "" && pagefiles.PagePart(part) && !strings.ContainsFunc(part, mdtext.BadNameRune) &&
-		!strings.HasPrefix(part, "_") && !strings.HasPrefix(part, ".") && !strings.HasPrefix(part, `"`) &&
-		!strings.Contains(part, place.UserMark)
 }
 
 // PageStore: the wiki's pages as its store keeps them (store.OpenPages),
 // held to the name rules SafePath holds a slug to (pageRules) on every
 // method: what content reads a page's text and lists the pages by.
 func (ac *Access) PageStore() storage.Pages { return ac.wikiPages() }
+
+// FileStore: the wiki's files as its store keeps them (storage.Files),
+// held to the file rule (fileOK) on every method: what content reads an
+// upload by, judged there (no link on the way or at its place).
+func (ac *Access) FileStore() storage.Files { return ac.wikiPages().Files() }
 
 // wikiPages: PageStore with what access asks of the store beside the
 // pages: Taken (FolderLies) and PagePath (SafePath).

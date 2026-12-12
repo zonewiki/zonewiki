@@ -339,11 +339,14 @@ For a `:` and a device's name, which a person may type (a page called "Aux"), th
 A page named `spaces` at the wiki's top, in any case, is no one's; `private/` and `groups/` there, where Zonewiki 0.7 kept a user's and a group's pages, are main-space folders as any other, and so are pages of those names.
 What the history holds in `private/` and `groups/`, from before `spaces/`, is read as any main-space path (The history from before spaces/, below).
 
-**An upload likewise** (`UploadPath`, which every door to an upload asks: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
+**An upload likewise** (`UploadPath`, which every door to an upload asks for the file's path in the wiki: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
 Its name is one plain part: no `/`, no `\` (which leads out of the folder on Windows), no dot file, no end in `.` or a space, no device's name (`nul.png`).
 A `:` an upload may have: screenshots are named by the time, and no system Zonewiki runs on minds it.
 An ended space, or one whose file can't be read, has no upload: every name is answered as one no file has, to its members too (`TasksClosed`; A space ended in `spaces.md`).
 Its file is the one the name says, so an upload reached through a symlink (the file, or the `_assets/` folder) is none: no door serves it, reads it or writes through it.
+Every door reads an upload through the store (`OpenUpload`, `StatUpload`: `Files.Open` and `Stat`), which judges the way to it a part at a time and opens it through no link, so a link swapped in after the name was judged is not followed either;
+a writer that still writes by its path asks the store first (`writableUploadPath`), until it lands the file as a write of its own.
+What the store can't look at (an unreadable folder, a link on the way) is an error, never "not there": a route answers 404 and logs it, `read_file` answers the error, a move is refused, and nothing is written there.
 
 ## The permission model
 

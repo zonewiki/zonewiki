@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -397,9 +398,12 @@ func (p *undoPlan) file(cn *Content, a *undoAsk, rel string, history history.Fil
 	at, isUpload := a.uploads[rel]
 	if isUpload {
 		slug = rel // what the refusals name
-		var ok bool
-		if path, ok = cn.UploadPath(at, pagefiles.BaseName(rel)); !ok {
-			return refusal.Refuse(msgUndoNotAnUpload, rel)
+		var err error
+		if path, _, err = cn.writableUploadPath(at, pagefiles.BaseName(rel)); err != nil {
+			if !errors.Is(err, errNoUpload) {
+				oplog.Logf("an undo can't write %s: %v", rel, err)
+			}
+			return refusal.Refuse(msgUndoNotAnUpload, rel) // nor through a link, nor where it can't be looked at
 		}
 	}
 	ours := a.How[rel]

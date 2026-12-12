@@ -16,11 +16,13 @@ import (
 // what the access layer asks of the store beside them: whether a name is
 // taken in any case (storage.Store's Taken), and the file a page's slug
 // names for the writes that go by paths until Land takes them (PagePath:
-// the git store's, until the storage design's B6.1).
+// the git store's, until the storage design's B6.1), and its files
+// (storage.Store's Files: the uploads read through it).
 type Pages interface {
 	storage.Pages
 	Taken(ctx context.Context, rel string) (bool, error)
 	PagePath(ctx context.Context, slug string) (string, error)
+	Files() storage.Files
 }
 
 // OpenPages: the wiki's pages (Pages) in its folder cfg.Data,
@@ -87,3 +89,26 @@ func (u unopened) Taken(context.Context, string) (bool, error) { return false, u
 
 // PagePath: the store's error, no file.
 func (u unopened) PagePath(context.Context, string) (string, error) { return "", u.err }
+
+// Files: the files of a store that couldn't be opened: every call fails
+// with why, never "not there".
+func (u unopened) Files() storage.Files { return unopenedFiles(u) }
+
+// unopenedFiles: unopened's files (Files).
+type unopenedFiles struct{ err error }
+
+// Open: the store's error, no file.
+func (u unopenedFiles) Open(context.Context, string) (storage.File, error) { return nil, u.err }
+
+// Stat: the store's error, no file.
+func (u unopenedFiles) Stat(context.Context, string) (storage.FileInfo, error) {
+	return storage.FileInfo{}, u.err
+}
+
+// List: the store's error, no file.
+func (u unopenedFiles) List(context.Context, string) ([]storage.FileInfo, error) { return nil, u.err }
+
+// Entries: the store's error, no entry handed out.
+func (u unopenedFiles) Entries(context.Context, storage.Scope, func(storage.Entry) bool) error {
+	return u.err
+}

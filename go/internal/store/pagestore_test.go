@@ -50,7 +50,8 @@ func TestPagestoreOpensAgainAfterAFailedOpen(t *testing.T) {
 }
 
 // A store that couldn't be opened answers every call with why: no name
-// is free (Taken), no slug has a file (PagePath), no listing is empty.
+// is free (Taken), no slug has a file (PagePath), no listing is empty,
+// and no file of its Files is "not there".
 func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 	st := testStore(t, map[string]string{"a": "# A\n"})
 	ctx := context.Background()
@@ -73,5 +74,18 @@ func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 	}
 	if _, err := p.Folders(ctx, ""); err == nil {
 		t.Error("Folders: no error")
+	}
+	files := p.Files()
+	if f, err := files.Open(ctx, "_assets/a.png"); err == nil || f != nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Files.Open: %v", err)
+	}
+	if _, err := files.Stat(ctx, "_assets/a.png"); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Files.Stat: %v", err)
+	}
+	if infos, err := files.List(ctx, "_assets"); err == nil || infos != nil {
+		t.Errorf("Files.List: %v, %v", infos, err)
+	}
+	if err := files.Entries(ctx, storage.Whole(), func(storage.Entry) bool { return true }); err == nil {
+		t.Error("Files.Entries: no error")
 	}
 }

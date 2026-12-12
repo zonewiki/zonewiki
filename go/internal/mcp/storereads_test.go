@@ -89,3 +89,54 @@ func TestAPageNotSeenThatCantBeLookedAtIsNoPage(t *testing.T) {
 		}
 	}
 }
+
+// storeReadsFailing: a file's bytes that fail after n of them (an I/O
+// error mid-read).
+type storeReadsFailing struct{ n int }
+
+func (r *storeReadsFailing) Read(p []byte) (int, error) {
+	if r.n <= 0 {
+		return 0, errors.New("input/output error")
+	}
+	k := min(len(p), r.n)
+	for i := range p[:k] {
+		p[i] = 'a'
+	}
+	r.n -= k
+	return k, nil
+}
+
+// read_file of a file whose read fails midway answers the error, never the
+// bytes read so far (or none) as the file's text; an image's too.
+func TestReadFileSaysAFailedRead(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"notes.txt", "photo.png"} {
+		got, err := fileToolContent(&storeReadsFailing{n: 10}, name, 100, "")
+		if err == nil {
+			t.Errorf("read_file of %s whose read fails: %+v, nil; want the error", name, got)
+		}
+	}
+	if got, err := fileToolContent(strings.NewReader("hello"), "notes.txt", 5, ""); err != nil || len(got) != 1 || !strings.HasSuffix(got[0].Text, "\n\nhello") {
+		t.Errorf("read_file of a readable text: %+v, %v", got, err)
+	}
+}
+
+// upload_file's page that names a task's short id where a page of that
+// name can't be looked at (a folder in its place) refuses: the file never
+// goes with the task, whose readers may not be the page's.
+func TestUploadFileToAPageThatCantBeLookedAtGoesWithNoTask(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, map[string]string{"index": "# Home\n"})
+	task := wikitest.NewTask(t, wk, "", "water the roses", false, "list", wikitest.TeamList(t, wk, ""))
+	short := task.ID[:8]
+	tl := toolsFor(wk)
+	if id, isTask, err := tl.uploadTaskRef(wiki.AsUser(""), short); err != nil || !isTask || id != task.ID {
+		t.Fatalf("the short id with no page of its name: %q %v %v", id, isTask, err)
+	}
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, short+".md"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if id, isTask, err := tl.uploadTaskRef(wiki.AsUser(""), short); err == nil {
+		t.Errorf("a page of the short id's name that can't be looked at: %q %v, nil; want an error", id, isTask)
+	}
+}

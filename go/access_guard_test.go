@@ -504,10 +504,19 @@ func (s *source) taskfilesReadsEveryone(n ast.Node) bool {
 		recv = p.Elem()
 	}
 	if types.IsInterface(recv) {
-		return true
+		return !wikiStoreFiles(fn)
 	}
 	named, ok := recv.(*types.Named)
 	return ok && named.Obj().Name() == "Store" && inTaskfiles
+}
+
+// wikiStoreFiles: fn is the wiki's store's Files (storage.Store's, and
+// store.Pages' beside it: the uploads and other files, read through the
+// file rule), which reads no task: a method of that name returning
+// storage.Files, the task store's Files never does.
+func wikiStoreFiles(fn *types.Func) bool {
+	res := fn.Type().(*types.Signature).Results()
+	return fn.Name() == "Files" && res.Len() == 1 && res.At(0).Type().String() == "zonewiki/internal/storage.Files"
 }
 
 // buildsTaskRecord: n makes a content.TaskRecord (a literal of it, also

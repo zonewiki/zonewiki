@@ -87,8 +87,8 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 				t.Fatal(err)
 			}
 			wk.TakeSpacesNow()
-			if path, ok := wk.UploadPath(garden, "b.pdf"); !ok || !pagefiles.Exists(path) {
-				t.Errorf("a restored space's upload isn't served: %q %v", path, ok)
+			if _, err := wk.StatUpload(garden, "b.pdf"); err != nil {
+				t.Errorf("a restored space's upload isn't served: %v", err)
 			}
 			if pages == SpacePagesMove {
 				return // beds is in shed, not deleted
@@ -103,7 +103,7 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 			if text := spacesFileText(t, filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")); !strings.Contains(text, "/spaces/garden/_assets/a.png") {
 				t.Errorf("beds restored reads %q", text)
 			}
-			if path, ok := wk.UploadPath(wk.PlaceOf("spaces/garden/beds"), "a.png"); !ok || spacesFileText(t, path) != "png" {
+			if path, ok := wk.UploadPath(wk.PlaceOf("spaces/garden/beds"), "a.png"); !ok || spacesFileText(t, filepath.Join(wk.Cfg.Data, path)) != "png" {
 				t.Errorf("the image of beds restored isn't served: %q %v", path, ok)
 			}
 		})

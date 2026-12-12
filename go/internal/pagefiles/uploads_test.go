@@ -18,3 +18,19 @@ func TestUploadNames(t *testing.T) {
 		t.Error("UploadExt")
 	}
 }
+
+// UploadFolderPart: a page folder's name, but none starting "_", "." or
+// '"', and none with a rune a name refuses; the empty part is none.
+func TestUploadFolderPartIsAPageFoldersName(t *testing.T) {
+	t.Parallel()
+	for _, part := range []string{"dev", "alice", "0b8e1c2a-77f0-4d1e-9a51-0f3c1b2d4e5f", "my notes"} {
+		if !UploadFolderPart(part) {
+			t.Errorf("%q refused", part)
+		}
+	}
+	for _, part := range []string{"", "_tasks", ".git", `"q`, "..", "a\\b", "a\x01b", "pic."} {
+		if UploadFolderPart(part) {
+			t.Errorf("%q taken", part)
+		}
+	}
+}

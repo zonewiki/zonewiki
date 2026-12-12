@@ -156,10 +156,11 @@ func TestGuidePastIsMainSpace(t *testing.T) {
 }
 
 // UploadIn: a file directly in a folder of UploadFolderGlobs, part by
-// part, each "*" asked of starOK; its name handed back unjudged.
+// part, each "*" asked of starOK and never one with a "~" (which only the
+// users' folder is), whatever starOK says; its name handed back unjudged.
 func TestUploadInMatchesTheUploadsFolders(t *testing.T) {
 	t.Parallel()
-	notTilde := func(part string) bool { return part != "~" && part != "" }
+	notTilde := func(part string) bool { return part != "" }
 	for rel, name := range map[string]string{"_assets/x.png": "x.png", "spaces/dev/_assets/.tmp": ".tmp", "_tasks/files/t1/_assets/f": "f",
 		"spaces/dev/_tasks/files/t1/_assets/g": "g", "spaces/~/alice/_assets/a": "a", "spaces/~/alice/_tasks/files/t/_assets/b": "b",
 		"spaces/~/alice/notes/_assets/n": "n"} {
@@ -168,7 +169,7 @@ func TestUploadInMatchesTheUploadsFolders(t *testing.T) {
 		}
 	}
 	for _, rel := range []string{"x.png", "_assets", "notes/_assets/x", "spaces/~/_assets/x", "_assets/sub/x", "spaces/dev/_tasks/files/_assets/x",
-		"spaces/~/alice/a/b/_assets/x", "_ASSETS/x"} {
+		"spaces/~/alice/a/b/_assets/x", "_ASSETS/x", "spaces/~/~bob/_assets/x", "spaces/a~b/_assets/x"} {
 		if got, ok := place.UploadIn(rel, notTilde); ok {
 			t.Errorf("%s: %q taken", rel, got)
 		}

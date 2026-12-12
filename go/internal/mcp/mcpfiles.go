@@ -9,11 +9,14 @@ package mcp
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
+	"io"
+	"io/fs"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/tasklogic"
@@ -151,8 +154,13 @@ func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask
 	if !shortTaskRefRE.MatchString(ref) && !taskLinkRE.MatchString(ref) {
 		return "", false, nil
 	}
-	if p := tl.wk.SafePath(strings.Trim(page, "/")); p != "" && pagefiles.Exists(p) {
-		return "", false, nil // a page by that name: the file is for it
+	// A page by that name: the file is for it. One that can't be looked at
+	// (an unreadable folder) refuses: never a task's then, whose readers
+	// may not be the page's.
+	if there, err := tl.wk.PageThere(nil, strings.Trim(page, "/")); err != nil {
+		return "", false, err
+	} else if there {
+		return "", false, nil
 	}
 	t, err := tl.findTask(ref, user)
 	if err != nil {
@@ -171,13 +179,14 @@ var (
 // UploadFile: the file a link's target names (as a page has it:
 // "/_assets/My%20Deck.pdf", with or without the wiki's address before it),
 // for user: an upload of the main space while they are in it, one of their
-// own private ones, or one of a made space they are in. ok false: no such
-// file, as for one that isn't theirs.
-func (tl *Tools) UploadFile(target string, user asker.Asker) (path, name string, ok bool) {
+// own private ones, or one of a made space they are in, as its place and
+// name, which OpenUpload and StatUpload read it by (it reads no disk). ok
+// false: a name no file of theirs can have, as for one that isn't theirs.
+func (tl *Tools) UploadFile(target string, user asker.Asker) (owner wiki.Place, name string, ok bool) {
 	if u, err := url.Parse(strings.TrimSpace(target)); err == nil {
 		target = u.Path // unescaped, without address, query and fragment
 	}
-	var owner wiki.Place // no one's, until the target says whose
+	// owner: no one's, until the target says whose
 	if m := SharedUploadRE.FindStringSubmatch(target); m != nil {
 		if p := place.Everyone(); tl.wk.Sees(p, user) {
 			owner, name = p, m[1]
@@ -192,14 +201,10 @@ func (tl *Tools) UploadFile(target string, user asker.Asker) (path, name string,
 			owner, name = p, m[2]
 		}
 	}
-	path, ok = tl.wk.UploadPath(owner, name)
-	if !ok {
-		return "", "", false
+	if _, ok = tl.wk.UploadPath(owner, name); !ok {
+		return wiki.Place{}, "", false
 	}
-	if st, err := os.Stat(path); err != nil || !st.Mode().IsRegular() {
-		return "", "", false
-	}
-	return path, name, true
+	return owner, name, true
 }
 
 // toolImages: the image types a model is shown (SVG is text).
@@ -213,35 +218,51 @@ func (tl *Tools) readFileTool(args jsonobj.Obj, base string, user asker.Asker) (
 	if err != nil {
 		return nil, err
 	}
-	path, name, ok := tl.UploadFile(target, user)
-	if !ok {
+	owner, name, ok := tl.UploadFile(target, user)
+	var f fs.File
+	if ok {
+		f, err = tl.wk.OpenUpload(owner, name)
+	}
+	if !ok || errors.Is(err, fs.ErrNotExist) {
 		// Not naming it: one that isn't the user's is no file, like one that isn't there.
 		return nil, ToolErr("No such file: give a link's target as the page or task has it, e.g. '/_assets/photo.png'")
+	} else if err != nil {
+		// Theirs, but the store can't open it (an unreadable folder, a link
+		// on the way): said as that, never as a file that isn't there.
+		oplog.Logf("read_file can't open %s: %v", name, err)
+		return nil, ToolErr("This file can't be read now (see Zonewiki's log)")
 	}
-	st, err := os.Stat(path)
+	defer f.Close()
+	st, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
-	kind, size := pagefiles.MediaType(name), st.Size()
+	return fileToolContent(f, name, st.Size(), base)
+}
+
+// fileToolContent: read_file's answer for the file name of size bytes,
+// read from f: an image as an image, a text file as its text (cut off
+// after toolTextMax), anything else only named. A read that fails is the
+// tool's error, never a short or empty text shown as the file's.
+func fileToolContent(f io.Reader, name string, size int64, base string) ([]ToolContent, error) {
+	kind := pagefiles.MediaType(name)
 	about := name + " (" + kind + ", " + wiki.FormatSize(size) + ")"
 	if toolImages[kind] {
 		if size > toolImageMax {
 			return TextContent(about + ": too large to show here (at most " + wiki.FormatSize(toolImageMax) + "). " + fileRoutesHint(base)), nil
 		}
-		data, err := os.ReadFile(path)
+		data, err := io.ReadAll(io.LimitReader(f, toolImageMax+1))
 		if err != nil {
 			return nil, err
 		}
 		return []ToolContent{{Type: "text", Text: about},
 			{Type: "image", Data: base64.StdEncoding.EncodeToString(data), MimeType: kind}}, nil
 	}
-	f, err := os.Open(path)
-	if err != nil {
+	head := make([]byte, toolTextMax+utf8.UTFMax)
+	n, err := io.ReadFull(f, head)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 		return nil, err
 	}
-	defer f.Close()
-	head := make([]byte, toolTextMax+utf8.UTFMax)
-	n, _ := f.Read(head)
 	head = head[:n]
 	cut := size > toolTextMax
 	if cut {

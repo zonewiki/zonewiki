@@ -293,6 +293,17 @@ func UploadName(name string) string {
 	return name
 }
 
+// UploadFolderPart: part may be what an uploads' folder has for a "*" of
+// place.UploadFolderGlobs (a space's, a user's, a task's id, a private
+// space's): a name a page's folder may have (PagePart, no refused rune, no
+// leading "_", "." or '"'; place.UploadIn refuses a "~" there itself).
+// The one check of the wiki's file rule (access's fileOK) and the stores'
+// tests' (storagetest.Rules) for such a part.
+func UploadFolderPart(part string) bool {
+	return part != "" && PagePart(part) && !strings.ContainsFunc(part, mdtext.BadNameRune) &&
+		!strings.HasPrefix(part, "_") && !strings.HasPrefix(part, ".") && !strings.HasPrefix(part, `"`)
+}
+
 // UploadNamed: name is one an upload can have (UploadPath): one plain
 // part, no '/' nor '\\' nor NUL, no line break or other control
 // character (as a page's name: SafePath), not a dot file ("..", ".git"

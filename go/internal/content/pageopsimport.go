@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -153,10 +154,8 @@ func (cn *Content) freeImportName(up place.Place, name string, given map[string]
 		if given[strings.ToLower(try)] {
 			continue
 		}
-		if p, ok := cn.UploadPath(up, try); ok {
-			if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
-				return try
-			}
+		if _, have, err := cn.writableUploadPath(up, try); err == nil && have == nil {
+			return try
 		}
 	}
 	return ""
@@ -206,12 +205,15 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 	var files []importUpload
 	names := map[string]bool{}
 	for _, f := range plan.Files {
-		dest, ok := cn.UploadPath(to.Up, f.Name)
-		if !ok || names[strings.ToLower(f.Name)] {
+		dest, have, err := cn.writableUploadPath(to.Up, f.Name)
+		if errors.Is(err, errNoUpload) || names[strings.ToLower(f.Name)] {
 			return 0, refusal.Refuse(msgImportBadUploadName, f.Name)
 		}
 		names[strings.ToLower(f.Name)] = true
-		if _, err := os.Lstat(dest); !errors.Is(err, os.ErrNotExist) {
+		if err != nil {
+			oplog.Logf("an import's file %s can't be written: %v", f.Name, err)
+			return 0, refusal.Refuse(msgImportBadUploadName, f.Name) // a link there, or what can't be looked at
+		} else if have != nil {
 			return 0, refusal.RefuseAs(refusal.RefusedExists, msgImportUploadedMeanwhile, f.Name)
 		}
 		if !fs.ValidPath(f.Src) {

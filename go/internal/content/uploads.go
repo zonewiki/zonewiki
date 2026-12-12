@@ -6,12 +6,17 @@
 package content
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
@@ -19,6 +24,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -150,35 +156,131 @@ func (cn *Content) mayUndoUpload(user access.Asker, rel string) bool {
 	return ours && q == p
 }
 
-// UploadPath: the file name is in the uploads of p (uploadDir), and ok
-// false for a name that is no file of theirs: every door to an upload asks
-// here, the routes that serve one and write one, an assistant's read_file
-// and upload_file, a page's files taken along when it moves (shareUploads).
-// A name is one plain part: no '/' nor '\' (a folder's end on Windows,
-// which would lead out of the folder), not a dot file ("..", ".git"), no
-// end in '.' or ' ' (which Windows drops: pagefiles.PagePart). And the file is the
-// one the name says, as a page is (SafePath): nothing on the way to it is
-// a symlink, so a link made on the host, to another user's upload or out of
-// the wiki, is no upload and nothing is written through it. A place that
-// is no one's keeps no uploads: no name is a file of its. Nor does an
-// ended space, or one whose file can't be read (TasksClosed): its files
-// are served to no one, its members neither (who read its pages:
-// MembershipIn), and none is written there; the refusal is the one for a
-// name no file has, so it doesn't say that one is there. End's own move
-// copies them before ended is written, and Restore brings them back.
+// UploadPath: the rel (the path from the wiki's top) of the file name in
+// the uploads of p, and ok false for a name that is no file of theirs:
+// every door to an upload asks here, the routes that serve one and write
+// one, an assistant's read_file and upload_file, a page's files taken
+// along when it moves (PlanUploads). A name is one plain part: no '/' nor
+// '\' (a folder's end on Windows, which would lead out of the folder), not
+// a dot file ("..", ".git"), no end in '.' or ' ' (which Windows drops:
+// pagefiles.PagePart). A place that is no one's keeps no uploads: no name
+// is a file of its. Nor does an ended space, or one whose file can't be
+// read (TasksClosed): its files are served to no one, its members neither
+// (who read its pages: MembershipIn), and none is written there; the
+// refusal is the one for a name no file has, so it doesn't say that one is
+// there. End's own move copies them before ended is written, and Restore
+// brings them back. It reads no disk: the file is read through the store
+// (OpenUpload, StatUpload), which takes no link on the way to it or at its
+// place, so a link made on the host, to another user's upload or out of
+// the wiki, is no upload; a writer by path asks writableUploadPath.
 func (cn *Content) UploadPath(p place.Place, name string) (string, bool) {
 	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || cn.Settings().TasksClosed(p) {
 		return "", false
 	}
-	path := filepath.Join(cn.WikiRoot(), filepath.FromSlash(cn.keptRel(p, name)))
-	if pagefiles.ResolvePath(path) != path {
-		return "", false
-	}
-	if st, err := os.Lstat(path); err == nil && st.Mode()&fs.ModeSymlink != 0 {
-		return "", false // a link that leads nowhere: a write would go through it
-	}
-	return path, true
+	rel := cn.keptRel(p, name)
+	return rel, rel != ""
 }
+
+// errNoUpload: a name UploadPath gives no file for, as "not there" (so a
+// door that answers 404 for one says nothing of whether it is).
+var errNoUpload = fmt.Errorf("no upload by that name: %w", fs.ErrNotExist)
+
+// OpenUpload: the file name in the uploads of p (UploadPath), opened
+// through the store (Files.Open: no link on the way or at its place, a
+// regular file), as an fs.File whose Stat says its name, size and time
+// and which seeks (a range served from it). An error wrapping
+// fs.ErrNotExist where it isn't there or isn't theirs, or a folder is at
+// its name (no upload either: readerError); any other error where the
+// store couldn't open it (unreadable, a link on the way), never read as
+// "not there".
+func (cn *Content) OpenUpload(p place.Place, name string) (fs.File, error) {
+	rel, ok := cn.UploadPath(p, name)
+	if !ok {
+		return nil, errNoUpload
+	}
+	f, err := cn.FileStore().Open(context.Background(), rel)
+	if err != nil {
+		return nil, readerError(err)
+	}
+	return storedFile{f}, nil
+}
+
+// StatUpload: OpenUpload's file without its bytes: its name, size and
+// time; its errors as OpenUpload's.
+func (cn *Content) StatUpload(p place.Place, name string) (fs.FileInfo, error) {
+	rel, ok := cn.UploadPath(p, name)
+	if !ok {
+		return nil, errNoUpload
+	}
+	info, err := cn.FileStore().Stat(context.Background(), rel)
+	if err != nil {
+		return nil, readerError(err)
+	}
+	return storedInfo{info}, nil
+}
+
+// readerError: the store's error for an upload a reader asked for, a
+// folder at its name (syscall.EISDIR) as one not there too: no upload,
+// and nothing a reader gets through; any other error as it is.
+func readerError(err error) error {
+	if errors.Is(err, syscall.EISDIR) {
+		return fmt.Errorf("%w: %w", err, fs.ErrNotExist)
+	}
+	return err
+}
+
+// writableUploadPath: where on disk a writer that still writes by path
+// (an upload, an import's file, a move's copy, an undo's) puts the file
+// name in the uploads of p, and what is there now (nil: nothing), asked of
+// the store (Files.Stat), which holds the link rules: a link on the way or
+// at its place, a folder, or anything it couldn't look at is an error, so
+// nothing is written through a link into another's folder. errNoUpload for
+// a name UploadPath refuses. Until each writer lands its file as a Write
+// (B6.2b2, B6.1d1).
+func (cn *Content) writableUploadPath(p place.Place, name string) (string, *storage.FileInfo, error) {
+	rel, ok := cn.UploadPath(p, name)
+	if !ok {
+		return "", nil, errNoUpload
+	}
+	path := filepath.Join(cn.WikiRoot(), filepath.FromSlash(rel))
+	info, err := cn.FileStore().Stat(context.Background(), rel)
+	switch {
+	case errors.Is(err, storage.ErrNotExist):
+		return path, nil, nil
+	case err != nil:
+		return "", nil, err
+	}
+	return path, &info, nil
+}
+
+// storedFile: a file the store opened (storage.File), as an fs.File
+// (Stat: storedInfo).
+type storedFile struct{ storage.File }
+
+// Stat: the file as it was opened.
+func (f storedFile) Stat() (fs.FileInfo, error) { return storedInfo{f.Info()}, nil }
+
+// storedInfo: a file's facts from the store (storage.FileInfo), as an
+// fs.FileInfo: a regular file, read-only.
+type storedInfo struct{ info storage.FileInfo }
+
+// Name: the file's name, the last part of its rel.
+func (i storedInfo) Name() string { return pagefiles.BaseName(i.info.Rel) }
+
+// Size: its bytes.
+func (i storedInfo) Size() int64 { return i.info.Size }
+
+// Mode: a regular file's (the store opens no other).
+func (i storedInfo) Mode() fs.FileMode { return 0o444 }
+
+// ModTime: its time shown.
+func (i storedInfo) ModTime() time.Time { return i.info.Modified }
+
+// IsDir: false, never a folder.
+func (i storedInfo) IsDir() bool { return false }
+
+// Sys: nothing of the disk's.
+func (i storedInfo) Sys() any { return nil }
 
 // MayUpload: nil if user may store an upload at owner, a place the caller
 // found theirs (UploadPlace, TaskUploadPlace); else why not (WriteRefused).
@@ -199,19 +301,23 @@ func (cn *Content) StoreUpload(user access.Asker, owner place.Place, filename st
 	if err := cn.MayUpload(user, owner); err != nil {
 		return err
 	}
-	dest, ok := cn.UploadPath(owner, filename)
-	if !ok {
+	if _, ok := cn.UploadPath(owner, filename); !ok {
 		return refusal.Refuse(msgUploadBadName, filename)
 	}
 	cn.UploadMu.Lock()
 	defer cn.UploadMu.Unlock()
+	dest, have, err := cn.writableUploadPath(owner, filename)
+	if err != nil {
+		oplog.Logf("an upload to %s can't be written: %v", cn.keptRel(owner, filename), err)
+		return refusal.Refuse(msgUploadBadName, filename) // a link there, or what can't be looked at
+	}
 	// What it adds: its size, less the file's it replaces.
 	size, _ := src.Seek(0, io.SeekEnd)
 	if _, err := src.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	if st, err := os.Stat(dest); err == nil {
-		size -= st.Size()
+	if have != nil {
+		size -= have.Size
 	}
 	if err := cn.CheckRoom(size); err != nil {
 		return err
@@ -232,7 +338,7 @@ func (cn *Content) StoreUpload(user access.Asker, owner place.Place, filename st
 	}
 	cn.Added(size)
 	// Written; a commit that fails is said, as for any write (NotCommitted).
-	_, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via, Paths: []string{dest}})
+	_, err = cn.Land(store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via, Paths: []string{dest}})
 	return pagefiles.NotCommitted(err)
 }
 
