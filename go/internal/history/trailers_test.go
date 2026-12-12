@@ -63,3 +63,18 @@ func TestTaskTrailers(t *testing.T) {
 		t.Errorf("none: %+v", m)
 	}
 }
+
+// An assistant's commit message is told by its trailer, never by a name
+// ending in the mark, nor by a summary that names the trailer's key.
+func TestAssistantWrote(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"Update notes " + AssistantMark + CommitTrailers("", ""): true,
+		"Update notes" + CommitTrailers("claude", "a.md"):        true,
+		"Update notes (MCP)":          false,
+		"Update notes: Assistant: me": false,
+	} {
+		if got := AssistantWrote(msg); got != want {
+			t.Errorf("AssistantWrote(%q) = %v", msg, got)
+		}
+	}
+}
