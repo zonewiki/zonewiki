@@ -264,6 +264,8 @@ func (sps *Spaces) NoteRemoved(name string) error {
 }
 
 // removedUsers: the names in .zone/removed-users (none without the file).
+// A file that holds no list (null) is one that can't be read, not an empty
+// list: NoteRemoved never writes it so.
 func (sps *Spaces) removedUsers() ([]string, error) {
 	b, err := os.ReadFile(sps.removedUsersPath())
 	if errors.Is(err, os.ErrNotExist) {
@@ -272,6 +274,9 @@ func (sps *Spaces) removedUsers() ([]string, error) {
 	var names []string
 	if err == nil {
 		err = json.Unmarshal(b, &names)
+	}
+	if err == nil && names == nil {
+		err = errors.New("holds no list of names")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s/removed-users: %w", filepath.Base(store.StateDirIn(sps.Cfg.Data)), err)

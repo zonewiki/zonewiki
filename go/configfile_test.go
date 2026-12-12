@@ -142,6 +142,35 @@ func TestUserCommands(t *testing.T) {
 // users, whatever the value, the file unchanged; a line written by hand is
 // dropped by the next write (a first user added), and where users' commits
 // are in the history a start without them is refused, the line or not.
+// A user whose removal can't be noted (.zone/removed-users can't be
+// written) isn't removed: the command fails and they stay, as a name not
+// noted would be open to a stranger's sign-up.
+func TestUserRemoveStopsWhereItCantNoteTheName(t *testing.T) {
+	wk := wiki.NewWiki()
+	dir := t.TempDir()
+	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
+	run := func(input string, args ...string) (int, string) {
+		var out, errs bytes.Buffer
+		code := userMain(wk, args, getenv, strings.NewReader(input), &out, &errs)
+		return code, errs.String()
+	}
+	for _, name := range []string{"alice", "bob"} {
+		if code, errs := run("password\npassword\n", "add", name); code != 0 {
+			t.Fatal(name, errs)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".zone", "removed-users"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code, errs := run("", "remove", "bob"); code == 0 || !strings.Contains(errs, "removed-users") {
+		t.Errorf("remove: %d %q", code, errs)
+	}
+	f, err := people.ReadConfigFile(filepath.Join(dir, ".zone", "config"))
+	if err != nil || f.User("bob") == nil {
+		t.Errorf("bob was removed though not noted: %v", err)
+	}
+}
+
 func TestNoLoginIsIgnored(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	dir := wk.Cfg.Data

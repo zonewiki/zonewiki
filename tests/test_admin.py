@@ -256,6 +256,15 @@ class TestRefused:
         assert post(client, "/admin/users/alice/remove").status_code == 303
         assert section(git_wiki_dir, "alice") is None
 
+    def test_a_removal_that_cant_be_noted_isnt_made(self, admin, git_wiki_dir):
+        # Noted removed is what keeps a stranger from signing up by the
+        # name: where .zone/removed-users can't be written, carol stays.
+        (git_wiki_dir / ".zone" / "removed-users").mkdir(parents=True)
+        before = config(git_wiki_dir)
+        resp = post(admin, "/admin/users/carol/remove")
+        assert resp.status_code == 409 and "removed-users" in resp.data.decode()
+        assert config(git_wiki_dir) == before and section(git_wiki_dir, "carol") is not None
+
     def test_the_last_user_is_removed_only_on_the_host(self, client, monkeypatch, git_wiki_dir):
         monkeypatch.setattr(settings, "USERS", {"alice": USERS["alice"]})
         monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})

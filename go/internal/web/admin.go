@@ -12,6 +12,7 @@
 package web
 
 import (
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -307,6 +308,13 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseChange(w, r, refusal.Refuse(wiki.MsgAdminNoRemovingSelf, u.Name))
 		return
 	}
+	// Noted first, so no stranger signs up as them; a name that can't be
+	// noted isn't removed.
+	if err := sv.wk.NoteRemoved(u.Name); err != nil {
+		oplog.Logf("noting %s removed: %v", u.Name, err)
+		sv.refuseChange(w, r, fmt.Errorf("%s couldn't be noted as removed in %s/removed-users, so isn't removed: %w", u.Name, people.StateDirName, err))
+		return
+	}
 	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
 		wiki.DropOwner(f, u.Name)
 		f.RemoveUser(u.Name)
@@ -318,9 +326,6 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := sv.wk.RevokeLink(u.Name); err != nil { // a reset link of theirs
 		oplog.Logf("removing %s's link: %v", u.Name, err)
-	}
-	if err := sv.wk.NoteRemoved(u.Name); err != nil { // no stranger signs up as them
-		oplog.Logf("noting %s removed: %v", u.Name, err)
 	}
 	sv.wk.RevokeGrantsOf(u.Name) // their assistants' connections
 	sv.afterChange(w, r, "remove", u.Name)

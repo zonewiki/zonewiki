@@ -607,6 +607,12 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 		return c.fail("%s is the last user, and a wiki with users keeps one (its %s/ is theirs): "+
 			"add another first (zonewiki user add NAME), then remove %s.", c.name, place.SpacesFolder(), c.name)
 	}
+	// Nor does a stranger who signs up by that name get what Zonewiki keeps
+	// of theirs (userNameHasHistory): noted first, and a name that can't be
+	// noted isn't removed (noted and still a user is the same as before).
+	if err := wk.NoteRemoved(c.name); err != nil {
+		return c.fail("%s couldn't be noted as removed in %s/removed-users, so isn't removed: %v", c.name, people.StateDirName, err)
+	}
 	wiki.DropOwner(c.f, c.name)
 	c.f.RemoveUser(c.name)
 	if !c.save(wk) {
@@ -621,11 +627,6 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	// whoever is added by that name later: gone, as the admin page's Remove does.
 	if _, err := wk.RevokeLink(c.name); err != nil {
 		fmt.Fprintf(c.stderr, "%s's open link couldn't be removed: %v\n", c.name, err)
-	}
-	// Nor does a stranger who signs up by that name get what Zonewiki keeps
-	// of theirs (userNameHasHistory).
-	if err := wk.NoteRemoved(c.name); err != nil {
-		fmt.Fprintf(c.stderr, "%s couldn't be noted as removed in %s/removed-users: %v\n", c.name, people.StateDirName, err)
 	}
 	dir := place.UserFolder(c.name)
 	if !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, dir)) {
