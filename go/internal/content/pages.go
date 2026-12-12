@@ -330,7 +330,9 @@ func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
 func (cn *Content) IsNoshare(slug string) bool { return cn.noshareIn(cn.PageStore(), slug) }
 
 // noshareIn: IsNoshare, the page's tags read from pages (the wiki's store;
-// a test's whose reads fail).
+// a test's whose reads fail). Outside a test pages must be cn.PageStore():
+// what it reads fills NoshareCache, which every caller of IsNoshare is
+// answered from.
 func (cn *Content) noshareIn(pages storage.Pages, slug string) bool {
 	s := cn.Settings()
 	if cn.inNoshareFolder(slug) {
