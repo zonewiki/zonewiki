@@ -64,7 +64,7 @@ type PageListed struct {
 func (rq *Req) ListedFacts(cn *Content) ([]PageListed, error) {
 	cn.PageWalks.Add(1)
 	out := []PageListed{}
-	if err := listed(cn.PageStore().List(rq.context(), storage.Whole(), func(pi storage.PageInfo) bool {
+	if err := cn.listed(cn.PageStore().List(rq.context(), storage.Whole(), func(pi storage.PageInfo) bool {
 		out = append(out, PageListed{cn.pageFile(pi.Slug), pi})
 		return true
 	})); err != nil {

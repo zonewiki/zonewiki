@@ -510,7 +510,7 @@ func (cn *Content) fillPageMeta(ctx context.Context) {
 		return
 	}
 	got := map[string]pagefiles.PageMetaEntry{}
-	if listed(cn.PageStore().Texts(ctx, storage.Whole(), func(pi storage.PageInfo, text string) bool {
+	if cn.listed(cn.PageStore().Texts(ctx, storage.Whole(), func(pi storage.PageInfo, text string) bool {
 		got[pi.Slug] = pageMetaOf(pi.Slug, pi.At, text)
 		return true
 	})) != nil {
