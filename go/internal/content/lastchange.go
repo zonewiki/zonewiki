@@ -40,7 +40,11 @@ func (cn *Content) LastCommitsSoon(rq *Req) {
 		lc.Wiki, lc.done, lc.broken = cn.Cfg.Data, nil, false
 	}
 	if lc.done == nil && !lc.broken {
-		cn.startScan(rq.PageFiles(cn))
+		// A listing that failed (the request ended) starts nothing: the
+		// scan's "no page has a last commit" would stay for every request.
+		if files, err := rq.listedPages(cn); err == nil {
+			cn.startScan(files)
+		}
 	}
 }
 
@@ -132,8 +136,8 @@ func (cn *Content) LastCommitsNow(rq *Req) bool {
 		}
 	default:
 		lc.Lock()
-		if lc.Wiki == cn.Cfg.Data && !lc.broken {
-			cn.startScan(rq.PageFiles(cn))
+		if files, err := rq.listedPages(cn); err == nil && lc.Wiki == cn.Cfg.Data && !lc.broken {
+			cn.startScan(files)
 		}
 		done, deadline = lc.done, lc.deadline
 		lc.Unlock()

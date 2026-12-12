@@ -141,6 +141,7 @@ type Store struct {
 	pageStore struct {
 		sync.Mutex
 		data  string
+		rules storage.NameRules
 		pages storage.Pages
 	}
 

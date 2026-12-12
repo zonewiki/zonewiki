@@ -308,7 +308,8 @@ So a shared name linking to another user's private page, or to a file outside th
 The wiki's own folder may be a symlink: Zonewiki follows it once, at start.
 A link swapped in for a page's file while it is read is not read either: the git store reads only the file it looked at (`os.SameFile` of the open file and its look, the open not following a link), and looks again when the file changed between the two (`TestGitstoreReadsNoLinkSwappedInBetweenItsLookAndItsOpen`).
 Content reads a page's text through the store (`Access.PageStore`), which holds every name to `SafePath`'s name rules.
-A listing of the pages that fails (a folder that can't be read, a page's name on something that is no file) lists none: the views and the search show no pages rather than a part that would pass for the whole, and the log says why (`TestPageReadsDropAListingThatFailed`).
+A listing of the pages skips an entry it can't read (a page's name on something that is no file, a folder below the top that can't be listed) and lists the rest: the views and the search show them, and the log names what was skipped (`storage.Skipped`, `TestPageReadsSkipAnEntryTheyCantRead`); what decides on the whole (a folder's move) takes the skip as an error.
+A listing that fails as a whole (the request ended, the wiki's folder can't be read) is an error: nothing kept across requests takes it (the scan of who changed the pages, the search's pages and indexes: `TestLastCommitsTakeNoListingOfAnEndedRequest`, `TestSearchKeepsItsPagesPastAnEndedRequest`).
 
 **A name the file system would read as another is refused**:
 

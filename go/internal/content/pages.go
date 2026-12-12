@@ -63,32 +63,53 @@ type Req struct {
 }
 
 // PageFiles: every page, as the store lists the whole wiki (Pages.Names),
-// once per request (rq nil: listed now). A listing that failed is none:
-// what it handed out is dropped (a shorter list would read as pages that
-// aren't there), and why is logged.
+// once per request (rq nil: listed now): listedPages, where a listing that
+// failed as a whole is none (what reads it decides nothing shared).
 func (rq *Req) PageFiles(cn *Content) []pagefiles.PageFile {
-	if rq == nil {
-		return cn.pageFiles(context.Background())
-	}
-	if rq.files == nil {
-		rq.files = cn.pageFiles(rq.context())
-	}
-	return rq.files
-}
-
-// pageFiles: PageFiles' listing, counted as a walk of the whole wiki
-// (PageWalks); none, not nil, where it failed.
-func (cn *Content) pageFiles(ctx context.Context) []pagefiles.PageFile {
-	cn.PageWalks.Add(1)
-	out := []pagefiles.PageFile{}
-	if err := cn.PageStore().Names(ctx, storage.Whole(), func(slug string) bool {
-		out = append(out, cn.pageFile(slug))
-		return true
-	}); err != nil {
-		oplog.Logf("the pages couldn't be listed: %v", err)
+	files, err := rq.listedPages(cn)
+	if err != nil {
 		return []pagefiles.PageFile{}
 	}
-	return out
+	return files
+}
+
+// listedPages: PageFiles, or the error of a listing that failed as a whole
+// (the request's context ended, the wiki's folder can't be read), which a
+// caller filling something shared across requests keeps nothing of. An
+// entry the store couldn't read is skipped (storage.Skipped) and logged.
+// Only a whole listing is kept for the request.
+func (rq *Req) listedPages(cn *Content) ([]pagefiles.PageFile, error) {
+	if rq != nil && rq.files != nil {
+		return rq.files, nil
+	}
+	cn.PageWalks.Add(1)
+	out := []pagefiles.PageFile{}
+	if err := listed(cn.PageStore().Names(rq.context(), storage.Whole(), func(slug string) bool {
+		out = append(out, cn.pageFile(slug))
+		return true
+	})); err != nil {
+		return nil, err
+	}
+	if rq != nil {
+		rq.files = out
+	}
+	return out, nil
+}
+
+// listed: a listing's error as its caller takes it: nil where the store
+// only skipped entries it couldn't read (logged, as a list shown leaves
+// them out), the error otherwise (logged, but for the request's end).
+func listed(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case storage.OnlySkipped(err):
+		oplog.Logf("the pages were listed without some: %v", err)
+		return nil
+	case !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded):
+		oplog.Logf("the pages couldn't be listed: %v", err)
+	}
+	return err
 }
 
 // pageFile: the page slug, a name the store listed, with its file in the
@@ -132,37 +153,40 @@ func (rq *Req) OpenTasks(cn *Content) []*access.Task {
 	return rq.open
 }
 
-// PageStats: every page with its file's mtime, once per request (rq nil:
-// now), so that a search's indexes look at each file once between them:
-// the store's listing with each page's facts (Pages.List), or, where the
+// ListedStats: every page with its file's mtime, once per request, so
+// that a search's indexes look at each file once between them: the
+// store's listing with each page's facts (Pages.List), or, where the
 // request listed its pages already, each of them looked at (Pages.Stat),
-// one gone meanwhile left out. A listing or a look that failed is none, as
-// in PageFiles.
-func (rq *Req) PageStats(cn *Content) []pagefiles.PageStat {
+// one gone meanwhile left out, one that couldn't be looked at skipped and
+// logged (as the listing skips it). The error of a listing that failed as
+// a whole (listedPages), which a cache shared across requests takes
+// nothing of.
+func (rq *Req) ListedStats(cn *Content) ([]pagefiles.PageStat, error) {
 	if rq != nil && rq.stats != nil {
-		return rq.stats
+		return rq.stats, nil
 	}
 	ctx, out := rq.context(), []pagefiles.PageStat{}
 	if rq != nil && rq.files != nil {
 		for _, p := range rq.files {
 			pi, err := cn.PageStore().Stat(ctx, p.Slug)
-			if errors.Is(err, storage.ErrNotExist) {
+			switch {
+			case errors.Is(err, storage.ErrNotExist):
 				continue
-			} else if err != nil {
-				oplog.Logf("the pages couldn't be listed: %v", err)
-				out = []pagefiles.PageStat{}
-				break
+			case err != nil && ctx.Err() != nil:
+				return nil, ctx.Err()
+			case err != nil:
+				oplog.Logf("the pages were listed without %s: %v", p.Slug, err)
+				continue
 			}
 			out = append(out, pagefiles.PageStat{PageFile: p, Mtime: pi.Modified})
 		}
 	} else {
 		cn.PageWalks.Add(1)
-		if err := cn.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
+		if err := listed(cn.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
 			out = append(out, pagefiles.PageStat{PageFile: cn.pageFile(pi.Slug), Mtime: pi.Modified})
 			return true
-		}); err != nil {
-			oplog.Logf("the pages couldn't be listed: %v", err)
-			out = []pagefiles.PageStat{}
+		})); err != nil {
+			return nil, err
 		}
 	}
 	if rq != nil {
@@ -174,7 +198,7 @@ func (rq *Req) PageStats(cn *Content) []pagefiles.PageStat {
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // SlugSet: every page's slug (SlugSet), once per request.

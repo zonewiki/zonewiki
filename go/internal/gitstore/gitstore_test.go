@@ -373,3 +373,44 @@ func TestGitstoreStampsAPageWrittenAnew(t *testing.T) {
 		t.Errorf("before %+v, after %+v, %v", before, after, err)
 	}
 }
+
+// A listing skips an entry it can't read (a page's name on a socket, a
+// folder below the top no one can list) and hands out every other page,
+// naming what it skipped (storage.Skipped): a list shown keeps them, a
+// decision on the whole refuses. A listing that fails as a whole (its
+// context ended) is that error, never a Skipped.
+func TestGitstoreListingsSkipWhatTheyCantRead(t *testing.T) {
+	t.Parallel()
+	st := gitstoreFails(t)
+	gitstoreUnlistable(t, st, "notes/locked")
+	l, err := net.Listen("unix", filepath.Join(st.root, "notes", "s.md"))
+	if err != nil {
+		t.Skipf("no unix socket: %v", err)
+	}
+	defer l.Close()
+	listings := map[string]func(context.Context, func(string) bool) error{
+		"Names": func(ctx context.Context, see func(string) bool) error { return st.Names(ctx, storage.Whole(), see) },
+		"List": func(ctx context.Context, see func(string) bool) error {
+			return st.List(ctx, storage.Whole(), func(pi storage.PageInfo) bool { return see(pi.Slug) })
+		},
+		"Texts": func(ctx context.Context, see func(string) bool) error {
+			return st.Texts(ctx, storage.Whole(), func(pi storage.PageInfo, _ string) bool { return see(pi.Slug) })
+		},
+	}
+	for name, list := range listings {
+		var got []string
+		err := list(context.Background(), func(slug string) bool { got = append(got, slug); return true })
+		var sk *storage.Skipped
+		if !errors.As(err, &sk) || len(sk.Entries) != 2 {
+			t.Errorf("%s past a socket and a folder it can't list: %v", name, err)
+		}
+		if slices.Sort(got); !slices.Equal(got, []string{"index", "notes/a"}) {
+			t.Errorf("%s handed out %q", name, got)
+		}
+		ended, cancel := context.WithCancel(context.Background())
+		cancel()
+		if err := list(ended, func(string) bool { return true }); !errors.Is(err, context.Canceled) || storage.OnlySkipped(err) {
+			t.Errorf("%s of an ended request: %v", name, err)
+		}
+	}
+}

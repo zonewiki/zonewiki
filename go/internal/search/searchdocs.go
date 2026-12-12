@@ -435,7 +435,7 @@ type pageCached[T any] struct {
 }
 
 // PerPage: build(slug, content, mtime) for every page of pages (listed with
-// their mtimes, rq.PageStats), from the cache where it is fresh. Entries of
+// their mtimes, rq.ListedStats), from the cache where it is fresh. Entries of
 // pages that are gone are dropped. One bad file must not fail every search:
 // a page deleted meanwhile is skipped, one that isn't UTF-8 is read with
 // stand-ins for the undecodable bytes.
@@ -527,16 +527,30 @@ func (sr *Search) pageSearchDoc(slug, path, content string, mtime time.Time) *Se
 // A page read for its doc gives its sections from the same read (ChunkDocs
 // takes them), as one read for its sections gives its doc: a page's doc and
 // its sections are stale together, and neither costs a read of its own.
+// None where the pages couldn't be listed (pageDocs).
 func (sr *Search) PageSearchDocs(rq *content.Req) []*SearchDoc {
+	docs, _ := sr.pageDocs(rq)
+	return docs
+}
+
+// pageDocs: PageSearchDocs, or the error of a listing of the pages that
+// failed as a whole (the request ended: content.Req.ListedStats), which
+// leaves the caches of the pages' docs and sections as they were: kept
+// for every request, they would lose every page.
+func (sr *Search) pageDocs(rq *content.Req) ([]*SearchDoc, error) {
+	stats, err := rq.ListedStats(sr.Content)
+	if err != nil {
+		return nil, err
+	}
 	sr.seedChunkDocs() // the pages' docs too (seededPages); before the sections' cache takes any
 	tasksKey := tasksKeyFor(rq, sr)
 	var sections []pageMade[[]*SearchDoc]
-	docs := PerPage(sr, &sr.SearchDocCache, rq.PageStats(sr.Content), func(slug, path, content string, mtime time.Time) *SearchDoc {
+	docs := PerPage(sr, &sr.SearchDocCache, stats, func(slug, path, content string, mtime time.Time) *SearchDoc {
 		sections = append(sections, pageMade[[]*SearchDoc]{slug, mtime, sr.PageChunks(slug, path, content, mtime)})
 		return sr.pageSearchDoc(slug, path, content, mtime)
 	}, tasksKey, freshDoc(tasksKey))
 	sr.ChunkDocCache.take(sections, tasksKey, freshChunks(tasksKey))
-	return docs
+	return docs, nil
 }
 
 // freshDoc: a page's doc is still the one to search while the tasks are as
@@ -555,7 +569,7 @@ func freshChunks(tasksKey string) func([]*SearchDoc, string) bool {
 
 // tasksKeyFor: TasksMtimes as a search's page docs and their sections are held
 // to it (freshDoc), asked once per request (rq nil: now), as the pages are
-// listed once (PageStats): the page index and the section index of one
+// listed once (ListedStats): the page index and the section index of one
 // search go by the same tasks, and the task files are looked at once for
 // both.
 func tasksKeyFor(rq *content.Req, sr *Search) string {
@@ -698,20 +712,32 @@ func (sr *Search) PageChunks(slug, path, content string, mtime time.Time) []*Sea
 // every task. A page's sections are stale when its own doc is
 // (PageSearchDocs, freshDoc): those of a page with [[task:…]] say the tasks'
 // titles too, so they are made anew when the tasks change, from the read
-// that makes the page's doc anew.
+// that makes the page's doc anew. Only the tasks' where the pages couldn't
+// be listed (chunkDocs).
 func (sr *Search) ChunkDocs(rq *content.Req) []*SearchDoc {
+	docs, _ := sr.chunkDocs(rq)
+	return append(docs, sr.TaskSearchDocs()...)
+}
+
+// chunkDocs: ChunkDocs' pages' sections, or the error of a listing of the
+// pages that failed as a whole, the caches left as they were (pageDocs).
+func (sr *Search) chunkDocs(rq *content.Req) ([]*SearchDoc, error) {
+	stats, err := rq.ListedStats(sr.Content)
+	if err != nil {
+		return nil, err
+	}
 	sr.seedChunkDocs()
 	tasksKey := tasksKeyFor(rq, sr)
 	var pages []pageMade[*SearchDoc]
 	var docs []*SearchDoc
-	for _, chunks := range PerPage(sr, &sr.ChunkDocCache, rq.PageStats(sr.Content), func(slug, path, content string, mtime time.Time) []*SearchDoc {
+	for _, chunks := range PerPage(sr, &sr.ChunkDocCache, stats, func(slug, path, content string, mtime time.Time) []*SearchDoc {
 		pages = append(pages, pageMade[*SearchDoc]{slug, mtime, sr.pageSearchDoc(slug, path, content, mtime)})
 		return sr.PageChunks(slug, path, content, mtime)
 	}, tasksKey, freshChunks(tasksKey)) {
 		docs = append(docs, chunks...)
 	}
 	sr.SearchDocCache.take(pages, tasksKey, freshDoc(tasksKey))
-	return append(docs, sr.TaskSearchDocs()...)
+	return docs, nil
 }
 
 // MetaVersion: changes when DocMeta does, so an older file's metas are

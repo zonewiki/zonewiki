@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -43,6 +44,23 @@ func TestLastCommitsNowAsksAgainAfterAFailedHead(t *testing.T) {
 		}
 	})
 	wantWho(t, "git again", whoFor(t, cn, alice, "p"), map[string]string{"p": "by bob"})
+}
+
+// A request that ended before its pages were listed starts no scan of
+// who changed them, the first time or when the repository moved: the
+// scan's "no page has a last commit" would be every later request's
+// (review B4.3a1 M1). The next request's scan knows them.
+func TestLastCommitsTakeNoListingOfAnEndedRequest(t *testing.T) {
+	cn := lastCommitsWiki(t)
+	commitPage(t, cn, "p.md", "alice", "Update p")
+	alice := access.AsUser("alice")
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	cn.WhoChanged(&Req{User: alice, Ctx: ended})
+	wantWho(t, "after an ended request", whoFor(t, cn, alice, "p"), map[string]string{"p": "by alice"})
+	commitPage(t, cn, "p.md", "bob", "Update p again")
+	cn.WhoChanged(&Req{User: alice, Ctx: ended})
+	wantWho(t, "moved, after an ended request", whoFor(t, cn, alice, "p"), map[string]string{"p": "by bob"})
 }
 
 // whoOfP: what by says of p.md's last change.

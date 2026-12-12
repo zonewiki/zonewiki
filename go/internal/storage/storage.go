@@ -74,11 +74,34 @@ var (
 	ErrBadScope = errors.New("a scope no store reads")
 )
 
+// Skipped: the error of a listing that went past entries it couldn't read
+// (a page's name on something that is no file, a folder below the top it
+// may not list) and handed out every other page in its scope: a list
+// shown to someone keeps what it was handed and logs this; a decision
+// that needs the whole (a folder's move, "is it empty") refuses, as for
+// any error. Tested with errors.As.
+type Skipped struct {
+	Entries []string // each skipped entry, its path in the wiki and why
+}
+
+// Error: the skipped entries.
+func (e *Skipped) Error() string {
+	return fmt.Sprintf("skipped %d entries it couldn't read: %v", len(e.Entries), e.Entries)
+}
+
+// OnlySkipped: err is a listing's Skipped (and so all else was handed
+// out), not a failure of the whole.
+func OnlySkipped(err error) bool {
+	var sk *Skipped
+	return errors.As(err, &sk)
+}
+
 // Pages: the page texts, by slug. A slug the store's NameRules refuse is
 // no page to any method. Every method takes a context and answers "not
 // there" by ErrNotExist alone; any other error means the store could not
 // say, and a listing that returns one was not whole: what it handed out
-// is to be dropped.
+// is to be dropped, but for a Skipped error (OnlySkipped), whose
+// listing handed out all it could read.
 type Pages interface {
 	// Read: the page's text, its line ends as "\n", and what it was.
 	Read(ctx context.Context, slug string) (text string, at Stamp, err error)

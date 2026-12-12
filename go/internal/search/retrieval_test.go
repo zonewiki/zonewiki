@@ -2,6 +2,7 @@ package search_test
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"math/rand"
 	"net"
@@ -24,35 +25,52 @@ import (
 	"zonewiki/internal/textsearch"
 )
 
-// A page whose file vanishes between listing and reading is left out of
-// the search, not a failed search; a link is no page at all. A page's name
-// on something that is no file (a socket) can't be listed as a page: the
-// listing fails, and the search reads none rather than a part that would
-// pass for the whole (content's PageStats).
+// A request that ended before its pages were listed (a type-ahead's
+// search the next keystroke aborted) leaves the pages' docs and sections
+// kept for every request as they were: the next search reads no page
+// again, and finds what it found (review B4.3a1 M1).
+func TestSearchKeepsItsPagesPastAnEndedRequest(t *testing.T) {
+	t.Parallel()
+	wk := testSearch(t, map[string]string{"a": "# A\n\nzzqword here\n", "b": "# B\n\nzzqword too\n"})
+	alice := access.AsUser("alice")
+	wk.SearchIndex(&content.Req{User: alice})
+	wk.ChunkIndex(&content.Req{User: alice})
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	wk.SearchIndex(&content.Req{User: alice, Ctx: ended})
+	wk.ChunkIndex(&content.Req{User: alice, Ctx: ended})
+	before := wk.PageReads.Load()
+	if n := len(wk.SearchIndex(&content.Req{User: alice}).Search("zzqword", 10)); n != 2 {
+		t.Errorf("pages found after an ended request: %d, want 2", n)
+	}
+	wk.ChunkIndex(&content.Req{User: alice})
+	if n := wk.PageReads.Load() - before; n != 0 {
+		t.Errorf("pages read again after an ended request: %d", n)
+	}
+}
+
+// A page whose file vanishes or can't be read between listing and reading is
+// left out of the search, not a failed search.
 func TestUnreadablePagesAreSkipped(t *testing.T) {
 	t.Parallel()
 	wk := testSearch(t, map[string]string{"fine": "# Fine\n\nzzqword here\n"})
-	if err := os.Symlink(filepath.Join(wk.Cfg.Data, "nowhere.md"), filepath.Join(wk.Cfg.Data, "gone.md")); err != nil {
-		t.Fatal(err)
-	}
-	searched := func() []string {
-		var slugs []string
-		for _, d := range wk.PageSearchDocs(nil) {
-			slugs = append(slugs, d.Slug)
-		}
-		return slugs
-	}
-	if slugs := searched(); len(slugs) != 1 || slugs[0] != "fine" {
-		t.Errorf("pages searched: %q", slugs)
-	}
+	// A socket by a page's name can't be read (a link is no page at all:
+	// IterPages skips it).
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(wk.Cfg.Data, "unread.md"), Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	l.SetUnlinkOnClose(false)
 	l.Close()
-	if slugs := searched(); len(slugs) != 0 {
-		t.Errorf("pages searched beside a socket by a page's name: %q, want none", slugs)
+	if err := os.Symlink(filepath.Join(wk.Cfg.Data, "nowhere.md"), filepath.Join(wk.Cfg.Data, "gone.md")); err != nil {
+		t.Fatal(err)
+	}
+	var slugs []string
+	for _, d := range wk.PageSearchDocs(nil) {
+		slugs = append(slugs, d.Slug)
+	}
+	if len(slugs) != 1 || slugs[0] != "fine" {
+		t.Errorf("pages searched: %q", slugs)
 	}
 }
 
@@ -433,7 +451,11 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 		t.Errorf("tokens %v", d.IndexTokens(wk.Search))
 	}
 	var tulips *search.SearchDoc
-	for _, chunks := range search.PerPage(wk.Search, &wk.ChunkDocCache, (*content.Req)(nil).PageStats(wk.Content), wk.PageChunks, "", nil) {
+	stats, err := (*content.Req)(nil).ListedStats(wk.Content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, chunks := range search.PerPage(wk.Search, &wk.ChunkDocCache, stats, wk.PageChunks, "", nil) {
 		for _, c := range chunks {
 			if c.Heading(wk.Search) == "Tulips" {
 				tulips = c

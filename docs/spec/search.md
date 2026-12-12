@@ -383,7 +383,7 @@ Only when the changes pass 2% of the docs (`MaxChanges`, at least 32) is it buil
 Each place's index is kept this way, the shared place's as any other's, each for itself (`DocSet`: `update`, `settle`, `build`): a change in one is no change to another.
 
 `IterPages` walks the wiki skipping `_*` and hidden folders (`SkipDir`), instead of walking `.git`'s objects;
-a search lists the pages and their files' mtimes once (`rq.PageStats`), for both its indexes and its results' task lists, instead of walking and checking every file three times.
+a search lists the pages and their files' mtimes once (`rq.ListedStats`; a listing that failed as a whole, the request ended, leaves the pages' docs and indexes kept for every request as they were), for both its indexes and its results' task lists, instead of walking and checking every file three times.
 Likewise it looks at the task files' times once for what its page docs and their sections are held to (`tasksKeyFor`): both indexes of one search go by the same tasks.
 
 ## Ranking

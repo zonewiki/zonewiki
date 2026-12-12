@@ -776,16 +776,26 @@ func (c *tokenCache) of(sr *Search, d *SearchDoc) []string {
 	return toks
 }
 
-// SearchIndex: the index rq searches (nil: Zonewiki itself, over everything).
+// SearchIndex: the index rq searches (nil: Zonewiki itself, over
+// everything). An empty one where the pages couldn't be listed (the
+// request ended): the indexes kept for every request stay as they were.
 func (sr *Search) SearchIndex(rq *content.Req) *DocIndex {
-	return sr.SearchIndexCache.Get(sr, rq, sr.SearchDocs(rq))
+	docs, err := sr.pageDocs(rq)
+	if err != nil {
+		return sr.NewDocIndex(nil)
+	}
+	return sr.SearchIndexCache.Get(sr, rq, append(docs, sr.TaskSearchDocs()...))
 }
 
 // ChunkIndex: BM25 over page sections and tasks (a task is one
 // result, like a section), as the browser search ranks pages and tasks
-// together.
+// together. An empty one where the pages couldn't be listed (SearchIndex).
 func (sr *Search) ChunkIndex(rq *content.Req) *DocIndex {
-	return sr.ChunkIndexCache.Get(sr, rq, sr.ChunkDocs(rq))
+	docs, err := sr.chunkDocs(rq)
+	if err != nil {
+		return sr.NewDocIndex(nil)
+	}
+	return sr.ChunkIndexCache.Get(sr, rq, append(docs, sr.TaskSearchDocs()...))
 }
 
 // startFiles: the places' index files as a start finds them (each place's

@@ -1,7 +1,8 @@
 // The git store's walk of the pages (Names, List, Texts) and its folders
 // one level at a time (Folders): access's walk of the wiki (walkPages),
 // with the name rules handed in and a scope in place of its under, and
-// every error of the file system returned, never taken for fewer pages.
+// every error of the file system returned, never taken for fewer pages:
+// an entry it can't read is skipped and named (storage.Skipped).
 
 package gitstore
 
@@ -20,10 +21,14 @@ import (
 // name rules accept, in a folder they accept (no "_" or "." folder, a "~"
 // only where the users' folders have it), reached through no symlink (a
 // link is no page and no folder: the walk goes into none). page answers
-// false to end the walk. The zero Scope walks nothing. An error of the
-// file system ends the walk with it (a folder that can't be listed is no
-// folder without pages); a file or folder that went away meanwhile is
-// gone, not an error. So is the walk's end: ctx's error.
+// false to end the walk, or a skipEntry error to have the page skipped.
+// The zero Scope walks nothing. An entry it can't read (a folder below
+// the top that can't be listed, a page's name on something that is no
+// file, a page page couldn't look at) is skipped, the walk going on, and
+// named in the storage.Skipped it returns at its end: never fewer pages
+// unsaid. A file or folder that went away meanwhile is gone, not an
+// error. The top that can't be listed, and ctx's end, end the walk with
+// their error.
 func (s *Store) walk(ctx context.Context, in storage.Scope, page func(p, slug string, d fs.DirEntry) (bool, error)) error {
 	if in.Empty() {
 		return nil
@@ -31,38 +36,70 @@ func (s *Store) walk(ctx context.Context, in storage.Scope, page func(p, slug st
 	if err := in.Valid(s.rules, storage.PagesOnly); err != nil {
 		return err
 	}
-	root := s.root
-	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil && p != root && errors.Is(err, fs.ErrNotExist):
-			return nil
-		case err != nil:
-			return err
-		case p == root:
-			return nil
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		slug, err := s.pageAt(in, root, p, d)
-		if slug == "" || err != nil {
-			return err
-		}
-		goOn, err := page(p, slug, d)
-		if err != nil {
-			return err
-		}
-		if !goOn {
-			return filepath.SkipAll
-		}
-		return nil
-	})
+	w := walker{s: s, ctx: ctx, in: in, page: page}
+	err := filepath.WalkDir(s.root, w.visit)
+	if err == nil && w.skipped != nil {
+		return &storage.Skipped{Entries: w.skipped}
+	}
+	return err
 }
+
+// walker: one walk's state (walk): what it hands pages to, and what it
+// skipped.
+type walker struct {
+	s       *Store
+	ctx     context.Context
+	in      storage.Scope
+	page    func(p, slug string, d fs.DirEntry) (bool, error)
+	skipped []string
+}
+
+// visit: filepath.WalkDir's function for the entry p (walk).
+func (w *walker) visit(p string, d fs.DirEntry, err error) error {
+	root := w.s.root
+	switch {
+	case err != nil && p != root && errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil && p != root:
+		w.skipped = append(w.skipped, err.Error())
+		return filepath.SkipDir
+	case err != nil:
+		return err
+	case p == root:
+		return nil
+	}
+	if err := w.ctx.Err(); err != nil {
+		return err
+	}
+	slug, err := w.s.pageAt(w.in, root, p, d)
+	if slug == "" || err != nil {
+		return w.skip(err)
+	}
+	goOn, err := w.page(p, slug, d)
+	if err == nil && !goOn {
+		return filepath.SkipAll
+	}
+	return w.skip(err)
+}
+
+// skip: err, but for a skipEntry, which is noted (skipped) and the walk
+// goes on.
+func (w *walker) skip(err error) error {
+	var sk skipEntry
+	if errors.As(err, &sk) {
+		w.skipped = append(w.skipped, sk.Error())
+		return nil
+	}
+	return err
+}
+
+// skipEntry: a page the walk skips (walk), with why.
+type skipEntry struct{ error }
 
 // pageAt: the slug of the page at p (d its entry) where the walk hands it
 // out; "" where it doesn't, with filepath.SkipDir for a folder it doesn't
-// go into (a link is neither page nor folder), or an error for a page's
-// name on something that is no file.
+// go into (a link is neither page nor folder), or a skipEntry for a
+// page's name on something that is no file.
 func (s *Store) pageAt(in storage.Scope, root, p string, d fs.DirEntry) (string, error) {
 	if d.Type()&fs.ModeSymlink != 0 {
 		return "", nil
@@ -83,7 +120,7 @@ func (s *Store) pageAt(in storage.Scope, root, p string, d fs.DirEntry) (string,
 	case !ok || !s.rules.PageOK(slug) || !in.Covers(slug):
 		return "", nil
 	case !d.Type().IsRegular():
-		return "", fmt.Errorf("%s: the page's file is no file (%v)", rel, d.Type())
+		return "", skipEntry{fmt.Errorf("%s: the page's file is no file (%v)", rel, d.Type())}
 	}
 	return slug, nil
 }
@@ -101,7 +138,7 @@ func (s *Store) List(ctx context.Context, in storage.Scope, see func(storage.Pag
 		case errors.Is(err, fs.ErrNotExist):
 			return true, nil
 		case err != nil:
-			return false, err
+			return true, skipEntry{err}
 		}
 		return see(pageInfo(slug, st)), nil
 	})
@@ -115,7 +152,7 @@ func (s *Store) Texts(ctx context.Context, in storage.Scope, see func(storage.Pa
 		case errors.Is(err, fs.ErrNotExist):
 			return true, nil
 		case err != nil:
-			return false, err
+			return true, skipEntry{err}
 		}
 		return see(pageInfo(slug, st), text), nil
 	})

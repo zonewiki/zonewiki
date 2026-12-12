@@ -7,28 +7,46 @@ package store
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"reflect"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/storage"
 )
 
 // OpenPages: the wiki's pages (storage.Pages) in its folder cfg.Data,
 // holding to rules on every method: the access layer's, the one caller
-// (Access.PageStore), whose rules are the same every time. Opened once a
-// folder (a test may set another). Where it can't be opened (a folder
-// whose links can't be followed), a store that answers every call with
-// that error: never one that reads as "no page there".
+// (Access.PageStore). Opened once a folder (a test may set another) and
+// kept; one that couldn't be opened (a folder whose links can't be
+// followed, a mount not there yet) is tried again on the next call. Where
+// it can't be opened, or rules are others than the store was opened on (a
+// second caller's: its functions not the same), a store that answers
+// every call with why: never one that reads as "no page there".
 func (st *Store) OpenPages(rules storage.NameRules) storage.Pages {
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
-	if st.pageStore.pages == nil || st.pageStore.data != st.Cfg.Data {
-		st.pageStore.data = st.Cfg.Data
-		if gs, err := gitstore.Open(st.Cfg.Data, rules); err != nil {
-			st.pageStore.pages = unopened{err}
-		} else {
-			st.pageStore.pages = gs
+	ps := &st.pageStore
+	if ps.pages != nil && ps.data == st.Cfg.Data {
+		if !sameRules(ps.rules, rules) {
+			return unopened{errors.New("the pages' store was opened on other name rules")}
 		}
+		return ps.pages
 	}
-	return st.pageStore.pages
+	gs, err := gitstore.Open(st.Cfg.Data, rules)
+	if err != nil {
+		// Not wrapped: a folder not there would read as "no page" (ErrNotExist).
+		return unopened{fmt.Errorf("the pages' store couldn't be opened: %v", err)}
+	}
+	ps.data, ps.rules, ps.pages = st.Cfg.Data, rules, gs
+	return gs
+}
+
+// sameRules: a and b are the same functions, by their code (two closures
+// of one function pass as the same: the one caller hands package
+// functions).
+func sameRules(a, b storage.NameRules) bool {
+	return reflect.ValueOf(a.Page).Pointer() == reflect.ValueOf(b.Page).Pointer() &&
+		reflect.ValueOf(a.File).Pointer() == reflect.ValueOf(b.File).Pointer()
 }
 
 // unopened: the pages of a store that couldn't be opened: every call fails
