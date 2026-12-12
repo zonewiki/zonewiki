@@ -84,6 +84,9 @@ func (cn *Content) RestoreDeletedOp(user access.Asker, slug, sha, suffix string)
 		path = cn.SafePath(slug)
 	}
 	if path == "" {
+		if err := cn.pathUnjudged(user, slug); err != nil {
+			return false, err
+		}
 		return false, cn.RefuseNotWritable(user, slug, msgNoPage.With(slug))
 	}
 	if err := cn.pageTaken(slug); err != nil {
@@ -95,6 +98,32 @@ func (cn *Content) RestoreDeletedOp(user access.Asker, slug, sha, suffix string)
 	}
 	_, kept, err = cn.restoreText(user, path, slug, content, mdtext.RunePrefix(version, 7), suffix)
 	return kept, err
+}
+
+// unsafeRefusal: why SafePath gave slug no file: the store's error where
+// it couldn't judge the path and user may write there (pathUnjudged),
+// else the name's refusal (pagefiles.UnsafeRefusal).
+func (cn *Content) unsafeRefusal(user access.Asker, slug string) error {
+	if err := cn.pathUnjudged(user, slug); err != nil {
+		return err
+	}
+	return pagefiles.UnsafeRefusal(slug, false)
+}
+
+// pathUnjudged: where SafePath gave slug no file, the store's error for a
+// name the rules take (access.SafeSlug) whose path the store couldn't
+// judge (a folder on the way it may not look in, a link that leads
+// nowhere it can follow): that error, not a refusal of the name nor "no
+// page", is the answer, as pageThere's where SafePath gave a file. Only
+// to a user who may write slug (one who may not is told what they'd be
+// told anyway, of nothing on the disk); nil otherwise, and where the
+// store says no page is there.
+func (cn *Content) pathUnjudged(user access.Asker, slug string) error {
+	if _, named := access.SafeSlug(slug); !named || !cn.CanWrite(user, slug) {
+		return nil
+	}
+	_, err := cn.pageThere(context.Background(), slug)
+	return err
 }
 
 // pageTaken: nil where no page is at slug, a name user may write (the
@@ -195,7 +224,7 @@ func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err 
 			path := cn.SafePath(p.Slug)
 			switch {
 			case path == "":
-				return 0, pagefiles.UnsafeRefusal(p.Slug, false)
+				return 0, cn.unsafeRefusal(user, p.Slug)
 			case !cn.CanWrite(user, p.Slug):
 				return 0, cn.RefuseNotWritable(user, p.Slug, msgPageFolderNotYours.With(p.Slug, cn.NotYoursFolder(p.Slug)))
 			}

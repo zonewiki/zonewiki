@@ -38,7 +38,11 @@ func (cn *Content) WritablePage(user access.Asker, slug string) (string, error) 
 		p = cn.SafePath(slug)
 	}
 	there := false
-	if p != "" {
+	if p == "" {
+		if err := cn.pathUnjudged(user, slug); err != nil {
+			return "", err
+		}
+	} else {
 		var err error
 		if there, err = cn.pageThere(context.Background(), slug); err != nil {
 			return "", err

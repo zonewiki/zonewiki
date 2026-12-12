@@ -52,7 +52,7 @@ func (cn *Content) checkTarget(user access.Asker, slug, newSlug, yes string) err
 	newPath := cn.SafePath(newSlug)
 	switch {
 	case newPath == "":
-		return pagefiles.UnsafeRefusal(newSlug, false)
+		return cn.unsafeRefusal(user, newSlug)
 	case cn.ReadOnly(user, newSlug):
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, newSlug))
 	case !cn.CanWrite(user, newSlug):

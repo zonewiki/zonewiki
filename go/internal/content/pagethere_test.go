@@ -20,13 +20,16 @@ import (
 
 // pageThereUnsayable makes a look at the page d/memo fail, and not as
 // "not there": no permission on its folder d (as a test run as root
-// can't, skipped then), or a file d where its folder would be.
+// with its DAC capabilities can't, skipped then), a link d that leads to
+// itself, which no look can follow, as root too, or a folder in the
+// page's file's place. (A file d where its folder would be is no page:
+// not there, B4.4a's throughAFile.)
 func pageThereUnsayable(t *testing.T, cn *Content, how string) {
 	t.Helper()
 	d := filepath.Join(cn.Cfg.Data, "d")
 	switch how {
 	case "no permission":
-		if os.Geteuid() == 0 {
+		if !folderModeHolds(t) {
 			t.Skip("root reads a folder without permission")
 		}
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -36,8 +39,12 @@ func pageThereUnsayable(t *testing.T, cn *Content, how string) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Chmod(d, 0o755) })
+	case "a link loop on the way":
+		if err := os.Symlink("d", d); err != nil {
+			t.Fatal(err)
+		}
 	default:
-		if err := os.WriteFile(d, []byte("x"), 0o644); err != nil {
+		if err := os.MkdirAll(filepath.Join(d, "memo.md"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -59,7 +66,7 @@ func pageThereRefused(t *testing.T, what string, err error) {
 // what it holds uncommitted is never taken for nothing; and it is no page
 // to change.
 func TestPageThereTakesWhatItCantSayForNoFreeName(t *testing.T) {
-	for _, how := range []string{"no permission", "a file on the way"} {
+	for _, how := range []string{"no permission", "a link loop on the way", "a folder in its place"} {
 		t.Run(how, func(t *testing.T) {
 			cn := moveHistoryContent(t)
 			alice := access.AsUser("alice")
@@ -135,19 +142,17 @@ func TestPageThereSkipIsLoggedOnce(t *testing.T) {
 	}
 }
 
-// pageThereBlocked makes a look at the page slug fail, as root too: a file
-// where its folder would be ("a file on the way"), or a socket by its
-// file's name, which a write's rename would replace. The check it returns
+// pageThereBlocked makes a look at the page slug fail, as root too: a
+// folder in its file's place ("a folder in its place"; a file where its
+// folder would be is no page: not there, B4.4a's throughAFile), or a
+// socket by its file's name, which a write's rename would replace. The check it returns
 // fails the test where the obstacle was changed.
 func pageThereBlocked(t *testing.T, cn *Content, how, slug string) func() {
 	t.Helper()
 	file := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md")
-	at, mode := filepath.Dir(file), fs.FileMode(0)
-	if how == "a file on the way" {
-		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(at, []byte("x"), 0o644); err != nil {
+	at, mode := file, fs.ModeDir
+	if how == "a folder in its place" {
+		if err := os.MkdirAll(at, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	} else {
@@ -208,7 +213,7 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 			return err
 		}},
 	}
-	for _, how := range []string{"a file on the way", "a socket by its name"} {
+	for _, how := range []string{"a folder in its place", "a socket by its name"} {
 		for _, g := range guards {
 			t.Run(how+"/"+g.name, func(t *testing.T) {
 				cn := moveHistoryContent(t)
