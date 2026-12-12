@@ -1,9 +1,9 @@
 # Project structure
 
 A map of the repository: what each folder and package is for, and where to
-look for what. What a single Go file is for is said in its own header
-comment (go/structure_guard_test.go keeps one on every file), and gopls
-lists what it declares (`./run.sh ask`, AGENTS.md "Asking about the
+look for what. What one Go file is for is in its header comment
+(go/structure_guard_test.go keeps one on every file), and gopls lists
+what it declares (`./run.sh ask`, AGENTS.md "Asking about the
 code"); so this file names files only where a folder's role needs them.
 `AGENTS.md` points here; keep it current when the structure changes, and
 short (TestReadFirstDocsStaySmall).
@@ -13,13 +13,13 @@ short (TestReadFirstDocsStaySmall).
 ```
 /
 ├── AGENTS.md, README.md, CONTRIBUTING.md, SECURITY.md   # How to work on Zonewiki (the spec's index); for people who find the repo; how a change gets in; how to report a vulnerability
-├── LICENSE, THIRD_PARTY_LICENSES  # AGPL-3.0-or-later; Go's, the Go modules' and the model's licenses (the vendored libraries' are next to them)
+├── LICENSE, THIRD_PARTY_LICENSES  # AGPL-3.0-or-later; Go's, the Go modules' and the model's licenses (the vendored libraries' are beside them)
 ├── zonefiles.go, go.mod    # Package zonefiles, a module of its own: Zonewiki's own files built into the binary (go:embed: public/, README.md, the manual, the spec, the screenshots, the licenses); go:embed reaches only below its folder, so go/go.mod takes it from ../ (replace)
 ├── docs/manual/            # The manual, for users (Manual in AGENTS.md); /help shows it
 ├── docs/spec/              # The feature spec, one file per area (Spec in AGENTS.md)
 ├── docs/structure.md       # This file
 ├── docs/licenses/          # mermaid_notices.py: public/vendor/mermaid/THIRD_PARTY_LICENSES from the bundle's source map
-├── docs/screenshots/       # The README's and the manual's screenshots + make_screenshots.py (./run.sh screenshots)
+├── docs/screenshots/       # The README's and manual's screenshots + make_screenshots.py (./run.sh screenshots)
 ├── docs/logo/              # The logo (the mark with "Zonewiki" in Source Serif 4, light and dark; GitHub's social preview); make_logo.py writes the SVGs, with --png the PNGs and home-screen icons
 ├── Containerfile           # The image: a Go build stage (the big vendored bundles packed by scripts/pack-vendor.sh), the model (opt-in), an Ubuntu 26.04 LTS runtime
 ├── Containerfile.tools     # Tools image: Go with gcc (race detector), Playwright + Chromium, the tests' Python packages, Node, ESLint and TypeScript, gitleaks, git, pngquant, gopls and ast-grep
