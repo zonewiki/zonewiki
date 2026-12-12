@@ -600,3 +600,26 @@ class TestOneAddressOneUser:
         r = zonewiki("user", "email", "erin", "al\u0130ce@example.org", data=by_address)
         assert r.returncode == 1 and ("alice has the address" in r.stderr or "isn't a mail address" in r.stderr), r.stderr
         assert "email" not in section(by_address, "erin")
+
+
+def test_a_change_of_address_says_a_file_it_cant_read_without_the_path(bob, wiki):
+    # The settings file is named by its name in the wiki's folder, never by
+    # the server's path to it (setPending's error, withoutDataPath).
+    from tests.test_admin import settings_file_unreadable
+    with settings_file_unreadable(wiki):
+        resp = set_address(bob, "bob@example.org")
+    body = resp.data.decode()
+    assert resp.status_code == 409 and ".zone/config" in body, body
+    assert str(wiki) not in body
+
+
+def test_a_confirm_link_says_a_file_it_cant_read_without_the_path(bob, wiki):
+    # POST only: opening the link (GET) shows the form and changes nothing.
+    from tests.test_admin import settings_file_unreadable
+    assert set_address(bob, "bob@example.org").status_code == 303
+    (confirm,) = outbox(wiki, 1)
+    with settings_file_unreadable(wiki):
+        resp = bob.post(link(confirm), headers=HOST)
+    body = resp.data.decode()
+    assert resp.status_code == 409 and ".zone/config" in body, body
+    assert str(wiki) not in body
