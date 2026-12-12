@@ -85,6 +85,7 @@ var wikiLayerOf = map[string]string{
 	"spacefolders.go":    "spaces",
 	"spacemoves.go":      "spaces",
 	"spaceops.go":        "spaces",
+	"spacesstruct.go":    "spaces",
 	"spacetransfer.go":   "spaces",
 	"spaceview.go":       "spaces",
 	// start

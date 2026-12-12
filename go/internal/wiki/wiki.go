@@ -20,7 +20,6 @@ package wiki
 
 import (
 	"sync"
-	"sync/atomic"
 	"time"
 	"zonewiki/internal/content"
 	"zonewiki/internal/news"
@@ -115,11 +114,12 @@ type Wiki struct {
 	// are the wiki's (wk.DigestsSent, wk.Tellables(…)); made by NewWiki.
 	*news.News
 
-	// Page writes: the locks, and what waits for a write.
+	// Spaces: the wiki's spaces (spacesstruct.go: the links' and removed
+	// users' locks, the hourly caps) on the same Content and News.
+	// Embedded, so its fields and methods are the wiki's
+	// (wk.SignupsByClient, wk.ChangeSettings(…)); made by NewWiki.
+	*Spaces
 
-	// linksMu with the file lock: one change of the welcome links at a
-	// time, the server's and a command's (changeLinks).
-	linksMu sync.Mutex
 	// ImportsMu: the imports' folder lock, held to find, add and remove
 	// one, never while unpacking or writing; busy: those being imported
 	// now, which no sweep or Cancel removes meanwhile.
@@ -128,37 +128,10 @@ type Wiki struct {
 		Busy map[string]bool
 	}
 
-	// Measures.
-
-	// SpacesLogReads counts SpacesChanges' reads of the spaces log (a
-	// test's measure).
-	SpacesLogReads atomic.Int64
-
-	// People: their sessions and sign-ins, what slows down or caps what
-	// they try, their connections, mails and watches, and the wiki's use.
-
 	// SessionKey: the key session cookies are signed with (store.SecretKey), set
 	// in main before the wiki answers a request.
 	SessionKey []byte
-	// SignupsByClient, SignupsInAll: the mails sent for sign-ups in the last
-	// hour, per client and in all (signupsPerClient, signupsPerHour).
-	SignupsByClient, SignupsInAll *hourlyCap
-	// ResetsByClient: the asks for a reset link by mail in the last hour,
-	// per client (resetsPerClient; forgot.go, forgotweb.go).
-	ResetsByClient *hourlyCap
-	// removedMu with the file lock: one change of the removed users' file
-	// at a time, the server's and a command's.
-	removedMu sync.Mutex
-	// linksMade: the welcome links each admin made in the last hour, at
-	// most LinksPerHour.
-	linksMade *hourlyCap
 }
-
-// Asks for a reset link by mail a client makes in an hour, at most,
-// whoever they name (Wiki.ResetsByClient, in memory: a restart forgets): so
-// one visitor can't spend the wiki's hourly cap (resetsPerWikiHour in
-// forgotweb.go) and keep every user's link back.
-const resetsPerClient = 5
 
 // NewWiki: a wiki that keeps nothing yet.
 func NewWiki() *Wiki {
@@ -167,11 +140,7 @@ func NewWiki() *Wiki {
 	wk.Content = content.New(st, content.Hooks{TaskWritten: wk.taskWritten})
 	wk.Search = search.New(wk.Content)
 	wk.News = news.New(wk.Content)
-
-	wk.SignupsByClient, wk.SignupsInAll = newHourlyCap(signupsPerClient), newHourlyCap(signupsPerHour)
-	wk.linksMade = newHourlyCap(LinksPerHour)
-	wk.ResetsByClient = newHourlyCap(resetsPerClient)
-
+	wk.Spaces = newSpaces(wk.Content, wk.News)
 	return wk
 }
 
