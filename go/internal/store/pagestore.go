@@ -25,7 +25,7 @@ type Pages interface {
 
 // OpenPages: the wiki's pages (Pages) in its folder cfg.Data,
 // holding to rules on every method: the access layer's, which its one
-// caller (Access.PageStore) hands on every call, the same each time (its
+// caller (access's wikiPages, behind Access.PageStore) hands on every call, the same each time (its
 // package's pageRules): the store keeps those it was first opened on (a
 // caller with other rules would be held to those: functions can't be
 // compared, so none is looked for; so a second caller fails

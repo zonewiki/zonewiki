@@ -654,7 +654,8 @@ var storageReadsToday = map[string]int{
 // rules of that first call (store.OpenPages: functions can't be compared,
 // so a later caller's are never looked at): a second caller, opening it
 // first with rules of its own, would hold the access layer's page store to
-// those. So OpenPages has one caller, Access.PageStore, which hands the
+// those. So OpenPages has one caller, access's wikiPages (Access.PageStore
+// and what access asks of the store beside the pages), which hands the
 // access layer's pageRules every time; a use anywhere else (a call or a
 // value handed on) fails here. Not seen: the tests, which open stores of
 // their own folders, and a call through an interface of the caller's own
@@ -672,6 +673,6 @@ func TestThePageStoreIsOpenedByAccessAlone(t *testing.T) {
 		id, ok := n.(*ast.Ident)
 		return ok && s.info.Uses[id] == open
 	})
-	holdTo(t, nil, found, map[string]int{"internal/access/pagepaths.go PageStore": 1}, "an opening of the pages' store (Store.OpenPages) but Access.PageStore's",
+	holdTo(t, nil, found, map[string]int{"internal/access/pagepaths.go wikiPages": 1}, "an opening of the pages' store (Store.OpenPages) but access's wikiPages'",
 		"Ask Access.PageStore for the pages, which opens them on the access layer's name rules.")
 }
