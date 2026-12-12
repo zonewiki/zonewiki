@@ -41,7 +41,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
 	"zonewiki/internal/textsearch"
@@ -384,21 +383,21 @@ type Embedder interface {
 
 // ── The index ────────────────────────────────────────────────────────────────
 
-// semPage is a page in the index: its file's mtime (as Python's st_mtime)
-// and its chunks, [hash, text] each, and whether the file they were made
+// semPage is a page in the index: its file's stamp (File.Stamp) and its
+// chunks, [hash, text] each, and whether the file they were made
 // from had a [[task:…]]: then they say its tasks' titles (Source.Text), and
 // so do their vectors, which are for who sees tasks alone (SearchWhere,
 // RelatedWhere). It is the fact of the read the chunks came from, not of
 // the page as it is now, which may have been saved since.
 type semPage struct {
-	Mtime    float64     `json:"mtime"`
+	Stamp    string      `json:"stamp"` // "" in a cache from before stamps (it kept "mtime"): read again once, its vectors kept
 	Chunks   [][2]string `json:"chunks"`
 	TaskRefs bool        `json:"task_refs,omitempty"`
 	prose    int         // proseChars of its chunks
 }
 
-func newSemPage(mtime float64, chunks [][2]string) *semPage {
-	p := &semPage{Mtime: mtime, Chunks: chunks}
+func newSemPage(stamp string, chunks [][2]string) *semPage {
+	p := &semPage{Stamp: stamp, Chunks: chunks}
 	p.countProse()
 	return p
 }
@@ -428,8 +427,9 @@ type semCache struct {
 // not; Text also by RelatedToText, MinScore by a query, with neither.
 type Source struct {
 	// Files: the pages on disk by slug, and their slugs in the wiki's
-	// order.
-	Files func() (map[string]File, []string)
+	// order; an error where they couldn't be listed as a whole, and a sync
+	// then keeps the index as it is (it would drop every page).
+	Files func() (map[string]File, []string, error)
 	// ReadText: a page file's text.
 	ReadText func(path string) (string, error)
 	// Text: a page's text as it is embedded, its title and its body.
@@ -629,12 +629,6 @@ func (x *Index) meanOf(p *semPage, vecs map[string][]float32) []float32 {
 	return meanVec(vs)
 }
 
-// MtimeSeconds: a file time as a float of seconds, as the cache keeps it
-// (st_mtime).
-func MtimeSeconds(t time.Time) float64 {
-	return float64(t.Unix()) + float64(t.Nanosecond())*1e-9
-}
-
 // semanticChunks: a page's (title, body) as the index's chunks, [hash,
 // text] each; a page with only a title is one chunk of its title.
 func semanticChunks(title, body string) [][2]string {
@@ -661,7 +655,11 @@ func (x *Index) Sync() bool {
 // without mu, as only a sync replaces it, and takes mu only to replace it
 // (replaceState).
 func (x *Index) doSync() bool {
-	current, order := x.src.Files()
+	current, order, err := x.src.Files()
+	if err != nil {
+		Logf("the pages couldn't be listed, the index kept as it is: %v", err)
+		return false
+	}
 	pages := map[string]*semPage{}
 	for slug, p := range x.pages {
 		if _, ok := current[slug]; ok {
@@ -683,10 +681,12 @@ func (x *Index) doSync() bool {
 	return true
 }
 
-// File: a page's file as a sync finds it on disk, its path and mtime.
+// File: a page's file as a sync finds it on disk: its path, and its stamp
+// written down (storage.Stamp.String), which changes when the file does,
+// a hand edit that keeps its time too.
 type File struct {
 	Path  string
-	Mtime float64
+	Stamp string
 }
 
 // embedTodo: what a sync has to embed, the text by its hash, and the hashes
@@ -710,7 +710,7 @@ func (t *embedTodo) want(h, text string) {
 	t.texts[h] = text
 }
 
-// readChangedPages reads the pages whose file is new or has another mtime
+// readChangedPages reads the pages whose file is new or has another stamp
 // than pages has for it, makes each its chunks in pages, and wants the
 // chunks that have no vector. Whether it read any. Called with syncMu
 // held; it reads no index state but through todo.
@@ -718,7 +718,7 @@ func (x *Index) readChangedPages(current map[string]File, order []string, pages 
 	changed := false
 	for _, slug := range order {
 		f := current[slug]
-		if old := pages[slug]; old != nil && old.Mtime == f.Mtime {
+		if old := pages[slug]; old != nil && old.Stamp == f.Stamp {
 			continue
 		}
 		content, err := x.src.ReadText(f.Path)
@@ -731,7 +731,7 @@ func (x *Index) readChangedPages(current map[string]File, order []string, pages 
 		for _, c := range chunks {
 			todo.want(c[0], strings.TrimSpace(title+"\n"+c[1]))
 		}
-		pages[slug] = newSemPage(f.Mtime, chunks)
+		pages[slug] = newSemPage(f.Stamp, chunks)
 		pages[slug].TaskRefs = x.src.TaskRefs(content) // of the read its chunks are from
 		changed = true
 	}

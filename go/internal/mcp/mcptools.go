@@ -757,6 +757,9 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 		return "", err
 	}
 	rq := &wiki.Req{User: user}
+	if err := tl.wk.PagesListed(rq); err != nil {
+		return "", fmt.Errorf("the pages couldn't be listed, so nothing was searched: %w", err) // not "no matching sections"
+	}
 	tl.wk.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
 	hits := tl.wk.Retrieve(rq, query, limit, under, quicknote)
 	tl.wk.LogQuery(query, under, hits)

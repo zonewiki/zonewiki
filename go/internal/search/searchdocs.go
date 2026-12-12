@@ -10,11 +10,11 @@
 package search
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"maps"
 	"math"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/render"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
@@ -40,7 +41,7 @@ import (
 // does only for the docs it shows.
 type SearchDoc struct {
 	Slug, Title string          // the page's slug (the tasks folder's for a task), and the title a hit shows
-	Mtime       time.Time       // a page's or section's file
+	Mtime       time.Time       // a page's or section's file, as shown
 	Tags        []string        // for #tag queries
 	Tokens      func() []string // a task's tokens (and a test doc's); a page's and a section's come from its file (IndexTokens)
 	TaskRefs    bool            // a page with [[task:…]], or a section of one, indexed with the task app's titles
@@ -264,13 +265,12 @@ func (d *SearchDoc) HasPhrase(sr *Search, phrase string) bool {
 
 // DocFile: the file a page's docs were made from, which their texts are
 // read from again; the page doc has one, and its sections share another.
-// mtime: the file's when the docs were made. stale: the file was read since
-// and is no longer one for the index its docs are in (SearchDoc.read), so
-// they are made anew whatever its mtime says (two saves within one tick of
-// the file system's clock leave it the same).
+// at: the file's stamp when the docs were made. stale: the file was read
+// since and is no longer one for the index its docs are in
+// (SearchDoc.read), so they are made anew whatever its stamp says.
 type DocFile struct {
 	slug, Path string
-	mtime      time.Time
+	at         storage.Stamp
 	stale      atomic.Bool
 }
 
@@ -292,7 +292,7 @@ type TextCache struct {
 }
 
 // fileTexts: a page doc's text, or each of its sections' (nil: the file
-// can't be read); same: the file still had the mtime its docs were made at;
+// can't be read); same: the file read had the stamp its docs were made at;
 // taskRefs: the file as read has a [[task:…]], so the texts may say tasks'
 // titles (SearchDoc.read).
 type fileTexts struct {
@@ -320,11 +320,9 @@ func (c *TextCache) of(sr *Search, f *DocFile, sections bool) (fileTexts, bool) 
 		return t, t.texts != nil
 	}
 	sr.PageReads.Add(1)
-	content, err := pagefiles.ReadText(f.Path)
+	content, at, err := sr.PageStore().Read(context.Background(), f.slug)
 	if err == nil {
-		// Its mtime after the read: if it's the docs', so is what was read.
-		st, err := os.Stat(f.Path)
-		t.same = err == nil && st.ModTime().Equal(f.mtime)
+		t.same = at == f.at // the stamp of what was read
 		content = strings.ToValidUTF8(content, "�")
 		t.taskRefs = tasksyntax.TaskRefRE.MatchString(content)
 		if sections {
@@ -397,7 +395,7 @@ func (sr *Search) taskRefsAsTitles(slug, content string) string {
 // indexKeyVersion: changes when what a doc's tokens are made of, or how
 // they are made (textsearch.Tokenize), changes, so that no index file on disk
 // is taken for docs it no longer fits.
-const indexKeyVersion = "1"
+const indexKeyVersion = "2" // 2: the docs' metas keep their files' stamps (MetaVersion 2): every index file is written anew once
 
 // DocKey: a doc's key in an index file, a hash of its kind and of what its
 // tokens are made from: equal keys, equal tokens.
@@ -413,33 +411,35 @@ func DocKey(kind string, parts ...string) textsearch.DocKey {
 	return k
 }
 
-// PageCache keeps a value per page until its file changes (by mtime, so
-// edits made outside the app count), or until fresh says it is stale.
+// PageCache keeps a value per page until its file changes (by its stamp,
+// so edits made outside the app count, their times kept or not), or until
+// fresh says it is stale.
 type PageCache[T any] struct {
 	mu     sync.Mutex
 	m      map[string]*pageCached[T]
 	seeded map[string]seededPage // the pages a start found in the pages' index files (seedPageDocs)
 }
 
-// seededPage: a page as an index file of a start has it: its file's mtime
+// seededPage: a page as an index file of a start has it: its file's stamp
 // then, and whether it had [[task:…]].
 type seededPage struct {
-	mtime    time.Time
+	at       storage.Stamp
 	taskRefs bool
 }
 
 type pageCached[T any] struct {
-	mtime time.Time
+	at    storage.Stamp
 	value T
 	key   string
 }
 
-// PerPage: build(slug, content, mtime) for every page of pages (listed with
-// their mtimes, rq.ListedStats), from the cache where it is fresh. Entries of
-// pages that are gone are dropped. One bad file must not fail every search:
-// a page deleted meanwhile is skipped, one that isn't UTF-8 is read with
-// stand-ins for the undecodable bytes.
-func PerPage[T any](sr *Search, c *PageCache[T], pages []pagefiles.PageStat, build func(slug, path, content string, mtime time.Time) T,
+// PerPage: build(page, content) for every page of pages (listed with
+// their stamps, rq.ListedStats), from the cache where it is fresh, read
+// through the store otherwise and kept under the stamp of what was read.
+// Entries of pages that are gone are dropped. One bad file must not fail
+// every search: a page deleted or unreadable meanwhile is skipped, one that
+// isn't UTF-8 is read with stand-ins for the undecodable bytes.
+func PerPage[T any](sr *Search, c *PageCache[T], pages []pagefiles.PageStat, build func(p pagefiles.PageStat, content string) T,
 	key string, fresh func(T, string) bool) []T {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -449,16 +449,16 @@ func PerPage[T any](sr *Search, c *PageCache[T], pages []pagefiles.PageStat, bui
 	var out []T
 	seen := map[string]bool{}
 	for _, p := range pages {
-		mtime := p.Mtime
 		cached := c.m[p.Slug]
-		if cached == nil || !cached.mtime.Equal(mtime) || fresh != nil && !fresh(cached.value, cached.key) {
+		if cached == nil || cached.at != p.At || fresh != nil && !fresh(cached.value, cached.key) {
 			sr.PageReads.Add(1)
-			content, err := pagefiles.ReadText(p.Path)
+			content, at, err := sr.PageStore().Read(context.Background(), p.Slug)
 			if err != nil {
 				continue
 			}
+			p.At = at
 			content = strings.ToValidUTF8(content, "�")
-			cached = &pageCached[T]{mtime, build(p.Slug, p.Path, content, mtime), key}
+			cached = &pageCached[T]{at, build(p, content), key}
 			c.m[p.Slug] = cached
 		}
 		seen[p.Slug] = true
@@ -473,10 +473,10 @@ func PerPage[T any](sr *Search, c *PageCache[T], pages []pagefiles.PageStat, bui
 }
 
 // pageMade: what was made of a page beside what its file was read for
-// (PageCache.take): the file's mtime as it was listed, and the value.
+// (PageCache.take): the file's stamp as it was read, and the value.
 type pageMade[T any] struct {
 	slug  string
-	mtime time.Time
+	at    storage.Stamp
 	value T
 }
 
@@ -492,10 +492,10 @@ func (c *PageCache[T]) take(made []pageMade[T], key string, fresh func(T, string
 		c.m = map[string]*pageCached[T]{}
 	}
 	for _, m := range made {
-		if cached := c.m[m.slug]; cached != nil && cached.mtime.Equal(m.mtime) && fresh(cached.value, cached.key) {
+		if cached := c.m[m.slug]; cached != nil && cached.at == m.at && fresh(cached.value, cached.key) {
 			continue
 		}
-		c.m[m.slug] = &pageCached[T]{m.mtime, m.value, key}
+		c.m[m.slug] = &pageCached[T]{m.at, m.value, key}
 	}
 }
 
@@ -509,7 +509,8 @@ func (sr *Search) SearchText(slug, content string) string {
 // (titleWeight extra times) and the words of its slug once, so a page is
 // found by its file and folder names too without those outranking what the
 // page says. Its text and tokens are read from the file again when asked for.
-func (sr *Search) pageSearchDoc(slug, path, content string, mtime time.Time) *SearchDoc {
+func (sr *Search) pageSearchDoc(p pagefiles.PageStat, content string) *SearchDoc {
+	slug := p.Slug
 	// Clones: the title and tags are pieces of content, and would keep the whole
 	// file in memory for as long as the doc lives.
 	title := strings.Clone(mdtext.PageTitle(content, slug))
@@ -517,8 +518,8 @@ func (sr *Search) pageSearchDoc(slug, path, content string, mtime time.Time) *Se
 	for i, tag := range tags {
 		tags[i] = strings.Clone(tag)
 	}
-	return &SearchDoc{Slug: slug, Title: title, Mtime: mtime, TaskRefs: tasksyntax.TaskRefRE.MatchString(content),
-		Tags: tags, File: &DocFile{slug: slug, Path: path, mtime: mtime}, Key: DocKey("page", slug, title, sr.SearchText(slug, content))}
+	return &SearchDoc{Slug: slug, Title: title, Mtime: p.Mtime, TaskRefs: tasksyntax.TaskRefRE.MatchString(content),
+		Tags: tags, File: &DocFile{slug: slug, Path: p.Path, at: p.At}, Key: DocKey("page", slug, title, sr.SearchText(slug, content))}
 }
 
 // PageSearchDocs: every page as a BM25 document. A page with [[task:…]] is
@@ -545,9 +546,9 @@ func (sr *Search) pageDocs(rq *content.Req) ([]*SearchDoc, error) {
 	sr.seedChunkDocs() // the pages' docs too (seededPages); before the sections' cache takes any
 	tasksKey := tasksKeyFor(rq, sr)
 	var sections []pageMade[[]*SearchDoc]
-	docs := PerPage(sr, &sr.SearchDocCache, stats, func(slug, path, content string, mtime time.Time) *SearchDoc {
-		sections = append(sections, pageMade[[]*SearchDoc]{slug, mtime, sr.PageChunks(slug, path, content, mtime)})
-		return sr.pageSearchDoc(slug, path, content, mtime)
+	docs := PerPage(sr, &sr.SearchDocCache, stats, func(p pagefiles.PageStat, content string) *SearchDoc {
+		sections = append(sections, pageMade[[]*SearchDoc]{p.Slug, p.At, sr.PageChunks(p, content)})
+		return sr.pageSearchDoc(p, content)
 	}, tasksKey, freshDoc(tasksKey))
 	sr.ChunkDocCache.take(sections, tasksKey, freshChunks(tasksKey))
 	return docs, nil
@@ -686,7 +687,8 @@ func (sr *Search) searchSections(slug, content string) []semantic.ChunkSection {
 // text and tokens, and their headings, paths, anchors and semantic keys, are
 // read from the file again when asked for (section): a doc holds only
 // what all of its page's share and which section it is.
-func (sr *Search) PageChunks(slug, path, content string, mtime time.Time) []*SearchDoc {
+func (sr *Search) PageChunks(p pagefiles.PageStat, content string) []*SearchDoc {
+	slug := p.Slug
 	// Clones, as in pageSearchDoc: the title and tags are pieces of content,
 	// and would keep the whole file in memory for as long as the sections
 	// live.
@@ -696,13 +698,13 @@ func (sr *Search) PageChunks(slug, path, content string, mtime time.Time) []*Sea
 	for i, tag := range tags {
 		tags[i] = strings.Clone(tag)
 	}
-	file := &DocFile{slug: slug, Path: path, mtime: mtime}
+	file := &DocFile{slug: slug, Path: p.Path, at: p.At}
 	// Every section of a page with [[task:…]] is one that may say a task's
 	// title, as the page's own doc is (PlaceOfDoc).
 	taskRefs := tasksyntax.TaskRefRE.MatchString(content)
 	var chunks []*SearchDoc
 	for i, s := range sr.searchSections(slug, content) {
-		chunks = append(chunks, &SearchDoc{Slug: slug, Title: title, Section: true, Tags: tags, Mtime: mtime, TaskRefs: taskRefs,
+		chunks = append(chunks, &SearchDoc{Slug: slug, Title: title, Section: true, Tags: tags, Mtime: p.Mtime, TaskRefs: taskRefs,
 			Key: DocKey("section", slug, title, s.Heading, s.Body), File: file, Nth: int32(i)})
 	}
 	return chunks
@@ -730,9 +732,9 @@ func (sr *Search) chunkDocs(rq *content.Req) ([]*SearchDoc, error) {
 	tasksKey := tasksKeyFor(rq, sr)
 	var pages []pageMade[*SearchDoc]
 	var docs []*SearchDoc
-	for _, chunks := range PerPage(sr, &sr.ChunkDocCache, stats, func(slug, path, content string, mtime time.Time) []*SearchDoc {
-		pages = append(pages, pageMade[*SearchDoc]{slug, mtime, sr.pageSearchDoc(slug, path, content, mtime)})
-		return sr.PageChunks(slug, path, content, mtime)
+	for _, chunks := range PerPage(sr, &sr.ChunkDocCache, stats, func(p pagefiles.PageStat, content string) []*SearchDoc {
+		pages = append(pages, pageMade[*SearchDoc]{p.Slug, p.At, sr.pageSearchDoc(p, content)})
+		return sr.PageChunks(p, content)
 	}, tasksKey, freshChunks(tasksKey)) {
 		docs = append(docs, chunks...)
 	}
@@ -741,8 +743,9 @@ func (sr *Search) chunkDocs(rq *content.Req) ([]*SearchDoc, error) {
 }
 
 // MetaVersion: changes when DocMeta does, so an older file's metas are
-// read as none (the docs are made from the pages then).
-const MetaVersion = 1
+// read as none (the docs are made from the pages then). 2: the file's
+// stamp beside its mtime.
+const MetaVersion = 2
 
 // DocMeta: what makes a page's or section's doc again without reading its
 // file (DocFromMeta), kept with it in the index file; nil for a task, whose
@@ -761,7 +764,7 @@ func DocMeta(d *SearchDoc) []byte {
 	b = binary.AppendUvarint(b, uint64(d.Nth))
 	b = binary.AppendVarint(b, d.Mtime.UnixNano())
 	b = binary.AppendUvarint(b, uint64(len(d.Tags)))
-	for _, s := range append([]string{d.Slug, d.Title}, d.Tags...) {
+	for _, s := range append([]string{d.File.at.String(), d.Slug, d.Title}, d.Tags...) {
 		b = binary.AppendUvarint(b, uint64(len(s)))
 		b = append(b, s...)
 	}
@@ -793,7 +796,7 @@ func (sr *Search) DocFromMeta(b []byte, key textsearch.DocKey) (*SearchDoc, bool
 	if !ok || ntags > uint64(len(b)) {
 		return nil, false
 	}
-	strs := make([]string, 2+ntags)
+	strs := make([]string, 3+ntags)
 	for i := range strs {
 		l, ok := num()
 		if !ok || l > uint64(len(b)) {
@@ -801,18 +804,22 @@ func (sr *Search) DocFromMeta(b []byte, key textsearch.DocKey) (*SearchDoc, bool
 		}
 		strs[i], b = string(b[:l]), b[l:]
 	}
-	d := &SearchDoc{Slug: strs[0], Title: strs[1], Mtime: time.Unix(0, mtime), Section: flags&1 != 0,
+	at, err := storage.ParseStamp(strs[0])
+	if err != nil {
+		return nil, false
+	}
+	d := &SearchDoc{Slug: strs[1], Title: strs[2], Mtime: time.Unix(0, mtime), Section: flags&1 != 0,
 		TaskRefs: flags&2 != 0, Nth: int32(nth), Key: key}
 	if ntags > 0 {
-		d.Tags = strs[2:]
+		d.Tags = strs[3:]
 	}
-	d.File = &DocFile{slug: d.Slug, Path: filepath.Join(sr.Cfg.Data, filepath.FromSlash(d.Slug)+".md"), mtime: d.Mtime}
+	d.File = &DocFile{slug: d.Slug, Path: filepath.Join(sr.Cfg.Data, filepath.FromSlash(d.Slug)+".md"), at: at}
 	return d, true
 }
 
 // seedPageDocs: at a start, the page docs from the pages index's file
 // instead of from the pages, for each page it names (PerPage keeps them
-// while the page's mtime is the one they were made at), so the first search
+// while the page's stamp is the one they were made at), so the first search
 // reads no page that hasn't changed since. A page with [[task:…]] isn't
 // taken from the file: its doc depends on the tasks too (that it has one is
 // kept, for its sections: seededPages), and so do its sections, which the
@@ -831,16 +838,16 @@ func (sr *Search) seedPageDocs() {
 			if !ok || d.Section || key == (textsearch.DocKey{}) {
 				continue
 			}
-			sr.SearchDocCache.seeded[d.Slug] = seededPage{d.Mtime, d.TaskRefs}
+			sr.SearchDocCache.seeded[d.Slug] = seededPage{d.File.at, d.TaskRefs}
 			if !d.TaskRefs {
-				sr.SearchDocCache.m[d.Slug] = &pageCached[*SearchDoc]{d.Mtime, d, ""}
+				sr.SearchDocCache.m[d.Slug] = &pageCached[*SearchDoc]{d.File.at, d, ""}
 			}
 		}
 	}
 }
 
 // seededPages: the pages a start found in the pages' index files, each
-// with its mtime there and whether it had [[task:…]].
+// with its stamp there and whether it had [[task:…]].
 func (sr *Search) seededPages() map[string]seededPage {
 	sr.seedPageDocs()
 	sr.SearchDocCache.mu.Lock()
@@ -852,7 +859,7 @@ func (sr *Search) seededPages() map[string]seededPage {
 // one after the other in the file, become its docs, sharing its file, title
 // and tags as PageChunks' do. Whether they are a page's with [[task:…]]
 // (which says whose index they are in, PlaceOfDoc) is what the pages' file
-// says of the page as it was at that mtime (seededPages), not the sections'
+// says of the page as it was at that stamp (seededPages), not the sections'
 // own file, which didn't always say; sections of a page the pages' files
 // don't have so are made from the page. Those of a page with [[task:…]] are
 // stale from the start, as nothing says the tasks are as they were
@@ -869,11 +876,11 @@ func (sr *Search) seedChunkDocs() {
 	whole := true
 	flush := func() {
 		if len(page) > 0 && whole {
-			if p, ok := pages[page[0].Slug]; ok && p.mtime.Equal(page[0].Mtime) {
+			if p, ok := pages[page[0].Slug]; ok && p.at == page[0].File.at {
 				for _, d := range page {
 					d.TaskRefs = p.taskRefs
 				}
-				sr.ChunkDocCache.m[page[0].Slug] = &pageCached[[]*SearchDoc]{page[0].Mtime, page, ""}
+				sr.ChunkDocCache.m[page[0].Slug] = &pageCached[[]*SearchDoc]{page[0].File.at, page, ""}
 			}
 		}
 		page, whole = nil, true
@@ -894,7 +901,7 @@ func (sr *Search) seedChunkDocs() {
 			}
 			if len(page) > 0 { // what a page's sections share, once
 				first := page[0]
-				if !d.Mtime.Equal(first.Mtime) {
+				if d.File.at != first.File.at {
 					whole = false
 				}
 				d.Slug, d.Title, d.Tags, d.File = first.Slug, first.Title, first.Tags, first.File

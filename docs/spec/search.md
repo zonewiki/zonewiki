@@ -312,7 +312,7 @@ Pages and tasks are scored in **one combined index** so their relevance scores a
 ### What is indexed
 
 - **Pages**, and their sections for `search_wiki` and section links (`PageChunks`).
-  A page's documents are made once and cached in `SearchDocCache` keyed by slug, its sections in `ChunkDocCache`, invalidated per-file on `mtime` change (so on-disk edits stay reflected).
+  A page's documents are made once and cached in `SearchDocCache` keyed by slug, its sections in `ChunkDocCache`, invalidated per file when its stamp changes (the store's `Stamp`: on Linux the file's change time, size and inode), so on-disk edits stay reflected, one that keeps the file's time and size too.
   A page with `[[task:…]]` is indexed with its tasks' titles in the references' place, its sections as its own doc,
   so both are made anew when the tasks change too (`freshDoc`, `freshChunks`; `TasksMtimes`): a section is found by the title its task has now, and by none it had.
   One read of the file makes a page's doc and its sections, whichever of the two a search lists first (`PageSearchDocs`, `ChunkDocs`, `PageCache.take`), so a change costs a read, not two
@@ -350,7 +350,7 @@ So an assistant's tasks are ranked as the browser's search ranks tasks: a word's
 
 ### Memory
 
-A page's or section's doc keeps only what all of its page's docs share (slug, title, tags, mtime, its file) and, for a section, which of the page's sections it is:
+A page's or section's doc keeps only what all of its page's docs share (slug, title, tags, mtime, its file and the file's stamp) and, for a section, which of the page's sections it is:
 not its text, its tokens, nor a section's heading, path, anchor or semantic key.
 Those are read from its file again when asked for (`body`, `tokens`, `section`: a section's from its page split again),
 which a search does only for the docs it shows or checks,
@@ -383,7 +383,7 @@ Only when the changes pass 2% of the docs (`MaxChanges`, at least 32) is it buil
 Each place's index is kept this way, the shared place's as any other's, each for itself (`DocSet`: `update`, `settle`, `build`): a change in one is no change to another.
 
 `IterPages` walks the wiki skipping `_*` and hidden folders (`SkipDir`), instead of walking `.git`'s objects;
-a search lists the pages and their files' mtimes once (`rq.ListedStats`; a listing that failed as a whole, the request ended, leaves the pages' docs and indexes kept for every request as they were), for both its indexes and its results' task lists, instead of walking and checking every file three times.
+a search lists the pages and their files' stamps once (`rq.ListedStats`; a listing that failed as a whole, the request ended or the wiki's folder unreadable, leaves the pages' docs and indexes kept for every request as they were, and the search answers an error, never "no results": `PagesListed`), for both its indexes and its results' task lists, instead of walking and checking every file three times.
 Likewise it looks at the task files' times once for what its page docs and their sections are held to (`tasksKeyFor`): both indexes of one search go by the same tasks.
 
 ## Ranking
@@ -509,6 +509,8 @@ keyed by a hash of it in the same cache (`"tasks"`: id → hash), so only new or
 No vector database.
 Vectors are in memory and cached in `$ZONE_DATA/.zone/index/embeddings.json` (rebuildable, listed in `.git/info/exclude` so it never shows as uncommitted; `IterPages` skips hidden dirs).
 The cache is content-addressed (chunk text hash → vector) and per model: editing one section re-embeds only that section, a model change starts over.
+A page is read again when its stamp (the store's, as the search's docs) differs from the one the cache has, a hand edit that keeps the file's time too; a cache from before stamps reads every page once and keeps its vectors.
+A sync whose listing of the pages failed as a whole keeps the index as it is.
 
 **Which pages refer to tasks**: the cache says of each page whether the file its chunks were made from had a `[[task:…]]` (`task_refs`; Who searches what).
 A cache that doesn't say so (an earlier Zonewiki's) keeps its vectors, and every page is read again for it, as for another chunking.
@@ -614,8 +616,8 @@ one Zonewiki can't read (another version, cut short, damaged, or not as the writ
 
 Each doc has a key in it, a hash of what its tokens are made from (`DocKey`; raise `indexKeyVersion` when that changes):
 on a start, the docs whose key the file has get their numbers back and the others are changes, as after an edit, so a start doesn't build the index (past `MaxChanges` it does).
-With each doc the file keeps what makes the doc again (`DocMeta`: its slug, title, tags, mtime, which section it is),
-so a start makes the docs of the pages whose mtime is still the one there from the file (`seedPageDocs`, `seedChunkDocs`) and reads none of them:
+With each doc the file keeps what makes the doc again (`DocMeta`: its slug, title, tags, mtime, its file's stamp, which section it is; `MetaVersion` 2, so a file from before stamps is read as none and written anew once),
+so a start makes the docs of the pages whose stamp is still the one there from the file (`seedPageDocs`, `seedChunkDocs`) and reads none of them:
 its first search only lists the pages (a page with `[[task:…]]` is read, once: its doc and its sections depend on the tasks too).
 A page's sections are told from the sections' file, and whether they are a page's with `[[task:…]]` from what the pages' file says of that page (`seededPages`).
 A doc whose file changed while a rebuild read it is written under no key, so a start doesn't take its tokens for the doc.

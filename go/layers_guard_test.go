@@ -276,6 +276,7 @@ var pagefilesImports = map[string]string{
 	"zonewiki/internal/place":      "what a place is, its folders and uploads, the users' mark, which a page's path and an upload's spell",
 	"zonewiki/internal/refusal":    "an operation's refusal, its kind and its text of the catalog, which a bad page name is refused with",
 	"zonewiki/internal/said":       "the types of the catalog's texts, which a page name's refusal says (messages.go)",
+	"zonewiki/internal/storage":    "the storage interface's Stamp, which a listed page carries (PageStat)",
 	"zonewiki/internal/tasksyntax": "the task syntax: the [[tasks: …]] embeds a page holds and the lists they name",
 }
 
@@ -942,6 +943,7 @@ var searchImports = map[string]string{
 	"zonewiki/internal/access":     "the access layer: a place's label and icon in a result, who finds a place's docs",
 	"zonewiki/internal/content":    "content, which Search embeds: the pages and tasks it indexes, who may see each",
 	"zonewiki/internal/jsonobj":    "JSON read a member at a time: the query log's lines",
+	"zonewiki/internal/storage":    "the storage interface's Stamp, which a page's docs are kept by and their index files keep",
 	"zonewiki/internal/mdtext":     "markdown source text: titles, headings, sections, tags",
 	"zonewiki/internal/oplog":      "Zonewiki's log, where an index file that can't be read or written is told",
 	"zonewiki/internal/pagefiles":  "the pages as files: a page's text and its stat",

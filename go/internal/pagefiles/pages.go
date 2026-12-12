@@ -28,13 +28,16 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/said"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
 )
 
-// PageStat: a page's file and its mtime when the page was listed.
+// PageStat: a page's file, its mtime and its stamp when the page was
+// listed (the stamp says whether it changed, the mtime is shown).
 type PageStat struct {
 	PageFile
 	Mtime time.Time
+	At    storage.Stamp
 }
 
 // RequestFacts: what the views ask of the request a Req was made from,

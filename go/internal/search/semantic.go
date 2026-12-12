@@ -7,7 +7,7 @@ package search
 
 import (
 	"math"
-	"os"
+	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/tasksyntax"
@@ -30,20 +30,21 @@ func (sr *Search) semanticMinScore() *float64 {
 	return nil
 }
 
-// semanticFiles: the wiki's pages that are on disk, by slug, and their
-// slugs in the order IterPages gives them. It touches no index state.
-func (sr *Search) semanticFiles() (map[string]semantic.File, []string) {
+// semanticFiles: the wiki's pages, by slug, each with its stamp, and their
+// slugs in the order the store lists them (content.Req.ListedStats); the
+// error of a listing that failed as a whole. It touches no index state.
+func (sr *Search) semanticFiles() (map[string]semantic.File, []string, error) {
+	stats, err := (*content.Req)(nil).ListedStats(sr.Content)
+	if err != nil {
+		return nil, nil, err
+	}
 	current := map[string]semantic.File{}
-	var order []string
-	for _, p := range sr.IterPages() {
-		st, err := os.Stat(p.Path)
-		if err != nil {
-			continue
-		}
-		current[p.Slug] = semantic.File{Path: p.Path, Mtime: semantic.MtimeSeconds(st.ModTime())}
+	order := make([]string, 0, len(stats))
+	for _, p := range stats {
+		current[p.Slug] = semantic.File{Path: p.Path, Stamp: p.At.String()}
 		order = append(order, p.Slug)
 	}
-	return current, order
+	return current, order, nil
 }
 
 // semanticTasks: every task for the index, each embedded as its

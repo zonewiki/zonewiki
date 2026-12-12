@@ -153,7 +153,7 @@ func (rq *Req) OpenTasks(cn *Content) []*access.Task {
 	return rq.open
 }
 
-// ListedStats: every page with its file's mtime, once per request, so
+// ListedStats: every page with its file's mtime and stamp, once per request, so
 // that a search's indexes look at each file once between them: the
 // store's listing with each page's facts (Pages.List), or, where the
 // request listed its pages already, each of them looked at (Pages.Stat),
@@ -178,12 +178,12 @@ func (rq *Req) ListedStats(cn *Content) ([]pagefiles.PageStat, error) {
 				oplog.Logf("the pages were listed without %s: %v", p.Slug, err)
 				continue
 			}
-			out = append(out, pagefiles.PageStat{PageFile: p, Mtime: pi.Modified})
+			out = append(out, pagefiles.PageStat{PageFile: p, Mtime: pi.Modified, At: pi.At})
 		}
 	} else {
 		cn.PageWalks.Add(1)
 		if err := listed(cn.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
-			out = append(out, pagefiles.PageStat{PageFile: cn.pageFile(pi.Slug), Mtime: pi.Modified})
+			out = append(out, pagefiles.PageStat{PageFile: cn.pageFile(pi.Slug), Mtime: pi.Modified, At: pi.At})
 			return true
 		})); err != nil {
 			return nil, err

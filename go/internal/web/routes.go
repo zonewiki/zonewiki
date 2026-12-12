@@ -498,7 +498,12 @@ func (sv *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 	if quicknote {
 		most = wiki.NotesFilterLimit
 	}
-	results := sv.doSearch(sv.newReq(r), q, args.Get("unlinked") == "1", max(1, min(limit, most)), quicknote)
+	rq := sv.newReq(r)
+	if err := sv.wk.PagesListed(rq); err != nil {
+		serverError(w, r, err) // not "no results"
+		return
+	}
+	results := sv.doSearch(rq, q, args.Get("unlinked") == "1", max(1, min(limit, most)), quicknote)
 	// The search dialog's indicator (js/search.js) follows it: indexing → on.
 	w.Header().Set("X-Zone-Semantic", sv.wk.SemanticStatus())
 	writeJSON(w, http.StatusOK, results)
@@ -512,6 +517,10 @@ func (sv *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	unlinked := r.URL.Query().Get("unlinked") == "1"
 	var results []M
 	if q != "" {
+		if err := sv.wk.PagesListed(rq); err != nil {
+			serverError(w, r, err) // not "no results"
+			return
+		}
 		results = sv.doSearch(rq, q, unlinked, wiki.SearchPageLimit, false)
 	}
 	sv.page(w, rq, http.StatusOK, "search.html", "Search: "+q, shell{}, &searchView{Q: q, Results: results,

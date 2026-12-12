@@ -2,6 +2,8 @@ package semantic
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"os"
@@ -65,7 +67,7 @@ func newTestWiki(t *testing.T, pages map[string]string) *testWiki {
 // tasks of tasks; no settings, so the floor is the index's own.
 func (wk *testWiki) source(tasks func() []Task) Source {
 	return Source{
-		Files: func() (map[string]File, []string) {
+		Files: func() (map[string]File, []string, error) {
 			current := map[string]File{}
 			var order []string
 			names, _ := filepath.Glob(filepath.Join(wk.dir, "*.md"))
@@ -75,10 +77,10 @@ func (wk *testWiki) source(tasks func() []Task) Source {
 					continue
 				}
 				slug := strings.TrimSuffix(filepath.Base(p), ".md")
-				current[slug] = File{p, MtimeSeconds(st.ModTime())}
+				current[slug] = File{p, fmt.Sprintf("%d/%d", st.ModTime().UnixNano(), st.Size())}
 				order = append(order, slug)
 			}
-			return current, order
+			return current, order, nil
 		},
 		ReadText: func(path string) (string, error) {
 			b, err := os.ReadFile(path)
@@ -309,7 +311,7 @@ func TestSemanticCacheOfAnOlderChunking(t *testing.T) {
 	}
 	keys := map[string]bool{} // the pages' chunks as they are cut now
 	src := wk.source(nil)
-	files, _ := src.Files()
+	files, _, _ := src.Files()
 	for slug, f := range files {
 		content, _ := src.ReadText(f.Path)
 		for _, c := range semanticChunks(src.Text(content, slug)) {
@@ -681,5 +683,29 @@ func TestSplitLong(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("%d: got %q, want %q", i, got[i], want[i])
 		}
+	}
+}
+
+// A sync whose pages couldn't be listed as a whole keeps the index as it
+// is: an empty listing would have dropped every page.
+func TestSemanticSyncKeepsTheIndexWhereThePagesCantBeListed(t *testing.T) {
+	wk := newTestWiki(t, semanticPages)
+	src := wk.source(nil)
+	files := src.Files
+	failing := false
+	src.Files = func() (map[string]File, []string, error) {
+		if failing {
+			return map[string]File{}, nil, errors.New("the wiki's folder can't be read")
+		}
+		return files()
+	}
+	x := NewIndex(newRecorder(), cachePath(wk), src, 0.5, 0.5, 0.5, 0)
+	x.Sync()
+	failing = true
+	if x.Sync() {
+		t.Error("a failed listing changed the index")
+	}
+	if got := hitSlugs(x.search("car repair", nil, 30)); !reflect.DeepEqual(got, []string{"golf"}) {
+		t.Errorf("car repair after a failed listing: %v", got)
 	}
 }

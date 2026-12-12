@@ -776,6 +776,15 @@ func (c *tokenCache) of(sr *Search, d *SearchDoc) []string {
 	return toks
 }
 
+// PagesListed: the error of a listing of the pages that failed as a whole
+// for rq (content.Req.ListedStats), which a search answers as an error,
+// never as no results; nil where they were listed, kept for rq, so the
+// indexes then take that listing.
+func (sr *Search) PagesListed(rq *content.Req) error {
+	_, err := rq.ListedStats(sr.Content)
+	return err
+}
+
 // SearchIndex: the index rq searches (nil: Zonewiki itself, over
 // everything). An empty one where the pages couldn't be listed (the
 // request ended): the indexes kept for every request stay as they were.
