@@ -38,9 +38,9 @@ func tabsStoreNow(cn *Content, owner access.Owner, s tasksyntax.TabSet) []tasksy
 
 // My tasks' tabs are the user's own, in their registry, one tab per line:
 // written from the set the page showed (the default, made of the old
-// labels and limit, until one is saved, which takes them out of "mine"),
-// refused when it changed since; another user's write reaches only their
-// own registry.
+// labels and limit, until one is saved, which leaves them in "mine" for
+// the views without tabs), refused when it changed since; another user's
+// write reaches only their own registry.
 func TestMyTabsAreTheirOwn(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
@@ -55,7 +55,7 @@ func TestMyTabsAreTheirOwn(t *testing.T) {
 	}
 	text := fileText(t, cn.TaskFiles.ListsPath("alice"))
 	if !strings.Contains(text, "\"mine_tabs\": [\n    {\"name\": \"Open\", \"open\": \"1\"},\n    {\"name\": \"Next\", \"filter\": \"by:+2 #work\", \"group\": \"day\", \"sort\": \"due\", \"limit\": \"8\"}\n  ]") ||
-		!strings.Contains(text, `"mine": {"view": "open"}`) || !strings.Contains(text, `"all": {"view": "open", "limit": "5", "labels": "Backlog"}`) {
+		strings.Count(text, `"limit": "5", "labels": "Backlog"`) != 2 {
 		t.Errorf("her registry:\n%s", text)
 	}
 	if err := cn.SetTabs(alice, tasksyntax.MineTabs, def, tabsStoreSet("Other")); !listsContentRefusedWith(err, refusal.RefusedConflict) ||
@@ -81,7 +81,7 @@ func msgTabsChangedText() string {
 // Everyone's tabs of All tasks are in the shared registry, the main
 // space's owners' to change (dana): a member is refused (alice), one
 // outside it finds none (bob, vera), and the file stays as it was. A save
-// takes the old labels and limit out of "all".
+// leaves the old labels and limit in "all", for the views without tabs.
 func TestEveryonesTabsAreTheMainSpaceOwners(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
@@ -101,7 +101,7 @@ func TestEveryonesTabsAreTheMainSpaceOwners(t *testing.T) {
 	if got := tabsStoreNow(cn, taskmodel.SharedOwner, tasksyntax.SharedAllTabs); got[1].Name != "Team" {
 		t.Errorf("everyone's: %+v", got)
 	}
-	if text := fileText(t, shared); !strings.Contains(text, `"all": {"view": "open"}`) || !strings.Contains(text, `"mine": {"view": "open", "limit": "5", "labels": "Backlog"}`) {
+	if text := fileText(t, shared); strings.Count(text, `"limit": "5", "labels": "Backlog"`) != 2 {
 		t.Errorf("the shared registry:\n%s", text)
 	}
 	if err := cn.SetTabs(access.AsUser("dana"), tasksyntax.SharedAllTabs, tabsStoreSet("Team"), tabsStoreSet("Team")[:1]); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
@@ -110,8 +110,8 @@ func TestEveryonesTabsAreTheMainSpaceOwners(t *testing.T) {
 }
 
 // One's own tabs of All tasks are in their registry, filter tabs alone:
-// written beside everyone's, which stay, with the settings of her views
-// (whose labels and limit a set of hers replaces not); [] takes them out.
+// written beside everyone's, which stay, with the settings of her views;
+// [] takes them out.
 func TestOwnTabsOfAllTasks(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)

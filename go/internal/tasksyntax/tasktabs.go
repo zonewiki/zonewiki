@@ -65,26 +65,10 @@ var (
 // the names of Open and Today and Today's WIP limit. The dialog sets them
 // no more (MineSettingKeys, AllSettingKeys); they are read as they are
 // (the view's params keep them, so a save of its settings does too) for
-// the default set (defaultTabsIn) until a set of tabs is saved, which
-// takes them out (DropTabLegacy).
+// the default set (defaultTabsIn) until a set of tabs is saved, and stay
+// after it: the Inbox, an embed of no list and a mine=1 embed, which have
+// no tabs of their own, take their default tabs from them.
 var TabLegacyKeys = []string{"labels", "limit"}
-
-// DropTabLegacy: reg without the settings set s's default was made of
-// (TabLegacyKeys of its view's: My tasks' or All tasks'), which a saved set
-// replaces, so the old names never come back as a default; one's own set
-// of All tasks takes none out (everyone's default stays).
-func DropTabLegacy(reg *taskfiles.Registry, s TabSet) {
-	settings := reg.Mine
-	switch s {
-	case SharedAllTabs:
-		settings = reg.All
-	case OwnAllTabs:
-		return
-	}
-	for _, k := range TabLegacyKeys {
-		delete(settings, k)
-	}
-}
 
 // tabsMax: the filter tabs a set holds at most.
 const tabsMax = 12

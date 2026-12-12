@@ -369,8 +369,8 @@ func (cn *Content) TabsRefused(user access.Asker, s tasksyntax.TabSet) error {
 }
 
 // SetTabs writes set s of user's tabs (My tasks', everyone's of All tasks,
-// their own of All tasks) as tabs, in a commit by user, and takes out of
-// the view's settings what its default was made of (DropTabLegacy); own tabs of none
+// their own of All tasks) as tabs, in a commit by user (the view's old
+// labels and limit stay: TabLegacyKeys); own tabs of none
 // take the key out (everyone's tabs alone then), and write nothing where
 // there is none. was: the set as the page
 // showed it (TabsIn), compared under the lock with a strict read of the one
@@ -407,7 +407,6 @@ func (cn *Content) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []t
 			raw = nil
 		}
 		reg.SetRaw(s.Key(), raw)
-		tasksyntax.DropTabLegacy(reg, s)
 		return nil
 	})
 }

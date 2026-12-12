@@ -3,6 +3,7 @@ package web
 import (
 	"html"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
@@ -185,6 +186,38 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 		}
 		if _, ok := tabsViewAttr(mine, "data-tabs-mine"); ok != (wk.PrivateFolder(c.who) != "" && !c.who.NoPrivate) {
 			t.Errorf("%+v: data-tabs-mine %v", c.who, ok)
+		}
+	}
+}
+
+// A saved set of tabs leaves the old labels and limit of My tasks and All
+// tasks where they were: the Inbox, an embed of no list and a mine=1
+// embed, which have no tabs of their own, still take their default tabs
+// from them.
+func TestTabsViewKeepsTheLegacyLabelsAndLimit(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	wk.Settings().Users["bob"].Role = people.RoleAdmin
+	alice, bob := wiki.AsUser("alice"), wiki.AsUser("bob")
+	for _, owner := range []taskmodel.Owner{taskmodel.SharedOwner, wk.MineOwner(alice)} {
+		reg := wk.TaskFiles.ReadLists(owner)
+		reg.All, reg.Mine = map[string]string{"labels": "Backlog,Now", "limit": "5"}, map[string]string{"labels": "Backlog,Now", "limit": "5"}
+		if _, err := wk.TaskFiles.WriteListsOf(owner, reg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tabsViewSave(t, wk, bob, tasksyntax.SharedAllTabs, "Everything", "Team=#team")
+	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Everything", "Soon=by:+2")
+	sv := web(wk)
+	want := []tasksyntax.TaskTab{{Name: "Backlog", Open: true}, {Name: "Now", Filter: "by:today", Limit: "5"}}
+	embed := tasksyntax.ParseTasksParams("tag=work")
+	for name, p := range map[string]wiki.TasksParams{
+		"the Inbox":           sv.inboxParams(alice),
+		"an embed of no list": onPage(sv.allTasksParams(alice), embed),
+		"a mine=1 embed":      onPage(wk.MineParams(alice), tasksyntax.ParseTasksParams("mine=1 tag=work")),
+	} {
+		if got := tasksyntax.DefaultTabs(p); !slices.Equal(got, want) {
+			t.Errorf("%s: %+v", name, got)
 		}
 	}
 }
