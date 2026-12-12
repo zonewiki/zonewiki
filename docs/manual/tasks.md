@@ -48,7 +48,7 @@ A keep task can't repeat: both say what happens after done.
 
 - **c t** on any page opens a new task in your **Inbox**, starting today; you stay on the page.
   On a phone, the **Task** button in the bottom bar does the same.
-- **+ New** (or **n**) in a task list makes a task there: in that list, with its tags, and starting today when you are on the Today tab.
+- **+ New** (or **n**) in a task list makes a task there: in that list, with its tags, and starting on the first day of the tab you are on (today on Today).
   A task list of no one list on a page of the main space or of a space you write in starts a new task in that space's list **general** (made with the first task when the space has none), so that whoever reads the page sees it (one that shows tasks by person, `assignee=`, keeps it in your Inbox); choose **🔒 Inbox** in **List** to keep it yours.
   On your own pages and your private spaces' it starts in your Inbox.
 - **Make a task** in the editor's formatting bar turns lines of a page into tasks and puts references to them in their place, handy for action items in meeting notes ([Make task](../spec/rendering.md#make-task)).
@@ -79,18 +79,39 @@ Changing a field by hand takes its word out of the title.
 
 ## The views
 
-A task list has two tabs, **Open** and **Today**, and a link to the closed tasks.
+A task list has tabs, **Open** and **Today** at first, and a link to the closed tasks.
 
+- **Open** is every open task.
 - **Today** is what you're working on now: tasks that start today or earlier, are due today, or are overdue.
   It is worked top to bottom.
   With a work-in-progress limit set, it warns when it gets too full.
-- **Open** is every open task.
 - **Closed (N) →** under the list shows the tasks you finished or closed as won't do, latest first, 50 at a time (**Show more**).
   A year switcher reaches older years.
-  **← Back to Open** (or Today) returns.
+  **← Back to Open** (or the tab you came from) returns.
 
-Which tab a list opens on depends on what it is: your own tasks open on Today, a shared list or your Inbox on Open.
+Every tab but Open is a saved filter: Today is the filter `by:today`, and in **My tasks** and **All tasks** you can save filters of your own as tabs ([Saving tabs](#saving-tabs)).
+A tab follows its days: on Today a new task starts today, on a tab of the next two days it starts today too, and on a tab from next Monday on it starts on that Monday.
+A tab of one day has no Plan board; empty, a tab says what it covers ("Nothing planned up to tomorrow").
+
+Which tab a list opens on depends on what it is: your own tasks open on the first tab after Open (Today, unless you changed it), a shared list or your Inbox on Open.
+A link can open a tab by its name: `/tasks?mine=1&view=next_2_days` opens the tab **Next 2 days**.
 **Tab** and **Shift+Tab** switch tabs.
+
+### Saving tabs
+
+In **My tasks** and **All tasks** the tabs are yours to arrange:
+
+- Type a filter, such as `#work by:+1`, and click **Save as tab** at the end of the filter field (or **Save as tab…** in the ⋯ menu), then give it a name.
+  The tab keeps the filter, and the grouping and order you see.
+- The **⋯** right of the tabs, or a right-click on a tab, has **Rename…**, **Edit…**, **Move left**, **Move right** and **Delete**.
+  **Edit…** changes the name, the filter, how the tab shows its tasks, its order and its WIP limit.
+- The first tab after Open can be renamed, edited and moved, but not deleted; **Open** can be renamed and moved.
+
+My tasks' tabs are yours alone.
+All tasks' tabs are everyone's, set by the owners of the main space; anyone else can add tabs of their own after them, and **Edit…** on a tab of everyone's saves your own version of it, which takes its place for you.
+**Use everyone's tabs** in the ⋯ menu takes your own tabs out again.
+A list and a page that shows tasks have Open and Today, renamed in the list's settings ([Pins and list settings](#pins-and-list-settings)).
+The rules are in [Saving and editing tabs](../spec/tasks.md#saving-and-editing-tabs).
 
 ### Ways to show a tab
 
@@ -99,13 +120,13 @@ The control next to the tabs (or **d**) picks how the tasks are grouped:
 | Choice | Shows | Dragging a card onto a section |
 |--------|-------|-------------------------------|
 | **Flat** | One list in your order, a new task on top | puts it there in the order |
-| **Plan** | A board by start date: Unplanned, Today, Tomorrow, the next days, Later (Open tab only) | sets its start date |
+| **Plan** | A board by start date: Unplanned, Today, Tomorrow, the next days, Later (not on a tab of one day, such as Today) | sets its start date |
 | **By person** | A section per assignee: Unassigned, You, then everyone else (with someone else in the wiki) | assigns it |
 | **By list** | A section per list, the Inbox first (where a view holds several lists) | moves it to that list |
 
 A list someone renamed or made while your page was open gets a section under its name, after the others; it takes a dragged card once you reload ([Sections by list](../spec/tasks.md#by-person-and-by-list)).
 
-On the Today and Open tabs the **Order** menu (or **o**) sorts by **Manual**, **Due date** or **Created**.
+On every tab the **Order** menu (or **o**) sorts by **Manual**, **Due date** or **Created**; a tab saved with an order opens in it.
 Only Manual can be reordered by dragging; the others are for reading.
 While a tab is sorted the menu is marked in green, and the **×** beside it goes back to Manual.
 A sort lasts while the browser tab is open; a new one starts in Manual again.
@@ -190,7 +211,7 @@ Type in the filter field (**/**; on a phone, tap the funnel first) to narrow the
 | `due:today`, `due:<today`, `start:>=+3`, `due:none` | due today, due before today, starting in three days or later, without a due date |
 
 A date word takes a day as a new task's title does: `today`, `tomorrow`, a weekday, `+3`, `+2w` or `2026-10-03`, counted from the day you look, so a saved filter keeps meaning the same days ahead.
-To plan tomorrow, filter the **Open** tab with `by:tomorrow`: everything that will be on Today tomorrow, as one list (`/tasks?mine=1&view=open&group=none&search=by:tomorrow`).
+To plan tomorrow, filter the **Open** tab with `by:tomorrow`: everything that will be on Today tomorrow, as one list (`/tasks?mine=1&view=open&group=none&search=by:tomorrow`); **Save as tab** keeps it as a tab.
 An assistant knows the date words too: ask it for your tasks up to tomorrow, or those due before Friday.
 
 A new task made while filtering gets the filter's tags.
@@ -273,10 +294,10 @@ Pins are your own: a list you make is pinned for you, and a list someone else ma
 
 | Setting | What it does |
 |---------|--------------|
-| Opens on | The Open or the Today tab |
+| Opens on | The Open or the Today tab (by their names) |
 | The Open tab shows | Flat, Plan, By person or By list |
-| WIP limit | Today warns at this many tasks; Plan's days turn amber |
-| Tab names | Your own words for the tabs, such as Catalogue and Shopping |
+| WIP limit | Today warns at this many tasks; Plan's days turn amber (in My tasks and All tasks each tab has its own: **Edit…** on the tab) |
+| Tab names | Your own words for the list's tabs, such as Catalogue and Shopping (in My tasks and All tasks you rename the tabs themselves: [Saving tabs](#saving-tabs)) |
 | Tags of a new task | The tags a new task in this list gets |
 | Keep tasks | New tasks here are keep tasks |
 | Hide when sharing | Leaves the list out while sharing your screen |
@@ -376,7 +397,7 @@ Parameters after the colon choose what it shows:
 | `view` | `view=today` | Opens on `today`, `open` or `closed` |
 | `group` | `group=person` | How Open shows its tasks: `none`, `day`, `person`, `list` |
 
-The rest comes with what the list shows: a list's WIP limit, tab names, keep tasks and the tags of a new task are set in the list's **List settings…** and hold on every page that shows it; a list of no list or of My tasks takes those of All tasks or of your My tasks.
+The rest comes with what the list shows: a list's WIP limit, tab names, keep tasks and the tags of a new task are set in the list's **List settings…** and hold on every page that shows it; a task list of no one list takes the tags of a new task from All tasks, and it and one of My tasks show Open and Today, not the tabs saved there.
 
 For example:
 

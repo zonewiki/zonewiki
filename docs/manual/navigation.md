@@ -82,7 +82,7 @@ On a phone, the modules and actions are in a tab bar at the bottom of the screen
 
 The bar hides while you type, since the keyboard needs the room.
 
-![Zonewiki on a phone: a wiki page and the Today view of Tasks, each with the tab bar at the bottom](../screenshots/phone.png)
+![Zonewiki on a phone: a wiki page and the Today tab of Tasks, each with the tab bar at the bottom](../screenshots/phone.png)
 
 ## The Tasks counts
 

@@ -102,6 +102,7 @@ Click **Tasks** (or press `g`, then `t`).
 On **Open**, switch from **Flat** to **Plan**: a board with a section for each day.
 Drag a task from **Unplanned** onto a day, and it's on Today when that day comes.
 Tick a task's box when it's done.
+Today is a saved filter, and you can save your own beside it: type one, such as `#work`, in the filter field and click **Save as tab** ([Saving tabs](tasks.md#saving-tabs)).
 
 Tasks can be all the task app you need: [Tasks](tasks.md) has the rest, such as lists, repeating tasks, assigning tasks in a team, and showing tasks on a wiki page.
 
