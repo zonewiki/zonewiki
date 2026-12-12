@@ -573,14 +573,7 @@ type tasksSettingsBody struct {
 // shape, or with set, page, index or was too, is refused before anything
 // is read, so it never reaches another write.
 func (sv *Server) setTabsOp(user asker.Asker, body tasksSettingsBody) error {
-	shapes := 0
-	for _, is := range []bool{body.Mine, body.All, body.List != ""} {
-		if is {
-			shapes++
-		}
-	}
-	if body.Tabs == nil || body.Set != nil || body.Page != "" || body.Index != 0 || body.Was != "" ||
-		shapes != 1 || body.Own && !body.All {
+	if !body.namesOneTabSet() {
 		return refusal.Refuse(wiki.MsgTabsBodyInvalid)
 	}
 	tabs, ok := tasksyntax.DecodeTabs(body.Tabs)
@@ -598,6 +591,20 @@ func (sv *Server) setTabsOp(user asker.Asker, body tasksSettingsBody) error {
 		set = tasksyntax.SharedAllTabs
 	}
 	return sv.wk.SetTabs(user, set, was, tabs)
+}
+
+// namesOneTabSet: body is a set of tabs alone (setTabsOp): tabs, exactly
+// one of mine, all and list, own only with all, and none of set, page,
+// index and was.
+func (body tasksSettingsBody) namesOneTabSet() bool {
+	shapes := 0
+	for _, is := range []bool{body.Mine, body.All, body.List != ""} {
+		if is {
+			shapes++
+		}
+	}
+	return body.Tabs != nil && body.Set == nil && body.Page == "" && body.Index == 0 && body.Was == "" &&
+		shapes == 1 && (!body.Own || body.All)
 }
 
 // tasksSettingsRoute: the settings dialog's Save: {page, index, was, set}
