@@ -161,3 +161,35 @@ func TestVersionReadsRefuseWhereOnePartFails(t *testing.T) {
 		t.Errorf("RenamedTo: %s +%d -%d", old, added, deleted)
 	}
 }
+
+// A merge whose one parent sees a move of x.md to y.md and whose other
+// sees x.md removed lists x.md once in CommitsChanges, as git's list of
+// each parent's files, each file once, did.
+func TestCommitsChangesOfAMergeListsEachFileOnce(t *testing.T) {
+	t.Parallel()
+	st := pageHistoryRepo(t)
+	text := "# X\nsome lines to keep it the same file\nand more of them\n"
+	pageHistoryWrite(t, st, "x.md", text, "Create x")
+	git := func(args ...string) {
+		t.Helper()
+		if r := st.RunGit(args...); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+	git("checkout", "-q", "-b", "side")
+	pageHistoryWrite(t, st, "y.md", text, "Copy x to y")
+	git("checkout", "-q", "-")
+	pageHistoryWrite(t, st, "z.md", "# Z\n", "Create z")
+	git("merge", "-q", "--no-ff", "--no-commit", "side")
+	git("rm", "-q", "x.md")
+	git("commit", "-q", "-m", "Merge side, x gone")
+	merge := pageHistoryHead(t, st)
+	got := st.CommitsChanges([]string{merge})[merge]
+	seen := map[string]int{}
+	for _, f := range got {
+		seen[f.Path]++
+	}
+	if seen["x.md"] != 1 || seen["y.md"] != 1 {
+		t.Errorf("the merge's files: %+v, want x.md and y.md once each", got)
+	}
+}

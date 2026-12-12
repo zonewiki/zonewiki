@@ -75,16 +75,23 @@ func (st *Store) GitBlob(sha, rel string) ([]byte, bool) {
 
 // filesOf: c's files as the store's callers take them, as git lists them
 // without finding renames: a move a removal of its old name and an
-// addition of its new one, in the order of their names (a merge's: by
-// parent).
+// addition of its new one, each file once (a merge's: the first parent's
+// word on it), in the order of their names (a merge's: by parent).
 func filesOf(c storage.Change) []FileChange {
 	var out []FileChange
+	listed := map[string]bool{}
+	add := func(rel string, how storage.How) {
+		if !listed[rel] {
+			listed[rel] = true
+			out = append(out, FileChange{Path: rel, Kind: byte(how)})
+		}
+	}
 	for _, f := range c.Files {
 		if f.How == storage.Moved {
-			out = append(out, FileChange{Path: f.From, Kind: byte(storage.Removed)})
+			add(f.From, storage.Removed)
 			f.How = storage.Added
 		}
-		out = append(out, FileChange{Path: f.Rel, Kind: byte(f.How)})
+		add(f.Rel, f.How)
 	}
 	if len(c.Parents) < 2 {
 		slices.SortStableFunc(out, func(a, b FileChange) int { return strings.Compare(a.Path, b.Path) })
