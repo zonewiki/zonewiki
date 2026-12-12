@@ -407,6 +407,10 @@ def test_test_checks_the_server_then_runs_pytest_against_it(sandbox):
     assert "gofmt -l ." in run and "go vet ./..." in run and "go test -race -cover -coverprofile=\"$prof\" -timeout 20m ./..." in run and "--ignore=tests/e2e" in run
     # Each package's own coverage, from the race run (scripts/owncoverage.sh).
     assert '-timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&' in run
+    # The Go tests without root's DAC capabilities, so the unreadable-file
+    # tests run rather than skip; pytest keeps them.
+    assert "setpriv --bounding-set=-dac_override,-dac_read_search go test -race" in run
+    assert run.count("setpriv") == 1
     assert run.rstrip().endswith("tests/test_routes.py -k Auth")
 
 
@@ -416,6 +420,7 @@ def test_owncoverage_raises_the_baseline_from_a_race_run_with_its_args(sandbox):
     assert r.returncode == 0, r.stderr
     (run,) = [l for l in log.read_text().split("\nrun ") if "go test" in l]
     assert 'go test -race -cover -coverprofile="$prof" -timeout 20m ./... >&2 &&' in run
+    assert "setpriv --bounding-set=-dac_override,-dac_read_search go test -race" in run
     assert '../scripts/owncoverage.sh --write "$@" "$prof"' in run and run.rstrip().endswith("-- --lower")
 
 

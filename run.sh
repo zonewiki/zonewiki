@@ -353,6 +353,12 @@ case "${1:-up}" in
     else
       say "Running the tests in the tools image: gofmt, go vet, go test -race, then pytest…"
     fi
+    # The Go tests run without the capabilities that let the image's user,
+    # root, read and write past a file's mode (setpriv drops DAC_OVERRIDE and
+    # DAC_READ_SEARCH), so the tests of a file or folder Zonewiki can't read
+    # run instead of skipping. The Go tests alone: pytest and the writes into
+    # the repo keep them, as a repo copied in (CI) or mounted by a rootful
+    # engine belongs to another user.
     # ZONE_TEST_RACE=1: the server the API tests start is built with the race
     # detector too (tests/goserver.py); several times slower.
     in_image "$image" ${ZONE_TEST_RACE:+-e ZONE_TEST_RACE=1} ${together:+-e ZONE_TESTS_TOGETHER=1} -- sh -c \
@@ -361,7 +367,7 @@ case "${1:-up}" in
          go vet ./...) || exit 1
        gotests() {
          cd go && echo "==> go test -race, and each package'"'"'s own coverage" >&2 && prof=$(mktemp) &&
-           CGO_ENABLED=1 go test -race -cover -coverprofile="$prof" -timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&
+           CGO_ENABLED=1 setpriv --bounding-set=-dac_override,-dac_read_search go test -race -cover -coverprofile="$prof" -timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&
            echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= go test ./internal/encoder &&
            echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints ./internal/atomicfile ./internal/store ./internal/wiki && go test -tags faultpoints ./internal/atomicfile ./internal/store && go test -tags faultpoints -run '^TestNamingKilled' ./internal/wiki &&
            echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore && go test -tags sqlitestore ./internal/sqlitestore &&
@@ -400,11 +406,12 @@ case "${1:-up}" in
     needs_checkout owncoverage
     # Raise go/owncoverage.txt from a run of the Go tests as test runs them
     # (race, -cover), in the commit that adds tests: a line only upward,
-    # unless --lower (its reason then goes in the commit message).
+    # unless --lower (its reason then goes in the commit message). The Go
+    # tests without root's DAC capabilities, as test runs them.
     image=$(build_image zonewiki-tools -f Containerfile.tools)
     say "Measuring each package's own coverage (go test -race -cover) in the tools image, to raise go/owncoverage.txt…"
     in_image "$image" -- sh -c \
-      'cd go && prof=$(mktemp) && CGO_ENABLED=1 go test -race -cover -coverprofile="$prof" -timeout 20m ./... >&2 &&
+      'cd go && prof=$(mktemp) && CGO_ENABLED=1 setpriv --bounding-set=-dac_override,-dac_read_search go test -race -cover -coverprofile="$prof" -timeout 20m ./... >&2 &&
        ../scripts/owncoverage.sh --write "$@" "$prof"' -- "${@:2}"
     ;;
   bench)

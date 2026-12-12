@@ -955,6 +955,11 @@ func TestStartKindLostUsersWithABadPackIndex(t *testing.T) {
 		if len(found) != 1 {
 			t.Fatalf("packs: %v", found)
 		}
+		// git writes a pack's index read-only: written over by its owner,
+		// not by root's capability to write past a file's mode.
+		if err := os.Chmod(found[0], 0o644); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(found[0], idx, 0o666); err != nil {
 			t.Fatal(err)
 		}
