@@ -11,7 +11,7 @@ Every page and task is in a space: a user's own (private), a made space with a m
 
 ## Meta
 
-- **Keep this file and the spec up to date** — whenever the commands, constraints, or conventions change, update `AGENTS.md`, and `docs/structure.md` when the project structure does; whenever a feature's behaviour changes, update its file in `docs/spec/` (see Spec).
+- **Keep this file and the spec up to date** — update `AGENTS.md` when commands, constraints or conventions change, `docs/structure.md` when the structure does, and a feature's file in `docs/spec/` when its behaviour does (see Spec).
   Do it in the same change.
 - **Keep the manual up to date** — a change users see (a feature, a label, a step, a setting) updates its page in `docs/manual/` in the same change (see Manual).
   The manual, the README and the spec are also Zonewiki's help (`/help`, and `zone_help` for assistants), so a feature's spec says how to use it, not only how it is built.
@@ -21,7 +21,7 @@ Every page and task is in a space: a user's own (private), a made space with a m
 ## Spec
 
 How each feature behaves, in detail, lives in `docs/spec/`.
-Read the file for the area you are working on before changing it (its headings say what else it covers):
+Read your area's file before changing it (its headings say what else it covers):
 
 | File | Covers |
 |------|--------|
@@ -33,9 +33,10 @@ Read the file for the area you are working on before changing it (its headings s
 | `docs/spec/mcp.md` | The MCP server: connecting, the tools, what every write does, guides, `zone_help` |
 | `docs/spec/tasks.md` | Tasks: syntax, dates, views, history, comments, mail, lists and who sees them, a task's files; storage |
 | `docs/spec/security.md` | Principles, sessions, the settings file, the permission model, public wikis, OAuth, the checks, CSP, limits, supply chain (pins, vendored libraries) |
-| `docs/spec/users.md` | Several users: `.zone/config` and its commands, roles, groups, invites, spaces and their member lists, moves to another space, commit authors |
+| `docs/spec/users.md` | `.zone/config` and its commands, roles, groups, invites, sign-in, private and group pages, commit authors |
+| `docs/spec/spaces.md` | Kinds of space, members, private spaces, moving a page, what follows a space |
 | `docs/spec/deployment.md` | Containerfile, compose, `run.sh`, `.env`, CI, mail, network, the data directory and its format, backups, export and import, packing, size |
-| `docs/spec/testing.md` | The harness, the guards (and the access code file by file, the catalog, the layers), where tests live, suites and the bench, asking about the code, secret scanning |
+| `docs/spec/testing.md` | The harness, the guards (access code file by file, catalog, layers), where tests live, suites and the bench, asking about the code, secret scanning |
 
 The spec, the manual and this file are written a sentence a line (a long sentence a clause a line; a list item's following lines indented under its text), so a diff shows the sentence that changed.
 A spec file is help as much as design (`zone_help` hands it out by section): per feature, how to use it first, how it works after; enumerations as tables; real headings, each unique in its file (content's `manual.go` finds a section by it); the rule as it is now, measurements in the commit message.
