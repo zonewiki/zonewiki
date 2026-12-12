@@ -174,10 +174,11 @@ WRITES = [
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "set": {"limit": "3"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "was": "", "set": {"view": "open"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"page": "plans", "index": 0, "was": "", "set": {"view": "open"}}}),
-    # A set of tabs: My tasks', her own of All tasks, everyone's of All tasks (TAB_BODIES).
+    # A set of tabs: My tasks', her own of All tasks, everyone's of All tasks (TAB_BODIES), a list's shared set.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"mine": True, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "own": True, "was_tabs": [], "tabs": TABS[1:]}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Carol's", "list": "team"}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{task}", {"json": {"list": "team"}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{task}", {"json": {"title": "Carol was here"}}),

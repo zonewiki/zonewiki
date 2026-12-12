@@ -23,6 +23,7 @@ from tests import said as say
 from tests import settings
 from tests.conftest import HOST, batch_yes, form_yes, put_yes
 from tests.test_config import until
+from tests.test_roles import DEFAULT_TABS, TABS
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana")}
 SECRET = "zebrafinch"          # a word only the list's tasks have
@@ -218,6 +219,7 @@ WRITES = [
     ("POST", "/tasks/list-for", {"data": {"list": REF, "for": ""}}),
     ("POST", "/tasks/pin-list", {"data": {"list": REF, "pin": "1"}}),
     ("POST", "/api/tasks/settings", {"json": {"list": REF, "set": {"limit": "3"}}}),
+    ("POST", "/api/tasks/settings", {"json": {"list": REF, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST", "/api/tasks/import", {"json": {"zone_tasks": 1, "list": REF, "tasks": [{"title": "Imported"}]}}),
 ]
 
@@ -343,7 +345,8 @@ def test_who_reads_its_space_is_told_so_of_its_list(client, readers):
                                  ("PUT", f"/api/tasks/{IDS['shared']}", {"json": {"list": REF}}),
                                  ("POST", "/api/tasks/batch-update", {"json": {"tasks": [{"id": own["id"], "list": REF}]}}),
                                  ("POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"title": "Imported"}]}, "list": REF}}),
-                                 ("POST", "/api/tasks/settings", {"json": {"list": REF, "set": {"limit": "3"}}})):
+                                 ("POST", "/api/tasks/settings", {"json": {"list": REF, "set": {"limit": "3"}}}),
+                                 ("POST", "/api/tasks/settings", {"json": {"list": REF, "was_tabs": DEFAULT_TABS, "tabs": TABS}})):
         said = client.open(path, method=method, headers=HOST, **kwargs).get_data(as_text=True)
         assert "you read it alone" in said, (path, said)
     for tool, args in (("create_task", {"title": "Smuggled", "list": REF}), ("update_task", {"id": own["id"], "list": REF}),
@@ -410,6 +413,26 @@ def test_a_task_there_is_given_only_to_a_member(client, wiki):
     # The page's lists say who its tasks can be given to.
     page = client.get(f"/tasks?list={REF}", headers=HOST).get_data(as_text=True)
     assert "&#34;members&#34;:[&#34;alice&#34;,&#34;carol&#34;]" in page
+
+
+def test_its_shared_tabs_are_its_owners_to_set(client, wiki):
+    """carol, in the group but no owner, is refused; bob and dana, outside
+    it, find no list; alice, its owner, saves them into its entry in the
+    group's registry, in a commit of hers."""
+    registry = wiki / layout.lists_file(layout.space("hiring"))
+    body = {"list": REF, "was_tabs": DEFAULT_TABS, "tabs": TABS}
+    for who, status in (("carol", 403), ("bob", 404), ("dana", 404)):
+        sign_in(client, who)
+        before, head = registry.read_text(), git(wiki, "rev-parse", "HEAD")
+        resp = client.post("/api/tasks/settings", json=body, headers=HOST)
+        assert resp.status_code == status, (who, resp.get_data(as_text=True))
+        assert registry.read_text() == before and git(wiki, "rev-parse", "HEAD") == head, who
+    sign_in(client, "alice")
+    resp = client.post("/api/tasks/settings", json=body, headers=HOST)
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    entry = next(e for e in json.loads(registry.read_text())["lists"] if e["name"] == LIST)
+    assert entry["tabs"] == TABS
+    assert git(wiki, "log", "-1", "--format=%an %s").strip() == f"alice Change the tabs of list #{LIST}"
 
 
 def test_who_sees_it_is_its_owners_to_say(client, wiki):

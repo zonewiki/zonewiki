@@ -565,20 +565,31 @@ type tasksSettingsBody struct {
 	WasTabs json.RawMessage   `json:"was_tabs"`
 }
 
-// setTabsOp writes a set of tabs as body names it (SetTabs): {mine: true}
-// My tasks', {all: true} everyone's of All tasks, {all: true, own: true}
-// the user's own of All tasks ([] takes them out), each with tabs and
-// was_tabs (the set as the page showed it). tabs goes with nothing else:
-// a body that has set, list or page too, not one of mine and all, or no
-// was_tabs, is refused, so it never reaches another write.
+// setTabsOp writes a set of tabs as body names it: {mine: true} My
+// tasks', {all: true} everyone's of All tasks, {all: true, own: true} the
+// user's own of All tasks ([] takes them out) (SetTabs), {list: ref} the
+// list's shared set (SetListTabs), each with tabs and was_tabs (the set as
+// the page showed it). tabs goes with nothing else: a body of no such
+// shape, or with set, page, index or was too, is refused before anything
+// is read, so it never reaches another write.
 func (sv *Server) setTabsOp(user asker.Asker, body tasksSettingsBody) error {
-	if body.Tabs == nil || body.Set != nil || body.List != "" || body.Page != "" || body.Mine == body.All || body.Own && !body.All {
+	shapes := 0
+	for _, is := range []bool{body.Mine, body.All, body.List != ""} {
+		if is {
+			shapes++
+		}
+	}
+	if body.Tabs == nil || body.Set != nil || body.Page != "" || body.Index != 0 || body.Was != "" ||
+		shapes != 1 || body.Own && !body.All {
 		return refusal.Refuse(wiki.MsgTabsBodyInvalid)
 	}
 	tabs, ok := tasksyntax.DecodeTabs(body.Tabs)
 	was, wasOK := tasksyntax.DecodeTabs(body.WasTabs)
 	if !ok || !wasOK {
 		return refusal.Refuse(wiki.MsgTabsBodyInvalid)
+	}
+	if body.List != "" {
+		return sv.wk.SetListTabs(user, body.List, was, tabs)
 	}
 	set := tasksyntax.MineTabs
 	if body.Own {
@@ -593,7 +604,8 @@ func (sv *Server) setTabsOp(user asker.Asker, body tasksSettingsBody) error {
 // for an embed on a page, {all: true, was, set} for All tasks, {mine: true,
 // was, set} for the user's My tasks, {list, set} for a list's own settings
 // (list: its ref); set: the params to change, "" taking one out. A set of
-// tabs, with tabs and was_tabs: setTabsOp. Answers {ok} or {error}.
+// tabs, with tabs and was_tabs (of a list too): setTabsOp. Answers {ok} or
+// {error}.
 func (sv *Server) tasksSettingsRoute(w http.ResponseWriter, r *http.Request) {
 	var body tasksSettingsBody
 	raw, err := io.ReadAll(r.Body)

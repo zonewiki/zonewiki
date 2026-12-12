@@ -718,6 +718,7 @@ The dialog sends only what was changed (`changedParams`) to `POST /api/tasks/set
 | `{mine: true, was_tabs, tabs}` | My tasks' tabs, in your registry's `mine_tabs` (`SetTabs`) | "Change the tabs of My tasks" |
 | `{all: true, was_tabs, tabs}` | everyone's tabs of All tasks, in the shared registry's `all_tabs`: as `{all: true, was, set}`, its owners alone (`AllTasksRefused`) | "Change the tabs of All tasks" |
 | `{all: true, own: true, was_tabs, tabs}` | your own tabs of All tasks, in your registry's `all_tabs`; `tabs: []` takes the key out (nothing is written where there is none) | "Change your tabs of All tasks" |
+| `{list, was_tabs, tabs}` | a list's shared tabs, in its entry's `tabs` in its registry (`SetListTabs`): as `{list, set}`, who may manage the list alone | "Change the tabs of list #<name>" |
 
 `set` maps a setting to its new value, `""` taking it out; `was` is an embed's params as the dialog saw them.
 So saving without a change writes nothing, and a param the dialog doesn't know stays as written.
@@ -725,9 +726,12 @@ The server checks each value (`CheckEmbedSettings`: one word without `[`, `]` or
 
 A set of tabs is sent whole: `tabs`, a list of `{name, open, filter, group, sort, limit}` as the registry keeps them (values text, `open` `"1"` or `true`), with `was_tabs`, the set as the page showed it (`data-tabs-*`; the default, made of the view's `labels` and `limit`, until one is saved).
 A body without `was_tabs`, or with something other than such a list in either, is refused (400).
-`tabs` goes with nothing else: with `set`, `list` or `page`, without one of `mine` and `all`, or `own` without `all`, the body is refused (400).
+`tabs` goes with nothing else: with `set`, `page`, `index` or `was`, without exactly one of `mine`, `all` and `list`, or `own` without `all`, the body is refused (400) before anything is read.
 My tasks' and your own tabs are refused, before any registry is named, to one with no private folder or a connection not given it (400), and to a viewer or a read-only connection (403); everyone's to who isn't in the main space (404) or doesn't own it (403).
-Then the set is checked (`CheckTabs`, below), and under the task files' lock `was_tabs` is compared with a strict read of the one registry written (`TabsIn` of `ReadListsStrict`): anything else is a conflict (409, "The tabs were changed meanwhile. Reload the page and try again."), and a registry that can't be read is never read as no tabs: the save fails with a 500 ("The settings couldn't be saved"), as a save of My tasks' settings does.
+A list's shared tabs are refused as its settings are (`listForManage`): a list you don't see, one there is none of and the Inbox are no list (404); one whose tasks you may not write (a viewer, one who reads its space alone) or that you don't manage is refused (403).
+Then the set is checked (`CheckTabs`, below), and under the task files' lock `was_tabs` is compared with a strict read of the one registry written (`TabsIn` of `ReadListsStrict`; a list's, `ListTabsOf` of its entry): anything else is a conflict (409, "The tabs were changed meanwhile. Reload the page and try again."), and a registry that can't be read is never read as no tabs: the save fails with a 500 ("The settings couldn't be saved"), as a save of My tasks' settings does.
+A list whose entry is gone from its registry meanwhile is a conflict too (409, `MsgListsChanged`), never an entry added; the same set again writes nothing.
+A list's entry whose `tabs` is no set of tabs (a hand edit) shows the default, and a save from it replaces it.
 A save leaves the view's `labels` and `limit` where they are, since the Inbox, an embed of no list and a `mine=1` embed still make their default tabs of them (`TabLegacyKeys`).
 
 | A set (`CheckTabs`) | Takes |

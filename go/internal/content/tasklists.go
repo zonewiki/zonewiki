@@ -5,12 +5,13 @@
 // names its list (Task.List), and its file says which registry that name
 // is in, so a task is seen by whoever is in its list's space (OwnerPlace).
 // Here: the lists a user sees, their pins, and the operations on lists
-// (make, rename, delete, share, pin, settings), which the routes and the
+// (make, rename, delete, share, pin, settings, tabs), which the routes and the
 // MCP tools share.
 
 package content
 
 import (
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -1452,6 +1453,33 @@ func (e *AskError) digested() string {
 	return e.Text() + "\n\n" + e.Facts
 }
 
+// SetListTabs writes the shared set of tabs of the list user names ref
+// (its entry's "tabs"), in a commit by user, as its settings are
+// (changeListEntry): was, the set as the page showed it (ListTabsOf), is
+// compared with the entry under the lock, another set ErrTabsChanged; the
+// same set again writes nothing. The list's labels and limit stay (its
+// default's).
+func (cn *Content) SetListTabs(user access.Asker, ref string, was, tabs []tasksyntax.TaskTab) error {
+	tabs, err := tasksyntax.CheckTabs(tabs, tasksyntax.SharedAllTabs)
+	if err != nil {
+		return err
+	}
+	return cn.changeListEntry(user, ref, commitwords.ListTabsChanged, func(l tasksyntax.ListInfo, entry *taskfiles.List) error {
+		shown := tasksyntax.ListTabsOf(tasksyntax.ListInfoOf(entry, l.Ref))
+		if !slices.Equal(shown, was) {
+			return tasksyntax.ErrTabsChanged
+		}
+		if slices.Equal(shown, tabs) {
+			return errRegistryUnchanged
+		}
+		if entry.Extra == nil {
+			entry.Extra = map[string]json.RawMessage{}
+		}
+		entry.Extra["tabs"] = tasksyntax.EncodeTabs(tabs, 6)
+		return nil
+	})
+}
+
 // SetListSettingsOp changes the settings of the list user names ref: set
 // maps a setting (ListSettingKeys) to its value, "" taking it out.
 func (cn *Content) SetListSettingsOp(user access.Asker, ref string, set map[string]string) error {
@@ -1459,6 +1487,26 @@ func (cn *Content) SetListSettingsOp(user access.Asker, ref string, set map[stri
 	if err != nil {
 		return err
 	}
+	return cn.changeListEntry(user, ref, commitwords.ListSettingsChanged, func(_ tasksyntax.ListInfo, entry *taskfiles.List) error {
+		for k, v := range set {
+			if v == "" {
+				delete(entry.Settings, k)
+			} else {
+				entry.Settings[k] = v
+			}
+		}
+		return nil
+	})
+}
+
+// changeListEntry: change made to the registry entry of the list user
+// names ref, which they must be able to manage (listForManage), written
+// and committed by user in words of the list's name; under the task files'
+// lock, from a strict read of the list's registry: one that can't be read
+// refuses (never an empty registry written over it), an entry gone since
+// is MsgListsChanged (never one added). change answering
+// errRegistryUnchanged writes nothing.
+func (cn *Content) changeListEntry(user access.Asker, ref string, words commitwords.Word, change func(tasksyntax.ListInfo, *taskfiles.List) error) error {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	l, err := cn.listForManage(user, ref, cn.TaskLists(user))
@@ -1473,16 +1521,14 @@ func (cn *Content) SetListSettingsOp(user access.Asker, ref string, set map[stri
 	if entry == nil {
 		return refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
 	}
-	for k, v := range set {
-		if v == "" {
-			delete(entry.Settings, k)
-		} else {
-			entry.Settings[k] = v
-		}
+	if err := change(l, entry); errors.Is(err, errRegistryUnchanged) {
+		return nil
+	} else if err != nil {
+		return err
 	}
 	path, err := cn.TaskFiles.WriteListsLocked(user, l.Owner, reg)
 	if err != nil {
 		return err
 	}
-	return cn.CommitLists(user, commitwords.ListSettingsChanged.Say(l.Name), path)
+	return cn.CommitLists(user, words.Say(l.Name), path)
 }

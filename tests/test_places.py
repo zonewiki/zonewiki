@@ -31,7 +31,7 @@ from tests import said as say
 from tests import layout, settings, test_group_pages, test_main_space, test_privacy
 from tests.conftest import HOST, move_yes, notes_zip, put_yes
 from tests.test_config import until
-from tests.test_roles import TAB_BODIES
+from tests.test_roles import DEFAULT_TABS, TABS, TAB_BODIES
 from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
                                 TASK_ID, git)
 
@@ -159,6 +159,7 @@ WRITES = [
     ("POST /tasks/pin-order", "POST", "/tasks/pin-order", {"data": {"list": "secretlist"}}),
     ("POST /tasks/follow-list", "POST", "/tasks/follow-list", {"data": {"list": "secretlist", "follow": "1"}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "set": {"limit": "3"}}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST /tasks/rename", "POST", "/tasks/rename", {"data": {"tag": f"{QUERY}-{SECRET}", "new_name": "stolen"}}),
     ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "spaces/~/alice/plans"}}),
     # Move folder… of the folder view: her folder out to the main space, and into his.
@@ -211,6 +212,8 @@ WRITES = [
     # A list's settings: her Inbox has none to set, by either name.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "inbox", "set": {"home": "off"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "set": {"home": "off"}}}),
+    # A list's shared tabs: her Inbox has none either.
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "inbox", "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     # A set of tabs: his own (My tasks', All tasks'), and everyone's of All tasks.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": TAB_BODIES["mine"]}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": TAB_BODIES["own"]}),
@@ -1288,6 +1291,7 @@ ADDRESSED = [
     ("POST", "/api/tasks", {"json": {"title": "Bob's", "list": "{ref}"}}),
     ("POST", "/api/tasks/import", {"json": {"zone_tasks": 1, "list": "{ref}", "tasks": [{"title": "Imported"}]}}),
     ("POST", "/api/tasks/settings", {"json": {"list": "{ref}", "set": {"limit": "3"}}}),
+    ("POST", "/api/tasks/settings", {"json": {"list": "{ref}", "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST", "/tasks/rename-list", {"data": {"list": "{ref}", "new_name": "stolen"}}),
     ("POST", "/tasks/delete-list", {"data": {"list": "{ref}", "to": ""}}),
     ("POST", "/tasks/list-for", {"data": {"list": "{ref}", "for": ""}}),

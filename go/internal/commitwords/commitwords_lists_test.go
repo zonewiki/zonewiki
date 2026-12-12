@@ -26,6 +26,7 @@ func TestListAndTaskSubjectsAreSpelledAsBefore(t *testing.T) {
 				"Move list #" + a + " to " + b:                         ListMovedTo.Say(a, b),
 				"Rename list #" + a + " to #" + b:                      ListRenamed.Say(a, b),
 				"Change the settings of list #" + a:                    ListSettingsChanged.Say(a),
+				"Change the tabs of list #" + a:                        ListTabsChanged.Say(a),
 				"Pin list #" + a:                                       ListPinned.Say(a),
 				"Pin list #" + a + " first":                            ListPinnedFirst.Say(a),
 				"Unpin list #" + a:                                     ListUnpinned.Say(a),
