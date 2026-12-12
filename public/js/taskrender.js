@@ -6,7 +6,8 @@
 import TasksCore from '../tasks-core.js';
 import { renderFigures } from './figures.js';
 import { openDatePicker } from './datepicker.js';
-import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, esc, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr, urgencyClass } from './taskutil.js';
+import { attrs, html, putHtml, trusted } from './html.js';
+import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr, urgencyClass } from './taskutil.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts } from './tasktexts.js';
 
 const { SORTS } = TasksCore;
@@ -63,14 +64,12 @@ function inViewOrder(filtered) {
 function renderEmpty() {
   if (st.selectedIds.size) app.clearSelection();
   if (st.activeView === 'updates') {
-    app.listEl.innerHTML = '<li class="tasks-empty">No updates. A task someone gives you, a comment on one of yours ' +
-      'or a mention shows here.</li>';
+    putHtml(app.listEl, html`<li class="tasks-empty">No updates. A task someone gives you, a comment on one of yours or a mention shows here.</li>`);
   } else if (st.today && st.activeView !== 'closed') {
-    app.listEl.innerHTML = '<li class="tasks-empty">Nothing planned for today. ' +
-      '<button type="button" class="btn btn-sm" data-goto-tab="plan">Plan your day</button></li>';
+    putHtml(app.listEl, html`<li class="tasks-empty">Nothing planned for today. <button type="button" class="btn btn-sm" data-goto-tab="plan">Plan your day</button></li>`);
     app.listEl.querySelector('[data-goto-tab]').addEventListener('click', () => { st.cut = 'day'; app.switchTab('plan'); });
   } else {
-    app.listEl.innerHTML = '<li class="tasks-empty">No tasks here.</li>';
+    putHtml(app.listEl, html`<li class="tasks-empty">No tasks here.</li>`);
   }
 }
 
@@ -84,7 +83,6 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // ticked, and its dates and Skip don't open (task-reads, tasks.css).
   const reads = !app.writesTask(task);
   if (pending || reads) draggable = false;
-  const checked = task.closed_at || pending ? 'checked' : '';
   const closedClass = (task.closed_at ? 'task-closed' : '') + (task.wont_do ? ' task-wont-do' : '') +
     (pending ? ' task-completing' : '');
   const dueClass = dueDateClass(task);
@@ -95,18 +93,19 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const listRef = app.taskList(task);
   // nor By list, where its section does.
   const listChip = listRef && listRef !== app.initList && !(st.activeView === 'plan' && st.cut === 'list')
-    ? `<a class="task-tag task-tag-list" href="/tasks?list=${encodeURIComponent(listRef).replace(/%2F/g, '/')}" draggable="false" title="${esc(app.listTooltip(listRef))}">${app.listMembers(listRef) ? '👥 ' : ''}${esc(app.listLabel(listRef))}</a>` : '';
-  const tags = listChip + (task.tags || []).map(t => `<span class="task-tag">#${esc(t)}</span>`).join('');
-  const recIcon = task.recurrence ? '<span class="task-recurring" title="Recurring">↻</span>'
-    : task.keep ? `<span class="task-recurring task-keep" title="Keep: back to ${esc(app.tabLabel('open'))} when ticked off">⟲</span>` : '';
+    ? html`<a class="task-tag task-tag-list" href="/tasks?list=${encodeURIComponent(listRef).replace(/%2F/g, '/')}" draggable="false" title="${app.listTooltip(listRef)}">${app.listMembers(listRef) ? '👥 ' : ''}${app.listLabel(listRef)}</a>` : '';
+  const tagList = (task.tags || []).map(t => html`<span class="task-tag">#${t}</span>`);
+  const tags = listChip || tagList.length ? html`${listChip}${tagList}` : '';
+  const recIcon = task.recurrence ? html`<span class="task-recurring" title="Recurring">↻</span>`
+    : task.keep ? html`<span class="task-recurring task-keep" title="Keep: back to ${app.tabLabel('open')} when ticked off">⟲</span>` : '';
   // A keep task's last completion, e.g. when the milk was last bought.
   const lastDoneDisplay = task.keep && task.last_done && !task.closed_at
-    ? `<span class="task-last-done" title="Last done">✓ ${esc(shortDate(task.last_done))}</span>` : '';
+    ? html`<span class="task-last-done" title="Last done">✓ ${shortDate(task.last_done)}</span>` : '';
   // Comments: a count; hovering shows the latest, a click opens them.
   const comments = task.comments || [];
   const lastComment = comments[comments.length - 1];
   const commentsDisplay = lastComment
-    ? `<button type="button" class="task-comments-btn" data-id="${esc(task.id)}" title="${esc(commentStamp(lastComment) + ': ' + lastComment.text)}" aria-label="${comments.length} comment${comments.length === 1 ? '' : 's'}">💬 ${comments.length}</button>` : '';
+    ? html`<button type="button" class="task-comments-btn" data-id="${task.id}" title="${commentStamp(lastComment) + ': ' + lastComment.text}" aria-label="${comments.length} comment${comments.length === 1 ? '' : 's'}">💬 ${comments.length}</button>` : '';
   // A planned task is either in Focus already (start today or earlier) or
   // planned for later; the card's left edge and its 📅 date say which, the
   // same on every tab.
@@ -118,20 +117,20 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const startClass = planned === 'later' ? 'start-later'
     : planned && task.start_date === todayStr() ? 'start-now' : '';
   const dueDisplay = !task.closed_at
-    ? `<span class="task-due task-clickable-date ${dueClass}${task.due_date ? '' : ' task-date-empty'}" data-id="${esc(task.id)}" data-field="due_date" title="${task.due_date ? 'Click to change due date' : 'Set due date'}">⏰${task.due_date ? ' ' + esc(formatDate(task.due_date)) : ''}</span>`
-    : (task.due_date ? `<span class="task-due ${dueClass}">⏰ ${esc(formatDate(task.due_date))}</span>` : '');
+    ? html`<span class="task-due task-clickable-date ${dueClass}${task.due_date ? '' : ' task-date-empty'}" data-id="${task.id}" data-field="due_date" title="${task.due_date ? 'Click to change due date' : 'Set due date'}">⏰${task.due_date ? ' ' + formatDate(task.due_date) : ''}</span>`
+    : (task.due_date ? html`<span class="task-due ${dueClass}">⏰ ${formatDate(task.due_date)}</span>` : '');
   // A past start date means "available since", not late — so it reads
   // "since Sep 21" with no warning styling.
   const startLabel = !task.start_date ? ''
     : (!task.closed_at && task.start_date < todayStr())
       ? `since ${shortDate(task.start_date)}` : formatDate(task.start_date);
   const startDisplay = !task.closed_at
-    ? `<span class="task-date-info task-start-info task-clickable-date ${startClass}${task.start_date ? '' : ' task-date-empty'}" data-id="${esc(task.id)}" data-field="start_date" title="${task.start_date ? 'Click to change start date' : 'Set start date'}">📅${startLabel ? ' ' + esc(startLabel) : ''}</span>`
-    : (task.start_date ? `<span class="task-date-info task-start-info ${startClass}">📅 ${esc(formatDate(task.start_date))}</span>` : '');
+    ? html`<span class="task-date-info task-start-info task-clickable-date ${startClass}${task.start_date ? '' : ' task-date-empty'}" data-id="${task.id}" data-field="start_date" title="${task.start_date ? 'Click to change start date' : 'Set start date'}">📅${startLabel ? ' ' + startLabel : ''}</span>`
+    : (task.start_date ? html`<span class="task-date-info task-start-info ${startClass}">📅 ${formatDate(task.start_date)}</span>` : '');
   const closedDisplay = task.closed_at
     ? (task.wont_do
-        ? `<span class="task-date-info task-wontdo-badge">✗ won't do</span>`
-        : `<span class="task-date-info" title="${esc(task.closed_at.slice(0, 10))}">done: ${esc(shortDate(task.closed_at.slice(0, 10)))}</span>`)
+        ? html`<span class="task-date-info task-wontdo-badge">✗ won't do</span>`
+        : html`<span class="task-date-info" title="${task.closed_at.slice(0, 10)}">done: ${shortDate(task.closed_at.slice(0, 10))}</span>`)
     : '';
 
   // Marks that there are notes, which the line hides; open or not, so
@@ -141,11 +140,11 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const subtasks = subtaskCounts(task.description);
   const subtasksLabel = `${subtasks.done} of ${subtasks.total} subtask${subtasks.total === 1 ? '' : 's'} done`;
   const notesDisplay = subtasks.total
-    ? `<button type="button" class="task-has-notes task-subtasks${subtasks.done === subtasks.total ? ' task-subtasks-done' : ''}" data-id="${esc(task.id)}" title="${subtasksLabel}" aria-label="${subtasksLabel}">☑ ${subtasks.done}/${subtasks.total}</button>`
+    ? html`<button type="button" class="task-has-notes task-subtasks${subtasks.done === subtasks.total ? ' task-subtasks-done' : ''}" data-id="${task.id}" title="${subtasksLabel}" aria-label="${subtasksLabel}">☑ ${subtasks.done}/${subtasks.total}</button>`
     : task.description?.trim()
-    ? `<button type="button" class="task-has-notes" data-id="${esc(task.id)}" title="Has a description" aria-label="Has a description">📝</button>` : '';
+    ? html`<button type="button" class="task-has-notes" data-id="${task.id}" title="Has a description" aria-label="Has a description">📝</button>` : '';
   const skipBtnHtml = (!task.closed_at && task.recurrence)
-    ? `<button class="task-skip-btn" data-id="${esc(task.id)}" title="Skip this occurrence (series continues)">⏭</button>`
+    ? html`<button class="task-skip-btn" data-id="${task.id}" title="Skip this occurrence (series continues)">⏭</button>`
     : '';
   // Who has it, after the tags: your own name set apart, the name of
   // someone who can no longer be given tasks struck through.
@@ -173,35 +172,34 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // Mark read on a card not read yet, Mark unread on one read (its look
   // taken back), at the end of the line that says what happened.
   const readBtn = inUpdates && news && app.appEl.dataset.writes === '1'
-    ? `<button type="button" class="task-read-btn" data-id="${esc(task.id)}" data-read="${unread ? '' : '1'}" title="${
+    ? html`<button type="button" class="task-read-btn" data-id="${task.id}" data-read="${unread ? '' : '1'}" title="${
       unread ? 'Mark as read, without opening it' : 'Mark as unread again'}">${unread ? 'Mark read' : 'Mark unread'}</button>` : '';
   const said = inUpdates && news ? (news.all || []).filter(n => n.kind === 'comment' && (n.text || '').trim()).pop() : null;
   const newsHtml = inUpdates && news
-    ? `<div class="task-news${readCls}"><span class="task-news-what">${esc(TasksCore.newsText(news.all || [news]))}</span>` +
-      `<span class="task-news-when" title="${esc(`${shortDate(news.at.slice(0, 10))} ${news.at.slice(11)}`)}">${esc(ago(news.at))}</span>${readBtn}` +
-      (said ? `<div class="task-news-comment" title="${esc(`${said.by}'s comment`)}">${esc(said.text.trim().replace(/\s+/g, ' ').slice(0, 400))}</div>` : '') + '</div>'
+    ? html`<div class="task-news${readCls}"><span class="task-news-what">${TasksCore.newsText(news.all || [news])}</span><span class="task-news-when" title="${`${shortDate(news.at.slice(0, 10))} ${news.at.slice(11)}`}">${ago(news.at)}</span>${readBtn}${
+        said ? html`<div class="task-news-comment" title="${`${said.by}'s comment`}">${said.text.trim().replace(/\s+/g, ' ').slice(0, 400)}</div>` : ''}</div>`
     : '';
   const newDisplay = !news || inUpdates ? ''
     : news.kind === 'given'
-      ? `<span class="task-new${readCls}" title="${esc(`${news.by} gave you this task on ${shortDate(news.at.slice(0, 10))}`)}">new</span>`
-      : `<span class="task-new task-update-mark${readCls}" title="${esc(`${shortDate(news.at.slice(0, 10))} ${news.at.slice(11)}${unread ? ': open the task to mark it read' : ''}`)}">${esc(news.by)} ${NEWS[news.kind]}</span>`;
+      ? html`<span class="task-new${readCls}" title="${`${news.by} gave you this task on ${shortDate(news.at.slice(0, 10))}`}">new</span>`
+      : html`<span class="task-new task-update-mark${readCls}" title="${`${shortDate(news.at.slice(0, 10))} ${news.at.slice(11)}${unread ? ': open the task to mark it read' : ''}`}">${news.by} ${NEWS[news.kind]}</span>`;
   // By person the section says who has it (not of a former assignee, whose
   // task is under Unassigned).
   const sectionSays = st.activeView === 'plan' && st.cut === 'person' && !formerAssignee;
   // In My tasks every shared task is yours: its card doesn't say so.
   const assigneeDisplay = !assignee || sectionSays || (app.initMine && assignee === people.me) ? newDisplay
-    : `${newDisplay}<span class="task-assignee${assignee === people.me ? ' task-assignee-me' : ''}${formerAssignee ? ' task-assignee-former' : ''}" title="${
-        esc(leftList ? `Assigned to ${assignee}, who doesn’t ${unseen ? 'see' : 'write in'} this list anymore: it counts as no one’s`
+    : html`${newDisplay}<span class="task-assignee${assignee === people.me ? ' task-assignee-me' : ''}${formerAssignee ? ' task-assignee-former' : ''}" title="${
+        leftList ? `Assigned to ${assignee}, who doesn’t ${unseen ? 'see' : 'write in'} this list anymore: it counts as no one’s`
           : formerAssignee ? `Was assigned to ${assignee}, who can no longer be given tasks`
-          : assignee === people.me ? 'Assigned to you' : `Assigned to ${assignee}`)}">@${esc(assignee)}</span>`;
-  const tagsRight = tags || assigneeDisplay ? `<span class="task-tags-right">${tags}${assigneeDisplay}</span>` : '';
+          : assignee === people.me ? 'Assigned to you' : `Assigned to ${assignee}`}">@${assignee}</span>`;
+  const tagsRight = tags || assigneeDisplay ? html`<span class="task-tags-right">${tags}${assigneeDisplay}</span>` : '';
   const privateDisplay = task.private
-    ? '<span class="task-private" title="Private: only you see it" aria-label="Private">🔒</span>' : '';
+    ? html`<span class="task-private" title="Private: only you see it" aria-label="Private">🔒</span>` : '';
   const hasRealMeta = !!(tags || assigneeDisplay || task.due_date || task.start_date || task.recurrence ||
     task.keep || task.private || task.closed_at || commentsDisplay || notesDisplay);
   const hasMeta = !task.closed_at || dueDisplay || startDisplay || closedDisplay || recIcon || privateDisplay || tagsRight || notesDisplay;
   const metaClass = (hasMeta && !hasRealMeta) ? 'task-meta task-meta--hover-only' : 'task-meta';
-  const metaHtml = hasMeta ? `<div class="${metaClass}">${tagsRight}<span class="task-meta-right">${skipBtnHtml}${privateDisplay}${recIcon}${notesDisplay}${commentsDisplay}${lastDoneDisplay}${dueDisplay}${startDisplay}${closedDisplay}</span></div>` : '';
+  const metaHtml = hasMeta ? html`<div class="${metaClass}">${tagsRight}<span class="task-meta-right">${skipBtnHtml}${privateDisplay}${recIcon}${notesDisplay}${commentsDisplay}${lastDoneDisplay}${dueDisplay}${startDisplay}${closedDisplay}</span></div>` : '';
   // A card's details (its description, its latest comments) are in it, shown
   // when it is opened. Their HTML is the server's (htmlOf), and in a long
   // list it isn't fetched for every task up front (taskdata.js lazyTexts):
@@ -213,31 +211,32 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const have = (kind, text) => renderedHtml[kind].has(text);
   const descReady = !task.description || have('notes', task.description);
   const commentsReady = latest.every(c => have('comments', c.text));
-  const lazy = ready => ready ? '' : ' data-lazy';
+  const lazy = ready => attrs({ 'data-lazy': !ready });
+  // trusted(): the server's renderMd, then defuseHTML (POST /api/render-notes),
+  // or plainHtml's escaped text while that is fetched (htmlOf).
   const descHtml = task.description
-    ? `<div class="task-desc page-content" data-rendered${lazy(descReady)}>${descReady || detailsShown ? htmlOf('notes', task.description) : ''}</div>` : '';
+    ? html`<div class="task-desc page-content" data-rendered${lazy(descReady)}>${descReady || detailsShown ? trusted(htmlOf('notes', task.description)) : ''}</div>` : '';
   // The latest comments, newest first: shown only while the task's details
   // are open (the line has the 💬 count; the modal has them all).
   const earlier = comments.length - 3;
   const commentsHtml = comments.length
-    ? `<div class="task-card-comments"${lazy(commentsReady)}><div class="task-card-comments-label">Comments</div>${
-        commentsReady || detailsShown ? latest.map(c => commentCardHtml(commentStamp(c), htmlOf('comments', c.text))).join('') : ''}` +
-      (earlier > 0 ? `<button type="button" class="task-comments-more" data-id="${esc(task.id)}">${earlier} earlier…</button>` : '') + '</div>'
+    ? html`<div class="task-card-comments"${lazy(commentsReady)}><div class="task-card-comments-label">Comments</div>${
+        commentsReady || detailsShown ? latest.map(c => commentCardHtml(commentStamp(c), htmlOf('comments', c.text))) : ''}${
+        earlier > 0 ? html`<button type="button" class="task-comments-more" data-id="${task.id}">${earlier} earlier…</button>` : ''}</div>`
     : '';
-  const dragAttr = draggable ? 'draggable="true" data-drag' : '';
   // Lines with details get the expand button.
   const expandBtn = descHtml || commentsHtml
-    ? `<button type="button" class="task-expand-btn" data-id="${esc(task.id)}" aria-expanded="${detailsShown}" aria-label="Description and comments" title="Description and comments (l / h)">${app.EXPAND_ICON}</button>` : '';
-  return `
-    <li class="task-item ${closedClass} ${urgClass}${plannedClass}${reads ? ' task-reads' : ''} ${extraClass}${task.id === st.expandedId ? ' task-expanded' + (st.detailsOpen ? ' task-details' : '') : ''}" data-id="${esc(task.id)}" ${dragAttr}>
+    ? html`<button type="button" class="task-expand-btn" data-id="${task.id}" aria-expanded="${String(detailsShown)}" aria-label="Description and comments" title="Description and comments (l / h)">${app.EXPAND_ICON}</button>` : '';
+  return html`
+    <li class="task-item ${closedClass} ${urgClass}${plannedClass}${reads ? ' task-reads' : ''} ${extraClass}${task.id === st.expandedId ? ' task-expanded' + (st.detailsOpen ? ' task-details' : '') : ''}" data-id="${task.id}"${attrs({ draggable: draggable ? 'true' : null, 'data-drag': draggable })}>
       <label class="task-checkbox">
-        <input type="checkbox" ${checked}${reads ? ' disabled' : ''} data-id="${esc(task.id)}">
+        <input type="checkbox"${attrs({ checked: !!(task.closed_at || pending), disabled: reads })} data-id="${task.id}">
       </label>
-      <div class="task-content" data-id="${esc(task.id)}">
-        ${importanceMark(task)}<span class="task-title" data-id="${esc(task.id)}">${linkifyTitle(task.title)}</span>
+      <div class="task-content" data-id="${task.id}">
+        ${importanceMark(task)}<span class="task-title" data-id="${task.id}">${linkifyTitle(task.title)}</span>
       </div>
       <div class="task-actions">
-        ${expandBtn}<button type="button" class="task-menu-btn" data-id="${esc(task.id)}" aria-label="More actions" aria-haspopup="menu" title="More actions">${app.MORE_ICON}</button>
+        ${expandBtn}<button type="button" class="task-menu-btn" data-id="${task.id}" aria-label="More actions" aria-haspopup="menu" title="More actions">${app.MORE_ICON}</button>
       </div>
       ${metaHtml}${newsHtml}${descHtml}${commentsHtml}
     </li>`;
@@ -251,8 +250,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
 const DRAW = 200;
 function windowed(key, tasks, draw = DRAW) {
   if (tasks.length <= draw || st.drawAll.has(key) || tasks.slice(draw).some(t => st.mustDraw.has(t.id))) return [tasks, ''];
-  return [tasks.slice(0, draw), `<li class="tasks-show-more tasks-draw-more"><button type="button" class="btn" ` +
-    `data-draw-more="${esc(key)}">Show ${tasks.length - draw} more</button></li>`];
+  return [tasks.slice(0, draw), html`<li class="tasks-show-more tasks-draw-more"><button type="button" class="btn" data-draw-more="${key}">Show ${tasks.length - draw} more</button></li>`];
 }
 
 // The Plan board: one section per day, whose dividers double as drop
@@ -260,7 +258,7 @@ function windowed(key, tasks, draw = DRAW) {
 function planHTML(filtered) {
   const filtering = app.userFiltering();
   const today = todayStr();
-  return app.boardBuckets(filtered).map(s => {
+  const sections = app.boardBuckets(filtered).map(s => {
     // A section with cards folds from its header (not while filtering:
     // a match must never hide in a folded section).
     const fid = app.foldId(s.key, today);
@@ -270,33 +268,29 @@ function planHTML(filtered) {
     const over = app.LIMIT && s.date && count >= app.LIMIT;
     const overCls = over ? ' board-day--over' : '';
     const overIcon = over
-      ? `<span class="board-day-over-icon" title="Over the limit (${count}/${app.LIMIT})">⚠</span>`
+      ? html`<span class="board-day-over-icon" title="Over the limit (${count}/${app.LIMIT})">⚠</span>`
       : '';
-    const dropAttr = (s.droppable ? ` data-drop-bucket="${esc(s.key)}" data-drop-day="${s.date || ''}"` +
-      (s.person !== undefined ? ` data-drop-person="${esc(s.person)}"` : '') +
-      (s.list !== undefined ? ` data-drop-list="${esc(s.list)}"` : '') : '') +
-      (s.ordered ? ' data-ordered="1"' : '');
+    const dropAttr = attrs(s.droppable
+      ? { 'data-drop-bucket': s.key, 'data-drop-day': s.date || '', 'data-drop-person': s.person, 'data-drop-list': s.list, 'data-ordered': s.ordered ? '1' : null }
+      : { 'data-ordered': s.ordered ? '1' : null });
     const emptyCls = (s.tasks.length ? '' : ' board-day--empty') + (isFolded ? ' board-day--folded' : '');
     // The deadlines on this day, wherever their cards sit, Unplanned's
     // overdue tasks (red) and Today's carried-over ones (amber; both shown
     // even folded): a click lists them (headerTasksMenu), the tooltip
     // names them.
     const listBtn = (list, which, title, cls = '') => list?.length
-      ? `<button type="button" class="board-day-due${cls}" data-header-tasks="${esc(s.key)}" data-header-list="${which}"` +
-        ` title="${esc(title + ': ' + list.map(t => plainTitle(t.title)).join(', '))}">${list.length} ${which}</button>`
+      ? html`<button type="button" class="board-day-due${cls}" data-header-tasks="${s.key}" data-header-list="${which}" title="${title + ': ' + list.map(t => plainTitle(t.title)).join(', ')}">${list.length} ${which}</button>`
       : '';
-    const dueBtn = listBtn(s.carried, 'carried', 'Carried over, on Today since an earlier day', ' board-day-carried') +
-      listBtn(s.due, 'due', `Due ${s.label}`) +
-      listBtn(s.overdue, 'overdue', 'Overdue', ' board-day-overdue');
+    const dueBtn = [listBtn(s.carried, 'carried', 'Carried over, on Today since an earlier day', ' board-day-carried'),
+      listBtn(s.due, 'due', `Due ${s.label}`),
+      listBtn(s.overdue, 'overdue', 'Overdue', ' board-day-overdue')];
     // The whole header folds the section (the label is its button, for
     // the keyboard and screen readers); only the due/overdue count does its own.
-    const foldAttr = foldable ? ` data-fold="${esc(fid)}"` : '';
-    const header = `<li class="board-day-divider${overCls}${emptyCls}${foldable ? ' board-day--foldable' : ''}"${dropAttr}${foldAttr}>` +
-      `<span class="board-day-label">` + (foldable
-        ? `<button type="button" class="board-day-fold" data-fold="${esc(fid)}" aria-expanded="${!isFolded}"` +
-          ` title="${isFolded ? 'Show' : 'Hide'} these tasks">${esc(s.label)}</button>`
-        : esc(s.label)) + `${dueBtn}</span>` +
-      `${overIcon}<span class="board-day-count">${count}</span></li>`;
+    const foldAttr = attrs({ 'data-fold': foldable ? fid : null });
+    const label = foldable
+      ? html`<button type="button" class="board-day-fold" data-fold="${fid}" aria-expanded="${String(!isFolded)}" title="${isFolded ? 'Show' : 'Hide'} these tasks">${s.label}</button>`
+      : s.label;
+    const header = html`<li class="board-day-divider${overCls}${emptyCls}${foldable ? ' board-day--foldable' : ''}"${dropAttr}${foldAttr}><span class="board-day-label">${label}${dueBtn}</span>${overIcon}<span class="board-day-count">${count}</span></li>`;
     // An empty section is just its header row, which is itself the drop
     // target (styled tall enough to hit). Nothing grows when a drag
     // starts, so the section you aim at never moves under the pointer.
@@ -306,20 +300,20 @@ function planHTML(filtered) {
     // on Today it is a slipped plan, not just an available task.
     const [shown, more] = isFolded ? [[], ''] : windowed('plan:' + s.key, s.tasks);
     const body = shown.map(t =>
-      taskHTML(t, true, 'board-item' + (s.date && TasksCore.isCarried(t, today) ? ' task-carried' : ''))).join('') + more;
-    return header + body;
-  }).join('');
+      taskHTML(t, true, 'board-item' + (s.date && TasksCore.isCarried(t, today) ? ' task-carried' : '')));
+    return html`${header}${body}${more}`;
+  });
+  return html`${sections}`;
 }
 
 // Focus, Open and Closed: the list's HTML.
 function listHTML(orderedTasks) {
-  let html = '';
+  const out = [];
   let truncated = false;
   if (st.today && st.activeView === 'open') {
     const inFocus = live(orderedTasks).length;
     if (app.LIMIT && inFocus >= app.LIMIT) {
-      html += `<li class="today-limit-bar today-over-limit">` +
-        `<span>⚠ ${inFocus} tasks in ${esc(app.tabLabel('focus'))} (limit: ${app.LIMIT})</span></li>`;
+      out.push(html`<li class="today-limit-bar today-over-limit"><span>⚠ ${inFocus} tasks in ${app.tabLabel('focus')} (limit: ${app.LIMIT})</span></li>`);
     }
   }
   // No tab is highlighted in Closed, so the list says where you are.
@@ -328,10 +322,10 @@ function listHTML(orderedTasks) {
     const shown = st.closedYear || app.thisYear;
     const years = st.closedYears.includes(shown) ? st.closedYears : [...st.closedYears, shown].sort().reverse();
     const yearBtns = years.length > 1
-      ? `<span class="closed-years">${years.map(y =>
-          `<button type="button" data-closed-year="${y}" aria-pressed="${y === shown}">${y}</button>`).join('')}</span>`
+      ? html`<span class="closed-years">${years.map(y =>
+          html`<button type="button" data-closed-year="${y}" aria-pressed="${String(y === shown)}">${y}</button>`)}</span>`
       : '';
-    html += `<li class="task-inbox-divider task-inbox-divider--only closed-heading">Closed${yearBtns}</li>`;
+    out.push(html`<li class="task-inbox-divider task-inbox-divider--only closed-heading">Closed${yearBtns}</li>`);
   }
   // The Closed view shows the page the server answered (js/taskdata.js
   // loadClosed), and says how many more there are.
@@ -342,35 +336,35 @@ function listHTML(orderedTasks) {
   // under a heading; newest first under one. Not drop targets: nothing
   // drags here.
   if (st.activeView === 'open' && app.activeSort()) {
-    const heading = (label, tasks) => tasks.length ? `<li class="plan-subdivider sort-heading">` +
-      `<span>${label}</span><span class="board-day-count">${live(tasks).length}</span></li>` : '';
+    const heading = (label, tasks) => tasks.length
+      ? html`<li class="plan-subdivider sort-heading"><span>${label}</span><span class="board-day-count">${live(tasks).length}</span></li>` : '';
     const group = (label, tasks) => {
       const [shown, more] = windowed('sort:' + label, tasks);
-      return heading(label, tasks) + shown.map(t => taskHTML(t, false)).join('') + more;
+      return html`${heading(label, tasks)}${shown.map(t => taskHTML(t, false))}${more}`;
     };
-    html += app.activeSort() === 'due'
-      ? group('By deadline', displayTasks.filter(t => t.due_date)) + group('No deadline', displayTasks.filter(t => !t.due_date))
-      : group('Newest first', displayTasks);
+    out.push(app.activeSort() === 'due'
+      ? [group('By deadline', displayTasks.filter(t => t.due_date)), group('No deadline', displayTasks.filter(t => !t.due_date))]
+      : group('Newest first', displayTasks));
     displayTasks = [];
   }
   // Open and Focus: the manual order, one list, a new task on top.
   else if (app.ORDERED[st.activeView]) {
     const [shown, more] = windowed(st.activeView + ':list', displayTasks);
-    html += shown.map(t => taskHTML(t)).join('') + more;
+    out.push(shown.map(t => taskHTML(t)), more);
     displayTasks = [];
   }
   // Updates: in no order of the user's, so nothing is dragged or ranked; a
   // task read since is dimmed (task-read).
   else if (st.activeView === 'updates') {
     const [shown, more] = windowed('updates', displayTasks);
-    html += shown.map(t => taskHTML(t, false, 'task-update' + (TasksCore.newsFor(t, people.me, people.listSince(t), people) ? '' : ' task-read'))).join('') + more;
+    out.push(shown.map(t => taskHTML(t, false, 'task-update' + (TasksCore.newsFor(t, people.me, people.listSince(t), people) ? '' : ' task-read'))), more);
     displayTasks = [];
   }
-  html += displayTasks.map(t => taskHTML(t)).join('');
+  out.push(displayTasks.map(t => taskHTML(t)));
   if (truncated) {
-    html += `<li class="tasks-show-more"><button class="btn" id="tasks-show-more-btn">Show more (${moreClosed} remaining)</button></li>`;
+    out.push(html`<li class="tasks-show-more"><button class="btn" id="tasks-show-more-btn">Show more (${moreClosed} remaining)</button></li>`);
   }
-  return html;
+  return html`${out}`;
 }
 
 // What the cards of a fresh list answer to, and the selection carried over;
@@ -557,7 +551,7 @@ function render() {
     return;
   }
   const was = selectedBox();
-  app.listEl.innerHTML = st.activeView === 'plan' ? planHTML(filtered) : listHTML(orderedTasks);
+  putHtml(app.listEl, st.activeView === 'plan' ? planHTML(filtered) : listHTML(orderedTasks));
   highlightIn(app.listEl);
   renderFigures(app.listEl);
   wireListHandlers(was);

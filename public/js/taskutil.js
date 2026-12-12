@@ -1,13 +1,13 @@
 // @ts-check
 // ── Task app helpers ─────────────────────────────────────────────────────────
 // What tasks.js's task apps use that holds no state of an app's own: how
-// dates read and are classed, notices and the toast's place, escaping, tag
+// dates read and are classed, notices and the toast's place, tag
 // input helpers (the tag autocomplete, # words at the caret), comment
 // stamps. An ES module tasks.js imports.
 
 import TasksCore from '../tasks-core.js';
 import { taskCheckboxOffsets, wikilinkHref } from './mdtext.js';
-import { SAFE_HREF_RE } from './html.js';
+import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
 /** @typedef {import('../tasks-core.js').People} People */
@@ -155,15 +155,6 @@ export function urgencyClass(task) {
   if (diff <= 2)  return 'task-urg-soon';
   if (diff <= 7)  return 'task-urg-upcoming';
   return '';
-}
-
-// String-based escape (html`` in js/html.js escapes the same way); also escapes quotes, since esc
-// output lands in attribute values. No DOM allocation — this runs many times
-// per task per render.
-export function esc(str) {
-  return String(str)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 // One dropdown for every place a tag is typed: the filter field (#tag), the
@@ -333,11 +324,11 @@ export function commentStamp(c) {
 // A task's importance, before its title: "!" for high, "↓" for low; normal
 // (most tasks) shows nothing.
 export const IMPORTANCE = { high: ['!', 'High importance'], low: ['↓', 'Low importance'] };
-/** @param {Task} task */
+/** @param {Task} task @returns {import('./html.js').Html|''} */
 export function importanceMark(task) {
   const mark = IMPORTANCE[/** @type {'high'|'low'} */ (task.importance)];   // none: undefined
   return mark
-    ? `<span class="task-importance task-importance-${task.importance}" title="${mark[1]}" aria-label="${mark[1]}">${mark[0]}</span>`
+    ? html`<span class="task-importance task-importance-${task.importance}" title="${mark[1]}" aria-label="${mark[1]}">${mark[0]}</span>`
     : '';
 }
 
@@ -359,13 +350,17 @@ export function subtaskCounts(notes) {
 // A comment on a card: one of a single line goes on the line of its
 // time; any other (several lines or paragraphs, a list, code …) under it,
 // rendered as the notes are.
+// rendered: the comment's HTML as htmlOf gives it (js/taskrender.js).
 const ONE_PARAGRAPH = /^<p>((?:(?!<\/p>|<br\b)[\s\S])*)<\/p>\s*$/;
-export function commentCardHtml(stamp, html) {
-  const when = `<span class="task-comment-when">${esc(stamp)}</span>`;
-  const one = ONE_PARAGRAPH.exec(html);
+/** @param {string} stamp @param {string} rendered */
+export function commentCardHtml(stamp, rendered) {
+  const when = html`<span class="task-comment-when">${stamp}</span>`;
+  const one = ONE_PARAGRAPH.exec(rendered);
+  // Both trusted(): the server's renderMd, then defuseHTML (POST
+  // /api/render-notes), or plainHtml's escaped text while that is fetched.
   return one
-    ? `<p class="task-card-comment">${when} ${one[1]}</p>`
-    : `<div class="task-card-comment">${when}<div class="task-comment-body page-content" data-rendered>${html}</div></div>`;
+    ? html`<p class="task-card-comment">${when} ${trusted(one[1])}</p>`
+    : html`<div class="task-card-comment">${when}<div class="task-comment-body page-content" data-rendered>${trusted(rendered)}</div></div>`;
 }
 
 // Relative-date helpers (used by card rendering and focus defaults).
@@ -379,11 +374,11 @@ export function dateOffset(days) {
 
 // A link to another site opens in a new tab (as go/markdown.go's
 // external marks them in pages); a full URL to Zonewiki itself stays.
-const extAttrs = href => {
+const extAttrs = (/** @type {string} */ href) => {
   try {
     const u = new URL(href, location.href);
     return /^https?:$/.test(u.protocol) && u.host !== location.host
-      ? ' target="_blank" rel="noopener noreferrer"' : '';
+      ? attrs({ target: '_blank', rel: 'noopener noreferrer' }) : '';
   } catch (_) { return ''; }
 };
 
@@ -391,19 +386,20 @@ const extAttrs = href => {
 // name the dialog asked for) and bare URLs; the rest is text. A link to
 // anything but the web, mail or this wiki (javascript: …) stays text.
 const TITLE_LINK_RE = /\[\[([^\[\]]+)\]\]|\[([^\[\]]*)\]\(([^()\s]+)\)|(https?:\/\/[^\s<>"]+)/g;
+/** @param {string} text */
 export function linkifyTitle(text) {
-  let out = '', last = 0;
+  const out = [];
+  let last = 0;
   for (const m of text.matchAll(TITLE_LINK_RE)) {
     let href, label, cls = 'task-link';
     if (m[1] !== undefined) { ({ href, label } = wikilinkHref(m[1])); cls += ' wikilink'; }
     else if (m[3] !== undefined) { href = m[3]; label = m[2] || m[3]; }
     else { href = label = m[4]; }
     if (!SAFE_HREF_RE.test(href)) continue;
-    out += esc(text.slice(last, m.index)) +
-      `<a href="${esc(href)}" class="${cls}"${extAttrs(href)}>${esc(label)}</a>`;
-    last = m.index + m[0].length;
+    out.push(text.slice(last, m.index), html`<a href="${href}" class="${cls}"${extAttrs(href)}>${label}</a>`);
+    last = (m.index ?? 0) + m[0].length;
   }
-  return out + esc(text.slice(last));
+  return html`${out}${text.slice(last)}`;
 }
 // A title as text (menus, toasts, dialogs): its links reduced to their
 // labels, as mdtext.plain_task_title does for the server.

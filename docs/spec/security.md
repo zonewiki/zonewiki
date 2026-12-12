@@ -703,7 +703,7 @@ It could read, rewrite or send away the whole wiki.
 
 Under `script-src 'self'`, without `'unsafe-inline'` or `'unsafe-eval'`, only Zonewiki's own script files run.
 Zonewiki has no inline scripts, `on…=` handlers or `eval`; the browser tests fail on any CSP violation of Zonewiki's own pages (`docs/spec/testing.md`).
-This holds in the editor's and search's previews too, which insert rendered HTML: the editor's as `trusted()` HTML put in with `putHtml`, search's the same way (HTML in the browser is escaped by default).
+This holds in the editor's and search's previews and the task cards' notes and comments too, which insert rendered HTML: each as `trusted()` HTML put in with `putHtml` (HTML in the browser is escaped by default).
 
 `script-src 'self'` trusts Zonewiki's own origin, so no response of Zonewiki's may run as a script by accident:
 
@@ -832,8 +832,7 @@ The value so far is what is checked, so after a fixed `/p/` the template's own s
 
 The CSP (Scripts in pages don't run) stays the second wall: a missed escape would be markup, a form or a fake sign-in, not a script.
 
-New places that set HTML from text, new `trusted()` calls and new `DOMParser` parses are refused by a guard, which counts today's per file (`test_html_is_put_together_as_text_no_more_than_today` in `docs/spec/testing.md`).
-The places not yet converted still escape by hand (`esc()` in `public/js/taskutil.js`).
+New places that set HTML from text, new `trusted()` calls and new `DOMParser` parses are refused by a guard, which counts today's per file (`test_html_is_put_together_as_text_no_more_than_today` in `docs/spec/testing.md`); no place sets HTML from text today.
 
 ### A page loads nothing from other hosts
 
@@ -945,7 +944,7 @@ A task snapshot's ids and times are checked (`SanitizeSnapshot` in `go/internal/
 | `by` on a comment or history entry | What could be a user's name | No one |
 
 The browser builds the task cards from these, so markup in them would be an element on every user's task list, a form among them (the same one click as a form in a page).
-The cards escape them as well (`esc()` in `public/js/taskutil.js`), as a tasks file written by hand may hold anything.
+The cards escape them as well (`html` in `public/js/html.js`), as a tasks file written by hand may hold anything.
 
 **Nobody is brought in by a snapshot.**
 A `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `CheckArrived` in `go/internal/content/taskby.go`; Who made a change in `docs/spec/users.md`).

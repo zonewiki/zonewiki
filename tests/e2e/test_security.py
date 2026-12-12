@@ -154,6 +154,44 @@ def test_a_tasks_id_is_text_on_its_card(page, wiki):
 
 
 
+def test_what_a_tasks_file_says_is_text_on_its_cards(page, wiki):
+    # A tasks file written by hand: markup in a title, a tag, an assignee,
+    # a comment's author (so the news's) shows as text on the cards
+    # (public/js/taskrender.js), on Open and on Updates, and makes no
+    # element; a javascript: link in a title stays text. A list's label:
+    # test_a_spaces_title_is_text_in_every_dialog; ids and dates:
+    # test_a_tasks_id_is_text_on_its_card.
+    import json
+    from tests import settings
+    (wiki.root / "_tasks").mkdir(exist_ok=True)
+    (wiki.root / "_tasks" / "tasks.json").write_text(json.dumps([{
+        "id": "odd-3", "title": "<i id=evil7>t</i> & [go](javascript:history.back)",
+        "created_at": "2026-01-01T10:00:00", "tags": ["<i/id=evil8>"], "assignee": "<i id=evil9>"}, {
+        "id": "odd-4", "title": "Said to me", "created_at": "2026-01-01T10:00:00",
+        "assignee": settings.TEST_USER,
+        "comments": [{"id": "c-2", "at": "2026-01-03T10:00", "by": "<i id=evil10>", "text": "Hi"}]}]))
+    page.goto("/tasks?view=open&group=none")
+    odd = page.locator(".task-item[data-id='odd-3']")
+    expect(odd.locator(".task-title")).to_have_text("<i id=evil7>t</i> & [go](javascript:history.back)")
+    expect(odd.locator(".task-title a")).to_have_count(0)
+    expect(odd.locator(".task-tag")).to_have_text(["#<i/id=evil8>"])
+    expect(odd.locator(".task-assignee")).to_have_text("@<i id=evil9>")
+    said = page.locator(".task-item[data-id='odd-4']")
+    expect(said.locator(".task-update-mark")).to_have_text("<i id=evil10> commented")
+    expect(said.locator(".task-comments-btn")).to_have_attribute("title", re.compile(r"· <i id=evil10>: Hi$"))
+    page.goto("/updates")
+    news = page.locator(".task-item[data-id='odd-4'] .task-news")
+    expect(news.locator(".task-news-what")).to_have_text("<i id=evil10> commented")
+    expect(news.locator(".task-news-comment")).to_have_attribute("title", "<i id=evil10>'s comment")
+    expect(page.locator("#evil7, #evil8, #evil9, #evil10")).to_have_count(0)
+    # The card's latest comments, its details opened.
+    page.goto("/tasks?view=open&group=none")
+    said.locator(".task-comments-btn").click()
+    expect(said.locator(".task-comment-when")).to_contain_text("· <i id=evil10>")
+    expect(said.locator(".task-card-comment")).to_contain_text("Hi")
+    expect(page.locator("#evil7, #evil8, #evil9, #evil10")).to_have_count(0)
+
+
 def test_a_tasks_tag_is_text_in_the_tags_dialog(page, wiki):
     # A tag written by hand shows as text in the Tags dialog
     # (public/js/taskselect.js), and makes no element. A list's label (its

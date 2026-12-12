@@ -4,6 +4,7 @@
 // app (its state in app.st).
 
 import TasksCore from '../tasks-core.js';
+import { html } from './html.js';
 import { people, todayStr } from './taskutil.js';
 import { renderTexts, textsOf } from './tasktexts.js';
 
@@ -222,12 +223,10 @@ function collapseAll() {
 }
 // The expand button of a line with details: a chevron, turned up
 // while they are open.
-const EXPAND_ICON = '<svg viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
-  '<path d="M4 6l4 4 4-4"/></svg>';
+const EXPAND_ICON = html`<svg viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>`;
 // ⋯ on cards: three dots drawn, so they sit on the line's centre whatever
 // the font (the ⋯ character sat low in some).
-const MORE_ICON = '<svg viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" fill="currentColor">' +
-  '<circle cx="2.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="13.5" cy="8" r="1.1"/></svg>';
+const MORE_ICON = html`<svg viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" fill="currentColor"><circle cx="2.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="13.5" cy="8" r="1.1"/></svg>`;
 const cardEl = id => app.listEl?.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`);
 // Whether the line cuts the task's title off (selecting it then shows it
 // whole). One whose title fits stays a line.

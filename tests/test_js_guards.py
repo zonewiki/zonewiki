@@ -138,10 +138,9 @@ FIXED = re.compile(r"(''|\"\"|``|[A-Z][A-Z0-9_]*)\s*;")
 SETTER = PUBLIC / "js" / "html.js"
 
 # Today's count per file. A number only goes down: lower it with the code,
-# take the line out at zero.
-HTML_FROM_TEXT_TODAY = {
-    "js/taskrender.js": 4,
-}
+# take the line out at zero. Empty now (every place builds with html`` and
+# putHtml), and kept: the check refuses a new place.
+HTML_FROM_TEXT_TODAY: dict[str, int] = {}
 
 # trusted(): someone else's HTML (the server's, a library's) let in as it
 # is, the call saying beside it who sanitized it. Counted the same way:
@@ -155,7 +154,9 @@ TRUSTED_TODAY = {
     "js/search.js": 3,
     "js/taskcomments.js": 1,
     "js/tasknotes.js": 1,
+    "js/taskrender.js": 1,
     "js/tasktexts.js": 1,
+    "js/taskutil.js": 2,
 }
 
 # A whole page of the server's parsed to take nodes from (DOMParser): Go's
