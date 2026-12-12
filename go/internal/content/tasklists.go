@@ -968,7 +968,7 @@ func (cn *Content) PlanListDelete(user access.Asker, l tasksyntax.ListInfo, targ
 	if toGeneral {
 		target = general
 	}
-	owners := cn.listRefOwners(l)
+	owners := cn.listRefOwners(user, l)
 	plan := &tasksyntax.ListDeletePlan{List: l, Regs: map[access.Owner]*taskfiles.Registry{}}
 	for _, o := range owners {
 		if plan.Regs[o], err = cn.TaskFiles.ReadListsStrict(o); err != nil {
@@ -1004,14 +1004,19 @@ func (cn *Content) PlanListDelete(user access.Asker, l tasksyntax.ListInfo, targ
 }
 
 // listRefOwners: the registries that hold refs to the list l (pins, own
-// tabs), which its delete reads and drops them from: its owner's, and of
-// who sees it (PinOwners), as their follows go; of a private space's list,
-// its user's own too, where their pins and tabs are; no other place's.
-func (cn *Content) listRefOwners(l tasksyntax.ListInfo) []access.Owner {
+// tabs), which its delete by user reads and drops them from: its owner's,
+// and of who sees it (PinOwners), as their follows go; of a private
+// space's list, its user's own too, where their pins and tabs are, where
+// user's write reaches it as a rename's would (followsInto); no other
+// place's.
+func (cn *Content) listRefOwners(user access.Asker, l tasksyntax.ListInfo) []access.Owner {
 	owners := []access.Owner{l.Owner}
 	if _, inSpace := l.Owner.Space(); inSpace {
-		user, _ := l.Owner.User()
-		return append(owners, taskmodel.UserOwner(user))
+		name, _ := l.Owner.User()
+		if own := taskmodel.UserOwner(name); cn.followsInto(user, []place.Place{cn.OwnerPlace(l.Owner)})(cn.OwnerPlace(own)) {
+			owners = append(owners, own)
+		}
+		return owners
 	}
 	if !l.Private() {
 		owners = append(owners, slices.DeleteFunc(cn.PinOwners(l), func(o access.Owner) bool { return o == l.Owner })...)
