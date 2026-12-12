@@ -192,7 +192,7 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 		run  func(cn *Content) error
 	}{
 		{"import home", func(*Content) string { return "d/memo" }, func(cn *Content) error {
-			_, err := cn.importHome(alice, ImportInto{folder: "d/vault", home: "d/memo"})
+			_, _, err := cn.importHome(alice, ImportInto{folder: "d/vault", home: "d/memo"})
 			return err
 		}},
 		{"private home", func(cn *Content) string { return cn.PrivateHomeSlug(alice) }, func(cn *Content) error {

@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -201,8 +202,9 @@ func pyPattern(p string) string {
 }
 
 type replaceHit struct {
-	path, slug, old, new string
-	changed              []changedLine
+	wiki.PageNewText // the page, its new text and the stamp of the read it was made from
+	path, old        string
+	changed          []changedLine
 }
 
 // replaceSpec: replace_in_pages' arguments, read.
@@ -301,7 +303,7 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 		if !wiki.InFolder(p.Slug, spec.under) || !wk.CanWrite(user, p.Slug) {
 			continue
 		}
-		content, err := pagefiles.ReadText(p.Path)
+		content, at, err := wk.PageStore().Read(context.Background(), p.Slug)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -310,13 +312,23 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 			return nil, 0, err
 		}
 		if len(changed) > 0 {
-			hits = append(hits, replaceHit{p.Path, p.Slug, content, text, changed})
+			hits = append(hits, replaceHit{wiki.PageNewText{Slug: p.Slug, Text: text, At: at}, p.Path, content, changed})
 			for _, c := range changed {
 				total += c.matches
 			}
 		}
 	}
 	return hits, total, nil
+}
+
+// replaceWrites: the pages of hits as ReplacePagesOp writes them, each
+// with its new text and the stamp of the read it was made from.
+func replaceWrites(hits []replaceHit) []wiki.PageNewText {
+	pages := make([]wiki.PageNewText, len(hits))
+	for i, h := range hits {
+		pages[i] = h.PageNewText
+	}
+	return pages
 }
 
 // dryRunReport: what a dry run answers: the changed lines, at most
@@ -331,7 +343,7 @@ func (spec *replaceSpec) dryRunReport(hits []replaceHit, what string) string {
 		if shown >= spec.limit {
 			break
 		}
-		out = append(out, "", h.slug)
+		out = append(out, "", h.Slug)
 		for _, c := range h.changed[:min(len(h.changed), spec.limit-shown)] {
 			out = append(out, fmt.Sprintf("  %d: - %s", c.number, cutLine(c.old)), fmt.Sprintf("  %d: + %s", c.number, cutLine(c.new)))
 			shown++
@@ -374,7 +386,7 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 	}
 	var slugs, paths []string
 	for _, h := range hits {
-		slugs = append(slugs, h.slug)
+		slugs = append(slugs, h.Slug)
 		paths = append(paths, h.path)
 	}
 	if err := tl.checkGuides(args, slugs, user); err != nil {
@@ -389,11 +401,7 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 		return "", err
 	}
 	what := "pages before replacing " + find
-	pages := make([]wiki.PageNewText, len(hits))
-	for i, h := range hits {
-		pages[i] = wiki.PageNewText{Slug: h.slug, Text: h.new}
-	}
-	keptPages, err := tl.wk.ReplacePagesOp(user, pages, msg, what)
+	keptPages, err := tl.wk.ReplacePagesOp(user, replaceWrites(hits), msg, what)
 	if err != nil {
 		return "", err
 	}
@@ -401,7 +409,7 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 	all := tl.wk.SlugSet()
 	brokenSet := map[string]bool{}
 	for _, h := range hits {
-		for _, l := range tl.newMissing(h.slug, h.old, h.new, user, all) {
+		for _, l := range tl.newMissing(h.Slug, h.old, h.Text, user, all) {
 			brokenSet[l] = true
 		}
 	}

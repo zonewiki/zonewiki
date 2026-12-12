@@ -42,7 +42,7 @@ func AppendHeading(slug, title string) string { return title + " (" + NoteDate(s
 // itself, a visitor) makes none. Two notes of one name in the same
 // second: the second gets the next second's stamp; one made at its name
 // between the look and the write (storage.ErrChanged: it isn't
-// overwritten) too, once.
+// overwritten) too, once (a second time: refused as the name taken).
 func (cn *Content) CreateQuicknote(user access.Asker, title string, content *string, suffix string) (string, error) {
 	if title = strings.TrimSpace(title); title == "" {
 		title = "Untitled"
@@ -77,11 +77,25 @@ func (cn *Content) CreateQuicknote(user access.Asker, title string, content *str
 		if len(written) > 0 {
 			cn.Added(int64(len(text)))
 		}
-		if errors.Is(err, storage.ErrChanged) && tries == 1 { // a note made at its name meanwhile: the next free second's
-			continue
+		if retry, err := noteLanded(slug, err, tries); !retry {
+			return slug, err
 		}
-		return slug, err
 	}
+}
+
+// noteLanded: what the landing of a note at slug on its tries'th try
+// answered (err): a note made at its name meanwhile (storage.ErrChanged)
+// is tried again on the first, at the next free second's name (retry),
+// and refused as the name taken on the second (msgPageExists), nothing
+// written: not the store's error.
+func noteLanded(slug string, err error, tries int) (retry bool, _ error) {
+	switch {
+	case !errors.Is(err, storage.ErrChanged):
+		return false, err
+	case tries == 1:
+		return true, nil
+	}
+	return false, refusal.RefuseAs(refusal.RefusedExists, msgPageExists, slug)
 }
 
 // freeNoteName: the first name of a note of name from at on, second by

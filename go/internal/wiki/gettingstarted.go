@@ -59,6 +59,13 @@ func examplePages() ([]content.PageWrite, error) {
 // (WritePagesOp), or when the home page changed after it was read (its
 // read's stamp: PageWrite.At).
 func (wk *Wiki) ExamplePagesOp(user access.Asker) error {
+	return wk.examplePagesIn(user, wk.PageStore())
+}
+
+// examplePagesIn: ExamplePagesOp, the home page read from home (the
+// wiki's PageStore; another only in a test, to change the page after
+// the read).
+func (wk *Wiki) examplePagesIn(user access.Asker, home storage.Pages) error {
 	pages, err := examplePages()
 	if err != nil {
 		return err
@@ -66,7 +73,7 @@ func (wk *Wiki) ExamplePagesOp(user access.Asker) error {
 	if _, err := wk.WritablePage(user, "index"); err != nil {
 		return err
 	}
-	text, at, err := wk.PageStore().Read(context.Background(), "index")
+	text, at, err := home.Read(context.Background(), "index")
 	if errors.Is(err, storage.ErrNotExist) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHome)
 	}

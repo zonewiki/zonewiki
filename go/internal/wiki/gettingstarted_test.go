@@ -1,0 +1,53 @@
+package wiki
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
+)
+
+// gettingStartedEditAfterRead: the wiki's pages, each Read handing out
+// the text and stamp it read, then the page edited by hand (edit).
+type gettingStartedEditAfterRead struct {
+	storage.Pages
+	edit func()
+}
+
+// Read: the page as it was, after which it is edited.
+func (r gettingStartedEditAfterRead) Read(ctx context.Context, slug string) (string, storage.Stamp, error) {
+	text, at, err := r.Pages.Read(ctx, slug)
+	r.edit()
+	return text, at, err
+}
+
+// The home page edited by hand between ExamplePagesOp's read of it and
+// its write is not overwritten (the read's stamp, PageWrite.At): refused
+// as changed meanwhile, and no example page written.
+func TestExamplePagesRefuseAHomeChangedSinceItsRead(t *testing.T) {
+	t.Parallel()
+	wk := testWiki(t, map[string]string{"index": "# Home\n\nWelcome.\n"})
+	home := filepath.Join(wk.Cfg.Data, "index.md")
+	const typed = "# Home\n\nTyped by hand meanwhile.\n"
+	err := wk.examplePagesIn(access.Asker{}, gettingStartedEditAfterRead{wk.PageStore(), func() {
+		if err := os.WriteFile(home, []byte(typed), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}})
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
+		t.Errorf("%v: want the home refused as changed meanwhile", err)
+	}
+	if got, _ := os.ReadFile(home); string(got) != typed {
+		t.Errorf("index.md holds %q", got)
+	}
+	pages, err := examplePages()
+	if err != nil || len(pages) == 0 {
+		t.Fatalf("example pages %v %v", pages, err)
+	}
+	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, pages[0].Slug+".md")); err == nil {
+		t.Errorf("%s written", pages[0].Slug)
+	}
+}

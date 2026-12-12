@@ -475,7 +475,6 @@ var storageReadsToday = map[string]int{
 	"internal/mcp/mcpguides.go Tools.folderGuides":               4,
 	"internal/mcp/mcpguides.go Tools.guideText":                  2,
 	"internal/mcp/mcpguides.go Tools.guidedFolders":              3,
-	"internal/mcp/mcpreplace.go replaceSpec.hits":                1,
 	"internal/mcp/mcptasks.go Tools.matchingTasks":               1,
 	"internal/mcp/mcptasks.go Tools.mcpLinkedTasks":              1,
 	"internal/mcp/mcptasks.go Tools.minePositionText":            1,

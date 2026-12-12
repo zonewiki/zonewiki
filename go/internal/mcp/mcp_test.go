@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -351,5 +353,34 @@ func TestSectionLinesGoByTheParser(t *testing.T) {
 	}
 	if got := toolsFor(wk).noHeading("p", "---\n## no\n---\nT\n---\n\n## A ##\n", "x"); got != `p has no heading "x". Its headings: "T", "A".` {
 		t.Error(got)
+	}
+}
+
+// A page edited by hand after replace_in_pages read it (its text made
+// from that read) is not overwritten: the write, one commit of all the
+// pages, is refused as that page changed meanwhile, and none is written.
+func TestReplaceInPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"a": "# A\n\nBUG-1\n", "b": "# B\n\nBUG-2\n"})
+	args, _ := jsonobj.Parse([]byte(`{"find": "BUG", "replace": "ISSUE", "dry_run": false}`))
+	tl := toolsFor(wk)
+	spec, err := tl.replaceArgs(args, asker.Asker{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hits, _, err := spec.hits(wk, asker.Asker{})
+	if err != nil || len(hits) != 2 || hits[1].Slug != "b" {
+		t.Fatalf("hits %v %v", hits, err)
+	}
+	if err := os.WriteFile(hits[1].path, []byte("# B\n\nBUG-2, typed by hand meanwhile.\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	_, err = wk.ReplacePagesOp(asker.Asker{}, replaceWrites(hits), "Replace", "pages before replacing")
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "“b” was changed meanwhile") {
+		t.Errorf("%v: want b refused as changed meanwhile", err)
+	}
+	for file, want := range map[string]string{hits[0].path: "# A\n\nBUG-1\n", hits[1].path: "# B\n\nBUG-2, typed by hand meanwhile.\n"} {
+		if got, _ := os.ReadFile(file); string(got) != want {
+			t.Errorf("%s holds %q, want %q", file, got, want)
+		}
 	}
 }

@@ -529,6 +529,7 @@ Where it'd otherwise take grep_wiki plus an edit_page per page, or `sed` on the 
 A write changing more than `max_pages` pages (at most 1000) is refused, with nothing written; the dry run says so beforehand.
 
 A write first commits the pages' uncommitted changes as `Save pages before replacing "<find>"` (`KeepPendingPages`; one commit per user who auto-saved them, Zonewiki for the rest), then commits `Replace "<find>"`, and names the pages changed and any wikilinks the replacement made that lead nowhere.
+All its pages or none: a page changed after it was read (by hand, by another writer) is not written over, and the write is refused as that page changed meanwhile, with nothing written; call again to replace in the page as it is now.
 The commits name no page and no count: the pages may be the writer's private ones beside shared ones, and the history shows everyone else the pages of a commit they see, so a count would tell of the others.
 
 **A regex can't hang the server**: RE2 matches in time linear in the text (it never backtracks), so even `(a+)+$` runs in the server, without the process and timeout the Python Zonewiki needed (whose regexes had lookarounds, at the price of a pattern backtracking for hours).

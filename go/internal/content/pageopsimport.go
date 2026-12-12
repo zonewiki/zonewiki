@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -24,6 +25,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -226,7 +228,7 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 	if err := cn.CheckRoom(room); err != nil {
 		return 0, err
 	}
-	home, err := cn.importHome(user, to)
+	home, homeAt, err := cn.importHome(user, to)
 	if err != nil {
 		return 0, err
 	}
@@ -246,7 +248,7 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 		removeFiles()
 		return 0, err
 	}
-	pages = append(pages, PageWrite{Slug: to.home, Text: WithLineAdded(home, ImportLine(folder, plan.Index.Slug, from))})
+	pages = append(pages, PageWrite{Slug: to.home, Text: WithLineAdded(home, ImportLine(folder, plan.Index.Slug, from)), At: homeAt})
 	if from == "" {
 		from = pagefiles.BaseName(folder)
 	}
@@ -263,34 +265,33 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 
 // importHome: the text of the import's home page, made first when it
 // isn't there, as a visit makes it (EnsurePrivateHome, groupRoute,
-// ensureHomePage), in its own commit "Create <slug>".
-func (cn *Content) importHome(user access.Asker, to ImportInto) (string, error) {
+// ensureHomePage), in its own commit "Create <slug>"; and the stamp of
+// the read it came from, which the home's write rests on (PageWrite.At):
+// an edit made while the uploads are copied is not written over.
+func (cn *Content) importHome(user access.Asker, to ImportInto) (string, storage.Stamp, error) {
 	file := cn.SafePath(to.home)
 	if file == "" || !cn.CanWrite(user, to.home) {
-		return "", cn.RefuseNotWritable(user, to.home, msgNoPage.With(to.home))
+		return "", storage.Stamp{}, cn.RefuseNotWritable(user, to.home, msgNoPage.With(to.home))
 	}
 	there, err := cn.pageThere(context.Background(), to.home)
 	if err != nil {
-		return "", err
+		return "", storage.Stamp{}, err
 	}
 	if !there {
 		text := access.HomeText(to.Up)
 		if err := cn.WriteFile(user, file, &text, nil); err != nil {
-			return "", err
+			return "", storage.Stamp{}, err
 		}
 		cn.Added(int64(len(text)))
 		if _, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(to.home), Paths: []string{file}}); err != nil {
-			return "", pagefiles.NotCommitted(err)
+			return "", storage.Stamp{}, pagefiles.NotCommitted(err)
 		}
 	}
-	text, err := cn.currentPage(context.Background(), to.home)
-	if err != nil {
-		return "", err
+	text, at, err := cn.PageStore().Read(context.Background(), path.Clean(to.home))
+	if errors.Is(err, storage.ErrNotExist) {
+		return "", storage.Stamp{}, errors.New(to.home + " is gone")
 	}
-	if text == nil {
-		return "", errors.New(to.home + " is gone")
-	}
-	return *text, nil
+	return text, at, err
 }
 
 // importLine: the line on the home page that links an import's index

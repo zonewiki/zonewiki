@@ -195,17 +195,22 @@ func (cn *Content) CreatePageOp(user access.Asker, slug, content, suffix string)
 	return err
 }
 
-// PageNewText: a page and the text it is to hold (ReplacePagesOp).
-type PageNewText struct{ Slug, Text string }
+// PageNewText: a page and the text it is to hold (ReplacePagesOp), and At,
+// the stamp of the read that text was made from (PageWrite.At).
+type PageNewText struct {
+	Slug, Text string
+	At         storage.Stamp
+}
 
 // ReplacePagesOp writes each page's new text, all in one commit message:
-// WritePagesOp with pages that are all there already. what names the
+// WritePagesOp with pages that are all there already, each resting on
+// its At (a page changed since refuses the whole, none written). what names the
 // pages in the note about text kept first (KeepPendingPages). Returns how
 // many pages had text kept.
 func (cn *Content) ReplacePagesOp(user access.Asker, pages []PageNewText, message, what string) (kept int, err error) {
 	w := PagesWrite{Message: message, What: what}
 	for _, p := range pages {
-		w.Pages = append(w.Pages, PageWrite{Slug: p.Slug, Text: p.Text})
+		w.Pages = append(w.Pages, PageWrite{Slug: p.Slug, Text: p.Text, At: p.At})
 	}
 	return cn.WritePagesOp(user, w)
 }
@@ -280,7 +285,7 @@ func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err 
 		}
 	}
 	if errors.Is(err, storage.ErrChanged) {
-		return kept, cn.changedRefusal(w.Pages)
+		return kept, cn.changedRefusal(w.Pages, files)
 	}
 	return kept, err
 }
@@ -321,17 +326,26 @@ func (cn *Content) pageStamp(slug string) (storage.Stamp, error) {
 // changedRefusal: the refusal of a write of pages the store found not as
 // they were looked at (storage.ErrChanged), nothing written: the first new
 // page made meanwhile is said to exist (pageTaken), else the first page
-// there already said to have changed (msgPageChangedMeanwhile).
-func (cn *Content) changedRefusal(pages []PageWrite) error {
-	changed := ""
-	for _, p := range pages {
-		if !p.IsNew {
-			changed = cmp.Or(changed, p.Slug)
-		} else if err := cn.pageTaken(p.Slug); err != nil {
-			return err
+// there already whose stamp is not the one its write rested on (files',
+// as pageToWrite made them) said to have changed (msgPageChangedMeanwhile),
+// or the first there already where none is seen to differ.
+func (cn *Content) changedRefusal(pages []PageWrite, files []fileLand) error {
+	changed, first := "", ""
+	for i, p := range pages {
+		if p.IsNew {
+			if err := cn.pageTaken(p.Slug); err != nil {
+				return err
+			}
+			continue
+		}
+		first = cmp.Or(first, p.Slug)
+		if changed == "" {
+			if at, err := cn.pageStamp(p.Slug); err != nil || at != files[i].at {
+				changed = p.Slug
+			}
 		}
 	}
-	return refusal.RefuseAs(refusal.RefusedConflict, msgPageChangedMeanwhile, cmp.Or(changed, pages[0].Slug))
+	return refusal.RefuseAs(refusal.RefusedConflict, msgPageChangedMeanwhile, cmp.Or(changed, first, pages[0].Slug))
 }
 
 // SetAsideOp: the editor's text mine, which lost to theirs (what the page

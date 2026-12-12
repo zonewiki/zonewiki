@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -143,5 +145,69 @@ func TestAnImportNotCommittedKeepsItsUploads(t *testing.T) {
 		if _, ok := moveDataFile(t, cn, rel); !ok || cn.DraftAuthor(p) != "alice" {
 			t.Errorf("%s: there %v, draft of %q", rel, ok, cn.DraftAuthor(p))
 		}
+	}
+}
+
+// landFilesEditOnOpen: an import's files, but the second Open of name
+// (the copy's: the first is the look before the home is read) runs open
+// first, a hand edit during the copy of the uploads.
+type landFilesEditOnOpen struct {
+	fs.FS
+	open   func(name string)
+	name   string
+	opens  int
+	edited bool
+}
+
+// Open: the file name of src, after the hand edit at the second open.
+func (e *landFilesEditOnOpen) Open(name string) (fs.File, error) {
+	if name == e.name {
+		if e.opens++; e.opens == 2 {
+			e.edited = true
+			e.open(name)
+		}
+	}
+	return e.FS.Open(name)
+}
+
+// The home page edited by hand while an import copies its uploads (after
+// the home was read, before its line is written) is not overwritten: the
+// import is refused as the home changed meanwhile, its uploads taken
+// away again (the import's text was built on the home as it was read).
+func TestAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	src := &landFilesEditOnOpen{FS: moveVaultFiles, name: "My Vault/attachments/pic.png", open: func(string) {
+		landFilesWrite(t, cn, "index.md", "# Home\n\nTyped by hand during the copy.\n")
+	}}
+	_, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), src, "My Vault", "")
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msgPageChangedMeanwhile.With("index").String() {
+		t.Errorf("%v: want %q", err, msgPageChangedMeanwhile.With("index"))
+	}
+	if !src.edited {
+		t.Fatal("the upload was never opened")
+	}
+	if got, _ := moveDataFile(t, cn, "index.md"); got != "# Home\n\nTyped by hand during the copy.\n" {
+		t.Errorf("index.md holds %q", got)
+	}
+	for _, rel := range []string{"_assets/pic.png", "my-vault/garden.md"} {
+		if _, ok := moveDataFile(t, cn, rel); ok {
+			t.Errorf("%s left after the import was refused", rel)
+		}
+	}
+}
+
+// A note whose name is taken meanwhile (storage.ErrChanged) is tried
+// again once; taken again on the second try, it is refused as the name
+// taken, not answered as the store's error.
+func TestANoteWhoseNameStaysTakenIsRefused(t *testing.T) {
+	t.Parallel()
+	changed := fmt.Errorf("%q is there: %w", "n.md", storage.ErrChanged)
+	if retry, err := noteLanded("n", changed, 1); !retry || err != nil {
+		t.Errorf("first try: retry %v, %v", retry, err)
+	}
+	retry, err := noteLanded("n", changed, 2)
+	if r, ok := refusal.RefusalOf(err); retry || !ok || r.Kind != refusal.RefusedExists || err.Error() != msgPageExists.With("n").String() {
+		t.Errorf("second try: retry %v, %v: want %q", retry, err, msgPageExists.With("n"))
 	}
 }
