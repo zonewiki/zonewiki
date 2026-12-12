@@ -301,7 +301,7 @@ def test_nothing_runs_the_model_but_the_binary():
     assert env in stage("build") and env in TOOLS
     # A plain go build (no experiment) is tested too: the same vectors, slower.
     run_sh = (REPO / "run.sh").read_text(encoding="utf-8")
-    assert "GOEXPERIMENT= go test ./internal/encoder" in run_sh
+    assert "GOEXPERIMENT= $nodac go test ./internal/encoder" in run_sh
 
 
 def test_forgejo_runs_no_forks_code():
