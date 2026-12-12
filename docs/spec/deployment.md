@@ -1268,7 +1268,7 @@ A log of every path, as Changes, the deleted pages and who changed a page last r
 
 ### Joining the packs
 
-When the packs have become many or heavy they are made one, **with the differences between a file's versions computed anew** (`Repo.Join`: `git repack -a -l -f --window=50`).
+When the packs have become many or heavy they are made one, **with the differences between a file's versions computed anew** (`Repo.Join`: `git repack -a -l -f --window=50` as git calls `pack-objects` for it, with `--keep-unreachable`, which `repack` passes on only with `-d`).
 
 **When** is decided by the packs' weight (`Repo.TimeToJoin`):
 
@@ -1285,6 +1285,8 @@ the one pack is written beside whatever commits, on half of the machine's proces
 and only the packs it stands for (`Repo.Drop`) and what is loose and packed now are removed while no commit runs, which reads no object;
 what is committed meanwhile stays loose, or in a bulk landing's own pack, for the next pack.
 The packs it stands for are listed under the commit lock before git reads what to join (a glob's wait for a commit): a bulk landing's pack is renamed into place before the index names its blobs, so listed beside the landing it would be dropped without them, its commit then naming blobs that are gone.
+Every object of the packs is joined, whether anything reaches it or not (`--keep-unreachable`): a packed blob nothing reached when git read the refs and the index (a bulk add cut before its index write, its pack indexed again at start; a blob staged and staged away again) may be named by a commit meanwhile, since `git add` finds it packed and writes no copy, and a join of what was reached would drop it.
+The cost: what no commit reaches stays, packed, for good (a cut add's blobs, undo's leftovers), as what no commit reaches stays loose (nothing runs `git prune`).
 
 A join has two hours (`joinTimeout`);
 what git was writing when one was stopped is removed a day later (`removeStaleTemps`),

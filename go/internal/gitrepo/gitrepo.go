@@ -154,7 +154,8 @@ func (r Repo) TimeToJoin() bool {
 }
 
 // Join writes one pack of everything the repository's packs and loose
-// objects hold (git repack -a -l), with the differences between a file's
+// objects hold (git repack -a -l, but by pack-objects, which takes
+// --keep-unreachable without -d), with the differences between a file's
 // versions computed anew (-f, in a window of 50), and returns the packs it
 // stands for now, for Drop. Without -f git keeps the differences the packs
 // have, and a pack of what was loose holds each file it touches whole once
@@ -174,6 +175,15 @@ func (r Repo) TimeToJoin() bool {
 // is left out by git and is none of those returned. No packs are returned
 // when it failed, or when git wrote no pack that wasn't there (nothing to
 // join): there is nothing to drop then.
+//
+// What git reads to join is the refs, reflogs and index of that moment,
+// and every object of the packs (--keep-unreachable): a packed blob that
+// none of them reached (a bulk add cut before its index write, whose pack
+// the start indexed again; one staged and then staged away) may be named
+// by a commit meanwhile, since git add finds it packed and writes no copy;
+// left out of the joined pack, Drop would take it away. The cost: what no
+// commit reaches is kept, packed, for good (a cut add's blobs, undo's
+// leftovers), as the loose objects no commit reaches always were.
 func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Locker) (old []string, res Result) {
 	r.removeStaleTemps()
 	// The packs to drop are listed under the commit lock, and git reads
@@ -190,7 +200,12 @@ func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Lock
 	before := r.packs()
 	commits.Unlock()
 	threads := strconv.Itoa(max(1, runtime.NumCPU()/2))
-	res = r.Run(ctx, Call{Timeout: timeout}, "-c", "pack.threads="+threads, "repack", "-a", "-l", "-q", "-f", "--window=50")
+	// git repack -a -l -f as it calls pack-objects, and --keep-unreachable:
+	// repack passes that on only with -d, which removes packs and loose
+	// objects beside commits.
+	res = r.Run(ctx, Call{Timeout: timeout}, "-c", "pack.threads="+threads, "pack-objects", "--window=50", "--no-reuse-delta",
+		"--local", "--quiet", "--delta-base-offset", "--keep-true-parents", "--honor-pack-keep", "--non-empty",
+		"--all", "--reflog", "--indexed-objects", "--keep-unreachable", filepath.Join(r.packDir(), "pack"))
 	if res.Code != 0 {
 		return nil, res
 	}

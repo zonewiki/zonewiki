@@ -709,3 +709,44 @@ func TestJoinNeverDropsABulkLandingsPack(t *testing.T) {
 		t.Errorf("the landing's blobs dropped by the join: %s%s", res.Stdout, res.Stderr)
 	}
 }
+
+// A join beside a landing of blobs that a pack already holds and nothing
+// reached when git read what to join: a bulk add cut before its index
+// write leaves its pack, which the start indexes again (mendPackIndex),
+// the files still to land. Their landing finds the blobs packed and writes
+// no copy; git read the refs and index before it (here: once the join is
+// written, before its Drop, the same window), so a join of the reachable
+// alone left them out, and the Drop took the committed blobs away.
+func TestJoinKeepsBlobsNoCommitReachedYet(t *testing.T) {
+	r := repo(t)
+	ctx := context.Background()
+	for first := 0; first < 6; first += 3 {
+		commitFiles(t, r, Call{}, first, 3)
+		must(t, r, Call{}, "repack", "-q")
+	}
+	for i := 0; i < 40; i++ {
+		if err := os.WriteFile(filepath.Join(r.Dir, fmt.Sprintf("bulk%d.txt", i)), []byte(fmt.Sprintf("bulk %d\n", i)), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The cut add: its pack is there, the index never named its blobs.
+	other := filepath.Join(r.Dir, ".git", "other-index")
+	must(t, r, Call{Env: []string{"GIT_INDEX_FILE=" + other}}, "-c", "core.bigFileThreshold=1", "add", "-A")
+	if err := os.Remove(other); err != nil {
+		t.Fatal(err)
+	}
+	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
+	if res.Code != 0 || len(old) != 3 {
+		t.Fatalf("join: %+v, %d to drop", res, len(old))
+	}
+	loose, _ := objects(t, r)
+	commitFiles(t, r, Call{}, 100, 0) // the landing: git add finds the blobs packed
+	if got, _ := objects(t, r); got > loose+3 {
+		t.Fatalf("the landing wrote %d loose objects, its blobs among them: the test shows nothing", got-loose)
+	}
+	r.Drop(old)
+	listed := must(t, r, Call{}, "rev-list", "--objects", "--no-object-names", "--all")
+	if res := r.Run(ctx, Call{Timeout: time.Minute, Input: listed}, "cat-file", "--batch-check"); res.Code != 0 || strings.Contains(res.Stdout, " missing") {
+		t.Errorf("the landing's blobs dropped by the join: %s%s", res.Stdout, res.Stderr)
+	}
+}
