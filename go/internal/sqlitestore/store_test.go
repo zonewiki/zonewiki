@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -252,5 +253,102 @@ func TestSqlitestoreKeepsWhatAVersionChanged(t *testing.T) {
 	}
 	if w := sqliteAsk[string](t, s.read, "SELECT writer FROM entries WHERE rel = 'd.md'"); w != "bob" {
 		t.Errorf("the draft's writer %q", w)
+	}
+}
+
+// sqliteDump: what the store's tables hold, in a line a row: what a Land
+// that fails must leave byte for byte.
+func sqliteDump(t *testing.T, s *Store) string {
+	t.Helper()
+	var b strings.Builder
+	for _, q := range []string{
+		"SELECT rel || ':' || blob || ':' || stamp || ':' || coalesce(landed, '-') || ':' || coalesce(writer, '-') FROM entries ORDER BY rel",
+		"SELECT 'v' || id FROM versions ORDER BY id",
+		"SELECT 'c' || version || rel FROM changes ORDER BY 1",
+		"SELECT 'meta' || value FROM meta WHERE key = 'stamp'",
+		"SELECT 'blobs' || count(*) FROM blobs",
+	} {
+		rows, err := s.write.Query(q)
+		if err != nil {
+			t.Fatal(q, err)
+		}
+		for rows.Next() {
+			var x string
+			rows.Scan(&x)
+			b.WriteString(x + "\n")
+		}
+		if err := rows.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return b.String()
+}
+
+// A MayFail write whose failure ends the whole transaction (a disk full,
+// as SQLITE_FULL, IOERR and NOMEM may; a trigger's RAISE(ROLLBACK)) fails
+// the whole Land with its own error: nothing of it committed, no later
+// write on its own, no version, no hook.
+func TestSqlitestoreFailsWholeWhereAMayFailWriteEndsTheTransaction(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	big := strings.Repeat("z", 200000)
+	for name, c := range map[string]struct {
+		plant string
+		write storage.Write
+		says  string
+	}{
+		"a full disk": {"full", storage.Write{Rel: "notes/x.md", Text: &big, MayFail: true}, "full"},
+		"a whole rollback": {"CREATE TRIGGER f BEFORE INSERT ON entries WHEN new.rel = 'notes/x.md' BEGIN SELECT RAISE(ROLLBACK, 'planted'); END",
+			storage.Write{Rel: "notes/x.md", Text: storagetest.Text("x"), MayFail: true}, "planted"},
+	} {
+		hooked := 0
+		s := sqliteWith(t, storagetest.Rules(), storage.Hooks{Landed: func(storage.Landing, storage.Landed) { hooked++ }},
+			map[string]string{"index.md": "# Home\n", "notes/a.md": "# A\n", "notes/b.md": "# B\n"})
+		plant := c.plant
+		if plant == "full" {
+			pages := sqliteAsk[int](t, s.write, "PRAGMA page_count")
+			plant = fmt.Sprintf("PRAGMA max_page_count = %d", pages+3)
+		}
+		if _, err := s.write.Exec(plant); err != nil {
+			t.Fatal(err)
+		}
+		was := sqliteDump(t, s)
+		d, err := s.Land(ctx, storage.Landing{User: "u", Writes: []storage.Write{
+			{Rel: "index.md", Text: storagetest.Text("before")}, c.write, {Rel: "notes/a.md", Text: storagetest.Text("after")}, {Rel: "notes/b.md"},
+		}})
+		if err == nil || !strings.Contains(err.Error(), c.says) || len(d.Written) != 0 || d.Version != "" || hooked != 0 {
+			t.Errorf("%s: %+v, %v, the hook called %d times; want the write's own error, nothing written", name, d, err, hooked)
+		}
+		if now := sqliteDump(t, s); now != was {
+			t.Errorf("%s: committed in part:\n%s\nwas\n%s", name, now, was)
+		}
+	}
+}
+
+// An entry whose blob row is gone (foreign keys off, another program) is
+// an error to every read that meets it, never "not there" or a page fewer.
+func TestSqlitestoreReadsAnEntryWithoutItsBlobAsAnError(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "notes/a.md": "# A\n"})
+	conn, err := s.write.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"PRAGMA foreign_keys = OFF", "DELETE FROM blobs WHERE id = (SELECT blob FROM entries WHERE rel = 'notes/a.md')", "PRAGMA foreign_keys = ON"} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	conn.Close()
+	failed := func(err error) bool { return err != nil && !errors.Is(err, storage.ErrNotExist) }
+	_, _, rerr := s.Read(ctx, "notes/a")
+	_, serr := s.Stat(ctx, "notes/a")
+	_, eerr := storage.Exists(ctx, s, "notes/a")
+	nerr := s.Names(ctx, storage.Whole(), func(string) bool { return true })
+	lerr := s.List(ctx, storage.Under("notes"), func(storage.PageInfo) bool { return true })
+	terr := s.Texts(ctx, storage.Whole(), func(storage.PageInfo, string) bool { return true })
+	if !failed(rerr) || !failed(serr) || !failed(eerr) || !failed(nerr) || !failed(lerr) || !failed(terr) {
+		t.Errorf("Read %v, Stat %v, Exists %v, Names %v, List %v, Texts %v: want each an error", rerr, serr, eerr, nerr, lerr, terr)
 	}
 }

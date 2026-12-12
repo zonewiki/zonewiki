@@ -66,9 +66,14 @@ type entry struct {
 	stamp, modified, created, size int64
 }
 
-// entryCols: the columns entryOf reads, then the blob's id and its bytes
-// (or NULL: none asked for, or in chunks).
-const entryCols = "e.rel, e.stamp, e.modified, e.created, e.size, e.blob"
+// entryCols: the columns entryOf reads, then the blob's id, the id of the
+// blobs row found for it (NULL: none, which entryOf refuses), and its bytes
+// (or NULL: none asked for, or in chunks); read FROM entryFrom.
+const entryCols = "e.rel, e.stamp, e.modified, e.created, e.size, e.blob, b.id"
+
+// entryFrom: the entries with their blobs rows, an entry without one
+// kept, for entryOf to refuse.
+const entryFrom = " FROM entries e LEFT JOIN blobs b ON b.id = e.blob"
 
 // rowScanner: a row or rows, to be scanned.
 type rowScanner interface{ Scan(dest ...any) error }
@@ -76,7 +81,7 @@ type rowScanner interface{ Scan(dest ...any) error }
 // scanned: a row of entryCols and the bytes column, as it came.
 type scanned struct {
 	rel  string
-	vals [5]any // stamp, modified, created, size, blob
+	vals [6]any // stamp, modified, created, size, blob, the blobs row's id
 	data any
 }
 
@@ -85,14 +90,18 @@ type scanned struct {
 func scanEntry(r rowScanner) (scanned, error) {
 	var sc scanned
 	v := sc.vals[:]
-	err := r.Scan(&sc.rel, &v[0], &v[1], &v[2], &v[3], &v[4], &sc.data)
+	err := r.Scan(&sc.rel, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &sc.data)
 	return sc, err
 }
 
 // entryOf: the row checked: its stamp a number above 0 (no zero Stamp for
-// what is there), its times numbers, its size a number not below 0.
+// what is there), its times numbers, its size a number not below 0, its
+// blob there.
 func entryOf(sc scanned) (entry, error) {
 	e := entry{rel: sc.rel}
+	if _, ok := sc.vals[5].(int64); !ok {
+		return entry{}, fmt.Errorf("sqlitestore: the entry %q names the blob %v, which isn't there", sc.rel, sc.vals[4])
+	}
 	for i, p := range []*int64{&e.stamp, &e.modified, &e.created, &e.size} {
 		n, ok := sc.vals[i].(int64)
 		if !ok || n < 0 || i == 0 && n == 0 {
@@ -164,7 +173,7 @@ func (s *Store) page(ctx context.Context, slug string, withText bool) (entry, st
 	if withText {
 		data = "b.data"
 	}
-	row := s.read.QueryRowContext(ctx, "SELECT "+entryCols+", "+data+" FROM entries e JOIN blobs b ON b.id = e.blob WHERE e.rel = ?", slug+".md")
+	row := s.read.QueryRowContext(ctx, "SELECT "+entryCols+", "+data+entryFrom+" WHERE e.rel = ?", slug+".md")
 	sc, err := scanEntry(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return entry{}, "", fmt.Errorf("%q: %w", slug, storage.ErrNotExist)
@@ -230,7 +239,7 @@ func (s *Store) pages(ctx context.Context, in storage.Scope, withText bool, see 
 	if withText {
 		data = "b.data"
 	}
-	q := "SELECT " + entryCols + ", " + data + " FROM entries e JOIN blobs b ON b.id = e.blob WHERE e.rel LIKE '%.md' AND e.rel >= ?"
+	q := "SELECT " + entryCols + ", " + data + entryFrom + " WHERE e.rel LIKE '%.md' AND e.rel >= ?"
 	for _, pre := range in.Prefixes() {
 		more, err := s.pagesIn(ctx, q, pre, in, withText, see)
 		if err != nil || !more {
@@ -300,7 +309,7 @@ func (s *Store) Folders(ctx context.Context, under string) ([]string, error) {
 	var out []string
 	from, op := pre, ">="
 	for {
-		q := "SELECT " + entryCols + ", NULL FROM entries e WHERE e.rel " + op + " ?"
+		q := "SELECT " + entryCols + ", NULL" + entryFrom + " WHERE e.rel " + op + " ?"
 		args := []any{from}
 		if pre != "" {
 			q += " AND e.rel < ?"

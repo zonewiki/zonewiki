@@ -70,6 +70,9 @@ func TestOnlyTheTaggedBuildHasTheDriver(t *testing.T) {
 				}
 			}
 		}
+		if mayName {
+			sqlitePagefilesPure(t, fset, f)
+		}
 		if mayName || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
@@ -152,4 +155,58 @@ func sqliteTagged(f *ast.File) bool {
 		}
 	}
 	return false
+}
+
+// sqlitePagefilesPure: f, a file of the store, names of pagefiles only
+// its pure half's line ends (Newlines): the typed guards don't read the
+// store, so its reach into pagefiles' disk half is held here.
+func sqlitePagefilesPure(t *testing.T, fset *token.FileSet, f *ast.File) {
+	t.Helper()
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if x, ok := sel.X.(*ast.Ident); ok && x.Name == "pagefiles" && sel.Sel.Name != "Newlines" {
+				t.Errorf("%s: pagefiles.%s in the SQLite store, which may name of pagefiles only Newlines (its pure half's line ends).", fset.Position(sel.Pos()), sel.Sel.Name)
+			}
+		}
+		return true
+	})
+}
+
+// onlyYetToday: storagetest's onlyYet as it is, line by line: the
+// operations a store lacks yet, a list that only gets shorter.
+var onlyYetToday = map[string]int{"git Land": 1, "git Size": 1, "git Taken": 1}
+
+// TestStoresLackOnlyWhatOnlyYetSaid: storagetest's onlyYet (an operation
+// of storage.Store a store lacks, and the piece that brings it) holds no
+// line onlyYetToday doesn't: RunStore fails a line whose operation the
+// store has, this a line that is new. Read with go/parser.
+func TestStoresLackOnlyWhatOnlyYetSaid(t *testing.T) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "internal/storage/storagetest/land.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string][]string{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		spec, ok := n.(*ast.ValueSpec)
+		if !ok || len(spec.Names) != 1 || spec.Names[0].Name != "onlyYet" || len(spec.Values) != 1 {
+			return true
+		}
+		lit, ok := spec.Values[0].(*ast.CompositeLit)
+		if !ok {
+			t.Fatalf("%s: onlyYet is no map literal: the guard can't read it", fset.Position(spec.Pos()))
+		}
+		for _, el := range lit.Elts {
+			kv := el.(*ast.KeyValueExpr)
+			key, _ := strconv.Unquote(kv.Key.(*ast.BasicLit).Value)
+			piece, _ := strconv.Unquote(kv.Value.(*ast.BasicLit).Value)
+			found[key] = append(found[key], piece)
+		}
+		return false
+	})
+	if len(found) == 0 && len(onlyYetToday) != 0 {
+		t.Fatal("no onlyYet in storagetest/land.go: the guard would pass whatever the source says")
+	}
+	holdTo(t, nil, found, onlyYetToday, "an operation of storage.Store a store lacks yet (storagetest's onlyYet)",
+		"Give the store the operation and its contract (storagetest.RunStore) rather than a line on onlyYet.")
 }

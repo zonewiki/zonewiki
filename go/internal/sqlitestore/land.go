@@ -24,6 +24,12 @@ import (
 	"modernc.org/sqlite"
 )
 
+// errTxGone: a MayFail write's failure took its savepoint with it: SQLite
+// ended the whole transaction (a disk full, an I/O error, no memory), so
+// the writes after it would each commit on their own; the Landing fails
+// whole, with the write's own error first.
+var errTxGone = errors.New("the transaction ended with it")
+
 // chunkSize: the most bytes a blob keeps in its row; a larger one is kept
 // in chunks of it.
 const chunkSize = 1 << 20
@@ -131,7 +137,7 @@ func (s *Store) landIn(ctx context.Context, tx *sql.Tx, l storage.Landing) (stor
 	}
 	for i, w := range l.Writes {
 		if err := s.landOne(ctx, ld, w, &d); err != nil {
-			if !w.MayFail {
+			if !w.MayFail || errors.Is(err, errTxGone) {
 				return storage.Landed{}, fmt.Errorf("sqlitestore: write %d, %q: %w", i, w.Rel, err)
 			}
 			d.Failed = append(d.Failed, storage.WriteErr{Rel: w.Rel, Err: err})
@@ -174,18 +180,18 @@ func (s *Store) expect(ctx context.Context, tx *sql.Tx, es []storage.Expect) err
 func (s *Store) landOne(ctx context.Context, ld *landing, w storage.Write, d *storage.Landed) error {
 	if w.MayFail {
 		if _, err := ld.tx.ExecContext(ctx, "SAVEPOINT write"); err != nil {
-			return err
+			return errors.Join(err, errTxGone)
 		}
 	}
 	at, err := s.place(ctx, ld, w)
 	if w.MayFail && err != nil {
 		if _, serr := ld.tx.ExecContext(ctx, "ROLLBACK TO write"); serr != nil {
-			return errors.Join(err, serr)
+			return errors.Join(err, errTxGone, serr)
 		}
 	}
 	if w.MayFail {
 		if _, serr := ld.tx.ExecContext(ctx, "RELEASE write"); serr != nil {
-			return errors.Join(err, serr)
+			return errors.Join(err, errTxGone, serr)
 		}
 	}
 	if err != nil {
