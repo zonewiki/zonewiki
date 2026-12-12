@@ -127,6 +127,9 @@ func (s *Store) Texts(ctx context.Context, in storage.Scope, see func(storage.Pa
 // there or is reached through a link; ErrBadScope where the rules refuse
 // it; any other error of the file system the error, never "none".
 func (s *Store) Folders(ctx context.Context, under string) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if !s.rules.FolderOK(under) {
 		return nil, fmt.Errorf("%w: the folder %q", storage.ErrBadScope, under)
 	}

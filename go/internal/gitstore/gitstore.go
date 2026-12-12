@@ -7,10 +7,10 @@
 package gitstore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -132,11 +132,12 @@ func readFile(p string) (string, fs.FileInfo, error) {
 	if !st.Mode().IsRegular() {
 		return "", nil, fmt.Errorf("%s is no file (%v)", p, st.Mode().Type())
 	}
-	b, err := io.ReadAll(f)
-	if err != nil {
+	var b bytes.Buffer // sized as os.ReadFile sizes its buffer: one read, one copy
+	b.Grow(int(st.Size()) + bytes.MinRead)
+	if _, err := b.ReadFrom(f); err != nil {
 		return "", nil, err
 	}
-	return pagefiles.Newlines(string(b)), st, nil
+	return pagefiles.Newlines(b.String()), st, nil
 }
 
 // Stat: the page without its text, by one lstat of its file.
