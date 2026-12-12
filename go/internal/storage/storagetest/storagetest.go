@@ -295,6 +295,8 @@ func contractFailedListing(t *testing.T, ctx context.Context, st storage.Pages) 
 		for _, in := range []storage.Scope{storage.Whole(), storage.Under("notes"), storage.Under("notes/long"), storage.Whole().But("only")} {
 			if err := list(in); err == nil || errors.Is(err, storage.ErrNotExist) {
 				t.Errorf("%s(%+v) over a folder that can't be listed: %v", name, in, err)
+			} else if !namesItsFolders(err, in) {
+				t.Errorf("%s(%+v): a Skipped that names no folder it couldn't go into: %v", name, in, err)
 			}
 		}
 		for _, in := range []storage.Scope{storage.In(""), storage.Under("spaces"), storage.Whole().But("notes", "only")} {
@@ -311,6 +313,26 @@ func contractFailedListing(t *testing.T, ctx context.Context, st storage.Pages) 
 	if got, err := st.Folders(ctx, "spaces"); err != nil || len(got) != 2 {
 		t.Errorf("Folders(\"spaces\"), past none: %q, %v", got, err)
 	}
+}
+
+// namesItsFolders: err, of a listing over in past the unlistable folders
+// below notes/long and only/long, fails as a whole, or is a Skipped whose
+// Folders name, at or below each of them in, a folder it couldn't go
+// into. A Skipped with no Folders means only pages were skipped: access's
+// guides (guides.go keep) would read the places of those folders as
+// read whole.
+func namesItsFolders(err error, in storage.Scope) bool {
+	var sk *storage.Skipped
+	if !errors.As(err, &sk) {
+		return true
+	}
+	for _, rel := range []string{"notes/long", "only/long"} {
+		below := func(f string) bool { return f == rel || strings.HasPrefix(f, rel+"/") }
+		if in.Covers(rel+"/x") && !slices.ContainsFunc(sk.Folders, below) {
+			return false
+		}
+	}
+	return true
 }
 
 // contractUnderNothing: Under("") panics in a test (storage.Under), the
