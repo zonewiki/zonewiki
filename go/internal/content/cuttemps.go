@@ -25,8 +25,9 @@ import (
 // before (the process's start: a write running now is newer) and one git
 // doesn't track (untracked: a history git can't be asked about leaves
 // them all), nor in a repository of a person's own inside the wiki
-// (cutTempsInnerRepo), is taken away. A folder that can't be read is said in the log
-// and left.
+// (cutTempsInnerRepo), is taken away; and the packs a stopped git left in
+// the repository (cutPacks). A folder that can't be read is said in the
+// log and left.
 func (cn *Content) SweepAtStart(before time.Time) []string {
 	marks, temps := cn.StartWalk()
 	for _, glob := range place.UploadFolderGlobs() {
@@ -53,15 +54,49 @@ func (cn *Content) SweepAtStart(before time.Time) []string {
 			oplog.Logf("took away %s, the temp file of a write cut off", f)
 		}
 	}
+	cutPacks(cn.Cfg.Data, before)
 	return marks
 }
+
+// cutPacks: the packs a git add or repack stopped while it wrote them left
+// in the wiki's repository (tmp_pack_* in .git/objects/pack: a kill, a
+// host's crash), as large as they got, which git never takes away: each
+// regular one last changed before before (a git of this process is newer)
+// taken away, said in the log, as is a removal that fails. Never in a
+// packs' folder reached through a link (a .git that is a gitdir file has
+// none here); one that can't be read is said in the log and left.
+func cutPacks(data string, before time.Time) {
+	dir := filepath.Join(data, gitFolder, "objects", "pack")
+	if !cutTempsRealFolder(data, dir) {
+		return
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		oplog.Logf("can't read %s for the packs a stopped git left (%v): they are left", dir, err)
+	}
+	for _, e := range entries {
+		info, err := e.Info()
+		if !strings.HasPrefix(e.Name(), "tmp_pack_") || err != nil || !info.Mode().IsRegular() || !info.ModTime().Before(before) {
+			continue
+		}
+		f := filepath.Join(dir, e.Name())
+		if err := os.Remove(f); err != nil {
+			oplog.Logf("can't take away %s, a pack a stopped git left: %v", f, err)
+		} else {
+			oplog.Logf("took away %s, a pack a stopped git left", f)
+		}
+	}
+}
+
+// gitFolder: the wiki's repository's folder.
+const gitFolder = ".git"
 
 // cutTempsInnerRepo: f is in a repository of its own inside the wiki (a
 // .git, of any kind, or one that can't be looked at, in a folder between
 // data and f): the wiki's git calls its files untracked, so they are left.
 func cutTempsInnerRepo(data, f string) bool {
 	for dir := filepath.Dir(f); dir != data && len(dir) > len(data); dir = filepath.Dir(dir) {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); !os.IsNotExist(err) {
+		if _, err := os.Lstat(filepath.Join(dir, gitFolder)); !os.IsNotExist(err) {
 			return true
 		}
 	}

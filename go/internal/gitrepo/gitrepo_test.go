@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -373,7 +374,7 @@ func TestPack(t *testing.T) {
 		t.Fatalf("%d packs of a size are not to be joined", len(pack()))
 	}
 	many := pack()
-	old, res := r.Join(ctx, time.Minute)
+	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
 	if res.Code != 0 || len(old) != len(many) {
 		t.Fatalf("join: %+v, %d packs to drop of %d", res, len(old), len(many))
 	}
@@ -476,7 +477,7 @@ func TestTimeToJoin(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := len(packs())
-	old, res := r.Join(ctx, time.Minute)
+	old, res := r.Join(ctx, time.Minute, &sync.Mutex{})
 	if res.Code != 0 || len(old) != before-1 || slicesContain(old, kept[0]) {
 		t.Fatalf("join beside a kept pack: %+v, %d to drop of %d, the kept one among them: %v", res, len(old), before, slicesContain(old, kept[0]))
 	}
@@ -497,14 +498,14 @@ func TestTimeToJoin(t *testing.T) {
 		t.Errorf("a file of an early commit: %q", got)
 	}
 	// Nothing new: git writes no pack that wasn't there, and nothing is to drop.
-	if old, res := r.Join(ctx, time.Minute); res.Code != 0 || len(old) != 0 {
+	if old, res := r.Join(ctx, time.Minute, &sync.Mutex{}); res.Code != 0 || len(old) != 0 {
 		t.Errorf("a join of nothing new: %+v, %d to drop", res, len(old))
 	}
 	if got := packs(); len(got) != 2 {
 		t.Errorf("after a join of nothing new: %d packs", len(got))
 	}
 	// Its time limit holds, and nothing is dropped then.
-	if old, res := r.Join(ctx, time.Nanosecond); res.Code != TimedOut || len(old) != 0 {
+	if old, res := r.Join(ctx, time.Nanosecond, &sync.Mutex{}); res.Code != TimedOut || len(old) != 0 {
 		t.Errorf("a join out of time: %+v, %d to drop", res, len(old))
 	}
 }
@@ -654,42 +655,57 @@ func TestARepoWithoutAWorkingFolderRunsNoGit(t *testing.T) {
 	}
 }
 
-// RemoveCutPacks takes away the packs a stopped git left (tmp_pack_*, a
-// regular file) last changed before the time it is given, and says which;
-// a newer one, a folder and a pack stay. A packs' folder that can't be
-// read is an error, with nothing taken.
-func TestRemoveCutPacks(t *testing.T) {
+// joinLock: a commit lock that says when someone first asks for it.
+type joinLock struct {
+	sync.Mutex
+	asked chan struct{}
+	once  sync.Once
+}
+
+func (l *joinLock) Lock() {
+	l.once.Do(func() { close(l.asked) })
+	l.Mutex.Lock()
+}
+
+// A join beside a bulk landing: the landing's pack (git add's bulk
+// check-in) is renamed into place before its index names its blobs, and
+// the landing commits them, all under the commit lock. A join that took
+// that pack for one to drop while its blobs were still unnamed would have
+// left them out of the joined pack, and its Drop would take the committed
+// blobs away. Join lists the packs to drop under the commit lock, so it
+// lists the landing's pack only once its commit names the blobs.
+func TestJoinNeverDropsABulkLandingsPack(t *testing.T) {
 	r := repo(t)
-	old := time.Now().Add(-time.Hour)
-	for name, at := range map[string]time.Time{"tmp_pack_cut": old, "tmp_pack_new": time.Now().Add(time.Hour), "pack-x.pack": old} {
-		p := filepath.Join(r.packDir(), name)
-		if err := os.WriteFile(p, []byte("x"), 0o666); err != nil {
+	ctx := context.Background()
+	for first := 0; first < 6; first += 3 { // two packs, so the join writes a third
+		commitFiles(t, r, Call{}, first, 3)
+		must(t, r, Call{}, "repack", "-q")
+	}
+	commits := &joinLock{asked: make(chan struct{})}
+	commits.Mutex.Lock() // the landing holds it, unasked
+	for i := 0; i < 40; i++ {
+		if err := os.WriteFile(filepath.Join(r.Dir, fmt.Sprintf("bulk%d.txt", i)), []byte(fmt.Sprintf("bulk %d\n", i)), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Chtimes(p, at, at); err != nil {
-			t.Fatal(err)
-		}
 	}
-	if err := os.Mkdir(filepath.Join(r.packDir(), "tmp_pack_dir"), 0o777); err != nil {
-		t.Fatal(err)
+	// The pack written, the index not yet: an index of its own.
+	must(t, r, Call{Env: []string{"GIT_INDEX_FILE=" + filepath.Join(r.Dir, ".git", "other-index")}}, "-c", "core.bigFileThreshold=1", "add", "-A")
+	done := make(chan Result)
+	go func() { // JoinPacks
+		old, res := r.Join(ctx, time.Minute, commits)
+		commits.Lock()
+		r.Drop(old)
+		commits.Unlock()
+		done <- res
+	}()
+	<-commits.asked
+	commitFiles(t, r, Call{}, 100, 0) // the landing's add (its blobs are in its pack) and commit
+	commits.Unlock()
+	if res := <-done; res.Code != 0 {
+		t.Fatalf("join: %+v", res)
 	}
-	removed, err := r.RemoveCutPacks(time.Now())
-	if err != nil || len(removed) != 1 || filepath.Base(removed[0]) != "tmp_pack_cut" {
-		t.Errorf("removed %v, %v: want tmp_pack_cut alone", removed, err)
-	}
-	for name, want := range map[string]bool{"tmp_pack_cut": false, "tmp_pack_new": true, "pack-x.pack": true, "tmp_pack_dir": true} {
-		if _, err := os.Lstat(filepath.Join(r.packDir(), name)); (err == nil) != want {
-			t.Errorf("%s there: %v, want %v", name, err == nil, want)
-		}
-	}
-	if err := os.Chmod(r.packDir(), 0o300); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chmod(r.packDir(), 0o755)
-	if _, err := os.ReadDir(r.packDir()); err == nil {
-		t.Skip("the mode keeps nobody out here (root?)")
-	}
-	if removed, err := r.RemoveCutPacks(time.Now().Add(2 * time.Hour)); err == nil || len(removed) != 0 {
-		t.Errorf("an unreadable packs' folder: removed %v, %v", removed, err)
+	listed := must(t, r, Call{}, "rev-list", "--objects", "--no-object-names", "--all")
+	if res := r.Run(ctx, Call{Timeout: time.Minute, Input: listed}, "cat-file", "--batch-check"); res.Code != 0 || strings.Contains(res.Stdout, " missing") {
+		t.Errorf("the landing's blobs dropped by the join: %s%s", res.Stdout, res.Stderr)
 	}
 }

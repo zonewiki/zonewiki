@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -163,22 +164,31 @@ func (r Repo) TimeToJoin() bool {
 // trees) once it is joined, and a task file needs no other format for that.
 //
 // Beside commits, like Pack: it removes nothing (no -d), so nobody waits
-// for it, however long the history is; what is committed meanwhile stays
-// loose, for the next Pack. It reads every object, so it takes as long as
+// for it, however long the history is, but while it lists the packs to
+// drop (commits: the commit lock, held a glob's time); what is committed
+// meanwhile stays loose, or in a bulk landing's own pack, for the next
+// Pack or Join. It reads every object, so it takes as long as
 // the repository is large, on half of the machine's processors (the other
 // half answers requests); uploads are left out of the comparing
 // (NoDeltaAttributes). A pack that is kept by hand (a .keep file beside it)
 // is left out by git and is none of those returned. No packs are returned
 // when it failed, or when git wrote no pack that wasn't there (nothing to
 // join): there is nothing to drop then.
-func (r Repo) Join(ctx context.Context, timeout time.Duration) (old []string, res Result) {
+func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Locker) (old []string, res Result) {
 	r.removeStaleTemps()
+	// The packs to drop are listed under the commit lock, and git reads
+	// what to join after that: a bulk landing's pack (git add's, renamed
+	// in before the index names its blobs) is then either not listed, or
+	// listed with its commit made, its blobs joined. Listed beside the
+	// landing, its blobs were left out of the join and dropped with it.
+	commits.Lock()
 	for _, p := range r.packs() {
 		if _, err := os.Stat(strings.TrimSuffix(p, ".pack") + ".keep"); err != nil {
 			old = append(old, p)
 		}
 	}
 	before := r.packs()
+	commits.Unlock()
 	threads := strconv.Itoa(max(1, runtime.NumCPU()/2))
 	res = r.Run(ctx, Call{Timeout: timeout}, "-c", "pack.threads="+threads, "repack", "-a", "-l", "-q", "-f", "--window=50")
 	if res.Code != 0 {
@@ -227,30 +237,6 @@ func (r Repo) removeStaleTemps() {
 			_ = os.Remove(filepath.Join(r.packDir(), e.Name()))
 		}
 	}
-}
-
-// RemoveCutPacks removes the packs a git add or repack that was stopped
-// while it wrote them left (tmp_pack_*: a kill, a host's crash), as large
-// as they got, which git never takes away: only a regular file last
-// changed before before (the start of the process that asks: a git of its
-// own is newer). It says which it removed, and the error where the folder
-// can't be read (what is in it is left then). A start asks it (the store's
-// GitSetup).
-func (r Repo) RemoveCutPacks(before time.Time) (removed []string, err error) {
-	entries, err := os.ReadDir(r.packDir())
-	if os.IsNotExist(err) {
-		err = nil
-	}
-	for _, e := range entries {
-		info, ierr := e.Info()
-		if !strings.HasPrefix(e.Name(), "tmp_pack_") || ierr != nil || !info.Mode().IsRegular() || !info.ModTime().Before(before) {
-			continue
-		}
-		if p := filepath.Join(r.packDir(), e.Name()); os.Remove(p) == nil {
-			removed = append(removed, p)
-		}
-	}
-	return removed, err
 }
 
 // NoDeltaAttributes: lines for the repository's .git/info/attributes that

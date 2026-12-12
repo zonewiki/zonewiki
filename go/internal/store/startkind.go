@@ -39,8 +39,12 @@ const (
 // Zonewiki 0.8 takes on; with none, where the settings file lost them
 // (a user's commit, or without .git a folder in spaces/~/, private/ or
 // groups/), an old wiki password beside or not: its naming would be refused
-// too (HadUsersBefore).
+// too (HadUsersBefore). First, whatever the format, a pack of the
+// repository that lost its index is indexed again (mendPackIndex).
 func (st *Store) StartKind() (StartKind, error) {
+	if err := st.mendPackIndex(); err != nil {
+		return NotNamed, err
+	}
 	format, err := st.ReadWikiFormat()
 	if err != nil {
 		return NotNamed, fmt.Errorf("%s can't be read: %v", FormatFileName, err)

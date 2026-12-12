@@ -181,3 +181,47 @@ func TestAStartLeavesTempsInAnInnerRepository(t *testing.T) {
 		t.Error("a start took away a file in a person's own repository inside the wiki")
 	}
 }
+
+// A start takes away the packs a stopped git add or repack left in the
+// repository (.git/objects/pack/tmp_pack_*), older than the start: git
+// never does. A newer one (a git of this process), a pack, a folder of
+// that name stay, and so does one in a packs' folder that is a link.
+func TestAStartDropsCutPacks(t *testing.T) {
+	cn := importOpContent(t)
+	pack := ".git/objects/pack/"
+	for _, rel := range []string{pack + "tmp_pack_cut", pack + "tmp_pack_new", pack + "pack-x.pack"} {
+		putFile(t, cn, rel, []byte("half"))
+		if rel != pack+"tmp_pack_new" {
+			cutTempsOld(t, cn, rel)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(cn.Cfg.Data, ".git", "objects", "pack", "tmp_pack_dir"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	cn.SweepAtStart(time.Now().Add(-time.Hour))
+	for rel, want := range map[string]bool{"tmp_pack_cut": false, "tmp_pack_new": true, "pack-x.pack": true, "tmp_pack_dir": true} {
+		if got := pagefiles.Exists(filepath.Join(cn.Cfg.Data, ".git", "objects", "pack", rel)); got != want {
+			t.Errorf("%s there: %v, want %v", rel, got, want)
+		}
+	}
+
+	linked := importOpContent(t)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "tmp_pack_theirs"), []byte("x"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if old := time.Now().Add(-2 * time.Hour); os.Chtimes(filepath.Join(outside, "tmp_pack_theirs"), old, old) != nil {
+		t.Fatal("can't age the file outside")
+	}
+	packs := filepath.Join(linked.Cfg.Data, ".git", "objects", "pack")
+	if err := os.RemoveAll(packs); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, packs); err != nil {
+		t.Fatal(err)
+	}
+	linked.SweepAtStart(time.Now().Add(-time.Hour))
+	if !pagefiles.Exists(filepath.Join(outside, "tmp_pack_theirs")) {
+		t.Error("a pack in a linked packs' folder taken away")
+	}
+}

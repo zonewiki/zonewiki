@@ -154,7 +154,6 @@ func (st *Store) GitSetup() error {
 	} else {
 		oplog.Logf("found a git repository in %s: the wiki's history goes on from it", st.Cfg.Data)
 		st.removeStaleIndexLock()
-		st.removeCutPacks()
 		if strings.TrimSpace(st.RunGit("config", "user.name").Stdout) == "" {
 			st.SetCommitter()
 		}
@@ -181,23 +180,6 @@ func (st *Store) removeStaleIndexLock() {
 		oplog.Logf("could not remove %s, %v old, which a stopped git left (%v): commits fail until it is removed", lock, age, err)
 	} else {
 		oplog.Logf("removed %s, %v old, which a stopped git left", lock, age)
-	}
-}
-
-// processStart: when this process started (as its package was set up): a
-// pack git began before it is no git's of this process (RemoveCutPacks).
-var processStart = time.Now()
-
-// removeCutPacks: the packs a stopped git left, older than this process,
-// taken away (gitrepo's RemoveCutPacks), each said in the log. GitSetup
-// asks it at a start, beside removeStaleIndexLock.
-func (st *Store) removeCutPacks() {
-	removed, err := st.WikiRepo().RemoveCutPacks(processStart)
-	for _, p := range removed {
-		oplog.Logf("took away %s, a pack a stopped git left", p)
-	}
-	if err != nil {
-		oplog.Logf("can't read the repository's packs for those a stopped git left (%v): they are left", err)
 	}
 }
 
@@ -451,7 +433,7 @@ func (st *Store) PackNow(atLeast int) {
 // of it, every save of the wiki would wait for the join, as long as the
 // history makes it.
 func (st *Store) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
-	old, r := repo.Join(context.Background(), history.JoinTimeout)
+	old, r := repo.Join(context.Background(), history.JoinTimeout, &st.CommitMu)
 	if r.Code != 0 || len(old) == 0 {
 		return r
 	}
@@ -551,9 +533,47 @@ func (st *Store) usersInHistory() (string, error) {
 		return "", errors.New("this wiki has a git history (.git), and git isn't installed (not on PATH) to read it, " +
 			"to see whether it had users: install git")
 	}
-	data, err := filepath.Abs(st.Cfg.Data)
+	git, err := st.historyGit()
 	if err != nil {
 		return "", err
+	}
+	// A pack without its index first: git passes over its objects, in the
+	// branches' history too. Refused here, never indexed (lostPackIndex):
+	// a naming may run beside a running Zonewiki's bulk add.
+	if err := st.lostPackIndex(git, false); err != nil {
+		return "", err
+	}
+	r := st.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--author=@leaf>", "--format=%an")...)
+	if r.Code != 0 {
+		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(r.Stderr))
+	}
+	if user := history.Author(r.Stdout); user != "" {
+		return user, nil
+	}
+	return st.userInObjects(git)
+}
+
+// mendPackIndex: a pack of the wiki's repository that lost its index
+// indexed again (lostPackIndex), asked by every start (StartKind) before
+// anything else writes there; nil without git or a .git (the start's
+// other checks say why one can't be read).
+func (st *Store) mendPackIndex() error {
+	if there, err := history.HasGitDir(st.Cfg.Data); !st.Cfg.GitEnabled || !there || err != nil {
+		return nil
+	}
+	git, err := st.historyGit()
+	if err != nil {
+		return err
+	}
+	return st.lostPackIndex(git, true)
+}
+
+// historyGit: git's arguments for a read of the wiki's own history
+// (usersInHistory, mendPackIndex).
+func (st *Store) historyGit() ([]string, error) {
+	data, err := filepath.Abs(st.Cfg.Data)
+	if err != nil {
+		return nil, err
 	}
 	// --git-dir: a .git git doesn't take for a repository (an empty mount
 	// point) is an error, not a reason to read the history of one above.
@@ -566,19 +586,7 @@ func (st *Store) usersInHistory() (string, error) {
 	// there, the bytes unconverted), each of which could be UTF-16.
 	git := []string{"-c", "safe.directory=" + data, "-c", "log.mailmap=false", "-c", "i18n.logOutputEncoding=",
 		"--no-replace-objects", "--git-dir=" + filepath.Join(data, ".git")}
-	// A pack without its index first (lostPackIndex): git passes over its
-	// objects, in the branches' history too.
-	if err := st.lostPackIndex(git); err != nil {
-		return "", err
-	}
-	r := st.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--author=@leaf>", "--format=%an")...)
-	if r.Code != 0 {
-		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(r.Stderr))
-	}
-	if user := history.Author(r.Stdout); user != "" {
-		return user, nil
-	}
-	return st.userInObjects(git)
+	return git, nil
 }
 
 // userInObjects: a user who made a commit no branch or other ref reaches,
@@ -619,14 +627,17 @@ func (st *Store) userInObjects(git []string) (string, error) {
 
 // lostPackIndex: a pack of the repository that has lost its index (a .pack
 // without its .idx, whose objects git passes over, so a user's commit there
-// would go unseen) gets it back from git (index-pack), said in the log: a
-// bulk add or a repack cut off between the pack's rename and its index's
-// leaves one, whole (git synced it before the rename). An error when git
-// can't index it (a pack cut short or damaged, whose objects are lost), or
+// would go unseen): a bulk add or a repack cut off between the pack's
+// rename and its index's leaves one, whole (git synced it before the
+// rename), and one is there for a moment while either runs. With mend (a
+// start, before anything else writes: mendPackIndex) git indexes it again
+// (index-pack), said in the log, and one git can't index (cut short or
+// damaged: objects lost) is an error. Without mend (a naming, which may run
+// beside a running Zonewiki) it is an error, nothing written. An error too
 // when the packs' folder can't be read. What else lies there (an
 // interrupted gc's tmp_pack_*, a stray file), which git calls garbage too,
 // is no error.
-func (st *Store) lostPackIndex(git []string) error {
+func (st *Store) lostPackIndex(git []string, mend bool) error {
 	r := st.RunGit(append(git, "rev-parse", "--git-path", "objects/pack")...)
 	dir := strings.TrimSpace(r.Stdout)
 	if r.Code != 0 || dir == "" {
@@ -645,10 +656,15 @@ func (st *Store) lostPackIndex(git []string) error {
 			continue
 		}
 		pack := filepath.Join(dir, e.Name())
+		if !mend {
+			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't read, "+
+				"so its history can't say whether it had users: try again (a bulk add may be writing it), "+
+				"start Zonewiki, whose start indexes it again, or restore the repository from a backup", pack)
+		}
 		oplog.Logf("the wiki's git repository has a pack without its index (%s), as a bulk add or a repack cut off leaves one: git indexes it again", pack)
 		if r := st.RunGitEnv(history.GitTimeout, "", nil, append(git, "index-pack", pack)...); r.Code != 0 {
-			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't read (%s), "+
-				"so its history can't say whether it had users: restore the repository from a backup", pack, strings.TrimSpace(r.Stderr))
+			return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't index again (%s): "+
+				"its objects are lost; restore the repository from a backup", pack, strings.TrimSpace(r.Stderr))
 		}
 	}
 	return nil

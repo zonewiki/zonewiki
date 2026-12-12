@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 )
 
@@ -358,5 +359,52 @@ func TestLoginTakenAwaySaysWhatToDo(t *testing.T) {
 	}
 	if err := loginTakenAway(password, &Settings{Users: users.Users}); err != nil {
 		t.Errorf("named: %v", err)
+	}
+}
+
+// startKindLonePack: st's history repacked into one pack, whose index is
+// then taken away; the index's path.
+func startKindLonePack(t *testing.T, st *Store) string {
+	t.Helper()
+	if r := st.RunGit("repack", "-adq"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	idx, _ := filepath.Glob(filepath.Join(st.Cfg.Data, ".git", "objects", "pack", "*.idx"))
+	if len(idx) != 1 {
+		t.Fatalf("packs: %v", idx)
+	}
+	if err := os.Remove(idx[0]); err != nil {
+		t.Fatal(err)
+	}
+	return idx[0]
+}
+
+// Every start mends a pack that lost its index (a bulk add or a repack
+// stopped between the two renames), a named wiki's too: git indexes it
+// again, and the start goes on.
+func TestStartKindIndexesALonePackOfANamedWiki(t *testing.T) {
+	st := startKindStore(t, SpacesFormat, startKindUsers(t))
+	startKindCommit(t, st, "alice", "a.md")
+	idx := startKindLonePack(t, st)
+	if kind, err := st.StartKind(); err != nil || kind != Named {
+		t.Errorf("a named wiki with a lone pack: %v, %v", kind, err)
+	}
+	if !pagefiles.Exists(idx) {
+		t.Error("the start didn't index the lone pack")
+	}
+}
+
+// A naming (zonewiki user add, /setup), which may run beside a running
+// Zonewiki's bulk add, writes nothing: a lone pack refuses it, its index
+// not written.
+func TestHadUsersBeforeWritesNoPackIndex(t *testing.T) {
+	st := startKindStore(t, 1, "")
+	startKindCommit(t, st, "", "a.md")
+	idx := startKindLonePack(t, st)
+	if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), "without its index") {
+		t.Errorf("a naming beside a lone pack: %v", err)
+	}
+	if pagefiles.Exists(idx) {
+		t.Error("the naming wrote the pack's index")
 	}
 }

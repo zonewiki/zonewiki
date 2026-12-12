@@ -258,9 +258,6 @@ func TestPackSoon(t *testing.T) {
 	if r := st.RunGit("status", "--porcelain", "--", "p1.md", fmt.Sprintf("p%d.md", n)); strings.TrimSpace(r.Stdout) != "" {
 		t.Errorf("status: %q", r.Stdout)
 	}
-	// A join doesn't wait for a commit, nor a commit for it: with a commit
-	// under way (its lock held) the one pack is written, and the packs it
-	// stands for stay until the commit has ended.
 	commit()
 	set(0, true)
 	go st.PackNow(0)
@@ -270,20 +267,21 @@ func TestPackSoon(t *testing.T) {
 	if l, p := gitObjects(t, st); l != 0 || p != 1 {
 		t.Errorf("after the join: %d loose objects, %d packs", l, p)
 	}
+	// A join lists the packs it stands for under the commit lock (a bulk
+	// landing's pack is renamed in before its index names its blobs): with
+	// a commit under way it waits, writing nothing, and goes on once the
+	// commit has ended; the packs it stands for are dropped after it. Its
+	// long write runs beside commits (Repo.Join's tests).
 	commit()
 	st.CommitMu.Lock()
 	joined := make(chan gitrepo.Result, 1)
 	go func() { joined <- st.JoinPacks(st.WikiRepo()) }()
-	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
-		if _, p := gitObjects(t, st); p == 2 {
-			break
-		}
-	}
 	time.Sleep(100 * time.Millisecond)
 	l, p = gitObjects(t, st)
+	ended := len(joined) != 0
 	st.CommitMu.Unlock()
-	if p != 2 || l < 3 || len(joined) != 0 {
-		t.Errorf("a join beside a commit: %d loose objects, %d packs, ended %v", l, p, len(joined) != 0)
+	if p != 1 || l < 3 || ended {
+		t.Errorf("a join beside a commit: %d loose objects, %d packs, ended %v", l, p, ended)
 	}
 	if r := <-joined; r.Code != 0 {
 		t.Errorf("the join: %+v", r)
@@ -1382,41 +1380,6 @@ func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
 		err := st.GitCommit("", "Add p.md", filepath.Join(st.Cfg.Data, "p.md"))
 		if _, statErr := os.Stat(lock); (statErr == nil) != tc.left || (err == nil) == tc.left {
 			t.Errorf("lock %v old: left %v, commit %v", tc.age, statErr == nil, err)
-		}
-	}
-}
-
-// A start takes away the packs a git add or repack stopped while it wrote
-// them left (tmp_pack_*), when they are older than the process; a newer
-// one (a git of this process) stays, and so do a folder and a pack.
-func TestGitSetupRemovesCutPacks(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
-	if err := st.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	pack := filepath.Join(st.Cfg.Data, ".git", "objects", "pack")
-	old := time.Now().Add(-time.Hour)
-	for name, at := range map[string]time.Time{"tmp_pack_cut": old, "tmp_pack_new": time.Now().Add(time.Hour), "pack-x.pack": old} {
-		if err := os.WriteFile(filepath.Join(pack, name), []byte("x"), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(filepath.Join(pack, name), at, at); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Mkdir(filepath.Join(pack, "tmp_pack_dir"), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.GitSetup(); err != nil { // the next start
-		t.Fatal(err)
-	}
-	for name, want := range map[string]bool{"tmp_pack_cut": false, "tmp_pack_new": true, "pack-x.pack": true, "tmp_pack_dir": true} {
-		if got := pagefiles.Exists(filepath.Join(pack, name)); got != want {
-			t.Errorf("%s there: %v, want %v", name, got, want)
 		}
 	}
 }

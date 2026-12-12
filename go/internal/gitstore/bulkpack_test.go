@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
@@ -134,7 +135,10 @@ func TestGitstoreBulkLandingNeverCommitsALostPacksBlobs(t *testing.T) {
 		t.Fatal("the landing stopped after git add says nothing")
 	}
 	_, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: writes[:2]})
-	if r := st.opts.Git.RunGit("rev-list", "--objects", "--all", "--quiet"); r.Code != 0 {
-		t.Errorf("a commit names a missing object (the landing said %v): %s", err, r.Stderr)
+	// Every object the history names is there (rev-list doesn't read a
+	// blob; cat-file looks for each).
+	listed := st.opts.Git.RunGit("rev-list", "--objects", "--no-object-names", "--all")
+	if r := st.opts.Git.RunGitEnv(time.Minute, listed.Stdout, nil, "cat-file", "--batch-check"); listed.Code != 0 || r.Code != 0 || strings.Contains(r.Stdout, " missing") {
+		t.Errorf("a commit names a missing object (the landing said %v): %s%s", err, r.Stdout, r.Stderr)
 	}
 }

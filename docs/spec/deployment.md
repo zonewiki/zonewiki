@@ -929,6 +929,7 @@ The pages themselves, in the wiki, keep the umask's mode, as a file made in an e
 Every file Zonewiki writes is written whole: to a temporary file beside it, with its final mode, renamed into place (`atomicfile`), so a killed Zonewiki leaves the old file or the new one, never half of one or an empty one.
 The temporary file is named after the file (`.<name>.tmp-<n>`, a dot file, which git leaves out: `atomicfile.TempGlob`), or short (`.~.tmp-<n>`, `shortTemp`) where that name would pass the file system's 255 bytes (a name of more than 239 bytes: an upload or an import's file of 240 to 255 bytes is written all the same); a short one names no file, so only the sweep below finds it, never `DropTemps`.
 **A start takes away the temporary files a kill left** (`SweepAtStart`, from `MakeReady`, each named in the log), in the folders the start's one walk of the pages goes into (`StartWalk`, the walk that finds the names with a `~`: no walk of its own) and in every uploads' folder (`atomicfile.TempsIn`: `_assets/` in the main space, in a space's or a user's folder, and a task's in `_tasks/<id>/_assets/`), never in a folder reached through a link, nor one in a linked folder.
+It also takes away the packs a git add or repack stopped while writing left (`.git/objects/pack/tmp_pack_*`, as large as they got, which git never removes; `cutPacks`): a regular file last changed before the process started, never in a packs' folder reached through a link, each removal and each failed one said in the log.
 It takes away every file whose name is in the writer's own form (`atomicfile.IsTemp`: a dot, a name, `.tmp-`, a number as Zonewiki writes it, `.notes.md.tmp-42`), that is a regular file (a link is neither followed nor removed, nor is a folder), last changed before the process started (a write running now is newer) and that git doesn't track (`git ls-files`).
 Git ignores these names (`.git/info/exclude`), so a person's file named so is tracked only when added with `git add -f`, and is otherwise taken away like Zonewiki's own; one in a repository of a person's own inside the wiki (a `.git` in a folder between the wiki's top and the file) is left (`cutTempsInnerRepo`).
 Where the wiki has a history (`.git`, a folder or a gitdir file) that git can't be asked about (not on `PATH`, an error), nothing is taken away, said in the log; a wiki without `.git` goes by the name and the time alone.
@@ -1239,7 +1240,6 @@ at start, before its first git write, Zonewiki removes one older than a minute a
 Zonewiki's own git calls end within the minute (`GitTimeout`), so an older one is a stopped git's, or a person's: `git commit -a` or `git commit PATH` holds it while its editor is open (git 2.43; a plain `git commit` doesn't),
 and one open over a minute when Zonewiki starts loses it: git then says the repository was updated but its index not, and `git restore --staged :/` mends the index.
 A time in the future (a clock set back) counts as young.
-A git add or repack stopped while it writes a pack leaves it as `.git/objects/pack/tmp_pack_*`, as large as it got, which git never takes away: at start Zonewiki removes each one older than the process, a regular file, and logs it (`removeCutPacks`, `Repo.RemoveCutPacks`, beside `removeStaleIndexLock`).
 
 ### When Zonewiki packs
 
@@ -1283,7 +1283,8 @@ with the repository at most half again its joined size meanwhile.
 **No commit waits for the join** (`JoinPacks`):
 the one pack is written beside whatever commits, on half of the machine's processors,
 and only the packs it stands for (`Repo.Drop`) and what is loose and packed now are removed while no commit runs, which reads no object;
-what is committed meanwhile stays loose for the next pack.
+what is committed meanwhile stays loose, or in a bulk landing's own pack, for the next pack.
+The packs it stands for are listed under the commit lock before git reads what to join (a glob's wait for a commit): a bulk landing's pack is renamed into place before the index names its blobs, so listed beside the landing it would be dropped without them, its commit then naming blobs that are gone.
 
 A join has two hours (`joinTimeout`);
 what git was writing when one was stopped is removed a day later (`removeStaleTemps`),
