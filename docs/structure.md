@@ -82,7 +82,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   - settings and people: settingsedit.go (the settings' edits; keys and
     users are internal/people), links.go, signup.go, forgot.go (reset
     mail);
-  - news and mail: watch.go, mentions.go, tell.go, notify.go, digest.go;
+  - news and mail: newsstruct.go (News, nw), watch.go, mentions.go,
+    tell.go, notify.go, digest.go;
   - examples/tour/: the pages Add example pages writes (embedded).
 - **internal/content**: pages, tasks, notes, history, undo: Content
   (contentstruct.go, New), in Wiki; *Content (cn); texts:
