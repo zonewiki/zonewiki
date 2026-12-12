@@ -175,9 +175,13 @@ type landPlan struct {
 }
 
 // plan: l's writes judged by the name rules (ErrBadName for any they
-// refuse, or that leads through a link), before anything is staged.
+// refuse, or that leads through a link, and for a path named twice:
+// storage.NamedTwice), before anything is staged.
 func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 	p := &landPlan{s: s, l: l, before: map[string][]byte{}}
+	if err := storage.NamedTwice(l.Writes); err != nil {
+		return nil, err
+	}
 	for _, w := range l.Writes {
 		to, err := s.writable(w.Rel)
 		from := ""

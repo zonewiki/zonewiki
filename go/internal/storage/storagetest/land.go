@@ -141,6 +141,7 @@ func contractLand(t *testing.T, make StoreMaker, _ Unlistable) {
 		"all or none":                     landAllOrNone,
 		"a MayFail write may fail":        landMayFail,
 		"names the rules refuse":          landBadNames,
+		"a path named twice refuses":      landPathTwice,
 		"removes and moves":               landRemovesAndMoves,
 		"a draft makes no version":        landDraft,
 		"an ended context writes nothing": landEndedContext,
@@ -252,9 +253,13 @@ func landAllOrNone(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 		"a move from what isn't there":  {Rel: "notes/moved.md", From: "notes/missing.md"},
 		"a move onto what is there":     {Rel: "index.md", From: "notes/a.md"},
 	} {
-		d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{
-			{Rel: "notes/new.md", Text: Text("x")}, {Rel: "index.md", Text: Text("changed")}, {Rel: "notes/b.md", Text: nil, From: ""}, last,
-		}})
+		var writes []storage.Write // each path named once (NamedTwice)
+		for _, w := range []storage.Write{{Rel: "notes/new.md", Text: Text("x")}, {Rel: "index.md", Text: Text("changed")}, {Rel: "notes/b.md", Text: nil, From: ""}} {
+			if w.Rel != last.Rel && w.Rel != last.From {
+				writes = append(writes, w)
+			}
+		}
+		d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: append(writes, last)})
 		if err == nil || errors.Is(err, storage.ErrChanged) || errors.Is(err, storage.ErrBadName) || len(d.Written) != 0 || d.Version != "" {
 			t.Errorf("%s: %+v, %v; want the write's own error, nothing written", name, d, err)
 		}
@@ -303,6 +308,33 @@ func landBadNames(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 			if d, err := st.Land(ctx, l); !errors.Is(err, storage.ErrBadName) || len(d.Written) != 0 {
 				t.Errorf("%s %q: %+v, %v; want ErrBadName", name, rel, d, err)
 			}
+		}
+	}
+	if now := landTexts(t, ctx, st); !maps.Equal(now, was) {
+		t.Errorf("written though refused: %q, was %q", now, was)
+	}
+	if got := h.calls(); len(got) != 0 {
+		t.Errorf("the hook was called for a refused Land: %+v", got)
+	}
+}
+
+// landPathTwice: a Landing whose writes name one path twice, as the
+// target or the source of any write or move, is refused whole
+// (ErrBadName) before anything is placed: a take-back of the second
+// would undo the first's from what was there before either.
+func landPathTwice(t *testing.T, ctx context.Context, st landPages, h *hooked) {
+	was := landTexts(t, ctx, st)
+	for name, writes := range map[string][]storage.Write{
+		"two texts":            {{Rel: "notes/a.md", Text: Text("1")}, {Rel: "notes/a.md", Text: Text("2")}},
+		"a move, then a text":  {{Rel: "notes/c.md", From: "notes/a.md"}, {Rel: "notes/c.md", Text: Text("C")}},
+		"a move from a text":   {{Rel: "notes/a.md", Text: Text("A")}, {Rel: "notes/c.md", From: "notes/a.md"}},
+		"a text on a source":   {{Rel: "notes/c.md", From: "notes/a.md"}, {Rel: "notes/a.md", Text: Text("A")}},
+		"two moves from one":   {{Rel: "notes/c.md", From: "notes/a.md"}, {Rel: "notes/d.md", From: "notes/a.md"}},
+		"a removal, then text": {{Rel: "notes/b.md"}, {Rel: "notes/b.md", Text: Text("B"), MayFail: true}},
+		"a move onto itself":   {{Rel: "notes/a.md", From: "notes/a.md"}},
+	} {
+		if d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: writes}); !errors.Is(err, storage.ErrBadName) || len(d.Written) != 0 || d.Version != "" {
+			t.Errorf("%s: %+v, %v; want ErrBadName, nothing written", name, d, err)
 		}
 	}
 	if now := landTexts(t, ctx, st); !maps.Equal(now, was) {

@@ -10,6 +10,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 // The errors Land answers with, beside a store's own, each tested with
@@ -26,7 +27,8 @@ var (
 	// placing), and ErrNotCommitted wins.
 	ErrBusy = errors.New("the store is busy")
 	// ErrBadName: a Write's Rel or From, or an Expect's Rel, that the
-	// name rules refuse. The caller tells its user the name is refused.
+	// name rules refuse, or a path the Writes name twice (NamedTwice).
+	// The caller tells its user the name is refused.
 	ErrBadName = errors.New("a name the store's rules refuse")
 	// ErrNotCommitted: the writes are in place, but no version was made
 	// (the git store: its folders' sync, git, a step's stop failed after
@@ -70,6 +72,27 @@ type Write struct {
 	Text    *string
 	From    string
 	MayFail bool // its failure is reported in Landed.Failed, the rest goes on
+}
+
+// NamedTwice: ErrBadName where ws name one path twice, as the Rel or the
+// From of any write (a move onto its own source among them); nil where
+// each path is named once. Every store refuses such a Landing before
+// anything is placed: a store that takes writes back one by one would
+// take the second's back to what was there before the first.
+func NamedTwice(ws []Write) error {
+	seen := map[string]bool{}
+	for _, w := range ws {
+		for _, rel := range []string{w.Rel, w.From} {
+			if rel == "" {
+				continue
+			}
+			if seen[rel] {
+				return fmt.Errorf("%q is named by two of the writes: %w", rel, ErrBadName)
+			}
+			seen[rel] = true
+		}
+	}
+	return nil
 }
 
 // Expect: the stamp Rel was read at; the zero Stamp: Rel must not be

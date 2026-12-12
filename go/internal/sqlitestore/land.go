@@ -88,9 +88,13 @@ func (s *Store) writable(rel string) bool {
 	return storage.CleanRel(rel) && (page && s.rules.PageOK(slug) || s.rules.File != nil && s.rules.File(rel))
 }
 
-// landable: nil where every name of l is writable (else ErrBadName) and a
-// draft only puts texts (a removal or a move unversioned has no row).
+// landable: nil where every name of l is writable and named once (else
+// ErrBadName: storage.NamedTwice) and a draft only puts texts (a removal
+// or a move unversioned has no row).
 func (s *Store) landable(l storage.Landing) error {
+	if err := storage.NamedTwice(l.Writes); err != nil {
+		return err
+	}
 	for _, w := range l.Writes {
 		if !s.writable(w.Rel) || w.From != "" && !s.writable(w.From) {
 			return fmt.Errorf("%q from %q: %w", w.Rel, w.From, storage.ErrBadName)
