@@ -31,6 +31,7 @@ from tests import said as say
 from tests import layout, settings, test_group_pages, test_main_space, test_privacy
 from tests.conftest import HOST, move_yes, notes_zip, put_yes
 from tests.test_config import until
+from tests.test_roles import TAB_BODIES
 from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
                                 TASK_ID, git)
 
@@ -210,6 +211,10 @@ WRITES = [
     # A list's settings: her Inbox has none to set, by either name.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "inbox", "set": {"home": "off"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "set": {"home": "off"}}}),
+    # A set of tabs: his own (My tasks', All tasks'), and everyone's of All tasks.
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": TAB_BODIES["mine"]}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": TAB_BODIES["own"]}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": TAB_BODIES["everyone's"]}),
     ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"title": "Bob was here"}}),
     ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{DONE_ID}", {"json": {"completed": False}}),
     ("DELETE /api/tasks/{id}", "DELETE", f"/api/tasks/{TASK_ID}", {}),

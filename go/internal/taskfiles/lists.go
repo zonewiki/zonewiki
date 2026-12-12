@@ -86,6 +86,24 @@ func (r *Registry) Find(name string) *List {
 	return nil
 }
 
+// Raw: the value of the registry's top-level key no field holds (a view's
+// tabs, mine_tabs and all_tabs), as the file has it; nil when it has none.
+// Kept there, an older Zonewiki writes it back as it is (Extra).
+func (r *Registry) Raw(key string) json.RawMessage { return r.Extra[key] }
+
+// SetRaw: key's value from now, written as raw is (one item per line, if
+// so); nil takes the key out.
+func (r *Registry) SetRaw(key string, raw json.RawMessage) {
+	if raw == nil {
+		delete(r.Extra, key)
+		return
+	}
+	if r.Extra == nil {
+		r.Extra = map[string]json.RawMessage{}
+	}
+	r.Extra[key] = raw
+}
+
 // registryKeys: the keys Zonewiki reads; any other is kept as it is. "version"
 // (until 2026-11-20 the registry's format, which .zone-format says now) is
 // no longer read or written.

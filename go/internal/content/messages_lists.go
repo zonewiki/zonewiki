@@ -70,3 +70,8 @@ const (
 	msgListFollowNameless message = "Only a signed-in user follows a list"
 	msgListFollowPrivate  message = "#%s is a private list, yours alone: there is no one else's news to follow"
 )
+
+// Changing All tasks: its settings, everyone's tabs (AllTasksRefused).
+const (
+	msgAllTasksNotOwner message = "The settings of All tasks are changed by the owners of the main space"
+)

@@ -1,0 +1,189 @@
+package tasksyntax
+
+import (
+	"encoding/json"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/taskfiles"
+)
+
+// tabsStoreRefused: err is a refusal of kind.
+func tabsStoreRefused(err error, kind refusal.Refusal) bool {
+	r, ok := refusal.RefusalOf(err)
+	return ok && r.Kind == kind
+}
+
+// tabsStoreSet: a full set: Open, then the first tab, then the others,
+// each a filter tab of that name.
+func tabsStoreSet(names ...string) []TaskTab {
+	tabs := []TaskTab{{Name: "Open", Open: true}}
+	for _, n := range names {
+		tabs = append(tabs, TaskTab{Name: n, Filter: "#" + strings.ToLower(n)})
+	}
+	return tabs
+}
+
+// A tab's name, filter, group, sort and limit, accepted or refused as the
+// shared cases say (go/testdata/tab_cases.json; the browser's pre-check
+// will run them too); a taken one is kept as a set keeps it.
+func TestTabCases(t *testing.T) {
+	raw, err := os.ReadFile("../../testdata/tab_cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name string          `json:"name"`
+		Tab  json.RawMessage `json:"tab"`
+		OK   bool            `json:"ok"`
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		tabs, ok := DecodeTabs(json.RawMessage("[" + string(c.Tab) + "]"))
+		if !ok || len(tabs) != 1 {
+			t.Fatalf("%s: not decoded", c.Name)
+		}
+		got, err := checkTab(tabs[0])
+		if (err == nil) != c.OK || err != nil && !tabsStoreRefused(err, refusal.RefusedInvalid) {
+			t.Errorf("%s: %v", c.Name, err)
+		}
+		if err == nil && (got.Name != strings.TrimSpace(got.Name) || got.Group != strings.ToLower(got.Group)) {
+			t.Errorf("%s: kept as %+v", c.Name, got)
+		}
+	}
+}
+
+// A set: My tasks' and everyone's of All tasks hold Open once and a first
+// tab (which can't go), one's own of All tasks only filter tabs, none
+// too; names unique in any case; at most 12 besides Open.
+func TestCheckTabs(t *testing.T) {
+	many := make([]string, 13)
+	for i := range many {
+		many[i] = "t" + string(rune('a'+i))
+	}
+	for _, c := range []struct {
+		why  string
+		tabs []TaskTab
+		s    TabSet
+		ok   bool
+	}{
+		{"Open and a first tab", tabsStoreSet("Today"), MineTabs, true},
+		{"Open placed after", append(tabsStoreSet("Today")[1:], TaskTab{Name: "Open", Open: true}), SharedAllTabs, true},
+		{"twelve", tabsStoreSet(many[:12]...), MineTabs, true},
+		{"thirteen", tabsStoreSet(many...), MineTabs, false},
+		{"no first tab", tabsStoreSet(), MineTabs, false},
+		{"none", nil, SharedAllTabs, false},
+		{"no Open", tabsStoreSet("Today")[1:], MineTabs, false},
+		{"Open twice", append(tabsStoreSet("Today"), TaskTab{Name: "Backlog", Open: true}), MineTabs, false},
+		{"a name twice", tabsStoreSet("Work", "work "), MineTabs, false},
+		{"a bad tab", append(tabsStoreSet("Today"), TaskTab{Name: "x", Sort: "importance"}), MineTabs, false},
+		{"own: filter tabs", tabsStoreSet("Mine")[1:], OwnAllTabs, true},
+		{"own: none", []TaskTab{}, OwnAllTabs, true},
+		{"own: twelve", tabsStoreSet(many[:12]...)[1:], OwnAllTabs, true},
+		{"own: thirteen", tabsStoreSet(many...)[1:], OwnAllTabs, false},
+		{"own: no Open", tabsStoreSet("Mine"), OwnAllTabs, false},
+	} {
+		got, err := CheckTabs(c.tabs, c.s)
+		if (err == nil) != c.ok || err != nil && !tabsStoreRefused(err, refusal.RefusedInvalid) {
+			t.Errorf("%s: %v", c.why, err)
+		}
+		if err == nil && len(got) != len(c.tabs) {
+			t.Errorf("%s: %v", c.why, got)
+		}
+	}
+}
+
+// What a request's tabs are: a list of objects of a tab's keys, text
+// values; anything else isn't a set (null, an object, a key of no tab's).
+func TestDecodeTabs(t *testing.T) {
+	tabs, ok := DecodeTabs(json.RawMessage(`[{"name": "Open", "open": true}, {"name": "Soon", "filter": "by:+2", "limit": 8}]`))
+	if want := []TaskTab{{Name: "Open", Open: true}, {Name: "Soon", Filter: "by:+2", Limit: "8"}}; !ok || !slices.Equal(tabs, want) {
+		t.Errorf("decoded %+v %v", tabs, ok)
+	}
+	if tabs, ok := DecodeTabs(json.RawMessage(`[]`)); !ok || tabs == nil || len(tabs) != 0 {
+		t.Errorf("[]: %+v %v", tabs, ok)
+	}
+	for _, bad := range []string{`null`, `{}`, `"x"`, `[null]`, `[1]`, `[{"name": "x", "fitler": "#a"}]`, `[{"name": ["x"]}]`, `[`} {
+		if _, ok := DecodeTabs(json.RawMessage(bad)); ok {
+			t.Errorf("%s: taken", bad)
+		}
+	}
+}
+
+// A registry keeps a set one tab per line, empty values left out, and it
+// reads back as it was; what the page sends back is what it was given.
+func TestEncodeTabs(t *testing.T) {
+	tabs := []TaskTab{{Name: "Open", Open: true}, {Name: "Next 2 days", Filter: "by:+2 #work", Group: "day", Sort: "due", Limit: "8"}}
+	want := "[\n    {\"name\": \"Open\", \"open\": \"1\"},\n    {\"name\": \"Next 2 days\", \"filter\": \"by:+2 #work\", \"group\": \"day\", \"sort\": \"due\", \"limit\": \"8\"}\n  ]"
+	if got := string(EncodeTabs(tabs)); got != want {
+		t.Errorf("encoded\n%s", got)
+	}
+	if back, ok := DecodeTabs(EncodeTabs(tabs)); !ok || !slices.Equal(back, tabs) {
+		t.Errorf("read back %+v", back)
+	}
+	if got := string(EncodeTabs(nil)); got != "[]" {
+		t.Errorf("none: %s", got)
+	}
+}
+
+// tabsStoreRegistry: a registry of that text.
+func tabsStoreRegistry(t *testing.T, text string) *taskfiles.Registry {
+	t.Helper()
+	reg, ok := taskfiles.ParseRegistry([]byte(text))
+	if !ok {
+		t.Fatal(text)
+	}
+	return reg
+}
+
+// A view that saved no tabs shows the default made of its labels and
+// limit (as its two tabs were before), read and nothing written; a set as
+// saved; one edited by hand loses only its bad tabs, and the default comes
+// back when what is left is no set. One's own tabs of All tasks: none,
+// or the good ones, never Open.
+func TestTabsIn(t *testing.T) {
+	reg := tabsStoreRegistry(t, `{"mine": {"labels": "Backlog,This_week", "limit": "5"}, "all": {"limit": "300"}}`)
+	if got, want := TabsIn(reg, MineTabs, "x"), []TaskTab{{Name: "Backlog", Open: true}, {Name: "This week", Filter: "by:today", Limit: "5"}}; !slices.Equal(got, want) {
+		t.Errorf("My tasks' default: %+v", got)
+	}
+	if got, want := TabsIn(reg, SharedAllTabs, "x"), []TaskTab{{Name: "Open", Open: true}, {Name: "Today", Filter: "by:today"}}; !slices.Equal(got, want) {
+		t.Errorf("All tasks' default, its bad limit left out: %+v", got)
+	}
+	if got := TabsIn(reg, OwnAllTabs, "x"); got == nil || len(got) != 0 {
+		t.Errorf("own, none saved: %+v", got)
+	}
+	reg = tabsStoreRegistry(t, `{"mine": {"labels": "Backlog"}, "mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+2", "sort": "Due"},
+		{"name": "soon"}, {"name": "Bad", "group": "week"}, "x"],
+		"all_tabs": [{"name": "Open", "open": "1"}, {"name": "Mine", "filter": "#me"}]}`)
+	if got, want := TabsIn(reg, MineTabs, "x"), []TaskTab{{Name: "Open", Open: true}, {Name: "Soon", Filter: "by:+2", Sort: "due"}}; !slices.Equal(got, want) {
+		t.Errorf("as saved, the bad left out: %+v", got)
+	}
+	if got, want := TabsIn(reg, OwnAllTabs, "x"), []TaskTab{{Name: "Mine", Filter: "#me"}}; !slices.Equal(got, want) {
+		t.Errorf("own, Open left out: %+v", got)
+	}
+	reg = tabsStoreRegistry(t, `{"mine": {"labels": "Backlog"}, "mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Bad", "group": "week"}], "all_tabs": {}}`)
+	if got := TabsIn(reg, MineTabs, "x"); len(got) != 2 || got[0].Name != "Backlog" || got[1].Filter != "by:today" {
+		t.Errorf("no set left: the default, %+v", got)
+	}
+	if got := TabsIn(reg, SharedAllTabs, "x"); len(got) != 2 || got[1].Name != "Today" {
+		t.Errorf("not a list: the default, %+v", got)
+	}
+}
+
+// All tasks shows everyone's tabs, then one's own; one of theirs of a
+// shared tab's name takes its place, one named as Open is left out.
+func TestMergeTabs(t *testing.T) {
+	shared := []TaskTab{{Name: "Open", Open: true}, {Name: "Today", Filter: "by:today"}, {Name: "Work", Filter: "#work"}}
+	own := []TaskTab{{Name: "work", Filter: "#work @me"}, {Name: "OPEN", Filter: "#x"}, {Name: "Home", Filter: "#home"}}
+	want := []TaskTab{{Name: "Open", Open: true}, {Name: "Today", Filter: "by:today"}, {Name: "work", Filter: "#work @me"}, {Name: "Home", Filter: "#home"}}
+	if got := MergeTabs(shared, own); !slices.Equal(got, want) {
+		t.Errorf("merged %+v", got)
+	}
+	if got := MergeTabs(shared, nil); !slices.Equal(got, shared) || &got[0] == &shared[0] {
+		t.Errorf("none of one's own: %+v", got)
+	}
+}

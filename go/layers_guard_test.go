@@ -337,6 +337,7 @@ func TestPagefilesImportsOnlyLeaves(t *testing.T) {
 // needs; nothing above it.
 var tasksyntaxImports = map[string]string{
 	"zonewiki/internal/asker":     "who asks, as a task in the asker's own lists is told apart (InMine)",
+	"zonewiki/internal/jsonobj":   "JSON's values as text, which a view's tabs are read and written in (tasktabs.go)",
 	"zonewiki/internal/mdtext":    "markdown source text: a task's title as plain text, the space class of a list's name",
 	"zonewiki/internal/oplog":     "Zonewiki's log, where a setting it drops is written (ValidSettings)",
 	"zonewiki/internal/people":    "the settings' yes words and the name of no group, which a setting and a list's place spell",
@@ -351,7 +352,7 @@ var tasksyntaxImports = map[string]string{
 // disk, so that a file added there is a choice: syntax and names, no
 // operation.
 var tasksyntaxPackage = []string{"internal/tasksyntax/messages.go", "internal/tasksyntax/taskaddress.go", "internal/tasksyntax/tasklists.go",
-	"internal/tasksyntax/tasks.go", "internal/tasksyntax/tasksyntax.go", "internal/tasksyntax/words.go"}
+	"internal/tasksyntax/tasks.go", "internal/tasksyntax/tasksyntax.go", "internal/tasksyntax/tasktabs.go", "internal/tasksyntax/words.go"}
 
 // TestTasksyntaxImportsOnlyLeaves: the files of package tasksyntax, its
 // tests too, import of Zonewiki only what tasksyntaxImports names (and

@@ -1,0 +1,177 @@
+package content
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
+)
+
+// tabsStoreSet: a full set of tabs: Open, then a first tab named first.
+func tabsStoreSet(first string) []tasksyntax.TaskTab {
+	return []tasksyntax.TaskTab{{Name: "Open", Open: true}, {Name: first, Filter: "by:+2 #work", Group: "day", Sort: "due", Limit: "8"}}
+}
+
+// tabsStoreNow: set s as owner's registry has it, as a page shows it.
+func tabsStoreNow(cn *Content, owner access.Owner, s tasksyntax.TabSet) []tasksyntax.TaskTab {
+	return tasksyntax.TabsIn(cn.TaskFiles.ReadLists(owner), s, "")
+}
+
+// My tasks' tabs are the user's own, in their registry, one tab per line:
+// written from the set the page showed (the default, made of the old
+// labels and limit, until one is saved), refused when it changed since;
+// another user's write reaches only their own registry.
+func TestMyTabsAreTheirOwn(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	if err := cn.SetMineParams(alice, "", map[string]string{"labels": "Backlog", "limit": "5"}); err != nil {
+		t.Fatal(err)
+	}
+	def := tabsStoreNow(cn, "alice", tasksyntax.MineTabs)
+	if want := []tasksyntax.TaskTab{{Name: "Backlog", Open: true}, {Name: "Today", Filter: "by:today", Limit: "5"}}; !slices.Equal(def, want) {
+		t.Fatalf("the default: %+v", def)
+	}
+	if err := cn.SetTabs(alice, tasksyntax.MineTabs, def, tabsStoreSet(" Next ")); err != nil {
+		t.Fatal(err)
+	}
+	text := fileText(t, cn.TaskFiles.ListsPath("alice"))
+	if !strings.Contains(text, "\"mine_tabs\": [\n    {\"name\": \"Open\", \"open\": \"1\"},\n    {\"name\": \"Next\", \"filter\": \"by:+2 #work\", \"group\": \"day\", \"sort\": \"due\", \"limit\": \"8\"}\n  ]") ||
+		!strings.Contains(text, `"labels": "Backlog"`) {
+		t.Errorf("her registry:\n%s", text)
+	}
+	if err := cn.SetTabs(alice, tasksyntax.MineTabs, def, tabsStoreSet("Other")); !listsContentRefusedWith(err, refusal.RefusedConflict) ||
+		err.Error() != msgTabsChangedText() || fileText(t, cn.TaskFiles.ListsPath("alice")) != text {
+		t.Errorf("a save from a page before: %v", err)
+	}
+	if err := cn.SetTabs(alice, tasksyntax.MineTabs, tabsStoreSet("Next"), tabsStoreSet("Open")); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
+		t.Errorf("two tabs of one name: %v", err)
+	}
+	if err := cn.SetTabs(bob, tasksyntax.MineTabs, tabsStoreNow(cn, "bob", tasksyntax.MineTabs), tabsStoreSet("Bob's")); err != nil {
+		t.Fatal(err)
+	}
+	if fileText(t, cn.TaskFiles.ListsPath("alice")) != text || tabsStoreNow(cn, "bob", tasksyntax.MineTabs)[1].Name != "Bob's" {
+		t.Errorf("bob's tabs reached hers, or not his:\n%s", fileText(t, cn.TaskFiles.ListsPath("bob")))
+	}
+}
+
+// msgTabsChangedText: what a tab set changed since says.
+func msgTabsChangedText() string {
+	return tasksyntax.ErrTabsChanged.Error()
+}
+
+// Everyone's tabs of All tasks are in the shared registry, the main
+// space's owners' to change (dana): a member is refused (alice), one
+// outside it finds none (bob, vera), and the file stays as it was.
+func TestEveryonesTabsAreTheMainSpaceOwners(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	shared := cn.TaskFiles.ListsPath(taskmodel.SharedOwner)
+	def := tabsStoreNow(cn, taskmodel.SharedOwner, tasksyntax.SharedAllTabs)
+	for who, kind := range map[string]refusal.Refusal{"alice": refusal.RefusedReadOnly, "bob": refusal.RefusedNotFound, "vera": refusal.RefusedNotFound} {
+		before := fileText(t, shared)
+		err := cn.SetTabs(access.AsUser(who), tasksyntax.SharedAllTabs, def, tabsStoreSet(who))
+		if !listsContentRefusedWith(err, kind) || fileText(t, shared) != before {
+			t.Errorf("%s: %v", who, err)
+		}
+	}
+	if err := cn.SetTabs(access.AsUser("dana"), tasksyntax.SharedAllTabs, def, tabsStoreSet("Team")); err != nil {
+		t.Fatal(err)
+	}
+	if got := tabsStoreNow(cn, taskmodel.SharedOwner, tasksyntax.SharedAllTabs); got[1].Name != "Team" {
+		t.Errorf("everyone's: %+v", got)
+	}
+	if err := cn.SetTabs(access.AsUser("dana"), tasksyntax.SharedAllTabs, tabsStoreSet("Team"), tabsStoreSet("Team")[:1]); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
+		t.Errorf("the first tab deleted: %v", err)
+	}
+}
+
+// One's own tabs of All tasks are in their registry, filter tabs alone:
+// written beside everyone's, which stay; [] takes them out.
+func TestOwnTabsOfAllTasks(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	alice := access.AsUser("alice")
+	shared := fileText(t, cn.TaskFiles.ListsPath(taskmodel.SharedOwner))
+	own := tabsStoreSet("Mine")[1:]
+	if err := cn.SetTabs(alice, tasksyntax.OwnAllTabs, nil, tabsStoreSet("Mine")); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
+		t.Errorf("with Open: %v", err)
+	}
+	if err := cn.SetTabs(alice, tasksyntax.OwnAllTabs, []tasksyntax.TaskTab{}, own); err != nil {
+		t.Fatal(err)
+	}
+	if got := tabsStoreNow(cn, "alice", tasksyntax.OwnAllTabs); !slices.Equal(got, own) ||
+		fileText(t, cn.TaskFiles.ListsPath(taskmodel.SharedOwner)) != shared {
+		t.Errorf("hers: %+v", got)
+	}
+	if err := cn.SetTabs(alice, tasksyntax.OwnAllTabs, nil, nil); !listsContentRefusedWith(err, refusal.RefusedConflict) {
+		t.Errorf("from a page before: %v", err)
+	}
+	if err := cn.SetTabs(alice, tasksyntax.OwnAllTabs, own, []tasksyntax.TaskTab{}); err != nil {
+		t.Fatal(err)
+	}
+	if text := fileText(t, cn.TaskFiles.ListsPath("alice")); strings.Contains(text, "all_tabs") {
+		t.Errorf("taken out:\n%s", text)
+	}
+}
+
+// My tasks' and one's own tabs are in one's own registry: one who has no
+// private folder (the nameless asker, Zonewiki itself), or a connection
+// not given it, is refused before any registry is named, so nothing goes
+// to the shared one, though dana owns it; a viewer and a read-only
+// connection change nothing.
+func TestTabsWithoutOwnRegistryRefused(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	shared, danas := cn.TaskFiles.ListsPath(taskmodel.SharedOwner), cn.TaskFiles.ListsPath("dana")
+	before, danaBefore := fileText(t, shared), fileText(t, danas)
+	for _, s := range []tasksyntax.TabSet{tasksyntax.MineTabs, tasksyntax.OwnAllTabs} {
+		set := tabsStoreSet("x")
+		if s == tasksyntax.OwnAllTabs {
+			set = set[1:]
+		}
+		for _, c := range []struct {
+			who  access.Asker
+			kind refusal.Refusal
+			said string
+		}{
+			{access.Asker{}, refusal.RefusedInvalid, MsgTaskNoInbox.With().String()},
+			{access.Asker{Name: "dana", NoPrivate: true}, refusal.RefusedInvalid, access.MsgNoPrivate.With().String()},
+			{access.AsUser("vera"), refusal.RefusedReadOnly, ""},
+			{access.Asker{Name: "alice", ReadOnly: true}, refusal.RefusedReadOnly, ""},
+		} {
+			err := cn.SetTabs(c.who, s, tabsStoreNow(cn, "", s), set)
+			if !listsContentRefusedWith(err, c.kind) || c.said != "" && err.Error() != c.said {
+				t.Errorf("%v %+v: %v", s, c.who, err)
+			}
+		}
+	}
+	if fileText(t, shared) != before || fileText(t, danas) != danaBefore || fileText(t, cn.TaskFiles.ListsPath("vera"))+fileText(t, cn.TaskFiles.ListsPath("alice")) != "" {
+		t.Errorf("written:\n%s", fileText(t, shared))
+	}
+}
+
+// A registry that can't be read refuses the write, and stays as it is:
+// never read as "no tabs", the default written over it.
+func TestTabsOfACorruptRegistryRefused(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	for owner, s := range map[access.Owner]tasksyntax.TabSet{"alice": tasksyntax.MineTabs, taskmodel.SharedOwner: tasksyntax.SharedAllTabs} {
+		path := cn.TaskFiles.ListsPath(owner)
+		def := tabsStoreNow(cn, owner, s)
+		if err := os.MkdirAll(strings.TrimSuffix(path, "lists.json"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(`{"lists": [`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		who := map[access.Owner]string{"alice": "alice", taskmodel.SharedOwner: "dana"}[owner]
+		if err := cn.SetTabs(access.AsUser(who), s, def, tabsStoreSet("x")); err == nil || fileText(t, path) != `{"lists": [` {
+			t.Errorf("%s: %v\n%s", owner, err, fileText(t, path))
+		}
+	}
+}

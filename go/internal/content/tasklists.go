@@ -253,21 +253,103 @@ func (cn *Content) SetMineParams(user access.Asker, was string, set map[string]s
 	if err != nil {
 		return err
 	}
+	return cn.changeRegistry(user, owner, commitwords.MySettingsChanged.Say(), func(reg *taskfiles.Registry) error {
+		if cn.MineParams(user).Src.Raw != was {
+			return tasksyntax.ErrEmbedChanged
+		}
+		reg.Mine = tasksyntax.ParseTasksParams(tasksyntax.SetEmbedArgs(was, set)).M
+		return nil
+	})
+}
+
+// changeRegistry: owner's registry, read strictly under the lock (one that
+// can't be read refuses), changed by change (its error refuses), written
+// and committed by user with words.
+func (cn *Content) changeRegistry(user access.Asker, owner access.Owner, words string, change func(*taskfiles.Registry) error) error {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
-	if cn.MineParams(user).Src.Raw != was {
-		return tasksyntax.ErrEmbedChanged
-	}
 	reg, err := cn.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return err
 	}
-	reg.Mine = tasksyntax.ParseTasksParams(tasksyntax.SetEmbedArgs(was, set)).M
+	if err := change(reg); err != nil {
+		return err
+	}
 	path, err := cn.TaskFiles.WriteListsLocked(user, owner, reg)
 	if err != nil {
 		return err
 	}
-	return cn.CommitLists(user, commitwords.MySettingsChanged.Say(), path)
+	return cn.CommitLists(user, words, path)
+}
+
+// AllTasksRefused: why user may not change All tasks (its settings,
+// everyone's tabs of it), nil when they may: it is kept in the shared
+// registry, the main space's, which is no registry to who isn't in it (not
+// found) and its owners' to change (OwnsTasksAt), as they would manage one
+// of its lists.
+func (cn *Content) AllTasksRefused(user access.Asker) error {
+	p := cn.OwnerPlace(taskmodel.SharedOwner)
+	if !cn.Sees(p, user) {
+		return refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, "all")
+	}
+	if err := cn.MayWriteTasksAt(user, p); err != nil {
+		return err
+	}
+	if !cn.OwnsTasksAt(user, p) {
+		return refusal.RefuseAs(refusal.RefusedReadOnly, msgAllTasksNotOwner)
+	}
+	return nil
+}
+
+// tabsOwner: whose registry set s is in for user, and why user may not
+// change it there: everyone's of All tasks is the shared registry's
+// (AllTasksRefused); My tasks' and one's own of All tasks are in user's
+// registry, so one with no private folder, or not given it, has none and
+// is refused before any registry is named (MineOwner would name the
+// shared one).
+func (cn *Content) tabsOwner(user access.Asker, s tasksyntax.TabSet) (access.Owner, error) {
+	if s == tasksyntax.SharedAllTabs {
+		return taskmodel.SharedOwner, cn.AllTasksRefused(user)
+	}
+	if err := cn.inboxRefused(user); err != nil {
+		return taskmodel.SharedOwner, err
+	}
+	owner := taskmodel.UserOwner(user.Name)
+	return owner, cn.CapRefused(user, cn.OwnerPlace(owner))
+}
+
+// SetTabs writes set s of user's tabs (My tasks', everyone's of All tasks,
+// their own of All tasks) as tabs, in a commit by user; own tabs of none
+// take the key out (everyone's tabs alone then). was: the set as the page
+// showed it (TabsIn), compared under the lock with a strict read of the one
+// registry written: anything else is ErrTabsChanged, a registry that can't
+// be read refuses (never "no tabs").
+func (cn *Content) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []tasksyntax.TaskTab) error {
+	owner, err := cn.tabsOwner(user, s)
+	if err != nil {
+		return err
+	}
+	if tabs, err = tasksyntax.CheckTabs(tabs, s); err != nil {
+		return err
+	}
+	words := commitwords.MyTabsChanged.Say()
+	switch s {
+	case tasksyntax.SharedAllTabs:
+		words = commitwords.AllTabsChanged.Say()
+	case tasksyntax.OwnAllTabs:
+		words = commitwords.OwnAllTabsChanged.Say()
+	}
+	return cn.changeRegistry(user, owner, words, func(reg *taskfiles.Registry) error {
+		if !slices.Equal(tasksyntax.TabsIn(reg, s, cn.TaskFiles.ListsPath(owner)), was) {
+			return tasksyntax.ErrTabsChanged
+		}
+		raw := tasksyntax.EncodeTabs(tabs)
+		if len(tabs) == 0 {
+			raw = nil
+		}
+		reg.SetRaw(s.Key(), raw)
+		return nil
+	})
 }
 
 // MineOrder: the manual order of user's My tasks as the view shows it, task

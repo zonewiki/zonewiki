@@ -122,6 +122,17 @@ def fill(value, wiki):
     return value
 
 
+# A set of tabs (POST /api/tasks/settings with tabs): the default a view
+# that saved none shows, and one to save.
+DEFAULT_TABS = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
+TABS = [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+2 #work", "sort": "due"}]
+TAB_BODIES = {
+    "mine": {"mine": True, "was_tabs": DEFAULT_TABS, "tabs": TABS},
+    "own": {"all": True, "own": True, "was_tabs": [], "tabs": TABS[1:]},
+    "everyone's": {"all": True, "was_tabs": DEFAULT_TABS, "tabs": TABS},
+}
+
+
 # Route, method, path, request: carol on what is shared.
 WRITES = [
     ("POST /edit/{slug...}", "POST", "/edit/plans", {"data": {"content": "# Carol\n"}}),
@@ -163,6 +174,10 @@ WRITES = [
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "set": {"limit": "3"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "was": "", "set": {"view": "open"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"page": "plans", "index": 0, "was": "", "set": {"view": "open"}}}),
+    # A set of tabs: My tasks', her own of All tasks, everyone's of All tasks (TAB_BODIES).
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"mine": True, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "own": True, "was_tabs": [], "tabs": TABS[1:]}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Carol's", "list": "team"}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{task}", {"json": {"list": "team"}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{task}", {"json": {"title": "Carol was here"}}),
@@ -720,3 +735,32 @@ def test_who_reads_the_main_space_marks_a_task_seen_in_her_own_file(client, memb
     assert added["id"] in json.loads((wiki / ".zone/seen/carol.json").read_text())
     assert any(e["event"] == "seen" and e["by"] == "carol" for e in resp.get_json()["history"])
     assert not_hers(shared_state(wiki)) == before and shared_commits(wiki, head) == []
+
+
+@pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)
+@pytest.mark.parametrize("who,body,status", [
+    ("alice", "mine", 200), ("alice", "own", 200), ("alice", "everyone's", 200),   # an owner of the main space
+    ("carol", "mine", 200), ("carol", "own", 200), ("carol", "everyone's", 403),  # who writes there, no owner
+])
+def test_who_saves_which_tabs(client, member, who, body, status):
+    """A set of tabs is saved through the settings route (POST
+    /api/tasks/settings with tabs): My tasks' and one's own of All tasks by
+    their user, into their registry; everyone's of All tasks by the main
+    space's owners alone. A save from a page that showed another set is a
+    conflict, a body that mixes tabs with set is refused, and neither
+    writes. (Who else is refused: test_a_viewer_changes_nothing_shared, an
+    outsider in test_places.py, the rest in content's Go tests.)"""
+    login(client, who)
+    shared = layout.lists_file()
+    own = layout.lists_file(layout.own(who))
+    resp = client.post("/api/tasks/settings", json=TAB_BODIES[body], headers=HOST)
+    assert resp.status_code == status, resp.get_json()
+    path = member / (shared if body == "everyone's" else own)
+    if status == 200:
+        assert '"name": "Soon"' in path.read_text()
+        before = path.read_text()
+        resp = client.post("/api/tasks/settings", json=TAB_BODIES[body], headers=HOST)
+        assert resp.status_code == 409 and "tabs were changed" in resp.get_json()["error"] and path.read_text() == before
+    before = shared_state(member)
+    resp = client.post("/api/tasks/settings", json={**TAB_BODIES[body], "set": {"limit": "3"}}, headers=HOST)
+    assert resp.status_code == 400 and shared_state(member) == before

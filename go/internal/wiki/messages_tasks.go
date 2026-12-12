@@ -39,5 +39,5 @@ const (
 // setEmbedParamsOp).
 const (
 	MsgTaskEmbedNothingToChange message = "Nothing to change"
-	MsgAllTasksNotOwner         message = "The settings of All tasks are changed by the owners of the main space"
+	MsgTabsBodyInvalid          message = "A set of tabs is saved as {mine: true} or {all: true}, own: true for your own, with tabs (a list of {name, filter, …}) and was_tabs, and nothing else"
 )

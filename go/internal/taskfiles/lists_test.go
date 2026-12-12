@@ -42,6 +42,46 @@ func TestRegistryRoundTrips(t *testing.T) {
 	}
 }
 
+// A view's tabs are top-level keys a writer that doesn't know them (an
+// older Zonewiki, a pin) writes back as they were, one tab per line; SetRaw
+// changes and takes out one, the others stay.
+func TestRegistryKeepsTabs(t *testing.T) {
+	const text = `{
+  "lists": [],
+  "mine": {"view": "open"},
+  "all_tabs": [
+    {"name": "Mine", "filter": "#me"}
+  ],
+  "mine_tabs": [
+    {"name": "Open", "open": "1"},
+    {"name": "Soon", "filter": "by:+2", "limit": "8"}
+  ]
+}
+`
+	r, ok := ParseRegistry([]byte(text))
+	if !ok {
+		t.Fatal("not read")
+	}
+	r.Pinned, r.PinsSet = []string{"x"}, true
+	want := strings.Replace(text, `"lists": [],`, `"lists": [],`+"\n  \"pinned\": [\"x\"],", 1)
+	if got := r.Encode(); got != want {
+		t.Errorf("written as\n%s\nwant\n%s", got, want)
+	}
+	if got := string(r.Raw("all_tabs")); got != "[\n    {\"name\": \"Mine\", \"filter\": \"#me\"}\n  ]" || r.Raw("nope") != nil {
+		t.Errorf("all_tabs %q", got)
+	}
+	r.SetRaw("all_tabs", nil)
+	r.SetRaw("mine_tabs", []byte(`[{"name": "Open", "open": "1"}]`))
+	if got := r.Encode(); strings.Contains(got, "all_tabs") || !strings.Contains(got, `"mine_tabs": [{"name": "Open", "open": "1"}]`) {
+		t.Errorf("changed:\n%s", got)
+	}
+	var none Registry
+	none.SetRaw("mine_tabs", []byte(`[]`))
+	if string(none.Raw("mine_tabs")) != "[]" {
+		t.Errorf("set on an empty registry: %v", none.Extra)
+	}
+}
+
 // A registry has no version: .zone-format says the format of the wiki's
 // files. One written before 2026-11-20 says one, which is dropped, not
 // kept as a key Zonewiki doesn't know. home, a list's being left out of My

@@ -18,7 +18,6 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/tasklogic"
@@ -153,7 +152,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 	}
 	// view=: the tab; group=: how the Open tab shows its tasks.
 	view, group := tasksyntax.EmbedView(params), tasksyntax.EmbedGroup(params)
-	limit, labels := embedLimit(params), embedLabels(params)
+	limit, labels := tasksyntax.EmbedLimit(params), tasksyntax.EmbedLabels(params)
 	scope := paramsScope(params)
 	sfx := ""
 	if instance > 0 {
@@ -318,31 +317,6 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 	return at
 }
 
-// embedLimit: limit=N, the WIP limit (Focus warning, Plan day flags),
-// kept between 1 and 99; "" none.
-func embedLimit(params wiki.TasksParams) string {
-	if n, err := strconv.Atoi(strings.TrimSpace(params.Get("limit"))); err == nil {
-		return strconv.Itoa(max(1, min(99, n)))
-	}
-	return ""
-}
-
-// embedLabels: labels=Catalogue,Shopping, the embed's own names for Open
-// and Today; "_" stands for a space, an empty entry keeps the default.
-func embedLabels(params wiki.TasksParams) []string {
-	labels := []string{"Open", "Today"}
-	names := strings.Split(params.Get("labels"), ",")
-	for i, name := range names {
-		if i >= 2 {
-			break
-		}
-		if name = mdtext.RunePrefix(strings.TrimSpace(strings.ReplaceAll(name, "_", " ")), 30); name != "" {
-			labels[i] = name
-		}
-	}
-	return labels
-}
-
 // listChoice: a list the user sees, as the task app's List field offers it
 // and as it knows whether the user follows it.
 type listChoice struct {
@@ -451,17 +425,8 @@ func (sv *Server) allTasksParams(user asker.Asker) wiki.TasksParams {
 // setAllTasksParams writes the settings of All tasks with those of set
 // changed, in a commit by user; was: the params as the dialog saw them.
 func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string]string) error {
-	// They are in the shared registry: the main space's, which is no
-	// registry to who isn't in it, and its owners' to change (setsAllTasks).
-	p := sv.wk.OwnerPlace(taskmodel.SharedOwner)
-	if !sv.wk.Sees(p, user) {
-		return refusal.RefuseAs(refusal.RefusedNotFound, wiki.MsgNoList, "all")
-	}
-	if err := sv.wk.MayWriteTasksAt(user, p); err != nil {
+	if err := sv.wk.AllTasksRefused(user); err != nil {
 		return err
-	}
-	if !sv.setsAllTasks(user) {
-		return refusal.RefuseAs(refusal.RefusedReadOnly, wiki.MsgAllTasksNotOwner)
 	}
 	set, err := tasksyntax.CheckEmbedSettings(set, tasksyntax.AllSettingKeys)
 	if err != nil {
@@ -504,28 +469,60 @@ func (sv *Server) setEmbedParamsOp(user asker.Asker, slug string, index int, was
 	return err
 }
 
+// tasksSettingsBody: what the settings dialog saves (tasksSettingsRoute).
+type tasksSettingsBody struct {
+	Page    string            `json:"page"`
+	Index   int               `json:"index"`
+	All     bool              `json:"all"`
+	Mine    bool              `json:"mine"`
+	Own     bool              `json:"own"`
+	List    string            `json:"list"`
+	Was     string            `json:"was"`
+	Set     map[string]string `json:"set"`
+	Tabs    json.RawMessage   `json:"tabs"`
+	WasTabs json.RawMessage   `json:"was_tabs"`
+}
+
+// setTabsOp writes a set of tabs as body names it (SetTabs): {mine: true}
+// My tasks', {all: true} everyone's of All tasks, {all: true, own: true}
+// the user's own of All tasks ([] takes them out), each with tabs and
+// was_tabs (the set as the page showed it). tabs goes with nothing else:
+// a body that has set, list or page too, or not one of mine and all, is
+// refused, so it never reaches another write.
+func (sv *Server) setTabsOp(user asker.Asker, body tasksSettingsBody) error {
+	if body.Tabs == nil || body.Set != nil || body.List != "" || body.Page != "" || body.Mine == body.All || body.Own && !body.All {
+		return refusal.Refuse(wiki.MsgTabsBodyInvalid)
+	}
+	tabs, ok := tasksyntax.DecodeTabs(body.Tabs)
+	was, wasOK := tasksyntax.DecodeTabs(body.WasTabs)
+	if !ok || !wasOK && body.WasTabs != nil {
+		return refusal.Refuse(wiki.MsgTabsBodyInvalid)
+	}
+	set := tasksyntax.MineTabs
+	if body.Own {
+		set = tasksyntax.OwnAllTabs
+	} else if body.All {
+		set = tasksyntax.SharedAllTabs
+	}
+	return sv.wk.SetTabs(user, set, was, tabs)
+}
+
 // tasksSettingsRoute: the settings dialog's Save: {page, index, was, set}
 // for an embed on a page, {all: true, was, set} for All tasks, {mine: true,
 // was, set} for the user's My tasks, {list, set} for a list's own settings
-// (list: its ref); set: the params to change, "" taking one out. Answers
-// {ok} or {error}.
+// (list: its ref); set: the params to change, "" taking one out. A set of
+// tabs, with tabs and was_tabs: setTabsOp. Answers {ok} or {error}.
 func (sv *Server) tasksSettingsRoute(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Page  string            `json:"page"`
-		Index int               `json:"index"`
-		All   bool              `json:"all"`
-		Mine  bool              `json:"mine"`
-		List  string            `json:"list"`
-		Was   string            `json:"was"`
-		Set   map[string]string `json:"set"`
-	}
+	var body tasksSettingsBody
 	raw, err := io.ReadAll(r.Body)
 	if err != nil || json.Unmarshal(raw, &body) != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Request body must be a JSON object"})
 		return
 	}
 	user := userOf(r)
-	if body.List != "" {
+	if body.Tabs != nil || body.Own || body.WasTabs != nil {
+		err = sv.setTabsOp(user, body)
+	} else if body.List != "" {
 		err = sv.wk.SetListSettingsOp(user, body.List, body.Set)
 	} else if body.Mine {
 		err = sv.wk.SetMineParams(user, body.Was, body.Set)

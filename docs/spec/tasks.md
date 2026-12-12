@@ -632,9 +632,16 @@ The dialog sends only what was changed (`changedParams`) to `POST /api/tasks/set
 | `{page, index, was, set}` | an embed on a page |
 | `{all: true, was, set}` | All tasks |
 | `{mine: true, was, set}` | My tasks |
+| `{mine: true, was_tabs, tabs}` | My tasks' tabs, in your registry's `mine_tabs` (`SetTabs`) |
+| `{all: true, own: true, was_tabs, tabs}` | your own tabs of All tasks, in your registry's `all_tabs`; `tabs: []` takes them out |
+| `{all: true, was_tabs, tabs}` | everyone's tabs of All tasks, in the shared registry's `all_tabs`: as `{all: true, was, set}`, its owners alone (`AllTasksRefused`) |
 
 `set` maps a setting to its new value, `""` taking it out; `was` is an embed's params as the dialog saw them.
 So saving without a change writes nothing, and a param the dialog doesn't know stays as written.
+A set of tabs is sent whole (`tabs`: a list of `{name, open, filter, group, sort, limit}`, as the registry keeps them), with `was_tabs`, the set as the page showed it (the default, made of the view's `labels` and `limit`, until one is saved): under the lock it is compared with a strict read of the one registry written, and anything else is a conflict (409, "The tabs were changed meanwhile"), a registry that can't be read refuses.
+`tabs` goes with nothing else: with `set`, `list` or `page`, without one of `mine` and `all`, or `own` without `all`, the body is refused (400).
+My tasks' and your own tabs are refused, before any registry is named, to one with no private folder or a connection not given it (400), and to a viewer or a read-only connection (403); everyone's to who isn't in the main space (404) or doesn't own it (403).
+A set (`CheckTabs`): names of 1–30 characters, unique in any case, without `[`, `]`, a backtick or a line break; a filter of at most 300 characters, the same; `group` a grouping, `sort` one of `manual`, `due`, `created`, `limit` 1–99; My tasks' and everyone's hold the Open entry once (a name alone) and 1–12 filter tabs, the first of which is the first tab; your own tabs of All tasks 0–12 filter tabs, no Open.
 The server checks each value (`CheckEmbedSettings`: one word without `[`, `]` or a backtick; `view` a view, `group` one of `none`, `day`, `person`, `list`, `limit` 1–99, `new` cleaned like tags, `keep` and `noshare` a yes, `home` `off`, `assignee` words of the filter, `mail` the kinds of mail, and only where a task can be given to you; a list takes only its own settings, `ListSettingKeys`, an embed only an embed's, `EmbedSettingKeys`: `list` and `pin` are refused).
 
 An embed's params are rewritten in place (`SetEmbedParams`, `SetEmbedArgs`): a param keeps its place,
@@ -2398,6 +2405,11 @@ So a list can be added or changed by hand in one line, and a commit shows the li
 | `mine` | The settings of My tasks (a user's own) |
 | `all` | The settings of All tasks (the shared one) |
 | `order` | The manual order of My tasks, as task ids (the same owner as `mine`) |
+| `mine_tabs` | My tasks' tabs (a user's own), a tab a line |
+| `all_tabs` | The tabs of All tasks: everyone's in the shared one, a user's own in theirs, a tab a line |
+
+`mine_tabs` and `all_tabs` are keys no older Zonewiki reads, which it writes back as they are (unknown keys, below); a view without them shows the default, Open and Today (`by:today`) named by its `labels` and with its `limit` (`TabsIn`), and nothing is written for it.
+A tab that is wrong (written by hand) is left out and logged; a set left without Open or a first tab is the default.
 
 A setting in `mine` or `all` whose value is none of its values (`"view": "focus"`, a name from before, written by hand) is left out and logged, the settings beside it stay (`ValidSettings`: My tasks keeps its limit and its mail with a wrong tab); the next save of those settings writes them without it.
 It is read leniently (a value of another kind as text, a list without a name left out, a name twice once, unknown keys kept and written back A–Z: `"mine": true` is no settings, a `default` of before 2026-11 is a key Zonewiki doesn't know) and written in one format; a file that is there but unreadable refuses every write (`ReadListsStrict`: never an empty registry, which would drop every list).
