@@ -277,6 +277,11 @@ var spacesHelperTwins = map[string]string{
 // spacesOwnHelpers: spaces' helpers named spaces… that are no copy, and
 // why.
 var spacesOwnHelpers = map[string]string{
+	"spacesS3Skips":         "plants the entries the store's listing skips (a pipe, a locked folder) for the strict listings of spaces' moves; no test of the wiki's plants them",
+	"spacesS3Lock":          "a folder made unreadable until the test ends, for spacesS3Skips and an end's target; spaces' own",
+	"spacesS3Each":          "runs a test of spaces' strict listings once per kind of skipped entry (spacesS3Skips)",
+	"spacesS3Refused":       "an error that isn't the question asked before a yes, for spaces' strict listings",
+	"spacesS3Still":         "a page still on disk after a refused move, for spaces' strict listings",
 	"spacesEndIt":           "the wiki's endIt with the yes planned (spacesEndSpaceYes), not taken from EndSpaceOp's question: the wiki can't plan an end",
 	"spacesEndSpaceYes":     "plans the end through spaces' unexported planSpaceEnd and endAsked: the wiki's tests take the yes from the question instead",
 	"spacesRestoreSpaceYes": "asks spaces' unexported restoreAsk: the wiki's tests take the yes from RestoreSpaceOp's question (restoreIt)",

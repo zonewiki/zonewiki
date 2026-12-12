@@ -9,6 +9,10 @@
 package spaces
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
@@ -33,11 +37,15 @@ import (
 // touches from alone, doing a log line's. Returns why nothing moved (err),
 // or that it moved but not all of it is committed (uncommitted).
 func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
-	switch {
-	case sps.SafePath(folder+"/page") == "":
+	if sps.SafePath(folder+"/page") == "" {
 		return nil, pagefiles.UnsafeRefusal(folder, true)
-	case pagefiles.Exists(filepath.Join(sps.Cfg.Data, filepath.FromSlash(folder))):
+	}
+	// A look refused is no folder free: only "not there" is.
+	if _, err := os.Lstat(filepath.Join(sps.Cfg.Data, filepath.FromSlash(folder))); err == nil {
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgShareFolderExists, folder)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		oplog.Logf("%s: %v", doing, err)
+		return nil, fmt.Errorf("%s can't be looked at, so nothing is moved there", folder)
 	}
 	if err := sps.FolderMoveRefused(user, from, folder); err != nil {
 		return nil, err

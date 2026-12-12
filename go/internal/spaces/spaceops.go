@@ -27,6 +27,7 @@ package spaces
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -46,6 +47,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -918,11 +920,9 @@ func (sps *Spaces) endTarget(user access.Asker, end *spaceEnd, to, folderText st
 	if err := sps.FolderMoveRefused(user, end.from, folder); err != nil {
 		return err
 	}
-	moved := map[string]string{}
-	for _, p := range sps.SortedPages() {
-		if rest, ok := strings.CutPrefix(p.Slug, end.from+"/"); ok {
-			moved[p.Slug] = folder + "/" + rest
-		}
+	moved, err := sps.folderMoves(end.from, folder)
+	if err != nil {
+		return err
 	}
 	if err := sps.UploadsRefused(moved); err != nil {
 		return err
@@ -1429,7 +1429,10 @@ func (sps *Spaces) SharePrivateOp(user access.Asker, space, nameText, title stri
 	}
 	home := sps.PrivateSpaceHome(user, space)
 	folder, to := path.Dir(home), place.SpaceFolder(sp.Name)
-	moves := sps.folderMoves(folder, to)
+	moves, err := sps.folderMoves(folder, to)
+	if err != nil {
+		return "", err
+	}
 	if err := sps.shareRefused(user, folder, to, moves); err != nil {
 		return "", err
 	}
@@ -1679,15 +1682,25 @@ func (sps *Spaces) shareSpace(user access.Asker, space, nameText, title string, 
 	return people.Space{Name: name, Title: title, Entries: entries}, CheckSpaceEntries(sps.LatestSettings(), entries)
 }
 
-// folderMoves: the pages in folder, each to its name under to.
-func (sps *Spaces) folderMoves(folder, to string) map[string]string {
+// folderMoves: the pages in folder and below, each to its name under to,
+// by the store's listing of folder. A listing that isn't whole, one that
+// skipped an entry too (storage.Skipped: a page's name on something that
+// is no file, a folder below that can't be listed), is an error, logged
+// with the entries and answered without them: a move, or a question
+// about one, that would leave pages behind is none to make (Share…,
+// Make private, End's move).
+func (sps *Spaces) folderMoves(folder, to string) (map[string]string, error) {
 	moves := map[string]string{}
-	for _, p := range sps.SortedPages() {
-		if rest, in := strings.CutPrefix(p.Slug, folder+"/"); in {
-			moves[p.Slug] = to + "/" + rest
-		}
+	err := sps.PageStore().Names(context.Background(), storage.Under(folder), func(slug string) bool {
+		rest, _ := strings.CutPrefix(slug, folder+"/")
+		moves[slug] = to + "/" + rest
+		return true
+	})
+	if err != nil {
+		oplog.Logf("listing the pages of %s/: %v", folder, err)
+		return nil, fmt.Errorf("the pages of %s/ can't all be read, so none are moved", folder)
 	}
-	return moves
+	return moves, nil
 }
 
 // shareRefused: why Share… can't move the pages (moves: folder's, each to
@@ -1934,8 +1947,10 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string) (makePrivate,
 	case err == nil && !sps.Sees(p, user):
 		err = refusal.ErrNotFound // an admin who isn't in it: no space of theirs
 	case err == nil:
-		mk.again, mk.there = sps.makePrivateAgain(user, sp, p)
-		err = sps.makePrivateRefused(user, sp, p, mk.again)
+		mk.again, mk.there, err = sps.makePrivateAgain(user, sp, p)
+		if err == nil {
+			err = sps.makePrivateRefused(user, sp, p, mk.again)
+		}
 	}
 	if err != nil {
 		return makePrivate{}, err
@@ -1948,8 +1963,12 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string) (makePrivate,
 		return makePrivate{}, err
 	}
 	mk.paths, _ = sps.FolderHolds(mk.from)
+	yes, err := sps.privateMoveYes(mk) // a listing that isn't whole refuses, pages or none
+	if err != nil {
+		return makePrivate{}, err
+	}
 	if len(mk.paths) > 0 {
-		if _, err := sps.CheckFolderPages(user, mk.from, mk.to, sps.privateMoveYes(mk)); err != nil {
+		if _, err := sps.CheckFolderPages(user, mk.from, mk.to, yes); err != nil {
 			return makePrivate{}, err
 		}
 	}
@@ -2008,8 +2027,8 @@ func (sps *Spaces) folderInTheWay(user access.Asker, sp people.Space, p place.Pl
 		return nil
 	}
 	if st, err := os.Lstat(dir); err == nil && st.IsDir() && lookedAt(dir) {
-		if paths, _ := sps.FolderHolds(to); len(paths) == 0 {
-			return nil
+		if pages, err := sps.folderMoves(to, to); err != nil || len(pages) == 0 {
+			return err
 		}
 	}
 	return refusal.RefuseAs(refusal.RefusedExists, msgMakePrivateFolderThere, to)
@@ -2025,34 +2044,32 @@ func (sps *Spaces) folderInTheWay(user access.Asker, sp people.Space, p place.Pl
 // go into the private space there (makePrivateAgainAsk). Never where that
 // folder is a link, a file or a folder that can't be looked at to the end,
 // nor where the file is there but isn't read: refused as before. The
-// pages are counted in one walk, and only for a space user alone owns.
-func (sps *Spaces) makePrivateAgain(user access.Asker, sp people.Space, p place.Place) (again, there bool) {
+// pages are counted by the store's listing of each folder, and only for a
+// space user alone owns; a listing that isn't whole (folderMoves) is the
+// error, as no count tells there whether pages were left.
+func (sps *Spaces) makePrivateAgain(user access.Asker, sp people.Space, p place.Place) (again, there bool, err error) {
 	if !soleOwner(sp, user.Name) || !place.PrivateSpaceName(sp.Name) {
-		return false, false
+		return false, false, nil
 	}
 	from, to := p.Folder(), place.PrivateSpaceFolder(user.Name, sp.Name)
-	inFrom, inTo := 0, 0
-	for _, pg := range sps.SortedPages() {
-		switch {
-		case strings.HasPrefix(pg.Slug, from+"/"):
-			inFrom++
-		case strings.HasPrefix(pg.Slug, to+"/"):
-			inTo++
-		}
-	}
-	if inFrom > 0 {
-		return false, false
+	inFrom, err := sps.folderMoves(from, to)
+	if err != nil || len(inFrom) > 0 {
+		return false, false, err
 	}
 	dir := filepath.Join(sps.Cfg.Data, filepath.FromSlash(to))
 	if !access.Missing(dir) {
 		if st, err := os.Lstat(dir); err != nil || !st.IsDir() || !lookedAt(dir) {
-			return false, false
+			return false, false, nil
 		}
 	}
 	if sps.ownPrivateSpace(user, sp.Name) {
-		return true, true
+		return true, true, nil
 	}
-	return inTo > 0 && access.Missing(sps.StatePath(people.SpaceFilesDir, privateSpaceFile(user.Name, sp.Name))), false
+	inTo, err := sps.folderMoves(to, to)
+	if err != nil {
+		return false, false, err
+	}
+	return len(inTo) > 0 && access.Missing(sps.StatePath(people.SpaceFilesDir, privateSpaceFile(user.Name, sp.Name))), false, nil
 }
 
 // makePrivateResumeHers: the refusal of Make private again into user's
@@ -2113,17 +2130,15 @@ func soleOwner(sp people.Space, name string) bool {
 // privateMoveYes: the yes to the folder move's own question
 // (CheckFolderPages) of mk's pages, which the question of making the space
 // private stands for: nobody gains or loses them.
-func (sps *Spaces) privateMoveYes(mk makePrivate) string {
-	moved := map[string]string{}
-	for _, p := range sps.SortedPages() {
-		if rest, ok := strings.CutPrefix(p.Slug, mk.from+"/"); ok {
-			moved[p.Slug] = mk.to + "/" + rest
-		}
+func (sps *Spaces) privateMoveYes(mk makePrivate) (string, error) {
+	moved, err := sps.folderMoves(mk.from, mk.to)
+	if err != nil {
+		return "", err
 	}
 	if ask := sps.MoveQuestion(moved); ask != nil {
-		return ask.Digest()
+		return ask.Digest(), nil
 	}
-	return ""
+	return "", nil
 }
 
 // moveIntoPrivate moves mk's pages into their owner's Private
@@ -2145,9 +2160,13 @@ func (sps *Spaces) moveIntoPrivate(user access.Asker, mk makePrivate) error {
 	if !soleOwner(people.ReadSpace(path, mk.space.Name), user.Name) {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgMakePrivateNotAlone, mk.space.Title, user.Name)
 	}
+	yes, err := sps.privateMoveYes(mk)
+	if err != nil {
+		return err
+	}
 	if len(mk.paths) > 0 {
 		// The steps under Move folder…, which itself refuses a space's own folder.
-		paths, err := sps.CheckFolderPages(user, mk.from, mk.to, sps.privateMoveYes(mk))
+		paths, err := sps.CheckFolderPages(user, mk.from, mk.to, yes)
 		if err != nil {
 			return err
 		}

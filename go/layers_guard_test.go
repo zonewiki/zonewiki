@@ -1103,6 +1103,7 @@ var spacesImports = map[string]string{
 	"zonewiki/internal/place":        "what a place is and where it is kept: a space's folder, a private space's",
 	"zonewiki/internal/refusal":      "an operation's refusal, its kind and its text of the catalog",
 	"zonewiki/internal/said":         "the types of the catalog's texts (messages_spaces.go)",
+	"zonewiki/internal/storage":      "the store's listing of a folder's pages (Under), whose skipped entry a move that needs the whole folder refuses (folderMoves)",
 	"zonewiki/internal/settingsfile": "the settings file's and the spaces' files' format, read and edited",
 	"zonewiki/internal/store":        "the wiki's store: the settings in effect and their reload, the state folder, the clock, a write landed",
 	"zonewiki/internal/taskfiles":    "the task store's files and registries, which a space's lists move with it",

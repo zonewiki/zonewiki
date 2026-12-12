@@ -1,0 +1,170 @@
+//go:build unix
+
+package spaces
+
+import (
+	"errors"
+	"os"
+	"path"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/content"
+)
+
+// spacesS3Skips: the two entries a page listing skips in a folder, each
+// planting one at rel (a page's path) in wk: a pipe where the page's
+// file would be (no file; as root too), and a folder holding the page
+// that can't be listed (where modes hold, folderModeHolds).
+var spacesS3Skips = map[string]func(t *testing.T, wk *spacesTestWiki, rel string){
+	"pipe": func(t *testing.T, wk *spacesTestWiki, rel string) {
+		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Mkfifo(p, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	},
+	"locked folder": func(t *testing.T, wk *spacesTestWiki, rel string) {
+		if !folderModeHolds(t) {
+			t.Skip("this process lists a folder past its mode")
+		}
+		spacesPutFile(t, wk, rel, []byte("# Locked\n"))
+		spacesS3Lock(t, wk, path.Dir(rel))
+	},
+}
+
+// spacesS3Lock makes the folder rel unreadable until the test ends.
+func spacesS3Lock(t *testing.T, wk *spacesTestWiki, rel string) {
+	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+}
+
+// spacesS3Each runs test once for each kind of skipped entry.
+func spacesS3Each(t *testing.T, test func(t *testing.T, skip func(t *testing.T, wk *spacesTestWiki, rel string))) {
+	for kind, skip := range spacesS3Skips {
+		t.Run(kind, func(t *testing.T) { test(t, skip) })
+	}
+}
+
+// spacesS3Refused: err is a refusal or error, not the question asked
+// before a yes, which would go ahead past the entry skipped.
+func spacesS3Refused(t *testing.T, what string, err error) {
+	t.Helper()
+	var ask *content.AskError
+	if err == nil || errors.As(err, &ask) {
+		t.Errorf("%s: went ahead past a page it couldn't list: %v", what, err)
+	}
+}
+
+// spacesS3Still: the page rel is still there.
+func spacesS3Still(t *testing.T, wk *spacesTestWiki, rel string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); err != nil {
+		t.Errorf("%s: %v", rel, err)
+	}
+}
+
+// Share… of a private space whose listing skipped an entry moves none of
+// its pages, and asks nothing (folderMoves).
+func TestShareStopsWhereAPageCantBeListed(t *testing.T) {
+	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
+		wk := spacesSpacesWiki(t)
+		alice := access.AsUser("alice")
+		if _, err := wk.MakePrivateSpaceOp(alice, "journal", "Journal"); err != nil {
+			t.Fatal(err)
+		}
+		spacesPutFile(t, wk, "spaces/~/alice/journal/day.md", []byte("# Day\n"))
+		skip(t, wk, "spaces/~/alice/journal/deep/odd.md")
+		_, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, "")
+		spacesS3Refused(t, "Share…", err)
+		spacesS3Still(t, wk, "spaces/~/alice/journal/day.md")
+	})
+}
+
+// Make private of a space holding pages and an entry its listing skipped
+// asks nothing (privateMoveYes).
+func TestMakePrivateStopsWhereAPageCantBeListed(t *testing.T) {
+	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
+		wk := makePrivateWiki(t)
+		skip(t, wk, "spaces/shed/deep/odd.md")
+		alice := access.AsUser("alice")
+		spacesS3Refused(t, "Make private", wk.MakePrivateOp(alice, "shed", ""))
+		if wk.MakePrivateYes(alice, "shed") != "" {
+			t.Error("Make private has a yes")
+		}
+		spacesS3Still(t, wk, "spaces/shed/beds.md")
+	})
+}
+
+// Make private again is no finish where the space's listing skipped an
+// entry: a page may be left there (makePrivateAgain).
+func TestMakePrivateAgainStopsWhereThePagesLeftCantBeListed(t *testing.T) {
+	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
+		wk := spacesSpacesWiki(t)
+		spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+		skip(t, wk, "spaces/shed/deep/odd.md")
+		spacesPutFile(t, wk, "spaces/~/alice/shed/beds.md", []byte("# Beds\n"))
+		spacesS3Refused(t, "Make private again", wk.MakePrivateOp(access.AsUser("alice"), "shed", ""))
+	})
+}
+
+// Make private where a folder of the space's name in Private holds no
+// page the listing could read, but an entry it skipped, finds it in the
+// way, not empty (folderInTheWay).
+func TestMakePrivateFindsAFolderInTheWayWhereItCantBeListed(t *testing.T) {
+	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
+		wk := makePrivateWiki(t)
+		skip(t, wk, "spaces/~/alice/shed/deep/odd.md")
+		spacesS3Refused(t, "Make private", wk.MakePrivateOp(access.AsUser("alice"), "shed", ""))
+		spacesS3Still(t, wk, "spaces/shed/beds.md")
+	})
+}
+
+// An end that moves the pages into another space, where the listing
+// skipped an entry, moves none and doesn't end it (the end's moves): with
+// a page beside it, and where it is the space's only page, so no move
+// would be tried at all.
+func TestAnEndStopsWhereAPageCantBeListed(t *testing.T) {
+	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
+		for _, alone := range []bool{false, true} {
+			wk := spacesOpsWiki(t)
+			spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
+			if alone {
+				if err := os.Remove(filepath.Join(wk.Cfg.Data, "spaces", "garden", "beds.md")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			skip(t, wk, "spaces/garden/deep/odd.md")
+			_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds")
+			spacesS3Refused(t, "End", err)
+			if sp, _ := wk.Space("garden"); sp.Ended {
+				t.Errorf("alone %v: the garden ended", alone)
+			}
+		}
+	})
+}
+
+// An end that moves the pages into a folder that can't be looked at
+// (its space's folder can't be listed) takes it for none in the way no
+// more: it moves nothing and doesn't end (moveFolderInto).
+func TestAnEndDoesntMoveIntoAFolderItCantLookAt(t *testing.T) {
+	if !folderModeHolds(t) {
+		t.Skip("this process lists a folder past its mode")
+	}
+	wk := spacesOpsWiki(t)
+	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
+	spacesPutFile(t, wk, "spaces/shed/tools.md", []byte("# Tools\n"))
+	spacesS3Lock(t, wk, "spaces/shed")
+	_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds")
+	spacesS3Refused(t, "End", err)
+	spacesS3Still(t, wk, "spaces/garden/beds.md")
+	if sp, _ := wk.Space("garden"); sp.Ended {
+		t.Error("the garden ended")
+	}
+}
