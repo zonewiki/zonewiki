@@ -488,12 +488,12 @@ def test_all_tasks_settings_are_the_main_spaces_owners(client, wiki):
     there doesn't."""
     login(client, "dave")
     before = (wiki / layout.lists_file()).read_text()
-    resp = client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"limit": "7"}}, headers=HOST)
+    resp = client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"view": "open"}}, headers=HOST)
     assert resp.status_code == 403 and (wiki / layout.lists_file()).read_text() == before
     assert "data-settings-raw" not in client.get("/tasks", headers=HOST).get_data(as_text=True)
     login(client, "alice")
     assert "data-settings-raw" in client.get("/tasks", headers=HOST).get_data(as_text=True)
-    assert client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"limit": "7"}}, headers=HOST).status_code == 200
+    assert client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"view": "open"}}, headers=HOST).status_code == 200
 
 
 # ── A move to another space ─────────────────────────────────────────────────

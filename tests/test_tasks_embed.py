@@ -451,24 +451,25 @@ class TestListSwitcher:
         assert client.get("/api/tasks/due-count").get_json()["count"] == 3
 
     def test_my_tasks_has_settings_of_its_own(self, client, wiki_dir):
-        # The tab, Plan, the limit and the tabs' names, in the registry's
-        # "mine"; what a new task gets is its list's and can't be set here.
+        # The tab and Plan, in the registry's "mine"; what a new task gets
+        # is its list's, and the tabs' names and limits are the tabs'
+        # (mine_tabs): none can be set here.
         self.wiki(client, wiki_dir)
         html = self.get(client, "/tasks?mine=1")
         assert 'data-settings-mine="1"' in html and 'data-settings-raw=""' in html
         save = lambda was, **set: client.post("/api/tasks/settings", json={"mine": True, "was": was, "set": set}, headers=HOST)
-        assert save("", view="open", limit="4").status_code == 200
-        assert '"mine": {"view": "open", "limit": "4"}' in own_tasks_file(wiki_dir, "lists.json").read_text()   # the user's
+        assert save("", view="open", group="none").status_code == 200
+        assert '"mine": {"view": "open", "group": "none"}' in own_tasks_file(wiki_dir, "lists.json").read_text()   # the user's
         assert git_log(wiki_dir)[0] == "Change the settings of My tasks"
         html = self.get(client, "/tasks?mine=1")
-        assert 'data-init-view="open"' in html and 'data-init-limit="4"' in html
-        assert 'data-settings-raw="view=open limit=4"' in html
+        assert 'data-init-view="open"' in html and 'data-init-group="none"' in html
+        assert 'data-settings-raw="view=open group=none"' in html
         # A list keeps its own, and so does All tasks.
         assert 'data-init-view="today"' in self.get(client, "/tasks?list=task")
         assert 'data-init-limit=""' in self.get(client, "/tasks")
-        assert save("", limit="9").status_code == 409            # from a dialog opened before
-        for bad in ({"new": "x"}, {"keep": "1"}, {"tag": "x"}, {"limit": "0"}):
-            assert save("view=open limit=4", **bad).status_code == 400, bad
+        assert save("", group="day").status_code == 409            # from a dialog opened before
+        for bad in ({"new": "x"}, {"keep": "1"}, {"tag": "x"}, {"limit": "4"}, {"labels": "A,B"}):
+            assert save("view=open group=none", **bad).status_code == 400, bad
 
     def test_my_tasks_on_a_page(self, client, wiki_dir):
         # [[tasks: mine=1]]: My tasks for whoever looks, with the embed's own

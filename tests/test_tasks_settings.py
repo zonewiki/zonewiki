@@ -80,10 +80,13 @@ class TestSave:
         assert path.read_text() == text.replace(
             "[[tasks: tag=shop keep=1]]", "[[tasks: tag=shop keep=1 assignee=me view=open group=none]]")
         # What the tasks shown are isn't the page's to say: the WIP limit, tab
-        # names and a new task's tags are All tasks' here, set on /tasks.
+        # names and a new task's tags are All tasks' here (the first two
+        # from before tabs, which the dialog sets no more).
         for own in ({"limit": "5"}, {"labels": "To_buy,Cart"}, {"new": "weekly"}):
             assert save(client, page="lists", index=1, was="tag=shop keep=1 assignee=me view=open group=none", set=own).status_code == 400
-        assert save(client, all=True, was="", set={"limit": "5", "labels": "To_buy,Cart"}).status_code == 200
+        registry = wiki_dir / layout.tasks() / "lists.json"
+        old = json.loads(registry.read_text()) if registry.exists() else {"lists": []}
+        registry.write_text(json.dumps({**old, "all": {"limit": "5", "labels": "To_buy,Cart"}}))
         html = client.get("/page/lists", headers=HOST).get_data(as_text=True)
         assert ">To buy</button>" in html and ">Cart</button>" in html and 'data-init-limit="5"' in html
 
@@ -139,9 +142,15 @@ class TestSave:
         assert registry.read_text() == before
 
     def test_all_tasks_keeps_its_settings_in_the_registry(self, client, wiki_dir):
-        resp = save(client, all=True, was="", set={"view": "open", "limit": "4", "labels": "Backlog,Now"})
-        assert resp.status_code == 200
+        # The tabs' names and limit are the tabs' (all_tabs); those from
+        # before tabs stay through a save of the others.
+        assert save(client, all=True, was="", set={"limit": "4"}).status_code == 400
+        assert save(client, all=True, was="", set={"labels": "Backlog,Now"}).status_code == 400
         registry = wiki_dir / layout.tasks() / "lists.json"
+        old = json.loads(registry.read_text()) if registry.exists() else {"lists": []}
+        registry.write_text(json.dumps({**old, "all": {"limit": "4", "labels": "Backlog,Now"}}))
+        resp = save(client, all=True, was="limit=4 labels=Backlog,Now", set={"view": "open"})
+        assert resp.status_code == 200
         assert '  "all": {"view": "open", "limit": "4", "labels": "Backlog,Now"}\n' in registry.read_text()
         html = client.get("/tasks", headers=HOST).get_data(as_text=True)
         assert 'data-settings-raw="view=open limit=4 labels=Backlog,Now"' in html
@@ -149,8 +158,8 @@ class TestSave:
         # Saved from what it was; a filter isn't All tasks'.
         assert save(client, all=True, was="", set={"view": "today"}).status_code == 409
         assert save(client, all=True, was="view=open limit=4 labels=Backlog,Now", set={"tag": "a"}).status_code == 400
-        assert save(client, all=True, was="view=open limit=4 labels=Backlog,Now", set={"view": "", "limit": ""}).status_code == 200
-        assert '  "all": {"labels": "Backlog,Now"}\n' in registry.read_text()
+        assert save(client, all=True, was="view=open limit=4 labels=Backlog,Now", set={"view": ""}).status_code == 200
+        assert '  "all": {"limit": "4", "labels": "Backlog,Now"}\n' in registry.read_text()
         # The tasks are as they were.
         assert client.get("/api/tasks", headers=HOST).get_json() == []
 
@@ -172,8 +181,8 @@ class TestSave:
         html = client.get("/tasks", headers=HOST).get_data(as_text=True)
         assert 'data-settings-raw="limit=7"' in html and 'data-init-limit="7"' in html
         # Saved from what the dialog saw, the wrong one goes from the file.
-        assert save(client, mine=True, was="limit=5 labels=Backlog,Now", set={"limit": "6"}).status_code == 200
-        assert json.loads(registry.read_text())["mine"] == {"limit": "6", "labels": "Backlog,Now"}
+        assert save(client, mine=True, was="limit=5 labels=Backlog,Now", set={"group": "none"}).status_code == 200
+        assert json.loads(registry.read_text())["mine"] == {"group": "none", "limit": "5", "labels": "Backlog,Now"}
 
 
 def test_a_save_is_one_commit(client, git_wiki_dir):

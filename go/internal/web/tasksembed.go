@@ -491,7 +491,8 @@ func tabViews(tabs, own []tasksyntax.TaskTab) []viewTab {
 func (sv *Server) allTasksParams(user asker.Asker) wiki.TasksParams {
 	var set map[string]string
 	if sv.wk.SeesShared(user) {
-		set = tasksyntax.ValidSettings(sv.wk.TaskFiles.ReadLists(taskmodel.SharedOwner).All, tasksyntax.AllSettingKeys, sv.wk.TaskFiles.ListsPath(taskmodel.SharedOwner))
+		keys := slices.Concat(tasksyntax.AllSettingKeys, tasksyntax.TabLegacyKeys)
+		set = tasksyntax.ValidSettings(sv.wk.TaskFiles.ReadLists(taskmodel.SharedOwner).All, keys, sv.wk.TaskFiles.ListsPath(taskmodel.SharedOwner))
 	}
 	raw := tasksyntax.SetEmbedArgs("", set)
 	p := tasksyntax.ParseTasksParams(raw)

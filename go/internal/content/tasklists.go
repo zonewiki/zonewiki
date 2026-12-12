@@ -232,7 +232,8 @@ func (cn *Content) MineParams(user access.Asker) tasksyntax.TasksParams {
 	// What mail a user wants was kept here once; it is in their watch file
 	// now (news's notify.go), and what is left here says nothing.
 	delete(mine, "mail")
-	set := tasksyntax.ValidSettings(mine, tasksyntax.MineSettingKeys, cn.TaskFiles.ListsPath(cn.MineOwner(user)))
+	keys := slices.Concat(tasksyntax.MineSettingKeys, tasksyntax.TabLegacyKeys)
+	set := tasksyntax.ValidSettings(mine, keys, cn.TaskFiles.ListsPath(cn.MineOwner(user)))
 	raw := tasksyntax.SetEmbedArgs("", set)
 	p := tasksyntax.ParseTasksParams(raw).With("mine", "1")
 	p.Src = &tasksyntax.EmbedSrc{Index: -1, Raw: raw}
@@ -368,7 +369,8 @@ func (cn *Content) TabsRefused(user access.Asker, s tasksyntax.TabSet) error {
 }
 
 // SetTabs writes set s of user's tabs (My tasks', everyone's of All tasks,
-// their own of All tasks) as tabs, in a commit by user; own tabs of none
+// their own of All tasks) as tabs, in a commit by user, and takes out of
+// the view's settings what its default was made of (DropTabLegacy); own tabs of none
 // take the key out (everyone's tabs alone then), and write nothing where
 // there is none. was: the set as the page
 // showed it (TabsIn), compared under the lock with a strict read of the one
@@ -405,6 +407,7 @@ func (cn *Content) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []t
 			raw = nil
 		}
 		reg.SetRaw(s.Key(), raw)
+		tasksyntax.DropTabLegacy(reg, s)
 		return nil
 	})
 }

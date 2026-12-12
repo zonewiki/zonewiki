@@ -173,14 +173,19 @@ func TestCheckEmbedSettings(t *testing.T) {
 			t.Errorf("CheckEmbedSettings(%v) passed", bad)
 		}
 	}
-	got, err = CheckEmbedSettings(map[string]string{"view": "open", "limit": "7", "new": "#a,b", "labels": "To_buy,Cart"}, AllSettingKeys)
-	want = map[string]string{"view": "open", "limit": "7", "new": "a,b", "labels": "To_buy,Cart"}
+	got, err = CheckEmbedSettings(map[string]string{"view": "open", "group": "list", "new": "#a,b"}, AllSettingKeys)
+	want = map[string]string{"view": "open", "group": "list", "new": "a,b"}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("CheckEmbedSettings for All tasks = %v, %v, want %v", got, err, want)
 	}
-	for _, bad := range []map[string]string{{"limit": "0"}, {"limit": "100"}, {"limit": "x"}, {"labels": "a`b"}} {
+	// The tabs' names and limits are the tabs' (SetTabs), of All tasks and
+	// of My tasks.
+	for _, bad := range []map[string]string{{"group": "week"}, {"limit": "7"}, {"labels": "To_buy,Cart"}} {
 		if _, err := CheckEmbedSettings(bad, AllSettingKeys); err == nil {
 			t.Errorf("CheckEmbedSettings(%v) passed for All tasks", bad)
+		}
+		if _, err := CheckEmbedSettings(bad, MineSettingKeys); err == nil {
+			t.Errorf("CheckEmbedSettings(%v) passed for My tasks", bad)
 		}
 	}
 	// All tasks has no filter, list or pin.

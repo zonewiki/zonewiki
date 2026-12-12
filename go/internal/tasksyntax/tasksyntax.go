@@ -180,14 +180,15 @@ func RenameTagInText(text, old, name string) string {
 // The params the settings dialog sets on an embed (js/tasksettings.js): how
 // the page looks at what it shows (the tab, the grouping, a filter); what
 // that is (its limit, tab names, new tasks' tags) is its own, the list's, My
-// tasks' or All tasks' (onPage). Those of All tasks, which has no filter.
+// tasks' or All tasks' (onPage). Those of All tasks, which has no filter
+// (its tabs' names and limits are its tabs': TabLegacyKeys).
 // Not list=: which list an embed shows is the page's to say, and a list is
 // renamed by RenameListOp. A list's own settings are ListSettingKeys.
 // paramOrder: the order new params are written in (SetEmbedArgs), wherever
 // they are written: an embed, All tasks', My tasks'.
 var (
 	EmbedSettingKeys = []string{"tag", "assignee", "view", "group"}
-	AllSettingKeys   = []string{"new", "view", "group", "limit", "labels"}
+	AllSettingKeys   = []string{"new", "view", "group"}
 	paramOrder       = []string{"tag", "assignee", "new", "view", "group", "limit", "labels"}
 	embedValueRE     = regexp.MustCompile(`^[^\[\]` + "`" + `]*$`)
 )

@@ -98,7 +98,7 @@ func TestMyTasks(t *testing.T) {
 		t.Errorf("vera: %v", got)
 	}
 	// One with no private folder has no My tasks of their own to set.
-	if err := wk.SetMineParams(asker.Asker{}, "", map[string]string{"limit": "5"}); err == nil || err.Error() != wiki.MsgTaskNoInbox.With().String() {
+	if err := wk.SetMineParams(asker.Asker{}, "", map[string]string{"view": "open"}); err == nil || err.Error() != wiki.MsgTaskNoInbox.With().String() {
 		t.Errorf("a nameless asker's My tasks settings: %v", err)
 	}
 	// The scope by its name, as the routes and the counts ask for it.
@@ -120,29 +120,30 @@ func TestMyTasksSettings(t *testing.T) {
 	if p := wk.MineParams(wiki.AsUser("alice")); p.Src == nil || p.Src.Raw != "" || p.Get("mine") != "1" {
 		t.Fatalf("unset: %v %+v", p.M, p.Src)
 	}
-	if err := wk.SetMineParams(wiki.AsUser("alice"), "", map[string]string{"view": "open", "limit": "5"}); err != nil {
+	if err := wk.SetMineParams(wiki.AsUser("alice"), "", map[string]string{"view": "open", "group": "none"}); err != nil {
 		t.Fatal(err)
 	}
 	p := wk.MineParams(wiki.AsUser("alice"))
-	if p.Get("view") != "open" || p.Get("limit") != "5" || paramsScope(p) != tasksyntax.MineScope {
+	if p.Get("view") != "open" || p.Get("group") != "none" || paramsScope(p) != tasksyntax.MineScope {
 		t.Errorf("alice's: %v", p.M)
 	}
-	if q := wk.MineParams(wiki.AsUser("bob")); q.Has("view") || q.Has("limit") {
+	if q := wk.MineParams(wiki.AsUser("bob")); q.Has("view") || q.Has("group") {
 		t.Errorf("bob has alice's settings: %v", q.M)
 	}
-	if !strings.Contains(wikitest.FileText(t, wk.TaskFiles.ListsPath("alice")), `"mine": {"view": "open", "limit": "5"}`) {
+	if !strings.Contains(wikitest.FileText(t, wk.TaskFiles.ListsPath("alice")), `"mine": {"view": "open", "group": "none"}`) {
 		t.Errorf("her registry:\n%s", wikitest.FileText(t, wk.TaskFiles.ListsPath("alice")))
 	}
-	if err := wk.SetMineParams(wiki.AsUser("alice"), "", map[string]string{"limit": "9"}); err != tasksyntax.ErrEmbedChanged {
+	if err := wk.SetMineParams(wiki.AsUser("alice"), "", map[string]string{"group": "day"}); err != tasksyntax.ErrEmbedChanged {
 		t.Errorf("a save from an old dialog: %v", err)
 	}
-	if err := wk.SetMineParams(wiki.AsUser("alice"), p.Src.Raw, map[string]string{"limit": ""}); err != nil {
+	if err := wk.SetMineParams(wiki.AsUser("alice"), p.Src.Raw, map[string]string{"group": ""}); err != nil {
 		t.Fatal(err)
 	}
-	if p := wk.MineParams(wiki.AsUser("alice")); p.Has("limit") || p.Get("view") != "open" {
-		t.Errorf("after taking the limit out: %v", p.M)
+	if p := wk.MineParams(wiki.AsUser("alice")); p.Has("group") || p.Get("view") != "open" {
+		t.Errorf("after taking the group out: %v", p.M)
 	}
-	for _, bad := range []map[string]string{{"new": "x"}, {"keep": "1"}, {"tag": "x"}, {"view": "week"}} {
+	// The tabs' names and limits are the tabs' (SetTabs).
+	for _, bad := range []map[string]string{{"new": "x"}, {"keep": "1"}, {"tag": "x"}, {"view": "week"}, {"limit": "5"}, {"labels": "A,B"}} {
 		if err := wk.SetMineParams(wiki.AsUser("alice"), wk.MineParams(wiki.AsUser("alice")).Src.Raw, bad); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
 			t.Errorf("%v: %v", bad, err)
 		}

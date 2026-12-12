@@ -1061,7 +1061,13 @@ class TestLimitParam:
         # An embed's own limit= is ignored: the limit is the list's, or All
         # tasks' for an embed of no list (a tag's view of every task).
         assert 'data-init-limit=""' in self._embed(client, wiki_dir, "[[tasks: limit=7]]")
-        assert client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"limit": "7"}}).status_code == 200
+        # All tasks' limit from before tabs (the dialog sets it no more: a
+        # tab's limit is the tab's).
+        assert client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"limit": "7"}}).status_code == 400
+        registry = wiki_dir / layout.lists_file()
+        old = json.loads(registry.read_text()) if registry.exists() else {"lists": []}
+        registry.parent.mkdir(parents=True, exist_ok=True)
+        registry.write_text(json.dumps({**old, "all": {"limit": "7"}}))
         assert 'data-init-limit="7"' in self._embed(client, wiki_dir, "[[tasks: tag=work]]")
         list_page(client, wiki_dir, "board", "# Board\n\n[[tasks: list=work limit=4]]\n")
         assert 'data-init-limit="4"' in client.get("/page/board").get_data(as_text=True)

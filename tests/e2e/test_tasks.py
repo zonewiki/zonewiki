@@ -2628,11 +2628,14 @@ def test_focus_limit_is_off_unless_set(page, wiki):
     open_tab(page, "plan")
     expect(page.locator(".board-day-divider", has_text="Today")).to_be_visible()
     expect(page.locator(".board-day--over")).to_have_count(0)
-    # All tasks' limit turns it on (no ?limit= in the address); the count
-    # includes Unsorted.
+    # All tasks' limit from before tabs turns it on (no ?limit= in the
+    # address); the count includes Unsorted.
     page.goto("/tasks?view=today&limit=2")
     expect(page.locator(".today-over-limit")).to_have_count(0)
-    assert page.request.post("/api/tasks/settings", data={"all": True, "was": "", "set": {"limit": "5"}}).ok
+    registry = wiki.root / "_tasks/lists.json"
+    old = json.loads(registry.read_text()) if registry.exists() else {"lists": []}
+    registry.parent.mkdir(parents=True, exist_ok=True)
+    registry.write_text(json.dumps({**old, "all": {"limit": "5"}}))
     page.goto("/tasks?view=today")
     expect(page.locator(".today-over-limit")).to_contain_text("5 tasks in Today (limit: 5)")
     open_tab(page, "plan")

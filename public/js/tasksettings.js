@@ -1,6 +1,7 @@
 // A task app's settings dialog (tasks.js initTasksInstance): List settings…
 // in the list's ⋯ menu in the toolbar. It changes the settings where they
 // are kept: a list's own (its limit, Plan, tab names, new tasks' tags, keep,
+// the first two not of My tasks and All tasks, whose tabs have them),
 // whether it hides in sharing mode) in the lists' registry, wherever the
 // list is shown; how a page looks at what it shows (the tab it opens on, the
 // grouping, a filter) in that page's [[tasks: …]], and nothing else there;
@@ -125,6 +126,8 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
     // keep) is said where they are: a list's, All tasks' or My tasks' own,
     // never a page's [[tasks: …]], which the editor's dialog writes alone.
     if (LIST_OWN.includes(name) && (f.list || (m.embed && !m.list))) return false;
+    // My tasks' and All tasks' tabs have their names and limits (js/taskeditabs.js).
+    if ((name === 'labels' || name === 'limit') && m.all) return false;
     if (name === 'tag' || name === 'assignee') return !!f.list || m.embed;
     if (name === 'keep') return m.list;
     if (name === 'noshare') return m.list;

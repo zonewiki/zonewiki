@@ -179,8 +179,9 @@ func InMine(t *taskmodel.Task, out bool, user asker.Asker, assigns bool) bool {
 // month and the last among them (UpdatesFor). No list's ref, as MineScope.
 const UpdatesScope = "|updates"
 
-// MineSettingKeys: what My tasks' settings dialog sets.
-var MineSettingKeys = []string{"view", "group", "limit", "labels"}
+// MineSettingKeys: what My tasks' settings dialog sets (its tabs' names
+// and limits are its tabs': TabLegacyKeys).
+var MineSettingKeys = []string{"view", "group"}
 
 // MineOrderOf: My tasks' order as reg keeps it, of the open tasks open,
 // those of them in My tasks (in) that have no place in it on top, newest

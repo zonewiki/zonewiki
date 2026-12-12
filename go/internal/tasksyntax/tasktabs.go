@@ -61,6 +61,31 @@ var (
 	tabKeys  = []string{"name", "open", "filter", "group", "sort", "limit"}
 )
 
+// TabLegacyKeys: the settings of My tasks and All tasks from before tabs,
+// the names of Open and Today and Today's WIP limit. The dialog sets them
+// no more (MineSettingKeys, AllSettingKeys); they are read as they are
+// (the view's params keep them, so a save of its settings does too) for
+// the default set (defaultTabsIn) until a set of tabs is saved, which
+// takes them out (DropTabLegacy).
+var TabLegacyKeys = []string{"labels", "limit"}
+
+// DropTabLegacy: reg without the settings set s's default was made of
+// (TabLegacyKeys of its view's: My tasks' or All tasks'), which a saved set
+// replaces, so the old names never come back as a default; one's own set
+// of All tasks takes none out (everyone's default stays).
+func DropTabLegacy(reg *taskfiles.Registry, s TabSet) {
+	settings := reg.Mine
+	switch s {
+	case SharedAllTabs:
+		settings = reg.All
+	case OwnAllTabs:
+		return
+	}
+	for _, k := range TabLegacyKeys {
+		delete(settings, k)
+	}
+}
+
 // tabsMax: the filter tabs a set holds at most.
 const tabsMax = 12
 
@@ -280,12 +305,12 @@ func TabsIn(reg *taskfiles.Registry, s TabSet, where string) []TaskTab {
 // defaultTabsIn: set s's default (DefaultTabs) from the labels and limit
 // of its view's settings in reg.
 func defaultTabsIn(reg *taskfiles.Registry, s TabSet, where string) []TaskTab {
-	settings, keys := reg.Mine, MineSettingKeys
+	settings := reg.Mine
 	if s == SharedAllTabs {
-		settings, keys = reg.All, AllSettingKeys
+		settings = reg.All
 	}
 	old := map[string]string{"labels": settings["labels"], "limit": settings["limit"]}
-	return DefaultTabs(ParseTasksParams(SetEmbedArgs("", ValidSettings(old, keys, where))))
+	return DefaultTabs(ParseTasksParams(SetEmbedArgs("", ValidSettings(old, TabLegacyKeys, where))))
 }
 
 // mendTabs: of read, what a save of set s would take, in order, and how

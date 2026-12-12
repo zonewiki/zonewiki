@@ -568,8 +568,8 @@ A setting is kept where it belongs: what the tasks shown are with them (a list's
 |-------|---------|-------|---|
 | Opens on | `view` | the page's embed; the list's on `/tasks?list=` | The Open or the Today tab (by their names here); Closed is offered only where the page says `view=closed` |
 | The Open tab shows | `group` | the page's embed; the list's on `/tasks?list=` | Flat (one list), Plan (the board by start date), By person or By list: those the view offers (and the one set) |
-| WIP limit (on request) | `limit` | the list's | 1–99, empty for none (The WIP limit) |
-| Tab names (on request) | `labels` | the list's | The Open tab's and the Today tab's; empty keeps Open and Today (Tab names) |
+| WIP limit (on request) | `limit` | the list's | 1–99, empty for none (The WIP limit); not My tasks' nor All tasks', whose tabs each have one |
+| Tab names (on request) | `labels` | the list's | The Open tab's and the Today tab's; empty keeps Open and Today (Tab names); not My tasks' nor All tasks', whose tabs are named where they are edited (`js/taskeditabs.js`) |
 | Tags of a new task (on request) | `new` | the list's | Comma-separated, in place of the filter's single tags; empty: the single tags the view shows |
 | Keep tasks (on request) | `keep` | the list's | New tasks there are keep tasks: the edit modal's box starts ticked (Keep tasks) |
 | Hide when sharing (on request) | `noshare` | the list's | The list is left out of the list switcher in sharing mode |
@@ -583,8 +583,8 @@ A setting is kept where it belongs: what the tasks shown are with them (a list's
 |------|--------|----------|
 | A list (`/tasks?list=`, or a page that shows it) | all but the filter on `/tasks?list=`; on a page the tab, the grouping and the filter are the page's (the list's own fields only for who manages it) | everyone who sees the list, or only you for a private list |
 | An embed of no list, of My tasks or of the Inbox (`[[tasks: tag=work]]`) | Opens on, The Open tab shows and the filter, written in its `[[tasks: …]]`; the rest is All tasks' (My tasks' for `mine=1`), set there | everyone who sees the page |
-| All tasks (`/tasks`) | Opens on, The Open tab shows, WIP limit, Tab names, Tags of a new task | everyone |
-| My tasks (`/tasks?mine=1`) | Opens on, The Open tab shows, WIP limit, Tab names | you alone |
+| All tasks (`/tasks`) | Opens on, The Open tab shows, Tags of a new task | everyone |
+| My tasks (`/tasks?mine=1`) | Opens on, The Open tab shows | you alone |
 
 The dialog shows what is changed most: Opens on and The Open tab shows.
 The other fields show only when set as the dialog opens (`[data-field]`, `showField` in `settingsForm`);
@@ -622,8 +622,8 @@ The app says where its settings go in `data-settings-*` on `.tasks-app`, from `b
 |------|---------|---------|
 | A list's own settings | the registry (The registry), wherever the dialog was opened: on `/tasks?list=<name>` or on a page that shows the list; they hold wherever the list shows | `{"name": "shop", "limit": "8"}` |
 | An embed on a page | that `[[tasks: …]]`: the tab, the grouping and the filter, and nothing else | `[[tasks: tag=work view=open]]` |
-| All tasks (`/tasks`) | the shared registry's `all` (`allTasksParams`), the main space's: for who is in it, anyone else gets the defaults; changed by the main space's owners (`setsAllTasks`), as they manage its lists; no pin and no filter (`AllSettingKeys`) | `"all": {"view": "open", "limit": "5"}` |
-| My tasks (`/tasks?mine=1`) | your registry's `mine` (`MineParams`, `SetMineParams`, `mineSettingKeys`; one with no private folder has none to set: 400), for you alone; no pin and no filter | `"mine": {"view": "today", "limit": "5"}` |
+| All tasks (`/tasks`) | the shared registry's `all` (`allTasksParams`), the main space's: for who is in it, anyone else gets the defaults; changed by the main space's owners (`setsAllTasks`), as they manage its lists; no pin and no filter (`AllSettingKeys`); its `labels` and `limit` from before tabs are read for its default tabs (`TabLegacyKeys`), set no more | `"all": {"view": "open", "group": "none"}` |
+| My tasks (`/tasks?mine=1`) | your registry's `mine` (`MineParams`, `SetMineParams`, `MineSettingKeys`; one with no private folder has none to set: 400), for you alone; no pin and no filter; `labels` and `limit` as All tasks' | `"mine": {"view": "today"}` |
 
 My tasks' dialog says "For My tasks: yours alone."
 Unset, it opens on Today, with Plan on the Open tab and no limit.
@@ -645,7 +645,7 @@ The dialog sends only what was changed (`changedParams`) to `POST /api/tasks/set
 
 `set` maps a setting to its new value, `""` taking it out; `was` is an embed's params as the dialog saw them.
 So saving without a change writes nothing, and a param the dialog doesn't know stays as written.
-A set of tabs is sent whole (`tabs`: a list of `{name, open, filter, group, sort, limit}`, as the registry keeps them), with `was_tabs`, the set as the page showed it (the default, made of the view's `labels` and `limit`, until one is saved): under the lock it is compared with a strict read of the one registry written, and anything else is a conflict (409, "The tabs were changed meanwhile"); a registry that can't be read is never read as no tabs: the save fails with a 500 ("couldn't be saved"), as a save of My tasks' settings does.
+A set of tabs is sent whole (`tabs`: a list of `{name, open, filter, group, sort, limit}`, as the registry keeps them), with `was_tabs`, the set as the page showed it (the default, made of the view's `labels` and `limit`, until one is saved, which takes those two out of `mine` or of the shared `all`; your own tabs of All tasks take out neither: `DropTabLegacy`): under the lock it is compared with a strict read of the one registry written, and anything else is a conflict (409, "The tabs were changed meanwhile"); a registry that can't be read is never read as no tabs: the save fails with a 500 ("couldn't be saved"), as a save of My tasks' settings does.
 A body without `was_tabs` is refused (400).
 `tabs` goes with nothing else: with `set`, `list` or `page`, without one of `mine` and `all`, or `own` without `all`, the body is refused (400).
 My tasks' and your own tabs are refused, before any registry is named, to one with no private folder or a connection not given it (400), and to a viewer or a read-only connection (403); everyone's to who isn't in the main space (404) or doesn't own it (403).
