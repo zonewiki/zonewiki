@@ -5,6 +5,7 @@
 package content
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path"
@@ -210,10 +211,13 @@ func (cn *Content) ReplacePagesOp(user access.Asker, pages []PageNewText, messag
 }
 
 // PageWrite: a page WritePagesOp writes, the text it is to hold, and
-// whether it is to be new (not there yet) or there already.
+// whether it is to be new (not there yet) or there already; for one there
+// already, At: the stamp of the read its text was made from (the zero
+// Stamp: none, the stamp WritablePage's look finds is taken).
 type PageWrite struct {
 	Slug, Text string
 	IsNew      bool
+	At         storage.Stamp
 }
 
 // PagesWrite: what WritePagesOp writes, in one commit.
@@ -234,34 +238,26 @@ type PagesWrite struct {
 // text (CheckRoom; replacing a page's text never asks). What the pages
 // there already held uncommitted is committed first (KeepPendingPages:
 // what, as the note about it names the pages), so the commit holds only
-// this write; also's files go into it too. Returns how many pages had text
-// kept.
+// this write; also's files go into it too. The pages are landed in one
+// (landFiles): all or none; a page made or changed since it was looked
+// at (or read: At) refuses the whole of it (changedRefusal), and a
+// failure once they are in place says they are written, not committed.
+// Returns how many pages had text kept.
 func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err error) {
+	files := make([]fileLand, len(w.Pages))
 	paths := make([]string, len(w.Pages))
 	var there []string
 	var room int64
 	seen := map[string]bool{}
 	for i, p := range w.Pages {
+		if files[i], err = cn.pageToWrite(user, p); err != nil {
+			return 0, err
+		}
+		files[i].text, paths[i] = &w.Pages[i].Text, files[i].path
 		if p.IsNew {
-			path := cn.SafePath(p.Slug)
-			switch {
-			case path == "":
-				return 0, cn.unsafeRefusal(user, p.Slug)
-			case !cn.CanWrite(user, p.Slug):
-				return 0, cn.RefuseNotWritable(user, p.Slug, msgPageFolderNotYours.With(p.Slug, cn.NotYoursFolder(p.Slug)))
-			}
-			if err := cn.pageTaken(p.Slug); err != nil {
-				return 0, err
-			}
-			paths[i] = path
 			room += int64(len(p.Text))
 		} else {
-			path, err := cn.WritablePage(user, p.Slug)
-			if err != nil {
-				return 0, err
-			}
-			paths[i] = path
-			there = append(there, path)
+			there = append(there, files[i].path)
 		}
 		if seen[paths[i]] {
 			return 0, refusal.Refuse(msgPageNamedTwice, p.Slug)
@@ -271,27 +267,71 @@ func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err 
 	if err := cn.CheckRoom(room); err != nil {
 		return 0, err
 	}
-	files := make([]pagefiles.FileWrite, len(w.Pages))
-	for i := range w.Pages {
-		files[i] = pagefiles.FileWrite{Path: paths[i], Text: &w.Pages[i].Text}
-	}
 	keep := func() (err error) {
 		if len(there) > 0 {
 			kept, err = cn.KeepPendingPages(there, w.What)
 		}
 		return err
 	}
-	written, failed, err := cn.WriteFiles(user, FileWrites{Files: files, First: keep})
+	written, err := cn.landFiles(user, files, keep, store.Landing{User: user.Name, Message: w.Message, Paths: w.also, Quiet: w.quiet})
 	for i, p := range w.Pages {
 		if p.IsNew && slices.Contains(written, paths[i]) {
 			cn.Added(int64(len(p.Text)))
 		}
 	}
-	if err = errors.Join(err, failed); err != nil {
-		return kept, err
+	if errors.Is(err, storage.ErrChanged) {
+		return kept, cn.changedRefusal(w.Pages)
 	}
-	_, err = cn.Land(store.Landing{User: user.Name, Message: w.Message, Paths: append(paths, w.also...), Quiet: w.quiet})
-	return kept, pagefiles.NotCommitted(err)
+	return kept, err
+}
+
+// pageToWrite: the file of p and the stamp its write rests on, as
+// WritePagesOp may write it: a new page's (its path, the asker's to
+// write, not there: the zero stamp), or one there already (WritablePage,
+// with At, or the stamp its file has now); a refusal otherwise.
+func (cn *Content) pageToWrite(user access.Asker, p PageWrite) (fileLand, error) {
+	if !p.IsNew {
+		file, err := cn.WritablePage(user, p.Slug)
+		if err != nil {
+			return fileLand{}, err
+		}
+		at := p.At
+		if at.IsZero() {
+			at, err = cn.pageStamp(p.Slug)
+		}
+		return fileLand{path: file, at: at}, err
+	}
+	file := cn.SafePath(p.Slug)
+	switch {
+	case file == "":
+		return fileLand{}, cn.unsafeRefusal(user, p.Slug)
+	case !cn.CanWrite(user, p.Slug):
+		return fileLand{}, cn.RefuseNotWritable(user, p.Slug, msgPageFolderNotYours.With(p.Slug, cn.NotYoursFolder(p.Slug)))
+	}
+	return fileLand{path: file}, cn.pageTaken(p.Slug)
+}
+
+// pageStamp: the stamp of the page slug's file as it is now (Pages.Stat):
+// what a write over it rests on where its caller read none.
+func (cn *Content) pageStamp(slug string) (storage.Stamp, error) {
+	pi, err := cn.PageStore().Stat(context.Background(), path.Clean(slug))
+	return pi.At, err
+}
+
+// changedRefusal: the refusal of a write of pages the store found not as
+// they were looked at (storage.ErrChanged), nothing written: the first new
+// page made meanwhile is said to exist (pageTaken), else the first page
+// there already said to have changed (msgPageChangedMeanwhile).
+func (cn *Content) changedRefusal(pages []PageWrite) error {
+	changed := ""
+	for _, p := range pages {
+		if !p.IsNew {
+			changed = cmp.Or(changed, p.Slug)
+		} else if err := cn.pageTaken(p.Slug); err != nil {
+			return err
+		}
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgPageChangedMeanwhile, cmp.Or(changed, pages[0].Slug))
 }
 
 // SetAsideOp: the editor's text mine, which lost to theirs (what the page

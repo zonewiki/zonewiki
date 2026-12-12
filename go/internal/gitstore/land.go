@@ -41,6 +41,13 @@ type Options struct {
 	Sync bool
 	// Author: git's --author for a user ("": none, the committer's).
 	Author func(user string) string
+	// Also: rels written above the store (internal/store's Paths, until
+	// their writers land through Land: the import's uploads, B6.2b),
+	// committed with the writes once they are placed and never taken
+	// back; where the writes are refused or taken back whole, left to
+	// the caller, who wrote them; where any are left in place uncommitted
+	// (ErrNotCommitted), User's drafts with them.
+	Also []string
 }
 
 // Drafts: who wrote a rel's uncommitted text (internal/store's drafts,
@@ -134,6 +141,9 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	d, err := p.place()
 	placed()
 	if err != nil {
+		if errors.Is(err, storage.ErrNotCommitted) { // the take-back left some: Also's stand with them
+			s.opts.keepDrafts(l.User, s.opts.Also)
+		}
 		s.opts.keepDrafts(l.User, d.Written)
 		return d, err
 	}
@@ -146,7 +156,7 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 		}
 		return d, nil
 	}
-	c, err := landPlaced(&s.opts, s.root, l, p.touched())
+	c, err := landPlaced(&s.opts, s.root, l, append(p.touched(), s.opts.Also...))
 	d.Version, d.Parent, d.Changed, d.Tells = c.Version, c.Parent, c.Changed, c.Tells
 	return d, notCommitted(err)
 }

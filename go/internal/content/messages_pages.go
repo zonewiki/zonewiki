@@ -23,6 +23,9 @@ const (
 	msgPageExists     message = "A page named %q already exists"
 	msgPageNamedTwice message = "“%s” is named twice"
 	msgPageFileInWay  message = "“%s”: a file is where a folder on its way would be"
+	// msgPageChangedMeanwhile: a page changed between its read and the
+	// write (storage.ErrChanged).
+	msgPageChangedMeanwhile message = "Nothing was written: “%s” was changed meanwhile. Open it again and write again."
 )
 
 // Linking to a new page in a folder (LinkNewOp).

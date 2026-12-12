@@ -8,6 +8,7 @@ package content
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -38,7 +40,9 @@ func AppendHeading(slug, title string) string { return title + " (" + NoteDate(s
 // hyphen), with content, or just `# title`; returns its slug. It goes in
 // the user's private folder: notes are your own; who has none (Zonewiki
 // itself, a visitor) makes none. Two notes of one name in the same
-// second: the second gets the next second's stamp.
+// second: the second gets the next second's stamp; one made at its name
+// between the look and the write (storage.ErrChanged: it isn't
+// overwritten) too, once.
 func (cn *Content) CreateQuicknote(user access.Asker, title string, content *string, suffix string) (string, error) {
 	if title = strings.TrimSpace(title); title == "" {
 		title = "Untitled"
@@ -55,44 +59,57 @@ func (cn *Content) CreateQuicknote(user access.Asker, title string, content *str
 		return "", refusal.Refuse(msgNoPrivate)
 	}
 	folder += "/"
+	text := "# " + title + "\n\n"
+	if content != nil {
+		text = store.TrimNewlines(*content) + "\n"
+	}
 	at := cn.Now()
-	var slug, path string
+	for tries := 1; ; tries++ {
+		slug, path, err := cn.freeNoteName(user, folder, name, title, at)
+		if err != nil {
+			return "", err
+		}
+		if err := cn.CheckRoom(int64(len(text))); err != nil {
+			return "", err
+		}
+		written, err := cn.landFiles(user, []fileLand{{path: path, text: &text}}, nil,
+			store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(slug) + suffix})
+		if len(written) > 0 {
+			cn.Added(int64(len(text)))
+		}
+		if errors.Is(err, storage.ErrChanged) && tries == 1 { // a note made at its name meanwhile: the next free second's
+			continue
+		}
+		return slug, err
+	}
+}
+
+// freeNoteName: the first name of a note of name from at on, second by
+// second, that no page has in folder (user's private one), and its file.
+func (cn *Content) freeNoteName(user access.Asker, folder, name, title string, at time.Time) (slug, path string, err error) {
 	for {
 		slug = folder + at.Format("2006-01-02_15-04-05") + "_" + name
 		if path = cn.SafePath(slug); path == "" {
 			if err := cn.pathUnjudged(user, slug, slug); err != nil {
-				return "", err
+				return "", "", err
 			}
-			return "", refusal.Refuse(msgNoteNameInvalid, title)
+			return "", "", refusal.Refuse(msgNoteNameInvalid, title)
 		}
 		// A note is a page in its user's folder, and made by who may write
 		// there: not a viewer, nor an asker that wasn't given the folder.
 		if !cn.CanWrite(user, slug) {
 			if cn.LacksPrivate(user) {
-				return "", refusal.Refuse(msgNoPrivate)
+				return "", "", refusal.Refuse(msgNoPrivate)
 			}
-			return "", cn.RefuseNotWritable(user, slug, msgNoteNotMade.With(title))
+			return "", "", cn.RefuseNotWritable(user, slug, msgNoteNotMade.With(title))
 		}
 		if there, err := cn.pageThere(context.Background(), slug); err != nil {
-			return "", err
+			return "", "", err
 		} else if !there {
-			break
+			return slug, path, nil
 		}
 		at = at.Add(time.Second)
 	}
-	text := "# " + title + "\n\n"
-	if content != nil {
-		text = store.TrimNewlines(*content) + "\n"
-	}
-	if err := cn.CheckRoom(int64(len(text))); err != nil {
-		return "", err
-	}
-	if err := cn.WriteFile(user, path, &text, nil); err != nil {
-		return "", err
-	}
-	cn.Added(int64(len(text)))
-	_, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(slug) + suffix, Paths: []string{path}})
-	return slug, pagefiles.NotCommitted(err)
 }
 
 // NotePath: the file of a note user may change.

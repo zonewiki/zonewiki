@@ -121,3 +121,79 @@ var landOnlyToday = map[string]int{
 	"internal/store/gitstore.go Store.commitUntrack": 1,
 	"internal/store/wikiformat.go Store.NoteFormat":  1,
 }
+
+// A content write hands the store its writes (store.Landing's Writes,
+// with an Expect each) through one door, content's landFiles, which asks
+// first what WriteFiles asks (GuidePullsRefused) and lands them all or
+// none; a write still made above the store hands in its files written
+// (Paths), the second list, landOnPathsToday, which only gets shorter as
+// B6.1's pieces move each onto landFiles. Counted, outside internal/store
+// (and the tests): each use of either field (a key of a literal, a
+// selection), by what it is.
+func TestContentLandsItsWritesThroughOneDoor(t *testing.T) {
+	s, _ := readTypedSource(t)
+	tn, _ := s.store.Scope().Lookup("Landing").(*types.TypeName)
+	var writes, paths types.Object
+	if tn != nil {
+		writes, _, _ = types.LookupFieldOrMethod(tn.Type(), false, s.store, "Writes")
+		paths, _, _ = types.LookupFieldOrMethod(tn.Type(), false, s.store, "Paths")
+	}
+	if _, ok := writes.(*types.Var); !ok {
+		t.Fatal("the store's Landing has no field Writes: the guard would pass whatever the source says. Name the door now.")
+	}
+	if _, ok := paths.(*types.Var); !ok {
+		t.Fatal("the store's Landing has no field Paths: the guard would pass whatever the source says. Name the door now.")
+	}
+	uses := func(field types.Object) map[string][]string {
+		found := map[string][]string{}
+		for where, at := range s.outside(nil, func(n ast.Node) bool {
+			id, ok := n.(*ast.Ident)
+			return ok && s.info.Uses[id] == field
+		}) {
+			if !strings.HasPrefix(where, "internal/store/") {
+				found[where] = at
+			}
+		}
+		return found
+	}
+	holdTo(t, nil, uses(writes), map[string]int{"internal/content/pageops.go landFiles": 2},
+		"a Landing's Writes handed to the store", "Hand a content write to landFiles, which asks the guide's pulls of all of it first.")
+	holdTo(t, nil, uses(paths), landOnPathsToday, "a Landing of files written above the store (Paths)",
+		"Land the write's files through landFiles (Writes, each with its Expect), all or none.")
+}
+
+// landOnPathsToday: the writes still made above the store, each handing
+// its files in as Paths (the landonly guard's second list).
+var landOnPathsToday = map[string]int{
+	"internal/access/accessstruct.go commitTasks":       1,
+	"internal/access/placefolders.go RemovePlaceFolder": 1,
+	"internal/content/listrename.go ApplyListRename":    1,
+	"internal/content/merge.go CommitDrafts":            1,
+	"internal/content/merge.go CommitFile":              1,
+	"internal/content/merge.go CommitOthersDraft":       1,
+	"internal/content/merge.go CommitOthersDrafts":      2,
+	"internal/content/pagemoves.go MoveFolder":          1,
+	"internal/content/pagemoves.go movePage":            1,
+	"internal/content/pageops.go EnsurePrivateHome":     1,
+	"internal/content/pageops.go KeepPending":           1,
+	"internal/content/pageops.go KeepPendingPages":      1,
+	"internal/content/pageopsedit.go ChangePageOp":      1,
+	"internal/content/pageopsedit.go DeletePageOp":      1,
+	"internal/content/pageopsedit.go SetAsideOp":        2,
+	"internal/content/pageopsedit.go WritePagesOp":      1, // the import's uploads beside its pages' Writes, until B6.2b
+	"internal/content/pageopsedit.go restoreText":       1,
+	"internal/content/pageopsedit.go writeDraft":        1,
+	"internal/content/pageopsimport.go importHome":      1,
+	"internal/content/pageopsrename.go RenameTagOp":     1,
+	"internal/content/pageopsundo.go ApplyUndo":         1,
+	"internal/content/quicknotes.go AppendQuicknote":    1,
+	"internal/content/repointlinks.go commitApart":      1,
+	"internal/content/taskfilesmend.go MendTaskFiles":   1,
+	"internal/content/tasklists.go CommitLists":         1,
+	"internal/content/tasklogic.go catchUpTasks":        1,
+	"internal/content/uploads.go StoreUpload":           1,
+	"internal/spaces/spaceops.go MakeGroupHomeOp":       1,
+	"internal/spaces/spaceops.go keepPlainLists":        1,
+	"internal/spaces/spaceops.go shareHome":             1,
+	"internal/wiki/startup.go ensureHomePage":           1,
+}

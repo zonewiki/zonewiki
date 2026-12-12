@@ -21,8 +21,10 @@ import (
 )
 
 // Landing: what a content write hands over: its files on disk (Paths),
-// or the write itself (Writes, Expect, Draft: storage.Landing's), never
-// both.
+// or the write itself (Writes, Expect, Draft: storage.Landing's), or
+// both: files written above the store (the import's uploads, until
+// B6.2b) committed with the writes, never taken back (gitstore's
+// Options.Also); never with Draft.
 type Landing struct {
 	User    string   // whom the commit names ("": Zonewiki itself)
 	Message string   // the commit's message, said with commitwords' words
@@ -69,7 +71,8 @@ const landBusyTries = 3
 // none, an Expect that doesn't hold refusing them), and the sync, the
 // commit and the hook run under CommitMu; with Paths the files are on
 // disk, and the sync and the steps sync and commit run before it, as they
-// did before Land took the writes. A Writes failure after they are placed
+// did before Land took the writes; Paths beside Writes go into the
+// writes' commit, under CommitMu, and are never taken back. A Writes failure after they are placed
 // is storage.ErrNotCommitted (pagefiles.WrittenAnyway); one before says
 // nothing was written (storage's Lander).
 //
@@ -106,13 +109,17 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 	switch writes := len(l.Writes) > 0 || len(l.Expect) > 0 || l.Draft; {
 	case !writes:
 		return st.landPaths(l)
-	case len(l.Paths) > 0:
-		return storage.Landed{}, errors.New("a Landing with both files written (Paths) and writes to place: refused, nothing written")
+	case l.Draft && len(l.Paths) > 0:
+		return storage.Landed{}, errors.New("a draft with files written (Paths): refused, nothing written")
+	}
+	also, err := st.pathRels(l)
+	if err != nil {
+		return storage.Landed{}, err
 	}
 	if err := st.CheckRoom(addedBytes(l)); err != nil {
 		return storage.Landed{}, err
 	}
-	gs, err := st.landStore(&l)
+	gs, err := st.landStore(&l, also)
 	if err != nil {
 		return storage.Landed{}, err
 	}
@@ -145,9 +152,9 @@ func (l Landing) storage() storage.Landing {
 }
 
 // landStore: the git store of the wiki's pages (OpenPages'), landing as
-// l: an error where OpenPages hasn't opened it (no name rules to hold the
-// writes to).
-func (st *Store) landStore(l *Landing) (*gitstore.Store, error) {
+// l, with also (l.Paths' rels) committed along: an error where OpenPages
+// hasn't opened it (no name rules to hold the writes to).
+func (st *Store) landStore(l *Landing, also []string) (*gitstore.Store, error) {
 	st.pageStore.Lock()
 	gs, ok := st.pageStore.pages.(*gitstore.Store)
 	open := ok && st.pageStore.data == st.Cfg.Data
@@ -155,23 +162,34 @@ func (st *Store) landStore(l *Landing) (*gitstore.Store, error) {
 	if !open {
 		return nil, fmt.Errorf("the pages' store isn't open for %s: nothing written", st.Cfg.Data)
 	}
-	return gs.With(st.gitOptions(l)), nil
+	o := st.gitOptions(l)
+	o.Also = also
+	return gs.With(o), nil
 }
 
 // landPaths: Land of files on disk (l.Paths), as the git store lands
 // them (gitstore.LandPaths). A path outside the wiki is an error, before
 // anything is synced.
 func (st *Store) landPaths(l Landing) (storage.Landed, error) {
+	rels, err := st.pathRels(l)
+	if err != nil {
+		return storage.Landed{}, err
+	}
+	o := st.gitOptions(&l)
+	return gitstore.LandPaths(&o, st.Cfg.Data, l.storage(), rels)
+}
+
+// pathRels: l.Paths as rels of the wiki; an error for one outside it.
+func (st *Store) pathRels(l Landing) ([]string, error) {
 	rels := make([]string, 0, len(l.Paths))
 	for _, p := range l.Paths {
 		rel, ok := st.WikiRel(p)
 		if !ok || rel == ".." || strings.HasPrefix(rel, "../") {
-			return storage.Landed{}, fmt.Errorf("commit %q: %s is outside the wiki", l.Message, p)
+			return nil, fmt.Errorf("commit %q: %s is outside the wiki", l.Message, p)
 		}
 		rels = append(rels, rel)
 	}
-	o := st.gitOptions(&l)
-	return gitstore.LandPaths(&o, st.Cfg.Data, l.storage(), rels)
+	return rels, nil
 }
 
 // gitOptions: what the git store lands with: the wiki's git (none where

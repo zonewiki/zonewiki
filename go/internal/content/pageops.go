@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -154,6 +155,52 @@ func (cn *Content) WriteFiles(user access.Asker, w FileWrites) (written []string
 		}
 	}
 	return written, errors.Join(errs...), nil
+}
+
+// fileLand: a file landFiles writes: its path, the text it is to hold
+// (nil: taken away), and the stamp of the read the write rests on (the
+// zero Stamp: no file is to be there).
+type fileLand struct {
+	path string
+	text *string
+	at   storage.Stamp
+}
+
+// landFiles: the door of the writes the git store places itself
+// (store.Landing's Writes): what WriteFiles asks first, of all files at
+// once (GuidePullsRefused, then first), then l with files as its Writes,
+// in their order, each with its Expect (at), landed in one (LandWrites):
+// all or none. written: the files in place, also where the error says
+// they are uncommitted (storage.ErrNotCommitted, which is
+// pagefiles.WrittenAnyway: never "nothing written"); any other error
+// (storage.ErrChanged where a file isn't as it was read) leaves none
+// written.
+func (cn *Content) landFiles(user access.Asker, files []fileLand, first func() error, l store.Landing) (written []string, err error) {
+	w := FileWrites{First: first}
+	for _, f := range files {
+		w.Files = append(w.Files, pagefiles.FileWrite{Path: f.path, Text: f.text})
+	}
+	over, _ := writesOver(w) // no moves: nothing to read
+	if err := cn.beforeWrites(user, w, over); err != nil {
+		return nil, err
+	}
+	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
+	paths := map[string]string{} // each file's path by its rel
+	for _, f := range files {
+		rel, ok := cn.WikiRel(f.path)
+		if !ok || !filepath.IsLocal(rel) {
+			return nil, fmt.Errorf("nothing was written: %s is outside the wiki", f.path)
+		}
+		rel = filepath.ToSlash(rel)
+		paths[rel] = f.path
+		l.Writes = append(l.Writes, storage.Write{Rel: rel, Text: f.text})
+		l.Expect = append(l.Expect, storage.Expect{Rel: rel, At: f.at})
+	}
+	d, err := cn.LandWrites(context.Background(), l)
+	for _, rel := range d.Written {
+		written = append(written, paths[rel])
+	}
+	return written, err
 }
 
 // textBatch: the texts WriteFiles writes, staged (atomicfile.StageSynced)

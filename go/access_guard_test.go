@@ -2315,9 +2315,11 @@ func receiver(t ast.Expr) string {
 }
 
 // A page is written in one place: WriteFiles (go/internal/content/pageops.go),
-// which asks of all an operation writes at once, before anything is
-// written, what the wiki's guide would pull in after it
-// (GuidePullsRefused). So a page written on the way (a link re-pointed by
+// or landFiles beside it, whose writes the git store places
+// (landPlan.placeOne; TestContentLandsItsWritesThroughOneDoor holds that
+// landFiles alone hands them in), each of which asks of all an operation
+// writes at once, before anything is written, what the wiki's guide
+// would pull in after it (GuidePullsRefused). So a page written on the way (a link re-pointed by
 // a rename or a folder's move, an embed by a tag's or a list's rename, a
 // note's append) is asked as the page the operation is for, and a door
 // added later is asked as the others are. Counted: WriteText, which writes
@@ -2338,7 +2340,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/content/pageops.go stagedTexts":     1, // the door's (writeFilesOwn: WriteFiles its only caller): its texts written as a batch, synced
 		"internal/content/pageops.go textBatch.write": 1, // the door's (writeFilesOwn): a page written, unsynced
 		"internal/content/pageops.go removeFile":      1, // the door's (writeFilesOwn): a page taken away
-		"internal/gitstore/land.go landPlan.placeOne": 3, // the git store's Land (B6.1a2 makes it the one place): a write moved, moved back, taken away
+		"internal/gitstore/land.go landPlan.placeOne": 3, // the git store's Land, landFiles' writes: a write moved, moved back, taken away
 		"internal/gitstore/land.go landPlan.restore":  2, // the git store's Land: a write taken back (its old text, or the new file taken away)
 		"internal/gitstore/land.go landPlan.stage":    1, // the git store's Land: its texts staged before its lock
 		"internal/wiki/startup.go ensureHomePage":     1, // a new wiki's home at its start, before any request, a fixed text, so nothing a guide pulls in is asked
@@ -2390,7 +2392,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		found[where] = append(found[where], at...)
 	}
 	holdTo(t, nil, found, today, "a page written (WriteText, atomicfile.StageSynced), a file moved (os.Rename, atomicfile.Rename) or taken away (atomicfile.Remove)",
-		"Write a page through WriteFiles, with every other file the operation writes, so that what the wiki's guide "+
+		"Write a page through landFiles (or WriteFiles), with every other file the operation writes, so that what the wiki's guide "+
 			"pulls in after it is asked of them all at once (GuidePullsRefused) before anything is written.")
 	stagingHeld(t, typed)
 }

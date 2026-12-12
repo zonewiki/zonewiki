@@ -623,3 +623,43 @@ func TestGitstoreLandTakeBackLeavingNothingChangedSaysNothingWritten(t *testing.
 		t.Errorf("drafts noted for nothing changed: %v", drafts.by)
 	}
 }
+
+// Files written above the store (Also: an import's uploads) go into the
+// writes' version; where the writes are refused they are left to the
+// caller (no drafts); where a failed take-back leaves writes in place,
+// they are alice's drafts with them, never removed.
+func TestGitstoreLandCommitsAlsoWithItsWrites(t *testing.T) {
+	t.Parallel()
+	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a.md": "# A\n", "b.md": "# B\n"})
+	if err := os.WriteFile(filepath.Join(st.root, "up.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	with := st.With(Options{Git: st.opts.Git, Drafts: drafts, Also: []string{"up.png"}})
+	with.failAt = func(what, path string) error {
+		if filepath.Base(path) == "b.md" {
+			return errors.New("the disk refused " + what)
+		}
+		return nil
+	}
+	two := []storage.Write{{Rel: "a.md", Text: storagetest.Text("A2")}, {Rel: "b.md", Text: storagetest.Text("B2")}}
+	if _, err := with.Land(context.Background(), storage.Landing{User: "alice", Writes: two}); err == nil || pagefiles.WrittenAnyway(err) ||
+		drafts.DraftAuthor("up.png") != "" {
+		t.Errorf("taken back whole: %v, drafts %v: want the write's error, nothing noted", err, drafts.by)
+	}
+	inner := with.failAt
+	with.failAt = func(what, path string) error {
+		if what == "back" {
+			return errors.New("the disk refused back")
+		}
+		return inner(what, path)
+	}
+	if _, err := with.Land(context.Background(), storage.Landing{User: "alice", Writes: two}); !errors.Is(err, storage.ErrTakeBack) ||
+		drafts.DraftAuthor("up.png") != "alice" || drafts.DraftAuthor("a.md") != "alice" {
+		t.Errorf("a take-back that failed: %v, drafts %v: want up.png and a.md alice's", err, drafts.by)
+	}
+	with.failAt = nil
+	d, err := with.Land(context.Background(), storage.Landing{User: "alice", Message: "both", Writes: two[1:]})
+	if err != nil || !slices.Equal(d.Changed, []string{"b.md", "up.png"}) {
+		t.Errorf("%+v, %v: want b.md and up.png in one version", d, err)
+	}
+}

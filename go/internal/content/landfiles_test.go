@@ -1,0 +1,147 @@
+package content
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
+)
+
+// landFilesWrite: text written to rel in cn's wiki by hand (its folders
+// made), as an edit on disk would.
+func landFilesWrite(t *testing.T, cn *Content, rel, text string) {
+	t.Helper()
+	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// landFilesStopAtKeep: cn's store runs do at the commit of the text kept
+// first (a Landing of files on disk, the first to reach its step commit).
+func landFilesStopAtKeep(cn *Content, do func()) {
+	done := false
+	cn.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepCommit && len(l.Writes) == 0 && !done {
+			done = true
+			do()
+		}
+		return nil
+	}
+}
+
+// A write of three new pages whose second can't be written (its folder
+// refuses) leaves none of them, nor a folder made for them: all or none
+// (before B6.1a2 the first stayed, uncommitted).
+func TestAWriteOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	locked := filepath.Join(cn.Cfg.Data, "b")
+	if err := os.Mkdir(locked, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(locked, 0o755) })
+	if f, err := os.Create(filepath.Join(locked, "probe")); err == nil {
+		f.Close()
+		t.Skip("the folder's mode keeps nobody out here (root?)")
+	}
+	_, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Message: "Create three", Pages: []PageWrite{
+		{Slug: "a/one", Text: "# One\n", IsNew: true}, {Slug: "b/two", Text: "# Two\n", IsNew: true}, {Slug: "c/three", Text: "# Three\n", IsNew: true},
+	}})
+	if err == nil || pagefiles.WrittenAnyway(err) {
+		t.Errorf("%v: want the write's error, nothing written", err)
+	}
+	for _, rel := range []string{"a/one.md", "a", "b/two.md", "c/three.md", "c"} {
+		if _, err := os.Lstat(filepath.Join(cn.Cfg.Data, rel)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s left: %v", rel, err)
+		}
+	}
+}
+
+// A page changed by hand after the text written over it was read (At, the
+// read's stamp) is not overwritten: refused as changed meanwhile, its
+// text kept.
+func TestAWriteOfPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	_, at, err := cn.PageStore().Read(context.Background(), "index")
+	if err != nil {
+		t.Fatal(err)
+	}
+	landFilesWrite(t, cn, "index.md", "# Home\n\nTyped by hand meanwhile.\n")
+	_, err = cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Message: "Change index", What: "index",
+		Pages: []PageWrite{{Slug: "index", Text: "# Home\n\nWelcome, again.\n", At: at}}})
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msgPageChangedMeanwhile.With("index").String() {
+		t.Errorf("%v: want %q", err, msgPageChangedMeanwhile.With("index"))
+	}
+	if got, _ := moveDataFile(t, cn, "index.md"); got != "# Home\n\nTyped by hand meanwhile.\n" {
+		t.Errorf("index.md holds %q", got)
+	}
+}
+
+// A new page made by hand while the write commits the text kept first
+// (between its look and its write) is not overwritten: the write is
+// refused as the page existing, nothing of it written, and an import so
+// refused takes its uploads away again.
+func TestAWriteOfPagesRefusesAPageMadeMeanwhile(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	landFilesWrite(t, cn, "index.md", "# Home\n\nAn auto-save.\n")
+	landFilesStopAtKeep(cn, func() { landFilesWrite(t, cn, "n.md", "# Mine\n") })
+	_, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Message: "Two", What: "index", Pages: []PageWrite{
+		{Slug: "index", Text: "# Home\n\nNew.\n"}, {Slug: "n", Text: "# Theirs\n", IsNew: true},
+	}})
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedExists {
+		t.Errorf("%v: want n refused as existing", err)
+	}
+	for rel, text := range map[string]string{"n.md": "# Mine\n", "index.md": "# Home\n\nAn auto-save.\n"} {
+		if got, _ := moveDataFile(t, cn, rel); got != text {
+			t.Errorf("%s holds %q, want %q", rel, got, text)
+		}
+	}
+
+	landFilesWrite(t, cn, "index.md", "# Home\n\nAnother auto-save.\n")
+	landFilesStopAtKeep(cn, func() { landFilesWrite(t, cn, "my-vault/garden.md", "# Mine\n") })
+	if _, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", ""); err == nil || pagefiles.WrittenAnyway(err) {
+		t.Errorf("%v: want the import refused, nothing written", err)
+	}
+	if got, _ := moveDataFile(t, cn, "my-vault/garden.md"); got != "# Mine\n" {
+		t.Errorf("garden.md holds %q", got)
+	}
+	if _, ok := moveDataFile(t, cn, "_assets/pic.png"); ok {
+		t.Error("the import's upload left after it was refused")
+	}
+}
+
+// An import whose pages are placed but not committed (a stop at the step
+// commit) says so (written anyway), and keeps its uploads, its pages and
+// both as alice's drafts: never "nothing written".
+func TestAnImportNotCommittedKeepsItsUploads(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	cn.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepCommit && len(l.Writes) > 0 {
+			return errors.New("stopped at commit")
+		}
+		return nil
+	}
+	_, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", "")
+	if !pagefiles.WrittenAnyway(err) {
+		t.Errorf("%v: want written, not committed", err)
+	}
+	for _, rel := range []string{"_assets/pic.png", "my-vault/garden.md"} {
+		p := filepath.Join(cn.Cfg.Data, rel)
+		if _, ok := moveDataFile(t, cn, rel); !ok || cn.DraftAuthor(p) != "alice" {
+			t.Errorf("%s: there %v, draft of %q", rel, ok, cn.DraftAuthor(p))
+		}
+	}
+}

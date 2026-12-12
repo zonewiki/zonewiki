@@ -11,14 +11,16 @@
 package wiki
 
 import (
+	"context"
 	"embed"
+	"errors"
 	"io/fs"
 	"path"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 
 	"zonewiki/internal/commitwords"
 )
@@ -54,24 +56,24 @@ func examplePages() ([]content.PageWrite, error) {
 // ExamplePagesOp writes the example pages and the home page's line to
 // their index, in one commit: refused, with nothing written, when one of
 // them is there already or user may not write it or the home page
-// (WritePagesOp).
+// (WritePagesOp), or when the home page changed after it was read (its
+// read's stamp: PageWrite.At).
 func (wk *Wiki) ExamplePagesOp(user access.Asker) error {
 	pages, err := examplePages()
 	if err != nil {
 		return err
 	}
-	home, err := wk.WritablePage(user, "index")
-	if err != nil {
+	if _, err := wk.WritablePage(user, "index"); err != nil {
 		return err
 	}
-	text, err := pagefiles.CurrentText(home)
-	if err != nil {
-		return err
-	}
-	if text == nil {
+	text, at, err := wk.PageStore().Read(context.Background(), "index")
+	if errors.Is(err, storage.ErrNotExist) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHome)
 	}
-	pages = append(pages, content.PageWrite{Slug: "index", Text: content.WithLineAdded(*text, examplesLine)})
+	if err != nil {
+		return err
+	}
+	pages = append(pages, content.PageWrite{Slug: "index", Text: content.WithLineAdded(text, examplesLine), At: at})
 	_, err = wk.WritePagesOp(user, content.PagesWrite{Pages: pages, Message: commitwords.ExamplesAdded.Say(), What: "the home page"})
 	return err
 }

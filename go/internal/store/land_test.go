@@ -225,11 +225,32 @@ func TestLandRefusesWritesItCantJudge(t *testing.T) {
 	}
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	l.Paths = []string{filepath.Join(st.Cfg.Data, "q.md")}
+	l.Draft = true
 	if _, err := st.Land(l); err == nil || placed != 2 {
-		t.Errorf("writes landed beside paths, or Placed called %d times in all", placed)
+		t.Errorf("a draft landed beside paths, or Placed called %d times in all", placed)
 	}
 	if _, err := os.Stat(filepath.Join(st.Cfg.Data, "p.md")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("p.md: %v", err)
+	}
+	l.Draft, l.Paths = false, []string{filepath.Join(st.Cfg.Data, "..", "q.md")}
+	if _, err := st.Land(l); err == nil || placed != 3 {
+		t.Errorf("writes landed beside a path outside the wiki, or Placed called %d times in all", placed)
+	}
+}
+
+// Files written above the store (Paths: an import's uploads) beside
+// writes go into the writes' commit.
+func TestLandCommitsPathsWithItsWrites(t *testing.T) {
+	st, _, _ := landWritesStore(t)
+	q := filepath.Join(st.Cfg.Data, "q.md")
+	if err := os.WriteFile(q, []byte("q\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	text := "p\n"
+	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Add p and q", Paths: []string{q},
+		Writes: []storage.Write{{Rel: "p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "p.md"}}})
+	if err != nil || !slices.Equal(d.Changed, []string{"p.md", "q.md"}) {
+		t.Errorf("%+v, %v: want p.md and q.md in one commit", d, err)
 	}
 }
 
