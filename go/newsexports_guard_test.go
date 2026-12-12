@@ -55,8 +55,10 @@ func TestEveryNewsExportIsUsedAbove(t *testing.T) {
 // (the store's commit and settings hooks, content's task hook, a space's
 // ask to join) and no door: a door calling one would tell again, or tell
 // past a refusal, what the hook already told once (a commit's mentions, a
-// task's mail), wake the morning's mail at will, or take its kick away.
-var newsWikiOnly = []string{"TellCommit", "KickDigests", "Kicked", "TaskWritten", "Mails"}
+// task's mail), wake the morning's mail at will, or take its kick away;
+// and StartDigests, which main calls once: a second loop would look for
+// the morning's mail beside the first.
+var newsWikiOnly = []string{"TellCommit", "KickDigests", "Kicked", "TaskWritten", "Mails", "StartDigests"}
 
 // newsHookRoutes: the other ways to news's hooks, by the package and type
 // that declare them, each held wherever it is used outside its home
@@ -85,10 +87,11 @@ func TestNewsHooksAreTheWikisAlone(t *testing.T) {
 		"internal/wiki/startup.go taskWritten":   1, // TaskWritten: content's task hook, start's forwarder
 		"internal/wiki/spaceask.go AskToJoin":    1, // Mails: whether an owner gets the ask's mail
 		"internal/wiki/wiki.go NewWiki":          3, // committed, settingsTaken, taskWritten handed to store.New and content.New
+		"main.go main":                           1, // StartDigests: the morning's mail's loop, started once
 	}
 	holdTo(t, nil, s.outside(nil, s.callsNewsWikiOnly()), today,
-		"one of news's hooks ("+strings.Join(newsWikiOnly, ", ")+") or a way to them (Content.Hooks, Hooks.TaskWritten; start's committed, settingsTaken, taskWritten), which only the wiki's start and spaces reach",
-		"Leave it to the hook that calls it (start's committed, settingsTaken, taskWritten, bound in NewWiki; spaces' AskToJoin); a door asks news what it shows (WatchNewsFor, MentionsFor …), and tells through TellPage.")
+		"one of news's hooks ("+strings.Join(newsWikiOnly, ", ")+") or a way to them (Content.Hooks, Hooks.TaskWritten; start's committed, settingsTaken, taskWritten), which only the wiki's start and spaces, and main, reach",
+		"Leave it to the hook that calls it (start's committed, settingsTaken, taskWritten, bound in NewWiki; spaces' AskToJoin; main, which starts the morning's mail once); a door asks news what it shows (WatchNewsFor, MentionsFor …), and tells through TellPage.")
 }
 
 // callsNewsWikiOnly: n reaches one of newsWikiOnly outside package news,
