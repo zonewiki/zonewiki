@@ -85,7 +85,10 @@ task-settings-tag task-settings-title task-settings-view
 task-settings-where task-share-cancel task-share-confirm
 task-share-modal task-share-text task-sort task-sort-reset
 task-subtasks-cancel task-subtasks-confirm task-subtasks-modal
-task-subtasks-text tasks-app tasks-list tasks-no-list
+task-subtasks-text task-tab-cancel task-tab-error task-tab-filter
+task-tab-form task-tab-group task-tab-limit task-tab-modal task-tab-name
+task-tab-sort task-tab-title task-tab-where tasks-app tasks-list
+tasks-no-list
 tasks-show-more-btn tasks-tabs timezones tldr-toggle uncommitted-badge
 uncommitted-count updates-asks-h updates-clear updates-mentions-h updates-read-btn updates-rows updates-tasks-h
 updates-watched-h
