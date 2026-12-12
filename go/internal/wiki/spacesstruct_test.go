@@ -12,7 +12,10 @@ import (
 // mail through the wiki's news (a nil news would make AskToJoin panic),
 // with their four hourly caps made, each to its limit (Take on a nil cap
 // panics, and a cap of another limit lets more through or fewer).
-// testSpaces's spaces (spaces' own tests) are held to the same.
+// testSpaces's spaces (spaces' own tests) are held to the same, and to
+// being made without git, as testWiki's wiki is: with git on, a sign-up's
+// check also reads the history (userNameHasHistory), and the tests made on
+// it would check something else without saying so.
 func TestAWikisSpacesAreOnItsContentAndNews(t *testing.T) {
 	ofWiki := func(wk *Wiki) spacesTestWiki {
 		return spacesTestWiki{Content: wk.Content, News: wk.News, Spaces: wk.Spaces}
@@ -28,6 +31,7 @@ func TestAWikisSpacesAreOnItsContentAndNews(t *testing.T) {
 		}
 		sps := wk.Spaces
 		for what, wrong := range map[string]bool{
+			"made without git":                                 wk.Cfg != nil && wk.Cfg.GitEnabled,
 			"on the wiki's Content":                            sps.Content != wk.Content,
 			"on the wiki's Store":                              sps.Store != wk.Content.Store,
 			"on the wiki's News":                               sps.news == nil || sps.news != wk.News,

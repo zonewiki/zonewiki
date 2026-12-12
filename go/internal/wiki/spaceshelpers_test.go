@@ -11,6 +11,10 @@ package wiki
 
 import (
 	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"os"
 	"os/exec"
@@ -360,6 +364,17 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 		if m := wk.WatchesOf("alice").Mentions; m["plan"].By != "bob" {
 			t.Errorf("alice, named on plan by bob, wasn't told: %+v", m)
 		}
+		// A commit of task files git named no commit of (no Sha) leaves the
+		// mark where it is: moved to no commit, it would match none.
+		wk.SetUpTasks()
+		if !wk.TasksChecked() {
+			t.Fatal("the task files aren't checked after a start")
+		}
+		wk.Committed(store.Commit{Changed: []string{taskfiles.DirName + "/tasks.json"}})
+		time.Sleep(20 * content.TaskMarkDelay)
+		if !wk.TasksChecked() {
+			t.Error("a commit with no sha moved the task files' mark")
+		}
 	})
 	t.Run("settings", func(t *testing.T) {
 		wk, _ := spacesConfig(t, user("alice", "role = admin\n")+user("bob", "")+user("carol", "role = admin\n"))
@@ -616,4 +631,108 @@ func spacesTaskFilesOf(t *testing.T, wk *spacesTestWiki, owners []access.Owner) 
 		t.Fatal(err)
 	}
 	return files
+}
+
+// testSpaces wires each hook NewWiki wires to the same actions: the store's
+// hooks NewWiki hands store.New and the Hooks it hands content.New
+// (wiki.go) are start's functions (startup.go), and the methods each of
+// them calls are those testSpaces' closure for it calls, in order. An
+// action added to one of NewWiki's hooks, or a hook added, fails here
+// until testSpaces has it too. It reads the source of package wiki
+// (after the move, S2: startup.go and wiki.go are ../wiki's).
+func TestTestSpacesWiresNewWikisHooks(t *testing.T) {
+	decls := func(path string) map[string]*ast.FuncDecl {
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]*ast.FuncDecl{}
+		for _, d := range f.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok {
+				out[fn.Name.Name] = fn
+			}
+		}
+		return out
+	}
+	calls := func(n ast.Node) []string {
+		var out []string
+		ast.Inspect(n, func(x ast.Node) bool {
+			if c, ok := x.(*ast.CallExpr); ok {
+				if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
+					out = append(out, sel.Sel.Name)
+				}
+			}
+			return true
+		})
+		return out
+	}
+	callOf := func(n ast.Node, pkg, name string) *ast.CallExpr { // the first call of pkg.name in n
+		var found *ast.CallExpr
+		ast.Inspect(n, func(x ast.Node) bool {
+			if c, ok := x.(*ast.CallExpr); ok && found == nil {
+				if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == name {
+					if id, ok := sel.X.(*ast.Ident); ok && id.Name == pkg {
+						found = c
+					}
+				}
+			}
+			return found == nil
+		})
+		return found
+	}
+	hooks := func(call *ast.CallExpr) map[string]ast.Expr { // the Hooks{…} literal among a call's arguments, by key
+		out := map[string]ast.Expr{}
+		for _, a := range call.Args {
+			if lit, ok := a.(*ast.CompositeLit); ok {
+				for _, e := range lit.Elts {
+					kv := e.(*ast.KeyValueExpr)
+					out[kv.Key.(*ast.Ident).Name] = kv.Value
+				}
+			}
+		}
+		return out
+	}
+	start, newWiki := decls("startup.go"), decls("wiki.go")["NewWiki"]
+	mine := decls("spaceshelpers_test.go")["testSpaces"]
+	// NewWiki: store.New(wk.committed, wk.settingsTaken), then
+	// content.New(st, content.Hooks{…}); testSpaces: content.NewIn(dir,
+	// pages, settings, committed, settingsTaken, content.Hooks{…}).
+	storeNew, contentCall, newIn := callOf(newWiki, "store", "New"), callOf(newWiki, "content", "New"), callOf(mine, "content", "NewIn")
+	if storeNew == nil || contentCall == nil || newIn == nil {
+		t.Fatal("NewWiki's store.New or content.New, or testSpaces' content.NewIn, isn't there: this test looks for them")
+	}
+	type pair struct {
+		what       string
+		wiki, mine ast.Expr
+	}
+	var pairs []pair
+	for i, a := range storeNew.Args {
+		if 3+i >= len(newIn.Args) {
+			t.Fatalf("NewWiki's store.New has a hook (%d) testSpaces' content.NewIn doesn't take", i)
+		}
+		pairs = append(pairs, pair{"store.New's hook " + fmt.Sprint(i), a, newIn.Args[3+i]})
+	}
+	theirs, ours := hooks(contentCall), hooks(newIn)
+	for key, v := range theirs {
+		pairs = append(pairs, pair{"Hooks." + key, v, ours[key]})
+	}
+	for key := range ours {
+		if theirs[key] == nil {
+			t.Errorf("testSpaces sets Hooks.%s, which NewWiki doesn't", key)
+		}
+	}
+	for _, p := range pairs {
+		sel, ok := p.wiki.(*ast.SelectorExpr)
+		if !ok || start[sel.Sel.Name] == nil {
+			t.Errorf("NewWiki's %s isn't a function of startup.go", p.what)
+			continue
+		}
+		if p.mine == nil {
+			t.Errorf("NewWiki sets %s (%s), testSpaces doesn't", p.what, sel.Sel.Name)
+			continue
+		}
+		if want, got := calls(start[sel.Sel.Name].Body), calls(p.mine); !slices.Equal(want, got) {
+			t.Errorf("%s: NewWiki's %s calls %v, testSpaces' calls %v", p.what, sel.Sel.Name, want, got)
+		}
+	}
 }
