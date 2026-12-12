@@ -279,6 +279,37 @@ function dateHolds(t, d) {
   return d.op === '<' ? v < d.day : d.op === '<=' ? v <= d.day : d.op === '>' ? v > d.day : d.op === '>=' ? v >= d.day : v === d.day;
 }
 
+// The days a tab with the date words `dates` (parseFilter's) covers: from
+// the earliest day, today or later, to the latest (null: no end) that the
+// words admit for a task's start, every word narrowing it. `by:D` today to
+// D; `start:` words as they compare; `due:` words leave the start free.
+// { from, to, dated }: not dated, from null, without a start word or by:,
+// with `start:none`, a word that names no day, or days that don't meet.
+function tabDays(dates, today) {
+  const none = { from: null, to: null, dated: false };
+  let from = today, to = null, dated = false;
+  for (const d of dates || []) {
+    if (d.op === 'none' && d.field === 'start') return none;
+    if (d.op === 'none') continue;
+    if (!d.day) return none;   // matches nothing
+    if (d.field === 'due') continue;
+    dated = true;
+    const op = d.field === 'by' ? '<=' : d.op;
+    const lo = op === '=' || op === '>=' ? d.day : op === '>' ? addDays(d.day, 1) : null;
+    const hi = op === '=' || op === '<=' ? d.day : op === '<' ? addDays(d.day, -1) : null;
+    if (lo && lo > from) from = lo;
+    if (hi && (to === null || hi < to)) to = hi;
+  }
+  return dated && (to === null || from <= to) ? { from, to, dated } : none;
+}
+
+// A new task's start on a tab covering `days` (tabDays): its first day.
+const tabStartDay = days => days.dated ? days.from : null;
+// The tab covers more than one day: the Plan board is offered on it.
+const spansDays = days => days.dated && (days.to === null || days.to > days.from);
+// The tab's first day is today: tasks are swiped there as on Today.
+const takesToday = (days, today) => days.dated && days.from === today;
+
 // A list word's part as an address is read: cleaned as a list's name is
 // (cleanList in js/mdtext.js, CleanList on the server, which ParseTaskFilter
 // reads it with): lowercase, a leading '#' dropped (a '#' is a tag's, no part
@@ -1024,6 +1055,7 @@ const TasksCore = {
   rankTags, sanitizeTagInput,
   parseFilter, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
+  tabDays, tabStartDay, spansDays, takesToday,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
 };
 

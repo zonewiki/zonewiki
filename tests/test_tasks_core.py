@@ -1038,6 +1038,63 @@ class TestFocusCases:
         assert not wrong and len(got) >= 10
 
 
+class TestTabDays:
+    """The days a tab's date words cover for a task's start (tabDays), read
+    on TODAY (2026-07-26), and what the tab offers by them."""
+
+    NOT = (None, None, False)
+
+    @pytest.mark.parametrize("q,days", [
+        ("", NOT),
+        ("#work list:todo", NOT),
+        ("by:2026-07-30", ("2026-07-26", "2026-07-30", True)),
+        ("by:+1", ("2026-07-26", "2026-07-27", True)),
+        ("by:today", ("2026-07-26", "2026-07-26", True)),
+        ("by:2026-07-20", NOT),                     # a past day: nothing left
+        ("start:2026-08-03", ("2026-08-03", "2026-08-03", True)),
+        ("start:2026-07-20", NOT),                  # before today
+        ("start:>=2026-08-03", ("2026-08-03", None, True)),
+        ("start:>=2026-07-20", ("2026-07-26", None, True)),
+        ("start:>2026-08-03", ("2026-08-04", None, True)),
+        ("start:>2026-07-25", ("2026-07-26", None, True)),
+        ("start:>2026-07-26", ("2026-07-27", None, True)),
+        ("start:<2026-08-03", ("2026-07-26", "2026-08-02", True)),
+        ("start:<today", NOT),
+        ("start:<tomorrow", ("2026-07-26", "2026-07-26", True)),
+        ("start:<=2026-08-03", ("2026-07-26", "2026-08-03", True)),
+        ("start:none", NOT),
+        ("by:+3 start:none", NOT),
+        ("due:2026-08-03", NOT),
+        ("due:<=+2 due:none", NOT),
+        ("by:+7 due:2026-08-01", ("2026-07-26", "2026-08-02", True)),
+        ("by:+7 start:>=+2", ("2026-07-28", "2026-08-02", True)),
+        ("by:+7 by:+3", ("2026-07-26", "2026-07-29", True)),
+        ("start:>=+2 start:<=+5", ("2026-07-28", "2026-07-31", True)),
+        ("start:>+5 start:<+3", NOT),               # days that don't meet
+        ("start:2026-08-03 by:+3", NOT),
+        ("start:someday", NOT),                      # names no day
+        ("by:+3 due:someday", NOT),
+    ])
+    def test_days(self, q, days):
+        got = run_core(f"TasksCore.tabDays(TasksCore.parseFilter({json.dumps(q)}, null, '', '{TODAY}').dates, '{TODAY}')")
+        assert (got["from"], got["to"], got["dated"]) == days
+
+    @pytest.mark.parametrize("q,start,spans,today", [
+        ("", None, False, False),
+        ("by:today", "2026-07-26", False, True),
+        ("by:+1", "2026-07-26", True, True),
+        ("start:+3", "2026-07-29", False, False),
+        ("start:>=+3", "2026-07-29", True, False),
+        ("start:>=2026-07-01", "2026-07-26", True, True),
+        ("due:+1", None, False, False),
+        ("start:none", None, False, False),
+    ])
+    def test_what_the_tab_offers(self, q, start, spans, today):
+        got = run_core(f"(d => [TasksCore.tabStartDay(d), TasksCore.spansDays(d), TasksCore.takesToday(d, '{TODAY}')])"
+                       f"(TasksCore.tabDays(TasksCore.parseFilter({json.dumps(q)}, null, '', '{TODAY}').dates, '{TODAY}'))")
+        assert got == [start, spans, today]
+
+
 class TestPrivateSpaceAddresses:
     """A private space's list private/<space>/<name> (ParseListAddress): its
     space is cut at the second slash, strictly three parts; every other
