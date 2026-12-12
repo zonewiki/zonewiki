@@ -230,7 +230,8 @@ func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
 // IsNoshare: a page the noshare setting names: in a noshare folder, or with a
 // noshare tag in its frontmatter. A page whose file can't be read (any
 // error but its not being there) is not known to be for sharing: true, and
-// not kept in NoshareCache, so the next ask reads again. A page with no
+// not kept in NoshareCache, so the next ask reads again (one already
+// cached as not noshare keeps that while its mtime holds). A page with no
 // file (a deleted one Changes names) has no tags: its folder alone says.
 func (cn *Content) IsNoshare(slug string) bool {
 	s := cn.Settings()

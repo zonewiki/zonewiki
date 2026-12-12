@@ -57,3 +57,49 @@ func TestSharingModeJudgesAPageWithNoFileByItsFolder(t *testing.T) {
 		t.Error("a page with no file in a noshare folder is shared")
 	}
 }
+
+// A page whose file reads with an error even for root (with DAC_OVERRIDE,
+// where the unreadable cases above skip): a folder named as the page's
+// file (EISDIR), and a file where the page's folder should be (ENOTDIR).
+// Sharing mode hides both, and again on a second ask (nothing kept).
+func TestSharingModeHidesAPageWhoseFileIsNoFile(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, map[string]string{"notes/index": "# Notes\n"})
+	withUsers(t, cn, "alice")
+	if err := os.Mkdir(filepath.Join(cn.Cfg.Data, "notes", "dir.md"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "notes", "file"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rq := &Req{User: access.AsUser("alice"), Sharing: true}
+	for _, slug := range []string{"notes/dir", "notes/file/x"} {
+		if cn.SafePath(slug) == "" {
+			t.Fatalf("%s has no path: the test asks nothing", slug)
+		}
+		for range 2 {
+			if !cn.IsNoshare(slug) || !cn.HiddenPage(rq, slug) {
+				t.Errorf("%s: noshare %v, hidden %v", slug, cn.IsNoshare(slug), cn.HiddenPage(rq, slug))
+			}
+		}
+	}
+	// The folder made a plain page of the same mtime: shown, so the
+	// failed read was not kept for that mtime.
+	dir := filepath.Join(cn.Cfg.Data, "notes", "dir.md")
+	st, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, []byte("# Dir\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(dir, st.ModTime(), st.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if cn.IsNoshare("notes/dir") || cn.HiddenPage(rq, "notes/dir") {
+		t.Error("notes/dir readable at the same mtime: still hidden (the failure kept)")
+	}
+}
