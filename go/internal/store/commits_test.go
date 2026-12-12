@@ -106,7 +106,7 @@ func TestCommitsRefuseWhereGitFails(t *testing.T) {
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "a.md", "# A\n")
 	head := commitsHead(t, st)
-	deletedHistoryFailingGit(t, "merge-base", "ls-tree", "rev-list", "log")
+	deletedHistoryFailingGit(t, "merge-base", "ls-tree", "rev-list", "log", "cat-file")
 	if _, ok := st.IsAncestor(head, head); ok {
 		t.Error("IsAncestor answered")
 	}

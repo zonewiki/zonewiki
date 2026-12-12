@@ -27,7 +27,8 @@ import (
 //   - shared: the type Content and its fields (contentstruct.go), the
 //     texts more than one area says, Zonewiki's own files and docs, the
 //     uploads (a page's and a task's) and the watch file (pages watched,
-//     lists followed, the tasks' news).
+//     lists followed, the tasks' news), the wiki's newest versions (the
+//     undo's and the task undo's, latestversions.go).
 //   - pages: pages, notes, folders, links, moves, merges, deleted pages,
 //     who changed a page last, grep.
 //   - tasks: tasks, lists, their syntax in page text, records, what a user
@@ -45,14 +46,15 @@ func contentMayUse(from, to string) bool {
 // layer.
 var contentLayerOf = map[string]string{
 	// shared
-	"contentstruct.go": "shared",
-	"files.go":         "shared",
-	"manual.go":        "shared",
-	"pagereads.go":     "shared",
-	"messages.go":      "shared",
-	"uploads.go":       "shared",
-	"uploadtickets.go": "shared",
-	"watchfile.go":     "shared",
+	"contentstruct.go":  "shared",
+	"files.go":          "shared",
+	"latestversions.go": "shared",
+	"manual.go":         "shared",
+	"pagereads.go":      "shared",
+	"messages.go":       "shared",
+	"uploads.go":        "shared",
+	"uploadtickets.go":  "shared",
+	"watchfile.go":      "shared",
 	// pages
 	"deletedpages.go":   "pages",
 	"folders.go":        "pages",

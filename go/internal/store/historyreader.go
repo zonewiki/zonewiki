@@ -12,7 +12,6 @@ import (
 	"io"
 	"strings"
 	"zonewiki/internal/gitrepo"
-	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 )
@@ -21,7 +20,10 @@ import (
 // repository the wiki is in when it is made, so that a read that runs on
 // after the wiki changed (a test's swap) reads the one it began in. One
 // not made by Store.HistoryReader (its zero value) is bound to none and
-// reads none (git couldn't say), not the process's working folder.
+// reads none (the history couldn't say), not the process's working
+// folder. Head and Stamp ask the git store's History of that folder;
+// Changes reads git's log itself until the scan takes a storage.Change
+// (B6.4b1: its commit's assistant read from the message's trailers).
 type HistoryReader struct{ repo gitrepo.Repo }
 
 // bound: whether h has a repository (a zero HistoryReader has none).
@@ -30,23 +32,37 @@ func (h HistoryReader) bound() bool { return h.repo.Dir != "" }
 // HistoryReader: the wiki's history as it is now (HistoryReader says).
 func (st *Store) HistoryReader() HistoryReader { return HistoryReader{st.WikiRepo()} }
 
-// Head: the commit the repository is at, as Store.Head says it: "" with
-// ok true for no commit yet, ok false where git couldn't say.
-func (h HistoryReader) Head() (sha string, ok bool) {
+// history: the History of h's folder (storeHistory); an error for a
+// HistoryReader bound to none.
+func (h HistoryReader) history() (storage.History, error) {
 	if !h.bound() {
-		return "", false
+		return nil, fmt.Errorf("history: no repository")
 	}
-	return headOf(h.repo)
+	return storeHistory(h.repo.Dir)
 }
 
-// Stamp: the history's stamp of the repository (gitstore.RepoStamp), which
-// moves with HEAD and with git's index; an error where it can't be told
-// (no reflog), and for a HistoryReader bound to none.
-func (h HistoryReader) Stamp(ctx context.Context) (storage.Stamp, error) {
-	if !h.bound() {
-		return storage.Stamp{}, fmt.Errorf("history stamp: no repository")
+// Head: the commit the repository is at, as Store.Head says it: "" with
+// ok true for no commit yet, ok false where the history couldn't say.
+func (h HistoryReader) Head() (sha string, ok bool) {
+	hist, err := h.history()
+	if err != nil {
+		return "", false
 	}
-	return gitstore.RepoStamp(ctx, h.repo.Dir)
+	ctx, cancel := context.WithTimeout(context.Background(), history.GitTimeout)
+	defer cancel()
+	v, err := hist.Head(ctx)
+	return string(v), err == nil
+}
+
+// Stamp: the history's stamp of the repository (storage.History's
+// Stamp), which moves with HEAD and with git's index; an error where it
+// can't be told (no reflog), and for a HistoryReader bound to none.
+func (h HistoryReader) Stamp(ctx context.Context) (storage.Stamp, error) {
+	hist, err := h.history()
+	if err != nil {
+		return storage.Stamp{}, fmt.Errorf("history stamp: %w", err)
+	}
+	return hist.Stamp(ctx)
 }
 
 // HistoryStamp: the history's stamp of the wiki's repository as it is now
@@ -92,12 +108,25 @@ func (h HistoryReader) Changes(from, to string, see func(history.LogRecord) (sto
 
 // CommittedSince: whether a commit after the commit sha, up to HEAD,
 // touched something under one of the folders (relative to the wiki;
-// none: anything); ok false where git couldn't say (sha no longer there
-// among them).
+// none: anything); ok false where the history couldn't say, and where sha
+// is no longer in HEAD's line (a history rewritten: the caller looks
+// again).
 func (st *Store) CommittedSince(sha string, folders ...string) (committed, ok bool) {
 	if !commitRev(sha) {
 		return false, false
 	}
-	r := st.RunGitShares(folders, "log", "--format=%H", sha+"..HEAD")
-	return strings.TrimSpace(r.Stdout) != "", r.Code == 0
+	h, ctx, cancel, err := st.history()
+	if err != nil {
+		return false, false
+	}
+	defer cancel()
+	v, ok := versionOf(ctx, h, sha)
+	if !ok {
+		return false, false
+	}
+	err = h.Log(ctx, storage.LogAsk{In: scopeOf(folders), After: v, Max: 1}, func(storage.Change) bool {
+		committed = true
+		return false
+	})
+	return committed, err == nil
 }

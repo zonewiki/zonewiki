@@ -197,7 +197,7 @@ func TestRemovedRefusesWhatGitCantRead(t *testing.T) {
 	g.write(st, "d/x.md", "# X\n")
 	g.write(st, "d/y.md", "# Y\n")
 	changed := commitsHead(t, st)
-	deletedHistoryFailingGit(t, "ls-tree", changed+":d/x.md")
+	deletedHistoryFailingGit(t, "ls-tree", changed+"^{commit}:d/x.md")
 	if to, version, ok := st.Removed(changed, "d/x.md"); ok {
 		t.Errorf("a commit that kept d/x.md took it away: %q %q", to, version)
 	}

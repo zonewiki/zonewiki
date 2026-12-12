@@ -1,0 +1,70 @@
+package content
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"zonewiki/internal/storage"
+)
+
+// latestVersionsOf: the ids of the versions latestVersions gives for n,
+// failing the test on an error.
+func latestVersionsOf(t *testing.T, cn *Content, n int) []string {
+	t.Helper()
+	vs, err := cn.latestVersions(t.Context(), n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, v := range vs {
+		ids = append(ids, string(v.ID))
+	}
+	return ids
+}
+
+// latestVersions gives the n newest versions, newest first, each with
+// the files it changed; none for n below 1, all there are for more.
+func TestLatestVersionsNewestFirst(t *testing.T) {
+	cn := importOpContent(t)
+	var shas []string
+	for _, rel := range []string{"a.md", "b.md", "c.md"} {
+		writeTestPage(t, cn, rel)
+		if err := cn.GitCommit("alice", "Save "+rel, filepath.Join(cn.Cfg.Data, rel)); err != nil {
+			t.Fatal(err)
+		}
+		shas = append([]string{headSHA(t, cn)}, shas...)
+	}
+	if got := latestVersionsOf(t, cn, 2); !slices.Equal(got, shas[:2]) {
+		t.Errorf("2: %v, want %v", got, shas[:2])
+	}
+	if got := latestVersionsOf(t, cn, 0); got != nil {
+		t.Errorf("0: %v", got)
+	}
+	if got := latestVersionsOf(t, cn, 100); len(got) < 3 || !slices.Equal(got[:3], shas) {
+		t.Errorf("100: %v", got)
+	}
+	vs, err := cn.latestVersions(t.Context(), 1)
+	if err != nil || len(vs) != 1 || len(vs[0].Files) != 1 || vs[0].Files[0] != (storage.FileChange{Rel: "c.md", How: storage.Added}) {
+		t.Errorf("the newest's files: %+v %v", vs, err)
+	}
+}
+
+// Where the history can't be read (the wiki's .git gone under a running
+// wiki, or every git failing), latestVersions is an error, never "no
+// versions".
+func TestLatestVersionsFailIsAnError(t *testing.T) {
+	cn := importOpContent(t)
+	t.Run("git fails", func(t *testing.T) {
+		failingGit(t, "log")
+		if vs, err := cn.latestVersions(t.Context(), 5); err == nil {
+			t.Errorf("no error: %+v", vs)
+		}
+	})
+	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
+		t.Fatal(err)
+	}
+	if vs, err := cn.latestVersions(t.Context(), 5); err == nil {
+		t.Errorf(".git gone: no error: %+v", vs)
+	}
+}
