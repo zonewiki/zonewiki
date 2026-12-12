@@ -379,7 +379,7 @@ Any save of a set of tabs forgets both (`forgetSession`), so a remembered index 
 My tasks' tabs are yours; All tasks' are everyone's set, changed by the main space's owners, and each user's own beside it.
 A list draws its own set and yours (`data-tabs-list` its address, `data-tabs-whose` `shared` for who manages it, `own` for who may save tabs of their own, `OwnListTabsRefused`), not yet edited on the page.
 The Inbox and any other embed on a page show their default tabs, which aren't edited.
-What the page offers is what `data-tabs-whose` names, which is where the save would pass (`js/taskeditabs.js`); the save decides (Saving settings).
+What the page offers is what `data-tabs-whose` names (a list's not yet), which is where the save would pass (`js/taskeditabs.js`); the save decides (Saving settings).
 
 | Where | You save |
 |-------|----------|
