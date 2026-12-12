@@ -58,7 +58,8 @@ const importUsage = `Usage: zonewiki import [--max-size SIZE] [--users-only] [--
 // take: the clone, the fetch or the checkout of a whole wiki.
 const transferTimeout = time.Hour
 
-// transferGit runs git in dir, for as long as a whole wiki takes.
+// transferGit runs git in dir's repository (gitrepo.Repo names it: never
+// one around dir), for as long as a whole wiki takes.
 func transferGit(dir string, args ...string) wiki.GitResult {
 	return gitrepo.Repo{Dir: dir}.Run(context.Background(), gitrepo.Call{Timeout: transferTimeout}, args...)
 }
@@ -233,9 +234,12 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 	// --no-local: as a client fetches it, not a copy of the repository's
 	// files, which Zonewiki packs and prunes while it runs. The clone's files
 	// are plain ones (a link in the history is a file that names its
-	// target), as an import's are.
+	// target), as an import's are. The clone makes the repository, so the
+	// call names none (gitrepo.Repo.Find); git takes wk.Cfg.Data for the
+	// repository's own folder and looks no further up.
 	r.clone = filepath.Join(r.tmp, wikiarchive.Top)
-	if res := transferGit(r.tmp, "clone", "--quiet", "--no-local", "-c", "core.symlinks=false", wk.Cfg.Data, r.clone); res.Code != 0 {
+	if res := (gitrepo.Repo{Dir: r.tmp, Find: true}).Run(context.Background(), gitrepo.Call{Timeout: transferTimeout},
+		"clone", "--quiet", "--no-local", "-c", "core.symlinks=false", wk.Cfg.Data, r.clone); res.Code != 0 {
 		return fmt.Errorf("the wiki's repository couldn't be copied: %s", strings.TrimSpace(res.Stderr))
 	}
 	// origin would name the folder the wiki was in.

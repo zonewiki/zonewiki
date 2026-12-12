@@ -206,7 +206,11 @@ func (st *Store) WikiFolderError() error {
 		return err
 	}
 	git := filepath.Join(data, ".git")
-	r := st.RunGit("-c", "safe.directory="+data, "--git-dir="+git, "rev-parse", "--git-dir", "--is-bare-repository")
+	// Asked alone (Find: no GIT_WORK_TREE beside it, which would make any
+	// repository one with a working tree), as --git-dir names it: git looks
+	// for no other.
+	r := gitrepo.Repo{Dir: data, Find: true}.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout},
+		"-c", "safe.directory="+data, "--git-dir="+git, "rev-parse", "--git-dir", "--is-bare-repository")
 	if r.Code != 0 {
 		return fmt.Errorf("the wiki's %s is there but git takes it for no repository (%s): restore the repository, "+
 			"or remove it to start a new history", git, strings.TrimSpace(r.Stderr))
@@ -230,7 +234,10 @@ func (st *Store) WikiFolderError() error {
 // rest), the wiki's own repository is what was meant. A folder that is a
 // repository already is the wiki's, wherever it lies (GitSetup).
 func (st *Store) outerRepo() error {
-	r := st.RunGit("rev-parse", "--show-toplevel")
+	// The two calls look for a repository (Find), the one around the folder:
+	// every other git of the store's names the wiki's own.
+	r := gitrepo.Repo{Dir: st.Cfg.Data, Find: true}.Run(context.Background(),
+		gitrepo.Call{Timeout: history.GitTimeout}, "rev-parse", "--show-toplevel")
 	top := strings.TrimSpace(r.Stdout)
 	if r.Code != 0 || top == "" {
 		return nil // in no repository, or in one git won't read (another owner's): as before
@@ -245,7 +252,7 @@ func (st *Store) outerRepo() error {
 	// check-ignore takes no literal pathspecs (Zonewiki's default for git), so
 	// the folder's name is one with its glob characters escaped.
 	spec := strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(filepath.ToSlash(rel)) + "/"
-	ignored := gitrepo.Repo{Dir: top}.Run(context.Background(),
+	ignored := gitrepo.Repo{Dir: top, Find: true}.Run(context.Background(),
 		gitrepo.Call{Timeout: history.GitTimeout, Env: []string{"GIT_LITERAL_PATHSPECS=0"}}, "check-ignore", "-q", "--", spec)
 	if ignored.Code == 0 {
 		return nil

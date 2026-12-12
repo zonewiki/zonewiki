@@ -508,3 +508,148 @@ func TestTimeToJoin(t *testing.T) {
 		t.Errorf("a join out of time: %+v, %d to drop", res, len(old))
 	}
 }
+
+// pinnedOuter: a repository (named name under a test folder) with a
+// commit, and its folder "wiki", a repository with a commit of its own
+// whose .git git then doesn't take for one (a garbage HEAD). Returns the
+// outer folder and the outer repository's HEAD.
+func pinnedOuter(t *testing.T, name string) (outer, head string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	outer = filepath.Join(t.TempDir(), name)
+	wiki := filepath.Join(outer, "wiki")
+	if err := os.MkdirAll(wiki, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	call := Call{Timeout: time.Minute}
+	for _, dir := range []string{outer, wiki} {
+		r := Repo{Dir: dir}
+		for _, args := range [][]string{{"init", "-q"},
+			{"-c", "user.name=o", "-c", "user.email=o@o", "commit", "-q", "--allow-empty", "-m", "in " + filepath.Base(dir)}} {
+			if res := r.Run(context.Background(), call, args...); res.Code != 0 {
+				t.Fatalf("git %v in %s: %s", args, dir, res.Stderr)
+			}
+		}
+	}
+	head = strings.TrimSpace(Repo{Dir: outer}.Run(context.Background(), call, "rev-parse", "HEAD").Stdout)
+	if err := os.WriteFile(filepath.Join(wiki, ".git", "HEAD"), []byte("garbage\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	return outer, head
+}
+
+// pinnedCheck: a Repo at dir (the damaged "wiki") fails to read and to
+// write, by Run and by Stream, and the outer repository's HEAD is as it
+// was; one that is to Find its repository finds the outer one.
+func pinnedCheck(t *testing.T, dir, outer, head string) {
+	t.Helper()
+	ctx, call := context.Background(), Call{Timeout: time.Minute}
+	r := Repo{Dir: dir}
+	if res := r.Run(ctx, call, "log", "--format=%s"); res.Code == 0 {
+		t.Errorf("a read answered: %q", res.Stdout)
+	}
+	var streamed string
+	res := r.Stream(ctx, call, func(out io.Reader) bool {
+		b, _ := io.ReadAll(out)
+		streamed = string(b)
+		return false
+	}, "log", "--format=%s")
+	if res.Code == 0 || streamed != "" {
+		t.Errorf("a streamed read answered: %q %+v", streamed, res)
+	}
+	if res := r.Run(ctx, call, "-c", "user.name=w", "-c", "user.email=w@w", "commit", "-q", "--allow-empty", "-m", "from the wiki"); res.Code == 0 {
+		t.Errorf("a commit went through")
+	}
+	if got := strings.TrimSpace(Repo{Dir: outer}.Run(ctx, call, "rev-parse", "HEAD").Stdout); got != head {
+		t.Errorf("the outer repository's HEAD moved: %s, was %s", got, head)
+	}
+	if res := (Repo{Dir: dir, Find: true}).Run(ctx, call, "log", "--format=%s"); strings.TrimSpace(res.Stdout) != "in "+filepath.Base(outer) {
+		t.Errorf("a Repo to Find its repository: %+v", res)
+	}
+}
+
+// Every call names Dir's own repository: a .git there that git can't read
+// is git's error, never a repository around Dir read or written instead;
+// also under a folder with a ':' in its name (which a ceiling,
+// GIT_CEILING_DIRECTORIES, would split) and by a relative Dir ("wiki" from
+// the outer folder, "." from the wiki's).
+func TestARepoNamesItsOwnRepository(t *testing.T) {
+	for _, name := range []string{"outer", "a:b"} {
+		outer, head := pinnedOuter(t, name)
+		pinnedCheck(t, filepath.Join(outer, "wiki"), outer, head)
+	}
+	for _, rel := range []string{"wiki", "."} {
+		outer, head := pinnedOuter(t, "outer")
+		t.Chdir(filepath.Join(outer, strings.TrimSuffix("wiki", rel)))
+		pinnedCheck(t, rel, outer, head)
+	}
+}
+
+// A healthy repository named so works as before: by a relative Dir, by a
+// symlink to its folder, and with .git a file naming the repository
+// elsewhere (git init --separate-git-dir); git init there makes Dir's .git
+// and records no working tree in its config.
+func TestARepoNamedWorksAsFound(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	ctx, call := context.Background(), Call{Timeout: time.Minute}
+	top := t.TempDir()
+	plain, separate, link := filepath.Join(top, "plain"), filepath.Join(top, "separate"), filepath.Join(top, "link")
+	for _, dir := range []string{plain, separate} {
+		if err := os.Mkdir(dir, 0o777); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res := (Repo{Dir: plain}).Run(ctx, call, "init", "-q"); res.Code != 0 {
+		t.Fatal(res.Stderr)
+	}
+	if res := (Repo{Dir: plain}).Run(ctx, call, "config", "--get", "core.worktree"); res.Code == 0 {
+		t.Errorf("git init recorded a working tree: %q", res.Stdout)
+	}
+	if res := (Repo{Dir: separate, Find: true}).Run(ctx, call, "init", "-q", "--separate-git-dir", filepath.Join(top, "elsewhere")); res.Code != 0 {
+		t.Fatal(res.Stderr)
+	}
+	if err := os.Symlink(plain, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(top)
+	for _, dir := range []string{plain, "plain", link, separate} {
+		if err := os.WriteFile(filepath.Join(dir, "a.md"), []byte(dir), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		r := Repo{Dir: dir}
+		for _, args := range [][]string{{"add", "a.md"}, {"-c", "user.name=o", "-c", "user.email=o@o", "commit", "-q", "-m", dir}} {
+			if res := r.Run(ctx, call, args...); res.Code != 0 {
+				t.Fatalf("%s: git %v: %s", dir, args, res.Stderr)
+			}
+		}
+		if res := r.Run(ctx, call, "show", "HEAD:a.md"); res.Stdout != dir {
+			t.Errorf("%s: HEAD's a.md is %q", dir, res.Stdout)
+		}
+	}
+}
+
+// A relative Dir that can't be made absolute (the working folder is gone)
+// runs no git: it fails, by Run and by Stream, rather than leave git to
+// find a repository.
+func TestARepoWithoutAWorkingFolderRunsNoGit(t *testing.T) {
+	gone := filepath.Join(t.TempDir(), "gone")
+	if err := os.Mkdir(gone, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(gone)
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	ctx, call, r := context.Background(), Call{Timeout: time.Minute}, Repo{Dir: "wiki"}
+	if res := r.Run(ctx, call, "version"); res.Code != 1 || res.Stderr == "" {
+		t.Errorf("Run: %+v", res)
+	}
+	read := false
+	if res := r.Stream(ctx, call, func(io.Reader) bool { read = true; return false }, "version"); res.Code != 1 || read {
+		t.Errorf("Stream: %+v, read %v", res, read)
+	}
+}

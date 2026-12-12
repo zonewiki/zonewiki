@@ -114,8 +114,12 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 	}
 	t.Setenv("PATH", bin)
 	st.Cfg.Data = main
-	if r := st.RunGit("status"); !strings.Contains(r.Stderr, "dubious ownership") {
+	if r := pinnedFindGit(main, "status"); !strings.Contains(r.Stderr, "dubious ownership") {
 		t.Fatalf("git doesn't take the folder for another user's: %d %s", r.Code, r.Stderr)
+	}
+	// The store's git names the repository, which skips the ownership check.
+	if r := st.RunGit("status"); r.Code != 0 {
+		t.Errorf("the store's git in another user's folder: %+v", r)
 	}
 	check("another owner's", st)
 
@@ -146,12 +150,11 @@ func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
 		t.Fatal(r.Stderr)
 	}
 	mirror := t.TempDir()
-	if r := st.RunGit("clone", "-q", "--mirror", src, filepath.Join(mirror, ".git")); r.Code != 0 {
+	if r := pinnedFindGit(src, "clone", "-q", "--mirror", src, filepath.Join(mirror, ".git")); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	linked := filepath.Join(t.TempDir(), "linked")
-	st.Cfg.Data = filepath.Join(mirror, ".git")
-	if r := st.RunGit("worktree", "add", "-q", "-b", "side", linked); r.Code != 0 {
+	if r := pinnedFindGit(filepath.Join(mirror, ".git"), "worktree", "add", "-q", "-b", "side", linked); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	st.Cfg.Data = mirror

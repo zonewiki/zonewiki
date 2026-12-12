@@ -48,10 +48,11 @@ const TimedOut = 124
 // as the page asks what is uncommitted) failed, and the write answered 500.
 //
 // Of the environment Zonewiki was started with, what names a repository is
-// left out (withoutRepoVars): every call finds its repository from where it
-// runs (Repo.Dir), and with GIT_DIR naming another one (Zonewiki started from
-// a git hook, or a shell that exports it) the wiki's config and commits went
-// to that other repository. A caller's own Repo.Env and Call.Env are kept.
+// left out (withoutRepoVars): with GIT_DIR naming another one (Zonewiki
+// started from a git hook, or a shell that exports it) the wiki's config and
+// commits went to that other repository. Every call names its own instead
+// (Repo.env: Dir's .git), unless its Repo is to Find one. A caller's own
+// Repo.Env and Call.Env are kept.
 var baseEnv = append(withoutRepoVars(os.Environ()),
 	"GIT_LITERAL_PATHSPECS=1",
 	"GIT_OPTIONAL_LOCKS=0",
@@ -271,19 +272,42 @@ type Repo struct {
 	// (Config.Sync). Through the environment (syncEnv), never the
 	// repository's config, which the user may share with their own git.
 	Sync bool
+	// Find: git looks for the repository itself, as it does by default:
+	// from Dir up through the folders above it. Without it every call
+	// names Dir's own (GIT_DIR=<Dir>/.git, GIT_WORK_TREE=<Dir>, Dir made
+	// absolute), and a .git git can't read there (a garbage HEAD, an empty
+	// folder) is git's "not a git repository": looking further up, git took
+	// a repository around Dir for Dir's, and a wiki's reads came from it and
+	// its commits and config went to it. Even a ceiling
+	// (GIT_CEILING_DIRECTORIES) didn't stop that for a relative Dir, which
+	// git ignores in it, or one with a ':' in its path, where git splits
+	// it. For a call about another repository than Dir's own (the one a
+	// folder lies in: the start's outerRepo), one that makes it (a clone),
+	// or one that names it itself (--git-dir) and asks what git makes of
+	// it alone.
+	Find bool
 }
 
 // syncEnv: baseEnv's settings and core.fsync=all, for a Repo that syncs.
 var syncEnv = []string{"GIT_CONFIG_COUNT=5", "GIT_CONFIG_KEY_4=core.fsync", "GIT_CONFIG_VALUE_4=all"}
 
-// env: the environment of a call in r: baseEnv, r's syncs (syncEnv), r.Env
-// and the call's own, a later one of a name winning (os/exec).
-func (r Repo) env(call Call) []string {
+// env: the environment of a call in r: baseEnv, r's repository named
+// (unless r is to Find it), r's syncs (syncEnv), r.Env and the call's own,
+// a later one of a name winning (os/exec). An error when Dir can't be made
+// absolute (no working directory).
+func (r Repo) env(call Call) ([]string, error) {
 	env := slices.Clone(baseEnv)
+	if !r.Find {
+		dir, err := filepath.Abs(r.Dir)
+		if err != nil {
+			return nil, err
+		}
+		env = append(env, "GIT_DIR="+filepath.Join(dir, ".git"), "GIT_WORK_TREE="+dir)
+	}
 	if r.Sync {
 		env = append(env, syncEnv...)
 	}
-	return append(append(env, r.Env...), call.Env...)
+	return append(append(env, r.Env...), call.Env...), nil
 }
 
 // Result: how a call ended. Code is git's exit code, TimedOut when it ran
@@ -307,8 +331,12 @@ type Call struct {
 func (r Repo) Run(ctx context.Context, call Call, args ...string) Result {
 	ctx, cancel := context.WithTimeout(ctx, call.Timeout)
 	defer cancel()
+	env, err := r.env(call)
+	if err != nil {
+		return Result{1, "", err.Error()}
+	}
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir, cmd.Env = r.Dir, r.env(call)
+	cmd.Dir, cmd.Env = r.Dir, env
 	if call.Input != "" {
 		cmd.Stdin = strings.NewReader(call.Input)
 	}
@@ -317,7 +345,7 @@ func (r Repo) Run(ctx context.Context, call Call, args ...string) Result {
 	cmd.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
+	err = cmd.Run()
 	switch ctx.Err() {
 	case context.DeadlineExceeded:
 		return Result{TimedOut, "", fmt.Sprintf("git timed out after %ds", int(call.Timeout.Seconds()))}
@@ -341,8 +369,12 @@ func (r Repo) Run(ctx context.Context, call Call, args ...string) Result {
 func (r Repo) Stream(ctx context.Context, call Call, read func(io.Reader) bool, args ...string) Result {
 	ctx, cancel := context.WithTimeout(ctx, call.Timeout)
 	defer cancel()
+	env, err := r.env(call)
+	if err != nil {
+		return Result{1, "", err.Error()}
+	}
 	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir, cmd.Env = r.Dir, r.env(call)
+	cmd.Dir, cmd.Env = r.Dir, env
 	if call.Input != "" {
 		cmd.Stdin = strings.NewReader(call.Input)
 	}

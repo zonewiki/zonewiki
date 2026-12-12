@@ -976,7 +976,7 @@ func TestStartKindLostUsersWithABadPackIndex(t *testing.T) {
 	_ = os.Remove(st.ConfigPath()) // testStore's
 	st.Cfg.GitEnabled = true
 	_ = os.RemoveAll(st.Cfg.Data)
-	if r := src.RunGit("-c", "uploadpack.allowFilter=true", "clone", "-q", "--filter=blob:none", "file://"+src.Cfg.Data, st.Cfg.Data); r.Code != 0 {
+	if r := pinnedFindGit(src.Cfg.Data, "-c", "uploadpack.allowFilter=true", "clone", "-q", "--filter=blob:none", "file://"+src.Cfg.Data, st.Cfg.Data); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	if err := startKindError(st); err != nil {
@@ -1108,7 +1108,7 @@ func TestStartKindLostUsersInAFolderOfAnotherOwner(t *testing.T) {
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
-		if r := st.RunGit("status"); !strings.Contains(r.Stderr, "dubious ownership") {
+		if r := pinnedFindGit(st.Cfg.Data, "status"); !strings.Contains(r.Stderr, "dubious ownership") {
 			t.Fatalf("git doesn't take the folder for another user's: %d %s", r.Code, r.Stderr)
 		}
 		err := startKindError(st)

@@ -287,7 +287,7 @@ A history git can't read (an object lost, a git that can't start) refuses the st
 So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git.
 Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.
 A `.git` symlink to nothing (its repository's volume unmounted) stops every start, with or without the settings file, and no new repository is made in its place.
-A `.git` git doesn't take for a repository (an empty folder: its volume unmounted; one with only `HEAD`, half written) stops every start too, with or without the settings file, before anything is written (`WikiFolderError`): else git's calls would find a repository above the data folder and write in it.
+A `.git` git doesn't take for a repository (an empty folder: its volume unmounted; one with only `HEAD`, half written) stops every start too, with or without the settings file, before anything is written (`WikiFolderError`); git's calls name the wiki's repository anyway, so none finds one above the data folder and writes in it (git's own maintenance is off, in `deployment.md`).
 Zonewiki says to restore the repository or remove the `.git` to start a new history.
 A bare repository as `.git` (`git clone --mirror` into it) stops the start there too: it has no working tree for the wiki's files, and Zonewiki says to clone it without `--mirror` or `--bare`.
 The history read is the `.git`'s own too, so such a `.git` isn't read as the history of a repository above.

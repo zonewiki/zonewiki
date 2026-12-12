@@ -1216,7 +1216,11 @@ Not detached, git reaps its own children; the compose files' `init: true` (a min
 git's own packing after a commit is off too (`gc.auto=0`, `maintenance.auto=false` in the same environment),
 since it runs inside the commit, and the request that made it, when its turn comes.
 
-Every git call finds its repository from the wiki's folder, where it runs, whatever environment Zonewiki was started with.
+Every git call names the wiki's own repository (`GIT_DIR=<folder>/.git`, `GIT_WORK_TREE=<folder>`, the folder made absolute: `Repo.env` in `go/internal/gitrepo`), whatever environment Zonewiki was started with.
+Git then looks for no repository: a `.git` it can't read (a garbage `HEAD`, an empty folder) is its "not a git repository", where looking from the folder up it took a repository around the wiki's folder for the wiki's, and reads came from it and commits and `user.name` went to it.
+A ceiling (`GIT_CEILING_DIRECTORIES`) wouldn't hold for a relative `ZONE_DATA`, which git ignores in it, or a path with a `:`, where git splits it.
+Only what is about another repository looks for one: the start's check for a repository around the folder (`outerRepo`, Layout), and an export's clone, which makes its own.
+Named, git also skips its check of who owns the folder (`safe.directory`): a data folder another user owns (root in a container on the host user's folder) has its history as any other.
 The variables git takes as local to a repository (`git rev-parse --local-env-vars`: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` and the others, with its `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n`) are left out of what Zonewiki inherits (`withoutRepoVars` in `go/internal/gitrepo`).
 So a `GIT_DIR` naming another repository (Zonewiki started from a git hook, or a shell that exports it) doesn't send the wiki's `user.name` and commits there.
 `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` aren't in git's list and stay; a caller's own additions for a repository or a call (`Repo.Env`, `Call.Env`: the wiki's `TZ`, `GIT_LITERAL_PATHSPECS=0`, `LC_ALL=C`) stay too.
