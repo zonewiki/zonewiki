@@ -121,6 +121,12 @@ const isOpenTab = view => view === 'open' || view === 'plan';
 const groupKey = (tab = st.tab) => 'zone-tasks-group:' + [location.pathname, app.appEl?.dataset.initList || '',
   app.appEl?.dataset.initTag || '', app.instanceId].join('|') + (tab ? `|tab:${tab.index}` : '');
 const initGroup = app.appEl?.dataset.initGroup || '';   // [[tasks: group=none|day|person|list]]
+// Today's choice was kept under '|today' until 2026-12: the first filter tab's.
+try {
+  const old = groupKey(null) + '|today', was = sessionStorage.getItem(old);
+  if (was !== null && sessionStorage.getItem(groupKey({ index: 0 })) === null) sessionStorage.setItem(groupKey({ index: 0 }), was);
+  sessionStorage.removeItem(old);
+} catch (_) {}
 // What the session remembers, by the control's names ('days' and 'list'
 // are from when it was the Plan switch).
 const STORED = { list: 'none', days: 'day', person: 'person', lists: 'list' };
@@ -140,12 +146,13 @@ function groupsOffered(tab = st.tab) {
     ...(several && app.listSet.size ? ['list'] : [])];
 }
 // The grouping a tab opens with: what this browser tab chose there, else
-// the filter tab's own, else the view's (group=), else Plan; one the tab
-// doesn't offer is Plan on Open and one list on a filter tab.
+// a filter tab's own (one list when it says none), Open's the view's
+// (group=), else Plan; one the tab doesn't offer is Plan on Open and one
+// list on a filter tab.
 function defaultGroup(tab = null) {
   let stored = null;
   try { stored = sessionStorage.getItem(groupKey(tab)); } catch (_) {}
-  const group = STORED[stored] || tab?.group || initGroup || 'day';
+  const group = STORED[stored] || (tab ? tab.group || 'none' : initGroup || 'day');
   return groupsOffered(tab).includes(group) ? group : tab ? 'none' : 'day';
 }
 const viewOf = group => group === 'none' ? 'open' : 'plan';
@@ -160,7 +167,7 @@ function openGroup() {
 }
 // filterTabView: how filter tab draws its tasks (and the board's sections
 // with it): its own choice, a link's ?view=<name>&group=, the tab's group,
-// the view's group=.
+// else one list.
 function filterTabView(tab, group = defaultGroup(tab)) {
   if (!groupsOffered(tab).includes(group)) group = 'none';
   if (group !== 'none') st.cut = group;

@@ -200,6 +200,33 @@ def test_a_saved_tab_shows_its_tasks_and_is_kept(page, wiki):
     expect(card(page, "Home tomorrow")).to_have_count(0)
 
 
+def test_a_later_tab_without_a_group_opens_flat(page, wiki):
+    """A filter tab after the first saved without a group opens Flat, not
+    the view's grouping (My tasks' Open opens Plan), and Open keeps the
+    view's. Today's grouping kept under the session's old key (`|today`,
+    until 2026-12) is the first filter tab's after a load."""
+    make_list(page, "chores")
+    page.request.post("/api/tasks", data={"title": "Work today", "tags": ["work"], "start_date": date.today().isoformat()})
+    page.goto("/tasks?mine=1")
+    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
+    tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}, {"name": "Work", "filter": "#work"}]
+    assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
+
+    page.goto("/tasks?mine=1&view=work")
+    active, cut = page.locator("#tasks-tabs .active"), page.locator(".tasks-cut")
+    expect(active).to_have_text(["Work"])
+    expect(cut.locator("[data-group=none]")).to_have_attribute("aria-pressed", "true")
+    page.locator("#tasks-tabs [data-view='open']").click()
+    expect(cut.locator("[data-group=day]")).to_have_attribute("aria-pressed", "true")
+
+    old = "zone-tasks-group:/tasks|||0|today"
+    page.evaluate(f"sessionStorage.clear(); sessionStorage.setItem('{old}', 'lists')")
+    page.goto("/tasks?mine=1&view=today")
+    expect(active).to_have_text(["Today"])
+    expect(cut.locator("[data-group=list]")).to_have_attribute("aria-pressed", "true")
+    assert page.evaluate(f"sessionStorage.getItem('{old}')") is None
+
+
 def test_focus_shows_everything_whose_start_date_has_arrived(page, wiki):
     # The plan date is a *start* date: from that day on the task is available.
     # A task that started days ago is simply part of Focus — not "carried over"

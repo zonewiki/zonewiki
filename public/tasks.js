@@ -688,7 +688,8 @@ const { headerTasksMenu, confirmDeadlineMove } = app;
 // field minus the word being typed.
 function filterTasks(query = filterQuery()) {
   // A filter tab is Open with its words (tasktabs.js); the filter field's
-  // words narrow it further.
+  // words narrow it further. Its words are parsed again on every call, not
+  // kept parsed: a date word (by:today, by:+1) then moves on at midnight.
   const tab = st.tab && st.activeView !== 'closed' ? parseFilter(st.tab.words, people, listHome, todayStr()) : null;
   return tasksInView(app.shownTasks(), parseFilter(query, people, listHome, todayStr()), tab ? 'open' : app.shown(), todayStr(), tab);
 }
