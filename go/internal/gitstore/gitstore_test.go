@@ -204,6 +204,11 @@ func TestGitstoreReadsFailWhereAFileIsNoPage(t *testing.T) {
 			t.Errorf("Read(%q): %v, not %v", slug, err, want)
 		}
 	}
+	// And so does the open, where a folder took the file's place after
+	// Read's look at it (here asked straight).
+	if _, _, err := st.readFile("notes/dir"); !errors.Is(err, syscall.EISDIR) {
+		t.Errorf("readFile of a folder: %v, not %v", err, syscall.EISDIR)
+	}
 	sock := filepath.Join(st.root, "notes", "s.md")
 	l, err := net.Listen("unix", sock)
 	if err != nil {

@@ -1,6 +1,7 @@
 package access
 
 import (
+	"errors"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 )
 
 // pullsWiki: a wiki whose main space is owner's alone (members =
@@ -246,5 +248,55 @@ func TestTheWikisGuideInAnotherCasePullsIn(t *testing.T) {
 	text := "# Guide\n\n@notes/style.md\n@diary.md\n"
 	if err := ac.GuidePullRefused(AsUser("dana"), ac.SafePath("Wiki-Guide"), text); err == nil {
 		t.Error("dana makes Wiki-Guide pull in the diary")
+	}
+}
+
+// guideReadingOf: the reading of what r kept, as spaceGuidesReading makes
+// it, with no guide read: its unlisted, failedIn and unlistedIn.
+func guideReadingOf(r guideReader) GuideReading {
+	return GuideReading{unlisted: r.unlisted, failedIn: r.failedIn, unlistedIn: r.unlistedIn}
+}
+
+// A guides listing that skipped a user's folder (spelled otherwise on
+// disk) leaves that user's place and every private space below it unread,
+// and no other place, not a user whose name starts alike; one that failed
+// as a whole leaves every place unread; a page skipped, or none, none.
+// keep and unread are asked straight: no file system makes these.
+func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
+	ac, _ := configAccess(t, entriesUser("bob", "")+entriesUser("bobby", "")+entriesUser("carol", ""))
+	writeSpace(t, ac, "garden", "members = carol:owns\n")
+	garden := ac.PlaceOf("spaces/garden/x")
+	bobs := place.Place{Kind: place.OfUser, Name: "bob", Space: "proj"}
+	bobbys := place.Place{Kind: place.OfUser, Name: "bobby", Space: "proj"}
+
+	r := guideReader{ac: ac, placeOf: ac.PlaceOf}
+	r.keep(&storage.Skipped{Entries: []string{"spaces/~/Bob: denied"}, Folders: []string{"spaces/~/Bob"}})
+	g := guideReadingOf(r)
+	for _, p := range []place.Place{bobs, ac.PlaceOf("spaces/~/bob/x")} {
+		if !g.unread(p) {
+			t.Errorf("%+v, below the skipped folder, read", p)
+		}
+	}
+	for _, p := range []place.Place{garden, bobbys} {
+		if g.unread(p) {
+			t.Errorf("%+v, not below the skipped folder, unread", p)
+		}
+	}
+	if !g.unreadAny() {
+		t.Error("a skipped folder: nothing unread")
+	}
+
+	w := guideReader{ac: ac, placeOf: ac.PlaceOf}
+	w.keep(errors.New("the listing failed"))
+	if g := guideReadingOf(w); !g.unread(garden) || !g.unread(bobs) || !g.unreadAny() {
+		t.Error("a listing failed as a whole: a place read")
+	}
+
+	for _, err := range []error{nil, &storage.Skipped{Entries: []string{"notes/s.md: no file"}}} {
+		n := guideReader{ac: ac, placeOf: ac.PlaceOf}
+		n.keep(err)
+		if g := guideReadingOf(n); g.unread(garden) || g.unread(bobs) || g.unreadAny() {
+			t.Errorf("keep(%v): a place unread", err)
+		}
 	}
 }
