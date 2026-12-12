@@ -169,10 +169,11 @@ func TestGitstoreTakesLostFoundBelowTheTopAsAFolder(t *testing.T) {
 	}
 }
 
-// A page's file that is no file, or a path through a file, fails Read and
-// Stat with an error that is not ErrNotExist (it may be a page that can't
-// be read now); a listing that meets a page's name on something that is no
-// file fails too, rather than reading it (a pipe would wait). Root gets
+// A page's file that is no file fails Read and Stat with an error that is
+// not ErrNotExist (it may be a page that can't be read now); a listing
+// that meets a page's name on something that is no file fails too, rather
+// than reading it (a pipe would wait). A path through a file (ENOTDIR) is
+// no page: not there, as /page/<file>/x was before the store. Root gets
 // around none of these.
 func TestGitstoreReadsFailWhereAFileIsNoPage(t *testing.T) {
 	t.Parallel()
@@ -184,7 +185,15 @@ func TestGitstoreReadsFailWhereAFileIsNoPage(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(st.root, "notes", "file"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, slug := range []string{"notes/dir", "notes/file/x"} {
+	for _, slug := range []string{"notes/file/x", "notes/file/x/y"} {
+		if _, _, err := st.Read(ctx, slug); !errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("Read(%q) through a file: %v", slug, err)
+		}
+		if there, err := storage.Exists(ctx, st, slug); there || err != nil {
+			t.Errorf("Exists(%q) through a file: %v, %v", slug, there, err)
+		}
+	}
+	for _, slug := range []string{"notes/dir"} {
 		if _, _, err := st.Read(ctx, slug); err == nil || errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Read(%q): %v", slug, err)
 		}

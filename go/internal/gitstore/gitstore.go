@@ -56,7 +56,8 @@ func Open(dir string, rules storage.NameRules) (*Store, error) {
 // user's page, or out of the wiki; one at the file's place too, which
 // resolves to itself where it leads nowhere), and the file system reads
 // the name as it is written (the path resolved is the path asked for).
-// ErrNotExist for a name the rules refuse and a path through a link; any
+// ErrNotExist for a name the rules refuse and a path through a link or a
+// file (throughAFile: /page/<file>/x is no page); any
 // other error where that can't be told, never the path then (no "no
 // link" taken for granted). What access's SafePath gives the writes that
 // go by paths until Land takes them (the storage design, B6.1).
@@ -77,7 +78,7 @@ func (s *Store) judge(slug string) (string, fs.FileInfo, error) {
 	target := filepath.Join(s.root, filepath.FromSlash(slug+".md"))
 	resolved, err := resolveStrictly(target)
 	if err != nil {
-		return "", nil, err
+		return "", nil, throughAFile(slug, err)
 	}
 	if resolved != target {
 		return "", nil, fmt.Errorf("%q leads through a link: %w", slug, storage.ErrNotExist)
@@ -87,7 +88,7 @@ func (s *Store) judge(slug string) (string, fs.FileInfo, error) {
 	case errors.Is(err, fs.ErrNotExist):
 		return target, nil, nil
 	case err != nil:
-		return "", nil, err
+		return "", nil, throughAFile(slug, err)
 	case st.Mode()&fs.ModeSymlink != 0:
 		return "", nil, fmt.Errorf("%q is a link: %w", slug, storage.ErrNotExist)
 	}
@@ -111,6 +112,16 @@ func (s *Store) pageFile(slug string) (string, fs.FileInfo, error) {
 		return "", nil, fmt.Errorf("%q: the page's file is no file (%v)", slug, st.Mode().Type())
 	}
 	return p, st, nil
+}
+
+// throughAFile: err, but ErrNotExist where it is ENOTDIR: a part of the
+// way to the page's file is a file (/page/<file>/x), so no page is there.
+// No other error is taken as "not there".
+func throughAFile(slug string, err error) error {
+	if errors.Is(err, syscall.ENOTDIR) {
+		return fmt.Errorf("%q leads through a file (%v): %w", slug, err, storage.ErrNotExist)
+	}
+	return err
 }
 
 // resolveStrictly: p's links followed as far as the path exists (as
@@ -159,7 +170,7 @@ func (s *Store) Read(ctx context.Context, slug string) (string, storage.Stamp, e
 		case err == nil:
 			err = fmt.Errorf("%q: its file changed while it was read", slug)
 		}
-		return "", storage.Stamp{}, err
+		return "", storage.Stamp{}, throughAFile(slug, err)
 	}
 }
 
