@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 	"zonewiki/internal/gitrepo"
@@ -150,8 +152,8 @@ func TestGitstoreLandTakesBackWhatItMade(t *testing.T) {
 }
 
 // An overwrite of two pages whose second placing fails and whose take-back
-// of the first fails too: ErrTakeBack, written anyway (not "nothing
-// written"), the first page in Written, uncommitted and alice's draft.
+// of the first fails too: ErrTakeBack (ErrNotCommitted), written anyway
+// (not "nothing written"), the first page in Written, uncommitted and alice's draft.
 func TestGitstoreLandSaysWhatAFailedTakeBackLeft(t *testing.T) {
 	t.Parallel()
 	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a.md": "# A\n", "b.md": "# B\n"})
@@ -164,8 +166,9 @@ func TestGitstoreLandSaysWhatAFailedTakeBackLeft(t *testing.T) {
 	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
 		{Rel: "a.md", Text: storagetest.Text("A2")}, {Rel: "b.md", Text: storagetest.Text("B2")},
 	}})
-	if !errors.Is(err, storage.ErrTakeBack) || !pagefiles.WrittenAnyway(err) || !slices.Equal(d.Written, []string{"a.md"}) || d.Version != "" {
-		t.Errorf("%+v, %v: want ErrTakeBack, written anyway, a.md written", d, err)
+	if !errors.Is(err, storage.ErrTakeBack) || !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.WrittenAnyway(err) ||
+		!slices.Equal(d.Written, []string{"a.md"}) || d.Version != "" {
+		t.Errorf("%+v, %v: want ErrTakeBack, not committed, written anyway, a.md written", d, err)
 	}
 	if drafts.DraftAuthor("a.md") != "alice" || drafts.DraftAuthor("b.md") != "" {
 		t.Errorf("drafts %v: want a.md alice's alone", drafts.by)
@@ -201,21 +204,23 @@ func gitLandUnreadable(t *testing.T, path string, mode fs.FileMode) {
 	}
 }
 
-// An Expect whose stat the disk refuses (a folder it may not search)
-// refuses the Landing with that error, not "not there": nothing written.
+// An Expect whose stat the disk refuses (a folder it may not search,
+// taken away while the Landing waits for the lock, its names judged and
+// its texts staged) refuses the Landing with that error, not "not
+// there": nothing written.
 func TestGitstoreLandRefusesAnExpectItCantStat(t *testing.T) {
 	t.Parallel()
 	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "locked/p.md": "# P\n"})
-	was := gitLandFiles(t, st)
-	gitLandUnreadable(t, filepath.Join(st.root, "locked"), 0)
-	d, err := st.Land(context.Background(), storage.Landing{User: "alice",
+	release := gitLandHeld(t, st, storage.Landing{User: "alice",
 		Writes: []storage.Write{{Rel: "index.md", Text: storagetest.Text("x")}}, Expect: []storage.Expect{{Rel: "locked/p.md"}}})
+	gitLandUnreadable(t, filepath.Join(st.root, "locked"), 0)
+	d, err := release()
 	if !errors.Is(err, fs.ErrPermission) || len(d.Written) != 0 {
 		t.Errorf("%+v, %v: want the stat's error", d, err)
 	}
 	os.Chmod(filepath.Join(st.root, "locked"), 0o755)
-	if now := gitLandFiles(t, st); !maps.Equal(now, was) {
-		t.Errorf("written though refused: %q, was %q", now, was)
+	if now := gitLandFiles(t, st); now["index.md"] != "# Home\n" || now["locked/p.md"] != "# P\n" {
+		t.Errorf("written though refused: %q", now)
 	}
 }
 
@@ -351,5 +356,247 @@ func TestGitstoreLandsPathsWrittenAbove(t *testing.T) {
 	}
 	if _, err := LandPaths(&o, st.root, storage.Landing{Message: "out"}, []string{"../x.md"}); err == nil {
 		t.Error("a path outside the wiki: no error")
+	}
+}
+
+// gitLandAltered: git as inner runs it, each answer as alter makes it of
+// the command's arguments.
+type gitLandAltered struct {
+	inner Git
+	alter func(args []string, r gitrepo.Result) gitrepo.Result
+}
+
+func (g gitLandAltered) RunGit(args ...string) gitrepo.Result {
+	return g.alter(args, g.inner.RunGit(args...))
+}
+
+func (g gitLandAltered) RunGitPaths(paths []string, args ...string) gitrepo.Result {
+	return g.alter(args, g.inner.RunGitPaths(paths, args...))
+}
+
+func (g gitLandAltered) RunGitShares(paths []string, args ...string) gitrepo.Result {
+	return g.alter(args, g.inner.RunGitShares(paths, args...))
+}
+
+func (g gitLandAltered) RunGitEnv(timeout time.Duration, input string, env []string, args ...string) gitrepo.Result {
+	return g.alter(args, g.inner.RunGitEnv(timeout, input, env, args...))
+}
+
+// A failure after the writes are placed (a stop at sync or commit, git
+// commit refused) says so in its class: ErrNotCommitted, written anyway,
+// the writes in Written and the writer's drafts; never a plain error.
+func TestGitstoreLandSaysWrittenNotCommittedAfterPlacing(t *testing.T) {
+	t.Parallel()
+	for _, stop := range []string{string(storage.StepSync), string(storage.StepCommit), "git commit"} {
+		st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a.md": "# A\n"})
+		o := st.opts
+		o.Hooks.Step = func(s storage.Step, _ storage.Landing) error {
+			if string(s) == stop {
+				return errors.New("stopped")
+			}
+			return nil
+		}
+		o.Git = gitLandAltered{st.opts.Git, func(args []string, r gitrepo.Result) gitrepo.Result {
+			if stop == "git commit" && slices.Contains(args, "commit") {
+				return gitrepo.Result{Code: 128, Stderr: "index.lock exists"}
+			}
+			return r
+		}}
+		d, err := st.With(o).Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "n.md", Text: storagetest.Text("N")}}})
+		if !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.WrittenAnyway(err) || !slices.Equal(d.Written, []string{"n.md"}) ||
+			drafts.DraftAuthor("n.md") != "alice" || d.Version != "" {
+			t.Errorf("%s: %+v, %v; drafts %v: want written, not committed", stop, d, err, drafts.by)
+		}
+	}
+}
+
+// gitLandHeld: st's commit lock held while l lands: Land started, the
+// lock held until its texts are staged (a temp in the wiki's top folder)
+// and then until the returned release; release hands back what Land did.
+func gitLandHeld(t *testing.T, st *Store, l storage.Landing) (release func() (storage.Landed, error)) {
+	t.Helper()
+	lock := st.opts.lock()
+	lock.Lock()
+	type result struct {
+		d   storage.Landed
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		d, err := st.Land(context.Background(), l)
+		done <- result{d, err}
+	}()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+		es, err := os.ReadDir(st.root)
+		if err != nil || time.Now().After(deadline) {
+			lock.Unlock()
+			t.Fatalf("never staged: %v", err)
+		}
+		if slices.ContainsFunc(es, func(e fs.DirEntry) bool { return strings.Contains(e.Name(), ".tmp-") }) {
+			break
+		}
+	}
+	release = sync.OnceValues(func() (storage.Landed, error) {
+		lock.Unlock()
+		r := <-done
+		return r.d, r.err
+	})
+	t.Cleanup(func() { release() })
+	return release
+}
+
+// The commit lock is held from the Expect checks to the commit: a page
+// rewritten while a Landing waits for the lock, its texts staged, refuses
+// it (ErrChanged) and stays as rewritten; a Landing that holds finds the
+// lock held at its sync and commit.
+func TestGitstoreLandHoldsTheLockFromItsExpectsToItsCommit(t *testing.T) {
+	t.Parallel()
+	var free []storage.Step
+	var st *Store
+	hooks := storage.Hooks{Step: func(s storage.Step, _ storage.Landing) error {
+		if st.opts.CommitLock.TryLock() {
+			st.opts.CommitLock.Unlock()
+			free = append(free, s)
+		}
+		return nil
+	}}
+	st, _ = gitLandStore(t, storagetest.Rules(), hooks, map[string]string{"index.md": "# Home\n", "p.md": "# P\n"})
+	p := filepath.Join(st.root, "p.md")
+	info, err := os.Lstat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := storage.Landing{User: "alice", Message: "m", Writes: []storage.Write{{Rel: "p.md", Text: storagetest.Text("mine")}},
+		Expect: []storage.Expect{{Rel: "p.md", At: stampOf(info)}}}
+	release := gitLandHeld(t, st, l)
+	if b, _ := os.ReadFile(p); string(b) != "# P\n" {
+		t.Errorf("placed before the lock: %q", b)
+	}
+	if err := os.WriteFile(p, []byte("theirs, longer\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := release(); !errors.Is(err, storage.ErrChanged) {
+		t.Errorf("%v: want ErrChanged", err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "theirs, longer\n" {
+		t.Errorf("the other write lost: %q", b)
+	}
+	if info, err = os.Lstat(p); err != nil {
+		t.Fatal(err)
+	}
+	l.Expect[0].At = stampOf(info)
+	if d, err := st.Land(context.Background(), l); err != nil || d.Version == "" || len(free) != 0 {
+		t.Errorf("%+v, %v; the lock free at %q", d, err, free)
+	}
+}
+
+// A move with a new text whose take-back fails elsewhere: Written and the
+// drafts name what is left changed, not the move's destination, moved
+// back and gone.
+func TestGitstoreLandNamesWhatIsLeftAfterAMoveTakenBack(t *testing.T) {
+	t.Parallel()
+	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "a.md": "# A\n", "d.md": "# D\n"})
+	st.failAt = func(what, path string) error {
+		if what == "back" && filepath.Base(path) == "d.md" || what == "write" && filepath.Base(path) == "e.md" {
+			return errors.New("refused " + what)
+		}
+		return nil
+	}
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
+		{Rel: "b.md", From: "a.md", Text: storagetest.Text("B")}, {Rel: "d.md", Text: storagetest.Text("D2")}, {Rel: "e.md", Text: storagetest.Text("E")},
+	}})
+	files := gitLandFiles(t, st)
+	if _, moved := files["b.md"]; !errors.Is(err, storage.ErrTakeBack) || !slices.Equal(d.Written, []string{"d.md"}) || moved || files["a.md"] != "# A\n" {
+		t.Errorf("%+v, %v; files %q: want d.md alone left", d, err, files)
+	}
+	if !maps.Equal(drafts.by, map[string]string{"d.md": "alice"}) {
+		t.Errorf("drafts %v: want d.md alice's alone", drafts.by)
+	}
+}
+
+// Placed is called once by every Land: once the writes are placed or
+// taken back, and where the Landing is refused before any is placed.
+func TestGitstoreLandCallsPlacedOnce(t *testing.T) {
+	t.Parallel()
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n"})
+	st.failAt = func(what, path string) error {
+		if what == "write" && filepath.Base(path) == "fails.md" {
+			return errors.New("the disk refused")
+		}
+		return nil
+	}
+	for name, l := range map[string]storage.Landing{
+		"landed":     {Writes: []storage.Write{{Rel: "n.md", Text: storagetest.Text("N")}}},
+		"bad name":   {Writes: []storage.Write{{Rel: "../n.md", Text: storagetest.Text("N")}}},
+		"changed":    {Writes: []storage.Write{{Rel: "m.md", Text: storagetest.Text("M")}}, Expect: []storage.Expect{{Rel: "index.md"}}},
+		"not there":  {Writes: []storage.Write{{Rel: "gone.md"}}},
+		"taken back": {Writes: []storage.Write{{Rel: "o.md", Text: storagetest.Text("O")}, {Rel: "fails.md", Text: storagetest.Text("F")}}},
+	} {
+		n := 0
+		l.User, l.Message, l.Placed = "alice", name, func() { n++ }
+		if _, err := st.Land(context.Background(), l); (err == nil) != (name == "landed") || n != 1 {
+			t.Errorf("%s: %v, Placed called %d times", name, err, n)
+		}
+	}
+}
+
+// Git's commit made but named neither by its output nor by git log: the
+// hook still hears of it (Version ""), as the commit counts all the same.
+func TestGitstoreLandTellsOfACommitGitDidntName(t *testing.T) {
+	t.Parallel()
+	var told []storage.Landed
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{Landed: func(_ storage.Landing, d storage.Landed) { told = append(told, d) }},
+		map[string]string{"index.md": "# Home\n"})
+	st.opts.Git = gitLandAltered{st.opts.Git, func(args []string, r gitrepo.Result) gitrepo.Result {
+		switch {
+		case slices.Contains(args, "commit"):
+			r.Stdout = ""
+		case slices.Contains(args, "log"):
+			r.Code = 128
+		}
+		return r
+	}}
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "n.md", Text: storagetest.Text("N")}}})
+	if err != nil || d.Version != "" || len(told) != 1 || !slices.Equal(told[0].Changed, []string{"n.md"}) {
+		t.Errorf("%+v, %v; told %+v", d, err, told)
+	}
+}
+
+// The folders a Land makes get the mode the wiki's other writes give them
+// (0777 less the umask), so a group-writable wiki's group can write in
+// them. Not parallel: the umask is the process's.
+func TestGitstoreLandMakesFoldersAsTheWikiDoes(t *testing.T) {
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n"})
+	defer syscall.Umask(syscall.Umask(0o002))
+	if _, err := st.Land(context.Background(), storage.Landing{Writes: []storage.Write{
+		{Rel: "n/deep/p.md", Text: storagetest.Text("P")}, {Rel: "m/index.md", From: "index.md"}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"n", "n/deep", "m"} {
+		if info, err := os.Stat(filepath.Join(st.root, dir)); err != nil || info.Mode().Perm() != 0o775 {
+			t.Errorf("%s: %v, %v; want 0775", dir, info.Mode(), err)
+		}
+	}
+}
+
+// A move into a folder that is there when its Landing begins, and that an
+// empty folder's removal takes away before the lock is its, still lands:
+// a move's folders are made under the commit lock, where what removes an
+// empty folder holds it too.
+func TestGitstoreLandMakesAMovesFolderUnderTheLock(t *testing.T) {
+	t.Parallel()
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "m.md": "# M\n"})
+	x := filepath.Join(st.root, "x")
+	if err := os.Mkdir(x, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	st.failAt = func(what, path string) error {
+		if what == "write" && filepath.Base(path) == "m.md" {
+			return os.Remove(x)
+		}
+		return nil
+	}
+	if d, err := st.Land(context.Background(), storage.Landing{Writes: []storage.Write{{Rel: "x/m.md", From: "m.md"}}}); err != nil || d.Version == "" {
+		t.Errorf("%+v, %v; want the move landed", d, err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
@@ -68,7 +69,9 @@ const landBusyTries = 3
 // none, an Expect that doesn't hold refusing them), and the sync, the
 // commit and the hook run under CommitMu; with Paths the files are on
 // disk, and the sync and the steps sync and commit run before it, as they
-// did before Land took the writes.
+// did before Land took the writes. A Writes failure after they are placed
+// is storage.ErrNotCommitted (pagefiles.WrittenAnyway); one before says
+// nothing was written (storage's Lander).
 //
 // sha is the commit, "" when no commit was made or git didn't name it;
 // only err says whether Land failed. A failure (a sync the disk refused,
@@ -88,8 +91,12 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // A Landing the store refuses for now (ErrBusy) is handed in again, up to
 // landBusyTries times; one whose adds (a write expected not to be there)
 // the wiki has no room for (CheckRoom) is refused before the store is
-// asked.
+// asked. l.Placed is called once, whatever the answer (storage.Landing's).
 func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, err error) {
+	if l.Placed != nil {
+		l.Placed = sync.OnceFunc(l.Placed)
+		defer l.Placed()
+	}
 	defer func() {
 		if err != nil {
 			oplog.Logf("commit %q: %v", l.Message, err)

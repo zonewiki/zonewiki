@@ -100,7 +100,15 @@ func (s *Store) With(opts Options) *Store {
 }
 
 // Land: l, all or none but for its MayFail writes (storage.Lander).
+// Folders are removed (drop) only under the commit lock, where a move's
+// are made (placeOne), so neither undoes the other's.
 func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, error) {
+	placed := sync.OnceFunc(func() {
+		if l.Placed != nil {
+			l.Placed()
+		}
+	})
+	defer placed()
 	if err := s.opts.landable(ctx); err != nil {
 		return storage.Landed{}, err
 	}
@@ -108,23 +116,23 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	if err != nil {
 		return storage.Landed{}, err
 	}
-	defer p.drop()
-	if err := p.stage(s.opts.Sync); err != nil {
-		return storage.Landed{}, err
-	}
+	err = p.stage(s.opts.Sync)
 	lock := s.opts.lock()
 	lock.Lock()
 	defer lock.Unlock()
-	if err := s.expect(l.Expect); err != nil {
-		return storage.Landed{}, err
+	defer placed()
+	defer p.drop()
+	if err == nil {
+		err = s.expect(l.Expect)
 	}
-	if err := p.readBefore(); err != nil {
+	if err == nil {
+		err = p.readBefore()
+	}
+	if err != nil {
 		return storage.Landed{}, err
 	}
 	d, err := p.place()
-	if l.Placed != nil {
-		l.Placed()
-	}
+	placed()
 	if err != nil {
 		s.opts.keepDrafts(l.User, d.Written)
 		return d, err
@@ -140,7 +148,16 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	}
 	c, err := landPlaced(&s.opts, s.root, l, p.touched())
 	d.Version, d.Parent, d.Changed, d.Tells = c.Version, c.Parent, c.Changed, c.Tells
-	return d, err
+	return d, notCommitted(err)
+}
+
+// notCommitted: err, from a Land whose writes are placed, as saying so
+// (storage.ErrNotCommitted, pagefiles' WrittenAnyway); nil for nil.
+func notCommitted(err error) error {
+	if err == nil {
+		return nil
+	}
+	return pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, err))
 }
 
 // landPlan: a Landing's writes, by their paths, and what Land keeps while
@@ -206,23 +223,20 @@ func (s *Store) writable(rel string) (string, error) {
 	return target, nil
 }
 
-// stage: the folders each text and move needs made, and each text in a
-// temp file beside its place (synced when synced); the first error.
+// stage: the folders each text needs made, and each text in a temp file
+// beside its place (synced when synced); the first error. A move's
+// folders are made as it is placed (placeOne), under the commit lock.
 func (p *landPlan) stage(synced bool) error {
 	var at []int
 	var paths, texts []string
 	for i, w := range p.l.Writes {
-		if w.Text == nil && w.From == "" {
+		if w.Text == nil {
 			continue
 		}
-		made, err := makeFolders(filepath.Dir(p.to[i]))
-		p.made = append(made, p.made...)
-		if err != nil {
+		if err := p.makeFolders(i); err != nil {
 			return err
 		}
-		if w.Text != nil {
-			at, paths, texts = append(at, i), append(paths, p.to[i]), append(texts, *w.Text)
-		}
+		at, paths, texts = append(at, i), append(paths, p.to[i]), append(texts, *w.Text)
 	}
 	staged, errs := atomicfile.StageTexts(paths, texts, synced)
 	p.staged = make([]*atomicfile.Staged, len(p.l.Writes))
@@ -230,6 +244,14 @@ func (p *landPlan) stage(synced bool) error {
 		p.staged[i] = staged[j]
 	}
 	return errors.Join(errs...)
+}
+
+// makeFolders: the folders write i's place needs made, noted to be
+// dropped.
+func (p *landPlan) makeFolders(i int) error {
+	made, err := makeFolders(filepath.Dir(p.to[i]))
+	p.made = append(made, p.made...)
+	return err
 }
 
 // makeFolders: dir and the folders above it that aren't there, made; the
@@ -244,7 +266,7 @@ func makeFolders(dir string) ([]string, error) {
 	}
 	var made []string
 	for i := len(missing) - 1; i >= 0; i-- {
-		if err := os.Mkdir(missing[i], 0o755); err != nil {
+		if err := os.Mkdir(missing[i], 0o777); err != nil { // less the umask, as the wiki's other writes
 			return made, err
 		}
 		made = append([]string{missing[i]}, made...)
@@ -365,7 +387,7 @@ func (p *landPlan) place() (storage.Landed, error) {
 			}
 			err = fmt.Errorf("gitstore: write %d, %q: %w", i, w.Rel, err)
 			if left, berr := p.takeBack(); berr != nil {
-				return storage.Landed{Written: left}, pagefiles.NotCommitted(fmt.Errorf("%w: %w; taking back: %w", storage.ErrTakeBack, err, berr))
+				return storage.Landed{Written: left}, notCommitted(fmt.Errorf("%w: %w; taking back: %w", storage.ErrTakeBack, err, berr))
 			}
 			return storage.Landed{}, err
 		}
@@ -392,6 +414,9 @@ func (p *landPlan) placeOne(i int) error {
 		if _, err := os.Lstat(to); !notThere(err) {
 			return fmt.Errorf("a move onto what is there: %w", fs.ErrExist)
 		}
+		if err := p.makeFolders(i); err != nil {
+			return err
+		}
 		if err := atomicfile.Rename(from, to); err != nil {
 			return err
 		}
@@ -399,9 +424,11 @@ func (p *landPlan) placeOne(i int) error {
 		if w.Text == nil {
 			return nil
 		}
-		p.before[to] = p.before[from]
 	}
 	old, was := p.before[to]
+	if from != "" {
+		old, was = p.before[from], true // what the move brought, put back before the move back
+	}
 	if w.Text == nil {
 		if err := atomicfile.Remove(to); err != nil {
 			return err

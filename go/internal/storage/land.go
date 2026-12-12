@@ -13,21 +13,32 @@ import (
 )
 
 // The errors Land answers with, beside a store's own, each tested with
-// errors.Is. Each says nothing was written.
+// errors.Is. ErrChanged, ErrBusy and ErrBadName say nothing was written;
+// ErrNotCommitted (and ErrTakeBack, which is one) says something was.
 var (
 	// ErrChanged: an Expect did not hold when the store looked, under its
-	// own lock or in its transaction: read again and decide again.
+	// own lock or in its transaction. The caller reads again and decides
+	// again.
 	ErrChanged = errors.New("changed since it was read")
-	// ErrBusy: refused for now (a lock, a timeout): the same Landing may
-	// be handed in again.
+	// ErrBusy: refused for now (a lock, a timeout). The caller may hand
+	// the same Landing in again.
 	ErrBusy = errors.New("the store is busy")
 	// ErrBadName: a Write's Rel or From, or an Expect's Rel, that the
-	// name rules refuse.
+	// name rules refuse. The caller tells its user the name is refused.
 	ErrBadName = errors.New("a name the store's rules refuse")
+	// ErrNotCommitted: the writes are in place, but no version was made
+	// (the git store: its folders' sync, git, a step's stop failed after
+	// placing). Landed.Written names them; they are User's drafts, which
+	// a later version takes. The caller keeps what rests on them (never
+	// undoing the write as if nothing was written) and tells its user the
+	// change is written but not committed.
+	ErrNotCommitted = errors.New("no version made")
 	// ErrTakeBack: a write failed and so did the taking back of those
-	// placed before it: what is left stays, without a version, and
-	// Landed.Written names it (a store that places files one by one: the
-	// git store). Unlike the others it says something was written.
+	// placed before it (a store that places files one by one: the git
+	// store): what is left stays, as with ErrNotCommitted, which every
+	// ErrTakeBack also is; Landed.Written names only the rels left
+	// changed, so the Landing is in place in part. The caller does as for
+	// ErrNotCommitted and tells its user the change is in part written.
 	ErrTakeBack = errors.New("a failed write could not be taken back")
 )
 
@@ -41,9 +52,12 @@ type Landing struct {
 	Writes  []Write // placed in the order given; all or none, but for the MayFail ones
 	Expect  []Expect
 	Draft   bool // put in place, no version made; User kept as the writer of each
-	// Placed: called once the writes are in place or taken back, before
-	// the store makes the version, under its lock (the task files' view
-	// given back, B6.3b); nil: nothing.
+	// Placed: called once by each Land (the task files' view given back,
+	// B6.3b): once the writes are in place or taken back, before the
+	// store makes the version, under its lock; and where the Landing is
+	// refused before any write is placed, before Land returns. Not on
+	// ErrBusy: the Landing may be handed in again, and the caller gives
+	// it back where it doesn't (store.LandWrites does). Nil: nothing.
 	Placed func()
 }
 
@@ -97,7 +111,8 @@ type Hooks struct {
 	// Landed: after each version, in the versions' order, before the
 	// next Land may begin (so it may not Land itself); nil: none (a
 	// test's store). A store that keeps no history calls it after each
-	// Land that is no draft, Version "".
+	// Land that is no draft, Version ""; so does the git store for a
+	// version git made but didn't name.
 	Landed func(Landing, Landed)
 	// Step: a test's stop of a Land at sync or commit (a store with such
 	// steps: the git store), the Landing failing with its error; nil:
@@ -107,11 +122,11 @@ type Hooks struct {
 
 // Lander: the one way what a store holds changes. err == nil: every write
 // but the reported MayFail ones is in place, in one version unless Draft
-// or nothing changed, and the hook has run. ErrChanged, ErrBusy,
-// ErrBadName, or the store's own error naming the write that failed:
-// nothing of the Landing is in place. Any other error (ErrTakeBack, a
-// version the git store couldn't make): no version, and Landed.Written
-// names what is in place all the same, uncommitted, User's drafts.
+// or nothing changed, and the hook has run. ErrNotCommitted (ErrTakeBack
+// among them): no version, and Landed.Written names what is in place all
+// the same, uncommitted, User's drafts. Any other error (ErrChanged,
+// ErrBusy, ErrBadName, or the store's own, naming the write that failed
+// or what it couldn't look at): nothing of the Landing is in place.
 type Lander interface {
 	Land(ctx context.Context, l Landing) (Landed, error)
 }

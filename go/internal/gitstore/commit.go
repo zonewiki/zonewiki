@@ -102,8 +102,9 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (storage.
 
 // commitRels: rels committed as l.User's (o.Author), under the commit
 // lock (held: another's add between this add and its commit would go into
-// this commit), the drafts of rels forgotten and the hook called; nothing
-// to commit is no error and no version. An error (git's) leaves rels
+// this commit), the drafts of rels forgotten and the hook called (also
+// for a commit git didn't name: Version ""); nothing to commit is no
+// error, no version and no hook. An error (git's) leaves rels
 // l.User's drafts.
 func commitRels(o *Options, root string, l storage.Landing, rels []string) (storage.Landed, error) {
 	d := storage.Landed{}
@@ -122,7 +123,7 @@ func commitRels(o *Options, root string, l storage.Landing, rels []string) (stor
 	if o.Drafts != nil {
 		o.Drafts.ForgetDrafts(rels...)
 	}
-	if d.Version != "" && o.Hooks.Landed != nil {
+	if len(d.Changed) > 0 && o.Hooks.Landed != nil { // a commit made, named or not
 		o.Hooks.Landed(l, d)
 	}
 	return d, nil
