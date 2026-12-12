@@ -1,5 +1,6 @@
 // The git store's walk of the pages (Names, List, Texts) and its folders
-// one level at a time (Folders): access's walk of the wiki (walkPages),
+// one level at a time (Folders), and whether a name is taken in any case
+// (Taken): access's walk of the wiki (walkPages),
 // with the name rules handed in and a scope in place of its under, and
 // every error of the file system returned, never taken for fewer pages:
 // an entry it can't read is skipped and named (storage.Skipped).
@@ -146,8 +147,8 @@ func (s *Store) List(ctx context.Context, in storage.Scope, see func(storage.Pag
 
 // Texts: the walk's pages, each read, with the facts of the file read.
 func (s *Store) Texts(ctx context.Context, in storage.Scope, see func(storage.PageInfo, string) bool) error {
-	return s.walk(ctx, in, func(p, slug string, _ fs.DirEntry) (bool, error) {
-		text, st, err := readFile(p)
+	return s.walk(ctx, in, func(_, slug string, _ fs.DirEntry) (bool, error) {
+		text, st, err := s.readFile(slug)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			return true, nil
@@ -226,4 +227,50 @@ func (s *Store) holdsFile(ctx context.Context, dir, rel string) (bool, error) {
 		return filepath.SkipAll
 	})
 	return found, err
+}
+
+// Taken: something lies at rel (a clean rel: CleanRel; an error for any
+// other) in the wiki's folder, each part of the way in any case
+// (strings.EqualFold, wider than git's ASCII: on disk more names are
+// taken, never fewer), each but the last a folder, the last anything (a
+// file, a folder, empty or not): whether a space's or a user's name is
+// taken (access's FolderLies). A folder on the way that can't be listed
+// is the error, never "not taken"; only one that isn't there holds
+// nothing.
+func (s *Store) Taken(ctx context.Context, rel string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if !storage.CleanRel(rel) {
+		return false, fmt.Errorf("%q: no name the store holds", rel)
+	}
+	return liesFolded(s.root, strings.Split(rel, "/"))
+}
+
+// liesFolded: the path of names lies in dir, each name in any case
+// (EqualFold), each but the last a folder (a link is none), the last
+// anything (Taken).
+func liesFolded(dir string, names []string) (bool, error) {
+	entries, err := os.ReadDir(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	for _, e := range entries {
+		if !strings.EqualFold(e.Name(), names[0]) {
+			continue
+		}
+		if len(names) == 1 {
+			return true, nil
+		}
+		if !e.IsDir() {
+			continue
+		}
+		if lies, err := liesFolded(filepath.Join(dir, e.Name()), names[1:]); lies || err != nil {
+			return lies, err
+		}
+	}
+	return false, nil
 }

@@ -414,3 +414,20 @@ func TestGitstoreListingsSkipWhatTheyCantRead(t *testing.T) {
 		}
 	}
 }
+
+// Taken goes through each folder on the way in any case, and a folder it
+// can't list is the error, never "not taken" (access's FolderLies reads it
+// as taken).
+func TestGitstoreTakenFailsWhereAFolderCantBeListed(t *testing.T) {
+	t.Parallel()
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"spaces/~/Alice/p.md": "# P\n"})
+	ctx := context.Background()
+	if taken, err := st.Taken(ctx, "spaces/~/alice"); err != nil || !taken {
+		t.Fatalf("Alice in another case: %v, %v", taken, err)
+	}
+	gitstoreUnlistable(t, st, "spaces/~/bob")
+	deep := "spaces/~/bob" + strings.Repeat("/"+strings.Repeat("d", 250), 20) + "/x"
+	if taken, err := st.Taken(ctx, deep); err == nil {
+		t.Errorf("past a folder it can't list: %v and no error", taken)
+	}
+}

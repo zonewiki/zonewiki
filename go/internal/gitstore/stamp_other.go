@@ -9,6 +9,8 @@ package gitstore
 
 import (
 	"io/fs"
+	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -23,3 +25,11 @@ const openFlags = 0
 
 // linkInPlace: an open with no flags tells no link apart.
 func linkInPlace(error) bool { return false }
+
+// openInRoot: the file rel (a clean slash path) in the folder root, as
+// os.Open opens it: a folder on the way swapped for a link after the path
+// was looked at is gone through here (Read's os.SameFile still keeps a
+// file other than the one judged from being read).
+func openInRoot(root, rel string) (*os.File, error) {
+	return os.Open(filepath.Join(root, filepath.FromSlash(rel)))
+}

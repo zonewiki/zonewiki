@@ -1,8 +1,8 @@
 // The git store: the wiki as a folder of files under git, behind the
 // storage interface (internal/storage). Its pages are read here: a slug's
 // file and the link rules that keep it the file the slug names (Read,
-// Stat); the walk of the pages is walk.go's. Nothing above the store uses
-// it yet (storage plan, piece B4.1).
+// Stat, PagePath); the walk of the pages and Taken are walk.go's. The
+// wiki's store (internal/store, OpenPages) opens it.
 
 package gitstore
 
@@ -49,15 +49,27 @@ func Open(dir string, rules storage.NameRules) (*Store, error) {
 	return &Store{root: root, rules: rules}, nil
 }
 
-// pageFile: the file of the page slug, where the slug names one the wiki
-// may open: the name rules pass it, and nothing on the way to it is a
-// symlink (a link would take a shared page's name to another user's page,
-// or out of the wiki), and the file system reads the name as it is written
-// (the path resolved is the path asked for). ErrNotExist for a name the
-// rules refuse, a path through a link and a file that isn't there; any
-// other error where that can't be told (no "no link" taken for granted),
-// or where the file is no regular file (a folder, a pipe).
-func (s *Store) pageFile(slug string) (string, fs.FileInfo, error) {
+// PagePath: the file of the page slug, there or not, where the slug
+// names one the wiki may open: the name rules pass it, nothing on the way
+// to it is a symlink (a link would take a shared page's name to another
+// user's page, or out of the wiki; one at the file's place too, which
+// resolves to itself where it leads nowhere), and the file system reads
+// the name as it is written (the path resolved is the path asked for).
+// ErrNotExist for a name the rules refuse and a path through a link; any
+// other error where that can't be told, never the path then (no "no
+// link" taken for granted). What access's SafePath gives the writes that
+// go by paths until Land takes them (the storage design, B6.1).
+func (s *Store) PagePath(ctx context.Context, slug string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	p, _, err := s.judge(slug)
+	return p, err
+}
+
+// judge: PagePath's file, and its facts by an lstat (nil where nothing is
+// there).
+func (s *Store) judge(slug string) (string, fs.FileInfo, error) {
 	if !s.rules.PageOK(slug) {
 		return "", nil, fmt.Errorf("%q: %w", slug, storage.ErrNotExist)
 	}
@@ -69,17 +81,33 @@ func (s *Store) pageFile(slug string) (string, fs.FileInfo, error) {
 	if resolved != target {
 		return "", nil, fmt.Errorf("%q leads through a link: %w", slug, storage.ErrNotExist)
 	}
-	// A link that leads nowhere resolves to itself: it is no page either.
 	st, err := os.Lstat(target)
 	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return target, nil, nil
 	case err != nil:
 		return "", nil, err
 	case st.Mode()&fs.ModeSymlink != 0:
 		return "", nil, fmt.Errorf("%q is a link: %w", slug, storage.ErrNotExist)
+	}
+	return target, st, nil
+}
+
+// pageFile: the file of the page slug and its facts, where it is there
+// (judge) and is a regular file: ErrNotExist where judge says so or
+// nothing is there, an error for a folder, a pipe or anything else that
+// is no regular file.
+func (s *Store) pageFile(slug string) (string, fs.FileInfo, error) {
+	p, st, err := s.judge(slug)
+	switch {
+	case err != nil:
+		return "", nil, err
+	case st == nil:
+		return "", nil, fmt.Errorf("%q: %w", slug, storage.ErrNotExist)
 	case !st.Mode().IsRegular():
 		return "", nil, fmt.Errorf("%q: the page's file is no file (%v)", slug, st.Mode().Type())
 	}
-	return target, st, nil
+	return p, st, nil
 }
 
 // resolveStrictly: p's links followed as far as the path exists (as
@@ -115,11 +143,11 @@ func (s *Store) Read(ctx context.Context, slug string) (string, storage.Stamp, e
 		if err := ctx.Err(); err != nil {
 			return "", storage.Stamp{}, err
 		}
-		p, judged, err := s.pageFile(slug)
+		_, judged, err := s.pageFile(slug)
 		if err != nil {
 			return "", storage.Stamp{}, err
 		}
-		text, st, err := readFile(p)
+		text, st, err := s.readFile(slug)
 		switch {
 		case err == nil && os.SameFile(judged, st):
 			return text, stampOf(st), nil
@@ -136,19 +164,21 @@ func (s *Store) Read(ctx context.Context, slug string) (string, storage.Stamp, e
 // between its look and its open.
 const readTries = 3
 
-// errSwapped: readFile's error for a link where it was to open a file
-// (openFlags' O_NOFOLLOW where the system has it).
+// errSwapped: readFile's error for a link where it was to open a file or
+// go through a folder (openInRoot, where the system can tell).
 var errSwapped = errors.New("a link in the file's place")
 
-// readFile: the text of the regular file at p and its facts, as of the
-// open file; an error for anything that is no regular file, which is never
+// readFile: the text of the regular file of the page slug and its facts,
+// as of the open file, opened through no link on the way (openInRoot: a
+// folder swapped for a link after the look at the path is not gone
+// through); an error for anything that is no regular file, which is never
 // opened for reading past that (a pipe would wait: openFlags), or for a
-// link at p (errSwapped).
-func readFile(p string) (string, fs.FileInfo, error) {
-	f, err := os.OpenFile(p, os.O_RDONLY|openFlags, 0)
+// link at its place or on the way (errSwapped).
+func (s *Store) readFile(slug string) (string, fs.FileInfo, error) {
+	f, err := openInRoot(s.root, slug+".md")
 	if err != nil {
 		if linkInPlace(err) {
-			err = fmt.Errorf("%s: %w", p, errSwapped)
+			err = fmt.Errorf("%s: %w", slug, errSwapped)
 		}
 		return "", nil, err
 	}
@@ -158,7 +188,7 @@ func readFile(p string) (string, fs.FileInfo, error) {
 		return "", nil, err
 	}
 	if !st.Mode().IsRegular() {
-		return "", nil, fmt.Errorf("%s is no file (%v)", p, st.Mode().Type())
+		return "", nil, fmt.Errorf("%s is no file (%v)", slug, st.Mode().Type())
 	}
 	var b bytes.Buffer // sized as os.ReadFile sizes its buffer: one read, one copy
 	b.Grow(int(st.Size()) + bytes.MinRead)

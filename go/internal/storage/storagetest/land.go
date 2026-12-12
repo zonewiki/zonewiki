@@ -27,9 +27,8 @@ type StoreMaker func(t *testing.T, rules storage.NameRules, hooks storage.Hooks,
 // (take the line out) and for one that lacks one not listed: the list only
 // gets shorter, and is empty when both stores are whole (B6.8).
 var onlyYet = map[string]string{
-	"git Land":  "B6.1a",
-	"git Size":  "B6.2b",
-	"git Taken": "B4.2",
+	"git Land": "B6.1a",
+	"git Size": "B6.2b",
 }
 
 // storeContract: an operation of storage.Store beyond the pages: whether

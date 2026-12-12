@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
 
@@ -41,5 +42,43 @@ func TestGitstoreReadsNoLinkSwappedInBetweenItsLookAndItsOpen(t *testing.T) {
 		if text, _, err := st.Read(ctx, "a"); err == nil && text != "mine\n" {
 			t.Fatalf("read %q through a link swapped in, after %d reads", text, reads)
 		}
+	}
+}
+
+// A folder on the way to a page that a link to another folder takes the
+// place of, again and again, while the page is read (between the store's
+// look at the path and its open) never has the page read through the
+// link: Read and Texts read the file in the wiki's own folders or fail.
+func TestGitstoreReadsNoFolderSwappedForALinkOnTheWay(t *testing.T) {
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"d/a.md": "mine\n"})
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "a.md"), []byte("secret\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	dir, kept := filepath.Join(st.root, "d"), filepath.Join(st.root, "kept")
+	var stop atomic.Bool
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for !stop.Load() {
+			_ = os.Rename(dir, kept)
+			_ = os.Symlink(outside, dir)
+			_ = os.Remove(dir)
+			_ = os.Rename(kept, dir)
+		}
+	}()
+	defer func() { stop.Store(true); <-done }()
+	ctx := context.Background()
+	reads := 0
+	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); reads++ {
+		if text, _, err := st.Read(ctx, "d/a"); err == nil && text != "mine\n" {
+			t.Fatalf("Read: %q through a folder swapped for a link, after %d reads", text, reads)
+		}
+		_ = st.Texts(ctx, storage.Under("d"), func(_ storage.PageInfo, text string) bool {
+			if text != "mine\n" {
+				t.Fatalf("Texts: %q through a folder swapped for a link, after %d reads", text, reads)
+			}
+			return true
+		})
 	}
 }
