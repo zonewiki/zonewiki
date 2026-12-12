@@ -632,8 +632,11 @@ var storageLayerImports = map[string]map[string]string{
 // storageLayerTestImports: what the tests of storageLayerImports' folders
 // may import besides, each with why.
 var storageLayerTestImports = map[string]map[string]string{
-	"internal/gitstore":    {"zonewiki/internal/storage/storagetest": "the contract every store's tests run"},
-	"internal/sqlitestore": {"zonewiki/internal/storage/storagetest": "the contract every store's tests run"},
+	"internal/gitstore": {"zonewiki/internal/storage/storagetest": "the contract every store's tests run"},
+	"internal/sqlitestore": {
+		"zonewiki/internal/storage/storagetest": "the contract every store's tests run",
+		"zonewiki/internal/gitstore":            "a tree loaded into the store read back as the git store reads it, and the two measured on one tree (BenchmarkStores)",
+	},
 }
 
 // TestStoragesImportOnlyLeaves: the files of the storage interface and its
