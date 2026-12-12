@@ -92,7 +92,7 @@ func TestAnEndCountsThePagesPastAnAssetsThatIsNoFolder(t *testing.T) {
 			} else if err := os.Symlink(t.TempDir(), at); err != nil {
 				t.Fatal(err)
 			}
-			if _, holds := ac.FolderHolds("spaces/garden"); !holds {
+			if _, holds, _ := ac.FolderHolds("spaces/garden"); !holds {
 				t.Errorf("%s as a %s: beds.md isn't counted", name, kind)
 			}
 		}

@@ -705,6 +705,7 @@ type spaceEnd struct {
 	name, from string
 	paths      []string
 	holds      bool
+	others     []string // what else its folder holds (FolderHolds)
 	pages      string
 	to         place.Place
 	toTitle    string
@@ -851,14 +852,14 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText s
 	}
 	end := spaceEnd{name: name, from: p.Folder(), space: sp, place: p, held: held, namesLists: sps.Sees(p, user)}
 	end.alone, end.makePrivate = sps.endAlone(user, name, p)
-	end.paths, end.holds = sps.FolderHolds(end.from)
+	end.paths, end.holds, end.others = sps.FolderHolds(end.from)
 	end.files = sps.UploadsKept(end.from)
 	switch {
 	case !end.holds:
 		end.pages = ""
 	case pages == SpacePagesDelete:
 		end.pages = pages
-		if !sps.folderListed(end.from, func(string) {}) {
+		if !sps.folderListed(end.from, func(string) {}) || sps.endDeleteUnkept(end.from, end.others) {
 			return spaceEnd{}, refusal.Refuse(content.MsgFolderDeleteUnread, end.from)
 		}
 	case pages == SpacePagesMove:
@@ -868,6 +869,25 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText s
 		return spaceEnd{}, refusal.Refuse(msgSpaceEndHow)
 	}
 	return end, nil
+}
+
+// endDeleteUnkept: the delete of a space's pages would lose what else
+// its folder holds (others: FolderHolds), which the question doesn't
+// count, unless git keeps each as it is (tracked, unchanged); a git that
+// can't say, or none, keeps nothing. The files go to the log.
+func (sps *Spaces) endDeleteUnkept(folder string, others []string) bool {
+	if len(others) == 0 {
+		return false
+	}
+	tracked, err := sps.TrackedFiles(others)
+	all, ok := sps.AllCommitted(others...)
+	for _, rel := range others {
+		if err != nil || !tracked[rel] || !all || !ok {
+			oplog.Logf("ending: %s/ holds what isn't its pages and git doesn't keep as it is: %q", folder, others)
+			return true
+		}
+	}
+	return false
 }
 
 // spaceTasks: what the task folder of the space sp holds (OwnerHolds),
@@ -1853,7 +1873,7 @@ func (sps *Spaces) shareMove(user access.Asker, folder, to string, moves map[str
 		return nil
 	}
 	user.Under = sps.LatestSettings()
-	paths, _ := sps.FolderHolds(folder)
+	paths, _, _ := sps.FolderHolds(folder)
 	_, _, _, err := sps.MoveFolderPages(user, folder, to, "", paths)
 	_, err = content.Partly(err)
 	return err
@@ -2032,7 +2052,7 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string) (makePrivate,
 	if err != nil {
 		return makePrivate{}, err
 	}
-	mk.paths, _ = sps.FolderHolds(mk.from)
+	mk.paths, _, _ = sps.FolderHolds(mk.from)
 	yes := sps.moveYes(mk.moves) // a listing that isn't whole refused in makePrivateAgain, pages or none
 	if len(mk.paths) > 0 {
 		if _, err := sps.CheckFolderPages(user, mk.from, mk.to, yes); err != nil {

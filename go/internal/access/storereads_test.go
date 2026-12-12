@@ -75,7 +75,7 @@ func TestFolderMoveRefusedWhereThePagesCantBeListed(t *testing.T) {
 	if err := ac.FolderMoveRefused(AsUser("alice"), "spaces/dev", "spaces/ops"); err == nil {
 		t.Error("a folder listed in part moves")
 	}
-	if paths, holds := ac.FolderHolds("spaces/dev"); !holds {
+	if paths, holds, _ := ac.FolderHolds("spaces/dev"); !holds {
 		t.Errorf("a folder listed in part holds nothing: %q", paths)
 	}
 }
@@ -271,10 +271,10 @@ func TestSharedNewOfferNoneWhereTheStoreCantTell(t *testing.T) {
 func TestFolderHoldsWhatTheStoreWontList(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"spaces/dev/a": "# A\n"})
-	if _, holds := ac.FolderHolds("spaces/ops"); holds {
+	if _, holds, _ := ac.FolderHolds("spaces/ops"); holds {
 		t.Fatal("a folder not there holds something")
 	}
-	if _, holds := ac.FolderHolds("spaces/ops/.git"); !holds {
+	if _, holds, _ := ac.FolderHolds("spaces/ops/.git"); !holds {
 		t.Error("a folder the store won't list is taken for empty")
 	}
 }

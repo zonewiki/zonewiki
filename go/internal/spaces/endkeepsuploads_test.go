@@ -16,7 +16,7 @@ import (
 
 // endKeepsUploadsGarden: gitOpsWiki with garden's beds showing a.png, an
 // upload no page shows (b.pdf), a page on disk the index may not hold
-// (stray.md) and another file (notes.txt).
+// (stray.md) and another file (notes.txt), committed.
 func endKeepsUploadsGarden(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := spacesGitOpsWiki(t)
@@ -28,6 +28,9 @@ func endKeepsUploadsGarden(t *testing.T) *spacesTestWiki {
 	spacesPutTestFile(t, wk, "spaces/garden/_assets/b.pdf", "pdf")
 	spacesPutTestFile(t, wk, "spaces/garden/stray.md", "# Stray\n")
 	spacesPutTestFile(t, wk, "spaces/garden/notes.txt", "notes")
+	if err := wk.GitCommit("alice", "Save", filepath.Join(wk.Cfg.Data, "spaces/garden/notes.txt")); err != nil {
+		t.Fatal(err) // in git, so a delete loses it not (endDeleteUnkept)
+	}
 	return wk
 }
 

@@ -93,30 +93,57 @@ func (ac *Access) FolderMoveRefused(user Asker, from, to string) error {
 // holds something, so it is never taken for empty, as does an _assets or
 // _tasks that is no real folder (a file, a link), and a page the index
 // holds. Pages the store can't list all of (folderPages) are none in
-// paths, and the folder holds something.
-func (ac *Access) FolderHolds(from string) (paths []string, holds bool) {
+// paths, and the folder holds something. others: what else the folder
+// holds that RemovePlaceFolder takes, by paths in the wiki: every file
+// that is no page listed in paths (in a folder the listing never enters,
+// _x or .x, too), and a part that can't be read, but a link (removed
+// alone, what it leads to kept).
+func (ac *Access) FolderHolds(from string) (paths []string, holds bool, others []string) {
 	dir := filepath.Join(ac.Cfg.Data, from)
 	pages, err := ac.folderPages(from)
 	if err != nil {
 		oplog.Logf("the pages of %s couldn't be listed: %v", from, err)
 	}
+	w := folderHeld{data: ac.Cfg.Data, dir: dir, listed: map[string]bool{}, holds: len(pages) > 0 || err != nil}
 	for _, p := range pages {
 		paths = append(paths, p.Path)
+		w.listed[p.Path] = true
 	}
-	tasks, uploads := filepath.Join(dir, taskfiles.DirName), filepath.Join(dir, "_assets")
-	holds = len(paths) > 0 || err != nil
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		switch {
-		case (p == tasks || p == uploads) && err == nil && d.IsDir():
-			return fs.SkipDir // a real folder (a link's entry is no folder): SkipDir on a file would skip the rest
-		case err != nil && !(p == dir && errors.Is(err, fs.ErrNotExist)):
-			holds = true
-		case err == nil && !d.IsDir():
-			holds = true
+	_ = filepath.WalkDir(dir, w.see)
+	return paths, w.holds, w.others
+}
+
+// folderHeld: FolderHolds' walk of dir (in the wiki's folder data), the
+// files of its pages listed: whether it holds anything, and the others.
+type folderHeld struct {
+	data, dir string
+	listed    map[string]bool
+	holds     bool
+	others    []string
+}
+
+// see: FolderHolds' look at one entry of the walk.
+func (w *folderHeld) see(p string, d fs.DirEntry, err error) error {
+	top := filepath.Dir(p) == w.dir && (filepath.Base(p) == taskfiles.DirName || filepath.Base(p) == "_assets")
+	switch {
+	case top && err == nil && d.IsDir():
+		return fs.SkipDir // a real folder (a link's entry is no folder): SkipDir on a file would skip the rest
+	case err != nil && !(p == w.dir && errors.Is(err, fs.ErrNotExist)):
+		w.holds = true
+		w.other(p) // what it holds isn't known
+	case err == nil && !d.IsDir():
+		w.holds = true
+		if !w.listed[p] && !top && d.Type()&fs.ModeSymlink == 0 {
+			w.other(p)
 		}
-		return nil
-	})
-	return paths, holds
+	}
+	return nil
+}
+
+// other: p is among what else the folder holds.
+func (w *folderHeld) other(p string) {
+	rel, _ := filepath.Rel(w.data, p)
+	w.others = append(w.others, filepath.ToSlash(rel))
 }
 
 // UploadsKept: the uploads folder (_assets/) of the place's folder from
