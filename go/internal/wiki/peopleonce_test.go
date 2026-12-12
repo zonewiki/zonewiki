@@ -37,7 +37,7 @@ func naiveUsersWhere(s *Settings, in func(name string) bool) []string {
 }
 
 // naivePlaceSeers: PlaceSeers worked out anew.
-func naivePlaceSeers(wk *Wiki, p Place) []string {
+func naivePlaceSeers(wk *spacesTestWiki, p Place) []string {
 	s := wk.Settings()
 	list, ok := s.MembersIn(p)
 	if !ok {
@@ -58,7 +58,7 @@ func naiveGroupMembers(s *Settings, group string) []string {
 }
 
 // naiveListMembers: ListMembers worked out anew.
-func naiveListMembers(wk *Wiki, l ListInfo) []string {
+func naiveListMembers(wk *spacesTestWiki, l ListInfo) []string {
 	if l.Group() == "" {
 		return nil
 	}
@@ -66,7 +66,7 @@ func naiveListMembers(wk *Wiki, l ListInfo) []string {
 }
 
 // naiveLosers: Losers worked out anew, a place asked for each name.
-func naiveLosers(wk *Wiki, from, to Place) []string {
+func naiveLosers(wk *spacesTestWiki, from, to Place) []string {
 	var out []string
 	for _, name := range naivePlaceSeers(wk, from) {
 		if !wk.Sees(to, access.AsUser(name)) {
@@ -91,7 +91,7 @@ var peopleLeaves = []string{"dev", "ops", "design", "sales", "legal", "qa"}
 // naming users, groups, a group there is none of, everyone and admins,
 // as writers and owners; a space whose file can't be read and an ended
 // one; and pages in the main space, in spaces and in a personal space.
-func peopleWiki(t *testing.T, seed uint64) *Wiki {
+func peopleWiki(t *testing.T, seed uint64) *spacesTestWiki {
 	t.Helper()
 	r := rand.New(rand.NewPCG(seed, 7))
 	hash := people.HashPassword("pw")
@@ -121,8 +121,8 @@ func peopleWiki(t *testing.T, seed uint64) *Wiki {
 	}
 	fmt.Fprintf(&b, "[group eng]\nincludes = dev, qa\nowners = %s\n[group biz]\nincludes = sales, legal\n"+
 		"[group all]\nincludes = eng, biz, design\n[group empty]\nowners = %s\n[group void]\nincludes = hollow\n", pick(peopleUsers), pick(peopleUsers))
-	wk, _ := configWiki(t, b.String())
-	writeSpace(t, wk, place.MainSpaceFile, "members = @all:writes, admins:owns, "+pick(peopleUsers)+":writes\n")
+	wk, _ := spacesConfig(t, b.String())
+	spacesWriteSpace(t, wk, place.MainSpaceFile, "members = @all:writes, admins:owns, "+pick(peopleUsers)+":writes\n")
 	who := append(slices.Clone(peopleUsers), "@dev", "@ops", "@design", "@sales", "@legal", "@qa", "@eng", "@biz", "@all", "@empty",
 		"@void", "@hollow", "@ghost", "everyone", "admins")
 	for i := range 8 {
@@ -136,10 +136,10 @@ func peopleWiki(t *testing.T, seed uint64) *Wiki {
 				entries = append(entries, w+":"+role)
 			}
 		}
-		writeSpace(t, wk, fmt.Sprintf("s%d", i), "members = "+strings.Join(entries, ", ")+"\n")
+		spacesWriteSpace(t, wk, fmt.Sprintf("s%d", i), "members = "+strings.Join(entries, ", ")+"\n")
 	}
-	writeSpace(t, wk, "broken", "members = @dev:writes, alice:owns\nbogus = 1\n")
-	writeSpace(t, wk, "gone", "members = @dev:writes, alice:owns\nended = yes\n")
+	spacesWriteSpace(t, wk, "broken", "members = @dev:writes, alice:owns\nbogus = 1\n")
+	spacesWriteSpace(t, wk, "gone", "members = @dev:writes, alice:owns\nended = yes\n")
 	for _, slug := range []string{"index", "spaces/s0/index", "spaces/s1/notes", "spaces/~/alice/mine"} {
 		p := filepath.Join(wk.Cfg.Data, slug+".md")
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -156,7 +156,7 @@ func peopleWiki(t *testing.T, seed uint64) *Wiki {
 // some that are no one's: the main space, the wiki's guide, each user's
 // own, one of a user there is none of, each space with a file, one
 // without, no one's, unnamed.
-func peoplePlaces(wk *Wiki) []Place {
+func peoplePlaces(wk *spacesTestWiki) []Place {
 	s := wk.Settings()
 	places := []Place{place.Everyone(), {Kind: place.OfGuide}, {Kind: place.OfUser, Name: "nobody"}, access.SpacePlace("nosuch"), {Kind: place.OfNoOne}, {}}
 	for _, n := range tasksyntax.SortedKeys(s.Users) {
@@ -171,7 +171,7 @@ func peoplePlaces(wk *Wiki) []Place {
 // peopleAskers: each user as themselves, a visitor, Zonewiki itself, who
 // is no user, and connections of each given less: no personal space, the
 // main space alone.
-func peopleAskers(wk *Wiki) []access.Asker {
+func peopleAskers(wk *spacesTestWiki) []access.Asker {
 	out := []access.Asker{access.AsUser(store.Visitor), {}, access.AsUser("stranger")}
 	for _, n := range tasksyntax.SortedKeys(wk.Settings().Users) {
 		out = append(out, access.AsUser(n), access.Asker{Name: n, NoPrivate: true}, access.AsUser(n).WithSpaces([]string{"main"}))
@@ -186,7 +186,7 @@ func peopleAskers(wk *Wiki) []access.Asker {
 // group's people; whom each user can tell about each page; the Spaces
 // page's rows for each user, and every space for each admin. naive: as
 // worked out anew on every call (the naive functions).
-func peopleAnswers(wk *Wiki, naive bool) string {
+func peopleAnswers(wk *spacesTestWiki, naive bool) string {
 	s := wk.Settings()
 	var b strings.Builder
 	places, askers := peoplePlaces(wk), peopleAskers(wk)
@@ -240,7 +240,7 @@ func peopleAnswers(wk *Wiki, naive bool) string {
 }
 
 // naiveTellables: Tellables worked out anew, MentionableOn's people too.
-func naiveTellables(wk *Wiki, user access.Asker, slug string) (names []string, groups []news.TellGroup) {
+func naiveTellables(wk *spacesTestWiki, user access.Asker, slug string) (names []string, groups []news.TellGroup) {
 	s := wk.Settings()
 	if s.Users == nil || user.Name == "" || user.Name == store.Visitor || !wk.CanSee(user, slug) {
 		return nil, nil
@@ -268,7 +268,7 @@ func naiveTellables(wk *Wiki, user access.Asker, slug string) (names []string, g
 // naiveSpacesOf, naiveEverySpace, naiveEndedSpaces: SpacesOf, EverySpace
 // (ended: the ended ones instead) and EndedSpaces, their rows worked out
 // anew (naiveSpaceShown).
-func naiveSpacesOf(wk *Wiki, user access.Asker) []SpaceShown {
+func naiveSpacesOf(wk *spacesTestWiki, user access.Asker) []SpaceShown {
 	var out []SpaceShown
 	pages := wk.spacePages(nil)
 	if wk.Sees(place.Everyone(), user) {
@@ -284,7 +284,7 @@ func naiveSpacesOf(wk *Wiki, user access.Asker) []SpaceShown {
 	return out
 }
 
-func naiveEverySpace(wk *Wiki, user access.Asker, ended bool) []SpaceShown {
+func naiveEverySpace(wk *spacesTestWiki, user access.Asker, ended bool) []SpaceShown {
 	if !wk.Settings().IsAdmin(user.Name) {
 		return nil
 	}
@@ -298,7 +298,7 @@ func naiveEverySpace(wk *Wiki, user access.Asker, ended bool) []SpaceShown {
 	return out
 }
 
-func naiveEndedSpaces(wk *Wiki, user access.Asker) []SpaceShown {
+func naiveEndedSpaces(wk *spacesTestWiki, user access.Asker) []SpaceShown {
 	if wk.Settings().IsAdmin(user.Name) {
 		return naiveEverySpace(wk, user, true)
 	}
@@ -314,7 +314,7 @@ func naiveEndedSpaces(wk *Wiki, user access.Asker) []SpaceShown {
 
 // naiveSpaceShown: spaceShown worked out anew: the names an entry may
 // name and the people its list would take in, for each space.
-func naiveSpaceShown(wk *Wiki, user access.Asker, name string, pages map[string]int) (SpaceShown, bool) {
+func naiveSpaceShown(wk *spacesTestWiki, user access.Asker, name string, pages map[string]int) (SpaceShown, bool) {
 	sp, ok := wk.spaceOf(name)
 	p, placed := managedPlace(name)
 	if !ok || !placed {
@@ -399,7 +399,7 @@ func firstDiff(got, want string) string {
 
 // changeUser: the settings file's section of the user name changed by
 // edit, as the Users tab changes it (ChangeSettings).
-func changeUser(t *testing.T, wk *Wiki, edit func(f *settingsfile.File)) {
+func changeUser(t *testing.T, wk *spacesTestWiki, edit func(f *settingsfile.File)) {
 	t.Helper()
 	if err := wk.ChangeSettings("", func(f *settingsfile.File) error { edit(f); return nil }); err != nil {
 		t.Fatal(err)
@@ -412,76 +412,76 @@ func changeUser(t *testing.T, wk *Wiki, edit func(f *settingsfile.File)) {
 // that changed nothing isn't taken for one answered right.
 func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 	t.Parallel()
-	sees := func(wk *Wiki, p Place, name string) bool { return slices.Contains(wk.PlaceSeers(p), name) }
+	sees := func(wk *spacesTestWiki, p Place, name string) bool { return slices.Contains(wk.PlaceSeers(p), name) }
 	cases := []struct {
 		name    string
-		prepare func(t *testing.T, wk *Wiki) // done and asked before the change, where it needs one
-		change  func(t *testing.T, wk *Wiki)
-		check   func(wk *Wiki) bool
+		prepare func(t *testing.T, wk *spacesTestWiki) // done and asked before the change, where it needs one
+		change  func(t *testing.T, wk *spacesTestWiki)
+		check   func(wk *spacesTestWiki) bool
 	}{
-		{"a member added", nil, func(t *testing.T, wk *Wiki) {
+		{"a member added", nil, func(t *testing.T, wk *spacesTestWiki) {
 			if err := wk.SetSpaceMembers("", "s0", []SpaceEntry{{Who: "@dev", Role: people.SpaceWrites}, {Who: "root", Role: people.SpaceWrites}}); err != nil {
 				t.Fatal(err)
 			}
-		}, func(wk *Wiki) bool { return sees(wk, access.SpacePlace("s0"), "root") }},
-		{"a member removed", nil, func(t *testing.T, wk *Wiki) {
+		}, func(wk *spacesTestWiki) bool { return sees(wk, access.SpacePlace("s0"), "root") }},
+		{"a member removed", nil, func(t *testing.T, wk *spacesTestWiki) {
 			if err := wk.SetSpaceMembers("", "s0", []SpaceEntry{{Who: "@ops", Role: people.SpaceWrites}}); err != nil {
 				t.Fatal(err)
 			}
-		}, func(wk *Wiki) bool { return !sees(wk, access.SpacePlace("s0"), "zed") }},
-		{"a group's people changed", nil, func(t *testing.T, wk *Wiki) {
+		}, func(wk *spacesTestWiki) bool { return !sees(wk, access.SpacePlace("s0"), "zed") }},
+		{"a group's people changed", nil, func(t *testing.T, wk *spacesTestWiki) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.Set("zed", "groups", "legal") })
-		}, func(wk *Wiki) bool {
+		}, func(wk *spacesTestWiki) bool {
 			return sees(wk, access.SpacePlace("s1"), "zed") && !slices.Contains(wk.Settings().GroupMembers("dev"), "zed")
 		}},
-		{"a group made of another", nil, func(t *testing.T, wk *Wiki) {
+		{"a group made of another", nil, func(t *testing.T, wk *spacesTestWiki) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.SetGroup("biz", "includes", "sales, legal, dev") })
-		}, func(wk *Wiki) bool { return sees(wk, access.SpacePlace("s1"), "zed") }},
-		{"a user disabled", nil, func(t *testing.T, wk *Wiki) {
+		}, func(wk *spacesTestWiki) bool { return sees(wk, access.SpacePlace("s1"), "zed") }},
+		{"a user disabled", nil, func(t *testing.T, wk *spacesTestWiki) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.Set("zed", "disabled", "yes") })
-		}, func(wk *Wiki) bool {
+		}, func(wk *spacesTestWiki) bool {
 			return !sees(wk, access.SpacePlace("s0"), "zed") && !sees(wk, place.Everyone(), "zed")
 		}},
-		{"a user enabled again", func(t *testing.T, wk *Wiki) {
+		{"a user enabled again", func(t *testing.T, wk *spacesTestWiki) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.Set("zed", "disabled", "yes") })
-		}, func(t *testing.T, wk *Wiki) {
+		}, func(t *testing.T, wk *spacesTestWiki) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.Unset("zed", "disabled") })
-		}, func(wk *Wiki) bool { return sees(wk, access.SpacePlace("s0"), "zed") }},
-		{"a user renamed", nil, func(t *testing.T, wk *Wiki) {
+		}, func(wk *spacesTestWiki) bool { return sees(wk, access.SpacePlace("s0"), "zed") }},
+		{"a user renamed", nil, func(t *testing.T, wk *spacesTestWiki) {
 			changeUser(t, wk, func(f *settingsfile.File) {
 				f.RemoveUser("zed")
 				f.Set("zoe", "password", people.HashPassword("pw"))
 				f.Set("zoe", "groups", "dev")
 			})
-		}, func(wk *Wiki) bool {
+		}, func(wk *spacesTestWiki) bool {
 			return sees(wk, access.SpacePlace("s0"), "zoe") && !sees(wk, place.Everyone(), "zed")
 		}},
-		{"a user removed", nil, func(t *testing.T, wk *Wiki) {
+		{"a user removed", nil, func(t *testing.T, wk *spacesTestWiki) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.RemoveUser("zed") })
-		}, func(wk *Wiki) bool {
+		}, func(wk *spacesTestWiki) bool {
 			return !sees(wk, access.SpacePlace("s0"), "zed") && !sees(wk, Place{Kind: place.OfUser, Name: "zed"}, "zed")
 		}},
-		{"a role changed", nil, func(t *testing.T, wk *Wiki) {
+		{"a role changed", nil, func(t *testing.T, wk *spacesTestWiki) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.Set("zed", "role", "admin") })
-		}, func(wk *Wiki) bool { return sees(wk, access.SpacePlace("s2"), "zed") }},
-		{"a space made", nil, func(t *testing.T, wk *Wiki) {
+		}, func(wk *spacesTestWiki) bool { return sees(wk, access.SpacePlace("s2"), "zed") }},
+		{"a space made", nil, func(t *testing.T, wk *spacesTestWiki) {
 			if _, err := wk.MakeSpaceOnHost("fresh", []SpaceEntry{{Who: "zed", Role: people.SpaceOwns}}, false); err != nil {
 				t.Fatal(err)
 			}
-		}, func(wk *Wiki) bool { return sees(wk, access.SpacePlace("fresh"), "zed") }},
-		{"a space ended", nil, func(t *testing.T, wk *Wiki) {
+		}, func(wk *spacesTestWiki) bool { return sees(wk, access.SpacePlace("fresh"), "zed") }},
+		{"a space ended", nil, func(t *testing.T, wk *spacesTestWiki) {
 			wk.PagesMu.Lock()
 			defer wk.PagesMu.Unlock()
-			yes := endSpaceYes(wk, access.AsUser("root"), "s2", "", "", "")
+			yes := spacesEndSpaceYes(wk, access.AsUser("root"), "s2", "", "", "")
 			if _, err := wk.EndSpaceOp(access.AsUser("root"), "s2", "", "", "", yes, false); err != nil {
 				t.Fatal(err)
 			}
-		}, func(wk *Wiki) bool {
+		}, func(wk *spacesTestWiki) bool {
 			// Closed: its people still read it, as its list stood, and no one writes there.
 			p := access.SpacePlace("s2")
 			return wk.Closed(p) && !slices.ContainsFunc(peopleAskers(wk), func(a access.Asker) bool { return wk.Sees(p, a) && wk.Writes(p, a) || wk.OwnedBy(p, a) })
 		}},
-		{"the settings file reloaded", nil, func(t *testing.T, wk *Wiki) {
+		{"the settings file reloaded", nil, func(t *testing.T, wk *spacesTestWiki) {
 			b, err := os.ReadFile(wk.ConfigPath())
 			if err != nil {
 				t.Fatal(err)
@@ -490,50 +490,52 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			wk.ReloadSettings()
-		}, func(wk *Wiki) bool {
+		}, func(wk *spacesTestWiki) bool {
 			return wk.Settings().Users["zed"].Role == people.RoleViewer && sees(wk, access.SpacePlace("s0"), "zed")
 		}},
-		{"a space's file edited by hand", nil, func(t *testing.T, wk *Wiki) {
+		{"a space's file edited by hand", nil, func(t *testing.T, wk *spacesTestWiki) {
 			if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "s0"), []byte("members = @sales:writes\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			wk.ReloadSettings()
-		}, func(wk *Wiki) bool { return !sees(wk, access.SpacePlace("s0"), "zed") }},
-		{"a space's file broken by hand", nil, func(t *testing.T, wk *Wiki) {
-			writeSpace(t, wk, "s0", "members = @dev:writes\nbogus = 1\n")
-		}, func(wk *Wiki) bool { return len(wk.PlaceSeers(access.SpacePlace("s0"))) == 0 }},
-		{"a broken space's file mended by hand", func(t *testing.T, wk *Wiki) {
-			writeSpace(t, wk, "s0", "members = @dev:writes\nbogus = 1\n")
-		}, func(t *testing.T, wk *Wiki) {
-			writeSpace(t, wk, "s0", "members = @dev:writes, @ops:writes\n")
-		}, func(wk *Wiki) bool { return sees(wk, access.SpacePlace("s0"), "zed") }},
-		{"the main space narrowed", nil, func(t *testing.T, wk *Wiki) {
+		}, func(wk *spacesTestWiki) bool { return !sees(wk, access.SpacePlace("s0"), "zed") }},
+		{"a space's file broken by hand", nil, func(t *testing.T, wk *spacesTestWiki) {
+			spacesWriteSpace(t, wk, "s0", "members = @dev:writes\nbogus = 1\n")
+		}, func(wk *spacesTestWiki) bool { return len(wk.PlaceSeers(access.SpacePlace("s0"))) == 0 }},
+		{"a broken space's file mended by hand", func(t *testing.T, wk *spacesTestWiki) {
+			spacesWriteSpace(t, wk, "s0", "members = @dev:writes\nbogus = 1\n")
+		}, func(t *testing.T, wk *spacesTestWiki) {
+			spacesWriteSpace(t, wk, "s0", "members = @dev:writes, @ops:writes\n")
+		}, func(wk *spacesTestWiki) bool { return sees(wk, access.SpacePlace("s0"), "zed") }},
+		{"the main space narrowed", nil, func(t *testing.T, wk *spacesTestWiki) {
 			if err := wk.SetSpaceMembers("", place.MainSpaceFile, []SpaceEntry{{Who: "root", Role: people.SpaceOwns}}); err != nil {
 				t.Fatal(err)
 			}
-		}, func(wk *Wiki) bool { return !sees(wk, place.Everyone(), "zed") && sees(wk, place.Everyone(), "root") }},
-		{"the main space opened", func(t *testing.T, wk *Wiki) {
+		}, func(wk *spacesTestWiki) bool {
+			return !sees(wk, place.Everyone(), "zed") && sees(wk, place.Everyone(), "root")
+		}},
+		{"the main space opened", func(t *testing.T, wk *spacesTestWiki) {
 			if err := wk.SetSpaceMembers("", place.MainSpaceFile, []SpaceEntry{{Who: "root", Role: people.SpaceOwns}}); err != nil {
 				t.Fatal(err)
 			}
-		}, func(t *testing.T, wk *Wiki) {
+		}, func(t *testing.T, wk *spacesTestWiki) {
 			if err := wk.SetSpaceMembers("", place.MainSpaceFile, []SpaceEntry{{Who: "everyone", Role: people.SpaceWrites}, {Who: "root", Role: people.SpaceOwns}}); err != nil {
 				t.Fatal(err)
 			}
-		}, func(wk *Wiki) bool { return sees(wk, place.Everyone(), "zed") }},
-		{"a group renamed", nil, func(t *testing.T, wk *Wiki) {
+		}, func(wk *spacesTestWiki) bool { return sees(wk, place.Everyone(), "zed") }},
+		{"a group renamed", nil, func(t *testing.T, wk *spacesTestWiki) {
 			if _, err := wk.RenameGroupOp(access.AsUser("root"), "dev", "build"); err != nil {
 				t.Fatal(err)
 			}
-		}, func(wk *Wiki) bool {
+		}, func(wk *spacesTestWiki) bool {
 			return sees(wk, access.SpacePlace("s0"), "zed") && slices.Contains(wk.Settings().GroupMembers("build"), "zed") &&
 				len(wk.Settings().GroupMembers("dev")) == 0
 		}},
-		{"a user waiting for approval approved", func(t *testing.T, wk *Wiki) {
+		{"a user waiting for approval approved", func(t *testing.T, wk *spacesTestWiki) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.Set("zed", "pending", "yes") })
-		}, func(t *testing.T, wk *Wiki) {
+		}, func(t *testing.T, wk *spacesTestWiki) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.Unset("zed", "pending") })
-		}, func(wk *Wiki) bool {
+		}, func(wk *spacesTestWiki) bool {
 			return sees(wk, access.SpacePlace("s0"), "zed") && sees(wk, Place{Kind: place.OfUser, Name: "zed"}, "zed")
 		}},
 	}
@@ -576,7 +578,7 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 // changesWiki: peopleWiki with a user to change, zed, in dev (so in eng
 // and all) and named nowhere; root an admin in no group; s0 the space of
 // dev, s1 biz's, s2 the admins'.
-func changesWiki(t *testing.T) *Wiki {
+func changesWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := peopleWiki(t, 1)
 	changeUser(t, wk, func(f *settingsfile.File) {
@@ -585,9 +587,9 @@ func changesWiki(t *testing.T) *Wiki {
 		f.Set("root", "password", people.HashPassword("pw"))
 		f.Set("root", "role", "admin")
 	})
-	writeSpace(t, wk, "s0", "members = @dev:writes\n")
-	writeSpace(t, wk, "s1", "members = @biz:writes\n")
-	writeSpace(t, wk, "s2", "members = admins:writes\n")
+	spacesWriteSpace(t, wk, "s0", "members = @dev:writes\n")
+	spacesWriteSpace(t, wk, "s1", "members = @biz:writes\n")
+	spacesWriteSpace(t, wk, "s2", "members = admins:writes\n")
 	_ = peopleAnswers(wk, false)
 	return wk
 }

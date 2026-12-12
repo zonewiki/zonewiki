@@ -13,14 +13,14 @@ import (
 // operations: dev owned by owner (member, viewer and the disabled gone in
 // it too), lone with nobody owning it, all made of dev and owned by the
 // admin root, seen owned by viewer, who may change nothing.
-func groupCoverWiki(t *testing.T) *Wiki {
+func groupCoverWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
-	wk, _ := configWiki(t, entriesUser("root", "role = admin\n")+
-		entriesUser("owner", "groups = dev\n")+
-		entriesUser("member", "groups = dev, lone\n")+
-		entriesUser("other", "")+
-		entriesUser("viewer", "role = viewer\ngroups = dev, seen\n")+
-		entriesUser("gone", "groups = dev\ndisabled = yes\n")+
+	wk, _ := spacesConfig(t, spacesEntriesUser("root", "role = admin\n")+
+		spacesEntriesUser("owner", "groups = dev\n")+
+		spacesEntriesUser("member", "groups = dev, lone\n")+
+		spacesEntriesUser("other", "")+
+		spacesEntriesUser("viewer", "role = viewer\ngroups = dev, seen\n")+
+		spacesEntriesUser("gone", "groups = dev\ndisabled = yes\n")+
 		"[group dev]\nowners = owner\n[group all]\nincludes = dev\nowners = root\n[group seen]\nowners = viewer\n")
 	return wk
 }
@@ -80,7 +80,7 @@ func TestGroupOpsRefuseCover(t *testing.T) {
 	} {
 		before := groupCoverSettingsText(t, wk)
 		err := c.op()
-		if !refusedWith(err, c.kind) || !strings.Contains(groupCoverErrText(err), c.says) {
+		if !spacesRefusedWith(err, c.kind) || !strings.Contains(groupCoverErrText(err), c.says) {
 			t.Errorf("%s: %v, want a refusal of kind %v saying %q", c.name, err, c.kind, c.says)
 		}
 		if after := groupCoverSettingsText(t, wk); after != before {
@@ -98,7 +98,7 @@ func groupCoverErrText(err error) string {
 }
 
 // groupCoverSettingsText: the settings file as it is now.
-func groupCoverSettingsText(t *testing.T, wk *Wiki) string {
+func groupCoverSettingsText(t *testing.T, wk *spacesTestWiki) string {
 	t.Helper()
 	b, err := os.ReadFile(wk.ConfigPath())
 	if err != nil {
@@ -130,7 +130,7 @@ func TestLeaveGroupOpCover(t *testing.T) {
 func TestAdminRemovesIncludedGroupCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
-	if err := wk.GroupKept(wk.LatestSettings(), AsUser("owner"), "dev"); !refusedWith(err, refusal.RefusedConflict) {
+	if err := wk.GroupKept(wk.LatestSettings(), AsUser("owner"), "dev"); !spacesRefusedWith(err, refusal.RefusedConflict) {
 		t.Fatalf("GroupKept for its owner: %v", err)
 	}
 	if err := wk.RemoveGroupOp(AsUser("root"), "dev"); err != nil {
@@ -180,7 +180,7 @@ func TestMemberChoicesOfNoName(t *testing.T) {
 	if got := wk.MemberChoices(&Req{User: AsUser("")}); got.All || got.Users != nil || got.Groups != nil {
 		t.Errorf("no name, with users: %+v", got)
 	}
-	bare := testWiki(t, nil)
+	bare := testSpaces(t, nil)
 	if got := bare.MemberChoices(&Req{User: AsUser("")}); got.All || got.Users != nil || got.Groups != nil {
 		t.Errorf("no name, without users: %+v", got)
 	}

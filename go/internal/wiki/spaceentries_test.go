@@ -15,7 +15,7 @@ import (
 
 // saveSettings: the settings file with edit made, saved as a command saves
 // it (SaveConfig), and taken up.
-func saveSettings(t *testing.T, wk *Wiki, edit func(f *settingsfile.File)) error {
+func saveSettings(t *testing.T, wk *spacesTestWiki, edit func(f *settingsfile.File)) error {
 	t.Helper()
 	f, err := people.ReadConfigFile(wk.ConfigPath())
 	if err != nil {
@@ -33,11 +33,11 @@ func saveSettings(t *testing.T, wk *Wiki, edit func(f *settingsfile.File)) error
 // that can't be read (@ops:reads) and for the main space's file.
 func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 	t.Parallel()
-	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("maker", ""))
-	writePages(t, wk, "spaces/board/minutes")
-	writeSpace(t, wk, "board", "members = owner:owns, @ops:owns, nobody:reads\n")
-	writeSpace(t, wk, "other", "members = @Ops : reads, owner:owns\n")
-	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns, @ops:owns\n")
+	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "role = admin\n")+spacesEntriesUser("maker", ""))
+	spacesWritePages(t, wk, "spaces/board/minutes")
+	spacesWriteSpace(t, wk, "board", "members = owner:owns, @ops:owns, nobody:reads\n")
+	spacesWriteSpace(t, wk, "other", "members = @Ops : reads, owner:owns\n")
+	spacesWriteSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns, @ops:owns\n")
 	maker := access.AsUser("maker")
 	if wk.CanSee(maker, "spaces/board/minutes") {
 		t.Fatal("maker in board at first")
@@ -53,7 +53,7 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 		t.Errorf("maker made the group ops and is in board: %v", wk.SpacesFor(maker))
 	}
 	for name, want := range map[string]string{"board": "owner:owns, nobody:reads", "other": "owner:owns", place.MainSpaceFile: "everyone:writes, admins:owns"} {
-		if got := membersOf(t, wk, name); got != want {
+		if got := spacesMembersOf(t, wk, name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
@@ -62,11 +62,11 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 		t.Errorf("the log: %s", log)
 	}
 	// A group of groups made by an admin, the same.
-	writeSpace(t, wk, "board", "members = owner:owns, @all:writes\n")
+	spacesWriteSpace(t, wk, "board", "members = owner:owns, @all:writes\n")
 	if err := wk.ChangeSettings("owner", func(f *settingsfile.File) error { SetIncludes(f, "all", []string{"ops"}); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if got := membersOf(t, wk, "board"); got != "owner:owns" {
+	if got := spacesMembersOf(t, wk, "board"); got != "owner:owns" {
 		t.Errorf("board after the group of groups: %q", got)
 	}
 }
@@ -77,18 +77,18 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 // what was the old name's.
 func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 	t.Parallel()
-	wk, _ := configWiki(t, entriesUser("owner", "groups = old\n")+entriesUser("member", "groups = old\n")+entriesUser("other", "")+
+	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "groups = old\n")+spacesEntriesUser("member", "groups = old\n")+spacesEntriesUser("other", "")+
 		"[group old]\nowners = owner\n")
-	writePages(t, wk, "spaces/team/x", "spaces/lead/y", "spaces/stale/z")
-	writeSpace(t, wk, "team", "members = @old:writes, other:owns\n")
-	writeSpace(t, wk, "lead", "members = @old:owns\n")
-	writeSpace(t, wk, "stale", "members = @new:writes, other:owns\n")
+	spacesWritePages(t, wk, "spaces/team/x", "spaces/lead/y", "spaces/stale/z")
+	spacesWriteSpace(t, wk, "team", "members = @old:writes, other:owns\n")
+	spacesWriteSpace(t, wk, "lead", "members = @old:owns\n")
+	spacesWriteSpace(t, wk, "stale", "members = @new:writes, other:owns\n")
 	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "old", "new"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
 	for name, want := range map[string]string{"team": "@new:writes, other:owns", "lead": "@new:owns", "stale": "other:owns"} {
-		if got := membersOf(t, wk, name); got != want {
+		if got := spacesMembersOf(t, wk, name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
@@ -118,14 +118,14 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 // owner.
 func TestAGroupsEndTakesOutItsEntries(t *testing.T) {
 	t.Parallel()
-	wk, _ := configWiki(t, entriesUser("owner", "groups = ops\n")+entriesUser("member", "")+"[group ops]\nowners = owner\n")
-	writePages(t, wk, "spaces/run/x")
-	writeSpace(t, wk, "run", "members = @ops:owns, member:writes\n")
+	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "groups = ops\n")+spacesEntriesUser("member", "")+"[group ops]\nowners = owner\n")
+	spacesWritePages(t, wk, "spaces/run/x")
+	spacesWriteSpace(t, wk, "run", "members = @ops:owns, member:writes\n")
 	if err := wk.RemoveGroupOp(access.AsUser("owner"), "ops"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if got := membersOf(t, wk, "run"); got != "member:writes" {
+	if got := spacesMembersOf(t, wk, "run"); got != "member:writes" {
 		t.Errorf("run: %q", got)
 	}
 	if !wk.CanSee(access.AsUser("member"), "spaces/run/x") || wk.CanSee(access.AsUser("owner"), "spaces/run/x") {
@@ -140,20 +140,20 @@ func TestAGroupsEndTakesOutItsEntries(t *testing.T) {
 // words' entries.
 func TestAUsersEntriesComeAndGoWithThem(t *testing.T) {
 	t.Parallel()
-	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("member", "")+entriesUser("admins", "")+
-		entriesUser("waiting", "disabled = yes\npending = yes\n"))
-	writePages(t, wk, "spaces/s/x")
-	writeSpace(t, wk, "s", "members = owner:owns, member:writes, newcomer:writes, admins:writes, waiting:writes\n")
+	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "role = admin\n")+spacesEntriesUser("member", "")+spacesEntriesUser("admins", "")+
+		spacesEntriesUser("waiting", "disabled = yes\npending = yes\n"))
+	spacesWritePages(t, wk, "spaces/s/x")
+	spacesWriteSpace(t, wk, "s", "members = owner:owns, member:writes, newcomer:writes, admins:writes, waiting:writes\n")
 	if err := wk.ChangeSettings("owner", func(f *settingsfile.File) error { DropOwner(f, "member"); f.RemoveUser("member"); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if got := membersOf(t, wk, "s"); got != "owner:owns, newcomer:writes, admins:writes, waiting:writes" {
+	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, newcomer:writes, admins:writes, waiting:writes" {
 		t.Errorf("after member's removal: %q", got)
 	}
 	if err := saveSettings(t, wk, func(f *settingsfile.File) { f.Set("newcomer", "password", people.HashPassword("z")) }); err != nil {
 		t.Fatal(err)
 	}
-	if got := membersOf(t, wk, "s"); got != "owner:owns, admins:writes, waiting:writes" {
+	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, admins:writes, waiting:writes" {
 		t.Errorf("after newcomer was added: %q", got)
 	}
 	if wk.CanSee(access.AsUser("newcomer"), "spaces/s/x") {
@@ -162,13 +162,13 @@ func TestAUsersEntriesComeAndGoWithThem(t *testing.T) {
 	if err := saveSettings(t, wk, func(f *settingsfile.File) { SetUserDisabled(f, "waiting", false) }); err != nil {
 		t.Fatal(err)
 	}
-	if got := membersOf(t, wk, "s"); got != "owner:owns, admins:writes" {
+	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, admins:writes" {
 		t.Errorf("after waiting's approval: %q", got)
 	}
 	if err := saveSettings(t, wk, func(f *settingsfile.File) { f.RemoveUser("admins") }); err != nil {
 		t.Fatal(err)
 	}
-	if got := membersOf(t, wk, "s"); got != "owner:owns, admins:writes" {
+	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, admins:writes" {
 		t.Errorf("the user admins' removal touched the word: %q", got)
 	}
 }
@@ -177,7 +177,7 @@ func TestAUsersEntriesComeAndGoWithThem(t *testing.T) {
 // makes one; everyone and admins no new user's. One made before stays.
 func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
 	t.Parallel()
-	wk, path := configWiki(t, entriesUser("owner", "role = admin\ngroups = dev\n")+"[group dev]\nowners = owner\n")
+	wk, path := spacesConfig(t, spacesEntriesUser("owner", "role = admin\ngroups = dev\n")+"[group dev]\nowners = owner\n")
 	owner := access.AsUser("owner")
 	before, _ := os.ReadFile(path)
 	for _, name := range []string{"private", "main", "everyone", "admins", "shared", "Main", "@admins"} {
@@ -210,15 +210,15 @@ func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
 // alone. It is no one's meanwhile.
 func TestAFileThatCantBeReadHasItsEntriesTakenOutToo(t *testing.T) {
 	t.Parallel()
-	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("maker", ""))
-	writePages(t, wk, "spaces/board/minutes")
+	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "role = admin\n")+spacesEntriesUser("maker", ""))
+	spacesWritePages(t, wk, "spaces/board/minutes")
 	broken := map[string]string{
 		"board":   "members = @ops:owns, owner:owns\narchived = maybe\n",
 		"unknown": "# kept\r\nmembers = owner:owns , @OPS:writes,,x : y\r\nwhat = @ops\r\n",
 		"section": "\ufefftitle = Ops, @ops\n[user x]\nMembers = @ops : owns\n",
 	}
 	for name, text := range broken {
-		writeSpace(t, wk, name, text)
+		spacesWriteSpace(t, wk, name, text)
 	}
 	maker := access.AsUser("maker")
 	if slices.Contains(wk.SpacesFor(access.AsUser("owner")), "board") {
@@ -238,7 +238,7 @@ func TestAFileThatCantBeReadHasItsEntriesTakenOutToo(t *testing.T) {
 		}
 	}
 	// The host mends the one bad line, leaving members as they were.
-	writeSpace(t, wk, "board", "members = owner:owns\n")
+	spacesWriteSpace(t, wk, "board", "members = owner:owns\n")
 	if wk.CanSee(maker, "spaces/board/minutes") {
 		t.Errorf("maker, who made the new group ops, is in board by an entry left from before: %v", wk.SpacesFor(maker))
 	}
@@ -251,8 +251,8 @@ func TestAFileThatCantBeReadHasItsEntriesTakenOutToo(t *testing.T) {
 // does. Once the host mends the file the entry would be read.
 func TestALoneCRHidesNoEntry(t *testing.T) {
 	t.Parallel()
-	wk, _ := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("maker", ""))
-	writeSpace(t, wk, "crtitle", "title = Ops\rmembers = @ops:owns, owner:owns\n")
+	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "role = admin\n")+spacesEntriesUser("maker", ""))
+	spacesWriteSpace(t, wk, "crtitle", "title = Ops\rmembers = @ops:owns, owner:owns\n")
 	maker := access.AsUser("maker")
 	if _, err := wk.MakeGroupOp(maker, "ops", ""); err != nil {
 		t.Fatal(err)
@@ -262,7 +262,7 @@ func TestALoneCRHidesNoEntry(t *testing.T) {
 		t.Errorf("crtitle: %q", b)
 	}
 	const inValue = "members = owner:owns\r@crew:writes\n"
-	writeSpace(t, wk, "crvalue", inValue)
+	spacesWriteSpace(t, wk, "crvalue", inValue)
 	if _, err := wk.MakeGroupOp(maker, "crew", ""); err == nil {
 		t.Error("crew was made, an entry naming it after a lone CR left in crvalue")
 	}
@@ -279,18 +279,18 @@ func TestALoneCRHidesNoEntry(t *testing.T) {
 // made again is refused while the file is so, and has its entry taken out
 // once it is mended.
 func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
-	wk, _ := configWiki(t, "base-url = https://wiki.example.org\n"+entriesUser("owner", "role = admin\n")+entriesUser("member", "")+entriesUser("maker", ""))
+	wk, _ := spacesConfig(t, "base-url = https://wiki.example.org\n"+spacesEntriesUser("owner", "role = admin\n")+spacesEntriesUser("member", "")+spacesEntriesUser("maker", ""))
 	wk.Cfg.Signup, wk.Cfg.Mail = true, store.MailConfig{Spool: true}
 	// A sign-up link as MailSignup keeps it: one is asked as it is used.
 	link := WelcomeLink{Hash: people.HashToken("signup-token"), Kind: "signup", Email: "m@example.org", Expires: wk.Now().Add(time.Hour).UTC()}
 	if err := wk.changeLinks(func(l []WelcomeLink) ([]WelcomeLink, error) { return append(l, link), nil }); err != nil {
 		t.Fatal(err)
 	}
-	writePages(t, wk, "spaces/s/x")
+	spacesWritePages(t, wk, "spaces/s/x")
 	const stuck = "members = owner:owns, member:writes, @ops:owns\nmember writes here\n"
-	writeSpace(t, wk, "s", stuck)
+	spacesWriteSpace(t, wk, "s", stuck)
 	var err error
-	log := stderrOf(t, func() {
+	log := spacesStderrOf(t, func() {
 		err = wk.ChangeSettings("owner", func(f *settingsfile.File) error { f.RemoveUser("member"); return nil })
 	})
 	if err != nil {
@@ -326,12 +326,12 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 		t.Fatal("member or ops was made")
 	}
 	// Mended, the sign-up goes through and the entry is taken out first.
-	writeSpace(t, wk, "s", "members = owner:owns, member:writes, @ops:owns\n")
+	spacesWriteSpace(t, wk, "s", "members = owner:owns, member:writes, @ops:owns\n")
 	if _, _, err := wk.UseSignup(&link, "member", "member-pw"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if got := membersOf(t, wk, "s"); got != "owner:owns, @ops:owns" {
+	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, @ops:owns" {
 		t.Errorf("s after member signed up: %q", got)
 	}
 	if wk.CanSee(access.AsUser("member"), "spaces/s/x") {
@@ -346,23 +346,23 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 // read, is carried as @new:reads.
 func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 	t.Parallel()
-	wk, _ := configWiki(t, entriesUser("owner", "groups = old\n")+entriesUser("member", "groups = old\n")+entriesUser("other", "")+
+	wk, _ := spacesConfig(t, spacesEntriesUser("owner", "groups = old\n")+spacesEntriesUser("member", "groups = old\n")+spacesEntriesUser("other", "")+
 		"[group old]\nowners = owner\n")
-	writePages(t, wk, "spaces/s/x")
-	writeSpace(t, wk, "s", "members = @old : owns, other:owns ,@ OLD:writes, @old:boss, @OLD:owns, other : reads,@old:reads\n")
+	spacesWritePages(t, wk, "spaces/s/x")
+	spacesWriteSpace(t, wk, "s", "members = @old : owns, other:owns ,@ OLD:writes, @old:boss, @OLD:owns, other : reads,@old:reads\n")
 	member := access.AsUser("member")
 	if _, err := wk.RenameGroupOp(access.AsUser("owner"), "old", "new"); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if got := membersOf(t, wk, "s"); got != "other:owns , @new:owns, other : reads,@new:reads" {
+	if got := spacesMembersOf(t, wk, "s"); got != "other:owns , @new:owns, other : reads,@new:reads" {
 		t.Errorf("s after the rename: %q", got)
 	}
 	if !wk.CanSee(member, "spaces/s/x") || !wk.Member(wk.PlaceOf("spaces/s/x"), member).Owns() {
 		t.Errorf("member lost what @OLD:owns gave: %v", wk.SpacesFor(member))
 	}
 	// Taken out only, the same: s had member in by @OLD:owns alone.
-	writeSpace(t, wk, "s", "members = @new : owns, other:owns\n")
+	spacesWriteSpace(t, wk, "s", "members = @new : owns, other:owns\n")
 	if wk.CanSee(member, "spaces/s/x") {
 		t.Fatal("member in s by an entry that can't be read")
 	}
@@ -371,7 +371,7 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 	}
 	wk.ReloadSettings()
 	if wk.CanSee(member, "spaces/s/x") {
-		t.Errorf("after the rename member is in s: %q", membersOf(t, wk, "s"))
+		t.Errorf("after the rename member is in s: %q", spacesMembersOf(t, wk, "s"))
 	}
 }
 
@@ -383,9 +383,9 @@ func TestARenameCarriesOnlyWhatIsRead(t *testing.T) {
 // written, and no list is touched.
 func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	t.Parallel()
-	wk, path := configWiki(t, entriesUser("owner", "role = admin\n")+entriesUser("bob", "groups = dev\n"))
-	writePages(t, wk, "spaces/s/x")
-	writeSpace(t, wk, "s", "members = owner:owns, bob:writes, @dev:writes, carol:writes\n")
+	wk, path := spacesConfig(t, spacesEntriesUser("owner", "role = admin\n")+spacesEntriesUser("bob", "groups = dev\n"))
+	spacesWritePages(t, wk, "spaces/s/x")
+	spacesWriteSpace(t, wk, "s", "members = owner:owns, bob:writes, @dev:writes, carol:writes\n")
 	breakIt := func() {
 		b, _ := os.ReadFile(path)
 		broken := strings.Replace(string(b), "groups = dev\n", "groups = dev\nrole = superuser\n", 1)
@@ -397,7 +397,7 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	if err := saveSettings(t, wk, func(f *settingsfile.File) { f.Unset("bob", "role") }); err != nil {
 		t.Fatal(err)
 	}
-	if got := membersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes, carol:writes" {
+	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes, carol:writes" {
 		t.Errorf("mending one user's role changed the list: %q", got)
 	}
 	// What the mending change makes is made all the same.
@@ -408,7 +408,7 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := membersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes" {
+	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes" {
 		t.Errorf("carol, made by the mending change: %q", got)
 	}
 	// No settings in effect: refused, the file left broken, the list as
@@ -428,7 +428,7 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	if now, _ := os.ReadFile(path); string(now) != string(broken) {
 		t.Errorf("with no settings in effect, the file was written: %q", now)
 	}
-	if got := membersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes" {
+	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes" {
 		t.Errorf("with no settings in effect: %q", got)
 	}
 }
@@ -441,12 +441,12 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 // whose people don't change gets no line.
 func TestWhoComesIntoASpaceByAGroupOrAsAnAdminIsSeenTo(t *testing.T) {
 	t.Parallel()
-	wk, _ := configWiki(t, "[group family]\nowners = alice\n[group clan]\nincludes = family\nowners = alice\n"+
-		entriesUser("alice", "groups = family\n")+entriesUser("bob", "")+entriesUser("dana", "role = admin\n")+entriesUser("erin", ""))
-	writeSpace(t, wk, "garden", "members = @family:writes, bob:owns\n")
-	writeSpace(t, wk, "barn", "members = @clan:writes, bob:owns\n")
-	writeSpace(t, wk, "board", "members = admins:writes, bob:owns\n")
-	writeSpace(t, wk, "shed", "members = bob:owns\n")
+	wk, _ := spacesConfig(t, "[group family]\nowners = alice\n[group clan]\nincludes = family\nowners = alice\n"+
+		spacesEntriesUser("alice", "groups = family\n")+spacesEntriesUser("bob", "")+spacesEntriesUser("dana", "role = admin\n")+spacesEntriesUser("erin", ""))
+	spacesWriteSpace(t, wk, "garden", "members = @family:writes, bob:owns\n")
+	spacesWriteSpace(t, wk, "barn", "members = @clan:writes, bob:owns\n")
+	spacesWriteSpace(t, wk, "board", "members = admins:writes, bob:owns\n")
+	spacesWriteSpace(t, wk, "shed", "members = bob:owns\n")
 	if wk.Sees(access.SpacePlace("garden"), access.AsUser("dana")) {
 		t.Fatal("dana is in garden")
 	}

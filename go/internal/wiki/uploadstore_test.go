@@ -52,3 +52,15 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 		t.Error("the unreadable folder's temp file is gone")
 	}
 }
+
+// putFile writes data at rel in the wiki, its folders made.
+func putFile(t *testing.T, wk *Wiki, rel string, data []byte) {
+	t.Helper()
+	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o666); err != nil {
+		t.Fatal(err)
+	}
+}

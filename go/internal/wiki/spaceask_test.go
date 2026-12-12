@@ -11,17 +11,17 @@ import (
 
 // askWiki: opsWiki with garden listed, frank outside it, and a clock of
 // the test's own.
-func askWiki(t *testing.T) (*Wiki, *time.Time) {
+func askWiki(t *testing.T) (*spacesTestWiki, *time.Time) {
 	t.Helper()
-	wk := opsWiki(t)
-	writeSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nlisted = yes\n")
+	wk := spacesOpsWiki(t)
+	spacesWriteSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nlisted = yes\n")
 	wk.Settings().ListedSpaces = true
 	clock := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
-	set(t, &wk.Clock, func() time.Time { return clock })
+	spacesSet(t, &wk.Clock, func() time.Time { return clock })
 	return wk, &clock
 }
 
-func asksOf(wk *Wiki, user string) int { return len(wk.WatchesOf(user).Asks) }
+func asksOf(wk *spacesTestWiki, user string) int { return len(wk.WatchesOf(user).Asks) }
 
 // One ask a person and space: a second within a day tells nobody; after a
 // day it tells again, and the day-old entry is gone at that write.
@@ -56,7 +56,7 @@ func TestAPersonAsksAtMostSoManySpacesADay(t *testing.T) {
 	t.Parallel()
 	wk, clock := askWiki(t)
 	for i := range askDayMost + 2 {
-		writeSpace(t, wk, fmt.Sprintf("s%02d", i), "members = alice:owns\nlisted = yes\n")
+		spacesWriteSpace(t, wk, fmt.Sprintf("s%02d", i), "members = alice:owns\nlisted = yes\n")
 	}
 	for i := range askDayMost + 2 {
 		if err := wk.AskToJoin(access.AsUser("frank"), fmt.Sprintf("s%02d", i)); err != nil {
@@ -77,7 +77,7 @@ func TestAPersonAsksAtMostSoManySpacesADay(t *testing.T) {
 func TestAnAskWritesNoWatchFileThatCantBeRead(t *testing.T) {
 	t.Parallel()
 	wk, _ := askWiki(t)
-	writeSpace(t, wk, "garden", "members = alice:owns, bob:owns\nlisted = yes\n")
+	spacesWriteSpace(t, wk, "garden", "members = alice:owns, bob:owns\nlisted = yes\n")
 	broken := filepath.Join(wk.WatchDir(), "alice.json")
 	if err := os.MkdirAll(wk.WatchDir(), 0o700); err != nil {
 		t.Fatal(err)

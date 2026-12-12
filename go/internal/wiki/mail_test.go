@@ -52,15 +52,6 @@ func TestSignupSettings(t *testing.T) {
 	}
 }
 
-func TestHourlyCap(t *testing.T) {
-	t.Parallel()
-	wk := NewWiki()
-	c := newHourlyCap(2)
-	if !c.Take(wk.Spaces, "a") || !c.Take(wk.Spaces, "a") || c.Take(wk.Spaces, "a") || !c.Take(wk.Spaces, "b") {
-		t.Error("cap")
-	}
-}
-
 // fakeSMTP: an SMTP server on localhost that takes mail without TLS
 // (starttls: it says it offers STARTTLS, which a test of the refusal
 // needs only to see). It keeps the commands and the mail's text.

@@ -13,10 +13,10 @@ import (
 
 // heldWiki: alice owns the space recipes and bob writes there, dana is an
 // admin; the settings file's path, to change it.
-func heldWiki(t *testing.T) (*Wiki, string) {
+func heldWiki(t *testing.T) (*spacesTestWiki, string) {
 	t.Helper()
-	wk, path := configWiki(t, userSection("alice", "")+userSection("bob", "")+userSection("dana", "role = admin\n"))
-	writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\n")
+	wk, path := spacesConfig(t, userSection("alice", "")+userSection("bob", "")+userSection("dana", "role = admin\n"))
+	spacesWriteSpace(t, wk, "recipes", "members = alice:owns, bob:writes\n")
 	return wk, path
 }
 
@@ -27,7 +27,7 @@ func userSection(name, more string) string {
 
 // whileHeld: change is made while a request is held open (BeginRequest),
 // so it waits for that request; check is asked then, before it ends.
-func whileHeld(t *testing.T, wk *Wiki, change, check func()) {
+func whileHeld(t *testing.T, wk *spacesTestWiki, change, check func()) {
 	t.Helper()
 	before := wk.Settings()
 	wk.BeginRequest()
@@ -41,7 +41,7 @@ func whileHeld(t *testing.T, wk *Wiki, change, check func()) {
 
 // writeSettings: the settings file is text, read as a running Zonewiki
 // reads it.
-func writeSettings(t *testing.T, wk *Wiki, path, text string) {
+func writeSettings(t *testing.T, wk *spacesTestWiki, path, text string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
@@ -62,22 +62,26 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 	bob := access.AsUser("bob")
 	page := place.SpaceFolder("recipes") + "/soup"
 	recipes := access.SpacePlace("recipes")
-	for name, change := range map[string]func(*testing.T, *Wiki, string){
-		"lowered to read": func(t *testing.T, wk *Wiki, _ string) {
-			writeSpace(t, wk, "recipes", "members = alice:owns, bob:reads\n")
+	for name, change := range map[string]func(*testing.T, *spacesTestWiki, string){
+		"lowered to read": func(t *testing.T, wk *spacesTestWiki, _ string) {
+			spacesWriteSpace(t, wk, "recipes", "members = alice:owns, bob:reads\n")
 		},
-		"removed": func(t *testing.T, wk *Wiki, _ string) { writeSpace(t, wk, "recipes", "members = alice:owns\n") },
-		"ended": func(t *testing.T, wk *Wiki, _ string) {
-			writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nended = yes\n")
+		"removed": func(t *testing.T, wk *spacesTestWiki, _ string) {
+			spacesWriteSpace(t, wk, "recipes", "members = alice:owns\n")
 		},
-		"broken": func(t *testing.T, wk *Wiki, _ string) {
-			writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\n[x\n")
+		"ended": func(t *testing.T, wk *spacesTestWiki, _ string) {
+			spacesWriteSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nended = yes\n")
 		},
-		"a viewer": func(t *testing.T, wk *Wiki, path string) {
+		"broken": func(t *testing.T, wk *spacesTestWiki, _ string) {
+			spacesWriteSpace(t, wk, "recipes", "members = alice:owns, bob:writes\n[x\n")
+		},
+		"a viewer": func(t *testing.T, wk *spacesTestWiki, path string) {
 			writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "role = viewer\n"))
 		},
-		"deleted": func(t *testing.T, wk *Wiki, path string) { writeSettings(t, wk, path, userSection("alice", "")) },
-		"disabled": func(t *testing.T, wk *Wiki, path string) {
+		"deleted": func(t *testing.T, wk *spacesTestWiki, path string) {
+			writeSettings(t, wk, path, userSection("alice", ""))
+		},
+		"disabled": func(t *testing.T, wk *spacesTestWiki, path string) {
 			writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "disabled = yes\n"))
 		},
 	} {
@@ -114,7 +118,7 @@ func TestAWriteIsRefusedAtOnceByAChangeWaiting(t *testing.T) {
 // connection is capped at once too (CapRefused).
 func TestARaiseWaitsAndADemotionHoldsAtOnce(t *testing.T) {
 	t.Parallel()
-	wk, path := configWiki(t, userSection("alice", "")+userSection("bob", "role = viewer\n")+userSection("dana", "role = admin\n"))
+	wk, path := spacesConfig(t, userSection("alice", "")+userSection("bob", "role = viewer\n")+userSection("dana", "role = admin\n"))
 	bob, dana := access.AsUser("bob"), access.AsUser("dana")
 	if wk.CanWrite(bob, "soup") || !wk.CanWrite(dana, access.GuideSlug) || !wk.AdminWrites(dana) {
 		t.Fatal("before the change: bob writes, or dana doesn't")
@@ -167,7 +171,7 @@ func TestAnOwnerLoweredOwnsNothingAtOnce(t *testing.T) {
 	if !wk.OwnsTasksAt(alice, recipes) {
 		t.Fatal("alice doesn't own recipes' tasks before the change")
 	}
-	whileHeld(t, wk, func() { writeSpace(t, wk, "recipes", "members = alice:writes, bob:owns\n") }, func() {
+	whileHeld(t, wk, func() { spacesWriteSpace(t, wk, "recipes", "members = alice:writes, bob:owns\n") }, func() {
 		if wk.OwnsTasksAt(alice, recipes) {
 			t.Error("alice, lowered to writes, still owns the tasks and lists of recipes")
 		}
@@ -186,7 +190,7 @@ func TestListingTurnedOffHoldsAtOnce(t *testing.T) {
 	t.Parallel()
 	wk, path := heldWiki(t)
 	alice := access.AsUser("alice")
-	writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nlisted = yes\n")
+	spacesWriteSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nlisted = yes\n")
 	if !wk.ListingOn() || !wk.OwnsSpace(alice, "recipes") {
 		t.Fatal("listing is off, or alice doesn't own recipes, before the change")
 	}
@@ -207,7 +211,7 @@ func TestListingTurnedOffHoldsAtOnce(t *testing.T) {
 // on, where alice owns nothing.
 func TestADeletionIsAskedUnderTheUsersGivenAtOnce(t *testing.T) {
 	t.Parallel()
-	wk, path := configWiki(t, "")
+	wk, path := spacesConfig(t, "")
 	alice := access.AsUser("alice")
 	task := &access.Task{Owner: taskmodel.SharedOwner, CreatedBy: "bob"}
 	comment := content.Comment{By: "bob"}
@@ -228,7 +232,7 @@ func TestAnEndedSpaceIsManagedByNoOneAtOnce(t *testing.T) {
 	wk, _ := heldWiki(t)
 	dana := access.AsUser("dana")
 	whileHeld(t, wk, func() {
-		writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nended = yes\n")
+		spacesWriteSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nended = yes\n")
 	}, func() {
 		if wk.ManagesSpace(dana, "recipes") {
 			t.Error("dana manages recipes, ended under the change waiting")
@@ -248,20 +252,20 @@ func TestAWriteRefusedByAChangeWaitingSaysItsReason(t *testing.T) {
 	t.Parallel()
 	bob, recipes := access.AsUser("bob"), access.SpacePlace("recipes")
 	for name, c := range map[string]struct {
-		change func(*testing.T, *Wiki, string)
+		change func(*testing.T, *spacesTestWiki, string)
 		want   said
 	}{
-		"a viewer": {func(t *testing.T, wk *Wiki, path string) {
+		"a viewer": {func(t *testing.T, wk *spacesTestWiki, path string) {
 			writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "role = viewer\n")+userSection("dana", "role = admin\n"))
 		}, access.MsgReadOnly.With()},
-		"ended": {func(t *testing.T, wk *Wiki, _ string) {
-			writeSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nended = yes\n")
+		"ended": {func(t *testing.T, wk *spacesTestWiki, _ string) {
+			spacesWriteSpace(t, wk, "recipes", "members = alice:owns, bob:writes\nended = yes\n")
 		}, msgSpaceEndedClosed.With("recipes")},
-		"removed": {func(t *testing.T, wk *Wiki, _ string) {
-			writeSpace(t, wk, "recipes", "members = alice:owns\n")
+		"removed": {func(t *testing.T, wk *spacesTestWiki, _ string) {
+			spacesWriteSpace(t, wk, "recipes", "members = alice:owns\n")
 		}, access.MsgSpaceReadsOnly.With("recipes")},
-		"removed and ended": {func(t *testing.T, wk *Wiki, _ string) {
-			writeSpace(t, wk, "recipes", "members = alice:owns\nended = yes\n")
+		"removed and ended": {func(t *testing.T, wk *spacesTestWiki, _ string) {
+			spacesWriteSpace(t, wk, "recipes", "members = alice:owns\nended = yes\n")
 		}, access.MsgSpaceReadsOnly.With("recipes")},
 	} {
 		wk, path := heldWiki(t)
@@ -280,11 +284,11 @@ func TestAnAdminOwnerLoweredListsNothingAtOnce(t *testing.T) {
 	t.Parallel()
 	wk, _ := heldWiki(t)
 	dana := access.AsUser("dana")
-	writeSpace(t, wk, "recipes", "members = dana:owns, bob:writes\n")
+	spacesWriteSpace(t, wk, "recipes", "members = dana:owns, bob:writes\n")
 	if !wk.OwnsSpace(dana, "recipes") {
 		t.Fatal("dana doesn't own recipes before the change")
 	}
-	whileHeld(t, wk, func() { writeSpace(t, wk, "recipes", "members = dana:writes, bob:owns\n") }, func() {
+	whileHeld(t, wk, func() { spacesWriteSpace(t, wk, "recipes", "members = dana:writes, bob:owns\n") }, func() {
 		if err := wk.SpaceListedOp(dana, "recipes", true); err == nil {
 			t.Error("dana, lowered to writes, listed recipes under the change waiting")
 		}

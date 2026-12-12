@@ -19,7 +19,7 @@ import (
 // naiveSpaceChanges: SpaceChanges as it was before SpacesChanges, the log
 // read anew for the one space name: what the batch must answer, row by
 // row, for every asker.
-func naiveSpaceChanges(wk *Wiki, user access.Asker, name string) []SpaceChange {
+func naiveSpaceChanges(wk *spacesTestWiki, user access.Asker, name string) []SpaceChange {
 	p, ok := managedPlace(name)
 	sp, there := wk.spaceOf(name)
 	if !ok || !there || sp.Ended || !wk.Sees(p, user) && !wk.ManagesSpace(user, name) {
@@ -58,9 +58,9 @@ func naiveSpaceChanges(wk *Wiki, user access.Asker, name string) []SpaceChange {
 // line and more than a row's worth for one space never reach a row.
 func TestSpacesChangesAnswersAsEachSpaceAlone(t *testing.T) {
 	t.Parallel()
-	wk := opsWiki(t)
-	writeSpace(t, wk, "shed", "members = frank:owns\n")
-	writeSpace(t, wk, "yard", "members = bob:owns\nended = true\n")
+	wk := spacesOpsWiki(t)
+	spacesWriteSpace(t, wk, "shed", "members = frank:owns\n")
+	spacesWriteSpace(t, wk, "yard", "members = bob:owns\nended = true\n")
 	var log strings.Builder
 	line := func(space, by, extra string) {
 		fmt.Fprintf(&log, `{"at":"2026-12-%02dT10:00:00Z","by":%q,"space":%q%s}`+"\n", 1+log.Len()%27, by, space, extra)

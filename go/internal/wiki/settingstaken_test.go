@@ -9,21 +9,11 @@ import (
 	"zonewiki/internal/settingsfile"
 )
 
-// A wiki NewWiki makes has its hook SettingsTaken: the call isn't
-// nil-guarded (tookSettings), so a wiki without it would panic at the
-// first change of the settings rather than keep a gone user's
-// connections or a former admin's links.
-func TestSettingsTakenIsSetByNewWiki(t *testing.T) {
-	if NewWiki().SettingsTaken == nil {
-		t.Fatal("NewWiki left SettingsTaken nil")
-	}
-}
-
 // A change of the settings that lowers an admin ends the links they made,
 // and the morning's mail looks again: both through the hook SettingsTaken
 // (settingsTaken), which tookSettings calls.
 func TestSettingsTakenEndsAFormerAdminsLinksAndKicksTheDigests(t *testing.T) {
-	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n"+
+	wk, _ := spacesConfig(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n"+
 		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n")
 	before := wk.Settings()
 	if _, err := wk.MakeLink(before, "invite", "carol", people.RoleEditor, "alice"); err != nil {
@@ -62,7 +52,7 @@ func TestSettingsTakenEndsAFormerAdminsLinksAndKicksTheDigests(t *testing.T) {
 // the error says so to whoever made the change (errSettingsMoved inside),
 // so a form can answer it, and the other's change stays.
 func TestChangeSettingsMovedSaysSo(t *testing.T) {
-	wk, _ := configWiki(t, "")
+	wk, _ := spacesConfig(t, "")
 	other := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
 	err := wk.ChangeSettings("", func(f *settingsfile.File) error {
 		f.Set("bob", "password", people.HashPassword("bob-pw"))

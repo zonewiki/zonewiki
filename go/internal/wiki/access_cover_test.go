@@ -12,15 +12,20 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
 
+// spacesMsgListChangedHidden: msgListChangedHidden (accessforward_test.go)
+// for spaces' tests, which can't name the wiki's forward once they move.
+const spacesMsgListChangedHidden = access.MsgListChangedHidden
+
 // accessCoverRegistry: the wiki-relative path of owner's list registry, as
 // a commit's files name it.
-func accessCoverRegistry(t *testing.T, wk *Wiki, owner Owner) string {
+func accessCoverRegistry(t *testing.T, wk *spacesTestWiki, owner Owner) string {
 	t.Helper()
 	rel, ok := wk.WikiRel(wk.TaskFiles.ListsPath(owner))
 	if !ok {
@@ -31,7 +36,7 @@ func accessCoverRegistry(t *testing.T, wk *Wiki, owner Owner) string {
 
 // accessCoverSays: msg of the commit sha, hidden the files user doesn't
 // see, as each of the users reads it, against what each is to read.
-func accessCoverSays(t *testing.T, wk *Wiki, sha, msg string, hidden []string, want map[string]string) {
+func accessCoverSays(t *testing.T, wk *spacesTestWiki, sha, msg string, hidden []string, want map[string]string) {
 	t.Helper()
 	for user, w := range want {
 		if got := wk.HideCommitNames(AsUser(user), sha, msg, hidden); got != w {
@@ -46,21 +51,21 @@ func accessCoverSays(t *testing.T, wk *Wiki, sha, msg string, hidden []string, w
 // that a list changed; alice, in dev, reads the message as written.
 func TestHistoryHidesTheNameOfAListOfASpaceUnseen(t *testing.T) {
 	t.Parallel()
-	wk := importOpWiki(t)
+	wk := spacesImportOpWiki(t)
 	alice := AsUser("alice")
 	dev := accessCoverRegistry(t, wk, taskmodel.SpaceOwner("dev"))
-	hiddenMsg := msgListChangedHidden.With().String()
+	hiddenMsg := spacesMsgListChangedHidden.With().String()
 	if _, err := wk.CreateListOp(alice, "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	made := headSHA(t, wk)
+	made := spacesHeadSHA(t, wk)
 	msg := "Make list #secretplan"
 	accessCoverSays(t, wk, made, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
 
 	if _, err := wk.RenameListOp(alice, "dev/secretplan", "plainname", ""); err != nil {
 		t.Fatal(err)
 	}
-	renamed := headSHA(t, wk)
+	renamed := spacesHeadSHA(t, wk)
 	msg = "Rename list #secretplan" // its old name alone, which no list has today
 	if wk.NamesListUnseen(AsUser("bob"), msg) {
 		t.Fatalf("the old name is still a list's today; the test asks nothing of the commit's registries")
@@ -73,7 +78,7 @@ func TestHistoryHidesTheNameOfAListOfASpaceUnseen(t *testing.T) {
 	if _, err := wk.DeleteListOp(alice, "dev/plainname", "", false, "", ""); err != nil { // empty: asks nothing
 		t.Fatal(err)
 	}
-	deleted := headSHA(t, wk)
+	deleted := spacesHeadSHA(t, wk)
 	if deleted == renamed {
 		t.Fatal("the delete made no commit")
 	}
@@ -90,15 +95,15 @@ func TestHistoryHidesTheNameOfAListOfASpaceUnseen(t *testing.T) {
 // that place.
 func TestHistoryHidesAListNameByTheFilesWithoutACommit(t *testing.T) {
 	t.Parallel()
-	wk := importOpWiki(t)
+	wk := spacesImportOpWiki(t)
 	dev := accessCoverRegistry(t, wk, taskmodel.SpaceOwner("dev"))
 	main := accessCoverRegistry(t, wk, Owner(""))
-	hiddenMsg := msgListChangedHidden.With().String()
+	hiddenMsg := spacesMsgListChangedHidden.With().String()
 	msg := "Rename list #anything to #else"
 	accessCoverSays(t, wk, "", msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
 	accessCoverSays(t, wk, "", msg, []string{main}, map[string]string{"bob": msg, "alice": msg})
-	mustList(t, wk, "alice", "board", false)
-	made := headSHA(t, wk)
+	spacesMustList(t, wk, "alice", "board", false)
+	made := spacesHeadSHA(t, wk)
 	board := "Make list #board"
 	accessCoverSays(t, wk, made, board, []string{main}, map[string]string{"bob": board, "vera": board})
 }
@@ -110,29 +115,29 @@ func TestHistoryHidesAListNameByTheFilesWithoutACommit(t *testing.T) {
 // way, into dev, is hidden from bob in the same words.
 func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 	t.Parallel()
-	wk := importOpWiki(t)
+	wk := spacesImportOpWiki(t)
 	alice := AsUser("alice")
 	dev := accessCoverRegistry(t, wk, taskmodel.SpaceOwner("dev"))
-	hiddenMsg := msgListChangedHidden.With().String()
+	hiddenMsg := spacesMsgListChangedHidden.With().String()
 	if _, err := wk.CreateListOp(alice, "moving", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	_, asked := wk.SetListPlaceOp(alice, "dev/moving", "", "", "")
-	if _, err := wk.SetListPlaceOp(alice, "dev/moving", "", askDigest(t, asked), ""); err != nil {
+	if _, err := wk.SetListPlaceOp(alice, "dev/moving", "", spacesAskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	out := headSHA(t, wk)
+	out := spacesHeadSHA(t, wk)
 	msg := commitwords.ListMovedTo.Say("moving", tasksyntax.PlaceWords(Owner("")).String())
 	accessCoverSays(t, wk, out, msg, []string{dev}, map[string]string{"bob": msg, "alice": msg})
 	revert := `Revert "` + msg + `"`
 	accessCoverSays(t, wk, out, revert, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": revert})
 
-	mustList(t, wk, "alice", "beds", false)
+	spacesMustList(t, wk, "alice", "beds", false)
 	_, asked = wk.SetListPlaceOp(alice, "beds", "dev", "", "")
-	if _, err := wk.SetListPlaceOp(alice, "beds", "dev", askDigest(t, asked), ""); err != nil {
+	if _, err := wk.SetListPlaceOp(alice, "beds", "dev", spacesAskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	in := headSHA(t, wk)
+	in := spacesHeadSHA(t, wk)
 	if _, err := wk.RenameListOp(alice, "dev/beds", "plots", ""); err != nil { // no list is called beds today
 		t.Fatal(err)
 	}
@@ -148,9 +153,9 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 // alice dev's.
 func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
 	t.Parallel()
-	wk := importOpWiki(t)
+	wk := spacesImportOpWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
-	hiddenMsg := msgListChangedHidden.With().String()
+	hiddenMsg := spacesMsgListChangedHidden.With().String()
 	if _, err := wk.CreateListOp(alice, "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -193,9 +198,9 @@ func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
 // chmod changes neither its time nor its size) its names are read from it.
 func TestHistoryHidesAListNameWhenASpacesRegistryCantBeRead(t *testing.T) {
 	t.Parallel()
-	wk := importOpWiki(t)
+	wk := spacesImportOpWiki(t)
 	alice, bob := AsUser("alice"), AsUser("bob")
-	hiddenMsg := msgListChangedHidden.With().String()
+	hiddenMsg := spacesMsgListChangedHidden.With().String()
 	if _, err := wk.CreateListOp(alice, "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -234,10 +239,10 @@ func TestHistoryHidesAListNameWhenASpacesRegistryCantBeRead(t *testing.T) {
 
 // accessCoverWiki: users alice (in dev), bob, and vera, a viewer in dev,
 // with git; alice's main-space list board made.
-func accessCoverWiki(t *testing.T) *Wiki {
+func accessCoverWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
-	wk, _ := configWiki(t, entriesUser("alice", "groups = dev\n")+entriesUser("bob", "")+entriesUser("vera", "role = viewer\ngroups = dev\n"))
-	mustList(t, wk, "alice", "board", false)
+	wk, _ := spacesConfig(t, spacesEntriesUser("alice", "groups = dev\n")+spacesEntriesUser("bob", "")+spacesEntriesUser("vera", "role = viewer\ngroups = dev\n"))
+	spacesMustList(t, wk, "alice", "board", false)
 	return wk
 }
 
@@ -282,7 +287,7 @@ func TestListSpacesReached(t *testing.T) {
 			t.Errorf("%s: %v, want %v", user, got, want)
 		}
 	}
-	writeSpace(t, wk, place.MainSpaceFile, "members = alice:owns\n")
+	spacesWriteSpace(t, wk, place.MainSpaceFile, "members = alice:owns\n")
 	if got := wk.ListSpacesReached(AsUser("bob")); slices.Contains(got, tasksyntax.AddressMain) {
 		t.Errorf("bob, outside the main space, reaches it: %v", got)
 	}

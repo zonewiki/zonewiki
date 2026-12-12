@@ -14,7 +14,7 @@ func TestASignupNameIsTakenWhereGitCantReadTheAuthors(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := testSpaces(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	if wk.authoredBy("carol") {
@@ -33,7 +33,7 @@ func TestASignupNameIsFreeWithoutARepository(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := testSpaces(t, nil)
 	wk.Cfg.GitEnabled = true
 	if wk.userNameHasHistory("carol") {
 		t.Error("taken in a folder with no repository")
@@ -49,7 +49,7 @@ func TestASignupNameIsTakenWhereGitFolderCantBeRead(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, nil)
+	wk := testSpaces(t, nil)
 	wk.Cfg.GitEnabled = true
 	wk.GitSetup()
 	dotGit := filepath.Join(wk.Cfg.Data, ".git")

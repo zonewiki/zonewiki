@@ -52,7 +52,7 @@ func durablyWritten(synced []string, path string) bool {
 // of a removed user taken out), a list registry, the data format, the
 // records of a new task's uploads.
 func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
-	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
+	wk, _ := spacesConfig(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
 	synced := selectiveSyncs(t, nil)
 	writeUnsaved := func() error {
 		wk.UnsavedFiles.Lock()
@@ -69,7 +69,7 @@ func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 			return wk.SetSpaceMembers("", "dev", []SpaceEntry{{Who: "bob", Role: people.SpaceOwns}, {Who: "alice", Role: people.SpaceWrites}})
 		}},
 		{dev, func() error { return wk.rewriteSpaceMembers("", "dev", map[string]string{"bob": ""}) }},
-		{wk.TaskFiles.ListsPath(taskmodel.SharedOwner), func() error { mustList(t, wk, "alice", "shop", false); return nil }},
+		{wk.TaskFiles.ListsPath(taskmodel.SharedOwner), func() error { spacesMustList(t, wk, "alice", "shop", false); return nil }},
 		{wk.FormatPath(), func() error { _, err := wk.WriteWikiFormat(store.WikiFormat); return err }},
 		{wk.StatePath("unsaved-files.json"), writeUnsaved},
 	} {

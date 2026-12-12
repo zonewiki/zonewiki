@@ -6,7 +6,9 @@ package wiki
 // old space's, read at the old name there.
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -100,4 +102,47 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 	if log := logOf(ended, access.AsUser("alice"), "spaces/shed/old-garden/beds.md"); len(log) != 1 {
 		t.Errorf("an ended space's page in shed: %d versions, want the move alone", len(log))
 	}
+}
+
+// opsWiki: membersWiki (alice in dev and ops, bob in design, carol in dev
+// and disabled, dana an admin in no group, vera a viewer in ops) with
+// frank, an editor in no group, and the space garden that alice owns and
+// bob writes in, with a page.
+func opsWiki(t *testing.T) *Wiki {
+	t.Helper()
+	wk := membersWiki(t)
+	wk.Settings().Users["frank"] = &User{Name: "frank"}
+	writeSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
+	writeTestPage(t, wk, "spaces/garden/beds.md")
+	return wk
+}
+
+// endIt: the space name ended by user as asked, with the yes.
+func endIt(t *testing.T, wk *Wiki, user access.Asker, name, pages, to, folder string) (string, error) {
+	t.Helper()
+	wk.PagesMu.Lock()
+	defer wk.PagesMu.Unlock()
+	_, err := wk.EndSpaceOp(user, name, pages, to, folder, "", false)
+	var ask *AskError
+	if !errors.As(err, &ask) {
+		return "", err
+	}
+	return wk.EndSpaceOp(user, name, pages, to, folder, endSpaceYes(wk, user, name, pages, to, folder), false)
+}
+
+// gitOpsWiki: opsWiki with git, garden's page committed.
+func gitOpsWiki(t *testing.T) *Wiki {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := opsWiki(t)
+	wk.Cfg.GitEnabled = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.GitCommit("alice", "Save", filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")); err != nil {
+		t.Fatal(err)
+	}
+	return wk
 }

@@ -18,8 +18,8 @@ import (
 	"zonewiki/internal/refusal"
 )
 
-// putFile writes data at rel in the wiki, its folders made.
-func putFile(t *testing.T, wk *Wiki, rel string, data []byte) {
+// spacesPutFile writes data at rel in the wiki, its folders made.
+func spacesPutFile(t *testing.T, wk *spacesTestWiki, rel string, data []byte) {
 	t.Helper()
 	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
@@ -44,11 +44,11 @@ func copiesSaid(plan content.UploadPlan) []string {
 // refused before the end's question, as a move is.
 func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
 	t.Parallel()
-	wk := opsWiki(t)
-	writeSpace(t, wk, "shed", "members = alice:owns\n")
-	putFile(t, wk, "spaces/garden/_assets/a.png", []byte("a"))
-	putFile(t, wk, "spaces/garden/beds.md", []byte("# Beds\n\n![a](/spaces/garden/_assets/a.png)\n"))
-	putFile(t, wk, "spaces/shed/_assets", []byte("not a folder"))
+	wk := spacesOpsWiki(t)
+	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
+	spacesPutFile(t, wk, "spaces/garden/_assets/a.png", []byte("a"))
+	spacesPutFile(t, wk, "spaces/garden/beds.md", []byte("# Beds\n\n![a](/spaces/garden/_assets/a.png)\n"))
+	spacesPutFile(t, wk, "spaces/shed/_assets", []byte("not a folder"))
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
 	_, err := wk.EndSpaceOp(access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds", "", false)
