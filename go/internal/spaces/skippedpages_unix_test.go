@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/refusal"
 )
 
 // spacesS3Skips: the two entries a page listing skips in a folder, each
@@ -72,7 +73,9 @@ func spacesS3Still(t *testing.T, wk *spacesTestWiki, rel string) {
 }
 
 // Share… of a private space whose listing skipped an entry moves none of
-// its pages, and asks nothing (folderMoves).
+// its pages, and asks nothing (folderMoves): it is refused as content
+// refuses a folder's move past what it couldn't read
+// (MsgFolderMoveUnread), naming no entry.
 func TestShareStopsWhereAPageCantBeListed(t *testing.T) {
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := spacesSpacesWiki(t)
@@ -84,6 +87,10 @@ func TestShareStopsWhereAPageCantBeListed(t *testing.T) {
 		skip(t, wk, "spaces/~/alice/journal/deep/odd.md")
 		_, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, "")
 		spacesS3Refused(t, "Share…", err)
+		want := content.MsgFolderMoveUnread.With("spaces/~/alice/journal").String()
+		if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedInvalid || err.Error() != want {
+			t.Errorf("Share…: told %v, not the refusal %q", err, want)
+		}
 		spacesS3Still(t, wk, "spaces/~/alice/journal/day.md")
 	})
 }

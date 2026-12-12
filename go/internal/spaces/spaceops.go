@@ -1686,7 +1686,8 @@ func (sps *Spaces) shareSpace(user access.Asker, space, nameText, title string, 
 // by the store's listing of folder. A listing that isn't whole, one that
 // skipped an entry too (storage.Skipped: a page's name on something that
 // is no file, a folder below that can't be listed), is an error, logged
-// with the entries and answered without them: a move, or a question
+// with the entries and refused without them as content refuses a
+// folder's move past what it couldn't read: a move, or a question
 // about one, that would leave pages behind is none to make (Share…,
 // Make private, End's move).
 func (sps *Spaces) folderMoves(folder, to string) (map[string]string, error) {
@@ -1698,7 +1699,7 @@ func (sps *Spaces) folderMoves(folder, to string) (map[string]string, error) {
 	})
 	if err != nil {
 		oplog.Logf("listing the pages of %s/: %v", folder, err)
-		return nil, fmt.Errorf("the pages of %s/ can't all be read, so none are moved", folder)
+		return nil, refusal.Refuse(content.MsgFolderMoveUnread, folder)
 	}
 	return moves, nil
 }

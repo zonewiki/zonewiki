@@ -202,7 +202,7 @@ func (cn *Content) folderMoveTarget(user access.Asker, folder, slug, n string) (
 // doesn't), so that no page of the folder is left behind.
 func (cn *Content) folderUnread(folder string, err error) error {
 	oplog.Logf("the move of %s/ is refused: %v", folder, err)
-	return refusal.Refuse(msgFolderMoveUnread, folder)
+	return refusal.Refuse(MsgFolderMoveUnread, folder)
 }
 
 // MoveFolderOp moves every page in the folder, links following, in one

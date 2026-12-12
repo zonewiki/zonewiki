@@ -112,6 +112,7 @@ Each page is asked where it is and where it lands, as the assistant's folder mov
 **A space's own folder is never moved by it, nor by an assistant's `rename_page`** (one check, `CheckFolderMove`, "is a space's own folder"): the wiki's top, `spaces/<name>` and `spaces/~/<user>` are known by the path's shape alone, its names folded as the wiki folds names, so the answer is the same whether such a space or user exists or not.
 A private space's folder, `spaces/~/<you>/<name>`, is known by its file, and asked only once the folder is found to the asker: yours is refused with "Share… or Remove on Spaces moves a private space", anyone else's is a folder you find nothing in.
 Not offered, and refused, in sharing mode; a folder you find nothing in is refused as one that doesn't exist.
+A folder holding something the files can't list (a folder below that can't be read, a page's name on what is no file) moves nothing: "Nothing was moved: … holds a page that couldn't be read", the entries named only in the log; Share…, Make private and a space's end, which move a space's folder whole, are refused the same way.
 Its dialog and route are in The folder view in `docs/spec/navigation.md`.
 
 ### Managing a space

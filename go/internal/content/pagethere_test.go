@@ -266,7 +266,7 @@ func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
 	_, err = cn.CheckFolderPages(bob, "spaces/~", "g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveNotYours, "spaces/~")
 	_, err = cn.CheckFolderPages(access.AsUser("alice"), "spaces/~/alice/f", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedInvalid, msgFolderMoveUnread, "spaces/~/alice/f")
+	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, "spaces/~/alice/f")
 }
 
 // A missing page's links are pointed elsewhere only where it is missing:
