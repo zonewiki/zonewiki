@@ -421,7 +421,55 @@ func TestNewsShadowsNothingBelow(t *testing.T) {
 	}
 }
 
-// searchOwnNames: the names Search (or News) declares itself: its own, its
+// TestSpacesShadowsNothingBelow: no name of Spaces' own (its fields, its
+// methods, and Spaces itself) is a field or method of content.Content, of
+// the store's or the access layer's, which Content embeds, of
+// search.Search or of news.News; and from Wiki each of them selects Spaces'
+// own. Wiki embeds Spaces beside Content, Search and News, so Spaces' names
+// sit one level deeper than Content's own but above the store's and
+// access's: a Spaces method named like one of theirs (CanSee, Settings)
+// would take its place for every wk.X and sps.X without a word from the
+// compiler; one named like Search's or News's would make wk.X ambiguous;
+// and a method of Wiki's own (start's) named like Spaces' would take every
+// door's wk.ChangeSettings or wk.MakeLink from spaces unseen.
+func TestSpacesShadowsNothingBelow(t *testing.T) {
+	s, _ := readTypedSource(t)
+	spaces, _ := s.wiki.Scope().Lookup("Spaces").(*types.TypeName)
+	wiki, _ := s.wiki.Scope().Lookup("Wiki").(*types.TypeName)
+	news, _ := s.news.Scope().Lookup("News").(*types.TypeName)
+	search, _ := s.search.Scope().Lookup("Search").(*types.TypeName)
+	content, _ := s.content.Scope().Lookup("Content").(*types.TypeName)
+	if spaces == nil || wiki == nil || news == nil || search == nil || content == nil {
+		t.Fatal("wiki.Spaces, wiki.Wiki, news.News, search.Search or content.Content isn't there: the guard would pass whatever they declare.")
+	}
+	below := map[string]types.Type{"content.Content": types.NewPointer(content.Type()), "search.Search": types.NewPointer(search.Type()), "news.News": types.NewPointer(news.Type())}
+	if obj, _, _ := types.LookupFieldOrMethod(below["content.Content"], true, s.wiki, "CanSee"); obj == nil {
+		t.Fatal("content.Content's promoted CanSee isn't found: the guard would find no shadow.")
+	}
+	names := searchOwnNames(spaces.Type().(*types.Named))
+	if len(names) < 160 {
+		t.Fatalf("Spaces has %d names of its own, fewer than its 8 fields and 159 methods: the guard reads the wrong type.", len(names))
+	}
+	ofSpaces, ofWiki := types.NewPointer(spaces.Type()), types.NewPointer(wiki.Type())
+	for _, name := range names {
+		for what, in := range below {
+			if obj, index, _ := types.LookupFieldOrMethod(in, true, s.wiki, name); obj != nil || index != nil {
+				t.Errorf("Spaces.%s: %s has a field or method of that name (%v), so one shadows the other for the wiki's callers. Rename Spaces'.", name, what, obj)
+			}
+		}
+		own, _, _ := types.LookupFieldOrMethod(ofSpaces, true, s.wiki, name)
+		got, _, _ := types.LookupFieldOrMethod(ofWiki, true, s.wiki, name)
+		if name == spaces.Name() {
+			if v, ok := got.(*types.Var); !ok || !v.Embedded() || !types.Identical(v.Type(), ofSpaces) {
+				t.Errorf("Wiki.Spaces is %v, not the embedded *Spaces: the wiki's callers wouldn't reach spaces' names.", got)
+			}
+		} else if own == nil || got != own {
+			t.Errorf("Spaces.%s: Wiki's %s is %v, not Spaces' own (%v): a method or field of the wiki's, or one two embeds share, takes its place for every wk.%s. Rename one.", name, name, got, own, name)
+		}
+	}
+}
+
+// searchOwnNames: the names Search (or News, or Spaces) declares itself: its own, its
 // fields' but the embedded Content's, and its methods'.
 func searchOwnNames(named *types.Named) []string {
 	names := []string{named.Obj().Name()}

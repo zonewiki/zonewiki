@@ -1,17 +1,20 @@
 // One wiki, as a running Zonewiki has it: the type Wiki, which holds what
-// the process keeps of a wiki beside its files (sessions, throttles) and
-// embeds its Content (package content: the page writes' locks, the page
-// and task caches, the watches, on the store's config, settings and usage
-// and the access layer's task store and connections), its Search on the
-// same Content (package search: the semantic index, the search caches) and
-// its News on it too (package news: the morning mail's state), and
-// NewWiki, which makes it of every layer's parts. A function that reaches a
-// wiki's state is a method of its layer's type in the file of its area,
-// the receiver named for the layer: of the store's *Store (package store)
-// as st, which the store's files keep to (they name no Wiki), of *Content
-// as cn in content's files (the layers tasks and pages), which name no
-// Wiki either, of *Search as sr in search's files, of *News as nw in
-// news's, which don't either, of *Wiki as wk above them, or of the web's
+// the process keeps of a wiki beside its files (the session key, the
+// imports' lock) and embeds its Content (package content: the page writes'
+// locks, the page and task caches, the watches, on the store's config,
+// settings and usage and the access layer's task store and connections),
+// its Search on the same Content (package search: the semantic index, the
+// search caches), its News on it too (package news: the morning mail's
+// state) and its Spaces on it and the News (spacesstruct.go: the links'
+// and removed users' locks, the hourly caps), and NewWiki, which makes it
+// of every layer's parts. A function that reaches a wiki's state is a
+// method of its layer's type in the file of its area, the receiver named
+// for the layer: of the store's *Store (package store) as st, which the
+// store's files keep to (they name no Wiki), of *Content as cn in
+// content's files (the layers tasks and pages), which name no Wiki either,
+// of *Search as sr in search's files, of *News as nw in news's, which
+// don't either, of *Spaces as sps in the spaces files, which name no Wiki
+// either, of *Wiki as wk above them, or of the web's
 // *Server (server.go, as sv.wk) or the tools' *Tools (mcp.go, as tl.wk),
 // or in package main a function that takes wk first; main makes the wiki
 // the process serves, a test makes its own, and no variable holds one.
@@ -51,19 +54,23 @@ import (
 //     search's files (searchstruct.go: sr.SearchIndexCache, sr.CanSee(…)),
 //     which reach nothing of Wiki either; of *News, called nw, in news's
 //     files (newsstruct.go: nw.digestState, nw.CanSee(…)), which reach
-//     nothing of Wiki either; of *Wiki, called wk, above them
+//     nothing of Wiki either; of *Spaces, called sps, in the spaces files
+//     (spacesstruct.go: sps.linksMu, sps.CanSee(…)), which reach nothing
+//     of Wiki either; of *Wiki, called wk, above them
 //     (wk.CanSee(…), and the store's as wk.Cfg.Data). It lives in the file
 //     of its area, not here.
 //   - A method of another type that reaches it takes wk *Wiki as its first
 //     parameter, or cn *Content in content's files (rq.PageFiles(cn); a
 //     caller above hands it wk.Content), or sr *Search in search's
 //     (p.SeenBy(sr, user); a caller above hands it wk.Search), or nw *News
-//     in news's (changesSince(w, nw, …); a caller above hands it wk.News).
+//     in news's (changesSince(w, nw, …); a caller above hands it wk.News),
+//     or sps *Spaces in spaces' (c.Take(sps, key); a caller above hands it
+//     wk.Spaces).
 //     Where something else calls the method by its name and can't hand it
 //     one (a template, the markdown library, encoding/json), the value
-//     keeps its wiki, content or news in a field, set where the value is
-//     made (APITask, ShownMention, the markdown renderer for the length of
-//     a render).
+//     keeps its wiki, content, news or spaces in a field, set where the
+//     value is made (APITask, ShownMention, ShownAsk, the markdown renderer
+//     for the length of a render).
 //   - In the web (go/internal/web) the same holds one package up: a
 //     function that reaches the wiki is a method of *Server (server.go),
 //     its receiver called sv, and asks the wiki as sv.wk (sv.wk.CanSee(…))
@@ -94,7 +101,8 @@ import (
 //     wiki still had running has ended.
 //   - A field's zero value is ready to use where that can be; what has to
 //     be made (a map, a channel) is made in NewWiki, content's in
-//     content.New, access's (the task store) in NewAccess, and the store's
+//     content.New, news's (its kick) in news.New, spaces' (the hourly
+//     caps) in newSpaces, access's (the task store) in NewAccess, and the store's
 //     (the drafts map, a sync.Cond on a lock) in store.New.
 type Wiki struct {
 	// Content: the wiki's pages and tasks (Content, contentstruct.go), with
