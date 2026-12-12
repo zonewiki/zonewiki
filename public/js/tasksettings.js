@@ -314,14 +314,16 @@ export function initTaskSettings(app) {
   const n = count => `${count} task${count === 1 ? '' : 's'}`;
   let picked = null;   // the file's content, while the dialog asks for the tag
 
-  // What the menu offers: List settings…, Export, Import.
+  // What the menu offers: List settings…, the tabs' (js/taskeditabs.js), Export, Import.
   const actions = () => [
     ...(hasSettings ? [['settings', 'List settings…']] : []),
+    ...(app.tabActions?.() || []),
     ['export', 'Export tasks'],
     ...(writes ? [['import', 'Import tasks…']] : []),
   ];
   function run(action) {
     if (action === 'settings') { open(); return; }
+    if (app.runTabAction?.(action)) return;
     if (action === 'import') { importFile.click(); return; }
     const a = document.createElement('a');
     a.href = '/api/tasks/export?' + new URLSearchParams(scope);

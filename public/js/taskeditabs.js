@@ -1,0 +1,202 @@
+// The tabs of My tasks and All tasks as the viewer changes them (tasks.js
+// initTasksInstance): Save as tab… (the ⋯ menu, and the filter field while
+// it holds the viewer's words), and a tab's own menu (the ⋯ beside the
+// tabs, for the tab shown, or a right-click or the menu key on a tab):
+// Rename…, Edit…, Move left, Move right, Delete; on All tasks, Use
+// everyone's tabs. The server says which sets the viewer may save
+// (data-tabs-whose on the tab control: mine, own, shared) and each set as a
+// save's was_tabs wants it (data-tabs-mine, -shared, -own). A change sends
+// the whole set (TasksCore.tabsAfter, which pre-checks it) to POST
+// /api/tasks/settings, which decides: offering is no check. After a save
+// the page loads again and forgets what this browser tab chose
+// (forgetSession), so no tab index outlives its set.
+// All tasks shows everyone's tabs, then the viewer's own (data-tab-own), one
+// of theirs taking the place of everyone's of its name: who may not change
+// everyone's set edits one of its tabs as their own of that name.
+import TasksCore from '../tasks-core.js';
+import { closeOnBackdropClick } from './util.js';
+import { showNotice } from './taskutil.js';
+
+const { tabsAfter } = TasksCore;
+const parse = text => { try { return JSON.parse(text || 'null'); } catch (_) { return null; } };
+const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+const NOT_SAVED = 'The tabs couldn’t be saved.';
+const WHOSE_WORDS = { mine: 'a tab of My tasks', shared: 'a tab of All tasks, for everyone', own: 'a tab of yours on All tasks' };
+
+export function initTabEdit(app) {
+  const { st, sfx, tabsEl } = app;
+  const whose = new Set((tabsEl?.dataset.tabsWhose || '').split(/\s+/).filter(Boolean));
+  const dialog = document.getElementById('task-tab-modal' + sfx);
+  if (!whose.size || !dialog) return {};
+  const sets = { mine: parse(tabsEl.dataset.tabsMine), shared: parse(tabsEl.dataset.tabsShared), own: parse(tabsEl.dataset.tabsOwn) || [] };
+  const mineView = whose.has('mine');
+  // Where a new tab goes: My tasks' set; on All tasks everyone's for who may
+  // change it, else one's own.
+  const newSet = mineView ? 'mine' : whose.has('shared') ? 'shared' : 'own';
+
+  // ── The dialog: a name, and for Edit the rest ──
+  const form = document.getElementById('task-tab-form' + sfx);
+  const f = form.elements;
+  const titleEl = document.getElementById('task-tab-title' + sfx);
+  const whereEl = document.getElementById('task-tab-where' + sfx);
+  const errorEl = document.getElementById('task-tab-error' + sfx);
+  let onSave = null;
+  function ask(title, tab, { more = false, fixedName = false, where = '' }, save) {
+    titleEl.textContent = title;
+    for (const k of ['name', 'filter', 'group', 'sort', 'limit']) f[k].value = tab[k] || '';
+    f.name.readOnly = fixedName;
+    for (const el of form.querySelectorAll('[data-tab-more]')) el.hidden = !more;
+    whereEl.textContent = where;
+    whereEl.hidden = !where;
+    errorEl.hidden = true;
+    onSave = save;
+    dialog.showModal();
+    (fixedName ? f.filter : f.name).focus();
+  }
+  const read = () => ({ name: f.name.value, filter: f.filter.value, group: f.group.value, sort: f.sort.value, limit: f.limit.value });
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const message = await onSave(read());
+    errorEl.textContent = message;
+    errorEl.hidden = !message;
+  });
+  document.getElementById('task-tab-cancel' + sfx).addEventListener('click', () => dialog.close());
+  closeOnBackdropClick(dialog);
+
+  // ── Saving ──
+  // The page again, on the tab named view (none: as the view opens).
+  function reload(view) {
+    app.forgetSession();
+    const url = new URL(location.href);
+    if (view) url.searchParams.set('view', view.trim().replace(/\s+/g, '_'));
+    else url.searchParams.delete('view');
+    if (url.href === location.href) location.reload(); else location.assign(url);
+  }
+  // Sends `after` (tabsAfter's) as set `which`, opening the tab named view;
+  // '' when it went (the page loads again), else why not, in the route's words.
+  async function save(which, after, view) {
+    if (after.error) return after.error;
+    const body = { ...(which === 'mine' ? { mine: true } : { all: true }), ...(which === 'own' ? { own: true } : {}),
+      was_tabs: sets[which] || [], tabs: after.tabs };
+    let res;
+    try {
+      res = await fetch('/api/tasks/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch (_) { return NOT_SAVED; }
+    if (res.status === 409) {
+      // Saved elsewhere since this page was loaded: the page shows them as they are.
+      dialog.close();
+      showNotice('The tabs were changed elsewhere meanwhile: here they are as they are now.');
+      setTimeout(() => reload(''), 1500);
+      return '';
+    }
+    if (!res.ok) return (await res.json().catch(() => ({}))).error || NOT_SAVED;
+    reload(view);
+    return '';
+  }
+  const notify = async pending => { const message = await pending; if (message) showNotice(message); };
+
+  // ── Save as tab ──
+  // The viewer's words in the filter field: not the page's own (locked).
+  function userWords() {
+    const locked = new Set((app.embedFilterWords || []).map(w => w.toLowerCase()));
+    return app.filterQuery().split(/\s+/).filter(w => w && !locked.has(w.toLowerCase())).join(' ');
+  }
+  function saveAsTab() {
+    const tab = { filter: userWords(), group: st.activeView === 'plan' ? st.cut : 'none', sort: app.activeSort?.() || '' };
+    const shows = tab.filter ? `The filter “${tab.filter}”` : 'Every open task';
+    ask('Save as tab', tab, { where: `${shows}, grouped and in the order shown, as ${WHOSE_WORDS[newSet]}.` },
+      v => save(newSet, tabsAfter('add', sets[newSet] || [], { tab: { ...tab, name: v.name } }, newSet === 'own'), v.name));
+  }
+
+  // ── A tab's menu ──
+  // The tab a button of the control stands for, and the set it is in.
+  function tabOf(btn) {
+    const own = btn.dataset.tabOwn === '1';
+    return { name: btn.textContent.trim(), open: btn.dataset.view === 'open', set: mineView ? 'mine' : own ? 'own' : 'shared' };
+  }
+  // What tab t offers: all of it in a set the viewer may save, but Delete
+  // on Open and the first filter tab, Move where there is a neighbour in its
+  // set; Edit alone (as one's own) on a tab of everyone's to who may not.
+  function tabItems(t) {
+    if (!whose.has(t.set)) return t.set === 'shared' && whose.has('own') && !t.open ? [['edit', 'Edit…']] : [];
+    const set = sets[t.set] || [];
+    const at = set.findIndex(x => same(x.name, t.name));
+    const first = t.set !== 'own' && at === set.findIndex(x => !x.open);
+    return [
+      ['rename', 'Rename…'],
+      ...(t.open ? [] : [['edit', 'Edit…']]),
+      ...(at > 0 ? [['left', 'Move left']] : []),
+      ...(at >= 0 && at < set.length - 1 ? [['right', 'Move right']] : []),
+      ...(t.open || first ? [] : [['delete', 'Delete']]),
+    ];
+  }
+  function editTab(t) {
+    // Everyone's, to who may not change it: saved as one's own of its name.
+    const asOwn = !whose.has(t.set);
+    const which = asOwn ? 'own' : t.set;
+    const tab = (sets[t.set] || []).find(x => same(x.name, t.name)) || { name: t.name };
+    const where = asOwn ? 'Saved as a tab of yours of this name: it takes the place of everyone’s, for you.' : '';
+    ask('Edit tab', tab, { more: true, fixedName: asOwn, where }, v => save(which,
+      asOwn ? tabsAfter('add', sets.own, { tab: v }, true) : tabsAfter('edit', sets[which], { name: t.name, tab: v }, which === 'own'), v.name));
+  }
+  function runTab(t, action) {
+    const set = sets[t.set] || [], own = t.set === 'own';
+    if (action === 'rename') {
+      ask('Rename tab', { name: t.name }, {}, v => save(t.set, tabsAfter('rename', set, { name: t.name, to: v.name }, own), v.name));
+    } else if (action === 'edit') {
+      editTab(t);
+    } else if (action === 'left' || action === 'right') {
+      notify(save(t.set, tabsAfter('move', set, { name: t.name, by: action === 'left' ? -1 : 1 }, own), t.name));
+    } else if (action === 'delete') {
+      notify(save(t.set, tabsAfter('delete', set, { name: t.name }, own), ''));
+    }
+  }
+  function tabMenu(btn, anchor, at) {
+    const t = tabOf(btn);
+    const items = tabItems(t);
+    if (!items.length) { showNotice('This tab is everyone’s: the owners of the main space change it.'); return; }
+    app.showMenu(`Tab: ${t.name}`, items, action => runTab(t, action), anchor, at);
+  }
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'btn tasks-tab-more';
+  more.textContent = '⋯';
+  more.title = 'This tab: rename, edit, move, delete';
+  more.setAttribute('aria-label', 'This tab: rename, edit, move, delete');
+  more.setAttribute('aria-haspopup', 'menu');
+  tabsEl.after(more);
+  more.addEventListener('click', () => {
+    const btn = tabsEl.querySelector('.active') || tabsEl.querySelector('[data-view], [data-tab]');
+    if (btn) tabMenu(btn, more);
+  });
+  // A right-click, the menu key or Shift+F10 on a tab: its menu.
+  tabsEl.addEventListener('contextmenu', e => {
+    const btn = e.target.closest('[data-view], [data-tab]');
+    if (!btn) return;
+    e.preventDefault();
+    tabMenu(btn, btn, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined);
+  });
+
+  // ── Beside the filter field: Save as tab, while it holds the viewer's words (tasks.css) ──
+  if (app.filterSearch) {
+    const inline = document.createElement('button');
+    inline.type = 'button';
+    inline.className = 'chip-input-save';
+    inline.textContent = 'Save as tab';
+    inline.title = 'Save this filter as a tab of its own';
+    inline.addEventListener('mousedown', e => e.preventDefault());   // keep the caret in the field
+    inline.addEventListener('click', saveAsTab);
+    (app.filterSearch.parentElement.querySelector('.chip-input-clear') || app.filterSearch).after(inline);
+  }
+
+  // ── The ⋯ menu's (js/tasksettings.js) ──
+  const ownSet = !mineView && whose.has('own') && sets.own.length > 0;
+  const tabActions = () => [['savetab', 'Save as tab…'], ...(ownSet ? [['everyones', 'Use everyone’s tabs']] : [])];
+  function runTabAction(action) {
+    if (action === 'savetab') saveAsTab();
+    else if (action === 'everyones') notify(save('own', { tabs: [] }, ''));
+    else return false;
+    return true;
+  }
+  return { tabActions, runTabAction };
+}

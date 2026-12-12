@@ -102,6 +102,9 @@
 {{- /* The view's own actions (js/tasksettings.js shows those it has, and runs
     them): on this page they are here, not in a ⋯ of the toolbar's. */}}
 <button type="button" role="menuitem" data-tasks-action="settings" hidden>List settings…</button>
+{{- /* The view's tabs (js/taskeditabs.js): the filter saved as one, and your own of All tasks taken out. */}}
+<button type="button" role="menuitem" data-tasks-action="savetab" hidden>Save as tab…</button>
+<button type="button" role="menuitem" data-tasks-action="everyones" hidden>Use everyone’s tabs</button>
 {{if $.Write}}<button type="button" role="menuitem" data-dialog="list-new-dialog" id="list-new-btn">New list…</button>{{end}}
 {{- with .List}}
 {{if $.Manage}}<button type="button" role="menuitem" data-dialog="list-rename-dialog" id="list-rename-btn">Rename…</button>{{end}}

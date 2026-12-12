@@ -358,8 +358,10 @@ const value = (k, v) => `Not a value for ${k}: "${v}"`;
 // s has at most n characters, no control character, no [ ] or backtick.
 const tabText = (s, n) => [...s].length <= n && !/[[\]`\u0000-\u001f\u007f-\u009f]/.test(s);
 
+/** @typedef {{name?: string, open?: string, filter?: string, group?: string, sort?: string, limit?: string, error?: string}} TabChecked */
 // A tab as a set keeps it (trimmed, group and sort lower case, what is
 // empty left out), or { error } why it can't be one.
+/** @returns {TabChecked} */
 function checkTab(t) {
   const s = k => String(t[k] ?? '').trim();
   const tab = { name: s('name'), ...(t.open && t.open !== '0' ? { open: '1' } : {}), filter: s('filter'),
@@ -384,8 +386,9 @@ function checkTabs(set, own = false) {
   for (const t of set) {
     const tab = checkTab(t);
     if (tab.error) return tab;
-    if (names.has(tab.name.toLowerCase())) return { error: `Two tabs are called ${tab.name}: each tab has a name of its own` };
-    names.add(tab.name.toLowerCase());
+    const name = String(tab.name);
+    if (names.has(name.toLowerCase())) return { error: `Two tabs are called ${name}: each tab has a name of its own` };
+    names.add(name.toLowerCase());
     tabs.push(tab);
   }
   const opens = tabs.filter(t => t.open).length;

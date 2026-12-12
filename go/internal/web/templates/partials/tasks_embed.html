@@ -245,6 +245,44 @@
 {{if .Settings}}
 {{template "task_settings_dialog" (dict "Sfx" .Sfx "CanAssign" .CanAssign)}}
 {{- end}}
+{{if .Tabs.Whose}}
+{{- /* A tab as it is saved, renamed or edited (js/taskeditabs.js): its name,
+    and for Edit its filter, grouping, order and WIP limit ([data-tab-more]). */}}
+<dialog id="task-tab-modal{{.Sfx}}" class="task-edit-modal task-settings-modal modal">
+  <form id="task-tab-form{{.Sfx}}" class="task-edit-form">
+    <div class="modal-label" id="task-tab-title{{.Sfx}}">Save as tab</div>
+    <div class="task-field">
+      <label for="task-tab-name{{.Sfx}}">Name</label>
+      <input type="text" id="task-tab-name{{.Sfx}}" name="name" maxlength="30" autocomplete="off" spellcheck="false" required>
+    </div>
+    <div class="task-field" data-tab-more>
+      <label for="task-tab-filter{{.Sfx}}">Filter</label>
+      <input type="text" id="task-tab-filter{{.Sfx}}" name="filter" maxlength="300" placeholder="every open task" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="task-settings-row" data-tab-more>
+      <div class="task-field">
+        <label for="task-tab-group{{.Sfx}}">Shows</label>
+        <select id="task-tab-group{{.Sfx}}" name="group"><option value="">As the view does</option><option value="none">Flat: one list</option><option value="day">Plan: by start date</option><option value="person">By person</option><option value="list">By list</option></select>
+      </div>
+      <div class="task-field">
+        <label for="task-tab-sort{{.Sfx}}">Order</label>
+        <select id="task-tab-sort{{.Sfx}}" name="sort"><option value="">As the view does</option><option value="manual">Manual</option><option value="due">Due date</option><option value="created">Created</option></select>
+      </div>
+      <div class="task-field">
+        <label for="task-tab-limit{{.Sfx}}">WIP limit</label>
+        <input type="number" id="task-tab-limit{{.Sfx}}" name="limit" min="1" max="99" placeholder="none" inputmode="numeric">
+      </div>
+    </div>
+    <p class="field-hint" id="task-tab-where{{.Sfx}}"></p>
+    <p class="task-settings-error" id="task-tab-error{{.Sfx}}" role="alert" hidden></p>
+    <div class="task-edit-actions">
+      <button type="submit" class="btn btn-primary">Save</button>
+      <button type="button" class="btn" id="task-tab-cancel{{.Sfx}}">Cancel</button>
+    </div>
+  </form>
+</dialog>
+{{- end}}
+
 {{if .Writes}}
 {{- /* Import… (the ⋯ menu): once a file is picked, a tag of your own for its tasks. */}}
 <input type="file" id="task-import-file{{.Sfx}}" accept=".json,application/json" hidden>

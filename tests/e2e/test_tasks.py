@@ -200,6 +200,174 @@ def test_a_saved_tab_shows_its_tasks_and_is_kept(page, wiki):
     expect(card(page, "Home tomorrow")).to_have_count(0)
 
 
+# ── Editing tabs (js/taskeditabs.js) ──
+
+TABS_EDIT = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}, {"name": "Work", "filter": "#work"}]
+
+
+def tabs_edit_mine(page, tabs=TABS_EDIT):
+    """My tasks with tabs (Open, Today, Work by default), saved as the page
+    would, and the page on it. (In a wiki without lists ?mine=1 goes to
+    /tasks: make one.)"""
+    make_list(page, "chores")
+    page.goto("/tasks?mine=1")
+    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
+    assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
+    page.goto("/tasks?mine=1")
+
+
+def tabs_edit_menu(page, name):
+    """The menu of the tab called name (a right-click on it), once the page
+    loaded after a save has its tab menus (the ⋯ beside the tabs)."""
+    expect(page.locator(".tasks-tab-more")).to_be_visible()
+    page.locator("#tasks-tabs [role=tab]", has_text=name).click(button="right")
+    return page.locator(".task-menu")
+
+
+def tabs_edit_names(page):
+    return page.locator("#tasks-tabs [role=tab]")
+
+
+def tabs_edit_save(page, **fields):
+    """Fills the tab dialog's fields and saves it."""
+    dialog = page.locator("#task-tab-modal")
+    expect(dialog).to_be_visible()
+    for name, value in fields.items():
+        field = dialog.locator(f"[name={name}]")
+        field.select_option(value) if name in ("group", "sort") else field.fill(value)
+    dialog.get_by_role("button", name="Save").click()
+
+
+def test_the_filter_saved_as_a_tab_is_there_after_a_reload(page, wiki):
+    """Save as tab, beside the filter while it holds the viewer's words:
+    a name, then the words, the grouping and the order shown as a tab of
+    My tasks, which opens."""
+    make_list(page, "chores")
+    page.request.post("/api/tasks", data={"title": "Work task", "tags": ["work"]})
+    page.request.post("/api/tasks", data={"title": "Home task", "tags": ["home"]})
+    page.goto("/tasks?mine=1&view=open")
+    save = page.locator(".chip-input-save")
+    expect(save).to_be_hidden()
+    page.locator("#task-filter-search").fill("#work")
+    page.locator(".tasks-cut [data-group=none]").click()
+    save.click()
+    tabs_edit_save(page, name="Jobs")
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Jobs"])
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Jobs"])
+    expect(card(page, "Work task")).to_be_visible()
+    expect(card(page, "Home task")).to_have_count(0)
+    page.reload()
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Jobs"])
+    jobs = page.locator("#tasks-tabs [data-tab='1']")
+    expect(jobs).to_have_attribute("data-tab-filter", "#work")
+    expect(jobs).to_have_attribute("data-tab-group", "none")
+
+
+def test_a_tab_is_renamed(page, wiki):
+    tabs_edit_mine(page)
+    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Rename…").click()
+    expect(page.locator("#task-tab-modal [name=filter]")).to_be_hidden()
+    tabs_edit_save(page, name="Jobs")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Jobs"])
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Jobs"])
+    # A name taken, in any case: the dialog says so, nothing is sent.
+    tabs_edit_menu(page, "Jobs").get_by_role("menuitem", name="Rename…").click()
+    tabs_edit_save(page, name="today")
+    expect(page.locator("#task-tab-error")).to_have_text("Two tabs are called today: each tab has a name of its own")
+
+
+def test_a_tabs_words_are_edited(page, wiki):
+    tabs_edit_mine(page)
+    page.request.post("/api/tasks", data={"title": "Home task", "tags": ["home"]})
+    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Edit…").click()
+    expect(page.locator("#task-tab-modal [name=filter]")).to_have_value("#work")
+    tabs_edit_save(page, filter="#home", limit="3", sort="due")
+    work = page.locator("#tasks-tabs [data-tab='1']")
+    expect(work).to_have_attribute("data-tab-filter", "#home")
+    expect(work).to_have_attribute("data-tab-limit", "3")
+    expect(work).to_have_attribute("data-tab-sort", "due")
+    expect(card(page, "Home task")).to_be_visible()
+
+
+def test_a_tab_is_moved(page, wiki):
+    tabs_edit_mine(page)
+    menu = tabs_edit_menu(page, "Work")
+    expect(menu.get_by_role("menuitem", name="Move right")).to_have_count(0)
+    menu.get_by_role("menuitem", name="Move left").click()
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Work", "Today"])
+    # Work is the first tab now: it can't be deleted, Today can.
+    expect(tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Delete")).to_have_count(0)
+
+
+def test_a_tab_is_deleted(page, wiki):
+    tabs_edit_mine(page)
+    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Delete").click()
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
+    assert '"Work"' not in own_tasks_file(wiki.root, "lists.json").read_text()
+
+
+def test_the_first_tab_offers_no_delete(page, wiki):
+    """Nor Open, which has Rename and Move alone; the tab's menu is the
+    keyboard's too (Shift+F10 on a tab) and the ⋯ beside the tabs'."""
+    tabs_edit_mine(page)
+    page.locator("#tasks-tabs [data-tab='0']").focus()
+    page.keyboard.press("Shift+F10")
+    expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Move right"])
+    page.keyboard.press("Escape")
+    page.locator("#tasks-tabs [data-view=open]").click()
+    page.locator(".tasks-tab-more").click()
+    expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Move right"])
+
+
+def test_a_member_has_tabs_of_their_own_on_all_tasks(team15b_mate, page, wiki):
+    """pat, who doesn't own the main space: a tab saved on All tasks is
+    their own, and an edit of everyone's Today one of theirs of its name;
+    everyone's set stays as it was. Use everyone's tabs takes theirs out."""
+    page.request.post("/logout")
+    page.request.post("/login", form={"username": "pat", "password": "pw"})
+    shared = wiki.root / layout.lists_file()
+    before = shared.read_text() if shared.exists() else ""
+    page.goto("/tasks?view=open")
+    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
+    page.locator("#task-filter-search").fill("#mine")
+    more_menu(page)
+    page.get_by_role("menuitem", name="Save as tab…").click()
+    tabs_edit_save(page, name="Mine")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Mine"])
+    expect(page.locator("#tasks-tabs [data-tab-own='1']")).to_have_text(["Mine"])
+    menu = tabs_edit_menu(page, "Today")
+    expect(menu.locator("[role=menuitem]")).to_have_text(["Edit…"])
+    menu.get_by_role("menuitem", name="Edit…").click()
+    expect(page.locator("#task-tab-modal [name=name]")).to_have_attribute("readonly", "")
+    tabs_edit_save(page, filter="by:+1")
+    today = page.locator("#tasks-tabs [data-tab='0']")
+    expect(today).to_have_attribute("data-tab-own", "1")
+    expect(today).to_have_attribute("data-tab-filter", "by:+1")
+    assert (shared.read_text() if shared.exists() else "") == before
+    expect(page.locator(".tasks-tab-more")).to_be_visible()   # the page loaded again has its menus
+    more_menu(page)
+    page.get_by_role("menuitem", name="Use everyone’s tabs").click()
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
+    expect(page.locator("#tasks-tabs [data-tab-own]")).to_have_count(0)
+    # It is offered while there are some.
+    expect(page.locator(".tasks-tab-more")).to_be_visible()
+    more_menu(page)
+    expect(page.get_by_role("menuitem", name="Save as tab…")).to_be_visible()
+    expect(page.locator("#page-menu [data-tasks-action=everyones]")).to_be_hidden()
+
+
+def test_tabs_changed_elsewhere_are_not_overwritten(page, wiki):
+    """A save from a page loaded before another save of the set: the
+    server's 409, said, and the page loads again with the set as it is."""
+    tabs_edit_mine(page)
+    renamed = [dict(t, name="Elsewhere") if t["name"] == "Work" else t for t in TABS_EDIT]
+    assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": renamed, "was_tabs": TABS_EDIT}).ok
+    tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Rename…").click()
+    tabs_edit_save(page, name="Now")
+    expect(page.locator(".task-undo-toast")).to_contain_text("The tabs were changed elsewhere")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Elsewhere"])
+
+
 def test_a_later_tab_without_a_group_opens_flat(page, wiki):
     """A filter tab after the first saved without a group opens Flat, not
     the view's grouping (My tasks' Open opens Plan), and Open keeps the
@@ -6068,8 +6236,8 @@ def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator(".page-header .page-menu-btn").click()
     menu = page.locator("#page-menu")
-    # The page's one ⋯ menu: the view's settings, export and import, and New list…; a list's own actions aren't All tasks'.
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "New list…", "Export tasks", "Import tasks…"])
+    # The page's one ⋯ menu: the view's settings and tabs, export and import, and New list…; a list's own actions aren't All tasks'.
+    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Save as tab…", "New list…", "Export tasks", "Import tasks…"])
     menu.get_by_role("menuitem", name="New list…").click()
     dialog = page.locator("#list-new-dialog")
     expect(dialog).to_be_visible()
@@ -6435,9 +6603,10 @@ def test_plan_default_and_all_tasks_settings(page, wiki):
     page.goto("/tasks")
     open_list_settings(page)
     dialog = page.locator("#task-settings-modal")
-    # No pin and no filter there, nor offered.
+    # No pin and no filter there, nor offered; nor tab names and a limit,
+    # which are each tab's (js/taskeditabs.js).
     expect(dialog.locator(".task-settings-pin")).to_be_hidden()
-    expect(dialog.locator(".task-add-field:visible")).to_have_text(["WIP limit", "Tab names", "Tags of a new task"])
+    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Tags of a new task"])
     dialog.locator(".task-add-field", has_text="Tags of a new task").click()
     expect(dialog.locator("[name=new]")).to_be_visible()
     expect(dialog.locator("[name=tag]")).to_be_hidden()
