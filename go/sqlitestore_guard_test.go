@@ -160,29 +160,30 @@ func sqliteTagged(f *ast.File) bool {
 // sqlitePagefilesPure: f, a file of the store, names of pagefiles only
 // its pure half's line ends (Newlines): the typed guards don't read the
 // store, so its reach into pagefiles' disk half is held here. pagefiles
-// is known by its import path, under whatever name the file imports it:
+// is known by its import path, under every name the file imports it by:
 // a dot import, which would name its functions bare, fails.
 func sqlitePagefilesPure(t *testing.T, fset *token.FileSet, f *ast.File) {
 	t.Helper()
-	name := ""
+	names := map[string]bool{} // every name the file imports pagefiles under
 	for _, imp := range f.Imports {
 		if p, _ := strconv.Unquote(imp.Path.Value); p != "zonewiki/internal/pagefiles" {
 			continue
 		}
-		name = "pagefiles"
+		name := "pagefiles"
 		if imp.Name != nil {
 			name = imp.Name.Name
 		}
 		if name == "." {
 			t.Errorf("%s: pagefiles imported with a dot in the SQLite store: its names would be bare, and the guard couldn't tell them. Import it by its name.", fset.Position(imp.Pos()))
 		}
+		names[name] = true
 	}
-	if name == "" || name == "_" || name == "." {
+	if len(names) == 0 {
 		return
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
 		if sel, ok := n.(*ast.SelectorExpr); ok {
-			if x, ok := sel.X.(*ast.Ident); ok && x.Name == name && sel.Sel.Name != "Newlines" {
+			if x, ok := sel.X.(*ast.Ident); ok && x.Name != "_" && x.Name != "." && names[x.Name] && sel.Sel.Name != "Newlines" {
 				t.Errorf("%s: pagefiles.%s in the SQLite store, which may name of pagefiles only Newlines (its pure half's line ends).", fset.Position(sel.Pos()), sel.Sel.Name)
 			}
 		}

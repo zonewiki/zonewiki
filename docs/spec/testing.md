@@ -642,7 +642,7 @@ Its parts:
 **Nothing runs them**, neither `./run.sh test` (`go test` runs no benchmark without `-bench`) nor CI, so their numbers are as old as that table: `go test -run '^$' -bench . -benchtime 20x` in `go/`.
 
 `BenchmarkStores` (`go/internal/sqlitestore/bench_test.go`, tag `sqlitestore`) measures the two stores at the store, the storage design's section 5: open, a `Read` of one page, `Names`, `List`, `Texts`, `Folders` and `Size` at 5,000 and 20,000 pages, each with the process's resident memory after it (`rss-MB`), on one tree (`storeBenchTree`: folders of 100 pages of about 2 KB, an upload a folder, task files, a file put there by hand), which the SQLite store loads (`sqliteLoadTree`); the git store has no `Size` yet.
-`scripts/storebench.sh [ROUNDS]` runs it in the tools image from `go/`, each store in a process of its own, alternating (`ZONE_STOREBENCH_PAGES` other sizes, `BENCHTIME` go test's `-benchtime`); nothing else runs it, and its numbers are taken on a quiet machine.
+`scripts/storebench.sh [ROUNDS]` runs it in the tools image from `go/`: one process makes the trees and loads the databases (`TestStoreBenchPrepare`), then each store and size runs in a process of its own, alternating, with a baseline `rss-MB` after a GC before the first operation (`ZONE_STOREBENCH_PAGES` other sizes, `BENCHTIME` go test's `-benchtime`); nothing else runs it, and its numbers are taken on a quiet machine.
 
 ### Asking about the code
 

@@ -143,6 +143,8 @@ var sqliteLoadWiki = map[string]string{
 	"_tasks/tasks.json":         "[]",
 	"spaces/dev/_tasks/x.json":  "{}",
 	"notes/report.pdf":          "a file put there by hand",
+	"scan.pdf":                  "a file put there by hand at the top",
+	".obsidian/x.json":          "a dot folder at the top that is no store's own",
 	"handput/scan.jpeg":         "alone in its folder",
 	"notes/a.txt":               "no page",
 	"_x/page.md":                "a folder the rules refuse",
