@@ -5,13 +5,13 @@ internal/access 1585/2078 76.3%
 internal/asker 9/10 90.0%
 internal/atomicfile 167/181 92.3%
 internal/commitwords 22/44 50.0%
-internal/content 5035/6332 79.5%
+internal/content 5068/6361 79.7%
 internal/encoder 600/613 97.9%
 internal/gitrepo 109/125 87.2%
 internal/gitstore 990/1080 91.7%
-internal/history 161/309 52.1%
+internal/history 162/310 52.3%
 internal/jsonobj 37/57 64.9%
-internal/mcp 966/2679 36.1%
+internal/mcp 992/2688 36.9%
 internal/mdimport 376/392 95.9%
 internal/mdtext 450/492 91.5%
 internal/modetest 7/10 70.0%
@@ -33,8 +33,8 @@ internal/store 1353/1686 80.2%
 internal/taskfiles 940/1082 86.9%
 internal/tasklogic 424/595 71.3%
 internal/taskmodel 183/190 96.3%
-internal/tasksyntax 410/538 76.2%
-internal/textsearch 961/1033 93.0%
+internal/tasksyntax 417/545 76.5%
+internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
 internal/web 3172/6641 47.8%
 internal/wiki 126/263 47.9%
