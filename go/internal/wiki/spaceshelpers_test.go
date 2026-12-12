@@ -11,6 +11,7 @@ package wiki
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,12 +22,14 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/content"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/news"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -413,4 +416,204 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The helpers of other test files of the wiki the moving tests call
+// (spacefile_test.go, contenthelpers_test.go, tasklists_test.go and
+// others), copied the same way, with those they call in turn
+// (spacesWithGroups, spacesDigestOf).
+
+// spacesWithGroups: users as "name" or "name:group,group", and the groups
+// made of groups (group → what it includes), as the wiki's withGroups.
+func spacesWithGroups(t *testing.T, wk *spacesTestWiki, includes map[string][]string, users ...string) {
+	t.Helper()
+	s := wk.Settings()
+	s.Users, s.Includes = map[string]*people.User{}, includes
+	for _, u := range users {
+		name, groups, _ := strings.Cut(u, ":")
+		s.Users[name] = &people.User{Name: name}
+		if groups != "" {
+			s.Users[name].Groups = strings.Split(groups, ",")
+		}
+	}
+	s.JoinGroups()
+	if err := wk.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// spacesSpacesWiki: the wiki's spacesWiki (spacefile_test.go):
+// spacesMembersWiki, with erin, who waits for approval and is in dev, and
+// frank, an editor in no group.
+func spacesSpacesWiki(t *testing.T) *spacesTestWiki {
+	t.Helper()
+	wk := spacesMembersWiki(t)
+	s := wk.Settings()
+	s.Users["erin"] = &people.User{Name: "erin", Groups: []string{"dev"}, Disabled: true, Pending: true}
+	s.Users["frank"] = &people.User{Name: "frank"}
+	s.JoinGroups()
+	return wk
+}
+
+// spacesWriteSpace: the space name's file is text, written past Zonewiki
+// and taken up as a running Zonewiki takes it up between requests.
+func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
+	t.Helper()
+	p := wk.StatePath(people.SpaceFilesDir, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.TakeSpacesNow()
+}
+
+// spacesStderrOf: what f writes on standard error, Zonewiki's log among
+// it. It swaps os.Stderr, the process's: never from a test that runs in
+// parallel.
+func spacesStderrOf(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := os.Stderr
+	os.Stderr = w
+	done := make(chan string)
+	go func() {
+		b, _ := io.ReadAll(r)
+		done <- string(b)
+	}()
+	f()
+	os.Stderr = was
+	w.Close()
+	return <-done
+}
+
+// spacesWritePages: pages "# P" at these slugs.
+func spacesWritePages(t *testing.T, wk *spacesTestWiki, slugs ...string) {
+	t.Helper()
+	for _, s := range slugs {
+		spacesWriteTestPage(t, wk, s+".md")
+	}
+}
+
+// spacesWriteTasks writes owner's open tasks as a file edited by hand has
+// them.
+func spacesWriteTasks(t *testing.T, wk *spacesTestWiki, owner access.Owner, tasks ...*access.Task) {
+	t.Helper()
+	if err := taskfiles.Write(wk.TaskFiles.OpenPath(owner), tasks, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func spacesOldTask(id, title string, tags ...string) *access.Task {
+	return &access.Task{ID: id, Title: title, Tags: tags, CreatedAt: "2026-01-01T10:00:00"}
+}
+
+// spacesMembersWiki: test spaces whose users are in groups every way there
+// is, as the wiki's membersWiki: alice in dev and ops (so in product), bob
+// in design (so in product), carol in dev but disabled, dana an admin in
+// none, vera a viewer in ops, and the group old, which nobody is in.
+func spacesMembersWiki(t *testing.T) *spacesTestWiki {
+	t.Helper()
+	wk := testSpaces(t, nil)
+	spacesWithGroups(t, wk, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
+	wk.Settings().Users["dana"].Role = people.RoleAdmin
+	wk.Settings().Users["vera"].Role = people.RoleViewer
+	wk.Settings().Users["carol"].Disabled = true
+	return wk
+}
+
+// spacesEntriesUser: a user's section of a settings file, with more lines.
+func spacesEntriesUser(name, more string) string {
+	return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
+}
+
+// spacesMembersOf: the space name's members value as its file has it now.
+func spacesMembersOf(t *testing.T, wk *spacesTestWiki, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := settingsfile.Parse(name, string(b), people.SpaceKeys)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return f.Top["members"].Value
+}
+
+// spacesYesTo: the door's yes to what moving the page slug to newSlug
+// asks of user now (AskError.Digest; "" where it asks none).
+func spacesYesTo(wk *spacesTestWiki, user access.Asker, slug, newSlug string) string {
+	_, _, err := wk.CheckRename(user, slug, newSlug, "")
+	return spacesDigestOf(err)
+}
+
+func spacesDigestOf(err error) string {
+	var ask *content.AskError
+	if errors.As(err, &ask) {
+		return ask.Digest()
+	}
+	return ""
+}
+
+// spacesGitOut: what git says to args in the wiki, trimmed; nothing where
+// it fails.
+func spacesGitOut(wk *spacesTestWiki, args ...string) string {
+	return strings.TrimSpace(wk.RunGit(args...).Stdout)
+}
+
+func spacesGitIn(t *testing.T, wk *spacesTestWiki, args ...string) string {
+	t.Helper()
+	r := wk.RunGit(args...)
+	if r.Code != 0 {
+		t.Fatalf("git %v: %s", args, r.Stderr)
+	}
+	return strings.TrimSpace(r.Stdout)
+}
+
+// spacesChangesSay: the messages of user's Changes, one per line.
+func spacesChangesSay(wk *spacesTestWiki, user string) string {
+	var out []string
+	for _, e := range spacesMust(wk.WikiChanges(access.AsUser(user), history.ChangesOf{}, 100)) {
+		out = append(out, e.Msg)
+	}
+	return strings.Join(out, "\n")
+}
+
+// spacesHeadOf: the wiki's latest commit.
+func spacesHeadOf(t *testing.T, wk *spacesTestWiki) string {
+	t.Helper()
+	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+}
+
+// spacesHeadCommit: the newest commit's subject and the files it changed.
+func spacesHeadCommit(t *testing.T, wk *spacesTestWiki) (string, []string) {
+	t.Helper()
+	r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD")
+	if r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	lines := strings.Split(strings.TrimSpace(r.Stdout), "\n")
+	var files []string
+	for _, l := range lines[1:] {
+		if l != "" {
+			files = append(files, l)
+		}
+	}
+	slices.Sort(files)
+	return lines[0], files
+}
+
+// spacesTaskFilesOf: TaskFiles.Files of owners, every folder listed.
+func spacesTaskFilesOf(t *testing.T, wk *spacesTestWiki, owners []access.Owner) []taskfiles.File {
+	t.Helper()
+	files, err := wk.TaskFiles.Files(owners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }

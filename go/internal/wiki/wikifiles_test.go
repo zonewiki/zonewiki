@@ -30,4 +30,6 @@ func writeWikiFiles(t *testing.T, wk *Wiki, message string, files ...string) {
 }
 
 // gitOut: what git says to args in the wiki, trimmed; nothing where it fails.
-func gitOut(wk *Wiki, args ...string) string { return strings.TrimSpace(wk.RunGit(args...).Stdout) }
+func gitOut(wk *Wiki, args ...string) string {
+	return strings.TrimSpace(wk.RunGit(args...).Stdout)
+}
