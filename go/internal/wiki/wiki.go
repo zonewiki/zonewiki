@@ -13,8 +13,9 @@
 // store's files keep to (they name no Wiki), of *Content as cn in
 // content's files (the layers tasks and pages), which name no Wiki either,
 // of *Search as sr in search's files, of *News as nw in news's, which
-// don't either, of *Spaces as sps in the spaces files, which name no Wiki
-// either, of *Wiki as wk above them, or of the web's
+// don't either, of *Spaces as sps in the spaces files (which name no Wiki
+// today; their own package holds it once they move), of *Wiki as wk above
+// them, or of the web's
 // *Server (server.go, as sv.wk) or the tools' *Tools (mcp.go, as tl.wk),
 // or in package main a function that takes wk first; main makes the wiki
 // the process serves, a test makes its own, and no variable holds one.
