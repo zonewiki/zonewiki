@@ -15,7 +15,7 @@
     <div class="view-tabs" id="tasks-tabs{{.Sfx}}" role="tablist" aria-label="View"{{with .Tabs.Mine}} data-tabs-mine="{{.}}"{{end}}{{with .Tabs.Shared}} data-tabs-shared="{{.}}"{{end}}{{with .Tabs.Own}} data-tabs-own="{{.}}"{{end}}{{with .Tabs.Whose}} data-tabs-whose="{{.}}"{{end}}>
       {{- range .Tabs.Tabs}}
       {{if .Open}}<button type="button" role="tab" data-view="open" aria-selected="false">{{.Name}}</button>
-      {{- else}}<button type="button" role="tab" data-tab="{{.Index}}" data-tab-filter="{{.Filter}}" data-tab-group="{{.Group}}" data-tab-sort="{{.Sort}}" data-tab-limit="{{.Limit}}"{{if .Own}} data-tab-own="1"{{end}} aria-selected="false">{{.Name}}</button>{{end}}
+      {{- else}}<button type="button" role="tab" data-tab="{{.Index}}" data-tab-filter="{{.Filter}}" data-tab-group="{{.Group}}" data-tab-sort="{{.Sort}}" data-tab-limit="{{.Limit}}"{{if .Own}} data-tab-own="1"{{end}}{{if .Over}} data-tab-over="1"{{end}} aria-selected="false">{{.Name}}</button>{{end}}
       {{- end}}
     </div>
     {{- /* What the Open tab shows (js/taskview.js): one list, the Plan board by

@@ -54,9 +54,15 @@ function ask(title, tab, { more = false, fixedName = false, where = '' }, save) 
   (fixedName ? f.filter : f.name).focus();
 }
 const read = () => ({ name: f.name.value, filter: f.filter.value, group: f.group.value, sort: f.sort.value, limit: f.limit.value });
+// One save at a time: a second Enter while the first is on its way would
+// send the same was_tabs and come back a conflict.
+const saveBtn = form.querySelector('[type=submit]');
 form.addEventListener('submit', async e => {
   e.preventDefault();
-  const message = await onSave(read());
+  if (saveBtn.disabled) return;
+  saveBtn.disabled = true;
+  let message;
+  try { message = await onSave(read()); } finally { saveBtn.disabled = false; }
   errorEl.textContent = message;
   errorEl.hidden = !message;
 });
@@ -109,24 +115,33 @@ function saveAsTab() {
 }
 
 // ── A tab's menu ──
-// The tab a button of the control stands for, and the set it is in.
+// The tab a button of the control stands for, the set it is in, and the
+// tab as the button shows it (data-tab-*: the default's, where no set
+// says it, as for who doesn't see everyone's).
 function tabOf(btn) {
-  const own = btn.dataset.tabOwn === '1';
-  return { name: btn.textContent.trim(), open: btn.dataset.view === 'open', set: mineView ? 'mine' : own ? 'own' : 'shared' };
+  const own = btn.dataset.tabOwn === '1', d = btn.dataset;
+  const shown = { filter: d.tabFilter || '', group: d.tabGroup || '', sort: d.tabSort || '', limit: d.tabLimit || '' };
+  return { name: btn.textContent.trim(), open: d.view === 'open', set: mineView ? 'mine' : own ? 'own' : 'shared', shown };
 }
+// Own tabs of All tasks in the place of everyone's of their name
+// (MergeTabs: data-tab-over).
+const overriding = () => new Set([...tabsEl.querySelectorAll('[data-tab-over]')].map(b => b.textContent.trim().toLowerCase()));
 // What tab t offers: all of it in a set the viewer may save, but Delete
 // on Open and the first filter tab, Move where there is a neighbour in its
-// set; Edit alone (as one's own) on a tab of everyone's to who may not.
+// set; Edit alone (as one's own) on a tab of everyone's to who may not. An
+// own tab in everyone's place, and its neighbour, move nowhere one sees.
 function tabItems(t) {
   if (!whose.has(t.set)) return t.set === 'shared' && whose.has('own') && !t.open ? [['edit', 'Edit…']] : [];
   const set = sets[t.set] || [];
   const at = set.findIndex(x => same(x.name, t.name));
   const first = t.set !== 'own' && at === set.findIndex(x => !x.open);
+  const fixed = t.set === 'own' ? overriding() : new Set();
+  const moves = i => at >= 0 && i >= 0 && i < set.length && ![set[at], set[i]].some(x => fixed.has(x.name.trim().toLowerCase()));
   return [
     ['rename', 'Rename…'],
     ...(t.open ? [] : [['edit', 'Edit…']]),
-    ...(at > 0 ? [['left', 'Move left']] : []),
-    ...(at >= 0 && at < set.length - 1 ? [['right', 'Move right']] : []),
+    ...(moves(at - 1) ? [['left', 'Move left']] : []),
+    ...(moves(at + 1) ? [['right', 'Move right']] : []),
     ...(t.open || first ? [] : [['delete', 'Delete']]),
   ];
 }
@@ -134,7 +149,7 @@ function editTab(t) {
   // Everyone's, to who may not change it: saved as one's own of its name.
   const asOwn = !whose.has(t.set);
   const which = asOwn ? 'own' : t.set;
-  const tab = (sets[t.set] || []).find(x => same(x.name, t.name)) || { name: t.name };
+  const tab = (sets[t.set] || []).find(x => same(x.name, t.name)) || { name: t.name, ...t.shown };
   const where = asOwn ? 'Saved as a tab of yours of this name: it takes the place of everyone’s, for you.' : '';
   ask('Edit tab', tab, { more: true, fixedName: asOwn, where }, v => save(which,
     asOwn ? tabsAfter('add', sets.own, { tab: v }, true) : tabsAfter('edit', sets[which], { name: t.name, tab: v }, which === 'own'), v.name));

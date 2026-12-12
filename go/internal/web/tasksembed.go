@@ -401,6 +401,7 @@ type viewTab struct {
 	tasksyntax.TaskTab
 	Index int
 	Own   bool
+	Over  bool // an own tab in the place of everyone's of its name (MergeTabs)
 }
 
 // viewTabs: the tabs a view shows (tabsOf), and for the save of a set of
@@ -449,6 +450,9 @@ func (sv *Server) allTasksTabs(user asker.Asker, params wiki.TasksParams) viewTa
 		v.Own = string(tasksyntax.EncodeTabs(own))
 	}
 	v.Tabs, v.Whose = tabViews(tasksyntax.MergeTabs(shared, own), own), sv.tabsWhose(user, tasksyntax.OwnAllTabs, tasksyntax.SharedAllTabs)
+	for i, t := range v.Tabs {
+		v.Tabs[i].Over = t.Own && slices.ContainsFunc(shared, func(s tasksyntax.TaskTab) bool { return !s.Open && strings.EqualFold(s.Name, t.Name) })
+	}
 	return v
 }
 

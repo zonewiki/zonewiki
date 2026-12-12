@@ -115,6 +115,10 @@ func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
 	if got := tabsViewButtons(h); strings.Join(got, ",") != "Everything|open,due soon|due:today|own,Team secret|#hush,Mine first|@me|own" {
 		t.Errorf("alice's All tasks: %q", got)
 	}
+	// Her due soon stands in everyone's place (Over), Mine first after them.
+	if over := regexp.MustCompile(`data-tab-over="1"[^>]*>([^<]*)<`).FindAllStringSubmatch(h, -1); len(over) != 1 || over[0][1] != "due soon" {
+		t.Errorf("alice's tabs in everyone's place: %q", over)
+	}
 	whose, _ := tabsViewAttr(h, "data-tabs-whose")
 	shared, hasShared := tabsViewAttr(h, "data-tabs-shared")
 	own, _ := tabsViewAttr(h, "data-tabs-own")

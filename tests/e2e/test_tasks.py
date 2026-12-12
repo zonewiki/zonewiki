@@ -368,6 +368,82 @@ def test_tabs_changed_elsewhere_are_not_overwritten(page, wiki):
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Elsewhere"])
 
 
+def test_the_owner_saves_a_tab_for_everyone(page, wiki):
+    """The main space's owner: Save as tab on All tasks adds to everyone's
+    set, in the shared registry, whose tabs offer Move and Delete."""
+    page.goto("/tasks?view=open")
+    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
+    page.locator("#task-filter-search").fill("#team")
+    more_menu(page)
+    page.get_by_role("menuitem", name="Save as tab…").click()
+    expect(page.locator("#task-tab-where")).to_contain_text("for everyone")
+    tabs_edit_save(page, name="Team")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Team"])
+    expect(page.locator("#tasks-tabs [data-tab-own]")).to_have_count(0)
+    assert '"Team"' in (wiki.root / layout.lists_file()).read_text()
+    expect(tabs_edit_menu(page, "Team").locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Delete"])
+
+
+def test_an_outsider_edits_a_default_tab_as_it_is(team15b_mate, page, wiki):
+    """pat, outside the main space, sees the default tabs and none of
+    everyone's set: Edit on Today starts from Today's filter, and saves it
+    with the limit as pat's own Today."""
+    path = wiki.root / layout.member_list("main")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"members = {settings.TEST_USER}:owns\n")
+    path.chmod(0o600)
+    page.request.post("/logout")
+    page.request.post("/login", form={"username": "pat", "password": "pw"})
+    wait_until(page, lambda: 'data-tabs-shared' not in page.request.get("/tasks?view=open").text())
+    page.goto("/tasks?view=open")
+    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
+    tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Edit…").click()
+    expect(page.locator("#task-tab-modal [name=filter]")).to_have_value("by:today")
+    tabs_edit_save(page, limit="3")
+    today = page.locator("#tasks-tabs [data-tab='0']")
+    expect(today).to_have_attribute("data-tab-own", "1")
+    expect(today).to_have_attribute("data-tab-filter", "by:today")
+    expect(today).to_have_attribute("data-tab-limit", "3")
+
+
+def test_an_own_tab_in_everyones_place_is_not_moved(team15b_mate, page, wiki):
+    """pat's own Today stands where everyone's is: neither it nor its
+    neighbour in pat's set offers a Move toward the other; the rest move."""
+    page.request.post("/logout")
+    page.request.post("/login", form={"username": "pat", "password": "pw"})
+    page.goto("/tasks?view=open")
+    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-own"))
+    own = [{"name": "Today", "filter": "by:+1"}, {"name": "Mine", "filter": "#mine"}, {"name": "Later", "filter": "#later"}]
+    assert page.request.post("/api/tasks/settings", data={"all": True, "own": True, "tabs": own, "was_tabs": was}).ok
+    page.goto("/tasks?view=open")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Mine", "Later"])
+    expect(tabs_edit_menu(page, "Today").locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Delete"])
+    page.keyboard.press("Escape")
+    menu = tabs_edit_menu(page, "Mine")
+    expect(menu.locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move right", "Delete"])
+    menu.get_by_role("menuitem", name="Move right").click()
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Later", "Mine"])
+
+
+def test_a_second_save_waits_for_the_first(page, wiki):
+    """Save pressed twice while the first is on its way sends one save: no
+    "changed elsewhere" from the second."""
+    tabs_edit_mine(page)
+    held = []
+    page.route("**/api/tasks/settings", lambda route: held.append(route))   # the first save waits here
+    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Rename…").click()
+    name = page.locator("#task-tab-modal [name=name]")
+    name.fill("Jobs")
+    name.press("Enter")
+    wait_until(page, lambda: len(held) == 1, settled=False)
+    name.press("Enter")
+    page.wait_for_timeout(300)
+    assert len(held) == 1
+    held[0].continue_()
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Jobs"])
+    expect(page.locator(".task-undo-toast")).to_have_count(0)
+
+
 def test_a_later_tab_without_a_group_opens_flat(page, wiki):
     """A filter tab after the first saved without a group opens Flat, not
     the view's grouping (My tasks' Open opens Plan), and Open keeps the
