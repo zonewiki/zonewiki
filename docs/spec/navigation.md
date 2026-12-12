@@ -468,7 +468,6 @@ The row and the mail lead to the page, at the name: the browser scrolls there an
 | On a private page, in a group's folder | only who sees it is told: nobody but you on your private page, a group's members on its pages. A name of someone who doesn't see the page is text, and says nothing to them or of them |
 | What is a name | `@` and a user's name, at the start of a word; not in code, not the `@` of a mail address (as in a task: Mentions in `docs/spec/tasks.md`) |
 | When it is told | when the page is committed with the name in it: the editor's **Done**, a section's edit, an assistant's write (told as its user's writing). Typing alone tells nobody: an auto-save isn't committed |
-| A page that couldn't be read then | its names are told at a later commit's, once its text reads (up to five tries, then given up, logged); a Zonewiki restarted meanwhile forgets them (`TestAMentionOnAPageThatCouldntBeReadIsToldLater`) |
 | Once | a name the page had before tells nobody again, however the page changes; taken out and written again, it does |
 | Read | by opening the page, or **Mark read** on its row and **Mark all read** on Updates (which **Mark unread** and **Undo** there take back: Updates, above). An assistant reading the page for you is no look of yours |
 | What tells nobody | an import of notes (its text was written elsewhere), a file changed on disk or pushed with git (Zonewiki didn't make the commit), a change of more than 20 pages at once (a folder moved, a tag renamed, a text replaced in many pages), a page that only moves |

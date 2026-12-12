@@ -11,8 +11,6 @@
 package news
 
 import (
-	"fmt"
-	"io/fs"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -38,22 +36,15 @@ const mentionMostPages = 20
 // couldn't be read (logged): what reads it then tells and shows nothing of
 // the page, never more.
 func (nw *News) pageTextNow(rel string) (string, bool) {
-	text, err := nw.pageReadNow(rel)
-	return text, err == nil
-}
-
-// pageReadNow: pageTextNow with its error: content.IsNoPage where rel is
-// no page or isn't there, any other where it couldn't be read (logged).
-func (nw *News) pageReadNow(rel string) (string, error) {
 	slug, isPage := strings.CutSuffix(rel, ".md")
 	if !isPage {
-		return "", fmt.Errorf("%s is no page: %w", rel, fs.ErrNotExist)
+		return "", false
 	}
 	text, err := nw.PageText(nil, slug)
 	if err != nil && !content.IsNoPage(err) {
 		oplog.Logf("news: %s couldn't be read: %v", slug, err)
 	}
-	return text, err
+	return text, err == nil
 }
 
 // mentionable: the pages among a commit's changed paths (in the wiki, "/"
@@ -76,7 +67,6 @@ func mentionable(changed []string) map[string]string {
 // CommitMu): with Tells, who its pages name anew, and its parent didn't,
 // is told (mentionsBefore, tellMentions).
 func (nw *News) TellCommit(c store.Commit) {
-	nw.tellOwedMentions()
 	if !c.Tells {
 		return
 	}
@@ -102,7 +92,8 @@ func (nw *News) mentionsBefore(by string, changed []string, parent string) (page
 	// Only where a page names someone now: most commits read nothing more.
 	named := false
 	for rel := range pages {
-		if named = nw.mayName(rel); named {
+		if text, ok := nw.pageTextNow(rel); ok && strings.Contains(text, "@") {
+			named = true
 			break
 		}
 	}
@@ -125,39 +116,17 @@ func (nw *News) mentionsBefore(by string, changed []string, parent string) (page
 	return pages, before, true
 }
 
-// mayName: whether the page whose file is rel may name someone now: an
-// "@" in its text, or a text that couldn't be read (tellMentions keeps
-// it for a later commit).
-func (nw *News) mayName(rel string) bool {
-	text, err := nw.pageReadNow(rel)
-	if err != nil {
-		return !content.IsNoPage(err)
-	}
-	return strings.Contains(text, "@")
-}
-
 // tellMentions notes, after by's commit sha of pages, who their text names
 // that before didn't name (mentionsBefore), for each who reads the page:
 // in their own file, and by mail for who turned that on. Not for naming
 // oneself.
 func (nw *News) tellMentions(by, sha string, pages map[string]string, before []string) {
-	nw.tellMentionsTried(by, sha, pages, before, 0)
-}
-
-// tellMentionsTried: tellMentions, its pages' texts read tries times
-// before (tellOwedMentions); a page whose text can't be read is owed
-// (oweMention), not taken as gone.
-func (nw *News) tellMentionsTried(by, sha string, pages map[string]string, before []string, tries int) {
 	s := nw.Settings()
 	for _, rel := range tasksyntax.SortedKeys(pages) {
 		slug := pages[rel]
-		text, err := nw.pageReadNow(rel)
-		switch {
-		case content.IsNoPage(err):
+		text, ok := nw.pageTextNow(rel)
+		if !ok {
 			continue // the page went with this commit
-		case err != nil:
-			nw.oweMention(owedMention{by: by, sha: sha, rel: rel, slug: slug, before: before, tries: tries})
-			continue
 		}
 		for _, name := range content.MentionedNames(text, s.CanBeTold) {
 			if name == by || slices.Contains(before, name) || !nw.CanSee(access.AsUser(name), slug) {
@@ -174,44 +143,6 @@ func (nw *News) tellMentionsTried(by, sha string, pages map[string]string, befor
 				nw.pageMentionMail(s, name, by, slug)
 			}
 		}
-	}
-}
-
-// mentionTries: how many commits' tells read a page whose text couldn't
-// be read (oweMention) before its mentions are given up (logged).
-const mentionTries = 5
-
-// owedMention: a page of by's commit sha whose text couldn't be read when
-// the commit was told (tellMentions): its mentions are told at a later
-// commit (tellOwedMentions), before as the commit had it.
-type owedMention struct {
-	by, sha, rel, slug string
-	before             []string
-	tries              int
-}
-
-// oweMention: m is told at the next commit's tell, unless it was tried
-// mentionTries times (logged). Kept by the process alone: a restart
-// meanwhile loses it.
-func (nw *News) oweMention(m owedMention) {
-	if m.tries++; m.tries >= mentionTries {
-		oplog.Logf("news: the mentions on %s of commit %s are given up: its text couldn't be read %d times", m.slug, m.sha, m.tries)
-		return
-	}
-	nw.mentionsOwed.Lock()
-	defer nw.mentionsOwed.Unlock()
-	nw.mentionsOwed.of = append(nw.mentionsOwed.of, m)
-}
-
-// tellOwedMentions: the owed mentions (oweMention) told now; one whose
-// page still can't be read is owed again.
-func (nw *News) tellOwedMentions() {
-	nw.mentionsOwed.Lock()
-	owed := nw.mentionsOwed.of
-	nw.mentionsOwed.of = nil
-	nw.mentionsOwed.Unlock()
-	for _, m := range owed {
-		nw.tellMentionsTried(m.by, m.sha, map[string]string{m.rel: m.slug}, m.before, m.tries)
 	}
 }
 
