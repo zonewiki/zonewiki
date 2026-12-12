@@ -1315,6 +1315,7 @@ var mainImports = map[string]string{
 	"zonewiki/internal/refusal":      "an operation's refusal, which a command tells apart from a failure",
 	"zonewiki/internal/semantic":     "the semantic index, which the eval makes and asks",
 	"zonewiki/internal/settingsfile": "the settings file a command edits a line at a time",
+	"zonewiki/internal/sqlitestore":  "the SQLite store, linked into the build with the tag sqlitestore alone (sqlitestore.go; TestOnlyTheTaggedBuildHasTheDriver)",
 	"zonewiki/internal/tasksyntax":   "the task syntax: list names and scopes a command and the eval spell",
 	"zonewiki/internal/web":          "the web, the server main makes and serves",
 	"zonewiki/internal/wiki":         "the wiki, whose operations the start and the commands call",

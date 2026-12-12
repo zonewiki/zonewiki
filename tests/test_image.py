@@ -174,13 +174,18 @@ def test_zones_license_is_the_agpl():
 
 
 def test_the_notices_name_what_is_pinned():
-    # Raising a pin without its license fails here.
+    # Raising a pin without its license fails here. The notices are for what a
+    # release links (scripts/released-modules.sh's ALLOWED, which run.sh
+    # binaries holds each binary to); go.mod's other modules are the SQLite
+    # store's driver and its own, linked only with the tag sqlitestore.
     notices = (REPO / "THIRD_PARTY_LICENSES").read_text(encoding="utf-8")
     gomod = (REPO / "go" / "go.mod").read_text(encoding="utf-8")
-    modules = re.findall(r"^\t(\S+) (v\S+)", gomod, re.M)
-    assert modules
-    for module, version in modules:
-        assert f"{module} {version}\n" in notices
+    script = (REPO / "scripts" / "released-modules.sh").read_text(encoding="utf-8")
+    released = set(re.search(r'^ALLOWED="([^"]+)"$', script, re.M).group(1).split()) - {"zonefiles"}
+    modules = dict(re.findall(r"^\t(\S+) (v\S+)", gomod, re.M))
+    assert released and released <= modules.keys()
+    for module in released:
+        assert f"{module} {modules[module]}\n" in notices
     assert f"Go {args(TOOLS)['GO_VERSION']} " in notices
     assert args(stage("semantic"))["MODEL_REVISION"] in notices
 
@@ -364,7 +369,7 @@ def test_a_tag_releases_the_binaries():
     assert "build_image zonewiki-tools -f Containerfile.tools" in binaries
     assert "for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do" in binaries
     assert 'CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w"' in binaries
-    assert "cp LICENSE THIRD_PARTY_LICENSES dist/" in binaries
+    assert binaries.index("sh scripts/released-modules.sh dist/zonewiki-*") < binaries.index("cp LICENSE THIRD_PARTY_LICENSES dist/")
     assert "sha256sum zonewiki-* LICENSE THIRD_PARTY_LICENSES > SHA256SUMS" in binaries
     assert "/dist/" in (REPO / ".gitignore").read_text(encoding="utf-8").splitlines()
 

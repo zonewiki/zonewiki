@@ -25,7 +25,7 @@ short (TestReadFirstDocsStaySmall).
 ├── Containerfile.tools     # Tools image: Go with gcc (race detector), Playwright + Chromium, the tests' Python packages, Node, ESLint and TypeScript, gitleaks, git, pngquant, gopls and ast-grep
 ├── compose.yaml            # Runs the prebuilt ghcr.io image, no checkout or build (docs/spec/deployment.md); compose.build.yaml builds from the checkout; compose.podman.yaml: rootless podman's userns keep-id (run.sh adds it)
 ├── run.sh                  # The helper: up/down/logs/update, user/config, build, test/e2e/bench/retrieval/binaries/leaks (CI runs these too), ask; bash 3.2-compatible (macOS)
-├── scripts/pack-vendor.sh  # Gzips the vendored bundles over 100 KB in a copy of public/ for release builds; the checkout keeps them raw
+├── scripts/pack-vendor.sh  # Gzips the vendored bundles over 100 KB in a copy of public/ for release builds
 ├── .githooks/              # pre-commit refuses a secret (gitleaks; on with core.hooksPath .githooks); pre-push, post-commit, post-rewrite run the clone's own .git/hooks/ of the same name
 ├── .gitleaks.toml, .gitattributes  # gitleaks' rules (the generic key rule skips public/vendor/); LF endings for *.sh and .githooks/*
 ├── .env.example, .env      # Every setting, commented; your copy (gitignored)
@@ -165,6 +165,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     settings, references, tags; a list's name, address, place in words) and internal/tasklogic (pure task logic), texts in messages.go,
     internal/history (log entries, commit marks), internal/pagefiles (a
     page's path, name, links, uploads): the four ask no wiki.
+    internal/sqlitestore: SQLite, tag sqlitestore only.
 
 ## public/: the browser code
 

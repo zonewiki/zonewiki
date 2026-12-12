@@ -1199,6 +1199,8 @@ Test: `test_base_images_and_ci_actions_are_pinned_by_hash` in `tests/test_image.
 Read this before adding or updating a dependency, a vendored library, the model or a pin (Dependencies in `AGENTS.md` is the short form).
 
 `go/go.mod`: `github.com/yuin/goldmark` (markdown), `golang.org/x/text` (search's case folding and NFKD).
+Beside them the SQLite store's driver, `modernc.org/sqlite` (SQLite in Go, no cgo), with the modules it needs and `modernc.org/libc` at the version the driver's own `go.mod` names: only a build with the tag `sqlitestore` links them, so the released binaries are the same bytes as without them in `go.mod`.
+`TestOnlyTheTaggedBuildHasTheDriver` keeps the driver's and the store's imports in the tagged files, and `scripts/released-modules.sh` fails a release binary (and `./run.sh test`'s plain build) whose `go version -m` names a module but goldmark and x/text; the notices in `THIRD_PARTY_LICENSES` are for those two.
 Nothing else; add a dependency only when it clearly pays for itself.
 **Everything is pinned to an exact version** (`go.sum` checks the modules; the Containerfiles pin Go, gitleaks, ast-grep and the model by version and SHA-256, and gopls by version, its modules checked by Go's checksum database; `tests/test_image.py` checks that they agree): to update,
 raise a version,

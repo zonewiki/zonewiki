@@ -140,7 +140,7 @@ Before changing the look, read Styling guidelines in `docs/spec/rendering.md` (f
 
 **Do not accept flaky tests** — a test that fails once and passes on a rerun has failed: a second green run doesn't count.
 Don't merge, publish or deploy on it, whatever the test is about or the change touches.
-Find why it fails now and then (`./run.sh flaky [N] -k <test>` runs it N times on a busy machine) and fix the test or the code first, or stop and say so.
+Find why it fails now and then (`./run.sh flaky`) and fix the test or the code first, or stop and say so.
 
 Two kinds of tests: **Go tests** (`go/*_test.go`, `go/internal/*/`) first, in the lowest package whose code decides the behaviour (`TestTestsLiveInTheLowestPackage` names it); **pytest** (`tests/`, a real server and wiki per test) only for what a route itself does (who may call it, its status, its answer's shape, its wiring), at least one per route.
 Settings a test changes go in `tests/settings.py` (monkeypatch.setattr; admin `TEST_USER` signed in); helpers and fixtures are in `tests/conftest.py`; pytest runs in parallel (`-n 0` for one process), so tests share nothing outside `tmp_path`.
@@ -153,7 +153,7 @@ CI runs the same `run.sh` commands in `Containerfile.tools`' image, so a depende
 
 ## Dependencies
 
-`go/go.mod` has `goldmark` and `golang.org/x/text`, nothing else; add a dependency only when it clearly pays for itself.
+`go/go.mod` has `goldmark`, `golang.org/x/text` and the SQLite driver (tag `sqlitestore`); add a dependency only when it clearly pays for itself.
 Everything is pinned to an exact version (never a tag alone) and shipped code keeps its license notices (`tests/test_image.py` checks both); the browser's libraries are vendored as downloaded (no CDN, no npm), and pages load nothing from other hosts (`tests/e2e/conftest.py`).
 The vendored files are committed raw; the release builds gzip the big ones in a copy (`scripts/pack-vendor.sh`), never the checkout.
 Before adding or updating a dependency, a vendored library, the model or a pin, read Pins and vendored libraries in `docs/spec/security.md`.

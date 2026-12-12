@@ -340,7 +340,7 @@ GitHub reads a bare `@word` in a release's notes as a mention of the account of 
 ### How CI builds them
 
 `./run.sh binaries` builds the four in the tools image, with its Go (pinned and checked against its checksum, the same as the `Containerfile`'s: `tests/test_image.py`),
-`GOOS`/`GOARCH` set for each (Go cross-compiles without cgo), into `dist/` (gitignored), then copies `LICENSE` and `THIRD_PARTY_LICENSES` beside them and writes `SHA256SUMS` for all six.
+`GOOS`/`GOARCH` set for each (Go cross-compiles without cgo), into `dist/` (gitignored), checks that each links no module but goldmark and x/text (`scripts/released-modules.sh`, from `go version -m`: the SQLite store's driver, which `go.mod` names, is for a build with the tag `sqlitestore` alone), then copies `LICENSE` and `THIRD_PARTY_LICENSES` beside them and writes `SHA256SUMS` for all six.
 It passes git `safe.directory`, so the build string comes from the checkout even when the repo's owner isn't the container's user.
 Run in a git worktree, the container can't reach the repository's own `.git`, and the build string is `unknown`.
 

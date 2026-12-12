@@ -313,7 +313,9 @@ case "${1:-up}" in
     # arithmetic once more as a plain go build has it, without the simd
     # experiment the image sets; and the fault matrix's build, -tags
     # faultpoints, of the two packages it changes, and the wiki's naming
-    # killed at each write of a start; each package's own coverage from the
+    # killed at each write of a start; and the SQLite store's build, -tags
+    # sqlitestore, vetted, its package tested, and a plain build's modules
+    # checked as the release's are (scripts/released-modules.sh); each package's own coverage from the
     # race run against go/owncoverage.txt, scripts/owncoverage.sh, the other
     # two runs not counted), then the unit/API
     # tests against it (API_TESTS), in the tools image (Containerfile.tools).
@@ -361,7 +363,9 @@ case "${1:-up}" in
          cd go && echo "==> go test -race, and each package'"'"'s own coverage" >&2 && prof=$(mktemp) &&
            CGO_ENABLED=1 go test -race -cover -coverprofile="$prof" -timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&
            echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= go test ./internal/encoder &&
-           echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints ./internal/atomicfile ./internal/store ./internal/wiki && go test -tags faultpoints ./internal/atomicfile ./internal/store && go test -tags faultpoints -run '^TestNamingKilled' ./internal/wiki
+           echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints ./internal/atomicfile ./internal/store ./internal/wiki && go test -tags faultpoints ./internal/atomicfile ./internal/store && go test -tags faultpoints -run '^TestNamingKilled' ./internal/wiki &&
+           echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore && go test -tags sqlitestore ./internal/sqlitestore &&
+           go build -tags sqlitestore -o /dev/null . && plain=$(mktemp) && go build -o "$plain" . && sh ../scripts/released-modules.sh "$plain"
        }
        if [ -z "$ZONE_TESTS_TOGETHER" ]; then
          (gotests) || exit 1
@@ -488,7 +492,9 @@ case "${1:-up}" in
     # The big vendored bundles go in gzipped, as the image's do: packed in a
     # copy of public/ in the container's /tmp (scripts/pack-vendor.sh) and
     # swapped in by go build -overlay, which go:embed follows, so the
-    # checkout stays as committed even if the build fails.
+    # checkout stays as committed even if the build fails. Each binary links
+    # no module but goldmark and x/text (scripts/released-modules.sh: go
+    # version -m), whatever else go.mod names for a tagged build.
     image=$(build_image zonewiki-tools -f Containerfile.tools)
     say "Building the release binaries in the tools image, into dist/…"
     in_image "$image" -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' -- sh -c \
@@ -510,6 +516,7 @@ case "${1:-up}" in
          echo "==> dist/$name" >&2
          (cd go && CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w" -overlay "$tmp/overlay.json" -o "../dist/$name" .)
        done
+       sh scripts/released-modules.sh dist/zonewiki-*
        cp LICENSE THIRD_PARTY_LICENSES dist/
        cd dist
        sha256sum zonewiki-* LICENSE THIRD_PARTY_LICENSES > SHA256SUMS
