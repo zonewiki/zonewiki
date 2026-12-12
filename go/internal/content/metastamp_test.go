@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
@@ -57,8 +58,9 @@ func TestCachesByStampServeNothingWithoutAStamp(t *testing.T) {
 
 // A page at a name every store refuses whatever the rules say
 // (storage.CleanRel: a file system's own folder at the top), which
-// SafePath takes, is not known to be for sharing: hidden in sharing mode,
-// with its noshare tag or without.
+// SafeSlug names (SafePath asks the store, which refuses it), is not
+// known to be for sharing: hidden in sharing mode, with its noshare tag
+// or without.
 func TestSharingModeHidesAPageTheStoreWontRead(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"notes/index": "# Notes\n"})
@@ -71,8 +73,8 @@ func TestSharingModeHidesAPageTheStoreWontRead(t *testing.T) {
 			t.Fatal(err)
 		}
 		slug := "lost+found/" + name
-		if cn.SafePath(slug) == "" {
-			t.Fatalf("SafePath refuses %s: the test asks nothing", slug)
+		if _, named := access.SafeSlug(slug); !named {
+			t.Fatalf("SafeSlug refuses %s: the test asks nothing", slug)
 		}
 		if !cn.IsNoshare(slug) {
 			t.Errorf("%s, which the store won't read, is for sharing", slug)
