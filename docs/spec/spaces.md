@@ -199,7 +199,7 @@ An owner of it, or an admin whose connection reaches it, brings it back (**Resto
 ### What an admin does
 
 An admin manages every space and reads only those they are in.
-Through a connection (an assistant's) they manage only the spaces it reaches, and no ended one, whose name is in no limit; any other is to them as to anyone outside it, a space that isn't there (`AdminAt` in `go/internal/access/access.go`, `TestANarrowedAdminConnectionManagesNoSpaceItDoesntReach`, `TestANarrowedAdminConnectionIsToldNoEndedSpace`).
+Through a connection (an assistant's) they manage only the spaces it reaches, and no ended one, whose name is in no limit; any other is to them as to anyone outside it, a space that isn't there (`AdminAt` in `go/internal/people/membership.go`, `TestANarrowedAdminConnectionManagesNoSpaceItDoesntReach`, `TestANarrowedAdminConnectionIsToldNoEndedSpace`).
 On **Spaces** an admin sees every space there is, with its member list, when it was last changed and how many pages it holds, and may change its members and title, archive it and end it.
 The list is searched by name and title and filtered: no owner, nothing changed for a time, empty.
 No link leads to the pages of a space an admin isn't in, and its pages, lists, search results and history are as closed to them as to anyone outside it.
