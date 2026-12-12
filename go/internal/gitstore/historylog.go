@@ -16,6 +16,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -221,12 +222,16 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 }
 
 // logKeeper: what Log hands see of each commit git gives: only those that
-// changed something in in (where no Rel was asked), lines counted, files
-// dropped where not asked, until see answers false or Max were handed.
+// changed something in in (where no Rel was asked; for Whole() each, one
+// that changed no file too, as git's log of everything lists it), lines
+// counted, files dropped where not asked, until see answers false or Max
+// were handed.
 func logKeeper(ask storage.LogAsk, in storage.Scope, lines map[string]map[string]int, see func(storage.Change) bool) func(storage.Change) bool {
 	seen := 0
+	// Whole() alone, nothing left out: a Scope is compared by its value.
+	whole := reflect.DeepEqual(ask.In, storage.Whole())
 	return func(c storage.Change) bool {
-		if ask.Rel == "" && !changesIn(c, in, ask.Fold) {
+		if ask.Rel == "" && !whole && !changesIn(c, in, ask.Fold) {
 			return true
 		}
 		if lines != nil {
@@ -304,13 +309,15 @@ func pathspecs(in storage.Scope, magic string) []string {
 }
 
 // changesIn: c changed a file (or moved one from a rel) in (folded: in is
-// Folded, each rel compared in lower case).
+// Folded, each rel compared in lower case, and a file at a folder's own
+// name counts as in it, as the :(icase,literal) pathspec git was given
+// matches it: rel+"/" is what Under(rel) covers).
 func changesIn(c storage.Change, in storage.Scope, folded bool) bool {
 	covers := func(rel string) bool {
 		if folded {
 			rel = storage.FoldRel(rel)
 		}
-		return rel != "" && in.Covers(rel)
+		return rel != "" && (in.Covers(rel) || folded && in.Covers(rel+"/"))
 	}
 	for _, f := range c.Files {
 		if covers(f.Rel) || covers(f.From) {

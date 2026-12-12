@@ -11,7 +11,8 @@ import (
 )
 
 // latestVersions: the wiki's n newest versions, newest first (a version
-// never before its children), each with its files; none for n < 1. An
+// never before its children), each with its files (none for a version
+// that changed no file, as git lists one); none for n < 1. An
 // error where the history couldn't give them, or the wiki's store keeps
 // none: never an empty list for a failure.
 func (cn *Content) latestVersions(ctx context.Context, n int) ([]storage.Change, error) {

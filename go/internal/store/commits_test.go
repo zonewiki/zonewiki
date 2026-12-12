@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // commitsHead: the commit HEAD is at, failing the test where Head can't
@@ -224,5 +225,39 @@ func TestHasCommitWhereGitFolderLinksToNothing(t *testing.T) {
 	}
 	if err := st.LogError(GitResult{Code: 128, Stderr: "fatal"}, "log"); err == nil {
 		t.Error("LogError: no error")
+	}
+}
+
+// HasCommit counts a user's commit that changed no file (an empty one, by
+// hand or from a remote: git's log of everything lists it) where no folder
+// is asked, and with folders a file at a folder's own name, in any case,
+// as git's pathspec matched it; never "no past" for either.
+func TestHasCommitCountsAnEmptyCommitAndAFileAtAFoldersName(t *testing.T) {
+	t.Parallel()
+	st, g := deletedHistoryRepo(t)
+	g.write(st, "a.md", "# A\n")
+	since := commitsHead(t, st)
+	git := func(args ...string) {
+		t.Helper()
+		if r := st.RunGitEnv(time.Minute, "", nil, append([]string{"-c", "user.name=x", "-c", "user.email=x@zone"}, args...)...); r.Code != 0 {
+			t.Fatalf("git %v: %s", args, r.Stderr)
+		}
+	}
+	git("commit", "-q", "--allow-empty", "--author=mallory <mallory@zone>", "-m", "empty")
+	if found, err := st.HasCommit("mallory"); err != nil || !found {
+		t.Errorf("HasCommit(mallory), an empty commit: %v %v", found, err)
+	}
+	if committed, ok := st.CommittedSince(since); !ok || !committed {
+		t.Errorf("CommittedSince, an empty commit since: %v %v", committed, ok)
+	}
+	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "Users"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "Users")
+	git("commit", "-q", "--author=eve <eve@zone>", "-m", "a file")
+	for folders, want := range map[string]bool{"users": true, "users/eve": false, "user": false} {
+		if found, err := st.HasCommit("", folders); err != nil || found != want {
+			t.Errorf("HasCommit of %s: %v %v, want %v", folders, found, err, want)
+		}
 	}
 }

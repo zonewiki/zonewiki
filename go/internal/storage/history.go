@@ -61,8 +61,8 @@ type Change struct {
 // LogAsk: which versions Log hands out.
 type LogAsk struct {
 	Rel    string    // one file's versions, at this name only (not followed through moves); or, with Rel "":
-	In     Scope     // the versions that changed something in it; the zero Scope: none, the store asks nothing
-	Fold   bool      // In's folders compared in any case (ASCII)
+	In     Scope     // the versions that changed something in it (Whole(): every version, one that changed no file too); the zero Scope: none, the store asks nothing
+	Fold   bool      // In's folders compared in any case (ASCII), a file at a folder's own name counted as in it
 	Author string    // only versions this user wrote
 	Since  time.Time // only what landed at or after it
 	After  Version   // only what landed after it, exclusive; not in Upto's line: ErrNoVersion

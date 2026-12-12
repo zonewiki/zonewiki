@@ -111,6 +111,11 @@ func RunHistory(t *testing.T, store string, st storage.Pages, kit HistoryKit) {
 	} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); h, v := make(t); f(t, h, v) })
 	}
+	t.Run("LogNoFileAndFoldersFile", func(t *testing.T) {
+		t.Parallel()
+		h, v := kit.Make(t, Rules(), historyNoFileSteps(), nil)
+		historyLogNoFileAndFoldersFile(t, h, v)
+	})
 	t.Run("WalkFailingPartWay", func(t *testing.T) {
 		if kit.LoseVersion == nil {
 			t.Skip("the store can't lose a version")
@@ -264,6 +269,43 @@ func historyLogPicks(t *testing.T, h storage.History, v []storage.Version) {
 	} {
 		if err := h.Log(ctx, ask, func(storage.Change) bool { return true }); !errors.Is(err, storage.ErrNoVersion) {
 			t.Errorf("Log(%+v): %v, want ErrNoVersion", ask, err)
+		}
+	}
+}
+
+// historyNoFileSteps: v0 alice's page, v1 mallory's file at a folder's
+// name in another case (Users/mallory, no folder), v2 mallory's version
+// that changed no file.
+func historyNoFileSteps() []HistoryStep {
+	at := func(h int) time.Time { return historyAt.Add(time.Duration(h) * time.Hour) }
+	return []HistoryStep{
+		{User: "alice", Message: "a page", At: at(0), Put: map[string]string{"notes/a.md": "# A\n"}},
+		{User: "mallory", Message: "a file", At: at(1), Put: map[string]string{"Users/mallory": "x\n"}},
+		{User: "mallory", Message: "no file", At: at(2)},
+	}
+}
+
+// LogNoFileAndFoldersFile: Whole() picks a version that changed no file
+// too (as a log of everything lists it), no other scope does; Fold takes
+// a file at a folder's own name as the folder's, in any case, Under
+// without Fold doesn't.
+func historyLogNoFileAndFoldersFile(t *testing.T, h storage.History, v []storage.Version) {
+	for _, c := range []struct {
+		ask  storage.LogAsk
+		want []int
+	}{
+		{storage.LogAsk{In: storage.Whole()}, []int{2, 1, 0}},
+		{storage.LogAsk{In: storage.Whole(), Author: "mallory", Max: 1}, []int{2}},
+		{storage.LogAsk{In: storage.Under("notes")}, []int{0}},
+		{storage.LogAsk{In: storage.Whole().But("notes")}, []int{1}},
+		{storage.LogAsk{In: storage.In("")}, nil},
+		{storage.LogAsk{In: storage.Under("users/mallory"), Fold: true}, []int{1}},
+		{storage.LogAsk{In: storage.Under("users"), Fold: true}, []int{1}},
+		{storage.LogAsk{In: storage.Under("users/mall"), Fold: true}, nil},
+		{storage.LogAsk{In: storage.Under("Users/mallory")}, nil},
+	} {
+		if got := historyIDs(t, h, c.ask); !slices.Equal(got, historyPick(v, c.want...)) {
+			t.Errorf("Log(%+v): %q, want versions %v", c.ask, got, c.want)
 		}
 	}
 }
