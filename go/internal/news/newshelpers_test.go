@@ -65,8 +65,8 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 			}
 			nw.TellCommit(c)
 		},
+		func() { cn.ForgetSettingsCaches() },
 		func(old, s *people.Settings) {
-			cn.ForgetSettingsCaches()
 			_ = cn.EndGoneUsersGrants(old, s)
 			nw.KickDigests()
 		},

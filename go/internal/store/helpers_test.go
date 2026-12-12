@@ -25,7 +25,7 @@ import (
 // have ended, so that its folder can go.
 func testStore(t testing.TB, pages map[string]string) *Store {
 	t.Helper()
-	st, err := NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
+	st, err := NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n", func(Commit) {}, func() {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

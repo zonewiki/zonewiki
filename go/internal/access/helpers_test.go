@@ -42,6 +42,7 @@ func testAccess(t testing.TB, pages map[string]string) *Access {
 	var ac *Access
 	st, err := store.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
 		func(store.Commit) {},
+		func() {},
 		func(old, s *people.Settings) { ac.EndGoneUsersGrants(old, s) })
 	if err != nil {
 		t.Fatal(err)

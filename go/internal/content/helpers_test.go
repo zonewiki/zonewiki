@@ -53,8 +53,8 @@ func testContent(t testing.TB, pages map[string]string) *Content {
 				cn.NoteTaskCommit(c.Changed, c.Sha)
 			}
 		},
+		func() { cn.ForgetSettingsCaches() },
 		func(old, s *people.Settings) {
-			cn.ForgetSettingsCaches()
 			cn.EndGoneUsersGrants(old, s)
 		},
 		Hooks{TaskWritten: func(TaskWrite) {}})

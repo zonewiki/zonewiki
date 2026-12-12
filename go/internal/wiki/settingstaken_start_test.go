@@ -9,22 +9,27 @@ import (
 	"zonewiki/internal/settingsfile"
 )
 
-// A wiki NewWiki makes has its hook SettingsTaken: the call isn't
-// nil-guarded (tookSettings), so a wiki without it would panic at the
-// first change of the settings rather than keep a gone user's
-// connections or a former admin's links.
+// A wiki NewWiki makes has its hooks SettingsSwapped and SettingsTaken:
+// the calls aren't nil-guarded (swapSettings, tookSettings), so a wiki
+// without one would panic at the first change of the settings rather than
+// keep an old noshare answer, a gone user's connections or a former
+// admin's links.
 func TestSettingsTakenIsSetByNewWiki(t *testing.T) {
+	if NewWiki().SettingsSwapped == nil {
+		t.Fatal("NewWiki left SettingsSwapped nil")
+	}
 	if NewWiki().SettingsTaken == nil {
 		t.Fatal("NewWiki left SettingsTaken nil")
 	}
 }
 
 // A tag the admin just made noshare hides its page from the moment the
-// new settings are in place: start's settingsTaken forgets content's
-// noshare answers (ForgetSettingsCaches) before it ends gone users'
-// connections, else a page asked meanwhile (here: as the sweep reads
-// the connections, whose expiry asks the wiki's clock) was answered from
-// an entry the old tags judged, and shown in sharing mode.
+// new settings are in place: start's settingsSwapped forgets content's
+// noshare answers (ForgetSettingsCaches) in the step that swaps them in,
+// before settingsTaken ends gone users' connections, else a page asked
+// meanwhile (here: as the sweep reads the connections, whose expiry asks
+// the wiki's clock) was answered from an entry the old tags judged, and
+// shown in sharing mode.
 func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 	alice := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
 	wk, _ := configWiki(t, "noshare = #other\n"+alice)
@@ -58,5 +63,39 @@ func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 	}
 	if !wk.IsNoshare("p") {
 		t.Error("p for sharing after the change")
+	}
+}
+
+// Nor is a page asked between the swap and settingsTaken (tookSettings
+// tells git of a new remote first, two git calls) answered by the old
+// tags: the answers went with the swap (settingsSwapped), not with
+// settingsTaken.
+func TestANewNoshareTagHidesItsPageBeforeSettingsTaken(t *testing.T) {
+	alice := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
+	wk, _ := configWiki(t, "noshare = #other\n"+alice)
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "p.md"), []byte("---\ntags: [hush]\n---\n# P\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if wk.IsNoshare("p") { // judged by the old tags, and kept
+		t.Fatal("p noshare under the old tags")
+	}
+	taken, asked, shown := wk.SettingsTaken, 0, 0
+	set(t, &wk.SettingsTaken, func(old, s *Settings) {
+		if s.NoshareTags["hush"] {
+			asked++
+			if !wk.IsNoshare("p") {
+				shown++
+			}
+		}
+		taken(old, s)
+	})
+	if err := wk.ChangeSettings("alice", func(f *settingsfile.File) error { f.Set("", "noshare", "#other, #hush"); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if asked != 1 {
+		t.Fatalf("settingsTaken saw the new tags %d times, not once: the test sees nothing", asked)
+	}
+	if shown != 0 {
+		t.Error("p was for sharing before settingsTaken ran, under the new tags")
 	}
 }

@@ -62,8 +62,9 @@ type spacesTestWiki struct {
 // itself). Its hooks are NewWiki's, bound to the news and the spaces once
 // they are made (both need the content, the content its hooks): a commit
 // marks the task files (NoteTaskCommit) and tells who its pages name anew
-// (TellCommit); a change of the settings is the wiki's settingsTaken
-// (ForgetSettingsCaches, EndGoneUsersGrants, EndFormerAdminsLinks,
+// (TellCommit); a swap of the settings forgets content's caches, as the
+// wiki's settingsSwapped (ForgetSettingsCaches); a change of the settings
+// is the wiki's settingsTaken (EndGoneUsersGrants, EndFormerAdminsLinks,
 // KickDigests); a task written is news's (TaskWritten). When the test
 // ends, what it still had running has ended, as Wiki.Settle waits for it.
 func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
@@ -78,8 +79,8 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 			}
 			nw.TellCommit(c)
 		},
+		func() { cn.ForgetSettingsCaches() },
 		func(old, s *people.Settings) {
-			cn.ForgetSettingsCaches()
 			_ = cn.EndGoneUsersGrants(old, s)
 			_ = sps.EndFormerAdminsLinks(old, s)
 			nw.KickDigests()
@@ -718,16 +719,17 @@ func TestTestSpacesWiresNewWikisHooks(t *testing.T) {
 		return out
 	}
 	newWiki, mine := decl("../wiki/wiki.go", "NewWiki"), decl("spaceshelpers_test.go", "testSpaces")
-	// NewWiki: store.New(wk.committed, wk.settingsTaken), then
-	// content.New(st, content.Hooks{…}); testSpaces: content.NewIn(dir,
-	// pages, settings, committed, settingsTaken, content.Hooks{…}).
+	// NewWiki: store.New(wk.committed, wk.settingsSwapped,
+	// wk.settingsTaken), then content.New(st, content.Hooks{…});
+	// testSpaces: content.NewIn(dir, pages, settings, committed,
+	// settingsSwapped, settingsTaken, content.Hooks{…}).
 	storeNew, newIn := callOf(newWiki, "store", "New"), callOf(mine, "content", "NewIn")
 	type pair struct {
 		what       string
 		wiki, mine ast.Expr
 	}
 	var pairs []pair
-	fields := map[string]bool{"Committed": true, "SettingsTaken": true, "Hooks": true}
+	fields := map[string]bool{"Committed": true, "SettingsSwapped": true, "SettingsTaken": true, "Hooks": true}
 	for i, a := range storeNew.Args {
 		if 3+i >= len(newIn.Args)-1 {
 			t.Fatalf("NewWiki's store.New has a hook (%d) testSpaces' content.NewIn doesn't take", i)

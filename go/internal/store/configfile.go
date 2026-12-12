@@ -74,7 +74,7 @@ func (st *Store) EndRequest() {
 	if st.InFlight == 0 {
 		if st.waiting != nil {
 			s, st.waiting = st.waiting, nil
-			old = st.Current.Swap(s)
+			old = st.swapSettings(s)
 		}
 		st.flightDone.Broadcast()
 	}
@@ -92,7 +92,7 @@ func (st *Store) EndRequest() {
 func (st *Store) BetweenRequests(s *Settings) {
 	st.FlightMu.Lock()
 	if st.InFlight == 0 && st.waiting == nil {
-		old := st.Current.Swap(s)
+		old := st.swapSettings(s)
 		st.FlightMu.Unlock()
 		st.tookSettings(old, s)
 		return
@@ -132,10 +132,22 @@ func (st *Store) BetweenRequests(s *Settings) {
 		}
 		s := st.waiting
 		st.waiting = nil
-		old := st.Current.Swap(s)
+		old := st.swapSettings(s)
 		st.FlightMu.Unlock()
 		st.tookSettings(old, s)
 	}()
+}
+
+// swapSettings: s in effect, under FlightMu, and what the layers above
+// keep of the old settings forgotten in the same step (SettingsSwapped):
+// tookSettings runs after the unlock, a request may run meanwhile, and
+// must not be answered from the old settings' caches (a page a new
+// noshare tag hides shown while git is told of a new remote). The
+// settings before.
+func (st *Store) swapSettings(s *Settings) *Settings {
+	old := st.Current.Swap(s)
+	st.SettingsSwapped()
+	return old
 }
 
 // tookSettings: what a change in effect does besides (the remote, then

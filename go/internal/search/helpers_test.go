@@ -57,8 +57,8 @@ func testSearch(t testing.TB, pages map[string]string) *searchWiki {
 		// Nothing to note: NewIn keeps no git, so no commit has the sha
 		// the wiki's hook (NoteTaskCommit) needs.
 		func(store.Commit) {},
+		func() { cn.ForgetSettingsCaches() },
 		func(old, s *people.Settings) {
-			cn.ForgetSettingsCaches()
 			_ = cn.EndGoneUsersGrants(old, s)
 		},
 		content.Hooks{TaskWritten: func(content.TaskWrite) {}})

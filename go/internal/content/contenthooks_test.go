@@ -18,7 +18,7 @@ import (
 // A hook bound to another content would carry them in that content's.
 func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 	cn := testContent(t, nil)
-	st, err := store.NewIn(t.TempDir(), nil, "", func(store.Commit) {}, func(_, _ *people.Settings) {})
+	st, err := store.NewIn(t.TempDir(), nil, "", func(store.Commit) {}, func() {}, func(_, _ *people.Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

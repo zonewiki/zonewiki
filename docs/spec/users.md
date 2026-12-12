@@ -434,7 +434,8 @@ Changes go to the log, not the history: each reload that took a change logs what
 
 The request checks (`checks` in `go/internal/web/server.go`) call `ReloadSettings`, which looks at the file at most once a second (`ReloadEvery`: its time, size and whether it is still the same file, as an editor may replace it); a change reads it again.
 No file watcher.
-The work after a change (`tookSettings`: the git remote and the log line; its hook `SettingsTaken`, `settingsTaken`: the `noshare` cache first, so no page is judged by the old tags meanwhile, then the connections of who is no user and the links of who is no admin) runs outside the lock (`TakeSettings`), so the other requests don't wait for it.
+The `noshare` cache is forgotten in the step that swaps the new settings in, under the lock (`swapSettings`, its hook `SettingsSwapped`), so no request sees the new settings beside a page judged by the old tags.
+The work after a change (`tookSettings`: the git remote and the log line; its hook `SettingsTaken`, `settingsTaken`: the connections of who is no user and the links of who is no admin) runs outside the lock (`TakeSettings`), so the other requests don't wait for it.
 The settings are held behind an atomic pointer (`Settings()`, `Settings`); what is fixed for the process stays in `Cfg`.
 
 **A change takes effect between requests**: the checks count the requests running (`BeginRequest`, `EndRequest`),

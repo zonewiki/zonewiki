@@ -375,8 +375,8 @@ func (cn *Content) noshareIn(pages storage.Pages, slug string) bool {
 		}
 	}
 	// Kept only under the settings it was judged by: new ones are in place
-	// before ForgetSettingsCaches clears (tookSettings), so an answer of
-	// the old ones never stays past the clear.
+	// before ForgetSettingsCaches clears (swapSettings, in the same step),
+	// so an answer of the old ones never stays past the clear.
 	cn.noshareMu.Lock()
 	if cn.Settings() == s {
 		cn.NoshareCache[clean] = pagefiles.NoshareEntry{At: at, Hidden: hidden}
@@ -386,8 +386,9 @@ func (cn *Content) noshareIn(pages storage.Pages, slug string) bool {
 }
 
 // ForgetSettingsCaches: what content keeps of the settings forgotten, for
-// new ones (the store's hook SettingsTaken, through the start's
-// settingsTaken): the noshare tags of every page, under noshareMu.
+// new ones (the store's hook SettingsSwapped, through the start's
+// settingsSwapped, in the step that swaps them in): the noshare tags of
+// every page, under noshareMu.
 func (cn *Content) ForgetSettingsCaches() {
 	cn.noshareMu.Lock()
 	clear(cn.NoshareCache)
