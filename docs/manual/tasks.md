@@ -186,6 +186,11 @@ Type in the filter field (**/**; on a phone, tap the funnel first) to narrow the
 | `@anna`, `@me`, `@none` | assigned to Anna, to you, to no one |
 | `from:me` | that you made |
 | `is:updated`, `is:following` | with news for you, that you follow |
+| `by:fri` | for today by Friday: starting or due by then, the ones carried over or overdue too |
+| `due:today`, `due:<today`, `start:>=+3`, `due:none` | due today, due before today, starting in three days or later, without a due date |
+
+A date word takes a day as a new task's title does: `today`, `tomorrow`, a weekday, `+3`, `+2w` or `2026-10-03`, counted from the day you look, so a saved filter keeps meaning the same days ahead.
+To plan tomorrow, filter the **Open** tab with `by:tomorrow`: everything that will be on Today tomorrow, as one list (`/tasks?mine=1&view=open&group=none&search=by:tomorrow`).
 
 A new task made while filtering gets the filter's tags.
 The full syntax is in [Filtering](../spec/tasks.md#filtering); to search tasks and pages together, see [Search](search.md).

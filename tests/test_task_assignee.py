@@ -937,6 +937,18 @@ class TestTheClosedViewsPage:
         login(client, "bob")
         assert self.closed(client)["total"] == 5
 
+    def test_the_date_words(self, alice):
+        """by:, start: and due: (filter_cases.json has every form), read on
+        the wiki's today; days far off, so that no midnight moves them."""
+        client = alice
+        for title, fields in (("Long ago", {"start_date": "2001-01-01"}), ("Was due", {"due_date": "2001-01-02"}),
+                              ("Far off", {"start_date": "2099-01-01", "due_date": "2099-01-02"}), ("Undated", {})):
+            assert put(client, new(client, title=title, **fields), completed=True).status_code == 200
+        titles = lambda q: sorted(t["title"] for t in self.closed(client, q=q)["tasks"])
+        for q, want in (("by:today", ["Long ago", "Was due"]), ("by:+2w", ["Long ago", "Was due"]), ("due:<today", ["Was due"]),
+                        ("start:>=2050-01-01", ["Far off"]), ("Start:None due:none", ["Undated"]), ("due:xyz", []), ("-by:today", [])):
+            assert titles(q) == want, q
+
 
 def test_a_task_shared_is_given_to_who_shares_it_whatever_the_door(alice, wiki_dir):
     """A private task that becomes shared without a word of who has it is

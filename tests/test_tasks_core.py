@@ -310,7 +310,7 @@ class TestFilterField:
     def test_parse(self, q, expected):
         assert run_core(f"TasksCore.parseFilter({json.dumps(q)})") == {
             **expected, "assigneeGroups": [], "excludeAssignees": [], "listGroups": [], "excludeLists": [],
-            "fromGroups": [], "excludeFrom": [], "updated": False, "following": False}
+            "fromGroups": [], "excludeFrom": [], "dates": [], "updated": False, "following": False}
 
     def test_is_following_keeps_what_the_user_follows(self):
         """is:following: the tasks whose followers name the user."""
@@ -995,13 +995,14 @@ class TestFilterCases:
     """The filter, case by case: the cases the server's filter runs through
     too (parseTaskFilter and matches in go/internal/content/tasksyntax.go, TestFilterCases;
     go/testdata/filter_cases.json). anna asks, in a wiki with anna and bob;
-    a task's list is its address, and home the space a plain name is read in."""
+    a task's list is its address, home the space a plain name is read in,
+    and today the day the date words are read on."""
 
     CASES = json.loads((CORE.parent.parent / "go" / "testdata" / "filter_cases.json").read_text(encoding="utf-8"))
     PEOPLE = "{me: 'anna', users: new Set(['anna', 'bob'])}"
 
     def test_the_cases_the_server_has(self):
-        got = run_core(f"{json.dumps(self.CASES)}.map(c => TasksCore.matchesFilter(c.task, TasksCore.parseFilter(c.q, {self.PEOPLE}, c.home || '')))")
+        got = run_core(f"{json.dumps(self.CASES)}.map(c => TasksCore.matchesFilter(c.task, TasksCore.parseFilter(c.q, {self.PEOPLE}, c.home || '', c.today)))")
         wrong = [(c["name"], c["q"], g) for c, g in zip(self.CASES, got) if g != c["want"]]
         assert not wrong and len(got) > 40
 
@@ -1009,7 +1010,7 @@ class TestFilterCases:
         """What the Closed view sends of a case's filter (filterAddresses,
         read where there is no page) finds what the filter does in its space."""
         got = run_core(f"{json.dumps(self.CASES)}.map(c => TasksCore.matchesFilter(c.task, "
-                       f"TasksCore.parseFilter(TasksCore.filterAddresses(c.q, c.home || ''), {self.PEOPLE})))")
+                       f"TasksCore.parseFilter(TasksCore.filterAddresses(c.q, c.home || ''), {self.PEOPLE}, '', c.today)))")
         wrong = [(c["name"], c["q"], g) for c, g in zip(self.CASES, got) if g != c["want"]]
         assert not wrong
 

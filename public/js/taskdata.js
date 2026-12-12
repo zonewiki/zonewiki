@@ -7,7 +7,7 @@
 
 import TasksCore from '../tasks-core.js';
 import { pageScopes, refreshDueBadge } from './chrome.js';
-import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline } from './taskutil.js';
+import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
@@ -516,7 +516,7 @@ function listMovedNotice(task) {
 /** @param {Task|null} before @param {Task} after */
 function leftViewMessage(before, after) {
   if (!app.inScope(after)) return listMovedNotice(after);
-  const f = parseFilter(app.filterQuery(), people, app.listHome);
+  const f = parseFilter(app.filterQuery(), people, app.listHome, todayStr());
   if ((!before || matchesFilter(before, f)) && !matchesFilter(after, f)) {
     return 'Saved; it no longer shows here.';
   }

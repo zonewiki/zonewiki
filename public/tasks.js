@@ -686,7 +686,7 @@ const { headerTasksMenu, confirmDeadlineMove } = app;
 // field minus the word being typed.
 function filterTasks(query = filterQuery()) {
   // Today is Open with a filter (tasktabs.js): 'focus' is the word for it.
-  return tasksInView(app.shownTasks(), parseFilter(query, people, listHome), app.shown(), todayStr());
+  return tasksInView(app.shownTasks(), parseFilter(query, people, listHome, todayStr()), app.shown(), todayStr());
 }
 
 Object.assign(app, initTaskOrder(app));

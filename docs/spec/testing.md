@@ -547,7 +547,7 @@ A case added for one side is a case for both.
 | `go/testdata/golden.json.gz` | `TestGolden` (`go/internal/web/golden_test.go`) | `tests/test_text_parity.py` (`public/js/mdtext.js`: slugs, heading ids, a wikilink's parts, the checkboxes of a text and a tick (the browser's alone: no Go function gives them now), a query's words and its `is:`/`in:` filters, a list's name, a date word) |
 | `go/testdata/mine_cases.json` | `TestInMineCases` (`go/internal/tasksyntax/tasklists_test.go`) | `TestMyTasks` (`tests/test_tasks_core.py`) |
 | `go/testdata/news_cases.json` | `TestNewsCases` (`go/internal/wiki/tasklogic_test.go`) | `TestNewsCases` (`tests/test_tasks_core.py`) |
-| `go/testdata/filter_cases.json` | `TestFilterCases` (`go/internal/wiki/tasklists_ext_test.go`) | `TestFilterCases` (`tests/test_tasks_core.py`) |
+| `go/testdata/filter_cases.json` | `TestFilterCases` (`go/internal/content/listscontent_ext_test.go`) | `TestFilterCases` (`tests/test_tasks_core.py`) |
 | `go/testdata/focus_cases.json` | `TestFocusCases` (`go/internal/wiki/tasklists_ext_test.go`) | `TestFocusCases` (`tests/test_tasks_core.py`) |
 | `go/testdata/order_cases.json` | `TestOpenOrderCases` (`go/internal/tasksyntax/tasklists_test.go`) | `TestOrderCases` (`tests/test_tasks_core.py`) |
 | `go/testdata/address_cases.json` | `TestListAddressParses` (`go/internal/tasksyntax/taskaddress_test.go`) | `test_the_parts_of_an_address` (`tests/test_tasks_core.py`) |

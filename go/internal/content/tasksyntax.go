@@ -10,6 +10,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -128,6 +129,7 @@ type taskFilter struct {
 	excludeTags, excludeLists   []string
 	excludeAssignees, excludeBy []string
 	updated, following          bool
+	dates                       []dateWord
 }
 
 // ParseTaskFilter: the filter the words of q make: #tag (#a|b either),
@@ -135,11 +137,13 @@ type taskFilter struct {
 // home, ListRefIn: the main space where there is no page, a page's space
 // in its embed; cleaned as a list's name, CleanList: a leading # dropped;
 // one that names no list matches nothing; list:inbox the tasks in no list), !high and !low,
-// is:updated, is:following, @name and from:name (and their -),
+// is:updated, is:following, @name and from:name (and their -), the date
+// words by:, start: and due: (takeDateWord, read on the wiki's today),
 // the rest text.
 func (cn *Content) ParseTaskFilter(q string, home access.Owner) taskFilter {
 	var f taskFilter
 	var text []string
+	today := cn.Today()
 	parts := func(w, sigil string) []string {
 		var out []string
 		for _, p := range strings.Split(w, "|") {
@@ -164,15 +168,6 @@ func (cn *Content) ParseTaskFilter(q string, home access.Owner) taskFilter {
 		}
 		return out
 	}
-	from := func(w string) []string {
-		var out []string
-		for _, p := range strings.Split(w[len("from:"):], "|") {
-			if p = strings.ToLower(strings.TrimPrefix(p, "@")); p != "" {
-				out = append(out, p)
-			}
-		}
-		return out
-	}
 	has := func(w, prefix string) bool {
 		return len(w) > len(prefix) && strings.EqualFold(w[:len(prefix)], prefix)
 	}
@@ -192,9 +187,10 @@ func (cn *Content) ParseTaskFilter(q string, home access.Owner) taskFilter {
 		case has(w, "list:"):
 			f.listGroups = append(f.listGroups, lists(w))
 		case has(w, "-from:"):
-			f.excludeBy = append(f.excludeBy, from(w[1:])...)
+			f.excludeBy = append(f.excludeBy, parts(w[len("-from:"):], "@")...)
 		case has(w, "from:"):
-			f.fromGroups = append(f.fromGroups, from(w))
+			f.fromGroups = append(f.fromGroups, parts(w[len("from:"):], "@"))
+		case f.takeDateWord(cn, w, today):
 		case strings.HasPrefix(w, "-#"):
 			f.excludeTags = append(f.excludeTags, parts(w[1:], "#")...)
 		case strings.HasPrefix(w, "#"):
@@ -284,5 +280,75 @@ func (f taskFilter) Matches(cn *Content, t *access.Task, user access.Asker) bool
 			return false
 		}
 	}
+	return f.datesHold(t)
+}
+
+// dateWord: a date word of the filter (TasksCore's dateWord): field by,
+// start or due; op =, <, <=, >, >= or none (start: and due: alone); day
+// the day it names, YYYY-MM-DD, "" for a word that names none, which
+// matches nothing.
+type dateWord struct{ field, op, day string }
+
+// takeDateWord: w is a date word, which f then holds, its day read on
+// today as quick-add reads one (ParseDateWord): by:D today's rule up to
+// D (TaskFocus: started or due by then), start:D and due:D that date on
+// D, start:<D (<=, >, >=) compared with D, where a task without the date
+// doesn't match, start:none and due:none without it. The prefix is of
+// any case; a leading - leaves it text.
+func (f *taskFilter) takeDateWord(cn *Content, w string, today time.Time) bool {
+	field, rest, ok := strings.Cut(w, ":")
+	field = strings.ToLower(field)
+	if !ok || field != "by" && field != "start" && field != "due" {
+		return false
+	}
+	d := dateWord{field: field, op: "="}
+	switch {
+	case field == "by":
+	case strings.EqualFold(rest, "none"):
+		d.op = "none"
+	case strings.HasPrefix(rest, "<=") || strings.HasPrefix(rest, ">="):
+		d.op, rest = rest[:2], rest[2:]
+	case strings.HasPrefix(rest, "<") || strings.HasPrefix(rest, ">"):
+		d.op, rest = rest[:1], rest[1:]
+	}
+	if d.op != "none" {
+		d.day = cn.ParseDateWord(rest, today)
+	}
+	f.dates = append(f.dates, d)
 	return true
+}
+
+// datesHold: t passes every date word of f.
+func (f taskFilter) datesHold(t *access.Task) bool {
+	for _, d := range f.dates {
+		if !d.holds(t) {
+			return false
+		}
+	}
+	return true
+}
+
+// holds: t passes the date word d (takeDateWord).
+func (d dateWord) holds(t *access.Task) bool {
+	if d.field == "by" {
+		return d.day != "" && tasklogic.TaskFocus(t, d.day)
+	}
+	v := t.StartDate
+	if d.field == "due" {
+		v = t.DueDate
+	}
+	if d.op == "none" || v == "" || d.day == "" {
+		return d.op == "none" && v == ""
+	}
+	switch d.op {
+	case "<":
+		return v < d.day
+	case "<=":
+		return v <= d.day
+	case ">":
+		return v > d.day
+	case ">=":
+		return v >= d.day
+	}
+	return v == d.day
 }

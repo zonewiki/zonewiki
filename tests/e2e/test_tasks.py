@@ -3967,6 +3967,21 @@ def test_filter_excludes_tags(page, wiki):
     expect(card(page, "Plan trip")).to_be_visible()
 
 
+def test_filter_by_a_day_plans_it(page, wiki):
+    # The manual's planning link: Open, filtered by:tomorrow, read on the
+    # browser's today: what Today will hold tomorrow, the overdue too. (In
+    # a wiki without lists ?mine=1 goes to /tasks: make one.)
+    make_list(page, "chores")
+    for title, fields in (("Starts tomorrow", {"start_date": tomorrow()}), ("Was due", {"due_date": "2001-01-02"}),
+                          ("Far off", {"start_date": "2099-01-01"}), ("Undated", {})):
+        page.request.post("/api/tasks", data={"title": title, **fields})
+    page.goto("/tasks?mine=1&view=open&group=none&search=by:tomorrow")
+    expect(card(page, "Starts tomorrow")).to_be_visible()
+    expect(card(page, "Was due")).to_be_visible()
+    expect(card(page, "Far off")).to_have_count(0)
+    expect(card(page, "Undated")).to_have_count(0)
+
+
 def test_history_in_edit_modal_and_undo_leaves_no_trace(page, wiki):
     tid = page.request.post("/api/tasks", data={"title": "Report"}).json()["id"]
     page.request.put(f"/api/tasks/{tid}", data={"due_date": tomorrow()})

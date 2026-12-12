@@ -199,10 +199,12 @@ function orderMoves(order, moved) {
 // on; `list:a|b` either,
 // `-list:shop` not in it, `list:inbox` in no list: the Inbox; `list:none`
 // says the same).
+// `by:`, `start:` and `due:` filter by date (dateWord), their day read on
+// `today` (YYYY-MM-DD, the day the list counts as today).
 // Returns { text, tagGroups, excludeTags, importance, assigneeGroups,
-// excludeAssignees, listGroups, excludeLists, people } — every group must
-// have at least one match, and nothing excluded may be present.
-function parseFilter(q, people, home = '') {
+// excludeAssignees, listGroups, excludeLists, dates, people } — every group must
+// have at least one match, every date word must hold, and nothing excluded may be present.
+function parseFilter(q, people, home = '', today = '') {
   const words = (q || '').trim().split(/\s+/).filter(Boolean);
   const tagGroups = [];
   const excludeTags = [];
@@ -212,6 +214,7 @@ function parseFilter(q, people, home = '') {
   const excludeLists = [];
   const fromGroups = [];
   const excludeFrom = [];
+  const dates = [];
   const text = [];
   // from:anna: the tasks anna made; from:me the user's own.
   const fromOf = w => w.replace(/^from:/i, '').split('|').map(n => n.replace(/^@/, '').toLowerCase()).filter(Boolean);
@@ -231,6 +234,7 @@ function parseFilter(q, people, home = '') {
     else if (/^list:./i.test(w)) listGroups.push(listsOf(w));
     else if (users && /^-from:./i.test(w)) excludeFrom.push(...fromOf(w.slice(1)));
     else if (users && /^from:./i.test(w)) fromGroups.push(fromOf(w));
+    else if (/^(by|start|due):/i.test(w)) dates.push(dateWord(w, today));
     else if (w.startsWith('-#')) excludeTags.push(...tagsOf(w.slice(1)));
     else if (w.startsWith('#')) {
       const group = tagsOf(w);
@@ -243,7 +247,36 @@ function parseFilter(q, people, home = '') {
       text.push(w);
     }
   }
-  return { text: text.join(' ').toLowerCase(), tagGroups, excludeTags, importance, assigneeGroups, excludeAssignees, listGroups, excludeLists, fromGroups, excludeFrom, updated, following, people };
+  return { text: text.join(' ').toLowerCase(), tagGroups, excludeTags, importance, assigneeGroups, excludeAssignees, listGroups, excludeLists, fromGroups, excludeFrom, dates, updated, following, people };
+}
+
+// A date word of the filter (takeDateWord on the server), its day read on
+// today as quick-add reads one (parseDateWord): `by:D` today's rule up to
+// D (isFocus: started or due by then), `start:D` and `due:D` that date on
+// D, `start:<D` (<=, >, >=) compared with D, where a task without the date
+// doesn't match, `start:none` and `due:none` without it. The prefix is of
+// any case; a leading '-' leaves it text. { field, op, day }: day null for
+// a word that names no day, which matches nothing.
+function dateWord(w, today) {
+  const at = w.indexOf(':');
+  const field = w.slice(0, at).toLowerCase();
+  let rest = w.slice(at + 1);
+  let op = '=';
+  if (field !== 'by' && rest.toLowerCase() === 'none') op = 'none';
+  else if (field !== 'by') {
+    op = /^[<>]=?/.exec(rest)?.[0] || '=';
+    rest = rest.slice(op === '=' ? 0 : op.length);
+  }
+  return { field, op, day: op === 'none' || !today ? null : parseDateWord(rest, today) };
+}
+
+// The task passes the date word d (dateWord).
+/** @param {Task} t */
+function dateHolds(t, d) {
+  if (d.field === 'by') return !!d.day && isFocus(t, d.day);
+  const v = (d.field === 'due' ? t.due_date : t.start_date) || '';
+  if (d.op === 'none' || !v || !d.day) return d.op === 'none' && !v;
+  return d.op === '<' ? v < d.day : d.op === '<=' ? v <= d.day : d.op === '>' ? v > d.day : d.op === '>=' ? v >= d.day : v === d.day;
 }
 
 // A list word's part as an address is read: cleaned as a list's name is
@@ -299,7 +332,7 @@ function filterAddresses(q, home = '') {
 function filterActive(f) {
   return !!(f.text || f.tagGroups.length || f.excludeTags.length || f.importance ||
     f.assigneeGroups?.length || f.excludeAssignees?.length || f.listGroups?.length || f.excludeLists?.length ||
-    f.fromGroups?.length || f.excludeFrom?.length || f.updated || f.following);
+    f.fromGroups?.length || f.excludeFrom?.length || f.dates?.length || f.updated || f.following);
 }
 
 // The task's assignee no longer has it: someone who can no longer be given
@@ -553,6 +586,7 @@ function matchesFilter(t, f) {
   const inList = n => n === 'inbox' || n === 'none' ? !t.list : !!t.list && t.list.toLowerCase() === n;
   if ((f.excludeLists || []).some(inList)) return false;
   if (!(f.listGroups || []).every(g => g.some(inList))) return false;
+  if (!(f.dates || []).every(d => dateHolds(t, d))) return false;
   return f.tagGroups.every(g => g.some(tag => tags.includes(tag)));
 }
 

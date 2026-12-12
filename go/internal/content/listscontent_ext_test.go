@@ -185,21 +185,24 @@ func TestShareList(t *testing.T) {
 // The filter, case by case: the cases the browser's filter runs through too
 // (TasksCore.parseFilter and matchesFilter, tests/test_tasks_core.py). anna
 // asks, in a wiki with anna and bob; a task's list is its address, as the
-// API gives it, and home the space a plain name is read in (none: the main
-// space).
+// API gives it, home the space a plain name is read in (none: the main
+// space), and today the wiki's day the date words are read on.
 func TestFilterCases(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
 	withUsers(t, cn, "anna", "bob")
+	now := clock(t, cn, time.Now())
 	raw, err := os.ReadFile("../../testdata/filter_cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var cases []struct {
-		Name, Q, Home string
-		Task          struct {
+		Name, Q, Home, Today string
+		Task                 struct {
 			Title, Description, List, Assignee, Importance string
 			CreatedBy                                      string `json:"created_by"`
+			StartDate                                      string `json:"start_date"`
+			DueDate                                        string `json:"due_date"`
 			Tags, Followers                                []string
 			Private                                        bool
 		}
@@ -220,7 +223,11 @@ func TestFilterCases(t *testing.T) {
 		}
 		list := tasksyntax.ParseListAddress(c.Task.List)
 		task := &access.Task{Title: c.Task.Title, Description: c.Task.Description, List: list.Name, Owner: owner(list.Space), Assignee: c.Task.Assignee,
-			Importance: c.Task.Importance, CreatedBy: c.Task.CreatedBy, Tags: c.Task.Tags, Followers: c.Task.Followers}
+			Importance: c.Task.Importance, CreatedBy: c.Task.CreatedBy, Tags: c.Task.Tags, Followers: c.Task.Followers,
+			StartDate: c.Task.StartDate, DueDate: c.Task.DueDate}
+		if day, ok := cn.parseDay(c.Today); ok {
+			*now = day.Add(12 * time.Hour)
+		}
 		if c.Task.Private {
 			task.Owner = "anna"
 		}

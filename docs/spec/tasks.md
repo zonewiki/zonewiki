@@ -477,7 +477,7 @@ It holds the tasks that are closed: done, and closed undone (won't do), which is
 That is its name everywhere: where people read it (the link, the view's heading, the settings dialog), in the params (`view=closed`), the routes (`/api/tasks/closed`), the files (`closed.json`), a task's `closed_at` and the code.
 Nothing is kept of the older name: `completed.json` and `completed_at` are no task file and no field of Zonewiki's, and a page's `view=completed`, a link with it and a client asking the old routes get what an unknown view or route gets.
 
-While the filter has any word (`TasksCore.filterActive`: text, a tag, a name, `list:`, `from:`, `!`, `is:updated`, `is:following`) or the embed a tag, the link has no number (`Closed →`): the total would read as what the filter leaves, and counting the matches would take every closed task of the year to the browser for a number.
+While the filter has any word (`TasksCore.filterActive`: text, a tag, a name, `list:`, `from:`, `!`, `is:updated`, `is:following`, a date word) or the embed a tag, the link has no number (`Closed →`): the total would read as what the filter leaves, and counting the matches would take every closed task of the year to the browser for a number.
 The view's own list, the locked `list:` chip of a list's view, of a page's embed of it or of the Inbox, is no such word: the count is of that list already (`scopeQuery`), so the link has its number (`scopeWord` in `js/tasktabs.js`).
 The filter carries over into Closed, so a click shows the closed tasks it matches.
 
@@ -737,10 +737,17 @@ The **filter field** (`#task-filter-search`, `TasksCore.parseFilter`/`matchesFil
 | `is:following` | the tasks you follow (Following a task) |
 | `from:anna` | the tasks anna made (`created_by`); `from:me` your own, `from:a\|b` either's, `-from:anna` not hers; a private task is its user's own making |
 | `@anna` | the tasks assigned to anna; `@anna\|bob` either's, `-@anna` not hers, `@me` yours, `@none` no one's (Assigning tasks in `docs/spec/users.md`) |
+| `by:fri` | the tasks for today by that day: a start date or a due date on it or before (Today's rule, `isFocus`/`TaskFocus`, up to that day), so carried-over and overdue ones too |
+| `start:fri`, `due:fri` | the tasks with that date on that day |
+| `due:<today`, `due:<=+3`, `start:>tomorrow`, `start:>=2026-10-03` | the tasks whose date compares so with the day; one without the date doesn't match |
+| `start:none`, `due:none` | the tasks without that date |
+
+A date word's day is one quick-add reads (`ParseDateWord`, `TasksCore.parseDateWord`: `today`, `tomorrow`/`tmrw`, a weekday, the next one, never today, `+3`, `+3d`, `+2w`, `2026-10-03`), read on the wiki's today whenever the filter runs (the browser's today, as the Today tab counts it; the server's `Today()` on Closed), so a saved `by:+1` keeps meaning up to tomorrow.
+Its prefix is of any case; a word whose day is none (`due:xyz`, `by:`, `by:<today`, `by:none`) finds nothing, in the server's filter and the browser's alike (`takeDateWord`, `TasksCore.dateWord`); several must all hold; a leading `-` (`-by:today`) leaves it text.
 
 `/` focuses it and `#` focuses it and starts a tag; with someone else in the wiki `@` focuses the field and starts a name, and typing one suggests `me`, `none` and who has tasks here.
 Esc leaves the field.
-Its tooltip lists the syntax, `is:updated` too where there is Updates (any name, not in sharing mode), and `is:following` with someone else in the wiki, where Follow is.
+Its tooltip lists the syntax (the date words too), `is:updated` too where there is Updates (any name, not in sharing mode), and `is:following` with someone else in the wiki, where Follow is.
 While it holds something of yours (text, or a chip the page didn't set) an **×** at its end (`.chip-input-clear`, "Clear the filter") empties it: the text and your chips go, a page's locked chips stay, and the cursor stays in the field.
 
 Typing a `#word` (or `-#word`) suggests tags of the tasks the other tag words leave visible (free text is ignored for this).
