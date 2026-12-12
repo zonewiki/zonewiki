@@ -32,10 +32,7 @@ func TestSettingsTakenEndsAFormerAdminsLinksAndKicksTheDigests(t *testing.T) {
 	if links, _ := wk.ReadLinks(); len(links) != 1 {
 		t.Fatalf("links before: %+v", links)
 	}
-	select {
-	case <-wk.digestKick: // a kick from before, if any
-	default:
-	}
+	wk.Kicked() // a kick from before, if any
 	path := filepath.Join(t.TempDir(), "settings")
 	if err := settingsfile.Write(path, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"+
 		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n"); err != nil {
@@ -56,9 +53,7 @@ func TestSettingsTakenEndsAFormerAdminsLinksAndKicksTheDigests(t *testing.T) {
 	if links, _ := wk.ReadLinks(); len(links) != 0 {
 		t.Errorf("a former admin's links left: %+v", links)
 	}
-	select {
-	case <-wk.digestKick:
-	default:
+	if !wk.Kicked() {
 		t.Error("the morning's mail wasn't told to look again")
 	}
 }

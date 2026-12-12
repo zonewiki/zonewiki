@@ -87,6 +87,18 @@ func (nw *News) KickDigests() {
 	}
 }
 
+// Kicked: whether a kick (KickDigests) waits for the loop, taking it.
+// Tests' alone, which see a change of the settings kick the loop without
+// running it: the kick is news's, and the hook that kicks it start's.
+func (nw *News) Kicked() bool {
+	select {
+	case <-nw.digestKick:
+		return true
+	default:
+		return false
+	}
+}
+
 // sendDigests sends the morning's mail of the day t is in to every user
 // who turned it on and wasn't looked into today, when t is in the morning.
 // A user is noted as looked into before their mail goes out: a mail is
