@@ -473,7 +473,7 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     dialog = alice.locator("#task-settings-modal")
     expect(dialog.locator(".task-settings-where")).to_have_text("For My tasks: yours alone.")
     expect(dialog.locator(".task-settings-pin")).to_be_hidden()
-    expect(dialog.locator(".task-add-field:visible")).to_have_text(["WIP limit", "Tab names"])
+    expect(dialog.locator(".task-add-field:visible")).to_have_count(0)     # tab names and limit are the tabs' now
     dialog.locator("[name=view]").select_option("open")
     with alice.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
