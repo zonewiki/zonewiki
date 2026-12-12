@@ -9,7 +9,7 @@ internal/content 5122/6412 79.9%
 internal/encoder 600/613 97.9%
 internal/gitrepo 109/125 87.2%
 internal/gitstore 993/1081 91.9%
-internal/history 162/310 52.3%
+internal/history 261/411 63.5%
 internal/jsonobj 37/57 64.9%
 internal/mcp 992/2688 36.9%
 internal/mdimport 376/392 95.9%

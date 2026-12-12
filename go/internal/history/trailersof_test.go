@@ -1,0 +1,184 @@
+package history
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/gitrepo"
+)
+
+// trailersOfIDs: n task ids, as TaskTrailers takes them.
+func trailersOfIDs(n int) []string {
+	var ids []string
+	for i := range n {
+		ids = append(ids, fmt.Sprintf("t%02d", i))
+	}
+	return ids
+}
+
+// trailersOfCases: commit messages whose trailers TrailersOf reads as git
+// does: those trailers_test.go writes, and the edges of git's rules.
+func trailersOfCases() []string {
+	mcp := "Update notes " + AssistantMark
+	return []string{
+		"", "Update notes", "Update notes\n", mcp, mcp + "\n",
+		mcp + CommitTrailers("", ""), mcp + CommitTrailers("Claude", "a mail\n\nAssistant: Gemini"),
+		WithTrailers("Update task", []string{"Task: a"}),
+		WithTrailers(mcp+CommitTrailers("claude", "https://x.example/a"), TaskTrailers(trailersOfIDs(TaskTrailersMost+5))),
+		"Update notes: Assistant: me",
+		"Assistant: Claude",
+		"Update notes\n\nA body.\nNote: a colon line\nand one without",
+		"Update notes\n\nA body.\nNote: a colon line\n\nAssistant: Claude\nSource: https://x.example/a",
+		"Update notes\r\n\r\nAssistant: Claude\r\nTask: a\r\n",
+		"Update notes\n\nAssistant: Claude\n\n",
+		"Update notes\n\nAssistant: Claude\n  the second line\n\tand a third\nTask: a",
+		"Update notes\n\nTask: a\n continued\nno trailer\n x\nTask: b",
+		"Update notes\n\nSigned-off-by: A <a@x.example>\nfree text\nmore text\nTask: a",
+		"Update notes\n\nSigned-off-by: A <a@x.example>\none\ntwo\nthree\nfour\nTask: a",
+		"Update notes\n\nSigned-off-by: A <a@x.example>\none\ntwo\nthree\nfour\nfive\nsix\nseven\nTask: a",
+		"Update notes\n\nSigned-off-by: A <a@x.example>\none\ntwo\nthree\nfour\nfive\nsix\nTask: a",
+		"Update notes\n\n(cherry picked from commit abc)\nTask: a\nfree text",
+		"Update notes\n\nfree text\n x\n y\n z\nSigned-off-by: A <a@x.example>",
+		"Update notes\n\nTask: a\n# a comment\n continued\n",
+		"Update notes\n\nTask: a\n\n# a comment\n\n",
+		"Update notes\n\nTask: a\n# a comment\nTask: b\n# another\n",
+		"Update notes\n\nTask: a\n# ------------------------ >8 ------------------------\nTask: b",
+		"Update notes\n\nTask: a\n---\nTask: b",
+		"Update notes\n\nTask: a\n\nConflicts:\n\tnotes.md\n",
+		"Update notes\n\nassistant: claude\nTASK: x\nmore-tasks: 2",
+		"Update notes\n\nKey  : v\nOther key: v\n-dash: v\n: no key\nTask:a",
+		"Update notes\n\n  Task: indented\nTask: b",
+		"# a comment\nUpdate notes\n\nTask: a",
+		"\n\nTask: a",
+		"Update notes\n\nTask: a\nTask: a\nMore-Tasks: x\nMore-Tasks: 3",
+		"Update notes\n\nhttps://x.example/a: b\nTask: a",
+		"Update notes\n\nTask: é\nAssistant: ünïcode name",
+	}
+}
+
+// trailersOfRepo: an empty git repository to run git in, as Zonewiki
+// does (gitrepo), with the trailer config Zonewiki's repositories have.
+func trailersOfRepo(t *testing.T) func(input string, args ...string) string {
+	t.Helper()
+	repo := gitrepo.Repo{Dir: t.TempDir()}
+	git := func(input string, args ...string) string {
+		t.Helper()
+		r := repo.Run(context.Background(), gitrepo.Call{Timeout: time.Minute, Input: input}, args...)
+		if r.Code != 0 {
+			t.Fatalf("git %q: %s", args, r.Stderr)
+		}
+		return r.Stdout
+	}
+	git("", "init", "-q")
+	return git
+}
+
+// trailersOfSaid: trailers as git interpret-trailers writes them, a line
+// each; with unfold, a folded value on one line, as its --parse does.
+func trailersOfSaid(trailers []Trailer, unfold bool) string {
+	var b strings.Builder
+	for _, tr := range trailers {
+		v := tr.Value
+		if unfold {
+			v = trailersOfUnfold(tr.Value)
+		}
+		b.WriteString(tr.Key + ": " + v + "\n")
+	}
+	return b.String()
+}
+
+// trailersOfUnfold: a value's continuation lines joined with one space
+// (git's unfold_value).
+func trailersOfUnfold(v string) string {
+	var b strings.Builder
+	for i := 0; i < len(v); i++ {
+		if v[i] != '\n' {
+			b.WriteByte(v[i])
+			continue
+		}
+		for i+1 < len(v) && gitSpace(v[i+1]) {
+			i++
+		}
+		b.WriteByte(' ')
+	}
+	return gitTrim(b.String())
+}
+
+// TrailersOf reads what git reads: git interpret-trailers --parse (no
+// divider, as git log's %(trailers)) is its oracle, folded and unfolded.
+func TestTrailersOfReadsAsGit(t *testing.T) {
+	t.Parallel()
+	git := trailersOfRepo(t)
+	for _, msg := range trailersOfCases() {
+		got := TrailersOf(msg)
+		if want := git(msg, "interpret-trailers", "--parse", "--no-divider"); trailersOfSaid(got, true) != want {
+			t.Errorf("TrailersOf(%q) unfolded:\n%q\nwant (git --parse):\n%q", msg, trailersOfSaid(got, true), want)
+		}
+		if want := git(msg, "interpret-trailers", "--only-trailers", "--only-input", "--no-divider"); trailersOfSaid(got, false) != want {
+			t.Errorf("TrailersOf(%q):\n%q\nwant (git):\n%q", msg, trailersOfSaid(got, false), want)
+		}
+	}
+	if got := TrailersOf("Update task" + CommitTrailers("Claude", "a.md")); !reflect.DeepEqual(got,
+		[]Trailer{{"Assistant", "Claude"}, {"Source", "a.md"}}) {
+		t.Errorf("an assistant's commit: %q", got)
+	}
+}
+
+// trailersOfKinds: the messages of each kind of commit Zonewiki writes:
+// every subject of commitwords' as a person's, an assistant's (by a token,
+// by a client with a source), with tasks, and an assistant's with more
+// tasks than a commit names.
+func trailersOfKinds() []string {
+	var msgs []string
+	many := TaskTrailers(append(trailersOfIDs(TaskTrailersMost+3), "bad id"))
+	for subject := range oldSubjectLabels {
+		mcp := subject + " " + AssistantMark
+		msgs = append(msgs, subject, mcp+CommitTrailers("", ""), mcp+CommitTrailers("Claude", "https://x.example/a"),
+			WithTrailers(subject, TaskTrailers([]string{"a1", "b2"})),
+			WithTrailers(mcp+CommitTrailers("Claude", ""), many))
+	}
+	slices.Sort(msgs)
+	return msgs
+}
+
+// The marks read from a commit's message are those git log's formats give
+// (MarkFormat, TasksFormat), for every kind of commit Zonewiki writes and
+// for the edges of git's rules: each committed as Zonewiki commits, then
+// read both ways.
+func TestMarksOfAMessageAreGitFormats(t *testing.T) {
+	t.Parallel()
+	git := trailersOfRepo(t)
+	msgs := append(trailersOfKinds(), trailersOfCases()...)
+	for _, msg := range msgs {
+		git("", "-c", "user.name=t", "-c", "user.email=t@zone", "commit", "-q", "--allow-empty", "--allow-empty-message", "-m", msg)
+	}
+	out := git("", "log", "--format=%x1e%B%x00"+MarkFormat+"\x1f"+TasksFormat)
+	records := strings.Split(out, "\x1e")[1:]
+	if len(records) != len(msgs) {
+		t.Fatalf("%d commits read, %d made", len(records), len(msgs))
+	}
+	assistants, tasks := 0, 0
+	for _, record := range records {
+		message, formats, _ := strings.Cut(record, "\x00")
+		f := strings.Split(formats, "\x1f")
+		if len(f) != 4 {
+			t.Fatalf("record %q", record)
+		}
+		if got, want := CommitMarkOfMessage(message), CommitMarkOf(f[0], f[1]); got != want {
+			t.Errorf("CommitMarkOfMessage(%q) = %+v, git's %+v", message, got, want)
+		}
+		got, want := TaskMarkOfMessage(message), TaskMarkOf(f[2], f[3])
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("TaskMarkOfMessage(%q) = %+v, git's %+v", message, got, want)
+		}
+		assistants += min(len(CommitMarkOfMessage(message).Assistant), 1)
+		tasks += len(got.Tasks)
+	}
+	if assistants < 3*len(oldSubjectLabels) || tasks < len(oldSubjectLabels)*(2+TaskTrailersMost) {
+		t.Errorf("only %d assistants' commits and %d tasks read: the kinds weren't written", assistants, tasks)
+	}
+}

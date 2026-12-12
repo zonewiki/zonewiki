@@ -469,7 +469,7 @@ var historyImports = map[string]string{
 // so that a file added there is a choice: what Zonewiki makes of git's
 // answers, no operation.
 var historyPackage = []string{"internal/history/changes.go", "internal/history/gitstore.go", "internal/history/lastchange.go",
-	"internal/history/versions.go", "internal/history/words.go"}
+	"internal/history/trailers.go", "internal/history/versions.go", "internal/history/words.go"}
 
 // TestHistoryImportsOnlyLeaves: the files of package history, its tests
 // too, import of Zonewiki only what historyImports names (and history
