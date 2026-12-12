@@ -676,7 +676,8 @@ var storageReadsToday = map[string]int{
 // those. So OpenPages has one caller, Access.PageStore, which hands the
 // access layer's pageRules every time; a use anywhere else (a call or a
 // value handed on) fails here. Not seen: the tests, which open stores of
-// their own folders.
+// their own folders, and a call through an interface of the caller's own
+// (a review reads for one).
 func TestThePageStoreIsOpenedByAccessAlone(t *testing.T) {
 	s, _ := readTypedSource(t)
 	var open types.Object

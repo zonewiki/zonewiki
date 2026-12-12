@@ -330,3 +330,15 @@ func TestPageThereKeepPendingLooksAtTheFilesPage(t *testing.T) {
 		t.Errorf("a's text not in git: kept %v, %v", kept, err)
 	}
 }
+
+// A path that is no page's file under the wiki (outside it, or not to
+// be told apart from one) stops the write: it is not read as "nothing
+// uncommitted", which would let the write go over text never in git
+// (review B4.3a2 r2 L-a).
+func TestKeepPendingStopsAtAPathNoPageHas(t *testing.T) {
+	cn := testContent(t, map[string]string{"a": "# A\n"})
+	outside := filepath.Join(filepath.Dir(cn.Cfg.Data), "elsewhere", "a.md")
+	if kept, err := cn.KeepPending(outside, "a"); kept || err == nil {
+		t.Errorf("a path outside the wiki: kept %v, %v; want an error", kept, err)
+	}
+}

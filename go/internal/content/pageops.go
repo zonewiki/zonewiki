@@ -307,9 +307,12 @@ func (u uncommitted) has(cn *Content, rel, path string) (bool, error) {
 // stops the write: the text would be lost; so does a page the store
 // couldn't say is there.
 func (cn *Content) KeepPending(path, slug string) (bool, error) {
-	rel, ok := cn.WikiRel(path)
-	if path == "" || !ok {
+	if path == "" {
 		return false, nil
+	}
+	rel, ok := cn.WikiRel(path)
+	if !ok || !filepath.IsLocal(rel) {
+		return false, pagefiles.WriteFailed("nothing was changed: "+slug+" couldn't be looked up", errors.New("not a page's path"))
 	}
 	if there, err := cn.pageThere(context.Background(), strings.TrimSuffix(rel, ".md")); err != nil || !there {
 		return false, err
