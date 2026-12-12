@@ -39,7 +39,7 @@ func TestGitstoreHoldsThePagesContract(t *testing.T) {
 	t.Parallel()
 	storagetest.RunPages(t, func(t *testing.T, rules storage.NameRules, files map[string]string) storage.Pages {
 		return gitstoreWith(t, rules, files)
-	})
+	}, func(t *testing.T, st storage.Pages, rel string) { gitstoreUnlistable(t, st.(*Store), rel) })
 }
 
 // gitstoreFails: a store over a wiki with notes/a and the folder notes/deep,
@@ -85,38 +85,48 @@ func gitstoreUnlistable(t *testing.T, st *Store, rel string) {
 	cur.Close()
 }
 
-// A folder that can't be listed fails every listing that goes into it:
-// an error, and no shorter list taken for the whole (access's walk read
-// it as a wiki without that folder's pages). Names, List and Texts of a
-// scope that doesn't go into it still answer.
-func TestGitstoreListingsFailWhereAFolderCantBeListed(t *testing.T) {
+// gitstoreLocked: the folder rel of st's wiki made unreadable (mode 0,
+// put back at the test's end); skips the test where the process reads it
+// still (root, unless it dropped DAC_OVERRIDE and DAC_READ_SEARCH).
+func gitstoreLocked(t *testing.T, st *Store, rel string) {
+	t.Helper()
+	p := filepath.Join(st.root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(p, 0o700) })
+	if _, err := os.ReadDir(p); err == nil {
+		t.Skip("the process reads what it may not (root): drop DAC_OVERRIDE and DAC_READ_SEARCH")
+	}
+}
+
+// A folder the server may not read (as a user that isn't root) fails
+// every listing that covers it, where the name rules accept the folder; a
+// folder they refuse (lost+found, as at a file system's top, which is
+// root's; _x; .git) is never read, so it fails none. The contract holds
+// the same with a failure root can't get around (gitstoreUnlistable).
+func TestGitstoreListsPastOnlyTheFoldersItWouldNotList(t *testing.T) {
 	t.Parallel()
 	st := gitstoreFails(t)
-	gitstoreUnlistable(t, st, "notes/long")
-	gitstoreUnlistable(t, st, "only/long")
 	ctx := context.Background()
-	listings := map[string]func(storage.Scope) error{
-		"Names": func(in storage.Scope) error { return st.Names(ctx, in, func(string) bool { return true }) },
-		"List":  func(in storage.Scope) error { return st.List(ctx, in, func(storage.PageInfo) bool { return true }) },
-		"Texts": func(in storage.Scope) error {
-			return st.Texts(ctx, in, func(storage.PageInfo, string) bool { return true })
-		},
+	for _, rel := range []string{"lost+found", "_x", ".git", "notes/lost+found"} {
+		gitstoreLocked(t, st, rel)
 	}
-	for name, list := range listings {
-		for _, in := range []storage.Scope{storage.Whole(), storage.Under("notes")} {
-			if err := list(in); err == nil || errors.Is(err, storage.ErrNotExist) {
-				t.Errorf("%s(%+v) through a folder that can't be listed: %v", name, in, err)
-			}
-		}
-		if err := list(storage.In("")); err != nil {
-			t.Errorf("%s(In(\"\")), which doesn't go into it: %v", name, err)
-		}
+	if err := st.Names(ctx, storage.Whole(), func(string) bool { return true }); err != nil {
+		t.Errorf("Names past folders the rules refuse: %v", err)
 	}
-	if got, err := st.Folders(ctx, ""); err == nil {
-		t.Errorf("Folders(\"\") with only/ holding nothing but a folder that can't be listed: %q", got)
+	if got, err := st.Folders(ctx, ""); err != nil || !slices.Equal(got, []string{"notes"}) {
+		t.Errorf("Folders(\"\") past folders the rules refuse: %q, %v", got, err)
 	}
-	if got, err := st.Folders(ctx, "notes/long/"+strings.Repeat("d", 250)); err == nil {
-		t.Errorf("Folders of a folder that can't be listed: %q", got)
+	gitstoreLocked(t, st, "notes/locked")
+	if err := st.Names(ctx, storage.Whole(), func(string) bool { return true }); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Names over a folder it can't read: %v", err)
+	}
+	if got, err := st.Folders(ctx, "notes"); err == nil {
+		t.Errorf("Folders(\"notes\") over a folder it can't read: %q", got)
 	}
 }
 
@@ -170,12 +180,19 @@ func TestGitstoreReadsFailWhereAFileIsNoPage(t *testing.T) {
 func TestGitstoreReachesNoPageThroughALink(t *testing.T) {
 	t.Parallel()
 	outside := t.TempDir()
-	if err := os.WriteFile(filepath.Join(outside, "x.md"), []byte("# X\n"), 0o644); err != nil {
-		t.Fatal(err)
+	for _, rel := range []string{"x.md", "sub/y.md", "sub/deeper/z.md"} {
+		p := filepath.Join(outside, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("# X\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	st := gitstoreFails(t)
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"index.md": "# Home\n", "notes/a.md": "# A\n", "notes/deep/b.md": "# B\n",
+		"spaces/ops/plans/p.md": "# P\n"})
 	links := map[string]string{"linked": outside, "notes/l.md": filepath.Join(outside, "x.md"), "notes/broken.md": filepath.Join(outside, "none.md"),
-		"spaces/dev": filepath.Join(st.root, "notes")}
+		"spaces/dev": filepath.Join(st.root, "notes"), "notes/inner": outside, "spaces/other": filepath.Join(st.root, "spaces", "ops")}
 	for at, to := range links {
 		p := filepath.Join(st.root, filepath.FromSlash(at))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -186,7 +203,7 @@ func TestGitstoreReachesNoPageThroughALink(t *testing.T) {
 		}
 	}
 	ctx := context.Background()
-	for _, slug := range []string{"linked/x", "notes/l", "notes/broken", "spaces/dev/a"} {
+	for _, slug := range []string{"linked/x", "linked/sub/y", "notes/l", "notes/broken", "notes/inner/sub/y", "spaces/dev/a", "spaces/dev/deep/b", "spaces/other/plans/p"} {
 		if _, _, err := st.Read(ctx, slug); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Read(%q): %v", slug, err)
 		}
@@ -199,10 +216,11 @@ func TestGitstoreReachesNoPageThroughALink(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(got)
-	if want := []string{"index", "notes/a"}; !slices.Equal(got, want) {
+	if want := []string{"index", "notes/a", "notes/deep/b", "spaces/ops/plans/p"}; !slices.Equal(got, want) {
 		t.Errorf("Names: %q, want %q", got, want)
 	}
-	for under, want := range map[string][]string{"": {"notes"}, "linked": nil, "spaces/dev": nil, "spaces": nil} {
+	for under, want := range map[string][]string{"": {"notes", "spaces"}, "notes": {"notes/deep"}, "spaces": {"spaces/ops"},
+		"linked": nil, "linked/sub": nil, "notes/inner": nil, "notes/inner/sub": nil, "spaces/dev": nil, "spaces/other": nil} {
 		if got, err := st.Folders(ctx, under); err != nil || !slices.Equal(got, want) {
 			t.Errorf("Folders(%q): %q, %v; want %q", under, got, err, want)
 		}
@@ -246,8 +264,9 @@ func TestGitstoreStopsAtTheContextsEnd(t *testing.T) {
 	}
 }
 
-// Open refuses a store without a page rule and a folder that isn't one;
-// it walks nothing.
+// Open refuses a store without a page rule, a folder that isn't one and
+// one whose links can't be followed; a wiki's folder reached through a
+// link is the folder it leads to. It walks nothing.
 func TestGitstoreOpensOnlyAFolderWithRules(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -263,6 +282,30 @@ func TestGitstoreOpensOnlyAFolderWithRules(t *testing.T) {
 	}
 	if _, err := Open(f, storagetest.Rules()); err == nil {
 		t.Error("opened a file")
+	}
+	loop := filepath.Join(dir, "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := Open(filepath.Join(loop, "wiki"), storagetest.Rules()); err == nil {
+		t.Errorf("opened a folder whose links can't be followed, at %s", st.root)
+	}
+	wiki := filepath.Join(dir, "wiki")
+	if err := os.MkdirAll(filepath.Join(wiki, "notes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wiki, "notes", "a.md"), []byte("# A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(wiki, filepath.Join(dir, "current")); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(filepath.Join(dir, "current"), storagetest.Rules())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.Read(context.Background(), "notes/a"); err != nil {
+		t.Errorf("a page of a wiki opened through a link: %v", err)
 	}
 }
 

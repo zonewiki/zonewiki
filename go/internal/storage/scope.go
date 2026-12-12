@@ -9,6 +9,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"testing"
 )
 
 // Scope: the part of the wiki a question is about. The zero Scope is
@@ -41,13 +42,21 @@ const (
 func Whole() Scope { return Scope{parts: []scopePart{{kind: partWhole}}} }
 
 // Under: the folders, each with everything below it. No folders is the
-// zero Scope; "" is refused (ErrBadScope from every method): the whole
-// wiki is Whole(), the top folder's own pages In("").
-func Under(folders ...string) Scope {
+// zero Scope; "" is refused (ErrBadScope from every method, and a panic in
+// a test binary, where the mistake is to be seen at once): the whole wiki
+// is Whole(), the top folder's own pages In("").
+func Under(folders ...string) Scope { return under(testing.Testing(), folders) }
+
+// under: Under, panicking on "" where panics.
+func under(panics bool, folders []string) Scope {
 	var s Scope
 	for _, f := range folders {
 		if f == "" {
-			return Scope{bad: `Under("") names no folder: the whole wiki is Whole(), the top's own pages In("")`}
+			const why = `Under("") names no folder: the whole wiki is Whole(), the top's own pages In("")`
+			if panics {
+				panic(why)
+			}
+			return Scope{bad: why}
 		}
 		s.parts = append(s.parts, scopePart{kind: partUnder, folder: f})
 	}

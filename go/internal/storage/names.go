@@ -36,21 +36,35 @@ func (r NameRules) FolderOK(folder string) bool {
 }
 
 // CleanRel: rel is a clean slash path inside the wiki and not in what the
-// store keeps for itself: not empty, no leading "/", no backslash, no
-// empty, "." or ".." part, and not in .zone or .git. Every store refuses
-// any other name, whatever its NameRules say.
+// store or the file system keeps for itself: not empty, no leading "/", no
+// backslash, no empty, "." or ".." part, and no part that is .zone or .git
+// (at any depth: a repository below the top is git's too) or a file
+// system's own folder (fsFolders), in any case (a file system that folds
+// case reads .GIT as .git). Every store refuses any other name, whatever
+// its NameRules say: a folder of these is never walked into, nor read.
 func CleanRel(rel string) bool {
 	if rel == "" || strings.HasPrefix(rel, "/") || strings.ContainsRune(rel, '\\') || path.Clean(rel) != rel {
 		return false
 	}
-	first, _, _ := strings.Cut(rel, "/")
-	if first == ".zone" || first == ".git" {
-		return false
-	}
 	for part := range strings.SplitSeq(rel, "/") {
-		if part == "" || part == "." || part == ".." {
+		if part == "" || part == "." || part == ".." || strings.EqualFold(part, ".zone") || strings.EqualFold(part, ".git") || fsFolder(part) {
 			return false
 		}
 	}
 	return true
+}
+
+// fsFolders: the folders a file system makes for itself at its top, which
+// a wiki's folder (or one in it) that is a file system's top holds and the
+// server may not list (lost+found is root's): no page lies in them.
+var fsFolders = []string{"lost+found", "System Volume Information", "$RECYCLE.BIN"}
+
+// fsFolder: part is one of fsFolders, in any case.
+func fsFolder(part string) bool {
+	for _, f := range fsFolders {
+		if strings.EqualFold(part, f) {
+			return true
+		}
+	}
+	return false
 }

@@ -22,18 +22,23 @@ import (
 // name rules the wiki hands it. It holds nothing else: no page list, no
 // stamps. It is a storage.Pages.
 type Store struct {
-	root  string // the wiki's folder, resolved (pagefiles.ResolvePath)
+	root  string // the wiki's folder, its links followed (resolveStrictly)
 	rules storage.NameRules
 }
 
 // Open: the git store of the wiki in the folder dir, holding to rules on
-// every method. It walks and reads nothing: an error only where rules has
-// no page rule (every name would be refused) or dir isn't a folder.
+// every method. It walks and reads nothing: an error where rules has no
+// page rule (every name would be refused), dir isn't a folder, or its
+// links can't be followed (no root taken as it is written, which every
+// read would then find "through a link": "failed" read as "not there").
 func Open(dir string, rules storage.NameRules) (*Store, error) {
 	if rules.Page == nil {
 		return nil, errors.New("gitstore: no page name rule")
 	}
-	root := pagefiles.ResolvePath(dir)
+	root, err := resolveStrictly(filepath.Clean(dir))
+	if err != nil {
+		return nil, fmt.Errorf("gitstore: %w", err)
+	}
 	st, err := os.Stat(root)
 	if err != nil {
 		return nil, fmt.Errorf("gitstore: %w", err)
@@ -77,7 +82,8 @@ func (s *Store) pageFile(slug string) (string, fs.FileInfo, error) {
 	return target, st, nil
 }
 
-// resolveStrictly: pagefiles.ResolvePath, but an error of the file system
+// resolveStrictly: p's links followed as far as the path exists (as
+// pagefiles.ResolvePath), but an error of the file system
 // other than a part's not being there is the error, not the path as asked
 // (which would read as "no link on the way").
 func resolveStrictly(p string) (string, error) {

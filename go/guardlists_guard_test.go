@@ -160,9 +160,9 @@ func TestTheGuardsListsNameEveryFolder(t *testing.T) {
 // something of who sees what, and its reason there may no longer be true.
 var heldFoldersNotReach = map[string]string{
 	// The storage plan's (B4.1).
-	"internal/gitstore internal/asker":             "through pagefiles' pure half (line ends, a path's links followed); it names no one and is handed its name rules",
-	"internal/gitstore internal/people":            "through pagefiles' pure half (line ends, a path's links followed); it names no one and is handed its name rules",
-	"internal/gitstore internal/place":             "through pagefiles' pure half (line ends, a path's links followed); it names no place and is handed its name rules",
+	"internal/gitstore internal/asker":             "through pagefiles' pure half (its line ends; the links of a path the store follows itself); it names no one and is handed its name rules",
+	"internal/gitstore internal/people":            "through pagefiles' pure half (its line ends; the links of a path the store follows itself); it names no one and is handed its name rules",
+	"internal/gitstore internal/place":             "through pagefiles' pure half (its line ends; the links of a path the store follows itself); it names no place and is handed its name rules",
 	"internal/storage/storagetest internal/asker":  "the stores' contract tests, not the server's code",
 	"internal/storage/storagetest internal/people": "the stores' contract tests, not the server's code",
 	"internal/storage/storagetest internal/place":  "the stores' contract tests, not the server's code",

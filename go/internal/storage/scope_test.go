@@ -21,15 +21,31 @@ func TestTheZeroScopeHoldsNothing(t *testing.T) {
 			t.Errorf("%s: empty %v, covers %v, enters %v, valid %v", name, s.Empty(), s.Covers("a"), s.Enters("a"), s.Valid(rules, PagesOnly))
 		}
 	}
-	bad := Under("")
+	bad := under(false, []string{""})
 	if bad.Empty() || !errors.Is(bad.Valid(rules, PagesOnly), ErrBadScope) || bad.Covers("a") || bad.Enters("a") {
 		t.Errorf(`Under(""): empty %v, valid %v`, bad.Empty(), bad.Valid(rules, PagesOnly))
 	}
-	if !errors.Is(Whole().And(Under("")).Valid(rules, PagesOnly), ErrBadScope) || !errors.Is(Under("").But("a").Valid(rules, PagesOnly), ErrBadScope) {
+	if !errors.Is(Whole().And(bad).Valid(rules, PagesOnly), ErrBadScope) || !errors.Is(bad.But("a").Valid(rules, PagesOnly), ErrBadScope) {
 		t.Error(`Under("") joined to another scope is read`)
 	}
 	if !Whole().Covers("a") || !Whole().Covers("a/b/c") || !Whole().Enters("a/b") {
 		t.Error("Whole() leaves something out")
+	}
+}
+
+// Under("") panics in a test, where the mistake is to be seen at once;
+// outside one it is the refused scope (TestTheZeroScopeHoldsNothing).
+func TestUnderNothingPanicsInATest(t *testing.T) {
+	t.Parallel()
+	for name, f := range map[string]func(){`Under("")`: func() { Under("") }, `Under("a", "")`: func() { Under("a", "") }} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: no panic in a test", name)
+				}
+			}()
+			f()
+		}()
 	}
 }
 
@@ -96,12 +112,13 @@ func TestAScopeNamesOnlyWhatTheRulesAccept(t *testing.T) {
 // A clean rel and what is not one.
 func TestCleanRelRefusesWhatLeavesTheWiki(t *testing.T) {
 	t.Parallel()
-	for _, rel := range []string{"", "/a", "a/", "a//b", "./a", "a/.", "..", "a/../b", `a\b`, ".zone", ".zone/config", ".git/HEAD"} {
+	for _, rel := range []string{"", "/a", "a/", "a//b", "./a", "a/.", "..", "a/../b", `a\b`, ".zone", ".zone/config", ".git/HEAD",
+		".GIT", ".Zone/config", "a/.zone", "notes/.git", "notes/.Git/HEAD", "lost+found", "x/LOST+FOUND/y", "System Volume Information", "d/$Recycle.Bin"} {
 		if CleanRel(rel) {
 			t.Errorf("%q is clean", rel)
 		}
 	}
-	for _, rel := range []string{"a", "a/b", ".zonex", "a/.zone", "~"} {
+	for _, rel := range []string{"a", "a/b", ".zonex", "a/.gitx", "~", "lost+foundx", "git"} {
 		if !CleanRel(rel) {
 			t.Errorf("%q is not clean", rel)
 		}
@@ -163,7 +180,7 @@ func TestAScopeForAnyFileReachesZonewikisFolders(t *testing.T) {
 		}
 	}
 	for _, s := range []Scope{Under(".zone"), Under(".git"), Under(".git/objects"), In(".zone"), Under(".."), Under("a/../b"), Under("/a"), Under(`a\b`),
-		Whole().But(".zone"), Whole().But(".git"), Whole().But(""), Under("")} {
+		Under(".GIT"), Under(".Zone"), Under("notes/.git"), Under("lost+found"), Whole().But(".zone"), Whole().But(".git"), Whole().But(""), under(false, []string{""})} {
 		for _, kind := range []ScopeKind{PagesOnly, AnyFile} {
 			if err := s.Valid(rules, kind); !errors.Is(err, ErrBadScope) {
 				t.Errorf("kind %d %+v: %v", kind, s, err)

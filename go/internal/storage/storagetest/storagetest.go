@@ -1,9 +1,9 @@
 // The storage contract: what every store's own tests run against it
 // (RunPages), so that two stores answer alike: the name rules on every
 // method, the zero Scope reading nothing, "" never everything, "not there"
-// kept apart from "failed". A store's own failures (a disk that fails)
-// are its own tests'; the contract holds what every store can be made to
-// show.
+// kept apart from "failed", a listing that meets a folder it can't list
+// failing (each store says how to make one: Unlistable). A store's other
+// failures are its own tests'.
 
 package storagetest
 
@@ -50,6 +50,12 @@ func Rules() storage.NameRules {
 	return storage.NameRules{Page: page, File: page}
 }
 
+// Unlistable: in st, a store its Maker made, a folder below rel (made
+// where rel isn't there) that the store can't list, in the store's own way
+// (a disk's error, a database's): what the contract's failed listing is
+// made with.
+type Unlistable func(t *testing.T, st storage.Pages, rel string)
+
 // Maker: a store of the kind under test, opened with rules, holding the
 // files named (rel to text: pages as "slug.md", and whatever else the
 // wiki's folder may hold). Each call a new one.
@@ -82,6 +88,7 @@ var pagesWiki = map[string]string{
 	`"quoted.md`:                  "a leading quote",
 	tildeAlice + "/g.md":          "a ~ out of place",
 	"notes/con.md":                "a device's name",
+	"lost+found/lost.md":          "the file system's own folder",
 	"top-only/_assets/upload.pdf": "an upload in a folder with no page",
 	place.UserFolder("bob") + "/_assets/scan.jpeg": "bob's upload",
 }
@@ -94,11 +101,11 @@ var pagesThere = []string{"empty", "index", "notes-x/c", "notes/a", "notes/deep/
 // pagesWiki, or would name one but for its spelling).
 var refusedNames = []string{"", "..", "../index", "notes/../index", "/index", "notes//a", "./index", `notes\a`,
 	"_x/page", ".zone/config", ".git/HEAD", "notes/~x/f", tildeAlice + "/g", "bad\x01name", `"quoted`, "notes/con",
-	alice + "/_assets/up", "_tasks/tasks"}
+	alice + "/_assets/up", "_tasks/tasks", "lost+found/lost"}
 
 // RunPages: the pages' contract, each method a subtest of its name;
 // a method of storage.Pages without one fails it.
-func RunPages(t *testing.T, make Maker) {
+func RunPages(t *testing.T, make Maker, unlistable Unlistable) {
 	t.Helper()
 	ran := map[string]bool{}
 	run := func(name string, f func(t *testing.T)) {
@@ -139,6 +146,14 @@ func RunPages(t *testing.T, make Maker) {
 		})
 	})
 	run("Folders", func(t *testing.T) { t.Parallel(); contractFolders(t, ctx, open(t)) })
+	t.Run("a failed listing", func(t *testing.T) {
+		t.Parallel()
+		st := open(t)
+		for _, rel := range []string{"notes/long", "only/long", "lost+found", "_x", ".git"} {
+			unlistable(t, st, rel)
+		}
+		contractFailedListing(t, ctx, st)
+	})
 	pages := reflect.TypeFor[storage.Pages]()
 	for i := range pages.NumMethod() {
 		if name := pages.Method(i).Name; !ran[name] {
@@ -218,12 +233,13 @@ func contractListing(t *testing.T, ctx context.Context, st storage.Pages, list f
 			t.Errorf("%s: %q, %v; want %q", c.name, got, err, c.want)
 		}
 	}
-	for _, in := range []storage.Scope{storage.Under(""), storage.Under("_x"), storage.Under("_tasks"), storage.Under("_assets"), storage.Under(".zone"), storage.Under(".git"), storage.Under("notes/../_x"),
-		storage.Under("notes/~x"), storage.In("../x"), storage.Whole().But(".."), storage.Whole().And(storage.Under(""))} {
+	for _, in := range []storage.Scope{storage.Under("_x"), storage.Under("_tasks"), storage.Under("_assets"), storage.Under(".zone"), storage.Under(".git"), storage.Under("notes/../_x"),
+		storage.Under("notes/~x"), storage.In("../x"), storage.Whole().But(".."), storage.Under(".GIT"), storage.Under("notes/.git"), storage.Under("lost+found")} {
 		if got, err := slugs(in); !errors.Is(err, storage.ErrBadScope) || got != nil {
 			t.Errorf("%+v: %q, %v: not ErrBadScope", in, got, err)
 		}
 	}
+	contractUnderNothing(t)
 	n := 0
 	if err := list(storage.Whole(), func(string) bool { n++; return n < 2 }); err != nil || n != 2 {
 		t.Errorf("see answered false on the second page: %d seen, %v", n, err)
@@ -255,4 +271,52 @@ func contractFolders(t *testing.T, ctx context.Context, st storage.Pages) {
 			t.Errorf("Folders(%q): %q, %v: not ErrBadScope", under, got, err)
 		}
 	}
+}
+
+// contractFailedListing: a folder the rules accept that can't be listed
+// (unlistable's, below notes/long and only/long) fails every listing that
+// covers it, with an error that is not ErrNotExist: no shorter list taken
+// for the whole (access's walk read it as a wiki without that folder's
+// pages). A scope that doesn't cover it still answers, and so does every
+// listing past a folder the rules refuse (lost+found, _x, .git), which no
+// store reads.
+func contractFailedListing(t *testing.T, ctx context.Context, st storage.Pages) {
+	listings := map[string]func(storage.Scope) error{
+		"Names": func(in storage.Scope) error { return st.Names(ctx, in, func(string) bool { return true }) },
+		"List":  func(in storage.Scope) error { return st.List(ctx, in, func(storage.PageInfo) bool { return true }) },
+		"Texts": func(in storage.Scope) error {
+			return st.Texts(ctx, in, func(storage.PageInfo, string) bool { return true })
+		},
+	}
+	for name, list := range listings {
+		for _, in := range []storage.Scope{storage.Whole(), storage.Under("notes"), storage.Under("notes/long"), storage.Whole().But("only")} {
+			if err := list(in); err == nil || errors.Is(err, storage.ErrNotExist) {
+				t.Errorf("%s(%+v) over a folder that can't be listed: %v", name, in, err)
+			}
+		}
+		for _, in := range []storage.Scope{storage.In(""), storage.Under("spaces"), storage.Whole().But("notes", "only")} {
+			if err := list(in); err != nil {
+				t.Errorf("%s(%+v), which doesn't cover it: %v", name, in, err)
+			}
+		}
+	}
+	for _, under := range []string{"", "notes", "notes/long"} {
+		if got, err := st.Folders(ctx, under); err == nil || errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("Folders(%q) over a folder that can't be listed: %q, %v", under, got, err)
+		}
+	}
+	if got, err := st.Folders(ctx, "spaces"); err != nil || len(got) != 2 {
+		t.Errorf("Folders(\"spaces\"), past none: %q, %v", got, err)
+	}
+}
+
+// contractUnderNothing: Under("") panics in a test (storage.Under), the
+// mistake seen where it is made; outside one it is ErrBadScope.
+func contractUnderNothing(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error(`Under("") in a test: no panic`)
+		}
+	}()
+	storage.Under("")
 }
