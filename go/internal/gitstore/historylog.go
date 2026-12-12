@@ -35,7 +35,7 @@ var versionRE = regexp.MustCompile(`^[0-9a-f]{4,64}$`)
 
 // historyGit: git run in the wiki's repository with input on its stdin
 // and env added; an error, and no git run, where the wiki's folder has no
-// .git (git would find a repository above it, or none: never "no history").
+// .git (never "no history").
 func (s *Store) historyGit(ctx context.Context, input string, env []string, args ...string) (gitrepo.Result, error) {
 	repo, call, err := s.historyRepo(ctx)
 	if err != nil {
@@ -59,7 +59,10 @@ func (s *Store) historyRepo(ctx context.Context) (gitrepo.Repo, gitrepo.Call, er
 	if _, ok := ctx.Deadline(); ok {
 		call.Timeout = 30 * 24 * time.Hour
 	}
-	return gitrepo.Repo{Dir: s.root}, call, nil
+	// Git looks for the repository in the wiki's folder alone: a .git
+	// there it can't read (a damaged HEAD) is an error, never a
+	// repository around the wiki found by walking up.
+	return gitrepo.Repo{Dir: s.root, Env: []string{"GIT_CEILING_DIRECTORIES=" + filepath.Dir(s.root)}}, call, nil
 }
 
 // gitFailed: the error of a git that failed.
@@ -94,7 +97,8 @@ func (s *Store) Head(ctx context.Context) (storage.Version, error) {
 }
 
 // resolve: the commit v names, whole; ErrNoVersion where it names none
-// (git's quiet exit 1), another error where git failed.
+// (git's quiet exit 1) or names an object that is no commit (a tree's or
+// a blob's id), another error where git failed.
 func (s *Store) resolve(ctx context.Context, v storage.Version) (string, error) {
 	if !versionRE.MatchString(string(v)) {
 		return "", fmt.Errorf("%q: %w", v, storage.ErrNoVersion)
@@ -107,6 +111,10 @@ func (s *Store) resolve(ctx context.Context, v storage.Version) (string, error) 
 		return strings.TrimSpace(r.Stdout), nil
 	case r.Code == 1 && strings.TrimSpace(r.Stderr) == "":
 		return "", fmt.Errorf("%q: %w", v, storage.ErrNoVersion)
+	}
+	kind, err := s.historyGit(ctx, "", nil, "cat-file", "-t", "--end-of-options", string(v))
+	if err == nil && kind.Code == 0 && strings.TrimSpace(kind.Stdout) != "commit" {
+		return "", fmt.Errorf("%q is a %s: %w", v, strings.TrimSpace(kind.Stdout), storage.ErrNoVersion)
 	}
 	return "", gitFailed("rev-parse", r)
 }

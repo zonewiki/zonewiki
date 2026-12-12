@@ -50,7 +50,7 @@ func (s *Store) blobAt(ctx context.Context, v storage.Version, rel string) ([]by
 	r := repo.Stream(ctx, call, func(out io.Reader) bool {
 		_, readErr = io.Copy(&buf, out)
 		return false
-	}, append(append([]string{}, logConfig...), "cat-file", "blob", "--end-of-options", string(v)+":"+rel)...)
+	}, append(append([]string{}, logConfig...), "cat-file", "blob", "--end-of-options", string(v)+"^{commit}:"+rel)...)
 	switch {
 	case readErr != nil:
 		return nil, fmt.Errorf("gitstore: reading %q in %s: %w", rel, v, readErr)
@@ -209,14 +209,14 @@ func (s *Store) Deleted(ctx context.Context, ask storage.DeletedAsk, see func(st
 
 // removals: what the commits of revs took away of ask's file or scope,
 // newest first; for one file, where each move took it (a log of one file
-// sees a move away as a removal).
+// sees a move away as a removal). A scope's log has no pathspec: git
+// finds a move only among the paths it reads, and one out of the scope
+// would read as a removal with no destination.
 func (s *Store) removals(ctx context.Context, ask storage.DeletedAsk, revs []string) ([]storage.Removal, error) {
 	args := append(append([]string{}, logConfig...), "log", "-z", logFormat, "--name-status", "-M", "--diff-filter=DR", "--end-of-options")
 	args = append(args, revs...)
 	if ask.Rel != "" {
 		args = append(args, "--", ask.Rel)
-	} else {
-		args = append(args, pathspecs(ask.In, "")...)
 	}
 	var rs []storage.Removal
 	err := s.logStream(ctx, nil, func(c storage.Change) bool {

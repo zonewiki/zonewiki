@@ -1,6 +1,7 @@
 package gitstore
 
 import (
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
@@ -59,6 +60,9 @@ func historyGitMake(t *testing.T, rules storage.NameRules, steps []storagetest.H
 			historyGitRun(t, dir, s.User, s.At, "rm", "-q", "--", rel)
 		}
 		for to, from := range s.Move {
+			if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(filepath.FromSlash(to))), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			historyGitRun(t, dir, s.User, s.At, "mv", "--", from, to)
 		}
 		historyGitRun(t, dir, s.User, s.At, "add", "-A")
@@ -216,5 +220,60 @@ func TestGitstoreUnversionedTellsTheIndexApart(t *testing.T) {
 	}
 	if d, err := h.Diff(t.Context(), storage.DiffAsk{FromRel: "a.md"}); err != nil || !strings.Contains(d, "+a changed") {
 		t.Errorf("Diff of a changed file: %q %v", d, err)
+	}
+}
+
+// A wiki whose .git is damaged (a HEAD git can't read) inside another
+// repository answers with an error, never with the outer repository's
+// history or files.
+func TestGitstoreHistoryOfADamagedRepositoryIsAnError(t *testing.T) {
+	t.Parallel()
+	outer := t.TempDir()
+	historyGitRun(t, outer, "x", time.Now(), "init", "-q", "-b", "main")
+	historyGitWrite(t, outer, "o.md", "outer secret\n")
+	historyGitRun(t, outer, "x", time.Now(), "add", "-A")
+	historyGitRun(t, outer, "x", time.Now(), "commit", "-q", "-m", "outer")
+	sha := historyGitRun(t, outer, "x", time.Now(), "rev-parse", "HEAD")
+	wiki := filepath.Join(outer, "wiki")
+	historyGitRun(t, outer, "x", time.Now(), "init", "-q", "-b", "main", wiki)
+	historyGitWrite(t, wiki, "a.md", "a\n")
+	historyGitRun(t, wiki, "x", time.Now(), "add", "-A")
+	historyGitRun(t, wiki, "x", time.Now(), "commit", "-q", "-m", "wiki")
+	st, err := Open(wiki, storagetest.Rules())
+	if err != nil {
+		t.Fatal(err)
+	}
+	historyGitKit.Break(t, st)
+	ctx := t.Context()
+	n := 0
+	if err := st.Log(ctx, storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { n++; return true }); err == nil || n > 0 {
+		t.Errorf("Log of a damaged .git: %v after %d versions, want an error and none", err, n)
+	}
+	if text, err := st.TextAt(ctx, storage.Version(sha), "o.md"); err == nil {
+		t.Errorf("TextAt of the outer repository's commit: %q, want an error", text)
+	}
+	if got, err := st.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()}); err == nil {
+		t.Errorf("Unversioned of a damaged .git: %v, want an error", got)
+	}
+}
+
+// A version is a commit: the id of a tree or a blob is no version, so a
+// file of a subtree can't be read under another name (TextAt(tree of
+// spaces/priv, "p.md")).
+func TestGitstoreTextAtTakesOnlyACommit(t *testing.T) {
+	t.Parallel()
+	h, vs := historyGitMake(t, storagetest.Rules(), []storagetest.HistoryStep{
+		{User: "alice", Message: "first", At: time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC), Put: map[string]string{"spaces/priv/p.md": "secret\n"}},
+	}, nil)
+	dir := h.(*Store).root
+	tree := historyGitRun(t, dir, "x", time.Now(), "rev-parse", string(vs[0])+":spaces/priv")
+	blob := historyGitRun(t, dir, "x", time.Now(), "rev-parse", string(vs[0])+":spaces/priv/p.md")
+	for _, c := range [][2]string{{tree, "p.md"}, {blob, "p.md"}} {
+		if text, err := h.TextAt(t.Context(), storage.Version(c[0]), c[1]); !errors.Is(err, storage.ErrNoVersion) {
+			t.Errorf("TextAt(%s, %s): %q %v, want ErrNoVersion", c[0], c[1], text, err)
+		}
+		if _, err := h.OpenAt(t.Context(), storage.Version(c[0]), c[1]); !errors.Is(err, storage.ErrNoVersion) {
+			t.Errorf("OpenAt(%s, %s): %v, want ErrNoVersion", c[0], c[1], err)
+		}
 	}
 }

@@ -60,7 +60,7 @@ var historyAt = time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
 
 // historySteps: the contract wiki's versions: v0 alice's first, v1 bob's
 // change in two folders, v2 a move, v3 a removal, v4 a change in a folder
-// named in another case.
+// named in another case and a move out of other/.
 func historySteps() []HistoryStep {
 	at := func(h int) time.Time { return historyAt.Add(time.Duration(h) * time.Hour) }
 	return []HistoryStep{
@@ -69,7 +69,8 @@ func historySteps() []HistoryStep {
 		{User: "bob", Message: "two folders", At: at(1), Put: map[string]string{"notes/a.md": "# A\nnew\n", "other/x.md": "# X\n"}},
 		{User: "alice", Message: "a move", At: at(2), Move: map[string]string{"notes/c.md": "notes/b.md"}},
 		{User: "bob", Message: "a removal", At: at(3), Remove: []string{"notes/a.md"}},
-		{User: "alice", Message: "in another case", At: at(4), Put: map[string]string{"Other/y.md": "# Y\n"}},
+		{User: "alice", Message: "in another case", At: at(4), Put: map[string]string{"Other/y.md": "# Y\n"},
+			Move: map[string]string{"archive/x.md": "other/x.md"}},
 	}
 }
 
@@ -105,6 +106,7 @@ func RunHistory(t *testing.T, store string, st storage.Pages, kit HistoryKit) {
 		"Unversioned":      historyUnversionedFiles,
 		"ZeroScope":        func(t *testing.T, h storage.History, _ []storage.Version) { historyZeroScope(t, h, kit.Break) },
 		"BadScope":         historyBadScope,
+		"EndedContext":     historyEndedContext,
 		"FailedIsNoAnswer": func(t *testing.T, h storage.History, v []storage.Version) { historyFailed(t, h, v, kit.Break) },
 	} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); h, v := make(t); f(t, h, v) })
@@ -225,7 +227,7 @@ func historyLogPicks(t *testing.T, h storage.History, v []storage.Version) {
 	}{
 		{storage.LogAsk{Rel: "notes/a.md"}, []int{3, 1, 0}},
 		{storage.LogAsk{In: storage.Under("notes")}, []int{3, 2, 1, 0}},
-		{storage.LogAsk{In: storage.Under("other")}, []int{1}},
+		{storage.LogAsk{In: storage.Under("other")}, []int{4, 1}},
 		{storage.LogAsk{In: storage.Under("other"), Fold: true}, []int{4, 1}},
 		{storage.LogAsk{In: storage.Under("_tasks")}, []int{0}},
 		{storage.LogAsk{In: storage.In("")}, []int{0}},
@@ -242,7 +244,7 @@ func historyLogPicks(t *testing.T, h storage.History, v []storage.Version) {
 			t.Errorf("Log(%+v): %q, want versions %v", c.ask, got, c.want)
 		}
 	}
-	got := historyChanges(t, h, storage.LogAsk{In: storage.Under("other"), Files: true})
+	got := historyChanges(t, h, storage.LogAsk{In: storage.Under("other"), Upto: v[3], Files: true})
 	if len(got) != 1 || !slices.Equal(historyRels(got[0].Files), []string{"A other/x.md", "M notes/a.md"}) {
 		t.Errorf("Log of other/ with Files: %+v, want v1 with both of its files (In picks versions, Files lists all)", got)
 	}
@@ -387,6 +389,7 @@ func historyRemovals(t *testing.T, h storage.History, ask storage.DeletedAsk) []
 func historyDeleted(t *testing.T, h storage.History, v []storage.Version) {
 	got := historyRemovals(t, h, storage.DeletedAsk{In: storage.Whole(), Texts: true})
 	want := []storage.Removal{
+		{Version: v[4], Parent: v[3], At: historyAt.Add(4 * time.Hour), Rel: "other/x.md", To: "archive/x.md", Text: "# X\n"},
 		{Version: v[3], Parent: v[2], At: historyAt.Add(3 * time.Hour), Rel: "notes/a.md", Text: "# A\nnew\n"},
 		{Version: v[2], Parent: v[1], At: historyAt.Add(2 * time.Hour), Rel: "notes/b.md", To: "notes/c.md", Text: "# B\nmoved text\n"},
 	}
@@ -411,8 +414,8 @@ func historyDeletedPicks(t *testing.T, h storage.History, v []storage.Version) {
 	if got := historyRemovals(t, h, storage.DeletedAsk{In: storage.Under("notes"), After: v[2]}); len(got) != 1 || got[0].Version != v[3] {
 		t.Errorf("Deleted after v2: %+v, want v3's", got)
 	}
-	if got := historyRemovals(t, h, storage.DeletedAsk{In: storage.Under("other")}); len(got) != 0 {
-		t.Errorf("Deleted in other/: %+v, want none", got)
+	if got := historyRemovals(t, h, storage.DeletedAsk{In: storage.Under("other")}); len(got) != 1 || got[0].To != "archive/x.md" {
+		t.Errorf("Deleted in other/: %+v, want the move out of it, with where to", got)
 	}
 	err := h.Deleted(context.Background(), storage.DeletedAsk{In: storage.Whole(), After: "0000000000000000000000000000000000000001"}, func(storage.Removal) bool { return true })
 	if !errors.Is(err, storage.ErrNoVersion) {
@@ -483,12 +486,13 @@ func historyBadScope(t *testing.T, h storage.History, _ []storage.Version) {
 	}
 }
 
-// historyNoAnswer: err is a failure: not nil, not ErrNotExist (trap a),
+// historyNoAnswer: err (what's, of a broken store or with an ended
+// context) is a failure: not nil, not ErrNotExist (trap a),
 // not ErrNoVersion (trap e).
 func historyNoAnswer(t *testing.T, what string, err error) {
 	t.Helper()
 	if err == nil || errors.Is(err, storage.ErrNotExist) || errors.Is(err, storage.ErrNoVersion) {
-		t.Errorf("%s of a broken store: %v, want a failure (neither \"not there\" nor \"no such version\")", what, err)
+		t.Errorf("%s: %v, want a failure (neither \"not there\" nor \"no such version\")", what, err)
 	}
 }
 
@@ -572,5 +576,32 @@ func historyMerge(t *testing.T, h storage.History, v []storage.Version) {
 	rels := historyRels(c.Files)
 	if !slices.Equal(historyRels(logged[0].Files), rels) || len(rels) < 2 || len(slices.Compact(slices.Clone(rels))) != len(rels) {
 		t.Errorf("the merge's files: Change %q, Log %q; want them alike, each once, from both lines", rels, historyRels(logged[0].Files))
+	}
+}
+
+// EndedContext: a context ended before a read, or during a walk, is an
+// error from every method, never "not there", "no such version" or a
+// short list.
+func historyEndedContext(t *testing.T, h storage.History, v []storage.Version) {
+	ctx, cancel := context.WithCancel(context.Background())
+	n := 0
+	err := h.Log(ctx, storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { n++; cancel(); return true })
+	historyNoAnswer(t, "Log with its context ended during the walk", err)
+	_, err = h.Head(ctx)
+	historyNoAnswer(t, "Head", err)
+	_, err = h.Change(ctx, v[1])
+	historyNoAnswer(t, "Change", err)
+	_, err = h.TextAt(ctx, v[1], "none.md")
+	historyNoAnswer(t, "TextAt", err)
+	_, err = h.OpenAt(ctx, v[1], "notes/a.md")
+	historyNoAnswer(t, "OpenAt", err)
+	_, err = h.Diff(ctx, storage.DiffAsk{From: v[0], To: v[1], FromRel: "notes/a.md"})
+	historyNoAnswer(t, "Diff", err)
+	historyNoAnswer(t, "Log", h.Log(ctx, storage.LogAsk{Rel: "notes/a.md"}, func(storage.Change) bool { return true }))
+	historyNoAnswer(t, "Deleted", h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole()}, func(storage.Removal) bool { return true }))
+	got, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()})
+	historyNoAnswer(t, "Unversioned", err)
+	if got != nil {
+		t.Errorf("Unversioned with an ended context handed out %v", got)
 	}
 }
