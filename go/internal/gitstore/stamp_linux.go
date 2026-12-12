@@ -1,9 +1,11 @@
 // A file's stamp and change time on Linux: from its stat_t, the change
-// time (which can't be set by hand), its size and its inode.
+// time (which can't be set by hand), its size and its inode; and how a
+// page's file is opened there: never through a link, never waiting.
 
 package gitstore
 
 import (
+	"errors"
 	"io/fs"
 	"syscall"
 	"time"
@@ -28,3 +30,11 @@ func changeTime(st fs.FileInfo) time.Time {
 	}
 	return st.ModTime()
 }
+
+// openFlags: a page's file opened (readFile) not through a link in its
+// place (O_NOFOLLOW: ELOOP) and without waiting where it is a pipe put in
+// its place (O_NONBLOCK; nothing changes for a regular file's reads).
+const openFlags = syscall.O_NOFOLLOW | syscall.O_NONBLOCK
+
+// linkInPlace: err is an open's with openFlags that met a link.
+func linkInPlace(err error) bool { return errors.Is(err, syscall.ELOOP) }

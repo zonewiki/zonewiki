@@ -106,28 +106,50 @@ func resolveStrictly(p string) (string, error) {
 }
 
 // Read: the page's text, its line ends as "\n", and the stamp of the file
-// read (its own, by the open file: no other file's).
+// read (its own, by the open file: no other file's). The file opened is
+// the one pageFile judged (os.SameFile): one put in its place between the
+// look and the open (a link swapped in, a save's rename) is judged anew,
+// up to readTries times, and never read unjudged.
 func (s *Store) Read(ctx context.Context, slug string) (string, storage.Stamp, error) {
-	if err := ctx.Err(); err != nil {
+	for try := 1; ; try++ {
+		if err := ctx.Err(); err != nil {
+			return "", storage.Stamp{}, err
+		}
+		p, judged, err := s.pageFile(slug)
+		if err != nil {
+			return "", storage.Stamp{}, err
+		}
+		text, st, err := readFile(p)
+		switch {
+		case err == nil && os.SameFile(judged, st):
+			return text, stampOf(st), nil
+		case try < readTries && (err == nil || errors.Is(err, errSwapped)):
+			continue
+		case err == nil:
+			err = fmt.Errorf("%q: its file changed while it was read", slug)
+		}
 		return "", storage.Stamp{}, err
 	}
-	p, _, err := s.pageFile(slug)
-	if err != nil {
-		return "", storage.Stamp{}, err
-	}
-	text, st, err := readFile(p)
-	if err != nil {
-		return "", storage.Stamp{}, err
-	}
-	return text, stampOf(st), nil
 }
+
+// readTries: how many times Read judges a page's file anew that changed
+// between its look and its open.
+const readTries = 3
+
+// errSwapped: readFile's error for a link where it was to open a file
+// (openFlags' O_NOFOLLOW where the system has it).
+var errSwapped = errors.New("a link in the file's place")
 
 // readFile: the text of the regular file at p and its facts, as of the
 // open file; an error for anything that is no regular file, which is never
-// opened for reading past that (a pipe would wait).
+// opened for reading past that (a pipe would wait: openFlags), or for a
+// link at p (errSwapped).
 func readFile(p string) (string, fs.FileInfo, error) {
-	f, err := os.Open(p)
+	f, err := os.OpenFile(p, os.O_RDONLY|openFlags, 0)
 	if err != nil {
+		if linkInPlace(err) {
+			err = fmt.Errorf("%s: %w", p, errSwapped)
+		}
 		return "", nil, err
 	}
 	defer f.Close()
