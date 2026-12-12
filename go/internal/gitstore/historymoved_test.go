@@ -2,7 +2,10 @@ package gitstore
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/storage"
@@ -105,5 +108,42 @@ func TestGitstoreDeletedOfAFileWhereItsMoveCantBeRead(t *testing.T) {
 		return true
 	}); err == nil {
 		t.Error("no error")
+	}
+}
+
+// Deleted of a file stops at the removal see takes: where an older move
+// away is read (each removal's Change) only once see asks on, taking the
+// newest of three costs fewer gits than reading all three.
+func TestGitstoreDeletedOfAFileStopsAtTheOneTaken(t *testing.T) {
+	dir, h := historyMovedRepo(t, "alice")
+	for i := range 3 {
+		historyGitWrite(t, dir, "p.md", "# P "+strconv.Itoa(i)+"\n")
+		historyGitRun(t, dir, "x", time.Now(), "add", "-A")
+		historyGitRun(t, dir, "x", time.Now(), "commit", "-q", "-m", "Save p")
+		historyGitRun(t, dir, "x", time.Now(), "rm", "-q", "p.md")
+		historyGitRun(t, dir, "x", time.Now(), "commit", "-q", "-m", "Delete p")
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, runs := t.TempDir(), filepath.Join(t.TempDir(), "runs")
+	script := "#!/bin/sh\necho >> " + runs + "\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	gits := func(want int) int {
+		t.Helper()
+		os.Remove(runs)
+		n := 0
+		if err := h.Deleted(t.Context(), storage.DeletedAsk{Rel: "p.md"}, func(storage.Removal) bool { n++; return n < want }); err != nil || n != want {
+			t.Fatalf("Deleted: %d handed out, %v; want %d", n, err, want)
+		}
+		b, _ := os.ReadFile(runs)
+		return strings.Count(string(b), "\n")
+	}
+	if first, all := gits(1), gits(3); first >= all {
+		t.Errorf("the newest taken: %d gits, all three: %d", first, all)
 	}
 }

@@ -200,6 +200,12 @@ func (s *Store) Deleted(ctx context.Context, ask storage.DeletedAsk, see func(st
 		}
 	}
 	for _, rm := range rs {
+		if ask.Rel != "" && rm.To == "" {
+			// Where it went, asked only of the removals see is handed.
+			if rm.To, err = s.movedTo(ctx, rm.Version, rm.Rel); err != nil {
+				return err
+			}
+		}
 		if !see(rm) {
 			return nil
 		}
@@ -208,8 +214,8 @@ func (s *Store) Deleted(ctx context.Context, ask storage.DeletedAsk, see func(st
 }
 
 // removals: what the commits of revs took away of ask's file or scope,
-// newest first; for one file, where each move took it (a log of one file
-// sees a move away as a removal). A scope's log has no pathspec: git
+// newest first; for one file, a move away as a removal with no To (a log
+// of one file sees it so: Deleted asks movedTo of those it hands out). A scope's log has no pathspec: git
 // finds a move only among the paths it reads, and one out of the scope
 // would read as a removal with no destination.
 func (s *Store) removals(ctx context.Context, ask storage.DeletedAsk, revs []string) ([]storage.Removal, error) {
@@ -232,11 +238,6 @@ func (s *Store) removals(ctx context.Context, ask storage.DeletedAsk, revs []str
 		}
 		return true
 	}, args...)
-	for i := range rs {
-		if err == nil && ask.Rel != "" && rs[i].To == "" {
-			rs[i].To, err = s.movedTo(ctx, rs[i].Version, rs[i].Rel)
-		}
-	}
 	return rs, err
 }
 
