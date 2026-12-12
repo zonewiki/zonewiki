@@ -1067,7 +1067,7 @@ The link goes to the user's confirmed address, never to what was typed: an addre
 The mail says whose password the link sets, that it works once within 24 hours, and that nothing changed if they didn't ask.
 
 **The same time, too**: the request decides nothing about the account.
-It hands what was typed to a goroutine and answers at once; the goroutine looks the user up, counts, makes the link and sends the mail (as the mails about tasks are sent, `notify.go`).
+It hands what was typed to a goroutine and answers at once; the goroutine looks the user up, counts, makes the link and sends the mail (as the mails about tasks are sent, `go/internal/news/notify.go`).
 So a request takes as long for a known name as for an unknown one, and a slow mail server shows in no answer.
 A mail that can't be sent is logged, and its link taken back.
 
@@ -1248,7 +1248,7 @@ So a viewer made an editor keeps the morning's mail and can tick the others, and
 Where the user's watch file can't be read nothing is changed or written over (`SetMails` says so), and the answer is the page with the reason, the boxes as they were sent (500).
 The file moves with the wiki: an export takes it along, and an import reads it as anyone's making and keeps the kinds Zonewiki knows (What each user keeps in `docs/spec/deployment.md`).
 
-Tests: `test_the_mail_is_turned_on_and_off_under_notifications` in `tests/test_task_notify.py`, `TestAViewersMorningsMail` in `tests/test_email.py`, `TestAViewersMorningsMail` in `go/internal/wiki/digest_test.go`, `test_notifications_turn_the_mails_on` in `tests/e2e/test_task_assignee.py`.
+Tests: `test_the_mail_is_turned_on_and_off_under_notifications` in `tests/test_task_notify.py`, `TestAViewersMorningsMail` in `tests/test_email.py`, `TestAViewersMorningsMail` in `go/internal/news/digest_test.go`, `test_notifications_turn_the_mails_on` in `tests/e2e/test_task_assignee.py`.
 
 ### Mail addresses
 
@@ -1276,7 +1276,7 @@ A new address takes the place of the one you had at once, also before you confir
 | A shared account | Its address is set on the host, as its password (Shared accounts, above) |
 | How many links | A wiki mails at most 3 confirmation links a user a day and 10 an hour in all, whoever asks; the page then says none was sent, and **Send the link again** works later |
 
-No mail of any kind goes to an address that isn't confirmed (`mails` in `go/internal/wiki/notify.go` asks for `email`, which only a confirmation, sign-up or the host writes).
+No mail of any kind goes to an address that isn't confirmed (`mails` in `go/internal/news/notify.go` asks for `email`, which only a confirmation, sign-up or the host writes).
 So a mistyped address, or one typed for someone, gets one mail with a text nobody chose: "Someone, maybe you, gave this address as the mail address of the user bob on Zonewiki …".
 
 #### How an address is kept and confirmed

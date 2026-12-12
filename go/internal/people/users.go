@@ -533,8 +533,8 @@ func (s *Settings) CanBeTold(name string) bool {
 }
 
 // The kinds of mail a user can turn on (Settings, Notifications): a task
-// given to them, a mention of them (in a task, or on a page: mentions.go),
-// a comment on a task they have, gave or follow, and the morning's mail (digest.go: what is new for them, the
+// given to them, a mention of them (in a task, or on a page: news's mentions.go),
+// a comment on a task they have, gave or follow, and the morning's mail (news's digest.go: what is new for them, the
 // watched pages that changed, what is due). Those turned on are in their
 // watch file (Watched.Mail). None is turned on until they do it.
 var MailKinds = []string{"assigned", "mentioned", "comments", "digest"}

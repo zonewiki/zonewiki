@@ -4,7 +4,7 @@
 // and task caches, the watches, on the store's config, settings and usage
 // and the access layer's task store and connections), its Search on the
 // same Content (package search: the semantic index, the search caches) and
-// its News on it too (newsstruct.go: the morning mail's state), and
+// its News on it too (package news: the morning mail's state), and
 // NewWiki, which makes it of every layer's parts. A function that reaches a
 // wiki's state is a method of its layer's type in the file of its area,
 // the receiver named for the layer: of the store's *Store (package store)

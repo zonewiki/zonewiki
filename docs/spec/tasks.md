@@ -1349,7 +1349,7 @@ shown after the time, "12 Mar 09:30 · alice", `commentStamp`).
 
 ## News on your tasks
 
-What happens on your tasks is told to you, in the app and, where you ask for it, by mail (`newsFor` in `go/internal/content/tasklogic.go`, `TasksCore.newsFor` in the browser: one rule, `go/testdata/news_cases.json` runs through both; `go/internal/wiki/notify.go`).
+What happens on your tasks is told to you, in the app and, where you ask for it, by mail (`newsFor` in `go/internal/content/tasklogic.go`, `TasksCore.newsFor` in the browser: one rule, `go/testdata/news_cases.json` runs through both; `go/internal/news/notify.go`).
 
 ### Whose news it is
 
@@ -1542,7 +1542,7 @@ How: the choice is kept as anyone's (How the choices are kept in `docs/spec/user
 
 #### How the morning's mail works
 
-`go/internal/wiki/digest.go`: `StartDigests` looks every minute, from the start on (`sendDigests`), for each user who `mails` the kind `digest` and wasn't looked into today.
+`go/internal/news/digest.go`: `StartDigests` looks every minute, from the start on (`sendDigests`), for each user who `mails` the kind `digest` and wasn't looked into today.
 `.zone/digest.json` keeps, a user, the last day looked into and the moment up to which they were told (`{"alice": {"day": "2026-11-25", "at": 1764054000}}`, out of git, owner-only); it is written before the mail goes out, so a mail is rather lost than sent twice, and the first mail tells of the last 24 hours.
 `digestFor` asks everything as the user the mail goes to (`AsUser`): `UpdatesFor` and `NewsAll` for the tasks (the rule of Updates), `WatchNewsFor` for the pages (the rule of the count), `MineFilter` for what is due; nothing in it that they don't see, and nothing of a task or page they see no longer.
 While the mails go out Zonewiki doesn't exit for being idle (`DigestsRunning`, `idleLongEnough`).

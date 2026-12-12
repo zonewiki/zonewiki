@@ -1,11 +1,11 @@
 # Project structure
 
 A map of the repository: what each folder and package is for, and where to
-look for which kind of thing. What a single Go file is for is said in its
-own header comment (go/structure_guard_test.go keeps one on every file),
-and gopls lists what it declares (`./run.sh ask`, AGENTS.md "Asking about
-the code"); so this file names files only where a folder's role needs them.
-`AGENTS.md` points here; keep it up to date when the structure changes, and
+look for what. What a single Go file is for is said in its own header
+comment (go/structure_guard_test.go keeps one on every file), and gopls
+lists what it declares (`./run.sh ask`, AGENTS.md "Asking about the
+code"); so this file names files only where a folder's role needs them.
+`AGENTS.md` points here; keep it current when the structure changes, and
 short (TestReadFirstDocsStaySmall).
 
 ## The repository's root
@@ -82,8 +82,6 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   - settings and people: settingsedit.go (the settings' edits; keys and
     users are internal/people), links.go, signup.go, forgot.go (reset
     mail);
-  - news and mail: newsstruct.go (News, nw), watch.go, mentions.go,
-    tell.go, notify.go, digest.go;
   - examples/tour/: the pages Add example pages writes (embedded).
 - **internal/content**: pages, tasks, notes, history, undo: Content
   (contentstruct.go, New), in Wiki; *Content (cn); texts:
@@ -102,6 +100,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
 - **internal/search**: Search (searchstruct.go, sr), in Wiki:
   retrieval.go (what a search calls), searchdocs.go, searchindex.go,
   searchrank.go, semantic.go.
+- **internal/news**: News (newsstruct.go, nw), in Wiki: watch.go,
+  mentions.go, tell.go, notify.go, digest.go.
 - **internal/store**: land.go, gitstore.go, versions.go, pagehistory.go,
   deletedhistory.go, commits.go, textgit.go, historyreader.go,
   configfile.go, config.go, mail.go, spool.go,

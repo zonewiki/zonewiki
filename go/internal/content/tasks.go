@@ -599,7 +599,8 @@ type TaskWrite struct {
 type Hooks struct {
 	// TaskWritten: told of every task write that went through (CreateTask,
 	// updateTaskLocked, AddComment), after its commit, under TaskFiles'
-	// lock still; news's taskWritten, handed in by NewWiki.
+	// lock still; news's TaskWritten (package news), which NewWiki hands in
+	// through the wiki's own taskWritten.
 	TaskWritten func(TaskWrite)
 }
 

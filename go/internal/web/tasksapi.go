@@ -301,7 +301,7 @@ func (sv *Server) apiDueCount(w http.ResponseWriter, r *http.Request) {
 	// (js/chrome.js). A write to a list the page doesn't show, or to
 	// another user's own tasks, leaves the word as it is.
 	w.Header().Set("Zone-Tasks", sv.wk.TasksWord(userOf(r), heldScopes(r)...))
-	// watched: how many watched pages have news for the user (watch.go),
+	// watched: how many watched pages have news for the user (news's watch.go),
 	// which the menu's button and its Watched pages show; asked with the
 	// tasks' counts, so a page asks once a minute, not twice.
 	rq := sv.newReq(r)

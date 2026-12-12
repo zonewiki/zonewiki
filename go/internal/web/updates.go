@@ -1,6 +1,6 @@
 // Updates (/updates; Updates in docs/spec/navigation.md): what is new for
 // whoever is signed in, in one place, a section a kind: the pages that
-// mention them (mentions.go), the pages they watch that changed (watch.go),
+// mention them (news's mentions.go), the pages they watch that changed (news's watch.go),
 // and the tasks with news for them, which is
 // the task app in its Updates mode (tasksembed.go: UpdatesScope), embedded
 // as it is in a page. It is a page of its own, not

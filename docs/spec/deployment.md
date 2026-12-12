@@ -660,7 +660,7 @@ OnCalendar=*-*-* 07:05:00              Type=oneshot
 ```
 
 Zonewiki writes the file when it starts, each minute when it changed, when a user turns the morning's mail on or off, when the settings change (an address confirmed, the timezone), and before it exits for being idle;
-readable by its owner alone, and whole or not there (`WriteWake`, `nextWake` in `go/internal/wiki/digest.go`).
+readable by its owner alone, and whole or not there (`WriteWake`, `nextWake` in `go/internal/news/digest.go`).
 Whoever reads it for many wikis reads it as untrusted: a wiki's admin, or whoever writes its files, can say any time.
 
 What an exit loses is what a restart loses: the caches, which are built again, and the texts an editor's save is merged from,

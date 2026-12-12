@@ -9,7 +9,7 @@
 // is kept as email-pending in the settings file, Zonewiki mails it one link,
 // and the link, opened by that user signed in and its button pressed,
 // makes it their email, the address every mail asks for (mails in
-// notify.go). An address set on the host (zonewiki user email, the file
+// news's notify.go). An address set on the host (zonewiki user email, the file
 // by hand) or by sign-up is confirmed as it is.
 //
 // The link holds nothing to keep: when it ends, and a MAC over the user,

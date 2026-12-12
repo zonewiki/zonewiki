@@ -416,7 +416,7 @@ func (sv *Server) countRequests(next http.Handler) http.Handler {
 // and an exit would hand a guesser five new tries each time.
 // Nor while the repository is packed: a join of its packs stopped halfway
 // is its work lost, and done again from the start the next time. Nor while
-// the morning's mails go out (digest.go): a Zonewiki started for them
+// the morning's mails go out (news's digest.go): a Zonewiki started for them
 // sends them all first.
 func (sv *Server) idleLongEnough(after time.Duration) bool {
 	return idle.busy.Load() == 0 && sv.wk.Now().Sub(time.Unix(0, idle.last.Load())) >= after &&

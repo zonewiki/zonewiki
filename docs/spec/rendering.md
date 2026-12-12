@@ -159,7 +159,7 @@ The text stays `@name`: the chip is how it is shown, nothing is written into the
 | In a heading, in a link's text | a chip too; the heading's id and its label in the side column are of the text as written |
 
 How: `@name` is an inline of its own (`mentionParser` in `go/internal/render/markdown.go`, triggered by `@` after a space, a bracket or a line's start, as `mentionRE` reads a mention), whose node holds the text as its child, so every reading of a heading's or a link's text reads the name as written.
-The renderer puts the chip around it where `Env.Mention` says so (`MentionChips` in `go/internal/wiki/mentions.go`), and nothing where it doesn't: without it a render is what it was.
+The renderer puts the chip around it where `Env.Mention` says so (`MentionChips` in `go/internal/news/mentions.go`), and nothing where it doesn't: without it a render is what it was.
 Tests: `test_a_name_that_tells_is_a_chip` in `tests/test_page_mentions.py`.
 
 ### Syntax highlighting

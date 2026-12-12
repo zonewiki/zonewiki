@@ -2,7 +2,7 @@
 // watches, has seen and is told of, their file .zone/watch/<user>.json, its
 // cache (watchStore), reading and changing it, and its keys following a
 // page's move. Content's: the task news, the list following and Changes
-// read it for answers. What counts as news, and telling, stay in watch.go.
+// read it for answers. What counts as news, and telling, stay in news's watch.go.
 
 package content
 
@@ -40,7 +40,7 @@ type Watched struct {
 	// alone, no commit, and a viewer's as anyone's.
 	Mail []string `json:"mail,omitempty"`
 	// Mentions: the pages that name the user since they last opened them
-	// (mentions.go), by slug.
+	// (news's mentions.go), by slug.
 	Mentions map[string]PageMention `json:"mentions,omitempty"`
 	// Read: what the user marked read on Updates without opening it, for
 	// Mark unread and Undo there (MarkReadUndo).
@@ -579,7 +579,7 @@ type PageMention struct {
 	At  int64  `json:"at"`
 	By  string `json:"by"`
 	Sha string `json:"sha,omitempty"`
-	// Told: By told them of the page with Tell… (tell.go), not by naming
+	// Told: By told them of the page with Tell… (news's tell.go), not by naming
 	// them in its text; Note: the line they wrote with it.
 	Told bool   `json:"told,omitempty"`
 	Note string `json:"note,omitempty"`

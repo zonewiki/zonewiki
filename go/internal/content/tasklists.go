@@ -230,7 +230,7 @@ func (cn *Content) mineRegistry(user access.Asker) *taskfiles.Registry {
 func (cn *Content) MineParams(user access.Asker) tasksyntax.TasksParams {
 	mine := maps.Clone(cn.mineRegistry(user).Mine)
 	// What mail a user wants was kept here once; it is in their watch file
-	// now (notify.go), and what is left here says nothing.
+	// now (news's notify.go), and what is left here says nothing.
 	delete(mine, "mail")
 	set := tasksyntax.ValidSettings(mine, tasksyntax.MineSettingKeys, cn.TaskFiles.ListsPath(cn.MineOwner(user)))
 	raw := tasksyntax.SetEmbedArgs("", set)

@@ -504,7 +504,7 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (
 	}
 	out := tl.pendingSaid(user, under)
 	// The pages that mention the user and that they haven't opened since
-	// (mentions.go): what their Updates says, for an assistant asked what
+	// (news's mentions.go): what their Updates says, for an assistant asked what
 	// is new. Its reading the page is no look of theirs.
 	if mentions := tl.wk.MentionsFor(user); len(mentions) > 0 && under == "" {
 		var named []string

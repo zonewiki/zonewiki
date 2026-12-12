@@ -154,7 +154,7 @@ type PagesWrite struct {
 	Message string   // the commit's message, its suffix included
 	What    string   // names the pages in "Save <what>", the commit of text kept first
 	also    []string // other files to commit along, written by the caller (an import's uploads)
-	quiet   bool     // who the pages name is told nothing (mentions.go): an import's text was written elsewhere
+	quiet   bool     // who the pages name is told nothing (news's mentions.go): an import's text was written elsewhere
 }
 
 // WritePagesOp writes pages, each new or there already, in one commit:

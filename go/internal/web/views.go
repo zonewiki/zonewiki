@@ -1081,7 +1081,7 @@ type pageMenuView struct {
 	Group                   string             // the group whose page it is, "" for everyone's: what Discuss… says of a list more people see
 	GroupTitle              string             // what the screen calls that group's space (SpaceTitle)
 	ListHome                string             // the page's space as a list's address names it (ListHomeOf: main, private, a space's name): Discuss…'s List field offers its lists first, and its New list… is for it
-	TellNames               []string           // Tell…: who else reads the page and can be told of it (tell.go)
+	TellNames               []string           // Tell…: who else reads the page and can be told of it (news's tell.go)
 	TellGroups              []wiki.TellGroup   // and the reader's groups with some of them in
 	Told                    string             // back from Tell…: who was told, of TellNames alone (toldOf)
 	RenameError, RenameName string             // a refused rename: the refusal, said again from the name alone (renameAsk)

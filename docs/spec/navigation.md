@@ -448,7 +448,7 @@ It is grouped by kind, not one list by time: a kind is read as a whole, as in th
 The list switcher of Tasks keeps its **Updates** entry, which leads here, and `/tasks?updates=1` redirects here.
 
 How: `go/internal/web/updates.go` (`updatesPage`, `updatesCount`: the tasks with news, the mentions and the watched pages with news together), `templates/updates.html`; the bell is the page shell's (`pageShell.Updates`, `partials/top_actions.html`), and its number comes with the Tasks counts every minute and after a write (`updates` in `GET /api/tasks/due-count`, `refreshDueBadge` in `js/chrome.js`).
-**The rows** are `MentionsShown` (`go/internal/wiki/mentions.go`: `shownTitle` reads the page's heading, `mentionSaid` the line that names the user, as plain text, at most 240 characters around the name) and `WatchedShown` (`go/internal/wiki/watch.go`: `changesSince` reads the page's latest 50 commits back to the one seen, for who changed it, how often, and the version the diff starts from).
+**The rows** are `MentionsShown` (`go/internal/news/mentions.go`: `shownTitle` reads the page's heading, `mentionSaid` the line that names the user, as plain text, at most 240 characters around the name) and `WatchedShown` (`go/internal/news/watch.go`: `changesSince` reads the page's latest 50 commits back to the one seen, for who changed it, how often, and the version the diff starts from).
 **Reading**: `POST /updates/read` reads the mentions (`mention`, once a page) and the watched pages (`watched`) it names, all of them with none named; what it took is kept in the user's watch file under `read` (`MarkReadUndo`: the mentions as they were, and what the user had seen of each page before), for a day after the last of them, and `POST /updates/unread` puts back from there what it names (`MarkMentionsRead`, `UnreadMentions`, `ReadWatched`, `UnreadWatched`).
 A page opened is read for good: nothing of it is kept.
 The tasks' news the task app reads itself (Updates in `docs/spec/tasks.md`).
@@ -479,13 +479,13 @@ A name that tells nobody (no such user, one who doesn't see the page) is the tex
 **In the editor** `@` offers who can be named there (Mentions in the editor in `docs/spec/editor.md`).
 Not built: a mention in a note or a file's name.
 
-How: `go/internal/wiki/mentions.go`.
+How: `go/internal/news/mentions.go`.
 Every commit of pages goes through `Land` (a `store.Landing`), which reads `HEAD` before it commits and hands it to the hook `Committed` as the commit's parent; the hook (`committed`) asks who the changed pages named in that parent, nobody when there was none (`mentionsBefore`: all of them together, so a page that moves names nobody anew), and who they name now (`tellMentions`); a name that is new, of a user who sees the page (`CanSee`, asked as that user), is noted in their own file, `.zone/watch/<user>.json` (`mentions`, by the page's slug: when, by whom, the commit), beside what they watch: no commit, nothing in the page.
 A commit that tells reads one thing more before it, `HEAD` (`git rev-parse`); after it, only a page whose text has an `@` is compared.
 A `Landing` with `Quiet` set is the commit that tells nobody (an import's, `PagesWrite.quiet`).
 `MentionsFor` is what every door shows: the mentions of pages that are there and that the user sees.
 `MentionableOn` says who a text on a page can name, as its asker may know them: who sees the page (`PlaceSeers`) and can be told; the chips (`MentionChips`) and the editor's list (`GET /api/mentionable`) ask it.
-Tests: `tests/test_page_mentions.py`, `TestTheMorningsMailHasTheMentions` in `go/internal/wiki/digest_test.go`, `test_updates_has_the_pages_that_mention_you` in `tests/e2e/test_task_assignee.py`.
+Tests: `tests/test_page_mentions.py`, `TestTheMorningsMailHasTheMentions` in `go/internal/news/digest_test.go`, `test_updates_has_the_pages_that_mention_you` in `tests/e2e/test_task_assignee.py`.
 
 ## Telling someone about a page
 
@@ -508,10 +508,10 @@ To tell someone who is no user, **Copy link**.
 On a task, **Tell…** in its ⋯ menu opens its comment field with `@` typed: a comment that names someone tells them (Mentions in `docs/spec/tasks.md`), and its history keeps it.
 An assistant tells for its user with `tell` (`docs/spec/mcp.md`).
 
-How: `go/internal/wiki/tell.go`, the route in `go/internal/web/tellweb.go`, the tool in `go/internal/mcp/mcptell.go`.
+How: `go/internal/news/tell.go`, the route in `go/internal/web/tellweb.go`, the tool in `go/internal/mcp/mcptell.go`.
 `POST /tell/{slug...}` (fields `user` and `group`, each one name or several separated by commas, and `note`) asks `TellPage`, which checks each name and group against `Tellables` and notes in each one's watch file a mention with `told` and `note` (`PageMention`), and mails it (`tellMail`), as `tellMentions` does for a name written on a page; back on the page `?told=` (the names told) or `?tell_error=` (a code: `nobody-else`, `none-named`, `refused`) is shown as a toast and dropped from the address (`js/pagemenu.js`): the code in the page's own fixed words, the names as the server hands them to it (`data-told` on the dialog, `TaskAsTold`): only where each is one who can be told of the page, as the dialog offers them, else none, so no words of a link are shown as the wiki's.
 The dialog is `#page-tell-dialog` in `templates/partials/page.html`, its fields name pickers (`js/namepick.js`).
-Tests: `tests/test_tell.py`, `TestTheMorningsMailHasThePagesYouWereToldOf` in `go/internal/wiki/digest_test.go`, `test_tell_tells_someone_of_a_page`, `test_tell_takes_a_name_still_in_the_box` and `test_tell_on_a_task_starts_a_comment_naming_someone` in `tests/e2e/test_task_assignee.py`.
+Tests: `tests/test_tell.py`, `TestTheMorningsMailHasThePagesYouWereToldOf` in `go/internal/news/digest_test.go`, `test_tell_tells_someone_of_a_page`, `test_tell_takes_a_name_still_in_the_box` and `test_tell_on_a_task_starts_a_comment_naming_someone` in `tests/e2e/test_task_assignee.py`.
 
 ## Watching pages
 

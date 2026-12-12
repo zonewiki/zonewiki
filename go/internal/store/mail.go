@@ -1,6 +1,6 @@
 // Mail (docs/spec/deployment.md, Mail): Zonewiki sends a mail for sign-up
 // (signup.go), to confirm an address (email.go) and about a user's tasks
-// (notify.go, digest.go), through the
+// (news's notify.go and digest.go), through the
 // SMTP server the deployment names in ZONE_SMTP_HOST … (.env), or with
 // ZONE_MAIL_SPOOL into a folder of the wiki (spool.go). Go's net/smtp, no dependency. The connection is
 // encrypted unless ZONE_SMTP_TLS=none says otherwise: STARTTLS, which the
