@@ -143,6 +143,31 @@ func (s Scope) Valid(rules NameRules, kind ScopeKind) error {
 	return nil
 }
 
+// Folded: s with each folder and each rel left out in ASCII lower case,
+// for a question asked in any case (LogAsk.Fold): its Covers is asked of
+// a rel in lower case (FoldRel).
+func (s Scope) Folded() Scope {
+	out := Scope{bad: s.bad, parts: make([]scopePart, len(s.parts))}
+	for i, p := range s.parts {
+		p.folder, p.but = FoldRel(p.folder), slices.Clone(p.but)
+		for j := range p.but {
+			p.but[j] = FoldRel(p.but[j])
+		}
+		out.parts[i] = p
+	}
+	return out
+}
+
+// FoldRel: rel in ASCII lower case, as Folded compares it.
+func FoldRel(rel string) string {
+	return strings.Map(func(r rune) rune {
+		if 'A' <= r && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, rel)
+}
+
 // Enters: whether a walk goes into the folder dir (a rel; not "", the top
 // is always entered): whether a part may hold something in it or below.
 // False for a folder left out, which the walk then skips whole. A loop,
