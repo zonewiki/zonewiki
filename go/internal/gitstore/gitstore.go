@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
@@ -95,8 +96,8 @@ func (s *Store) judge(slug string) (string, fs.FileInfo, error) {
 
 // pageFile: the file of the page slug and its facts, where it is there
 // (judge) and is a regular file: ErrNotExist where judge says so or
-// nothing is there, an error for a folder, a pipe or anything else that
-// is no regular file.
+// nothing is there, an error for a folder (syscall.EISDIR: no page's
+// file can be there), a pipe or anything else that is no regular file.
 func (s *Store) pageFile(slug string) (string, fs.FileInfo, error) {
 	p, st, err := s.judge(slug)
 	switch {
@@ -104,6 +105,8 @@ func (s *Store) pageFile(slug string) (string, fs.FileInfo, error) {
 		return "", nil, err
 	case st == nil:
 		return "", nil, fmt.Errorf("%q: %w", slug, storage.ErrNotExist)
+	case st.IsDir():
+		return "", nil, fmt.Errorf("%q: the page's file is a folder: %w", slug, syscall.EISDIR)
 	case !st.Mode().IsRegular():
 		return "", nil, fmt.Errorf("%q: the page's file is no file (%v)", slug, st.Mode().Type())
 	}
@@ -187,7 +190,10 @@ func (s *Store) readFile(slug string) (string, fs.FileInfo, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	if !st.Mode().IsRegular() {
+	switch {
+	case st.IsDir():
+		return "", nil, fmt.Errorf("%s is a folder: %w", slug, syscall.EISDIR)
+	case !st.Mode().IsRegular():
 		return "", nil, fmt.Errorf("%s is no file (%v)", slug, st.Mode().Type())
 	}
 	var b bytes.Buffer // sized as os.ReadFile sizes its buffer: one read, one copy

@@ -82,6 +82,10 @@ var (
 // any error. Tested with errors.As.
 type Skipped struct {
 	Entries []string // each skipped entry, its path in the wiki and why
+	// Folders: of those, the folders it couldn't go into, by their paths
+	// in the wiki: what they hold wasn't handed out. The other entries
+	// are pages that can't be read.
+	Folders []string
 }
 
 // Error: the skipped entries.

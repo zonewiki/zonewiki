@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
@@ -196,6 +197,12 @@ func TestGitstoreReadsFailWhereAFileIsNoPage(t *testing.T) {
 	}
 	if got, err := st.Folders(ctx, "notes/file"); err == nil {
 		t.Errorf("Folders through a file: %q", got)
+	}
+	// Which can be no page's file says so: a folder, a file on the way.
+	for slug, want := range map[string]error{"notes/dir": syscall.EISDIR, "notes/file/x": syscall.ENOTDIR} {
+		if _, _, err := st.Read(ctx, slug); !errors.Is(err, want) {
+			t.Errorf("Read(%q): %v, not %v", slug, err, want)
+		}
 	}
 	sock := filepath.Join(st.root, "notes", "s.md")
 	l, err := net.Listen("unix", sock)

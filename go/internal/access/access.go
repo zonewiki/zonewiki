@@ -275,16 +275,18 @@ func (ac *Access) GuideRefused(user Asker, slug string) bool {
 // writesUnread: user may write slug (in its place p) as far as the guide
 // readings that failed go: where the wiki's guide couldn't be read, a page
 // of the main space's folder only who writes the wiki's guide; where the
-// spaces' guides couldn't be, a page of a place whose guide steers
-// someone (othersFollow) only who writes that place's guides.
+// spaces' guides couldn't be listed, or a page one of p's guides pulls
+// in couldn't be read, a page of p, where its guide steers someone
+// (othersFollow), only who writes p's guides. One place's guide that
+// can't be read leaves the others' pages as they are.
 func (ac *Access) writesUnread(slug string, p place.Place, user Asker) bool {
 	ac.GuidePulls.Lock()
 	ac.keepGuidePulls()
-	wikiFailed := ac.GuidePulls.reading.failed != nil
+	wikiFailed := ac.GuidePulls.reading.unreadAny()
 	ac.GuidePulls.Unlock()
 	ac.imports.Lock()
 	ac.keepImports()
-	spacesFailed := ac.imports.reading.failed != nil
+	spacesFailed := ac.imports.reading.unread(p)
 	ac.imports.Unlock()
 	switch {
 	case wikiFailed && inMainFolder(path.Clean(slug)+".md") && !ac.writesGuide(ac.PlaceOf(GuideSlug), user):
@@ -356,7 +358,7 @@ func (ac *Access) readGuideImports() map[string]bool { return ac.spaceGuidesRead
 // only pages of its own place, so what one space's guides pull in is
 // theirs alone.
 func (ac *Access) spaceGuidesReading() GuideReading {
-	root, r := ac.WikiRoot(), guideReader{ac: ac}
+	root, r := ac.WikiRoot(), guideReader{ac: ac, placeOf: ac.PlaceOf}
 	textOf := func(file string) (string, bool) { return r.text(root, file) }
 	// A space's guide: a folder's AGENTS.md or CLAUDE.md but those at the
 	// top (not one straight in spaces/ itself either: no one's), where an
@@ -375,7 +377,7 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 	for _, s := range starts {
 		start[s] = true
 	}
-	return GuideReading{start, PullsNearestFirst(root, starts, textOf, pulls), pulls, r.failed}
+	return GuideReading{start, PullsNearestFirst(root, starts, textOf, pulls), pulls, r.unlisted, r.failedIn, r.unlistedIn}
 }
 
 // samePlace: the files a and b (absolute, resolved) are in the wiki

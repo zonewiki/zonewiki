@@ -40,7 +40,7 @@ func (s *Store) walk(ctx context.Context, in storage.Scope, page func(p, slug st
 	w := walker{s: s, ctx: ctx, in: in, page: page}
 	err := filepath.WalkDir(s.root, w.visit)
 	if err == nil && w.skipped != nil {
-		return &storage.Skipped{Entries: w.skipped}
+		return &storage.Skipped{Entries: w.skipped, Folders: w.folders}
 	}
 	return err
 }
@@ -53,6 +53,7 @@ type walker struct {
 	in      storage.Scope
 	page    func(p, slug string, d fs.DirEntry) (bool, error)
 	skipped []string
+	folders []string // of skipped, the folders it couldn't go into
 }
 
 // visit: filepath.WalkDir's function for the entry p (walk).
@@ -63,6 +64,9 @@ func (w *walker) visit(p string, d fs.DirEntry, err error) error {
 		return nil
 	case err != nil && p != root:
 		w.skipped = append(w.skipped, err.Error())
+		if rel, rerr := filepath.Rel(root, p); rerr == nil {
+			w.folders = append(w.folders, filepath.ToSlash(rel))
+		}
 		return filepath.SkipDir
 	case err != nil:
 		return err

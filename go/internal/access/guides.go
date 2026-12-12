@@ -6,6 +6,7 @@
 package access
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -14,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -129,11 +131,30 @@ type GuideReading struct {
 	starts map[string]bool
 	steps  map[string]int
 	pulls  func(from, target string) bool
-	// failed: why the reading may have missed what a guide pulls in (a
-	// listing or a file it couldn't read); nil where it read all. Fewer
-	// pulls are fewer readers, but fewer guarded pages: a write it could
-	// be about is refused (writesUnread).
-	failed error
+	// unlisted, failedIn: the reading may have missed what a guide pulls
+	// in: where the guides' listing failed, every place's (unlisted, its
+	// error); where a file a guide pulls in couldn't be read, its place's
+	// (failedIn; a guide pulls in only pages of its own). Fewer pulls are
+	// fewer readers, but fewer guarded pages: a write it could be about is
+	// refused (writesUnread).
+	// A folder the listing couldn't go into is its place's (failedIn)
+	// and that of every place below it (unlistedIn, lower case: a
+	// user's folder holds their private spaces'); a page it skipped (no
+	// regular file) is no guide anyone is given, and none of these.
+	unlisted   error
+	failedIn   map[place.Place]bool
+	unlistedIn []string
+}
+
+// unread: the reading may have missed what a guide of p pulls in.
+func (r GuideReading) unread(p place.Place) bool {
+	below := func(f string) bool { return p.Folder() != "" && strings.HasPrefix(p.Folder()+"/", f+"/") }
+	return r.unlisted != nil || r.failedIn[p] || slices.ContainsFunc(r.unlistedIn, below)
+}
+
+// unreadAny: the reading may have missed what some guide pulls in.
+func (r GuideReading) unreadAny() bool {
+	return r.unlisted != nil || len(r.failedIn) > 0 || len(r.unlistedIn) > 0
 }
 
 // Reads: the lines of file (absolute, resolved) are read for what they
@@ -177,7 +198,10 @@ func (ac *Access) WikiGuideReading() GuideReading {
 // wikiGuideReading: WikiGuideReading as it would be with the files of
 // over holding the text over gives (readGuidePulls).
 func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
-	root, r := ac.WikiRoot(), guideReader{ac: ac}
+	// Its pulls are of the main space's folder alone; PlaceOf would ask
+	// this reading (WikiGuidePulls).
+	main := func(string) place.Place { return place.Everyone() }
+	root, r := ac.WikiRoot(), guideReader{ac: ac, placeOf: main}
 	textOf := func(file string) (string, bool) {
 		if text, ok := over[file]; ok {
 			return Deref(text), text != nil
@@ -201,20 +225,24 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 		return inside && inMainFolder(filepath.ToSlash(rel))
 	}
 	steps := PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls)
-	return GuideReading{tops, steps, pulls, r.failed}
+	return GuideReading{tops, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn}
 }
 
 // guideReader: one reading's reads of the store (wikiGuideReading,
-// spaceGuidesReading), and the first that failed: a guide's listing or a
+// spaceGuidesReading), and those that failed: a guide's listing or a
 // file that couldn't be read is no proof it pulls in nothing.
 type guideReader struct {
-	ac     *Access
-	failed error
+	ac         *Access
+	placeOf    func(slug string) place.Place // the place a file a guide pulls in is of
+	unlisted   error
+	failedIn   map[place.Place]bool
+	unlistedIn []string
 }
 
 // text: the text of the page whose file is file (absolute, resolved, in
-// the wiki's folder root), false where it isn't there or can't be read,
-// the latter kept (keep).
+// the wiki's folder root), false where it isn't there, can't be a page's
+// file (noPageFile) or can't be read, the latter kept by its place
+// (failedIn).
 func (r *guideReader) text(root, file string) (string, bool) {
 	rel, ok := pagefiles.RelInside(root, file)
 	slug, md := strings.CutSuffix(filepath.ToSlash(rel), ".md")
@@ -222,20 +250,51 @@ func (r *guideReader) text(root, file string) (string, bool) {
 		return "", false
 	}
 	text, _, err := r.ac.wikiPages().Read(context.Background(), slug)
-	if errors.Is(err, storage.ErrNotExist) {
+	switch {
+	case errors.Is(err, storage.ErrNotExist) || noPageFile(err):
+		return "", false
+	case err != nil:
+		oplog.Logf("a guide's page couldn't be read: %v", err)
+		r.failed(r.placeOf(slug))
 		return "", false
 	}
-	r.keep(err)
-	return text, err == nil
+	return text, true
 }
 
-// keep: err, the first a reading met (a page not there is none; an entry
-// a listing skipped is one: it may be a guide's).
+// noPageFile: err says the path can be no page's file, so no page is
+// there and none can be written there: a folder in its place, a name
+// longer than a file's may be, a file on the way. Anyone may write such a
+// line in their own guide; read as a failure, it would guard every page
+// of its place.
+func noPageFile(err error) bool {
+	return errors.Is(err, syscall.EISDIR) || errors.Is(err, syscall.ENAMETOOLONG) || errors.Is(err, syscall.ENOTDIR)
+}
+
+// keep: err, the guides' listing's: a folder it skipped may hide a
+// guide of its place or of one below it (GuideReading), a page it skipped
+// none, and a listing that failed as a whole any place's.
 func (r *guideReader) keep(err error) {
-	if err != nil && r.failed == nil {
-		oplog.Logf("the guides couldn't all be read: %v", err)
-		r.failed = err
+	if err == nil {
+		return
 	}
+	oplog.Logf("the guides couldn't all be listed: %v", err)
+	var sk *storage.Skipped
+	if !errors.As(err, &sk) {
+		r.unlisted = cmp.Or(r.unlisted, err)
+		return
+	}
+	for _, f := range sk.Folders {
+		r.failed(r.placeOf(f + "/page"))
+		r.unlistedIn = append(r.unlistedIn, strings.ToLower(f))
+	}
+}
+
+// failed: a read of p's guides failed.
+func (r *guideReader) failed(p place.Place) {
+	if r.failedIn == nil {
+		r.failedIn = map[place.Place]bool{}
+	}
+	r.failedIn[p] = true
 }
 
 // PullsNearestFirst: the files the guide files starts (absolute, resolved,
@@ -379,7 +438,7 @@ func (ac *Access) GuidePullsRefused(user Asker, over map[string]*string) error {
 		return nil
 	}
 	reading := ac.wikiGuideReading(over)
-	if reading.failed != nil {
+	if reading.unreadAny() {
 		return refusal.RefuseAs(refusal.RefusedReadOnly, msgGuideUnread)
 	}
 	after := reading.pulledSlugs(ac)
