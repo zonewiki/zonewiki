@@ -127,7 +127,20 @@ func endIt(t *testing.T, wk *Wiki, user access.Asker, name, pages, to, folder st
 	if !errors.As(err, &ask) {
 		return "", err
 	}
-	return wk.EndSpaceOp(user, name, pages, to, folder, endSpaceYes(wk, user, name, pages, to, folder), false)
+	return wk.EndSpaceOp(user, name, pages, to, folder, ask.Digest(), false)
+}
+
+// restoreIt: the space name restored by user, said yes to as its question
+// asks (RestoreSpaceOp, asked once without a yes, as a door does);
+// RestoreSpaceOp's refusal where there is one.
+func restoreIt(t *testing.T, wk *Wiki, user access.Asker, name string) error {
+	t.Helper()
+	err := wk.RestoreSpaceOp(user, name, "")
+	var ask *AskError
+	if !errors.As(err, &ask) {
+		return err
+	}
+	return wk.RestoreSpaceOp(user, name, ask.Digest())
 }
 
 // gitOpsWiki: opsWiki with git, garden's page committed.

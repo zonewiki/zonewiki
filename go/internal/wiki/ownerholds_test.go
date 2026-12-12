@@ -12,20 +12,9 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// putTestFile writes text to rel in wk's data, for a test.
-func putTestFile(t *testing.T, wk *Wiki, rel, text string) {
-	t.Helper()
-	path := filepath.Join(wk.Cfg.Data, rel)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// spacesPutTestFile: putTestFile for spaces' tests, a copy of it; the wiki's
-// tests that stay call the original.
+// spacesPutTestFile: the wiki's putTestFile for spaces' tests, a copy of
+// it (endeduploads_test.go holds the original, which the wiki's tests
+// that stay call).
 func spacesPutTestFile(t *testing.T, wk *spacesTestWiki, rel, text string) {
 	t.Helper()
 	path := filepath.Join(wk.Cfg.Data, rel)

@@ -1,6 +1,8 @@
 package wiki
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
@@ -49,11 +51,23 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if plan, err := wk.PlanUploads(moved); err != nil || len(plan.Copies) != 0 {
 		t.Errorf("its page, moved, takes its file along: %q %v", copiesSaid(plan), err)
 	}
-	if err := wk.RestoreSpaceOp(access.AsUser("alice"), "garden", restoreSpaceYes(wk, access.AsUser("alice"), "garden")); err != nil {
+	if err := restoreIt(t, wk, access.AsUser("alice"), "garden"); err != nil {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()
 	if path, ok := wk.UploadPath(garden, "a.png"); !ok || !pagefiles.Exists(path) {
 		t.Errorf("a restored space's upload isn't served: %q %v", path, ok)
+	}
+}
+
+// putTestFile writes text to rel in wk's data, for a test.
+func putTestFile(t *testing.T, wk *Wiki, rel, text string) {
+	t.Helper()
+	path := filepath.Join(wk.Cfg.Data, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -104,19 +104,10 @@ func TestAMemberChangesYesIsToItsOwnSpace(t *testing.T) {
 	}
 }
 
-// endSpaceYes: the yes to the end of the space name as user asks for it,
-// not in sharing mode (the Digest of EndSpaceOp's question); "" where
-// the end is refused.
-func endSpaceYes(wk *Wiki, user access.Asker, name, pages, to, folderText string) string {
-	end, err := wk.planSpaceEnd(user, name, pages, to, folderText)
-	if err != nil {
-		return ""
-	}
-	return wk.endAsked(end, to).Digest()
-}
-
-// spacesEndSpaceYes: endSpaceYes for spaces' tests, a copy of it; the wiki's
-// tests that stay call the original.
+// spacesEndSpaceYes: the yes to the end of the space name as user asks
+// for it, not in sharing mode (the Digest of EndSpaceOp's question); ""
+// where the end is refused. The wiki's tests, which can't plan an end,
+// take the yes from EndSpaceOp's question (endIt).
 func spacesEndSpaceYes(wk *spacesTestWiki, user access.Asker, name, pages, to, folderText string) string {
 	end, err := wk.planSpaceEnd(user, name, pages, to, folderText)
 	if err != nil {
@@ -125,18 +116,9 @@ func spacesEndSpaceYes(wk *spacesTestWiki, user access.Asker, name, pages, to, f
 	return wk.endAsked(end, to).Digest()
 }
 
-// restoreSpaceYes: the yes to restoring the space name as user asks it,
-// as its file has it now; "" where it is refused.
-func restoreSpaceYes(wk *Wiki, user access.Asker, name string) string {
-	ask, err := wk.restoreAsk(user, people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name))
-	if err != nil {
-		return ""
-	}
-	return ask.Digest()
-}
-
-// spacesRestoreSpaceYes: restoreSpaceYes for spaces' tests, a copy of it; the wiki's
-// tests that stay call the original.
+// spacesRestoreSpaceYes: the yes to restoring the space name as user asks
+// it, as its file has it now; "" where it is refused. The wiki's tests take
+// it from RestoreSpaceOp's question (restoreIt).
 func spacesRestoreSpaceYes(wk *spacesTestWiki, user access.Asker, name string) string {
 	ask, err := wk.restoreAsk(user, people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name))
 	if err != nil {
@@ -145,18 +127,9 @@ func spacesRestoreSpaceYes(wk *spacesTestWiki, user access.Asker, name string) s
 	return ask.Digest()
 }
 
-// spaceMembersYes: the yes to setting the space name's member list to
-// entries, asked from the list its file has now; "" where it asks
+// spacesSpaceMembersYes: the yes to setting the space name's member list
+// to entries, asked from the list its file has now; "" where it asks
 // nothing.
-func spaceMembersYes(wk *Wiki, name string, entries []SpaceEntry) string {
-	if asked := wk.membersAsked(people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name), entries); asked != nil {
-		return asked.Digest()
-	}
-	return ""
-}
-
-// spacesSpaceMembersYes: spaceMembersYes for spaces' tests, a copy of it; the wiki's
-// tests that stay call the original.
 func spacesSpaceMembersYes(wk *spacesTestWiki, name string, entries []SpaceEntry) string {
 	if asked := wk.membersAsked(people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name), entries); asked != nil {
 		return asked.Digest()
