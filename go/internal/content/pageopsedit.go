@@ -43,7 +43,7 @@ func (cn *Content) DeletePageOp(user access.Asker, slug, suffix string) (kept bo
 		kept, err = cn.KeepPending(file, slug)
 		return err
 	}
-	_, err = cn.landPage(user, slug, fileLand{path: file, at: at}, FileWrites{First: keep}, commitwords.PageDeleted.Say(slug)+suffix, doorOf(suffix))
+	_, err = cn.landPage(user, slug, fileLand{path: file, at: at}, FileWrites{First: keep}, commitwords.PageDeleted.Say(slug)+suffix, doorOf(suffix), false)
 	cn.ForgetUsage()
 	return kept, err
 }
@@ -53,9 +53,10 @@ func (cn *Content) DeletePageOp(user access.Asker, slug, suffix string) (kept bo
 // not there) as user's, in one commit message, before done first:
 // landFiles. A page not as it was read refuses it, nothing written
 // (changedRefusal, in door's words). placed: the page's stamp as
-// written, what a write after it rests on.
-func (cn *Content) landPage(user access.Asker, slug string, page fileLand, before FileWrites, message string, door writeDoor) (placed storage.Stamp, err error) {
-	_, landed, err := cn.landFiles(user, []fileLand{page}, before, store.Landing{User: user.Name, Message: message})
+// written, what a write after it rests on. restores: it brings back a
+// version (store.Landing's Restores: no room asked, as no restore is).
+func (cn *Content) landPage(user access.Asker, slug string, page fileLand, before FileWrites, message string, door writeDoor, restores bool) (placed storage.Stamp, err error) {
+	_, landed, err := cn.landFiles(user, []fileLand{page}, before, store.Landing{User: user.Name, Message: message, Restores: restores})
 	if cn.ChangedMeanwhile(err) {
 		return placed, cn.changedRefusal([]PageWrite{{Slug: slug, IsNew: page.at.IsZero()}}, []fileLand{page}, door)
 	}
@@ -212,7 +213,7 @@ func (cn *Content) restoreText(user access.Asker, file, slug, content, short, su
 		kept, err = cn.KeepPending(file, slug)
 		return err
 	}
-	_, err = cn.landPage(user, slug, fileLand{path: file, text: &content, at: at}, FileWrites{First: keep}, commitwords.PageRestored.Say(slug, short)+suffix, doorOf(suffix))
+	_, err = cn.landPage(user, slug, fileLand{path: file, text: &content, at: at}, FileWrites{First: keep}, commitwords.PageRestored.Say(slug, short)+suffix, doorOf(suffix), true)
 	return old, kept, err
 }
 
@@ -435,7 +436,7 @@ func (cn *Content) SetAsideOp(user access.Asker, s *EditorSave, mine, theirs str
 		_, err := cn.KeepPending(file, slug)
 		return err
 	}
-	if at, err = cn.landPage(user, slug, fileLand{path: file, text: &mine, at: at}, FileWrites{First: keep, asked: true}, commitwords.PageSetAside.Say(slug), doorBrowser); err != nil {
+	if at, err = cn.landPage(user, slug, fileLand{path: file, text: &mine, at: at}, FileWrites{First: keep, asked: true}, commitwords.PageSetAside.Say(slug), doorBrowser, false); err != nil {
 		return err
 	}
 	_, _, err = cn.landFiles(user, []fileLand{{path: file, text: &theirs, at: at}}, FileWrites{asked: true}, store.Landing{User: user.Name, Message: commitwords.PageReloaded.Say(slug)})

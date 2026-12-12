@@ -518,7 +518,7 @@ func (cn *Content) makeHomeIn(user access.Asker, slug, text string, pages storag
 	if there, err := storage.Exists(context.Background(), pages, path.Clean(slug)); err != nil || there {
 		return false, err
 	}
-	_, err = cn.landPage(user, slug, fileLand{path: file, text: &text}, FileWrites{}, commitwords.PageCreated.Say(slug), doorBrowser)
+	_, err = cn.landPage(user, slug, fileLand{path: file, text: &text}, FileWrites{}, commitwords.PageCreated.Say(slug), doorBrowser, false)
 	if r, ok := refusal.RefusalOf(err); ok && ensure && r.Kind == refusal.RefusedExists {
 		return false, nil // made meanwhile: the home to open
 	}

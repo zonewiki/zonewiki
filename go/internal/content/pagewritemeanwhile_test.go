@@ -216,3 +216,25 @@ func TestARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
 		t.Errorf("%v: want refused as existing", err)
 	}
 }
+
+// A deleted page brought back asks no room, as no restore does (Storage
+// limit: what was there can always be brought back): the page is back in
+// a full wiki.
+func TestARestoredDeletedPageAsksNoRoom(t *testing.T) {
+	t.Parallel()
+	cn, _ := meanwhileContent(t)
+	alice := access.AsUser("alice")
+	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
+		t.Fatal(err)
+	}
+	gone := headSHA(t, cn)
+	s := *cn.Settings()
+	s.StorageMax = cn.UsedBytes(true) + 5
+	cn.Current.Store(&s)
+	if _, err := cn.RestoreDeletedOp(alice, "notes", gone, ""); err != nil {
+		t.Errorf("the restore in a full wiki: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(cn.Cfg.Data, "notes.md")); err != nil {
+		t.Errorf("notes.md not back: %v", err)
+	}
+}
