@@ -32,55 +32,42 @@ type files struct{ s *Store }
 
 // judgeFile: the path of the file rel and its facts by an lstat (nil
 // where nothing is there). ErrNotExist for a rel the rules refuse
-// (FileOK) and one through a file (throughAFile); errLinkOnWay where a
-// link is on the way or at its place, there or not; any other error
-// where that can't be told.
+// (FileOK); else judgeWay's answer.
 func (s *Store) judgeFile(rel string) (string, fs.FileInfo, error) {
 	if !s.rules.FileOK(rel) {
 		return "", nil, fmt.Errorf("%q: %w", rel, storage.ErrNotExist)
 	}
-	target := filepath.Join(s.root, filepath.FromSlash(rel))
-	resolved, err := resolveStrictly(target)
-	if err != nil {
-		return "", nil, throughAFile(rel, err)
-	}
-	if resolved != target {
-		return "", nil, fmt.Errorf("%q: %w", rel, errLinkOnWay)
-	}
-	st, err := os.Lstat(target)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		if err := s.danglingOnWay(rel); err != nil {
-			return "", nil, err
-		}
-		return target, nil, nil
-	case err != nil:
-		return "", nil, throughAFile(rel, err)
-	case st.Mode()&fs.ModeSymlink != 0:
-		return "", nil, fmt.Errorf("%q: %w", rel, errLinkOnWay)
-	}
-	return target, st, nil
+	return s.judgeWay(rel)
 }
 
-// danglingOnWay: errLinkOnWay where a folder on the way to rel, which
-// isn't there, is a link to nothing (resolveStrictly can't follow one, so
-// takes the way as asked); nil where the way ends in a part that isn't
-// there, the error where a part can't be looked at.
-func (s *Store) danglingOnWay(rel string) error {
+// judgeWay: the path of rel and its facts, the way to it judged a part at
+// a time from the root by lstat, before anything else answers: a link at
+// any part (to a folder, a file or nothing) is errLinkOnWay; a part not
+// there ends it (nothing there, the path and nil facts); a part before the
+// last that is a file is ErrNotExist (a path through a file); any other
+// error is the error, ENOTDIR too (each part before was a folder when
+// looked at, so a file there now is a change, not "not there").
+func (s *Store) judgeWay(rel string) (string, fs.FileInfo, error) {
+	target := filepath.Join(s.root, filepath.FromSlash(rel))
+	parts := strings.Split(rel, "/")
 	p := s.root
-	for _, part := range strings.Split(rel, "/") {
+	for i, part := range parts {
 		p = filepath.Join(p, part)
 		st, err := os.Lstat(p)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			return nil
+			return target, nil, nil
 		case err != nil:
-			return throughAFile(rel, err)
+			return "", nil, err
 		case st.Mode()&fs.ModeSymlink != 0:
-			return fmt.Errorf("%q: %w", rel, errLinkOnWay)
+			return "", nil, fmt.Errorf("%q: %w", rel, errLinkOnWay)
+		case i == len(parts)-1:
+			return target, st, nil
+		case !st.IsDir():
+			return "", nil, fmt.Errorf("%q leads through a file: %w", rel, storage.ErrNotExist)
 		}
 	}
-	return nil
+	return "", nil, fmt.Errorf("%q: no part", rel)
 }
 
 // regularFile: judgeFile's facts where a regular file is there:
@@ -141,7 +128,7 @@ func (f files) Open(ctx context.Context, rel string) (storage.File, error) {
 		if linkInPlace(err) {
 			return nil, fmt.Errorf("%q: %w: %w", rel, errLinkOnWay, err)
 		}
-		return nil, throughAFile(rel, err)
+		return nil, err // ENOTDIR too: the way was folders when judged
 	}
 	st, err := fh.Stat()
 	if err == nil && !os.SameFile(judged, st) {
@@ -208,19 +195,25 @@ func (f files) List(ctx context.Context, folder string) ([]storage.FileInfo, err
 	return out, nil
 }
 
-// openFolder: the folder ("" the top) opened through no link on the way
-// or at its place (openInRoot); ErrNotExist where it, or a part of the
-// way, isn't there or is a file.
+// openFolder: the folder ("" the top), its way judged (judgeWay: a link
+// on the way or at its place an error), then opened through no link
+// (openInRoot); ErrNotExist where it, or a part of the way, isn't there
+// or is a file.
 func (s *Store) openFolder(folder string) (*os.File, error) {
 	if folder == "" {
 		return os.Open(s.root)
+	}
+	if _, st, err := s.judgeWay(folder); err != nil {
+		return nil, err
+	} else if st == nil {
+		return nil, fmt.Errorf("%q: %w", folder, storage.ErrNotExist)
 	}
 	dir, err := openInRoot(s.root, folder)
 	switch {
 	case err != nil && linkInPlace(err):
 		return nil, fmt.Errorf("%q: %w: %w", folder, errLinkOnWay, err)
 	case err != nil:
-		return nil, throughAFile(folder, err)
+		return nil, err // ENOTDIR too: the way was folders when judged
 	}
 	return dir, nil
 }

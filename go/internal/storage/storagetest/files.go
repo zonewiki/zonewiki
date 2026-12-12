@@ -103,6 +103,10 @@ func contractFiles(t *testing.T, make StoreMaker, unlistable Unlistable, failing
 	} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); f(t, context.Background(), filesOpen(t, make)) })
 	}
+	t.Run("a sibling sharing a file's name as its prefix makes no folder at it", func(t *testing.T) {
+		t.Parallel()
+		filesPrefixSibling(t, context.Background(), make)
+	})
 	t.Run("a larger file is read in parts", func(t *testing.T) {
 		t.Parallel()
 		filesLarge(t, context.Background(), make(t, Rules(), storage.Hooks{}, nil).(filesStore))
@@ -197,6 +201,24 @@ func filesFolderAtAFile(t *testing.T, ctx context.Context, st filesStore) {
 		if info, err := st.Files().Stat(ctx, rel); err == nil || errors.Is(err, storage.ErrNotExist) || !errors.Is(err, syscall.EISDIR) {
 			t.Errorf("Stat %q: %+v, %v; want an error of EISDIR, not ErrNotExist", rel, info, err)
 		}
+	}
+}
+
+// filesPrefixSibling: "notes/a" beside folders and a file whose names
+// begin with it but not with "notes/a/" ("notes/ab", "notes/a.b",
+// "notes/a-c", "notes/a0", the first name past "notes/a/", "notes/a.md")
+// is "not there" to Stat and Open, no folder at its name.
+func filesPrefixSibling(t *testing.T, ctx context.Context, make StoreMaker) {
+	st := make(t, Rules(), storage.Hooks{}, map[string]string{"notes/ab/x.md": "x", "notes/a.b/x.md": "x", "notes/a-c/x.md": "x",
+		"notes/a0/x.md": "x", "notes/a.md": "# A\n"}).(filesStore)
+	if f, err := st.Files().Open(ctx, "notes/a"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Open notes/a: %v; want ErrNotExist", err)
+		if f != nil {
+			f.Close()
+		}
+	}
+	if info, err := st.Files().Stat(ctx, "notes/a"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Stat notes/a: %+v, %v; want ErrNotExist", info, err)
 	}
 }
 

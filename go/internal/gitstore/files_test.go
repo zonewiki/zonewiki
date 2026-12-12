@@ -37,7 +37,8 @@ func gitFilesWiki(t *testing.T) *Store {
 // A rel with a link on the way, there or not (a write by its path would
 // go into alice's folder), live or dangling (dave's uploads a link to
 // erin's not made yet, a space's folder a link out of the wiki to nothing),
-// or a link at its place, there or dangling, is an error to Stat and Open,
+// a link to a file or through one, a chain of links, or a link at its
+// place, there or dangling, is an error to Stat and Open,
 // never "not there"; so is a folder or a pipe at a file's name (the pipe
 // opened without waiting).
 func TestGitstoreFilesGoThroughNoLink(t *testing.T) {
@@ -46,14 +47,20 @@ func TestGitstoreFilesGoThroughNoLink(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(st.root, "spaces", "~", "dave"), 0o777); err != nil {
 		t.Fatal(err)
 	}
+	outsideFile := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(outsideFile, []byte("outside"), 0o666); err != nil {
+		t.Fatal(err)
+	}
 	for link, to := range map[string]string{"spaces/~/dave/_assets": filepath.Join(st.root, "spaces", "~", "erin", "_assets"),
-		"spaces/dev": "/nonexistent-outside"} {
+		"spaces/dev": "/nonexistent-outside", "spaces/~/tofile": outsideFile, "spaces/~/throughfile": filepath.Join(outsideFile, "x"),
+		"spaces/~/chain": "tofile", "spaces/~/bob/tofile": filepath.Join(st.root, "notes", "x.pdf")} {
 		if err := os.Symlink(to, filepath.Join(st.root, filepath.FromSlash(link))); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, rel := range []string{"spaces/~/bob/_assets/secret.png", "spaces/~/bob/_assets/new.png", "spaces/~/dave/_assets/new.png",
-		"spaces/dev/_assets/x.png", "_assets/linked.png", "_assets/dangling.png", "_assets/dir.png", "_assets/pipe.png"} {
+		"spaces/dev/_assets/x.png", "_assets/linked.png", "_assets/dangling.png", "_assets/dir.png", "_assets/pipe.png",
+		"spaces/~/tofile/_assets/x.png", "spaces/~/throughfile/_assets/x.png", "spaces/~/chain/_assets/x.png", "spaces/~/bob/tofile/x.md"} {
 		if info, err := st.Files().Stat(ctx, rel); err == nil || errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Stat %s: %+v, %v; want an error that isn't ErrNotExist", rel, info, err)
 		}
@@ -99,6 +106,52 @@ func TestGitstoreFilesListNoLink(t *testing.T) {
 	}
 	if infos, err := st.Files().List(ctx, "notes/x.pdf"); err != nil || infos != nil {
 		t.Errorf("List of a file: %v, %v; want none (nothing lies in it)", infos, err)
+	}
+}
+
+// List of a folder with a link on the way, to a folder (alice's uploads
+// listed under bob's name), to a file or to nothing, is an error, never
+// none; a folder under a file or not there is none.
+func TestGitstoreFilesListNoLinkOnWay(t *testing.T) {
+	t.Parallel()
+	st, ctx := gitFilesWiki(t), context.Background()
+	for link, to := range map[string]string{"spaces/~/carol": filepath.Join(st.root, "spaces", "~", "alice"),
+		"spaces/dev": filepath.Join(st.root, "notes", "x.pdf"), "spaces/ops": "/nonexistent-outside"} {
+		if err := os.Symlink(to, filepath.Join(st.root, filepath.FromSlash(link))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, folder := range []string{"spaces/~/carol/_assets", "spaces/dev/_assets", "spaces/ops/_assets"} {
+		if infos, err := st.Files().List(ctx, folder); err == nil || errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("List %s: %v, %v; want an error that isn't ErrNotExist", folder, infos, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(st.root, "spaces", "~", "frank"), []byte("a file"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{"spaces/~/frank/_assets", "spaces/~/erin/_assets"} {
+		if infos, err := st.Files().List(ctx, folder); err != nil || infos != nil {
+			t.Errorf("List %s: %v, %v; want none", folder, infos, err)
+		}
+	}
+}
+
+// A rel not there under real folders, or under a regular file on the way,
+// is "not there" to Stat and Open.
+func TestGitstoreFilesPlainMissingIsNotThere(t *testing.T) {
+	t.Parallel()
+	st, ctx := gitFilesWiki(t), context.Background()
+	for _, rel := range []string{"_assets/none.png", "spaces/~/erin/_assets/x.png", "spaces/~/bob/_assets.png", "notes/x.pdf/x.md", "notes/x.pdf/_assets/x.png"} {
+		if info, err := st.Files().Stat(ctx, rel); !errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("Stat %s: %+v, %v; want ErrNotExist", rel, info, err)
+		}
+		f, err := st.Files().Open(ctx, rel)
+		if f != nil {
+			f.Close()
+		}
+		if !errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("Open %s: %v; want ErrNotExist", rel, err)
+		}
 	}
 }
 
