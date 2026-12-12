@@ -115,11 +115,12 @@ func (s *Store) pageFile(slug string) (string, fs.FileInfo, error) {
 }
 
 // throughAFile: err, but ErrNotExist where it is ENOTDIR: a part of the
-// way to the page's file is a file (/page/<file>/x), so no page is there.
-// No other error is taken as "not there".
+// way to the page's file is a file (/page/<file>/x), so no page is there;
+// the ENOTDIR kept beside it, which says why. No other error is taken as
+// "not there".
 func throughAFile(slug string, err error) error {
 	if errors.Is(err, syscall.ENOTDIR) {
-		return fmt.Errorf("%q leads through a file (%v): %w", slug, err, storage.ErrNotExist)
+		return fmt.Errorf("%q leads through a file: %w: %w", slug, err, storage.ErrNotExist)
 	}
 	return err
 }
