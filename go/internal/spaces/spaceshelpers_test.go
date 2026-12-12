@@ -665,9 +665,9 @@ func TestTestSpacesWiresNewWikisHooks(t *testing.T) {
 		t.Fatal("spaceshelpers_test.go isn't here:", err)
 	}
 	names = append(names, own...)
-	files := map[string]*ast.File{}
+	files := map[string]*ast.File{} // by path as globbed: a spaces file never hides a wiki file of its name
 	for _, n := range names {
-		if files[filepath.Base(n)], err = parser.ParseFile(fset, n, nil, 0); err != nil {
+		if files[n], err = parser.ParseFile(fset, n, nil, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -717,7 +717,7 @@ func TestTestSpacesWiresNewWikisHooks(t *testing.T) {
 		}
 		return out
 	}
-	newWiki, mine := decl("wiki.go", "NewWiki"), decl("spaceshelpers_test.go", "testSpaces")
+	newWiki, mine := decl("../wiki/wiki.go", "NewWiki"), decl("spaceshelpers_test.go", "testSpaces")
 	// NewWiki: store.New(wk.committed, wk.settingsTaken), then
 	// content.New(st, content.Hooks{…}); testSpaces: content.NewIn(dir,
 	// pages, settings, committed, settingsTaken, content.Hooks{…}).
@@ -774,7 +774,7 @@ func TestTestSpacesWiresNewWikisHooks(t *testing.T) {
 			t.Errorf("NewWiki's %s isn't a method of the wiki (wk.…)", p.what)
 			continue
 		}
-		fn := decl("startup.go", sel.Sel.Name)
+		fn := decl("../wiki/startup.go", sel.Sel.Name)
 		lit, ok := p.mine.(*ast.FuncLit)
 		if p.mine == nil {
 			t.Errorf("NewWiki sets %s (%s), testSpaces doesn't", p.what, sel.Sel.Name)
