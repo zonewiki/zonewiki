@@ -52,7 +52,7 @@ func (cn *Content) checkImportFolder(user access.Asker, folder string) (ImportIn
 	probe := folder + "/index"
 	file := cn.SafePath(probe)
 	if file == "" {
-		return ImportInto{}, pagefiles.UnsafeRefusal(folder, false)
+		return ImportInto{}, cn.UnsafeRefusal(user, probe, folder, false)
 	}
 	// Said first, of the folder's place, whether or not they see it: who
 	// changes nothing is told so wherever they would import (and a member

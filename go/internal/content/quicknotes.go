@@ -60,6 +60,9 @@ func (cn *Content) CreateQuicknote(user access.Asker, title string, content *str
 	for {
 		slug = folder + at.Format("2006-01-02_15-04-05") + "_" + name
 		if path = cn.SafePath(slug); path == "" {
+			if err := cn.pathUnjudged(user, slug, slug); err != nil {
+				return "", err
+			}
 			return "", refusal.Refuse(msgNoteNameInvalid, title)
 		}
 		// A note is a page in its user's folder, and made by who may write

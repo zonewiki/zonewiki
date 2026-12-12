@@ -7,14 +7,17 @@ package content
 import (
 	"context"
 	"errors"
+	"path"
 	"slices"
 	"strings"
+	"syscall"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -84,7 +87,7 @@ func (cn *Content) RestoreDeletedOp(user access.Asker, slug, sha, suffix string)
 		path = cn.SafePath(slug)
 	}
 	if path == "" {
-		if err := cn.pathUnjudged(user, slug); err != nil {
+		if err := cn.pathUnjudged(user, slug, slug); err != nil {
 			return false, err
 		}
 		return false, cn.RefuseNotWritable(user, slug, msgNoPage.With(slug))
@@ -104,25 +107,44 @@ func (cn *Content) RestoreDeletedOp(user access.Asker, slug, sha, suffix string)
 // it couldn't judge the path and user may write there (pathUnjudged),
 // else the name's refusal (pagefiles.UnsafeRefusal).
 func (cn *Content) unsafeRefusal(user access.Asker, slug string) error {
-	if err := cn.pathUnjudged(user, slug); err != nil {
+	return cn.UnsafeRefusal(user, slug, slug, false)
+}
+
+// UnsafeRefusal: why SafePath gave probe, a page's slug or a page's in
+// the folder name (to move or import into), no file: pathUnjudged's
+// answer where it has one, else the name's refusal
+// (pagefiles.UnsafeRefusal of name, quoted or not). What every write
+// asks where SafePath gave no file, so that a write a file on the way
+// stops is told so, not that the name is a hidden folder's.
+func (cn *Content) UnsafeRefusal(user access.Asker, probe, name string, quoted bool) error {
+	if err := cn.pathUnjudged(user, probe, name); err != nil {
 		return err
 	}
-	return pagefiles.UnsafeRefusal(slug, false)
+	return pagefiles.UnsafeRefusal(name, quoted)
 }
 
 // pathUnjudged: where SafePath gave slug no file, the store's error for a
 // name the rules take (access.SafeSlug) whose path the store couldn't
 // judge (a folder on the way it may not look in, a link that leads
 // nowhere it can follow): that error, not a refusal of the name nor "no
-// page", is the answer, as pageThere's where SafePath gave a file. Only
-// to a user who may write slug (one who may not is told what they'd be
-// told anyway, of nothing on the disk); nil otherwise, and where the
-// store says no page is there.
-func (cn *Content) pathUnjudged(user access.Asker, slug string) error {
+// page", is the answer, as pageThere's where SafePath gave a file; and
+// where a part of the way is a file (the store's "not there" with
+// syscall.ENOTDIR: no page is there, and none can be written)
+// msgPageFileInWay, of name (slug, or the folder the caller was asked
+// for). Only to a user who may write slug (one who may not
+// is told what they'd be told anyway, of nothing on the disk); nil
+// otherwise, and where the store says no page is there.
+func (cn *Content) pathUnjudged(user access.Asker, slug, name string) error {
 	if _, named := access.SafeSlug(slug); !named || !cn.CanWrite(user, slug) {
 		return nil
 	}
-	_, err := cn.pageThere(context.Background(), slug)
+	_, err := cn.PageStore().Stat(context.Background(), path.Clean(slug))
+	switch {
+	case errors.Is(err, syscall.ENOTDIR):
+		return refusal.Refuse(msgPageFileInWay, name)
+	case err == nil || errors.Is(err, storage.ErrNotExist):
+		return nil
+	}
 	return err
 }
 

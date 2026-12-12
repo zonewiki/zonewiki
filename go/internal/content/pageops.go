@@ -39,7 +39,7 @@ func (cn *Content) WritablePage(user access.Asker, slug string) (string, error) 
 	}
 	there := false
 	if p == "" {
-		if err := cn.pathUnjudged(user, slug); err != nil {
+		if err := cn.pathUnjudged(user, slug, slug); err != nil {
 			return "", err
 		}
 	} else {
@@ -414,6 +414,11 @@ func (cn *Content) EnsurePrivateHome(user access.Asker, name string) (string, er
 	}
 	p := cn.SafePath(slug)
 	if p == "" {
+		// A file where the home's folder would be is no home made: said
+		// (pathUnjudged), not the slug of a page that isn't there.
+		if err := cn.pathUnjudged(user, slug, slug); err != nil {
+			return "", err
+		}
 		return slug, nil
 	}
 	if there, err := cn.pageThere(context.Background(), slug); err != nil || there {

@@ -123,7 +123,7 @@ func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes st
 	case strings.HasPrefix(newFolder, folder+"/"):
 		return nil, refusal.Refuse(msgFolderIntoItself, folder)
 	case cn.SafePath(newFolder+"/page") == "":
-		return nil, pagefiles.UnsafeRefusal(newFolder, true)
+		return nil, cn.UnsafeRefusal(user, newFolder+"/page", newFolder, true)
 	case cn.SafePath(folder+"/page") == "":
 		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder) // a name with a line break, as SafePath
 	}

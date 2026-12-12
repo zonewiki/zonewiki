@@ -38,7 +38,7 @@ import (
 // or that it moved but not all of it is committed (uncommitted).
 func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
 	if sps.SafePath(folder+"/page") == "" {
-		return nil, pagefiles.UnsafeRefusal(folder, true)
+		return nil, sps.UnsafeRefusal(user, folder+"/page", folder, true)
 	}
 	// A look refused is no folder free: only "not there" is.
 	if _, err := os.Lstat(filepath.Join(sps.Cfg.Data, filepath.FromSlash(folder))); err == nil {

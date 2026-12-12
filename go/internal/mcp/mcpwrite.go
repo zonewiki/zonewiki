@@ -457,7 +457,7 @@ func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user
 	// judged by CheckFolderMove, by who writes there (so spaces takes a
 	// folder's pages into the groups' folders, and nothing into spaces/
 	// itself). What a viewer or a guide's name refuses is said as before.
-	newFolder, err := tl.pageName(raw)
+	newFolder, err := tl.pageName(raw, user)
 	if err != nil {
 		return "", err
 	}
@@ -548,7 +548,7 @@ func (tl *Tools) confirmArg(args jsonobj.Obj, to string) (string, error) {
 		return "", err
 	}
 	name, digest := wiki.SplitConfirm(confirm)
-	if named, err := tl.pageName(name); err != nil || named != to {
+	if named, err := tl.pageName(name, asker.Asker{}); err != nil || named != to {
 		return "", nil
 	}
 	return digest, nil

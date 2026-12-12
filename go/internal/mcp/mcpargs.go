@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
@@ -209,18 +210,21 @@ func (tl *Tools) existingPage(args jsonobj.Obj, name string, user asker.Asker) (
 
 // pageName: the slug a page of a name or slug has ("Tickets/BUG 1234" →
 // "tickets/bug-1234"), whether or not it is there; refused when it would be
-// outside the wiki or in a folder Zonewiki skips (_assets, _tasks, .git …).
-func (tl *Tools) pageName(raw string) (string, error) {
+// outside the wiki or in a folder Zonewiki skips (_assets, _tasks, .git …),
+// and where a file is on its way, which user is told if they may write
+// there (content's UnsafeRefusal).
+func (tl *Tools) pageName(raw string, user asker.Asker) (string, error) {
 	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
 	slug := mdtext.ToSlug(raw)
 	if slug == "" || slices.Contains(strings.Split(slug, "/"), "") {
 		return "", ToolErr(strconv.Quote(raw) + " is not a usable page name")
 	}
 	if tl.wk.SafePath(slug) == "" {
-		if why, ok := pagefiles.NameRefused(slug); ok {
-			return "", ToolErr(why.String())
+		err := tl.wk.UnsafeRefusal(user, slug, slug, true)
+		if _, ok := refusal.RefusalOf(err); ok {
+			return "", ToolErr(err.Error())
 		}
-		return "", ToolErr(strconv.Quote(slug) + ": pages can't go in folders starting with '_' or '.'")
+		return "", err
 	}
 	return slug, nil
 }
@@ -229,7 +233,7 @@ func (tl *Tools) pageName(raw string) (string, error) {
 // refused where user may not write: in spaces/ outside their own folder,
 // a guide for anyone but an admin, anything for a viewer.
 func (tl *Tools) newSlug(raw string, user asker.Asker) (string, error) {
-	slug, err := tl.pageName(raw)
+	slug, err := tl.pageName(raw, user)
 	if err != nil {
 		return "", err
 	}
@@ -318,7 +322,7 @@ func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
 	if slug, err := tl.mcpPageSlug(raw, user); slug != "" || err != nil {
 		return slug, err
 	}
-	slug, err := tl.pageName(raw)
+	slug, err := tl.pageName(raw, user)
 	if err == nil && !tl.wk.CanSee(user, slug) {
 		return "", ToolErr(tl.NotYours(slug, user))
 	}

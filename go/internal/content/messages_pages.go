@@ -22,6 +22,7 @@ const (
 const (
 	msgPageExists     message = "A page named %q already exists"
 	msgPageNamedTwice message = "“%s” is named twice"
+	msgPageFileInWay  message = "“%s”: a file is where a folder on its way would be"
 )
 
 // Linking to a new page in a folder (LinkNewOp).
