@@ -5,7 +5,7 @@ internal/access 1585/2078 76.3%
 internal/asker 9/10 90.0%
 internal/atomicfile 167/181 92.3%
 internal/commitwords 22/44 50.0%
-internal/content 5120/6411 79.9%
+internal/content 5122/6412 79.9%
 internal/encoder 600/613 97.9%
 internal/gitrepo 109/125 87.2%
 internal/gitstore 993/1081 91.9%
@@ -36,7 +36,7 @@ internal/taskmodel 183/190 96.3%
 internal/tasksyntax 417/545 76.5%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
-internal/web 3211/6670 48.1%
+internal/web 3215/6674 48.2%
 internal/wiki 126/263 47.9%
 internal/wiki/wikitest 0/296 0.0%
 internal/wikiarchive 184/194 94.8%

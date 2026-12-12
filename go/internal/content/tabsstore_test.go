@@ -1,6 +1,7 @@
 package content
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -272,5 +273,29 @@ func TestMyTabsOfNoPrivateFolderNone(t *testing.T) {
 	}
 	if got := cn.TabsOf(access.AsUser("alice"), tasksyntax.MineTabs); len(got) != 2 || got[1].Name != "Today" {
 		t.Errorf("alice's, the default: %+v", got)
+	}
+}
+
+// My tasks' settings saved after tabs keep the old labels and limit they
+// can no longer set (the views without tabs still read them); a save from
+// settings that changed since is refused and writes nothing.
+func TestMySettingsKeepTheOldTabNames(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	alice := access.AsUser("alice")
+	tabsStoreOld(t, cn, "alice", "alice")
+	was := cn.MineParams(alice).Src.Raw
+	if err := cn.SetMineParams(alice, was, map[string]string{"view": "today"}); err != nil {
+		t.Fatal(err)
+	}
+	text := fileText(t, cn.TaskFiles.ListsPath("alice"))
+	if !strings.Contains(text, `"labels": "Backlog"`) || !strings.Contains(text, `"limit": "5"`) || !strings.Contains(text, `"view": "today"`) {
+		t.Errorf("her registry:\n%s", text)
+	}
+	if err := cn.SetMineParams(alice, was, map[string]string{"view": "open"}); !errors.Is(err, tasksyntax.ErrEmbedChanged) {
+		t.Errorf("a stale save: %v", err)
+	}
+	if fileText(t, cn.TaskFiles.ListsPath("alice")) != text {
+		t.Error("a stale save wrote")
 	}
 }
