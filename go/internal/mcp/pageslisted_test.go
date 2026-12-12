@@ -1,0 +1,49 @@
+package mcp
+
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// Where the pages can't be listed as a whole (the wiki's folder gone),
+// search_wiki and search_tasks with words answer an error, never "no
+// matching sections" or no tasks, and a task just created gets no tag
+// hints rather than hints from an empty index (#rosecare, which page a
+// uses, "used nowhere else yet").
+func TestTheSearchToolsSayThePagesCouldntBeListed(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"a": "---\ntags: [rosecare]\n---\n# A\n\nalpha roses\n"})
+	list := wikitest.TeamList(t, wk, "")
+	wikitest.NewTask(t, wk, "", "water the roses", false, "list", list, "tags", "garden")
+	task := wikitest.NewTask(t, wk, "", "prune the roses", false, "list", list, "tags", "rosecare")
+	tl, user := toolsFor(wk), wiki.AsUser("")
+	query := func(q string) jsonobj.Obj {
+		o := jsonobj.Obj{}
+		o["query"], _ = json.Marshal(q)
+		return o
+	}
+	if got, err := tl.searchTasks(query("roses"), "", user); err != nil || !strings.Contains(got, "water the roses") {
+		t.Fatalf("search_tasks before: %q, %v", got, err)
+	}
+	if got := tl.tagHints(task, user); !strings.Contains(got, "#garden") || strings.Contains(got, "used nowhere") {
+		t.Fatalf("tag hints before: %q", got)
+	}
+	gone := wk.Cfg.Data + ".gone"
+	if err := os.Rename(wk.Cfg.Data, gone); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Rename(gone, wk.Cfg.Data) })
+	if got, err := tl.searchWiki(query("alpha"), "", user); err == nil || !strings.Contains(err.Error(), "couldn't be listed") {
+		t.Errorf("search_wiki: %q, %v", got, err)
+	}
+	if got, err := tl.searchTasks(query("roses"), "", user); err == nil || !strings.Contains(err.Error(), "couldn't be listed") {
+		t.Errorf("search_tasks: %q, %v", got, err)
+	}
+	if got := tl.tagHints(task, user); got != "" {
+		t.Errorf("tag hints: %q", got)
+	}
+}

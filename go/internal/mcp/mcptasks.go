@@ -239,7 +239,9 @@ func (tl *Tools) searchTasks(args jsonobj.Obj, base string, user asker.Asker) (s
 	}
 	docs := tl.matchingTasks(s, user)
 	if strings.TrimSpace(s.q.Text) != "" {
-		docs = tl.rankTasks(s.q, docs, user)
+		if docs, err = tl.rankTasks(s.q, docs, user); err != nil {
+			return "", err
+		}
 	} else {
 		docs = tl.sortTasks(s, docs, user)
 	}
@@ -335,9 +337,14 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker) []*wiki.SearchDo
 
 // rankTasks: docs ranked by the wiki's search index for q's words, among
 // these tasks: it has every task's words in its file, so none is read to
-// rank them.
-func (tl *Tools) rankTasks(q *textsearch.Query, docs []*wiki.SearchDoc, user asker.Asker) []*wiki.SearchDoc {
-	x := tl.wk.SearchIndex(&wiki.Req{User: user})
+// rank them. The error where the pages couldn't be listed, whose index
+// would hold no task either: never "no matching tasks".
+func (tl *Tools) rankTasks(q *textsearch.Query, docs []*wiki.SearchDoc, user asker.Asker) ([]*wiki.SearchDoc, error) {
+	rq := &wiki.Req{User: user}
+	if err := tl.wk.PagesListed(rq); err != nil {
+		return nil, fmt.Errorf("the pages couldn't be listed, so no task was searched: %w", err)
+	}
+	x := tl.wk.SearchIndex(rq)
 	among := make(map[*wiki.SearchDoc]bool, len(docs))
 	for _, d := range docs {
 		among[d] = true
@@ -351,7 +358,7 @@ func (tl *Tools) rankTasks(q *textsearch.Query, docs []*wiki.SearchDoc, user ask
 		}
 		ranked = tl.wk.Hybrid(ranked, wiki.BySimilarity(tl.wk.TaskHits(q.Text, byID, max(len(byID), 1))), q, x)
 	}
-	return ranked
+	return ranked, nil
 }
 
 // sortTasks: docs without words to rank them by: the open ones in s's
