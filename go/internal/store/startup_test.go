@@ -118,7 +118,7 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 		t.Fatalf("git doesn't take the folder for another user's: %d %s", r.Code, r.Stderr)
 	}
 	// The store's git names the repository, which skips git's ownership
-	// check (the start makes its own of the files' owners: anotherOwnerError,
+	// check (the start makes its own of the files' owners: OwnerError,
 	// which git's pretence here doesn't reach).
 	if r := st.RunGit("status"); r.Code != 0 {
 		t.Errorf("the store's git in another user's folder: %+v", r)

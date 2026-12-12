@@ -629,11 +629,11 @@ var storageReadsToday = map[string]int{
 	"transfer.go exportRun.addSettings":                          2,
 	"transfer.go exportRun.cloneWiki":                            1,
 	"transfer.go exportRun.destination":                          1,
-	"transfer.go exportRun.openWiki":                             2,
+	"transfer.go exportRun.openWiki":                             3, // and who owns the folder (OwnerError), as the start
 	"transfer.go exportRun.writeArchive":                         1,
 	"transfer.go importRun.makeStage":                            1,
 	"transfer.go importRun.moveIntoPlace":                        1,
-	"transfer.go importRun.openWiki":                             2,
+	"transfer.go importRun.openWiki":                             3, // and who owns the folder (OwnerError), as the start
 	"transfer.go importRun.readSettings":                         1,
 	"transfer.go importRun.unpack":                               1,
 	"transfer.go importRun.writeState":                           3,

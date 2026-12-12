@@ -28,7 +28,7 @@ func pinnedOwnerChown(t *testing.T, path string) {
 // (WikiFolderError), with or without a repository there yet, and the
 // folder is left as it was.
 func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
-	for _, owned := range []string{"folder", "folder without .git", ".git"} {
+	for _, owned := range []string{"folder", "folder without .git", ".git", "repository a .git file names"} {
 		t.Run(owned, func(t *testing.T) {
 			st := testStore(t, nil)
 			st.Cfg.GitEnabled = true
@@ -37,15 +37,24 @@ func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 			if err := os.MkdirAll(st.Cfg.Data, 0o777); err != nil {
 				t.Fatal(err)
 			}
-			if owned != "folder without .git" {
+			switch owned {
+			case "repository a .git file names": // gitdir: as git init --separate-git-dir writes it
+				sep := filepath.Join(filepath.Dir(st.Cfg.Data), "wiki.git")
+				if r := pinnedFindGit(st.Cfg.Data, "init", "-q", "--separate-git-dir", sep); r.Code != 0 {
+					t.Fatal(r.Stderr)
+				}
+				pinnedOwnerChown(t, sep)
+			case "folder without .git":
+				pinnedOwnerChown(t, st.Cfg.Data)
+			default:
 				if r := st.RunGit("init", "-q"); r.Code != 0 {
 					t.Fatal(r.Stderr)
 				}
-			}
-			if owned == ".git" {
-				pinnedOwnerChown(t, git)
-			} else {
-				pinnedOwnerChown(t, st.Cfg.Data)
+				if owned == ".git" {
+					pinnedOwnerChown(t, git)
+				} else {
+					pinnedOwnerChown(t, st.Cfg.Data)
+				}
 			}
 			err := st.WikiFolderError()
 			if err == nil || !strings.Contains(err.Error(), "another user") {

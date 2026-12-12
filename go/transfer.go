@@ -174,6 +174,9 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if !wk.Cfg.GitEnabled {
 		return errors.New("git isn't installed (not on PATH), and an export is a copy of the wiki's git repository.")
 	}
+	if err := wk.OwnerError(); err != nil { // before any git, as the start (WikiFolderError)
+		return err
+	}
 	if !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, ".git")) {
 		return fmt.Errorf("%s keeps no history (it is no git repository), so there is nothing to export but the folder: "+
 			"copy it, with Zonewiki stopped.", wk.Cfg.Data)
@@ -536,7 +539,9 @@ func (r *importRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if !wk.Cfg.GitEnabled {
 		return errors.New("git isn't installed (not on PATH), and an import reads the wiki's history with it.")
 	}
-	return nil
+	// Before any git, as the start (WikiFolderError): a wiki imported into
+	// another user's folder is one the start would refuse.
+	return wk.OwnerError()
 }
 
 // makeStage: the stage, made in the wiki's folder. Only into an empty

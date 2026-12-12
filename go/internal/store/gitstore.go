@@ -191,7 +191,7 @@ func (st *Store) WikiFolderError() error {
 	if !st.Cfg.GitEnabled {
 		return nil
 	}
-	if err := anotherOwnerError(st.Cfg.Data); err != nil {
+	if err := st.OwnerError(); err != nil {
 		return err
 	}
 	if there, err := history.HasGitDir(st.Cfg.Data); err != nil {
@@ -209,9 +209,6 @@ func (st *Store) WikiFolderError() error {
 		return err
 	}
 	git := filepath.Join(data, ".git")
-	if err := anotherOwnerError(git); err != nil {
-		return err
-	}
 	// Asked alone (Find: no GIT_WORK_TREE beside it, which would make any
 	// repository one with a working tree), as --git-dir names it: git looks
 	// for no other.
@@ -230,17 +227,36 @@ func (st *Store) WikiFolderError() error {
 	return nil
 }
 
-// anotherOwnerError: an error when path (the wiki's folder, its .git)
-// belongs to another user than the one Zonewiki runs as. git refuses such a repository
-// (safe.directory: its config could run another user's commands), but
-// every git of the wiki names its repository (gitrepo.Repo), which skips
-// that check; so the start makes it. A file that can't be read is left to
-// the checks after it.
-func anotherOwnerError(path string) error {
-	if uid, ok := fileOwner(path); ok && uid != os.Geteuid() {
-		return fmt.Errorf("%s belongs to another user (uid %d) than the one Zonewiki runs as (uid %d), "+
-			"and git keeps no history in a folder of another user's: run Zonewiki as that user, "+
-			"or give the folder to this one (chown -R), then start Zonewiki again", path, uid, os.Geteuid())
+// OwnerError: an error when the wiki's folder, its .git, or the
+// repository a .git file names (gitdir:, as git reads it) belongs to
+// another user than the one Zonewiki runs as; nil too where none is there
+// yet. git refuses such a repository (safe.directory: its config could run
+// another user's commands), but every git of the wiki names its repository
+// (gitrepo.Repo), which skips that check; so the start (WikiFolderError)
+// and every command that runs git on the wiki's folder (export, import)
+// make it first, before any git runs. Under sudo Zonewiki runs as root,
+// and git's allowance for it (SUDO_UID) isn't made: files root wrote there
+// would lock the owner out. A file that can't be read is left to the
+// checks after it.
+func (st *Store) OwnerError() error {
+	data := st.Cfg.Data
+	git := filepath.Join(data, ".git")
+	paths := []string{data, git}
+	if b, err := os.ReadFile(git); err == nil { // a .git file, not a folder
+		if dir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir:"); ok {
+			if dir = strings.TrimSpace(dir); !filepath.IsAbs(dir) {
+				dir = filepath.Join(data, dir)
+			}
+			paths = append(paths, dir)
+		}
+	}
+	for _, path := range paths {
+		if uid, ok := fileOwner(path); ok && uid != os.Geteuid() {
+			return fmt.Errorf("%s belongs to another user (uid %d) than the one Zonewiki runs as (uid %d), "+
+				"and git keeps no history in a folder of another user's: run Zonewiki as that user, "+
+				"or give the folder to this one (chown -R), then start Zonewiki again "+
+				"(under sudo it runs as root, uid 0, even on your own folder: run it without sudo)", path, uid, os.Geteuid())
+		}
 	}
 	return nil
 }
