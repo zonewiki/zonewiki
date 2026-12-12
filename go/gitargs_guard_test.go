@@ -255,20 +255,10 @@ func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
 // (frozen), import and export's (another repository than the wiki's),
 // and stty.
 var gitArgsToday = map[string]int{
-	// The git store's Land (B6.1a1): its commit, with the git the store hands
-	// it (gitstore.Git), its argument lists Land's own.
-	"internal/gitstore/commit.go LandPaths":        1,
-	"internal/gitstore/commit.go commitCandidates": 2,
-	"internal/gitstore/commit.go tracked":          1,
-	"internal/gitstore/commit.go commitChanged":    2,
-	"internal/gitstore/commit.go commitRels":       2,
-	"internal/gitstore/commit.go landPlaced":       1,
-	"internal/gitstore/commit.go stageCandidates":  2,
-	"internal/gitstore/land.go Store.Land":         1,
-	"internal/people/users.go EchoOff":             1, // stty, not git: a password typed at the terminal isn't echoed
-	"transfer.go checkedOutSize":                   1, // import and export: another repository than the wiki's (transferGit)
-	"transfer.go exportRun.cloneWiki":              2,
-	"transfer.go importRun.fetchHistory":           2,
-	"transfer.go notInGit":                         1,
-	"transfer.go transferGit":                      1,
+	"internal/people/users.go EchoOff":   1, // stty, not git: a password typed at the terminal isn't echoed
+	"transfer.go checkedOutSize":         1, // import and export: another repository than the wiki's (transferGit)
+	"transfer.go exportRun.cloneWiki":    2,
+	"transfer.go importRun.fetchHistory": 2,
+	"transfer.go notInGit":               1,
+	"transfer.go transferGit":            1,
 }

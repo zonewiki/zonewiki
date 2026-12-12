@@ -72,7 +72,7 @@ func historyGitMake(t *testing.T, rules storage.NameRules, steps []storagetest.H
 	for rel, text := range unversioned {
 		historyGitWrite(t, dir, rel, text)
 	}
-	st, err := Open(dir, rules)
+	st, err := Open(dir, rules, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestGitstoreHistoryWithoutItsRepositoryIsAnError(t *testing.T) {
 	historyGitWrite(t, outer, "wiki/a.md", "a\n")
 	historyGitRun(t, outer, "x", time.Now(), "add", "-A")
 	historyGitRun(t, outer, "x", time.Now(), "commit", "-q", "-m", "outer")
-	st, err := Open(filepath.Join(outer, "wiki"), storagetest.Rules())
+	st, err := Open(filepath.Join(outer, "wiki"), storagetest.Rules(), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func historyDamagedOuter(t *testing.T, outer string) (string, string) {
 // every history ask with an error and nothing of the outer commit sha.
 func historyDamagedCheck(t *testing.T, dir, sha string) {
 	t.Helper()
-	st, err := Open(dir, storagetest.Rules())
+	st, err := Open(dir, storagetest.Rules(), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -76,7 +76,7 @@ func historyBenchRepo(b *testing.B, dir string, commits, files int) {
 func BenchmarkGitstoreHistory(b *testing.B) {
 	dir, commits, files := historyBenchEnv(b)
 	historyBenchRepo(b, dir, commits, files)
-	st, err := Open(dir, storagetest.Rules())
+	st, err := Open(dir, storagetest.Rules(), Options{})
 	if err != nil {
 		b.Fatal(err)
 	}
