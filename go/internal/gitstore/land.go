@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -215,7 +216,10 @@ func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 			return nil, err
 		}
 		if l.Draft && (w.Text == nil || w.From != "") {
-			return nil, fmt.Errorf("gitstore: a draft puts texts only, not the removal or move of %q", w.Rel)
+			return nil, fmt.Errorf("gitstore: a draft puts texts only, not the removal, move or body of %q", w.Rel)
+		}
+		if err := storage.BodyRule(w, l.Draft); err != nil {
+			return nil, fmt.Errorf("gitstore: %w", err)
 		}
 		p.to, p.from = append(p.to, to), append(p.from, from)
 	}
@@ -250,10 +254,33 @@ func (s *Store) writable(rel string) (string, error) {
 	return target, nil
 }
 
-// stage: the folders each text needs made, and each text in a temp file
-// beside its place (synced when synced); the first error. A move's
-// folders are made as it is placed (placeOne), under the commit lock.
+// stage: the folders each text and body needs made, and each in a temp
+// file beside its place (synced when synced): the texts at once, then
+// each Body called in turn, writing its temp (storage.WriteBody: its
+// Size); the first error. A move's folders are made as it is placed
+// (placeOne), under the commit lock.
 func (p *landPlan) stage(synced bool) error {
+	if err := p.stageTexts(synced); err != nil {
+		return err
+	}
+	for i, w := range p.l.Writes {
+		if w.Body == nil {
+			continue
+		}
+		if err := p.makeFolders(i); err != nil {
+			return err
+		}
+		st, err := atomicfile.StageWritten(p.to[i], func(f io.Writer) error { return storage.WriteBody(w, f) }, synced)
+		if err != nil {
+			return fmt.Errorf("gitstore: write %d, %q: %w", i, w.Rel, err)
+		}
+		p.staged[i] = st
+	}
+	return nil
+}
+
+// stageTexts: stage's texts.
+func (p *landPlan) stageTexts(synced bool) error {
 	var at []int
 	var paths, texts []string
 	for i, w := range p.l.Writes {
@@ -380,7 +407,7 @@ func (p *landPlan) wouldFail(i int) error {
 		return fmt.Errorf("a move from what isn't there: %w", fs.ErrNotExist)
 	case w.From != "" && toThere:
 		return fmt.Errorf("a move onto what is there: %w", fs.ErrExist)
-	case w.From == "" && w.Text == nil && !toThere:
+	case w.From == "" && !w.Puts() && !toThere:
 		return fmt.Errorf("a removal of what isn't there: %w", fs.ErrNotExist)
 	}
 	return nil
@@ -459,7 +486,7 @@ func (p *landPlan) placeOne(i int) error {
 	if from != "" {
 		old, was = p.before[from], true // what the move brought, put back before the move back
 	}
-	if w.Text == nil {
+	if !w.Puts() {
 		if err := atomicfile.Remove(to); err != nil {
 			return err
 		}

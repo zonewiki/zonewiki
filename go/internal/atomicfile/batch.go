@@ -65,6 +65,12 @@ func StageNew(paths []string, open func(i int) (io.ReadCloser, error), synced bo
 	})
 }
 
+// StageWritten: as StageTexts for one file, its bytes what write writes
+// into the temp (a Landing's Body): Place renames it onto path.
+func StageWritten(path string, write func(io.Writer) error, synced bool) (*Staged, error) {
+	return stageBy(path, 0, synced, func(tmp *os.File) error { return write(tmp) })
+}
+
 // stageAll: one(i) for each i below n, stagers at once.
 func stageAll(n int, one func(i int) (*Staged, error)) ([]*Staged, []error) {
 	staged, errs := make([]*Staged, n), make([]error, n)
@@ -89,6 +95,14 @@ func stageAll(n int, one func(i int) (*Staged, error)) ([]*Staged, []error) {
 // (resolveTarget), with mode mode (0: the target's), synced when synced.
 // A failure leaves no temp file.
 func stage(path string, r io.Reader, mode os.FileMode, synced bool) (*Staged, error) {
+	return stageBy(path, mode, synced, func(tmp *os.File) error {
+		_, err := io.Copy(tmp, r)
+		return err
+	})
+}
+
+// stageBy: stage, the temp's bytes those write writes into it.
+func stageBy(path string, mode os.FileMode, synced bool, write func(tmp *os.File) error) (*Staged, error) {
 	path, mode, err := resolveTarget(path, mode)
 	if err != nil {
 		return nil, err
@@ -101,7 +115,11 @@ func stage(path string, r io.Reader, mode os.FileMode, synced bool) (*Staged, er
 	if err != nil {
 		return nil, err
 	}
-	n, err := io.Copy(tmp, r)
+	err = write(tmp)
+	var n int64
+	if err == nil {
+		n, err = tmp.Seek(0, io.SeekCurrent)
+	}
 	if err == nil && mode != 0 {
 		err = tmp.Chmod(mode) // before the sync: the mode on disk with the text
 	}

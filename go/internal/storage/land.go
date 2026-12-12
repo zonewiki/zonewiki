@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 )
 
 // The errors Land answers with, beside a store's own, each tested with
@@ -73,13 +74,83 @@ type Landing struct {
 	Placed func()
 }
 
-// Write: one rel's new text, its removal (Text nil, From ""), or its move
-// from From (Text nil: the bytes as they were; else its new text).
+// Write: one rel's new text, its new bytes (Body), its removal (Text
+// and Body nil, From ""), or its move from From (Text nil: the bytes as
+// they were; else its new text).
 type Write struct {
-	Rel     string
-	Text    *string
+	Rel  string
+	Text *string
+	// Body: the rel's new bytes, written into w by the store, Size of
+	// them: called once by each try of a Land (a Landing handed in again
+	// after ErrBusy calls it again, so it opens its source each time and
+	// closes what it opened), before the git store's lock or inside the
+	// SQLite store's transaction. Never with Text, From or Draft; nil:
+	// none (WriteBody).
+	Body    func(w io.Writer) error
+	Size    int64 // Body's bytes: other than Size refuses the Landing
 	From    string
 	MayFail bool // its failure is reported in Landed.Failed, the rest goes on
+}
+
+// ErrBodySize: a Body wrote other than its Write's Size bytes (its source
+// changed while it was read): the Landing is refused, nothing written.
+var ErrBodySize = errors.New("the file changed while it was read")
+
+// Puts: w puts bytes at Rel (a Text or a Body), rather than removing or
+// moving.
+func (w Write) Puts() bool { return w.Text != nil || w.Body != nil }
+
+// BodyRule: nil where w's Body, if any, is one a store takes: not with a
+// Text, a From or a negative Size, and not in a draft.
+func BodyRule(w Write, draft bool) error {
+	switch {
+	case w.Body == nil:
+		return nil
+	case w.Text != nil:
+		return fmt.Errorf("%q: a write with both a text and a body", w.Rel)
+	case w.From != "":
+		return fmt.Errorf("%q: a move with a body", w.Rel)
+	case w.Size < 0:
+		return fmt.Errorf("%q: a body of %d bytes", w.Rel, w.Size)
+	case draft:
+		return fmt.Errorf("%q: a draft with a body", w.Rel)
+	}
+	return nil
+}
+
+// WriteBody: w's Body written into to, its bytes counted: ErrBodySize
+// where it writes other than w.Size (more refused as they come, so a
+// grown source never writes past Size), else Body's error.
+func WriteBody(w Write, to io.Writer) error {
+	c := &bodyCounter{to: to, left: w.Size}
+	err := w.Body(c)
+	switch {
+	case c.over:
+		return fmt.Errorf("more than its %d bytes: %w", w.Size, ErrBodySize)
+	case err != nil:
+		return err
+	case c.left != 0:
+		return fmt.Errorf("%d bytes of its %d: %w", w.Size-c.left, w.Size, ErrBodySize)
+	}
+	return nil
+}
+
+// bodyCounter: the writer WriteBody hands a Body: the bytes left of its
+// Size, refusing more.
+type bodyCounter struct {
+	to   io.Writer
+	left int64
+	over bool
+}
+
+func (c *bodyCounter) Write(b []byte) (int, error) {
+	if int64(len(b)) > c.left {
+		c.over = true
+		return 0, ErrBodySize
+	}
+	n, err := c.to.Write(b)
+	c.left -= int64(n)
+	return n, err
 }
 
 // NamedTwice: ErrBadName where ws name one path twice, as the Rel or the

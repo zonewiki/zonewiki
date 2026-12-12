@@ -3,6 +3,7 @@ package gitstore
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -640,5 +641,74 @@ func TestGitstoreLandCommitsAlsoWithItsWrites(t *testing.T) {
 	d, err := with.Land(context.Background(), storage.Landing{User: "alice", Message: "both", Writes: two[1:], Also: up})
 	if err != nil || !slices.Equal(d.Changed, []string{"b.md", "up.png"}) {
 		t.Errorf("%+v, %v: want b.md and up.png in one version", d, err)
+	}
+}
+
+// SizeOf counts the regular files under a wiki's folder reached by a
+// link (followed once), not its own folders at the top nor a link inside
+// it; a folder that isn't there, a folder it can't read and an ended
+// context are errors, never 0 or fewer bytes.
+func TestSizeOfTheWikisFolder(t *testing.T) {
+	dir := t.TempDir()
+	wiki := filepath.Join(dir, "wiki")
+	for rel, text := range map[string]string{"index.md": "12345", "_assets/x.png": "123", ".git/HEAD": "ref", ".zone/config": "secret", "notes/.x/y": "12"} {
+		p := filepath.Join(wiki, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("index.md", filepath.Join(wiki, "link.md")); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(wiki, link); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if n, err := SizeOf(ctx, link); err != nil || n != 10 {
+		t.Errorf("%d, %v; want 10", n, err)
+	}
+	if n, err := SizeOf(ctx, filepath.Join(dir, "none")); err == nil {
+		t.Errorf("a folder not there: %d, no error", n)
+	}
+	ended, cancel := context.WithCancel(ctx)
+	cancel()
+	if n, err := SizeOf(ended, wiki); !errors.Is(err, context.Canceled) {
+		t.Errorf("an ended context: %d, %v", n, err)
+	}
+	notes := filepath.Join(wiki, "notes")
+	if err := os.Chmod(notes, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(notes, 0o755) })
+	if n, err := SizeOf(ctx, wiki); err == nil {
+		t.Errorf("a folder it can't read: %d, no error", n)
+	}
+}
+
+// A Body whose folder can't be made (its parent read-only) refuses the
+// Landing before the Body is called; the text beside it is not placed
+// and the folders made for it are taken away.
+func TestGitstoreLandABodyWhoseFolderCantBeMade(t *testing.T) {
+	t.Parallel()
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "locked/a.md": "# A\n"})
+	locked := filepath.Join(st.root, "locked")
+	if err := os.Chmod(locked, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(locked, 0o755) })
+	was := gitLandFiles(t, st)
+	calls := 0
+	body := func(w io.Writer) error { calls++; _, err := io.WriteString(w, "x"); return err }
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Upload", Writes: []storage.Write{
+		{Rel: "new/p.md", Text: storagetest.Text("# P\n")}, {Rel: "locked/sub/x.md", Body: body, Size: 1}}})
+	if err == nil || len(d.Written) != 0 || calls != 0 {
+		t.Errorf("%+v, %v, Body called %d times; want refused, never called", d, err, calls)
+	}
+	if now := gitLandFiles(t, st); !maps.Equal(now, was) {
+		t.Errorf("the folder holds %q, was %q", now, was)
 	}
 }

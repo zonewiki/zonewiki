@@ -151,14 +151,18 @@ func (l Landing) places() bool {
 	return len(l.Writes) > 0 || len(l.Expect) > 0 || l.Draft || len(l.Also) > 0
 }
 
-// addedBytes: the bytes of l's texts written where nothing is to be
-// (an Expect of the zero stamp).
+// addedBytes: the bytes of l's texts and bodies (their Size) written
+// where nothing is to be (an Expect of the zero stamp).
 func addedBytes(l Landing) int64 {
 	var n int64
 	for _, w := range l.Writes {
 		for _, e := range l.Expect {
-			if e.Rel == w.Rel && e.At.IsZero() && w.Text != nil {
+			switch {
+			case e.Rel != w.Rel || !e.At.IsZero():
+			case w.Text != nil:
 				n += int64(len(*w.Text))
+			case w.Body != nil:
+				n += w.Size
 			}
 		}
 	}

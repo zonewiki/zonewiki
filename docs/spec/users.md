@@ -231,10 +231,11 @@ Not the history: a deleted file still in git frees its space, and the history, m
 
 #### How storage is counted
 
-Zonewiki walks the directory only when a write asks for room, and then at most once a minute (`UsedBytes`; a walk reads names and sizes, no contents);
+Zonewiki walks the directory only when a write asks for room, and then at most once a minute (`UsedBytes`, the git store's `Size`; a walk reads names and sizes, no contents);
 an upload or a new page adds its size at once (`added`), so uploads in a row can't slip past.
 A figure that says full is walked again first, but at most every 5 seconds (`usageRecheck`), so a client asking over and over in a full wiki doesn't make a walk each time:
 a file deleted on disk counts within seconds, a page or upload deleted through Zonewiki (an undo's too) at once (`ForgetUsage`).
+A folder the walk can't read (or any entry it can't look at) makes the size untold, never smaller: with `storage-max` set, everything that asks for room is refused (`RefusedFull`, "The wiki's size can't be told, so nothing more is added …"), the folder named in the server's log, and the next write walks again; an import's room is not estimated then, it is refused in the same words.
 
 ### Passwords and tokens
 

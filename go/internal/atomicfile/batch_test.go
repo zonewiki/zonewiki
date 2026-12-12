@@ -104,3 +104,37 @@ func TestStageTextsUnsyncedSyncsNothing(t *testing.T) {
 		t.Errorf("the mode: %v, %v", st, err)
 	}
 }
+
+// StageWritten holds what write wrote in a temp beside the file, synced
+// when asked, the old file untouched until Place renames it over; a
+// write that fails leaves no temp and nothing placed.
+func TestStageWrittenPlacesWhatWasWritten(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "up.png")
+	if err := os.WriteFile(p, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, synced := range []bool{false, true} {
+		was, _ := os.ReadFile(p)
+		st, err := StageWritten(p, func(w io.Writer) error { _, err := io.WriteString(w, "new bytes"); return err }, synced)
+		if err != nil || st.Size != 9 {
+			t.Fatalf("synced %v: %+v, %v", synced, st, err)
+		}
+		if b, _ := os.ReadFile(p); string(b) != string(was) {
+			t.Errorf("before Place: %q, was %q", b, was)
+		}
+		if err := st.Place(); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(p); err != nil || string(b) != "new bytes" {
+			t.Errorf("placed: %q, %v", b, err)
+		}
+	}
+	own := errors.New("the source failed")
+	if st, err := StageWritten(p, func(w io.Writer) error { io.WriteString(w, "part"); return own }, true); !errors.Is(err, own) || st != nil {
+		t.Errorf("a failing write: %+v, %v", st, err)
+	}
+	if temps, err := TempsIn(dir); err != nil || len(temps) != 0 {
+		t.Errorf("temps left: %q, %v", temps, err)
+	}
+}

@@ -34,7 +34,6 @@ var gitDirToday = map[string]int{
 	"internal/store/config.go":            2, // the start's kind: a folder with a history (until B6.8a, Upkeep)
 	"internal/store/gitstore.go":          7, // git set up, the untracking index, the lock (until B6.8a, Upkeep), who owns it (OwnerError)
 	"internal/store/startkind.go":         1, // the start's message, which names the folder
-	"internal/store/storage.go":           1, // the usage count leaves git's folder out
 	"internal/wikiarchive/wikiarchive.go": 4, // an export's layout: the repository in it
 }
 

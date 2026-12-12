@@ -5,11 +5,12 @@
 package store
 
 import (
+	"context"
 	"fmt"
-	"io/fs"
 	"math"
-	"path/filepath"
 	"time"
+	"zonewiki/internal/gitstore"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 )
 
@@ -38,15 +39,22 @@ func FormatSize(n int64) string {
 var usageEvery, usageRecheck = time.Minute, 5 * time.Second
 
 // UsedBytes: what the wiki holds, a figure at most usageEvery old (plus
-// what was added since); fresh: at most usageRecheck old.
-func (st *Store) UsedBytes(fresh bool) int64 {
+// what was added since); fresh: at most usageRecheck old. An error where
+// the walk can't tell (a folder it can't read): never a smaller figure,
+// and none kept, so the next call walks again.
+func (st *Store) UsedBytes(fresh bool) (int64, error) {
 	st.used.Lock()
 	defer st.used.Unlock()
 	age := time.Since(st.used.at)
 	if st.used.at.IsZero() || age > usageEvery || fresh && age > usageRecheck {
-		st.used.bytes, st.used.at = st.walkUsage(), time.Now()
+		n, err := gitstore.SizeOf(context.Background(), st.Cfg.Data)
+		if err != nil {
+			st.used.at = time.Time{}
+			return 0, err
+		}
+		st.used.bytes, st.used.at = n, time.Now()
 	}
-	return st.used.bytes
+	return st.used.bytes, nil
 }
 
 // ForgetUsage: the wiki holds less (a page deleted): the next check walks
@@ -64,44 +72,26 @@ func (st *Store) Added(n int64) {
 	st.used.Unlock()
 }
 
-func (st *Store) walkUsage() int64 {
-	state := filepath.Base(StateDirIn(st.Cfg.Data))
-	var total int64
-	_ = filepath.WalkDir(st.Cfg.Data, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil // gone meanwhile, or unreadable: not counted
-		}
-		if d.IsDir() {
-			if filepath.Dir(p) == filepath.Clean(st.Cfg.Data) && (d.Name() == ".git" || d.Name() == state) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if d.Type().IsRegular() {
-			if info, err := d.Info(); err == nil {
-				total += info.Size()
-			}
-		}
-		return nil
-	})
-	return total
-}
-
 // CheckRoom: refused (RefusedFull) when adding n bytes would take the wiki
 // past storage-max. Only what makes something new asks: an upload, a new
 // page or note; an edit to a page never does, so typing is never refused.
 // What adds nothing (an upload replacing a bigger file) always fits. A
 // figure that says full is walked again first (at most every usageRecheck),
 // so a file deleted on disk counts within seconds; one deleted through
-// Zonewiki at once (ForgetUsage).
+// Zonewiki at once (ForgetUsage). A size that can't be told (UsedBytes'
+// error) refuses as well, logged: never taken as room.
 func (st *Store) CheckRoom(n int64) error {
 	max := st.Settings().StorageMax
 	if max == 0 || n <= 0 {
 		return nil
 	}
-	holds := st.UsedBytes(false)
-	if holds+n > max {
-		holds = st.UsedBytes(true)
+	holds, err := st.UsedBytes(false)
+	if err == nil && holds+n > max {
+		holds, err = st.UsedBytes(true)
+	}
+	if err != nil {
+		oplog.Logf("storage-max: %v", err)
+		return refusal.RefuseAs(refusal.RefusedFull, msgStorageUntold, FormatSize(max))
 	}
 	if holds+n <= max {
 		return nil

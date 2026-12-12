@@ -229,7 +229,7 @@ func TestARestoredDeletedPageAsksNoRoom(t *testing.T) {
 	}
 	gone := headSHA(t, cn)
 	s := *cn.Settings()
-	s.StorageMax = cn.UsedBytes(true) + 5
+	s.StorageMax = usedKnown(t, cn, true) + 5
 	cn.Current.Store(&s)
 	if _, err := cn.RestoreDeletedOp(alice, "notes", gone, ""); err != nil {
 		t.Errorf("the restore in a full wiki: %v", err)

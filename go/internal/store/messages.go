@@ -10,4 +10,7 @@ import (
 // Room in the wiki (CheckRoom).
 const (
 	msgStorageFull said.Message = "The wiki is full: %s of %s used. Delete pages or files to make room."
+	// msgStorageUntold: storage-max is set, and the wiki's size can't be
+	// told (a folder the server can't read): nothing is added.
+	msgStorageUntold said.Message = "The wiki's size can't be told, so nothing more is added (it may hold up to %s). The server's log names the folder it can't read."
 )

@@ -33,15 +33,15 @@ func TestUsageCountsWhatTheUserHas(t *testing.T) {
 		}
 	}
 	// testStore's settings file is in .zone/ too.
-	if got, want := st.UsedBytes(false), int64(5+3+100+10+7+2); got != want {
-		t.Errorf("%d bytes, want %d", got, want)
+	if got, err := st.UsedBytes(false); err != nil || got != 5+3+100+10+7+2 {
+		t.Errorf("%d bytes, %v; want %d", got, err, 5+3+100+10+7+2)
 	}
 	// A figure a minute old at most, plus what was added since.
 	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "c.md"), make([]byte, 50), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	st.Added(50)
-	if got := st.UsedBytes(false); got != 177 {
+	if got, err := st.UsedBytes(false); err != nil || got != 177 {
 		t.Errorf("%d bytes, want 177", got)
 	}
 }
@@ -85,5 +85,37 @@ func TestCheckRoom(t *testing.T) {
 	t.Cleanup(func() { usageRecheck = oldRecheck })
 	if err := st.CheckRoom(101); err != nil {
 		t.Errorf("after the delete: %v", err)
+	}
+}
+
+// A folder the walk can't read makes the wiki's size untold: UsedBytes
+// an error (never a smaller figure), CheckRoom refusing an add where
+// storage-max is set (its own words, no figure) and not where it isn't.
+func TestCheckRoomRefusesASizeItCantTell(t *testing.T) {
+	st := testStore(t, map[string]string{"index": "12345", "hidden/a": "123"})
+	freshUsage(t, st)
+	hidden := filepath.Join(st.Cfg.Data, "hidden")
+	if err := os.Chmod(hidden, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(hidden, 0o755) })
+	if n, err := st.UsedBytes(true); err == nil {
+		t.Errorf("%d bytes, no error: a folder it can't read counted as nothing", n)
+	}
+	if err := st.CheckRoom(1); err != nil {
+		t.Errorf("no storage-max: %v", err)
+	}
+	s := *st.Settings()
+	s.StorageMax = 1 << 30
+	st.Current.Store(&s)
+	err := st.CheckRoom(1)
+	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedFull || !strings.Contains(pe.Text(), "can't be told") || strings.Contains(pe.Text(), hidden) {
+		t.Errorf("an untold size: %v; want refused as full, in its words, no path", err)
+	}
+	if err := os.Chmod(hidden, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CheckRoom(1); err != nil {
+		t.Errorf("readable again: %v", err)
 	}
 }

@@ -10,11 +10,14 @@
 package sqlitestore
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
+	"hash"
 	"io/fs"
 	"strconv"
 	"strings"
@@ -113,7 +116,10 @@ func (s *Store) landable(l storage.Landing) error {
 			return fmt.Errorf("%q from %q: %w", w.Rel, w.From, storage.ErrBadName)
 		}
 		if l.Draft && (w.Text == nil || w.From != "") {
-			return fmt.Errorf("sqlitestore: a draft puts texts only, not the removal or move of %q", w.Rel)
+			return fmt.Errorf("sqlitestore: a draft puts texts only, not the removal, move or body of %q", w.Rel)
+		}
+		if err := storage.BodyRule(w, l.Draft); err != nil {
+			return fmt.Errorf("sqlitestore: %w", err)
 		}
 	}
 	for _, e := range l.Expect {
@@ -252,7 +258,7 @@ func (s *Store) place(ctx context.Context, ld *landing, w storage.Write) (storag
 	switch {
 	case w.From != "":
 		return s.move(ctx, ld, w)
-	case w.Text == nil:
+	case !w.Puts():
 		res, err := ld.tx.ExecContext(ctx, "DELETE FROM entries WHERE rel = ?", w.Rel)
 		if err != nil {
 			return storage.Stamp{}, err
@@ -262,7 +268,10 @@ func (s *Store) place(ctx context.Context, ld *landing, w storage.Write) (storag
 		}
 		return storage.Stamp{}, nil
 	}
-	blob, size, err := putBlob(ctx, ld.tx, []byte(*w.Text))
+	if err := clashes(ctx, ld.tx, w.Rel); err != nil {
+		return storage.Stamp{}, err
+	}
+	blob, size, err := putWrite(ctx, ld.tx, w)
 	if err != nil {
 		return storage.Stamp{}, err
 	}
@@ -293,6 +302,9 @@ func (s *Store) move(ctx context.Context, ld *landing, w storage.Write) (storage
 	} else if there {
 		return storage.Stamp{}, fmt.Errorf("%q: %w", w.Rel, fs.ErrExist)
 	}
+	if err := clashes(ctx, ld.tx, w.Rel); err != nil {
+		return storage.Stamp{}, err
+	}
 	if w.Text != nil {
 		if blob, size, err = putBlob(ctx, ld.tx, []byte(*w.Text)); err != nil {
 			return storage.Stamp{}, err
@@ -308,6 +320,129 @@ func (s *Store) move(ctx context.Context, ld *landing, w storage.Write) (storage
 	}
 	ld.movedTo[w.Rel] = w.From
 	return s.stampOf(ld.next), nil
+}
+
+// clashes: an error where a file at rel can't be: a file holds a folder
+// on its way (ErrBadName, as the git store's "through a file"), or rel is
+// a folder holding entries (fs.ErrExist: a file never takes a folder's
+// place), as the entries are now in the transaction.
+func clashes(ctx context.Context, tx *sql.Tx, rel string) error {
+	var above []any
+	for i := range len(rel) {
+		if rel[i] == '/' {
+			above = append(above, rel[:i])
+		}
+	}
+	if len(above) > 0 {
+		var file string
+		err := tx.QueryRowContext(ctx, "SELECT rel FROM entries WHERE rel IN (?"+strings.Repeat(", ?", len(above)-1)+") LIMIT 1", above...).Scan(&file)
+		if err == nil {
+			return fmt.Errorf("%q leads through the file %q: %w", rel, file, storage.ErrBadName)
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+	}
+	var folder bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM entries WHERE rel >= ? AND rel < ?)", rel+"/", past(rel+"/")).Scan(&folder); err != nil {
+		return err
+	} else if folder {
+		return fmt.Errorf("%q is a folder: %w", rel, fs.ErrExist)
+	}
+	return nil
+}
+
+// putWrite: the blob of w's Text or Body (putBody); its id and size.
+func putWrite(ctx context.Context, tx *sql.Tx, w storage.Write) (int64, int64, error) {
+	if w.Body == nil {
+		return putBlob(ctx, tx, []byte(*w.Text))
+	}
+	if w.Size <= chunkSize {
+		var b bytes.Buffer
+		if err := storage.WriteBody(w, &b); err != nil {
+			return 0, 0, err
+		}
+		return putBlob(ctx, tx, b.Bytes())
+	}
+	return putBody(ctx, tx, w)
+}
+
+// putBody: the blob of w's Body, larger than a chunk: its chunks written
+// as they come (no whole copy held), under a sha256 of its own until the
+// last, then the blob already holding the same bytes taken in its place
+// where there is one; its id and size.
+func putBody(ctx context.Context, tx *sql.Tx, w storage.Write) (int64, int64, error) {
+	pending := make([]byte, sha256.Size+1) // longer than any sha256: never another blob's
+	if _, err := rand.Read(pending); err != nil {
+		return 0, 0, err
+	}
+	res, err := tx.ExecContext(ctx, "INSERT INTO blobs (sha256, size, data) VALUES (?, ?, NULL)", pending, w.Size)
+	if err != nil {
+		return 0, 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, 0, err
+	}
+	c := &chunker{ctx: ctx, tx: tx, blob: id, sum: sha256.New()}
+	if err := storage.WriteBody(w, c); err != nil {
+		return 0, 0, err
+	}
+	if err := c.flush(); err != nil {
+		return 0, 0, err
+	}
+	sum := c.sum.Sum(nil)
+	var had int64
+	err = tx.QueryRowContext(ctx, "SELECT id FROM blobs WHERE sha256 = ?", sum).Scan(&had)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		_, err = tx.ExecContext(ctx, "UPDATE blobs SET sha256 = ? WHERE id = ?", sum, id)
+		return id, w.Size, err
+	case err != nil:
+		return 0, 0, err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM chunks WHERE blob = ?", id); err != nil {
+		return 0, 0, err
+	}
+	_, err = tx.ExecContext(ctx, "DELETE FROM blobs WHERE id = ?", id)
+	return had, w.Size, err
+}
+
+// chunker: putBody's writer: the bytes in chunks of chunkSize, each a row
+// of chunks once full, and their sha256.
+type chunker struct {
+	ctx  context.Context
+	tx   *sql.Tx
+	blob int64
+	n    int
+	buf  []byte
+	sum  hash.Hash
+}
+
+// Write: b added to the sum and to the chunk held, each chunk that fills
+// written as its row; an error where a row can't be, with the bytes
+// taken so far.
+func (c *chunker) Write(b []byte) (int, error) {
+	c.sum.Write(b)
+	for left := b; len(left) > 0; {
+		take := min(len(left), chunkSize-len(c.buf))
+		c.buf, left = append(c.buf, left[:take]...), left[take:]
+		if len(c.buf) == chunkSize {
+			if err := c.flush(); err != nil {
+				return len(b) - len(left), err
+			}
+		}
+	}
+	return len(b), nil
+}
+
+// flush: the bytes held as the next chunk, none where none are held.
+func (c *chunker) flush() error {
+	if len(c.buf) == 0 {
+		return nil
+	}
+	_, err := c.tx.ExecContext(c.ctx, "INSERT INTO chunks (blob, n, data) VALUES (?, ?, ?)", c.blob, c.n, c.buf)
+	c.n, c.buf = c.n+1, c.buf[:0]
+	return err
 }
 
 // putBlob: the blob of b, added where no blob holds the same bytes; its

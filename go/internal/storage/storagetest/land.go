@@ -26,9 +26,7 @@ type StoreMaker func(t *testing.T, rules storage.NameRules, hooks storage.Hooks,
 // that brings it. RunStore fails for a store that has one listed here
 // (take the line out) and for one that lacks one not listed: the list only
 // gets shorter, and is empty when both stores are whole (B6.8).
-var onlyYet = map[string]string{
-	"git Size": "B6.2b",
-}
+var onlyYet = map[string]string{}
 
 // storeContract: an operation of storage.Store beyond the pages: whether
 // a store has it, and its contract.
@@ -148,6 +146,10 @@ func contractLand(t *testing.T, make StoreMaker, _ Unlistable, _ Failing) {
 		"a draft makes no version":        landDraft,
 		"Also adds nothing versioned":     landAlsoVersioned,
 		"an ended context writes nothing": landEndedContext,
+		"a body is called once per try":   landBodyPerTry,
+		"a body of another size refuses":  landBodySize,
+		"a body only alone refuses":       landBodyRefused,
+		"no file over a folder or a file": landFileClash,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

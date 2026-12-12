@@ -52,7 +52,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		t.Fatal(err) // an auto-save never committed
 	}
 	freshUsage(t, cn)
-	before := cn.UsedBytes(false)
+	before := usedKnown(t, cn, false)
 
 	kept, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", " (test)")
 	if err != nil || kept != 1 {
@@ -83,7 +83,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 		size += int64(len(p.Text))
 	}
 	size += int64(len(moveVaultPlan("my-vault").Index.Text) + len(moveVaultFiles["My Vault/attachments/pic.png"].Data) + len("%PDF-1.4\n"))
-	if got := cn.UsedBytes(false); got != before+size {
+	if got := usedKnown(t, cn, false); got != before+size {
 		t.Errorf("usage %d, want %d", got, before+size)
 	}
 
@@ -188,7 +188,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		s.StorageMax = 0
 		if on {
 			freshUsage(t, cn)
-			s.StorageMax = cn.UsedBytes(true) + 20
+			s.StorageMax = usedKnown(t, cn, true) + 20
 		}
 		cn.Current.Store(&s)
 	}

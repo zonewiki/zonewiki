@@ -223,14 +223,12 @@ func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName 
 		return err
 	}
 	defer f.Close()
-	max, full := wk.Settings().UploadLimit()*importUnpackRate, false
-	if s := wk.Settings(); s.StorageMax > 0 {
-		if room := s.StorageMax - wk.UsedBytes(true); room < max {
-			max, full = room, true
+	max, full := wk.importRoom()
+	if max <= 0 { // the wiki is full, or its size can't be told: CheckRoom's words
+		if err := wk.CheckRoom(1); err != nil {
+			return err
 		}
-	}
-	if max <= 0 {
-		return wk.CheckRoom(1) // the wiki is full: its words
+		return refusal.RefuseAs(refusal.RefusedFull, msgImportNoRoom, store.FormatSize(0)) // room made meanwhile: never "unpacked" with nothing
 	}
 	obsidian := map[string]bool{}
 	notes := filepath.Join(wi.Dir(wk), "notes")
@@ -287,6 +285,26 @@ func (wk *Wiki) ConvertImport(wi WaitingImport, opts mdimport.Options) (*mdimpor
 		return nil, refusal.Refuse(msgImportNoNotes)
 	}
 	return plan, err
+}
+
+// importRoom: the most an import may unpack, importUnpackRate times
+// upload-max or the room storage-max leaves where that is less (full);
+// none where the wiki's size can't be told (UsedBytes' error), so
+// CheckRoom gives its words and no figure.
+func (wk *Wiki) importRoom() (max int64, full bool) {
+	max = wk.Settings().UploadLimit() * importUnpackRate
+	s := wk.Settings()
+	if s.StorageMax <= 0 {
+		return max, false
+	}
+	used, err := wk.UsedBytes(true)
+	if err != nil {
+		return 0, true
+	}
+	if room := s.StorageMax - used; room < max {
+		return room, true
+	}
+	return max, false
 }
 
 // PlanSize: the bytes a plan writes, its pages and its files, as

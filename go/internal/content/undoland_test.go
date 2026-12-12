@@ -104,7 +104,7 @@ func TestAnUndoBringingBackADeletedPageAsksNoRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := *cn.Settings()
-	s.StorageMax = cn.UsedBytes(true) + 5
+	s.StorageMax = usedKnown(t, cn, true) + 5
 	cn.Current.Store(&s)
 	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{headSHA(t, cn)}, "", nil); err != nil {
 		t.Errorf("the undo in a full wiki: %v", err)
