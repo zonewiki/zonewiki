@@ -192,12 +192,14 @@ func (ac *Access) ChangesNothing(user Asker) bool {
 // MayRestore: user may bring back p, an ended space (RestoreSpaceOp):
 // who changes anything at all (ChangesNothing: no viewer, no connection
 // that only reads), as an owner of it as its list stands (RestoredBy) or
-// an admin, who manages every space without being in it. Restoring writes
+// an admin, who manages every space without being in it (AdminAt: one
+// their connection reaches, and an ended space's name is in no limit).
+// Restoring writes
 // no page, so this, not Writes, which says no to who is in a closed place,
 // is what it asks with the place.
 func (ac *Access) MayRestore(user Asker, p place.Place) bool {
 	return ac.Closed(p) && ac.UnderBoth(user, func(u Asker) bool {
-		return !ac.ChangesNothing(u) && (ac.SettingsUnder(u).IsAdmin(u.Name) || ac.RestoredBy(p, u))
+		return !ac.ChangesNothing(u) && (ac.AdminAt(u, p) || ac.RestoredBy(p, u))
 	})
 }
 

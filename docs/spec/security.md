@@ -433,7 +433,8 @@ It is for what Zonewiki asks about a user it knows by name (whom a task is given
 `TestAskersAreMadeInFewPlaces` lists the functions that may call it and fails for `AsUser(user.Name)`.
 
 **Whose a thing is** and who is in a place are answered in `go/internal/access/membership.go` alone, where one function answers (`Member`, The permission model above): through `Own`/`sees`/`theirs`, `CanSeeTask`, `CanSeeList`, `SpacePlaces` for the groups' places an asker is in, and `HasPrivate`/`LacksPrivate` for their own private place, as where something private would be made.
-What a connection was given less than its user sees (`HasPrivate`, `HasSpace`) decides in `Member` and nowhere else, for the main space as for a made one.
+What a connection was given less than its user sees (`HasPrivate`, `HasSpace`) decides in `Member` and nowhere else, for the main space as for a made one;
+`AdminAt`, what an admin may do at a space they aren't in, asks the same test (`limitReaches`), so an admin's connection manages and restores only the spaces it reaches.
 Where a connection is made or shown, its limits are data: `Less.Asker` in `go/internal/access/grants.go` makes the asker from the grant, and `go/internal/web/oauth.go` and the Assistants page read and write the grant (`Less`), not the asker.
 `TestAConnectionsLimitsDecideInOnePlace` counts every read of them, in `go/internal/access/membership.go` too, and lists the four functions that have one. One of them is outside the access code and asks only whether there is a limit at all, not what it reaches: `WatchesFolder`, where a person names any folder to watch and a connection given less only one it sees, asked for a watch set or ended and for one a folder's move would carry (Watching pages in `docs/spec/navigation.md`).
 Code elsewhere never compares an owner with `user.Name` or asks the settings for an asker's groups (`TestWhatIsTheirsIsAskedInOnePlace`, a narrow regex: Guards in `docs/spec/testing.md`).

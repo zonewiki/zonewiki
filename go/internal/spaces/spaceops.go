@@ -350,7 +350,8 @@ func spaceHomeText(title string) string {
 
 // ManagesSpace: user changes the space name's member list and title and
 // ends it: one of its owners (OwnedBy), or an admin, who manages every
-// space without being in it. An ended space is managed by no one: its
+// space without being in it, through a connection only the spaces it
+// reaches (AdminAt). An ended space is managed by no one: its
 // list stays as it stood until it is restored (RestoreSpaceOp), and one
 // a change waiting ends is managed by no one from then on (UnderBoth).
 func (sps *Spaces) ManagesSpace(user access.Asker, name string) bool {
@@ -362,7 +363,7 @@ func (sps *Spaces) ManagesSpace(user access.Asker, name string) bool {
 	return sps.UnderBoth(user, func(u access.Asker) bool {
 		s := sps.SettingsUnder(u)
 		list, _ := s.MembersIn(p)
-		return !list.Closed() && (s.IsAdmin(u.Name) || sps.OwnedBy(p, u))
+		return !list.Closed() && (sps.AdminAt(u, p) || sps.OwnedBy(p, u))
 	})
 }
 
@@ -370,14 +371,14 @@ func (sps *Spaces) ManagesSpace(user access.Asker, name string) bool {
 // who manages it (ManagesSpace) and may write; to anyone else who isn't in
 // it there is no such space, and to one who is but doesn't manage it, or
 // changes nothing, the refusal says so: of an ended space, to its members
-// and an admin, that it has ended.
+// and an admin whose connection reaches it (AdminAt), that it has ended.
 func (sps *Spaces) spaceToManage(user access.Asker, name string) (people.Space, place.Place, error) {
 	p, _ := managedPlace(name)
 	if !sps.ManagesSpace(user, name) {
 		sp, there := sps.spaceOf(name)
 		switch s := sps.Settings(); {
 		case !there || s.Users[user.Name] == nil:
-		case sp.Ended && (sps.Sees(p, user) || s.IsAdmin(user.Name)):
+		case sp.Ended && (sps.Sees(p, user) || sps.AdminAt(user, p)):
 			return people.Space{}, place.Place{}, content.ErrOrElse(madePrivateRefused(sp), refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndedClosed, sp.Title))
 		case sps.Sees(p, user):
 			return people.Space{}, place.Place{}, refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceOwnersOnly, sp.Title)
@@ -1125,14 +1126,14 @@ func madePrivateRefused(sp people.Space) error {
 // who will see it, and that it brings back no page (its Deleted Pages
 // restore them) and no connection's limit its end took its name out of;
 // confirmed is the yes to that question (its Digest), checked under
-// the file's lock. To who isn't in it and isn't an admin there is no such
-// space; a member who doesn't restore it is told why.
+// the file's lock. To who isn't in it and isn't an admin whose connection
+// reaches it (AdminAt) there is no such space; a member who doesn't restore it is told why.
 func (sps *Spaces) RestoreSpaceOp(user access.Asker, name, confirmed string) error {
 	if !sps.RestoresSpace(user, name) {
 		p, _ := managedPlace(name)
 		sp, there := sps.spaceOf(name)
 		switch {
-		case there && sp.EndedPrivate && sps.Settings().Users[user.Name] != nil && (sps.Sees(p, user) || sps.Settings().IsAdmin(user.Name)):
+		case there && sp.EndedPrivate && sps.Settings().Users[user.Name] != nil && (sps.Sees(p, user) || sps.AdminAt(user, p)):
 			return madePrivateRefused(sp)
 		case !there || !sp.Ended || sps.Settings().Users[user.Name] == nil || !sps.Sees(p, user):
 			return refusal.ErrNotFound

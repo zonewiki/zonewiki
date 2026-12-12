@@ -1024,7 +1024,8 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 
 // What a connection was given less than its user sees (Asker.NoPrivate,
 // Asker.OnlySpaces: HasPrivate, HasSpace, Narrowed) decides in one function,
-// member, which every question about who is in a place asks: read
+// limitReaches, which Member, the question every door asks about who is in
+// a place, and AdminAt, an admin's at a space, ask: read
 // anywhere else, a limit holds at that door and not at the next. Counted in
 // every file, membership.go too: a call of HasPrivate, HasSpace, Narrowed or
 // WithSpaces and a read of NoPrivate or OnlySpaces on anything that isn't
@@ -1041,7 +1042,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 // and for one a folder's move would carry.
 func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"internal/access/membership.go Member":         2, // the one place they decide: HasPrivate for a user's place, HasSpace for the main space's and a made one's
+		"internal/access/membership.go limitReaches":   2, // the one place they decide (for Member and AdminAt): HasPrivate for a user's place, HasSpace for the main space's and a made one's
 		"internal/access/membership.go EveryReaderAsk": 1, // WithSpaces(nil): makes an asker of no space but the personal one to ask as, for what every reader sees
 		"internal/content/watchfile.go WatchesFolder":  1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
 		"internal/access/grants.go Less.Asker":         2, // makes a connection's asker from its grant: NoPrivate set, WithSpaces
@@ -1073,9 +1074,9 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 		}
 		return false
 	})
-	holdTo(t, []string{"Member (membership.go)"}, found, today, "what a connection was given less (HasPrivate, HasSpace, Narrowed, NoPrivate, OnlySpaces, WithSpaces)",
+	holdTo(t, []string{"limitReaches (membership.go)"}, found, today, "what a connection was given less (HasPrivate, HasSpace, Narrowed, NoPrivate, OnlySpaces, WithSpaces)",
 		"Ask of the place: Own or Sees for one thing, HasPrivate or LacksPrivate for the asker's own private place, "+
-			"SpacePlaces or SpacesFor for their spaces; a limit is applied in Member and nowhere else.")
+			"SpacePlaces or SpacesFor for their spaces; a limit is applied in limitReaches (for Member and AdminAt) and nowhere else.")
 }
 
 // What a place is, and where it is kept, doesn't depend on who asks: place.go

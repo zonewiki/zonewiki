@@ -129,15 +129,14 @@ func (ac *Access) Members(p place.Place) (list people.MemberList, ok bool) {
 func (ac *Access) Member(p place.Place, user Asker) people.Membership {
 	s := ac.SettingsUnder(user)
 	list, ok := s.MembersIn(p)
-	limit := p.LimitName()
-	given := limit == "" || user.HasSpace(limit)
+	given := limitReaches(p, user)
 	switch {
 	case !ok:
 		if q := ac.listedAs(p, user); q != p {
 			return ac.Member(q, user)
 		}
 		return people.NotIn
-	case p.Kind == place.OfUser && !user.HasPrivate(), !given && p.Kind != place.OfGuide:
+	case !given && p.Kind != place.OfGuide:
 		return people.NotIn
 	case p.Kind == place.OfGuide && s.Users[user.Name] == nil:
 		// Who is no user (a visitor, Zonewiki itself) reads the wiki's
@@ -148,6 +147,31 @@ func (ac *Access) Member(p place.Place, user Asker) people.Membership {
 		return people.NotIn
 	}
 	return list.MembershipIn(s, user.Name, !given && p.Kind == place.OfGuide)
+}
+
+// limitReaches: the connection user reaches p by what it was given: a
+// user's own place where it was given Private (HasPrivate), a space where
+// it was given its limit name (HasSpace of LimitName: the main space's and
+// the wiki's guide's "main"); a place of no other kind has no limit. Member
+// asks it, and AdminAt, and nothing else reads a limit.
+func limitReaches(p place.Place, user Asker) bool {
+	if p.Kind == place.OfUser {
+		return user.HasPrivate()
+	}
+	limit := p.LimitName()
+	return limit == "" || user.HasSpace(limit)
+}
+
+// AdminAt: user is an admin whose connection reaches the space p (the main
+// one or a made one; limitReaches): what an admin may do at a space they
+// aren't in (manage it, restore it, be told it has ended), a connection
+// given other spaces may not, and as an ended space's name is in no
+// limit, a narrowed one reaches no ended space. At any other place, one
+// of no kind among them, no one is: a reach that can't be told admits no
+// one. Asked under both settings (AdminWrites, UnderBoth) where it is
+// asked alone, and inside another UnderBoth's question under that one's.
+func (ac *Access) AdminAt(user Asker, p place.Place) bool {
+	return (p.Kind == place.OfSpace || p.Kind == place.OfEveryone) && limitReaches(p, user) && ac.AdminWrites(user)
 }
 
 // listedAs: the place whose list says how user is in p: for a task's

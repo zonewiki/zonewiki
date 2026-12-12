@@ -70,8 +70,8 @@ func (sps *Spaces) SpacesOf(rq *content.Req) []SpaceShown {
 func (sps *Spaces) EverySpace(rq *content.Req) []SpaceShown { return sps.adminsSpaces(rq, false) }
 
 // EndedSpaces: the ended spaces, as Ended on the Spaces page shows them to
-// rq's user: those they are in (EndedPlaces), to an admin every one, A–Z
-// by name.
+// rq's user: those they are in (EndedPlaces), to an admin every one their
+// connection reaches (adminsSpaces), A–Z by name.
 func (sps *Spaces) EndedSpaces(rq *content.Req) []SpaceShown {
 	user := rq.User
 	if sps.Settings().IsAdmin(user.Name) {
@@ -89,7 +89,8 @@ func (sps *Spaces) EndedSpaces(rq *content.Req) []SpaceShown {
 
 // adminsSpaces: every space there is a file of that is ended, or every
 // other one (the main one first), as the Spaces page shows them to rq's
-// user, an admin; nil for anyone else.
+// user, an admin: those their connection reaches (AdminAt), and an ended
+// space is in no connection's limit; nil for anyone else.
 func (sps *Spaces) adminsSpaces(rq *content.Req, ended bool) []SpaceShown {
 	user := rq.User
 	if !sps.Settings().IsAdmin(user.Name) {
@@ -98,6 +99,9 @@ func (sps *Spaces) adminsSpaces(rq *content.Req, ended bool) []SpaceShown {
 	var out []SpaceShown
 	pages, named := sps.spacePages(rq), entryNames(sps.Settings())
 	for _, name := range append([]string{place.MainSpaceFile}, sps.SpaceNames()...) {
+		if p, _ := managedPlace(name); !sps.AdminAt(user, p) {
+			continue
+		}
 		if sp, ok := sps.spaceShown(user, name, pages, named); ok && sp.Ended == ended {
 			out = append(out, sp)
 		}
