@@ -152,15 +152,17 @@ func privateChecksSpace(t *testing.T, wk *spacesTestWiki, name string) (people.S
 
 // Only me of a folder of Private whose listing skipped an entry (a socket
 // named as a page, a folder below that can't be listed, in any case of
-// the folder's name) refuses, nothing written: no page re-pointed, no
+// the folder's name, one sorted before its first page too, where the
+// look for folders of the name stops) refuses, nothing written: no page re-pointed, no
 // space's file. Skipped, a page there would keep a plain name of alice's
 // list that the space then reads as its own (keepPlainListsFind).
 func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 	privateChecksEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
-		for _, folder := range []string{"journal", "Journal"} {
+		for _, at := range []string{"journal/deep", "Journal/deep", "journal/aaa"} {
+			folder, _, _ := strings.Cut(at, "/")
 			wk := listNamesWiki(t, map[string]string{"spaces/~/alice/" + folder + "/day": "# Day\n\n[[tasks: list=todo]]\n"})
 			spacesMustList(t, wk, "alice", "todo", true)
-			skip(t, wk, "spaces/~/alice/"+folder+"/deep/odd.md")
+			skip(t, wk, "spaces/~/alice/"+at+"/odd.md")
 			_, err := wk.MakePrivateSpaceOp(access.AsUser("alice"), "journal", "")
 			if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), "spaces/~/alice/journal") || strings.Contains(err.Error(), wk.Cfg.Data) {
 				t.Errorf("%s: %v", folder, err)
