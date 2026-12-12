@@ -43,7 +43,9 @@ type FileChange struct {
 	How  How
 	From string // How Moved: the rel it came from (only with LogAsk.Moves; else a move is a Removed and an Added)
 	// Added, Deleted: its lines (only with LogAsk.Lines, and only for the
-	// asked Rel's change; -1 where binary).
+	// asked Rel's change; a move's as a rename counts them, the lines it
+	// changed; of the file's own text, whatever a committed attribute or
+	// the store's config makes of it; -1 where binary).
 	Added, Deleted int
 }
 

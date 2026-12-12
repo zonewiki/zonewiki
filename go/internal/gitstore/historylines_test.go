@@ -1,0 +1,84 @@
+package gitstore
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+	"zonewiki/internal/storage"
+)
+
+// historyLinesRepo: a repository whose a.md is written, then moved to
+// b.md with a line more (one commit each), a .gitattributes that says
+// "*.md -diff" and a diff program in its config, which a count of the
+// files' own text doesn't follow; its folder, History and the move.
+func historyLinesRepo(t *testing.T) (string, storage.History, storage.Version) {
+	t.Helper()
+	text := "# A\nsome text that stays the same\nand more of it\nand more\n"
+	dir, h := historyMovedRepo(t, "alice", "a.md")
+	historyGitRun(t, dir, "x", time.Now(), "config", "diff.external", "echo EXTERNAL")
+	historyGitWrite(t, dir, ".gitattributes", "*.md -diff\n")
+	historyGitWrite(t, dir, "a.md", text)
+	historyGitRun(t, dir, "alice", time.Now(), "add", "-A")
+	historyGitRun(t, dir, "alice", time.Now(), "commit", "-q", "-m", "Change a")
+	historyGitRun(t, dir, "alice", time.Now(), "mv", "a.md", "b.md")
+	historyGitWrite(t, dir, "b.md", text+"one line more\n")
+	historyGitRun(t, dir, "alice", time.Now(), "commit", "-q", "-am", "Move a")
+	v, err := h.Head(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir, h, v
+}
+
+// Log's Lines count a move to or from the asked file as git counts a
+// rename (the lines the move changed, not the whole file added), and the
+// files' own text whatever a committed .gitattributes or the config's
+// diff program says (a count of "-diff" was -1, binary).
+func TestGitstoreLogCountsAMoveAsARenameOfItsOwnText(t *testing.T) {
+	t.Parallel()
+	_, h, moved := historyLinesRepo(t)
+	var got []storage.FileChange
+	err := h.Log(t.Context(), storage.LogAsk{Rel: "b.md", Max: 1, Files: true, Moves: true, Lines: true}, func(c storage.Change) bool {
+		if c.ID == moved {
+			got = c.Files
+		}
+		return false
+	})
+	if err != nil || len(got) != 1 || got[0].From != "a.md" || got[0].Added != 1 || got[0].Deleted != 0 {
+		t.Errorf("b.md's move: %+v %v, want from a.md +1 -0", got, err)
+	}
+	err = h.Log(t.Context(), storage.LogAsk{Rel: "a.md", Before: moved, Max: 1, Files: true, Lines: true}, func(c storage.Change) bool {
+		got = slices.DeleteFunc(c.Files, func(f storage.FileChange) bool { return f.Rel != "a.md" })
+		return false
+	})
+	if err != nil || len(got) != 1 || got[0].Added != 3 || got[0].Deleted != 1 {
+		t.Errorf("a.md's change: %+v %v, want +3 -1", got, err)
+	}
+}
+
+// Where the count of a move fails (git's diff-tree), Log with Lines is an
+// error, never the move counted as nothing.
+func TestGitstoreLogWhoseMoveCantBeCountedFails(t *testing.T) {
+	_, h, _ := historyLinesRepo(t)
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in diff-tree) echo 'fatal: failing on purpose' >&2; exit 128;; esac; done\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	seen := 0
+	err = h.Log(t.Context(), storage.LogAsk{Rel: "b.md", Files: true, Moves: true, Lines: true}, func(storage.Change) bool {
+		seen++
+		return true
+	})
+	if err == nil {
+		t.Errorf("no error (%d versions handed out)", seen)
+	}
+}

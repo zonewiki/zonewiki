@@ -212,13 +212,60 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 		return err
 	}
 	var lines map[string]map[string]int
+	var ownText []string
 	if ask.Lines {
-		if lines, err = s.lineCounts(ctx, revs, ask.Rel); err != nil {
+		if ownText, err = s.ownTextEnv(ctx); err != nil {
 			return err
 		}
+		if lines, err = s.lineCounts(ctx, ownText, revs, ask.Rel); err != nil {
+			return err
+		}
+		see = s.movesCounted(ctx, ownText, ask.Rel, see, &err)
 	}
 	args, env, in := logArgs(ask, revs)
-	return s.logStream(ctx, env, logKeeper(ask, in, lines, see), args...)
+	if logErr := s.logStream(ctx, env, logKeeper(ask, in, lines, see), args...); logErr != nil {
+		return logErr
+	}
+	return err
+}
+
+// movesCounted: see, handed each change with the lines of its move to or
+// from rel counted as git counts a rename (moveLines; a log of rel alone
+// counts it as all added); a count that fails stops the walk, its error
+// in *failed.
+func (s *Store) movesCounted(ctx context.Context, env []string, rel string, see func(storage.Change) bool, failed *error) func(storage.Change) bool {
+	return func(c storage.Change) bool {
+		for i, f := range c.Files {
+			if f.How != storage.Moved || (f.Rel != rel && f.From != rel) || len(c.Parents) == 0 {
+				continue
+			}
+			if c.Files[i].Added, c.Files[i].Deleted, *failed = s.moveLines(ctx, env, string(c.Parents[0]), string(c.ID), f); *failed != nil {
+				return false
+			}
+		}
+		return see(c)
+	}
+}
+
+// moveLines: the lines the move f added and deleted from the commit
+// parent to id, as git's rename detection counts them (-1 where binary;
+// 0 where git finds no rename between the two names).
+func (s *Store) moveLines(ctx context.Context, env []string, parent, id string, f storage.FileChange) (added, deleted int, err error) {
+	args := append(append([]string{}, logConfig...), "diff-tree", "--no-textconv", "--no-ext-diff", "-M", "-r", "--numstat", "-z", "--end-of-options", parent, id, "--", f.From, f.Rel)
+	r, err := s.historyGit(ctx, "", env, args...)
+	if err != nil {
+		return 0, 0, err
+	} else if r.Code != 0 {
+		return 0, 0, gitFailed("diff-tree --numstat", r)
+	}
+	// -z: a rename is "added\tdeleted\t\0old\0new\0".
+	toks := strings.Split(r.Stdout, "\x00")
+	for i := 0; i+2 < len(toks); i++ {
+		if cols := strings.SplitN(toks[i], "\t", 3); len(cols) == 3 && cols[2] == "" && toks[i+1] == f.From && toks[i+2] == f.Rel {
+			return count(cols[0]), count(cols[1]), nil
+		}
+	}
+	return 0, 0, nil
 }
 
 // logKeeper: what Log hands see of each commit git gives: only those that
@@ -455,11 +502,12 @@ func hasFile(files []storage.FileChange, rel string) bool {
 }
 
 // lineCounts: the lines each commit of revs added and deleted in rel
-// (by id, then by the path git counted them under; -1 where binary), from
+// (by id, then by the path git counted them under; -1 where binary), of
+// its own text (env ownTextEnv's; no textconv nor external diff), from
 // one git log --numstat of rel alone: never a whole commit's count.
-func (s *Store) lineCounts(ctx context.Context, revs []string, rel string) (map[string]map[string]int, error) {
-	args := append(append([]string{}, logConfig...), "log", "-z", "--format=%x1e%H", "--numstat", "--diff-merges=first-parent", "--end-of-options")
-	r, err := s.historyGit(ctx, "", nil, append(append(args, revs...), "--", rel)...)
+func (s *Store) lineCounts(ctx context.Context, env, revs []string, rel string) (map[string]map[string]int, error) {
+	args := append(append([]string{}, logConfig...), "log", "-z", "--format=%x1e%H", "--numstat", "--no-textconv", "--no-ext-diff", "--diff-merges=first-parent", "--end-of-options")
+	r, err := s.historyGit(ctx, "", env, append(append(args, revs...), "--", rel)...)
 	if err != nil {
 		return nil, err
 	} else if r.Code != 0 {

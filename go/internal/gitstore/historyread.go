@@ -98,13 +98,10 @@ func (s *Store) Diff(ctx context.Context, ask storage.DiffAsk) (string, error) {
 			return "", fmt.Errorf("%w: the file %q", storage.ErrBadScope, rel)
 		}
 	}
-	tree, err := s.historyGit(ctx, "", nil, "hash-object", "-t", "tree", "--stdin")
+	env, err := s.ownTextEnv(ctx)
 	if err != nil {
 		return "", err
-	} else if tree.Code != 0 {
-		return "", gitFailed("hash-object", tree)
 	}
-	env := []string{"GIT_ATTR_SOURCE=" + strings.TrimSpace(tree.Stdout)}
 	if ask.To == "" && ask.From == "" {
 		return s.unversionedDiff(ctx, env, rels[0])
 	}
@@ -119,6 +116,21 @@ func (s *Store) Diff(ctx context.Context, ask storage.DiffAsk) (string, error) {
 		return "", gitFailed(args[0], r)
 	}
 	return r.Stdout, nil
+}
+
+// ownTextEnv: the environment of a git that diffs or counts the files'
+// own text (Diff, Log's Lines): the attributes of no tree (the empty
+// tree's, GIT_ATTR_SOURCE), so that a .gitattributes committed in the
+// wiki ("*.md -diff") neither makes a diff "Binary files differ" nor its
+// counts 0.
+func (s *Store) ownTextEnv(ctx context.Context) ([]string, error) {
+	tree, err := s.historyGit(ctx, "", nil, "hash-object", "-t", "tree", "--stdin")
+	if err != nil {
+		return nil, err
+	} else if tree.Code != 0 {
+		return nil, gitFailed("hash-object", tree)
+	}
+	return []string{"GIT_ATTR_SOURCE=" + strings.TrimSpace(tree.Stdout)}, nil
 }
 
 // diffArgs: the git diff of ask's versions (From, To or both), as git
