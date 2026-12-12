@@ -1,6 +1,7 @@
 package spaces
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -169,7 +170,7 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 			want = msgMakePrivateUnkeptAdmin.With("spaces/~/alice/solo", "spaces/solo").String()
 		}
 		wk.PagesMu.Lock()
-		mk, err := wk.planMakePrivate(alice, "solo")
+		mk, err := wk.planMakePrivate(alice, "solo", true)
 		if err != nil {
 			wk.PagesMu.Unlock()
 			t.Fatal(err)
@@ -205,7 +206,7 @@ func TestMakePrivatesEndSaysAnInnerRefusalAfterTheMove(t *testing.T) {
 	wk := endUnkeptWiki(t, true, true, "notes.txt")
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	mk, err := wk.planMakePrivate(access.AsUser("alice"), "solo")
+	mk, err := wk.planMakePrivate(access.AsUser("alice"), "solo", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,5 +219,87 @@ func TestMakePrivatesEndSaysAnInnerRefusalAfterTheMove(t *testing.T) {
 	want := msgStoppedWhy.With(msgMakePrivateEmptyNotEnded.With(mk.to, mk.space.Title), refusal.ErrNotFound.Error()).String()
 	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || re.Text() != want {
 		t.Errorf("told %v, not a conflict %q", err, want)
+	}
+}
+
+// With git off, an upload in the space keeps Make private from being
+// done, so End's question to one alone in it doesn't offer it: it says
+// the files stay, not "choose Make private".
+func TestEndOffersNoMakePrivateWhereAnUploadIsntKept(t *testing.T) {
+	t.Parallel()
+	wk := spacesOpsWiki(t)
+	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+	spacesPutTestFile(t, wk, "spaces/shed/_assets/a.pdf", "pdf")
+	want := msgSpaceEndAloneFiles.With(msgSpaceEndFilesAsk.With("The shed")).String()
+	if got := endFilesWordsAsked(t, wk, "", false); got != want {
+		t.Errorf("asked\n%q\nwant\n%q", got, want)
+	}
+}
+
+// A git that can't say what it keeps refuses, the files taken for unkept,
+// and its error goes to the log, never into the answer; the files are
+// logged once a refusal, not each time End's question asks whether Make
+// private would be done (MakePrivateYes).
+func TestTheUnkeptFilesAndGitsErrorAreLoggedOnceARefusal(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := endUnkeptWiki(t, false, false, "_assets/a.png")
+	var err error
+	if log := spacesStderrOf(t, func() { wk.MakePrivateYes(access.AsUser("alice"), "solo") }); strings.Contains(log, "a.png") {
+		t.Errorf("the offer logged %q", log)
+	}
+	log := spacesStderrOf(t, func() { err = makePrivateNow(t, wk, access.AsUser("alice"), "solo") })
+	if strings.Count(log, "spaces/solo/_assets/a.png") != 1 || err == nil {
+		t.Errorf("refused %v, logged %q", err, log)
+	}
+
+	wk = endUnkeptWiki(t, true, true, "notes.txt")
+	if err := os.Rename(filepath.Join(wk.Cfg.Data, ".git"), filepath.Join(wk.Cfg.Data, ".git-gone")); err != nil {
+		t.Fatal(err)
+	}
+	log = spacesStderrOf(t, func() { err = makePrivateNow(t, wk, access.AsUser("alice"), "solo") })
+	if err == nil || err.Error() != msgSpaceEndUnkept.With("spaces/solo").String() || strings.Contains(err.Error(), wk.Cfg.Data) {
+		t.Errorf("told %v", err)
+	}
+	if !strings.Contains(log, "git can't say which files of spaces/solo/ it keeps: ") {
+		t.Errorf("git's error not logged: %q", log)
+	}
+}
+
+// The recheck's refusal after the pages moved says why the lists' moves
+// stopped, as the other answers then do: a refusal's words with it, a
+// failure (the private space's file not written, a move not committed)
+// after it, still saying the pages moved.
+func TestMakePrivatesUnkeptRecheckSaysWhyTheListsStopped(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	failed := errors.New("the file can't be written")
+	for _, stop := range []error{refusal.Refuse(msgSpaceEndHow), failed} {
+		wk := endUnkeptWiki(t, true, true, "notes.txt")
+		wk.PagesMu.Lock()
+		mk, err := wk.planMakePrivate(access.AsUser("alice"), "solo", true)
+		if err != nil {
+			wk.PagesMu.Unlock()
+			t.Fatal(err)
+		}
+		spacesPutFile(t, wk, "spaces/solo/b.txt", []byte("not in git\n"))
+		path, unlock, err := wk.LockSpaceFile("solo")
+		if err != nil {
+			wk.PagesMu.Unlock()
+			t.Fatal(err)
+		}
+		err = wk.endMadePrivate(access.AsUser("alice"), mk, path, stop, stop == failed)
+		unlock()
+		wk.PagesMu.Unlock()
+		said := msgMakePrivateUnkept.With(mk.to, mk.from)
+		re, ok := refusal.RefusalOf(err)
+		switch {
+		case stop != failed && (!ok || re.Kind != refusal.RefusedConflict || re.Text() != msgStoppedWhy.With(said, msgSpaceEndHow.With().String()).String()):
+			t.Errorf("stopped by a refusal: told %v", err)
+		case stop == failed && (ok || !errors.Is(err, failed) || !strings.HasPrefix(err.Error(), said.String())):
+			t.Errorf("stopped by a failure: told %v", err)
+		}
 	}
 }

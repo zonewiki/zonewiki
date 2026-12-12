@@ -119,7 +119,7 @@ func TestMakePrivatesMoveRefusesWhatItsListingSkipped(t *testing.T) {
 		wk := spacesSpacesWiki(t)
 		spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 		alice := access.AsUser("alice")
-		mk, err := wk.planMakePrivate(alice, "shed")
+		mk, err := wk.planMakePrivate(alice, "shed", true)
 		if err != nil {
 			t.Fatal(err)
 		}

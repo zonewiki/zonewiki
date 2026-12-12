@@ -337,7 +337,7 @@ func TestMakePrivateStoppedAfterTheMoveIsFinishedByMakePrivateAgain(t *testing.T
 	wk := makePrivateWiki(t)
 	alice := access.AsUser("alice")
 	wk.PagesMu.Lock()
-	mk, err := wk.planMakePrivate(alice, "shed")
+	mk, err := wk.planMakePrivate(alice, "shed", true)
 	if err == nil {
 		_, _, _, err = wk.MoveFolderPages(alice, mk.from, mk.to, "", mk.paths)
 	}

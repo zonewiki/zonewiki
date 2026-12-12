@@ -883,12 +883,12 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText s
 // whose delete or move of its pages would lose what else its folder holds
 // (others: FolderHolds), which their questions don't count, the folder
 // being removed after them (RemovePlaceFolder): nil where git keeps each
-// as it is (unkept). Asked before anything moves; the files go to the
-// log only, and who is told to move them is user if an admin, else an
+// as it is (unkeptFiles). Asked before anything moves; the files go to
+// the log only, and who is told to move them is user if an admin, else an
 // admin (the words only: no one gets to do more).
 func (sps *Spaces) endUnkeptRefused(user access.Asker, folder string, others []string) error {
 	switch {
-	case !sps.unkept(folder, others):
+	case !sps.unkeptLogged(folder, sps.unkeptFiles(folder, others), true):
 		return nil
 	case sps.AdminWrites(user):
 		return refusal.Refuse(msgSpaceEndUnkeptAdmin, folder)
@@ -900,36 +900,55 @@ func (sps *Spaces) endUnkeptRefused(user access.Asker, folder string, others []s
 // deletes the space's uploads too (UploadFiles), unasked, so git must
 // keep them as well; moved: its pages are in Private already (the end's
 // recheck), said as a conflict that Make private again finishes, never
-// that nothing was changed.
+// that nothing was changed. The files are logged where mk.logs.
 func (sps *Spaces) makePrivateUnkept(user access.Asker, mk makePrivate, others []string, moved bool) error {
-	others = append(others, sps.UploadFiles(mk.from)...)
+	files := sps.unkeptFiles(mk.from, append(others, sps.UploadFiles(mk.from)...))
+	admin := sps.AdminWrites(user)
 	switch {
-	case !moved:
-		return sps.endUnkeptRefused(user, mk.from, others)
-	case !sps.unkept(mk.from, others):
+	case !sps.unkeptLogged(mk.from, files, mk.logs):
 		return nil
-	case sps.AdminWrites(user):
+	case !moved && admin:
+		return refusal.Refuse(msgSpaceEndUnkeptAdmin, mk.from)
+	case !moved:
+		return refusal.Refuse(msgSpaceEndUnkept, mk.from)
+	case admin:
 		return refusal.RefuseAs(refusal.RefusedConflict, msgMakePrivateUnkeptAdmin, mk.to, mk.from)
 	}
 	return refusal.RefuseAs(refusal.RefusedConflict, msgMakePrivateUnkept, mk.to, mk.from)
 }
 
-// unkept: one of the files others (by paths in the wiki) of the folder
-// isn't kept by git as it is (tracked, unchanged), logged; a git that
-// can't say, or none, keeps nothing.
-func (sps *Spaces) unkept(folder string, others []string) bool {
+// unkeptLogged: files of folder aren't kept by git (unkeptFiles), named
+// in the log where logs (once a refusal).
+func (sps *Spaces) unkeptLogged(folder string, files []string, logs bool) bool {
+	if len(files) > 0 && logs {
+		oplog.Logf("ending: %s/ holds what isn't its pages and git doesn't keep as it is: %q", folder, files)
+	}
+	return len(files) > 0
+}
+
+// unkeptFiles: those of the files others (by paths in the wiki) of the
+// folder that git doesn't keep as it is (tracked, unchanged); all of them
+// where git can't say, or there is none, why logged (never told: the
+// answer names no path but the folder).
+func (sps *Spaces) unkeptFiles(folder string, others []string) []string {
 	if len(others) == 0 {
-		return false
+		return nil
 	}
 	tracked, err := sps.TrackedFiles(others)
-	all, ok := sps.AllCommitted(others...)
+	if err != nil {
+		oplog.Logf("ending: git can't say which files of %s/ it keeps: %v", folder, err)
+		return others
+	}
+	if all, ok := sps.AllCommitted(others...); !all || !ok {
+		return others // not all committed as they are, or git can't say (off)
+	}
+	var files []string
 	for _, rel := range others {
-		if err != nil || !tracked[rel] || !all || !ok {
-			oplog.Logf("ending: %s/ holds what isn't its pages and git doesn't keep as it is: %q", folder, others)
-			return true
+		if !tracked[rel] {
+			files = append(files, rel)
 		}
 	}
-	return false
+	return files
 }
 
 // spaceTasks: what the task folder of the space sp holds (OwnerHolds),
@@ -2011,6 +2030,9 @@ type makePrivate struct {
 	// moves: the space's pages, each to its name in Private, as the plan
 	// listed them (folderMoves), whole: what its question's yes is to.
 	moves map[string]string
+	// logs: a refusal for files git doesn't keep names them in the log
+	// (makePrivateUnkept); not where only the offer is asked.
+	logs bool
 }
 
 // OffersMakePrivate: Manage… of the made space name offers user Make
@@ -2046,7 +2068,7 @@ func (sps *Spaces) OffersMakePrivate(user access.Asker, name string) bool {
 // Make private again then takes the steps not yet taken (makePrivateAgain:
 // what is on disk tells which), asked anew. The caller holds PagesMu.
 func (sps *Spaces) MakePrivateOp(user access.Asker, name, confirmed string) error {
-	mk, err := sps.planMakePrivate(user, name)
+	mk, err := sps.planMakePrivate(user, name, true)
 	if err != nil {
 		return err
 	}
@@ -2059,7 +2081,7 @@ func (sps *Spaces) MakePrivateOp(user access.Asker, name, confirmed string) erro
 // MakePrivateYes: what a yes to making the made space name private is
 // for user (MakePrivateOp); "" where it is refused.
 func (sps *Spaces) MakePrivateYes(user access.Asker, name string) string {
-	mk, err := sps.planMakePrivate(user, name)
+	mk, err := sps.planMakePrivate(user, name, false) // a question's offer: no refusal to log
 	if err != nil {
 		return ""
 	}
@@ -2074,9 +2096,11 @@ func (sps *Spaces) MakePrivateYes(user access.Asker, name string) string {
 // holds no longer once another page, entry or task is there. One that finishes a
 // Make private that stopped (makePrivateAgain) asks its own question,
 // saying what is there already, so the first one's yes doesn't answer it.
-func (sps *Spaces) planMakePrivate(user access.Asker, name string) (makePrivate, error) {
+// logs: a refusal for unkept files names them in the log (not for
+// MakePrivateYes, which End's question asks each time).
+func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (makePrivate, error) {
 	sp, p, err := sps.spaceToManage(user, name)
-	mk := makePrivate{space: sp, from: p.Folder(), to: place.PrivateSpaceFolder(user.Name, name)}
+	mk := makePrivate{space: sp, from: p.Folder(), to: place.PrivateSpaceFolder(user.Name, name), logs: logs}
 	switch {
 	case err == nil && !sps.Sees(p, user):
 		err = refusal.ErrNotFound // an admin who isn't in it: no space of theirs
@@ -2443,7 +2467,7 @@ func (sps *Spaces) endMadePrivate(user access.Asker, mk makePrivate, path string
 func (sps *Spaces) endEmptyMadePrivate(user access.Asker, mk makePrivate, path string, stop error) (left, err error) {
 	_, _, others := sps.FolderHolds(mk.from)
 	if unkept := sps.makePrivateUnkept(user, mk, others, true); unkept != nil {
-		return unkept, nil
+		return unkeptStopped(unkept, stop), nil
 	}
 	end, err := sps.planSpaceEnd(user, mk.space.Name, SpacePagesDelete, "", "")
 	if err != nil {
@@ -2464,6 +2488,22 @@ func (sps *Spaces) endEmptyMadePrivate(user access.Asker, mk makePrivate, path s
 		})
 	})
 	return nil, content.ErrOrElse(err, swept)
+}
+
+// unkeptStopped: the refusal unkept of ending mk's made space after its
+// pages moved (makePrivateUnkept), with why the lists' moves stopped
+// (stop) as the other answers then say it: a refusal's words with it,
+// else what failed (a list's move not committed, the private space's
+// file not written) after it.
+func unkeptStopped(unkept, stop error) error {
+	re, _ := refusal.RefusalOf(unkept)
+	if why, ok := refusal.RefusalOf(stop); ok {
+		return refusal.RefuseSaid(refusal.RefusedConflict, msgStoppedWhy.With(re.Said, why.Text()))
+	}
+	if stop != nil {
+		return pagefiles.WriteFailed(re.Text(), stop)
+	}
+	return unkept
 }
 
 // madePrivateLeft: the refusal of ending mk's made space while its task
