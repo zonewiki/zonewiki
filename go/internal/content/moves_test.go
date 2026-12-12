@@ -1303,8 +1303,9 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		}},
 	}
 	for _, kind := range []string{"page", "task"} {
-		if kind == "page" && os.Geteuid() == 0 {
-			continue // root writes into a read-only folder
+		if kind == "page" && !folderModeHolds(t) {
+			t.Log("pages not tried: this process writes into a read-only folder")
+			continue
 		}
 		for _, d := range doors {
 			said := map[string]string{}

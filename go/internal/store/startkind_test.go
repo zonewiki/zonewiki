@@ -287,7 +287,7 @@ func TestStartKindCountsOnlyAFolderThatHoldsAFile(t *testing.T) {
 		t.Errorf("empty and dot-named only: %v %v", kind, err)
 	}
 	locked := filepath.Join(st.Cfg.Data, "private", "x", "y")
-	if os.Geteuid() != 0 {
+	if folderModeHolds(t) {
 		if err := os.Chmod(locked, 0); err != nil {
 			t.Fatal(err)
 		}

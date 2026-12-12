@@ -271,7 +271,7 @@ func listsContentTitles(tasks []*access.Task) []string {
 // (relist).
 func listsContentUnlistedListsWiki(t *testing.T, mode os.FileMode) (cn *Content, relist func()) {
 	t.Helper()
-	if os.Geteuid() == 0 {
+	if !folderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	cn = testContent(t, map[string]string{"notes/a": "# A\n"})

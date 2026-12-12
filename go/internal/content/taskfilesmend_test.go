@@ -180,7 +180,7 @@ func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	users := filepath.Join(cn.Cfg.Data, "spaces", "~")
-	if os.Geteuid() != 0 {
+	if folderModeHolds(t) {
 		if err := os.Chmod(users, 0); err != nil {
 			t.Fatal(err)
 		}

@@ -79,7 +79,7 @@ func TestAnExportStopsWhereAListsFolderCantBeListed(t *testing.T) {
 // space then is hers at once, its tasks no longer found by bob.
 func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
 	t.Parallel()
-	if os.Geteuid() == 0 {
+	if !folderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	for _, mode := range listsContentUnlistedListsModes {
@@ -160,7 +160,7 @@ func TestArchivesStopWhereAListsOwnFolderCantBeListed(t *testing.T) {
 // A month's filing where a list's own folder can't be listed: the archive
 // it can't see is never rewritten without its tasks (refused, retry).
 func TestFilingKeepsTheArchiveOfAnUnlistedList(t *testing.T) {
-	if os.Geteuid() == 0 {
+	if !folderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	cn := testContent(t, map[string]string{"notes/a": "# A\n"})

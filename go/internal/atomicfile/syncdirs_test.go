@@ -74,7 +74,7 @@ func TestSyncDirsIgnoresOnlyAFolderThatCantSync(t *testing.T) {
 
 // A folder that can't be opened is an error, not a folder synced.
 func TestSyncDirsFailsOnAFolderItCantOpen(t *testing.T) {
-	if os.Geteuid() == 0 {
+	if !folderModeHolds(t) {
 		t.Skip("root opens any folder")
 	}
 	top := t.TempDir()

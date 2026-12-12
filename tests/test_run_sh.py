@@ -7,6 +7,7 @@ touch this repo's.
 """
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -407,10 +408,13 @@ def test_test_checks_the_server_then_runs_pytest_against_it(sandbox):
     assert "gofmt -l ." in run and "go vet ./..." in run and "go test -race -cover -coverprofile=\"$prof\" -timeout 20m ./..." in run and "--ignore=tests/e2e" in run
     # Each package's own coverage, from the race run (scripts/owncoverage.sh).
     assert '-timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&' in run
-    # The Go tests without root's DAC capabilities, so the unreadable-file
-    # tests run rather than skip; pytest keeps them.
-    assert "setpriv --bounding-set=-dac_override,-dac_read_search go test -race" in run
+    # Every Go test run (race, no-simd, faultpoints, sqlitestore) without
+    # root's DAC capabilities, so the unreadable-file tests run rather than
+    # skip; pytest keeps them.
+    assert 'nodac="setpriv --bounding-set=-dac_override,-dac_read_search"' in run
     assert run.count("setpriv") == 1
+    runs = re.findall(r"(\S+) go test [-.]", run)  # the word before each run (or a heading's "==>")
+    assert runs.count("$nodac") == 5 and set(runs) == {"$nodac", "\"==>"}, runs
     assert run.rstrip().endswith("tests/test_routes.py -k Auth")
 
 

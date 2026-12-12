@@ -17,7 +17,7 @@ import (
 // are older than the process's start, as a kill before it left them, in
 // the pages' folders too; one newer (a write running now) is left.
 func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
-	if os.Geteuid() == 0 {
+	if !folderModeHolds(t) {
 		t.Skip("root reads a folder without read permission")
 	}
 	wk := importOpWiki(t)

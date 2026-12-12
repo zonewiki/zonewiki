@@ -353,10 +353,10 @@ case "${1:-up}" in
     else
       say "Running the tests in the tools image: gofmt, go vet, go test -race, then pytest…"
     fi
-    # The Go tests run without the capabilities that let the image's user,
-    # root, read and write past a file's mode (setpriv drops DAC_OVERRIDE and
-    # DAC_READ_SEARCH), so the tests of a file or folder Zonewiki can't read
-    # run instead of skipping. The Go tests alone: pytest and the writes into
+    # Each run of the Go tests goes without the capabilities that let the
+    # image's user, root, read and write past a file's mode (setpriv drops
+    # DAC_OVERRIDE and DAC_READ_SEARCH), so the tests of a file or folder
+    # Zonewiki can't read run instead of skipping. The Go tests alone: pytest and the writes into
     # the repo keep them, as a repo copied in (CI) or mounted by a rootful
     # engine belongs to another user.
     # ZONE_TEST_RACE=1: the server the API tests start is built with the race
@@ -366,11 +366,12 @@ case "${1:-up}" in
        (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
          go vet ./...) || exit 1
        gotests() {
+         nodac="setpriv --bounding-set=-dac_override,-dac_read_search"
          cd go && echo "==> go test -race, and each package'"'"'s own coverage" >&2 && prof=$(mktemp) &&
-           CGO_ENABLED=1 setpriv --bounding-set=-dac_override,-dac_read_search go test -race -cover -coverprofile="$prof" -timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&
-           echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= go test ./internal/encoder &&
-           echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints ./internal/atomicfile ./internal/store ./internal/wiki && go test -tags faultpoints ./internal/atomicfile ./internal/store && go test -tags faultpoints -run '^TestNamingKilled' ./internal/wiki &&
-           echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore && go test -tags sqlitestore ./internal/sqlitestore &&
+           CGO_ENABLED=1 $nodac go test -race -cover -coverprofile="$prof" -timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&
+           echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= $nodac go test ./internal/encoder &&
+           echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints ./internal/atomicfile ./internal/store ./internal/wiki && $nodac go test -tags faultpoints ./internal/atomicfile ./internal/store && $nodac go test -tags faultpoints -run '^TestNamingKilled' ./internal/wiki &&
+           echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore && $nodac go test -tags sqlitestore ./internal/sqlitestore &&
            go build -tags sqlitestore -o /dev/null . && plain=$(mktemp) && go build -o "$plain" . && sh ../scripts/released-modules.sh "$plain"
        }
        if [ -z "$ZONE_TESTS_TOGETHER" ]; then

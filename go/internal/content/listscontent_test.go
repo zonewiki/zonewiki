@@ -585,7 +585,7 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 // task files again, rather than taking them for filed.
 func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
 	t.Parallel()
-	if os.Geteuid() == 0 {
+	if !folderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	cn := testContent(t, nil)
@@ -618,7 +618,7 @@ func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
 // still goes on.
 func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 	t.Parallel()
-	if os.Geteuid() == 0 {
+	if !folderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	for _, mode := range []os.FileMode{0o000, 0o111, 0o311} {

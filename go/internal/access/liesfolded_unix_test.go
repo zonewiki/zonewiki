@@ -13,7 +13,7 @@ import (
 // the name lies there: the name reads as taken (fail closed); one that
 // isn't there is nothing, and a listed one answers as it holds.
 func TestLiesFoldedTakesAFolderItCantList(t *testing.T) {
-	if os.Geteuid() == 0 {
+	if !folderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	dir := t.TempDir()
@@ -39,7 +39,7 @@ func TestLiesFoldedTakesAFolderItCantList(t *testing.T) {
 // A spaces/ or spaces/~/ that can't be listed is no proof that nothing
 // stray lies there: the start's warnings get the error, not an empty list.
 func TestStrayFoldersCantBeListed(t *testing.T) {
-	if os.Geteuid() == 0 {
+	if !folderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
 	ac := testAccess(t, map[string]string{"spaces/~/carol/c": "# C\n", "spaces/loose": "# L\n"})

@@ -118,7 +118,7 @@ func TestDanglingLinkStaysALink(t *testing.T) {
 // takes place, so the durable write did, though the folder can't be opened
 // for its sync: no error.
 func TestSyncErrorAfterTheRenameIsNoFailure(t *testing.T) {
-	if os.Geteuid() == 0 {
+	if !folderModeHolds(t) {
 		t.Skip("root opens any folder")
 	}
 	dir := filepath.Join(t.TempDir(), "d")
