@@ -321,10 +321,18 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable b
 			return nil, err
 		}
 	}
-	if durable && len(tl.writes) > gains {
-		tl.writes[len(tl.writes)-1].Durable = true
+	if durable {
+		tl.endBarrier(gains)
 	}
 	return tl, nil
+}
+
+// endBarrier: the last of tl's writes after its first gains a barrier,
+// where there is one (writePlanned: a write between owners).
+func (tl *taskLanding) endBarrier(gains int) {
+	if len(tl.writes) > gains {
+		tl.writes[len(tl.writes)-1].Durable = true
+	}
 }
 
 // leaving: of old, what a file held, the tasks that go to another file
@@ -647,10 +655,8 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	s.settle(tl, d, err)
 	if err != nil && !errors.Is(err, storage.ErrNotCommitted) {
 		s.uncarry(moved)
-		if len(tl.writes) > 0 && own > 0 { // refused before placing: also alone, as landOrAlso
-			if _, aerr := s.landTasks(user, message, &taskLanding{}, also[:own]); aerr != nil {
-				oplog.Logf("%s: the files written before it not committed: %v", message, aerr)
-			}
+		if len(tl.writes) > 0 { // refused before placing: also alone, as landOrAlso
+			s.landAlso(user, message, also[:own])
 		}
 	}
 	if errors.Is(err, storage.ErrChanged) {
@@ -760,8 +766,15 @@ func (s *Store) landOrAlso(user asker.Asker, message string, tl *taskLanding, er
 		return s.landTasks(user, message, tl, also)
 	}
 	s.Touched()
-	if _, aerr := s.landTasks(user, message, &taskLanding{}, also); aerr != nil {
-		oplog.Logf("%s: the files written before it not committed: %v", message, aerr)
-	}
+	s.landAlso(user, message, also)
 	return "", err
+}
+
+// landAlso: also, files written above the store before a task write
+// that was refused, committed alone as they are (none: nothing), what
+// fails logged.
+func (s *Store) landAlso(user asker.Asker, message string, also []string) {
+	if _, err := s.landTasks(user, message, &taskLanding{}, also); err != nil {
+		oplog.Logf("%s: the files written before it not committed: %v", message, err)
+	}
 }
