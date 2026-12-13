@@ -383,7 +383,8 @@ func changesIn(c storage.Change, in storage.Scope, folded bool) bool {
 
 // logStream: git log with args, each commit read (logParse) handed to
 // keep until it answers false; an error where git failed, though some
-// were handed.
+// were handed (the last commit, read at git's end, is handed only once
+// git exited 0: git may have died within it, its files cut short).
 func (s *Store) logStream(ctx context.Context, env []string, keep func(storage.Change) bool, args ...string) error {
 	return s.logStreamIn(ctx, "", env, keep, args...)
 }
@@ -396,24 +397,29 @@ func (s *Store) logStreamIn(ctx context.Context, input string, env []string, kee
 	}
 	call.Input, call.Env = input, env
 	var parseErr error
+	var last *storage.Change
 	r := repo.Stream(ctx, call, func(out io.Reader) bool {
-		stopped, err := logParse(out, keep)
-		parseErr = err
-		return stopped || err != nil
+		var stopped bool
+		last, stopped, parseErr = logParse(out, keep)
+		return stopped || parseErr != nil
 	}, args...)
 	switch {
 	case parseErr != nil:
 		return parseErr
 	case r.Code != 0:
 		return gitFailed("log", r)
+	case last != nil:
+		keep(*last)
 	}
 	return ctx.Err()
 }
 
 // logParse: the commits of git log -z with logFormat (and --name-status,
 // -m: a merge once a parent, read as one, each file once), each handed to
-// keep; stopped where keep answered false.
-func logParse(out io.Reader, keep func(storage.Change) bool) (stopped bool, err error) {
+// keep but the last, read at the output's end, which is returned
+// unhanded (whole only if git exited 0); stopped where keep answered
+// false.
+func logParse(out io.Reader, keep func(storage.Change) bool) (last *storage.Change, stopped bool, err error) {
 	br := bufio.NewReaderSize(out, 64<<10)
 	next := func() (string, bool) {
 		tok, err := br.ReadString(0)
@@ -427,26 +433,26 @@ func logParse(out io.Reader, keep func(storage.Change) bool) (stopped bool, err 
 		tok, ok := next()
 		switch {
 		case !ok:
-			return cur != nil && !keep(*cur), nil
+			return cur, false, nil
 		case strings.HasPrefix(tok, "\x1e"):
 			c, err := logCommit(tok[1:], next)
 			if err != nil {
-				return false, err
+				return nil, false, err
 			}
 			if cur != nil && cur.ID == c.ID {
 				continue // a merge's next parent
 			}
 			if cur != nil && !keep(*cur) {
-				return true, nil
+				return nil, true, nil
 			}
 			cur = &c
 		case strings.TrimLeft(tok, "\n") != "":
 			if cur == nil {
-				return false, fmt.Errorf("gitstore: git log gave a file before a commit: %q", tok)
+				return nil, false, fmt.Errorf("gitstore: git log gave a file before a commit: %q", tok)
 			}
 			fc, err := logFile(strings.TrimLeft(tok, "\n"), next)
 			if err != nil {
-				return false, err
+				return nil, false, err
 			}
 			if !hasFile(cur.Files, fc.Rel) {
 				cur.Files = append(cur.Files, fc)

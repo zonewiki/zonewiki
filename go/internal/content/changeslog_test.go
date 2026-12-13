@@ -313,3 +313,36 @@ func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
 		t.Error("the commit of no file undone")
 	}
 }
+
+// A git log that dies within the commit the list stops at (a broken tree
+// mid-diff: the commit's head and some of its files printed, then exit
+// 128) is an error, never that commit with the files git got to: a
+// hidden file cut off would be neither hidden nor scrubbed from its
+// message (review b6-4b1b1 F1).
+func TestChangesLogCutShortByGitIsAnError(t *testing.T) {
+	cn := importOpContent(t)
+	pastContentWriteRel(t, cn, "a.md", "# A\n")
+	pastContentWriteRel(t, cn, "secret/b.md", "# B\n")
+	for _, args := range [][]string{{"add", "-f", "a.md", "secret/b.md"}, {"-c", "user.name=a", "-c", "user.email=a@zone", "commit", "-q", "-m", "Update both"}} {
+		if r := cn.RunGit(args...); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin := t.TempDir()
+	out := filepath.Join(bin, "out")
+	script := "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = log ] && {\n" + real + " \"$@\" > " + out + "\n" +
+		"off=$(grep -abo 'secret/' " + out + " | head -n1 | cut -d: -f1)\nhead -c $((off-2)) " + out +
+		"\necho 'fatal: unable to read tree' >&2\nexit 128\n}; done\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	see := func(sha, path string) bool { return !strings.HasPrefix(path, "secret/") }
+	if entries, err := cn.changesLog("", nil, 1, see, nil); err == nil {
+		t.Errorf("a log git cut short (exit 128) read as whole: %+v", entries)
+	}
+}
