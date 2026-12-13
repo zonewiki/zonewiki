@@ -78,17 +78,16 @@ func (cn *Content) landTaskDrafts(byAuthor map[string][]string) error {
 		}
 		slices.Sort(ids)
 		said := commitwords.TasksUncommittedSaved.Say()
-		for _, l := range []store.Landing{
-			{User: author, Message: history.WithTrailers(said, history.TaskTrailers(slices.Compact(ids))), Paths: read},
-			{User: author, Message: said, Paths: unread},
-		} {
+		land := func(l store.Landing) {
 			if len(l.Paths) == 0 {
-				continue
+				return
 			}
 			if _, err := cn.Land(l); err != nil { // logged by Land
 				errs = append(errs, err)
 			}
 		}
+		land(store.Landing{User: author, Message: history.WithTrailers(said, history.TaskTrailers(slices.Compact(ids))), Paths: read})
+		land(store.Landing{User: author, Message: said, Paths: unread})
 	}
 	return errors.Join(errs...)
 }
