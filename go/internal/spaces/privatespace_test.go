@@ -1,29 +1,12 @@
 package spaces
 
 import (
-	"slices"
-	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 )
-
-// Released Zonewiki (0.8.0) reads .zone/spaces/ flat and skips every entry
-// whose name is no space's: ~alice is none, so its files are no made
-// space's, in the book or in what the commands list.
-func TestAPrivateSpacesFileIsNoMadeSpaces(t *testing.T) {
-	wk := spacesSpacesWiki(t)
-	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
-	names, err := wk.spaceFileNames()
-	if err != nil || slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "~") || n == "journal" }) {
-		t.Errorf("%v %v", names, err)
-	}
-	if slices.Contains(wk.SpaceNames(), "journal") || wk.Settings().Spaces().Space("~alice") != nil {
-		t.Error("a made space")
-	}
-}
 
 // A user never loses sight of their own pages because a private space's
 // file is there: the personal folder's view lists the space's folder among

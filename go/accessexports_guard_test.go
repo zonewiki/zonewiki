@@ -49,6 +49,8 @@ var accessExports = []string{
 	"Access.WalkPages",
 	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
 	"Access.WritesIn", "Access.WriteSpaceFile",
+	// The spaces' files read for spaces' operations (spacefileread.go).
+	"Access.ReadSpace", "Access.ReadSpaceFile", "Access.SpaceFileNames", "Access.SpaceFileThere", "Access.SpacesLog", "Access.WithSpaceFiles",
 	// Operations listed for the doors once, which no door calls now:
 	// content, the wiki and their tests ask them (HideNames and PlaceWho
 	// only tests).

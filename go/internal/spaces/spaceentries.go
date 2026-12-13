@@ -28,7 +28,6 @@ package spaces
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"unicode"
@@ -142,26 +141,6 @@ func keptNameCome(before, after *people.Settings) error {
 	return nil
 }
 
-// spaceFileNames: the spaces' files in .zone/spaces/, A–Z: each made
-// space's and the main space's; a temporary file, a lock, a name no space
-// has are none.
-func (sps *Spaces) spaceFileNames() ([]string, error) {
-	entries, err := os.ReadDir(sps.StatePath(people.SpaceFilesDir))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, e := range entries {
-		if n := e.Name(); (place.SpaceName(n) || n == place.MainSpaceFile) && e.Type().IsRegular() {
-			out = append(out, n)
-		}
-	}
-	return out, nil
-}
-
 // rewriteEntries: in every space's list (the main space's too), each entry
 // that names a key of change ("member", "@ops") taken out where its value is
 // "", else carried to the value with the role it had ("@old:owns" →
@@ -176,7 +155,7 @@ func (sps *Spaces) rewriteEntries(by string, change map[string]string, stop bool
 	if len(change) == 0 {
 		return "", nil
 	}
-	names, err := sps.spaceFileNames()
+	names, err := sps.SpaceFileNames()
 	if err != nil {
 		return people.StateDirName + "/" + people.SpaceFilesDir, err
 	}
@@ -207,16 +186,13 @@ func (sps *Spaces) rewriteSpaceMembers(by, name string, change map[string]string
 		return err
 	}
 	defer unlock()
-	b, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	was, there, err := sps.ReadSpaceFile(name)
+	if err != nil || !there {
 		return err
 	}
 	line := people.SpaceLogLine{At: sps.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
-	text, err := rewrittenLines(string(b), change, &line)
-	if err != nil || text == string(b) {
+	text, err := rewrittenLines(was, change, &line)
+	if err != nil || text == was {
 		return err
 	}
 	if err := atomicfile.WriteDurable(path, text, 0o600); err != nil {
@@ -407,7 +383,7 @@ func (sps *Spaces) logPeopleMoved(by string, before, after *people.Settings, ren
 	if !change.MovesAny(renamed) {
 		return
 	}
-	names, err := sps.spaceFileNames()
+	names, err := sps.SpaceFileNames()
 	if err != nil {
 		return
 	}
@@ -416,7 +392,7 @@ func (sps *Spaces) logPeopleMoved(by string, before, after *people.Settings, ren
 		oldName[now] = old
 	}
 	for _, name := range names {
-		sp := people.ReadSpace(sps.StatePath(people.SpaceFilesDir, name), name)
+		sp := sps.ReadSpace(name)
 		if sp.Broken != "" || sp.Ended {
 			continue
 		}

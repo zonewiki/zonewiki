@@ -117,7 +117,7 @@ func (sps *Spaces) SpaceNameTaken(name string) bool {
 	if _, ok := sps.Space(name); ok {
 		return true
 	}
-	if _, err := os.Lstat(sps.StatePath(people.SpaceFilesDir, name)); !errors.Is(err, os.ErrNotExist) {
+	if there, _ := sps.SpaceFileThere(name); there {
 		return true // a file the settings in effect haven't taken up yet, or one that can't be looked at
 	}
 	return sps.FolderLies(place.SpaceFolder(name)) || sps.FolderHasHistory(place.SpaceFolder(name)) ||
@@ -1238,7 +1238,7 @@ func (sps *Spaces) FolderFreeToTake(name string) bool {
 	if _, ok := sps.Space(name); ok {
 		return false
 	}
-	if _, err := os.Lstat(sps.StatePath(people.SpaceFilesDir, name)); !errors.Is(err, os.ErrNotExist) {
+	if there, _ := sps.SpaceFileThere(name); there { // or can't be looked at
 		return false
 	}
 	return !sps.grantsName(name) && !sps.watchesName(name)
@@ -2164,7 +2164,7 @@ func (sps *Spaces) makePrivateRefused(user access.Asker, sp people.Space, p plac
 	case again:
 		return nil
 	}
-	if _, err := os.Lstat(sps.StatePath(people.SpaceFilesDir, privateSpaceFile(user.Name, sp.Name))); !errors.Is(err, os.ErrNotExist) {
+	if there, _ := sps.SpaceFileThere(privateSpaceFile(user.Name, sp.Name)); there { // or can't be looked at
 		return refusal.RefuseAs(refusal.RefusedExists, msgMakePrivateSpaceThere, sp.Name, sp.Title)
 	}
 	return sps.folderInTheWay(user, sp, p)
@@ -2229,7 +2229,8 @@ func (sps *Spaces) makePrivateAgain(user access.Asker, sp people.Space, p place.
 	if err != nil {
 		return false, false, nil, err
 	}
-	return len(inTo) > 0 && access.Missing(sps.StatePath(people.SpaceFilesDir, privateSpaceFile(user.Name, sp.Name))), false, inFrom, nil
+	fileThere, _ := sps.SpaceFileThere(privateSpaceFile(user.Name, sp.Name)) // one that can't be looked at is there
+	return len(inTo) > 0 && !fileThere, false, inFrom, nil
 }
 
 // makePrivateResumeHers: the refusal of Make private again into user's

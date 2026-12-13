@@ -360,7 +360,7 @@ func (sps *Spaces) reloadSettings() error {
 	}
 	s, err = sps.nameAtReload(sps.LatestSettings(), s, f)
 	if s != nil {
-		s = s.WithSpaceBook(people.LoadSpaceBook(sps.StatePath(people.SpaceFilesDir), sps.LatestSettings().Spaces()))
+		s = sps.WithSpaceFiles(s)
 	}
 	switch {
 	case errors.Is(err, errSettingsMoved):

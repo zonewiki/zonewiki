@@ -1,0 +1,158 @@
+package access
+
+import (
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/people"
+)
+
+// spaceFileReadDir: the spaces' folder made unreadable and unsearchable
+// for the rest of the test (put back after, so the folder can go); the
+// test is skipped where permissions aren't enforced (root).
+func spaceFileReadDir(t *testing.T, ac *Access) {
+	t.Helper()
+	dir := ac.StatePath(people.SpaceFilesDir)
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if _, err := os.ReadDir(dir); err == nil {
+		t.Skip("permissions aren't enforced here (root)")
+	}
+}
+
+// The spaces' names, from the folder: the spaces' files only, none where
+// the folder isn't there, an error where it can't be listed.
+func TestSpaceFileReadNames(t *testing.T) {
+	ac := spacesWiki(t)
+	if err := os.RemoveAll(ac.StatePath(people.SpaceFilesDir)); err != nil {
+		t.Fatal(err)
+	}
+	if names, err := ac.SpaceFileNames(); err != nil || names != nil {
+		t.Fatalf("no folder: %v, %v", names, err)
+	}
+	writeSpace(t, ac, "garden", "members = alice\n")
+	for _, other := range []string{".garden.lock", ".tmp-x"} {
+		if err := os.WriteFile(ac.StatePath(people.SpaceFilesDir, other), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(ac.StatePath(people.SpaceFilesDir, "shed"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if names, err := ac.SpaceFileNames(); err != nil || !slices.Equal(names, []string{"garden"}) {
+		t.Fatalf("names %v, %v, want garden alone", names, err)
+	}
+	spaceFileReadDir(t, ac)
+	if _, err := ac.SpaceFileNames(); err == nil {
+		t.Fatal("an unreadable folder listed no error")
+	}
+}
+
+// Whether a space's file is there: one that can't be looked at is there,
+// with the error, so a name stays taken and makePrivateAgain's move isn't
+// taken as one into a free name.
+func TestSpaceFileReadThereIsClosed(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "garden", "members = alice\n")
+	if there, err := ac.SpaceFileThere("garden"); !there || err != nil {
+		t.Fatalf("garden: %v, %v", there, err)
+	}
+	if there, err := ac.SpaceFileThere("~alice/journal"); there || err != nil {
+		t.Fatalf("absent: %v, %v", there, err)
+	}
+	spaceFileReadDir(t, ac)
+	if there, err := ac.SpaceFileThere("orchard"); !there || err == nil {
+		t.Fatalf("unsearchable folder: there %v, %v, want there with an error", there, err)
+	}
+}
+
+// A space's text: not there apart from unreadable.
+func TestSpaceFileReadText(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "garden", "members = alice\n")
+	if text, there, err := ac.ReadSpaceFile("garden"); text != "members = alice\n" || !there || err != nil {
+		t.Fatalf("garden: %q, %v, %v", text, there, err)
+	}
+	if text, there, err := ac.ReadSpaceFile("orchard"); text != "" || there || err != nil {
+		t.Fatalf("absent: %q, %v, %v", text, there, err)
+	}
+	spaceFileReadDir(t, ac)
+	if _, _, err := ac.ReadSpaceFile("garden"); err == nil {
+		t.Fatal("an unreadable file read without error")
+	}
+}
+
+// The spaces' log, opened: its lines where it is, fs.ErrNotExist where
+// it isn't.
+func TestSpaceFileReadLog(t *testing.T) {
+	ac := spacesWiki(t)
+	_ = os.Remove(ac.StatePath(people.SpacesLogName))
+	if _, err := ac.SpacesLog(); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("no log: %v, want fs.ErrNotExist", err)
+	}
+	if err := ac.AppendSpaceLog(people.SpaceLogLine{By: "alice", Space: "garden"}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := ac.SpacesLog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if b, _ := io.ReadAll(f); !strings.Contains(string(b), `"garden"`) {
+		t.Fatal("the log read empty")
+	}
+}
+
+// The settings with the spaces' files: a file written past Zonewiki is
+// in the book they carry.
+func TestSpaceFileReadWithSpaceFiles(t *testing.T) {
+	ac := spacesWiki(t)
+	p := ac.StatePath(people.SpaceFilesDir, "garden")
+	if err := os.WriteFile(p, []byte("members = alice\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(ac.Settings().Spaces().Names(), "garden") {
+		t.Fatal("garden taken up before WithSpaceFiles")
+	}
+	if !slices.Contains(ac.WithSpaceFiles(ac.Settings()).Spaces().Names(), "garden") {
+		t.Fatal("WithSpaceFiles left garden out")
+	}
+}
+
+// Released Zonewiki (0.8.0) reads .zone/spaces/ flat and skips every entry
+// whose name is no space's: ~alice is none, so its files are no made
+// space's, in the book or in what the commands list.
+func TestAPrivateSpacesFileIsNoMadeSpaces(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	names, err := ac.SpaceFileNames()
+	if err != nil || slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "~") || n == "journal" }) {
+		t.Errorf("%v %v", names, err)
+	}
+	if slices.Contains(ac.SpaceNames(), "journal") || ac.Settings().Spaces().Space("~alice") != nil {
+		t.Error("a made space")
+	}
+}
+
+// A space's file read as a space: what it says, Broken where it can't be
+// read or is empty.
+func TestSpaceFileReadSpace(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "garden", "title = Garden\nmembers = alice\n")
+	writeSpace(t, ac, "shed", "")
+	if sp := ac.ReadSpace("garden"); sp.Broken != "" || sp.Title != "Garden" {
+		t.Fatalf("garden: %+v", sp)
+	}
+	if sp := ac.ReadSpace("shed"); sp.Broken == "" {
+		t.Fatal("an empty file read as a space")
+	}
+	if sp := ac.ReadSpace("orchard"); sp.Broken == "" {
+		t.Fatal("an absent file read as a space")
+	}
+}

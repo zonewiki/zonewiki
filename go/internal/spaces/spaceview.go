@@ -16,7 +16,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -314,7 +313,7 @@ func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) map[string]
 		return out
 	}
 	sps.SpacesLogReads.Add(1)
-	f, err := os.Open(sps.StatePath(people.SpacesLogName))
+	f, err := sps.SpacesLog()
 	if err != nil {
 		return out
 	}

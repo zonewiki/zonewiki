@@ -967,7 +967,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 	copiesToday := map[string]int{
 		"internal/store/config.go Store.LoadConfig":        1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
 		"internal/store/configfile.go Store.StartSettings": 1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
-		"internal/spaces/settingsedit.go reloadSettings":   1, // WithSpaceBook: the spaces' files read with settings just read, before BetweenRequests
+		"internal/access/spacefileread.go WithSpaceFiles":  1, // WithSpaceBook: the spaces' files read with settings just read (reloadSettings), before BetweenRequests
 		"internal/access/spacefile.go TakeSpaces":          1, // WithSpaceBook: a copy with the spaces' files read again
 		"internal/content/tasksetup.go SignedIn":           1, // WithUsers: a copy with a user who may sign in
 		"internal/people/configfile.go LoadSettings":       1, // Settings{…}: the settings a file makes, with their own memo
