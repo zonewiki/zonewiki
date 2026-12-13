@@ -38,6 +38,11 @@ type Store struct {
 		Running bool
 	}
 
+	// folderLock: the wiki folder's lock (LockFolder), which the start
+	// took (TakeFolderLock) and holds as long as the process runs; nil:
+	// not held (not taken, or not to be had).
+	folderLock *os.File
+
 	// emptyTree: the empty tree's id in the repository at dir, as git
 	// said it ("": git couldn't; emptyTreeID, for ownDiff); its own lock,
 	// not held while git runs.

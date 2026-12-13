@@ -74,6 +74,8 @@ xattr -d com.apple.quarantine zonewiki
 
 If port 5080 is taken, Zonewiki says so and stops; often it is a Zonewiki you started before, in another terminal.
 Stop that one, or start Zonewiki on another port, `./zonewiki --addr :5081`, and open <http://localhost:5081>.
+One wiki folder takes one Zonewiki: a second one started on it says "another Zonewiki is running on …" and stops.
+Stop the first, or give the second a folder of its own in `ZONE_DATA`.
 
 `./zonewiki --help` lists its commands and settings, `./zonewiki --version` says which version it is.
 With `ZONE_SEMANTIC_SEARCH=on` the binary searches by meaning too ([Search by meaning](search.md#search-by-meaning)): it downloads the model (0.32 GB) the first time it needs it, and takes about 0.4 GB more memory.
@@ -421,6 +423,8 @@ Your wiki is never touched by an update: it lives in its own folder.
 | The downloaded binary | Download the new one, put it in place of the old file (`mv` and `chmod +x` as before), and start it again |
 | A binary you built | `git pull`, build again and restart |
 
+Stop the old Zonewiki before you start the new one on your wiki: Zonewikis before this release don't notice another one running on the same folder.
+`./run.sh update` does that for you.
 The version is shown in the shortcuts list (press `?`).
 
 ### A wiki from before spaces

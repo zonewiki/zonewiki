@@ -1,11 +1,12 @@
 // The settings file's lock (flock), so the settings commands run one at a
-// time.
+// time; and the wiki folder's (LockFolder), so one Zonewiki runs on it.
 
 //go:build unix
 
 package store
 
 import (
+	"errors"
 	"os"
 	"syscall"
 )
@@ -22,4 +23,26 @@ func LockFile(path string) (unlock func(), err error) {
 		return nil, err
 	}
 	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
+}
+
+// LockFolder takes the instance lock of the wiki's folder dir: the folder
+// itself opened (read only, closed in every process started from here, so
+// a git left running after a kill holds none) and locked exclusively
+// without waiting; no file is made. The open folder holds it until it is
+// closed, or the process ends however it ends. ErrFolderTaken when another
+// holds it (a Zonewiki running on the folder, an import into it); another
+// error where it can't be had (a file system without locks).
+func LockFolder(dir string) (*os.File, error) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, ErrFolderTaken
+		}
+		return nil, err
+	}
+	return f, nil
 }

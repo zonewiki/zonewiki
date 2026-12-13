@@ -27,7 +27,7 @@ var gitDirFolders = []string{"internal/gitstore/", "internal/gitrepo/", "interna
 // a read of git past the store: ask the store's History.
 var gitDirToday = map[string]int{
 	"transfer.go":                         5, // export and import: the archive is a repository by nature
-	"internal/content/cuttemps.go":        1, // the start's sweep stops at a folder that is a repository of its own
+	"internal/content/cuttemps.go":        1, // the start's sweep stops at a folder that is a repository of its own, and takes away the packs a stopped git left (cutPacks)
 	"internal/content/tasksetup.go":       1, // whether the wiki has a history yet (until B6.3)
 	"internal/mdimport/convert.go":        1, // an import leaves a repository's folder out
 	"internal/wiki/imports.go":            1, // an import leaves a repository's folder out

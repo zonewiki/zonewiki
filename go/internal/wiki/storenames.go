@@ -9,6 +9,7 @@
 package wiki
 
 import (
+	"os"
 	"time"
 	"zonewiki/internal/store"
 )
@@ -59,6 +60,15 @@ func NewToken() string { return store.NewToken() }
 // LockFile: path locked against other processes until unlock,
 // store.LockFile.
 func LockFile(path string) (unlock func(), err error) { return store.LockFile(path) }
+
+// LockFolder: the wiki folder's lock, held until the file is closed,
+// store.LockFolder; ErrFolderTaken, store.ErrFolderTaken, when another
+// holds it.
+func LockFolder(dir string) (*os.File, error) { return store.LockFolder(dir) }
+
+// ErrFolderTaken: the wiki folder's lock is held by another,
+// store.ErrFolderTaken.
+var ErrFolderTaken = store.ErrFolderTaken
 
 // Itoa: n in decimal, store.Itoa.
 func Itoa(n int) string { return store.Itoa(n) }

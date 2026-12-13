@@ -838,6 +838,18 @@ ZONE_DATA=~/zonewiki    # or /home/user/my-wiki, /mnt/nas/wiki, etc.
 
 Inside the container it is always mounted at `/wiki-data`.
 
+### One Zonewiki per folder
+
+One Zonewiki runs on a wiki folder at a time.
+The start takes the folder's lock first, before it mends or writes anything (`TakeFolderLock`, in `StartFromSettings`):
+the folder itself opened and locked (`flock`, exclusive, without waiting; `store.LockFolder`), no file made, held as long as the process runs and freed however it ends.
+A second Zonewiki started on the folder stops there: "another Zonewiki is running on … (it holds the folder's lock)".
+`zonewiki import` takes the same lock and is refused beside a running Zonewiki (How an import is made, below).
+The settings commands (`zonewiki user …`, `config …`) don't take it: they run beside a running Zonewiki, one at a time under the settings file's own lock.
+Where the lock can't be had (a file system without locks; Windows, which has no `flock`), the start goes on without it and says so in its log.
+The lock's file is closed in every process Zonewiki starts, so a git left running after Zonewiki was killed holds none.
+Zonewikis from before this release take no lock and don't see one: stop an old Zonewiki before starting a new one on the same folder (`./run.sh update` and compose replace the container that way).
+
 ### A new wiki
 
 A folder is a wiki when it has a `.zone-format`,
@@ -1195,6 +1207,7 @@ The clone is made in a folder beside the output (for stdout in the wiki's `.zone
 ### How an import is made
 
 `importMain` in `go/transfer.go`.
+First it takes the folder's lock (One Zonewiki per folder, above) and holds it to the end: beside a running Zonewiki the import is refused before it touches anything, and a Zonewiki started during it is.
 An archive is untrusted input: the hosted Zonewiki imports what its customers upload (An imported archive in `docs/spec/security.md`).
 So nothing of it is used as it is:
 
@@ -1293,7 +1306,7 @@ When the packs have become many or heavy they are made one, **with the differenc
 
 **When** is decided by the packs' weight (`Repo.TimeToJoin`):
 
-- there are more than 4 (`packsMany`), and those beside the largest outweigh half of it;
+- there are more than 4 (`packsMany`) to join, and those beside the largest outweigh half of it;
 - or there are more than 50 (`packsMost`, for a repository whose largest pack is mostly uploads).
 
 A join reads the whole history, so it takes as long as the history is long.
@@ -1312,6 +1325,10 @@ The cost: what no commit reaches stays, packed, for good (a cut add's blobs, und
 A join has two hours (`joinTimeout`);
 what git was writing when one was stopped is removed a day later (`removeStaleTemps`),
 and a pack kept by hand (a `.keep` file) is left alone.
+So is a cruft pack (git's `repack --cruft`: a pack of objects nothing reaches, each object's age in its `.mtimes`; a `.pack` with its `.mtimes` beside it, `Repo.joinable`):
+it isn't counted, isn't dropped, and its objects aren't copied into the joined pack (`--keep-pack`), else each join gave them a fresh age and none ever grew old;
+an object in it that a commit named since stays there, kept.
+A `.mtimes` that can't be looked at counts as none: its pack is then joined and dropped, nothing lost.
 
 Why `-f`: a file's versions become differences, so a task file written whole at every change takes what changed: about 0.4 KB a change with its commit and trees, once joined.
 That needs `-f`: a pack of what was loose holds each file it touches whole once more, and a join without `-f` keeps what the packs have.

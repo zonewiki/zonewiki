@@ -1,6 +1,7 @@
 // What a start finds the wiki to be: named (a user in its settings, format
 // 2), to be named now, or not named yet; or why it won't start on it
-// (StartKind). It only reads.
+// (StartKind). It only reads; first the start takes the folder's lock
+// (TakeFolderLock).
 
 package store
 
@@ -15,6 +16,29 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
+
+// ErrFolderTaken: the wiki folder's lock is held by another (LockFolder):
+// a Zonewiki runs on the folder, or an import into it.
+var ErrFolderTaken = errors.New("another Zonewiki is running on this folder")
+
+// TakeFolderLock: the start takes the wiki folder's lock (LockFolder) and
+// keeps it on the store for the life of the process, before anything of
+// the start mends or writes (StartKind's mendPackIndex): ErrFolderTaken
+// stops the start. Another error where the lock can't be had (no flock, a
+// file system without locks): the start goes on without it, and what only
+// a lone Zonewiki may do is not done. Taken again by a store that holds
+// it, it keeps the one it has.
+func (st *Store) TakeFolderLock() error {
+	if st.folderLock != nil {
+		return nil
+	}
+	f, err := LockFolder(st.Cfg.Data)
+	if err != nil {
+		return err
+	}
+	st.folderLock = f
+	return nil
+}
 
 // StartKind: what a start does with the wiki's users (Store.StartKind).
 type StartKind int

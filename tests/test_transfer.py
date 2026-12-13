@@ -273,9 +273,9 @@ class TestImport:
         assert r.returncode == 1 and "isn't empty" in r.stderr and "index.md" in r.stderr
         assert (dest / "index.md").read_text() == "# Mine\n"
         assert sorted(p.name for p in dest.iterdir()) == ["index.md", "notes"]
-        # The wiki it came from is one too.
+        # The wiki it came from, Zonewiki running on it, is refused before that.
         r = zonewiki("import", archive, data=source)
-        assert r.returncode == 1 and "isn't empty" in r.stderr
+        assert r.returncode == 1 and "another Zonewiki is running" in r.stderr
         assert (source / "garden" / "roses.md").exists()
 
     def test_a_newer_format_is_refused(self, source, out):

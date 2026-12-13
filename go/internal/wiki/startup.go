@@ -50,7 +50,17 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 // Zonewiki was down ended where it has users (where it is named now,
 // every user's, and a sweep that fails stops the start). It returns the format the
 // wiki was in and what MakeReady does with its users.
+//
+// First of all the folder's lock (TakeFolderLock): a second Zonewiki on the
+// folder stops here, before it mends or writes anything beside the running
+// one; where the lock can't be had, the start goes on without it, logged.
 func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
+	switch err := wk.TakeFolderLock(); {
+	case errors.Is(err, store.ErrFolderTaken):
+		Fatal(fmt.Errorf("another Zonewiki is running on %s (it holds the folder's lock): one Zonewiki per folder, stop that one first", wk.Cfg.Data))
+	case err != nil:
+		oplog.Logf("the wiki folder's lock can't be had (%v): starting without it", err)
+	}
 	wk.StartSettings(s)
 	wk.WarnNoLoginIgnored(nil, s)
 	format, kind, err := wk.startKind()

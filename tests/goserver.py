@@ -20,6 +20,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+import weakref
 from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import quote
@@ -228,6 +229,7 @@ class GoServer:
     def __init__(self, env: dict[str, str], log: Path, addr: str = "127.0.0.1:0", flags: list[str] = (),
                  config: str | None = None, pass_fds: tuple[int, ...] = ()):
         self.env, self.flags = env, list(flags)
+        LiveServer.stop_on(env.get("ZONE_DATA"))   # one Zonewiki per folder: else this start is refused
         self.config = config_text() if config is None else config
         write_config(self.config)
         write_group_spaces(self.config)
@@ -255,6 +257,7 @@ class GoServer:
             self.proc.wait(5)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+            self.proc.wait()   # gone, its folder's lock with it: the next start would be refused
         self.proc.stdout.close()
         self.log.close()
 
@@ -263,9 +266,23 @@ class LiveServer:
     """The test's Go server, started on first use and restarted (on the same
     port, when given one) when the settings (or _flags) change."""
 
+    _all: "weakref.WeakSet[LiveServer]" = weakref.WeakSet()
+
     def __init__(self, log: Path, port: int = 0):
         self.log, self.port = log, port
         self.server: GoServer | None = None
+        LiveServer._all.add(self)
+
+    @classmethod
+    def stop_on(cls, data: str | None) -> None:
+        """Stops the live servers running on the wiki at data, which
+        start again at their next request: a server started there by hand
+        (git_setup's, a test's own GoServer) is refused beside one, as
+        Zonewiki takes the folder's lock (One Zonewiki per folder in
+        docs/spec/deployment.md)."""
+        for live in list(cls._all):
+            if live.server and data and live.server.env.get("ZONE_DATA") == data:
+                live.stop()
 
     def ensure(self) -> GoServer:
         env, flags, config = _settings(), _flags(), config_text()

@@ -483,6 +483,15 @@ func importWiki(wk *wiki.Wiki, r *importRun, getenv func(string) string) error {
 	if err := r.openWiki(wk, getenv); err != nil {
 		return err
 	}
+	// The folder's lock, as a start takes it, held to the end: an import
+	// beside a Zonewiki running on the folder is refused, and a Zonewiki
+	// started during the import is.
+	switch lock, err := wiki.LockFolder(wk.Cfg.Data); {
+	case errors.Is(err, wiki.ErrFolderTaken):
+		return fmt.Errorf("another Zonewiki is running on %s: stop it first, an import makes a whole wiki and never adds to one.", wk.Cfg.Data)
+	case err == nil:
+		defer lock.Close()
+	}
 	in := r.stdin
 	if r.file != "-" {
 		f, err := os.Open(r.file)

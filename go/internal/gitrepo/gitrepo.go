@@ -128,6 +128,30 @@ func (r Repo) packs() []string {
 	return packs
 }
 
+// joinable: the repository's packs a join makes one (Join, TimeToJoin),
+// and the names of its cruft packs, which it leaves out. A pack kept by
+// hand (a .keep beside it) is neither: git leaves it out by itself. A
+// cruft pack (git repack --cruft's, of objects nothing reaches, each
+// object's age in its .mtimes; a <stem>.pack with its <stem>.mtimes) is
+// left out, else each join copied its objects into the joined pack with
+// a fresh age and none ever expired. A .mtimes that can't be looked at
+// counts as none: its objects are then joined (none lost, their age begun
+// again); never the other way, a pack to drop not joined.
+func (r Repo) joinable() (packs, cruft []string) {
+	for _, p := range r.packs() {
+		stem := strings.TrimSuffix(p, ".pack")
+		if _, err := os.Stat(stem + ".keep"); err == nil {
+			continue
+		}
+		if _, err := os.Stat(stem + ".mtimes"); err == nil {
+			cruft = append(cruft, filepath.Base(p))
+			continue
+		}
+		packs = append(packs, p)
+	}
+	return packs, cruft
+}
+
 // TimeToJoin: the repository's packs are to be made one (Join): there are
 // more than packsMany, and those beside the largest outweigh half of it, or
 // there are more than packsMost. By their weight and not by their number
@@ -138,8 +162,11 @@ func (r Repo) packs() []string {
 // that stays the same, and the repository is at most half again its joined
 // size meanwhile. packsMost bounds their number where the largest pack is
 // mostly uploads, which no number of changes outweighs.
+//
+// Only the packs a join would make one count (joinable): not one kept by
+// hand, nor a cruft pack.
 func (r Repo) TimeToJoin() bool {
-	packs := r.packs()
+	packs, _ := r.joinable()
 	if len(packs) <= packsMany {
 		return false
 	}
@@ -172,7 +199,8 @@ func (r Repo) TimeToJoin() bool {
 // the repository is large, on half of the machine's processors (the other
 // half answers requests); uploads are left out of the comparing
 // (NoDeltaAttributes). A pack that is kept by hand (a .keep file beside it)
-// is left out by git and is none of those returned. No packs are returned
+// is left out by git and is none of those returned; so is a cruft pack
+// (joinable). No packs are returned
 // when it failed, or when git wrote no pack that wasn't there (nothing to
 // join): there is nothing to drop then.
 //
@@ -192,20 +220,21 @@ func (r Repo) Join(ctx context.Context, timeout time.Duration, commits sync.Lock
 	// listed with its commit made, its blobs joined. Listed beside the
 	// landing, its blobs were left out of the join and dropped with it.
 	commits.Lock()
-	for _, p := range r.packs() {
-		if _, err := os.Stat(strings.TrimSuffix(p, ".pack") + ".keep"); err != nil {
-			old = append(old, p)
-		}
-	}
+	old, cruft := r.joinable()
 	before := r.packs()
 	commits.Unlock()
 	threads := strconv.Itoa(max(1, runtime.NumCPU()/2))
 	// git repack -a -l -f as it calls pack-objects, and --keep-unreachable:
 	// repack passes that on only with -d, which removes packs and loose
-	// objects beside commits.
-	res = r.Run(ctx, Call{Timeout: timeout}, "-c", "pack.threads="+threads, "pack-objects", "--window=50", "--no-reuse-delta",
+	// objects beside commits. The cruft packs' objects stay in them
+	// (--keep-pack), a reachable one among them too, until a prune moves it.
+	args := []string{"-c", "pack.threads=" + threads, "pack-objects", "--window=50", "--no-reuse-delta",
 		"--local", "--quiet", "--delta-base-offset", "--keep-true-parents", "--honor-pack-keep", "--non-empty",
-		"--all", "--reflog", "--indexed-objects", "--keep-unreachable", filepath.Join(r.packDir(), "pack"))
+		"--all", "--reflog", "--indexed-objects", "--keep-unreachable"}
+	for _, c := range cruft {
+		args = append(args, "--keep-pack="+c)
+	}
+	res = r.Run(ctx, Call{Timeout: timeout}, append(args, filepath.Join(r.packDir(), "pack"))...)
 	if res.Code != 0 {
 		return nil, res
 	}

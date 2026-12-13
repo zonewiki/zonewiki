@@ -493,10 +493,11 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceview.go SpacesChanges":                 1,
 	"internal/wiki/startup.go MakeReady":                         6,
 	"internal/wiki/startup.go OpenFolder":                        4,
-	"internal/wiki/startup.go StartFromSettings":                 1,
+	"internal/wiki/startup.go StartFromSettings":                 2, // and the folder's lock (TakeFolderLock)
 	"internal/wiki/startup.go cutOffMove":                        1,
 	"internal/wiki/startup.go startKind":                         3,
 	"internal/wiki/storenames.go LockFile":                       1,
+	"internal/wiki/storenames.go LockFolder":                     1, // the folder's lock, for an import (as the start's TakeFolderLock)
 	"internal/wiki/storenames.go ReadFormatFile":                 1,
 	"internal/wiki/wiki.go NewWikiIn":                            1,
 	"main.go licenseFiles":                                       1,

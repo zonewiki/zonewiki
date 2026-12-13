@@ -153,7 +153,7 @@ Where the wiki is now, write the file; Zonewiki may keep running:
 
 On the hosted Zonewiki, the file is **Download** under **Export** on your account page.
 
-Where the wiki goes, the wiki folder must be empty and Zonewiki stopped:
+Where the wiki goes, the wiki folder must be empty and Zonewiki stopped (the import refuses a folder a Zonewiki runs on):
 
 ```bash
 ./run.sh import < my-wiki.tar.gz
