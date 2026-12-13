@@ -93,45 +93,64 @@ func (wk *Wiki) clearImports() {
 }
 
 // readWaiting: the import with that id, if it is there, whole, and not
-// past its hour.
-func (wk *Wiki) readWaiting(id string) (WaitingImport, bool) {
+// past its hour; else, where its import.json is there but can't be read,
+// that error (none for one not there, broken or past its hour). Who asks
+// for an import takes the error for none (refused); the sweep keeps the
+// folder for its hour.
+func (wk *Wiki) readWaiting(id string) (WaitingImport, bool, error) {
 	if !waitingIDRE.MatchString(id) {
-		return WaitingImport{}, false
+		return WaitingImport{}, false, nil
 	}
 	b, err := os.ReadFile(filepath.Join(wk.importsDir(), id, "import.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return WaitingImport{}, false, nil
+	}
 	if err != nil {
-		return WaitingImport{}, false
+		return WaitingImport{}, false, err
 	}
 	var wi WaitingImport
 	if json.Unmarshal(b, &wi) != nil || wk.Now().Sub(wi.At) > importWait {
-		return WaitingImport{}, false
+		return WaitingImport{}, false, nil
 	}
 	wi.ID = id
-	return wi, true
+	return wi, true, nil
 }
 
 // SweepImports removes the imports past their hour, and folders without
 // an import.json (an upload under way) older than that, but not those
-// being imported. Every import route runs it first: there is no timer of
-// its own.
+// being imported. A folder whose import.json is there but can't be read
+// (readWaiting's error, or a look at it that failed) goes by the folder's
+// own age too, as an upload under way: kept within the hour, said in the
+// log, never taken for one past it. Every import route runs it first:
+// there is no timer of its own.
 func (wk *Wiki) SweepImports() {
 	wk.ImportsMu.Lock()
 	defer wk.ImportsMu.Unlock()
 	entries, _ := os.ReadDir(wk.importsDir())
+	var unread []string
 	for _, e := range entries {
 		id := e.Name()
 		if wk.ImportsMu.Busy[id] {
 			continue
 		}
-		if _, ok := wk.readWaiting(id); ok {
+		_, ok, rerr := wk.readWaiting(id)
+		if ok {
 			continue
 		}
 		dir := filepath.Join(wk.importsDir(), id)
 		_, err := os.Stat(filepath.Join(dir, "import.json"))
-		if info, ierr := e.Info(); errors.Is(err, os.ErrNotExist) && ierr == nil && wk.Now().Sub(info.ModTime()) <= importWait {
+		info, ierr := e.Info()
+		switch young := ierr == nil && wk.Now().Sub(info.ModTime()) <= importWait; {
+		case young && errors.Is(err, os.ErrNotExist):
 			continue // an upload being unpacked
+		case young && (rerr != nil || err != nil):
+			unread = append(unread, id)
+			continue
 		}
 		_ = os.RemoveAll(dir)
+	}
+	if len(unread) > 0 {
+		oplog.Logf("waiting imports kept for their hour, their import.json can't be read: %s", strings.Join(unread, ", "))
 	}
 }
 
@@ -142,7 +161,7 @@ func (wk *Wiki) DropImportsOf(user access.Asker, keep string) {
 	defer wk.ImportsMu.Unlock()
 	entries, _ := os.ReadDir(wk.importsDir())
 	for _, e := range entries {
-		if wi, ok := wk.readWaiting(e.Name()); ok && wi.ID != keep && !wk.ImportsMu.Busy[wi.ID] && access.UploadedBy(user, wi.User) {
+		if wi, ok, _ := wk.readWaiting(e.Name()); ok && wi.ID != keep && !wk.ImportsMu.Busy[wi.ID] && access.UploadedBy(user, wi.User) {
 			_ = os.RemoveAll(wi.Dir(wk))
 		}
 	}
@@ -151,7 +170,7 @@ func (wk *Wiki) DropImportsOf(user access.Asker, keep string) {
 // UserImport: the import id names, if it waits and is user's; another's
 // answers as one that isn't there.
 func (wk *Wiki) UserImport(user access.Asker, id string) (WaitingImport, bool) {
-	wi, ok := wk.readWaiting(id)
+	wi, ok, _ := wk.readWaiting(id)
 	if !ok || !access.UploadedBy(user, wi.User) {
 		return WaitingImport{}, false
 	}

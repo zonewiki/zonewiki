@@ -419,6 +419,7 @@ Import converts it again, so a file's name in the uploads is the one free then.
 | The same user uploads again | Removed: one waits per user, the new one in its place |
 | An upload refused or cut off half way | Removed before the answer |
 | Neither clicked for an hour | Removed: looked for at every request to an import route |
+| Its `import.json` there but can't be read | Kept until its folder is an hour old (the folder's own time, as for an upload under way), said in the log, then removed; Import and Cancel find no import meanwhile |
 | Zonewiki stopped or crashed meanwhile | Removed at the next start, with all of `.zone/imports/` |
 
 There is no timer of its own: the next import request, or the next start, does it (`SweepImports`, `clearImports` in `go/internal/wiki/imports.go`).
