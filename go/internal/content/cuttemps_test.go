@@ -261,21 +261,19 @@ func TestAStartLogsCutPacksItCantTake(t *testing.T) {
 }
 
 // A start clears .zone/aside, where landings a stop cut off left the old
-// files they set aside (a landing's folder, its files), said in the log;
-// the rest of .zone stays. One that can't be cleared (a folder in it that
+// files they set aside (a landing's folder, its files); the rest of
+// .zone stays. One that can't be cleared (a folder in it that
 // may not be written) is an error, never "nothing left".
 func TestSweepAtStartClearsTheAsides(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	putFile(t, cn, ".zone/aside/x1/0", []byte("a private file"))
 	putFile(t, cn, ".zone/keep", []byte("k"))
-	logged := stderrOf(t, func() {
-		if _, err := cn.SweepAtStart(time.Now()); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := os.Lstat(filepath.Join(cn.Cfg.Data, ".zone", "aside")); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(logged, "1 landings") {
-		t.Errorf(".zone/aside after a start: %v; the log: %q", err, logged)
+	if _, err := cn.SweepAtStart(time.Now()); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Lstat(filepath.Join(cn.Cfg.Data, ".zone", "aside")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf(".zone/aside after a start: %v", err)
 	}
 	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, ".zone", "keep")) {
 		t.Error("the start took away .zone/keep")

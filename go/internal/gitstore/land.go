@@ -226,15 +226,7 @@ func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 	}
 	removed := map[string]bool{}
 	for _, w := range l.Writes {
-		to, err := s.writable(w.Rel)
-		if w.Removes() {
-			to, err = s.removable(w.Rel)
-			removed[w.Rel] = true
-		}
-		from := ""
-		if err == nil && w.From != "" {
-			from, err = s.writable(w.From)
-		}
+		to, from, err := s.paths(w)
 		if err != nil {
 			return nil, err
 		}
@@ -245,6 +237,7 @@ func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 			return nil, fmt.Errorf("gitstore: %w", err)
 		}
 		p.to, p.from = append(p.to, to), append(p.from, from)
+		removed[w.Rel] = w.Removes()
 	}
 	for _, e := range l.Expect {
 		if removed[e.Rel] { // judged as its removal's
@@ -255,6 +248,19 @@ func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 		}
 	}
 	return p, nil
+}
+
+// paths: w's Rel's path (removable for a removal, else writable) and its
+// From's ("" for none), as plan judges them.
+func (s *Store) paths(w storage.Write) (to, from string, err error) {
+	if w.Removes() {
+		to, err = s.removable(w.Rel)
+		return to, "", err
+	}
+	if to, err = s.writable(w.Rel); err == nil && w.From != "" {
+		from, err = s.writable(w.From)
+	}
+	return to, from, err
 }
 
 // removable: rel's path, where rel is a name a removal may take away

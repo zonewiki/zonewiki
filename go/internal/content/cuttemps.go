@@ -7,9 +7,7 @@
 package content
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,25 +66,14 @@ func (cn *Content) SweepAtStart(before time.Time) ([]string, error) {
 }
 
 // sweepAsides: .zone/aside, where the git store's landings set their old
-// files aside (gitstore's aside.go), cleared, said in the log where a
-// stop had left any: at start only, before anything lands (never while
-// serving, where a landing's asides are its take-back). An error where it
-// can't be cleared: a private space's file would lie there on, out of
-// sight.
+// files aside (gitstore's aside.go), cleared: at start only, before
+// anything lands (never while serving, where a landing's asides are its
+// take-back). An error where it can't be cleared: a private space's file
+// would lie there on, out of sight.
 func sweepAsides(data string) error {
 	dir := filepath.Join(data, ".zone", "aside")
-	left, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err == nil {
-		err = os.RemoveAll(dir)
-	}
-	if err != nil {
+	if err := os.RemoveAll(dir); err != nil {
 		return fmt.Errorf("can't clear %s, the old files of landings a stop cut off: %w", dir, err)
-	}
-	if len(left) > 0 {
-		oplog.Logf("cleared %s: the old files of %d landings a stop cut off", dir, len(left))
 	}
 	return nil
 }

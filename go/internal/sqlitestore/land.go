@@ -101,6 +101,16 @@ func (s *Store) writable(rel string) bool {
 	return storage.CleanRel(rel) && (page && s.rules.PageOK(slug) || s.rules.File != nil && s.rules.File(rel))
 }
 
+// named: w's names are ones a Landing may name: a removal's Rel clean
+// (it may name what the rules refuse: storage.Write.Removes), else its
+// Rel and From writable.
+func (s *Store) named(w storage.Write) bool {
+	if w.Removes() {
+		return storage.CleanRel(w.Rel)
+	}
+	return s.writable(w.Rel) && (w.From == "" || s.writable(w.From))
+}
+
 // landable: nil where every name of l is writable (a removal's and its
 // Expect's: clean, storage.Write.Removes), named once and under
 // no file written with it (else ErrBadName: storage.NamedTwice,
@@ -118,11 +128,10 @@ func (s *Store) landable(l storage.Landing) error {
 	}
 	removed := map[string]bool{}
 	for _, w := range l.Writes {
-		if w.Removes() && storage.CleanRel(w.Rel) { // a removal may name what the rules refuse (storage.Write.Removes)
-			removed[w.Rel] = true
-		} else if !s.writable(w.Rel) || w.From != "" && !s.writable(w.From) {
+		if !s.named(w) {
 			return fmt.Errorf("%q from %q: %w", w.Rel, w.From, storage.ErrBadName)
 		}
+		removed[w.Rel] = w.Removes()
 		if l.Draft && (w.Text == nil || w.From != "") {
 			return fmt.Errorf("sqlitestore: a draft puts texts only, not the removal, move or body of %q", w.Rel)
 		}

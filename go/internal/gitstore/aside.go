@@ -164,26 +164,31 @@ func asideSame(a, b string) bool {
 		return false
 	}
 	fa, erra := os.Open(a)
-	fb, errb := os.Open(b)
-	defer func() {
-		for _, f := range []*os.File{fa, fb} {
-			if f != nil {
-				f.Close()
-			}
-		}
-	}()
-	if erra != nil || errb != nil {
+	if erra != nil {
 		return false
 	}
+	defer fa.Close()
+	fb, errb := os.Open(b)
+	if errb != nil {
+		return false
+	}
+	defer fb.Close()
+	return asideSameStream(fa, fb)
+}
+
+// asideSameStream: a and b read to their ends hold the same bytes, a
+// buffer at a time; false where a read fails.
+func asideSameStream(a, b io.Reader) bool {
 	ba, bb := make([]byte, 32<<10), make([]byte, 32<<10)
 	for {
-		na, erra := io.ReadFull(fa, ba)
-		nb, errb := io.ReadFull(fb, bb)
+		na, erra := io.ReadFull(a, ba)
+		nb, errb := io.ReadFull(b, bb)
 		if !bytes.Equal(ba[:na], bb[:nb]) {
 			return false
 		}
+		ended := func(err error) bool { return err == io.EOF || err == io.ErrUnexpectedEOF }
 		if erra != nil || errb != nil {
-			return (erra == io.EOF || erra == io.ErrUnexpectedEOF) && (errb == io.EOF || errb == io.ErrUnexpectedEOF)
+			return ended(erra) && ended(errb)
 		}
 	}
 }

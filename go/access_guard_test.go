@@ -2348,8 +2348,10 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/content/pageops.go stagedTexts":       1, // the door's (writeFilesOwn: WriteFiles its only caller): its texts written as a batch, synced
 		"internal/content/pageops.go textBatch.write":   1, // the door's (writeFilesOwn): a page written, unsynced
 		"internal/content/pageops.go removeFile":        1, // the door's (writeFilesOwn): a page taken away
-		"internal/gitstore/land.go landPlan.placeOne":   3, // the git store's Land, landFiles' writes: a write moved, moved back, taken away
-		"internal/gitstore/land.go landPlan.restore":    2, // the git store's Land: a write taken back (its old text, or the new file taken away)
+		"internal/gitstore/aside.go asideCopyBack":      1, // the git store's Land: an old file set aside on another file system, staged back
+		"internal/gitstore/aside.go asides.keep":        2, // the git store's Land: a removal, its file moved aside (or, on another file system, taken away once copied)
+		"internal/gitstore/aside.go asides.putBack":     2, // the git store's Land: a write taken back (its old file renamed back, or the new file taken away)
+		"internal/gitstore/land.go landPlan.placeOne":   2, // the git store's Land, landFiles' writes: a write moved, moved back
 		"internal/gitstore/land.go landPlan.stage":      1, // the git store's Land: its bodies staged before its lock
 		"internal/gitstore/land.go landPlan.stageTexts": 1, // the git store's Land: its texts staged before its lock
 		"internal/search/retrieval.go LogQuery":         1, // the query log, kept in Zonewiki's own folder: no page
@@ -2417,7 +2419,7 @@ var stagingToday = map[string]int{
 	"internal/gitstore/land.go landPlan.stage":       1, // the git store's Land: its bodies staged before its lock
 	"internal/gitstore/land.go landPlan.stageTexts":  1, // the git store's Land: its texts staged before its lock
 	"internal/gitstore/land.go landPlan.placeOne":    1, // the git store's Land: a staged text placed
-	"internal/gitstore/land.go landPlan.restore":     2, // the git store's Land: a text taken back, staged and placed
+	"internal/gitstore/aside.go asideCopyBack":       2, // the git store's Land: an old file set aside on another file system, staged back and placed
 	"internal/gitstore/land.go landPlan.drop":        1, // the git store's Land: the texts not placed, taken away
 }
 
