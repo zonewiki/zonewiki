@@ -300,7 +300,7 @@ and a name with `..`, an empty part or a NUL refused before it is looked up.
 ### How the browser keeps its code
 
 A browser must never run old browser code after an update, or after going back to an older image, and shouldn't ask again for it between updates.
-So the binary's copy of `public/` goes under its stamp, `/public/<stamp>/<file>`: 12 hex digits of a SHA-256 of its files' names and bytes, `vendor/` too, worked out once at start (`PublicStamp` in `go/internal/content/files.go`).
+So the binary's copy of `public/` goes under its stamp, `/public/<stamp>/<file>`: 12 hex digits of a SHA-256 of its files' names and bytes, `vendor/` too, worked out once, when it is first needed (`PublicStamp` in `go/internal/content/files.go`).
 Every page names its files there (`templates/layout.html`, the template function `public`), and what they load in turn is named relative to them (ES module imports, `new URL(…, import.meta.url)` in `js/figures.js` and `js/completion.js`, `url()` in `style.css`, the icons in `manifest.json`), so it carries the stamp too.
 An update or a rollback that changes any file changes the stamp, and with it every URL; the build string isn't used, since it can be `unknown` and doesn't tell a rollback's files apart.
 
@@ -312,7 +312,7 @@ An update or a rollback that changes any file changes the stamp, and with it eve
 | Anything from a folder (`--public`, a checkout), which changes as it is edited; its pages name `/public/<file>` | `no-cache` |
 | A missing file (404), one that can't be read (500) | none, nor an `ETag`: not kept |
 
-The binary's answers carry the stamp as their `ETag`, so a browser asking again after an update or a rollback (`If-None-Match`) gets the file whatever the times say; a folder's are asked again by `Last-Modified`.
+The binary's answers carry the stamp as their `ETag` (a gzipped one `<stamp>-gzip`, as its bytes are others), so a browser asking again after an update or a rollback (`If-None-Match`) gets the file whatever the times say; a folder's are asked again by `Last-Modified`.
 `servePublic` in `go/internal/web/static.go`.
 
 The files are built in by `go:embed` in `zonefiles.go` at the repository's root, package `zonefiles`:

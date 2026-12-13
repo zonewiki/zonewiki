@@ -149,8 +149,18 @@ func serveGzipped(w http.ResponseWriter, r *http.Request, files fs.FS, name stri
 	}
 	w.Header().Set("Content-Type", mime.TypeByExtension(filepath.Ext(name)))
 	w.Header().Set("Content-Encoding", "gzip")
+	gzippedETag(w.Header())
 	http.ServeContent(w, r, name, e.mtime, bytes.NewReader(e.data))
 	return true
+}
+
+// gzippedETag gives a gzipped answer an ETag of its own (servePublic's
+// with -gzip), other than the plain one's, since its bytes are others: a
+// cache holding one is never told by a 304 that it is the other.
+func gzippedETag(h http.Header) {
+	if etag := h.Get("ETag"); etag != "" {
+		h.Set("ETag", strings.TrimSuffix(etag, `"`)+`-gzip"`)
+	}
 }
 
 // servePacked serves name from its gzipped copy name.gz when files hold
@@ -178,6 +188,7 @@ func servePacked(w http.ResponseWriter, r *http.Request, files fs.FS, name strin
 		content, err = gunzip(content)
 	} else if err == nil {
 		w.Header().Set("Content-Encoding", "gzip")
+		gzippedETag(w.Header())
 	}
 	if err != nil { // not kept (uncachedErrors): the next request may find it mended
 		http.Error(w, "unreadable", http.StatusInternalServerError)

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 	"zonefiles"
 	"zonewiki/internal/content"
@@ -219,6 +220,44 @@ func TestTheBrowserCodeGoesUnderItsStamp(t *testing.T) {
 			t.Errorf("from a folder, %s: %d, %v", path, resp.StatusCode, resp.Header)
 		}
 	}
+}
+
+// A vendored file's gzipped answer has another ETag than its plain one
+// (other bytes, RFC 9110 8.8.3), gzipped by Zonewiki or packed in the
+// binary (servePacked): a cache holding one is never told by a 304 that
+// it is the other. Asked again with its own, unchanged.
+func TestTheGzippedBrowserCodeHasItsOwnETag(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	builtInOnly(t)
+	srv := httptest.NewServer(gateSignedIn(t, wk))
+	defer srv.Close()
+	stamp := wiki.PublicStamp() // before the copy is swapped below
+	check := func(path string) {
+		t.Helper()
+		gz, _ := fetch(t, srv, path, "Accept-Encoding", "gzip")
+		plain, _ := fetch(t, srv, path)
+		if gz.StatusCode != 200 || gz.Header.Get("Content-Encoding") != "gzip" || plain.StatusCode != 200 ||
+			gz.Header.Get("ETag") == "" || gz.Header.Get("ETag") == plain.Header.Get("ETag") {
+			t.Fatalf("%s: gzipped %d ETag %q, plain %d ETag %q", path, gz.StatusCode, gz.Header.Get("ETag"),
+				plain.StatusCode, plain.Header.Get("ETag"))
+		}
+		if resp, _ := fetch(t, srv, path, "Accept-Encoding", "gzip", "If-None-Match", plain.Header.Get("ETag")); resp.StatusCode != 200 {
+			t.Errorf("%s gzipped, asked with the plain ETag: %d", path, resp.StatusCode)
+		}
+		if resp, _ := fetch(t, srv, path, "Accept-Encoding", "gzip", "If-None-Match", gz.Header.Get("ETag")); resp.StatusCode != http.StatusNotModified {
+			t.Errorf("%s gzipped, asked with its own ETag: %d", path, resp.StatusCode)
+		}
+	}
+	check("/public/" + stamp + "/vendor/katex/katex.min.css")
+
+	var packed bytes.Buffer
+	zw := gzip.NewWriter(&packed)
+	zw.Write([]byte("console.log('packed');\n"))
+	zw.Close()
+	old := content.BuiltInPublic
+	t.Cleanup(func() { content.BuiltInPublic = old })
+	content.BuiltInPublic = fstest.MapFS{"vendor/lib/x.js.gz": {Data: packed.Bytes(), ModTime: time.Now()}}
+	check("/public/" + stamp + "/vendor/lib/x.js")
 }
 
 // A folder on disk wins over the binary's copy, for the browser code and
