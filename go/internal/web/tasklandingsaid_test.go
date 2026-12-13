@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
@@ -71,11 +73,15 @@ func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
 	}
 }
 
-// A list renamed by an assistant whose filing fails whole on a full disk
-// (the store's error names the temporary file's path on the server): the
-// tool says the settled words, not the store's text. In part: the task
-// file says the new name, written before, while the registry, pending,
-// is dropped with the landing (listsLanded).
+// listsNotSavedSaid: what an assistant's tool says of a list op whose
+// landing the store refused before anything was placed.
+const listsNotSavedSaid = "the change of the lists is not saved (Zonewiki's log says why)."
+
+// A list renamed by an assistant whose own landing fails on a full disk
+// (the store's error names the temporary file's path on the server):
+// nothing is written before the landing, so nothing is saved, and the
+// tool says so in the settled words (listsLanded), never the store's
+// text or the path.
 func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
@@ -90,16 +96,16 @@ func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
 	if err := call("create_task", jsonobj.Obj{"title": json.RawMessage(`"Beans"`), "list": json.RawMessage(`"shop"`)}); err != nil {
 		t.Fatal(err)
 	}
-	temp := filepath.Join(wk.Cfg.Data, "_tasks", "lists", "market", ".tasks.json-123")
-	land := wk.TaskFiles.Land
-	wk.TaskFiles.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
-		if len(l.Writes) > 0 && strings.Contains(message, "market") {
-			return storage.Landed{}, fmt.Errorf("gitstore: write 0, %q: open %s: no space left on device", l.Writes[0].Rel, temp)
+	was := atomicfile.SyncFile
+	atomicfile.SyncFile = func(f *os.File) error {
+		if strings.Contains(f.Name(), "market") && strings.Contains(filepath.Base(f.Name()), ".tmp-") {
+			return &os.PathError{Op: "sync", Path: f.Name(), Err: syscall.ENOSPC}
 		}
-		return land(user, message, tasks, l)
+		return was(f)
 	}
+	t.Cleanup(func() { atomicfile.SyncFile = was })
 	err := call("rename_task_list", jsonobj.Obj{"list": json.RawMessage(`"shop"`), "new_name": json.RawMessage(`"market"`)})
-	if err == nil || err.Error() != savedInPart {
+	if err == nil || err.Error() != listsNotSavedSaid || strings.Contains(err.Error(), wk.Cfg.Data) {
 		t.Errorf("the tool: %v", err)
 	}
 }
