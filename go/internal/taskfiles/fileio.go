@@ -279,7 +279,10 @@ func (s *Store) writeTasks(path string, tasks []*Task, text string, durable bool
 	if err := writeTasksFile(path, text, durable, s.synced()); err != nil {
 		return err
 	}
-	if info, err := s.Storage().Stat(context.Background(), rel); err == nil {
+	if info, err := s.Storage().Stat(context.Background(), rel); err != nil {
+		delete(s.basis, rel) // not known: read again
+	} else {
+		s.rebased(rel, info.At)
 		// As a parse of the file would give them: whose they are is not in it
 		// (a reader says: eachOwner, readOwnerStrict).
 		kept := make([]*Task, len(tasks))

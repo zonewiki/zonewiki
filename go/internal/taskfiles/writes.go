@@ -213,7 +213,6 @@ func emptiesLast(files []planned) []planned {
 // tasks change are written, closed ones only of those the write read
 // (scope), so an ordinary edit reads and writes its own file alone.
 func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) (*taskLanding, error) {
-	s.basis = nil
 	files, err := s.plan(user, active, closed, withClosed)
 	var owners []Owner
 	var writes []string
@@ -450,7 +449,8 @@ func (s *Store) basisPeek(path string) ([]*Task, error) {
 }
 
 // based: rel read at the stamp at by the write in progress, which rests
-// on its first read of each rel (basis); errChanged where a later read
+// on its first read of each rel (basis), from the caller's read for it
+// (baseOwner, closedLook) to the plan's; errChanged where a later read
 // finds another.
 func (s *Store) based(rel string, at storage.Stamp) error {
 	if s.basis == nil {
@@ -461,6 +461,15 @@ func (s *Store) based(rel string, at storage.Stamp) error {
 	}
 	s.basis[rel] = at
 	return nil
+}
+
+// rebased: rel, read by the write in progress, written by it since (a
+// landing, a file written on its own under Lock) at the stamp at (the
+// zero stamp: removed): what a write after it under the same Lock rests on.
+func (s *Store) rebased(rel string, at storage.Stamp) {
+	if _, ok := s.basis[rel]; ok {
+		s.basis[rel] = at
+	}
 }
 
 // plannedIDs: the IDs of tasks, as a set.
@@ -675,13 +684,22 @@ func (s *Store) placing(tl *taskLanding) func() func() {
 // settle: the parse cache after tl landed (d, err): each rel forgotten,
 // and, where it landed, kept with the tasks of its last text by the stamp
 // the store gave it (Landed.At), so the next read doesn't parse what was
-// just written; none on an error (parsed again on the next read).
+// just written; none on an error (parsed again on the next read). The
+// read basis takes the stamps it landed (rebased).
 func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
 	s.parsed.Lock()
 	defer s.parsed.Unlock()
 	for rel, tasks := range tl.last {
 		delete(s.parsed.files, rel)
 		at, ok := d.At[rel]
+		switch {
+		case ok:
+			s.rebased(rel, at)
+		case err == nil && tasks == nil:
+			s.rebased(rel, storage.Stamp{})
+		default:
+			delete(s.basis, rel) // not known: read again
+		}
 		if err != nil || tasks == nil || !ok {
 			continue
 		}

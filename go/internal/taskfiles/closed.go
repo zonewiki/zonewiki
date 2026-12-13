@@ -12,6 +12,7 @@ import (
 	"sort"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/storage"
 )
 
 // ArchiveOldClosed rolls earlier months' closed tasks into their
@@ -107,6 +108,7 @@ func (s *Store) writeOnDisk(tl *taskLanding) []string {
 		if w.Text == nil {
 			if os.Remove(path) == nil {
 				s.forget(path)
+				s.rebased(w.Rel, storage.Stamp{})
 				changed = appendNew(changed, path)
 			}
 			_ = os.Remove(filepath.Dir(path)) // a list's folder, when nothing else is in it

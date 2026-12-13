@@ -4,6 +4,7 @@ package taskfiles
 
 import (
 	"cmp"
+	"errors"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -15,10 +16,12 @@ import (
 
 // ---- reading what a user sees ----
 
-// ReadOpenStrict: the open tasks user sees, read for a write.
+// ReadOpenStrict: the open tasks user sees, read for a write (under
+// Lock: the write rests on its read, baseOwner).
 func (s *Store) ReadOpenStrict(user asker.Asker) ([]*Task, error) {
 	var err error
 	tasks := eachOwner(s.Owners(user), func(o Owner) []*Task {
+		err = cmp.Or(err, s.baseOwner(user, o, false))
 		l, e := s.openOf(user, o, true)
 		err = cmp.Or(err, e)
 		return l
@@ -318,6 +321,9 @@ func (s *Store) ReadForWriteLocked(user asker.Asker) (active, closed []*Task, er
 	s.scope = nil
 	active, closed = []*Task{}, []*Task{}
 	for _, o := range s.Owners(user) {
+		if err := s.baseOwner(user, o, true); err != nil {
+			return nil, nil, err
+		}
 		a, c, err := s.readOwnerStrict(user, o)
 		if err != nil {
 			return nil, nil, err
@@ -325,6 +331,31 @@ func (s *Store) ReadForWriteLocked(user asker.Asker) (active, closed []*Task, er
 		active, closed = append(active, a...), append(closed, c...)
 	}
 	return active, closed, nil
+}
+
+// baseOwner: the files of owner's that a read for a write reads (each
+// folder's open file and, withClosed, its closed ones and archives), each
+// looked at before it is read (basisPeek): the write rests on what was
+// there before the caller's read, so a hand edit made after it refuses the
+// write (errChanged), never overwritten. One that can't be looked at is
+// left to the read, which refuses it.
+func (s *Store) baseOwner(who asker.Asker, owner Owner, withClosed bool) error {
+	if s.mayWrite(who, owner) != nil {
+		return nil // a space who only reads: the write leaves its files as they are
+	}
+	for _, d := range s.dirs(who, owner) {
+		paths := []string{openIn(d)}
+		if withClosed {
+			archives, _ := s.archivesListed(d)
+			paths = append(append(paths, closedIn(d)), archives...)
+		}
+		for _, p := range paths {
+			if _, err := s.basisPeek(p); errors.Is(err, errChanged) {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // ReadTaskForWriteLocked: what a write of the one task id needs
@@ -351,7 +382,7 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 	if active, err = s.ReadOpenStrict(user); err != nil {
 		return nil, nil, err
 	}
-	l := &closedLook{s: s, ids: ids, closed: []*Task{}, found: map[string]bool{}} // an id counts once, wherever else it is too
+	l := &closedLook{s: s, user: user, ids: ids, closed: []*Task{}, found: map[string]bool{}} // an id counts once, wherever else it is too
 	for _, t := range active {
 		if ids[t.ID] {
 			l.found[t.ID] = true
@@ -410,6 +441,7 @@ func (s *Store) archivesOf(current []closedFile) []closedFile {
 // closed ones: those found so far, and the closed tasks read.
 type closedLook struct {
 	s      *Store
+	user   asker.Asker
 	ids    map[string]bool
 	found  map[string]bool
 	closed []*Task
@@ -423,9 +455,18 @@ func (l *closedLook) look(files []closedFile, archive bool) error {
 		if archive && len(l.found) >= len(l.ids) {
 			break
 		}
-		kept, _, ok := l.s.peekFile(f.path)
+		kept, at, _, ok := l.s.peekFileAt(f.path)
 		if !ok || !slices.ContainsFunc(kept, func(t *Task) bool { return l.ids[t.ID] && (!archive || !l.found[t.ID]) }) {
 			continue
+		}
+		if l.s.mayWrite(l.user, f.owner) == nil { // the write rests on this look (baseOwner)
+			rel, err := l.s.fileRel(f.path)
+			if err != nil {
+				return err
+			}
+			if err := l.s.based(rel, at); err != nil {
+				return err
+			}
 		}
 		tasks, err := l.s.ReadStrict(f.path)
 		if err != nil {

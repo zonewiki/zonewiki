@@ -355,9 +355,9 @@ func TestHolds(t *testing.T) {
 
 // A file changed by hand, on the host, while Zonewiki runs: a write that reads
 // after the edit keeps it (and leaves the file as the hand wrote it, when
-// its tasks don't change); an edit between a write's read and its write is
-// not taken for the file Zonewiki read: the write is not skipped, the file is
-// what Zonewiki wrote, in the commit, and the next read is of that file.
+// its tasks don't change); an edit between a write's read and its write
+// refuses the write (it rests on its read: errChanged), the edit kept,
+// nothing committed, and the next read is of that file.
 func TestAFileChangedByHand(t *testing.T) {
 	f := newStore(t)
 	f.write(t, "", []*Task{task("o1", "", "")}, []*Task{task("c1", "", "2026-03-01T10:00:00"), task("c2", "", "2026-03-02T10:00:00"),
@@ -397,19 +397,23 @@ func TestAFileChangedByHand(t *testing.T) {
 	if got := f.text(t, march); !strings.Contains(got, `"title": "Task c1, by hand"`) || !strings.Contains(got, `"x"`) {
 		t.Errorf("after a change to the file's tasks:\n%s", got)
 	}
-	// Between a write's read and its write: closed and open files alike.
+	// Between a write's read and its write: closed and open files alike
+	// refuse it (the read is what it rests on), the edits kept.
 	f.commits = nil
-	f.rewrite(t, "", "Unchanged", func(active, closed []*Task) ([]*Task, []*Task) {
+	f.Lock()
+	active, closed, werr := f.ReadForWriteLocked(asker.User(""))
+	if werr == nil {
 		edit(march, `"title": "Task c2"`, `"title": "Task c2, edited meanwhile"`)
 		edit(open, `"title": "Task o2"`, `"title": "Task o2, edited meanwhile"`)
-		return active, closed
-	})
-	if !reflect.DeepEqual(f.commits, []string{"|Unchanged|_tasks/tasks.json _tasks/closed-2026-03.json"}) {
-		t.Errorf("a write over a hand edit was skipped: %q", f.commits)
+		werr = f.WriteBothLocked(asker.User(""), active, closed, "Unchanged")
+	}
+	f.Unlock()
+	if !errors.Is(werr, storage.ErrChanged) || len(f.commits) != 0 {
+		t.Errorf("a write over a hand edit made after its read: %v, commits %q", werr, f.commits)
 	}
 	for _, rel := range []string{march, open} {
-		if strings.Contains(f.text(t, rel), "edited meanwhile") {
-			t.Errorf("%s: the write left the file it hadn't read:\n%s", rel, f.text(t, rel))
+		if !strings.Contains(f.text(t, rel), "edited meanwhile") {
+			t.Errorf("%s: the write overwrote the hand edit:\n%s", rel, f.text(t, rel))
 		}
 	}
 	// What Zonewiki knows of the files is what they hold.
@@ -426,14 +430,12 @@ func TestAFileChangedByHand(t *testing.T) {
 	if got := titles(); !reflect.DeepEqual(got, known) || len(forgetNothing) != 5 {
 		t.Errorf("Zonewiki took the files for %v, they hold %v", known, got)
 	}
-	// An edit that only reformats, between read and write: the same tasks, so
-	// the closed file stays as the hand wrote it; the open one is Zonewiki's again.
+	// An edit that only reformats (before the read: one after it refuses
+	// the write, as above): the same tasks, so the closed file stays as the
+	// hand wrote it.
 	f.commits = nil
-	var compact string
-	f.rewrite(t, "", "Reformat", func(active, closed []*Task) ([]*Task, []*Task) {
-		compact = edit(march, `"title": "Task c2"`, `"title":      "Task c2"`)
-		return active, closed
-	})
+	compact := edit(march, `"title": "Task c2, edited meanwhile"`, `"title":      "Task c2, edited meanwhile"`)
+	f.rewrite(t, "", "Reformat", func(active, closed []*Task) ([]*Task, []*Task) { return active, closed })
 	if f.text(t, march) != compact || len(f.commits) != 0 {
 		t.Errorf("a reformatted closed file: commits %q", f.commits)
 	}

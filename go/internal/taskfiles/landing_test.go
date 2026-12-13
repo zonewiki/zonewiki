@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/asker"
@@ -241,5 +242,48 @@ func TestFileByListLockedFilesOnTheDisk(t *testing.T) {
 	}
 	if got := f.ids(t, "_tasks/lists/garden/tasks.json"); !reflect.DeepEqual(got, []string{"s1"}) || f.text(t, "_tasks/lists/shop/tasks.json") != "" {
 		t.Errorf("garden holds %v, shop %q", got, f.text(t, "_tasks/lists/shop/tasks.json"))
+	}
+}
+
+// A hand edit made after a write's read for it (ReadForWriteLocked, and
+// ReadTaskForWriteLocked of an open and of a closed task: the open file,
+// a closed one it read) and before its write refuses the write in
+// ErrCorrupt's words (storage.ErrChanged), the edit kept: the write rests
+// on the caller's read, not on the plan's. A closed file it didn't read
+// (a write of an open task) it neither writes nor minds.
+func TestAHandEditAfterTheReadForAWriteRefusesIt(t *testing.T) {
+	reads := map[string]func(f *fixture) ([]*Task, []*Task, error){
+		"every task": func(f *fixture) ([]*Task, []*Task, error) { return f.ReadForWriteLocked(asker.User("alice")) },
+		"an open one": func(f *fixture) ([]*Task, []*Task, error) {
+			return f.ReadTaskForWriteLocked(asker.User("alice"), "s1")
+		},
+		"a closed one": func(f *fixture) ([]*Task, []*Task, error) {
+			return f.ReadTaskForWriteLocked(asker.User("alice"), "c1")
+		},
+	}
+	for name, read := range reads {
+		for _, rel := range []string{"_tasks/tasks.json", "_tasks/closed.json"} {
+			f := newStore(t, "alice")
+			f.write(t, "alice", []*Task{task("s1", "", ""), task("s2", "", "")}, []*Task{task("c1", "", f.Now().Format("2006-01-02T15:04:05"))}, "Make")
+			f.Lock()
+			active, closed, err := read(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			byHand := strings.Replace(f.text(t, rel), `"title": "Task `, `"title": "By hand, task `, 1)
+			f.put(t, rel, byHand)
+			for _, x := range slices.Concat(active, closed) {
+				x.Title = "Another"
+			}
+			err = f.WriteBothLocked(asker.User("alice"), active, closed, "Write")
+			f.Unlock()
+			refused := errors.Is(err, ErrCorrupt) && errors.Is(err, storage.ErrChanged)
+			if unread := name == "an open one" && rel == "_tasks/closed.json"; unread {
+				refused = err == nil // a file the write neither read nor writes
+			}
+			if !refused || f.text(t, rel) != byHand {
+				t.Errorf("%s, %s edited: %v, the edit kept %v", name, rel, err, f.text(t, rel) == byHand)
+			}
+		}
 	}
 }
