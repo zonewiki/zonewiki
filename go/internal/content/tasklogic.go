@@ -35,8 +35,9 @@ import (
 
 // catchUpTasks: the task store's CatchUp. Of the task files paths, each
 // that a task write left uncommitted, its commit failed (its draft,
-// DraftAuthor: known only for a failure since Zonewiki's start), is
-// committed on its own in its writer's name (landTaskDrafts). Best
+// Drafts: known only for a failure since Zonewiki's start), is
+// committed on its own in its writer's name, Zonewiki's for its own
+// (landTaskDrafts). Best
 // effort: where the commit fails (logged), the write goes on as it did
 // before there was a catch-up, its own commit taking the leftover in;
 // not a way around anything, since that is all a write did before, and
@@ -44,8 +45,10 @@ import (
 // nobody again, not even to fix it.
 func (cn *Content) catchUpTasks(paths []string) {
 	byAuthor := map[string][]string{}
+	drafts := cn.Drafts()
 	for _, path := range paths {
-		if author := cn.DraftAuthor(path); author != "" {
+		rel, ok := cn.WikiRel(path)
+		if author, noted := drafts[rel]; ok && noted {
 			byAuthor[author] = append(byAuthor[author], path)
 		}
 	}
