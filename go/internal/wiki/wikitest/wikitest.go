@@ -15,9 +15,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
@@ -531,6 +533,22 @@ func FailingGit(t *testing.T, sub string) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// FailingSync: from here to the test's end a file's sync fails with a
+// full disk (an *os.PathError naming the file) where fails says so of its
+// path, and is itself otherwise: a store's write cut at its temporary
+// file. It changes a package variable: no t.Parallel().
+func FailingSync(t *testing.T, fails func(path string) bool) {
+	t.Helper()
+	was := atomicfile.SyncFile
+	atomicfile.SyncFile = func(f *os.File) error {
+		if fails(f.Name()) {
+			return &os.PathError{Op: "sync", Path: f.Name(), Err: syscall.ENOSPC}
+		}
+		return was(f)
+	}
+	t.Cleanup(func() { atomicfile.SyncFile = was })
 }
 
 // Must: v, where err is nil; a panic, failing the test, otherwise.

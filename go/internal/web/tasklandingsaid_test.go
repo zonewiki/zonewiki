@@ -9,9 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
@@ -96,14 +94,9 @@ func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
 	if err := call("create_task", jsonobj.Obj{"title": json.RawMessage(`"Beans"`), "list": json.RawMessage(`"shop"`)}); err != nil {
 		t.Fatal(err)
 	}
-	was := atomicfile.SyncFile
-	atomicfile.SyncFile = func(f *os.File) error {
-		if strings.Contains(f.Name(), "market") && strings.Contains(filepath.Base(f.Name()), ".tmp-") {
-			return &os.PathError{Op: "sync", Path: f.Name(), Err: syscall.ENOSPC}
-		}
-		return was(f)
-	}
-	t.Cleanup(func() { atomicfile.SyncFile = was })
+	wikitest.FailingSync(t, func(path string) bool {
+		return strings.Contains(path, "market") && strings.Contains(filepath.Base(path), ".tmp-")
+	})
 	err := call("rename_task_list", jsonobj.Obj{"list": json.RawMessage(`"shop"`), "new_name": json.RawMessage(`"market"`)})
 	if err == nil || err.Error() != listsNotSavedSaid || strings.Contains(err.Error(), wk.Cfg.Data) {
 		t.Errorf("the tool: %v", err)
