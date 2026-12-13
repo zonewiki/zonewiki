@@ -121,23 +121,20 @@ func unlistedTaskFiles(err error) error {
 	return taskfiles.ErrCorrupt
 }
 
-// TasksMtimes: every owner's tasks files' paths and mtimes, archives
-// included, and the spaces' files as read (spaceBook.key: which tasks
-// every reader of a page sees goes by the lists, TasksEveryReaderSees): a
-// cache key.
+// TasksMtimes: every owner's tasks files' paths and stamps as Files' walk
+// found them (File.At), archives included, and the spaces' files as read
+// (spaceBook.key: which tasks every reader of a page sees goes by the
+// lists, TasksEveryReaderSees): a cache key. A folder Files couldn't list
+// puts a word in it that never repeats (Unsaid): a state not read is
+// never taken for unchanged.
 func (cn *Content) TasksMtimes() string {
 	var b strings.Builder
 	all, err := cn.TaskFiles.Files(cn.TaskFiles.EveryOwner())
 	if err != nil {
-		b.WriteString("unlisted\x00") // not the key of the files found when all are
+		b.WriteString(cn.TaskFiles.Unsaid() + "\x00")
 	}
 	for _, f := range all {
-		p := f.Path
-		if st, err := os.Stat(p); err == nil {
-			fmt.Fprintf(&b, "%s\x00%d\x00", p, st.ModTime().UnixNano())
-		} else {
-			fmt.Fprintf(&b, "%s\x00-\x00", p)
-		}
+		fmt.Fprintf(&b, "%s\x00%s\x00", f.Path, f.At)
 	}
 	// Zonewiki's own writes by their count too: two within one tick of the file
 	// system's clock are two.
@@ -153,7 +150,7 @@ func (cn *Content) TasksMtimes() string {
 }
 
 // taskDocFile: the records of one task file, as it was when they were made
-// (stamp: its time and size).
+// (stamp: its File.At).
 type taskDocFile struct {
 	stamp string
 	docs  []*TaskRecord
@@ -215,14 +212,13 @@ func (cn *Content) TaskRecords() []*TaskRecord {
 // taskFileRecords: the records of the task file f: those kept while the
 // file is as it was (its stamp), else made anew, from what was saved for
 // an archive or from the file, each the previous record of its task where
-// that is the same. Nil when the file is gone.
+// that is the same. Nil when the file is gone (Files' walk met none).
 func (cn *Content) taskFileRecords(f taskfiles.File, previous map[string]*TaskRecord) *taskDocFile {
-	st, err := os.Stat(f.Path)
-	if err != nil {
+	stamp := f.At
+	if stamp == "" {
 		cn.forgetArchiveDocs(f.Path)
 		return nil
 	}
-	stamp := fmt.Sprintf("%d-%d", st.ModTime().UnixNano(), st.Size())
 	if kept := cn.TaskRecs.Files[f.Path]; kept != nil && kept.stamp == stamp {
 		return kept
 	}

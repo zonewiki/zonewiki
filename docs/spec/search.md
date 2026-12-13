@@ -336,12 +336,15 @@ Smaller than that would be another kind of doc for the search itself, not a lean
 which the tasks' readers use too (`taskRecords`, `FindTasks`); `TaskSearchDocs()` makes a doc of each, keyed by the task's id, title and that sum (`taskDoc`), and keeps it while its record is the same pointer.
 The sum is the semantic index's hash of the task, so a task is embedded again only when its text changes.
 
-**Made file by file** (`TaskRecs.Files`): when a task file changes, that file's records are made anew, from what the store has parsed, without a copy of the tasks (`taskfiles.Look`);
+**Made file by file** (`TaskRecs.Files`): when a task file changes (its stamp as the walk of `taskfiles.Files` found it, `File.At`: on Linux its change time, size and inode, so a hand edit that sets the time back counts too), that file's records are made anew, from what the store has parsed, without a copy of the tasks (`taskfiles.Look`);
 every other file's stay, unread.
 A task that didn't change keeps its record and so its doc, which is how the index tells what did.
 
-**An archive's records are kept in Zonewiki's folder** (`.zone/index/tasks/<hash>.gob`: `archiveDocs`, `SaveArchiveDocs`; the records with their last activity and sums, as made from the file with that time and size; raise `savedTaskDocsVersion` when they change),
+**An archive's records are kept in Zonewiki's folder** (`.zone/index/tasks/<hash>.gob`: `archiveDocs`, `SaveArchiveDocs`; the records with their last activity and sums, as made from the file with that stamp; raise `savedTaskDocsVersion` when they change),
 so a start knows the closed tasks of earlier months without reading them: its first search reads no archive but for a hit in one.
+An archive is read again when its stamp moves without a change of its text too (a `chmod`, a `chown`, a backup that hard-links it: `cp -al`, `rsync --link-dest` change its change time): that costs a read, nothing else.
+The records of a list's folder that can't be listed are left out of search and kept saved, read back once it can be listed; those of an archive gone are removed.
+`TasksMtimes`, the key of the whole set, is the files' paths and stamps; where a folder can't be listed it holds a word that never repeats, so the records are made anew at each look until it can.
 Whose a task is never comes from there: it is the folder its archive is in.
 
 Ranking tasks for an assistant (`search_tasks` with a query, the tag hints of `create_task`) goes through this index too, among the tasks asked for (`SearchWhere`),
