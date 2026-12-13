@@ -89,6 +89,30 @@ func TestGitstoreAlsoCommitsWhatIsThere(t *testing.T) {
 	}
 }
 
+// A user's failed write of a rel noted as Zonewiki's draft (a Landing
+// of Zonewiki's that failed with it in place) leaves it Zonewiki's: the
+// first writer noted stays, as another user's does, so the exit's
+// CommitDrafts doesn't commit Zonewiki's change under the user's name.
+func TestGitstoreAFailedWriteLeavesZonewikisDraftItsOwn(t *testing.T) {
+	t.Parallel()
+	hooks := storage.Hooks{Step: func(step storage.Step, _ storage.Landing) error {
+		if step == storage.StepCommit {
+			return errors.New("stopped at commit")
+		}
+		return nil
+	}}
+	st, drafts := gitLandStore(t, storagetest.Rules(), hooks, map[string]string{"a.md": "# A\n"})
+	ctx := context.Background()
+	for _, user := range []string{"", "alice"} {
+		if _, err := st.Land(ctx, storage.Landing{User: user, Message: "m", Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("# " + user + "\n")}}}); !errors.Is(err, storage.ErrNotCommitted) {
+			t.Fatalf("%q: %v, want not committed", user, err)
+		}
+	}
+	if by, ok := drafts.All()["a.md"]; !ok || by != "" {
+		t.Errorf("a.md noted %q (%v), want Zonewiki's", by, ok)
+	}
+}
+
 // The zero DraftMap notes, copies and forgets; a synced store's draft
 // is noted as an unsynced one's.
 func TestGitstoreDraftMapFromZero(t *testing.T) {

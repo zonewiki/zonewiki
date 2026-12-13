@@ -25,6 +25,15 @@ func (d *DraftMap) DraftAuthor(rel string) string {
 	return d.by[rel]
 }
 
+// DraftNoted: a writer of rel's uncommitted text is noted (Zonewiki's
+// "" too).
+func (d *DraftMap) DraftNoted(rel string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	_, ok := d.by[rel]
+	return ok
+}
+
 // NoteDraft: user wrote rel without committing it.
 func (d *DraftMap) NoteDraft(rel, user string) {
 	d.mu.Lock()

@@ -50,6 +50,7 @@ type Options struct {
 // by rel).
 type Drafts interface {
 	DraftAuthor(rel string) string
+	DraftNoted(rel string) bool // a writer is noted, Zonewiki ("") too
 	NoteDraft(rel, user string)
 	ForgetDrafts(rels ...string)
 }
@@ -72,16 +73,17 @@ func (o *Options) landable(ctx context.Context) error {
 }
 
 // keepDrafts: a Land by user of rels failed with them on disk: the ones
-// whose writer isn't known yet are user's drafts, so a later commit names
+// with no writer noted yet are user's drafts, so a later commit names
 // user; Zonewiki's own ("") are noted too, still of no known writer to
 // DraftAuthor, so the exit's CommitDrafts commits them as Zonewiki's
-// rather than leaving them to whoever commits next.
+// rather than leaving them to whoever commits next. A rel noted before
+// stays its first writer's, Zonewiki's too (DraftNoted).
 func (o *Options) keepDrafts(user string, rels []string) {
 	if o.Drafts == nil {
 		return
 	}
 	for _, rel := range rels {
-		if o.Drafts.DraftAuthor(rel) == "" {
+		if !o.Drafts.DraftNoted(rel) {
 			o.Drafts.NoteDraft(rel, user)
 		}
 	}
