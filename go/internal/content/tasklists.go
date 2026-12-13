@@ -1537,13 +1537,15 @@ func (cn *Content) SetOwnListTabs(user access.Asker, ref string, was, tabs []tas
 	}
 	return cn.changeRegistryLocked(user, owner, commitwords.OwnListTabsChanged.Say(l.Name), func(reg *taskfiles.Registry) error {
 		shown := tasksyntax.OwnListTabs(reg, l.Ref, cn.TaskFiles.ListsPath(owner))
+		before := string(reg.Raw("list_tabs"))
 		if err := tasksyntax.SetOwnListTabs(reg, l.Ref, tabs); err != nil {
 			return err
 		}
 		if !slices.Equal(shown, was) {
 			return tasksyntax.ErrTabsChanged
 		}
-		if slices.Equal(shown, tabs) {
+		// None saved over a key that holds no set (read as none) takes it out.
+		if slices.Equal(shown, tabs) && (len(tabs) > 0 || string(reg.Raw("list_tabs")) == before) {
 			return errRegistryUnchanged
 		}
 		return nil

@@ -169,6 +169,14 @@ func TestOwnListTabsSaveKeepsEveryOtherKey(t *testing.T) {
 	if fileText(t, devPath) != `{"lists": [` {
 		t.Error("the dev registry written")
 	}
+	// The key of shop holding no set reads as none; none saved takes it out.
+	hand = strings.Replace(got, `"shop": [`, `"shop": "garbage", "old": [`, 1)
+	if err := os.WriteFile(path, []byte(hand), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.SetOwnListTabs(alice, "shop", nil, nil); err != nil || strings.Contains(fileText(t, path), `"shop"`) {
+		t.Errorf("a malformed key, none saved: %v\n%s", err, fileText(t, path))
+	}
 }
 
 // A list_tabs that is no object refuses the save (ErrCorrupt) and stays
