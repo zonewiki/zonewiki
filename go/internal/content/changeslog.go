@@ -14,12 +14,11 @@ import (
 	"time"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 )
 
 // changesLog: the wiki's commits, newest first (a commit never before its
 // children), at most limit; since a day (YYYY-MM-DD, from its start in
-// the server's zone; "" for all), of these paths (a file, or a folder
+// the wiki's zone, Store.Zone; "" for all), of these paths (a file, or a folder
 // with a "/" after it; none for all). The paths choose the commits and
 // which of their files are listed; all of each commit's files are read
 // all the same, and those the paths leave out are kept as outside: a
@@ -46,7 +45,7 @@ func (cn *Content) changesLog(since string, paths []string, limit int, see func(
 	}
 	ask := storage.LogAsk{In: changesScope(paths), Files: true}
 	if since != "" {
-		day, ok := dayStart(since)
+		day, ok := dayStart(since, cn.Zone())
 		if !ok {
 			return nil, nil // no such day: nothing since it
 		}
@@ -97,11 +96,11 @@ func (cn *Content) changesRow(c storage.Change, now time.Time, asked interface{ 
 }
 
 // changesEntry: the version c as a row of Changes has it, its files not
-// yet sorted: when its author wrote it in the server's zone and how long
+// yet sorted: when its author wrote it in the wiki's zone and how long
 // before now (git's %ad and %ar), who (Zonewiki itself: no one), its
 // subject, when it was committed, and its trailers' marks.
 func (cn *Content) changesEntry(c storage.Change, now time.Time) history.LogEntry {
-	return history.LogEntry{Sha: string(c.ID), Time: c.AuthorAt.In(store.ServerZone()).Format("2006-01-02 15:04"),
+	return history.LogEntry{Sha: string(c.ID), Time: c.AuthorAt.In(cn.Zone()).Format("2006-01-02 15:04"),
 		Rel: history.RelativeAge(c.AuthorAt, now), Author: cn.CommitAuthor(c.Author), Email: c.Email,
 		Msg: history.Subject(c.Message), At: c.At.Unix(),
 		CommitMark: history.CommitMarkOfMessage(c.Message), TaskMark: history.TaskMarkOfMessage(c.Message)}
@@ -156,11 +155,11 @@ func changesScope(paths []string) storage.Scope {
 	return in
 }
 
-// dayStart: the start of the day (YYYY-MM-DD) in the server's zone, as
+// dayStart: the start of the day (YYYY-MM-DD) in zone (the wiki's), as
 // git's --since read "day 00:00": a day past its month's end runs on into
 // the next (2026-02-30 is 2026-03-02); false for a month or a day git
 // takes for no date (0, 13, 32).
-func dayStart(day string) (time.Time, bool) {
+func dayStart(day string, zone *time.Location) (time.Time, bool) {
 	parts := strings.Split(day, "-")
 	if len(parts) != 3 {
 		return time.Time{}, false
@@ -176,5 +175,5 @@ func dayStart(day string) (time.Time, bool) {
 	if n[1] < 1 || n[1] > 12 || n[2] < 1 || n[2] > 31 {
 		return time.Time{}, false
 	}
-	return time.Date(n[0], time.Month(n[1]), n[2], 0, 0, 0, 0, store.ServerZone()), true
+	return time.Date(n[0], time.Month(n[1]), n[2], 0, 0, 0, 0, zone), true
 }

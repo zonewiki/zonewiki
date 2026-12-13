@@ -269,3 +269,27 @@ func TestCommitsChangesFailingPartWayHaveNone(t *testing.T) {
 		t.Errorf("CommitsRenames: %v, want none", got)
 	}
 }
+
+// GitShow, which seven callers above the store read a file's past text
+// by: its line ends "\n" (an upload's "\r\n" too, where GitBlob keeps the
+// bytes), and none for a file outside the wiki, a sha no version is, or a
+// file the version doesn't have (owed 6 of B6.4b1a's review).
+func TestVersionReadsGitShowReadsTextWithItsLineEnds(t *testing.T) {
+	t.Parallel()
+	st, wrote, changed, _ := versionReadsRepo(t)
+	if text, ok := st.GitShow(changed, filepath.Join(st.Cfg.Data, "u.bin")); !ok || text != "one\ntwo\n" {
+		t.Errorf("GitShow of u.bin: %q %v", text, ok)
+	}
+	if text, ok := st.GitShow(wrote, filepath.Join(st.Cfg.Data, "a.md")); !ok || strings.HasSuffix(text, "two\n") {
+		t.Errorf("GitShow of a as first written: %q %v", text, ok)
+	}
+	for what, ask := range map[string][2]string{
+		"outside the wiki":   {changed, filepath.Join(filepath.Dir(st.Cfg.Data), "a.md")},
+		"no such version":    {"0000000", filepath.Join(st.Cfg.Data, "a.md")},
+		"not in the version": {wrote, filepath.Join(st.Cfg.Data, "u.bin")},
+	} {
+		if text, ok := st.GitShow(ask[0], ask[1]); ok {
+			t.Errorf("%s: %q", what, text)
+		}
+	}
+}

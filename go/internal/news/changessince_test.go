@@ -178,7 +178,7 @@ func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 	if n != 0 || by != "" || base != "" {
 		t.Errorf("told: %d %q %q", n, by, base)
 	}
-	if strings.Count(said, "couldn't give") != 1 || strings.Contains(said, "bob") {
+	if strings.Count(said, "failing on purpose") != 1 || strings.Contains(said, "bob") {
 		t.Errorf("logged: %q", said)
 	}
 }

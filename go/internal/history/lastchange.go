@@ -5,9 +5,9 @@
 package history
 
 import (
-	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/storage"
 )
 
 // LastCommit: what a page's last commit says of who made it.
@@ -51,19 +51,10 @@ func WaitUntil(done chan struct{}, deadline time.Time) bool {
 	}
 }
 
-// LastCommitOf: a commit as LastCommitFormat gives it. names keeps one
-// copy of each author's and assistant's name for all of a scan's pages.
-func LastCommitOf(head string, names map[string]string) (LastCommit, bool) {
-	parts := strings.SplitN(head, "\x1f", 6)
-	if len(parts) != 6 {
-		return LastCommit{}, false
-	}
-	sha, parts := parts[0], parts[1:]
-	mark := CommitMarkOf(parts[3], parts[4])
-	at, err := strconv.ParseInt(parts[2], 10, 64)
-	if err != nil {
-		return LastCommit{}, false
-	}
+// LastCommitOf: the version c as a page's last commit (its trailers read
+// for the assistant: CommitMarkOfMessage). names keeps one copy of each
+// author's and assistant's name for all of a scan's pages.
+func LastCommitOf(c storage.Change, names map[string]string) LastCommit {
 	one := func(s string) string {
 		if n, ok := names[s]; ok {
 			return n
@@ -72,7 +63,8 @@ func LastCommitOf(head string, names map[string]string) (LastCommit, bool) {
 		names[s] = s
 		return s
 	}
-	return LastCommit{Author: one(parts[0]), Email: one(parts[1]), Assistant: one(mark.Assistant), At: at, Sha: strings.Clone(sha)}, true
+	return LastCommit{Author: one(c.Author), Email: one(c.Email), Assistant: one(CommitMarkOfMessage(c.Message).Assistant),
+		At: c.At.Unix(), Sha: strings.Clone(string(c.ID))}
 }
 
 // ChangeFacts: what git says of a page: it has changes not committed

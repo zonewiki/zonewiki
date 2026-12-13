@@ -94,6 +94,7 @@ var contentLayerOf = map[string]string{
 	"tasksyntax.go":     "tasks",
 	// both
 	"changes.go":       "both",
+	"pagelog.go":       "both",
 	"changeslog.go":    "both",
 	"movequestions.go": "both",
 }

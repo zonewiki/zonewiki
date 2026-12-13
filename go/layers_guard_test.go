@@ -461,6 +461,7 @@ var historyImports = map[string]string{
 	"zonewiki/internal/oplog":       "Zonewiki's log, where what git couldn't do is written",
 	"zonewiki/internal/people":      "the state folder's name, which Zonewiki's own commits and git's exclusions spell",
 	"zonewiki/internal/place":       "the upload folders and a task's folder name and the kept folders, which a commit's trailers and messages spell",
+	"zonewiki/internal/storage":     "a version as the history keeps it, which a page's last commit is read from",
 	"zonewiki/internal/taskmodel":   "a task as the task store keeps it, which a change's tasks are",
 	"zonewiki/internal/tasksyntax":  "a task's short title, its file and a list's facts, which a change names",
 }

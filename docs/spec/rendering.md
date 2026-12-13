@@ -512,7 +512,7 @@ Every save of a page is a git commit, so each page has a history of versions, an
 - Git's own maintenance runs in the foreground and Zonewiki packs the repository itself, in the background: Packing the repository in `docs/spec/deployment.md`.
 - Git calls time out after `GitTimeout` (60s, `RunGit`): a hung git counts as failed (exit code 124).
 - A history git can't give (`LogError`: a failed `git log`, not a repository without a commit yet nor a wiki without one) is an error, never an empty history: a page's history, a version, a diff and Changes answer 500, the MCP tools `history` and `restore_page` a tool error, git's words in Zonewiki's log alone; Updates and a merge's name of the other author leave out what they would have read from it.
-  Changes (and the MCP tool `history` without a slug) reads the history's log (`changesLog`, `storage.History`), which answers an error where the wiki's `.git` is missing too: git's log read that as no history.
+  Changes (and the MCP tool `history` without a slug) and a page's history (`GitLog`, `pageVersions`) read the history's log (`storage.History`), which answers an error where the wiki's `.git` is missing too: git's log read that as no history.
   A write that keeps text not yet in git first (`KeepPending`, `KeepPendingPages`, another user's draft) is refused, nothing changed, where `git status` can't say which files hold such text: its commit would take that text as the writer's.
 
 ### How a page write is made
@@ -616,7 +616,10 @@ A page's history goes on across renames, as `git log --follow` would have it, an
 before, a version from before a rename was a 404.
 `GitLog` doesn't ask `--follow`, which reads every commit of the history (2 s for a page at 200,000 commits):
 it reads the log of the page's own path, which the commit-graph's filters answer (The commit-graph in `docs/spec/deployment.md`),
-and where a commit made the file (`--raw`'s `A`) asks the history whether that commit renamed another to it (`RenamedTo`: the file's log with its moves, a move's lines counted as git counts a rename, `git diff-tree -M` on that one commit and the two names).
+read from the history's `Log` of that one name with every file of each version and its moves (`pageVersions` in `content/pagelog.go`: the same log gives each version's files and moves for what it says to whom, no second git), so a commit that made the file by a rename names the file it came from, its lines counted as git counts a rename (`git diff-tree -M` on that one commit and the two names).
+A move from another space, and one away from this name, count their lines as the log of this name alone does (all added, all deleted: `relLines`), as before.
+A row's day is the author's own (git's `%as`), its time the wiki's zone's, its words git's subject (`history.Subject`); a merge made nothing and counted no lines in the file, as git's log without `-m` showed it.
+One difference from git's log of the file: a merge that left the page as one of its lines made it is listed too (git's history simplification left it, and that line's versions it didn't take, out; the history's log reads every merge against each parent).
 The newest such commit ends what is the page's under this name, and its history goes on under the old name from the commit before;
 a commit that made the file anew (a page deleted and made again) is no end, as for `--follow`.
 
@@ -646,7 +649,7 @@ Not for a public wiki's visitor.
 
 It is the list the MCP tool `history` gives without a slug, from the same function (`WikiChanges`), so both doors show a commit alike:
 only the files its reader may see (`CanSeePath`), not a commit that changed none of them (it doesn't count toward the 50 either), and its message without the names of what they don't see (`HideNames`).
-A row's time is when its author wrote it, in the server's zone, and how long ago in git's words ("3 weeks ago", "1 year, 2 months ago": `history.RelativeAge`, a port of git's `%ar`), its text the commit's subject as git's `%s` has it (its first paragraph on one line: `history.Subject`); a merge a remote brought is listed with no files, so it shows to no one, as git's log without `-m` gave it.
+A row's time is when its author wrote it, in the wiki's zone (the setting `timezone`, else the server's, as git read it with the wiki's `TZ`), and how long ago in git's words ("3 weeks ago", "1 year, 2 months ago": `history.RelativeAge`, a port of git's `%ar`), its text the commit's subject as git's `%s` has it (its first paragraph on one line: `history.Subject`); a merge a remote brought is listed with no files, so it shows to no one, as git's log without `-m` gave it.
 One such commit is listed to everyone: Zonewiki's "Stop keeping Zonewiki's own files in git" (Kept out of git in `docs/spec/users.md`), in those words alone, with no file, no author and nothing to undo (`ownStateCommit`).
 What the list of all changes hides in a message, a list of the watched pages or of a folder hides too: the names are taken from all the commit's files, not only from those the list shows (A commit message names a file its reader may not see, in `docs/spec/security.md`; `test_a_filtered_history_hides_the_same_names`, `test_a_filtered_history_hides_a_name_whatever_it_holds` and `test_a_folders_move_names_no_folder_its_reader_doesnt_see` in `tests/test_group_pages.py`).
 The list of the watched pages hides one name more: a file in a watched folder of the reader's own, or of their group, that is no page (an upload), which that list doesn't show, reads "a private page" or "a group's page" in a message there, to its reader too.

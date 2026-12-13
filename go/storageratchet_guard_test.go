@@ -321,7 +321,6 @@ var storageReadsToday = map[string]int{
 	"internal/access/spacefile.go writeHeldSpaceFile":            2,
 	"internal/access/unsaved.go LoadUnsaved":                     1,
 	"internal/access/unsaved.go WriteUnsaved":                    1,
-	"internal/content/changes.go GitLog":                         1,
 	"internal/content/changes.go UncommittedEntries":             1,
 	"internal/content/contentstruct.go NewIn":                    1,
 	"internal/content/cuttemps.go SweepAtStart":                  4,

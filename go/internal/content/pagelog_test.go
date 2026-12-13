@@ -1,0 +1,283 @@
+package content
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/history"
+)
+
+// pageLogWiki: a wiki whose pages' histories have what a page's log must
+// read as git's log of the file read it: authors' times apart from their
+// commits' and in other offsets, a rename chain in one place (a -> b ->
+// c), a move in from another space and one away and back, a page deleted
+// and made again, a merge that changed a page on both lines, a commit
+// that changed no file, a binary upload, messages whose trailers git's
+// cleanup and trailer reading decide (a cut line ended by "\r", a final
+// "Conflicts:" block). Its commits' times step by hours a month back.
+func pageLogWiki(t *testing.T) *Content {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	cn := testContent(t, nil)
+	cn.Cfg.GitEnabled = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	wikiZoneForLogs(t, cn)
+	withUsers(t, cn, "alice")
+	base := time.Now().Add(-30*24*time.Hour - 7*time.Minute)
+	step := 0
+	git := func(author string, args ...string) {
+		t.Helper()
+		at := base.Add(time.Duration(step) * time.Hour).Format(time.RFC3339)
+		step++
+		if author == "" {
+			author = at
+		}
+		cmd := exec.Command("git", args...)
+		cmd.Dir = cn.Cfg.Data
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=alice", "GIT_AUTHOR_EMAIL=alice@zone", "GIT_COMMITTER_NAME=Zonewiki",
+			"GIT_COMMITTER_EMAIL=zone@zone", "GIT_AUTHOR_DATE="+author, "GIT_COMMITTER_DATE="+at)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	write := func(rel, more string) {
+		t.Helper()
+		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+		old, _ := os.ReadFile(p)
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, append(old, more...), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		git("", "add", "-f", "-A", "--", rel)
+	}
+	commit := func(author, msg string, rels ...string) {
+		t.Helper()
+		for _, rel := range rels {
+			write(rel, "line of "+rel+"\n")
+		}
+		git(author, "commit", "-q", "--allow-empty", "-m", msg)
+	}
+	move := func(from, to, msg string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(to))), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		git("", "mv", from, to)
+		git("", "commit", "-q", "-m", msg)
+	}
+	commit("", "Create a", "a.md", "other.md")
+	commit("2020-01-02T23:30:00+09:00", "Update a\nfrom a remote", "a.md")
+	commit("", "Update a (MCP)"+history.CommitTrailers("Claude", "https://example.org/x"), "a.md", "other.md")
+	move("a.md", "b.md", "Rename a to b")
+	commit("1999-12-31T23:59:00-05:00", "Update b\n\n# ------------------------ >8 ------------------------\r\nAssistant: Claude", "b.md")
+	commit("", history.WithTrailers("Update b", []string{"Task: 1"})+"\n\n\nConflicts:", "b.md", "_tasks/tasks.json")
+	move("b.md", "c.md", "Rename b to c")
+	commit("", "Nothing changed")
+	commit("", "Make s", "spaces/~/alice/s.md")
+	commit("", "Update s", "spaces/~/alice/s.md")
+	move("spaces/~/alice/s.md", "c2.md", "Move s in")
+	move("c2.md", "spaces/~/alice/away.md", "Move c2 away")
+	move("spaces/~/alice/away.md", "c2.md", "Move c2 back")
+	commit("", "Update c2", "c2.md")
+	git("", "rm", "-q", "c.md")
+	git("", "commit", "-q", "-m", "Delete c")
+	commit("", "Make c again", "c.md")
+	git("", "checkout", "-q", "-b", "side")
+	commit("", "Side edit", "c.md", "x/side.md")
+	git("", "checkout", "-q", "-")
+	commit("", "Main edit", "c.md")
+	git("", "merge", "-q", "--no-ff", "--no-commit", "side") // c.md made unlike both lines' below
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "c.md"), []byte("both lines\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	git("", "add", "c.md")
+	git("", "commit", "-q", "-m", "Merge side")
+	bin := filepath.Join(cn.Cfg.Data, "_assets", "x.bin")
+	if err := os.MkdirAll(filepath.Dir(bin), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	for i, b := range [][]byte{{0, 1, 2}, {0, 3, 4, 5}} {
+		if err := os.WriteFile(bin, b, 0o666); err != nil {
+			t.Fatal(err)
+		}
+		git("", "add", "-f", "_assets/x.bin")
+		git("", "commit", "-q", "-m", fmt.Sprintf("Upload x %d", i))
+	}
+	return cn
+}
+
+// pageLogOld: a page's log as GitLog read it from store.FileLog and
+// store.RenamedTo before it read the history's Log, its loop and
+// renameCut as they were: the oracle the new log is held to.
+func pageLogOld(t *testing.T, cn *Content, rel string, max int) []history.GitEntry {
+	t.Helper()
+	var entries []history.GitEntry
+	before, name := "", rel
+	for hops := 0; ; hops++ {
+		n := 0
+		if max > 0 {
+			n = max - len(entries)
+		}
+		got := must(cn.FileLog(before, name, n))
+		cut, old := -1, ""
+		for i := range got {
+			if !got[i].Created {
+				continue
+			}
+			added, deleted, src, err := cn.RenamedTo(got[i].Sha, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if src == "" {
+				continue
+			}
+			if !cn.OnePast(src, name) {
+				got[i].MovedFrom = src
+				continue
+			}
+			got[i].Added, got[i].Deleted = added, deleted
+			cut, old = i, src
+			break
+		}
+		if cut < 0 {
+			return append(entries, got...)
+		}
+		entries = append(entries, got[:cut+1]...)
+		if (max > 0 && len(entries) >= max) || hops == history.FollowMost {
+			return entries
+		}
+		before, name = got[cut].Sha, old
+	}
+}
+
+// pageLogUnclocked: entries without how long ago those of the last
+// minutes were made, which the clock moves on between two reads.
+func pageLogUnclocked(entries []history.GitEntry) {
+	for i := range entries {
+		if strings.HasSuffix(entries[i].Rel, "seconds ago") || strings.HasSuffix(entries[i].Rel, "minutes ago") {
+			entries[i].Rel = ""
+		}
+	}
+}
+
+// A page's log read from the history lists what GitLog read from git's
+// log of the file, row for row, field for field (the day on the author's
+// own calendar, how long ago, the time in the server's zone, the subject,
+// who, the marks git's trailer reading gave, the lines, whether it made
+// the file, the path at each version, a move from another space), across
+// a rename chain, a move in and one away and back, a page made again, a
+// merge, a binary file, whole and a few at a time; and each version's
+// files and moves are those CommitsChanges and CommitsRenames gave.
+func TestPageLogListsWhatFileLogListed(t *testing.T) {
+	cn := pageLogWiki(t)
+	if cn.OnePast("spaces/~/alice/s.md", "c2.md") {
+		t.Fatal("the move in is no move between spaces: the test proves nothing of it")
+	}
+	for _, rel := range []string{"c.md", "c2.md", "other.md", "_assets/x.bin", "none.md", "spaces/~/alice/s.md"} {
+		for _, max := range []int{0, 1, 2, 3, 5} {
+			t.Run(fmt.Sprintf("%s %d", rel, max), func(t *testing.T) {
+				path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+				want := pageLogOld(t, cn, rel, max)
+				got := must(cn.GitLog(path, max))
+				pageLogUnclocked(got)
+				pageLogUnclocked(want)
+				if len(got) == 0 && len(want) == 0 {
+					return
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf("GitLog:\n%s\nFileLog's:\n%s", pageLogRows(got), pageLogRows(want))
+				}
+			})
+		}
+	}
+	for _, rel := range []string{"c.md", "c2.md", "_assets/x.bin"} {
+		log := must(cn.pageLog(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), 0))
+		var shas []string
+		for _, v := range log {
+			shas = append(shas, v.Sha)
+		}
+		files, renames := cn.CommitsChanges(shas), cn.CommitsRenames(shas)
+		for _, v := range log {
+			if !reflect.DeepEqual(v.files, files[v.Sha]) {
+				t.Errorf("%s %s %q: files %+v, CommitsChanges %+v", rel, v.Sha, v.Msg, v.files, files[v.Sha])
+			}
+			if !reflect.DeepEqual(v.renames, renames[v.Sha]) {
+				t.Errorf("%s %s %q: moves %+v, CommitsRenames %+v", rel, v.Sha, v.Msg, v.renames, renames[v.Sha])
+			}
+		}
+	}
+}
+
+// pageLogRows: entries one a line, every field, for a failure's message.
+func pageLogRows(entries []history.GitEntry) string {
+	var b strings.Builder
+	for _, e := range entries {
+		fmt.Fprintf(&b, "  %+v\n", e)
+	}
+	return b.String()
+}
+
+// Where they differ: a merge that left a page as its side line made it
+// (the same text as one of its parents) is listed in the page's log,
+// which git's log of the file left out (its history simplification; the
+// history's Log reads every merge's files against each parent, and git
+// then walks the whole history). The other versions are as before. Held
+// here so that a store that simplifies as git did changes it knowingly.
+func TestPageLogListsAMergeGitsLogLeftOut(t *testing.T) {
+	cn := pageLogWiki(t)
+	path := filepath.Join(cn.Cfg.Data, "x", "side.md")
+	want := pageLogOld(t, cn, "x/side.md", 0)
+	got := must(cn.GitLog(path, 0))
+	if len(want) != 1 || want[0].Msg != "Side edit" {
+		t.Fatalf("FileLog's: %s", pageLogRows(want))
+	}
+	if len(got) != 2 || got[0].Msg != "Merge side" || got[0].Created || got[0].Added != 0 || got[0].Deleted != 0 || got[1] != want[0] {
+		t.Errorf("GitLog:\n%s", pageLogRows(got))
+	}
+}
+
+// An import's name (a zip's file name, its root folder's) is said in its
+// commit's subject on one line: one that holds line breaks and trailer
+// lines ("x\n\nAssistant: Claude\nTask: 1") makes no trailers, so the
+// user's import never reads as an assistant's, nor as a task's change
+// (review b6-4b0, point 5).
+func TestAnImportsNameForgesNoTrailers(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	if _, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "x\r\n\nAssistant: Claude\nTask: 1", ""); err != nil {
+		t.Fatal(err)
+	}
+	msg := changesLogGit(t, cn, "log", "-1", "--format=%B")
+	if m, tm := history.CommitMarkOfMessage(msg), history.TaskMarkOfMessage(msg); m.ByAssistant() || len(tm.Tasks) > 0 || strings.Contains(msg, "\n") {
+		t.Errorf("the import's commit %q: mark %+v, tasks %+v", msg, m, tm)
+	}
+	log := must(cn.PageLog(access.AsUser("alice"), filepath.Join(cn.Cfg.Data, "my-vault", "garden.md")))
+	if len(log) != 1 || log[0].ByAssistant() {
+		t.Errorf("the page's log: %s", pageLogRows(log))
+	}
+}
+
+// wikiZoneForLogs: cn's wiki in its own timezone, Pacific/Kiritimati
+// (UTC+14, the setting timezone), so that a log's times and days read
+// as git's in it (git run with the wiki's TZ) differ from the server's.
+func wikiZoneForLogs(t *testing.T, cn *Content) {
+	t.Helper()
+	zone, err := time.LoadLocation("Pacific/Kiritimati")
+	if err != nil {
+		t.Skip("no zone database:", err)
+	}
+	cur := cn.Current.Load()
+	cur.Timezone, cur.Zone = "Pacific/Kiritimati", zone
+}

@@ -5,7 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/refusal"
 )
 
 // versionsTestWrite writes rel's text and, with a message, commits it; the
@@ -162,5 +164,38 @@ func TestIsCurrentOnlyWhileThePageHoldsTheNewestVersion(t *testing.T) {
 	}
 	if cn.IsCurrent(t.Context(), "a", entries) {
 		t.Error("the file gone: current")
+	}
+}
+
+// The version that deleted a page reads the text it deleted from its
+// parent, which it asks the history for (Change): where that read fails
+// it is an error, never "no text in it" (review b6-4b1a, owed 6). And a
+// restore with the wiki's .git gone is an error, never refused as a
+// version with no text (as when the page's log read as empty).
+func TestAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
+	cn := importOpContent(t)
+	versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
+	versionsTestGit(t, cn, "rm", "-q", "a.md")
+	gone := versionsTestGit(t, cn, "commit", "-q", "-m", "Delete a")
+	now := filepath.Join(cn.Cfg.Data, "a.md")
+	entries := must(cn.GitLog(now, 0))
+	if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, gone); err != nil || !ok || !deleted || text != "# A\none\n" {
+		t.Fatalf("the deletion: %q deleted %v ok %v %v", text, deleted, ok, err)
+	}
+	t.Run("the change fails", func(t *testing.T) {
+		failingGit(t, "log")
+		if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, gone); err == nil {
+			t.Errorf("read: %q deleted %v ok %v", text, deleted, ok)
+		}
+	})
+	versionsTestWrite(t, cn, "b.md", "# B\none\n", "Create b")
+	b := versionsTestWrite(t, cn, "b.md", "# B\ntwo\n", "Update b")
+	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := cn.RestorePageOp(access.AsUser("alice"), "b", b, ""); err == nil {
+		t.Error(".git gone: restored")
+	} else if _, refused := refusal.RefusalOf(err); refused {
+		t.Errorf(".git gone: refused, %v", err)
 	}
 }

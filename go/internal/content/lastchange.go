@@ -10,6 +10,7 @@ package content
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
@@ -17,6 +18,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -115,8 +117,12 @@ func (cn *Content) LastCommitsNow(rq *Req) bool {
 	if !cn.scanGave(done, deadline) {
 		return false
 	}
+	h, has := storage.HistoryOf(cn.PageStore())
+	if !has {
+		return false
+	}
 	stamp := ""
-	if at, err := cn.HistoryReader().Stamp(context.Background()); err == nil {
+	if at, err := h.Stamp(context.Background()); err == nil {
 		stamp = at.String() // where it failed: "", as startScan keeps it, and moved
 	}
 	lc.RLock()
@@ -125,23 +131,14 @@ func (cn *Content) LastCommitsNow(rq *Req) bool {
 	if !moved {
 		return true
 	}
-	now, ok := cn.headOf(cn.HistoryReader())
-	switch {
-	case !ok:
+	now, ok := cn.headOf(h)
+	if !ok {
 		return false // asked again next time: nothing taken as seen
-	case now == head:
-	case head != "" && now != "" && cn.isAncestorCounted(head, now):
-		if !cn.lastCommitsSince(head, now) {
-			return false
-		}
-	default:
-		lc.Lock()
-		if files, err := rq.listedPages(cn); err == nil && lc.Wiki == cn.Cfg.Data && !lc.broken {
-			cn.startScan(files)
-		}
-		done, deadline = lc.done, lc.deadline
-		lc.Unlock()
-		return cn.scanGave(done, deadline)
+	}
+	if rescan, known := cn.movedSince(h, head, now); !known {
+		return false
+	} else if rescan {
+		return cn.scanAgain(rq)
 	}
 	lc.Lock()
 	if lc.Wiki == cn.Cfg.Data {
@@ -149,6 +146,41 @@ func (cn *Content) LastCommitsNow(rq *Req) bool {
 	}
 	lc.Unlock()
 	return true
+}
+
+// movedSince: the versions after head up to now taken in
+// (lastCommitsSince), or rescan where the history must be scanned again:
+// it had no version at the scan, has none now, or head is no longer in
+// now's line (ErrNoVersion); known false where the history couldn't say
+// (asked again next time: nothing taken as seen).
+func (cn *Content) movedSince(h storage.History, head, now string) (rescan, known bool) {
+	switch {
+	case now == head:
+		return false, true
+	case head == "" || now == "":
+		return true, true
+	}
+	switch err := cn.lastCommitsSince(h, head, now); {
+	case errors.Is(err, storage.ErrNoVersion):
+		return true, true
+	case err != nil:
+		return false, false
+	}
+	return false, true
+}
+
+// scanAgain starts the scan of the history again, for rq's pages (none
+// where they couldn't be listed), and says whether it gave the pages'
+// last commits by its deadline (scanGave).
+func (cn *Content) scanAgain(rq *Req) bool {
+	lc := &cn.LastCommits
+	lc.Lock()
+	if files, err := rq.listedPages(cn); err == nil && lc.Wiki == cn.Cfg.Data && !lc.broken {
+		cn.startScan(files)
+	}
+	done, deadline := lc.done, lc.deadline
+	lc.Unlock()
+	return cn.scanGave(done, deadline)
 }
 
 // scanGave: whether the scan that closes done (nil: none started) ended
@@ -176,15 +208,21 @@ func (cn *Content) startScan(pages []pagefiles.PageFile) {
 	for _, p := range pages {
 		want[p.Slug+".md"] = true
 	}
-	// The repository is taken here, by its folder, before the scan starts.
-	repo := cn.HistoryReader()
+	// The history is taken here, the store's of this wiki, before the
+	// scan starts.
+	h, has := storage.HistoryOf(cn.PageStore())
 	go func() {
 		defer close(done)
 		stamp := ""
-		if at, err := repo.Stamp(context.Background()); err == nil {
-			stamp = at.String() // where it failed: "", which no stamp read later equals
+		head, pages, err := "", map[string]history.LastCommit(nil), error(nil)
+		if !has {
+			err = errors.New("the wiki's store keeps no history")
+		} else {
+			if at, err := h.Stamp(context.Background()); err == nil {
+				stamp = at.String() // where it failed: "", which no stamp read later equals
+			}
+			head, pages, err = cn.scanLastCommits(h, want)
 		}
-		head, pages, err := cn.scanLastCommits(repo, want)
 		lc.Lock()
 		defer lc.Unlock()
 		if lc.gen != gen || lc.Wiki != wiki {
@@ -204,15 +242,18 @@ func (cn *Content) startScan(pages []pagefiles.PageFile) {
 }
 
 // scanLastCommits: the last commit of each of the pages wanted, from the
-// history newest first, read until every one of them is seen (a page never
-// committed: to the history's start); and the commit it is as of. A page
-// whose last change in the history deleted it (a file on disk that git no
-// longer has) has none. No pages and no error where git couldn't say
-// which commit HEAD is at: not known yet (a git that timed out once is no
-// broken history).
-func (cn *Content) scanLastCommits(repo store.HistoryReader, want map[string]bool) (string, map[string]history.LastCommit, error) {
+// history newest first (a version never before its children), read
+// until every one of them is seen (a page never committed: to the
+// history's start), within history.ScanTimeout; and the commit it is as
+// of. A page whose last change in the history deleted it (a file on disk
+// that git no longer has) has none; a merge is no page's last change, as
+// git's log without -m gave it no files. No pages and no error where the
+// history couldn't say which commit HEAD is at: not known yet (a git that
+// timed out once is no broken history). An error where the history
+// couldn't be read, never pages without their last commits.
+func (cn *Content) scanLastCommits(h storage.History, want map[string]bool) (string, map[string]history.LastCommit, error) {
 	pages := map[string]history.LastCommit{}
-	head, ok := cn.headOf(repo)
+	head, ok := cn.headOf(h)
 	if !ok {
 		return "", nil, nil
 	}
@@ -221,20 +262,24 @@ func (cn *Content) scanLastCommits(repo store.HistoryReader, want map[string]boo
 	}
 	names := map[string]string{}
 	cn.lastCommitGits.Add(1)
-	err := repo.Changes("", head, func(r history.LogRecord) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), history.ScanTimeout)
+	defer cancel()
+	err := h.Log(ctx, storage.LogAsk{In: storage.Whole(), Upto: storage.Version(head), Files: true}, func(c storage.Change) bool {
 		cn.scannedCommits.Add(1)
-		c, ok := history.LastCommitOf(r.Head, names)
-		for i := 0; ok && i+1 < len(r.Fields); i += 2 {
-			name := r.Fields[i+1]
-			if !want[name] {
+		if len(c.Parents) > 1 {
+			return true
+		}
+		last := history.LastCommitOf(c, names)
+		for _, f := range c.Files {
+			if !want[f.Rel] {
 				continue
 			}
-			delete(want, name) // seen: older commits of it are no news
-			if r.Fields[i] != "D" {
-				pages[name] = c
+			delete(want, f.Rel) // seen: older commits of it are no news
+			if f.How != storage.Removed {
+				pages[f.Rel] = last
 			}
 		}
-		return len(want) == 0
+		return len(want) > 0
 	})
 	if err != nil {
 		return "", nil, err
@@ -242,10 +287,13 @@ func (cn *Content) scanLastCommits(repo store.HistoryReader, want map[string]boo
 	return head, pages, nil
 }
 
-// lastCommitsSince takes the commits from head to now into LastCommits:
-// newest first, a page's first is its last; a page deleted is no longer
-// there. False when git fails.
-func (cn *Content) lastCommitsSince(head, now string) bool {
+// lastCommitsSince takes the versions after head up to now into
+// LastCommits: newest first, a page's first is its last; a page deleted
+// is no longer there; a merge changes none, as git's log without -m gave
+// it no files. ErrNoVersion where head is not in now's line (a reset, a
+// rewrite: the scan again); another error where the history couldn't
+// say, or the pages' last commits are another wiki's or not known.
+func (cn *Content) lastCommitsSince(h storage.History, head, now string) error {
 	type change struct {
 		history.LastCommit
 		gone bool
@@ -253,25 +301,28 @@ func (cn *Content) lastCommitsSince(head, now string) bool {
 	changes := map[string]change{}
 	names := map[string]string{}
 	cn.lastCommitGits.Add(1)
-	err := cn.HistoryReader().Changes(head, now, func(record history.LogRecord) bool {
-		c, ok := history.LastCommitOf(record.Head, names)
-		for i := 0; ok && i+1 < len(record.Fields); i += 2 {
-			name := record.Fields[i+1]
-			if _, seen := changes[name]; seen || !strings.HasSuffix(name, ".md") {
+	ask := storage.LogAsk{In: storage.Whole(), After: storage.Version(head), Upto: storage.Version(now), Files: true}
+	err := h.Log(context.Background(), ask, func(c storage.Change) bool {
+		if len(c.Parents) > 1 {
+			return true
+		}
+		last := history.LastCommitOf(c, names)
+		for _, f := range c.Files {
+			if _, seen := changes[f.Rel]; seen || !strings.HasSuffix(f.Rel, ".md") {
 				continue
 			}
-			changes[name] = change{c, record.Fields[i] == "D"}
+			changes[f.Rel] = change{last, f.How == storage.Removed}
 		}
-		return false
+		return true
 	})
 	if err != nil {
-		return false
+		return err
 	}
 	lc := &cn.LastCommits
 	lc.Lock()
 	defer lc.Unlock()
 	if lc.Wiki != cn.Cfg.Data || lc.Pages == nil {
-		return false
+		return errors.New("the pages' last commits are not known")
 	}
 	for name, c := range changes {
 		if c.gone {
@@ -280,20 +331,15 @@ func (cn *Content) lastCommitsSince(head, now string) bool {
 			lc.Pages[name] = c.LastCommit
 		}
 	}
-	return true
+	return nil
 }
 
-// headOf: the commit a repository is at; "" for none yet, ok false where
-// git couldn't say. Counted.
-func (cn *Content) headOf(repo store.HistoryReader) (string, bool) {
+// headOf: the version the history is at; "" for none yet, ok false where
+// it couldn't say. Counted.
+func (cn *Content) headOf(h storage.History) (string, bool) {
 	cn.lastCommitGits.Add(1)
-	return repo.Head()
-}
-
-// isAncestorCounted: whether the commit a is in b's history, as git says
-// it (IsAncestor); false where it couldn't. Counted.
-func (cn *Content) isAncestorCounted(a, b string) bool {
-	cn.lastCommitGits.Add(1)
-	is, ok := cn.IsAncestor(a, b)
-	return is && ok
+	ctx, cancel := context.WithTimeout(context.Background(), history.GitTimeout)
+	defer cancel()
+	v, err := h.Head(ctx)
+	return string(v), err == nil
 }

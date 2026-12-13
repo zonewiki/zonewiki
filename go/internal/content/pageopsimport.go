@@ -257,7 +257,7 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 	if len(files) > 0 {
 		message += " and " + history.Counted(len(files), "file", "files")
 	}
-	kept, err = cn.WritePagesOp(user, PagesWrite{Pages: pages, Message: commitwords.PagesImported.Say(message, from) + suffix, What: to.home, also: written, quiet: true, door: doorImport})
+	kept, err = cn.WritePagesOp(user, PagesWrite{Pages: pages, Message: commitwords.PagesImported.Say(message, history.OnOneLine(from, len(from))) + suffix, What: to.home, also: written, quiet: true, door: doorImport})
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		removeFiles()
 	}

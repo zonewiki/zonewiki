@@ -303,36 +303,33 @@ func (cn *Content) PageLog(user access.Asker, path string) ([]history.GitEntry, 
 // pageLogSeen: PageLog, of the reader of past.
 func (cn *Content) PageLogSeen(past *access.PastSeer, path string) ([]history.GitEntry, error) {
 	user := past.Seer
-	log, err := cn.GitLog(path, 0)
+	log, err := cn.pageLog(path, 0)
 	if err != nil {
 		return nil, err
 	}
-	var out []history.GitEntry
-	for _, e := range log {
-		if past.At(e.Path, e.Sha) {
-			out = append(out, e)
+	var seen []pageVersion
+	for _, v := range log {
+		if past.At(v.Path, v.Sha) {
+			seen = append(seen, v)
 		}
 	}
-	// Every commit's files, from one git, for what each says to user.
-	var shas []string
-	for _, e := range out {
-		shas = append(shas, e.Sha)
-	}
-	changes := cn.CommitsChanges(shas)
-	splits := make([]history.CommitSplit, len(out))
-	var asks []string
-	for i, e := range out {
-		if splits[i] = splitSeen(past, e.Sha, changes[e.Sha], map[string]bool{e.Path: true}); splits[i].AsksRenames() {
-			asks = append(asks, e.Sha)
+	// Every version's files and moves, from the log that listed it, for
+	// what each says to user.
+	splits := make([]history.CommitSplit, len(seen))
+	rn := &renames{got: map[string]map[string]string{}}
+	for i, v := range seen {
+		if splits[i] = splitSeen(past, v.Sha, v.files, map[string]bool{v.Path: true}); splits[i].AsksRenames() && v.renames != nil {
+			rn.got[v.Sha] = v.renames
 		}
 	}
-	rn := cn.renamesOf(asks)
-	for i := range out {
-		e := &out[i]
+	out := make([]history.GitEntry, len(seen))
+	for i := range seen {
+		e := &seen[i].GitEntry
 		e.Msg = cn.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
 		if user.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, e.Author, e.Email) {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
+		out[i] = *e
 	}
 	return out, nil
 }
@@ -674,18 +671,28 @@ func (cn *Content) ChangeItems(e history.LogEntry, ct history.ChangedTasks) []hi
 // history and compares every commit's files (2 s for a page at 200,000
 // commits), where a log of one path asks the commit-graph's filters which
 // commits touched it (0.1 s; WriteGraph in package gitrepo). So the path's
-// own log is read, and where a commit created the file (--raw's A) git is
-// asked whether that commit renamed another to it (RenamedTo); the newest
-// such commit ends what is the file's, and its history goes on under the
+// own log is read (pageVersions: the history's Log of one name, moves
+// found), and where a commit created the file by a rename (a move to it)
+// the newest such commit ends what is the file's, and its history goes on under the
 // old name from the commit before. A creation that is no rename (a page
 // deleted and made again) goes on under the same name, as --follow does,
 // and so does a rename from another place (OnePast): a page's history
 // doesn't cross spaces, so in the one it entered it starts with the move
 // (marked movedFrom), and what it was before is the old name's, read
 // there. A page moved away and back reads its stretches in this place.
-// A log git couldn't give is an error (LogError), not a file without
-// commits: that is a repository with none yet.
+// A log the history couldn't give is an error, a missing .git too, not a
+// file without commits: that is a repository with none yet.
 func (cn *Content) GitLog(path string, max int) ([]history.GitEntry, error) {
+	log, err := cn.pageLog(path, max)
+	entries := make([]history.GitEntry, len(log))
+	for i, v := range log {
+		entries[i] = v.GitEntry
+	}
+	return entries, err
+}
+
+// pageLog: GitLog, each version with its files and moves (pageVersion).
+func (cn *Content) pageLog(path string, max int) ([]pageVersion, error) {
 	if !cn.Cfg.GitEnabled {
 		return nil, nil
 	}
@@ -693,54 +700,59 @@ func (cn *Content) GitLog(path string, max int) ([]history.GitEntry, error) {
 	if !ok {
 		return nil, nil
 	}
-	var entries []history.GitEntry
+	h, err := cn.pageHistory()
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	var log []pageVersion
 	before, name := "", rel
 	for hops := 0; ; hops++ {
 		n := 0
 		if max > 0 {
-			n = max - len(entries)
+			n = max - len(log)
 		}
-		got, err := cn.FileLog(before, name, n)
+		got, err := pageVersions(ctx, h, before, name, n, cn.Zone(), cn.CommitAuthor)
 		if err != nil {
 			return nil, err
 		}
-		cut, old, err := cn.renameCut(got, name)
+		cut, err := cn.renameCut(ctx, h, got, name)
 		if err != nil {
 			return nil, err
 		}
 		if cut < 0 {
-			return append(entries, got...), nil
+			return append(log, got...), nil
 		}
-		entries = append(entries, got[:cut+1]...)
-		if (max > 0 && len(entries) >= max) || hops == history.FollowMost {
-			return entries, nil
+		log = append(log, got[:cut+1]...)
+		if (max > 0 && len(log) >= max) || hops == history.FollowMost {
+			return log, nil
 		}
-		before, name = got[cut].Sha, old
+		before, name = got[cut].Sha, got[cut].from
 	}
 }
 
-// renameCut: of got, GitLog's commits of the file name, the newest that
-// renamed another file of this place to it (cut, -1: none) and that file
-// (old), marking those that moved it in from another place (movedFrom);
-// an error where git couldn't say whether a commit renamed one.
-func (cn *Content) renameCut(got []history.GitEntry, name string) (cut int, old string, err error) {
+// renameCut: of got, GitLog's versions of the file name, the newest that
+// renamed another file of this place to it (cut, -1: none), its lines as
+// the rename counts them, marking those that moved it in from another
+// place (movedFrom); the lines of a move to name from another place or
+// from name away counted as a log of name alone counts them (relLines),
+// as before; an error where the history couldn't count them.
+func (cn *Content) renameCut(ctx context.Context, h storage.History, got []pageVersion, name string) (cut int, err error) {
 	for i := range got {
-		if !got[i].Created {
+		v := &got[i]
+		switch {
+		case v.Created && v.from != "" && cn.OnePast(v.from, name):
+			return i, nil
+		case v.Created && v.from != "":
+			v.MovedFrom = v.from
+		case !v.away:
 			continue
 		}
-		added, deleted, src, err := cn.RenamedTo(got[i].Sha, name)
-		switch {
-		case err != nil:
-			return -1, "", err
-		case src == "":
-		case !cn.OnePast(src, name):
-			got[i].MovedFrom = src
-		default:
-			got[i].Added, got[i].Deleted = added, deleted
-			return i, src, nil
+		if v.Added, v.Deleted, err = relLines(ctx, h, v.Sha, name); err != nil {
+			return -1, err
 		}
 	}
-	return -1, "", nil
+	return -1, nil
 }
 
 // UncommittedEntries: the uncommitted files, a page's with its slug and

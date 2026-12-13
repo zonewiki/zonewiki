@@ -11,6 +11,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/store"
 )
 
 // changesLogWiki: a wiki whose history has what a list of changes must
@@ -30,6 +31,7 @@ func changesLogWiki(t *testing.T) *Content {
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
+	wikiZoneForLogs(t, cn)
 	base := time.Now().Add(-30*24*time.Hour - 7*time.Minute)
 	step := 0
 	git := func(author string, args ...string) {
@@ -380,6 +382,10 @@ func TestChangesLogDayStartsInTheServersZone(t *testing.T) {
 		if _, err := time.LoadLocation("Pacific/Kiritimati"); err != nil {
 			t.Skip("no zone database:", err)
 		}
+		// A wiki's own zone (the setting timezone) is its day's.
+		if got, _ := dayStart("2026-03-01", must(time.LoadLocation("Pacific/Kiritimati"))); !got.Equal(time.Date(2026, 2, 28, 10, 0, 0, 0, time.UTC)) {
+			t.Errorf("dayStart(2026-03-01) in the wiki's zone: %v", got)
+		}
 		cmd := exec.Command(os.Args[0], "-test.run=^TestChangesLogDayStartsInTheServersZone$", "-test.count=1", "-test.v")
 		cmd.Env = append(os.Environ(), "TZ=Pacific/Kiritimati", child+"=1")
 		out, err := cmd.CombinedOutput()
@@ -388,7 +394,7 @@ func TestChangesLogDayStartsInTheServersZone(t *testing.T) {
 		}
 		return
 	}
-	got, ok := dayStart("2026-03-01")
+	got, ok := dayStart("2026-03-01", store.ServerZone())
 	if want := time.Date(2026, 2, 28, 10, 0, 0, 0, time.UTC); !ok || !got.Equal(want) {
 		t.Errorf("dayStart(2026-03-01) at %v: %v %v, want %v", time.Local, got, ok, want)
 	}

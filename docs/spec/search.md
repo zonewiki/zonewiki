@@ -161,11 +161,11 @@ Sharing mode names them, as Changes and a page's history do; it leaves out the p
 
 **Each page's last commit is kept in memory** by the page's path (`LastCommits`, a field of `Wiki` in `go/internal/wiki/wiki.go`, filled by `go/internal/content/lastchange.go`: its author, its time, whether an assistant made it and which), so a search asks git nothing per result:
 
-- **The first search scans the history** (`scanLastCommits`): one `git log --name-status` from the newest commit back, read as git writes it and stopped once every page on disk is seen (so to the history's start when a page was never committed or not changed since the first commit).
+- **The first search scans the history** (`scanLastCommits`): one `Log` of the history (`storage.History`; `git log --name-status`) from the newest commit back, stopped once every page on disk is seen (a merge a remote brought is no page's last change, as git's log without `-m` gave it no files) (so to the history's start when a page was never committed or not changed since the first commit).
   The search starts it before it ranks (`LastCommitsSoon`), and it runs on beside it; a search waits for it until a second after it started (`LastCommitWait`), and until it is done results go without names.
 - **After that, a search looks at the history's stamp** (`History.Stamp`, `go/internal/gitstore/history.go`: the change time, size and inode of `.git/logs/HEAD` and `.git/index`, two `stat`s), which every commit, reset, checkout and pull moves, Zonewiki's and a terminal's alike; where it can't be told (no reflog, a stat that failed) git is asked each time.
-  When it moved, git is asked for the commits since (`lastCommitsSince`: `rev-parse`, `merge-base --is-ancestor`, then `log` of those alone): a page they changed takes the newest, a page they deleted has none.
-  When the commit it knew is no longer in the history (a reset, a rewrite), the history is scanned again.
+  When it moved, the history is asked for the versions since (`lastCommitsSince`: one `Log` after the commit it knew up to the head): a page they changed takes the newest, a page they deleted has none.
+  When the commit it knew is no longer in the history (a reset, a rewrite: the history's `ErrNoVersion`), the history is scanned again; where the history couldn't say, who changed the pages isn't known for that search, and asked again at the next.
 - **Nothing of it is on disk**: each start scans at its first search.
   A scan that fails (past `scanTimeout`, ten minutes) is logged, and results go without names until Zonewiki starts again.
 
