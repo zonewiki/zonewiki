@@ -38,7 +38,7 @@ var contentNotUsedAbove = map[string]string{
 	"Content.SignedIn": forWikiTests, "Content.SignedInCopies": forWikiTests,
 	"Content.TagOwners": forWikiTests, "Content.UndoAsked": forWikiTests, "Content.UndoFileRefusal": forWikiTests,
 	"Content.UndoneTogether": forWikiTests, "Content.UploadMu": forWikiTests, "Content.WatchStore": forWikiTests,
-	"Content.WatchStore.By": forWikiTests, "Content.WrittenBases": forWikiTests, "ErrNoMerge": forWikiTests,
+	"Content.WatchStore.By": forWikiTests, "Content.WrittenBases": forWikiTests,
 	"ImportLine": forWikiTests, "MsgListGeneralMoveNotOwner": forWikiTests, "MsgListGeneralNotOwner": forWikiTests,
 	"MsgListPlaceTaken": forWikiTests, "MsgTaskAssigneeNotInGroup": forWikiTests, "MsgTaskAssigneeReads": forWikiTests,
 	"ShareUploads": forWikiTests, "StagingPrefix": forWikiTests,

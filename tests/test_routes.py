@@ -826,11 +826,19 @@ class TestMergeOnSave:
         assert resp.status_code == 409 and resp.get_json()["error"] == "file_changed"
         assert "First, A." in page.read_text()
 
-    @pytest.mark.parametrize("why", ["no merge field", "unknown base", "no git"])
-    def test_no_merge_is_the_conflict_as_before(self, client, page, why, wiki_dir, monkeypatch):
-        if why == "no git":
-            monkeypatch.setattr(settings, "GIT_ENABLED", False)
-            client.get("/edit/plans", headers=HOST)
+    def test_without_git_changes_in_different_lines_both_land(self, client, page, monkeypatch):
+        """Without git the merge is Zonewiki's own (textmerge), as git's."""
+        monkeypatch.setattr(settings, "GIT_ENABLED", False)
+        client.get("/edit/plans", headers=HOST)
+        assert self.save(client, self.PAGE.replace("First.", "First, A.")).status_code == 200
+        resp = self.save(client, self.PAGE.replace("Second.", "Second, B."))
+        both = self.PAGE.replace("First.", "First, A.").replace("Second.", "Second, B.")
+        assert resp.status_code == 200 and resp.get_json()["merged"] and page.read_text() == both
+        data = self.save(client, self.PAGE.replace("First.", "First, C."), content_hash(self.PAGE)).get_json()
+        assert "<<<<<<< yours\nFirst, C.\n=======\nFirst, A.\n>>>>>>> theirs\n" in data["conflict"]
+
+    @pytest.mark.parametrize("why", ["no merge field", "unknown base"])
+    def test_no_merge_is_the_conflict_as_before(self, client, page, why):
         self.save(client, self.PAGE.replace("First.", "First, A."))
         mine = self.PAGE.replace("Second.", "Second, B.")
         fields = {"merge": ""} if why == "no merge field" else {}

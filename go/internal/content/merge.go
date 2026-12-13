@@ -32,6 +32,7 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
+	"zonewiki/internal/textmerge"
 )
 
 // commitOthersDraft: before user writes, moves or deletes the page at path,
@@ -275,17 +276,15 @@ func (cn *Content) BaseText(hash string) (string, bool) {
 	return cn.WrittenBases.get(hash)
 }
 
-// ErrNoMerge: a merge asked of a wiki without git.
-var ErrNoMerge = errors.New("no merge without git")
-
 // MergeText merges two texts that both changed base, line by line: mine
-// (the save) and theirs (the file as it is now), with git merge-file, as
-// git is there anyway. clean: no line changed on both sides; otherwise
-// merged has git's conflict markers, mine labelled yours, theirs
-// theirName. Without git: errNoMerge.
+// (the save) and theirs (the file as it is now), with git merge-file
+// where git is there, else with textmerge's Merge3, which merges as git
+// does (its tests hold it to git). clean: no line changed on both sides;
+// otherwise merged has git's conflict markers, mine labelled yours,
+// theirs theirName. An error where git failed or a text is binary.
 func (cn *Content) MergeText(base, theirs, mine, theirName string) (merged string, clean bool, err error) {
 	if !cn.Cfg.GitEnabled {
-		return "", false, ErrNoMerge
+		return textmerge.Merge3(mine, base, theirs, theirName)
 	}
 	return cn.GitMerge(mine, base, theirs, theirName)
 }
@@ -353,8 +352,9 @@ type MergeOutcome struct {
 // into the text it came from first and merged as a whole page, its new
 // range then the section whose heading line is the one the editor's text
 // starts with. ok false when there is no merge to make: the file gone, the
-// base no longer kept (an old tab, a restart), no git, or (clean) the
-// section's heading not there exactly once.
+// base no longer kept (an old tab, a restart), a text that won't merge
+// (binary, or git failed), or (clean) the section's heading not there
+// exactly once.
 func (cn *Content) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, ok bool) {
 	if s.Current == nil || s.FileHash == "" {
 		return m, false

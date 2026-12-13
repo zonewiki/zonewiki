@@ -272,6 +272,38 @@ func TestRefusalImportsOnlyLeaves(t *testing.T) {
 	}
 }
 
+// textmergeImports: the packages of Zonewiki the three-way merge
+// (go/internal/textmerge) imports, each with why: a leaf. It merges the
+// texts it is handed; whose they are and what is saved is content's.
+var textmergeImports = map[string]string{
+	"zonewiki/internal/textdiff": "each side's edit script against the base (Changes), and what git takes for binary (Binary)",
+}
+
+// TestTextmergeImportsOnlyLeaves: the files of package textmerge, its
+// tests too, import of Zonewiki only what textmergeImports names, and
+// nothing of net/http.
+func TestTextmergeImportsOnlyLeaves(t *testing.T) {
+	names, _ := filepath.Glob("internal/textmerge/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/textmerge: the guard would pass whatever textmerge imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			if (path == "zonewiki" || strings.HasPrefix(path, "zonewiki/")) && textmergeImports[path] == "" ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: package textmerge imports of Zonewiki only the leaves textmergeImports names (layers_guard_test.go), "+
+					"and nothing of net/http: it merges the texts it is handed.", name, path)
+			}
+		}
+	}
+}
+
 // pagefilesImports: the packages of Zonewiki the pages' files
 // (go/internal/pagefiles: a page's file and path, page names, link targets,
 // the walk of pages, upload names and moves, a folder's listing) import,
@@ -960,6 +992,7 @@ var contentImports = map[string]string{
 	"zonewiki/internal/taskmodel":   "a task and its owner, as the task store keeps them",
 	"zonewiki/internal/tasksyntax":  "the task syntax: list names, addresses, embeds",
 	"zonewiki/internal/textsearch":  "a query's words and a hit's excerpt",
+	"zonewiki/internal/textmerge":   "the three-way merge of a save and the page changed meanwhile, where git isn't there (MergeText)",
 }
 
 // contentTestImports: what of Zonewiki content's tests (its _test.go
@@ -1269,6 +1302,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/tasksyntax":   "the task syntax: the embeds' parameters and settings, list names, addresses and references, the space list book",
 	"zonewiki/internal/tasklogic":    "the task logic: a request's fields, order and positions, recurrence, an undo of tasks, a task's news for a reader",
 	"zonewiki/internal/textsearch":   "BM25 over a place's docs, its index files, the words of a query",
+	"zonewiki/internal/textmerge":    "the three-way merge content makes of a save and the page changed meanwhile without git (contentImports)",
 	"zonewiki/internal/wikiarchive":  "a whole wiki as one file, for export and import",
 }
 

@@ -141,6 +141,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     byte-level BPE).
   - internal/textsearch: BM25 ranking, the query syntax, rank fusion,
     difflib's ratio, the index in a mapped file.
+  - internal/textdiff: two texts diffed line by line as git diffs them;
+    internal/textmerge: three texts merged as git merge-file merges them,
+    on textdiff's script (a wiki without git merges with it).
   - internal/taskfiles: the tasks on disk (_tasks/ files filed by owner and
     month, under one lock, and the lists' registries, lists.json);
     internal/taskmodel: a task, its fields and file format, a series'

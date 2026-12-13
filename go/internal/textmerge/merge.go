@@ -1,0 +1,300 @@
+// Package textmerge: the three-way merge of two texts made from one
+// (Merge3), as git merge-file merges them, for a wiki without git: the
+// editor's and the assistants' saves onto a page changed meanwhile. A
+// leaf: it imports of Zonewiki only textdiff, whose edit script it walks,
+// and is held to git merge-file by its tests.
+//
+// How it merges, as git's xdiff merge (xmerge.c) does at the level
+// merge-file asks for (zealous, alnum): each side diffed against the base
+// (textdiff's script); the hunks of both walked in order, those of one
+// side alone taken, two that overlap or touch a conflict (the same change
+// on both sides taken once); each conflict's two sides diffed in turn and
+// only the lines they differ in kept as conflicts; conflicts at most
+// three lines apart, or apart only by lines with no ASCII letter or digit,
+// joined into one.
+package textmerge
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"zonewiki/internal/textdiff"
+)
+
+// ErrBinary: a text git takes for binary (a NUL byte in its first 8000),
+// which git merge-file refuses to merge.
+var ErrBinary = errors.New("cannot merge binary texts")
+
+// Merge3: the three-way merge of mine and theirs, both made from base, as
+// git merge-file -p -L yours -L base -L theirName writes it: clean where
+// no line changed on both sides; otherwise merged holds each conflict
+// between "<<<<<<< yours", "=======" and ">>>>>>> theirName" lines, mine
+// above, theirs below, a side's last line without "\n" given one before a
+// marker. Lines end at "\n", the line ends of every caller's text (a
+// page's are "\n"); a "\r" is part of a line's text, and the markers end
+// in "\n" alone (git writes "\r\n" markers where all three texts end
+// their lines so). theirName is not empty (git's marker for "" differs
+// between its versions). An error (ErrBinary) where a text is binary,
+// nothing merged.
+func Merge3(mine, base, theirs, theirName string) (merged string, clean bool, err error) {
+	if textdiff.Binary(mine) || textdiff.Binary(base) || textdiff.Binary(theirs) {
+		return "", false, ErrBinary
+	}
+	h1, h2 := hunks(textdiff.Changes(base, mine)), hunks(textdiff.Changes(base, theirs))
+	switch {
+	case len(h1) == 0:
+		return theirs, true, nil
+	case len(h2) == 0:
+		return mine, true, nil
+	}
+	x1, x2 := lines(mine), lines(theirs)
+	ps := walk(h1, h2, len(lines(base)), x1, x2)
+	ps = refine(ps, x1, x2)
+	ps = join(ps, x1)
+	var b strings.Builder
+	clean = write(&b, ps, x1, x2, theirName)
+	return b.String(), clean, nil
+}
+
+// lines: s cut after each "\n", a last line without one kept (textdiff's
+// lines, whose script Changes gives).
+func lines(s string) []string {
+	out := strings.SplitAfter(s, "\n")
+	if out[len(out)-1] == "" {
+		out = out[:len(out)-1]
+	}
+	return out
+}
+
+// hunk: one change of a side against the base (xdiff's xdchange): the
+// base's lines [i1, i1+chg1) became the side's [i2, i2+chg2).
+type hunk struct{ i1, chg1, i2, chg2 int }
+
+// hunks: the changes of an edit script (ca of the base, cb of the side),
+// each run of changed lines between two the texts share one hunk.
+func hunks(ca, cb []bool) []hunk {
+	var out []hunk
+	i, j := 0, 0
+	for {
+		for i < len(ca) && j < len(cb) && !ca[i] && !cb[j] {
+			i, j = i+1, j+1
+		}
+		if i == len(ca) && j == len(cb) {
+			return out
+		}
+		h := hunk{i1: i, i2: j}
+		for i < len(ca) && ca[i] {
+			i++
+		}
+		for j < len(cb) && cb[j] {
+			j++
+		}
+		h.chg1, h.chg2 = i-h.i1, j-h.i2
+		out = append(out, h)
+	}
+}
+
+// What a part of the merge takes (xdiff's xdmerge modes).
+const (
+	conflict   = 0 // both sides, between markers
+	mineOnly   = 1 // mine's lines
+	theirsOnly = 2 // theirs' lines
+	same       = 4 // a conflict whose sides are equal: mine's lines, as the text between
+)
+
+// part: a stretch of the merge: the base's lines [i0, i0+chg0), mine's
+// [i1, i1+chg1), theirs' [i2, i2+chg2), and what of them is written.
+type part struct {
+	mode                         int
+	i0, chg0, i1, chg1, i2, chg2 int
+}
+
+// walk: the hunks of both sides in the base's order (xdl_do_merge): one
+// that ends before the other's starts taken from its side; two that
+// overlap or touch a conflict over the lines both cover, unless they are
+// the same change, which mine's text between the parts then holds. n0:
+// the base's lines; x1, x2: mine's and theirs'.
+func walk(h1, h2 []hunk, n0 int, x1, x2 []string) []part {
+	var ps []part
+	n1, n2 := len(x1), len(x2)
+	a, b := 0, 0
+	for a < len(h1) && b < len(h2) {
+		x, y := h1[a], h2[b]
+		if x.i1+x.chg1 < y.i1 {
+			ps = add(ps, part{mineOnly, x.i1, x.chg1, x.i2, x.chg2, y.i2 - y.i1 + x.i1, x.chg1})
+			a++
+			continue
+		}
+		if y.i1+y.chg1 < x.i1 {
+			ps = add(ps, part{theirsOnly, y.i1, y.chg1, x.i2 - x.i1 + y.i1, y.chg1, y.i2, y.chg2})
+			b++
+			continue
+		}
+		if x.i1 != y.i1 || x.chg1 != y.chg1 || x.chg2 != y.chg2 || !slices.Equal(x1[x.i2:x.i2+x.chg2], x2[y.i2:y.i2+y.chg2]) {
+			ps = add(ps, conflictOf(x, y))
+		}
+		e1, e2 := x.i1+x.chg1, y.i1+y.chg1
+		if e1 >= e2 {
+			b++
+		}
+		if e2 >= e1 {
+			a++
+		}
+	}
+	for ; a < len(h1); a++ {
+		x := h1[a]
+		ps = add(ps, part{mineOnly, x.i1, x.chg1, x.i2, x.chg2, x.i1 + n2 - n0, x.chg1})
+	}
+	for ; b < len(h2); b++ {
+		y := h2[b]
+		ps = add(ps, part{theirsOnly, y.i1, y.chg1, y.i1 + n1 - n0, y.chg1, y.i2, y.chg2})
+	}
+	return ps
+}
+
+// conflictOf: the conflict of two hunks that overlap or touch, over the
+// base's lines either covers and each side's lines for them.
+func conflictOf(x, y hunk) part {
+	off := x.i1 - y.i1
+	ffo := off + x.chg1 - y.chg1
+	p := part{mode: conflict, i0: x.i1, i1: x.i2, i2: y.i2}
+	if off > 0 {
+		p.i0 -= off
+		p.i1 -= off
+	} else {
+		p.i2 += off
+	}
+	p.chg0 = x.i1 + x.chg1 - p.i0
+	p.chg1 = x.i2 + x.chg2 - p.i1
+	p.chg2 = y.i2 + y.chg2 - p.i2
+	if ffo < 0 {
+		p.chg0 -= ffo
+		p.chg1 -= ffo
+	} else {
+		p.chg2 += ffo
+	}
+	return p
+}
+
+// add: p after ps (xdl_append_merge), joined to the last part where it
+// starts within it on mine's side or theirs' (a conflict then, unless
+// both take the same side).
+func add(ps []part, p part) []part {
+	if len(ps) == 0 {
+		return append(ps, p)
+	}
+	m := &ps[len(ps)-1]
+	if p.i1 > m.i1+m.chg1 && p.i2 > m.i2+m.chg2 {
+		return append(ps, p)
+	}
+	if p.mode != m.mode {
+		m.mode = conflict
+	}
+	m.chg0 = p.i0 + p.chg0 - m.i0
+	m.chg1 = p.i1 + p.chg1 - m.i1
+	m.chg2 = p.i2 + p.chg2 - m.i2
+	return ps
+}
+
+// refine: each conflict with lines on both sides cut to the lines its
+// sides differ in (xdl_refine_conflicts): its two sides diffed, each hunk
+// of that a conflict, the lines they share between them left to mine's
+// text; one whose sides are equal taken as they are (same). x1, x2:
+// mine's and theirs' lines.
+func refine(ps []part, x1, x2 []string) []part {
+	var out []part
+	for _, p := range ps {
+		if p.mode != conflict || p.chg1 == 0 || p.chg2 == 0 {
+			out = append(out, p)
+			continue
+		}
+		hs := hunks(textdiff.Changes(strings.Join(x1[p.i1:p.i1+p.chg1], ""), strings.Join(x2[p.i2:p.i2+p.chg2], "")))
+		if len(hs) == 0 {
+			p.mode = same
+			out = append(out, p)
+			continue
+		}
+		for _, h := range hs {
+			// The base's lines of a piece are git's too: those of the whole
+			// conflict, which no conflict written without the base reads.
+			out = append(out, part{conflict, p.i0, p.chg0, p.i1 + h.i1, h.chg1, p.i2 + h.i2, h.chg2})
+		}
+	}
+	return out
+}
+
+// join: conflicts joined into one where the lines of mine between them
+// are at most three, or none of them holds an ASCII letter or digit
+// (xdl_simplify_non_conflicts, alnum: a byte's isalnum, so an "ä" counts
+// as none). x1: mine's lines.
+func join(ps []part, x1 []string) []part {
+	if len(ps) == 0 {
+		return ps
+	}
+	out := []part{ps[0]}
+	for _, n := range ps[1:] {
+		m := &out[len(out)-1]
+		begin, end := m.i1+m.chg1, n.i1
+		if m.mode != conflict || n.mode != conflict || end-begin > 3 && anyAlnum(x1[begin:end]) {
+			out = append(out, n)
+			continue
+		}
+		m.chg0 = n.i0 + n.chg0 - m.i0
+		m.chg1 = n.i1 + n.chg1 - m.i1
+		m.chg2 = n.i2 + n.chg2 - m.i2
+	}
+	return out
+}
+
+// anyAlnum: a line of ls holds an ASCII letter or digit.
+func anyAlnum(ls []string) bool {
+	for _, l := range ls {
+		for i := 0; i < len(l); i++ {
+			if c := l[i]; 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// write: the merge into b (xdl_fill_merge_buffer): mine's lines between
+// the parts, each part's side, each conflict between its markers; true
+// where there was no conflict. x1, x2: mine's and theirs' lines.
+func write(b *strings.Builder, ps []part, x1, x2 []string, theirName string) (clean bool) {
+	clean = true
+	i := 0
+	for _, p := range ps {
+		switch p.mode {
+		case same:
+			continue
+		case conflict:
+			clean = false
+			copyLines(b, x1[i:p.i1], false)
+			b.WriteString("<<<<<<< yours\n")
+			copyLines(b, x1[p.i1:p.i1+p.chg1], true)
+			b.WriteString("=======\n")
+			copyLines(b, x2[p.i2:p.i2+p.chg2], true)
+			b.WriteString(">>>>>>> " + theirName + "\n")
+		case mineOnly:
+			copyLines(b, x1[i:p.i1+p.chg1], false)
+		case theirsOnly:
+			copyLines(b, x1[i:p.i1], false)
+			copyLines(b, x2[p.i2:p.i2+p.chg2], false)
+		}
+		i = p.i1 + p.chg1
+	}
+	copyLines(b, x1[i:], false)
+	return clean
+}
+
+// copyLines: ls into b, a "\n" after the last where it has none and nl
+// says so (a side before a marker).
+func copyLines(b *strings.Builder, ls []string, nl bool) {
+	for _, l := range ls {
+		b.WriteString(l)
+	}
+	if nl && len(ls) > 0 && !strings.HasSuffix(ls[len(ls)-1], "\n") {
+		b.WriteByte('\n')
+	}
+}

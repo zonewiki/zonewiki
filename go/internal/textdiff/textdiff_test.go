@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -233,4 +234,17 @@ func TestTextdiffIsGitsAtALongRunAfterManyEdits(t *testing.T) {
 		b.WriteString(line)
 	}
 	textdiffCheck(t, a.String(), b.String())
+}
+
+// Changes is the script Count counts: the lines taken away and added, a
+// last line without its "\n" a line of its own.
+func TestTextdiffChangesIsCountsScript(t *testing.T) {
+	t.Parallel()
+	ca, cb := Changes("a\nb\nc", "a\nB\nc\n")
+	if want := []bool{false, true, true}; !slices.Equal(ca, want) || !slices.Equal(cb, want) {
+		t.Errorf("%v %v", ca, cb)
+	}
+	if ca, cb := Changes("", ""); len(ca) != 0 || len(cb) != 0 {
+		t.Errorf("empty: %v %v", ca, cb)
+	}
 }

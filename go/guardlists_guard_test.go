@@ -42,6 +42,7 @@ var heldFoldersNot = map[string]string{
 	"internal/taskfiles":     "the task files and their lock; a read given an Asker is filtered by it (the Owners hook); its Everyone and the reads that ask no one (Every, Find, OpenOf, OwnerTasksStrict, Archives, Unfiled; EveryOwner, Files, IDsLocked) read every owner's tasks, or names, files and ids, and so do its Look, TaskIn, ReadStrict and ReadLenient, which read a file by its path; each use held by TestOnlyTheseReadEveryonesTasks; a read of an owner the caller names (ReadLists) is the caller's to ask",
 	"internal/taskmodel":     "a task's fields and file format; knows no users",
 	"internal/textdiff":      "a pure diff of two texts it is handed; it says nothing to a person and reads no file",
+	"internal/textmerge":     "a pure three-way merge of three texts it is handed; it says nothing to a person and reads no file",
 	"internal/textsearch":    "BM25 over the docs it is handed; which index an asker reads is the wiki's search",
 	"internal/tokenizer":     "the model's tokenizer",
 	"internal/wiki/wikitest": "the tests' wiki and helpers, not the server's code",

@@ -99,8 +99,10 @@ func TestMergeSaveOfASectionFindsItAgain(t *testing.T) {
 }
 
 // No merge is made where it can't be: no file now, no hash, a base no
-// longer kept (an old tab), or no git. The save is then not taken (ok
-// false: the caller says it conflicts), never written over the page.
+// longer kept (an old tab), a binary text (with git and without). The
+// save is then not taken (ok false: the caller says it conflicts), never
+// written over the page. Without git a merge is made all the same
+// (textmerge's), and a conflict there isn't written either.
 func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
 	t.Parallel()
 	theirs := "# P\n\nbob's\n"
@@ -115,9 +117,15 @@ func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
 			t.Errorf("%s: merged %q", what, m.Content)
 		}
 	}
-	cn.Cfg.GitEnabled = false
-	if m, ok := cn.MergeSave(&EditorSave{Path: path, Text: "# P\n\nmine\n", FileHash: hash, Current: &theirs}, access.AsUser("alice")); ok {
-		t.Errorf("merged without git: %q", m.Content)
+	for _, git := range []bool{true, false} {
+		cn.Cfg.GitEnabled = git
+		if m, ok := cn.MergeSave(&EditorSave{Path: path, Text: "# P\n\nmine\x00\n", FileHash: hash, Current: &theirs}, access.AsUser("alice")); ok {
+			t.Errorf("git %v: merged a binary text: %q", git, m.Content)
+		}
+	}
+	m, ok := cn.MergeSave(&EditorSave{Path: path, Text: "# P\n\nmine\n", FileHash: hash, Current: &theirs}, access.AsUser("alice"))
+	if want := "# P\n\n<<<<<<< yours\nmine\n=======\nbob's\n>>>>>>> bob\n"; !ok || m.Clean || m.Content != want {
+		t.Errorf("without git: %v %v %q, want the conflict %q", ok, m.Clean, m.Content, want)
 	}
 	if got := fileText(t, path); got != theirs {
 		t.Errorf("the page after the refused merges: %q", got)
@@ -299,7 +307,7 @@ func TestMergeText(t *testing.T) {
 	t.Parallel()
 	cn := mergeWiki(t)
 	base := "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
-	for _, c := range []struct {
+	cases := []struct {
 		name, base, theirs, mine, want string
 		clean                          bool
 	}{
@@ -316,19 +324,24 @@ func TestMergeText(t *testing.T) {
 		{"the same line", base,
 			strings.Replace(base, "First.", "Bob's.", 1), strings.Replace(base, "First.", "Alice's.", 1),
 			"# Plans\n\n## One\n\n<<<<<<< yours\nAlice's.\n=======\nBob's.\n>>>>>>> bob\n\n## Two\n\nSecond.\n", false},
-	} {
-		got, clean, err := cn.MergeText(c.base, c.theirs, c.mine, "bob")
-		if err != nil || got != c.want || clean != c.clean {
-			t.Errorf("%s: %q %v %v", c.name, got, clean, err)
+	}
+	// With git (git merge-file) and without (textmerge's Merge3), the same.
+	for _, git := range []bool{true, false} {
+		cn.Cfg.GitEnabled = git
+		for _, c := range cases {
+			got, clean, err := cn.MergeText(c.base, c.theirs, c.mine, "bob")
+			if err != nil || got != c.want || clean != c.clean {
+				t.Errorf("git %v, %s: %q %v %v", git, c.name, got, clean, err)
+			}
 		}
 	}
 	// Its temporary files go.
 	if entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, ".zone", "tmp")); len(entries) != 0 {
 		t.Errorf("left %d files", len(entries))
 	}
-	cn.Cfg.GitEnabled = false
-	if _, _, err := cn.MergeText(base, base, base, "bob"); err != ErrNoMerge {
-		t.Errorf("without git: %v", err)
+	// A binary text is an error without git too, never a merge.
+	if _, _, err := cn.MergeText("a\n", "b\x00\n", "c\n", "bob"); err == nil {
+		t.Error("binary without git: no error")
 	}
 }
 

@@ -21,7 +21,8 @@
 // 256 edits: maxCostMin). Git reads no blob over its
 // core.bigFileThreshold (512 MiB) and takes it for binary; Binary reads
 // what it is given, so a caller that may hand it such a blob says so
-// itself (the SQLite store does: bigBlob).
+// itself (the SQLite store does: bigBlob). Changes hands out the edit
+// script itself, which textmerge's three-way merge walks.
 package textdiff
 
 import (
@@ -46,6 +47,14 @@ func Count(a, b string) (added, deleted int) {
 		}
 	}
 	return added, deleted
+}
+
+// Changes: which lines of a git's diff takes away (ca) and which of b it
+// adds (cb), the lines cut after each "\n" (a last line without one is a
+// line): the edit script Count and Unified write, for a caller that walks
+// it (textmerge's three-way merge).
+func Changes(a, b string) (ca, cb []bool) {
+	return changes(lines(a), lines(b))
 }
 
 // Binary: s is what git takes for binary: a NUL byte in its first 8000.

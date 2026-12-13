@@ -572,7 +572,7 @@ A save onto a page that changed since the editor loaded it is merged line by lin
 **No merge** (409 or Done's `?conflict=1`, as before; the 409 says `by`, gives the file's hash, kept as a base, and for a whole page `conflict`, the merged text with git's markers) when:
 the same lines changed on both sides,
 the hash's text is no longer kept (an old tab, a restart),
-there is no git,
+a text is binary (a NUL byte in its first 8000) or git failed,
 or a section's heading isn't there exactly once afterwards.
 Then the banner shows (A clash, below).
 
@@ -583,7 +583,10 @@ so a busy page's auto-saves don't push out the text an idle editor started from:
 the texts handed out (`KeepGivenBase`: every text `/edit` gives, read_page's, a conflict's) and the texts saves write (`KeepBase`),
 each the 200 most recent,
 at most 20 MB,
-and merges with `git merge-file` (`MergeText`, the store's `GitMerge`, `MergeSave`).
+and merges with `git merge-file` (`MergeText`, the store's `GitMerge`, `MergeSave`);
+a wiki without git merges with its own `textmerge.Merge3` (`go/internal/textmerge`), which merges as `git merge-file` does at the level it uses:
+the same merged text, conflicts and markers, held to git as its oracle by its tests (Merge3 in `docs/spec/testing.md`).
+Its texts' lines end in `"\n"`, as every page's do; a `"\r"` is text in a line (git would end its markers with `"\r\n"` where all three texts end their lines so).
 
 ### A merged save in the editor
 
