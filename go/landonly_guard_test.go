@@ -182,7 +182,6 @@ var commitsWhatIsThere = map[string]int{
 // its files in as Paths (the landonly guard's second list).
 var landOnPathsToday = map[string]int{
 	"internal/content/pageopsrename.go RenameTagOp":  1,
-	"internal/content/quicknotes.go AppendQuicknote": 1,
 	"internal/content/repointlinks.go commitApart":   1,
 	"internal/spaces/spaceprivate.go keepPlainLists": 1,
 }

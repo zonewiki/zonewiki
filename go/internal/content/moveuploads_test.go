@@ -220,8 +220,8 @@ func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 	from := filepath.Join(cn.Cfg.Data, "x.md")
 	to := filepath.Join(cn.Cfg.Data, "spaces/dev/x2.md")
-	_, _, _, err := cn.MoveWithLinks(access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
-		map[string]string{"spaces/dev/x2": to}, "Move", func() error { return errors.New("stop") })
+	_, _, err := cn.MoveWithLinks(access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
+		map[string]string{"spaces/dev/x2": to}, "Move", "spaces/dev/x2", func() error { return errors.New("stop") })
 	if err == nil {
 		t.Fatal("not stopped")
 	}

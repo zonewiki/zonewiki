@@ -20,18 +20,18 @@ import (
 func TestReferenceWrites(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
-	got, errs := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
+	got, _, errs := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
 	if len(errs) > 0 || len(got) != 1 || got[0].Path != filepath.Join(cn.Cfg.Data, "referencer.md") || *got[0].Text != "# Ref\n\n[[new-page]]\n" || !got[0].MayFail {
 		t.Errorf("the pages to write: %+v, %v", got, errs)
 	}
 	if b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "referencer.md")); string(b) != "# Ref\n\n[[old-page]]\n" {
 		t.Errorf("referencer written before its write: %q", b)
 	}
-	if got, errs := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
+	if got, _, errs := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
 		t.Errorf("nothing links to no-link: %+v, %v", got, errs)
 	}
 	gone := "# Ref\n"
-	if got, _ := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", map[string]*string{filepath.Join(cn.Cfg.Data, "referencer.md"): &gone}); got != nil {
+	if got, _, _ := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", map[string]*string{filepath.Join(cn.Cfg.Data, "referencer.md"): &gone}); got != nil {
 		t.Errorf("the text a write gives the page isn't the one re-pointed: %+v", got)
 	}
 }
@@ -52,7 +52,7 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 		t.Error("RenamePageRefs: no error")
 	}
 	from, to := filepath.Join(cn.Cfg.Data, "old-page.md"), filepath.Join(cn.Cfg.Data, "new-page.md")
-	got, _, linkErr, err := cn.MoveWithLinks(access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, "Move", nil)
+	got, linkErr, err := cn.MoveWithLinks(access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, "Move", "new-page", nil)
 	if err != nil || len(got) != 1 || !pagefiles.Exists(to) {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}

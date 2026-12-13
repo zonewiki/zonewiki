@@ -4,7 +4,7 @@
 // on pages and in tasks wherever its readers see where it went
 // (RewritePageLinks, linksInto), a moved page's own links re-based
 // (RebaseLinks), the files written apart by place and committed
-// (repointedApart, commitRepointed), and what kept a link from following
+// (repointedApart, landTheirs), and what kept a link from following
 // (LinksLeft, Partly). What moves the pages is in pages.go and pageops*.go.
 
 package content
@@ -16,7 +16,6 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -178,13 +177,15 @@ func (cn *Content) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug
 // referenceWrites: what a note's append writes of the pages whose links to
 // oldSlug follow it (to a section of newSlug: RewritePageLinks): each such
 // page with its links re-pointed, from the text over gives it where it
-// gives one (the page appended to; nil: the note, gone), for WriteFiles;
-// and the pages that couldn't be read. Only the pages of the places into
+// gives one (the page appended to; nil: the note, gone), for the append's
+// landings; the stamp each page read was read at (at, by path), which
+// its write expects; and the pages that couldn't be read. Only the pages of the places into
 // says yes to are rewritten (linksInto), and of those no guide user
 // doesn't write (GuideRefused): its link stays. The tasks' links follow
 // by taskReferences.
-func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, []error) {
+func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, map[string]storage.Stamp, []error) {
 	var files []pagefiles.FileWrite
+	at := map[string]storage.Stamp{}
 	pages, errs := cn.relinkPages()
 	for _, p := range pages {
 		given, ok := over[p.Path]
@@ -197,7 +198,7 @@ func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) boo
 		}
 		if !ok {
 			var err error
-			if content, err = cn.readPage(context.Background(), p.Slug); err != nil {
+			if content, at[p.Path], err = cn.PageStore().Read(context.Background(), p.Slug); err != nil {
 				errs = append(errs, &pagefiles.FileErr{Path: p.Path, Err: err})
 				continue
 			}
@@ -206,7 +207,7 @@ func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) boo
 			files = append(files, pagefiles.FileWrite{Path: p.Path, Text: &n, MayFail: true})
 		}
 	}
-	return files, errs
+	return files, at, errs
 }
 
 // relinkPages: every page, for a re-pointing of the links in them (the
@@ -255,7 +256,7 @@ func (cn *Content) taskReferences(into func(place.Place) bool, oldSlug, newSlug,
 // in it, not in the space the page left. The mover's own personal space,
 // which only they read, follows too. The rewrite is Zonewiki's, wherever
 // a link follows: what the mover doesn't write is committed in
-// Zonewiki's name, not theirs (commitRepointed); but a narrowed
+// Zonewiki's name, not theirs (landTheirs); but a narrowed
 // connection's (ReachesLess) goes only into the places it sees: it
 // writes nowhere its user didn't give it. A guide the mover doesn't
 // write keeps its link (GuideRefused, asked by the callers).
@@ -317,7 +318,7 @@ func (cn *Content) TaskReaders(owner access.Owner) place.Place { return cn.Owner
 // place of to) and that user writes (a page CanWrite, a task file
 // MayWriteTasksAt of its owner's place, which they see); and the others,
 // by the place whose readers see them (a page's, a task file's owner's),
-// in the order written, for Zonewiki's commits (commitRepointed): the
+// in the order written, for Zonewiki's commits (landTheirs): the
 // mover's own personal space and the other spaces they write too. So the
 // mover's commit holds what the move itself is (what it takes away where
 // the pages were, what it puts where they are) and of the links only
@@ -378,24 +379,6 @@ type placeFiles struct {
 	files []string
 }
 
-// commitRepointed commits the files of theirs (repointedApart) as
-// Zonewiki's, once the mover's own commit is made (never when it
-// failed), one commit per place ("Re-point links to <to>", which names
-// only where the pages went, a place every reader of those files sees:
-// linksInto), so that every commit's files are seen alike by each
-// reader: an undo of a commit, Changes in sharing mode, answer alike
-// whether a page of another place linked or not, and no reader learns
-// from one of Zonewiki's that another place's pages linked too. One that
-// fails leaves its links on disk, uncommitted: said in the log, and to
-// user only where they see the place (linksUncommitted); where they
-// don't, their being told would be the bit the commits are apart for.
-func (cn *Content) commitRepointed(user access.Asker, to string, theirs []placeFiles) error {
-	if err := cn.commitApart(user, commitwords.LinksRepointed.Say(to), theirs); err != nil {
-		return &LinksLeft{err: err, uncommitted: true}
-	}
-	return nil
-}
-
 // commitApart commits the files of theirs (repointedApart) as Zonewiki's,
 // with message, which names nothing a reader of one of those places may
 // not see, one commit per place, once the actor's own commit is made: so
@@ -427,8 +410,8 @@ func (cn *Content) commitApart(user access.Asker, message string, theirs []place
 	return errors.Join(told...)
 }
 
-// moreLinksLeft: linkErr (linkErrors, or nil) with more too (the links
-// commitRepointed couldn't commit), as one LinksLeft.
+// moreLinksLeft: linkErr (linkErrors, or nil) with more too (landTheirs':
+// the places whose landing failed), as one LinksLeft that says both.
 func moreLinksLeft(linkErr, more error) error {
 	m := (*LinksLeft)(nil)
 	if !errors.As(more, &m) {
@@ -438,7 +421,7 @@ func moreLinksLeft(linkErr, more error) error {
 	if !errors.As(linkErr, &l) {
 		return m
 	}
-	return &LinksLeft{err: errors.Join(l.err, m.err), left: l.left, uncommitted: true}
+	return &LinksLeft{err: errors.Join(l.err, m.err), left: l.left || m.left, uncommitted: l.uncommitted || m.uncommitted}
 }
 
 // linkErrors: what failed while links were re-pointed (nil: nothing), as
@@ -446,7 +429,7 @@ func moreLinksLeft(linkErr, more error) error {
 // re-pointed with it or in Zonewiki's commits, the others still point at
 // the old name. Each failure is logged; user is told only of those on a
 // file of a place they see (pagefiles.FileErr), as of Zonewiki's commits that
-// fail (commitRepointed): of one where they don't, their being told would
+// fail (landTheirs): of one where they don't, their being told would
 // say that a page or a task there linked.
 func (cn *Content) linkErrors(user access.Asker, errs []error) error {
 	var told []error
@@ -487,7 +470,7 @@ func leafErrors(errs []error) []error {
 // move (it is logged), the MCP tools say so (partly). What it says names
 // no file: which it is, and why, is for Zonewiki's log alone (ErrLogDetail). As an error it says only that
 // links were left (left), or that links re-pointed in a place its reader
-// sees aren't committed yet (uncommitted: commitRepointed), or both.
+// sees aren't committed yet (uncommitted: landTheirs), or both.
 type LinksLeft struct {
 	err               error
 	left, uncommitted bool
@@ -519,7 +502,7 @@ func ErrLogDetail(err error) string {
 }
 
 // Partly: err without the links a move left (said in note; each failure
-// is logged where it is found: linkErrors, commitRepointed); the error it
+// is logged where it is found: linkErrors, landTheirs); the error it
 // is otherwise.
 func Partly(err error) (note string, _ error) {
 	var l *LinksLeft

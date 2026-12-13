@@ -70,8 +70,8 @@ func (cn *Content) RefuseNotWritable(user access.Asker, slug string, msg said) e
 
 // FileWrites: all an operation writes of the wiki's files (WriteFiles).
 type FileWrites struct {
-	moves [][2]string           // files moved as they are (from, to), before anything is written
-	Files []pagefiles.FileWrite // then written or taken away, in this order
+	moves [][2]string           // files a landing moves as they are (from, to): asked of the guide's pulls alone (writesOver)
+	Files []pagefiles.FileWrite // written or taken away, in this order
 	// First: what is done once the write may be made, before anything is
 	// written: the text the files held uncommitted kept (keepPending), the
 	// other users' drafts committed (CommitOthersDrafts).
@@ -86,19 +86,17 @@ type FileWrites struct {
 	tasks taskfiles.TaskLanding
 	// whole: a file that isn't mayFail failing takes the operation back as
 	// if it had been refused (err): the files written before it get their
-	// texts back, and the moves are taken back (a move's moved pages that
-	// must show their copies, moveWithLinks).
+	// texts back.
 	whole bool
 }
 
 // WriteFiles is the one door every operation writes the wiki's pages
-// through: a save, a restore, a delete, a rename or a folder's move with
-// the links they re-point, a note appended, a tag's or a list's rename, an
-// import, an undo. All the files it writes are asked at once, before any is
+// through that doesn't land them itself yet: a tag's or a list's
+// rename, an undo. All the files it writes are asked at once, before any is
 // written (GuidePullsRefused): one that would have the wiki's guide pull in
 // a page user doesn't see and write where it is refuses the whole of it,
-// with nothing written (err). Then first, then the moves (one that fails
-// takes those made back, and the rest isn't done: err), then the files.
+// with nothing written (err). Then first, then the files (a move's
+// moves are its landing's: MoveWithLinks).
 // written: the files written or taken away; failed: why one wasn't (a
 // pagefiles.FileErr each), the first that isn't mayFail stopping the rest, or, for
 // a write that is whole, taking back all it did (err). Zonewiki's own writes (the
@@ -111,27 +109,7 @@ func (cn *Content) WriteFiles(user access.Asker, w FileWrites) (written []string
 	if err := cn.beforeWrites(user, w, over); err != nil {
 		return nil, nil, err
 	}
-	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }() // once written, the moves' both ends too
-	var made []string                                                          // the folders the moves made, to go again when they are taken back
-	moveBack := func(upto int) {
-		for j := upto - 1; j >= 0; j-- { // nothing moved, as the refusals promise
-			if back := atomicfile.Rename(w.moves[j][1], w.moves[j][0]); back != nil {
-				oplog.Logf("moving %s back after a failed move: %v", w.moves[j][1], back)
-			}
-		}
-		removeFolders(made)
-	}
-	for i, m := range w.moves {
-		dirs, err := makeFolders(filepath.Dir(m[1])) // those on the way too, the deepest first
-		made = append(dirs, made...)
-		if err == nil {
-			err = atomicfile.Rename(m[0], m[1])
-		}
-		if err != nil {
-			moveBack(i)
-			return nil, nil, err
-		}
-	}
+	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	var errs []error
 	var before []pagefiles.FileWrite // for a whole write: what the files it wrote held
 	texts := cn.stagedTexts(w.Files)
@@ -154,7 +132,6 @@ func (cn *Content) WriteFiles(user access.Asker, w FileWrites) (written []string
 		if !f.MayFail && w.whole {
 			back := slices.DeleteFunc(before, func(b pagefiles.FileWrite) bool { return !slices.Contains(written, b.Path) })
 			_, _, _ = cn.WriteFiles(user, FileWrites{Files: back, asked: true})
-			moveBack(len(w.moves))
 			return nil, nil, &pagefiles.FileErr{Path: f.Path, Err: err}
 		}
 		if !f.MayFail {
@@ -371,14 +348,6 @@ func (cn *Content) beforeWrites(user access.Asker, w FileWrites, over map[string
 		}
 	}
 	return nil
-}
-
-// removeFolders: each of folders taken away, only when nothing else is in
-// it.
-func removeFolders(folders []string) {
-	for _, d := range folders {
-		_ = os.Remove(d) // only when nothing else is in it
-	}
 }
 
 // removeFile: the file at path taken away; one not there is no error.

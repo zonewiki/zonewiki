@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -41,34 +42,35 @@ import (
 // GuidePullsRefused is asked once of everything the move writes, here
 // and in the other places, before anything; then first and the other
 // users' drafts of what it writes (othersFirst). Once the landing holds,
-// the links of every other place are written (re-pointed where every
-// reader sees where the pages went: linksInto), returned by place
-// (theirs) for Zonewiki's commits (commitRepointed): who reads a place
-// learns nothing of another. changed: every file whose links changed;
-// linkErr: what failed of those (linkErrors). err: a refusal or a
-// failure with nothing moved, or (pagefiles.WrittenAnyway) moved and not
-// committed, the other places then left as they were.
-func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, paths map[string]string, message string, first func() error) (changed []string, theirs []placeFiles, linkErr, err error) {
+// the links of every other place are re-pointed (where every reader sees
+// where the pages went: linksInto), one landing of Zonewiki's a place,
+// "Re-point links to repointTo" (landTheirs): who reads a place learns
+// nothing of another. changed: every file whose links changed; linkErr:
+// what failed of those (linkErrors, a place's landing that failed
+// where user sees it), the move made. err: a refusal or a failure with
+// nothing moved, or (pagefiles.WrittenAnyway) moved and not committed,
+// the other places then left as they were.
+func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo string, first func() error) (changed []string, linkErr, err error) {
 	plan, err := cn.PlanUploads(moves)
 	if err != nil {
-		return nil, nil, nil, err // the uploads the pages show can't go along: nothing is written
+		return nil, nil, err // the uploads the pages show can't go along: nothing is written
 	}
 	if err := movesChained(pairs, paths); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	into, to := cn.linksInto(user, moves), cn.placesOf(slices.Collect(maps.Values(moves))...)
 	m, errs, err := cn.movedFiles(user, pairs, moves, paths, into, to, plan)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	rewrite := cn.taskRewrite(user, moves, into)
 	written := append(m.written(), cn.taskFilesRewritten(rewrite)...)
 	over, err := writesOver(FileWrites{moves: m.kept, Files: append(slices.Clone(m.texts), m.theirs...)})
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	if err := cn.GuidePullsRefused(user, over); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	others, firstErr := cn.othersFirst(user, first, cn.writtenBy(written)), error(nil)
@@ -76,27 +78,21 @@ func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, pa
 	errs = append(errs, failed)
 	if err != nil {
 		if pagefiles.WrittenAnyway(err) {
-			return mine, nil, cn.linkErrors(user, errs), err
+			return mine, cn.linkErrors(user, errs), err
 		}
 		if cn.ChangedMeanwhile(err) {
 			oplog.Logf("a move by %s: %v", user.Name, err)
-			return nil, nil, nil, refusal.RefuseAs(refusal.RefusedConflict, msgMoveChangedMeanwhile)
+			return nil, nil, refusal.RefuseAs(refusal.RefusedConflict, msgMoveChangedMeanwhile)
 		}
 		if _, ok := refusal.RefusalOf(err); ok || err == firstErr { // what first said, as it said it
-			return nil, nil, nil, err
+			return nil, nil, err
 		}
 		oplog.Logf("a move by %s, nothing moved: %v", user.Name, err)
-		return nil, nil, nil, pagefiles.WriteFailed(msgMoveNotWritten.With(moves[tasksyntax.SortedKeys(moves)[0]]).String(), errors.New("see Zonewiki's log"))
+		return nil, nil, pagefiles.WriteFailed(msgMoveNotWritten.With(moves[tasksyntax.SortedKeys(moves)[0]]).String(), errors.New("see Zonewiki's log"))
 	}
-	repointed, failed, err := cn.WriteFiles(user, FileWrites{Files: m.theirs, asked: true})
-	tasks, taskErr := cn.RenamePageRefs(func(owner access.Owner, text string) string {
-		if cn.moverWritesTasks(user, owner, to) {
-			return text // in the mover's landing
-		}
-		return rewrite(owner, text)
-	})
-	repointed = append(repointed, tasks...)
-	return append(mine, repointed...), cn.byPlace(repointed), cn.linkErrors(user, append(errs, failed, err, taskErr)), nil
+	repointed, theirErr := cn.landTheirs(user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite,
+		mine: func(o access.Owner) bool { return cn.moverWritesTasks(user, o, to) }}, commitwords.LinksRepointed.Say(repointTo))
+	return append(mine, repointed...), moreLinksLeft(cn.linkErrors(user, errs), theirErr), nil
 }
 
 // movesChained: a refusal where a page of the move goes where another of
@@ -276,15 +272,19 @@ func (cn *Content) moverTasks(user access.Asker, to []place.Place, rewrite func(
 	if len(owners) == 0 {
 		return taskfiles.TaskLanding{}, nil
 	}
-	return cn.TaskFiles.PlanLocked(user, owners, func(t *taskfiles.Task) bool {
-		changes := false
-		for _, field := range []*string{&t.Title, &t.Description} {
-			if n := rewrite(t.Owner, *field); *field != "" && n != *field {
-				*field, changes = n, true
-			}
+	return cn.TaskFiles.PlanLocked(user, owners, func(t *taskfiles.Task) bool { return rewriteTask(rewrite, t.Owner, t) })
+}
+
+// rewriteTask: the task t of owner's files with its title's and
+// description's links as rewrite gives them; whether it changed it.
+func rewriteTask(rewrite func(access.Owner, string) string, owner access.Owner, t *taskfiles.Task) bool {
+	changes := false
+	for _, field := range []*string{&t.Title, &t.Description} {
+		if n := rewrite(owner, *field); *field != "" && n != *field {
+			*field, changes = n, true
 		}
-		return changes
-	})
+	}
+	return changes
 }
 
 // taskRewrite: what a move does to a task's text, given its files'
@@ -304,21 +304,108 @@ func (cn *Content) taskRewrite(user access.Asker, moves map[string]string, into 
 	}
 }
 
-// byPlace: files (absolute paths) by the place whose readers see them
-// (placeOfFile), in the order written, for Zonewiki's commits
-// (commitRepointed).
-func (cn *Content) byPlace(files []string) []placeFiles {
-	var out []placeFiles
-	for _, f := range files {
-		rel, _ := cn.WikiRel(f)
-		p, _ := cn.placeOfFile(filepath.ToSlash(rel))
-		i := slices.IndexFunc(out, func(t placeFiles) bool { return t.place == p })
-		if i < 0 {
-			out, i = append(out, placeFiles{place: p}), len(out)
+// theirLinks: what a move or an append re-points outside the mover's
+// landing (landTheirs): the pages (each read at at) and the task files
+// of every owner whose files that landing doesn't write (mine), the
+// tasks' texts by rewrite.
+type theirLinks struct {
+	pages   []pagefiles.FileWrite
+	at      map[string]storage.Stamp
+	mine    func(access.Owner) bool
+	rewrite func(access.Owner, string) string
+}
+
+// theirPlace: what landTheirs lands in one place: its pages and its
+// task files.
+type theirPlace struct {
+	pages []pagefiles.FileWrite
+	tasks []taskfiles.File
+}
+
+// landTheirs re-points the links of t, one landing a place (the place
+// whose readers see the file: placeOfFile, OwnerPlace), as Zonewiki's
+// (User "", Quiet), with message, which names only where the pages went
+// (linksInto): so no commit holds files of a place only some of its
+// readers see, and no reader learns from one of Zonewiki's that another
+// place's pages linked too. Each place all or none: every file there
+// expects the stamp it was read at, so a hand edit after the read
+// refuses it, never overwritten. A task file there that can't be read
+// keeps its links, as a page that couldn't be (the caller's linkErrors),
+// and doesn't stop the others (PlanFilesLocked): never read as nothing
+// to re-point, it is told. written: the files placed. err: a LinksLeft
+// of the places whose landing failed, or one of whose task files
+// couldn't be read, that user sees (each logged; of one they don't,
+// being told would say that a page or a task there linked), nil for
+// none. Under the task files' lock.
+func (cn *Content) landTheirs(user access.Asker, t theirLinks, message string) (written []string, err error) {
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	var order []place.Place
+	places := map[place.Place]*theirPlace{}
+	in := func(p place.Place) *theirPlace {
+		if places[p] == nil {
+			order, places[p] = append(order, p), &theirPlace{}
 		}
-		out[i].files = append(out[i].files, f)
+		return places[p]
 	}
-	return out
+	for _, f := range t.pages {
+		rel, _ := cn.WikiRel(f.Path)
+		p, _ := cn.placeOfFile(filepath.ToSlash(rel))
+		in(p).pages = append(in(p).pages, f)
+	}
+	files, listErr := cn.everyTaskFile()
+	for _, f := range files {
+		if !t.mine(f.Owner) {
+			p := in(cn.OwnerPlace(f.Owner))
+			p.tasks = append(p.tasks, f)
+		}
+	}
+	left := &LinksLeft{left: listErr != nil}
+	told := []error{listErr} // a folder that can't be listed: its tasks' links left
+	for _, p := range order {
+		w, unread, err := cn.landPlace(places[p], t, message)
+		written = append(written, w...)
+		for _, e := range []error{unread, err} {
+			if e == nil {
+				continue
+			}
+			oplog.Logf("%s: %v", message, e)
+			if cn.Sees(p, user) {
+				told = append(told, e)
+				left.uncommitted = left.uncommitted || pagefiles.WrittenAnyway(e)
+				left.left = left.left || !pagefiles.WrittenAnyway(e)
+			}
+		}
+	}
+	if left.err = errors.Join(told...); left.err == nil {
+		return written, nil
+	}
+	return written, left
+}
+
+// landPlace: the landing of one place's links (landTheirs): its pages,
+// each expecting its read's stamp, and its task files whose tasks
+// change (PlanFilesLocked), in one landing of Zonewiki's with message;
+// none where nothing changes. written: the files placed, also where the
+// error says they are uncommitted (pagefiles.WrittenAnyway); unread:
+// the task files that couldn't be read, left as they lie.
+func (cn *Content) landPlace(p *theirPlace, t theirLinks, message string) (written []string, unread, err error) {
+	tasks, unread, err := cn.TaskFiles.PlanFilesLocked(p.tasks, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
+	if err != nil {
+		return nil, unread, err
+	}
+	if len(tasks.Writes) == 0 && len(p.pages) == 0 {
+		return nil, unread, nil
+	}
+	var files []fileLand
+	for _, f := range p.pages {
+		files = append(files, fileLand{path: f.Path, text: f.Text, at: t.at[f.Path]})
+	}
+	written, landed, err := cn.landFiles(access.Asker{}, files, FileWrites{asked: true, tasks: tasks}, store.Landing{Message: message, Quiet: true})
+	if tasks.Settle != nil {
+		tasks.Settle(landed.d, err)
+	}
+	return written, unread, err
 }
 
 // movedText: what a move (MoveWithLinks) writes of the page p, and the

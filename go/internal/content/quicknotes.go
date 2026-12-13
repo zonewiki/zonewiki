@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
@@ -197,14 +196,23 @@ func (cn *Content) CheckQuicknoteMove(user access.Asker, slug, newSlug, yes stri
 
 var headingTextRE = regexp.MustCompile(`(?m)^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
 
-// appendAsked: the heading (cleaned), the file of the page target the note
-// slug (its file oldPath) is to be appended to, and the page's text with the
-// note appended, as AppendQuicknote asks; refused where it can't be: no
-// page user may change of that name, the note itself, no heading, one the
-// page has, or a text a guide's pull refuses (GuidePullRefused).
-func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading string) (string, string, string, error) {
+// appendPlan: what a note's append writes (appendAsked): the heading
+// (cleaned), the file of the page appended to (path), its text with the
+// note appended, and the stamps the page and the note were read at,
+// which the append's landing expects.
+type appendPlan struct {
+	heading, path, text string
+	at, noteAt          storage.Stamp
+}
+
+// appendAsked: what appending the note slug (its file oldPath) to the
+// page target writes (appendPlan), as AppendQuicknote asks; refused
+// where it can't be: no page user may change of that name, the note
+// itself, no heading, one the page has, or a text a guide's pull refuses
+// (GuidePullRefused).
+func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading string) (appendPlan, error) {
 	if err := headingRefused(heading); err != nil {
-		return "", "", "", err
+		return appendPlan{}, err
 	}
 	// [ ] | would break the wikilinks that now point at the section.
 	heading = strings.TrimSpace(mdtext.WikilinkBreakers.ReplaceAllString(heading, ""))
@@ -215,34 +223,34 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 	if targetPath != "" {
 		var err error
 		if there, err = cn.pageThere(context.Background(), target); err != nil {
-			return "", "", "", err
+			return appendPlan{}, err
 		}
 	}
 	switch {
 	case !there:
 		if target == "" {
-			return "", "", "", refusal.Refuse(msgNoteTargetMissing)
+			return appendPlan{}, refusal.Refuse(msgNoteTargetMissing)
 		}
-		return "", "", "", refusal.Refuse(msgNoteNoTarget, target)
+		return appendPlan{}, refusal.Refuse(msgNoteNoTarget, target)
 	case target == slug:
-		return "", "", "", refusal.Refuse(msgNoteTargetIsNote)
+		return appendPlan{}, refusal.Refuse(msgNoteTargetIsNote)
 	case heading == "":
-		return "", "", "", refusal.Refuse(msgNoteHeadingMissing)
+		return appendPlan{}, refusal.Refuse(msgNoteHeadingMissing)
 	}
-	pageText, err := cn.readPage(context.Background(), target)
+	pageText, at, err := cn.PageStore().Read(context.Background(), target)
 	if err != nil {
-		return "", "", "", err
+		return appendPlan{}, err
 	}
 	anchor := mdtext.SectionAnchor(heading)
 	masked, stash := mdtext.MaskCode(pageText) // no headings in code; a heading's own code counts
 	for _, m := range headingTextRE.FindAllStringSubmatch(masked, -1) {
 		if mdtext.SectionAnchor(mdtext.UnmaskCode(m[1], stash)) == anchor {
-			return "", "", "", refusal.Refuse(msgNoteSectionExists, target, heading)
+			return appendPlan{}, refusal.Refuse(msgNoteSectionExists, target, heading)
 		}
 	}
-	note, err := cn.readPage(context.Background(), slug)
+	note, noteAt, err := cn.PageStore().Read(context.Background(), slug)
 	if err != nil {
-		return "", "", "", err
+		return appendPlan{}, err
 	}
 	section, tags := mdtext.NoteAsSection(note, heading)
 	section = cn.listsKept(section, slug, target) // read where the page is, it shows the note's lists
@@ -251,9 +259,9 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 	section, _ = cn.pointIntoSpace(target, section)
 	pageText = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
 	if err := cn.GuidePullRefused(user, targetPath, pageText); err != nil {
-		return "", "", "", err
+		return appendPlan{}, err
 	}
-	return heading, targetPath, pageText, nil
+	return appendPlan{heading: heading, path: targetPath, text: pageText, at: at, noteAt: noteAt}, nil
 }
 
 // headingRefused: why heading can't be a note's section's heading, if
@@ -276,73 +284,6 @@ func (cn *Content) CheckAppend(user access.Asker, slug, target, heading string) 
 	if err != nil {
 		return err
 	}
-	_, _, _, err = cn.appendAsked(user, slug, oldPath, target, heading)
+	_, err = cn.appendAsked(user, slug, oldPath, target, heading)
 	return err
-}
-
-// AppendQuicknote appends a note to the page target as a `## heading`
-// section (its tags into the page's frontmatter) and deletes the note;
-// links to the note point at that section, all in one commit (those
-// elsewhere than beside the page, or that user doesn't write, in
-// Zonewiki's: repointedApart); what the
-// note and the page held uncommitted is committed first (keepPending), by
-// either door, so the commit holds only the append, and only once the
-// append may be made: a refused one commits nothing. Returns the section's
-// anchor, and whether it kept any of the note's (kept) and of the page's
-// (keptPage).
-func (cn *Content) AppendQuicknote(user access.Asker, slug, target, heading, suffix string) (anchor string, kept, keptPage bool, err error) {
-	oldPath, err := cn.NotePath(user, slug)
-	if err != nil {
-		return "", false, false, err
-	}
-	heading, targetPath, pageText, err := cn.appendAsked(user, slug, oldPath, target, heading)
-	if err != nil {
-		return "", false, false, err
-	}
-	anchor = mdtext.SectionAnchor(heading)
-	// The page, the note taken away, and the pages whose links to the note
-	// point at the section now, the page's own among them: all asked at
-	// once (WriteFiles).
-	into := cn.linksInto(user, map[string]string{slug: target})
-	refs, errs := cn.referenceWrites(user, into, slug, target, heading, map[string]*string{targetPath: &pageText, oldPath: nil})
-	files := []pagefiles.FileWrite{{Path: targetPath, Text: &pageText}, {Path: oldPath}}
-	for _, f := range refs {
-		if f.Path == targetPath {
-			files[0].Text = f.Text
-		} else {
-			files = append(files, f)
-		}
-	}
-	// Once the append may be made: what the page and the note held
-	// uncommitted (another user's draft of the page too), then the other
-	// users' drafts of the pages and task files whose links to the note it
-	// re-points, and of nothing else.
-	rewrite := cn.taskReferences(into, slug, target, heading)
-	var written []string
-	for _, f := range files {
-		written = append(written, f.Path)
-	}
-	keep := cn.othersFirst(user, func() (err error) {
-		if keptPage, err = cn.KeepPending(targetPath, target); err == nil {
-			kept, err = cn.KeepPending(oldPath, slug)
-		}
-		return err
-	}, cn.writtenBy(append(written, cn.taskFilesRewritten(rewrite)...)))
-	written, failed, err := cn.WriteFiles(user, FileWrites{Files: files, First: keep})
-	if err == nil && !slices.Contains(written, oldPath) {
-		err = failed // the page or the note, which stop the rest
-	}
-	if err != nil {
-		return "", kept, keptPage, err
-	}
-	tasks, taskErr := cn.RenamePageRefs(rewrite)
-	linkErr := cn.linkErrors(user, append(errs, failed, taskErr))
-	// The links elsewhere than beside the page, or that user doesn't
-	// write, are re-pointed in Zonewiki's commits right after theirs
-	// (repointedApart, commitRepointed).
-	mine, theirs := cn.repointedApart(user, cn.placesOf(target), []string{targetPath, oldPath}, append(written, tasks...))
-	if _, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.NoteAppended.Say(slug, target) + suffix, Paths: mine}); err != nil {
-		return anchor, kept, keptPage, pagefiles.NotCommitted(err)
-	}
-	return anchor, kept, keptPage, moreLinksLeft(linkErr, cn.commitRepointed(user, target, theirs))
 }

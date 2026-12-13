@@ -5,8 +5,6 @@ package content
 
 import (
 	"context"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"zonewiki/internal/access"
@@ -18,16 +16,16 @@ import (
 // (wherever every reader sees where it went), in one landing of user's
 // with message: the page, the copies of the uploads it takes along, the
 // pages and task files beside it whose links user writes
-// (MoveWithLinks); the others are committed right after, as Zonewiki's,
-// a commit per place, and not when the move's own commit failed
-// (commitRepointed). Once the move may be made, first is done (the text
+// (MoveWithLinks); the others are landed right after, as Zonewiki's,
+// a landing per place, and not when the move's own commit failed
+// (landTheirs). Once the move may be made, first is done (the text
 // the page held uncommitted kept, another user's draft too), then the
 // other users' drafts of the pages and task files whose links it
 // re-points are committed, and of no other: a refused move commits
 // nothing (othersFirst).
 func (cn *Content) movePage(user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
 	moves := map[string]string{slug: newSlug}
-	changed, theirs, linkErr, err := cn.MoveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, message, first)
+	changed, linkErr, err := cn.MoveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, message, newSlug, first)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
@@ -35,7 +33,7 @@ func (cn *Content) movePage(user access.Asker, oldPath, newPath, slug, newSlug, 
 	if err != nil {
 		return changed, err
 	}
-	return changed, moreLinksLeft(linkErr, cn.commitRepointed(user, newSlug, theirs))
+	return changed, linkErr
 }
 
 // othersFirst: what an operation that writes many pages does once it may
@@ -71,11 +69,12 @@ func (cn *Content) writtenBy(files []string) func(rel string) bool {
 // MoveFolder moves every page in a folder (and its subfolders) to
 // newFolder, as movePage does for one, all in one landing of user's (the
 // links elsewhere than where the pages went, or user doesn't write,
-// re-pointed in Zonewiki's right after: commitRepointed): returns the
+// re-pointed in Zonewiki's right after, a landing per place: landTheirs): returns the
 // (slug, new slug) moves, A–Z, and the files whose links changed
 // (MoveWithLinks).
-// The caller checks that no target exists. Other files in the folder
-// (images…) stay; folders left empty go. Nothing moves where the listing
+// The caller checks that no target exists (and the landing expects each
+// new name absent). Other files in the folder (images…) stay; the
+// folders the move left empty go (the store's landing). Nothing moves where the listing
 // of the folder's pages skipped one it couldn't read (folderPages). first, then the other users'
 // drafts, as for movePage.
 func (cn *Content) MoveFolder(user access.Asker, folder, newFolder, message string, first func() error) ([][2]string, []string, error) {
@@ -96,31 +95,15 @@ func (cn *Content) MoveFolder(user access.Asker, folder, newFolder, message stri
 		moved[p.Slug], paths[newSlug] = newSlug, newPath
 	}
 	// Nothing moved when one can't be, as the refusals promise.
-	changed, theirs, linkErr, err := cn.MoveWithLinks(user, pairs, moved, paths, message, first)
+	changed, linkErr, err := cn.MoveWithLinks(user, pairs, moved, paths, message, newFolder+"/", first)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, nil, err
 	}
 	cn.WatchesMoved(user, moved, folder, newFolder, false)
-	var dirs []string
-	_ = filepath.WalkDir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(folder)), func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.IsDir() {
-			dirs = append(dirs, p)
-		}
-		return nil
-	})
-	for i := len(dirs) - 1; i >= 0; i-- { // the deepest first
-		_ = os.Remove(dirs[i]) // fails when not empty
-	}
-	var still []string
-	for _, p := range changed {
-		if pagefiles.Exists(p) {
-			still = append(still, p)
-		}
-	}
 	if err != nil {
-		return moves, still, err
+		return moves, changed, err
 	}
-	return moves, still, moreLinksLeft(linkErr, cn.commitRepointed(user, newFolder+"/", theirs))
+	return moves, changed, linkErr
 }
 
 // folderPages: the pages in folder and below, A–Z, each with its file, as

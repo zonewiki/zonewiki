@@ -588,8 +588,7 @@ func (cn *Content) pageRefs(rewrite func(owner access.Owner, text string) string
 	defer cn.TaskFiles.Unlock()
 	var changed []string
 	var errs []error
-	every := cn.TaskFiles.EveryOwner()
-	all, err := cn.TaskFiles.Files(append(every, cn.closedPrivateOwners(every)...))
+	all, err := cn.everyTaskFile()
 	if err != nil {
 		errs = append(errs, err) // a folder that can't be listed: its tasks' links are left, as an unreadable file's (logged: linkErrors)
 	}
@@ -622,6 +621,15 @@ func (cn *Content) pageRefs(rewrite func(owner access.Owner, text string) string
 		}
 	}
 	return changed, errors.Join(errs...)
+}
+
+// everyTaskFile: the task files of every owner, a removed private
+// space's too (closedPrivateOwners), for the links a page's move or a
+// note's append re-points in every task (pageRefs, landTheirs), and an
+// error where a folder couldn't be listed (its files left out).
+func (cn *Content) everyTaskFile() ([]taskfiles.File, error) {
+	every := cn.TaskFiles.EveryOwner()
+	return cn.TaskFiles.Files(append(every, cn.closedPrivateOwners(every)...))
 }
 
 // closedPrivateOwners: the private spaces of the users whose task folder

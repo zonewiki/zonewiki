@@ -374,7 +374,8 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/content/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
 		"internal/content/pageopsrename.go readTagFiles":          3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
 		"internal/content/pageopsrename.go RenameTagOp":           2, // the plan's owners (TagOwners(user, …)), their files read
-		"internal/content/tasklogic.go pageRefs":                  3, // a page's rename moves its links in every task; returns only the paths written
+		"internal/content/tasklogic.go pageRefs":                  1, // a page's rename moves its links in every task; returns only the paths written
+		"internal/content/tasklogic.go everyTaskFile":             2, // a move's or an append's links in every task (pageRefs, landTheirs): each file read and landed by its place, told to no reader
 		"internal/content/taskrecords.go TasksMtimes":             3, // a cache key of every file's path and mtime
 		"internal/content/taskrecords.go TaskRecords":             2, // every task's record; a reader keeps those its user sees (CanSeeTask)
 		"internal/content/taskrecords.go taskFileRecords":         1, // the records of a file TaskRecords reads, for it
@@ -2343,7 +2344,6 @@ func receiver(t ast.Expr) string {
 // staging and WriteFiles' own helpers are held by stagingHeld.
 func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"internal/content/pageops.go WriteFiles":        2, // the door itself: a file moved and moved back
 		"internal/content/pageops.go stagedTexts":       1, // the door's (writeFilesOwn: WriteFiles its only caller): its texts written as a batch, synced
 		"internal/content/pageops.go textBatch.write":   1, // the door's (writeFilesOwn): a page written, unsynced
 		"internal/content/pageops.go removeFile":        1, // the door's (writeFilesOwn): a page taken away

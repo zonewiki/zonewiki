@@ -2,13 +2,16 @@ package content
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 )
 
 // moveLandingFile: the file rel of cn's wiki as it is ("" where it isn't
@@ -24,9 +27,14 @@ func moveLandingFile(cn *Content, rel string) string {
 // moveLandingPage: movePage of the page slug to newSlug by alice, then
 // done once the move may be made.
 func moveLandingPage(cn *Content, slug, newSlug string, then func()) error {
+	return moveLandingPageAs(cn, "alice", slug, newSlug, then)
+}
+
+// moveLandingPageAs: moveLandingPage by user.
+func moveLandingPageAs(cn *Content, user, slug, newSlug string, then func()) error {
 	from := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md"))
 	to := filepath.Join(cn.Cfg.Data, filepath.FromSlash(newSlug+".md"))
-	_, err := cn.movePage(access.AsUser("alice"), from, to, slug, newSlug, "Move", func() error { then(); return nil })
+	_, err := cn.movePage(access.AsUser(user), from, to, slug, newSlug, "Move", func() error { then(); return nil })
 	return err
 }
 
@@ -272,5 +280,93 @@ func TestAMoveOntoALinkingPageLosesNothing(t *testing.T) {
 		if err == nil || moveLandingFile(cn, "b/x.md") != "# BX\n\nsee [[a/x]]\n" || moveLandingFile(cn, "a/x.md") != text {
 			t.Errorf("%q: %v; b/x %q a/x %q", text, err, moveLandingFile(cn, "b/x.md"), moveLandingFile(cn, "a/x.md"))
 		}
+	}
+}
+
+// A hand edit of a linking page in another place (alice's personal
+// space), made after the move read it, is not written over: that place's
+// landing is refused by its Expect, the move made and committed in the
+// mover's place. The mover is told "in part" (links left) only where
+// they see the place: alice is, bob, who doesn't see it, is told nothing.
+func TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
+	t.Parallel()
+	for _, mover := range []string{"alice", "bob"} {
+		cn, files := gitMoveWiki(t, "~alice")
+		const hand = "by hand [[x]]\n"
+		err := moveLandingPageAs(cn, mover, "x", "x2", func() {
+			if err := os.WriteFile(files["~alice"], []byte(hand), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if got := fileText(t, files["~alice"]); got != hand {
+			t.Errorf("%s's move wrote over the hand edit: %q", mover, got)
+		}
+		l := (*LinksLeft)(nil)
+		if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
+			t.Errorf("%s is told: %v", mover, err)
+		}
+		if got := gitOf(t, cn, "log", "-1", "--format=%an|%s", "--name-only"); !strings.HasPrefix(got, mover+"|Move") || !strings.Contains(got, "x2.md") {
+			t.Errorf("%s's move isn't the last commit:\n%s", mover, got)
+		}
+	}
+}
+
+// moveLandingEditOnCommit: the file path written with text once, when
+// cn's next commit is made (inside an operation, after its reads).
+func moveLandingEditOnCommit(t *testing.T, cn *Content, path, text string) {
+	t.Helper()
+	was, done := cn.Committed, false
+	cn.Committed = func(c store.Commit) {
+		was(c)
+		if !done {
+			done = true
+			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+}
+
+// A note's append whose page is edited by hand after the append read it
+// (here: while what it held uncommitted is committed first) is refused
+// as a change meanwhile, nothing written: the hand edit kept, the note
+// still there.
+func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
+	t.Parallel()
+	cn, _ := gitMoveWiki(t)
+	alice := access.AsUser("alice")
+	note, err := cn.CreateQuicknote(alice, "idea", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	y := filepath.Join(cn.Cfg.Data, "y.md")
+	if err := os.WriteFile(y, []byte("# Y\n\nnot committed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	moveLandingEditOnCommit(t, cn, y, "by hand\n")
+	_, _, _, err = cn.AppendQuicknote(alice, note, "y", "Idea", "")
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
+		t.Errorf("appended past a hand edit: %v", err)
+	}
+	if got := fileText(t, y); got != "by hand\n" || !pagefiles.Exists(cn.SafePath(note)) {
+		t.Errorf("the page %q, the note there %v", got, pagefiles.Exists(cn.SafePath(note)))
+	}
+}
+
+// A file where the uploads' folder of the place a page moves into goes
+// stops the move, as in the way, nothing moved, the file as it was:
+// the store's look at where the copy goes says so, never "not there".
+func TestAFileWhereTheUploadsFolderGoesStopsTheMove(t *testing.T) {
+	t.Parallel()
+	cn := moveWiki(t)
+	putFile(t, cn, "_assets/a.png", []byte("a"))
+	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	putFile(t, cn, "spaces/dev/_assets", []byte("raw"))
+	err := moveLandingPage(cn, "x", "spaces/dev/x2", func() {})
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "is in the way there") {
+		t.Errorf("moved past a file where the uploads go: %v", err)
+	}
+	if moveLandingFile(cn, "spaces/dev/_assets") != "raw" || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/x2.md") != "" {
+		t.Error("something moved")
 	}
 }

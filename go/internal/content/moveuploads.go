@@ -334,15 +334,20 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 // the store couldn't look at), or a file that couldn't be compared with
 // src (src unreadable).
 func (cn *Content) uploadCopyOf(slug string, to place.Place, file string, src storage.FileInfo, claimed map[string]bool) (uploadCopy, error) {
-	folder, _ := to.Uploads()
-	if fst, e := os.Lstat(filepath.Join(cn.WikiRoot(), filepath.FromSlash(folder))); e == nil && !fst.IsDir() {
-		return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, folder)
+	files := cn.FileStore()
+	// A file where the uploads' folder goes: in the way. Any other answer
+	// (a folder, nothing, a look that failed) leaves it to the look at
+	// each name below and to the landing, which expects each copy's name
+	// absent: never written past.
+	if folder, _ := to.Uploads(); folder != "" {
+		if _, err := files.Stat(context.Background(), folder); err == nil {
+			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, folder)
+		}
 	}
 	base, ext := file, ""
 	if i := strings.LastIndex(base, "."); i > 0 {
 		base, ext = base[:i], base[i:]
 	}
-	files := cn.FileStore()
 	for n := 1; ; n++ {
 		name := file
 		if n > 1 {
@@ -425,19 +430,6 @@ func TakenText(plan UploadPlan, oldSlug string, to place.Place, text string) str
 // (UploadNamed), so nothing serves it while the move may still stop, and
 // a start takes away what a move cut off left (DropStagedCopies).
 const StagingPrefix = ".moving-"
-
-// makeFolders makes the folder dir and those on the way to it that
-// aren't there: returns those it made, the deepest first.
-func makeFolders(dir string) ([]string, error) {
-	var missing []string
-	for d := dir; !pagefiles.IsDir(d); d = filepath.Dir(d) {
-		if _, err := os.Lstat(d); err == nil || filepath.Dir(d) == d {
-			break // something that is no folder: MkdirAll says so
-		}
-		missing = append(missing, d)
-	}
-	return missing, os.MkdirAll(dir, 0o777)
-}
 
 // DropStagedCopies: at start, the copies a move wrote and didn't put in
 // place (stagingPrefix: cut off by a kill or a crash, a move that never
