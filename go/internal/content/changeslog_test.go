@@ -346,3 +346,22 @@ func TestChangesLogCutShortByGitIsAnError(t *testing.T) {
 		t.Errorf("a log git cut short (exit 128) read as whole: %+v", entries)
 	}
 }
+
+// A watched path that is no clean rel (a hand-edited watch file's "/x/"
+// or "x/../") matches nothing, as git's literal pathspec matched nothing:
+// the other paths are listed as without it, never an error for the whole
+// list (review b6-4b1b1 F3).
+func TestChangesLogSkipsAPathThatIsNoCleanRel(t *testing.T) {
+	cn := changesLogWiki(t)
+	want, err := cn.changesLog("", []string{"top.md"}, 50, nil, nil)
+	if err != nil || len(want) == 0 {
+		t.Fatalf("top.md alone: %v, %d rows", err, len(want))
+	}
+	got, err := cn.changesLog("", []string{"/x/", "top.md", "x/../", "/top.md"}, 50, nil, nil)
+	if err != nil || changesLogRows(got) != changesLogRows(want) {
+		t.Errorf("with paths that are no clean rel: %v\n%s\nwant\n%s", err, changesLogRows(got), changesLogRows(want))
+	}
+	if got, err := cn.changesLog("", []string{"/x/", "x/../"}, 50, nil, nil); err != nil || len(got) != 0 {
+		t.Errorf("only paths that are no clean rel: %v, %d rows", err, len(got))
+	}
+}

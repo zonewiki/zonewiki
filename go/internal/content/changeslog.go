@@ -39,6 +39,11 @@ func (cn *Content) changesLog(since string, paths []string, limit int, see func(
 	if !ok {
 		return nil, errors.New("the wiki's store keeps no history")
 	}
+	if len(paths) > 0 {
+		if paths = changesPaths(paths); len(paths) == 0 {
+			return nil, nil
+		}
+	}
 	ask := storage.LogAsk{In: changesScope(paths), Files: true}
 	if since != "" {
 		day, ok := dayStart(since)
@@ -100,6 +105,20 @@ func (cn *Content) changesEntry(c storage.Change, now time.Time) history.LogEntr
 		Rel: history.RelativeAge(c.AuthorAt, now), Author: cn.CommitAuthor(c.Author), Email: c.Email,
 		Msg: history.Subject(c.Message), At: c.At.Unix(),
 		CommitMark: history.CommitMarkOfMessage(c.Message), TaskMark: history.TaskMarkOfMessage(c.Message)}
+}
+
+// changesPaths: the paths that may match a file: a folder's ("x/", "/"
+// the whole wiki) or a file's rel clean; one that isn't (a hand-edited
+// watch file's "/x/" or "x/../") matches nothing, as git's literal
+// pathspec matched nothing, and is left out.
+func changesPaths(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		if rel := strings.TrimSuffix(p, "/"); p == "/" || storage.CleanRel(rel) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // changesScope: the part of the wiki the paths of changesLog lie in: a
