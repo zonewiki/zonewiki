@@ -478,7 +478,7 @@ func (cn *Content) untracked(paths []string) []string {
 		untracked, err = storage.UntrackedOf(context.Background(), cn.HistoryStore(), rels)
 	}
 	if err != nil {
-		oplog.Logf("git can't say whether it tracks %d temp-like files (%v): all are left", len(paths), err)
+		oplog.Logf("the store can't say whether it keeps %d temp-like files (%v): all are left", len(paths), err)
 		return nil
 	}
 	var left []string

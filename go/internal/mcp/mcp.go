@@ -47,7 +47,7 @@ const mcpInstructions = "Zonewiki is the user's personal wiki: their pages in ma
 // none (Caps.History off: nothing to undo a write with), so no assistant
 // tells its user a write can be undone that can't.
 const (
-	mcpUndoSentence      = "Every write is a git commit the user can undo; give each a short summary, its commit message. "
+	mcpUndoSentence      = "Every write is a version in the wiki's history that the user can undo; give each a short summary, its message in the history. "
 	mcpNoHistorySentence = "This wiki keeps no history, so a write can't be undone: read before you change; give each write a short summary. "
 )
 

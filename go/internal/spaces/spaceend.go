@@ -257,7 +257,7 @@ func (sps *Spaces) makePrivateUnkept(user access.Asker, mk makePrivate, others [
 // in the log where logs (once a refusal).
 func (sps *Spaces) unkeptLogged(folder string, files []string, logs bool) bool {
 	if len(files) > 0 && logs {
-		oplog.Logf("ending: %s/ holds what isn't its pages and git doesn't keep as it is: %q", folder, files)
+		oplog.Logf("ending: %s/ holds what isn't its pages and the wiki's history doesn't keep as it is: %q", folder, files)
 	}
 	return len(files) > 0
 }

@@ -1,6 +1,7 @@
 // Grep over the pages a user sees (GrepPages): the store's grep given only
-// the folders and top pages user may read (seenScope), git's where git is
-// installed, else Go's regexp over the store's texts.
+// the folders and top pages user may read (seenScope): git's where git is
+// installed, a store's own (the SQLite store's), else Go's regexp over
+// the store's texts.
 
 package content
 
@@ -96,23 +97,29 @@ func (cn *Content) GrepPages(user access.Asker, pattern string, ignoreCase bool)
 }
 
 // GrepsWithGo: the wiki's grep matches a pattern as a Go regexp (RE2)
-// over the pages' texts (storage.GrepTexts), not with the store's own
-// grep: where the wiki keeps no history (git not on PATH). grepStore's
-// gate, and what grep_wiki tells the assistant.
-func (cn *Content) GrepsWithGo() bool { return !cn.Cfg.Caps.History }
+// over the pages' texts, not with git grep: where the wiki keeps no
+// history (git not on PATH), and where the page store has no git grep
+// of its own (a store other than git's: the SQLite store's grep is
+// storage.GrepTexts). grepStore's gate, and what grep_wiki tells the
+// assistant.
+func (cn *Content) GrepsWithGo() bool {
+	_, git := storage.GrepperOf(cn.PageStore())
+	return !cn.Cfg.Caps.History || !git
+}
 
-// grepStore: the page store's grep of ask: its own (storage.Grepper: git
-// grep), Go's regexp over its texts where GrepsWithGo; an error for a
-// store with a history but no grep of its own (one that couldn't be
-// opened).
+// grepStore: the page store's grep of ask: git grep where the store is
+// git's with its history (storage.Grepper); else the store's own grep
+// where its side has one (the SQLite store's, which holds the scope to
+// its name rules), else Go's regexp over its texts (storage.GrepTexts;
+// a store that couldn't be opened fails its reads: an error, never no
+// hits).
 func (cn *Content) grepStore(ask storage.GrepAsk) ([]storage.GrepHit, error) {
 	ps, ctx := cn.PageStore(), context.Background()
-	if cn.GrepsWithGo() {
-		return storage.GrepTexts(ctx, ps, ask)
+	if g, ok := storage.GrepperOf(ps); ok && !cn.GrepsWithGo() {
+		return g.Grep(ctx, ask)
 	}
-	g, ok := storage.GrepperOf(ps)
-	if !ok {
-		return nil, errors.New("the page store has no grep of its own")
+	if g, ok := storage.GrepperOf(cn.Side()); ok {
+		return g.Grep(ctx, ask)
 	}
-	return g.Grep(ctx, ask)
+	return storage.GrepTexts(ctx, ps, ask)
 }
