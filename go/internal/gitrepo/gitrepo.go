@@ -277,13 +277,26 @@ const tempsStale = 24 * time.Hour
 // Join out of time, a Zonewiki that ended): git leaves them where they are, as
 // large as they got, and nothing else of Zonewiki's would take them away.
 func (r Repo) removeStaleTemps() {
+	r.removeTemps(func(changed time.Time) bool { return time.Since(changed) > tempsStale })
+}
+
+// removeTemps removes the temp files in the packs' folder (tmp_*, .tmp-*)
+// that drop takes by when they last changed; never a .tmp- one whose
+// index is there (repack's pack before its rename, which git reads as a
+// pack: its objects may be in no other place now), which the next Join or
+// prune takes into its pack and away.
+func (r Repo) removeTemps(drop func(changed time.Time) bool) {
 	entries, _ := os.ReadDir(r.packDir())
 	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), "tmp_") && !strings.HasPrefix(e.Name(), ".tmp-") {
+		name := e.Name()
+		if !strings.HasPrefix(name, "tmp_") && !strings.HasPrefix(name, ".tmp-") {
 			continue
 		}
-		if info, err := e.Info(); err == nil && !info.IsDir() && time.Since(info.ModTime()) > tempsStale {
-			_ = os.Remove(filepath.Join(r.packDir(), e.Name()))
+		if _, err := os.Lstat(filepath.Join(r.packDir(), strings.TrimSuffix(name, filepath.Ext(name))+".idx")); err == nil && strings.HasPrefix(name, ".tmp-") {
+			continue
+		}
+		if info, err := e.Info(); err == nil && !info.IsDir() && drop(info.ModTime()) {
+			_ = os.Remove(filepath.Join(r.packDir(), name))
 		}
 	}
 }
@@ -317,7 +330,11 @@ type Pruned struct {
 // then the commit-graph rewritten whole (--split=replace: it may name a
 // pruned commit). A step that fails, writes to stderr or runs past timeout
 // (all of it) stops it before the next: no prune after a repack that said
-// anything. Not beside a commit or a Join: a blob git add finds packed
+// anything; a repack that failed takes its temp files along. Where
+// nothing is unreachable it stops after the checks, removing nothing: not
+// even the loose objects' empty folders, which a git of the user's writing
+// beside it may have just made (prune and prune-packed take them, and its
+// git add fails). Not beside a commit or a Join: a blob git add finds packed
 // gets no copy, and taken away meanwhile, the commit names what is gone;
 // a cruft pack written beside a Join's listing would be joined (its
 // objects' age begun again). Its caller holds the commit lock (the one
@@ -327,14 +344,20 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	call := Call{Timeout: timeout, Env: []string{"LC_ALL=C"}}
-	if p, res = r.pruneChecks(ctx, call); res.Code != 0 {
+	if p, res = r.pruneChecks(ctx, call); res.Code != 0 || p.Objects <= p.Reachable {
+		p.Left = p.Objects
 		return p, res
 	}
 	expiry := now.Add(-PruneAfter).UTC().Format("2006-01-02 15:04:05 +0000")
 	threads := strconv.Itoa(max(1, runtime.NumCPU()/2))
+	began := time.Now().Add(-time.Second) // a file system's coarse times
 	res = quiet(r.Run(ctx, call, "-c", "pack.threads="+threads, "repack", "-a", "-d", "-l", "-q",
 		"--cruft", "--cruft-expiration="+expiry))
 	if res.Code != 0 {
+		r.removeTemps(func(changed time.Time) bool { return !changed.Before(began) })
+		if strings.Contains(res.Stderr, "unknown option") && strings.Contains(res.Stderr, "cruft") {
+			res.Stderr = "this git has no cruft packs, git 2.37 or newer prunes: " + res.Stderr
+		}
 		return p, res
 	}
 	if res = quiet(r.Run(ctx, call, "prune", "--expire="+expiry)); res.Code != 0 {
@@ -508,6 +531,7 @@ func (r Repo) Run(ctx context.Context, call Call, args ...string) Result {
 	}
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir, cmd.Env = r.Dir, env
+	stopTogether(cmd)
 	if call.Input != "" {
 		cmd.Stdin = strings.NewReader(call.Input)
 	}
@@ -546,6 +570,7 @@ func (r Repo) Stream(ctx context.Context, call Call, read func(io.Reader) bool, 
 	}
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir, cmd.Env = r.Dir, env
+	stopTogether(cmd)
 	if call.Input != "" {
 		cmd.Stdin = strings.NewReader(call.Input)
 	}
@@ -561,7 +586,7 @@ func (r Repo) Stream(ctx context.Context, call Call, read func(io.Reader) bool, 
 	}
 	enough := read(out)
 	if enough {
-		_ = cmd.Process.Kill()
+		_ = cmd.Cancel()
 	} else {
 		_, _ = io.Copy(io.Discard, out) // what read left, so that git ends
 	}

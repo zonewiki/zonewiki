@@ -144,3 +144,50 @@ exit $c
 		t.Errorf("the gits in their order: %v, want the landing's commit after the prune's", got)
 	}
 }
+
+// A prune whose commit-graph can't be written anew writes no mark: the
+// graph left names commits the prune took away (git fsck and
+// commit-graph verify fail on it), and the next start's prune writes it.
+func TestPruneAtStartWritesNoMarkWithoutTheGraph(t *testing.T) {
+	st, old := pruneAtStartStore(t, true)
+	graphs := filepath.Join(st.Cfg.Data, ".git", "objects", "info", "commit-graphs")
+	if err := os.RemoveAll(graphs); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(graphs, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	st.pruneAtStart(st.WikiRepo())
+	if st.RunGit("cat-file", "-e", old).Code == 0 {
+		t.Error("the old blob is kept: the prune didn't run")
+	}
+	if _, err := os.Stat(pruneAtStartMark(st)); !os.IsNotExist(err) {
+		t.Errorf("a mark after a failed graph: %v", err)
+	}
+}
+
+// Where nothing is unreachable (a wiki's first start) the prune removes
+// nothing at all, not even the loose objects' empty folders, which a git
+// of the user's (or a test's) writing beside it needs: git add failed
+// with "unable to create temporary file" when git prune took the folder
+// it had just made. It writes its mark: nothing can be old enough to go
+// within its two weeks.
+func TestPruneAtStartLeavesARepositoryWithNothingUnreachable(t *testing.T) {
+	st := textGitRepo(t)
+	if err := st.TakeFolderLock(); err != nil {
+		t.Skip("no folder lock here:", err)
+	}
+	t.Cleanup(func() { st.folderLock.Close() })
+	writePage(t, st, "p.md")
+	if err := st.GitCommit("", "Page", filepath.Join(st.Cfg.Data, "p.md")); err != nil {
+		t.Fatal(err)
+	}
+	loose := st.LooseObjects()
+	st.pruneAtStart(st.WikiRepo())
+	if packs, _ := filepath.Glob(filepath.Join(st.Cfg.Data, ".git", "objects", "pack", "*.pack")); len(packs) != 0 || st.LooseObjects() != loose {
+		t.Errorf("packs %v, loose objects %d of %d", packs, st.LooseObjects(), loose)
+	}
+	if _, err := os.Stat(pruneAtStartMark(st)); err != nil {
+		t.Errorf("no mark: %v", err)
+	}
+}

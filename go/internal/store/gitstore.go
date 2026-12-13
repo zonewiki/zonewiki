@@ -467,8 +467,9 @@ const prunedFileName = "pruned"
 // minutes in a repository of GBs of uploads; history.PruneTimeout at
 // most), reads go on. Only where this Zonewiki holds the wiki folder's
 // lock (TakeFolderLock): needed, though no proof that no other runs (a
-// network file system may lock only locally). A failed step leaves the
-// mark as it was, and the next start tries again; the repository stays
+// network file system may lock only locally). A failed step, or a
+// commit-graph not written anew, leaves the mark as it was, and the next
+// start tries again; the repository stays
 // whole at every step (git writes a new pack whole before it removes an
 // old one).
 func (st *Store) pruneAtStart(repo gitrepo.Repo) {
@@ -493,11 +494,13 @@ func (st *Store) pruneAtStart(repo gitrepo.Repo) {
 		return
 	}
 	oplog.Logf("git: pruned %d objects that nothing reached for two weeks; %d left", p.Objects-p.Left, p.Left)
+	if p.Graph.Code != 0 { // the graph left may name a pruned commit
+		oplog.Logf("git: rewriting the commit-graph after the prune failed (the next start prunes and writes it again): %s",
+			strings.TrimSpace(p.Graph.Stderr))
+		return
+	}
 	if err := atomicfile.Write(mark, strconv.FormatInt(now.Unix(), 10)+"\n"); err != nil {
 		oplog.Logf("git: the prune's mark can't be written (%v): the next start prunes again", err)
-	}
-	if p.Graph.Code != 0 {
-		oplog.Logf("git: rewriting the commit-graph after the prune failed: %s", strings.TrimSpace(p.Graph.Stderr))
 	}
 }
 

@@ -1352,14 +1352,16 @@ Its steps, each only when the one before it went through without a word on stder
 | Step | What |
 |------|------|
 | leftovers | packs a stopped git was writing, a day old (`removeStaleTemps`) |
-| checks | `git for-each-ref` lists every ref; `HEAD` names a branch with a commit (not detached, not unborn); no more than a tenth of the objects (each counted once) reach nothing, else it refuses with the counts |
-| repack | `git repack -a -d -l --cruft --cruft-expiration=<two weeks ago>`: what is reached in one pack, what nothing reaches and is younger in a cruft pack with each object's age (its `.mtimes`) |
+| checks | `git for-each-ref` lists every ref; `HEAD` names a branch with a commit (not detached, not unborn); no more than a tenth of the objects (each counted once) reach nothing, else it refuses with the counts; where none is unreachable (a new wiki), it stops here, removes nothing and writes its mark |
+| repack | `git repack -a -d -l --cruft --cruft-expiration=<two weeks ago>`: what is reached in one pack, what nothing reaches and is younger in a cruft pack with each object's age (its `.mtimes`); one that fails takes the temp files it wrote along; git older than 2.37 has no `--cruft` and is said so |
 | prune | `git prune --expire=<the same time>`: the loose objects nothing reaches that are older |
-| graph | the commit-graph written anew (`--split=replace`), since it may name a pruned commit |
+| graph | the commit-graph written anew (`--split=replace`), since it may name a pruned commit; failed, no mark, and the next start prunes and writes it again |
 | mark | `.zone/pruned`: when, in unix seconds |
 
 It runs only where this Zonewiki holds the folder's lock (One Zonewiki per folder), and only when due: no mark, one that can't be read, one in the future, or one two weeks old.
 A step that fails or runs out of time is logged with git's words, writes no mark and takes nothing more away; the next start tries again.
+Out of time, git is killed with every process it started (its own process group, for every git call: `stopTogether` in package `gitrepo`): a repack's `pack-objects` left running finished a `.tmp-` pack that git reads as a pack, a later `prune-packed` took the loose copies, and the temp pack was removed a day later, the objects with it.
+A `.tmp-` pack whose index is there is never removed as a temp file (`removeTemps`); the next join or prune takes it into its pack.
 A packed object's first age is its pack's time (when it was joined), so it is kept at least two weeks, maybe longer.
 
 Stopped at any step, nothing reached is lost: git writes a new pack whole before it removes an old one.
@@ -1373,7 +1375,7 @@ Stopped at any step, nothing reached is lost: git writes a new pack whole before
 | pruning the loose objects | some old ones left | the next prune |
 | before the mark | no mark | the next start prunes again |
 
-Not covered: a person's own git writing in the folder during the prune (git's own documented race), a backup copying `.git` file by file during it (stop Zonewiki, or use `zonewiki export`, Backups), and a repository that another uses as its alternate (`objects/info/alternates` elsewhere naming this one): that one loses what it borrowed and only this repository reached.
+Not covered: a person's own git writing in the folder during a prune that removes something (git's own documented race, as beside `git gc`: `prune` removes an emptied object folder that git may have just made, and that `git add` fails; a start where nothing is unreachable removes nothing), a backup copying `.git` file by file during it (stop Zonewiki, or use `zonewiki export`, Backups), and a repository that another uses as its alternate (`objects/info/alternates` elsewhere naming this one): that one loses what it borrowed and only this repository reached.
 A `.git` that is a file naming the repository elsewhere, and a partial clone's promisor packs, are pruned like any other.
 
 ### Uploads

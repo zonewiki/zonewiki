@@ -2,9 +2,12 @@ package gitrepo
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -153,5 +156,112 @@ func TestPruneUnreachableTakesNothingWhereAStepFails(t *testing.T) {
 				t.Errorf("prune: %+v, the old blob kept %v, want it kept and the prune failed (%q)", res, pruneHas(r, old), c.says)
 			}
 		})
+	}
+}
+
+// pruneWrapped: r with a git of its own for the commands git starts itself
+// (GIT_EXEC_PATH), which runs shell before the real git for a pack-objects
+// (shell's $1 is the command, $p the pack folder), and the folder it is in.
+func pruneWrapped(t *testing.T, r Repo, shell string) (Repo, string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	realExec := strings.TrimSpace(must(t, r, Call{}, "--exec-path"))
+	dir := t.TempDir()
+	script := fmt.Sprintf("#!/bin/sh\np=%q\n%s\nGIT_EXEC_PATH=%q exec %q \"$@\"\n", r.packDir(), shell, realExec, real)
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r.Env = append(slices.Clone(r.Env), "GIT_EXEC_PATH="+dir)
+	return r, dir
+}
+
+// pruneNames: the names in r's pack folder.
+func pruneNames(r Repo) []string {
+	entries, _ := os.ReadDir(r.packDir())
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// A prune out of time stops git's own children too (repack's
+// pack-objects): left running, one finished a .tmp- pack git reads as a
+// pack, a later prune-packed took the loose copies, and removeStaleTemps
+// took that pack a day later, the objects with it. Nothing new is in the
+// pack folder once the prune has said it ran out of time.
+func TestPruneUnreachableOutOfTimeStopsGitsChildren(t *testing.T) {
+	r := pruneRepo(t)
+	pruneLoose(t, r, "nothing reaches this\n")
+	wrapped, _ := pruneWrapped(t, r, `[ "$1" = pack-objects ] && sleep 2`)
+	before := pruneNames(r)
+	_, res := wrapped.PruneUnreachable(context.Background(), time.Second, time.Now())
+	time.Sleep(3 * time.Second)
+	if res.Code != TimedOut || !slices.Equal(pruneNames(r), before) {
+		t.Errorf("prune %+v; pack folder %v, before %v", res, pruneNames(r), before)
+	}
+}
+
+// A repack that fails takes its temp files along (as large as the
+// repository), not a day later; one from before it began stays for
+// removeStaleTemps, and a temp pack with its index (one git reads) is
+// never taken: its objects may be in no other place.
+func TestPruneUnreachableTakesItsOwnTempsAfterAFailedRepack(t *testing.T) {
+	r := pruneRepo(t)
+	earlier := filepath.Join(r.packDir(), "tmp_pack_earlier")
+	if err := os.WriteFile(earlier, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	blob := pruneLoose(t, r, "in a temp pack\n")
+	readable := filepath.Join(r.packDir(), ".tmp-1-pack-"+strings.TrimSpace(must(t, r, Call{Input: blob + "\n"}, "pack-objects", "-q", filepath.Join(r.packDir(), ".tmp-1-pack"))))
+	hour := time.Now().Add(-time.Hour)
+	for _, f := range []string{earlier, readable + ".pack", readable + ".idx"} {
+		_ = os.Chtimes(f, hour, hour)
+	}
+	wrapped, _ := pruneWrapped(t, r, `[ "$1" = pack-objects ] && { : > "$p/tmp_pack_cut"; exit 1; }`)
+	_, res := wrapped.PruneUnreachable(context.Background(), time.Minute, time.Now())
+	names := pruneNames(r)
+	if res.Code == 0 || slices.Contains(names, "tmp_pack_cut") || !slices.Contains(names, "tmp_pack_earlier") ||
+		!slices.Contains(names, filepath.Base(readable)+".pack") {
+		t.Errorf("prune %+v; pack folder %v", res, names)
+	}
+	day := time.Now().Add(-2 * tempsStale)
+	for _, f := range []string{earlier, readable + ".pack", readable + ".idx"} {
+		_ = os.Chtimes(f, day, day)
+	}
+	r.removeStaleTemps()
+	if names := pruneNames(r); slices.Contains(names, "tmp_pack_earlier") || !slices.Contains(names, filepath.Base(readable)+".pack") || !slices.Contains(names, filepath.Base(readable)+".idx") {
+		t.Errorf("a day later: %v, want the temp pack with its index kept", names)
+	}
+}
+
+// A git without cruft packs (older than 2.37: repack refuses --cruft with
+// its usage, 129) is said in words that name the version.
+func TestPruneUnreachableNamesTheGitItNeeds(t *testing.T) {
+	r := pruneRepo(t)
+	pruneLoose(t, r, "nothing reaches this\n")
+	wrapped, _ := pruneWrapped(t, r, "case \"$*\" in *--cruft*) echo \"error: unknown option \\`cruft'\" >&2; exit 129;; esac")
+	_, res := wrapped.PruneUnreachable(context.Background(), time.Minute, time.Now())
+	if res.Code == 0 || !strings.Contains(res.Stderr, "git 2.37") {
+		t.Errorf("prune on an old git: %+v", res)
+	}
+}
+
+// Where nothing is unreachable the prune stops after its checks: the
+// loose objects stay, and so do their folders, which a git of the user's
+// may have just made to write into.
+func TestPruneUnreachableLeavesARepositoryWithNothingUnreachable(t *testing.T) {
+	r := pruneRepo(t)
+	before, _ := filepath.Glob(filepath.Join(r.Dir, ".git", "objects", "??"))
+	if err := os.Mkdir(filepath.Join(r.Dir, ".git", "objects", "zz"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
+	after, _ := filepath.Glob(filepath.Join(r.Dir, ".git", "objects", "??"))
+	if res.Code != 0 || len(after) != len(before)+1 || p.Left != p.Objects || len(r.packs()) != 0 {
+		t.Errorf("prune %+v %+v; object folders %d, before %d and one empty; packs %v", res, p, len(after), len(before), r.packs())
 	}
 }
