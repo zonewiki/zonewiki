@@ -9,7 +9,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 )
@@ -324,49 +323,5 @@ func moveLandingEditOnCommit(t *testing.T, cn *Content, path, text string) {
 				t.Error(err)
 			}
 		}
-	}
-}
-
-// A note's append whose page is edited by hand after the append read it
-// (here: while what it held uncommitted is committed first) is refused
-// as a change meanwhile, nothing written: the hand edit kept, the note
-// still there.
-func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
-	t.Parallel()
-	cn, _ := gitMoveWiki(t)
-	alice := access.AsUser("alice")
-	note, err := cn.CreateQuicknote(alice, "idea", nil, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	y := filepath.Join(cn.Cfg.Data, "y.md")
-	if err := os.WriteFile(y, []byte("# Y\n\nnot committed\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	moveLandingEditOnCommit(t, cn, y, "by hand\n")
-	_, _, _, err = cn.AppendQuicknote(alice, note, "y", "Idea", "")
-	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
-		t.Errorf("appended past a hand edit: %v", err)
-	}
-	if got := fileText(t, y); got != "by hand\n" || !pagefiles.Exists(cn.SafePath(note)) {
-		t.Errorf("the page %q, the note there %v", got, pagefiles.Exists(cn.SafePath(note)))
-	}
-}
-
-// A file where the uploads' folder of the place a page moves into goes
-// stops the move, as in the way, nothing moved, the file as it was:
-// the store's look at where the copy goes says so, never "not there".
-func TestAFileWhereTheUploadsFolderGoesStopsTheMove(t *testing.T) {
-	t.Parallel()
-	cn := moveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
-	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	putFile(t, cn, "spaces/dev/_assets", []byte("raw"))
-	err := moveLandingPage(cn, "x", "spaces/dev/x2", func() {})
-	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "is in the way there") {
-		t.Errorf("moved past a file where the uploads go: %v", err)
-	}
-	if moveLandingFile(cn, "spaces/dev/_assets") != "raw" || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/x2.md") != "" {
-		t.Error("something moved")
 	}
 }

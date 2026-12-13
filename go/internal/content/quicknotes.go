@@ -9,6 +9,7 @@ package content
 import (
 	"context"
 	"errors"
+	"path"
 	"regexp"
 	"strings"
 	"time"
@@ -237,7 +238,7 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 	case heading == "":
 		return appendPlan{}, refusal.Refuse(msgNoteHeadingMissing)
 	}
-	pageText, at, err := cn.PageStore().Read(context.Background(), target)
+	pageText, at, err := cn.PageStore().Read(context.Background(), path.Clean(target)) // as readPage reads it
 	if err != nil {
 		return appendPlan{}, err
 	}
@@ -248,7 +249,7 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 			return appendPlan{}, refusal.Refuse(msgNoteSectionExists, target, heading)
 		}
 	}
-	note, noteAt, err := cn.PageStore().Read(context.Background(), slug)
+	note, noteAt, err := cn.PageStore().Read(context.Background(), path.Clean(slug))
 	if err != nil {
 		return appendPlan{}, err
 	}

@@ -21,6 +21,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/refusal"
 )
 
 // A start that finds more temp-like files in the uploads folders than fit
@@ -245,5 +246,23 @@ func TestAStartTakesAwayTheCopiesAnOlderMoveLeft(t *testing.T) {
 		if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) != want {
 			t.Errorf("%s there: %v", rel, !want)
 		}
+	}
+}
+
+// A file where the uploads' folder of the place a page moves into goes
+// stops the move, as in the way, nothing moved, the file as it was:
+// the store's look at where the copy goes says so, never "not there".
+func TestAFileWhereTheUploadsFolderGoesStopsTheMove(t *testing.T) {
+	t.Parallel()
+	cn := moveWiki(t)
+	putFile(t, cn, "_assets/a.png", []byte("a"))
+	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	putFile(t, cn, "spaces/dev/_assets", []byte("raw"))
+	err := moveLandingPage(cn, "x", "spaces/dev/x2", func() {})
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "is in the way there") {
+		t.Errorf("moved past a file where the uploads go: %v", err)
+	}
+	if moveLandingFile(cn, "spaces/dev/_assets") != "raw" || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/x2.md") != "" {
+		t.Error("something moved")
 	}
 }
