@@ -144,7 +144,7 @@ function getCaretCoords(el) {
   const span = document.createElement('span');
   span.textContent = '\u200b';
   mirror.appendChild(span);
-  const coords = { top: span.offsetTop, left: span.offsetLeft };
+  const coords = { top: span.offsetTop, left: span.offsetLeft, height: span.offsetHeight };
   document.body.removeChild(mirror);
   return coords;
 }
@@ -159,6 +159,8 @@ function getCaretCoords(el) {
 export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   loadWikiPages();
   let el = null, index = 0, mode = 'wikilink';
+  // Where the completion closed by a tap in the text starts, or null.
+  let dismissed = null;
 
   // [kind, query] at the caret, or [null] outside a link.
   function context() {
@@ -256,6 +258,11 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
 
   // An item is a page slug, or { value, label, meta } (tasks).
   function show(matches) {
+    // Closed by a tap in the text: not again for the same completion.
+    if (dismissed !== null) {
+      if (dismissed === anchor()) { hide(); return; }
+      dismissed = null;
+    }
     const dialog = ta.closest('dialog');
     if (!el) {
       el = document.createElement('div');
@@ -263,6 +270,8 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
       // In a modal dialog only the top layer shows: the list goes inside it.
       (dialog || document.body).appendChild(el);
       index = 0;
+      window.visualViewport?.addEventListener('resize', place);
+      window.visualViewport?.addEventListener('scroll', place);
     }
     if (index >= matches.length) index = 0;
     el.innerHTML = '';
@@ -289,10 +298,36 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
       el.appendChild(item);
     });
 
+    place();
+  }
+
+  // Where the list goes: below the caret's line when it fits in what is
+  // visible (on a phone the keyboard hides the bottom of the window, which
+  // window.innerHeight doesn't say, visualViewport does), else above it;
+  // where neither holds it whole, on the roomier side, shortened to fit.
+  // Never over the line being typed.
+  function place() {
+    if (!el) return;
+    const dialog = ta.closest('dialog');
     const rect = ta.getBoundingClientRect();
     const coords = getCaretCoords(ta);
     const lineH = parseFloat(window.getComputedStyle(ta).lineHeight) || 20;
-    let top = Math.min(rect.top + coords.top - ta.scrollTop + lineH, window.innerHeight - 220);
+    // The line is centred on the caret's text, which is shorter than it.
+    const lineTop = rect.top + ta.clientTop + coords.top + (coords.height - lineH) / 2 - ta.scrollTop;
+    const lineBottom = lineTop + lineH;
+    const vv = window.visualViewport;
+    const viewTop = vv ? vv.offsetTop : 0, viewBottom = viewTop + (vv ? vv.height : window.innerHeight);
+    el.style.maxHeight = '';
+    const height = el.offsetHeight;
+    const below = viewBottom - lineBottom - 4, above = lineTop - viewTop - 4;
+    let top;
+    if (height <= below || below >= above) {
+      top = lineBottom;
+      if (height > below) el.style.maxHeight = Math.max(below, 40) + 'px';
+    } else {
+      if (height > above) el.style.maxHeight = above + 'px';
+      top = lineTop - el.offsetHeight;
+    }
     let left = Math.max(4, Math.min(rect.left + coords.left, window.innerWidth - el.offsetWidth - 8));
     if (dialog) {
       // Absolutely positioned there (style.css), so it scrolls with the form.
@@ -305,7 +340,20 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   }
 
   function hide() {
-    if (el) { el.remove(); el = null; }
+    if (el) {
+      el.remove(); el = null;
+      window.visualViewport?.removeEventListener('resize', place);
+      window.visualViewport?.removeEventListener('scroll', place);
+    }
+  }
+
+  // Where the completion being typed starts (its `[[`, `(`, `@` or `:`).
+  function anchor() {
+    const before = ta.value.slice(0, ta.selectionStart);
+    if (mode === 'mdlink') return before.lastIndexOf('(');
+    if (mode === 'emoji') return before.lastIndexOf(':');
+    if (mode === 'mention') return before.lastIndexOf('@');
+    return before.lastIndexOf('[[');
   }
 
   function move(dir) {
@@ -335,7 +383,14 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
     hide();
   }
 
+  // Out of every completion: the next one opens wherever it starts.
+  ta.addEventListener('input', () => { if (!context()[0]) dismissed = null; });
   ta.addEventListener('input', update);
+  // A tap or click in the text closes the list (a phone has no Escape) until
+  // a new completion is started.
+  ta.addEventListener('pointerdown', () => {
+    if (el) { dismissed = anchor(); hide(); }
+  });
   // Delay so a mousedown on a list item fires first.
   ta.addEventListener('blur', () => setTimeout(hide, 150));
   ta.addEventListener('keydown', e => {

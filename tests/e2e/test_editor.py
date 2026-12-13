@@ -520,3 +520,74 @@ def test_done_redirected_to_a_page_that_fails_was_saved(page, wiki):
     page.goto("/edit/plain")
     page.get_by_role("button", name="Done").click()
     page.wait_for_url("**/no-such-route")
+
+
+# The caret's line in the editor, top and bottom in the window, measured
+# apart from completion.js: a copy of the textarea holding the text up to the
+# caret, as tall as that text, ends where the caret's line does.
+_AC_MOBILE_CARET_LINE = """ta => {
+  const copy = ta.cloneNode();   // keeps its id: the editor's styles are by id
+  copy.style.cssText = `position:absolute; visibility:hidden; height:0; min-height:0; width:${ta.offsetWidth}px`;
+  copy.value = ta.value.slice(0, ta.selectionStart);
+  ta.parentNode.appendChild(copy);
+  const cs = getComputedStyle(ta);
+  const end = copy.scrollHeight - parseFloat(cs.paddingBottom);
+  copy.remove();
+  const r = ta.getBoundingClientRect();
+  const bottom = r.top + ta.clientTop + end - ta.scrollTop;
+  return { top: bottom - parseFloat(cs.lineHeight), bottom };
+}"""
+
+
+def _ac_mobile_editor(new_page, wiki, height=520):
+    wiki.write("notes", "# Notes\n\n" + "line\n" * 60)
+    wiki.write("ideas", "# Ideas\n")
+    for i in range(8):                        # a full list, 200px tall
+        wiki.write(f"idea-{i}", f"# Idea {i}\n")
+    page = new_page(viewport={"width": 390, "height": height}, has_touch=True, is_mobile=True)
+    page.goto("/edit/notes")
+    textarea = page.locator("#editor-textarea")
+    textarea.click()
+    page.keyboard.press("Control+End")
+    return page, textarea
+
+
+def test_completion_never_covers_the_caret_line_on_a_phone(new_page, wiki):
+    # The caret low in a short window (a phone with its keyboard up): the
+    # list goes above the line being typed, not over it, and stays on screen.
+    page, textarea = _ac_mobile_editor(new_page, wiki)
+    page.keyboard.type("see [[idea")
+    ac = page.locator(".wikilink-ac")
+    expect(page.locator(".wikilink-ac-item")).to_have_count(8)
+    line = textarea.evaluate(_AC_MOBILE_CARET_LINE)
+    box = box_of(ac)
+    assert line["bottom"] > 520 - 220, line      # low enough to have been covered
+    assert box["y"] + box["height"] <= line["top"] + 1 or box["y"] >= line["bottom"] - 1, (box, line)
+    assert box["y"] >= 0 and box["y"] + box["height"] <= 520, box
+
+
+def test_completion_closes_on_a_tap_in_the_text(new_page, wiki):
+    # A phone has no Escape: a tap in the text closes the list, typing on in
+    # the same link leaves it closed, a new `[[` opens it again, and its
+    # items can still be tapped.
+    page, textarea = _ac_mobile_editor(new_page, wiki)
+    ac = page.locator(".wikilink-ac")
+    page.keyboard.type("see [[")
+    expect(ac).to_be_visible()
+    box = box_of(textarea)
+    page.touchscreen.tap(box["x"] + box["width"] - 20, box["y"] + 10)
+    expect(ac).to_have_count(0)
+    page.keyboard.press("Control+End")
+    page.keyboard.type("id")
+    expect(textarea).to_have_value(re.compile(r"see \[\[id$"))
+    expect(ac).to_have_count(0)
+    page.keyboard.type("]] and [[ideas")
+    expect(ac).to_be_visible()
+    page.locator(".wikilink-ac-item", has_text="ideas").tap()
+    expect(textarea).to_have_value(re.compile(r"see \[\[id\]\] and \[\[ideas\]\]$"))
+    expect(ac).to_have_count(0)
+    expect(textarea).to_be_focused()
+    page.keyboard.type(" :smil")
+    expect(ac).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(ac).to_have_count(0)
