@@ -151,7 +151,8 @@ func (ac *Access) newTaskStore(catchUp func(paths []string), carry func(moved []
 
 // commitTasks: the task store's landings (store.LandWrites), each naming
 // the tasks it changed in its trailers (history.TaskTrailers); l's Also
-// rels handed in as the wiki's paths. Its errors as the store says them:
+// rels handed in as the wiki's paths; no room asked (AsksNoRoom: a task
+// write is an edit, never refused for room). Its errors as the store says them:
 // storage.ErrNotCommitted (pagefiles.WrittenAnyway) where the files are
 // in place, any other where nothing is.
 func (ac *Access) commitTasks(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
@@ -160,5 +161,5 @@ func (ac *Access) commitTasks(user, message string, tasks []string, l storage.La
 		also[i] = filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
 	}
 	return ac.LandWrites(context.Background(), store.Landing{User: user, Message: history.WithTrailers(message, history.TaskTrailers(tasks)),
-		Writes: l.Writes, Expect: l.Expect, Also: also, Placing: l.Placing})
+		Writes: l.Writes, Expect: l.Expect, Also: also, Placing: l.Placing, AsksNoRoom: true})
 }

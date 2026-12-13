@@ -221,7 +221,7 @@ A running Zonewiki keeps its settings when a changed file has an error (Reloadin
 | When the wiki is full | What |
 |-----------------------|------|
 | Refused | an upload (its size, less the file's it replaces: a smaller file replacing one always fits), and an upload an undo writes back (likewise); a new page (`/new`, the editor opened on a page that doesn't exist yet, its first save, `write_page`); a new note (`/api/notes`, `write_page` with `note`); a home made on its first visit (`/private`, `/groups/<name>`: 507 as below) or by an import |
-| Never refused | an edit to a page, even one that grows it (typed text is never turned away), a restore, an undo's pages (a deleted page brought back: `Landing.Restores`), a rename or move, a delete, Move to wiki and Append to page (a note's text moves), tasks (small, and capped per request) |
+| Never refused | an edit to a page, even one that grows it (typed text is never turned away), a restore, an undo's pages (a deleted page brought back: `Landing.AsksNoRoom`), a rename or move, a delete, Move to wiki and Append to page (a note's text moves), tasks (small, and capped per request: `Landing.AsksNoRoom` too, so a close or a move that makes a list's file isn't refused either) |
 
 A refusal (`CheckRoom`, `RefusedFull`) is 507 Insufficient Storage, "The wiki is full: 5.0 GB of 5 GB used. Delete pages or files to make room.", and an MCP tool's error.
 The browser shows the refusal of an upload or a new note (`alert`); the editor never opens on a new page, so nothing typed is refused.

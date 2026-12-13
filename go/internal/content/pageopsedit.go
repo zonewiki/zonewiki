@@ -55,9 +55,9 @@ func (cn *Content) DeletePageOp(user access.Asker, slug, suffix string) (kept bo
 // landFiles. A page not as it was read refuses it, nothing written
 // (changedRefusal, in door's words). placed: the page's stamp as
 // written, what a write after it rests on. restores: it brings back a
-// version (store.Landing's Restores: no room asked, as no restore is).
+// version (store.Landing's AsksNoRoom: no room asked, as no restore is).
 func (cn *Content) landPage(user access.Asker, slug string, page fileLand, before FileWrites, message string, door writeDoor, restores bool) (placed storage.Stamp, err error) {
-	_, landed, err := cn.landFiles(user, []fileLand{page}, before, store.Landing{User: user.Name, Message: message, Restores: restores})
+	_, landed, err := cn.landFiles(user, []fileLand{page}, before, store.Landing{User: user.Name, Message: message, AsksNoRoom: restores})
 	if cn.ChangedMeanwhile(err) {
 		return placed, cn.changedRefusal([]PageWrite{{Slug: slug, IsNew: page.at.IsZero()}}, []fileLand{page}, door)
 	}

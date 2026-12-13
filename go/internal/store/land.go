@@ -37,10 +37,11 @@ type Landing struct {
 	Expect  []storage.Expect
 	Draft   bool
 	Placing func() (placed func())
-	// Restores: brings back what history held (an undo, a restore of a
-	// version or of a deleted page): no room asked for
-	// its adds, as a restore is never refused for room (CheckRoom).
-	Restores bool
+	// AsksNoRoom: no room asked for its adds (CheckRoom): a write that
+	// brings back what history held (an undo, a restore of a version or
+	// of a deleted page), as a restore is never refused for room, and a
+	// task write (an edit: a close or a move makes a file, never refused).
+	AsksNoRoom bool
 	// Also: files in place already, uncommitted (a draft's text, one
 	// written by hand), committed as they are with the Writes, or alone,
 	// under CommitMu (storage.Landing's Also), as paths; never with Draft.
@@ -105,7 +106,7 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // landBusyTries times, unless anything of it was placed (ErrNotCommitted,
 // which wins over an ErrBusy it wraps: never handed in again); one whose
 // adds (a write expected not to be there) the wiki has no room for
-// (CheckRoom) is refused before the store is asked, unless it Restores.
+// (CheckRoom) is refused before the store is asked, unless it AsksNoRoom.
 // l.Placing is called by the store, as storage.Landing's: at most once in
 // all (an ErrBusy try never called it), its func once after it.
 func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, err error) {
@@ -124,7 +125,7 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 	if err != nil {
 		return storage.Landed{}, err
 	}
-	if !l.Restores {
+	if !l.AsksNoRoom {
 		if err := st.CheckRoom(addedBytes(l)); err != nil {
 			return storage.Landed{}, err
 		}
