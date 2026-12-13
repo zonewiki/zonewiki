@@ -571,8 +571,7 @@ const MaxSameName = 5
 // [[Garden]] reads Garden, not the new path. Refused when on has no link
 // to slug.
 func (cn *Content) pointLinksOp(user access.Asker, on, slug, target string) error {
-	// Its other links stay as they are: one link is pointed, as asked.
-	_, _, _, err := cn.changePage(user, on, "Link to "+target+" on", "", nil, func(old string) (string, error) {
+	_, _, _, err := cn.ChangePageOp(user, on, "Link to "+target+" on", "", func(old string) (string, error) {
 		masked, stash := mdtext.MaskCode(old)
 		masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
 			l := mdtext.ParseWikilink(m)
@@ -706,14 +705,17 @@ func (cn *Content) sameTextDraft(path string, l store.Landing, others func() err
 // read: a page changed by hand between the two is read again and change
 // made once more of what it holds (so change may run twice); changed
 // again, it is refused (landPage), nothing written. What change makes
-// has its links pointed into the page's space (pointIntoSpace). Returns
-// the text before and after.
+// is written as it is, its other links not pointed into the space: a
+// change that isn't the writer's own text (a task list's settings) leaves
+// them, so an editor open on the page meets no change it didn't make
+// (ChangePagePointsOp points them). Returns the text before and after.
 func (cn *Content) ChangePageOp(user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, kept bool, err error) {
-	return cn.changePage(user, slug, action, suffix, &[]string{}, change)
+	return cn.changePage(user, slug, action, suffix, nil, change)
 }
 
-// ChangePagePointsOp: ChangePageOp, which also says which pages its links
-// were pointed at (pointIntoSpace): an assistant's write tells it.
+// ChangePagePointsOp: ChangePageOp of the writer's own text (an
+// assistant's write, a note filed), its links pointed into the page's
+// space (pointIntoSpace); it says which pages they were pointed at.
 func (cn *Content) ChangePagePointsOp(user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, pointed []string, kept bool, err error) {
 	old, text, kept, err = cn.changePage(user, slug, action, suffix, &pointed, change)
 	return old, text, pointed, kept, err

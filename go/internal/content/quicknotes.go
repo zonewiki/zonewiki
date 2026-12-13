@@ -171,7 +171,7 @@ func (cn *Content) MoveQuicknote(user access.Asker, slug, folder, name string, k
 	// keeps them as they are, the move made).
 	if text, _ := cn.readPage(context.Background(), newSlug); text != "" {
 		if _, to := cn.pointIntoSpace(newSlug, text); to != nil {
-			if _, _, _, perr := cn.ChangePageOp(user, newSlug, "Link into its space", suffix, func(old string) (string, error) { return old, nil }); perr != nil {
+			if _, _, _, _, perr := cn.ChangePagePointsOp(user, newSlug, "Link into its space", suffix, func(old string) (string, error) { return old, nil }); perr != nil {
 				oplog.Logf("note %s moved to %s, its links not pointed: %v", slug, newSlug, perr)
 			}
 		}

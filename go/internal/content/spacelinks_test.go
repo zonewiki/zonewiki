@@ -49,7 +49,7 @@ func TestPointIntoSpaceOnEveryWrite(t *testing.T) {
 	if got := spaceLinksFile(t, cn, "spaces/~/alice/plan"); got != "[[spaces/~/alice/todo|To do]]\n" {
 		t.Errorf("a new page: %q", got)
 	}
-	_, text, _, err := cn.ChangePageOp(alice, "spaces/dev/x", "Update", "", func(old string) (string, error) {
+	_, text, _, _, err := cn.ChangePagePointsOp(alice, "spaces/dev/x", "Update", "", func(old string) (string, error) {
 		return old + "\n[[idea#Top]]\n", nil
 	})
 	if err != nil || !strings.HasSuffix(text, "[[spaces/dev/idea#Top|idea › Top]]\n") || spaceLinksFile(t, cn, "spaces/dev/x") != text {
@@ -57,7 +57,7 @@ func TestPointIntoSpaceOnEveryWrite(t *testing.T) {
 	}
 
 	// A shared page's links stay as written.
-	if _, text, _, err := cn.ChangePageOp(alice, "x", "Update", "", func(string) (string, error) { return links, nil }); err != nil || text != links {
+	if _, text, _, _, err := cn.ChangePagePointsOp(alice, "x", "Update", "", func(string) (string, error) { return links, nil }); err != nil || text != links {
 		t.Errorf("a shared page: %q, %v", text, err)
 	}
 }
@@ -106,7 +106,7 @@ func TestPointIntoSpaceWhereANoteIsFiled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := cn.ChangePageOp(alice, note, "Update", "", func(old string) (string, error) { return old + "\n[[more]]\n", nil }); err != nil {
+	if _, _, _, _, err := cn.ChangePagePointsOp(alice, note, "Update", "", func(old string) (string, error) { return old + "\n[[more]]\n", nil }); err != nil {
 		t.Fatal(err)
 	}
 	if got := spaceLinksFile(t, cn, note); strings.Contains(got, "spaces/") {
@@ -192,5 +192,23 @@ func TestPointIntoSpaceNotTheSameLinkInAnIndentedBlock(t *testing.T) {
 		if got, _ := cn.pointIntoSpace("spaces/dev/n", text); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
+	}
+}
+
+// A change that isn't the writer's text (ChangePageOp: a task list's
+// settings changed on the page) leaves the page's other links as they
+// are; only a write of the writer's own text points them.
+func TestPointIntoSpaceNotOnAChangeOfSettings(t *testing.T) {
+	t.Parallel()
+	cn := moveWiki(t)
+	alice := access.AsUser("alice")
+	if err := cn.WriteDraft(alice, draftSaveRead(cn, "spaces/dev/list"), "[[idea]]\n\n[[tasks: open]]\n", false); err != nil {
+		t.Fatal(err)
+	}
+	_, text, _, err := cn.ChangePageOp(alice, "spaces/dev/list", "Change the task list's settings on", "", func(old string) (string, error) {
+		return strings.Replace(old, "open", "done", 1), nil
+	})
+	if want := "[[idea]]\n\n[[tasks: done]]\n"; err != nil || text != want || spaceLinksFile(t, cn, "spaces/dev/list") != want {
+		t.Errorf("%q, %v, want %q", text, err, want)
 	}
 }
