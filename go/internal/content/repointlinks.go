@@ -140,11 +140,15 @@ func (cn *Content) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug
 		if page := strings.TrimSpace(l.Page); page == "" || page != oldSlug && mdtext.ToSlug(l.Page) != oldSlug {
 			return m
 		}
+		top := mdtext.TopLink(l.Page)
 		l.Page = newSlug
 		if !l.HasSection && section != "" {
 			l.Section, l.HasSection = section, true
 		}
-		return cn.keepWords(s, l, m, readers).String()
+		if l = cn.keepWords(s, l, m, readers); top {
+			l.Page = "/" + l.Page // still from the top (mdtext.TopLink)
+		}
+		return l.String()
 	})
 	sourceDir := slashDir(source)
 	anchor := ""

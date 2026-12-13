@@ -92,6 +92,12 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 	if _, err := cn.LinkNewOp(alice, "spaces/~/alice/there", "plan"); err == nil {
 		t.Error("a page without a link to plan: not refused")
 	}
+	// Nor is one whose only link is from the top, with code in its words:
+	// the page as it was, not a word of it masked (mdtext.MaskTopLinks).
+	top := moveLinkPage(t, cn, "spaces/dev/top", "/plan|`p`")
+	if _, err := cn.LinkNewOp(alice, "spaces/dev/top", "plan"); err == nil || fileText(t, top) != "# Notes\n\nSee [[/plan|`p`]].\n" {
+		t.Errorf("a page linking [[/plan]] alone: %v, %q; want refused, unchanged", err, fileText(t, top))
+	}
 }
 
 // A missing page's link is pointed at a page of its name that the user
@@ -254,5 +260,17 @@ func TestCheckTagRenameGoesByWhatTheUserSees(t *testing.T) {
 	}
 	if got := plan.VisibleSlugs(cn, alice); !slices.Contains(got, "board") || slices.Contains(got, "spaces/~/bob/list") {
 		t.Errorf("alice is told of %v: board, never bob's private page", got)
+	}
+}
+
+// A rename keeps a link from the wiki's top one: [[/idea]] stays the shared
+// page on purpose (mdtext.TopLink), bare links stay bare.
+func TestRewritePageLinksKeepsALinkFromTheTop(t *testing.T) {
+	t.Parallel()
+	cn := moveWiki(t)
+	text := "[[/idea|idea]], [[ /idea#s|x]], [[/idea]] and [[idea]]\n"
+	want := "[[/ideas/new|idea]], [[/ideas/new#s|x]], [[/ideas/new]] and [[ideas/new]]\n"
+	if got := cn.RewritePageLinks(text, "idea", "ideas/new", "notes", ""); got != want {
+		t.Errorf("rename %q, want %q", got, want)
 	}
 }

@@ -519,24 +519,43 @@ func (cn *Content) KeepMineOp(user access.Asker, s *EditorSave, text string) err
 }
 
 // LinkNewOp: the page slug, which isn't there yet and would be a shared one,
-// is to be made in the folder of the page on instead (on: one of user's
-// private pages, or a page of a group they are in, with a link to slug: the
-// link that led to the new page's editor). Every link to slug on that page
-// points at the page in the folder from now (one commit); the page itself
-// is made when its editor first saves. Returns that page's slug.
+// is to be made in the folder of the page on instead (LinkNewTarget). Every
+// link to slug on that page points at the page in the folder from now (one
+// commit); the page itself is made when its editor first saves. Returns
+// that page's slug.
 func (cn *Content) LinkNewOp(user access.Asker, on, slug string) (target string, err error) {
+	if target, _, err = cn.LinkNewTarget(user, on, slug); err != nil {
+		return "", err
+	}
+	return target, cn.pointLinksOp(user, mdtext.ToSlug(on), mdtext.ToSlug(slug), target)
+}
+
+// LinkNewTarget: the page in the folder of the page on that a link there to
+// the missing page slug, which would be a shared one, makes instead
+// ("spaces/dev/idea" for [[idea]] on spaces/dev/notes), and the group whose
+// it is ("" the user's own): on is one of user's private pages, or a page
+// of a group they are in, that is there and that they may change, and they
+// may make the page in its folder (SharedNewOffer). Refused for anything
+// else, a store that can't say whether on is there among it.
+func (cn *Content) LinkNewTarget(user access.Asker, on, slug string) (target, group string, err error) {
 	on, slug = mdtext.ToSlug(on), mdtext.ToSlug(slug)
 	p := cn.PlaceOf(on)
 	if on == "" || slug == "" || !cn.CanSee(user, on) || p.Shared() {
-		return "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
+		return "", "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
-	if target, _ = cn.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" {
-		return "", refusal.Refuse(msgPageNothingToMake)
+	if there, err := cn.pageThere(context.Background(), on); !there || err != nil {
+		return "", "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
+	}
+	if !cn.CanWrite(user, on) {
+		return "", "", cn.RefuseNotWritable(user, on, msgNoPage.With(on))
+	}
+	if target, group = cn.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" {
+		return "", "", refusal.Refuse(msgPageNothingToMake)
 	}
 	if !cn.CanWrite(user, target) {
-		return "", cn.RefuseNotWritable(user, target, msgNoPage.With(target))
+		return "", "", cn.RefuseNotWritable(user, target, msgNoPage.With(target))
 	}
-	return target, cn.pointLinksOp(user, on, slug, target)
+	return target, group, nil
 }
 
 // RelinkOp: the missing page slug, opened from a link on the page on, was

@@ -413,7 +413,6 @@ var storageReadsToday = map[string]int{
 	"internal/taskfiles/lists.go Store.WriteListsOf":             2,
 	"internal/web/admin.go Server.usersData":                     1,
 	"internal/web/admin.go Server.usersPage":                     1,
-	"internal/web/editweb.go Server.newPageOfferOf":              2,
 	"internal/web/editweb.go Server.readEditAsked":               2,
 	"internal/web/email.go Server.countMail":                     2,
 	"internal/web/email.go Server.mailConfirm":                   1,

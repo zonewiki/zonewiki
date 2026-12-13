@@ -851,8 +851,8 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 
 	whose := map[string]int{
 		"internal/content/merge.go CommitOthersDrafts":        1, // Author: whose a draft found uncommitted is, for its commit
-		"internal/content/pageopsedit.go LinkNewOp":           1, // NewFrom: the place a link's new page is offered from
-		"internal/web/render.go Server.wikilinker":            1, // NewFrom: the same, in the link to a page that isn't there
+		"internal/content/pageopsedit.go LinkNewTarget":       1, // NewFrom: the place a link's new page is offered from
+		"internal/web/render.go Server.missingLink":           1, // NewFrom: the same, in the link to a page that isn't there
 		"internal/search/retrieval.go AcceptsWhere":           1, // PlaceName: the place search's in: names
 		"internal/search/searchindex.go IndexCache.PlacePath": 1, // IndexName: where a group's index files are kept
 		"internal/web/pagemenuweb.go Server.apiPagesList":     1, // MarkedAs: the page list's marks

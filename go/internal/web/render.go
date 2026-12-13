@@ -63,28 +63,7 @@ func (sv *Server) wikilinker(rq *wiki.Req, slugs map[string]bool, from string) f
 		css, query, title := "wikilink", "", ""
 		target, source := sv.wk.PlaceOf(slug), sv.wk.PlaceOf(from)
 		if !slugs[slug] {
-			css += " wikilink-missing"
-			// on: the page the link is on, so the new page's editor can offer
-			// pages of its name elsewhere (RelinkOp), or to make it in the
-			// page's own folder (LinkNewOp), and point this link there.
-			// A link from the top ([[/idea]]) carries no on: it is the
-			// shared page on purpose, never one in the page's space.
-			on := ""
-			if from != "" && !mdtext.TopLink(page) {
-				on = "on=" + url.QueryEscape(from)
-				query = "?" + on
-			}
-			if from != "" && !source.Shared() && target.Shared() {
-				query = "?from=" + wiki.NewFrom(source)
-				if on != "" {
-					query += "&amp;" + on
-				}
-				// Made in the page's own space where the reader makes pages
-				// there (pageNotThere); else it would be shared: marked.
-				if there := source.LinkedFolder() + "/" + slug; on == "" || source.LinkedFolder() == "" || slugs[there] || !sv.wk.CanWrite(rq.User, there) {
-					css, title = css+" wikilink-shared-new", ` title="Creates a shared page"`
-				}
-			}
+			css, query, title = sv.missingLink(rq, slugs, page, slug, from)
 		} else if from != "" && !sv.wk.Within(source, target) {
 			// Not every reader of this page sees the target: marked for who does.
 			// 🔒 is what is the reader's alone, 👥 a group's, as on the pages.
@@ -92,6 +71,34 @@ func (sv *Server) wikilinker(rq *wiki.Req, slugs map[string]bool, from string) f
 		}
 		return `<a href="` + mdtext.PathURL("page", slug) + query + anchor + `" class="` + css + `"` + title + `>`, label, `</a>`
 	}
+}
+
+// missingLink: the class, query and title of a link (page as written) on
+// the page from ("" none) to slug, a page that isn't there (wikilinker).
+// on: the page the link is on, so the new page's editor can offer pages of
+// its name elsewhere (RelinkOp), or to make it in the page's own folder
+// (LinkNewOp), and point this link there; a link from the top ([[/idea]])
+// carries none, the shared page on purpose (mdtext.TopLink).
+func (sv *Server) missingLink(rq *wiki.Req, slugs map[string]bool, page, slug, from string) (css, query, title string) {
+	css, on := "wikilink wikilink-missing", ""
+	if from != "" && !mdtext.TopLink(page) {
+		on = "on=" + url.QueryEscape(from)
+		query = "?" + on
+	}
+	source := sv.wk.PlaceOf(from)
+	if from == "" || source.Shared() || !sv.wk.PlaceOf(slug).Shared() {
+		return css, query, title
+	}
+	query = "?from=" + wiki.NewFrom(source)
+	if on != "" {
+		query += "&amp;" + on
+	}
+	// Made in the page's own space where the reader makes pages there
+	// (pageNotThere); else it would be shared: marked.
+	if there := source.LinkedFolder() + "/" + slug; on == "" || source.LinkedFolder() == "" || slugs[there] || !sv.wk.CanWrite(rq.User, there) {
+		css, title = css+" wikilink-shared-new", ` title="Creates a shared page"`
+	}
+	return css, query, title
 }
 
 // markdown renders src with render.Markdown, for this wiki: a link to an

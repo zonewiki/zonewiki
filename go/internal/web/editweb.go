@@ -189,20 +189,14 @@ type newPageOffer struct {
 }
 
 // spaceNewOf: the page in on's space a missing link to slug on the page on
-// makes ("spaces/dev/idea" for [[idea]] on spaces/dev/notes), and the group
-// whose it is ("" the user's own): when slug would be a shared page, on is
-// one of a private space's or a group's pages the user may change (its
-// link is pointed at the new page), and they may make the page there
-// (SharedNewOffer). "" for anything else: the shared page, as before.
+// makes, and the group whose it is (LinkNewTarget, which LinkNewOp points
+// the link by); "" for anything else: the shared page, as before.
 func (sv *Server) spaceNewOf(rq *wiki.Req, slug, on string) (target, group string) {
 	if on == "" || on != mdtext.ToSlug(on) {
 		return "", ""
 	}
-	p := sv.wk.PlaceOf(on)
-	if p.Shared() || !sv.wk.CanWrite(rq.User, on) || sv.wk.SafePath(on) == "" || !pagefiles.Exists(sv.wk.SafePath(on)) {
-		return "", ""
-	}
-	return sv.wk.SharedNewOffer(rq.User, slug, wiki.NewFrom(p))
+	target, group, _ = sv.wk.LinkNewTarget(rq.User, on, slug)
+	return target, group
 }
 
 // sameNameOf: the pages of slug's name elsewhere, when the page on, which
@@ -211,10 +205,8 @@ func (sv *Server) sameNameOf(rq *wiki.Req, slug, on string) []string {
 	if on == "" || on != mdtext.ToSlug(on) || !sv.wk.CanWrite(rq.User, on) {
 		return nil
 	}
-	if p := sv.wk.SafePath(on); p != "" {
-		if text, err := pagefiles.ReadText(p); err == nil && pagefiles.PageLinkTargets(text, on)[slug] {
-			return sv.wk.SameNamePages(rq, slug, wiki.MaxSameName)
-		}
+	if s, err := sv.wk.EditorRead(on); err == nil && s.Current != nil && pagefiles.PageLinkTargets(*s.Current, on)[slug] {
+		return sv.wk.SameNamePages(rq, slug, wiki.MaxSameName)
 	}
 	return nil
 }
@@ -240,8 +232,9 @@ func (sv *Server) newPageOfferOf(rq *wiki.Req, slug string, q url.Values) newPag
 	// it is made in that folder.
 	o.private, o.group = sv.wk.SharedNewOffer(rq.User, slug, q.Get("from"))
 	// The page the link is on, when it is one of that folder they may
-	// change: one click makes the new page there and points the link at it.
-	if target, _ := sv.spaceNewOf(rq, slug, on); o.private != "" && target == o.private && wiki.NewFrom(sv.wk.PlaceOf(on)) == q.Get("from") {
+	// change: one click makes the new page there and points the link at it
+	// (the same page: the same folder, so the from the link made).
+	if target, _ := sv.spaceNewOf(rq, slug, on); o.private != "" && target == o.private {
 		o.on = on
 	}
 	// A new page from a link on a page they may change: pages of its name

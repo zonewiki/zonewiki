@@ -198,18 +198,27 @@ func expectNot(t *testing.T, text string, unwanted ...string) {
 }
 
 // A link from the wiki's top ([[/idea]], [[ /idea|Idea]]) is masked with
-// the code, any other link to idea stays; unmasked, the text is whole.
+// the code, any other link to idea stays; unmasked, every text is whole
+// again: code inside a link, nested backticks, math, a lookalike token.
 func TestMaskTopLinks(t *testing.T) {
 	t.Parallel()
 	text := "[[/idea|Idea]], [[ /idea]], [[idea]], [[spaces/dev/idea]] and `[[/x]]`\n"
-	masked, stash := MaskTopLinks(MaskCode(text))
+	masked, _ := MaskTopLinks(MaskCode(text))
 	if strings.Contains(masked, "[[/idea") || strings.Contains(masked, "[[ /idea") || strings.Contains(masked, "[[/x]]") {
 		t.Errorf("a link from the top not masked: %q", masked)
 	}
 	if !strings.Contains(masked, "[[idea]], [[spaces/dev/idea]]") {
 		t.Errorf("another link masked: %q", masked)
 	}
-	if got := UnmaskCode(masked, stash); got != text {
-		t.Errorf("unmasked %q, want %q", got, text)
+	for _, text := range []string{
+		text,
+		"See [[/plan|`p`]] and [[plan]].\n",
+		"[[/plan|``a `b` c``]] then `[[/x]]` and [[/y|$[[$]]\n",
+		"[[/a|\ue0000\ue001]] \ue0001\ue001 `c` [[/b|`d` and `e`]]\r\n",
+		"```\n[[/in|fence]]\n```\n[[/out|`x`]]\n",
+	} {
+		if m, stash := MaskTopLinks(MaskCode(text)); UnmaskCode(m, stash) != text {
+			t.Errorf("unmasked %q, want %q", UnmaskCode(m, stash), text)
+		}
 	}
 }

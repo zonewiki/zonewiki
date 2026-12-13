@@ -398,7 +398,7 @@ func MaskTopLinks(text string, stash []string) (string, []string) {
 		if !TopLink(ParseWikilink(m).Page) {
 			return m
 		}
-		return maskToken(&stash, m)
+		return maskToken(&stash, UnmaskCode(m, stash))
 	})
 	return text, stash
 }
