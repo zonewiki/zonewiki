@@ -245,3 +245,55 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 	}
 	cancel()
 }
+
+// openStoreShut: an openStoreFake that counts its Close calls, each
+// failing with err.
+type openStoreShut struct {
+	*openStoreFake
+	closed int
+	err    error
+}
+
+// Close: counted, err.
+func (s *openStoreShut) Close() error { s.closed++; return s.err }
+
+// NewIn lands a test's pages in the store OpenStore opens (one landing,
+// by a handle closed after it) and makes none for no pages; the store
+// OpenPages opened is closed when it is left, by the next folder's
+// OpenPages and by ClosePages (a failed close only logged), and the git
+// store's ClosePages does nothing.
+func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
+	var opened []*openStoreShut
+	set(t, &OpenStore, &Opener{Caps: storage.Caps{History: true},
+		Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+			s := &openStoreShut{openStoreFake: &openStoreFake{}, err: io.ErrClosedPipe}
+			opened = append(opened, s)
+			return s, nil
+		}})
+	if testStore(t, nil); len(opened) != 0 {
+		t.Fatalf("no pages, yet %d stores opened", len(opened))
+	}
+	st := testStore(t, map[string]string{"a": "# A\n"})
+	if len(opened) != 1 || opened[0].closed != 1 || len(opened[0].landings) != 1 || len(opened[0].landings[0].Writes) != 1 || opened[0].landings[0].Writes[0].Rel != "a.md" {
+		t.Fatalf("NewIn's pages: %d opened, %+v", len(opened), opened[0])
+	}
+	if st.Cfg.Caps != OpenStore.Caps {
+		t.Errorf("NewIn's caps %+v, not the store's", st.Cfg.Caps)
+	}
+	rules := storage.NameRules{Page: func(string) bool { return true }}
+	st.OpenPages(rules)
+	st.Cfg.Data = t.TempDir()
+	st.OpenPages(rules)
+	st.ClosePages()
+	st.ClosePages() // nothing open: nothing closed again
+	if len(opened) != 3 || opened[1].closed != 1 || opened[2].closed != 1 {
+		t.Errorf("%d opened; closed %d and %d times, want once each", len(opened), opened[1].closed, opened[2].closed)
+	}
+	set(t, &OpenStore, nil)
+	git := testStore(t, nil)
+	git.OpenPages(rules)
+	git.ClosePages()
+	if _, err := storage.Exists(context.Background(), git.OpenPages(rules), "a"); err != nil {
+		t.Errorf("the git store after ClosePages: %v", err)
+	}
+}
