@@ -33,15 +33,15 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 		cn.GitCommit("", "Add "+name, filepath.Join(cn.Cfg.Data, name))
 	}
 	var files []string
-	for _, e := range must(cn.GitLogAll("", nil, 10, nil, nil)) {
+	for _, e := range must(cn.changesLog("", nil, 10, nil, nil)) {
 		files = append(files, e.Files...)
 	}
 	for _, name := range odd {
 		if !slices.Contains(files, name) {
-			t.Errorf("GitLogAll: %q not in %q", name, files)
+			t.Errorf("changesLog: %q not in %q", name, files)
 		}
-		if cn.LatestCommits(10).Files[name] == nil {
-			t.Errorf("LatestCommits: no %q", name)
+		if cn.recentCommits().Files[name] == nil {
+			t.Errorf("recentCommits: no %q", name)
 		}
 	}
 	old, renamed := filepath.Join(cn.Cfg.Data, odd[0]), filepath.Join(cn.Cfg.Data, "notes/Größe.md")
@@ -225,7 +225,7 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 	list := func() []string {
 		var out []string
 		for _, p := range cn.ListDeletedPages() {
-			if _, subject, ok := cn.CommitOf(p.Sha); !ok || subject != "Delete "+p.Slug+".md" {
+			if _, subject, ok := cn.commitOf(p.Sha); !ok || subject != "Delete "+p.Slug+".md" {
 				t.Errorf("%s: %q is not its deletion (%q)", p.Slug, p.Sha, subject)
 			}
 			out = append(out, p.Slug+": "+p.Title)

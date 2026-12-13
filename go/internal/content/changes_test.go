@@ -745,7 +745,7 @@ func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 		}
 	}
 	// Zonewiki itself, which may see all, still reads the words: the test asks something.
-	if log := must(cn.GitLogAll("", nil, 4, nil, nil)); len(log) == 0 || !strings.Contains(log[0].Msg, "quokkasecret") {
+	if log := must(cn.changesLog("", nil, 4, nil, nil)); len(log) == 0 || !strings.Contains(log[0].Msg, "quokkasecret") {
 		t.Fatalf("the commit: %+v", log)
 	}
 }

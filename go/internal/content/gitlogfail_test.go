@@ -18,7 +18,7 @@ func TestAHistoryGitCantGiveFails(t *testing.T) {
 	if got, err := cn.GitLog(b, 0); len(got) != 0 || err != nil {
 		t.Fatalf("no commit yet: %v %v", got, err)
 	}
-	if got, err := cn.GitLogAll("", nil, 10, nil, nil); len(got) != 0 || err != nil {
+	if got, err := cn.changesLog("", nil, 10, nil, nil); len(got) != 0 || err != nil {
 		t.Fatalf("no commit yet: %v %v", got, err)
 	}
 	if err := cn.GitSetup(); err != nil {
@@ -40,7 +40,7 @@ func TestAHistoryGitCantGiveFails(t *testing.T) {
 		t.Errorf("a rename git couldn't tell: %d versions, no error", len(got))
 	}
 	failingGit(t, "log")
-	if got, err := cn.GitLogAll("", nil, 10, nil, nil); err == nil {
+	if got, err := cn.changesLog("", nil, 10, nil, nil); err == nil {
 		t.Errorf("the wiki's log git couldn't give: %v, no error", got)
 	}
 }
