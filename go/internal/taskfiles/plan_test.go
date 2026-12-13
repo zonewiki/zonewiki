@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/storage"
@@ -108,5 +109,60 @@ func TestAPlannedTaskWriteIsOfItsOwnersFilesAlone(t *testing.T) {
 	f.Unlock()
 	if err == nil || len(tl.Writes) != 0 {
 		t.Errorf("a bad file of the owners': %v, %+v", err, tl.Writes)
+	}
+}
+
+// planFilesLand: PlanFilesLocked of every file of owners, o1 retitled
+// title, then (between the plan and the landing) between, then the plan
+// landed by Zonewiki, Settle called; the plan's error, the landing's.
+func planFilesLand(t *testing.T, f *fixture, owners []Owner, title string, between func()) (TaskLanding, error, error) {
+	t.Helper()
+	f.Lock()
+	defer f.Unlock()
+	files, err := f.Files(owners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tl, unread, err := f.PlanFilesLocked(files, func(_ Owner, t *Task) bool { return planLockedRename(title)(t) })
+	if err = errors.Join(unread, err); len(tl.Writes) == 0 {
+		return tl, err, nil
+	}
+	between()
+	d, lerr := f.lander.Land(context.Background(), storage.Landing{Message: "Re-point links to x", Quiet: true, Writes: tl.Writes, Expect: tl.Expect, Placing: tl.Placing})
+	tl.Settle(d, lerr)
+	return tl, err, lerr
+}
+
+// Zonewiki's plan of a place's task files rewrites each where it is: the
+// file whose task changes written, the other not, whoever may write
+// them; a hand edit after its read refuses the landing, the edit kept;
+// a file that can't be read is named and left as it lies, never written
+// from "no tasks", the others planned all the same.
+func TestAPlannedRewriteOfFilesIsRefusedPastAHandEdit(t *testing.T) {
+	f := newStore(t, "alice", "bob")
+	mine := taskmodel.UserOwner("alice")
+	f.write(t, "alice", []*Task{task("o1", "", ""), task("p1", mine, "")}, nil, "Make")
+	f.viewer = "alice"
+	owners := []Owner{taskmodel.SharedOwner, mine}
+	tl, perr, lerr := planFilesLand(t, f, owners, "Renamed", func() {})
+	if perr != nil || lerr != nil || len(tl.Writes) != 1 || tl.Writes[0].Rel != "_tasks/tasks.json" || !slices.Equal(tl.Touched, []string{"o1"}) {
+		t.Fatalf("planned: %v, %v, %+v, touched %q", perr, lerr, tl.Writes, tl.Touched)
+	}
+	if got := f.Open(asker.User("alice")); len(got) != 2 || got[0].Title != "Renamed" && got[1].Title != "Renamed" {
+		t.Errorf("after the landing: %+v", got)
+	}
+	if tl, perr, _ := planFilesLand(t, f, []Owner{mine}, "Renamed", func() {}); perr != nil || len(tl.Writes) != 0 {
+		t.Errorf("a plan that changes nothing: %v, %+v", perr, tl.Writes)
+	}
+	_, perr, lerr = planFilesLand(t, f, owners, "Again", func() { f.put(t, "_tasks/tasks.json", "[]\n") })
+	if perr != nil || !errors.Is(lerr, storage.ErrChanged) || f.text(t, "_tasks/tasks.json") != "[]\n" {
+		t.Errorf("past a hand edit: %v, %v, the file %q", perr, lerr, f.text(t, "_tasks/tasks.json"))
+	}
+	f.viewer = ""
+	f.write(t, "alice", []*Task{task("o1", "", ""), task("p1", mine, "")}, nil, "Again")
+	f.put(t, "spaces/~/alice/_tasks/tasks.json", "{not json\n")
+	tl, perr, lerr = planFilesLand(t, f, owners, "Third", func() {})
+	if perr == nil || !strings.Contains(perr.Error(), "spaces/~/alice/_tasks/tasks.json") || lerr != nil || len(tl.Writes) != 1 || f.text(t, "spaces/~/alice/_tasks/tasks.json") != "{not json\n" {
+		t.Errorf("a file that can't be read: %v, %v, %+v", perr, lerr, tl.Writes)
 	}
 }

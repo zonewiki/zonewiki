@@ -5,6 +5,8 @@
 package taskfiles
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/storage"
@@ -73,4 +75,52 @@ func (s *Store) PlanLocked(user asker.Asker, owners []Owner, change func(*Task) 
 		Settle:  func(d storage.Landed, err error) { s.settle(tl, d, err) },
 		Touched: touched,
 	}, nil
+}
+
+// PlanFilesLocked plans, as Zonewiki's own write (no user's rule asked:
+// the links a move re-points in a place, RenamePageRefs' files), the
+// files given, each rewritten where it is by change (true: it changed
+// the task; given the file's owner), not landing it: each file read for
+// the write (basisPeek: its stamp is what the landing expects, so a hand
+// edit after this read refuses it), only those whose tasks change
+// written, no task moved to another file. A file that can't be read is
+// left as it lies, never read as no tasks: unread names each (its path),
+// the others planned all the same. err: a plan that failed, nothing
+// planned. The caller lands, Placing and Settle as for PlanLocked,
+// under Lock.
+func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (tl TaskLanding, unread, err error) {
+	var plan []planned
+	var all []*Task
+	var errs []error
+	for _, f := range files {
+		old, err := s.basisPeek(f.Path)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", f.Path, err))
+			continue
+		}
+		tasks, changed := make([]*Task, len(old)), false
+		for i, t := range old {
+			tasks[i] = t.Clone()
+			changed = change(f.Owner, tasks[i]) || changed
+		}
+		if changed {
+			plan, all = append(plan, planned{path: f.Path, owner: f.Owner, tasks: tasks, stays: true}), append(all, tasks...)
+		}
+	}
+	unread = errors.Join(errs...)
+	if len(plan) == 0 {
+		return TaskLanding{}, unread, nil
+	}
+	w, err := s.writePlanned(plan, all, false, false)
+	if err != nil {
+		s.Touched()
+		return TaskLanding{}, unread, err
+	}
+	return TaskLanding{
+		Writes:  w.writes,
+		Expect:  w.expect,
+		Placing: s.placing(w),
+		Settle:  func(d storage.Landed, err error) { s.settle(w, d, err) },
+		Touched: s.Touched(),
+	}, unread, nil
 }
