@@ -135,7 +135,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 	today := map[string]int{
 		"internal/access/access.go ErrReadOnly":          1, // a list's tasks not written (CanWriteList): a viewer's words, also for a connection that only reads
-		"internal/spaces/spaceops.go madePrivateRefused": 1, // a restore or a change of a space closed for good, which is no write to a place
+		"internal/spaces/spaceend.go madePrivateRefused": 1, // a restore or a change of a space closed for good, which is no write to a place
 		"internal/spaces/spaceops.go spaceToManage":      1, // an ended space, also to an admin who isn't in it, whom WriteRefused doesn't count among its members
 		"internal/web/server.go Server.viewerGate":       1, // a viewer's write, before the route runs and knows where it writes
 	}
@@ -211,7 +211,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"internal/people/membership.go MemberList.Archived":     1, // the flag, read by archivedTo and MenuSpaces
 		"internal/access/access.go WriteRefused":                1, // archivedTo: the refusal says it is archived
 		"internal/web/views.go Server.moduleLinks":              1, // MenuSpaces: the Spaces menu
-		"internal/spaces/spaceops.go restoreAsk":                1, // Restore's question: it comes back archived
+		"internal/spaces/spaceend.go restoreAsk":                1, // Restore's question: it comes back archived
 		"internal/spaces/spaceask.go listedTo":                  1, // a read: not listed (Listed spaces, Ask to join) while archived
 	}
 	s := readSource(t)
@@ -365,9 +365,9 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/content/tasks.go AssignedOpen":           1, // counts of the main space's open tasks per assignee, for the admins' Users tab and the commands
 		"internal/content/tasksetup.go SetUpTasks":         1, // a start's filing; no reader
 		"internal/spaces/signup.go namedInTasks":           1, // whether a name is on any task, to keep it from a stranger signing up; a yes or no
-		"internal/spaces/spaceops.go carriedTasksLocked":   1, // user's own private space, or a space Make private allowed (makePrivateRefused)
-		"internal/spaces/spaceops.go carryList":            1, // a list user sees (TaskLists(user)), under a move asked first
-		"internal/spaces/spaceops.go listMovesRead":        1, // the owners user reads (Owners(user)); only whether each can be read
+		"internal/spaces/spaceshare.go carriedTasksLocked": 1, // user's own private space, or a space Make private allowed (makePrivateRefused)
+		"internal/spaces/spaceshare.go carryList":          1, // a list user sees (TaskLists(user)), under a move asked first
+		"internal/spaces/spaceshare.go listMovesRead":      1, // the owners user reads (Owners(user)); only whether each can be read
 		// EveryOwner, Files, IDsLocked: every owner's names, task files and task ids.
 		"internal/access/access.go OwnersWritten":                 1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
 		"internal/content/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (followsInto)

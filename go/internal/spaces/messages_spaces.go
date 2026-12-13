@@ -1,7 +1,8 @@
 // Messages of spaces: the texts its refusals and answers say, a part of
 // the catalog (go/internal/wiki/messages.go says how one is added;
 // go/messages_guard_test.go holds them): the spaces' files and operations
-// (spaceops.go, spaceentries.go, settingsedit.go), the pages counted
+// (spaceops.go, spaceend.go, spaceprivate.go, spaceshare.go,
+// spacemakeprivate.go, spaceentries.go, settingsedit.go), the pages counted
 // (spacemoves.go), a place's folder moved (spacefolders.go), groups
 // (groupops.go) and signing up (signup.go). This file names the types
 // message and said (of internal/said).
@@ -176,7 +177,7 @@ const (
 	msgSpaceRestoreFiles message = "%s Its files come back with it."
 )
 
-// A private space made, renamed and removed (spaceops.go:
+// A private space made, renamed and removed (spaceprivate.go:
 // MakePrivateSpaceOp, RemovePrivateSpaceOp).
 const (
 	msgPrivateSpaceIndex message = "\"index\" can't be a private space's name: it is the name of its home page."
@@ -188,7 +189,7 @@ const (
 	msgPrivateSpaceTaskCloses message = "%s Its %s closes with it: no one sees it while it is removed, and it stays in its folder. Make the space %s again under Make a space with Only me to bring it back as it was."
 )
 
-// A made space made private (spaceops.go: MakePrivateOp).
+// A made space made private (spacemakeprivate.go: MakePrivateOp).
 const (
 	msgMakePrivateMain        message = "The main space can't be made private."
 	msgMakePrivateNotAlone    message = "%s can be made private only while you alone are in it, named in its member list as its owner, not through a group, everyone or admins: first change its Members to %s:owns alone."
