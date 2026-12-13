@@ -222,3 +222,30 @@ func TestSqlitestoreHistoryChainWithItsMiddleTakenAgain(t *testing.T) {
 		t.Errorf("the change: %q %v, want e.md moved from p.md and d.md from x.md", sqliteDiffRels(c), err)
 	}
 }
+
+// A small file whose text is a big blob's stand-in (diffText's) still
+// differs from that blob: the sides are told apart by blob, never by the
+// stand-in's words. Not parallel: it sets bigBlob.
+func TestSqlitestoreHistoryDiffTellsABigBlobFromItsStandIn(t *testing.T) {
+	was := bigBlob
+	bigBlob = 40
+	t.Cleanup(func() { bigBlob = was })
+	ctx := context.Background()
+	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil)
+	big := strings.Repeat("line\n", 10)
+	v1 := sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{{Rel: "a.md", Text: &big}}})
+	var id int64
+	if err := s.read.QueryRowContext(ctx, "SELECT id FROM blobs WHERE size = ?", len(big)).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	standIn, err := diffText(ctx, s.read, id, "a.md")
+	if err != nil || int64(len(standIn)) > bigBlob {
+		t.Fatalf("the stand-in %q, %v: not one a small file can hold", standIn, err)
+	}
+	v2 := sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{{Rel: "a.md", Text: &standIn}}})
+	for _, ask := range []storage.DiffAsk{{From: v1, To: v2, FromRel: "a.md"}, {From: v1, FromRel: "a.md"}} {
+		if d, err := s.Diff(ctx, ask); err != nil || !strings.Contains(d, "Binary files a/a.md and b/a.md differ") {
+			t.Errorf("the big blob against its stand-in's text (%+v): %q %v, want git's binary line", ask, d, err)
+		}
+	}
+}

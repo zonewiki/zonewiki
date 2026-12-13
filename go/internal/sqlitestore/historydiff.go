@@ -48,16 +48,23 @@ func (s *Store) Diff(ctx context.Context, ask storage.DiffAsk) (string, error) {
 		return "", err
 	}
 	var a, b textdiff.File
-	if a, err = fileAt(ctx, tx, from, ask.FromRel); err != nil {
+	var aBlob, bBlob int64
+	if a, aBlob, err = fileAt(ctx, tx, from, ask.FromRel); err != nil {
 		return "", err
 	}
 	if ask.To == "" {
-		b, err = fileNow(ctx, tx, ask.ToRel)
+		b, bBlob, err = fileNow(ctx, tx, ask.ToRel)
 	} else {
-		b, err = fileAt(ctx, tx, to, ask.ToRel)
+		b, bBlob, err = fileAt(ctx, tx, to, ask.ToRel)
 	}
 	if err != nil {
 		return "", err
+	}
+	if a.Text == b.Text && aBlob != bBlob && !a.None && !b.None {
+		// Two blobs of one text are one blob (by their sha256): a side is
+		// a big blob's stand-in, the other a file holding its words. The
+		// blobs differ, so the diff says so (both binary: "\x00").
+		b.Text += "\x00"
 	}
 	return pagefiles.Newlines(textdiff.Unified(a, b)), nil
 }
@@ -90,8 +97,9 @@ var bigBlob int64 = 512 << 20
 
 // diffText: the blob id's text as Diff and the line counts take it: its
 // bytes, read whole (blobBytes), or for a blob over bigBlob, unread, a
-// stand-in textdiff takes for binary and only the same blob equals; an
-// error, never a text, where its row is lost.
+// stand-in textdiff takes for binary (a small file may hold its words:
+// Diff tells the two apart by blob); an error, never a text, where its
+// row is lost.
 func diffText(ctx context.Context, q querier, id int64, rel string) (string, error) {
 	var size int64
 	err := q.QueryRowContext(ctx, "SELECT size FROM blobs WHERE id = ?", id).Scan(&size)
@@ -106,34 +114,34 @@ func diffText(ctx context.Context, q querier, id int64, rel string) (string, err
 	return blobBytes(ctx, q, id, rel)
 }
 
-// fileAt: rel as the version id has it (blobAt), None where it hasn't
-// it or id is 0.
-func fileAt(ctx context.Context, q querier, id int64, rel string) (textdiff.File, error) {
+// fileAt: rel as the version id has it (blobAt), and its blob; None
+// (blob 0) where it hasn't it or id is 0.
+func fileAt(ctx context.Context, q querier, id int64, rel string) (textdiff.File, int64, error) {
 	if id == 0 {
-		return textdiff.File{Rel: rel, None: true}, nil
+		return textdiff.File{Rel: rel, None: true}, 0, nil
 	}
 	blob, _, _, err := blobAt(ctx, q, versionID(id), rel)
 	if errors.Is(err, storage.ErrNotExist) {
-		return textdiff.File{Rel: rel, None: true}, nil
+		return textdiff.File{Rel: rel, None: true}, 0, nil
 	} else if err != nil {
-		return textdiff.File{}, err
+		return textdiff.File{}, 0, err
 	}
 	text, err := diffText(ctx, q, blob, rel)
-	return textdiff.File{Rel: rel, Text: text}, err
+	return textdiff.File{Rel: rel, Text: text}, blob, err
 }
 
-// fileNow: rel as the store holds it now, None where it holds no such
-// file.
-func fileNow(ctx context.Context, q querier, rel string) (textdiff.File, error) {
+// fileNow: rel as the store holds it now, and its blob; None (blob 0)
+// where it holds no such file.
+func fileNow(ctx context.Context, q querier, rel string) (textdiff.File, int64, error) {
 	var blob int64
 	err := q.QueryRowContext(ctx, "SELECT blob FROM entries WHERE rel = ?", rel).Scan(&blob)
 	if errors.Is(err, sql.ErrNoRows) {
-		return textdiff.File{Rel: rel, None: true}, nil
+		return textdiff.File{Rel: rel, None: true}, 0, nil
 	} else if err != nil {
-		return textdiff.File{}, err
+		return textdiff.File{}, 0, err
 	}
 	text, err := diffText(ctx, q, blob, rel)
-	return textdiff.File{Rel: rel, Text: text}, err
+	return textdiff.File{Rel: rel, Text: text}, blob, err
 }
 
 // countLines: c's changes of rel (its own, or a move away from it)
