@@ -168,7 +168,8 @@ func TestCommittedSinceCountsAnEmptyCommit(t *testing.T) {
 
 // NoRepository: a folder with no .git where GitSetup set none up has none;
 // a .git that can't be looked at is an error; once GitSetup found or made
-// the repository, a .git gone is no proof of none, for that folder only.
+// the repository, a .git gone is no proof of none, for that folder only;
+// noRepositoryOf answers for the folder it was bound to.
 func TestNoRepositoryOnlyWhereNoneWasSetUp(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -199,9 +200,14 @@ func TestNoRepositoryOnlyWhereNoneWasSetUp(t *testing.T) {
 		t.Errorf(".git gone after GitSetup: %v %v", none, err)
 	}
 	data := st.Cfg.Data
+	bound := st.noRepositoryOf(data)
 	st.Cfg.Data = t.TempDir()
 	if none, err := st.NoRepository(); !none || err != nil {
 		t.Errorf("another folder, none set up there: %v %v", none, err)
+	}
+	// The hook the git store is opened with stays bound to its own folder.
+	if none, err := bound(); none || err != nil {
+		t.Errorf("bound to the folder set up, after Cfg.Data moved: %v %v", none, err)
 	}
 	st.Cfg.Data = data
 }
