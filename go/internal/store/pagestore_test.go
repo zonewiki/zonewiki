@@ -124,12 +124,30 @@ func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
 	if !ok {
 		t.Fatal("the pages' store keeps no history")
 	}
-	us, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()})
-	got := map[string]string{}
-	for _, u := range us {
-		got[u.Rel] = u.Writer
+	own, _, cancel, err := st.history()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if want := map[string]string{"a.md": "alice", "b.md": "bob", "c.md": ""}; err != nil || !maps.Equal(got, want) {
-		t.Errorf("Unversioned's writers: %v %v, want %v", got, err, want)
+	defer cancel()
+	want := map[string]string{"a.md": "alice", "b.md": "bob", "c.md": ""}
+	for name, h := range map[string]storage.History{"OpenPages": h, "the store's history": own} {
+		us, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()})
+		got := map[string]string{}
+		for _, u := range us {
+			got[u.Rel] = u.Writer
+		}
+		if err != nil || !maps.Equal(got, want) {
+			t.Errorf("%s: Unversioned's writers: %v %v, want %v", name, got, err, want)
+		}
+	}
+	// The history of a HistoryReader reads the same drafts, or refuses:
+	// never a draft as nobody's.
+	hr, err := st.HistoryReader().history()
+	if err != nil {
+		t.Fatal(err)
+	}
+	us, err := hr.Unversioned(ctx, storage.UnversionedAsk{Rel: "a.md"})
+	if err == nil && (len(us) != 1 || us[0].Writer != "alice") {
+		t.Errorf("HistoryReader: Unversioned of a.md: %v, want alice's or a refusal", us)
 	}
 }

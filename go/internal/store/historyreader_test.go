@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
 )
 
@@ -77,15 +78,20 @@ func TestHistoryReaderReadsItsRepository(t *testing.T) {
 			t.Errorf("Changes(%q, %q) answered", c[0], c[1])
 		}
 	}
-	if sha, ok := (HistoryReader{gitrepo.Repo{Dir: t.TempDir()}}).Head(); sha != "" || ok {
+	if sha, ok := (HistoryReader{gitrepo.Repo{Dir: t.TempDir()}, &gitstore.DraftMap{}}).Head(); sha != "" || ok {
 		t.Errorf("a head outside a repository: %q %v", sha, ok)
 	}
 	unborn := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", unborn).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
-	if sha, ok := (HistoryReader{gitrepo.Repo{Dir: unborn}}).Head(); sha != "" || !ok {
+	if sha, ok := (HistoryReader{gitrepo.Repo{Dir: unborn}, &gitstore.DraftMap{}}).Head(); sha != "" || !ok {
 		t.Errorf("a repository of no commit yet: %q %v", sha, ok)
+	}
+	// Without the wiki's drafts it reads nothing (its Unversioned would
+	// name every draft's writer nobody).
+	if sha, ok := (HistoryReader{gitrepo.Repo{Dir: unborn}, nil}).Head(); sha != "" || ok {
+		t.Errorf("a reader without the drafts: %q %v", sha, ok)
 	}
 }
 

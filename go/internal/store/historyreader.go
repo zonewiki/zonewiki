@@ -12,6 +12,7 @@ import (
 	"io"
 	"strings"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 )
@@ -24,13 +25,18 @@ import (
 // folder. Head and Stamp ask the git store's History of that folder;
 // Changes reads git's log itself until the scan takes a storage.Change
 // (B6.4b1: its commit's assistant read from the message's trailers).
-type HistoryReader struct{ repo gitrepo.Repo }
+// Its drafts are the wiki's (Store.drafts), which its history's
+// Unversioned names the writers from; one without them reads no history.
+type HistoryReader struct {
+	repo   gitrepo.Repo
+	drafts *gitstore.DraftMap
+}
 
 // bound: whether h has a repository (a zero HistoryReader has none).
 func (h HistoryReader) bound() bool { return h.repo.Dir != "" }
 
 // HistoryReader: the wiki's history as it is now (HistoryReader says).
-func (st *Store) HistoryReader() HistoryReader { return HistoryReader{st.WikiRepo()} }
+func (st *Store) HistoryReader() HistoryReader { return HistoryReader{st.WikiRepo(), &st.drafts} }
 
 // history: the History of h's folder (storeHistory); an error for a
 // HistoryReader bound to none.
@@ -38,7 +44,7 @@ func (h HistoryReader) history() (storage.History, error) {
 	if !h.bound() {
 		return nil, fmt.Errorf("history: no repository")
 	}
-	return storeHistory(h.repo.Dir)
+	return storeHistory(h.repo.Dir, h.drafts)
 }
 
 // Head: the commit the repository is at, as Store.Head says it: "" with

@@ -32,9 +32,15 @@ func commitRev(rev string) bool { return commitRevRE.MatchString(rev) }
 var historyNames = storage.NameRules{Page: func(string) bool { return false }}
 
 // storeHistory: the history of the wiki in the folder dir (the git
-// store's); an error where the folder can't be opened.
-func storeHistory(dir string) (storage.History, error) {
-	gs, err := gitstore.Open(dir, historyNames, gitstore.Options{})
+// store's), its Unversioned naming each draft's writer from drafts (the
+// wiki's, Store.drafts); an error where the folder can't be opened, and
+// without drafts: a history read without them would name every draft's
+// writer nobody.
+func storeHistory(dir string, drafts *gitstore.DraftMap) (storage.History, error) {
+	if drafts == nil {
+		return nil, errors.New("history: opened without the wiki's drafts")
+	}
+	gs, err := gitstore.Open(dir, historyNames, gitstore.Options{Drafts: drafts})
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +51,7 @@ func storeHistory(dir string) (storage.History, error) {
 // context within GitTimeout to ask it in; cancel ends it.
 func (st *Store) history() (h storage.History, ctx context.Context, cancel context.CancelFunc, err error) {
 	ctx, cancel = context.WithTimeout(context.Background(), history.GitTimeout)
-	if h, err = storeHistory(st.Cfg.Data); err != nil {
+	if h, err = storeHistory(st.Cfg.Data, &st.drafts); err != nil {
 		cancel()
 	}
 	return h, ctx, cancel, err
