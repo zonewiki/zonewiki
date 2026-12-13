@@ -1,9 +1,9 @@
-// The tabs of My tasks and All tasks as the viewer changes them (tasks.js
+// The tabs of My tasks, All tasks and a list as the viewer changes them (tasks.js
 // initTasksInstance): Save as tab… (the ⋯ menu, and the filter field while
 // it holds the viewer's words), and a tab's own menu (the ⋯ beside the
 // tabs, for the tab shown, or a right-click or the menu key on a tab):
-// Rename…, Edit…, Move left, Move right, Delete; on All tasks, Use
-// everyone's tabs. The server says which sets the viewer may save
+// Rename…, Edit…, Move left, Move right, Delete; on All tasks and a list,
+// Use everyone's tabs. The server says which sets the viewer may save
 // (data-tabs-whose on the tab control: mine, own, shared) and each set as a
 // save's was_tabs wants it (data-tabs-mine, -shared, -own). A change sends
 // the whole set (TasksCore.tabsAfter, which pre-checks it) to POST
@@ -12,7 +12,10 @@
 // (forgetSession), so no tab index outlives its set.
 // All tasks shows everyone's tabs, then the viewer's own (data-tab-own), one
 // of theirs taking the place of everyone's of its name: who may not change
-// everyone's set edits one of its tabs as their own of that name.
+// everyone's set edits one of its tabs as their own of that name. A list
+// (its page, a list= box: data-tabs-list, its address) works the same way
+// with its sets: shared the list's, changed by who manages it, own the
+// viewer's of it; its saves name the list ({list}), never All tasks'.
 import TasksCore from '../tasks-core.js';
 import { closeOnBackdropClick } from './util.js';
 import { showNotice } from './taskutil.js';
@@ -22,18 +25,20 @@ const parse = text => { try { return JSON.parse(text || 'null'); } catch (_) { r
 const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 const NOT_SAVED = 'The tabs couldn’t be saved.';
 const WHOSE_WORDS = { mine: 'a tab of My tasks', shared: 'a tab of All tasks, for everyone', own: 'a tab of yours on All tasks' };
+const LIST_WORDS = { shared: 'a tab of this list, for everyone', own: 'a tab of yours on this list' };
 
 export function initTabEdit(app) {
 const { st, sfx, tabsEl } = app;
 const whose = new Set((tabsEl?.dataset.tabsWhose || '').split(/\s+/).filter(Boolean));
 const dialog = document.getElementById('task-tab-modal' + sfx);
-// A list's tabs (data-tabs-list) are drawn, not yet changed here: their
-// sets aren't All tasks', which this would save.
-if (!whose.size || !dialog || tabsEl.dataset.tabsList) return {};
+if (!whose.size || !dialog) return {};
+// The list whose sets these are (its address, as the page drew it), '' on
+// My tasks and All tasks.
+const list = tabsEl.dataset.tabsList || '';
 const sets = { mine: parse(tabsEl.dataset.tabsMine), shared: parse(tabsEl.dataset.tabsShared), own: parse(tabsEl.dataset.tabsOwn) || [] };
 const mineView = whose.has('mine');
-// Where a new tab goes: My tasks' set; on All tasks everyone's for who may
-// change it, else one's own.
+// Where a new tab goes: My tasks' set; on All tasks and a list everyone's
+// for who may change it, else one's own.
 const newSet = mineView ? 'mine' : whose.has('shared') ? 'shared' : 'own';
 
 // ── The dialog: a name, and for Edit the rest ──
@@ -84,7 +89,7 @@ function reload(view) {
 // '' when it went (the page loads again), else why not, in the route's words.
 async function save(which, after, view) {
   if (after.error) return after.error;
-  const body = { ...(which === 'mine' ? { mine: true } : { all: true }), ...(which === 'own' ? { own: true } : {}),
+  const body = { ...(which === 'mine' ? { mine: true } : list ? { list } : { all: true }), ...(which === 'own' ? { own: true } : {}),
     was_tabs: sets[which] || [], tabs: after.tabs };
   let res;
   try {
@@ -112,7 +117,7 @@ function userWords() {
 function saveAsTab() {
   const tab = { filter: userWords(), group: st.activeView === 'plan' ? st.cut : 'none', sort: app.activeSort?.() || '' };
   const shows = tab.filter ? `The filter “${tab.filter}”` : 'Every open task';
-  ask('Save as tab', tab, { where: `${shows}, grouped and in the order shown, as ${WHOSE_WORDS[newSet]}.` },
+  ask('Save as tab', tab, { where: `${shows}, grouped and in the order shown, as ${(list ? LIST_WORDS : WHOSE_WORDS)[newSet]}.` },
     v => save(newSet, tabsAfter('add', sets[newSet] || [], { tab: { ...tab, name: v.name } }, newSet === 'own'), v.name));
 }
 
@@ -171,7 +176,10 @@ function runTab(t, action) {
 function tabMenu(btn, anchor, at) {
   const t = tabOf(btn);
   const items = tabItems(t);
-  if (!items.length) { showNotice('This tab is everyone’s: the owners of the main space change it.'); return; }
+  if (!items.length) {
+    showNotice(list ? 'This tab is everyone’s: who manages the list changes it.' : 'This tab is everyone’s: the owners of the main space change it.');
+    return;
+  }
   app.showMenu(`Tab: ${t.name}`, items, action => runTab(t, action), anchor, at);
 }
 const more = document.createElement('button');

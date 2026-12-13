@@ -89,7 +89,7 @@ A task list has tabs, **Open** and **Today** at first, and a link to the closed 
   A year switcher reaches older years.
   **← Back to Open** (or the tab you came from) returns.
 
-Every tab but Open is a saved filter: Today is the filter `by:today`, and in **My tasks** and **All tasks** you can save filters of your own as tabs ([Saving tabs](#saving-tabs)).
+Every tab but Open is a saved filter: Today is the filter `by:today`, and in **My tasks**, **All tasks** and a list you can save filters of your own as tabs ([Saving tabs](#saving-tabs)).
 A tab follows its days: on Today a new task starts today, on a tab of the next two days it starts today too, and on a tab from next Monday on it starts on that Monday.
 A tab of one day has no Plan board; empty, a tab says what it covers ("Nothing planned up to tomorrow").
 
@@ -99,7 +99,7 @@ A link can open a tab by its name: `/tasks?mine=1&view=next_2_days` opens a tab 
 
 ### Saving tabs
 
-In **My tasks** and **All tasks** the tabs are yours to arrange:
+In **My tasks**, **All tasks** and a list (on its page or on a wiki page that shows it) the tabs are yours to arrange:
 
 - Type a filter, such as `#work by:+1`, and click **Save as tab** at the end of the filter field (or **Save as tab…** in the ⋯ menu), then give it a name.
   The tab keeps the filter, and the grouping and order you see.
@@ -109,6 +109,7 @@ In **My tasks** and **All tasks** the tabs are yours to arrange:
 
 My tasks' tabs are yours alone.
 All tasks' tabs are everyone's, set by the owners of the main space; anyone else can add tabs of their own after them, and **Edit…** on a tab of everyone's saves your own version of it, which takes its place for you.
+A list's tabs work the same way: set by who manages the list, and anyone else who sees it adds tabs of their own.
 **Use everyone's tabs** in the ⋯ menu takes your own tabs out again.
 A list and a page that shows tasks have Open and Today, renamed in the list's settings ([Pins and list settings](#pins-and-list-settings)).
 The rules are in [Saving and editing tabs](../spec/tasks.md#saving-and-editing-tabs).

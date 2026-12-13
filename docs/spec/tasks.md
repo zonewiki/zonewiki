@@ -380,19 +380,22 @@ Any save of a set of tabs forgets both (`forgetSession`), so a remembered index 
 ### Saving and editing tabs
 
 My tasks' tabs are yours; All tasks' are everyone's set, changed by the main space's owners, and each user's own beside it.
-A list draws its own set and yours (`data-tabs-list` its address, `data-tabs-whose` `shared` for who manages it, `own` for who may save tabs of their own, `OwnListTabsRefused`), not yet edited on the page.
+A list's page and a `list=` embed draw its own set and yours (`data-tabs-list` its address, `data-tabs-whose` `shared` for who manages it, `own` for who may save tabs of their own, `OwnListTabsRefused`), edited as All tasks' are.
+Their saves name the list by `data-tabs-list` (`{list}`, `{list, own: true}`), never All tasks' sets nor a name taken from elsewhere.
 The Inbox and any other embed on a page show their default tabs, which aren't edited.
-What the page offers is what `data-tabs-whose` names (a list's not yet), which is where the save would pass (`js/taskeditabs.js`); the save decides (Saving settings).
+What the page offers is what `data-tabs-whose` names, which is where the save would pass (`js/taskeditabs.js`); the save decides (Saving settings).
 
 | Where | You save |
 |-------|----------|
 | My tasks | Its tabs (`mine`), with a private folder and where you may write your own tasks |
 | All tasks, as an owner of the main space | Everyone's tabs (`shared`); your own tabs too, though a new tab goes into everyone's |
 | All tasks, anyone else with a private folder | Your own tabs (`own`), shown after everyone's |
+| A list, as who manages it | The list's tabs (`shared`, `{list}`); your own of it too, though a new tab goes into the list's |
+| A list, anyone else who sees it, with a private folder and not a viewer | Your own tabs of it (`own`, `{list, own: true}`), shown after the list's |
 
 **Save as tab…** in the list's ⋯ menu, and **Save as tab** at the end of the filter field while it holds words of yours, asks a name in the **Save as tab** dialog.
-The tab gets the filter field's words (not the page's own, locked ones), the grouping shown (`none` for one list) and the sort shown (none for the manual order), and goes last: into My tasks' tabs, or on All tasks into everyone's for an owner and into your own for anyone else.
-The dialog says what it saves ("The filter “#work”, grouped and in the order shown, as a tab of My tasks.").
+The tab gets the filter field's words (not the page's own, locked ones), the grouping shown (`none` for one list) and the sort shown (none for the manual order), and goes last: into My tasks' tabs, on All tasks into everyone's for an owner and into your own for anyone else, on a list into the list's for who manages it and into your own of it for anyone else.
+The dialog says what it saves ("The filter “#work”, grouped and in the order shown, as a tab of My tasks."; on a list "as a tab of this list, for everyone" or "as a tab of yours on this list").
 
 A tab's menu is the **⋯** after the tabs (the tab shown), or a right-click, the menu key or Shift+F10 on a tab (`Tab: <name>`):
 
@@ -406,7 +409,8 @@ A tab's menu is the **⋯** after the tabs (the tab shown), or a right-click, th
 Open is an entry of its set like the filter tabs: it is renamed and moved, never edited or deleted.
 On All tasks, to who may not change everyone's tabs, a filter tab of everyone's offers **Edit…** alone, with its name fixed: it is saved as a tab of your own of that name, which takes its place for you ("Saved as a tab of yours of this name: it takes the place of everyone’s, for you.").
 Everyone's Open offers nothing there ("This tab is everyone’s: the owners of the main space change it.").
-**Use everyone's tabs**, in the ⋯ menu while you have tabs of your own on All tasks, takes them all out.
+A list does the same with its own set, to who doesn't manage it ("This tab is everyone’s: who manages the list changes it.").
+**Use everyone's tabs**, in the ⋯ menu while you have tabs of your own on All tasks or on a list, takes them all out.
 Edit starts from the tab as its set has it, or as its button shows it where no set the page has holds it (the default tabs one who isn't in the main space sees).
 
 A change sends the whole set (`TasksCore.tabsAfter` makes it and pre-checks it in the server's words, as `CheckTabs` does; one save at a time).

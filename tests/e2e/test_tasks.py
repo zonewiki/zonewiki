@@ -319,16 +319,124 @@ def test_the_first_tab_offers_no_delete(page, wiki):
     expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Move right"])
 
 
-def test_a_lists_tabs_are_drawn_not_edited_yet(page, wiki):
-    """A list's page names the list its tabs are of and whose sets the
-    viewer may save, but offers no edit yet: the page's save is All
-    tasks'."""
+def list_tabs_e_shared(page):
+    """The list shop's own set of tabs, as its page has it (data-tabs-shared)."""
+    page.goto("/tasks?list=shop")
+    return json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-shared"))
+
+
+def test_a_lists_manager_edits_its_tabs_for_everyone(page, wiki):
+    """Who manages a list (here who made it): Save as tab on its page adds
+    to the list's own set, in its entry, not to All tasks'; its tabs offer
+    all of the menu, and a rename is saved there too."""
     make_list(page, "shop")
     page.goto("/tasks?list=shop")
-    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-list", "shop")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
-    expect(page.locator("#tasks-tabs button")).to_have_text(["Open", "Today"])
+    page.locator("#task-filter-search").fill("#food")
+    more_menu(page)
+    page.get_by_role("menuitem", name="Save as tab…").click()
+    expect(page.locator("#task-tab-where")).to_contain_text("a tab of this list, for everyone")
+    tabs_edit_save(page, name="Food")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Food"])
+    expect(page.locator("#tasks-tabs [data-tab-own]")).to_have_count(0)
+    assert [t["name"] for t in list_tabs_e_shared(page)] == ["Open", "Today", "Food"]
+    menu = tabs_edit_menu(page, "Food")
+    expect(menu.locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Delete"])
+    menu.get_by_role("menuitem", name="Rename…").click()
+    tabs_edit_save(page, name="Groceries")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Groceries"])
+    # All tasks' tabs are as they were.
+    page.goto("/tasks?view=open")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
+
+
+def test_a_member_edits_only_their_own_tabs_of_a_list(team15b_mate, page, wiki):
+    """pat, who doesn't manage shop: a tab saved there is pat's own of the
+    list, an edit of the list's Today one of pat's of its name, the list's
+    Open offers nothing; the list's set stays as it was. Use everyone's
+    tabs takes pat's out."""
+    make_list(page, "shop")
+    shared = list_tabs_e_shared(page)
+    page.request.post("/logout")
+    page.request.post("/login", form={"username": "pat", "password": "pw"})
+    page.goto("/tasks?list=shop")
+    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
+    page.locator("#task-filter-search").fill("#mine")
+    more_menu(page)
+    page.get_by_role("menuitem", name="Save as tab…").click()
+    expect(page.locator("#task-tab-where")).to_contain_text("a tab of yours on this list")
+    tabs_edit_save(page, name="Mine")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Mine"])
+    expect(page.locator("#tasks-tabs [data-tab-own='1']")).to_have_text(["Mine"])
+    assert '"shop"' in (wiki.root / layout.tasks(layout.own("pat"), "lists.json")).read_text()
+    menu = tabs_edit_menu(page, "Today")
+    expect(menu.locator("[role=menuitem]")).to_have_text(["Edit…"])
+    menu.get_by_role("menuitem", name="Edit…").click()
+    expect(page.locator("#task-tab-modal [name=name]")).to_have_attribute("readonly", "")
+    tabs_edit_save(page, filter="by:+1")
+    today = page.locator("#tasks-tabs [data-tab='0']")
+    expect(today).to_have_attribute("data-tab-own", "1")
+    expect(today).to_have_attribute("data-tab-filter", "by:+1")
+    assert list_tabs_e_shared(page) == shared
+    page.locator("#tasks-tabs [data-view=open]").click(button="right")
+    expect(page.locator(".task-undo-toast")).to_contain_text("who manages the list changes it")
+    # pat's own tabs of the list aren't on All tasks.
+    page.goto("/tasks?view=open")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
+    page.goto("/tasks?list=shop")
+    expect(page.locator(".tasks-tab-more")).to_be_visible()
+    more_menu(page)
+    page.get_by_role("menuitem", name="Use everyone’s tabs").click()
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
+    expect(page.locator("#tasks-tabs [data-tab-own]")).to_have_count(0)
+
+
+def test_a_viewer_is_offered_no_edit_of_a_lists_tabs(page, wiki, monkeypatch):
+    """vera, a viewer, saves no tabs: the list's page draws its tabs with
+    no data-tabs-whose, no ⋯ beside them and no Save as tab."""
+    monkeypatch.setattr(settings, "USERS", {**settings.USERS, "vera": ("pw", "")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
+    make_list(page, "shop")
+    page.request.post("/logout")
+    page.request.post("/login", form={"username": "vera", "password": "pw"})
+    page.goto("/tasks?list=shop")
+    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-list", "shop")
+    expect(page.locator("#tasks-tabs")).not_to_have_attribute("data-tabs-whose", re.compile(".*"))
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
     expect(page.locator(".tasks-tab-more")).to_have_count(0)
+    page.locator("#task-filter-search").fill("#x")
+    expect(page.locator(".chip-input-save")).to_have_count(0)
+
+
+def test_a_list_box_saves_the_lists_tabs_and_others_none(page, wiki):
+    """A list= box on a page edits that list's tabs, as its page does;
+    a tag= box on the page offers no edit of its default tabs."""
+    list_page(page, wiki, "shopping", "# Shopping\n\n[[tasks: list=shop]]\n")
+    page.goto("/page/shopping")
+    expect(page.locator(".tasks-tab-more")).to_be_visible()
+    page.locator("#task-filter-search").fill("#food")
+    page.locator(".chip-input-save").click()
+    expect(page.locator("#task-tab-where")).to_contain_text("a tab of this list, for everyone")
+    tabs_edit_save(page, name="Food")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Food"])
+    assert [t["name"] for t in list_tabs_e_shared(page)] == ["Open", "Today", "Food"]
+    wiki.write("tagged", "# Tagged\n\n[[tasks: tag=food]]\n")
+    page.goto("/page/tagged")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
+    expect(page.locator(".tasks-tab-more")).to_have_count(0)
+
+
+def test_a_lists_tabs_changed_elsewhere_are_not_overwritten(page, wiki):
+    """A save from a list's page loaded before another save of its set:
+    the 409 said as on All tasks, and the page shows the set as it is."""
+    make_list(page, "shop")
+    was = list_tabs_e_shared(page)
+    renamed = [dict(t, name="Elsewhere") if t["name"] == "Today" else t for t in was]
+    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": renamed, "was_tabs": was}).ok
+    tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Rename…").click()
+    tabs_edit_save(page, name="Now")
+    expect(page.locator(".task-undo-toast")).to_contain_text("The tabs were changed elsewhere")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Elsewhere"])
 
 
 def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
