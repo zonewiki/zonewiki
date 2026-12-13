@@ -294,7 +294,7 @@ var storageReadsToday = map[string]int{
 	"eval.go newQueries":                                         2,
 	"internal/access/accessstruct.go commitTasks":                1,
 	"internal/access/grants.go ChangeGrants":                     2,
-	"internal/access/grants.go ReadGrants":                       3,
+	"internal/access/grants.go ReadGrants":                       2,
 	"internal/access/grants.go RegroupGrants":                    1,
 	"internal/access/grants.go RevokeGrants":                     1,
 	"internal/access/guides.go PullTarget":                       1,
@@ -371,9 +371,7 @@ var storageReadsToday = map[string]int{
 	"internal/content/tasklogic.go closedPrivateOwners":          2,
 	"internal/content/tasklogic.go taskFileChangedIDs":           1,
 	"internal/content/taskrecords.go SaveArchiveDocs":            1,
-	"internal/content/taskrecords.go TasksMtimes":                2,
 	"internal/content/taskrecords.go archiveDocs":                1,
-	"internal/content/taskrecords.go taskFileRecords":            2,
 	"internal/content/taskseen.go loadSeen":                      2,
 	"internal/content/taskseen.go setLook":                       1,
 	"internal/content/tasksetup.go TasksChecked":                 2,
@@ -441,8 +439,6 @@ var storageReadsToday = map[string]int{
 	"internal/web/usageweb.go Server.usageGate":                  1,
 	"internal/web/usageweb.go Server.usagePage":                  1,
 	"internal/web/views.go Server.buildBreadcrumb":               1,
-	"internal/web/views.go Server.changeStamp":                   1,
-	"internal/web/views.go Server.lastChanged":                   2,
 	"internal/web/views.go Server.outlinks":                      1,
 	"internal/web/views.go Server.pasteHint":                     2,
 	"internal/web/views.go partials":                             1,
@@ -523,6 +519,32 @@ var storageReadsToday = map[string]int{
 	"transferstate.go spaceFiles.readPrivate":                    2,
 	"transferstate.go spaceFiles.write":                          2,
 	"transferstate.go userFiles.write":                           1,
+}
+
+// storageReadsStay: the entries of storageReadsToday that stay, each with
+// why: what they read is not the wiki's data, or is local under every
+// store, so no store's interface is to answer it.
+var storageReadsStay = map[string]string{
+	"internal/content/files.go ModTime":         "static and the manual: Zonewiki's own files, not the wiki's data",
+	"internal/content/files.go builtTime":       "static and the manual: Zonewiki's own files, not the wiki's data",
+	"internal/content/manual.go ManualFind":     "static and the manual: Zonewiki's own files, not the wiki's data",
+	"internal/content/cuttemps.go SweepAtStart": "an age sweep at start: what a stopped write left, by its age",
+	"internal/content/cuttemps.go cutPacks":     "an age sweep at start: what a stopped write left, by its age",
+	"internal/wiki/imports.go SweepImports":     "a waiting import in .zone/imports: local under every store, its age the folder's own",
+}
+
+// Each read that stays (storageReadsStay) is one storageReadsToday still
+// counts, and says why: a reason doesn't outlive its read, nor is a read
+// kept without one.
+func TestEachStorageReadThatStaysSaysWhy(t *testing.T) {
+	for where, why := range storageReadsStay {
+		if storageReadsToday[where] == 0 {
+			t.Errorf("%s: kept with a reason, but storageReadsToday counts no read there: take it out of storageReadsStay", where)
+		}
+		if strings.TrimSpace(why) == "" {
+			t.Errorf("%s: stays without a reason", where)
+		}
+	}
 }
 
 // The store keeps the page store it was first opened on, with the name
