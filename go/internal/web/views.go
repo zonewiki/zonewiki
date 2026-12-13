@@ -1361,7 +1361,7 @@ func (sv *Server) changeOf(slug, path string, st os.FileInfo) wiki.ChangeFacts {
 
 // changeStamp: what a page's ChangeFacts depend on, as a string that differs
 // when any of it changed: the page's file (its time and size: a hand edit
-// moves nothing of git's), and the history's stamp (Store.HistoryStamp),
+// moves nothing of git's), and the history's stamp (Content.HistoryStamp),
 // which every commit, checkout, pull, reset, add and rm moves, Zonewiki's
 // own and those made in a terminal. Where the history's stamp can't be told
 // (no reflog, or a .git that is a file) nothing is kept, and git is asked

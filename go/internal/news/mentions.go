@@ -11,7 +11,6 @@
 package news
 
 import (
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -78,8 +77,10 @@ func (nw *News) TellCommit(c store.Commit) {
 // mentionsBefore: who the pages a commit changed named before it (their
 // text in its parent, the commit HEAD was before it; nobody when it had
 // none), for what the commit adds: all of them together, so a page that
-// only moved names nobody anew. nil when the commit can tell nobody
-// (nobody's write, a visitor's, too many pages).
+// only moved names nobody anew. A page whose text before couldn't be read
+// (the history failing, not "none there") is left out of pages: it tells
+// nobody. nil when the commit can tell nobody (nobody's write, a
+// visitor's, too many pages).
 func (nw *News) mentionsBefore(by string, changed []string, parent string) (pages map[string]string, before []string, tells bool) {
 	s := nw.Settings()
 	if by == "" || by == store.Visitor {
@@ -104,16 +105,21 @@ func (nw *News) mentionsBefore(by string, changed []string, parent string) (page
 		if parent == "" {
 			break // the first commit: nothing before
 		}
-		// A read that fails, for whatever reason, counts as nothing before (as on main).
-		if text, ok := nw.GitShow(parent, filepath.Join(nw.Cfg.Data, rel)); ok {
-			for _, name := range content.MentionedNames(text, s.CanBeTold) {
-				if !slices.Contains(before, name) {
-					before = append(before, name)
-				}
+		text, err := nw.TextBefore(parent, rel)
+		if err != nil {
+			// Not known who it named: telling all of them again would mail
+			// a mention twice, so this page tells nothing.
+			oplog.Logf("news: who %s named before %s couldn't be read, so it tells no mention: %v", rel, parent, err)
+			delete(pages, rel)
+			continue
+		}
+		for _, name := range content.MentionedNames(text, s.CanBeTold) {
+			if !slices.Contains(before, name) {
+				before = append(before, name)
 			}
 		}
 	}
-	return pages, before, true
+	return pages, before, len(pages) > 0
 }
 
 // tellMentions notes, after by's commit sha of pages, who their text names

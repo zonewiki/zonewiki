@@ -127,9 +127,6 @@ func TestAllCommittedAndUncommittedInShares(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", filepath.Join(st.Cfg.Data, "d", "n")).CombinedOutput(); err != nil {
 		t.Fatal(string(out))
 	}
-	if files, err := st.GitUncommitted("d"); len(files) != 0 || err != nil {
-		t.Errorf("GitUncommitted: %v %v", files, err)
-	}
 	if all, ok := st.AllCommitted("d"); all || !ok {
 		t.Errorf("with a repository inside: %v %v", all, ok)
 	}
@@ -140,9 +137,8 @@ func TestAllCommittedAndUncommittedInShares(t *testing.T) {
 	for i := range long {
 		long[i] = "d/" + strings.Repeat("x", 90) + Itoa(i) + ".md"
 	}
-	files, err := st.GitUncommitted(append(long, "d/a.md")...)
-	if err != nil || len(files) != 1 || files[0].Filepath != "d/a.md" {
-		t.Errorf("a long list: %+v %v", files, err)
+	if all, ok := st.AllCommitted(append(long, "d/a.md")...); all || !ok {
+		t.Errorf("a long list: %v %v", all, ok)
 	}
 	st.Cfg.GitEnabled = false
 	if _, ok := st.AllCommitted("d"); ok {

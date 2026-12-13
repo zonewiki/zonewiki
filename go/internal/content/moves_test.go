@@ -824,7 +824,7 @@ func TestAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	left := map[string]bool{}
-	for _, f := range must(cn.GitUncommitted()) {
+	for _, f := range must(cn.UncommittedFiles()) {
 		left[f.Filepath] = true
 	}
 	if !left["spaces/cellar/draft.md"] {
@@ -950,7 +950,7 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 		t.Errorf("her task file: by %q, not Zonewiki's re-pointing after her change, committed first, after her task's creation", got)
 	}
 	left := map[string]bool{}
-	for _, f := range must(cn.GitUncommitted()) {
+	for _, f := range must(cn.UncommittedFiles()) {
 		left[f.Filepath] = true
 	}
 	if !left["spaces/~/alice/other.md"] || !left["spaces/dev/loose.md"] || len(left) != 2 {

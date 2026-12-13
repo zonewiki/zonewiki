@@ -8,6 +8,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"io"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/storage"
 )
@@ -113,4 +114,62 @@ func (u unopenedFiles) List(context.Context, string) ([]storage.FileInfo, error)
 // Entries: the store's error, no entry handed out.
 func (u unopenedFiles) Entries(context.Context, storage.Scope, func(storage.Entry) bool) error {
 	return u.err
+}
+
+// unopened's history: every read fails with why the store couldn't be
+// opened, rather than the store reading as one that keeps no history.
+
+// Head: the store's error, no version.
+func (u unopened) Head(context.Context) (storage.Version, error) { return "", u.err }
+
+// Stamp: the store's error, no stamp.
+func (u unopened) Stamp(context.Context) (storage.Stamp, error) { return storage.Stamp{}, u.err }
+
+// Log: the store's error, no version handed out.
+func (u unopened) Log(context.Context, storage.LogAsk, func(storage.Change) bool) error {
+	return u.err
+}
+
+// Change: the store's error, no version.
+func (u unopened) Change(context.Context, storage.Version) (storage.Change, error) {
+	return storage.Change{}, u.err
+}
+
+// Changes: the store's error, no version handed out.
+func (u unopened) Changes(context.Context, []storage.Version, storage.ChangesAsk, func(storage.Change) bool) error {
+	return u.err
+}
+
+// TextAt: the store's error, no text.
+func (u unopened) TextAt(context.Context, storage.Version, string) (string, error) {
+	return "", u.err
+}
+
+// OpenAt: the store's error, no file.
+func (u unopened) OpenAt(context.Context, storage.Version, string) (io.ReadCloser, error) {
+	return nil, u.err
+}
+
+// CopyAt: the store's error, nothing written.
+func (u unopened) CopyAt(context.Context, storage.Version, string, io.Writer) error { return u.err }
+
+// SizeAt: the store's error, no size.
+func (u unopened) SizeAt(context.Context, storage.Version, string) (int64, error) { return 0, u.err }
+
+// SameAt: the store's error, neither "the same" nor "not".
+func (u unopened) SameAt(context.Context, storage.Version, string) (bool, error) {
+	return false, u.err
+}
+
+// Diff: the store's error, no diff.
+func (u unopened) Diff(context.Context, storage.DiffAsk) (string, error) { return "", u.err }
+
+// Deleted: the store's error, no removal handed out.
+func (u unopened) Deleted(context.Context, storage.DeletedAsk, func(storage.Removal) bool) error {
+	return u.err
+}
+
+// Unversioned: the store's error, never "none".
+func (u unopened) Unversioned(context.Context, storage.UnversionedAsk) ([]storage.Unversioned, error) {
+	return nil, u.err
 }

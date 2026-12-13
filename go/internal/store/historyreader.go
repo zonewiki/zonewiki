@@ -65,13 +65,6 @@ func (h HistoryReader) Stamp(ctx context.Context) (storage.Stamp, error) {
 	return hist.Stamp(ctx)
 }
 
-// HistoryStamp: the history's stamp of the wiki's repository as it is now
-// (HistoryReader.Stamp), for the page view's cache of what git says of a
-// page, which also keys by the page's own file.
-func (st *Store) HistoryStamp(ctx context.Context) (storage.Stamp, error) {
-	return st.HistoryReader().Stamp(ctx)
-}
-
 // Changes: the commits after from ("" from the start) up to to, newest
 // first, as history.LastCommitFormat writes them with each file's status
 // and path (no renames), handed to see until it says stop; an error where

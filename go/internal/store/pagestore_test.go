@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/storage"
 )
@@ -75,6 +76,19 @@ func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 	}
 	if _, err := p.Folders(ctx, ""); err == nil {
 		t.Error("Folders: no error")
+	}
+	h, ok := storage.HistoryOf(p)
+	if !ok {
+		t.Fatal("no history: it reads as a store that keeps none, not one that couldn't be opened")
+	}
+	if _, err := h.Head(ctx); err == nil || !strings.Contains(err.Error(), "couldn't be opened") {
+		t.Errorf("Head: %v", err)
+	}
+	if us, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()}); err == nil || us != nil {
+		t.Errorf("Unversioned: %v %v", us, err)
+	}
+	if _, err := h.TextAt(ctx, "abcdef0", "a.md"); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("TextAt: %v", err)
 	}
 	files := p.Files()
 	if f, err := files.Open(ctx, "_assets/a.png"); err == nil || f != nil || errors.Is(err, storage.ErrNotExist) {

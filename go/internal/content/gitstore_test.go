@@ -225,7 +225,7 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 	list := func() []string {
 		var out []string
 		for _, p := range cn.ListDeletedPages() {
-			if _, subject, ok := cn.commitOf(p.Sha); !ok || subject != "Delete "+p.Slug+".md" {
+			if _, subject, ok := cn.CommitOf(p.Sha); !ok || subject != "Delete "+p.Slug+".md" {
 				t.Errorf("%s: %q is not its deletion (%q)", p.Slug, p.Sha, subject)
 			}
 			out = append(out, p.Slug+": "+p.Title)

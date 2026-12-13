@@ -780,36 +780,6 @@ func (st *Store) GitLogAll(since string, paths []string, limit int, see func(sha
 	return entries[:min(limit, len(entries))], nil
 }
 
-// CommitOf: the commit a version names (a sha or its start), whole, and
-// what it says it did (CommitWhat: its first line, an assistant's without
-// its mark); false for none.
-func (st *Store) CommitOf(version string) (sha, what string, ok bool) {
-	if !history.ShaRE.MatchString(version) {
-		return "", "", false
-	}
-	r := st.RunGit("log", "-n", "1", "--format=%H\x1f"+history.MarkFormat+"\x1f%s", version+"^{commit}", "--")
-	parts := strings.SplitN(strings.TrimRight(r.Stdout, "\n"), "\x1f", 4)
-	if r.Code != 0 || len(parts) != 4 || !history.ShaRE.MatchString(parts[0]) {
-		return "", "", false
-	}
-	return parts[0], history.CommitWhat(parts[3], history.CommitMarkOf(parts[1], parts[2])), true
-}
-
-// UncommittedSet: the files (relative to the wiki) git status calls
-// changed, in one call, as IsUncommitted asks for one file; an error
-// where git couldn't say (never an empty set).
-func (st *Store) UncommittedSet() (map[string]bool, error) {
-	files, err := st.GitUncommitted()
-	if err != nil {
-		return nil, err
-	}
-	set := map[string]bool{}
-	for _, f := range files {
-		set[f.Filepath] = true
-	}
-	return set, nil
-}
-
 // LatestCommits: the wiki's n latest commits, as history.RecentCommits.
 func (st *Store) LatestCommits(n int) history.RecentCommits {
 	out := history.RecentCommits{Files: map[string][]string{}, Tasks: map[string]history.TaskMark{}}
@@ -825,24 +795,6 @@ func (st *Store) LatestCommits(n int) history.RecentCommits {
 		}
 	}
 	return out
-}
-
-// IsUncommitted: the file differs from its last commit (or was never
-// committed): edits auto-saved by the editor, or made on disk. An error
-// where git couldn't say (never "not uncommitted").
-func (st *Store) IsUncommitted(path string) (bool, error) {
-	if !st.Cfg.GitEnabled {
-		return false, nil
-	}
-	rel, ok := st.WikiRel(path)
-	if !ok {
-		return false, nil
-	}
-	r := st.RunGit("status", "--porcelain", "--", rel)
-	if r.Code != 0 {
-		return false, fmt.Errorf("git couldn't say whether %s is committed (exit %d): %s", rel, r.Code, strings.TrimSpace(r.Stderr))
-	}
-	return strings.TrimSpace(r.Stdout) != "", nil
 }
 
 // RelativeTime: "2 days ago".
@@ -869,21 +821,6 @@ func (st *Store) RelativeTime(t time.Time) string {
 	return unit(seconds/31536000, "year")
 }
 
-// GitUncommitted: the files not committed, from git status -z, so paths
-// come unquoted (a name with a space or an umlaut); only under the given
-// paths (relative to the wiki), if any. An error where git couldn't say
-// which they are, never an empty list in its place.
-func (st *Store) GitUncommitted(under ...string) ([]UncommittedFile, error) {
-	if !st.Cfg.GitEnabled {
-		return nil, nil
-	}
-	r := st.uncommittedSaid(under)
-	if r.Code != 0 {
-		return nil, fmt.Errorf("git couldn't say which files aren't committed (exit %d): %s", r.Code, strings.TrimSpace(r.Stderr))
-	}
-	return st.UncommittedOf(r.Stdout), nil
-}
-
 // AllCommitted: whether every file under the paths (relative to the wiki;
 // none: the wiki's) is as committed: none differs, none is new, as git
 // status says it (a repository inside one too, which GitUncommitted leaves
@@ -900,28 +837,6 @@ func (st *Store) AllCommitted(under ...string) (all, ok bool) {
 // the paths, asked in shares that fit a command line (RunGitShares).
 func (st *Store) uncommittedSaid(under []string) GitResult {
 	return st.RunGitShares(under, "status", "--porcelain", "-z", "--untracked-files=all")
-}
-
-// UncommittedOf: the files of what git status --porcelain -z said, as
-// GitUncommitted gives them.
-func (st *Store) UncommittedOf(said string) []UncommittedFile {
-	fields := strings.Split(said, "\x00")
-	var files []UncommittedFile
-	for i := 0; i < len(fields); i++ {
-		entry := fields[i]
-		if len(entry) < 3 {
-			continue
-		}
-		status, fp := entry[:2], entry[3:]
-		if status[0] == 'R' || status[0] == 'C' {
-			i++ // a rename's or copy's old path
-		}
-		if strings.TrimSpace(status) == "" || fp == "" || strings.HasSuffix(fp, "/") {
-			continue
-		}
-		files = append(files, st.UncommittedFileOf(fp))
-	}
-	return files
 }
 
 // UncommittedFileOf: the uncommitted file rel (relative to the wiki) as

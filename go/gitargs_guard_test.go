@@ -14,7 +14,7 @@ import (
 // written in the store (go/internal/store), the git store
 // (go/internal/gitstore, which takes the store's git over: storage plan
 // B6) or in gitrepo, which runs git (go/internal/gitrepo), and above them a layer asks an operation that says
-// what it reads (FileLog, UncommittedDiff … in pagehistory.go). So the
+// what it reads (FileLog in pagehistory.go, the git store's History). So the
 // rules a git call keeps (a pathspec after "--", a commit's id checked, the
 // repository's own diff settings left out) are kept in one place, and a new
 // call above the store is a new operation of the store, not one more list.

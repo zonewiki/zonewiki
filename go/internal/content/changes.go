@@ -403,7 +403,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 
 // undoable: user may undo e, a commit as a list has it, by what an undo
 // asked directly is let through by (undoRefusal: of all its files, among
-// the latest commits, its first line as commitOf reads it), and the tasks it names are each one they see (or
+// the latest commits, its first line as CommitOf reads it), and the tasks it names are each one they see (or
 // one deleted for good): what the list knows of a conflict before
 // undoneTogether, as one they don't see now isn't as the change left it.
 func (cn *Content) undoable(user access.Asker, e history.LogEntry, latest history.RecentCommits, ct history.ChangedTasks) bool {
@@ -543,7 +543,7 @@ func (cn *Content) wholeEntry(e history.LogEntry, user access.Asker) history.Log
 // is no undo, or that isn't so. An undo goes back to Changes with its sha
 // alone, so no words of a link are said there.
 func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
-	full, what, ok := cn.commitOf(strings.ToLower(strings.TrimSpace(sha)))
+	full, what, ok := cn.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
 	if !ok || !commitwords.ChangeUndone.StartsLike(what) {
 		return ""
 	}
@@ -759,13 +759,9 @@ func (cn *Content) renameCut(ctx context.Context, h storage.History, got []pageV
 // title; an error where the history couldn't say which they are (never
 // an empty list, "all committed").
 func (cn *Content) UncommittedEntries() ([]history.UncommittedFile, error) {
-	us, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	files, err := cn.UncommittedFiles()
 	if err != nil {
 		return nil, err
-	}
-	var files []history.UncommittedFile
-	for _, u := range us {
-		files = append(files, cn.UncommittedFileOf(u.Rel))
 	}
 	for i, f := range files {
 		if strings.HasSuffix(f.Filepath, ".md") && !strings.HasPrefix(f.Filepath, "_assets") {

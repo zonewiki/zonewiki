@@ -38,7 +38,7 @@ func versionReadsNone(st *Store, wrote, changed, moved string) []string {
 			wrong = append(wrong, what)
 		}
 	}
-	a, b := filepath.Join(st.Cfg.Data, "a.md"), filepath.Join(st.Cfg.Data, "b.md")
+	a := filepath.Join(st.Cfg.Data, "a.md")
 	_, ok := st.GitShow(changed, a)
 	say("GitShow", ok)
 	_, ok = st.GitBlob(changed, "u.bin")
@@ -55,12 +55,6 @@ func versionReadsNone(st *Store, wrote, changed, moved string) []string {
 	say("OldestCommit", st.OldestCommit([]string{changed, wrote}) != "")
 	say("LatestShas", len(st.LatestShas(3)) != 0)
 	say("NewestFirst", len(st.NewestFirst(3)) != 0)
-	_, ok = st.gitDiff(changed, a)
-	say("gitDiff", ok)
-	_, ok = st.GitDiffRange(wrote, moved, a, b)
-	say("GitDiffRange", ok)
-	_, _, ok = st.PageChange("b.md", b)
-	say("PageChange", ok)
 	return wrong
 }
 
@@ -87,7 +81,7 @@ func versionReadsChange(t *testing.T, st *Store, sha string) storage.Change {
 func TestVersionReadsAnswer(t *testing.T) {
 	t.Parallel()
 	st, wrote, changed, moved := versionReadsRepo(t)
-	a, b := filepath.Join(st.Cfg.Data, "a.md"), filepath.Join(st.Cfg.Data, "b.md")
+	a := filepath.Join(st.Cfg.Data, "a.md")
 	if text, ok := st.GitShow(moved+"^", a); !ok || !strings.HasSuffix(text, "two\n") {
 		t.Errorf("GitShow of a at moved^: %q %v", text, ok)
 	}
@@ -120,15 +114,6 @@ func TestVersionReadsAnswer(t *testing.T) {
 	}
 	if len(st.LatestShas(0)) != 0 || len(st.NewestFirst(0)) != 0 || st.HistoryOf(nil, "b.md", 0) != nil {
 		t.Error("none asked: some")
-	}
-	if d, ok := st.gitDiff(moved, b, a); !ok || !strings.Contains(d, "rename from a.md") {
-		t.Errorf("gitDiff of the move: %q %v", d, ok)
-	}
-	if d, ok := st.GitDiffRange(wrote, "HEAD", a, b); !ok || !strings.Contains(d, "+two") {
-		t.Errorf("GitDiffRange across the move: %q %v", d, ok)
-	}
-	if _, at, ok := st.PageChange("b.md", b); !ok || at.IsZero() {
-		t.Errorf("PageChange of b: %v %v", at, ok)
 	}
 }
 

@@ -293,14 +293,14 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	diff, found := sv.wk.VersionDiff(path, entries, sha)
+	diff, found := sv.wk.VersionDiff(r.Context(), path, entries, sha)
 	// ?since=<sha>: everything from that version of the page to this one
 	// (Updates: what changed on a watched page since the user looked). A
 	// version that is none of the page's before this one: the one save.
 	saves, since := 0, ""
 	if base := r.URL.Query().Get("since"); base != "" && history.ShaRE.MatchString(base) && i >= 0 {
 		if j := history.VersionIndex(entries, base); j > i+1 {
-			if d, ok := sv.wk.GitDiffRange(entries[j].Sha, entries[i].Sha, sv.wk.VersionPath(path, entries, base), sv.wk.VersionPath(path, entries, sha)); ok {
+			if d, ok := sv.wk.DiffRange(r.Context(), entries[j].Sha, entries[i].Sha, sv.wk.VersionPath(path, entries, base), sv.wk.VersionPath(path, entries, sha)); ok {
 				diff, found, saves, since = d, true, j-i, entries[j].Time
 			}
 		}
@@ -408,7 +408,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel, _ := sv.wk.WikiRel(path)
-	text, err := sv.wk.UncommittedDiff(path)
+	text, err := sv.wk.UncommittedDiff(r.Context(), path)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -483,7 +483,7 @@ func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
 		return
 	}
-	entries, err := sv.wk.GitUncommitted()
+	entries, err := sv.wk.UncommittedFiles()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err), "committed": 0, "files": []string{}})
 		return
@@ -494,7 +494,7 @@ func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if err := sv.wk.CommitFile(userOf(r), f.Filepath); err != nil {
-			writeJSON(w, http.StatusInternalServerError, M{"error": err.Error(), "committed": len(committed), "files": committed})
+			writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err), "committed": len(committed), "files": committed})
 			return
 		}
 		committed = append(committed, f.Filepath)
@@ -515,7 +515,7 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, M{"error": "No filepath provided"})
 		return
 	}
-	entries, err := sv.wk.GitUncommitted()
+	entries, err := sv.wk.UncommittedFiles()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})
 		return
@@ -535,7 +535,7 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := sv.wk.CommitFile(userOf(r), fp); err != nil {
-		writeJSON(w, http.StatusInternalServerError, M{"error": err.Error()})
+		writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err)})
 		return
 	}
 	writeJSON(w, http.StatusOK, M{"success": true})

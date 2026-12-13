@@ -139,82 +139,14 @@ func TestCommitsRenamesOfSeveralCommits(t *testing.T) {
 	}
 }
 
-// A page's uncommitted change as a patch: all of a file git never saw, a
-// committed file's change, none for a file as committed.
-func TestUncommittedDiffOfAPage(t *testing.T) {
-	t.Parallel()
-	st := pageHistoryRepo(t)
-	path := filepath.Join(st.Cfg.Data, "a.md")
-	pageHistoryWrite(t, st, "a.md", "# A\nnew\n", "")
-	if d, err := st.UncommittedDiff(path); err != nil || !strings.Contains(d, "+# A\n+new") {
-		t.Errorf("never committed: %q %v", d, err)
-	}
-	pageHistoryWrite(t, st, "a.md", "# A\nnew\n", "Create a")
-	if d, err := st.UncommittedDiff(path); err != nil || d != "" {
-		t.Errorf("as committed: %q %v", d, err)
-	}
-	pageHistoryWrite(t, st, "a.md", "# A\nchanged\n", "")
-	if d, err := st.UncommittedDiff(path); err != nil || !strings.Contains(d, "-new\n+changed") {
-		t.Errorf("changed: %q %v", d, err)
-	}
-	if err := os.WriteFile(filepath.Join(st.Cfg.Data, ".git", "HEAD"), []byte("garbage\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if d, err := st.UncommittedDiff(path); err == nil {
-		t.Errorf("a broken repository: %q, no error", d)
-	}
-}
-
-// Whether a page's file is uncommitted, and else when it was committed
-// last under its name.
-func TestPageChangeOfAPage(t *testing.T) {
-	t.Parallel()
-	st := pageHistoryRepo(t)
-	path := filepath.Join(st.Cfg.Data, "a.md")
-	pageHistoryWrite(t, st, "a.md", "# A\n", "")
-	if dirty, at, ok := st.PageChange("a.md", path); !dirty || !at.IsZero() || !ok {
-		t.Errorf("never committed: %v %v", dirty, at)
-	}
-	pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
-	if dirty, at, ok := st.PageChange("a.md", path); dirty || at.IsZero() || !ok {
-		t.Errorf("committed: %v %v", dirty, at)
-	}
-	pageHistoryWrite(t, st, "a.md", "# A\nmore\n", "")
-	if dirty, _, ok := st.PageChange("a.md", path); !dirty || !ok {
-		t.Error("changed: not dirty")
-	}
-	if dirty, at, ok := st.PageChange("b.md", filepath.Join(st.Cfg.Data, "b.md")); dirty || !at.IsZero() || !ok {
-		t.Errorf("no such file: %v %v", dirty, at)
-	}
-}
-
-// Where git fails, PageChange says it couldn't (ok false), so that its
-// answer is not kept as the page's (F6).
-func TestPageChangeSaysWhenGitFails(t *testing.T) {
-	st := pageHistoryRepo(t)
-	path := filepath.Join(st.Cfg.Data, "a.md")
-	pageHistoryWrite(t, st, "a.md", "# A\n", "Create a")
-	realPath := os.Getenv("PATH")
-	for _, sub := range []string{"status", "log"} {
-		deletedHistoryFailingGit(t, sub)
-		if _, _, ok := st.PageChange("a.md", path); ok {
-			t.Errorf("%s failing: ok", sub)
-		}
-		t.Setenv("PATH", realPath)
-	}
-	if dirty, at, ok := st.PageChange("a.md", path); dirty || at.IsZero() || !ok {
-		t.Errorf("git answering: %v %v %v", dirty, at, ok)
-	}
-}
-
 // pageHistoryDiffs: what each operation that diffs a page says of a's
-// change: committed "one" → "two" (then renamed to b.md with a line more),
-// and uncommitted, as a change of a committed file and as a new file.
+// change: committed "one" → "two" (then renamed to b.md with a line more).
+// A version's and an uncommitted diff are content's (content's
+// TestPageDiffsAreOfTheFilesOwnText).
 func pageHistoryDiffs(t *testing.T, st *Store) map[string]string {
 	t.Helper()
 	pageHistoryWrite(t, st, "a.md", "# A\none\nsome lines to keep it the same file\nand more of them\n", "Create a")
-	created := pageHistoryHead(t, st)
-	changed := pageHistoryWrite(t, st, "a.md", "# A\ntwo\nsome lines to keep it the same file\nand more of them\n", "Update a")
+	pageHistoryWrite(t, st, "a.md", "# A\ntwo\nsome lines to keep it the same file\nand more of them\n", "Update a")
 	a, b := filepath.Join(st.Cfg.Data, "a.md"), filepath.Join(st.Cfg.Data, "b.md")
 	if err := os.Rename(a, b); err != nil {
 		t.Fatal(err)
@@ -227,8 +159,6 @@ func pageHistoryDiffs(t *testing.T, st *Store) map[string]string {
 	}
 	renamed := pageHistoryHead(t, st)
 	got := map[string]string{}
-	got["VersionDiff"], _ = st.gitDiff(changed, a)
-	got["GitDiffRange"], _ = st.GitDiffRange(created, changed, a, a)
 	log, err := st.FileLog("", "a.md", 0)
 	if err != nil || len(log) != 3 {
 		t.Fatalf("a's log: %+v %v", log, err)
@@ -237,10 +167,6 @@ func pageHistoryDiffs(t *testing.T, st *Store) map[string]string {
 	added, deleted, old, err := st.RenamedTo(renamed, "b.md")
 	got["RenamedTo"] = fmt.Sprintf("%s +%d -%d %v", old, added, deleted, err)
 	got["CommitsRenames"] = fmt.Sprint(st.CommitsRenames([]string{renamed}))
-	pageHistoryWrite(t, st, "b.md", "# A\nfour\nsome lines to keep it the same file\nand more of them\nthree\n", "")
-	got["UncommittedDiff"] = must(st.UncommittedDiff(b))
-	pageHistoryWrite(t, st, "c.md", "# C\nnew\n", "")
-	got["UncommittedDiff new"] = must(st.UncommittedDiff(filepath.Join(st.Cfg.Data, "c.md")))
 	return got
 }
 
@@ -249,13 +175,9 @@ func pageHistoryDiffs(t *testing.T, st *Store) map[string]string {
 func pageHistoryDiffsRaw(t *testing.T, got map[string]string) {
 	t.Helper()
 	want := map[string]string{
-		"VersionDiff":         "-one\n+two",
-		"GitDiffRange":        "-one\n+two",
-		"FileLog":             "+1 -1",
-		"RenamedTo":           "a.md +1 -0 <nil>",
-		"CommitsRenames":      "a.md:b.md",
-		"UncommittedDiff":     "-two\n+four",
-		"UncommittedDiff new": "+# C\n+new",
+		"FileLog":        "+1 -1",
+		"RenamedTo":      "a.md +1 -0 <nil>",
+		"CommitsRenames": "a.md:b.md",
 	}
 	for _, op := range pageHistoryKeys(want) {
 		if !strings.Contains(got[op], want[op]) {
@@ -325,18 +247,6 @@ func TestEmptyTreeIDAskedOnceWhereGitCant(t *testing.T) {
 	now = now.Add(31 * time.Second)
 	if id := st.emptyTreeID(); id == "" {
 		t.Errorf("not asked again after a minute: the attributes rule stays off until a restart")
-	}
-}
-
-// Where git can't say whether a page was ever committed (its status
-// failed), its uncommitted diff is an error: not diff-files' "" for a file
-// git never saw, as if nothing had changed.
-func TestUncommittedDiffSaysWhenStatusFails(t *testing.T) {
-	st := pageHistoryRepo(t)
-	pageHistoryWrite(t, st, "a.md", "# A\nnew\n", "")
-	deletedHistoryFailingGit(t, "status")
-	if d, err := st.UncommittedDiff(filepath.Join(st.Cfg.Data, "a.md")); err == nil {
-		t.Errorf("status failed: %q, no error", d)
 	}
 }
 

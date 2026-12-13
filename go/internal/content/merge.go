@@ -177,7 +177,7 @@ func (cn *Content) CommitDrafts() {
 	authors := cn.Drafts()
 	for _, rel := range tasksyntax.SortedKeys(authors) {
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		if held, err := cn.isUnversioned(path); err != nil {
+		if held, err := cn.IsUncommitted(path); err != nil {
 			// Nothing written or thrown away: the text stays in its file.
 			oplog.Logf("%s's draft of %s: %v", authors[rel], rel, err)
 			continue

@@ -4,7 +4,7 @@
 // files versions changed or moved (FilesOf one's, CommitsChanges and
 // CommitsRenames many at once, RenamedTo), the latest versions (LatestShas,
 // NewestFirst), a file's latest versions (HistoryOf, HistorySince,
-// OldestCommit) and a version's diff (gitDiff, GitDiffRange). Each asks
+// OldestCommit); a version's diff is content's (content/versions.go). Each asks
 // within GitTimeout (history) and answers ok false (or an error, or none
 // where its callers took none for "couldn't say" before) where the
 // history couldn't say.
@@ -315,48 +315,4 @@ func (st *Store) NewestFirst(n int) map[string]int {
 		at[id] = i
 	}
 	return at
-}
-
-// gitDiff: what a commit changed in a file (paths: its path, and its name
-// before the commit where the commit renamed it, so the rename is seen as
-// one); ok false where the history couldn't say.
-func (st *Store) gitDiff(sha string, paths ...string) (string, bool) {
-	if len(paths) == 0 || len(paths) > 2 {
-		return "", false
-	}
-	return st.diffOf(storage.DiffAsk{To: storage.Version(sha)}, sha, paths[len(paths)-1], paths[0])
-}
-
-// GitDiffRange: what changed in a page from the commit from to the commit
-// to, as one patch: its file then (fromPath) against its file now
-// (toPath), which a rename in between makes two names.
-func (st *Store) GitDiffRange(from, to, fromPath, toPath string) (string, bool) {
-	if !commitRev(from) {
-		return "", false
-	}
-	return st.diffOf(storage.DiffAsk{From: storage.Version(from), To: storage.Version(to)}, to, fromPath, toPath)
-}
-
-// diffOf: the history's diff ask (its To the version rev names, its From
-// that of ask's From where there is one) of the files at fromPath and
-// toPath, trimmed; ok false where the history couldn't give it.
-func (st *Store) diffOf(ask storage.DiffAsk, rev, fromPath, toPath string) (string, bool) {
-	a, ok := st.WikiRel(fromPath)
-	b, ok2 := st.WikiRel(toPath)
-	if !ok || !ok2 {
-		return "", false
-	}
-	h, ctx, v, cancel, ok := st.historyAt(rev)
-	if !ok {
-		return "", false
-	}
-	defer cancel()
-	if ask.To = v; ask.From != "" {
-		if ask.From, ok = versionOf(ctx, h, string(ask.From)); !ok {
-			return "", false
-		}
-	}
-	ask.FromRel, ask.ToRel = a, b
-	d, err := h.Diff(ctx, ask)
-	return strings.TrimSpace(d), err == nil
 }

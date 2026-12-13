@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 )
 
@@ -48,6 +49,15 @@ func unversionedWiki(t *testing.T) *Content {
 	return cn
 }
 
+// uncommittedFilesRels: the files' rels, in their order.
+func uncommittedFilesRels(files []history.UncommittedFile) []string {
+	var rels []string
+	for _, f := range files {
+		rels = append(rels, f.Filepath)
+	}
+	return rels
+}
+
 // unversionedRels: the files' rels, in their order.
 func unversionedRels(us []storage.Unversioned) []string {
 	var rels []string
@@ -65,13 +75,15 @@ func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
 	cn := unversionedWiki(t)
 	old := func(under ...string) []string {
 		t.Helper()
-		files, err := cn.GitUncommitted(under...)
-		if err != nil {
-			t.Fatal(err)
+		r := cn.RunGit(append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--"}, under...)...)
+		if r.Code != 0 {
+			t.Fatal(r.Stderr)
 		}
 		var rels []string
-		for _, f := range files {
-			rels = append(rels, f.Filepath)
+		for _, entry := range strings.Split(r.Stdout, "\x00") {
+			if len(entry) > 3 && !strings.HasSuffix(entry, "/") {
+				rels = append(rels, entry[3:])
+			}
 		}
 		return rels
 	}
@@ -95,15 +107,15 @@ func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
 	}
 	for _, rel := range append(whole, "notes/x.md", "index.md", "spaces/~/bob/x.md", "sub/s.md") {
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		was, werr := cn.IsUncommitted(path)
-		is, err := cn.isUnversioned(path)
-		if was != is || werr != nil || err != nil {
-			t.Errorf("%s held: %v %v, git status said %v %v", rel, is, err, was, werr)
+		was := slices.Contains(whole, rel)
+		is, err := cn.IsUncommitted(path)
+		if was != is || err != nil {
+			t.Errorf("%s held: %v %v, git status said %v", rel, is, err, was)
 		}
 	}
-	files, err := cn.GitUncommitted()
-	if err != nil {
-		t.Fatal(err)
+	files, err := cn.UncommittedFiles()
+	if err != nil || !slices.Equal(uncommittedFilesRels(files), whole) {
+		t.Fatalf("the Uncommitted list: %v %v, git status said %q", files, err, whole)
 	}
 	listed, err := cn.UncommittedEntries()
 	if err != nil || len(listed) != len(files) {
@@ -187,5 +199,89 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 				t.Errorf("the history failed, and %s went on as if nothing were uncommitted (said %q)", name, said)
 			}
 		})
+	}
+}
+
+// A page's uncommitted change as a patch: all of a file git never saw, a
+// committed file's change, none for a file as committed; an error, not
+// "", where the history couldn't say (a broken repository, a status that
+// failed) or the file isn't the wiki's.
+func TestUncommittedDiffOfAPage(t *testing.T) {
+	cn := importOpContent(t)
+	path, ctx := filepath.Join(cn.Cfg.Data, "a.md"), t.Context()
+	versionsTestWrite(t, cn, "a.md", "# A\nnew\n", "")
+	if d, err := cn.UncommittedDiff(ctx, path); err != nil || !strings.Contains(d, "+# A\n+new") {
+		t.Errorf("never committed: %q %v", d, err)
+	}
+	versionsTestWrite(t, cn, "a.md", "# A\nnew\n", "Create a")
+	if d, err := cn.UncommittedDiff(ctx, path); err != nil || d != "" {
+		t.Errorf("as committed: %q %v", d, err)
+	}
+	versionsTestWrite(t, cn, "a.md", "# A\nchanged\n", "")
+	if d, err := cn.UncommittedDiff(ctx, path); err != nil || !strings.Contains(d, "-new\n+changed") {
+		t.Errorf("changed: %q %v", d, err)
+	}
+	if d, err := cn.UncommittedDiff(ctx, filepath.Join(t.TempDir(), "x.md")); err == nil {
+		t.Errorf("outside the wiki: %q, no error", d)
+	}
+	failingGit(t, "status")
+	if d, err := cn.UncommittedDiff(ctx, path); err == nil {
+		t.Errorf("status failed: %q, no error", d)
+	}
+}
+
+// Whether a page's file is uncommitted, and else when it was committed
+// last under its name; where git fails (its status, its log), ok false,
+// so that the answer is not kept as the page's.
+func TestPageChangeOfAPage(t *testing.T) {
+	cn := importOpContent(t)
+	path := filepath.Join(cn.Cfg.Data, "a.md")
+	versionsTestWrite(t, cn, "a.md", "# A\n", "")
+	if dirty, at, ok := cn.PageChange("a.md", path); !dirty || !at.IsZero() || !ok {
+		t.Errorf("never committed: %v %v %v", dirty, at, ok)
+	}
+	versionsTestWrite(t, cn, "a.md", "# A\n", "Create a")
+	if dirty, at, ok := cn.PageChange("a.md", path); dirty || at.IsZero() || !ok {
+		t.Errorf("committed: %v %v %v", dirty, at, ok)
+	}
+	if dirty, at, ok := cn.PageChange("b.md", filepath.Join(cn.Cfg.Data, "b.md")); dirty || !at.IsZero() || !ok {
+		t.Errorf("no such file: %v %v %v", dirty, at, ok)
+	}
+	versionsTestWrite(t, cn, "a.md", "# A\nmore\n", "")
+	if dirty, _, ok := cn.PageChange("a.md", path); !dirty || !ok {
+		t.Errorf("changed: %v %v", dirty, ok)
+	}
+	versionsTestWrite(t, cn, "a.md", "# A\n", "")
+	real := os.Getenv("PATH")
+	for _, sub := range []string{"status", "log"} {
+		failingGit(t, sub)
+		if _, _, ok := cn.PageChange("a.md", path); ok {
+			t.Errorf("%s failing: ok", sub)
+		}
+		t.Setenv("PATH", real)
+	}
+}
+
+// A page's diffs (a version's, a range's, what isn't committed) are of
+// its own text, whatever a .gitattributes committed in the wiki says: a
+// sync or a hand edit can put "*.md -diff" there, which made each a
+// "Binary files … differ".
+func TestPageDiffsAreOfTheFilesOwnText(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	versionsTestWrite(t, cn, ".gitattributes", "*.md -diff\n", "Attributes")
+	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
+	second := versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
+	path, ctx := filepath.Join(cn.Cfg.Data, "a.md"), t.Context()
+	entries := []history.GitEntry{{Sha: second, Path: "a.md"}, {Sha: first, Path: "a.md"}}
+	versionsTestWrite(t, cn, "a.md", "# A\nthree\n", "")
+	got := map[string]string{}
+	got["VersionDiff"], _ = cn.VersionDiff(ctx, path, entries, second)
+	got["DiffRange"], _ = cn.DiffRange(ctx, first, second, path, path)
+	got["UncommittedDiff"], _ = cn.UncommittedDiff(ctx, path)
+	for op, want := range map[string]string{"VersionDiff": "-one\n+two", "DiffRange": "-one\n+two", "UncommittedDiff": "-two\n+three"} {
+		if !strings.Contains(got[op], want) {
+			t.Errorf("%s: %q, want it to have %q", op, got[op], want)
+		}
 	}
 }

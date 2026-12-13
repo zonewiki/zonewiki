@@ -353,7 +353,7 @@ type uncommitted map[string]bool
 
 func (u uncommitted) has(cn *Content, rel, path string) (bool, error) {
 	if u == nil {
-		held, err := cn.isUnversioned(path)
+		held, err := cn.IsUncommitted(path)
 		if err != nil {
 			return false, pendingUnknown(err)
 		}

@@ -69,7 +69,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 	if !reflect.DeepEqual(entries[0].Tasks, []string{"1"}) || entries[1].Tasks != nil {
 		t.Errorf("the tasks named: %q, %q", entries[0].Tasks, entries[1].Tasks)
 	}
-	// A page's own log reads it the same way, and so does commitOf.
+	// A page's own log reads it the same way, and so does CommitOf.
 	versions := must(cn.GitLog(filepath.Join(cn.Cfg.Data, "notes (MCP).md"), 0))
 	if len(versions) != 1 || versions[0].ByAssistant() || history.VersionLabel(versions[0], versions) != "Update notes (MCP)" {
 		t.Errorf("the page named so: %+v", versions)
@@ -78,11 +78,11 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 	if len(versions) != 2 || !versions[1].ByAssistant() || history.VersionLabel(versions[1], versions) != "Edited" {
 		t.Errorf("the token's edit: %+v", versions)
 	}
-	if _, what, ok := cn.commitOf(entries[2].Sha); !ok || what != "Update p" {
-		t.Errorf("commitOf: %q %v", what, ok)
+	if _, what, ok := cn.CommitOf(entries[2].Sha); !ok || what != "Update p" {
+		t.Errorf("CommitOf: %q %v", what, ok)
 	}
-	if _, what, ok := cn.commitOf(entries[3].Sha); !ok || what != "Update notes (MCP)" {
-		t.Errorf("commitOf a person's: %q %v", what, ok)
+	if _, what, ok := cn.CommitOf(entries[3].Sha); !ok || what != "Update notes (MCP)" {
+		t.Errorf("CommitOf a person's: %q %v", what, ok)
 	}
 }
 

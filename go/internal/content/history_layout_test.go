@@ -99,7 +99,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			setup := headSHA(t, cn)
 			ghost := fileText(t, at("spaces/~/ghost/g.md"))
 			sha := c.do(t, cn)
-			for _, f := range must(cn.GitUncommitted()) {
+			for _, f := range must(cn.UncommittedFiles()) {
 				if _, ok := left[f.Filepath]; ok {
 					t.Errorf("left uncommitted: %s", f.Filepath)
 				}

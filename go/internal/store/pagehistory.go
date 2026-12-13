@@ -1,8 +1,8 @@
 // A page's history as git keeps it, read for the layers above, which ask
 // these operations and pass git no arguments of their own: a file's log
-// (FileLog), what a page's file
-// has not yet committed (UncommittedDiff, PageChange). Beside versions.go,
-// which reads a page's versions from such a log. Who may see any of it is
+// (FileLog). What a page's file has not yet committed, and a version's
+// diff, are content's, from the history (content/unversioned.go,
+// versions.go). Who may see any of it is
 // decided above, with the same inputs as before; these only read. What
 // diffs or counts a file's lines reads the files' own text: not what the
 // repository's config (diff.external, a textconv) or a committed
@@ -17,7 +17,6 @@ import (
 	"time"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/storage"
 )
 
 // FileLog: the commits of the file rel (relative to the wiki), newest
@@ -80,69 +79,6 @@ func (st *Store) parseFileLog(out, rel string) []GitEntry {
 		entries = append(entries, e)
 	}
 	return entries
-}
-
-// UncommittedDiff: what is changed in the file at path since its last
-// commit, as a patch (a file never committed: all of it added); "" for
-// none. An error where git couldn't say (a failed or timed-out status or
-// diff), not "" as if there were none.
-func (st *Store) UncommittedDiff(path string) (string, error) {
-	rel, _ := st.WikiRel(path)
-	status := st.RunGit("status", "--porcelain", "--", rel)
-	if status.Code != 0 {
-		return "", fmt.Errorf("git couldn't say whether %s is committed (exit %d): %s", rel, status.Code, strings.TrimSpace(status.Stderr))
-	}
-	if strings.HasPrefix(status.Stdout, "??") {
-		// --no-index exits 1 where the files differ, as a new one always
-		// does from /dev/null: an answer, which is never empty (an empty
-		// file is still "new file mode"). An exit 1 with nothing is a
-		// failure: a file it couldn't read, a git that couldn't start.
-		r := st.ownDiff("", "diff", "--no-textconv", "--no-ext-diff", "--no-index", "--", "/dev/null", rel)
-		if r.Code != 0 && (r.Code != 1 || r.Stdout == "") {
-			return "", fmt.Errorf("git couldn't show %s (exit %d): %s", rel, r.Code, strings.TrimSpace(r.Stderr))
-		}
-		return r.Stdout, nil
-	}
-	// diff-files, not diff: git diff writes back the index it has
-	// refreshed, GIT_OPTIONAL_LOCKS or not, and a commit beside it fails.
-	r := st.ownDiff("", "diff-files", "--no-textconv", "--no-ext-diff", "-p", "--", rel)
-	if r.Code != 0 {
-		return "", fmt.Errorf("git couldn't show what changed in %s (exit %d): %s", rel, r.Code, strings.TrimSpace(r.Stderr))
-	}
-	return r.Stdout, nil
-}
-
-// PageChange: whether the page's file differs from its last commit, or
-// was never committed (dirty; git status of rel, the file as the page's
-// slug names it), and else when the file at path (where the page's slug
-// leads) was last committed under this name (zero where git has no such
-// commit or couldn't say); ok false where git failed (what it gave then
-// is no answer to keep).
-func (st *Store) PageChange(rel, path string) (dirty bool, at time.Time, ok bool) {
-	// Single-file status: much cheaper than the whole tree's. Without the
-	// optional lock, so that asking doesn't write the index it is stamped by
-	// (git refreshes it after a look, for as long as a file is as new as it).
-	r := st.RunGit("status", "--porcelain", "--untracked-files=all", "--", rel)
-	if strings.TrimSpace(r.Stdout) != "" {
-		return true, time.Time{}, r.Code == 0
-	}
-	ok = r.Code == 0
-	if rel, in := st.WikiRel(path); in {
-		// The file is as committed under this name, so its latest version is
-		// this name's (the history's Log of one name, not followed through
-		// moves, which would walk the whole history: 0.1 s at 200,000
-		// commits, where the commit-graph's filters answer in 5 ms).
-		h, ctx, cancel, err := st.history()
-		if err == nil {
-			err = h.Log(ctx, storage.LogAsk{Rel: rel, Max: 1}, func(c storage.Change) bool {
-				at = c.At
-				return false
-			})
-			cancel()
-		}
-		ok = ok && err == nil
-	}
-	return false, at, ok
 }
 
 // ownDiff: RunGitIn for a git that diffs or counts lines (its args with

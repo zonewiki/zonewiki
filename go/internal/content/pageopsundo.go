@@ -159,7 +159,7 @@ func (cn *Content) UndoAsked(user access.Asker, versions []string) (*undoAsk, er
 // commits, recentCommits: none where the history couldn't say, then
 // every change is refused as too old).
 func (a *undoAsk) take(cn *Content, user access.Asker, v string, recent history.RecentCommits) error {
-	sha, subject, ok := cn.commitOf(strings.ToLower(strings.TrimSpace(v)))
+	sha, subject, ok := cn.CommitOf(strings.ToLower(strings.TrimSpace(v)))
 	if !ok {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
 	}
@@ -669,7 +669,7 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 		sha, err = cn.undoWrittenAbove(user, plan, tw, message+suffix)
 	}
 	if err == nil && sha != "" {
-		done.Sha, _, _ = cn.commitOf(sha)
+		done.Sha, _, _ = cn.CommitOf(sha)
 	}
 	return done, err
 }

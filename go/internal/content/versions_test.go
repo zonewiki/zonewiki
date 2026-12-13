@@ -199,3 +199,64 @@ func TestAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 		t.Errorf(".git gone: refused, %v", err)
 	}
 }
+
+// A version's diff is what its commit did to the page: an edit its lines,
+// a rename both names (the one before from the next older entry). A sha
+// that is none of the page's versions as its reader has them (a commit
+// of another page, one git doesn't know) is no diff (ok false), not an
+// empty one, nor what that commit did; so is a path outside the wiki. A
+// range across the rename is the page's change from its file then.
+func TestAVersionsDiffIsWhatItsCommitDid(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	entries, first, second, moved, third, _ := versionsTestPage(t, cn)
+	other := versionsTestWrite(t, cn, "o.md", "# O\nsecret\n", "Create o")
+	now := filepath.Join(cn.Cfg.Data, "c.md")
+	ctx := t.Context()
+	if d, ok := cn.VersionDiff(ctx, now, entries, second); !ok || !strings.Contains(d, "-one") || !strings.Contains(d, "+two") {
+		t.Errorf("the update: %v %q", ok, d)
+	}
+	if d, ok := cn.VersionDiff(ctx, now, entries, third[:7]); !ok || !strings.Contains(d, "-two") || !strings.Contains(d, "+three") {
+		t.Errorf("the update after the rename, by its short sha: %v %q", ok, d)
+	}
+	if d, ok := cn.VersionDiff(ctx, now, entries, moved); !ok || !strings.Contains(d, "rename from a.md") || !strings.Contains(d, "rename to c.md") {
+		t.Errorf("the rename: %v %q", ok, d)
+	}
+	for _, sha := range []string{other, "0123456789abcdef"} {
+		if d, ok := cn.VersionDiff(ctx, now, entries, sha); ok || d != "" {
+			t.Errorf("%s, none of the page's versions: %q %v", sha, d, ok)
+		}
+	}
+	if d, ok := cn.VersionDiff(ctx, filepath.Join(t.TempDir(), "x.md"), []history.GitEntry{{Sha: second, Path: "../x.md"}}, second); ok {
+		t.Errorf("a path outside the wiki: %q", d)
+	}
+	a := filepath.Join(cn.Cfg.Data, "a.md")
+	if d, ok := cn.DiffRange(ctx, first, third, a, now); !ok || !strings.Contains(d, "-one") || !strings.Contains(d, "+three") {
+		t.Errorf("the range across the rename: %v %q", ok, d)
+	}
+	if d, ok := cn.DiffRange(ctx, "0123456789abcdef", third, a, now); ok {
+		t.Errorf("a range from a sha git doesn't know: %q", d)
+	}
+}
+
+// What a commit's pages named before it is the history's text in its
+// parent: "" where the parent hasn't the file; an error, never "", where
+// it couldn't be read (its blob gone from .git/objects).
+func TestTextBeforeTellsNoneFromCouldntRead(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
+	if text, err := cn.TextBefore(first, "a.md"); text != "# A\none\n" || err != nil {
+		t.Errorf("a at its commit: %q %v", text, err)
+	}
+	if text, err := cn.TextBefore(first, "b.md"); text != "" || err != nil {
+		t.Errorf("b, not in it: %q %v", text, err)
+	}
+	blob := strings.TrimSpace(cn.RunGit("rev-parse", first+":a.md").Stdout)
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, ".git", "objects", blob[:2], blob[2:])); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := cn.TextBefore(first, "a.md"); err == nil {
+		t.Errorf("a damaged text read as %q", text)
+	}
+}

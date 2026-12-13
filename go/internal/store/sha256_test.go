@@ -46,12 +46,6 @@ func TestSHA256CommitIDsAreCommits(t *testing.T) {
 	if log, err := st.FileLog(head, "a.md", 0); err != nil || len(log) != 2 {
 		t.Errorf("FileLog before the deletion: %+v %v", log, err)
 	}
-	if sha, _, ok := st.CommitOf(head); !ok || sha != head {
-		t.Errorf("CommitOf: %q %v", sha, ok)
-	}
-	if sha, _, ok := st.CommitOf(head[:12]); !ok || sha != head {
-		t.Errorf("CommitOf its start: %q %v", sha, ok)
-	}
 	for _, s := range []string{head, head[:7], strings.Repeat("0", 40)} {
 		if !history.ShaRE.MatchString(s) {
 			t.Errorf("%q is no commit id", s)

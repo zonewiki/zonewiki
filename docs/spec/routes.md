@@ -108,7 +108,7 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 | POST   | `/watch`              | Watch a page (`page`) or a folder (`folder`), or with `on=0` no longer; back to `back`, else the page (Watching pages in `docs/spec/navigation.md`) |
 | POST   | `/watch/read`         | Mark all read: every watched page's news is read; back to `back`, else the watched changes |
 | GET    | `/page/_deleted`      | Auto-generated list of pages deleted from git history, with one-click restore (git only) |
-| GET    | `/uncommitted`        | Uncommitted Changes: the files changed since their last commit that the user sees (git only; 404 without) |
+| GET    | `/uncommitted`        | Uncommitted Changes: the files changed since their last commit that the user sees (git only; 404 without); a file moved by hand with `git mv` and not committed is two rows, its old name and its new one, as the history's `Unversioned` lists them (git status `--no-renames`), and so it is for a write that commits what is pending first (`KeepPendingPages`) |
 | GET    | `/diff-uncommitted/<slug>` | What a page's uncommitted change is, against its last commit (git only) |
 | GET    | `/api/uncommitted`    | JSON `[{ slug, title, filepath }]`: the uncommitted files the user sees (the status badge's count); 500 `{ error }` where git can't say which they are (as `/uncommitted`; git's words in the log alone), never an empty list |
 | POST   | `/api/commit-all`     | Commit every uncommitted file the user may commit, each in its own commit; `{ committed, files }` (400 without git; 500 `{ error }`, nothing committed, where git can't say which are uncommitted) |

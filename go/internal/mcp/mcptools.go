@@ -8,6 +8,7 @@
 package mcp
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"path"
@@ -454,7 +455,7 @@ func (tl *Tools) pageChange(slug, path string, entries []wiki.GitEntry, version 
 		return "", ToolErr(strconv.Quote(version) + " is not a version of " + slug + "; history lists them.")
 	}
 	e := entries[i]
-	diff, _ := tl.wk.VersionDiff(path, entries, e.Sha)
+	diff, _ := tl.wk.VersionDiff(context.Background(), path, entries, e.Sha)
 	if diff == "" {
 		diff = "(no changes)"
 	}
@@ -479,7 +480,7 @@ func (tl *Tools) pageLog(user asker.Asker, path, raw string) ([]wiki.GitEntry, e
 // with changes not committed yet, those user sees; none where there are
 // none; where git can't say which they are, that it can't.
 func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
-	files, err := tl.wk.GitUncommitted()
+	files, err := tl.wk.UncommittedFiles()
 	if err != nil {
 		oplog.Logf("which files aren't committed: %v", err) // git's words may name any file
 		return []string{"Couldn't tell which files aren't committed yet (see Zonewiki's log)."}

@@ -2,7 +2,7 @@
 // them: what the undo offers (UndoOffers' latest: recentCommits) and the
 // task undo's order read of the latest ones (B6.4b1 and b2 move them onto
 // it); one commit by its id, for the undo and what Changes says of one
-// (commitOf).
+// (CommitOf).
 
 package content
 
@@ -61,11 +61,11 @@ func (cn *Content) recentCommits() history.RecentCommits {
 	return out
 }
 
-// commitOf: the commit a version names (a sha or its start, at least 7
+// CommitOf: the commit a version names (a sha or its start, at least 7
 // digits), whole, and what it says it did (history.CommitWhat: its
 // subject, an assistant's without its mark); false for none, and where
 // the history couldn't say.
-func (cn *Content) commitOf(version string) (sha, what string, ok bool) {
+func (cn *Content) CommitOf(version string) (sha, what string, ok bool) {
 	if !history.ShaRE.MatchString(version) {
 		return "", "", false
 	}
