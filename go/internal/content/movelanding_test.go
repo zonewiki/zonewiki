@@ -1,11 +1,13 @@
 package content
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 )
 
@@ -131,5 +133,144 @@ func TestAMovesTaskLinksLandInTheMoversCommit(t *testing.T) {
 	}
 	if st := gitOf(t, cn, "status", "--porcelain"); strings.TrimSpace(st) != "" {
 		t.Errorf("left uncommitted: %s", st)
+	}
+}
+
+// moveLandingDevTask: a dev list of alice's with a task linking the page
+// spaces/dev/x, and a task "Other" in the main space's team list, all
+// committed; the team list's open file.
+func moveLandingDevTask(t *testing.T, cn *Content) string {
+	t.Helper()
+	ref, err := cn.CreateListOp(access.AsUser("alice"), "devboard", false, false, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := jsonobj.Obj{}
+	data.Set("title", "See [[spaces/dev/x]]")
+	data.Set("list", ref)
+	if _, err := cn.CreateTask(access.AsUser("alice"), data, "Create task"); err != nil {
+		t.Fatal(err)
+	}
+	newTestTask(t, cn, "alice", "Other", false)
+	return filepath.Join(cn.Cfg.Data, "_tasks/lists/team/tasks.json")
+}
+
+// A move within dev re-points dev's task links in the mover's commit, and
+// that commit holds no other place's task files: the main space's closed
+// task of a past month, waiting to be filed, stays where it is, and bob,
+// outside dev, is told of nothing.
+func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
+	cn, _ := gitMoveWiki(t)
+	team := moveLandingDevTask(t, cn)
+	raw, err := os.ReadFile(team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tasks []map[string]any
+	if err := json.Unmarshal(raw, &tasks); err != nil {
+		t.Fatal(err)
+	}
+	keep, shut := []map[string]any{}, []map[string]any{}
+	for _, x := range tasks {
+		if x["title"] == "Other" {
+			x["closed_at"] = "2025-01-15T10:00:00"
+			shut = append(shut, x)
+		} else {
+			keep = append(keep, x)
+		}
+	}
+	for f, v := range map[string]any{team: keep, filepath.Join(filepath.Dir(team), "closed.json"): shut} {
+		b, _ := json.MarshalIndent(v, "", "  ")
+		if err := os.WriteFile(f, append(b, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := cn.GitCommit("carol", "Hand edit", cn.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	before := pastContentChangesSay(cn, "bob")
+	if err := moveLandingPage(cn, "spaces/dev/x", "spaces/dev/x9", func() {}); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitOf(t, cn, "show", "--format=%s", "--name-only", "HEAD"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "spaces/dev/_tasks/") {
+		t.Errorf("the mover's commit:\n%s", got)
+	}
+	if after := pastContentChangesSay(cn, "bob"); after != before {
+		t.Errorf("bob, outside dev, is told:\n%s", strings.TrimPrefix(after, before))
+	}
+	if !strings.Contains(moveLandingDevList(t, cn), "[[spaces/dev/x9]]") {
+		t.Error("dev's task link isn't re-pointed")
+	}
+}
+
+// moveLandingDevList: the text of dev's task files (its lists' open
+// files), joined.
+func moveLandingDevList(t *testing.T, cn *Content) string {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, "spaces/dev/_tasks/lists/*/tasks.json"))
+	var out string
+	for _, f := range files {
+		out += moveLandingFile(cn, strings.TrimPrefix(f, cn.Cfg.Data+"/"))
+	}
+	return out
+}
+
+// A task file of another place that can't be read doesn't keep a move's
+// own task links from being re-pointed: the mover's read is of the
+// places where the pages went alone (the bad file's own links left,
+// said). One of those that can't be read leaves their links, said
+// (never read as "no tasks").
+func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
+	cn, _ := gitMoveWiki(t)
+	team := moveLandingDevTask(t, cn)
+	if err := os.WriteFile(team, []byte("{not json\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.GitCommit("carol", "Break", cn.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	// The bad file's own links can't be looked at: said (linkErrors), the
+	// move made.
+	if err := moveLandingPage(cn, "spaces/dev/x", "spaces/dev/x9", func() {}); moveLandingFile(cn, "spaces/dev/x9.md") == "" || (err != nil && !strings.Contains(err.Error(), "re-pointed")) {
+		t.Fatalf("moved past another place's bad file: %v", err)
+	}
+	if got := moveLandingDevList(t, cn); !strings.Contains(got, "[[spaces/dev/x9]]") {
+		t.Errorf("dev's task link isn't re-pointed: %s", got)
+	}
+	if moveLandingFile(cn, "_tasks/lists/team/tasks.json") != "{not json\n" {
+		t.Error("the bad file is changed")
+	}
+	devs, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, "spaces/dev/_tasks/lists/*/tasks.json"))
+	if len(devs) != 1 {
+		t.Fatalf("dev's files: %v", devs)
+	}
+	if err := os.WriteFile(devs[0], []byte("{not json\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.GitCommit("carol", "Break dev", cn.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	if err := moveLandingPage(cn, "spaces/dev/x9", "spaces/dev/x8", func() {}); err == nil || moveLandingFile(cn, "spaces/dev/x8.md") == "" {
+		t.Errorf("a bad file where the pages went: %v, page moved %v", err, moveLandingFile(cn, "spaces/dev/x8.md") != "")
+	}
+	if got := moveLandingFile(cn, strings.TrimPrefix(devs[0], cn.Cfg.Data+"/")); got != "{not json\n" {
+		t.Errorf("dev's bad file: %q", got)
+	}
+}
+
+// A folder's move onto a page there already that links to a moved page
+// is refused, both pages as they were: the destination is expected
+// absent.
+func TestAMoveOntoALinkingPageLosesNothing(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"# X\n", "# X\n\n[[a/y]]\n"} {
+		cn := moveWiki(t)
+		putFile(t, cn, "a/x.md", []byte(text))
+		putFile(t, cn, "a/y.md", []byte("# Y\n"))
+		putFile(t, cn, "b/x.md", []byte("# BX\n\nsee [[a/x]]\n"))
+		_, _, err := cn.MoveFolder(access.AsUser("alice"), "a", "b", "Move", nil)
+		if err == nil || moveLandingFile(cn, "b/x.md") != "# BX\n\nsee [[a/x]]\n" || moveLandingFile(cn, "a/x.md") != text {
+			t.Errorf("%q: %v; b/x %q a/x %q", text, err, moveLandingFile(cn, "b/x.md"), moveLandingFile(cn, "a/x.md"))
+		}
 	}
 }

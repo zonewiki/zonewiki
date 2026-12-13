@@ -127,11 +127,13 @@ func movesChained(pairs [][2]string, paths map[string]string) error {
 // mover's landing (texts: the moved pages' new texts, their old files
 // taken away, the re-pointed pages the mover writes beside where the
 // pages went, MayFail); and the re-pointed pages of the other places
-// (theirs), written after it.
+// (theirs), written after it; dests: every moved page's new file, each
+// expected absent (its zero stamp), never at a stamp of at.
 type moveFiles struct {
 	kept          [][2]string
 	texts, theirs []pagefiles.FileWrite
 	at            map[string]storage.Stamp
+	dests         map[string]bool
 }
 
 // written: the files a move writes of the pages, for othersFirst.
@@ -152,7 +154,7 @@ func (m moveFiles) written() []string {
 // known. Another page that can't be read keeps its links (errs:
 // linkErrors).
 func (cn *Content) movedFiles(user access.Asker, pairs [][2]string, moves, paths map[string]string, into func(place.Place) bool, to []place.Place, plan UploadPlan) (moveFiles, []error, error) {
-	m := moveFiles{at: map[string]storage.Stamp{}}
+	m := moveFiles{at: map[string]storage.Stamp{}, dests: map[string]bool{}}
 	texts := map[string]pagefiles.FileWrite{} // a moved page's new text by its new file
 	var repointed []pagefiles.FileWrite
 	pages, errs := cn.relinkPages()
@@ -175,6 +177,7 @@ func (cn *Content) movedFiles(user access.Asker, pairs [][2]string, moves, paths
 		}
 	}
 	for _, pr := range pairs {
+		m.dests[pr[1]] = true
 		if _, read := m.at[pr[0]]; !read {
 			return m, nil, &pagefiles.FileErr{Path: pr[0], Err: errPagesUnlisted}
 		}
@@ -212,7 +215,11 @@ func (cn *Content) landMove(user access.Asker, m moveFiles, plan UploadPlan, to 
 		files = append(files, fileLand{path: k[1], from: k[0], fromAt: m.at[k[0]]})
 	}
 	for _, f := range m.texts {
-		files = append(files, fileLand{path: f.Path, text: f.Text, at: m.at[f.Path], mayFail: f.MayFail})
+		at := m.at[f.Path]
+		if m.dests[f.Path] {
+			at = storage.Stamp{} // a moved page's new file: expected absent
+		}
+		files = append(files, fileLand{path: f.Path, text: f.Text, at: at, mayFail: f.MayFail})
 	}
 	l := store.Landing{User: user.Name, Message: message}
 	for _, c := range plan.Copies {
@@ -253,31 +260,31 @@ func (cn *Content) moverWritesTasks(user access.Asker, owner access.Owner, to []
 
 // moverTasks: the write of the tasks whose links rewrite changes, of
 // the owners whose files the mover re-points in their landing
-// (moverWritesTasks), read as user reads them for a write
-// (ReadForWriteLocked) and planned for the landing (PlanLocked: only the
-// files whose tasks change are written); none where no task changes.
-// Under the task files' lock. An error (a file that can't be read)
-// plans none: the move goes on, their links left (linkErrors).
+// (moverWritesTasks), read for it and planned for the landing
+// (PlanLocked: those owners' files alone, so the landing writes no task
+// file outside where the pages went, and only files whose tasks change
+// are written); none where no task changes. Under the task files' lock.
+// An error (a file of those owners' that can't be read) plans none: the
+// move goes on, their links left (linkErrors).
 func (cn *Content) moverTasks(user access.Asker, to []place.Place, rewrite func(access.Owner, string) string) (taskfiles.TaskLanding, error) {
-	active, closed, err := cn.TaskFiles.ReadForWriteLocked(user)
-	if err != nil {
-		return taskfiles.TaskLanding{}, err
-	}
-	changes := false
-	for _, t := range slices.Concat(active, closed) {
-		if !cn.moverWritesTasks(user, t.Owner, to) {
-			continue
+	var owners []access.Owner
+	for _, o := range cn.TaskFiles.Owners(user) {
+		if cn.moverWritesTasks(user, o, to) {
+			owners = append(owners, o)
 		}
+	}
+	if len(owners) == 0 {
+		return taskfiles.TaskLanding{}, nil
+	}
+	return cn.TaskFiles.PlanLocked(user, owners, func(t *taskfiles.Task) bool {
+		changes := false
 		for _, field := range []*string{&t.Title, &t.Description} {
 			if n := rewrite(t.Owner, *field); *field != "" && n != *field {
 				*field, changes = n, true
 			}
 		}
-	}
-	if !changes {
-		return taskfiles.TaskLanding{}, nil
-	}
-	return cn.TaskFiles.PlanLocked(user, active, closed, true)
+		return changes
+	})
 }
 
 // taskRewrite: what a move does to a task's text, given its files'

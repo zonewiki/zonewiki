@@ -317,9 +317,15 @@ func (s *Store) OwnerTasksStrict(owner Owner) (open, closed []*Task, err error) 
 // ReadForWriteLocked: the open tasks and every closed task user sees
 // (shared and their own), read for a write.
 func (s *Store) ReadForWriteLocked(user asker.Asker) (active, closed []*Task, err error) {
+	return s.readForWrite(user, s.Owners(user))
+}
+
+// readForWrite: the open tasks and every closed task of owners, of
+// user's, read for a write (ReadForWriteLocked).
+func (s *Store) readForWrite(user asker.Asker, owners []Owner) (active, closed []*Task, err error) {
 	s.scope = nil
 	active, closed = []*Task{}, []*Task{}
-	for _, o := range s.Owners(user) {
+	for _, o := range owners {
 		if err := s.baseOwner(user, o, true); err != nil {
 			return nil, nil, err
 		}

@@ -7,16 +7,28 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/taskmodel"
 )
 
-// planLockedLand: PlanLocked of open by user, landed by the test in one
+// planLockedRename: PlanLocked's change that titles the task o1 title.
+func planLockedRename(title string) func(*Task) bool {
+	return func(t *Task) bool {
+		if t.ID != "o1" {
+			return false
+		}
+		t.Title = title
+		return true
+	}
+}
+
+// planLockedLand: PlanLocked of the shared tasks by user, o1 retitled, landed by the test in one
 // landing with a page's text beside the task files (as a move lands its
 // pages with them), Settle called; the plan's error, the landing's.
-func planLockedLand(t *testing.T, f *fixture, user string, open []*Task, expect []storage.Expect) (TaskLanding, error, error) {
+func planLockedLand(t *testing.T, f *fixture, user, title string, expect []storage.Expect) (TaskLanding, error, error) {
 	t.Helper()
 	f.Lock()
 	defer f.Unlock()
-	tl, err := f.PlanLocked(asker.User(user), open, nil, false)
+	tl, err := f.PlanLocked(asker.User(user), []Owner{taskmodel.SharedOwner}, planLockedRename(title))
 	if err != nil {
 		return tl, err, nil
 	}
@@ -37,12 +49,12 @@ func TestAPlannedTaskWriteLandsWithTheCallersFiles(t *testing.T) {
 	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
 	before := f.text(t, "_tasks/tasks.json")
 	f.Lock()
-	tl, err := f.PlanLocked(asker.User("alice"), []*Task{{ID: "o1", Title: "Renamed"}}, nil, false)
+	tl, err := f.PlanLocked(asker.User("alice"), []Owner{taskmodel.SharedOwner}, planLockedRename("Renamed"))
 	if err != nil || f.text(t, "_tasks/tasks.json") != before || !slices.Equal(tl.Touched, []string{"o1"}) || len(tl.Writes) != 1 || len(tl.Expect) != 1 {
 		t.Fatalf("planned: %v, touched %q, %d writes, the file %q", err, tl.Touched, len(tl.Writes), f.text(t, "_tasks/tasks.json"))
 	}
 	f.Unlock()
-	if _, perr, lerr := planLockedLand(t, f, "alice", []*Task{{ID: "o1", Title: "Renamed"}}, nil); perr != nil || lerr != nil {
+	if _, perr, lerr := planLockedLand(t, f, "alice", "Renamed", nil); perr != nil || lerr != nil {
 		t.Fatal(perr, lerr)
 	}
 	if got := f.Open(asker.User("alice")); len(got) != 1 || got[0].Title != "Renamed" || f.text(t, "page.md") != "# Page\n" {
@@ -57,15 +69,44 @@ func TestAPlannedTaskWriteRefusedLeavesTheFiles(t *testing.T) {
 	f := newStore(t, "alice", "bob")
 	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
 	f.viewer = "bob"
-	if tl, perr, _ := planLockedLand(t, f, "bob", []*Task{{ID: "o1", Title: "Bob's"}}, nil); perr == nil || len(tl.Writes) != 0 {
+	if tl, perr, _ := planLockedLand(t, f, "bob", "Bob's", nil); perr == nil || len(tl.Writes) != 0 {
 		t.Errorf("a viewer's plan: %v, %d writes", perr, len(tl.Writes))
 	}
 	f.put(t, "other.md", "by hand\n")
-	_, perr, lerr := planLockedLand(t, f, "alice", []*Task{{ID: "o1", Title: "Renamed"}}, []storage.Expect{{Rel: "other.md"}})
+	_, perr, lerr := planLockedLand(t, f, "alice", "Renamed", []storage.Expect{{Rel: "other.md"}})
 	if perr != nil || !errors.Is(lerr, storage.ErrChanged) {
 		t.Fatalf("refused landing: %v, %v", perr, lerr)
 	}
 	if got := f.Open(asker.User("alice")); len(got) != 1 || got[0].Title != "Task o1" || f.text(t, "page.md") != "" {
 		t.Errorf("after a refused landing: %+v, page %q", got, f.text(t, "page.md"))
+	}
+}
+
+// A plan of some owners' tasks reads and writes their files alone: a
+// file of another owner's user sees that can't be read doesn't stop it
+// and isn't written, nor is an owner user doesn't see planned; one of
+// the owners' own that can't be read refuses the plan, nothing planned.
+func TestAPlannedTaskWriteIsOfItsOwnersFilesAlone(t *testing.T) {
+	f := newStore(t, "alice", "bob")
+	mine := taskmodel.UserOwner("alice")
+	f.write(t, "alice", []*Task{task("o1", mine, ""), task("s1", "", "")}, nil, "Make")
+	f.put(t, "_tasks/tasks.json", "{not json\n")
+	f.Lock()
+	tl, err := f.PlanLocked(asker.User("alice"), []Owner{mine}, planLockedRename("Renamed"))
+	f.Unlock()
+	if err != nil || len(tl.Writes) != 1 || tl.Writes[0].Rel != "spaces/~/alice/_tasks/tasks.json" {
+		t.Fatalf("planned: %v, %+v", err, tl.Writes)
+	}
+	f.Lock()
+	tl, err = f.PlanLocked(asker.User("bob"), []Owner{mine}, planLockedRename("Bob's"))
+	f.Unlock()
+	if err != nil || len(tl.Writes) != 0 {
+		t.Errorf("an owner bob doesn't see: %v, %+v", err, tl.Writes)
+	}
+	f.Lock()
+	tl, err = f.PlanLocked(asker.User("alice"), []Owner{taskmodel.SharedOwner, mine}, planLockedRename("Renamed"))
+	f.Unlock()
+	if err == nil || len(tl.Writes) != 0 {
+		t.Errorf("a bad file of the owners': %v, %+v", err, tl.Writes)
 	}
 }

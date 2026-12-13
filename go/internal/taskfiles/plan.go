@@ -5,6 +5,7 @@
 package taskfiles
 
 import (
+	"slices"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/storage"
 )
@@ -25,18 +26,36 @@ type TaskLanding struct {
 	Touched []string
 }
 
-// PlanLocked plans the write of the open tasks and, withClosed, of every
-// closed task (as WriteBothLocked does: writeLocked, refused whole where
-// user doesn't write in a space whose files it changes), not landing it:
-// the caller lands TaskLanding's writes with its own, in one landing
-// whose Placing is TaskLanding's, then calls Settle, all under Lock. A
-// view held is given back first, as landTasks does. A write that changes
-// no file gives no writes.
-func (s *Store) PlanLocked(user asker.Asker, active, closed []*Task, withClosed bool) (TaskLanding, error) {
+// PlanLocked plans the write of the tasks of owners (of user's) that
+// change makes changes to, not landing it: owners' open and closed tasks
+// read for a write (ReadForWriteLocked's read, of owners alone), change
+// called on each (true: it changed it), then written as WriteBothLocked
+// writes them (writeLocked, refused whole where user doesn't write in a
+// space whose files it changes), only owners' files planned: a file of
+// another owner's is neither read nor written. The caller lands
+// TaskLanding's writes with its own, in one landing whose Placing is
+// TaskLanding's, then calls Settle, all under Lock. A view held is given
+// back first, as landTasks does. No task changed, or a write that
+// changes no file, gives no writes; a file of owners' that can't be read
+// refuses the plan (err), never read as no tasks.
+func (s *Store) PlanLocked(user asker.Asker, owners []Owner, change func(*Task) bool) (TaskLanding, error) {
 	if err := s.mayWrite(user); err != nil {
 		return TaskLanding{}, err
 	}
-	tl, err := s.writeLocked(user, active, closed, withClosed)
+	mine := s.Owners(user)
+	owners = slices.DeleteFunc(slices.Clone(owners), func(o Owner) bool { return !slices.Contains(mine, o) })
+	active, closed, err := s.readForWrite(user, owners)
+	if err != nil {
+		return TaskLanding{}, err
+	}
+	changed := false
+	for _, t := range slices.Concat(active, closed) {
+		changed = change(t) || changed
+	}
+	if !changed {
+		return TaskLanding{}, nil
+	}
+	tl, err := s.writeLocked(user, owners, active, closed, true)
 	if err != nil {
 		s.Touched()
 		return TaskLanding{}, err
