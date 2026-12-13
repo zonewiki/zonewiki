@@ -554,12 +554,13 @@ func UploadPath(target string) (folder, rest string, ok bool) {
 // UploadFolderGlobs: where the uploads are kept, as globs of folders in the
 // wiki (what git is told to store whole, NoDeltaForUploads): the shared
 // ones, every user's and every group's in their folders, every task's in
-// its space's folder, and every private space's in its user's folder (a
-// folder of a personal space that is none keeps no uploads there, and is
-// told no more than to store them whole).
+// its space's folder, and every private space's in its user's folder, its
+// tasks' too (a folder of a personal space that is none keeps no uploads
+// there, and is told no more than to store them whole).
 func UploadFolderGlobs() []string {
 	return []string{"_assets", SpacesDir + "/*/_assets", TaskFilesDir + "/*/_assets", SpacesDir + "/*/" + TaskFilesDir + "/*/_assets",
-		UsersDir + "/*/_assets", UsersDir + "/*/" + TaskFilesDir + "/*/_assets", UsersDir + "/*/*/_assets"}
+		UsersDir + "/*/_assets", UsersDir + "/*/" + TaskFilesDir + "/*/_assets", UsersDir + "/*/*/_assets",
+		UsersDir + "/*/*/" + TaskFilesDir + "/*/_assets"}
 }
 
 // UploadIn: the name of the file rel where rel lies directly in an

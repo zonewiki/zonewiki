@@ -31,7 +31,7 @@ func TestTheKeptFoldersPatterns(t *testing.T) {
 		}
 	}
 	if got := place.UploadFolderGlobs(); !slices.Equal(got, []string{"_assets", "spaces/*/_assets", "_tasks/files/*/_assets", "spaces/*/_tasks/files/*/_assets",
-		"spaces/~/*/_assets", "spaces/~/*/_tasks/files/*/_assets", "spaces/~/*/*/_assets"}) {
+		"spaces/~/*/_assets", "spaces/~/*/_tasks/files/*/_assets", "spaces/~/*/*/_assets", "spaces/~/*/*/_tasks/files/*/_assets"}) {
 		t.Errorf("the uploads' folders: %q", got)
 	}
 }
@@ -163,7 +163,7 @@ func TestUploadInMatchesTheUploadsFolders(t *testing.T) {
 	notTilde := func(part string) bool { return part != "" }
 	for rel, name := range map[string]string{"_assets/x.png": "x.png", "spaces/dev/_assets/.tmp": ".tmp", "_tasks/files/t1/_assets/f": "f",
 		"spaces/dev/_tasks/files/t1/_assets/g": "g", "spaces/~/alice/_assets/a": "a", "spaces/~/alice/_tasks/files/t/_assets/b": "b",
-		"spaces/~/alice/notes/_assets/n": "n"} {
+		"spaces/~/alice/notes/_assets/n": "n", "spaces/~/alice/journal/_tasks/files/t/_assets/c": "c"} {
 		if got, ok := place.UploadIn(rel, notTilde); !ok || got != name {
 			t.Errorf("%s: %q, %v; want %q", rel, got, ok, name)
 		}

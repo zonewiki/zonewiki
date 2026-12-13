@@ -1169,7 +1169,7 @@ func TestNoDeltaForUploads(t *testing.T) {
 	history.NoDeltaForUploads(st.Cfg.Data)
 	history.NoDeltaForUploads(st.Cfg.Data)
 	b, _ := os.ReadFile(path)
-	if want := "*.psd binary\n_assets/** -delta\nspaces/*/_assets/** -delta\n_tasks/files/*/_assets/** -delta\nspaces/*/_tasks/files/*/_assets/** -delta\nspaces/~/*/_assets/** -delta\nspaces/~/*/_tasks/files/*/_assets/** -delta\nspaces/~/*/*/_assets/** -delta\n"; string(b) != want {
+	if want := "*.psd binary\n_assets/** -delta\nspaces/*/_assets/** -delta\n_tasks/files/*/_assets/** -delta\nspaces/*/_tasks/files/*/_assets/** -delta\nspaces/~/*/_assets/** -delta\nspaces/~/*/_tasks/files/*/_assets/** -delta\nspaces/~/*/*/_assets/** -delta\nspaces/~/*/*/_tasks/files/*/_assets/** -delta\n"; string(b) != want {
 		t.Errorf("attributes: %q, want %q", b, want)
 	}
 	if out := st.RunGitEnv(history.GitTimeout, "", []string{"GIT_LITERAL_PATHSPECS=0"}, "check-attr", "delta", "--", "_assets/photo.png", "spaces/~/anna/_assets/a.pdf", "p.md").Stdout; !strings.Contains(out, "_assets/photo.png: delta: unset") ||

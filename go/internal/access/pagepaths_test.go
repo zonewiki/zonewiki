@@ -51,7 +51,8 @@ func TestTheFileRuleTakesUploads(t *testing.T) {
 	t.Parallel()
 	for _, rel := range []string{"notes/x.pdf", "index.md", "_assets/x.png", "spaces/dev/_assets/plan.pdf", "spaces/~/alice/_assets/x.png",
 		"spaces/~/alice/notes/_assets/n.png", "_tasks/files/0b6e-4f/_assets/f.txt", "spaces/dev/_tasks/files/t1/_assets/g.txt",
-		"spaces/~/alice/_tasks/files/t1/_assets/h.txt", "_assets/Scan 1 (final).JPEG"} {
+		"spaces/~/alice/_tasks/files/t1/_assets/h.txt", "spaces/~/alice/journal/_tasks/files/t1/_assets/j.txt",
+		"_assets/Scan 1 (final).JPEG"} {
 		if !fileOK(rel) || !pageRules.FileOK(rel) {
 			t.Errorf("%q refused", rel)
 		}

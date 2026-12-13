@@ -1382,7 +1382,8 @@ A `.git` that is a file naming the repository elsewhere, and a partial clone's p
 ### Uploads
 
 **Uploads are left out of the comparing** (`NoDeltaForUploads`):
-`_assets/** -delta`, `spaces/*/_assets/** -delta`, `_tasks/files/*/_assets/** -delta` and `spaces/*/_tasks/files/*/_assets/** -delta` in the repository's own `.git/info/attributes`, which is in no commit, written at start beside what is there.
+`-delta` for each uploads' folder (`_assets/**`, `spaces/*/_assets/**`, `_tasks/files/*/_assets/**`, `spaces/*/_tasks/files/*/_assets/**`,
+`spaces/~/*/_assets/**`, `spaces/~/*/_tasks/files/*/_assets/**`, `spaces/~/*/*/_assets/**`, `spaces/~/*/*/_tasks/files/*/_assets/**`) in the repository's own `.git/info/attributes`, which is in no commit, written at start beside what is there.
 Images and PDFs have no differences worth finding, and comparing them makes a join many times slower.
 
 ## How big a wiki can be

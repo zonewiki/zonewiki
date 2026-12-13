@@ -88,7 +88,7 @@ func slugOK(slug string) bool { _, ok := SafeSlug(slug); return ok }
 // file put by hand in a page's folder, notes/x.pdf, as a page's name), or
 // an upload, a file in one of the uploads' folders (place.UploadIn: the
 // shared _assets, a space's, a user's, a private space's in its user's
-// folder, a task's files' _assets) under a name an upload may have
+// folder, a task's files' _assets, a private space's task's among them) under a name an upload may have
 // (pagefiles.UploadNamed: no leading ".", so no temp file or staged
 // copy); or a task file or registry (taskfiles.TaskRel: an owner's
 // tasks.json, closed.json, closed-YYYY-MM.json, lists.json in their

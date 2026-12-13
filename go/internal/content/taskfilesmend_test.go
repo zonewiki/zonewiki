@@ -244,3 +244,24 @@ func pastContentWriteRel(t *testing.T, cn *Content, rel, text string) {
 func pastContentGitOut(cn *Content, args ...string) string {
 	return strings.TrimSpace(cn.RunGit(args...).Stdout)
 }
+
+// A private space's task's files left in the main space's folder go to
+// its folder in its user's (spaces/~/alice/journal/_tasks/files/): an
+// upload there is one the file rule names, as any space's task's.
+func TestAMendTakesAPrivateSpacesTaskFilesToIt(t *testing.T) {
+	t.Parallel()
+	cn := spacesWiki(t)
+	cn.Cfg.GitEnabled = true
+	cn.GitSetup()
+	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	listsContentJournalList(t, cn, "todo")
+	pastContentCommitFiles(t, cn, "a carry cut off", map[string]string{"_tasks/files/j-todo/_assets/a.txt": "day"})
+	cn.MendTaskFiles()
+	own := "spaces/~/alice/journal/_tasks/files/j-todo/_assets/a.txt"
+	if got := fileText(t, filepath.Join(cn.Cfg.Data, filepath.FromSlash(own))); got != "day" || pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_tasks/files/j-todo")) {
+		t.Errorf("the task's file in its private space: %q, or still in the main space's folder", got)
+	}
+	if got := pastContentGitOut(cn, "show", "HEAD:"+own); got != "day" {
+		t.Errorf("the moved file isn't committed: %q", got)
+	}
+}
