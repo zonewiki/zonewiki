@@ -209,11 +209,13 @@ func (s *Store) Folders(ctx context.Context, under string) ([]string, error) {
 
 // holdsFile: something that is no folder and no link lies in dir (rel in
 // the wiki) or below it (links aren't followed): a folder is there exactly
-// when something is in it, as in git. A folder below that the name rules
-// refuse (_assets, .git, a misplaced ~) counts as something there and is
-// never read, as the walk reads none (it is the store's own, or the file
-// system's, and may be one the server can't list). An error where a folder
-// on the way that the rules accept can't be listed: it may hold one.
+// when something is in it, as in git. A folder below that the rules refuse
+// but CleanRel takes (_assets, _x, .x, a misplaced ~) is looked into for a
+// file like any other, so one holding only empty folders holds nothing,
+// as in SQLite (settled point 4 of the B6.2 design); one CleanRel refuses
+// (an inner repository's .git, a .zone) counts as something there and is
+// never read. An error where a folder on the way can't be listed: it may
+// hold one.
 func (s *Store) holdsFile(ctx context.Context, dir, rel string) (bool, error) {
 	found := false
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
@@ -224,7 +226,7 @@ func (s *Store) holdsFile(ctx context.Context, dir, rel string) (bool, error) {
 			return err
 		case p == dir || d.Type()&fs.ModeSymlink != 0:
 			return ctx.Err()
-		case d.IsDir() && s.rules.FolderOK(rel+filepath.ToSlash(strings.TrimPrefix(p, dir))):
+		case d.IsDir() && storage.CleanRel(rel+filepath.ToSlash(strings.TrimPrefix(p, dir))):
 			return ctx.Err()
 		}
 		found = true

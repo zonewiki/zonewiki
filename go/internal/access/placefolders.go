@@ -14,14 +14,14 @@ package access
 import (
 	"context"
 	"errors"
-	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 )
@@ -89,61 +89,58 @@ func (ac *Access) FolderMoveRefused(user Asker, from, to string) error {
 // FolderHolds: the files of the pages in the folder from (and below it),
 // A–Z by slug, and whether it holds anything at all but its task folder
 // (_tasks/) and its uploads (_assets/), which stay with the place
-// (RemovePlaceFolder): pages, other files; a part of it that can't be read
-// holds something, so it is never taken for empty, as does an _assets or
-// _tasks that is no real folder (a file, a link), and a page the index
-// holds. Pages the store can't list all of (folderPages) are none in
-// paths, and the folder holds something. others: what else the folder
-// holds that RemovePlaceFolder takes, by paths in the wiki: every file
-// that is no page listed in paths (in a folder the listing never enters,
-// _x or .x, too), and a part that can't be read, but a link (removed
-// alone, what it leads to kept).
+// (RemovePlaceFolder): pages, other files; a part of it the store couldn't
+// read all of (its Entries' error: a folder it can't list, a link on the
+// way, an inner repository's .git) holds something, so it is never taken
+// for empty, as does an _assets or _tasks that is no real folder (a file,
+// a link), and a page the index holds. Pages the store can't list all of
+// (folderPages) are none in paths, and the folder holds something.
+// others: what else the folder holds that RemovePlaceFolder takes, by
+// paths in the wiki, A–Z: every file that is no page listed in paths (in
+// a folder the listing never enters, _x or .x, too), and a part that
+// can't be read (placeUnseen), but a link (removed alone, what it leads
+// to kept).
 func (ac *Access) FolderHolds(from string) (paths []string, holds bool, others []string) {
-	dir := filepath.Join(ac.Cfg.Data, from)
 	pages, err := ac.folderPages(from)
 	if err != nil {
 		oplog.Logf("the pages of %s couldn't be listed: %v", from, err)
 	}
-	w := folderHeld{data: ac.Cfg.Data, dir: dir, listed: map[string]bool{}, holds: len(pages) > 0 || err != nil}
+	holds = len(pages) > 0 || err != nil
+	listed := map[string]bool{}
 	for _, p := range pages {
 		paths = append(paths, p.Path)
-		w.listed[p.Path] = true
+		listed[p.Path] = true
 	}
-	_ = filepath.WalkDir(dir, w.see)
-	return paths, w.holds, w.others
-}
-
-// folderHeld: FolderHolds' walk of dir (in the wiki's folder data), the
-// files of its pages listed: whether it holds anything, and the others.
-type folderHeld struct {
-	data, dir string
-	listed    map[string]bool
-	holds     bool
-	others    []string
-}
-
-// see: FolderHolds' look at one entry of the walk.
-func (w *folderHeld) see(p string, d fs.DirEntry, err error) error {
-	top := filepath.Dir(p) == w.dir && (filepath.Base(p) == taskfiles.DirName || filepath.Base(p) == "_assets")
-	switch {
-	case top && err == nil && d.IsDir():
-		return fs.SkipDir // a real folder (a link's entry is no folder): SkipDir on a file would skip the rest
-	case err != nil && !(p == w.dir && errors.Is(err, fs.ErrNotExist)):
-		w.holds = true
-		w.other(p) // what it holds isn't known
-	case err == nil && !d.IsDir():
-		w.holds = true
-		if !w.listed[p] && !top && d.Type()&fs.ModeSymlink == 0 {
-			w.other(p)
+	kept := []string{from + "/" + taskfiles.DirName, from + "/_assets"}
+	// What lies directly in from too (In), so an _assets or _tasks that is
+	// a file or a link is seen.
+	in := storage.Under(from).But(kept...).And(storage.In(from))
+	err = ac.FileStore().Entries(context.Background(), in, func(e storage.Entry) bool {
+		holds = true
+		if !listed[filepath.Join(ac.Cfg.Data, filepath.FromSlash(e.Rel))] && !slices.Contains(kept, e.Rel) && e.Kind != storage.KindLink {
+			others = append(others, e.Rel)
 		}
+		return true
+	})
+	if err != nil {
+		holds = true
+		others = append(others, placeUnseen(from, err)...)
 	}
-	return nil
+	slices.Sort(others)
+	return paths, holds, others
 }
 
-// other: p is among what else the folder holds.
-func (w *folderHeld) other(p string) {
-	rel, _ := filepath.Rel(w.data, p)
-	w.others = append(w.others, filepath.ToSlash(rel))
+// placeUnseen: what a listing of the folder under that failed with err
+// didn't see, by paths in the wiki: the folders its Skipped names, or
+// under itself where it names none (an entry it couldn't look at, or
+// another error).
+func placeUnseen(under string, err error) []string {
+	var sk *storage.Skipped
+	if errors.As(err, &sk) && len(sk.Folders) > 0 {
+		return slices.Clone(sk.Folders)
+	}
+	oplog.Logf("what is in %s couldn't all be read: %v", under, err)
+	return []string{under}
 }
 
 // UploadsKept: the uploads folder (_assets/) of the place's folder from
@@ -155,9 +152,10 @@ func (ac *Access) UploadsKept(from string) bool {
 }
 
 // UploadFiles: the files of the uploads folder (_assets/) of the place's
-// folder from, by paths in the wiki, and a part of it that can't be read,
-// but a link (removed alone, what it leads to kept): what Make private's
-// end deletes with the folder (RemovePlaceFolder), which git must keep.
+// folder from, by paths in the wiki, A–Z, and a part of it that can't be
+// read (placeUnseen), but a link (removed alone, what it leads to kept):
+// what Make private's end deletes with the folder (RemovePlaceFolder),
+// which git must keep.
 func (ac *Access) UploadFiles(from string) []string {
 	return ac.uploads(from, false)
 }
@@ -165,25 +163,19 @@ func (ac *Access) UploadFiles(from string) []string {
 // uploads: UploadFiles, and the links in from/_assets too where links,
 // then stopping at the first (UploadsKept asks only whether there is one).
 func (ac *Access) uploads(from string, links bool) []string {
-	dir := filepath.Join(ac.Cfg.Data, from, "_assets")
-	if Missing(dir) {
-		return nil
-	}
+	dir := from + "/_assets"
 	var files []string
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		switch {
-		case err == nil && d.IsDir():
-			return nil
-		case err == nil && d.Type()&fs.ModeSymlink != 0 && !links:
-			return nil
+	err := ac.FileStore().Entries(context.Background(), storage.Under(dir), func(e storage.Entry) bool {
+		if e.Kind == storage.KindLink && !links {
+			return true
 		}
-		rel, _ := filepath.Rel(ac.Cfg.Data, p)
-		files = append(files, filepath.ToSlash(rel)) // a file, or a part that can't be read
-		if links {
-			return fs.SkipAll
-		}
-		return nil
+		files = append(files, e.Rel)
+		return !links
 	})
+	if err != nil {
+		files = append(files, placeUnseen(dir, err)...)
+	}
+	slices.Sort(files)
 	return files
 }
 
@@ -193,39 +185,50 @@ func (ac *Access) uploads(from string, links bool) []string {
 // and come back with it (an ended space restored), and nothing of them is
 // lost to a removal. So do its uploads (_assets/) where keepUploads: an
 // End's, which Restore brings back; Make private's end, never restored,
-// deletes them.
+// deletes them. All or none (placeRemoval): what the store couldn't list
+// all of, and an entry changed since it was listed, refuse it with
+// nothing deleted; a removal left uncommitted is WrittenAnyway. A folder
+// that isn't there has nothing to delete.
 func (ac *Access) RemovePlaceFolder(user Asker, folder, message string, keepUploads bool) error {
-	dir := filepath.Join(ac.Cfg.Data, folder)
-	if !pagefiles.IsDir(dir) {
-		return nil
-	}
-	// A link to a folder is never read through: what it leads to isn't the
-	// place's (OwnerHolds refuses it first; this holds beside the removal).
-	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
-		return fmt.Errorf("%s is not a folder", folder)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	l, err := ac.placeRemoval(user, folder, message, keepUploads)
+	if err != nil || len(l.Expect) == 0 { // nothing listed: nothing to delete
 		return err
 	}
-	var removed []string
-	for _, e := range entries {
-		if e.Name() == taskfiles.DirName || keepUploads && e.Name() == "_assets" {
-			continue
-		}
-		p := filepath.Join(dir, e.Name())
-		if err := os.RemoveAll(p); err != nil {
-			return err
-		}
-		removed = append(removed, p)
-	}
-	_ = os.Remove(dir) // fails where its task folder or uploads are left
 	ac.ForgetUsage()
-	if len(removed) == 0 {
+	_, err = ac.Land(l)
+	switch {
+	case err == nil:
 		return nil
+	case errors.Is(err, storage.ErrNotCommitted):
+		return pagefiles.NotCommitted(err)
+	case errors.Is(err, storage.ErrChanged):
+		return refusal.RefuseAs(refusal.RefusedConflict, msgPlaceFolderChanged, folder)
 	}
-	_, err = ac.Land(store.Landing{User: user.Name, Message: message, Paths: removed})
-	return pagefiles.NotCommitted(err)
+	return pagefiles.WriteFailed(msgPlaceFolderNotRemoved.With(folder).String(), err)
+}
+
+// placeRemoval: RemovePlaceFolder's one landing: a removal of every entry
+// the store lists in folder (a link taken away alone, never followed), but
+// its task folder and, where keepUploads, its uploads, each expected at
+// the stamp it was listed with; refused, in words, where the store
+// couldn't list all of it (a folder it can't look at or list, a link on
+// the way, an inner repository's .git), never "nothing there".
+func (ac *Access) placeRemoval(user Asker, folder, message string, keepUploads bool) (store.Landing, error) {
+	l := store.Landing{User: user.Name, Message: message}
+	but := []string{folder + "/" + taskfiles.DirName}
+	if keepUploads {
+		but = append(but, folder+"/_assets")
+	}
+	err := ac.FileStore().Entries(context.Background(), storage.Under(folder).But(but...), func(e storage.Entry) bool {
+		l.Writes = append(l.Writes, storage.Write{Rel: e.Rel})
+		l.Expect = append(l.Expect, storage.Expect{Rel: e.Rel, At: e.At})
+		return true
+	})
+	if err != nil {
+		oplog.Logf("what is in %s couldn't all be read: %v", folder, err)
+		return store.Landing{}, refusal.Refuse(msgPlaceFolderUnread, folder)
+	}
+	return l, nil
 }
 
 // Missing: there is nothing at path, as far as it can be told: a path that

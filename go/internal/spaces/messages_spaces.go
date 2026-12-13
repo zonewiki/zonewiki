@@ -234,6 +234,7 @@ const (
 // Moving a place's folder into another place (moveFolderInto).
 const (
 	msgShareFolderExists message = "There is a folder %q in the wiki already: give the pages' folder another name."
+	msgShareFolderLeft   message = "The pages moved, but nothing else of %s was deleted"
 )
 
 // Changing who is in a group (GroupPeopleOp).

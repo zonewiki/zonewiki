@@ -37,7 +37,8 @@ import (
 // the pages in, which who is in the other place reads: it says nothing of
 // the place they came from. left is the message of the commit that
 // touches from alone, doing a log line's. Returns why nothing moved (err),
-// or that it moved but not all of it is committed (uncommitted).
+// or that it moved but not all of it is committed, or the rest of from
+// is left there (uncommitted).
 func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
 	if sps.SafePath(folder+"/page") == "" {
 		return nil, sps.UnsafeRefusal(user, folder+"/page", folder, true)
@@ -68,8 +69,12 @@ func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths 
 	}
 	// What else is left is deleted with the folder, but for its task folder
 	// and its uploads (RemovePlaceFolder): kept in git, as planSpaceEnd
-	// refused it otherwise (endUnkeptRefused).
+	// refused it otherwise (endUnkeptRefused). All or none: where nothing of
+	// it was deleted, the answer says the pages moved and the rest is left.
 	if err := sps.RemovePlaceFolder(user, from, left, true); err != nil {
+		if !pagefiles.WrittenAnyway(err) {
+			err = pagefiles.WriteFailed(msgShareFolderLeft.With(from).String(), err)
+		}
 		uncommitted = content.ErrOrElse(uncommitted, err)
 	}
 	return uncommitted, nil

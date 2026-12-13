@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -233,9 +232,10 @@ func joinRel(folder, name string) string {
 // the folder of one of the scope's Prefixes, its way there judged a part
 // at a time as the walk from the top would (wayTo): what isn't in the
 // scope is never read. A folder below the top that can't be listed, an
-// entry that can't be looked at, and one in the scope that CleanRel
-// refuses but git's own .git and .zone (a "git~1", ".GIT": its files the
-// store never names, so not all was seen) are skipped and named
+// entry that can't be looked at, a link on the way to the scope's folder
+// or at it, and one in the scope that CleanRel refuses below the top (an
+// inner repository's .git, a .zone, a "git~1", ".GIT": its files the store
+// never names, so not all was seen) are skipped and named
 // (storage.Skipped); the top that can't be listed, and ctx's end, end it
 // with their error.
 func (f files) Entries(ctx context.Context, in storage.Scope, see func(storage.Entry) bool) error {
@@ -264,17 +264,26 @@ func (f files) Entries(ctx context.Context, in storage.Scope, see func(storage.E
 // wayTo: the path of folder ("" the top) for a walk from it, each folder
 // on the way visited as the walk from the top visits it (lstat, visit):
 // false where the walk from the top would not go in (a part not there, a
-// link, a file, a name CleanRel refuses, one it couldn't look at: visit
-// has said so).
+// file, a name CleanRel refuses, one it couldn't look at: visit has said
+// so). A link on the way, or at folder itself, is skipped and named: what
+// it reaches isn't read, and isn't nothing (settled point 2 of the B6.2
+// design).
 func (w *entriesWalk) wayTo(folder string) (string, bool, error) {
 	p := w.s.root
 	if folder == "" {
 		return p, true, nil
 	}
 	parts := strings.Split(folder, "/")
-	for _, part := range parts[:len(parts)-1] {
+	for i, part := range parts {
 		p = filepath.Join(p, part)
 		st, err := os.Lstat(p)
+		if err == nil && st.Mode()&fs.ModeSymlink != 0 {
+			w.skip(strings.Join(parts[:i+1], "/"), "a link on the way, which the store reads through none", true)
+			return "", false, nil
+		}
+		if i == len(parts)-1 {
+			break
+		}
 		var d fs.DirEntry
 		if st != nil {
 			d = fs.FileInfoToDirEntry(st)
@@ -283,7 +292,16 @@ func (w *entriesWalk) wayTo(folder string) (string, bool, error) {
 			return "", false, ignoreSkip(err)
 		}
 	}
-	return filepath.Join(p, parts[len(parts)-1]), true, nil
+	return p, true, nil
+}
+
+// skip: rel left out of the walk, named in its Skipped with why, among its
+// Folders where folder.
+func (w *entriesWalk) skip(rel, why string, folder bool) {
+	w.skipped.Entries = append(w.skipped.Entries, fmt.Sprintf("%q: %s", rel, why))
+	if folder {
+		w.skipped.Folders = append(w.skipped.Folders, rel)
+	}
 }
 
 // ignoreSkip: err, but nil for visit's SkipDir (the walk doesn't go in).
@@ -357,15 +375,12 @@ func (w *entriesWalk) visit(p string, d fs.DirEntry, err error) error {
 }
 
 // refused: visit's answer for rel, which CleanRel refuses: left out, and
-// named in the Skipped where it is in the scope below the top and not
-// git's own .git or .zone (a "git~1": its files are never named, so not
-// all was seen).
+// named in the Skipped where it is in the scope below the top, git's own
+// .git or .zone too (an inner repository's, a "git~1": its files are never
+// named, so not all was seen, and a folder holding one is never empty).
 func (w *entriesWalk) refused(rel string, d fs.DirEntry) error {
-	if base := path.Base(rel); strings.Contains(rel, "/") && base != ".git" && base != ".zone" && w.in.Covers(rel) {
-		w.skipped.Entries = append(w.skipped.Entries, fmt.Sprintf("%q: a name the store won't name", rel))
-		if d.IsDir() {
-			w.skipped.Folders = append(w.skipped.Folders, rel)
-		}
+	if strings.Contains(rel, "/") && w.in.Covers(rel) {
+		w.skip(rel, "a name the store won't name", d.IsDir())
 	}
 	return skipFolder(d)
 }

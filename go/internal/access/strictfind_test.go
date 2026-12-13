@@ -162,8 +162,9 @@ func TestATaskFolderAnywhereIsReadThroughTheStore(t *testing.T) {
 
 // Anything at all under a space's folder of the task id's counts as its
 // files, not only what the store serves of _assets: a file beside
-// _assets, one in a folder in it, a dot file (an upload's leftover) and
-// one in a made space's folder; and with it there no one claims the id,
+// _assets, one in a folder in it, a dot file (an upload's leftover), one
+// in a made space's folder, and an inner repository's .git or a .zone,
+// which the store never names but says it didn't see; and with it there no one claims the id,
 // whose folder the next start would move into the claimer's own.
 func TestATaskFolderAnywhereCountsAnythingUnderTheId(t *testing.T) {
 	t.Parallel()
@@ -173,6 +174,8 @@ func TestATaskFolderAnywhereCountsAnythingUnderTheId(t *testing.T) {
 		"_tasks/files/" + id + "/_assets/sub/x.png",
 		"_tasks/files/" + id + "/_assets/.up.png.tmp-1",
 		"spaces/garden/_tasks/files/" + id + "/notes.txt",
+		"_tasks/files/" + id + "/inner/.git/HEAD",
+		"_tasks/files/" + id + "/.zone/x",
 	} {
 		t.Run(rel, func(t *testing.T) {
 			ac := opsAccess(t)

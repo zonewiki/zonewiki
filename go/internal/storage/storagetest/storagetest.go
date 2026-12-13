@@ -159,7 +159,7 @@ func RunPages(t *testing.T, make Maker, unlistable Unlistable) {
 			})
 		})
 	})
-	run("Folders", func(t *testing.T) { t.Parallel(); contractFolders(t, ctx, open(t)) })
+	run("Folders", func(t *testing.T) { t.Parallel(); contractFolders(t, ctx, open(t)); contractFoldersHeld(t, ctx, make) })
 	t.Run("a failed listing", func(t *testing.T) {
 		t.Parallel()
 		st := open(t)

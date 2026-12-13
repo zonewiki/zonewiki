@@ -101,7 +101,8 @@ type Files interface {
 	// refuses), each handed to see until it answers false, in no promised
 	// order; a link handed out as one and not followed. err != nil: not
 	// all were seen (a Skipped: those it names weren't, a folder among
-	// them, and one in the scope that CleanRel refuses below the top but
-	// git's .git and .zone, a "git~1": its files are never named).
+	// them, a link on the way to the scope's folder or at it, and one in
+	// the scope that CleanRel refuses below the top, an inner repository's
+	// .git, a .zone, a "git~1": its files are never named).
 	Entries(ctx context.Context, in Scope, see func(Entry) bool) error
 }

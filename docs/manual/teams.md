@@ -230,6 +230,7 @@ Nobody sees them while the space is removed, its members neither, and **Restore 
 If its task files can't be read, Remove names the file or folder and removes nothing until it is fixed.
 If a page in it can't be read, Remove says so, naming the space's folder, and deletes or moves nothing.
 If its folder holds files that aren't pages and aren't kept in the history (a file not yet committed, or any where the wiki keeps no history), Remove says so and changes nothing, as removing the folder would lose them: an admin moves or removes them on the server first (the server's log names them), so anyone else is told to ask one.
+The rest of the folder is deleted whole or not at all: if part of it can't be read, or something in it changes meanwhile, nothing more is deleted, and after a move Remove says the pages moved but nothing else was deleted.
 The files uploaded to the space stay with it, also those that deleted pages showed, and nobody is served them while it is removed; moved pages take copies of the ones they show.
 A removed space is kept, closed: its members find it under **Ended** on **Spaces**, with its **Changes** and **Deleted Pages**, and nothing in it changes any more, its member list neither.
 It is listed nowhere else, and its name stays taken.

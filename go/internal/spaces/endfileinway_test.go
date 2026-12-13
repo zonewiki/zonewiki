@@ -38,3 +38,25 @@ func TestAnEndIntoAFolderPastAFileSaysTheFileIsInTheWay(t *testing.T) {
 		t.Error("the garden ended")
 	}
 }
+
+// An end's move whose pages went, but whose removal of the rest of the
+// folder can't be done whole (an inner repository's .git, which the store
+// never names), says the pages moved and nothing else was deleted: the
+// rest left as it was, never "nothing moved".
+func TestAnEndsMoveSaysTheRestIsLeftWhereItCantGoWhole(t *testing.T) {
+	wk := spacesOpsWiki(t)
+	alice := access.AsUser("alice")
+	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
+	spacesPutFile(t, wk, "spaces/garden/inner/.git/HEAD", []byte("ref"))
+	spacesPutFile(t, wk, "spaces/garden/notes.txt", []byte("notes"))
+	paths, _, _ := wk.FolderHolds("spaces/garden")
+	uncommitted, err := wk.moveFolderInto(alice, "spaces/garden", "spaces/shed/beds", paths, "moved", "left", "ending")
+	if err != nil || !strings.HasPrefix(fmt.Sprint(uncommitted), "The pages moved, but nothing else of spaces/garden was deleted") {
+		t.Errorf("the move: %v, %v", uncommitted, err)
+	}
+	for rel, want := range map[string]bool{"spaces/shed/beds/beds.md": true, "spaces/garden/beds.md": false, "spaces/garden/notes.txt": true} {
+		if _, err := os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); (err == nil) != want {
+			t.Errorf("%s there: %v", rel, err == nil)
+		}
+	}
+}

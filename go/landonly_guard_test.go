@@ -125,7 +125,8 @@ var landOnlyToday = map[string]int{
 // A content write hands the store its writes (store.Landing's Writes,
 // with an Expect each) through one door, content's landFiles, which asks
 // first what WriteFiles asks (GuidePullsRefused) and lands them all or
-// none; a write still made above the store hands in its files written
+// none (and access's placeRemoval, below content: what is left of a
+// place's folder, removals only, which its owner's end decides); a write still made above the store hands in its files written
 // (Paths), the second list, landOnPathsToday, which only gets shorter as
 // B6.1's pieces move each onto landFiles. Counted, outside internal/store
 // (and the tests): each use of either field (a key of a literal, a
@@ -160,7 +161,7 @@ func TestContentLandsItsWritesThroughOneDoor(t *testing.T) {
 		}
 		return found
 	}
-	holdTo(t, nil, uses(writes), map[string]int{"internal/content/pageops.go landFiles": 2},
+	holdTo(t, nil, uses(writes), map[string]int{"internal/content/pageops.go landFiles": 2, "internal/access/placefolders.go placeRemoval": 2},
 		"a Landing's Writes handed to the store", "Hand a content write to landFiles, which asks the guide's pulls of all of it first.")
 	holdTo(t, nil, uses(also), commitsWhatIsThere, "a Landing committing files as they are (Also)",
 		"Commit what is left uncommitted through content's commitThere, called by those who say whose it is (KeepPending, CommitOthersDraft).")
@@ -178,16 +179,15 @@ var commitsWhatIsThere = map[string]int{
 // landOnPathsToday: the writes still made above the store, each handing
 // its files in as Paths (the landonly guard's second list).
 var landOnPathsToday = map[string]int{
-	"internal/access/accessstruct.go commitTasks":       1,
-	"internal/access/placefolders.go RemovePlaceFolder": 1,
-	"internal/content/listrename.go ApplyListRename":    1,
-	"internal/content/pagemoves.go MoveFolder":          1,
-	"internal/content/pagemoves.go movePage":            1,
-	"internal/content/pageopsrename.go RenameTagOp":     1,
-	"internal/content/quicknotes.go AppendQuicknote":    1,
-	"internal/content/repointlinks.go commitApart":      1,
-	"internal/content/taskfilesmend.go MendTaskFiles":   1,
-	"internal/content/tasklists.go CommitLists":         1,
-	"internal/content/tasklogic.go catchUpTasks":        1,
-	"internal/spaces/spaceops.go keepPlainLists":        1,
+	"internal/access/accessstruct.go commitTasks":     1,
+	"internal/content/listrename.go ApplyListRename":  1,
+	"internal/content/pagemoves.go MoveFolder":        1,
+	"internal/content/pagemoves.go movePage":          1,
+	"internal/content/pageopsrename.go RenameTagOp":   1,
+	"internal/content/quicknotes.go AppendQuicknote":  1,
+	"internal/content/repointlinks.go commitApart":    1,
+	"internal/content/taskfilesmend.go MendTaskFiles": 1,
+	"internal/content/tasklists.go CommitLists":       1,
+	"internal/content/tasklogic.go catchUpTasks":      1,
+	"internal/spaces/spaceops.go keepPlainLists":      1,
 }
