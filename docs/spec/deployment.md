@@ -169,7 +169,7 @@ Zonewiki itself reads no `.env` file, only its environment: `run.sh` and compose
 | `ZONE_BIND`, `ZONE_UID`/`ZONE_GID` | For compose without `run.sh`; with it, they win over what it works out (run.sh, above) |
 | `ZONE_PORT` | The host's port, for compose (default 5080) |
 | `ZONE_SYNC` | `off`: writes aren't synced to disk; faster, but a power cut can lose saves and damage the repository (Which writes are synced, below) |
-| `ZONE_STORE` | Only in a build with the tag `sqlitestore`: `sqlite` keeps the wiki in a SQLite database, `git` (the default) as files in git (The SQLite store, below); refused for now |
+| `ZONE_STORE` | Only in a build with the tag `sqlitestore`: `sqlite` keeps the wiki in a SQLite database, `git` (the default) as files in git (The SQLite store, below); refused for now. A build without the tag ignores it |
 
 `ZONE_PUBLIC` is described in Public wikis in `docs/spec/security.md`.
 With rootless podman, keep-id (`compose.podman.yaml`) runs Zonewiki as the host user, so files written to the mounted wiki directory are the host user's.
