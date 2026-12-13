@@ -95,7 +95,7 @@ func TestARealChangeIsNeverRefiledOnly(t *testing.T) {
 				}
 			}
 			for _, all := range []bool{false, true} {
-				r := c.run(t, all, 0)
+				r := c.run(t, all, 0, partKill)
 				changed := []string{}
 				for rel, raw := range r.after.bytes {
 					if strings.HasPrefix(rel, keptIn(garden)+"/") && r.before.bytes[rel] != raw && !edit {
@@ -123,7 +123,7 @@ func TestRefilingLeftIsDoneByTheNextWriter(t *testing.T) {
 			return a, cl
 		}}
 		for _, all := range []bool{false, true} {
-			r := c.run(t, all, 0)
+			r := c.run(t, all, 0, partKill)
 			if r.err != nil || r.commits != 1 {
 				t.Fatalf("edit %v all %v: %v %d", edit, all, r.err, r.commits)
 			}

@@ -1,18 +1,21 @@
 package taskfiles
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
 // A file that loses a task and can't be read when the write comes to it
-// (changed on the host since the write read it) refuses the write: it is
-// neither overwritten nor taken for empty, and the task is still in a file.
+// (changed on the host since the write read it) refuses the write whole:
+// it is neither overwritten nor taken for empty, and the task's new file
+// isn't written either (all or none).
 func TestAFileThatLosesATaskAndCantBeReadRefuses(t *testing.T) {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{in("shop", task("o1", "", "")), in("shop", task("o2", "", ""))}, nil, "Make")
@@ -35,8 +38,8 @@ func TestAFileThatLosesATaskAndCantBeReadRefuses(t *testing.T) {
 	if got := f.text(t, "_tasks/lists/shop/tasks.json"); got != "{" {
 		t.Errorf("the unreadable file was overwritten: %q", got)
 	}
-	if got := f.ids(t, "_tasks/lists/garden/tasks.json"); len(got) != 1 || got[0] != "o1" {
-		t.Errorf("the task's new file: %v", got)
+	if got := f.text(t, "_tasks/lists/garden/tasks.json"); got != "" {
+		t.Errorf("the task's new file was written: %q", got)
 	}
 }
 
@@ -115,9 +118,9 @@ func benchWiki(b *testing.B) (*fixture, string) {
 // files written, the time.
 func BenchmarkAnOrdinaryChange(b *testing.B) {
 	f, id := benchWiki(b)
-	f.Commit = func(user, message string, tasks []string, paths ...string) (string, error) {
-		b.ReportMetric(float64(len(paths)), "files-written")
-		return "", nil
+	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+		b.ReportMetric(float64(len(l.Writes)), "files-written")
+		return f.lander.Land(context.Background(), l)
 	}
 	n := 0
 	change := func() {

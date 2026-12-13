@@ -165,15 +165,22 @@ func (s *Store) readFile(path string) (tasks []*Task, exists, ok bool) {
 // ok, never "not there"; one parsed is kept by the stamp of the read that
 // parsed it, not of the look before.
 func (s *Store) peekFile(path string) (tasks []*Task, exists, ok bool) {
+	tasks, _, exists, ok = s.peekFileAt(path)
+	return tasks, exists, ok
+}
+
+// peekFileAt: peekFile, and the stamp of the read its tasks are from (the
+// zero stamp where the file isn't there).
+func (s *Store) peekFileAt(path string) (tasks []*Task, at storage.Stamp, exists, ok bool) {
 	s.looked.Add(1)
 	rel, err := s.fileRel(path)
 	if err != nil {
-		return nil, true, false
+		return nil, at, true, false
 	}
 	ctx := context.Background()
 	info, err := s.Storage().Stat(ctx, rel)
 	if err != nil {
-		return nil, !errors.Is(err, storage.ErrNotExist), false
+		return nil, at, !errors.Is(err, storage.ErrNotExist), false
 	}
 	now := time.Now()
 	s.parsed.Lock()
@@ -182,7 +189,7 @@ func (s *Store) peekFile(path string) (tasks []*Task, exists, ok bool) {
 	if !hit || f.at != info.At {
 		raw, at, err := s.readAll(ctx, rel)
 		if err != nil {
-			return nil, true, false
+			return nil, at, true, false
 		}
 		f = parsedFile{at: at}
 		if strings.TrimSpace(string(raw)) != "" {
@@ -193,7 +200,7 @@ func (s *Store) peekFile(path string) (tasks []*Task, exists, ok bool) {
 	}
 	f.used = now
 	s.keep(rel, f)
-	return f.tasks, true, f.ok
+	return f.tasks, f.at, true, f.ok
 }
 
 // readAll: the bytes of the file rel, through the store, and its stamp as

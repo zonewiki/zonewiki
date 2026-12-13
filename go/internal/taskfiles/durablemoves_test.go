@@ -7,9 +7,12 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/storage"
 )
 
 // durableMovesSyncs: atomicfile.SyncFile swapped, till the test ends, for
@@ -19,8 +22,11 @@ import (
 // a folder's) returns. Not for a test that runs in parallel.
 func durableMovesSyncs(t *testing.T, f *fixture, fail error) func() []string {
 	var synced []string
+	var mu sync.Mutex // the store stages its texts side by side
 	was := atomicfile.SyncFile
 	atomicfile.SyncFile = func(file *os.File) error {
+		mu.Lock()
+		defer mu.Unlock()
 		rel, _ := filepath.Rel(f.root, file.Name())
 		rel = filepath.ToSlash(rel)
 		if st, err := file.Stat(); err == nil && st.IsDir() {
@@ -40,7 +46,11 @@ func durableMovesSyncs(t *testing.T, f *fixture, fail error) func() []string {
 		return fail
 	}
 	t.Cleanup(func() { atomicfile.SyncFile = was })
-	return func() []string { return synced }
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(synced)
+	}
 }
 
 // durableMovesWrite: WriteBothLocked of open and closed tasks by alice.
@@ -50,22 +60,42 @@ func durableMovesWrite(f *fixture, open, closed []*Task) error {
 	return f.WriteBothLocked(asker.User("alice"), open, closed, "Write")
 }
 
-// A task moved from the shared tasks to alice's own is written durably:
-// her file first, its temp file and then its folder, the shared one after;
-// a shared file left with no task (a month's closed tasks) is removed, and
-// its folder synced after the remove.
+// durableMovesLandings: the writes of each landing of f from here on, as
+// "rel" with " durable" where Durable and " removed" for a removal.
+func durableMovesLandings(f *fixture) func() [][]string {
+	var got [][]string
+	land := f.Land
+	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+		var ws []string
+		for _, w := range l.Writes {
+			s := w.Rel
+			if w.Text == nil {
+				s += " removed"
+			}
+			if w.Durable {
+				s += " durable"
+			}
+			ws = append(ws, s)
+		}
+		got = append(got, ws)
+		return land(user, message, tasks, l)
+	}
+	return func() [][]string { return got }
+}
+
+// A task moved from the shared tasks to alice's own lands as her file,
+// a barrier, then the shared file, a barrier too (every loss on disk
+// before the write is done, a removal's folder among them); the folders
+// of both synced, the shared one after the shared file is rewritten or
+// removed.
 func TestAMoveBetweenOwnersIsDurable(t *testing.T) {
 	for _, c := range []struct {
 		name     string
 		closedAt string // the moved task's
 		want     []string
 	}{
-		{"rewritten", "", []string{
-			"spaces/~/alice/_tasks/tasks.json.tmp", "spaces/~/alice/_tasks/ tasks.json",
-			"_tasks/tasks.json.tmp", "_tasks/ tasks.json"}},
-		{"removed", "2026-03-01T10:00:00", []string{
-			"spaces/~/alice/_tasks/closed-2026-03.json.tmp", "spaces/~/alice/_tasks/ closed-2026-03.json tasks.json",
-			"_tasks/ tasks.json"}},
+		{"rewritten", "", []string{"spaces/~/alice/_tasks/tasks.json durable", "_tasks/tasks.json durable"}},
+		{"removed", "2026-03-01T10:00:00", []string{"spaces/~/alice/_tasks/closed-2026-03.json durable", "_tasks/closed-2026-03.json removed durable"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newStore(t, "alice", "bob")
@@ -80,34 +110,112 @@ func TestAMoveBetweenOwnersIsDurable(t *testing.T) {
 			if o, cl := split(); durableMovesWrite(f, o, cl) != nil {
 				t.Fatal("the first write failed")
 			}
+			landings := durableMovesLandings(f)
 			synced := durableMovesSyncs(t, f, nil)
 			moved = task("m1", "alice", c.closedAt)
 			if o, cl := split(); durableMovesWrite(f, o, cl) != nil {
 				t.Fatal("the move failed")
 			}
-			if got := synced(); !reflect.DeepEqual(got, c.want) {
-				t.Errorf("synced %q,\nwant %q", got, c.want)
+			if got := landings(); len(got) != 1 || !reflect.DeepEqual(got[0], c.want) {
+				t.Errorf("landed %q,\nwant %q", got, c.want)
+			}
+			dirs := durableMovesFolders(synced())
+			mine := slices.IndexFunc(dirs, func(d string) bool { return strings.HasPrefix(d, "spaces/~/alice/_tasks/ ") })
+			shared := slices.IndexFunc(dirs, func(d string) bool { return strings.HasPrefix(d, "_tasks/ ") })
+			if mine < 0 || shared < mine || strings.Contains(dirs[shared], "closed-2026-03.json") {
+				t.Errorf("synced folders %q: want alice's, then the shared one without the removed file", dirs)
 			}
 		})
 	}
 }
 
-// A task file made new is written durably, a rewrite of it without a sync.
+// A task file made new is a barrier where the store doesn't sync
+// (ZONE_SYNC), a rewrite of it none; where it syncs, neither.
 func TestANewTaskFileIsDurable(t *testing.T) {
+	for _, synced := range []bool{false, true} {
+		f := newStore(t, "alice", "bob")
+		f.Synced = func() bool { return synced }
+		landings := durableMovesLandings(f)
+		if err := durableMovesWrite(f, []*Task{task("a1", "alice", "")}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := durableMovesWrite(f, []*Task{task("a1", "alice", ""), task("a2", "alice", "")}, nil); err != nil {
+			t.Fatal(err)
+		}
+		want := [][]string{{"spaces/~/alice/_tasks/tasks.json durable"}, {"spaces/~/alice/_tasks/tasks.json"}}
+		if synced {
+			want[0][0] = "spaces/~/alice/_tasks/tasks.json"
+		}
+		if got := landings(); !reflect.DeepEqual(got, want) {
+			t.Errorf("synced %v: landed %q, want %q", synced, got, want)
+		}
+	}
+}
+
+// A file that both gains and loses tasks in a write between owners (two
+// tasks swap files) is named once before the barrier, with both, and
+// once after it, with its own alone; without a barrier (one owner's
+// files) each file is named once, with its last text.
+func TestAFileThatGainsAndLosesIsNamedOncePerSegment(t *testing.T) {
 	f := newStore(t, "alice", "bob")
-	synced := durableMovesSyncs(t, f, nil)
-	if err := durableMovesWrite(f, []*Task{task("a1", "alice", "")}, nil); err != nil {
+	if err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("a1", "alice", "")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"spaces/~/alice/_tasks/tasks.json.tmp", "spaces/~/alice/_tasks/ tasks.json"}
-	if got := synced(); !reflect.DeepEqual(got, want) {
-		t.Errorf("made new: synced %q, want %q", got, want)
-	}
-	if err := durableMovesWrite(f, []*Task{task("a1", "alice", ""), task("a2", "alice", "")}, nil); err != nil {
+	landings := durableMovesLandings(f)
+	if err := durableMovesWrite(f, []*Task{task("s1", "alice", ""), task("a1", "", "")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := synced(); len(got) != len(want) {
-		t.Errorf("rewritten: synced %q", got[len(want):])
+	want := []string{"_tasks/tasks.json", "spaces/~/alice/_tasks/tasks.json durable", "_tasks/tasks.json", "spaces/~/alice/_tasks/tasks.json durable"}
+	if got := landings(); len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Fatalf("swapped: landed %q, want %q", got, want)
+	}
+	if got := f.ids(t, "_tasks/tasks.json"); !reflect.DeepEqual(got, []string{"a1"}) {
+		t.Errorf("the shared file holds %v", got)
+	}
+	if got := f.ids(t, "spaces/~/alice/_tasks/tasks.json"); !reflect.DeepEqual(got, []string{"s1"}) {
+		t.Errorf("alice's file holds %v", got)
+	}
+	// One owner's: o1 to the list shop and s2 from it, no barrier.
+	if err := durableMovesWrite(f, []*Task{task("o1", "", ""), in("shop", task("s2", "", ""))}, nil); err != nil {
+		t.Fatal(err)
+	}
+	n := len(landings())
+	if err := durableMovesWrite(f, []*Task{in("shop", task("o1", "", "")), task("s2", "", "")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := landings()[n]; !reflect.DeepEqual(got, []string{"_tasks/tasks.json", "_tasks/lists/shop/tasks.json"}) {
+		t.Errorf("swapped in one owner's files: landed %q", got)
+	}
+}
+
+// A removal in a write between owners is the write's last barrier: a
+// sync of its folder that fails fails the write, taken back whole (the
+// task back in its old file, none in the new), never an uncommitted
+// write that says nothing of a removal not on disk.
+func TestAFailedSyncOfARemovalFailsTheMove(t *testing.T) {
+	f := newStore(t, "alice", "bob")
+	if err := durableMovesWrite(f, []*Task{task("s1", "", "")}, []*Task{task("m1", "", "2026-03-01T10:00:00")}); err != nil {
+		t.Fatal(err)
+	}
+	broken := errors.New("disk gone")
+	was := atomicfile.SyncFile
+	var once atomic.Bool // the barrier's sync fails, the take-back's goes through
+	atomicfile.SyncFile = func(file *os.File) error {
+		if st, err := file.Stat(); err == nil && st.IsDir() && file.Name() == filepath.Join(f.root, "_tasks") && once.CompareAndSwap(false, true) {
+			return broken
+		}
+		return nil
+	}
+	t.Cleanup(func() { atomicfile.SyncFile = was })
+	err := durableMovesWrite(f, []*Task{task("s1", "", "")}, []*Task{task("m1", "alice", "2026-03-01T10:00:00")})
+	if !errors.Is(err, broken) || errors.Is(err, storage.ErrNotCommitted) {
+		t.Errorf("the move: %v, want %v, nothing written", err, broken)
+	}
+	if got := f.text(t, "_tasks/closed-2026-03.json"); !strings.Contains(got, `"m1"`) {
+		t.Errorf("the shared archive lost the task: %q", got)
+	}
+	if got := f.text(t, "spaces/~/alice/_tasks/closed-2026-03.json"); got != "" {
+		t.Errorf("alice's archive stayed: %q", got)
 	}
 }
 
@@ -141,35 +249,28 @@ func durableMovesFolders(synced []string) []string {
 }
 
 // With ZONE_SYNC on, a write of two owners' files that moves no task (a
-// tag on a shared task and one of alice's) syncs only the files' bytes:
-// no order to keep, the write's Land syncs the folders. A task moved from
-// the shared tasks to alice's has her file's folder synced after it and
-// before the shared file loses the task, and no folder synced after that.
-func TestASyncedWriteOfTwoOwnersSyncsFoldersOnlyBeforeAMove(t *testing.T) {
+// tag on a shared task and one of alice's) has no barrier: no order to
+// keep. A task moved from the shared tasks to alice's has its barrier
+// after her file all the same.
+func TestASyncedWriteOfTwoOwnersHasABarrierOnlyForAMove(t *testing.T) {
 	f := newStore(t, "alice", "bob")
 	f.Synced = func() bool { return true }
 	s1, a1, m1 := task("s1", "", ""), task("a1", "alice", ""), task("m1", "", "")
 	if durableMovesWrite(f, []*Task{s1, a1, m1}, nil) != nil {
 		t.Fatal("the first write failed")
 	}
-	synced := durableMovesSyncs(t, f, nil)
+	landings := durableMovesLandings(f)
 	s1, a1 = task("s1", "", ""), task("a1", "alice", "")
 	s1.Title, a1.Title = "tagged", "tagged"
 	if err := durableMovesWrite(f, []*Task{s1, a1, m1}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := synced(); len(got) != 2 || len(durableMovesFolders(got)) != 0 {
-		t.Errorf("no task moved: synced %q, want the two files' bytes alone", got)
-	}
-	before := len(synced())
 	if err := durableMovesWrite(f, []*Task{s1, a1, task("m1", "alice", "")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	got := synced()[before:]
-	mine := slices.Index(got, "spaces/~/alice/_tasks/ tasks.json")
-	shared := slices.Index(got, "_tasks/tasks.json.tmp")
-	if mine < 0 || shared < mine || len(durableMovesFolders(got[shared:])) != 0 {
-		t.Errorf("moved: synced %q, want alice's folder before the shared file and no folder after it", got)
+	want := [][]string{{"_tasks/tasks.json", "spaces/~/alice/_tasks/tasks.json"}, {"spaces/~/alice/_tasks/tasks.json durable", "_tasks/tasks.json durable"}}
+	if got := landings(); !reflect.DeepEqual(got, want) {
+		t.Errorf("landed %q, want %q", got, want)
 	}
 }
 

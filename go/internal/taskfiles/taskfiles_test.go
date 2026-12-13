@@ -1,6 +1,7 @@
 package taskfiles
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -11,18 +12,32 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
+
+// landedRels: the rels a landing changes or commits: its writes', in
+// their order, each once, then its Also.
+func landedRels(l storage.Landing) []string {
+	var rels []string
+	for _, w := range l.Writes {
+		if !slices.Contains(rels, w.Rel) {
+			rels = append(rels, w.Rel)
+		}
+	}
+	return append(rels, l.Also...)
+}
 
 // A store on a temp folder: users alice and bob, the clock at 2026-06-01,
 // and its commits recorded.
 type fixture struct {
 	*Store
 	root    string
-	commits []string   // "user|message|file file"
-	touched [][]string // the tasks each commit named, by id
-	viewer  string     // who may not write
-	now     time.Time  // the clock
+	commits []string       // "user|message|file file": each landing's rels
+	lander  storage.Lander // the store its landings go to (Land)
+	touched [][]string     // the tasks each commit named, by id
+	viewer  string         // who may not write
+	now     time.Time      // the clock
 }
 
 // rewrittenWords and archivedWords: the commit subjects the wiki gives
@@ -34,10 +49,18 @@ const (
 
 func newStore(t testing.TB, users ...string) *fixture {
 	t.Helper()
-	f := &fixture{root: t.TempDir(), now: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
+	return newStoreAt(t, t.TempDir(), users...)
+}
+
+// newStoreAt: newStore on the folder root.
+func newStoreAt(t testing.TB, root string, users ...string) *fixture {
+	t.Helper()
+	f := &fixture{root: root, now: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
+	st := tasksFilesStore(t, f.root)
+	f.lander = st
 	f.Store = &Store{
 		Root:        func() string { return f.root },
-		Storage:     tasksFilesStore(t, f.root),
+		Storage:     func() storage.Files { return st.Files() },
 		Folder:      keptIn,
 		FolderOwner: keeperOf,
 		Users:       func() []string { return users },
@@ -49,15 +72,10 @@ func newStore(t testing.TB, users ...string) *fixture {
 			}
 			return nil
 		},
-		Commit: func(user, message string, tasks []string, paths ...string) (string, error) {
+		Land: func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
 			f.touched = append(f.touched, tasks)
-			var rel []string
-			for _, p := range paths {
-				r, _ := filepath.Rel(f.root, p)
-				rel = append(rel, filepath.ToSlash(r))
-			}
-			f.commits = append(f.commits, user+"|"+message+"|"+strings.Join(rel, " "))
-			return "", nil
+			f.commits = append(f.commits, user+"|"+message+"|"+strings.Join(landedRels(l), " "))
+			return st.Land(context.Background(), l)
 		},
 		Now: func() time.Time { return f.now },
 	}
@@ -648,10 +666,11 @@ func (f *fixture) one(t *testing.T, user, id, message string, change func(active
 func TestAReadDoesntWaitForACommit(t *testing.T) {
 	f := newStore(t)
 	committing, done := make(chan bool), make(chan bool)
-	f.Store.Commit = func(user, message string, tasks []string, paths ...string) (string, error) {
+	f.Store.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+		d, err := f.lander.Land(context.Background(), l)
 		committing <- true
 		<-done
-		return "", nil
+		return d, err
 	}
 	go func() {
 		f.Lock()

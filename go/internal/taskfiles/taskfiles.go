@@ -98,11 +98,12 @@ type Store struct {
 	// EverySpace: every private space of the user name's, for EveryOwner;
 	// nil: none.
 	EverySpace func(name string) []string
-	// Commit commits the files a write changed, by user ("": Zonewiki itself);
-	// tasks: the ids of the tasks the write changed (Touched), for the
-	// commit to name. sha: the commit it made, as git named it then ("" for
-	// none).
-	Commit func(user, message string, tasks []string, paths ...string) (sha string, err error)
+	// Land lands a write's files (l: its writes, the stamps they rest on,
+	// what is committed with them as it is, Placing), by user ("": Zonewiki
+	// itself), as one version naming tasks, the ids of the tasks the write
+	// changed (Touched), in its trailers: storage.Lander's Land, whose
+	// errors it answers with.
+	Land func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error)
 	// CatchUp commits on its own what of the files paths an earlier write
 	// left uncommitted (its commit failed), before a write that changes
 	// them writes them, as well as it can: the write goes on either way.
@@ -137,8 +138,12 @@ type Store struct {
 	// touched: the tasks the write in progress changed (note, Touched).
 	// Lives as long as the lock is held, or until the write's commit.
 	touched touchedTasks
-	// stops: nil, or what a test of this package makes of a write's task
-	// file at path before it is written (writeFile): an error fails it.
+	// basis: the stamp of the first read of each rel by the write in
+	// progress, what it rests on (based): its Expects.
+	basis map[string]storage.Stamp
+	// stops: nil, or what a test makes of a write's task file at path
+	// before it is landed or written (landTasks, writeFile): an error
+	// fails it, the landing whole.
 	stops func(path string) error
 	// looked: how many times a task file was looked at (peekFile), parsed
 	// or not: Looked.
@@ -179,7 +184,7 @@ type Moved struct {
 func (s *Store) Lock() { s.mu.Lock(); s.locked = true }
 func (s *Store) Unlock() {
 	s.Release()
-	s.scope, s.locked, s.touched = nil, false, touchedTasks{}
+	s.scope, s.locked, s.touched, s.basis = nil, false, touchedTasks{}, nil
 	s.mu.Unlock()
 }
 

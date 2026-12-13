@@ -519,7 +519,6 @@ var complexFuncs = map[string]int{
 	"internal/settingsfile/settingsfile.go Parse":           18,
 	"internal/taskfiles/lists.go ParseRegistry":             21,
 	"internal/taskfiles/closed.go Store.ClosedPage":         18,
-	"internal/taskfiles/writes.go Store.writePlanned":       18,
 	"internal/taskmodel/task.go Task.Same":                  32,
 	"internal/textsearch/indexfile.go MergeIndex":           20,
 	"internal/textsearch/indexfile.go fileStore.check":      23,

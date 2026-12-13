@@ -5,15 +5,18 @@ package taskfiles
 
 import (
 	"cmp"
+	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"zonewiki/internal/asker"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -199,17 +202,18 @@ func emptiesLast(files []planned) []planned {
 	return files
 }
 
-// writeLocked writes the open tasks and, withClosed, every closed task,
-// each into its owner's files (plan); the paths written. It is refused
-// whole, before anything of it is written, where user doesn't write in a
-// space whose files it changes (mayWritePlanned). The rule of every
-// task write: **one that fails part way leaves a task in two files at
-// worst, never in none** (writePlanned); a task's files go only
-// where a file of the task was written (note, moved, CommitFiles); and
-// only files whose tasks change are written, closed ones only of those
-// the write read (scope), so an ordinary edit reads and writes its own
-// file alone.
-func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) ([]string, error) {
+// writeLocked plans the write of the open tasks and, withClosed, of
+// every closed task, each into its owner's files (plan), as one landing
+// (taskLanding). It is refused whole, before anything of it is written,
+// where user doesn't write in a space whose files it changes
+// (mayWritePlanned). The rule of every task write: **all or none, and
+// one that a kill stops part way leaves a task in two files at worst,
+// never in none** (writePlanned's barrier); a task's files go only where
+// its file was written (moved, Carry, landTasks); and only files whose
+// tasks change are written, closed ones only of those the write read
+// (scope), so an ordinary edit reads and writes its own file alone.
+func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed bool) (*taskLanding, error) {
+	s.basis = nil
 	files, err := s.plan(user, active, closed, withClosed)
 	var owners []Owner
 	var writes []string
@@ -230,48 +234,66 @@ func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed
 	return s.writePlanned(files, slices.Concat(active, closed), false, len(owners) > 1)
 }
 
-// writePlanned writes files as planned, those whose tasks change (reformat:
-// also those in another format), and returns the paths written and
-// removed; tasks: every task the write files. First each file is written
-// with what it gains and still with what it holds that goes to another
-// file, then those to their plan alone: so a task is in its new file
-// before it leaves its old one, between two spaces, a list's open file
-// and its closed one, two months, even where two files swap tasks. A file
-// that can't be read refuses the write when it comes to it: what it holds
-// is not known. Durable where the write changes the files of more than
-// one owner (a task made private, moved to another list or space): every
-// file is then synced to disk in that order, a removed one's folder too,
-// so that a crash of the host never keeps the task in the file of those
-// who are no longer to see it once its new file is lost. Where synced
-// (ZONE_SYNC) each file's bytes are synced anyway: the order is then kept
-// by one sync of the written files' folders (atomicfile.SyncDirs) before
-// the first file loses a task, none where no task leaves its file (a tag
-// on two owners' tasks), and the write's Land syncs the rest.
-func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable bool) (changed []string, err error) {
-	s.Hold()
-	durable, beforeLoss := s.keepOrder(durable)
+// taskLanding: a write's files as the store is to land them: the
+// writes in their order, the stamps they rest on (one Expect a rel,
+// the zero stamp for a file made new), and each rel's path and the
+// tasks of its last text (nil: removed), which the store's parse cache
+// keeps once it landed (settle).
+type taskLanding struct {
+	writes []storage.Write
+	expect []storage.Expect
+	paths  map[string]string
+	last   map[string][]*Task
+	at     map[string]int // each rel's write in writes, its last
+}
+
+// rels: the landing's rels, in the order of their first write.
+func (tl *taskLanding) rels() []string {
+	var out []string
+	for _, w := range tl.writes {
+		if !slices.Contains(out, w.Rel) {
+			out = append(out, w.Rel)
+		}
+	}
+	return out
+}
+
+// writePlanned plans files as the write's landing, those whose tasks
+// change (reformat: also those in another format); tasks: every task the
+// write files. First each file with what it gains and still with what it
+// holds that goes to another file, then those to their plan alone: so a
+// task is in its new file before it leaves its old one, between two
+// spaces, a list's open file and its closed one, two months, even where
+// two files swap tasks. A file that can't be read refuses the write: what
+// it holds is not known.
+//
+// Durable where the write changes the files of more than one owner (a
+// task made private, moved to another list or space): the last write
+// before the first loss is a barrier (storage.Write.Durable), so that a
+// crash of the host never keeps the task only in the file of those who
+// are no longer to see it once its new file is lost; a file that gains
+// and loses tasks is then named once before the barrier and once after
+// it. The last loss is a barrier too, so that every loss, a removal's
+// folder among them, is on disk before the write is said done, and a
+// sync that fails there fails the write, taken back whole. Without a
+// barrier each rel is named once, with its last text. A file made new
+// where the store doesn't sync (ZONE_SYNC) is a barrier of its own: one a
+// crash left empty is refused by every write after (peekFile).
+func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable bool) (*taskLanding, error) {
+	tl := &taskLanding{paths: map[string]string{}, last: map[string][]*Task{}, at: map[string]int{}}
 	goes := plannedIDs(tasks)
 	var later []planned
+	olds := map[string][]*Task{}
 	for _, f := range files {
 		if !reformat && s.holds(f.path, f.tasks) {
 			continue
 		}
-		old, exists, ok := s.peekFile(f.path)
-		if exists && !ok {
-			return changed, ErrCorrupt
+		old, err := s.basisPeek(f.path)
+		if err != nil {
+			return nil, err
 		}
-		here := map[string]bool{}
-		for _, t := range f.tasks {
-			here[t.ID] = true
-		}
-		var kept, rest []*Task
-		for _, t := range old {
-			if !here[t.ID] && goes[t.ID] {
-				kept = append(kept, t)
-			} else {
-				rest = append(rest, t)
-			}
-		}
+		olds[f.path] = old
+		kept, rest := leaving(old, f.tasks, goes)
 		write := f.tasks
 		if len(kept) > 0 {
 			later = append(later, f)
@@ -280,38 +302,159 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable b
 			}
 			write = append(slices.Clip(f.tasks), kept...)
 		}
-		if changed, err = s.writePlannedFile(changed, f, old, write, reformat, durable); err != nil {
-			return changed, err
+		if err := s.planFile(tl, f, old, write, reformat, false); err != nil {
+			return nil, err
 		}
 	}
-	if err := beforeLoss(later, changed); err != nil {
-		return changed, err
+	gains := len(tl.writes)
+	barrier := durable && gains > 0 && len(later) > 0
+	if barrier {
+		tl.writes[gains-1].Durable = true
 	}
 	for _, f := range later {
-		if !reformat && s.holds(f.path, f.tasks) {
-			continue
-		}
-		old, _, _ := s.peekFile(f.path)
-		if changed, err = s.writePlannedFile(changed, f, old, f.tasks, reformat, durable); err != nil {
-			return changed, err
+		if err := s.planFile(tl, f, olds[f.path], f.tasks, reformat, barrier); err != nil {
+			return nil, err
 		}
 	}
-	return changed, nil
+	if durable && len(tl.writes) > gains {
+		tl.writes[len(tl.writes)-1].Durable = true
+	}
+	return tl, nil
 }
 
-// keepOrder: how writePlanned keeps a write between owners in order
-// (durable): each file written durably where not synced; where synced
-// (ZONE_SYNC) none, and beforeLoss syncs the folders of the files changed
-// so far (atomicfile.SyncDirs) where a file is then to lose a task (later
-// not empty). beforeLoss does nothing for a write that isn't durable.
-func (s *Store) keepOrder(durable bool) (fileDurable bool, beforeLoss func(later []planned, changed []string) error) {
-	inOrder := durable && s.synced()
-	return durable && !inOrder, func(later []planned, changed []string) error {
-		if !inOrder || len(later) == 0 || len(changed) == 0 {
-			return nil
-		}
-		return atomicfile.SyncDirs(s.Root(), changed...)
+// leaving: of old, what a file held, the tasks that go to another file
+// (kept: in goes, not in tasks, what it is to hold), and the rest.
+func leaving(old, tasks []*Task, goes map[string]bool) (kept, rest []*Task) {
+	here := map[string]bool{}
+	for _, t := range tasks {
+		here[t.ID] = true
 	}
+	for _, t := range old {
+		if !here[t.ID] && goes[t.ID] {
+			kept = append(kept, t)
+		} else {
+			rest = append(rest, t)
+		}
+	}
+	return kept, rest
+}
+
+// planFile: the write of the file f with tasks, where it held old
+// (basisPeek's), added to tl unless it holds them already: its text, or
+// its removal where it is to hold none (planned). A rel tl names already
+// is named again where again (after the barrier: its text then judged
+// against what the first write puts there), else its first write takes
+// the new text.
+func (s *Store) planFile(tl *taskLanding, f planned, old, tasks []*Task, reformat, again bool) error {
+	rel, err := s.fileRel(f.path)
+	if err != nil {
+		return err
+	}
+	i, named := tl.at[rel]
+	raw, rerr, err := s.plannedRaw(tl, f.path, i, named && again)
+	if err != nil {
+		return err
+	}
+	text, write, err := due(f, raw, rerr, tasks, reformat)
+	switch {
+	case err != nil:
+		return err
+	case !write && !named: // a file named before always changes: it loses what it held for another
+		return nil
+	}
+	w, last := s.plannedWrite(rel, text, tasks, f, errors.Is(rerr, os.ErrNotExist) && !named)
+	tl.last[rel] = last
+	switch {
+	case named && !again:
+		tl.writes[i].Text, tl.writes[i].Durable = w.Text, tl.writes[i].Durable || w.Durable
+		return nil
+	case !named:
+		s.note(f.path, old, f.tasks)
+		tl.paths[rel] = f.path
+		tl.expect = append(tl.expect, storage.Expect{Rel: rel, At: s.basis[rel]})
+	}
+	tl.at[rel] = len(tl.writes)
+	tl.writes = append(tl.writes, w)
+	return nil
+}
+
+// plannedWrite: the write of text (tasks) at rel for the file f, its
+// removal where it is to hold none (planned), and the tasks it then
+// holds (nil: none); fresh: the file isn't there, so its text is a
+// barrier where the store doesn't sync (writePlanned).
+func (s *Store) plannedWrite(rel, text string, tasks []*Task, f planned, fresh bool) (storage.Write, []*Task) {
+	if len(tasks) == 0 && !f.stays {
+		return storage.Write{Rel: rel}, nil
+	}
+	return storage.Write{Rel: rel, Text: &text, Durable: fresh && !s.synced()}, tasks
+}
+
+// plannedRaw: what planFile judges a write of the file at path against:
+// what tl's write i puts there where again (named after the barrier),
+// else the file as it is (basisRead).
+func (s *Store) plannedRaw(tl *taskLanding, path string, i int, again bool) (raw []byte, rerr, err error) {
+	if !again {
+		return s.basisRead(path)
+	}
+	if t := tl.writes[i].Text; t != nil {
+		return []byte(*t), nil, nil
+	}
+	return nil, os.ErrNotExist, nil
+}
+
+// errChanged: a file a write rests on changed between two of its reads
+// (a hand edit), or before the store lands it (an Expect,
+// storage.ErrChanged): refused in ErrCorrupt's words, nothing written.
+var errChanged = fmt.Errorf("%w (%w)", ErrCorrupt, storage.ErrChanged)
+
+// basisRead: the bytes of the task file at path for a write's plan, and
+// os.ErrNotExist (rerr) where it isn't there; the stamp of the read kept
+// as what the write rests on (based). err: a read that fails other than
+// "not there" (ErrCorrupt, logged), never "not there" nor "the same";
+// errChanged where it changed since the write read it first.
+func (s *Store) basisRead(path string) (raw []byte, rerr, err error) {
+	rel, err := s.fileRel(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	raw, at, err := s.readAll(context.Background(), rel)
+	switch {
+	case errors.Is(err, storage.ErrNotExist):
+		raw, rerr, at = nil, os.ErrNotExist, storage.Stamp{}
+	case err != nil:
+		oplog.Logf("task files: %v", err)
+		return nil, nil, ErrCorrupt
+	}
+	return raw, rerr, s.based(rel, at)
+}
+
+// basisPeek: peekFile's tasks of path for a write's plan, its stamp kept
+// as what the write rests on (based); ErrCorrupt where it is there and
+// can't be read.
+func (s *Store) basisPeek(path string) ([]*Task, error) {
+	rel, err := s.fileRel(path)
+	if err != nil {
+		return nil, err
+	}
+	old, at, exists, ok := s.peekFileAt(path)
+	if exists && !ok {
+		return nil, ErrCorrupt
+	}
+	return old, s.based(rel, at)
+}
+
+// based: rel read at the stamp at by the write in progress, which rests
+// on its first read of each rel (basis); errChanged where a later read
+// finds another.
+func (s *Store) based(rel string, at storage.Stamp) error {
+	if s.basis == nil {
+		s.basis = map[string]storage.Stamp{}
+	}
+	if was, ok := s.basis[rel]; ok && was != at {
+		return errChanged
+	}
+	s.basis[rel] = at
+	return nil
 }
 
 // plannedIDs: the IDs of tasks, as a set.
@@ -340,7 +483,10 @@ func (s *Store) mayWritePlanned(user asker.Asker, files []planned) ([]planned, [
 		if s.holds(f.path, f.tasks) {
 			continue
 		}
-		raw, rerr := os.ReadFile(f.path)
+		raw, rerr, err := s.basisRead(f.path)
+		if err != nil {
+			return nil, nil, nil, err
+		}
 		if _, write, err := due(f, raw, rerr, f.tasks, false); err != nil {
 			return nil, nil, nil, err
 		} else if write {
@@ -419,42 +565,6 @@ func due(f planned, raw []byte, rerr error, tasks []*Task, reformat bool) (text 
 	return text, !same, nil
 }
 
-// writePlannedFile writes the file f with tasks, where it held old
-// (peekFile's), unless it holds them already, or removes it where it is
-// to hold none (planned); changed with its path when it did. Durable: the
-// file written durably (writeTasks), or its folder synced after its
-// removal, as well as it can be, as atomicfile syncs one after a rename.
-func (s *Store) writePlannedFile(changed []string, f planned, old, tasks []*Task, reformat, durable bool) ([]string, error) {
-	raw, rerr := os.ReadFile(f.path)
-	text, write, err := due(f, raw, rerr, tasks, reformat)
-	if err != nil {
-		return changed, err
-	}
-	if len(tasks) == 0 && !f.stays {
-		if write && os.Remove(f.path) == nil {
-			s.forget(f.path)
-			s.note(f.path, old, nil)
-			changed = appendNew(changed, f.path)
-			if durable {
-				if dir, err := os.Open(filepath.Dir(f.path)); err == nil {
-					_ = atomicfile.SyncFile(dir)
-					_ = dir.Close()
-				}
-			}
-		}
-		_ = os.Remove(filepath.Dir(f.path)) // a list's folder, when nothing else is in it
-		return changed, nil
-	}
-	if !write {
-		return changed, nil
-	}
-	if err := s.writeFile(f.path, tasks, text, durable); err != nil {
-		return changed, err
-	}
-	s.note(f.path, old, f.tasks)
-	return appendNew(changed, f.path), nil
-}
-
 // appendNew: paths with each of more that isn't among them yet.
 func appendNew(paths []string, more ...string) []string {
 	for _, p := range more {
@@ -475,21 +585,109 @@ func sameTasks(raw []byte, text string) bool {
 	return err == nil && have == text
 }
 
-// CommitFiles commits the task files a write changed, by user, naming the
-// tasks it changed (Touched), with what went along with the tasks it filed
-// under another owner (Carry); sha: that commit (Commit), "" for none. err:
-// a commit git refused (a hook, a stale lock), Commit's error: the files
-// stay as written, as a page's do when its commit fails.
-func (s *Store) CommitFiles(user asker.Asker, message string, changed []string) (sha string, err error) {
-	if moved := s.moved(); len(moved) > 0 && s.Carry != nil && len(changed) > 0 {
-		changed = append(changed, s.Carry(moved)...) // before readers see the tasks where they went
-	}
+// landTasks lands tl, the write's files, with also (files written with
+// them above the store: a list's registry, a page's text), by user,
+// naming the tasks it changed (Touched): all or none (decision 9 of the
+// storage design), but for ErrNotCommitted (in place, not committed) and
+// ErrTakeBack (in place in part: a task in two files at worst). A view the
+// write in progress holds (a registry written first: WriteListsOf, held
+// files: WriteHeld) is given back before the store's lock is asked, and
+// taken again while the files are placed (Placing): a reader may see what
+// the holder wrote before the landing's files, never a task between two
+// of them. What goes along with the tasks filed under another owner
+// (Carry) goes just before, in the same commit, and back where the
+// landing placed nothing (uncarry). sha: the commit (Landed.Version), ""
+// for none.
+func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, also []string) (sha string, err error) {
+	moved, touched := s.moved(), s.Touched()
 	s.Release()
-	touched := s.Touched()
-	if len(changed) > 0 {
-		sha, err = s.Commit(user.Name, message, touched, changed...)
+	for _, w := range tl.writes {
+		if s.stops != nil {
+			if err := s.stops(tl.paths[w.Rel]); err != nil {
+				return "", err // as a store's take-back leaves it: nothing
+			}
+		}
 	}
-	return sha, err
+	if len(moved) > 0 && s.Carry != nil && len(tl.writes) > 0 {
+		also = append(slices.Clip(also), s.Carry(moved)...)
+	}
+	var rels []string
+	for _, p := range also {
+		rel, err := s.relOf(p)
+		if err != nil {
+			s.uncarry(moved)
+			return "", err
+		}
+		rels = append(rels, rel)
+	}
+	if len(tl.writes) == 0 && len(rels) == 0 {
+		return "", nil
+	}
+	d, err := s.Land(user.Name, message, touched, storage.Landing{User: user.Name, Message: message,
+		Writes: tl.writes, Expect: tl.expect, Also: rels, Placing: s.placing(tl)})
+	s.settle(tl, d, err)
+	if err != nil && !errors.Is(err, storage.ErrNotCommitted) {
+		s.uncarry(moved)
+	}
+	if errors.Is(err, storage.ErrChanged) {
+		return "", errChanged
+	}
+	return string(d.Version), err
+}
+
+// uncarry: what Carry took along with the tasks moved, taken back where
+// they were, as well as it can (Carry logs what fails), where their
+// landing placed nothing; a task first filed (Moved.New) has its files
+// taken back to its uploader's space at the next start
+// (MendTaskFiles), as one whose carry failed.
+func (s *Store) uncarry(moved []Moved) {
+	var back []Moved
+	for _, m := range moved {
+		if !m.New {
+			back = append(back, Moved{ID: m.ID, From: m.To, To: m.From})
+		}
+	}
+	if len(back) > 0 && s.Carry != nil {
+		s.Carry(back)
+	}
+}
+
+// placing: tl's Placing: the view held while the store places its files,
+// and given back after, each rel's change counted (Word).
+func (s *Store) placing(tl *taskLanding) func() func() {
+	return func() func() {
+		s.Hold()
+		return func() {
+			for _, rel := range tl.rels() {
+				changed(tl.paths[rel])
+			}
+			s.Release()
+		}
+	}
+}
+
+// settle: the parse cache after tl landed (d, err): each rel forgotten,
+// and, where it landed, kept with the tasks of its last text by the stamp
+// the store gave it (Landed.At), so the next read doesn't parse what was
+// just written; none on an error (parsed again on the next read).
+func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
+	s.parsed.Lock()
+	defer s.parsed.Unlock()
+	for rel, tasks := range tl.last {
+		delete(s.parsed.files, rel)
+		at, ok := d.At[rel]
+		if err != nil || tasks == nil || !ok {
+			continue
+		}
+		// As a parse of the file would give them: whose they are is not in it
+		// (a reader says: eachOwner, readOwnerStrict).
+		kept := make([]*Task, len(tasks))
+		for i, t := range tasks {
+			kept[i] = t.Clone()
+			kept[i].Owner = taskmodel.SharedOwner
+		}
+		s.keep(rel, parsedFile{at: at, tasks: kept, ok: true, used: time.Now()})
+	}
 }
 
 // WriteOpenLocked writes the open tasks (each into its owner's file),
@@ -499,19 +697,9 @@ func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message string,
 	if err := s.mayWrite(user); err != nil {
 		return err
 	}
-	changed, err := s.writeLocked(user, tasks, nil, false)
-	_, cerr := s.CommitFiles(user, message, append(changed, also...))
-	return writeOrCommitErr(err, cerr)
-}
-
-// writeOrCommitErr: a write's error, else its commit's: a write that failed
-// part way says that, not only that its commit failed too (which the log
-// says).
-func writeOrCommitErr(write, commit error) error {
-	if write != nil {
-		return write
-	}
-	return commit
+	tl, err := s.writeLocked(user, tasks, nil, false)
+	_, err = s.landOrAlso(user, message, tl, err, also)
+	return err
 }
 
 // WriteBothLocked writes the open tasks and every closed task (filed by
@@ -522,12 +710,25 @@ func (s *Store) WriteBothLocked(user asker.Asker, active, closed []*Task, messag
 	return err
 }
 
-// WriteBothCommitted: WriteBothLocked, and the commit it made (CommitFiles).
+// WriteBothCommitted: WriteBothLocked, and the commit it made (landTasks).
 func (s *Store) WriteBothCommitted(user asker.Asker, active, closed []*Task, message string, also ...string) (sha string, err error) {
 	if err := s.mayWrite(user); err != nil {
 		return "", err
 	}
-	changed, err := s.writeLocked(user, active, closed, true)
-	sha, cerr := s.CommitFiles(user, message, append(changed, also...))
-	return sha, writeOrCommitErr(err, cerr)
+	tl, err := s.writeLocked(user, active, closed, true)
+	return s.landOrAlso(user, message, tl, err, also)
+}
+
+// landOrAlso: landTasks of tl, or where its plan failed (err), also
+// alone, committed as they are (written before the plan was refused:
+// a registry), and err.
+func (s *Store) landOrAlso(user asker.Asker, message string, tl *taskLanding, err error, also []string) (string, error) {
+	if err == nil {
+		return s.landTasks(user, message, tl, also)
+	}
+	s.Touched()
+	if _, aerr := s.landTasks(user, message, &taskLanding{}, also); aerr != nil {
+		oplog.Logf("%s: the files written before it not committed: %v", message, aerr)
+	}
+	return "", err
 }

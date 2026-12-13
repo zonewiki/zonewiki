@@ -4,12 +4,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -235,7 +237,7 @@ type partRun struct {
 
 var errStopped = errors.New("stopped")
 
-func (c partCase) run(t *testing.T, all bool, k int) partRun {
+func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 	t.Helper()
 	f := newStore(t, "alice")
 	f.Groups = func(asker.Asker) []string { return []string{"garden", "yard"} }
@@ -245,14 +247,15 @@ func (c partCase) run(t *testing.T, all bool, k int) partRun {
 		f.put(t, f.relIn(filepath.Join(f.filesOf(x.Owner, x.ID), "note.txt")), "a note of "+x.ID)
 	}
 	var r partRun
-	stop := func(string) error {
-		r.writes++
-		if r.writes == k {
-			return errStopped
+	if c.start {
+		f.stops = func(string) error {
+			r.writes++
+			if r.writes == k {
+				return errStopped
+			}
+			return nil
 		}
-		return nil
 	}
-	f.stops = stop
 	f.Carry = func(moved []Moved) []string {
 		for _, m := range moved {
 			src, dest := f.filesOf(m.From, m.ID), f.filesOf(m.To, m.ID)
@@ -269,13 +272,21 @@ func (c partCase) run(t *testing.T, all bool, k int) partRun {
 		}
 		return nil
 	}
-	f.Commit = func(user, message string, tasks []string, paths ...string) (string, error) {
-		r.commits++
-		r.touched = tasks
-		for _, p := range paths {
-			r.committed = append(r.committed, f.relIn(p))
+	lander := partLander{f: f, k: k, stop: stop, writes: &r.writes}
+	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+		if len(l.Writes) == 0 { // a start's commit of its files
+			r.commits++
+			r.touched = tasks
+			r.committed = append(r.committed, l.Also...)
+			return storage.Landed{}, nil
 		}
-		return "", nil
+		d, err := lander.Land(l)
+		if err == nil {
+			r.commits++
+			r.touched = tasks
+			r.committed = append(r.committed, landedRels(l)...)
+		}
+		return d, err
 	}
 	if !c.now.IsZero() {
 		f.now = c.now
@@ -328,16 +339,21 @@ func (c partCase) write(f *fixture, all bool) error {
 	return f.WriteBothLocked(alice, active, closed, "Write")
 }
 
-// A write that stops at any of its files (each task file it writes, the
-// k-th for every k) leaves every task in at least
-// one file, as it was or as the write has it, with its comments; never in
-// a space it neither was in nor was going to; its files (_tasks/files/<id>/)
-// only in a space whose files hold it; and it commits every file it
-// changed and nothing else. Over moves between spaces of every kind, open
-// and closed (this month's, an earlier month's), a close, a reopen, a
-// month archived, a list moved whole or deleted into another space, two
-// tasks swapping spaces, an edit beside a move, an ordinary edit; each
-// with the tasks read for the write alone and with every task read.
+// A write stopped at any of its files (each task file it lands, the k-th
+// for every k) is all or none where the store takes the landing back
+// (partFail): every file as it was, no commit. Killed there (partKill),
+// or the host crashed there (partCrash: what its barriers made durable,
+// and the last file placed), it leaves every task in at least one file,
+// as it was or as the write has it, with its comments; never in a space
+// it neither was in nor was going to; its files (_tasks/files/<id>/)
+// only in a space whose files hold it; and commits nothing. A start's
+// filing (on the disk until it lands: B6.3b2b) stopped at a file commits
+// every file it changed and nothing else. Over moves between spaces of
+// every kind, open and closed (this month's, an earlier month's), a
+// close, a reopen, a month archived, a list moved whole or deleted into
+// another space, two tasks swapping spaces, an edit beside a move, an
+// ordinary edit; each with the tasks read for the write alone and with
+// every task read.
 func TestAWriteStoppedAtAnyFileLosesNoTask(t *testing.T) {
 	for _, c := range partCases {
 		for _, all := range []bool{false, true} {
@@ -349,7 +365,7 @@ func TestAWriteStoppedAtAnyFileLosesNoTask(t *testing.T) {
 				name += ", every task read"
 			}
 			t.Run(name, func(t *testing.T) {
-				done := c.run(t, all, 0)
+				done := c.run(t, all, 0, partKill)
 				if done.err != nil {
 					t.Fatalf("the write: %v", done.err)
 				}
@@ -361,11 +377,16 @@ func TestAWriteStoppedAtAnyFileLosesNoTask(t *testing.T) {
 				for id := range done.after.tasks {
 					done.after.only(t, id)
 				}
-				checkStopped(t, 0, c, done, done)
+				checkStopped(t, 0, partKill, c, done, done)
 				for k := 1; k <= done.writes; k++ {
-					r := c.run(t, all, k)
-					t.Logf("stopped at %d: commit %q, tasks %q", k, r.committed, r.touched)
-					checkStopped(t, k, c, r, done)
+					for _, stop := range []partStop{partFail, partKill, partCrash} {
+						if c.start && stop != partKill {
+							continue
+						}
+						r := c.run(t, all, k, stop)
+						t.Logf("%s at %d: commit %q, tasks %q", stop, k, r.committed, r.touched)
+						checkStopped(t, k, stop, c, r, done)
+					}
 				}
 			})
 		}
@@ -373,11 +394,11 @@ func TestAWriteStoppedAtAnyFileLosesNoTask(t *testing.T) {
 }
 
 // checkStopped: what TestAWriteStoppedAtAnyFileLosesNoTask asks of the run
-// r stopped at its k-th file (0: done itself, gone through), against
-// done, the same write gone through.
-func checkStopped(t *testing.T, k int, c partCase, r, done partRun) {
+// r stopped (as stop says) at its k-th file (0: done itself, gone
+// through), against done, the same write gone through.
+func checkStopped(t *testing.T, k int, stop partStop, c partCase, r, done partRun) {
 	t.Helper()
-	at := "stopped at " + strconv.Itoa(k)
+	at := stop.String() + " at " + strconv.Itoa(k)
 	if k == 0 {
 		at = "written whole"
 	}
@@ -386,6 +407,12 @@ func checkStopped(t *testing.T, k int, c partCase, r, done partRun) {
 	}
 	if k > 0 && !c.start && !errors.Is(r.err, errStopped) {
 		t.Errorf("%s: the write answers %v", at, r.err)
+	}
+	if k > 0 && stop == partFail {
+		if changed := changedFiles(r); len(changed) > 0 || r.commits > 0 || !reflect.DeepEqual(r.after.files, r.before.files) {
+			t.Errorf("%s: changed %q, files %v, %d commits: not all or none", at, changed, r.after.files, r.commits)
+		}
+		return
 	}
 	for id, was := range r.before.tasks {
 		before, after := was[0], done.after.only(t, id)
@@ -405,13 +432,20 @@ func checkStopped(t *testing.T, k int, c partCase, r, done partRun) {
 			}
 		}
 		for _, o := range r.after.files[id] {
-			if !r.after.in(id, o) {
-				t.Errorf("%s: the files of %s are in %q's folder, which doesn't hold it", at, id, o)
+			// Stopped, they go with it at the next start (MendTaskFiles).
+			if o != before.owner && o != after.owner || k == 0 && !r.after.in(id, o) {
+				t.Errorf("%s: the files of %s are in %q's folder", at, id, o)
 			}
 		}
 		if len(r.after.files[id]) == 0 {
 			t.Errorf("%s: the files of %s are gone", at, id)
 		}
+	}
+	if k > 0 && !c.start {
+		if r.commits > 0 {
+			t.Errorf("%s: %d commits", at, r.commits)
+		}
+		return
 	}
 	checkCommitted(t, at, r)
 }
@@ -451,7 +485,7 @@ func checkCommitted(t *testing.T, when string, r partRun) {
 
 // A file a write leaves without a task because its tasks were deleted
 // goes after the files that gain one, in each owner's open and closed
-// files, as a file its tasks left for another does: a write stopped at its
+// files, as a file its tasks left for another does: a write killed at its
 // first file (here the closed file that takes a task just closed) deletes
 // nothing and commits nothing, though the March archive whose one task it
 // deletes comes first A–Z.
@@ -464,7 +498,7 @@ func TestAFileEmptiedByADeleteGoesLast(t *testing.T) {
 		return a, append(c, x)
 	}}
 	for _, all := range []bool{false, true} {
-		r := c.run(t, all, 1)
+		r := c.run(t, all, 1, partKill)
 		if !errors.Is(r.err, errStopped) {
 			t.Fatalf("every task read %v: the write answers %v", all, r.err)
 		}

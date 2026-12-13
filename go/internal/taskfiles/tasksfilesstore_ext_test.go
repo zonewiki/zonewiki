@@ -6,14 +6,10 @@ import (
 	"zonewiki/internal/taskfiles"
 )
 
-// The tests' store on a git store (tasksFilesStore), opened here: this
-// package may import the git store.
+// The tests' store on a git store keeping no history (tasksFilesStore),
+// opened here: this package may import the git store.
 func init() {
-	taskfiles.OpenTasksFilesStore = func(root string, rules storage.NameRules) (storage.Files, error) {
-		st, err := gitstore.Open(root, rules, gitstore.Options{})
-		if err != nil {
-			return nil, err
-		}
-		return st.Files(), nil
+	taskfiles.OpenTasksFilesStore = func(root string, rules storage.NameRules) (storage.Store, error) {
+		return gitstore.Open(root, rules, gitstore.Options{NoHistory: true})
 	}
 }

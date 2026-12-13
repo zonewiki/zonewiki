@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/storage"
 )
 
 // A start's ArchiveOldClosed gives the view back before its commit, as
@@ -19,7 +20,7 @@ func TestArchiveOldClosedGivesTheViewBackBeforeItsCommit(t *testing.T) {
 	f.write(t, "", []*Task{task("open", "", "")}, []*Task{task("dec", "", "2026-12-01T00:00:00")}, "Write")
 	f.now = time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
 	var free bool
-	f.Commit = func(user, message string, tasks []string, paths ...string) (string, error) {
+	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
 		if free = f.view.TryRLock(); free {
 			// What a reader sees here: the archive written, closed.json emptied.
 			if !strings.Contains(f.text(t, "_tasks/closed-2026-12.json"), `"id": "dec"`) {
@@ -27,7 +28,7 @@ func TestArchiveOldClosedGivesTheViewBackBeforeItsCommit(t *testing.T) {
 			}
 			f.view.RUnlock()
 		}
-		return "", errors.New("index.lock exists")
+		return storage.Landed{}, errors.New("index.lock exists")
 	}
 	r, w, err := os.Pipe()
 	if err != nil {

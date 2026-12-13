@@ -66,7 +66,7 @@ var readerRefused = []partCase{
 func TestAWriteInASpaceOnlyReadIsRefusedWhole(t *testing.T) {
 	for _, c := range readerRefused {
 		for _, all := range []bool{false, true} {
-			r := c.run(t, all, 0)
+			r := c.run(t, all, 0, partKill)
 			if r.err == nil || r.writes != 0 || r.commits != 0 || !maps.Equal(r.before.bytes, r.after.bytes) {
 				t.Errorf("%s (every task read: %v): err %v, %d files written, %d commits, folder changed: %v",
 					c.name, all, r.err, r.writes, r.commits, !maps.Equal(r.before.bytes, r.after.bytes))
@@ -95,7 +95,7 @@ func TestAWriteBesideASpaceOnlyReadGoesThrough(t *testing.T) {
 			}},
 	} {
 		for _, all := range []bool{false, true} {
-			r := c.run(t, all, 0)
+			r := c.run(t, all, 0, partKill)
 			if r.err != nil || r.commits != 1 {
 				t.Errorf("%s (every task read: %v): err %v, %d commits", c.name, all, r.err, r.commits)
 			}

@@ -42,8 +42,8 @@ import (
 // subjectTakers: the functions that take a commit message, by name, and
 // which of their arguments it is (several for a function that takes more).
 var subjectTakers = map[string][]int{
-	"GitCommit":   {1},
-	"CommitFiles": {1}, "CommitLists": {1},
+	"GitCommit": {1},
+	"landTasks": {1}, "landOrAlso": {1}, "ArchiveOldClosed": {1, 2}, "CommitLists": {1},
 	"WriteBothLocked": {3}, "WriteBothCommitted": {3},
 	"movePage": {5}, "MoveFolder": {3}, "MoveListTo": {3},
 	"deletePlaceFolder": {3}, "RemovePlaceFolder": {2}, "placeRemoval": {2}, "moveFolderInto": {4, 5},
@@ -530,7 +530,7 @@ var listedFolders = map[string]string{
 	"PageCreatedMessage": ".", "Message": "../content", "arrivedOnTop": "../web",
 	"WithTrailers": "../history", "commitMsg": "../mcp",
 	"GitCommit": "../store", "Landing": "../store", "PagesWrite": "../content",
-	"CommitFiles": "../taskfiles", "CommitLists": "../content",
+	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "CommitLists": "../content",
 	"WriteBothLocked": "../taskfiles", "WriteBothCommitted": "../taskfiles", "WriteOpenLocked": "../taskfiles",
 	"movePage": "../content", "MoveFolder": "../content", "MoveListTo": "../content",
 	"deletePlaceFolder": "../spaces", "RemovePlaceFolder": "../access", "placeRemoval": "../access", "moveFolderInto": "../spaces",

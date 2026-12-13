@@ -6,6 +6,7 @@ package taskfiles
 import (
 	"cmp"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -50,8 +51,8 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) err
 	if moved {
 		msg = archived
 	}
-	s.Release() // every file is written: readers don't wait for git (CommitFiles)
-	if _, err := s.Commit("", msg, s.Touched(), changed...); err != nil {
+	s.Release() // every file is written: readers don't wait for git
+	if _, err := s.landTasks(asker.User(""), msg, &taskLanding{}, changed); err != nil {
 		oplog.Logf("%s: not committed, the files stay as written: %v", msg, err)
 	}
 	return unread
@@ -84,7 +85,38 @@ func (s *Store) fileOwner(owner Owner, active, closed []*Task, reformat bool) []
 	if err != nil {
 		return nil
 	}
-	changed, _ := s.writePlanned(append(s.planOpen(Everyone, owner, active, false), more...), slices.Concat(active, closed), reformat, false)
+	s.basis = nil
+	tl, err := s.writePlanned(append(s.planOpen(Everyone, owner, active, false), more...), slices.Concat(active, closed), reformat, false)
+	if err != nil {
+		return nil
+	}
+	return s.writeOnDisk(tl)
+}
+
+// writeOnDisk: tl's writes made on the disk, in their order, as a start's
+// filing and a list's rename write theirs until they land through the
+// store (the storage plan's B6.3b2b): each text atomically (writeFile:
+// durably where Durable), each removal with its folder where nothing
+// else is in it; the first that fails stops them (a task in two files
+// at worst: writePlanned's order). The paths written and removed.
+func (s *Store) writeOnDisk(tl *taskLanding) []string {
+	s.Hold()
+	var changed []string
+	for _, w := range tl.writes {
+		path := tl.paths[w.Rel]
+		if w.Text == nil {
+			if os.Remove(path) == nil {
+				s.forget(path)
+				changed = appendNew(changed, path)
+			}
+			_ = os.Remove(filepath.Dir(path)) // a list's folder, when nothing else is in it
+			continue
+		}
+		if s.writeFile(path, tl.last[w.Rel], *w.Text, w.Durable) != nil {
+			break
+		}
+		changed = appendNew(changed, path)
+	}
 	return changed
 }
 

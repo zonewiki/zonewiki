@@ -1,0 +1,245 @@
+package taskfiles
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/taskmodel"
+)
+
+// landingOpenFails: the fixture's files, whose Open of rel fails (a disk
+// that refuses it) while its Stat goes through.
+type landingOpenFails struct {
+	storage.Files
+	rel string
+}
+
+func (l landingOpenFails) Open(ctx context.Context, rel string) (storage.File, error) {
+	if rel == l.rel {
+		return nil, errors.New("the disk refused " + rel)
+	}
+	return l.Files.Open(ctx, rel)
+}
+
+// landingCaught: the landings of f from here on, as handed to the store.
+func landingCaught(f *fixture) *[]storage.Landing {
+	var got []storage.Landing
+	land := f.Land
+	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+		got = append(got, l)
+		return land(user, message, tasks, l)
+	}
+	return &got
+}
+
+// A task file a write's plan can't open (other than not there) refuses
+// the write, nothing landed: the file the task leaves (removed, as it
+// is left with none) and the file it goes to (rewritten) alike, though
+// both are kept parsed; never "not there, skip" nor "not there, write".
+func TestAPlannedFileThatCantBeOpenedRefusesTheWrite(t *testing.T) {
+	for _, rel := range []string{"_tasks/closed-2026-03.json", "spaces/~/alice/_tasks/closed-2026-03.json"} {
+		f := newStore(t, "alice")
+		f.write(t, "alice", nil, []*Task{task("m1", "", "2026-03-01T10:00:00"), task("a1", "alice", "2026-03-02T10:00:00")}, "Make")
+		files := f.Storage()
+		f.Storage = func() storage.Files { return landingOpenFails{files, rel} } // kept parsed: the plan's own read opens it
+		landings := landingCaught(f)
+		before := f.look(t)
+		err := durableMovesWrite(f, nil, []*Task{task("m1", "alice", "2026-03-01T10:00:00"), task("a1", "alice", "2026-03-02T10:00:00")})
+		if !errors.Is(err, ErrCorrupt) || len(*landings) != 0 {
+			t.Errorf("%s unreadable: %v, %d landings", rel, err, len(*landings))
+		}
+		if changed := changedFiles(partRun{before: before, after: f.look(t)}); len(changed) > 0 {
+			t.Errorf("%s unreadable: changed %q", rel, changed)
+		}
+	}
+}
+
+// Each rel a write overwrites or removes is expected at the stamp the
+// write read it at, once even where it is named twice (a swap between
+// owners); a file made new is expected not to be there (the zero stamp).
+func TestATaskLandingExpectsWhatItRead(t *testing.T) {
+	f := newStore(t, "alice", "bob")
+	if err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("a1", "alice", "")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	shared, err := f.stat(f.root + "/_tasks/tasks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err := f.stat(f.root + "/spaces/~/alice/_tasks/tasks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	landings := landingCaught(f)
+	if err := durableMovesWrite(f, []*Task{task("s1", "alice", ""), task("a1", "", ""), in("shop", task("n1", "", ""))}, nil); err != nil {
+		t.Fatal(err)
+	}
+	want := []storage.Expect{{Rel: "_tasks/lists/shop/tasks.json"}, {Rel: "_tasks/tasks.json", At: shared.At}, {Rel: "spaces/~/alice/_tasks/tasks.json", At: mine.At}}
+	got := slices.SortedFunc(slices.Values((*landings)[0].Expect), func(a, b storage.Expect) int { return cmpRel(a.Rel, b.Rel) })
+	if len(*landings) != 1 || !reflect.DeepEqual(got, want) || len((*landings)[0].Writes) != 5 {
+		t.Errorf("expected %+v,\nwant %+v; writes %+v", got, want, (*landings)[0].Writes)
+	}
+}
+
+func cmpRel(a, b string) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+// A task file changed by hand between two reads of one write (here while
+// its leftovers are caught up, CatchUp) refuses the write in ErrCorrupt's
+// words, nothing landed; one changed after the plan, before the store
+// lands it, is refused by its Expect alike.
+func TestATaskFileChangedDuringAWriteRefusesIt(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	edit := func() { f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "by hand"}]`+"\n") }
+	f.CatchUp = func([]string) { edit() }
+	landings := landingCaught(f)
+	err := durableMovesWrite(f, []*Task{{ID: "o1", Title: "Changed"}}, nil)
+	if !errors.Is(err, ErrCorrupt) || !errors.Is(err, storage.ErrChanged) || len(*landings) != 0 {
+		t.Errorf("changed between its reads: %v, %d landings", err, len(*landings))
+	}
+	f.CatchUp = nil
+	land := f.Land
+	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+		time.Sleep(10 * time.Millisecond) // a stamp of another tick
+		f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "by hand again"}]`+"\n")
+		return land(user, message, tasks, l)
+	}
+	err = durableMovesWrite(f, []*Task{{ID: "o1", Title: "Changed"}}, nil)
+	if !errors.Is(err, ErrCorrupt) || !errors.Is(err, storage.ErrChanged) {
+		t.Errorf("changed before it landed: %v", err)
+	}
+	if got := f.text(t, "_tasks/tasks.json"); got != `[{"id": "o1", "title": "by hand again"}]`+"\n" {
+		t.Errorf("the hand edit was overwritten: %q", got)
+	}
+}
+
+// The gap a held view leaves until B6.1d2: a registry written first
+// (WriteListsOf) holds the view, which the write gives back before the
+// store's lock and takes again while the store places its files
+// (Placing). A reader in the gap finds every task of the write once, in
+// its old file: never a task between its gain and its loss.
+func TestAReaderInTheHeldViewsGapFindsEveryTask(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{task("o1", "", ""), task("o2", "", ""), in("shop", task("s1", "", ""))}, nil, "Make")
+	land := f.Land
+	var gap []string
+	var placed bool
+	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+		read := make(chan []string)
+		go func() { read <- ids(f.All(asker.User("alice"))) }()
+		select {
+		case gap = <-read:
+		case <-time.After(5 * time.Second):
+			t.Error("a reader waited in the gap")
+		}
+		placing := l.Placing
+		l.Placing = func() func() {
+			done := placing()
+			if f.view.TryRLock() {
+				f.view.RUnlock()
+				t.Error("the view is free while the files are placed")
+			}
+			placed = true
+			return done
+		}
+		return land(user, message, tasks, l)
+	}
+	f.Lock()
+	active, closed, err := f.ReadForWriteLocked(asker.User("alice"))
+	if err == nil {
+		var also []string
+		also, err = f.WriteListsOf(Owner(""), &Registry{Lists: []*List{{Name: "garden"}, {Name: "shop"}}})
+		for _, x := range active {
+			if x.ID != "s1" {
+				x.List = "garden"
+			}
+		}
+		if err == nil {
+			err = f.WriteBothLocked(asker.User("alice"), active, closed, "Move", also...)
+		}
+	}
+	f.Unlock()
+	if err != nil || !placed {
+		t.Fatalf("the write: %v, placed %v", err, placed)
+	}
+	if got := slices.Sorted(slices.Values(gap)); !reflect.DeepEqual(got, []string{"o1", "o2", "s1"}) {
+		t.Errorf("a reader in the gap: %v", got)
+	}
+	if got := f.ids(t, "_tasks/lists/garden/tasks.json"); !reflect.DeepEqual(got, []string{"o1", "o2"}) {
+		t.Errorf("garden holds %v", got)
+	}
+	if c := f.commits[len(f.commits)-1]; c != "alice|Move|_tasks/lists/garden/tasks.json _tasks/tasks.json _tasks/lists.json" {
+		t.Errorf("committed %q", c)
+	}
+}
+
+// landingFaultWrite: the write the fault point stops, on the fixture at
+// root: o1 from the main space's board to garden's beds, g1 from
+// garden's beds to the board (two files that swap tasks between owners:
+// each gains before the barrier and loses after it), and a1 out of the
+// main space's March archive into garden's (the archive removed).
+func landingFaultWrite(t *testing.T, root string) error {
+	f := newStoreAt(t, root, "alice")
+	f.Groups = func(asker.Asker) []string { return []string{"garden"} }
+	f.Lock()
+	defer f.Unlock()
+	active, closed, err := f.ReadForWriteLocked(asker.User("alice"))
+	if err != nil {
+		return err
+	}
+	moveTo(active, closed, "o1", garden, "beds")
+	moveTo(active, closed, "g1", "", "board")
+	moveTo(active, closed, "a1", garden, "beds")
+	return f.WriteBothLocked(asker.User("alice"), active, closed, "Swap")
+}
+
+// landingFaultSeed: the fixture landingFaultWrite starts from: the main
+// space's board with o1, o2 and a1 (closed in March, in its archive),
+// garden's beds with g1 and g2.
+func landingFaultSeed(t *testing.T) *fixture {
+	f := newStore(t, "alice")
+	f.Groups = func(asker.Asker) []string { return []string{"garden"} }
+	f.write(t, "alice", []*Task{in("board", task("o1", "", "")), in("board", task("o2", "", "")), in("beds", task("g1", garden, "")), in("beds", task("g2", garden, ""))},
+		[]*Task{in("board", task("a1", "", "2026-03-04T09:00:00"))}, "Make")
+	return f
+}
+
+// FileByListLocked files a task found in another list's folder where its
+// list says, on the disk until it lands (B6.3b2b), the folder it left
+// removed with its file, and the paths for the caller's commit.
+func TestFileByListLockedFilesOnTheDisk(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{in("shop", task("s1", "", ""))}, nil, "Make")
+	moved := in("garden", task("s1", "", ""))
+	text, err := taskmodel.Encode([]*Task{moved})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.put(t, "_tasks/lists/shop/tasks.json", text)
+	f.Lock()
+	changed := f.FileByListLocked([]Owner{""})
+	f.Unlock()
+	var rels []string
+	for _, p := range changed {
+		rels = append(rels, f.relIn(p))
+	}
+	if !reflect.DeepEqual(rels, []string{"_tasks/lists/garden/tasks.json", "_tasks/lists/shop/tasks.json"}) {
+		t.Errorf("changed %q", rels)
+	}
+	if got := f.ids(t, "_tasks/lists/garden/tasks.json"); !reflect.DeepEqual(got, []string{"s1"}) || f.text(t, "_tasks/lists/shop/tasks.json") != "" {
+		t.Errorf("garden holds %v, shop %q", got, f.text(t, "_tasks/lists/shop/tasks.json"))
+	}
+}

@@ -6,6 +6,8 @@
 package access
 
 import (
+	"context"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -139,7 +141,7 @@ func (ac *Access) newTaskStore(catchUp func(paths []string), carry func(moved []
 		Groups:      ac.TaskSpaces,
 		Spaces:      ac.TaskPrivateSpaces,
 		EverySpace:  ac.EveryPrivateSpace,
-		Commit:      ac.commitTasks,
+		Land:        ac.commitTasks,
 		CatchUp:     catchUp,
 		Carry:       carry,
 		Now:         func() time.Time { return ac.Now() },
@@ -147,9 +149,16 @@ func (ac *Access) newTaskStore(catchUp func(paths []string), carry func(moved []
 	}
 }
 
-// commitTasks: the task store's commits (Land), each naming the tasks
-// it changed in its trailers (history.TaskTrailers).
-func (ac *Access) commitTasks(user, message string, tasks []string, paths ...string) (string, error) {
-	sha, err := ac.Land(store.Landing{User: user, Message: history.WithTrailers(message, history.TaskTrailers(tasks)), Paths: paths})
-	return sha, pagefiles.NotCommitted(err)
+// commitTasks: the task store's landings (store.LandWrites), each naming
+// the tasks it changed in its trailers (history.TaskTrailers); l's Also
+// rels handed in as the wiki's paths. Its errors as the store says them:
+// storage.ErrNotCommitted (pagefiles.WrittenAnyway) where the files are
+// in place, any other where nothing is.
+func (ac *Access) commitTasks(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+	also := make([]string, len(l.Also))
+	for i, rel := range l.Also {
+		also[i] = filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
+	}
+	return ac.LandWrites(context.Background(), store.Landing{User: user, Message: history.WithTrailers(message, history.TaskTrailers(tasks)),
+		Writes: l.Writes, Expect: l.Expect, Also: also, Placing: l.Placing})
 }
