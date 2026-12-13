@@ -380,7 +380,6 @@ var storageReadsToday = map[string]int{
 	"internal/content/tasksetup.go TasksChecked":                 2,
 	"internal/content/tasksetup.go taskDirs":                     1,
 	"internal/content/unversioned.go UncommittedFiles":           1, // each file's time on disk (UncommittedFileOf), as UncommittedEntries, pendingSaid and the commit routes had it
-	"internal/content/uploads.go carryTaskFiles":                 2,
 	"internal/content/watchfile.go ChangeWatches":                1,
 	"internal/content/watchfile.go loadWatches":                  1,
 	"internal/content/watchfile.go readWatched":                  1,

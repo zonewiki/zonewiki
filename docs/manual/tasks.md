@@ -384,6 +384,7 @@ Closed while a file still uploads (**Cancel**), the dialog doesn't get its link,
 The file belongs to the task: whoever sees the task sees the file, and nobody else.
 A file pasted in a new task's dialog is yours alone until you save the task, and a task deleted for good takes its files with it out of everyone's sight (**Undo** brings them back).
 The file is kept in the task's space and goes with the task when it moves to another list, in its space or another one: its link in the task stays the same.
+If the other space already has a file of the same name, that one is kept as it is, and the task's file follows the next time Zonewiki starts, under a free name beside it.
 Its earlier versions stay with the space the task left, for that space's people.
 
 ## Tasks on a page

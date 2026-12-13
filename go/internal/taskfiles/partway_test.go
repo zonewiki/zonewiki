@@ -279,21 +279,17 @@ func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 			return nil
 		}
 	}
-	f.Carry = func(moved []Moved) []string {
+	f.Carry = func(moved []Moved) ([]storage.Write, error) {
+		var writes []storage.Write
 		for _, m := range moved {
-			src, dest := f.filesOf(m.From, m.ID), f.filesOf(m.To, m.ID)
-			if _, err := os.Stat(src); m.New || err != nil {
+			src, dest := f.relIn(filepath.Join(f.filesOf(m.From, m.ID), "note.txt")), f.relIn(filepath.Join(f.filesOf(m.To, m.ID), "note.txt"))
+			if _, err := os.Stat(filepath.Join(f.root, filepath.FromSlash(src))); m.New || err != nil {
 				continue
 			}
-			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Rename(src, dest); err != nil {
-				t.Fatal(err)
-			}
-			r.carried = append(r.carried, f.relIn(src), f.relIn(dest))
+			writes = append(writes, storage.Write{Rel: dest, From: src, MayFail: true})
+			r.carried = append(r.carried, src, dest)
 		}
-		return nil
+		return writes, nil
 	}
 	lander := partLander{f: f, k: k, stop: stop, writes: &r.writes}
 	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
@@ -331,9 +327,6 @@ func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 		r.err = c.write(f, all)
 	}
 	r.after = f.look(t)
-	// The carried paths are committed as Carry gives them: the fake gives
-	// none back, so that they are seen apart here.
-	r.committed = append(r.committed, r.carried...)
 	return r
 }
 

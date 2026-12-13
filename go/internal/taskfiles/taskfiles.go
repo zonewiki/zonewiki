@@ -110,10 +110,13 @@ type Store struct {
 	// nil: none.
 	CatchUp func(paths []string)
 	// Carry: what goes along with the tasks the write in progress filed
-	// under another owner, or first filed at all (Moved), before its commit:
-	// a task's files, kept in its owner's folder too. The paths it changed,
-	// for the write's commit; nil: nothing goes along.
-	Carry func(moved []Moved) []string
+	// under another owner, or first filed at all (Moved): a task's files,
+	// kept in its owner's folder too, as moves (Write.From) the write's
+	// landing places after the task files, each MayFail (one that fails
+	// stays where it was, logged: MendTaskFiles at the next start). An
+	// error (what goes along can't be told) refuses the write before
+	// anything moves; nil: nothing goes along.
+	Carry func(moved []Moved) ([]storage.Write, error)
 	// Now: the clock (which year closed tasks belong to the archives).
 	Now func() time.Time
 	// Synced: a written file's bytes go to disk before its rename

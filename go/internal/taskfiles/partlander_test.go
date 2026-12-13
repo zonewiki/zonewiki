@@ -24,7 +24,8 @@ const (
 func (m partStop) String() string { return []string{"failed", "killed", "crashed"}[m] }
 
 // partLander: a store's Land on the fixture's folder that places a
-// landing's writes one by one, in their order, and stops its k-th write
+// landing's writes one by one, in their order (a move as its Rel given
+// its From's text and its From removed), and stops its k-th write
 // (counted over every landing; 0: none) as stop says, with errStopped;
 // writes counts the writes it came to. A landing that goes through is
 // handed to the fixture's own store's Land (its Also and stamps),
@@ -45,21 +46,17 @@ func (p partLander) Land(l storage.Landing) (storage.Landed, error) {
 	before := map[string]*string{}
 	var segEnd int // the writes before it are in closed segments
 	for i, w := range l.Writes {
-		path := filepath.Join(p.f.root, filepath.FromSlash(w.Rel))
 		*p.writes++
 		if *p.writes == p.k {
 			p.stopped(l.Writes[:i], before, segEnd)
 			return storage.Landed{}, errStopped
 		}
-		if _, ok := before[w.Rel]; !ok {
-			if raw, err := os.ReadFile(path); err == nil {
-				s := string(raw)
-				before[w.Rel] = &s
-			} else {
-				before[w.Rel] = nil
+		for _, rel := range []string{w.Rel, w.From} {
+			if _, ok := before[rel]; !ok && rel != "" {
+				before[rel] = p.read(rel)
 			}
 		}
-		p.place(w.Rel, w.Text)
+		p.apply(w, before)
 		if w.Durable {
 			segEnd = i + 1
 		}
@@ -72,20 +69,58 @@ func (p partLander) Land(l storage.Landing) (storage.Landed, error) {
 func (p partLander) stopped(placed []storage.Write, before map[string]*string, segEnd int) {
 	switch p.stop {
 	case partFail:
-		for rel, text := range before {
-			p.place(rel, text)
-		}
+		p.restore(placed, before)
 	case partCrash:
-		for rel, text := range before {
-			p.place(rel, text)
-		}
+		p.restore(placed, before)
 		keep := slices.Clone(placed[:min(segEnd, len(placed))])
 		if len(placed) > segEnd {
 			keep = append(keep, placed[len(placed)-1])
 		}
 		for _, w := range keep {
-			p.place(w.Rel, w.Text)
+			p.apply(w, before)
 		}
+	}
+}
+
+// restore: each rel as before has it; the folders a move placed made
+// taken away again.
+func (p partLander) restore(placed []storage.Write, before map[string]*string) {
+	for rel, text := range before {
+		p.place(rel, text)
+	}
+	for _, w := range placed {
+		if w.From != "" && before[w.Rel] == nil {
+			p.dropEmptied(w.Rel)
+		}
+	}
+}
+
+// read: what rel holds, nil for nothing.
+func (p partLander) read(rel string) *string {
+	raw, err := os.ReadFile(filepath.Join(p.f.root, filepath.FromSlash(rel)))
+	if err != nil {
+		return nil
+	}
+	s := string(raw)
+	return &s
+}
+
+// apply: w placed: its text, or for a move what its From held before
+// the landing (before), its From removed with the folders that emptied.
+func (p partLander) apply(w storage.Write, before map[string]*string) {
+	if w.From == "" {
+		p.place(w.Rel, w.Text)
+		return
+	}
+	p.place(w.Rel, before[w.From])
+	p.place(w.From, nil)
+	p.dropEmptied(w.From)
+}
+
+// dropEmptied: the folders of rel that are empty, from its own up, taken
+// away, as a store takes away what a move emptied or a take-back made.
+func (p partLander) dropEmptied(rel string) {
+	for dir := filepath.Dir(filepath.Join(p.f.root, filepath.FromSlash(rel))); dir != p.f.root && os.Remove(dir) == nil; dir = filepath.Dir(dir) {
 	}
 }
 

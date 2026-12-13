@@ -21,8 +21,10 @@ import (
 func landedRels(l storage.Landing) []string {
 	var rels []string
 	for _, w := range l.Writes {
-		if !slices.Contains(rels, w.Rel) {
-			rels = append(rels, w.Rel)
+		for _, rel := range []string{w.Rel, w.From} {
+			if rel != "" && !slices.Contains(rels, rel) {
+				rels = append(rels, rel)
+			}
 		}
 	}
 	return append(rels, l.Also...)

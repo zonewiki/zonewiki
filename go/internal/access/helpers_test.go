@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 )
@@ -47,7 +48,7 @@ func testAccess(t testing.TB, pages map[string]string) *Access {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ac = NewAccess(st, func([]string) {}, func([]taskfiles.Moved) []string { return nil })
+	ac = NewAccess(st, func([]string) {}, func([]taskfiles.Moved) ([]storage.Write, error) { return nil, nil })
 	t.Cleanup(func() { settleAccess(ac) })
 	if err := ac.WriteMainSpace(""); err != nil {
 		t.Fatal(err)

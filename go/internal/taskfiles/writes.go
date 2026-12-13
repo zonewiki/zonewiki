@@ -612,8 +612,10 @@ func sameTasks(raw []byte, text string) bool {
 // taken again while the files are placed (Placing): a reader may see what
 // the holder wrote before the landing's files, never a task between two
 // of them. What goes along with the tasks filed under another owner
-// (Carry) goes just before, in the same commit, and back where the
-// landing placed nothing (uncarry). A landing refused before it placed
+// (Carry) goes in the same landing, after the task files, each move
+// MayFail: one that fails (something there already) is logged and stays,
+// the tasks' write goes ahead; what goes along that can't be told
+// refuses the write before anything moves. A landing refused before it placed
 // anything (an Expect, room, busy, a stage that failed) or taken back
 // whole after placing began (a full disk) still commits also alone, as
 // landOrAlso does where the plan was refused: what was written above the
@@ -629,13 +631,12 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 			}
 		}
 	}
-	own := len(also) // what Carry adds goes back with the tasks' files
-	if len(moved) > 0 && s.Carry != nil && len(tl.writes) > 0 {
-		also = append(slices.Clip(also), s.Carry(moved)...)
+	carried, err := s.carry(user, message, tl, moved, also)
+	if err != nil {
+		return "", err
 	}
 	regWrites, regExpect, rels, regs, err := s.alsoLanding(also)
 	if err != nil {
-		s.uncarry(moved)
 		return "", err
 	}
 	if len(tl.writes) == 0 && len(rels)+len(regWrites) == 0 {
@@ -644,14 +645,14 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	// The registries first, on disk before the task files that name
 	// their lists are placed (Durable).
 	d, err := s.Land(user.Name, message, touched, storage.Landing{User: user.Name, Message: message,
-		Writes: slices.Concat(regWrites, tl.writes), Expect: slices.Concat(regExpect, tl.expect), Also: rels, Placing: s.placing(tl)})
+		Writes: slices.Concat(regWrites, tl.writes, carried), Expect: slices.Concat(regExpect, tl.expect), Also: rels, Placing: s.placing(tl)})
 	s.settle(tl, d, err)
 	s.landedRegistries(regs, err)
-	if err != nil && !errors.Is(err, storage.ErrNotCommitted) {
-		s.uncarry(moved)
-		if len(tl.writes) > 0 { // refused, or taken back whole: also alone, as landOrAlso
-			s.landAlso(user, message, also[:own])
-		}
+	for _, f := range d.Failed { // only a carried file may fail
+		oplog.Logf("%s: the task's file for %s stays where it was: %v", message, f.Rel, f.Err)
+	}
+	if err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0 {
+		s.landAlso(user, message, also) // refused, or taken back whole: also alone, as landOrAlso
 	}
 	if errors.Is(err, storage.ErrChanged) {
 		return "", errChanged
@@ -659,21 +660,18 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	return string(d.Version), err
 }
 
-// uncarry: what Carry took along with the tasks moved, taken back where
-// they were, as well as it can (Carry logs what fails), where their
-// landing placed nothing; a task first filed (Moved.New) has its files
-// taken back to its uploader's space at the next start
-// (MendTaskFiles), as one whose carry failed.
-func (s *Store) uncarry(moved []Moved) {
-	var back []Moved
-	for _, m := range moved {
-		if !m.New {
-			back = append(back, Moved{ID: m.ID, From: m.To, To: m.From})
-		}
+// carry: what goes along with the tasks moved (Carry) in tl's landing,
+// none where it lands no task file. An error refuses the write before
+// anything moved: also lands alone, as landOrAlso.
+func (s *Store) carry(user asker.Asker, message string, tl *taskLanding, moved []Moved, also []string) ([]storage.Write, error) {
+	if len(moved) == 0 || s.Carry == nil || len(tl.writes) == 0 {
+		return nil, nil
 	}
-	if len(back) > 0 && s.Carry != nil {
-		s.Carry(back)
+	carried, err := s.Carry(moved)
+	if err != nil {
+		s.landAlso(user, message, also)
 	}
+	return carried, err
 }
 
 // placing: tl's Placing: the view held while the store places its files,

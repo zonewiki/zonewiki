@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -83,15 +82,19 @@ func (cn *Content) TaskUploadPlace(user access.Asker, id string) (p place.Place,
 // carryTaskFiles: the files of each task a write filed under another
 // owner go with it, from the folder of the space it left into its new
 // space's (TaskFilesFolder; for a task first filed, from its dialog's
-// uploader's own space, where its files waited: ClaimUnsaved), in the
-// write's commit (taskfiles.Store.Carry): copied, and taken away from where
-// they were (pagefiles.MoveInto), as the paths it changed, both folders. What the
-// folder it goes to has in the way refuses the move before it is written
-// (MayCarryTaskFiles); one that fails all the same (a full disk) stays
-// whole where it was, is said in the log, and goes at the next start
-// (MendTaskFiles).
-func (cn *Content) carryTaskFiles(moved []taskfiles.Moved) []string {
-	var paths []string
+// uploader's own space, where its files waited: ClaimUnsaved), so that
+// who sees the task sees them and no one else: each upload in it a move
+// (Write.From) in the write's landing (taskfiles.Store.Carry), MayFail,
+// with no Expect where it goes. What the folder it goes to has in the way
+// refuses the move before it is written (MayCarryTaskFiles); a file there
+// all the same (an upload since) fails that move alone: the file there
+// stays untouched, the carried one where it was, said in the log, and
+// MendTaskFiles takes it at the next start. A folder whose files can't
+// all be listed refuses the write (never "no files"); what the store
+// names no upload (a link, a file beside _assets) stays, logged.
+func (cn *Content) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, error) {
+	var writes []storage.Write
+	files := cn.FileStore()
 	for _, m := range moved {
 		from := m.From
 		if by := cn.UnsavedBy(m.ID); m.New && by != "" {
@@ -99,20 +102,27 @@ func (cn *Content) carryTaskFiles(moved []taskfiles.Moved) []string {
 		} else if m.New {
 			continue
 		}
-		if place.TaskFilesFolder(from, m.ID) == place.TaskFilesFolder(m.To, m.ID) {
+		src, dest := place.TaskFilesFolder(from, m.ID), place.TaskFilesFolder(m.To, m.ID)
+		if src == dest {
 			continue
 		}
-		src := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(from, m.ID)))
-		dest := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(m.To, m.ID)))
-		if st, err := os.Lstat(src); err != nil || !st.IsDir() {
-			continue
+		var stays []string
+		err := files.Entries(context.Background(), storage.Under(src), func(e storage.Entry) bool {
+			if name, ok := place.UploadIn(e.Rel, pagefiles.UploadFolderPart); e.Kind == storage.KindLink || !ok || !pagefiles.UploadNamed(name) {
+				stays = append(stays, e.Rel)
+			} else {
+				writes = append(writes, storage.Write{Rel: dest + strings.TrimPrefix(e.Rel, src), From: e.Rel, MayFail: true})
+			}
+			return true
+		})
+		if err != nil {
+			return nil, fmt.Errorf("the files of the task %s can't all be listed to go with it: %w", m.ID, err)
 		}
-		if err := pagefiles.MoveInto(src, dest); err != nil {
-			oplog.Logf("the files of the task %s can't go with it to %s: %v", m.ID, dest, err)
+		if len(stays) > 0 {
+			oplog.Logf("the files of the task %s that are no uploads stay in %s/: %v", m.ID, src, stays)
 		}
-		paths = append(paths, src, dest)
 	}
-	return paths
+	return writes, nil
 }
 
 // keptRel: file in a place's uploads, as its path in the wiki where it is

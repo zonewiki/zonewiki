@@ -17,8 +17,8 @@ import (
 // The tasks every case below starts from, by title: in the main space's
 // board two open ones, one closed this month and one closed in January
 // 2020 (in its archive); in garden's beds one; in alice's own list one.
-// Each has a comment and a file of its own (in its space's
-// _tasks/files/<id>/).
+// Each has a comment and a file of its own (an upload, in its space's
+// _tasks/files/<id>/_assets/).
 var partTitles = []string{"Sow", "Reap", "Weed", "Rake", "Dig", "Mend"}
 
 // partContent: taskMoveWiki with partTitles' tasks; their ids by title.
@@ -53,7 +53,7 @@ func partContent(t *testing.T) (*Content, map[string]string) {
 	all := cn.TaskFiles.EveryLocked()
 	cn.TaskFiles.Unlock()
 	for _, x := range all {
-		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(x.Owner, x.ID)))
+		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(x.Owner, x.ID)), "_assets")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}

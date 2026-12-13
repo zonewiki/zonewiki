@@ -25,17 +25,17 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 	old := cn.Store
 	cn.Store, cn.Access.Store = st, st
 	t.Cleanup(func() { cn.Store, cn.Access.Store = old, old })
-	from := filepath.Join(st.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder("", "t1")), "a.txt")
+	from := filepath.Join(st.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder("", "t1")), "_assets", "a.png")
 	if err := os.MkdirAll(filepath.Dir(from), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(from, []byte("a"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	paths := cn.TaskFiles.Carry([]taskfiles.Moved{{ID: "t1", From: "", To: taskmodel.SpaceOwner("dev")}})
-	to := filepath.Join(st.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(taskmodel.SpaceOwner("dev"), "t1")), "a.txt")
-	if len(paths) != 2 || fileText(t, to) != "a" {
-		t.Errorf("the carry went to %v, and the file isn't in the swapped store's %s: the hook isn't this content's", paths, to)
+	writes, err := cn.TaskFiles.Carry([]taskfiles.Moved{{ID: "t1", From: "", To: taskmodel.SpaceOwner("dev")}})
+	to := place.TaskFilesFolder(taskmodel.SpaceOwner("dev"), "t1") + "/_assets/a.png"
+	if err != nil || len(writes) != 1 || writes[0].Rel != to || !writes[0].MayFail {
+		t.Errorf("the carry is %+v, %v, want the move of a.png to %s: the hook doesn't see the swapped store's file, it isn't this content's", writes, err, to)
 	}
 }
 
