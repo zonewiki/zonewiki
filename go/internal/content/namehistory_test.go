@@ -18,9 +18,9 @@ func TestAUsersStateFileIsThereOrAnError(t *testing.T) {
 		file string
 		has  func(string) (bool, error)
 	}{
-		"watch":  {cn.WatchDir(), "carol.json", cn.HasWatchFile},
+		"watch":  {cn.watchDir(), "carol.json", cn.HasWatchFile},
 		"seen":   {cn.seenDir(), "carol.json", cn.HasSeenFile},
-		"drafts": {cn.LeftDraftsDir(), "carol", cn.HasLeftDrafts},
+		"drafts": {cn.leftDraftsDir(), "carol", cn.HasLeftDrafts},
 	}
 	for what, h := range has {
 		if there, err := h.has("carol"); there || err != nil {
@@ -66,16 +66,16 @@ func TestWatchesUnderNamesAFolderOrCantTell(t *testing.T) {
 		``:                                          false,
 		`{not json`:                                 true,
 	} {
-		nameHistoryWriteText(t, filepath.Join(cn.WatchDir(), "bob.json"), text)
+		nameHistoryWriteText(t, filepath.Join(cn.watchDir(), "bob.json"), text)
 		if got := cn.WatchesUnder("spaces/garden", "garden#"); got != under {
 			t.Errorf("%q: %v", text, got)
 		}
 	}
-	nameHistoryWriteText(t, filepath.Join(cn.WatchDir(), "bob.json"), "{}")
+	nameHistoryWriteText(t, filepath.Join(cn.watchDir(), "bob.json"), "{}")
 	if !modetest.FolderModeHolds(t) {
 		return
 	}
-	nameHistoryLock(t, cn.WatchDir())
+	nameHistoryLock(t, cn.watchDir())
 	if !cn.WatchesUnder("spaces/garden", "garden#") {
 		t.Error("a watch folder that can't be listed names no folder")
 	}

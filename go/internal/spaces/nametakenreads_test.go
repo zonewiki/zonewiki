@@ -15,7 +15,7 @@ func TestASpacesNameIsTakenByAWatchOfItsFolder(t *testing.T) {
 	if wk.SpaceNameTaken("garden") {
 		t.Fatal("taken before anything names it")
 	}
-	nameTakenWrite(t, filepath.Join(wk.WatchDir(), "bob.json"), `{"watch":{"spaces/Garden/plan":1}}`)
+	nameTakenWrite(t, filepath.Join(wk.StatePath("watch"), "bob.json"), `{"watch":{"spaces/Garden/plan":1}}`)
 	if !wk.SpaceNameTaken("garden") {
 		t.Error("a watch of a page in its folder: the name isn't taken")
 	}
@@ -32,14 +32,14 @@ func TestASpacesNameIsTakenWhereWhatNamesItCantBeRead(t *testing.T) {
 			nameTakenWrite(t, wk.GrantsPath(), "{not json")
 		},
 		"watch file": func(t *testing.T, wk *spacesTestWiki) {
-			nameTakenWrite(t, filepath.Join(wk.WatchDir(), "bob.json"), "{not json")
+			nameTakenWrite(t, filepath.Join(wk.StatePath("watch"), "bob.json"), "{not json")
 		},
 		"watch folder": func(t *testing.T, wk *spacesTestWiki) {
 			if !modetest.FolderModeHolds(t) {
 				t.Skip("this process lists a folder past its mode")
 			}
-			nameTakenWrite(t, filepath.Join(wk.WatchDir(), "bob.json"), "{}")
-			nameTakenLock(t, wk.WatchDir())
+			nameTakenWrite(t, filepath.Join(wk.StatePath("watch"), "bob.json"), "{}")
+			nameTakenLock(t, wk.StatePath("watch"))
 		},
 	}
 	for what, plant := range plant {

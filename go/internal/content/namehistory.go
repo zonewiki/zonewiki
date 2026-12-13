@@ -12,25 +12,25 @@ import (
 	"strings"
 )
 
-// HasWatchFile: user has a watch file (WatchPath); false for a name that
+// HasWatchFile: user has a watch file (watchPath); false for a name that
 // is no file's, an error where it can't be told.
 func (cn *Content) HasWatchFile(user string) (bool, error) {
-	return nameHistoryThere(cn.WatchPath(user))
+	return nameHistoryThere(cn.watchPath(user))
 }
 
-// HasSeenFile: user has seen marks of tasks (SeenPath); false for a name
+// HasSeenFile: user has seen marks of tasks (seenPath); false for a name
 // that is no file's, an error where it can't be told.
 func (cn *Content) HasSeenFile(user string) (bool, error) {
-	return nameHistoryThere(cn.SeenPath(user))
+	return nameHistoryThere(cn.seenPath(user))
 }
 
-// HasLeftDrafts: user has a folder of drafts left (LeftDraftsDir); false
+// HasLeftDrafts: user has a folder of drafts left (leftDraftsDir); false
 // for a name that is no file's, an error where it can't be told.
 func (cn *Content) HasLeftDrafts(user string) (bool, error) {
 	if user == "" || user != filepath.Base(user) || strings.HasPrefix(user, ".") {
 		return false, nil
 	}
-	return nameHistoryThere(filepath.Join(cn.LeftDraftsDir(), user))
+	return nameHistoryThere(filepath.Join(cn.leftDraftsDir(), user))
 }
 
 // nameHistoryThere: something is at p (a symlink's target followed);
@@ -57,7 +57,7 @@ func (cn *Content) WatchesUnder(folder, list string) bool {
 		key = strings.Trim(key, "/")
 		return len(key) >= len(folder) && strings.EqualFold(key[:len(folder)], folder) && (len(key) == len(folder) || key[len(folder)] == '/')
 	}
-	entries, err := os.ReadDir(cn.WatchDir())
+	entries, err := os.ReadDir(cn.watchDir())
 	if err != nil {
 		return !errors.Is(err, os.ErrNotExist)
 	}
@@ -65,7 +65,7 @@ func (cn *Content) WatchesUnder(folder, list string) bool {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
-		w, err := readWatched(filepath.Join(cn.WatchDir(), e.Name()))
+		w, err := readWatched(filepath.Join(cn.watchDir(), e.Name()))
 		if err != nil {
 			return true
 		}

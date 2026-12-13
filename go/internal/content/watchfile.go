@@ -122,16 +122,16 @@ func (s SeenAt) after(at int64, sha string) bool {
 	return at >= s.At && (s.Sha == "" && at > s.At || s.Sha != "" && sha != s.Sha)
 }
 
-// WatchDir: the folder of the users' watch files (WatchPath), in
+// watchDir: the folder of the users' watch files (watchPath), in
 // Zonewiki's state folder.
-func (cn *Content) WatchDir() string { return cn.StatePath("watch") }
+func (cn *Content) watchDir() string { return cn.StatePath("watch") }
 
-// WatchPath: user's file, "" for a name that is no file's.
-func (cn *Content) WatchPath(user string) string {
+// watchPath: user's file, "" for a name that is no file's.
+func (cn *Content) watchPath(user string) string {
 	if user == "" || user != filepath.Base(user) || strings.HasPrefix(user, ".") {
 		return ""
 	}
-	return filepath.Join(cn.WatchDir(), user+".json")
+	return filepath.Join(cn.watchDir(), user+".json")
 }
 
 // loadWatches reads every user's file, once for a wiki's folder
@@ -139,7 +139,7 @@ func (cn *Content) WatchPath(user string) string {
 // can (ChangeWatches reads it again), and is never written over
 // (watchStore.unread).
 func (cn *Content) loadWatches() {
-	dir := cn.WatchDir()
+	dir := cn.watchDir()
 	if cn.WatchStore.By != nil && cn.WatchStore.dir == dir {
 		return
 	}
@@ -228,7 +228,7 @@ func (cn *Content) WatchesOf(user string) Watched {
 	defer cn.WatchStore.Unlock()
 	cn.loadWatches()
 	if at, unread := cn.WatchStore.unread[user]; unread && cn.Now().Sub(at) >= time.Minute {
-		cn.rereadWatched(user, cn.WatchPath(user))
+		cn.rereadWatched(user, cn.watchPath(user))
 	}
 	if w := cn.WatchStore.By[user]; w != nil {
 		return w.clone()
@@ -256,7 +256,7 @@ func (cn *Content) watchers() []string {
 // is left as it is, and nothing is changed (logged once, watchUnread):
 // ok false.
 func (cn *Content) ChangeWatches(user string, change func(w *Watched) bool) (ok bool) {
-	path := cn.WatchPath(user)
+	path := cn.watchPath(user)
 	if path == "" {
 		return false
 	}

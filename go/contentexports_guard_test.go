@@ -21,9 +21,7 @@ const storedInfoWhy = "fs.FileInfo's methods, which StatUpload's answer and Open
 // Written out, so that a later rename fails the guard (each name must
 // still be there) instead of emptying it.
 var contentNotUsedAbove = map[string]string{
-	"PageListed":            "the rows Req.ListedFacts hands the doors, which they range over without naming the type",
-	"Content.LeftDraftsDir": stateFileForTests, "Content.SeenPath": stateFileForTests, "Content.WatchDir": stateFileForTests,
-	"Content.WatchPath":    stateFileForTests,
+	"PageListed":           "the rows Req.ListedFacts hands the doors, which they range over without naming the type",
 	"undoBodyWriter.Write": throughAnInterface,
 	"storedFile.Stat":      "fs.File's method, which OpenUpload's file is to the doors (serveOpened, read_file)",
 	"storedInfo.IsDir":     storedInfoWhy, "storedInfo.ModTime": storedInfoWhy, "storedInfo.Mode": storedInfoWhy,
@@ -85,7 +83,6 @@ var contentNotUsedAbove = map[string]string{
 
 // Why an export of contentNotUsedAbove stays one.
 const (
-	stateFileForTests    = "a .zone file content owns: tests above plant it (news, spaces, web, search), the code above asks content (HasWatchFile, WatchesUnder, …)"
 	forWikiTests         = "the wiki's tests use it (exported for them in 5.3-S2): they test it beside what is above content, and stay in package wiki"
 	forWikiExternalTests = "the wiki's external tests (package wiki_test) name it as content.X"
 	throughAnInterface   = "called through an interface (encoding/json's Marshaler, error, errors.Unwrap), never by its name"

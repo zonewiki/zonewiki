@@ -182,8 +182,8 @@ func TestARefusedAddressStaysTyped(t *testing.T) {
 func TestMailChoicesNotKeptAreRefused(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nemail = alice@example.org\n")
 	wikitest.Set(t, &wk.Cfg.Mail.Spool, true)
-	path := filepath.Join(wk.WatchDir(), "alice.json")
-	if err := os.MkdirAll(wk.WatchDir(), 0o700); err != nil {
+	path := filepath.Join(wk.StatePath("watch"), "alice.json")
+	if err := os.MkdirAll(wk.StatePath("watch"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {

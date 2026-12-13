@@ -51,8 +51,8 @@ type Look struct {
 
 func (cn *Content) seenDir() string { return cn.StatePath("seen") }
 
-// SeenPath: user's file, "" for a name that is no file's.
-func (cn *Content) SeenPath(user string) string {
+// seenPath: user's file, "" for a name that is no file's.
+func (cn *Content) seenPath(user string) string {
 	if user == "" || user != filepath.Base(user) || strings.HasPrefix(user, ".") {
 		return ""
 	}
@@ -149,7 +149,7 @@ func (cn *Content) unseeTask(user, id string) {
 // they have (ok: they have one) and answers the one they have from now on
 // (keep false: none). Their file is written.
 func (cn *Content) setLook(user, id string, change func(had Look, ok bool) (at Look, keep bool)) {
-	path := cn.SeenPath(user)
+	path := cn.seenPath(user)
 	if path == "" {
 		return
 	}
