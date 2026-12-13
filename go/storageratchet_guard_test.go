@@ -336,6 +336,7 @@ var storageReadsToday = map[string]int{
 	"internal/content/cuttemps.go cutPacks":                      2,
 	"internal/content/cuttemps.go cutTempsInnerRepo":             1,
 	"internal/content/cuttemps.go cutTempsRealFolder":            1,
+	"internal/content/cuttemps.go sweepAsides":                   1,
 	"internal/content/files.go DocsRoot":                         4,
 	"internal/content/files.go ModTime":                          1,
 	"internal/content/files.go PublicFiles":                      1,
