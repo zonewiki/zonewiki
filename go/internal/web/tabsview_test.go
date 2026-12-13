@@ -198,14 +198,21 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 // A [[tasks: mine=1]] box on a page draws the viewer's own My tasks tabs,
 // as /tasks?mine=1 does, and offers them to save as that page does: each
 // viewer theirs, never the page's writer's nor another viewer's; one with
-// no saved set the default, and one with no own registry the default with
+// no saved set the default (from My tasks' old labels where he has them), and one with no own registry the default with
 // nothing to save. view= naming a tab of the drawn set opens on it.
 func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
+	wikitest.WithUsers(t, wk, "alice", "bob", "carol", "dave")
 	alice, bob := wiki.AsUser("alice"), wiki.AsUser("bob")
 	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Backlog", "Now=by:today")
 	tabsViewSave(t, wk, bob, tasksyntax.MineTabs, "Inbox zero", "Calls=#call", "Soon=by:+2")
+	// dave has no saved set, only My tasks' old labels: his default takes them.
+	dave := wiki.AsUser("dave")
+	reg := wk.TaskFiles.ReadLists(wk.MineOwner(dave))
+	reg.Mine = map[string]string{"labels": "Heap,Daily", "limit": "5"}
+	if _, err := wk.TaskFiles.WriteListsOf(wk.MineOwner(dave), reg); err != nil {
+		t.Fatal(err)
+	}
 	sv := web(wk)
 	for _, c := range []struct {
 		who         asker.Asker
@@ -214,6 +221,7 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 		{alice, "Backlog|open,Now|by:today", "mine"},
 		{bob, "Inbox zero|open,Calls|#call,Soon|by:+2", "mine"},
 		{wiki.AsUser("carol"), "Open|open,Today|by:today", "mine"},
+		{dave, "Heap|open,Daily|by:today", "mine"},
 		{asker.Asker{Name: "bob", NoPrivate: true}, "Open|open,Today|by:today", ""},
 	} {
 		_, embeds := sv.processTasksEmbeds(&wiki.Req{User: c.who}, "[[tasks: mine=1 view=Soon]]", "index", true)
