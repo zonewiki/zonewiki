@@ -34,7 +34,7 @@ const (
 )
 
 // A list op's registries refused at their landing and dropped, beside
-// what else it saved: another place's pins (commitApart), a rename's
+// what else it saved: another place's pins (landApart), a rename's
 // pages and task files (ApplyListRename).
 const (
 	msgListsNotSaved message = "the change of the lists is not saved"

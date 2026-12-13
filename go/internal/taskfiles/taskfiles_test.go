@@ -190,8 +190,7 @@ func (f *fixture) holdsAt(t testing.TB, rel string) bool {
 
 // putTasks: tasks at path (absolute, in the fixture's folder), encoded
 // as the task store does: on the git store by the package's own Write,
-// the disk write a Zonewiki write makes outside a landing (WriteHeld);
-// on a store with no disk (TasksFilesOnDisk false) put there as a hand
+// the disk write a command or a test makes outside a landing; on a store with no disk (TasksFilesOnDisk false) put there as a hand
 // puts text (put), the one way in.
 func (f *fixture) putTasks(t *testing.T, path string, tasks []*Task) {
 	t.Helper()
@@ -350,21 +349,15 @@ func TestWriteFilesByOwnerAndMonth(t *testing.T) {
 // holds: a file is known to hold tasks only as long as it is the file that
 // was read or written, and the tasks are those, in that order.
 func TestHolds(t *testing.T) {
-	tasksFilesOnDiskOnly(t, "WriteHeld, the disk write outside a landing until B6.1d2")
-	s := newStore(t)
-	path := s.OpenPath(taskmodel.SharedOwner)
+	s := newStore(t, "alice")
+	alice := taskmodel.UserOwner("alice")
+	path := s.OpenPath(alice)
 	order := 1.0
-	tasks := []*Task{{ID: "1", Title: "One", Tags: []string{"a"}, SortOrder: &order, Owner: "alice"}, {ID: "2", Title: "Two"}}
+	tasks := []*Task{{ID: "1", Title: "One", Tags: []string{"a"}, SortOrder: &order, Owner: alice}, {ID: "2", Title: "Two", Owner: alice}}
 	if s.holds(path, nil) || s.holds(path, []*Task{}) {
 		t.Error("a file that isn't there holds no tasks")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.WriteHeld(path, tasks); err != nil {
-		t.Fatal(err)
-	}
-	s.Release()
+	s.write(t, "alice", tasks, nil, "Make")
 	if !s.holds(path, tasks) {
 		t.Error("not known after a write")
 	}
@@ -405,21 +398,19 @@ func TestHolds(t *testing.T) {
 		t.Error("not known after the first read")
 	}
 	// Changed by hand: no longer the file that was read.
-	text, _ := os.ReadFile(path)
-	if err := os.WriteFile(path, []byte(strings.Replace(string(text), "Two", "Two, by hand", 1)), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	rel := s.relIn(path)
+	s.put(t, rel, strings.Replace(s.text(t, rel), "Two", "Two, by hand", 1))
 	if s.holds(path, read) {
 		t.Error("holds what a hand edit replaced")
 	}
 	// Unusable, empty, gone.
 	for _, bad := range []string{"{", ""} {
-		_ = os.WriteFile(path, []byte(bad), 0o666)
+		s.put(t, rel, bad)
 		if _, err := s.ReadStrict(path); !errors.Is(err, ErrCorrupt) || s.holds(path, []*Task{}) || s.holds(path, nil) {
 			t.Errorf("an unusable file (%q) holds no tasks: %v", bad, err)
 		}
 	}
-	_ = os.Remove(path)
+	s.drop(t, rel)
 	if s.ReadLenient(path); s.holds(path, []*Task{}) {
 		t.Error("a removed file holds no tasks")
 	}

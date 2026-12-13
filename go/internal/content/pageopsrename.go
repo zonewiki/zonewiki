@@ -524,7 +524,7 @@ func (cn *Content) landTagRename(user access.Asker, plan *tagPlan, tasks taskfil
 	if plan.merges {
 		msg = commitwords.TagMerged.Say(plan.Old, plan.name) + suffix
 	}
-	_, landed, err := cn.landFiles(user, files, FileWrites{First: keep, tasks: tasks}, store.Landing{User: user.Name, Message: msg})
+	_, landed, err := cn.landFiles(user, files, fileWrites{first: keep, tasks: tasks}, store.Landing{User: user.Name, Message: msg})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.d, err)
 	}

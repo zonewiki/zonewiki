@@ -220,11 +220,11 @@ func landingFaultSeed(t *testing.T) *fixture {
 	return f
 }
 
-// FileByListLocked files a task found in another list's folder where its
+// FileMendedLocked files a task found in another list's folder where its
 // list says, the folder it left removed with its file, as one landing
 // with what the caller wrote before (also: a registry): one commit, its
 // view given back before the landing and taken again while it places.
-func TestFileByListLockedFilesInOneLanding(t *testing.T) {
+func TestFileMendedLockedFilesInOneLanding(t *testing.T) {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{in("shop", task("s1", "", ""))}, nil, "Make")
 	moved := in("garden", task("s1", "", ""))
@@ -243,7 +243,7 @@ func TestFileByListLockedFilesInOneLanding(t *testing.T) {
 	f.Hold()
 	f.put(t, "_tasks/lists/shop/tasks.json", text)
 	f.put(t, "_tasks/lists.json", "[]\n")
-	err = f.FileByListLocked(asker.User("alice"), "Rename list #shop to #garden", []Owner{""}, filepath.Join(f.root, "_tasks", "lists.json"))
+	err = f.FileMendedLocked(asker.User("alice"), "Rename list #shop to #garden", []Owner{""}, nil, filepath.Join(f.root, "_tasks", "lists.json"))
 	held := f.held
 	f.Unlock()
 	want := [][]string{{"_tasks/lists/garden/tasks.json", "_tasks/lists/shop/tasks.json", "_tasks/lists.json"}}
@@ -255,10 +255,10 @@ func TestFileByListLockedFilesInOneLanding(t *testing.T) {
 	}
 }
 
-// An owner FileByListLocked can't read refuses its landing; what the
+// An owner FileMendedLocked can't read refuses its landing; what the
 // caller wrote before is committed alone (landOrAlso), never left
 // uncommitted while the write says it failed.
-func TestFileByListLockedOfAnUnreadableOwnerRefuses(t *testing.T) {
+func TestFileMendedLockedOfAnUnreadableOwnerRefuses(t *testing.T) {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{in("shop", task("s1", "", ""))}, nil, "Make")
 	f.put(t, "_tasks/lists/shop/tasks.json", "not json")
@@ -270,7 +270,7 @@ func TestFileByListLockedOfAnUnreadableOwnerRefuses(t *testing.T) {
 		return land(user, message, tasks, l)
 	}
 	f.Lock()
-	err := f.FileByListLocked(asker.User("alice"), "Rename", []Owner{""}, filepath.Join(f.root, "_tasks", "lists.json"))
+	err := f.FileMendedLocked(asker.User("alice"), "Rename", []Owner{""}, nil, filepath.Join(f.root, "_tasks", "lists.json"))
 	f.Unlock()
 	if !errors.Is(err, ErrCorrupt) || !reflect.DeepEqual(landed, [][]string{{"_tasks/lists.json"}}) {
 		t.Errorf("%v: landed %q", err, landed)

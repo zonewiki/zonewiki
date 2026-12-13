@@ -479,12 +479,11 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	}
 }
 
-// A move whose re-pointing fails part way stops there, as a rename does:
-// the list and its task stay in the main space, nothing of it is in dev,
-// and what was re-pointed (the pages) is committed, as Zonewiki's: the
-// move wasn't made, and they name no list until it is moved again.
-// alice's own task file can't be written (a folder took its place after
-// the plan was made).
+// A move stopped before its own landing leaves nothing: the list and its
+// task stay in the main space, nothing of it is in dev, and no page or
+// task of any place is re-pointed or committed (none names an address no
+// list has). The move's landing can't place its task file in dev (a
+// folder took its place after the plan was made).
 func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
@@ -494,17 +493,8 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	note := newTestTask(t, cn, "alice", "Note", true, "description", "[go](/tasks?list=board)")
 	listsContentWriteWikiFiles(t, cn, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
 		"spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board)\n")
-	var notes string
-	for _, f := range listsContentTaskFilesOf(t, cn, []access.Owner{taskmodel.UserOwner("alice")}) {
-		if strings.Contains(fileText(t, f.Path), note.ID) {
-			notes = f.Path
-		}
-	}
 	block := func([]string) error {
-		if err := os.Remove(notes); err != nil {
-			return err
-		}
-		return os.MkdirAll(filepath.Join(notes, "in-the-way"), 0o755)
+		return os.MkdirAll(filepath.Join(cn.Cfg.Data, "spaces", "dev", "_tasks", "lists", "board", "tasks.json", "in-the-way"), 0o755)
 	}
 	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
 	cn.PagesMu.Lock()
@@ -519,11 +509,19 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	if got := openByID(cn, "alice")[task.ID]; got == nil || got.Owner != taskmodel.SharedOwner {
 		t.Errorf("its task: %+v", got)
 	}
-	if r := cn.RunGit("status", "--porcelain", "--", "spaces/dev", "spaces/~/alice/mine.md"); r.Stdout != "" {
+	if got := openByID(cn, "alice")[note.ID]; got == nil || got.Description != "[go](/tasks?list=board)" {
+		t.Errorf("alice's note: %+v", got)
+	}
+	if r := cn.RunGit("status", "--porcelain", "--", "spaces/dev/plans.md", "spaces/~/alice"); r.Stdout != "" {
 		t.Errorf("left uncommitted:\n%s", r.Stdout)
 	}
-	if r := cn.RunGit("log", "-1", "--format=%an|%s"); strings.Contains(r.Stdout, "Move list") {
-		t.Errorf("the last commit: %s", r.Stdout)
+	if r := cn.RunGit("log", "--format=%s"); strings.Contains(r.Stdout, "Move list") || strings.Contains(r.Stdout, "Re-point") {
+		t.Errorf("committed:\n%s", r.Stdout)
+	}
+	for rel, want := range map[string]string{"spaces/dev/plans.md": "main/board", "spaces/~/alice/mine.md": "list=board)"} {
+		if got := fileText(t, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); !strings.Contains(got, want) {
+			t.Errorf("%s re-pointed: %q", rel, got)
+		}
 	}
 }
 

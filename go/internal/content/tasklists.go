@@ -560,7 +560,7 @@ func (cn *Content) listForManage(user access.Asker, ref string, lists map[string
 
 // listFilesApart: of the files a list's op wrote (paths), those of
 // user's commit, of the place of owner (the list's), and the others by
-// place (repointedApart), for Zonewiki's commits after it (commitApart):
+// place (repointedApart), for Zonewiki's landings after it (landApart):
 // the pins in users' own registries (the actor's, those a rename takes
 // along or a delete drops), the pages of other places a rename rewrites.
 func (cn *Content) listFilesApart(user access.Asker, owner access.Owner, paths []string) (mine []string, theirs []placeFiles) {
@@ -1090,9 +1090,10 @@ func (cn *Content) listDeleteTarget(l tasksyntax.ListInfo, target *tasksyntax.Li
 // applyListDelete writes what plan says, under the task files' lock the
 // caller still holds: the registries that change, then the tasks, in one
 // commit of the list's place, and the pins it drops from users' own
-// registries in Zonewiki's commits right after (listFilesApart); then
-// nobody follows the list any more. Returns how many tasks
-// moved.
+// registries in Zonewiki's commits right after (listFilesApart); then,
+// once the delete is placed (committed or not), nobody follows the list
+// any more, whatever the unpins' landings do. Its landing's errors as
+// listsLanded says them. Returns how many tasks moved.
 func (cn *Content) ApplyListDelete(user access.Asker, plan *tasksyntax.ListDeletePlan, suffix string) (int, error) {
 	l, n := plan.List, plan.Moved
 	var paths []string
@@ -1104,14 +1105,13 @@ func (cn *Content) ApplyListDelete(user access.Asker, plan *tasksyntax.ListDelet
 		paths = append(paths, path...)
 	}
 	mine, theirs := cn.listFilesApart(user, l.Owner, paths)
-	if err := cn.TaskFiles.WriteBothLocked(user, plan.Active, plan.Closed, commitwords.ListDeleted.Say(l.Name)+suffix, mine...); err != nil {
+	err := listsLanded(cn.TaskFiles.WriteBothLocked(user, plan.Active, plan.Closed, commitwords.ListDeleted.Say(l.Name)+suffix, mine...))
+	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return n, err
 	}
-	if err := cn.landApart(user, commitwords.DeletedListUnpinned.Say(), pinsApart(theirs), nil); err != nil {
-		return n, err
-	}
+	err = errors.Join(err, cn.landApart(user, commitwords.DeletedListUnpinned.Say(), pinsApart(theirs), nil))
 	cn.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
-	return n, nil
+	return n, err
 }
 
 // listShareAsked: the private list user names ref, the group (cleanGroup)
@@ -1188,25 +1188,27 @@ func (cn *Content) ShareListOp(user access.Asker, ref, group, yes, suffix string
 }
 
 // MoveListTo moves the list l with its tasks to the place to, once asked
-// and said yes to (the callers), under the task files' lock they hold:
-// first what names it (pages, tasks' text, pins) re-pointed to its address
-// there where every reader sees it there and in user's personal space, as
-// a rename re-points (newListPlan, writeListRefs, pinsFollow); then its
-// entry taken from its place's registry into to's (with what made does to
-// it), and its tasks moved (moveListTasks), in one commit by user of
-// message with what was re-pointed in to that user writes; the rest in
-// Zonewiki's commits right after, one per place (listFilesApart). Who
-// followed it and sees it there follows it there (listFollowsMoved).
-// check (a door's own) is asked as a rename asks it (RenameListOp).
+// and said yes to (the callers), under the task files' lock they hold,
+// nothing written above the store: what names it (pages, tasks' text,
+// pins) re-pointed to its address there where every reader sees it there
+// and in user's personal space, as a rename re-points (newListPlan,
+// listPlanAsked); its entry taken from its place's registry into to's
+// (with what made does to it), and its tasks moved (moveListTasks), in
+// one landing by user of message with what is re-pointed in to's place
+// that user writes (landListPlace); the rest in Zonewiki's landings
+// right after, one per place (landApart), the re-pointed text of the
+// place it leaves too. Stopped or refused before its own landing, it
+// leaves nothing anywhere: no place names an address no list has. Once
+// that is placed, who followed it and sees it there follows it there
+// (listFollowsMoved), whatever the other places' landings do. check (a
+// door's own) is asked as a rename asks it (RenameListOp).
 func (cn *Content) MoveListTo(user access.Asker, l tasksyntax.ListInfo, to access.Owner, message string, made func(*taskfiles.List), check []func(pages []string) error) error {
 	plan, err := cn.newMovePlan(user, l, to)
 	if err != nil {
 		return err
 	}
 	plan.check = check
-	from, dest := plan.regs[l.Owner], plan.regs[to]
-	entry := from.Find(l.Name)
-	if entry == nil || dest.Find(l.Name) != nil {
+	if plan.regs[l.Owner].Find(l.Name) == nil || plan.regs[to].Find(l.Name) != nil {
 		return refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
 	}
 	if err := plan.scanTasks(cn); err != nil {
@@ -1215,44 +1217,73 @@ func (cn *Content) MoveListTo(user access.Asker, l tasksyntax.ListInfo, to acces
 	if err := plan.scanPages(cn, user); err != nil {
 		return err
 	}
-	written, failed, err := cn.writeListRefs(user, plan)
+	regs, over, err := cn.listPlanAsked(user, plan)
 	if err != nil {
 		return err
 	}
-	for _, o := range plan.pinsFollow(cn) {
-		if failed == nil && o != l.Owner && o != to {
-			var path []string
-			path, failed = cn.TaskFiles.WriteListsOf(o, plan.regs[o])
-			written = append(written, path...)
-		}
-	}
-	// Read after the other tasks' text is written, so the move's write keeps it.
+	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	active, closed, err := cn.TaskFiles.ReadForWriteLocked(user)
-	if err = errors.Join(failed, err); err != nil {
-		return cn.moveStopped(user, to, written, err)
+	if err != nil {
+		return err
 	}
-	plan.ownTextMoved(slices.Concat(active, closed))
-	from.Lists = slices.DeleteFunc(from.Lists, func(x *taskfiles.List) bool { return x.Name == l.Name })
-	entry.Owner = to
+	moved, err := plan.entryMoved(cn, user, made)
+	if err != nil {
+		return listsLanded(err)
+	}
+	own, theirs, err := cn.renameApart(user, plan, append(regs, moved...))
+	if err != nil {
+		return err
+	}
+	both := func(beside []taskfiles.File) (taskfiles.TaskLanding, error) {
+		plan.movedInMemory(cn, user, beside, slices.Concat(active, closed))
+		return cn.TaskFiles.PlanBothLocked(user, active, closed)
+	}
+	err = listsLanded(cn.landListPlace(user, plan, own, message, both))
+	if err != nil && !pagefiles.WrittenAnyway(err) {
+		return err
+	}
+	cn.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
+	return errors.Join(err, cn.landApart(user, commitwords.MovedListPointed.Say(), theirs, plan.follows(cn)))
+}
+
+// entryMoved: the moving list's entry taken from its place's registry
+// into the one of the place it goes to (with what made does to it), both
+// pended for user (WriteListsLocked: nothing written); their paths.
+func (p *listRenamePlan) entryMoved(cn *Content, user access.Asker, made func(*taskfiles.List)) ([]string, error) {
+	from, dest := p.regs[p.l.Owner], p.regs[p.to]
+	entry := from.Find(p.l.Name)
+	from.Lists = slices.DeleteFunc(from.Lists, func(x *taskfiles.List) bool { return x.Name == p.l.Name })
+	entry.Owner = p.to
 	if made != nil {
 		made(entry)
 	}
 	dest.Lists = append(dest.Lists, entry)
-	cn.moveListTasks(user, slices.Concat(active, closed), l, &tasksyntax.ListInfo{Name: l.Name, Owner: to})
 	var paths []string
-	for _, o := range []access.Owner{l.Owner, to} {
-		path, err := cn.TaskFiles.WriteListsLocked(user, o, plan.regs[o])
+	for _, o := range []access.Owner{p.l.Owner, p.to} {
+		path, err := cn.TaskFiles.WriteListsLocked(user, o, p.regs[o])
 		if err != nil {
-			return err
+			return nil, err
 		}
 		paths = append(paths, path...)
 	}
-	mine, theirs := cn.listFilesApart(user, to, written)
-	if err := cn.TaskFiles.WriteBothLocked(user, active, closed, message, append(paths, mine...)...); err != nil {
-		return err
+	return paths, nil
+}
+
+// movedInMemory: tasks (user's, read for the move's write) as the move
+// lands them: those of the owners of beside (the task files of its
+// landing, where the list goes: renameApart) with their text re-pointed
+// (follows), the list's own with their text read where they go
+// (ownTextMoved) and moved there (moveListTasks). The text of the place
+// it leaves is Zonewiki's to re-point, in its landing after.
+func (p *listRenamePlan) movedInMemory(cn *Content, user access.Asker, beside []taskfiles.File, tasks []*access.Task) {
+	follows := p.follows(cn)
+	for _, t := range tasks {
+		if slices.ContainsFunc(beside, func(f taskfiles.File) bool { return f.Owner == t.Owner }) {
+			follows(t.Owner, t)
+		}
 	}
-	cn.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
-	return pagefiles.NotCommitted(cn.commitApart(user, commitwords.MovedListPointed.Say(), theirs))
+	p.ownTextMoved(tasks)
+	cn.moveListTasks(user, tasks, p.l, &tasksyntax.ListInfo{Name: p.l.Name, Owner: p.to})
 }
 
 // newMovePlan: newListPlan for the move of the list l to the place to,
@@ -1265,20 +1296,6 @@ func (cn *Content) newMovePlan(user access.Asker, l tasksyntax.ListInfo, to acce
 		return nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
 	}
 	return cn.newListPlan(user, l, to, l.Name)
-}
-
-// moveStopped: a list's move to the place to that stopped (err) once
-// what names it was re-pointed (written): as a rename stops, the rest isn't
-// done, and the list stays where it was; what was written is committed as
-// Zonewiki's, one commit per place (commitApart: the move, user's, wasn't
-// made), naming the list's address there, which names no list until it is
-// moved again. err, and why a commit failed.
-func (cn *Content) moveStopped(user access.Asker, to access.Owner, written []string, err error) error {
-	mine, theirs := cn.listFilesApart(user, to, written)
-	if len(mine) > 0 {
-		theirs = append(theirs, placeFiles{place: cn.OwnerPlace(to), files: mine})
-	}
-	return errors.Join(err, pagefiles.NotCommitted(cn.commitApart(user, commitwords.MovedListPointed.Say(), theirs)))
 }
 
 // PinListOp pins the list user names ref ("1": last), makes it their first

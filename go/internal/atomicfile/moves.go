@@ -1,5 +1,5 @@
-// Rename and Remove: a content write's moves and removals of a file
-// (WriteFiles in internal/content), in one place, where a write's fault
+// Rename and Remove: a write's moves and removals of a file, in one
+// place, where a write's fault
 // point (Fault) stops them as it stops a write.
 
 package atomicfile

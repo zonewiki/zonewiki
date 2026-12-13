@@ -4,7 +4,7 @@
 // lock before anything is written (listRenamePlan: the registries, the
 // task files and the pages that name the list, and their new texts), then
 // written in one commit, and Zonewiki's of each other place right after
-// (ApplyListRename, writeListRefs), with the pins that follow it.
+// (ApplyListRename, landListPlace, landApart), with the pins that follow it.
 
 package content
 
@@ -65,7 +65,7 @@ type listRenamePlan struct {
 	pins   []access.Owner         // whose registries name it: its place's, and theirs who see it (their pins)
 	regs   map[access.Owner]*taskfiles.Registry
 	regAt  map[access.Owner]string      // each registry's stamp, looked at before its read (RegistryStamp)
-	check  []func(pages []string) error // a door's own, asked before anything is written (writeListRefs)
+	check  []func(pages []string) error // a door's own, asked before anything is written (listPlanAsked)
 	Tasks  []listRenameTasks
 	Pages  []listRenamePage
 	Done   *listRename
@@ -351,32 +351,18 @@ func (p *listRenamePlan) scanPages(cn *Content, user access.Asker) error {
 }
 
 // ApplyListRename does what plan says, under the task files' lock the
-// caller still holds, nothing written above the store: its door's checks
-// asked first (plan.check: an assistant's guides), the registries pended
-// (the pins renamed on the way), the guide's pulls asked of every page
-// of the plan; then the list's place in one landing by user
-// (landListPlace), and each other place in one of Zonewiki's right after
-// (landRenamedApart). The list's landing refused, nothing lands anywhere
+// caller still holds, nothing written above the store: what it asks and
+// pends first (listPlanAsked); then the list's place in one landing by
+// user (landListPlace), and each other place in one of Zonewiki's right
+// after (landApart). The list's landing refused, nothing lands anywhere
 // (the registries pended are dropped at Unlock): no other place names
 // an address no list has. Once it is placed (committed or not), who
 // followed the list follows it by its new name, whatever the other
 // places' landings do.
 func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
 	l, name := plan.l, plan.name
-	for _, ok := range plan.check {
-		if err := ok(plan.Done.Pages); err != nil {
-			return nil, err
-		}
-	}
-	regs, err := plan.pendRegistries(cn)
+	regs, over, err := cn.listPlanAsked(user, plan)
 	if err != nil {
-		return nil, err
-	}
-	over := map[string]*string{}
-	for i := range plan.Pages {
-		over[plan.Pages[i].Path] = &plan.Pages[i].Text
-	}
-	if err := cn.GuidePullsRefused(user, over); err != nil {
 		return nil, err
 	}
 	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
@@ -384,29 +370,67 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 	if err != nil {
 		return nil, err
 	}
-	err = listsLanded(cn.landListPlace(user, plan, own, commitwords.ListRenamed.Say(l.Name, name)+suffix))
+	follows := plan.into(cn.OwnerPlace(l.Owner))
+	filed := func([]taskfiles.File) (taskfiles.TaskLanding, error) {
+		return cn.TaskFiles.PlanFiledLocked([]access.Owner{l.Owner}, func(t *taskfiles.Task) { plan.renameTask(l.Owner, follows, t) })
+	}
+	err = listsLanded(cn.landListPlace(user, plan, own, commitwords.ListRenamed.Say(l.Name, name)+suffix, filed))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
 	cn.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
-	follows := func(o access.Owner, t *taskfiles.Task) bool {
-		_, changed := plan.renameTask(o, plan.into(cn.OwnerPlace(o)), t)
+	return plan.Done, errors.Join(err, cn.landApart(user, commitwords.RenamedListPointed.Say(), theirs, plan.follows(cn)))
+}
+
+// listPlanAsked: what a list's rename or move asks and pends before
+// anything lands, nothing written: its door's checks, with the pages it
+// changes as far as user sees them (plan.check: an assistant's guides),
+// the registries pended (pendRegistries: their paths), the guide's pulls
+// asked once of every page of the plan, every place (over: the pages'
+// texts, whose guide readings the caller forgets once it landed).
+func (cn *Content) listPlanAsked(user access.Asker, plan *listRenamePlan) (regs []string, over map[string]*string, err error) {
+	for _, ok := range plan.check {
+		if err := ok(plan.Done.Pages); err != nil {
+			return nil, nil, err
+		}
+	}
+	if regs, err = plan.pendRegistries(cn); err != nil {
+		return nil, nil, err
+	}
+	over = map[string]*string{}
+	for i := range plan.Pages {
+		over[plan.Pages[i].Path] = &plan.Pages[i].Text
+	}
+	if err := cn.GuidePullsRefused(user, over); err != nil {
+		return nil, nil, err
+	}
+	return regs, over, nil
+}
+
+// follows: what the plan does to a task of owner o that it reads where
+// it lies (renameTask: its text re-pointed where o's place names the
+// list anew, a renamed list's own filed under its new name), true where
+// it changed it: Zonewiki's landings of the other places (landApart), and
+// a move's of the tasks beside where the list goes.
+func (p *listRenamePlan) follows(cn *Content) func(access.Owner, *taskfiles.Task) bool {
+	return func(o access.Owner, t *taskfiles.Task) bool {
+		_, changed := p.renameTask(o, p.into(cn.OwnerPlace(o)), t)
 		return changed
 	}
-	return plan.Done, errors.Join(err, cn.landApart(user, commitwords.RenamedListPointed.Say(), theirs, follows))
 }
 
 // pendRegistries: plan's registries that change pended (WriteListsOf:
-// nothing written), the list's own and those whose pins or own tabs
-// follow it (pinsFollow); their paths. One whose stamp is another than
-// before the plan read it (a hand edit since) refuses the rename as a
+// nothing written), the list's own, the one of the place a move takes it
+// to, and those whose pins or own tabs follow it (pinsFollow); their
+// paths. One whose stamp is another than before the plan read it (a hand
+// edit since) refuses the rename or the move as a
 // conflict: its landing expects the file as it is when pended, so what
 // was edited before that would be overwritten.
 func (p *listRenamePlan) pendRegistries(cn *Content) ([]string, error) {
 	changed := p.pinsFollow(cn)
 	var regs []string
 	for _, o := range p.pins {
-		if o == p.l.Owner || slices.Contains(changed, o) {
+		if o == p.l.Owner || o == p.to || slices.Contains(changed, o) {
 			if at, err := cn.TaskFiles.RegistryStamp(o); err != nil || at != p.regAt[o] {
 				oplog.Logf("rename of list #%s: the registry of %s changed since it was read (%v)", p.l.Name, o, err)
 				return nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
@@ -419,47 +443,6 @@ func (p *listRenamePlan) pendRegistries(cn *Content) ([]string, error) {
 		}
 	}
 	return regs, nil
-}
-
-// writeListRefs writes the pages and the task files of plan, under the
-// task files' lock the caller holds: its door's checks asked first, with
-// the pages it changes as far as user sees them (plan.check: an
-// assistant's guides), then what the pages held uncommitted kept
-// (KeepPendingPages), then the pages, then the task files, none
-// committed. err: refused, nothing written; failed: a write that failed,
-// which stops the rest; written: the files written.
-func (cn *Content) writeListRefs(user access.Asker, plan *listRenamePlan) (written []string, failed, err error) {
-	for _, ok := range plan.check {
-		if err := ok(plan.Done.Pages); err != nil {
-			return nil, nil, err
-		}
-	}
-	paths := make([]string, len(plan.Pages))
-	files := make([]pagefiles.FileWrite, len(plan.Pages))
-	for i, p := range plan.Pages {
-		paths[i], files[i] = p.Path, pagefiles.FileWrite{Path: p.Path, Text: &p.Text}
-	}
-	what := "renaming"
-	if plan.to != plan.l.Owner {
-		what = "moving" // its name alone: every reader of these pages sees the list by it there
-	}
-	keep := func() error {
-		_, err := cn.KeepPendingPages(paths, "pages before "+what+" list #"+plan.l.Name)
-		return err
-	}
-	written, failed, err = cn.WriteFiles(user, FileWrites{Files: files, First: keep})
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, w := range plan.Tasks {
-		if failed != nil {
-			break
-		}
-		if failed = cn.TaskFiles.WriteHeld(w.path, w.Tasks); failed == nil {
-			written = append(written, w.path)
-		}
-	}
-	return written, failed, nil
 }
 
 // pinsFollow: plan's registries with their pins and own tabs of the list

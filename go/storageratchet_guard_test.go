@@ -351,17 +351,12 @@ var storageReadsToday = map[string]int{
 	"internal/content/merge.go LeaveDraft":                       1,
 	"internal/content/moveuploads.go DropStagedCopies":           2,
 	"internal/content/moveuploads.go untracked":                  1,
-	"internal/content/pageops.go heldBefore":                     1,
 	"internal/content/pageops.go landFiles":                      1, // the writes landed (LandWrites), as WritePagesOp's and CreateQuicknote's Land were
-	"internal/content/pageops.go stagedTexts":                    1,
-	"internal/content/pageops.go textBatch.write":                1,
-	"internal/content/pageops.go writesOver":                     1,
 	"internal/content/pageopsimport.go ImportOp":                 1,
 	"internal/content/pageopsimport.go importBody":               1, // the converter's folder, not the wiki's
 	"internal/content/pageopsimport.go checkImportFolder":        1,
 	"internal/content/pageopsimport.go isEmptyFolder":            2,
 	"internal/content/pages.go ListQuicknote":                    1,
-	"internal/content/repointlinks.go commitApart":               1,
 	"internal/content/taskfilesmend.go MayCarryTaskFiles":        3,
 	"internal/content/taskfilesmend.go TaskFolderElsewhere":      1,
 	"internal/content/tasklogic.go closedPrivateOwners":          2,

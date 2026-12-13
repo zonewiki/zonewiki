@@ -20,14 +20,8 @@ const storedInfoWhy = "fs.FileInfo's methods, which StatUpload's answer and Open
 // at the package's top), each with why it is exported all the same.
 // Written out, so that a later rename fails the guard (each name must
 // still be there) instead of emptying it.
-// writeFilesGoes: the door of writes made above the store, whose last
-// callers (a list's rename and move) land their writes in B6.1d2b, when
-// it goes.
-const writeFilesGoes = "the list ops' door until B6.1d2b lands their writes, when it goes"
-
 var contentNotUsedAbove = map[string]string{
-	"PageListed":         "the rows Req.ListedFacts hands the doors, which they range over without naming the type",
-	"Content.WriteFiles": writeFilesGoes, "FileWrites": writeFilesGoes, "FileWrites.Files": writeFilesGoes, "FileWrites.First": writeFilesGoes,
+	"PageListed":           "the rows Req.ListedFacts hands the doors, which they range over without naming the type",
 	"undoBodyWriter.Write": throughAnInterface,
 	"storedFile.Stat":      "fs.File's method, which OpenUpload's file is to the doors (serveOpened, read_file)",
 	"storedInfo.IsDir":     storedInfoWhy, "storedInfo.ModTime": storedInfoWhy, "storedInfo.Mode": storedInfoWhy,
@@ -56,7 +50,7 @@ var contentNotUsedAbove = map[string]string{
 	"undoStep.Slug": forWikiTests, "undoStep.Text": forWikiTests, "uploadCopy.Rel": forWikiTests,
 	"uploadCopy.Src": forWikiTests, "uploadCopy.There": forWikiTests, "uploadRef.File": forWikiTests,
 	"uploadRef.Folder":        forWikiTests,
-	"Content.ArchiveDocsPath": forWikiTests, "Content.RenamePageRefs": forWikiTests, "Content.TaskReaders": forWikiTests,
+	"Content.ArchiveDocsPath": forWikiTests, "Content.TaskReaders": forWikiTests,
 	"SpacesLinksMessage": forWikiTests, "Content.RebaseLinks": forOtherTests,
 	"BuiltInPublic": forWikiExternalTests, "Comment": forWikiExternalTests, "HistoryEntry": forWikiExternalTests,
 	"ImportInto": forWikiExternalTests, "LastActivity": forWikiExternalTests, "PublicNear": forWikiExternalTests,

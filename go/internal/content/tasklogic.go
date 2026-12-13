@@ -22,7 +22,6 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
@@ -562,70 +561,36 @@ func (cn *Content) UncompleteTask(user access.Asker, t *access.Task, active []*a
 	return active
 }
 
-// RenamePageRefs follows a page rename in the tasks: links in task titles
-// and descriptions rewritten (by rewrite, given the files' owner), every
-// owner's tasks, a removed private space's too (closedPrivateOwners). Writes the files that changed, doesn't commit: returns
-// them for the rename's commit, and what kept any from being read or
-// written (a pagefiles.FileErr each; ErrCorrupt for a lists folder that
-// can't be listed, its tasks' links left), which doesn't stop the others:
-// the page has moved already.
-func (cn *Content) RenamePageRefs(rewrite func(owner access.Owner, text string) string) ([]string, error) {
-	return cn.pageRefs(rewrite, true)
-}
-
-// taskFilesRewritten: the task files RenamePageRefs would change with
-// rewrite, none written: what a move or an append writes of the tasks,
-// known before it writes (writtenBy). One that can't be read is left to
-// RenamePageRefs to report.
+// taskFilesRewritten: the task files rewrite changes the text of (given
+// the files' owner): every owner's, a removed private space's too
+// (closedPrivateOwners), none written: what a move or an append writes of
+// the tasks, known before it writes (writtenBy, for othersFirst). One
+// that can't be read, or a folder that can't be listed, is left out
+// here: the landings that write them tell it (landTheirs, moverTasks),
+// never read as no tasks there.
 func (cn *Content) taskFilesRewritten(rewrite func(owner access.Owner, text string) string) []string {
-	files, _ := cn.pageRefs(rewrite, false)
-	return files
-}
-
-// pageRefs: RenamePageRefs, the files written only when write is set.
-func (cn *Content) pageRefs(rewrite func(owner access.Owner, text string) string, write bool) ([]string, error) {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	var changed []string
-	var errs []error
-	all, err := cn.everyTaskFile()
-	if err != nil {
-		errs = append(errs, err) // a folder that can't be listed: its tasks' links are left, as an unreadable file's (logged: linkErrors)
-	}
+	all, _ := cn.everyTaskFile()
 	for _, f := range all {
-		p := f.Path
-		tasks, err := cn.TaskFiles.ReadStrict(p)
+		tasks, err := cn.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
-			errs = append(errs, &pagefiles.FileErr{Path: p, Err: err})
 			continue
 		}
-		dirty := false
-		for _, t := range tasks {
-			for _, field := range []*string{&t.Title, &t.Description} {
-				if *field != "" {
-					if n := rewrite(f.Owner, *field); n != *field {
-						*field = n
-						dirty = true
-					}
-				}
-			}
+		rewrites := func(t *access.Task) bool {
+			return slices.ContainsFunc([]string{t.Title, t.Description}, func(s string) bool { return s != "" && rewrite(f.Owner, s) != s })
 		}
-		if dirty && !write {
-			changed = append(changed, p)
-		} else if dirty {
-			if err := cn.TaskFiles.WriteHeld(p, tasks); err != nil {
-				errs = append(errs, &pagefiles.FileErr{Path: p, Err: err})
-				continue
-			}
-			changed = append(changed, p)
+		if slices.ContainsFunc(tasks, rewrites) {
+			changed = append(changed, f.Path)
 		}
 	}
-	return changed, errors.Join(errs...)
+	return changed
 }
 
 // everyTaskFile: the task files of every owner, a removed private
 // space's too (closedPrivateOwners), for the links a page's move or a
-// note's append re-points in every task (pageRefs, landTheirs), and an
+// note's append re-points in every task (taskFilesRewritten, landTheirs), and an
 // error where a folder couldn't be listed (its files left out).
 func (cn *Content) everyTaskFile() ([]taskfiles.File, error) {
 	every := cn.TaskFiles.EveryOwner()

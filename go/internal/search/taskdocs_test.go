@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -343,9 +344,10 @@ func TestEveryUsersFiles(t *testing.T) {
 	wk := testSearch(t, map[string]string{"old": "# Old\n"})
 	searchWithUsers(t, wk, "alice", "bob")
 	mine := searchNewTask(t, wk, "alice", "See [[old]]", true)
-	changed, err := wk.RenamePageRefs(func(_ access.Owner, s string) string { return strings.ReplaceAll(s, "[[old]]", "[[new]]") })
-	if err != nil || len(changed) != 1 || !strings.Contains(searchFileText(t, wk.TaskFiles.PathIn("alice", "own", "tasks.json")), "[[new]]") {
-		t.Errorf("rename: %v %v", changed, err)
+	from, to := filepath.Join(wk.Cfg.Data, "old.md"), filepath.Join(wk.Cfg.Data, "new.md")
+	_, linkErr, err := wk.MoveWithLinks(access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old": "new"}, map[string]string{"new": to}, "Move", "new", nil)
+	if err != nil || linkErr != nil || !strings.Contains(searchFileText(t, wk.TaskFiles.PathIn("alice", "own", "tasks.json")), "[[new]]") {
+		t.Errorf("rename: %v %v", linkErr, err)
 	}
 	last := jsonobj.Obj{}
 	last.Set("completed", true)

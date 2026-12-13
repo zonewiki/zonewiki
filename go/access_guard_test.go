@@ -374,10 +374,10 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/content/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
 		"internal/content/pageopsrename.go readTagFiles":          3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
 		"internal/content/pageopsrename.go RenameTagOp":           2, // the plan's owners (TagOwners(user, …)), their files read and planned (PlanFilesLocked)
-		"internal/content/tasklogic.go pageRefs":                  1, // a page's rename moves its links in every task; returns only the paths written
-		"internal/content/tasklogic.go everyTaskFile":             2, // a move's or an append's links in every task (pageRefs, landTheirs): each file read and landed by its place, told to no reader
+		"internal/content/tasklogic.go taskFilesRewritten":        1, // the task files a move's or an append's links change, for othersFirst; returns only their paths, nothing written
+		"internal/content/tasklogic.go everyTaskFile":             2, // a move's or an append's links in every task (taskFilesRewritten, landTheirs): each file read and landed by its place, told to no reader
 		"internal/content/movelanding.go landPlace":               1, // PlanFilesLocked of everyTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (landApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
-		"internal/content/movelanding.go landListPlace":           1, // PlanFiledLocked of the renamed list's owner alone (l.Owner, after listForManage asked that user manages it), in the user's landing of the list's place
+		"internal/content/listrename.go ApplyListRename":          1, // PlanFiledLocked of the renamed list's owner alone (l.Owner, after listForManage asked that user manages it), in the user's landing of the list's place (landListPlace)
 		"internal/content/taskrecords.go TasksMtimes":             3, // a cache key of every file's path and mtime
 		"internal/content/taskrecords.go TaskRecords":             2, // every task's record; a reader keeps those its user sees (CanSeeTask)
 		"internal/content/taskrecords.go taskFileRecords":         1, // the records of a file TaskRecords reads, for it
@@ -2325,10 +2325,10 @@ func receiver(t ast.Expr) string {
 	}
 }
 
-// A page is written in one place: WriteFiles (go/internal/content/pageops.go),
-// or landFiles beside it, whose writes the git store places
-// (landPlan.placeOne; TestContentLandsItsWritesThroughOneDoor holds that
-// landFiles alone hands them in), each of which asks of all an operation
+// A page is written in one place: landFiles (go/internal/content/pageops.go),
+// whose writes the git store places (landPlan.placeOne;
+// TestContentLandsItsWritesThroughOneDoor holds that landFiles alone
+// hands them in), which asks of all an operation
 // writes at once, before anything is written, what the wiki's guide
 // would pull in after it (GuidePullsRefused). So a page written on the way (a link re-pointed by
 // a rename or a folder's move, an embed by a tag's or a list's rename, a
@@ -2344,12 +2344,9 @@ func receiver(t ast.Expr) string {
 // os.Remove (called on many files that are no pages: a delete can only
 // make the guide pull in less, as its pulls are read nearest first) or
 // written another way (os.WriteFile, atomicfile's writers). atomicfile's
-// staging and WriteFiles' own helpers are held by stagingHeld.
+// staging is held by stagingHeld.
 func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"internal/content/pageops.go stagedTexts":       1, // the door's (writeFilesOwn: WriteFiles its only caller): its texts written as a batch, synced
-		"internal/content/pageops.go textBatch.write":   1, // the door's (writeFilesOwn): a page written, unsynced
-		"internal/content/pageops.go removeFile":        1, // the door's (writeFilesOwn): a page taken away
 		"internal/gitstore/aside.go asideCopyBack":      1, // the git store's Land: an old file set aside on another file system, staged back
 		"internal/gitstore/aside.go asides.keep":        2, // the git store's Land: a removal, its file moved aside (or, on another file system, taken away once copied)
 		"internal/gitstore/aside.go asides.putBack":     2, // the git store's Land: a write taken back (its old file renamed back, or the new file taken away)
@@ -2366,9 +2363,8 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	if _, ok := writeText.(*types.Func); !ok {
 		t.Fatal("package pagefiles has no function WriteText: the guard would pass whatever the source says. Name what writes a page now.")
 	}
-	// atomicfile's Rename and Remove, a content write's move and removal
-	// of a file (WriteFiles'), and StageSynced, its texts written as a
-	// batch.
+	// atomicfile's Rename and Remove, which move and take away a file,
+	// and its staging, which writes texts as a batch.
 	typed, _ := readTypedSource(t)
 	var moves []types.Object
 	if p := typedSource.im.pkgs["zonewiki/internal/atomicfile"]; p != nil {
@@ -2404,19 +2400,16 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		found[where] = append(found[where], at...)
 	}
 	holdTo(t, nil, found, today, "a page written (WriteText, atomicfile.StageSynced), a file moved (os.Rename, atomicfile.Rename) or taken away (atomicfile.Remove)",
-		"Write a page through landFiles (or WriteFiles), with every other file the operation writes, so that what the wiki's guide "+
+		"Write a page through landFiles, with every other file the operation writes, so that what the wiki's guide "+
 			"pulls in after it is asked of them all at once (GuidePullsRefused) before anything is written.")
 	stagingHeld(t, typed)
 }
 
 // stagingToday: the functions that use atomicfile's staging (StageSynced,
 // StageNew, a Staged's methods), each with how many uses and why it may.
-// The door's are WriteFiles' own (writeFilesOwn holds that it is their only
-// caller); the import's uploads are new files beside the pages, never one.
+// None is content's: a page is written through landFiles, which the store
+// places.
 var stagingToday = map[string]int{
-	"internal/content/pageops.go stagedTexts":       1, // the door's: its texts staged, synced
-	"internal/content/pageops.go textBatch.write":   1, // the door's: a staged text put under its name
-	"internal/content/pageops.go textBatch.drop":    1, // the door's: the staged texts not put, taken away
 	"internal/gitstore/land.go landPlan.stage":      1, // the git store's Land: its bodies staged before its lock
 	"internal/gitstore/land.go landPlan.stageTexts": 1, // the git store's Land: its texts staged before its lock
 	"internal/gitstore/land.go landPlan.placeOne":   1, // the git store's Land: a staged text placed
@@ -2424,24 +2417,16 @@ var stagingToday = map[string]int{
 	"internal/gitstore/land.go landPlan.drop":       1, // the git store's Land: the texts not placed, taken away
 }
 
-// writeFilesOwn: the helpers of WriteFiles (go/internal/content/pageops.go)
-// that write, place or take away its files, which the lists of
-// TestAPageIsWrittenInOnePlace and stagingHeld allow as the door's: each
-// is used in WriteFiles alone.
-var writeFilesOwn = []string{"Content.stagedTexts", "textBatch.write", "textBatch.drop", "removeFile"}
-
 // stagingHeld: atomicfile's staging (StageSynced, StageNew and every
 // exported method of Staged, found by what they are) is used only in the
 // functions stagingToday lists, as often as it says, in package main and
-// every package it imports; and the helpers writeFilesOwn names are used in
-// WriteFiles alone, so that the list's "the door's" is checked, not
-// trusted. A name not found, or a helper never used, fails: the guard
-// would pass whatever the source says.
+// every package it imports. A name not found fails: the guard would pass
+// whatever the source says.
 func stagingHeld(t *testing.T, typed *source) {
 	t.Helper()
-	atomicfile, content := typedSource.im.pkgs["zonewiki/internal/atomicfile"], typed.content
-	if atomicfile == nil || content == nil || len(typed.files) == 0 {
-		t.Fatal("package atomicfile or content wasn't read: the guard would pass whatever the source says")
+	atomicfile := typedSource.im.pkgs["zonewiki/internal/atomicfile"]
+	if atomicfile == nil || len(typed.files) == 0 {
+		t.Fatal("package atomicfile wasn't read: the guard would pass whatever the source says")
 	}
 	staging := stagingObjects(t, atomicfile)
 	found := typed.outside(nil, func(n ast.Node) bool {
@@ -2449,13 +2434,7 @@ func stagingHeld(t *testing.T, typed *source) {
 		return ok && slices.Contains(staging, typed.info.Uses[id])
 	})
 	holdTo(t, nil, found, stagingToday, "a file staged or placed (atomicfile.StageSynced, StageNew, Staged's methods)",
-		"Write a page through WriteFiles, which stages its texts itself; a file that is no page goes on stagingToday with why.")
-	if w := methodObject(content, "Content.WriteFiles"); w == nil || filepath.ToSlash(typed.fset.Position(w.Pos()).Filename) != "internal/content/pageops.go" {
-		t.Fatalf("package content has no WriteFiles in internal/content/pageops.go: the guard would pass whatever the source says. Name the door now.")
-	}
-	for _, name := range writeFilesOwn {
-		writeFilesOwnHeld(t, typed, content, name)
-	}
+		"Write a page through landFiles, which the store places; a file that is no page goes on stagingToday with why.")
 }
 
 // stagingObjects: atomicfile's StageSynced, StageTexts, StageNew, StageWritten and every exported
@@ -2481,57 +2460,6 @@ func stagingObjects(t *testing.T, atomicfile *types.Package) []types.Object {
 		t.Fatal("package atomicfile's Staged has no Place or Drop: the guard would pass whatever the source says. Name what places a staged file now.")
 	}
 	return staging
-}
-
-// writeFilesOwnHeld: name, one of writeFilesOwn, is used in WriteFiles, and
-// nowhere else.
-func writeFilesOwnHeld(t *testing.T, typed *source, content *types.Package, name string) {
-	t.Helper()
-	const door = "internal/content/pageops.go WriteFiles"
-	obj := methodObject(content, name)
-	if obj == nil {
-		t.Fatalf("writeFilesOwn names %s, which package content doesn't have: the guard would pass whatever the source says. Name what it is now.", name)
-	}
-	uses := typed.outside(nil, func(n ast.Node) bool {
-		id, ok := n.(*ast.Ident)
-		return ok && typed.info.Uses[id] == obj
-	})
-	if len(uses[door]) == 0 {
-		t.Errorf("%s isn't used in WriteFiles (%v): the lists allow it as the door's. Take it off writeFilesOwn and the lists.", name, uses)
-	}
-	for where, at := range uses {
-		if where != door {
-			t.Errorf("%s: %s, WriteFiles' own, used in %s: it writes past the door's ask. Call WriteFiles.",
-				strings.Join(at, ", "), name, where)
-		}
-	}
-}
-
-// methodObject: the function "name" or the method "Type.method" of pkg,
-// nil for none.
-func methodObject(pkg *types.Package, name string) types.Object {
-	typ, method, isMethod := strings.Cut(name, ".")
-	if !isMethod {
-		f, _ := pkg.Scope().Lookup(name).(*types.Func)
-		if f == nil {
-			return nil
-		}
-		return f
-	}
-	tn, _ := pkg.Scope().Lookup(typ).(*types.TypeName)
-	if tn == nil {
-		return nil
-	}
-	named, _ := tn.Type().(*types.Named)
-	if named == nil {
-		return nil
-	}
-	for m := range named.Methods() {
-		if m.Name() == method {
-			return m
-		}
-	}
-	return nil
 }
 
 // reachedThroughLayer: a type of a layer whose fields and methods only the

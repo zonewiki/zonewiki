@@ -2,7 +2,6 @@ package taskfiles
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -248,15 +247,11 @@ func TestListsCorruptRefusesWrite(t *testing.T) {
 // A task's list is in its file after its tags, and a task without one
 // has no such key, so a wiki without lists keeps its files as they were.
 func TestTaskListInFile(t *testing.T) {
-	tasksFilesOnDiskOnly(t, "Write, the disk write outside a landing (WriteHeld's), and the bytes it leaves")
 	f := newStore(t)
 	with, without := task("a", "", ""), task("b", "", "")
 	with.List = "shop"
-	if err := Write(f.OpenPath(""), []*Task{with, without}, false); err != nil {
-		t.Fatal(err)
-	}
-	raw, _ := os.ReadFile(f.OpenPath(""))
-	text := string(raw)
+	f.putTasks(t, f.OpenPath(""), []*Task{with, without})
+	text := f.text(t, f.relIn(f.OpenPath("")))
 	if strings.Count(text, `"list"`) != 1 || !strings.Contains(text, "\"tags\": [],\n    \"list\": \"shop\",\n") {
 		t.Errorf("the file:\n%s", text)
 	}

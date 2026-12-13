@@ -124,12 +124,12 @@ var landOnlyToday = map[string]int{
 
 // A content write hands the store its writes (store.Landing's Writes,
 // with an Expect each) through one door, content's landFiles, which asks
-// first what WriteFiles asks (GuidePullsRefused) and lands them all or
-// none (and access's placeRemoval, below content: what is left of a
-// place's folder, removals only, which its owner's end decides); a write
-// still made above the store hands in its files written (Paths), the
-// second list, landOnPathsToday, which only gets shorter as B6.1's
-// pieces move each onto landFiles. Counted, outside internal/store
+// first the guide's pulls of all of them (GuidePullsRefused) and lands
+// them all or none (and access's placeRemoval, below content: what is
+// left of a place's folder, removals only, which its owner's end
+// decides); no write is made above the store any more to hand in its
+// files written (Paths): the second list, landOnPathsToday, is held
+// empty. Counted, outside internal/store
 // (and the tests): each use of either field (a key of a literal, a
 // selection), by what it is.
 func TestContentLandsItsWritesThroughOneDoor(t *testing.T) {
@@ -179,7 +179,7 @@ var commitsWhatIsThere = map[string]int{
 }
 
 // landOnPathsToday: the writes still made above the store, each handing
-// its files in as Paths (the landonly guard's second list).
-var landOnPathsToday = map[string]int{
-	"internal/content/repointlinks.go commitApart": 1,
-}
+// its files in as Paths (the landonly guard's second list): none since
+// B6.1d2b, held so; store.Landing's Paths stays for internal/store,
+// wikitest and the tests until B6.3b.
+var landOnPathsToday = map[string]int{}

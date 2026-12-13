@@ -48,9 +48,6 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 	if err := os.WriteFile(tasks, []byte("{not json"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.RenamePageRefs(cn.taskReferences(cn.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "")); err == nil {
-		t.Error("RenamePageRefs: no error")
-	}
 	from, to := filepath.Join(cn.Cfg.Data, "old-page.md"), filepath.Join(cn.Cfg.Data, "new-page.md")
 	got, linkErr, err := cn.MoveWithLinks(access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, "Move", "new-page", nil)
 	if err != nil || len(got) != 1 || !pagefiles.Exists(to) {

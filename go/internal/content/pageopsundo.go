@@ -673,7 +673,7 @@ func (cn *Content) landUndo(user access.Asker, plan *undoPlan, tw *tasklogic.Tas
 			return "", nil
 		}
 	}
-	written, landed, err := cn.landFiles(user, files, FileWrites{tasks: tasks}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	written, landed, err := cn.landFiles(user, files, fileWrites{tasks: tasks}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.d, err)
 	}

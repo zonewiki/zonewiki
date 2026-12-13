@@ -5,7 +5,7 @@
 // *refusalError (package refusal), which the routes turn into a status or a
 // dialog's message, the tools into a tool error. suffix follows a commit's message (the MCP
 // tools' summary and "(MCP)"). Here the door every write goes through
-// (WriteFiles) and what a write keeps first (KeepPending); the operations
+// (landFiles) and what a write keeps first (KeepPending); the operations
 // are in pageopsedit.go, pageopsrename.go, pageopsimport.go and
 // pageopsundo.go.
 
@@ -17,13 +17,11 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
@@ -69,77 +67,21 @@ func (cn *Content) RefuseNotWritable(user access.Asker, slug string, msg said) e
 	return refusal.RefuseSaid(refusal.RefusedNotFound, msg)
 }
 
-// FileWrites: all an operation writes of the wiki's files (WriteFiles).
-type FileWrites struct {
-	moves [][2]string           // files a landing moves as they are (from, to): asked of the guide's pulls alone (writesOver)
-	Files []pagefiles.FileWrite // written or taken away, in this order
-	// First: what is done once the write may be made, before anything is
+// fileWrites: what a landing does before its writes (landFiles).
+type fileWrites struct {
+	// first: what is done once the write may be made, before anything is
 	// written: the text the files held uncommitted kept (keepPending), the
 	// other users' drafts committed (CommitOthersDrafts).
-	First func() error
+	first func() error
 	// asked: the operation asked GuidePullsRefused itself, of every state
 	// its writes leave, before its first write (SetAsideOp: two writes, two
-	// commits): not asked again here, against what a write before it left.
+	// commits; a move, a list's rename or move: every place's): not asked
+	// again here, against what a write before it left.
 	asked bool
 	// tasks: the task files landed with the files (landFiles: their
 	// writes first, their stamps, the view held while placed), planned
 	// under the task files' lock (TaskFiles.PlanLocked).
 	tasks taskfiles.TaskLanding
-	// whole: a file that isn't mayFail failing takes the operation back as
-	// if it had been refused (err): the files written before it get their
-	// texts back.
-	whole bool
-}
-
-// WriteFiles is the one door every operation writes the wiki's pages
-// through that doesn't land them itself yet: a tag's or a list's
-// rename, an undo. All the files it writes are asked at once, before any is
-// written (GuidePullsRefused): one that would have the wiki's guide pull in
-// a page user doesn't see and write where it is refuses the whole of it,
-// with nothing written (err). Then first, then the files (a move's
-// moves are its landing's: MoveWithLinks).
-// written: the files written or taken away; failed: why one wasn't (a
-// pagefiles.FileErr each), the first that isn't mayFail stopping the rest, or, for
-// a write that is whole, taking back all it did (err). Zonewiki's own writes (the
-// upgrade, a new wiki's home at its start) don't come through here.
-func (cn *Content) WriteFiles(user access.Asker, w FileWrites) (written []string, failed, err error) {
-	over, err := writesOver(w)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := cn.beforeWrites(user, w, over); err != nil {
-		return nil, nil, err
-	}
-	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
-	var errs []error
-	var before []pagefiles.FileWrite // for a whole write: what the files it wrote held
-	texts := cn.stagedTexts(w.Files)
-	defer texts.drop()
-	for i, f := range w.Files {
-		var err error
-		if f.Text == nil {
-			err = removeFile(f.Path)
-		} else {
-			if was := heldBefore(f.Path, w.whole); was != nil {
-				before = append(before, *was)
-			}
-			err = texts.write(i, f)
-		}
-		if err == nil {
-			written = append(written, f.Path)
-			continue
-		}
-		errs = append(errs, &pagefiles.FileErr{Path: f.Path, Err: err})
-		if !f.MayFail && w.whole {
-			back := slices.DeleteFunc(before, func(b pagefiles.FileWrite) bool { return !slices.Contains(written, b.Path) })
-			_, _, _ = cn.WriteFiles(user, FileWrites{Files: back, asked: true})
-			return nil, nil, &pagefiles.FileErr{Path: f.Path, Err: err}
-		}
-		if !f.MayFail {
-			break
-		}
-	}
-	return written, errors.Join(errs...), nil
 }
 
 // fileLand: a file landFiles writes: its path, the text it is to hold
@@ -162,8 +104,11 @@ type fileLand struct {
 }
 
 // landFiles: the door of the writes the git store places itself
-// (store.Landing's Writes): what WriteFiles asks first, of all files at
-// once (GuidePullsRefused unless before asked it, then before.First),
+// (store.Landing's Writes), the one every operation writes the wiki's
+// pages through: asked first, of all files at once, GuidePullsRefused
+// (unless before asked it: one that would have the wiki's guide pull in
+// a page user doesn't see refuses the whole of it, nothing written),
+// then before.first,
 // then l with files as its Writes, in their order, each with its Expect
 // (at), landed in one (LandWrites): all or none, naming the tasks it
 // changes (before.tasks.Touched) in its trailers. written: the files in
@@ -173,15 +118,14 @@ type fileLand struct {
 // isn't as it was read) leaves none written. landed: each file written's
 // stamp as placed, what a write after it rests on (SetAsideOp), and the
 // version made.
-func (cn *Content) landFiles(user access.Asker, files []fileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
-	w := FileWrites{First: before.First, asked: before.asked}
+func (cn *Content) landFiles(user access.Asker, files []fileLand, before fileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
+	over := map[string]*string{} // the texts the pages will hold, nil for one taken away
 	for _, f := range files {
 		if f.body == nil && f.from == "" { // an upload's bytes are no page a guide pulls in; a move is asked by its caller
-			w.Files = append(w.Files, pagefiles.FileWrite{Path: f.path, Text: f.text})
+			over[f.path] = f.text
 		}
 	}
-	over, _ := writesOver(w) // no moves: nothing to read
-	if err := cn.beforeWrites(user, w, over); err != nil {
+	if err := cn.beforeWrites(user, before, over); err != nil {
 		return nil, landed, err
 	}
 	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
@@ -259,117 +203,19 @@ type filesLanded struct {
 	d       storage.Landed
 }
 
-// textBatch: the texts WriteFiles writes, staged (atomicfile.StageSynced)
-// where ZONE_SYNC is on (Config.Sync): file i's at i, or why it has none.
-type textBatch struct {
-	staged []*atomicfile.Staged
-	errs   []error
-}
-
-// stagedTexts: where ZONE_SYNC is on, the texts of files (those not taken
-// away) staged, all of them synced to disk, many at a time, before the
-// first is under its name (textBatch.write): one wait for the disk, not
-// one a file, for an import of a thousand pages. After a crash of the
-// host each file is its old text or its new one whole, as with a synced
-// write each, since none is under its name before its bytes are on disk;
-// the write's Land syncs the folders before git commits. nil where it is
-// off.
-func (cn *Content) stagedTexts(files []pagefiles.FileWrite) *textBatch {
-	if !cn.Cfg.Sync {
-		return nil
-	}
-	var at []int
-	var paths, texts []string
-	for i, f := range files {
-		if f.Text != nil {
-			at, paths, texts = append(at, i), append(paths, f.Path), append(texts, *f.Text)
-		}
-	}
-	staged, errs := atomicfile.StageSynced(paths, texts)
-	b := &textBatch{staged: make([]*atomicfile.Staged, len(files)), errs: make([]error, len(files))}
-	for j, i := range at {
-		b.staged[i], b.errs[i] = staged[j], errs[j]
-	}
-	return b
-}
-
-// write: file i's text (f's) under its name: its staged temp put there,
-// or, with nothing staged (ZONE_SYNC off), written.
-func (b *textBatch) write(i int, f pagefiles.FileWrite) error {
-	if b == nil {
-		return pagefiles.WriteText(f.Path, *f.Text, false)
-	}
-	if b.errs[i] != nil {
-		return b.errs[i]
-	}
-	s := b.staged[i]
-	b.staged[i] = nil
-	return s.Place()
-}
-
-// drop: the staged temps never put under their names (a write stopped
-// before them) taken away.
-func (b *textBatch) drop() {
-	if b == nil {
-		return
-	}
-	for _, s := range b.staged {
-		if s != nil {
-			s.Drop()
-		}
-	}
-}
-
-// writesOver: the texts the files of w will hold once written, nil for one
-// taken away (a move's source too); an error where a moved file can't be
-// read.
-func writesOver(w FileWrites) (map[string]*string, error) {
-	over := map[string]*string{}
-	for _, m := range w.moves {
-		text, err := pagefiles.ReadText(m[0])
-		if err != nil {
-			return nil, err
-		}
-		over[m[0]], over[m[1]] = nil, &text
-	}
-	for _, f := range w.Files {
-		over[f.Path] = f.Text
-	}
-	return over, nil
-}
-
-// beforeWrites: what WriteFiles does before its first write: the guide's
+// beforeWrites: what landFiles does before its first write: the guide's
 // pulls asked of every file it writes (over), unless w asked them, then
 // w.first.
-func (cn *Content) beforeWrites(user access.Asker, w FileWrites, over map[string]*string) error {
+func (cn *Content) beforeWrites(user access.Asker, w fileWrites, over map[string]*string) error {
 	if !w.asked {
 		if err := cn.GuidePullsRefused(user, over); err != nil {
 			return err
 		}
 	}
-	if w.First != nil {
-		if err := w.First(); err != nil {
+	if w.first != nil {
+		if err := w.first(); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-// removeFile: the file at path taken away; one not there is no error.
-func removeFile(path string) error {
-	err := atomicfile.Remove(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
-}
-
-// heldBefore: for a whole write, what the file at path holds before it is
-// written, as it is, its line ends too (not ReadText); nil for none.
-func heldBefore(path string, whole bool) *pagefiles.FileWrite {
-	if was, rerr := os.ReadFile(path); whole && rerr == nil {
-		raw := string(was)
-		return &pagefiles.FileWrite{Path: path, Text: &raw}
 	}
 	return nil
 }
@@ -551,7 +397,7 @@ func (cn *Content) makeHomeIn(user access.Asker, slug, text string, pages storag
 	if there, err := storage.Exists(context.Background(), pages, path.Clean(slug)); err != nil || there {
 		return false, err
 	}
-	_, err = cn.landPage(user, slug, fileLand{path: file, text: &text}, FileWrites{}, commitwords.PageCreated.Say(slug), doorBrowser, false)
+	_, err = cn.landPage(user, slug, fileLand{path: file, text: &text}, fileWrites{}, commitwords.PageCreated.Say(slug), doorBrowser, false)
 	if r, ok := refusal.RefusalOf(err); ok && ensure && r.Kind == refusal.RefusedExists {
 		return false, nil // made meanwhile: the home to open
 	}

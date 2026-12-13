@@ -105,7 +105,7 @@ func (cn *Content) landAppend(user access.Asker, files []fileLand, to []place.Pl
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	tasks, taskErr := cn.moverTasks(user, to, rewrite)
-	_, landed, err := cn.landFiles(user, files, FileWrites{First: first, asked: true, tasks: tasks}, store.Landing{User: user.Name, Message: message})
+	_, landed, err := cn.landFiles(user, files, fileWrites{first: first, asked: true, tasks: tasks}, store.Landing{User: user.Name, Message: message})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.d, err)
 	}

@@ -609,8 +609,8 @@ func sameTasks(raw []byte, text string) bool {
 // naming the tasks it changed (Touched): all or none (decision 9 of the
 // storage design), but for ErrNotCommitted (in place, not committed) and
 // ErrTakeBack (in place in part: a task in two files at worst). A view the
-// write in progress holds (a registry written first: WriteListsOf, held
-// files: WriteHeld) is given back before the store's lock is asked, and
+// write in progress holds (a registry written first: WriteListsOf) is
+// given back before the store's lock is asked, and
 // taken again while the files are placed (Placing): a reader may see what
 // the holder wrote before the landing's files, never a task between two
 // of them. What goes along with the tasks filed under another owner
@@ -626,12 +626,8 @@ func sameTasks(raw []byte, text string) bool {
 func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, also []string) (sha string, err error) {
 	moved, touched := s.moved(), s.Touched()
 	s.Release()
-	for _, w := range tl.writes {
-		if s.stops != nil {
-			if err := s.stops(tl.paths[w.Rel]); err != nil {
-				return "", err // as a store's take-back leaves it: nothing
-			}
-		}
+	if err := s.stopped(tl); err != nil {
+		return "", err // as a store's take-back leaves it: nothing
 	}
 	carried, err := s.carry(tl, moved)
 	if err != nil {
@@ -671,6 +667,20 @@ func (s *Store) carry(tl *taskLanding, moved []Moved) ([]storage.Write, error) {
 		return nil, nil
 	}
 	return s.Carry(moved)
+}
+
+// stopped: what StopEach's stop says before each of tl's task files
+// (nil where none is set): a write stopped there lands nothing, as a
+// store's take-back leaves it (landTasks, plannedLanding).
+func (s *Store) stopped(tl *taskLanding) error {
+	for _, w := range tl.writes {
+		if s.stops != nil {
+			if err := s.stops(tl.paths[w.Rel]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // placing: tl's Placing: the view held while the store places its files,

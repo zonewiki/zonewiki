@@ -78,15 +78,21 @@ func (s *Store) PlanBothLocked(user asker.Asker, active, closed []*Task) (TaskLa
 }
 
 // plannedLanding: tl, planned by writeLocked (err: refused), as the
-// TaskLanding the caller lands: a view held given back, the files the
-// tasks moved carry along after its writes (carry).
+// TaskLanding the caller lands: a view held given back, StopEach's stop
+// asked before each task file (stopped: refused there, nothing planned),
+// the files the tasks moved carry along after its writes (carry).
 func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) {
 	if err != nil {
 		s.Touched()
 		return TaskLanding{}, err
 	}
 	s.Release()
-	carried, err := s.carry(tl, s.moved())
+	moved := s.moved()
+	if err := s.stopped(tl); err != nil {
+		s.Touched()
+		return TaskLanding{}, err
+	}
+	carried, err := s.carry(tl, moved)
 	touched := s.Touched()
 	if err != nil {
 		return TaskLanding{}, err
@@ -150,7 +156,7 @@ func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (t
 	}, unread, nil
 }
 
-// PlanFiledLocked plans, not landing it, what FileByListLocked lands:
+// PlanFiledLocked plans, not landing it, what FileMendedLocked lands:
 // every task of owners filed in the folder of its list (fileOwners), each
 // first handed to mend (a copy, which it may change), from owners' files
 // as read now (readOwnerStrict, as Everyone: content's list rename, held

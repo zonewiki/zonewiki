@@ -53,23 +53,15 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) err
 	return errors.Join(unread, err)
 }
 
-// FileByListLocked files every task of owners' that is in another folder
-// than its list's where it belongs (after a write that put tasks back into
-// the files they were read from with another list: a list renamed, the
-// shared tasks a start put in #general), as one landing by user with
-// message, also (files that write wrote, a registry, a page) with it:
-// all or none. A view the write in progress holds (its files written
-// before) is given back before the landing and taken again while it
-// places (landTasks). An owner whose files can't be read refuses it,
-// also committed alone (landOrAlso).
-func (s *Store) FileByListLocked(user asker.Asker, message string, owners []Owner, also ...string) error {
-	return s.FileMendedLocked(user, message, owners, nil, also...)
-}
-
-// FileMendedLocked: FileByListLocked, each task of owners' first handed
-// to mend (nil: none), which may change it, its file written with the
-// change: what a start mends in the shared tasks (SetUpTasks: those of
-// no list put in #general), in the landing that files them.
+// FileMendedLocked files every task of owners' that is in another folder
+// than its list's where it belongs, each first handed to mend (nil:
+// none), which may change it, its file written with the change: what a
+// start mends in the shared tasks (SetUpTasks: those of no list put in
+// #general), in the landing that files them, by user with message, also
+// (files that write wrote, a registry) with it: all or none. A view the
+// write in progress holds is given back before the landing and taken
+// again while it places (landTasks). An owner whose files can't be read
+// refuses it, also committed alone (landOrAlso).
 func (s *Store) FileMendedLocked(user asker.Asker, message string, owners []Owner, mend func(t *Task), also ...string) error {
 	tl, err := s.fileOwners(owners, false, mend, nil)
 	_, err = s.landOrAlso(user, message, tl, err, also)

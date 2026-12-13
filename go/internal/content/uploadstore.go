@@ -69,7 +69,7 @@ func (cn *Content) StoreUpload(user access.Asker, owner place.Place, filename st
 		return err
 	}
 	file := fileLand{path: filepath.Join(cn.WikiRoot(), filepath.FromSlash(rel)), body: body, size: size, at: seen.at}
-	written, _, err := cn.landFiles(user, []fileLand{file}, FileWrites{}, store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via})
+	written, _, err := cn.landFiles(user, []fileLand{file}, fileWrites{}, store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via})
 	if len(written) > 0 {
 		cn.Added(added)
 	}

@@ -1,0 +1,157 @@
+package content
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/taskmodel"
+)
+
+// listMoveLandingWiki: alice's main-space list #board with a task,
+// pinned and followed by alice, named by a page of dev
+// (spaces/dev/plans.md, which goes into her move's landing) and by her
+// own page (spaces/~/alice/mine.md, Zonewiki's landing after it), all
+// committed.
+func listMoveLandingWiki(t *testing.T) *Content {
+	t.Helper()
+	cn := importOpContent(t)
+	alice := access.AsUser("alice")
+	mustList(t, cn, "alice", "board", false)
+	newTestTask(t, cn, "alice", "Beans", false, "list", "board")
+	if err := cn.PinListOp(alice, "board", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cn.FollowListOp(alice, "board", true); err != nil {
+		t.Fatal(err)
+	}
+	listsContentWriteWikiFiles(t, cn, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
+		"spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board)\n")
+	return cn
+}
+
+// listMoveLandingMove: alice moves #board into dev as SetListPlaceOp
+// does, between run once it is planned and its pages read, before
+// anything lands (a hand edit there).
+func listMoveLandingMove(t *testing.T, cn *Content, between func()) error {
+	t.Helper()
+	alice := access.AsUser("alice")
+	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
+	cn.PagesMu.Lock()
+	defer cn.PagesMu.Unlock()
+	_, err := cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "", func([]string) error { between(); return nil })
+	return err
+}
+
+// listMoveLandingPut: a hand edit of the wiki's file rel.
+func listMoveLandingPut(t *testing.T, cn *Content, rel, text string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// listMoveLandingNothing: the move left nothing anywhere: the list in the
+// main space, alice's pin at its address there, her page as it was, no
+// commit of the move or of another place's re-pointing.
+func listMoveLandingNothing(t *testing.T, cn *Content) {
+	t.Helper()
+	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("board") == nil || cn.TaskFiles.ReadLists(taskmodel.SpaceOwner("dev")).Find("board") != nil {
+		t.Error("the list moved")
+	}
+	if pins := cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Contains(pins, "board") {
+		t.Errorf("alice's pins %v: re-pointed to a list that isn't there", pins)
+	}
+	if log := cn.RunGit("log", "--format=%s").Stdout; strings.Contains(log, "Re-point") || strings.Contains(log, "Move list") {
+		t.Errorf("committed:\n%s", log)
+	}
+	if got := fileText(t, filepath.Join(cn.Cfg.Data, "spaces", "~", "alice", "mine.md")); got != "# P\n\n[go](/tasks?list=board)\n" {
+		t.Errorf("alice's page re-pointed: %q", got)
+	}
+}
+
+// A move whose own landing is refused by a hand edit of a page of the
+// place it goes to, after its read, is a conflict and lands nothing
+// anywhere: no other place's page or pin names an address no list has.
+func TestAMoveRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
+	t.Parallel()
+	cn := listMoveLandingWiki(t)
+	err := listMoveLandingMove(t, cn, func() {
+		listMoveLandingPut(t, cn, "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]] by hand\n")
+	})
+	if pagefiles.WrittenAnyway(err) || !listsContentRefusedWith(err, refusal.RefusedConflict) {
+		t.Errorf("told %v, not the lists' refusal", err)
+	}
+	listMoveLandingNothing(t, cn)
+	if got := fileText(t, filepath.Join(cn.Cfg.Data, "spaces", "dev", "plans.md")); !strings.Contains(got, "by hand") {
+		t.Errorf("dev's hand edit overwritten: %q", got)
+	}
+}
+
+// Another place refused (a hand edit of alice's own page after the read)
+// keeps the old address there alone: the move is done, said in part to
+// alice, who sees her page; she follows the list where it went.
+func TestAMoveWithAnotherPlaceRefusedFollowsTheList(t *testing.T) {
+	t.Parallel()
+	cn := listMoveLandingWiki(t)
+	err := listMoveLandingMove(t, cn, func() {
+		listMoveLandingPut(t, cn, "spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board) by hand\n")
+	})
+	if !pagefiles.WrittenAnyway(err) || err == nil || strings.Contains(err.Error(), "not committed") || !strings.Contains(err.Error(), msgListsMadeInPart.With().String()) {
+		t.Errorf("told %v, not in part", err)
+	}
+	if cn.TaskFiles.ReadLists(taskmodel.SpaceOwner("dev")).Find("board") == nil {
+		t.Error("the list not moved")
+	}
+	if _, ok := cn.WatchesOf("alice").Lists[ListFollowKey(taskmodel.SpaceOwner("dev"), "board")]; !ok {
+		t.Errorf("alice follows %v, not the list in dev", cn.WatchesOf("alice").Lists)
+	}
+	if got := fileText(t, filepath.Join(cn.Cfg.Data, "spaces", "~", "alice", "mine.md")); !strings.Contains(got, "by hand") {
+		t.Errorf("alice's hand edit overwritten: %q", got)
+	}
+}
+
+// A move whose landing fails in the store (a folder where the list's
+// tasks are to be filed in dev) is said in the lists' words, never the
+// store's text, which names a path.
+func TestAMoveTheStoreFailsSaysNoPath(t *testing.T) {
+	t.Parallel()
+	cn := listMoveLandingWiki(t)
+	err := listMoveLandingMove(t, cn, func() {
+		if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "spaces", "dev", "_tasks", "lists", "board", "tasks.json", "in-the-way"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err == nil || strings.Contains(err.Error(), cn.Cfg.Data) || strings.Contains(err.Error(), "_tasks") {
+		t.Errorf("told %v", err)
+	}
+	var said *pagefiles.WriteError
+	if _, refused := refusal.RefusalOf(err); !refused && !errors.As(err, &said) {
+		t.Errorf("told %v, in no words of the lists'", err)
+	}
+	listMoveLandingNothing(t, cn)
+}
+
+// A delete whose unpin in alice's own registry isn't committed (a commit
+// hook fails it) is said to her, who sees her place; nobody follows the
+// list gone all the same.
+func TestADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
+	t.Parallel()
+	cn := listMoveLandingWiki(t)
+	gitHook(t, cn, "commit-msg", `grep -q "^Unpin" "$1" && exit 1`)
+	_, err := cn.DeleteListOp(access.AsUser("alice"), "board", "", false, "", "")
+	if err == nil || !pagefiles.WrittenAnyway(err) {
+		t.Errorf("alice is told %v", err)
+	}
+	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("board") != nil {
+		t.Error("the list not deleted")
+	}
+	if w := cn.WatchesOf("alice"); len(w.Lists) != 0 {
+		t.Errorf("alice follows %v", w.Lists)
+	}
+}

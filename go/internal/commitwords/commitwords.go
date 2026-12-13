@@ -254,7 +254,7 @@ var (
 // The wordings of the rest of Zonewiki's commits, which a page's history
 // tells as written: a space's end (EndSpaceOp), an upload (with its
 // suffix), a tag's rename, the links and pins re-pointed beside a write
-// (commitApart), the assistant's replace, what a start mends or notes, the
+// (landApart), the assistant's replace, what a start mends or notes, the
 // move into spaces/ and the saves before it (saveUncommitted).
 var (
 	SpacePagesDeleted   = commitWords("Remove the space %s: its pages", aName)

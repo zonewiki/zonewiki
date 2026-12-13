@@ -237,17 +237,6 @@ func (s *Store) ReadLenient(path string) []*Task {
 	return tasks
 }
 
-// WriteHeld: Write, for code that writes a task file on its own under
-// Lock, the write in progress held first (Hold).
-func (s *Store) WriteHeld(path string, tasks []*Task) error {
-	s.Hold()
-	text, err := taskmodel.Encode(tasks)
-	if err != nil {
-		return err
-	}
-	return s.writeTasks(path, tasks, text, false)
-}
-
 // synced: the store's writes sync a file's bytes (Synced).
 func (s *Store) synced() bool { return s.Synced != nil && s.Synced() }
 
@@ -260,39 +249,6 @@ func Write(path string, tasks []*Task, synced bool) error {
 		return err
 	}
 	return writeTasksFile(path, text, false, synced)
-}
-
-// writeTasks writes a task file, atomically: tasks as text (their
-// taskmodel.Encode). Every write of one of the store's passes here: the
-// change is counted, and the file is known as parsed from then on (copies
-// of tasks, by the stamp the store then gives it), so the next read
-// doesn't parse what was just written (none where that look fails: it is
-// parsed again).
-func (s *Store) writeTasks(path string, tasks []*Task, text string, durable bool) error {
-	rel, err := s.fileRel(path)
-	if err != nil {
-		return err
-	}
-	s.parsed.Lock()
-	defer s.parsed.Unlock()
-	delete(s.parsed.files, rel)
-	if err := writeTasksFile(path, text, durable, s.synced()); err != nil {
-		return err
-	}
-	if info, err := s.Storage().Stat(context.Background(), rel); err != nil {
-		delete(s.basis, rel) // not known: read again
-	} else {
-		s.rebased(rel, info.At)
-		// As a parse of the file would give them: whose they are is not in it
-		// (a reader says: eachOwner, readOwnerStrict).
-		kept := make([]*Task, len(tasks))
-		for i, t := range tasks {
-			kept[i] = t.Clone()
-			kept[i].Owner = taskmodel.SharedOwner
-		}
-		s.keep(rel, parsedFile{at: info.At, tasks: kept, ok: true, used: time.Now()})
-	}
-	return nil
 }
 
 // writeTasksFile writes the task file path, atomically, and counts the
