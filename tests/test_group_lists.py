@@ -220,6 +220,7 @@ WRITES = [
     ("POST", "/tasks/pin-list", {"data": {"list": REF, "pin": "1"}}),
     ("POST", "/api/tasks/settings", {"json": {"list": REF, "set": {"limit": "3"}}}),
     ("POST", "/api/tasks/settings", {"json": {"list": REF, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
+    ("POST", "/api/tasks/settings", {"json": {"list": REF, "own": True, "was_tabs": [], "tabs": TABS[1:]}}),
     ("POST", "/api/tasks/import", {"json": {"zone_tasks": 1, "list": REF, "tasks": [{"title": "Imported"}]}}),
 ]
 
@@ -295,7 +296,7 @@ def readers(client, wiki):
 
 
 @pytest.mark.parametrize("method,path,kwargs", [pytest.param(*w, id=f"{w[0]} {w[1]} {i}") for i, w in enumerate(WRITES)
-                                                if "pin-list" not in w[1]])   # a pin is a reader's own (below)
+                                                if "pin-list" not in w[1] and not w[2].get("json", {}).get("own")])   # a pin and own tabs are a reader's own (below)
 def test_who_reads_its_space_changes_nothing_of_it(client, readers, method, path, kwargs):
     """Every write anyone else is refused, by bob who reads the space: he
     comments on nothing, is given nothing, reorders, follows a task, moves
@@ -332,6 +333,27 @@ def test_who_reads_its_space_sees_it_follows_and_pins_it(client, readers):
     assert f"@hiring#{LIST}" in json.loads((readers / ".zone/watch/bob.json").read_text())["lists"]
     sign_in(client, "carol")
     assert client.put(f"/api/tasks/{IDS['open']}", json={"title": "Taken", "assignee": "carol"}, headers=HOST).status_code == 200
+
+
+def test_who_reads_its_space_saves_his_own_tabs_of_it(client, readers):
+    """bob, who reads the space alone, saves his own tabs of the list: into
+    his own registry, under its key, in a commit of his; the space's
+    registry and alice's own tabs of it stay as they are, and none take
+    his out again."""
+    body = {"list": REF, "own": True, "was_tabs": [], "tabs": TABS[1:]}
+    sign_in(client, "alice")
+    assert client.post("/api/tasks/settings", json={**body, "tabs": [{"name": "Hers", "filter": "#hers"}]}, headers=HOST).status_code == 200
+    hers, space = readers / layout.lists_file(layout.own("alice")), readers / layout.lists_file(layout.space("hiring"))
+    before = (hers.read_text(), space.read_text())
+    sign_in(client, "bob")
+    resp = client.post("/api/tasks/settings", json=body, headers=HOST)
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    his = readers / layout.lists_file(layout.own("bob"))
+    assert json.loads(his.read_text())["list_tabs"] == {REF: TABS[1:]}
+    assert git(readers, "log", "-1", "--format=%an %s").strip() == f"bob Change your tabs of list #{LIST}"
+    assert (hers.read_text(), space.read_text()) == before
+    resp = client.post("/api/tasks/settings", json={**body, "was_tabs": TABS[1:], "tabs": []}, headers=HOST)
+    assert resp.status_code == 200 and "list_tabs" not in json.loads(his.read_text())
 
 
 def test_who_reads_its_space_is_told_so_of_its_list(client, readers):

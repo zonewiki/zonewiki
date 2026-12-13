@@ -408,7 +408,7 @@ var storageReadsToday = map[string]int{
 	"internal/content/tasklists.go PinnedLists":                  1,
 	"internal/content/tasklists.go PlanListDelete":               2,
 	"internal/content/tasklists.go ReorderMine":                  3,
-	"internal/content/tasklists.go changeRegistry":               2,
+	"internal/content/tasklists.go changeRegistryLocked":         2,
 	"internal/content/tasklists.go changeListEntry":              2,
 	"internal/content/tasklists.go listPlaceAsked":               2,
 	"internal/content/tasklists.go listRegistries":               3,

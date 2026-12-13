@@ -1,0 +1,220 @@
+package content
+
+import (
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
+)
+
+// ownListTabsSaveShown: user's own tabs of the list ref, as their page
+// shows them (OwnListTabs of their registry).
+func ownListTabsSaveShown(cn *Content, user, ref string) []tasksyntax.TaskTab {
+	return tasksyntax.OwnListTabs(cn.TaskFiles.ReadLists(taskmodel.UserOwner(user)), ref, "")
+}
+
+// ownListTabsSaveSet: own tabs (no Open), the first named first.
+func ownListTabsSaveSet(first string) []tasksyntax.TaskTab {
+	return tabsStoreSet(first)[1:]
+}
+
+// ownListTabsSaveFiles: the text of each registry of paths.
+func ownListTabsSaveFiles(t *testing.T, paths []string) []string {
+	t.Helper()
+	var texts []string
+	for _, p := range paths {
+		texts = append(texts, fileText(t, p))
+	}
+	return texts
+}
+
+// One's own tabs of a list are their registry's, under the list's key:
+// who reads its space alone may save them (bob), and his save touches no
+// other registry (alice's own of the same list, the space's, the shared
+// one). A save from a page before is refused, an Open tab too, the same
+// tabs again write nothing, and none take the key out (and list_tabs, the
+// last key gone).
+func TestOwnListTabsSaveByWhoSeesIt(t *testing.T) {
+	t.Parallel()
+	cn := spacesWiki(t)
+	writeSpace(t, cn, "read", "members = alice:owns, bob:reads\n")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	ref, err := cn.CreateListOp(alice, "readlist", false, false, "read", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.SetOwnListTabs(alice, ref, nil, ownListTabsSaveSet("Hers")); err != nil {
+		t.Fatal(err)
+	}
+	others := []string{cn.TaskFiles.ListsPath("alice"), cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("read")), cn.TaskFiles.ListsPath(taskmodel.SharedOwner)}
+	before := ownListTabsSaveFiles(t, others)
+	if err := cn.SetOwnListTabs(bob, ref, nil, ownListTabsSaveSet("His")); err != nil {
+		t.Fatalf("bob, who reads its space: %v", err)
+	}
+	path := cn.TaskFiles.ListsPath("bob")
+	text := fileText(t, path)
+	if !strings.Contains(text, `"list_tabs": {`) || !slices.Equal(ownListTabsSaveShown(cn, "bob", ref), ownListTabsSaveSet("His")) {
+		t.Errorf("his registry:\n%s", text)
+	}
+	if !slices.Equal(ownListTabsSaveFiles(t, others), before) || !slices.Equal(ownListTabsSaveShown(cn, "alice", ref), ownListTabsSaveSet("Hers")) {
+		t.Errorf("another registry written:\n%s", strings.Join(ownListTabsSaveFiles(t, others), "\n"))
+	}
+	if err := cn.SetOwnListTabs(bob, ref, ownListTabsSaveSet("His"), ownListTabsSaveSet("His")); err != nil || fileText(t, path) != text {
+		t.Errorf("the same tabs again: %v", err)
+	}
+	if err := cn.SetOwnListTabs(bob, ref, nil, ownListTabsSaveSet("Other")); !listsContentRefusedWith(err, refusal.RefusedConflict) || fileText(t, path) != text {
+		t.Errorf("a save from a page before: %v", err)
+	}
+	if err := cn.SetOwnListTabs(bob, ref, ownListTabsSaveSet("His"), tabsStoreSet("Open")); !listsContentRefusedWith(err, refusal.RefusedInvalid) || fileText(t, path) != text {
+		t.Errorf("an Open tab: %v", err)
+	}
+	if err := cn.SetOwnListTabs(bob, ref, ownListTabsSaveSet("His"), nil); err != nil || strings.Contains(fileText(t, path), "list_tabs") {
+		t.Errorf("none: %v\n%s", err, fileText(t, path))
+	}
+	if !slices.Equal(ownListTabsSaveFiles(t, others), before) {
+		t.Error("another registry written after")
+	}
+}
+
+// Who has no own registry (the nameless asker, a connection not given it)
+// is refused before any list is read, a viewer and a read-only connection
+// too; then a list one doesn't see and one there is none of (the Inbox
+// among them) are the same refusal, in the same words. No registry is
+// written.
+func TestOwnListTabsSaveRefused(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	mustList(t, cn, "alice", "shop", false)
+	mustList(t, cn, "alice", "journal", true)
+	dev, err := cn.CreateListOp(access.AsUser("alice"), "devwork", false, false, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{cn.TaskFiles.ListsPath(taskmodel.SharedOwner), cn.TaskFiles.ListsPath("alice"), cn.TaskFiles.ListsPath("bob"),
+		cn.TaskFiles.ListsPath("dana"), cn.TaskFiles.ListsPath("vera"), cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))}
+	before := ownListTabsSaveFiles(t, paths)
+	for _, c := range []struct {
+		who  access.Asker
+		ref  string
+		kind refusal.Refusal
+		said string
+	}{
+		{access.Asker{}, "shop", refusal.RefusedInvalid, MsgTaskNoInbox.With().String()},
+		{access.Asker{Name: "dana", NoPrivate: true}, "shop", refusal.RefusedInvalid, access.MsgNoPrivate.With().String()},
+		{access.AsUser("vera"), "shop", refusal.RefusedReadOnly, ""},
+		{access.Asker{Name: "alice", ReadOnly: true}, "shop", refusal.RefusedReadOnly, ""},
+		{access.AsUser("bob"), dev, refusal.RefusedNotFound, MsgNoList.With(tasksyntax.CleanList(dev)).String()},
+		{access.AsUser("bob"), "alice/journal", refusal.RefusedNotFound, MsgNoList.With("alice/journal").String()},
+		{access.AsUser("bob"), "nope", refusal.RefusedNotFound, MsgNoList.With("nope").String()},
+		{access.AsUser("alice"), "inbox", refusal.RefusedNotFound, MsgNoList.With("inbox").String()},
+	} {
+		err := cn.SetOwnListTabs(c.who, c.ref, nil, ownListTabsSaveSet("x"))
+		if !listsContentRefusedWith(err, c.kind) || c.said != "" && err.Error() != c.said {
+			t.Errorf("%+v of %s: %v", c.who, c.ref, err)
+		}
+	}
+	if !slices.Equal(ownListTabsSaveFiles(t, paths), before) {
+		t.Errorf("written:\n%s", strings.Join(ownListTabsSaveFiles(t, paths), "\n"))
+	}
+}
+
+// A save changes its own key alone: the keys of lists that aren't there,
+// of other spellings, of a list whose space's registry can't be read (so
+// TaskLists doesn't give it) and one whose value is no set stay byte for
+// byte, never pruned.
+func TestOwnListTabsSaveKeepsEveryOtherKey(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	alice := access.AsUser("alice")
+	mustList(t, cn, "alice", "shop", false)
+	dev, err := cn.CreateListOp(alice, "devwork", false, false, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.SetOwnListTabs(alice, dev, nil, ownListTabsSaveSet("Dev")); err != nil {
+		t.Fatal(err)
+	}
+	path := cn.TaskFiles.ListsPath("alice")
+	text := fileText(t, path)
+	kept := `"gone": [{"name": "Old", "filter": "#old"}], "SHOP": "garbage", `
+	hand := strings.Replace(text, `"list_tabs": {`, `"list_tabs": {`+kept, 1)
+	if hand == text {
+		t.Fatalf("no list_tabs in:\n%s", text)
+	}
+	if err := os.WriteFile(path, []byte(hand), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	devPath := cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))
+	if err := os.WriteFile(devPath, []byte(`{"lists": [`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cn.TaskLists(alice)[dev]; ok {
+		t.Fatal("the dev list still given")
+	}
+	if err := cn.SetOwnListTabs(alice, "shop", nil, ownListTabsSaveSet("Shop")); err != nil {
+		t.Fatal(err)
+	}
+	got := fileText(t, path)
+	if !strings.Contains(got, `"gone": [{"name": "Old", "filter": "#old"}],`) || !strings.Contains(got, `"SHOP": "garbage",`) || !slices.Equal(ownListTabsSaveShown(cn, "alice", dev), ownListTabsSaveSet("Dev")) ||
+		!slices.Equal(ownListTabsSaveShown(cn, "alice", "shop"), ownListTabsSaveSet("Shop")) {
+		t.Errorf("her registry:\n%s", got)
+	}
+	if fileText(t, devPath) != `{"lists": [` {
+		t.Error("the dev registry written")
+	}
+}
+
+// A list_tabs that is no object refuses the save (ErrCorrupt) and stays
+// as it is, even for no tabs; a registry that can't be read refuses and
+// stays, never read as none and written over.
+func TestOwnListTabsSaveOfACorruptRegistry(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	alice := access.AsUser("alice")
+	mustList(t, cn, "alice", "shop", false)
+	if err := cn.changeRegistry(alice, "alice", "Hand edit", func(reg *taskfiles.Registry) error {
+		reg.SetRaw("list_tabs", []byte(`"x"`))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	path := cn.TaskFiles.ListsPath("alice")
+	text := fileText(t, path)
+	for _, c := range [][2][]tasksyntax.TaskTab{{nil, ownListTabsSaveSet("x")}, {nil, nil}, {ownListTabsSaveSet("x"), nil}} {
+		if err := cn.SetOwnListTabs(alice, "shop", c[0], c[1]); !errors.Is(err, taskfiles.ErrCorrupt) || fileText(t, path) != text {
+			t.Errorf("list_tabs \"x\", from %d tabs to %d: %v\n%s", len(c[0]), len(c[1]), err, fileText(t, path))
+		}
+	}
+	if err := os.WriteFile(path, []byte(`{"lists": [`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.SetOwnListTabs(alice, "shop", nil, ownListTabsSaveSet("x")); err == nil || fileText(t, path) != `{"lists": [` {
+		t.Errorf("a corrupt registry: %v\n%s", err, fileText(t, path))
+	}
+}
+
+// A save is a commit by who saved, of the list's name; the same tabs
+// again are none.
+func TestOwnListTabsSaveCommits(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	alice := access.AsUser("alice")
+	mustList(t, cn, "alice", "shop", false)
+	if err := cn.SetOwnListTabs(alice, "shop", nil, ownListTabsSaveSet("Mine")); err != nil {
+		t.Fatal(err)
+	}
+	head := cn.RunGit("rev-parse", "HEAD").Stdout
+	if got := catchUpCommit(cn, "HEAD"); got != "alice\n"+commitwords.OwnListTabsChanged.Say("shop") {
+		t.Errorf("the commit: %q", got)
+	}
+	if err := cn.SetOwnListTabs(alice, "shop", ownListTabsSaveSet("Mine"), ownListTabsSaveSet("Mine")); err != nil || cn.RunGit("rev-parse", "HEAD").Stdout != head {
+		t.Errorf("the same tabs again: %v", err)
+	}
+}

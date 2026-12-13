@@ -195,6 +195,7 @@ var (
 	ListRenamed         = commitWords("Rename list #%s to #%s", aList, aList)
 	ListSettingsChanged = commitWords("Change the settings of list #%s", aList)
 	ListTabsChanged     = commitWords("Change the tabs of list #%s", aList)
+	OwnListTabsChanged  = commitWords("Change your tabs of list #%s", aList)
 	MySettingsChanged   = commitWords("Change the settings of My tasks")
 	MyTabsChanged       = commitWords("Change the tabs of My tasks")
 	AllTabsChanged      = commitWords("Change the tabs of All tasks")
@@ -284,7 +285,7 @@ var (
 // a page's edit there, as it always was.
 var saidWordings = []Word{
 	ListCreated, ListDeleted, ListShared, ListSharedWith, ListMovedTo, ListRenamed,
-	ListSettingsChanged, ListTabsChanged, MySettingsChanged, MyTabsChanged, AllTabsChanged, OwnAllTabsChanged, ListPinned, ListPinnedFirst, ListUnpinned,
+	ListSettingsChanged, ListTabsChanged, OwnListTabsChanged, MySettingsChanged, MyTabsChanged, AllTabsChanged, OwnAllTabsChanged, ListPinned, ListPinnedFirst, ListUnpinned,
 	PinsReordered, GeneralPinsNamed, GeneralFilled,
 	TaskUpdated, TaskSkipped, TaskReopened, TaskClosedWontDo, TaskUncompleted, TaskCompleted,
 	TaskMoved, TasksMoved, TaskMovedAnd, TasksMovedAnd, TasksArchived, TaskFilesRewritten,

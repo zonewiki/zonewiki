@@ -174,11 +174,12 @@ WRITES = [
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "set": {"limit": "3"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "was": "", "set": {"view": "open"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"page": "plans", "index": 0, "was": "", "set": {"view": "open"}}}),
-    # A set of tabs: My tasks', her own of All tasks, everyone's of All tasks (TAB_BODIES), a list's shared set.
+    # A set of tabs: My tasks', her own of All tasks, everyone's of All tasks (TAB_BODIES), a list's shared set, her own of it.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"mine": True, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "own": True, "was_tabs": [], "tabs": TABS[1:]}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "own": True, "was_tabs": [], "tabs": TABS[1:]}}),
     ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Carol's", "list": "team"}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{task}", {"json": {"list": "team"}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{task}", {"json": {"title": "Carol was here"}}),
@@ -765,3 +766,22 @@ def test_who_saves_which_tabs(client, member, who, body, status):
     before = shared_state(member)
     resp = client.post("/api/tasks/settings", json={**TAB_BODIES[body], "set": {"limit": "3"}}, headers=HOST)
     assert resp.status_code == 400 and shared_state(member) == before
+
+
+def test_own_tabs_of_a_list_never_replace_a_hand_edited_list_tabs(client, wiki):
+    """alice's own tabs of the list team go into her registry's list_tabs,
+    under its address; once a hand edit made list_tabs no object, a save is
+    refused (500) and leaves the file and the history as they are."""
+    login(client, "alice")
+    body = {"list": "team", "own": True, "was_tabs": [], "tabs": TABS[1:]}
+    resp = client.post("/api/tasks/settings", json=body, headers=HOST)
+    assert resp.status_code == 200, resp.get_json()
+    path = wiki / layout.lists_file(layout.own("alice"))
+    registry = json.loads(path.read_text())
+    assert registry["list_tabs"] == {"team": TABS[1:]}
+    registry["list_tabs"] = "x"
+    path.write_text(json.dumps(registry))
+    before, head = path.read_text(), git(wiki, "rev-parse", "HEAD")
+    resp = client.post("/api/tasks/settings", json={**body, "was_tabs": TABS[1:], "tabs": []}, headers=HOST)
+    assert resp.status_code == 500, resp.get_json()
+    assert path.read_text() == before and git(wiki, "rev-parse", "HEAD") == head

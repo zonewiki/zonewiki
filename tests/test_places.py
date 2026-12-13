@@ -160,6 +160,7 @@ WRITES = [
     ("POST /tasks/follow-list", "POST", "/tasks/follow-list", {"data": {"list": "secretlist", "follow": "1"}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "set": {"limit": "3"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "own": True, "was_tabs": [], "tabs": TABS[1:]}}),
     ("POST /tasks/rename", "POST", "/tasks/rename", {"data": {"tag": f"{QUERY}-{SECRET}", "new_name": "stolen"}}),
     ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "spaces/~/alice/plans"}}),
     # Move folder… of the folder view: her folder out to the main space, and into his.
@@ -212,8 +213,9 @@ WRITES = [
     # A list's settings: her Inbox has none to set, by either name.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "inbox", "set": {"home": "off"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "set": {"home": "off"}}}),
-    # A list's shared tabs: her Inbox has none either.
+    # A list's shared tabs, and his own of it: her Inbox has none either.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "inbox", "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "inbox", "own": True, "was_tabs": [], "tabs": TABS[1:]}}),
     # A set of tabs: his own (My tasks', All tasks'), and everyone's of All tasks.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": TAB_BODIES["mine"]}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": TAB_BODIES["own"]}),

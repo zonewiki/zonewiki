@@ -329,6 +329,12 @@ var errRegistryUnchanged = errors.New("registry unchanged")
 func (cn *Content) changeRegistry(user access.Asker, owner access.Owner, words string, change func(*taskfiles.Registry) error) error {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
+	return cn.changeRegistryLocked(user, owner, words, change)
+}
+
+// changeRegistryLocked: changeRegistry, under the task files' lock its
+// caller holds.
+func (cn *Content) changeRegistryLocked(user access.Asker, owner access.Owner, words string, change func(*taskfiles.Registry) error) error {
 	reg, err := cn.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
 		return err
@@ -1498,6 +1504,48 @@ func (cn *Content) SetListTabs(user access.Asker, ref string, was, tabs []tasksy
 			entry.Extra = map[string]json.RawMessage{}
 		}
 		entry.Extra["tabs"] = tasksyntax.EncodeTabs(tabs, 6)
+		return nil
+	})
+}
+
+// SetOwnListTabs writes user's own tabs of the list they name ref (as
+// their own of All tasks are: no Open; none takes them out) into their own
+// registry's list_tabs, under the list's key (l.Ref) alone, in a commit by
+// user. Who sees the list may, one who reads its space alone too; who has
+// no own registry, a viewer and a read-only connection are refused before
+// any list is read (OwnListTabsRefused), and then an unseen list and an
+// unknown one alike (MsgNoList). was: the tabs as the page showed them
+// (OwnListTabs), compared under the lock with a strict read of user's
+// registry (one that can't be read refuses, never an empty one written);
+// a list_tabs that is no object is ErrCorrupt before that, kept as it is. No other
+// key is touched, none pruned for a list TaskLists didn't give: a group
+// registry it couldn't read would lose good tabs.
+func (cn *Content) SetOwnListTabs(user access.Asker, ref string, was, tabs []tasksyntax.TaskTab) error {
+	if err := cn.OwnListTabsRefused(user); err != nil {
+		return err
+	}
+	tabs, err := tasksyntax.CheckTabs(tabs, tasksyntax.OwnAllTabs)
+	if err != nil {
+		return err
+	}
+	owner := taskmodel.UserOwner(user.Name)
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	l, ok := tasksyntax.ResolveList(ref, cn.TaskLists(user))
+	if !ok || !cn.CanSeeList(user, l) {
+		return refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, tasksyntax.CleanList(ref))
+	}
+	return cn.changeRegistryLocked(user, owner, commitwords.OwnListTabsChanged.Say(l.Name), func(reg *taskfiles.Registry) error {
+		shown := tasksyntax.OwnListTabs(reg, l.Ref, cn.TaskFiles.ListsPath(owner))
+		if err := tasksyntax.SetOwnListTabs(reg, l.Ref, tabs); err != nil {
+			return err
+		}
+		if !slices.Equal(shown, was) {
+			return tasksyntax.ErrTabsChanged
+		}
+		if slices.Equal(shown, tabs) {
+			return errRegistryUnchanged
+		}
 		return nil
 	})
 }

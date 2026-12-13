@@ -11,9 +11,9 @@ import (
 )
 
 // A set of tabs is saved alone: a body that has set, page, index or was
-// too, or isn't one of mine, all, all with own and list, or whose tabs are
-// no list of tabs, is refused and reaches no write; one that is reaches
-// SetTabs, or SetListTabs for a list.
+// too, or isn't one of mine, all, all with own, list and list with own,
+// or whose tabs are no list of tabs, is refused and reaches no write; one
+// that is reaches SetTabs, or SetListTabs and SetOwnListTabs for a list.
 func TestTabsBodyGoesAlone(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
@@ -26,6 +26,7 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 	shared := wk.TaskFiles.ListsPath("")
 	sharedBefore := wikitest.FileText(t, shared)
 	set := `[{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+2"}]`
+	own := `[{"name": "Mine", "filter": "#mine"}]`
 	for _, bad := range []string{
 		`{"mine": true, "tabs": ` + set + `, "set": {"limit": "3"}}`,
 		`{"mine": true, "tabs": ` + set + `, "list": "work"}`,
@@ -42,7 +43,16 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 		`{"mine": true, "tabs": ` + set + `}`,
 		`{"list": "work", "mine": true, "tabs": ` + set + `, "was_tabs": []}`,
 		`{"list": "work", "all": true, "tabs": ` + set + `, "was_tabs": []}`,
-		`{"list": "work", "own": true, "tabs": ` + set + `, "was_tabs": []}`,
+		`{"list": "work", "own": true, "mine": true, "tabs": ` + set + `, "was_tabs": []}`,
+		`{"list": "work", "own": true, "all": true, "tabs": ` + set + `, "was_tabs": []}`,
+		`{"list": "work", "own": true, "tabs": ` + own + `}`,
+		`{"list": "work", "own": true, "was_tabs": []}`,
+		`{"own": true, "tabs": ` + own + `, "was_tabs": []}`,
+		`{"list": "work", "own": true, "tabs": ` + own + `, "was_tabs": [], "set": {"limit": "3"}}`,
+		`{"list": "work", "own": true, "tabs": ` + own + `, "was_tabs": [], "page": "plans"}`,
+		`{"list": "work", "own": true, "tabs": ` + own + `, "was_tabs": [], "index": 1}`,
+		`{"list": "work", "own": true, "tabs": ` + own + `, "was_tabs": [], "was": "list=work"}`,
+		`{"list": "work", "own": true, "tabs": "Soon", "was_tabs": []}`,
 		`{"list": "work", "tabs": ` + set + `, "was_tabs": [], "set": {"limit": "3"}}`,
 		`{"list": "work", "tabs": ` + set + `, "was_tabs": [], "index": 1}`,
 		`{"list": "work", "tabs": ` + set + `, "was_tabs": [], "was": "list=work"}`,
@@ -73,5 +83,14 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 	}
 	if err := sv.setTabsOp(alice, body); err != nil || !strings.Contains(wikitest.FileText(t, shared), `{"name": "Soon", "filter": "by:+2"}`) {
 		t.Errorf("the list's saved: %v\n%s", err, wikitest.FileText(t, shared))
+	}
+	sharedBefore = wikitest.FileText(t, shared)
+	body = tasksSettingsBody{}
+	if err := json.Unmarshal([]byte(`{"list": "work", "own": true, "tabs": `+own+`, "was_tabs": []}`), &body); err != nil {
+		t.Fatal(err)
+	}
+	if err := sv.setTabsOp(alice, body); err != nil || !strings.Contains(wikitest.FileText(t, path), `{"name": "Mine", "filter": "#mine"}`) ||
+		wikitest.FileText(t, shared) != sharedBefore {
+		t.Errorf("her own of the list saved: %v\n%s", err, wikitest.FileText(t, path))
 	}
 }

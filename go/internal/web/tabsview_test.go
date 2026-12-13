@@ -325,6 +325,11 @@ func TestAListDrawsItsTabsThenOnesOwn(t *testing.T) {
 			if got := strings.Join(tabsViewButtons(h), ","); got != c.tabs {
 				t.Errorf("%+v (embed %v): %q", c.who, embed, got)
 			}
+			// alice's own "due soon" stands in place of the shared "Due soon": marked over it.
+			over, wantOver := regexp.MustCompile(`data-tab-over="1"[^>]*>([^<]*)<`).FindAllStringSubmatch(h, -1), strings.Contains(c.tabs, "due soon|")
+			if wantOver != (len(over) == 1) || len(over) > 1 || wantOver && over[0][1] != "due soon" {
+				t.Errorf("%+v (embed %v): over %q", c.who, embed, over)
+			}
 			list, _ := tabsViewAttr(h, "data-tabs-list")
 			whose, _ := tabsViewAttr(h, "data-tabs-whose")
 			own, _ := tabsViewAttr(h, "data-tabs-own")

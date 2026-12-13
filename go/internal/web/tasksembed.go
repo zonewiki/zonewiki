@@ -606,10 +606,11 @@ type tasksSettingsBody struct {
 // setTabsOp writes a set of tabs as body names it: {mine: true} My
 // tasks', {all: true} everyone's of All tasks, {all: true, own: true} the
 // user's own of All tasks ([] takes them out) (SetTabs), {list: ref} the
-// list's shared set (SetListTabs), each with tabs and was_tabs (the set as
-// the page showed it). tabs goes with nothing else: a body of no such
-// shape, or with set, page, index or was too, is refused before anything
-// is read, so it never reaches another write.
+// list's shared set (SetListTabs), {list: ref, own: true} the user's own
+// tabs of it ([] takes them out) (SetOwnListTabs), each with tabs and
+// was_tabs (the set as the page showed it). tabs goes with nothing else:
+// a body of no such shape, or with set, page, index or was too, is
+// refused before anything is read, so it never reaches another write.
 func (sv *Server) setTabsOp(user asker.Asker, body tasksSettingsBody) error {
 	if !body.namesOneTabSet() {
 		return refusal.Refuse(wiki.MsgTabsBodyInvalid)
@@ -619,7 +620,9 @@ func (sv *Server) setTabsOp(user asker.Asker, body tasksSettingsBody) error {
 	if !ok || !wasOK {
 		return refusal.Refuse(wiki.MsgTabsBodyInvalid)
 	}
-	if body.List != "" {
+	if body.List != "" && body.Own {
+		return sv.wk.SetOwnListTabs(user, body.List, was, tabs)
+	} else if body.List != "" {
 		return sv.wk.SetListTabs(user, body.List, was, tabs)
 	}
 	set := tasksyntax.MineTabs
@@ -632,8 +635,8 @@ func (sv *Server) setTabsOp(user asker.Asker, body tasksSettingsBody) error {
 }
 
 // namesOneTabSet: body is a set of tabs alone (setTabsOp): tabs, exactly
-// one of mine, all and list, own only with all, and none of set, page,
-// index and was.
+// one of mine, all and list, own only with all or list, and none of set,
+// page, index and was.
 func (body tasksSettingsBody) namesOneTabSet() bool {
 	shapes := 0
 	for _, is := range []bool{body.Mine, body.All, body.List != ""} {
@@ -642,7 +645,7 @@ func (body tasksSettingsBody) namesOneTabSet() bool {
 		}
 	}
 	return body.Tabs != nil && body.Set == nil && body.Page == "" && body.Index == 0 && body.Was == "" &&
-		shapes == 1 && (!body.Own || body.All)
+		shapes == 1 && (!body.Own || body.All || body.List != "")
 }
 
 // tasksSettingsRoute: the settings dialog's Save: {page, index, was, set}
