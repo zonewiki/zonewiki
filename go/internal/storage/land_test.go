@@ -34,8 +34,8 @@ func TestNamedTwiceRefusesAPathNamedByTwoWrites(t *testing.T) {
 }
 
 // LeadsThroughAWrite refuses a landing where a write lies under a file
-// another puts (a text, a body, a move's place), in either order, and
-// lets one through where the file under is removed or merely beside.
+// another names (a text, a body, a move's place, a removal), in either
+// order, and lets one through where it is merely beside.
 func TestLeadsThroughAWriteRefusesAFileUnderOneWrittenWithIt(t *testing.T) {
 	text := "x"
 	cases := []struct {
@@ -44,7 +44,8 @@ func TestLeadsThroughAWriteRefusesAFileUnderOneWrittenWithIt(t *testing.T) {
 		bad  bool
 	}{
 		{"beside", []Write{{Rel: "a", Text: &text}, {Rel: "ab/c.md", Text: &text}}, false},
-		{"under a removal", []Write{{Rel: "a"}, {Rel: "a/c.md", Text: &text}}, false},
+		{"under a removal", []Write{{Rel: "a"}, {Rel: "a/c.md", Text: &text}}, true},
+		{"a removal under one", []Write{{Rel: "a/c.md", Text: &text}, {Rel: "a"}}, true},
 		{"under a text", []Write{{Rel: "a", Text: &text}, {Rel: "a/b/c.md", Text: &text}}, true},
 		{"over its folder", []Write{{Rel: "a/c.md", Text: &text}, {Rel: "a", Text: &text}}, true},
 		{"under a move's place", []Write{{Rel: "a", From: "z"}, {Rel: "a/c.md"}}, true},

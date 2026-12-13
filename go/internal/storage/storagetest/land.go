@@ -294,7 +294,10 @@ func landMayFail(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	}
 }
 
-// refusedRels: rels no Land may write, move from or expect.
+// refusedRels: rels no Land may write, move from or expect; a removal
+// may name those of them that are clean (CleanRel: no "..", no .git or
+// .zone), whatever the rules say of them (settled point 2 of the B6.2
+// design).
 var refusedRels = []string{"", "..", "../x.md", "notes/../index.md", "/index.md", "notes//a.md", `notes\a.md`, ".zone/config", ".git/HEAD",
 	".GIT/x.md", "notes/.git/x.md", "_x/page.md", "notes/~x/f.md", "lost+found/x.md", "bad\x01name.md"}
 
@@ -311,7 +314,14 @@ func landBadNames(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 			if name == "move from" && rel == "" {
 				continue // From "" is no move: the write is notes/to.md's removal
 			}
-			if d, err := st.Land(ctx, l); !errors.Is(err, storage.ErrBadName) || len(d.Written) != 0 {
+			d, err := st.Land(ctx, l)
+			if name == "remove" && storage.CleanRel(rel) { // a removal may name what the rules refuse: here nothing is there
+				if err == nil || errors.Is(err, storage.ErrBadName) || len(d.Written) != 0 {
+					t.Errorf("%s %q: %+v, %v; want a removal of what isn't there, nothing written", name, rel, d, err)
+				}
+				continue
+			}
+			if !errors.Is(err, storage.ErrBadName) || len(d.Written) != 0 {
 				t.Errorf("%s %q: %+v, %v; want ErrBadName", name, rel, d, err)
 			}
 		}

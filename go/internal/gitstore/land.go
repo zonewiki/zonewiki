@@ -1,9 +1,11 @@
 // Land in the git store (storage.Lander), in the steps of the B6.1 design
 // (docs/spec/rendering.md, How a page write is made): the names checked;
 // each text staged beside its place, holding no lock; under the commit
-// lock each Expect looked at, what each rel held read, the writes placed
-// in order and all of them taken back on a failure; then the folders
-// synced, git's commit (commit.go), the drafts and the hook.
+// lock each Expect looked at, which removals git tracks asked, each old
+// file set aside (aside.go), the writes placed in order and all of them
+// taken back on a failure, the folders the removals emptied taken away;
+// then the folders synced, git's commit (commit.go), the drafts and the
+// hook, and the aside folder taken away.
 
 package gitstore
 
@@ -152,7 +154,10 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 		err = p.overFolders()
 	}
 	if err == nil {
-		err = p.readBefore()
+		err = p.removalsTracked()
+	}
+	if err == nil {
+		err = p.lookBefore()
 	}
 	if err != nil {
 		return storage.Landed{}, err
@@ -167,6 +172,7 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 		return d, err
 	}
 	p.kept = true
+	p.dropEmptied()
 	if l.Draft {
 		return d, s.opts.draftPlaced(s.root, l, d.Written)
 	}
@@ -189,15 +195,17 @@ func notCommitted(err error) error {
 type landPlan struct {
 	s      *Store
 	l      storage.Landing
-	to     []string             // each write's path
-	from   []string             // each write's From's path, "" for none
-	staged []*atomicfile.Staged // each text's temp, nil once placed or for none
-	made   []string             // the folders made for the writes, the deepest first
-	before map[string][]byte    // what each path written or removed held; absent: not there
-	back   []func() error       // the take-back of each write placed, in their order
-	failed map[int]error        // the MayFail writes failed with nothing of them placed (their Body, a folder at their place, their placing), and why
-	unmade map[string]bool      // the folders made for a failed MayFail Body: dropped even where the writes stand
-	kept   bool                 // the writes stand: the folders made stay
+	to     []string               // each write's path
+	from   []string               // each write's From's path, "" for none
+	staged []*atomicfile.Staged   // each text's temp, nil once placed or for none
+	made   []string               // the folders made for the writes, the deepest first
+	was    map[string]fs.FileInfo // each path written, removed or moved from, as it was before (Lstat); absent: not there
+	aside  *asides                // the old files set aside, for the take-back
+	left   bool                   // a take-back left rels changed: their asides are kept
+	back   []func() error         // the take-back of each write placed, in their order
+	failed map[int]error          // the MayFail writes failed with nothing of them placed (their Body, a folder at their place, their placing), and why
+	unmade map[string]bool        // the folders made for a failed MayFail Body: dropped even where the writes stand
+	kept   bool                   // the writes stand: the folders made stay
 }
 
 // plan: l's writes judged by the name rules (ErrBadName for any they
@@ -205,7 +213,8 @@ type landPlan struct {
 // it: storage.LeadsThroughAWrite, and for a path named twice:
 // storage.NamedTwice), before anything is staged.
 func (s *Store) plan(l storage.Landing) (*landPlan, error) {
-	p := &landPlan{s: s, l: l, before: map[string][]byte{}, failed: map[int]error{}, unmade: map[string]bool{}}
+	p := &landPlan{s: s, l: l, was: map[string]fs.FileInfo{}, aside: &asides{root: s.root, at: map[string]string{}},
+		failed: map[int]error{}, unmade: map[string]bool{}}
 	if err := storage.NamedTwice(l.Writes); err != nil {
 		return nil, err
 	}
@@ -215,8 +224,13 @@ func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 	if l.Draft && len(l.Also) > 0 {
 		return nil, errors.New("gitstore: a draft with rels already in place (Also): refused, nothing written")
 	}
+	removed := map[string]bool{}
 	for _, w := range l.Writes {
 		to, err := s.writable(w.Rel)
+		if w.Removes() {
+			to, err = s.removable(w.Rel)
+			removed[w.Rel] = true
+		}
 		from := ""
 		if err == nil && w.From != "" {
 			from, err = s.writable(w.From)
@@ -233,11 +247,36 @@ func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 		p.to, p.from = append(p.to, to), append(p.from, from)
 	}
 	for _, e := range l.Expect {
+		if removed[e.Rel] { // judged as its removal's
+			continue
+		}
 		if _, err := s.writable(e.Rel); err != nil {
 			return nil, err
 		}
 	}
 	return p, nil
+}
+
+// removable: rel's path, where rel is a name a removal may take away
+// (storage.Write.Removes): clean, nothing on the way to it a link or a
+// file; the rules aside, and a link at its place taken away itself.
+// ErrBadName where it isn't; another error where that can't be told.
+func (s *Store) removable(rel string) (string, error) {
+	if !storage.CleanRel(rel) {
+		return "", fmt.Errorf("%q: %w", rel, storage.ErrBadName)
+	}
+	target := filepath.Join(s.root, filepath.FromSlash(rel))
+	dir := filepath.Dir(target)
+	resolved, err := resolveStrictly(dir)
+	switch {
+	case errors.Is(err, syscall.ENOTDIR):
+		return "", fmt.Errorf("%q leads through a file: %w", rel, storage.ErrBadName)
+	case err != nil:
+		return "", err
+	case resolved != dir:
+		return "", fmt.Errorf("%q leads through a link: %w", rel, storage.ErrBadName)
+	}
+	return target, nil
 }
 
 // writable: rel's path, where rel is a name a Landing may write: clean, a
@@ -269,9 +308,9 @@ func (s *Store) writable(rel string) (string, error) {
 // stage: the folders each text and body needs made, and each in a temp
 // file beside its place (synced when synced): the texts at once, then
 // each Body called in turn, writing its temp (storage.WriteBody: its
-// Size); the first error, but a MayFail Body's, which fails alone
-// (p.failed), the folders made for it left to drop, under the commit
-// lock (p.unmade). A move's folders are made as it is placed (placeOne),
+// Size); the first error, but a MayFail text's or Body's, which fails
+// alone (p.failed), the folders made for a Body left to drop, under the
+// commit lock (p.unmade). A move's folders are made as it is placed (placeOne),
 // under the commit lock too.
 func (p *landPlan) stage(synced bool) error {
 	if err := p.stageTexts(synced); err != nil {
@@ -317,6 +356,9 @@ func (p *landPlan) stageTexts(synced bool) error {
 	p.staged = make([]*atomicfile.Staged, len(p.l.Writes))
 	for j, i := range at {
 		p.staged[i] = staged[j]
+		if errs[j] != nil && p.l.Writes[i].MayFail {
+			p.failed[i], errs[j] = errs[j], nil
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -351,7 +393,9 @@ func makeFolders(dir string) ([]string, error) {
 
 // drop: the temps never placed taken away, and, unless the writes stand,
 // the folders made for them (each only where nothing else is in it); a
-// failed MayFail Body's folders (p.unmade) even where they stand.
+// failed MayFail Body's folders (p.unmade) even where they stand; then
+// the aside folder (step 8), under the commit lock, but where a take-back
+// left rels changed.
 func (p *landPlan) drop() {
 	for _, st := range p.staged {
 		if st != nil {
@@ -363,6 +407,7 @@ func (p *landPlan) drop() {
 			_ = os.Remove(d)
 		}
 	}
+	p.aside.drop(p.left)
 }
 
 // expect: nil where each Expect holds; ErrChanged where one doesn't; the
@@ -393,8 +438,8 @@ func notThere(err error) bool {
 
 // overFolders: an error where a write puts a file (a text, a body, a
 // move's place) where a folder is (fs.ErrExist: a file never takes a
-// folder's place), before readBefore reads it; a MayFail one fails alone
-// (p.failed). A stat that can't be told is left to readBefore's read.
+// folder's place), before lookBefore looks at it; a MayFail one fails
+// alone (p.failed). A stat that can't be told is left to lookBefore.
 func (p *landPlan) overFolders() error {
 	for i, w := range p.l.Writes {
 		if p.failed[i] != nil || !w.Puts() && w.From == "" {
@@ -412,13 +457,34 @@ func (p *landPlan) overFolders() error {
 	return nil
 }
 
-// readBefore: what each rel written or removed holds, and each move's
-// source, for the take-back: an error where one can't be read (never taken
-// as "nothing to take back"). A write that would fail for what is there
-// fails here, before anything is placed (but a MayFail one, which is
-// tried): a removal of what isn't there, a move from what isn't there or
-// onto what is.
-func (p *landPlan) readBefore() error {
+// removalsTracked: nil where git can say which of the removals it
+// tracks (one git ls-files for them all); its error where it can't, before
+// anything is placed (never read as "none tracked"). commitCandidates
+// leaves the untracked ones (a hand file, a person's own repository's)
+// out of git add.
+func (p *landPlan) removalsTracked() error {
+	var rels []string
+	for i, w := range p.l.Writes {
+		if w.Removes() && p.failed[i] == nil {
+			rels = append(rels, w.Rel)
+		}
+	}
+	if p.s.opts.Git == nil || len(rels) == 0 {
+		return nil
+	}
+	_, err := tracked(p.s.opts.Git, p.l.Message, rels)
+	return err
+}
+
+// lookBefore: each rel written, removed or moved from looked at (Lstat,
+// never read: placeOne sets each old file aside as it places its write,
+// aside.go): an error where one can't be looked at (never taken as
+// "nothing to take back"). A write that would fail for what is there
+// fails here, before anything is placed: a removal of what isn't there,
+// a move from what isn't there or onto what is; a MayFail one is tried.
+// Nothing is linked here, so a Landing refused here leaves every stamp
+// as it was.
+func (p *landPlan) lookBefore() error {
 	for i, w := range p.l.Writes {
 		if p.failed[i] != nil {
 			continue
@@ -427,12 +493,12 @@ func (p *landPlan) readBefore() error {
 			if path == "" {
 				continue
 			}
-			b, err := os.ReadFile(path)
+			st, err := os.Lstat(path)
 			switch {
 			case err == nil:
-				p.before[path] = b
+				p.was[path] = st
 			case !notThere(err):
-				return fmt.Errorf("%q: what it holds can't be read to take it back: %w", w.Rel, err)
+				return fmt.Errorf("%q: what it holds can't be looked at to take it back: %w", w.Rel, err)
 			}
 		}
 		if err := p.wouldFail(i); err != nil && !w.MayFail {
@@ -442,26 +508,26 @@ func (p *landPlan) readBefore() error {
 	return nil
 }
 
-// wouldFail: why write i can't be placed, as readBefore found its rels
+// wouldFail: why write i can't be placed, as lookBefore found its rels
 // (each write's as the Landing found it: a write before it in the Landing
 // isn't counted).
 func (p *landPlan) wouldFail(i int) error {
 	w := p.l.Writes[i]
-	_, toThere := p.before[p.to[i]]
+	toThere := p.there(p.to[i])
 	switch {
 	case w.From != "" && !p.there(p.from[i]):
 		return fmt.Errorf("a move from what isn't there: %w", fs.ErrNotExist)
 	case w.From != "" && toThere:
 		return fmt.Errorf("a move onto what is there: %w", fs.ErrExist)
-	case w.From == "" && !w.Puts() && !toThere:
+	case w.Removes() && !toThere:
 		return fmt.Errorf("a removal of what isn't there: %w", fs.ErrNotExist)
 	}
 	return nil
 }
 
-// there: readBefore found path.
+// there: lookBefore found path.
 func (p *landPlan) there(path string) bool {
-	_, ok := p.before[path]
+	_, ok := p.was[path]
 	return ok
 }
 
@@ -513,7 +579,9 @@ func (p *landPlan) place() (storage.Landed, error) {
 	return d, nil
 }
 
-// placeOne: write i in place, its take-back noted.
+// placeOne: write i in place, its take-back noted: the file it removes
+// or puts over (or a move's, under its new text) set aside first
+// (aside.go), so a take-back puts back that file itself.
 func (p *landPlan) placeOne(i int) error {
 	w, to, from := p.l.Writes[i], p.to[i], p.from[i]
 	if err := p.s.fault(to); err != nil {
@@ -534,35 +602,25 @@ func (p *landPlan) placeOne(i int) error {
 			return nil
 		}
 	}
-	old, was := p.before[to]
-	if from != "" {
-		old, was = p.before[from], true // what the move brought, put back before the move back
-	}
-	if !w.Puts() {
-		if err := atomicfile.Remove(to); err != nil {
+	switch {
+	case w.Removes(): // the removal is its file's move aside
+		if err := p.aside.keep(to, i, true); err != nil {
 			return err
 		}
-	} else {
+	case from != "" || p.there(to): // what the move brought, or the old file: set aside, put back by the take-back (a move's before its move back)
+		if err := p.aside.keep(to, i, false); err != nil {
+			return err
+		}
+		fallthrough
+	default:
 		st := p.staged[i]
 		p.staged[i] = nil
 		if err := st.Place(); err != nil {
 			return err
 		}
 	}
-	p.back = append(p.back, func() error { return p.s.backFault(to, func() error { return p.restore(to, old, was) }) })
+	p.back = append(p.back, func() error { return p.s.backFault(to, func() error { return p.aside.putBack(to, p.s.opts.Sync) }) })
 	return nil
-}
-
-// restore: path back to old, or taken away where it wasn't there.
-func (p *landPlan) restore(path string, old []byte, was bool) error {
-	if !was {
-		return atomicfile.Remove(path)
-	}
-	staged, errs := atomicfile.StageTexts([]string{path}, []string{string(old)}, p.s.opts.Sync)
-	if errs[0] != nil {
-		return errs[0]
-	}
-	return staged[0].Place()
 }
 
 // takeBack: each write placed taken back, the last first, then the
@@ -586,18 +644,46 @@ func (p *landPlan) takeBack() (left []string, err error) {
 		}
 	}
 	p.kept = len(left) > 0 // what is left needs its folders
+	p.left = p.kept        // and their asides, which may be an old file's only copy
 	return left, errors.Join(errs...)
 }
 
 // differs: path holds other than it did before the Landing, or can't be
-// read: taken as changed.
+// told: taken as changed. The same file (renamed back) holds what it
+// did; another is compared with its aside as a stream (a write of its own
+// bytes is no change).
 func (p *landPlan) differs(path string) bool {
-	old, was := p.before[path]
-	b, err := os.ReadFile(path)
-	if err != nil {
+	old, was := p.was[path]
+	now, err := os.Lstat(path)
+	switch {
+	case err != nil:
 		return !(notThere(err) && !was)
+	case !was:
+		return true
+	case os.SameFile(old, now):
+		return false
 	}
-	return !was || string(b) != string(old)
+	aside, ok := p.aside.at[path]
+	return !ok || !asideSame(aside, path)
+}
+
+// dropEmptied: the folders the removals emptied taken away (step 5c),
+// each removal's from its own folder up while one is empty: up to the
+// deepest in which a write of the Landing (or anything else) still has
+// something, never the wiki's folder. Once the writes stand, so no
+// take-back needs them; one left (a kill) is an empty folder git doesn't
+// see.
+func (p *landPlan) dropEmptied() {
+	for i, w := range p.l.Writes {
+		if !w.Removes() || p.failed[i] != nil {
+			continue
+		}
+		for dir := filepath.Dir(p.to[i]); dir != p.s.root && strings.HasPrefix(dir, p.s.root+string(filepath.Separator)); dir = filepath.Dir(dir) {
+			if os.Remove(dir) != nil {
+				break
+			}
+		}
+	}
 }
 
 // rel: path's name in the wiki.

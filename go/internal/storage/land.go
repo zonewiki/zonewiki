@@ -100,6 +100,13 @@ var ErrBodySize = errors.New("the file changed while it was read")
 // moving.
 func (w Write) Puts() bool { return w.Text != nil || w.Body != nil }
 
+// Removes: w takes Rel away (no Text, no Body, no From). A removal may
+// name any clean rel (CleanRel) with no link on the way to it, also one
+// the name rules refuse (a hand file in a "_" folder) and a link at its
+// last part, which is taken away, not followed; reading and writing such
+// a rel stay refused (settled point 2 of the B6.2 design).
+func (w Write) Removes() bool { return !w.Puts() && w.From == "" }
+
 // BodyRule: nil where w's Body, if any, is one a store takes: not with a
 // Text, a From or a negative Size, and not in a draft; and no Size without
 // a Body (a Body nil by mistake is never read as a removal).
@@ -178,16 +185,15 @@ func NamedTwice(ws []Write) error {
 }
 
 // LeadsThroughAWrite: ErrBadName where a write's Rel lies under the Rel
-// of another that puts a file there (a text, a body, a move's place), in
-// either order: a file never holds a folder. Every store refuses such a
-// Landing before anything is placed, in the same words as a file under a
-// file already there.
+// of another write (a text, a body, a move's place, a removal: each names
+// a file), in either order: a file never holds a folder, and a removal of
+// a file and a write under its name are refused alike in every store.
+// Every store refuses such a Landing before anything is placed, in the
+// same words as a file under a file already there.
 func LeadsThroughAWrite(ws []Write) error {
 	files := map[string]bool{}
 	for _, w := range ws {
-		if w.Puts() || w.From != "" {
-			files[w.Rel] = true
-		}
+		files[w.Rel] = true
 	}
 	for _, w := range ws {
 		for i := range len(w.Rel) {

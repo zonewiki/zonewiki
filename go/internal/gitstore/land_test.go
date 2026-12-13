@@ -203,17 +203,31 @@ func TestGitstoreLandRefusesAnExpectItCantStat(t *testing.T) {
 	}
 }
 
-// An overwrite of a file that can't be read refuses the Landing before
-// anything is placed: what it held could never be put back.
+// An overwrite of a file that can't be read (its mode) needs no read to
+// be taken back: the file itself is set aside, so a later write's
+// failure gives it back, bytes, mode and inode, and nothing is written.
 func TestGitstoreLandRefusesAnOldFileItCantRead(t *testing.T) {
 	t.Parallel()
 	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "p.md": "# P\n"})
 	gitLandUnreadable(t, filepath.Join(st.root, "p.md"), 0o200)
+	was, err := os.Lstat(filepath.Join(st.root, "p.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.failAt = func(what, path string) error {
+		if what == "write" && filepath.Base(path) == "index.md" {
+			return errors.New("the disk refused")
+		}
+		return nil
+	}
 	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "index.md", Text: storagetest.Text("x")}, {Rel: "p.md", Text: storagetest.Text("y")},
+		{Rel: "p.md", Text: storagetest.Text("y")}, {Rel: "index.md", Text: storagetest.Text("x")},
 	}})
-	if !errors.Is(err, fs.ErrPermission) || len(d.Written) != 0 {
-		t.Errorf("%+v, %v: want the read's error", d, err)
+	if err == nil || pagefiles.WrittenAnyway(err) || len(d.Written) != 0 {
+		t.Errorf("%+v, %v: want the write's error, nothing written", d, err)
+	}
+	if now, err := os.Lstat(filepath.Join(st.root, "p.md")); err != nil || !os.SameFile(now, was) || now.Mode() != was.Mode() {
+		t.Errorf("p.md after the take-back: %v, %v; want the file it was", now, err)
 	}
 	os.Chmod(filepath.Join(st.root, "p.md"), 0o644)
 	if now := gitLandFiles(t, st); now["index.md"] != "# Home\n" || now["p.md"] != "# P\n" {

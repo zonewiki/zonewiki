@@ -101,7 +101,8 @@ func (s *Store) writable(rel string) bool {
 	return storage.CleanRel(rel) && (page && s.rules.PageOK(slug) || s.rules.File != nil && s.rules.File(rel))
 }
 
-// landable: nil where every name of l is writable, named once and under
+// landable: nil where every name of l is writable (a removal's and its
+// Expect's: clean, storage.Write.Removes), named once and under
 // no file written with it (else ErrBadName: storage.NamedTwice,
 // storage.LeadsThroughAWrite) and a draft only puts texts (a removal or
 // a move unversioned has no row).
@@ -115,8 +116,11 @@ func (s *Store) landable(l storage.Landing) error {
 	if l.Draft && len(l.Also) > 0 { // Also: nothing is ever unversioned here
 		return errors.New("sqlitestore: a draft with rels already in place (Also): refused, nothing written")
 	}
+	removed := map[string]bool{}
 	for _, w := range l.Writes {
-		if !s.writable(w.Rel) || w.From != "" && !s.writable(w.From) {
+		if w.Removes() && storage.CleanRel(w.Rel) { // a removal may name what the rules refuse (storage.Write.Removes)
+			removed[w.Rel] = true
+		} else if !s.writable(w.Rel) || w.From != "" && !s.writable(w.From) {
 			return fmt.Errorf("%q from %q: %w", w.Rel, w.From, storage.ErrBadName)
 		}
 		if l.Draft && (w.Text == nil || w.From != "") {
@@ -127,7 +131,7 @@ func (s *Store) landable(l storage.Landing) error {
 		}
 	}
 	for _, e := range l.Expect {
-		if !s.writable(e.Rel) {
+		if !s.writable(e.Rel) && !removed[e.Rel] {
 			return fmt.Errorf("%q: %w", e.Rel, storage.ErrBadName)
 		}
 	}

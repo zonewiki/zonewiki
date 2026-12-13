@@ -140,8 +140,8 @@ func landBodyRefused(t *testing.T, ctx context.Context, st landPages, h *hooked)
 
 // landFileClash: a file is never put over a folder holding something
 // (fs.ErrExist, "is a folder"), nor under a file (ErrBadName, "leads
-// through a file"; in one Landing too, in either order): the Landing
-// refused, nothing written.
+// through a file"; in one Landing too, in either order, a removal of the
+// file with it too): the Landing refused, nothing written.
 func landFileClash(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	if _, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "notes/f", Text: Text("a file")}}}); err != nil {
 		t.Fatal(err)
@@ -162,6 +162,8 @@ func landFileClash(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 		"a move under a file":            {[]storage.Write{{Rel: "notes/f/g.md", From: "index.md"}}, storage.ErrBadName, through},
 		"a file, then one under it":      {[]storage.Write{{Rel: "notes/h", Text: Text("x")}, {Rel: "notes/h/i.md", Text: Text("x")}}, storage.ErrBadName, `"notes/h/i.md" leads through a file`},
 		"a file, then one over its fold": {[]storage.Write{{Rel: "notes/h/i.md", Text: Text("x")}, {Rel: "notes/h", Text: Text("x")}}, storage.ErrBadName, `"notes/h/i.md" leads through a file`},
+		"a removal, then one under it":   {[]storage.Write{{Rel: "notes/f"}, {Rel: "notes/f/g.md", Text: Text("x")}}, storage.ErrBadName, through},
+		"one under a removal, then it":   {[]storage.Write{{Rel: "notes/f/g.md", Text: Text("x")}, {Rel: "notes/f"}}, storage.ErrBadName, through},
 	} {
 		d, err := st.Land(ctx, storage.Landing{Writes: c.ws})
 		if !errors.Is(err, c.class) || !strings.Contains(fmt.Sprint(err), c.words) || len(d.Written) != 0 {
