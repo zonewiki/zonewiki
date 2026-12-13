@@ -28,6 +28,7 @@ func newsChangeByHand(t *testing.T, wk *newsWiki, rel, text, name, email string)
 // "alice <other@x>", or as "alice <alice@leaf>" (Zonewiki's address for
 // her from 2026-10-27 to 10-31), is news, as anyone else's.
 func TestAChangeIsOnlyOwnAsZonewikiWroteIt(t *testing.T) {
+	newsOnDiskOnly(t, "commits made and read with git by hand (RunGit), which only a git repository has")
 	t.Parallel()
 	wk := newsHistory(t)
 	alice := access.AsUser("alice")

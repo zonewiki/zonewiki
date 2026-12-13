@@ -162,3 +162,57 @@ func TestASQLiteLandingIsMadeAsGitsIs(t *testing.T) {
 		t.Errorf("authors %q, %v; want the visitor's as on git", authors, err)
 	}
 }
+
+// openStoreClosing: a SQLite store that counts its Close calls.
+type openStoreClosing struct {
+	*sqlitestore.Store
+	closed int
+}
+
+// Close: counted, then the store's.
+func (c *openStoreClosing) Close() error {
+	c.closed++
+	return c.Store.Close()
+}
+
+// The store OpenPages opened is closed when it is left: by OpenPages
+// opening the wiki's next folder (a test pointing Cfg.Data elsewhere),
+// and by ClosePages (Wiki.Settle, the process's idle exit), after which
+// the next OpenPages opens it again; each handle closed once.
+func TestASQLiteStoreLeftIsClosed(t *testing.T) {
+	var opened []*openStoreClosing
+	set(t, &OpenStore, &Opener{Caps: storage.Caps{History: true},
+		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
+			s, err := sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
+			if err != nil {
+				return nil, err
+			}
+			c := &openStoreClosing{Store: s}
+			opened = append(opened, c)
+			return c, nil
+		}})
+	st := testStore(t, map[string]string{"a": "# A\n"})
+	rules := storage.NameRules{Page: func(string) bool { return true }}
+	before := len(opened) // NewIn's own handle, closed after its landing
+	st.OpenPages(rules)
+	first := opened[before]
+	st.Cfg.Data = t.TempDir()
+	st.OpenPages(rules)
+	if first.closed != 1 || len(opened) != before+2 {
+		t.Fatalf("the first folder's store closed %d times, %d opened since: want once, and one more", first.closed, len(opened)-before)
+	}
+	second := opened[before+1]
+	st.ClosePages()
+	if second.closed != 1 {
+		t.Fatalf("ClosePages closed the store %d times, want once", second.closed)
+	}
+	if _, err := storage.Exists(context.Background(), st.OpenPages(rules), "a"); err != nil || len(opened) != before+3 {
+		t.Fatalf("after ClosePages: %v, %d opened: want the store opened again", err, len(opened)-before)
+	}
+	st.ClosePages()
+	for i, c := range opened {
+		if c.closed != 1 {
+			t.Errorf("handle %d closed %d times, want once", i, c.closed)
+		}
+	}
+}

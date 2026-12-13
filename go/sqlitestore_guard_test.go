@@ -122,14 +122,16 @@ func sqliteTaggedTestOpens(path, p string, f *ast.File) bool {
 
 // sqliteTaggedTestMayImport: name, a test file of the folder dir that
 // begins with //go:build sqlitestore, may import p: the store, the
-// storage interface, or the package under test (dir's own; the root's,
-// what sqliteMainFile imports, sqliteMainMayImport): it opens the
-// SQLite store for the package's tests (sqliteTaggedTestOpens), and holds
-// nothing else that could reach a wiki.
+// storage interface, the store (whose OpenStore the test sets, so that
+// its wikis are kept in SQLite: store.NewIn, wiki.NewWikiIn), or the
+// package under test (dir's own; the root's, what sqliteMainFile
+// imports, sqliteMainMayImport): it opens the SQLite store for the
+// package's tests (sqliteTaggedTestOpens), and holds nothing else that
+// could reach a wiki.
 func sqliteTaggedTestMayImport(t *testing.T, dir, name, p string) bool {
 	t.Helper()
 	own := p == "zonewiki/"+dir || dir == "." && sqliteMainMayImport[p] // the root's: sqliteMainFile's own imports
-	if !strings.HasSuffix(name, "_test.go") || p != "zonewiki/"+sqliteStoreFolder && p != "zonewiki/internal/storage" && !own {
+	if !strings.HasSuffix(name, "_test.go") || p != "zonewiki/"+sqliteStoreFolder && p != "zonewiki/internal/storage" && p != "zonewiki/internal/store" && !own {
 		return false
 	}
 	f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly|parser.ParseComments)

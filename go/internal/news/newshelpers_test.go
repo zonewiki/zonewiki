@@ -79,9 +79,11 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 	if err := cn.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
+	if store.OpenStore == nil { // another store keeps its own history
+		cn.Cfg.Caps.History = true
+		if err := cn.GitSetup(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return &newsWiki{Content: cn, News: nw}
 }
@@ -95,6 +97,7 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 func TestTestNewsHasNewWikisHooks(t *testing.T) {
 	newsSet(t, &content.TaskMarkDelay, 10*time.Millisecond)
 	t.Run("commit", func(t *testing.T) {
+		newsOnDiskOnly(t, "the task files' mark, which a start sets at git's HEAD (SetUpTasks)")
 		wk := testNews(t, nil)
 		newsWithUsers(t, wk, "alice")
 		digestTaskBy(t, wk, "alice", map[string]string{"title": "Milk"})
@@ -111,6 +114,7 @@ func TestTestNewsHasNewWikisHooks(t *testing.T) {
 		}
 	})
 	t.Run("settings", func(t *testing.T) {
+		newsOnDiskOnly(t, "sharing mode judges a page by its file's path (IsNoshare asks SafePath), which a store with no files never gives")
 		wk := testNews(t, map[string]string{"p": "---\ntags: [noshare]\n---\n# P\n"})
 		newsWithUsers(t, wk, "alice", "bob")
 		if _, _, err := wk.NewGrant("bob", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
@@ -197,28 +201,11 @@ func newsMailOn(t *testing.T, wk *newsWiki, name, kinds string) {
 	wk.SetMails(wk.Settings(), name, strings.Split(kinds, ","))
 }
 
-// newsWritePageSaying writes a page whose text is what (each change
-// another).
-func newsWritePageSaying(t *testing.T, wk *newsWiki, rel, what string) string {
-	t.Helper()
-	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("# P\n\n"+what+"\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-// newsCommitPage changes a page and commits it, by Zonewiki's GitCommit.
+// newsCommitPage changes a page and commits it, by Zonewiki's Land.
 func newsCommitPage(t *testing.T, wk *newsWiki, rel, user, msg string) string {
 	t.Helper()
-	path := newsWritePageSaying(t, wk, rel, msg)
-	if err := wk.GitCommit(user, msg, path); err != nil {
-		t.Fatal(err)
-	}
-	return path
+	newsCommitText(t, wk, user, rel, "# P\n\n"+msg+"\n", msg)
+	return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 }
 
 // newsZoneSettings: the settings this settings file's text gives.
@@ -325,4 +312,14 @@ func (s *newsSMTP) mailsSent() (int, string) {
 		}
 	}
 	return n, strings.ReplaceAll(s.data, "\r\n", "\n")
+}
+
+// newsOnDiskOnly: the test skipped where the wiki is kept in a store
+// other than git's (store.OpenStore: the SQLite store, under the tag
+// sqlitestore), since what it looks at only a disk has (why).
+func newsOnDiskOnly(t testing.TB, why string) {
+	t.Helper()
+	if store.OpenStore != nil {
+		t.Skip("only a wiki kept as files on disk has it: " + why)
+	}
 }

@@ -97,6 +97,7 @@ var testHomeFixtures = map[string]bool{
 // moved, or what of its package it reaches that the guard can't see (a
 // hook). A list that only gets shorter.
 var testHomeToday = map[string]string{
+	"internal/wiki/wikitest TestByHandPutsAPageInTheWikisStore":              "wikitest's own helpers ByHand and OnDiskOnly, which the guard counts as no package's code (a helper package): their test is wikitest's",
 	"internal/content TestAContentsTaskStoreHooksAreItsOwn":                  "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
 	"internal/spaces TestAListMovesOnlyBetweenPlacesTheMoverWrites":          "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
 	"internal/spaces TestAPrivateSpacesPagesStayInTheirUsersSight":           "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",

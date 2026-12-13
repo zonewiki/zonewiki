@@ -27,6 +27,7 @@ func mentionsBeforeWiki(t *testing.T) (*newsWiki, string) {
 // A page the parent has names who it named; one it hasn't names nobody
 // before, so who it names now is told.
 func TestMentionsBeforeReadTheParentsText(t *testing.T) {
+	newsOnDiskOnly(t, "commits made and read with git by hand (RunGit), which only a git repository has")
 	t.Parallel()
 	wk, parent := mentionsBeforeWiki(t)
 	pages, before, tells := wk.mentionsBefore("alice", []string{"p.md"}, parent)
@@ -43,6 +44,7 @@ func TestMentionsBeforeReadTheParentsText(t *testing.T) {
 // The parent's text of p.md gone from .git/objects: the commit tells
 // nothing, rather than bob being told again of the mention he was told of.
 func TestMentionsBeforeTellNothingForATextThatCantBeRead(t *testing.T) {
+	newsOnDiskOnly(t, "commits made and read with git by hand (RunGit), which only a git repository has")
 	t.Parallel()
 	wk, parent := mentionsBeforeWiki(t)
 	blob := strings.TrimSpace(wk.RunGit("rev-parse", parent+":p.md").Stdout)
@@ -59,6 +61,7 @@ func TestMentionsBeforeTellNothingForATextThatCantBeRead(t *testing.T) {
 // told again; the commit tells nothing, since before is one pool over
 // the commit's pages (a moved page is both its names).
 func TestMentionsBeforeTellNothingForAMoveWhoseOldTextCantBeRead(t *testing.T) {
+	newsOnDiskOnly(t, "commits made and read with git by hand (RunGit), which only a git repository has")
 	t.Parallel()
 	wk := testNews(t, nil)
 	newsWithGroups(t, wk, nil, "alice:dev", "bob:dev")

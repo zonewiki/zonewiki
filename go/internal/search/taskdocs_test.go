@@ -25,6 +25,7 @@ import (
 // never reached the disk) is not trusted at a start: the archive is read
 // again and the file made whole, so that the next start reads it instead.
 func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
+	searchOnDiskOnly(t, "task files written and looked at by their path on disk (taskfiles.Write, pagefiles.Exists)")
 	wk := testSearch(t, nil)
 	searchWithUsers(t, wk, "alice")
 	searchMustList(t, wk, "alice", "shop", false)
@@ -99,6 +100,7 @@ func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
 // start knows the wiki's closed tasks of years without reading them, and
 // whose they are is the folder's to say, never the saved file's.
 func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
+	searchOnDiskOnly(t, "task files written and looked at by their path on disk (taskfiles.Write, pagefiles.Exists)")
 	wk := testSearch(t, nil)
 	searchWithUsers(t, wk, "alice", "bob")
 	searchMustList(t, wk, "alice", "shop", false)
@@ -340,6 +342,7 @@ func forgetTaskRecords(wk *searchWiki) {
 // What Zonewiki does over all task lists reaches every user's files: a rename's
 // links, the archive of closed tasks, the search index.
 func TestEveryUsersFiles(t *testing.T) {
+	searchOnDiskOnly(t, "task files written and looked at by their path on disk (taskfiles.Write, pagefiles.Exists)")
 	t.Parallel()
 	wk := testSearch(t, map[string]string{"old": "# Old\n"})
 	searchWithUsers(t, wk, "alice", "bob")

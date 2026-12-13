@@ -7,7 +7,6 @@ package wiki
 
 import (
 	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -15,6 +14,8 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 
 	"zonewiki/internal/commitwords"
 )
@@ -32,19 +33,16 @@ func historyWiki(t *testing.T) *Wiki {
 	return wk
 }
 
-// commitText writes text to the page rel and commits it as user with msg;
-// the commit's sha.
+// commitText lands text at the page rel as user with msg, through the
+// store (whichever keeps the wiki); the version's id.
 func commitText(t *testing.T, wk *Wiki, user, rel, text, msg string) string {
 	t.Helper()
-	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-	_ = os.MkdirAll(filepath.Dir(p), 0o777)
-	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+	wk.PageStore() // opened, as a door's read opens it before a write
+	sha, err := wk.Land(store.Landing{User: user, Message: msg, Writes: []storage.Write{{Rel: rel, Text: &text}}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.GitCommit(user, msg, p); err != nil {
-		t.Fatal(err)
-	}
-	return headOf(t, wk)
+	return sha
 }
 
 // headOf: the wiki's latest commit.

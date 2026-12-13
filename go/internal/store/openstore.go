@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 )
@@ -131,11 +132,31 @@ func (st *Store) openedStore() (s storage.Store, done func(), err error) {
 	if s, err = OpenStore.Open(filepath.Join(st.Cfg.Data, DBName), readRules, st.Cfg.Sync); err != nil {
 		return nil, nil, err
 	}
-	return s, func() {
-		if c, ok := s.(io.Closer); ok {
-			c.Close()
+	return s, func() { closeStore(s) }, nil
+}
+
+// closeStore: s closed where it holds something open (io.Closer: the
+// SQLite store's database handle); its error only logged, as nothing
+// waits on it.
+func closeStore(s any) {
+	if c, ok := s.(io.Closer); ok {
+		if err := c.Close(); err != nil {
+			oplog.Logf("the store couldn't be closed: %v", err)
 		}
-	}, nil
+	}
+}
+
+// ClosePages: the store OpenStore names, as OpenPages opened it, closed
+// and forgotten (the next OpenPages opens it again), so that the wiki's
+// folder can go (Wiki.Settle, at the end of a test or the process). The
+// git store holds nothing open: nothing to do.
+func (st *Store) ClosePages() {
+	st.pageStore.Lock()
+	defer st.pageStore.Unlock()
+	if d, ok := st.pageStore.pages.(diskless); ok {
+		closeStore(d.Store)
+		st.pageStore.pages, st.pageStore.data = nil, ""
+	}
 }
 
 // storeUsersInHistory: usersInHistory on the store OpenStore names: the

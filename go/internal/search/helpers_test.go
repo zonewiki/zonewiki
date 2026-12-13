@@ -7,7 +7,9 @@ package search_test
 // package's tests.
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,6 +24,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 )
@@ -192,15 +195,90 @@ func searchDocsOf(x *search.DocIndex) []*search.SearchDoc {
 // searchWritePageNow: a page's file written, at another mtime each time.
 func searchWritePageNow(t *testing.T, wk *searchWiki, slug, content string) {
 	t.Helper()
+	searchByHand(t, wk, slug+".md", &content)
+	if store.OpenStore != nil {
+		return // a landing stamps the page anew
+	}
 	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug)+".md")
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o666); err != nil {
-		t.Fatal(err)
-	}
 	at := time.Now().Add(time.Duration(wk.PageReads.Add(1)) * time.Second)
 	if err := os.Chtimes(path, at, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// searchByHand: text put at rel (nil: removed) as a hand does it, outside
+// Zonewiki: the file written or removed in the wiki's folder, or, where
+// the wiki is kept in another store (store.OpenStore: SQLite), landed in
+// its database through a handle of its own, no hook told.
+func searchByHand(t testing.TB, wk *searchWiki, rel string, text *string) {
+	t.Helper()
+	if store.OpenStore == nil {
+		path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		var err error
+		if text == nil {
+			err = os.Remove(path)
+		} else if err = os.MkdirAll(filepath.Dir(path), 0o777); err == nil {
+			err = os.WriteFile(path, []byte(*text), 0o666)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	all := func(string) bool { return true }
+	s, err := store.OpenStore.Open(filepath.Join(wk.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.(io.Closer).Close()
+	if _, err := s.Land(context.Background(), storage.Landing{Message: "By hand", Writes: []storage.Write{{Rel: rel, Text: text}}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// searchRemoveFolderByHand: the folder (a rel) and its pages removed by
+// hand (searchByHand): the folder's tree removed from the disk, or each
+// page the store names under it.
+func searchRemoveFolderByHand(t testing.TB, wk *searchWiki, folder string) {
+	t.Helper()
+	if store.OpenStore == nil {
+		if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	var slugs []string
+	if err := wk.PageStore().Names(context.Background(), storage.Under(folder), func(slug string) bool {
+		slugs = append(slugs, slug)
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range slugs {
+		searchByHand(t, wk, slug+".md", nil)
+	}
+}
+
+// searchTouch: the page at slug changed as its docs' keys see it, its
+// text the same: its file's time an hour on, or, in another store, its
+// text landed again by hand (a new stamp).
+func searchTouch(t testing.TB, wk *searchWiki, slug string) {
+	t.Helper()
+	if store.OpenStore != nil {
+		text, _, err := wk.PageStore().Read(context.Background(), slug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		searchByHand(t, wk, slug+".md", &text)
+		return
+	}
+	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug)+".md")
+	fi, err := os.Stat(path)
+	if err == nil {
+		later := fi.ModTime().Add(time.Hour)
+		err = os.Chtimes(path, later, later)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -308,4 +386,14 @@ func searchNewTask(t *testing.T, wk *searchWiki, user, title string, private boo
 		t.Fatal(err)
 	}
 	return task
+}
+
+// searchOnDiskOnly: the test skipped where the wiki is kept in a store
+// other than git's (store.OpenStore: the SQLite store, under the tag
+// sqlitestore), since what it looks at only a disk has (why).
+func searchOnDiskOnly(t testing.TB, why string) {
+	t.Helper()
+	if store.OpenStore != nil {
+		t.Skip("only a wiki kept as files on disk has it: " + why)
+	}
 }

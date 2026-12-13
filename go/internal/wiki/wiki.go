@@ -181,7 +181,9 @@ func NewWikiIn(dir string, pages map[string]string, settings string) (*Wiki, err
 // Settle: what the wiki still has running ended, so that its folder can
 // go: a pack a commit started (packSoon), waited for up to ten seconds, and
 // a settings change waiting for the requests running; the mark that
-// follows a commit of task files (NoteTaskCommit) is not written.
+// follows a commit of task files (NoteTaskCommit) is not written; and a
+// store that holds its database open (the SQLite store's) closed
+// (ClosePages: the next use opens it again).
 func (wk *Wiki) Settle() {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		wk.Packing.Lock()
@@ -193,6 +195,7 @@ func (wk *Wiki) Settle() {
 	}
 	wk.Draining.Wait()
 	wk.EndTasksMark()
+	wk.ClosePages()
 }
 
 // RemovalNotNoted: the answer to a removal whose name NoteRemoved couldn't

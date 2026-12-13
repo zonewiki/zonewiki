@@ -40,6 +40,7 @@ func TestNewsReadsNoPageThroughALink(t *testing.T) {
 // to watch (WatchKey) and its mention isn't shown (MentionsFor), as one
 // gone; a page there is both.
 func TestAPageThatCantBeLookedAtIsNeitherWatchedNorShown(t *testing.T) {
+	newsOnDiskOnly(t, "a folder in a page's file's place, and WatchKey judges a page by its file's path (SafePath), which a store with no files never gives")
 	t.Parallel()
 	wk := testNews(t, map[string]string{"a": "# A\n"})
 	newsWithUsers(t, wk, "alice", "bob")

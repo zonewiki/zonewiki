@@ -46,9 +46,7 @@ func TestAWatchFilesUnknownKeyIsKept(t *testing.T) {
 func TestTellNamesWhoItCouldntTell(t *testing.T) {
 	t.Parallel()
 	wk, _, _ := digestWiki(t)
-	if err := wk.GitCommit("bob", "Save roadmap", newsWritePageSaying(t, wk, "roadmap.md", "Q1 and Q2.")); err != nil {
-		t.Fatal(err)
-	}
+	newsCommitText(t, wk, "bob", "roadmap.md", "# P\n\nQ1 and Q2.\n", "Save roadmap")
 	path := brokenWatchFile(t, wk.Content, "alice")
 	wk.WatchStore.Lock()
 	wk.WatchStore.By = nil // read again, as at a start

@@ -482,10 +482,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 	// The file changed since the docs were made: what is read is no longer
 	// what their keys say (build stores them under no key).
 	wk.DocTexts = search.TextCache{}
-	later := d.Mtime.Add(time.Hour)
-	if err := os.Chtimes(filepath.Join(wk.Cfg.Data, "garden.md"), later, later); err != nil {
-		t.Fatal(err)
-	}
+	searchTouch(t, wk, "garden")
 	for _, doc := range []*search.SearchDoc{d, tulips} {
 		if _, _, same := doc.Indexed(wk.Search); same {
 			t.Errorf("%s %q: a changed file read as the same", doc.Slug, doc.Heading(wk.Search))
@@ -493,9 +490,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 	}
 
 	wk.DocTexts = search.TextCache{} // as after the cache started over
-	if err := os.Remove(filepath.Join(wk.Cfg.Data, "garden.md")); err != nil {
-		t.Fatal(err)
-	}
+	searchByHand(t, wk, "garden.md", nil)
 	if body, ok := d.Body(wk.Search); ok || body != "" {
 		t.Errorf("a page gone: %v %q", ok, body)
 	}
@@ -665,14 +660,9 @@ func TestStartReadsNoPages(t *testing.T) {
 	}
 	same("a start")
 
-	path := filepath.Join(wk.Cfg.Data, "notes", "p03.md")
-	if err := os.WriteFile(path, []byte("# Page 3\n\nNow about quinces.\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	later := time.Now().Add(time.Hour)
-	if err := os.Chtimes(path, later, later); err != nil {
-		t.Fatal(err)
-	}
+	quinces := "# Page 3\n\nNow about quinces.\n"
+	searchByHand(t, wk, "notes/p03.md", &quinces)
+	searchTouch(t, wk, "notes/p03")
 	restartSearch(wk)
 	before = wk.PageReads.Load()
 	wk.SearchIndex(nil)
@@ -852,9 +842,7 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 	untouched("after the group's indexes were built again")
 
 	// The group's pages gone: its index files would be removed.
-	if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, "spaces", "dev")); err != nil {
-		t.Fatal(err)
-	}
+	searchRemoveFolderByHand(t, wk, "spaces/dev")
 	alice = &content.Req{User: access.AsUser("alice")}
 	if got := len(wk.SearchIndex(alice).Search("alpha", 1000)); got != 1 {
 		t.Errorf("with the group's pages gone a member finds %d pages for alpha, want 1", got)
@@ -1744,6 +1732,7 @@ func guideWiki(t *testing.T) *searchWiki {
 // pages the wiki's guide pulls in. A page a line pulls in is searched as
 // the guide's then, and as the main space's once the line is gone.
 func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
+	searchOnDiskOnly(t, "what the wiki's guide pulls in is read from the guides' files on disk (access's GuideReading), not yet through the store")
 	t.Parallel()
 	wk := guideWiki(t)
 	docs := wk.PageSearchDocs(nil)
@@ -1760,9 +1749,8 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 		return place.Place{Kind: place.OfNoOne}
 	}
 	before := placeOf()
-	if err := os.WriteFile(wk.Cfg.Data+"/wiki-guide.md", []byte("# Guide\n\n@notes/style.md\n@notes/x.md\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	guide := "# Guide\n\n@notes/style.md\n@notes/x.md\n"
+	searchByHand(t, wk, "wiki-guide.md", &guide)
 	wk.GuidePulls.Lock()
 	wk.GuidePulls.Slugs = nil
 	wk.GuidePulls.Unlock()
@@ -1784,6 +1772,7 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 // forgotten when the new ones are taken (testSearch's settings hook, as the
 // wiki's), though the page's file didn't change.
 func TestSharingModeTakesUpANewNoshareTag(t *testing.T) {
+	searchOnDiskOnly(t, "sharing mode judges a page by its file's path (IsNoshare asks SafePath), which a store with no files never gives")
 	wk := testSearch(t, map[string]string{"garden": "---\ntags: [draft]\n---\n# Garden\n\nquillfeather beds\n"})
 	rq := &content.Req{Sharing: true}
 	finds := func() bool {

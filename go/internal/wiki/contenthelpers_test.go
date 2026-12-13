@@ -87,14 +87,11 @@ func writePageSaying(t *testing.T, wk *Wiki, rel, what string) string {
 	return path
 }
 
-// commitPage changes a page and commits it, by Zonewiki's GitCommit.
+// commitPage changes a page and commits it, by Zonewiki's Land.
 func commitPage(t *testing.T, wk *Wiki, rel, user, msg string) string {
 	t.Helper()
-	path := writePageSaying(t, wk, rel, msg)
-	if err := wk.GitCommit(user, msg, path); err != nil {
-		t.Fatal(err)
-	}
-	return path
+	commitText(t, wk, user, rel, "# P\n\n"+msg+"\n", msg)
+	return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 }
 
 // membersWiki: a wiki whose users are in groups every way there is: alice

@@ -395,7 +395,6 @@ var storageReadsToday = map[string]int{
 	"internal/search/searchindex.go throughLink":                 1,
 	"internal/search/semantic.go SemanticForTest":                1,
 	"internal/search/semantic.go SemanticFromEnv":                1,
-	"internal/search/semantic.go SemanticSource":                 1,
 	"internal/taskfiles/fileio.go writeTasksFile":                4,
 	"internal/web/admin.go Server.usersData":                     1,
 	"internal/web/admin.go Server.usersPage":                     1,

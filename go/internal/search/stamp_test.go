@@ -56,6 +56,7 @@ var searchStampEdits = map[string]bool{"renamed": false, "in place": true}
 // written in place: the search's docs are keyed by the page's stamp, not
 // its time.
 func TestSearchSeesAHandEditThatKeepsTheTime(t *testing.T) {
+	searchOnDiskOnly(t, "a hand edit that keeps a file's size and modification time, which only a file on disk has")
 	t.Parallel()
 	for name, inPlace := range searchStampEdits {
 		t.Run(name, func(t *testing.T) {
@@ -80,6 +81,7 @@ func TestSearchSeesAHandEditThatKeepsTheTime(t *testing.T) {
 // pages are keyed by stamp. The page is found by its new meaning, no
 // longer by its old one.
 func TestSemanticSeesAHandEditThatKeepsTheTime(t *testing.T) {
+	searchOnDiskOnly(t, "a hand edit that keeps a file's size and modification time, which only a file on disk has")
 	t.Parallel()
 	for name, inPlace := range searchStampEdits {
 		t.Run(name, func(t *testing.T) {

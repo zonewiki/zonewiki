@@ -16,6 +16,8 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
 	"zonewiki/internal/people"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // newsHistory: test news with git and users: alice in dev and ops, carol
@@ -57,19 +59,16 @@ func newsWithUsers(t *testing.T, wk *newsWiki, names ...string) {
 	}
 }
 
-// newsCommitText writes text to the page rel and commits it as user with
-// msg; the commit's sha (the wiki's commitText).
+// newsCommitText lands text at the page rel as user with msg, through the
+// store (whichever keeps the wiki); the version's id.
 func newsCommitText(t *testing.T, wk *newsWiki, user, rel, text, msg string) string {
 	t.Helper()
-	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-	_ = os.MkdirAll(filepath.Dir(p), 0o777)
-	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+	wk.PageStore() // opened, as a door's read opens it before a write
+	sha, err := wk.Land(store.Landing{User: user, Message: msg, Writes: []storage.Write{{Rel: rel, Text: &text}}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.GitCommit(user, msg, p); err != nil {
-		t.Fatal(err)
-	}
-	return newsHeadOf(t, wk)
+	return sha
 }
 
 // newsHeadOf: the content's latest commit.
@@ -139,6 +138,7 @@ func newsStderrOf(t *testing.T, f func()) string {
 // changed it there: one change, bob's, and no version from before the move
 // to diff from.
 func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
+	newsOnDiskOnly(t, "a page's move (CheckRename) judges the new name by its file's path (SafePath), which a store with no files never gives")
 	t.Parallel()
 	wk := newsHistory(t)
 	alice := access.AsUser("alice")
@@ -166,6 +166,7 @@ func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
 // changes (the row keeps the last change). Content's half, no other
 // author, is content's test of the same name.
 func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
+	newsOnDiskOnly(t, "a git history broken by hand (RunGit), which only a git repository has")
 	wk := testNews(t, nil)
 	newsWithUsers(t, wk, "alice", "bob")
 	newsCommitText(t, wk, "bob", "p.md", "# P\n", "Add p")
@@ -190,6 +191,7 @@ func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 // changed it. Bob, who watches it since long before, is told of the
 // rename and alice's change, never of dave's.
 func TestAWatchersNewsStopAtAVersionTheyCouldntSee(t *testing.T) {
+	newsOnDiskOnly(t, "commits made with git by hand (RunGit), which only a git repository has")
 	t.Parallel()
 	wk := testNews(t, nil)
 	newsWithUsers(t, wk, "alice", "bob")

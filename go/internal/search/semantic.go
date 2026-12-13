@@ -1,15 +1,17 @@
 // What the wiki hands the semantic index (go/internal/semantic): its
-// pages on disk and their texts as embedded, its tasks, the settings'
+// pages (read through the store) and their texts as embedded, its tasks, the settings'
 // floor; the index that ZONE_SEMANTIC_SEARCH or --semantic-test asks for,
 // and how content search works now, for the search dialog.
 
 package search
 
 import (
+	"context"
 	"math"
+	"strings"
 	"zonewiki/internal/content"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -17,7 +19,7 @@ import (
 // asked when the index needs it, so a page saved, a task changed or a
 // reload of the settings is seen.
 func (sr *Search) SemanticSource() semantic.Source {
-	return semantic.Source{Files: sr.semanticFiles, ReadText: pagefiles.ReadText, Text: sr.SemanticText,
+	return semantic.Source{Files: sr.semanticFiles, ReadText: sr.semanticRead, Text: sr.SemanticText,
 		TaskRefs: tasksyntax.TaskRefRE.MatchString, Tasks: sr.semanticTasks, MinScore: sr.semanticMinScore}
 }
 
@@ -45,6 +47,20 @@ func (sr *Search) semanticFiles() (map[string]semantic.File, []string, error) {
 		order = append(order, p.Slug)
 	}
 	return current, order, nil
+}
+
+// semanticRead: the text of the page whose file is path (semanticFiles'
+// Path, the listing's), read through the store as every page's text is
+// (PerPage's), never from the disk itself: a store keeps no page as a
+// file (the SQLite store), or holds its files to its own rules (no link
+// on the way). A path outside the wiki is no page.
+func (sr *Search) semanticRead(path string) (string, error) {
+	rel, ok := sr.WikiRel(path)
+	if !ok || !strings.HasSuffix(rel, ".md") {
+		return "", storage.ErrNotExist
+	}
+	text, _, err := sr.PageStore().Read(context.Background(), strings.TrimSuffix(rel, ".md"))
+	return text, err
 }
 
 // semanticTasks: every task for the index, each embedded as its

@@ -450,6 +450,7 @@ func (sv *Server) exitWhenIdle(srv *http.Server, after time.Duration) {
 		cancel()
 		sv.wk.CommitDrafts()
 		sv.wk.FlushUsage()
+		sv.wk.Settle() // a pack waited for, a store's database closed
 		os.Exit(0)
 	}
 }

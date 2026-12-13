@@ -9,6 +9,7 @@
 package store
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"time"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 )
 
 // Store is the part of a wiki its store keeps: the commit lock and the
@@ -201,14 +203,13 @@ func New(committed func(c Commit), settingsSwapped func(), settingsTaken func(ol
 // (Config.Sync off: the suite pays no fsync per write); a test turns
 // either on. Every test's
 // store is made with it: the wiki's (NewWikiIn), access's (testAccess) and
-// the store's own (testStore), so each is made the same way.
+// the store's own (testStore), so each is made the same way. Where a
+// build keeps the wiki in another store (OpenStore: a test file under
+// the tag sqlitestore sets it), the pages are landed in that store's
+// database instead (pagesInStore), and the store's Caps are kept.
 func NewIn(dir string, pages map[string]string, settings string, committed func(c Commit), settingsSwapped func(), settingsTaken func(old, s *Settings)) (*Store, error) {
-	for slug, text := range pages {
-		p := filepath.Join(dir, filepath.FromSlash(slug)+".md")
-		_ = os.MkdirAll(filepath.Dir(p), 0o777)
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			return nil, err
-		}
+	if err := pagesInStore(dir, pages); err != nil {
+		return nil, err
 	}
 	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), settings); err != nil {
 		return nil, err
@@ -218,8 +219,42 @@ func NewIn(dir string, pages map[string]string, settings string, committed func(
 	if err != nil {
 		return nil, err
 	}
-	c.Caps, c.Sync = gitCaps(false), false
+	if c.Sync = false; OpenStore == nil {
+		c.Caps = gitCaps(false)
+	}
 	st.Cfg = c
 	st.Current.Store(s)
 	return st, nil
+}
+
+// pagesInStore: NewIn's pages put in the folder dir: each a page's file,
+// or, where a build keeps the wiki in another store (OpenStore), landed
+// in one version of its database there (DBName), as a hand would put
+// them before Zonewiki starts: through a handle of their own (readRules),
+// closed after, with no hook told and no author.
+func pagesInStore(dir string, pages map[string]string) error {
+	if OpenStore == nil {
+		for slug, text := range pages {
+			p := filepath.Join(dir, filepath.FromSlash(slug)+".md")
+			_ = os.MkdirAll(filepath.Dir(p), 0o777)
+			if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if len(pages) == 0 {
+		return nil // no database made: the first OpenPages makes it
+	}
+	s, err := OpenStore.Open(filepath.Join(dir, DBName), readRules, false)
+	if err != nil {
+		return err
+	}
+	defer closeStore(s)
+	writes := make([]storage.Write, 0, len(pages))
+	for slug, text := range pages {
+		writes = append(writes, storage.Write{Rel: slug + ".md", Text: &text})
+	}
+	_, err = s.Land(context.Background(), storage.Landing{Message: "Pages put in by hand", Writes: writes})
+	return err
 }

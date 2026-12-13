@@ -411,9 +411,7 @@ func TestTheMorningsMailHasTheMentions(t *testing.T) {
 	t.Parallel()
 	wk, smtp, morning := digestWiki(t)
 	newsMailOn(t, wk, "vera", "digest")
-	if err := wk.GitCommit("bob", "Save roadmap", newsWritePageSaying(t, wk, "roadmap.md", "Ask @alice and @vera.")); err != nil {
-		t.Fatal(err)
-	}
+	newsCommitText(t, wk, "bob", "roadmap.md", "# P\n\nAsk @alice and @vera.\n", "Save roadmap")
 	for _, name := range []string{"alice", "vera"} {
 		if m := wk.WatchesOf(name).Mentions["roadmap"]; m.By != "bob" || m.At == 0 {
 			t.Fatalf("%s isn't told of the mention: %+v", name, wk.WatchesOf(name).Mentions)
@@ -478,9 +476,7 @@ func TestWhatARowOfUpdatesSays(t *testing.T) {
 func TestTheMorningsMailHasThePagesYouWereToldOf(t *testing.T) {
 	t.Parallel()
 	wk, _, morning := digestWiki(t)
-	if err := wk.GitCommit("bob", "Save roadmap", newsWritePageSaying(t, wk, "roadmap.md", "Q1 and Q2.")); err != nil {
-		t.Fatal(err)
-	}
+	newsCommitText(t, wk, "bob", "roadmap.md", "# P\n\nQ1 and Q2.\n", "Save roadmap")
 	if told, _, err := wk.TellPage(access.AsUser("bob"), "roadmap", []string{"alice"}, nil, "Look at  Q1\nfirst"); err != nil || len(told) != 1 {
 		t.Fatalf("told %v: %v", told, err)
 	}

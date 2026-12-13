@@ -83,6 +83,7 @@ func newsYesTo(wk *newsWiki, user access.Asker, slug, newSlug string) string {
 // dropped, with what he saw of x and his unread mention on it, under the
 // new name and the old. alice's follows.
 func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
+	newsOnDiskOnly(t, "a page's move (CheckRename) judges the new name by its file's path (SafePath), which a store with no files never gives")
 	t.Parallel()
 	wk := newsMoveWiki(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
@@ -117,6 +118,7 @@ func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
 // it would watch a page made there later). bob, disabled too and not in
 // dev, and dana, an admin dev's list doesn't take in, lose theirs.
 func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
+	newsOnDiskOnly(t, "a page's move (CheckRename) judges the new name by its file's path (SafePath), which a store with no files never gives")
 	t.Parallel()
 	wk := newsMoveWiki(t)
 	alice := access.AsUser("alice")
@@ -148,6 +150,7 @@ func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
 // moves x into dev, finds her watch under the new name once approved; and
 // so does she where a test sets pending alone.
 func TestAWatchFollowsAMoveForWhoAwaitsApproval(t *testing.T) {
+	newsOnDiskOnly(t, "a page's move (CheckRename) judges the new name by its file's path (SafePath), which a store with no files never gives")
 	t.Parallel()
 	for _, disabled := range []bool{true, false} {
 		wk := newsMoveWiki(t)
@@ -169,6 +172,7 @@ func TestAWatchFollowsAMoveForWhoAwaitsApproval(t *testing.T) {
 // still finds it on Updates after alice moves x into dev, under the new
 // name; and a page made at x later doesn't take it up.
 func TestAMentionFollowsAMove(t *testing.T) {
+	newsOnDiskOnly(t, "a page's move (CheckRename) judges the new name by its file's path (SafePath), which a store with no files never gives")
 	t.Parallel()
 	wk := newsMoveWiki(t)
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
@@ -195,6 +199,7 @@ func TestAMentionFollowsAMove(t *testing.T) {
 // follows only for who sees where it went: alice's of z/dev/ to
 // spaces/dev/; bob's (not in dev) is dropped.
 func TestAFolderWatchFollowsAMoveToTheSpacesFolder(t *testing.T) {
+	newsOnDiskOnly(t, "a folder's watch (WatchesFolder) judges the folder by a file's path in it (SafePath), which a store with no files never gives")
 	t.Parallel()
 	wk := newsMoveWiki(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")

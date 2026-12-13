@@ -187,25 +187,25 @@ func helperTokensOut(decl string, rename map[string]string, out ...string) []str
 // newsHelperTwins: each copy among news's tests by its name there, and its
 // twin's name among the wiki's tests (a method as Type.name).
 var newsHelperTwins = map[string]string{
-	"newsWiki":            "", // the type only: mapped to Wiki, not compared
-	"newsConfig":          "configWiki",
-	"newsSet":             "set",
-	"newsWritePageSaying": "writePageSaying",
-	"newsCommitPage":      "commitPage",
-	"newsZoneSettings":    "zoneSettings",
-	"newsWithGroups":      "withGroups",
-	"newsWithUsers":       "withUsers",
-	"newsCommitText":      "commitText",
-	"newsHeadOf":          "headOf",
-	"newsFailingGit":      "failingGit",
-	"newsStderrOf":        "stderrOf",
-	"newsWriteTestPage":   "writeTestPage",
-	"newsWriteSpace":      "writeSpace",
-	"newsMoveWiki":        "moveWiki",
+	"newsWiki":          "", // the type only: mapped to Wiki, not compared
+	"newsConfig":        "configWiki",
+	"newsSet":           "set",
+	"newsCommitPage":    "commitPage",
+	"newsZoneSettings":  "zoneSettings",
+	"newsWithGroups":    "withGroups",
+	"newsWithUsers":     "withUsers",
+	"newsCommitText":    "commitText",
+	"newsHeadOf":        "headOf",
+	"newsFailingGit":    "failingGit",
+	"newsStderrOf":      "stderrOf",
+	"newsWriteTestPage": "writeTestPage",
+	"newsWriteSpace":    "writeSpace",
+	"newsMoveWiki":      "moveWiki",
 }
 
 // newsOwnHelpers: news's helpers named news… that are no copy, and why.
 var newsOwnHelpers = map[string]string{
+	"newsOnDiskOnly":     "wikitest's OnDiskOnly, which the wiki's internal tests don't call: no twin",
 	"newsAskWiki":        "the wiki's askWiki, opsWiki and membersWiki in one: news has no spaces' ops to make them",
 	"newsChangeByHand":   "the wiki's ownChangeByHand, moved here whole: no twin is left",
 	"newsHistory":        "the wiki's historyWiki without its git set-up: testNews turns git on",

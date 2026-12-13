@@ -1172,7 +1172,8 @@ func TestSearchImportsOnlyThoseBelow(t *testing.T) {
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := searchImports[path] != "" || path == "zonewiki/internal/search" ||
-				strings.HasSuffix(name, "_test.go") && searchTestImports[path] != ""
+				strings.HasSuffix(name, "_test.go") && searchTestImports[path] != "" ||
+				sqliteTaggedTestMayImport(t, "internal/search", name, path) // its tests on the SQLite store, under its tag
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: search imports of Zonewiki only content, the access layer, the store and the leaves "+
@@ -1222,6 +1223,7 @@ var newsImports = map[string]string{
 var newsTestImports = map[string]string{
 	"zonewiki/internal/jsonobj":      "a task request's fields, as a test gives a task (digest_test.go)",
 	"zonewiki/internal/settingsfile": "a test's settings file written (newshelpers_test.go)",
+	"zonewiki/internal/storage":      "a page's text landed through the store, whichever keeps the wiki (newsCommitText)",
 }
 
 // TestNewsImportsOnlyThoseBelow: the files of package news import of
@@ -1242,7 +1244,8 @@ func TestNewsImportsOnlyThoseBelow(t *testing.T) {
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := newsImports[path] != "" || path == "zonewiki/internal/news" ||
-				strings.HasSuffix(name, "_test.go") && newsTestImports[path] != ""
+				strings.HasSuffix(name, "_test.go") && newsTestImports[path] != "" ||
+				sqliteTaggedTestMayImport(t, "internal/news", name, path) // its tests on the SQLite store, under its tag
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: news imports of Zonewiki only content, the access layer, the store and the leaves "+

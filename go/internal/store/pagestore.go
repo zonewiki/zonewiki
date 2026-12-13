@@ -64,6 +64,9 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 		// Not wrapped: a folder not there would read as "no page" (ErrNotExist).
 		return unopened{fmt.Errorf("the pages' store couldn't be opened: %v", err)}
 	}
+	if old, ok := ps.pages.(diskless); ok {
+		closeStore(old.Store) // the folder's before: its handle not left open
+	}
 	ps.data, ps.pages = st.Cfg.Data, pages
 	return pages
 }

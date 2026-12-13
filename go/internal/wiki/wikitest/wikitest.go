@@ -8,8 +8,10 @@
 package wikitest
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,6 +30,7 @@ import (
 	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -152,6 +155,47 @@ func WritePage(t *testing.T, wk *wiki.Wiki, rel string) {
 	}
 	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// ByHand: text put at rel (nil: removed) as a hand does it, outside
+// Zonewiki: the file written or removed in the wiki's folder, or, where
+// the wiki is kept in another store (store.OpenStore, which a test file
+// under the tag sqlitestore sets: the SQLite store), landed in its
+// database through a handle of its own, no hook told.
+func ByHand(t testing.TB, wk *wiki.Wiki, rel string, text *string) {
+	t.Helper()
+	if store.OpenStore == nil {
+		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		var err error
+		if text == nil {
+			err = os.Remove(p)
+		} else if err = os.MkdirAll(filepath.Dir(p), 0o777); err == nil {
+			err = os.WriteFile(p, []byte(*text), 0o666)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	all := func(string) bool { return true }
+	s, err := store.OpenStore.Open(filepath.Join(wk.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.(io.Closer).Close()
+	if _, err := s.Land(context.Background(), storage.Landing{Message: "By hand", Writes: []storage.Write{{Rel: rel, Text: text}}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// OnDiskOnly: the test skipped where the wiki is kept in a store other
+// than git's (store.OpenStore: the SQLite store, under the tag
+// sqlitestore), since what it looks at only a disk or git has (why).
+func OnDiskOnly(t testing.TB, why string) {
+	t.Helper()
+	if store.OpenStore != nil {
+		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
 }
 
