@@ -1,6 +1,7 @@
-// This file: a task write planned for a landing another package makes
-// (PlanLocked): a move's landing takes the task files whose links it
-// re-points with its pages.
+// This file: a task write planned for a landing another package makes:
+// a move's landing takes the task files whose links it re-points with
+// its pages (PlanLocked), and Zonewiki's landing of another place takes
+// that place's task files, rewritten where they lie (PlanFilesLocked).
 
 package taskfiles
 
@@ -78,7 +79,9 @@ func (s *Store) PlanLocked(user asker.Asker, owners []Owner, change func(*Task) 
 }
 
 // PlanFilesLocked plans, as Zonewiki's own write (no user's rule asked:
-// the links a move re-points in a place, RenamePageRefs' files), the
+// the links a move or a note's append re-points in another place,
+// content's landPlace, its only caller, held by the root guard
+// TestOnlyTheseReadEveryonesTasks), the
 // files given, each rewritten where it is by change (true: it changed
 // the task; given the file's owner), not landing it: each file read for
 // the write (basisPeek: its stamp is what the landing expects, so a hand

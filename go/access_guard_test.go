@@ -376,6 +376,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/content/pageopsrename.go RenameTagOp":           2, // the plan's owners (TagOwners(user, …)), their files read
 		"internal/content/tasklogic.go pageRefs":                  1, // a page's rename moves its links in every task; returns only the paths written
 		"internal/content/tasklogic.go everyTaskFile":             2, // a move's or an append's links in every task (pageRefs, landTheirs): each file read and landed by its place, told to no reader
+		"internal/content/movelanding.go landPlace":               1, // PlanFilesLocked of everyTaskFile's files of one place, in Zonewiki's landing; told only where the mover sees the place (landTheirs)
 		"internal/content/taskrecords.go TasksMtimes":             3, // a cache key of every file's path and mtime
 		"internal/content/taskrecords.go TaskRecords":             2, // every task's record; a reader keeps those its user sees (CanSeeTask)
 		"internal/content/taskrecords.go taskFileRecords":         1, // the records of a file TaskRecords reads, for it
@@ -467,8 +468,9 @@ var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "
 // of a file by its path, asking no one. Any owner's path is to be had
 // (Files, and the Store's OpenPath, ClosedPath, ArchivePath, PathIn, Dir),
 // so each use is held as a read of everyoneReads is, wherever its path
-// comes from. A path read without taskfiles (os.ReadFile) is out of reach.
-var everyoneReadsByPath = []string{"Look", "ReadLenient", "ReadStrict", "TaskIn"}
+// comes from (PlanFilesLocked reads and rewrites the files it is handed).
+// A path read without taskfiles (os.ReadFile) is out of reach.
+var everyoneReadsByPath = []string{"Look", "PlanFilesLocked", "ReadLenient", "ReadStrict", "TaskIn"}
 
 // taskfilesEveryone: n is taskfiles.Everyone, by its package and name:
 // the name used, so a dot import (Everyone alone) is seen too.
