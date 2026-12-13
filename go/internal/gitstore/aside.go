@@ -30,7 +30,7 @@ type asides struct {
 	root string            // the wiki's folder
 	dir  string            // .zone/aside/<n>, "" until a file is set aside
 	made []string          // the folders made for dir above it (.zone, .zone/aside), the deepest first
-	at   map[string]string // each path set aside: its aside
+	at   map[string]string // each path set aside: its first aside (what it held before the Landing)
 }
 
 // folder: the Landing's aside folder, made (O_EXCL, a random name) the
@@ -51,11 +51,12 @@ func (a *asides) folder() (string, error) {
 
 // keep: the file at path set aside as aside n: linked (the name stays),
 // or moved where move (a removal, asking the fault point as a removal
-// does); copied where the file system takes neither.
-func (a *asides) keep(path string, n int, move bool) error {
+// does); copied where the file system takes neither. Its aside's path;
+// the caller notes the first of a path's in at.
+func (a *asides) keep(path string, n int, move bool) (string, error) {
 	dir, err := a.folder()
 	if err != nil {
-		return fmt.Errorf("no folder to set aside what it holds, to take it back: %w", err)
+		return "", fmt.Errorf("no folder to set aside what it holds, to take it back: %w", err)
 	}
 	to := filepath.Join(dir, strconv.Itoa(n))
 	if move {
@@ -71,19 +72,17 @@ func (a *asides) keep(path string, n int, move bool) error {
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("what it holds can't be set aside to take it back: %w", err)
+		return "", fmt.Errorf("what it holds can't be set aside to take it back: %w", err)
 	}
-	a.at[path] = to
-	return nil
+	return to, nil
 }
 
-// putBack: path as it was before the Landing: its aside renamed back
-// (copied back where it lies on another file system), or path taken away
-// where nothing was set aside for it (it wasn't there). The aside stays
-// named in a.at, for differs.
-func (a *asides) putBack(path string, synced bool) error {
-	from, ok := a.at[path]
-	if !ok {
+// putBack: path as it was before its write: its aside from renamed back
+// (copied back where it lies on another file system), or path taken
+// away where nothing was set aside for it (from "": it wasn't there).
+// The aside stays named in a.at, for differs.
+func (a *asides) putBack(path, from string, synced bool) error {
+	if from == "" {
 		return atomicfile.Remove(path)
 	}
 	err := atomicfile.Rename(from, path)

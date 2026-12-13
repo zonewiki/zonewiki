@@ -65,13 +65,18 @@ type Landing struct {
 	// nothing unversioned adds nothing (no version where nothing else
 	// changed, no error). Never with Draft.
 	Also []string
-	// Placed: called once by each Land (the task files' view given back,
-	// B6.3b): once the writes are in place or taken back, before the
-	// store makes the version, under its lock; and where the Landing is
-	// refused before any write is placed, before Land returns. Not on
-	// ErrBusy: the Landing may be handed in again, and the caller gives
-	// it back where it doesn't (store.LandWrites does). Nil: nothing.
-	Placed func()
+	// Placing: called by each Land at most once, under its lock, once
+	// nothing more can refuse it but its writes' placing (the git store:
+	// after the Expects, before the first write is placed; the SQLite
+	// store: after its inserts, before its COMMIT); the func it returns
+	// (placed, if not nil) is called exactly once after it: the git store
+	// once the writes are placed or taken back, before its folders are
+	// synced and the version made; the SQLite store once its COMMIT has
+	// returned, or failed. A Landing refused before (a bad name, an Expect,
+	// ErrBusy before its inserts) calls neither. The task files' view
+	// (B6.3): readers kept out while the writes go in, so none sees a
+	// task in no file. Nil: nothing.
+	Placing func() (placed func())
 }
 
 // Write: one rel's new text, its new bytes (Body), its removal (Text
@@ -90,6 +95,16 @@ type Write struct {
 	Size    int64 // Body's bytes: other than Size refuses the Landing
 	From    string
 	MayFail bool // its failure is reported in Landed.Failed, the rest goes on
+	// Durable: a barrier: this write and every write before it are on
+	// disk, bytes and folder entries, before any write after it is
+	// placed (a task in its new file before it leaves its old one).
+	// The barriers cut Writes into segments: a rel may be named once in
+	// each (NamedTwice), and the take-back of a Landing with a barrier
+	// stops at its first put-back that fails, the put-backs made durable
+	// before it crosses a barrier backwards, so what a stop leaves is
+	// what the writes' order allowed. A store that lands in one
+	// transaction asks nothing more of it.
+	Durable bool
 }
 
 // ErrBodySize: a Body wrote other than its Write's Size bytes (its source
@@ -163,11 +178,17 @@ func (c *bodyCounter) Write(b []byte) (int, error) {
 	return n, err
 }
 
-// NamedTwice: ErrBadName where ws name one path twice, as the Rel or the
-// From of any write (a move onto its own source among them); nil where
-// each path is named once. Every store refuses such a Landing before
-// anything is placed: a store that takes writes back one by one would
-// take the second's back to what was there before the first.
+// NamedTwice: ErrBadName where ws name one path twice in one segment
+// (the writes up to and with a Durable one, then the next up to the next
+// Durable one, and so on), as the Rel or the From of any write (a move
+// onto its own source among them); nil where each path is named once in
+// each segment. Every store refuses such a Landing before anything is
+// placed: a store that takes writes back one by one would take the
+// second's back to what was there before the first. A path named in two
+// segments is written twice (a task file that gains a task before the
+// barrier and loses one after it): its Expect is what was there before
+// the Landing, its take-back puts back what was there before its first
+// write.
 func NamedTwice(ws []Write) error {
 	seen := map[string]bool{}
 	for _, w := range ws {
@@ -179,6 +200,9 @@ func NamedTwice(ws []Write) error {
 				return fmt.Errorf("%q is named by two of the writes: %w", rel, ErrBadName)
 			}
 			seen[rel] = true
+		}
+		if w.Durable {
+			clear(seen)
 		}
 	}
 	return nil

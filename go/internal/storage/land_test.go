@@ -6,9 +6,10 @@ import (
 	"testing"
 )
 
-// NamedTwice refuses a landing that names one path twice, as a write's
-// Rel or a move's From, and lets one through where each path is named
-// once.
+// NamedTwice refuses a landing that names one path twice in a segment
+// (the writes up to a Durable one, and after it), as a write's Rel or a
+// move's From, and lets one through where each path is named once in
+// each segment.
 func TestNamedTwiceRefusesAPathNamedByTwoWrites(t *testing.T) {
 	text := "x"
 	cases := []struct {
@@ -22,6 +23,9 @@ func TestNamedTwiceRefusesAPathNamedByTwoWrites(t *testing.T) {
 		{"a move onto its own source", []Write{{Rel: "a.md", From: "a.md"}}, true},
 		{"a text on a move's target", []Write{{Rel: "b.md", From: "a.md"}, {Rel: "b.md", Text: &text}}, true},
 		{"a removal of a move's source", []Write{{Rel: "b.md", From: "a.md"}, {Rel: "a.md"}}, true},
+		{"once in each segment", []Write{{Rel: "a.md", Text: &text}, {Rel: "b.md", Text: &text, Durable: true}, {Rel: "a.md", Text: &text}, {Rel: "c.md", From: "b.md"}}, false},
+		{"twice before a barrier", []Write{{Rel: "a.md", Text: &text}, {Rel: "a.md", Text: &text, Durable: true}}, true},
+		{"twice after a barrier", []Write{{Rel: "b.md", Text: &text, Durable: true}, {Rel: "a.md", Text: &text}, {Rel: "c.md", From: "a.md"}}, true},
 	}
 	for _, c := range cases {
 		err := NamedTwice(c.ws)

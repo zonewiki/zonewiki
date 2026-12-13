@@ -213,28 +213,31 @@ func TestLandPlacesWritesUnderTheCommitLock(t *testing.T) {
 }
 
 // Writes are refused where the pages' store isn't open (no name rules to
-// hold them to), and beside Paths: nothing written, Placed called all the
-// same (once).
+// hold them to), and beside Paths: nothing written, Placing never called.
 func TestLandRefusesWritesItCantJudge(t *testing.T) {
 	st := textGitRepo(t)
 	text := "x"
-	placed := 0
-	l := Landing{User: "alice", Message: "Add p", Writes: []storage.Write{{Rel: "p.md", Text: &text}}, Placed: func() { placed++ }}
-	if _, err := st.Land(l); err == nil || placed != 1 {
-		t.Errorf("writes landed without the pages' store, or Placed called %d times", placed)
+	placing := 0
+	l := Landing{User: "alice", Message: "Add p", Writes: []storage.Write{{Rel: "p.md", Text: &text}}, Placing: func() func() { placing++; return nil }}
+	if _, err := st.Land(l); err == nil || placing != 0 {
+		t.Errorf("writes landed without the pages' store, or Placing called %d times", placing)
 	}
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	l.Paths = []string{filepath.Join(st.Cfg.Data, "q.md")}
 	l.Draft = true
-	if _, err := st.Land(l); err == nil || placed != 2 {
-		t.Errorf("a draft landed beside paths, or Placed called %d times in all", placed)
+	if _, err := st.Land(l); err == nil || placing != 0 {
+		t.Errorf("a draft landed beside paths, or Placing called %d times", placing)
 	}
 	if _, err := os.Stat(filepath.Join(st.Cfg.Data, "p.md")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("p.md: %v", err)
 	}
 	l.Draft, l.Paths = false, []string{filepath.Join(st.Cfg.Data, "..", "q.md")}
-	if _, err := st.Land(l); err == nil || placed != 3 {
-		t.Errorf("writes landed beside a path outside the wiki, or Placed called %d times in all", placed)
+	if _, err := st.Land(l); err == nil || placing != 0 {
+		t.Errorf("writes landed beside a path outside the wiki, or Placing called %d times", placing)
+	}
+	l.Paths = nil
+	if _, err := st.Land(l); err != nil || placing != 1 {
+		t.Errorf("the writes alone: %v, Placing called %d times; want once", err, placing)
 	}
 }
 

@@ -128,12 +128,6 @@ func (s *Store) With(opts Options) *Store {
 // Folders are removed (drop) only under the commit lock, where a move's
 // are made (placeOne), so neither undoes the other's.
 func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, error) {
-	placed := sync.OnceFunc(func() {
-		if l.Placed != nil {
-			l.Placed()
-		}
-	})
-	defer placed()
 	if err := s.opts.landable(ctx); err != nil {
 		return storage.Landed{}, err
 	}
@@ -145,7 +139,6 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	lock := s.opts.lock()
 	lock.Lock()
 	defer lock.Unlock()
-	defer placed()
 	defer p.drop()
 	if err == nil {
 		err = s.expect(l.Expect)
@@ -162,6 +155,8 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	if err != nil {
 		return storage.Landed{}, err
 	}
+	placed := placing(l)
+	defer placed() // once, also where placing panics
 	d, err := p.place()
 	placed()
 	if err != nil {
@@ -179,6 +174,18 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	c, err := landPlaced(&s.opts, s.root, l, append(p.touched(), l.Also...))
 	d.Version, d.Parent, d.Changed, d.Tells = c.Version, c.Parent, c.Changed, c.Tells
 	return d, notCommitted(err)
+}
+
+// placing: l's Placing called (its view taken), and what it returned, to
+// be called once (sync.OnceFunc); a func doing nothing where it has none.
+func placing(l storage.Landing) func() {
+	if l.Placing == nil {
+		return func() {}
+	}
+	if placed := l.Placing(); placed != nil {
+		return sync.OnceFunc(placed)
+	}
+	return func() {}
 }
 
 // notCommitted: err, from a Land whose writes are placed, as saying so
@@ -202,7 +209,10 @@ type landPlan struct {
 	was    map[string]fs.FileInfo // each path written, removed or moved from, as it was before (Lstat); absent: not there
 	aside  *asides                // the old files set aside, for the take-back
 	left   bool                   // a take-back left rels changed: their asides are kept
-	back   []func() error         // the take-back of each write placed, in their order
+	back   []backStep             // the take-back of each write placed, in their order
+	seg    []int                  // each write's segment (the Durable writes end one each: barrier.go)
+	again  []bool                 // each write's Rel named by a write before it (in an earlier segment)
+	last   int                    // the last Durable write, -1 for none: the writes up to it are staged synced
 	failed map[int]error          // the MayFail writes failed with nothing of them placed (their Body, a folder at their place, their placing), and why
 	unmade map[string]bool        // the folders made for a failed MayFail Body: dropped even where the writes stand
 	kept   bool                   // the writes stand: the folders made stay
@@ -218,6 +228,7 @@ func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 	if err := storage.NamedTwice(l.Writes); err != nil {
 		return nil, err
 	}
+	p.segments()
 	if err := storage.LeadsThroughAWrite(l.Writes); err != nil {
 		return nil, err
 	}
@@ -330,7 +341,7 @@ func (p *landPlan) stage(synced bool) error {
 		if err := p.makeFolders(i); err != nil {
 			return err
 		}
-		st, err := atomicfile.StageWritten(p.to[i], func(f io.Writer) error { return storage.WriteBody(w, f) }, synced)
+		st, err := atomicfile.StageWritten(p.to[i], func(f io.Writer) error { return storage.WriteBody(w, f) }, synced || i <= p.last)
 		switch {
 		case err != nil && w.MayFail:
 			for _, d := range p.made[:len(p.made)-had] { // makeFolders puts them first
@@ -345,28 +356,36 @@ func (p *landPlan) stage(synced bool) error {
 	return nil
 }
 
-// stageTexts: stage's texts.
+// stageTexts: stage's texts, synced where synced or up to the last
+// barrier (its own staging: those after it aren't).
 func (p *landPlan) stageTexts(synced bool) error {
-	var at []int
-	var paths, texts []string
-	for i, w := range p.l.Writes {
-		if w.Text == nil {
+	p.staged = make([]*atomicfile.Staged, len(p.l.Writes))
+	var all []error
+	for _, durable := range []bool{true, false} {
+		var at []int
+		var paths, texts []string
+		for i, w := range p.l.Writes {
+			if w.Text == nil || (synced || i <= p.last) != durable {
+				continue
+			}
+			if err := p.makeFolders(i); err != nil {
+				return err
+			}
+			at, paths, texts = append(at, i), append(paths, p.to[i]), append(texts, *w.Text)
+		}
+		if len(at) == 0 {
 			continue
 		}
-		if err := p.makeFolders(i); err != nil {
-			return err
+		staged, errs := atomicfile.StageTexts(paths, texts, durable)
+		for j, i := range at {
+			p.staged[i] = staged[j]
+			if errs[j] != nil && p.l.Writes[i].MayFail {
+				p.failed[i], errs[j] = errs[j], nil
+			}
 		}
-		at, paths, texts = append(at, i), append(paths, p.to[i]), append(texts, *w.Text)
+		all = append(all, errs...)
 	}
-	staged, errs := atomicfile.StageTexts(paths, texts, synced)
-	p.staged = make([]*atomicfile.Staged, len(p.l.Writes))
-	for j, i := range at {
-		p.staged[i] = staged[j]
-		if errs[j] != nil && p.l.Writes[i].MayFail {
-			p.failed[i], errs[j] = errs[j], nil
-		}
-	}
-	return errors.Join(errs...)
+	return errors.Join(all...)
 }
 
 // makeFolders: the folders write i's place needs made, noted to be
@@ -518,13 +537,13 @@ func (p *landPlan) lookBefore() error {
 }
 
 // wouldFail: why write i can't be placed, as lookBefore found its rels
-// (each write's as the Landing found it: a write before it in the Landing
-// isn't counted).
+// (each write's as the Landing found it, but a rel a write of an earlier
+// segment named: as that write leaves it, thereAt).
 func (p *landPlan) wouldFail(i int) error {
 	w := p.l.Writes[i]
-	toThere := p.there(p.to[i])
+	toThere := p.thereAt(i, p.to[i])
 	switch {
-	case w.From != "" && !p.there(p.from[i]):
+	case w.From != "" && !p.thereAt(i, p.from[i]):
 		return fmt.Errorf("a move from what isn't there: %w", fs.ErrNotExist)
 	case w.From != "" && toThere:
 		return fmt.Errorf("a move onto what is there: %w", fs.ErrExist)
@@ -540,47 +559,37 @@ func (p *landPlan) there(path string) bool {
 	return ok
 }
 
-// place: the moves, then the texts and removals, in the order of the
-// writes; a MayFail one that fails reported, the first other failure
-// taking back all placed before it.
+// place: per segment, the moves, then the texts and removals, in the
+// order of the writes, then the barrier's sync (barrier.go); a MayFail
+// one that fails reported, the first other failure taking back all
+// placed before it.
 func (p *landPlan) place() (storage.Landed, error) {
 	d := storage.Landed{Tells: !p.l.Quiet, At: map[string]storage.Stamp{}}
 	failed := map[int]bool{}
-	for pass := range 2 {
-		for i, w := range p.l.Writes {
-			if (w.From != "") != (pass == 0) {
-				continue
+	for seg := range p.segs() {
+		for pass := range 2 {
+			for i, w := range p.l.Writes {
+				if p.seg[i] != seg || (w.From != "") != (pass == 0) {
+					continue
+				}
+				if err := p.placeWrite(i, &d, failed); err != nil {
+					return p.takenBack(err)
+				}
 			}
-			err, placed := p.failed[i], len(p.back)
-			if err == nil {
-				err = p.placeOne(i)
-			}
-			if err != nil && w.MayFail && len(p.back) == placed {
-				p.failed[i] = err // nothing of it placed: not touched
-			}
-			if err == nil {
-				continue
-			}
-			if w.MayFail {
-				failed[i] = true
-				d.Failed = append(d.Failed, storage.WriteErr{Rel: w.Rel, Err: err})
-				continue
-			}
-			err = fmt.Errorf("gitstore: write %d, %q: %w", i, w.Rel, err)
-			switch left, berr := p.takeBack(); {
-			case len(left) > 0:
-				return storage.Landed{Written: left}, notCommitted(fmt.Errorf("%w: %w; taking back: %w%s", storage.ErrTakeBack, err, berr, p.aside.keptFolder()))
-			case berr != nil: // each rel holds what it held: nothing written
-				return storage.Landed{}, fmt.Errorf("%w; taking back, though nothing is left changed: %v", err, berr)
-			}
-			return storage.Landed{}, err
+		}
+		if err := p.barrier(seg); err != nil {
+			return p.takenBack(err)
 		}
 	}
+	written := map[string]bool{}
 	for i, w := range p.l.Writes {
 		if failed[i] {
 			continue
 		}
-		d.Written = append(d.Written, w.Rel)
+		if !written[w.Rel] {
+			written[w.Rel] = true
+			d.Written = append(d.Written, w.Rel)
+		}
 		if st, err := os.Lstat(p.to[i]); err == nil {
 			d.At[w.Rel] = stampOf(st)
 		}
@@ -588,9 +597,45 @@ func (p *landPlan) place() (storage.Landed, error) {
 	return d, nil
 }
 
+// placeWrite: write i placed (placeOne); a MayFail one that fails
+// reported in d and failed, nil; another's failure, said.
+func (p *landPlan) placeWrite(i int, d *storage.Landed, failed map[int]bool) error {
+	w := p.l.Writes[i]
+	err, placed := p.failed[i], len(p.back)
+	if err == nil {
+		err = p.placeOne(i)
+	}
+	if err != nil && w.MayFail && len(p.back) == placed {
+		p.failed[i] = err // nothing of it placed: not touched
+	}
+	switch {
+	case err == nil:
+		return nil
+	case w.MayFail:
+		failed[i] = true
+		d.Failed = append(d.Failed, storage.WriteErr{Rel: w.Rel, Err: err})
+		return nil
+	}
+	return fmt.Errorf("gitstore: write %d, %q: %w", i, w.Rel, err)
+}
+
+// takenBack: what place answers for err, a failure that takes back all
+// placed before it (takeBack): ErrTakeBack where that left rels
+// changed, else err, nothing written.
+func (p *landPlan) takenBack(err error) (storage.Landed, error) {
+	switch left, berr := p.takeBack(); {
+	case len(left) > 0:
+		return storage.Landed{Written: left}, notCommitted(fmt.Errorf("%w: %w; taking back: %w%s", storage.ErrTakeBack, err, berr, p.aside.keptFolder()))
+	case berr != nil: // each rel holds what it held: nothing written
+		return storage.Landed{}, fmt.Errorf("%w; taking back, though nothing is left changed: %v", err, berr)
+	}
+	return storage.Landed{}, err
+}
+
 // placeOne: write i in place, its take-back noted: the file it removes
 // or puts over (or a move's, under its new text) set aside first
-// (aside.go), so a take-back puts back that file itself.
+// (aside.go), so a take-back puts back that file itself; a rel's second
+// write (in a later segment) sets aside what its first put there.
 func (p *landPlan) placeOne(i int) error {
 	w, to, from := p.l.Writes[i], p.to[i], p.from[i]
 	if err := p.s.fault(to); err != nil {
@@ -606,18 +651,19 @@ func (p *landPlan) placeOne(i int) error {
 		if err := atomicfile.Rename(from, to); err != nil {
 			return err
 		}
-		p.back = append(p.back, func() error { return p.s.backFault(to, func() error { return atomicfile.Rename(to, from) }) })
+		p.noteBack(i, func() error { return atomicfile.Rename(to, from) }, to, from)
 		if w.Text == nil {
 			return nil
 		}
 	}
+	aside, err := "", error(nil)
 	switch {
 	case w.Removes(): // the removal is its file's move aside
-		if err := p.aside.keep(to, i, true); err != nil {
+		if aside, err = p.setAside(i, true); err != nil {
 			return err
 		}
-	case from != "" || p.there(to): // what the move brought, or the old file: set aside, put back by the take-back (a move's before its move back)
-		if err := p.aside.keep(to, i, false); err != nil {
+	case from != "" || p.thereNow(i): // what the move brought, or the old file: set aside, put back by the take-back (a move's before its move back)
+		if aside, err = p.setAside(i, false); err != nil {
 			return err
 		}
 		fallthrough
@@ -628,26 +674,27 @@ func (p *landPlan) placeOne(i int) error {
 			return err
 		}
 	}
-	p.back = append(p.back, func() error { return p.s.backFault(to, func() error { return p.aside.putBack(to, p.s.opts.Sync) }) })
+	p.noteBack(i, func() error { return p.aside.putBack(to, aside, p.s.opts.Sync) }, to)
 	return nil
 }
 
 // takeBack: each write placed taken back, the last first, then the
 // folders made; the rels a take-back that failed left changed (none
-// where each holds what it held: a write of its own bytes), and why.
+// where each holds what it held: a write of its own bytes), and why. A
+// Landing with a barrier stops at its first put-back that fails (what is
+// left stays: a task in two files at worst, never in none), and makes
+// the put-backs durable before it crosses a barrier backwards
+// (barrier.go); one without runs every put-back.
 func (p *landPlan) takeBack() (left []string, err error) {
-	var errs []error
-	for j := len(p.back) - 1; j >= 0; j-- {
-		if berr := p.back[j](); berr != nil {
-			errs = append(errs, berr)
-		}
-	}
+	errs := p.putBacks()
 	if len(errs) == 0 {
 		return nil, nil
 	}
+	seen := map[string]bool{}
 	for i := range p.l.Writes {
 		for _, path := range []string{p.to[i], p.from[i]} {
-			if path != "" && p.differs(path) {
+			if path != "" && !seen[path] && p.differs(path) {
+				seen[path] = true
 				left = append(left, p.rel(path))
 			}
 		}
@@ -706,13 +753,16 @@ func (p *landPlan) rel(path string) string {
 // (p.failed), whose rel may hold what someone else left there.
 func (p *landPlan) touched() []string {
 	var rels []string
+	seen := map[string]bool{}
 	for i, w := range p.l.Writes {
 		if p.failed[i] != nil {
 			continue
 		}
-		rels = append(rels, w.Rel)
-		if p.from[i] != "" {
-			rels = append(rels, w.From)
+		for _, rel := range []string{w.Rel, w.From} {
+			if rel != "" && !seen[rel] {
+				seen[rel] = true
+				rels = append(rels, rel)
+			}
 		}
 	}
 	return rels

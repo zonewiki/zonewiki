@@ -141,7 +141,10 @@ func contractLand(t *testing.T, make StoreMaker, _ Unlistable, _ Failing) {
 		"a MayFail write may fail":        landMayFail,
 		"names the rules refuse":          landBadNames,
 		"a path named twice refuses":      landPathTwice,
-		"Placed once, before the hook":    landPlacedOnce,
+		"Placing once, before the hook":   landPlacingOnce,
+		"a rel in two segments":           landSegmentsTwice,
+		"two segments taken back whole":   landSegmentsTakenBack,
+		"a reader sees a task somewhere":  landPlacingReaders,
 		"removes and moves":               landRemovesAndMoves,
 		"a draft makes no version":        landDraft,
 		"Also adds nothing versioned":     landAlsoVersioned,
@@ -358,29 +361,6 @@ func landPathTwice(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	}
 	if got := h.calls(); len(got) != 0 {
 		t.Errorf("the hook was called for a refused Land: %+v", got)
-	}
-}
-
-// landPlacedOnce: each Land calls its Landing's Placed once: a version's
-// before its hook, and a refused one's (a bad name, an Expect that
-// doesn't hold, a failed write) before Land returns.
-func landPlacedOnce(t *testing.T, ctx context.Context, st landPages, h *hooked) {
-	for name, l := range map[string]storage.Landing{
-		"a version":    {User: "alice", Writes: []storage.Write{{Rel: "notes/c.md", Text: Text("C")}}},
-		"a bad name":   {Writes: []storage.Write{{Rel: "_x/page.md", Text: Text("x")}}},
-		"a changed":    {Writes: []storage.Write{{Rel: "index.md", Text: Text("x")}}, Expect: []storage.Expect{{Rel: "index.md"}}},
-		"a failed one": {Writes: []storage.Write{{Rel: "notes/missing.md"}}},
-	} {
-		calls, hooks := 0, len(h.calls())
-		l.Placed = func() {
-			if calls++; len(h.calls()) != hooks {
-				t.Errorf("%s: Placed after the hook", name)
-			}
-		}
-		d, err := st.Land(ctx, l)
-		if calls != 1 || (name == "a version") != (err == nil) {
-			t.Errorf("%s: Placed called %d times; %+v, %v", name, calls, d, err)
-		}
 	}
 }
 

@@ -46,35 +46,30 @@ const (
 )
 
 // Land: the Landing in one transaction; storage.Lander says what it
-// promises. l.Placed is called once its writes are in the transaction or
-// refused, before the COMMIT; never with ErrBusy, which a COMMIT after it
-// therefore doesn't answer (the Landing was rolled back all the same).
+// promises. l.Placing is called once its writes are in the transaction,
+// before the COMMIT, and the func it returns once the COMMIT returned or
+// failed, so a reader it keeps out never reads one file before the
+// COMMIT and another after it; a Landing refused before (its names, an
+// Expect, ErrBusy, a failed insert: rolled back) calls neither.
 func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, error) {
-	placed := func() {
-		if l.Placed != nil {
-			l.Placed()
-		}
-	}
 	if err := s.landable(l); err != nil {
-		placed()
 		return storage.Landed{}, err
 	}
 	conn, err := s.write.Conn(ctx)
 	if err != nil {
-		return storage.Landed{}, busyOr(err, placed)
+		return storage.Landed{}, busyOr(err)
 	}
 	defer conn.Close()
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
-		return storage.Landed{}, busyOr(err, placed)
+		return storage.Landed{}, busyOr(err)
 	}
 	defer tx.Rollback()
 	d, err := s.landIn(ctx, tx, l)
 	if err != nil {
-		return storage.Landed{}, busyOr(err, placed)
+		return storage.Landed{}, busyOr(err)
 	}
-	placed()
-	if err := tx.Commit(); err != nil {
+	if err := commitPlacing(tx, l); err != nil {
 		return storage.Landed{}, err
 	}
 	if d.Version != "" && s.hooks.Landed != nil {
@@ -83,14 +78,25 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	return d, nil
 }
 
+// commitPlacing: tx committed between l's Placing and the func it
+// returned (called once the COMMIT returned or failed, also where it
+// panics).
+func commitPlacing(tx *sql.Tx, l storage.Landing) error {
+	if l.Placing != nil {
+		if placed := l.Placing(); placed != nil {
+			defer placed()
+		}
+	}
+	return tx.Commit()
+}
+
 // busyOr: err as ErrBusy where SQLite was busy or locked (another's
-// write), else as it is, the Landing's Placed called (placed).
-func busyOr(err error, placed func()) error {
+// write), else as it is.
+func busyOr(err error) error {
 	var e *sqlite.Error
 	if errors.As(err, &e) && (e.Code()&0xff == 5 || e.Code()&0xff == 6) { // SQLITE_BUSY, SQLITE_LOCKED
 		return fmt.Errorf("%w: %v", storage.ErrBusy, err)
 	}
-	placed()
 	return err
 }
 
@@ -112,7 +118,7 @@ func (s *Store) named(w storage.Write) bool {
 }
 
 // landable: nil where every name of l is writable (a removal's and its
-// Expect's: clean, storage.Write.Removes), named once and under
+// Expect's: clean, storage.Write.Removes), named once in a segment and under
 // no file written with it (else ErrBadName: storage.NamedTwice,
 // storage.LeadsThroughAWrite) and a draft only puts texts (a removal or
 // a move unversioned has no row).
@@ -175,6 +181,7 @@ func (s *Store) landIn(ctx context.Context, tx *sql.Tx, l storage.Landing) (stor
 	if parent.Valid {
 		d.Parent = storage.Version(strconv.FormatInt(parent.Int64, 10))
 	}
+	written := map[string]bool{}
 	for i, w := range l.Writes {
 		if err := s.landOne(ctx, ld, w, &d); err != nil {
 			if !w.MayFail || errors.Is(err, errTxGone) {
@@ -183,7 +190,10 @@ func (s *Store) landIn(ctx context.Context, tx *sql.Tx, l storage.Landing) (stor
 			d.Failed = append(d.Failed, storage.WriteErr{Rel: w.Rel, Err: err})
 			continue
 		}
-		d.Written = append(d.Written, w.Rel)
+		if !written[w.Rel] { // a rel in two segments (storage.Write.Durable) once
+			written[w.Rel] = true
+			d.Written = append(d.Written, w.Rel)
+		}
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE meta SET value = ? WHERE key = 'stamp'", ld.next); err != nil {
 		return storage.Landed{}, err

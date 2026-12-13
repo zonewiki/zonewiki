@@ -71,9 +71,26 @@ func TestGitstoreHoldsTheStoresContract(t *testing.T) {
 	t.Parallel()
 	storagetest.RunStore(t, "git", func(t *testing.T, rules storage.NameRules, hooks storage.Hooks, files map[string]string) storage.Pages {
 		st, _ := gitLandStore(t, rules, hooks, files)
-		return st
-	}, func(t *testing.T, st storage.Pages, rel string) { gitstoreUnlistable(t, st.(*Store), rel) },
-		func(t *testing.T, st storage.Pages, rel string) { gitstoreFilesFailing(t, st.(*Store), rel) })
+		return gitContractStore{st}
+	}, func(t *testing.T, st storage.Pages, rel string) { gitstoreUnlistable(t, gitContractOf(st), rel) },
+		func(t *testing.T, st storage.Pages, rel string) { gitstoreFilesFailing(t, gitContractOf(st), rel) })
+}
+
+// gitContractStore: the store the contract runs on, whose placing it may
+// fail (storagetest.PlacingFailer: failAt "write").
+type gitContractStore struct{ *Store }
+
+// gitContractOf: the git store under st, a gitContractStore.
+func gitContractOf(st storage.Pages) *Store { return st.(gitContractStore).Store }
+
+func (s gitContractStore) FailPlacing(rel string) {
+	path := filepath.Join(s.root, filepath.FromSlash(rel))
+	s.failAt = func(what, p string) error {
+		if what == "write" && p == path {
+			return errors.New("the disk refused")
+		}
+		return nil
+	}
 }
 
 // gitLandFiles: what the wiki's folder holds, but .git: each file's text
@@ -507,28 +524,40 @@ func TestGitstoreLandNamesWhatIsLeftAfterAMoveTakenBack(t *testing.T) {
 	}
 }
 
-// Placed is called once by every Land: once the writes are placed or
-// taken back, and where the Landing is refused before any is placed.
-func TestGitstoreLandCallsPlacedOnce(t *testing.T) {
+// Placing is called once by a Land whose writes go in, and the func it
+// returned once after it: once the writes are placed or taken back,
+// before the hook; a Landing refused before (a bad name, an Expect, what
+// isn't there) calls neither.
+func TestGitstoreLandCallsPlacingOnce(t *testing.T) {
 	t.Parallel()
-	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n"})
+	var calls []string
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{Landed: func(storage.Landing, storage.Landed) { calls = append(calls, "hook") }},
+		map[string]string{"index.md": "# Home\n"})
 	st.failAt = func(what, path string) error {
 		if what == "write" && filepath.Base(path) == "fails.md" {
 			return errors.New("the disk refused")
 		}
 		return nil
 	}
-	for name, l := range map[string]storage.Landing{
-		"landed":     {Writes: []storage.Write{{Rel: "n.md", Text: storagetest.Text("N")}}},
-		"bad name":   {Writes: []storage.Write{{Rel: "../n.md", Text: storagetest.Text("N")}}},
-		"changed":    {Writes: []storage.Write{{Rel: "m.md", Text: storagetest.Text("M")}}, Expect: []storage.Expect{{Rel: "index.md"}}},
-		"not there":  {Writes: []storage.Write{{Rel: "gone.md"}}},
-		"taken back": {Writes: []storage.Write{{Rel: "o.md", Text: storagetest.Text("O")}, {Rel: "fails.md", Text: storagetest.Text("F")}}},
+	for name, c := range map[string]struct {
+		l    storage.Landing
+		want []string
+	}{
+		"landed":     {storage.Landing{Writes: []storage.Write{{Rel: "n.md", Text: storagetest.Text("N")}}}, []string{"placing", "placed", "hook"}},
+		"bad name":   {storage.Landing{Writes: []storage.Write{{Rel: "../n.md", Text: storagetest.Text("N")}}}, nil},
+		"changed":    {storage.Landing{Writes: []storage.Write{{Rel: "m.md", Text: storagetest.Text("M")}}, Expect: []storage.Expect{{Rel: "index.md"}}}, nil},
+		"not there":  {storage.Landing{Writes: []storage.Write{{Rel: "gone.md"}}}, nil},
+		"taken back": {storage.Landing{Writes: []storage.Write{{Rel: "o.md", Text: storagetest.Text("O")}, {Rel: "fails.md", Text: storagetest.Text("F")}}}, []string{"placing", "placed"}},
 	} {
-		n := 0
-		l.User, l.Message, l.Placed = "alice", name, func() { n++ }
-		if _, err := st.Land(context.Background(), l); (err == nil) != (name == "landed") || n != 1 {
-			t.Errorf("%s: %v, Placed called %d times", name, err, n)
+		calls = nil
+		l := c.l
+		l.User, l.Message = "alice", name
+		l.Placing = func() func() {
+			calls = append(calls, "placing")
+			return func() { calls = append(calls, "placed") }
+		}
+		if _, err := st.Land(context.Background(), l); (err == nil) != (name == "landed") || !slices.Equal(calls, c.want) {
+			t.Errorf("%s: %v, called %q, want %q", name, err, calls, c.want)
 		}
 	}
 }

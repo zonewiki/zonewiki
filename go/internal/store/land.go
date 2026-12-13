@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
@@ -31,12 +30,13 @@ type Landing struct {
 	Message string   // the commit's message, said with commitwords' words
 	Paths   []string // every path the write touched: written, both ends of a move, removed
 	Quiet   bool     // tells nobody of the names its pages hold (an import brings text written elsewhere)
-	// Writes, Expect, Draft, Placed: as storage.Landing's, placed by the
-	// git store (gitstore.Land).
-	Writes []storage.Write
-	Expect []storage.Expect
-	Draft  bool
-	Placed func()
+	// Writes, Expect, Draft, Placing: as storage.Landing's, placed by the
+	// git store (gitstore.Land); Placing only by a Landing it places
+	// (Writes, Expect, Draft or Also), never by one of Paths alone.
+	Writes  []storage.Write
+	Expect  []storage.Expect
+	Draft   bool
+	Placing func() (placed func())
 	// Restores: brings back what history held (an undo, a restore of a
 	// version or of a deleted page): no room asked for
 	// its adds, as a restore is never refused for room (CheckRoom).
@@ -105,12 +105,10 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // landBusyTries times, unless anything of it was placed (ErrNotCommitted,
 // which wins over an ErrBusy it wraps: never handed in again); one whose
 // adds (a write expected not to be there) the wiki has no room for
-// (CheckRoom) is refused before the store is asked, unless it Restores. l.Placed is called once, whatever the answer (storage.Landing's).
+// (CheckRoom) is refused before the store is asked, unless it Restores.
+// l.Placing is called by the store, as storage.Landing's: at most once in
+// all (an ErrBusy try never called it), its func once after it.
 func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, err error) {
-	if l.Placed != nil {
-		l.Placed = sync.OnceFunc(l.Placed)
-		defer l.Placed()
-	}
 	defer func() {
 		if err != nil {
 			oplog.Logf("commit %q: %v", l.Message, err)
@@ -171,7 +169,7 @@ func addedBytes(l Landing) int64 {
 
 // storage: l as the store is handed it.
 func (l Landing) storage() storage.Landing {
-	return storage.Landing{User: l.User, Message: l.Message, Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Placed: l.Placed}
+	return storage.Landing{User: l.User, Message: l.Message, Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Placing: l.Placing}
 }
 
 // landStore: the git store of the wiki's pages (OpenPages'), landing as
