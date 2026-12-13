@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path"
@@ -159,11 +160,14 @@ func (cn *Content) WriteFiles(user access.Asker, w FileWrites) (written []string
 }
 
 // fileLand: a file landFiles writes: its path, the text it is to hold
-// (nil: taken away), and the stamp of the read the write rests on (the
-// zero Stamp: no file is to be there).
+// or the bytes (body, size of them: an upload's, storage.Write's Body;
+// both nil: taken away), and the stamp of the read the write rests on
+// (the zero Stamp: no file is to be there).
 type fileLand struct {
 	path string
 	text *string
+	body func(w io.Writer) error
+	size int64
 	at   storage.Stamp
 }
 
@@ -181,7 +185,9 @@ type fileLand struct {
 func (cn *Content) landFiles(user access.Asker, files []fileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
 	w := FileWrites{First: before.First, asked: before.asked}
 	for _, f := range files {
-		w.Files = append(w.Files, pagefiles.FileWrite{Path: f.path, Text: f.text})
+		if f.body == nil { // an upload's bytes are no page a guide pulls in
+			w.Files = append(w.Files, pagefiles.FileWrite{Path: f.path, Text: f.text})
+		}
 	}
 	over, _ := writesOver(w) // no moves: nothing to read
 	if err := cn.beforeWrites(user, w, over); err != nil {
@@ -196,7 +202,7 @@ func (cn *Content) landFiles(user access.Asker, files []fileLand, before FileWri
 		}
 		rel = filepath.ToSlash(rel)
 		paths[rel] = f.path
-		l.Writes = append(l.Writes, storage.Write{Rel: rel, Text: f.text})
+		l.Writes = append(l.Writes, storage.Write{Rel: rel, Text: f.text, Body: f.body, Size: f.size})
 		l.Expect = append(l.Expect, storage.Expect{Rel: rel, At: f.at})
 	}
 	cn.PageStore() // opened, as a write may be the first thing cn does

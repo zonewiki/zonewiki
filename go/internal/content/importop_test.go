@@ -305,7 +305,7 @@ func TestImportOptions(t *testing.T) {
 		{".hidden", ""},
 		{"", ""},
 	} {
-		if got := o.FileName(c[0]); got != c[1] {
+		if got, _ := o.FileName(c[0]); got != c[1] {
 			t.Errorf("FileName(%q) = %q, want %q", c[0], got, c[1])
 		}
 	}
@@ -316,7 +316,7 @@ func TestImportOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := shared.FileName("pic.png"); got != "pic.png" {
+	if got, _ := shared.FileName("pic.png"); got != "pic.png" {
 		t.Errorf("a shared import's name: %q", got) // alice's private picture is no clash
 	}
 	if got := shared.FileURL("pic.png"); got != "/_assets/pic.png" {

@@ -5,7 +5,6 @@
 package content
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -17,7 +16,6 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdimport"
@@ -121,12 +119,12 @@ func (cn *Content) ImportOptions(user access.Asker, folder string) (mdimport.Opt
 			}
 			return ""
 		},
-		FileName: func(want string) string {
-			name := cn.freeImportName(to.Up, pagefiles.UploadName(want), given)
+		FileName: func(want string) (string, error) {
+			name, err := cn.freeImportName(to.Up, pagefiles.UploadName(want), given)
 			if name != "" {
 				given[strings.ToLower(name)] = true
 			}
-			return name
+			return name, err
 		},
 		FileURL: func(name string) string { return pagefiles.UploadURL(to.Up, name) },
 	}, nil
@@ -136,13 +134,15 @@ func (cn *Content) ImportOptions(user access.Asker, folder string) (mdimport.Opt
 const importNameTries = 1000
 
 // freeImportName: name, or with a number before its extension (deck-2.pdf,
-// deck-3.pdf …), as FreeUploadName gives it: free in the place's uploads
-// (UploadPath, no file there) and not given (by its lower case: two names
+// deck-3.pdf …), as freeUploadName gives it: free in the place's uploads
+// (SeeUpload: no file there) and not given (by its lower case: two names
 // that differ only in case are one file where file names ignore it). ""
-// for name "" or none found.
-func (cn *Content) freeImportName(up place.Place, name string, given map[string]bool) string {
+// for name "" or none found; an error where the store can't look at a
+// name (a link there, a folder it can't read): the import is refused with
+// its cause, never the file left out as nameless.
+func (cn *Content) freeImportName(up place.Place, name string, given map[string]bool) (string, error) {
 	if name == "" {
-		return ""
+		return "", nil
 	}
 	ext := pagefiles.Suffix(name)
 	stem := strings.TrimSuffix(name, ext)
@@ -154,11 +154,18 @@ func (cn *Content) freeImportName(up place.Place, name string, given map[string]
 		if given[strings.ToLower(try)] {
 			continue
 		}
-		if _, have, err := cn.writableUploadPath(up, try); err == nil && have == nil {
-			return try
+		_, there, err := cn.SeeUpload(up, try)
+		switch {
+		case errors.Is(err, errNoUpload):
+			return "", nil // no upload's name there: left out, as before
+		case err != nil:
+			oplog.Logf("an import's file %s can't be named: %v", try, err)
+			return "", refusal.Refuse(msgImportUploadUnwritable, try)
+		case !there:
+			return try, nil
 		}
 	}
-	return ""
+	return "", nil
 }
 
 // ImportOp writes an import's plan (the converter's, of the folder src)
@@ -178,8 +185,8 @@ func (cn *Content) freeImportName(up place.Place, name string, given map[string]
 // names are in its pages' links, so one uploaded meanwhile refuses the
 // import rather than being overwritten or the file renamed), a source that
 // is no file, and a wiki without room for the files and the pages together
-// (CheckRoom). Files written for pages WritePagesOp then refuses are
-// removed again. Returns how many pages had text kept (the home).
+// (CheckRoom). The files land with the pages, in one landing
+// (WritePagesOp's files): all or none. Returns how many pages had text kept (the home).
 func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Plan, src fs.FS, from, suffix string) (kept int, err error) {
 	to, err := cn.checkImportFolder(user, folder)
 	if err != nil {
@@ -197,23 +204,20 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 		pages = append(pages, PageWrite{Slug: p.Slug, Text: p.Text, IsNew: true})
 		room += int64(len(p.Text))
 	}
-	// The uploads' lock (after PagesMu and the task files' lock, before
-	// CommitMu) from the names' check to the commit: no upload takes one
-	// meanwhile.
-	cn.UploadMu.Lock()
-	defer cn.UploadMu.Unlock()
-	var files []importUpload
+	// Each file new (an Expect of the zero stamp, under the store's lock):
+	// one uploaded meanwhile refuses the import, never overwritten.
+	var files []fileLand
 	names := map[string]bool{}
 	for _, f := range plan.Files {
-		dest, have, err := cn.writableUploadPath(to.Up, f.Name)
-		if errors.Is(err, errNoUpload) || names[strings.ToLower(f.Name)] {
+		rel, ok := cn.UploadPath(to.Up, f.Name)
+		if !ok || names[strings.ToLower(f.Name)] {
 			return 0, refusal.Refuse(msgImportBadUploadName, f.Name)
 		}
 		names[strings.ToLower(f.Name)] = true
-		if err != nil {
-			oplog.Logf("an import's file %s can't be written: %v", f.Name, err)
-			return 0, refusal.Refuse(msgImportBadUploadName, f.Name) // a link there, or what can't be looked at
-		} else if have != nil {
+		if _, there, err := cn.SeeUpload(to.Up, f.Name); err != nil {
+			oplog.Logf("an import's file %s can't be written: %v", rel, err)
+			return 0, refusal.Refuse(msgImportUploadUnwritable, f.Name) // a link there, or what can't be looked at
+		} else if there {
 			return 0, refusal.RefuseAs(refusal.RefusedExists, msgImportUploadedMeanwhile, f.Name)
 		}
 		if !fs.ValidPath(f.Src) {
@@ -223,7 +227,7 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 		if err != nil || !st.Mode().IsRegular() {
 			return 0, refusal.Refuse(msgImportNoSuchFile, f.Src)
 		}
-		files = append(files, importUpload{f.Src, dest})
+		files = append(files, fileLand{path: filepath.Join(cn.WikiRoot(), filepath.FromSlash(rel)), body: importBody(src, f.Src), size: st.Size()})
 		room += st.Size()
 	}
 	if err := cn.CheckRoom(room); err != nil {
@@ -231,22 +235,6 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 	}
 	home, homeAt, err := cn.importHome(user, to)
 	if err != nil {
-		return 0, err
-	}
-	dir := cn.uploadDir(to.Up)
-	madeDir := !pagefiles.Exists(dir)
-	written, err := cn.copyNewFiles(src, files)
-	removeFiles := func() {
-		for _, p := range written {
-			_ = os.Remove(p)
-		}
-		if madeDir {
-			_ = os.Remove(dir) // only when empty: nothing else was put there
-		}
-		cn.ForgetUsage()
-	}
-	if err != nil {
-		removeFiles()
 		return 0, err
 	}
 	pages = append(pages, PageWrite{Slug: to.home, Text: WithLineAdded(home, ImportLine(folder, plan.Index.Slug, from)), At: homeAt})
@@ -257,11 +245,23 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 	if len(files) > 0 {
 		message += " and " + history.Counted(len(files), "file", "files")
 	}
-	kept, err = cn.WritePagesOp(user, PagesWrite{Pages: pages, Message: commitwords.PagesImported.Say(message, history.OnOneLine(from, len(from))) + suffix, What: to.home, also: written, quiet: true, door: doorImport})
-	if err != nil && !pagefiles.WrittenAnyway(err) {
-		removeFiles()
-	}
+	kept, err = cn.WritePagesOp(user, PagesWrite{Pages: pages, Message: commitwords.PagesImported.Say(message, history.OnOneLine(from, len(from))) + suffix, What: to.home, files: files, quiet: true, door: doorImport})
 	return kept, err
+}
+
+// importBody: the body of an import's file src in the converter's folder
+// from (storage.Write's Body): opened each time the store calls it, read
+// whole into w, closed.
+func importBody(from fs.FS, src string) func(w io.Writer) error {
+	return func(w io.Writer) error {
+		f, err := from.Open(src)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		_, err = io.Copy(w, f)
+		return err
+	}
 }
 
 // importHome: the text of the import's home page, made first when it
@@ -315,41 +315,4 @@ func WithLineAdded(text, line string) string {
 		text += "\n"
 	}
 	return text + line + "\n"
-}
-
-// importUpload: a file an import copies: its name in the source, and
-// where it goes.
-type importUpload struct{ src, dest string }
-
-// copyNewFiles copies each of files from src to its dest, which must not
-// be there (an upload is never overwritten), each whole before it is
-// named: first all of them into temp files beside their dests, synced to
-// disk where ZONE_SYNC is on, many at a time (atomicfile.StageNew), then
-// each named in turn, so that an import waits for the disk about once,
-// not once a file, and a crash of the host never leaves a name on bytes
-// not on disk. Returns the dests named, those named before a failure too
-// (err), for the caller to take away; no temp file is left.
-func (cn *Content) copyNewFiles(src fs.FS, files []importUpload) (written []string, err error) {
-	paths := make([]string, len(files))
-	for i, f := range files {
-		if err := os.MkdirAll(filepath.Dir(f.dest), 0o777); err != nil {
-			return nil, err
-		}
-		paths[i] = f.dest
-	}
-	staged, errs := atomicfile.StageNew(paths, func(i int) (io.ReadCloser, error) { return src.Open(files[i].src) }, cn.Cfg.Sync)
-	for i, s := range staged {
-		err = cmp.Or(err, errs[i])
-		switch {
-		case s == nil:
-		case err != nil:
-			s.Drop()
-		default:
-			if err = s.Place(); err == nil {
-				written = append(written, paths[i])
-				cn.Added(s.Size)
-			}
-		}
-	}
-	return written, err
 }

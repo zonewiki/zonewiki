@@ -163,6 +163,17 @@ type History interface {
 	TextAt(ctx context.Context, v Version, rel string) (string, error)
 	// OpenAt: the file rel as v has it, byte for byte.
 	OpenAt(ctx context.Context, v Version, rel string) (io.ReadCloser, error)
+	// CopyAt: the file rel as v has it, byte for byte, written into w as
+	// it is read (never held whole: an undo's upload, Write.Body); w's
+	// error as it is.
+	CopyAt(ctx context.Context, v Version, rel string, w io.Writer) error
+	// SizeAt: the bytes of the file rel as v has it, none of them read.
+	SizeAt(ctx context.Context, v Version, rel string) (int64, error)
+	// SameAt: the file rel on hand now holds the bytes v has it with
+	// (git: the blob ids are equal), told without holding either; an
+	// error where it can't tell (the file unreadable, git failing), never
+	// "the same", nor "not".
+	SameAt(ctx context.Context, v Version, rel string) (bool, error)
 	// Diff: a unified diff; "" for no difference.
 	Diff(ctx context.Context, ask DiffAsk) (string, error)
 	// Deleted: the removals and moves away ask picks, newest first, the

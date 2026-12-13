@@ -5,17 +5,16 @@
 package content
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
@@ -340,10 +339,12 @@ func (cn *Content) UndoFileRefusal(user access.Asker, v, short string, c history
 // the changes, or nothing where they made it.
 type undoStep struct {
 	Slug, Path string
-	Text       *string       // nil: the page or upload is taken away
-	upload     string        // an upload: its path in the wiki, and its
-	newest     string        // latest commit, one of these changes
-	at         storage.Stamp // a page: the stamp of the plan's read of it, which its write rests on
+	Text       *string                 // nil: the page is taken away (an upload: with body nil)
+	body       func(w io.Writer) error // an upload's bytes from before, streamed from the history (CopyAt)
+	size       int64                   // body's bytes
+	upload     string                  // an upload: its path in the wiki, and its
+	newest     string                  // latest commit, one of these changes
+	at         storage.Stamp           // the stamp of the plan's read of it, which its write rests on
 }
 
 // undoPlan: what an undo will do, worked out and not yet done (planUndo):
@@ -359,6 +360,7 @@ type undoPlan struct {
 	Tasks   []*tasklogic.TaskUndo
 	Done    *history.Undone
 	parents map[string]storage.Version // of a change, its first parent: what was before it (parentOf)
+	unread  string                     // an upload whose bytes from before the history couldn't give as they were written (its body)
 }
 
 // parentOf: the version before the change sha (its first parent), asked
@@ -382,30 +384,25 @@ func (p *undoPlan) parentOf(ctx context.Context, h storage.History, sha string) 
 	return c.Parents[0], nil
 }
 
-// before: the file rel as it was before the change sha: a page's text
-// (asText: its line ends "\n", TextAt) or an upload's bytes (OpenAt, byte
-// for byte); an error where it can't be read (never an empty file in its
-// place).
-func (p *undoPlan) before(cn *Content, sha, rel string, asText bool) (string, error) {
+// before: the page rel as it was before the change sha (its line ends
+// "\n", TextAt); an error where it can't be read (never an empty text in
+// its place).
+func (p *undoPlan) before(cn *Content, sha, rel string) (string, error) {
+	h, parent, err := p.parentIn(cn, sha)
+	if err != nil {
+		return "", err
+	}
+	return h.TextAt(context.Background(), parent, rel)
+}
+
+// parentIn: the history, and what was before the change sha in it.
+func (p *undoPlan) parentIn(cn *Content, sha string) (storage.History, storage.Version, error) {
 	h, err := cn.undoHistory()
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
-	ctx := context.Background()
-	parent, err := p.parentOf(ctx, h, sha)
-	if err != nil {
-		return "", err
-	}
-	if asText {
-		return h.TextAt(ctx, parent, rel)
-	}
-	f, err := h.OpenAt(ctx, parent, rel)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(f)
-	return string(b), err
+	parent, err := p.parentOf(context.Background(), h, sha)
+	return h, parent, err
 }
 
 // shas: the changes, by their commits.
@@ -473,15 +470,14 @@ func (cn *Content) PlanUndo(a *undoAsk) (*undoPlan, error) {
 func (p *undoPlan) file(cn *Content, a *undoAsk, rel string, history history.FileHistory, dirty uncommitted) error {
 	slug, path := strings.TrimSuffix(rel, ".md"), filepath.Join(cn.Cfg.Data, rel)
 	at, isUpload := a.uploads[rel]
+	var now *storage.FileInfo // an upload as it is now (Files.Stat), nil: not there
 	if isUpload {
 		slug = rel // what the refusals name
-		var err error
-		if path, _, err = cn.writableUploadPath(at, pagefiles.BaseName(rel)); err != nil {
-			if !errors.Is(err, errNoUpload) {
-				oplog.Logf("an undo can't write %s: %v", rel, err)
-			}
-			return refusal.Refuse(msgUndoNotAnUpload, rel) // nor through a link, nor where it can't be looked at
+		info, err := cn.undoUploadNow(at, rel)
+		if err != nil {
+			return err
 		}
+		now = info
 	}
 	ours := a.How[rel]
 	last, err := cn.undoLastOf(history, rel, len(ours))
@@ -506,41 +502,77 @@ func (p *undoPlan) file(cn *Content, a *undoAsk, rel string, history history.Fil
 	}
 	oldest := last[len(last)-1]
 	if isUpload {
-		return p.upload(cn, rel, path, last[0], oldest, ours[oldest] == 'A')
+		return p.upload(cn, rel, path, last[0], oldest, ours[oldest] == 'A', now)
 	}
 	return p.page(cn, rel, path, oldest, ours[oldest] == 'A')
 }
 
-// upload: the upload rel (at path) as it was before the change oldest:
-// gone again where the changes added it, else its bytes from before,
-// unless it already is so. The bytes, as they are and as they were: no
-// text is read.
-func (p *undoPlan) upload(cn *Content, rel, path, newest, oldest string, added bool) error {
-	current, err := os.ReadFile(path)
-	there := err == nil
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+// undoUploadNow: the upload rel of the place at as it is now, as the
+// store has it (Files.Stat: no link on the way or at its place), nil
+// where it isn't there; a refusal for a name no upload of it can have,
+// and for what the store can't look at (logged), never "not there".
+func (cn *Content) undoUploadNow(at place.Place, rel string) (*storage.FileInfo, error) {
+	if kept, ok := cn.UploadPath(at, pagefiles.BaseName(rel)); !ok || kept != rel {
+		return nil, refusal.Refuse(msgUndoNotAnUpload, rel)
 	}
+	info, err := cn.FileStore().Stat(context.Background(), rel)
+	switch {
+	case errors.Is(err, storage.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		oplog.Logf("an undo can't write %s: %v", rel, err)
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUnwritable, rel) // nor through a link
+	}
+	return &info, nil
+}
+
+// upload: the upload rel (at path; now: as it is, nil where it isn't
+// there) as it was before the change oldest: gone again where the changes
+// added it, else its bytes from before, unless it already is so (SameAt:
+// git compares, nothing is held). Its bytes are streamed from the history
+// when they are written (CopyAt), never read whole here; its write rests
+// on now's stamp.
+func (p *undoPlan) upload(cn *Content, rel, path, newest, oldest string, added bool, now *storage.FileInfo) error {
 	s := undoStep{Slug: rel, Path: path, upload: rel, newest: newest}
+	var size int64
+	if now != nil {
+		s.at, size = now.At, now.Size
+	}
 	if added {
-		if !there {
+		if now == nil {
 			return nil
 		}
 		p.Steps = append(p.Steps, s)
 		p.Done.FilesGone = append(p.Done.FilesGone, rel)
 		return nil
 	}
-	before, err := p.before(cn, oldest, rel, false)
+	h, parent, err := p.parentIn(cn, oldest)
+	if err == nil {
+		s.size, err = h.SizeAt(context.Background(), parent, rel)
+	}
 	if err != nil {
 		oplog.Logf("an undo can't read %s before %s: %v", rel, mdtext.RunePrefix(oldest, 7), err)
 		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUnreadable, rel)
 	}
-	if there && bytes.Equal(current, []byte(before)) {
+	if now != nil {
+		same, err := h.SameAt(context.Background(), parent, rel)
+		if err != nil {
+			oplog.Logf("an undo can't compare %s with it before %s: %v", rel, mdtext.RunePrefix(oldest, 7), err)
+			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUnreadable, rel)
+		}
+		if same {
+			return nil
+		}
+	}
+	s.body = func(w io.Writer) error {
+		if err := h.CopyAt(context.Background(), parent, rel, w); err != nil {
+			p.unread = cmp.Or(p.unread, rel)
+			return err
+		}
 		return nil
 	}
-	s.Text = &before
 	p.Steps = append(p.Steps, s)
-	p.Grows += int64(len(before) - len(current))
+	p.Grows += s.size - size
 	p.Done.FilesBack = append(p.Done.FilesBack, rel)
 	return nil
 }
@@ -565,7 +597,7 @@ func (p *undoPlan) page(cn *Content, rel, path, oldest string, made bool) error 
 		p.Done.Gone = append(p.Done.Gone, slug)
 		return nil
 	}
-	before, err := p.before(cn, oldest, rel, true)
+	before, err := p.before(cn, oldest, rel)
 	if err != nil {
 		oplog.Logf("an undo can't read %s before %s: %v", rel, mdtext.RunePrefix(oldest, 7), err)
 		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoTextUnreadable, slug)
@@ -600,12 +632,10 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 		done.TasksBack, done.TasksGone, done.TasksReturned = tw.Back, tw.Gone, tw.Returned
 	}
 	if uploads := len(done.FilesBack) + len(done.FilesGone); uploads > 0 {
-		// An upload isn't written under PagesMu but under uploadMu (after
-		// the task files' lock, before CommitMu, as StoreUpload takes it
-		// before its commit): each still as these changes left it, so one
-		// uploaded meanwhile isn't overwritten.
-		cn.UploadMu.Lock()
-		defer cn.UploadMu.Unlock()
+		// Each upload still as these changes left it in the history (one
+		// changed since by a commit, or holding what isn't committed, is
+		// refused); its write rests on the plan's stamp of it, under the
+		// store's lock, so one uploaded meanwhile isn't overwritten.
 		if err := cn.uploadsAsLeft(plan, uploads); err != nil {
 			return nil, err
 		}
@@ -614,7 +644,7 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 	// HEAD by now may be another's commit, made right after.
 	var sha string
 	var err error
-	if tw == nil && len(done.FilesBack)+len(done.FilesGone) == 0 {
+	if tw == nil {
 		sha, err = cn.landUndo(user, plan, message+suffix)
 	} else {
 		sha, err = cn.undoWrittenAbove(user, plan, tw, message+suffix)
@@ -626,8 +656,8 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 }
 
 // undoWrittenAbove: an undo with tasks (tw: in the tasks' commit,
-// WriteBothCommitted) or uploads, which the store takes as Writes only
-// once B6.2b and B6.1d2 land: the plan's pages and uploads written here
+// WriteBothCommitted), which the store takes as Writes only once B6.1d2
+// lands: the plan's pages and uploads written here
 // (write), then committed with message. The version made.
 func (cn *Content) undoWrittenAbove(user access.Asker, plan *undoPlan, tw *tasklogic.TaskUndoWrite, message string) (string, error) {
 	paths, err := plan.write(cn, user)
@@ -637,21 +667,18 @@ func (cn *Content) undoWrittenAbove(user access.Asker, plan *undoPlan, tw *taskl
 	if len(plan.Steps) > 0 {
 		cn.ForgetUsage()
 	}
-	if tw != nil {
-		return cn.TaskFiles.WriteBothCommitted(user, tw.Active, tw.Closed, message, paths...)
-	}
-	sha, err := cn.Land(store.Landing{User: user.Name, Message: message, Paths: paths})
-	return sha, pagefiles.NotCommitted(err)
+	return cn.TaskFiles.WriteBothCommitted(user, tw.Active, tw.Closed, message, paths...)
 }
 
-// landUndo: the plan's pages (no upload) written or taken away by user,
-// in one commit (landFiles): all or none, each page resting on the plan's
-// read of it, so one changed since is not written over (refused as
-// changed since, nothing written). The version made.
+// landUndo: the plan's pages and uploads written or taken away by user,
+// in one commit (landFiles): all or none, each resting on the plan's read
+// of it, so one changed since is not written over (refused as changed
+// since, nothing written); an upload's bytes streamed from the history
+// (its body). The version made.
 func (cn *Content) landUndo(user access.Asker, plan *undoPlan, message string) (string, error) {
 	files := make([]fileLand, len(plan.Steps))
 	for i, s := range plan.Steps {
-		files[i] = fileLand{path: s.Path, text: s.Text, at: s.at}
+		files[i] = fileLand{path: s.Path, text: s.Text, body: s.body, size: s.size, at: s.at}
 	}
 	written, landed, err := cn.landFiles(user, files, FileWrites{}, store.Landing{User: user.Name, Message: message, Restores: true})
 	if len(written) > 0 {
@@ -659,6 +686,9 @@ func (cn *Content) landUndo(user access.Asker, plan *undoPlan, message string) (
 	}
 	if cn.ChangedMeanwhile(err) {
 		return "", cn.undoChangedRefusal(plan)
+	}
+	if err != nil && plan.unread != "" && !pagefiles.WrittenAnyway(err) {
+		return "", refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUnreadable, plan.unread) // logged by the landing
 	}
 	return landed.version, err
 }
@@ -671,11 +701,21 @@ func (cn *Content) undoChangedRefusal(plan *undoPlan) error {
 	first := ""
 	for _, s := range plan.Steps {
 		first = cmp.Or(first, s.Slug)
-		if at, err := cn.pageStamp(s.Slug); err != nil && !errors.Is(err, storage.ErrNotExist) || at != s.at {
+		if at, err := cn.undoStampNow(s); err != nil && !errors.Is(err, storage.ErrNotExist) || at != s.at {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, s.Slug)
 		}
 	}
 	return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, first)
+}
+
+// undoStampNow: the stamp step s's file has now (a page's, an upload's
+// by the store's Files.Stat); the zero one where it isn't there.
+func (cn *Content) undoStampNow(s undoStep) (storage.Stamp, error) {
+	if s.upload == "" {
+		return cn.pageStamp(s.Slug)
+	}
+	info, err := cn.FileStore().Stat(context.Background(), s.upload)
+	return info.At, err
 }
 
 // write: the plan's pages and uploads written or taken away by user
@@ -683,17 +723,43 @@ func (cn *Content) undoChangedRefusal(plan *undoPlan) error {
 // too, WriteBothCommitted) or uploads; the paths it was to write.
 func (p *undoPlan) write(cn *Content, user access.Asker) ([]string, error) {
 	paths := make([]string, len(p.Steps))
-	files := make([]pagefiles.FileWrite, len(p.Steps))
+	var files []pagefiles.FileWrite
 	for i, s := range p.Steps {
-		paths[i], files[i] = s.Path, pagefiles.FileWrite{Path: s.Path, Text: s.Text}
+		paths[i] = s.Path
+		if s.body == nil {
+			files = append(files, pagefiles.FileWrite{Path: s.Path, Text: s.Text})
+		}
 	}
 	if _, failed, err := cn.WriteFiles(user, FileWrites{Files: files}); err != nil || failed != nil {
 		return nil, errors.Join(err, failed)
 	}
+	for _, s := range p.Steps {
+		if s.body != nil {
+			if err := undoWriteBody(cn.Cfg.Sync, s); err != nil {
+				return nil, err
+			}
+		}
+	}
 	return paths, nil
 }
 
-// uploadsAsLeft: ApplyUndo's check, under UploadMu, that each upload of
+// undoWriteBody: the upload of step s written at its path from its body
+// (streamed from the history), whole or not at all (atomicfile.WriteFrom;
+// synced where sync): an undo with tasks, until B6.1d2.
+func undoWriteBody(sync bool, s undoStep) error {
+	r, w := io.Pipe()
+	go func() {
+		_ = w.CloseWithError(storage.WriteBody(storage.Write{Rel: s.upload, Body: s.body, Size: s.size}, w))
+	}()
+	defer r.Close()
+	write := atomicfile.WriteFrom
+	if sync {
+		write = atomicfile.WriteFromSynced
+	}
+	return write(s.Path, r, 0)
+}
+
+// uploadsAsLeft: ApplyUndo's check that each upload of
 // plan is still as these changes left it (refused where one changed
 // since, or holds what isn't committed, or git can't say).
 func (cn *Content) uploadsAsLeft(plan *undoPlan, uploads int) error {

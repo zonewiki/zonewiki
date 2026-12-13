@@ -110,6 +110,7 @@ func RunHistory(t *testing.T, store string, st storage.Pages, kit HistoryKit) {
 		"Change":           historyChange,
 		"Changes":          historyBatch,
 		"TextAt":           historyTextAt,
+		"CopySizeSameAt":   historyCopySizeSameAt,
 		"Diff":             historyDiff,
 		"Deleted":          historyDeleted,
 		"Unversioned":      historyUnversionedFiles,
@@ -459,6 +460,44 @@ func historyTextAt(t *testing.T, h storage.History, v []storage.Version) {
 	}
 	if _, err := h.TextAt(ctx, "0000000000000000000000000000000000000001", "index.md"); !errors.Is(err, storage.ErrNoVersion) {
 		t.Errorf("TextAt of an unknown version: %v, want ErrNoVersion", err)
+	}
+}
+
+// CopyAt, SizeAt, SameAt: a file as a version has it, streamed byte for
+// byte, its size, and whether the file on hand now holds it; ErrNotExist
+// where the version hasn't it (a folder neither); SameAt an error, never
+// an answer, where the file isn't on hand.
+func historyCopySizeSameAt(t *testing.T, h storage.History, v []storage.Version) {
+	ctx := context.Background()
+	var b strings.Builder
+	if err := h.CopyAt(ctx, v[0], "index.md", &b); err != nil || b.String() != "# Home\r\nline\r\n" {
+		t.Errorf("CopyAt: %q %v, want the bytes as written", b.String(), err)
+	}
+	if n, err := h.SizeAt(ctx, v[0], "index.md"); err != nil || n != int64(len("# Home\r\nline\r\n")) {
+		t.Errorf("SizeAt: %d %v", n, err)
+	}
+	for _, c := range []struct {
+		v    storage.Version
+		rel  string
+		same bool
+	}{{v[4], "Other/y.md", true}, {v[0], "index.md", false}, {v[1], "notes/c.md", false}} {
+		if same, err := h.SameAt(ctx, c.v, c.rel); err != nil && c.rel != "notes/c.md" || err == nil && same != c.same {
+			t.Errorf("SameAt(%s): %v %v, want %v", c.rel, same, err, c.same)
+		}
+	}
+	if same, err := h.SameAt(ctx, v[0], "notes/a.md"); err == nil {
+		t.Errorf("SameAt of a file not on hand: %v and no error", same)
+	}
+	for _, rel := range []string{"notes/a.md", "notes", "none.md", "../x.md"} {
+		if err := h.CopyAt(ctx, v[3], rel, io.Discard); !errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("CopyAt(%s): %v, want ErrNotExist", rel, err)
+		}
+		if _, err := h.SizeAt(ctx, v[3], rel); !errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("SizeAt(%s): %v, want ErrNotExist", rel, err)
+		}
+		if _, err := h.SameAt(ctx, v[3], rel); !errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("SameAt(%s): %v, want ErrNotExist", rel, err)
+		}
 	}
 }
 

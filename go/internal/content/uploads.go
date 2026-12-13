@@ -9,23 +9,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/atomicfile"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -292,65 +287,28 @@ func (cn *Content) MayUpload(user access.Asker, owner place.Place) error {
 	return nil
 }
 
-// StoreUpload writes an upload to a place's uploads (uploadDir) and commits
-// it as user, the commit's message ending with via (" (MCP)" for a tool's).
-// The caller found the place user's (UploadPlace, TaskUploadPlace); one
-// they don't write in (an ended space) refuses here, for every door
-// (MayUpload). A wiki with no room for it refuses (CheckRoom).
-func (cn *Content) StoreUpload(user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string) error {
-	if err := cn.MayUpload(user, owner); err != nil {
-		return err
-	}
-	if _, ok := cn.UploadPath(owner, filename); !ok {
-		return refusal.Refuse(msgUploadBadName, filename)
-	}
-	cn.UploadMu.Lock()
-	defer cn.UploadMu.Unlock()
-	dest, have, err := cn.writableUploadPath(owner, filename)
-	if err != nil {
-		oplog.Logf("an upload to %s can't be written: %v", cn.keptRel(owner, filename), err)
-		return refusal.Refuse(msgUploadBadName, filename) // a link there, or what can't be looked at
-	}
-	// What it adds: its size, less the file's it replaces.
-	size, _ := src.Seek(0, io.SeekEnd)
-	if _, err := src.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	if have != nil {
-		size -= have.Size
-	}
-	if err := cn.CheckRoom(size); err != nil {
-		return err
-	}
-	// Whole or not at all: a write cut off (a full disk) leaves the file
-	// that was there, or none; its bytes on disk before its rename where
-	// ZONE_SYNC is on.
-	write := atomicfile.WriteFrom
-	if cn.Cfg.Sync {
-		write = atomicfile.WriteFromSynced
-	}
-	if err := write(dest, src, 0); err != nil {
-		return err
-	}
-	name := filename
-	if !owner.Shared() {
-		name = cn.keptRel(owner, filename)
-	}
-	cn.Added(size)
-	// Written; a commit that fails is said, as for any write (NotCommitted).
-	_, err = cn.Land(store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via, Paths: []string{dest}})
-	return pagefiles.NotCommitted(err)
-}
+// UploadSeen: what an upload's "replace?" question saw at its name
+// (SeeUpload): the stamp of the file there, the zero one for none. The
+// upload rests on it (StoreUpload): a file put there or changed since is
+// not written over. UploadSeen{}: nothing is to be there.
+type UploadSeen struct{ at storage.Stamp }
 
-// FreeUploadName: filename, or with a number before its extension
-// (deck-2.pdf, deck-3.pdf …) when the place's uploads have a file of that name:
-// an upload that asks nobody (an assistant's) never replaces a file.
-func (cn *Content) FreeUploadName(owner place.Place, filename string) string {
-	stem, ext := filename, pagefiles.Suffix(filename)
-	stem = strings.TrimSuffix(stem, ext)
-	name := filename
-	for n := 2; pagefiles.Exists(filepath.Join(cn.uploadDir(owner), name)); n++ {
-		name = stem + "-" + strconv.Itoa(n) + ext
+// SeeUpload: whether a file has the name filename in the uploads of p, as
+// the store has it (Files.Stat), and what a write over it rests on.
+// errNoUpload for a name UploadPath refuses; the store's error for a link
+// there or on the way, a folder, or what it can't look at: never "not
+// there".
+func (cn *Content) SeeUpload(p place.Place, filename string) (seen UploadSeen, there bool, err error) {
+	rel, ok := cn.UploadPath(p, filename)
+	if !ok {
+		return UploadSeen{}, false, errNoUpload
 	}
-	return name
+	info, err := cn.FileStore().Stat(context.Background(), rel)
+	switch {
+	case errors.Is(err, storage.ErrNotExist):
+		return UploadSeen{}, false, nil
+	case err != nil:
+		return UploadSeen{}, false, err
+	}
+	return UploadSeen{info.At}, true, nil
 }

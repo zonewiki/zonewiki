@@ -51,7 +51,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	cn := importOpContent(t)
 	main := cn.PlaceOf("index")
 	body := bytes.Repeat([]byte("n"), 64<<10)
-	err := cn.StoreUpload(access.AsUser("alice"), main, "new.bin", &moveCutReader{bytes.NewReader(body), 4096}, "")
+	err := cn.StoreUpload(access.AsUser("alice"), main, "new.bin", &moveCutReader{bytes.NewReader(body), 4096}, "", UploadSeen{})
 	if err == nil {
 		t.Fatal("a cut-off upload was stored")
 	}
@@ -60,7 +60,11 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	}
 	old := bytes.Repeat([]byte("o"), 4000)
 	putFile(t, cn, "_assets/old.bin", old)
-	if err := cn.StoreUpload(access.AsUser("alice"), main, "old.bin", &moveCutReader{bytes.NewReader(body), 4096}, ""); err == nil {
+	seen, _, err := cn.SeeUpload(main, "old.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.StoreUpload(access.AsUser("alice"), main, "old.bin", &moveCutReader{bytes.NewReader(body), 4096}, "", seen); err == nil {
 		t.Fatal("a cut-off overwrite was stored")
 	}
 	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "_assets/old.bin")); !bytes.Equal(got, old) {
@@ -69,7 +73,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	if names := moveAssetNames(t, cn); len(names) != 1 {
 		t.Errorf("a cut-off overwrite left %q", names)
 	}
-	if err := cn.StoreUpload(access.AsUser("alice"), main, "old.bin", bytes.NewReader(body), ""); err != nil {
+	if err := cn.StoreUpload(access.AsUser("alice"), main, "old.bin", bytes.NewReader(body), "", seen); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "_assets/old.bin")); !bytes.Equal(got, body) {

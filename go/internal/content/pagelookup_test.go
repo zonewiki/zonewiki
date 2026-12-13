@@ -31,26 +31,26 @@ func TestFreeUploadNameNeverTakesAFilesName(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := cn.FreeUploadName(main, "deck.pdf"); got != "deck.pdf" {
+	if got, _ := cn.freeUploadName(main, "deck.pdf"); got != "deck.pdf" {
 		t.Errorf("nothing there: %q", got)
 	}
 	put(cn.uploadDir(main), "deck.pdf")
-	if got := cn.FreeUploadName(main, "deck.pdf"); got != "deck-2.pdf" {
+	if got, _ := cn.freeUploadName(main, "deck.pdf"); got != "deck-2.pdf" {
 		t.Errorf("deck.pdf there: %q", got)
 	}
 	put(cn.uploadDir(main), "deck-2.pdf")
-	if got := cn.FreeUploadName(main, "deck.pdf"); got != "deck-3.pdf" {
+	if got, _ := cn.freeUploadName(main, "deck.pdf"); got != "deck-3.pdf" {
 		t.Errorf("deck.pdf and deck-2.pdf there: %q", got)
 	}
 	put(cn.uploadDir(main), "README")
-	if got := cn.FreeUploadName(main, "README"); got != "README-2" {
+	if got, _ := cn.freeUploadName(main, "README"); got != "README-2" {
 		t.Errorf("a name without an extension: %q", got)
 	}
-	if got := cn.FreeUploadName(dev, "deck.pdf"); got != "deck.pdf" {
+	if got, _ := cn.freeUploadName(dev, "deck.pdf"); got != "deck.pdf" {
 		t.Errorf("dev's uploads, the main space's deck.pdf aside: %q", got)
 	}
 	put(cn.uploadDir(dev), "deck.pdf")
-	if got := cn.FreeUploadName(dev, "deck.pdf"); got != "deck-2.pdf" {
+	if got, _ := cn.freeUploadName(dev, "deck.pdf"); got != "deck-2.pdf" {
 		t.Errorf("dev's own deck.pdf there: %q", got)
 	}
 }

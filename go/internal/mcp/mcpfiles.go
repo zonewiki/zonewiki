@@ -119,8 +119,8 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 	if limit := min(int64(toolUploadMax), tl.wk.Settings().UploadLimit()); int64(len(data)) > limit {
 		return "", ToolErr("Too large to pass in a tool call: at most " + wiki.FormatSize(limit) + ". " + ticketHint)
 	}
-	name = tl.wk.FreeUploadName(owner, name)
-	if err := tl.wk.StoreUpload(user, owner, name, bytes.NewReader(data), mcpMark(args)); err != nil {
+	name, err = tl.wk.StoreFreeUpload(user, owner, name, bytes.NewReader(data), mcpMark(args))
+	if err != nil {
 		return "", err
 	}
 	return "Uploaded " + name + " (" + wiki.FormatSize(int64(len(data))) + "; " + tl.wk.WhoOpens(owner) + "). " +

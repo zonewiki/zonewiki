@@ -32,32 +32,105 @@ func (s *Store) OpenAt(ctx context.Context, v storage.Version, rel string) (io.R
 	return io.NopCloser(bytes.NewReader(b)), nil
 }
 
-// blobAt: the bytes of rel as v has it; where git can't give them,
-// missing judges why.
+// blobAt: the bytes of rel as v has it (copyAt, into memory).
 func (s *Store) blobAt(ctx context.Context, v storage.Version, rel string) ([]byte, error) {
-	if !versionRE.MatchString(string(v)) {
-		return nil, fmt.Errorf("%q: %w", v, storage.ErrNoVersion)
+	var buf bytes.Buffer
+	if err := s.copyAt(ctx, v, rel, &buf); err != nil {
+		return nil, err
 	}
-	if !storage.CleanRel(rel) {
-		return nil, fmt.Errorf("%q: %w", rel, storage.ErrNotExist)
+	return buf.Bytes(), nil
+}
+
+// CopyAt: storage.History's CopyAt.
+func (s *Store) CopyAt(ctx context.Context, v storage.Version, rel string, w io.Writer) error {
+	return s.copyAt(ctx, v, rel, w)
+}
+
+// copyAt: the bytes of rel as v has it, streamed from git into w; where
+// git can't give them, missing judges why; w's error as it is.
+func (s *Store) copyAt(ctx context.Context, v storage.Version, rel string, w io.Writer) error {
+	if err := s.atRule(v, rel); err != nil {
+		return err
 	}
 	repo, call, err := s.historyRepo(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var buf bytes.Buffer
 	var readErr error
 	r := repo.Stream(ctx, call, func(out io.Reader) bool {
-		_, readErr = io.Copy(&buf, out)
+		_, readErr = io.Copy(w, out)
 		return false
 	}, append(append([]string{}, logConfig...), "cat-file", "blob", "--end-of-options", string(v)+"^{commit}:"+rel)...)
 	switch {
 	case readErr != nil:
-		return nil, fmt.Errorf("gitstore: reading %q in %s: %w", rel, v, readErr)
+		return fmt.Errorf("gitstore: reading %q in %s: %w", rel, v, readErr)
 	case r.Code == 0:
-		return buf.Bytes(), ctx.Err()
+		return ctx.Err()
 	}
-	return nil, s.missing(ctx, string(v), rel, gitFailed("cat-file", r))
+	return s.missing(ctx, string(v), rel, gitFailed("cat-file", r))
+}
+
+// atRule: an error for a version or rel no file of a version can have.
+func (s *Store) atRule(v storage.Version, rel string) error {
+	if !versionRE.MatchString(string(v)) {
+		return fmt.Errorf("%q: %w", v, storage.ErrNoVersion)
+	}
+	if !storage.CleanRel(rel) {
+		return fmt.Errorf("%q: %w", rel, storage.ErrNotExist)
+	}
+	return nil
+}
+
+// SizeAt: storage.History's SizeAt (git cat-file, nothing read).
+func (s *Store) SizeAt(ctx context.Context, v storage.Version, rel string) (int64, error) {
+	_, size, err := s.blobOf(ctx, v, rel)
+	return size, err
+}
+
+// SameAt: storage.History's SameAt: rel's blob in v against git's hash
+// of the file on disk now (git hash-object, which reads it: nothing held
+// in memory here).
+func (s *Store) SameAt(ctx context.Context, v storage.Version, rel string) (bool, error) {
+	id, _, err := s.blobOf(ctx, v, rel)
+	if err != nil {
+		return false, err
+	}
+	r, err := s.historyGit(ctx, "", nil, "hash-object", "--", rel)
+	switch {
+	case err != nil:
+		return false, err
+	case r.Code != 0:
+		return false, gitFailed("hash-object", r)
+	}
+	return strings.TrimSpace(r.Stdout) == id, nil
+}
+
+// blobOf: the id and size of rel's blob as v has it (one cat-file
+// --batch-check, nothing read); where git lists no blob, missing judges
+// why.
+func (s *Store) blobOf(ctx context.Context, v storage.Version, rel string) (id string, size int64, err error) {
+	if err := s.atRule(v, rel); err != nil {
+		return "", 0, err
+	}
+	if strings.ContainsAny(rel, "\n\r") { // one line a question: such a rel can't be asked
+		return "", 0, fmt.Errorf("gitstore: %q in %s can't be asked of git", rel, v)
+	}
+	r, err := s.historyGit(ctx, string(v)+"^{commit}:"+rel+"\n", nil, append(append([]string{}, logConfig...), "cat-file", "--batch-check")...)
+	switch {
+	case err != nil:
+		return "", 0, err
+	case r.Code != 0:
+		return "", 0, gitFailed("cat-file --batch-check", r)
+	}
+	// "<id> blob <size>", or "<what was asked> missing" (nothing, a folder's tree, a commit unknown)
+	f := strings.Fields(r.Stdout)
+	if len(f) != 3 || f[1] != "blob" || !versionRE.MatchString(f[0]) {
+		return "", 0, s.missing(ctx, string(v), rel, fmt.Errorf("gitstore: git lists no blob %q in %s (%q)", rel, v, strings.TrimSpace(r.Stdout)))
+	}
+	if size, err = strconv.ParseInt(f[2], 10, 64); err != nil {
+		return "", 0, fmt.Errorf("gitstore: the size of %q in %s: %w", rel, v, err)
+	}
+	return f[0], size, nil
 }
 
 // missing: why git couldn't give rel as v has it: ErrNoVersion where v

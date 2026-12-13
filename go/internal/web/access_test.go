@@ -230,8 +230,10 @@ func TestAnUploadWaitsForTheEndOfItsSpace(t *testing.T) {
 	wk := gardenWiki(t)
 	code := endsDuring(t, wk, func() int {
 		w := httptest.NewRecorder()
-		web(wk).saveUpload(w, withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice"), strings.NewReader("png"),
-			wk.PlaceOf("spaces/garden/beds"), "a.png")
+		r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")
+		web(wk).saveUpload(w, r, "a.png", func(via string) error {
+			return wk.StoreUpload(userOf(r), wk.PlaceOf("spaces/garden/beds"), "a.png", strings.NewReader("png"), via, wiki.UploadSeen{})
+		})
 		return w.Code
 	})
 	if code != http.StatusForbidden {

@@ -38,6 +38,8 @@ type (
 	Req = content.Req
 	// SeenAt: package content's SeenAt.
 	SeenAt = content.SeenAt
+	// UploadSeen: package content's UploadSeen.
+	UploadSeen = content.UploadSeen
 	// UploadTicket: package content's UploadTicket.
 	UploadTicket = content.UploadTicket
 	// Watched: package content's Watched.
@@ -106,4 +108,6 @@ var (
 	ReadDoc = content.ReadDoc
 	// SplitConfirm: package content's SplitConfirm.
 	SplitConfirm = content.SplitConfirm
+	// UploadedMeanwhile: package content's UploadedMeanwhile.
+	UploadedMeanwhile = content.UploadedMeanwhile
 )

@@ -2412,15 +2412,14 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 // The door's are WriteFiles' own (writeFilesOwn holds that it is their only
 // caller); the import's uploads are new files beside the pages, never one.
 var stagingToday = map[string]int{
-	"internal/content/pageops.go stagedTexts":        1, // the door's: its texts staged, synced
-	"internal/content/pageops.go textBatch.write":    1, // the door's: a staged text put under its name
-	"internal/content/pageops.go textBatch.drop":     1, // the door's: the staged texts not put, taken away
-	"internal/content/pageopsimport.go copyNewFiles": 3, // an import's uploads, staged, put or dropped: no page
-	"internal/gitstore/land.go landPlan.stage":       1, // the git store's Land: its bodies staged before its lock
-	"internal/gitstore/land.go landPlan.stageTexts":  1, // the git store's Land: its texts staged before its lock
-	"internal/gitstore/land.go landPlan.placeOne":    1, // the git store's Land: a staged text placed
-	"internal/gitstore/aside.go asideCopyBack":       2, // the git store's Land: an old file set aside on another file system, staged back and placed
-	"internal/gitstore/land.go landPlan.drop":        1, // the git store's Land: the texts not placed, taken away
+	"internal/content/pageops.go stagedTexts":       1, // the door's: its texts staged, synced
+	"internal/content/pageops.go textBatch.write":   1, // the door's: a staged text put under its name
+	"internal/content/pageops.go textBatch.drop":    1, // the door's: the staged texts not put, taken away
+	"internal/gitstore/land.go landPlan.stage":      1, // the git store's Land: its bodies staged before its lock
+	"internal/gitstore/land.go landPlan.stageTexts": 1, // the git store's Land: its texts staged before its lock
+	"internal/gitstore/land.go landPlan.placeOne":   1, // the git store's Land: a staged text placed
+	"internal/gitstore/aside.go asideCopyBack":      2, // the git store's Land: an old file set aside on another file system, staged back and placed
+	"internal/gitstore/land.go landPlan.drop":       1, // the git store's Land: the texts not placed, taken away
 }
 
 // writeFilesOwn: the helpers of WriteFiles (go/internal/content/pageops.go)

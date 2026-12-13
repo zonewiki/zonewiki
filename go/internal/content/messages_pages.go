@@ -115,6 +115,7 @@ const (
 	msgImportPageOutside       message = "Nothing was imported: “%s” isn't in %s/"
 	msgImportBadUploadName     message = "Nothing was imported: %q can't be an upload's name there"
 	msgImportUploadedMeanwhile message = "Nothing was imported: a file named %q was uploaded there meanwhile. Import again."
+	msgImportUploadUnwritable  message = "Nothing was imported: %q can't be written now (see Zonewiki's log)"
 	// msgImportChangedMeanwhile: a page the import replaces changed
 	// between its look and the write (storage.ErrChanged).
 	msgImportChangedMeanwhile message = "Nothing was imported: “%s” was changed meanwhile. Import again."
@@ -156,6 +157,7 @@ const (
 // Putting an upload back (undoPlan.upload).
 const (
 	msgUndoFileUnreadable message = "%s: the file before the change can't be read."
+	msgUndoFileUnwritable message = "%s can't be put back now (see Zonewiki's log)."
 )
 
 // Putting a page back (undoPlan.page).
@@ -176,7 +178,9 @@ const (
 
 // Storing an upload (StoreUpload).
 const (
-	msgUploadBadName message = "%q can't be an upload's name there"
+	msgUploadBadName     message = "%q can't be an upload's name there"
+	msgUploadUnwritable  message = "%q can't be written now (see Zonewiki's log)"
+	msgUploadedMeanwhile message = "a file named %q was uploaded there meanwhile: nothing was written"
 )
 
 // Moving pages to another space, asked first (MoveQuestion): what moves

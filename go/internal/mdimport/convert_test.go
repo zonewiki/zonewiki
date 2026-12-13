@@ -23,9 +23,9 @@ func options() Options {
 	return Options{
 		Folder:   "my-vault",
 		PagePart: func(p string) bool { return p != "con" && !strings.Contains(p, ":") },
-		FileName: func(want string) string {
+		FileName: func(want string) (string, error) {
 			if want == "bad.bin" {
-				return ""
+				return "", nil
 			}
 			ext := path.Ext(want)
 			name := want
@@ -33,7 +33,7 @@ func options() Options {
 				name = strings.TrimSuffix(want, ext) + "-" + strconv.Itoa(i) + ext
 			}
 			taken[name] = true
-			return name
+			return name, nil
 		},
 		FileURL: func(name string) string { return "/_assets/" + url.PathEscape(name) },
 	}
@@ -587,5 +587,17 @@ func TestCodeSpanHoldsAnyBackticks(t *testing.T) {
 		if got := code(in); got != want {
 			t.Errorf("code(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A file's name that can't be told (FileName's error: the wiki's folder
+// unreadable) fails the conversion with it, never the file left out as
+// having no name.
+func TestConvertFailsWhereAFileNameCantBeTold(t *testing.T) {
+	vault := fstest.MapFS{"a.md": {Data: []byte("# A\n\n![p](pic.png)\n")}, "pic.png": {Data: []byte("png")}}
+	o := options()
+	o.FileName = func(string) (string, error) { return "", errors.New("can't look") }
+	if plan, err := Convert(vault, o); err == nil {
+		t.Errorf("converted: %+v", plan)
 	}
 }

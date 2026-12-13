@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -265,11 +266,11 @@ type PageWrite struct {
 // PagesWrite: what WritePagesOp writes, in one commit.
 type PagesWrite struct {
 	Pages   []PageWrite
-	Message string    // the commit's message, its suffix included
-	What    string    // names the pages in "Save <what>", the commit of text kept first
-	also    []string  // other files to commit along, written by the caller (an import's uploads)
-	quiet   bool      // who the pages name is told nothing (news's mentions.go): an import's text was written elsewhere
-	door    writeDoor // who is told of a page changed meanwhile (changedRefusal's words)
+	Message string     // the commit's message, its suffix included
+	What    string     // names the pages in "Save <what>", the commit of text kept first
+	files   []fileLand // other files written in the same landing, each new (an import's uploads)
+	quiet   bool       // who the pages name is told nothing (news's mentions.go): an import's text was written elsewhere
+	door    writeDoor  // who is told of a page changed meanwhile (changedRefusal's words)
 }
 
 // WritePagesOp writes pages, each new or there already, in one commit:
@@ -281,7 +282,8 @@ type PagesWrite struct {
 // text (CheckRoom; replacing a page's text never asks). What the pages
 // there already held uncommitted is committed first (KeepPendingPages:
 // what, as the note about it names the pages), so the commit holds only
-// this write; also's files go into it too. The pages are landed in one
+// this write; files go into it too, each new (one there now refuses the
+// whole of it as uploaded meanwhile). The pages are landed in one
 // (landFiles): all or none; a page made or changed since it was looked
 // at (or read: At) refuses the whole of it (changedRefusal), and a
 // failure once they are in place says they are written, not committed.
@@ -316,16 +318,37 @@ func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err 
 		}
 		return err
 	}
-	written, _, err := cn.landFiles(user, files, FileWrites{First: keep}, store.Landing{User: user.Name, Message: w.Message, Paths: w.also, Quiet: w.quiet})
+	written, _, err := cn.landFiles(user, append(slices.Clip(files), w.files...), FileWrites{First: keep}, store.Landing{User: user.Name, Message: w.Message, Quiet: w.quiet})
 	for i, p := range w.Pages {
 		if p.IsNew && slices.Contains(written, paths[i]) {
 			cn.Added(int64(len(p.Text)))
 		}
 	}
+	for _, f := range w.files {
+		if slices.Contains(written, f.path) {
+			cn.Added(f.size)
+		}
+	}
 	if cn.ChangedMeanwhile(err) { // never what was written all the same
+		if taken := cn.filesTaken(w.files); taken != nil {
+			return kept, taken
+		}
 		return kept, cn.changedRefusal(w.Pages, files, w.door)
 	}
 	return kept, err
+}
+
+// filesTaken: WritePagesOp's refusal of files (each to be new) where one
+// is there now, or can't be looked at: uploaded meanwhile (an import's
+// words); nil where each is still not there.
+func (cn *Content) filesTaken(files []fileLand) error {
+	for _, f := range files {
+		rel, _ := cn.WikiRel(f.path)
+		if _, err := cn.FileStore().Stat(context.Background(), filepath.ToSlash(rel)); !errors.Is(err, storage.ErrNotExist) {
+			return refusal.RefuseAs(refusal.RefusedExists, msgImportUploadedMeanwhile, pagefiles.BaseName(f.path))
+		}
+	}
+	return nil
 }
 
 // pageToWrite: the file of p and the stamp its write rests on, as

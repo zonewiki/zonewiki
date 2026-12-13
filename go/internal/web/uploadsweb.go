@@ -9,8 +9,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"io"
 	"io/fs"
+	"mime/multipart"
 	"net/http"
 	"strings"
 	"zonewiki/internal/history"
@@ -131,22 +131,21 @@ func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 }
 
 // uploadTaken: whether a file has the name filename in owner's uploads,
-// as the store has it (StatUpload), for the "replace?" question. ok false
-// for a name no upload can have, and for a link there or what the store
-// can't look at (logged): nothing is written then, never "not taken".
-func (sv *Server) uploadTaken(owner wiki.Place, filename string) (taken, ok bool) {
+// as the store has it (SeeUpload), for the "replace?" question, and what
+// the write over it rests on (the stamp it saw). status 0 where it could
+// say; else what the route answers: 400 for a name no upload can have,
+// 500 (logged) for a link there or what the store can't look at: nothing
+// is written then, never "not taken".
+func (sv *Server) uploadTaken(owner wiki.Place, filename string) (seen wiki.UploadSeen, taken bool, status int) {
 	if _, ok := sv.wk.UploadPath(owner, filename); !ok {
-		return false, false
+		return seen, false, http.StatusBadRequest
 	}
-	_, err := sv.wk.StatUpload(owner, filename)
-	switch {
-	case err == nil:
-		return true, true
-	case errors.Is(err, fs.ErrNotExist):
-		return false, true
+	seen, taken, err := sv.wk.SeeUpload(owner, filename)
+	if err != nil {
+		oplog.Logf("an upload to %s can't be written: %v", filename, err)
+		return seen, false, http.StatusInternalServerError
 	}
-	oplog.Logf("an upload to %s can't be written: %v", filename, err)
-	return false, false
+	return seen, taken, 0
 }
 
 func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
@@ -202,7 +201,9 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		raw := make([]byte, 16)
 		_, _ = rand.Read(raw)
 		filename := hex.EncodeToString(raw) + ext
-		if !sv.saveUpload(w, r, f, owner, filename) {
+		if !sv.saveUpload(w, r, filename, func(via string) error {
+			return sv.wk.StoreUpload(userOf(r), owner, filename, f, via, wiki.UploadSeen{})
+		}) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"url": pagefiles.UploadURL(owner, filename)})
@@ -217,21 +218,11 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Bad Request", http.StatusBadRequest) // "..", ".git" and friends: not an asset name
 		return
 	}
-	// An assistant with its token has no dialog to answer: its file gets a
-	// free name, and never replaces one (mcpfiles.go).
-	if byToken(r) {
-		filename = sv.wk.FreeUploadName(owner, filename)
-	}
-	taken, ok := sv.uploadTaken(owner, filename)
+	save, ok := sv.uploadSaver(w, r, f, owner, &filename)
 	if !ok {
-		http.Error(w, "Bad Request", http.StatusBadRequest)
 		return
 	}
-	if taken && r.FormValue("overwrite") != "1" {
-		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": filename})
-		return
-	}
-	if !sv.saveUpload(w, r, f, owner, filename) {
+	if !sv.saveUpload(w, r, filename, save) {
 		return
 	}
 	answer := map[string]string{"url": pagefiles.UploadURL(owner, filename)}
@@ -242,19 +233,52 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, answer)
 }
 
-// saveUpload: StoreUpload for the route, which answers what went wrong.
-// An assistant's upload with its token is marked as an assistant's, as
-// upload_file's is (mcpMark). Under PagesMu, as upload_file is and as the
-// end of a space is (spaceEndRoute): an upload into a space being ended
-// lands before the end, or is refused after it (StoreUpload asks Writes).
-func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, src io.ReadSeeker, owner wiki.Place, filename string) bool {
+// uploadSaver: how apiUpload stores the file f at *filename in owner's
+// uploads. An assistant with its token has no dialog to answer: its file
+// gets a free name (set in *filename once stored), and never replaces one
+// (mcpfiles.go, StoreFreeUpload). A person's goes over the file the
+// "replace?" question saw, or where none was: one put there since (the
+// question is asked outside PagesMu) asks again (saveUpload). ok false:
+// answered (the question, or why it can't be asked).
+func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipart.File, owner wiki.Place, filename *string) (save func(via string) error, ok bool) {
+	if byToken(r) {
+		return func(via string) (err error) {
+			*filename, err = sv.wk.StoreFreeUpload(userOf(r), owner, *filename, f, via)
+			return err
+		}, true
+	}
+	seen, taken, status := sv.uploadTaken(owner, *filename)
+	if status != 0 {
+		http.Error(w, http.StatusText(status), status)
+		return nil, false
+	}
+	if taken && r.FormValue("overwrite") != "1" {
+		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": *filename})
+		return nil, false
+	}
+	return func(via string) error { return sv.wk.StoreUpload(userOf(r), owner, *filename, f, via, seen) }, true
+}
+
+// saveUpload: store (StoreUpload or StoreFreeUpload, handed via) for
+// the route, which answers what went wrong: a file put at filename since
+// the "replace?" question was asked (UploadedMeanwhile) as the question
+// again (409, the conflict the page's dialog answers). An assistant's
+// upload with its token is marked as an assistant's, as upload_file's is
+// (mcpMark). Under PagesMu, as upload_file is and as the end of a space
+// is (spaceEndRoute): an upload into a space being ended lands before the
+// end, or is refused after it (StoreUpload asks Writes).
+func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename string, store func(via string) error) bool {
 	via := ""
 	if byToken(r) {
 		via = " " + history.AssistantMark + history.CommitTrailers(viaOf(r), "")
 	}
 	sv.wk.PagesMu.Lock()
-	err := sv.wk.StoreUpload(userOf(r), owner, filename, src, via)
+	err := store(via)
 	sv.wk.PagesMu.Unlock()
+	if wiki.UploadedMeanwhile(err) {
+		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": filename})
+		return false
+	}
 	if pe, ok := refusal.RefusalOf(err); ok {
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
 		return false

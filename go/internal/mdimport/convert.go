@@ -62,7 +62,7 @@ func Convert(fsys fs.FS, o Options) (*Plan, error) {
 		o.PagePart = func(string) bool { return true }
 	}
 	if o.FileName == nil {
-		o.FileName = func(want string) string { return want }
+		o.FileName = func(want string) (string, error) { return want, nil }
 	}
 	if o.FileURL == nil {
 		o.FileURL = url.PathEscape
@@ -95,7 +95,10 @@ func Convert(fsys fs.FS, o Options) (*Plan, error) {
 		case !c.linked[f]:
 			c.add(&c.rep.LeftOut, fmt.Sprintf("%s: no note links to it", code(f)))
 		default:
-			name := c.o.FileName(path.Base(f))
+			name, err := c.o.FileName(path.Base(f))
+			if err != nil {
+				return nil, err
+			}
 			c.names[f] = name
 			if name == "" {
 				c.add(&c.rep.LeftOut, fmt.Sprintf("%s: no name a file in the wiki can have", code(f)))

@@ -54,6 +54,7 @@ var contentLayerOf = map[string]string{
 	"messages.go":       "shared",
 	"uploads.go":        "shared",
 	"unversioned.go":    "shared",
+	"uploadstore.go":    "pages",
 	"uploadtickets.go":  "shared",
 	"watchfile.go":      "shared",
 	// pages
@@ -127,7 +128,6 @@ var contentAcross = []string{
 	"pages -> tasks: unlistedTaskFiles",  // pageopsrename.go readTagFiles, pageopsrename.go RenameTagOp
 	"shared -> pages: DeletedPage",       // contentstruct.go Content
 	"shared -> pages: baseList",          // contentstruct.go Content, contentstruct.go New
-	"shared -> pages: msgUploadBadName",  // uploads.go StoreUpload
 	"shared -> tasks: Hooks",             // contentstruct.go Content, contentstruct.go New, contentstruct.go NewIn
 	"shared -> tasks: Look",              // contentstruct.go Content
 	"shared -> tasks: SignedIn",          // watchfile.go watcherMoveTo

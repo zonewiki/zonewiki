@@ -1,0 +1,74 @@
+//go:build faultpoints
+
+package content
+
+import (
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+)
+
+// uploadLandingFaultCases: each landing of an upload, an import and an
+// undo with an upload, made in a process whose fault point fails its
+// placing at the write named (ZONE_FAULT), and what each file must hold
+// after it (as before: the take-back).
+var uploadLandingFaultCases = map[string]struct {
+	fault string
+	run   func(t *testing.T, cn *Content) (err error, want map[string]string)
+}{
+	"an upload over a file": {"write:1:fail", func(t *testing.T, cn *Content) (error, map[string]string) {
+		putFile(t, cn, "_assets/a.png", []byte("old"))
+		seen, _, err := cn.SeeUpload(cn.PlaceOf("index"), "a.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cn.StoreUpload(access.AsUser("alice"), cn.PlaceOf("index"), "a.png", strings.NewReader("new"), "", seen),
+			map[string]string{"_assets/a.png": "old"}
+	}},
+	"an import": {"write:6:fail", func(t *testing.T, cn *Content) (error, map[string]string) {
+		_, err := cn.ImportOp(access.AsUser("alice"), "vault", moveVaultPlan("vault"), moveVaultFiles, "", "")
+		return err, map[string]string{"_assets/pic.png": "", "_assets/deck.pdf": "", "vault/index.md": "", "vault/garden.md": "", "index.md": "# Home\n\nWelcome.\n"}
+	}},
+	"an undo of a page and an upload": {"write:2:fail", func(t *testing.T, cn *Content) (error, map[string]string) {
+		sha := uploadLandingUndoable(t, cn, "spaces/~/alice/_assets/x.bin", []byte("one"), []byte("two"))
+		_, err := cn.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil)
+		return err, map[string]string{"spaces/~/alice/Notes.md": "# Notes\n\ntwo\n", "spaces/~/alice/_assets/x.bin": "two"}
+	}},
+}
+
+// Each landing of an upload, an import and an undo with an upload, its
+// placing failed partway (the fault matrix's build, in a process of its
+// own), leaves every file as it was before: refused, all taken back.
+func TestUploadLandingFailedPartwayLeavesWhatWasThere(t *testing.T) {
+	if name := os.Getenv("UPLOAD_LANDING_CASE"); name != "" {
+		c := uploadLandingFaultCases[name]
+		cn := importOpContent(t)
+		err, want := c.run(t, cn)
+		if err == nil {
+			t.Fatal("landed under the fault")
+		}
+		for rel, text := range want {
+			if got := uploadLandingFile(t, cn, rel); got != text {
+				t.Errorf("%s holds %q, was %q", rel, got, text)
+			}
+		}
+		return
+	}
+	for name, c := range uploadLandingFaultCases {
+		t.Run(name, func(t *testing.T) {
+			cmd := exec.Command(os.Args[0], "-test.run=^TestUploadLandingFailedPartwayLeavesWhatWasThere$", "-test.count=1", "-test.v")
+			cmd.Env = append(os.Environ(), "ZONE_FAULT="+c.fault, "UPLOAD_LANDING_CASE="+name)
+			out, err := cmd.CombinedOutput()
+			if err != nil || !strings.Contains(string(out), "fault point write") {
+				t.Errorf("%v\n%s", err, out)
+			}
+			for line := range strings.Lines(string(out)) {
+				if strings.HasPrefix(line, "fault point") {
+					t.Log(strings.TrimSpace(line))
+				}
+			}
+		})
+	}
+}
