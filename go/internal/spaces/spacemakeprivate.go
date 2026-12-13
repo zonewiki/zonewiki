@@ -263,7 +263,7 @@ func (sps *Spaces) makePrivateResumeHers(user access.Asker, mk makePrivate) erro
 	}
 	var hers []string
 	sps.TaskFiles.Lock()
-	_, _, err := sps.keepPlainListsFind(user, mk.space.Name, func(l string) {
+	_, err := sps.keepPlainListsFind(user, mk.space.Name, func(l string) {
 		if !slices.Contains(mk.tasks.lists, l) && !slices.Contains(hers, l) {
 			hers = append(hers, l)
 		}

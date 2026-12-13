@@ -166,3 +166,34 @@ func TestAPlannedRewriteOfFilesIsRefusedPastAHandEdit(t *testing.T) {
 		t.Errorf("a file that can't be read: %v, %v, %+v", perr, lerr, tl.Writes)
 	}
 }
+
+// PlanBothLocked plans the write WriteBothLocked makes, nothing written
+// before the caller's landing: the open tasks as handed in, the tasks it
+// changes named; a viewer's is refused, nothing planned; one that changes
+// no file plans no writes.
+func TestAPlannedWriteOfBothLandsWithTheCallersFiles(t *testing.T) {
+	f := newStore(t, "alice", "bob")
+	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	before := f.text(t, "_tasks/tasks.json")
+	f.Lock()
+	defer f.Unlock()
+	same, err := f.PlanBothLocked(asker.User("alice"), []*Task{task("o1", "", "")}, nil)
+	if err != nil || len(same.Writes) != 0 {
+		t.Errorf("a plan that changes nothing: %v, %d writes", err, len(same.Writes))
+	}
+	changed := task("o1", "", "")
+	changed.Title = "Back"
+	tl, err := f.PlanBothLocked(asker.User("alice"), []*Task{changed}, nil)
+	if err != nil || len(tl.Writes) != 1 || !slices.Equal(tl.Touched, []string{"o1"}) || f.text(t, "_tasks/tasks.json") != before {
+		t.Fatalf("planned: %v, %d writes, touched %q", err, len(tl.Writes), tl.Touched)
+	}
+	d, lerr := f.lander.Land(context.Background(), storage.Landing{User: "alice", Message: "Undo", Writes: tl.Writes, Expect: tl.Expect, Placing: tl.Placing})
+	tl.Settle(d, lerr)
+	if got := f.Open(asker.User("alice")); lerr != nil || len(got) != 1 || got[0].Title != "Back" {
+		t.Errorf("after the landing: %v, %+v", lerr, got)
+	}
+	f.viewer = "bob"
+	if tl, err := f.PlanBothLocked(asker.User("bob"), []*Task{changed}, nil); err == nil || len(tl.Writes) != 0 {
+		t.Errorf("a viewer's plan: %v, %d writes", err, len(tl.Writes))
+	}
+}

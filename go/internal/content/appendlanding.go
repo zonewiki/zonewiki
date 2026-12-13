@@ -32,7 +32,7 @@ import (
 // section's anchor, and whether it kept any of the note's (kept) and of
 // the page's (keptPage).
 func (cn *Content) AppendQuicknote(user access.Asker, slug, target, heading, suffix string) (anchor string, kept, keptPage bool, err error) {
-	slug, target = appendName(slug), appendName(target)
+	slug, target = entryName(slug), entryName(target)
 	oldPath, err := cn.NotePath(user, slug)
 	if err != nil {
 		return "", false, false, err

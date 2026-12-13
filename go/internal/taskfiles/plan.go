@@ -59,6 +59,27 @@ func (s *Store) PlanLocked(user asker.Asker, owners []Owner, change func(*Task) 
 		return TaskLanding{}, nil
 	}
 	tl, err := s.writeLocked(user, owners, active, closed, true)
+	return s.plannedLanding(tl, err)
+}
+
+// PlanBothLocked plans, not landing it, the write WriteBothLocked makes
+// (user's open tasks and every closed task, as they are to be, filed by
+// owner and month, writeLocked over Owners(user)): an undo with tasks,
+// whose pages and uploads land with them (content's ApplyUndo). The
+// caller lands, Placing and Settle as for PlanLocked, under Lock; a write
+// that changes no file gives no writes.
+func (s *Store) PlanBothLocked(user asker.Asker, active, closed []*Task) (TaskLanding, error) {
+	if err := s.mayWrite(user); err != nil {
+		return TaskLanding{}, err
+	}
+	tl, err := s.writeLocked(user, s.Owners(user), active, closed, true)
+	return s.plannedLanding(tl, err)
+}
+
+// plannedLanding: tl, planned by writeLocked (err: refused), as the
+// TaskLanding the caller lands: a view held given back, the files the
+// tasks moved carry along after its writes (carry).
+func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) {
 	if err != nil {
 		s.Touched()
 		return TaskLanding{}, err

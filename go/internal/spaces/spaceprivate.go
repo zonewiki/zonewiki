@@ -21,7 +21,6 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -97,47 +96,39 @@ func (sps *Spaces) MakePrivateSpaceOp(user access.Asker, nameText, title string)
 // from before a Remove, which the name meant then), is written as
 // private/<list>, which names the same list in both (tasksyntax.RewriteListRefs, as
 // a page's move keeps its lists: listsKept). An address, a name of no
-// list, a link and code stay. One commit by user; none where nothing
-// changes. Under the task files' lock, so the registries stay as read; a
-// page or registry that can't be read refuses, naming it, with nothing
-// written. A write that fails stops it, what was written committed: those
-// pages mean what they meant, and the space isn't made.
+// list, a link and code stay. One landing by user, all or none
+// (WritePagesOp); none where nothing changes. Under the task files' lock,
+// so the registries stay as read; a page or registry that can't be read
+// refuses, naming it, with nothing written; a page changed after its read
+// refuses it too (its write expects the read's stamp), never written
+// over, and the space isn't made.
 func (sps *Spaces) keepPlainLists(user access.Asker, name string) error {
 	sps.TaskFiles.Lock()
 	defer sps.TaskFiles.Unlock()
-	files, paths, err := sps.keepPlainListsFind(user, name, func(string) {})
-	if err != nil {
+	pages, err := sps.keepPlainListsFind(user, name, func(string) {})
+	if err != nil || len(pages) == 0 {
 		return err
 	}
-	if len(files) == 0 {
-		return nil
-	}
-	first := func() error {
-		_, err := sps.KeepPendingPages(paths, "pages before making the private space "+name)
-		return err
-	}
-	written, failed, err := sps.WriteFiles(user, content.FileWrites{Files: files, First: first})
-	if err == nil && len(written) > 0 {
-		_, err = sps.Land(store.Landing{User: user.Name, Message: commitwords.PrivateListsPointed.Say(name), Paths: written})
-		err = pagefiles.NotCommitted(err)
-	}
-	return errors.Join(err, failed)
+	_, err = sps.WritePagesOp(user, content.PagesWrite{Pages: pages, AsIs: true,
+		Message: commitwords.PrivateListsPointed.Say(name), What: "pages before making the private space " + name})
+	return err
 }
 
 // keepPlainListsFind: what keepPlainLists would write, nothing written:
 // the pages of user's folder of Private name with a plain list name of
 // theirs (not of the folder's own _tasks/), each with its text with those
-// written as private/<list>, found told each such name as it is met. A
+// written as private/<list> and the stamp of the read it comes from
+// (read through the store), found told each such name as it is met. A
 // page or registry that can't be read refuses, naming it (never "none").
 // The caller holds the task files' lock.
-func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func(list string)) ([]pagefiles.FileWrite, []string, error) {
+func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func(list string)) ([]content.PageWrite, error) {
 	mine, space := taskmodel.UserOwner(user.Name), taskmodel.PrivateSpaceOwner(user.Name, name)
 	folder := place.UserFolder(user.Name) + "/" + name
 	var regs [2]*taskfiles.Registry
 	for i, o := range []access.Owner{mine, space} {
 		reg, err := sps.TaskFiles.StrictRegistry(o)
 		if err != nil {
-			return nil, nil, sps.privateListsUnread(folder, err)
+			return nil, sps.privateListsUnread(folder, err)
 		}
 		regs[i] = reg
 	}
@@ -151,23 +142,23 @@ func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func
 	}
 	pages, err := sps.privateFolderPages(folder)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	var files []pagefiles.FileWrite
-	var paths []string
+	var writes []content.PageWrite
 	for _, page := range pages {
 		if sps.ListsHome(page.Slug) != mine {
 			continue
 		}
-		text, err := pagefiles.ReadText(page.Path)
+		text, at, err := sps.PageStore().Read(context.Background(), page.Slug)
 		if err != nil {
-			return nil, nil, sps.privateListsUnread(folder, access.UnreadableTasks(page.Slug+".md"))
+			oplog.Logf("only me of %s: %v", folder, err)
+			return nil, sps.privateListsUnread(folder, access.UnreadableTasks(page.Slug+".md"))
 		}
 		if n := tasksyntax.RewriteListRefs(text, mine, keep); n != text {
-			files, paths = append(files, pagefiles.FileWrite{Path: page.Path, Text: &n}), append(paths, page.Path)
+			writes = append(writes, content.PageWrite{Slug: page.Slug, Text: n, At: at})
 		}
 	}
-	return files, paths, nil
+	return writes, nil
 }
 
 // privateFolderPages: the pages of folder, a folder of a user's Private

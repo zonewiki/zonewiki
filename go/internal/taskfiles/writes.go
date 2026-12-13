@@ -736,17 +736,12 @@ func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message string,
 // owner and month) in one commit, by user; also: files written with them
 // (the lists' registries) that belong in that commit.
 func (s *Store) WriteBothLocked(user asker.Asker, active, closed []*Task, message string, also ...string) error {
-	_, err := s.WriteBothCommitted(user, active, closed, message, also...)
-	return err
-}
-
-// WriteBothCommitted: WriteBothLocked, and the commit it made (landTasks).
-func (s *Store) WriteBothCommitted(user asker.Asker, active, closed []*Task, message string, also ...string) (sha string, err error) {
 	if err := s.mayWrite(user); err != nil {
-		return "", err
+		return err
 	}
 	tl, err := s.writeLocked(user, s.Owners(user), active, closed, true)
-	return s.landOrAlso(user, message, tl, err, also)
+	_, err = s.landOrAlso(user, message, tl, err, also)
+	return err
 }
 
 // landOrAlso: landTasks of tl, or where its plan failed (err), also

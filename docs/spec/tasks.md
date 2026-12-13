@@ -2313,7 +2313,7 @@ A file's history is its folder's space's (above).
 
 ## Renaming a tag
 
-**Rename tag…** in the ⋯ menu of `/tasks?tag=<tag>` (`#tag-rename-dialog`; `POST /tasks/rename`; the MCP tool `rename_task_tag`; `RenameTagOp` in `go/internal/content/pageopsrename.go`) changes in one commit the tag on every task (open, closed, archived) and, on pages and in tasks' text, the `tag=` and `new=` of `[[tasks: …]]` embeds and the `?tag=` of links to `/tasks`.
+**Rename tag…** in the ⋯ menu of `/tasks?tag=<tag>` (`#tag-rename-dialog`; `POST /tasks/rename`; the MCP tool `rename_task_tag`; `RenameTagOp` in `go/internal/content/pageopsrename.go`) changes in one commit (one landing of yours, every file resting on the stamp of its read, Writes in How a page write is made in `docs/spec/rendering.md`) the tag on every task (open, closed, archived) and, on pages and in tasks' text, the `tag=` and `new=` of `[[tasks: …]]` embeds and the `?tag=` of links to `/tasks`.
 A list is no tag: one of that name, its embeds and its links stay.
 Code stays as written, and so do a `#word` in prose and the `tags:` in pages' frontmatter, which sort pages rather than tasks.
 Case doesn't matter in matching: `Shop` and `shop` are one tag, and renaming a tag to its own name evens out how it is spelled.
@@ -2321,7 +2321,7 @@ Case doesn't matter in matching: `Shop` and `shop` are one tag, and renaming a t
 A name already in use (a task you see has that tag) merges the two, so it asks first: the dialog comes back saying so with a **Merge** button (editing the name takes that back; its yes names the name and the offer's digest, so it merges into that name alone), and the MCP tool wants `merge: true`.
 A task with both tags ends up with one.
 
-Refused, with nothing changed: a tag you don't see anywhere, an empty name, a name with `[ ] , | =` (they mean something in an embed) or a line break (`mdtext.HasLineBreak`: written into every page the rename writes, it would end a line there), or a tasks file or page that can't be read.
+Refused, with nothing changed: a tag you don't see anywhere, an empty name, a name with `[ ] , | =` (they mean something in an embed) or a line break (`mdtext.HasLineBreak`: written into every page the rename writes, it would end a line there), or a tasks file or page that can't be read, or one changed after the rename read it ("Nothing was written: “p” was changed meanwhile."; a task file's: retry), never written over.
 Text not yet in git is committed first (`KeepPendingPages`).
 
 A tag on anything shared that you see (a shared task, an embed on a shared page) is one name for everyone, so the rename reaches the tasks and pages of every space you write in; the tasks and pages of a space you aren't in, another user's personal one too, keep the old tag, as nothing is written there in your name.
@@ -2638,7 +2638,7 @@ What needs every task reads everything still: an import and the undo of a delete
 
 **A commit names the tasks it changed** (`Store.Touched`, handed to `Land` with the files): as a write replaces or removes a file, the store keeps what the file held (as it knows it, no read: `note`) and what it writes, and at the commit the tasks whose two differ (`Task.Same`), or that are in only one, are the write's: a task made, deleted, changed or moved to another list or owner; not one that only went into its month's archive.
 Zonewiki writes them into the commit's trailers, `Task: <id>` (The tasks a commit changed in `docs/spec/rendering.md`), so Changes names them without reading a task file, and Undo knows which tasks a later commit changed.
-A write that writes task files itself (a tag's rename, a list's, a page's rename followed in the tasks) names none.
+A landing of pages that takes task files along (a tag's rename, an undo, a move's or an append's landings, the mover's and each other place's) names the tasks they change the same way; a list's rename, which writes task files itself, names none.
 
 **A file whose tasks a write didn't touch costs a comparison** (`holds` in `go/internal/taskfiles`): the store knows each file's tasks as it parsed or landed them (`settle`, by the stamp the landing gave each), and a write compares what it would write with that (`Task.Same`) before it reads or encodes anything.
 Changing an open task doesn't read or encode the closed files.

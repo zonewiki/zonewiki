@@ -8,13 +8,13 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
@@ -644,50 +645,44 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 	}
 	// The undo's commit as git named it when it made it, under CommitMu:
 	// HEAD by now may be another's commit, made right after.
-	var sha string
-	var err error
-	if tw == nil {
-		sha, err = cn.landUndo(user, plan, message+suffix)
-	} else {
-		sha, err = cn.undoWrittenAbove(user, plan, tw, message+suffix)
-	}
+	sha, err := cn.landUndo(user, plan, tw, message+suffix)
 	if err == nil && sha != "" {
 		done.Sha, _, _ = cn.CommitOf(sha)
 	}
 	return done, err
 }
 
-// undoWrittenAbove: an undo with tasks (tw: in the tasks' commit,
-// WriteBothCommitted), which the store takes as Writes only once B6.1d2
-// lands: the plan's pages and uploads written here
-// (write), then committed with message. The version made.
-func (cn *Content) undoWrittenAbove(user access.Asker, plan *undoPlan, tw *tasklogic.TaskUndoWrite, message string) (string, error) {
-	paths, err := plan.write(cn, user)
-	if err != nil {
-		return "", err
-	}
-	if len(plan.Steps) > 0 {
-		cn.ForgetUsage()
-	}
-	return cn.TaskFiles.WriteBothCommitted(user, tw.Active, tw.Closed, message, paths...)
-}
-
 // landUndo: the plan's pages and uploads written or taken away by user,
-// in one commit (landFiles): all or none, each resting on the plan's read
-// of it, so one changed since is not written over (refused as changed
-// since, nothing written); an upload's bytes streamed from the history
-// (its body). The version made.
-func (cn *Content) landUndo(user access.Asker, plan *undoPlan, message string) (string, error) {
+// and the tasks of tw put back (nil: none; planned under the task files'
+// lock the caller holds, PlanBothLocked), in one landing (landFiles): all
+// or none, each resting on the plan's read of it, so one changed since is
+// not written over (refused as changed since, nothing written); an
+// upload's bytes streamed from the history (its body). Nothing is
+// written outside the store. The version made.
+func (cn *Content) landUndo(user access.Asker, plan *undoPlan, tw *tasklogic.TaskUndoWrite, message string) (string, error) {
 	files := make([]fileLand, len(plan.Steps))
 	for i, s := range plan.Steps {
 		files[i] = fileLand{path: s.Path, text: s.Text, body: s.body, size: s.size, at: s.at}
 	}
-	written, landed, err := cn.landFiles(user, files, FileWrites{}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	var tasks taskfiles.TaskLanding
+	if tw != nil {
+		var err error
+		if tasks, err = cn.TaskFiles.PlanBothLocked(user, tw.Active, tw.Closed); err != nil {
+			return "", err
+		}
+		if len(files)+len(tasks.Writes) == 0 {
+			return "", nil
+		}
+	}
+	written, landed, err := cn.landFiles(user, files, FileWrites{tasks: tasks}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	if tasks.Settle != nil {
+		tasks.Settle(landed.d, err)
+	}
 	if len(written) > 0 {
 		cn.ForgetUsage()
 	}
 	if cn.ChangedMeanwhile(err) {
-		return "", cn.undoChangedRefusal(plan)
+		return "", cn.undoChangedRefusal(plan, tw)
 	}
 	if err != nil && plan.unread != "" && !pagefiles.WrittenAnyway(err) {
 		return "", refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUnreadable, plan.unread) // logged by the landing
@@ -695,17 +690,21 @@ func (cn *Content) landUndo(user access.Asker, plan *undoPlan, message string) (
 	return landed.version, err
 }
 
-// undoChangedRefusal: an undo the store found a page of not as the plan
+// undoChangedRefusal: an undo the store found a file of not as the plan
 // read it, nothing written: refused as changed since, naming the first
-// page whose stamp isn't the plan's (or the first page, where none is
-// seen to differ now).
-func (cn *Content) undoChangedRefusal(plan *undoPlan) error {
+// page whose stamp isn't the plan's; where none is seen to differ now and
+// it puts tasks back (tw), a task file changed since it was read, said as
+// the task files say it (ErrCorrupt: retry); else the first page.
+func (cn *Content) undoChangedRefusal(plan *undoPlan, tw *tasklogic.TaskUndoWrite) error {
 	first := ""
 	for _, s := range plan.Steps {
 		first = cmp.Or(first, s.Slug)
 		if at, err := cn.undoStampNow(s); err != nil && !errors.Is(err, storage.ErrNotExist) || at != s.at {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, s.Slug)
 		}
+	}
+	if tw != nil {
+		return fmt.Errorf("%w (%w)", taskfiles.ErrCorrupt, storage.ErrChanged)
 	}
 	return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, first)
 }
@@ -718,47 +717,6 @@ func (cn *Content) undoStampNow(s undoStep) (storage.Stamp, error) {
 	}
 	info, err := cn.FileStore().Stat(context.Background(), s.upload)
 	return info.At, err
-}
-
-// write: the plan's pages and uploads written or taken away by user
-// (WriteFiles), for an undo with tasks (whose commit holds the task files
-// too, WriteBothCommitted) or uploads; the paths it was to write.
-func (p *undoPlan) write(cn *Content, user access.Asker) ([]string, error) {
-	paths := make([]string, len(p.Steps))
-	var files []pagefiles.FileWrite
-	for i, s := range p.Steps {
-		paths[i] = s.Path
-		if s.body == nil {
-			files = append(files, pagefiles.FileWrite{Path: s.Path, Text: s.Text})
-		}
-	}
-	if _, failed, err := cn.WriteFiles(user, FileWrites{Files: files}); err != nil || failed != nil {
-		return nil, errors.Join(err, failed)
-	}
-	for _, s := range p.Steps {
-		if s.body != nil {
-			if err := undoWriteBody(cn.Cfg.Sync, s); err != nil {
-				return nil, err
-			}
-		}
-	}
-	return paths, nil
-}
-
-// undoWriteBody: the upload of step s written at its path from its body
-// (streamed from the history), whole or not at all (atomicfile.WriteFrom;
-// synced where sync): an undo with tasks, until B6.1d2.
-func undoWriteBody(sync bool, s undoStep) error {
-	r, w := io.Pipe()
-	go func() {
-		_ = w.CloseWithError(storage.WriteBody(storage.Write{Rel: s.upload, Body: s.body, Size: s.size}, w))
-	}()
-	defer r.Close()
-	write := atomicfile.WriteFrom
-	if sync {
-		write = atomicfile.WriteFromSynced
-	}
-	return write(s.Path, r, 0)
 }
 
 // uploadsAsLeft: ApplyUndo's check that each upload of

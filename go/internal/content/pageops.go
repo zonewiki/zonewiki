@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
@@ -164,7 +165,8 @@ type fileLand struct {
 // (store.Landing's Writes): what WriteFiles asks first, of all files at
 // once (GuidePullsRefused unless before asked it, then before.First),
 // then l with files as its Writes, in their order, each with its Expect
-// (at), landed in one (LandWrites): all or none. written: the files in
+// (at), landed in one (LandWrites): all or none, naming the tasks it
+// changes (before.tasks.Touched) in its trailers. written: the files in
 // place, also where the error says they are uncommitted
 // (storage.ErrNotCommitted, which is pagefiles.WrittenAnyway: never
 // "nothing written"); any other error (storage.ErrChanged where a file
@@ -196,6 +198,9 @@ func (cn *Content) landFiles(user access.Asker, files []fileLand, before FileWri
 		writes, expect = append(writes, w), append(expect, storage.Expect{Rel: w.Rel, At: f.at})
 	}
 	l.Writes, l.Expect = writes, expect
+	if len(before.tasks.Touched) > 0 { // the tasks it changes named in its trailers, as a task write's
+		l.Message = history.WithTrailers(l.Message, history.TaskTrailers(before.tasks.Touched))
+	}
 	if before.tasks.Placing != nil {
 		l.Placing = before.tasks.Placing
 	}

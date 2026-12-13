@@ -20,8 +20,14 @@ const storedInfoWhy = "fs.FileInfo's methods, which StatUpload's answer and Open
 // at the package's top), each with why it is exported all the same.
 // Written out, so that a later rename fails the guard (each name must
 // still be there) instead of emptying it.
+// writeFilesGoes: the door of writes made above the store, whose last
+// callers (a list's rename and move) land their writes in B6.1d2b, when
+// it goes.
+const writeFilesGoes = "the list ops' door until B6.1d2b lands their writes, when it goes"
+
 var contentNotUsedAbove = map[string]string{
-	"PageListed":           "the rows Req.ListedFacts hands the doors, which they range over without naming the type",
+	"PageListed":         "the rows Req.ListedFacts hands the doors, which they range over without naming the type",
+	"Content.WriteFiles": writeFilesGoes, "FileWrites": writeFilesGoes, "FileWrites.Files": writeFilesGoes, "FileWrites.First": writeFilesGoes,
 	"undoBodyWriter.Write": throughAnInterface,
 	"storedFile.Stat":      "fs.File's method, which OpenUpload's file is to the doors (serveOpened, read_file)",
 	"storedInfo.IsDir":     storedInfoWhy, "storedInfo.ModTime": storedInfoWhy, "storedInfo.Mode": storedInfoWhy,

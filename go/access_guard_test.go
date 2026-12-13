@@ -373,7 +373,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/content/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (followsInto)
 		"internal/content/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
 		"internal/content/pageopsrename.go readTagFiles":          3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
-		"internal/content/pageopsrename.go RenameTagOp":           2, // the plan's owners (TagOwners(user, …)), their files read
+		"internal/content/pageopsrename.go RenameTagOp":           2, // the plan's owners (TagOwners(user, …)), their files read and planned (PlanFilesLocked)
 		"internal/content/tasklogic.go pageRefs":                  1, // a page's rename moves its links in every task; returns only the paths written
 		"internal/content/tasklogic.go everyTaskFile":             2, // a move's or an append's links in every task (pageRefs, landTheirs): each file read and landed by its place, told to no reader
 		"internal/content/movelanding.go landPlace":               1, // PlanFilesLocked of everyTaskFile's files of one place, in Zonewiki's landing; told only where the mover sees the place (landTheirs)

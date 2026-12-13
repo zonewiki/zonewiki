@@ -5,7 +5,8 @@ package content
 
 import (
 	"context"
-	"errors"
+	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
@@ -16,6 +17,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -26,6 +28,7 @@ import (
 // the digest of the question of a move to another space the door put and
 // was told yes to, "" for none (checkReaders).
 func (cn *Content) CheckRename(user access.Asker, slug, newSlug, yes string) (path, newPath string, err error) {
+	slug, newSlug = entryName(slug), entryName(newSlug)
 	if path, err = cn.WritablePage(user, slug); err != nil {
 		return "", "", err
 	}
@@ -75,6 +78,7 @@ func (cn *Content) checkTarget(user access.Asker, slug, newSlug, yes string) err
 // sees (the links on everyone's pages follow, but what user is told of
 // counts nothing they may not see).
 func (cn *Content) RenamePageOp(user access.Asker, slug, newSlug, suffix, yes string) (changed []string, kept bool, err error) {
+	slug, newSlug = entryName(slug), entryName(newSlug)
 	path, newPath, err := cn.CheckRename(user, slug, newSlug, yes)
 	if err != nil {
 		return nil, false, err
@@ -92,6 +96,7 @@ func (cn *Content) RenamePageOp(user access.Asker, slug, newSlug, suffix, yes st
 // (SpaceTop) isn't moved: Move folder… doesn't offer it, and rename_page
 // is refused it here (folderTopRefused). Then CheckFolderPages.
 func (cn *Content) CheckFolderMove(user access.Asker, folder, newFolder, yes string) ([]string, error) {
+	folder, newFolder = entryName(folder), entryName(newFolder)
 	if cn.SpaceTop(user, folder) {
 		return nil, cn.folderTopRefused(user, folder)
 	}
@@ -116,6 +121,7 @@ func (cn *Content) folderTopRefused(user access.Asker, folder string) error {
 // skipped an entry it couldn't read refuses the move (the page would be
 // left behind), and so does a target the store couldn't say is free.
 func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes string) ([]string, error) {
+	folder, newFolder = entryName(folder), entryName(newFolder)
 	switch {
 	case newFolder == folder:
 		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgFolderAlreadyCalled, folder)
@@ -210,6 +216,7 @@ func (cn *Content) folderUnread(folder string, err error) error {
 // Returns the (slug, new slug) moves, the files whose links changed of
 // those user sees (as RenamePageOp), and how many pages had text kept.
 func (cn *Content) MoveFolderOp(user access.Asker, folder, newFolder, suffix, yes string) (moves [][2]string, changed []string, kept int, err error) {
+	folder, newFolder = entryName(folder), entryName(newFolder)
 	paths, err := cn.CheckFolderMove(user, folder, newFolder, yes)
 	if err != nil {
 		return nil, nil, 0, err
@@ -219,6 +226,7 @@ func (cn *Content) MoveFolderOp(user access.Asker, folder, newFolder, suffix, ye
 
 // MoveFolderPages: MoveFolderOp of the pages' files (paths) its check gave.
 func (cn *Content) MoveFolderPages(user access.Asker, folder, newFolder, suffix string, paths []string) (moves [][2]string, changed []string, kept int, err error) {
+	folder, newFolder = entryName(folder), entryName(newFolder)
 	keep := func() (err error) {
 		kept, err = cn.KeepPendingPages(paths, folder+"/")
 		return err
@@ -233,12 +241,15 @@ type tagPlan struct {
 	merges    bool   // the new name is in use (the two become one)
 	owners    []access.Owner
 	pages     []tagPage
+	tasks     int // the tasks it changes in the files user sees (SeesFile)
 }
 
-// tagPage: a page whose text the rename changes.
+// tagPage: a page whose text the rename changes, and the stamp of the
+// read its text comes from, which its write expects.
 type tagPage struct {
 	pagefiles.PageFile
 	text string
+	at   storage.Stamp
 }
 
 // VisibleSlugs: the pages of the plan user may see.
@@ -309,7 +320,7 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 	if plan.merges && !merge {
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgTagRenameMerges, name, old)
 	}
-	if !cn.tagPlanChanges(user, plan, pages, texts, files, shared) {
+	if !cn.tagPlanChanges(user, plan, texts, files, shared) {
 		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgTagRenameUnchanged, name)
 	}
 	return plan, nil
@@ -334,9 +345,11 @@ func cleanTagRename(tag, newName string) (old, name string, err error) {
 	return strings.ToLower(olds[0]), names[0], nil
 }
 
-// tagFileTasks: the tasks of one owner's file, as a tag's rename reads them.
+// tagFileTasks: the tasks of one owner's file (at path), as a tag's
+// rename reads them.
 type tagFileTasks struct {
 	owner access.Owner
+	path  string
 	tasks []*access.Task
 }
 
@@ -352,7 +365,7 @@ func (cn *Content) readTagFiles() ([]tagFileTasks, error) {
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, tagFileTasks{f.Owner, tasks})
+		files = append(files, tagFileTasks{f.Owner, f.Path, tasks})
 	}
 	return files, nil
 }
@@ -373,21 +386,23 @@ func (cn *Content) tagSeenInTasks(user access.Asker, files []tagFileTasks, old, 
 	return seen, shared, taken
 }
 
-// tagSeenInPages: the pages' texts, and whether user sees an embed of the
-// tag old on one (seen), on one not their own (shared).
-func (cn *Content) tagSeenInPages(user access.Asker, pages []pagefiles.PageFile, old string) (texts []string, seen, shared bool, err error) {
-	texts = make([]string, len(pages))
+// tagSeenInPages: the pages' texts, each with the stamp of its read, and
+// whether user sees an embed of the tag old on one (seen), on one not
+// their own (shared). A page that can't be read refuses the rename,
+// never read as one without the tag.
+func (cn *Content) tagSeenInPages(user access.Asker, pages []pagefiles.PageFile, old string) (texts []tagPage, seen, shared bool, err error) {
+	texts = make([]tagPage, len(pages))
 	for i, p := range pages {
-		text, err := cn.readPage(context.Background(), p.Slug)
+		text, at, err := cn.PageStore().Read(context.Background(), path.Clean(p.Slug))
 		if err != nil {
 			oplog.Logf("rename of tag #%s: %v", old, err)
 			return nil, false, false, refusal.Refuse(msgRenamePageUnreadable)
 		}
-		texts[i] = text
+		texts[i] = tagPage{p, text, at}
 		// A group's page shows shared tasks, as a shared page does: only a
 		// user's own page makes a tag theirs alone.
-		at := cn.PlaceOf(p.Slug)
-		private := !at.Shared() && !at.ForMembers()
+		where := cn.PlaceOf(p.Slug)
+		private := !where.Shared() && !where.ForMembers()
 		for _, params := range pagefiles.PageTasksEmbeds(text) {
 			if tasksyntax.EmbedUsesTag(params, old) && cn.CanSee(user, p.Slug) {
 				seen, shared = true, shared || !private
@@ -416,12 +431,12 @@ func (cn *Content) TagOwners(user access.Asker, shared bool) []access.Owner {
 
 // tagPlanChanges: the plan's pages and its owners' tasks with the tag
 // renamed; whether anything changes.
-func (cn *Content) tagPlanChanges(user access.Asker, plan *tagPlan, pages []pagefiles.PageFile, texts []string, files []tagFileTasks, shared bool) bool {
+func (cn *Content) tagPlanChanges(user access.Asker, plan *tagPlan, texts []tagPage, files []tagFileTasks, shared bool) bool {
 	old, name := plan.Old, plan.name
-	for i, p := range pages {
+	for _, p := range texts {
 		if (shared || cn.OwnPrivate(user, p.Slug)) && cn.CanWrite(user, p.Slug) {
-			if n := tasksyntax.RenameTagInText(texts[i], old, name); n != texts[i] {
-				plan.pages = append(plan.pages, tagPage{p, n})
+			if n := tasksyntax.RenameTagInText(p.text, old, name); n != p.text {
+				plan.pages = append(plan.pages, tagPage{p.PageFile, n, p.at})
 			}
 		}
 	}
@@ -429,7 +444,12 @@ func (cn *Content) tagPlanChanges(user access.Asker, plan *tagPlan, pages []page
 	for _, f := range files {
 		if slices.Contains(plan.owners, f.owner) {
 			for _, t := range f.tasks {
-				changes = tagChange(t, old, name) || changes
+				if tagChange(t, old, name) {
+					changes = true
+					if cn.SeesFile(user, f.path) { // not another user's, nor a list's for some user is none of
+						plan.tasks++
+					}
+				}
 			}
 		}
 	}
@@ -447,10 +467,16 @@ type tagRename struct {
 
 // RenameTagOp renames a tag: on tasks (open, closed, archived), in
 // [[tasks: …]] embeds (tag=, new=) and in links to /tasks (?tag=), in one
-// commit. Not a list, which is no tag (RenameListOp). merge: go on
-// when the new name is in use. Every tasks file is read before anything is
-// written, so one that can't be read changes nothing; text not yet in git is
-// committed first. Not the tags in pages' frontmatter: those sort pages.
+// landing of user's over the places they write in (tagPlan's owners and
+// pages): one commit, as the rename is one change of a name every one of
+// those places shares, all or none. Not a list, which is no tag
+// (RenameListOp). merge: go on when the new name is in use. Every tasks
+// file and page is read before anything is written, so one that can't be
+// read changes nothing; each write expects the stamp of the read its text
+// comes from, so a page or a task file changed after it refuses the
+// rename, nothing written (renameTagChanged), never written over; text
+// not yet in git is committed first. Not the tags in pages' frontmatter:
+// those sort pages.
 func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge bool, suffix string) (*tagRename, error) {
 	if err := cn.MayWriteTasks(user); err != nil { // a tag's rename writes tasks: whoever may write them
 		return nil, err
@@ -461,67 +487,64 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 	if err != nil {
 		return nil, err
 	}
-	done := &tagRename{Name: plan.name, Merged: plan.merges, Pages: plan.VisibleSlugs(cn, user)}
-	type taskWrite struct {
-		path  string
-		tasks []*access.Task
-	}
-	var writes []taskWrite
+	done := &tagRename{Name: plan.name, Merged: plan.merges, Tasks: plan.tasks, Pages: plan.VisibleSlugs(cn, user)}
 	all, err := cn.TaskFiles.Files(plan.owners)
 	if err != nil {
 		return nil, unlistedTaskFiles(err)
 	}
-	for _, f := range all {
-		tasks, err := cn.TaskFiles.ReadStrict(f.Path)
-		if err != nil {
-			return nil, err
-		}
-		n := 0
-		for _, t := range tasks {
-			if tagChange(t, plan.Old, plan.name) {
-				n++
-			}
-		}
-		if n > 0 {
-			writes = append(writes, taskWrite{f.Path, tasks})
-			if cn.SeesFile(user, f.Path) { // not another user's, nor a list's for some user is none of
-				done.Tasks += n
-			}
-		}
+	tasks, unread, err := cn.TaskFiles.PlanFilesLocked(all, func(_ access.Owner, t *access.Task) bool { return tagChange(t, plan.Old, plan.name) })
+	if err == nil && unread != nil {
+		err = unlistedTaskFiles(unread) // never read as a file without the tag
 	}
+	if err != nil {
+		return nil, err
+	}
+	err = cn.landTagRename(user, plan, tasks, suffix)
+	if err != nil && !pagefiles.WrittenAnyway(err) {
+		return nil, err
+	}
+	return done, err
+}
+
+// landTagRename: the landing of plan's pages, each expecting its read's
+// stamp, and its task files (tasks, planned under the task files' lock
+// the caller holds), by user, what the pages held uncommitted kept first;
+// the view of the tasks held while they are placed (tasks.Placing).
+func (cn *Content) landTagRename(user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, suffix string) error {
+	files := make([]fileLand, len(plan.pages))
 	paths := make([]string, len(plan.pages))
 	for i, p := range plan.pages {
-		paths[i] = p.Path
-	}
-	files := make([]pagefiles.FileWrite, len(plan.pages))
-	for i, p := range plan.pages {
-		files[i] = pagefiles.FileWrite{Path: p.Path, Text: &p.text}
+		files[i], paths[i] = fileLand{path: p.Path, text: &plan.pages[i].text, at: p.at}, p.Path
 	}
 	keep := func() error {
 		_, err := cn.KeepPendingPages(paths, "pages before renaming #"+plan.Old)
 		return err
 	}
-	written, failed, err := cn.WriteFiles(user, FileWrites{Files: files, First: keep})
-	if err != nil {
-		return nil, err
-	}
-	for _, w := range writes {
-		if failed != nil {
-			break
-		}
-		if failed = cn.TaskFiles.WriteHeld(w.path, w.tasks); failed == nil {
-			written = append(written, w.path)
-		}
-	}
 	msg := commitwords.TagRenamed.Say(plan.Old, plan.name) + suffix
 	if plan.merges {
 		msg = commitwords.TagMerged.Say(plan.Old, plan.name) + suffix
 	}
-	// Every file is written: readers of tasks don't wait for git (CommitFiles).
-	cn.TaskFiles.Release()
-	if len(written) > 0 {
-		_, err := cn.Land(store.Landing{User: user.Name, Message: msg, Paths: written})
-		failed = errors.Join(failed, pagefiles.NotCommitted(err))
+	_, landed, err := cn.landFiles(user, files, FileWrites{First: keep, tasks: tasks}, store.Landing{User: user.Name, Message: msg})
+	if tasks.Settle != nil {
+		tasks.Settle(landed.d, err)
 	}
-	return done, failed
+	if cn.ChangedMeanwhile(err) {
+		return cn.renameTagChanged(plan, err)
+	}
+	return err
+}
+
+// renameTagChanged: a tag's rename the store found a file of not as it
+// was read (err), nothing written: refused as the first page whose stamp
+// isn't its read's changed meanwhile; where none is, a task file changed
+// (the task files' answer to a write whose file changed: ErrCorrupt,
+// retry), logged.
+func (cn *Content) renameTagChanged(plan *tagPlan, err error) error {
+	oplog.Logf("rename of tag #%s: %v", plan.Old, err)
+	for _, p := range plan.pages {
+		if at, err := cn.pageStamp(p.Slug); err != nil || at != p.at {
+			return refusal.RefuseAs(refusal.RefusedConflict, msgPageChangedMeanwhile, p.Slug)
+		}
+	}
+	return fmt.Errorf("%w (%w)", taskfiles.ErrCorrupt, storage.ErrChanged)
 }

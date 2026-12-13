@@ -13,6 +13,7 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -222,6 +223,47 @@ func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 		unchanged(when, err)
 		if err == nil || want == nil || err.Error() != want.Error() {
 			t.Errorf("%s: %v, not as writing the file says: %v", when, err, want)
+		}
+	}
+}
+
+// A page of the folder edited by hand after Only me read it is not
+// written over: its write expects the stamp of that read, so Only me is
+// refused as the page changed meanwhile, nothing written, the space not
+// made; the edit stays. (The edit is made when Only me commits another
+// page's text not yet in git, before it writes.)
+func TestOnlyMeKeepsAHandEditAfterItsRead(t *testing.T) {
+	t.Parallel()
+	wk := listNamesWiki(t, map[string]string{
+		"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n",
+		"spaces/~/alice/journal/two": "# Two\n\n[[tasks: list=todo]]\n",
+	})
+	alice, day := access.AsUser("alice"), "spaces/~/alice/journal/day"
+	spacesMustList(t, wk, "alice", "todo", true)
+	if err := os.WriteFile(wk.SafePath("spaces/~/alice/journal/two"), []byte("# Two, edited\n\n[[tasks: list=todo]]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const hand = "# Day by hand\n\n[[tasks: list=todo]]\n"
+	was, done := wk.Committed, false
+	wk.Committed = func(c store.Commit) {
+		was(c)
+		if !done {
+			done = true
+			if err := os.WriteFile(wk.SafePath(day), []byte(hand), 0o644); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	_, err := wk.MakePrivateSpaceOp(alice, "journal", "")
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
+		t.Errorf("Only me: %v", err)
+	}
+	if text, _ := pagefiles.ReadText(wk.SafePath(day)); text != hand {
+		t.Errorf("Only me wrote over the hand edit: %q", text)
+	}
+	for _, sp := range wk.PrivateSpaces(alice) {
+		if sp.Name == "journal" {
+			t.Error("the space was made")
 		}
 	}
 }

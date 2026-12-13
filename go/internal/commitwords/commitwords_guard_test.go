@@ -44,14 +44,14 @@ import (
 var subjectTakers = map[string][]int{
 	"GitCommit": {1},
 	"landTasks": {1}, "landOrAlso": {1}, "landAlso": {1}, "ArchiveOldClosed": {1, 2}, "FileByListLocked": {1}, "FileMendedLocked": {1}, "CommitFilesLocked": {1}, "CommitLists": {1},
-	"WriteBothLocked": {3}, "WriteBothCommitted": {3},
-	"movePage": {5}, "MoveFolder": {3}, "MoveWithLinks": {4}, "landMove": {5}, "landTheirs": {2}, "landPlace": {2}, "landAppend": {4}, "MoveListTo": {3},
+	"WriteBothLocked": {3},
+	"movePage":        {5}, "MoveFolder": {3}, "MoveWithLinks": {4}, "landMove": {5}, "landTheirs": {2}, "landPlace": {2}, "landAppend": {4}, "MoveListTo": {3},
 	"deletePlaceFolder": {3}, "RemovePlaceFolder": {2}, "placeRemoval": {2}, "moveFolderInto": {4, 5},
 	"commitApart": {1}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {2},
 	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
 	"DeleteTask": {2}, "TagTasks": {4}, "ReorderMine": {1}, "PositionMine": {3},
 	"commitThere": {1}, "changeRegistry": {2}, "changeRegistryLocked": {2}, "landPage": {4},
-	"landUndo": {2}, "undoWrittenAbove": {3},
+	"landUndo": {3},
 }
 
 // subjectLiterals: the types whose literals take a commit message, by
@@ -531,14 +531,14 @@ var listedFolders = map[string]string{
 	"WithTrailers": "../history", "commitMsg": "../mcp",
 	"GitCommit": "../store", "Landing": "../store", "PagesWrite": "../content",
 	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileByListLocked": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "CommitLists": "../content",
-	"WriteBothLocked": "../taskfiles", "WriteBothCommitted": "../taskfiles", "WriteOpenLocked": "../taskfiles",
+	"WriteBothLocked": "../taskfiles", "WriteOpenLocked": "../taskfiles",
 	"movePage": "../content", "MoveFolder": "../content", "MoveWithLinks": "../content", "landMove": "../content", "landTheirs": "../content", "landPlace": "../content", "landAppend": "../content", "MoveListTo": "../content",
 	"deletePlaceFolder": "../spaces", "RemovePlaceFolder": "../access", "placeRemoval": "../access", "moveFolderInto": "../spaces",
 	"commitApart": "../content", "ReorderTasks": "../content", "DeleteTasksLocked": "../content", "ReplacePagesOp": "../content",
 	"commitTasks": "../access", "CreateTask": "../content", "writeNewTaskLocked": "../content", "AddComment": "../content",
 	"DeleteTask": "../content", "TagTasks": "../content", "ReorderMine": "../content", "PositionMine": "../content",
 	"commitThere": "../content", "changeRegistry": "../content", "changeRegistryLocked": "../content", "landPage": "../content",
-	"landUndo": "../content", "undoWrittenAbove": "../content",
+	"landUndo": "../content",
 }
 
 // typeName: the name of a literal's type (Landing, store.Landing); "" for

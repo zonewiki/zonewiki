@@ -358,10 +358,8 @@ var storageReadsToday = map[string]int{
 	"internal/content/pageops.go writesOver":                     1,
 	"internal/content/pageopsimport.go ImportOp":                 1,
 	"internal/content/pageopsimport.go importBody":               1, // the converter's folder, not the wiki's
-	"internal/content/pageopsundo.go undoWriteBody":              2, // an undo with tasks, until B6.1d2
 	"internal/content/pageopsimport.go checkImportFolder":        1,
 	"internal/content/pageopsimport.go isEmptyFolder":            2,
-	"internal/content/pageopsrename.go RenameTagOp":              1,
 	"internal/content/pages.go ListQuicknote":                    1,
 	"internal/content/repointlinks.go commitApart":               1,
 	"internal/content/taskfilesmend.go MayCarryTaskFiles":        3,
@@ -468,8 +466,6 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceops.go MakeSpaceOnHost":                1,
 	"internal/spaces/spacemakeprivate.go folderInTheWay":         1,
 	"internal/spaces/spaceops.go guidePulledPages":               1,
-	"internal/spaces/spaceprivate.go keepPlainLists":             1,
-	"internal/spaces/spaceprivate.go keepPlainListsFind":         1,
 	"internal/spaces/spacemakeprivate.go lookedAt":               1,
 	"internal/spaces/spacemakeprivate.go makePrivateAgain":       1,
 	"internal/spaces/spacemakeprivate.go moveIntoPrivate":        1,

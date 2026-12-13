@@ -573,7 +573,6 @@ var complexFuncs = map[string]int{
 	"internal/content/merge.go CommitOthersDrafts":          23,
 	"internal/content/pageopsrename.go CheckFolderPages":    21,
 	"internal/content/pageopsimport.go ImportOp":            23,
-	"internal/content/pageopsrename.go RenameTagOp":         18,
 	"internal/search/retrieval.go Retrieve":                 29,
 	"internal/search/searchdocs.go seedChunkDocs":           17,
 	"internal/search/searchrank.go BestSections":            19,

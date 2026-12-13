@@ -145,6 +145,7 @@ func (cn *Content) NotePath(user access.Asker, slug string) (string, error) {
 // space it is a move to another space, asked first as any is (yes, as for
 // CheckRename). Returns the new slug, and whether it kept any.
 func (cn *Content) MoveQuicknote(user access.Asker, slug, folder, name string, keepDate bool, suffix, yes string) (string, bool, error) {
+	slug, folder = entryName(slug), entryName(folder)
 	oldPath, err := cn.NotePath(user, slug)
 	if err != nil {
 		return "", false, err
@@ -281,7 +282,7 @@ func headingRefused(heading string) error {
 // written. Append to page's dialog says its refusal again from it, of the
 // page and heading alone.
 func (cn *Content) CheckAppend(user access.Asker, slug, target, heading string) error {
-	slug, target = appendName(slug), appendName(target)
+	slug, target = entryName(slug), entryName(target)
 	oldPath, err := cn.NotePath(user, slug)
 	if err != nil {
 		return err
@@ -290,13 +291,15 @@ func (cn *Content) CheckAppend(user access.Asker, slug, target, heading string) 
 	return err
 }
 
-// appendName: the name of a note or page an append is given, cleaned
-// (path.Clean; "" kept, as no name): AppendQuicknote and CheckAppend
-// clean both where they enter, so every check, the note-itself
-// comparison, the reads, the links re-pointed and the commit messages
-// use the one name ("./<note>" is the note; a name through ".." writes
-// no ".." nor the words on the way into another place's links).
-func appendName(name string) string {
+// entryName: the name of a page, a note or a folder an operation is
+// given, cleaned (path.Clean; "" kept, as no name): the append
+// (AppendQuicknote, CheckAppend), a rename and a move (CheckRename,
+// RenamePageOp, CheckFolderMove, CheckFolderPages, MoveFolderOp,
+// MoveFolderPages, MoveQuicknote) clean theirs where they enter, so every
+// check, comparison, read, link re-pointed and commit message uses the one
+// name ("./<note>" is the note; a name through ".." writes no ".." nor the
+// words on the way into another place's links), whatever the door did.
+func entryName(name string) string {
 	if name == "" {
 		return ""
 	}

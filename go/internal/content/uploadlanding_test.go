@@ -324,7 +324,7 @@ func TestUndoLandingWriteFailureIsNoUnreadFile(t *testing.T) {
 		}
 	}
 	unread := msgUndoFileUnreadable.With("spaces/~/alice/_assets/x.bin").String()
-	if _, err := cn.landUndo(alice, plan, plan.Message()); err == nil || err.Error() == unread || !errors.Is(err, storage.ErrBodySize) {
+	if _, err := cn.landUndo(alice, plan, nil, plan.Message()); err == nil || err.Error() == unread || !errors.Is(err, storage.ErrBodySize) {
 		t.Errorf("a write failure answered %v", err)
 	}
 	if got := uploadLandingFile(t, cn, "spaces/~/alice/_assets/x.bin"); got != "dos" {
