@@ -1,0 +1,208 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
+	"os"
+	"strings"
+	"testing"
+)
+
+// Each file in Zonewiki's own folder (.zone/) has one owner, the package
+// that reads and writes it and answers for it to the rest (B6.7a): the
+// settings file store, the grants and the spaces' files access, what a
+// user watches, has seen and left content, and so on (zoneFileOwners). A
+// file's path is made in its owner alone: every call of the store's
+// StatePath, named by its leading constant parts ("watch", "index/tasks"),
+// and every use of an exported path function of an owner
+// (zoneFilePathFuncs) is counted where it isn't the owner's, and
+// zoneFileElsewhere lists today's, each with why; the list only gets
+// shorter. Not seen: the tests (which plant the files), a name in a
+// message (a constant in a string: the guard looks at calls), and the
+// files' names re-exported as constants (spaces' SpaceFilesFolder and
+// SpacesLogFile, for the commands' transfer). A StatePath call whose name
+// no owner has fails too: a new .zone file gets its owner here.
+func TestEachZoneFileHasOneOwner(t *testing.T) {
+	s, _ := readTypedSource(t)
+	statePath, _, _ := types.LookupFieldOrMethod(types.NewPointer(s.store.Scope().Lookup("Store").Type()), true, s.store, "StatePath")
+	if _, ok := statePath.(*types.Func); !ok {
+		t.Fatal("the store has no method Store.StatePath: the guard would pass whatever the source says. Name what makes a .zone path now.")
+	}
+	seen := map[string]bool{}
+	found := map[string][]string{}
+	for name, f := range s.files {
+		for _, d := range f.Decls {
+			for _, decl := range declared(d) {
+				ast.Inspect(decl.node, func(n ast.Node) bool {
+					file, owner, ok := zoneFileOf(s, statePath, n)
+					if !ok {
+						return true
+					}
+					seen[file] = true
+					p := s.fset.Position(n.Pos())
+					switch {
+					case file == "":
+						where := name + " " + decl.name
+						found[where] = append(found[where], fmt.Sprintf("%s:%d (a name not constant)", p.Filename, p.Line))
+					case owner == "":
+						t.Errorf("%s:%d: .zone/%s has no owner in zoneFileOwners: give it one, the package that reads and writes it", p.Filename, p.Line, file)
+					case !strings.HasPrefix(name, owner):
+						found[name+" "+decl.name] = append(found[name+" "+decl.name], fmt.Sprintf("%s:%d (%s)", p.Filename, p.Line, file))
+					}
+					return true
+				})
+			}
+		}
+	}
+	for fn := range zoneFilePathFuncs {
+		if !seen[fn] {
+			t.Errorf("zoneFilePathFuncs names %s, which the source has no use of: the guard would pass whatever the source says. Name the path function now.", fn)
+		}
+	}
+	if os.Getenv("ZONE_GUARD_LIST") != "" {
+		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q: %d,", where, len(found[where])) }))
+	}
+	today := map[string]int{}
+	for where, e := range zoneFileElsewhere {
+		today[where] = e.n
+		if strings.TrimSpace(e.why) == "" {
+			t.Errorf("%s: a .zone file's path outside its owner without a reason", where)
+		}
+	}
+	holdTo(t, nil, found, today, "a .zone file's path made outside its owner (zoneFileOwners)",
+		"Ask the owner (content's HasWatchFile, access's SpaceFileNames, store's LockSettings, …), or give it a function that answers.")
+}
+
+// zoneFileOf: n is a call of StatePath (file: its leading constant parts,
+// "/"-joined) or a use of a path function of zoneFilePathFuncs (file: its
+// name there), with the file's owner, "" where none has it; file "" for a
+// call whose first part isn't a constant (counted wherever it is).
+func zoneFileOf(s *source, statePath types.Object, n ast.Node) (file, owner string, ok bool) {
+	switch x := n.(type) {
+	case *ast.CallExpr:
+		sel, isSel := x.Fun.(*ast.SelectorExpr)
+		if !isSel || s.info.Uses[sel.Sel] != statePath {
+			return "", "", false
+		}
+		file = zoneFileName(s, x.Args)
+		return file, zoneFileOwner(file), true
+	case *ast.Ident:
+		fn, isFunc := s.info.Uses[x].(*types.Func)
+		if !isFunc || fn.Signature().Recv() == nil {
+			return "", "", false
+		}
+		recv := fn.Signature().Recv().Type()
+		if p, isPtr := recv.(*types.Pointer); isPtr {
+			recv = p.Elem()
+		}
+		named, isNamed := types.Unalias(recv).(*types.Named)
+		if !isNamed {
+			return "", "", false
+		}
+		file = named.Obj().Name() + "." + fn.Name()
+		owner, ok = zoneFilePathFuncs[file]
+		return file, owner, ok
+	}
+	return "", "", false
+}
+
+// zoneFileName: the leading constant parts of StatePath's arguments,
+// "/"-joined; of a sum (a constant + a name), its first constant, and none
+// after it.
+func zoneFileName(s *source, args []ast.Expr) string {
+	var parts []string
+	for _, arg := range args {
+		for {
+			b, isSum := arg.(*ast.BinaryExpr)
+			if !isSum || b.Op != token.ADD || s.info.Types[arg].Value != nil {
+				break
+			}
+			arg = b.X
+		}
+		v := s.info.Types[arg].Value
+		if v == nil || v.Kind() != constant.String {
+			break
+		}
+		parts = append(parts, constant.StringVal(v))
+		if arg != args[len(parts)-1] {
+			break
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+// zoneFileOwner: the owner of file, by the longest name of zoneFileOwners
+// it starts with ("index/tasks/x" content's, "index/spaces" search's).
+func zoneFileOwner(file string) string {
+	for name := file; name != "."; name = pathDir(name) {
+		if owner, ok := zoneFileOwners[name]; ok {
+			return owner
+		}
+	}
+	return ""
+}
+
+// pathDir: name without its last "/"-part, "." for one part.
+func pathDir(name string) string {
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		return name[:i]
+	}
+	return "."
+}
+
+// zoneFileOwners: each file and folder of .zone/ by its name under
+// StatePath, with its owner's folder (from go/).
+var zoneFileOwners = map[string]string{
+	"config": "internal/store/", "tmp": "internal/store/", "usage": "internal/store/", "outbox": "internal/store/",
+	"outbox-": "internal/store/", // outbox-<name>.tmp, a spooled mail being written
+	"grants":  "internal/access/", "unsaved-files.json": "internal/access/", "spaces": "internal/access/", "spaces.log": "internal/access/",
+	"watch": "internal/content/", "seen": "internal/content/", "drafts": "internal/content/", "tasks-checked": "internal/content/",
+	"index/tasks": "internal/content/",
+	"index":       "internal/search/", "queries.jsonl": "internal/search/",
+	"digest.json": "internal/news/", "wake": "internal/news/",
+	"links": "internal/spaces/", "removed-users": "internal/spaces/",
+	"signed-out": "internal/web/", "confirms": "internal/web/",
+	"spaces-move.json": "internal/wiki/", "imports": "internal/wiki/",
+}
+
+// zoneFilePathFuncs: the exported functions that make a .zone file's
+// path, by "Type.Method", with their owner's folder; an unexported one is
+// its package's alone.
+var zoneFilePathFuncs = map[string]string{
+	"Store.ConfigPath":         "internal/store/",
+	"Access.GrantsPath":        "internal/access/",
+	"Content.WatchDir":         "internal/content/",
+	"Content.WatchPath":        "internal/content/",
+	"Content.SeenPath":         "internal/content/",
+	"Content.LeftDraftsDir":    "internal/content/",
+	"Content.TasksCheckedPath": "internal/content/",
+	"Search.QueryLogPath":      "internal/search/",
+}
+
+// zoneFileElsewhere: today's paths of a .zone file made outside its owner,
+// by function, with how many and why; ZONE_GUARD_LIST=1 go test -run
+// TestEachZoneFileHasOneOwner -v prints what the source has.
+var zoneFileElsewhere = map[string]struct {
+	n   int
+	why string
+}{
+	"commands.go openConfig":                           {1, "the settings file read by a command (user, space) as the store's format, people.ReadConfigFile"},
+	"eval.go evalNewQueries":                           {1, "the eval command's input, the query log search writes: a command's own file"},
+	"internal/spaces/settingsedit.go changeSettings":   {1, zoneSettingsFirstRead},
+	"internal/store/configfile.go Store.StartSettings": {1, "store, the settings' reader, loads the space book with them at load and reload (access writes the spaces' files)"},
+	"transfer.go exportRun.addSettings":                {1, zoneTransfer},
+	"transferstate.go exportSpaceFiles":                {2, zoneTransfer},
+	"transferstate.go exportUserFiles":                 {1, zoneTransfer},
+}
+
+// Why a .zone file's path is made outside its owner, or a read of it stays
+// in storageReadsStay.
+const (
+	zoneTransfer          = "git by nature, a command's own files: export and import carry .zone's files as they are"
+	zoneSettingsFirstRead = "the settings file: store's, its first read, compared again under the lock"
+	zoneOwnFile           = ".zone: a file of its owner, until a State"
+	zoneLocal             = ".zone: local under every store (the indexes, the query log, an import waiting)"
+)
