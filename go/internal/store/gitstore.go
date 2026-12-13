@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
@@ -417,7 +418,7 @@ func (st *Store) PackingNow() bool {
 }
 
 // PackNow packs the wiki's repository (packSoon; PackAtStart: only with
-// atLeast loose objects). The pack is made beside whatever commits; the
+// atLeast loose objects, after the start's prune, pruneAtStart). The pack is made beside whatever commits; the
 // loose objects it made superfluous are removed while no commit runs
 // (CommitMu): removing them takes their folders along, and a git add that
 // is writing into one just then fails. When the packs have become many or
@@ -429,6 +430,9 @@ func (st *Store) PackNow(atLeast int) {
 		st.Packing.Unlock()
 	}()
 	repo := st.WikiRepo()
+	if atLeast > 0 {
+		st.pruneAtStart(repo)
+	}
 	if atLeast > 0 && st.LooseObjects() < atLeast {
 		if !repo.HasGraph() { // a wiki from before Zonewiki wrote it
 			history.WriteGraph(repo)
@@ -448,6 +452,66 @@ func (st *Store) PackNow(atLeast int) {
 		oplog.Logf("git: packing failed (the repository stays as it is, only larger): %s", strings.TrimSpace(r.Stderr+" "+r.Stdout))
 	}
 	history.WriteGraph(repo)
+}
+
+// prunedFileName: the start's prune's mark in .zone (pruneAtStart): when
+// it last took away what nothing reaches, in unix seconds.
+const prunedFileName = "pruned"
+
+// pruneAtStart takes away the objects of the wiki's repository that
+// nothing has reached for gitrepo.PruneAfter (Repo.PruneUnreachable), at
+// most once in that time: when its mark (prunedFileName) is older, or
+// absent, unreadable or in the future. First in PackAtStart's PackNow, so
+// no Pack or Join runs beside it, and under CommitMu all of it: a save,
+// and the requests queued behind its PagesMu or TaskFiles, waits (seconds;
+// minutes in a repository of GBs of uploads; history.PruneTimeout at
+// most), reads go on. Only where this Zonewiki holds the wiki folder's
+// lock (TakeFolderLock): needed, though no proof that no other runs (a
+// network file system may lock only locally). A failed step leaves the
+// mark as it was, and the next start tries again; the repository stays
+// whole at every step (git writes a new pack whole before it removes an
+// old one).
+func (st *Store) pruneAtStart(repo gitrepo.Repo) {
+	if st.folderLock == nil {
+		oplog.Logf("git: what no commit reaches isn't pruned: this Zonewiki doesn't hold the wiki folder's lock")
+		return
+	}
+	if has, err := history.HasGitDir(st.Cfg.Data); err != nil || !has {
+		return
+	}
+	mark := filepath.Join(st.Cfg.Data, people.StateDirName, prunedFileName)
+	now := st.Now()
+	if !pruneDue(mark, now) {
+		return
+	}
+	st.CommitMu.Lock()
+	defer st.CommitMu.Unlock()
+	p, r := repo.PruneUnreachable(context.Background(), history.PruneTimeout, now)
+	if r.Code != 0 {
+		oplog.Logf("git: what no commit reaches isn't pruned (nothing was removed; the next start tries again): %s",
+			strings.TrimSpace(r.Stderr+" "+r.Stdout))
+		return
+	}
+	oplog.Logf("git: pruned %d objects that nothing reached for two weeks; %d left", p.Objects-p.Left, p.Left)
+	if err := atomicfile.Write(mark, strconv.FormatInt(now.Unix(), 10)+"\n"); err != nil {
+		oplog.Logf("git: the prune's mark can't be written (%v): the next start prunes again", err)
+	}
+	if p.Graph.Code != 0 {
+		oplog.Logf("git: rewriting the commit-graph after the prune failed: %s", strings.TrimSpace(p.Graph.Stderr))
+	}
+}
+
+// pruneDue: the start's prune is due by its mark at path (pruneAtStart):
+// one that can't be read or parsed, or names a time after now, is no
+// reason to wait.
+func pruneDue(path string, now time.Time) bool {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return true
+	}
+	sec, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	last := time.Unix(sec, 0)
+	return err != nil || last.After(now) || now.Sub(last) >= gitrepo.PruneAfter
 }
 
 // JoinPacks makes the repository's packs one. The pack is written beside

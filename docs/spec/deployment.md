@@ -849,6 +849,7 @@ The settings commands (`zonewiki user …`, `config …`) don't take it: they ru
 Where the lock can't be had (a file system without locks; Windows, which has no `flock`), the start goes on without it and says so in its log.
 The lock's file is closed in every process Zonewiki starts, so a git left running after Zonewiki was killed holds none.
 Zonewikis from before this release take no lock and don't see one: stop an old Zonewiki before starting a new one on the same folder (`./run.sh update` and compose replace the container that way).
+A lock held is needed for what only a lone Zonewiki may do (the start's prune, Pruning what nothing reaches), but it proves no Zonewiki on another machine is running: a network file system that locks only locally (NFS with `local_lock`) grants each machine its own.
 
 ### A new wiki
 
@@ -1049,7 +1050,8 @@ Zonewiki doesn't push by itself (Backups, below).
 
 **Back up the whole data directory** (`ZONE_DATA`): it is the wiki, and there is nothing of it anywhere else.
 The simplest backup is a copy of that folder taken while Zonewiki is stopped (`./run.sh down`), or a snapshot of the file system it is on (a NAS's snapshots, ZFS, btrfs).
-Zonewiki writes each file whole (a reader never sees half of one), but a copy taken file by file while Zonewiki runs can catch a git commit or a task write half done across files.
+Zonewiki writes each file whole (a reader never sees half of one), but a copy taken file by file while Zonewiki runs can catch a git commit or a task write half done across files,
+or, in the minutes after a start, the prune's packs half replaced (Pruning what nothing reaches).
 
 - **What git holds**: the pages, the uploads (`_assets/` and the private and groups' ones), the tasks and their lists (`_tasks/`, `spaces/~/<user>/_tasks/`), each with its history.
   With `git-remote` set (A git remote, above), `git -C "$ZONE_DATA" push origin` copies that elsewhere (Zonewiki doesn't push by itself); a change made on disk and not committed yet is in no commit.
@@ -1064,7 +1066,7 @@ Zonewiki writes each file whole (a reader never sees half of one), but a copy ta
   `.zone/spaces/` is who is in each made space and in the main space: without it every made space and the main space are no one's (an export holds it, What an export holds, below).
   They hold password and token hashes and keys: keep the backup as confidential as the wiki (Before you open it up in `docs/spec/security.md`).
 - **What can be rebuilt, and needn't be backed up**: `.zone/index/` (Zonewiki builds the search indexes again when they are first needed, which takes a while on a big wiki, and with semantic search embeds every section and task again in the background, which takes longer),
-  `.zone/tmp/`, `.zone/imports/`, the lock files and the mark `tasks-checked` (a start without it looks the task files through again and changes nothing that is right).
+  `.zone/tmp/`, `.zone/imports/`, the lock files, the mark `pruned` (without it the next start prunes) and the mark `tasks-checked` (a start without it looks the task files through again and changes nothing that is right).
   Lost, `seen/` shows each user the tasks' news again, `watch/` leaves nobody watching a page and nobody with a mail turned on, `digest.json` has the next morning's mail tell of the last day, `drafts/` loses only a text left in a conflict, `unsaved-files.json` the files pasted in a dialog not saved yet to their uploader (no one opens them), and `queries.jsonl` is a log.
 - **Restoring**: put the folder back where `ZONE_DATA` points and start Zonewiki;
   the files must belong to the user Zonewiki runs as, and `.zone/config` and `secret_key` should stay readable by it alone (0600: Zonewiki warns in its log when others may read the settings file).
@@ -1239,7 +1241,7 @@ It makes the folder a wiki for the next start though it may have no `.zone-forma
 ## Packing the repository
 
 Zonewiki packs the wiki's git repository itself, in the background, so that no commit (and no request that made one) waits for git's housekeeping.
-git's own maintenance is off; Zonewiki packs the loose objects every 50 commits and joins the packs into one when they have become many or heavy.
+git's own maintenance is off; Zonewiki packs the loose objects every 50 commits, joins the packs into one when they have become many or heavy, and at a start every two weeks takes away what nothing has reached for two weeks.
 A run that fails is logged and leaves the repository as it is, only larger.
 
 ### git's own maintenance is off
@@ -1281,7 +1283,7 @@ A time in the future (a clock set back) counts as young.
 
 - Every 50 commits (`PackEvery`), and once after the start, Zonewiki packs the loose objects in the background,
   one run at a time, beside whatever commits meanwhile.
-- At start Zonewiki packs only when an earlier run left 200 loose objects or more.
+- At start Zonewiki first prunes what nothing reaches, when that is due (Pruning what nothing reaches, below), then packs only when an earlier run left 200 loose objects or more.
 - A pack is `git repack -l`, which leaves what is packed as it is.
 - Then, while no commit runs (`CommitMu`), the loose objects that are packed now are removed
   (`git prune-packed`: beside a commit it would take away the folder a `git add` is writing into).
@@ -1320,7 +1322,7 @@ and only the packs it stands for (`Repo.Drop`) and what is loose and packed now 
 what is committed meanwhile stays loose, or in a bulk landing's own pack, for the next pack.
 The packs it stands for are listed under the commit lock before git reads what to join (a glob's wait for a commit): a bulk landing's pack is renamed into place before the index names its blobs, so listed beside the landing it would be dropped without them, its commit then naming blobs that are gone.
 Every object of the packs is joined, whether anything reaches it or not (`--keep-unreachable`): a packed blob nothing reached when git read the refs and the index (a bulk add cut before its index write, its pack indexed again at start; a blob staged and staged away again) may be named by a commit meanwhile, since `git add` finds it packed and writes no copy, and a join of what was reached would drop it.
-The cost: what no commit reaches stays, packed, for good (a cut add's blobs, undo's leftovers), as what no commit reaches stays loose (nothing runs `git prune`).
+The cost: what no commit reaches stays, packed or loose (a cut add's blobs, undo's leftovers), until the start's prune takes it away two weeks after nothing reaches it (below).
 
 A join has two hours (`joinTimeout`);
 what git was writing when one was stopped is removed a day later (`removeStaleTemps`),
@@ -1333,6 +1335,46 @@ A `.mtimes` that can't be looked at counts as none: its pack is then joined and 
 Why `-f`: a file's versions become differences, so a task file written whole at every change takes what changed: about 0.4 KB a change with its commit and trees, once joined.
 That needs `-f`: a pack of what was loose holds each file it touches whole once more, and a join without `-f` keeps what the packs have.
 The task files' format makes no difference worth having (indented or a task a line, empty fields written or not).
+
+### Pruning what nothing reaches
+
+**What nothing has reached for two weeks is taken away, at a start, at most once in two weeks** (`pruneAtStart` in `go/internal/store/gitstore.go`, `Repo.PruneUnreachable` in package `gitrepo`).
+Reached means named by a branch or other ref, a reflog entry, `HEAD` or the index, as git walks it (`--all --reflog --indexed-objects`).
+Zonewiki writes no ref but the branch, and expires no reflog: a commit left by a reset or a rewrite by hand stays as long as its reflog entry (`git reflog expire` by hand makes such old history prunable).
+The search for a lost settings file's users in commits no ref reaches (`userInObjects`, StartKind) finds what the reflogs keep, and less of what nothing does.
+
+It runs first in the start's packing (`PackAtStart`'s `PackNow`, so no pack or join runs beside it), in the background, and **while no commit runs** (`CommitMu`) from its first check to its end:
+a save waits for it, and so do the requests queued behind that save's page or task lock; reads go on.
+It takes seconds, minutes on a wiki of GBs of uploads (it copies every object once: free disk about the repository's size), and has 10 minutes at most (`PruneTimeout`).
+
+Its steps, each only when the one before it went through without a word on stderr:
+
+| Step | What |
+|------|------|
+| leftovers | packs a stopped git was writing, a day old (`removeStaleTemps`) |
+| checks | `git for-each-ref` lists every ref; `HEAD` names a branch with a commit (not detached, not unborn); no more than a tenth of the objects (each counted once) reach nothing, else it refuses with the counts |
+| repack | `git repack -a -d -l --cruft --cruft-expiration=<two weeks ago>`: what is reached in one pack, what nothing reaches and is younger in a cruft pack with each object's age (its `.mtimes`) |
+| prune | `git prune --expire=<the same time>`: the loose objects nothing reaches that are older |
+| graph | the commit-graph written anew (`--split=replace`), since it may name a pruned commit |
+| mark | `.zone/pruned`: when, in unix seconds |
+
+It runs only where this Zonewiki holds the folder's lock (One Zonewiki per folder), and only when due: no mark, one that can't be read, one in the future, or one two weeks old.
+A step that fails or runs out of time is logged with git's words, writes no mark and takes nothing more away; the next start tries again.
+A packed object's first age is its pack's time (when it was joined), so it is kept at least two weeks, maybe longer.
+
+Stopped at any step, nothing reached is lost: git writes a new pack whole before it removes an old one.
+
+| Stopped | Left | Mended by |
+|---------|------|-----------|
+| writing the new packs | `tmp_pack_*`, `.tmp-*` in `objects/pack`, the old packs whole | the next start's sweep of cut temp files (`cutPacks`), or `removeStaleTemps` a day later |
+| the new pack in place, its index not yet | a pack without its index | the start's `mendPackIndex` indexes it |
+| before the old packs are removed | objects in two packs | the next prune or join |
+| removing the old packs (index first) | a pack without its index, or a stray `.rev` or `.mtimes` | `mendPackIndex`; a `.mtimes` without its pack is no cruft pack |
+| pruning the loose objects | some old ones left | the next prune |
+| before the mark | no mark | the next start prunes again |
+
+Not covered: a person's own git writing in the folder during the prune (git's own documented race), a backup copying `.git` file by file during it (stop Zonewiki, or use `zonewiki export`, Backups), and a repository that another uses as its alternate (`objects/info/alternates` elsewhere naming this one): that one loses what it borrowed and only this repository reached.
+A `.git` that is a file naming the repository elsewhere, and a partial clone's promisor packs, are pruned like any other.
 
 ### Uploads
 

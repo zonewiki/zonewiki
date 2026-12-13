@@ -100,6 +100,8 @@ const (
 	PackLoose   = 4 * PackEvery // loose objects, about what PackEvery commits of a task leave
 	PackTimeout = 10 * time.Minute
 	JoinTimeout = 2 * time.Hour // the whole history, on half the processors, beside everything else
+	// PruneTimeout: the start's prune of what nothing reaches (Store.pruneAtStart), all its steps; saves wait for it.
+	PruneTimeout = 10 * time.Minute
 )
 
 // WriteGraph adds the commits since the last pack to the commit-graph,

@@ -103,8 +103,13 @@ func (r Repo) Pack(ctx context.Context, timeout time.Duration) Result {
 // takes seconds (4 s at 200,000 commits); a commit meanwhile is no matter,
 // git takes its lock only to put the new graph in place.
 func (r Repo) WriteGraph(ctx context.Context, timeout time.Duration) Result {
-	return r.Run(ctx, Call{Timeout: timeout}, "-c", "commitGraph.changedPathsVersion=2",
-		"commit-graph", "write", "--reachable", "--changed-paths", "--split")
+	return r.writeGraph(ctx, Call{Timeout: timeout}, "--split")
+}
+
+// writeGraph: WriteGraph with split, git's --split or --split=replace.
+func (r Repo) writeGraph(ctx context.Context, call Call, split string) Result {
+	return r.Run(ctx, call, "-c", "commitGraph.changedPathsVersion=2",
+		"commit-graph", "write", "--reachable", "--changed-paths", split)
 }
 
 // HasGraph: the repository has a commit-graph (WriteGraph), in one file or
@@ -281,6 +286,118 @@ func (r Repo) removeStaleTemps() {
 			_ = os.Remove(filepath.Join(r.packDir(), e.Name()))
 		}
 	}
+}
+
+// PruneAfter: how long an object that nothing reaches (no ref, reflog,
+// HEAD or the index) is kept before PruneUnreachable takes it away: two
+// weeks, git gc's own default. One constant, for the packed objects
+// (repack's --cruft-expiration) and the loose ones (prune's --expire).
+const PruneAfter = 14 * 24 * time.Hour
+
+// pruneShareMost: PruneUnreachable refuses when more than one in this many
+// of the repository's objects reach nothing: a repository whose refs were
+// lost or rewound by hand would otherwise lose its history in two weeks.
+const pruneShareMost = 10
+
+// Pruned: what PruneUnreachable counted: the repository's objects before
+// (each once, however many packs hold it) and how many of them something
+// reached, the objects after, and how the commit-graph's rewrite ended.
+type Pruned struct {
+	Objects, Reachable, Left int
+	Graph                    Result
+}
+
+// PruneUnreachable takes away the objects nothing has reached for
+// PruneAfter before now (a cut add's blobs, undo's leftovers, which Join
+// keeps): first the packs a stopped git left (removeStaleTemps), then the
+// checks (pruneChecks), then every pack made one by git repack --cruft
+// (the reachable objects in one pack, the unreachable ones not yet
+// expired in a cruft pack, each with its age; the old packs removed only
+// once the new ones are whole), then git prune of the expired loose ones,
+// then the commit-graph rewritten whole (--split=replace: it may name a
+// pruned commit). A step that fails, writes to stderr or runs past timeout
+// (all of it) stops it before the next: no prune after a repack that said
+// anything. Not beside a commit or a Join: a blob git add finds packed
+// gets no copy, and taken away meanwhile, the commit names what is gone;
+// a cruft pack written beside a Join's listing would be joined (its
+// objects' age begun again). Its caller holds the commit lock (the one
+// Join lists its packs under) and runs no Join meanwhile.
+func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now time.Time) (p Pruned, res Result) {
+	r.removeStaleTemps()
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	call := Call{Timeout: timeout, Env: []string{"LC_ALL=C"}}
+	if p, res = r.pruneChecks(ctx, call); res.Code != 0 {
+		return p, res
+	}
+	expiry := now.Add(-PruneAfter).UTC().Format("2006-01-02 15:04:05 +0000")
+	threads := strconv.Itoa(max(1, runtime.NumCPU()/2))
+	res = quiet(r.Run(ctx, call, "-c", "pack.threads="+threads, "repack", "-a", "-d", "-l", "-q",
+		"--cruft", "--cruft-expiration="+expiry))
+	if res.Code != 0 {
+		return p, res
+	}
+	if res = quiet(r.Run(ctx, call, "prune", "--expire="+expiry)); res.Code != 0 {
+		return p, res
+	}
+	p.Left, _ = r.countLines(ctx, call, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)")
+	p.Graph = r.writeGraph(ctx, call, "--split=replace")
+	return p, res
+}
+
+// pruneChecks: what PruneUnreachable makes sure of before it removes
+// anything, a failed Result (and the counts) where one doesn't hold:
+// git lists every ref without a word on stderr (a broken or bad-named one
+// is only a warning there, which repack would refuse anyway); HEAD names
+// a branch that has a commit (not detached, not unborn); and no more than
+// a tenth of the objects reach nothing (pruneShareMost), counted by git's
+// own walk (rev-list --all --reflog --indexed-objects, as repack walks)
+// against every object, each once (cat-file --batch-all-objects).
+func (r Repo) pruneChecks(ctx context.Context, call Call) (p Pruned, res Result) {
+	if res = quiet(r.Run(ctx, call, "for-each-ref", "--format=%(refname)")); res.Code != 0 {
+		return p, res
+	}
+	head := r.Run(ctx, call, "symbolic-ref", "-q", "HEAD")
+	if head.Code != 0 || strings.TrimSpace(head.Stdout) == "" ||
+		r.Run(ctx, call, "rev-parse", "-q", "--verify", "HEAD^{commit}").Code != 0 {
+		return p, Result{1, "", "HEAD names no branch with a commit"}
+	}
+	if p.Objects, res = r.countLines(ctx, call, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)"); res.Code != 0 {
+		return p, res
+	}
+	if p.Reachable, res = r.countLines(ctx, call, "rev-list", "--objects", "--all", "--reflog", "--indexed-objects"); res.Code != 0 {
+		return p, res
+	}
+	if (p.Objects-p.Reachable)*pruneShareMost > p.Objects {
+		return p, Result{1, "", fmt.Sprintf("%d of %d objects reach nothing, more than a tenth", p.Objects-p.Reachable, p.Objects)}
+	}
+	return p, res
+}
+
+// countLines: how many lines git writes with args, read as they come
+// (Stream); a git that fails or writes to stderr is a failed Result.
+func (r Repo) countLines(ctx context.Context, call Call, args ...string) (int, Result) {
+	n := 0
+	res := r.Stream(ctx, call, func(out io.Reader) bool {
+		buf := make([]byte, 64<<10)
+		for {
+			k, err := out.Read(buf)
+			n += bytes.Count(buf[:k], []byte{'\n'})
+			if err != nil {
+				return false
+			}
+		}
+	}, args...)
+	return n, quiet(res)
+}
+
+// quiet: res, failed (code 1) when git said anything on stderr though it
+// exited 0: a warning before a removal stops it.
+func quiet(res Result) Result {
+	if res.Code == 0 && strings.TrimSpace(res.Stderr) != "" {
+		res.Code = 1
+	}
+	return res
 }
 
 // NoDeltaAttributes: lines for the repository's .git/info/attributes that
