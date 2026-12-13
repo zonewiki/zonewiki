@@ -1957,7 +1957,8 @@ class TestHistory:
 
     def test_without_git(self, client, pages, monkeypatch):
         monkeypatch.setattr(settings, "GIT_ENABLED", False)
-        assert "git isn't installed" in call(client, "history")[0]
+        text = call(client, "history")[0]
+        assert "keeps no history" in text and "git" not in text
 
 
 def self_log(wiki):
