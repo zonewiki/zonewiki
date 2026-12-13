@@ -1226,8 +1226,10 @@ func (cn *Content) undoCrossesSpaces(from, to access.Owner) bool {
 // NotCommitted; refused before anything was placed (ErrChanged, ErrBusy,
 // a step before placing), the registries are dropped at Unlock and
 // nothing is saved: never NotCommitted. ErrChanged (a hand edit since
-// the read) is MsgListsChanged's refusal, read again; any other (a full
-// disk) is a change not made (a WriteError not written: msgListsNotSaved),
+// the read) is MsgListsChanged's refusal, read again; a refusal, a
+// WriteError (its words and whether written) and ErrTakeBack (placed,
+// taken back in part) are themselves; any other (a full disk) is a
+// change not made (a WriteError not written: msgListsNotSaved),
 // never the store's text, which may name a path on the server.
 func listsLanded(err error) error {
 	switch {
@@ -1238,6 +1240,10 @@ func listsLanded(err error) error {
 	case errors.Is(err, storage.ErrChanged):
 		oplog.Logf("lists' landing refused: %v", err)
 		return refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+	}
+	var said *pagefiles.WriteError
+	if _, refused := refusal.RefusalOf(err); refused || errors.As(err, &said) || errors.Is(err, storage.ErrTakeBack) {
+		return err // its own words, and whether it was written, kept
 	}
 	return pagefiles.WriteFailed(msgListsNotSaved.With().String(), err)
 }
