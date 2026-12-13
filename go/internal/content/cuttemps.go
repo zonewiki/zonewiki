@@ -7,7 +7,8 @@
 package content
 
 import (
-	"fmt"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,12 +31,10 @@ import (
 // them all), nor in a repository of a person's own inside the wiki
 // (cutTempsInnerRepo), is taken away; and the packs a stopped git left in
 // the repository (cutPacks). A folder that can't be read is said in the
-// log and left. First .zone/aside is cleared (sweepAsides): an error
-// where it can't be, which ends the start.
-func (cn *Content) SweepAtStart(before time.Time) ([]string, error) {
-	if err := sweepAsides(cn.Cfg.Data); err != nil {
-		return nil, err
-	}
+// log and left. First .zone/aside is cleared (sweepAsides), but the
+// folders failed take-backs kept.
+func (cn *Content) SweepAtStart(before time.Time) []string {
+	sweepAsides(cn.Cfg.Data)
 	marks, temps := cn.StartWalk()
 	for _, glob := range place.UploadFolderGlobs() {
 		dirs, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, filepath.FromSlash(glob)))
@@ -62,20 +61,31 @@ func (cn *Content) SweepAtStart(before time.Time) ([]string, error) {
 		}
 	}
 	cutPacks(cn.Cfg.Data, before)
-	return marks, nil
+	return marks
 }
 
 // sweepAsides: .zone/aside, where the git store's landings set their old
 // files aside (gitstore's aside.go), cleared: at start only, before
 // anything lands (never while serving, where a landing's asides are its
-// take-back). An error where it can't be cleared: a private space's file
-// would lie there on, out of sight.
-func sweepAsides(data string) error {
+// take-back). A folder a failed take-back kept (kept-<n>, gitstore's
+// keptFolder: it may hold an old file's only copy) is left and said in
+// the log at every start; an entry that can't be taken away, or a folder
+// that can't be read, is said in the log and left.
+func sweepAsides(data string) {
 	dir := filepath.Join(data, ".zone", "aside")
-	if err := os.RemoveAll(dir); err != nil {
-		return fmt.Errorf("can't clear %s, the old files of landings a stop cut off: %w", dir, err)
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		oplog.Logf("can't read %s for the old files of landings a stop cut off (%v): they are left", dir, err)
 	}
-	return nil
+	for _, e := range entries {
+		f := filepath.Join(dir, e.Name())
+		if e.IsDir() && strings.HasPrefix(e.Name(), "kept-") {
+			oplog.Logf("%s holds old files a failed write couldn't put back: left, to be put back or removed by hand", f)
+		} else if err := os.RemoveAll(f); err != nil {
+			oplog.Logf("can't take away %s, the old files of a landing a stop cut off: %v", f, err)
+		}
+	}
+	_ = os.Remove(dir) // where nothing is left in it
 }
 
 // cutPacks: the packs a git add or repack stopped while it wrote them left

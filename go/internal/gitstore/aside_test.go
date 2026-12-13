@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"zonewiki/internal/gitrepo"
@@ -221,7 +222,9 @@ func TestGitstoreLandRefusesWhereItCantSetAside(t *testing.T) {
 
 // A take-back that can't put a removed file back (its aside folder made
 // unwritable as the next write fails) says so: ErrTakeBack naming the
-// removed rel, never success or "nothing written"; the aside is kept.
+// removed rel, never success or "nothing written"; the aside is kept,
+// its folder renamed kept-<n> (which the start's sweep leaves) and named
+// in the error.
 func TestGitstoreLandSaysARemovalItCouldntPutBack(t *testing.T) {
 	t.Parallel()
 	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "r.md": "# R\n"})
@@ -242,10 +245,74 @@ func TestGitstoreLandSaysARemovalItCouldntPutBack(t *testing.T) {
 	if !errors.Is(err, storage.ErrTakeBack) || !slices.Equal(d.Written, []string{"r.md"}) {
 		t.Errorf("%+v, %v; want ErrTakeBack naming r.md", d, err)
 	}
-	os.Chmod(dir, 0o755)
-	if b, err := os.ReadFile(filepath.Join(dir, "0")); err != nil || string(b) != "# R\n" {
+	kept := gitAsideKept(t, st, dir, err)
+	os.Chmod(kept, 0o755)
+	if b, err := os.ReadFile(filepath.Join(kept, "0")); err != nil || string(b) != "# R\n" {
 		t.Errorf("the aside of r.md: %q, %v; want kept", b, err)
 	}
+}
+
+// gitAsideKept: the folder kept-<n> a failed take-back made of the
+// landing's aside folder dir (.zone/aside/<n>), its only entry, which err
+// names.
+func gitAsideKept(t *testing.T, st *Store, dir string, err error) string {
+	t.Helper()
+	kept := filepath.Join(st.root, ".zone", "aside", "kept-"+filepath.Base(dir))
+	if left := gitAsideLeft(t, st); dir == "" || !slices.Equal(left, []string{filepath.Base(kept)}) {
+		t.Errorf(".zone/aside holds %q; want only %s", left, filepath.Base(kept))
+	}
+	if err == nil || !strings.Contains(err.Error(), kept) {
+		t.Errorf("%v; want it to name %s", err, kept)
+	}
+	return kept
+}
+
+// A take-back whose copy back fails (.zone on another file system: the
+// removed file was copied aside; its folder made unwritable as the next
+// write fails) names the kept aside folder too, as one whose undo the
+// test refuses (backFault) does.
+func TestGitstoreLandNamesTheKeptAsideWhereACopyBackFails(t *testing.T) {
+	t.Parallel()
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "sub/r.md": "# R\n"})
+	other, err := os.MkdirTemp("/dev/shm", "zone-aside-")
+	if err != nil {
+		t.Skip("no /dev/shm here:", err)
+	}
+	t.Cleanup(func() { os.RemoveAll(other) })
+	var a, b syscall.Stat_t
+	if syscall.Stat(other, &a) != nil || syscall.Stat(st.root, &b) != nil || a.Dev == b.Dev {
+		t.Skip("/dev/shm is the wiki's file system here")
+	}
+	if err := os.Symlink(other, filepath.Join(st.root, ".zone")); err != nil {
+		t.Fatal(err)
+	}
+	var dir string
+	st.failAt = func(what, path string) error {
+		if what != "write" || filepath.Base(path) != "fails.md" {
+			return nil
+		}
+		ds, _ := filepath.Glob(filepath.Join(st.root, ".zone", "aside", "*"))
+		dir = strings.Join(ds, "")
+		gitAsideUnwritable(t, filepath.Join(st.root, "sub"))
+		return errors.New("the disk refused")
+	}
+	_, err = st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
+		{Rel: "sub/r.md"}, {Rel: "fails.md", Text: storagetest.Text("F")}}})
+	if !errors.Is(err, storage.ErrTakeBack) {
+		t.Errorf("%v; want ErrTakeBack", err)
+	}
+	gitAsideKept(t, st, dir, err)
+	os.RemoveAll(filepath.Join(st.root, ".zone", "aside"))
+	st.failAt = func(what, path string) error {
+		if what == "back" || filepath.Base(path) == "fails.md" {
+			dir = strings.Join(gitAsideLeft(t, st), "")
+			return errors.New("the disk refused")
+		}
+		return nil
+	}
+	_, err = st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
+		{Rel: "index.md", Text: storagetest.Text("H2")}, {Rel: "fails.md", Text: storagetest.Text("F")}}})
+	gitAsideKept(t, st, filepath.Join(st.root, ".zone", "aside", dir), err)
 }
 
 // The folders a removal empties go, up to the deepest one in which a

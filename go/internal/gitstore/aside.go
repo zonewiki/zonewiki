@@ -6,8 +6,9 @@
 // stamp), never read into memory. Where the file system takes no link or
 // rename there (another file system: EXDEV; a link refused: EPERM) the
 // file is copied as a stream. .zone is out of git and nothing serves it;
-// the folder is taken away once the Landing is done (drop), and what a
-// kill leaves is cleared by the next start (content's SweepAtStart).
+// the folder is taken away once the Landing is done (drop), or kept as
+// kept-<n> where a take-back failed (keptFolder), and what a kill leaves
+// is cleared by the next start (content's SweepAtStart).
 
 package gitstore
 
@@ -193,9 +194,26 @@ func asideSameStream(a, b io.Reader) bool {
 	}
 }
 
+// keptFolder: where a take-back left rels changed (an aside may be the
+// old file's only copy), the aside folder renamed kept-<n> (the name is
+// the mark: content's sweepAsides leaves it, said in the log at every
+// start), and a clause for ErrTakeBack naming it; "" where nothing was
+// set aside. A rename that fails leaves it as it is, named so.
+func (a *asides) keptFolder() string {
+	if a.dir == "" {
+		return ""
+	}
+	kept := filepath.Join(filepath.Dir(a.dir), "kept-"+filepath.Base(a.dir))
+	if err := os.Rename(a.dir, kept); err != nil {
+		return fmt.Sprintf("; the old files set aside are in %s, which the next start takes away (it can't be named kept: %v)", a.dir, err)
+	}
+	a.dir = kept
+	return fmt.Sprintf("; the old files set aside are kept in %s, to be put back or removed by hand", kept)
+}
+
 // drop: the aside folder taken away, and the folders made for it where
 // nothing else is in them; kept where a take-back left rels changed
-// (left: an aside may be the old file's only copy), for the next start.
+// (left: keptFolder).
 func (a *asides) drop(left bool) {
 	if a.dir == "" || left {
 		return

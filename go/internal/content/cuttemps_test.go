@@ -63,10 +63,7 @@ func TestAStartDropsCutTempsAndNothingElse(t *testing.T) {
 	}
 	kept = append(kept, "notes/.l.md.tmp-2", "notes/.d.tmp-9")
 
-	marks, err := cn.SweepAtStart(time.Now().Add(-time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
+	marks := cn.SweepAtStart(time.Now().Add(-time.Hour))
 	if strings.Join(marks, ",") != "~odd/" {
 		t.Errorf("the stray marks: %q", marks)
 	}
@@ -262,32 +259,49 @@ func TestAStartLogsCutPacksItCantTake(t *testing.T) {
 
 // A start clears .zone/aside, where landings a stop cut off left the old
 // files they set aside (a landing's folder, its files); the rest of
-// .zone stays. One that can't be cleared (a folder in it that
-// may not be written) is an error, never "nothing left".
+// .zone stays. A folder a failed take-back kept (kept-<n>) stays and is
+// said in the log at every start; one that can't be cleared (a folder in
+// it that may not be written) is said in the log and left, and the start
+// goes on: its temp files are swept all the same. Not parallel: the log
+// is the process's stderr.
 func TestSweepAtStartClearsTheAsides(t *testing.T) {
-	t.Parallel()
 	cn := importOpContent(t)
+	aside := filepath.Join(cn.Cfg.Data, ".zone", "aside")
 	putFile(t, cn, ".zone/aside/x1/0", []byte("a private file"))
 	putFile(t, cn, ".zone/keep", []byte("k"))
-	if _, err := cn.SweepAtStart(time.Now()); err != nil {
-		t.Error(err)
-	}
-	if _, err := os.Lstat(filepath.Join(cn.Cfg.Data, ".zone", "aside")); !errors.Is(err, fs.ErrNotExist) {
+	cn.SweepAtStart(time.Now())
+	if _, err := os.Lstat(aside); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf(".zone/aside after a start: %v", err)
 	}
 	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, ".zone", "keep")) {
 		t.Error("the start took away .zone/keep")
 	}
+	putFile(t, cn, ".zone/aside/kept-7/0", []byte("an old file's only copy"))
+	for range 2 {
+		logged := stderrOf(t, func() { cn.SweepAtStart(time.Now()) })
+		if b, err := os.ReadFile(filepath.Join(aside, "kept-7", "0")); err != nil || string(b) != "an old file's only copy" {
+			t.Errorf("a kept aside after a start: %q, %v", b, err)
+		}
+		if want := filepath.Join(aside, "kept-7") + " holds old files a failed write couldn't put back"; !strings.Contains(logged, want) {
+			t.Errorf("the log says %q, want %q", logged, want)
+		}
+	}
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("root reads and writes any folder")
+	}
 	putFile(t, cn, ".zone/aside/x2/0", []byte("a private file"))
-	stuck := filepath.Join(cn.Cfg.Data, ".zone", "aside", "x2")
+	putFile(t, cn, "notes/.n.md.tmp-3", []byte("cut"))
+	cutTempsOld(t, cn, "notes/.n.md.tmp-3")
+	stuck := filepath.Join(aside, "x2")
 	if err := os.Chmod(stuck, 0o555); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(stuck, 0o755) })
-	if err := os.WriteFile(filepath.Join(stuck, "probe"), nil, 0o644); err == nil {
-		t.Skip("a read-only folder keeps nobody out here (root?)")
+	logged := stderrOf(t, func() { cn.SweepAtStart(time.Now()) })
+	if want := "can't take away " + stuck; !strings.Contains(logged, want) {
+		t.Errorf("the log says %q, want %q", logged, want)
 	}
-	if _, err := cn.SweepAtStart(time.Now()); err == nil || !errors.Is(err, fs.ErrPermission) {
-		t.Errorf("a sweep that can't clear .zone/aside: %v; want its error", err)
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "notes", ".n.md.tmp-3")) {
+		t.Error("the start stopped at the aside it couldn't clear: a temp file left")
 	}
 }

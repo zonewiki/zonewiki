@@ -150,11 +150,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	// The start's one walk of the wiki: the temp files of writes a kill
 	// cut off, and the pages with a "~" where none may be; before it the
 	// old files the landings a stop cut off set aside (cuttemps.go).
-	marks, err := wk.SweepAtStart(processStart)
-	if err != nil {
-		Fatal(err)
-	}
-	if line := wk.StrayMarksLine(marks); line != "" {
+	if line := wk.StrayMarksLine(wk.SweepAtStart(processStart)); line != "" {
 		oplog.Logf("%s", line)
 	}
 	wk.ensureHomePage()
