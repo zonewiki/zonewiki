@@ -482,6 +482,16 @@ def test_a_member_edits_only_their_own_tabs_of_a_list(team15b_mate, page, wiki):
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
     page.goto("/tasks?list=shop")
     expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(1)
+    # The list's Open, shown, offers pat nothing: no ▾, and a click on it
+    # neither opens a menu nor says so; Today, which has Edit…, has one.
+    shown = page.locator("#tasks-tabs [data-view=open]")
+    expect(shown).to_have_class(re.compile(r"\bactive\b"))
+    expect(page.locator("#tasks-tabs [data-view=open][data-menu]")).to_have_count(0)
+    expect(page.locator("#tasks-tabs [data-tab='0'][data-menu]")).to_have_count(1)
+    assert shown.evaluate("b => getComputedStyle(b, '::after').content") == "none"
+    shown.click()
+    expect(page.locator(".task-menu-backdrop")).to_have_count(0)
+    expect(page.locator(".task-undo-toast")).to_have_count(0)
     more_menu(page)
     page.get_by_role("menuitem", name="Use everyone’s tabs").click()
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])

@@ -105,7 +105,7 @@ In **My tasks**, **All tasks** and a list (on its page or on a wiki page that sh
 
 - Type a filter, such as `#work by:+1`, and click **Save as tab** at the end of the filter field (or **Save as tab…** in the ⋯ menu), then give it a name.
   The tab keeps the filter, and the grouping and order you see.
-- A click on the tab you are on (it has a **▾**), or a right-click on any tab, has **Rename…**, **Edit…**, **Move left**, **Move right** and **Delete**.
+- A click on the tab you are on (where it has a **▾**), or a right-click on any tab, has **Rename…**, **Edit…**, **Move left**, **Move right** and **Delete**.
   **Edit…** changes the name, the filter, how the tab shows its tasks, its order and its WIP limit.
 - The first tab besides Open, wherever Open stands, can be renamed, edited and moved, but not deleted; **Open** can be renamed and moved.
 

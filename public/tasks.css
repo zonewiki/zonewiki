@@ -292,9 +292,9 @@ div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > .chip-input-clear { disp
 .chip-input-save:hover { background: var(--code-bg); }
 div.chip-input:has(> input:not(:placeholder-shown)) > .chip-input-save,
 div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > .chip-input-save { display: block; }
-/* The tab shown, where you may change tabs (js/taskeditabs.js): a ▾, since a
-   click on it opens its menu. */
-.view-tabs[data-tab-menu] button.active::after { content: "▾"; margin-left: .3rem; font-size: .75em; opacity: .85; }
+/* The tab shown, where it has a menu (js/taskeditabs.js): a ▾, since a
+   click on it opens the menu. */
+.view-tabs[data-tab-menu] button.active[data-menu]::after { content: "▾"; margin-left: .3rem; font-size: .75em; opacity: .85; }
 /* In a dialog the modal's text-field rule would draw a second box. */
 .modal div.chip-input > input[type="text"] { width: auto; padding: .1rem .2rem; border: none; }
 .tag-chip {

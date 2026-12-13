@@ -117,7 +117,8 @@ function switchTab(view, keepTab = false) {
 
 app.tabsEl.addEventListener('click', e => {
   const btn = e.target.closest('[data-view], [data-tab]');
-  if (btn) switchTab(app.tabView(wordOf(btn)));
+  // Not where the click opened the tab's menu (js/taskeditabs.js).
+  if (btn && !e.defaultPrevented) switchTab(app.tabView(wordOf(btn)));
 });
 app.closedLink?.addEventListener('click', () => {
   switchTab(st.activeView === 'closed' ? st.lastTab : 'closed');

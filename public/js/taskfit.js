@@ -42,9 +42,11 @@ more.addEventListener('click', () => {
   app.showMenu('Tabs', tabs.map((b, i) => [String(i), b.textContent.trim()]), key => tabs[Number(key)]?.click(), more);
 });
 
-// The tabs' line: the tabs, More ▾ and the gaps between them.
+// The tabs' line: the tabs, More ▾, the Open tab's Flat/Plan control and
+// the gaps between them.
 const gap = () => parseFloat(getComputedStyle(header).columnGap) || 0;
-const lineWidth = () => tabsEl.offsetWidth + (more.hidden ? 0 : more.offsetWidth + gap());
+const after = el => (el && !el.hidden ? el.offsetWidth + gap() : 0);
+const lineWidth = () => tabsEl.offsetWidth + after(more) + after(app.cutEl);
 function foldTabs() {
   for (const b of folded()) delete b.dataset.folded;
   more.hidden = true;

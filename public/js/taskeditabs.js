@@ -183,13 +183,22 @@ function tabMenu(btn, anchor, at) {
   }
   app.showMenu(`Tab: ${t.name}`, items, action => runTab(t, action), anchor, at);
 }
-// A click on the tab shown (its ▾, tasks.css): its menu, not a switch to it
-// (js/tasktabs.js's click, which this capture keeps the click from).
+// A click on the tab shown, where it has a menu (data-menu, its ▾ in
+// tasks.css): the menu, not a switch to it (js/tasktabs.js's click skips a
+// click this capture marked). The page still sees the click, so its
+// popups close as for any other.
 tabsEl.dataset.tabMenu = '1';
+function markMenus() {
+  for (const b of tabsEl.querySelectorAll('[data-view], [data-tab]')) {
+    b.toggleAttribute('data-menu', tabItems(tabOf(b)).length > 0);
+  }
+}
+markMenus();
+new MutationObserver(markMenus).observe(tabsEl, { childList: true, subtree: true, characterData: true });
 tabsEl.addEventListener('click', e => {
   const btn = e.target.closest('[data-view], [data-tab]');
-  if (!btn?.classList.contains('active')) return;
-  e.stopPropagation();
+  if (!btn?.classList.contains('active') || !btn.hasAttribute('data-menu')) return;
+  e.preventDefault();
   tabMenu(btn, btn);
 }, true);
 // A right-click, the menu key or Shift+F10 on a tab: its menu.
