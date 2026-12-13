@@ -252,7 +252,8 @@ func Unkept(ctx context.Context, h History, in Scope, rels []string) ([]string, 
 
 // UntrackedOf: those of rels (files on hand) that h never took in: not in
 // its newest version and not added for the next (git: not in its
-// index); a file its history leaves out (git: an ignored one) among
+// index; a file added with git add -N is taken in); a file its history
+// leaves out (git: an ignored one) among
 // them. An error, and none, where the history couldn't say, never
 // "untracked".
 func UntrackedOf(ctx context.Context, h History, rels []string) ([]string, error) {
@@ -270,7 +271,9 @@ func UntrackedOf(ctx context.Context, h History, rels []string) ([]string, error
 		if err != nil {
 			return nil, err
 		}
-		if !held && !slices.ContainsFunc(un, func(u Unversioned) bool { return u.Rel == rel && u.How == Added }) {
+		// Untracked only where the history names no other way: a file
+		// added (git add -N, or a conflict's "added by them") is taken in.
+		if !held && !slices.ContainsFunc(un, func(u Unversioned) bool { return u.Rel == rel && u.How != Untracked }) {
 			untracked = append(untracked, rel)
 		}
 	}

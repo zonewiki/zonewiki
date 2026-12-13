@@ -128,16 +128,18 @@ func (f keptFake) SizeAt(_ context.Context, v Version, rel string) (int64, error
 
 // Unkept: what the newest version doesn't hold, or holds otherwise than
 // on hand; all where there is no version yet. UntrackedOf: what it
-// doesn't hold and isn't added for the next. Where the history can't
+// doesn't hold and the history names no other way than untracked
+// (a file added with git add -N is taken in). Where the history can't
 // say (its head, a file's read), an error and none: never "kept", never
 // "untracked".
 func TestUnkeptAndUntrackedAskTheNewestVersion(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := keptFake{head: "3", held: map[string]bool{"a": true, "b": true},
-		un: []Unversioned{{Rel: "b", How: Changed}, {Rel: "n", How: Added}, {Rel: "u", How: Untracked}}}
-	rels := []string{"a", "b", "n", "u", "ignored"}
-	if got, err := Unkept(ctx, f, Whole(), rels); err != nil || !slices.Equal(got, []string{"b", "n", "u", "ignored"}) {
+		un: []Unversioned{{Rel: "b", How: Changed}, {Rel: "n", How: Added}, {Rel: "u", How: Untracked},
+			{Rel: "ita", How: Changed}}} // ita: git add -N, in no version yet
+	rels := []string{"a", "b", "n", "u", "ita", "ignored"}
+	if got, err := Unkept(ctx, f, Whole(), rels); err != nil || !slices.Equal(got, []string{"b", "n", "u", "ita", "ignored"}) {
 		t.Errorf("Unkept: %q %v", got, err)
 	}
 	if got, err := UntrackedOf(ctx, f, rels); err != nil || !slices.Equal(got, []string{"u", "ignored"}) {
