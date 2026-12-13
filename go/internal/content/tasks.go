@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
@@ -1216,4 +1218,25 @@ func (cn *Content) undoCrossesSpaces(from, to access.Owner) bool {
 		return false
 	}
 	return cn.OwnerPlace(from) != cn.OwnerPlace(to)
+}
+
+// listsLanded: the error of the landing of a list op's registries,
+// pending till then (CommitFilesLocked), as its user is told: placed
+// and not committed (storage.ErrNotCommitted, ErrTakeBack too) is
+// NotCommitted; refused before anything was placed (ErrChanged, ErrBusy,
+// a step before placing), the registries are dropped at Unlock and
+// nothing is saved: never NotCommitted. ErrChanged (a hand edit since
+// the read) is MsgListsChanged's refusal, read again; any other is
+// itself, a failure.
+func listsLanded(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, storage.ErrNotCommitted):
+		return pagefiles.NotCommitted(err)
+	case errors.Is(err, storage.ErrChanged):
+		oplog.Logf("lists' landing refused: %v", err)
+		return refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+	}
+	return err
 }

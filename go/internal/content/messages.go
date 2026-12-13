@@ -33,6 +33,13 @@ const (
 	MsgNoList message = "No list #%s"
 )
 
+// A list op's registries refused at their landing and dropped, beside
+// what else it saved: another place's pins (commitApart), a rename's
+// pages and task files (ApplyListRename).
+const (
+	msgListsNotSaved message = "the change of the lists is not saved"
+)
+
 // Names in a row, the last after "and" (NamesAnd), and people too many to
 // name (people): the names before the last, the last; how many.
 const (

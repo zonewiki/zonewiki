@@ -569,13 +569,14 @@ func (cn *Content) listFilesApart(user access.Asker, owner access.Owner, paths [
 
 // CommitLists lands what a list operation wrote, by user, under the task
 // files' lock the caller holds: its registries, pending until then
-// (WriteListsOf), in one version (CommitFilesLocked).
+// (WriteListsOf), in one version (CommitFilesLocked); its error as
+// listsLanded tells it.
 func (cn *Content) CommitLists(user access.Asker, message string, paths []string) error {
 	paths = tasksyntax.NonEmpty(paths)
 	if len(paths) == 0 {
 		return nil
 	}
-	return pagefiles.NotCommitted(cn.TaskFiles.CommitFilesLocked(user, message, false, paths...))
+	return listsLanded(cn.TaskFiles.CommitFilesLocked(user, message, false, paths...))
 }
 
 // pinOwner: whose registry holds user's pins: their own; for one with no
@@ -814,10 +815,13 @@ func (cn *Content) CreateListOp(user access.Asker, name string, private, pin boo
 		paths = append(paths, path...)
 	}
 	mine, theirs := cn.listFilesApart(user, owner, paths)
-	if err := cn.CommitLists(user, commitwords.ListCreated.Say(list)+suffix, mine); err != nil {
-		return tasksyntax.ListRef(owner, list), err
+	ref := tasksyntax.ListRef(owner, list)
+	err = cn.CommitLists(user, commitwords.ListCreated.Say(list)+suffix, mine)
+	if err != nil && !pagefiles.WrittenAnyway(err) {
+		return ref, err // refused, nothing saved: the pin goes with the list
 	}
-	return tasksyntax.ListRef(owner, list), pagefiles.NotCommitted(cn.commitApart(user, commitwords.NewListPinned.Say(), theirs))
+	// The list is made (its commit may have failed): so is its pin.
+	return ref, errors.Join(err, pagefiles.NotCommitted(cn.commitApart(user, commitwords.NewListPinned.Say(), theirs)))
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a

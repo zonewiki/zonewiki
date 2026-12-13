@@ -338,6 +338,7 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 	if err != nil {
 		return nil, err
 	}
+	refs := len(written) // on disk already: the pages and task files re-pointed
 	changed := plan.pinsFollow(cn)
 	for _, o := range plan.pins {
 		if failed == nil && (o == l.Owner || slices.Contains(changed, o)) {
@@ -356,12 +357,17 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 		err = cn.TaskFiles.CommitFilesLocked(user, msg, false, mine...)
 	}
 	cn.TaskFiles.Release()
+	if landed := listsLanded(err); landed == nil || pagefiles.WrittenAnyway(landed) || refs == 0 {
+		err = landed
+	} else { // the registries refused and dropped beside what is on disk: in part
+		err = pagefiles.NotCommitted(pagefiles.WriteFailed(msgListsNotSaved.With().String(), err))
+	}
 	if len(theirs) > 0 {
 		// Whatever became of the list's place's files: theirs are written,
 		// and left uncommitted they would go in under another's name.
-		err = errors.Join(err, cn.commitApart(user, commitwords.RenamedListPointed.Say(), theirs))
+		err = errors.Join(err, pagefiles.NotCommitted(cn.commitApart(user, commitwords.RenamedListPointed.Say(), theirs)))
 	}
-	failed = errors.Join(failed, pagefiles.NotCommitted(err))
+	failed = errors.Join(failed, err)
 	if failed == nil {
 		cn.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
 	}

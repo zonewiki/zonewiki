@@ -73,7 +73,9 @@ func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
 
 // A list renamed by an assistant whose filing fails whole on a full disk
 // (the store's error names the temporary file's path on the server): the
-// tool says the settled words, not the store's text.
+// tool says the settled words, not the store's text. In part: the task
+// file says the new name, written before, while the registry, pending,
+// is dropped with the landing (listsLanded).
 func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
@@ -97,7 +99,7 @@ func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
 		return land(user, message, tasks, l)
 	}
 	err := call("rename_task_list", jsonobj.Obj{"list": json.RawMessage(`"shop"`), "new_name": json.RawMessage(`"market"`)})
-	if err == nil || err.Error() != savedNotCommitted {
+	if err == nil || err.Error() != savedInPart {
 		t.Errorf("the tool: %v", err)
 	}
 }
