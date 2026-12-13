@@ -234,9 +234,8 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 }
 
 // A saved set of tabs leaves the old labels and limit of My tasks and All
-// tasks where they were: the Inbox, an embed of no list and a mine=1
-// embed, which have no tabs of their own, still take their default tabs
-// from them.
+// tasks where they were: the Inbox and an embed of no list, which have
+// no tabs of their own, still take their default tabs from them.
 func TestTabsViewKeepsTheLegacyLabelsAndLimit(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
@@ -257,7 +256,6 @@ func TestTabsViewKeepsTheLegacyLabelsAndLimit(t *testing.T) {
 	for name, p := range map[string]wiki.TasksParams{
 		"the Inbox":           sv.inboxParams(alice),
 		"an embed of no list": onPage(sv.allTasksParams(alice), embed),
-		"a mine=1 embed":      onPage(wk.MineParams(alice), tasksyntax.ParseTasksParams("mine=1 tag=work")),
 	} {
 		if got := tasksyntax.DefaultTabs(p); !slices.Equal(got, want) {
 			t.Errorf("%s: %+v", name, got)

@@ -69,8 +69,8 @@ var (
 // no more (MineSettingKeys, AllSettingKeys); they are read as they are
 // (the view's params keep them, so a save of its settings does too) for
 // the default set (defaultTabsIn) until a set of tabs is saved, and stay
-// after it: the Inbox, an embed of no list and a mine=1 embed, which have
-// no tabs of their own, take their default tabs from them.
+// after it: the Inbox and an embed of no list, which have no tabs of
+// their own, take their default tabs from them.
 var TabLegacyKeys = []string{"labels", "limit"}
 
 // tabsMax: the filter tabs a set holds at most.
