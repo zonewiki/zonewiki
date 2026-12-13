@@ -175,7 +175,7 @@ type landing struct {
 	now     int64                    // unix nanoseconds
 	before  map[string]sql.NullInt64 // each rel touched: its landed blob before the Landing
 	touched []string                 // in their first touch's order
-	movedTo map[string]string        // a move's Rel: its From
+	movedTo map[string]string        // a move's Rel: what it took along (cameFrom), until a write puts or removes Rel
 }
 
 // landIn: the Landing in tx.
@@ -285,6 +285,9 @@ func (s *Store) landOne(ctx context.Context, ld *landing, w storage.Write, d *st
 	if err != nil {
 		return err
 	}
+	if w.From == "" {
+		delete(ld.movedTo, w.Rel) // a new text or a removal: no move's any more
+	}
 	delete(d.At, w.From)
 	if delete(d.At, w.Rel); !at.IsZero() {
 		d.At[w.Rel] = at
@@ -384,7 +387,7 @@ func (s *Store) move(ctx context.Context, ld *landing, w storage.Write) (storage
 	if _, err := ld.tx.ExecContext(ctx, "DELETE FROM entries WHERE rel = ?", w.From); err != nil {
 		return storage.Stamp{}, err
 	}
-	ld.movedTo[w.Rel] = w.From
+	ld.movedTo[w.Rel] = ld.cameFrom(w.From)
 	return s.stampOf(ld.next), nil
 }
 
@@ -614,21 +617,27 @@ func (s *Store) changeOf(ld *landing, rel string, after map[string]sql.NullInt64
 }
 
 // origin: the rel of the last version the moves that brought rel here
-// took it from, followed back through names that weren't there before
-// the Landing (a to b, b to c across a barrier: c's is a); "" where rel
-// came by no move, or from no such rel.
+// took it from (movedTo, followed back as each move was made: cameFrom);
+// "" where rel came by no move, or from no such rel.
 func (ld *landing) origin(rel string) string {
-	from := ld.movedTo[rel]
-	for range ld.movedTo {
-		if from == "" || ld.before[from].Valid {
-			break
-		}
-		from = ld.movedTo[from]
-	}
-	if from != "" && ld.before[from].Valid {
+	if from := ld.movedTo[rel]; from != "" && ld.before[from].Valid {
 		return from
 	}
 	return ""
+}
+
+// cameFrom: what a move from from takes along, as the move is made: the
+// rel the moves that brought from here took it from, followed back
+// through names that weren't there before the Landing (a to b, b to c
+// across a barrier: c's is a), else from itself. Followed when the move
+// is made, not after the Landing, so a name the chain passed through and
+// a new file or another move fills again (a to b, b to c, a new b) cuts
+// no chain and joins none: c's is a, b's none.
+func (ld *landing) cameFrom(from string) string {
+	if o, ok := ld.movedTo[from]; ok && !ld.before[from].Valid {
+		return o
+	}
+	return from
 }
 
 // movedAway: rel is gone because moves took it to a rel whose change is

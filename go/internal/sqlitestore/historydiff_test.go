@@ -199,3 +199,26 @@ func TestSqlitestoreHistoryDiffTakesABigBlobForBinary(t *testing.T) {
 		t.Errorf("the big blob's lines: %+v %v, want -1 -1 (binary)", got, err)
 	}
 }
+
+// A move chain with a new file at its middle name in the same Landing (a
+// to b, b to c, then a new b) is stored as git shows it: c moved from a,
+// b added; never two moves from a. So is a name a chain passes through
+// filled again by a move from elsewhere (a to d, d to e, x to d): e from
+// a, d from x.
+func TestSqlitestoreHistoryChainWithItsMiddleTakenAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil)
+	sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{
+		{Rel: "a.md", Text: storagetest.Text("1\n2\n3\n")}, {Rel: "p.md", Text: storagetest.Text("p\n")}, {Rel: "x.md", Text: storagetest.Text("x\n")}}})
+	v := sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{
+		{Rel: "b.md", From: "a.md", Durable: true}, {Rel: "c.md", From: "b.md", Durable: true}, {Rel: "b.md", Text: storagetest.Text("new\n")}}})
+	if c, err := s.Change(ctx, v); err != nil || !slices.Equal(sqliteDiffRels(c), []string{"A b.md", "R c.md<a.md"}) {
+		t.Errorf("the change: %q %v, want c.md moved from a.md and b.md added", sqliteDiffRels(c), err)
+	}
+	v = sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{
+		{Rel: "d.md", From: "p.md", Durable: true}, {Rel: "e.md", From: "d.md", Durable: true}, {Rel: "d.md", From: "x.md"}}})
+	if c, err := s.Change(ctx, v); err != nil || !slices.Equal(sqliteDiffRels(c), []string{"R d.md<x.md", "R e.md<p.md"}) {
+		t.Errorf("the change: %q %v, want e.md moved from p.md and d.md from x.md", sqliteDiffRels(c), err)
+	}
+}
