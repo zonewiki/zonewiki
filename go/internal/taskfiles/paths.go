@@ -55,6 +55,11 @@ func (s *Store) FileOwner(rel string) (owner Owner, ok bool) {
 	return taskmodel.SharedOwner, false
 }
 
+// ListFolderNameable: a list called name gets a folder the store names
+// (storage.CleanRel; not git~1 or zone~2), so its tasks can be read and
+// written: a new list's name is checked by it (tasksyntax.CheckListName).
+func ListFolderNameable(name string) bool { return storage.CleanRel(DirName + "/" + name) }
+
 // TaskRel: rel is a task file (FileOwner's: an owner's or a list's open
 // tasks, closed ones, an archive) or an owner's registry (ListsOwner's),
 // of an owner folderOwner reads a folder as (Store.FolderOwner's): the

@@ -239,6 +239,7 @@ func TestCheckListName(t *testing.T) {
 		"": "needs a name", " # ": "needs a name", strings.Repeat("a", 61): "at most 60",
 		"a/b": "can't contain", "a|b": "can't contain", "a,b": "can't contain", "a=b": "can't contain", "a]]": "can't contain",
 		"a`b": "can't contain", "Inbox": "can't be called inbox", "none": "can't be called none",
+		"git~1": "keeps its own files", "Zone~2": "keeps its own files",
 	} {
 		if got, err := CheckListName(in); err == nil || !strings.Contains(err.Error(), want) || got != "" {
 			t.Errorf("%q: %q %v, want refused: %s", in, got, err, want)

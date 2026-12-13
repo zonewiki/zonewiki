@@ -282,6 +282,10 @@ func CheckListName(name string) (string, error) {
 		return "", refusal.Refuse(msgListNameBadChars)
 	case list == InboxRef || list == "none":
 		return "", refusal.Refuse(msgListNameInbox, list)
+	case !taskfiles.ListFolderNameable(list):
+		// git~1 or zone~2: a folder the store won't name, so its tasks
+		// could be neither read nor written.
+		return "", refusal.Refuse(msgListNameStore, list)
 	}
 	return list, nil
 }

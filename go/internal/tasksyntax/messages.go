@@ -21,6 +21,7 @@ const (
 	msgListNameBadChars said.Message = "A list's name can't contain [ ] , | = / \" \\ or a line break"
 	msgListNameTooLong  said.Message = "A list's name has at most 60 characters"
 	msgListNameInbox    said.Message = "A list can't be called %s: that names the Inbox, the tasks in no list"
+	msgListNameStore    said.Message = "A list can't be called %s: the wiki keeps its own files under that name"
 )
 
 const (
