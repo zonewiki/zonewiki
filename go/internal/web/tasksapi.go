@@ -85,12 +85,12 @@ const (
 // placed and not committed (storage.ErrNotCommitted, or a WriteError of a
 // change made whose commit failed: pagefiles.WrittenAnyway); ok false for
 // any other error, a WriteError of a change not made among them, whatever
-// it wraps. Every branch of a joined error is read (a change not made
-// beside one placed still says what was placed), "in part" before "not
-// committed". Fixed words: the store's or git's own text may name where
+// it wraps. Every branch of a joined error is read: a change not made
+// beside one placed and not committed is "in part", and "in part" wins
+// over "not committed". Fixed words: the store's or git's own text may name where
 // on the server a file is (the log has it).
 func landingSaid(err error) (said string, ok bool) {
-	inPart, notCommitted := false, false
+	inPart, notCommitted, notMade := false, false, false
 	var walk func(err error)
 	walk = func(err error) {
 		we, isWrite := err.(*pagefiles.WriteError)
@@ -98,7 +98,8 @@ func landingSaid(err error) (said string, ok bool) {
 		case err == nil:
 			return
 		case isWrite && !pagefiles.WrittenAnyway(we):
-			return // nothing saved: what it left is its own to say (WriteError.Said)
+			notMade = true
+			return // nothing of it saved: what it wraps is its own (WriteError.Said)
 		case err == storage.ErrTakeBack:
 			inPart = true
 		case err == storage.ErrNotCommitted, isWrite:
@@ -115,7 +116,7 @@ func landingSaid(err error) (said string, ok bool) {
 	}
 	walk(err)
 	switch {
-	case inPart:
+	case inPart, notCommitted && notMade: // a change not made beside one placed: saved in part
 		return savedInPart, true
 	case notCommitted:
 		return savedNotCommitted, true

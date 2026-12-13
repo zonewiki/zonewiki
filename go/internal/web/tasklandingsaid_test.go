@@ -142,7 +142,8 @@ func TestLandingSaidReadsEveryBranchOfAJoinedError(t *testing.T) {
 		err  error
 		said string
 	}{
-		{errors.Join(notMade, storage.ErrNotCommitted), savedNotCommitted},
+		{errors.Join(notMade, storage.ErrNotCommitted), savedInPart}, // one change not made beside one placed
+		{errors.Join(pagefiles.NotCommitted(errors.New("hook")), storage.ErrNotCommitted), savedNotCommitted},
 		{errors.Join(notMade, fmt.Errorf("move: %w", storage.ErrTakeBack)), savedInPart},
 		{errors.Join(pagefiles.NotCommitted(errors.New("hook")), storage.ErrTakeBack), savedInPart},
 		{errors.Join(notMade, errors.New("disk full")), ""},
