@@ -244,7 +244,7 @@ type ChangesOf struct {
 }
 
 // Takes: of says to list a commit with this author and mark (the filters
-// asked of each commit as it is read: GitLogAll's keep).
+// asked of each commit as it is read: the wiki's changesLog's keep).
 func (of ChangesOf) Takes(author string, m CommitMark) bool {
 	return (of.By == "" || author == of.By) && (!of.Assistant || m.ByAssistant()) &&
 		(of.Via == "" || m.Assistant == of.Via) && (!of.Outside || m.Source != "")
@@ -253,7 +253,7 @@ func (of ChangesOf) Takes(author string, m CommitMark) bool {
 // OwnStateCommit: e is Zonewiki's commit that took its own files in .zone/
 // out of git (UntrackState), by its subject and its files, all in .zone/,
 // none of which anyone sees: Changes lists it, to everyone, in those words
-// alone and with no file, no name and no mark (GitLogAll); a commit by
+// alone and with no file, no name and no mark (the wiki's changesLog); a commit by
 // hand of that subject is told the same, as it says nothing else. An
 // undo refuses it (undoAsk.take: no one sees its files).
 func OwnStateCommit(e LogEntry) bool {

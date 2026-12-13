@@ -1,0 +1,315 @@
+package content
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/history"
+)
+
+// changesLogWiki: a wiki whose history has what a list of changes must
+// read as git's own log read it: authors' times apart from their commits'
+// and in another offset, a subject over two lines, assistants' and tasks'
+// trailers, pages at the top and in folders, a hidden folder, a merge of
+// a side line, a commit that changed no file, Zonewiki's own that took
+// .zone/ out of git. Its commits' times step by hours a month back, so
+// no "N days ago" is near its edge while the test runs.
+func changesLogWiki(t *testing.T) *Content {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	cn := testContent(t, nil)
+	cn.Cfg.GitEnabled = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().Add(-30*24*time.Hour - 7*time.Minute)
+	step := 0
+	git := func(author string, args ...string) {
+		t.Helper()
+		at := base.Add(time.Duration(step) * time.Hour).Format(time.RFC3339)
+		step++
+		if author == "" {
+			author = at
+		}
+		cmd := exec.Command("git", args...)
+		cmd.Dir = cn.Cfg.Data
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=alice", "GIT_AUTHOR_EMAIL=alice@zone", "GIT_COMMITTER_NAME=Zonewiki",
+			"GIT_COMMITTER_EMAIL=zone@zone", "GIT_AUTHOR_DATE="+author, "GIT_COMMITTER_DATE="+at)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	write := func(rel string) {
+		t.Helper()
+		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+		old, _ := os.ReadFile(p)
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, append(old, "more\n"...), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		git("", "add", "-f", "-A", "--", rel)
+	}
+	commit := func(author, msg string, rels ...string) {
+		t.Helper()
+		for _, rel := range rels {
+			write(rel)
+		}
+		git(author, "commit", "-q", "--allow-empty", "-m", msg)
+	}
+	commit("", "Create top", "top.md", "x/a.md")
+	commit("2020-01-02T23:30:00+09:00", "Update a\nfrom a remote", "x/a.md", "secret/s.md")
+	commit("", "Update b (MCP)"+history.CommitTrailers("Claude", "https://example.org/x"), "x/b.md")
+	commit("", history.WithTrailers("Update task", []string{"Task: 1"}), "_tasks/tasks.json", "top.md")
+	commit("", "Save state", ".zone/state.json")
+	git("", "rm", "-q", "--cached", ".zone/state.json")
+	git("", "commit", "-q", "-m", history.UntrackMessage)
+	git("", "checkout", "-q", "-b", "side")
+	commit("", "Side edit", "x/sub/c.md", "secret/t.md")
+	git("", "checkout", "-q", "-")
+	commit("", "Main edit", "top.md")
+	git("", "merge", "-q", "--no-ff", "-m", "Merge side", "side")
+	commit("", "Nothing changed")
+	commit("1999-12-31T23:59:00-05:00", "Delete b\n\nbody", "x/a.md")
+	git("", "rm", "-q", "x/b.md")
+	git("", "commit", "-q", "-m", "Delete b")
+	return cn
+}
+
+// changesLog lists what store.GitLogAll, the git log it moved from,
+// lists, row for row, field for field (when and how long ago, who, the
+// subject, the marks, the files seen, hidden and outside), for every
+// shape of ask Changes makes: all, a folder, the watched pages and
+// folders, a page at the top, since a day, few at a time, with a reader
+// who doesn't see a folder and a keep that refuses some.
+func TestChangesLogListsWhatGitLogAllListed(t *testing.T) {
+	cn := changesLogWiki(t)
+	hide := func(sha, path string) bool {
+		return !strings.HasPrefix(path, "secret/") && !strings.HasPrefix(path, ".zone/")
+	}
+	noAssistant := func(e history.LogEntry) bool { return !e.ByAssistant() }
+	day := time.Now().Add(-30*24*time.Hour + 8*time.Hour).Format("2006-01-02")
+	for _, c := range []struct {
+		name  string
+		since string
+		paths []string
+		limit int
+		see   func(sha, path string) bool
+		keep  func(history.LogEntry) bool
+	}{
+		{"all", "", nil, 50, nil, nil},
+		{"all seen", "", nil, 50, hide, nil},
+		{"a few", "", nil, 3, hide, nil},
+		{"one", "", nil, 1, hide, nil},
+		{"kept", "", nil, 50, hide, noAssistant},
+		{"a folder", "", []string{"x/"}, 50, hide, nil},
+		{"a hidden folder", "", []string{"secret/"}, 50, hide, nil},
+		{"watched", "", []string{"top.md", "x/sub/", "x/b.md"}, 50, hide, nil},
+		{"a page at the top", "", []string{"top.md"}, 50, hide, nil},
+		{"a page and none", "", []string{"x/none.md"}, 50, hide, nil},
+		{"since", day, nil, 50, hide, nil},
+		{"since, a folder", day, []string{"x/"}, 2, hide, nil},
+		{"since no such day", "2026-13-01", nil, 50, hide, nil},
+		{"none", "", nil, 0, hide, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			want, err := cn.GitLogAll(c.since, c.paths, c.limit, c.see, c.keep)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.since == "2026-13-01" {
+				want = nil // git's approxidate makes some time of it; no day lists nothing
+			}
+			got, err := cn.changesLog(c.since, c.paths, c.limit, c.see, c.keep)
+			if err != nil {
+				t.Fatal(err)
+			}
+			changesLogUnclocked(got)
+			changesLogUnclocked(want)
+			if len(got) == 0 && len(want) == 0 {
+				return
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("changesLog:\n%s\nGitLogAll:\n%s", changesLogRows(got), changesLogRows(want))
+			}
+		})
+	}
+}
+
+// changesLogRows: entries one a line, every field, for a failure's message.
+func changesLogRows(entries []history.LogEntry) string {
+	var b strings.Builder
+	for _, e := range entries {
+		fmt.Fprintf(&b, "  %+v hidden %v\n", e, e.HiddenChanges())
+	}
+	return b.String()
+}
+
+// changesLogUnclocked: entries without how long ago those of the last
+// minutes were made, which the clock moves on between two reads (the
+// wiki's first commit, made by the test).
+func changesLogUnclocked(entries []history.LogEntry) {
+	for i := range entries {
+		if strings.HasSuffix(entries[i].Rel, "seconds ago") || strings.HasSuffix(entries[i].Rel, "minutes ago") {
+			entries[i].Rel = ""
+		}
+	}
+}
+
+// changesLogGit: git run in cn's wiki as alice (an author's name and
+// address Zonewiki writes for her), its output trimmed.
+func changesLogGit(t *testing.T, cn *Content, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = cn.Cfg.Data
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=alice", "GIT_AUTHOR_EMAIL=alice@zone", "GIT_COMMITTER_NAME=alice", "GIT_COMMITTER_EMAIL=alice@zone")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// changesLogEntry: the row of sha in user's Changes as of asks it; false
+// where it isn't listed.
+func changesLogEntry(t *testing.T, cn *Content, user string, of history.ChangesOf, sha string) (history.LogEntry, bool) {
+	t.Helper()
+	for _, e := range must(cn.WikiChanges(access.AsUser(user), of, 50)) {
+		if e.Sha == sha {
+			return e, true
+		}
+	}
+	return history.LogEntry{}, false
+}
+
+// What the list of changes leaves out or hides of a commit, now that it
+// reads the history itself, it leaves out and hides as before, each in
+// its own way: Zonewiki's own untrack commit, made by hand as alice
+// through an assistant, is told with no author and no assistant; in
+// sharing mode a commit that changed a page for sharing and one not is
+// not listed at all; a merge a remote brought is not listed (git's log
+// gave it no files), though its side line's commits are; a folder's list
+// names none of a commit's files outside the folder.
+func TestChangesLogHidesWhatItHidBefore(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
+
+	pastContentWriteRel(t, cn, ".zone/state.json", "{}")
+	changesLogGit(t, cn, "add", "-f", ".zone/state.json")
+	changesLogGit(t, cn, "commit", "-q", "-m", "Save state")
+	changesLogGit(t, cn, "rm", "-q", "--cached", ".zone/state.json")
+	changesLogGit(t, cn, "commit", "-q", "-m", history.UntrackMessage+history.CommitTrailers("Claude", "https://example.org/x"))
+	untrack := headSHA(t, cn)
+	if e, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{}, untrack); !ok || e.Author != "" || e.ByAssistant() || e.Msg != history.UntrackMessage {
+		t.Errorf("the untrack commit: listed %v as %+v", ok, e)
+	}
+
+	pastContentWriteRel(t, cn, "pub.md", "# Pub\n")
+	pastContentWriteRel(t, cn, "sec.md", "---\ntags: [noshare]\n---\n# Sec\n")
+	changesLogGit(t, cn, "add", "pub.md", "sec.md")
+	changesLogGit(t, cn, "commit", "-q", "-m", "Create pub and sec")
+	both := headSHA(t, cn)
+	if e, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{Sharing: true}, both); ok {
+		t.Errorf("sharing mode lists a commit of a page not for sharing: %+v", e)
+	}
+	if _, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{}, both); !ok {
+		t.Error("out of sharing mode the commit isn't listed")
+	}
+
+	changesLogGit(t, cn, "checkout", "-q", "-b", "side")
+	pastContentWriteRel(t, cn, "x/side.md", "# Side\n")
+	changesLogGit(t, cn, "add", "x/side.md")
+	changesLogGit(t, cn, "commit", "-q", "-m", "Create x/side")
+	side := headSHA(t, cn)
+	changesLogGit(t, cn, "checkout", "-q", "-")
+	pastContentWriteRel(t, cn, "x/main.md", "# Main\n\nand top\n")
+	pastContentWriteRel(t, cn, "top.md", "# Top\n")
+	changesLogGit(t, cn, "add", "x/main.md", "top.md")
+	changesLogGit(t, cn, "commit", "-q", "-m", "Create x/main and top")
+	mainSha := headSHA(t, cn)
+	changesLogGit(t, cn, "merge", "-q", "--no-ff", "-m", "Merge side", "side")
+	merge := headSHA(t, cn)
+	if e, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{}, merge); ok {
+		t.Errorf("the merge is listed: %+v", e)
+	}
+	if _, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{}, side); !ok {
+		t.Error("the side line's commit isn't listed")
+	}
+	if e, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{Under: "x"}, mainSha); !ok || !reflect.DeepEqual(e.Files, []string{"x/main.md"}) {
+		t.Errorf("x's list: listed %v with the files %q", ok, e.Files)
+	}
+}
+
+// Where the history can't be read, the list of changes is an error, never
+// "no changes": git's log failing, and the wiki's .git gone under a
+// running wiki (which git's own log read as no history: now an error);
+// the undo offers and what Changes says of an undo are none then, as
+// before.
+func TestChangesLogFailIsAnError(t *testing.T) {
+	cn := importOpContent(t)
+	alice := access.AsUser("alice")
+	pastContentCommitPage(t, cn, "p.md", "# P\n\nfirst\n", "Create p")
+	edit := pastContentCommitPage(t, cn, "p.md", "# P\n\nsecond\n", "Save p")
+	listed := must(cn.WikiChanges(alice, history.ChangesOf{}, 10))
+	if _, offered := cn.UndoOffers(alice, listed, history.ChangedTasks{})[edit]; !offered {
+		t.Fatalf("no undo offered of %s: %+v", edit, listed)
+	}
+	if _, err := cn.UndoChangesOp(alice, []string{edit}, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	undo := headSHA(t, cn)
+	if cn.UndoneSaid(alice, undo) == "" {
+		t.Fatal("nothing said of the undo")
+	}
+	listed = must(cn.WikiChanges(alice, history.ChangesOf{}, 10))
+	t.Run("git fails", func(t *testing.T) {
+		failingGit(t, "log")
+		for _, of := range []history.ChangesOf{{}, {Under: "x"}, {Since: "2020-01-01"}} {
+			if entries, err := cn.WikiChanges(alice, of, 10); err == nil {
+				t.Errorf("%+v: no error: %+v", of, entries)
+			}
+		}
+		if offers := cn.UndoOffers(alice, listed, history.ChangedTasks{}); len(offers) != 0 {
+			t.Errorf("undo offered: %+v", offers)
+		}
+	})
+	t.Run("git can't resolve", func(t *testing.T) {
+		failingGit(t, "rev-parse")
+		if said := cn.UndoneSaid(alice, undo); said != "" {
+			t.Errorf("said of the undo: %q", said)
+		}
+	})
+	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := cn.WikiChanges(alice, history.ChangesOf{}, 10); err == nil {
+		t.Errorf(".git gone: no error: %+v", entries)
+	}
+}
+
+// A commit that changed no file is none of the latest commits an undo is
+// offered from, and an undo of it is refused, as before.
+func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	alice := access.AsUser("alice")
+	pastContentCommitPage(t, cn, "p.md", "# P\n", "Create p")
+	changesLogGit(t, cn, "commit", "-q", "--allow-empty", "-m", "Nothing")
+	empty := headSHA(t, cn)
+	if latest := cn.recentCommits(); latest.Has(empty) || !latest.Has(must(cn.WikiChanges(alice, history.ChangesOf{}, 1))[0].Sha) {
+		t.Errorf("the latest: %+v", latest)
+	}
+	if _, err := cn.UndoChangesOp(alice, []string{empty}, "", nil); err == nil {
+		t.Error("the commit of no file undone")
+	}
+}

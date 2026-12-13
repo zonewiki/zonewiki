@@ -512,6 +512,7 @@ Every save of a page is a git commit, so each page has a history of versions, an
 - Git's own maintenance runs in the foreground and Zonewiki packs the repository itself, in the background: Packing the repository in `docs/spec/deployment.md`.
 - Git calls time out after `GitTimeout` (60s, `RunGit`): a hung git counts as failed (exit code 124).
 - A history git can't give (`LogError`: a failed `git log`, not a repository without a commit yet nor a wiki without one) is an error, never an empty history: a page's history, a version, a diff and Changes answer 500, the MCP tools `history` and `restore_page` a tool error, git's words in Zonewiki's log alone; Updates and a merge's name of the other author leave out what they would have read from it.
+  Changes (and the MCP tool `history` without a slug) reads the history's log (`changesLog`, `storage.History`), which answers an error where the wiki's `.git` is missing too: git's log read that as no history.
   A write that keeps text not yet in git first (`KeepPending`, `KeepPendingPages`, another user's draft) is refused, nothing changed, where `git status` can't say which files hold such text: its commit would take that text as the writer's.
 
 ### How a page write is made
@@ -642,6 +643,7 @@ Not for a public wiki's visitor.
 
 It is the list the MCP tool `history` gives without a slug, from the same function (`WikiChanges`), so both doors show a commit alike:
 only the files its reader may see (`CanSeePath`), not a commit that changed none of them (it doesn't count toward the 50 either), and its message without the names of what they don't see (`HideNames`).
+A row's time is when its author wrote it, in the server's zone, and how long ago in git's words ("3 weeks ago", "1 year, 2 months ago": `history.RelativeAge`, a port of git's `%ar`), its text the commit's subject as git's `%s` has it (its first paragraph on one line: `history.Subject`); a merge a remote brought is listed with no files, so it shows to no one, as git's log without `-m` gave it.
 One such commit is listed to everyone: Zonewiki's "Stop keeping Zonewiki's own files in git" (Kept out of git in `docs/spec/users.md`), in those words alone, with no file, no author and nothing to undo (`ownStateCommit`).
 What the list of all changes hides in a message, a list of the watched pages or of a folder hides too: the names are taken from all the commit's files, not only from those the list shows (A commit message names a file its reader may not see, in `docs/spec/security.md`; `test_a_filtered_history_hides_the_same_names`, `test_a_filtered_history_hides_a_name_whatever_it_holds` and `test_a_folders_move_names_no_folder_its_reader_doesnt_see` in `tests/test_group_pages.py`).
 The list of the watched pages hides one name more: a file in a watched folder of the reader's own, or of their group, that is no page (an upload), which that list doesn't show, reads "a private page" or "a group's page" in a message there, to its reader too.

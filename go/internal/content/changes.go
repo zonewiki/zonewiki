@@ -39,7 +39,7 @@ import (
 // commit shows only when all it changed shows: its message names what it
 // changed, so that too is asked of all the commit's files, also of those
 // a filter's paths leave out. An error where git couldn't give the log
-// (GitLogAll).
+// (changesLog).
 func (cn *Content) WikiChanges(user access.Asker, of history.ChangesOf, limit int) ([]history.LogEntry, error) {
 	return cn.ChangesSeen(cn.PastSeer(user), of, limit)
 }
@@ -62,7 +62,7 @@ func (cn *Content) ChangesSeen(past *access.PastSeer, of history.ChangesOf, limi
 		}
 		see = watchedSee(w, shown)
 	}
-	entries, err := cn.GitLogAll(of.Since, paths, limit, see, keep)
+	entries, err := cn.changesLog(of.Since, paths, limit, see, keep)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +164,7 @@ func changeHiddenPaths(past *access.PastSeer, e *history.LogEntry) []string {
 	return hidden
 }
 
-// changesKept: whether changesSeen lists a commit (GitLogAll's keep) to
+// changesKept: whether changesSeen lists a commit (changesLog's keep) to
 // the reader of past, of the files it sees (shown): as of filters it.
 func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, path string) bool) func(history.LogEntry) bool {
 	return func(e history.LogEntry) bool {
@@ -364,7 +364,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 	for i, e := range listed {
 		entries[i] = cn.wholeEntry(e, user)
 	}
-	latest := cn.LatestCommits(history.UndoWindow)
+	latest := cn.recentCommits()
 	runs := map[string][]history.LogEntry{} // who (name and address) and through what → their run of work being read
 	finish := func(key string) {
 		if run := runs[key]; len(run) > 1 && cn.UndoneTogether(run, latest) && cn.putsTasksBack(user, run, ct) {
@@ -406,7 +406,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 
 // undoable: user may undo e, a commit as a list has it, by what an undo
 // asked directly is let through by (undoRefusal: of all its files, among
-// the latest commits, its first line as CommitOf reads it), and the tasks it names are each one they see (or
+// the latest commits, its first line as commitOf reads it), and the tasks it names are each one they see (or
 // one deleted for good): what the list knows of a conflict before
 // undoneTogether, as one they don't see now isn't as the change left it.
 func (cn *Content) undoable(user access.Asker, e history.LogEntry, latest history.RecentCommits, ct history.ChangedTasks) bool {
@@ -546,7 +546,7 @@ func (cn *Content) wholeEntry(e history.LogEntry, user access.Asker) history.Log
 // is no undo, or that isn't so. An undo goes back to Changes with its sha
 // alone, so no words of a link are said there.
 func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
-	full, what, ok := cn.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
+	full, what, ok := cn.commitOf(strings.ToLower(strings.TrimSpace(sha)))
 	if !ok || !commitwords.ChangeUndone.StartsLike(what) {
 		return ""
 	}

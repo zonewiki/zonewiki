@@ -158,7 +158,7 @@ func (cn *Content) UndoAsked(user access.Asker, versions []string) (*undoAsk, er
 // user can't undo it (undoRefusal; recent: the wiki's latest history.UndoWindow
 // commits).
 func (a *undoAsk) take(cn *Content, user access.Asker, v string, recent map[string]bool) error {
-	sha, subject, ok := cn.CommitOf(strings.ToLower(strings.TrimSpace(v)))
+	sha, subject, ok := cn.commitOf(strings.ToLower(strings.TrimSpace(v)))
 	if !ok {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
 	}
@@ -538,7 +538,7 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 		sha, err = cn.undoWrittenAbove(user, plan, tw, message+suffix)
 	}
 	if err == nil && sha != "" {
-		done.Sha, _, _ = cn.CommitOf(sha)
+		done.Sha, _, _ = cn.commitOf(sha)
 	}
 	return done, err
 }

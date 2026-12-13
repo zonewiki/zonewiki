@@ -354,7 +354,7 @@ type LogEntry struct {
 func (e LogEntry) HiddenChanges() []FileChange { return e.hidden }
 
 // AddHidden: c is a file of e's commit its reader doesn't see: counted in
-// Hidden and kept for HiddenChanges (GitLogAll). For the wiki alone, as
+// Hidden and kept for HiddenChanges (the wiki's changesLog). For the wiki alone, as
 // HiddenChanges.
 func (e *LogEntry) AddHidden(c FileChange) {
 	e.Hidden++
@@ -375,7 +375,7 @@ func LogAllArgs(since string, paths []string, batch, skip int) []string {
 	return args
 }
 
-// pathSet: the paths of a log (GitLogAll) to hold a commit's files against,
+// pathSet: the paths of a log (the wiki's changesLog) to hold a commit's files against,
 // as git matches a literal pathspec: each path as path.Clean leaves it, and
 // whether it takes a folder only, which is what a "/" after it says ("solo/"
 // is no file named solo; "solo" is the file or what is in the folder).
