@@ -264,11 +264,14 @@ export function initTaskSettings(app) {
     : { ...listSet, ...(embed ? Object.fromEntries(PAGE_KEYS.filter(k => k in written).map(k => [k, written[k]])) : {}) };
   // Opens on offers the tabs every viewer of the setting has: a user's own
   // only on My tasks, theirs alone; one in the place of everyone's of its
-  // name (over) is everyone's name.
-  const offered = () => app.tabs.map(t => (mine || !t.own || t.over ? t.name : null));
+  // name (over) is everyone's name. A mine=1 embed on a page draws the
+  // viewer's own My tasks tabs (data-tabs-mine), which its other readers
+  // don't have: it offers Open and Today alone, by those words.
+  const mineEmbed = !mine && app.tabsEl?.dataset.tabsMine !== undefined;
+  const offered = () => app.tabs.map(t => (mine || !mineEmbed && (!t.own || t.over) ? t.name : null));
   const errorEl = document.getElementById('task-settings-error' + sfx);
   const whereEl = document.getElementById('task-settings-where' + sfx);
-  const { read, fill } = hasSettings ? settingsForm(form, app.tabLabel, offered) : {};
+  const { read, fill } = hasSettings ? settingsForm(form, mineEmbed ? undefined : app.tabLabel, offered) : {};
   let was = null;
 
   function open() {

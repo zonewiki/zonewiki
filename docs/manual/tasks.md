@@ -99,7 +99,7 @@ A link can open a tab by its name: `/tasks?mine=1&view=next_2_days` opens a tab 
 
 ### Saving tabs
 
-In **My tasks**, **All tasks** and a list (on its page or on a wiki page that shows it) the tabs are yours to arrange:
+In **My tasks**, **All tasks** and a list (on its page or on a wiki page that shows it) the tabs are yours to arrange; a `[[tasks: mine=1]]` box on a page shows your My tasks tabs, and edits them there too:
 
 - Type a filter, such as `#work by:+1`, and click **Save as tab** at the end of the filter field (or **Save as tab…** in the ⋯ menu), then give it a name.
   The tab keeps the filter, and the grouping and order you see.
@@ -107,7 +107,7 @@ In **My tasks**, **All tasks** and a list (on its page or on a wiki page that sh
   **Edit…** changes the name, the filter, how the tab shows its tasks, its order and its WIP limit.
 - The first tab besides Open, wherever Open stands, can be renamed, edited and moved, but not deleted; **Open** can be renamed and moved.
 
-My tasks' tabs are yours alone.
+My tasks' tabs are yours alone: in a `mine=1` box on a page, each reader sees their own, and its **Opens on** offers only Open and Today, which every reader has.
 All tasks' tabs are everyone's, set by the owners of the main space; anyone else can add tabs of their own after them, and **Edit…** on a tab of everyone's saves your own version of it, which takes its place for you.
 A list's tabs work the same way: set by who manages the list, and anyone else who sees it adds tabs of their own.
 **Use everyone's tabs** in the ⋯ menu takes your own tabs out again.
@@ -393,7 +393,7 @@ Parameters after the colon choose what it shows:
 | Parameter | Example | Shows |
 |-----------|---------|-------|
 | `list` | `list=shop` | That list, with its settings; new tasks go into it. A plain name is a list of the page's space; another space's is `list=recipes/todo`, the main space's from a space's page `list=main/shop`. `list=inbox` shows each reader their Inbox. |
-| `mine` | `mine=1` | My tasks, for whoever looks |
+| `mine` | `mine=1` | My tasks, for whoever looks, with their own tabs |
 | `tag` | `tag=work,-urgent` | Tasks with these tags, in any list: `,` both, `\|` either, `-` without |
 | `assignee` | `assignee=me` | Tasks of that person; `me` is whoever looks, `none` no one |
 | `view` | `view=today` | Opens on `today`, `open`, `closed` or a tab by its name (`view=next_2_days`); a name no tab has opens as without `view=` |

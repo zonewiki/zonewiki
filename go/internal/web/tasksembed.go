@@ -420,26 +420,25 @@ type viewTabs struct {
 	List              string
 }
 
-// tabsOf: the tabs the view with params shows user. My tasks: their own set
-// (MineTabs), to who has one. All tasks: everyone's (the shared registry's)
-// to who sees the main space (SeesShared), else the default of the params
-// they get (allTasksParams), then their own (OwnAllTabs) where they have a
-// private place, MergeTabs. The list shown (list, when shown: one of rq's
-// TaskLists), on its page or in a list= embed: listTabs, unless sharing
-// mode hides it (ListHidden). The Inbox, Updates, any other embed on a page
-// (its Src.Index >= 0), a list hidden and My tasks of one with no own
-// registry: the default of its params (DefaultTabs).
+// tabsOf: the tabs the view with params shows user. My tasks, on its page
+// or in a mine=1 embed on any page: the viewer's own set (MineTabs), to who
+// has one, never the page writer's. All tasks: everyone's (the shared
+// registry's) to who sees the main space (SeesShared), else the default of
+// the params they get (allTasksParams), then their own (OwnAllTabs) where
+// they have a private place, MergeTabs. The list shown (list, when shown:
+// one of rq's TaskLists), on its page or in a list= embed: listTabs, unless
+// sharing mode hides it (ListHidden). The Inbox, Updates, any other embed
+// on a page (its Src.Index >= 0), a list hidden and My tasks of one with no
+// own registry: the default of its params (DefaultTabs).
 func (sv *Server) tabsOf(rq *wiki.Req, params wiki.TasksParams, list wiki.ListInfo, shown bool) viewTabs {
 	user := rq.Who()
-	if params.Src != nil && params.Src.Index < 0 {
-		switch paramsScope(params) {
-		case tasksyntax.MineScope:
-			if mine := sv.wk.TabsOf(user, tasksyntax.MineTabs); mine != nil {
-				return viewTabs{Tabs: tabViews(mine, nil), Mine: string(tasksyntax.EncodeTabs(mine, 4)), Whose: sv.tabsWhose(user, tasksyntax.MineTabs)}
-			}
-		case "":
-			return sv.allTasksTabs(user, params)
+	if paramsScope(params) == tasksyntax.MineScope {
+		if mine := sv.wk.TabsOf(user, tasksyntax.MineTabs); mine != nil {
+			return viewTabs{Tabs: tabViews(mine, nil), Mine: string(tasksyntax.EncodeTabs(mine, 4)), Whose: sv.tabsWhose(user, tasksyntax.MineTabs)}
 		}
+	}
+	if params.Src != nil && params.Src.Index < 0 && paramsScope(params) == "" {
+		return sv.allTasksTabs(user, params)
 	}
 	if scope := paramsScope(params); shown && scope != tasksyntax.MineScope && scope != tasksyntax.UpdatesScope && !rq.ListHidden(list) {
 		return sv.listTabs(user, list)

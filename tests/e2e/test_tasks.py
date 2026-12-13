@@ -319,6 +319,28 @@ def test_the_first_tab_offers_no_delete(page, wiki):
     expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Move right"])
 
 
+def test_a_mine_box_on_a_page_shows_and_edits_my_tasks_tabs(page, wiki):
+    """A [[tasks: mine=1]] box on a page draws the viewer's My tasks tabs
+    and edits them as My tasks does: a rename there is saved in My tasks'
+    set, not in the page. Its Opens on offers Open and Today alone, by
+    those words: the page's other readers don't have the viewer's tabs."""
+    tabs_edit_mine(page, [{"name": "Backlog", "open": "1"}, {"name": "Now", "filter": "by:today"},
+                          {"name": "Work", "filter": "#work"}])
+    wiki.write("board", "# Board\n\n[[tasks: mine=1]]\n")
+    page.goto("/page/board")
+    expect(tabs_edit_names(page)).to_have_text(["Backlog", "Now", "Work"])
+    tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Rename…").click()
+    tabs_edit_save(page, name="Jobs")
+    expect(tabs_edit_names(page)).to_have_text(["Backlog", "Now", "Jobs"])
+    assert '"Jobs"' in own_tasks_file(wiki.root, "lists.json").read_text()
+    assert (wiki.root / "board.md").read_text() == "# Board\n\n[[tasks: mine=1]]\n"
+    page.goto("/tasks?mine=1")
+    expect(tabs_edit_names(page)).to_have_text(["Backlog", "Now", "Jobs"])
+    page.goto("/page/board")
+    open_list_settings(page)
+    expect(page.locator("#task-settings-modal [name=view] option")).to_have_text(["Open", "Today"])
+
+
 def list_tabs_e_shared(page):
     """The list shop's own set of tabs, as its page has it (data-tabs-shared)."""
     page.goto("/tasks?list=shop")

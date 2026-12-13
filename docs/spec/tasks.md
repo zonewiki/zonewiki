@@ -300,12 +300,12 @@ Which tabs a view shows is the server's (`tabsOf` in `web/tasksembed.go`), from 
 
 | View | Its tabs |
 |------|----------|
-| My tasks (`/tasks?mine=1`) | Your `mine_tabs`, else the default (`TabsOf`); the default to one with no private folder |
+| My tasks (`/tasks?mine=1`), and a `mine=1` embed on any page | Your `mine_tabs`, else the default (`TabsOf`); the default to one with no private folder. In an embed each reader gets their own, never the page writer's: a page is rendered for each request, and no page's HTML is kept (`Cache-Control: no-store`) |
 | All tasks (`/tasks`) | Everyone's `all_tabs`, only to who sees the main space (anyone else the default), then your own `all_tabs`: one of yours named as one of everyone's filter tabs (in any case) takes its place, one named as everyone's Open entry is left out (`AllTabs`, `MergeTabs`) |
 | A list's page, and a `list=` embed of it | The list's own set (its entry's `tabs`, else the default), then your own tabs of it (your registry's `list_tabs`, under the list's address), merged as on All tasks (`ListTabs`); a list sharing mode hides draws the default |
-| The Inbox, Updates, any other embed on a page (`mine=1` too) | The default |
+| The Inbox, Updates, any other embed on a page | The default |
 
-The default is Open and Today (`by:today`), named by the view's `labels` and with its `limit` as Today's WIP limit (`DefaultTabs`): a list's own settings, the Inbox's and an embed of no list's those of All tasks, a `mine=1` embed's those of My tasks (Tab names, The WIP limit).
+The default is Open and Today (`by:today`), named by the view's `labels` and with its `limit` as Today's WIP limit (`DefaultTabs`): a list's own settings, the Inbox's and an embed of no list's those of All tasks, My tasks' those of My tasks (Tab names, The WIP limit).
 
 A filter tab is Open with a filter (`st.tab`, set in `tasks.js` and `js/tasktabs.js`: its index, name, words, limit, grouping and sort): it shows the Open tab's tasks that pass its words and the filter field's both (its words are no chips in the field).
 It draws them as the Open tab draws its own (`st.activeView`: `open` one list, `plan` the board by what `st.cut` says, `closed`), so the grouping below works on every tab, each keeping its own choice.
@@ -383,6 +383,7 @@ My tasks' tabs are yours; All tasks' are everyone's set, changed by the main spa
 A list's page and a `list=` embed draw its own set and yours (`data-tabs-list` its address, `data-tabs-whose` `shared` for who manages it, `own` for who may save tabs of their own, `OwnListTabsRefused`), edited as All tasks' are.
 Their saves name the list by `data-tabs-list` (`{list}`, `{list, own: true}`), never All tasks' sets nor a name taken from elsewhere.
 A list's view whose tab control lacks `data-tabs-list` offers no edit at all, rather than save to All tasks'.
+A `mine=1` embed on a page draws the reader's own My tasks tabs and edits them as My tasks does (`data-tabs-whose` `mine`, saves `{mine: true}`), whoever wrote the page.
 The Inbox and any other embed on a page show their default tabs, which aren't edited.
 What the page offers is what `data-tabs-whose` names, which is where the save would pass (`js/taskeditabs.js`); the save decides (Saving settings).
 
@@ -645,7 +646,7 @@ The tabs of My tasks and of All tasks are no field of it: they are saved and edi
 
 | Field | Setting | Whose | |
 |-------|---------|-------|---|
-| Opens on | `view` | the page's embed; the list's on `/tasks?list=` | The Open tab or a filter tab every viewer of the setting has (your own only on My tasks), by their names: the first as `today`, another as its name (`view=Next_2_days`), none named as a view; Closed is offered only where the page says `view=closed` |
+| Opens on | `view` | the page's embed; the list's on `/tasks?list=` | The Open tab or a filter tab every viewer of the setting has (your own only on My tasks itself; a `mine=1` embed, which draws them, offers Open and Today alone), by their names: the first as `today`, another as its name (`view=Next_2_days`), none named as a view; Closed is offered only where the page says `view=closed` |
 | The Open tab shows | `group` | the page's embed; the list's on `/tasks?list=` | Flat (one list), Plan (the board by start date), By person or By list: those the view offers (and the one set) |
 | WIP limit (on request) | `limit` | the list's | 1–99, empty for none: its Today tab's (The WIP limit) |
 | Tab names (on request) | `labels` | the list's | The names of its Open and Today tabs; empty keeps Open and Today (Tab names) |
@@ -661,7 +662,7 @@ The tabs of My tasks and of All tasks are no field of it: they are saved and edi
 | View | Fields | For whom |
 |------|--------|----------|
 | A list (`/tasks?list=`, or a page that shows it) | all but the filter on `/tasks?list=`; on a page the tab, the grouping and the filter are the page's (the list's own fields only for who manages it) | everyone who sees the list, or only you for a private list |
-| An embed of no list, of My tasks or of the Inbox (`[[tasks: tag=work]]`) | Opens on, The Open tab shows and the filter, written in its `[[tasks: …]]`; the rest is All tasks' (My tasks' for `mine=1`), set there | everyone who sees the page |
+| An embed of no list, of My tasks or of the Inbox (`[[tasks: tag=work]]`) | Opens on, The Open tab shows and the filter, written in its `[[tasks: …]]`; the rest is All tasks' (My tasks' for `mine=1`), set there. A `mine=1` embed's Opens on offers Open and Today alone, by those words: it draws the reader's own tabs, which the page's other readers don't have | everyone who sees the page |
 | All tasks (`/tasks`) | Opens on, The Open tab shows, Tags of a new task | everyone |
 | My tasks (`/tasks?mine=1`) | Opens on, The Open tab shows | you alone |
 
@@ -686,7 +687,7 @@ Only the words change: views, `view=` values and links keep their names.
 An empty entry keeps the default, `_` stands for a space (params split on whitespace), and a name is cut to 30 characters (`EmbedLabels`).
 They name the list's default tabs (`DefaultTabs`), which the browser reads back from the buttons (`tabLabel`) for the "← Back to …" link, Opens on and the ⟲ tooltip.
 My tasks' and All tasks' tabs are named where they are saved (Saving and editing tabs).
-The `labels` and `limit` they had before tabs stay in the registry (`TabLegacyKeys`): they name their default tabs until a set is saved, and those of the Inbox, an embed of no list and a `mine=1` embed, which have no tabs of their own, also after; nothing sets them any more.
+The `labels` and `limit` they had before tabs stay in the registry (`TabLegacyKeys`): they name their default tabs until a set is saved (a `mine=1` embed's too, which then draws My tasks' set), and those of the Inbox and an embed of no list, which have no tabs of their own, also after; nothing sets them any more.
 
 ### Not which list it shows
 
@@ -747,7 +748,7 @@ Such a save changes the list's key alone: every other key stays, also one of a l
 Then the set is checked (`CheckTabs`, below), and under the task files' lock `was_tabs` is compared with a strict read of the one registry written (`TabsIn` of `ReadListsStrict`; a list's, `ListTabsOf` of its entry; your own of a list, `OwnListTabs`): anything else is a conflict (409, "The tabs were changed meanwhile. Reload the page and try again."), and a registry that can't be read is never read as no tabs: the save fails with a 500 ("The settings couldn't be saved"), as a save of My tasks' settings does.
 A list whose entry is gone from its registry meanwhile is a conflict too (409, `MsgListsChanged`), never an entry added; the same set again writes nothing.
 A list's entry whose `tabs` is no set of tabs (a hand edit) shows the default, and a save from it replaces it.
-A save leaves the view's `labels` and `limit` where they are, since the Inbox, an embed of no list and a `mine=1` embed still make their default tabs of them (`TabLegacyKeys`).
+A save leaves the view's `labels` and `limit` where they are, since the Inbox and an embed of no list still make their default tabs of them (`TabLegacyKeys`).
 
 | A set (`CheckTabs`) | Takes |
 |---------------------|-------|

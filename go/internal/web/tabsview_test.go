@@ -195,6 +195,44 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 	}
 }
 
+// A [[tasks: mine=1]] box on a page draws the viewer's own My tasks tabs,
+// as /tasks?mine=1 does, and offers them to save as that page does: each
+// viewer theirs, never the page's writer's nor another viewer's; one with
+// no saved set the default, and one with no own registry the default with
+// nothing to save. view= naming a tab of the drawn set opens on it.
+func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
+	alice, bob := wiki.AsUser("alice"), wiki.AsUser("bob")
+	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Backlog", "Now=by:today")
+	tabsViewSave(t, wk, bob, tasksyntax.MineTabs, "Inbox zero", "Calls=#call", "Soon=by:+2")
+	sv := web(wk)
+	for _, c := range []struct {
+		who         asker.Asker
+		tabs, whose string
+	}{
+		{alice, "Backlog|open,Now|by:today", "mine"},
+		{bob, "Inbox zero|open,Calls|#call,Soon|by:+2", "mine"},
+		{wiki.AsUser("carol"), "Open|open,Today|by:today", "mine"},
+		{asker.Asker{Name: "bob", NoPrivate: true}, "Open|open,Today|by:today", ""},
+	} {
+		_, embeds := sv.processTasksEmbeds(&wiki.Req{User: c.who}, "[[tasks: mine=1 view=Soon]]", "index", true)
+		h := embeds[0].html
+		if got := strings.Join(tabsViewButtons(h), ","); got != c.tabs {
+			t.Errorf("%+v: tabs %q", c.who, got)
+		}
+		if whose, _ := tabsViewAttr(h, "data-tabs-whose"); whose != c.whose {
+			t.Errorf("%+v: whose %q", c.who, whose)
+		}
+		if mine, ok := tabsViewAttr(h, "data-tabs-mine"); ok != (c.whose != "") || ok && mine != string(tasksyntax.EncodeTabs(wk.TabsOf(c.who, tasksyntax.MineTabs), 4)) {
+			t.Errorf("%+v: data-tabs-mine %v %q", c.who, ok, mine)
+		}
+		if view, _ := tabsViewAttr(h, "data-init-view"); (view == "Soon") != (c.who.Name == "bob" && c.whose != "") {
+			t.Errorf("%+v: view=Soon opens on %q", c.who, view)
+		}
+	}
+}
+
 // A saved set of tabs leaves the old labels and limit of My tasks and All
 // tasks where they were: the Inbox, an embed of no list and a mine=1
 // embed, which have no tabs of their own, still take their default tabs
