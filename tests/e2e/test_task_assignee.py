@@ -350,12 +350,13 @@ def sign_in(page, name):
 
 def test_whoever_sees_a_list_exports_it(alice, wiki):
     # Export tasks is no list setting: a member who doesn't manage the list
-    # has it, and Import…; a viewer has Export alone.
+    # has it, and Import… (and Save as tab… for their own tabs of the list);
+    # a viewer has Export alone.
     new(alice, "Ship it")
     sign_in(alice, "bob")
     alice.goto("/tasks?list=team")
     more_menu(alice)
-    expect(alice.locator("#page-menu [role=menuitem]:visible")).to_have_text(["New list…", "Pin", "Follow list", "Export tasks", "Import tasks…"])
+    expect(alice.locator("#page-menu [role=menuitem]:visible")).to_have_text(["Save as tab…", "New list…", "Pin", "Follow list", "Export tasks", "Import tasks…"])
     alice.keyboard.press("Escape")
     sign_in(alice, "carol")
     alice.goto("/tasks?list=team")
