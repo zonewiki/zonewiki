@@ -7,8 +7,11 @@
 package store
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"time"
 	_ "time/tzdata" // the timezones by name (LoadZone), on a host that has no database of them
 	"zonewiki/internal/oplog"
@@ -19,6 +22,65 @@ import (
 // ConfigPath: the wiki's settings file, .zone/config in Zonewiki's folder
 // (StatePath), which is never in git.
 func (st *Store) ConfigPath() string { return st.StatePath("config") }
+
+// SettingsLock: the settings file held for a change (LockSettings), so
+// the settings commands and Zonewiki's own changes of it run one at a time
+// and each writes only onto the file it read. Read and written through it
+// (Text, Write, Remove) until Unlock.
+type SettingsLock struct {
+	path   string
+	unlock func()
+}
+
+// LockSettings takes the settings file's lock, ConfigPath()+".lock" (a
+// flock, .zone made first): it waits while another holds it, in this
+// process or another. Taken once in a call chain: a second take waits on
+// the first.
+func (st *Store) LockSettings() (*SettingsLock, error) {
+	path := st.ConfigPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		return nil, err
+	}
+	unlock, err := LockFile(path + ".lock")
+	if err != nil {
+		return nil, err
+	}
+	return &SettingsLock{path: path, unlock: unlock}, nil
+}
+
+// Text: what the settings file says, and whether there is one; an error
+// where it can't be read (one that isn't there is none).
+func (h *SettingsLock) Text() (text string, there bool, err error) {
+	b, err := os.ReadFile(h.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return string(b), true, nil
+}
+
+// Write replaces the settings file with text (settingsfile.Write) and
+// gives what it wrote as the disk has it, for the reload to compare
+// (LastStat): nil where that can't be looked at after the write, an error
+// only where the write failed.
+func (h *SettingsLock) Write(text string) (fs.FileInfo, error) {
+	if err := settingsfile.Write(h.path, text); err != nil {
+		return nil, err
+	}
+	fi, err := os.Stat(h.path)
+	if err != nil {
+		return nil, nil
+	}
+	return fi, nil
+}
+
+// Remove: the settings file taken away, as before a change that made it.
+func (h *SettingsLock) Remove() error { return os.Remove(h.path) }
+
+// Unlock lets the next holder have the settings file.
+func (h *SettingsLock) Unlock() { h.unlock() }
 
 // Settings: the settings in effect. A new set takes effect only between
 // requests (BetweenRequests), so a request sees one set from its checks to
