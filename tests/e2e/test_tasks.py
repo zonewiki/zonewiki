@@ -341,6 +341,25 @@ def test_a_mine_box_on_a_page_shows_and_edits_my_tasks_tabs(page, wiki):
     expect(page.locator("#task-settings-modal [name=view] option")).to_have_text(["Open", "Today"])
 
 
+def test_a_save_keeps_the_view_a_box_names_no_drawn_tab_by(page, wiki):
+    """A box's view= that names none of the tabs its dialog offers (a mine=1
+    box's own tab, a tab no longer there) is kept in Opens on as written,
+    and a Save that leaves Opens on alone leaves it in the page."""
+    tabs_edit_mine(page, [{"name": "Backlog", "open": "1"}, {"name": "Soon", "filter": "by:today"}])
+    for name, box in (("board", "mine=1 view=Soon"), ("other", "view=Gone")):
+        wiki.write(name, f"# Board\n\n[[tasks: {box}]]\n")
+        page.goto(f"/page/{name}")
+        open_list_settings(page)
+        dialog = page.locator("#task-settings-modal")
+        written = box.split("view=")[1]
+        expect(dialog.locator("[name=view] option:checked")).to_have_text(written)
+        dialog.locator(".task-add-field", has_text="Filter by tag").click()
+        dialog.locator("[name=tag]").fill("work")
+        with page.expect_navigation():
+            dialog.get_by_role("button", name="Save").click()
+        assert (wiki.root / f"{name}.md").read_text() == f"# Board\n\n[[tasks: {box} tag=work]]\n"
+
+
 def list_tabs_e_shared(page):
     """The list shop's own set of tabs, as its page has it (data-tabs-shared)."""
     page.goto("/tasks?list=shop")

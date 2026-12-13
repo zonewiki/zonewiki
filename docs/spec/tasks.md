@@ -646,7 +646,7 @@ The tabs of My tasks and of All tasks are no field of it: they are saved and edi
 
 | Field | Setting | Whose | |
 |-------|---------|-------|---|
-| Opens on | `view` | the page's embed; the list's on `/tasks?list=` | The Open tab or a filter tab every viewer of the setting has (your own only on My tasks itself; a `mine=1` embed, which draws them, offers Open and Today alone), by their names: the first as `today`, another as its name (`view=Next_2_days`), none named as a view; Closed is offered only where the page says `view=closed` |
+| Opens on | `view` | the page's embed; the list's on `/tasks?list=` | The Open tab or a filter tab every viewer of the setting has (your own only on My tasks itself; a `mine=1` embed, which draws them, offers Open and Today alone), by their names: the first as `today`, another as its name (`view=Next_2_days`), none named as a view; Closed is offered only where the page says `view=closed`; on a page a `view=` naming none of these (a `mine=1` box's own tab, a tab no longer there) is offered as written, so a Save leaves it unless Opens on is changed |
 | The Open tab shows | `group` | the page's embed; the list's on `/tasks?list=` | Flat (one list), Plan (the board by start date), By person or By list: those the view offers (and the one set) |
 | WIP limit (on request) | `limit` | the list's | 1–99, empty for none: its Today tab's (The WIP limit) |
 | Tab names (on request) | `labels` | the list's | The names of its Open and Today tabs; empty keeps Open and Today (Tab names) |

@@ -197,11 +197,15 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
     // Opens on: the tabs by their names here (null: one not offered), the
     // first as today, each other as its name ("_" for a space:
     // view=Next_2_days) unless named as a view; Closed only where a page
-    // says so. A view= no tab has is as none: the default; where the dialog
-    // knows no tabs (the editor's), it stays as written, but for an old name.
+    // says so. A view= no tab offered has is as none: the default; where it
+    // is written in a page (an embed's, the editor's, which knows no tabs),
+    // it stays as written, but for an old name, so that a Save leaves it
+    // unless Opens on is changed (a mine=1 box's view= names the writer's
+    // own tab, which its dialog doesn't offer).
     const names = tabNames(), key = v => v.replace(/[_\s]+/g, ' ').trim().toLowerCase();
     const others = names.slice(1).filter(n => n && !VIEWS.includes(key(n))).map(n => [n.trim().replace(/\s+/g, '_'), n]);
-    const kept = !names.length && ![...VIEWS, 'focus', 'plan'].includes(key(fields.view)) && [fields.view, fields.view.replace(/_/g, ' ')];
+    const named = [names[0] || '', ...others.map(([v]) => v)].some(n => key(n) === key(fields.view));
+    const kept = (!names.length || embed) && !named && ![...VIEWS, 'focus', 'plan'].includes(key(fields.view)) && [fields.view, fields.view.replace(/_/g, ' ')];
     f.view.replaceChildren(...[['open', tabLabel('open')], ['today', tabLabel('tab:0')], ...others, kept,
       fields.view === 'closed' && ['closed', 'Closed']].filter(Boolean).map(([v, name]) => new Option(name, v)));
     fields.view = [...f.view.options].find(o => key(o.value) === key(fields.view))?.value || defaultView;

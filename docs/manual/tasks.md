@@ -107,7 +107,7 @@ In **My tasks**, **All tasks** and a list (on its page or on a wiki page that sh
   **Edit…** changes the name, the filter, how the tab shows its tasks, its order and its WIP limit.
 - The first tab besides Open, wherever Open stands, can be renamed, edited and moved, but not deleted; **Open** can be renamed and moved.
 
-My tasks' tabs are yours alone: in a `mine=1` box on a page, each reader sees their own, and its **Opens on** offers only Open and Today, which every reader has.
+My tasks' tabs are yours alone: in a `mine=1` box on a page, each reader sees their own, and its **Opens on** offers only Open and Today, which every reader has, and a tab the box already names in `view=`, as written.
 All tasks' tabs are everyone's, set by the owners of the main space; anyone else can add tabs of their own after them, and **Edit…** on a tab of everyone's saves your own version of it, which takes its place for you.
 A list's tabs work the same way: set by who manages the list, and anyone else who sees it adds tabs of their own.
 **Use everyone's tabs** in the ⋯ menu takes your own tabs out again.
