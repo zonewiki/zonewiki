@@ -394,3 +394,11 @@ func TestSqlitestoreCallsPlacedWhereItsCommitFails(t *testing.T) {
 		t.Errorf("a.md after a failed COMMIT: %v", err)
 	}
 }
+
+// The SQLite store keeps no History yet, so no writers (historyYet: B6.4d).
+func TestSqlitestoreHoldsTheHistoryWritersContract(t *testing.T) {
+	t.Parallel()
+	storagetest.RunHistoryWriters(t, "sqlite", func(t *testing.T, rules storage.NameRules, hooks storage.Hooks, files map[string]string) storage.Pages {
+		return sqliteWith(t, rules, hooks, files)
+	}, func(t *testing.T, _ storage.Pages, _, _ string) { t.Fatal("no hand edit without a History") })
+}

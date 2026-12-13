@@ -337,3 +337,15 @@ func TestGitstoreTextAtTakesOnlyACommit(t *testing.T) {
 		}
 	}
 }
+
+// The git store names an unversioned file's writer from its drafts: each
+// draft's own, a hand edit nobody's, forgotten once a version takes it.
+func TestGitstoreHoldsTheHistoryWritersContract(t *testing.T) {
+	t.Parallel()
+	storagetest.RunHistoryWriters(t, "git", func(t *testing.T, rules storage.NameRules, hooks storage.Hooks, files map[string]string) storage.Pages {
+		st, _ := gitLandStore(t, rules, hooks, files)
+		return st
+	}, func(t *testing.T, st storage.Pages, rel, text string) {
+		historyGitWrite(t, st.(*Store).root, rel, text)
+	})
+}

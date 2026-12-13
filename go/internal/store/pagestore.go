@@ -44,8 +44,10 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 		return ps.pages
 	}
 	// Its Land refuses (no git handed in): a write lands through the
-	// store's Land, which hands it the options of now (landStore).
-	gs, err := gitstore.Open(st.Cfg.Data, rules, gitstore.Options{})
+	// store's Land, which hands it the options of now (landStore). The
+	// drafts are handed in for its history's Unversioned, whose Writer
+	// they name.
+	gs, err := gitstore.Open(st.Cfg.Data, rules, gitstore.Options{Drafts: &st.drafts})
 	if err != nil {
 		// Not wrapped: a folder not there would read as "no page" (ErrNotExist).
 		return unopened{fmt.Errorf("the pages' store couldn't be opened: %v", err)}

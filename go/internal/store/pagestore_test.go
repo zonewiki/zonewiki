@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -87,5 +88,34 @@ func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 	}
 	if err := files.Entries(ctx, storage.Whole(), func(storage.Entry) bool { return true }); err == nil {
 		t.Error("Files.Entries: no error")
+	}
+}
+
+// The pages' store names an unversioned file's writer from the wiki's
+// drafts: a draft's Land notes alice, NoteDraft bob, a hand edit nobody.
+func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
+	st, _, _ := landWritesStore(t)
+	ctx := context.Background()
+	text := "# A\n"
+	if _, err := st.LandWrites(ctx, Landing{User: "alice", Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: &text}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"b.md", "c.md"} {
+		if err := os.WriteFile(filepath.Join(st.Cfg.Data, rel), []byte("# "+rel+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st.NoteDraft(filepath.Join(st.Cfg.Data, "b.md"), "bob")
+	h, ok := storage.HistoryOf(st.OpenPages(pagestoreRules))
+	if !ok {
+		t.Fatal("the pages' store keeps no history")
+	}
+	us, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()})
+	got := map[string]string{}
+	for _, u := range us {
+		got[u.Rel] = u.Writer
+	}
+	if want := map[string]string{"a.md": "alice", "b.md": "bob", "c.md": ""}; err != nil || !maps.Equal(got, want) {
+		t.Errorf("Unversioned's writers: %v %v, want %v", got, err, want)
 	}
 }

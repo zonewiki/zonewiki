@@ -320,7 +320,8 @@ func (s *Store) removedTexts(ctx context.Context, rs []storage.Removal) error {
 	return nil
 }
 
-// Unversioned: storage.History's Unversioned, as git status says it.
+// Unversioned: storage.History's Unversioned, as git status says it,
+// each file's Writer from the drafts (Options.Drafts).
 func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
 	if ask.Rel == "" && ask.In.Empty() {
 		return nil, ctx.Err()
@@ -343,10 +344,20 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 	out := []storage.Unversioned{}
 	for _, entry := range strings.Split(strings.TrimSuffix(r.Stdout, "\x00"), "\x00") {
 		if u, ok := statusEntry(entry); ok && (ask.Rel == u.Rel || ask.Rel == "" && ask.In.Covers(u.Rel)) {
+			u.Writer = s.writerOf(u.Rel)
 			out = append(out, u)
 		}
 	}
 	return out, nil
+}
+
+// writerOf: whose draft rel's unversioned text is, as the drafts the
+// store was opened with say ("": nobody noted, or no drafts kept).
+func (s *Store) writerOf(rel string) string {
+	if s.opts.Drafts == nil {
+		return ""
+	}
+	return s.opts.Drafts.DraftAuthor(rel)
 }
 
 // statusEntry: an entry of git status --porcelain -z ("XY rel"); ok false
