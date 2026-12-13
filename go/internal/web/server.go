@@ -414,13 +414,13 @@ func (sv *Server) countRequests(next http.Handler) http.Handler {
 // that lives only in memory would be lost that someone counts on: a client
 // who guessed a password wrong is remembered by the throttles for a day,
 // and an exit would hand a guesser five new tries each time.
-// Nor while the repository is packed: a join of its packs stopped halfway
-// is its work lost, and done again from the start the next time. Nor while
-// the morning's mails go out (news's digest.go): a Zonewiki started for them
+// Nor while the store's upkeep runs (StoreBusy: the repository is
+// packed): a join of its packs stopped halfway is its work lost, and done
+// again from the start the next time. Nor while the morning's mails go out (news's digest.go): a Zonewiki started for them
 // sends them all first.
 func (sv *Server) idleLongEnough(after time.Duration) bool {
 	return idle.busy.Load() == 0 && sv.wk.Now().Sub(time.Unix(0, idle.last.Load())) >= after &&
-		!sv.loginThrottle.Remembers(sv.wk) && !sv.mcpThrottle.Remembers(sv.wk) && !sv.wk.PackingNow() && !sv.wk.DigestsRunning.Load()
+		!sv.loginThrottle.Remembers(sv.wk) && !sv.mcpThrottle.Remembers(sv.wk) && !sv.wk.StoreBusy() && !sv.wk.DigestsRunning.Load()
 }
 
 // exitWhenIdle ends Zonewiki, with exit code 0, once idleLongEnough: requests

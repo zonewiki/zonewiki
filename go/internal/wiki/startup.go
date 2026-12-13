@@ -7,6 +7,7 @@
 package wiki
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,9 +16,9 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
-	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -32,8 +33,17 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 	wk.Cfg = c
 	wk.Cfg.Init = wk.Cfg.Init || initWiki
 	// Before Zonewiki writes anything in the wiki's folder (.zone/, _assets/):
-	// a folder it won't use is left as it was.
-	for _, check := range []func() error{wk.WikiFolderError, wk.UnfinishedImport, wk.NewWikiError} {
+	// a folder it won't use is left as it was. First the store's own check
+	// (Upkeep's Check: the git store's WikiFolderError).
+	up, err := wk.upkeep()
+	if err != nil {
+		Fatal(err)
+	}
+	checks := []func() error{wk.UnfinishedImport, wk.NewWikiError}
+	if up != nil {
+		checks = append([]func() error{func() error { return up.Check(context.Background()) }}, checks...)
+	}
+	for _, check := range checks {
 		if err := check(); err != nil {
 			Fatal(err)
 		}
@@ -138,36 +148,77 @@ func (wk *Wiki) taskWritten(w content.TaskWrite) {
 	wk.News.TaskWritten(w)
 }
 
-// MakeReady: the wiki made ready to serve: the session key, git, the
-// excludes, its users as StartFromSettings found them (NameAtStart: the
-// wiki named, or a new one noted as format 1), .zone/ out of git, the
-// home page, what an earlier run left (drafts, imports, cut-off writes'
-// temp files; the start's warning of "~" in names), the task files and the
-// packing.
+// MakeReady: the wiki made ready to serve: the session key, the store's
+// own start (Upkeep's AtStart: the git store's repository, its excludes,
+// .zone/ out of git), its users as StartFromSettings found them
+// (NameAtStart: the wiki named, or a new one noted as format 1), the home
+// page, what an earlier run left (drafts, imports, and where the store has
+// upkeep staged copies and cut-off writes' temp files; the start's warning
+// of "~" in names), the task files and the store's work for later
+// (Upkeep's Soon: the git store's packing).
 func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	wk.SessionKey = store.SecretKey(wk.Cfg.Data)
-	if err := wk.GitSetup(); err != nil {
+	up, err := wk.upkeep()
+	if err != nil {
 		Fatal(err)
 	}
-	history.ExcludeState(wk.Cfg.Data) // .zone/: the settings file, the secret key, the caches
-	history.NoDeltaForUploads(wk.Cfg.Data)
+	if up != nil {
+		warnings, err := up.AtStart(context.Background())
+		if err != nil {
+			Fatal(err)
+		}
+		for _, w := range warnings {
+			oplog.Logf("%s", w)
+		}
+	}
 	if err := wk.NameAtStart(format, kind); err != nil {
 		Fatal(err)
 	}
-	wk.UntrackState()     // what git still tracks in .zone/ (gitstore.go)
-	wk.MendTaskFiles()    // a task's files outside its space's folder go there (taskfilesmend.go)
-	wk.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
-	// The start's one walk of the wiki: the temp files of writes a kill
-	// cut off, and the pages with a "~" where none may be; before it the
-	// old files the landings a stop cut off set aside (cuttemps.go).
-	if line := wk.StrayMarksLine(wk.SweepAtStart(processStart)); line != "" {
-		oplog.Logf("%s", line)
+	wk.MendTaskFiles() // a task's files outside its space's folder go there (taskfilesmend.go)
+	if up != nil {
+		wk.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
+		// The start's one walk of the wiki: the temp files of writes a kill
+		// cut off, and the pages with a "~" where none may be; before it the
+		// old files the landings a stop cut off set aside (cuttemps.go).
+		if line := wk.StrayMarksLine(wk.SweepAtStart(processStart)); line != "" {
+			oplog.Logf("%s", line)
+		}
 	}
 	wk.ensureHomePage()
 	wk.CleanLeftDrafts()
 	wk.clearImports() // what waited when Zonewiki stopped (imports.go)
 	wk.SetUpTasks()   // the task files as this Zonewiki keeps them (tasksetup.go)
-	wk.PackAtStart()  // the repository's loose objects, in the background (gitstore.go)
+	if up != nil {
+		up.Soon() // the git store's loose objects, packed in the background (gitstore.go)
+	}
+}
+
+// upkeep: the store's own work at a start (storage.Upkeep), where its
+// Caps say it has some (upkeepOf); nil where they say none.
+func (wk *Wiki) upkeep() (storage.Upkeep, error) { return upkeepOf(wk.Cfg.Caps, wk.GitSide()) }
+
+// StoreBusy: the store's own work in the background runs now (Upkeep's
+// Busy: the git store's pack or join), so the process doesn't exit when
+// idle (web's idleLongEnough); false for a store without upkeep.
+func (wk *Wiki) StoreBusy() bool {
+	up, err := wk.upkeep()
+	return err == nil && up != nil && up.Busy()
+}
+
+// upkeepOf: side's Upkeep where caps say the store has upkeep, nil where
+// they say none. Caps saying it has some and side having none is an error
+// that stops the start: else the git store's checks and setup would be
+// passed over unsaid.
+func upkeepOf(caps storage.Caps, side any) (storage.Upkeep, error) {
+	if !caps.Upkeep {
+		return nil, nil
+	}
+	up, ok := storage.UpkeepOf(side)
+	if !ok {
+		return nil, errors.New("the wiki's store says it has work at a start (its folder's check, its setup) and has none to do: " +
+			"this build of Zonewiki is broken, use another")
+	}
+	return up, nil
 }
 
 // StartSemantic: the semantic index, the tests' (--semantic-test) or the

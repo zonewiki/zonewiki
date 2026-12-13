@@ -2601,7 +2601,6 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.NeedsEmail":              true,
 	"internal/web Store.Now":                     true,
 	"internal/web Store.Packing":                 true,
-	"internal/web Store.PackingNow":              true,
 	"internal/web Store.RelativeTime":            true,
 	"internal/web Store.SendMail":                true,
 	"internal/web Store.Settings":                true,

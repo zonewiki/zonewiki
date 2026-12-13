@@ -1,17 +1,19 @@
 package store
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/storage"
 )
 
 // A .git git doesn't take for a repository (an empty folder: an unmounted
 // mount point; one with only HEAD, half written) stops the start at the
-// folder's check (WikiFolderError, OpenFolder's first), with or without a
-// settings file, before GitSetup's git calls, which would discover the
+// folder's check (Upkeep's Check: WikiFolderError, OpenFolder's first), with or without a
+// settings file, before GitSetup's git calls (Upkeep's AtStart), which would discover the
 // repository above the data folder and write the committer into its config.
 func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
@@ -43,8 +45,16 @@ func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			// Asked as the start asks it: the git store's Upkeep, Check
+			// then AtStart. A git store without one would pass both over.
+			up, ok := storage.UpkeepOf(st.GitSide())
+			if !ok {
+				t.Fatal("the git store has no Upkeep: the start would skip its folder's check")
+			}
+			ctx := context.Background()
+			atStart := func() error { _, err := up.AtStart(ctx); return err }
 			var err error
-			for _, step := range []func() error{st.WikiFolderError, st.GitSetup} { // the start's order
+			for _, step := range []func() error{func() error { return up.Check(ctx) }, atStart} { // the start's order
 				if err = step(); err != nil {
 					break
 				}
