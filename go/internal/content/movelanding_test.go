@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
 )
 
 // moveLandingFile: the file rel of cn's wiki as it is ("" where it isn't
@@ -321,6 +322,48 @@ func moveLandingEditOnCommit(t *testing.T, cn *Content, path, text string) {
 			done = true
 			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 				t.Error(err)
+			}
+		}
+	}
+}
+
+// A failure in another place, after the mover's own landing, is told
+// only to a mover who sees that place, as links left: alice, whose
+// private space it is, is told; bob, who doesn't see it, is told
+// nothing. A task file there that can't be read is left as it is, the
+// place's page re-pointed all the same; a commit there that fails is
+// said to be uncommitted.
+func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
+	t.Parallel()
+	for _, failure := range []string{"unread", "uncommitted"} {
+		for _, mover := range []string{"alice", "bob"} {
+			cn, files := gitMoveWiki(t, "~alice")
+			bad := filepath.Join(cn.TaskFiles.Dir(taskmodel.UserOwner("alice")), "tasks.json")
+			if failure == "unread" {
+				if err := os.MkdirAll(filepath.Dir(bad), 0o777); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(bad, []byte("{not json [[x]]\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := cn.GitCommit("alice", "Break", cn.Cfg.Data); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				gitHook(t, cn, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
+			}
+			err := moveLandingPageAs(cn, mover, "x", "x2", func() {})
+			l := (*LinksLeft)(nil)
+			if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
+				t.Errorf("%s, %s: told %v", failure, mover, err)
+			} else if told && l.uncommitted != (failure == "uncommitted") {
+				t.Errorf("%s, %s: said uncommitted %v", failure, mover, l.uncommitted)
+			}
+			if got := fileText(t, files["~alice"]); !strings.Contains(got, "[[x2]]") {
+				t.Errorf("%s, %s: alice's page isn't re-pointed: %q", failure, mover, got)
+			}
+			if failure == "unread" && fileText(t, bad) != "{not json [[x]]\n" {
+				t.Errorf("%s: the bad file is changed: %q", mover, fileText(t, bad))
 			}
 		}
 	}
