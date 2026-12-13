@@ -90,4 +90,3 @@ func TestGitSideMergesAndPointsTheRemote(t *testing.T) {
 		t.Error("pointed a folder with no repository")
 	}
 }
-

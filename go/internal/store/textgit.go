@@ -59,4 +59,3 @@ func (st *Store) GitMerge(mine, base, theirs, theirName string) (merged string, 
 	}
 	return r.Stdout, r.Code == 0, nil
 }
-

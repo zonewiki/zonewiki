@@ -101,9 +101,9 @@ func RunHistory(t *testing.T, kit HistoryKit) {
 		"UnkeptUntracked": func(t *testing.T, h storage.History, _ []storage.Version) {
 			historyUnkeptUntracked(t, h, kit.Break)
 		},
-		"ZeroScope":      func(t *testing.T, h storage.History, _ []storage.Version) { historyZeroScope(t, h, kit.Break) },
-		"BadScope":       historyBadScope,
-		"EndedContext":   historyEndedContext,
+		"ZeroScope":    func(t *testing.T, h storage.History, _ []storage.Version) { historyZeroScope(t, h, kit.Break) },
+		"BadScope":     historyBadScope,
+		"EndedContext": historyEndedContext,
 		"FailedIsNoAnswer": func(t *testing.T, h storage.History, v []storage.Version) {
 			historyFailed(t, h, v, kit.Break)
 		},
