@@ -142,7 +142,11 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 	var order []string
 	if s.scope == nil {
 		for _, d := range s.dirs(who, owner) {
-			order = append(append(order, closedIn(d)), s.archivesIn(d)...)
+			archives, err := s.archivesStrict(d)
+			if err != nil {
+				return nil, err
+			}
+			order = append(append(order, closedIn(d)), archives...)
 		}
 	} else {
 		for p := range s.scope {
@@ -588,16 +592,6 @@ func due(f planned, raw []byte, rerr error, tasks []*Task, reformat bool) (text 
 	return text, !same, nil
 }
 
-// appendNew: paths with each of more that isn't among them yet.
-func appendNew(paths []string, more ...string) []string {
-	for _, p := range more {
-		if !slices.Contains(paths, p) {
-			paths = append(paths, p)
-		}
-	}
-	return paths
-}
-
 // sameTasks: a file holds the tasks text has, whatever its format.
 func sameTasks(raw []byte, text string) bool {
 	tasks, ok := taskmodel.Parse(raw)
@@ -620,9 +614,10 @@ func sameTasks(raw []byte, text string) bool {
 // of them. What goes along with the tasks filed under another owner
 // (Carry) goes just before, in the same commit, and back where the
 // landing placed nothing (uncarry). A landing refused before it placed
-// anything (an Expect, room, busy, a stage that failed) still commits
-// also alone, as landOrAlso does where the plan was refused: what was
-// written above the store is never left there uncommitted. sha: the commit (Landed.Version), ""
+// anything (an Expect, room, busy, a stage that failed) or taken back
+// whole after placing began (a full disk) still commits also alone, as
+// landOrAlso does where the plan was refused: what was written above the
+// store is never left there uncommitted. sha: the commit (Landed.Version), ""
 // for none.
 func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, also []string) (sha string, err error) {
 	moved, touched := s.moved(), s.Touched()
@@ -655,7 +650,7 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	s.settle(tl, d, err)
 	if err != nil && !errors.Is(err, storage.ErrNotCommitted) {
 		s.uncarry(moved)
-		if len(tl.writes) > 0 { // refused before placing: also alone, as landOrAlso
+		if len(tl.writes) > 0 { // refused, or taken back whole: also alone, as landOrAlso
 			s.landAlso(user, message, also[:own])
 		}
 	}

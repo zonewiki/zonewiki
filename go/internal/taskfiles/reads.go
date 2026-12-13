@@ -346,7 +346,10 @@ func (s *Store) baseOwner(who asker.Asker, owner Owner, withClosed bool) error {
 	for _, d := range s.dirs(who, owner) {
 		paths := []string{openIn(d)}
 		if withClosed {
-			archives, _ := s.archivesListed(d)
+			archives, err := s.archivesStrict(d)
+			if err != nil {
+				return err
+			}
 			paths = append(append(paths, closedIn(d)), archives...)
 		}
 		for _, p := range paths {
@@ -399,7 +402,11 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 		return nil, nil, err
 	}
 	if len(l.found) < len(ids) {
-		if err := l.look(s.archivesOf(current), true); err != nil {
+		archives, err := s.archivesOf(current)
+		if err == nil {
+			err = l.look(archives, true)
+		}
+		if err != nil {
 			return nil, nil, err
 		}
 	}
@@ -425,16 +432,21 @@ func (s *Store) currentClosed(user asker.Asker) []closedFile {
 	return current
 }
 
-// archivesOf: the archives beside the files current, the newest first.
-func (s *Store) archivesOf(current []closedFile) []closedFile {
+// archivesOf: the archives beside the files current, the newest first;
+// ErrCorrupt where a folder can't be listed (archivesStrict).
+func (s *Store) archivesOf(current []closedFile) ([]closedFile, error) {
 	var archives []closedFile
 	for _, f := range current {
-		for _, p := range s.archivesIn(filepath.Dir(f.path)) {
+		in, err := s.archivesStrict(filepath.Dir(f.path))
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range in {
 			archives = append(archives, closedFile{p, f.owner})
 		}
 	}
 	sort.SliceStable(archives, func(i, j int) bool { return filepath.Base(archives[i].path) > filepath.Base(archives[j].path) })
-	return archives
+	return archives, nil
 }
 
 // closedLook: ReadTasksForWriteLocked's look for the tasks ids among the

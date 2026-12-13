@@ -216,6 +216,18 @@ func (s *Store) archivesIn(dir string) []string {
 	return out
 }
 
+// archivesStrict: archivesListed for a write, which decides by them: a
+// folder that is there and can't be listed is ErrCorrupt (the error
+// logged), never "no archives"; one not there has none.
+func (s *Store) archivesStrict(dir string) ([]string, error) {
+	out, err := s.archivesListed(dir)
+	if err != nil {
+		oplog.Logf("task files: %v", err)
+		return nil, ErrCorrupt
+	}
+	return out, nil
+}
+
 // archivesListed: archivesIn, and the error of a folder that is there and
 // can't be listed (none where there is no such folder), or holds a link in
 // an archive's name (the store reads through none): its archives are not

@@ -1,0 +1,66 @@
+package taskfiles
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"zonewiki/internal/asker"
+)
+
+// archivesStrictStore: alice's store with an open task, a closed one of
+// this month and one archived, and a link in an archive's name beside
+// them, which the store reads through none: the folder's archives can't
+// be told (archivesListed's error), its files still read.
+func archivesStrictStore(t *testing.T) *fixture {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{task("o1", "", "")}, []*Task{task("c1", "", f.Now().Format("2006-01-02T15:04:05")), task("a1", "", "2026-02-03T09:00:00")}, "Make")
+	if err := os.Symlink("closed.json", filepath.Join(f.root, "_tasks", "closed-2025-01.json")); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// A write's basis (baseOwner) and its look for a task among the archives
+// (ReadTasksForWriteLocked) and the plan of the closed files refuse where
+// a folder's archives can't be told, never taking it for one with none (a task there would be
+// missed, its id free, its archive written without it).
+func TestAWriteRefusesWhereTheArchivesCantBeListed(t *testing.T) {
+	alice := asker.User("alice")
+	for name, read := range map[string]func(f *fixture) error{
+		"the basis": func(f *fixture) error { return f.baseOwner(alice, "", true) },
+		"the look among the archives": func(f *fixture) error {
+			_, _, err := f.ReadTaskForWriteLocked(alice, "a1")
+			return err
+		},
+		"the plan of the closed files": func(f *fixture) error {
+			_, err := f.planClosed(Everyone, "", nil)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := archivesStrictStore(t)
+			f.Lock()
+			err := read(f)
+			f.Unlock()
+			if !errors.Is(err, ErrCorrupt) {
+				t.Errorf("%v, want ErrCorrupt", err)
+			}
+		})
+	}
+}
+
+// A tasks folder without archives (none made yet) has none: a write
+// isn't refused for it.
+func TestAWriteWhereNoArchiveIsGoesAhead(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	f.Lock()
+	defer f.Unlock()
+	if err := f.baseOwner(asker.User("alice"), "", true); err != nil {
+		t.Error(err)
+	}
+	if _, err := f.planClosed(Everyone, "", nil); err != nil {
+		t.Error(err)
+	}
+}
