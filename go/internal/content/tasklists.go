@@ -567,16 +567,15 @@ func (cn *Content) listFilesApart(user access.Asker, owner access.Owner, paths [
 	return cn.repointedApart(user, []place.Place{cn.OwnerPlace(owner)}, nil, tasksyntax.NonEmpty(paths))
 }
 
-// CommitLists commits what a list operation wrote, by user.
+// CommitLists lands what a list operation wrote, by user, under the task
+// files' lock the caller holds: its registries, pending until then
+// (WriteListsOf), in one version (CommitFilesLocked).
 func (cn *Content) CommitLists(user access.Asker, message string, paths []string) error {
 	paths = tasksyntax.NonEmpty(paths)
 	if len(paths) == 0 {
 		return nil
 	}
-	// The files are written: no reader waits for the commit.
-	cn.TaskFiles.Release()
-	_, err := cn.Land(store.Landing{User: user.Name, Message: message, Paths: paths})
-	return pagefiles.NotCommitted(err)
+	return pagefiles.NotCommitted(cn.TaskFiles.CommitFilesLocked(user, message, false, paths...))
 }
 
 // pinOwner: whose registry holds user's pins: their own; for one with no

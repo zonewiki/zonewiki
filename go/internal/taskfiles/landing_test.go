@@ -130,10 +130,10 @@ func TestATaskFileChangedDuringAWriteRefusesIt(t *testing.T) {
 	}
 }
 
-// The gap a held view leaves until B6.1d2: a registry written first
-// (WriteListsOf) holds the view, which the write gives back before the
-// store's lock and takes again while the store places its files
-// (Placing). A reader in the gap finds every task of the write once, in
+// The gap before the store's lock: a write with a registry written first
+// (WriteListsOf, pending since B6.3b3: no view held, the registry landed
+// first in the landing) takes the view while the store places its files
+// (Placing), and a reader before finds every task of the write once, in
 // its old file: never a task between its gain and its loss.
 func TestAReaderInTheHeldViewsGapFindsEveryTask(t *testing.T) {
 	f := newStore(t, "alice")
@@ -185,7 +185,7 @@ func TestAReaderInTheHeldViewsGapFindsEveryTask(t *testing.T) {
 	if got := f.ids(t, "_tasks/lists/garden/tasks.json"); !reflect.DeepEqual(got, []string{"o1", "o2"}) {
 		t.Errorf("garden holds %v", got)
 	}
-	if c := f.commits[len(f.commits)-1]; c != "alice|Move|_tasks/lists/garden/tasks.json _tasks/tasks.json _tasks/lists.json" {
+	if c := f.commits[len(f.commits)-1]; c != "alice|Move|_tasks/lists.json _tasks/lists/garden/tasks.json _tasks/tasks.json" {
 		t.Errorf("committed %q", c)
 	}
 }

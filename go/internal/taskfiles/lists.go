@@ -9,12 +9,10 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/asker"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
@@ -313,11 +311,15 @@ func (s *Store) ReadLists(owner Owner) *Registry {
 }
 
 // readRegistry: the bytes of owner's registry, through the store (a link
-// on the way an error, never "not there").
+// on the way an error, never "not there"); its text while it is pending
+// (WriteListsOf, not landed).
 func (s *Store) readRegistry(owner Owner) ([]byte, error) {
 	rel, err := s.fileRel(s.ListsPath(owner))
 	if err != nil {
 		return nil, err
+	}
+	if text, _, ok := s.pendingText(rel); ok {
+		return []byte(text), nil
 	}
 	raw, _, err := s.readAll(context.Background(), rel)
 	return raw, err
@@ -327,8 +329,14 @@ func (s *Store) readRegistry(owner Owner) ([]byte, error) {
 // (storage.Stamp, its String), "" where there is none: a word that is
 // another one when the file changed, by hand too, without reading it. The
 // error where the store couldn't look (a link on the way, one it can't
-// search), never "none".
+// search), never "none". A pending registry's word is another for each
+// of its writes, and no stamp (RegistryPending).
 func (s *Store) RegistryStamp(owner Owner) (string, error) {
+	if rel, err := s.fileRel(s.ListsPath(owner)); err == nil {
+		if _, n, ok := s.pendingText(rel); ok {
+			return pendingStamp(n), nil
+		}
+	}
 	info, err := s.stat(s.ListsPath(owner))
 	switch {
 	case errors.Is(err, storage.ErrNotExist):
@@ -383,19 +391,22 @@ func (s *Store) WritesLists(user asker.Asker, owners ...Owner) error {
 
 // WriteListsOf writes owner's registry, whoever asks: for what Zonewiki does
 // over every owner's files (a start's #general). Returns the paths of the
-// files that changed.
+// files that changed. Pending (pend): the file is written when the write
+// lands, with its task files (landTasks) or as it commits the paths
+// (CommitFilesLocked); until then the registry's readers read the text
+// written (readRegistry), and where it never lands it is dropped at
+// Unlock.
 func (s *Store) WriteListsOf(owner Owner, r *Registry) ([]string, error) {
-	s.Hold()
 	path, text := s.ListsPath(owner), r.Encode()
-	if raw, err := os.ReadFile(path); err == nil && string(raw) == text {
+	rel, err := s.fileRel(path)
+	if err != nil {
+		return nil, err
+	}
+	if raw, err := s.readRegistry(owner); err == nil && string(raw) == text {
 		return nil, nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+	if err := s.pend(path, rel, text); err != nil {
 		return nil, err
 	}
-	if err := atomicfile.WriteDurable(path, text, 0); err != nil {
-		return nil, err
-	}
-	changed(path)
 	return []string{path}, nil
 }

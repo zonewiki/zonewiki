@@ -59,7 +59,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	lists := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "lonelist", Settings: map[string]string{}}}}
-	if _, err := wk.TaskFiles.WriteListsOf(taskmodel.SpaceOwner("lone"), lists); err != nil {
+	if _, err := pendingListsLanded(wk.TaskFiles, taskmodel.SpaceOwner("lone"), lists); err != nil {
 		t.Fatal(err)
 	}
 	msg := "Add a task to #secretplan"

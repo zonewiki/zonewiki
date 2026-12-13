@@ -249,10 +249,10 @@ func TestUndoOfACatchUpOrTheNextWriteTakesOutItsOwnTask(t *testing.T) {
 	}
 }
 
-// An operation that holds the task files' readers already when it writes
-// the tasks (a list's move: its registries first) does no catch-up: it
-// commits the leftover with its own change, as before.
-func TestAHeldTaskWriteDoesNoCatchUp(t *testing.T) {
+// A list's move writes its registries pending (B6.3b3), holding no
+// reader, so its task write catches up first like any other: the
+// leftover in a commit of its own, before the move's.
+func TestAListsMoveCatchesUpBeforeItsTasks(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	catchUpLeftover(t, cn)
@@ -261,9 +261,9 @@ func TestAHeldTaskWriteDoesNoCatchUp(t *testing.T) {
 	if _, err := cn.SetListPlaceOp(access.AsUser("alice"), "team", "dev", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	log := cn.RunGit("log", "--format=%s", head+"..HEAD").Stdout
-	if log == "" || strings.Contains(log, commitwords.TasksUncommittedSaved.Say()) {
-		t.Errorf("the move's commits: %q", log)
+	log := strings.Split(strings.TrimSpace(cn.RunGit("log", "--format=%s", head+"..HEAD").Stdout), "\n")
+	if len(log) != 2 || log[1] != commitwords.TasksUncommittedSaved.Say() {
+		t.Errorf("the move's commits, newest first: %q", log)
 	}
 	if left := must(cn.UncommittedFiles()); len(left) != 0 {
 		t.Errorf("still uncommitted: %v", left)

@@ -400,13 +400,19 @@ func (cn *Content) commitRepointed(user access.Asker, to string, theirs []placeF
 // with message, which names nothing a reader of one of those places may
 // not see, one commit per place, once the actor's own commit is made: so
 // no commit holds files of a place only some of its readers see. One
-// that fails leaves its files on disk, uncommitted, as they are read:
+// that fails leaves its files on disk, uncommitted, as they are read
+// (a registry pending, never landed, is dropped at Unlock):
 // said in the log, and returned (nil: none) only where user sees its
 // place.
 func (cn *Content) commitApart(user access.Asker, message string, theirs []placeFiles) error {
 	var told []error
 	for _, t := range theirs {
-		_, err := cn.Land(store.Landing{User: "", Message: message, Paths: t.files, Quiet: true})
+		var err error
+		if cn.TaskFiles.Pending(t.files...) { // a list op's registries, pending till they land
+			err = cn.TaskFiles.CommitFilesLocked(access.Asker{}, message, true, t.files...)
+		} else {
+			_, err = cn.Land(store.Landing{User: "", Message: message, Paths: t.files, Quiet: true})
+		}
 		if err == nil {
 			continue
 		}

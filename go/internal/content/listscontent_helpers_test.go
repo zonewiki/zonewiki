@@ -151,12 +151,16 @@ func listsContentMakeGeneral(t *testing.T, cn *Content, owner access.Owner) {
 	if owner.Personal() { // one made before the name was kept
 		reg := cn.TaskFiles.ReadLists(owner)
 		reg.Lists = append(reg.Lists, &taskfiles.List{Name: tasksyntax.GeneralListName, Settings: map[string]string{}})
-		if _, err := cn.TaskFiles.WriteListsOf(owner, reg); err != nil {
+		if _, err := pendingListsLanded(cn.TaskFiles, owner, reg); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
-	if _, err := cn.EnsureGeneralLocked(owner); err != nil {
+	path, err := cn.EnsureGeneralLocked(owner)
+	if err == nil && path != "" { // pending till it lands
+		err = cn.TaskFiles.CommitFilesLocked(access.Asker{}, "Set up lists", false, path)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -347,7 +351,7 @@ func listsContentJournalList(t *testing.T, cn *Content, name string) {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: name, Owner: listsContentJournalOwner}}}
-	if _, err := cn.TaskFiles.WriteListsLocked(access.AsUser("alice"), listsContentJournalOwner, reg); err != nil {
+	if _, err := pendingListsLanded(cn.TaskFiles, listsContentJournalOwner, reg); err != nil {
 		t.Fatal(err)
 	}
 	listsContentWriteTasks(t, cn, listsContentJournalOwner, &access.Task{ID: "j-" + name, Title: "day", List: name, Owner: listsContentJournalOwner})

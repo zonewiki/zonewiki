@@ -633,21 +633,20 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	if len(moved) > 0 && s.Carry != nil && len(tl.writes) > 0 {
 		also = append(slices.Clip(also), s.Carry(moved)...)
 	}
-	var rels []string
-	for _, p := range also {
-		rel, err := s.relOf(p)
-		if err != nil {
-			s.uncarry(moved)
-			return "", err
-		}
-		rels = append(rels, rel)
+	regWrites, regExpect, rels, regs, err := s.alsoLanding(also)
+	if err != nil {
+		s.uncarry(moved)
+		return "", err
 	}
-	if len(tl.writes) == 0 && len(rels) == 0 {
+	if len(tl.writes) == 0 && len(rels)+len(regWrites) == 0 {
 		return "", nil
 	}
+	// The registries first, on disk before the task files that name
+	// their lists are placed (Durable).
 	d, err := s.Land(user.Name, message, touched, storage.Landing{User: user.Name, Message: message,
-		Writes: tl.writes, Expect: tl.expect, Also: rels, Placing: s.placing(tl)})
+		Writes: slices.Concat(regWrites, tl.writes), Expect: slices.Concat(regExpect, tl.expect), Also: rels, Placing: s.placing(tl)})
 	s.settle(tl, d, err)
+	s.landedRegistries(regs, err)
 	if err != nil && !errors.Is(err, storage.ErrNotCommitted) {
 		s.uncarry(moved)
 		if len(tl.writes) > 0 { // refused, or taken back whole: also alone, as landOrAlso

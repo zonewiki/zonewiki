@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/place"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -187,5 +188,29 @@ func TestATaskFolderAnywhereCountsAnythingUnderTheId(t *testing.T) {
 				t.Errorf("ClaimUnsaved = true")
 			}
 		})
+	}
+}
+
+// A registry a write has pending (WriteListsOf, not landed) is read by
+// the spaces' list names while it is pending, never kept: dropped at
+// Unlock, the names read after are the file's again (M5).
+func TestTheSpacesListNamesNeverKeepAPendingRegistry(t *testing.T) {
+	t.Parallel()
+	ac := opsAccess(t)
+	garden := taskmodel.SpaceOwner("garden")
+	putTestFile(t, ac, strictFindRel(t, ac, ac.TaskFiles.ListsPath(garden)), `{"lists":[{"name":"beds"}]}`)
+	ac.TaskFiles.Lock()
+	if _, err := ac.TaskFiles.WriteListsOf(garden, &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "weed"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if names, ok := ac.spaceListNames(); !ok || names["weed"] == nil {
+		t.Errorf("the names while it is pending: %v, %v", names, ok)
+	}
+	if b := ac.SpaceLists.Load(); b != nil && b.Names["weed"] != nil {
+		t.Errorf("the pending registry's names kept: %v", b.Names)
+	}
+	ac.TaskFiles.Unlock()
+	if names, ok := ac.spaceListNames(); !ok || names["beds"] == nil || names["weed"] != nil {
+		t.Errorf("the names once it was dropped: %v, %v", names, ok)
 	}
 }

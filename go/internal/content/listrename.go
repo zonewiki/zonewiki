@@ -18,7 +18,6 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -353,9 +352,8 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 		// The list's tasks say its new name: into the folder of that name.
 		err = cn.TaskFiles.FileByListLocked(user, msg, []access.Owner{l.Owner}, mine...)
 	} else if len(mine) > 0 {
-		// Every file is written: readers of tasks don't wait for git (the task store's landTasks).
-		cn.TaskFiles.Release()
-		_, err = cn.Land(store.Landing{User: user.Name, Message: msg, Paths: mine})
+		// What was written lands, the registries pending till then.
+		err = cn.TaskFiles.CommitFilesLocked(user, msg, false, mine...)
 	}
 	cn.TaskFiles.Release()
 	if len(theirs) > 0 {

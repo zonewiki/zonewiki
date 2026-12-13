@@ -42,7 +42,7 @@ func journalList(t *testing.T, wk *spacesTestWiki, name string) {
 	wk.TaskFiles.Lock()
 	defer wk.TaskFiles.Unlock()
 	reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: name, Owner: journalOwner}}}
-	if _, err := wk.TaskFiles.WriteListsLocked(access.AsUser("alice"), journalOwner, reg); err != nil {
+	if _, err := pendingListsLanded(wk.TaskFiles, journalOwner, reg); err != nil {
 		t.Fatal(err)
 	}
 	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j-" + name, Title: "day", List: name, Owner: journalOwner})

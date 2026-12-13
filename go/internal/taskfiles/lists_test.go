@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -298,5 +299,66 @@ func TestARegistryReadUnderLockAfterItsWriteSeesIt(t *testing.T) {
 	}
 	if now, err := f.RegistryStamp(""); err != nil || now == before {
 		t.Errorf("RegistryStamp after the write: %q (before %q), %v", now, before, err)
+	}
+}
+
+// A registry written under Lock is pending until it lands: the file on
+// disk stays as it was while the write's reads see the new text, and a
+// write that never lands it leaves the file as it was once it unlocks,
+// its readers' caches told (Word).
+func TestAPendingRegistryNeverLandedLeavesTheFileAsItWas(t *testing.T) {
+	f := newStore(t, "alice")
+	f.put(t, "_tasks/lists.json", `{"lists": [{"name": "shop"}]}`+"\n")
+	before := f.Word(Everyone, []Place{{Owner: ""}})
+	f.Lock()
+	if _, err := f.WriteListsOf("", &Registry{Lists: []*List{{Name: "garden"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.text(t, "_tasks/lists.json"); got != `{"lists": [{"name": "shop"}]}`+"\n" {
+		t.Errorf("the file while pending: %q", got)
+	}
+	if !f.RegistryPending("") || f.ReadLists("").Find("garden") == nil {
+		t.Error("the pending registry isn't read")
+	}
+	f.Unlock()
+	if f.RegistryPending("") || f.ReadLists("").Find("shop") == nil || f.ReadLists("").Find("garden") != nil {
+		t.Errorf("after the unlock: %+v", f.ReadLists("").Lists)
+	}
+	if f.Word(Everyone, []Place{{Owner: ""}}) == before {
+		t.Error("the readers' word is the same after the drop: a cache keeps what was pending")
+	}
+	if len(f.commits) != 0 {
+		t.Errorf("committed: %v", f.commits)
+	}
+}
+
+// A pending registry lands as a write expecting the file as it was when
+// it was first written: a hand edit since refuses it (ErrChanged), the
+// edit kept; one with nothing changed since lands its text, alone, with
+// the file's other paths as they are.
+func TestAPendingRegistryLandsExpectingTheFileAsItWas(t *testing.T) {
+	f := newStore(t, "alice")
+	f.put(t, "_tasks/lists.json", `{"lists": [{"name": "shop"}]}`+"\n")
+	f.Lock()
+	paths, err := f.WriteListsOf("", &Registry{Lists: []*List{{Name: "garden"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.put(t, "_tasks/lists.json", `{"lists": [{"name": "by hand"}]}`+"\n")
+	if err := f.CommitFilesLocked(asker.User("alice"), "Create list #garden", false, paths...); !errors.Is(err, storage.ErrChanged) {
+		t.Errorf("landed over a hand edit: %v", err)
+	}
+	f.Unlock()
+	if got := f.text(t, "_tasks/lists.json"); got != `{"lists": [{"name": "by hand"}]}`+"\n" {
+		t.Errorf("the hand edit: %q", got)
+	}
+	f.Lock()
+	paths, err = f.WriteListsOf("", &Registry{Lists: []*List{{Name: "garden"}}})
+	if err == nil {
+		err = f.CommitFilesLocked(asker.User("alice"), "Create list #garden", false, paths...)
+	}
+	f.Unlock()
+	if err != nil || f.ReadLists("").Find("garden") == nil || f.commits[len(f.commits)-1] != "alice|Create list #garden|_tasks/lists.json" {
+		t.Errorf("landed: %v, %v", err, f.commits)
 	}
 }

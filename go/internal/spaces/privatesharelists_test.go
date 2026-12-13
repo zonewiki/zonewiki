@@ -27,7 +27,7 @@ func journalToShare(t *testing.T) *spacesTestWiki {
 	dir := wk.TaskFiles.Dir(journalOwner)
 	reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "todo", Owner: journalOwner}, {Name: "reading", Owner: journalOwner}}}
 	wk.TaskFiles.Lock()
-	_, err := wk.TaskFiles.WriteListsLocked(access.AsUser("alice"), journalOwner, reg)
+	_, err := pendingListsLanded(wk.TaskFiles, journalOwner, reg)
 	wk.TaskFiles.Unlock()
 	if err != nil {
 		t.Fatal(err)

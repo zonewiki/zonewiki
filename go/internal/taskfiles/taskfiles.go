@@ -138,6 +138,9 @@ type Store struct {
 	// touched: the tasks the write in progress changed (note, Touched).
 	// Lives as long as the lock is held, or until the write's commit.
 	touched touchedTasks
+	// pending: the registries the write in progress wrote, not landed
+	// (WriteListsOf). Lives as long as the lock is held.
+	pending pendingRegistries
 	// basis: the stamp of the first read of each rel by the write in
 	// progress, what it rests on (based): its Expects.
 	basis map[string]storage.Stamp
@@ -183,6 +186,7 @@ type Moved struct {
 func (s *Store) Lock() { s.mu.Lock(); s.locked = true }
 func (s *Store) Unlock() {
 	s.Release()
+	s.dropPending()
 	s.scope, s.locked, s.touched, s.basis = nil, false, touchedTasks{}, nil
 	s.mu.Unlock()
 }

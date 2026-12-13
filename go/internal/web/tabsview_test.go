@@ -210,7 +210,7 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	dave := wiki.AsUser("dave")
 	reg := wk.TaskFiles.ReadLists(wk.MineOwner(dave))
 	reg.Mine = map[string]string{"labels": "Heap,Daily", "limit": "5"}
-	if _, err := wk.TaskFiles.WriteListsOf(wk.MineOwner(dave), reg); err != nil {
+	if _, err := pendingListsLanded(wk.TaskFiles, wk.MineOwner(dave), reg); err != nil {
 		t.Fatal(err)
 	}
 	sv := web(wk)
@@ -252,7 +252,7 @@ func TestTabsViewKeepsTheLegacyLabelsAndLimit(t *testing.T) {
 	for _, owner := range []taskmodel.Owner{taskmodel.SharedOwner, wk.MineOwner(alice)} {
 		reg := wk.TaskFiles.ReadLists(owner)
 		reg.All, reg.Mine = map[string]string{"labels": "Backlog,Now", "limit": "5"}, map[string]string{"labels": "Backlog,Now", "limit": "5"}
-		if _, err := wk.TaskFiles.WriteListsOf(owner, reg); err != nil {
+		if _, err := pendingListsLanded(wk.TaskFiles, owner, reg); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -289,7 +289,7 @@ func listTabsViewSet(t *testing.T, wk *wiki.Wiki, owner taskmodel.Owner, name, s
 	for k, v := range set {
 		l.Settings[k] = v
 	}
-	if _, err := wk.TaskFiles.WriteListsOf(owner, reg); err != nil {
+	if _, err := pendingListsLanded(wk.TaskFiles, owner, reg); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -307,7 +307,7 @@ func listTabsViewOwn(t *testing.T, wk *wiki.Wiki, user, ref string, tabs ...stri
 	if err := tasksyntax.SetOwnListTabs(reg, ref, set); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.TaskFiles.WriteListsOf(owner, reg); err != nil {
+	if _, err := pendingListsLanded(wk.TaskFiles, owner, reg); err != nil {
 		t.Fatal(err)
 	}
 }

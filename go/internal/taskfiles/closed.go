@@ -30,7 +30,7 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) err
 	s.Lock()
 	defer s.Unlock()
 	moved := false
-	tl, unread := s.fileOwners(owners, true, func(o Owner, closed []*Task) {
+	tl, unread := s.fileOwners(owners, true, nil, func(o Owner, closed []*Task) {
 		for _, t := range closed {
 			if m := pastMonthOf(t, s.currentMonth()); m != "" {
 				there, _ := s.exists(archiveIn(s.dirOf(o, t.List), m)) // the message's word alone
@@ -63,7 +63,15 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) err
 // places (landTasks). An owner whose files can't be read refuses it,
 // also committed alone (landOrAlso).
 func (s *Store) FileByListLocked(user asker.Asker, message string, owners []Owner, also ...string) error {
-	tl, err := s.fileOwners(owners, false, nil)
+	return s.FileMendedLocked(user, message, owners, nil, also...)
+}
+
+// FileMendedLocked: FileByListLocked, each task of owners' first handed
+// to mend (nil: none), which may change it, its file written with the
+// change: what a start mends in the shared tasks (SetUpTasks: those of
+// no list put in #general), in the landing that files them.
+func (s *Store) FileMendedLocked(user asker.Asker, message string, owners []Owner, mend func(t *Task), also ...string) error {
+	tl, err := s.fileOwners(owners, false, mend, nil)
 	_, err = s.landOrAlso(user, message, tl, err, also)
 	return err
 }
@@ -72,13 +80,14 @@ func (s *Store) FileByListLocked(user asker.Asker, message string, owners []Owne
 // where each task belongs (with reformat in Zonewiki's format:
 // writePlanned) as one landing; an owner whose files can't be read or
 // planned is left out, and its error joined in err. look, where not
-// nil, is shown each owner's closed tasks as read.
-func (s *Store) fileOwners(owners []Owner, reformat bool, look func(Owner, []*Task)) (*taskLanding, error) {
+// nil, is shown each owner's closed tasks as read; mend (FileMendedLocked)
+// is handed each task first.
+func (s *Store) fileOwners(owners []Owner, reformat bool, mend func(*Task), look func(Owner, []*Task)) (*taskLanding, error) {
 	all := &taskLanding{paths: map[string]string{}, last: map[string][]*Task{}, at: map[string]int{}}
 	var failed error
 	s.basis = nil
 	for _, o := range owners {
-		tl, err := s.fileOwner(o, reformat, look)
+		tl, err := s.fileOwner(o, reformat, mend, look)
 		if err != nil {
 			failed = errors.Join(failed, err)
 			continue
@@ -89,10 +98,15 @@ func (s *Store) fileOwners(owners []Owner, reformat bool, look func(Owner, []*Ta
 }
 
 // fileOwner: owner's files, as fileOwners plans them.
-func (s *Store) fileOwner(owner Owner, reformat bool, look func(Owner, []*Task)) (*taskLanding, error) {
+func (s *Store) fileOwner(owner Owner, reformat bool, mend func(*Task), look func(Owner, []*Task)) (*taskLanding, error) {
 	active, closed, err := s.readOwnerStrict(Everyone, owner)
 	if err != nil {
 		return nil, err
+	}
+	for _, t := range slices.Concat(active, closed) {
+		if mend != nil {
+			mend(t) // a copy: what the store keeps parsed is not changed
+		}
 	}
 	if look != nil {
 		look(owner, closed)

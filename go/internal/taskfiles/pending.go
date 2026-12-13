@@ -1,0 +1,166 @@
+// This file: the registries a write in progress wrote, pending until
+// they land with its files (WriteListsOf, landTasks, CommitFilesLocked).
+
+package taskfiles
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"sync"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/storage"
+)
+
+// pendingRegistries: the registries the write in progress wrote, by rel,
+// not on disk until they land: each with its text, its path, and the
+// stamp the file had when it was first written pending (at; zero: none
+// there), which its landing expects. Read by the registry's readers
+// (readRegistry, RegistryStamp) for as long as it is pending; dropped at
+// Unlock where it never landed, the readers' caches told (changed).
+type pendingRegistries struct {
+	sync.Mutex
+	regs map[string]pendingRegistry
+	n    int64 // counts the pending writes: RegistryStamp's word for one
+}
+
+type pendingRegistry struct {
+	path, text string
+	at         storage.Stamp
+	n          int64
+}
+
+// pendingText: the text of rel's pending registry, if there is one.
+func (s *Store) pendingText(rel string) (text string, n int64, ok bool) {
+	s.pending.Lock()
+	defer s.pending.Unlock()
+	p, ok := s.pending.regs[rel]
+	return p.text, p.n, ok
+}
+
+// pend: text pending as the registry at path (rel) from now, expecting
+// the file as it is now on disk at its landing.
+func (s *Store) pend(path, rel, text string) error {
+	s.pending.Lock()
+	defer s.pending.Unlock()
+	p, ok := s.pending.regs[rel]
+	if !ok {
+		info, err := s.Storage().Stat(context.Background(), rel)
+		switch {
+		case errors.Is(err, storage.ErrNotExist):
+		case err != nil:
+			return err
+		default:
+			p.at = info.At
+		}
+	}
+	s.pending.n++
+	p.path, p.text, p.n = path, text, s.pending.n
+	if s.pending.regs == nil {
+		s.pending.regs = map[string]pendingRegistry{}
+	}
+	s.pending.regs[rel] = p
+	return nil
+}
+
+// Pending: one of paths is a registry the write in progress wrote and
+// hasn't landed (WriteListsOf): what commits paths does so through
+// CommitFilesLocked.
+func (s *Store) Pending(paths ...string) bool {
+	for _, p := range paths {
+		if rel, err := s.relOf(p); err == nil {
+			if _, _, ok := s.pendingText(rel); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// alsoLanding: paths as a landing's parts: each pending registry among
+// them a Durable write of its text expecting the file as it was (regs:
+// their rels), every other file as it is (Also).
+func (s *Store) alsoLanding(paths []string) (writes []storage.Write, expect []storage.Expect, also, regs []string, err error) {
+	s.pending.Lock()
+	defer s.pending.Unlock()
+	for _, p := range paths {
+		rel, err := s.relOf(p)
+		if err != nil {
+			return nil, nil, nil, nil, err
+		}
+		reg, ok := s.pending.regs[rel]
+		switch {
+		case ok && !slices.Contains(regs, rel):
+			text := reg.text
+			writes = append(writes, storage.Write{Rel: rel, Text: &text, Durable: true})
+			expect = append(expect, storage.Expect{Rel: rel, At: reg.at})
+			regs = append(regs, rel)
+		case !ok && !slices.Contains(also, rel):
+			also = append(also, rel)
+		}
+	}
+	return writes, expect, also, regs, nil
+}
+
+// landedRegistries: regs no longer pending where their landing placed
+// them (err nil, ErrNotCommitted, ErrTakeBack: what is on disk now is
+// read there), each change counted; kept where it was refused, for a
+// landing of them alone (landAlso) or the drop at Unlock.
+func (s *Store) landedRegistries(regs []string, err error) {
+	if err != nil && !errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrTakeBack) {
+		return
+	}
+	s.pending.Lock()
+	defer s.pending.Unlock()
+	for _, rel := range regs {
+		changed(s.pending.regs[rel].path)
+		delete(s.pending.regs, rel)
+	}
+}
+
+// dropPending: the registries that never landed forgotten (Unlock), the
+// readers that may have read them told (changed), each logged: every
+// write lands what it wrote, so one left is a write that failed.
+func (s *Store) dropPending() {
+	s.pending.Lock()
+	defer s.pending.Unlock()
+	for rel, p := range s.pending.regs {
+		oplog.Logf("task files: the registry %s written, not landed: dropped", rel)
+		changed(p.path)
+	}
+	s.pending.regs = nil
+}
+
+// pendingStamp: RegistryStamp's word for a pending registry: another
+// one for each pending write, never a stamp the store gives.
+func pendingStamp(n int64) string { return "pending " + strconv.FormatInt(n, 10) }
+
+// RegistryPending: owner's registry is pending (WriteListsOf, not
+// landed): what is read of it is not to be kept by its stamp.
+func (s *Store) RegistryPending(owner Owner) bool {
+	rel, err := s.fileRel(s.ListsPath(owner))
+	if err != nil {
+		return false
+	}
+	_, _, ok := s.pendingText(rel)
+	return ok
+}
+
+// CommitFilesLocked lands paths, files the write in progress wrote, by
+// user ("": Zonewiki) as one version with message, quiet (nobody told)
+// or not: the registries pending among them (WriteListsOf) as writes,
+// each expecting the file as it was, every other file as it is. A view
+// the write holds is given back first. Its errors as Land's.
+func (s *Store) CommitFilesLocked(user asker.Asker, message string, quiet bool, paths ...string) error {
+	s.Release()
+	writes, expect, also, regs, err := s.alsoLanding(paths)
+	if err != nil || len(writes)+len(also) == 0 {
+		return err
+	}
+	_, err = s.Land(user.Name, message, nil, storage.Landing{User: user.Name, Message: message, Quiet: quiet,
+		Writes: writes, Expect: expect, Also: also, Placing: s.placing(&taskLanding{})})
+	s.landedRegistries(regs, err)
+	return err
+}

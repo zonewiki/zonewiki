@@ -161,5 +161,5 @@ func (ac *Access) commitTasks(user, message string, tasks []string, l storage.La
 		also[i] = filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
 	}
 	return ac.LandWrites(context.Background(), store.Landing{User: user, Message: history.WithTrailers(message, history.TaskTrailers(tasks)),
-		Writes: l.Writes, Expect: l.Expect, Also: also, Placing: l.Placing, AsksNoRoom: true})
+		Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Also: also, Placing: l.Placing, AsksNoRoom: true})
 }

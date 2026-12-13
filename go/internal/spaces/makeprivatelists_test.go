@@ -39,7 +39,10 @@ func shedWithLists(t *testing.T) *spacesTestWiki {
 		}
 	}
 	wk.TaskFiles.Lock()
-	_, err := wk.EnsureGeneralLocked(shedOwner)
+	path, err := wk.EnsureGeneralLocked(shedOwner)
+	if err == nil && path != "" { // pending till it lands
+		err = wk.TaskFiles.CommitFilesLocked(access.Asker{}, "Set up lists", false, path)
+	}
 	wk.TaskFiles.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +182,7 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 		},
 		"a kept list of the name": func(t *testing.T, wk *spacesTestWiki) {
 			reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "later", Owner: shedPrivate}}}
-			if _, err := wk.TaskFiles.WriteListsOf(shedPrivate, reg); err != nil {
+			if _, err := pendingListsLanded(wk.TaskFiles, shedPrivate, reg); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -355,7 +358,7 @@ func TestMakePrivateAsksOnceTheKeptListsAreEmptied(t *testing.T) {
 	wk := shedWithLists(t)
 	alice := access.AsUser("alice")
 	reg := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "jobs", Owner: shedPrivate}}}
-	if _, err := wk.TaskFiles.WriteListsOf(shedPrivate, reg); err != nil {
+	if _, err := pendingListsLanded(wk.TaskFiles, shedPrivate, reg); err != nil {
 		t.Fatal(err)
 	}
 	spacesWriteTasks(t, wk, shedPrivate, &access.Task{ID: "p1", Title: "fix", List: "jobs", Owner: shedPrivate},

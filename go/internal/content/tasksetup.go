@@ -96,31 +96,23 @@ func (cn *Content) SignedIn(s *people.Settings, name string) *people.Settings {
 func (cn *Content) FileInGeneral() error {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
-	type taskFile struct {
-		path    string
-		tasks   []*access.Task
-		changed bool
-	}
-	var files []*taskFile
-	var strays []*access.Task
 	all, err := cn.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner})
 	if err != nil {
 		return unlistedTaskFiles(err)
 	}
+	strays := 0
 	for _, f := range all {
 		tasks, err := cn.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			return errors.New(f.Path + ": " + err.Error())
 		}
-		tf := &taskFile{path: f.Path, tasks: tasks}
 		for _, t := range tasks {
 			if t.List == "" {
-				tf.changed, strays = true, append(strays, t)
+				strays++
 			}
 		}
-		files = append(files, tf)
 	}
-	if len(strays) == 0 {
+	if strays == 0 {
 		return nil
 	}
 	shared, err := cn.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
@@ -128,30 +120,22 @@ func (cn *Content) FileInGeneral() error {
 		return err
 	}
 	general, made := tasksyntax.GeneralIn(shared)
-	for _, t := range strays {
-		t.List = general
-	}
-	cn.TaskFiles.Hold()
 	var written []string
-	for _, f := range files {
-		if f.changed {
-			if err := taskfiles.Write(f.path, f.tasks, cn.Cfg.Sync); err != nil {
-				return err
-			}
-			written = append(written, f.path)
-		}
-	}
 	if made {
-		path, err := cn.TaskFiles.WriteListsOf(taskmodel.SharedOwner, shared)
-		if err != nil {
+		if written, err = cn.TaskFiles.WriteListsOf(taskmodel.SharedOwner, shared); err != nil {
 			return err
 		}
-		written = append(written, path...)
 	}
-	oplog.Logf("lists: %s in #%s", history.Counted(len(strays), "shared task without a list is",
+	oplog.Logf("lists: %s in #%s", history.Counted(strays, "shared task without a list is",
 		"shared tasks without a list are"), general)
-	err = cn.TaskFiles.FileByListLocked(access.Asker{}, commitwords.GeneralFilled.Say(general),
-		[]access.Owner{taskmodel.SharedOwner}, tasksyntax.NonEmpty(written)...)
+	// The strays put in #general as the landing that files them reads them:
+	// the registry, the tasks and their files in one (FileMendedLocked).
+	err = cn.TaskFiles.FileMendedLocked(access.Asker{}, commitwords.GeneralFilled.Say(general),
+		[]access.Owner{taskmodel.SharedOwner}, func(t *access.Task) {
+			if t.List == "" {
+				t.List = general
+			}
+		}, written...)
 	if errors.Is(err, storage.ErrNotCommitted) {
 		return pagefiles.NotCommitted(err)
 	}

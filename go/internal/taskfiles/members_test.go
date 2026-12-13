@@ -23,12 +23,12 @@ func groupsStore(t *testing.T) *fixture {
 	}
 	ops := taskmodel.SpaceOwner("ops")
 	f.Lock()
-	if _, err := f.WriteListsLocked(asker.User("alice"), "", &Registry{Lists: []*List{{Name: "team"}}}); err != nil {
+	if _, err := pendingListsLanded(f.Store, "", &Registry{Lists: []*List{{Name: "team"}}}); err != nil {
 		t.Fatal(err)
 	}
 	hiring := &List{Name: "hiring", Settings: map[string]string{"view": "open"}}
 	hiring.SetOwners([]string{"alice"})
-	if _, err := f.WriteListsLocked(asker.User("alice"), ops, &Registry{Lists: []*List{hiring}}); err != nil {
+	if _, err := pendingListsLanded(f.Store, ops, &Registry{Lists: []*List{hiring}}); err != nil {
 		t.Fatal(err)
 	}
 	f.Unlock()

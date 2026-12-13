@@ -60,15 +60,16 @@ func (ac *Access) spaceListNames() (names map[string][]Owner, ok bool) {
 // own writes to them (Word). A look at each file, not a read. sure false
 // where a registry couldn't be looked at (an error but "not there"): the
 // word then says nothing, and what is read by it is not kept, so the
-// next look reads again rather than keeping names a blank stood for.
+// next look reads again rather than keeping names a blank stood for; so
+// where a registry is pending (a write's, not landed: RegistryPending).
 func (ac *Access) spaceListsLook(spaces []string) (word string, sure bool) {
 	var b strings.Builder
 	sure = true
 	var places []taskfiles.Place
 	for _, owner := range tasksyntax.SpaceListOwners(spaces) {
 		stamp, err := ac.TaskFiles.RegistryStamp(owner)
-		if err != nil {
-			sure = false
+		if err != nil || ac.TaskFiles.RegistryPending(owner) {
+			sure = false // a pending registry's lists are never kept: its write may not land
 		}
 		b.WriteString(stamp + " ")
 		places = append(places, taskfiles.Place{Owner: owner})
