@@ -395,13 +395,19 @@ def open_tab(page, view: str):
     are the Open tab as one list and as the Plan board (its control's
     List and Plan). Returns once the view has what it asked the server for
     (settle): Completed loads after the click and draws the list again."""
+    def to_tab(selector):
+        # A click on the tab already shown opens its menu: click another only.
+        tab = page.locator(selector)
+        if tab.evaluate("b => !b.classList.contains('active')"):
+            tab.click()
+
     if view == "closed":
         page.locator("#task-closed-link").click()
     elif view in ("open", "plan"):
-        page.locator("#tasks-tabs [data-view='open']").click()
+        to_tab("#tasks-tabs [data-view='open']")
         page.locator(f".tasks-cut [data-group='{'day' if view == 'plan' else 'none'}']").first.click()
     else:
-        page.locator("#tasks-tabs [data-tab='0']" if view == "focus" else f"#tasks-tabs [data-view='{view}']").click()
+        to_tab("#tasks-tabs [data-tab='0']" if view == "focus" else f"#tasks-tabs [data-view='{view}']")
     settle(page)
 
 
