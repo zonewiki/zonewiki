@@ -725,16 +725,25 @@ var storageOptionalPieces = map[string]bool{"Merger": true, "Grepper": true, "Re
 // assertion or a type switch (x.(storage.Grepper), case storage.Remote):
 // it asks storage's MergerOf, GrepperOf, RemoteOf or UpkeepOf, so a store
 // that gains or loses one is asked about it in one place. A store's own
-// tests may assert one (they test that store).
+// tests may assert one (they test that store). The storage package is
+// found under the name its import gives it; a type alias, an interface of
+// the same methods declared elsewhere or an anonymous one is not caught
+// (a syntax check can't see through them).
 func TestOptionalStorePiecesAreAskedInStorage(t *testing.T) {
 	fset := token.NewFileSet()
-	asked := func(e ast.Expr) bool {
-		sel, ok := e.(*ast.SelectorExpr)
-		if !ok {
-			return false
+	// storageName: the name a file gives the storage package, its own
+	// unless the import renames it (st "zonewiki/internal/storage").
+	storageName := func(f *ast.File) string {
+		for _, imp := range f.Imports {
+			if strings.Trim(imp.Path.Value, `"`) != "zonewiki/internal/storage" {
+				continue
+			}
+			if imp.Name != nil {
+				return imp.Name.Name
+			}
+			return "storage"
 		}
-		pkg, ok := sel.X.(*ast.Ident)
-		return ok && pkg.Name == "storage" && storageOptionalPieces[sel.Sel.Name]
+		return ""
 	}
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -749,6 +758,18 @@ func TestOptionalStorePiecesAreAskedInStorage(t *testing.T) {
 		f, err := parser.ParseFile(fset, path, nil, 0)
 		if err != nil {
 			return err
+		}
+		name := storageName(f)
+		if name == "" {
+			return nil
+		}
+		asked := func(e ast.Expr) bool {
+			sel, ok := e.(*ast.SelectorExpr)
+			if !ok {
+				return false
+			}
+			pkg, ok := sel.X.(*ast.Ident)
+			return ok && pkg.Name == name && storageOptionalPieces[sel.Sel.Name]
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			var found []ast.Expr
