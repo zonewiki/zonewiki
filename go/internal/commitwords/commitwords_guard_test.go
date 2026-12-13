@@ -36,7 +36,7 @@ import (
 // not listed or a struct literal without its fields' names; a commit git
 // is asked for directly (RunGit "commit": the first import's, the
 // untrack's, both said with entries today); a ChangePageOp's action,
-// which ChangePageOp puts before the page's name (subjectsLeft: its
+// which ChangePageOp's changePage puts before the page's name (subjectsLeft: its
 // callers pass words of their own, "Update", "Append to", "Link to … on").
 
 // subjectTakers: the functions that take a commit message, by name, and
@@ -50,7 +50,7 @@ var subjectTakers = map[string][]int{
 	"commitApart": {1}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {2},
 	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
 	"DeleteTask": {2}, "TagTasks": {4}, "ReorderMine": {1}, "PositionMine": {3},
-	"commitThere": {1}, "changeRegistry": {2}, "changeRegistryLocked": {2}, "landPage": {4},
+	"commitThere": {1}, "commitDraft": {1}, "changeRegistry": {2}, "changeRegistryLocked": {2}, "landPage": {4},
 	"landUndo": {2}, "undoWrittenAbove": {3},
 }
 
@@ -67,10 +67,10 @@ var subjectTakers = map[string][]int{
 var subjectLiterals = map[string]string{"Landing": "Message", "PagesWrite": "Message"}
 
 // subjectsLeft: the functions that build a subject of words given them,
-// which the guard doesn't read: ChangePageOp puts its action before the
-// page's name, and its callers (the tests among them) give it words of
-// their own.
-var subjectsLeft = []string{"ChangePageOp"}
+// which the guard doesn't read: ChangePageOp (through changePage, which
+// ChangePagePointsOp shares) puts its action before the page's name, and
+// their callers (the tests among them) give it words of their own.
+var subjectsLeft = []string{"ChangePageOp", "changePage"}
 
 // subjectSayers: functions that return a said subject; subjectPassers:
 // those whose result is said when their argument at the index is (a
@@ -537,7 +537,7 @@ var listedFolders = map[string]string{
 	"commitApart": "../content", "ReorderTasks": "../content", "DeleteTasksLocked": "../content", "ReplacePagesOp": "../content",
 	"commitTasks": "../access", "CreateTask": "../content", "writeNewTaskLocked": "../content", "AddComment": "../content",
 	"DeleteTask": "../content", "TagTasks": "../content", "ReorderMine": "../content", "PositionMine": "../content",
-	"commitThere": "../content", "changeRegistry": "../content", "changeRegistryLocked": "../content", "landPage": "../content",
+	"commitThere": "../content", "commitDraft": "../content", "changeRegistry": "../content", "changeRegistryLocked": "../content", "landPage": "../content",
 	"landUndo": "../content", "undoWrittenAbove": "../content",
 }
 

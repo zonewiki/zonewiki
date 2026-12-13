@@ -1,7 +1,7 @@
 package content
 
 // Content's own tests of a write pointing a space's bare links to missing
-// pages into its space (PointIntoSpace): the editor's Done, an
+// pages into its space (pointIntoSpace): the editor's Done, an
 // assistant's new page and its change of a page get it; an auto-save, a
 // shared page and an import don't.
 
@@ -74,5 +74,85 @@ func TestPointIntoSpaceLeavesALinkNewOpsOtherLinks(t *testing.T) {
 	}
 	if got, want := fileText(t, p), "# Notes\n\nSee [[spaces/dev/plan|plan]] and [[orchard]].\n"; got != want {
 		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+// A link to a page whose name is no slug ("Meeting Notes", synced in)
+// leads to it, as the page view resolves it, and stays; so does one in
+// an indented block. The text Done wrote is the editor's base.
+func TestPointIntoSpaceResolvesAsThePageViewDoes(t *testing.T) {
+	t.Parallel()
+	cn := moveWiki(t)
+	writeTestPage(t, cn, "Meeting Notes.md")
+	text := "[[Meeting Notes]] [[idea]]\n\n    [[indented]]\n"
+	s := draftSaveRead(cn, "spaces/dev/notes")
+	if err := cn.WriteDraft(access.AsUser("alice"), s, text, true); err != nil {
+		t.Fatal(err)
+	}
+	want := "[[Meeting Notes]] [[spaces/dev/idea|idea]]\n\n    [[indented]]\n"
+	if got := spaceLinksFile(t, cn, "spaces/dev/notes"); got != want || s.Written != want {
+		t.Errorf("%q, written %q; want %q", got, s.Written, want)
+	}
+}
+
+// A note keeps its links as typed; filed into a group's page (Append to
+// page) or moved into its folder (Move to wiki), they point into it.
+func TestPointIntoSpaceWhereANoteIsFiled(t *testing.T) {
+	t.Parallel()
+	cn := moveWiki(t)
+	alice := access.AsUser("alice")
+	body := "[[idea]]\n"
+	note, err := cn.CreateQuicknote(alice, "Idea", &body, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := cn.ChangePageOp(alice, note, "Update", "", func(old string) (string, error) { return old + "\n[[more]]\n", nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := spaceLinksFile(t, cn, note); strings.Contains(got, "spaces/") {
+		t.Errorf("the note's links were pointed: %q", got)
+	}
+	if _, _, _, err := cn.AppendQuicknote(alice, note, "spaces/dev/x", "Idea", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := spaceLinksFile(t, cn, "spaces/dev/x"); !strings.Contains(got, "[[spaces/dev/idea|idea]]") || !strings.Contains(got, "[[spaces/dev/more|more]]") {
+		t.Errorf("appended: %q", got)
+	}
+	other, err := cn.CreateQuicknote(alice, "Plan", &body, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = cn.MoveQuicknote(alice, other, "spaces/dev", "plan", false, "", "")
+	moved, _, err := cn.MoveQuicknote(alice, other, "spaces/dev", "plan", false, "", digestOf(err))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := spaceLinksFile(t, cn, moved); !strings.Contains(got, "[[spaces/dev/idea|idea]]") {
+		t.Errorf("moved to %s: %q", moved, got)
+	}
+}
+
+// A draft committed later, by Zonewiki before it exits idle or before
+// another user's write, is a save: its links are pointed into the space.
+func TestPointIntoSpaceWhenADraftIsCommitted(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	alice := access.AsUser("alice")
+	for _, slug := range []string{"spaces/dev/left", "spaces/dev/taken"} {
+		if err := cn.WriteDraft(alice, draftSaveRead(cn, slug), "[[idea]]\n", false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := cn.CommitOthersDraft(access.AsUser("bob"), "spaces/dev/taken", cn.SafePath("spaces/dev/taken")); err != nil {
+		t.Fatal(err)
+	}
+	cn.CommitDrafts()
+	for _, slug := range []string{"spaces/dev/left", "spaces/dev/taken"} {
+		if got := spaceLinksFile(t, cn, slug); got != "[[spaces/dev/idea|idea]]\n" {
+			t.Errorf("%s: %q", slug, got)
+		}
+		if held, err := cn.IsUncommitted(cn.SafePath(slug)); held || err != nil {
+			t.Errorf("%s: left uncommitted (%v)", slug, err)
+		}
 	}
 }

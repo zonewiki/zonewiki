@@ -471,14 +471,16 @@ The space's folder is the one a new page from a link there is made in (`Place.Li
 
 | Stays as written | Why |
 |---|---|
-| a link to a page that is there, or that the store can't say isn't | an existing page wins |
+| a link to a page that is there, or that the store can't say isn't, found as the page view finds it (the name as written, `[[Meeting Notes]]` for a file of that name, else its slug: `mdtext.LinkSlug`) | an existing page wins |
 | a path into a space (`[[spaces/…]]`) | it names its place already |
 | a link from the top, `[[/idea]]` | the shared wiki's page on purpose (`mdtext.ToSlug` reads it as `idea`) |
-| `[[task:…]]`, `[[tasks: …]]`, `[[#Section]]`, a link in code or math | no page link, or one the parser keeps as text |
+| `[[task:…]]`, `[[tasks: …]]`, `[[#Section]]` | no page link |
+| a `[[…]]` that renders as no link: in code or math, an indented block, escaped (`\[[idea]]`), in the frontmatter (`render.WikilinkInners`) | not a link a reader follows |
 | every link on a page of the main space | nothing is narrowed there |
+| every link of a note | a note's links are pointed where it is filed: **Append to page**, `file_note` and **Move to wiki** into a space point them there |
 
 It only ever narrows who sees the linked page, from everyone to the page's own readers, never widens it.
-Every door that saves a page's text does it: the editor's Done (a section's too; an auto-save's draft keeps the text as typed, so the textarea never differs from what was sent, and Done points it), an assistant's `write_page`, `edit_page`, `append_to_page` and `replace_in_pages`, and every other change of a page's text (`PointIntoSpace` in `go/internal/content/pageopsedit.go`, called by `WriteDraft` when it commits, `WritePagesOp` and `ChangePageOp`; `mdtext.PointLinksInto` the text's rewrite).
+Every door that saves a page's text does it: the editor's Done (a section's too; an auto-save's draft keeps the text as typed, so the textarea never differs from what was sent, and Done points it), a draft committed later as its author's (before Zonewiki exits idle, or before another user's write: `commitDraft` in `go/internal/content/merge.go`, the pointed text written in the same commit), an assistant's `write_page`, `edit_page`, `append_to_page` and `replace_in_pages`, a note filed into a page or moved into a space's folder (the move's own commit, then one pointing its links), and every other change of a page's text (`pointIntoSpace` in `go/internal/content/pageopsedit.go`, called by `WriteDraft` when it commits, `WritePagesOp` and `ChangePageOp`; `mdtext.PointLinksInto` the text's rewrite).
 An import keeps its pages' links as the import wrote them, a restored version is what it was, and pointing one link elsewhere (Did you mean's **Link to …**, the new page's offer to make it in the space: `pointLinksOp`) changes that link alone.
 An assistant's write says which links it pointed (Wikilink check in `docs/spec/mcp.md`).
 

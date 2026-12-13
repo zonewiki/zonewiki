@@ -49,7 +49,7 @@ func (cn *Content) CommitOthersDraft(user access.Asker, slug, path string) error
 	if files, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
 		return pendingUnknown(err)
 	}
-	if err := cn.commitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
+	if err := cn.commitDraft(author, commitwords.PageSaved.Say(slug), path); err != nil {
 		if !cn.CanSeePath(user, rel) {
 			return cn.unseenNotCommitted(err)
 		}
@@ -69,6 +69,25 @@ func (cn *Content) commitThere(user, message string, paths ...string) error {
 	cn.PageStore()
 	_, err := cn.LandWrites(context.Background(), store.Landing{User: user, Message: message, Also: paths})
 	return err
+}
+
+// commitDraft: the draft at path committed as author's with message
+// (commitThere), a save as Done's is: its links pointed into its space
+// first (pointIntoSpace), written in the same commit, resting on the
+// read; a draft that can't be read is committed as it is.
+func (cn *Content) commitDraft(author, message, path string) error {
+	rel, ok := cn.WikiRel(path)
+	slug := strings.TrimSuffix(filepath.ToSlash(rel), ".md")
+	if text, at, err := cn.PageStore().Read(context.Background(), slug); ok && err == nil {
+		if pointed, to := cn.pointIntoSpace(slug, text); to != nil {
+			// No guide's pulls asked (asked): the text is the author's, its
+			// links pointed, so no asker; the commit is the author's.
+			_, _, err := cn.landFiles(access.Asker{}, []fileLand{{path: path, text: &pointed, at: at}}, FileWrites{asked: true},
+				store.Landing{User: author, Message: message})
+			return err
+		}
+	}
+	return cn.commitThere(author, message, path)
 }
 
 // unseenNotCommitted: what the writer is told when what another left
@@ -290,9 +309,12 @@ func (cn *Content) MergeText(base, theirs, mine, theirName string) (merged strin
 // EditorSave is what the editor posts: the text, the file's hash as the
 // editor loaded it, the section's range (when editing one), and the page's
 // text now (nil: no file) with the stamp of that read (EditorRead), which
-// the save's write rests on (its Expect).
+// the save's write rests on (its Expect); Written, what WriteDraft wrote
+// (Text, or the page with it, its links pointed into the space), the
+// base an editor goes on from.
 type EditorSave struct {
 	Slug, Path, Text, FileHash string
+	Written                    string
 	Start, End                 int
 	Section                    bool
 	Current                    *string

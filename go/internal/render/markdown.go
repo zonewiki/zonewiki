@@ -1009,6 +1009,20 @@ func EscapeWikilinkPipes(text string) string {
 	return strings.Join(lines, "")
 }
 
+// WikilinkInners: the inside of every [[…]] of a page's body (its
+// frontmatter taken off) that renders as a link, as a page view renders
+// it (code masked, table pipes escaped first: renderMd), "|" unescaped;
+// not one in code, an indented block or escaped.
+func WikilinkInners(body string) map[string]bool {
+	seen := map[string]bool{}
+	masked, stash := mdtext.MaskCode(body)
+	Markdown(mdtext.UnmaskCode(EscapeWikilinkPipes(masked), stash), &Env{Wikilink: func(inner string) (string, string, string) {
+		seen[inner] = true
+		return "", "", ""
+	}}, false)
+	return seen
+}
+
 // tableDelimRE: a table's delimiter row, a "|" in it.
 var tableDelimRE = regexp.MustCompile(`^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$`)
 

@@ -46,11 +46,24 @@ def test_the_assistants_writes_point_links_into_the_pages_space(client, wiki):  
     slug = f"{DEV}/howto"
     out = mcp(client, "alice", "write_page", slug=slug, content=TEXT, guides=space_links_guides(client, "alice", slug))
     assert (wiki / f"{slug}.md").read_text() == space_links_want(DEV), out
-    assert f"point into this page's space: {DEV}/idea, {DEV}/big-idea" in out
+    assert f"point into their page's space: {DEV}/idea, {DEV}/big-idea" in out
     out = mcp(client, "alice", "edit_page", slug=slug, old_string="[[plans]]", new_string="[[plans]] [[later]]",
               guides=space_links_guides(client, "alice", slug))
     assert f"[[{DEV}/later|later]]" in (wiki / f"{slug}.md").read_text(), out
-    assert f"point into this page's space: {DEV}/later" in out
+    assert f"point into their page's space: {DEV}/later" in out
     out = mcp(client, "alice", "write_page", slug=f"{OWN}/mine", content="[[todo]]\n",
               guides=space_links_guides(client, "alice", f"{OWN}/mine"))
     assert (wiki / f"{OWN}/mine.md").read_text() == f"[[{OWN}/todo|todo]]\n", out
+
+
+def test_append_and_replace_say_what_they_pointed(client, wiki):  # noqa: F811
+    slug = f"{DEV}/howto"
+    (wiki / f"{slug}.md").write_text("# How to\n\nold\n")
+    out = mcp(client, "alice", "append_to_page", slug=slug, content="[[next]]",
+              guides=space_links_guides(client, "alice", slug))
+    assert f"[[{DEV}/next|next]]" in (wiki / f"{slug}.md").read_text(), out
+    assert f"point into their page's space: {DEV}/next" in out
+    out = mcp(client, "alice", "replace_in_pages", find="old", replace="[[later]]", under=DEV, dry_run=False,
+              guides=space_links_guides(client, "alice", slug))
+    assert f"[[{DEV}/later|later]]" in (wiki / f"{slug}.md").read_text(), out
+    assert f"point into their page's space: {DEV}/later" in out

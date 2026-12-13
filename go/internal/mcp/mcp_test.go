@@ -424,7 +424,7 @@ func TestReplaceInPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
 	if err := os.WriteFile(hits[1].path, []byte("# B\n\nBUG-2, typed by hand meanwhile.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	_, err = wk.ReplacePagesOp(asker.Asker{}, replaceWrites(hits), "Replace", "pages before replacing")
+	_, _, err = wk.ReplacePagesOp(asker.Asker{}, replaceWrites(hits), "Replace", "pages before replacing")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "“b” was changed meanwhile. Read it again and call again.") {
 		t.Errorf("%v: want b refused as changed meanwhile, the assistant told to call again", err)
 	}

@@ -199,7 +199,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return cn.CreatePageOp(dana, "notes/x", "# X\n\n@../diary.md\n", "")
 		},
 		"a replace": func(cn *Content) error {
-			_, err := cn.ReplacePagesOp(dana, []PageNewText{{Slug: "wiki-guide", Text: added}}, "Replace", "wiki-guide")
+			_, _, err := cn.ReplacePagesOp(dana, []PageNewText{{Slug: "wiki-guide", Text: added}}, "Replace", "wiki-guide")
 			return err
 		},
 		"an edit": func(cn *Content) error {

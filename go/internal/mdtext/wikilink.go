@@ -32,42 +32,83 @@ func (l Wikilink) String() string {
 	return s + "]]"
 }
 
-// PointLinksInto: text with each wikilink outside code that names a page
-// by a bare path (not from the top with a leading "/", not a [[task:…]]
-// or [[tasks: …]]) pointed into folder, unless stays says its slug stays
-// (a page there, one no space's): [[idea]] is [[<folder>/idea|idea]],
-// [[idea#Top]] [[<folder>/idea#Top|idea › Top]], so the link reads as
-// before; a label and a section are kept. Returns text and the slugs
-// pointed at, each once, in order.
-func PointLinksInto(text, folder string, stays func(slug string) bool) (string, []string) {
+// LinkSlug: the page a wikilink's page part (trimmed) names, as a page
+// view resolves it: the name as written where isPage says a page has it
+// (a file synced in, "Meeting Notes"), else its slug (ToSlug).
+func LinkSlug(page string, isPage func(string) bool) string {
+	if isPage(page) {
+		return page
+	}
+	return ToSlug(page)
+}
+
+// LinkPointing: what PointLinksInto points a text's links by.
+type LinkPointing struct {
+	Folder   string                       // the space's folder they are pointed into
+	Rendered func(inner string) bool      // whether a [[inner]] of the text renders as a link (not in an indented block, say)
+	Stays    func(page, slug string) bool // whether a link to page (trimmed, as written; slug its ToSlug) stays: a page there, one no space's
+}
+
+// PointLinksInto: text with each wikilink of its body that renders as a
+// link (lp.Rendered; not in frontmatter, code or math, nor escaped as
+// \[[) and names a page by a bare path (not from the top with a leading
+// "/", not a [[task:…]] or [[tasks: …]]) pointed into lp.Folder, unless
+// lp.Stays: [[idea]] is [[<folder>/idea|idea]], [[idea#Top]]
+// [[<folder>/idea#Top|idea › Top]], so the link reads as before; a label
+// and a section are kept. Returns text and the slugs pointed at, each
+// once, in order.
+func PointLinksInto(text string, lp LinkPointing) (string, []string) {
 	if !strings.Contains(text, "[[") {
 		return text, nil
 	}
+	head, body := "", text
+	if _, b := ParseFrontmatter(text); b != text && strings.HasSuffix(text, b) {
+		head, body = text[:len(text)-len(b)], b
+	}
 	var pointed []string
-	masked, stash := MaskCode(text)
-	masked = WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
-		l := ParseWikilink(m)
-		page := strings.TrimSpace(l.Page)
-		lower := strings.ToLower(page)
-		slug := ToSlug(page)
-		if slug == "" || strings.HasPrefix(page, "/") || strings.Contains(m, "\n") ||
-			strings.HasPrefix(lower, "task:") || strings.HasPrefix(lower, "tasks:") || stays(slug) {
-			return m
+	var out strings.Builder
+	masked, stash := MaskCode(body)
+	last := 0
+	for _, ix := range WikilinkRE.FindAllStringIndex(masked, -1) {
+		m := masked[ix[0]:ix[1]]
+		if ix[0] > 0 && masked[ix[0]-1] == '\\' || !lp.Rendered(strings.ReplaceAll(UnmaskCode(m[2:len(m)-2], stash), `\|`, "|")) {
+			continue
 		}
-		if !l.HasLabel {
-			_, _, l.Label = SplitWikilink(m[2 : len(m)-2])
-			l.HasLabel = true
+		link, target := pointLink(m, lp)
+		if target == "" {
+			continue
 		}
-		target := folder + "/" + slug
-		// A table's escaped pipe ([[idea\|Idea]]) stays escaped.
-		l.Page = target + strings.Repeat("\\", len(l.Page)-len(strings.TrimRight(l.Page, "\\")))
+		out.WriteString(masked[last:ix[0]])
+		out.WriteString(link)
+		last = ix[1]
 		if !slices.Contains(pointed, target) {
 			pointed = append(pointed, target)
 		}
-		return l.String()
-	})
+	}
 	if pointed == nil {
 		return text, nil
 	}
-	return UnmaskCode(masked, stash), pointed
+	out.WriteString(masked[last:])
+	return head + UnmaskCode(out.String(), stash), pointed
+}
+
+// pointLink: the wikilink m pointed into lp.Folder and the page it points
+// at; "" where it stays as it is (PointLinksInto).
+func pointLink(m string, lp LinkPointing) (string, string) {
+	l := ParseWikilink(m)
+	page := strings.TrimSpace(l.Page)
+	lower := strings.ToLower(page)
+	slug := ToSlug(page)
+	if slug == "" || strings.HasPrefix(page, "/") || strings.Contains(m, "\n") ||
+		strings.HasPrefix(lower, "task:") || strings.HasPrefix(lower, "tasks:") || lp.Stays(page, slug) {
+		return m, ""
+	}
+	if !l.HasLabel {
+		_, _, l.Label = SplitWikilink(m[2 : len(m)-2])
+		l.HasLabel = true
+	}
+	target := lp.Folder + "/" + slug
+	// A table's escaped pipe ([[idea\|Idea]]) stays escaped.
+	l.Page = target + strings.Repeat("\\", len(l.Page)-len(strings.TrimRight(l.Page, "\\")))
+	return l.String(), target
 }

@@ -1,6 +1,7 @@
 package render
 
 import (
+	"maps"
 	"fmt"
 	"regexp"
 	"strings"
@@ -309,5 +310,14 @@ func TestConcurrentRendersKeepTheirEnv(t *testing.T) {
 	close(errs)
 	for e := range errs {
 		t.Error(e)
+	}
+}
+
+// Only a wikilink that renders as a link is one: not in an indented
+// block, code or an escaped one; a table's pipe is read back.
+func TestWikilinkInnersAreTheLinksThatRender(t *testing.T) {
+	got := WikilinkInners("[[a]] `[[b]]`\n\n    [[c]]\n\n\\[[d]]\n\n| x |\n|---|\n| [[e|E]] |\n")
+	if want := map[string]bool{"a": true, "e|E": true}; !maps.Equal(got, want) {
+		t.Errorf("%v, want %v", got, want)
 	}
 }

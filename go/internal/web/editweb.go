@@ -304,7 +304,7 @@ func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 		pageFailed(w, r, err)
 		return
 	}
-	sv.wk.KeepBase(content)
+	sv.wk.KeepBase(s.Written) // its links pointed into the space, as written
 	sv.wk.DropDraft(userOf(r).Name, s.Path)
 	http.Redirect(w, r, mdtext.PathURL("page", s.Slug), http.StatusFound)
 }

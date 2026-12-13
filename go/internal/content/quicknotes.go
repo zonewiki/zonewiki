@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -165,6 +166,16 @@ func (cn *Content) MoveQuicknote(user access.Asker, slug, folder, name string, k
 	if _, ok := err.(*LinksLeft); err != nil && !ok {
 		return "", kept, err
 	}
+	// Filed into a space: its links pointed there, as a save of the page
+	// points them (a commit of its own; a page there changed meanwhile
+	// keeps them as they are, the move made).
+	if text, _ := cn.readPage(context.Background(), newSlug); text != "" {
+		if _, to := cn.pointIntoSpace(newSlug, text); to != nil {
+			if _, _, _, perr := cn.ChangePageOp(user, newSlug, "Link into its space", suffix, func(old string) (string, error) { return old, nil }); perr != nil {
+				oplog.Logf("note %s moved to %s, its links not pointed: %v", slug, newSlug, perr)
+			}
+		}
+	}
 	return newSlug, kept, err // moved, links left or not
 }
 
@@ -236,6 +247,7 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 	section, tags := mdtext.NoteAsSection(note, heading)
 	section = cn.listsKept(section, slug, target) // read where the page is, it shows the note's lists
 	pageText = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
+	pageText, _ = cn.pointIntoSpace(target, pageText) // the note's links, filed into a space
 	if err := cn.GuidePullRefused(user, targetPath, pageText); err != nil {
 		return "", "", "", err
 	}

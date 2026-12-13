@@ -45,7 +45,7 @@ func (cn *Content) CommitDrafts() error {
 		} else if !held {
 			continue
 		}
-		if err := cn.commitThere(authors[rel], history.CommitMessage(rel), path); err != nil {
+		if err := cn.commitDraft(authors[rel], history.CommitMessage(rel), path); err != nil {
 			oplog.Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
 			errs = append(errs, err)
 		}

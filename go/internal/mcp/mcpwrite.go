@@ -77,23 +77,18 @@ func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (str
 	pending, old, merged := "", "", ""
 	var pointed []string
 	if existing == "" {
-		content, pointed = tl.wk.PointIntoSpace(slug, content)
-		if err := tl.wk.CreatePageOp(user, slug, content, suffix); err != nil {
+		if pointed, err = tl.wk.CreatePagePointsOp(user, slug, content, suffix); err != nil {
 			return "", err
 		}
 	} else {
 		var kept bool
-		old, content, kept, err = tl.wk.ChangePageOp(user, slug, "Update", suffix, func(old string) (string, error) {
+		old, content, pointed, kept, err = tl.wk.ChangePagePointsOp(user, slug, "Update", suffix, func(old string) (string, error) {
 			merged = "" // made again of a page changed meanwhile (ChangePageOp)
-			text, err := content, error(nil)
 			if baseHash, _ := jsonobj.As[string](args["base_hash"]); baseHash != "" && baseHash != mdtext.ContentHash(old) {
 				merged = "\nThe page had changed since you read it; your changes were merged with the others (they touched different lines)."
-				if text, err = tl.mergeWrite(slug, path, old, content, baseHash, user); err != nil {
-					return "", err
-				}
+				return tl.mergeWrite(slug, path, old, content, baseHash, user)
 			}
-			text, pointed = tl.wk.PointIntoSpace(slug, text)
-			return text, nil
+			return content, nil
 		})
 		if err != nil {
 			return "", err
@@ -120,12 +115,12 @@ func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (str
 }
 
 // pointedNote: the line a write's answer says which links to missing
-// pages it pointed into the page's space (PointIntoSpace); "" for none.
+// pages it pointed into the page's space (ChangePagePointsOp, CreatePagePointsOp, ReplacePagesOp); "" for none.
 func pointedNote(pointed []string) string {
 	if len(pointed) == 0 {
 		return ""
 	}
-	return "\nLinks to missing pages now point into this page's space: " + strings.Join(pointed, ", ") +
+	return "\nLinks to missing pages now point into their page's space: " + strings.Join(pointed, ", ") +
 		" (write [[/name]] for a page of the shared wiki)."
 }
 
@@ -352,8 +347,7 @@ func (tl *Tools) editPageTool(args jsonobj.Obj, base string, user asker.Asker) (
 	// All or nothing: each edit applies to the text the ones before it left,
 	// and the page is written only when every one of them matched.
 	total := 0
-	var pointed []string
-	content, text, kept, err := tl.wk.ChangePageOp(user, slug, "Update", suffix, func(text string) (string, error) {
+	content, text, pointed, kept, err := tl.wk.ChangePagePointsOp(user, slug, "Update", suffix, func(text string) (string, error) {
 		total = 0 // made again of a page changed meanwhile (ChangePageOp)
 		for i, e := range edits {
 			which := ""
@@ -367,7 +361,6 @@ func (tl *Tools) editPageTool(args jsonobj.Obj, base string, user asker.Asker) (
 			}
 			total += n
 		}
-		text, pointed = tl.wk.PointIntoSpace(slug, text)
 		return text, nil
 	})
 	if err != nil {
@@ -424,8 +417,7 @@ func (tl *Tools) appendToPage(args jsonobj.Obj, base string, user asker.Asker) (
 		return "", err
 	}
 	where := ""
-	var pointed []string
-	content, text, kept, err := tl.wk.ChangePageOp(user, slug, "Append to", suffix, func(content string) (string, error) {
+	content, text, pointed, kept, err := tl.wk.ChangePagePointsOp(user, slug, "Append to", suffix, func(content string) (string, error) {
 		text, ok := wiki.TrimNewlines(content)+"\n\n"+addition+"\n", true
 		if heading != "" {
 			if text, ok = tl.appendAt(content, addition, heading); !ok {
@@ -434,7 +426,6 @@ func (tl *Tools) appendToPage(args jsonobj.Obj, base string, user asker.Asker) (
 			}
 			where = " under " + strconv.Quote(heading)
 		}
-		text, pointed = tl.wk.PointIntoSpace(slug, text)
 		return text, nil
 	})
 	if err != nil {

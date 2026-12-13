@@ -401,11 +401,11 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 		return "", err
 	}
 	what := "pages before replacing " + find
-	keptPages, err := tl.wk.ReplacePagesOp(user, replaceWrites(hits), msg, what)
+	keptPages, pointed, err := tl.wk.ReplacePagesOp(user, replaceWrites(hits), msg, what)
 	if err != nil {
 		return "", err
 	}
-	pending := wiki.PendingPagesNote(keptPages, what)
+	pending := wiki.PendingPagesNote(keptPages, what) + pointedNote(pointed)
 	all := tl.wk.SlugSet()
 	brokenSet := map[string]bool{}
 	for _, h := range hits {

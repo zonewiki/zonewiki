@@ -54,10 +54,7 @@ func (sv *Server) wikilinker(rq *wiki.Req, slugs map[string]bool, from string) f
 			}
 			return `<a href="` + anchor + `" class="wikilink">`, label, `</a>`
 		}
-		slug := page
-		if !slugs[page] {
-			slug = mdtext.ToSlug(page)
-		}
+		slug := mdtext.LinkSlug(page, func(name string) bool { return slugs[name] })
 		if sv.wk.HiddenPage(rq, slug) {
 			// Sharing mode: the words stay (they are this page's), the link goes.
 			return `<span class="wikilink-hidden">`, label, `</span>`
