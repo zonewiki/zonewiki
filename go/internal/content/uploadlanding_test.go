@@ -23,8 +23,9 @@ func uploadLandingFile(t *testing.T, cn *Content, rel string) string {
 	return got
 }
 
-// uploadLandingLocked: dir (a rel) made unreadable for the test (EACCES on
-// a look into it), given back after it.
+// uploadLandingLocked: dir (a rel) set to mode for the test (0: EACCES on a
+// look into it; 0o555: on a write into it), given back after it. Skips where
+// the mode doesn't stop the test (root without the cap drop).
 func uploadLandingLocked(t *testing.T, cn *Content, dir string, mode os.FileMode) {
 	t.Helper()
 	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(dir))
@@ -32,9 +33,16 @@ func uploadLandingLocked(t *testing.T, cn *Content, dir string, mode os.FileMode
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(path, 0o777) })
-	if mode == 0 {
+	switch mode {
+	case 0:
 		if _, err := os.ReadDir(path); err == nil {
 			t.Skip("the folder can still be read (root without the cap drop)")
+		}
+	case 0o555:
+		if f, err := os.CreateTemp(path, ".probe-"); err == nil {
+			_ = f.Close()
+			_ = os.Remove(f.Name())
+			t.Skip("the folder can still be written (root without the cap drop)")
 		}
 	}
 }

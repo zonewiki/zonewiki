@@ -218,9 +218,10 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 // uploadSaver: how apiUpload stores the file f at *filename in owner's
 // uploads. An assistant with its token has no dialog to answer: its file
 // gets a free name (set in *filename once stored), and never replaces one
-// (mcpfiles.go, StoreFreeUpload). A person's goes over the file the
-// "replace?" question saw, or where none was: one put there since (the
-// question is asked outside PagesMu) asks again (saveUpload). ok false:
+// (mcpfiles.go, StoreFreeUpload). A person's goes over the file this
+// request's look saw, or where none was: one put there since (the look is
+// outside PagesMu) asks "replace?" again (saveUpload). The overwrite=1
+// request after the dialog looks again; it carries nothing the dialog saw. ok false:
 // answered (the question, or why it can't be asked).
 func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipart.File, owner wiki.Place, filename *string) (save func(via string) error, ok bool) {
 	if byToken(r) {

@@ -287,8 +287,10 @@ func (cn *Content) MayUpload(user access.Asker, owner place.Place) error {
 	return nil
 }
 
-// UploadSeen: what an upload's "replace?" question saw at its name
+// UploadSeen: what the upload request's own look saw at its name
 // (SeeUpload): the stamp of the file there, the zero one for none. The
-// upload rests on it (StoreUpload): a file put there or changed since is
-// not written over. UploadSeen{}: nothing is to be there.
+// upload rests on it (StoreUpload): a file put there or changed between that
+// look and the write is not written over. The "replace?" dialog's answer
+// carries no stamp: its overwrite=1 request looks again. UploadSeen{}:
+// nothing is to be there.
 type UploadSeen struct{ at storage.Stamp }
