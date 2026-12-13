@@ -108,7 +108,11 @@ func (st *Store) HadUsersBefore() error {
 // its users' file: a user's commit in its history, or without a history
 // (a copy without its dot-files) a folder of its spaces, users or groups
 // (spaces/, private/, groups/), refused also where a wiki never named is
-// run without git; nil where nothing says it had users.
+// run without git; nil where nothing says it had users. On the store
+// OpenStore names (SQLite) the history is its versions' authors, and a
+// folder of those that holds a page or file in it refuses whatever the
+// history holds: a database loaded from a wiki's files has no user's
+// version to say it had users.
 func (st *Store) lostUsers() error {
 	user, err := st.usersInHistory()
 	if err != nil {
@@ -127,10 +131,17 @@ func (st *Store) lostUsers() error {
 	spaces := path.Dir(path.Dir(place.UserFolder(""))) // spaces
 	folder, err := st.oldFolder()
 	if err == nil && folder == "" {
-		folder, err = firstFolder(os.DirFS(st.Cfg.Data), spaces)
+		folder, err = st.firstFolderOf(spaces)
 	}
-	if err != nil {
+	if err != nil || OpenStore != nil && folder == "" {
 		return err
+	}
+	if OpenStore != nil {
+		return fmt.Errorf("this wiki's database (%s) holds no user's version, no format file (%s), and its settings file %s names no user, "+
+			"but %s holds a page, as a named wiki keeps its spaces' and users' pages (%s/) or kept its users' and groups' pages "+
+			"before spaces/ (%s/, %s/): if it is a copy of a named wiki, copy its %s/ and %s with it, or restore %s from a backup",
+			DBName, FormatFileName, people.ConfigName(), folder, spaces, place.FormerUsersFolder(), place.FormerGroupsFolder(),
+			people.StateDirName, FormatFileName, people.ConfigName())
 	}
 	if there, err := history.HasGitDir(st.Cfg.Data); err != nil || there || folder == "" {
 		return err
@@ -161,11 +172,22 @@ func (st *Store) oldFoldersError() error {
 // "" where neither holds one; an error where either can't be listed.
 func (st *Store) oldFolder() (string, error) {
 	for _, dir := range []string{place.FormerUsersFolder(), place.FormerGroupsFolder()} {
-		if folder, err := firstFolder(os.DirFS(st.Cfg.Data), dir); err != nil || folder != "" {
+		if folder, err := st.firstFolderOf(dir); err != nil || folder != "" {
 			return folder, err
 		}
 	}
 	return "", nil
+}
+
+// firstFolderOf: the first folder in dir that holds something: on disk
+// (firstFolder: a file at any depth, a link) for the git store, through
+// the store OpenStore names (storeFirstFolder: a page or a file at any
+// depth, as its Folders says) for another; the disk isn't read there.
+func (st *Store) firstFolderOf(dir string) (string, error) {
+	if OpenStore != nil {
+		return st.storeFirstFolder(dir)
+	}
+	return firstFolder(os.DirFS(st.Cfg.Data), dir)
 }
 
 // firstFolder: the first folder in dir, a folder of the wiki whose folder

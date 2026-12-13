@@ -237,6 +237,7 @@ Everything else answers 403 "This wiki has no users yet: open it in a browser an
 Only these answer (`setupExempt`): the form itself, `/public/` (GET and HEAD), `/api/health` (a settings error only as a pointer to the log: no one is signed in to read it), `/logout`, and `/login` where the wiki has its own password, which whoever names it signs in with first.
 `/mcp`, OAuth (`/oauth/…`, `/.well-known/…`), an assistant's upload or download with a bearer token, sign-up and welcome links don't: no token, grant or invite works before the naming.
 The gate runs in `checks` after the settings' reload and before the token and session checks.
+A wiki whose users' file was lost is no one's to set up: the start and the form refuse it where its history or its folders say it had users (Settings that name no user in `docs/spec/users.md`), on the SQLite store by its versions and the folders it lists, never the disk (`go/internal/store/startkind_sqlite_test.go`).
 
 The reason: on a NAS the container is up and on the LAN from Container Manager before anyone has run a command, and Zonewiki can't tell who reaches it.
 The Host check is no login (a client on the LAN sends `Host: localhost`), and a proxy on the same machine hands on anyone's request as localhost's, with or without a header that says so; a NAT or a socket says nothing either.
@@ -414,6 +415,7 @@ Only the doors that read the past ask it, through one function, `CanSeeInHistory
 Every door to what is on disk asks `CanSeePath`, which `PlaceOf` answers (`private/` and `groups/` are the main space's there too), and no one reads a page's past whom its place now refuses, deleted or not (`SeesPast` at a page's versions and in Deleted Pages; the other doors read no page's past wider than `PlaceOf`).
 Restore and undo write, so they ask `CanWrite` and `CanSeePath`.
 A name whose folder in `spaces/~/` the history holds is taken for a sign-up (`userNameHasHistory`), so no one is handed another's past.
+That holds on every store: `HistoryHas` asks the store's own history (the SQLite store's versions too, never only whether a `.git` is there), and a history that can't answer takes the name (`go/internal/spaces/sqlitenames_test.go`, in the build with the tag `sqlitestore`).
 A group's name is taken by no folder: a group has none, and what the history holds under a space's name is read by who is in that space now, which a new group is in only once a list names it (Entries that name no one, above).
 Tests: `go/internal/content/history_layout_test.go`, `go/internal/content/spacespast_test.go`.
 

@@ -159,3 +159,89 @@ func openStoreMust(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+// openStoreReads: a store other than git's for the store's own reads
+// (openedStore): its Log hands authors (or fails with logErr), its
+// Folders answers folders (or fails with foldersErr); closed counts its
+// Close calls.
+type openStoreReads struct {
+	storage.Store
+	authors            []string
+	folders            []string
+	logErr, foldersErr error
+	closed             int
+}
+
+// Log: each of authors, or logErr.
+func (f *openStoreReads) Log(_ context.Context, _ storage.LogAsk, see func(storage.Change) bool) error {
+	for _, a := range f.authors {
+		if !see(storage.Change{Author: a}) {
+			break
+		}
+	}
+	return f.logErr
+}
+
+// Folders: folders, or foldersErr.
+func (f *openStoreReads) Folders(context.Context, string) ([]string, error) {
+	return f.folders, f.foldersErr
+}
+
+// Close: counted.
+func (f *openStoreReads) Close() error { f.closed++; return nil }
+
+// Before the pages are opened (a start, a command), the store's own
+// reads of who made versions and which folders hold pages open the
+// other store for them alone and close it; what it can't open or read
+// refuses the start, never "no users": an open that fails, a log that
+// fails, a listing that fails. A user's version is named past
+// Zonewiki's own (no author); folders, the first by name.
+func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
+	var fake *openStoreReads
+	var openErr error
+	set(t, &OpenStore, &Opener{Caps: storage.Caps{History: true},
+		Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+			if openErr != nil {
+				return nil, openErr
+			}
+			return fake, nil
+		}})
+	st := testStore(t, nil)
+	st.Cfg.Caps = OpenStore.Caps
+	broken := io.ErrUnexpectedEOF
+	for _, c := range []struct {
+		what string
+		fake openStoreReads
+		open error
+		says string
+	}{
+		{"an open that fails", openStoreReads{}, broken, "history can't be read"},
+		{"a log that fails", openStoreReads{logErr: broken}, nil, "history can't be read"},
+		{"a listing that fails", openStoreReads{foldersErr: broken}, nil, "can't be listed"},
+		{"a user's version", openStoreReads{authors: []string{"", "bob", "carol"}}, nil, "bob made changes"},
+		{"a folder", openStoreReads{folders: []string{"zed", "anna"}}, nil, "private/anna holds a folder"},
+	} {
+		fake, openErr = &c.fake, c.open
+		if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v, want refused: %s", c.what, err, c.says)
+		}
+		if c.open == nil && fake.closed == 0 {
+			t.Errorf("%s: the store opened for the reads is left open", c.what)
+		}
+	}
+	fake, openErr = &openStoreReads{authors: []string{""}}, nil
+	if err := st.HadUsersBefore(); err != nil {
+		t.Errorf("Zonewiki's own version alone: %v", err)
+	}
+	h, _, cancel, err := st.history()
+	if err != nil || h != storage.History(fake) {
+		t.Fatalf("history: %T, %v; want the store", h, err)
+	}
+	if cancel(); fake.closed == 0 {
+		t.Error("the history's store is left open")
+	}
+	openErr = broken
+	if _, _, _, err := st.history(); err == nil {
+		t.Error("history: a store that can't be opened answered")
+	}
+}

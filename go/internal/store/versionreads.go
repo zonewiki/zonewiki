@@ -41,6 +41,8 @@ func (st *Store) historyAt(rev string) (h storage.History, ctx context.Context, 
 
 // GitShow: a file (its path) as the commit sha (commitRev's) has it, its
 // line ends "\n"; ok false where it hasn't, or the history couldn't say.
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) GitShow(sha, path string) (string, bool) {
 	rel, ok := st.WikiRel(path)
 	if !ok {
@@ -58,6 +60,8 @@ func (st *Store) GitShow(sha, path string) (string, bool) {
 // GitBlob: the file rel (relative to the wiki) as a commit has it, byte
 // for byte (ok false when it hasn't, or the history couldn't say): an
 // upload put back as it was. Not GitShow, which makes line ends "\n".
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) GitBlob(sha, rel string) ([]byte, bool) {
 	h, ctx, v, cancel, ok := st.historyAt(sha)
 	if !ok {
@@ -107,6 +111,8 @@ func FilesOf(c storage.Change) []FileChange {
 // every commit where the history couldn't say) has none: its files
 // aren't known, and whoever asks what it says is told in Zonewiki's words
 // (PastSeer.split).
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) CommitsChanges(shas []string) map[string][]FileChange {
 	out := map[string][]FileChange{}
 	if !st.changesOf(shas, false, func(c storage.Change) {
@@ -169,6 +175,8 @@ func (st *Store) changesOf(shas []string, moves bool, see func(c storage.Change)
 // RenamedTo: which file commit sha renamed to make rel (the history's
 // moves; "": none), and the lines the rename added and deleted (0 for a
 // binary file); an error where the history couldn't say.
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) RenamedTo(sha, rel string) (added, deleted int, old string, err error) {
 	if !history.ShaRE.MatchString(sha) {
 		return 0, 0, "", errors.New("not a commit: " + sha)
@@ -230,6 +238,8 @@ func (st *Store) lastCommitsOf(rel string, n int) []string {
 // a merge, which a log limited to a path simplifies and a plain one
 // doesn't (then ask file by file: HistoryOf), when oldest isn't in HEAD's
 // line, or the history couldn't say.
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) HistorySince(oldest string) (history.FileHistory, bool) {
 	h, ctx, cancel, err := st.history()
 	if err != nil {
@@ -264,6 +274,8 @@ func (st *Store) HistorySince(oldest string) (history.FileHistory, bool) {
 
 // HistoryOf: the last n commits that changed rel, as lastCommitsOf gives
 // them, from h; a nil history asks the history.
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) HistoryOf(h history.FileHistory, rel string, n int) []string {
 	if h == nil {
 		return st.lastCommitsOf(rel, n)
@@ -275,6 +287,8 @@ func (st *Store) HistoryOf(h history.FileHistory, rel string, n int) []string {
 // OldestCommit: of commits on HEAD's line, the one furthest from HEAD
 // (the most versions after it); one the history doesn't know there, or
 // couldn't say of, is passed over.
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) OldestCommit(shas []string) string {
 	oldest, far := "", -1
 	for _, sha := range shas {
@@ -290,6 +304,8 @@ func (st *Store) OldestCommit(shas []string) string {
 
 // LatestShas: the wiki's n latest commits, by sha; none where the history
 // couldn't say (no undo offered).
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) LatestShas(n int) map[string]bool {
 	out := map[string]bool{}
 	if n < 1 {
@@ -305,6 +321,8 @@ func (st *Store) LatestShas(n int) map[string]bool {
 // NewestFirst: where each of the wiki's n latest commits stands among
 // them, newest first, children before their parents (the history's
 // order); none where the history couldn't say.
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) NewestFirst(n int) map[string]int {
 	at := map[string]int{}
 	if n < 1 {

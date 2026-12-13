@@ -635,8 +635,12 @@ func (st *Store) commitUntrack(dir string) error {
 // no history: a .git file (a worktree, --separate-git-dir) is read as git
 // reads it, and a .git that can't be looked at or names nothing
 // (history.HasGitDir), or a history with no git on the PATH to read it, is an
-// error too.
+// error too. On the store OpenStore names, its own history is read
+// (storeUsersInHistory), never .git.
 func (st *Store) usersInHistory() (string, error) {
+	if OpenStore != nil {
+		return st.storeUsersInHistory()
+	}
 	if there, err := history.HasGitDir(st.Cfg.Data); err != nil {
 		return "", fmt.Errorf("the wiki's history can't be read, to see whether it had users: %v", err)
 	} else if !there {

@@ -44,6 +44,11 @@ type Options struct {
 	Sync bool
 	// Author: git's --author for a user ("": none, the committer's).
 	Author func(user string) string
+	// NoRepository: whether the wiki's folder has no repository and none
+	// was set up there (internal/store's NoRepository): its history has
+	// no version, so Log answers none, no error; an error where it can't
+	// be told. Nil: a .git that isn't there is an error of every read.
+	NoRepository func() (bool, error)
 }
 
 // Drafts: who wrote a rel's uncommitted text (internal/store's drafts,
@@ -61,6 +66,14 @@ func (o *Options) lock() *sync.Mutex {
 		o.CommitLock = &sync.Mutex{}
 	}
 	return o.CommitLock
+}
+
+// noRepository: NoRepository's answer; false without one.
+func (o *Options) noRepository() (bool, error) {
+	if o.NoRepository == nil {
+		return false, nil
+	}
+	return o.NoRepository()
 }
 
 // landable: nil where a Land may begin: ctx not ended, and git handed in

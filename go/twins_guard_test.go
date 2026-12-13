@@ -286,6 +286,10 @@ var spacesHelperTwins = map[string]string{
 // spacesOwnHelpers: spaces' helpers named spaces… that are no copy, and
 // why.
 var spacesOwnHelpers = map[string]string{
+	"spacesSQLiteOpen":      "the SQLite store's opener for spaces' tests, set by its file under the tag sqlitestore alone; the wiki's tests have no seam yet (B6.8b2)",
+	"spacesSQLiteOpener":    "spacesSQLiteOpen's value in the build with the tag sqlitestore, its stores closed when the test ends",
+	"spacesOnSQLite":        "testSpaces on the SQLite store (store.OpenStore), for who may take a name there; the wiki's tests have no such seam yet (B6.8b2)",
+	"spacesSQLiteLand":      "a version by a user landed through the store, for spacesOnSQLite's names; spaces' own",
 	"spacesS3Skips":         "plants the entries the store's listing skips (a pipe, a locked folder) for the strict listings of spaces' moves; no test of the wiki's plants them",
 	"spacesS3Lock":          "a folder made unreadable until the test ends, for spacesS3Skips and an end's target; spaces' own",
 	"spacesS3Each":          "runs a test of spaces' strict listings once per kind of skipped entry (spacesS3Skips)",

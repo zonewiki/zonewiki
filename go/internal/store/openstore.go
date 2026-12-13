@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -58,11 +59,24 @@ var errNotOnDisk = errors.New("this wiki's store keeps no page as a file on disk
 // PagePath: errNotOnDisk, no file.
 func (diskless) PagePath(context.Context, string) (string, error) { return "", errNotOnDisk }
 
-// Land: the store's Land, then, for a version it made, what a version
-// does (landed: counted, the hook Committed told unless the test's stop
-// at StepTell says no), as the git store's hooks do.
+// Land: the store's Land as the git store's is made (under CommitMu, so
+// its version and its hook come in the order of every other commit's;
+// the test's stop at StepCommit first: nothing written), its version's
+// author a visitor's as on git (people.VisitorAuthor, commitAuthor's),
+// then, for a version it made, what a version does (landed: counted, the
+// hook Committed told unless the test's stop at StepTell says no), as the
+// git store's hooks do. A draft keeps its writer as the user it is.
 func (d diskless) Land(ctx context.Context, l storage.Landing) (storage.Landed, error) {
-	landed, err := d.Store.Land(ctx, l)
+	d.st.CommitMu.Lock()
+	defer d.st.CommitMu.Unlock()
+	if err := d.st.landStep(StepCommit, asStore(nil, l)); err != nil {
+		return storage.Landed{}, err
+	}
+	as := l
+	if as.User == Visitor && !as.Draft {
+		as.User = people.VisitorAuthor
+	}
+	landed, err := d.Store.Land(ctx, as)
 	if err == nil && landed.Version != "" {
 		d.st.landed(asStore(nil, l), landed)
 	}
@@ -77,6 +91,74 @@ func (st *Store) openPages(data string, rules storage.NameRules) (Pages, error) 
 		return nil, err
 	}
 	return diskless{s, st}, nil
+}
+
+// readRules: the name rules of a store opened for the store's own reads
+// (openedStore): every name, as they read versions and folders, no page
+// handed out.
+var readRules = storage.NameRules{Page: func(string) bool { return true }, File: func(string) bool { return true }}
+
+// openedStore: the store OpenStore names, for the store's own reads (who
+// made versions, which folders hold something, its history): the one
+// OpenPages opened for the folder, or, before it is (a start, a command),
+// one opened on its database for these reads alone (readRules), closed
+// by done. An error where it can't be opened: never "nothing there".
+func (st *Store) openedStore() (s storage.Store, done func(), err error) {
+	st.pageStore.Lock()
+	d, ok := st.pageStore.pages.(diskless)
+	ok = ok && st.pageStore.data == st.Cfg.Data
+	st.pageStore.Unlock()
+	if ok {
+		return d.Store, func() {}, nil
+	}
+	if s, err = OpenStore.Open(filepath.Join(st.Cfg.Data, DBName), readRules, st.Cfg.Sync); err != nil {
+		return nil, nil, err
+	}
+	return s, func() {
+		if c, ok := s.(io.Closer); ok {
+			c.Close()
+		}
+	}, nil
+}
+
+// storeUsersInHistory: usersInHistory on the store OpenStore names: the
+// author of a version of its history (its Log of the whole wiki) that a
+// user made, a visitor too (people.VisitorAuthor, as git's history counts
+// one: only a named wiki has visitors), "" if only Zonewiki made them
+// (no author). A history that can't be read is an error.
+func (st *Store) storeUsersInHistory() (string, error) {
+	s, done, err := st.openedStore()
+	if err != nil {
+		return "", fmt.Errorf("the wiki's history can't be read, to see whether it had users: %v", err)
+	}
+	defer done()
+	user := ""
+	err = s.Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
+		user = c.Author
+		return user == ""
+	})
+	if err != nil {
+		return "", fmt.Errorf("the wiki's history can't be read, to see whether it had users: %v", err)
+	}
+	return user, nil
+}
+
+// storeFirstFolder: firstFolder on the store OpenStore names: the first
+// folder in dir (by name) that holds a page or a file at any depth (its
+// Folders), "" where none does; an error where it can't be listed.
+func (st *Store) storeFirstFolder(dir string) (string, error) {
+	s, done, err := st.openedStore()
+	if err == nil {
+		defer done()
+		var folders []string
+		if folders, err = s.Folders(context.Background(), dir); err == nil && len(folders) > 0 {
+			return dir + "/" + slices.Min(folders), nil
+		}
+	}
+	if err != nil {
+		return "", fmt.Errorf("%s/ can't be listed, to see whether it holds a user's or a group's pages: %v", dir, err)
+	}
+	return "", nil
 }
 
 // Side: the opened store's optional pieces, to ask storage.MergerOf,

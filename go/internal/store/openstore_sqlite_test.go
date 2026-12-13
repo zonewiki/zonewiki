@@ -7,8 +7,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/sqlitestore"
 	"zonewiki/internal/storage"
 )
@@ -106,5 +108,57 @@ func TestASQLiteStoreIgnoresGitRemoteInTheLog(t *testing.T) {
 	st.Current.Store(&s)
 	if got := openStoreStderr(t, st.pointRemote); got != "" {
 		t.Errorf("logged without git-remote: %q", got)
+	}
+}
+
+// A SQLite landing is made as the git store's: under CommitMu (it waits
+// for a commit holding it, so versions and their hooks come in one
+// order), the test's stop at StepCommit before its transaction (nothing
+// written, no hook), and a visitor's version authored as on git
+// (anonymous, people.VisitorAuthor).
+func TestASQLiteLandingIsMadeAsGitsIs(t *testing.T) {
+	st := openStoreSQLite(t)
+	text := "# P\n"
+	land := func(user string) error {
+		_, err := st.LandWrites(context.Background(), Landing{User: user, Message: "Add p",
+			Writes: []storage.Write{{Rel: "p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "p.md"}}})
+		return err
+	}
+	told := 0
+	st.Committed = func(Commit) { told++ }
+	stop := errors.New("stopped")
+	st.Steps = func(step Step, _ Landing) error {
+		if step == StepCommit {
+			return stop
+		}
+		return nil
+	}
+	if err := land("alice"); !errors.Is(err, stop) || told != 0 {
+		t.Fatalf("stopped at commit: %v, %d told", err, told)
+	}
+	if _, _, err := st.OpenPages(storage.NameRules{}).Read(context.Background(), "p"); !errors.Is(err, storage.ErrNotExist) {
+		t.Fatalf("p written past the stop: %v", err)
+	}
+	st.Steps = nil
+	st.CommitMu.Lock()
+	done := make(chan error)
+	go func() { done <- land(Visitor) }()
+	select {
+	case err := <-done:
+		st.CommitMu.Unlock()
+		t.Fatalf("landed while CommitMu was held: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	st.CommitMu.Unlock()
+	if err := <-done; err != nil || told != 1 {
+		t.Fatalf("landed %v, %d told", err, told)
+	}
+	var authors []string // the visitor's: "anonymous", people.VisitorAuthor, which this file may not import
+	err := st.OpenPages(storage.NameRules{}).Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
+		authors = append(authors, c.Author)
+		return true
+	})
+	if err != nil || !slices.Equal(authors, []string{"anonymous"}) {
+		t.Errorf("authors %q, %v; want the visitor's as on git", authors, err)
 	}
 }

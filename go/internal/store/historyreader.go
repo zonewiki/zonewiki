@@ -36,6 +36,8 @@ type HistoryReader struct {
 func (h HistoryReader) bound() bool { return h.repo.Dir != "" }
 
 // HistoryReader: the wiki's history as it is now (HistoryReader says).
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) HistoryReader() HistoryReader { return HistoryReader{st.WikiRepo(), &st.drafts} }
 
 // history: the History of h's folder (storeHistory); an error for a

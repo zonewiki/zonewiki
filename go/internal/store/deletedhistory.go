@@ -34,6 +34,8 @@ func (st *Store) removalOf(rm storage.Removal) Removal {
 // the history was rewritten). ok false where the history couldn't give
 // them, for a known or head that isn't a commit id, and for a head that
 // is no longer HEAD (a commit landed since: the caller looks again).
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) RemovalsSince(known, head string) (all bool, rs []Removal, ok bool) {
 	if !history.ShaRE.MatchString(head) || known != "" && !history.ShaRE.MatchString(known) {
 		return false, nil, false
@@ -70,6 +72,8 @@ func (st *Store) RemovalsSince(known, head string) (all bool, rs []Removal, ok b
 // (storage.History's Deleted). ok false where the history couldn't read
 // one, or has no such removal in HEAD's line (any longer): the others'
 // texts given.
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) RemovedTexts(rs []Removal) (texts []string, ok bool) {
 	texts, ok = make([]string, len(rs)), true
 	asked := map[string][]int{} // each removal's indexes in rs
@@ -109,6 +113,8 @@ func (st *Store) RemovedTexts(rs []Removal) (texts []string, ok bool) {
 // file sees a rename away as a deletion); ok false for none, and where the
 // history couldn't say, also where to one of them went: then no older one
 // answers in its place.
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) LastRemoval(rel string, took func(Removal) bool) (Removal, bool) {
 	h, ctx, cancel, err := st.history()
 	if err != nil {
@@ -134,6 +140,8 @@ func (st *Store) LastRemoval(rel string, took func(Removal) bool) (Removal, bool
 // line that changed rel). ok false otherwise, for a sha that isn't a
 // commit id, and where the history couldn't say whether sha has rel (a
 // failed read is no "absent") or where it went.
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) Removed(sha, rel string) (to, version string, ok bool) {
 	if !history.ShaRE.MatchString(sha) {
 		return "", "", false

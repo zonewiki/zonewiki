@@ -300,10 +300,10 @@ var storageReadsToday = map[string]int{
 	"internal/access/guides.go PullTarget":                       1,
 	"internal/access/pagepaths.go WikiRoot":                      1,
 	"internal/access/pagepaths.go walkPages":                     3,
+	"internal/access/pagepaths.go wikiPages":                     1, // the git store's NoRepository (.git looked for), handed in by OpenPages for its Log: HistoryHas's before
 	"internal/access/place.go StrayMarksLine":                    1,
 	"internal/access/place.go madeSpacesOnDisk":                  1,
 	"internal/access/place.go readDirThere":                      1,
-	"internal/access/placefolders.go HistoryHas":                 1,
 	"internal/access/placefolders.go Missing":                    1,
 	"internal/access/placefolders.go RemovePlaceFolder":          1,
 	"internal/access/spacefile.go AppendSpaceLog":                1,

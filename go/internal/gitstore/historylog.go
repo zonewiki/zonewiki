@@ -197,7 +197,8 @@ const logFormat = "--format=%x1e%H%x00%P%x00%an%x00%ae%x00%ct%x00%at%x00%aI%x00%
 // replace refs, a root commit's files shown, no log that follows a file.
 var logConfig = []string{"-c", "log.mailmap=false", "-c", "log.showRoot=true", "-c", "log.follow=false", "--no-replace-objects"}
 
-// Log: storage.History's Log.
+// Log: storage.History's Log; none, no error, where the wiki's folder
+// has no repository and none was set up (Options.NoRepository).
 func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Change) bool) error {
 	if ask.Rel == "" && ask.In.Empty() {
 		return ctx.Err()
@@ -207,6 +208,9 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 	}
 	if ask.Lines && ask.Rel == "" {
 		return fmt.Errorf("gitstore: lines counted for a part of the wiki: %w", errors.ErrUnsupported)
+	}
+	if none, err := s.opts.noRepository(); none || err != nil {
+		return err // none: no version to see
 	}
 	revs, err := s.logRevs(ctx, ask.Upto, ask.After, ask.Before)
 	if err != nil || len(revs) == 0 {

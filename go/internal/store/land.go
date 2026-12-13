@@ -236,7 +236,7 @@ func (st *Store) pathRels(message string, paths []string) ([]string, error) {
 // does (landed), each told of l as Steps hears it (nil: the Landing the
 // store hands on).
 func (st *Store) gitOptions(l *Landing) gitstore.Options {
-	o := gitstore.Options{CommitLock: &st.CommitMu, Drafts: &st.drafts, Sync: st.Cfg.Sync, Author: commitAuthor,
+	o := gitstore.Options{CommitLock: &st.CommitMu, Drafts: &st.drafts, Sync: st.Cfg.Sync, Author: commitAuthor, NoRepository: st.NoRepository,
 		Hooks: storage.Hooks{
 			Landed: func(sl storage.Landing, d storage.Landed) { st.landed(asStore(l, sl), d) },
 			Step:   func(step storage.Step, sl storage.Landing) error { return st.landStep(step, asStore(l, sl)) },

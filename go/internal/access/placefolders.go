@@ -38,15 +38,14 @@ func (ac *Access) FolderHasHistory(folders ...string) bool {
 // 1), or it couldn't say: a log the history couldn't give (a timeout, a
 // broken object, a repository gone from under the running server, a
 // store whose pages couldn't be opened: each an error), or an ask that reads nothing (the zero In and no Rel) is no
-// proof of no past. false without git, where its history has no version
-// at all (a repository just made), and where there is no repository and
-// none was set up (store.NoRepository: a folder before its first start).
+// proof of no past. false where the store keeps no history (git not on
+// the PATH), and where its history has no version at all (a repository
+// just made; on the git store also none there and none set up, whose Log
+// answers none: a folder before its first start). Any store's history
+// is asked alike (the SQLite store's too).
 func (ac *Access) HistoryHas(ask storage.LogAsk) bool {
 	if !ac.Cfg.Caps.History {
 		return false
-	}
-	if none, err := ac.NoRepository(); none || err != nil {
-		return err != nil
 	}
 	if ask.Rel == "" && ask.In.Empty() {
 		return true

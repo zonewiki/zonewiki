@@ -24,6 +24,8 @@ import (
 // before on, at most max (0: all), with what each did to it (GitEntry: Created,
 // Added, Deleted); no rename followed. An error where git couldn't give it
 // (LogError), or before isn't a commit's id.
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) FileLog(before, rel string, max int) ([]GitEntry, error) {
 	from := "HEAD"
 	if before != "" {

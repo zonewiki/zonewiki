@@ -47,10 +47,20 @@ func storeHistory(dir string, drafts *gitstore.DraftMap) (storage.History, error
 	return gs, nil
 }
 
-// history: the wiki's history as its folder is now (storeHistory), and a
-// context within GitTimeout to ask it in; cancel ends it.
+// history: the wiki's history as its folder is now (storeHistory; the
+// store OpenStore names: its own, openedStore's), and a context within
+// GitTimeout to ask it in; cancel ends both.
 func (st *Store) history() (h storage.History, ctx context.Context, cancel context.CancelFunc, err error) {
 	ctx, cancel = context.WithTimeout(context.Background(), history.GitTimeout)
+	if OpenStore != nil {
+		s, done, err := st.openedStore()
+		if err != nil {
+			cancel()
+			return nil, ctx, cancel, err
+		}
+		end := cancel
+		return s, ctx, func() { end(); done() }, nil
+	}
 	if h, err = storeHistory(st.Cfg.Data, &st.drafts); err != nil {
 		cancel()
 	}
@@ -101,6 +111,8 @@ func (st *Store) Head() (sha string, ok bool) {
 
 // IsAncestor: whether the commit a is b or in b's history; ok false where
 // the history couldn't say (either isn't a commit, or a read failed).
+// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
+// (history.ShaRE), no other store's.
 func (st *Store) IsAncestor(a, b string) (is, ok bool) {
 	if !commitRev(a) || !commitRev(b) {
 		return false, false

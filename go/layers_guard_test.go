@@ -1321,7 +1321,8 @@ func TestSpacesImportsOnlyThoseBelow(t *testing.T) {
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := spacesImports[path] != "" || path == "zonewiki/internal/spaces" ||
-				strings.HasSuffix(name, "_test.go") && spacesTestImports[path] != ""
+				strings.HasSuffix(name, "_test.go") && spacesTestImports[path] != "" ||
+				sqliteTaggedTestMayImport(t, "internal/spaces", name, path) // spaces' tests on SQLite (OpenStore)
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: spaces imports of Zonewiki only news, content, the access layer, the store and "+
