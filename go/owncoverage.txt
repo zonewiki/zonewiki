@@ -17,7 +17,7 @@ internal/mdtext 450/492 91.5%
 internal/modetest 14/20 70.0%
 internal/news 503/723 69.6%
 internal/oplog 15/17 88.2%
-internal/pagefiles 66/318 20.8%
+internal/pagefiles 67/319 21.0%
 internal/people 952/1018 93.5%
 internal/place 131/132 99.2%
 internal/refusal 0/8 0.0%
