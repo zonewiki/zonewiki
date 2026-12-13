@@ -264,6 +264,26 @@ func TestAStartLogsCutPacksItCantTake(t *testing.T) {
 // it that may not be written) is said in the log and left, and the start
 // goes on: its temp files are swept all the same. Not parallel: the log
 // is the process's stderr.
+func TestSweepAtStartFollowsNoLinkedAsides(t *testing.T) {
+	cn := importOpContent(t)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "x1"), []byte("not the wiki's"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, cn, ".zone/keep", []byte("k"))
+	aside := filepath.Join(cn.Cfg.Data, ".zone", "aside")
+	if err := os.Symlink(outside, aside); err != nil {
+		t.Fatal(err)
+	}
+	cn.SweepAtStart(time.Now())
+	if b, err := os.ReadFile(filepath.Join(outside, "x1")); err != nil || string(b) != "not the wiki's" {
+		t.Errorf("a file the linked .zone/aside reached, after a start: %q, %v", b, err)
+	}
+	if _, err := os.Lstat(aside); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the link .zone/aside after a start: %v", err)
+	}
+}
+
 func TestSweepAtStartClearsTheAsides(t *testing.T) {
 	cn := importOpContent(t)
 	aside := filepath.Join(cn.Cfg.Data, ".zone", "aside")

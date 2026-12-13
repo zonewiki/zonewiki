@@ -70,9 +70,17 @@ func (cn *Content) SweepAtStart(before time.Time) []string {
 // take-back). A folder a failed take-back kept (kept-<n>, gitstore's
 // keptFolder: it may hold an old file's only copy) is left and said in
 // the log at every start; an entry that can't be taken away, or a folder
-// that can't be read, is said in the log and left.
+// that can't be read, is said in the log and left. A .zone/aside that is
+// a link is never followed: the link alone is taken away.
 func sweepAsides(data string) {
 	dir := filepath.Join(data, ".zone", "aside")
+	if !cutTempsRealFolder(data, dir) {
+		if st, err := os.Lstat(dir); err == nil && st.Mode()&fs.ModeSymlink != 0 {
+			oplog.Logf("%s is a link, never a landing's: the link taken away, not what it reaches", dir)
+			_ = os.Remove(dir)
+		}
+		return
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		oplog.Logf("can't read %s for the old files of landings a stop cut off (%v): they are left", dir, err)
