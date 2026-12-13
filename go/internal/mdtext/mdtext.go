@@ -393,14 +393,31 @@ func maskToken(stash *[]string, s string) string {
 // MaskTopLinks: text (masked by MaskCode, with its stash) with each link
 // from the wiki's top (TopLink) masked too, so what points the links to a
 // page elsewhere leaves those be (LinkNewOp); UnmaskCode puts them back.
+// The words around one that its mask makes a link ("[[plan|" before
+// [[/x]]: [[plan|<token>]]) are no link, masked with it.
 func MaskTopLinks(text string, stash []string) (string, []string) {
-	text = WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
-		if !TopLink(ParseWikilink(m).Page) {
-			return m
-		}
-		return maskToken(&stash, UnmaskCode(m, stash))
-	})
+	first := len(stash)
+	for masked := true; masked; {
+		masked = false
+		text = WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
+			if !TopLink(ParseWikilink(m).Page) && !masksTopLink(m, first) {
+				return m
+			}
+			masked = true
+			return maskToken(&stash, UnmaskCode(m, stash))
+		})
+	}
 	return text, stash
+}
+
+// masksTopLink: whether m holds a token of MaskTopLinks' (from first on).
+func masksTopLink(m string, first int) bool {
+	for _, t := range maskTokenRE.FindAllStringSubmatch(m, -1) {
+		if n, err := strconv.Atoi(t[1]); err != nil || n >= first {
+			return true
+		}
+	}
+	return false
 }
 
 // UnmaskCode: text with the tokens MaskCode put in its stash's texts again.

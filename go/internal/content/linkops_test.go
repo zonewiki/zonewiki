@@ -92,11 +92,23 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 	if _, err := cn.LinkNewOp(alice, "spaces/~/alice/there", "plan"); err == nil {
 		t.Error("a page without a link to plan: not refused")
 	}
+	// Nor is a page of no space of its own, every user's guide that dana
+	// writes as an admin: her private page would be one its readers miss.
+	guide := moveLinkPage(t, cn, "wiki-guide", "plan")
+	if target, err := cn.LinkNewOp(access.AsUser("dana"), "wiki-guide", "plan"); err == nil || fileText(t, guide) != "# Notes\n\nSee [[plan]].\n" {
+		t.Errorf("dana on the guide: %q, %v, %q; want refused, unchanged", target, err, fileText(t, guide))
+	}
 	// Nor is one whose only link is from the top, with code in its words:
 	// the page as it was, not a word of it masked (mdtext.MaskTopLinks).
 	top := moveLinkPage(t, cn, "spaces/dev/top", "/plan|`p`")
 	if _, err := cn.LinkNewOp(alice, "spaces/dev/top", "plan"); err == nil || fileText(t, top) != "# Notes\n\nSee [[/plan|`p`]].\n" {
 		t.Errorf("a page linking [[/plan]] alone: %v, %q; want refused, unchanged", err, fileText(t, top))
+	}
+	// Nor one whose "[[plan|" is words before a link from the top, no link
+	// itself (mdtext.WikilinkRE takes the inner one): left as it was.
+	nest := moveLinkPage(t, cn, "spaces/dev/nest", "plan|[[/x]]")
+	if _, err := cn.LinkNewOp(alice, "spaces/dev/nest", "plan"); err == nil || fileText(t, nest) != "# Notes\n\nSee [[plan|[[/x]]]].\n" {
+		t.Errorf("a page whose [[plan| is words: %v, %q; want refused, unchanged", err, fileText(t, nest))
 	}
 }
 

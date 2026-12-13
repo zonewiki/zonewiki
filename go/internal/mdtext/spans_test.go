@@ -222,3 +222,30 @@ func TestMaskTopLinks(t *testing.T) {
 		}
 	}
 }
+
+// Masking a text's code and its links from the top, then unmasking it,
+// gives the text back byte for byte, whatever it holds; no link from the
+// top is left to rewrite in the masked text.
+func FuzzMaskTopLinks(f *testing.F) {
+	for _, s := range []string{
+		"See [[/plan|`p`]] and [[plan]].\n",
+		"[[/plan|``a `b` c``]] then `[[/x]]` and [[/y|$[[$]]\n",
+		"[[/a|0]] 1 `c` [[/b|`d` and `e`]]\r\n",
+		"```\n[[/in|fence]]\n```\n[[/out|`x`]]\n",
+		"[[/a]][[/b|`]]`]] [[ /ü|ß `x`]]`` `[[/c]]` ``\r\n$x$ [[/d|$y$]]",
+		" 9 [[/e|]] ~~~\n[[/f]]\n",
+	} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, text string) {
+		m, stash := MaskTopLinks(MaskCode(text))
+		if got := UnmaskCode(m, stash); got != text {
+			t.Fatalf("unmasked %q, want %q", got, text)
+		}
+		for _, l := range WikilinkRE.FindAllString(m, -1) {
+			if TopLink(ParseWikilink(l).Page) {
+				t.Fatalf("%q left in %q", l, m)
+			}
+		}
+	})
+}

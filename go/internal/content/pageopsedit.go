@@ -535,8 +535,8 @@ func (cn *Content) LinkNewOp(user access.Asker, on, slug string) (target string,
 // ("spaces/dev/idea" for [[idea]] on spaces/dev/notes), and the group whose
 // it is ("" the user's own): on is one of user's private pages, or a page
 // of a group they are in, that is there and that they may change, and they
-// may make the page in its folder (SharedNewOffer). Refused for anything
-// else, a store that can't say whether on is there among it.
+// may make the page in its folder, on's own (SharedNewOffer). Refused for
+// anything else, a store that can't say whether on is there among it.
 func (cn *Content) LinkNewTarget(user access.Asker, on, slug string) (target, group string, err error) {
 	on, slug = mdtext.ToSlug(on), mdtext.ToSlug(slug)
 	p := cn.PlaceOf(on)
@@ -549,7 +549,9 @@ func (cn *Content) LinkNewTarget(user access.Asker, on, slug string) (target, gr
 	if !cn.CanWrite(user, on) {
 		return "", "", cn.RefuseNotWritable(user, on, msgNoPage.With(on))
 	}
-	if target, group = cn.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" {
+	// In on's own folder, where its readers are: never the user's own for
+	// a page of no space (the wiki's guide an admin writes).
+	if target, group = cn.SharedNewOffer(user, slug, access.NewFrom(p)); target == "" || p.Folder() == "" || target != p.Folder()+"/"+slug {
 		return "", "", refusal.Refuse(msgPageNothingToMake)
 	}
 	if !cn.CanWrite(user, target) {
