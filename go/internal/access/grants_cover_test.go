@@ -388,3 +388,32 @@ func TestAConnectionOfNoUserIsNeitherMadeNorKept(t *testing.T) {
 		t.Errorf("connections left: %q", got)
 	}
 }
+
+// A grants file rewritten by hand at the same size with its mtime set
+// back is read again: the cache keys by the file's stamp (its change
+// time, size and inode), not by its mtime.
+func TestGrantsAreReadAgainAfterARewriteWithItsMtimeSetBack(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	_, _ = grantsCoverMake(t, ac, "alice", "Alphaclient", Less{})
+	if got := grantsCoverClients(t, ac); got != "Alphaclient" {
+		t.Fatalf("to start with: %q", got)
+	}
+	st, err := os.Stat(ac.GrantsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(ac.GrantsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ac.GrantsPath(), []byte(strings.Replace(string(b), `"Alphaclient"`, `"Bravoclient"`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(ac.GrantsPath(), st.ModTime(), st.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if got := grantsCoverClients(t, ac); got != "Bravoclient" {
+		t.Errorf("after the rewrite: %q", got)
+	}
+}

@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -265,7 +266,7 @@ func (ac *Access) ReadGrants() ([]Grant, error) {
 	if err != nil {
 		return nil, err
 	}
-	stamp := fmt.Sprint(st.ModTime().UnixNano(), " ", st.Size())
+	stamp := storage.FileStamp(st).String() // change time, size, inode: a rewrite that sets the mtime back too
 	ac.grantsCache.Lock()
 	defer ac.grantsCache.Unlock()
 	if ac.grantsCache.path != path || ac.grantsCache.stamp != stamp {

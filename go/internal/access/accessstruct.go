@@ -42,7 +42,7 @@ type Access struct {
 	}
 
 	// grantsCache: the connections as the file at path had them when it was
-	// last read (stamp: its time and size), so a call of /mcp doesn't parse
+	// last read (stamp: storage.FileStamp's), so a call of /mcp doesn't parse
 	// it. A command on the host writes the file too (zonewiki user remove).
 	grantsCache struct {
 		sync.Mutex
