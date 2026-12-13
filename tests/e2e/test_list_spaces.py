@@ -195,7 +195,10 @@ def test_a_list_made_after_its_dialog_closed_is_put_nowhere(bob, wiki, start, th
         modal.locator("#task-edit-title").fill("Mine, still")
     modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
     expect(modal).to_be_hidden()
-    made = next(t for t in bob.request.get("/api/tasks").json() if t["title"] in ("Secret", "Mine, still"))
+    # The dialog closes before its save is answered: wait for the task.
+    saved = lambda: [t for t in bob.request.get("/api/tasks").json() if t["title"] in ("Secret", "Mine, still")]
+    wait_until(bob, saved)
+    made = saved()[0]
     assert (made.get("list") or "", made["private"]) == ("", True)
 
 
