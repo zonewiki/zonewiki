@@ -38,7 +38,7 @@ import (
 var docFolders = []string{"internal/wiki", "internal/content", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/render", "internal/semantic", "internal/tasksyntax",
 	"internal/tasklogic", "internal/mdtext", "internal/pagefiles", "internal/wiki/wikitest", "internal/modetest", "internal/history",
 	"internal/asker", "internal/atomicfile", "internal/commitwords", "internal/gitrepo", "internal/mdimport", "internal/oplog", "internal/place", "internal/refusal", "internal/said", "internal/settingsfile",
-	"internal/storage", "internal/storage/storagetest", "internal/gitstore", "internal/sqlitestore"}
+	"internal/storage", "internal/storage/storagetest", "internal/gitstore", "internal/sqlitestore", "internal/textdiff"}
 
 // TestExportedNamesSayWhatTheyAre: every exported function, method, type,
 // constant and variable of docFolders' packages (their tests aside) has a
