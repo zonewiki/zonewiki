@@ -264,9 +264,14 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 		err = mcp.ToolErr(rf.Text())
 	} else if errors.Is(err, taskfiles.ErrCorrupt) {
 		err = mcp.ToolErr("The tasks' storage can't be read right now; try again")
-	} else if said, ok := taskLandingSaid(err); ok {
+	} else if said, ok := landingSaid(err); ok {
 		oplog.Logf("MCP %s: %v", name, err)
 		err = mcp.ToolErr(said)
+	} else if we := (*wiki.WriteError)(nil); errors.As(err, &we) {
+		// A write refused part way: what it left, never git's or the
+		// store's text, which may name a path on the server.
+		oplog.Logf("MCP %s: %v", name, err)
+		err = mcp.ToolErr(we.Said() + " (Zonewiki's log says why).")
 	}
 	return out, err
 }

@@ -501,7 +501,7 @@ Every save of a page is a git commit, so each page has a history of versions, an
   so what else is staged (a `git add` by hand) stays out of Zonewiki's commit.
 - **Auto-save (`/api/save`) is the exception** — it writes the file to disk but does not create a git commit.
 - Assets are tracked like pages — a `git push` backs up everything.
-- A commit that fails (a stale `index.lock`, a refusing hook) is logged and reported (an upload's too, since 2026-11: `StoreUpload` returned nothing of it): the route answers 500 (Commit file and Commit all with `{"error": …}`), an MCP tool with a tool error, "the change is written but not committed";
+- A commit that fails (a stale `index.lock`, a refusing hook) is logged and reported (an upload's too, since 2026-11: `StoreUpload` returned nothing of it): the route answers 500 (Commit file and Commit all with `{"error": …}`), an MCP tool with a tool error in fixed words, "Saved, but not committed to the history (Zonewiki's log says why).", as a task write's (`landingSaid` in `go/internal/web`), never git's or the store's text, which may name a path on the server; a write refused part way that changed nothing says what it left (`WriteError.Said`), the error in the log;
   the file stays in the Uncommitted list, its draft's author still known.
   A commit that has to come first (text not yet in git, `KeepPending`; another user's draft) and fails stops the write, so that text is never lost.
   A task write's commit that failed leaves its task file uncommitted; the next task write that changes that file commits it first, on its own ("Save tasks not committed before", with a `Task:` trailer for each task it changed, by whoever wrote it), then writes and commits its own change (`catchUpTasks`).

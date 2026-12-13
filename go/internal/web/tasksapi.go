@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
@@ -40,7 +41,7 @@ import (
 // 404, or 503 when a task list file is unreadable (the client retries), in
 // ErrCorrupt's own words as MCP says it: what wraps it (a path, by %w or
 // errors.Join) goes to the log, never to the client; a write the store
-// placed and couldn't finish a 500 {"error": taskLandingSaid's words}.
+// placed and couldn't finish a 500 {"error": landingSaid's words}.
 func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		err := h(w, r)
@@ -62,7 +63,7 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 			http.Error(w, rf.Text(), refusalStatus(rf.Kind))
 		default:
 			oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
-			if said, ok := taskLandingSaid(err); ok {
+			if said, ok := landingSaid(err); ok {
 				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": said})
 				return
 			}
@@ -71,25 +72,29 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 	}
 }
 
-// What a task write says whose files the store placed, but not all of
-// them for good (taskLandingSaid).
+// What a write (a task's or a page's) says whose files the store placed,
+// but not all of them for good, or not in the history (landingSaid).
 const (
-	taskSavedInPart  = "Saved in part: check the task (Zonewiki's log says what failed)."
-	taskNotInHistory = "Saved, but not yet in the history (Zonewiki's log says why)."
+	savedInPart       = "Saved in part, not committed: check it (Zonewiki's log says what failed)."
+	savedNotCommitted = "Saved, but not committed to the history (Zonewiki's log says why)."
 )
 
-// taskLandingSaid: what the task API and the MCP task tools tell of a task
-// write that failed after the store placed its files: taken back in part
-// (storage.ErrTakeBack: a task in two files at worst) or placed and not
-// committed (storage.ErrNotCommitted: the next task write commits it);
-// ok false for any other error. Fixed words: the store's own text names
-// where on the server the files set aside are kept (the log has it).
-func taskLandingSaid(err error) (said string, ok bool) {
+// landingSaid: what the task API and the MCP tools tell of a write, a
+// task's or a page's, that failed after the store placed its files: taken
+// back in part (storage.ErrTakeBack: a task in two files at worst), or
+// placed and not committed (storage.ErrNotCommitted, or a WriteError of a
+// change made whose commit failed: pagefiles.WrittenAnyway); ok false for
+// any other error, a WriteError of a change not made among them. Fixed words: the store's or git's own text may name
+// where on the server a file is (the log has it).
+func landingSaid(err error) (said string, ok bool) {
+	var we *pagefiles.WriteError
 	switch {
+	case errors.As(err, &we) && !pagefiles.WrittenAnyway(we):
+		return "", false // nothing saved: what it left is its own to say (WriteError.Said)
 	case errors.Is(err, storage.ErrTakeBack):
-		return taskSavedInPart, true
-	case errors.Is(err, storage.ErrNotCommitted):
-		return taskNotInHistory, true
+		return savedInPart, true
+	case errors.Is(err, storage.ErrNotCommitted), pagefiles.WrittenAnyway(err):
+		return savedNotCommitted, true
 	}
 	return "", false
 }

@@ -32,6 +32,11 @@ type WriteError struct {
 
 func (e *WriteError) Error() string { return e.msg + ": " + e.err.Error() }
 
+// Said: what the write left, without what failed (git's or a file's
+// error, which may name a path on the server): what an assistant's tool
+// error tells, the error itself logged.
+func (e *WriteError) Said() string { return e.msg }
+
 // Unwrap: what failed (git's error, a file's), for errors.Is and errors.As.
 func (e *WriteError) Unwrap() error { return e.err }
 
