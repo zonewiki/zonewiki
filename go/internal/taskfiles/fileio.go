@@ -438,9 +438,7 @@ func (s *Store) Word(who asker.Asker, places []Place) string {
 func (s *Store) Stamp(user asker.Asker) string {
 	last := s.Now().AddDate(0, -1, 0).Format("2006-01")
 	var b strings.Builder
-	unsaid := func() string {
-		return "!" + strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatInt(s.unsaid.Add(1), 36)
-	}
+	unsaid := s.Unsaid
 	var places []Place
 	for _, o := range s.Owners(user) {
 		places = append(places, Place{Owner: o, Every: true})

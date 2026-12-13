@@ -13,7 +13,9 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
@@ -263,14 +265,26 @@ func (s *Store) archives(who asker.Asker, owner Owner) []string {
 	return out
 }
 
-// File: a task file and whose it is.
+// File: a task file, whose it is, and its stamp as the walk that listed
+// it found it (storage.Stamp's String): "" where the walk met no such
+// file, a word that never repeats (Unsaid) where a link is in its place,
+// which the store reads through none.
 type File struct {
 	Path  string
 	Owner Owner
+	At    string
+}
+
+// Unsaid: a word that is never handed out twice, for a file or a state
+// that couldn't be looked at: a key made with it never repeats, so a
+// cache never takes a state it can't read for unchanged.
+func (s *Store) Unsaid() string {
+	return "!" + strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatInt(s.unsaid.Add(1), 36)
 }
 
 // Files: every task file of owners, of every folder: open, closed,
-// archives. Where a lists folder or a list's folder can't be listed, the
+// archives, each with its stamp from the same walk (File.At), so a cache
+// keyed by them looks at no file again. Where a lists folder or a list's folder can't be listed, the
 // files of the folders that can and the error, which names the folder
 // (for the log; the caller says ErrCorrupt): what goes over all of them (a
 // rename, the filing in #general) stops, and doesn't go on over the tasks
@@ -285,11 +299,24 @@ func (s *Store) Files(owners []Owner) ([]File, error) {
 			archives, err := folders.archives(d)
 			unlisted = cmp.Or(unlisted, err)
 			for _, p := range append([]string{openIn(d), closedIn(d)}, archives...) {
-				out = append(out, File{p, o})
+				out = append(out, File{Path: p, Owner: o, At: s.walkStamp(folders, p)})
 			}
 		}
 	}
 	return out, unlisted
+}
+
+// walkStamp: the stamp of the file p as the walk folders found it (File.At).
+func (s *Store) walkStamp(folders taskFolders, p string) string {
+	rel, _ := s.relOf(p)
+	switch e, ok := folders.files[rel]; {
+	case !ok:
+		return ""
+	case e.Kind == storage.KindLink:
+		return s.Unsaid()
+	default:
+		return e.At.String()
+	}
 }
 
 // unique: tasks with one of those that have the same id, the newer

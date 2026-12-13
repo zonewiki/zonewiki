@@ -150,8 +150,7 @@ type Store struct {
 	looked atomic.Int64
 	// parsed: the task files kept parsed, by rel (peekFile).
 	parsed parsedFiles
-	// unsaid: how many files Stamp couldn't look at: its word for one is
-	// never said twice.
+	// unsaid: how many words Unsaid handed out: none is said twice.
 	unsaid atomic.Int64
 }
 
