@@ -362,3 +362,34 @@ func TestAPendingRegistryLandsExpectingTheFileAsItWas(t *testing.T) {
 		t.Errorf("landed: %v, %v", err, f.commits)
 	}
 }
+
+// A start's #general (FileMendedLocked): the tasks of no list put in it
+// as the landing that files them reads them, the registry that makes it
+// pending till then and landed first in that one landing; nothing is on
+// disk or committed before.
+func TestAMendedFilingLandsItsRegistryAndTasksAsOne(t *testing.T) {
+	f := newStore(t, "alice")
+	f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "loose"}, {"id": "s1", "title": "milk", "list": "shop"}]`+"\n")
+	f.put(t, "_tasks/lists.json", `{"lists": [{"name": "shop"}]}`+"\n")
+	f.Lock()
+	paths, err := f.WriteListsOf("", &Registry{Lists: []*List{{Name: "shop"}, {Name: "general"}}})
+	if err != nil || !f.Pending(paths...) || f.Pending(filepath.Join(f.root, "_tasks", "tasks.json")) {
+		t.Fatalf("pending: %v, %v", paths, err)
+	}
+	n := len(f.commits)
+	err = f.FileMendedLocked(asker.Asker{}, "Put the shared tasks without a list in #general", []Owner{""}, func(t *Task) {
+		if t.List == "" {
+			t.List = "general"
+		}
+	}, paths...)
+	f.Unlock()
+	if err != nil || len(f.commits) != n+1 {
+		t.Fatalf("the filing: %v, %v", err, f.commits[n:])
+	}
+	if c := f.commits[n]; !strings.HasPrefix(c, "|Put the shared tasks without a list in #general|_tasks/lists.json ") {
+		t.Errorf("committed %q", c)
+	}
+	if got := f.ids(t, "_tasks/lists/general/tasks.json"); !reflect.DeepEqual(got, []string{"o1"}) || f.ReadLists("").Find("general") == nil {
+		t.Errorf("general holds %v, lists %+v", got, f.ReadLists("").Lists)
+	}
+}
