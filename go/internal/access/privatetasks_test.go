@@ -1,13 +1,16 @@
 package access
 
 import (
+	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -173,3 +176,48 @@ func TestASpaceMadeInARequestIsItsOwnerThere(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// The task files of every owner the task store reads for anyone (the main
+// space's, a user's, a group's, a private space's) are files the store
+// names and the task store takes for its own (taskfiles.TaskRel of
+// place.FolderOwner, storage.CleanRel): else every strict read of that
+// owner's tasks is refused, and a registry read of it drops every list.
+func TestEveryOwnersTaskFilesAreTheStores(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	kinds := map[string]bool{}
+	for _, who := range []Asker{AsUser("alice"), AsUser("bob"), AsUser("carol"), taskfiles.Everyone} {
+		for _, o := range ac.TaskFiles.Owners(who) {
+			_, group := o.Group()
+			_, spaced := o.Space()
+			_, user := o.User()
+			kinds[fmt.Sprint(o == taskmodel.SharedOwner, group, spaced, user)] = true
+			for _, name := range []string{"tasks.json", "closed-2025-01.json", "lists.json", "lists/shop/tasks.json"} {
+				rel := path.Join(place.OwnerFolder(o), taskfiles.DirName, name)
+				if !storage.CleanRel(rel) || !taskfiles.TaskRel(rel, place.FolderOwner) {
+					t.Errorf("%q's %s: %q isn't a task file the store names", o, name, rel)
+				}
+			}
+		}
+	}
+	if len(kinds) != 4 {
+		t.Errorf("owner kinds seen: %v; want the main space's, a user's, a group's, a private space's", kinds)
+	}
+}
+
+// A task's files are kept in its folder of its space's _tasks/files; an id
+// that is no folder's name (place.TaskFolderRE) keeps none: "../lists"
+// would make its uploads folder a list's folder, "_assets".
+func TestATaskIdThatIsNoFolderKeepsNoFiles(t *testing.T) {
+	t.Parallel()
+	ac := spacesWiki(t)
+	if got, ok := ac.KeptFolder(place.PlaceOfTask("t1")); !ok || got != "_tasks/files/t1/_assets" {
+		t.Errorf("t1: %q %v", got, ok)
+	}
+	for _, id := range []string{"..", "../lists", "x/../../lists", ""} {
+		if got, ok := ac.KeptFolder(place.PlaceOfTask(id)); ok {
+			t.Errorf("%q keeps files in %q", id, got)
+		}
+	}
+}

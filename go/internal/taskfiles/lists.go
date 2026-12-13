@@ -315,7 +315,7 @@ func (s *Store) ReadLists(owner Owner) *Registry {
 // readRegistry: the bytes of owner's registry, through the store (a link
 // on the way an error, never "not there").
 func (s *Store) readRegistry(owner Owner) ([]byte, error) {
-	rel, err := s.relOf(s.ListsPath(owner))
+	rel, err := s.fileRel(s.ListsPath(owner))
 	if err != nil {
 		return nil, err
 	}

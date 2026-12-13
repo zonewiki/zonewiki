@@ -36,7 +36,10 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) err
 			continue
 		}
 		for _, t := range closed {
-			moved = moved || pastMonthOf(t, s.currentMonth()) != "" && !s.exists(archiveIn(s.dirOf(o, t.List), pastMonthOf(t, s.currentMonth())))
+			if m := pastMonthOf(t, s.currentMonth()); m != "" {
+				there, _ := s.exists(archiveIn(s.dirOf(o, t.List), m)) // the message's word alone
+				moved = moved || !there
+			}
 		}
 		changed = append(changed, s.fileOwner(o, active, closed, true)...)
 	}
@@ -101,7 +104,8 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 		two := s.twice(user, o)
 		for _, d := range s.dirs(user, o) {
 			files := []string{closedIn(d)}
-			if p := filepath.Join(d, last); s.exists(p) {
+			p := filepath.Join(d, last)
+			if there, _ := s.exists(p); there { // a reader's: none where it can't look
 				files = append(files, p)
 			}
 			for _, p := range files {

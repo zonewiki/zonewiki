@@ -162,7 +162,15 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 		}
 		if _, ok := in[p]; !ok {
 			in[p] = []*Task{}
-			if s.scope == nil || !s.exists(p) {
+			there := false
+			if s.scope != nil {
+				var err error
+				if there, err = s.exists(p); err != nil {
+					oplog.Logf("task files: %v", err)
+					return nil, ErrCorrupt
+				}
+			}
+			if !there {
 				fresh = append(fresh, p)
 			} else {
 				there, err := s.ReadStrict(p)

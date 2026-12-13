@@ -189,6 +189,68 @@ func TestGitstoreFilesEntriesNameLinks(t *testing.T) {
 	}
 }
 
+// A rel in the scope whose name CleanRel refuses below the top (a list's
+// folder "git~1", a file "ZONE~1": some disk reads them as the store's
+// own) is never handed out, and Entries says it didn't see all: a Skipped
+// naming it, a folder among its Folders. An inner repository's .git, the
+// top's own .git, and one out of the scope are git's or not asked of:
+// not named.
+func TestGitstoreFilesEntriesNameWhatTheStoreWontName(t *testing.T) {
+	t.Parallel()
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"_tasks/lists/git~1/tasks.json": "[]", "_tasks/lists/shop/tasks.json": "[]",
+		"_tasks/lists/shop/ZONE~1": "x", "notes/.git/config": "an inner repository", "other/git~2/x.md": "# X\n"})
+	var got []string
+	err := st.Files().Entries(context.Background(), storage.Under("_tasks/lists", "notes"), func(e storage.Entry) bool {
+		got = append(got, e.Rel)
+		return true
+	})
+	var sk *storage.Skipped
+	if !errors.As(err, &sk) || len(sk.Entries) != 2 || !slices.Equal(sk.Folders, []string{"_tasks/lists/git~1"}) {
+		t.Errorf("err %v; want a Skipped naming git~1 and ZONE~1, git~1 among its folders", err)
+	}
+	if slices.Sort(got); !slices.Equal(got, []string{"_tasks/lists/shop/tasks.json"}) {
+		t.Errorf("handed out %q", got)
+	}
+}
+
+// Entries walks from the scope's folders, never reading what lies above
+// them: a scope under a top that can't be listed is seen whole, while the
+// whole wiki's fails; a scope at or under a link, or under a folder that
+// isn't there, sees nothing and says nothing, as the walk from the top
+// did (it went into no link).
+func TestGitstoreFilesEntriesWalkFromTheScope(t *testing.T) {
+	st, ctx := gitFilesWiki(t), context.Background()
+	list := func(in storage.Scope) ([]string, error) {
+		var got []string
+		err := st.Files().Entries(ctx, in, func(e storage.Entry) bool { got = append(got, e.Rel); return true })
+		slices.Sort(got)
+		return got, err
+	}
+	for _, in := range []storage.Scope{storage.Under("spaces/~/bob/_assets"), storage.In("spaces/~/bob/_assets"),
+		storage.Under("spaces/~/bob/_assets/sub"), storage.Under("spaces/none/x"), storage.Under("notes/x.pdf/y")} {
+		if got, err := list(in); err != nil || len(got) != 0 {
+			t.Errorf("%+v: %q, %v; want nothing", in, got, err)
+		}
+	}
+	gitstoreLocked(t, st, "spaces/~/carol")
+	if got, err := list(storage.Under("spaces/~/carol/_assets")); !errors.As(err, new(*storage.Skipped)) || len(got) != 0 {
+		t.Errorf("under a folder it can't go into: %q, %v; want a Skipped", got, err)
+	}
+	if err := os.Chmod(st.root, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(st.root, 0o755) })
+	if _, err := os.ReadDir(st.root); err == nil {
+		t.Skip("the process reads what it may not (root): drop DAC_OVERRIDE and DAC_READ_SEARCH")
+	}
+	if got, err := list(storage.Under("spaces/~/alice")); err != nil || !slices.Equal(got, []string{"spaces/~/alice/_assets/secret.png"}) {
+		t.Errorf("under the top it can't list: %q, %v", got, err)
+	}
+	if _, err := list(storage.Whole()); err == nil {
+		t.Error("the whole wiki, its top unlisted: no error")
+	}
+}
+
 // A file a link takes the place of, and a folder on the way to it that a
 // link takes the place of, again and again while it is opened (between
 // the store's look and its open), never has a file outside read: Open

@@ -117,9 +117,14 @@ func (ac *Access) taskFilesOwner(id string) Owner {
 // KeptFolder: where the uploads of p are on disk, relative to the wiki:
 // a page's place's as uploads says; a task's (PlaceOfTask) in the
 // folder of the task's space (taskFilesOwner), whose address uploads
-// keeps. ok false for no one's, which keeps none.
+// keeps. ok false for no one's, which keeps none, and for a task whose
+// id is no folder's name (place.TaskFolderRE: "../lists" would name a
+// list's folder, whose task files the file rule takes).
 func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 	if p.Kind == place.OfTask {
+		if !place.TaskFolderRE.MatchString(p.Name) {
+			return "", false
+		}
 		return place.TaskFilesFolder(ac.taskFilesOwner(p.Name), p.Name) + "/_assets", true
 	}
 	return p.Uploads()

@@ -109,14 +109,36 @@ func (s *Store) forgetOldArchives(now time.Time) {
 	}
 }
 
-// relOf: the file p (a path in Root, as the store's methods take them) as
-// the store names it; an error for one outside Root, which no store holds.
+// relOf: the file or folder p (a path in Root, as the store's methods take
+// them) as the store names it; an error for one outside Root, which no
+// store holds, and for a name the store won't name (storage.CleanRel: a
+// list's folder "git~1" is git's own on some disk): the store hands out
+// nothing of it, which is no "not there" (a write would replace what is
+// in it).
 func (s *Store) relOf(p string) (string, error) {
 	rel, err := filepath.Rel(s.Root(), p)
 	if err != nil || !filepath.IsLocal(rel) {
 		return "", fmt.Errorf("task files: %q is not in the wiki", p)
 	}
-	return filepath.ToSlash(rel), nil
+	if rel = filepath.ToSlash(rel); !storage.CleanRel(rel) {
+		return "", fmt.Errorf("task files: %q is a name the store won't name", rel)
+	}
+	return rel, nil
+}
+
+// fileRel: relOf of a task file or registry, and an error where the store
+// doesn't take rel for one (TaskRel, the file rule's: an owner folder
+// FolderOwner doesn't read back, a list folder listDirRE refuses): a file
+// it won't hand out, never "not there".
+func (s *Store) fileRel(p string) (string, error) {
+	rel, err := s.relOf(p)
+	if err != nil {
+		return "", err
+	}
+	if !TaskRel(rel, s.FolderOwner) {
+		return "", fmt.Errorf("task files: %q is no task file the store names", rel)
+	}
+	return rel, nil
 }
 
 // readFile: path's tasks as copies of their own (a caller may change them);
@@ -144,7 +166,7 @@ func (s *Store) readFile(path string) (tasks []*Task, exists, ok bool) {
 // parsed it, not of the look before.
 func (s *Store) peekFile(path string) (tasks []*Task, exists, ok bool) {
 	s.looked.Add(1)
-	rel, err := s.relOf(path)
+	rel, err := s.fileRel(path)
 	if err != nil {
 		return nil, true, false
 	}
@@ -240,7 +262,7 @@ func Write(path string, tasks []*Task, synced bool) error {
 // doesn't parse what was just written (none where that look fails: it is
 // parsed again).
 func (s *Store) writeTasks(path string, tasks []*Task, text string, durable bool) error {
-	rel, err := s.relOf(path)
+	rel, err := s.fileRel(path)
 	if err != nil {
 		return err
 	}
@@ -312,14 +334,20 @@ func (s *Store) forget(path string) {
 	changed(path)
 }
 
-// exists: the store holds a file at path; false where it couldn't look
-// (what asks writes nothing on false alone: a read of the file follows,
-// peekFile, which refuses it).
-func (s *Store) exists(path string) bool { _, err := s.stat(path); return err == nil }
+// exists: the store holds a file at path; the error where it couldn't
+// look (a link on the way, a name it won't name), never "not there".
+func (s *Store) exists(path string) (bool, error) {
+	_, err := s.stat(path)
+	if errors.Is(err, storage.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
 
-// stat: the file at path as the store looks at it.
+// stat: the file at path as the store looks at it (fileRel: a rel it
+// won't name is an error).
 func (s *Store) stat(path string) (storage.FileInfo, error) {
-	rel, err := s.relOf(path)
+	rel, err := s.fileRel(path)
 	if err != nil {
 		return storage.FileInfo{}, err
 	}

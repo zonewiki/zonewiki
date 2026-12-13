@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -228,10 +229,15 @@ func joinRel(folder, name string) string {
 
 // Entries: every rel of the scope that CleanRel takes, whatever the rules
 // say of it: a walk of the folders (filepath.WalkDir, no link followed),
-// a link handed out as one, each file with one lstat. A folder below the
-// top that can't be listed, and an entry that can't be looked at, are
-// skipped and named (storage.Skipped); the top that can't be listed, and
-// ctx's end, end it with their error.
+// a link handed out as one, each file with one lstat. Each walk starts at
+// the folder of one of the scope's Prefixes, its way there judged a part
+// at a time as the walk from the top would (wayTo): what isn't in the
+// scope is never read. A folder below the top that can't be listed, an
+// entry that can't be looked at, and one in the scope that CleanRel
+// refuses but git's own .git and .zone (a "git~1", ".GIT": its files the
+// store never names, so not all was seen) are skipped and named
+// (storage.Skipped); the top that can't be listed, and ctx's end, end it
+// with their error.
 func (f files) Entries(ctx context.Context, in storage.Scope, see func(storage.Entry) bool) error {
 	if in.Empty() {
 		return nil
@@ -240,9 +246,50 @@ func (f files) Entries(ctx context.Context, in storage.Scope, see func(storage.E
 		return err
 	}
 	w := entriesWalk{s: f.s, ctx: ctx, in: in, see: see}
-	err := filepath.WalkDir(f.s.root, w.visit)
-	if err == nil && w.skipped.Entries != nil {
+	for _, pre := range in.Prefixes() {
+		start, ok, err := w.wayTo(strings.TrimSuffix(pre, "/"))
+		if err == nil && ok {
+			err = filepath.WalkDir(start, w.visit)
+		}
+		if err != nil || w.ended {
+			return err
+		}
+	}
+	if w.skipped.Entries != nil {
 		return &w.skipped
+	}
+	return nil
+}
+
+// wayTo: the path of folder ("" the top) for a walk from it, each folder
+// on the way visited as the walk from the top visits it (lstat, visit):
+// false where the walk from the top would not go in (a part not there, a
+// link, a file, a name CleanRel refuses, one it couldn't look at: visit
+// has said so).
+func (w *entriesWalk) wayTo(folder string) (string, bool, error) {
+	p := w.s.root
+	if folder == "" {
+		return p, true, nil
+	}
+	parts := strings.Split(folder, "/")
+	for _, part := range parts[:len(parts)-1] {
+		p = filepath.Join(p, part)
+		st, err := os.Lstat(p)
+		var d fs.DirEntry
+		if st != nil {
+			d = fs.FileInfoToDirEntry(st)
+		}
+		if err := w.visit(p, d, err); err != nil || st == nil || !st.IsDir() {
+			return "", false, ignoreSkip(err)
+		}
+	}
+	return filepath.Join(p, parts[len(parts)-1]), true, nil
+}
+
+// ignoreSkip: err, but nil for visit's SkipDir (the walk doesn't go in).
+func ignoreSkip(err error) error {
+	if err == filepath.SkipDir {
+		return nil
 	}
 	return err
 }
@@ -254,6 +301,7 @@ type entriesWalk struct {
 	in      storage.Scope
 	see     func(storage.Entry) bool
 	skipped storage.Skipped
+	ended   bool // see answered false
 }
 
 // visit: filepath.WalkDir's function for the entry p (Entries).
@@ -275,7 +323,7 @@ func (w *entriesWalk) visit(p string, d fs.DirEntry, err error) error {
 		w.skipped.Folders = append(w.skipped.Folders, rel)
 		return filepath.SkipDir
 	case !storage.CleanRel(rel):
-		return skipFolder(d)
+		return w.refused(rel, d)
 	}
 	if err := w.ctx.Err(); err != nil {
 		return err
@@ -302,9 +350,24 @@ func (w *entriesWalk) visit(p string, d fs.DirEntry, err error) error {
 		e.Kind, e.Size = storage.KindLink, 0
 	}
 	if !w.see(e) {
+		w.ended = true
 		return filepath.SkipAll
 	}
 	return nil
+}
+
+// refused: visit's answer for rel, which CleanRel refuses: left out, and
+// named in the Skipped where it is in the scope below the top and not
+// git's own .git or .zone (a "git~1": its files are never named, so not
+// all was seen).
+func (w *entriesWalk) refused(rel string, d fs.DirEntry) error {
+	if base := path.Base(rel); strings.Contains(rel, "/") && base != ".git" && base != ".zone" && w.in.Covers(rel) {
+		w.skipped.Entries = append(w.skipped.Entries, fmt.Sprintf("%q: a name the store won't name", rel))
+		if d.IsDir() {
+			w.skipped.Folders = append(w.skipped.Folders, rel)
+		}
+	}
+	return skipFolder(d)
 }
 
 // skipFolder: SkipDir for a folder, nil for anything else (Entries leaves
