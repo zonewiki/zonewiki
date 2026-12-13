@@ -2,8 +2,10 @@ package spaces
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
@@ -64,5 +66,43 @@ func TestChangeSettingsMovedSaysSo(t *testing.T) {
 	}
 	if f, _ := people.ReadConfigFile(wk.ConfigPath()); f == nil || f.Text() != other {
 		t.Error("the other's change was overwritten")
+	}
+}
+
+// A refused change is taken back under the settings file's lock: a host's
+// change made while another holds the lock is waited for and then left as
+// written, never overwritten with the file from before the change.
+func TestSettingsChangeTakenBackWaitsForTheLock(t *testing.T) {
+	wk, _ := spacesConfig(t, "")
+	f, err := people.ReadConfigFile(wk.ConfigPath())
+	if err != nil || f == nil {
+		t.Fatal(f, err)
+	}
+	f.Set("bob", "password", people.HashPassword("bob-pw"))
+	if err := settingsfile.Write(wk.ConfigPath(), f.Text()); err != nil {
+		t.Fatal(err)
+	}
+	h, err := wk.LockSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := make(chan error, 1)
+	go func() { back <- wk.settingsChangeTakenBack(f, true) }()
+	time.Sleep(150 * time.Millisecond) // the take-back waits for the lock meanwhile
+	if text, _, _ := h.Text(); text != f.Text() {
+		h.Unlock()
+		<-back
+		t.Fatal("the change was taken back while another held the settings file's lock")
+	}
+	host := f.Text() + "# the host's\n"
+	if _, err := h.Write(host); err != nil {
+		t.Fatal(err)
+	}
+	h.Unlock()
+	if err := <-back; err == nil {
+		t.Error("taken back onto a file the host changed: no error")
+	}
+	if b, _ := os.ReadFile(wk.ConfigPath()); string(b) != host {
+		t.Errorf("the host's change was overwritten: %q", b)
 	}
 }

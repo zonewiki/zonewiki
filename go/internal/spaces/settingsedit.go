@@ -12,7 +12,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"strings"
 	"time"
@@ -305,20 +304,29 @@ func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit f
 // none where there was none, existed false). An error where the file
 // isn't that after (changed since, by a host or by a naming whose own
 // take-back failed, or a write that failed): the change may be in it, so
-// it isn't "not changed".
+// it isn't "not changed". Under the file's lock (store's LockSettings,
+// taken here: saveConfig has let it go), so a host's command can't land
+// between the compare and the write.
 func (sps *Spaces) settingsChangeTakenBack(f *settingsfile.File, existed bool) error {
-	now, err := os.ReadFile(sps.ConfigPath())
-	if err == nil && string(now) == f.Text() {
-		if existed {
-			err = settingsfile.Write(sps.ConfigPath(), f.Read)
-		} else {
-			err = os.Remove(sps.ConfigPath())
-		}
-		if err == nil {
+	h, err := sps.LockSettings()
+	if err == nil {
+		defer h.Unlock()
+		var now string
+		var there bool
+		now, there, err = h.Text()
+		switch {
+		case err == nil && there && now == f.Text():
+			if existed {
+				_, err = h.Write(f.Read)
+			} else {
+				err = h.Remove()
+			}
+			if err == nil {
+				return nil
+			}
+		case err == nil && (existed && there && now == f.Read || !existed && !there):
 			return nil
 		}
-	} else if existed && err == nil && string(now) == f.Read || !existed && errors.Is(err, fs.ErrNotExist) {
-		return nil
 	}
 	return fmt.Errorf("and %s couldn't be taken back as it was before the change (%v; it may hold the change): look at it",
 		people.ConfigName(), cmp.Or(err, errSettingsMoved))
