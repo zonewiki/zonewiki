@@ -187,6 +187,12 @@ if (textarea && previewPane) {
 
   function appendSaveFields(data) {
     if (sectionHashEl?.value) data.append('file_hash', sectionHashEl.value);
+    // A page from a missing link, made in its space: the save that makes it
+    // points that link here (the server's pointMadeLink).
+    for (const id of ['space-new-on', 'space-new-slug']) {
+      const el = document.getElementById(id);
+      if (el) data.append(el.name, el.value);
+    }
     if (isSectionEdit) {
       data.append('start_char', sectionStartEl.value);
       data.append('end_char', sectionEndEl.value);

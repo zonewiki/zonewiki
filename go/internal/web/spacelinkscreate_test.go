@@ -1,0 +1,60 @@
+package web
+
+import (
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// spaceLinksCreateWiki: alice's diary, in her private space, links to
+// [[Garden]], a page there isn't.
+func spaceLinksCreateWiki(t *testing.T) (*wiki.Wiki, string) {
+	t.Helper()
+	wk := wikitest.New(t, map[string]string{"spaces/~/alice/diary": "# Diary\n\nSee [[Garden]].\n"})
+	wikitest.WithUsers(t, wk, "alice")
+	return wk, filepath.Join(wk.Cfg.Data, "spaces/~/alice/diary.md")
+}
+
+// spaceLinksCreateSave: alice's auto-save of spaces/~/alice/garden, made
+// from the diary's link.
+func spaceLinksCreateSave(wk *wiki.Wiki) *httptest.ResponseRecorder {
+	form := url.Values{"content": {"# Garden\n"}, "link_on": {"spaces/~/alice/diary"}, "link_slug": {"garden"}}
+	r := httptest.NewRequest("POST", "/api/save/spaces/~/alice/garden", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetPathValue("slug", "spaces/~/alice/garden")
+	w := httptest.NewRecorder()
+	web(wk).apiSave(w, withAsker(r, wiki.AsUser("alice"), ""))
+	return w
+}
+
+// The save that makes the page from a missing link points that link at
+// it; one racing it (the link pointed already, the page not yet written)
+// makes the page all the same and points nothing twice.
+func TestSpaceLinksCreateTheFirstSavePointsTheLinkOnce(t *testing.T) {
+	t.Parallel()
+	for name, racing := range map[string]bool{"first": false, "racing": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			wk, diary := spaceLinksCreateWiki(t)
+			if racing {
+				if _, err := wk.LinkNewOp(wiki.AsUser("alice"), "spaces/~/alice/diary", "garden"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if w := spaceLinksCreateSave(wk); w.Code != 200 {
+				t.Fatalf("save: %d %s", w.Code, w.Body)
+			}
+			if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "spaces/~/alice/garden.md")); err != nil {
+				t.Errorf("the page isn't made: %v", err)
+			}
+			if text, _ := os.ReadFile(diary); string(text) != "# Diary\n\nSee [[spaces/~/alice/garden|Garden]].\n" {
+				t.Errorf("diary: %q", text)
+			}
+		})
+	}
+}

@@ -167,7 +167,9 @@ The full rules: [A save keeps new links in the space](../spec/spaces.md#a-save-k
 
 With several users, a link only works for people who can see its target.
 A link from a shared page to your private page is marked 🔒 for you; everyone else sees plain text.
-On a private page, a red link that would make a shared page is marked 🌐, and the editor offers to make the new page private instead.
+On a private page or a space's, a red link makes the new page in that space: its editor says **This new page will be a page of @dev** (or **in your private space**), and the link on your page points at the new page once you save it.
+**Make it shared instead** opens the editor of the shared page.
+Where you can't make pages in that space, the red link is marked 🌐: it makes a shared page, and its editor says so.
 [Teams](teams.md) explains private pages and spaces in full.
 
 ## Renaming a page

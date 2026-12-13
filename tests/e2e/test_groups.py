@@ -156,7 +156,9 @@ def test_completion_offers_what_every_reader_of_the_page_sees(alice, wiki):
     alice.goto("/edit/spaces/dev/standup")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")
-    expect(items).to_have_text([re.compile("^New page for @dev: secret"), "secretplans", "👥 spaces/dev/secretroadmap"])
+    # The group's pages before the shared ones; a new shared page after the group's offer.
+    expect(items).to_have_text([re.compile("^New page for @dev: secret"), re.compile("^New shared page: secret"),
+                                "👥 spaces/dev/secretroadmap", "secretplans"])
     alice.keyboard.press("Enter")
     expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"\[\[spaces/dev/secret\|secret\]\]"))
     alice.goto("/edit/notes")
@@ -166,30 +168,48 @@ def test_completion_offers_what_every_reader_of_the_page_sees(alice, wiki):
     alice.goto("/edit/spaces/~/alice/secretdiary")       # hers alone: all she sees
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secretr")
-    expect(items).to_have_text([re.compile("^New private page: secretr"), "👥 spaces/dev/secretroadmap"])
+    expect(items).to_have_text([re.compile("^New private page: secretr"), re.compile("^New shared page: secretr"),
+                                "👥 spaces/dev/secretroadmap"])
 
 
-def test_a_new_shared_page_from_a_groups_page_says_so(alice, wiki):
-    """A link on a group's page to a page there isn't opens the editor of a
-    shared page, which says so and makes it the group's with one click: the
-    link is pointed at the page in the group's folder."""
+def test_completion_offers_a_new_shared_page_from_the_wikis_top(alice, wiki):
+    """`[[idea` on a group's page also offers the shared page idea, written
+    [[/idea|idea]]: the preview links it to the shared page."""
+    wiki.write(layout.space("dev", "standup"), "# Standup\n\n")
+    alice.goto("/edit/spaces/dev/standup")
+    alice.keyboard.press("Control+End")
+    alice.keyboard.type("[[idea")
+    alice.locator(".wikilink-ac-item", has_text="New shared page: idea").click()
+    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"\[\[/idea\|idea\]\]"))
+    expect(alice.locator('#editor-preview a.wikilink-missing[href^="/page/idea?"]')).to_have_count(1)
+
+
+def test_a_new_page_from_a_groups_page_is_made_there(alice, wiki):
+    """A link on a group's page to a page there isn't opens the editor of
+    the page in the group's folder, which says so; its first save makes it
+    and points the link there. Make it shared instead: the shared page's
+    editor, as before."""
     wiki.write(layout.space("dev", "standup"), "# Standup\n\nSee [[Garden]] and [[Orchard]].\n")
     alice.goto("/page/spaces/dev/standup")
-    link = alice.locator("a.wikilink-shared-new").first
-    expect(link).to_have_attribute("title", "Creates a shared page")
-    link.click()
-    alice.wait_for_url("**/edit/garden?from=group:dev&on=spaces%2Fdev%2Fstandup")
+    expect(alice.locator("a.wikilink-shared-new")).to_have_count(0)
+    alice.locator("a.wikilink-missing", has_text="Garden").click()
+    alice.wait_for_url("**/edit/spaces/dev/garden?on=spaces%2Fdev%2Fstandup&link=garden")
+    banner = alice.locator("#space-new-banner")
+    expect(banner).to_contain_text("This new page will be a page of @dev")
+    assert "spaces/dev/garden" not in wiki.read(layout.space("dev", "standup"))      # nothing written yet
+    alice.keyboard.press("Control+End")
+    alice.keyboard.type("Beds.")
+    alice.get_by_role("button", name="Done").click()
+    alice.wait_for_url("**/page/spaces/dev/garden")
+    assert wiki.read(layout.space("dev", "standup")) == "# Standup\n\nSee [[spaces/dev/garden|Garden]] and [[Orchard]].\n"
+    # Make it shared instead: the shared page's editor, with its note.
+    alice.goto("/page/spaces/dev/standup")
+    alice.locator("a.wikilink-missing", has_text="Orchard").click()
+    alice.wait_for_url("**/edit/spaces/dev/orchard?**")
+    alice.locator("#space-new-banner").get_by_role("link", name="Make it shared instead").click()
+    alice.wait_for_url("**/edit/orchard?from=group:dev&on=spaces%2Fdev%2Fstandup")
     banner = alice.locator("#shared-new-banner")
     expect(banner).to_contain_text("This new page is shared")
-    banner.get_by_role("button", name="Make it a page of @dev").click()
-    alice.wait_for_url("**/edit/spaces/dev/garden")
-    expect(alice.locator("#shared-new-banner")).to_have_count(0)
-    assert wiki.read(layout.space("dev", "standup")) == "# Standup\n\nSee [[spaces/dev/garden|Garden]] and [[Orchard]].\n"
-    # Keep shared: the note goes, the page is everyone's.
-    alice.goto("/page/spaces/dev/standup")
-    alice.locator("a.wikilink-shared-new").click()
-    alice.wait_for_url("**/edit/orchard?**")
-    banner = alice.locator("#shared-new-banner")
     banner.get_by_role("button", name="Keep shared").click()
     expect(banner).to_have_count(0)
 

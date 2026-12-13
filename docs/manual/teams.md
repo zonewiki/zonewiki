@@ -118,7 +118,7 @@ A wiki that had groups before spaces came has a space for each group's folder, n
 A new group gets no folder: a group is only people ([Groups](#groups), below).
 If you're in a space, it has a pill in the module switcher (`g g`), called by its title, which opens its home page; with several, it says **Spaces** and opens a menu of them (with a field to find one when there are more than ten).
 
-Make a page for the space from a link on one of its pages: there `[[` offers "New page for @dev", and a red link's editor offers **Make it a page of @dev**.
+Make a page for the space from a link on one of its pages: there `[[` offers "New page for @dev", and a red link opens the editor of the page in the space (**This new page will be a page of @dev**); **Make it shared instead** makes it a page everyone sees.
 A space's pages show 👥 and the space's title (**👥 Dev team**) beside their own, and files you upload to them stay with the space.
 The space's title at the start of their breadcrumb lists the space's pages, folder by folder, with **New page here** for whoever writes in it ([A folder's pages](navigation.md#a-folders-pages)), and for a folder in it **Move folder…**, which moves the folder's pages to a folder in another space you write in, asked as a page's move is ([Moving a page to more or fewer readers](#moving-a-page-to-more-or-fewer-readers)).
 

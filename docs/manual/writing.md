@@ -71,7 +71,7 @@ On a narrow window the bar scrolls sideways.
 Use the arrow keys and Enter or Tab to pick one, Esc to close the list.
 
 With several users the list adapts to where you are writing.
-On a private page it ends with **New private page: …**, and on a space's page it starts with **New page for @name: …**.
+On a private page it offers **New private page: …**, and on a space's page it starts with **New page for @name: …**; after it comes **New shared page: …**, for a page everyone sees, and the space's own pages are listed before the others.
 On a shared page your private pages aren't offered, since others couldn't follow the link.
 
 ### Emoji

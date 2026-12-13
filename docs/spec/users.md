@@ -1472,6 +1472,7 @@ Links never have to be unlinked: they follow on every page and in every task who
 
 #### A new shared page from a private page
 
+Where you may make the page in your folder, such a link leads to the page there instead (A new page from a link in `docs/spec/spaces.md`); what follows holds where you may not, and for the shared page's editor reached by **Make it shared instead**.
 On a page in your private folder a link to a page that doesn't exist and isn't private is marked (`wikilinker`'s `from` in `go/internal/web/render.go`, `SharedNewOffer` in `go/internal/access/private.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
 the live preview marks them too, the editor sending `?page=` to `/api/preview`) and carries `?from=private` (`/page/<slug>?from=private`, kept by the redirect to `/edit/<slug>?from=private`).
 The link also says which page it is on (`&on=<slug>`), so that editor (a new page only) shows a note above the text, **🌐 This new page is shared: everyone who uses the wiki will see it.**, with **Make it private** and **Keep shared** (just dismisses it, not remembered).
@@ -1878,7 +1879,7 @@ Not within the group, and not into a group that includes it.
 To the others the link is its words.
 
 **A new page from a group's page** (`NewFrom`, `SharedNewOffer`): a link there to a page that doesn't exist and would be shared is marked 🌐 ("Creates a shared page") and carries `?from=group:<name>`; the editor it opens says **🌐 This new page is shared …**, with **Make it a page of @dev** (the link is pointed at `spaces/dev/<name>` and the editor opens for that page) and **Keep shared**, as from a private page; to who reads the space alone the editor offers neither, as its page couldn't be made there.
-**`[[` completion** on a group's page offers a new page in the group's folder first ("New page for @dev: …"), and of the pages there are those every reader of the page sees: the shared ones and that group's, not your private ones nor another group's; on a shared page nothing of a group's (`js/completion.js`).
+**`[[` completion** on a group's page offers a new page in the group's folder first ("New page for @dev: …"), then a new shared page ("New shared page: …"), and of the pages, the group's first, there are those every reader of the page sees: the shared ones and that group's, not your private ones nor another group's; on a shared page nothing of a group's (`js/completion.js`).
 **`/new`** (the form without JavaScript) asks someone in a group whom the page is **For**: everyone, one of their groups, only them (`for=group:<name>`, `for=private`; `createPage`), each where they write (`SpacesWritten`: not a space, nor the main space, they only read); someone in no group has the Private box, as before.
 
 ### A group's uploads

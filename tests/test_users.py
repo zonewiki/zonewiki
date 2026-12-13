@@ -517,13 +517,13 @@ class TestSharedNewPage:
     def test_a_link_to_a_new_shared_page_is_marked(self, alice):
         body = self.view(alice, layout.own("alice", "diary"))
         on = "&amp;on=spaces%2F~%2Falice%2Fdiary"                  # the page the link is on (Make it private)
-        assert (f'<a href="/page/garden?from=private{on}" class="wikilink wikilink-missing wikilink-shared-new" '
-                'title="Creates a shared page">Garden</a>') in body
-        assert f'<a href="/page/garden?from=private{on}#beds" class="wikilink wikilink-missing wikilink-shared-new"' in body
+        # She makes pages here: the new page is made here (tests/test_space_links_create.py), nothing to warn of.
+        assert f'<a href="/page/garden?from=private{on}" class="wikilink wikilink-missing">Garden</a>' in body
+        assert f'<a href="/page/garden?from=private{on}#beds" class="wikilink wikilink-missing"' in body
         # an existing page, a new private page, another user's: nothing to warn of
         assert '<a href="/page/plans" class="wikilink">Plans</a>' in body
         assert 'href="/page/spaces/~/alice/later?on=spaces%2F~%2Falice%2Fdiary" class="wikilink wikilink-missing">' in body
-        assert body.count("wikilink-shared-new") == 2
+        assert body.count("wikilink-shared-new") == 0
 
     def test_a_shared_page_marks_nothing(self, alice):
         assert "wikilink-shared-new" not in self.view(alice, "plans") and "from=private" not in self.view(alice, "plans")
@@ -531,7 +531,7 @@ class TestSharedNewPage:
     def test_the_preview_marks_by_the_page_it_is_for(self, alice):
         def preview(query):
             return alice.post(f"/api/preview{query}", data="[[Garden]]", headers=HOST).data.decode()
-        assert "wikilink-shared-new" in preview("?page=spaces/~/alice/diary")
+        assert "from=private" in preview("?page=spaces/~/alice/diary")
         assert "wikilink-shared-new" not in preview("")
         assert "wikilink-shared-new" not in preview("?page=plans")
         assert "wikilink-shared-new" not in preview("?page=spaces/~/bob/x")   # not hers
@@ -542,7 +542,7 @@ class TestSharedNewPage:
         assert alice.get("/page/garden", headers=HOST).headers["Location"] == "/edit/garden"
         assert alice.get("/page/garden?from=nonsense", headers=HOST).headers["Location"] == "/edit/garden"
         resp = alice.get("/page/garden?from=private&on=spaces/~/alice/diary", headers=HOST)
-        assert resp.headers["Location"] == "/edit/garden?from=private&on=spaces%2F~%2Falice%2Fdiary"
+        assert resp.headers["Location"] == "/edit/spaces/~/alice/garden?on=spaces%2F~%2Falice%2Fdiary&link=garden"
 
     def test_make_it_private_points_the_link_there(self, alice, git_wiki_dir):
         """The editor of a new shared page, reached by a link on a private

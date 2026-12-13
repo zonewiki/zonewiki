@@ -32,7 +32,8 @@ import (
 // a page of a group, a link to a missing page that would be shared is marked
 // (wikilink-shared-new) and carries ?from=private or ?from=group:<name>, so
 // the editor it opens warns that the new page is shared and offers it in
-// that folder; a link to a page not every reader of this one sees (from a
+// that folder; where the reader may make the page in that folder, the
+// link leads to its editor there (pageNotThere) and isn't marked; a link to a page not every reader of this one sees (from a
 // shared page to the user's private page or a group's, from a group's page
 // to another group's) is marked (wikilink-private with 🔒 for a private
 // target, wikilink-group with 👥 for a group's), since the others see it as
@@ -70,8 +71,12 @@ func (sv *Server) wikilinker(rq *wiki.Req, slugs map[string]bool, from string) f
 				query = "?on=" + url.QueryEscape(from)
 			}
 			if from != "" && !source.Shared() && target.Shared() {
-				css += " wikilink-shared-new"
-				query, title = "?from="+wiki.NewFrom(source)+"&amp;on="+url.QueryEscape(from), ` title="Creates a shared page"`
+				query = "?from=" + wiki.NewFrom(source) + "&amp;on=" + url.QueryEscape(from)
+				// Made in the page's own space where the reader makes pages
+				// there (pageNotThere); else it would be shared: marked.
+				if there := source.LinkedFolder() + "/" + slug; source.LinkedFolder() == "" || slugs[there] || !sv.wk.CanWrite(rq.User, there) {
+					css, title = css+" wikilink-shared-new", ` title="Creates a shared page"`
+				}
 			}
 		} else if from != "" && !sv.wk.Within(source, target) {
 			// Not every reader of this page sees the target: marked for who does.

@@ -12,10 +12,20 @@
         points the link at one of them (POST /relink) and opens it. */}}
     {{- if .SameName}}
     <div class="shared-new-banner" id="same-name-banner" role="note">
-      <span>Did you mean {{range $i, $s := .SameName}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}? The link points at <code>{{.Slug}}</code>, which isn't there.</span>
-      <form method="post" action="/relink" class="conflict-actions"><input type="hidden" name="slug" value="{{.Slug}}"><input type="hidden" name="on" value="{{.LinkOn}}">
+      <span>Did you mean {{range $i, $s := .SameName}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}? The link points at <code>{{or .SpaceNew .Slug}}</code>, which isn't there.</span>
+      <form method="post" action="/relink" class="conflict-actions"><input type="hidden" name="slug" value="{{or .SpaceNew .Slug}}"><input type="hidden" name="on" value="{{.LinkOn}}">
         {{- range .SameName}}<button type="submit" class="btn btn-small btn-primary" name="target" value="{{.}}">Link to {{.}}</button>{{end -}}
         <button type="button" class="btn btn-small" id="same-name-new">Write a new page</button></form>
+    </div>
+    {{- end}}
+    {{- /* A new page from a missing link on a page of a space they write in
+        is made in that space (pageNotThere sent the link here): say so, and
+        offer the shared page instead. The link is pointed here at the first
+        save (link_on, link_slug below; pointMadeLink). */}}
+    {{- if .SpaceNew}}
+    <div class="shared-new-banner" id="space-new-banner" role="note">
+      <span>{{if .OfferGroup}}👥 This new page will be a page of @{{.OfferGroup}}{{else}}🔒 This new page will be in your private space{{end}}: the link on <code>{{.LinkOn}}</code> points here once it is saved.</span>
+      <span class="conflict-actions"><a class="btn btn-small" id="space-new-shared" href="{{.SharedHref}}">Make it shared instead</a></span>
     </div>
     {{- end}}
     {{- if .PrivateOffer}}
@@ -76,6 +86,10 @@
     <form id="editor-form" method="post" action="{{url "edit" .Slug}}">
       {{- /* The file's hash, for conflict detection (whole page and section edits). */}}
       <input type="hidden" name="file_hash" id="section-file-hash" value="{{.FileHash}}">
+      {{- if .SpaceNew}}
+      <input type="hidden" name="link_on" id="space-new-on" value="{{.LinkOn}}">
+      <input type="hidden" name="link_slug" id="space-new-slug" value="{{.SpaceNew}}">
+      {{- end}}
       {{- if .HasSection}}
       <input type="hidden" name="start_char" id="section-start-char" value="{{.StartChar}}">
       <input type="hidden" name="end_char" id="section-end-char" value="{{.EndChar}}">

@@ -117,6 +117,8 @@ Slugs are fetched once from `/api/pages`, shared by every field.
   The offer is the **first** suggestion, so Enter makes the private page, unless what you typed is exactly an existing page's name: that page stays first and the offer follows.
   The offer is left out for a name that exists in your folder, one with `|` or `#`, or one starting `spaces/`.
   It only inserts text; the page exists once you open the link.
+- **After the space's offer** (a private page or a group's) comes **New shared page: <what you typed>**, which inserts `[[/<slug>|<what you typed>]]`: the leading `/` is the wiki's top, so the link names the shared page outright; left out where that shared page exists (it is listed then).
+- **The current space's pages come first** among the pages that match, then the rest, at most eight (`matching` in `public/js/completion.js`).
 - **On a shared page** (and in a shared task's title or notes) your private pages are not listed at all, and no new-private offer is made:
   other users couldn't follow a link to one (see Private pages in `docs/spec/users.md`).
   To start a private page from a shared page, write `[[spaces/~/<you>/name]]` yourself.

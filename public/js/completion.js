@@ -214,16 +214,27 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   // `[[idea` on a private page or a group's: a new page in its folder. It comes first (so
   // Enter makes it), unless what is typed names a page exactly: then that
   // page stays first and the offer follows. Left out for a name that exists
-  // in the folder.
+  // in the folder. After it, a new shared page of the name, as [[/idea|idea]]
+  // (a leading / is the wiki's top: mdtext.ToSlug), left out where that
+  // page exists (it is among the pages found).
   function newPrivate(q, found) {
     const folder = privateFolder(), name = q.trim();
-    if (!folder || !name || /[|#]/.test(name) || /^spaces\//i.test(name)) return found;
-    const slug = `${folder}/${toSlug(name)}`;
-    if (slug === `${folder}/` || wikiPages.includes(slug)) return found;
+    if (!folder || !name || /[|#]/.test(name) || /^[/]|^spaces\//i.test(name)) return found;
+    const exact = toSlug(name), slug = `${folder}/${exact}`;
+    if (!exact) return found;
+    const shared = wikiPages.includes(exact) ? [] : [{ value: `/${exact}|${name}`, label: `New shared page: ${name}`, meta: exact }];
+    if (wikiPages.includes(slug)) return [...found, ...shared];
     const space = folder.slice('spaces/'.length), group = space.startsWith('~') ? '' : space;
     const offer = { value: `${slug}|${name}`, label: group ? `New page for @${group}: ${name}` : `New private page: ${name}`, meta: slug };
-    const exact = toSlug(name);
-    return found.includes(exact) ? [exact, offer, ...found.filter(p => p !== exact)] : [offer, ...found];
+    return found.includes(exact) ? [exact, offer, ...shared, ...found.filter(p => p !== exact)] : [offer, ...shared, ...found];
+  }
+
+  // The pages offered that match q, the current space's first (its folder:
+  // privateFolder), at most eight.
+  function matching(q) {
+    const folder = privateFolder(), mine = p => !!folder && p.startsWith(folder + '/');
+    const found = offered().filter(p => p.includes(q.toLowerCase()));
+    return [...found.filter(mine), ...found.filter(p => !mine(p))].slice(0, 8);
   }
 
   function update(onlyIfFocused = false) {
@@ -236,8 +247,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
     const matches = kind === 'task' ? taskAcMatches(q, () => update(true))
       : kind === 'emoji' ? emojiMatches(q, () => update(true))
       : kind === 'mention' ? mentionMatches(slugNow() || '', q, () => update(true))
-      : (found => kind === 'wikilink' ? newPrivate(q, found) : found)(
-          offered().filter(p => p.includes(q.toLowerCase())).slice(0, 8));
+      : (found => kind === 'wikilink' ? newPrivate(q, found) : found)(matching(q));
     if (matches.length) show(matches); else hide();
   }
 

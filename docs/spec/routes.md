@@ -56,6 +56,7 @@ It returns 200 `{ file_hash }`, or 409 `{ error: "page_changed" }` when the line
 
 `POST /link-new` takes `slug` (the new page) and `on` (the page the link is on).
 It points the link there and redirects to the editor of the page in the folder.
+`GET /page/<slug>` of a missing page with `on=<page of a space>`, where the user may make `slug` in that space, redirects to `/edit/spaces/<space>/<slug>?on=<page>&link=<slug>` and writes nothing; that page's first save (`POST /edit/…` or `/api/save/…` with `link_on`, `link_slug`) points the link (A new page from a link in `docs/spec/spaces.md`).
 
 #### A missing page's link pointed elsewhere
 

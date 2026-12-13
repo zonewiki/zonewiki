@@ -670,7 +670,7 @@ def test_a_link_is_marked_where_not_every_reader_of_the_page_sees_its_target(cli
     assert _until(lambda: "wide" in marks(layout.space("dev", "standup")) and "other" in marks(layout.space("dev", "standup")))
     plain, private = ("", ""), ("-private", "Links to a private page: others see plain text")
     of = lambda g: ("-group", f"Links to a page of @{g}: others see plain text")  # noqa: E731
-    new = ("-missing -shared-new", "Creates a shared page")
+    new = ("-missing", "")      # made in the page's own space, where she makes pages (tests/test_space_links_create.py)
     assert marks("plans") == {"diary": of("dev"), "own": private, "wide": of("product"), "other": of("ops"), "plans": plain,
                               "brand-new": ("-missing", "")}
     assert set(marks("").values()) == {plain, ("-missing", "")}              # text on no page (a task's): nothing is marked

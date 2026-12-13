@@ -447,7 +447,7 @@ def test_completion_offers_a_new_private_page_on_a_private_page(alice, wiki):
     alice.goto("/edit/spaces/~/alice/diary")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("See [[Garden beds")
-    item = alice.locator(".wikilink-ac-item")
+    item = alice.locator(".wikilink-ac-item").first
     expect(item).to_have_text(re.compile(r"New private page: Garden beds"))
     alice.keyboard.press("Enter")
     expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"See \[\[spaces/~/alice/garden-beds\|Garden beds\]\]"))
@@ -481,7 +481,7 @@ def test_the_offer_comes_first_unless_the_name_is_an_existing_page(alice, wiki):
     items = alice.locator(".wikilink-ac-item")
     # Partly typed: the offer first, so Enter makes the private page.
     alice.keyboard.type("[[gard")
-    expect(items).to_have_text([re.compile("^New private page: gard"), "garden", "gardening"])
+    expect(items).to_have_text([re.compile("^New private page: gard"), re.compile("^New shared page: gard"), "garden", "gardening"])
     alice.keyboard.press("Enter")
     expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"\[\[spaces/~/alice/gard\|gard\]\]"))
     # A whole page name: that page first (even when others sort before it), the offer second.
@@ -510,11 +510,14 @@ def diary(alice, wiki):
     return alice
 
 
-def test_the_link_is_marked_and_opens_a_warning_editor(diary):
-    link = diary.locator("a.wikilink-shared-new")
-    expect(link).to_have_attribute("title", "Creates a shared page")
-    assert "\U0001F310" in link.evaluate("el => getComputedStyle(el, '::after').content")
-    link.click()
+def test_the_link_opens_the_private_pages_editor(diary):
+    """Her own space: the new page is made there, not marked as shared;
+    Make it shared instead leads to the shared page's editor, which warns."""
+    expect(diary.locator("a.wikilink-shared-new")).to_have_count(0)
+    diary.locator("a.wikilink-missing", has_text="Garden").click()
+    diary.wait_for_url("**/edit/spaces/~/alice/garden?on=**&link=garden")
+    expect(diary.locator("#space-new-banner")).to_contain_text("This new page will be in your private space")
+    diary.locator("#space-new-banner").get_by_role("link", name="Make it shared instead").click()
     diary.wait_for_url("**/edit/garden?from=private&on=**")
     banner = diary.locator("#shared-new-banner")
     expect(banner).to_contain_text("This new page is shared")
@@ -527,12 +530,13 @@ def test_the_link_is_marked_and_opens_a_warning_editor(diary):
     expect(diary.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=5000)
 
 
-def test_the_editors_preview_marks_the_link_too(alice, wiki):
+def test_the_editors_preview_leads_to_the_private_page_too(alice, wiki):
     wiki.write(layout.own("alice", "diary"), "# Diary\n\n")
     alice.goto("/edit/spaces/~/alice/diary")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("See [[Garden]]")
-    expect(alice.locator("#editor-preview a.wikilink-shared-new")).to_have_count(1)
+    expect(alice.locator('#editor-preview a.wikilink-missing[href*="from=private"]')).to_have_count(1)
+    expect(alice.locator("#editor-preview a.wikilink-shared-new")).to_have_count(0)
 
 
 # ── Private pages are not offered where the text is shared ───────────────────
@@ -549,7 +553,8 @@ def test_completion_lists_private_pages_only_on_private_pages(alice, wiki):
     alice.goto("/edit/spaces/~/alice/secretdiary")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")
-    expect(items).to_have_text([re.compile("^New private page: secret"), "secretplans", layout.own("alice", "secretdiary")])
+    expect(items).to_have_text([re.compile("^New private page: secret"), re.compile("^New shared page: secret"),
+                                layout.own("alice", "secretdiary"), "secretplans"])
 
 
 def test_a_typed_link_from_a_shared_page_to_a_private_one_is_marked(alice, wiki):
