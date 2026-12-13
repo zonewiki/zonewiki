@@ -1,6 +1,8 @@
 package content
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,7 +63,10 @@ func TestAStartDropsCutTempsAndNothingElse(t *testing.T) {
 	}
 	kept = append(kept, "notes/.l.md.tmp-2", "notes/.d.tmp-9")
 
-	marks := cn.SweepAtStart(time.Now().Add(-time.Hour))
+	marks, err := cn.SweepAtStart(time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if strings.Join(marks, ",") != "~odd/" {
 		t.Errorf("the stray marks: %q", marks)
 	}
@@ -252,5 +257,39 @@ func TestAStartLogsCutPacksItCantTake(t *testing.T) {
 		if !pagefiles.Exists(filepath.Join(packs, "tmp_pack_stuck")) {
 			t.Errorf("mode %o: the pack taken away", mode)
 		}
+	}
+}
+
+// A start clears .zone/aside, where landings a stop cut off left the old
+// files they set aside (a landing's folder, its files), said in the log;
+// the rest of .zone stays. One that can't be cleared (a folder in it that
+// may not be written) is an error, never "nothing left".
+func TestSweepAtStartClearsTheAsides(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	putFile(t, cn, ".zone/aside/x1/0", []byte("a private file"))
+	putFile(t, cn, ".zone/keep", []byte("k"))
+	logged := stderrOf(t, func() {
+		if _, err := cn.SweepAtStart(time.Now()); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := os.Lstat(filepath.Join(cn.Cfg.Data, ".zone", "aside")); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(logged, "1 landings") {
+		t.Errorf(".zone/aside after a start: %v; the log: %q", err, logged)
+	}
+	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, ".zone", "keep")) {
+		t.Error("the start took away .zone/keep")
+	}
+	putFile(t, cn, ".zone/aside/x2/0", []byte("a private file"))
+	stuck := filepath.Join(cn.Cfg.Data, ".zone", "aside", "x2")
+	if err := os.Chmod(stuck, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(stuck, 0o755) })
+	if err := os.WriteFile(filepath.Join(stuck, "probe"), nil, 0o644); err == nil {
+		t.Skip("a read-only folder keeps nobody out here (root?)")
+	}
+	if _, err := cn.SweepAtStart(time.Now()); err == nil || !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("a sweep that can't clear .zone/aside: %v; want its error", err)
 	}
 }

@@ -148,8 +148,13 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	wk.MendTaskFiles()    // a task's files outside its space's folder go there (taskfilesmend.go)
 	wk.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
 	// The start's one walk of the wiki: the temp files of writes a kill
-	// cut off, and the pages with a "~" where none may be (cuttemps.go).
-	if line := wk.StrayMarksLine(wk.SweepAtStart(processStart)); line != "" {
+	// cut off, and the pages with a "~" where none may be; before it the
+	// old files the landings a stop cut off set aside (cuttemps.go).
+	marks, err := wk.SweepAtStart(processStart)
+	if err != nil {
+		Fatal(err)
+	}
+	if line := wk.StrayMarksLine(marks); line != "" {
 		oplog.Logf("%s", line)
 	}
 	wk.ensureHomePage()

@@ -1,10 +1,15 @@
 // What a start takes away of the writes a kill cut off before their
 // rename: their temp files (atomicfile.TempGlob) in the pages' folders and
-// the uploads' (SweepAtStart), found by the start's one walk of the wiki.
+// the uploads' (SweepAtStart), found by the start's one walk of the wiki;
+// and the old files the landings a stop cut off set aside (.zone/aside,
+// sweepAsides).
 
 package content
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,8 +32,12 @@ import (
 // them all), nor in a repository of a person's own inside the wiki
 // (cutTempsInnerRepo), is taken away; and the packs a stopped git left in
 // the repository (cutPacks). A folder that can't be read is said in the
-// log and left.
-func (cn *Content) SweepAtStart(before time.Time) []string {
+// log and left. First .zone/aside is cleared (sweepAsides): an error
+// where it can't be, which ends the start.
+func (cn *Content) SweepAtStart(before time.Time) ([]string, error) {
+	if err := sweepAsides(cn.Cfg.Data); err != nil {
+		return nil, err
+	}
 	marks, temps := cn.StartWalk()
 	for _, glob := range place.UploadFolderGlobs() {
 		dirs, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, filepath.FromSlash(glob)))
@@ -55,7 +64,31 @@ func (cn *Content) SweepAtStart(before time.Time) []string {
 		}
 	}
 	cutPacks(cn.Cfg.Data, before)
-	return marks
+	return marks, nil
+}
+
+// sweepAsides: .zone/aside, where the git store's landings set their old
+// files aside (gitstore's aside.go), cleared, said in the log where a
+// stop had left any: at start only, before anything lands (never while
+// serving, where a landing's asides are its take-back). An error where it
+// can't be cleared: a private space's file would lie there on, out of
+// sight.
+func sweepAsides(data string) error {
+	dir := filepath.Join(data, ".zone", "aside")
+	left, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err == nil {
+		err = os.RemoveAll(dir)
+	}
+	if err != nil {
+		return fmt.Errorf("can't clear %s, the old files of landings a stop cut off: %w", dir, err)
+	}
+	if len(left) > 0 {
+		oplog.Logf("cleared %s: the old files of %d landings a stop cut off", dir, len(left))
+	}
+	return nil
 }
 
 // cutPacks: the packs a git add or repack stopped while it wrote them left
