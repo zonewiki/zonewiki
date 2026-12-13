@@ -183,11 +183,12 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 			return "", err
 		},
 		"CommitDrafts": func(cn *Content) (string, error) {
-			said := stderrOf(t, cn.CommitDrafts)
+			var err error
+			said := stderrOf(t, func() { err = cn.CommitDrafts() })
 			if !strings.Contains(said, "alice's draft of p.md") {
 				return said, nil
 			}
-			return said, os.ErrInvalid
+			return said, err
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

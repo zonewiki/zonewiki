@@ -6,6 +6,7 @@
 package content
 
 import (
+	"errors"
 	"path/filepath"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
@@ -15,35 +16,39 @@ import (
 // CommitDrafts commits every draft in its author's name (CommitMessage: "Save <slug>"),
 // before Zonewiki exits idle: who wrote an uncommitted text is only in memory,
 // and the next Zonewiki would commit it in the name of whoever writes next. A
-// commit that fails is said and stops nothing: the text is in its file.
+// commit that fails is logged and stops nothing: the text is in its file;
+// the errors are returned joined.
 // A task file (a task write placed and not committed) is committed as a
-// task write's catch-up commits it (catchUpTasks: its writer's name, the
-// tasks it changed named), under the task files' lock, taken after
-// PagesMu as every write takes it; a task's upload or a registry is
-// committed as any other draft.
-func (cn *Content) CommitDrafts() {
+// task write's catch-up commits it (landTaskDrafts: its writer's name,
+// Zonewiki's for its own, the tasks it changed named), under the task
+// files' lock, taken after PagesMu as every write takes it; a task's
+// upload or a registry is committed as any other draft.
+func (cn *Content) CommitDrafts() error {
 	cn.PagesMu.Lock()
 	defer cn.PagesMu.Unlock()
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	authors := cn.Drafts()
-	var taskPaths []string
+	taskDrafts := map[string][]string{}
+	var errs []error
 	for _, rel := range tasksyntax.SortedKeys(authors) {
+		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		if _, ok := cn.TaskFiles.FileOwner(rel); ok {
-			taskPaths = append(taskPaths, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
+			taskDrafts[authors[rel]] = append(taskDrafts[authors[rel]], path)
 			continue
 		}
-		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		if held, err := cn.IsUncommitted(path); err != nil {
 			// Nothing written or thrown away: the text stays in its file.
 			oplog.Logf("%s's draft of %s: %v", authors[rel], rel, err)
+			errs = append(errs, err)
 			continue
 		} else if !held {
 			continue
 		}
 		if err := cn.commitThere(authors[rel], history.CommitMessage(rel), path); err != nil {
 			oplog.Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
+			errs = append(errs, err)
 		}
 	}
-	cn.catchUpTasks(taskPaths)
+	return errors.Join(append(errs, cn.landTaskDrafts(taskDrafts))...)
 }

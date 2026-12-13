@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -78,5 +79,96 @@ func TestCommitDraftsCommitsAFailedTaskLandingInItsWritersName(t *testing.T) {
 	last := cn.RunGit("log", "-1", "--format=%an%n%B").Stdout
 	if !strings.HasPrefix(last, "bob\n") || !strings.Contains(last, "Task: "+peas.ID) || strings.Contains(last, beans) {
 		t.Errorf("bob's write carries more than bob's task %s:\n%s", peas.ID, last)
+	}
+}
+
+// taskDraftFailing: cn with every placing landing's commit failing while
+// *fail holds.
+func taskDraftFailing(cn *Content, fail *bool) {
+	cn.Steps = func(step store.Step, l store.Landing) error {
+		if *fail && step == store.StepCommit && len(l.Writes) > 0 {
+			return errors.New("git commit failed")
+		}
+		return nil
+	}
+}
+
+// taskDraftsLeft: the task files git has uncommitted, by DraftAuthor
+// (the paths).
+func taskDraftsLeft(cn *Content) map[string]string {
+	left := map[string]string{}
+	for _, line := range strings.Split(cn.RunGit("status", "--porcelain", "-uall").Stdout, "\n") {
+		if f := strings.TrimSpace(line); len(f) > 3 && tasksyntax.IsTaskFile(f[3:]) {
+			p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(f[3:]))
+			left[cn.DraftAuthor(p)] = p
+		}
+	}
+	return left
+}
+
+func TestCommitDraftsGoesOnPastAnUnreadableTaskDraft(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	fail := true
+	taskDraftFailing(cn, &fail)
+	for _, user := range []string{"alice", "bob"} {
+		if _, err := taskDraftCreate(cn, user, user+"'s beans"); err == nil {
+			t.Fatalf("%s's task write's commit didn't fail", user)
+		}
+	}
+	left := taskDraftsLeft(cn)
+	alicePath, bobPath := left["alice"], left["bob"]
+	if alicePath == "" || bobPath == "" || alicePath == bobPath {
+		t.Fatalf("not one task file left as alice's and one as bob's: %v", left)
+	}
+	peas := taskDraftID(t, bobPath, "bob's beans")
+	if err := os.WriteFile(alicePath, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fail = false
+	if err := cn.CommitDrafts(); err == nil {
+		t.Error("CommitDrafts said nothing of alice's unreadable task draft")
+	}
+	for user, path := range map[string]string{"alice": alicePath, "bob": bobPath} {
+		rel, _ := cn.WikiRel(path)
+		if must(cn.IsUncommitted(path)) {
+			t.Fatalf("%s's task draft %s left uncommitted", user, rel)
+		}
+		got := cn.RunGit("log", "-1", "--format=%an%n%B", "--", rel).Stdout
+		if !strings.HasPrefix(got, user+"\n") {
+			t.Errorf("%s's task draft committed otherwise than as %s's:\n%s", user, user, got)
+		}
+		if user == "alice" && strings.Contains(got, "Task: ") || user == "bob" && !strings.Contains(got, "Task: "+peas) {
+			t.Errorf("%s's task draft committed with the wrong Task: lines:\n%s", user, got)
+		}
+	}
+}
+
+func TestCommitDraftsCommitsZonewikisOwnTaskDraftAsZonewikis(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	fail := true
+	taskDraftFailing(cn, &fail)
+	rel := "_tasks/tasks.json"
+	text := `[{"id":"t1","title":"Mend the fence","status":"open"}]` + "\n"
+	// As ArchiveOldClosed lands at start: by Zonewiki itself.
+	cn.PageStore()
+	if _, err := cn.TaskFiles.Land("", "Rewrite the task files", nil, storage.Landing{Writes: []storage.Write{{Rel: rel, Text: &text}}}); err == nil {
+		t.Fatal("Zonewiki's task landing's commit didn't fail")
+	}
+	fail = false
+	if err := cn.CommitDrafts(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+	if must(cn.IsUncommitted(path)) {
+		t.Fatalf("Zonewiki's task draft %s left uncommitted at the exit", rel)
+	}
+	zonewiki := cn.RunGit("log", "-1", "--format=%an", "--", "index.md").Stdout
+	if got := cn.RunGit("log", "-1", "--format=%an", "--", rel).Stdout; got != zonewiki {
+		t.Errorf("Zonewiki's task draft committed by %q, not as Zonewiki's (%q)", got, zonewiki)
+	}
+	if _, err := taskDraftCreate(cn, "bob", "Plant the peas"); err != nil {
+		t.Fatal(err)
 	}
 }

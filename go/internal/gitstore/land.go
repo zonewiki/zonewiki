@@ -73,9 +73,11 @@ func (o *Options) landable(ctx context.Context) error {
 
 // keepDrafts: a Land by user of rels failed with them on disk: the ones
 // whose writer isn't known yet are user's drafts, so a later commit names
-// user.
+// user; Zonewiki's own ("") are noted too, still of no known writer to
+// DraftAuthor, so the exit's CommitDrafts commits them as Zonewiki's
+// rather than leaving them to whoever commits next.
 func (o *Options) keepDrafts(user string, rels []string) {
-	if o.Drafts == nil || user == "" {
+	if o.Drafts == nil {
 		return
 	}
 	for _, rel := range rels {

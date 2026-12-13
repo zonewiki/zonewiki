@@ -36,38 +36,61 @@ import (
 // catchUpTasks: the task store's CatchUp. Of the task files paths, each
 // that a task write left uncommitted, its commit failed (its draft,
 // DraftAuthor: known only for a failure since Zonewiki's start), is
-// committed on its own in its writer's name, naming the tasks it holds
-// otherwise than HEAD does, as a task write's commit would have. Best
-// effort: where a file's tasks can't be read (logged here) or the commit
-// fails (logged by history.CommitFailed, the draft kept as it was), the write goes
-// on as it did before there was a catch-up, its own commit taking the
-// leftover in; not a way around anything, since that is all a write did
-// before, and refusing would leave a file whose leftover a hook rejects
-// written by nobody again, not even to fix it.
+// committed on its own in its writer's name (landTaskDrafts). Best
+// effort: where the commit fails (logged), the write goes on as it did
+// before there was a catch-up, its own commit taking the leftover in;
+// not a way around anything, since that is all a write did before, and
+// refusing would leave a file whose leftover a hook rejects written by
+// nobody again, not even to fix it.
 func (cn *Content) catchUpTasks(paths []string) {
 	byAuthor := map[string][]string{}
 	for _, path := range paths {
-		if cn.DraftAuthor(path) != "" {
-			author := cn.commitAuthorOf(path, "")
+		if author := cn.DraftAuthor(path); author != "" {
 			byAuthor[author] = append(byAuthor[author], path)
 		}
 	}
+	cn.landTaskDrafts(byAuthor)
+}
+
+// landTaskDrafts: the task files of byAuthor (a writer, "" for Zonewiki
+// itself -> their paths), each writer's committed on their own in their
+// name, naming the tasks they hold otherwise than HEAD does, as a task
+// write's commit would have. A file whose tasks can't be read is
+// committed in its writer's name all the same, apart and without Task:
+// lines (what changed isn't known, who wrote it is), never left for
+// another writer's commit. One writer's error stops no other's: each is
+// logged and all are returned joined.
+func (cn *Content) landTaskDrafts(byAuthor map[string][]string) error {
+	var errs []error
 	for _, author := range tasksyntax.SortedKeys(byAuthor) {
 		var ids []string
+		var read, unread []string
 		for _, path := range byAuthor[author] {
 			changed, err := cn.taskFileChangedIDs(path)
 			if err != nil {
-				oplog.Logf("the change of %s not in git yet isn't committed on its own: %v", path, err)
-				return
+				oplog.Logf("the change of %s not in git yet is committed without the tasks it changed: %v", path, err)
+				errs = append(errs, err)
+				unread = append(unread, path)
+				continue
 			}
+			read = append(read, path)
 			ids = append(ids, changed...)
 		}
 		slices.Sort(ids)
-		msg := history.WithTrailers(commitwords.TasksUncommittedSaved.Say(), history.TaskTrailers(slices.Compact(ids)))
-		if _, err := cn.Land(store.Landing{User: author, Message: msg, Paths: byAuthor[author]}); err != nil {
-			return
+		said := commitwords.TasksUncommittedSaved.Say()
+		for _, l := range []store.Landing{
+			{User: author, Message: history.WithTrailers(said, history.TaskTrailers(slices.Compact(ids))), Paths: read},
+			{User: author, Message: said, Paths: unread},
+		} {
+			if len(l.Paths) == 0 {
+				continue
+			}
+			if _, err := cn.Land(l); err != nil { // logged by Land
+				errs = append(errs, err)
+			}
 		}
 	}
+	return errors.Join(errs...)
 }
 
 // taskFileAtHead: the task file rel as the newest version has it, ""
