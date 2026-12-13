@@ -155,7 +155,10 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	}
 	runtime.ReadMemStats(&after)
 	written, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets"))
-	if got := after.TotalAlloc - before.TotalAlloc; got > 8<<20 {
+	// The whole move is measured (its page reads, the landing's staging:
+	// about 4.4 MiB, twice that under the race detector) against 80 MiB of
+	// files: a file held whole would pass 16 MiB alone.
+	if got := after.TotalAlloc - before.TotalAlloc; got > 16<<20 {
 		t.Errorf("%d MiB taken for %d files", got>>20, len(written))
 	}
 	if len(written) != 64 {
