@@ -44,6 +44,8 @@ type M = map[string]any
 
 var funcs = template.FuncMap{
 	"url": mdtext.PathURL,
+	// public: the URL of a file of public/, under its stamp (publicURL).
+	"public": publicURL,
 	"dict": func(kv ...any) M {
 		m := M{}
 		for i := 0; i+1 < len(kv); i += 2 {

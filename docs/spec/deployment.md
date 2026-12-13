@@ -292,10 +292,28 @@ And only when the folder and that file are whoever runs Zonewiki's, or root's, a
 the browser runs what is in it as Zonewiki's own code, so a binary started in a shared place (`/tmp`) doesn't take a `public/` another user put beside it.
 A folder passed over is named in the log, and the binary's copy is served; `--public` takes any folder.
 
-Both are served alike (`go/internal/web/static.go`): a file's type by its extension, `Last-Modified` (for the binary's copies, which have no time of their own, the time of the binary's file, so a browser asks again after an update),
+Both are served alike (`go/internal/web/static.go`): a file's type by its extension, `Last-Modified` (for the binary's copies, which have no time of their own, the time of the binary's file),
 `/public/vendor/` scripts and styles gzipped,
 a folder or a missing file a 404,
 and a name with `..`, an empty part or a NUL refused before it is looked up.
+
+### How the browser keeps its code
+
+A browser must never run old browser code after an update, or after going back to an older image, and shouldn't ask again for it between updates.
+So the binary's copy of `public/` goes under its stamp, `/public/<stamp>/<file>`: 12 hex digits of a SHA-256 of its files' names and bytes, `vendor/` too, worked out once at start (`PublicStamp` in `go/internal/content/files.go`).
+Every page names its files there (`templates/layout.html`, the template function `public`), and what they load in turn is named relative to them (ES module imports, `new URL(…, import.meta.url)` in `js/figures.js` and `js/completion.js`, `url()` in `style.css`, the icons in `manifest.json`), so it carries the stamp too.
+An update or a rollback that changes any file changes the stamp, and with it every URL; the build string isn't used, since it can be `unknown` and doesn't tell a rollback's files apart.
+
+| Asked for | `Cache-Control` |
+|-----------|-----------------|
+| `/public/<today's stamp>/<file>`, from the binary's copy | `public, max-age=31536000, immutable`: kept a year, never asked for again |
+| `/public/<another stamp>/<file>` (a page opened before an update) | `no-cache`: today's file, asked for again each time, so an old URL is never kept for good with new bytes |
+| `/public/<file>`, no stamp (an old open page, anything from outside) | `no-cache` |
+| Anything from a folder (`--public`, a checkout), which changes as it is edited; its pages name `/public/<file>` | `no-cache` |
+| A missing file (404), one that can't be read (500) | none, nor an `ETag`: not kept |
+
+The binary's answers carry the stamp as their `ETag`, so a browser asking again after an update or a rollback (`If-None-Match`) gets the file whatever the times say; a folder's are asked again by `Last-Modified`.
+`servePublic` in `go/internal/web/static.go`.
 
 The files are built in by `go:embed` in `zonefiles.go` at the repository's root, package `zonefiles`:
 `go:embed` reaches only files below its package's folder, and the server's module is `go/`.

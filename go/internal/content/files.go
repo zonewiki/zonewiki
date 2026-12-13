@@ -7,6 +7,9 @@
 package content
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -128,3 +131,37 @@ var builtTime = sync.OnceValue(func() time.Time {
 	}
 	return time.Now()
 })
+
+// PublicStamp: the browser code's stamp, which its URLs carry
+// (/public/<stamp>/…, web's servePublic): a short hash of the binary's
+// copy, vendor/ too, so an update or a rollback that changes a file gives
+// another one; "" when it is served from a folder (PublicDir), whose files
+// change as they are edited.
+func PublicStamp() string {
+	if PublicDir != "" {
+		return ""
+	}
+	return builtInStamp()
+}
+
+// builtInStamp: the binary's copy's stamp, hashed once (its files don't
+// change while it runs).
+var builtInStamp = sync.OnceValue(func() string { return publicStampOf(BuiltInPublic) })
+
+// publicStampOf: 12 hex digits of the SHA-256 of files' names and bytes.
+func publicStampOf(files fs.FS) string {
+	h := sha256.New()
+	err := fs.WalkDir(files, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := fs.ReadFile(files, name)
+		fmt.Fprintf(h, "%s\x00%d\x00", name, len(data))
+		h.Write(data)
+		return err
+	})
+	if err != nil {
+		panic(err) // the binary's own files, which can always be read
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}

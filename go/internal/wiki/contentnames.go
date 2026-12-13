@@ -104,6 +104,8 @@ var (
 	PendingPagesNote = content.PendingPagesNote
 	// PublicFiles: package content's PublicFiles.
 	PublicFiles = content.PublicFiles
+	// PublicStamp: package content's PublicStamp.
+	PublicStamp = content.PublicStamp
 	// ReadDoc: package content's ReadDoc.
 	ReadDoc = content.ReadDoc
 	// SplitConfirm: package content's SplitConfirm.

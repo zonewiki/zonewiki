@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 // The binary holds every file of public/ as it is in the repository: a
@@ -68,5 +70,43 @@ func TestFindsOnlyZonesPublic(t *testing.T) {
 	os.Chmod(filepath.Join(home, "public"), 0o777)
 	if got := PublicNear(bin); got != "" {
 		t.Errorf("a zonewiki.js others write to: %q", got)
+	}
+}
+
+// The browser code's stamp is a short hash of its files: another file's
+// bytes, a file more, or a file renamed give another stamp (so the browser
+// fetches it anew, rolled back too), the same files the same one; served
+// from a folder, there is none (its files change as they are edited).
+func TestThePublicStampFollowsTheFiles(t *testing.T) {
+	files := fstest.MapFS{"style.css": {Data: []byte("body{}")}, "vendor/x/x.js": {Data: []byte("let x;")}}
+	stamp := publicStampOf(files)
+	if len(stamp) != 12 || strings.Trim(stamp, "0123456789abcdef") != "" {
+		t.Fatalf("stamp %q: not 12 hex digits", stamp)
+	}
+	same := fstest.MapFS{"style.css": {Data: []byte("body{}")}, "vendor/x/x.js": {Data: []byte("let x;")}}
+	if publicStampOf(same) != stamp {
+		t.Error("the same files: another stamp")
+	}
+	for name, changed := range map[string]fstest.MapFS{
+		"a byte":  {"style.css": {Data: []byte("body{ }")}, "vendor/x/x.js": {Data: []byte("let x;")}},
+		"vendor":  {"style.css": {Data: []byte("body{}")}, "vendor/x/x.js": {Data: []byte("let y;")}},
+		"renamed": {"style2.css": {Data: []byte("body{}")}, "vendor/x/x.js": {Data: []byte("let x;")}},
+		"a file more": {"style.css": {Data: []byte("body{}")}, "vendor/x/x.js": {Data: []byte("let x;")},
+			"a.js": {Data: []byte("")}},
+	} {
+		if publicStampOf(changed) == stamp {
+			t.Errorf("%s: the same stamp", name)
+		}
+	}
+
+	old := PublicDir
+	t.Cleanup(func() { PublicDir = old })
+	PublicDir = ""
+	if PublicStamp() != publicStampOf(BuiltInPublic) {
+		t.Errorf("the binary's copy: stamp %q, not its files' hash", PublicStamp())
+	}
+	PublicDir = t.TempDir()
+	if PublicStamp() != "" {
+		t.Errorf("from a folder: stamp %q", PublicStamp())
 	}
 }

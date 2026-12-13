@@ -11,7 +11,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urljoin
 
 import pytest
 
@@ -1906,8 +1906,8 @@ class TestAuth:
         assert manifest.status_code == 200
         data = json.loads(manifest.data)
         assert data["name"] == "Zonewiki" and data["start_url"] == "/"
-        for icon in data["icons"]:
-            resp = auth_client.get(icon["src"], headers=HOST)
+        for icon in data["icons"]:  # relative to the manifest, under its stamp too
+            resp = auth_client.get(urljoin("/public/manifest.json", icon["src"]), headers=HOST)
             assert resp.status_code == 200, icon["src"]
             assert resp.mimetype == icon["type"]
         assert auth_client.get("/public/apple-touch-icon.png", headers=HOST).status_code == 200
@@ -3461,19 +3461,21 @@ class TestRenamePageMkdir:
 # ===========================================================================
 
 
-def test_vendored_libraries_are_cached_and_gzipped(client, wiki_dir):
+def test_vendored_libraries_are_gzipped(client, wiki_dir):
     path = "/public/vendor/mermaid/mermaid.min.js"
     raw = (Path(__file__).parent.parent / "public/vendor/mermaid/mermaid.min.js").read_bytes()
     r = client.get(path, headers={**HOST, "Accept-Encoding": "br, gzip;q=0.8"})
     assert r.headers["Content-Encoding"] == "gzip"
     assert r.headers["Content-Type"].startswith("text/javascript")
-    assert "max-age=86400" in r.headers["Cache-Control"] and r.headers["Vary"] == "Accept-Encoding"
+    assert r.headers["Vary"] == "Accept-Encoding"
     assert len(r.data) < len(raw) / 2 and gzip.decompress(r.data) == raw
     plain = client.get(path, headers={**HOST, "Accept-Encoding": "gzip;q=0"})
     assert "Content-Encoding" not in plain.headers and plain.data == raw
-    # Zonewiki's own code isn't kept: it changes with every edit.
+    # From a folder (as here) nothing is kept without asking: it changes with
+    # every edit; the binary's copy under its stamp is (Go's
+    # TestTheBrowserCodeGoesUnderItsStamp).
     own = client.get("/public/js/figures.js", headers={**HOST, "Accept-Encoding": "gzip"})
-    assert own.status_code == 200 and "Cache-Control" not in own.headers
+    assert own.status_code == 200 and own.headers["Cache-Control"] == r.headers["Cache-Control"] == "no-cache"
     assert client.get("/public/vendor/nope.js", headers={**HOST, "Accept-Encoding": "gzip"}).status_code == 404
 
 

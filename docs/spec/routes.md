@@ -218,7 +218,7 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
-| GET    | `/public/<file>`      | Zonewiki's browser code, styles and vendored libraries, as they are in `public/` or the binary's copy of it (What the binary holds in `docs/spec/deployment.md`; no login needed) |
+| GET    | `/public/<file>`      | Zonewiki's browser code, styles and vendored libraries, as they are in `public/` or the binary's copy of it (What the binary holds in `docs/spec/deployment.md`; no login needed); `/public/<stamp>/<file>` the same, kept by the browser for good under today's stamp (How the browser keeps its code there) |
 | GET    | `/api/version`        | `{ version, build }`: Zonewiki's version and build (see Version in `docs/spec/deployment.md`) |
 | GET    | `/api/health`         | `{ ok: true }`, or 503 `{ error }` while the settings file's last change wasn't taken (Reloading in `docs/spec/users.md`); no login needed, for `zonewiki health` |
 | GET    | `/help`               | Help: Zonewiki's manual, its contents first (see Help below) |

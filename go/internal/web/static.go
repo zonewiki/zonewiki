@@ -1,5 +1,5 @@
-// Files served as they are: the browser code in public/ (gzipped and kept
-// by the browser where they don't change), from a folder or the copy built
+// Files served as they are: the browser code in public/ (gzipped, and kept
+// by the browser under its stamp), from a folder or the copy built
 // into the binary (files.go), and a file sent with its type.
 
 package web
@@ -20,17 +20,38 @@ import (
 )
 
 // servePublic serves the browser code (public/): files only, nothing
-// outside the folder. The vendored libraries (public/vendor/) change only
-// with an update of Zonewiki, so the browser keeps them a day without asking;
-// their scripts and styles go gzipped to a browser that takes it (Mermaid:
-// 5.5 MB, 1.5 MB gzipped). A release binary holds the big bundles only
-// gzipped (name.gz, packed by scripts/pack-vendor.sh; servePacked), which
-// keeps it small; that copy isn't served by its own name.
+// outside the folder. The binary's copy goes under its stamp
+// (/public/<stamp>/…, wiki.PublicStamp: a hash of its files), which every
+// page names (publicURL): there the browser keeps it for good without
+// asking, as an update or a rollback that changes a file changes the
+// stamp. Another stamp (a page opened before an update) or none (an old
+// page, anything outside) gets today's file, asked for again each time
+// (no-cache), never kept for good, so an old URL isn't remembered with new
+// bytes; each answer's ETag is the stamp, so asking again after an update
+// or a rollback gets the file, whatever the times say. From a folder
+// (PublicDir), whose files change as they are edited, every answer is
+// no-cache. An error (404, 500) is never kept.
+//
+// The vendored libraries' scripts and styles go gzipped to a browser that
+// takes it (Mermaid: 5.5 MB, 1.5 MB gzipped). A release binary holds the
+// big bundles only gzipped (name.gz, packed by scripts/pack-vendor.sh;
+// servePacked), which keeps it small; that copy isn't served by its own
+// name.
 func servePublic(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("path")
-	files := wiki.PublicFiles()
+	name, files, current := r.PathValue("path"), wiki.PublicFiles(), wiki.PublicStamp()
+	stamp, rest, _ := strings.Cut(name, "/")
+	if isPublicStamp(stamp) {
+		name = rest
+	}
+	w = uncachedErrors{w}
+	w.Header().Set("Cache-Control", "no-cache")
+	if current != "" {
+		w.Header().Set("ETag", `"`+current+`"`)
+		if stamp == current {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+	}
 	if strings.HasPrefix(name, "vendor/") {
-		w.Header().Set("Cache-Control", "public, max-age=86400")
 		switch filepath.Ext(name) {
 		case ".gz":
 			http.NotFound(w, r)
@@ -43,6 +64,34 @@ func servePublic(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	serveFS(w, r, files, name, "")
+}
+
+// isPublicStamp: s has a stamp's form (12 hex digits, wiki.PublicStamp),
+// which no folder of public/ has.
+func isPublicStamp(s string) bool {
+	return len(s) == 12 && strings.Trim(s, "0123456789abcdef") == ""
+}
+
+// publicURL: the URL a page names public/'s file at: under the binary's
+// stamp (servePublic), plain when served from a folder.
+func publicURL(name string) string {
+	if stamp := wiki.PublicStamp(); stamp != "" {
+		return "/public/" + stamp + "/" + name
+	}
+	return "/public/" + name
+}
+
+// uncachedErrors: an answer that is an error (a file not there, one that
+// can't be read) goes without servePublic's Cache-Control and ETag, so the
+// browser doesn't keep it.
+type uncachedErrors struct{ http.ResponseWriter }
+
+func (w uncachedErrors) WriteHeader(code int) {
+	if code >= 400 {
+		w.Header().Del("Cache-Control")
+		w.Header().Del("ETag")
+	}
+	w.ResponseWriter.WriteHeader(code)
 }
 
 // acceptsGzip: the request's Accept-Encoding takes gzip (not with q=0).
@@ -130,8 +179,7 @@ func servePacked(w http.ResponseWriter, r *http.Request, files fs.FS, name strin
 	} else if err == nil {
 		w.Header().Set("Content-Encoding", "gzip")
 	}
-	if err != nil { // not kept a day: the next request may find it mended
-		w.Header().Del("Cache-Control")
+	if err != nil { // not kept (uncachedErrors): the next request may find it mended
 		http.Error(w, "unreadable", http.StatusInternalServerError)
 		return true
 	}

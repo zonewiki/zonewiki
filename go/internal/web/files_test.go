@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonefiles"
 	"zonewiki/internal/content"
 	"zonewiki/internal/wiki"
@@ -49,8 +50,8 @@ func fetch(t *testing.T, srv *httptest.Server, path string, headers ...string) (
 
 // Without a public/ folder, Zonewiki serves the binary's copy as it serves the
 // folder: each file with its type and time (so a browser asks again only
-// when it changed), the vendored scripts and styles gzipped and kept a day,
-// nothing that isn't a file in it.
+// when it changed), the vendored scripts and styles gzipped, nothing that
+// isn't a file in it (how long it is kept: TestTheBrowserCodeGoesUnderItsStamp).
 func TestServesTheBuiltInBrowserCode(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	builtInOnly(t)
@@ -95,9 +96,6 @@ func TestServesTheBuiltInBrowserCode(t *testing.T) {
 			t.Errorf("%s again: %d, not 304", path, resp.StatusCode)
 		}
 	}
-	if resp, _ := fetch(t, srv, "/public/style.css"); resp.Header.Get("Cache-Control") != "" {
-		t.Errorf("style.css kept without asking: %q", resp.Header.Get("Cache-Control"))
-	}
 
 	// A vendored library's style, gzipped for a browser that takes it.
 	const katex = "/public/vendor/katex/katex.min.css"
@@ -105,7 +103,7 @@ func TestServesTheBuiltInBrowserCode(t *testing.T) {
 	resp, body := fetch(t, srv, katex, "Accept-Encoding", "gzip, br")
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Encoding") != "gzip" ||
 		resp.Header.Get("Content-Type") != "text/css; charset=utf-8" ||
-		resp.Header.Get("Cache-Control") != "public, max-age=86400" || resp.Header.Get("Vary") != "Accept-Encoding" {
+		resp.Header.Get("Cache-Control") != "no-cache" || resp.Header.Get("Vary") != "Accept-Encoding" {
 		t.Fatalf("gzipped: %d %v", resp.StatusCode, resp.Header)
 	}
 	zr, err := gzip.NewReader(bytes.NewReader(body))
@@ -144,6 +142,81 @@ func TestServesTheBuiltInBrowserCode(t *testing.T) {
 			if w.Code != http.StatusNotFound {
 				t.Errorf("%q (%s): %d", name, gzip, w.Code)
 			}
+		}
+	}
+}
+
+// The binary's browser code goes under its stamp (/public/<stamp>/…), a
+// hash of its files: every page names it there, and the browser keeps it
+// for good without asking again, as an update or a rollback gives other
+// files another stamp. Another stamp (a page opened before an update) or
+// none gets today's file, asked again each time (no-cache); a file that
+// isn't there is never kept; served from a folder, nothing is promised.
+func TestTheBrowserCodeGoesUnderItsStamp(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	builtInOnly(t)
+	srv := httptest.NewServer(gateSignedIn(t, wk))
+	defer srv.Close()
+	stamp := wiki.PublicStamp()
+	if len(stamp) != 12 {
+		t.Fatalf("stamp %q", stamp)
+	}
+	const forGood = "public, max-age=31536000, immutable"
+	_, page := fetch(t, srv, "/page/index")
+	for _, ref := range []string{`src="/public/` + stamp + `/zonewiki.js"`, `href="/public/` + stamp + `/style.css"`,
+		`href="/public/` + stamp + `/manifest.json"`, `href="/public/` + stamp + `/vendor/highlight/github.min.css"`} {
+		if !strings.Contains(string(page), ref) {
+			t.Errorf("the page has no %s", ref)
+		}
+	}
+	if all, stamped := strings.Count(string(page), `"/public/`), strings.Count(string(page), `"/public/`+stamp+"/"); all != stamped || all < 8 {
+		t.Errorf("%d references to /public/, %d of them stamped", all, stamped)
+	}
+
+	want, _ := os.ReadFile(filepath.Join("..", "..", "..", "public", "style.css"))
+	for path, cache := range map[string]string{
+		"/public/" + stamp + "/style.css": forGood,
+		"/public/0123456789ab/style.css":  "no-cache",
+		"/public/style.css":               "no-cache",
+	} {
+		resp, body := fetch(t, srv, path)
+		if resp.StatusCode != 200 || !bytes.Equal(body, want) || resp.Header.Get("Cache-Control") != cache ||
+			resp.Header.Get("ETag") != `"`+stamp+`"` {
+			t.Errorf("%s: %d, %d bytes, Cache-Control %q, ETag %q", path, resp.StatusCode, len(body),
+				resp.Header.Get("Cache-Control"), resp.Header.Get("ETag"))
+		}
+	}
+	// A vendored style, gzipped under the stamp too.
+	resp, _ := fetch(t, srv, "/public/"+stamp+"/vendor/katex/katex.min.css", "Accept-Encoding", "gzip")
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Encoding") != "gzip" || resp.Header.Get("Cache-Control") != forGood {
+		t.Errorf("gzipped under the stamp: %d %v", resp.StatusCode, resp.Header)
+	}
+	// Asked again with today's stamp: unchanged. With another build's (a
+	// rollback's), the file again, whatever the time says.
+	if resp, _ := fetch(t, srv, "/public/style.css", "If-None-Match", `"`+stamp+`"`); resp.StatusCode != http.StatusNotModified {
+		t.Errorf("today's stamp again: %d, not 304", resp.StatusCode)
+	}
+	if resp, _ := fetch(t, srv, "/public/style.css", "If-None-Match", `"0123456789ab"`,
+		"If-Modified-Since", time.Now().Add(time.Hour).UTC().Format(http.TimeFormat)); resp.StatusCode != 200 {
+		t.Errorf("another build's stamp again: %d, not 200", resp.StatusCode)
+	}
+	for _, path := range []string{"/public/" + stamp + "/nope.css", "/public/" + stamp + "/vendor/nope.js",
+		"/public/" + stamp + "/", "/public/" + stamp, "/public/" + stamp + "/vendor/katex/katex.min.css.gz"} {
+		resp, _ := fetch(t, srv, path, "Accept-Encoding", "gzip")
+		if resp.StatusCode != http.StatusNotFound || resp.Header.Get("Cache-Control") != "" || resp.Header.Get("ETag") != "" {
+			t.Errorf("%s: %d, Cache-Control %q, ETag %q", path, resp.StatusCode, resp.Header.Get("Cache-Control"), resp.Header.Get("ETag"))
+		}
+	}
+
+	// From a folder: the page names /public/ unstamped, and no file is kept.
+	content.PublicDir, _ = filepath.Abs(filepath.Join("..", "..", "..", "public"))
+	if _, page := fetch(t, srv, "/page/index"); !strings.Contains(string(page), `src="/public/zonewiki.js"`) {
+		t.Error("from a folder: the page doesn't name /public/zonewiki.js")
+	}
+	for _, path := range []string{"/public/" + stamp + "/style.css", "/public/style.css"} {
+		if resp, body := fetch(t, srv, path); resp.StatusCode != 200 || !bytes.Equal(body, want) ||
+			resp.Header.Get("Cache-Control") != "no-cache" || resp.Header.Get("ETag") != "" {
+			t.Errorf("from a folder, %s: %d, %v", path, resp.StatusCode, resp.Header)
 		}
 	}
 }
@@ -262,8 +335,13 @@ func TestServesAPackedVendorBundle(t *testing.T) {
 	resp, body := fetch(t, srv, path, "Accept-Encoding", "gzip")
 	if resp.StatusCode != 200 || !bytes.Equal(body, packed.Bytes()) || resp.Header.Get("Content-Encoding") != "gzip" ||
 		resp.Header.Get("Content-Type") != "text/javascript; charset=utf-8" || resp.Header.Get("Vary") != "Accept-Encoding" ||
-		resp.Header.Get("Cache-Control") != "public, max-age=86400" {
+		resp.Header.Get("Cache-Control") != "no-cache" {
 		t.Errorf("gzip: %d, %d bytes, %v", resp.StatusCode, len(body), resp.Header)
+	}
+	// Under a stamp (a page the binary's copy served), the same.
+	if resp, stamped := fetch(t, srv, "/public/0123456789ab/vendor/lib/x.js", "Accept-Encoding", "gzip"); resp.StatusCode != 200 ||
+		!bytes.Equal(stamped, packed.Bytes()) || resp.Header.Get("Cache-Control") != "no-cache" {
+		t.Errorf("under a stamp: %d, %d bytes, %v", resp.StatusCode, len(stamped), resp.Header)
 	}
 	resp, body = fetch(t, srv, path)
 	if resp.StatusCode != 200 || !bytes.Equal(body, plain) || resp.Header.Get("Content-Encoding") != "" ||
@@ -286,7 +364,7 @@ func TestServesAPackedVendorBundle(t *testing.T) {
 	if head.StatusCode != 200 || head.ContentLength != int64(len(plain)) {
 		t.Errorf("HEAD: %d, %d bytes", head.StatusCode, head.ContentLength)
 	}
-	// Nor kept a day: the next request may find it mended.
+	// Nor kept: the next request may find it mended.
 	if resp, body := fetch(t, srv, "/public/vendor/lib/bad.js"); resp.StatusCode == 200 || resp.Header.Get("Cache-Control") != "" {
 		t.Errorf("broken: %d, %d bytes, Cache-Control %q", resp.StatusCode, len(body), resp.Header.Get("Cache-Control"))
 	}

@@ -402,8 +402,8 @@ The open text sets only its top and bottom margins: from 1320px the side columns
 
 Both render in the browser from vendored copies (`public/vendor/katex/`, `public/vendor/mermaid/`; see Pins and vendored libraries in `docs/spec/security.md`), nothing from other hosts.
 `js/figures.js` (`renderFigures`) loads a library the first time a page has something for it,
-so a page without math or diagrams loads neither (Mermaid is 5.5 MB, 1.5 MB as it is sent: `/public/vendor/` scripts and styles go gzipped to a browser that takes it, gzipped once and kept in memory, and with `Cache-Control: public, max-age=86400`, since they change only with an update of Zonewiki;
-`servePublic`).
+so a page without math or diagrams loads neither (Mermaid is 5.5 MB, 1.5 MB as it is sent: `/public/vendor/` scripts and styles go gzipped to a browser that takes it, gzipped once and kept in memory;
+`servePublic`; how long the browser keeps them: How the browser keeps its code in `docs/spec/deployment.md`).
 It runs on the page view (the article and the side TOC), the editor's preview, presentation slides, the search dialog's preview, and task descriptions and comments (in the live list after each draw, from its caches, so a library that failed to load is tried again then).
 Without the library (an error, offline before the first load) the source shows as written.
 

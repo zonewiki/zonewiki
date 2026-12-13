@@ -83,7 +83,7 @@ let emojiList = null, emojiLoading = false;
 function loadEmoji(onLoad) {
   if (emojiList || emojiLoading) return;
   emojiLoading = true;
-  fetch('/public/vendor/gemoji/emoji.json').then(r => r.json()).then(list => {
+  fetch(new URL('../vendor/gemoji/emoji.json', import.meta.url)).then(r => r.json()).then(list => {
     emojiList = list;
   }).catch(() => {}).finally(() => { emojiLoading = false; onLoad(); });
 }

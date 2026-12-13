@@ -332,6 +332,7 @@ var storageReadsToday = map[string]int{
 	"internal/content/files.go ReadDoc":                          1,
 	"internal/content/files.go builtTime":                        2,
 	"internal/content/files.go fsExists":                         1,
+	"internal/content/files.go publicStampOf":                    2,
 	"internal/content/grep.go GrepPages":                         1,
 	"internal/content/listrename.go ApplyListRename":             1,
 	"internal/content/manual.go ManualFind":                      2,

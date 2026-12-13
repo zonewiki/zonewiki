@@ -9,8 +9,8 @@
 import { enlargeable, enlargeImages } from './enlarge.js';
 import { putHtml, trusted } from './html.js';
 
-const KATEX = '/public/vendor/katex/';
-const MERMAID = '/public/vendor/mermaid/mermaid.min.js';
+const KATEX = new URL('../vendor/katex/', import.meta.url).href;
+const MERMAID = new URL('../vendor/mermaid/mermaid.min.js', import.meta.url).href;
 
 // The code blocks highlight.js colours: not the ones rendered here.
 export const HIGHLIGHT_CODE = 'pre code:not(.language-mermaid)';
