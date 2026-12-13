@@ -607,7 +607,7 @@ def test_completion_stays_off_the_caret_line_when_the_text_scrolls(new_page, wik
 
     def off_the_line():
         line = textarea.evaluate(_AC_MOBILE_CARET_LINE)
-        box = ac.bounding_box()
+        box = box_of(ac, moving=True)
         return box["y"] + box["height"] <= line["top"] + 1 or box["y"] >= line["bottom"] - 1
     wait_until(page, off_the_line)
 
