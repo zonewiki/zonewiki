@@ -99,11 +99,11 @@ Link your private pages from it: a link to a page that doesn't exist yet opens t
 Other ways to make a private page:
 
 - Link to it by its path from any page you write, for example `[[spaces/~/anna/diary]]`.
-- Write a link on your private home and click it: the editor offers **Make it private**.
+- Write a link on your private home and click it: the new page is made in your folder.
 - File a note into your private folder ([Notes](notes.md)).
 
-On a private page, a link to a new page is marked 🌐 ("Creates a shared page"), because a page made from it would be shared.
-When you open it, the editor asks: **Make it private** points the link at a page in your folder instead, **Keep shared** leaves it.
+On a private page, a link to a page that doesn't exist yet leads to a new page in your folder: saving the page points the link there, and opening it makes the page there, with **Make it shared instead** if you meant a shared one.
+To link to a new shared page from a private page, start the name with `/`: `[[/Garden]]`.
 
 You may link to a private page from a shared page.
 You see a 🔒 after the link; everyone else sees plain text.
