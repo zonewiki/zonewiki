@@ -169,7 +169,7 @@ Zonewiki itself reads no `.env` file, only its environment: `run.sh` and compose
 | `ZONE_BIND`, `ZONE_UID`/`ZONE_GID` | For compose without `run.sh`; with it, they win over what it works out (run.sh, above) |
 | `ZONE_PORT` | The host's port, for compose (default 5080) |
 | `ZONE_SYNC` | `off`: writes aren't synced to disk; faster, but a power cut can lose saves and damage the repository (Which writes are synced, below) |
-| `ZONE_STORE` | Only in a build with the tag `sqlitestore`: `sqlite` keeps the wiki in a SQLite database, `git` (the default) as files in git (The SQLite store, below); refused for now. A build without the tag ignores it |
+| `ZONE_STORE` | Only in a build with the tag `sqlitestore`: `sqlite` keeps the wiki in a SQLite database, `git` (the default) as files in git (The SQLite store, below; not finished: many reads are refused there yet). A build without the tag ignores it |
 
 `ZONE_PUBLIC` is described in Public wikis in `docs/spec/security.md`.
 With rootless podman, keep-id (`compose.podman.yaml`) runs Zonewiki as the host user, so files written to the mounted wiki directory are the host user's.
@@ -927,6 +927,8 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, and
 A build with the tag `sqlitestore` (`go build -tags sqlitestore`; never a release binary or the image) can keep the wiki in a SQLite database instead of files in git: `ZONE_STORE=sqlite` picks it, `git` or unset keeps the git store, any other word stops Zonewiki.
 The database is `wiki.db` in the wiki's folder (`ZONE_DATA`), beside `.zone`, which stays a folder of files (settings, sessions, the search index); SQLite keeps `wiki.db-wal` and `wiki.db-shm` beside it; `ZONE_SYNC=off` syncs a write when SQLite's log says, not at each commit.
 Neither build serves the other's folder: a git build refuses a folder holding `wiki.db` (or its `-wal` or `-shm`), which it would commit to git and a push would copy; the SQLite build refuses one holding `.git`, pages or uploads, beside which it would serve an empty wiki.
+The commands (`user`, `space`, `group`, `config`, `export`, `import`) refuse it alike, before they read or write anything there (`OtherStoreError`): else `zonewiki user add` would name a git wiki from an empty database.
+What a start or a naming reads of the SQLite store before the server opened it makes no database where none is: no `wiki.db` yet is a wiki with no version and no folder (`openedStore`), which only a folder the check passed reaches.
 It keeps a history, but no remote (`git-remote` is said in the log to be ignored, once at each start and change) and no `export`/`import` of a repository.
 The server and the commands start on it, and the access checks ask its history as they ask git's: a removed user's or space's name its versions hold stays taken (`HistoryHas`), and a `wiki.db` copied without `.zone` and `.zone-format` is no one's to set up where a user's or a visitor's version, or a page in `spaces/`, `private/` or `groups/`, says it had users (Settings that name no user in `docs/spec/users.md`).
 It isn't finished: many reads still go by a page's file on disk (`PagePath`), which it refuses (an error, never "nothing there"), until the storage design's B6.8b3 moves them to the store.

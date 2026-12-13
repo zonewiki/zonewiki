@@ -194,7 +194,8 @@ func (f *openStoreReads) Close() error { f.closed++; return nil }
 // reads of who made versions and which folders hold pages open the
 // other store for them alone and close it; what it can't open or read
 // refuses the start, never "no users": an open that fails, a log that
-// fails, a listing that fails. A user's version is named past
+// fails, a listing that fails. The history is the store OpenPages
+// opened, an error before. A user's version is named past
 // Zonewiki's own (no author); folders, the first by name.
 func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 	var fake *openStoreReads
@@ -208,6 +209,7 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 		}})
 	st := testStore(t, nil)
 	st.Cfg.Caps = OpenStore.Caps
+	openStoreMust(t, os.WriteFile(filepath.Join(st.Cfg.Data, DBName), nil, 0o666)) // the fake's database: there
 	broken := io.ErrUnexpectedEOF
 	for _, c := range []struct {
 		what string
@@ -219,10 +221,10 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 		{"a log that fails", openStoreReads{logErr: broken}, nil, "history can't be read"},
 		{"a listing that fails", openStoreReads{foldersErr: broken}, nil, "can't be listed"},
 		{"a user's version", openStoreReads{authors: []string{"", "bob", "carol"}}, nil, "bob made changes"},
-		{"a folder", openStoreReads{folders: []string{"zed", "anna"}}, nil, "private/anna holds a folder"},
+		{"a folder", openStoreReads{folders: []string{"private/zed", "private/anna"}}, nil, "private/anna holds a folder"},
 	} {
 		fake, openErr = &c.fake, c.open
-		if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), c.says) {
+		if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), "private/private") {
 			t.Errorf("%s: %v, want refused: %s", c.what, err, c.says)
 		}
 		if c.open == nil && fake.closed == 0 {
@@ -233,15 +235,13 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 	if err := st.HadUsersBefore(); err != nil {
 		t.Errorf("Zonewiki's own version alone: %v", err)
 	}
+	if _, _, _, err := st.history(); err == nil {
+		t.Error("history before the pages are opened: answered")
+	}
+	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	h, _, cancel, err := st.history()
 	if err != nil || h != storage.History(fake) {
-		t.Fatalf("history: %T, %v; want the store", h, err)
+		t.Fatalf("history: %T, %v; want the store OpenPages opened", h, err)
 	}
-	if cancel(); fake.closed == 0 {
-		t.Error("the history's store is left open")
-	}
-	openErr = broken
-	if _, _, _, err := st.history(); err == nil {
-		t.Error("history: a store that can't be opened answered")
-	}
+	cancel()
 }

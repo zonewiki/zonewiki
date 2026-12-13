@@ -61,13 +61,19 @@ const configUsage = `Usage: zonewiki config COMMAND
   unset KEY        back to its default
 A password and an MCP token are a user's: zonewiki user add NAME, user passwd NAME, user token NAME`
 
-// openConfig: the wiki (cfg) and its settings file (empty if there is none).
+// openConfig: the wiki (cfg) and its settings file (empty if there is none),
+// the folder checked first, as the start checks it: the other store's
+// wiki there is refused (OtherStoreError), before anything reads or
+// writes it.
 func openConfig(wk *wiki.Wiki, getenv func(string) string) (*settingsfile.File, error) {
 	c, err := wk.LoadWiki(getenv)
 	if err != nil {
 		return nil, err
 	}
 	wk.Cfg = c
+	if err := wk.OtherStoreError(); err != nil {
+		return nil, err
+	}
 	f, err := people.ReadConfigFile(wk.ConfigPath())
 	if f == nil && err == nil {
 		f = settingsfile.Empty()
@@ -811,6 +817,9 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		return fail("%v", err)
 	}
 	wk.Cfg = c
+	if err := wk.OtherStoreError(); err != nil { // as the start: the other store's wiki is no one's to change here
+		return fail("%v", err)
+	}
 	wk.StartSettings(s)
 	if args[0] == "list" {
 		member := ""

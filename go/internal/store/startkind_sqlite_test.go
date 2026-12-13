@@ -4,8 +4,11 @@ package store
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/sqlitestore"
 	"zonewiki/internal/storage"
 )
 
@@ -39,10 +42,10 @@ func TestASQLiteWikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 	for _, c := range []struct{ user, rel, says string }{
 		{"alice", "ideas.md", "alice made changes"},
 		{Visitor, "visit.md", "anonymous made changes"},
-		{"", "spaces/~/bob/plan.md", "spaces/~"},
-		{"", "spaces/garden/plan.md", "spaces/garden"},
-		{"", "private/carol/plan.md", "private/carol"},
-		{"", "groups/team/plan.md", "groups/team"},
+		{"", "spaces/~/bob/plan.md", "spaces/~ holds a page"},
+		{"", "spaces/garden/plan.md", "spaces/garden holds a page"},
+		{"", "private/carol/plan.md", "private/carol holds"},
+		{"", "groups/team/plan.md", "groups/team holds"},
 	} {
 		t.Run(c.rel, func(t *testing.T) {
 			st := openStoreSQLite(t)
@@ -56,5 +59,33 @@ func TestASQLiteWikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The store's own reads at a start or a naming make no database where
+// none is (a first start's folder, checked before: OtherStoreError): a
+// folder without wiki.db has no version and no folder, and is left
+// without one.
+func TestASQLiteStartsReadsMakeNoDatabase(t *testing.T) {
+	set(t, &OpenStore, &Opener{Caps: storage.Caps{History: true},
+		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
+			s, err := sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
+			if err == nil {
+				t.Cleanup(func() { s.Close() })
+			}
+			return s, err
+		}})
+	st := testStore(t, nil)
+	st.Cfg.Caps = OpenStore.Caps
+	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
+		t.Errorf("a first start: %v %v, want never named", kind, err)
+	}
+	if err := st.HadUsersBefore(); err != nil {
+		t.Errorf("a first naming: %v", err)
+	}
+	for _, name := range DBFiles {
+		if _, err := os.Stat(filepath.Join(st.Cfg.Data, name)); err == nil {
+			t.Errorf("%s made by the reads", name)
+		}
 	}
 }

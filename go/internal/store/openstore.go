@@ -98,18 +98,35 @@ func (st *Store) openPages(data string, rules storage.NameRules) (Pages, error) 
 // handed out.
 var readRules = storage.NameRules{Page: func(string) bool { return true }, File: func(string) bool { return true }}
 
+// pagesOpened: the store OpenStore names as OpenPages opened it for the
+// wiki's folder; false where it hasn't.
+func (st *Store) pagesOpened() (storage.Store, bool) {
+	st.pageStore.Lock()
+	defer st.pageStore.Unlock()
+	d, ok := st.pageStore.pages.(diskless)
+	if !ok || st.pageStore.data != st.Cfg.Data {
+		return nil, false
+	}
+	return d.Store, true
+}
+
 // openedStore: the store OpenStore names, for the store's own reads (who
 // made versions, which folders hold something, its history): the one
 // OpenPages opened for the folder, or, before it is (a start, a command),
 // one opened on its database for these reads alone (readRules), closed
-// by done. An error where it can't be opened: never "nothing there".
+// by done. No database there (a first start's folder, which the start
+// and the commands checked before: OtherStoreError): nil, none made, as
+// it has no version and no folder. An error where it can't be looked at
+// or opened: never "nothing there".
 func (st *Store) openedStore() (s storage.Store, done func(), err error) {
-	st.pageStore.Lock()
-	d, ok := st.pageStore.pages.(diskless)
-	ok = ok && st.pageStore.data == st.Cfg.Data
-	st.pageStore.Unlock()
-	if ok {
-		return d.Store, func() {}, nil
+	if s, ok := st.pagesOpened(); ok {
+		return s, func() {}, nil
+	}
+	switch _, err := os.Lstat(filepath.Join(st.Cfg.Data, DBName)); {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, func() {}, nil
+	case err != nil:
+		return nil, nil, err
 	}
 	if s, err = OpenStore.Open(filepath.Join(st.Cfg.Data, DBName), readRules, st.Cfg.Sync); err != nil {
 		return nil, nil, err
@@ -133,6 +150,9 @@ func (st *Store) storeUsersInHistory() (string, error) {
 	}
 	defer done()
 	user := ""
+	if s == nil {
+		return "", nil // no database yet: no version
+	}
 	err = s.Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
 		user = c.Author
 		return user == ""
@@ -144,15 +164,16 @@ func (st *Store) storeUsersInHistory() (string, error) {
 }
 
 // storeFirstFolder: firstFolder on the store OpenStore names: the first
-// folder in dir (by name) that holds a page or a file at any depth (its
-// Folders), "" where none does; an error where it can't be listed.
+// folder in dir (by name, a rel: "private/carol") that holds a page or a
+// file at any depth (its Folders), "" where none does or there is no
+// database yet; an error where it can't be listed.
 func (st *Store) storeFirstFolder(dir string) (string, error) {
 	s, done, err := st.openedStore()
-	if err == nil {
+	if err == nil && s != nil {
 		defer done()
 		var folders []string
 		if folders, err = s.Folders(context.Background(), dir); err == nil && len(folders) > 0 {
-			return dir + "/" + slices.Min(folders), nil
+			return slices.Min(folders), nil // rels: "private/carol"
 		}
 	}
 	if err != nil {

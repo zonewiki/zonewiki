@@ -285,8 +285,8 @@ func storageReadFunc(pkg *types.Package, name string) *types.Func {
 // by function, with how many; ZONE_GUARD_LIST=1 go test -run
 // TestTheWikisFilesAreReadThroughTheStore -v prints what the source has.
 var storageReadsToday = map[string]int{
-	"commands.go openConfig":                                     2,
-	"commands.go spaceMain":                                      2,
+	"commands.go openConfig":                                     3, // OtherStoreError: the other store's files looked for, as the start does
+	"commands.go spaceMain":                                      3, // OtherStoreError, as openConfig
 	"commands.go userCommand.remove":                             1,
 	"eval.go evalMain":                                           1,
 	"eval.go loadFloors":                                         1,
@@ -482,11 +482,11 @@ var storageReadsToday = map[string]int{
 	"transfer.go exportRun.addSettings":                          2,
 	"transfer.go exportRun.cloneWiki":                            1,
 	"transfer.go exportRun.destination":                          1,
-	"transfer.go exportRun.openWiki":                             3, // and who owns the folder (OwnerError), as the start
+	"transfer.go exportRun.openWiki":                             4, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start
 	"transfer.go exportRun.writeArchive":                         1,
 	"transfer.go importRun.makeStage":                            1,
 	"transfer.go importRun.moveIntoPlace":                        1,
-	"transfer.go importRun.openWiki":                             3, // and who owns the folder (OwnerError), as the start
+	"transfer.go importRun.openWiki":                             4, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start
 	"transfer.go importRun.readSettings":                         1,
 	"transfer.go importRun.unpack":                               1,
 	"transfer.go importRun.writeState":                           3,

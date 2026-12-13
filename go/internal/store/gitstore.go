@@ -178,15 +178,26 @@ func (st *Store) noteRepoSetUp() {
 // repository gone from under the running server is no proof of none:
 // false, and its history's reads fail (H2). An error where .git can't be
 // looked at.
-func (st *Store) NoRepository() (bool, error) {
+func (st *Store) NoRepository() (bool, error) { return st.noRepositoryIn(st.Cfg.Data) }
+
+// noRepositoryIn: NoRepository of the folder data, which a git store
+// opened there asks for its Log (gitstore.Options.NoRepository, bound to
+// it at open: Cfg.Data read then, not at each Log, which may run on
+// another goroutine while a test points the wiki elsewhere).
+func (st *Store) noRepositoryIn(data string) (bool, error) {
 	st.repoSetUp.Lock()
-	set := st.repoSetUp.dir != "" && st.repoSetUp.dir == st.Cfg.Data
+	set := st.repoSetUp.dir != "" && st.repoSetUp.dir == data
 	st.repoSetUp.Unlock()
 	if set {
 		return false, nil
 	}
-	there, err := history.HasGitDir(st.Cfg.Data)
+	there, err := history.HasGitDir(data)
 	return !there && err == nil, err
+}
+
+// noRepositoryOf: noRepositoryIn bound to the folder data.
+func (st *Store) noRepositoryOf(data string) func() (bool, error) {
+	return func() (bool, error) { return st.noRepositoryIn(data) }
 }
 
 // removeStaleIndexLock removes the .git/index.lock a git stopped while it

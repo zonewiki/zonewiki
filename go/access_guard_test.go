@@ -2502,6 +2502,7 @@ var layerMembersToday = map[string]bool{
 	". Store.LoadConfig":                         true,
 	". Store.LoadWiki":                           true,
 	". Store.OwnerError":                         true, // export and import check the folder's owner as the start does (WikiFolderError)
+	". Store.OtherStoreError":                    true, // the commands refuse the other store's folder as the start does (F3/F4): a check, no access
 	". Store.StartKind":                          true,
 	". Store.Settings":                           true,
 	". Store.SettingsError":                      true,

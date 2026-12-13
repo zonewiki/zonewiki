@@ -151,9 +151,10 @@ type Pages interface {
 	// Texts: List, each page with its text, for what reads them all (the
 	// meta cache's first fill, an index's build).
 	Texts(ctx context.Context, in Scope, see func(PageInfo, string) bool) error
-	// Folders: the names of the folders directly in the folder under (""
-	// the top) that hold a page or a file somewhere below, in no promised
-	// order; none, and no error, where under is not there.
+	// Folders: the folders directly in the folder under ("" the top) that
+	// hold a page or a file somewhere below, each as its rel ("spaces/garden"
+	// under "spaces"), in no promised order; none, and no error, where
+	// under is not there.
 	Folders(ctx context.Context, under string) ([]string, error)
 }
 
