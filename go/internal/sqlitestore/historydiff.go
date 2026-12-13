@@ -1,0 +1,205 @@
+//go:build sqlitestore
+
+// The SQLite store's diffs (storage.History's Diff) and Log's line counts
+// (LogAsk.Lines), of the files' bytes as kept, by textdiff: git's diff,
+// but for what textdiff's doc says (no function context, no index line,
+// an ambiguous run of changed lines where git's indent heuristic would
+// not put it). A side that has no such file is an empty one (git's
+// /dev/null); a version unknown is ErrNoVersion, and a row or blob lost
+// an error, never a side read as empty: a failed read is never "no
+// change". A diff's line ends are "\n" (pagefiles.Newlines), as the git
+// store hands out git's output: a "\r\n" changed to "\n" is a line gone
+// and come that reads the same.
+
+package sqlitestore
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/textdiff"
+)
+
+// Diff: storage.History's Diff: FromRel as From has it (From "": To's
+// parent; with To "" too, the newest version) against ToRel as To has it
+// (To "": the entry on hand now), in one read transaction.
+func (s *Store) Diff(ctx context.Context, ask storage.DiffAsk) (string, error) {
+	if ask.ToRel == "" {
+		ask.ToRel = ask.FromRel
+	}
+	for _, rel := range []string{ask.FromRel, ask.ToRel} {
+		if !storage.CleanRel(rel) {
+			return "", fmt.Errorf("%w: the file %q", storage.ErrBadScope, rel)
+		}
+	}
+	if ask.From == "" && ask.To == "" {
+		ask.ToRel = ask.FromRel // what is unversioned: one file, as the git store's
+	}
+	tx, err := s.readTx(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	from, to, err := diffVersions(ctx, tx, ask)
+	if err != nil {
+		return "", err
+	}
+	var a, b textdiff.File
+	if a, err = fileAt(ctx, tx, from, ask.FromRel); err != nil {
+		return "", err
+	}
+	if ask.To == "" {
+		b, err = fileNow(ctx, tx, ask.ToRel)
+	} else {
+		b, err = fileAt(ctx, tx, to, ask.ToRel)
+	}
+	if err != nil {
+		return "", err
+	}
+	return pagefiles.Newlines(textdiff.Unified(a, b)), nil
+}
+
+// diffVersions: the ids of ask's two versions, each known (ErrNoVersion
+// else); from 0 where there is none before (To's the first, or the store
+// has no version yet), to 0 for what is on hand now.
+func diffVersions(ctx context.Context, q querier, ask storage.DiffAsk) (from, to int64, err error) {
+	if ask.To != "" {
+		if to, err = known(ctx, q, ask.To); err != nil {
+			return 0, 0, err
+		}
+	}
+	switch {
+	case ask.From != "":
+		from, err = known(ctx, q, ask.From)
+	case ask.To != "":
+		from = to - 1 // a version's parent is the one before (schemaSQL)
+	default:
+		var head sql.NullInt64
+		err = q.QueryRowContext(ctx, "SELECT max(id) FROM versions").Scan(&head)
+		from = head.Int64
+	}
+	return from, to, err
+}
+
+// fileAt: rel as the version id has it (blobAt), None where it hasn't
+// it or id is 0.
+func fileAt(ctx context.Context, q querier, id int64, rel string) (textdiff.File, error) {
+	if id == 0 {
+		return textdiff.File{Rel: rel, None: true}, nil
+	}
+	blob, _, _, err := blobAt(ctx, q, versionID(id), rel)
+	if errors.Is(err, storage.ErrNotExist) {
+		return textdiff.File{Rel: rel, None: true}, nil
+	} else if err != nil {
+		return textdiff.File{}, err
+	}
+	text, err := blobBytes(ctx, q, blob, rel)
+	return textdiff.File{Rel: rel, Text: text}, err
+}
+
+// fileNow: rel as the store holds it now, None where it holds no such
+// file.
+func fileNow(ctx context.Context, q querier, rel string) (textdiff.File, error) {
+	var blob int64
+	err := q.QueryRowContext(ctx, "SELECT blob FROM entries WHERE rel = ?", rel).Scan(&blob)
+	if errors.Is(err, sql.ErrNoRows) {
+		return textdiff.File{Rel: rel, None: true}, nil
+	} else if err != nil {
+		return textdiff.File{}, err
+	}
+	text, err := blobBytes(ctx, q, blob, rel)
+	return textdiff.File{Rel: rel, Text: text}, err
+}
+
+// countLines: c's changes of rel (its own, or a move away from it)
+// counted, as the git store's Log counts them: a move as a rename (from
+// the text it took), else as Files says (a move without LogAsk.Moves a
+// removal of the one name and an addition of the other); -1 for a binary
+// side.
+func countLines(ctx context.Context, q querier, c *storage.Change, rel string) error {
+	id, _ := versionOf(c.ID)
+	rs, err := lineRows(ctx, q, id, rel)
+	if err != nil {
+		return err
+	}
+	for i := range c.Files {
+		f := &c.Files[i]
+		for _, r := range rs {
+			before, after, ok := r.sides(*f, rel)
+			if !ok {
+				continue
+			}
+			if f.Added, f.Deleted, err = countBlobs(ctx, q, before, after, rel); err != nil {
+				return fmt.Errorf("sqlitestore: the lines of %q in %s: %w", rel, c.ID, err)
+			}
+		}
+	}
+	return nil
+}
+
+// lineRow: a row of changes countLines reads.
+type lineRow struct {
+	rel          string
+	blob, before sql.NullInt64
+	from         sql.NullString
+}
+
+// lineRows: the version id's rows of rel, or of a move away from it.
+func lineRows(ctx context.Context, q querier, id int64, rel string) ([]lineRow, error) {
+	rows, err := q.QueryContext(ctx, "SELECT rel, blob, before, from_rel FROM changes WHERE version = ? AND (rel = ? OR from_rel = ?)", id, rel, rel)
+	if err != nil {
+		return nil, err
+	}
+	var rs []lineRow
+	for rows.Next() {
+		var r lineRow
+		if err := rows.Scan(&r.rel, &r.blob, &r.before, &r.from); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rs = append(rs, r)
+	}
+	return rs, errors.Join(rows.Err(), rows.Close())
+}
+
+// sides: the blobs before and after that f, a change of rel, counts from
+// the row r; ok false where r isn't f's.
+func (r lineRow) sides(f storage.FileChange, rel string) (before, after sql.NullInt64, ok bool) {
+	if f.How == storage.Moved {
+		return r.before, r.blob, f.Rel == r.rel && (f.Rel == rel || f.From == rel)
+	}
+	if f.Rel != rel {
+		return before, after, false
+	}
+	switch {
+	case r.rel == rel && !r.from.Valid:
+		return r.before, r.blob, true
+	case f.How == storage.Removed && r.from.String == rel:
+		return r.before, after, true // the move away, without Moves: its name taken away
+	case f.How == storage.Added && r.from.Valid && r.rel == rel:
+		return before, r.blob, true // the move here, without Moves: its name made
+	}
+	return before, after, false
+}
+
+// countBlobs: the lines added and deleted from the blob before to the
+// blob after (either none: an empty side); -1 and -1 where one is binary.
+func countBlobs(ctx context.Context, q querier, before, after sql.NullInt64, rel string) (added, deleted int, err error) {
+	var texts [2]string
+	for i, b := range []sql.NullInt64{before, after} {
+		if !b.Valid {
+			continue
+		}
+		if texts[i], err = blobBytes(ctx, q, b.Int64, rel); err != nil {
+			return 0, 0, err
+		}
+		if textdiff.Binary(texts[i]) {
+			return -1, -1, nil
+		}
+	}
+	added, deleted = textdiff.Count(texts[0], texts[1])
+	return added, deleted, nil
+}

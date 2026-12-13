@@ -590,14 +590,16 @@ func (s *Store) version(ctx context.Context, ld *landing, d *storage.Landed) err
 }
 
 // changeOf: the change of rel, which changed (after: each touched rel's
-// blob now): moved (from a rel of the last version), added, removed or
-// changed; none for a rel a move took away, whose move's row says it.
+// blob now): moved (from a rel of the last version, through the
+// Landing's moves: origin), added, removed or changed; none for a rel a
+// move took away, whose move's row says it. A swap (a to t, b to a, t to
+// b, across barriers) leaves both names there: each is changed, as git
+// finds it (no rename where both names stay).
 func (s *Store) changeOf(ld *landing, rel string, after map[string]sql.NullInt64) (change, bool) {
 	b, a := ld.before[rel], after[rel]
 	c := change{rel: rel, how: howChanged, after: a, before: b}
-	from := ld.movedTo[rel]
-	switch {
-	case !b.Valid && from != "" && ld.before[from].Valid:
+	switch from := ld.origin(rel); {
+	case !b.Valid && from != "":
 		c.how, c.before, c.from = howMoved, ld.before[from], from
 	case !b.Valid:
 		c.how = howAdded
@@ -609,11 +611,29 @@ func (s *Store) changeOf(ld *landing, rel string, after map[string]sql.NullInt64
 	return c, true
 }
 
-// movedAway: rel is gone because a move took it to a rel whose change is
+// origin: the rel of the last version the moves that brought rel here
+// took it from, followed back through names that weren't there before
+// the Landing (a to b, b to c across a barrier: c's is a); "" where rel
+// came by no move, or from no such rel.
+func (ld *landing) origin(rel string) string {
+	from := ld.movedTo[rel]
+	for range ld.movedTo {
+		if from == "" || ld.before[from].Valid {
+			break
+		}
+		from = ld.movedTo[from]
+	}
+	if from != "" && ld.before[from].Valid {
+		return from
+	}
+	return ""
+}
+
+// movedAway: rel is gone because moves took it to a rel whose change is
 // that move (its row says so: no row of rel's own).
 func (s *Store) movedAway(ld *landing, rel string, after map[string]sql.NullInt64) bool {
-	for to, from := range ld.movedTo {
-		if from == rel && after[to].Valid && !ld.before[to].Valid && ld.before[rel].Valid {
+	for to := range ld.movedTo {
+		if ld.origin(to) == rel && after[to].Valid && !ld.before[to].Valid && ld.before[rel].Valid {
 			return true
 		}
 	}

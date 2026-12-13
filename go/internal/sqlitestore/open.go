@@ -29,6 +29,12 @@ import (
 // it is left as it is.
 var ErrNewerSchema = errors.New("the database was made by a newer Zonewiki")
 
+// ErrLostRows: Open's answer for a store that lost versions it had made
+// (rows of versions gone: the newest, or one between), which its history
+// would read as never made; it is refused and left as it is, never
+// repaired at open.
+var ErrLostRows = errors.New("the database lost versions it had made")
+
 // readConns: how many connections read at once; with the one writer and
 // 2 MiB of page cache each (cache_size), at most 10 MiB of cache.
 const readConns = 4
@@ -66,7 +72,8 @@ type Store struct {
 // and changes nothing, where the database was made at another schema
 // version (ErrNewerSchema for a newer one), where it holds tables and no
 // version (not a store), where it is at SchemaVersion without the tables
-// and meta's rows a store has, and where WAL can't be turned on, since
+// and meta's rows a store has, where it lost versions it had made
+// (ErrLostRows), and where WAL can't be turned on, since
 // readers would then wait for the writer. What it refuses it asks on a
 // read-only connection without pragmas (probe), so the file isn't
 // switched to WAL or locked for writing first.
@@ -143,7 +150,8 @@ var storeTables = []string{"meta", "blobs", "chunks", "entries", "versions", "ch
 
 // probe: whether the database at path (name: its URI, ending in "?") is
 // new, missing or empty, to be made; nil for a store at SchemaVersion with
-// its tables and meta's stamp and id; else why it is refused. Asked on a
+// its tables, meta's stamp and id and its versions whole; else why it is
+// refused. Asked on a
 // connection that only reads (mode=ro) and sets no pragma, so a file
 // refused is left byte for byte.
 func probe(ctx context.Context, path, name string) (fresh bool, err error) {
@@ -184,7 +192,23 @@ func probe(ctx context.Context, path, name string) (fresh bool, err error) {
 	if ours != len(storeTables) || rows != 2 {
 		return false, fmt.Errorf("schema version %d without a store's tables and meta's two rows (%d of %d tables, %d rows): not a store", version, ours, len(storeTables), rows)
 	}
-	return false, nil
+	return false, versionsWhole(ctx, db)
+}
+
+// versionsWhole: nil where the versions are 1 to the last one SQLite's
+// counter made (sqlite_sequence, raised by every version inserted and
+// never taken back), each there; ErrLostRows where one is gone, the
+// newest too, which max(id) alone would not tell.
+func versionsWhole(ctx context.Context, db *sql.DB) error {
+	var made, newest, kept int64
+	err := db.QueryRowContext(ctx, "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'versions'), 0), coalesce(max(id), 0), count(*) FROM versions").Scan(&made, &newest, &kept)
+	if err != nil {
+		return err
+	}
+	if made != newest || kept != newest {
+		return fmt.Errorf("%w: %d made, the newest kept %d, %d kept", ErrLostRows, made, newest, kept)
+	}
+	return nil
 }
 
 // prepare: WAL checked at the writer's first connection, and a new

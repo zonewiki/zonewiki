@@ -15,6 +15,7 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -27,10 +28,10 @@ import (
 // names), to the piece of the storage design that brings it. RunHistory
 // fails for a store listed here that has it (take its line out) and for
 // one that lacks it not listed; a listed operation must answer
-// errors.ErrUnsupported, and its cases are skipped. B6.4d2 brings the
-// SQLite store's line counts (textdiff), which Diff and LogAsk.Lines
-// read.
-var historyYet = map[string]string{"sqlite Diff": "B6.4d2", "sqlite Lines": "B6.4d2"}
+// errors.ErrUnsupported, and its cases are skipped. Empty since B6.4d2
+// (the SQLite store's Diff and line counts); B6.4d2b folds History into
+// storage.Store and takes it out.
+var historyYet = map[string]string{}
 
 // historyOps: the operations historyYet may name, each with how it is
 // asked whether the store has it yet (errors.ErrUnsupported: not yet).
@@ -605,32 +606,47 @@ func historyCopySizeSameAt(t *testing.T, h storage.History, v []storage.Version)
 
 // Diff: between two versions, a version and its parent, a version and
 // now, and what is unversioned; "" where nothing differs. Compared by its
-// lines gone and come, not its bytes.
+// hunks, as git writes them (the function context after a hunk's header
+// left out: the SQLite store writes none), not its file headers: the
+// lines of the files' bytes gone and come, written with "\n" line ends
+// (a "\r\n" changed to "\n" a line gone and come that reads the same).
 func historyDiff(t *testing.T, h storage.History, v []storage.Version) {
 	ctx := context.Background()
-	for _, ask := range []storage.DiffAsk{
-		{From: v[0], To: v[1], FromRel: "notes/a.md"}, {To: v[1], FromRel: "notes/a.md"},
+	for _, c := range []struct {
+		ask  storage.DiffAsk
+		want string
+	}{
+		{storage.DiffAsk{From: v[0], To: v[1], FromRel: "notes/a.md"}, "@@ -1,2 +1,2 @@\n # A\n-old\n+new\n"},
+		{storage.DiffAsk{To: v[1], FromRel: "notes/a.md"}, "@@ -1,2 +1,2 @@\n # A\n-old\n+new\n"},
+		{storage.DiffAsk{To: v[0], FromRel: "notes/a.md"}, "@@ -0,0 +1,2 @@\n+# A\n+old\n"},
+		{storage.DiffAsk{From: v[1], FromRel: "index.md"}, "@@ -1,2 +1,2 @@\n-# Home\n-line\n+# Home\n+edited\n"},
+		{storage.DiffAsk{FromRel: "new.md"}, "@@ -0,0 +1 @@\n+# New\n"},
+		{storage.DiffAsk{From: v[1], To: v[4], FromRel: "notes/a.md"}, "@@ -1,2 +0,0 @@\n-# A\n-new\n"},
+		{storage.DiffAsk{From: v[1], To: v[2], FromRel: "notes/b.md", ToRel: "notes/c.md"}, ""},
 	} {
-		d, err := h.Diff(ctx, ask)
-		if err != nil || !strings.Contains(d, "\n-old\n") || !strings.Contains(d, "\n+new\n") {
-			t.Errorf("Diff(%+v): %q %v", ask, d, err)
+		if d, err := h.Diff(ctx, c.ask); err != nil || historyHunks(d) != c.want || d == "" {
+			t.Errorf("Diff(%+v): %q %v, want its hunks %q", c.ask, d, err, c.want)
 		}
 	}
-	if d, err := h.Diff(ctx, storage.DiffAsk{From: v[1], FromRel: "index.md"}); err != nil || !strings.Contains(d, "\n+edited\n") {
-		t.Errorf("Diff to now: %q %v", d, err)
-	}
-	if d, err := h.Diff(ctx, storage.DiffAsk{FromRel: "new.md"}); err != nil || !strings.Contains(d, "\n+# New\n") {
-		t.Errorf("Diff of a file never versioned: %q %v", d, err)
-	}
-	if d, err := h.Diff(ctx, storage.DiffAsk{From: v[1], To: v[2], FromRel: "index.md"}); err != nil || d != "" {
-		t.Errorf("Diff of an unchanged file: %q %v, want \"\"", d, err)
-	}
-	if d, err := h.Diff(ctx, storage.DiffAsk{From: v[1], To: v[2], FromRel: "notes/b.md", ToRel: "notes/c.md"}); err != nil || strings.Contains(d, "\n-moved text\n") {
-		t.Errorf("Diff across a move, the text kept: %q %v, want no line gone", d, err)
+	for _, ask := range []storage.DiffAsk{{From: v[1], To: v[2], FromRel: "index.md"}, {From: v[3], To: v[4], FromRel: "notes/a.md"}} {
+		if d, err := h.Diff(ctx, ask); err != nil || d != "" {
+			t.Errorf("Diff of an unchanged file (%+v): %q %v, want \"\"", ask, d, err)
+		}
 	}
 	if _, err := h.Diff(ctx, storage.DiffAsk{From: "0000000000000000000000000000000000000001", To: v[1], FromRel: "index.md"}); !errors.Is(err, storage.ErrNoVersion) {
 		t.Errorf("Diff from an unknown version: %v, want ErrNoVersion", err)
 	}
+}
+
+// historyHunks: the diff d from its first hunk on, a hunk header's
+// function context left out.
+func historyHunks(d string) string {
+	if at := strings.Index(d, "\n@@ "); at >= 0 {
+		d = d[at+1:]
+	} else if !strings.HasPrefix(d, "@@ ") {
+		return ""
+	}
+	return regexp.MustCompile(`(?m)^(@@ [^@]* @@).*$`).ReplaceAllString(d, "$1")
 }
 
 // historyRemovals: what Deleted hands out for ask, failing on an error.

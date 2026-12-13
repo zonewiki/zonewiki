@@ -5,8 +5,8 @@
 // version, unless a move took the name away since), what versions took
 // away (Deleted: removed rows and moves, each with the text before), and
 // what is not as the newest version has it (Unversioned: the entries
-// whose blob isn't the one landed, with the draft's writer). Diff waits
-// for B6.4d2's textdiff.
+// whose blob isn't the one landed, with the draft's writer). Diff and
+// Log's line counts are historydiff.go's.
 
 package sqlitestore
 
@@ -144,11 +144,6 @@ func (s *Store) SameAt(ctx context.Context, v storage.Version, rel string) (bool
 	return err == nil && now == id, err
 }
 
-// Diff: storage.History's Diff, which waits for B6.4d2's textdiff.
-func (s *Store) Diff(ctx context.Context, ask storage.DiffAsk) (string, error) {
-	return "", fmt.Errorf("sqlitestore: Diff (B6.4d2): %w", errors.ErrUnsupported)
-}
-
 // removal: a Removal and the blob of its last text.
 type removal struct {
 	storage.Removal
@@ -251,16 +246,23 @@ func textOf(ctx context.Context, q querier, before sql.NullInt64, rel string) (s
 	if !before.Valid {
 		return "", fmt.Errorf("sqlitestore: the removal of %q names no text before it", rel)
 	}
-	size, data, err := blobRow(ctx, q, before.Int64, rel)
+	b, err := blobBytes(ctx, q, before.Int64, rel)
+	return pagefiles.Newlines(b), err
+}
+
+// blobBytes: the bytes of the blob id (of rel), as they are kept; an
+// error, never ErrNotExist, where its row or a chunk is lost.
+func blobBytes(ctx context.Context, q querier, id int64, rel string) (string, error) {
+	size, data, err := blobRow(ctx, q, id, rel)
 	if err != nil {
 		return "", err
 	}
-	r, err := openBlob(ctx, q, before.Int64, size, data, storage.FileInfo{Rel: rel, Size: size})
+	r, err := openBlob(ctx, q, id, size, data, storage.FileInfo{Rel: rel, Size: size})
 	if err != nil {
 		return "", err
 	}
 	b, err := io.ReadAll(r)
-	return pagefiles.Newlines(string(b)), err
+	return string(b), err
 }
 
 // Unversioned: storage.History's Unversioned: the entries whose blob is

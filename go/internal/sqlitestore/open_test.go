@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"testing"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
 
@@ -235,5 +236,39 @@ func TestOpenRefusesAStoreWithoutWhatItReadsAtOpen(t *testing.T) {
 	if s, err := Open(context.Background(), path, storagetest.Rules(), Options{}); err == nil {
 		s.Close()
 		t.Error("a store without its id in meta was opened")
+	}
+}
+
+// A store that lost a version, the newest (which max(id) alone doesn't
+// tell) or one between, is refused at open with ErrLostRows, left as it
+// is; one with all its versions opens.
+func TestOpenRefusesAStoreThatLostAVersion(t *testing.T) {
+	t.Parallel()
+	for _, lost := range []int{3, 2} {
+		s, path := sqliteOpenFresh(t, Options{})
+		for _, text := range []string{"1\n", "2\n", "3\n"} {
+			if _, err := s.Land(context.Background(), storage.Landing{User: "alice", Message: "m", Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text(text)}}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s.Close()
+		if s, err := Open(context.Background(), path, storagetest.Rules(), Options{}); err != nil {
+			t.Fatalf("a whole store refused: %v", err)
+		} else {
+			s.Close()
+		}
+		db := sqliteRaw(t, path)
+		for _, q := range []string{"DELETE FROM changes WHERE version = ?", "DELETE FROM versions WHERE id = ?"} {
+			if _, err := db.Exec(q, lost); err != nil {
+				t.Fatal(err)
+			}
+		}
+		db.Close()
+		if s, err := Open(context.Background(), path, storagetest.Rules(), Options{}); !errors.Is(err, ErrLostRows) {
+			if err == nil {
+				s.Close()
+			}
+			t.Errorf("the version %d lost: %v, want ErrLostRows", lost, err)
+		}
 	}
 }

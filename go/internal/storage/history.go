@@ -175,7 +175,11 @@ type History interface {
 	// "the same", nor "not". rel must have been checked by Files.Stat
 	// first (git hash-object follows a link at rel).
 	SameAt(ctx context.Context, v Version, rel string) (bool, error)
-	// Diff: a unified diff; "" for no difference.
+	// Diff: a unified diff, as git writes one; "" for no difference.
+	// The lines it says gone and come are alike in every store, its file
+	// headers not (the SQLite store's carry no index or mode line), nor,
+	// in a hunk, where an ambiguous run of changed lines sits (git's
+	// indent heuristic may move it: textdiff's doc).
 	Diff(ctx context.Context, ask DiffAsk) (string, error)
 	// Deleted: the removals and moves away ask picks, newest first, the
 	// names that are back now among them.

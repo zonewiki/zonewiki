@@ -639,6 +639,7 @@ var storageLayerImports = map[string]map[string]string{
 	"internal/sqlitestore": {
 		"zonewiki/internal/storage":   "the interface it is a store of",
 		"zonewiki/internal/pagefiles": "the pure half of the pages' files: line ends (Newlines), as the git store's",
+		"zonewiki/internal/textdiff":  "the history's diffs and line counts, as git's diff makes them (Diff, LogAsk.Lines)",
 	},
 }
 

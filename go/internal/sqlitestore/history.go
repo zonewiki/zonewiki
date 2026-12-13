@@ -282,8 +282,8 @@ func (s *Store) askOK(rel string, in storage.Scope) error {
 }
 
 // Log: storage.History's Log, the versions ask picks read logBatch at a
-// time, newest first, in one transaction. Lines wait for B6.4d2's line
-// counts (errors.ErrUnsupported).
+// time, newest first, in one transaction; Lines counted for a file's
+// log alone (countLines; errors.ErrUnsupported for a part's).
 func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Change) bool) error {
 	if ask.Rel == "" && ask.In.Empty() {
 		return ctx.Err()
@@ -291,8 +291,8 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 	if err := s.askOK(ask.Rel, ask.In); err != nil {
 		return err
 	}
-	if ask.Lines {
-		return fmt.Errorf("sqlitestore: lines counted (B6.4d2): %w", errors.ErrUnsupported)
+	if ask.Lines && ask.Rel == "" {
+		return fmt.Errorf("sqlitestore: lines counted of a part, not a file: %w", errors.ErrUnsupported)
 	}
 	tx, err := s.readTx(ctx)
 	if err != nil {
@@ -356,7 +356,7 @@ func logQuery(ctx context.Context, q querier, ask storage.LogAsk) (*logRun, erro
 		}
 		l.logPrefilter()
 	}
-	l.files = ask.Files || l.pick
+	l.files = ask.Files || ask.Lines || l.pick
 	return l, nil
 }
 
@@ -398,8 +398,8 @@ func (l *logRun) walk(ctx context.Context, q querier, see func(storage.Change) b
 			if l.pick && !l.covers(c.Files) {
 				continue
 			}
-			if !l.ask.Files {
-				c.Files = nil
+			if err := l.filesAsked(ctx, q, &c); err != nil {
+				return err
 			}
 			handed++
 			if !see(c) || l.ask.Max > 0 && handed >= l.ask.Max {
@@ -411,6 +411,18 @@ func (l *logRun) walk(ctx context.Context, q querier, see func(storage.Change) b
 		}
 		next, _ = versionOf(batch[len(batch)-1].ID)
 	}
+}
+
+// filesAsked: c's files as the run's ask wants them: none unless Files
+// or Lines, a file's lines counted for Lines.
+func (l *logRun) filesAsked(ctx context.Context, q querier, c *storage.Change) error {
+	if !l.ask.Files && !l.ask.Lines {
+		c.Files = nil
+	}
+	if !l.ask.Lines {
+		return nil
+	}
+	return countLines(ctx, q, c, l.ask.Rel)
 }
 
 // batch: the run's next limit versions below the id next, newest first,
