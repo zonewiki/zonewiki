@@ -179,7 +179,10 @@ class TestRegister:
 
     def test_a_client_registers_and_zone_keeps_nothing(self, client, users, wiki_dir):
         client.get("/login", headers=HOST)
-        before = sorted(p.name for p in (wiki_dir / ".zone").iterdir())
+        # The start's prune writes its mark (.zone/pruned, through a .pruned.tmp-*) in the background, maybe during the request.
+        def zone_files():
+            return sorted(p.name for p in (wiki_dir / ".zone").iterdir() if not p.name.lstrip(".").startswith("pruned"))
+        before = zone_files()
         resp = client.post("/oauth/register", headers={**HOST, "Origin": "https://claude.ai"}, json={
             "client_name": "  Claude\n<b>x</b> ", "redirect_uris": [CALLBACK, "http://127.0.0.1:3118/callback"],
             "token_endpoint_auth_method": "none", "grant_types": ["authorization_code", "refresh_token"]})
@@ -188,7 +191,7 @@ class TestRegister:
         assert reg["client_name"] == "Claude <b>x</b>" and reg["token_endpoint_auth_method"] == "none"
         assert reg["redirect_uris"] == [CALLBACK, "http://127.0.0.1:3118/callback"]
         assert reg["client_id"].startswith("zc1.") and "client_secret" not in reg
-        assert sorted(p.name for p in (wiki_dir / ".zone").iterdir()) == before
+        assert zone_files() == before
 
     @pytest.mark.parametrize("redirects", [
         [], ["http://evil.example/cb"], ["https://claude.ai/cb#frag"], ["javascript:alert(1)"], ["cursor://x/cb"],
