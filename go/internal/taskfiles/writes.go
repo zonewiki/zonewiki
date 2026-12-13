@@ -631,8 +631,9 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 			}
 		}
 	}
-	carried, err := s.carry(user, message, tl, moved, also)
+	carried, err := s.carry(tl, moved)
 	if err != nil {
+		s.landAlso(user, message, also) // refused before anything moved: also alone, as landOrAlso
 		return "", err
 	}
 	regWrites, regExpect, rels, regs, err := s.alsoLanding(also)
@@ -662,16 +663,12 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 
 // carry: what goes along with the tasks moved (Carry) in tl's landing,
 // none where it lands no task file. An error refuses the write before
-// anything moved: also lands alone, as landOrAlso.
-func (s *Store) carry(user asker.Asker, message string, tl *taskLanding, moved []Moved, also []string) ([]storage.Write, error) {
+// anything moved (landTasks lands also alone, as landOrAlso).
+func (s *Store) carry(tl *taskLanding, moved []Moved) ([]storage.Write, error) {
 	if len(moved) == 0 || s.Carry == nil || len(tl.writes) == 0 {
 		return nil, nil
 	}
-	carried, err := s.Carry(moved)
-	if err != nil {
-		s.landAlso(user, message, also)
-	}
-	return carried, err
+	return s.Carry(moved)
 }
 
 // placing: tl's Placing: the view held while the store places its files,
