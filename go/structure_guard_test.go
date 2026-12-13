@@ -448,7 +448,6 @@ var processOwn = map[string]string{
 	"internal/render/markdown.go blockRenderers":  "markdown renderers, a pool: a render sets what it needs and clears it",
 	"internal/render/markdown.go inlineRenderers": "as blockRenderers",
 	"internal/taskfiles/fileio.go changes":        "the writes of task files, counted by the folder's path: another wiki's folders are other paths",
-	"internal/taskfiles/fileio.go parsed":         "task files parsed, kept by the file's path: another wiki's files are other paths",
 	"internal/taskfiles/fileio.go parses":         "a count for the tests and the bench (how often a task file was parsed)",
 	"internal/textsearch/search.go analyzeCache":  "a text's words and stems, by the text alone",
 	"internal/textsearch/search.go analyzeMu":     "analyzeCache's lock",

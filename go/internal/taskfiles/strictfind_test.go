@@ -45,7 +45,7 @@ func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 			if err != nil || got == nil || got.ID != "T1" {
 				t.Fatalf("readable, by another case: %v, %v", got, err)
 			}
-			ForgetParsed()
+			f.ForgetParsed()
 			modetest.Unreadable(t, c.lock(p))
 			if got, err := f.FindStrict("t1"); got != nil || !errors.Is(err, ErrCorrupt) {
 				t.Errorf("FindStrict: %v, %v", got, err)

@@ -4,8 +4,12 @@
 package taskfiles
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -14,6 +18,7 @@ import (
 	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -21,14 +26,22 @@ import (
 
 // What a file held when it was last parsed: every page view reads the open
 // tasks (the Tasks links' count), and a write reads every file, so a file
-// is parsed once and handed out as copies until it changes. Zonewiki is one
-// process and writes its task files here (Write, which forgets the file); a
-// file changed by hand is a file with another time, size or inode.
+// is parsed once and handed out as copies until it changes. The store says
+// when it did: the file's stamp (storage.Stamp: its change time, size and
+// inode on a disk), which a write of Zonewiki's and an edit by hand both
+// change.
 type parsedFile struct {
-	info  os.FileInfo
+	at    storage.Stamp // the stamp of the read it was parsed from
 	tasks []*Task
 	ok    bool      // it held a list of tasks
 	used  time.Time // when it was last read
+}
+
+// parsedFiles: a store's parsed files by rel (the Store's field): one
+// store's own, as two stores (every test's wiki) have files of one rel.
+type parsedFiles struct {
+	sync.Mutex
+	files map[string]parsedFile
 }
 
 // archiveKept: how long an archive (an earlier month's closed tasks) stays
@@ -43,7 +56,8 @@ const archiveKept = 10 * time.Minute
 // ask to see that something didn't read the wiki's task files.
 var parses atomic.Int64
 
-// Parsed: how many task files were parsed since Zonewiki started.
+// Parsed: how many task files were parsed since Zonewiki started, by any
+// store.
 func Parsed() int64 { return parses.Load() }
 
 // Looked: how many times the store looked at a task file (its cache
@@ -52,38 +66,62 @@ func Parsed() int64 { return parses.Load() }
 func (s *Store) Looked() int64 { return s.looked.Load() }
 
 // ForgetParsed: nothing is kept parsed, as when Zonewiki starts.
-func ForgetParsed() {
-	parsed.Lock()
-	clear(parsed.files)
-	parsed.Unlock()
+func (s *Store) ForgetParsed() {
+	s.parsed.Lock()
+	clear(s.parsed.files)
+	s.parsed.Unlock()
 }
 
 // KeepsParsed: the task file at path is kept parsed (it was read, and not
 // forgotten since).
-func KeepsParsed(path string) bool {
-	parsed.Lock()
-	defer parsed.Unlock()
-	_, ok := parsed.files[path]
+func (s *Store) KeepsParsed(path string) bool {
+	rel, err := s.relOf(path)
+	if err != nil {
+		return false
+	}
+	s.parsed.Lock()
+	defer s.parsed.Unlock()
+	_, ok := s.kept(rel)
 	return ok
 }
 
+// kept: the file rel as parsed, if it is kept (with s.parsed locked).
+func (s *Store) kept(rel string) (parsedFile, bool) {
+	f, ok := s.parsed.files[rel]
+	return f, ok
+}
+
+// keep: rel parsed as f (with s.parsed locked).
+func (s *Store) keep(rel string, f parsedFile) {
+	if s.parsed.files == nil {
+		s.parsed.files = map[string]parsedFile{}
+	}
+	s.parsed.files[rel] = f
+}
+
 // forgetOldArchives drops the archives nobody read for archiveKept (with
-// parsed locked; when a file is parsed, which is when the cache grows).
-func forgetOldArchives(now time.Time) {
-	for path, f := range parsed.files {
-		if archiveNameRE.MatchString(filepath.Base(path)) && now.Sub(f.used) > archiveKept {
-			delete(parsed.files, path)
+// s.parsed locked; when a file is parsed, which is when the cache grows).
+func (s *Store) forgetOldArchives(now time.Time) {
+	for rel, f := range s.parsed.files {
+		if archiveNameRE.MatchString(path.Base(rel)) && now.Sub(f.used) > archiveKept {
+			delete(s.parsed.files, rel)
 		}
 	}
 }
 
-var parsed = struct {
-	sync.Mutex
-	files map[string]parsedFile
-}{files: map[string]parsedFile{}}
+// relOf: the file p (a path in Root, as the store's methods take them) as
+// the store names it; an error for one outside Root, which no store holds.
+func (s *Store) relOf(p string) (string, error) {
+	rel, err := filepath.Rel(s.Root(), p)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("task files: %q is not in the wiki", p)
+	}
+	return filepath.ToSlash(rel), nil
+}
 
 // readFile: path's tasks as copies of their own (a caller may change them);
-// exists: there is such a file to read; ok: it holds a list of tasks.
+// exists: there is such a file to read, or whether there is couldn't be
+// told; ok: it holds a list of tasks.
 func (s *Store) readFile(path string) (tasks []*Task, exists, ok bool) {
 	kept, exists, ok := s.peekFile(path)
 	if !ok {
@@ -100,33 +138,52 @@ func (s *Store) readFile(path string) (tasks []*Task, exists, ok bool) {
 // looks: no copies, so nothing of them may be changed, and whose they are
 // is not in them (Owner is ""). A write replaces a file's tasks, it never
 // changes them, so they stay what they were for whoever still holds them.
+// Read through the store (Storage): a file it couldn't look at or open (a
+// link on the way, a folder in its place, no permission) is there and not
+// ok, never "not there"; one parsed is kept by the stamp of the read that
+// parsed it, not of the look before.
 func (s *Store) peekFile(path string) (tasks []*Task, exists, ok bool) {
 	s.looked.Add(1)
-	info, err := os.Stat(path)
+	rel, err := s.relOf(path)
 	if err != nil {
-		return nil, !errors.Is(err, os.ErrNotExist), false
+		return nil, true, false
+	}
+	ctx := context.Background()
+	info, err := s.Storage().Stat(ctx, rel)
+	if err != nil {
+		return nil, !errors.Is(err, storage.ErrNotExist), false
 	}
 	now := time.Now()
-	parsed.Lock()
-	defer parsed.Unlock()
-	f, hit := parsed.files[path]
-	if !hit || !os.SameFile(f.info, info) || !f.info.ModTime().Equal(info.ModTime()) || f.info.Size() != info.Size() {
-		raw, err := os.ReadFile(path)
+	s.parsed.Lock()
+	defer s.parsed.Unlock()
+	f, hit := s.kept(rel)
+	if !hit || f.at != info.At {
+		raw, at, err := s.readAll(ctx, rel)
 		if err != nil {
 			return nil, true, false
 		}
-		// The file as it was read: a write between the stat and the read
-		// shows as a change next time.
-		f = parsedFile{info: info}
+		f = parsedFile{at: at}
 		if strings.TrimSpace(string(raw)) != "" {
 			f.tasks, f.ok = taskmodel.Parse(raw)
 		}
 		parses.Add(1)
-		forgetOldArchives(now)
+		s.forgetOldArchives(now)
 	}
 	f.used = now
-	parsed.files[path] = f
+	s.keep(rel, f)
 	return f.tasks, true, f.ok
+}
+
+// readAll: the bytes of the file rel, through the store, and its stamp as
+// it was opened.
+func (s *Store) readAll(ctx context.Context, rel string) ([]byte, storage.Stamp, error) {
+	file, err := s.Storage().Open(ctx, rel)
+	if err != nil {
+		return nil, storage.Stamp{}, err
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(file)
+	return raw, file.Info().At, err
 }
 
 // ReadStrict reads a task list for a write: a file that is there but
@@ -155,38 +212,69 @@ func (s *Store) ReadLenient(path string) []*Task {
 // Lock, the write in progress held first (Hold).
 func (s *Store) WriteHeld(path string, tasks []*Task) error {
 	s.Hold()
-	return Write(path, tasks, s.synced())
+	text, err := taskmodel.Encode(tasks)
+	if err != nil {
+		return err
+	}
+	return s.writeTasks(path, tasks, text, false)
 }
 
 // synced: the store's writes sync a file's bytes (Synced).
 func (s *Store) synced() bool { return s.Synced != nil && s.Synced() }
 
 // Write writes a task list file, atomically, its bytes on disk before its
-// rename when synced (ZONE_SYNC).
+// rename when synced (ZONE_SYNC). No store keeps it parsed: the next read
+// parses it.
 func Write(path string, tasks []*Task, synced bool) error {
 	text, err := taskmodel.Encode(tasks)
 	if err != nil {
 		return err
 	}
-	return writeTasks(path, tasks, text, false, synced)
+	return writeTasksFile(path, text, false, synced)
 }
 
 // writeTasks writes a task file, atomically: tasks as text (their
-// taskmodel.Encode). Every write of one passes here: the change is counted,
-// and the file is known as parsed from then on (copies of tasks), so the
-// next read doesn't parse what was just written. It is written durably
-// (atomicfile.WriteDurable) where durable (a write between owners:
-// writePlanned, whose files are on disk in the order it writes them) or,
-// where not synced, where it is new: a new file that a crash of the host
-// left empty is refused by every write after (peekFile), a rewrite left
-// so is on most disks flushed with its rename, and is cheap to lose. Where
-// synced (ZONE_SYNC) its bytes are synced before the rename
-// (WriteSynced), a new one's too, so it is never left empty; its folder
-// is then synced by the write's Land (atomicfile.SyncDirs), not twice.
-func writeTasks(path string, tasks []*Task, text string, durable, synced bool) error {
-	parsed.Lock()
-	defer parsed.Unlock()
-	delete(parsed.files, path)
+// taskmodel.Encode). Every write of one of the store's passes here: the
+// change is counted, and the file is known as parsed from then on (copies
+// of tasks, by the stamp the store then gives it), so the next read
+// doesn't parse what was just written (none where that look fails: it is
+// parsed again).
+func (s *Store) writeTasks(path string, tasks []*Task, text string, durable bool) error {
+	rel, err := s.relOf(path)
+	if err != nil {
+		return err
+	}
+	s.parsed.Lock()
+	defer s.parsed.Unlock()
+	delete(s.parsed.files, rel)
+	if err := writeTasksFile(path, text, durable, s.synced()); err != nil {
+		return err
+	}
+	if info, err := s.Storage().Stat(context.Background(), rel); err == nil {
+		// As a parse of the file would give them: whose they are is not in it
+		// (a reader says: eachOwner, readOwnerStrict).
+		kept := make([]*Task, len(tasks))
+		for i, t := range tasks {
+			kept[i] = t.Clone()
+			kept[i].Owner = taskmodel.SharedOwner
+		}
+		s.keep(rel, parsedFile{at: info.At, tasks: kept, ok: true, used: time.Now()})
+	}
+	return nil
+}
+
+// writeTasksFile writes the task file path, atomically, and counts the
+// change. It is written durably (atomicfile.WriteDurable) where durable (a
+// write between owners: writePlanned, whose files are on disk in the order
+// it writes them) or, where not synced, where it is new: a new file that a
+// crash of the host left empty is refused by every write after
+// (peekFile), a rewrite left so is on most disks flushed with its rename,
+// and is cheap to lose. Where synced (ZONE_SYNC) its bytes are synced
+// before the rename (WriteSynced), a new one's too, so it is never left
+// empty; its folder is then synced by the write's Land
+// (atomicfile.SyncDirs), not twice. The writes stay on the disk until the
+// task writes land through the store (the storage plan's B6.3b2a).
+func writeTasksFile(path, text string, durable, synced bool) error {
 	changed(path)
 	write := atomicfile.Write
 	if synced {
@@ -195,20 +283,7 @@ func writeTasks(path string, tasks []*Task, text string, durable, synced bool) e
 	if _, err := os.Stat(path); durable || !synced && errors.Is(err, os.ErrNotExist) {
 		write = func(path, text string) error { return atomicfile.WriteDurable(path, text, 0) }
 	}
-	if err := write(path, text); err != nil {
-		return err
-	}
-	if info, err := os.Stat(path); err == nil {
-		// As a parse of the file would give them: whose they are is not in it
-		// (a reader says: eachOwner, readOwnerStrict).
-		kept := make([]*Task, len(tasks))
-		for i, t := range tasks {
-			kept[i] = t.Clone()
-			kept[i].Owner = taskmodel.SharedOwner
-		}
-		parsed.files[path] = parsedFile{info: info, tasks: kept, ok: true, used: time.Now()}
-	}
-	return nil
+	return write(path, text)
 }
 
 // writeFile: writeTasks, for a write of the store's (writeLocked), which a
@@ -219,7 +294,7 @@ func (s *Store) writeFile(path string, tasks []*Task, text string, durable bool)
 			return err
 		}
 	}
-	return writeTasks(path, tasks, text, durable, s.synced())
+	return s.writeTasks(path, tasks, text, durable)
 }
 
 // StopEach: stop is asked before each task file of a write (stops): what
@@ -228,14 +303,28 @@ func (s *Store) writeFile(path string, tasks []*Task, text string, durable bool)
 func (s *Store) StopEach(stop func(path string) error) { s.stops = stop }
 
 // forget: path is no longer the file that was parsed (it is gone).
-func forget(path string) {
-	parsed.Lock()
-	delete(parsed.files, path)
-	parsed.Unlock()
+func (s *Store) forget(path string) {
+	if rel, err := s.relOf(path); err == nil {
+		s.parsed.Lock()
+		delete(s.parsed.files, rel)
+		s.parsed.Unlock()
+	}
 	changed(path)
 }
 
-func (s *Store) exists(path string) bool { _, err := os.Stat(path); return err == nil }
+// exists: the store holds a file at path; false where it couldn't look
+// (what asks writes nothing on false alone: a read of the file follows,
+// peekFile, which refuses it).
+func (s *Store) exists(path string) bool { _, err := s.stat(path); return err == nil }
+
+// stat: the file at path as the store looks at it.
+func (s *Store) stat(path string) (storage.FileInfo, error) {
+	rel, err := s.relOf(path)
+	if err != nil {
+		return storage.FileInfo{}, err
+	}
+	return s.Storage().Stat(context.Background(), rel)
+}
 
 // holds: path is known to hold exactly tasks (as it was parsed or written,
 // and it is that file still): a write of them changes nothing, and needs
@@ -243,15 +332,15 @@ func (s *Store) exists(path string) bool { _, err := os.Stat(path); return err =
 // file whose tasks a write didn't touch (the closed tasks, when an open one
 // changes) costs a comparison.
 func (s *Store) holds(path string, tasks []*Task) bool {
-	info, err := os.Stat(path)
+	info, err := s.stat(path)
 	if err != nil {
 		return false
 	}
-	parsed.Lock()
-	defer parsed.Unlock()
-	f, hit := parsed.files[path]
-	if !hit || !f.ok || len(f.tasks) != len(tasks) ||
-		!os.SameFile(f.info, info) || !f.info.ModTime().Equal(info.ModTime()) || f.info.Size() != info.Size() {
+	rel := info.Rel
+	s.parsed.Lock()
+	defer s.parsed.Unlock()
+	f, hit := s.kept(rel)
+	if !hit || !f.ok || len(f.tasks) != len(tasks) || f.at != info.At {
 		return false
 	}
 	for i, t := range tasks {
@@ -323,16 +412,21 @@ func (s *Store) Word(who asker.Asker, places []Place) string {
 // Stamp: a word that is another one when a file changed that the counts of
 // user's tasks are read from: the registries they read, the open tasks,
 // this month's closed ones and last month's archives (RecentClosed), of
-// every folder. By the files' times and sizes, so a change by hand counts
-// as one of Zonewiki's does. It costs a look at each file, not a read.
+// every folder. By the files' stamps (storage.Stamp), so a change by hand
+// counts as one of Zonewiki's does; a file the store couldn't look at
+// (other than not there) by a word that never repeats, so a page never
+// takes a state it can't read for unchanged. It costs a look at each file,
+// not a read.
 func (s *Store) Stamp(user asker.Asker) string {
 	last := s.Now().AddDate(0, -1, 0).Format("2006-01")
 	var b strings.Builder
 	add := func(path string) {
-		if info, err := os.Stat(path); err == nil {
-			b.WriteString(strconv.FormatInt(info.ModTime().UnixNano(), 36))
-			b.WriteByte(':')
-			b.WriteString(strconv.FormatInt(info.Size(), 36))
+		info, err := s.stat(path)
+		switch {
+		case err == nil:
+			b.WriteString(info.At.String())
+		case !errors.Is(err, storage.ErrNotExist):
+			b.WriteString("!" + strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatInt(s.unsaid.Add(1), 36))
 		}
 		b.WriteByte(' ')
 	}

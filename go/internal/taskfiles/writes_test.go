@@ -63,7 +63,7 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 	// As written, and as read anew (another process's cache: none).
 	for _, fresh := range []bool{false, true} {
 		if fresh {
-			forgetAll()
+			f.ForgetParsed()
 		}
 		before := stat()
 		f.commits = nil
@@ -533,7 +533,7 @@ func TestCatchUpOnlyOfTheFilesWritten(t *testing.T) {
 			asked = append(asked, filepath.ToSlash(r))
 		}
 	}
-	forgetAll()
+	f.ForgetParsed()
 	f.Lock()
 	err = f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", "", ""), {ID: "a1", Title: "Changed", Owner: "alice"}}, "Change")
 	f.Unlock()
@@ -560,7 +560,7 @@ func TestCatchUpOfBothFilesOfOneOwner(t *testing.T) {
 			asked = append(asked, filepath.ToSlash(r))
 		}
 	}
-	forgetAll()
+	f.ForgetParsed()
 	closed := task("a1", "alice", time.Now().UTC().Format(time.RFC3339))
 	f.Lock()
 	err = f.WriteBothLocked(asker.User("alice"), []*Task{task("s1", "", "")}, []*Task{closed}, "Close")

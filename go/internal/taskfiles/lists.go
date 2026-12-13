@@ -5,6 +5,7 @@ package taskfiles
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -15,6 +16,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -302,7 +304,7 @@ func (r *Registry) own(owner Owner) *Registry {
 // there is no file or it can't be read.
 func (s *Store) ReadLists(owner Owner) *Registry {
 	r := &Registry{}
-	if raw, err := os.ReadFile(s.ListsPath(owner)); err == nil {
+	if raw, err := s.readRegistry(owner); err == nil {
 		if parsed, ok := ParseRegistry(raw); ok {
 			r = parsed
 		}
@@ -310,14 +312,25 @@ func (s *Store) ReadLists(owner Owner) *Registry {
 	return r.own(owner)
 }
 
+// readRegistry: the bytes of owner's registry, through the store (a link
+// on the way an error, never "not there").
+func (s *Store) readRegistry(owner Owner) ([]byte, error) {
+	rel, err := s.relOf(s.ListsPath(owner))
+	if err != nil {
+		return nil, err
+	}
+	raw, _, err := s.readAll(context.Background(), rel)
+	return raw, err
+}
+
 // ReadListsStrict: owner's registry, for a write: a file that is there but
 // unusable is ErrCorrupt, never an empty registry (a write would then drop
 // every list).
 func (s *Store) ReadListsStrict(owner Owner) (*Registry, error) {
-	raw, err := os.ReadFile(s.ListsPath(owner))
+	raw, err := s.readRegistry(owner)
 	r := &Registry{}
 	switch {
-	case errors.Is(err, os.ErrNotExist):
+	case errors.Is(err, storage.ErrNotExist):
 	case err != nil:
 		return nil, ErrCorrupt
 	default:

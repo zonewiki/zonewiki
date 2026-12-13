@@ -67,3 +67,28 @@ func TestTheFileRuleTakesUploads(t *testing.T) {
 		}
 	}
 }
+
+// The file rule takes the task files and registries (taskfiles.TaskRel)
+// of each place's _tasks folder and of a list's folder in it, by their
+// names, and nothing else under a _tasks folder: no other name, no
+// registry in a list's folder, no folder no owner has, no "~" placed
+// where no user's folder is.
+func TestTheFileRuleTakesTaskFiles(t *testing.T) {
+	t.Parallel()
+	for _, rel := range []string{"_tasks/tasks.json", "_tasks/closed.json", "_tasks/closed-2026-03.json", "_tasks/lists.json",
+		"_tasks/lists/shop/tasks.json", "_tasks/lists/shop/closed-2025-12.json", "spaces/dev/_tasks/closed.json",
+		"spaces/dev/_tasks/lists.json", "spaces/~/alice/_tasks/tasks.json", "spaces/~/alice/_tasks/lists/own/closed.json",
+		"spaces/~/alice/journal/_tasks/tasks.json"} {
+		if !pageRules.FileOK(rel) {
+			t.Errorf("%q refused", rel)
+		}
+	}
+	for _, rel := range []string{"_tasks/tasks.json.tmp", "_tasks/.tasks.json", "_tasks/closed-26-03.json", "_tasks/lists/shop/lists.json",
+		"_tasks/lists/tasks.json", "_tasks/lists/shop/sub/tasks.json", "_tasks/lists/.x/tasks.json", "notes/_tasks/tasks.json",
+		"spaces/~alice/_tasks/tasks.json", "spaces/~/_tasks/tasks.json", "spaces/dev/x/_tasks/tasks.json", "_tasks/files/t1/tasks.json",
+		"spaces/~/alice/_tasks/files/t1/lists.json", "_TASKS/tasks.json", "_tasks/../.zone/tasks.json"} {
+		if pageRules.FileOK(rel) {
+			t.Errorf("%q taken", rel)
+		}
+	}
+}

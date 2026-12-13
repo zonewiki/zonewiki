@@ -495,10 +495,10 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	}
 	archive := cn.TaskFiles.PathIn("", "shop", "closed-2001-05.json")
 	start := func() (parsed int64, readArchive bool) {
-		taskfiles.ForgetParsed()
+		cn.TaskFiles.ForgetParsed()
 		before := taskfiles.Parsed()
 		cn.SetUpTasks()
-		return taskfiles.Parsed() - before, taskfiles.KeepsParsed(archive)
+		return taskfiles.Parsed() - before, cn.TaskFiles.KeepsParsed(archive)
 	}
 	if cn.TasksChecked() {
 		t.Fatal("checked before any start")

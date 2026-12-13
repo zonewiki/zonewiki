@@ -14,10 +14,10 @@ import (
 
 // Pages: the wiki's pages as its store keeps them (storage.Pages), with
 // what the access layer asks of the store beside them: whether a name is
-// taken in any case (storage.Store's Taken), and the file a page's slug
+// taken in any case (storage.Store's Taken), the file a page's slug
 // names for the writes that go by paths until Land takes them (PagePath:
 // the git store's, until the storage design's B6.1), and its files
-// (storage.Store's Files: the uploads read through it).
+// (storage.Store's Files: the uploads and the task files read through it).
 type Pages interface {
 	storage.Pages
 	Taken(ctx context.Context, rel string) (bool, error)

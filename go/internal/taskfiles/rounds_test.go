@@ -45,7 +45,7 @@ func TestAnOrdinaryChangeReadsAndWritesItsFileAlone(t *testing.T) {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{in("shop", task("o1", "", "")), in("home", task("o2", "", ""))},
 		[]*Task{in("shop", task("c1", "", "2026-06-01T09:00:00")), in("shop", task("c2", "", "2025-02-01T09:00:00"))}, "Make")
-	forgetAll()
+	f.ForgetParsed()
 	f.commits = nil
 	f.one(t, "alice", "o1", "Retitle", func(active, closed []*Task) ([]*Task, []*Task) {
 		for _, x := range active {
@@ -58,7 +58,7 @@ func TestAnOrdinaryChangeReadsAndWritesItsFileAlone(t *testing.T) {
 	if want := "alice|Retitle|_tasks/lists/shop/tasks.json"; len(f.commits) != 1 || f.commits[0] != want {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
-	if KeepsParsed(filepath.Join(f.root, "_tasks/lists/shop/closed-2025-02.json")) {
+	if f.KeepsParsed(filepath.Join(f.root, "_tasks/lists/shop/closed-2025-02.json")) {
 		t.Error("an archive was read")
 	}
 }

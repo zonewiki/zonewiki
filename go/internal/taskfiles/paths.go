@@ -6,9 +6,9 @@ package taskfiles
 
 import (
 	"cmp"
-	"errors"
-	"io/fs"
-	"os"
+	"context"
+	"fmt"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -16,6 +16,7 @@ import (
 	"strings"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -54,6 +55,18 @@ func (s *Store) FileOwner(rel string) (owner Owner, ok bool) {
 	return taskmodel.SharedOwner, false
 }
 
+// TaskRel: rel is a task file (FileOwner's: an owner's or a list's open
+// tasks, closed ones, an archive) or an owner's registry (ListsOwner's),
+// of an owner folderOwner reads a folder as (Store.FolderOwner's): the
+// files a store's name rules take under a _tasks folder, beside the
+// uploads in a task's files (the wiki's file rule, access's fileOK).
+func TaskRel(rel string, folderOwner func(folder string) (Owner, bool)) bool {
+	s := &Store{FolderOwner: folderOwner}
+	_, file := s.FileOwner(rel)
+	_, registry := s.ListsOwner(rel)
+	return file || registry
+}
+
 // ListsDirName: the folder of the lists' folders, in an owner's Dir.
 const ListsDirName = "lists"
 
@@ -89,21 +102,38 @@ func (s *Store) dirs(who asker.Asker, owner Owner) []string {
 }
 
 // listedDirs: dirs, and the error of a lists folder that is there and
-// can't be listed (none where there is no such folder): its lists' tasks
-// are not among them.
+// can't be listed (none where there is no such folder), or holds a link
+// (a link to a list's folder or in one: the store reads through none, so
+// its tasks can't be told): its lists' tasks are not among them. A list's
+// folder is one that holds something (as git keeps folders). Through the
+// store's Entries, which hands out a link as one and names a folder it
+// couldn't list.
 func (s *Store) listedDirs(owner Owner) ([]string, error) {
 	out := []string{s.Dir(owner)}
-	entries, err := os.ReadDir(filepath.Join(s.Dir(owner), ListsDirName))
-	if errors.Is(err, fs.ErrNotExist) {
-		err = nil
+	lists := filepath.Join(s.Dir(owner), ListsDirName)
+	rel, err := s.relOf(lists)
+	if err != nil {
+		return out, err
 	}
-	for _, e := range entries {
-		dir := filepath.Join(s.Dir(owner), ListsDirName, e.Name())
-		if e.IsDir() {
-			out = append(out, dir)
+	seen := map[string]bool{}
+	var link error
+	// The lists folder's own entry too (In its owner's folder): a link there
+	// is under no folder Under walks.
+	in := storage.In(path.Dir(rel)).And(storage.Under(rel))
+	err = s.Storage().Entries(context.Background(), in, func(e storage.Entry) bool {
+		inside, ok := strings.CutPrefix(e.Rel, rel+"/")
+		if e.Kind == storage.KindLink && (ok || e.Rel == rel) {
+			link = cmp.Or(link, fmt.Errorf("%s: a link, which the store reads through none", e.Rel))
 		}
-	}
-	return out, err
+		name, below, _ := strings.Cut(inside, "/")
+		if ok && below != "" && !seen[name] {
+			seen[name] = true
+			out = append(out, filepath.Join(lists, name))
+		}
+		return true
+	})
+	slices.Sort(out[1:])
+	return out, cmp.Or(err, link)
 }
 
 // The files of one folder: its open tasks, this month's closed ones (and
@@ -145,21 +175,29 @@ func (s *Store) archivesIn(dir string) []string {
 }
 
 // archivesListed: archivesIn, and the error of a folder that is there and
-// can't be listed (none where there is no such folder): its archives are
-// not among them.
+// can't be listed (none where there is no such folder), or holds a link in
+// an archive's name (the store reads through none): its archives are not
+// among them. Through the store's Entries, as listedDirs.
 func (s *Store) archivesListed(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		err = nil
+	rel, err := s.relOf(dir)
+	if err != nil {
+		return nil, err
 	}
 	var out []string
-	for _, e := range entries {
-		if !e.IsDir() && archiveNameRE.MatchString(e.Name()) {
-			out = append(out, filepath.Join(dir, e.Name()))
+	var link error
+	err = s.Storage().Entries(context.Background(), storage.In(rel), func(e storage.Entry) bool {
+		name := path.Base(e.Rel)
+		switch {
+		case !archiveNameRE.MatchString(name):
+		case e.Kind == storage.KindLink:
+			link = cmp.Or(link, fmt.Errorf("%s: a link, which the store reads through none", e.Rel))
+		default:
+			out = append(out, filepath.Join(dir, name))
 		}
-	}
+		return true
+	})
 	sort.Strings(out)
-	return out, err
+	return out, cmp.Or(err, link)
 }
 
 // archives: every archive of owner's, of every folder.

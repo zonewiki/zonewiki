@@ -34,10 +34,10 @@ const (
 
 func newStore(t testing.TB, users ...string) *fixture {
 	t.Helper()
-	forgetAll()
 	f := &fixture{root: t.TempDir(), now: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
 	f.Store = &Store{
 		Root:        func() string { return f.root },
+		Storage:     tasksFilesStore(t, f.root),
 		Folder:      keptIn,
 		FolderOwner: keeperOf,
 		Users:       func() []string { return users },
@@ -114,13 +114,6 @@ func (f *fixture) text(t *testing.T, rel string) string {
 		return ""
 	}
 	return string(b)
-}
-
-// forgetAll: nothing is known of any file, as when Zonewiki starts.
-func forgetAll() {
-	parsed.Lock()
-	clear(parsed.files)
-	parsed.Unlock()
 }
 
 // put writes a file as a hand on the host does, not as Zonewiki.
@@ -268,16 +261,20 @@ func TestWriteFilesByOwnerAndMonth(t *testing.T) {
 // holds: a file is known to hold tasks only as long as it is the file that
 // was read or written, and the tasks are those, in that order.
 func TestHolds(t *testing.T) {
-	s := &Store{}
-	path := filepath.Join(t.TempDir(), "tasks.json")
+	s := newStore(t)
+	path := s.OpenPath(taskmodel.SharedOwner)
 	order := 1.0
 	tasks := []*Task{{ID: "1", Title: "One", Tags: []string{"a"}, SortOrder: &order, Owner: "alice"}, {ID: "2", Title: "Two"}}
 	if s.holds(path, nil) || s.holds(path, []*Task{}) {
 		t.Error("a file that isn't there holds no tasks")
 	}
-	if err := Write(path, tasks, false); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.WriteHeld(path, tasks); err != nil {
+		t.Fatal(err)
+	}
+	s.Release()
 	if !s.holds(path, tasks) {
 		t.Error("not known after a write")
 	}
@@ -310,7 +307,7 @@ func TestHolds(t *testing.T) {
 		t.Error("holds a changed task")
 	}
 	// Read from a file Zonewiki didn't write (another process's cache: none).
-	forgetAll()
+	s.ForgetParsed()
 	if s.holds(path, tasks) {
 		t.Error("known without having been read")
 	}
@@ -407,7 +404,7 @@ func TestAFileChangedByHand(t *testing.T) {
 		return out
 	}
 	known := titles()
-	forgetAll()
+	f.ForgetParsed()
 	if got := titles(); !reflect.DeepEqual(got, known) || len(forgetNothing) != 5 {
 		t.Errorf("Zonewiki took the files for %v, they hold %v", known, got)
 	}
@@ -462,8 +459,11 @@ func TestTheStartWritesZonesFormat(t *testing.T) {
 // tasks shows in no later read, and a file that changed (written by Zonewiki,
 // or by hand) is read again.
 func TestReadsAreCopiesOfAFileParsedOnce(t *testing.T) {
-	s := &Store{}
-	path := filepath.Join(t.TempDir(), "tasks.json")
+	s := newStore(t)
+	path := s.OpenPath(taskmodel.SharedOwner)
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		t.Fatal(err)
+	}
 	order := 1.0
 	if err := Write(path, []*Task{{ID: "1", Title: "One", Tags: []string{"a"}, SortOrder: &order}}, false); err != nil {
 		t.Fatal(err)
@@ -596,7 +596,7 @@ func TestAStartFilesTheTasksByList(t *testing.T) {
 		}
 	}
 	f.commits = nil
-	forgetAll()
+	f.ForgetParsed()
 	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if len(f.commits) != 0 {
 		t.Errorf("a second start: %q", f.commits)
@@ -604,7 +604,7 @@ func TestAStartFilesTheTasksByList(t *testing.T) {
 	// One task in two files: read once, and the next write of these tasks
 	// leaves it where its list is.
 	f.put(t, "_tasks/tasks.json", `[{"id":"i1","title":"Inbox"},{"id":"s1","title":"Milk","list":"shop"}]`)
-	forgetAll()
+	f.ForgetParsed()
 	if got := ids(f.Open(asker.User(""))); !reflect.DeepEqual(got, []string{"i1", "s1"}) {
 		t.Errorf("read with a task in two files: %v", got)
 	}

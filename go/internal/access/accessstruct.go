@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -127,6 +128,7 @@ func NewAccess(st *store.Store, catchUp func(paths []string), carry func(moved [
 func (ac *Access) newTaskStore(catchUp func(paths []string), carry func(moved []taskfiles.Moved) []string) *taskfiles.Store {
 	return &taskfiles.Store{
 		Root:        func() string { return ac.Cfg.Data },
+		Storage:     func() storage.Files { return ac.wikiPages().Files() },
 		Folder:      place.OwnerFolder,
 		FolderOwner: place.FolderOwner,
 		Users:       func() []string { return tasksyntax.SortedKeys(ac.Settings().Users) },

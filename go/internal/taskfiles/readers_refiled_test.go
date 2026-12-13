@@ -18,7 +18,7 @@ func handEdit(t *testing.T, f *fixture) {
 		if err != nil || e.IsDir() || !strings.HasSuffix(p, ".json") {
 			return nil
 		}
-		if _, ok := f.FileOwner(f.relOf(p)); !ok {
+		if _, ok := f.FileOwner(f.relIn(p)); !ok {
 			return nil
 		}
 		raw, _ := os.ReadFile(p)

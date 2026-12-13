@@ -197,7 +197,7 @@ func (f *fixture) look(t *testing.T) onDisk {
 		if err != nil {
 			t.Fatal(err)
 		}
-		rel := f.relOf(p)
+		rel := f.relIn(p)
 		d.bytes[rel] = string(raw)
 		if owner, ok := f.FileOwner(rel); ok {
 			tasks, ok := taskmodel.Parse(raw)
@@ -242,7 +242,7 @@ func (c partCase) run(t *testing.T, all bool, k int) partRun {
 	open, closed := partSeed()
 	f.write(t, "alice", open, closed, "Make")
 	for _, x := range slices.Concat(open, closed) {
-		f.put(t, f.relOf(filepath.Join(f.filesOf(x.Owner, x.ID), "note.txt")), "a note of "+x.ID)
+		f.put(t, f.relIn(filepath.Join(f.filesOf(x.Owner, x.ID), "note.txt")), "a note of "+x.ID)
 	}
 	var r partRun
 	stop := func(string) error {
@@ -256,7 +256,7 @@ func (c partCase) run(t *testing.T, all bool, k int) partRun {
 	f.Carry = func(moved []Moved) []string {
 		for _, m := range moved {
 			src, dest := f.filesOf(m.From, m.ID), f.filesOf(m.To, m.ID)
-			if m.New || !f.exists(src) {
+			if _, err := os.Stat(src); m.New || err != nil {
 				continue
 			}
 			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
@@ -265,7 +265,7 @@ func (c partCase) run(t *testing.T, all bool, k int) partRun {
 			if err := os.Rename(src, dest); err != nil {
 				t.Fatal(err)
 			}
-			r.carried = append(r.carried, f.relOf(src), f.relOf(dest))
+			r.carried = append(r.carried, f.relIn(src), f.relIn(dest))
 		}
 		return nil
 	}
@@ -273,7 +273,7 @@ func (c partCase) run(t *testing.T, all bool, k int) partRun {
 		r.commits++
 		r.touched = tasks
 		for _, p := range paths {
-			r.committed = append(r.committed, f.relOf(p))
+			r.committed = append(r.committed, f.relIn(p))
 		}
 		return "", nil
 	}

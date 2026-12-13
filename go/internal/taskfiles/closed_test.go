@@ -285,10 +285,10 @@ func TestIdleArchivesAreForgotten(t *testing.T) {
 	f.write(t, "", []*Task{task("o1", "", "")}, []*Task{task("c1", "", "2026-06-01T09:00:00"), task("c2", "", "2025-01-02T09:00:00")}, "Write")
 	_ = f.All(asker.User(""))
 	kept := func() []string {
-		parsed.Lock()
-		defer parsed.Unlock()
+		f.parsed.Lock()
+		defer f.parsed.Unlock()
 		var out []string
-		for p := range parsed.files {
+		for p := range f.parsed.files {
 			out = append(out, filepath.Base(p))
 		}
 		slices.Sort(out)
@@ -297,9 +297,9 @@ func TestIdleArchivesAreForgotten(t *testing.T) {
 	if got := kept(); !reflect.DeepEqual(got, []string{"closed-2025-01.json", "closed.json", "tasks.json"}) {
 		t.Fatalf("kept after a read of everything: %v", got)
 	}
-	parsed.Lock()
-	forgetOldArchives(time.Now().Add(archiveKept + time.Minute))
-	parsed.Unlock()
+	f.parsed.Lock()
+	f.forgetOldArchives(time.Now().Add(archiveKept + time.Minute))
+	f.parsed.Unlock()
 	if got := kept(); !reflect.DeepEqual(got, []string{"closed.json", "tasks.json"}) {
 		t.Errorf("kept after the archive was idle: %v", got)
 	}

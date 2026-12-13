@@ -29,11 +29,11 @@ package taskfiles
 
 import (
 	"errors"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -52,8 +52,14 @@ var ErrCorrupt = errors.New("task storage temporarily unavailable, please retry"
 
 // Store is a wiki's task files. Its fields are set once, before use.
 type Store struct {
-	// Root: the wiki's folder.
+	// Root: the wiki's folder, where the store writes (until its writes
+	// land through the store: the storage plan's B6.3b2a).
 	Root func() string
+	// Storage: the wiki's files as its store keeps them (storage.Files),
+	// by their rels in Root: what every task file and registry is read
+	// through, looked at and listed by, under the store's name rules (a
+	// link on the way is an error there, never "not there").
+	Storage func() storage.Files
 	// Folder: the folder owner's task files are kept in (slash-separated,
 	// relative to Root; Dir is its DirName): "" for the shared ones
 	// (taskmodel.SharedOwner), a user's own folder, a group's
@@ -137,6 +143,11 @@ type Store struct {
 	// looked: how many times a task file was looked at (peekFile), parsed
 	// or not: Looked.
 	looked atomic.Int64
+	// parsed: the task files kept parsed, by rel (peekFile).
+	parsed parsedFiles
+	// unsaid: how many files Stamp couldn't look at: its word for one is
+	// never said twice.
+	unsaid atomic.Int64
 }
 
 // touchedTasks: of each task a write's files held or hold, by id, what the
@@ -184,7 +195,8 @@ func (s *Store) note(path string, old, tasks []*Task) {
 		t.was, t.now = map[string]*Task{}, map[string]*Task{}
 		t.wasOf, t.nowOf = map[string]Owner{}, map[string]Owner{}
 	}
-	owner, _ := s.FileOwner(s.relOf(path))
+	rel, _ := s.relOf(path)
+	owner, _ := s.FileOwner(rel)
 	add := func(id string) {
 		if _, ok := t.was[id]; !ok {
 			if _, ok := t.now[id]; !ok {
@@ -202,16 +214,6 @@ func (s *Store) note(path string, old, tasks []*Task) {
 		add(x.ID)
 		t.now[x.ID], t.nowOf[x.ID] = x, owner
 	}
-}
-
-// relOf: path (in Root) as FileOwner takes it, slash-separated and
-// relative to Root.
-func (s *Store) relOf(path string) string {
-	rel, err := filepath.Rel(s.Root(), path)
-	if err != nil {
-		return ""
-	}
-	return filepath.ToSlash(rel)
 }
 
 // moved: the tasks the write in progress filed under another owner, or

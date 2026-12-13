@@ -424,7 +424,7 @@ func (s *Store) writePlannedFile(changed []string, f planned, old, tasks []*Task
 	}
 	if len(tasks) == 0 && !f.stays {
 		if write && os.Remove(f.path) == nil {
-			forget(f.path)
+			s.forget(f.path)
 			s.note(f.path, old, nil)
 			changed = appendNew(changed, f.path)
 			if durable {

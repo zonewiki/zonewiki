@@ -50,7 +50,7 @@ func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
 	want := map[string]string{}
 	start := func() (same, parsed bool) {
 		forgetTaskRecords(wk)
-		taskfiles.ForgetParsed()
+		wk.TaskFiles.ForgetParsed()
 		got := map[string]string{}
 		for _, d := range wk.TaskSearchDocs() {
 			if slices.Contains(ids, d.TaskID()) {
@@ -60,7 +60,7 @@ func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
 		if len(want) == 0 {
 			maps.Copy(want, got)
 		}
-		return len(got) == len(ids) && maps.Equal(got, want), taskfiles.KeepsParsed(archive)
+		return len(got) == len(ids) && maps.Equal(got, want), wk.TaskFiles.KeepsParsed(archive)
 	}
 	start()
 	whole, err := os.ReadFile(wk.ArchiveDocsPath(archive))
@@ -165,9 +165,9 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	// A start: nothing parsed, nothing known. The archives' docs come from
 	// Zonewiki's folder, with their keys; the archives aren't read.
 	forgetTaskRecords(wk)
-	taskfiles.ForgetParsed()
+	wk.TaskFiles.ForgetParsed()
 	again := byID()
-	if taskfiles.KeepsParsed(archive) || taskfiles.KeepsParsed(herArchive) {
+	if wk.TaskFiles.KeepsParsed(archive) || wk.TaskFiles.KeepsParsed(herArchive) {
 		t.Error("a start read the archives for the search's docs")
 	}
 	for _, id := range []string{old.ID, hers.ID} {
@@ -194,14 +194,14 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	restartSearch(wk)
 	forgetTaskRecords(wk)
-	taskfiles.ForgetParsed()
+	wk.TaskFiles.ForgetParsed()
 	before := taskfiles.Parsed()
 	if got := wk.Retrieve(&content.Req{User: access.AsUser("alice")}, "barista", 5, "", false); len(got) == 0 || got[0].TaskID() != milk.ID {
 		t.Errorf("a start's search for an open task: %d hits", len(got))
 	}
 	// (Her own archive is read: what is private is in no index file, its
 	// words are added for its user at each search's index.)
-	if taskfiles.KeepsParsed(archive) {
+	if wk.TaskFiles.KeepsParsed(archive) {
 		t.Errorf("a start's first search read the shared archive (%d files parsed)", taskfiles.Parsed()-before)
 	}
 	if got := wk.Retrieve(&content.Req{User: access.AsUser("alice")}, "zephyrscale", 5, "", false); len(got) == 0 || got[0].TaskID() != old.ID {
@@ -215,7 +215,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	// Her own archive was read for her index once; a change elsewhere makes
 	// her index anew without reading it again (viewTokens).
-	taskfiles.ForgetParsed()
+	wk.TaskFiles.ForgetParsed()
 	other := jsonobj.Obj{}
 	other.Set("title", "Oat milk, two litres")
 	if _, err := wk.UpdateTask(access.AsUser("alice"), milk.ID, other, ""); err != nil {
@@ -224,7 +224,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	if got := wk.Retrieve(&content.Req{User: access.AsUser("alice")}, "litres", 5, "", false); len(got) == 0 || got[0].TaskID() != milk.ID {
 		t.Errorf("a search after a change: %d hits", len(got))
 	}
-	if taskfiles.KeepsParsed(herArchive) {
+	if wk.TaskFiles.KeepsParsed(herArchive) {
 		t.Error("her index made anew read her archive again")
 	}
 	// The archive changes: what was saved is of another file, and is not taken.

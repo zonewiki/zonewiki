@@ -53,13 +53,15 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(src, "plan.txt"), []byte("plan"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// beds' file can't be written, which is seen only when it is: a link
-	// to no file.
-	beds := cn.TaskFiles.PathIn(garden, "beds", "tasks.json")
+	// beds' file can't be written, which is seen only when it is: a file
+	// where its list's folder would be (no folder to read a file in, none
+	// to write one in). A link is seen by the read already: the store reads
+	// through none.
+	beds := filepath.Dir(cn.TaskFiles.PathIn(garden, "beds", "tasks.json"))
 	if err := os.MkdirAll(filepath.Dir(beds), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), beds); err != nil {
+	if err := os.WriteFile(beds, []byte("not a folder"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cn.TaskFiles.Lock()

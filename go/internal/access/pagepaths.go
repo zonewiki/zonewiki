@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 )
 
 // SafePath is the page's file when it is inside the wiki and not in a
@@ -89,11 +90,16 @@ func slugOK(slug string) bool { _, ok := SafeSlug(slug); return ok }
 // shared _assets, a space's, a user's, a private space's in its user's
 // folder, a task's files' _assets) under a name an upload may have
 // (pagefiles.UploadNamed: no leading ".", so no temp file or staged
-// copy). spaces/~/<user>/<folder>/_assets is an upload's folder by its
+// copy); or a task file or registry (taskfiles.TaskRel: an owner's
+// tasks.json, closed.json, closed-YYYY-MM.json, lists.json in their
+// _tasks folder, the first three in a list's folder there, of an owner
+// place.FolderOwner reads the folder as), and nothing else under a _tasks
+// folder. spaces/~/<user>/<folder>/_assets is an upload's folder by its
 // name whether <folder> is a private space or a page's folder: the rule
-// says what the store may name, who may write there is decided above it.
+// says what the store may name, who may write there is decided above it
+// (who reads a task file: the task store's Owners).
 func fileOK(rel string) bool {
-	if slugOK(rel) {
+	if slugOK(rel) || taskfiles.TaskRel(rel, place.FolderOwner) {
 		return true
 	}
 	name, ok := place.UploadIn(rel, pagefiles.UploadFolderPart)
