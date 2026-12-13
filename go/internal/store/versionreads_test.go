@@ -201,7 +201,11 @@ func TestCommitsChangesOfAMergeListsEachFileOnce(t *testing.T) {
 // A page of 400 versions: CommitsChanges and CommitsRenames (a page
 // history's, every version of the page) cost about what one diff-tree
 // --stdin of them all costs, as before B6.4a2b (once a Change a version,
-// 5 s against 12 ms: owed point 8); 20 times it is ample headroom.
+// 5 s against 12 ms: owed point 8). The limit is 20 times that one
+// diff-tree, but never under a second: the Go side runs under -race and
+// beside pytest in ./run.sh test, which slows it and not git, so 20 times
+// a 12 ms diff-tree failed now and then (2026-12-13: 258.8 ms against
+// 253.6 ms); a second still catches the 5 s.
 func TestCommitsChangesOfManyVersionsCostAboutOneGit(t *testing.T) {
 	st := pageHistoryRepo(t)
 	n := 400
@@ -231,7 +235,7 @@ func TestCommitsChangesOfManyVersionsCostAboutOneGit(t *testing.T) {
 	if len(got) != n {
 		t.Errorf("%d of %d versions answered", len(got), n)
 	}
-	if limit := 20 * max(one, 10*time.Millisecond); changes > limit || renames > limit {
+	if limit := max(20*one, time.Second); changes > limit || renames > limit {
 		t.Errorf("CommitsChanges %v, CommitsRenames %v of %d versions; one diff-tree %v", changes, renames, n, one)
 	}
 }
