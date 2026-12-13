@@ -179,7 +179,8 @@ func (cn *Content) mayUndoUpload(user access.Asker, rel string) bool {
 // brings them back. It reads no disk: the file is read through the store
 // (OpenUpload, StatUpload), which takes no link on the way to it or at its
 // place, so a link made on the host, to another user's upload or out of
-// the wiki, is no upload; a writer by path asks writableUploadPath.
+// the wiki, is no upload; a writer lands the file as a Write, whose rel
+// the store refuses through a link.
 func (cn *Content) UploadPath(p place.Place, name string) (string, bool) {
 	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || cn.Settings().TasksClosed(p) {
 		return "", false
@@ -234,30 +235,6 @@ func readerError(err error) error {
 		return fmt.Errorf("%w: %w", err, fs.ErrNotExist)
 	}
 	return err
-}
-
-// writableUploadPath: where on disk a writer that still writes by path
-// (an upload, an import's file, a move's copy, an undo's) puts the file
-// name in the uploads of p, and what is there now (nil: nothing), asked of
-// the store (Files.Stat), which holds the link rules: a link on the way or
-// at its place, a folder, or anything it couldn't look at is an error, so
-// nothing is written through a link into another's folder. errNoUpload for
-// a name UploadPath refuses. Until each writer lands its file as a Write
-// (B6.2b2, B6.1d1).
-func (cn *Content) writableUploadPath(p place.Place, name string) (string, *storage.FileInfo, error) {
-	rel, ok := cn.UploadPath(p, name)
-	if !ok {
-		return "", nil, errNoUpload
-	}
-	path := filepath.Join(cn.WikiRoot(), filepath.FromSlash(rel))
-	info, err := cn.FileStore().Stat(context.Background(), rel)
-	switch {
-	case errors.Is(err, storage.ErrNotExist):
-		return path, nil, nil
-	case err != nil:
-		return "", nil, err
-	}
-	return path, &info, nil
 }
 
 // storedFile: a file the store opened (storage.File), as an fs.File

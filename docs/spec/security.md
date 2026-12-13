@@ -345,7 +345,7 @@ A `:` an upload may have: screenshots are named by the time, and no system Zonew
 An ended space, or one whose file can't be read, has no upload: every name is answered as one no file has, to its members too (`TasksClosed`; A space ended in `spaces.md`).
 Its file is the one the name says, so an upload reached through a symlink (the file, or the `_assets/` folder) is none: no door serves it, reads it or writes through it.
 Every door reads an upload through the store (`OpenUpload`, `StatUpload`: `Files.Open` and `Stat`), which judges the way to it a part at a time and opens it through no link, so a link swapped in after the name was judged is not followed either;
-a writer that still writes by its path asks the store first (`writableUploadPath`), until it lands the file as a write of its own.
+every writer lands the file as a write of its own (an upload, an import's file, a move's copy, an undo's), whose rel the store judges the same way.
 What the store can't look at (an unreadable folder, a link on the way) is an error, never "not there": a route answers 404 and logs it, `read_file` answers the error, a move is refused, and nothing is written there.
 
 ## The permission model
