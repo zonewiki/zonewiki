@@ -371,3 +371,26 @@ func TestSqlitestoreReadsAnEntryWithoutItsBlobAsAnError(t *testing.T) {
 		t.Errorf("Read %v, Stat %v, Exists %v, Names %v, List %v, Texts %v: want each an error", rerr, serr, eerr, nerr, lerr, terr)
 	}
 }
+
+// A COMMIT that fails once Placing was called (the context ended inside
+// it: database/sql rolls the transaction back, Commit fails) still calls
+// the func Placing returned, once, and writes nothing.
+func TestSqlitestoreCallsPlacedWhereItsCommitFails(t *testing.T) {
+	t.Parallel()
+	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "wiki.db"), storagetest.Rules(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	placed := 0
+	d, err := s.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("x")}},
+		Placing: func() func() { cancel(); return func() { placed++ } }})
+	if err == nil || placed != 1 {
+		t.Errorf("%+v, %v; placed called %d times, want a failed COMMIT, once", d, err, placed)
+	}
+	if _, _, err := s.Read(context.Background(), "a"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("a.md after a failed COMMIT: %v", err)
+	}
+}

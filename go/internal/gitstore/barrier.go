@@ -119,6 +119,14 @@ func (p *landPlan) setAside(i int, move bool) (string, error) {
 	return aside, err
 }
 
+// backSynced: a put-back copied across file systems (asideCopyBack) is
+// synced where the store syncs, and in a Landing with a barrier: the
+// take-back syncs only folders before it crosses a barrier backwards, so
+// a copy's bytes must be on disk by then.
+func (p *landPlan) backSynced() bool {
+	return p.s.opts.Sync || p.last >= 0
+}
+
 // noteBack: undo, write i's take-back of paths, noted after the others
 // (the test's failure, failAt "back", asked first).
 func (p *landPlan) noteBack(i int, undo func() error, paths ...string) {

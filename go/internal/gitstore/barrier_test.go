@@ -168,3 +168,21 @@ func TestGitstoreLandsTakeBackSyncsBeforeCrossingABarrier(t *testing.T) {
 		t.Errorf("left %q; want both as before", got)
 	}
 }
+
+// A Landing with a barrier copies a put-back across file systems synced
+// though the store doesn't sync (ZONE_SYNC off): the take-back syncs only
+// folders before crossing the barrier backwards. Without a barrier it
+// syncs as the store does. (A real cross-file-system take-back is
+// TestGitstoreLandSetsAsideAcrossFileSystems; an fsync can't be seen.)
+func TestGitstoreLandCopiesBackSyncedWithABarrier(t *testing.T) {
+	t.Parallel()
+	st := gitBarrierOpen(t, "")
+	for durable, want := range map[bool]bool{true: true, false: false} {
+		l := gitBarrierMove()
+		l.Writes[0].Durable = durable
+		p, err := st.plan(l)
+		if err != nil || p.backSynced() != want {
+			t.Errorf("durable %v: copied back synced %v, %v; want %v", durable, p != nil && p.backSynced(), err, want)
+		}
+	}
+}

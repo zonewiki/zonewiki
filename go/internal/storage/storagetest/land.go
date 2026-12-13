@@ -142,6 +142,7 @@ func contractLand(t *testing.T, make StoreMaker, _ Unlistable, _ Failing) {
 		"names the rules refuse":          landBadNames,
 		"a path named twice refuses":      landPathTwice,
 		"Placing once, before the hook":   landPlacingOnce,
+		"placed once when taken back":     landPlacingTakenBack,
 		"a rel in two segments":           landSegmentsTwice,
 		"two segments taken back whole":   landSegmentsTakenBack,
 		"a reader sees a task somewhere":  landPlacingReaders,

@@ -124,6 +124,30 @@ func landPlacingOnce(t *testing.T, ctx context.Context, st landPages, h *hooked)
 	}
 }
 
+// landPlacingTakenBack: a Landing that fails once its writes go in calls
+// the func Placing returned exactly once, where it called Placing (the
+// git store, failing at a placing: PlacingFailer, taken back); one that
+// fails before (a Body that fails: the SQLite store's insert, the git
+// store's staging) calls neither.
+func landPlacingTakenBack(t *testing.T, ctx context.Context, st landPages, h *hooked) {
+	last := storage.Write{Rel: "notes/fails.md", Size: 1, Body: func(io.Writer) error { return errors.New("the source failed") }}
+	want := []string(nil)
+	if f, ok := st.(PlacingFailer); ok {
+		f.FailPlacing("notes/fails.md")
+		last, want = storage.Write{Rel: "notes/fails.md", Text: Text("F")}, []string{"placing", "placed"}
+	}
+	var calls []string
+	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{
+		{Rel: "notes/a.md", Text: Text("# A 2\n"), Durable: true}, last,
+	}, Placing: func() func() {
+		calls = append(calls, "placing")
+		return func() { calls = append(calls, "placed") }
+	}})
+	if err == nil || len(d.Written) != 0 || !slices.Equal(calls, want) {
+		t.Errorf("%+v, %v; called %q, want %q", d, err, calls, want)
+	}
+}
+
 // landPlacingReaders: a task (a line "t") moved between two files again
 // and again, the gain before the barrier and the loss after it, Placing
 // holding a view a reader takes to read both files, the file that gains

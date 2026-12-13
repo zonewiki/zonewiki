@@ -674,7 +674,7 @@ func (p *landPlan) placeOne(i int) error {
 			return err
 		}
 	}
-	p.noteBack(i, func() error { return p.aside.putBack(to, aside, p.s.opts.Sync) }, to)
+	p.noteBack(i, func() error { return p.aside.putBack(to, aside, p.backSynced()) }, to)
 	return nil
 }
 
