@@ -15,8 +15,9 @@ import (
 
 // CommitDrafts commits every draft in its author's name (CommitMessage: "Save <slug>"),
 // before Zonewiki exits idle: who wrote an uncommitted text is only in memory,
-// and the next Zonewiki would commit it in the name of whoever writes next. A
-// commit that fails is logged and stops nothing: the text is in its file;
+// and the next Zonewiki would commit it in the name of whoever writes next.
+// Each is committed as typed (as commitOthersDraft's), so an editor still
+// open goes on from the file it holds. A commit that fails is logged and stops nothing: the text is in its file;
 // the errors are returned joined.
 // A task file (a task write placed and not committed) is committed as a
 // task write's catch-up commits it (landTaskDrafts: its writer's name,
@@ -45,7 +46,7 @@ func (cn *Content) CommitDrafts() error {
 		} else if !held {
 			continue
 		}
-		if err := cn.commitDraft(authors[rel], history.CommitMessage(rel), path); err != nil {
+		if err := cn.commitThere(authors[rel], history.CommitMessage(rel), path); err != nil {
 			oplog.Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
 			errs = append(errs, err)
 		}

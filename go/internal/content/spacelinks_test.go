@@ -132,27 +132,49 @@ func TestPointIntoSpaceWhereANoteIsFiled(t *testing.T) {
 	}
 }
 
-// A draft committed later, by Zonewiki before it exits idle or before
-// another user's write, is a save: its links are pointed into the space.
-func TestPointIntoSpaceWhenADraftIsCommitted(t *testing.T) {
+// A draft committed on its author's behalf (before another member's
+// write, before Zonewiki exits idle) is committed as typed: the file stays
+// what the author's editor holds, so the other's save and the author's
+// next one go through, nothing refused as changed meanwhile; the author's
+// Done points its links.
+func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 	t.Parallel()
-	cn := importOpContent(t)
-	alice := access.AsUser("alice")
-	for _, slug := range []string{"spaces/dev/left", "spaces/dev/taken"} {
-		if err := cn.WriteDraft(alice, draftSaveRead(cn, slug), "[[idea]]\n", false); err != nil {
+	cn := moveWiki(t)
+	cn.Cfg.GitEnabled = true
+	cn.GitSetup()
+	alice, carol := access.AsUser("alice"), access.AsUser("carol")
+	typed := "start\n[[idea]]\n"
+	for _, slug := range []string{"spaces/dev/left", "spaces/dev/taken", "spaces/dev/saved"} {
+		if err := cn.CreatePageOp(alice, slug, "start\n", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := cn.WriteDraft(alice, draftSaveRead(cn, slug), typed, false); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := cn.CommitOthersDraft(access.AsUser("bob"), "spaces/dev/taken", cn.SafePath("spaces/dev/taken")); err != nil {
-		t.Fatal(err)
+	// carol's auto-save and Done, each committing alice's draft first.
+	if err := cn.WriteDraft(carol, draftSaveRead(cn, "spaces/dev/taken"), typed+"carol\n", false); err != nil {
+		t.Errorf("carol's auto-save over alice's draft: %v", err)
+	}
+	if err := cn.WriteDraft(carol, draftSaveRead(cn, "spaces/dev/saved"), typed+"carol\n", true); err != nil {
+		t.Errorf("carol's Done over alice's draft: %v", err)
+	}
+	if got, want := spaceLinksFile(t, cn, "spaces/dev/saved"), "start\n[[spaces/dev/idea|idea]]\ncarol\n"; got != want {
+		t.Errorf("carol's Done: %q, want %q", got, want)
 	}
 	cn.CommitDrafts()
-	for _, slug := range []string{"spaces/dev/left", "spaces/dev/taken"} {
-		if got := spaceLinksFile(t, cn, slug); got != "[[spaces/dev/idea|idea]]\n" {
-			t.Errorf("%s: %q", slug, got)
-		}
-		if held, err := cn.IsUncommitted(cn.SafePath(slug)); held || err != nil {
-			t.Errorf("%s: left uncommitted (%v)", slug, err)
-		}
+	if got := spaceLinksFile(t, cn, "spaces/dev/left"); got != typed {
+		t.Errorf("committed at the exit: %q, want it as typed", got)
+	}
+	if held, err := cn.IsUncommitted(cn.SafePath("spaces/dev/left")); held || err != nil {
+		t.Errorf("left uncommitted (%v)", err)
+	}
+	// alice's editor goes on from the file it holds: her Done points it.
+	s := draftSaveRead(cn, "spaces/dev/left")
+	if err := cn.WriteDraft(alice, s, typed, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := spaceLinksFile(t, cn, "spaces/dev/left"), "start\n[[spaces/dev/idea|idea]]\n"; got != want {
+		t.Errorf("alice's Done: %q, want %q", got, want)
 	}
 }

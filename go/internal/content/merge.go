@@ -37,7 +37,10 @@ import (
 // commitOthersDraft: before user writes, moves or deletes the page at path,
 // the draft someone else saved there is committed in their name ("Save
 // <slug>"), so it is in git under its author whatever user's write does to
-// it, and not in user's commit. One person's own drafts stay uncommitted
+// it, and not in user's commit. It is committed as typed, its links not
+// pointed into the space (pointIntoSpace): the file stays what the
+// author's editor holds, and user's write rests on it as read; the
+// author's Done points them. One person's own drafts stay uncommitted
 // (no commit per pause in typing). A commit that fails stops the write,
 // as keepPending's does.
 func (cn *Content) CommitOthersDraft(user access.Asker, slug, path string) error {
@@ -49,7 +52,7 @@ func (cn *Content) CommitOthersDraft(user access.Asker, slug, path string) error
 	if files, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
 		return pendingUnknown(err)
 	}
-	if err := cn.commitDraft(author, commitwords.PageSaved.Say(slug), path); err != nil {
+	if err := cn.commitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
 		if !cn.CanSeePath(user, rel) {
 			return cn.unseenNotCommitted(err)
 		}
@@ -69,25 +72,6 @@ func (cn *Content) commitThere(user, message string, paths ...string) error {
 	cn.PageStore()
 	_, err := cn.LandWrites(context.Background(), store.Landing{User: user, Message: message, Also: paths})
 	return err
-}
-
-// commitDraft: the draft at path committed as author's with message
-// (commitThere), a save as Done's is: its links pointed into its space
-// first (pointIntoSpace), written in the same commit, resting on the
-// read; a draft that can't be read is committed as it is.
-func (cn *Content) commitDraft(author, message, path string) error {
-	rel, ok := cn.WikiRel(path)
-	slug := strings.TrimSuffix(filepath.ToSlash(rel), ".md")
-	if text, at, err := cn.PageStore().Read(context.Background(), slug); ok && err == nil {
-		if pointed, to := cn.pointIntoSpace(slug, text); to != nil {
-			// No guide's pulls asked (asked): the text is the author's, its
-			// links pointed, so no asker; the commit is the author's.
-			_, _, err := cn.landFiles(access.Asker{}, []fileLand{{path: path, text: &pointed, at: at}}, FileWrites{asked: true},
-				store.Landing{User: author, Message: message})
-			return err
-		}
-	}
-	return cn.commitThere(author, message, path)
 }
 
 // unseenNotCommitted: what the writer is told when what another left
