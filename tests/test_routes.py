@@ -834,8 +834,9 @@ class TestMergeOnSave:
         resp = self.save(client, self.PAGE.replace("Second.", "Second, B."))
         both = self.PAGE.replace("First.", "First, A.").replace("Second.", "Second, B.")
         assert resp.status_code == 200 and resp.get_json()["merged"] and page.read_text() == both
-        data = self.save(client, self.PAGE.replace("First.", "First, C."), content_hash(self.PAGE)).get_json()
-        assert "<<<<<<< yours\nFirst, C.\n=======\nFirst, A.\n>>>>>>> theirs\n" in data["conflict"]
+        resp = self.save(client, self.PAGE.replace("First.", "First, C."), content_hash(self.PAGE))
+        assert resp.status_code == 409 and page.read_text() == both    # a conflict writes nothing
+        assert "<<<<<<< yours\nFirst, C.\n=======\nFirst, A.\n>>>>>>> theirs\n" in resp.get_json()["conflict"]
 
     @pytest.mark.parametrize("why", ["no merge field", "unknown base"])
     def test_no_merge_is_the_conflict_as_before(self, client, page, why):

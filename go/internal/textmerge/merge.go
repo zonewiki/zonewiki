@@ -31,9 +31,11 @@ var ErrBinary = errors.New("cannot merge binary texts")
 // between "<<<<<<< yours", "=======" and ">>>>>>> theirName" lines, mine
 // above, theirs below, a side's last line without "\n" given one before a
 // marker. Lines end at "\n", the line ends of every caller's text (a
-// page's are "\n"); a "\r" is part of a line's text, and the markers end
-// in "\n" alone (git writes "\r\n" markers where all three texts end
-// their lines so). theirName is not empty (git's marker for "" differs
+// page's are "\n": the stores and the doors normalize them); a "\r" is
+// part of a line's text, and the markers, and the "\n" given a last line
+// before one, are "\n" alone. git decides that per conflict from the
+// lines around it and writes "\r\n" where they end so; no caller hands
+// "\r\n" line ends. theirName is not empty (git's marker for "" differs
 // between its versions). An error (ErrBinary) where a text is binary,
 // nothing merged.
 func Merge3(mine, base, theirs, theirName string) (merged string, clean bool, err error) {

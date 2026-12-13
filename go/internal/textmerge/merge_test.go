@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/textdiff"
@@ -204,6 +205,29 @@ func TestMerge3RandomAgainstGit(t *testing.T) {
 	t.Logf("seed %d", seed)
 	for range 2000 {
 		baseLines := textmergeText(r, r.IntN(16))
+		base := textmergeJoin(r, baseLines)
+		mine, theirs := textmergeEdit(r, baseLines), textmergeEdit(r, baseLines)
+		textmergeCheck(t, mine, base, theirs, "bob")
+		if t.Failed() {
+			t.Fatalf("seed %d", seed)
+		}
+	}
+}
+
+// Long random texts (200 to 2000 lines, hundreds of edits a side, past
+// the 256 edits where textdiff, as git, stops seeking the shortest
+// script) merge as git merges them; the seed of a run is in its failures.
+func TestMerge3LongTextsAgainstGit(t *testing.T) {
+	t.Parallel()
+	seed := rand.Uint64()
+	r := rand.New(rand.NewPCG(seed, 1))
+	t.Logf("seed %d", seed)
+	long := append(slices.Clone(textmergeAlphabet), "{", "}", "\tx", "  y", "d", "e", "f", "g", "h", "2")
+	for range 20 {
+		baseLines := make([]string, 200+r.IntN(1800))
+		for i := range baseLines {
+			baseLines[i] = long[r.IntN(len(long))] + "\n"
+		}
 		base := textmergeJoin(r, baseLines)
 		mine, theirs := textmergeEdit(r, baseLines), textmergeEdit(r, baseLines)
 		textmergeCheck(t, mine, base, theirs, "bob")

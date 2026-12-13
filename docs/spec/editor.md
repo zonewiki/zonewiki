@@ -586,7 +586,8 @@ at most 20 MB,
 and merges with `git merge-file` (`MergeText`, the store's `GitMerge`, `MergeSave`);
 a wiki without git merges with its own `textmerge.Merge3` (`go/internal/textmerge`), which merges as `git merge-file` does at the level it uses:
 the same merged text, conflicts and markers, held to git as its oracle by its tests (Merge3 in `docs/spec/testing.md`).
-Its texts' lines end in `"\n"`, as every page's do; a `"\r"` is text in a line (git would end its markers with `"\r\n"` where all three texts end their lines so).
+Its texts' lines end in `"\n"`, as every page's do (the stores and the doors normalize them, `pagefiles.Newlines`); a `"\r"` is text in a line, and its markers end in `"\n"`
+(git decides per conflict from the lines around it and ends its markers with `"\r\n"` where those do; no caller hands such line ends).
 
 ### A merged save in the editor
 
