@@ -342,6 +342,28 @@ func TestGitstoreLandTakesAwayTheFoldersARemovalEmptied(t *testing.T) {
 	}
 }
 
+// The folders a move's From empties go as a removal's do: from the
+// From's folder up while one is empty, never the top; a folder with
+// something else in it stays.
+func TestGitstoreLandTakesAwayTheFoldersAMoveEmptied(t *testing.T) {
+	t.Parallel()
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "a/b/x.png": "x", "k/l/y.png": "y", "k/z.md": "z"})
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
+		{Rel: "n/x.png", From: "a/b/x.png"}, {Rel: "n/y.png", From: "k/l/y.png"}}})
+	if err != nil || d.Version == "" {
+		t.Fatalf("%+v, %v", d, err)
+	}
+	for _, gone := range []string{"a/b", "a", "k/l"} {
+		if _, err := os.Lstat(filepath.Join(st.root, gone)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: %v, want gone", gone, err)
+		}
+	}
+	files := gitLandFiles(t, st)
+	if files["n/x.png"] != "x" || files["n/y.png"] != "y" || files["k/z.md"] != "z" {
+		t.Errorf("%q", files)
+	}
+}
+
 // A MayFail text whose staging fails (its folder read-only) fails alone,
 // as a MayFail Body does: the rest lands.
 func TestGitstoreLandAMayFailTextFailingAtStagingFailsAlone(t *testing.T) {

@@ -725,18 +725,22 @@ func (p *landPlan) differs(path string) bool {
 	return !ok || !asideSame(aside, path)
 }
 
-// dropEmptied: the folders the removals emptied taken away (step 5c),
-// each removal's from its own folder up while one is empty: up to the
-// deepest in which a write of the Landing (or anything else) still has
-// something, never the wiki's folder. Once the writes stand, so no
-// take-back needs them; one left (a kill) is an empty folder git doesn't
-// see.
+// dropEmptied: the folders the removals and the moves emptied taken away
+// (step 5c), each removal's from its own folder up, each move's from its
+// From's, while one is empty: up to the deepest in which a write of the
+// Landing (or anything else) still has something, never the wiki's
+// folder. Once the writes stand, so no take-back needs them; one left (a
+// kill) is an empty folder git doesn't see.
 func (p *landPlan) dropEmptied() {
 	for i, w := range p.l.Writes {
-		if !w.Removes() || p.failed[i] != nil {
+		emptied := p.from[i]
+		if w.Removes() {
+			emptied = p.to[i]
+		}
+		if emptied == "" || p.failed[i] != nil {
 			continue
 		}
-		for dir := filepath.Dir(p.to[i]); dir != p.s.root && strings.HasPrefix(dir, p.s.root+string(filepath.Separator)); dir = filepath.Dir(dir) {
+		for dir := filepath.Dir(emptied); dir != p.s.root && strings.HasPrefix(dir, p.s.root+string(filepath.Separator)); dir = filepath.Dir(dir) {
 			if os.Remove(dir) != nil {
 				break
 			}
