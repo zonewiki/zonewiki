@@ -67,6 +67,7 @@ func TestGitstoreLogPathspecsOfAFolderAreItsOwnFiles(t *testing.T) {
 		{storage.In("x/n[1]*?\\"), []string{"--", `:(glob)x/n\[1]\*\?\\/*`}},
 		{storage.Under("x").And(storage.In("y")), []string{"--", ":(literal)x", ":(glob)y/*"}},
 		{storage.In("y").And(storage.Whole()), nil},
+		{storage.In("x\xff"), []string{"--", ":(glob)x\xff/*"}},
 	} {
 		if got := logPathspecs(c.in); !slices.Equal(got, c.want) {
 			t.Errorf("logPathspecs(%+v): %q, want %q", c.in, got, c.want)

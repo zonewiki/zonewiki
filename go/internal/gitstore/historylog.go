@@ -354,11 +354,11 @@ func logPathspecs(in storage.Scope) []string {
 // *, ? and [ escaped.
 func globEscape(name string) string {
 	var b strings.Builder
-	for _, r := range name {
-		if strings.ContainsRune(`\*?[`, r) {
+	for i := 0; i < len(name); i++ {
+		if strings.IndexByte(`\*?[`, name[i]) >= 0 {
 			b.WriteByte('\\')
 		}
-		b.WriteRune(r)
+		b.WriteByte(name[i])
 	}
 	return b.String()
 }
