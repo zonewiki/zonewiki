@@ -452,7 +452,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/naming.go NamingRefused":                    2,
 	"internal/spaces/naming.go NameAtStart":                      1,
 	"internal/spaces/naming.go nameWiki":                         2,
-	"internal/spaces/naming.go noshareTakenBack":                 4,
+	"internal/spaces/naming.go noshareTakenBack":                 3,
 	"internal/spaces/settingsedit.go changeSettings":             1,
 	"internal/spaces/settingsedit.go reloadSettings":             2,
 	"internal/spaces/settingsedit.go saveConfig":                 3,
@@ -521,12 +521,16 @@ var storageReadsToday = map[string]int{
 // why: what they read is not the wiki's data, or is local under every
 // store, so no store's interface is to answer it.
 var storageReadsStay = map[string]string{
-	"internal/content/files.go ModTime":         "static and the manual: Zonewiki's own files, not the wiki's data",
-	"internal/content/files.go builtTime":       "static and the manual: Zonewiki's own files, not the wiki's data",
-	"internal/content/manual.go ManualFind":     "static and the manual: Zonewiki's own files, not the wiki's data",
-	"internal/content/cuttemps.go SweepAtStart": "an age sweep at start: what a stopped write left, by its age",
-	"internal/content/cuttemps.go cutPacks":     "an age sweep at start: what a stopped write left, by its age",
-	"internal/wiki/imports.go SweepImports":     "a waiting import in .zone/imports: local under every store, its age the folder's own",
+	"internal/content/files.go ModTime":                       "static and the manual: Zonewiki's own files, not the wiki's data",
+	"internal/content/files.go builtTime":                     "static and the manual: Zonewiki's own files, not the wiki's data",
+	"internal/content/manual.go ManualFind":                   "static and the manual: Zonewiki's own files, not the wiki's data",
+	"internal/content/cuttemps.go SweepAtStart":               "an age sweep at start: what a stopped write left, by its age",
+	"internal/content/cuttemps.go cutPacks":                   "an age sweep at start: what a stopped write left, by its age",
+	"internal/wiki/imports.go SweepImports":                   "a waiting import in .zone/imports: local under every store, its age the folder's own",
+	"internal/spaces/settingsedit.go changeSettings":          "the settings file: store's, its first read, compared again under the lock",
+	"internal/spaces/settingsedit.go saveConfig":              "the settings file: store's, through its lock handle",
+	"internal/spaces/settingsedit.go settingsChangeTakenBack": "the settings file: store's, through its lock handle",
+	"internal/spaces/naming.go noshareTakenBack":              "the settings file: store's, through its lock handle",
 }
 
 // Each read that stays (storageReadsStay) is one storageReadsToday still

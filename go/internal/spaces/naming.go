@@ -10,7 +10,6 @@ package spaces
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
@@ -113,20 +112,21 @@ func (sps *Spaces) nameAtReload(old, s *people.Settings, f *settingsfile.File) (
 // a host wrote stays as written. A file changed by anyone else since is
 // left; a failure is logged.
 func (sps *Spaces) noshareTakenBack(f *settingsfile.File) {
-	unlock, err := store.LockFile(sps.ConfigPath() + ".lock")
+	h, err := sps.LockSettings()
 	if err != nil {
 		oplog.Logf("%s: noshare's folders in spaces/ couldn't be taken back out after the naming failed: %v", people.ConfigName(), err)
 		return
 	}
-	defer unlock()
-	if now, err := os.ReadFile(sps.ConfigPath()); err != nil || string(now) != f.Text() {
+	defer h.Unlock()
+	if now, there, err := h.Text(); err != nil || !there || now != f.Text() {
 		return
 	}
-	if err := settingsfile.Write(sps.ConfigPath(), f.Read); err != nil {
+	st, err := h.Write(f.Read)
+	if err != nil {
 		oplog.Logf("%s: noshare's folders in spaces/ couldn't be taken back out after the naming failed: %v", people.ConfigName(), err)
 		return
 	}
-	if st, err := os.Stat(sps.ConfigPath()); err == nil {
+	if st != nil {
 		sps.LastStat = st // as the reload read it: no look takes it again
 	}
 }
