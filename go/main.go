@@ -104,6 +104,9 @@ func main() {
 	initWiki := flag.Bool("init", false, "make the wiki's folder a wiki though it holds files already (ZONE_INIT=1 does the same): its files become the wiki's pages and its first commit")
 	semanticTest := flag.String("semantic-test", "", "the tests' embedder and index state, as `JSON` (internal/semantic/embedtest.go)")
 	flag.Usage = printUsage
+	if err := useStore(wiki.Environ); err != nil {
+		wiki.Fatal(err) // before a command or the server opens the wiki in a store it can't use
+	}
 	if len(os.Args) > 1 {
 		if run := commands[os.Args[1]]; run != nil {
 			os.Exit(run(wk, os.Args[2:]))
@@ -132,6 +135,25 @@ func main() {
 	sv.PrintStarted(ln, s.BaseURL)
 	sv.IdleExit(srv, *addr)
 	web.Serve(srv, ln)
+}
+
+// pickStore: the store the build keeps the wiki in, as the environment
+// picks it (ZONE_STORE, read in go/sqlitestore.go alone): the opener of
+// a store other than git's (wiki.UseStore), or nil, the git store; an
+// error stops Zonewiki before anything opens the wiki. nil in Zonewiki's
+// own build, which keeps the git store alone.
+var pickStore func(getenv func(string) string) (*wiki.Opener, error)
+
+// useStore: the wiki kept in the store pickStore picks from getenv
+// (wiki.UseStore), the git store where it picks none or there is no
+// pickStore; its error, which stops Zonewiki.
+func useStore(getenv func(string) string) error {
+	if pickStore == nil {
+		return nil
+	}
+	o, err := pickStore(getenv)
+	wiki.UseStore(o)
+	return err
 }
 
 // noCommand: the refusal of word, an argument the flags left that names no

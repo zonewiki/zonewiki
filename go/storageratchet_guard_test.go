@@ -466,7 +466,8 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spacemakeprivate.go moveIntoPrivate":        1,
 	"internal/spaces/spaceprivate.go setPrivateTitle":            1,
 	"internal/wiki/startup.go MakeReady":                         1,
-	"internal/wiki/startup.go OpenFolder":                        3,
+	"internal/wiki/startup.go OpenFolder":                        1,
+	"internal/wiki/startup.go folderError":                       1,
 	"internal/wiki/startup.go StartFromSettings":                 2, // and the folder's lock (TakeFolderLock)
 	"internal/wiki/startup.go cutOffMove":                        1,
 	"internal/wiki/startup.go startKind":                         3,

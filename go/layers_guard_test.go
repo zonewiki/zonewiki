@@ -879,7 +879,8 @@ func TestStoreImportsOnlyLeaves(t *testing.T) {
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := storeImports[path] != "" || path == "zonewiki/internal/store" ||
-				strings.HasSuffix(name, "_test.go") && storeTestImports[path] != ""
+				strings.HasSuffix(name, "_test.go") && storeTestImports[path] != "" ||
+				sqliteTaggedTestMayImport(t, "internal/store", name, path) // the store's tests on SQLite (OpenStore)
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: the store imports of Zonewiki only the leaves storeImports names, its tests also those "+
@@ -1602,6 +1603,7 @@ var mainImports = map[string]string{
 	"zonewiki/internal/semantic":     "the semantic index, which the eval makes and asks",
 	"zonewiki/internal/settingsfile": "the settings file a command edits a line at a time",
 	"zonewiki/internal/sqlitestore":  "the SQLite store, linked into the build with the tag sqlitestore alone (sqlitestore.go; TestOnlyTheTaggedBuildHasTheDriver)",
+	"zonewiki/internal/storage":      "the storage interface: the caps and name rules of the SQLite store's opener (sqlitestore.go), which the wiki opens it with",
 	"zonewiki/internal/tasksyntax":   "the task syntax: list names and scopes a command and the eval spell",
 	"zonewiki/internal/web":          "the web, the server main makes and serves",
 	"zonewiki/internal/wiki":         "the wiki, whose operations the start and the commands call",

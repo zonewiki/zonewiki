@@ -314,7 +314,7 @@ case "${1:-up}" in
     # experiment the image sets; and the fault matrix's build, -tags
     # faultpoints, of the two packages it changes, and the wiki's naming
     # killed at each write of a start; and the SQLite store's build, -tags
-    # sqlitestore, vetted, its package tested, and a plain build's modules
+    # sqlitestore, vetted, its packages tested (the store's and the root's SQLite tests), and a plain build's modules
     # checked as the release's are (scripts/released-modules.sh); each
     # package's own coverage from the race run against go/owncoverage.txt,
     # scripts/owncoverage.sh, the other runs not counted), then the unit/API
@@ -371,7 +371,7 @@ case "${1:-up}" in
            CGO_ENABLED=1 $nodac go test -race -cover -coverprofile="$prof" -timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&
            echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= $nodac go test ./internal/encoder &&
            echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints ./internal/atomicfile ./internal/store ./internal/wiki && $nodac go test -tags faultpoints ./internal/atomicfile ./internal/store && $nodac go test -tags faultpoints -run '^TestNamingKilled' ./internal/wiki &&
-           echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore ./internal/taskfiles && $nodac go test -tags sqlitestore ./internal/sqlitestore ./internal/taskfiles &&
+           echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore ./internal/store ./internal/taskfiles && $nodac go test -tags sqlitestore ./internal/sqlitestore ./internal/taskfiles && $nodac go test -tags sqlitestore -run SQLite . ./internal/store &&
            go build -tags sqlitestore -o /dev/null . && plain=$(mktemp) && go build -o "$plain" . && sh ../scripts/released-modules.sh "$plain"
        }
        if [ -z "$ZONE_TESTS_TOGETHER" ]; then

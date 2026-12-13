@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
@@ -197,7 +198,9 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 	}
 	c.Uploads = filepath.Join(c.Data, "_assets") // made at start, once the folder is checked (WikiFolderError)
 	_, err := exec.LookPath("git")
-	c.Caps = gitCaps(err == nil)
+	if c.Caps = gitCaps(err == nil); OpenStore != nil {
+		c.Caps = OpenStore.Caps
+	}
 	if c.Mail, err = LoadMail(getenv); err != nil {
 		return nil, err
 	}
@@ -338,6 +341,19 @@ func (st *Store) UnfinishedImport() error {
 		"Run zonewiki import again, which starts over", st.Cfg.Data, ImportDirName)
 }
 
+// StartFolderError: why a start doesn't use the wiki's folder, beside the
+// store's own check (Upkeep's Check), asked before anything is written
+// there: the other store's wiki in it (OtherStoreError), an import cut
+// off (UnfinishedImport), a new wiki's files (NewWikiError).
+func (st *Store) StartFolderError() error {
+	for _, check := range []func() error{st.OtherStoreError, st.UnfinishedImport, st.NewWikiError} {
+		if err := check(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // NewWikiError: why Zonewiki doesn't make the wiki's folder a wiki without
 // being asked (--init, ZONE_INIT): it isn't one yet (no .zone-format) and
 // holds files, which a start would make the wiki's pages and, with git,
@@ -373,8 +389,8 @@ func (st *Store) NewWikiError() error {
 	}
 	var names []string
 	for _, e := range entries {
-		if e.Name() == people.StateDirName || e.Name() == "_assets" || e.Name() == ".git" {
-			continue // an empty repository holds no files either
+		if notNewWikisFile(e.Name()) {
+			continue
 		}
 		name := e.Name()
 		if e.IsDir() {
@@ -402,6 +418,13 @@ func (st *Store) NewWikiError() error {
 		"pages and %s. If that is what you want, start Zonewiki once with --init "+
 		"(or ZONE_INIT=1, in .env for the container); else set ZONE_DATA to an empty folder or to your wiki.",
 		st.Cfg.Data, shown, history)
+}
+
+// notNewWikisFile: name, in the wiki's folder, is none of a new wiki's
+// files (NewWikiError): .zone, _assets, an empty repository's .git, the
+// SQLite store's database (DBFiles, OtherStoreError's).
+func notNewWikisFile(name string) bool {
+	return name == people.StateDirName || name == "_assets" || name == ".git" || slices.Contains(DBFiles, name)
 }
 
 // BuildOf: the build shown next to the version: ZONE_BUILD when the

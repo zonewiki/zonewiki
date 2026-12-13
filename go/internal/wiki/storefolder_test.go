@@ -1,0 +1,91 @@
+package wiki
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// storeFolderWiki: wk with its folder pointed at a new empty one, holding
+// files (name → text; a name ending in / a folder), for the start's
+// folder checks (folderError).
+func storeFolderWiki(t *testing.T, wk *Wiki, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, text := range files {
+		p := filepath.Join(dir, name)
+		var err error
+		if strings.HasSuffix(name, "/") {
+			err = os.MkdirAll(p, 0o777)
+		} else if err = os.MkdirAll(filepath.Dir(p), 0o777); err == nil {
+			err = os.WriteFile(p, []byte(text), 0o666)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := *wk.Cfg
+	c.Data, c.Uploads = dir, filepath.Join(dir, "_assets")
+	wk.Cfg = &c
+	return dir
+}
+
+// Zonewiki's own build (the git store) doesn't start on a folder that
+// holds the SQLite store's database, its -wal or its -shm: it would serve
+// an empty wiki and commit the database to git. A git wiki's folder
+// starts.
+func TestTheGitBuildRefusesASQLiteFolder(t *testing.T) {
+	wk := testWiki(t, nil)
+	for _, name := range store.DBFiles {
+		storeFolderWiki(t, wk, map[string]string{name: "x", store.FormatFileName: "3\n", ".zone/": ""})
+		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("a folder holding %s: %v", name, err)
+		}
+	}
+	storeFolderWiki(t, wk, map[string]string{"index.md": "# Home\n", store.FormatFileName: "3\n", ".zone/": ""})
+	if err := wk.folderError(); err != nil {
+		t.Errorf("a git wiki's folder refused: %v", err)
+	}
+}
+
+// A build that opens another store (the SQLite build, OpenStore) doesn't
+// start on a git wiki's folder: pages, .git or uploads on disk; a folder
+// holding only .zone, .zone-format, the database's files and an empty
+// _assets starts, its database not taken for a new wiki's files.
+func TestTheSQLiteBuildRefusesAGitFolder(t *testing.T) {
+	wk := testWiki(t, nil)
+	t.Cleanup(func() { UseStore(nil) })
+	UseStore(&Opener{Caps: storage.Caps{History: true}})
+	if store.OpenStore == nil {
+		t.Fatal("UseStore set no opener")
+	}
+	c := *wk.Cfg
+	c.Caps = store.OpenStore.Caps
+	wk.Cfg = &c
+	for _, files := range []map[string]string{
+		{"index.md": "# Home\n"},
+		{".git/": ""},
+		{"_assets/a.png": "png"},
+		{"notes/": ""},
+	} {
+		storeFolderWiki(t, wk, files)
+		if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "_assets"), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "the SQLite store doesn't open") {
+			t.Errorf("a folder holding %v: %v", files, err)
+		}
+	}
+	storeFolderWiki(t, wk, map[string]string{".zone/": "", "_assets/": "", store.FormatFileName: "3\n",
+		store.DBName: "db", store.DBName + "-wal": "wal", store.DBName + "-shm": "shm"})
+	if err := wk.folderError(); err != nil {
+		t.Errorf("a SQLite wiki's folder refused: %v", err)
+	}
+	storeFolderWiki(t, wk, map[string]string{store.DBName: "db"})
+	if err := wk.folderError(); err != nil {
+		t.Errorf("a new SQLite wiki's folder (its database made) refused as holding files: %v", err)
+	}
+}

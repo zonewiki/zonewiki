@@ -1,5 +1,5 @@
 // The wiki's pages as its storage backend keeps them (storage.Pages): the
-// git store of the wiki's folder, opened on the name rules the access
+// git store of the wiki's folder (or the store OpenStore names), opened on the name rules the access
 // layer hands it, and opened again where a test points the wiki at
 // another folder (OpenPages).
 
@@ -28,7 +28,8 @@ type Pages interface {
 	Files() storage.Files
 }
 
-// OpenPages: the wiki's pages (Pages) in its folder cfg.Data,
+// OpenPages: the wiki's pages (Pages) in its folder cfg.Data, in the git
+// store or the one OpenStore names,
 // holding to rules on every method: the access layer's, which its one
 // caller (access's wikiPages, behind Access.PageStore) hands on every call, the same each time (its
 // package's pageRules): the store keeps those it was first opened on (a
@@ -47,16 +48,24 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 		return ps.pages
 	}
 	// Its Land refuses (no git handed in): a write lands through the
-	// store's Land, which hands it the options of now (landStore). The
+	// store's Land, which hands it the options of now (lander). The
 	// drafts are handed in for its history's Unversioned, whose Writer
 	// they name.
-	gs, err := gitstore.Open(st.Cfg.Data, rules, gitstore.Options{Drafts: &st.drafts})
+	// A store OpenStore names: its pages have no files, and its landings
+	// do what the git store's hooks do (diskless).
+	var pages Pages
+	var err error
+	if OpenStore == nil {
+		pages, err = gitstore.Open(st.Cfg.Data, rules, gitstore.Options{Drafts: &st.drafts})
+	} else {
+		pages, err = st.openPages(st.Cfg.Data, rules)
+	}
 	if err != nil {
 		// Not wrapped: a folder not there would read as "no page" (ErrNotExist).
 		return unopened{fmt.Errorf("the pages' store couldn't be opened: %v", err)}
 	}
-	ps.data, ps.pages = st.Cfg.Data, gs
-	return gs
+	ps.data, ps.pages = st.Cfg.Data, pages
+	return pages
 }
 
 // unopened: the pages of a store that couldn't be opened: every call fails

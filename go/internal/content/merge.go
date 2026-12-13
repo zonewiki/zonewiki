@@ -284,7 +284,7 @@ func (cn *Content) BaseText(hash string) (string, bool) {
 // conflict markers, mine labelled yours, theirs theirName. An error where
 // git failed or a text is binary.
 func (cn *Content) MergeText(base, theirs, mine, theirName string) (merged string, clean bool, err error) {
-	m, ok := storage.MergerOf(cn.GitSide())
+	m, ok := storage.MergerOf(cn.Side())
 	if !ok || !cn.Cfg.Caps.History {
 		return textmerge.Merge3(mine, base, theirs, theirName)
 	}

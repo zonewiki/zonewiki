@@ -32,24 +32,29 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 	}
 	wk.Cfg = c
 	wk.Cfg.Init = wk.Cfg.Init || initWiki
-	// Before Zonewiki writes anything in the wiki's folder (.zone/, _assets/):
-	// a folder it won't use is left as it was. First the store's own check
-	// (Upkeep's Check: the git store's WikiFolderError).
-	up, err := wk.upkeep()
-	if err != nil {
+	if err := wk.folderError(); err != nil {
 		Fatal(err)
-	}
-	checks := []func() error{wk.UnfinishedImport, wk.NewWikiError}
-	if up != nil {
-		checks = append([]func() error{func() error { return up.Check(context.Background()) }}, checks...)
-	}
-	for _, check := range checks {
-		if err := check(); err != nil {
-			Fatal(err)
-		}
 	}
 	_ = os.Mkdir(wk.Cfg.Uploads, 0o777)
 	return s
+}
+
+// folderError: why Zonewiki doesn't use the wiki's folder, asked before it
+// writes anything there (.zone/, _assets/), so a folder it won't use is
+// left as it was: the store's own check (Upkeep's Check: the git store's
+// WikiFolderError), then the start's (StartFolderError: the other store's
+// wiki there, an import cut off, a new wiki's files).
+func (wk *Wiki) folderError() error {
+	up, err := wk.upkeep()
+	if err != nil {
+		return err
+	}
+	if up != nil {
+		if err := up.Check(context.Background()); err != nil {
+			return err
+		}
+	}
+	return wk.StartFolderError()
 }
 
 // StartFromSettings: the settings file taken, the wiki's format checked
@@ -195,7 +200,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 
 // upkeep: the store's own work at a start (storage.Upkeep), where its
 // Caps say it has some (upkeepOf); nil where they say none.
-func (wk *Wiki) upkeep() (storage.Upkeep, error) { return upkeepOf(wk.Cfg.Caps, wk.GitSide()) }
+func (wk *Wiki) upkeep() (storage.Upkeep, error) { return upkeepOf(wk.Cfg.Caps, wk.Side()) }
 
 // StoreBusy: the store's own work in the background runs now (Upkeep's
 // Busy: the git store's pack or join), so the process doesn't exit when

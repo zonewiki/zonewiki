@@ -47,7 +47,7 @@ func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
 			}
 			// Asked as the start asks it: the git store's Upkeep, Check
 			// then AtStart. A git store without one would pass both over.
-			up, ok := storage.UpkeepOf(st.GitSide())
+			up, ok := storage.UpkeepOf(st.Side())
 			if !ok {
 				t.Fatal("the git store has no Upkeep: the start would skip its folder's check")
 			}

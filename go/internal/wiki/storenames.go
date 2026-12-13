@@ -30,6 +30,9 @@ type (
 	TryOutcome = store.TryOutcome
 	// UsageDay: one day's usage counts, package store's.
 	UsageDay = store.UsageDay
+	// Opener: a store other than git's and how it is opened, package
+	// store's (UseStore).
+	Opener = store.Opener
 )
 
 // The store's constants under the wiki's names (store.X says what each is).
@@ -53,6 +56,10 @@ const (
 
 // Environ: the environment Zonewiki reads its config from, store.Environ.
 func Environ(key string) string { return store.Environ(key) }
+
+// UseStore: the wiki is kept in the store o opens (store.OpenStore); nil:
+// the git store. Called by main before anything opens the wiki.
+func UseStore(o *Opener) { store.OpenStore = o }
 
 // NewToken: a new random token, store.NewToken.
 func NewToken() string { return store.NewToken() }

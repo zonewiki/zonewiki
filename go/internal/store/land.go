@@ -1,6 +1,7 @@
 // A content write's way into the wiki (Land): its files handed to the git
-// store, which places them, syncs their folders, commits them and tells
-// the commit's hook, with a test's stop between the steps (Steps); or,
+// store (or the store OpenStore names, which lands no files on disk),
+// which places them, syncs their folders, commits them and tells the
+// commit's hook, with a test's stop between the steps (Steps); or,
 // for a write whose files are on disk already (Paths), the same from the
 // folders' sync on.
 
@@ -130,13 +131,13 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, e
 			return storage.Landed{}, err
 		}
 	}
-	gs, err := st.landStore(&l, also)
+	ld, err := st.lander(&l, also)
 	if err != nil {
 		return storage.Landed{}, err
 	}
 	sl := l.storage()
 	for try := 1; ; try++ {
-		d, err = gs.Land(ctx, sl)
+		d, err = ld.Land(ctx, sl)
 		if !errors.Is(err, storage.ErrBusy) || errors.Is(err, storage.ErrNotCommitted) || try == landBusyTries {
 			return d, err
 		}
@@ -173,25 +174,40 @@ func (l Landing) storage() storage.Landing {
 	return storage.Landing{User: l.User, Message: l.Message, Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Placing: l.Placing}
 }
 
-// landStore: the git store of the wiki's pages (OpenPages'), landing as
-// l, with also (l.Paths' rels) committed along: an error where OpenPages
-// hasn't opened it (no name rules to hold the writes to).
-func (st *Store) landStore(l *Landing, also []string) (*gitstore.Store, error) {
+// lander: the store of the wiki's pages (OpenPages'), landing as l: the
+// git store with also (l.Paths' rels) committed along; a store OpenStore
+// names lands no files written on disk (also: refused, nothing written).
+// An error where OpenPages hasn't opened it (no name rules to hold the
+// writes to).
+func (st *Store) lander(l *Landing, also []string) (storage.Lander, error) {
 	st.pageStore.Lock()
-	gs, ok := st.pageStore.pages.(*gitstore.Store)
-	open := ok && st.pageStore.data == st.Cfg.Data
+	pages, open := st.pageStore.pages, st.pageStore.data == st.Cfg.Data
 	st.pageStore.Unlock()
-	if !open {
-		return nil, fmt.Errorf("the pages' store isn't open for %s: nothing written", st.Cfg.Data)
+	switch s := pages.(type) {
+	case *gitstore.Store:
+		if open {
+			l.also = also
+			return s.With(st.gitOptions(l)), nil
+		}
+	case diskless:
+		if open && len(also) > 0 {
+			return nil, fmt.Errorf("commit %q: files on disk (%s) don't land in this wiki's store: not written", l.Message, strings.Join(also, ", "))
+		}
+		if open {
+			return s, nil
+		}
 	}
-	l.also = also
-	return gs.With(st.gitOptions(l)), nil
+	return nil, fmt.Errorf("the pages' store isn't open for %s: nothing written", st.Cfg.Data)
 }
 
 // landPaths: Land of files on disk (l.Paths), as the git store lands
-// them (gitstore.LandPaths). A path outside the wiki is an error, before
+// them (gitstore.LandPaths); a store OpenStore names keeps no files on
+// disk: refused, not written. A path outside the wiki is an error, before
 // anything is synced.
 func (st *Store) landPaths(l Landing) (storage.Landed, error) {
+	if OpenStore != nil {
+		return storage.Landed{}, fmt.Errorf("commit %q: files on disk don't land in this wiki's store: not written", l.Message)
+	}
 	rels, err := st.pathRels(l.Message, l.Paths)
 	if err != nil {
 		return storage.Landed{}, err
@@ -253,18 +269,20 @@ func commitAuthor(user string) string {
 	return user + " <" + history.AuthorEmail(user) + ">"
 }
 
-// landed: what a Land the git store made does, under CommitMu: counted
-// (usageCommit); with git, a pack started when it is time (packSoon) and
-// the hook Committed told (telling, unless l is Quiet, with HEAD before
+// landed: what a Land the store made does (the git store's under
+// CommitMu): counted (usageCommit); where it keeps a history, the git
+// store's pack started when it is time (packSoon) and, on any store, the
+// hook Committed told (telling, unless l is Quiet, with HEAD before
 // it as its parent) unless the step tell stops it (landStep: logged, the
 // commit stands).
 func (st *Store) landed(l Landing, d storage.Landed) {
 	st.usageCommit(l.Message, d.Changed)
-	// b1: hooks must run on any Lander (check M2); packSoon alone stays git's.
 	if !st.Cfg.Caps.History {
 		return
 	}
-	st.packSoon()
+	if OpenStore == nil {
+		st.packSoon() // the git store's own; another store keeps its file itself
+	}
 	if err := st.landStep(StepTell, l); err != nil {
 		oplog.Logf("commit %q: %s stopped before its hook: %v", l.Message, d.Version, err)
 		return

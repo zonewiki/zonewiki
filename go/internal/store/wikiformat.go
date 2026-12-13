@@ -109,7 +109,7 @@ func (st *Store) WriteWikiFormat(n int) (string, error) {
 }
 
 // NoteFormat: the wiki's files say format n from now on (.zone-format),
-// in a commit of its own by Zonewiki: a file that can't be written is an
+// in a commit of its own by Zonewiki (the git store's alone): a file that can't be written is an
 // error, a commit that fails isn't (the file decides; the next commit of
 // it takes it). For the start of a new wiki not named yet (FirstFormat)
 // and the naming of a wiki (SpacesFormat).
@@ -118,6 +118,8 @@ func (st *Store) NoteFormat(n int) error {
 	if err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend that (the file's folder, its owner, the disk) and start again", FormatFileName, err)
 	}
-	_ = st.GitCommit("", commitwords.FormatNoted.Say(), path)
+	if OpenStore == nil { // another store keeps no file on disk: nothing to commit
+		_ = st.GitCommit("", commitwords.FormatNoted.Say(), path)
+	}
 	return nil
 }

@@ -169,6 +169,7 @@ Zonewiki itself reads no `.env` file, only its environment: `run.sh` and compose
 | `ZONE_BIND`, `ZONE_UID`/`ZONE_GID` | For compose without `run.sh`; with it, they win over what it works out (run.sh, above) |
 | `ZONE_PORT` | The host's port, for compose (default 5080) |
 | `ZONE_SYNC` | `off`: writes aren't synced to disk; faster, but a power cut can lose saves and damage the repository (Which writes are synced, below) |
+| `ZONE_STORE` | Only in a build with the tag `sqlitestore`: `sqlite` keeps the wiki in a SQLite database, `git` (the default) as files in git (The SQLite store, below); refused for now |
 
 `ZONE_PUBLIC` is described in Public wikis in `docs/spec/security.md`.
 With rootless podman, keep-id (`compose.podman.yaml`) runs Zonewiki as the host user, so files written to the mounted wiki directory are the host user's.
@@ -920,6 +921,14 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, and
 - `tasks-checked` — the mark that a start has checked the task files, so later starts skip it while git says they haven't changed (Storage in `docs/spec/tasks.md`)
 - `imported` — a line `zonewiki import` leaves, with its date and version: the folder is a wiki that was moved here (Moving a wiki, below)
 - `spaces-move.json` — the journal Zonewiki 0.8 kept of a move into `spaces/` it began; a start that finds it is refused, sent to 0.8, which finishes the move (`cutOffMove`, The move into spaces/, below)
+
+### The SQLite store
+
+A build with the tag `sqlitestore` (`go build -tags sqlitestore`; never a release binary or the image) can keep the wiki in a SQLite database instead of files in git: `ZONE_STORE=sqlite` picks it, `git` or unset keeps the git store, any other word stops Zonewiki.
+The database is `wiki.db` in the wiki's folder (`ZONE_DATA`), beside `.zone`, which stays a folder of files (settings, sessions, the search index); SQLite keeps `wiki.db-wal` and `wiki.db-shm` beside it; `ZONE_SYNC=off` syncs a write when SQLite's log says, not at each commit.
+Neither build serves the other's folder: a git build refuses a folder holding `wiki.db` (or its `-wal` or `-shm`), which it would commit to git and a push would copy; the SQLite build refuses one holding `.git`, pages or uploads, beside which it would serve an empty wiki.
+It keeps a history, but no remote (`git-remote` is said in the log to be ignored, once at each start and change) and no `export`/`import` of a repository.
+For now it refuses to start, and so does every command: "the SQLite store can't serve yet: access checks still need git's history" (the checks of a name's past and of a wiki's lost users).
 
 ### The data format
 

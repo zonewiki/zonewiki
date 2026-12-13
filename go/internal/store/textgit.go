@@ -13,13 +13,9 @@ import (
 )
 
 // gitSide: the store's git side, with the optional pieces storage asks
-// of a store by type (Merge, Point, Upkeep's): reached through GitSide.
+// of a store by type (Merge, Point, Upkeep's): reached through Side,
+// asked of it as of any store, never by a type assertion.
 type gitSide struct{ st *Store }
-
-// GitSide: the store's git side, to ask storage.MergerOf,
-// storage.RemoteOf and storage.UpkeepOf of: what the git store can do beyond Store, asked of
-// it as of any store, never by a type assertion.
-func (st *Store) GitSide() any { return gitSide{st} }
 
 // Merge: storage.Merger's, the git side's: GitMerge, where git is there
 // (Config.Caps.History; a caller without it merges with textmerge).

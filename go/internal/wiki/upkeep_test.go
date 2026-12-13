@@ -27,7 +27,7 @@ func TestTheStartFindsTheStoresUpkeepOrStops(t *testing.T) {
 	if up, err := upkeepOf(storage.Caps{Upkeep: true}, struct{}{}); err == nil || up != nil {
 		t.Errorf("a store saying it has upkeep and having none: %v, %v", up, err)
 	}
-	if up, err := upkeepOf(storage.Caps{}, wk.GitSide()); err != nil || up != nil {
+	if up, err := upkeepOf(storage.Caps{}, wk.Side()); err != nil || up != nil {
 		t.Errorf("a store saying it has no upkeep was asked: %v, %v", up, err)
 	}
 }

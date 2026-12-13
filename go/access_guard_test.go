@@ -2678,8 +2678,8 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string) *
 				t.Fatal(err)
 			}
 			for _, spec := range f.Imports {
-				if dir == "." && filepath.Base(name) == sqliteMainFile && spec.Path.Value == strconv.Quote("zonewiki/"+sqliteStoreFolder) {
-					continue // the tagged build's store, which imports nothing of Zonewiki: TestOnlyTheTaggedBuildHasTheDriver
+				if dir == "." && filepath.Base(name) == sqliteMainFile && sqliteMainMayImport[strings.Trim(spec.Path.Value, `"`)] {
+					continue // the tagged build's store, which imports nothing of Zonewiki (TestOnlyTheTaggedBuildHasTheDriver), handed to the store's opener
 				}
 				if dir == sqliteStoreFolder && sqliteMayImport(name, strings.Trim(spec.Path.Value, `"`)) {
 					continue // the tagged store's interface and leaves, which reach no wiki: TestOnlyTheTaggedBuildHasTheDriver

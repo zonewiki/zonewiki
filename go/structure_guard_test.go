@@ -444,6 +444,7 @@ func listed[V any](found map[string]V, line func(where string) string) string {
 // Wiki instead.
 var processOwn = map[string]string{
 	"internal/gitstore/grep.go grepPerl":          "what the installed git can do (grep -P), found out once",
+	"internal/store/openstore.go OpenStore":       "the store the build keeps every wiki in, set once at start from the environment (main, wiki.UseStore)",
 	"internal/encoder/workspace.go workspaces":    "the model's scratch memory, a pool: as many as passes run at once, whichever wiki's",
 	"internal/render/markdown.go blockRenderers":  "markdown renderers, a pool: a render sets what it needs and clears it",
 	"internal/render/markdown.go inlineRenderers": "as blockRenderers",

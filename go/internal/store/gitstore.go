@@ -329,14 +329,19 @@ func (st *Store) outerRepo() error {
 
 // pointRemote points the history at git-remote (the settings file), with
 // git, through the git side's storage.Remote: at start, and when the
-// setting changes. A failure is logged; the wiki goes on.
+// setting changes. A failure is logged; the wiki goes on. A store that
+// keeps no remote (Caps.Remote, OpenStore's) says once at each that the
+// setting is ignored, and starts.
 func (st *Store) pointRemote() {
 	remote := st.Current.Load().GitRemote
-	if remote == "" || !st.Cfg.Caps.History {
+	if remote == "" {
 		return
 	}
-	r, ok := storage.RemoteOf(st.GitSide())
-	if !ok {
+	r, ok := storage.RemoteOf(st.Side())
+	if !ok || !st.Cfg.Caps.Remote {
+		if !st.Cfg.Caps.Remote && OpenStore != nil {
+			oplog.Logf("this wiki's store keeps no remote: git-remote is ignored")
+		}
 		return
 	}
 	if err := r.Point(context.Background(), remote); err != nil {

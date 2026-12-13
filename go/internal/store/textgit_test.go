@@ -57,7 +57,8 @@ func TestGitMergeCleanAndNot(t *testing.T) {
 // git's words where it can't.
 func TestGitSideMergesAndPointsTheRemote(t *testing.T) {
 	st := textGitRepo(t)
-	m, ok := storage.MergerOf(st.GitSide())
+	st.Cfg.Caps = gitCaps(true) // with git: it takes git-remote (Caps.Remote)
+	m, ok := storage.MergerOf(st.Side())
 	if !ok {
 		t.Fatal("the git side has no merge")
 	}
@@ -76,13 +77,13 @@ func TestGitSideMergesAndPointsTheRemote(t *testing.T) {
 	if got := origin(); got != "https://example.org/two.git" {
 		t.Errorf("origin %q after two settings, want the second", got)
 	}
-	st.Cfg.Caps.History = false
+	st.Cfg.Caps = gitCaps(false)
 	remote("https://example.org/three.git")
 	if got := origin(); got != "https://example.org/two.git" {
 		t.Errorf("origin %q without git, want it left", got)
 	}
 	plain := testStore(t, nil)
-	r, ok := storage.RemoteOf(plain.GitSide())
+	r, ok := storage.RemoteOf(plain.Side())
 	if !ok {
 		t.Fatal("the git side has no remote")
 	}

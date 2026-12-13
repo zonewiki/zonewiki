@@ -93,6 +93,17 @@ func TestOnlyTheTaggedBuildHasTheDriver(t *testing.T) {
 	}
 }
 
+// sqliteMainMayImport: what sqliteMainFile imports of Zonewiki, though
+// the access guard can't read it (built with the tag only): the store it
+// opens, the storage interface its opener names, and the wiki, whose
+// Opener it hands main (wiki.UseStore, called in a file every build
+// reads).
+var sqliteMainMayImport = map[string]bool{
+	"zonewiki/" + sqliteStoreFolder: true,
+	"zonewiki/internal/storage":     true,
+	"zonewiki/internal/wiki":        true,
+}
+
 // sqliteMayImport: whether the store's file path may import p of
 // Zonewiki: the store itself, or what storageLayerImports names for its
 // folder (a test also storageLayerTestImports').
@@ -111,12 +122,14 @@ func sqliteTaggedTestOpens(path, p string, f *ast.File) bool {
 
 // sqliteTaggedTestMayImport: name, a test file of the folder dir that
 // begins with //go:build sqlitestore, may import p: the store, the
-// storage interface, or the package under test (dir's own): it opens the
+// storage interface, or the package under test (dir's own; the root's,
+// what sqliteMainFile imports, sqliteMainMayImport): it opens the
 // SQLite store for the package's tests (sqliteTaggedTestOpens), and holds
 // nothing else that could reach a wiki.
 func sqliteTaggedTestMayImport(t *testing.T, dir, name, p string) bool {
 	t.Helper()
-	if !strings.HasSuffix(name, "_test.go") || p != "zonewiki/"+sqliteStoreFolder && p != "zonewiki/internal/storage" && p != "zonewiki/"+dir {
+	own := p == "zonewiki/"+dir || dir == "." && sqliteMainMayImport[p] // the root's: sqliteMainFile's own imports
+	if !strings.HasSuffix(name, "_test.go") || p != "zonewiki/"+sqliteStoreFolder && p != "zonewiki/internal/storage" && !own {
 		return false
 	}
 	f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly|parser.ParseComments)
