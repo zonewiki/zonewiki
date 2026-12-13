@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -213,7 +214,7 @@ func CheckEmbedSettings(set map[string]string, keys []string) (map[string]string
 		if v != "" {
 			switch k {
 			case "view":
-				if v = strings.ToLower(v); !slices.Contains(tasksViews, v) {
+				if v = viewWord(v); v == "" {
 					return nil, bad()
 				}
 			case "group":
@@ -333,15 +334,47 @@ func EmbedGroup(p TasksParams) string {
 // group= says); closed: the closed ones.
 var tasksViews = []string{"today", "open", "closed"}
 
-// EmbedView: the view an embed opens on, "" for the default or an unknown name.
-func EmbedView(p TasksParams) string {
-	v := strings.ToLower(strings.TrimSpace(p.Get("view")))
-	for _, name := range tasksViews {
-		if v == name {
-			return v
+// tasksViewsRetired: the views' names of before 2026-11, no view's and no
+// tab's: an embed with one opens the default, a registry's is left out.
+var tasksViewsRetired = []string{"focus", "plan"}
+
+// viewWord: v (trimmed) as view= keeps it: a view's name lowercase, else a
+// tab's name as written (1-30 runes, "_" for a space, as tabText takes
+// it), "" for neither.
+func viewWord(v string) string {
+	v = strings.TrimSpace(v)
+	low := strings.ToLower(v)
+	switch {
+	case slices.Contains(tasksViews, low):
+		return low
+	case v == "" || slices.Contains(tasksViewsRetired, low) || strings.ContainsFunc(v, unicode.IsSpace) || !tabText(v, 30):
+		return ""
+	}
+	return v
+}
+
+// EmbedView: the view an embed opens on: a view's name, or a tab's
+// (OpenedTab finds it among the tabs drawn), "" for the default or a word
+// that can be neither.
+func EmbedView(p TasksParams) string { return viewWord(p.Get("view")) }
+
+// OpenedTab: view (EmbedView) as the box with tabs opens on it: a view's
+// name or "" as it is (today, open and closed over a tab of that name),
+// else the name of the first filter tab it names ("_" and a space alike,
+// any case), else today, the first filter tab, logged with where (the
+// page or list) for a view= no tab has.
+func OpenedTab(view string, tabs []TaskTab, where string) string {
+	if view == "" || slices.Contains(tasksViews, view) {
+		return view
+	}
+	key := func(s string) string { return strings.ToLower(strings.TrimSpace(strings.ReplaceAll(s, "_", " "))) }
+	for _, t := range tabs {
+		if !t.Open && key(t.Name) == key(view) {
+			return t.Name
 		}
 	}
-	return ""
+	oplog.Logf("%s: view=%s names no tab: it opens on the first", where, view)
+	return "today"
 }
 
 // IsTrue: a yes/no param (keep=1, home=yes).

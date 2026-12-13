@@ -165,12 +165,21 @@ func TestCheckEmbedSettings(t *testing.T) {
 	}
 	// An embed says which tasks and how: what they are is set where they are.
 	for _, bad := range []map[string]string{
-		{"view": "week"}, {"view": "focus"}, {"view": "plan"}, {"plan": "off"}, {"group": "week"}, {"pin": "1"},
+		{"view": "focus"}, {"view": "plan"}, {"view": "Plan"}, {"view": "a_tab_name_of_thirty_one_runes_"}, {"view": "a]"}, {"plan": "off"}, {"group": "week"}, {"pin": "1"},
 		{"tag": "a b"}, {"tag": "a]]"}, {"keep": "1"}, {"list": "shop"},
 		{"limit": "7"}, {"labels": "To_buy,Cart"}, {"new": "a"},
 	} {
 		if _, err := CheckEmbedSettings(bad, EmbedSettingKeys); err == nil {
 			t.Errorf("CheckEmbedSettings(%v) passed", bad)
+		}
+	}
+	// view= names a tab too, kept as written (1-30 runes, "_" for a space).
+	for _, v := range []string{"week", "Next_2_days", "Überfällig", "a_tab_name_of_thirty_runes_ok_"} {
+		if got, err := CheckEmbedSettings(map[string]string{"view": " " + v}, EmbedSettingKeys); err != nil || got["view"] != v {
+			t.Errorf("CheckEmbedSettings(view=%s) = %v, %v", v, got, err)
+		}
+		if got, err := CheckEmbedSettings(map[string]string{"view": v}, ListSettingKeys); err != nil || got["view"] != v {
+			t.Errorf("CheckEmbedSettings(view=%s) for a list = %v, %v", v, got, err)
 		}
 	}
 	got, err = CheckEmbedSettings(map[string]string{"view": "open", "group": "list", "new": "#a,b"}, AllSettingKeys)
@@ -236,5 +245,37 @@ func TestRetag(t *testing.T) {
 	}
 	if got := Retag(nil, nil, nil); got == nil || len(got) != 0 {
 		t.Errorf("retag of nothing: %#v", got)
+	}
+}
+
+// view= of an embed or a list: a view's name lowercase, a tab's as
+// written, nothing for a retired name or what can't be a tab's.
+func TestEmbedViewNamesATab(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]string{
+		"view=Today": "today", "view=CLOSED": "closed", "view=Next_2_days": "Next_2_days",
+		"view=focus": "", "view=Plan": "", "": "", "view=a_tab_name_of_thirty_one_runes_": "",
+	} {
+		if got := EmbedView(ParseTasksParams(raw)); got != want {
+			t.Errorf("EmbedView(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+// The tab view= opens: today, open and closed keep their meaning over a
+// tab of that name; another word is the first filter tab of its name
+// ("_" and a space alike, any case), never the Open tab; an unknown one
+// is the first filter tab (today).
+func TestOpenedTabMatchesTheTabsDrawn(t *testing.T) {
+	t.Parallel()
+	tabs := []TaskTab{{Name: "Backlog", Open: true}, {Name: "Today", Filter: "by:today"}, {Name: "Open", Filter: "#x"},
+		{Name: "Next 2 days", Filter: "by:+2d"}, {Name: "next_2 DAYS", Filter: "#y"}, {Name: "Closed", Filter: "#z"}}
+	for view, want := range map[string]string{
+		"": "", "today": "today", "open": "open", "closed": "closed",
+		"next_2_days": "Next 2 days", "NEXT_2_DAYS": "Next 2 days", "backlog": "today", "gone": "today",
+	} {
+		if got := OpenedTab(view, tabs, "page"); got != want {
+			t.Errorf("OpenedTab(%q) = %q, want %q", view, got, want)
+		}
 	}
 }

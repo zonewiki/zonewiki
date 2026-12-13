@@ -815,13 +815,15 @@ const isReload = performance.getEntriesByType?.('navigation')[0]?.type === 'relo
 // for what is the user's to do, open for a place they look into).
 const namedView = (name, group) => name === 'today' ? 'tab:0' : name === 'closed' ? 'closed' : name !== 'open' ? ''
   : group === 'none' ? 'open' : ['day', 'person', 'list'].includes(group) ? 'plan' : app.openView();
-// A link's view names a filter tab too; an unknown name is none.
-function linkView(name) {
+// A link's view names a filter tab too, and so does an embed's (the
+// server gives it the tab's name, or today for one no tab has); an unknown
+// name is none.
+function tabView(name, group) {
   const i = TasksCore.tabNamed(app.tabs.map(t => t.name), name);
-  return namedView(name, urlGroup) || (i >= 0 ? `tab:${i}` : '');
+  return namedView(name, group) || (i >= 0 ? `tab:${i}` : '');
 }
-const urlView = linkView(urlViewName);
-const embedView = namedView(embedViewName, appEl?.dataset.initGroup || '');
+const urlView = tabView(urlViewName, urlGroup);
+const embedView = tabView(embedViewName, appEl?.dataset.initGroup || '');
 // A word this browser tab kept as 'focus' (Today's until 2026-12) is the first filter tab's.
 const kept = word => word === 'focus' ? 'tab:0' : word;
 const asked = [isReload && kept(loadShownTab()), urlView, embedView, kept(loadActiveTab()),

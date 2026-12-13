@@ -265,7 +265,7 @@ func TestListSettings(t *testing.T) {
 	if l := cn.TaskLists(alice)["shop"]; l.Params.Has("limit") || l.NoShare || l.Params.Get("keep") != "1" {
 		t.Errorf("after taking two out: %v", l.Params.M)
 	}
-	for _, bad := range []map[string]string{{"limit": "0"}, {"view": "week"}, {"tag": "x"}, {"list": "other"}, {"pin": "1"}} {
+	for _, bad := range []map[string]string{{"limit": "0"}, {"view": "plan"}, {"tag": "x"}, {"list": "other"}, {"pin": "1"}} {
 		if err := cn.SetListSettingsOp(alice, "shop", bad); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
 			t.Errorf("%v: %v", bad, err)
 		}

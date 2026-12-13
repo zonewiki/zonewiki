@@ -331,6 +331,42 @@ def test_a_lists_tabs_are_drawn_not_edited_yet(page, wiki):
     expect(page.locator(".tasks-tab-more")).to_have_count(0)
 
 
+def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
+    """List settings… offers each of the list's tabs as Opens on: one
+    other than the first is written as its name (`_` for a space) and the
+    list opens on it; a view= no tab has opens the first filter tab."""
+    make_list(page, "shop")
+    for title, tags in (("Milk", ["food"]), ("Nails", ["tools"])):
+        page.request.post("/api/tasks", data={"title": title, "tags": tags, "list": "shop"})
+    page.goto("/tasks?list=shop")
+    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-shared"))
+    tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
+            {"name": "Food stuff", "filter": "#food", "group": "none"}]
+    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
+    page.goto("/tasks?list=shop")
+    open_list_settings(page)
+    dialog = page.locator("#task-settings-modal")
+    expect(dialog.locator("[name=view] option")).to_have_text(["Open", "Today", "Food stuff"])
+    expect(dialog.locator("[name=view]")).to_have_value("open")
+    dialog.locator("[name=view]").select_option("Food_stuff")
+    with page.expect_navigation():
+        dialog.get_by_role("button", name="Save").click()
+    assert '"view": "Food_stuff"' in (wiki.root / "_tasks/lists.json").read_text()
+    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Food stuff"])
+    expect(card(page, "Milk")).to_be_visible()
+    expect(card(page, "Nails")).to_have_count(0)
+    open_list_settings(page)
+    expect(dialog.locator("[name=view]")).to_have_value("Food_stuff")
+    page.keyboard.press("Escape")
+
+    # A name no tab has (the tab renamed since): the first filter tab.
+    assert page.request.post("/api/tasks/settings", data={"list": "shop", "set": {"view": "Gone"}}).ok
+    page.goto("/tasks?list=shop")
+    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Today"])
+    open_list_settings(page)
+    expect(dialog.locator("[name=view]")).to_have_value("today")
+
+
 def test_a_member_has_tabs_of_their_own_on_all_tasks(team15b_mate, page, wiki):
     """pat, who doesn't own the main space: a tab saved on All tasks is
     their own, and an edit of everyone's Today one of theirs of its name;

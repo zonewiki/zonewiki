@@ -77,7 +77,10 @@ The chip is locked, and a new task here is assigned to the one user it names.
 
 `view=` opens on that tab whenever the page is opened; a URL `?view=` overrides it, and a reload stays on the tab it showed (Which tab a page opens on).
 `closed` is the Closed view, which has no tab.
-Case doesn't matter; any other name (`views`, `focus`, `plan`) opens the default, unless a link's `?view=` names a filter tab (Which tab a page opens on).
+Case doesn't matter, also over a tab of that name.
+Any other word (1 to 30 characters, `_` for a space) names one of the filter tabs the box draws, `_` and a space alike, any case: `view=next_2_days` opens the tab **Next 2 days**, the first of that name.
+A word no tab has (a tab renamed since) opens the first filter tab, and the server logs it (`OpenedTab`).
+The tabs' old names (`focus`, `plan`) are no tab's: they open the default.
 
 `group=` says how the Open tab shows its tasks (Views): one list (`none`), the Plan board by start date (`day`), a section per assignee (`person`) or per list (`list`).
 It says nothing of the tab: `view=open` alone opens the Open tab as `group=` says, or by day.
@@ -284,8 +287,8 @@ one you changed since stays, and completing the reopened task again then spawns 
 A view's tabs are saved filters: **Open**, every open task, and one or more filter tabs, the first of which is **Today** (`by:today`) until the view's tabs are saved (Saving and editing tabs).
 A link under the list opens **Closed**, the closed tasks.
 A view says which tasks each tab shows and how it draws them, and has one name for each: `view=` is `today` (the first filter tab), `open` (the Open tab) or `closed`; `group=` is `none`, `day`, `person` or `list`.
-These are the names in embeds, in links (`/tasks?view=open&group=person`), in the registries and in the settings dialog; a link's `?view=` also names a filter tab by its name (Which tab a page opens on).
-The names of before 2026-11 (`view=focus`, `view=plan`, `plan=on|off`) are no view's: an embed or a link with one opens the default tab, and a registry's setting with one is left out (The registry).
+These are the names in embeds, in links (`/tasks?view=open&group=person`), in the registries and in the settings dialog; `view=` also names a filter tab by its name (Which tab and how).
+The names of before 2026-11 (`view=focus`, `view=plan`, `plan=on|off`) are no view's nor tab's: an embed or a link with one opens the default tab, and a registry's setting with one is left out (The registry).
 
 | Tab or view | Shows | Section |
 |-------------|-------|---------|
@@ -360,7 +363,7 @@ On a phone the control has the line under the tabs, with the Order (The header).
 Initial view, when a page is opened: URL `?view=` > embed `view=` > tab remembered in `sessionStorage` > the view's default (`data-default-view`, `DefaultView` in `buildTasksEmbed`).
 `view=today` is the first filter tab.
 A link's `?view=<name>` also opens the filter tab of that name (`_` or a space, any case: `?view=next_2_days`; `TasksCore.tabNamed`), with its `&group=` where the tab offers it; an unknown name is passed over.
-An embed's `view=` names no filter tab: it takes `today`, `open` and `closed` alone, as the server checks it (Which tab and how).
+An embed's `view=` (and a list's) names a filter tab the same way: the server matches it to the tabs the box draws and hands the browser the tab's name, or `today` for a name no tab has (Which tab and how).
 
 **What is yours to do opens on the first tab, a place you look into on Open.**
 The first tab: My tasks, a list of your own, a view of every task on a page, and `/tasks` where the Tasks links go there (a wiki without lists).
@@ -637,7 +640,7 @@ The tabs of My tasks and of All tasks are no field of it: they are saved and edi
 
 | Field | Setting | Whose | |
 |-------|---------|-------|---|
-| Opens on | `view` | the page's embed; the list's on `/tasks?list=` | The Open tab or the first tab, by their names; Closed is offered only where the page says `view=closed` |
+| Opens on | `view` | the page's embed; the list's on `/tasks?list=` | The Open tab or a filter tab, by their names: the first as `today`, another as its name (`view=Next_2_days`); Closed is offered only where the page says `view=closed` |
 | The Open tab shows | `group` | the page's embed; the list's on `/tasks?list=` | Flat (one list), Plan (the board by start date), By person or By list: those the view offers (and the one set) |
 | WIP limit (on request) | `limit` | the list's | 1–99, empty for none: its Today tab's (The WIP limit) |
 | Tab names (on request) | `labels` | the list's | The names of its Open and Today tabs; empty keeps Open and Today (Tab names) |

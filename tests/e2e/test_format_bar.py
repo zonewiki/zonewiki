@@ -333,6 +333,19 @@ def test_task_list_on_a_lists_embed_changes_what_is_the_pages(page, wiki):
     assert _body(textarea) == "[[tasks: list=shop labels=Catalogue,Shopping view=open keep=1 new=food limit=3 group=none tag=weekly]]"
 
 
+def test_task_list_keeps_a_tab_named_by_view(page, wiki):
+    # view= naming a tab: the editor's dialog knows no tabs, so it offers
+    # the name as written and keeps it when something else changes.
+    textarea = _edit(page, wiki, "[[tasks: list=shop view=Next_2_days]]", 5)
+    _click(page, "tasklist")
+    dialog, field = _list_dialog(page)
+    expect(field("view")).to_have_value("Next_2_days")
+    expect(field("view").locator("option:checked")).to_have_text("Next 2 days")
+    field("group").select_option("none")
+    dialog.get_by_role("button", name="Change").click()
+    assert _body(textarea) == "[[tasks: list=shop view=Next_2_days group=none]]"
+
+
 def test_inserted_block_keeps_a_blank_line_to_the_text_above(page, wiki):
     # On an empty line right under text the block would join the text's paragraph.
     textarea = _edit(page, wiki, "Text\n", 5)

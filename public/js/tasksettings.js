@@ -41,7 +41,8 @@ function fieldsOf(p, defaultView = 'today') {
   const name = i => (names[i] || '').replace(/_/g, ' ').trim();
   const limit = parseInt(p.limit, 10);
   return {
-    view: ['today', 'open', 'closed'].includes(view) ? view : defaultView,
+    // A tab's name as written (view=Next_2_days), matched to the tabs by fill.
+    view: ['today', 'open', 'closed'].includes(view) ? view : (p.view || defaultView),
     // What the Open tab shows: group=, else the board by day.
     group: GROUPS.includes(group) ? group : 'day',
     label_open: name(0),
@@ -77,7 +78,7 @@ export function changedParams(was, now, p) {
   // when it was changed, or was written already.
   if (now.view !== was.view || p.view) set.view = now.view;
   if (now.group !== was.group || p.group) set.group = now.group;
-  if (set.view === (p.view || '').toLowerCase()) delete set.view;
+  if (set.view?.toLowerCase() === (p.view || '').toLowerCase()) delete set.view;
   if (set.group === (p.group || '').toLowerCase()) delete set.group;
   if (now.label_open !== was.label_open || now.label_focus !== was.label_focus) {
     const a = labelWord(now.label_open), b = labelWord(now.label_focus);
@@ -107,7 +108,9 @@ export function changedParams(was, now, p) {
 // Returns what read() then gives.
 // The settings that are a list's own, wherever it shows (the fields' names).
 export const LIST_OWN = ['limit', 'labels', 'new', 'keep'];
-export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Today')) {
+// tabNames: the filter tabs' names in order, those view= may name (none
+// where the dialog makes an embed).
+export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Today'), tabNames = () => []) {
   const f = form.elements;
   const moreEl = form.querySelector('.task-add-fields');
   const fieldEl = name => form.querySelector(`[data-field="${name}"]`);
@@ -183,9 +186,16 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
     form.dataset.mine = mine ? '1' : '';
     form.dataset.list = list ? '1' : '';
     form.dataset.embed = embed ? '1' : '';
-    // Opens on: the tabs by their names here; Closed only where a page says so.
-    f.view.replaceChildren(...['open', 'today', fields.view === 'closed' && 'closed'].filter(Boolean)
-      .map(v => new Option(v === 'closed' ? 'Closed' : tabLabel(v === 'today' ? 'tab:0' : v), v)));
+    // Opens on: the tabs by their names here, the first as today, each
+    // other as its name ("_" for a space: view=Next_2_days); Closed only
+    // where a page says so. A view= no tab has is the first tab's; where
+    // the dialog knows no tabs (the editor's), it stays as written.
+    const names = tabNames(), key = v => v.replace(/_/g, ' ').trim().toLowerCase();
+    const others = names.slice(1).map(n => [n.trim().replace(/\s+/g, '_'), n]);
+    const kept = !names.length && !['open', 'today', 'closed'].includes(fields.view) && [fields.view, fields.view.replace(/_/g, ' ')];
+    f.view.replaceChildren(...[['open', tabLabel('open')], ['today', tabLabel('tab:0')], ...others, kept,
+      fields.view === 'closed' && ['closed', 'Closed']].filter(Boolean).map(([v, name]) => new Option(name, v)));
+    fields.view = [...f.view.options].find(o => key(o.value) === key(fields.view))?.value || 'today';
     for (const k of ['view', 'label_open', 'label_focus', 'limit', 'new', 'tag']) f[k].value = fields[k];
     // By person where tasks have assignees (in a team; not My tasks nor a
     // list of the user's own), By list where the view holds several lists;
@@ -245,7 +255,7 @@ export function initTaskSettings(app) {
     : { ...listSet, ...(embed ? Object.fromEntries(PAGE_KEYS.filter(k => k in written).map(k => [k, written[k]])) : {}) };
   const errorEl = document.getElementById('task-settings-error' + sfx);
   const whereEl = document.getElementById('task-settings-where' + sfx);
-  const { read, fill } = hasSettings ? settingsForm(form, app.tabLabel) : {};
+  const { read, fill } = hasSettings ? settingsForm(form, app.tabLabel, () => app.tabs.map(t => t.name)) : {};
   let was = null;
 
   function open() {

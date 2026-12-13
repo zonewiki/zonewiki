@@ -150,8 +150,9 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 	if !headless && rq != nil && !rq.Sharing {
 		settingsAt = sv.embedSettingsFor(user, params, page, list, shown)
 	}
-	// view=: the tab; group=: how the Open tab shows its tasks.
-	view, group := tasksyntax.EmbedView(params), tasksyntax.EmbedGroup(params)
+	// view=: the tab (a view's name or one of the tabs drawn: openedTab);
+	// group=: how the Open tab shows its tasks.
+	tabs, group := sv.tabsOf(rq, params, list, shown), tasksyntax.EmbedGroup(params)
 	limit, scope := tasksyntax.EmbedLimit(params), paramsScope(params)
 	sfx := ""
 	if instance > 0 {
@@ -164,8 +165,8 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 	newList, made, choices := sv.embedNewList(rq, page, home, params, headless, lists)
 	v := tasksEmbedView{
 		NewList: newList, NewListMade: made,
-		Tag: params.Get("tag"), View: view, Group: group, Settings: settingsAt, ListHome: home,
-		Limit: limit, Tabs: sv.tabsOf(rq, params, list, shown), InstanceID: instance, Sfx: sfx, Headless: headless,
+		Tag: params.Get("tag"), View: openedTab(params, tabs, page), Group: group, Settings: settingsAt, ListHome: home,
+		Limit: limit, Tabs: tabs, InstanceID: instance, Sfx: sfx, Headless: headless,
 		Keep: keep, Home: scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists),
 		NewTags:       strings.Join(tasksyntax.NewTaskTags(params), ","),
 		CanAssign:     sv.canAssign(user.Name),
@@ -443,6 +444,17 @@ func (sv *Server) tabsOf(rq *wiki.Req, params wiki.TasksParams, list wiki.ListIn
 		return sv.listTabs(user, list)
 	}
 	return viewTabs{Tabs: tabViews(tasksyntax.DefaultTabs(params), nil)}
+}
+
+// openedTab: the tab the view with params opens on (OpenedTab): view=
+// as a view's name or as one of tabs by its name, else the first filter
+// tab, logged with the page (or the list) it is written in.
+func openedTab(params wiki.TasksParams, tabs viewTabs, page string) string {
+	set := make([]tasksyntax.TaskTab, len(tabs.Tabs))
+	for i, t := range tabs.Tabs {
+		set[i] = t.TaskTab
+	}
+	return tasksyntax.OpenedTab(tasksyntax.EmbedView(params), set, cmp.Or(page, "/tasks list="+params.Get("list")))
 }
 
 // listTabs: the tabs of the list l for user: its shared set, then their

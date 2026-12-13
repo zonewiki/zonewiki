@@ -294,7 +294,7 @@ Pins are your own: a list you make is pinned for you, and a list someone else ma
 
 | Setting | What it does |
 |---------|--------------|
-| Opens on | The Open or the Today tab (by their names) |
+| Opens on | The Open tab or any of the list's tabs (by their names) |
 | The Open tab shows | Flat, Plan, By person or By list |
 | WIP limit | Today warns at this many tasks; Plan's days turn amber (in My tasks and All tasks each tab has its own: **Edit…** on the tab) |
 | Tab names | Your own words for the list's tabs, such as Catalogue and Shopping (in My tasks and All tasks you rename the tabs themselves: [Saving tabs](#saving-tabs)) |
@@ -394,7 +394,7 @@ Parameters after the colon choose what it shows:
 | `mine` | `mine=1` | My tasks, for whoever looks |
 | `tag` | `tag=work,-urgent` | Tasks with these tags, in any list: `,` both, `\|` either, `-` without |
 | `assignee` | `assignee=me` | Tasks of that person; `me` is whoever looks, `none` no one |
-| `view` | `view=today` | Opens on `today`, `open` or `closed` |
+| `view` | `view=today` | Opens on `today`, `open`, `closed` or a tab by its name (`view=next_2_days`) |
 | `group` | `group=person` | How Open shows its tasks: `none`, `day`, `person`, `list` |
 
 The rest comes with what the list shows: a list's WIP limit, tab names, keep tasks and the tags of a new task are set in the list's **List settings…** and hold on every page that shows it; a task list of no one list takes the tags of a new task from All tasks, and it and one of My tasks show Open and Today, not the tabs saved there.

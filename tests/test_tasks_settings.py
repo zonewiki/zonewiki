@@ -105,7 +105,7 @@ class TestSave:
     def test_bad_values_and_pages(self, client, wiki_dir):
         path = write_page(wiki_dir, "lists", "[[tasks:]]\n")
         # (pin is no param: a pin is the user's, of a list.)
-        for bad in ({"view": "week"}, {"limit": "0"}, {"tag": "a]] x"}, {"keep": "1"}, {"list": "other"}, {"plan": "off"}, {"view": "focus"}, {"group": "week"}, {"pin": "1"}):
+        for bad in ({"limit": "0"}, {"tag": "a]] x"}, {"keep": "1"}, {"list": "other"}, {"plan": "off"}, {"view": "focus"}, {"group": "week"}, {"pin": "1"}):
             resp = save(client, page="lists", index=0, was="", set=bad)
             assert resp.status_code == 400 and resp.get_json()["error"], bad
         assert save(client, page="nope", index=0, was="", set={"view": "open"}).status_code == 404

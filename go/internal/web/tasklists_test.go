@@ -143,7 +143,7 @@ func TestMyTasksSettings(t *testing.T) {
 		t.Errorf("after taking the group out: %v", p.M)
 	}
 	// The tabs' names and limits are the tabs' (SetTabs).
-	for _, bad := range []map[string]string{{"new": "x"}, {"keep": "1"}, {"tag": "x"}, {"view": "week"}, {"limit": "5"}, {"labels": "A,B"}} {
+	for _, bad := range []map[string]string{{"new": "x"}, {"keep": "1"}, {"tag": "x"}, {"view": "plan"}, {"limit": "5"}, {"labels": "A,B"}} {
 		if err := wk.SetMineParams(wiki.AsUser("alice"), wk.MineParams(wiki.AsUser("alice")).Src.Raw, bad); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
 			t.Errorf("%v: %v", bad, err)
 		}
