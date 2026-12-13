@@ -11,32 +11,29 @@ import (
 	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 )
 
 // movePage moves a page's file, points the links to it at the new slug
-// (wherever every reader sees where it went: moveWithLinks), and commits
-// the move (by user) with the copies of the uploads it takes along, the pages and tasks files whose links changed
-// beside the page where it went that user writes; the others are
-// committed right after, as Zonewiki's, a commit per place, and not when
-// the move's own commit failed (repointedApart, commitRepointed). Once the move may be made, first is done (the text
+// (wherever every reader sees where it went), in one landing of user's
+// with message: the page, the copies of the uploads it takes along, the
+// pages and task files beside it whose links user writes
+// (MoveWithLinks); the others are committed right after, as Zonewiki's,
+// a commit per place, and not when the move's own commit failed
+// (commitRepointed). Once the move may be made, first is done (the text
 // the page held uncommitted kept, another user's draft too), then the
 // other users' drafts of the pages and task files whose links it
 // re-points are committed, and of no other: a refused move commits
 // nothing (othersFirst).
 func (cn *Content) movePage(user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
 	moves := map[string]string{slug: newSlug}
-	changed, taken, linkErr, err := cn.MoveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, first)
-	if err != nil {
+	changed, theirs, linkErr, err := cn.MoveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, message, first)
+	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
 	cn.WatchesMoved(user, moves, "", "", false)
-	files := append([]string{oldPath, newPath}, taken...)
-	mine, theirs := cn.repointedApart(user, cn.placesOf(newSlug), nil, changed)
-	if _, err := cn.Land(store.Landing{User: user.Name, Message: message, Paths: append(files, mine...)}); err != nil {
-		return changed, pagefiles.NotCommitted(err)
+	if err != nil {
+		return changed, err
 	}
 	return changed, moreLinksLeft(linkErr, cn.commitRepointed(user, newSlug, theirs))
 }
@@ -72,17 +69,17 @@ func (cn *Content) writtenBy(files []string) func(rel string) bool {
 }
 
 // MoveFolder moves every page in a folder (and its subfolders) to
-// newFolder, as movePage does for one, all in one commit of user's (the
+// newFolder, as movePage does for one, all in one landing of user's (the
 // links elsewhere than where the pages went, or user doesn't write,
-// re-pointed in Zonewiki's right after: repointedApart, commitRepointed): returns the (slug, new slug) moves, A–Z, and the
-// files whose links changed (moveWithLinks).
+// re-pointed in Zonewiki's right after: commitRepointed): returns the
+// (slug, new slug) moves, A–Z, and the files whose links changed
+// (MoveWithLinks).
 // The caller checks that no target exists. Other files in the folder
 // (images…) stay; folders left empty go. Nothing moves where the listing
 // of the folder's pages skipped one it couldn't read (folderPages). first, then the other users'
 // drafts, as for movePage.
 func (cn *Content) MoveFolder(user access.Asker, folder, newFolder, message string, first func() error) ([][2]string, []string, error) {
 	var moves, pairs [][2]string
-	var touched []string
 	moved, paths := map[string]string{}, map[string]string{}
 	pages, err := cn.folderPages(context.Background(), folder)
 	switch {
@@ -97,15 +94,13 @@ func (cn *Content) MoveFolder(user access.Asker, folder, newFolder, message stri
 		moves = append(moves, [2]string{p.Slug, newSlug})
 		pairs = append(pairs, [2]string{p.Path, newPath})
 		moved[p.Slug], paths[newSlug] = newSlug, newPath
-		touched = append(touched, p.Path, newPath)
 	}
 	// Nothing moved when one can't be, as the refusals promise.
-	changed, taken, linkErr, err := cn.MoveWithLinks(user, pairs, moved, paths, first)
-	if err != nil {
+	changed, theirs, linkErr, err := cn.MoveWithLinks(user, pairs, moved, paths, message, first)
+	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, nil, err
 	}
 	cn.WatchesMoved(user, moved, folder, newFolder, false)
-	touched = append(touched, taken...)
 	var dirs []string
 	_ = filepath.WalkDir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(folder)), func(p string, d fs.DirEntry, err error) error {
 		if err == nil && d.IsDir() {
@@ -116,25 +111,14 @@ func (cn *Content) MoveFolder(user access.Asker, folder, newFolder, message stri
 	for i := len(dirs) - 1; i >= 0; i-- { // the deepest first
 		_ = os.Remove(dirs[i]) // fails when not empty
 	}
-	commit := append([]string{}, touched...)
 	var still []string
 	for _, p := range changed {
 		if pagefiles.Exists(p) {
 			still = append(still, p)
 		}
 	}
-	var to []place.Place
-	for _, m := range moves {
-		to = append(to, cn.placesOf(m[1])...)
-	}
-	mine, theirs := cn.repointedApart(user, to, nil, changed)
-	for _, p := range mine {
-		if !slices.Contains(touched, p) {
-			commit = append(commit, p)
-		}
-	}
-	if _, err := cn.Land(store.Landing{User: user.Name, Message: message, Paths: commit}); err != nil {
-		return moves, still, pagefiles.NotCommitted(err)
+	if err != nil {
+		return moves, still, err
 	}
 	return moves, still, moreLinksLeft(linkErr, cn.commitRepointed(user, newFolder+"/", theirs))
 }

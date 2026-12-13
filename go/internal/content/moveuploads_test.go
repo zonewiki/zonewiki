@@ -11,7 +11,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -151,21 +150,16 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	plan, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"})
-	if err != nil {
+	if err := moveLandingPage(cn, "x", "spaces/dev/x2", func() {}); err != nil {
 		t.Fatal(err)
 	}
-	staged, err := ShareUploads(plan)
-	if err != nil {
-		t.Fatal(err)
-	}
-	written := staged.Place()
 	runtime.ReadMemStats(&after)
+	written, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets"))
 	if got := after.TotalAlloc - before.TotalAlloc; got > 8<<20 {
 		t.Errorf("%d MiB taken for %d files", got>>20, len(written))
 	}
-	if len(written) != 63 || !plan.Copies[0].There {
-		t.Errorf("%d copies written, the first there already: %v", len(written), plan.Copies[0].There)
+	if len(written) != 64 {
+		t.Errorf("%d files where the copies go, want 64 (one there already)", len(written))
 	}
 	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets/f63.bin")); !bytes.Equal(got, append([]byte("f63.bin"), big...)) {
 		t.Errorf("the last copy holds %d bytes", len(got))
@@ -224,7 +218,7 @@ func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 	from := filepath.Join(cn.Cfg.Data, "x.md")
 	to := filepath.Join(cn.Cfg.Data, "spaces/dev/x2.md")
 	_, _, _, err := cn.MoveWithLinks(access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
-		map[string]string{"spaces/dev/x2": to}, func() error { return errors.New("stop") })
+		map[string]string{"spaces/dev/x2": to}, "Move", func() error { return errors.New("stop") })
 	if err == nil {
 		t.Fatal("not stopped")
 	}
@@ -233,32 +227,13 @@ func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 	}
 }
 
-// A copy is served only once its move is made: written under a name no
-// upload has (a dot file), put in place after; and what a move cut off
-// left so is taken away at a start, nothing else.
-func TestACopyIsServedOnlyOnceItsMoveIsMade(t *testing.T) {
+// What a move of an older Zonewiki cut off left of its copies (a dot
+// file, StagingPrefix) is taken away at a start, nothing else.
+func TestAStartTakesAwayTheCopiesAnOlderMoveLeft(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
 	putFile(t, cn, "_assets/a.png", []byte("a"))
-	putFile(t, cn, "x.md", []byte("![a](/_assets/a.png)\n"))
-	plan, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	staged, err := ShareUploads(plan)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dev := cn.PlaceOf("spaces/dev/x")
-	if _, err := cn.StatUpload(dev, "a.png"); !errors.Is(err, fs.ErrNotExist) {
-		t.Error("the copy is there before the move is made")
-	}
-	if _, ok := cn.UploadPath(dev, StagingPrefix+"a.png"); ok {
-		t.Error("the staged copy is an upload's name")
-	}
-	if placed := staged.Place(); len(placed) != 1 || pagefiles.Exists(filepath.Join(filepath.Dir(placed[0]), StagingPrefix+"a.png")) {
-		t.Errorf("placed %q", placed)
-	}
+	putFile(t, cn, "spaces/dev/_assets/a.png", []byte("a"))
 	putFile(t, cn, "spaces/dev/_assets/"+StagingPrefix+"b.png", []byte("b"))
 	putFile(t, cn, "_assets/"+StagingPrefix+"c.png", []byte("c"))
 	cn.DropStagedCopies()
@@ -267,50 +242,5 @@ func TestACopyIsServedOnlyOnceItsMoveIsMade(t *testing.T) {
 		if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) != want {
 			t.Errorf("%s there: %v", rel, !want)
 		}
-	}
-}
-
-// A file that comes where a copy goes after the move worked out its name
-// stops the move with nothing written, that file as it came: the page
-// would show it in place of its own. And no upload is written while the
-// move writes, until its copies are in place.
-func TestAFileThatComesWhereACopyGoesStopsTheMove(t *testing.T) {
-	t.Parallel()
-	cn := moveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
-	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	plan, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	putFile(t, cn, "spaces/dev/_assets/a.png", []byte("bob's"))
-	if _, err := ShareUploads(plan); err == nil || !strings.Contains(err.Error(), "spaces/dev/_assets/a.png is in the way") {
-		t.Errorf("the copies written all the same: %v", err)
-	}
-	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets/a.png")); string(got) != "bob's" {
-		t.Errorf("the file that came now holds %q", got)
-	}
-	_ = os.Remove(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets/a.png"))
-	from := filepath.Join(cn.Cfg.Data, "x.md")
-	to := filepath.Join(cn.Cfg.Data, "spaces/dev/x2.md")
-	uploading := false
-	_, taken, _, err := cn.MoveWithLinks(access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
-		map[string]string{"spaces/dev/x2": to}, func() error {
-			if cn.UploadMu.TryLock() {
-				uploading = true
-				cn.UploadMu.Unlock()
-			}
-			return nil
-		})
-	if err != nil || len(taken) != 1 {
-		t.Fatalf("moved %q: %v", taken, err)
-	}
-	if uploading {
-		t.Error("an upload could be written while the move wrote")
-	}
-	if !cn.UploadMu.TryLock() {
-		t.Error("uploads are still held after the move")
-	} else {
-		cn.UploadMu.Unlock()
 	}
 }

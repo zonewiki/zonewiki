@@ -52,7 +52,7 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 		t.Error("RenamePageRefs: no error")
 	}
 	from, to := filepath.Join(cn.Cfg.Data, "old-page.md"), filepath.Join(cn.Cfg.Data, "new-page.md")
-	got, _, linkErr, err := cn.MoveWithLinks(access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, nil)
+	got, _, linkErr, err := cn.MoveWithLinks(access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, "Move", nil)
 	if err != nil || len(got) != 1 || !pagefiles.Exists(to) {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}

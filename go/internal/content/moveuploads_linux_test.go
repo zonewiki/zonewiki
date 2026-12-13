@@ -109,7 +109,7 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 	var err error
 	limitWrites(t, func() { _, _, err = cn.RenamePageOp(alice, "x", "spaces/dev/moved", "", yes) })
 	var we *pagefiles.WriteError
-	if !errors.As(err, &we) || !strings.Contains(err.Error(), "spaces/dev/_assets/b.bin can't be written there") ||
+	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“spaces/dev/moved” can't be written where it goes") ||
 		strings.Contains(err.Error(), cn.Cfg.Data) {
 		t.Errorf("the mover is told %v", err)
 	}

@@ -1,7 +1,6 @@
 package pagefiles
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,40 +63,6 @@ func TestUnsafeRefusal(t *testing.T) {
 		}
 		if got := r.Text(); got != c.want {
 			t.Errorf("UnsafeRefusal(%q, %v) says %q, want %q", c.name, c.quoted, got, c.want)
-		}
-	}
-}
-
-// A move whose page that must show its copies couldn't be written tells
-// the mover which page, by its new slug, and leaves the cause (a path on
-// the server) to the log; any other failure is passed on as it is.
-func TestMovedPageFailed(t *testing.T) {
-	t.Parallel()
-	cause := errors.New("open /srv/wiki/b/x.md: permission denied")
-	fe := &FileErr{Path: "/srv/wiki/b/x.md", Err: cause}
-	paths := map[string]string{"b/y": "/srv/wiki/b/y.md", "b/x": "/srv/wiki/b/x.md"}
-	files := []FileWrite{{Path: "/srv/wiki/b/x.md"}, {Path: "/srv/wiki/c.md", MayFail: true}}
-
-	err := MovedPageFailed(fe, files, paths)
-	var we *WriteError
-	if !errors.As(err, &we) || WrittenAnyway(err) {
-		t.Fatalf("a moved page not written: %v", err)
-	}
-	if msg := err.Error(); !strings.Contains(msg, "“b/x”") || strings.Contains(msg, "/srv/") ||
-		strings.Contains(msg, "permission") || !strings.Contains(msg, "see Zonewiki's log") {
-		t.Errorf("told: %q", msg)
-	}
-	if err := MovedPageFailed(&FileErr{Path: "/srv/wiki/d.md", Err: cause}, append(files, FileWrite{Path: "/srv/wiki/d.md"}), paths); !strings.Contains(err.Error(), "“/srv/wiki/d.md”") {
-		t.Errorf("a page not in paths is named by its file: %v", err)
-	}
-	for _, other := range []error{
-		cause,
-		&FileErr{Path: "/srv/wiki/c.md", Err: cause}, // may fail: a link re-pointed
-		&FileErr{Path: "/srv/wiki/e.md", Err: cause}, // not one of the move's files
-		nil,
-	} {
-		if got := MovedPageFailed(other, files, paths); got != other {
-			t.Errorf("MovedPageFailed(%v) = %v, want it as it is", other, got)
 		}
 	}
 }

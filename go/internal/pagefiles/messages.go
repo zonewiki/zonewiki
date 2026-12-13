@@ -11,7 +11,6 @@ import (
 const (
 	msgPageHiddenFolder       said.Message = "“%s”: pages can't go in folders starting with '_' or '.'"
 	msgPageHiddenFolderQuoted said.Message = "%q: pages can't go in folders starting with '_' or '.'"
-	msgMovedPageNotWritten    said.Message = "nothing was moved: “%s” can't be written where it goes, with its links to the files it takes along"
 )
 
 // A page's name or title a person may have typed (NameRefused, TitleRefused).

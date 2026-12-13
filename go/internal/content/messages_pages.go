@@ -89,7 +89,14 @@ const (
 const (
 	msgMoveUploadInTheWay   message = "“%s” can't take the files it shows along: %s is in the way there. Nothing was moved"
 	msgMoveUploadUnreadable message = "“%s” can't take the files it shows along: %s can't be read. Nothing was moved"
-	msgMoveUploadNotWritten message = "nothing was moved: “%s” can't take the files it shows along, %s can't be written there"
+	// msgMoveChangedMeanwhile: a page or a file the move writes was made
+	// or changed between the move's reads and its write
+	// (storage.ErrChanged): a page made where one goes, a file where a
+	// copy goes.
+	// msgMoveNotWritten: the move's landing failed with nothing moved (a
+	// full disk, a file too large): the cause goes to the log.
+	msgMoveNotWritten       message = "nothing was moved: “%s” can't be written where it goes, with the files it takes along"
+	msgMoveChangedMeanwhile message = "Nothing was moved: a page or a file the move writes was changed meanwhile. Move it again."
 )
 
 // Renaming a tag (CheckTagRename).

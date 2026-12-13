@@ -30,6 +30,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 )
 
 // WritablePage: the file of an existing page user may change; refused as
@@ -79,6 +80,10 @@ type FileWrites struct {
 	// its writes leave, before its first write (SetAsideOp: two writes, two
 	// commits): not asked again here, against what a write before it left.
 	asked bool
+	// tasks: the task files landed with the files (landFiles: their
+	// writes first, their stamps, the view held while placed), planned
+	// under the task files' lock (TaskFiles.PlanLocked).
+	tasks taskfiles.TaskLanding
 	// whole: a file that isn't mayFail failing takes the operation back as
 	// if it had been refused (err): the files written before it get their
 	// texts back, and the moves are taken back (a move's moved pages that
@@ -169,6 +174,13 @@ type fileLand struct {
 	body func(w io.Writer) error
 	size int64
 	at   storage.Stamp
+	// from: the file moved to path as it is (storage.Write.From), at the
+	// stamp it was read at (fromAt), path expecting at; mayFail: its
+	// failure doesn't stop the rest (storage.Write.MayFail: filesLanded's
+	// failed).
+	from    string
+	fromAt  storage.Stamp
+	mayFail bool
 }
 
 // landFiles: the door of the writes the git store places itself
@@ -185,7 +197,7 @@ type fileLand struct {
 func (cn *Content) landFiles(user access.Asker, files []fileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
 	w := FileWrites{First: before.First, asked: before.asked}
 	for _, f := range files {
-		if f.body == nil { // an upload's bytes are no page a guide pulls in
+		if f.body == nil && f.from == "" { // an upload's bytes are no page a guide pulls in; a move is asked by its caller
 			w.Files = append(w.Files, pagefiles.FileWrite{Path: f.path, Text: f.text})
 		}
 	}
@@ -195,33 +207,74 @@ func (cn *Content) landFiles(user access.Asker, files []fileLand, before FileWri
 	}
 	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	paths := map[string]string{} // each file's path by its rel
+	writes, expect := slices.Clip(before.tasks.Writes), append(slices.Clip(before.tasks.Expect), l.Expect...)
 	for _, f := range files {
-		rel, ok := cn.WikiRel(f.path)
-		if !ok || !filepath.IsLocal(rel) {
-			return nil, landed, fmt.Errorf("nothing was written: %s is outside the wiki", f.path)
+		w, err := cn.fileWrite(f, paths)
+		if err != nil {
+			return nil, landed, err
 		}
-		rel = filepath.ToSlash(rel)
-		paths[rel] = f.path
-		l.Writes = append(l.Writes, storage.Write{Rel: rel, Text: f.text, Body: f.body, Size: f.size})
-		l.Expect = append(l.Expect, storage.Expect{Rel: rel, At: f.at})
+		if w.From != "" {
+			expect = append(expect, storage.Expect{Rel: w.From, At: f.fromAt})
+		}
+		writes, expect = append(writes, w), append(expect, storage.Expect{Rel: w.Rel, At: f.at})
+	}
+	l.Writes, l.Expect = writes, expect
+	if before.tasks.Placing != nil {
+		l.Placing = before.tasks.Placing
 	}
 	cn.PageStore() // opened, as a write may be the first thing cn does
 	d, err := cn.LandWrites(context.Background(), l)
+	path := func(rel string) string { // a rel of l's own Writes (a task file's) by the wiki's folder
+		if p, ok := paths[rel]; ok {
+			return p
+		}
+		return filepath.Join(cn.WikiRoot(), filepath.FromSlash(rel))
+	}
 	for _, rel := range d.Written {
-		written = append(written, paths[rel])
+		written = append(written, path(rel))
 	}
-	landed = filesLanded{at: map[string]storage.Stamp{}, version: string(d.Version)}
+	landed = filesLanded{at: map[string]storage.Stamp{}, version: string(d.Version), d: d}
 	for rel, stamp := range d.At {
-		landed.at[paths[rel]] = stamp
+		landed.at[path(rel)] = stamp
 	}
+	var failed []error
+	for _, f := range d.Failed {
+		failed = append(failed, &pagefiles.FileErr{Path: path(f.Rel), Err: f.Err})
+	}
+	landed.failed = errors.Join(failed...)
 	return written, landed, err
 }
 
-// filesLanded: what landFiles placed: each file's stamp by its path, and
-// the version made ("" for none).
+// fileWrite: f as the store's write (storage.Write), its rel's path
+// (and its move's source's) noted in paths; an error where one is
+// outside the wiki.
+func (cn *Content) fileWrite(f fileLand, paths map[string]string) (storage.Write, error) {
+	w := storage.Write{Text: f.text, Body: f.body, Size: f.size, MayFail: f.mayFail}
+	for _, x := range []struct {
+		path string
+		rel  *string
+	}{{f.path, &w.Rel}, {f.from, &w.From}} {
+		if x.path == "" {
+			continue
+		}
+		rel, ok := cn.WikiRel(x.path)
+		if !ok || !filepath.IsLocal(rel) {
+			return w, fmt.Errorf("nothing was written: %s is outside the wiki", x.path)
+		}
+		*x.rel = filepath.ToSlash(rel)
+		paths[*x.rel] = x.path
+	}
+	return w, nil
+}
+
+// filesLanded: what landFiles placed: each file's stamp by its path, the
+// version made ("" for none), the MayFail writes that failed (a
+// pagefiles.FileErr each), and what the store returned (d).
 type filesLanded struct {
 	at      map[string]storage.Stamp
 	version string
+	failed  error
+	d       storage.Landed
 }
 
 // textBatch: the texts WriteFiles writes, staged (atomicfile.StageSynced)

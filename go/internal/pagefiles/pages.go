@@ -18,13 +18,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/said"
@@ -443,25 +441,6 @@ func CmpBool(a, b bool) int {
 		return -1
 	}
 	return 1
-}
-
-// MovedPageFailed: err, a move's write's, as the mover is told it where
-// a moved page that must show its copies couldn't be written (a FileErr of
-// a file that isn't mayFail: WriteFiles took the move back): which page,
-// by its new slug (paths), the cause in the log. Any other err as it is.
-func MovedPageFailed(err error, files []FileWrite, paths map[string]string) error {
-	var fe *FileErr
-	if !errors.As(err, &fe) || !slices.ContainsFunc(files, func(f FileWrite) bool { return f.Path == fe.Path && !f.MayFail }) {
-		return err
-	}
-	slug := fe.Path
-	for s, p := range paths {
-		if p == fe.Path {
-			slug = s
-		}
-	}
-	oplog.Logf("a moved page can't be written where it goes, the move is taken back: %v", err)
-	return WriteFailed(msgMovedPageNotWritten.With(slug).String(), errors.New("see Zonewiki's log"))
 }
 
 // FolderChoice: a folder as a field suggests it: its path, and for the

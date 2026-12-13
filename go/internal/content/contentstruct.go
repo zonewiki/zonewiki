@@ -68,8 +68,6 @@ type Content struct {
 		pages      []DeletedPage
 		titles     map[string]string
 	}
-	// uploadMu keeps two uploads from writing one file at once.
-	UploadMu sync.Mutex
 	// givenBases, writtenBases: the texts handed out and the texts saves
 	// wrote, by their hash, for a save from an older one to be merged from
 	// (Bases, merge.go); each list has its own lock.

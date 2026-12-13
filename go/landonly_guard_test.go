@@ -162,7 +162,7 @@ func TestContentLandsItsWritesThroughOneDoor(t *testing.T) {
 		}
 		return found
 	}
-	holdTo(t, nil, uses(writes), map[string]int{"internal/content/pageops.go landFiles": 2, "internal/access/placefolders.go placeRemoval": 2, "internal/access/accessstruct.go commitTasks": 1},
+	holdTo(t, nil, uses(writes), map[string]int{"internal/content/pageops.go landFiles": 1, "internal/access/placefolders.go placeRemoval": 2, "internal/access/accessstruct.go commitTasks": 1},
 		"a Landing's Writes handed to the store", "Hand a content write to landFiles, which asks the guide's pulls of all of it first.")
 	holdTo(t, nil, uses(also), commitsWhatIsThere, "a Landing committing files as they are (Also)",
 		"Commit what is left uncommitted through content's commitThere, called by those who say whose it is (KeepPending, CommitOthersDraft).")
@@ -181,8 +181,6 @@ var commitsWhatIsThere = map[string]int{
 // landOnPathsToday: the writes still made above the store, each handing
 // its files in as Paths (the landonly guard's second list).
 var landOnPathsToday = map[string]int{
-	"internal/content/pagemoves.go MoveFolder":       1,
-	"internal/content/pagemoves.go movePage":         1,
 	"internal/content/pageopsrename.go RenameTagOp":  1,
 	"internal/content/quicknotes.go AppendQuicknote": 1,
 	"internal/content/repointlinks.go commitApart":   1,

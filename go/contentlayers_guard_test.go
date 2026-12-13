@@ -66,6 +66,7 @@ var contentLayerOf = map[string]string{
 	"messages_notes.go": "pages",
 	"messages_pages.go": "pages",
 	"moveuploads.go":    "pages",
+	"movelanding.go":    "both", // a move's landing holds its pages and its task files (TaskFiles.PlanLocked)
 	"cuttemps.go":       "pages",
 	"pagemoves.go":      "pages",
 	"pageops.go":        "pages",
@@ -118,13 +119,14 @@ var contentAcross = []string{
 	"pages -> tasks: ListsHome",          // pages.go listsKept
 	"pages -> tasks: PinnedLists",        // pages.go Req.PinnedLists
 	"pages -> tasks: RecentUpdates",      // pages.go Req.RecentClosed
-	"pages -> tasks: RenamePageRefs",     // quicknotes.go AppendQuicknote, pages.go MoveWithLinks
+	"pages -> both: MoveWithLinks",       // pagemoves.go movePage, MoveFolder: the move's one landing of pages and tasks (B6.1d1)
+	"pages -> tasks: RenamePageRefs",     // quicknotes.go AppendQuicknote
 	"pages -> tasks: ResolveTaskRefs",    // pages.go PageTaskRefs
 	"pages -> tasks: TaskLists",          // pages.go Req.TaskLists, pages.go Req.PinnedLists
 	"pages -> tasks: Today",              // pages.go Req.KeptCounts
 	"pages -> tasks: hasUpdates",         // pages.go Req.HasUpdates
 	"pages -> tasks: seenVersion",        // pages.go Req.KeptCounts
-	"pages -> tasks: taskFilesRewritten", // quicknotes.go AppendQuicknote, pages.go MoveWithLinks
+	"pages -> tasks: taskFilesRewritten", // quicknotes.go AppendQuicknote
 	"pages -> tasks: taskUndoLocked",     // pageopsundo.go CheckUndo, pageopsundo.go ApplyUndo
 	"pages -> tasks: taskUndoPlan",       // pageopsundo.go PlanUndo
 	"pages -> tasks: unlistedTaskFiles",  // pageopsrename.go readTagFiles, pageopsrename.go RenameTagOp
@@ -307,7 +309,6 @@ var contentFieldLayer = map[string]string{
 	"Store":           "shared",
 	"Access":          "shared",
 	"Hooks":           "shared",
-	"UploadMu":        "shared",
 	"UploadTickets":   "shared",
 	"WatchStore":      "shared",
 	"SignedInCopies":  "shared",

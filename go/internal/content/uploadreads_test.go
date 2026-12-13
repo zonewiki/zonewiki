@@ -34,10 +34,8 @@ func uploadReadsRefused(err error, k refusal.Refusal) bool {
 }
 
 // An upload whose folder can't be looked into is no "not there" to any
-// read of it (OpenUpload, StatUpload) nor to a writer by path
-// (writableUploadPath): an error, so the door answers 404 and logs it, and
-// nothing is written over what may be there; a name that is no file of the
-// place's is "not there".
+// read of it (OpenUpload, StatUpload): an error, so the door answers 404
+// and logs it; a name that is no file of the place's is "not there".
 func TestAnUploadThatCantBeLookedAtIsNoMissingOne(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
@@ -65,16 +63,12 @@ func TestAnUploadThatCantBeLookedAtIsNoMissingOne(t *testing.T) {
 	if _, err := cn.StatUpload(main, "a.png"); err == nil || errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("StatUpload in a folder that can't be looked into: %v; want an error", err)
 	}
-	if _, have, err := cn.writableUploadPath(main, "b.png"); err == nil {
-		t.Errorf("writableUploadPath in a folder that can't be looked into: %v, nil; want an error", have)
-	}
 }
 
 // bob's uploads' folder a link to alice's: an upload (the browser's and
 // an assistant's: StoreUpload), an import's file and a move's copy into
-// it are refused, and alice's folder holds what it held. Written against
-// UploadPath's own link check, kept as it is while each writer moves onto
-// the store (writableUploadPath, then a Write).
+// it are refused, and alice's folder holds what it held: each a Write,
+// whose rel the store refuses through a link.
 func TestNoWriterGoesThroughALinkedUploadsFolder(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
@@ -123,8 +117,8 @@ func TestAMoveRefusesAFileItCantLookAt(t *testing.T) {
 }
 
 // A move's copy whose name in bob's (real) uploads' folder
-// is a link to alice's file is refused at the plan: only
-// writableUploadPath sees it (uploadCopyOf's folder Lstat finds a folder).
+// is a link to alice's file is refused at the plan: only the store's Stat
+// sees it (uploadCopyOf's folder Lstat finds a folder).
 func TestNoMoveCopyGoesOntoALinkAtItsName(t *testing.T) {
 	cn := importOpContent(t)
 	putFile(t, cn, "spaces/~/alice/_assets/a.png", []byte("a"))

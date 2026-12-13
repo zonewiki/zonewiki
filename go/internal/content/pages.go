@@ -15,7 +15,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -760,130 +759,6 @@ func (cn *Content) NotYoursFolder(slug string) said {
 		return msgFolderGroupNotYours.With()
 	}
 	return msgFolderUserNotYours.With()
-}
-
-// moveWithLinks moves the files of pairs (from, to), the pages of moves
-// (old → new slug; paths: new slug → its file), points the links to them
-// at the new slugs (pages and tasks) and re-bases the moved pages' own
-// links, every page it writes asked at once (WriteFiles), and takes along
-// copies of the uploads the moved pages show (planUploads, shareUploads:
-// written first, each moved page's links at its copies; taken: the copies,
-// for the move's commit): err, a refusal (the uploads that can't go along
-// among them) or a move or a copy that failed, moves and writes nothing,
-// the copies made taken away again. Only
-// the pages and tasks of the places whose readers all see where the
-// moved pages are now are rewritten, and the mover's own personal space (linksInto): who
-// reads anywhere else learns nothing of where they went. Others' drafts
-// are committed first only in the files it writes, the moved pages and
-// those whose links it re-points (othersFirst, writtenBy): a draft
-// elsewhere in such a place isn't the move's to commit. A guide the mover
-// doesn't write keeps its links (GuideRefused). changed: the files whose
-// links changed, which the caller commits apart, those the mover writes
-// in their commit and the rest in Zonewiki's (repointedApart,
-// commitRepointed); linkErr: what failed of those (linkErrors), as a file
-// that can't be read or written doesn't stop the others. first is done
-// once the write may be made, before anything moves (FileWrites.First).
-func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, paths map[string]string, first func() error) (changed, taken []string, linkErr, err error) {
-	plan, err := cn.PlanUploads(moves)
-	if err != nil {
-		return nil, nil, nil, err // the uploads the pages show can't go along: nothing is written
-	}
-	into := cn.linksInto(user, moves)
-	var written []string
-	for _, pr := range pairs {
-		written = append(written, pr[0])
-	}
-	// Each page's links re-based from where it moves to, read before
-	// anything moves, at the path it will be at.
-	var files []pagefiles.FileWrite
-	pages, errs := cn.relinkPages()
-	for _, p := range pages {
-		f, ok, err := cn.movedText(user, p, moves, paths, into, plan)
-		switch {
-		case err != nil:
-			errs = append(errs, err)
-		case ok:
-			files = append(files, f)
-			if f.Path == p.Path {
-				written = append(written, f.Path)
-			}
-		}
-	}
-	rewrite := func(owner access.Owner, text string) string {
-		readers := cn.TaskReaders(owner)
-		if !into(readers) {
-			return text
-		}
-		for _, o := range tasksyntax.SortedKeys(moves) {
-			text = cn.rewriteLinksSeenBy(cn.SettingsUnder(user), text, o, moves[o], "", "", readers)
-		}
-		return text
-	}
-	written = append(written, cn.taskFilesRewritten(rewrite)...)
-	first = cn.othersFirst(user, first, cn.writtenBy(written))
-	// The moved pages that must be written come first: one that fails then
-	// stops the rest before any other page is written (WriteFiles).
-	slices.SortStableFunc(files, func(a, b pagefiles.FileWrite) int { return pagefiles.CmpBool(!a.MayFail, !b.MayFail) })
-	// No upload is written from here till the copies are in place (the
-	// uploads' lock, after the task files' one, before CommitMu), so none
-	// takes a copy's name meanwhile: one that came since the plan refuses
-	// the move (shareUploads).
-	cn.UploadMu.Lock()
-	staged, err := ShareUploads(plan)
-	if err != nil {
-		cn.UploadMu.Unlock()
-		return nil, nil, nil, err
-	}
-	changed, failed, err := cn.WriteFiles(user, FileWrites{moves: pairs, Files: files, First: first, whole: true})
-	if err != nil {
-		staged.drop() // nothing moved: what was made for the copies goes too
-		cn.UploadMu.Unlock()
-		return nil, nil, nil, pagefiles.MovedPageFailed(err, files, paths)
-	}
-	taken = staged.Place()
-	cn.UploadMu.Unlock()
-	tasks, err := cn.RenamePageRefs(rewrite)
-	for _, t := range tasks {
-		if !slices.Contains(changed, t) {
-			changed = append(changed, t)
-		}
-	}
-	return changed, taken, cn.linkErrors(user, append(errs, failed, err)), nil
-}
-
-// movedText: what a move (moveWithLinks) writes of the page p: its links
-// to the pages moved re-based, where every reader of where it is now sees
-// where they went (into; a guide the mover doesn't write keeps its own),
-// and for a page that moves, its lists kept (listsKept) and its links to
-// the uploads it takes along pointing at their copies (plan, takenText): a
-// write that must not fail then, or the page would show lists or files of
-// the space it left. ok false: it stays as it is.
-func (cn *Content) movedText(user access.Asker, p pagefiles.PageFile, moves, paths map[string]string, into func(place.Place) bool, plan UploadPlan) (pagefiles.FileWrite, bool, error) {
-	newSlug, path := p.Slug, p.Path
-	n, moving := moves[p.Slug]
-	if moving {
-		newSlug, path = n, paths[n]
-	}
-	rebase := into(cn.PlaceOf(newSlug)) && (moving || !cn.GuideRefused(user, p.Slug))
-	if !rebase && !moving {
-		return pagefiles.FileWrite{}, false, nil
-	}
-	content, err := cn.readPage(context.Background(), p.Slug)
-	if err != nil {
-		return pagefiles.FileWrite{}, false, &pagefiles.FileErr{Path: p.Path, Err: err}
-	}
-	text := content
-	if rebase {
-		text = cn.rebaseLinks(cn.SettingsUnder(user), content, p.Slug, newSlug, moves)
-	}
-	f := pagefiles.FileWrite{Path: path, MayFail: true}
-	if moving {
-		if t := TakenText(plan, p.Slug, cn.PlaceOf(newSlug), cn.listsKept(text, p.Slug, newSlug)); t != text {
-			text, f.MayFail = t, false
-		}
-	}
-	f.Text = &text
-	return f, text != content, nil
 }
 
 // listsKept: the text of a page that moves from slug to newSlug (or of a

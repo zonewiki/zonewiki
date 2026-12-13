@@ -190,12 +190,8 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 		mw.Cfg.Sync = on
 		putFile(t, mw, "_assets/a.png", []byte("a"))
 		putFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-		plan, err := mw.PlanUploads(map[string]string{"x": "spaces/dev/x"})
-		if err != nil {
-			t.Fatal(err)
-		}
 		before = len(synced())
-		if _, err := ShareUploads(plan); err != nil {
+		if err := moveLandingPage(mw, "x", "spaces/dev/x2", func() {}); err != nil {
 			t.Fatal(err)
 		}
 		if got := synced()[before:]; pastContentSyncedIn(got, filepath.Join(mw.Cfg.Data, "spaces/dev/_assets")) != map[bool]int{true: 1, false: 0}[on] {
@@ -229,11 +225,7 @@ func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
 	mw.Cfg.Sync = true
 	putFile(t, mw, "_assets/a.png", []byte("a"))
 	putFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	plan, err := mw.PlanUploads(map[string]string{"x": "spaces/dev/x"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ShareUploads(plan); err != nil {
+	if err := moveLandingPage(mw, "x", "spaces/dev/x2", func() {}); err != nil {
 		t.Fatal(err)
 	}
 	if len(named) != 0 {

@@ -1,9 +1,9 @@
 // What a page that moves to another space takes along of the uploads it
 // shows (docs/spec/users.md, Private uploads): copies of the files of the
 // space it leaves, worked out first without holding any file's bytes
-// (planUploads), written where nothing serves them while the move may
-// still stop (shareUploads), and put in place once it is made
-// (stagedCopies.place); the moved page's links at the copies (takenText).
+// (planUploads), landed with the move as writes streamed from their
+// files (uploadCopy.body, MoveWithLinks); the moved page's links at the
+// copies (takenText).
 // Every form of link the wiki serves as an upload is found (uploadRefs).
 
 package content
@@ -11,14 +11,15 @@ package content
 import (
 	"context"
 	"errors"
+	"io"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -38,17 +39,19 @@ type UploadPlan struct {
 	Copies []uploadCopy
 	names  map[string]map[string]string
 	host   string
-	synced bool          // each copy's bytes synced before it is closed (ZONE_SYNC: Config.Sync)
 	files  storage.Files // the store the copies are read from, and where they go looked at
 }
 
 // uploadCopy: one upload a move takes along: the page that takes it first
-// (for what a failure says), the file it is copied from (its rel), the file
-// the copy goes to (its path on disk) and that file's rel, and whether that
-// file holds the same bytes already (it was there).
+// (for what a failure says), the file it is copied from (its rel) and its
+// size, the file the copy goes to (its rel), and whether that file holds
+// the same bytes already (it was there), with its stamp then (at), which
+// the move's landing expects: a copy not there expects nothing there.
 type uploadCopy struct {
-	page, Src, dest, Rel string
-	There                bool
+	page, Src, Rel string
+	size           int64
+	There          bool
+	at             storage.Stamp
 }
 
 // copyKey: a file taken along into one space, which a move copies once
@@ -102,7 +105,7 @@ func (cn *Content) ownHost() string {
 // space it leaves that can't be opened (uploadCopyOf), named in a space
 // whoever moves the page writes in.
 func (cn *Content) PlanUploads(moved map[string]string) (UploadPlan, error) {
-	plan := UploadPlan{names: map[string]map[string]string{}, host: cn.ownHost(), synced: cn.Cfg.Sync, files: cn.FileStore()}
+	plan := UploadPlan{names: map[string]map[string]string{}, host: cn.ownHost(), files: cn.FileStore()}
 	chosen, claimed := map[copyKey]string{}, map[string]bool{}
 	for _, slug := range tasksyntax.SortedKeys(moved) {
 		from, to := cn.PlaceOf(slug), cn.PlaceOf(moved[slug])
@@ -129,7 +132,7 @@ func (cn *Content) PlanUploads(moved map[string]string) (UploadPlan, error) {
 				if err != nil {
 					return UploadPlan{}, err
 				}
-				name, chosen[key], claimed[c.dest] = filepath.Base(c.dest), filepath.Base(c.dest), true
+				name, chosen[key], claimed[c.Rel] = path.Base(c.Rel), path.Base(c.Rel), true
 				plan.Copies = append(plan.Copies, c)
 			}
 			if plan.names[slug] == nil {
@@ -325,10 +328,11 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 // uploadCopyOf: where the copy of file (src, as the store has it) of the
 // space a page leaves goes when the page slug takes it into to's: file's
 // own name in to's uploads, or with a number where a different file has it
-// or another copy of the move goes (claimed). err names what stops it:
-// something in the way (no folder where the uploads' folder is, no file
-// under a file's name, a link on the way: writableUploadPath), or a file
-// that couldn't be compared with src (src unreadable).
+// or another copy of the move goes (claimed: rels). err names what stops
+// it: something in the way (no folder where the uploads' folder is, no
+// file under a file's name, a link on the way or at its place, anything
+// the store couldn't look at), or a file that couldn't be compared with
+// src (src unreadable).
 func (cn *Content) uploadCopyOf(slug string, to place.Place, file string, src storage.FileInfo, claimed map[string]bool) (uploadCopy, error) {
 	folder, _ := to.Uploads()
 	if fst, e := os.Lstat(filepath.Join(cn.WikiRoot(), filepath.FromSlash(folder))); e == nil && !fst.IsDir() {
@@ -344,19 +348,22 @@ func (cn *Content) uploadCopyOf(slug string, to place.Place, file string, src st
 		if n > 1 {
 			name = base + "-" + strconv.Itoa(n) + ext
 		}
-		c := uploadCopy{page: slug, Src: src.Rel, Rel: pagefiles.UploadRel(to, name)}
-		dest, have, err := cn.writableUploadPath(to, name)
-		if err != nil {
-			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, c.Rel)
+		rel, ok := cn.UploadPath(to, name)
+		if !ok {
+			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, pagefiles.UploadRel(to, name))
 		}
-		c.dest = dest
-		if claimed[dest] {
+		c := uploadCopy{page: slug, Src: src.Rel, Rel: rel, size: src.Size}
+		if claimed[rel] {
 			continue
 		}
-		if have == nil {
+		have, err := files.Stat(context.Background(), rel)
+		switch {
+		case errors.Is(err, storage.ErrNotExist):
 			return c, nil
-		}
-		if have.Size != src.Size {
+		case err != nil:
+			oplog.Logf("a move of %s can't look at %s: %v", slug, rel, err)
+			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, rel)
+		case have.Size != src.Size:
 			continue
 		}
 		same, err := sameUploadBytes(files, src.Rel, have.Rel)
@@ -365,9 +372,26 @@ func (cn *Content) uploadCopyOf(slug string, to place.Place, file string, src st
 			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, src.Rel)
 		}
 		if same {
-			c.There = true
+			c.There, c.at = true, have.At
 			return c, nil
 		}
+	}
+}
+
+// body: the copy's bytes as its landing's Write takes them (Body): the
+// file it is copied from, opened through the store at each try and
+// streamed, none held whole; one that can't be opened or read refuses
+// the landing (never "nothing to copy"), one whose size changed since
+// the plan too (storage.ErrBodySize).
+func (c uploadCopy) body(files storage.Files) func(w io.Writer) error {
+	return func(w io.Writer) error {
+		in, err := files.Open(context.Background(), c.Src)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = in.Close() }()
+		_, err = io.Copy(w, in)
+		return err
 	}
 }
 
@@ -402,93 +426,6 @@ func TakenText(plan UploadPlan, oldSlug string, to place.Place, text string) str
 // a start takes away what a move cut off left (DropStagedCopies).
 const StagingPrefix = ".moving-"
 
-// stagedCopies: the copies a move wrote (shareUploads), each under a name
-// nothing serves (stagingPrefix) and where it goes, and the folders made
-// for them, the deepest first.
-type stagedCopies struct {
-	files [][2]string
-	made  []string
-}
-
-// drop takes away what the move made for its copies: the staged files,
-// then the folders it made (each only when nothing else is in it), never
-// what was there.
-func (s stagedCopies) drop() {
-	for _, f := range s.files {
-		_ = os.Remove(f[0])
-	}
-	for _, d := range s.made {
-		_ = os.Remove(d)
-	}
-}
-
-// place puts each staged copy where it goes, once the move is made: a
-// link to it under its name, then the staged name taken away, so a file
-// that came there meanwhile is never written over (said in the log, and
-// that copy missing). Returns the copies in place, for the move's commit.
-func (s stagedCopies) Place() []string {
-	var placed []string
-	for _, f := range s.files {
-		if err := os.Link(f[0], f[1]); err != nil {
-			oplog.Logf("a moved page's copy %s can't be put in place: %v", f[1], err)
-		} else {
-			placed = append(placed, f[1])
-		}
-		_ = os.Remove(f[0])
-	}
-	return placed
-}
-
-// shareUploads writes the copies a move takes along (planUploads), before
-// the move writes anything else (moveWithLinks, which holds the uploads'
-// lock from here till they are in place), each streamed from its file,
-// none held whole, under a name nothing serves until the move is made
-// (stagedCopies). Where a copy goes is asked again first: a file that
-// came there since the plan (an upload) refuses the move, nothing written,
-// as one in the way does. One that fails (a full disk) stops the move:
-// what it wrote is taken away again (drop), and the mover is told which
-// copy failed, as the space it goes to names it; the cause goes to the log.
-func ShareUploads(plan UploadPlan) (stagedCopies, error) {
-	for _, c := range plan.Copies {
-		if !c.stillAsPlanned(plan.files) {
-			return stagedCopies{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, c.page, c.Rel)
-		}
-	}
-	var s stagedCopies
-	for _, c := range plan.Copies {
-		if c.There {
-			continue
-		}
-		dir := filepath.Dir(c.dest)
-		staged := filepath.Join(dir, StagingPrefix+filepath.Base(c.dest))
-		made, err := makeFolders(dir)
-		s.made = append(made, s.made...)
-		if err == nil {
-			_ = os.Remove(staged) // one a move cut off left
-			err = copyUpload(plan.files, c.Src, staged, plan.synced)
-		}
-		if err != nil {
-			s.drop()
-			oplog.Logf("a move of %s takes %s along: %v", c.page, c.Rel, err)
-			return stagedCopies{}, pagefiles.WriteFailed(msgMoveUploadNotWritten.With(c.page, c.Rel).String(), errors.New("see Zonewiki's log"))
-		}
-		s.files = append(s.files, [2]string{staged, c.dest})
-	}
-	return s, nil
-}
-
-// stillAsPlanned: where the copy goes is as planUploads found it, as the
-// store (files) has it: no file there, or one of the same bytes (there).
-// Anything it can't look at or read is no.
-func (c uploadCopy) stillAsPlanned(files storage.Files) bool {
-	_, err := files.Stat(context.Background(), c.Rel)
-	if !c.There {
-		return errors.Is(err, storage.ErrNotExist)
-	}
-	same, err := sameUploadBytes(files, c.Src, c.Rel)
-	return err == nil && same
-}
-
 // makeFolders makes the folder dir and those on the way to it that
 // aren't there: returns those it made, the deepest first.
 func makeFolders(dir string) ([]string, error) {
@@ -500,20 +437,6 @@ func makeFolders(dir string) ([]string, error) {
 		missing = append(missing, d)
 	}
 	return missing, os.MkdirAll(dir, 0o777)
-}
-
-// copyUpload copies the file src (a rel, read through the store: files)
-// to dest, a file that isn't there yet, streamed, whole before dest is
-// named, its bytes on disk first when synced (atomicfile.CreateFrom); one
-// that fails leaves no file.
-func copyUpload(files storage.Files, src, dest string, synced bool) error {
-	in, err := files.Open(context.Background(), src)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = in.Close() }()
-	_, err = atomicfile.CreateFrom(dest, in, synced)
-	return err
 }
 
 // DropStagedCopies: at start, the copies a move wrote and didn't put in
