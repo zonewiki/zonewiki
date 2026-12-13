@@ -4,7 +4,6 @@ package taskfiles
 
 import (
 	"cmp"
-	"errors"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -337,8 +336,9 @@ func (s *Store) ReadForWriteLocked(user asker.Asker) (active, closed []*Task, er
 // folder's open file and, withClosed, its closed ones and archives), each
 // looked at before it is read (basisPeek): the write rests on what was
 // there before the caller's read, so a hand edit made after it refuses the
-// write (errChanged), never overwritten. One that can't be looked at is
-// left to the read, which refuses it.
+// write (errChanged), never overwritten. One that can't be looked at
+// refuses the write here (ErrCorrupt), rather than being based later on a
+// look that succeeds after a hand edit.
 func (s *Store) baseOwner(who asker.Asker, owner Owner, withClosed bool) error {
 	if s.mayWrite(who, owner) != nil {
 		return nil // a space who only reads: the write leaves its files as they are
@@ -350,7 +350,7 @@ func (s *Store) baseOwner(who asker.Asker, owner Owner, withClosed bool) error {
 			paths = append(append(paths, closedIn(d)), archives...)
 		}
 		for _, p := range paths {
-			if _, err := s.basisPeek(p); errors.Is(err, errChanged) {
+			if _, err := s.basisPeek(p); err != nil {
 				return err
 			}
 		}

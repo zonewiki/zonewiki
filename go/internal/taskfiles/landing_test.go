@@ -1,8 +1,10 @@
 package taskfiles
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -321,5 +323,27 @@ func TestARefusedTaskLandingStillCommitsWhatWentAlong(t *testing.T) {
 	f.Unlock()
 	if !errors.Is(err, storage.ErrChanged) || !reflect.DeepEqual(landed, [][]string{{"_tasks/lists.json"}}) {
 		t.Errorf("refused: %v, landed %q", err, landed)
+	}
+}
+
+// A file a read for a write can't look at refuses the write's basis there
+// (baseOwner), rather than leaving it to a later look that may succeed
+// and take its basis after a hand edit.
+func TestAFileTheBasisCantLookAtRefusesIt(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{task("s1", "", "")}, nil, "Make")
+	p := filepath.Join(f.root, "_tasks", "tasks.json")
+	if err := os.Chmod(p, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(p, 0o644)
+	f.Lock()
+	var err error
+	for _, o := range f.Owners(asker.User("alice")) {
+		err = cmp.Or(err, f.baseOwner(asker.User("alice"), o, false))
+	}
+	f.Unlock()
+	if !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("an unreadable task file gave %v, want ErrCorrupt", err)
 	}
 }
