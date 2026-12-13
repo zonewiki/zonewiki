@@ -2,6 +2,8 @@ package web
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"zonewiki/internal/refusal"
@@ -92,5 +94,23 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 	if err := sv.setTabsOp(alice, body); err != nil || !strings.Contains(wikitest.FileText(t, path), `{"name": "Mine", "filter": "#mine"}`) ||
 		wikitest.FileText(t, shared) != sharedBefore {
 		t.Errorf("her own of the list saved: %v\n%s", err, wikitest.FileText(t, path))
+	}
+}
+
+// Through the route, a body with own goes to setTabsOp even without tabs:
+// {list, own, set} is refused (400) and never reaches the list's settings,
+// which its manager could otherwise change by it.
+func TestTabsBodyOwnNeverSetsTheList(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	if _, err := wk.CreateListOp(wiki.AsUser("alice"), "work", false, false, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	shared := wk.TaskFiles.ListsPath("")
+	before := wikitest.FileText(t, shared)
+	w := httptest.NewRecorder()
+	web(wk).tasksSettingsRoute(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(`{"list": "work", "own": true, "set": {"limit": "3"}}`)), "alice"))
+	if w.Code != http.StatusBadRequest || wikitest.FileText(t, shared) != before {
+		t.Errorf("%d %s\n%s", w.Code, w.Body.String(), wikitest.FileText(t, shared))
 	}
 }
