@@ -34,7 +34,7 @@ import (
 //   - tasks: tasks, lists, their syntax in page text, records, what a user
 //     has seen, a start's pass over the task files.
 //   - both: what works on pages and tasks alike: Changes and a page's
-//     versions, a move's question.
+//     versions, a move's question, the drafts committed at the exit.
 var contentLayers = []string{"shared", "pages", "tasks", "both"}
 
 // contentMayUse: whether a declaration of layer from may use one of layer to.
@@ -96,6 +96,7 @@ var contentLayerOf = map[string]string{
 	"tasksyntax.go":     "tasks",
 	// both
 	"changes.go":       "both",
+	"commitdrafts.go":  "both",
 	"pagelog.go":       "both",
 	"changeslog.go":    "both",
 	"movequestions.go": "both",

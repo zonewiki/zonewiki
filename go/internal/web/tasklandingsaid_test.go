@@ -9,10 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -77,7 +75,7 @@ func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
 func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	if _, err := wk.CreateListOp(access.Asker{Name: "alice"}, "shop", false, false, "", ""); err != nil {
+	if _, err := wk.CreateListOp(wiki.Asker{Name: "alice"}, "shop", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	sv := web(wk)
@@ -110,12 +108,7 @@ func TestAPageWriteNotCommittedSaysTheTaskWritesWords(t *testing.T) {
 		_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), tool, args)
 		return err
 	}
-	wk.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepCommit {
-			return fmt.Errorf("git commit in %s failed", wk.Cfg.Data)
-		}
-		return nil
-	}
+	wikitest.FailingGit(t, "commit")
 	err := call("append_to_page", jsonobj.Obj{"slug": json.RawMessage(`"index"`), "content": json.RawMessage(`"More."`)})
 	if err == nil || err.Error() != savedNotCommitted {
 		t.Errorf("the tool: %v", err)
@@ -124,21 +117,16 @@ func TestAPageWriteNotCommittedSaysTheTaskWritesWords(t *testing.T) {
 
 // A page write by an assistant refused part way, nothing changed (a text
 // not in git yet that couldn't be committed first), says what it left,
-// not the commit's error, which names the wiki's folder on the server.
+// not the commit's error, git's text (which may name a path on the server).
 func TestAPageWriteRefusedPartWaySaysNoPath(t *testing.T) {
 	wk := wikitest.ImportOpWiki(t)
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nOnly on disk.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepCommit {
-			return fmt.Errorf("git commit in %s failed", wk.Cfg.Data)
-		}
-		return nil
-	}
+	wikitest.FailingGit(t, "commit")
 	_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "append_to_page",
 		jsonobj.Obj{"slug": json.RawMessage(`"index"`), "content": json.RawMessage(`"More."`)})
-	if err == nil || strings.Contains(err.Error(), wk.Cfg.Data) || err.Error() == savedNotCommitted {
+	if err == nil || strings.Contains(err.Error(), "failing on purpose") || err.Error() == savedNotCommitted {
 		t.Errorf("the tool: %v", err)
 	}
 }
