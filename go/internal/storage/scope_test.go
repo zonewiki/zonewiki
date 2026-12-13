@@ -225,7 +225,7 @@ func TestAScopesPrefixesCoverItOnce(t *testing.T) {
 // Whole() "" deep, In("") "" flat, Under deep, In flat; But unsaid.
 func TestScopeFoldersSayEachPartsDepth(t *testing.T) {
 	got := Whole().And(In("")).And(Under("a").But("a/b")).And(In("c")).Folders()
-	want := []ScopeFolder{{"", true}, {"", false}, {"a", true}, {"c", false}}
+	want := []ScopeFolder{{"", true, nil}, {"", false, nil}, {"a", true, []string{"a/b"}}, {"c", false, nil}}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("Folders: %v, want %v", got, want)
 	}

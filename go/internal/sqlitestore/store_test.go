@@ -96,8 +96,16 @@ func TestSqlitestoreHoldsTheStoresContract(t *testing.T) {
 	}, sqliteUnlistable, sqliteFilesFailing)
 }
 
+// The SQLite store holds the grep's contract (with Go's regexp).
+func TestSqlitestoreHoldsTheGrepContract(t *testing.T) {
+	t.Parallel()
+	storagetest.RunGrep(t, func(t *testing.T, rules storage.NameRules, files map[string]string) storage.Pages {
+		return sqliteWith(t, rules, storage.Hooks{}, files)
+	}, sqliteUnlistable)
+}
+
 // A store whose database fails answers every method with an error, never
-// "not there", an empty list, a size of 0 or a name free.
+// "not there", an empty list, no hits, a size of 0 or a name free.
 func TestSqlitestoreAnswersAFailedQueryWithAnError(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -121,6 +129,9 @@ func TestSqlitestoreAnswersAFailedQueryWithAnError(t *testing.T) {
 	}
 	if err := s.Texts(ctx, storage.Under("notes"), func(storage.PageInfo, string) bool { return true }); notThere(err) {
 		t.Errorf("Texts: %v", err)
+	}
+	if hits, err := s.Grep(ctx, storage.GrepAsk{Pattern: "A", In: storage.Under("notes")}); notThere(err) || hits != nil {
+		t.Errorf("Grep: %v, %v", hits, err)
 	}
 	if got, err := s.Folders(ctx, ""); notThere(err) {
 		t.Errorf("Folders: %q, %v", got, err)

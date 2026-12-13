@@ -1,7 +1,7 @@
 #!/bin/sh
 # The stores' benchmark of the storage design's section 5 (BenchmarkStores
 # in go/internal/sqlitestore/bench_test.go): open, Read of one page, Names,
-# List, Texts, Folders and Size at 5,000 and 20,000 pages, with resident
+# List, Texts, Folders, Grep and Size at 5,000 and 20,000 pages, with resident
 # memory after each (rss-MB) and a baseline before the first, for the git
 # store and the SQLite store on one tree. One process first makes each
 # size's tree and loads it into its database (TestStoreBenchPrepare); then

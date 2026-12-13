@@ -1,8 +1,8 @@
 //go:build sqlitestore
 
 // The SQLite store's reads: a page by its slug (Read, Stat), the pages of
-// a scope by key ranges of entries (Names, List, Texts), the folders one
-// level down (Folders), and what the store holds whole (Size, Taken).
+// a scope by key ranges of entries (Names, List, Texts), their lines that
+// match a pattern (Grep), the folders one level down (Folders), and what the store holds whole (Size, Taken).
 // Every row is read whole and checked (entryOf): one the store can't read
 // is an error, never a page fewer, and a failed query is an error, never
 // "not there" or none.
@@ -22,8 +22,11 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// The SQLite store is a storage.Store.
-var _ storage.Store = (*Store)(nil)
+// The SQLite store is a storage.Store, and greps its pages itself.
+var (
+	_ storage.Store   = (*Store)(nil)
+	_ storage.Grepper = (*Store)(nil)
+)
 
 // The kinds of entries.kind: storage.Kind's numbers.
 const (
@@ -210,6 +213,12 @@ func (s *Store) List(ctx context.Context, in storage.Scope, see func(storage.Pag
 // Texts: List, each page with its text.
 func (s *Store) Texts(ctx context.Context, in storage.Scope, see func(storage.PageInfo, string) bool) error {
 	return s.pages(ctx, in, true, see)
+}
+
+// Grep: storage.GrepTexts over Texts: Go's regexp (RE2) on each page's
+// text, under storage.GrepTimeout.
+func (s *Store) Grep(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepHit, error) {
+	return storage.GrepTexts(ctx, s, ask)
 }
 
 // pages: each page of the scope handed to see, with its text where

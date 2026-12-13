@@ -107,7 +107,7 @@ const (
 	// folder, a "~" only where the users' folders have it).
 	PagesOnly ScopeKind = iota + 1
 	// AnyFile: a question about any stored file (history, a file's
-	// entries, grep), which reaches _tasks and _assets too: each folder
+	// entries), which reaches _tasks and _assets too: each folder
 	// only a clean rel (CleanRel: nothing in .zone or .git, no "..", no
 	// leading "/").
 	AnyFile
@@ -245,21 +245,25 @@ func (s Scope) Prefixes() []string {
 	return kept
 }
 
-// ScopeFolder: a folder a part of a Scope lies in, and whether the part
-// takes all below it (Deep) or only what lies directly in it.
+// ScopeFolder: a folder a part of a Scope lies in, whether the part
+// takes all below it (Deep) or only what lies directly in it, and the
+// rels the part leaves out (But: its Scope's But).
 type ScopeFolder struct {
 	Folder string
 	Deep   bool
+	But    []string
 }
 
 // Folders: the folder of each part of s, for a store that picks by folder
 // where a range of rels would read too much (git's pathspecs): Whole()'s
-// is "" deep, In("")'s "" not deep. What a part leaves out (But) is not
-// said: the store drops it by Covers.
+// is "" deep, In("")'s "" not deep. Each with what the part leaves out,
+// for a store that must not read it at all (git grep's excludes: a hit
+// dropped after git ran is too late); a store that may read it drops it
+// by Covers.
 func (s Scope) Folders() []ScopeFolder {
 	out := make([]ScopeFolder, 0, len(s.parts))
 	for _, p := range s.parts {
-		out = append(out, ScopeFolder{Folder: p.folder, Deep: p.kind != partIn})
+		out = append(out, ScopeFolder{Folder: p.folder, Deep: p.kind != partIn, But: slices.Clone(p.but)})
 	}
 	return out
 }

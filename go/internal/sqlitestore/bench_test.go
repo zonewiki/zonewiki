@@ -91,16 +91,18 @@ func storeBenchRSS(b *testing.B) float64 {
 
 // BenchmarkStores: the storage design's section 5, at the store: open, a
 // Read of one page, Names, List, Texts (the whole wiki), Folders (the
-// top) and Size, for the git store (git) and the SQLite store (sqlite) at
-// 5,000 and 20,000 pages of storeBenchTree's tree (ZONE_STOREBENCH_PAGES
-// other numbers), each with the process's resident memory after it
-// (rss-MB), and before the first (baseline) after a GC that gives memory
-// back. The SQLite store's database is the tree loaded (sqliteLoadTree);
-// its open is Open and Close of it. The git store has no Size yet
-// (onlyYet: B6.2b). Run each store and size in a process of its own,
-// alternating, the trees and databases made in another before
-// (TestStoreBenchPrepare), so that no process's memory holds what another
-// did: scripts/storebench.sh.
+// top), a Grep of the whole wiki for one page's title ignoring case, with
+// the text it read (text-MB: 20,000 pages are about the 40 MB section 2
+// gives a second), and Size, for the git store (git) and the SQLite store
+// (sqlite) at 5,000 and 20,000 pages of storeBenchTree's tree
+// (ZONE_STOREBENCH_PAGES other numbers), each with the process's resident
+// memory after it (rss-MB), and before the first (baseline) after a GC
+// that gives memory back. The SQLite store's database is the tree loaded
+// (sqliteLoadTree); its open is Open and Close of it. The git store has
+// no Size yet (onlyYet: B6.2b), nor a Grep (B6.5b2). Run each store and
+// size in a process of its own, alternating, the trees and databases made
+// in another before (TestStoreBenchPrepare), so that no process's memory
+// holds what another did: scripts/storebench.sh.
 func BenchmarkStores(b *testing.B) {
 	sizes := storeBenchSizes(b)
 	for _, kind := range []string{"git", "sqlite"} {
@@ -110,6 +112,16 @@ func BenchmarkStores(b *testing.B) {
 			}
 		})
 	}
+}
+
+// storeBenchTextMB: the bytes of every page's text in st, in MB.
+func storeBenchTextMB(b *testing.B, st storage.Pages) float64 {
+	b.Helper()
+	size := 0
+	if err := st.Texts(context.Background(), storage.Whole(), func(_ storage.PageInfo, text string) bool { size += len(text); return true }); err != nil {
+		b.Fatal(err)
+	}
+	return float64(size) / 1e6
 }
 
 // storeBenchPrepare: the tree of n pages and its database (the tree
@@ -194,6 +206,7 @@ func storeBenchOps(b *testing.B, kind string, n int) {
 	st, done := open()
 	defer done()
 	page := fmt.Sprintf("f%03d/p%03d", n/2/storeBenchPerFolder, n/2%storeBenchPerFolder)
+	title := fmt.Sprintf("page %d$", n/2)
 	count := func(err error, seen, want int) {
 		if err != nil || seen != want {
 			b.Fatalf("%d pages, %v; want %d", seen, err, want)
@@ -226,6 +239,12 @@ func storeBenchOps(b *testing.B, kind string, n int) {
 				b.Fatal(err)
 			}
 		}},
+		{"grep", func() {
+			hits, err := st.(storage.Grepper).Grep(ctx, storage.GrepAsk{Pattern: title, IgnoreCase: true, In: storage.Whole()})
+			if err != nil || len(hits) != 1 {
+				b.Fatalf("%q: %v, %v", title, hits, err)
+			}
+		}},
 		{"size", func() {
 			if size, err := st.(storage.Store).Size(ctx); err != nil || size == 0 {
 				b.Fatal(size, err)
@@ -237,10 +256,16 @@ func storeBenchOps(b *testing.B, kind string, n int) {
 			if kind == "git" && op.name == "size" {
 				b.Skip("the git store has no Size yet (onlyYet: B6.2b)")
 			}
+			if kind == "git" && op.name == "grep" {
+				b.Skip("the git store greps with B6.5b2")
+			}
 			for b.Loop() {
 				op.run()
 			}
 			b.ReportMetric(storeBenchRSS(b), "rss-MB")
+			if op.name == "grep" {
+				b.ReportMetric(storeBenchTextMB(b, st), "text-MB")
+			}
 		})
 	}
 }
