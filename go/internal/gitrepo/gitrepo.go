@@ -4,14 +4,17 @@
 package gitrepo
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -283,8 +286,9 @@ func (r Repo) removeStaleTemps() {
 // removeTemps removes the temp files in the packs' folder (tmp_*, .tmp-*)
 // that drop takes by when they last changed; never a .tmp- one whose
 // index is there (repack's pack before its rename, which git reads as a
-// pack: its objects may be in no other place now), which the next Join or
-// prune takes into its pack and away.
+// pack: its objects may be in no other place now), nor one whose index
+// can't be told absent, which the next Join or prune takes into its pack
+// and away.
 func (r Repo) removeTemps(drop func(changed time.Time) bool) {
 	entries, _ := os.ReadDir(r.packDir())
 	for _, e := range entries {
@@ -292,7 +296,7 @@ func (r Repo) removeTemps(drop func(changed time.Time) bool) {
 		if !strings.HasPrefix(name, "tmp_") && !strings.HasPrefix(name, ".tmp-") {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(r.packDir(), strings.TrimSuffix(name, filepath.Ext(name))+".idx")); err == nil && strings.HasPrefix(name, ".tmp-") {
+		if _, err := os.Lstat(filepath.Join(r.packDir(), strings.TrimSuffix(name, filepath.Ext(name))+".idx")); !errors.Is(err, fs.ErrNotExist) && strings.HasPrefix(name, ".tmp-") {
 			continue
 		}
 		if info, err := e.Info(); err == nil && !info.IsDir() && drop(info.ModTime()) {
@@ -364,8 +368,32 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 		return p, res
 	}
 	p.Left, _ = r.countLines(ctx, call, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)")
-	p.Graph = r.writeGraph(ctx, call, "--split=replace")
+	if p.Graph = r.writeGraph(ctx, call, "--split=replace"); p.Graph.Code != 0 {
+		p.Graph.Stderr += r.removeGraph()
+	}
 	return p, res
+}
+
+// removeGraph removes the repository's commit-graph, the one file and the
+// layers (their chain first, so no git reads a chain whose layers are
+// gone), what it couldn't remove in words: git reads the history
+// without one, and the next WriteGraph writes it whole.
+func (r Repo) removeGraph() string {
+	info := filepath.Join(r.Dir, ".git", "objects", "info")
+	_ = os.Remove(filepath.Join(info, "commit-graphs", "commit-graph-chain")) // RemoveAll says what is left
+	var failed []string
+	for _, err := range []error{
+		os.RemoveAll(filepath.Join(info, "commit-graphs")),
+		os.Remove(filepath.Join(info, "commit-graph")),
+	} {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			failed = append(failed, err.Error())
+		}
+	}
+	if len(failed) == 0 {
+		return " (the commit-graph is removed)"
+	}
+	return " (the commit-graph can't be removed: " + strings.Join(failed, "; ") + ")"
 }
 
 // pruneChecks: what PruneUnreachable makes sure of before it removes
@@ -400,29 +428,44 @@ func (r Repo) pruneChecks(ctx context.Context, call Call) (p Pruned, res Result)
 // pruneHasOld: something unreachable may be old enough to go by expiry:
 // an unreachable loose object older (git prune -n, which removes nothing),
 // or an unreachable object that isn't loose (in a pack, whose age is
-// read only by the repack). A failed count says yes: the repack's own
-// checks then stand. Where it says no, nothing would be removed but
-// what a prune removes beside: the empty object folders, and the loose
-// copies of what is packed, which Pack and Prune take in their time.
+// read only by the repack). Of prune -n's lines it counts only those
+// that name an object ("<id> <type>", pruneObjectLine): not the temp
+// files it lists (a stopped repack's tmp_ files, of any age), nor the
+// "rm -f" of its dry prune-packed, one for each loose copy of a packed
+// object. A failed count says yes: the repack's own checks then stand.
+// Where it says no, nothing would be removed but what a prune removes
+// beside: those temp files and loose copies, which Pack, Prune and
+// removeStaleTemps take in their time, and the empty object folders.
 func (r Repo) pruneHasOld(ctx context.Context, call Call, p Pruned, expiry string) bool {
 	if p.Objects <= p.Reachable {
 		return false
 	}
-	old, res := r.countLines(ctx, call, "prune", "-n", "--expire="+expiry)
-	loose, all := r.countLines(ctx, call, "prune", "-n", "--expire=now")
+	old, res := r.countMatching(ctx, call, pruneObjectLine, "prune", "-n", "--expire="+expiry)
+	loose, all := r.countMatching(ctx, call, pruneObjectLine, "prune", "-n", "--expire=now")
 	return res.Code != 0 || all.Code != 0 || old > 0 || loose < p.Objects-p.Reachable
 }
+
+// pruneObjectLine: a line of git prune -n that names an object: its id
+// (SHA-1 or SHA-256) and its type.
+var pruneObjectLine = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64}) [a-z]+$`)
 
 // countLines: how many lines git writes with args, read as they come
 // (Stream); a git that fails or writes to stderr is a failed Result.
 func (r Repo) countLines(ctx context.Context, call Call, args ...string) (int, Result) {
+	return r.countMatching(ctx, call, nil, args...)
+}
+
+// countMatching: countLines of the lines that match line (nil: all).
+func (r Repo) countMatching(ctx context.Context, call Call, line *regexp.Regexp, args ...string) (int, Result) {
 	n := 0
 	res := r.Stream(ctx, call, func(out io.Reader) bool {
-		buf := make([]byte, 64<<10)
+		lines, long := bufio.NewReaderSize(out, 64<<10), false
 		for {
-			k, err := out.Read(buf)
-			n += bytes.Count(buf[:k], []byte{'\n'})
-			if err != nil {
+			l, err := lines.ReadSlice('\n')
+			if err == nil && (line == nil || !long && line.Match(l[:len(l)-1])) {
+				n++
+			}
+			if long = err == bufio.ErrBufferFull; err != nil && !long { // long: the line goes on
 				return false
 			}
 		}

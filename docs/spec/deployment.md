@@ -1352,10 +1352,10 @@ Its steps, each only when the one before it went through without a word on stder
 | Step | What |
 |------|------|
 | leftovers | packs a stopped git was writing, a day old (`removeStaleTemps`) |
-| checks | `git for-each-ref` lists every ref; `HEAD` names a branch with a commit (not detached, not unborn); no more than a tenth of the objects (each counted once) reach nothing, else it refuses with the counts; where nothing unreachable is old enough to go (every unreachable object loose, and none older: `git prune -n`), as on a new wiki or beside a git that is writing, it stops here, removes nothing and writes its mark |
+| checks | `git for-each-ref` lists every ref; `HEAD` names a branch with a commit (not detached, not unborn); no more than a tenth of the objects (each counted once) reach nothing, else it refuses with the counts; where nothing unreachable is old enough to go (every unreachable object loose, and none older: the objects `git prune -n` names, not its temp files or loose copies of packed objects), as on a new wiki or beside a git that is writing, it stops here, removes nothing and writes its mark |
 | repack | `git repack -a -d -l --cruft --cruft-expiration=<two weeks ago>`: what is reached in one pack, what nothing reaches and is younger in a cruft pack with each object's age (its `.mtimes`); one that fails takes the temp files it wrote along; git older than 2.37 has no `--cruft` and is said so |
 | prune | `git prune --expire=<the same time>`: the loose objects nothing reaches that are older |
-| graph | the commit-graph written anew (`--split=replace`), since it may name a pruned commit; failed, no mark, and the next start prunes and writes it again |
+| graph | the commit-graph written anew (`--split=replace`), since it may name a pruned commit; failed, the commit-graph's files are removed (git reads the history without them, and the next pack writes it whole), no mark, and the next start prunes again |
 | mark | `.zone/pruned`: when, in unix seconds |
 
 It runs only where this Zonewiki holds the folder's lock (One Zonewiki per folder), and only when due: no mark, one that can't be read, one in the future, or one two weeks old.

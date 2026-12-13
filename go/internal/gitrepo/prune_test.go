@@ -222,6 +222,9 @@ func TestPruneUnreachableTakesItsOwnTempsAfterAFailedRepack(t *testing.T) {
 	for _, f := range []string{earlier, readable + ".pack", readable + ".idx"} {
 		_ = os.Chtimes(f, hour, hour)
 	}
+	old := pruneLoose(t, r, "old enough to go\n") // so the repack runs
+	then := time.Now().Add(-pruneOld)
+	_ = os.Chtimes(filepath.Join(r.Dir, ".git", "objects", old[:2], old[2:]), then, then)
 	wrapped, _ := pruneWrapped(t, r, `[ "$1" = pack-objects ] && { : > "$p/tmp_pack_cut"; exit 1; }`)
 	_, res := wrapped.PruneUnreachable(context.Background(), time.Minute, time.Now())
 	names := pruneNames(r)
@@ -268,4 +271,103 @@ func TestPruneUnreachableLeavesARepositoryWithNothingUnreachable(t *testing.T) {
 	if res.Code != 0 || len(after) != len(before)+1 || p.Left != p.Objects || len(r.packs()) != 0 {
 		t.Errorf("prune %+v %+v; object folders %d, before %d and one empty; packs %v", res, p, len(after), len(before), r.packs())
 	}
+}
+
+// pruneLooseFiles: how many loose objects r holds (their files).
+func pruneLooseFiles(r Repo) int {
+	files, _ := filepath.Glob(filepath.Join(r.Dir, ".git", "objects", "??", "*"))
+	return len(files)
+}
+
+// The skip counts only the objects git prune -n names: not the young
+// temp files a stopped repack left in the pack folder (it lists them
+// too), which made an old packed blob look loose and young and kept it,
+// nor the loose copies of packed objects (its dry prune-packed's "rm -f"
+// lines, at any expiry), which made the prune run where nothing old was.
+func TestPruneUnreachableCountsOnlyObjects(t *testing.T) {
+	t.Run("young temps beside an old packed blob", func(t *testing.T) {
+		r := pruneRepo(t)
+		blob := prunePacked(t, r, "old packed\n")
+		pruneAgeAll(t, r)
+		for _, name := range []string{"tmp_pack_a", "tmp_pack_b"} {
+			if err := os.WriteFile(filepath.Join(r.packDir(), name), []byte("x"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
+		if res.Code != 0 || pruneHas(r, blob) {
+			t.Errorf("prune %+v; the old packed blob kept: %v", res, pruneHas(r, blob))
+		}
+	})
+	t.Run("loose copies of packed objects", func(t *testing.T) {
+		r := pruneRepo(t)
+		must(t, r, Call{}, "repack", "-q")
+		young := pruneLoose(t, r, "young\n")
+		loose := pruneLooseFiles(r)
+		_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
+		if res.Code != 0 || pruneLooseFiles(r) != loose || len(r.packs()) != 1 || !pruneHas(r, young) {
+			t.Errorf("prune %+v; loose %d of %d, packs %v: want it skipped", res, pruneLooseFiles(r), loose, r.packs())
+		}
+	})
+}
+
+// pruneCountFailing: a git first on PATH that writes a warning to stderr
+// after the real git's answer to a prune -n whose arguments hold match.
+func pruneCountFailing(t *testing.T, match string) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	script := fmt.Sprintf("#!/bin/sh\ncase \"$*\" in *%q*) %q \"$@\"; echo 'warning: cut short' >&2; exit 0;; esac\nexec %q \"$@\"\n", match, real, real)
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// A count of the skip's that fails (a word on stderr, its lines perhaps
+// cut short) is no reason to skip: the prune runs its repack, with its
+// own checks, where only a young loose blob reaches nothing.
+func TestPruneUnreachableRunsWhereACountFails(t *testing.T) {
+	for name, match := range map[string]string{"by the cutoff": "prune -n --expire=2", "of every age": "prune -n --expire=now"} {
+		t.Run(name, func(t *testing.T) {
+			r := pruneRepo(t)
+			pruneLoose(t, r, "young\n")
+			pruneCountFailing(t, match)
+			_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
+			if res.Code != 0 || len(r.packs()) == 0 {
+				t.Errorf("prune %+v; packs %v: want the repack run", res, r.packs())
+			}
+		})
+	}
+}
+
+// A commit-graph that can't be written anew after the prune is removed,
+// the one file and the layers: left, it named a pruned commit (git fsck
+// and commit-graph verify failed on it), and a next start that finds
+// nothing old enough to go writes no graph over it.
+func TestPruneUnreachableRemovesAGraphItCannotWriteAnew(t *testing.T) {
+	r := pruneRepo(t)
+	side := strings.TrimSpace(must(t, r, Call{}, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit-tree", "-p", "HEAD", "-m", "side", "HEAD^{tree}"))
+	must(t, r, Call{}, "update-ref", "refs/heads/side", side)
+	must(t, r, Call{}, "commit-graph", "write", "--reachable")
+	must(t, r, Call{}, "update-ref", "-d", "refs/heads/side")
+	pruneAgeAll(t, r)
+	graphs := filepath.Join(r.Dir, ".git", "objects", "info", "commit-graphs")
+	if err := os.WriteFile(graphs, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	p, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
+	if res.Code != 0 || p.Graph.Code == 0 || pruneHas(r, side) {
+		t.Fatalf("prune %+v %+v; side kept %v", res, p, pruneHas(r, side))
+	}
+	if r.HasGraph() {
+		t.Error("the graph naming the pruned commit is kept")
+	}
+	if _, err := os.Lstat(graphs); !os.IsNotExist(err) {
+		t.Errorf("commit-graphs: %v", err)
+	}
+	must(t, r, Call{}, "fsck", "--no-progress", "--no-dangling")
 }

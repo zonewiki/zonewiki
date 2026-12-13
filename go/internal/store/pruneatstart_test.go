@@ -145,9 +145,9 @@ exit $c
 	}
 }
 
-// A prune whose commit-graph can't be written anew writes no mark: the
-// graph left names commits the prune took away (git fsck and
-// commit-graph verify fail on it), and the next start's prune writes it.
+// A prune whose commit-graph can't be written anew writes no mark, and
+// the next start prunes again (Repo.PruneUnreachable removes the graph,
+// which would name commits the prune took away).
 func TestPruneAtStartWritesNoMarkWithoutTheGraph(t *testing.T) {
 	st, old := pruneAtStartStore(t, true)
 	graphs := filepath.Join(st.Cfg.Data, ".git", "objects", "info", "commit-graphs")

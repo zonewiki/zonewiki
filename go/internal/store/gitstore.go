@@ -494,8 +494,8 @@ func (st *Store) pruneAtStart(repo gitrepo.Repo) {
 		return
 	}
 	oplog.Logf("git: pruned %d objects that nothing reached for two weeks; %d left", p.Objects-p.Left, p.Left)
-	if p.Graph.Code != 0 { // the graph left may name a pruned commit
-		oplog.Logf("git: rewriting the commit-graph after the prune failed (the next start prunes and writes it again): %s",
+	if p.Graph.Code != 0 { // removed (Repo.PruneUnreachable): one left may name a pruned commit
+		oplog.Logf("git: rewriting the commit-graph after the prune failed (the next start prunes again, and a pack writes it): %s",
 			strings.TrimSpace(p.Graph.Stderr))
 		return
 	}
