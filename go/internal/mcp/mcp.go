@@ -38,10 +38,18 @@ const mcpInstructions = "Zonewiki is the user's personal wiki: their pages in ma
 	"Writing: before creating a page, search for one that covers the topic and " +
 	"extend it instead. edit_page and append_to_page change pages, write_page " +
 	"creates them, rename_page keeps links working; create_task and update_task " +
-	"keep their tasks. Every write is a git commit the user can undo; give each a " +
-	"short summary, its commit message. The user's guides (for the wiki, and a " +
+	"keep their tasks. " + mcpUndoSentence + "The user's guides (for the wiki, and a " +
 	"folder's CLAUDE.md or AGENTS.md) say where things go and how to write them: " +
 	"call read_guides before drafting, and pass their ids as guides when writing."
+
+// mcpUndoSentence: what the instructions say of a write where the wiki
+// keeps its history; mcpNoHistorySentence in its place where it keeps
+// none (Caps.History off: nothing to undo a write with), so no assistant
+// tells its user a write can be undone that can't.
+const (
+	mcpUndoSentence      = "Every write is a git commit the user can undo; give each a short summary, its commit message. "
+	mcpNoHistorySentence = "This wiki keeps no history, so a write can't be undone: read before you change; give each write a short summary. "
+)
 
 // Tools is the assistants' tools of one wiki: what answers the MCP
 // protocol and runs a tool. Every function of the package that reaches the

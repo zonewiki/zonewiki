@@ -46,7 +46,9 @@ func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 
 // A wiki that keeps no history says so to the assistant in no store's
 // words: the history tools refuse with "keeps no history", never naming
-// git (a store without git keeps one too), and a delete names no git.
+// git (a store without git keeps one too), nor do grep_wiki's note and
+// the instructions, which say no write can be undone; a delete names no
+// git.
 func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"p": "# P\n"})
 	wk.Cfg.Caps.History = true
@@ -74,7 +76,17 @@ func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
 			t.Errorf("%s: %q, %v", name, got, err)
 		}
 	}
+	got, err := tl.grepWiki(arg("pattern", "P"), "", wiki.AsUser(""))
+	if err != nil || !strings.Contains(got, "matched as a Go regexp (RE2)") || strings.Contains(strings.ToLower(got), "git") {
+		t.Errorf("grep_wiki: %q, %v", got, err)
+	}
+	if got := tl.instructionsWithGuide(wiki.AsUser("")); !strings.Contains(got, mcpNoHistorySentence) || strings.Contains(got, mcpUndoSentence) || strings.Contains(got, "git commit") {
+		t.Errorf("the instructions without a history: %q", got)
+	}
 	wk.Cfg.Caps.History = true
+	if got := tl.instructionsWithGuide(wiki.AsUser("")); !strings.Contains(got, mcpUndoSentence) {
+		t.Errorf("the instructions with a history: %q", got)
+	}
 	if got, err := tl.deletePageTool(arg("slug", "p"), "", wiki.AsUser("")); err != nil || strings.Contains(strings.ToLower(got), "git") {
 		t.Errorf("delete_page: %q, %v", got, err)
 	}

@@ -402,7 +402,11 @@ func (tl *Tools) guideNote(slug string, user asker.Asker) string {
 // instructionsWithGuide: the server's instructions for initialize, plus the
 // wiki's guide, or, without one, a nudge to start it.
 func (tl *Tools) instructionsWithGuide(user asker.Asker) string {
-	return tl.instructionsFor(mcpInstructions + tl.GroupsNote(user))
+	text := mcpInstructions
+	if !tl.wk.Cfg.Caps.History {
+		text = strings.Replace(text, mcpUndoSentence, mcpNoHistorySentence, 1)
+	}
+	return tl.instructionsFor(text + tl.GroupsNote(user))
 }
 
 // GroupsNote: which spaces are reached here, who sees each

@@ -9,7 +9,7 @@ How it works (the protocol, the instructions, the size of the tool list, retriev
 
 `POST /mcp` lets an LLM client (any MCP client) read and write the wiki and the tasks through tools.
 The assistant acts as the user whose token it is: it sees and changes what its user does, no more.
-Every write is a git commit the user can undo, marked as an assistant's.
+Every write is a git commit the user can undo, marked as an assistant's; where the wiki keeps no history, the instructions say instead that a write can't be undone (`mcpNoHistorySentence`), and `grep_wiki`'s result says its pattern was matched as a Go regexp, naming no git.
 
 ### What the assistant is told
 

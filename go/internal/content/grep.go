@@ -95,13 +95,19 @@ func (cn *Content) GrepPages(user access.Asker, pattern string, ignoreCase bool)
 	return hits, nil
 }
 
+// GrepsWithGo: the wiki's grep matches a pattern as a Go regexp (RE2)
+// over the pages' texts (storage.GrepTexts), not with the store's own
+// grep: where the wiki keeps no history (git not on PATH). grepStore's
+// gate, and what grep_wiki tells the assistant.
+func (cn *Content) GrepsWithGo() bool { return !cn.Cfg.Caps.History }
+
 // grepStore: the page store's grep of ask: its own (storage.Grepper: git
-// grep) where git is installed, Go's regexp over its texts where not; an
-// error for a store with git but no grep of its own (one that couldn't be
+// grep), Go's regexp over its texts where GrepsWithGo; an error for a
+// store with a history but no grep of its own (one that couldn't be
 // opened).
 func (cn *Content) grepStore(ask storage.GrepAsk) ([]storage.GrepHit, error) {
 	ps, ctx := cn.PageStore(), context.Background()
-	if !cn.Cfg.Caps.History {
+	if cn.GrepsWithGo() {
 		return storage.GrepTexts(ctx, ps, ask)
 	}
 	g, ok := storage.GrepperOf(ps)

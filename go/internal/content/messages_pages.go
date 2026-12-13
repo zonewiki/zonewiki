@@ -13,7 +13,7 @@ const (
 
 // Putting a page back to a version (RestorePageOp).
 const (
-	msgPageNoHistory        message = "There is no history: git isn't installed where Zonewiki runs."
+	msgPageNoHistory        message = "There is no history: this wiki keeps no versions of its pages."
 	msgPageVersionHasNoText message = "Version %s of %s has no text (the page was deleted then); pick the version before it."
 	msgPageAlreadyVersion   message = "%s already reads as version %s."
 )

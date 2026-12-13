@@ -315,8 +315,8 @@ func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (stri
 	if len(hits) > limit {
 		head += fmt.Sprintf(", the first %d shown (raise limit, or narrow the pattern or folder)", limit)
 	}
-	if !tl.wk.Cfg.Caps.History {
-		head += "; git isn't installed, so the pattern was matched as a Go regexp (RE2)"
+	if tl.wk.GrepsWithGo() {
+		head += "; the pattern was matched as a Go regexp (RE2)"
 	}
 	return head + ":\n" + strings.Join(out, "\n"), nil
 }

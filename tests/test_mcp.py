@@ -1115,7 +1115,7 @@ class TestGrepWiki:
     def test_without_git_go_regexp(self, client, notes, monkeypatch):
         monkeypatch.setattr(settings, "GIT_ENABLED", False)
         text = call(client, "grep_wiki", pattern="bug-12345", ignore_case=True)[0]
-        assert text.startswith("2 matching lines on 2 pages; git isn't installed, so the pattern was matched as a Go regexp (RE2):")
+        assert text.startswith("2 matching lines on 2 pages; the pattern was matched as a Go regexp (RE2):")
         assert call(client, "grep_wiki", pattern=r"BUG-\d{4,}")[0].startswith("2 matching lines on 2 pages;")
         text, err = call(client, "grep_wiki", pattern="BUG(?=-)")
         assert err and text.startswith("grep_wiki: ")
