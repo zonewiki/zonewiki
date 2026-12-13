@@ -369,7 +369,6 @@ var storageReadsToday = map[string]int{
 	"internal/content/taskfilesmend.go TaskFolderElsewhere":      1,
 	"internal/content/tasklists.go CommitLists":                  1,
 	"internal/content/tasklogic.go closedPrivateOwners":          2,
-	"internal/content/tasklogic.go landTaskDrafts":               1,
 	"internal/content/tasklogic.go taskFileChangedIDs":           1,
 	"internal/content/taskrecords.go SaveArchiveDocs":            1,
 	"internal/content/taskrecords.go TasksMtimes":                2,

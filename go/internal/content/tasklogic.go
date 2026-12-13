@@ -19,14 +19,12 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -61,7 +59,9 @@ func (cn *Content) catchUpTasks(paths []string) {
 // write's commit would have. A file whose tasks can't be read is
 // committed in its writer's name all the same, apart and without Task:
 // lines (what changed isn't known, who wrote it is), never left for
-// another writer's commit. One writer's error stops no other's: each is
+// another writer's commit. Committed as they are, through the task
+// store's Land (a Landing of Also, under the commit lock, the trailers
+// its own). One writer's error stops no other's: each is
 // logged and all are returned joined.
 func (cn *Content) landTaskDrafts(byAuthor map[string][]string) error {
 	var errs []error
@@ -81,16 +81,22 @@ func (cn *Content) landTaskDrafts(byAuthor map[string][]string) error {
 		}
 		slices.Sort(ids)
 		said := commitwords.TasksUncommittedSaved.Say()
-		land := func(l store.Landing) {
-			if len(l.Paths) == 0 {
+		land := func(ids, paths []string) {
+			var rels []string
+			for _, path := range paths {
+				if rel, ok := cn.WikiRel(path); ok {
+					rels = append(rels, rel)
+				}
+			}
+			if len(rels) == 0 {
 				return
 			}
-			if _, err := cn.Land(l); err != nil { // logged by Land
+			if _, err := cn.TaskFiles.Land(author, said, ids, storage.Landing{Also: rels}); err != nil { // logged by LandWrites
 				errs = append(errs, err)
 			}
 		}
-		land(store.Landing{User: author, Message: history.WithTrailers(said, history.TaskTrailers(slices.Compact(ids))), Paths: read})
-		land(store.Landing{User: author, Message: said, Paths: unread})
+		land(slices.Compact(ids), read)
+		land(nil, unread)
 	}
 	return errors.Join(errs...)
 }
