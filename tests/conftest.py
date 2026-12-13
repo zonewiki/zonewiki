@@ -60,7 +60,9 @@ def git_wiki_dir(wiki_dir, monkeypatch, tmp_path_factory):
     """wiki_dir as a git repository, as Zonewiki sets one up when it starts."""
     monkeypatch.setattr(settings, "GIT_REMOTE", "")
     monkeypatch.setattr(settings, "GIT_ENABLED", True)
-    git_setup(tmp_path_factory)
+    from tests.goserver import LiveServer, _flags, _settings
+    if not LiveServer.started_as(_settings(), _flags()):   # else the test's server (client) did it at its start,
+        git_setup(tmp_path_factory)                        # and a start here would stop it (one Zonewiki per folder)
     return wiki_dir
 
 

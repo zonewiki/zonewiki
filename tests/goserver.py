@@ -284,6 +284,14 @@ class LiveServer:
             if live.server and data and live.server.env.get("ZONE_DATA") == data:
                 live.stop()
 
+    @classmethod
+    def started_as(cls, env: dict[str, str], flags: list[str]) -> bool:
+        """Whether a live server runs with env, flags and the settings as
+        they are now: its start did what a start does to its wiki, and
+        a request keeps it running (ensure)."""
+        return any(live.server and (live.server.env, live.server.flags, live.server.config) == (env, flags, config_text())
+                   for live in list(cls._all))
+
     def ensure(self) -> GoServer:
         env, flags, config = _settings(), _flags(), config_text()
         if self.server and (self.server.env, self.server.flags, self.server.config) != (env, flags, config):
