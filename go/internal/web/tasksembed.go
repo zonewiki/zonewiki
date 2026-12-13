@@ -80,6 +80,7 @@ type embedSettingsAt struct {
 	List         string
 	ListSettings string
 	Home         bool // the list can be left out of the user's My tasks (its setting home)
+	ListTabs     bool // the list has a set of tabs of its own (ListInfo.Tabs): each tab its name and limit
 }
 
 // listEmbedParams: what an embed of the list l shows: the list's own
@@ -310,7 +311,7 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 		if list.NoShare {
 			set["noshare"] = "1"
 		}
-		at.List, at.ListSettings = list.Ref, jsonobj.Text(set)
+		at.List, at.ListSettings, at.ListTabs = list.Ref, jsonobj.Text(set), list.Tabs != nil
 		// Left out of My tasks counts for a list that is the user's own.
 		at.Home = list.Private() || !sv.wk.MineAssigns(user)
 	}

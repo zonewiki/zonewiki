@@ -382,6 +382,7 @@ Any save of a set of tabs forgets both (`forgetSession`), so a remembered index 
 My tasks' tabs are yours; All tasks' are everyone's set, changed by the main space's owners, and each user's own beside it.
 A list's page and a `list=` embed draw its own set and yours (`data-tabs-list` its address, `data-tabs-whose` `shared` for who manages it, `own` for who may save tabs of their own, `OwnListTabsRefused`), edited as All tasks' are.
 Their saves name the list by `data-tabs-list` (`{list}`, `{list, own: true}`), never All tasks' sets nor a name taken from elsewhere.
+A list's view whose tab control lacks `data-tabs-list` offers no edit at all, rather than save to All tasks'.
 The Inbox and any other embed on a page show their default tabs, which aren't edited.
 What the page offers is what `data-tabs-whose` names, which is where the save would pass (`js/taskeditabs.js`); the save decides (Saving settings).
 
@@ -665,6 +666,7 @@ The tabs of My tasks and of All tasks are no field of it: they are saved and edi
 | My tasks (`/tasks?mine=1`) | Opens on, The Open tab shows | you alone |
 
 WIP limit and Tab names are a list's alone: My tasks' and All tasks' tabs each have their own name and limit, and the dialog offers neither there (`has` in `settingsForm`).
+A list with a set of tabs of its own (its entry's `tabs`, `data-settings-list-tabs`) is the same: its tabs have their names and limits, so neither is offered; its stored `labels` and `limit` stay, unused.
 The dialog shows what is changed most: Opens on and The Open tab shows.
 The other fields show only when set as the dialog opens (`[data-field]`, `showField` in `settingsForm`);
 for the rest a line of quiet words under the fields offers each the view has, "+ WIP limit", "+ Tab names", "+ Tags of a new task", "+ Filter by tag", "+ Filter by person", "+ Keep tasks", "+ Hide when sharing", "+ Leave out of My tasks" (`.task-add-fields`, as in the task dialog): a click shows the field and puts the cursor in it, and ticks a box (Keep tasks, Hide when sharing, Leave out of My tasks), since asking for it is asking for that.

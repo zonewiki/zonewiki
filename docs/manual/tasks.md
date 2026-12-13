@@ -297,8 +297,8 @@ Pins are your own: a list you make is pinned for you, and a list someone else ma
 |---------|--------------|
 | Opens on | The Open tab or any of the tabs everyone has here (by their names; your own only in My tasks) |
 | The Open tab shows | Flat, Plan, By person or By list |
-| WIP limit | Today warns at this many tasks; Plan's days turn amber (in My tasks and All tasks each tab has its own: **Edit…** on the tab) |
-| Tab names | Your own words for the list's tabs, such as Catalogue and Shopping (in My tasks and All tasks you rename the tabs themselves: [Saving tabs](#saving-tabs)) |
+| WIP limit | Today warns at this many tasks; Plan's days turn amber (in My tasks, All tasks and a list whose tabs were changed each tab has its own: **Edit…** on the tab) |
+| Tab names | Your own words for the list's tabs, such as Catalogue and Shopping (in My tasks, All tasks and a list whose tabs were changed you rename the tabs themselves: [Saving tabs](#saving-tabs)) |
 | Tags of a new task | The tags a new task in this list gets |
 | Keep tasks | New tasks here are keep tasks |
 | Hide when sharing | Leaves the list out while sharing your screen |

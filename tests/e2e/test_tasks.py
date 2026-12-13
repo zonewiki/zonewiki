@@ -439,6 +439,47 @@ def test_a_lists_tabs_changed_elsewhere_are_not_overwritten(page, wiki):
     expect(tabs_edit_names(page)).to_have_text(["Open", "Elsewhere"])
 
 
+def test_a_list_view_without_its_address_offers_no_tab_edit(page, wiki):
+    """A list's page whose tab control lost data-tabs-list (a render
+    change) offers no tab editor: its saves would otherwise go to All
+    tasks' tabs."""
+    make_list(page, "shop")
+    page.route("**/tasks?list=shop", lambda route: route.fulfill(
+        response=(r := route.fetch()), body=r.text().replace(' data-tabs-list="shop"', '')))
+    page.goto("/tasks?list=shop")
+    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
+    expect(page.locator("#tasks-tabs")).not_to_have_attribute("data-tabs-list", re.compile(".*"))
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
+    expect(page.locator(".tasks-tab-more")).to_have_count(0)
+
+
+def test_a_list_with_saved_tabs_offers_no_tab_names_nor_limit(page, wiki):
+    """Once a list has a set of tabs, each tab has its name and WIP limit
+    (Edit… on it): List settings offers neither, as on All tasks; the
+    list's labels and limit stay as stored."""
+    make_list(page, "shop")
+    assert page.request.post("/api/tasks/settings", data={"list": "shop", "set": {"limit": "4", "labels": "To_buy"}}).ok
+    was = list_tabs_e_shared(page)
+    open_list_settings(page)
+    dialog = page.locator("#task-settings-modal")
+    expect(dialog.locator("[name=limit]")).to_be_visible()        # no set of tabs yet: the list's
+    page.keyboard.press("Escape")
+    tabs = [dict(t, name="Buy") if not t.get("open") else t for t in was]
+    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
+    page.goto("/tasks?list=shop")
+    open_list_settings(page)
+    expect(dialog).to_be_visible()
+    for name in ("label_open", "limit"):
+        expect(dialog.locator(f"[name={name}]")).to_be_hidden()
+    expect(dialog.locator(".task-add-field", has_text="Tab names")).to_be_hidden()
+    expect(dialog.locator(".task-add-field", has_text="WIP limit")).to_be_hidden()
+    dialog.locator("[name=group]").select_option("none")
+    with page.expect_navigation():
+        dialog.get_by_role("button", name="Save").click()
+    text = (wiki.root / "_tasks/lists.json").read_text()
+    assert '"limit": "4"' in text and '"labels": "To_buy"' in text
+
+
 def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
     """List settings… offers each of the list's tabs as Opens on: one
     other than the first is written as its name (`_` for a space) and the

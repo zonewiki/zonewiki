@@ -106,7 +106,8 @@ export function changedParams(was, now, p) {
 // fill(params, mode): the fields as the params have them; mode says what
 // the dialog is for: all (All tasks: no filter, no pin), mine (My tasks:
 // as All tasks, less the tags of a new task, which are its list's), list
-// (a list: its pin, keep, hide when sharing), embed (an embed on a page:
+// (a list: its pin, keep, hide when sharing; listTabs: it has a set of
+// tabs, so no tab names nor limit), embed (an embed on a page:
 // its filter).
 // Returns what read() then gives.
 // The settings that are a list's own, wherever it shows (the fields' names).
@@ -119,7 +120,7 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
   const moreEl = form.querySelector('.task-add-fields');
   const fieldEl = name => form.querySelector(`[data-field="${name}"]`);
   // (What a click needs later is the form's own: the handlers are wired once.)
-  const mode = () => ({ all: form.dataset.all === '1', mine: form.dataset.mine === '1', list: form.dataset.list === '1', embed: form.dataset.embed === '1', home: form.dataset.home === '1' });
+  const mode = () => ({ all: form.dataset.all === '1', mine: form.dataset.mine === '1', list: form.dataset.list === '1', embed: form.dataset.embed === '1', home: form.dataset.home === '1', listTabs: form.dataset.listTabs === '1' });
   // Which fields the dialog has here: a filter where there is an embed to
   // write it in (the editor's always is one), keep where a list is named
   // or made, hiding in sharing mode on a list.
@@ -133,8 +134,10 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
     // keep) is said where they are: a list's, All tasks' or My tasks' own,
     // never a page's [[tasks: …]], which the editor's dialog writes alone.
     if (LIST_OWN.includes(name) && (f.list || (m.embed && !m.list))) return false;
-    // My tasks' and All tasks' tabs have their names and limits (js/taskeditabs.js).
-    if ((name === 'labels' || name === 'limit') && m.all) return false;
+    // My tasks' and All tasks' tabs have their names and limits, and so do a
+    // list's once it has a set of its own (js/taskeditabs.js); its stored
+    // labels and limit stay, unused.
+    if ((name === 'labels' || name === 'limit') && (m.all || m.listTabs)) return false;
     if (name === 'tag' || name === 'assignee') return !!f.list || m.embed;
     if (name === 'keep') return m.list;
     if (name === 'noshare') return m.list;
@@ -183,13 +186,14 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
     ...(f.homeout ? { home: f.homeout.checked } : {}),
     ...(f.assignee ? { assignee: f.assignee.value.trim() } : {}),
   });
-  const fill = (params, { all = false, mine = false, list = false, embed = false, home = false, ownList = false, defaultView = 'today' } = {}) => {
+  const fill = (params, { all = false, mine = false, list = false, embed = false, home = false, listTabs = false, ownList = false, defaultView = 'today' } = {}) => {
     const fields = fieldsOf(params, defaultView);
     form.dataset.home = home ? '1' : '';
     form.dataset.all = all ? '1' : '';
     form.dataset.mine = mine ? '1' : '';
     form.dataset.list = list ? '1' : '';
     form.dataset.embed = embed ? '1' : '';
+    form.dataset.listTabs = listTabs ? '1' : '';
     // Opens on: the tabs by their names here (null: one not offered), the
     // first as today, each other as its name ("_" for a space:
     // view=Next_2_days) unless named as a view; Closed only where a page
@@ -268,7 +272,7 @@ export function initTaskSettings(app) {
   let was = null;
 
   function open() {
-    was = fill(params, { all, mine, list: !!list, embed, ownList: !!list && app.privateLists.has(list), defaultView: appEl.dataset.defaultView === 'open' ? 'open' : 'today', home: appEl.dataset.settingsHome === '1' });
+    was = fill(params, { all, mine, list: !!list, embed, ownList: !!list && app.privateLists.has(list), defaultView: appEl.dataset.defaultView === 'open' ? 'open' : 'today', home: appEl.dataset.settingsHome === '1', listTabs: !!list && appEl.dataset.settingsListTabs === '1' });
     const who = app.privateLists.has(list) ? 'which only you see' : 'for everyone';
     whereEl.textContent = mine ? 'For My tasks: yours alone.'
       : all ? 'For All tasks, for everyone.'

@@ -31,10 +31,11 @@ export function initTabEdit(app) {
 const { st, sfx, tabsEl } = app;
 const whose = new Set((tabsEl?.dataset.tabsWhose || '').split(/\s+/).filter(Boolean));
 const dialog = document.getElementById('task-tab-modal' + sfx);
-if (!whose.size || !dialog) return {};
 // The list whose sets these are (its address, as the page drew it), '' on
-// My tasks and All tasks.
-const list = tabsEl.dataset.tabsList || '';
+// My tasks and All tasks. A list's view (data-init-list) without it offers
+// nothing: its saves would go to All tasks' sets.
+const list = tabsEl?.dataset.tabsList || '';
+if (!whose.size || !dialog || (app.appEl.dataset.initList && !list)) return {};
 const sets = { mine: parse(tabsEl.dataset.tabsMine), shared: parse(tabsEl.dataset.tabsShared), own: parse(tabsEl.dataset.tabsOwn) || [] };
 const mineView = whose.has('mine');
 // Where a new tab goes: My tasks' set; on All tasks and a list everyone's
