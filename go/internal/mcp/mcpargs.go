@@ -130,7 +130,9 @@ func idsArg(args jsonobj.Obj, name, msg string) (map[string]bool, error) {
 // "/page/<slug>", a full URL, "<slug>.md", or the page's name, "Git
 // Remote"); "" when none, or when user may not see it. An error where
 // whether a page user sees is there couldn't be told (Pages.Stat): neither
-// "there" nor "not there", which a write would go on from.
+// "there" nor "not there", which a write would go on from. The slug is
+// returned cleaned (path.Clean, as SafePath judged it): "spaces/ops/../dev/a"
+// is spaces/dev/a to every tool after, its links and its commit too.
 func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
 	for _, slug := range []string{raw, mdtext.ToSlug(raw)} {
@@ -142,7 +144,7 @@ func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 			return "", fmt.Errorf("whether %s is there couldn't be told: %w", slug, err)
 		}
 		if there {
-			return slug, nil
+			return path.Clean(slug), nil
 		}
 	}
 	return "", nil

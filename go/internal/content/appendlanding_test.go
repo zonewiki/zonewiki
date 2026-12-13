@@ -2,6 +2,8 @@ package content
 
 import (
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -78,5 +80,100 @@ func TestAnAppendToAPageNamedThroughDotDotLands(t *testing.T) {
 	}
 	if got := fileText(t, filepath.Join(cn.Cfg.Data, "spaces/dev/x.md")); !strings.Contains(got, "## Idea") || pagefiles.Exists(cn.SafePath(note)) {
 		t.Errorf("the page %q, the note there %v", got, pagefiles.Exists(cn.SafePath(note)))
+	}
+}
+
+// appendNamesWiki: gitMoveWiki with alice's note and a link to it in
+// her folder, in dev and in far (bob's place, which alice doesn't see),
+// all committed; returns the note's slug.
+func appendNamesWiki(t *testing.T) (*Content, string) {
+	t.Helper()
+	cn, _ := gitMoveWiki(t)
+	note, err := cn.CreateQuicknote(access.AsUser("alice"), "idea", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"spaces/~/alice/l.md", "spaces/dev/l.md", "spaces/far/l.md"} {
+		putFile(t, cn, f, []byte("# L\n\nsee [["+note+"]]\n"))
+	}
+	if err := cn.GitCommit("alice", "The links", cn.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	return cn, note
+}
+
+// A note appended to itself under another name of it ("./<note>",
+// "<note>/") is refused as the note itself, by the check and the append
+// alike, under a heading the note doesn't have too: the note kept as it
+// was, never an error of the store's.
+func TestAnAppendOfANoteToItselfUnderADirtyNameIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, dirty := range []func(string) string{
+		func(n string) string { return "./" + n },
+		func(n string) string { return n + "/" },
+		func(n string) string { return strings.Replace(n, "/", "//", 1) },
+	} {
+		cn, note := appendNamesWiki(t)
+		alice := access.AsUser("alice")
+		target, before := dirty(note), fileText(t, cn.SafePath(note))
+		if _, ok := refusal.RefusalOf(cn.CheckAppend(alice, note, target, "Elsewhere")); !ok {
+			t.Errorf("%q: the check didn't refuse", target)
+		}
+		_, _, _, err := cn.AppendQuicknote(alice, note, target, "Elsewhere", "")
+		if _, ok := refusal.RefusalOf(err); !ok {
+			t.Errorf("%q: not refused: %v", target, err)
+		}
+		if after := fileText(t, cn.SafePath(note)); after != before {
+			t.Errorf("%q: the note %q, was %q", target, after, before)
+		}
+	}
+}
+
+// A page named through ".." is written under its clean name everywhere
+// the append writes it: the links re-pointed in another place (far,
+// which the appender doesn't see) and the commit messages hold no ".."
+// and none of the words on the way.
+func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
+	t.Parallel()
+	cn, note := appendNamesWiki(t)
+	alice := access.AsUser("alice")
+	if _, _, _, err := cn.AppendQuicknote(alice, note, "spaces/dev/bob-is-fired/../../../y", "Idea", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"spaces/far/l.md", "spaces/dev/l.md", "spaces/~/alice/l.md"} {
+		if got := fileText(t, filepath.Join(cn.Cfg.Data, f)); got != "# L\n\nsee [[y#Idea]]\n" {
+			t.Errorf("%s: %q", f, got)
+		}
+	}
+	out, err := exec.Command("git", "-C", cn.Cfg.Data, "log", "--format=%B", "-3").CombinedOutput()
+	if err != nil || strings.Contains(string(out), "..") || strings.Contains(string(out), "fired") {
+		t.Errorf("the commit messages (%v): %s", err, out)
+	}
+}
+
+// A note named through ".." ("<note1>/../<note2>") is appended under
+// note2's clean name: the links to note2 are re-pointed at the section,
+// none left pointing at a note no longer there.
+func TestAnAppendOfANoteNamedThroughDotDotRepointsItsLinks(t *testing.T) {
+	t.Parallel()
+	cn, note1 := appendNamesWiki(t)
+	alice := access.AsUser("alice")
+	note2, err := cn.CreateQuicknote(alice, "other", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, cn, "spaces/~/alice/l2.md", []byte("# L2\n\nsee [["+note2+"]]\n"))
+	if err := cn.GitCommit("alice", "The link to note2", cn.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, err = cn.AppendQuicknote(alice, note1+"/../"+path.Base(note2), "y", "Other", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, filepath.Join(cn.Cfg.Data, "spaces/~/alice/l2.md")); got != "# L2\n\nsee [[y#Other]]\n" {
+		t.Errorf("the link to note2: %q", got)
+	}
+	if pagefiles.Exists(cn.SafePath(note2)) || !pagefiles.Exists(cn.SafePath(note1)) {
+		t.Errorf("note2 there %v, note1 there %v", pagefiles.Exists(cn.SafePath(note2)), pagefiles.Exists(cn.SafePath(note1)))
 	}
 }

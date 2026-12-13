@@ -238,7 +238,7 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 	case heading == "":
 		return appendPlan{}, refusal.Refuse(msgNoteHeadingMissing)
 	}
-	pageText, at, err := cn.PageStore().Read(context.Background(), path.Clean(target)) // as readPage reads it
+	pageText, at, err := cn.PageStore().Read(context.Background(), target)
 	if err != nil {
 		return appendPlan{}, err
 	}
@@ -249,7 +249,7 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 			return appendPlan{}, refusal.Refuse(msgNoteSectionExists, target, heading)
 		}
 	}
-	note, noteAt, err := cn.PageStore().Read(context.Background(), path.Clean(slug))
+	note, noteAt, err := cn.PageStore().Read(context.Background(), slug)
 	if err != nil {
 		return appendPlan{}, err
 	}
@@ -281,10 +281,24 @@ func headingRefused(heading string) error {
 // written. Append to page's dialog says its refusal again from it, of the
 // page and heading alone.
 func (cn *Content) CheckAppend(user access.Asker, slug, target, heading string) error {
+	slug, target = appendName(slug), appendName(target)
 	oldPath, err := cn.NotePath(user, slug)
 	if err != nil {
 		return err
 	}
 	_, err = cn.appendAsked(user, slug, oldPath, target, heading)
 	return err
+}
+
+// appendName: the name of a note or page an append is given, cleaned
+// (path.Clean; "" kept, as no name): AppendQuicknote and CheckAppend
+// clean both where they enter, so every check, the note-itself
+// comparison, the reads, the links re-pointed and the commit messages
+// use the one name ("./<note>" is the note; a name through ".." writes
+// no ".." nor the words on the way into another place's links).
+func appendName(name string) string {
+	if name == "" {
+		return ""
+	}
+	return path.Clean(name)
 }

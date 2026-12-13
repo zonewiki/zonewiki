@@ -410,6 +410,28 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 	}
 }
 
+// A page named to rename_page through ".." or "./" is the page of its
+// clean name: it moves and the links to it follow it, none left
+// pointing where it was.
+func TestRenamePageOfADirtyNameMovesItsLinks(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
+	tl := toolsFor(wk)
+	alice := wiki.AsUser("alice")
+	for slug, text := range map[string]string{"spaces/dev/a": "# A\n", "spaces/dev/l": "# L\n\nsee [[spaces/dev/a]]\n"} {
+		if err := wk.CreatePageOp(alice, slug, text, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tl.renamePageTool(jsonobj.Obj{"slug": json.RawMessage(`"spaces/ops/../dev/./a"`),
+		"new_slug": json.RawMessage(`"spaces/dev/b"`)}, "", alice); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/dev/l.md")); string(got) != "# L\n\nsee [[spaces/dev/b]]\n" {
+		t.Errorf("the link: %q", got)
+	}
+}
+
 // Before naming spaces/ is spaces/ to an assistant's refusals too: a page
 // in a space's folder is refused as one, never as an ordinary folder's
 // (the words of a wiki without users that NotYours and GroupsNote used to
