@@ -270,8 +270,11 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
       // In a modal dialog only the top layer shows: the list goes inside it.
       (dialog || document.body).appendChild(el);
       index = 0;
+      // Placed again when what is visible changes or the text moves.
       window.visualViewport?.addEventListener('resize', place);
       window.visualViewport?.addEventListener('scroll', place);
+      window.addEventListener('scroll', place);
+      ta.addEventListener('scroll', place);
     }
     if (index >= matches.length) index = 0;
     el.innerHTML = '';
@@ -344,6 +347,8 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
       el.remove(); el = null;
       window.visualViewport?.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('scroll', place);
+      window.removeEventListener('scroll', place);
+      ta.removeEventListener('scroll', place);
     }
   }
 
@@ -387,12 +392,18 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   ta.addEventListener('input', () => { if (!context()[0]) dismissed = null; });
   ta.addEventListener('input', update);
   // A tap or click in the text closes the list (a phone has no Escape) until
-  // a new completion is started.
-  ta.addEventListener('pointerdown', () => {
-    if (el) { dismissed = anchor(); hide(); }
+  // a new completion is started or the field is left. A finger's scroll or
+  // long press is no tap: it ends in pointercancel, not click. The
+  // completion is taken at the press, before the tap moves the caret.
+  let pressed = null;
+  ta.addEventListener('pointerdown', () => { pressed = el ? anchor() : null; });
+  ta.addEventListener('pointercancel', () => { pressed = null; });
+  ta.addEventListener('click', () => {
+    if (el && pressed !== null) { dismissed = pressed; hide(); }
+    pressed = null;
   });
   // Delay so a mousedown on a list item fires first.
-  ta.addEventListener('blur', () => setTimeout(hide, 150));
+  ta.addEventListener('blur', () => { dismissed = null; setTimeout(hide, 150); });
   ta.addEventListener('keydown', e => {
     if (!el) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

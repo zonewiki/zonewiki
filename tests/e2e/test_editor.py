@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from playwright.sync_api import expect
 
-from conftest import _new_page, box_of
+from conftest import _new_page, box_of, wait_until
 
 
 def test_autosave_writes_file_without_commit(page, wiki):
@@ -591,3 +591,55 @@ def test_completion_closes_on_a_tap_in_the_text(new_page, wiki):
     expect(ac).to_be_visible()
     page.keyboard.press("Escape")
     expect(ac).to_have_count(0)
+
+
+def test_completion_stays_off_the_caret_line_when_the_text_scrolls(new_page, wiki):
+    # The field scrolled under an open list: the list follows its line.
+    page, textarea = _ac_mobile_editor(new_page, wiki)
+    for _ in range(30):                       # the caret high up: the list below it
+        page.keyboard.press("ArrowUp")
+    page.keyboard.type("see [[idea")
+    ac = page.locator(".wikilink-ac")
+    expect(page.locator(".wikilink-ac-item")).to_have_count(8)
+    line, box = textarea.evaluate(_AC_MOBILE_CARET_LINE), box_of(ac)
+    assert box["y"] >= line["bottom"] - 1, (box, line)
+    textarea.evaluate("ta => { ta.scrollTop -= 60; }")   # the line moves down into it
+
+    def off_the_line():
+        line = textarea.evaluate(_AC_MOBILE_CARET_LINE)
+        box = ac.bounding_box()
+        return box["y"] + box["height"] <= line["top"] + 1 or box["y"] >= line["bottom"] - 1
+    wait_until(page, off_the_line)
+
+
+def test_completion_survives_a_finger_scroll_in_the_text(new_page, wiki):
+    # A scroll is no tap: the list isn't closed for good by it, typing on
+    # in the link shows it.
+    page, textarea = _ac_mobile_editor(new_page, wiki)
+    ac = page.locator(".wikilink-ac")
+    page.keyboard.type("see [[")
+    expect(ac).to_be_visible()
+    box = box_of(textarea)
+    x, y = box["x"] + box["width"] / 2, box["y"] + 60
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Input.synthesizeScrollGesture", {"x": x, "y": y, "yDistance": 120,
+                                               "gestureSourceType": "touch", "speed": 2000})
+    page.keyboard.press("Control+End")
+    page.keyboard.type("id")
+    expect(ac).to_be_visible()
+
+
+def test_completion_closed_by_a_tap_opens_again_after_leaving_the_field(new_page, wiki):
+    # The mark a tap leaves ends with the field's focus: back in the same
+    # link, the list shows again.
+    page, textarea = _ac_mobile_editor(new_page, wiki)
+    ac = page.locator(".wikilink-ac")
+    page.keyboard.type("see [[")
+    box = box_of(textarea)
+    page.touchscreen.tap(box["x"] + box["width"] - 20, box["y"] + 10)
+    expect(ac).to_have_count(0)
+    textarea.evaluate("ta => ta.blur()")
+    textarea.focus()
+    page.keyboard.press("Control+End")
+    page.keyboard.type("id")
+    expect(ac).to_be_visible()
