@@ -331,10 +331,10 @@ type Pruned struct {
 // pruned commit). A step that fails, writes to stderr or runs past timeout
 // (all of it) stops it before the next: no prune after a repack that said
 // anything; a repack that failed takes its temp files along. Where
-// nothing is unreachable it stops after the checks, removing nothing: not
-// even the loose objects' empty folders, which a git of the user's writing
-// beside it may have just made (prune and prune-packed take them, and its
-// git add fails). Not beside a commit or a Join: a blob git add finds packed
+// nothing unreachable is old enough to go (pruneHasOld) it stops after
+// the checks, removing nothing: not even the loose objects' empty folders,
+// which a git of the user's writing beside it may have just made (prune
+// and prune-packed take them, and its git add fails). Not beside a commit or a Join: a blob git add finds packed
 // gets no copy, and taken away meanwhile, the commit names what is gone;
 // a cruft pack written beside a Join's listing would be joined (its
 // objects' age begun again). Its caller holds the commit lock (the one
@@ -344,11 +344,11 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	call := Call{Timeout: timeout, Env: []string{"LC_ALL=C"}}
-	if p, res = r.pruneChecks(ctx, call); res.Code != 0 || p.Objects <= p.Reachable {
+	expiry := now.Add(-PruneAfter).UTC().Format("2006-01-02 15:04:05 +0000")
+	if p, res = r.pruneChecks(ctx, call); res.Code != 0 || !r.pruneHasOld(ctx, call, p, expiry) {
 		p.Left = p.Objects
 		return p, res
 	}
-	expiry := now.Add(-PruneAfter).UTC().Format("2006-01-02 15:04:05 +0000")
 	threads := strconv.Itoa(max(1, runtime.NumCPU()/2))
 	began := time.Now().Add(-time.Second) // a file system's coarse times
 	res = quiet(r.Run(ctx, call, "-c", "pack.threads="+threads, "repack", "-a", "-d", "-l", "-q",
@@ -395,6 +395,22 @@ func (r Repo) pruneChecks(ctx context.Context, call Call) (p Pruned, res Result)
 		return p, Result{1, "", fmt.Sprintf("%d of %d objects reach nothing, more than a tenth", p.Objects-p.Reachable, p.Objects)}
 	}
 	return p, res
+}
+
+// pruneHasOld: something unreachable may be old enough to go by expiry:
+// an unreachable loose object older (git prune -n, which removes nothing),
+// or an unreachable object that isn't loose (in a pack, whose age is
+// read only by the repack). A failed count says yes: the repack's own
+// checks then stand. Where it says no, nothing would be removed but
+// what a prune removes beside: the empty object folders, and the loose
+// copies of what is packed, which Pack and Prune take in their time.
+func (r Repo) pruneHasOld(ctx context.Context, call Call, p Pruned, expiry string) bool {
+	if p.Objects <= p.Reachable {
+		return false
+	}
+	old, res := r.countLines(ctx, call, "prune", "-n", "--expire="+expiry)
+	loose, all := r.countLines(ctx, call, "prune", "-n", "--expire=now")
+	return res.Code != 0 || all.Code != 0 || old > 0 || loose < p.Objects-p.Reachable
 }
 
 // countLines: how many lines git writes with args, read as they come

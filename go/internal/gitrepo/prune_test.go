@@ -196,6 +196,7 @@ func pruneNames(r Repo) []string {
 func TestPruneUnreachableOutOfTimeStopsGitsChildren(t *testing.T) {
 	r := pruneRepo(t)
 	pruneLoose(t, r, "nothing reaches this\n")
+	pruneAgeAll(t, r)
 	wrapped, _ := pruneWrapped(t, r, `[ "$1" = pack-objects ] && sleep 2`)
 	before := pruneNames(r)
 	_, res := wrapped.PruneUnreachable(context.Background(), time.Second, time.Now())
@@ -243,6 +244,7 @@ func TestPruneUnreachableTakesItsOwnTempsAfterAFailedRepack(t *testing.T) {
 func TestPruneUnreachableNamesTheGitItNeeds(t *testing.T) {
 	r := pruneRepo(t)
 	pruneLoose(t, r, "nothing reaches this\n")
+	pruneAgeAll(t, r)
 	wrapped, _ := pruneWrapped(t, r, "case \"$*\" in *--cruft*) echo \"error: unknown option \\`cruft'\" >&2; exit 129;; esac")
 	_, res := wrapped.PruneUnreachable(context.Background(), time.Minute, time.Now())
 	if res.Code == 0 || !strings.Contains(res.Stderr, "git 2.37") {
@@ -250,11 +252,13 @@ func TestPruneUnreachableNamesTheGitItNeeds(t *testing.T) {
 	}
 }
 
-// Where nothing is unreachable the prune stops after its checks: the
-// loose objects stay, and so do their folders, which a git of the user's
-// may have just made to write into.
+// Where nothing unreachable is old enough to go (here one young loose
+// blob, as a git writing beside the start leaves before its index names
+// it) the prune stops after its checks: the loose objects stay, and so do
+// their folders, which that git may have just made to write into.
 func TestPruneUnreachableLeavesARepositoryWithNothingUnreachable(t *testing.T) {
 	r := pruneRepo(t)
+	pruneLoose(t, r, "a git beside it is writing this\n") // young, loose: nothing old enough to go
 	before, _ := filepath.Glob(filepath.Join(r.Dir, ".git", "objects", "??"))
 	if err := os.Mkdir(filepath.Join(r.Dir, ".git", "objects", "zz"), 0o755); err != nil {
 		t.Fatal(err)

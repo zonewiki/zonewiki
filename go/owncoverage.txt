@@ -7,7 +7,7 @@ internal/atomicfile 175/189 92.6%
 internal/commitwords 22/44 50.0%
 internal/content 5807/7103 81.8%
 internal/encoder 600/613 97.9%
-internal/gitrepo 173/192 90.1%
+internal/gitrepo 177/197 89.8%
 internal/gitstore 1581/1694 93.3%
 internal/history 309/444 69.6%
 internal/jsonobj 37/57 64.9%
