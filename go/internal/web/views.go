@@ -16,7 +16,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -31,6 +30,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -1306,19 +1306,20 @@ type commitView struct{ Filepath, Title string }
 // lastChanged: when a page last changed, and its Commit button while it has
 // changes not committed. What git says is kept per page (pageChanges) for as
 // long as neither the page's file nor the repository changed, so a view of a
-// page seen before starts no git.
+// page seen before starts no git. A page the store can't look at (Stat)
+// shows neither, and nothing is kept for it.
 func (sv *Server) lastChanged(slug, path, title string) (*changedView, *commitView) {
 	if !sv.wk.Cfg.GitEnabled {
 		return nil, nil
 	}
-	st, err := os.Stat(path)
+	pi, err := sv.wk.PageStore().Stat(context.Background(), slug) // a stat: nothing to cancel
 	if err != nil {
 		return nil, nil
 	}
-	c := sv.changeOf(slug, path, st)
+	c := sv.changeOf(slug, path, pi)
 	switch {
 	case c.Dirty:
-		return sv.changedAt(st.ModTime()), &commitView{slug + ".md", title}
+		return sv.changedAt(pi.Modified), &commitView{slug + ".md", title}
 	case !c.At.IsZero():
 		return sv.changedAt(c.At), nil
 	}
@@ -1333,8 +1334,8 @@ func (sv *Server) changedAt(t time.Time) *changedView {
 const changesMax = 20000
 
 // changeOf: slug's ChangeFacts, from pageChanges while its stamp holds.
-func (sv *Server) changeOf(slug, path string, st os.FileInfo) wiki.ChangeFacts {
-	stamp, stamped := sv.changeStamp(st)
+func (sv *Server) changeOf(slug, path string, pi storage.PageInfo) wiki.ChangeFacts {
+	stamp, stamped := sv.changeStamp(pi)
 	if stamped {
 		sv.pageChanges.Lock()
 		c, ok := sv.pageChanges.pages[slug]
@@ -1362,16 +1363,16 @@ func (sv *Server) changeOf(slug, path string, st os.FileInfo) wiki.ChangeFacts {
 }
 
 // changeStamp: what a page's ChangeFacts depend on, as a string that differs
-// when any of it changed: the page's file (its time and size: a hand edit
-// moves nothing of git's), and the history's stamp (Content.HistoryStamp),
+// when any of it changed: the page's stamp from the store (PageInfo.At: a
+// hand edit moves nothing of git's), and the history's stamp (Content.HistoryStamp),
 // which every commit, checkout, pull, reset, add and rm moves, Zonewiki's
 // own and those made in a terminal. Where the history's stamp can't be told
 // (no reflog, or a .git that is a file) nothing is kept, and git is asked
 // at every view, as before.
-func (sv *Server) changeStamp(page os.FileInfo) (string, bool) {
+func (sv *Server) changeStamp(page storage.PageInfo) (string, bool) {
 	history, err := sv.wk.HistoryStamp(context.Background()) // a stat: nothing to cancel
 	if err != nil {
 		return "", false
 	}
-	return fmt.Sprintf("%d/%d %s", page.ModTime().UnixNano(), page.Size(), history), true
+	return page.At.String() + " " + history.String(), true
 }
