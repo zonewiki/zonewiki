@@ -45,6 +45,22 @@ type question struct {
 	Expect []string
 }
 
+// evalConfig: the wiki's config and settings, set on wk, the folder
+// checked as the start checks it: the other store's wiki there is
+// refused (OtherStoreError), before anything reads it.
+func evalConfig(wk *wiki.Wiki) error {
+	c, s, err := wk.LoadConfig(wiki.Environ)
+	if err != nil {
+		return err
+	}
+	wk.Cfg = c
+	if err := wk.OtherStoreError(); err != nil {
+		return err
+	}
+	wk.Current.Store(s)
+	return nil
+}
+
 // evalMain runs `zonewiki eval`; its exit code.
 func evalMain(wk *wiki.Wiki, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("zonewiki eval", flag.ContinueOnError)
@@ -77,12 +93,9 @@ func evalMain(wk *wiki.Wiki, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	fail := func(err error) int { fmt.Fprintln(stderr, err); return 1 }
-	c, s, err := wk.LoadConfig(wiki.Environ)
-	if err != nil {
+	if err := evalConfig(wk); err != nil {
 		return fail(err)
 	}
-	wk.Cfg = c
-	wk.Current.Store(s)
 	path := files[0]
 	if *newOnly {
 		return evalNewQueries(wk, path, stdout, stderr)

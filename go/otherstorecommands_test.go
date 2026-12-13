@@ -45,3 +45,20 @@ func TestTheCommandsRefuseTheOtherStoresFolder(t *testing.T) {
 		}
 	}
 }
+
+// zonewiki eval reads the wiki as the start does, so it refuses the
+// other store's folder too, before the store opens or writes anything.
+func TestEvalRefusesTheOtherStoresFolder(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "wiki.db"), nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ZONE_DATA", dir)
+	var out, errs bytes.Buffer
+	if code := evalMain(wiki.NewWiki(), []string{filepath.Join(dir, "questions.json")}, &out, &errs); code == 0 || !strings.Contains(errs.String(), "wiki.db") {
+		t.Errorf("eval: exit %d, %q; want refused for wiki.db", code, errs.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".zone")); err == nil {
+		t.Error("eval: .zone written beside wiki.db")
+	}
+}

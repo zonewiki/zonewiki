@@ -288,7 +288,7 @@ var storageReadsToday = map[string]int{
 	"commands.go openConfig":                                     3, // OtherStoreError: the other store's files looked for, as the start does
 	"commands.go spaceMain":                                      3, // OtherStoreError, as openConfig
 	"commands.go userCommand.remove":                             1,
-	"eval.go evalMain":                                           1,
+	"eval.go evalConfig":                                         2, // OtherStoreError: the other store's files looked for, as the start does
 	"eval.go loadFloors":                                         1,
 	"eval.go loadQuestions":                                      1,
 	"eval.go newQueries":                                         2,
