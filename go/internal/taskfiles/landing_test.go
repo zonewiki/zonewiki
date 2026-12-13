@@ -360,6 +360,7 @@ func TestARefusedTaskLandingStillCommitsWhatWentAlong(t *testing.T) {
 // (baseOwner), rather than leaving it to a later look that may succeed
 // and take its basis after a hand edit.
 func TestAFileTheBasisCantLookAtRefusesIt(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "a file's mode that the disk refuses to read")
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{task("s1", "", "")}, nil, "Make")
 	p := filepath.Join(f.root, "_tasks", "tasks.json")

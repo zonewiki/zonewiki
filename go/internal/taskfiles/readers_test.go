@@ -3,7 +3,6 @@ package taskfiles
 import (
 	"errors"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -120,13 +119,13 @@ func TestListsOfASpaceOnlyReadAreRefused(t *testing.T) {
 		}
 		return nil
 	}
-	before, _ := os.ReadFile(f.ListsPath(ops))
+	before := f.text(t, f.relIn(f.ListsPath(ops)))
 	f.Lock()
 	defer f.Unlock()
 	if _, err := f.WriteListsLocked(asker.User("alice"), ops, &Registry{}); err == nil {
 		t.Error("alice wrote the lists of a space she only reads")
 	}
-	if after, _ := os.ReadFile(f.ListsPath(ops)); string(after) != string(before) {
+	if after := f.text(t, f.relIn(f.ListsPath(ops))); after != before {
 		t.Errorf("a refused write changed the lists: %q", after)
 	}
 	if _, err := f.WriteListsLocked(asker.User("alice"), "alice", &Registry{Pinned: []string{"@ops/hiring"}, PinsSet: true}); err != nil {

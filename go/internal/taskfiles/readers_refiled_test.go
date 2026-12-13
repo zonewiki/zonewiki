@@ -2,32 +2,42 @@ package taskfiles
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
-// handEdit: every task file of garden rewritten compact, the same tasks.
+// handEdit: every task file of garden rewritten compact, the same tasks,
+// by hand (fixture.put). Fails where it rewrote none: the cases need one.
 func handEdit(t *testing.T, f *fixture) {
-	_ = filepath.WalkDir(filepath.Join(f.root, keptIn(garden)), func(p string, e os.DirEntry, err error) error {
-		if err != nil || e.IsDir() || !strings.HasSuffix(p, ".json") {
-			return nil
+	t.Helper()
+	var rels []string
+	err := f.lander.Files().Entries(context.Background(), storage.Under(keptIn(garden)), func(e storage.Entry) bool {
+		if _, ok := f.FileOwner(e.Rel); ok && strings.HasSuffix(e.Rel, ".json") {
+			rels = append(rels, e.Rel)
 		}
-		if _, ok := f.FileOwner(f.relIn(p)); !ok {
-			return nil
-		}
-		raw, _ := os.ReadFile(p)
-		var b bytes.Buffer
-		if json.Compact(&b, raw) == nil && b.String() != string(raw) {
-			_ = os.WriteFile(p, b.Bytes(), 0o644)
-		}
-		return nil
+		return true
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := 0
+	for _, rel := range rels {
+		raw := f.text(t, rel)
+		var b bytes.Buffer
+		if json.Compact(&b, []byte(raw)) == nil && b.String() != raw {
+			f.put(t, rel, b.String())
+			edited++
+		}
+	}
+	if edited == 0 {
+		t.Fatal("no task file of garden to edit by hand")
+	}
 }
 
 var moreRefused = []partCase{

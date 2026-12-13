@@ -371,7 +371,7 @@ case "${1:-up}" in
            CGO_ENABLED=1 $nodac go test -race -cover -coverprofile="$prof" -timeout 20m ./... && ../scripts/owncoverage.sh "$prof" &&
            echo "==> the encoder without the simd experiment" >&2 && GOEXPERIMENT= go vet ./internal/encoder && GOEXPERIMENT= $nodac go test ./internal/encoder &&
            echo "==> the fault matrix'"'"'s build (-tags faultpoints)" >&2 && go vet -tags faultpoints ./internal/atomicfile ./internal/store ./internal/wiki && $nodac go test -tags faultpoints ./internal/atomicfile ./internal/store && $nodac go test -tags faultpoints -run '^TestNamingKilled' ./internal/wiki &&
-           echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore && $nodac go test -tags sqlitestore ./internal/sqlitestore &&
+           echo "==> the SQLite store'"'"'s build (-tags sqlitestore), and the modules a plain build links" >&2 && go vet -tags sqlitestore . ./internal/sqlitestore ./internal/taskfiles && $nodac go test -tags sqlitestore ./internal/sqlitestore ./internal/taskfiles &&
            go build -tags sqlitestore -o /dev/null . && plain=$(mktemp) && go build -o "$plain" . && sh ../scripts/released-modules.sh "$plain"
        }
        if [ -z "$ZONE_TESTS_TOGETHER" ]; then

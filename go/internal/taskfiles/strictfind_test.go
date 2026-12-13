@@ -14,6 +14,7 @@ import (
 // unreadable archive, and a lists folder that can't be listed, of any
 // owner, are ErrCorrupt; what is there to read is found as before.
 func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "a file's or folder's mode that the disk refuses to read")
 	for _, c := range []struct {
 		name string
 		path func(f *fixture) string // the file the task is in
@@ -71,12 +72,8 @@ func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 // there is no exact one, an absent id not in the answer; no ids read nothing.
 func TestFindEachStrictFindsEachIDInOneRead(t *testing.T) {
 	f := newStore(t, "alice")
-	if err := Write(f.OpenPath(taskmodel.SharedOwner), []*Task{task("ab", "", ""), task("AB", "", ""), task("Cd", "", "")}, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := Write(f.ArchivePath(taskmodel.UserOwner("alice"), "2026-03"), []*Task{task("ef", "", "2026-03-02T10:00:00Z")}, false); err != nil {
-		t.Fatal(err)
-	}
+	f.putTasks(t, f.OpenPath(taskmodel.SharedOwner), []*Task{task("ab", "", ""), task("AB", "", ""), task("Cd", "", "")})
+	f.putTasks(t, f.ArchivePath(taskmodel.UserOwner("alice"), "2026-03"), []*Task{task("ef", "", "2026-03-02T10:00:00Z")})
 	before := f.Looked()
 	found, err := f.FindEachStrict([]string{"AB", "cd", "ef", "gone"})
 	if err != nil {

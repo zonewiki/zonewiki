@@ -29,6 +29,7 @@ func throughStoreLink(t *testing.T, f *fixture, target, rel string) {
 // whatever lies at its end: bob's private tasks are never the main
 // space's.
 func TestATaskFileReachedThroughALinkIsNoTask(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "a link in a file's or folder's place, which only a disk holds")
 	bobs := `[{"id":"bob1","title":"Bob's own","created_at":"2026-01-01T10:00:00"}]`
 	for name, c := range map[string]struct{ target, link string }{
 		"the open tasks":  {"spaces/~/bob/_tasks/tasks.json", "_tasks/tasks.json"},
@@ -62,6 +63,7 @@ func TestATaskFileReachedThroughALinkIsNoTask(t *testing.T) {
 // A registry reached through a link is no registry: a write's read of it
 // refuses (ErrCorrupt), a reader's is empty.
 func TestARegistryReachedThroughALinkIsNone(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "a link in a file's or folder's place, which only a disk holds")
 	f := newStore(t, "alice", "bob")
 	f.put(t, "spaces/~/bob/_tasks/lists.json", `{"lists":[{"name":"bobs-secret"}]}`)
 	throughStoreLink(t, f, "spaces/~/bob/_tasks/lists.json", "_tasks/lists.json")
@@ -77,6 +79,7 @@ func TestARegistryReachedThroughALinkIsNone(t *testing.T) {
 // through a link) is another each time: a page never takes what it can't
 // read for unchanged.
 func TestTheStampOfALinkedTaskFileNeverRepeats(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "a link in a file's or folder's place, which only a disk holds")
 	f := newStore(t, "alice", "bob")
 	f.put(t, "spaces/~/bob/_tasks/tasks.json", `[]`)
 	throughStoreLink(t, f, "spaces/~/bob/_tasks/tasks.json", "_tasks/tasks.json")
@@ -97,6 +100,7 @@ func TestTheStampOfALinkedTaskFileNeverRepeats(t *testing.T) {
 // the others. Skipped where the process reads past permissions (root with
 // CAP_DAC_OVERRIDE).
 func TestATaskFileTheStoreCantReadStaysAnError(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "a folder's mode that the disk refuses to read")
 	for name, rel := range map[string]string{"a file": "_tasks/lists/shop/tasks.json", "a list's folder": "_tasks/lists/shop",
 		"the lists": "_tasks/lists", "a registry": "_tasks/lists.json"} {
 		t.Run(name, func(t *testing.T) {

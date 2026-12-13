@@ -97,12 +97,11 @@ func (p partLander) restore(placed []storage.Write, before map[string]*string) {
 
 // read: what rel holds, nil for nothing.
 func (p partLander) read(rel string) *string {
-	raw, err := os.ReadFile(filepath.Join(p.f.root, filepath.FromSlash(rel)))
+	text, err := p.f.read(rel)
 	if err != nil {
 		return nil
 	}
-	s := string(raw)
-	return &s
+	return &text
 }
 
 // apply: w placed: its text, or for a move what its From held before
@@ -118,19 +117,22 @@ func (p partLander) apply(w storage.Write, before map[string]*string) {
 }
 
 // dropEmptied: the folders of rel that are empty, from its own up, taken
-// away, as a store takes away what a move emptied or a take-back made.
+// away, as a store takes away what a move emptied or a take-back made
+// (on a disk: a store with none has no folders to leave).
 func (p partLander) dropEmptied(rel string) {
+	if !TasksFilesOnDisk {
+		return
+	}
 	for dir := filepath.Dir(filepath.Join(p.f.root, filepath.FromSlash(rel))); dir != p.f.root && os.Remove(dir) == nil; dir = filepath.Dir(dir) {
 	}
 }
 
-// place: text at rel, or rel removed (text nil), its folder made.
+// place: text at rel, or rel removed (text nil), its folder made, by
+// hand on the tests' store (TasksFilesByHand); a removal of nothing is
+// nothing.
 func (p partLander) place(rel string, text *string) {
-	path := filepath.Join(p.f.root, filepath.FromSlash(rel))
-	if text == nil {
-		_ = os.Remove(path)
+	if text == nil && p.read(rel) == nil {
 		return
 	}
-	_ = os.MkdirAll(filepath.Dir(path), 0o777)
-	_ = os.WriteFile(path, []byte(*text), 0o666)
+	_ = TasksFilesByHand(p.f.lander, p.f.root, rel, text)
 }

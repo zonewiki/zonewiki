@@ -224,10 +224,8 @@ func TestAnEmptiedArchiveIsRemoved(t *testing.T) {
 func TestArchiveOldClosed(t *testing.T) {
 	f := newStore(t, "alice")
 	for owner, id := range map[Owner]string{"": "s", "alice": "a"} {
-		if err := Write(f.ClosedPath(owner), []*Task{task(id+"-old", owner, "2025-02-03T10:00:00"), task(id+"-spring", owner, "2026-02-03T10:00:00"),
-			task(id+"-new", owner, "2026-06-01T08:00:00"), task(id+"-undated", owner, "sometime")}, false); err != nil {
-			t.Fatal(err)
-		}
+		f.putTasks(t, f.ClosedPath(owner), []*Task{task(id+"-old", owner, "2025-02-03T10:00:00"), task(id+"-spring", owner, "2026-02-03T10:00:00"),
+			task(id+"-new", owner, "2026-06-01T08:00:00"), task(id+"-undated", owner, "sometime")})
 	}
 	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	for rel, want := range map[string][]string{"_tasks/closed.json": {"s-new", "s-undated"}, "_tasks/closed-2025-02.json": {"s-old"}, "_tasks/closed-2026-02.json": {"s-spring"},
@@ -252,7 +250,11 @@ func TestArchiveOldClosed(t *testing.T) {
 	if got, err := f.Files([]Owner{"alice"}); err != nil || len(got) != 4 || got[1].Path != f.ClosedPath("alice") || got[3].Owner != "alice" {
 		t.Errorf("alice's files: %+v", got)
 	}
-	// Only closed-YYYY-MM.json are archives.
+	// Only closed-YYYY-MM.json are archives (the others are names the
+	// store's rules refuse: only a disk holds them).
+	if !TasksFilesOnDisk {
+		return
+	}
 	for _, name := range []string{"closed-2025.json", "completed.json", "closed-backup.json", "closed-2025-2.json", "closed-2025-02-01.json", "closed-25.json", "xclosed-2025.json", "closed-2025.json.bak"} {
 		f.put(t, "_tasks/"+name, `[{"id": "stray", "title": "T", "closed_at": "2001-01-01T10:00:00"}]`)
 	}
@@ -269,9 +271,7 @@ func TestArchiveOldClosed(t *testing.T) {
 func TestArchiveOldClosedAsksNobody(t *testing.T) {
 	f := newStore(t, "alice")
 	f.MayWrite = func(asker.Asker, ...Owner) error { return errors.New("reads alone") }
-	if err := Write(f.ClosedPath(""), []*Task{task("s-old", "", "2025-02-03T10:00:00")}, false); err != nil {
-		t.Fatal(err)
-	}
+	f.putTasks(t, f.ClosedPath(""), []*Task{task("s-old", "", "2025-02-03T10:00:00")})
 	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if got := f.ids(t, "_tasks/closed-2025-02.json"); !reflect.DeepEqual(got, []string{"s-old"}) {
 		t.Errorf("the archive holds %v", got)

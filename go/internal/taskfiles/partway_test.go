@@ -1,8 +1,8 @@
 package taskfiles
 
 import (
+	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -214,32 +214,31 @@ func (f *fixture) filesOf(owner Owner, id string) string {
 func (f *fixture) look(t *testing.T) onDisk {
 	t.Helper()
 	d := onDisk{bytes: map[string]string{}, tasks: map[string][]held{}, files: map[string][]Owner{}}
-	_ = filepath.WalkDir(f.root, func(p string, e os.DirEntry, err error) error {
-		if err != nil || e.IsDir() {
-			return nil
-		}
-		raw, err := os.ReadFile(p)
+	err := f.lander.Files().Entries(context.Background(), storage.Under("_tasks", "spaces"), func(e storage.Entry) bool {
+		text, err := f.read(e.Rel)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rel := f.relIn(p)
-		d.bytes[rel] = string(raw)
-		if owner, ok := f.FileOwner(rel); ok {
-			tasks, ok := taskmodel.Parse(raw)
+		d.bytes[e.Rel] = text
+		if owner, ok := f.FileOwner(e.Rel); ok {
+			tasks, ok := taskmodel.Parse([]byte(text))
 			if !ok {
-				t.Fatalf("%s: unreadable", rel)
+				t.Fatalf("%s: unreadable", e.Rel)
 			}
 			for _, x := range tasks {
 				d.tasks[x.ID] = append(d.tasks[x.ID], held{owner, x})
 			}
 		}
-		return nil
-	})
-	for _, o := range f.EveryOwner() {
-		entries, _ := os.ReadDir(filepath.Join(f.Dir(o), "files"))
-		for _, e := range entries {
-			d.files[e.Name()] = append(d.files[e.Name()], o)
+		for _, o := range f.EveryOwner() {
+			below, ok := strings.CutPrefix(e.Rel, f.relIn(filepath.Join(f.Dir(o), "files"))+"/")
+			if id, _, in := strings.Cut(below, "/"); ok && in && !slices.Contains(d.files[id], o) {
+				d.files[id] = append(d.files[id], o)
+			}
 		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	return d
 }
@@ -283,7 +282,7 @@ func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 		var writes []storage.Write
 		for _, m := range moved {
 			src, dest := f.relIn(filepath.Join(f.filesOf(m.From, m.ID), "note.txt")), f.relIn(filepath.Join(f.filesOf(m.To, m.ID), "note.txt"))
-			if _, err := os.Stat(filepath.Join(f.root, filepath.FromSlash(src))); m.New || err != nil {
+			if _, err := f.read(src); m.New || err != nil {
 				continue
 			}
 			writes = append(writes, storage.Write{Rel: dest, From: src, MayFail: true})

@@ -26,7 +26,8 @@ const (
 // TestOnlyTheTaggedBuildHasTheDriver: every file of sqliteStoreFolder, its
 // tests too, and sqliteMainFile begin with //go:build sqlitestore, and
 // they alone import the store, the driver or another module it pulls in
-// (sqliteDriverModules), or write the driver's import path in a string; the
+// (sqliteDriverModules), but for a test file under the same tag that
+// opens the store (sqliteTaggedTestOpens), or write the driver's import path in a string; the
 // store imports of Zonewiki only what storageLayerImports names for it,
 // since the typed guards don't read it. So Zonewiki's own build (no tag) links neither
 // and its go.mod naming the driver changes no byte of the binary. Every Go
@@ -65,7 +66,7 @@ func TestOnlyTheTaggedBuildHasTheDriver(t *testing.T) {
 			}
 			if sqliteNamed(p, mods) {
 				seen[path+" "+p] = true
-				if !mayName {
+				if !mayName && !sqliteTaggedTestOpens(path, p, f) {
 					t.Errorf("%s imports %s: only %s and %s may, under //go:build sqlitestore.", fset.Position(imp.Pos()), p, sqliteMainFile, sqliteStoreFolder)
 				}
 			}
@@ -98,6 +99,31 @@ func TestOnlyTheTaggedBuildHasTheDriver(t *testing.T) {
 func sqliteMayImport(path, p string) bool {
 	return p == "zonewiki/"+sqliteStoreFolder || storageLayerImports[sqliteStoreFolder][p] != "" ||
 		strings.HasSuffix(path, "_test.go") && storageLayerTestImports[sqliteStoreFolder][p] != ""
+}
+
+// sqliteTaggedTestOpens: path is a test file beginning with //go:build
+// sqlitestore that imports the store p (never the driver): a package's
+// tests run on the SQLite store under the tag (taskfiles'
+// tasksfilesstore_sqlite_test.go), which no build of Zonewiki takes.
+func sqliteTaggedTestOpens(path, p string, f *ast.File) bool {
+	return strings.HasSuffix(path, "_test.go") && p == "zonewiki/"+sqliteStoreFolder && sqliteTagged(f)
+}
+
+// sqliteTaggedTestMayImport: name, a test file of the folder dir that
+// begins with //go:build sqlitestore, may import p: the store, the
+// storage interface, or the package under test (dir's own): it opens the
+// SQLite store for the package's tests (sqliteTaggedTestOpens), and holds
+// nothing else that could reach a wiki.
+func sqliteTaggedTestMayImport(t *testing.T, dir, name, p string) bool {
+	t.Helper()
+	if !strings.HasSuffix(name, "_test.go") || p != "zonewiki/"+sqliteStoreFolder && p != "zonewiki/internal/storage" && p != "zonewiki/"+dir {
+		return false
+	}
+	f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ImportsOnly|parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sqliteTagged(f)
 }
 
 // sqliteNamed: whether an import path is a package of one of mods (the

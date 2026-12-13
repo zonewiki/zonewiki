@@ -26,6 +26,7 @@ func archivesStrictStore(t *testing.T) *fixture {
 // a folder's archives can't be told, never taking it for one with none (a task there would be
 // missed, its id free, its archive written without it).
 func TestAWriteRefusesWhereTheArchivesCantBeListed(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "a link among the archives, which a store with no disk never holds")
 	alice := asker.User("alice")
 	for name, read := range map[string]func(f *fixture) error{
 		"the basis": func(f *fixture) error { return f.baseOwner(alice, "", true) },

@@ -1,23 +1,25 @@
 package taskfiles
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
-
-	"zonewiki/internal/storage"
 )
 
 // Files gives each file the stamp its walk found (File.At): a file there
-// its storage.FileStamp, one the walk didn't meet "", a link in a file's
+// the stamp the store's Stat gives it (on the git store its
+// storage.FileStamp, on SQLite its row's), one the walk didn't meet "", a link in a file's
 // place a word that is another one at each call (the store reads through
 // none, so its state can't be told).
 func TestFilesStampEachFileFromTheWalk(t *testing.T) {
 	t.Parallel()
 	f := newStore(t)
 	f.put(t, "_tasks/closed.json", `[]`)
-	if err := os.Symlink("closed.json", filepath.Join(f.root, "_tasks", "tasks.json")); err != nil {
-		t.Fatal(err)
+	if TasksFilesOnDisk {
+		if err := os.Symlink("closed.json", filepath.Join(f.root, "_tasks", "tasks.json")); err != nil {
+			t.Fatal(err)
+		}
 	}
 	at := func() map[string]string {
 		files, err := f.Files([]Owner{""})
@@ -31,12 +33,15 @@ func TestFilesStampEachFileFromTheWalk(t *testing.T) {
 		return out
 	}
 	first, second := at(), at()
-	st, err := os.Lstat(f.ClosedPath(""))
+	st, err := f.lander.Files().Stat(context.Background(), "_tasks/closed.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := storage.FileStamp(st).String(); first["closed.json"] != want || second["closed.json"] != want {
-		t.Errorf("closed.json: %q then %q, want %q", first["closed.json"], second["closed.json"], want)
+	if want := st.At.String(); want == "" || first["closed.json"] != want || second["closed.json"] != want {
+		t.Errorf("closed.json: %q then %q, want the store's %q", first["closed.json"], second["closed.json"], want)
+	}
+	if !TasksFilesOnDisk {
+		return // a link in a file's place: only a disk holds one
 	}
 	if first["tasks.json"] == "" || first["tasks.json"] == second["tasks.json"] {
 		t.Errorf("a link in tasks.json's place: %q then %q", first["tasks.json"], second["tasks.json"])

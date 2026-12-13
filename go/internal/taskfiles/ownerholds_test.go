@@ -10,16 +10,11 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// ownerHoldsPut writes text to rel in f's wiki, past the store.
+// ownerHoldsPut writes text to rel in f's wiki, past the task store (by
+// hand: fixture.put).
 func ownerHoldsPut(t *testing.T, f *fixture, rel, text string) {
 	t.Helper()
-	p := filepath.Join(f.root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	f.put(t, rel, text)
 }
 
 const ownerHoldsTask = `[{"id":"t1","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`
@@ -55,6 +50,7 @@ func TestOwnerHoldsReadsTheFilesStrictly(t *testing.T) {
 // reads through none, and no removal follows one), a folder or file it may
 // not read.
 func TestOwnerHoldsNamesWhatItCantRead(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "links, modes and a file where a folder goes, which only a disk holds")
 	t.Parallel()
 	const dir = "spaces/garden/_tasks"
 	link := func(target, at string) func(t *testing.T, root string) {
@@ -144,10 +140,17 @@ func TestARegistrysStampIsTheStoresLook(t *testing.T) {
 	if reg, err := f.StrictRegistry(garden); err != nil || len(reg.Lists) != 1 || reg.Lists[0].Name != "beds" {
 		t.Errorf("the registry read as %+v, %v", reg, err)
 	}
-	ownerHoldsPut(t, f, "spaces/garden/_tasks/lists.json.new", `{"lists":[{"name":"weed"}]}`)
-	ownerHoldsDo(t, os.Rename(filepath.Join(f.root, "spaces/garden/_tasks/lists.json.new"), filepath.Join(f.root, "spaces/garden/_tasks/lists.json")))
+	if TasksFilesOnDisk {
+		ownerHoldsPut(t, f, "spaces/garden/_tasks/lists.json.new", `{"lists":[{"name":"weed"}]}`)
+		ownerHoldsDo(t, os.Rename(filepath.Join(f.root, "spaces/garden/_tasks/lists.json.new"), filepath.Join(f.root, "spaces/garden/_tasks/lists.json")))
+	} else {
+		ownerHoldsPut(t, f, "spaces/garden/_tasks/lists.json", `{"lists":[{"name":"weed"}]}`)
+	}
 	if again, err := f.RegistryStamp(garden); again == first || err != nil {
 		t.Errorf("a registry put in its place: %q, %v", again, err)
+	}
+	if !TasksFilesOnDisk {
+		return // a link on the way: only a disk holds one
 	}
 	away := t.TempDir()
 	ownerHoldsDo(t, os.Rename(filepath.Join(f.root, "spaces/garden"), filepath.Join(away, "garden")))

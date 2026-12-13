@@ -18,6 +18,7 @@ import (
 // tasks; a write that would make such a folder is refused before it
 // writes. (Review b6-3a1b, F1: the second write replaced t1.)
 func TestAListFolderTheStoreWontNameKeepsItsTasks(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "a folder put by hand under a name the store refuses, which a store with no disk can never hold")
 	for _, list := range []string{"git~1", "zone~2", "zone~3."} {
 		t.Run(list, func(t *testing.T) {
 			f := newStore(t, "alice")
@@ -59,6 +60,7 @@ func TestAListFolderTheStoreWontNameKeepsItsTasks(t *testing.T) {
 // error there, never "not there, write it fresh". (Review b6-3a1b's
 // probe of exists.)
 func TestAScopedWriteKeepsALinkedArchive(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "a linked archive, which a store with no disk never holds")
 	f := newStore(t, "alice", "bob")
 	f.put(t, "spaces/~/bob/_tasks/closed-2025-01.json", `[{"id":"bob2","title":"Bob's closed","closed_at":"2025-01-02T10:00:00"}]`)
 	f.put(t, "_tasks/closed.json", `[{"id":"c1","title":"Mine","created_at":"2026-06-01T09:00:00","closed_at":"2026-06-01T10:00:00"}]`)

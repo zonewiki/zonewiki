@@ -1,6 +1,7 @@
 package taskfiles
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -34,24 +36,26 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 	if len(archives) != 31 {
 		t.Fatalf("%d closed files", len(archives))
 	}
-	if info, _ := os.Stat(f.ArchivePath("", "2025-01")); info == nil || info.Size() < 300_000 {
-		t.Fatalf("a month's file isn't large: %v", info)
+	if info, err := f.lander.Files().Stat(context.Background(), "_tasks/closed-2025-01.json"); err != nil || info.Size < 300_000 {
+		t.Fatalf("a month's file isn't large: %v, %v", info, err)
 	}
-	stat := func() map[string]os.FileInfo {
-		out := map[string]os.FileInfo{}
+	// Each file's stamp, as the store gives it: another where it was
+	// written (on the git store its inode and time; on SQLite its row's).
+	stat := func() map[string]storage.Stamp {
+		out := map[string]storage.Stamp{}
 		for _, p := range archives {
-			info, err := os.Stat(p)
+			info, err := f.lander.Files().Stat(context.Background(), f.relIn(p))
 			if err != nil {
 				t.Fatal(err)
 			}
-			out[p] = info
+			out[p] = info.At
 		}
 		return out
 	}
-	check := func(what string, before map[string]os.FileInfo, want ...string) {
+	check := func(what string, before map[string]storage.Stamp, want ...string) {
 		t.Helper()
-		for p, info := range stat() {
-			if !os.SameFile(info, before[p]) || !info.ModTime().Equal(before[p].ModTime()) {
+		for p, at := range stat() {
+			if at != before[p] {
 				t.Errorf("%s: %s was written", what, p)
 			}
 		}
@@ -118,8 +122,8 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 	if !reflect.DeepEqual(f.commits, []string{"alice|Edit|_tasks/closed-2025-02.json"}) || !strings.Contains(f.text(t, "_tasks/closed-2025-02.json"), `"title": "Edited"`) {
 		t.Errorf("a closed task's edit: %q", f.commits)
 	}
-	for p, info := range stat() {
-		if (p == month) == os.SameFile(info, before[p]) {
+	for p, at := range stat() {
+		if (p == month) == (at == before[p]) {
 			t.Errorf("%s: written %v", p, p != month)
 		}
 	}
@@ -129,9 +133,8 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 // overwritten with a list that lacks its tasks.
 func TestACorruptFileRefusesTheWrite(t *testing.T) {
 	f := newStore(t)
-	_ = os.MkdirAll(f.Dir(""), 0o777)
 	for _, text := range []string{"", "{", `{"not": "a list"}`} {
-		_ = os.WriteFile(f.OpenPath(""), []byte(text), 0o666)
+		f.put(t, "_tasks/tasks.json", text)
 		f.Lock()
 		_, _, err := f.ReadForWriteLocked(asker.User(""))
 		f.Unlock()
@@ -149,7 +152,7 @@ func TestACorruptFileRefusesTheWrite(t *testing.T) {
 		}
 	}
 	// A file that isn't there is an empty list, also for a write.
-	_ = os.Remove(f.OpenPath(""))
+	f.drop(t, "_tasks/tasks.json")
 	if got, err := f.ReadOpenStrict(asker.User("")); err != nil || len(got) != 0 {
 		t.Errorf("no file: %v %v", got, err)
 	}

@@ -233,12 +233,7 @@ func TestListsWriteRefused(t *testing.T) {
 // drop every list.
 func TestListsCorruptRefusesWrite(t *testing.T) {
 	f := newStore(t)
-	if err := os.MkdirAll(f.Dir(""), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(f.ListsPath(""), []byte("{ half"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	f.put(t, "_tasks/lists.json", "{ half")
 	if _, err := f.ReadListsStrict(""); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("read for a write: %v", err)
 	}
@@ -253,6 +248,7 @@ func TestListsCorruptRefusesWrite(t *testing.T) {
 // A task's list is in its file after its tags, and a task without one
 // has no such key, so a wiki without lists keeps its files as they were.
 func TestTaskListInFile(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "Write, the disk write outside a landing (WriteHeld's), and the bytes it leaves")
 	f := newStore(t)
 	with, without := task("a", "", ""), task("b", "", "")
 	with.List = "shop"

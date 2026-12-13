@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -35,11 +36,11 @@ func landedRels(l storage.Landing) []string {
 type fixture struct {
 	*Store
 	root    string
-	commits []string       // "user|message|file file": each landing's rels
-	lander  storage.Lander // the store its landings go to (Land)
-	touched [][]string     // the tasks each commit named, by id
-	viewer  string         // who may not write
-	now     time.Time      // the clock
+	commits []string      // "user|message|file file": each landing's rels
+	lander  storage.Store // the store its landings go to (Land), read through
+	touched [][]string    // the tasks each commit named, by id
+	viewer  string        // who may not write
+	now     time.Time     // the clock
 }
 
 // rewrittenWords and archivedWords: the commit subjects the wiki gives
@@ -129,21 +130,62 @@ func ids(tasks []*Task) []string {
 
 func (f *fixture) text(t *testing.T, rel string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(f.root, rel))
+	text, err := f.read(rel)
 	if err != nil {
 		return ""
 	}
-	return string(b)
+	return text
+}
+
+// read: the text at rel as the tests' store holds it, not read by the
+// task store: on the disk where the store keeps its files there (a file
+// its rules refuse too: a leftover, a hand's), else through the store.
+func (f *fixture) read(rel string) (string, error) {
+	if TasksFilesOnDisk {
+		b, err := os.ReadFile(filepath.Join(f.root, filepath.FromSlash(rel)))
+		return string(b), err
+	}
+	file, err := f.lander.Files().Open(context.Background(), rel)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	b, err := io.ReadAll(file)
+	return string(b), err
 }
 
 // put writes a file as a hand on the host does, not as Zonewiki.
 func (f *fixture) put(t *testing.T, rel, text string) {
 	t.Helper()
-	p := filepath.Join(f.root, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+	if err := TasksFilesByHand(f.lander, f.root, rel, &text); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+}
+
+// putTasks: tasks at path (absolute, in the fixture's folder), encoded
+// as the task store does: on the git store by the package's own Write,
+// the disk write a Zonewiki write makes outside a landing (WriteHeld);
+// on a store with no disk (TasksFilesOnDisk false) put there as a hand
+// puts text (put), the one way in.
+func (f *fixture) putTasks(t *testing.T, path string, tasks []*Task) {
+	t.Helper()
+	if TasksFilesOnDisk {
+		if err := Write(path, tasks, false); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	text, err := taskmodel.Encode(tasks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.put(t, f.relIn(path), text)
+}
+
+// drop removes rel by hand (put's removal).
+func (f *fixture) drop(t *testing.T, rel string) {
+	t.Helper()
+	if err := TasksFilesByHand(f.lander, f.root, rel, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -152,7 +194,7 @@ func (f *fixture) put(t *testing.T, rel, text string) {
 // here, not by the store).
 func (f *fixture) ids(t *testing.T, rel string) []string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(f.root, filepath.FromSlash(rel)))
+	raw, err := f.read(rel)
 	if err != nil {
 		t.Errorf("%s: %v", rel, err)
 		return nil
@@ -160,7 +202,7 @@ func (f *fixture) ids(t *testing.T, rel string) []string {
 	var l []struct {
 		ID string `json:"id"`
 	}
-	if err := json.Unmarshal(raw, &l); err != nil {
+	if err := json.Unmarshal([]byte(raw), &l); err != nil {
 		t.Errorf("%s: %v", rel, err)
 	}
 	out := []string{}
@@ -170,17 +212,18 @@ func (f *fixture) ids(t *testing.T, rel string) []string {
 	return out
 }
 
-// names: every file under the wiki's folder, sorted.
+// names: every file the tests' store holds under the folders tasks are
+// kept in (_tasks, spaces), sorted.
 func (f *fixture) names(t *testing.T) []string {
 	t.Helper()
 	out := []string{}
-	_ = filepath.WalkDir(f.root, func(p string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			rel, _ := filepath.Rel(f.root, p)
-			out = append(out, filepath.ToSlash(rel))
-		}
-		return nil
+	err := f.lander.Files().Entries(context.Background(), storage.Under("_tasks", "spaces"), func(e storage.Entry) bool {
+		out = append(out, e.Rel)
+		return true
 	})
+	if err != nil {
+		t.Error(err)
+	}
 	slices.Sort(out)
 	return out
 }
@@ -281,6 +324,7 @@ func TestWriteFilesByOwnerAndMonth(t *testing.T) {
 // holds: a file is known to hold tasks only as long as it is the file that
 // was read or written, and the tasks are those, in that order.
 func TestHolds(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "WriteHeld, the disk write outside a landing until B6.1d2")
 	s := newStore(t)
 	path := s.OpenPath(taskmodel.SharedOwner)
 	order := 1.0
@@ -483,13 +527,8 @@ func TestTheStartWritesZonesFormat(t *testing.T) {
 func TestReadsAreCopiesOfAFileParsedOnce(t *testing.T) {
 	s := newStore(t)
 	path := s.OpenPath(taskmodel.SharedOwner)
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
 	order := 1.0
-	if err := Write(path, []*Task{{ID: "1", Title: "One", Tags: []string{"a"}, SortOrder: &order}}, false); err != nil {
-		t.Fatal(err)
-	}
+	s.putTasks(t, path, []*Task{{ID: "1", Title: "One", Tags: []string{"a"}, SortOrder: &order}})
 	first := s.ReadLenient(path)
 	first[0].Title, first[0].Tags[0] = "Changed", "z"
 	*first[0].SortOrder = 9
@@ -498,23 +537,17 @@ func TestReadsAreCopiesOfAFileParsedOnce(t *testing.T) {
 		t.Errorf("a read changed the next one: %+v, %v", second[0], err)
 	}
 	// Written by Zonewiki: the next read has it.
-	if err := Write(path, []*Task{{ID: "1", Title: "Two"}}, false); err != nil {
-		t.Fatal(err)
-	}
+	s.putTasks(t, path, []*Task{{ID: "1", Title: "Two"}})
 	if got := s.ReadLenient(path); len(got) != 1 || got[0].Title != "Two" {
 		t.Errorf("after a write: %+v", got)
 	}
 	// Changed by hand (another size): read again; and unusable then.
-	text, _ := os.ReadFile(path)
-	if err := os.WriteFile(path, []byte(strings.Replace(string(text), "Two", "Three, by hand", 1)), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	rel := s.relIn(path)
+	s.put(t, rel, strings.Replace(s.text(t, rel), "Two", "Three, by hand", 1))
 	if got := s.ReadLenient(path); len(got) != 1 || got[0].Title != "Three, by hand" {
 		t.Errorf("after a hand edit: %+v", got)
 	}
-	if err := os.WriteFile(path, []byte("not json at all"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	s.put(t, rel, "not json at all")
 	if _, err := s.ReadStrict(path); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("an unusable file: %v", err)
 	}
@@ -522,9 +555,7 @@ func TestReadsAreCopiesOfAFileParsedOnce(t *testing.T) {
 		t.Errorf("an unusable file, read leniently: %+v", got)
 	}
 	// Gone: no tasks, and no error.
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
+	s.drop(t, rel)
 	if got, err := s.ReadStrict(path); err != nil || len(got) != 0 {
 		t.Errorf("a missing file: %+v, %v", got, err)
 	}
@@ -746,9 +777,7 @@ func TestStamp(t *testing.T) {
 	if b == a {
 		t.Error("a write left the stamp")
 	}
-	if err := os.WriteFile(f.OpenPath(""), []byte("[]\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	f.put(t, "_tasks/tasks.json", "[]\n")
 	if f.Stamp(asker.User("anna")) == b {
 		t.Error("a change by hand left the stamp")
 	}

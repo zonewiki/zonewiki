@@ -166,6 +166,7 @@ func contractLand(t *testing.T, make StoreMaker, _ Unlistable, _ Failing) {
 			f(t, ctx, st, h)
 		})
 	}
+	t.Run("a task landing", func(t *testing.T) { contractTaskLanding(t, make, nil, nil) })
 }
 
 // landTexts: the pages' texts by slug, and their stamps, the missing ones

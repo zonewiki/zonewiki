@@ -2754,6 +2754,9 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string) *
 				if dir == sqliteStoreFolder && sqliteMayImport(name, strings.Trim(spec.Path.Value, `"`)) {
 					continue // the tagged store's interface and leaves, which reach no wiki: TestOnlyTheTaggedBuildHasTheDriver
 				}
+				if sqliteTaggedTestMayImport(t, dir, name, strings.Trim(spec.Path.Value, `"`)) {
+					continue // a package's tests run on the SQLite store under its tag: TestOnlyTheTaggedBuildHasTheDriver
+				}
 				if strings.HasPrefix(strings.Trim(spec.Path.Value, `"`), "zonewiki/") {
 					t.Fatalf("%s is not built on %s, so the guard can't read it, and it imports %s: keep code that may reach the wiki in files every system builds",
 						name, build.Default.GOOS, spec.Path.Value)

@@ -119,6 +119,9 @@ func TestAMoveBetweenOwnersIsDurable(t *testing.T) {
 			if got := landings(); len(got) != 1 || !reflect.DeepEqual(got[0], c.want) {
 				t.Errorf("landed %q,\nwant %q", got, c.want)
 			}
+			if !TasksFilesOnDisk {
+				return // the folders' syncs are the git store's: a SQLite landing is one transaction
+			}
 			dirs := durableMovesFolders(synced())
 			mine := slices.IndexFunc(dirs, func(d string) bool { return strings.HasPrefix(d, "spaces/~/alice/_tasks/ ") })
 			shared := slices.IndexFunc(dirs, func(d string) bool { return strings.HasPrefix(d, "_tasks/ ") })
@@ -204,6 +207,7 @@ func TestAFileThatGainsAndLosesIsNamedOncePerSegment(t *testing.T) {
 // task back in its old file, none in the new), never an uncommitted
 // write that says nothing of a removal not on disk.
 func TestAFailedSyncOfARemovalFailsTheMove(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "a folder sync that fails (atomicfile.SyncFile); a SQLite landing is one transaction")
 	f := newStore(t, "alice", "bob")
 	if err := durableMovesWrite(f, []*Task{task("s1", "", "")}, []*Task{task("m1", "", "2026-03-01T10:00:00")}); err != nil {
 		t.Fatal(err)
@@ -232,6 +236,7 @@ func TestAFailedSyncOfARemovalFailsTheMove(t *testing.T) {
 
 // A sync that fails fails the move, and the task stays in its old file.
 func TestAFailedSyncFailsAMove(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "a sync that fails (atomicfile.SyncFile); a SQLite landing is one transaction")
 	f := newStore(t, "alice", "bob")
 	if err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("m1", "", ""), task("a1", "alice", "")}, nil); err != nil {
 		t.Fatal(err)
@@ -288,6 +293,7 @@ func TestASyncedWriteOfTwoOwnersHasABarrierOnlyForAMove(t *testing.T) {
 // With ZONE_SYNC on, a folder sync that fails before the shared file
 // loses a moved task fails the move, and the task stays in its old file.
 func TestAFailedFolderSyncFailsASyncedMove(t *testing.T) {
+	tasksFilesOnDiskOnly(t, "a folder sync that fails (atomicfile.SyncFile); a SQLite landing is one transaction")
 	f := newStore(t, "alice", "bob")
 	f.Synced = func() bool { return true }
 	if err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("m1", "", ""), task("a1", "alice", "")}, nil); err != nil {
