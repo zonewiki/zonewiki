@@ -181,7 +181,7 @@ func (ac *Access) uploads(from string, links bool) []string {
 		return !links
 	})
 	if err != nil {
-		files = append(files, placeUnseen(dir, err)...)
+		files = append(files, placeUnseen(from, err)...) // the walk covers In(from) too
 	}
 	slices.Sort(files)
 	return files
