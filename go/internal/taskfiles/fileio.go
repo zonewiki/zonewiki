@@ -318,31 +318,10 @@ func writeTasksFile(path, text string, durable, synced bool) error {
 	return write(path, text)
 }
 
-// writeFile: writeTasks, for a write of the store's (writeLocked), which a
-// test may stop at any of its files (stops).
-func (s *Store) writeFile(path string, tasks []*Task, text string, durable bool) error {
-	if s.stops != nil {
-		if err := s.stops(path); err != nil {
-			return err
-		}
-	}
-	return s.writeTasks(path, tasks, text, durable)
-}
-
 // StopEach: stop is asked before each task file of a write (stops): what
 // the wiki's tests stop a write at, to see it lose no task. Never set
 // outside tests.
 func (s *Store) StopEach(stop func(path string) error) { s.stops = stop }
-
-// forget: path is no longer the file that was parsed (it is gone).
-func (s *Store) forget(path string) {
-	if rel, err := s.relOf(path); err == nil {
-		s.parsed.Lock()
-		delete(s.parsed.files, rel)
-		s.parsed.Unlock()
-	}
-	changed(path)
-}
 
 // exists: the store holds a file at path; the error where it couldn't
 // look (a link on the way, a name it won't name), never "not there".

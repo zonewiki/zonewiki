@@ -12,9 +12,10 @@ import (
 )
 
 // A tag's or a list's rename gives the task files' view back before its
-// commit, with every file of the rename written: a reader of tasks during
-// the commit (CommitMu held) doesn't wait for git, and sees the new name on
-// every task, in the list's file and in alice's own.
+// commit, with every file of the rename written: a reader of tasks while
+// the rename's landing is stopped at its commit step (Store.Steps, under
+// the commit lock) doesn't wait for git, and sees the new name on every
+// task, in the list's file and in alice's own.
 func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 	t.Parallel()
 	alice := access.AsUser("alice")
@@ -54,19 +55,19 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			reached := make(chan bool, 1)
+			reached, goOn := make(chan bool, 1), make(chan bool)
+			var once sync.Once
 			cn.Store.Steps = func(step store.Step, l store.Landing) error {
-				if step == store.StepCommit && slices.ContainsFunc(l.Paths, func(p string) bool { return strings.Contains(p, "/_tasks/") }) {
-					select {
-					case reached <- true:
-					default:
-					}
+				if step == store.StepCommit && viewBackOfTasks(l) {
+					once.Do(func() {
+						reached <- true
+						<-goOn
+					})
 				}
 				return nil
 			}
-			cn.Store.CommitMu.Lock()
-			unlock := sync.OnceFunc(cn.Store.CommitMu.Unlock)
-			defer unlock()
+			goOnce := sync.OnceFunc(func() { close(goOn) })
+			defer goOnce()
 			renamed := make(chan error, 1)
 			go func() { renamed <- c.rename(cn, ref) }()
 			viewBackWait(t, reached, "the rename's commit")
@@ -92,10 +93,19 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 					t.Error("the lists read during the commit don't name the renamed list")
 				}
 			}
-			unlock()
+			goOnce()
 			if err := viewBackWait(t, renamed, "the rename"); err != nil {
 				t.Fatal(err)
 			}
 		})
 	}
+}
+
+// viewBackOfTasks: l lands a task file (written, or committed as it is).
+func viewBackOfTasks(l store.Landing) bool {
+	rels := slices.Concat(l.Paths, l.Also)
+	for _, w := range l.Writes {
+		rels = append(rels, w.Rel)
+	}
+	return slices.ContainsFunc(rels, tasksyntax.IsTaskFile)
 }

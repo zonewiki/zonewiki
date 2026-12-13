@@ -44,7 +44,7 @@ func partSeed() (open, closed []*Task) {
 // partCase: a write over partSeed's tasks. ids: the tasks it reads for
 // (ReadTasksForWriteLocked; the case runs with every task read too);
 // change: what it does to them, under the lock; openOnly: written as WriteOpenLocked writes; start: not a write
-// but a start's filing (ArchiveOldClosed), which fails no one; reads: the
+// but a start's filing (ArchiveOldClosed), one landing as a write is; reads: the
 // spaces alice only reads in, whose files MayWrite refuses her.
 type partCase struct {
 	name     string
@@ -326,7 +326,7 @@ func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 	}
 	r.before = f.look(t)
 	if c.start {
-		f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+		r.err = f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	} else {
 		r.err = c.write(f, all)
 	}
@@ -406,9 +406,6 @@ func TestAWriteStoppedAtAnyFileLosesNoTask(t *testing.T) {
 				checkStopped(t, 0, partKill, c, done, done)
 				for k := 1; k <= done.writes; k++ {
 					for _, stop := range []partStop{partFail, partKill, partCrash} {
-						if c.start && stop != partKill {
-							continue
-						}
 						r := c.run(t, all, k, stop)
 						t.Logf("%s at %d: commit %q, tasks %q", stop, k, r.committed, r.touched)
 						checkStopped(t, k, stop, c, r, done)
@@ -431,7 +428,7 @@ func checkStopped(t *testing.T, k int, stop partStop, c partCase, r, done partRu
 	if r.writes < k {
 		t.Fatalf("%s: came to %d files only", at, r.writes)
 	}
-	if k > 0 && !c.start && !errors.Is(r.err, errStopped) {
+	if k > 0 && !errors.Is(r.err, errStopped) {
 		t.Errorf("%s: the write answers %v", at, r.err)
 	}
 	if k > 0 && stop == partFail {
@@ -467,7 +464,7 @@ func checkStopped(t *testing.T, k int, stop partStop, c partCase, r, done partRu
 			t.Errorf("%s: the files of %s are gone", at, id)
 		}
 	}
-	if k > 0 && !c.start {
+	if k > 0 {
 		if r.commits > 0 {
 			t.Errorf("%s: %d commits", at, r.commits)
 		}

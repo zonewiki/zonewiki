@@ -222,9 +222,10 @@ func landingFaultSeed(t *testing.T) *fixture {
 }
 
 // FileByListLocked files a task found in another list's folder where its
-// list says, on the disk until it lands (B6.3b2b), the folder it left
-// removed with its file, and the paths for the caller's commit.
-func TestFileByListLockedFilesOnTheDisk(t *testing.T) {
+// list says, the folder it left removed with its file, as one landing
+// with what the caller wrote before (also: a registry): one commit, its
+// view given back before the landing and taken again while it places.
+func TestFileByListLockedFilesInOneLanding(t *testing.T) {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{in("shop", task("s1", "", ""))}, nil, "Make")
 	moved := in("garden", task("s1", "", ""))
@@ -232,19 +233,48 @@ func TestFileByListLockedFilesOnTheDisk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.put(t, "_tasks/lists/shop/tasks.json", text)
-	f.Lock()
-	changed := f.FileByListLocked([]Owner{""})
-	f.Unlock()
-	var rels []string
-	for _, p := range changed {
-		rels = append(rels, f.relIn(p))
+	land := f.Land
+	var landed [][]string
+	var messages []string
+	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+		landed, messages = append(landed, landedRels(l)), append(messages, message)
+		return land(user, message, tasks, l)
 	}
-	if !reflect.DeepEqual(rels, []string{"_tasks/lists/garden/tasks.json", "_tasks/lists/shop/tasks.json"}) {
-		t.Errorf("changed %q", rels)
+	f.Lock()
+	f.Hold()
+	f.put(t, "_tasks/lists/shop/tasks.json", text)
+	f.put(t, "_tasks/lists.json", "[]\n")
+	err = f.FileByListLocked(asker.User("alice"), "Rename list #shop to #garden", []Owner{""}, filepath.Join(f.root, "_tasks", "lists.json"))
+	held := f.held
+	f.Unlock()
+	want := [][]string{{"_tasks/lists/garden/tasks.json", "_tasks/lists/shop/tasks.json", "_tasks/lists.json"}}
+	if err != nil || held || !reflect.DeepEqual(landed, want) || !reflect.DeepEqual(messages, []string{"Rename list #shop to #garden"}) {
+		t.Errorf("%v (held %v): landed %q %q", err, held, landed, messages)
 	}
 	if got := f.ids(t, "_tasks/lists/garden/tasks.json"); !reflect.DeepEqual(got, []string{"s1"}) || f.text(t, "_tasks/lists/shop/tasks.json") != "" {
 		t.Errorf("garden holds %v, shop %q", got, f.text(t, "_tasks/lists/shop/tasks.json"))
+	}
+}
+
+// An owner FileByListLocked can't read refuses its landing; what the
+// caller wrote before is committed alone (landOrAlso), never left
+// uncommitted while the write says it failed.
+func TestFileByListLockedOfAnUnreadableOwnerRefuses(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{in("shop", task("s1", "", ""))}, nil, "Make")
+	f.put(t, "_tasks/lists/shop/tasks.json", "not json")
+	f.put(t, "_tasks/lists.json", "[]\n")
+	land := f.Land
+	var landed [][]string
+	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+		landed = append(landed, landedRels(l))
+		return land(user, message, tasks, l)
+	}
+	f.Lock()
+	err := f.FileByListLocked(asker.User("alice"), "Rename", []Owner{""}, filepath.Join(f.root, "_tasks", "lists.json"))
+	f.Unlock()
+	if !errors.Is(err, ErrCorrupt) || !reflect.DeepEqual(landed, [][]string{{"_tasks/lists.json"}}) {
+		t.Errorf("%v: landed %q", err, landed)
 	}
 }
 

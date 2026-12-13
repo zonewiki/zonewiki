@@ -1,7 +1,7 @@
 package taskfiles
 
 import (
-	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -10,25 +10,33 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// A start's ArchiveOldClosed gives the view back before its commit, as
-// CommitFiles does: a reader waits for the files, never for git, and sees
-// every file of the write. A commit that fails is logged, not dropped.
-// It swaps os.Stderr: never in parallel.
+// A start's ArchiveOldClosed lands its files as a write does: the view
+// is free while the landing waits for the store (a reader waits for the
+// files, never for git), taken while the store places them (Placing),
+// and every file is there after. A landing placed and not committed is
+// logged, not dropped. It swaps os.Stderr: never in parallel.
 func TestArchiveOldClosedGivesTheViewBackBeforeItsCommit(t *testing.T) {
 	f := newStore(t)
 	f.now = time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	f.write(t, "", []*Task{task("open", "", "")}, []*Task{task("dec", "", "2026-12-01T00:00:00")}, "Write")
 	f.now = time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
-	var free bool
+	var free, placing bool
+	land := f.Land
 	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
 		if free = f.view.TryRLock(); free {
-			// What a reader sees here: the archive written, closed.json emptied.
-			if !strings.Contains(f.text(t, "_tasks/closed-2026-12.json"), `"id": "dec"`) {
-				t.Errorf("a reader during the commit: no archive of december")
-			}
 			f.view.RUnlock()
 		}
-		return storage.Landed{}, errors.New("index.lock exists")
+		on := l.Placing
+		l.Placing = func() func() {
+			placed := on()
+			placing = !f.view.TryRLock()
+			return placed
+		}
+		d, err := land(user, message, tasks, l)
+		if err == nil {
+			err = fmt.Errorf("%w: index.lock exists", storage.ErrNotCommitted)
+		}
+		return d, err
 	}
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -41,13 +49,16 @@ func TestArchiveOldClosedGivesTheViewBackBeforeItsCommit(t *testing.T) {
 		b, _ := io.ReadAll(r)
 		logged <- string(b)
 	}()
-	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+	err = f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	os.Stderr = was
 	w.Close()
-	if !free {
-		t.Error("the view was held during the commit: readers waited for git")
+	if err != nil || !free || !placing {
+		t.Errorf("%v: the view free before the landing %v, held while placing %v", err, free, placing)
+	}
+	if !strings.Contains(f.text(t, "_tasks/closed-2026-12.json"), `"id": "dec"`) {
+		t.Errorf("no archive of december")
 	}
 	if log := <-logged; !strings.Contains(log, archivedWords) || !strings.Contains(log, "index.lock exists") {
-		t.Errorf("the failed commit isn't logged: %q", log)
+		t.Errorf("the landing not committed isn't logged: %q", log)
 	}
 }

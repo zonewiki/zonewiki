@@ -328,18 +328,15 @@ func (p *listRenamePlan) scanPages(cn *Content, user access.Asker) error {
 // and Zonewiki's of each other place right after (listFilesApart: other
 // users' pins, other places' pages and tasks), under the task files' lock
 // the caller still holds: the pages and the task files (writeListRefs),
-// then the registries (the pins renamed on the way), in that order. A
-// write that fails stops the rest; what was written is committed all the
-// same.
+// then the registries (the pins renamed on the way), then the list's
+// tasks filed into the folder of its new name, which lands with the
+// list's place's files (FileByListLocked), in that order. A write that
+// fails stops the rest; what was written is committed all the same.
 func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
 	l, name := plan.l, plan.name
 	written, failed, err := cn.writeListRefs(user, plan)
 	if err != nil {
 		return nil, err
-	}
-	if failed == nil {
-		// The list's tasks say its new name: into the folder of that name.
-		written = append(written, cn.TaskFiles.FileByListLocked([]access.Owner{l.Owner})...)
 	}
 	changed := plan.pinsFollow(cn)
 	for _, o := range plan.pins {
@@ -349,16 +346,21 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 			written = append(written, path...)
 		}
 	}
-	// Every file is written: readers of tasks don't wait for git (the task store's landTasks).
-	cn.TaskFiles.Release()
-	if mine, theirs := cn.listFilesApart(user, l.Owner, written); len(mine) > 0 {
-		_, err := cn.Land(store.Landing{User: user.Name, Message: commitwords.ListRenamed.Say(l.Name, name) + suffix, Paths: mine})
-		err = pagefiles.NotCommitted(err)
-		if err == nil {
-			err = pagefiles.NotCommitted(cn.commitApart(user, commitwords.RenamedListPointed.Say(), theirs))
-		}
-		failed = errors.Join(failed, err)
+	msg := commitwords.ListRenamed.Say(l.Name, name) + suffix
+	mine, theirs := cn.listFilesApart(user, l.Owner, written)
+	if failed == nil {
+		// The list's tasks say its new name: into the folder of that name.
+		err = cn.TaskFiles.FileByListLocked(user, msg, []access.Owner{l.Owner}, mine...)
+	} else if len(mine) > 0 {
+		// Every file is written: readers of tasks don't wait for git (the task store's landTasks).
+		cn.TaskFiles.Release()
+		_, err = cn.Land(store.Landing{User: user.Name, Message: msg, Paths: mine})
 	}
+	cn.TaskFiles.Release()
+	if err == nil && len(theirs) > 0 {
+		err = cn.commitApart(user, commitwords.RenamedListPointed.Say(), theirs)
+	}
+	failed = errors.Join(failed, pagefiles.NotCommitted(err))
 	if failed == nil {
 		cn.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
 	}

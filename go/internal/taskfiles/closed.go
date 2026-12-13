@@ -6,7 +6,7 @@ package taskfiles
 import (
 	"cmp"
 	"errors"
-	"os"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -20,106 +20,101 @@ import (
 // in another folder than its list's there, and writes files in another
 // format (a hand-edited file) as Zonewiki writes them, so later commits show
 // only what changed; the files of owners (of EveryOwner: the caller leaves
-// out those nobody may write), in one commit. An unreadable
+// out those nobody may write), as one landing (fileOwners). An unreadable
 // file or lists folder is left alone (its owner's files are), and is the
 // error, so that a start doesn't take the files for filed. The commit says archived when closed tasks went into an archive,
 // rewritten when files were only written again (the caller's words).
-// A commit that fails is logged; the files stay as written.
+// A landing refused or taken back is the error too (nothing filed, or a
+// task in two files at worst); one placed and not committed is logged.
 func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) error {
 	s.Lock()
 	defer s.Unlock()
 	moved := false
-	var changed []string
-	var unread error
-	for _, o := range owners {
-		active, closed, err := s.readOwnerStrict(Everyone, o)
-		if err != nil {
-			unread = errors.Join(unread, err)
-			continue
-		}
+	tl, unread := s.fileOwners(owners, true, func(o Owner, closed []*Task) {
 		for _, t := range closed {
 			if m := pastMonthOf(t, s.currentMonth()); m != "" {
 				there, _ := s.exists(archiveIn(s.dirOf(o, t.List), m)) // the message's word alone
 				moved = moved || !there
 			}
 		}
-		changed = append(changed, s.fileOwner(o, active, closed, true)...)
-	}
-	if len(changed) == 0 {
-		return unread
-	}
+	})
 	msg := rewritten
 	if moved {
 		msg = archived
 	}
-	s.Release() // every file is written: readers don't wait for git
-	if _, err := s.landTasks(asker.User(""), msg, &taskLanding{}, changed); err != nil {
-		oplog.Logf("%s: not committed, the files stay as written: %v", msg, err)
+	if len(tl.writes) == 0 {
+		return unread
 	}
-	return unread
+	_, err := s.landTasks(asker.User(""), msg, tl, nil)
+	if errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrTakeBack) {
+		oplog.Logf("%s: not committed, the files stay as written: %v", msg, err)
+		err = nil
+	}
+	return errors.Join(unread, err)
 }
 
 // FileByListLocked files every task of owners' that is in another folder
 // than its list's where it belongs (after a write that put tasks back into
 // the files they were read from with another list: a list renamed, the
-// shared tasks a start put in #general), and
-// returns the paths written and removed, for that write's commit.
-func (s *Store) FileByListLocked(owners []Owner) []string {
-	s.Hold()
-	var changed []string
-	for _, o := range owners {
-		active, closed, err := s.readOwnerStrict(Everyone, o)
-		if err != nil {
-			continue
-		}
-		changed = append(changed, s.fileOwner(o, active, closed, false)...)
-	}
-	return changed
+// shared tasks a start put in #general), as one landing by user with
+// message, also (files that write wrote, a registry, a page) with it:
+// all or none. A view the write in progress holds (its files written
+// before) is given back before the landing and taken again while it
+// places (landTasks). An owner whose files can't be read refuses it,
+// also committed alone (landOrAlso).
+func (s *Store) FileByListLocked(user asker.Asker, message string, owners []Owner, also ...string) error {
+	tl, err := s.fileOwners(owners, false, nil)
+	_, err = s.landOrAlso(user, message, tl, err, also)
+	return err
 }
 
-// fileOwner: owner's tasks, as read (readOwnerStrict), written where each
-// belongs (with reformat in Zonewiki's format: writePlanned); the paths
-// written and removed. A file that fails is left as it is, and the files
-// that would lose a task to it: this is never worth failing over.
-func (s *Store) fileOwner(owner Owner, active, closed []*Task, reformat bool) []string {
+// fileOwners: the files of owners, as read (readOwnerStrict), planned
+// where each task belongs (with reformat in Zonewiki's format:
+// writePlanned) as one landing; an owner whose files can't be read or
+// planned is left out, and its error joined in err. look, where not
+// nil, is shown each owner's closed tasks as read.
+func (s *Store) fileOwners(owners []Owner, reformat bool, look func(Owner, []*Task)) (*taskLanding, error) {
+	all := &taskLanding{paths: map[string]string{}, last: map[string][]*Task{}, at: map[string]int{}}
+	var failed error
+	s.basis = nil
+	for _, o := range owners {
+		tl, err := s.fileOwner(o, reformat, look)
+		if err != nil {
+			failed = errors.Join(failed, err)
+			continue
+		}
+		all.join(tl)
+	}
+	return all, failed
+}
+
+// fileOwner: owner's files, as fileOwners plans them.
+func (s *Store) fileOwner(owner Owner, reformat bool, look func(Owner, []*Task)) (*taskLanding, error) {
+	active, closed, err := s.readOwnerStrict(Everyone, owner)
+	if err != nil {
+		return nil, err
+	}
+	if look != nil {
+		look(owner, closed)
+	}
 	more, err := s.planClosed(Everyone, owner, closed)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	s.basis = nil
-	tl, err := s.writePlanned(append(s.planOpen(Everyone, owner, active, false), more...), slices.Concat(active, closed), reformat, false)
-	if err != nil {
-		return nil
-	}
-	return s.writeOnDisk(tl)
+	return s.writePlanned(append(s.planOpen(Everyone, owner, active, false), more...), slices.Concat(active, closed), reformat, false)
 }
 
-// writeOnDisk: tl's writes made on the disk, in their order, as a start's
-// filing and a list's rename write theirs until they land through the
-// store (the storage plan's B6.3b2b): each text atomically (writeFile:
-// durably where Durable), each removal with its folder where nothing
-// else is in it; the first that fails stops them (a task in two files
-// at worst: writePlanned's order). The paths written and removed.
-func (s *Store) writeOnDisk(tl *taskLanding) []string {
-	s.Hold()
-	var changed []string
-	for _, w := range tl.writes {
-		path := tl.paths[w.Rel]
-		if w.Text == nil {
-			if os.Remove(path) == nil {
-				s.forget(path)
-				s.rebased(w.Rel, storage.Stamp{})
-				changed = appendNew(changed, path)
-			}
-			_ = os.Remove(filepath.Dir(path)) // a list's folder, when nothing else is in it
-			continue
-		}
-		if s.writeFile(path, tl.last[w.Rel], *w.Text, w.Durable) != nil {
-			break
-		}
-		changed = appendNew(changed, path)
+// join: o's writes after tl's, in one landing; their rels are another
+// owner's, so none is named in both, and o's barriers keep its order.
+func (tl *taskLanding) join(o *taskLanding) {
+	n := len(tl.writes)
+	tl.writes = append(tl.writes, o.writes...)
+	tl.expect = append(tl.expect, o.expect...)
+	for rel, i := range o.at {
+		tl.at[rel] = n + i
 	}
-	return changed
+	maps.Copy(tl.paths, o.paths)
+	maps.Copy(tl.last, o.last)
 }
 
 // RecentClosed: the closed tasks user sees of this month and the last (the

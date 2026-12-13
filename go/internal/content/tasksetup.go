@@ -148,10 +148,14 @@ func (cn *Content) FileInGeneral() error {
 		}
 		written = append(written, path...)
 	}
-	written = append(written, cn.TaskFiles.FileByListLocked([]access.Owner{taskmodel.SharedOwner})...)
 	oplog.Logf("lists: %s in #%s", history.Counted(len(strays), "shared task without a list is",
 		"shared tasks without a list are"), general)
-	return cn.CommitLists(access.Asker{}, commitwords.GeneralFilled.Say(general), written)
+	err = cn.TaskFiles.FileByListLocked(access.Asker{}, commitwords.GeneralFilled.Say(general),
+		[]access.Owner{taskmodel.SharedOwner}, tasksyntax.NonEmpty(written)...)
+	if errors.Is(err, storage.ErrNotCommitted) {
+		return pagefiles.NotCommitted(err)
+	}
+	return err
 }
 
 // TasksCheckedPath: the mark that the task files are as a start of this
