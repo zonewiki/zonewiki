@@ -1,9 +1,7 @@
 // The wiki's log as Changes lists it, read from the history
 // (storage.History, B6.4b1): the commits since a day, of some paths,
 // each with the files its reader sees, the others kept hidden or outside
-// (changesLog, store.GitLogAll's loop moved here); the latest commits as
-// the undo offers ask them (recentCommits); one commit by its id
-// (commitOf).
+// (changesLog, store.GitLogAll's loop moved here).
 
 package content
 
@@ -16,6 +14,7 @@ import (
 	"time"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // changesLog: the wiki's commits, newest first (a commit never before its
@@ -48,32 +47,10 @@ func (cn *Content) changesLog(since string, paths []string, limit int, see func(
 		}
 		ask.Since = day
 	}
-	asked := history.PathsOf(paths)
-	now := time.Now()
+	asked, now := history.PathsOf(paths), time.Now()
 	var entries []history.LogEntry
 	err := h.Log(context.Background(), ask, func(c storage.Change) bool {
-		files := c.Files
-		if len(c.Parents) > 1 {
-			files = nil // a merge: none, as git's log without -m listed
-		}
-		e := cn.changesEntry(c, now)
-		for _, f := range files {
-			n, kind := f.Rel, string(rune(f.How))
-			switch {
-			case n == "" || kind == "":
-			case !asked.Takes(n):
-				e.Outside = append(e.Outside, history.FileChange{Path: n, Kind: kind[0]})
-			case see == nil || see(e.Sha, n):
-				e.Files = append(e.Files, n)
-				e.Kinds += kind[:1]
-			default:
-				e.AddHidden(history.FileChange{Path: n, Kind: kind[0]})
-			}
-		}
-		if see != nil && history.OwnStateCommit(e) {
-			e.Author, e.CommitMark = "", history.CommitMark{} // Zonewiki's, in its words alone
-		}
-		if (see == nil || len(e.Files) > 0 || history.OwnStateCommit(e)) && (keep == nil || keep(e)) {
+		if e, listed := cn.changesRow(c, now, asked, see); listed && (keep == nil || keep(e)) {
 			entries = append(entries, e)
 		}
 		return len(entries) < limit
@@ -84,12 +61,42 @@ func (cn *Content) changesLog(since string, paths []string, limit int, see func(
 	return entries, nil
 }
 
+// changesRow: the version c as changesLog lists it (asked: its paths;
+// see: the files its reader sees), and whether it is listed: one with a
+// file see took, Zonewiki's own untrack commit (no author, no mark), or
+// any where see is nil. A merge has no files here, as git's log without
+// -m listed none.
+func (cn *Content) changesRow(c storage.Change, now time.Time, asked interface{ Takes(string) bool }, see func(sha, path string) bool) (history.LogEntry, bool) {
+	files := c.Files
+	if len(c.Parents) > 1 {
+		files = nil // a merge: none, as git's log without -m listed
+	}
+	e := cn.changesEntry(c, now)
+	for _, f := range files {
+		n, kind := f.Rel, string(rune(f.How))
+		switch {
+		case n == "" || kind == "":
+		case !asked.Takes(n):
+			e.Outside = append(e.Outside, history.FileChange{Path: n, Kind: kind[0]})
+		case see == nil || see(e.Sha, n):
+			e.Files = append(e.Files, n)
+			e.Kinds += kind[:1]
+		default:
+			e.AddHidden(history.FileChange{Path: n, Kind: kind[0]})
+		}
+	}
+	if see != nil && history.OwnStateCommit(e) {
+		e.Author, e.CommitMark = "", history.CommitMark{} // Zonewiki's, in its words alone
+	}
+	return e, see == nil || len(e.Files) > 0 || history.OwnStateCommit(e)
+}
+
 // changesEntry: the version c as a row of Changes has it, its files not
 // yet sorted: when its author wrote it in the server's zone and how long
 // before now (git's %ad and %ar), who (Zonewiki itself: no one), its
 // subject, when it was committed, and its trailers' marks.
 func (cn *Content) changesEntry(c storage.Change, now time.Time) history.LogEntry {
-	return history.LogEntry{Sha: string(c.ID), Time: c.AuthorAt.In(time.Local).Format("2006-01-02 15:04"),
+	return history.LogEntry{Sha: string(c.ID), Time: c.AuthorAt.In(store.ServerZone()).Format("2006-01-02 15:04"),
 		Rel: history.RelativeAge(c.AuthorAt, now), Author: cn.CommitAuthor(c.Author), Email: c.Email,
 		Msg: history.Subject(c.Message), At: c.At.Unix(),
 		CommitMark: history.CommitMarkOfMessage(c.Message), TaskMark: history.TaskMarkOfMessage(c.Message)}
@@ -140,49 +147,5 @@ func dayStart(day string) (time.Time, bool) {
 	if n[1] < 1 || n[1] > 12 || n[2] < 1 || n[2] > 31 {
 		return time.Time{}, false
 	}
-	return time.Date(n[0], time.Month(n[1]), n[2], 0, 0, 0, 0, time.Local), true
-}
-
-// recentCommits: the wiki's latest history.UndoWindow commits as Changes
-// asks whether something was changed again (UndoOffers): of each that
-// changed files, which, and the tasks it names. A merge's files are none
-// of them, as git's log without -m listed none; a commit that changed no
-// file isn't among them, so no undo of it is offered. None where the
-// history couldn't give them: nothing is offered then.
-func (cn *Content) recentCommits() history.RecentCommits {
-	out := history.RecentCommits{Files: map[string][]string{}, Tasks: map[string]history.TaskMark{}}
-	latest, err := cn.latestVersions(context.Background(), history.UndoWindow)
-	if err != nil {
-		return out
-	}
-	for _, c := range latest {
-		if len(c.Parents) > 1 || len(c.Files) == 0 {
-			continue
-		}
-		sha := string(c.ID)
-		out.Tasks[sha] = history.TaskMarkOfMessage(c.Message)
-		for _, f := range c.Files {
-			out.Files[f.Rel] = append(out.Files[f.Rel], sha)
-		}
-	}
-	return out
-}
-
-// commitOf: the commit a version names (a sha or its start, at least 7
-// digits), whole, and what it says it did (history.CommitWhat: its
-// subject, an assistant's without its mark); false for none, and where
-// the history couldn't say.
-func (cn *Content) commitOf(version string) (sha, what string, ok bool) {
-	if !history.ShaRE.MatchString(version) {
-		return "", "", false
-	}
-	h, has := storage.HistoryOf(cn.PageStore())
-	if !has {
-		return "", "", false
-	}
-	c, err := h.Change(context.Background(), storage.Version(version))
-	if err != nil {
-		return "", "", false
-	}
-	return string(c.ID), history.CommitWhat(history.Subject(c.Message), history.CommitMarkOfMessage(c.Message)), true
+	return time.Date(n[0], time.Month(n[1]), n[2], 0, 0, 0, 0, store.ServerZone()), true
 }

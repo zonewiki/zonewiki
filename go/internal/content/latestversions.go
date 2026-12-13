@@ -1,12 +1,15 @@
 // The wiki's newest versions, as the history (storage.History) keeps
-// them: what the undo offers (UndoOffers' latest) and the task undo's
-// order read of the latest ones (B6.4b1 and b2 move them onto it).
+// them: what the undo offers (UndoOffers' latest: recentCommits) and the
+// task undo's order read of the latest ones (B6.4b1 and b2 move them onto
+// it); one commit by its id, for the undo and what Changes says of one
+// (commitOf).
 
 package content
 
 import (
 	"context"
 	"errors"
+	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 )
 
@@ -31,4 +34,48 @@ func (cn *Content) latestVersions(ctx context.Context, n int) ([]storage.Change,
 		return nil, err
 	}
 	return out, nil
+}
+
+// recentCommits: the wiki's latest history.UndoWindow commits as Changes
+// asks whether something was changed again (UndoOffers): of each that
+// changed files, which, and the tasks it names. A merge's files are none
+// of them, as git's log without -m listed none; a commit that changed no
+// file isn't among them, so no undo of it is offered. None where the
+// history couldn't give them: nothing is offered then.
+func (cn *Content) recentCommits() history.RecentCommits {
+	out := history.RecentCommits{Files: map[string][]string{}, Tasks: map[string]history.TaskMark{}}
+	latest, err := cn.latestVersions(context.Background(), history.UndoWindow)
+	if err != nil {
+		return out
+	}
+	for _, c := range latest {
+		if len(c.Parents) > 1 || len(c.Files) == 0 {
+			continue
+		}
+		sha := string(c.ID)
+		out.Tasks[sha] = history.TaskMarkOfMessage(c.Message)
+		for _, f := range c.Files {
+			out.Files[f.Rel] = append(out.Files[f.Rel], sha)
+		}
+	}
+	return out
+}
+
+// commitOf: the commit a version names (a sha or its start, at least 7
+// digits), whole, and what it says it did (history.CommitWhat: its
+// subject, an assistant's without its mark); false for none, and where
+// the history couldn't say.
+func (cn *Content) commitOf(version string) (sha, what string, ok bool) {
+	if !history.ShaRE.MatchString(version) {
+		return "", "", false
+	}
+	h, has := storage.HistoryOf(cn.PageStore())
+	if !has {
+		return "", "", false
+	}
+	c, err := h.Change(context.Background(), storage.Version(version))
+	if err != nil {
+		return "", "", false
+	}
+	return string(c.ID), history.CommitWhat(history.Subject(c.Message), history.CommitMarkOfMessage(c.Message)), true
 }

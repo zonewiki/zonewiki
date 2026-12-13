@@ -329,7 +329,6 @@ var storageReadsToday = map[string]int{
 	"internal/access/spacelists.go spaceListsLook":               2,
 	"internal/access/unsaved.go LoadUnsaved":                     1,
 	"internal/access/unsaved.go WriteUnsaved":                    1,
-	"internal/content/changes.go ChangesSeen":                    1,
 	"internal/content/changes.go GitLog":                         1,
 	"internal/content/changes.go UncommittedEntries":             1,
 	"internal/content/contentstruct.go NewIn":                    1,
