@@ -246,8 +246,10 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 	}
 	section, tags := mdtext.NoteAsSection(note, heading)
 	section = cn.listsKept(section, slug, target) // read where the page is, it shows the note's lists
+	// The note's links, filed into a space, pointed there; the page's own
+	// stay as its writer left them (a section starts a block of its own).
+	section, _ = cn.pointIntoSpace(target, section)
 	pageText = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
-	pageText, _ = cn.pointIntoSpace(target, pageText) // the note's links, filed into a space
 	if err := cn.GuidePullRefused(user, targetPath, pageText); err != nil {
 		return "", "", "", err
 	}

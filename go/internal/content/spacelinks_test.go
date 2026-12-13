@@ -212,3 +212,29 @@ func TestPointIntoSpaceNotOnAChangeOfSettings(t *testing.T) {
 		t.Errorf("%q, %v, want %q", text, err, want)
 	}
 }
+
+// A note appended to a page in a space has its own links pointed there;
+// the page's links before it stay as they are, its writer's to point.
+func TestPointIntoSpaceOnlyTheAppendedNote(t *testing.T) {
+	t.Parallel()
+	cn := moveWiki(t)
+	alice := access.AsUser("alice")
+	if err := cn.CreatePageOp(alice, "spaces/dev/log", "# Log\n", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.WriteDraft(alice, draftSaveRead(cn, "spaces/dev/log"), "# Log\n\n[[old]]\n", false); err != nil {
+		t.Fatal(err)
+	}
+	body := "[[idea]]\n"
+	note, err := cn.CreateQuicknote(alice, "Idea", &body, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := cn.AppendQuicknote(alice, note, "spaces/dev/log", "Idea", ""); err != nil {
+		t.Fatal(err)
+	}
+	got := spaceLinksFile(t, cn, "spaces/dev/log")
+	if !strings.HasPrefix(got, "# Log\n\n[[old]]\n") || !strings.Contains(got, "[[spaces/dev/idea|idea]]") {
+		t.Errorf("appended: %q", got)
+	}
+}
