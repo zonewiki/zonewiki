@@ -158,10 +158,11 @@ func changesLogRows(entries []history.LogEntry) string {
 
 // changesLogUnclocked: entries without how long ago those of the last
 // minutes were made, which the clock moves on between two reads (the
-// wiki's first commit, made by the test).
+// wiki's first commit, made by the test): "0 seconds ago" and "1 second
+// ago" alike.
 func changesLogUnclocked(entries []history.LogEntry) {
 	for i := range entries {
-		if strings.HasSuffix(entries[i].Rel, "seconds ago") || strings.HasSuffix(entries[i].Rel, "minutes ago") {
+		if r := entries[i].Rel; strings.HasSuffix(r, " ago") && (strings.Contains(r, " second") || strings.Contains(r, " minute")) {
 			entries[i].Rel = ""
 		}
 	}
@@ -360,14 +361,18 @@ func TestChangesLogSkipsAPathThatIsNoCleanRel(t *testing.T) {
 	if err != nil || len(want) == 0 {
 		t.Fatalf("top.md alone: %v, %d rows", err, len(want))
 	}
+	changesLogUnclocked(want)
 	got, err := cn.changesLog("", []string{"/x/", "top.md", "x/../", "/top.md"}, 50, nil, nil)
+	changesLogUnclocked(got)
 	if err != nil || changesLogRows(got) != changesLogRows(want) {
 		t.Errorf("with paths that are no clean rel: %v\n%s\nwant\n%s", err, changesLogRows(got), changesLogRows(want))
 	}
 	if got, err := cn.changesLog("", []string{"/x/", "x/../"}, 50, nil, nil); err != nil || len(got) != 0 {
 		t.Errorf("only paths that are no clean rel: %v, %d rows", err, len(got))
 	}
-	if got, err := cn.changesLog("", []string{"./top.md", "x/../top.md"}, 50, nil, nil); err != nil || changesLogRows(got) != changesLogRows(want) {
+	got, err = cn.changesLog("", []string{"./top.md", "x/../top.md"}, 50, nil, nil)
+	changesLogUnclocked(got)
+	if err != nil || changesLogRows(got) != changesLogRows(want) {
 		t.Errorf("paths that clean to top.md: %v\n%s\nwant\n%s", err, changesLogRows(got), changesLogRows(want))
 	}
 }
