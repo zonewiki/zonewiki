@@ -23,7 +23,6 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -189,8 +188,7 @@ func OrList(items []string) string {
 // lists, and their comments to change. An admin may still give it again
 // (user add, an invite).
 func (sps *Spaces) userNameHasHistory(name string) bool {
-	if sps.wasRemoved(name) || pagefiles.Exists(filepath.Join(sps.LeftDraftsDir(), name)) || pagefiles.Exists(sps.SeenPath(name)) ||
-		pagefiles.Exists(sps.WatchPath(name)) || sps.namedInTasks(name) {
+	if sps.wasRemoved(name) || sps.leftStateFiles(name) || sps.namedInTasks(name) {
 		return true
 	}
 	if sps.FolderLies(place.UserFolder(name)) {
@@ -200,6 +198,23 @@ func (sps *Spaces) userNameHasHistory(name string) bool {
 		return false
 	}
 	return sps.FolderHasHistory(place.UserFolder(name)) || sps.authoredBy(name)
+}
+
+// leftStateFiles: Zonewiki keeps a draft name left, the tasks they had
+// seen or what they watched (content's HasLeftDrafts, HasSeenFile,
+// HasWatchFile); where that can't be told, they may have: logged, and
+// true.
+func (sps *Spaces) leftStateFiles(name string) bool {
+	for _, has := range []func(string) (bool, error){sps.HasLeftDrafts, sps.HasSeenFile, sps.HasWatchFile} {
+		there, err := has(name)
+		if err != nil {
+			oplog.Logf("sign-up: whether %s left drafts, seen marks or watches can't be told, so the name is taken: %v", name, err)
+		}
+		if there || err != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // authoredBy: a version of the history names the user name as its

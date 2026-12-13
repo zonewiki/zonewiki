@@ -3,8 +3,10 @@ package spaces
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/refusal"
 )
 
@@ -80,6 +82,36 @@ func TestASignupNameIsTakenWhileTheRemovedUsersFileCantBeRead(t *testing.T) {
 		if !wk.userNameHasHistory("carol") {
 			t.Errorf("%s: a file that can't be read names no one", broken)
 		}
+	}
+}
+
+// A folder of Zonewiki's state that can't be searched (where modes hold)
+// may hold what a removed user left there: carol's seen marks, her watch
+// file or her drafts. A sign-up takes no name then, as it takes none
+// where the file is seen.
+func TestASignupNameIsTakenWhileItsSeenMarksCantBeLookedAt(t *testing.T) {
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("this process searches a folder past its mode")
+	}
+	for _, what := range []string{"seen", "watch", "drafts"} {
+		t.Run(what, func(t *testing.T) {
+			wk := testSpaces(t, nil)
+			dir, p := wk.LeftDraftsDir(), filepath.Join(wk.LeftDraftsDir(), "carol", "plan.json")
+			if what == "seen" {
+				p = wk.SeenPath("carol")
+				dir = filepath.Dir(p)
+			} else if what == "watch" {
+				dir, p = wk.WatchDir(), wk.WatchPath("carol")
+			}
+			nameTakenWrite(t, p, "{}")
+			if !wk.userNameHasHistory("carol") {
+				t.Fatal("carol is free while what she left is seen")
+			}
+			nameTakenLock(t, dir)
+			if !wk.userNameHasHistory("carol") {
+				t.Error("carol is free to a stranger while her folder can't be searched")
+			}
+		})
 	}
 }
 

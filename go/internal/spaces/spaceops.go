@@ -28,7 +28,6 @@ package spaces
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -148,33 +147,10 @@ func (sps *Spaces) grantsName(name string) bool {
 // watchesName: a user's watch file names a page or folder in the space
 // name's folder (a watch, a page seen, a mention), in any case, or follows
 // a list of it: what a watch tells reads the past, so a new space of the
-// name would tell a stranger's news. Read from disk, every file; one that
-// can't be read names every name.
+// name would tell a stranger's news. content's WatchesUnder reads every
+// file from disk; one that can't be read names every name.
 func (sps *Spaces) watchesName(name string) bool {
-	folder, list := place.SpaceFolder(name), taskmodel.SpaceOwner(name).String()+"#"
-	inside := func(key string) bool {
-		key = strings.Trim(key, "/")
-		return len(key) >= len(folder) && strings.EqualFold(key[:len(folder)], folder) && (len(key) == len(folder) || key[len(folder)] == '/')
-	}
-	entries, err := os.ReadDir(sps.WatchDir())
-	if err != nil {
-		return !errors.Is(err, os.ErrNotExist)
-	}
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
-			continue
-		}
-		raw, err := os.ReadFile(filepath.Join(sps.WatchDir(), e.Name()))
-		var w content.Watched
-		if err != nil || json.Unmarshal(raw, &w) != nil {
-			return true
-		}
-		keys := append(append(tasksyntax.SortedKeys(w.Watch), tasksyntax.SortedKeys(w.Seen)...), tasksyntax.SortedKeys(w.Mentions)...)
-		if slices.ContainsFunc(keys, inside) || slices.ContainsFunc(tasksyntax.SortedKeys(w.Lists), func(k string) bool { return strings.HasPrefix(k, list) }) {
-			return true
-		}
-	}
-	return false
+	return sps.WatchesUnder(place.SpaceFolder(name), taskmodel.SpaceOwner(name).String()+"#")
 }
 
 // CheckSpaceEntries: why the entries can't be a space's member list, nil

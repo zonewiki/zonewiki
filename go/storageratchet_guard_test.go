@@ -466,7 +466,6 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/signup.go MailSignup":                       2,
 	"internal/spaces/signup.go NoteRemoved":                      2,
 	"internal/spaces/signup.go removedUsers":                     1,
-	"internal/spaces/signup.go userNameHasHistory":               3,
 	"internal/spaces/spaceask.go askMail":                        1,
 	"internal/spaces/spaceentries.go rewriteSpaceMembers":        1,
 	"internal/spaces/spacefolders.go moveFolderInto":             1,
@@ -481,7 +480,6 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceops.go makePrivateAgain":               1,
 	"internal/spaces/spaceops.go moveIntoPrivate":                1,
 	"internal/spaces/spaceops.go setPrivateTitle":                1,
-	"internal/spaces/spaceops.go watchesName":                    2,
 	"internal/wiki/startup.go MakeReady":                         6,
 	"internal/wiki/startup.go OpenFolder":                        4,
 	"internal/wiki/startup.go StartFromSettings":                 2, // and the folder's lock (TakeFolderLock)
