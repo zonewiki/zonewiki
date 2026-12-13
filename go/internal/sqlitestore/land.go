@@ -591,15 +591,17 @@ func (s *Store) version(ctx context.Context, ld *landing, d *storage.Landed) err
 
 // changeOf: the change of rel, which changed (after: each touched rel's
 // blob now): moved (from a rel of the last version, through the
-// Landing's moves: origin), added, removed or changed; none for a rel a
-// move took away, whose move's row says it. A swap (a to t, b to a, t to
-// b, across barriers) leaves both names there: each is changed, as git
-// finds it (no rename where both names stay).
+// Landing's moves: origin, gone after it), added, removed or changed;
+// none for a rel a move took away, whose move's row says it. A swap (a
+// to t, b to a, t to b, across barriers) leaves both names there: each
+// is changed, as git finds it (no rename where both names stay); so is
+// a move from a name a new file takes again (a to n, a new a): n added,
+// a changed.
 func (s *Store) changeOf(ld *landing, rel string, after map[string]sql.NullInt64) (change, bool) {
 	b, a := ld.before[rel], after[rel]
 	c := change{rel: rel, how: howChanged, after: a, before: b}
 	switch from := ld.origin(rel); {
-	case !b.Valid && from != "":
+	case !b.Valid && from != "" && !after[from].Valid:
 		c.how, c.before, c.from = howMoved, ld.before[from], from
 	case !b.Valid:
 		c.how = howAdded

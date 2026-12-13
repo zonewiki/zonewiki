@@ -13,6 +13,15 @@
 // gone and come, and so Count, are git's. Unlike git's, Unified's hunk
 // headers carry no function context, its file headers no index or mode
 // line, and names are never quoted.
+//
+// What it costs: both texts are held whole, and the lines of each as
+// strings beside them (memory linear in their size); the time is
+// git's, about the lines times the lines changed, each split's search cut
+// off as git's is (past about the square root of the lines, at least
+// 256 edits: maxCostMin). Git reads no blob over its
+// core.bigFileThreshold (512 MiB) and takes it for binary; Binary reads
+// what it is given, so a caller that may hand it such a blob says so
+// itself (the SQLite store does: bigBlob).
 package textdiff
 
 import (

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
@@ -271,4 +272,41 @@ func TestOpenRefusesAStoreThatLostAVersion(t *testing.T) {
 			t.Errorf("the version %d lost: %v, want ErrLostRows", lost, err)
 		}
 	}
+}
+
+// A store whose counter of versions made (its sqlite_sequence row) is
+// lost is refused, the error naming the way out; with the row put back
+// as it says, it opens.
+func TestOpenRefusesAStoreThatLostItsVersionCounter(t *testing.T) {
+	t.Parallel()
+	s, path := sqliteOpenFresh(t, Options{})
+	for _, text := range []string{"1\n", "2\n"} {
+		if _, err := s.Land(context.Background(), storage.Landing{User: "alice", Message: "m", Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text(text)}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Close()
+	db := sqliteRaw(t, path)
+	if _, err := db.Exec("DELETE FROM sqlite_sequence WHERE name = 'versions'"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	s, err := Open(context.Background(), path, storagetest.Rules(), Options{})
+	if err == nil {
+		s.Close()
+	}
+	const fix = "INSERT INTO sqlite_sequence (name, seq) VALUES ('versions', 2)"
+	if !errors.Is(err, ErrLostRows) || !strings.Contains(err.Error(), fix) {
+		t.Fatalf("the counter lost: %v, want ErrLostRows naming %q", err, fix)
+	}
+	db = sqliteRaw(t, path)
+	if _, err := db.Exec(fix); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	s, err = Open(context.Background(), path, storagetest.Rules(), Options{})
+	if err != nil {
+		t.Fatalf("the counter put back: %v", err)
+	}
+	s.Close()
 }

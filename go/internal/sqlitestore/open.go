@@ -32,7 +32,9 @@ var ErrNewerSchema = errors.New("the database was made by a newer Zonewiki")
 // ErrLostRows: Open's answer for a store that lost versions it had made
 // (rows of versions gone: the newest, or one between), which its history
 // would read as never made; it is refused and left as it is, never
-// repaired at open.
+// repaired at open. A lost row of a version's changes isn't told (no
+// count of them is kept per version): that version reads as changing
+// fewer files, a limit of the store's contract.
 var ErrLostRows = errors.New("the database lost versions it had made")
 
 // readConns: how many connections read at once; with the one writer and
@@ -198,14 +200,20 @@ func probe(ctx context.Context, path, name string) (fresh bool, err error) {
 // versionsWhole: nil where the versions are 1 to the last one SQLite's
 // counter made (sqlite_sequence, raised by every version inserted and
 // never taken back), each there; ErrLostRows where one is gone, the
-// newest too, which max(id) alone would not tell.
+// newest too, which max(id) alone would not tell, and where the counter's
+// own row is gone (then nothing tells a lost newest version): its error
+// says the way out, a backup, or the row put back where the versions
+// left are whole. Nothing is repaired here.
 func versionsWhole(ctx context.Context, db *sql.DB) error {
-	var made, newest, kept int64
-	err := db.QueryRowContext(ctx, "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'versions'), 0), coalesce(max(id), 0), count(*) FROM versions").Scan(&made, &newest, &kept)
+	var counted, made, newest, kept int64
+	err := db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM sqlite_sequence WHERE name = 'versions'), coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'versions'), 0), coalesce(max(id), 0), count(*) FROM versions").Scan(&counted, &made, &newest, &kept)
 	if err != nil {
 		return err
 	}
-	if made != newest || kept != newest {
+	switch {
+	case counted == 0 && kept > 0 && kept == newest:
+		return fmt.Errorf("%w: SQLite's count of the versions made (its sqlite_sequence row) is lost, so a lost newest version can't be told; restore a backup, or, sure that version %d is the newest made, put the row back: INSERT INTO sqlite_sequence (name, seq) VALUES ('versions', %d)", ErrLostRows, newest, newest)
+	case made != newest || kept != newest:
 		return fmt.Errorf("%w: %d made, the newest kept %d, %d kept", ErrLostRows, made, newest, kept)
 	}
 	return nil

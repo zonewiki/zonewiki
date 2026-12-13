@@ -84,6 +84,28 @@ func diffVersions(ctx context.Context, q querier, ask storage.DiffAsk) (from, to
 	return from, to, err
 }
 
+// bigBlob: git's core.bigFileThreshold (512 MiB): a blob larger is
+// diffed and counted as binary, unread, as git does (diffText).
+var bigBlob int64 = 512 << 20
+
+// diffText: the blob id's text as Diff and the line counts take it: its
+// bytes, read whole (blobBytes), or for a blob over bigBlob, unread, a
+// stand-in textdiff takes for binary and only the same blob equals; an
+// error, never a text, where its row is lost.
+func diffText(ctx context.Context, q querier, id int64, rel string) (string, error) {
+	var size int64
+	err := q.QueryRowContext(ctx, "SELECT size FROM blobs WHERE id = ?", id).Scan(&size)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("sqlitestore: the blob %d of %q is lost", id, rel)
+	} else if err != nil {
+		return "", err
+	}
+	if size > bigBlob {
+		return fmt.Sprintf("\x00a blob of %d bytes, %d", size, id), nil
+	}
+	return blobBytes(ctx, q, id, rel)
+}
+
 // fileAt: rel as the version id has it (blobAt), None where it hasn't
 // it or id is 0.
 func fileAt(ctx context.Context, q querier, id int64, rel string) (textdiff.File, error) {
@@ -96,7 +118,7 @@ func fileAt(ctx context.Context, q querier, id int64, rel string) (textdiff.File
 	} else if err != nil {
 		return textdiff.File{}, err
 	}
-	text, err := blobBytes(ctx, q, blob, rel)
+	text, err := diffText(ctx, q, blob, rel)
 	return textdiff.File{Rel: rel, Text: text}, err
 }
 
@@ -110,7 +132,7 @@ func fileNow(ctx context.Context, q querier, rel string) (textdiff.File, error) 
 	} else if err != nil {
 		return textdiff.File{}, err
 	}
-	text, err := blobBytes(ctx, q, blob, rel)
+	text, err := diffText(ctx, q, blob, rel)
 	return textdiff.File{Rel: rel, Text: text}, err
 }
 
@@ -193,7 +215,7 @@ func countBlobs(ctx context.Context, q querier, before, after sql.NullInt64, rel
 		if !b.Valid {
 			continue
 		}
-		if texts[i], err = blobBytes(ctx, q, b.Int64, rel); err != nil {
+		if texts[i], err = diffText(ctx, q, b.Int64, rel); err != nil {
 			return 0, 0, err
 		}
 		if textdiff.Binary(texts[i]) {

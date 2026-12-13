@@ -73,6 +73,38 @@ func TestSqlitestoreHistoryMovesInOneLanding(t *testing.T) {
 	}
 }
 
+// A move from a name that a new file takes again in the same Landing (a
+// to n, then a new a) is stored as git shows it: n added, a changed (no
+// rename while its source stays), so a's log has one entry of a, with
+// its own counts, never a removal or a move from it too.
+func TestSqlitestoreHistoryMoveFromANameTakenAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil)
+	sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("1\n2\n3\n")}}})
+	v := sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{
+		{Rel: "n.md", From: "a.md", Durable: true}, {Rel: "a.md", Text: storagetest.Text("new\n")}}})
+	c, err := s.Change(ctx, v)
+	if got := sqliteDiffRels(c); err != nil || !slices.Equal(got, []string{"A n.md", "M a.md"}) {
+		t.Errorf("the change: %q %v, want n.md added and a.md changed", got, err)
+	}
+	for _, moves := range []bool{false, true} {
+		var got []storage.FileChange
+		err := s.Log(ctx, storage.LogAsk{Rel: "a.md", Moves: moves, Lines: true, Max: 1}, func(c storage.Change) bool {
+			for _, f := range c.Files {
+				if f.Rel == "a.md" || f.From == "a.md" {
+					got = append(got, f)
+				}
+			}
+			return true
+		})
+		want := storage.FileChange{Rel: "a.md", How: storage.Changed, Added: 1, Deleted: 3}
+		if err != nil || len(got) != 1 || got[0] != want {
+			t.Errorf("a.md's newest change (Moves %v): %+v %v, want %+v alone", moves, got, err, want)
+		}
+	}
+}
+
 // A diff whose side is lost (a version's text, the file's text now, a
 // version row) or whose store is closed is an error, never "" or a side
 // read as empty; so are a file's line counts of a lost text. A binary
@@ -136,5 +168,34 @@ func TestSqlitestoreHistoryDiffFailsClosed(t *testing.T) {
 	s.Close()
 	if d, err := s.Diff(ctx, storage.DiffAsk{From: v2, FromRel: "a.md"}); err == nil {
 		t.Errorf("Diff of a closed store: %q, no error", d)
+	}
+}
+
+// A blob over git's big-file threshold (bigBlob, lowered here) is diffed
+// and counted as binary, unread, as git does; the same blob still diffs
+// as no difference. Not parallel: it sets bigBlob.
+func TestSqlitestoreHistoryDiffTakesABigBlobForBinary(t *testing.T) {
+	was := bigBlob
+	bigBlob = 6
+	t.Cleanup(func() { bigBlob = was })
+	ctx := context.Background()
+	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil)
+	v1 := sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{
+		{Rel: "a.md", Text: storagetest.Text("1\n2\n3\n4\n")}, {Rel: "s.md", Text: storagetest.Text("s\n")}}})
+	v2 := sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("1\n2\n3\n4\n5\n")}}})
+	d, err := s.Diff(ctx, storage.DiffAsk{From: v1, To: v2, FromRel: "a.md"})
+	if err != nil || !strings.Contains(d, "Binary files a/a.md and b/a.md differ") {
+		t.Errorf("the big blob's diff: %q %v, want git's binary line", d, err)
+	}
+	if d, err := s.Diff(ctx, storage.DiffAsk{From: v2, FromRel: "a.md"}); err != nil || d != "" {
+		t.Errorf("the big blob against itself: %q %v, want no difference", d, err)
+	}
+	if d, err := s.Diff(ctx, storage.DiffAsk{From: v1, To: v2, FromRel: "s.md"}); err != nil || d != "" {
+		t.Errorf("a small file kept: %q %v", d, err)
+	}
+	var got []storage.FileChange
+	err = s.Log(ctx, storage.LogAsk{Rel: "a.md", Lines: true, Max: 1}, func(c storage.Change) bool { got = append(got, c.Files...); return true })
+	if err != nil || len(got) != 1 || got[0].Added != -1 || got[0].Deleted != -1 {
+		t.Errorf("the big blob's lines: %+v %v, want -1 -1 (binary)", got, err)
 	}
 }
