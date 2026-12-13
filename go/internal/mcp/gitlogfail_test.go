@@ -63,8 +63,10 @@ func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
 		return o
 	}
 	for name, call := range map[string]func() (string, error){
-		"history":      func() (string, error) { return tl.history(arg("slug", "p"), "", wiki.AsUser("")) },
-		"restore_page": func() (string, error) { return tl.restorePage(arg("slug", "p", "version", "abc1234"), "", wiki.AsUser("")) },
+		"history": func() (string, error) { return tl.history(arg("slug", "p"), "", wiki.AsUser("")) },
+		"restore_page": func() (string, error) {
+			return tl.restorePage(arg("slug", "p", "version", "abc1234"), "", wiki.AsUser(""))
+		},
 	} {
 		got, err := call()
 		var te *toolError
