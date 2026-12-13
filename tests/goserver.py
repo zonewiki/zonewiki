@@ -279,7 +279,9 @@ class LiveServer:
         start again at their next request: a server started there by hand
         (git_setup's, a test's own GoServer) is refused beside one, as
         Zonewiki takes the folder's lock (One Zonewiki per folder in
-        docs/spec/deployment.md)."""
+        docs/spec/deployment.md). It stops them without a word, so a test
+        that means to see a second start refused starts it with its own
+        subprocess, not GoServer."""
         for live in list(cls._all):
             if live.server and data and live.server.env.get("ZONE_DATA") == data:
                 live.stop()
