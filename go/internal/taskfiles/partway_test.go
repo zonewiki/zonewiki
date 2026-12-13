@@ -150,6 +150,29 @@ var partCases = []partCase{
 		moveTo(a, c, "o1", garden, "beds")
 		return a, c
 	}},
+	{name: "one closed, another edited in its list", ids: []string{"o1", "o2"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		retitle(a, c, "o2")
+		x := pick(a, c, "o1")
+		x.ClosedAt = "2026-06-01T10:00:00"
+		return slices.DeleteFunc(a, func(t *Task) bool { return t == x }), append(c, x)
+	}},
+	{name: "a recurring task closed, its next made", ids: []string{"o1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		x := pick(a, c, "o1")
+		x.ClosedAt = "2026-06-01T10:00:00"
+		next := in("board", task("n1", "", ""))
+		return append(slices.DeleteFunc(a, func(t *Task) bool { return t == x }), next), append(c, x)
+	}},
+	{name: "one reopened, another closed (an undo)", ids: []string{"o1", "c1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		x, y := pick(a, c, "o1"), pick(a, c, "c1")
+		x.ClosedAt, y.ClosedAt = "2026-06-01T10:00:00", ""
+		a = append(slices.DeleteFunc(a, func(t *Task) bool { return t == x }), y)
+		return a, append(slices.DeleteFunc(c, func(t *Task) bool { return t == y }), x)
+	}},
+	{name: "two tasks swap lists in the main space", ids: []string{"o1", "i1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+		moveTo(a, c, "o1", "", "")
+		moveTo(a, c, "i1", "", "board")
+		return a, c
+	}},
 	{name: "an ordinary edit", ids: []string{"o1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
 		retitle(a, c, "o1")
 		return a, c
@@ -351,8 +374,11 @@ func (c partCase) write(f *fixture, all bool) error {
 // every file it changed and nothing else. Over moves between spaces of
 // every kind, open and closed (this month's, an earlier month's), a
 // close, a reopen, a month archived, a list moved whole or deleted into
-// another space, two tasks swapping spaces, an edit beside a move, an
-// ordinary edit; each with the tasks read for the write alone and with
+// another space, two tasks swapping spaces, an edit beside a move, a
+// close beside an edit in the same open file, a recurring task's close,
+// a reopen beside a close (an undo), two tasks swapping lists
+// in one space (a file that gains and loses: the barrier), an ordinary
+// edit; each with the tasks read for the write alone and with
 // every task read.
 func TestAWriteStoppedAtAnyFileLosesNoTask(t *testing.T) {
 	for _, c := range partCases {

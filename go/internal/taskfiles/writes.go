@@ -268,15 +268,20 @@ func (tl *taskLanding) rels() []string {
 // it holds is not known.
 //
 // Durable where the write changes the files of more than one owner (a
-// task made private, moved to another list or space): the last write
+// task made private, moved to another list or space), or where a file
+// gains and loses tasks (a close beside an edit in its open file, a
+// recurring task's close, two tasks swapping lists): the last write
 // before the first loss is a barrier (storage.Write.Durable), so that a
-// crash of the host never keeps the task only in the file of those who
-// are no longer to see it once its new file is lost; a file that gains
-// and loses tasks is then named once before the barrier and once after
-// it. The last loss is a barrier too, so that every loss, a removal's
-// folder among them, is on disk before the write is said done, and a
-// sync that fails there fails the write, taken back whole. Without a
-// barrier each rel is named once, with its last text. A file made new
+// kill or a crash of the host never keeps a task in no file, nor only in
+// the file of those who are no longer to see it once its new file is
+// lost; a file that gains and loses tasks is then named once before the
+// barrier and once after it (one write of its last text would place it
+// before the file that gains what it loses). Between owners the last
+// loss is a barrier too, so that every loss, a removal's folder among
+// them, is on disk before the write is said done, and a sync that fails
+// there fails the write, taken back whole. Without a barrier (every
+// file only gains or only loses) each rel is named once, with its last
+// text, the losses after the gains. A file made new
 // where the store doesn't sync (ZONE_SYNC) is a barrier of its own: one a
 // crash left empty is refused by every write after (peekFile).
 func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable bool) (*taskLanding, error) {
@@ -284,6 +289,7 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable b
 	goes := plannedIDs(tasks)
 	var later []planned
 	olds := map[string][]*Task{}
+	twice := false // a file that gains and loses tasks: written in both rounds
 	for _, f := range files {
 		if !reformat && s.holds(f.path, f.tasks) {
 			continue
@@ -300,14 +306,14 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable b
 			if slices.EqualFunc(rest, f.tasks, (*Task).Same) {
 				continue // it only loses tasks
 			}
-			write = append(slices.Clip(f.tasks), kept...)
+			write, twice = append(slices.Clip(f.tasks), kept...), true
 		}
 		if err := s.planFile(tl, f, old, write, reformat, false); err != nil {
 			return nil, err
 		}
 	}
 	gains := len(tl.writes)
-	barrier := durable && gains > 0 && len(later) > 0
+	barrier := (durable || twice) && gains > 0 && len(later) > 0
 	if barrier {
 		tl.writes[gains-1].Durable = true
 	}

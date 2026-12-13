@@ -154,8 +154,11 @@ func TestANewTaskFileIsDurable(t *testing.T) {
 
 // A file that both gains and loses tasks in a write between owners (two
 // tasks swap files) is named once before the barrier, with both, and
-// once after it, with its own alone; without a barrier (one owner's
-// files) each file is named once, with its last text.
+// once after it, with its own alone; so it is too in one owner's files
+// (a swap has no safe order of one write per file: killed between the
+// two, a task would be in neither). Where no file both gains and loses
+// (a task moved to another list of one owner's), no barrier: each file
+// is named once, the loss after the gain.
 func TestAFileThatGainsAndLosesIsNamedOncePerSegment(t *testing.T) {
 	f := newStore(t, "alice", "bob")
 	if err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("a1", "alice", "")}, nil); err != nil {
@@ -175,7 +178,7 @@ func TestAFileThatGainsAndLosesIsNamedOncePerSegment(t *testing.T) {
 	if got := f.ids(t, "spaces/~/alice/_tasks/tasks.json"); !reflect.DeepEqual(got, []string{"s1"}) {
 		t.Errorf("alice's file holds %v", got)
 	}
-	// One owner's: o1 to the list shop and s2 from it, no barrier.
+	// One owner's: o1 to the list shop and s2 from it, the barrier.
 	if err := durableMovesWrite(f, []*Task{task("o1", "", ""), in("shop", task("s2", "", ""))}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -183,8 +186,16 @@ func TestAFileThatGainsAndLosesIsNamedOncePerSegment(t *testing.T) {
 	if err := durableMovesWrite(f, []*Task{in("shop", task("o1", "", "")), task("s2", "", "")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := landings()[n]; !reflect.DeepEqual(got, []string{"_tasks/tasks.json", "_tasks/lists/shop/tasks.json"}) {
-		t.Errorf("swapped in one owner's files: landed %q", got)
+	if got, want := landings()[n], []string{"_tasks/tasks.json", "_tasks/lists/shop/tasks.json durable", "_tasks/tasks.json", "_tasks/lists/shop/tasks.json"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("swapped in one owner's files: landed %q, want %q", got, want)
+	}
+	// o1 back from shop alone: shop only loses (left empty, removed), no
+	// barrier.
+	if err := durableMovesWrite(f, []*Task{task("o1", "", ""), task("s2", "", "")}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := landings()[n+1]; !reflect.DeepEqual(got, []string{"_tasks/tasks.json", "_tasks/lists/shop/tasks.json removed"}) {
+		t.Errorf("moved in one owner's files: landed %q", got)
 	}
 }
 
