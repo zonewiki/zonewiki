@@ -3113,7 +3113,12 @@ class TestTheBinaryAlone:
             resp, body = get("/help/screenshots/page.png")
             assert resp.status == 200 and resp.getheader("Content-Type") == "image/png"
             resp, body = get("/page/index")
-            assert resp.status == 200 and b'href="/public/style.css"' in body
+            # The binary's own copy goes under its stamp, kept for good.
+            stamp = re.search(rb'href="/public/([0-9a-f]{12})/style\.css"', body)
+            assert resp.status == 200 and stamp, body[:2000]
+            resp, body = get(f"/public/{stamp[1].decode()}/style.css")
+            assert resp.status == 200 and body == (public / "style.css").read_bytes()
+            assert resp.getheader("Cache-Control") == "public, max-age=31536000, immutable"
         finally:
             proc.terminate()
             proc.communicate(timeout=30)
