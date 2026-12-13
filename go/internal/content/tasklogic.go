@@ -7,6 +7,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -24,6 +25,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -68,6 +70,26 @@ func (cn *Content) catchUpTasks(paths []string) {
 	}
 }
 
+// taskFileAtHead: the task file rel as the newest version has it, ""
+// where that has none (new since); ok false where the history couldn't
+// say, or has no version yet (as git could show no HEAD).
+func (cn *Content) taskFileAtHead(rel string) (text string, ok bool) {
+	h, has := storage.HistoryOf(cn.PageStore())
+	if !has {
+		return "", false
+	}
+	ctx := context.Background()
+	head, err := h.Head(ctx)
+	if err != nil || head == "" {
+		return "", false
+	}
+	text, err = h.TextAt(ctx, head, rel)
+	if errors.Is(err, storage.ErrNotExist) {
+		return "", true
+	}
+	return text, err == nil
+}
+
 // taskFileChangedIDs: the ids of the tasks the task file path holds
 // otherwise than HEAD has it, by the tasks' text (a task added, changed,
 // moved or gone; all of a file new since HEAD). An error where HEAD's
@@ -85,12 +107,7 @@ func (cn *Content) taskFileChangedIDs(path string) ([]string, error) {
 		return tasks, ok
 	}
 	rel, _ := cn.WikiRel(path)
-	text, ok := cn.GitShow("HEAD", path)
-	if !ok { // new since HEAD, or git failed: ls-tree tells which
-		has, known := cn.HasFile("HEAD", rel)
-		ok = known && !has
-	}
-	before, okBefore := parse(text, ok)
+	before, okBefore := parse(cn.taskFileAtHead(rel))
 	raw, err := os.ReadFile(path)
 	after, okAfter := parse(string(raw), err == nil || errors.Is(err, fs.ErrNotExist))
 	if !okBefore || !okAfter {

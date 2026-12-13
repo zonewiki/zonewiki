@@ -375,7 +375,6 @@ var storageReadsToday = map[string]int{
 	"internal/content/pageopsimport.go copyNewFiles":             2,
 	"internal/content/pageopsimport.go isEmptyFolder":            2,
 	"internal/content/pageopsrename.go RenameTagOp":              1,
-	"internal/content/pageopsundo.go undoLookups":                1,
 	"internal/content/pageopsundo.go undoPlan.upload":            1,
 	"internal/content/pageopsundo.go undoWrittenAbove":           1,
 	"internal/content/pages.go ListQuicknote":                    1,

@@ -7,9 +7,9 @@ package content
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -931,42 +932,17 @@ func (cn *Content) ReorderTasks(user access.Asker, ids []string, pos tasklogic.O
 
 // tasksOfCommit: the tasks the commit sha changed in its task files
 // (files: the commit's changes of them), each as it was before it and as
-// it left it, read from the history (git show of the commit and its
-// parent): only at undo time, never to list Changes. A task that only
-// went into another file unchanged (its month's archive) is none of them.
+// it left it, read from the history (TextAt of the commit and of its
+// first parent): only at undo time, never to list Changes. A task that
+// only went into another file unchanged (its month's archive) is none of
+// them. Refused where a text can't be read, never read as no tasks.
 func (cn *Content) tasksOfCommit(sha string, files []history.FileChange) (map[string]*tasklogic.TaskUndo, error) {
+	h, has := storage.HistoryOf(cn.PageStore())
+	r := &taskUndoTexts{cn: cn, h: h, sha: storage.Version(sha)}
 	before, after := map[string]*access.Task{}, map[string]*access.Task{}
-	read := func(rev, rel string, into map[string]*access.Task) error {
-		owner, _ := cn.TaskFiles.FileOwner(rel)
-		text, ok := cn.GitShow(rev, filepath.Join(cn.Cfg.Data, rel))
-		if !ok {
-			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
-		}
-		if strings.TrimSpace(text) == "" {
-			return nil
-		}
-		tasks, ok := taskmodel.Parse([]byte(text))
-		if !ok {
-			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
-		}
-		for _, t := range tasks {
-			if into[t.ID] == nil {
-				t.Owner = owner
-				into[t.ID] = t
-			}
-		}
-		return nil
-	}
 	for _, f := range files {
-		if f.Kind != 'A' {
-			if err := read(sha+"^", f.Path, before); err != nil {
-				return nil, err
-			}
-		}
-		if f.Kind != 'D' {
-			if err := read(sha, f.Path, after); err != nil {
-				return nil, err
-			}
+		if !has || f.Kind != 'A' && !r.read(true, f.Path, before) || f.Kind != 'D' && !r.read(false, f.Path, after) {
+			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskHistoryUnreadable, mdtext.RunePrefix(sha, 7))
 		}
 	}
 	out := map[string]*tasklogic.TaskUndo{}
@@ -981,6 +957,52 @@ func (cn *Content) tasksOfCommit(sha string, files []history.FileChange) (map[st
 		}
 	}
 	return out, nil
+}
+
+// taskUndoTexts: the task files of the change sha as the history has
+// them at it and at its first parent (asked once), for tasksOfCommit.
+type taskUndoTexts struct {
+	cn     *Content
+	h      storage.History
+	sha    storage.Version
+	parent storage.Version
+}
+
+// read: the tasks of the task file rel, as the change left it or, before,
+// as it was before it, added to into (a task in two files: the first
+// read); false where the text can't be read or parsed, never read as a
+// file of no tasks.
+func (r *taskUndoTexts) read(before bool, rel string, into map[string]*access.Task) bool {
+	ctx, v := context.Background(), r.sha
+	if before {
+		if r.parent == "" {
+			c, err := r.h.Change(ctx, r.sha)
+			if err != nil || len(c.Parents) == 0 {
+				return false
+			}
+			r.parent = c.Parents[0]
+		}
+		v = r.parent
+	}
+	text, err := r.h.TextAt(ctx, v, rel)
+	if err != nil {
+		return false
+	}
+	if strings.TrimSpace(text) == "" {
+		return true
+	}
+	tasks, ok := taskmodel.Parse([]byte(text))
+	if !ok {
+		return false
+	}
+	owner, _ := r.cn.TaskFiles.FileOwner(rel)
+	for _, t := range tasks {
+		if into[t.ID] == nil {
+			t.Owner = owner
+			into[t.ID] = t
+		}
+	}
+	return true
 }
 
 // taskUndoPlan: what undoing the commits shas (files: each one's task
@@ -1015,7 +1037,10 @@ func (cn *Content) taskUndoPlan(shas []string, files map[string][]history.FileCh
 		steps := byTask[id]
 		if len(steps) > 1 {
 			if at == nil {
-				at = cn.NewestFirst(history.UndoWindow)
+				var err error
+				if at, err = cn.undoOrder(); err != nil {
+					return nil, err
+				}
 			}
 			for _, s := range steps {
 				if _, ok := at[s.sha]; !ok {
@@ -1032,6 +1057,22 @@ func (cn *Content) taskUndoPlan(shas []string, files map[string][]history.FileCh
 		plan = append(plan, &tasklogic.TaskUndo{ID: id, To: steps[0].u.To, Left: steps[len(steps)-1].u.Left})
 	}
 	return plan, nil
+}
+
+// undoOrder: where each of the wiki's latest history.UndoWindow versions
+// stands among them, newest first (latestVersions' order: children before
+// their parents); an error where the history couldn't give them, never an
+// order of none.
+func (cn *Content) undoOrder() (map[string]int, error) {
+	latest, err := cn.latestVersions(context.Background(), history.UndoWindow)
+	if err != nil {
+		return nil, err
+	}
+	at := make(map[string]int, len(latest))
+	for i, c := range latest {
+		at[string(c.ID)] = i
+	}
+	return at, nil
 }
 
 // taskUndoBackIDs: every owner's ids (IDsLocked, strict) where plan brings

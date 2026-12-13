@@ -73,11 +73,12 @@ func (st *Store) GitBlob(sha, rel string) ([]byte, bool) {
 	return b, err == nil
 }
 
-// filesOf: c's files as the store's callers take them, as git lists them
-// without finding renames: a move a removal of its old name and an
-// addition of its new one, each file once (a merge's: the first parent's
-// word on it), in the order of their names (a merge's: by parent).
-func filesOf(c storage.Change) []FileChange {
+// FilesOf: c's files as the undo (content's undoFilesOf) and the store's
+// callers take them, as git lists them without finding renames: a move a
+// removal of its old name and an addition of its new one, so the undo
+// sees a page moved; each file once (a merge's: the first parent's word
+// on it), in the order of their names (a merge's: by parent).
+func FilesOf(c storage.Change) []FileChange {
 	var out []FileChange
 	listed := map[string]bool{}
 	add := func(rel string, how storage.How) {
@@ -112,11 +113,11 @@ func (st *Store) CommitChanges(sha string) []FileChange {
 	if err != nil || len(c.Parents) > 1 {
 		return nil
 	}
-	return filesOf(c)
+	return FilesOf(c)
 }
 
 // CommitsChanges: the files each of the commits shas changed, by sha (a
-// rename a deletion and an addition, as filesOf lists them): of a merge
+// rename a deletion and an addition, as FilesOf lists them): of a merge
 // those it changed against each of its parents, each file once. A commit
 // the history didn't answer for (an id it doesn't know, an empty commit;
 // every commit where the history couldn't say) has none: its files
@@ -125,7 +126,7 @@ func (st *Store) CommitChanges(sha string) []FileChange {
 func (st *Store) CommitsChanges(shas []string) map[string][]FileChange {
 	out := map[string][]FileChange{}
 	if !st.changesOf(shas, false, func(c storage.Change) {
-		if files := filesOf(c); len(files) > 0 {
+		if files := FilesOf(c); len(files) > 0 {
 			out[string(c.ID)] = files
 		}
 	}) {

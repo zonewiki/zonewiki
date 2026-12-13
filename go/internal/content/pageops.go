@@ -341,7 +341,7 @@ func heldBefore(path string, whole bool) *pagefiles.FileWrite {
 	return nil
 }
 
-// uncommitted: the files git status calls changed (UncommittedSet); nil
+// uncommitted: the files the history calls unversioned (undoLookups); nil
 // asks git for each (IsUncommitted).
 type uncommitted map[string]bool
 
