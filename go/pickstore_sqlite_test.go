@@ -3,7 +3,6 @@
 package main
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,9 +12,8 @@ import (
 // The tagged build keeps the git store unless ZONE_STORE says sqlite, and
 // refuses any other word; sqlite sets the SQLite store's opener (its
 // database wiki.db in the wiki's folder, with a history and no remote or
-// transfer) and is refused for now: the access checks still need git's
-// history, so neither a command nor the server opens the wiki on it.
-func TestZoneStorePicksSQLiteAndRefusesItForNow(t *testing.T) {
+// transfer), which the server and the commands open the wiki in.
+func TestZoneStorePicksSQLite(t *testing.T) {
 	env := func(v string) func(string) string {
 		return func(k string) string { return map[string]string{"ZONE_STORE": v}[k] }
 	}
@@ -28,8 +26,8 @@ func TestZoneStorePicksSQLiteAndRefusesItForNow(t *testing.T) {
 		t.Errorf("ZONE_STORE=postgres: %v, opener %v; want refused", err, o)
 	}
 	o, err := pickStore(env("sqlite"))
-	if !errors.Is(err, errSQLiteNotYet) || err.Error() != "the SQLite store can't serve yet: access checks still need git's history" {
-		t.Errorf("ZONE_STORE=sqlite: %v; want refused for now", err)
+	if err != nil {
+		t.Errorf("ZONE_STORE=sqlite: %v; want the SQLite store", err)
 	}
 	if o == nil || !o.Caps.History || o.Caps.Remote || o.Caps.Transfer || o.Caps.Upkeep {
 		t.Fatalf("the SQLite opener: %+v", o)

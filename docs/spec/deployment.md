@@ -928,7 +928,8 @@ A build with the tag `sqlitestore` (`go build -tags sqlitestore`; never a releas
 The database is `wiki.db` in the wiki's folder (`ZONE_DATA`), beside `.zone`, which stays a folder of files (settings, sessions, the search index); SQLite keeps `wiki.db-wal` and `wiki.db-shm` beside it; `ZONE_SYNC=off` syncs a write when SQLite's log says, not at each commit.
 Neither build serves the other's folder: a git build refuses a folder holding `wiki.db` (or its `-wal` or `-shm`), which it would commit to git and a push would copy; the SQLite build refuses one holding `.git`, pages or uploads, beside which it would serve an empty wiki.
 It keeps a history, but no remote (`git-remote` is said in the log to be ignored, once at each start and change) and no `export`/`import` of a repository.
-For now it refuses to start, and so does every command: "the SQLite store can't serve yet: access checks still need git's history" (the checks of a name's past and of a wiki's lost users).
+The server and the commands start on it, and the access checks ask its history as they ask git's: a removed user's or space's name its versions hold stays taken (`HistoryHas`), and a `wiki.db` copied without `.zone` and `.zone-format` is no one's to set up where a user's or a visitor's version, or a page in `spaces/`, `private/` or `groups/`, says it had users (Settings that name no user in `docs/spec/users.md`).
+It isn't finished: many reads still go by a page's file on disk (`PagePath`), which it refuses (an error, never "nothing there"), until the storage design's B6.8b3 moves them to the store.
 
 ### The data format
 
