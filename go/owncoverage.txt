@@ -30,7 +30,7 @@ internal/spaces 1768/2218 79.7%
 internal/storage 198/200 99.0%
 internal/storage/storagetest 0/1133 0.0%
 internal/store 1487/1779 83.6%
-internal/taskfiles 1166/1280 91.1%
+internal/taskfiles 1289/1414 91.2%
 internal/tasklogic 424/595 71.3%
 internal/taskmodel 183/190 96.3%
 internal/tasksyntax 537/646 83.1%
