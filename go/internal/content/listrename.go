@@ -331,14 +331,16 @@ func (p *listRenamePlan) scanPages(cn *Content, user access.Asker) error {
 // tasks filed into the folder of its new name, which lands with the
 // list's place's files (FileByListLocked), in that order. A write that
 // fails stops the rest; what was written is committed all the same, other
-// places' files also where the list's place's landing failed.
+// places' pages and task files also where the list's place's landing
+// failed, but not their pins: where the list's registry wasn't placed it
+// keeps its name, and a pin re-pointed would name no list (unpended).
 func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
 	l, name := plan.l, plan.name
 	written, failed, err := cn.writeListRefs(user, plan)
 	if err != nil {
 		return nil, err
 	}
-	refs := len(written) // on disk already: the pages and task files re-pointed
+	refs := len(written) // on disk already: the pages and task files re-pointed, in every place
 	changed := plan.pinsFollow(cn)
 	for _, o := range plan.pins {
 		if failed == nil && (o == l.Owner || slices.Contains(changed, o)) {
@@ -357,10 +359,15 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 		err = cn.TaskFiles.CommitFilesLocked(user, msg, false, mine...)
 	}
 	cn.TaskFiles.Release()
-	if landed := listsLanded(err); landed == nil || pagefiles.WrittenAnyway(landed) || refs == 0 {
+	landed := listsLanded(err)
+	placed := landed == nil || pagefiles.WrittenAnyway(landed)
+	if placed || refs == 0 {
 		err = landed
 	} else { // the registries refused and dropped beside what is on disk: in part
 		err = pagefiles.NotCommitted(pagefiles.WriteFailed(msgListsNotSaved.With().String(), err))
+	}
+	if !placed { // the list keeps its name: no other place's pin follows it
+		theirs = cn.unpended(theirs)
 	}
 	if len(theirs) > 0 {
 		// Whatever became of the list's place's files: theirs are written,
@@ -372,6 +379,19 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 		cn.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
 	}
 	return plan.Done, failed
+}
+
+// unpended: theirs without the registries pending among their files
+// (dropped at Unlock), the places left with none left out.
+func (cn *Content) unpended(theirs []placeFiles) []placeFiles {
+	var kept []placeFiles
+	for _, t := range theirs {
+		t.files = slices.DeleteFunc(slices.Clone(t.files), func(f string) bool { return cn.TaskFiles.Pending(f) })
+		if len(t.files) > 0 {
+			kept = append(kept, t)
+		}
+	}
+	return kept
 }
 
 // writeListRefs writes the pages and the task files of plan, under the
