@@ -164,10 +164,15 @@ func RunHistory(t *testing.T, store string, st storage.Pages, kit HistoryKit) {
 	} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); h, v := make(t); f(t, h, v) })
 	}
+	t.Run("LogOfAMove", func(t *testing.T) {
+		t.Parallel()
+		h, v := kit.Make(t, Rules(), historyMoveSteps(), nil)
+		historyLogOfAMove(t, h, v, false)
+	})
 	t.Run("LogLinesOfAMove", func(t *testing.T) {
 		t.Parallel()
 		h, v := kit.Make(t, Rules(), historyMoveSteps(), nil)
-		waiting("Lines", historyLogLinesOfAMove)(t, h, v)
+		waiting("Lines", func(t *testing.T, h storage.History, v []storage.Version) { historyLogOfAMove(t, h, v, true) })(t, h, v)
 	})
 	t.Run("LogNoFileAndFoldersFile", func(t *testing.T) {
 		t.Parallel()
@@ -222,19 +227,25 @@ func historyMoveSteps() []HistoryStep {
 	}
 }
 
-// LogLinesOfAMove (owed point L-3 of B6.4b): Lines count a move to or
-// from the asked file as a rename does, the lines it changed, never the
-// whole text added; the files' own text, whatever a store's config says.
-// Where a move rewrote most of the text, the stores differ, as the
-// storage design says: git finds no rename (a removal and an addition,
-// its similarity under 50%), SQLite keeps the move Land made (Moved).
-func historyLogLinesOfAMove(t *testing.T, h storage.History, v []storage.Version) {
-	got := historyChanges(t, h, storage.LogAsk{Rel: "b.md", Files: true, Moves: true, Lines: true})
+// LogOfAMove: a Log of a file moved twice hands out both moves (Moved,
+// with the name it came from). LogLinesOfAMove (owed point L-3 of B6.4b),
+// the same with lines: Lines count a move to or from the asked file as a
+// rename does, the lines it changed, never the whole text added; the
+// files' own text, whatever a store's config says. Where a move rewrote
+// most of the text, the stores differ, as the storage design says: git
+// finds no rename (a removal and an addition, its similarity under 50%),
+// SQLite keeps the move Land made (Moved).
+func historyLogOfAMove(t *testing.T, h storage.History, v []storage.Version, lines bool) {
+	got := historyChanges(t, h, storage.LogAsk{Rel: "b.md", Files: true, Moves: true, Lines: lines})
 	if len(got) != 2 || got[0].ID != v[2] || got[1].ID != v[1] {
-		t.Fatalf("Log of b.md with Lines: %+v, want v2 and v1", got)
+		t.Fatalf("Log of b.md (Lines %v): %+v, want v2 and v1", lines, got)
+	}
+	added, deleted := 0, 0
+	if lines {
+		added, deleted = 1, 1
 	}
 	for i, want := range []storage.FileChange{
-		{Rel: "c.md", How: storage.Moved, From: "b.md", Added: 1, Deleted: 1},
+		{Rel: "c.md", How: storage.Moved, From: "b.md", Added: added, Deleted: deleted},
 		{Rel: "b.md", How: storage.Moved, From: "a.md"},
 	} {
 		if f := got[i].Files; len(f) != 1 || f[0] != want {

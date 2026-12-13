@@ -13,8 +13,9 @@ import (
 )
 
 // The history's stamp moves with every Landing, a version of removals
-// alone too (which raises no counter), and with a draft; it holds where
-// nothing landed; a store that fails answers an error.
+// alone too, a draft, and the removal of a draft never landed (no
+// version's files change, Unversioned does); it holds where nothing
+// landed; a store that fails answers an error.
 func TestSqlitestoreHistoryStampMovesWithEveryLanding(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -38,6 +39,9 @@ func TestSqlitestoreHistoryStampMovesWithEveryLanding(t *testing.T) {
 		{User: "alice", Message: "a", Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("# A\n")}}},
 		{User: "alice", Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("# A\ndraft\n")}}},
 		{User: "alice", Message: "gone", Writes: []storage.Write{{Rel: "a.md"}}},
+		// a draft never landed, dropped: no version's files change, Unversioned does
+		{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "d.md", Text: storagetest.Text("# D\n")}}},
+		{User: "bob", Message: "drop", Writes: []storage.Write{{Rel: "d.md"}}},
 	} {
 		if _, err := s.Land(ctx, l); err != nil {
 			t.Fatal(err)

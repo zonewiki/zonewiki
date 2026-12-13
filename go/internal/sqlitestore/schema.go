@@ -16,8 +16,8 @@ const SchemaVersion = 1
 // schemaSQL: the tables of a new database, run once in the transaction
 // that sets user_version (Open). What each table is for:
 //
-//   - meta: 'stamp', the counter every write raises, and 'store', a random
-//     id that is part of every stamp the store hands out.
+//   - meta: 'stamp', the counter every write and removal raises, and
+//     'store', a random id that is part of every stamp the store hands out.
 //   - blobs: bytes by their sha256, shared by now and by every version;
 //     up to 1 MiB in data, a larger one in chunks of 1 MiB (data NULL), so
 //     no read holds a whole upload. enc: how the bytes are kept (0: as

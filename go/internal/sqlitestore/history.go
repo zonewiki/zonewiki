@@ -163,9 +163,8 @@ func (s *Store) Head(ctx context.Context) (storage.Version, error) {
 	return versionID(id.Int64), nil
 }
 
-// Stamp: storage.History's Stamp: the counter every write raises and the
-// newest version (a Landing of removals alone raises no counter), in one
-// stamp with the store's id.
+// Stamp: storage.History's Stamp: the counter every write and removal
+// raises and the newest version, in one stamp with the store's id.
 func (s *Store) Stamp(ctx context.Context) (storage.Stamp, error) {
 	if err := ctx.Err(); err != nil {
 		return storage.Stamp{}, err

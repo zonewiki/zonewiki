@@ -331,6 +331,7 @@ func (s *Store) place(ctx context.Context, ld *landing, w storage.Write) (storag
 		if n, err := res.RowsAffected(); err != nil || n != 1 {
 			return storage.Stamp{}, errors.Join(err, fmt.Errorf("%q: %w", w.Rel, storage.ErrNotExist))
 		}
+		ld.next++ // the history's stamp moves: a draft never landed, gone, makes no version
 		return storage.Stamp{}, nil
 	}
 	if err := clashes(ctx, ld.tx, w.Rel); err != nil {
