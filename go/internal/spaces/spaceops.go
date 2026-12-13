@@ -1395,8 +1395,7 @@ func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func
 	folder := place.UserFolder(user.Name) + "/" + name
 	var regs [2]*taskfiles.Registry
 	for i, o := range []access.Owner{mine, space} {
-		rel := path.Join(filepath.ToSlash(sps.TaskFiles.Folder(o)), taskfiles.DirName)
-		reg, err := access.StrictRegistry(sps.TaskFiles.ListsPath(o), rel)
+		reg, err := sps.TaskFiles.StrictRegistry(o)
 		if err != nil {
 			return nil, nil, sps.privateListsUnread(folder, err)
 		}

@@ -40,6 +40,7 @@
 package access
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -103,87 +104,97 @@ func (ac *Access) privateTop(folder string) bool {
 // task's owner; for an id no task has, its dialog's uploader's own space
 // (ClaimUnsaved), where the files a new task's dialog sends wait for the
 // task and are committed as theirs alone; else the main space's (a task
-// deleted for good there).
-func (ac *Access) taskFilesOwner(id string) Owner {
-	if t := ac.TaskFiles.Find(id); t != nil && t.ID == id {
-		return t.Owner
+// deleted for good there). ok false while a task file can't be read
+// (FindStrict's error): the task may be in it, so whose they are can't be
+// told, and they are no one's.
+func (ac *Access) taskFilesOwner(id string) (owner Owner, ok bool) {
+	t, err := ac.TaskFiles.FindStrict(id)
+	switch {
+	case err != nil:
+		return taskmodel.SharedOwner, false
+	case t != nil && t.ID == id:
+		return t.Owner, true
 	}
 	if by := ac.UnsavedBy(id); by != "" {
-		return taskmodel.UserOwner(by)
+		return taskmodel.UserOwner(by), true
 	}
-	return taskmodel.SharedOwner
+	return taskmodel.SharedOwner, true
 }
 
 // KeptFolder: where the uploads of p are on disk, relative to the wiki:
 // a page's place's as uploads says; a task's (PlaceOfTask) in the
 // folder of the task's space (taskFilesOwner), whose address uploads
-// keeps. ok false for no one's, which keeps none, and for a task whose
-// id is no folder's name (place.TaskFolderRE: "../lists" would name a
-// list's folder, whose task files the file rule takes).
+// keeps. ok false for no one's, which keeps none, for a task whose id is
+// no folder's name (place.TaskFolderRE: "../lists" would name a list's
+// folder, whose task files the file rule takes), and while whose a task's
+// files are can't be told (taskFilesOwner).
 func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 	if p.Kind == place.OfTask {
 		if !place.TaskFolderRE.MatchString(p.Name) {
 			return "", false
 		}
-		return place.TaskFilesFolder(ac.taskFilesOwner(p.Name), p.Name) + "/_assets", true
+		owner, ok := ac.taskFilesOwner(p.Name)
+		return place.TaskFilesFolder(owner, p.Name) + "/_assets", ok
 	}
 	return p.Uploads()
 }
 
-// TaskFolderAnywhere: some space's folder holds a folder of the task id's
-// files (_tasks/files/<id> at the top or in spaces/*/), as the file system
-// spells it: an id whose files are there, a deleted task's among them;
-// and where the folders can't be listed (TaskFilesFolders' error) or one
-// can't be looked into (anything but "not there").
+// TaskFolderAnywhere: some space's folder holds files of the task id's
+// (_tasks/files/<id>/_assets at the top or in spaces/*/), as the file
+// system spells it: an id whose files are there, a deleted task's among
+// them; and where the folders can't be listed (TaskFilesFolders' error) or
+// one can't be looked into, or is reached through a link (the store's
+// List: anything but "nothing there").
 func (ac *Access) TaskFolderAnywhere(id string) bool {
 	folders, err := ac.TaskFilesFolders()
 	if err != nil {
 		return true
 	}
+	files := ac.wikiPages().Files()
 	for _, folder := range folders {
-		if _, err := os.Lstat(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder), id)); !errors.Is(err, os.ErrNotExist) {
+		held, err := files.List(context.Background(), folder+"/"+id+"/_assets")
+		if err != nil || len(held) > 0 {
 			return true
 		}
 	}
 	return false
 }
 
-// TaskFilesFolders: every space's folder of tasks' files that is there
+// TaskFilesFolders: every space's folder of tasks' files there may be
 // (_tasks/files at the top, spaces/<name>/_tasks/files,
 // spaces/~/<user>/_tasks/files), relative to the wiki, as the file system
-// spells them; with an error where a folder can't be looked at (those
-// found so far then).
+// spells them: of each folder the store holds something in
+// (foldersOnDisk); with an error where those can't be listed (those found
+// so far then).
 func (ac *Access) TaskFilesFolders() ([]string, error) {
 	out := []string{place.TaskFilesDir}
 	folders, err := ac.foldersOnDisk()
 	for _, folder := range folders {
-		_, serr := os.Stat(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder), filepath.FromSlash(place.TaskFilesDir)))
-		if serr == nil {
-			out = append(out, folder+"/"+place.TaskFilesDir)
-		} else if !errors.Is(serr, os.ErrNotExist) && err == nil {
-			err = serr
-		}
+		out = append(out, folder+"/"+place.TaskFilesDir)
 	}
 	return out, err
 }
 
 // foldersOnDisk: the folders in spaces/ and in spaces/~/ as the file
 // system spells them, relative to the wiki (spaces/dev, spaces/~/alice),
-// whoever's they are or not: not spaces/~ itself, nor a file. An error
-// where spaces/ or spaces/~/ is there and can't be listed: never "none".
+// whoever's they are or not, that hold a file (the store's Folders: a
+// folder holding nothing holds no task's files): not spaces/~ itself. An
+// error where spaces/ or spaces/~/ is there and can't be listed: never
+// "none".
 func (ac *Access) foldersOnDisk() ([]string, error) {
 	var out []string
 	for _, dir := range []string{place.SpacesDir, place.UsersDir} {
-		entries, err := os.ReadDir(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)))
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
+		folders, err := ac.wikiPages().Folders(context.Background(), dir)
+		if err != nil {
 			return out, fmt.Errorf("%s/ can't be listed: %w", dir, err)
 		}
-		for _, e := range entries {
-			if e.IsDir() && dir+"/"+e.Name() != place.UsersDir {
-				out = append(out, dir+"/"+e.Name())
+		for _, f := range folders {
+			if f != place.UsersDir {
+				out = append(out, f)
 			}
 		}
 	}
+	slices.Sort(out)
 	return out, nil
 }
 
@@ -468,13 +479,6 @@ func (ac *Access) madeSpacesOnDisk() ([]string, error) {
 		}
 	}
 	return names, err
-}
-
-// spacesFolderStat: spaces/ as it is on disk (nil when it isn't there),
-// whose time changes when a folder in it comes or goes.
-func (ac *Access) spacesFolderStat() os.FileInfo {
-	st, _ := os.Stat(filepath.Join(ac.Cfg.Data, place.SpacesDir))
-	return st
 }
 
 // privateNameRE: a page's or file's path in a user's or a group's folder

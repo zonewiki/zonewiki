@@ -180,6 +180,7 @@ Tasks are closed, not deleted.
 Who made a task (or an owner of its space) can remove a closed one with **Delete for good…** in its ⋯ menu, for a task made by mistake.
 
 Most actions show a notice with **Undo**; **Ctrl+Z** does the same while it shows.
+While a task file of the wiki can't be read, undoing a **Delete for good…** and saving a new task (its dialog picked the task's id when it opened) are refused ("please retry"), as an import is: whether the id is already a task's can't be told.
 
 ### Quick actions
 

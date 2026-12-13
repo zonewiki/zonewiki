@@ -6,11 +6,7 @@
 package access
 
 import (
-	"errors"
-	"io/fs"
-	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasksyntax"
@@ -24,7 +20,7 @@ import (
 // whether or not it has a file and whatever the groups are called: a list
 // is the space's, whoever its members are.
 // Kept as read (spaceLists) for as long as the spaces' folders are the
-// same ones and the look at the files it was read from is the same
+// same ones and the stamps of the files it was read from are the same
 // (spaceListsLook): spaces/ is listed, but no registry read again while
 // nothing changed. The folders are listed, not told by spaces/'s time: a
 // folder made within one tick of the file system's clock, or while the
@@ -58,30 +54,23 @@ func (ac *Access) spaceListNames() (names map[string][]Owner, ok bool) {
 }
 
 // spaceListsLook: a word that is another one when the spaces' lists may
-// have changed: spaces/ itself, the main space's registry and each of
-// spaces' by its time and size (a change by hand too), and the task
-// store's count of its own writes to them (Word: two within one tick of
-// the file system's clock). A look at each file, not a read. sure false
+// have changed: the main space's registry and each of spaces' by its stamp
+// (taskfiles' RegistryStamp: the store's look at the file, a change by
+// hand too, a file put in its place), and the task store's count of its
+// own writes to them (Word). A look at each file, not a read. sure false
 // where a registry couldn't be looked at (an error but "not there"): the
 // word then says nothing, and what is read by it is not kept, so the
 // next look reads again rather than keeping names a blank stood for.
 func (ac *Access) spaceListsLook(spaces []string) (word string, sure bool) {
 	var b strings.Builder
 	sure = true
-	add := func(st os.FileInfo) {
-		if st != nil {
-			b.WriteString(strconv.FormatInt(st.ModTime().UnixNano(), 36) + ":" + strconv.FormatInt(st.Size(), 36))
-		}
-		b.WriteByte(' ')
-	}
-	add(ac.spacesFolderStat())
 	var places []taskfiles.Place
 	for _, owner := range tasksyntax.SpaceListOwners(spaces) {
-		st, err := os.Stat(ac.TaskFiles.ListsPath(owner))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		stamp, err := ac.TaskFiles.RegistryStamp(owner)
+		if err != nil {
 			sure = false
 		}
-		add(st)
+		b.WriteString(stamp + " ")
 		places = append(places, taskfiles.Place{Owner: owner})
 	}
 	return b.String() + ac.TaskFiles.Word(taskfiles.Everyone, places), sure

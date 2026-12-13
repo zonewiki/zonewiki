@@ -109,18 +109,37 @@ func (s *Store) dirs(who asker.Asker, owner Owner) []string {
 // listedDirs: dirs, and the error of a lists folder that is there and
 // can't be listed (none where there is no such folder), or holds a link
 // (a link to a list's folder or in one: the store reads through none, so
-// its tasks can't be told): its lists' tasks are not among them. A list's
-// folder is one that holds something (as git keeps folders). Through the
-// store's Entries, which hands out a link as one and names a folder it
-// couldn't list.
+// its tasks can't be told): its lists' tasks are not among them
+// (taskFoldersOf).
 func (s *Store) listedDirs(owner Owner) ([]string, error) {
-	out := []string{s.Dir(owner)}
+	f, err := s.taskFoldersOf(owner)
+	return f.dirs, err
+}
+
+// taskFolders: an owner's task folders as one walk of the store found
+// them: Dir, then each list's folder, A–Z; what lies in them by rel, each
+// with its stamp (a link as one); and each folder's archives, with the
+// error of a link in an archive's name: what a view's Stamp looks at and a
+// write's Files lists, without a look or a listing more.
+type taskFolders struct {
+	dirs     []string
+	files    map[string]storage.Entry
+	archived map[string][]string
+	linked   map[string]error
+}
+
+// taskFoldersOf: owner's task folders (taskFolders), by one walk of the
+// store's Entries, which hands out a link as one and names a folder it
+// couldn't list; the error of a lists folder that is there and can't be
+// listed or holds a link. A list's folder is one that holds something (as
+// git keeps folders).
+func (s *Store) taskFoldersOf(owner Owner) (taskFolders, error) {
+	out := taskFolders{dirs: []string{s.Dir(owner)}, files: map[string]storage.Entry{}, archived: map[string][]string{}, linked: map[string]error{}}
 	lists := filepath.Join(s.Dir(owner), ListsDirName)
 	rel, err := s.relOf(lists)
 	if err != nil {
 		return out, err
 	}
-	seen := map[string]bool{}
 	var link error
 	// The lists folder's own entry too (In its owner's folder): a link there
 	// is under no folder Under walks.
@@ -130,15 +149,33 @@ func (s *Store) listedDirs(owner Owner) ([]string, error) {
 		if e.Kind == storage.KindLink && (ok || e.Rel == rel) {
 			link = cmp.Or(link, fmt.Errorf("%s: a link, which the store reads through none", e.Rel))
 		}
-		name, below, _ := strings.Cut(inside, "/")
-		if ok && below != "" && !seen[name] {
-			seen[name] = true
-			out = append(out, filepath.Join(lists, name))
+		out.files[e.Rel] = e
+		if name, below, _ := strings.Cut(inside, "/"); ok && below != "" {
+			if dir := filepath.Join(lists, name); !slices.Contains(out.dirs, dir) {
+				out.dirs = append(out.dirs, dir)
+			}
+		}
+		if base := path.Base(e.Rel); strings.HasPrefix(base, "closed-") && archiveNameRE.MatchString(base) {
+			p := filepath.Join(s.Root(), filepath.FromSlash(e.Rel))
+			if dir := filepath.Dir(p); e.Kind == storage.KindLink {
+				out.linked[dir] = cmp.Or(out.linked[dir], fmt.Errorf("%s: a link, which the store reads through none", e.Rel))
+			} else {
+				out.archived[dir] = append(out.archived[dir], p)
+			}
 		}
 		return true
 	})
-	slices.Sort(out[1:])
+	slices.Sort(out.dirs[1:])
 	return out, cmp.Or(err, link)
+}
+
+// archives: the archives in the folder dir as the walk found them
+// (archivesListed's answer), sorted; the error of a link in an archive's
+// name.
+func (f taskFolders) archives(dir string) ([]string, error) {
+	out := slices.Clone(f.archived[dir])
+	sort.Strings(out)
+	return out, f.linked[dir]
 }
 
 // The files of one folder: its open tasks, this month's closed ones (and
@@ -230,10 +267,10 @@ func (s *Store) Files(owners []Owner) ([]File, error) {
 	var out []File
 	var unlisted error
 	for _, o := range owners {
-		dirs, err := s.listedDirs(o)
+		folders, err := s.taskFoldersOf(o)
 		unlisted = cmp.Or(unlisted, err)
-		for _, d := range dirs {
-			archives, err := s.archivesListed(d)
+		for _, d := range folders.dirs {
+			archives, err := folders.archives(d)
 			unlisted = cmp.Or(unlisted, err)
 			for _, p := range append([]string{openIn(d), closedIn(d)}, archives...) {
 				out = append(out, File{p, o})

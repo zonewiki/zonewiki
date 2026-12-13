@@ -270,17 +270,17 @@ func (s *Store) ReadAllStrict(user asker.Asker) (open, closed []*Task, err error
 	defer s.view.RUnlock()
 	open, closed = []*Task{}, []*Task{}
 	for _, o := range s.Owners(user) {
-		dirs, err := s.listedDirs(o)
+		folders, err := s.taskFoldersOf(o)
 		if err != nil {
 			oplog.Logf("task files: %v", err)
 			return nil, nil, ErrCorrupt
 		}
-		a, err := s.readDirs(dirs, true, oneFile(openIn))
+		a, err := s.readDirs(folders.dirs, true, oneFile(openIn))
 		if err != nil {
 			return nil, nil, err
 		}
-		c, err := s.readDirs(dirs, true, func(dir string) ([]string, error) {
-			archives, err := s.archivesListed(dir)
+		c, err := s.readDirs(folders.dirs, true, func(dir string) ([]string, error) {
+			archives, err := folders.archives(dir)
 			return append(archives, closedIn(dir)), err
 		})
 		if err != nil {

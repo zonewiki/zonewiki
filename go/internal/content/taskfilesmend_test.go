@@ -199,9 +199,10 @@ func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 }
 
 // Where a space's folder of tasks' files can't be looked into (the main
-// space's is a file here, which root can't read through either), whether
-// it holds a folder of an id can't be told: a dialog's upload doesn't
-// claim the id, nor is a task created under it, as if its files were there.
+// space's, its mode taken away), whether it holds a folder of an id can't
+// be told: a dialog's upload doesn't claim the id, nor is a task created
+// under it, as if its files were there. (A file in its place holds no
+// folder: the store says nothing is there.)
 func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
 	t.Parallel()
 	cn := pastContentTaskPastWiki(t)
@@ -209,10 +210,7 @@ func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
 	if !cn.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000aaaa") {
 		t.Fatal("alice doesn't claim a new id")
 	}
-	files := filepath.Join(cn.Cfg.Data, "_tasks", "files")
-	if err := os.Rename(files, files+"-away"); err != nil || os.WriteFile(files, nil, 0o644) != nil {
-		t.Fatal("_tasks/files as a file")
-	}
+	modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, "_tasks", "files"))
 	if cn.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000bbbb") {
 		t.Error("a dialog's upload claims an id while _tasks/files can't be looked into")
 	}

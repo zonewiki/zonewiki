@@ -460,7 +460,7 @@ func everyoneLiteral(x ast.Node) (string, bool) {
 // everyoneReads: the Store's exported reads that ask no one: they read as
 // Everyone, every owner's tasks (or owner's, whoever asks), or every
 // owner's names, files or task ids (EveryOwner, Files, IDsLocked).
-var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FindEachStrict", "FindStrict", "IDsLocked", "OpenOf", "OwnerTasksStrict", "Unfiled"}
+var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FindEachStrict", "FindStrict", "IDsLocked", "OpenOf", "OwnerHolds", "OwnerTasksStrict", "Unfiled"}
 
 // everyoneReadsByPath: taskfiles.Store's methods that read the tasks
 // of a file by its path, asking no one. Any owner's path is to be had

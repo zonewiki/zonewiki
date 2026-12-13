@@ -171,10 +171,8 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 			}
 			unreadable(t, p)
 		},
-		"a list folder": func(t *testing.T, wk *spacesTestWiki) {
-			if err := os.MkdirAll(filepath.Join(wk.TaskFiles.Dir(shedOwner), "lists", "stray"), 0o700); err != nil {
-				t.Fatal(err)
-			}
+		"a list folder": func(t *testing.T, wk *spacesTestWiki) { // one that holds something, as git keeps folders
+			makePrivateLeftover(t, filepath.Join(wk.TaskFiles.Dir(shedOwner), "lists", "stray"), "note.md")
 		},
 		"a task in no list": func(t *testing.T, wk *spacesTestWiki) {
 			spacesWriteTasks(t, wk, shedOwner, &access.Task{ID: "s1", Title: "dig", List: "todo", Owner: shedOwner}, &access.Task{ID: "s9", Title: "lost", Owner: shedOwner})

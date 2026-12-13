@@ -443,26 +443,34 @@ func (s *Store) Word(who asker.Asker, places []Place) string {
 // every folder. By the files' stamps (storage.Stamp), so a change by hand
 // counts as one of Zonewiki's does; a file the store couldn't look at
 // (other than not there) by a word that never repeats, so a page never
-// takes a state it can't read for unchanged. It costs a look at each file,
-// not a read.
+// takes a state it can't read for unchanged. It costs one walk of each
+// owner's task folders (taskFoldersOf), whose entries carry the stamps:
+// not a read, nor a look at each file again.
 func (s *Store) Stamp(user asker.Asker) string {
 	last := s.Now().AddDate(0, -1, 0).Format("2006-01")
 	var b strings.Builder
-	add := func(path string) {
-		info, err := s.stat(path)
-		switch {
-		case err == nil:
-			b.WriteString(info.At.String())
-		case !errors.Is(err, storage.ErrNotExist):
-			b.WriteString("!" + strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatInt(s.unsaid.Add(1), 36))
-		}
-		b.WriteByte(' ')
+	unsaid := func() string {
+		return "!" + strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatInt(s.unsaid.Add(1), 36)
 	}
 	var places []Place
 	for _, o := range s.Owners(user) {
 		places = append(places, Place{Owner: o, Every: true})
+		folders, err := s.taskFoldersOf(o)
+		if err != nil {
+			b.WriteString(unsaid())
+		}
+		add := func(path string) {
+			rel, _ := s.relOf(path)
+			switch e, ok := folders.files[rel]; {
+			case ok && e.Kind == storage.KindLink:
+				b.WriteString(unsaid())
+			case ok:
+				b.WriteString(e.At.String())
+			}
+			b.WriteByte(' ')
+		}
 		add(s.ListsPath(o))
-		for _, d := range s.dirs(user, o) {
+		for _, d := range folders.dirs {
 			b.WriteString(filepath.Base(d))
 			b.WriteByte('=')
 			add(openIn(d))

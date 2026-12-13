@@ -57,12 +57,11 @@ var accessExports = []string{
 	"Access.ChangeGrants", "Access.Closed", "Access.EditSpaceFile", "Access.GrantsPath", "Access.GuidePage",
 	"Access.GuidePulls", "Access.KeepsUnsaved", "Access.LoadUnsaved", "Access.Member",
 	"Access.NamesListUnseen", "Access.PlaceMark", "Access.ReadGuidePulls", "Access.SpaceLists", "Access.UnsavedFiles",
-	"Access.WriteUnsaved", "OwnerHeld.Any", "OwnerHeld.Lists", "OwnerHeld.Loose",
-	"OwnerHeld.OneLoose", "OwnerHeld.Open", "OwnerHeld.Tasks", "PastSeer.Ac", "PastSeer.At", "PastSeer.Seer",
+	"Access.WriteUnsaved", "PastSeer.Ac", "PastSeer.At", "PastSeer.Seer",
 	"AccountGone", "Deref", "EntryWords", "ErrReadOnly", "GroupSpaceEntries", "HoldsFolders", "HomeText",
 	"ListWords", "MemberChoicesOf", "MemberWords", "Missing", "SafeSlug", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",
 	"PastSeer", "PlaceIcon", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText", "SpacePlace", "SpacesFolderKey",
-	"SpaceTopByName", "StrictRegistry", "UnreadableTasks", "UploadedBy", "UsersNamed",
+	"SpaceTopByName", "UnreadableTasks", "UploadedBy", "UsersNamed",
 	// The rest that no door uses (4.4): the type and its embedded store,
 	// Place's former methods the doors didn't call (Finds, Own,
 	// RestoredBy), the wiki's helpers and the messages of its refusals, which
@@ -72,7 +71,7 @@ var accessExports = []string{
 	"MsgListGroupNotMember", "MsgListNoPrivateSpace", "MsgNoPage", "MsgNoPrivate", "MsgPlaceWhoNobody",
 	"MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceGuide", "MsgSpaceName", "MsgSpaceReadsOnly",
 	"MsgSpaceTitleBad", "MsgVisitor", "NamesList", "PlaceName", "PullsNearestFirst", "ReplaceName", "SaysListCameTo",
-	"WritersOf", "UnreadableTasks.Error",
+	"WritersOf",
 	// The fields of WritersOf.
 	"WritersOf.Names", "WritersOf.Readers",
 }

@@ -745,7 +745,8 @@ func (ac *Access) inPlaceTasks(rel string, p place.Place) bool {
 // (taskFilesOwner), and no one in any other folder (one it left, a copy
 // made by hand, a carry cut off). The history is seesTaskFilesPast's.
 func (ac *Access) seesTaskFilesAt(user Asker, id string, p place.Place) bool {
-	return ac.SeesTaskFiles(user, id) && p == ac.OwnerPlace(ac.taskFilesOwner(id))
+	owner, ok := ac.taskFilesOwner(id)
+	return ok && ac.SeesTaskFiles(user, id) && p == ac.OwnerPlace(owner)
 }
 
 // CarriedWith: rel, a change of the commit whose changes are changes, is

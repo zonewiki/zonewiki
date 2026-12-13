@@ -208,6 +208,10 @@ func TestSharePrivateRefusesTaskFilesItCantCarry(t *testing.T) {
 			if err := os.MkdirAll(filepath.Join(dir(wk), "lists/stray"), 0o777); err != nil {
 				t.Fatal(err)
 			}
+			// One that holds something, as git keeps folders.
+			if err := os.WriteFile(filepath.Join(dir(wk), "lists/stray/note.md"), nil, 0o666); err != nil {
+				t.Fatal(err)
+			}
 			return "a list folder stray"
 		},
 	} {

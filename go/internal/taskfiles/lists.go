@@ -323,6 +323,22 @@ func (s *Store) readRegistry(owner Owner) ([]byte, error) {
 	return raw, err
 }
 
+// RegistryStamp: the stamp of owner's registry as the store looks at it
+// (storage.Stamp, its String), "" where there is none: a word that is
+// another one when the file changed, by hand too, without reading it. The
+// error where the store couldn't look (a link on the way, one it can't
+// search), never "none".
+func (s *Store) RegistryStamp(owner Owner) (string, error) {
+	info, err := s.stat(s.ListsPath(owner))
+	switch {
+	case errors.Is(err, storage.ErrNotExist):
+		return "", nil
+	case err != nil:
+		return "", err
+	}
+	return info.At.String(), nil
+}
+
 // ReadListsStrict: owner's registry, for a write: a file that is there but
 // unusable is ErrCorrupt, never an empty registry (a write would then drop
 // every list).

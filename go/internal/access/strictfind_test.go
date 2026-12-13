@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -33,6 +34,32 @@ func TestAClaimIsRefusedWhileATaskFileCantBeRead(t *testing.T) {
 	}
 }
 
+// While a task file can't be read, whose an id's files are can't be told
+// (the task may be in it, someone else's): no folder keeps them
+// (KeptFolder) and no one sees them (SeesTaskFiles), not even the dialog's
+// uploader who claimed the id before.
+func TestATasksFilesAreNoOnesWhileATaskFileCantBeRead(t *testing.T) {
+	t.Parallel()
+	ac := opsAccess(t)
+	alice := AsUser("alice")
+	const id = "0a1b2c3d-0000-4000-8000-00000000cccc"
+	if !ac.ClaimUnsaved(alice, id) {
+		t.Fatal("a free id isn't claimed")
+	}
+	if _, ok := ac.KeptFolder(place.PlaceOfTask(id)); !ok || !ac.SeesTaskFiles(alice, id) {
+		t.Fatal("the claimed id's files aren't the uploader's")
+	}
+	path := ac.TaskFiles.OpenPath(taskmodel.SpaceOwner("garden"))
+	putTestFile(t, ac, strictFindRel(t, ac, path), oneTaskJSON)
+	modetest.Unreadable(t, path)
+	if got, ok := ac.KeptFolder(place.PlaceOfTask(id)); ok {
+		t.Errorf("kept in %s while a task file can't be read", got)
+	}
+	if ac.SeesTaskFiles(alice, id) {
+		t.Error("seen by the uploader while a task file can't be read")
+	}
+}
+
 // strictFindRel: path relative to ac's data folder.
 func strictFindRel(t *testing.T, ac *Access, path string) string {
 	t.Helper()
@@ -58,5 +85,77 @@ func TestTheSpacesListNamesArentKeptPastARegistryThatCantBeLookedAt(t *testing.T
 	modetest.Unreadable(t, filepath.Dir(reg))
 	if names, ok := ac.spaceListNames(); ok {
 		t.Errorf("the names kept from before: %v", names)
+	}
+}
+
+// The spaces' list names are kept by the registries' stamps (the store's
+// look at a file, which tells one put in its place apart): a registry
+// replaced by hand with one of the same size and time is read again, its
+// names not the old ones.
+func TestTheSpacesListNamesAreReadAgainWhenARegistryIsReplaced(t *testing.T) {
+	t.Parallel()
+	ac := opsAccess(t)
+	reg := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("garden"))
+	putTestFile(t, ac, strictFindRel(t, ac, reg), `{"lists":[{"name":"beds"}]}`)
+	if names, ok := ac.spaceListNames(); !ok || names["beds"] == nil {
+		t.Fatalf("the names read: %v, %v", names, ok)
+	}
+	st, err := os.Stat(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(reg+".new", []byte(`{"lists":[{"name":"weed"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(reg+".new", st.ModTime(), st.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(reg+".new", reg); err != nil {
+		t.Fatal(err)
+	}
+	if names, ok := ac.spaceListNames(); !ok || names["weed"] == nil || names["beds"] != nil {
+		t.Errorf("the names after the registry was replaced: %v, %v", names, ok)
+	}
+}
+
+// Whether some space's folder holds files of a task id is read through
+// the store: files in the main space's, a made space's or a user's folder
+// are there; so is what can't be told, a folder reached through a link
+// (the store reads through none) or one it can't look into; nothing is
+// there only where nothing is.
+func TestATaskFolderAnywhereIsReadThroughTheStore(t *testing.T) {
+	t.Parallel()
+	const id = "0a1b2c3d-0000-4000-8000-00000000dddd"
+	for _, c := range []struct {
+		name string
+		put  func(t *testing.T, ac *Access)
+		want bool
+	}{
+		{"none", func(*testing.T, *Access) {}, false},
+		{"a made space's", func(t *testing.T, ac *Access) {
+			putTestFile(t, ac, "spaces/garden/_tasks/files/"+id+"/_assets/a.png", "png")
+		}, true},
+		{"a user's", func(t *testing.T, ac *Access) {
+			putTestFile(t, ac, "spaces/~/alice/_tasks/files/"+id+"/_assets/a.png", "png")
+		}, true},
+		{"through a link", func(t *testing.T, ac *Access) {
+			away := t.TempDir()
+			mustDo(t, os.MkdirAll(filepath.Join(away, "_assets"), 0o755))
+			mustDo(t, os.WriteFile(filepath.Join(away, "_assets", "a.png"), nil, 0o644))
+			mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "_tasks/files"), 0o755))
+			mustDo(t, os.Symlink(away, filepath.Join(ac.Cfg.Data, "_tasks/files", id)))
+		}, true},
+		{"a folder it can't look into", func(t *testing.T, ac *Access) {
+			putTestFile(t, ac, "spaces/garden/_tasks/files/other/_assets/a.png", "png")
+			modetest.Unreadable(t, filepath.Join(ac.Cfg.Data, "spaces/garden/_tasks/files"))
+		}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ac := opsAccess(t)
+			c.put(t, ac)
+			if got := ac.TaskFolderAnywhere(id); got != c.want {
+				t.Errorf("TaskFolderAnywhere = %v", got)
+			}
+		})
 	}
 }

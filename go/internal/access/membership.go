@@ -55,7 +55,8 @@ func AsUser(name string) Asker { return askerpkg.User(name) }
 // pasted for the id it made up) they are who put the first one there's
 // alone (UnsavedBy), as theirs as their private place is; once there is
 // none any more (deleted for good: the files stay, for the undo) no one's.
-// A wiki not named yet has no users: no one's.
+// A wiki not named yet has no users: no one's; and while a task file can't
+// be read (FindStrict's error), no one's either.
 func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
 	if user.Name == store.Visitor || !place.TaskFolderRE.MatchString(id) {
 		return false
@@ -64,7 +65,11 @@ func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
 	if u := s.Users[user.Name]; u == nil || u.Disabled {
 		return false
 	}
-	if t := ac.TaskFiles.Find(id); t != nil {
+	t, err := ac.TaskFiles.FindStrict(id)
+	switch {
+	case err != nil: // the task may be in a file that can't be read
+		return false
+	case t != nil:
 		// An id in another case is no task's (its folder is another, or on a
 		// file system that ignores case the task's: no way in either way).
 		return t.ID == id && ac.CanSeeTask(user, t)
@@ -179,7 +184,9 @@ func (ac *Access) AdminAt(user Asker, p place.Place) bool {
 // (taskFilesOwner: an unsaved task's, its uploader's own); else p.
 func (ac *Access) listedAs(p place.Place, user Asker) place.Place {
 	if p.Kind == place.OfTask && ac.SeesTaskFiles(user, p.Name) {
-		return ac.OwnerPlace(ac.taskFilesOwner(p.Name))
+		if owner, ok := ac.taskFilesOwner(p.Name); ok {
+			return ac.OwnerPlace(owner)
+		}
 	}
 	return p
 }

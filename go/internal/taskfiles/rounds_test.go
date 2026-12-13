@@ -3,6 +3,7 @@ package taskfiles
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/asker"
@@ -143,4 +144,30 @@ func BenchmarkAnOrdinaryChange(b *testing.B) {
 		change()
 	}
 	b.ReportMetric(float64(Parsed()-parsedBefore)/float64(b.N), "parses/op")
+}
+
+// BenchmarkTheTaskFoldersListed: what a view's Stamp and a write's Files
+// cost in folder listings, in benchWiki with 3000 pages at the wiki's top
+// beside it (the listings walk from the task folders, never the top).
+func BenchmarkTheTaskFoldersListed(b *testing.B) {
+	f, _ := benchWiki(b)
+	for i := range 3000 {
+		if err := os.WriteFile(filepath.Join(f.root, fmt.Sprintf("page-%d.md", i)), []byte("# Page\n"), 0o644); err != nil {
+			b.Fatal(err)
+		}
+	}
+	alice := asker.User("alice")
+	owners := f.Owners(alice)
+	b.Run("Stamp", func(b *testing.B) {
+		for range b.N {
+			_ = f.Stamp(alice)
+		}
+	})
+	b.Run("Files", func(b *testing.B) {
+		for range b.N {
+			if _, err := f.Files(owners); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }

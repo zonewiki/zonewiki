@@ -1,6 +1,7 @@
 package taskfiles
 
 import (
+	"strings"
 	"testing"
 	"zonewiki/internal/storage"
 )
@@ -13,10 +14,11 @@ var OpenTasksFilesStore func(root string, rules storage.NameRules) (storage.File
 
 // tasksFilesRules: the name rules of the tests' store: the task files and
 // registries of the owners keeperOf knows (TaskRel), as the wiki's file
-// rule takes them; a page anywhere.
+// rule takes them, and a file in no "_" folder (a page's, as the wiki's
+// rule takes one put by hand in a page's folder); a page anywhere.
 var tasksFilesRules = storage.NameRules{
 	Page: func(string) bool { return true },
-	File: func(rel string) bool { return TaskRel(rel, keeperOf) },
+	File: func(rel string) bool { return TaskRel(rel, keeperOf) || !strings.Contains("/"+rel, "/_") },
 }
 
 // tasksFilesStore: the files of a git store on root, what a test's Store
