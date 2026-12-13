@@ -51,8 +51,8 @@ type LinkPointing struct {
 
 // PointLinksInto: text with each wikilink of its body that renders as a
 // link (lp.Rendered; not in frontmatter, code or math, nor escaped as
-// \[[) and names a page by a bare path (not from the top with a leading
-// "/", not a [[task:…]] or [[tasks: …]]) pointed into lp.Folder, unless
+// \[[) and names a page by a bare path (not from the top, [[/idea]]:
+// TopLink; not a [[task:…]] or [[tasks: …]]) pointed into lp.Folder, unless
 // lp.Stays: [[idea]] is [[<folder>/idea|idea]], [[idea#Top]]
 // [[<folder>/idea#Top|idea › Top]], so the link reads as before; a label
 // and a section are kept. Returns text and the slugs pointed at, each
@@ -99,7 +99,7 @@ func pointLink(m string, lp LinkPointing) (string, string) {
 	page := strings.TrimSpace(l.Page)
 	lower := strings.ToLower(page)
 	slug := ToSlug(page)
-	if slug == "" || strings.HasPrefix(page, "/") || strings.Contains(m, "\n") ||
+	if slug == "" || TopLink(page) || strings.Contains(m, "\n") ||
 		strings.HasPrefix(lower, "task:") || strings.HasPrefix(lower, "tasks:") || lp.Stays(page, slug) {
 		return m, ""
 	}

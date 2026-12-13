@@ -104,14 +104,15 @@ Not for a viewer or a visitor.
 
 ### A new page from a link
 
-A wikilink names a page by its path from the wiki's top, so `[[idea]]` is the shared page `idea`; `[[/idea]]` says so outright (a leading `/` is the top: `mdtext.ToSlug`).
+A wikilink names a page by its path from the wiki's top, so `[[idea]]` is the shared page `idea`; `[[/idea]]` says so outright, and is kept so on purpose (`mdtext.TopLink`, below).
+A save of a page in a space points its bare links to missing pages into the space already (A save keeps new links in the space, below); one that still leads to the top (written before, synced in as a file, or one whose page was deleted since) is handled when it is followed.
 A link to a page there isn't, on a page of a private space or a made space, leads to a new page **in that space** (`spaces/dev/idea`), where you may make pages there and may change the page the link is on:
 - the link leads (`/page/idea?from=group:dev&on=<page>`, unmarked) to the editor of `spaces/dev/idea` (`pageNotThere` redirects to `/edit/spaces/dev/idea?on=<page>&link=idea`; `LinkNewTarget` in `go/internal/content/pageopsedit.go`), which says **👥 This new page will be a page of @dev** (for a private one **🔒 This new page will be in your private space**) and that the link points there once it is saved;
-- nothing is written by following the link or by opening that editor: the link is pointed at the page (`[[spaces/dev/idea|idea]]`, every link to it on that page, one commit "Link to spaces/dev/idea on <page>": `LinkNewOp`) by the save that makes the page (Done or the first auto-save, which carry `link_on` and `link_slug`: `pointMadeLink`), just before the page is written; a save of another page, or of one already there, points nothing, and a refusal (the link gone meanwhile, or pointed already by an auto-save racing it) leaves the link as it is and the save goes on;
+- nothing is written by following the link or by opening that editor: the link is pointed at the page (`[[spaces/dev/idea|idea]]`, every link to it on that page, one commit "Link to spaces/dev/idea on <page>": `LinkNewOp`) by the save that makes the page (Done or the first auto-save, which carry `link_on` and `link_slug`: `pointMadeLink`), just before the page is written; that commit changes the one link alone, the linking page's other links stay as they are (its save rule is for its own writer's save), while the new page's own links are pointed by its save as any page's; a save of another page, or of one already there, points nothing, and a refusal (the link gone meanwhile, or pointed already by an auto-save racing it) leaves the link as it is and the save goes on;
 - a stop between the two leaves the link pointing at the page not made yet, which is a red link to the same editor; leaving the editor without a save leaves everything as it was;
 - **Make it shared instead** opens the editor of the shared page `idea` (`/edit/idea?from=group:dev&on=<page>`, with its note, below); once that page is saved the bare link leads to it, rewritten by nothing;
 - **Did you mean** (pages of the name elsewhere) is asked above it, as for any missing page.
-A link written from the top (`[[/idea|idea]]`, what **New shared page** inserts: `mdtext.TopLink`) is the shared page on purpose: it carries no `on` (`/page/idea?from=group:dev`, marked 🌐), so it leads to the shared page's editor, and nothing points it into the space (`LinkNewOp` and Did you mean leave it: `mdtext.MaskTopLinks`); a rename points it at the new name and keeps the `/` (`[[/ideas/new|idea]]`).
+A link written from the top (`[[/idea|idea]]`, what **New shared page** inserts: `mdtext.TopLink`) is the shared page on purpose: it carries no `on` (`/page/idea?from=group:dev`, marked 🌐), so it leads to the shared page's editor, and nothing points it into the space (`LinkNewOp` and Did you mean leave it: `mdtext.MaskTopLinks`; nor does a save: `mdtext.PointLinksInto`); a rename points it at the new name and keeps the `/` (`[[/ideas/new|idea]]`).
 Where you may not make the page in that space (a viewer there), the page in the space exists already, or the link is on a shared page, the link leads to the shared page's editor as before: on a private or a space's page it is marked 🌐 (`.wikilink-shared-new`, "Creates a shared page") and that editor's note offers the space (A new shared page from a private page in `docs/spec/users.md`).
 In the editor `[[` offers the space's new page first and **New shared page: …** after it (Private and group pages in the completion in `docs/spec/editor.md`).
 
@@ -469,7 +470,7 @@ A page moved between two of your private spaces asks nothing: nobody gains or lo
 | Watching | a page or folder of a space you are in; a watch of one you are no longer in is kept and says nothing until you are back |
 | Links | wikilinks are paths from the wiki's top, in every space; a link to a page of another space is marked with that space for who sees it, and for the others is what a link to a page that isn't there is, in the page, in `check_links` and in every list of broken links; a save of a page in a private or a group's space points its bare links to pages that aren't there into that space (A save keeps new links in the space) |
 | Backlinks, "not linked from anywhere" | count only links on pages the asker sees |
-| New pages | **New page** makes it in the space you are in; a link to a page that isn't there offers the space the link's path names, if you write there |
+| New pages | **New page** makes it in the space you are in; a link to a page that isn't there offers the space the link's path names, if you write there, and one on a page of a private or a group's space makes it in that space (A new page from a link) |
 | Notes | private until moved; Move to wiki offers the spaces you write in, and a note's text added to a page is a write to that page's space |
 | Import | a folder of notes is imported into one space you write in |
 | Mentions and Tell… | reach only people who see the page; mail is decided when it is sent, by who sees the page then |
@@ -486,7 +487,7 @@ The space's folder is the one a new page from a link there is made in (`Place.Li
 |---|---|
 | a link to a page that is there, or that the store can't say isn't, found as the page view finds it (the name as written, `[[Meeting Notes]]` for a file of that name, else its slug: `mdtext.LinkSlug`) | an existing page wins |
 | a path into a space (`[[spaces/…]]`) | it names its place already |
-| a link from the top, `[[/idea]]` | the shared wiki's page on purpose (`mdtext.ToSlug` reads it as `idea`) |
+| a link from the top, `[[/idea]]` | the shared wiki's page on purpose (`mdtext.TopLink`, as for A new page from a link) |
 | `[[task:…]]`, `[[tasks: …]]`, `[[#Section]]` | no page link |
 | a `[[…]]` that renders as no link: in code or math, an indented block, escaped (`\[[idea]]`), in the frontmatter (`render.WikilinkInners`) | not a link a reader follows |
 | every link on a page of the main space | nothing is narrowed there |

@@ -619,10 +619,12 @@ func (cn *Content) pointLinksOp(user access.Asker, on, slug, target string) erro
 // [[spaces/dev/idea|idea]], so the page it leads to is made the space's,
 // never shared by mistake. A link to a page there (or one the store can't
 // say isn't, resolved as a page view resolves it: mdtext.LinkSlug), to a
-// place no space's, from the top ([[/idea]]) stays, and so does one that
-// renders as no link (render.RenderedWikilinks). A shared page's text and a
-// note's stay as they are: a note's links are pointed where it is filed
-// (MoveQuicknote, AppendQuicknote). Returns the pages pointed at.
+// place no space's, from the top ([[/idea]]: mdtext.TopLink) stays, and
+// so does one that renders as no link (render.RenderedWikilinks). A shared
+// page's text and a note's stay as they are: a note's links are pointed
+// where it is filed (MoveQuicknote, AppendQuicknote). Only a write of the
+// page's own text points it: LinkNewOp's pointLinksOp changes the one link
+// (ChangePageOp), never the page's others. Returns the pages pointed at.
 func (cn *Content) pointIntoSpace(slug, text string) (string, []string) {
 	folder := cn.PlaceOf(slug).LinkedFolder()
 	if folder == "" || cn.IsQuicknote(slug) || !strings.Contains(text, "[[") {

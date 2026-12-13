@@ -153,3 +153,24 @@ def test_space_links_create_a_link_to_the_top_stays_shared(client, wiki):
     resp = client.post("/api/save/spaces/dev/idea", data={"content": "# Idea\n", **link}, headers=HOST)
     assert resp.status_code == 200
     assert standup(wiki) == "# Standup\n\nSee [[/idea|idea]].\n"
+
+
+def test_space_links_create_and_the_save_rule_dont_fight(client, wiki):
+    """The new page's first save points the one link on the page it was
+    opened from (LinkNewOp) and its own links (the save rule, its writer's
+    save); the linking page's other links stay: its save rule is for its
+    own save, and [[/shared]] is the shared page on purpose."""
+    notes = layout.space("dev", "notes")
+    (wiki / f"{notes}.md").write_text("# Notes\n\nSee [[idea]], [[/shared]] and [[later]].\n")
+    sign_in(client, "alice")
+    page = client.get(f"/page/{notes}", headers=HOST).get_data(as_text=True)
+    href = html.unescape(re.search(r'<a href="([^"]*)"[^>]*>idea</a>', page).group(1))
+    editor = client.get(href, headers=HOST).headers["Location"]
+    assert editor == "/edit/spaces/dev/idea?on=spaces%2Fdev%2Fnotes&link=idea"
+    body = client.get(editor, headers=HOST).get_data(as_text=True)
+    assert 'id="space-new-banner"' in body
+    link = {"link_on": notes, "link_slug": "idea"}
+    resp = client.post("/edit/spaces/dev/idea", data={"content": "# Idea\n\nSee [[plan]].\n", **link}, headers=HOST)
+    assert resp.status_code == 302
+    assert (wiki / f"{notes}.md").read_text() == "# Notes\n\nSee [[spaces/dev/idea|idea]], [[/shared]] and [[later]].\n"
+    assert (wiki / layout.space("dev", "idea.md")).read_text() == "# Idea\n\nSee [[spaces/dev/plan|plan]].\n"
