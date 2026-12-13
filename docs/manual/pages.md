@@ -250,7 +250,7 @@ an image as `![name](url)`, which shows the image, any other file as `[name](url
 
 - Files are kept in an `_assets/` folder next to the pages: the wiki's own, or your private folder's or a space's for a page there, so they're seen by the same people as the page.
 - A pasted screenshot gets a unique name. A file whose name is taken asks whether to replace it, use another name, or cancel.
-  If someone uploads a file of that name while you answer, you are asked again, and nothing is overwritten.
+  Choosing replace writes over the file there when you click it, also one someone else uploaded while you were answering.
 - Your admin may set a size limit for uploads.
 
 Click an image on a page to see it large, filling the window.

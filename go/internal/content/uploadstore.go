@@ -79,6 +79,27 @@ func (cn *Content) StoreUpload(user access.Asker, owner place.Place, filename st
 	return err
 }
 
+// SeeUpload: whether a file has the name filename in the uploads of p, as
+// the store has it (Files.Stat), and what a write over it rests on.
+// A name UploadPath refuses is refused as a bad name; the store's error
+// for a link there or on the way, a folder, or what it can't look at is
+// logged and refused as StoreUpload refuses it (uploadRefusal: "can't be
+// written now"), so every door answers it alike: never "not there".
+func (cn *Content) SeeUpload(p place.Place, filename string) (seen UploadSeen, there bool, err error) {
+	rel, ok := cn.UploadPath(p, filename)
+	if !ok {
+		return UploadSeen{}, false, refusal.Refuse(msgUploadBadName, filename)
+	}
+	info, err := cn.FileStore().Stat(context.Background(), rel)
+	switch {
+	case errors.Is(err, storage.ErrNotExist):
+		return UploadSeen{}, false, nil
+	case err != nil:
+		return UploadSeen{}, false, uploadRefusal(rel, filename, err)
+	}
+	return UploadSeen{info.At}, true, nil
+}
+
 // UploadedMeanwhile: err is StoreUpload's for a file at the name that
 // isn't the one its "replace?" question saw: nothing written; the door
 // asks again.
@@ -107,7 +128,7 @@ func (cn *Content) StoreFreeUpload(user access.Asker, owner place.Place, filenam
 	for try := 1; ; try++ {
 		name, err := cn.freeUploadName(owner, filename)
 		if err != nil {
-			return "", uploadRefusal(cn.keptRel(owner, filename), filename, err)
+			return "", err // SeeUpload's refusal
 		}
 		err = cn.StoreUpload(user, owner, name, src, via, UploadSeen{})
 		if try == 2 || !UploadedMeanwhile(err) {
@@ -119,8 +140,8 @@ func (cn *Content) StoreFreeUpload(user access.Asker, owner place.Place, filenam
 // freeUploadName: filename, or with a number before its extension
 // (deck-2.pdf, deck-3.pdf …) when the place's uploads have a file of that
 // name (SeeUpload): an upload that asks nobody (an assistant's) never
-// replaces a file. A name the store can't look at is an error, never
-// "free".
+// replaces a file. A name the store can't look at is SeeUpload's
+// refusal, never "free".
 func (cn *Content) freeUploadName(owner place.Place, filename string) (string, error) {
 	stem, ext := filename, pagefiles.Suffix(filename)
 	stem = strings.TrimSuffix(stem, ext)

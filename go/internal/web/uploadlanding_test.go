@@ -7,16 +7,25 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/refusal"
 )
 
 // apiUpload's "replace?" question: a name no upload can have is 400; a
-// folder the store can't look at (EACCES) is 500, nothing written, never
-// "not taken" (no question asked, the file written over).
-func TestUploadLandingQuestionCantLookIs500(t *testing.T) {
+// folder the store can't look at (EACCES) is 400, as StoreUpload's own
+// refusal is ("can't be written now"), nothing written, never "not taken"
+// (no question asked, the file written over).
+func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 	wk := gardenWiki(t)
 	beds := wk.PlaceOf("spaces/garden/beds")
-	if _, _, status := web(wk).uploadTaken(beds, ".git"); status != http.StatusBadRequest {
-		t.Errorf("a name no upload can have: %d", status)
+	status := func(err error) int {
+		pe, ok := refusal.RefusalOf(err)
+		if !ok {
+			t.Fatalf("no refusal: %v", err)
+		}
+		return refusalStatus(pe.Kind)
+	}
+	if _, _, err := wk.SeeUpload(beds, ".git"); status(err) != http.StatusBadRequest {
+		t.Errorf("a name no upload can have: %v", err)
 	}
 	dir := filepath.Join(wk.Cfg.Data, "spaces/garden/_assets")
 	if err := os.MkdirAll(dir, 0o777); err != nil {
@@ -32,8 +41,8 @@ func TestUploadLandingQuestionCantLookIs500(t *testing.T) {
 	if _, err := os.ReadDir(dir); err == nil {
 		t.Skip("the folder can still be read (root without the cap drop)")
 	}
-	if _, taken, status := web(wk).uploadTaken(beds, "a.png"); status != http.StatusInternalServerError {
-		t.Errorf("a folder the store can't look at: taken %v, %d", taken, status)
+	if _, taken, err := wk.SeeUpload(beds, "a.png"); status(err) != http.StatusBadRequest || !strings.Contains(err.Error(), "can't be written now") {
+		t.Errorf("a folder the store can't look at: taken %v, %v", taken, err)
 	}
 }
 
@@ -43,9 +52,9 @@ func TestUploadLandingQuestionCantLookIs500(t *testing.T) {
 func TestUploadLandingMeanwhileAsksAgain(t *testing.T) {
 	wk := gardenWiki(t)
 	beds := wk.PlaceOf("spaces/garden/beds")
-	seen, taken, status := web(wk).uploadTaken(beds, "a.png")
-	if taken || status != 0 {
-		t.Fatalf("nothing there yet: %v %d", taken, status)
+	seen, taken, err := wk.SeeUpload(beds, "a.png")
+	if taken || err != nil {
+		t.Fatalf("nothing there yet: %v %v", taken, err)
 	}
 	path := filepath.Join(wk.Cfg.Data, "spaces/garden/_assets/a.png")
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {

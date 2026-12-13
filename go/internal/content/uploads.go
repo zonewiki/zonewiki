@@ -292,23 +292,3 @@ func (cn *Content) MayUpload(user access.Asker, owner place.Place) error {
 // upload rests on it (StoreUpload): a file put there or changed since is
 // not written over. UploadSeen{}: nothing is to be there.
 type UploadSeen struct{ at storage.Stamp }
-
-// SeeUpload: whether a file has the name filename in the uploads of p, as
-// the store has it (Files.Stat), and what a write over it rests on.
-// errNoUpload for a name UploadPath refuses; the store's error for a link
-// there or on the way, a folder, or what it can't look at: never "not
-// there".
-func (cn *Content) SeeUpload(p place.Place, filename string) (seen UploadSeen, there bool, err error) {
-	rel, ok := cn.UploadPath(p, filename)
-	if !ok {
-		return UploadSeen{}, false, errNoUpload
-	}
-	info, err := cn.FileStore().Stat(context.Background(), rel)
-	switch {
-	case errors.Is(err, storage.ErrNotExist):
-		return UploadSeen{}, false, nil
-	case err != nil:
-		return UploadSeen{}, false, err
-	}
-	return UploadSeen{info.At}, true, nil
-}

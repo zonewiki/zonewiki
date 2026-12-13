@@ -92,10 +92,10 @@ func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
 	putFile(t, cn, "_assets/a.png", []byte("kept"))
 	uploadLandingLocked(t, cn, "_assets", 0)
-	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil {
-		t.Errorf("the question saw there=%v and no error", there)
-	}
 	want := msgUploadUnwritable.With("a.png").String()
+	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil || err.Error() != want {
+		t.Errorf("the question saw there=%v and %v, want %q", there, err, want)
+	}
 	if err := cn.StoreUpload(alice, main, "a.png", strings.NewReader("mine"), "", UploadSeen{}); err == nil || err.Error() != want {
 		t.Errorf("an upload into a folder it can't look at: %v, want %q", err, want)
 	}
@@ -295,5 +295,31 @@ func TestUndoLandingWithATaskWritesTheUploadBack(t *testing.T) {
 	}
 	if open := openByID(cn, "alice"); open[task.ID] != nil {
 		t.Error("the task is still there")
+	}
+}
+
+// An undo whose upload's write fails on the store's side (here more bytes
+// than its size: ErrBodySize) is not worded as a file the history can't
+// give: only a failure to read it is.
+func TestUndoLandingWriteFailureIsNoUnreadFile(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	alice := access.AsUser("alice")
+	sha := uploadLandingUndoable(t, cn, "spaces/~/alice/_assets/x.bin", []byte("uno"), []byte("dos"))
+	plan, err := cn.undoPlanOf(alice, []string{sha})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range plan.Steps {
+		if plan.Steps[i].body != nil {
+			plan.Steps[i].size--
+		}
+	}
+	unread := msgUndoFileUnreadable.With("spaces/~/alice/_assets/x.bin").String()
+	if _, err := cn.landUndo(alice, plan, plan.Message()); err == nil || err.Error() == unread || !errors.Is(err, storage.ErrBodySize) {
+		t.Errorf("a write failure answered %v", err)
+	}
+	if got := uploadLandingFile(t, cn, "spaces/~/alice/_assets/x.bin"); got != "dos" {
+		t.Errorf("the upload: %q", got)
 	}
 }

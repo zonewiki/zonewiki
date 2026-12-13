@@ -647,9 +647,9 @@ def test_a_link_among_the_uploads_is_no_upload(alice, client, wiki):
     for url in ("/_assets/leak.png", "/spaces/~bob/_assets/photo.png"):
         assert SECRET not in mcp(client, "read_file", url=url)
     # Nor written through: an upload by that name, replacing it, or one into the linked folder
-    # (the store's look at the name refuses: 500, logged; never "not taken").
-    assert upload(bob, "", "leak.png", overwrite="1").status_code == 500
-    assert upload(bob, layout.own("bob", "x"), "photo.png", overwrite="1").status_code == 500
+    # (the store's look at the name refuses: "can't be written now", 400; never "not taken").
+    assert upload(bob, "", "leak.png", overwrite="1").status_code == 400
+    assert upload(bob, layout.own("bob", "x"), "photo.png", overwrite="1").status_code == 400
     assert upload(bob, "", r"a\..\..\spaces\~\alice\_assets\photo.png", overwrite="1").status_code == 400
     assert (wiki / layout.uploads(layout.own("alice"), "photo.png")).read_bytes() == SECRET.encode()
 

@@ -565,8 +565,11 @@ func (p *undoPlan) upload(cn *Content, rel, path, newest, oldest string, added b
 		}
 	}
 	s.body = func(w io.Writer) error {
-		if err := h.CopyAt(context.Background(), parent, rel, w); err != nil {
-			p.unread = cmp.Or(p.unread, rel)
+		to := &undoBodyWriter{to: w}
+		if err := h.CopyAt(context.Background(), parent, rel, to); err != nil {
+			if to.err == nil { // the history's side: a write failure is no unread file
+				p.unread = cmp.Or(p.unread, rel)
+			}
 			return err
 		}
 		return nil
@@ -575,6 +578,22 @@ func (p *undoPlan) upload(cn *Content, rel, path, newest, oldest string, added b
 	p.Grows += s.size - size
 	p.Done.FilesBack = append(p.Done.FilesBack, rel)
 	return nil
+}
+
+// undoBodyWriter: the writer an undo's upload body hands CopyAt, keeping
+// the store's error (its temp write, a full disk, ErrBodySize), so a
+// failure there is told from one reading the history.
+type undoBodyWriter struct {
+	to  io.Writer
+	err error
+}
+
+func (u *undoBodyWriter) Write(b []byte) (int, error) {
+	n, err := u.to.Write(b)
+	if err != nil {
+		u.err = err
+	}
+	return n, err
 }
 
 // page: the page rel (at path) as it was before the change oldest: gone

@@ -172,7 +172,8 @@ type History interface {
 	// SameAt: the file rel on hand now holds the bytes v has it with
 	// (git: the blob ids are equal), told without holding either; an
 	// error where it can't tell (the file unreadable, git failing), never
-	// "the same", nor "not".
+	// "the same", nor "not". rel must have been checked by Files.Stat
+	// first (git hash-object follows a link at rel).
 	SameAt(ctx context.Context, v Version, rel string) (bool, error)
 	// Diff: a unified diff; "" for no difference.
 	Diff(ctx context.Context, ask DiffAsk) (string, error)

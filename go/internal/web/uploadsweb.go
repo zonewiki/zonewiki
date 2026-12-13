@@ -130,24 +130,6 @@ func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 	serveOpened(w, r, f, filename, disposition)
 }
 
-// uploadTaken: whether a file has the name filename in owner's uploads,
-// as the store has it (SeeUpload), for the "replace?" question, and what
-// the write over it rests on (the stamp it saw). status 0 where it could
-// say; else what the route answers: 400 for a name no upload can have,
-// 500 (logged) for a link there or what the store can't look at: nothing
-// is written then, never "not taken".
-func (sv *Server) uploadTaken(owner wiki.Place, filename string) (seen wiki.UploadSeen, taken bool, status int) {
-	if _, ok := sv.wk.UploadPath(owner, filename); !ok {
-		return seen, false, http.StatusBadRequest
-	}
-	seen, taken, err := sv.wk.SeeUpload(owner, filename)
-	if err != nil {
-		oplog.Logf("an upload to %s can't be written: %v", filename, err)
-		return seen, false, http.StatusInternalServerError
-	}
-	return seen, taken, 0
-}
-
 func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		if tooLarge(err) {
@@ -247,9 +229,18 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 			return err
 		}, true
 	}
-	seen, taken, status := sv.uploadTaken(owner, *filename)
-	if status != 0 {
-		http.Error(w, http.StatusText(status), status)
+	// The "replace?" question: what is at the name, as the store has it,
+	// and what the write over it rests on. Where it can't say, SeeUpload's
+	// refusal is StoreUpload's (a name no upload can have; a link there or
+	// what can't be looked at, "can't be written now", logged), answered
+	// as saveUpload answers it: nothing written, never "not taken".
+	seen, taken, err := sv.wk.SeeUpload(owner, *filename)
+	if pe, ok := refusal.RefusalOf(err); ok {
+		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
+		return nil, false
+	} else if err != nil {
+		oplog.Logf("an upload to %s can't be written: %v", *filename, err)
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return nil, false
 	}
 	if taken && r.FormValue("overwrite") != "1" {
