@@ -323,9 +323,44 @@ func logArgs(ask storage.LogAsk, revs []string) (args, env []string, in storage.
 		env, in = []string{"GIT_LITERAL_PATHSPECS=0"}, in.Folded()
 		args = append(args, pathspecs(ask.In, ":(icase,literal)")...)
 	default:
-		args = append(args, pathspecs(ask.In, "")...)
+		env = []string{"GIT_LITERAL_PATHSPECS=0"}
+		args = append(args, logPathspecs(ask.In)...)
 	}
 	return args, env, in
+}
+
+// logPathspecs: "--" and a pathspec for each of in's folders: a folder
+// read deep whole, one read flat its direct files alone (so a page's log
+// walks only its folder's files, not all below it); none where a part
+// is the whole wiki. Magic, so git runs with GIT_LITERAL_PATHSPECS=0.
+func logPathspecs(in storage.Scope) []string {
+	out := []string{"--"}
+	for _, f := range in.Folders() {
+		switch {
+		case f.Deep && f.Folder == "":
+			return nil
+		case f.Deep:
+			out = append(out, ":(literal)"+f.Folder)
+		case f.Folder == "":
+			out = append(out, ":(glob)*")
+		default:
+			out = append(out, ":(glob)"+globEscape(f.Folder)+"/*")
+		}
+	}
+	return out
+}
+
+// globEscape: name as git's glob pathspec matches it literally: its \,
+// *, ? and [ escaped.
+func globEscape(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if strings.ContainsRune(`\*?[`, r) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // logPicks: git log's flags for ask's Author and Since.

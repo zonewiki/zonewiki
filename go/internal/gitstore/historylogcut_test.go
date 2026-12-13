@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 	"zonewiki/internal/storage"
@@ -51,5 +52,24 @@ func TestGitstoreLogCutShortWithinTheLastCommitFails(t *testing.T) {
 	var got []storage.Change
 	if err := h.Log(t.Context(), ask, func(c storage.Change) bool { got = append(got, c); return false }); err != nil || len(got) != 1 || len(got[0].Files) != 2 {
 		t.Errorf("stopped at the newest of two: %+v, %v", got, err)
+	}
+}
+
+// A log of In(folder) hands git the folder's own files alone (a page's
+// log walks only its folder's files, not all below it), a folder's name
+// as itself; Under a folder whole; Whole() none.
+func TestGitstoreLogPathspecsOfAFolderAreItsOwnFiles(t *testing.T) {
+	for _, c := range []struct {
+		in   storage.Scope
+		want []string
+	}{
+		{storage.In(""), []string{"--", ":(glob)*"}},
+		{storage.In("x/n[1]*?\\"), []string{"--", `:(glob)x/n\[1]\*\?\\/*`}},
+		{storage.Under("x").And(storage.In("y")), []string{"--", ":(literal)x", ":(glob)y/*"}},
+		{storage.In("y").And(storage.Whole()), nil},
+	} {
+		if got := logPathspecs(c.in); !slices.Equal(got, c.want) {
+			t.Errorf("logPathspecs(%+v): %q, want %q", c.in, got, c.want)
+		}
 	}
 }

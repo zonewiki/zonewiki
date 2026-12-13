@@ -908,7 +908,8 @@ Git reads a path it is handed as a pathspec, where such a name matches other fil
 `git show <sha> -- '*.md'` is every page's diff, another user's private pages among them, and likewise a page's log, its uncommitted changes and the commit that deleted it.
 
 So every git Zonewiki runs has `GIT_LITERAL_PATHSPECS=1` (git's `--literal-pathspecs`, in the environment `go/internal/gitrepo` gives it): a path names that one file.
-Two calls turn it off: `GrepPages`, whose `*.md` is Zonewiki's own pattern, and `check-ignore`, which takes names as they are and refuses the setting.
+A few calls turn it off: `GrepPages`, whose `*.md` is Zonewiki's own pattern, `check-ignore`, which takes names as they are and refuses the setting,
+and the history's log of a part of the wiki (`logPathspecs` and the folded log in `go/internal/gitstore/historylog.go`), which writes each folder with git's `literal` magic, or for a folder's own files alone as `:(glob)` with the folder's `\`, `*`, `?` and `[` escaped.
 `tests/test_privacy.py` asks for the history, versions, changes and deleted page of names that match alice's files.
 
 ### A name holds no line break

@@ -303,29 +303,36 @@ func historyLogPicks(t *testing.T, h storage.History, v []storage.Version) {
 
 // historyNoFileSteps: v0 alice's page, v1 mallory's file at a folder's
 // name in another case (Users/mallory, no folder), v2 mallory's version
-// that changed no file.
+// that changed no file, v3 a page below notes/ (notes/sub/b.md, a
+// folder's [ and * read as themselves).
 func historyNoFileSteps() []HistoryStep {
 	at := func(h int) time.Time { return historyAt.Add(time.Duration(h) * time.Hour) }
 	return []HistoryStep{
 		{User: "alice", Message: "a page", At: at(0), Put: map[string]string{"notes/a.md": "# A\n"}},
 		{User: "mallory", Message: "a file", At: at(1), Put: map[string]string{"Users/mallory": "x\n"}},
 		{User: "mallory", Message: "no file", At: at(2)},
+		{User: "alice", Message: "below", At: at(3), Put: map[string]string{"notes/sub/b.md": "# B\n", "n[*]/a.md": "# A\n"}},
 	}
 }
 
 // LogNoFileAndFoldersFile: Whole() picks a version that changed no file
 // too (as a log of everything lists it), no other scope does; Fold takes
 // a file at a folder's own name as the folder's, in any case, Under
-// without Fold doesn't.
+// without Fold doesn't; In(folder) picks no version of only a page below
+// it, and a folder's name is no pattern.
 func historyLogNoFileAndFoldersFile(t *testing.T, h storage.History, v []storage.Version) {
 	for _, c := range []struct {
 		ask  storage.LogAsk
 		want []int
 	}{
-		{storage.LogAsk{In: storage.Whole()}, []int{2, 1, 0}},
+		{storage.LogAsk{In: storage.Whole()}, []int{3, 2, 1, 0}},
 		{storage.LogAsk{In: storage.Whole(), Author: "mallory", Max: 1}, []int{2}},
-		{storage.LogAsk{In: storage.Under("notes")}, []int{0}},
-		{storage.LogAsk{In: storage.Whole().But("notes")}, []int{1}},
+		{storage.LogAsk{In: storage.Under("notes")}, []int{3, 0}},
+		{storage.LogAsk{In: storage.In("notes")}, []int{0}},
+		{storage.LogAsk{In: storage.In("notes/sub")}, []int{3}},
+		{storage.LogAsk{In: storage.In("n[*]")}, []int{3}},
+		{storage.LogAsk{In: storage.In("n*")}, nil},
+		{storage.LogAsk{In: storage.Whole().But("notes")}, []int{3, 1}},
 		{storage.LogAsk{In: storage.In("")}, nil},
 		{storage.LogAsk{In: storage.Under("users/mallory"), Fold: true}, []int{1}},
 		{storage.LogAsk{In: storage.Under("users"), Fold: true}, []int{1}},

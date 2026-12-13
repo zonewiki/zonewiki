@@ -220,3 +220,16 @@ func TestAScopesPrefixesCoverItOnce(t *testing.T) {
 		}
 	}
 }
+
+// Folders names each part's folder and whether it takes all below it:
+// Whole() "" deep, In("") "" flat, Under deep, In flat; But unsaid.
+func TestScopeFoldersSayEachPartsDepth(t *testing.T) {
+	got := Whole().And(In("")).And(Under("a").But("a/b")).And(In("c")).Folders()
+	want := []ScopeFolder{{"", true}, {"", false}, {"a", true}, {"c", false}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("Folders: %v, want %v", got, want)
+	}
+	if got := (Scope{}).Folders(); len(got) != 0 {
+		t.Errorf("the zero Scope's Folders: %v", got)
+	}
+}

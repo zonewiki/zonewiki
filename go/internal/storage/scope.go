@@ -245,6 +245,25 @@ func (s Scope) Prefixes() []string {
 	return kept
 }
 
+// ScopeFolder: a folder a part of a Scope lies in, and whether the part
+// takes all below it (Deep) or only what lies directly in it.
+type ScopeFolder struct {
+	Folder string
+	Deep   bool
+}
+
+// Folders: the folder of each part of s, for a store that picks by folder
+// where a range of rels would read too much (git's pathspecs): Whole()'s
+// is "" deep, In("")'s "" not deep. What a part leaves out (But) is not
+// said: the store drops it by Covers.
+func (s Scope) Folders() []ScopeFolder {
+	out := make([]ScopeFolder, 0, len(s.parts))
+	for _, p := range s.parts {
+		out = append(out, ScopeFolder{Folder: p.folder, Deep: p.kind != partIn})
+	}
+	return out
+}
+
 // within: rel is folder or lies below it.
 func within(rel, folder string) bool { return rel == folder || strings.HasPrefix(rel, folder+"/") }
 
