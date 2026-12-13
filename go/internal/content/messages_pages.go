@@ -26,6 +26,10 @@ const (
 	// msgPageChangedMeanwhile: a page changed between its read and the
 	// write (storage.ErrChanged).
 	msgPageChangedMeanwhile message = "Nothing was written: “%s” was changed meanwhile. Open it again and write again."
+	// msgTasksChangedMeanwhile: a tag's rename or an undo whose task
+	// file changed between its read and its write (taskfiles.ErrChanged,
+	// storage.ErrChanged), the file not named.
+	msgTasksChangedMeanwhile message = "Nothing was written: the tasks were changed meanwhile. Try again."
 	// msgPageChangedCallAgain: the same, said to an assistant
 	// (replace_in_pages).
 	msgPageChangedCallAgain message = "Nothing was written: “%s” was changed meanwhile. Read it again and call again."

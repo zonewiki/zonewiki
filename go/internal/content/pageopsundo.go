@@ -8,7 +8,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"path/filepath"
 	"slices"
@@ -668,7 +667,7 @@ func (cn *Content) landUndo(user access.Asker, plan *undoPlan, tw *tasklogic.Tas
 	if tw != nil {
 		var err error
 		if tasks, err = cn.TaskFiles.PlanBothLocked(user, tw.Active, tw.Closed); err != nil {
-			return "", err
+			return "", tasksChangedMeanwhile(err)
 		}
 		if len(files)+len(tasks.Writes) == 0 {
 			return "", nil
@@ -693,8 +692,8 @@ func (cn *Content) landUndo(user access.Asker, plan *undoPlan, tw *tasklogic.Tas
 // undoChangedRefusal: an undo the store found a file of not as the plan
 // read it, nothing written: refused as changed since, naming the first
 // page whose stamp isn't the plan's; where none is seen to differ now and
-// it puts tasks back (tw), a task file changed since it was read, said as
-// the task files say it (ErrCorrupt: retry); else the first page.
+// it puts tasks back (tw), a task file changed since it was read
+// (errTasksChangedMeanwhile); else the first page.
 func (cn *Content) undoChangedRefusal(plan *undoPlan, tw *tasklogic.TaskUndoWrite) error {
 	first := ""
 	for _, s := range plan.Steps {
@@ -704,7 +703,7 @@ func (cn *Content) undoChangedRefusal(plan *undoPlan, tw *tasklogic.TaskUndoWrit
 		}
 	}
 	if tw != nil {
-		return fmt.Errorf("%w (%w)", taskfiles.ErrCorrupt, storage.ErrChanged)
+		return errTasksChangedMeanwhile
 	}
 	return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, first)
 }

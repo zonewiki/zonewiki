@@ -428,7 +428,7 @@ func TestHolds(t *testing.T) {
 // A file changed by hand, on the host, while Zonewiki runs: a write that reads
 // after the edit keeps it (and leaves the file as the hand wrote it, when
 // its tasks don't change); an edit between a write's read and its write
-// refuses the write (it rests on its read: errChanged), the edit kept,
+// refuses the write (it rests on its read: ErrChanged), the edit kept,
 // nothing committed, and the next read is of that file.
 func TestAFileChangedByHand(t *testing.T) {
 	f := newStore(t)

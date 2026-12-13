@@ -201,7 +201,8 @@ const TasksFormat = "%(trailers:key=" + taskTrailerKey + ",valueonly,separator=%
 // TaskMark: which tasks a commit says it changed (its Task trailers), by
 // id, and how many more it changed than it names. A commit that changed
 // task files and names none is from before 2026-11-20, or a write of every
-// owner's files that doesn't name them (a tag or list renamed).
+// owner's files that doesn't name them (a list renamed); a tag's rename
+// names each task it changed.
 type TaskMark struct {
 	Tasks     []string
 	MoreTasks int

@@ -421,16 +421,16 @@ func (s *Store) plannedRaw(tl *taskLanding, path string, i int, again bool) (raw
 	return nil, os.ErrNotExist, nil
 }
 
-// errChanged: a file a write rests on changed between two of its reads
+// ErrChanged: a file a write rests on changed between two of its reads
 // (a hand edit), or before the store lands it (an Expect,
 // storage.ErrChanged): refused in ErrCorrupt's words, nothing written.
-var errChanged = fmt.Errorf("%w (%w)", ErrCorrupt, storage.ErrChanged)
+var ErrChanged = fmt.Errorf("%w (%w)", ErrCorrupt, storage.ErrChanged)
 
 // basisRead: the bytes of the task file at path for a write's plan, and
 // os.ErrNotExist (rerr) where it isn't there; the stamp of the read kept
 // as what the write rests on (based). err: a read that fails other than
 // "not there" (ErrCorrupt, logged), never "not there" nor "the same";
-// errChanged where it changed since the write read it first.
+// ErrChanged where it changed since the write read it first.
 func (s *Store) basisRead(path string) (raw []byte, rerr, err error) {
 	rel, err := s.fileRel(path)
 	if err != nil {
@@ -464,14 +464,14 @@ func (s *Store) basisPeek(path string) ([]*Task, error) {
 
 // based: rel read at the stamp at by the write in progress, which rests
 // on its first read of each rel (basis), from the caller's read for it
-// (baseOwner, closedLook) to the plan's; errChanged where a later read
+// (baseOwner, closedLook) to the plan's; ErrChanged where a later read
 // finds another.
 func (s *Store) based(rel string, at storage.Stamp) error {
 	if s.basis == nil {
 		s.basis = map[string]storage.Stamp{}
 	}
 	if was, ok := s.basis[rel]; ok && was != at {
-		return errChanged
+		return ErrChanged
 	}
 	s.basis[rel] = at
 	return nil
@@ -658,7 +658,7 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 		s.landAlso(user, message, also) // refused, or taken back whole: also alone, as landOrAlso
 	}
 	if errors.Is(err, storage.ErrChanged) {
-		return "", errChanged
+		return "", ErrChanged
 	}
 	return string(d.Version), err
 }

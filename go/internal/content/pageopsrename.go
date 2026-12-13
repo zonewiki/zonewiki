@@ -5,7 +5,7 @@ package content
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"path"
 	"slices"
 	"strings"
@@ -497,7 +497,7 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 		err = unlistedTaskFiles(unread) // never read as a file without the tag
 	}
 	if err != nil {
-		return nil, err
+		return nil, tasksChangedMeanwhile(err)
 	}
 	err = cn.landTagRename(user, plan, tasks, suffix)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
@@ -537,8 +537,7 @@ func (cn *Content) landTagRename(user access.Asker, plan *tagPlan, tasks taskfil
 // renameTagChanged: a tag's rename the store found a file of not as it
 // was read (err), nothing written: refused as the first page whose stamp
 // isn't its read's changed meanwhile; where none is, a task file changed
-// (the task files' answer to a write whose file changed: ErrCorrupt,
-// retry), logged.
+// (errTasksChangedMeanwhile), logged.
 func (cn *Content) renameTagChanged(plan *tagPlan, err error) error {
 	oplog.Logf("rename of tag #%s: %v", plan.Old, err)
 	for _, p := range plan.pages {
@@ -546,5 +545,20 @@ func (cn *Content) renameTagChanged(plan *tagPlan, err error) error {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgPageChangedMeanwhile, p.Slug)
 		}
 	}
-	return fmt.Errorf("%w (%w)", taskfiles.ErrCorrupt, storage.ErrChanged)
+	return errTasksChangedMeanwhile
+}
+
+// errTasksChangedMeanwhile: a write with tasks (a tag's rename, an undo)
+// the store refused as a task file changed since its read, nothing
+// written: a conflict, which names no file.
+var errTasksChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, msgTasksChangedMeanwhile)
+
+// tasksChangedMeanwhile: err of a task write's plan, a task file that
+// changed between two of its reads (taskfiles.ErrChanged) said as
+// errTasksChangedMeanwhile.
+func tasksChangedMeanwhile(err error) error {
+	if errors.Is(err, taskfiles.ErrChanged) {
+		return errTasksChangedMeanwhile
+	}
+	return err
 }

@@ -1,0 +1,110 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// tagUndoChangedWiki: a wiki with git, users alice and bob, and a task
+// of alice's tagged #old.
+func tagUndoChangedWiki(t *testing.T) *wiki.Wiki {
+	t.Helper()
+	wk := wikitest.New(t, nil)
+	wk.Cfg.Caps.History = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	wikitest.NewTask(t, wk, "alice", "Do it #old", false, "tags", "old")
+	return wk
+}
+
+// tagUndoChangedFiles: the task files' storage, each task file written
+// again by another hand (a newline more or less: the same tasks) right
+// after each time it is opened, so every write finds it changed since
+// its read.
+type tagUndoChangedFiles struct {
+	storage.Files
+	root string
+	t    *testing.T
+}
+
+func (f tagUndoChangedFiles) Open(ctx context.Context, rel string) (storage.File, error) {
+	file, err := f.Files.Open(ctx, rel)
+	if err == nil && strings.HasSuffix(rel, ".json") {
+		path := filepath.Join(f.root, filepath.FromSlash(rel))
+		b, rerr := os.ReadFile(path)
+		if rerr != nil {
+			f.t.Error(rerr)
+			return file, err
+		}
+		text := string(b)
+		if s, ok := strings.CutSuffix(text, "\n"); ok {
+			text = s
+		} else {
+			text += "\n"
+		}
+		tmp := path + ".hand"
+		if werr := os.WriteFile(tmp, []byte(text), 0o644); werr != nil {
+			f.t.Error(werr)
+		} else if werr := os.Rename(tmp, path); werr != nil {
+			f.t.Error(werr)
+		}
+	}
+	return file, err
+}
+
+// tagUndoChangeTaskFiles: from now on, wk's task files change after
+// each read (tagUndoChangedFiles).
+func tagUndoChangeTaskFiles(t *testing.T, wk *wiki.Wiki) {
+	files := wk.TaskFiles.Storage
+	wikitest.Set(t, &wk.TaskFiles.Storage, func() storage.Files {
+		return tagUndoChangedFiles{files(), wk.Cfg.Data, t}
+	})
+}
+
+// A browser's tag rename whose task file changes after its read is
+// refused as a conflict, back to the dialog with the name typed (before:
+// a bare 500, the name lost); nothing is renamed.
+func TestATagRenameOverAChangedTaskFileGoesBackToItsDialog(t *testing.T) {
+	t.Parallel()
+	wk := tagUndoChangedWiki(t)
+	tagUndoChangeTaskFiles(t, wk)
+	w := saveChangedPost(wk, "alice", "/tasks/rename", url.Values{"tag": {"old"}, "new_name": {"new"}}, web(wk).renameTagRoute)
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/tasks?tag=old&rename_name=new" {
+		t.Errorf("the rename: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	for _, task := range wikitest.OpenByID(wk, "alice") {
+		if task.Title != "Do it #old" {
+			t.Errorf("renamed though refused: %q", task.Title)
+		}
+	}
+}
+
+// A browser's undo whose task file changes after its read is refused as
+// undo's refusals are (back to Changes, the change named not undone),
+// not a bare 500; nothing is undone.
+func TestAnUndoOverAChangedTaskFileIsRefused(t *testing.T) {
+	t.Parallel()
+	wk := tagUndoChangedWiki(t)
+	if _, err := wk.RenameTagOp(wiki.AsUser("alice"), "old", "new", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	sha := wikitest.HeadSHA(t, wk)
+	tagUndoChangeTaskFiles(t, wk)
+	w := saveChangedPost(wk, "alice", "/changes/undo", url.Values{"sha": {sha}}, web(wk).undoChangesRoute)
+	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "undo_refused="+sha[:12]) {
+		t.Errorf("the undo: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	if got := wikitest.HeadSHA(t, wk); got != sha {
+		t.Errorf("undone though refused: HEAD %s", got)
+	}
+}
