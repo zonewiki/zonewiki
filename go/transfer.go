@@ -28,6 +28,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"zonewiki/internal/gitrepo"
@@ -58,26 +59,54 @@ const importUsage = `Usage: zonewiki import [--max-size SIZE] [--users-only] [--
 // take: the clone, the fetch or the checkout of a whole wiki.
 const transferTimeout = time.Hour
 
-// transferGit runs git in dir's repository (gitrepo.Repo names it: never
-// one around dir), for as long as a whole wiki takes.
-func transferGit(dir string, args ...string) wiki.GitResult {
-	return gitrepo.Repo{Dir: dir}.Run(context.Background(), gitrepo.Call{Timeout: transferTimeout}, args...)
+// transferGit runs git in repo (gitrepo.Repo{Dir: dir} names dir's
+// repository: never one around dir), for as long as a whole wiki takes,
+// or until the command is stopped (stop, onInterrupt's; nil: never).
+// Ended by the stop, it waits for the stop's exit rather than go on to
+// the next step.
+func transferGit(stop *transferStop, repo gitrepo.Repo, args ...string) wiki.GitResult {
+	if stop == nil {
+		stop = &transferStop{ctx: context.Background()}
+	}
+	stop.running.Lock()
+	res := repo.Run(stop.ctx, gitrepo.Call{Timeout: transferTimeout}, args...)
+	stop.running.Unlock()
+	if stop.ctx.Err() != nil {
+		select {}
+	}
+	return res
+}
+
+// transferStop: what onInterrupt hands a command for its git calls
+// (transferGit): ctx, ended when the command is stopped, and running,
+// held by the git call that runs, which the stop waits for.
+type transferStop struct {
+	ctx     context.Context
+	running sync.Mutex
 }
 
 // onInterrupt runs cleanup and exits when the command is stopped (^C, a
-// kill); the returned function ends that, once the command is done.
-func onInterrupt(cleanup func()) func() {
+// kill), after it has ended the git the command runs (transferGit, with
+// what it returns) and waited for it: git runs in a process group of its
+// own (gitrepo), which the terminal's ^C doesn't reach, and went on
+// writing into the folder cleanup removes. The returned function ends
+// that, once the command is done.
+func onInterrupt(cleanup func()) (*transferStop, func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	stop := &transferStop{ctx: ctx}
 	ch, done := make(chan os.Signal, 1), make(chan struct{})
 	signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
 	go func() {
 		select {
 		case <-ch:
+			cancel() // gitrepo kills git's group
+			stop.running.Lock()
 			cleanup()
 			os.Exit(130)
 		case <-done:
 		}
 	}()
-	return func() { signal.Stop(ch); close(done) }
+	return stop, func() { signal.Stop(ch); close(done) }
 }
 
 // exportRun: one run of zonewiki export: what its flags asked, where it
@@ -89,7 +118,8 @@ type exportRun struct {
 	work     string // the folder to put the export together in (--work); "": the default
 	stdout   io.Writer
 	stderr   io.Writer
-	said     io.Writer // what the command says: not into the archive
+	said     io.Writer     // what the command says: not into the archive
+	stop     *transferStop // for its git calls: ended when the command is stopped (onInterrupt)
 
 	tmp       string   // the folder the export is put together in, removed at the end
 	clone     string   // the wiki's repository cloned in tmp: what the archive holds
@@ -148,7 +178,9 @@ func exportWiki(wk *wiki.Wiki, r *exportRun, getenv func(string) string) error {
 		return err
 	}
 	defer os.RemoveAll(r.tmp)
-	defer onInterrupt(func() { os.RemoveAll(r.tmp) })()
+	var end func()
+	r.stop, end = onInterrupt(func() { os.RemoveAll(r.tmp) })
+	defer end()
 	if err := r.cloneWiki(wk); err != nil {
 		return err
 	}
@@ -241,12 +273,12 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 	// call names none (gitrepo.Repo.Find); git takes wk.Cfg.Data for the
 	// repository's own folder and looks no further up.
 	r.clone = filepath.Join(r.tmp, wikiarchive.Top)
-	if res := (gitrepo.Repo{Dir: r.tmp, Find: true}).Run(context.Background(), gitrepo.Call{Timeout: transferTimeout},
+	if res := transferGit(r.stop, gitrepo.Repo{Dir: r.tmp, Find: true},
 		"clone", "--quiet", "--no-local", "-c", "core.symlinks=false", wk.Cfg.Data, r.clone); res.Code != 0 {
 		return fmt.Errorf("the wiki's repository couldn't be copied: %s", strings.TrimSpace(res.Stderr))
 	}
 	// origin would name the folder the wiki was in.
-	if res := transferGit(r.clone, "remote", "remove", "origin"); res.Code != 0 {
+	if res := transferGit(r.stop, gitrepo.Repo{Dir: r.clone}, "remote", "remove", "origin"); res.Code != 0 {
 		return fmt.Errorf("the copy of the repository couldn't be finished: %s", strings.TrimSpace(res.Stderr))
 	}
 	history.ExcludeState(r.clone)
@@ -367,7 +399,7 @@ func writeArchiveFile(path, dir string) (int64, error) {
 // an export, is without them. Read without taking git's locks (no git
 // call does: gitrepo), which a running Zonewiki's commits need.
 func notInGit(wk *wiki.Wiki) []string {
-	r := transferGit(wk.Cfg.Data, "status", "--porcelain", "--untracked-files=all")
+	r := transferGit(nil, gitrepo.Repo{Dir: wk.Cfg.Data}, "status", "--porcelain", "--untracked-files=all")
 	var names []string
 	for _, line := range strings.Split(r.Stdout, "\n") {
 		if len(line) > 3 {
@@ -411,6 +443,7 @@ type importRun struct {
 	stdin     io.Reader
 	stdout    io.Writer
 	stderr    io.Writer
+	stop      *transferStop // for its git calls: ended when the command is stopped (onInterrupt)
 
 	stage    string // the folder in ZONE_DATA the wiki is put together in (ImportDirName)
 	moving   bool   // the wiki is being moved into place: a failure keeps the stage
@@ -514,7 +547,9 @@ func importWiki(wk *wiki.Wiki, r *importRun, getenv func(string) string) error {
 	if r.work != "" {
 		defer os.RemoveAll(r.unpacked)
 	}
-	defer onInterrupt(func() { r.giveUp(); os.RemoveAll(r.unpacked) })()
+	var end func()
+	r.stop, end = onInterrupt(func() { r.giveUp(); os.RemoveAll(r.unpacked) })
+	defer end()
 	for _, step := range []func() error{
 		func() error { return r.unpack(in) },
 		r.readSettings,
@@ -677,7 +712,7 @@ func (r *importRun) fetchHistory() error {
 		{"rev-parse", "--verify", "--quiet", r.branch + "^{commit}"},
 		{"symbolic-ref", "HEAD", r.branch},
 	} {
-		if res := transferGit(r.wiki, step...); res.Code != 0 {
+		if res := transferGit(r.stop, gitrepo.Repo{Dir: r.wiki}, step...); res.Code != 0 {
 			if step[0] == "rev-parse" {
 				return fmt.Errorf("the archive's repository has no commit on its branch %s.", strings.TrimPrefix(r.branch, "refs/heads/"))
 			}
@@ -685,7 +720,7 @@ func (r *importRun) fetchHistory() error {
 		}
 	}
 	if r.max > 0 {
-		files, err := checkedOutSize(r.wiki)
+		files, err := checkedOutSize(r.stop, r.wiki)
 		if err != nil {
 			return err
 		}
@@ -693,7 +728,7 @@ func (r *importRun) fetchHistory() error {
 			return r.tooBig()
 		}
 	}
-	if res := transferGit(r.wiki, "reset", "--hard", "--quiet"); res.Code != 0 {
+	if res := transferGit(r.stop, gitrepo.Repo{Dir: r.wiki}, "reset", "--hard", "--quiet"); res.Code != 0 {
 		return historyError(res)
 	}
 	if r.work == "" {
@@ -853,8 +888,8 @@ func archiveBranch(head string) (string, error) {
 // checkedOutSize: how many bytes the files of the commit at HEAD take once
 // they are checked out, asked before they are: a history compresses, so a
 // small one can hold files far bigger than itself.
-func checkedOutSize(wiki string) (int64, error) {
-	r := transferGit(wiki, "ls-tree", "-r", "-l", "HEAD")
+func checkedOutSize(stop *transferStop, wiki string) (int64, error) {
+	r := transferGit(stop, gitrepo.Repo{Dir: wiki}, "ls-tree", "-r", "-l", "HEAD")
 	if r.Code != 0 {
 		return 0, fmt.Errorf("the archive's history can't be read: %s", strings.TrimSpace(r.Stderr))
 	}

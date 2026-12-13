@@ -1205,6 +1205,7 @@ What git still keeps in `.zone/` (a `git add -f`, a wiki not started since its i
 The settings file is copied in as it is; Zonewiki writes it whole, by a rename, so the copy is never half a file.
 The archive is written by Zonewiki itself (`internal/wikiarchive`), files and folders only, to a temporary file renamed into place.
 The clone is made in a folder beside the output (for stdout in the wiki's `.zone/`, which the container can write and git ignores; `--work` names another) and removed afterwards, also when the command is stopped.
+Stopped (^C, a kill), an export or an import first stops the git it runs, with every process git started, and waits for it to end before it removes its folder (`onInterrupt`): git runs in a process group of its own, which a terminal's ^C doesn't reach.
 
 ### How an import is made
 
