@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"zonewiki/internal/pagefiles"
@@ -30,8 +31,10 @@ func TestMakeGroupHomeOp(t *testing.T) {
 	if got := fileText(t, home); got != wk.SpaceHomeText("shed") {
 		t.Errorf("the home holds %q", got)
 	}
-	if len(must(wk.UncommittedFiles("spaces/shed"))) != 0 {
-		t.Error("the home was left uncommitted")
+	for _, f := range must(wk.UncommittedFiles()) {
+		if strings.HasPrefix(f.Filepath, "spaces/shed/") {
+			t.Errorf("%s was left uncommitted", f.Filepath)
+		}
 	}
 
 	if err := pagefiles.WriteText(home, "# Ours\n", false); err != nil {

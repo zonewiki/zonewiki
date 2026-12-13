@@ -11,7 +11,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/history"
@@ -57,19 +56,15 @@ func (cn *Content) IsUncommitted(path string) (bool, error) {
 	return len(us) > 0, err
 }
 
-// UncommittedFiles: the files not as committed, under the folders (none,
-// or "": the whole wiki), each with when it last changed on disk
-// (UncommittedFileOf; no slug or title: UncommittedEntries reads those),
-// in the order the history gives them; none without git. A file a hand
+// UncommittedFiles: the wiki's files not as committed, each with when it
+// last changed on disk (UncommittedFileOf; no slug or title:
+// UncommittedEntries reads those), in the order the history gives them;
+// none without git. A file a hand
 // "git mv" moved is two: its old name (removed) and its new one. An
 // error where the history couldn't say which they are, never an empty
 // list in its place.
-func (cn *Content) UncommittedFiles(under ...string) ([]history.UncommittedFile, error) {
-	in := storage.Whole()
-	if len(under) > 0 && !slices.Contains(under, "") {
-		in = storage.Under(under...)
-	}
-	us, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{In: in})
+func (cn *Content) UncommittedFiles() ([]history.UncommittedFile, error) {
+	us, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		return nil, err
 	}

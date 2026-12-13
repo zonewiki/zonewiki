@@ -823,8 +823,8 @@ func (st *Store) RelativeTime(t time.Time) string {
 
 // AllCommitted: whether every file under the paths (relative to the wiki;
 // none: the wiki's) is as committed: none differs, none is new, as git
-// status says it (a repository inside one too, which GitUncommitted leaves
-// out); ok false where git couldn't say.
+// status says it (a repository inside one too, which the Uncommitted list
+// leaves out); ok false where git couldn't say.
 func (st *Store) AllCommitted(under ...string) (all, ok bool) {
 	if !st.Cfg.GitEnabled {
 		return false, false

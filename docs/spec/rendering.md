@@ -637,7 +637,7 @@ The move's entry is marked (`movedFrom`); to who doesn't see where the page came
 **Every door that takes a version takes only one of the page's log**: the revision, the diff (with `?since=` too), Restore (`RestorePageOp`, `VersionText`), the tools `history` and `restore_page`, and a watched page's news (`changesSince`, reading `GitLog`); a version from before the move, or any commit not in the log, answers exactly as a version the page never had (404; the same refusal).
 A deletion's revision shows the text it deleted, and its Restore takes the version before it.
 Only the history's "not in that version" makes a version a deletion (`VersionText` in `content/versions.go`, on `storage.History`'s `TextAt`): a version whose text can't be read (git failing, a damaged object, the `.git` gone) is an error, the revision a 500 and Restore refused, never the version before shown as what it deleted.
-The diff of a rename passes both names (`gitDiff(sha, paths…)`, `-M`), so a pure rename shows no change instead of the whole page as new.
+The diff of a rename passes both names (`VersionDiff`: the history's `Diff` of the version against its name before, `-M`), so a pure rename shows no change instead of the whole page as new.
 
 Which versions a reader sees is asked of each version's path (`PageLog`, `CanSeeInHistory`): one from when the page was another user's private page is left out, and one from before `spaces/`, in `private/<user>/` or `groups/<group>/`, is read as any main-space path, so a page moved from there into `spaces/` starts its history with the move (History from before spaces/ in `docs/spec/users.md`).
 A page deleted there is a deleted page of the main space (`/history/private/alice/old`), read and restored by its members as any other.

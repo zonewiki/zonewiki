@@ -14,7 +14,8 @@ import (
 // The undo reads its changes, their files, what changed each since and
 // the texts before them from the history (storage.History: Change, Log,
 // TextAt, OpenAt, Unversioned), with the answers the store's GitShow,
-// GitBlob, CommitChanges, HistorySince and UncommittedSet gave before.
+// GitBlob, CommitChanges, HistorySince and UncommittedSet (since removed)
+// gave before.
 
 // undoHistoryCommit: files (rel: text) written and committed by alice
 // with msg; the commit.

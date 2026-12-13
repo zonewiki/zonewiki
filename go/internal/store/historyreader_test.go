@@ -115,8 +115,8 @@ func TestCommittedSince(t *testing.T) {
 }
 
 // AllCommitted says what git status says, a repository inside the wiki
-// too (which GitUncommitted leaves out: it is no file); without git, ok
-// false. GitUncommitted asks of a list too long for one command line in
+// too (which the Uncommitted list leaves out: it is no file); without
+// git, ok false. It asks of a list too long for one command line in
 // shares.
 func TestAllCommittedAndUncommittedInShares(t *testing.T) {
 	t.Parallel()
