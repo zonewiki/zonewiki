@@ -376,7 +376,8 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/content/pageopsrename.go RenameTagOp":           2, // the plan's owners (TagOwners(user, …)), their files read and planned (PlanFilesLocked)
 		"internal/content/tasklogic.go pageRefs":                  1, // a page's rename moves its links in every task; returns only the paths written
 		"internal/content/tasklogic.go everyTaskFile":             2, // a move's or an append's links in every task (pageRefs, landTheirs): each file read and landed by its place, told to no reader
-		"internal/content/movelanding.go landPlace":               1, // PlanFilesLocked of everyTaskFile's files of one place, in Zonewiki's landing; told only where the mover sees the place (landTheirs)
+		"internal/content/movelanding.go landPlace":               1, // PlanFilesLocked of everyTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (landApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
+		"internal/content/movelanding.go landListPlace":           1, // PlanFiledLocked of the renamed list's owner alone (l.Owner, after listForManage asked that user manages it), in the user's landing of the list's place
 		"internal/content/taskrecords.go TasksMtimes":             3, // a cache key of every file's path and mtime
 		"internal/content/taskrecords.go TaskRecords":             2, // every task's record; a reader keeps those its user sees (CanSeeTask)
 		"internal/content/taskrecords.go taskFileRecords":         1, // the records of a file TaskRecords reads, for it
@@ -462,7 +463,7 @@ func everyoneLiteral(x ast.Node) (string, bool) {
 // everyoneReads: the Store's exported reads that ask no one: they read as
 // Everyone, every owner's tasks (or owner's, whoever asks), or every
 // owner's names, files or task ids (EveryOwner, Files, IDsLocked).
-var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FindEachStrict", "FindStrict", "IDsLocked", "OpenOf", "OwnerHolds", "OwnerTasksStrict", "Unfiled"}
+var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FindEachStrict", "FindStrict", "IDsLocked", "OpenOf", "OwnerHolds", "OwnerTasksStrict", "PlanFiledLocked", "Unfiled"}
 
 // everyoneReadsByPath: taskfiles.Store's methods that read the tasks
 // of a file by its path, asking no one. Any owner's path is to be had

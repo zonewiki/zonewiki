@@ -38,6 +38,9 @@ const (
 // pages and task files (ApplyListRename).
 const (
 	msgListsNotSaved message = "the change of the lists is not saved"
+	// msgListsMadeInPart: a list's op made, what follows it in another
+	// space (a pin, a page's or a task's address) not saved there.
+	msgListsMadeInPart message = "the change is made, but what follows it in another space is not saved there"
 )
 
 // Names in a row, the last after "and" (NamesAnd), and people too many to

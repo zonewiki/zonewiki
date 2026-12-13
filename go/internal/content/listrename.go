@@ -380,7 +380,10 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 		return nil, err
 	}
 	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
-	own, theirs := cn.renameApart(user, plan, regs)
+	own, theirs, err := cn.renameApart(user, plan, regs)
+	if err != nil {
+		return nil, err
+	}
 	err = listsLanded(cn.landListPlace(user, plan, own, commitwords.ListRenamed.Say(l.Name, name)+suffix))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err

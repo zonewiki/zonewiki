@@ -52,6 +52,17 @@ func NotCommitted(err error) error {
 	return &WriteError{msg: "the change is written but not committed", err: err, written: true}
 }
 
+// MadeInPart: a write of several places whose own change is made, and
+// some of whose other places' were not saved (refused, nothing written
+// there): msg says so, err what failed. WrittenAnyway, as the change
+// itself is not to be undone, but never said as "not committed".
+func MadeInPart(msg string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &WriteError{msg: msg, err: err, written: true}
+}
+
 // WrittenAnyway: err says a change that is made, with something left to
 // do about it (its commit: NotCommitted), not one that wasn't made. What a
 // write of several steps asks before it undoes the steps before: a step

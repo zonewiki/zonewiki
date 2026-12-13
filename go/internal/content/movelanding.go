@@ -442,13 +442,15 @@ func pinsApart(theirs []placeFiles) []placeLanding {
 // places may not see, one landing per place, once the actor's own is
 // made: so no commit holds files of a place only some of its readers
 // see. One refused leaves its place as it was (its registries dropped
-// at Unlock), said as a change not made (a WriteError not written,
-// beside the actor's: "in part"); one placed and not committed is said
-// so; a task file that couldn't be read is left, said as one not
-// changed. Each is logged, and returned (nil: none, else NotCommitted:
-// the actor's change is made) only where user sees its place.
+// at Unlock), said as a change not made there (a WriteError not
+// written); one placed and not committed is said so; a task file that
+// couldn't be read is left, said as one not changed. Each is logged, and
+// returned only where user sees its place: nil for none, MadeInPart where
+// one was not saved (the actor's change is made, never said as "not
+// committed"), else NotCommitted.
 func (cn *Content) landApart(user access.Asker, message string, theirs []placeLanding, change func(access.Owner, *taskfiles.Task) bool) error {
 	var told []error
+	notSaved := false
 	for _, t := range theirs {
 		_, unread, err := cn.landPlace(&t.theirPlace, t.at, message, change)
 		for _, e := range []error{unread, err} {
@@ -456,13 +458,17 @@ func (cn *Content) landApart(user access.Asker, message string, theirs []placeLa
 				continue
 			}
 			oplog.Logf("%s: %v", message, e)
+			if !cn.Sees(t.place, user) {
+				continue
+			}
 			if !errors.Is(e, storage.ErrNotCommitted) && !errors.Is(e, storage.ErrTakeBack) {
-				e = pagefiles.WriteFailed(msgListsNotSaved.With().String(), e)
+				e, notSaved = pagefiles.WriteFailed(msgListsNotSaved.With().String(), e), true
 			}
-			if cn.Sees(t.place, user) {
-				told = append(told, e)
-			}
+			told = append(told, e)
 		}
+	}
+	if notSaved {
+		return pagefiles.MadeInPart(msgListsMadeInPart.With().String(), errors.Join(told...))
 	}
 	return pagefiles.NotCommitted(errors.Join(told...))
 }
@@ -474,7 +480,7 @@ func (cn *Content) landApart(user access.Asker, message string, theirs []placeLa
 // another landing's; theirs, every other file by place, for Zonewiki's
 // landings after it (other users' pins, other places' pages and task
 // files, and the list's own place's pages user doesn't write).
-func (cn *Content) renameApart(user access.Asker, plan *listRenamePlan, regs []string) (own placeLanding, theirs []placeLanding) {
+func (cn *Content) renameApart(user access.Asker, plan *listRenamePlan, regs []string) (own placeLanding, theirs []placeLanding, err error) {
 	ownRegs := cn.TaskFiles.ListsPath(plan.l.Owner)
 	own = placeLanding{place: cn.OwnerPlace(plan.l.Owner), at: map[string]storage.Stamp{}}
 	pages, tasks := map[string]listRenamePage{}, map[string]taskfiles.File{}
@@ -510,6 +516,14 @@ func (cn *Content) renameApart(user access.Asker, plan *listRenamePlan, regs []s
 	for _, f := range mine {
 		in(&own, f)
 	}
+	if len(own.tasks) > 0 {
+		// Another owner's task files in the list's place: landListPlace
+		// plans only the list's owner's, so they would be dropped
+		// unlanded. No two owners share a place today: refused, never
+		// left out.
+		oplog.Logf("rename of list #%s: task files of another owner in its place: %v", plan.l.Name, own.tasks)
+		return own, nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+	}
 	for _, a := range apart {
 		l := placeLanding{place: a.place, at: map[string]storage.Stamp{}}
 		for _, f := range a.files {
@@ -517,7 +531,7 @@ func (cn *Content) renameApart(user access.Asker, plan *listRenamePlan, regs []s
 		}
 		theirs = append(theirs, l)
 	}
-	return own, theirs
+	return own, theirs, nil
 }
 
 // landListPlace: the list's landing (own: renameApart), by user, with

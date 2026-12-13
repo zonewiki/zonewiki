@@ -8,11 +8,12 @@ import (
 	"zonewiki/internal/store"
 )
 
-// A list's rename whose filing fails (at its sync, or placed
-// and not committed) still commits what it wrote of other places: bob's
-// pin, re-pointed in his registry, isn't left on disk uncommitted, where
-// the next commit taking it in would carry someone else's name.
-func TestAListRenameWhoseFilingFailsCommitsOtherPlacesFiles(t *testing.T) {
+// A list's rename whose own landing is placed and not committed (its
+// sync or its commit fails) is made: the other places land after it all
+// the same, in Zonewiki's commits, so bob's pin, re-pointed in his
+// registry, is never left on disk uncommitted, where the next commit
+// taking it in would carry someone else's name.
+func TestAListRenameNotCommittedStillLandsOtherPlaces(t *testing.T) {
 	t.Parallel()
 	for _, step := range []store.Step{store.StepSync, store.StepCommit} {
 		t.Run(string(step), func(t *testing.T) {

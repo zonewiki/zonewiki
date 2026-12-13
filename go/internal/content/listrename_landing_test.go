@@ -194,7 +194,7 @@ func TestARenameWithAnotherPlaceRefusedFollowsTheNewName(t *testing.T) {
 	err := listRenameLandingApply(t, cn, func() {
 		listRenameLandingPut(t, cn, "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]] by hand\n")
 	})
-	if !pagefiles.WrittenAnyway(err) {
+	if !pagefiles.WrittenAnyway(err) || strings.Contains(err.Error(), "not committed") || !strings.Contains(err.Error(), msgListsMadeInPart.With().String()) {
 		t.Errorf("told %v, not in part", err)
 	}
 	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("plank") == nil {
