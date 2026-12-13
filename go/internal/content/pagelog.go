@@ -9,7 +9,6 @@ package content
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -129,13 +128,4 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 		return false
 	})
 	return added, deleted, err
-}
-
-// pageHistory: the wiki's history; an error where its store keeps none.
-func (cn *Content) pageHistory() (storage.History, error) {
-	h, ok := storage.HistoryOf(cn.PageStore())
-	if !ok {
-		return nil, errors.New("the wiki's store keeps no history")
-	}
-	return h, nil
 }

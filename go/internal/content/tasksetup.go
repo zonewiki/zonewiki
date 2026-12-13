@@ -208,10 +208,7 @@ func (cn *Content) TasksChecked() bool {
 	if len(dirs) == 0 {
 		return true
 	}
-	h, ok := storage.HistoryOf(cn.PageStore())
-	if !ok {
-		return false
-	}
+	h := cn.HistoryStore()
 	return tasksUnchangedSince(context.Background(), h, storage.Version(head), storage.Under(dirs...))
 }
 
@@ -295,8 +292,8 @@ func (cn *Content) markTasksChecked(ok bool) {
 	cn.tasksSetUp.wiki = cn.Cfg.Data
 	cn.tasksSetUp.Unlock()
 	var head storage.Version
-	if h, ok := storage.HistoryOf(cn.PageStore()); ok && cn.Cfg.GitEnabled {
-		head, _ = h.Head(context.Background()) // none, or not known: a mark no start takes
+	if cn.Cfg.GitEnabled {
+		head, _ = cn.HistoryStore().Head(context.Background()) // none, or not known: a mark no start takes
 	}
 	cn.writeTasksMark(string(head))
 }

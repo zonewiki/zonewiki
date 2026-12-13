@@ -9,7 +9,6 @@ package content
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -21,15 +20,12 @@ import (
 // the order the history gives them; none without git (as there is
 // nothing to commit). A folder of its own (a repository inside the
 // wiki, "sub/") is left out, as the list never had it. An error where the
-// history couldn't say, or the pages' store keeps none: never "none".
+// history couldn't say: never "none".
 func (cn *Content) unversionedFiles(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
 	if !cn.Cfg.GitEnabled {
 		return nil, nil
 	}
-	h, ok := storage.HistoryOf(cn.PageStore())
-	if !ok {
-		return nil, errors.New("the wiki's store keeps no history")
-	}
+	h := cn.HistoryStore()
 	us, err := h.Unversioned(ctx, ask)
 	if err != nil {
 		return nil, err
@@ -84,10 +80,7 @@ func (cn *Content) UncommittedDiff(ctx context.Context, path string) (string, er
 	if !ok {
 		return "", fmt.Errorf("not a file of the wiki: %s", path)
 	}
-	h, err := cn.wikiHistory()
-	if err != nil {
-		return "", err
-	}
+	h := cn.HistoryStore()
 	return h.Diff(ctx, storage.DiffAsk{FromRel: rel})
 }
 
@@ -97,10 +90,7 @@ func (cn *Content) UncommittedDiff(ctx context.Context, path string) (string, er
 // under this name (zero where it never was); ok false where the history
 // couldn't say (what it gave then is no answer to keep).
 func (cn *Content) PageChange(rel, path string) (dirty bool, at time.Time, ok bool) {
-	h, err := cn.wikiHistory()
-	if err != nil {
-		return false, time.Time{}, false
-	}
+	h := cn.HistoryStore()
 	ctx := context.Background()
 	us, err := h.Unversioned(ctx, storage.UnversionedAsk{Rel: rel})
 	if err == nil && len(us) > 0 {
@@ -124,18 +114,6 @@ func (cn *Content) PageChange(rel, path string) (dirty bool, at time.Time, ok bo
 // page view's cache of what the history says of a page, which also keys
 // by the page's own file; an error where it can't be told.
 func (cn *Content) HistoryStamp(ctx context.Context) (storage.Stamp, error) {
-	h, err := cn.wikiHistory()
-	if err != nil {
-		return storage.Stamp{}, err
-	}
+	h := cn.HistoryStore()
 	return h.Stamp(ctx)
-}
-
-// wikiHistory: the pages' store's history; an error for a store that
-// keeps none.
-func (cn *Content) wikiHistory() (storage.History, error) {
-	if h, ok := storage.HistoryOf(cn.PageStore()); ok {
-		return h, nil
-	}
-	return nil, errors.New("the wiki's store keeps no history")
 }

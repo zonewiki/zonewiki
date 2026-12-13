@@ -291,11 +291,12 @@ type Lander interface {
 }
 
 // Store: a store of the wiki: its pages, its files, Land, and what it
-// holds whole. History and the rest join it with their pieces (the
+// holds whole, and its History. The rest join it with their pieces (the
 // storage design's section 8).
 type Store interface {
 	Pages
 	Lander
+	History
 	// Files: the store's files (a value of its own: its Stat and List
 	// aren't the pages').
 	Files() Files

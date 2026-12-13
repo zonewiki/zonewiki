@@ -138,11 +138,10 @@ var sqliteHistoryKit = storagetest.HistoryKit{
 	},
 }
 
-// The SQLite store holds the history's contract (but for what historyYet
-// says waits for B6.4d2).
+// The SQLite store holds the history's contract.
 func TestSqlitestoreHoldsTheHistorysContract(t *testing.T) {
 	t.Parallel()
-	storagetest.RunHistory(t, "sqlite", sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil), sqliteHistoryKit)
+	storagetest.RunHistory(t, sqliteHistoryKit)
 }
 
 // The SQLite store names each draft's writer in Unversioned.

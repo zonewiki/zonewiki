@@ -7,7 +7,6 @@ package content
 
 import (
 	"context"
-	"errors"
 	"path"
 	"strconv"
 	"strings"
@@ -34,10 +33,7 @@ func (cn *Content) changesLog(since string, paths []string, limit int, see func(
 	if !cn.Cfg.GitEnabled || limit < 1 {
 		return nil, nil
 	}
-	h, ok := storage.HistoryOf(cn.PageStore())
-	if !ok {
-		return nil, errors.New("the wiki's store keeps no history")
-	}
+	h := cn.HistoryStore()
 	if len(paths) > 0 {
 		if paths = changesPaths(paths); len(paths) == 0 {
 			return nil, nil

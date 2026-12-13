@@ -8,7 +8,6 @@ package content
 
 import (
 	"context"
-	"errors"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 )
@@ -22,10 +21,7 @@ func (cn *Content) latestVersions(ctx context.Context, n int) ([]storage.Change,
 	if n < 1 {
 		return nil, nil
 	}
-	h, ok := storage.HistoryOf(cn.PageStore())
-	if !ok {
-		return nil, errors.New("the wiki's store keeps no history")
-	}
+	h := cn.HistoryStore()
 	var out []storage.Change
 	if err := h.Log(ctx, storage.LogAsk{In: storage.Whole(), Max: n, Files: true}, func(c storage.Change) bool {
 		out = append(out, c)
@@ -69,10 +65,7 @@ func (cn *Content) CommitOf(version string) (sha, what string, ok bool) {
 	if !history.ShaRE.MatchString(version) {
 		return "", "", false
 	}
-	h, has := storage.HistoryOf(cn.PageStore())
-	if !has {
-		return "", "", false
-	}
+	h := cn.HistoryStore()
 	c, err := h.Change(context.Background(), storage.Version(version))
 	if err != nil {
 		return "", "", false

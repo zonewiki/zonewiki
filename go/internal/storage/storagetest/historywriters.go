@@ -16,23 +16,17 @@ import (
 // the wiki's files would (no Land).
 type HandEdit func(t *testing.T, st storage.Pages, rel, text string)
 
-// RunHistoryWriters: the writers' contract for the store named store (as
-// historyYet names it); make's stores land (storage.Lander), edit writes
-// by hand.
+// RunHistoryWriters: the writers' contract for the store named store;
+// make's stores are whole stores (storage.Store: they land and keep a
+// History), edit writes by hand.
 func RunHistoryWriters(t *testing.T, store string, make StoreMaker, edit HandEdit) {
 	t.Helper()
 	st := make(t, Rules(), storage.Hooks{}, landWiki)
-	h, has := storage.HistoryOf(st)
-	if piece, listed := historyYet[store]; !has {
-		if !listed {
-			t.Fatalf("the %s store keeps no History, and historyYet doesn't name the piece that brings it", store)
-		}
-		t.Skipf("the %s store keeps no History yet (%s)", store, piece)
-	}
-	l, ok := st.(storage.Lander)
+	whole, ok := st.(storage.Store)
 	if !ok {
-		t.Fatalf("the %s store keeps a History but doesn't land", store)
+		t.Fatalf("the %s store isn't a whole store (storage.Store)", store)
 	}
+	h, l := storage.History(whole), storage.Lander(whole)
 	ctx := context.Background()
 	draft := func(user, rel, text string) {
 		t.Helper()

@@ -116,6 +116,11 @@ func (ac *Access) PageStore() storage.Pages { return ac.wikiPages() }
 // upload by, judged there (no link on the way or at its place).
 func (ac *Access) FileStore() storage.Files { return ac.wikiPages().Files() }
 
+// HistoryStore: the wiki's history as its store keeps it (storage.History:
+// every store keeps one); who sees which version and file of it is
+// judged above it (PastSeer, HistoryHas), as for the pages.
+func (ac *Access) HistoryStore() storage.History { return ac.wikiPages() }
+
 // wikiPages: PageStore with what access asks of the store beside the
 // pages: Taken (FolderLies) and PagePath (SafePath).
 func (ac *Access) wikiPages() store.Pages { return ac.Store.OpenPages(pageRules) }

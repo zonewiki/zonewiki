@@ -140,7 +140,7 @@ var historyGitKit = storagetest.HistoryKit{
 // object cases too.
 func TestGitstoreHoldsTheHistorysContract(t *testing.T) {
 	t.Parallel()
-	storagetest.RunHistory(t, "git", gitstoreWith(t, storagetest.Rules(), nil), historyGitKit)
+	storagetest.RunHistory(t, historyGitKit)
 }
 
 // A wiki whose .git went away under it answers its history with an

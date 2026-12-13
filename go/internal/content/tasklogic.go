@@ -97,10 +97,7 @@ func (cn *Content) landTaskDrafts(byAuthor map[string][]string) error {
 // where that has none (new since); ok false where the history couldn't
 // say, or has no version yet (as git could show no HEAD).
 func (cn *Content) taskFileAtHead(rel string) (text string, ok bool) {
-	h, has := storage.HistoryOf(cn.PageStore())
-	if !has {
-		return "", false
-	}
+	h := cn.HistoryStore()
 	ctx := context.Background()
 	head, err := h.Head(ctx)
 	if err != nil || head == "" {

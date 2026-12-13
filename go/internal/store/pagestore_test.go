@@ -77,10 +77,7 @@ func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 	if _, err := p.Folders(ctx, ""); err == nil {
 		t.Error("Folders: no error")
 	}
-	h, ok := storage.HistoryOf(p)
-	if !ok {
-		t.Fatal("no history: it reads as a store that keeps none, not one that couldn't be opened")
-	}
+	h := storage.History(p)
 	if _, err := h.Head(ctx); err == nil || !strings.Contains(err.Error(), "couldn't be opened") {
 		t.Errorf("Head: %v", err)
 	}
@@ -120,10 +117,7 @@ func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
 		}
 	}
 	st.NoteDraft(filepath.Join(st.Cfg.Data, "b.md"), "bob")
-	h, ok := storage.HistoryOf(st.OpenPages(pagestoreRules))
-	if !ok {
-		t.Fatal("the pages' store keeps no history")
-	}
+	h := storage.History(st.OpenPages(pagestoreRules))
 	own, _, cancel, err := st.history()
 	if err != nil {
 		t.Fatal(err)

@@ -196,26 +196,12 @@ func (a *undoAsk) take(cn *Content, user access.Asker, v string, recent history.
 // refused as a page moved); none for a merge, and where the history
 // couldn't say: the undo of it is refused as of a change that isn't there.
 func (cn *Content) undoFilesOf(sha string) []history.FileChange {
-	h, err := cn.undoHistory()
-	if err != nil {
-		return nil
-	}
+	h := cn.HistoryStore()
 	c, err := h.Change(context.Background(), storage.Version(sha))
 	if err != nil || len(c.Parents) > 1 {
 		return nil
 	}
 	return store.FilesOf(c)
-}
-
-// undoHistory: the wiki's history, which an undo reads its changes, their
-// files and the texts before them from; an error where its store keeps
-// none.
-func (cn *Content) undoHistory() (storage.History, error) {
-	h, ok := storage.HistoryOf(cn.PageStore())
-	if !ok {
-		return nil, errors.New("the wiki's store keeps no history")
-	}
-	return h, nil
 }
 
 // SpacesLinksMessage: the second commit's message of the move into
@@ -397,10 +383,7 @@ func (p *undoPlan) before(cn *Content, sha, rel string) (string, error) {
 
 // parentIn: the history, and what was before the change sha in it.
 func (p *undoPlan) parentIn(cn *Content, sha string) (storage.History, storage.Version, error) {
-	h, err := cn.undoHistory()
-	if err != nil {
-		return nil, "", err
-	}
+	h := cn.HistoryStore()
 	parent, err := p.parentOf(context.Background(), h, sha)
 	return h, parent, err
 }
@@ -821,10 +804,7 @@ func (cn *Content) undoLookups(shas []string, files int) (history.FileHistory, u
 	if files <= undoBatch {
 		return nil, nil, nil
 	}
-	h, err := cn.undoHistory()
-	if err != nil {
-		return nil, nil, err
-	}
+	h := cn.HistoryStore()
 	ctx := context.Background()
 	since, err := undoFilesSince(ctx, h, shas)
 	if err != nil {
@@ -877,12 +857,9 @@ func (cn *Content) undoLastOf(since history.FileHistory, rel string, n int) ([]s
 		last := since[rel]
 		return last[:min(n, len(last))], nil
 	}
-	h, err := cn.undoHistory()
-	if err != nil {
-		return nil, err
-	}
+	h := cn.HistoryStore()
 	var last []string
-	err = h.Log(context.Background(), storage.LogAsk{Rel: rel, Max: n}, func(c storage.Change) bool {
+	err := h.Log(context.Background(), storage.LogAsk{Rel: rel, Max: n}, func(c storage.Change) bool {
 		last = append(last, string(c.ID))
 		return true
 	})

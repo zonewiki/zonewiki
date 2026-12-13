@@ -700,10 +700,7 @@ func (cn *Content) pageLog(path string, max int) ([]pageVersion, error) {
 	if !ok {
 		return nil, nil
 	}
-	h, err := cn.pageHistory()
-	if err != nil {
-		return nil, err
-	}
+	h := cn.HistoryStore()
 	ctx := context.Background()
 	var log []pageVersion
 	before, name := "", rel

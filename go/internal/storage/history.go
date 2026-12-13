@@ -189,13 +189,6 @@ type History interface {
 	Unversioned(ctx context.Context, ask UnversionedAsk) ([]Unversioned, error)
 }
 
-// HistoryOf: st's History, where its store keeps one. The one place a
-// store is asked for it: nobody above the store asserts the type.
-func HistoryOf(st any) (History, bool) {
-	h, ok := st.(History)
-	return h, ok
-}
-
 // ShortVersion: v as a person is shown it and may type it back: a git
 // commit's id (40 or 64 hex digits) its first 7, any other as it is.
 func ShortVersion(v Version) string {

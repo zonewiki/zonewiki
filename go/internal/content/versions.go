@@ -30,10 +30,7 @@ func (cn *Content) VersionText(ctx context.Context, path string, entries []histo
 	if i < 0 {
 		return "", false, false, nil
 	}
-	h, has := storage.HistoryOf(cn.PageStore())
-	if !has {
-		return "", false, false, errors.New("the wiki's store keeps no history")
-	}
+	h := cn.HistoryStore()
 	v, rel := storage.Version(entries[i].Sha), entries[i].Path
 	text, err = h.TextAt(ctx, v, rel)
 	if err == nil {
@@ -75,10 +72,7 @@ func (cn *Content) IsCurrent(ctx context.Context, slug string, entries []history
 	if len(entries) == 0 {
 		return false
 	}
-	h, has := storage.HistoryOf(cn.PageStore())
-	if !has {
-		return false
-	}
+	h := cn.HistoryStore()
 	text, err := cn.readPage(ctx, slug)
 	if err != nil {
 		return false
@@ -123,12 +117,9 @@ func (cn *Content) diffOf(ctx context.Context, ask storage.DiffAsk, fromPath, to
 	if !ok || !ok2 {
 		return "", false
 	}
-	h, err := cn.wikiHistory()
+	d, err := cn.HistoryStore().Diff(ctx, ask)
 	if err == nil {
-		var d string
-		if d, err = h.Diff(ctx, ask); err == nil {
-			return strings.TrimSpace(d), true
-		}
+		return strings.TrimSpace(d), true
 	}
 	oplog.Logf("the diff of %s at %s couldn't be read: %v", ask.ToRel, ask.To, err)
 	return "", false
@@ -136,13 +127,10 @@ func (cn *Content) diffOf(ctx context.Context, ask storage.DiffAsk, fromPath, to
 
 // TextBefore: the text of the file rel as the version v has it, "" where
 // v has no such file (storage.ErrNotExist: nothing before); an error
-// where the history couldn't read it (a damaged object, git failing) or
-// the store keeps none, never "" in its place.
+// where the history couldn't read it (a damaged object, git failing),
+// never "" in its place.
 func (cn *Content) TextBefore(v, rel string) (string, error) {
-	h, err := cn.wikiHistory()
-	if err != nil {
-		return "", err
-	}
+	h := cn.HistoryStore()
 	text, err := h.TextAt(context.Background(), storage.Version(v), rel)
 	if errors.Is(err, storage.ErrNotExist) {
 		return "", nil

@@ -21,17 +21,9 @@ func TestShortVersionCutsOnlyACommitsWholeID(t *testing.T) {
 	}
 }
 
-// HistoryOf finds a History only where the store keeps one; ErrNoVersion
-// is no "not there".
-func TestHistoryOfFindsOnlyAHistory(t *testing.T) {
+// ErrNoVersion is no "not there".
+func TestHistoryErrNoVersionIsNoNotThere(t *testing.T) {
 	t.Parallel()
-	if _, ok := HistoryOf(struct{}{}); ok {
-		t.Error("HistoryOf found a History in a struct without one")
-	}
-	var h History
-	if _, ok := HistoryOf(h); ok {
-		t.Error("HistoryOf found a History in nil")
-	}
 	if errors.Is(ErrNoVersion, ErrNotExist) {
 		t.Error("ErrNoVersion reads as ErrNotExist")
 	}

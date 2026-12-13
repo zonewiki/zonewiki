@@ -78,12 +78,12 @@ func (cn *Content) ListDeletedPages() []DeletedPage {
 }
 
 // deletedHistory: the wiki's history, as Deleted Pages reads it; false
-// without git, or where the store keeps none.
+// without git.
 func (cn *Content) deletedHistory() (storage.History, bool) {
 	if !cn.Cfg.GitEnabled {
 		return nil, false
 	}
-	return storage.HistoryOf(cn.PageStore())
+	return cn.HistoryStore(), true
 }
 
 // readDeletions: the removals since the commit the list was read up to

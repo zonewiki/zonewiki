@@ -54,7 +54,9 @@ type taker interface {
 
 // RunStore: the store's contract beyond its pages (RunPages), each
 // operation a subtest of its name, for the store named store (as onlyYet
-// names it); an operation of storage.Store without a contract fails it,
+// names it); an operation of storage.Store without a contract fails it
+// (storage.History's are RunHistory's and RunHistoryWriters', which each
+// store's tests run with the store's own way of making versions),
 // and so does one the store lacks that onlyYet doesn't list, or has that
 // it does. failing makes a file the store can't read (Files' contract).
 func RunStore(t *testing.T, store string, make StoreMaker, unlistable Unlistable, failing Failing) {
@@ -62,9 +64,11 @@ func RunStore(t *testing.T, store string, make StoreMaker, unlistable Unlistable
 	st := make(t, Rules(), storage.Hooks{}, nil)
 	full := reflect.TypeFor[storage.Store]()
 	pages := reflect.TypeFor[storage.Pages]()
+	hist := reflect.TypeFor[storage.History]()
 	for i := range full.NumMethod() {
 		name := full.Method(i).Name
-		if _, ok := pages.MethodByName(name); ok {
+		_, page := pages.MethodByName(name)
+		if _, past := hist.MethodByName(name); page || past {
 			continue
 		}
 		c, ok := storeContracts[name]

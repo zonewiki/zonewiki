@@ -117,10 +117,7 @@ func (cn *Content) LastCommitsNow(rq *Req) bool {
 	if !cn.scanGave(done, deadline) {
 		return false
 	}
-	h, has := storage.HistoryOf(cn.PageStore())
-	if !has {
-		return false
-	}
+	h := cn.HistoryStore()
 	stamp := ""
 	if at, err := h.Stamp(context.Background()); err == nil {
 		stamp = at.String() // where it failed: "", as startScan keeps it, and moved
@@ -210,19 +207,14 @@ func (cn *Content) startScan(pages []pagefiles.PageFile) {
 	}
 	// The history is taken here, the store's of this wiki, before the
 	// scan starts.
-	h, has := storage.HistoryOf(cn.PageStore())
+	h := cn.HistoryStore()
 	go func() {
 		defer close(done)
 		stamp := ""
-		head, pages, err := "", map[string]history.LastCommit(nil), error(nil)
-		if !has {
-			err = errors.New("the wiki's store keeps no history")
-		} else {
-			if at, err := h.Stamp(context.Background()); err == nil {
-				stamp = at.String() // where it failed: "", which no stamp read later equals
-			}
-			head, pages, err = cn.scanLastCommits(h, want)
+		if at, err := h.Stamp(context.Background()); err == nil {
+			stamp = at.String() // where it failed: "", which no stamp read later equals
 		}
+		head, pages, err := cn.scanLastCommits(h, want)
 		lc.Lock()
 		defer lc.Unlock()
 		if lc.gen != gen || lc.Wiki != wiki {

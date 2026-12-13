@@ -18,9 +18,11 @@ import (
 // taken in any case (storage.Store's Taken), the file a page's slug
 // names for the writes that go by paths until Land takes them (PagePath:
 // the git store's, until the storage design's B6.1), and its files
-// (storage.Store's Files: the uploads and the task files read through it).
+// (storage.Store's Files: the uploads and the task files read through it),
+// and its history (storage.Store's History).
 type Pages interface {
 	storage.Pages
+	storage.History
 	Taken(ctx context.Context, rel string) (bool, error)
 	PagePath(ctx context.Context, slug string) (string, error)
 	Files() storage.Files

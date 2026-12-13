@@ -4,9 +4,8 @@
 // version" (ErrNoVersion) kept apart from "failed", a walk that fails
 // part way an error, a text the store lost never "none", a merge's files
 // alike in Log, Change and Changes, many versions read at once as one at
-// a time. Each store makes its versions in its own way (HistoryKit); a
-// store that keeps no history yet, or lacks an operation of it, is on
-// historyYet.
+// a time. Each store makes its versions in its own way (HistoryKit);
+// every store keeps a History (storage.Store), each operation of it.
 
 package storagetest
 
@@ -22,42 +21,6 @@ import (
 	"time"
 	"zonewiki/internal/storage"
 )
-
-// historyYet: the stores that keep no History yet ("sqlite"), or lack
-// one of its operations yet ("sqlite Diff", an operation historyOps
-// names), to the piece of the storage design that brings it. RunHistory
-// fails for a store listed here that has it (take its line out) and for
-// one that lacks it not listed; a listed operation must answer
-// errors.ErrUnsupported, and its cases are skipped. Empty since B6.4d2
-// (the SQLite store's Diff and line counts); B6.4d2b folds History into
-// storage.Store and takes it out.
-var historyYet = map[string]string{}
-
-// historyOps: the operations historyYet may name, each with how it is
-// asked whether the store has it yet (errors.ErrUnsupported: not yet).
-var historyOps = map[string]func(h storage.History) error{
-	"Diff": func(h storage.History) error {
-		_, err := h.Diff(context.Background(), storage.DiffAsk{FromRel: "index.md"})
-		return err
-	},
-	"Lines": func(h storage.History) error {
-		return h.Log(context.Background(), storage.LogAsk{Rel: "index.md", Lines: true}, func(storage.Change) bool { return true })
-	},
-}
-
-// historyWaits: whether the store's op is on historyYet; where it is,
-// and the store h answers it other than errors.ErrUnsupported, t fails:
-// its line is to be taken out.
-func historyWaits(t *testing.T, store, op string, h storage.History) bool {
-	t.Helper()
-	piece, listed := historyYet[store+" "+op]
-	if listed {
-		if err := historyOps[op](h); !errors.Is(err, errors.ErrUnsupported) {
-			t.Errorf("the %s store answers %s (%v), which historyYet says %s brings: take its line out", store, op, err, piece)
-		}
-	}
-	return listed
-}
 
 // HistoryStep: one version a contract's store is made with, oldest first.
 type HistoryStep struct {
@@ -116,51 +79,29 @@ func historySteps() []HistoryStep {
 // new.md never versioned.
 var historyUnversioned = map[string]string{"index.md": "# Home\nedited\n", "new.md": "# New\n"}
 
-// RunHistory: the history's contract for the store named store (as
-// historyYet names it), st one of its stores: each case a subtest.
-func RunHistory(t *testing.T, store string, st storage.Pages, kit HistoryKit) {
+// RunHistory: the history's contract, of the stores kit makes: each
+// case a subtest.
+func RunHistory(t *testing.T, kit HistoryKit) {
 	t.Helper()
-	_, has := storage.HistoryOf(st)
-	piece, listed := historyYet[store]
-	switch {
-	case has && listed:
-		t.Fatalf("the %s store has a History, which historyYet says %s brings: take its line out", store, piece)
-	case !has && !listed:
-		t.Fatalf("the %s store keeps no History, and historyYet doesn't name the piece that brings it", store)
-	case !has:
-		return
-	}
-	historyOpsListed(t, store)
 	make := func(t *testing.T) (storage.History, []storage.Version) {
 		return kit.Make(t, Rules(), historySteps(), historyUnversioned)
-	}
-	// waiting: f, skipped where the store's op is on historyYet.
-	waiting := func(op string, f func(t *testing.T, h storage.History, v []storage.Version)) func(t *testing.T, h storage.History, v []storage.Version) {
-		return func(t *testing.T, h storage.History, v []storage.Version) {
-			if historyWaits(t, store, op, h) {
-				t.Skipf("the %s store lacks %s yet (%s)", store, op, historyYet[store+" "+op])
-			}
-			f(t, h, v)
-		}
 	}
 	for name, f := range map[string]func(t *testing.T, h storage.History, v []storage.Version){
 		"Log":            historyLog,
 		"LogPicks":       historyLogPicks,
-		"LogLines":       waiting("Lines", historyLogLines),
+		"LogLines":       historyLogLines,
 		"Change":         historyChange,
 		"Changes":        historyBatch,
 		"TextAt":         historyTextAt,
 		"CopySizeSameAt": historyCopySizeSameAt,
-		"Diff":           waiting("Diff", historyDiff),
+		"Diff":           historyDiff,
 		"Deleted":        historyDeleted,
 		"Unversioned":    historyUnversionedFiles,
 		"ZeroScope":      func(t *testing.T, h storage.History, _ []storage.Version) { historyZeroScope(t, h, kit.Break) },
 		"BadScope":       historyBadScope,
-		"EndedContext": func(t *testing.T, h storage.History, v []storage.Version) {
-			historyEndedContext(t, h, v, !historyWaits(t, store, "Diff", h))
-		},
+		"EndedContext":   historyEndedContext,
 		"FailedIsNoAnswer": func(t *testing.T, h storage.History, v []storage.Version) {
-			historyFailed(t, h, v, kit.Break, !historyWaits(t, store, "Diff", h))
+			historyFailed(t, h, v, kit.Break)
 		},
 	} {
 		t.Run(name, func(t *testing.T) { t.Parallel(); h, v := make(t); f(t, h, v) })
@@ -173,7 +114,7 @@ func RunHistory(t *testing.T, store string, st storage.Pages, kit HistoryKit) {
 	t.Run("LogLinesOfAMove", func(t *testing.T) {
 		t.Parallel()
 		h, v := kit.Make(t, Rules(), historyMoveSteps(), nil)
-		waiting("Lines", func(t *testing.T, h storage.History, v []storage.Version) { historyLogOfAMove(t, h, v, true) })(t, h, v)
+		historyLogOfAMove(t, h, v, true)
 	})
 	t.Run("LogNoFileAndFoldersFile", func(t *testing.T) {
 		t.Parallel()
@@ -204,17 +145,6 @@ func RunHistory(t *testing.T, store string, st storage.Pages, kit HistoryKit) {
 		h, v := kit.Merged(t, Rules())
 		historyMerge(t, h, v)
 	})
-}
-
-// historyOpsListed: each of historyYet's lines for store names an
-// operation historyOps knows.
-func historyOpsListed(t *testing.T, store string) {
-	t.Helper()
-	for key := range historyYet {
-		if op, ok := strings.CutPrefix(key, store+" "); ok && historyOps[op] == nil {
-			t.Errorf("historyYet names %q, no operation historyOps knows", key)
-		}
-	}
 }
 
 // historyMoveSteps: v0 a.md of five lines, v1 its move to b.md, the text
@@ -775,7 +705,7 @@ func historyNoAnswer(t *testing.T, what string, err error) {
 // FailedIsNoAnswer (traps a, b, e): every read of a broken store is an
 // error that says neither "not there" nor "no such version", and no
 // listing answers empty.
-func historyFailed(t *testing.T, h storage.History, v []storage.Version, broke func(*testing.T, storage.History), diff bool) {
+func historyFailed(t *testing.T, h storage.History, v []storage.Version, broke func(*testing.T, storage.History)) {
 	ctx := context.Background()
 	broke(t, h)
 	_, err := h.Head(ctx)
@@ -788,10 +718,8 @@ func historyFailed(t *testing.T, h storage.History, v []storage.Version, broke f
 	historyNoAnswer(t, "TextAt of a file not there", err)
 	_, err = h.OpenAt(ctx, v[1], "notes/a.md")
 	historyNoAnswer(t, "OpenAt", err)
-	if diff {
-		_, err = h.Diff(ctx, storage.DiffAsk{From: v[0], To: v[1], FromRel: "notes/a.md"})
-		historyNoAnswer(t, "Diff", err)
-	}
+	_, err = h.Diff(ctx, storage.DiffAsk{From: v[0], To: v[1], FromRel: "notes/a.md"})
+	historyNoAnswer(t, "Diff", err)
 	historyNoAnswer(t, "Log", h.Log(ctx, storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { return true }))
 	historyNoAnswer(t, "Changes", h.Changes(ctx, v, storage.ChangesAsk{}, func(storage.Change) bool { return true }))
 	historyNoAnswer(t, "Log after a version", h.Log(ctx, storage.LogAsk{In: storage.Whole(), After: v[1]}, func(storage.Change) bool { return true }))
@@ -893,7 +821,7 @@ func historyMergeSimplified(t *testing.T, h storage.History, v []storage.Version
 // EndedContext: a context ended before a read, or during a walk, is an
 // error from every method, never "not there", "no such version" or a
 // short list.
-func historyEndedContext(t *testing.T, h storage.History, v []storage.Version, diff bool) {
+func historyEndedContext(t *testing.T, h storage.History, v []storage.Version) {
 	ctx, cancel := context.WithCancel(context.Background())
 	n := 0
 	err := h.Log(ctx, storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { n++; cancel(); return true })
@@ -906,10 +834,8 @@ func historyEndedContext(t *testing.T, h storage.History, v []storage.Version, d
 	historyNoAnswer(t, "TextAt", err)
 	_, err = h.OpenAt(ctx, v[1], "notes/a.md")
 	historyNoAnswer(t, "OpenAt", err)
-	if diff {
-		_, err = h.Diff(ctx, storage.DiffAsk{From: v[0], To: v[1], FromRel: "notes/a.md"})
-		historyNoAnswer(t, "Diff", err)
-	}
+	_, err = h.Diff(ctx, storage.DiffAsk{From: v[0], To: v[1], FromRel: "notes/a.md"})
+	historyNoAnswer(t, "Diff", err)
 	historyNoAnswer(t, "Log", h.Log(ctx, storage.LogAsk{Rel: "notes/a.md"}, func(storage.Change) bool { return true }))
 	historyNoAnswer(t, "Changes", h.Changes(ctx, v, storage.ChangesAsk{}, func(storage.Change) bool { return true }))
 	historyNoAnswer(t, "Deleted", h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole()}, func(storage.Removal) bool { return true }))
