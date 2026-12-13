@@ -272,3 +272,31 @@ func TestTaskListInFile(t *testing.T) {
 		t.Error("written differently the second time")
 	}
 }
+
+// The registries' read-after-write under Lock, which a pending registry
+// (B6.3b3: kept in the write's session until its landing) must keep: each
+// …Locked read after WriteListsOf in the same write sees the new
+// registry (ReadListsStrict, ReadLists, RegistryStamp another word),
+// before anything is landed.
+func TestARegistryReadUnderLockAfterItsWriteSeesIt(t *testing.T) {
+	f := newStore(t, "alice")
+	before, err := f.RegistryStamp("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Lock()
+	defer f.Unlock()
+	if _, err := f.WriteListsOf("", &Registry{Lists: []*List{{Name: "shop"}}}); err != nil {
+		t.Fatal(err)
+	}
+	f.Release() // the view given back, as the write's landing gives it back before Land
+	if r, err := f.ReadListsStrict(""); err != nil || r.Find("shop") == nil {
+		t.Errorf("ReadListsStrict after the write: %+v, %v", r, err)
+	}
+	if f.ReadLists("").Find("shop") == nil {
+		t.Error("ReadLists after the write doesn't see it")
+	}
+	if now, err := f.RegistryStamp(""); err != nil || now == before {
+		t.Errorf("RegistryStamp after the write: %q (before %q), %v", now, before, err)
+	}
+}
