@@ -129,3 +129,27 @@ def test_space_links_create_did_you_mean_comes_first(client, wiki):
     assert '<input type="hidden" name="slug" value="brand-new"><input type="hidden" name="on" value="spaces/dev/standup">' in body
     resp = client.post("/relink", data={"slug": "brand-new", "on": STANDUP, "target": layout.own("alice", "brand-new")}, headers=HOST)
     assert resp.status_code == 303 and "[[spaces/~/alice/brand-new|Brand New]]" in standup(wiki)
+
+
+def test_space_links_create_a_link_to_the_top_stays_shared(client, wiki):
+    """[[/idea|idea]] (New shared page) means the shared idea on purpose:
+    its link opens the shared page's editor, not the space's, and no save,
+    not even one posted as the space page's first, points it into the space."""
+    (wiki / f"{STANDUP}.md").write_text("# Standup\n\nSee [[/idea|idea]].\n")
+    sign_in(client, "alice")
+    page = client.get(f"/page/{STANDUP}", headers=HOST).get_data(as_text=True)
+    href = html.unescape(re.search(r'<a href="([^"]*)"[^>]*>idea</a>', page).group(1))
+    assert href.startswith("/page/idea?") and "on=" not in href
+    resp = client.get(href, headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"].startswith("/edit/idea?")
+    body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    assert 'id="shared-new-banner"' in body and 'id="space-new-banner"' not in body
+    resp = client.post("/api/save/idea", data={"content": "# Idea\n"}, headers=HOST)
+    assert resp.status_code == 200 and (wiki / "idea.md").exists()
+    assert standup(wiki) == "# Standup\n\nSee [[/idea|idea]].\n"
+    # An editor of spaces/dev/idea opened before (a crafted first save): the link stays.
+    link = {"link_on": STANDUP, "link_slug": "idea"}
+    (wiki / "idea.md").unlink()
+    resp = client.post("/api/save/spaces/dev/idea", data={"content": "# Idea\n", **link}, headers=HOST)
+    assert resp.status_code == 200
+    assert standup(wiki) == "# Standup\n\nSee [[/idea|idea]].\n"

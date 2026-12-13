@@ -111,6 +111,7 @@ A link to a page there isn't, on a page of a private space or a made space, lead
 - a stop between the two leaves the link pointing at the page not made yet, which is a red link to the same editor; leaving the editor without a save leaves everything as it was;
 - **Make it shared instead** opens the editor of the shared page `idea` (`/edit/idea?from=group:dev&on=<page>`, with its note, below); once that page is saved the bare link leads to it, rewritten by nothing;
 - **Did you mean** (pages of the name elsewhere) is asked above it, as for any missing page.
+A link written from the top (`[[/idea|idea]]`, what **New shared page** inserts: `mdtext.TopLink`) is the shared page on purpose: it carries no `on` (`/page/idea?from=group:dev`, marked 🌐), so it leads to the shared page's editor, and nothing points it into the space (`LinkNewOp` and Did you mean leave it: `mdtext.MaskTopLinks`).
 Where you may not make the page in that space (a viewer there), the page in the space exists already, or the link is on a shared page, the link leads to the shared page's editor as before: on a private or a space's page it is marked 🌐 (`.wikilink-shared-new`, "Creates a shared page") and that editor's note offers the space (A new shared page from a private page in `docs/spec/users.md`).
 In the editor `[[` offers the space's new page first and **New shared page: …** after it (Private and group pages in the completion in `docs/spec/editor.md`).
 

@@ -196,3 +196,20 @@ func expectNot(t *testing.T, text string, unwanted ...string) {
 		}
 	}
 }
+
+// A link from the wiki's top ([[/idea]], [[ /idea|Idea]]) is masked with
+// the code, any other link to idea stays; unmasked, the text is whole.
+func TestMaskTopLinks(t *testing.T) {
+	t.Parallel()
+	text := "[[/idea|Idea]], [[ /idea]], [[idea]], [[spaces/dev/idea]] and `[[/x]]`\n"
+	masked, stash := MaskTopLinks(MaskCode(text))
+	if strings.Contains(masked, "[[/idea") || strings.Contains(masked, "[[ /idea") || strings.Contains(masked, "[[/x]]") {
+		t.Errorf("a link from the top not masked: %q", masked)
+	}
+	if !strings.Contains(masked, "[[idea]], [[spaces/dev/idea]]") {
+		t.Errorf("another link masked: %q", masked)
+	}
+	if got := UnmaskCode(masked, stash); got != text {
+		t.Errorf("unmasked %q, want %q", got, text)
+	}
+}

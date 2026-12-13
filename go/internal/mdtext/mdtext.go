@@ -77,6 +77,14 @@ var toSlugRE = regexp.MustCompile(`[^a-z0-9_]+`)
 // -z (package main's cleanPath sees no file so named).
 func BadNameRune(r rune) bool { return unicode.IsControl(r) || r == '\\' }
 
+// TopLink: a link's page written from the wiki's top, "/idea" (the
+// editor's New shared page): the shared page of that name on purpose
+// (ToSlug drops the "/"), so a missing one is never made in the space of
+// the page the link is on, nor its link pointed there (LinkNewOp).
+func TopLink(page string) bool {
+	return strings.HasPrefix(strings.TrimSpace(page), "/")
+}
+
 // ToSlug slugifies a name, keeping "/" between folders: each part
 // lowercased, runs of other characters a hyphen. A "~" stays only first in
 // the part after spaces at the top: the whole of it where the users'
@@ -360,10 +368,7 @@ func FencedLines(lines []string) []FencedLine {
 // looks like a token is stashed too, so it comes back as written.
 func MaskCode(text string) (string, []string) {
 	var stash []string
-	token := func(s string) string {
-		stash = append(stash, s)
-		return "" + strconv.Itoa(len(stash)-1) + ""
-	}
+	token := func(s string) string { return maskToken(&stash, s) }
 	var out strings.Builder
 	for _, l := range FencedLines(SplitLines(text)) {
 		if l.InFence {
@@ -377,6 +382,26 @@ func MaskCode(text string) (string, []string) {
 }
 
 var maskTokenRE = regexp.MustCompile("(\\d+)")
+
+// maskToken: s put in stash, and the token that stands for it in the
+// masked text (UnmaskCode).
+func maskToken(stash *[]string, s string) string {
+	*stash = append(*stash, s)
+	return "" + strconv.Itoa(len(*stash)-1) + ""
+}
+
+// MaskTopLinks: text (masked by MaskCode, with its stash) with each link
+// from the wiki's top (TopLink) masked too, so what points the links to a
+// page elsewhere leaves those be (LinkNewOp); UnmaskCode puts them back.
+func MaskTopLinks(text string, stash []string) (string, []string) {
+	text = WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
+		if !TopLink(ParseWikilink(m).Page) {
+			return m
+		}
+		return maskToken(&stash, m)
+	})
+	return text, stash
+}
 
 // UnmaskCode: text with the tokens MaskCode put in its stash's texts again.
 func UnmaskCode(text string, stash []string) string {

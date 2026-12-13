@@ -174,7 +174,8 @@ def test_completion_offers_what_every_reader_of_the_page_sees(alice, wiki):
 
 def test_completion_offers_a_new_shared_page_from_the_wikis_top(alice, wiki):
     """`[[idea` on a group's page also offers the shared page idea, written
-    [[/idea|idea]]: the preview links it to the shared page."""
+    [[/idea|idea]]: the preview links it to the shared page, and the link,
+    once saved, opens that page's editor, not the group's, and stays."""
     wiki.write(layout.space("dev", "standup"), "# Standup\n\n")
     alice.goto("/edit/spaces/dev/standup")
     alice.keyboard.press("Control+End")
@@ -182,6 +183,16 @@ def test_completion_offers_a_new_shared_page_from_the_wikis_top(alice, wiki):
     alice.locator(".wikilink-ac-item", has_text="New shared page: idea").click()
     expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"\[\[/idea\|idea\]\]"))
     expect(alice.locator('#editor-preview a.wikilink-missing[href^="/page/idea?"]')).to_have_count(1)
+    alice.get_by_role("button", name="Done").click()
+    alice.wait_for_url("**/page/spaces/dev/standup")
+    alice.locator("a.wikilink-missing", has_text="idea").click()
+    alice.wait_for_url("**/edit/idea?from=group:dev")
+    expect(alice.locator("#shared-new-banner")).to_contain_text("This new page is shared")
+    alice.keyboard.press("Control+End")
+    alice.keyboard.type("Thoughts.")
+    alice.get_by_role("button", name="Done").click()
+    alice.wait_for_url("**/page/idea")
+    assert "[[/idea|idea]]" in wiki.read(layout.space("dev", "standup"))
 
 
 def test_a_new_page_from_a_groups_page_is_made_there(alice, wiki):

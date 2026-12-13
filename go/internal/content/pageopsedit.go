@@ -569,10 +569,11 @@ const MaxSameName = 5
 // pointLinksOp: every link to slug on the page on points at target from now,
 // in one commit "Link to <target> on <on>". A link keeps its words:
 // [[Garden]] reads Garden, not the new path. Refused when on has no link
-// to slug.
+// to slug. A link from the wiki's top ([[/idea]]) is to that page on
+// purpose, and stays (mdtext.TopLink).
 func (cn *Content) pointLinksOp(user access.Asker, on, slug, target string) error {
 	_, _, _, err := cn.ChangePageOp(user, on, "Link to "+target+" on", "", func(old string) (string, error) {
-		masked, stash := mdtext.MaskCode(old)
+		masked, stash := mdtext.MaskTopLinks(mdtext.MaskCode(old))
 		masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
 			l := mdtext.ParseWikilink(m)
 			if page := strings.TrimSpace(l.Page); !l.HasLabel && !l.HasSection && mdtext.ToSlug(page) == slug {
@@ -581,7 +582,7 @@ func (cn *Content) pointLinksOp(user access.Asker, on, slug, target string) erro
 			}
 			return m
 		})
-		text := cn.RewritePageLinks(mdtext.UnmaskCode(masked, stash), slug, target, on, "")
+		text := mdtext.UnmaskCode(cn.RewritePageLinks(masked, slug, target, on, ""), stash)
 		if text == old {
 			return "", refusal.Refuse(msgPageNoLinkTo, on, slug)
 		}

@@ -67,14 +67,21 @@ func (sv *Server) wikilinker(rq *wiki.Req, slugs map[string]bool, from string) f
 			// on: the page the link is on, so the new page's editor can offer
 			// pages of its name elsewhere (RelinkOp), or to make it in the
 			// page's own folder (LinkNewOp), and point this link there.
-			if from != "" {
-				query = "?on=" + url.QueryEscape(from)
+			// A link from the top ([[/idea]]) carries no on: it is the
+			// shared page on purpose, never one in the page's space.
+			on := ""
+			if from != "" && !mdtext.TopLink(page) {
+				on = "on=" + url.QueryEscape(from)
+				query = "?" + on
 			}
 			if from != "" && !source.Shared() && target.Shared() {
-				query = "?from=" + wiki.NewFrom(source) + "&amp;on=" + url.QueryEscape(from)
+				query = "?from=" + wiki.NewFrom(source)
+				if on != "" {
+					query += "&amp;" + on
+				}
 				// Made in the page's own space where the reader makes pages
 				// there (pageNotThere); else it would be shared: marked.
-				if there := source.LinkedFolder() + "/" + slug; source.LinkedFolder() == "" || slugs[there] || !sv.wk.CanWrite(rq.User, there) {
+				if there := source.LinkedFolder() + "/" + slug; on == "" || source.LinkedFolder() == "" || slugs[there] || !sv.wk.CanWrite(rq.User, there) {
 					css, title = css+" wikilink-shared-new", ` title="Creates a shared page"`
 				}
 			}
