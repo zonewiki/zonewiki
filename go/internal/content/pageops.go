@@ -342,12 +342,12 @@ func heldBefore(path string, whole bool) *pagefiles.FileWrite {
 }
 
 // uncommitted: the files the history calls unversioned (undoLookups); nil
-// asks git for each (IsUncommitted).
+// asks the history for each (isUnversioned).
 type uncommitted map[string]bool
 
 func (u uncommitted) has(cn *Content, rel, path string) (bool, error) {
 	if u == nil {
-		held, err := cn.IsUncommitted(path)
+		held, err := cn.isUnversioned(path)
 		if err != nil {
 			return false, pendingUnknown(err)
 		}
@@ -376,7 +376,7 @@ func (cn *Content) KeepPending(path, slug string) (bool, error) {
 	if there, err := cn.pageThere(context.Background(), strings.TrimSuffix(rel, ".md")); err != nil || !there {
 		return false, err
 	}
-	if files, err := cn.GitUncommitted(rel); err != nil || len(files) == 0 {
+	if files, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
 		return false, pendingUnknown(err)
 	}
 	if err := cn.commitThere(cn.commitAuthorOf(path, ""), commitwords.PageSaved.Say(slug), path); err != nil {
@@ -410,13 +410,13 @@ func ErrOrElse(err, other error) error {
 // write, and so does a git that can't say which are pending: the write's
 // own commit would take their text as its author's.
 func (cn *Content) KeepPendingPages(paths []string, what string) (int, error) {
-	files, err := cn.GitUncommitted()
+	files, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		return 0, pendingUnknown(err)
 	}
 	pending := map[string]bool{}
 	for _, f := range files {
-		pending[filepath.Join(cn.Cfg.Data, f.Filepath)] = true
+		pending[filepath.Join(cn.Cfg.Data, f.Rel)] = true
 	}
 	// One commit per author, in the order they first come.
 	var authors []string

@@ -892,11 +892,18 @@ func (st *Store) UncommittedOf(said string) []UncommittedFile {
 		if strings.TrimSpace(status) == "" || fp == "" || strings.HasSuffix(fp, "/") {
 			continue
 		}
-		f := UncommittedFile{Filepath: fp, Title: fp}
-		if fi, err := os.Stat(filepath.Join(st.Cfg.Data, fp)); err == nil {
-			f.Mtime, f.Rel = fi.ModTime().Format("2006-01-02"), st.RelativeTime(fi.ModTime())
-		}
-		files = append(files, f)
+		files = append(files, st.UncommittedFileOf(fp))
 	}
 	return files
+}
+
+// UncommittedFileOf: the uncommitted file rel (relative to the wiki) as
+// the History page lists it: its name as its title, its last change's
+// day and how long ago where it can be stat'ed.
+func (st *Store) UncommittedFileOf(rel string) UncommittedFile {
+	f := UncommittedFile{Filepath: rel, Title: rel}
+	if fi, err := os.Stat(filepath.Join(st.Cfg.Data, rel)); err == nil {
+		f.Mtime, f.Rel = fi.ModTime().Format("2006-01-02"), st.RelativeTime(fi.ModTime())
+	}
+	return f
 }

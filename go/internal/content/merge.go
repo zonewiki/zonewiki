@@ -46,7 +46,7 @@ func (cn *Content) CommitOthersDraft(user access.Asker, slug, path string) error
 	if author == "" || author == user.Name || !ok {
 		return nil
 	}
-	if files, err := cn.GitUncommitted(rel); err != nil || len(files) == 0 {
+	if files, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
 		return pendingUnknown(err)
 	}
 	if err := cn.commitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
@@ -117,20 +117,20 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 	// the group would commit there is committed first, as Zonewiki's (one commit
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
-	files, err := cn.GitUncommitted(place.SpacesFolder())
+	files, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(place.SpacesFolder())})
 	if err != nil {
 		return pendingUnknown(err)
 	}
 	for _, f := range files {
-		if !in(f.Filepath) {
+		if !in(f.Rel) {
 			continue
 		}
-		p := cn.PlaceOf(f.Filepath)
+		p := cn.PlaceOf(f.Rel)
 		if owner := p.Author(); owner != "" && owner != user.Name {
-			byOwner[owner] = append(byOwner[owner], f.Filepath)
+			byOwner[owner] = append(byOwner[owner], f.Rel)
 		}
 		if p.ForMembers() && !cn.Sees(p, user) {
-			byGroup[p.Folder()] = append(byGroup[p.Folder()], f.Filepath)
+			byGroup[p.Folder()] = append(byGroup[p.Folder()], f.Rel)
 		}
 	}
 	for _, folder := range tasksyntax.SortedKeys(byGroup) {
@@ -177,7 +177,7 @@ func (cn *Content) CommitDrafts() {
 	authors := cn.Drafts()
 	for _, rel := range tasksyntax.SortedKeys(authors) {
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		if held, err := cn.IsUncommitted(path); err != nil {
+		if held, err := cn.isUnversioned(path); err != nil {
 			// Nothing written or thrown away: the text stays in its file.
 			oplog.Logf("%s's draft of %s: %v", authors[rel], rel, err)
 			continue

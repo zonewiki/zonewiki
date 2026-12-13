@@ -53,6 +53,7 @@ var contentLayerOf = map[string]string{
 	"pagereads.go":      "shared",
 	"messages.go":       "shared",
 	"uploads.go":        "shared",
+	"unversioned.go":    "shared",
 	"uploadtickets.go":  "shared",
 	"watchfile.go":      "shared",
 	// pages

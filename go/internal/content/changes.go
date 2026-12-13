@@ -756,12 +756,16 @@ func (cn *Content) renameCut(ctx context.Context, h storage.History, got []pageV
 }
 
 // UncommittedEntries: the uncommitted files, a page's with its slug and
-// title; an error where git couldn't say which they are (never an empty
-// list, "all committed").
+// title; an error where the history couldn't say which they are (never
+// an empty list, "all committed").
 func (cn *Content) UncommittedEntries() ([]history.UncommittedFile, error) {
-	files, err := cn.GitUncommitted()
+	us, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		return nil, err
+	}
+	var files []history.UncommittedFile
+	for _, u := range us {
+		files = append(files, cn.UncommittedFileOf(u.Rel))
 	}
 	for i, f := range files {
 		if strings.HasSuffix(f.Filepath, ".md") && !strings.HasPrefix(f.Filepath, "_assets") {
