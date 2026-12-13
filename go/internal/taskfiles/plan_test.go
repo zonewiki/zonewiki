@@ -1,0 +1,71 @@
+package taskfiles
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/storage"
+)
+
+// planLockedLand: PlanLocked of open by user, landed by the test in one
+// landing with a page's text beside the task files (as a move lands its
+// pages with them), Settle called; the plan's error, the landing's.
+func planLockedLand(t *testing.T, f *fixture, user string, open []*Task, expect []storage.Expect) (TaskLanding, error, error) {
+	t.Helper()
+	f.Lock()
+	defer f.Unlock()
+	tl, err := f.PlanLocked(asker.User(user), open, nil, false)
+	if err != nil {
+		return tl, err, nil
+	}
+	page := "# Page\n"
+	d, lerr := f.lander.Land(context.Background(), storage.Landing{User: user, Message: "Move",
+		Writes: append(slices.Clone(tl.Writes), storage.Write{Rel: "page.md", Text: &page}),
+		Expect: append(append(slices.Clone(tl.Expect), storage.Expect{Rel: "page.md"}), expect...), Placing: tl.Placing})
+	tl.Settle(d, lerr)
+	return tl, nil, lerr
+}
+
+// A planned task write lands in the caller's landing with its own files,
+// all in one: the task file changed, nothing of it written before the
+// landing, the tasks it changes named (Touched), and what is read after
+// it (the parse cache settled) the new text.
+func TestAPlannedTaskWriteLandsWithTheCallersFiles(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	before := f.text(t, "_tasks/tasks.json")
+	f.Lock()
+	tl, err := f.PlanLocked(asker.User("alice"), []*Task{{ID: "o1", Title: "Renamed"}}, nil, false)
+	if err != nil || f.text(t, "_tasks/tasks.json") != before || !slices.Equal(tl.Touched, []string{"o1"}) || len(tl.Writes) != 1 || len(tl.Expect) != 1 {
+		t.Fatalf("planned: %v, touched %q, %d writes, the file %q", err, tl.Touched, len(tl.Writes), f.text(t, "_tasks/tasks.json"))
+	}
+	f.Unlock()
+	if _, perr, lerr := planLockedLand(t, f, "alice", []*Task{{ID: "o1", Title: "Renamed"}}, nil); perr != nil || lerr != nil {
+		t.Fatal(perr, lerr)
+	}
+	if got := f.Open(asker.User("alice")); len(got) != 1 || got[0].Title != "Renamed" || f.text(t, "page.md") != "# Page\n" {
+		t.Errorf("after the landing: %+v, page %q", got, f.text(t, "page.md"))
+	}
+}
+
+// A plan user may not make is refused whole, nothing planned; one whose
+// landing is refused (the caller's Expect) leaves the task file as it
+// was, and what is read after it is the file's text, not the plan's.
+func TestAPlannedTaskWriteRefusedLeavesTheFiles(t *testing.T) {
+	f := newStore(t, "alice", "bob")
+	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	f.viewer = "bob"
+	if tl, perr, _ := planLockedLand(t, f, "bob", []*Task{{ID: "o1", Title: "Bob's"}}, nil); perr == nil || len(tl.Writes) != 0 {
+		t.Errorf("a viewer's plan: %v, %d writes", perr, len(tl.Writes))
+	}
+	f.put(t, "other.md", "by hand\n")
+	_, perr, lerr := planLockedLand(t, f, "alice", []*Task{{ID: "o1", Title: "Renamed"}}, []storage.Expect{{Rel: "other.md"}})
+	if perr != nil || !errors.Is(lerr, storage.ErrChanged) {
+		t.Fatalf("refused landing: %v, %v", perr, lerr)
+	}
+	if got := f.Open(asker.User("alice")); len(got) != 1 || got[0].Title != "Task o1" || f.text(t, "page.md") != "" {
+		t.Errorf("after a refused landing: %+v, page %q", got, f.text(t, "page.md"))
+	}
+}
