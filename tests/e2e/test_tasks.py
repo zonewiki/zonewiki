@@ -6564,7 +6564,7 @@ def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     assert not (wiki.root / "lists").exists()                          # a list is no page
     # On a list the menu has its actions too; the same name again is refused in the dialog.
     page.locator(".page-header .page-menu-btn").click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Save as tab…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
     menu.get_by_role("menuitem", name="New list…").click()
     name.fill("shop")
     page.locator("#list-new-submit").click()
@@ -6662,7 +6662,7 @@ def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
     # The menu has no Move first: the pills are put in order by dragging them
     # (the list switcher), which the route does here.
     page.locator(".page-header .page-menu-btn").click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Save as tab…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
     page.keyboard.press("Escape")
     assert page.request.post("/tasks/pin-list", form={"list": "work", "pin": "first"}).ok
     page.goto("/tasks?list=work")
@@ -6927,7 +6927,7 @@ def test_settings_are_in_the_more_menu_on_a_phone(new_page, wiki):
     phone.goto("/page/shopping")
     expect(phone.locator("#task-settings-btn")).to_have_count(0)
     more_menu(phone)
-    expect(phone.get_by_role("menuitem")).to_have_text(["List settings…", "Export tasks", "Import tasks…"])
+    expect(phone.get_by_role("menuitem")).to_have_text(["List settings…", "Save as tab…", "Export tasks", "Import tasks…"])
     phone.get_by_role("menuitem", name="List settings…").click()
     dialog = phone.locator("#task-settings-modal")
     expect(dialog).to_be_visible()
@@ -6958,7 +6958,7 @@ def test_export_and_import_a_lists_tasks(page, wiki, tmp_path):
         chooser.value.set_files(file)
 
     more.click()
-    expect(page.get_by_role("menuitem")).to_have_text(["List settings…", "Export tasks", "Import tasks…"])
+    expect(page.get_by_role("menuitem")).to_have_text(["List settings…", "Save as tab…", "Export tasks", "Import tasks…"])
     with page.expect_download() as got:
         page.get_by_role("menuitem", name="Export tasks").click()
     assert re.fullmatch(r"zone-tasks-shop-\d{4}-\d\d-\d\d\.json", got.value.suggested_filename)
