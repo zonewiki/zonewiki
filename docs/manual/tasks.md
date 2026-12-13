@@ -96,6 +96,8 @@ A tab of one day has no Plan board; empty, a tab says what it covers ("Nothing p
 Which tab a list opens on depends on what it is: your own tasks open on the first tab besides Open (Today, unless you changed it), a shared list or your Inbox on Open.
 A link can open a tab by its name: `/tasks?mine=1&view=next_2_days` opens a tab you saved as **Next 2 days**.
 **Tab** and **Shift+Tab** switch tabs.
+When a list has more tabs than its line holds, the last ones go under **More ▾** at the end of the line.
+Where the line gets short, **+ New** becomes **+**, and **Save as tab** and the **Order** menu become icons, so the filter field keeps room to type.
 
 ### Saving tabs
 
@@ -103,7 +105,7 @@ In **My tasks**, **All tasks** and a list (on its page or on a wiki page that sh
 
 - Type a filter, such as `#work by:+1`, and click **Save as tab** at the end of the filter field (or **Save as tab…** in the ⋯ menu), then give it a name.
   The tab keeps the filter, and the grouping and order you see.
-- The **⋯** right of the tabs, or a right-click on a tab, has **Rename…**, **Edit…**, **Move left**, **Move right** and **Delete**.
+- A click on the tab you are on (it has a **▾**), or a right-click on any tab, has **Rename…**, **Edit…**, **Move left**, **Move right** and **Delete**.
   **Edit…** changes the name, the filter, how the tab shows its tasks, its order and its WIP limit.
 - The first tab besides Open, wherever Open stands, can be renamed, edited and moved, but not deleted; **Open** can be renamed and moved.
 

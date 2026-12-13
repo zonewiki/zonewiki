@@ -292,8 +292,9 @@ div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > .chip-input-clear { disp
 .chip-input-save:hover { background: var(--code-bg); }
 div.chip-input:has(> input:not(:placeholder-shown)) > .chip-input-save,
 div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > .chip-input-save { display: block; }
-/* A tab's ⋯ (js/taskeditabs.js): the menu of the tab shown, beside the tabs. */
-.tasks-header .tasks-tab-more { padding-inline: .4rem; color: var(--muted); margin-left: -.35rem; }
+/* The tab shown, where you may change tabs (js/taskeditabs.js): a ▾, since a
+   click on it opens its menu. */
+.view-tabs[data-tab-menu] button.active::after { content: "▾"; margin-left: .3rem; font-size: .75em; opacity: .85; }
 /* In a dialog the modal's text-field rule would draw a second box. */
 .modal div.chip-input > input[type="text"] { width: auto; padding: .1rem .2rem; border: none; }
 .tag-chip {
@@ -330,6 +331,28 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 }
 @media (pointer: coarse) { .tag-chip-x { padding: .35rem .45rem; } }
 .tasks-toolbar .btn { flex: none; }
+
+/* The header as it fits (js/taskfit.js, data-fit): what it gives up so the
+   filter field keeps room to type, in this order. */
+.tasks-header[data-fit~="label"] .task-add-label { display: none; }
+.tasks-header[data-fit~="save"] .chip-input-save { font-size: 0; padding: .2rem .3rem; }
+.tasks-header[data-fit~="save"] .chip-input-save::before {
+  content: ""; display: inline-block; width: .85rem; height: .85rem; vertical-align: middle; background: var(--link);
+  -webkit-mask: var(--save-tab-icon) center / contain no-repeat; mask: var(--save-tab-icon) center / contain no-repeat;
+}
+.tasks-header[data-fit~="order"] select.tasks-sort {
+  width: 2rem; padding: 0; color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='14' viewBox='0 0 12 14'%3E%3Cpath d='M6 0l4 5H2zM6 14l-4-5h8z' fill='%236b7280'/%3E%3C/svg%3E");
+  background-position: center;
+}
+.tasks-header[data-fit~="wrap"] .tasks-toolbar { flex-basis: 100%; }
+:root {
+  --save-tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 1h10v14l-5-3.5L3 15z'/%3E%3C/svg%3E");
+}
+/* Tabs the line can't hold, under More ▾ at its end. */
+.view-tabs [data-folded] { display: none; }
+.tasks-tabs-more[hidden] { display: none; }
+.tasks-header .tasks-tabs-more { flex: none; padding-inline: .5rem; color: var(--muted); font-size: .85rem; }
 
 /* Closed is not a tab (it is rarely needed): a quiet link under the list
    opens it, and turns into "← Back to open tasks" there. */
@@ -1503,7 +1526,6 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
      right under the tabs. The toolbar's parts are the header's own here. */
   .tasks-toolbar { display: contents; }
   .view-tabs { display: flex; flex: 1 1 0; min-width: 0; order: 1; }
-  .tasks-header .tasks-tab-more { order: 1; align-self: stretch; }
   .tasks-filter-btn { display: inline-flex; align-items: center; order: 2; align-self: stretch; padding: .25rem .55rem; color: var(--muted); }
   .tasks-filter-btn svg { width: 1rem; height: 1rem; }
   .tasks-filter-btn[aria-expanded="true"], .tasks-filtered .tasks-filter-btn { color: var(--fg); background: var(--code-bg); }

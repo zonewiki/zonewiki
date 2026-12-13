@@ -37,6 +37,7 @@ import { initTaskDnd } from './js/taskdnd.js';
 import { initTaskTouch } from './js/tasktouch.js';
 import { initTaskSettings } from './js/tasksettings.js';
 import { initTabEdit } from './js/taskeditabs.js';
+import { initTaskFit } from './js/taskfit.js';
 import { dateOffset, DATES, formatDate, showNotice, startsAfterDeadline, todayStr } from './js/taskutil.js';
 import { renderTexts, textsOf } from './js/tasktexts.js';
 
@@ -764,6 +765,7 @@ Object.assign(app, initTaskDates(app));
 Object.assign(app, initTaskQuick(app));
 Object.assign(app, initTaskModal(app));
 Object.assign(app, initTabEdit(app));
+initTaskFit(app);
 initTaskSettings(app);
 const { openEditModal } = app;
 

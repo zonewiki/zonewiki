@@ -218,8 +218,8 @@ def tabs_edit_mine(page, tabs=TABS_EDIT):
 
 def tabs_edit_menu(page, name):
     """The menu of the tab called name (a right-click on it), once the page
-    loaded after a save has its tab menus (the ⋯ beside the tabs)."""
-    expect(page.locator(".tasks-tab-more")).to_be_visible()
+    loaded after a save has its tab menus (data-tab-menu)."""
+    expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(1)
     page.locator("#tasks-tabs [role=tab]", has_text=name).click(button="right")
     return page.locator(".task-menu")
 
@@ -308,15 +308,71 @@ def test_a_tab_is_deleted(page, wiki):
 
 def test_the_first_tab_offers_no_delete(page, wiki):
     """Nor Open, which has Rename and Move alone; the tab's menu is the
-    keyboard's too (Shift+F10 on a tab) and the ⋯ beside the tabs'."""
+    keyboard's too (Shift+F10 on a tab) and a click's on the tab shown."""
     tabs_edit_mine(page)
     page.locator("#tasks-tabs [data-tab='0']").focus()
     page.keyboard.press("Shift+F10")
     expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Move right"])
     page.keyboard.press("Escape")
     page.locator("#tasks-tabs [data-view=open]").click()
-    page.locator(".tasks-tab-more").click()
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
+    page.locator("#tasks-tabs [data-view=open]").click()
     expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Move right"])
+
+
+def test_a_click_on_the_tab_shown_opens_its_menu_and_on_another_switches(page, wiki):
+    """The tab shown, where tabs are yours to change, carries a ▾: a click
+    on it opens its menu instead of switching to it again; a click on
+    another tab switches, with no menu."""
+    tabs_edit_mine(page)
+    active = page.locator("#tasks-tabs .active")
+    expect(active).to_have_text(["Today"])
+    content = active.evaluate("b => getComputedStyle(b, '::after').content")
+    assert "▾" in content, content
+    active.click()
+    expect(page.locator(".task-menu-title")).to_have_text("Tab: Today")
+    page.keyboard.press("Escape")
+    page.locator("#tasks-tabs [data-tab='1']").click()
+    expect(active).to_have_text(["Work"])
+    expect(page.locator(".task-menu")).to_have_count(0)
+
+
+def test_the_header_gives_up_words_before_the_filter_field_is_cramped(page, wiki):
+    """A list's header with words in the filter field: + New drops its
+    label and the field keeps 12rem to type in (js/taskfit.js); with the
+    field empty again the label comes back."""
+    make_list(page, "shop")
+    page.goto("/tasks?list=shop")
+    label = page.locator("#task-add-btn .task-add-label")
+    field = page.locator("#task-filter-search")
+    expect(label).to_be_visible()
+    field.fill("milk bread and some more words")
+    expect(page.locator(".chip-input-save")).to_be_visible()
+    expect(label).to_be_hidden()
+    rem = page.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)")
+    wait_until(page, lambda: box_of(field, moving=True)["width"] >= 12 * rem)
+    field.fill("")
+    expect(label).to_be_visible()
+
+
+def test_tabs_that_dont_fit_go_under_more(page, wiki):
+    """More tabs than the line holds: the last ones but the tab shown go
+    under More ▾, nothing sticks out of the header, and picking one there
+    shows it on the line."""
+    tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
+                   + [{"name": f"Some tab {i}", "filter": f"#t{i}"} for i in range(1, 9)])
+    more = page.locator(".tasks-tabs-more")
+    expect(more).to_be_visible()
+    header = page.locator(".tasks-header")
+    wait_until(page, lambda: box_of(page.locator("#tasks-tabs"))["x"] + box_of(page.locator("#tasks-tabs"))["width"]
+               <= box_of(header)["x"] + box_of(header)["width"] + 1)
+    more.click()
+    items = page.locator(".task-menu [role=menuitem]")
+    expect(items.last).to_have_text("Some tab 8")
+    items.last.click()
+    tab8 = page.locator("#tasks-tabs [role=tab]", has_text="Some tab 8")
+    expect(tab8).to_have_class(re.compile(r"\bactive\b"))
+    expect(tab8).to_be_visible()
 
 
 def test_a_mine_box_on_a_page_shows_and_edits_my_tasks_tabs(page, wiki):
@@ -425,7 +481,7 @@ def test_a_member_edits_only_their_own_tabs_of_a_list(team15b_mate, page, wiki):
     page.goto("/tasks?view=open")
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
     page.goto("/tasks?list=shop")
-    expect(page.locator(".tasks-tab-more")).to_be_visible()
+    expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(1)
     more_menu(page)
     page.get_by_role("menuitem", name="Use everyone’s tabs").click()
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
@@ -434,7 +490,7 @@ def test_a_member_edits_only_their_own_tabs_of_a_list(team15b_mate, page, wiki):
 
 def test_a_viewer_is_offered_no_edit_of_a_lists_tabs(page, wiki, monkeypatch):
     """vera, a viewer, saves no tabs: the list's page draws its tabs with
-    no data-tabs-whose, no ⋯ beside them and no Save as tab."""
+    no data-tabs-whose, no menu on the tab shown and no Save as tab."""
     monkeypatch.setattr(settings, "USERS", {**settings.USERS, "vera": ("pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
     make_list(page, "shop")
@@ -444,7 +500,7 @@ def test_a_viewer_is_offered_no_edit_of_a_lists_tabs(page, wiki, monkeypatch):
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-list", "shop")
     expect(page.locator("#tasks-tabs")).not_to_have_attribute("data-tabs-whose", re.compile(".*"))
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
-    expect(page.locator(".tasks-tab-more")).to_have_count(0)
+    expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(0)
     page.locator("#task-filter-search").fill("#x")
     expect(page.locator(".chip-input-save")).to_have_count(0)
 
@@ -454,7 +510,7 @@ def test_a_list_box_saves_the_lists_tabs_and_others_none(page, wiki):
     a tag= box on the page offers no edit of its default tabs."""
     list_page(page, wiki, "shopping", "# Shopping\n\n[[tasks: list=shop]]\n")
     page.goto("/page/shopping")
-    expect(page.locator(".tasks-tab-more")).to_be_visible()
+    expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(1)
     page.locator("#task-filter-search").fill("#food")
     page.locator(".chip-input-save").click()
     expect(page.locator("#task-tab-where")).to_contain_text("a tab of this list, for everyone")
@@ -464,7 +520,7 @@ def test_a_list_box_saves_the_lists_tabs_and_others_none(page, wiki):
     wiki.write("tagged", "# Tagged\n\n[[tasks: tag=food]]\n")
     page.goto("/page/tagged")
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
-    expect(page.locator(".tasks-tab-more")).to_have_count(0)
+    expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(0)
 
 
 def test_a_lists_tabs_changed_elsewhere_are_not_overwritten(page, wiki):
@@ -491,7 +547,7 @@ def test_a_list_view_without_its_address_offers_no_tab_edit(page, wiki):
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
     expect(page.locator("#tasks-tabs")).not_to_have_attribute("data-tabs-list", re.compile(".*"))
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
-    expect(page.locator(".tasks-tab-more")).to_have_count(0)
+    expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(0)
 
 
 def test_a_list_with_saved_tabs_offers_no_tab_names_nor_limit(page, wiki):
@@ -608,13 +664,13 @@ def test_a_member_has_tabs_of_their_own_on_all_tasks(team15b_mate, page, wiki):
     expect(today).to_have_attribute("data-tab-own", "1")
     expect(today).to_have_attribute("data-tab-filter", "by:+1")
     assert (shared.read_text() if shared.exists() else "") == before
-    expect(page.locator(".tasks-tab-more")).to_be_visible()   # the page loaded again has its menus
+    expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(1)   # the page loaded again has its menus
     more_menu(page)
     page.get_by_role("menuitem", name="Use everyone’s tabs").click()
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
     expect(page.locator("#tasks-tabs [data-tab-own]")).to_have_count(0)
     # It is offered while there are some.
-    expect(page.locator(".tasks-tab-more")).to_be_visible()
+    expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(1)
     more_menu(page)
     expect(page.get_by_role("menuitem", name="Save as tab…")).to_be_visible()
     expect(page.locator("#page-menu [data-tasks-action=everyones]")).to_be_hidden()

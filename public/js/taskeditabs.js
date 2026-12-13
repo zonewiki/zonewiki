@@ -1,7 +1,7 @@
 // The tabs of My tasks, All tasks and a list as the viewer changes them (tasks.js
 // initTasksInstance): Save as tab… (the ⋯ menu, and the filter field while
-// it holds the viewer's words), and a tab's own menu (the ⋯ beside the
-// tabs, for the tab shown, or a right-click or the menu key on a tab):
+// it holds the viewer's words), and a tab's own menu (a click on the tab
+// shown, its ▾, or a right-click or the menu key on any tab):
 // Rename…, Edit…, Move left, Move right, Delete; on All tasks and a list,
 // Use everyone's tabs. The server says which sets the viewer may save
 // (data-tabs-whose on the tab control: mine, own, shared) and each set as a
@@ -183,18 +183,15 @@ function tabMenu(btn, anchor, at) {
   }
   app.showMenu(`Tab: ${t.name}`, items, action => runTab(t, action), anchor, at);
 }
-const more = document.createElement('button');
-more.type = 'button';
-more.className = 'btn tasks-tab-more';
-more.textContent = '⋯';
-more.title = 'This tab: rename, edit, move, delete';
-more.setAttribute('aria-label', 'This tab: rename, edit, move, delete');
-more.setAttribute('aria-haspopup', 'menu');
-tabsEl.after(more);
-more.addEventListener('click', () => {
-  const btn = tabsEl.querySelector('.active') || tabsEl.querySelector('[data-view], [data-tab]');
-  if (btn) tabMenu(btn, more);
-});
+// A click on the tab shown (its ▾, tasks.css): its menu, not a switch to it
+// (js/tasktabs.js's click, which this capture keeps the click from).
+tabsEl.dataset.tabMenu = '1';
+tabsEl.addEventListener('click', e => {
+  const btn = e.target.closest('[data-view], [data-tab]');
+  if (!btn?.classList.contains('active')) return;
+  e.stopPropagation();
+  tabMenu(btn, btn);
+}, true);
 // A right-click, the menu key or Shift+F10 on a tab: its menu.
 tabsEl.addEventListener('contextmenu', e => {
   const btn = e.target.closest('[data-view], [data-tab]');

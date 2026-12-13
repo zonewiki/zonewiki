@@ -332,7 +332,7 @@ A tab is undated without a `start:` or `by:` word (a `due:`-only one too), with 
 
 A segmented control (`.view-tabs`, one button per tab in the set's order: Open `data-view="open"`, each filter tab `data-tab="<i>"` with `data-tab-filter`, `-group`, `-sort`, `-limit`, `data-tab-own` for one of your own on All tasks or a list and `data-tab-over` for one of those in the place of everyone's); by default **Open · Today**.
 The control carries each set the view has as a save's `was_tabs` wants it (`data-tabs-mine`, `data-tabs-shared`, `data-tabs-own`) and which you may save (`data-tabs-whose`: `mine`; `own`, `shared`; each exactly where its save would pass, `TabsRefused`).
-Where you may save one, a **⋯** follows the tabs (`.tasks-tab-more`: the shown tab's menu, Saving and editing tabs).
+Where you may save one, the tab shown carries a **▾** (`data-tab-menu` on the control): a click on it opens its menu instead of switching to it again (Saving and editing tabs).
 On phones the tabs' control spans the full width.
 
 A tab shows its tasks one of a few ways (`activeView`, and `st.cut` in `js/taskview.js`): as one list, or in sections (the board): by start date, by person or by list.
@@ -399,7 +399,7 @@ What the page offers is what `data-tabs-whose` names, which is where the save wo
 The tab gets the filter field's words (not the page's own, locked ones), the grouping shown (`none` for one list) and the sort shown (none for the manual order), and goes last: into My tasks' tabs, on All tasks into everyone's for an owner and into your own for anyone else, on a list into the list's for who manages it and into your own of it for anyone else.
 The dialog says what it saves ("The filter “#work”, grouped and in the order shown, as a tab of My tasks."; on a list "as a tab of this list, for everyone" or "as a tab of yours on this list").
 
-A tab's menu is the **⋯** after the tabs (the tab shown), or a right-click, the menu key or Shift+F10 on a tab (`Tab: <name>`):
+A tab's menu is a click on the tab shown (its **▾**), or a right-click, the menu key or Shift+F10 on any tab (`Tab: <name>`):
 
 | Item | Does | Offered |
 |------|------|---------|
@@ -840,6 +840,10 @@ How a task list is worked with: its header, the filter, opening and editing a ta
 ### The header
 
 Tabs, filter and **+ New** sit on one line on desktop (`.tasks-toolbar` `flex: 1 1 20rem`).
+The filter field keeps 12rem to type in (`js/taskfit.js`, `data-fit` on `.tasks-header`): where the line is too short, the header gives up, in this order, **+ New**'s label (`label`), the words of **Save as tab** (an icon, `save`) and of the **Order** (an icon, `order`; its colour still says a sort is on), then the toolbar's place on the tabs' line (`wrap`: a line of its own, where the first of those that fit come back).
+It is measured, not set by the window's width: a list's column is 720px at most on any wide screen, and what crowds it is its tabs and the words in the field (Save as tab comes with them).
+Tabs the line can't hold, all but the one shown and from the last on, go under **More ▾** at its end (`.tasks-tabs-more`, `data-folded` on the tab), a menu of them; one picked there is shown and comes back on the line.
+On a phone none of this runs: its header is the one below.
 
 On a phone (≤640px) the tabs share their line with a filter button (a funnel), ⋯ and a label-less "+" (accessible name "New task"); the line under it holds what the tab adds (how it shows its tasks, the Order).
 The filter field is behind the filter button (`.tasks-filter-btn`, `showFilter` in `js/tasktabs.js`): it shows once asked for (the button, or `/`, `#`, `@`), is put away when left empty, and stays for as long as it filters (`.tasks-filtered`), so what narrows the list is never out of sight.
