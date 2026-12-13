@@ -61,17 +61,17 @@ func historyGitMake(t *testing.T, rules storage.NameRules, steps []storagetest.H
 	historyGitRun(t, dir, "x", time.Now(), "config", "gc.auto", "0")
 	var vs []storage.Version
 	for _, s := range steps {
+		for to, from := range s.Move { // before Put, which may give the to rel a new text
+			if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(filepath.FromSlash(to))), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			historyGitRun(t, dir, s.User, s.At, "mv", "--", from, to)
+		}
 		for _, rel := range slices.Sorted(maps.Keys(s.Put)) {
 			historyGitWrite(t, dir, rel, s.Put[rel])
 		}
 		for _, rel := range s.Remove {
 			historyGitRun(t, dir, s.User, s.At, "rm", "-q", "--", rel)
-		}
-		for to, from := range s.Move {
-			if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(filepath.FromSlash(to))), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			historyGitRun(t, dir, s.User, s.At, "mv", "--", from, to)
 		}
 		historyGitRun(t, dir, s.User, s.At, "add", "-A")
 		authorAt := s.AuthorAt

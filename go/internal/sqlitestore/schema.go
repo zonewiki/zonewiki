@@ -29,7 +29,11 @@ const SchemaVersion = 1
 //     newest version (NULL: never landed); writer: who wrote it unversioned
 //     (NULL: blob is landed's).
 //   - versions and changes: the history, a version and what it changed
-//     (how: added, changed, removed, moved; from_rel: moved from).
+//     (how: added, changed, removed, moved; from_rel: moved from, the
+//     name the move took away, which has no row of its own). A version's
+//     ids are 1, 2, … with none left out (never taken back), its parent
+//     the one before; at: unix nanoseconds; author_at: when its author
+//     wrote it, RFC 3339 with the author's offset (NULL: at, in UTC).
 const schemaSQL = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value) WITHOUT ROWID;
 
@@ -67,7 +71,8 @@ CREATE TABLE versions (
   at      INTEGER NOT NULL,
   author  TEXT NOT NULL,
   email   TEXT NOT NULL,
-  message TEXT NOT NULL
+  message TEXT NOT NULL,
+  author_at TEXT
 );
 CREATE TABLE changes (
   version  INTEGER NOT NULL REFERENCES versions(id),
@@ -79,4 +84,5 @@ CREATE TABLE changes (
   PRIMARY KEY (version, rel)
 ) WITHOUT ROWID;
 CREATE INDEX changes_rel ON changes(rel, version);
+CREATE INDEX changes_from ON changes(from_rel, version) WHERE from_rel IS NOT NULL;
 `

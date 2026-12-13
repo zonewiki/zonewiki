@@ -3,9 +3,9 @@
 // Land in the SQLite store: one transaction (BEGIN IMMEDIATE on the one
 // writer) that checks each Expect, places the writes in their order (a
 // MayFail one under a savepoint of its own), and unless a draft makes the
-// version of what changed; all of it or nothing. The hook is called after
-// the commit, before the writer is given up, so versions are told in
-// their order.
+// version of what changed, Also's rels taken in as they are; all of it or
+// nothing. The hook is called after the commit, before the writer is
+// given up, so versions are told in their order.
 
 package sqlitestore
 
@@ -129,8 +129,8 @@ func (s *Store) landable(l storage.Landing) error {
 	if err := storage.LeadsThroughAWrite(l.Writes); err != nil {
 		return err
 	}
-	if l.Draft && len(l.Also) > 0 { // Also: nothing is ever unversioned here
-		return errors.New("sqlitestore: a draft with rels already in place (Also): refused, nothing written")
+	if err := alsoable(l); err != nil {
+		return err
 	}
 	removed := map[string]bool{}
 	for _, w := range l.Writes {
@@ -148,6 +148,20 @@ func (s *Store) landable(l storage.Landing) error {
 	for _, e := range l.Expect {
 		if !s.writable(e.Rel) && !removed[e.Rel] {
 			return fmt.Errorf("%q: %w", e.Rel, storage.ErrBadName)
+		}
+	}
+	return nil
+}
+
+// alsoable: nil where l's Also rels are clean and l no draft (a draft
+// takes nothing in); else why l is refused.
+func alsoable(l storage.Landing) error {
+	if l.Draft && len(l.Also) > 0 {
+		return errors.New("sqlitestore: a draft with rels already in place (Also): refused, nothing written")
+	}
+	for _, rel := range l.Also {
+		if !storage.CleanRel(rel) {
+			return fmt.Errorf("%q (Also): %w", rel, storage.ErrBadName)
 		}
 	}
 	return nil
@@ -201,7 +215,31 @@ func (s *Store) landIn(ctx context.Context, tx *sql.Tx, l storage.Landing) (stor
 	if l.Draft {
 		return d, nil
 	}
+	if err := s.also(ctx, ld); err != nil {
+		return storage.Landed{}, err
+	}
 	return d, s.version(ctx, ld, &d)
+}
+
+// also: the Landing's Also rels the writes didn't touch, touched as they
+// are (a draft's text, a hand edit), so the version takes them in and
+// marks them landed; one with no entry adds nothing.
+func (s *Store) also(ctx context.Context, ld *landing) error {
+	for _, rel := range ld.l.Also {
+		if ld.seen(rel) {
+			continue
+		}
+		var landed sql.NullInt64
+		err := ld.tx.QueryRowContext(ctx, "SELECT landed FROM entries WHERE rel = ?", rel).Scan(&landed)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		ld.before[rel] = landed
+		ld.touched = append(ld.touched, rel)
+	}
+	return nil
 }
 
 // expect: ErrChanged where an Expect doesn't hold: a rel there that

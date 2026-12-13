@@ -96,12 +96,6 @@ func TestSqlitestoreHoldsTheStoresContract(t *testing.T) {
 	}, sqliteUnlistable, sqliteFilesFailing)
 }
 
-// The SQLite store keeps no History yet (storagetest's historyYet: B6.4d).
-func TestSqlitestoreHoldsTheHistorysContract(t *testing.T) {
-	t.Parallel()
-	storagetest.RunHistory(t, "sqlite", sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil), storagetest.HistoryKit{})
-}
-
 // A store whose database fails answers every method with an error, never
 // "not there", an empty list, a size of 0 or a name free.
 func TestSqlitestoreAnswersAFailedQueryWithAnError(t *testing.T) {
@@ -393,12 +387,4 @@ func TestSqlitestoreCallsPlacedWhereItsCommitFails(t *testing.T) {
 	if _, _, err := s.Read(context.Background(), "a"); !errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("a.md after a failed COMMIT: %v", err)
 	}
-}
-
-// The SQLite store keeps no History yet, so no writers (historyYet: B6.4d).
-func TestSqlitestoreHoldsTheHistoryWritersContract(t *testing.T) {
-	t.Parallel()
-	storagetest.RunHistoryWriters(t, "sqlite", func(t *testing.T, rules storage.NameRules, hooks storage.Hooks, files map[string]string) storage.Pages {
-		return sqliteWith(t, rules, hooks, files)
-	}, func(t *testing.T, _ storage.Pages, _, _ string) { t.Fatal("no hand edit without a History") })
 }

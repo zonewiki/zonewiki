@@ -78,36 +78,46 @@ func (f files) Stat(ctx context.Context, rel string) (storage.FileInfo, error) {
 	return f.s.fileInfo(e), nil
 }
 
-// Open: the file's entry and a reader of its blob: its row's bytes, or
-// its chunks, each read when the reader comes to it; an error where the
-// bytes kept aren't the entry's size (a chunk missing, cut short), told
-// before anything is read.
+// Open: the file's entry and a reader of its blob (openBlob).
 func (f files) Open(ctx context.Context, rel string) (storage.File, error) {
 	sc, e, err := f.s.file(ctx, rel, true)
 	if err != nil {
 		return nil, err
 	}
-	r := &blobReader{ctx: ctx, q: f.s.read, blob: sc.vals[4], size: e.size, info: f.s.fileInfo(e), chunkN: -1}
-	switch d := sc.data.(type) {
+	r, err := openBlob(ctx, f.s.read, sc.vals[4], e.size, sc.data, f.s.fileInfo(e))
+	if err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// openBlob: a reader of the blob id, size bytes: data, its row's bytes,
+// or where data is NULL its chunks, each read through q when the reader
+// comes to it; an error where the bytes kept aren't size (a chunk
+// missing, cut short), told before anything is read. info: what the
+// reader says it reads, its Rel named in the errors.
+func openBlob(ctx context.Context, q querier, id any, size int64, data any, info storage.FileInfo) (*blobReader, error) {
+	r := &blobReader{ctx: ctx, q: q, blob: id, size: size, info: info, chunkN: -1}
+	switch d := data.(type) {
 	case []byte:
 		r.data = d
 	case string:
 		r.data = []byte(d)
 	case nil:
 		var n, total int64
-		err := f.s.read.QueryRowContext(ctx, "SELECT count(*), coalesce(sum(length(data)), 0) FROM chunks WHERE blob = ?", r.blob).Scan(&n, &total)
+		err := q.QueryRowContext(ctx, "SELECT count(*), coalesce(sum(length(data)), 0) FROM chunks WHERE blob = ?", id).Scan(&n, &total)
 		if err != nil {
 			return nil, err
 		}
-		if total != e.size || n != (e.size+chunkSize-1)/chunkSize {
-			return nil, fmt.Errorf("sqlitestore: %q holds %d bytes in %d chunks, its entry says %d", rel, total, n, e.size)
+		if total != size || n != (size+chunkSize-1)/chunkSize {
+			return nil, fmt.Errorf("sqlitestore: %q holds %d bytes in %d chunks, its entry says %d", info.Rel, total, n, size)
 		}
 		return r, nil
 	default:
-		return nil, fmt.Errorf("sqlitestore: the bytes of %q are a %T", rel, d)
+		return nil, fmt.Errorf("sqlitestore: the bytes of %q are a %T", info.Rel, d)
 	}
-	if int64(len(r.data)) != e.size {
-		return nil, fmt.Errorf("sqlitestore: %q holds %d bytes, its entry says %d", rel, len(r.data), e.size)
+	if int64(len(r.data)) != size {
+		return nil, fmt.Errorf("sqlitestore: %q holds %d bytes, its entry says %d", info.Rel, len(r.data), size)
 	}
 	return r, nil
 }
