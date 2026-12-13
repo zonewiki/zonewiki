@@ -189,6 +189,6 @@ var landOnPathsToday = map[string]int{
 	"internal/content/repointlinks.go commitApart":    1,
 	"internal/content/taskfilesmend.go MendTaskFiles": 1,
 	"internal/content/tasklists.go CommitLists":       1,
-	"internal/content/tasklogic.go catchUpTasks":      1,
+	"internal/content/tasklogic.go landTaskDrafts":    3,
 	"internal/spaces/spaceops.go keepPlainLists":      1,
 }

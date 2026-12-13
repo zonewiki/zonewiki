@@ -146,7 +146,6 @@ var contentAcross = []string{
 	"tasks -> pages: KeepPendingPages",   // listrename.go writeListRefs
 	"tasks -> pages: WriteFiles",         // listrename.go writeListRefs
 	"tasks -> pages: commitApart",        // listrename.go ApplyListRename, tasklists.go CreateListOp, tasklists.go ApplyListDelete, tasklists.go MoveListTo, tasklists.go moveStopped
-	"tasks -> pages: commitAuthorOf",     // tasklogic.go catchUpTasks
 	"tasks -> pages: followsInto",        // listrename.go newListPlan
 	"tasks -> pages: placeFiles",         // tasklists.go listFilesApart, tasklists.go moveStopped
 	"tasks -> pages: repointedApart",     // tasklists.go listFilesApart
