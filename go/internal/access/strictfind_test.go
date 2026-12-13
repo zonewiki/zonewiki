@@ -159,3 +159,30 @@ func TestATaskFolderAnywhereIsReadThroughTheStore(t *testing.T) {
 		})
 	}
 }
+
+// Anything at all under a space's folder of the task id's counts as its
+// files, not only what the store serves of _assets: a file beside
+// _assets, one in a folder in it, a dot file (an upload's leftover) and
+// one in a made space's folder; and with it there no one claims the id,
+// whose folder the next start would move into the claimer's own.
+func TestATaskFolderAnywhereCountsAnythingUnderTheId(t *testing.T) {
+	t.Parallel()
+	const id = "0a1b2c3d-0000-4000-8000-00000000eeee"
+	for _, rel := range []string{
+		"_tasks/files/" + id + "/notes.txt",
+		"_tasks/files/" + id + "/_assets/sub/x.png",
+		"_tasks/files/" + id + "/_assets/.up.png.tmp-1",
+		"spaces/garden/_tasks/files/" + id + "/notes.txt",
+	} {
+		t.Run(rel, func(t *testing.T) {
+			ac := opsAccess(t)
+			putTestFile(t, ac, rel, "kept")
+			if !ac.TaskFolderAnywhere(id) {
+				t.Errorf("TaskFolderAnywhere = false")
+			}
+			if ac.ClaimUnsaved(AsUser("alice"), id) {
+				t.Errorf("ClaimUnsaved = true")
+			}
+		})
+	}
+}

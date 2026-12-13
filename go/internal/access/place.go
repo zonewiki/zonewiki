@@ -140,11 +140,15 @@ func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 }
 
 // TaskFolderAnywhere: some space's folder holds files of the task id's
-// (_tasks/files/<id>/_assets at the top or in spaces/*/), as the file
-// system spells it: an id whose files are there, a deleted task's among
-// them; and where the folders can't be listed (TaskFilesFolders' error) or
-// one can't be looked into, or is reached through a link (the store's
-// List: anything but "nothing there").
+// (anything at all under _tasks/files/<id> at the top or in spaces/*/, not
+// only the uploads in its _assets the store serves: a file beside
+// _assets, in a folder in it, a dot file), as the file system spells it:
+// an id whose files are there, a deleted task's among them; and where the
+// folders can't be listed (TaskFilesFolders' error), where what is under
+// one can't all be seen or is a link (the store's Entries: any entry, a
+// link among them, or an error, a Skipped too) and where <id> itself is
+// reached through a link (Entries leaves out its scope's own folder; the
+// store's List of its _assets fails there): anything but "nothing there".
 func (ac *Access) TaskFolderAnywhere(id string) bool {
 	folders, err := ac.TaskFilesFolders()
 	if err != nil {
@@ -152,8 +156,15 @@ func (ac *Access) TaskFolderAnywhere(id string) bool {
 	}
 	files := ac.wikiPages().Files()
 	for _, folder := range folders {
-		held, err := files.List(context.Background(), folder+"/"+id+"/_assets")
-		if err != nil || len(held) > 0 {
+		held := false
+		err := files.Entries(context.Background(), storage.Under(folder+"/"+id), func(storage.Entry) bool {
+			held = true
+			return false
+		})
+		if err != nil || held {
+			return true
+		}
+		if _, err := files.List(context.Background(), folder+"/"+id+"/_assets"); err != nil {
 			return true
 		}
 	}
