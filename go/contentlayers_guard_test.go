@@ -142,12 +142,16 @@ var contentAcross = []string{
 	"tasks -> both: leavesAsked",         // tasklists.go listDeleteTarget, tasklists.go listShareAsked, tasklists.go listPlaceAsked
 	"tasks -> both: listMoveQuestion",    // tasklists.go listShareAsked, tasklists.go listPlaceAsked
 	"tasks -> both: listTasksQuestion",   // tasklists.go listDeleteTarget
+	"tasks -> both: landApart",           // tasklists.go CreateListOp, tasklists.go ApplyListDelete, listrename.go ApplyListRename: Zonewiki's landing of each other place (B6.1d2b1)
+	"tasks -> both: landListPlace",       // listrename.go ApplyListRename: the list's own landing, pages and tasks (B6.1d2b1)
+	"tasks -> both: pinsApart",           // tasklists.go CreateListOp, tasklists.go ApplyListDelete
+	"tasks -> both: renameApart",         // listrename.go ApplyListRename
 	"tasks -> both: questionDigest",      // tasklists.go AskError.Digest
 	"tasks -> both: taskMoveAsked",       // tasks.go applyList
 	"tasks -> pages: FileWrites",         // listrename.go writeListRefs
 	"tasks -> pages: KeepPendingPages",   // listrename.go writeListRefs
 	"tasks -> pages: WriteFiles",         // listrename.go writeListRefs
-	"tasks -> pages: commitApart",        // listrename.go ApplyListRename, tasklists.go CreateListOp, tasklists.go ApplyListDelete, tasklists.go MoveListTo, tasklists.go moveStopped
+	"tasks -> pages: commitApart",        // tasklists.go MoveListTo, tasklists.go moveStopped (the move's, B6.1d2b2)
 	"tasks -> pages: followsInto",        // listrename.go newListPlan
 	"tasks -> pages: placeFiles",         // tasklists.go listFilesApart, tasklists.go moveStopped
 	"tasks -> pages: repointedApart",     // tasklists.go listFilesApart

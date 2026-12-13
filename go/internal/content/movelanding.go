@@ -1,7 +1,9 @@
 // A move's own landing (MoveWithLinks): the pages it moves, their texts,
 // the links beside them it re-points (pages and task files), and the
 // copies of the uploads they take along, in one landing of the mover's;
-// the links of every other place re-pointed after it.
+// the links of every other place re-pointed after it; and Zonewiki's
+// landing of one place, which a list's op shares (landPlace, landApart),
+// and a list rename's own landing (landListPlace).
 
 package content
 
@@ -315,11 +317,13 @@ type theirLinks struct {
 	rewrite func(access.Owner, string) string
 }
 
-// theirPlace: what landTheirs lands in one place: its pages and its
-// task files.
+// theirPlace: what landTheirs, or a list's op (landApart), lands in one
+// place: its pages, its task files and its registries pending
+// (WriteListsOf).
 type theirPlace struct {
 	pages []pagefiles.FileWrite
 	tasks []taskfiles.File
+	regs  []string
 }
 
 // landTheirs re-points the links of t, one landing a place (the place
@@ -363,7 +367,7 @@ func (cn *Content) landTheirs(user access.Asker, t theirLinks, message string) (
 	left := &LinksLeft{left: listErr != nil}
 	told := []error{listErr} // a folder that can't be listed: its tasks' links left
 	for _, p := range order {
-		w, unread, err := cn.landPlace(places[p], t, message)
+		w, unread, err := cn.landPlace(places[p], t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
 		written = append(written, w...)
 		for _, e := range []error{unread, err} {
 			if e == nil {
@@ -383,14 +387,19 @@ func (cn *Content) landTheirs(user access.Asker, t theirLinks, message string) (
 	return written, left
 }
 
-// landPlace: the landing of one place's links (landTheirs): its pages,
-// each expecting its read's stamp, and its task files whose tasks
-// change (PlanFilesLocked), in one landing of Zonewiki's with message;
-// none where nothing changes. written: the files placed, also where the
-// error says they are uncommitted (pagefiles.WrittenAnyway); unread:
-// the task files that couldn't be read, left as they lie.
-func (cn *Content) landPlace(p *theirPlace, t theirLinks, message string) (written []string, unread, err error) {
-	tasks, unread, err := cn.TaskFiles.PlanFilesLocked(p.tasks, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
+// landPlace: the landing of one place's links (landTheirs, landApart):
+// its pages, each expecting its read's stamp (at), its task files whose
+// tasks change (PlanFilesLocked, by change) and its registries pending
+// (WithPendingLocked), in one landing of Zonewiki's with message, which
+// asks no room (it re-points what is there, as an edit); none where
+// nothing changes. written: the files placed, also where the error says
+// they are uncommitted (pagefiles.WrittenAnyway); unread: the task files
+// that couldn't be read, left as they lie.
+func (cn *Content) landPlace(p *theirPlace, at map[string]storage.Stamp, message string, change func(access.Owner, *taskfiles.Task) bool) (written []string, unread, err error) {
+	tasks, unread, err := cn.TaskFiles.PlanFilesLocked(p.tasks, change)
+	if err == nil {
+		tasks, err = cn.TaskFiles.WithPendingLocked(tasks, p.regs...)
+	}
 	if err != nil {
 		return nil, unread, err
 	}
@@ -399,13 +408,151 @@ func (cn *Content) landPlace(p *theirPlace, t theirLinks, message string) (writt
 	}
 	var files []fileLand
 	for _, f := range p.pages {
-		files = append(files, fileLand{path: f.Path, text: f.Text, at: t.at[f.Path]})
+		files = append(files, fileLand{path: f.Path, text: f.Text, at: at[f.Path]})
 	}
-	written, landed, err := cn.landFiles(access.Asker{}, files, FileWrites{asked: true, tasks: tasks}, store.Landing{Message: message, Quiet: true})
+	written, landed, err := cn.landFiles(access.Asker{}, files, FileWrites{asked: true, tasks: tasks}, store.Landing{Message: message, Quiet: true, AsksNoRoom: true})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.d, err)
 	}
 	return written, unread, err
+}
+
+// placeLanding: what Zonewiki lands in one place after a list's op
+// (landApart): the place, its files (theirPlace) and the stamps its
+// pages were read at.
+type placeLanding struct {
+	place place.Place
+	theirPlace
+	at map[string]storage.Stamp
+}
+
+// pinsApart: theirs (listFilesApart), the registries pending of a list's
+// creation or deletion (users' pins), as landApart's places.
+func pinsApart(theirs []placeFiles) []placeLanding {
+	out := make([]placeLanding, len(theirs))
+	for i, t := range theirs {
+		out[i] = placeLanding{place: t.place, theirPlace: theirPlace{regs: t.files}}
+	}
+	return out
+}
+
+// landApart lands each place of theirs as Zonewiki's (landPlace: its
+// pages, its task files rewritten by change, its registries pending),
+// quiet, with message, which names nothing a reader of one of those
+// places may not see, one landing per place, once the actor's own is
+// made: so no commit holds files of a place only some of its readers
+// see. One refused leaves its place as it was (its registries dropped
+// at Unlock), said as a change not made (a WriteError not written,
+// beside the actor's: "in part"); one placed and not committed is said
+// so; a task file that couldn't be read is left, said as one not
+// changed. Each is logged, and returned (nil: none, else NotCommitted:
+// the actor's change is made) only where user sees its place.
+func (cn *Content) landApart(user access.Asker, message string, theirs []placeLanding, change func(access.Owner, *taskfiles.Task) bool) error {
+	var told []error
+	for _, t := range theirs {
+		_, unread, err := cn.landPlace(&t.theirPlace, t.at, message, change)
+		for _, e := range []error{unread, err} {
+			if e == nil {
+				continue
+			}
+			oplog.Logf("%s: %v", message, e)
+			if !errors.Is(e, storage.ErrNotCommitted) && !errors.Is(e, storage.ErrTakeBack) {
+				e = pagefiles.WriteFailed(msgListsNotSaved.With().String(), e)
+			}
+			if cn.Sees(t.place, user) {
+				told = append(told, e)
+			}
+		}
+	}
+	return pagefiles.NotCommitted(errors.Join(told...))
+}
+
+// renameApart: plan's files by landing (listFilesApart): own, those of
+// the list's landing, by user: the pages of its place user writes and
+// the list's registry, beside every task file of the list's owner, which
+// landListPlace plans whole (PlanFiledLocked), so none of them is ever
+// another landing's; theirs, every other file by place, for Zonewiki's
+// landings after it (other users' pins, other places' pages and task
+// files, and the list's own place's pages user doesn't write).
+func (cn *Content) renameApart(user access.Asker, plan *listRenamePlan, regs []string) (own placeLanding, theirs []placeLanding) {
+	ownRegs := cn.TaskFiles.ListsPath(plan.l.Owner)
+	own = placeLanding{place: cn.OwnerPlace(plan.l.Owner), at: map[string]storage.Stamp{}}
+	pages, tasks := map[string]listRenamePage{}, map[string]taskfiles.File{}
+	var paths []string
+	for _, p := range plan.Pages {
+		pages[p.Path], paths = p, append(paths, p.Path)
+	}
+	for _, f := range plan.Tasks {
+		if f.owner != plan.l.Owner {
+			tasks[f.path], paths = taskfiles.File{Path: f.path, Owner: f.owner}, append(paths, f.path)
+		}
+	}
+	for _, r := range regs {
+		if r == ownRegs {
+			own.regs = append(own.regs, r)
+		} else {
+			paths = append(paths, r)
+		}
+	}
+	mine, apart := cn.listFilesApart(user, plan.l.Owner, paths)
+	in := func(l *placeLanding, f string) {
+		p, isPage := pages[f]
+		t, isTasks := tasks[f]
+		switch {
+		case isPage:
+			l.pages, l.at[f] = append(l.pages, pagefiles.FileWrite{Path: f, Text: &p.Text}), p.at
+		case isTasks:
+			l.tasks = append(l.tasks, t)
+		default:
+			l.regs = append(l.regs, f)
+		}
+	}
+	for _, f := range mine {
+		in(&own, f)
+	}
+	for _, a := range apart {
+		l := placeLanding{place: a.place, at: map[string]storage.Stamp{}}
+		for _, f := range a.files {
+			in(&l, f)
+		}
+		theirs = append(theirs, l)
+	}
+	return own, theirs
+}
+
+// landListPlace: the list's landing (own: renameApart), by user, with
+// message, all or none: its tasks filed into the folder of its new name
+// with their text re-pointed (PlanFiledLocked over the list's owner,
+// renameTask: refused whole where one of its files can't be read), its
+// registry (WithPendingLocked), its pages, each expecting its read's
+// stamp; what every page of the plan held uncommitted kept first
+// (KeepPendingPages). A rename asks no room, as no edit does.
+func (cn *Content) landListPlace(user access.Asker, plan *listRenamePlan, own placeLanding, message string) error {
+	follows := plan.into(cn.OwnerPlace(plan.l.Owner))
+	tl, err := cn.TaskFiles.PlanFiledLocked([]access.Owner{plan.l.Owner}, func(t *taskfiles.Task) { plan.renameTask(plan.l.Owner, follows, t) })
+	if err == nil {
+		tl, err = cn.TaskFiles.WithPendingLocked(tl, own.regs...)
+	}
+	if err != nil {
+		return err
+	}
+	var files []fileLand
+	for _, f := range own.pages {
+		files = append(files, fileLand{path: f.Path, text: f.Text, at: own.at[f.Path]})
+	}
+	paths := make([]string, len(plan.Pages))
+	for i, p := range plan.Pages {
+		paths[i] = p.Path
+	}
+	keep := func() error {
+		_, err := cn.KeepPendingPages(paths, "pages before renaming list #"+plan.l.Name)
+		return err
+	}
+	_, landed, err := cn.landFiles(user, files, FileWrites{First: keep, asked: true, tasks: tl}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	if tl.Settle != nil {
+		tl.Settle(landed.d, err)
+	}
+	return err
 }
 
 // movedText: what a move (MoveWithLinks) writes of the page p, and the

@@ -149,3 +149,46 @@ func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (t
 		Touched: s.Touched(),
 	}, unread, nil
 }
+
+// PlanFiledLocked plans, not landing it, what FileByListLocked lands:
+// every task of owners filed in the folder of its list (fileOwners), each
+// first handed to mend (a copy, which it may change), from owners' files
+// as read now (readOwnerStrict, as Everyone: content's list rename, held
+// by the root guard TestOnlyTheseReadEveryonesTasks); a file whose tasks
+// end as they were is not written. An owner whose files can't be read or
+// listed refuses the plan whole (err), never planned without it. The
+// caller lands, Placing and Settle as for PlanLocked, under Lock.
+func (s *Store) PlanFiledLocked(owners []Owner, mend func(*Task)) (TaskLanding, error) {
+	tl, err := s.fileOwners(owners, false, mend, nil)
+	return s.plannedLanding(tl, err)
+}
+
+// WithPendingLocked: tl with the registries regs (paths of registries
+// pending: WriteListsOf, WriteListsLocked) in the same landing, first,
+// each a Durable write of its text expecting the file as it was when
+// first pended; Settle also marks them landed where they were placed
+// (landedRegistries; kept pending, for the drop at Unlock, where the
+// landing was refused), Placing the view held where tl has none. A path
+// of regs that is no pending registry refuses it (err): nothing is
+// written above the store, so it is no file to take along as it is.
+func (s *Store) WithPendingLocked(tl TaskLanding, regs ...string) (TaskLanding, error) {
+	writes, expect, also, rels, err := s.alsoLanding(regs)
+	if err == nil && len(also) > 0 {
+		err = fmt.Errorf("task files: %s is no registry pending", also[0])
+	}
+	if err != nil || len(writes) == 0 {
+		return tl, err
+	}
+	settle := tl.Settle
+	tl.Writes, tl.Expect = slices.Concat(writes, tl.Writes), slices.Concat(expect, tl.Expect)
+	if tl.Placing == nil {
+		tl.Placing = s.placing(&taskLanding{})
+	}
+	tl.Settle = func(d storage.Landed, err error) {
+		if settle != nil {
+			settle(d, err)
+		}
+		s.landedRegistries(rels, err)
+	}
+	return tl, nil
+}

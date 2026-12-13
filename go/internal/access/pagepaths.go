@@ -186,18 +186,40 @@ func (ac *Access) WalkMainPages(page func(pagefiles.PageFile) bool) {
 	})
 }
 
+// IterPagesStrict: IterPages, or the error of a listing that failed as
+// a whole, never read as no more pages: for what rewrites every page that
+// names something (a list's rename or move), which would otherwise go on
+// past those it never saw. A page the store skipped (storage.Skipped) is
+// left out and logged, as IterPages leaves it out.
+func (ac *Access) IterPagesStrict() ([]pagefiles.PageFile, error) {
+	ac.PageWalks.Add(1)
+	var out []pagefiles.PageFile
+	err := ac.listStore(storage.Whole(), func(p pagefiles.PageFile) bool { out = append(out, p); return true })
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // walkStore: the store's pages in the scope in, each handed to page until
-// it answers false. A page the store skipped (storage.Skipped) is left
-// out and logged, as a list shown leaves it out; a listing that failed as
-// a whole is logged and ends the walk where it was.
+// it answers false (listStore); a listing that failed as a whole is
+// logged and ends the walk where it was.
 func (ac *Access) walkStore(in storage.Scope, page func(pagefiles.PageFile) bool) {
-	err := ac.wikiPages().Names(context.Background(), in, func(slug string) bool { return page(ac.pageFile(slug)) })
-	switch {
-	case storage.OnlySkipped(err):
-		oplog.Logf("the pages were listed without some: %v", err)
-	case err != nil:
+	if err := ac.listStore(in, page); err != nil {
 		oplog.Logf("the pages couldn't be listed: %v", err)
 	}
+}
+
+// listStore: walkStore's walk, the error of a listing that failed as a
+// whole returned; a page the store skipped (storage.Skipped) is left out
+// and logged, as a list shown leaves it out.
+func (ac *Access) listStore(in storage.Scope, page func(pagefiles.PageFile) bool) error {
+	err := ac.wikiPages().Names(context.Background(), in, func(slug string) bool { return page(ac.pageFile(slug)) })
+	if storage.OnlySkipped(err) {
+		oplog.Logf("the pages were listed without some: %v", err)
+		return nil
+	}
+	return err
 }
 
 // folderPages: the pages in folder and below, by slug, every one of them

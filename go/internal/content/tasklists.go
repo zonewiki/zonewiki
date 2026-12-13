@@ -821,7 +821,7 @@ func (cn *Content) CreateListOp(user access.Asker, name string, private, pin boo
 		return ref, err // refused, nothing saved: the pin goes with the list
 	}
 	// The list is made (its commit may have failed): so is its pin.
-	return ref, errors.Join(err, pagefiles.NotCommitted(cn.commitApart(user, commitwords.NewListPinned.Say(), theirs)))
+	return ref, errors.Join(err, cn.landApart(user, commitwords.NewListPinned.Say(), pinsApart(theirs), nil))
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a
@@ -1107,8 +1107,8 @@ func (cn *Content) ApplyListDelete(user access.Asker, plan *tasksyntax.ListDelet
 	if err := cn.TaskFiles.WriteBothLocked(user, plan.Active, plan.Closed, commitwords.ListDeleted.Say(l.Name)+suffix, mine...); err != nil {
 		return n, err
 	}
-	if err := cn.commitApart(user, commitwords.DeletedListUnpinned.Say(), theirs); err != nil {
-		return n, pagefiles.NotCommitted(err)
+	if err := cn.landApart(user, commitwords.DeletedListUnpinned.Say(), pinsApart(theirs), nil); err != nil {
+		return n, err
 	}
 	cn.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
 	return n, nil

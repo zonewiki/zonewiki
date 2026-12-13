@@ -4,6 +4,7 @@ package access
 // from the wiki's pages_ext_test.go).
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -91,5 +92,33 @@ func TestTheFileRuleTakesTaskFiles(t *testing.T) {
 		if pageRules.FileOK(rel) {
 			t.Errorf("%q taken", rel)
 		}
+	}
+}
+
+// IterPagesStrict lists what IterPages does, a folder it can't go into
+// left out (as IterPages leaves it out); a listing that fails as a whole
+// is its error, never no pages.
+func TestIterPagesStrictRefusesAFailedListing(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, map[string]string{"index": "# Home\n", "a/b": "# B\n", "c/d": "# D\n"})
+	if err := os.Chmod(filepath.Join(ac.Cfg.Data, "c"), 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(ac.Cfg.Data, "c"), 0o755) })
+	pages, err := ac.IterPagesStrict()
+	var slugs []string
+	for _, p := range pages {
+		slugs = append(slugs, p.Slug)
+	}
+	sort.Strings(slugs)
+	if err != nil || !reflect.DeepEqual(slugs, []string{"a/b", "index"}) {
+		t.Errorf("listed %v, %v", slugs, err)
+	}
+	if err := os.Chmod(ac.Cfg.Data, 0o311); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(ac.Cfg.Data, 0o755) })
+	if pages, err := ac.IterPagesStrict(); err == nil || len(pages) != 0 {
+		t.Errorf("an unlisted wiki: %d pages, %v", len(pages), err)
 	}
 }

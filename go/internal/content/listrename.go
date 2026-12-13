@@ -11,6 +11,7 @@ package content
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
@@ -18,6 +19,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -30,17 +32,20 @@ type listRename struct {
 	Pages []string // the pages whose embeds and links were re-pointed
 }
 
-// listRenameTasks: a task file a list's rename writes, with its tasks as
-// they will be.
+// listRenameTasks: a task file a list's rename writes, whose it is, with
+// its tasks as they will be.
 type listRenameTasks struct {
 	path  string
+	owner access.Owner
 	Tasks []*access.Task
 }
 
-// listRenamePage: a page a list's rename writes, with its new text.
+// listRenamePage: a page a list's rename writes, with its new text and
+// the stamp of the read it rests on, which its landing expects.
 type listRenamePage struct {
 	pagefiles.PageFile
 	Text string
+	at   storage.Stamp
 }
 
 // listRenamePlan: what a list's rename will do, worked out under the task
@@ -59,6 +64,7 @@ type listRenamePlan struct {
 	owners []access.Owner         // whose tasks' text it is renamed in
 	pins   []access.Owner         // whose registries name it: its place's, and theirs who see it (their pins)
 	regs   map[access.Owner]*taskfiles.Registry
+	regAt  map[access.Owner]string      // each registry's stamp, looked at before its read (RegistryStamp)
 	check  []func(pages []string) error // a door's own, asked before anything is written (writeListRefs)
 	Tasks  []listRenameTasks
 	Pages  []listRenamePage
@@ -196,14 +202,17 @@ func (cn *Content) newListPlan(user access.Asker, l tasksyntax.ListInfo, to acce
 			pins = append(pins, o)
 		}
 	}
-	regs := map[access.Owner]*taskfiles.Registry{}
+	regs, regAt := map[access.Owner]*taskfiles.Registry{}, map[access.Owner]string{}
 	for _, o := range pins {
 		var err error
+		if regAt[o], err = cn.TaskFiles.RegistryStamp(o); err != nil {
+			return nil, err
+		}
 		if regs[o], err = cn.TaskFiles.ReadListsStrict(o); err != nil {
 			return nil, err
 		}
 	}
-	return &listRenamePlan{l: l, to: to, name: name, into: into, owners: owners, pins: pins, regs: regs, Done: &listRename{Ref: tasksyntax.ListRef(to, name)}}, nil
+	return &listRenamePlan{l: l, to: to, name: name, into: into, owners: owners, pins: pins, regs: regs, regAt: regAt, Done: &listRename{Ref: tasksyntax.ListRef(to, name)}}, nil
 }
 
 // renameFor: how the text and the pins of owner o (the pages and tasks of
@@ -242,7 +251,6 @@ func pinsRenamed(rename func(ref string, home access.Owner) string) func(string)
 // moved, they are the move's own write: ownTextMoved), and the text of
 // every task of a place that names it anew (into).
 func (p *listRenamePlan) scanTasks(cn *Content) error {
-	moving := p.to != p.l.Owner
 	files, err := cn.TaskFiles.Files(p.owners)
 	if err != nil {
 		return unlistedTaskFiles(err)
@@ -254,23 +262,34 @@ func (p *listRenamePlan) scanTasks(cn *Content) error {
 		}
 		changed, follows := false, p.into(cn.OwnerPlace(f.Owner))
 		for _, t := range tasks {
-			own := f.Owner == p.l.Owner && t.List == p.l.Name
-			if own && moving || !own && !follows {
-				continue
-			}
-			if own {
-				t.List, changed = p.name, true
+			own, c := p.renameTask(f.Owner, follows, t)
+			if own && c {
 				p.Done.Tasks++
 			}
-			if p.renameText(t, f.Owner, f.Owner) {
-				changed = true
-			}
+			changed = changed || c
 		}
 		if changed {
-			p.Tasks = append(p.Tasks, listRenameTasks{f.Path, tasks})
+			p.Tasks = append(p.Tasks, listRenameTasks{f.Path, f.Owner, tasks})
 		}
 	}
 	return nil
+}
+
+// renameTask: what the rename does to the task t of owner o, whose text
+// names the list anew where follows (into): the list's own says its new
+// name (moved, it is the move's own write: ownTextMoved), and the text of
+// each that follows is re-pointed (renameText). own: t is the list's own;
+// changed: t changed. scanTasks' dry run, and the landing's change of the
+// tasks read for its write.
+func (p *listRenamePlan) renameTask(o access.Owner, follows bool, t *access.Task) (own, changed bool) {
+	own = o == p.l.Owner && t.List == p.l.Name
+	if own && p.to != p.l.Owner || !own && !follows {
+		return own, false
+	}
+	if own {
+		t.List = p.name
+	}
+	return own, p.renameText(t, o, o) || own
 }
 
 // renameText: the text of the task t of owner o, read in the space home,
@@ -300,21 +319,29 @@ func (p *listRenamePlan) ownTextMoved(tasks []*access.Task) {
 
 // scanPages: the pages in the plan: those of the places whose text names
 // the list anew (into), but a guide user doesn't write (GuideRefused, as a
-// moved page's links), each with its new text; those user sees are what
-// the rename will say it changed.
+// moved page's links), each with its new text and its read's stamp; those
+// user sees are what the rename will say it changed. A listing of the
+// pages that fails refuses it (IterPagesStrict), as a page that can't be
+// read does: never a rename that leaves pages it didn't see naming the
+// old address.
 func (p *listRenamePlan) scanPages(cn *Content, user access.Asker) error {
-	for _, page := range cn.IterPages() {
+	pages, err := cn.IterPagesStrict()
+	if err != nil {
+		oplog.Logf("rename of list #%s: %v", p.l.Name, err)
+		return refusal.Refuse(msgRenamePagesUnlisted)
+	}
+	for _, page := range pages {
 		o := cn.ListsHome(page.Slug)
 		if !p.into(cn.PlaceOf(page.Slug)) || cn.GuideRefused(user, page.Slug) {
 			continue
 		}
-		text, err := cn.readPage(context.Background(), page.Slug)
+		text, at, err := cn.PageStore().Read(context.Background(), page.Slug)
 		if err != nil {
 			oplog.Logf("rename of list #%s: %v", p.l.Name, err)
 			return refusal.Refuse(msgRenamePageUnreadable)
 		}
 		if n := tasksyntax.RenameListInText(text, o, p.renameFor(o)); n != text {
-			p.Pages = append(p.Pages, listRenamePage{page, n})
+			p.Pages = append(p.Pages, listRenamePage{page, n, at})
 			if cn.CanSee(user, page.Slug) {
 				p.Done.Pages = append(p.Done.Pages, page.Slug)
 			}
@@ -323,75 +350,72 @@ func (p *listRenamePlan) scanPages(cn *Content, user access.Asker) error {
 	return nil
 }
 
-// ApplyListRename does what plan says, in one commit of the list's place
-// and Zonewiki's of each other place right after (listFilesApart: other
-// users' pins, other places' pages and tasks), under the task files' lock
-// the caller still holds: the pages and the task files (writeListRefs),
-// then the registries (the pins renamed on the way), then the list's
-// tasks filed into the folder of its new name, which lands with the
-// list's place's files (FileByListLocked), in that order. A write that
-// fails stops the rest; what was written is committed all the same, other
-// places' pages and task files also where the list's place's landing
-// failed, but not their pins: where the list's registry wasn't placed it
-// keeps its name, and a pin re-pointed would name no list (unpended).
+// ApplyListRename does what plan says, under the task files' lock the
+// caller still holds, nothing written above the store: its door's checks
+// asked first (plan.check: an assistant's guides), the registries pended
+// (the pins renamed on the way), the guide's pulls asked of every page
+// of the plan; then the list's place in one landing by user
+// (landListPlace), and each other place in one of Zonewiki's right after
+// (landRenamedApart). The list's landing refused, nothing lands anywhere
+// (the registries pended are dropped at Unlock): no other place names
+// an address no list has. Once it is placed (committed or not), who
+// followed the list follows it by its new name, whatever the other
+// places' landings do.
 func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
 	l, name := plan.l, plan.name
-	written, failed, err := cn.writeListRefs(user, plan)
+	for _, ok := range plan.check {
+		if err := ok(plan.Done.Pages); err != nil {
+			return nil, err
+		}
+	}
+	regs, err := plan.pendRegistries(cn)
 	if err != nil {
 		return nil, err
 	}
-	refs := len(written) // on disk already: the pages and task files re-pointed, in every place
-	changed := plan.pinsFollow(cn)
-	for _, o := range plan.pins {
-		if failed == nil && (o == l.Owner || slices.Contains(changed, o)) {
-			var path []string
-			path, failed = cn.TaskFiles.WriteListsOf(o, plan.regs[o])
-			written = append(written, path...)
-		}
+	over := map[string]*string{}
+	for i := range plan.Pages {
+		over[plan.Pages[i].Path] = &plan.Pages[i].Text
 	}
-	msg := commitwords.ListRenamed.Say(l.Name, name) + suffix
-	mine, theirs := cn.listFilesApart(user, l.Owner, written)
-	if failed == nil {
-		// The list's tasks say its new name: into the folder of that name.
-		err = cn.TaskFiles.FileByListLocked(user, msg, []access.Owner{l.Owner}, mine...)
-	} else if len(mine) > 0 {
-		// What was written lands, the registries pending till then.
-		err = cn.TaskFiles.CommitFilesLocked(user, msg, false, mine...)
+	if err := cn.GuidePullsRefused(user, over); err != nil {
+		return nil, err
 	}
-	cn.TaskFiles.Release()
-	landed := listsLanded(err)
-	placed := landed == nil || pagefiles.WrittenAnyway(landed)
-	if placed || refs == 0 {
-		err = landed
-	} else { // the registries refused and dropped beside what is on disk: in part
-		err = pagefiles.NotCommitted(pagefiles.WriteFailed(msgListsNotSaved.With().String(), err))
+	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
+	own, theirs := cn.renameApart(user, plan, regs)
+	err = listsLanded(cn.landListPlace(user, plan, own, commitwords.ListRenamed.Say(l.Name, name)+suffix))
+	if err != nil && !pagefiles.WrittenAnyway(err) {
+		return nil, err
 	}
-	if !placed { // the list keeps its name: no other place's pin follows it
-		theirs = cn.unpended(theirs)
+	cn.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
+	follows := func(o access.Owner, t *taskfiles.Task) bool {
+		_, changed := plan.renameTask(o, plan.into(cn.OwnerPlace(o)), t)
+		return changed
 	}
-	if len(theirs) > 0 {
-		// Whatever became of the list's place's files: theirs are written,
-		// and left uncommitted they would go in under another's name.
-		err = errors.Join(err, pagefiles.NotCommitted(cn.commitApart(user, commitwords.RenamedListPointed.Say(), theirs)))
-	}
-	failed = errors.Join(failed, err)
-	if failed == nil {
-		cn.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
-	}
-	return plan.Done, failed
+	return plan.Done, errors.Join(err, cn.landApart(user, commitwords.RenamedListPointed.Say(), theirs, follows))
 }
 
-// unpended: theirs without the registries pending among their files
-// (dropped at Unlock), the places left with none left out.
-func (cn *Content) unpended(theirs []placeFiles) []placeFiles {
-	var kept []placeFiles
-	for _, t := range theirs {
-		t.files = slices.DeleteFunc(slices.Clone(t.files), func(f string) bool { return cn.TaskFiles.Pending(f) })
-		if len(t.files) > 0 {
-			kept = append(kept, t)
+// pendRegistries: plan's registries that change pended (WriteListsOf:
+// nothing written), the list's own and those whose pins or own tabs
+// follow it (pinsFollow); their paths. One whose stamp is another than
+// before the plan read it (a hand edit since) refuses the rename as a
+// conflict: its landing expects the file as it is when pended, so what
+// was edited before that would be overwritten.
+func (p *listRenamePlan) pendRegistries(cn *Content) ([]string, error) {
+	changed := p.pinsFollow(cn)
+	var regs []string
+	for _, o := range p.pins {
+		if o == p.l.Owner || slices.Contains(changed, o) {
+			if at, err := cn.TaskFiles.RegistryStamp(o); err != nil || at != p.regAt[o] {
+				oplog.Logf("rename of list #%s: the registry of %s changed since it was read (%v)", p.l.Name, o, err)
+				return nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+			}
+			path, err := cn.TaskFiles.WriteListsOf(o, p.regs[o])
+			if err != nil {
+				return nil, err
+			}
+			regs = append(regs, path...)
 		}
 	}
-	return kept
+	return regs, nil
 }
 
 // writeListRefs writes the pages and the task files of plan, under the
