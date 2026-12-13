@@ -187,3 +187,18 @@ func TestGrepErrorSaysWhy(t *testing.T) {
 		t.Errorf("a pattern: %q", got)
 	}
 }
+
+// GrepTexts keeps only the hits of pages its scope covers, whatever a
+// store's Texts hands out: a page outside it, or one it leaves out, is
+// never another's line shown.
+func TestGrepTextsKeepsOnlyTheScopesHits(t *testing.T) {
+	t.Parallel()
+	got, err := GrepTexts(context.Background(), grepTextsWiki(), GrepAsk{Pattern: "hit", In: In("").But("a", "late")})
+	want := []GrepHit{{"a-b", 2, "hit\r"}, {"b", 1, "hit � bad"}, {"b", 2, "last hit"}}
+	if err != nil || fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("%+v, %v; want %+v", got, err, want)
+	}
+	if got, err := GrepTexts(context.Background(), grepTextsWiki(), GrepAsk{Pattern: "hit", In: In("x")}); got != nil || err != nil {
+		t.Errorf("a scope holding none of the pages: %+v, %v", got, err)
+	}
+}

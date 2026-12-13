@@ -1065,17 +1065,17 @@ func (ac *Access) seenPlacesIn(user Asker, dir string) ([]string, error) {
 	return out, nil
 }
 
-// UnseenAtTop: the files of the pages at the wiki's top user doesn't see,
-// by their names on disk ("Spaces.md": a page named spaces
-// is no one's), for what reads the top's pages itself
-// (grepSpecs) and must leave these out: the store's pages there
-// (Pages.Names of storage.In("")). A listing that skipped an entry or
-// failed is the error, never a shorter list: what reads the top refuses.
+// UnseenAtTop: the slugs of the pages at the wiki's top user doesn't see
+// ("spaces": a page named spaces is no one's), for what reads the top's
+// pages itself and must leave these out (content's grep, as its scope's
+// But): the store's pages there (Pages.Names of storage.In("")). A
+// listing that skipped an entry or failed is the error, never a shorter
+// list: what reads the top refuses.
 func (ac *Access) UnseenAtTop(user Asker) ([]string, error) {
 	var out []string
 	err := ac.wikiPages().Names(context.Background(), storage.In(""), func(slug string) bool {
 		if !ac.CanFind(user, slug) {
-			out = append(out, slug+".md")
+			out = append(out, slug)
 		}
 		return true
 	})

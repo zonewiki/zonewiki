@@ -1,0 +1,210 @@
+// The git store's grep (storage.Grepper): git grep --no-index over the
+// files of a scope's pages, told as pathspecs (grepPathspecs), so that it
+// never reads a page outside the scope; its answer read back (grepRead):
+// a hit kept only where the rules and the scope take its page, a warning
+// of a folder it couldn't open a storage.Skipped, any other word of git's
+// a failure.
+
+package gitstore
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/storage"
+)
+
+// grepPerl: whether this git has Perl-style patterns (grep -P, built with
+// PCRE); else Grep uses extended regexes (-E). Found out on the first
+// grep (grepTries, grepFound).
+var grepPerl struct {
+	sync.Mutex
+	known, perl bool
+}
+
+// grepTries: the kinds of pattern a grep tries in turn, Perl-style (true)
+// first, until one has found out which this git has (grepFound).
+func grepTries() []bool {
+	grepPerl.Lock()
+	defer grepPerl.Unlock()
+	if grepPerl.known {
+		return []bool{grepPerl.perl}
+	}
+	return []bool{true, false}
+}
+
+// grepFound: a grep found out whether this git has Perl-style patterns.
+func grepFound(perl bool) {
+	grepPerl.Lock()
+	grepPerl.known, grepPerl.perl = true, perl
+	grepPerl.Unlock()
+}
+
+// Grep: storage.Grepper's, by git grep --no-index (pages not yet
+// committed count too) with PCRE where git has it, else extended
+// regexes, in its own process under storage.GrepTimeout; the attributes
+// of no tree (ownTextEnv: a committed "*.md binary" would make -I skip
+// every page), none where the wiki has no .git, as git then refuses the
+// variable. git's words in the C locale, so that they are read the same
+// everywhere (grepRead).
+func (s *Store) Grep(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepHit, error) {
+	if ask.In.Empty() {
+		return nil, nil
+	}
+	if err := ask.In.Valid(s.rules, storage.PagesOnly); err != nil {
+		return nil, err
+	}
+	specs, err := grepPathspecs(ask.In)
+	if err != nil {
+		return nil, err
+	}
+	if ctx.Err() != nil {
+		return nil, &storage.GrepError{TimedOut: true}
+	}
+	env, err := s.grepEnv(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var r gitrepo.Result
+	for _, perl := range grepTries() {
+		args := []string{"grep", "--no-index", "--no-color", "-I", "-n", "-z", "-E"}
+		if perl {
+			args[len(args)-1] = "-P"
+		}
+		if ask.IgnoreCase {
+			args = append(args, "-i")
+		}
+		call := gitrepo.Call{Timeout: storage.GrepTimeout, Env: env}
+		r = gitrepo.Repo{Dir: s.root}.Run(ctx, call, append(append(args, "-e", ask.Pattern, "--"), specs...)...)
+		if r.Code == gitrepo.TimedOut {
+			return nil, &storage.GrepError{TimedOut: true}
+		}
+		if perl && r.Code != 0 && r.Code != 1 && strings.Contains(r.Stderr, "PCRE") {
+			continue // this git has no -P: extended regexes instead
+		}
+		grepFound(perl)
+		break
+	}
+	return s.grepRead(r, ask.In)
+}
+
+// grepEnv: the environment of Grep's git: pathspecs with magic, git's
+// words in the C locale, and the attributes of no tree (ownTextEnv)
+// where the wiki has a .git; an error where that can't be told.
+func (s *Store) grepEnv(ctx context.Context) ([]string, error) {
+	env := []string{"GIT_LITERAL_PATHSPECS=0", "LC_ALL=C"}
+	if _, err := os.Lstat(filepath.Join(s.root, ".git")); errors.Is(err, fs.ErrNotExist) {
+		return env, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("gitstore: the wiki's repository: %v", err)
+	}
+	attrs, err := s.ownTextEnv(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return append(env, attrs...), nil
+}
+
+// grepPathspecs: git's pathspecs for the pages of in (glob magic, git's:
+// package gitrepo takes paths literally; a name escaped, globEscape): a
+// part deep its folder's .md files at every depth, one flat those
+// directly in it, each rel an In part leaves out as its page's file
+// excluded; never what is below Zonewiki's own folders (_…, .…).
+// ErrBadScope for a deep part that leaves something out (git's excludes
+// can't say "but below this folder": an unseen top page "spaces" would
+// hide all of spaces/). An exclude is the whole command's, so a rel one
+// part leaves out is left out of every part: fewer hits, never more.
+func grepPathspecs(in storage.Scope) ([]string, error) {
+	specs := []string{":(exclude,glob)**/_*/**", ":(exclude,glob)**/.*/**"}
+	for _, f := range in.Folders() {
+		dir := ""
+		if f.Folder != "" {
+			dir = globEscape(f.Folder) + "/"
+		}
+		switch {
+		case f.Deep && len(f.But) > 0:
+			return nil, fmt.Errorf("%w: a grep leaves nothing out of a folder with all below it (%q of %q)", storage.ErrBadScope, f.But, f.Folder)
+		case f.Deep:
+			specs = append(specs, ":(glob)"+dir+"**/*.md")
+		default:
+			specs = append(specs, ":(glob)"+dir+"*.md")
+		}
+		for _, rel := range f.But {
+			specs = append(specs, ":(exclude,glob)"+globEscape(rel)+".md")
+		}
+	}
+	return specs, nil
+}
+
+// grepWarned: the folder git's warning line names as one it couldn't
+// open (in the C locale: "warning: could not open directory '<path>/':
+// <why>", the line cut short where the path is too long to say whole:
+// the path then as far as it goes, in the same folders); false for any
+// other line.
+func grepWarned(line string) (string, bool) {
+	rest, ok := strings.CutPrefix(line, "warning: could not open directory '")
+	if !ok {
+		return "", false
+	}
+	if i := strings.LastIndex(rest, "': "); i >= 0 {
+		rest = rest[:i]
+	}
+	return strings.TrimSuffix(rest, "/"), rest != ""
+}
+
+// grepRead: the hits of git grep -n -z's answer r, by slug then line,
+// those of pages the rules and in take (git walks every folder, and
+// matches the pathspecs as globs, not as the rules do). git grep doesn't
+// stop at a folder it can't open: its warning is a storage.Skipped where
+// in goes into the folder (else nothing of in was in it), the hits kept;
+// any other word on its stderr, or an exit but 0 (hits) and 1 (none), a
+// *storage.GrepError and no hits (Pattern: what git says is wrong with
+// the pattern).
+func (s *Store) grepRead(r gitrepo.Result, in storage.Scope) ([]storage.GrepHit, error) {
+	stderr := strings.TrimSpace(r.Stderr)
+	failed := &storage.GrepError{Detail: "(" + strconv.Itoa(r.Code) + "): " + stderr}
+	if r.Code != 0 && r.Code != 1 {
+		if msg, ok := strings.CutPrefix(stderr, "fatal: -e option, "); ok {
+			failed.Pattern = msg
+		}
+		return nil, failed
+	}
+	var skipped, folders []string
+	for _, line := range strings.Split(stderr, "\n") {
+		if dir, ok := grepWarned(line); ok {
+			if in.Enters(dir) {
+				skipped, folders = append(skipped, line), append(folders, dir)
+			}
+		} else if line != "" {
+			return nil, failed
+		}
+	}
+	var hits []storage.GrepHit
+	for _, row := range strings.Split(strings.ToValidUTF8(r.Stdout, "\uFFFD"), "\n") {
+		parts := strings.SplitN(row, "\x00", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		n, err := strconv.Atoi(parts[1])
+		slug, ok := strings.CutSuffix(filepath.ToSlash(parts[0]), ".md")
+		if err == nil && ok && s.rules.PageOK(slug) && in.Covers(slug) {
+			hits = append(hits, storage.GrepHit{Slug: slug, Number: n, Line: parts[2]})
+		}
+	}
+	slices.SortStableFunc(hits, func(a, b storage.GrepHit) int {
+		return cmp.Or(strings.Compare(a.Slug, b.Slug), cmp.Compare(a.Number, b.Number))
+	})
+	if skipped != nil {
+		return hits, &storage.Skipped{Entries: skipped, Folders: folders}
+	}
+	return hits, nil
+}

@@ -95,10 +95,9 @@ func (st *Store) ownDiff(input string, args ...string) GitResult {
 }
 
 // ownEnv: the environment of a git that reads the wiki's text as text
-// (ownDiff, GrepText): the attributes of no tree (GIT_ATTR_SOURCE set to
-// the empty tree's id), none where git couldn't say what that is, nor
-// where the wiki has no .git, as git then refuses the variable (a grep
-// with --no-index failed). A .git that can't be read keeps it.
+// (ownDiff): the attributes of no tree (GIT_ATTR_SOURCE set to the empty
+// tree's id), none where git couldn't say what that is, nor where the
+// wiki has no .git, as git then refuses the variable. A .git that can't be read keeps it.
 func (st *Store) ownEnv() []string {
 	if there, err := history.HasGitDir(st.Cfg.Data); !there && err == nil {
 		return nil

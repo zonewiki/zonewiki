@@ -7,15 +7,17 @@ import (
 	"testing"
 )
 
-// A Skipped error, wrapped or not, is told from any other failure, and its
-// text names every entry it skipped.
+// A Skipped error, wrapped or not, alone or joined with other skips, is
+// told from any other failure, and from a skip joined with one (what was
+// handed out with it isn't all else); its text names every entry it skipped.
 func TestOnlySkippedTellsASkipFromAFailure(t *testing.T) {
 	t.Parallel()
 	sk := &Skipped{Entries: []string{"a/b.md: not a file", "c: permission denied"}}
-	if !OnlySkipped(sk) || !OnlySkipped(fmt.Errorf("listing: %w", sk)) {
+	if !OnlySkipped(sk) || !OnlySkipped(fmt.Errorf("listing: %w", sk)) || !OnlySkipped(errors.Join(sk, fmt.Errorf("b: %w", sk))) {
 		t.Fatal("a Skipped, wrapped or not, isn't told as a skip")
 	}
-	for _, err := range []error{nil, errors.New("disk on fire"), ErrNotExist} {
+	fire := errors.New("disk on fire")
+	for _, err := range []error{nil, fire, ErrNotExist, errors.Join(sk, fire), fmt.Errorf("%w; %w", fire, sk), errors.Join(), fmt.Errorf("%w", errors.Join(nil, sk, ErrNotExist))} {
 		if OnlySkipped(err) {
 			t.Fatalf("%v is told as a skip", err)
 		}

@@ -1,22 +1,23 @@
 package content
 
-// git grep's searches of the pages (GrepPages): its time bound, and the
-// folders it is told.
+// The searches of the pages (GrepPages): its time bound, the scope the
+// store is told, and Go's regexp where git isn't installed.
 
 import (
+	"fmt"
 	"os"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/history"
+	"zonewiki/internal/storage"
 )
 
 func TestGrepTimeout(t *testing.T) {
 	cn := testContent(t, map[string]string{"a": "# A\n"})
 	cn.Cfg.GitEnabled = true
-	set(t, &history.GrepTimeout, time.Nanosecond)
+	set(t, &storage.GrepTimeout, time.Nanosecond)
 	if _, err := cn.GrepPages(access.Asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
 		t.Errorf("err %v", err)
 	}
@@ -70,5 +71,21 @@ func TestGrepRefusesWhereTheFoldersCantBeListed(t *testing.T) {
 	cur.Close()
 	if hits, err := cn.GrepPages(access.Asker{}, "needle", false); err == nil {
 		t.Errorf("grepped past a folder it can't list: %v", hits)
+	}
+}
+
+// Without git, the pattern is a Go regexp (RE2) over the pages' texts,
+// hits by slug: "." any character; one RE2 doesn't read is a refusal
+// that says why.
+func TestGrepWithoutGitIsAGoRegexp(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, map[string]string{"b": "a.b", "a": "# A\naxb\n", "c": "ab"})
+	cn.Cfg.GitEnabled = false
+	hits, err := cn.GrepPages(access.Asker{}, "a.b", false)
+	if fmt.Sprint(hits) != "[{a 2 axb} {b 1 a.b}]" || err != nil {
+		t.Errorf("%v %v", hits, err)
+	}
+	if hits, err := cn.GrepPages(access.Asker{}, "a(?=b)", false); hits != nil || err == nil || !strings.Contains(err.Error(), "(?=") {
+		t.Errorf("look-around: %v %v", hits, err)
 	}
 }

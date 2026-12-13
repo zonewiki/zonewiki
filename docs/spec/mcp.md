@@ -370,12 +370,14 @@ Every line of every page matching a regex, as `slug`, then `  <line>: <text>` un
 For exact text and all its occurrences (ticket ids, names, TODOs, a term to replace), where search_wiki ranks and returns at most 20 sections.
 Pages only: no tasks, nothing in `_` folders.
 
-`GrepPages` runs `git grep --no-index -P` (Perl-style; `-E`, extended regexes, when git is built without PCRE, found out once) in its own process, uncommitted pages included, with a 10s timeout (`GrepTimeout`): a pattern that backtracks badly is killed rather than holding up the single server process, which Python's `re` couldn't be.
-A bad pattern is a tool error that says what is wrong with it; the timeout, or the regex giving up on a line (PCRE's match limit), is one that says only that the search failed.
-Without git, the pattern is matched as plain text and the result says so.
+Hits are ordered by slug (byte order: `a` before `a-b`), then line.
+`GrepPages` asks the page store's grep (`storage.Grepper`): the git store's runs `git grep --no-index -P` (Perl-style; `-E`, extended regexes, when git is built without PCRE, found out once) in its own process, uncommitted pages included, with a 10s timeout (`storage.GrepTimeout`): a pattern that backtracks badly is killed rather than holding up the single server process, which Python's `re` couldn't be.
+A bad pattern is a tool error that says what is wrong with it; the timeout, the regex giving up on a line (PCRE's match limit), or any failed read is one that says only that the search failed.
+A folder git couldn't open (its warning) leaves the other hits shown and is logged; any other word git says is a failure.
+Without git, the pattern is a Go regexp (RE2: no look-around, no backreferences) over the store's texts (`storage.GrepTexts`), under the same timeout, and the result says so.
 
 **The regex reads only what its asker sees.**
-git is given the folders of `SeenFolders` (`go/internal/access/access.go`) as pathspecs, and no other: the wiki's top, its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth, and at the top the pages the asker doesn't see (`seenScope`, `UnseenAtTop`; the store's `GrepText` writes them as pathspecs: a page named `spaces`, `private` or `groups`).
+The store is given a scope (`seenScope`) of the folders of `SeenFolders` (`go/internal/access/access.go`), and no other: the wiki's top, its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth, and at the top the pages the asker doesn't see left out (`UnseenAtTop`: a page named `spaces`, `private` or `groups`); the git store writes it as pathspecs (`grepPathspecs` in `go/internal/gitstore/grep.go`) and keeps a hit only where the scope covers its page, and `GrepPages` again only where the asker sees it.
 A folder made since they were listed isn't searched.
 Filtering the hits afterwards wasn't enough: a pattern that gives up only on a line holding a word (`^(?=.*word)(?:.|.)*(*FAIL)`) failed only where that word was, so the error read other users' pages, uploads and drafts a guess at a time.
 

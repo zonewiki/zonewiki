@@ -170,9 +170,9 @@ const (
 	msgGrepTookTooLong message = "the search took longer than %ds; try a simpler pattern"
 	msgGrepTooHard     message = "the search failed: the pattern is too hard to match; try a simpler one"
 	msgGrepUnlisted    message = "the search failed: the wiki's folders couldn't all be read; try again"
-	// msgGrepBadPattern: git grep's own words for what is wrong with the
-	// pattern ("-e option, '(': missing closing parenthesis"), passed on
-	// whole: only git knows them.
+	// msgGrepBadPattern: the grep's own words for what is wrong with the
+	// pattern (git's "-e option, '(': missing closing parenthesis", or Go
+	// regexp's), passed on whole: only it knows them.
 	msgGrepBadPattern message = "%s"
 )
 

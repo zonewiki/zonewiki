@@ -104,7 +104,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   and users are internal/people), links.go, signup.go, forgot.go (reset
   mail), the naming (naming.go); texts: messages_spaces.go.
 - **internal/storage**, **gitstore**: the storage interface, the git store
-  (its pages; its Land: placing, take-back and commit).
+  (its pages; its Land: placing, take-back and commit; its grep).
 - **internal/store**: land.go, gitstore.go, pagehistory.go,
   deletedhistory.go, commits.go, textgit.go, historyreader.go,
   configfile.go, config.go, mail.go, spool.go,

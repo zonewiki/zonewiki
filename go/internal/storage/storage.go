@@ -95,7 +95,7 @@ var (
 // may not list) and handed out every other page in its scope: a list
 // shown to someone keeps what it was handed and logs this; a decision
 // that needs the whole (a folder's move, "is it empty") refuses, as for
-// any error. Tested with errors.As.
+// any error. Told by OnlySkipped.
 type Skipped struct {
 	Entries []string // each skipped entry, its path in the wiki and why
 	// Folders: of those, the folders it couldn't go into, by their paths
@@ -110,10 +110,25 @@ func (e *Skipped) Error() string {
 }
 
 // OnlySkipped: err is a listing's Skipped (and so all else was handed
-// out), not a failure of the whole.
+// out), not a failure of the whole: wrapped or not, alone or joined with
+// other skips, never joined with another failure (errors.As would find
+// the skip in it and take the failure for one).
 func OnlySkipped(err error) bool {
-	var sk *Skipped
-	return errors.As(err, &sk)
+	switch e := err.(type) {
+	case *Skipped:
+		return true
+	case interface{ Unwrap() []error }:
+		errs := e.Unwrap()
+		for _, one := range errs {
+			if !OnlySkipped(one) {
+				return false
+			}
+		}
+		return len(errs) > 0
+	case interface{ Unwrap() error }:
+		return OnlySkipped(e.Unwrap())
+	}
+	return false
 }
 
 // Pages: the page texts, by slug. A slug the store's NameRules refuse is

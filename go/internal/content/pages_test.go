@@ -169,35 +169,28 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	}
 }
 
-// What git grep is told to read (seenScope) holds no file user may not see:
-// with users, the pages at the wiki's top that are no one's (a page named
-// spaces, in any case; one named private or groups is the main space's) are
-// left out of the top, as the folders of places they don't see are never
+// What the grep is told to read (seenScope) holds no file user may not
+// see: with users, the pages at the wiki's top that are no one's (a page
+// named spaces; one named private or groups is the main space's) are left
+// out of the top, as the folders of places they don't see are never
 // named; before naming the same.
 func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
-		"spaces/~/alice/x": "# X\n", "notes/a": "# A\n"})
-	if _, left, err := cn.seenScope(access.AsUser("alice")); err != nil || !slices.Equal(left, []string{"spaces.md"}) {
-		t.Errorf("not named yet: %q", left)
+		"spaces/~/alice/x": "# X\n", "spaces/~/bob/y": "# Y\n", "notes/a": "# A\n"})
+	if in, err := cn.seenScope(access.AsUser("alice")); err != nil || in.Covers("spaces") || !in.Covers("index") {
+		t.Errorf("not named yet: %v", err)
 	}
-	withUsers(t, cn, "alice")
-	folders, left, err := cn.seenScope(access.AsUser("alice"))
+	withUsers(t, cn, "alice", "bob")
+	in, err := cn.seenScope(access.AsUser("alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"", "spaces/~/alice", "notes"} {
-		if !slices.Contains(folders, want) {
-			t.Errorf("no folder %q in %q", want, folders)
-		}
-	}
-	if !slices.Contains(left, "spaces.md") {
-		t.Errorf("spaces.md not left out: %q", left)
-	}
 	// A page named private or groups is the main space's, as index is.
-	for _, seen := range []string{"index.md", "private.md", "Groups.md"} {
-		if slices.Contains(left, seen) {
-			t.Errorf("%s left out: %q", seen, left)
+	for rel, want := range map[string]bool{"index": true, "private": true, "Groups": true, "notes/a": true, "spaces/~/alice/x": true,
+		"spaces": false, "spaces/~/bob/y": false, "spaces/x": false} {
+		if in.Covers(rel) != want {
+			t.Errorf("%s: covered %v, want %v", rel, !want, want)
 		}
 	}
 }

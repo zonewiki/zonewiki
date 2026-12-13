@@ -102,7 +102,7 @@ func callee(s *source, call *ast.CallExpr) types.Object {
 // program passed on whole, and why it can't be the catalog's. Any other
 // text says something of its own around its values.
 var wholeTexts = map[string]string{
-	"msgGrepBadPattern": "git grep's own words for what is wrong with a pattern: only git knows them",
+	"msgGrepBadPattern": "the grep's own words for what is wrong with a pattern (git's or Go's regexp's): only it knows them",
 }
 
 // TestMessagesAreTheCatalogs: a message constant is declared in a

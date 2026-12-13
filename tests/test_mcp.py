@@ -1112,11 +1112,13 @@ class TestGrepWiki:
         write_page(git_wiki_dir, "fresh", "# Fresh\n\nnot committed yet\n")
         assert "fresh\n  3: not committed yet" in call(client, "grep_wiki", pattern="committed")[0]
 
-    def test_without_git_plain_text(self, client, notes, monkeypatch):
+    def test_without_git_go_regexp(self, client, notes, monkeypatch):
         monkeypatch.setattr(settings, "GIT_ENABLED", False)
         text = call(client, "grep_wiki", pattern="bug-12345", ignore_case=True)[0]
-        assert text.startswith("2 matching lines on 2 pages; git isn't installed")
-        assert call(client, "grep_wiki", pattern=r"BUG-\d+")[0] == r'No line matches "BUG-\\d+".'
+        assert text.startswith("2 matching lines on 2 pages; git isn't installed, so the pattern was matched as a Go regexp (RE2):")
+        assert call(client, "grep_wiki", pattern=r"BUG-\d{4,}")[0].startswith("2 matching lines on 2 pages;")
+        text, err = call(client, "grep_wiki", pattern="BUG(?=-)")
+        assert err and text.startswith("grep_wiki: ")
 
 
 class TestTaskComments:

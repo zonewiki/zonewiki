@@ -17,7 +17,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
@@ -25,6 +24,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 )
 
 // A git that hangs (a stale lock, a slow disk) must not hold its request
@@ -441,46 +441,8 @@ func (r RecentCommits) Has(sha string) bool {
 	return ok
 }
 
-// A pattern search (GrepPages) gets far less time than other git calls: a
-// pattern that backtracks badly is killed, instead of a whole minute of work.
-var GrepTimeout = 10 * time.Second
-
-// GrepPerl: whether this git has Perl-style patterns (grep -P, built with
-// PCRE); else the wiki's GrepPages uses extended regexes (-E). Found out on
-// the first search (GrepTries, GrepFound).
-var grepPerl struct {
-	sync.Mutex
-	known, perl bool
-}
-
-// GrepTries: the kinds of pattern a search tries in turn, Perl-style
-// (true) first, until one has found out which this git has (GrepFound).
-func GrepTries() []bool {
-	grepPerl.Lock()
-	defer grepPerl.Unlock()
-	if grepPerl.known {
-		return []bool{grepPerl.perl}
-	}
-	return []bool{true, false}
-}
-
-// GrepFound: a search found out whether this git has Perl-style patterns.
-func GrepFound(perl bool) {
-	grepPerl.Lock()
-	grepPerl.known, grepPerl.perl = true, perl
-	grepPerl.Unlock()
-}
-
-// GlobEscapeRE: what a pathspec with glob magic reads as a wildcard, or as
-// its escape, in a folder's name.
-var GlobEscapeRE = regexp.MustCompile(`[*?\[\]\\]`)
-
-// GrepHit is a line of a page that matched.
-type GrepHit struct {
-	Slug   string
-	Number int
-	Line   string
-}
+// GrepHit: a line of a page that matched, the storage's (storage.GrepHit).
+type GrepHit = storage.GrepHit
 
 // UncommittedFile is a file with uncommitted changes (modified, added,
 // deleted, untracked): its path in the wiki, and for a page its slug and

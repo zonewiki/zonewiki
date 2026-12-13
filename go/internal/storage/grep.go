@@ -72,8 +72,10 @@ var GrepTimeout = 10 * time.Second
 
 // GrepTexts: Grepper's Grep over p's Texts, with Go's regexp (RE2: no
 // look-around, no backreferences, no time lost on a line), under
-// GrepTimeout: for a store with no grep of its own, and for the git store
-// where git can't be run.
+// GrepTimeout, a hit kept only where ask.In covers its page: for a store
+// with no grep of its own, and for the git store where git can't be run.
+// A scope the name rules refuse is Texts' to refuse, after the pattern
+// is: a store that has the rules checks it first (Grepper's order).
 func GrepTexts(ctx context.Context, p Pages, ask GrepAsk) ([]GrepHit, error) {
 	if ask.In.Empty() {
 		return nil, nil
@@ -96,7 +98,9 @@ func GrepTexts(ctx context.Context, p Pages, ask GrepAsk) ([]GrepHit, error) {
 		if ctx.Err() != nil {
 			return false
 		}
-		hits = grepLines(hits, re, pi.Slug, text)
+		if ask.In.Covers(pi.Slug) { // whatever a store hands out
+			hits = grepLines(hits, re, pi.Slug, text)
+		}
 		return true
 	})
 	if ctx.Err() != nil { // a store may stop at an ended context and say nothing

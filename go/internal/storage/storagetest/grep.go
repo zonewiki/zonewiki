@@ -93,7 +93,8 @@ func grepContractZero(t *testing.T, ctx context.Context, g storage.Grepper) {
 }
 
 // grepContractBadScope: a folder or a rel left out that the rules refuse,
-// and a rel left out of a deep part: ErrBadScope, no hits.
+// and a rel left out of a deep part: ErrBadScope, no hits, before the
+// pattern is looked at (a pattern none reads).
 func grepContractBadScope(t *testing.T, ctx context.Context, g storage.Grepper) {
 	for name, in := range map[string]storage.Scope{
 		`Under("_x")`:                 storage.Under("_x"),
@@ -103,8 +104,10 @@ func grepContractBadScope(t *testing.T, ctx context.Context, g storage.Grepper) 
 		`Whole().But("spaces")`:       storage.Whole().But("spaces"),
 		`In("").And(Under(n).But(d))`: storage.In("").And(storage.Under("notes").But("notes/deep")),
 	} {
-		if hits, err := g.Grep(ctx, storage.GrepAsk{Pattern: "find", In: in}); hits != nil || !errors.Is(err, storage.ErrBadScope) {
-			t.Errorf("%s: %q, %v; want ErrBadScope", name, grepContractSlugs(hits), err)
+		for _, pattern := range []string{"find", "("} {
+			if hits, err := g.Grep(ctx, storage.GrepAsk{Pattern: pattern, In: in}); hits != nil || !errors.Is(err, storage.ErrBadScope) {
+				t.Errorf("%s, %q: %q, %v; want ErrBadScope", name, pattern, grepContractSlugs(hits), err)
+			}
 		}
 	}
 }

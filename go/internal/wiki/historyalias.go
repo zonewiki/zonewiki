@@ -20,7 +20,7 @@ type (
 	FileChange = history.FileChange
 	// GitEntry: a commit of a page's log, package history's.
 	GitEntry = history.GitEntry
-	// GrepHit: a line grep found in a page, package history's.
+	// GrepHit: a line grep found in a page, package storage's (through history).
 	GrepHit = history.GrepHit
 	// LogEntry: a commit of the wiki's log, package history's; the files
 	// its reader doesn't see are the wiki's alone (HiddenChanges).
