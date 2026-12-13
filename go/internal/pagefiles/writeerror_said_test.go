@@ -17,7 +17,8 @@ func TestAWriteErrorSaysWhatItLeftAlone(t *testing.T) {
 }
 
 // A change made whose commit failed is written anyway (NotCommitted),
-// wrapped or not, what failed under it; one that failed is not, and no
+// and so is one made with another place not saved (MadeInPart), wrapped
+// or not, what failed under it; one that failed is not, and no
 // error is no WriteError.
 func TestAWriteErrorSaysWhetherItsChangeIsMade(t *testing.T) {
 	cause := errors.New("git: index.lock exists")
@@ -27,6 +28,10 @@ func TestAWriteErrorSaysWhetherItsChangeIsMade(t *testing.T) {
 	}
 	if failed := WriteFailed("nothing was moved", cause); WrittenAnyway(failed) || !errors.Is(failed, cause) {
 		t.Errorf("failed: %v", failed)
+	}
+	inPart := MadeInPart("made, another place not saved", cause)
+	if !WrittenAnyway(inPart) || !errors.Is(inPart, cause) || inPart.(*WriteError).Said() != "made, another place not saved" || MadeInPart("x", nil) != nil {
+		t.Errorf("made in part: %v", inPart)
 	}
 	if NotCommitted(nil) != nil || WrittenAnyway(nil) || WrittenAnyway(cause) {
 		t.Error("no WriteError is written anyway")
