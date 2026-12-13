@@ -365,3 +365,27 @@ func TestChangesLogSkipsAPathThatIsNoCleanRel(t *testing.T) {
 		t.Errorf("only paths that are no clean rel: %v, %d rows", err, len(got))
 	}
 }
+
+// dayStart reads a day in the server's zone (time.Local, TZ), not UTC: in
+// a child of this test run at UTC+14 (TZ=Pacific/Kiritimati), the 1st of
+// March starts at 10:00 UTC on the 28th of February (review b6-4b1b1 F4;
+// a child, as time.Local is the process's).
+func TestChangesLogDayStartsInTheServersZone(t *testing.T) {
+	const child = "ZONEWIKI_CHANGESLOG_DAYSTART_CHILD"
+	if os.Getenv(child) == "" {
+		if _, err := time.LoadLocation("Pacific/Kiritimati"); err != nil {
+			t.Skip("no zone database:", err)
+		}
+		cmd := exec.Command(os.Args[0], "-test.run=^TestChangesLogDayStartsInTheServersZone$", "-test.count=1", "-test.v")
+		cmd.Env = append(os.Environ(), "TZ=Pacific/Kiritimati", child+"=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "--- PASS: TestChangesLogDayStartsInTheServersZone") {
+			t.Fatalf("at UTC+14: %v\n%s", err, out)
+		}
+		return
+	}
+	got, ok := dayStart("2026-03-01")
+	if want := time.Date(2026, 2, 28, 10, 0, 0, 0, time.UTC); !ok || !got.Equal(want) {
+		t.Errorf("dayStart(2026-03-01) at %v: %v %v, want %v", time.Local, got, ok, want)
+	}
+}
