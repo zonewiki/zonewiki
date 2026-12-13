@@ -262,7 +262,7 @@ func TestTheUnkeptFilesAndGitsErrorAreLoggedOnceARefusal(t *testing.T) {
 	if err == nil || err.Error() != msgSpaceEndUnkept.With("spaces/solo").String() || strings.Contains(err.Error(), wk.Cfg.Data) {
 		t.Errorf("told %v", err)
 	}
-	if !strings.Contains(log, "git can't say which files of spaces/solo/ it keeps: ") {
+	if !strings.Contains(log, "the history can't say which files of spaces/solo/ it keeps: ") {
 		t.Errorf("git's error not logged: %q", log)
 	}
 }

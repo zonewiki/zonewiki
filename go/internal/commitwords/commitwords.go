@@ -40,8 +40,9 @@ const (
 	// aPhrase: a page's or folder's name, or several, in words that are
 	// told but not read back by kind ("Moved “recipes/” out of this space").
 	aPhrase slot = `.+`
-	// aSha: a version, as a commit's short or full sha.
-	aSha slot = `[0-9a-f]{7,40}`
+	// aSha: a version, as its store names it: a commit's short or full
+	// sha, or the SQLite store's decimal id (no leading 0).
+	aSha slot = `[0-9a-f]{7,40}|[1-9][0-9]{0,18}`
 	// aCount: how many.
 	aCount slot = `\d+`
 	// aKind: what a count is of.

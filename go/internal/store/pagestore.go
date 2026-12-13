@@ -184,3 +184,7 @@ func (u unopened) Deleted(context.Context, storage.DeletedAsk, func(storage.Remo
 func (u unopened) Unversioned(context.Context, storage.UnversionedAsk) ([]storage.Unversioned, error) {
 	return nil, u.err
 }
+
+// VersionForm: none: a store that couldn't be opened names no version,
+// so no version handed in reaches it.
+func (unopened) VersionForm(string) bool { return false }

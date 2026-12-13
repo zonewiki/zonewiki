@@ -924,24 +924,6 @@ func (st *Store) RelativeTime(t time.Time) string {
 	return unit(seconds/31536000, "year")
 }
 
-// AllCommitted: whether every file under the paths (relative to the wiki;
-// none: the wiki's) is as committed: none differs, none is new, as git
-// status says it (a repository inside one too, which the Uncommitted list
-// leaves out); ok false where git couldn't say.
-func (st *Store) AllCommitted(under ...string) (all, ok bool) {
-	if !st.Cfg.Caps.History {
-		return false, false
-	}
-	r := st.uncommittedSaid(under)
-	return strings.TrimSpace(r.Stdout) == "", r.Code == 0
-}
-
-// uncommittedSaid: what git status --porcelain -z says of the files under
-// the paths, asked in shares that fit a command line (RunGitShares).
-func (st *Store) uncommittedSaid(under []string) GitResult {
-	return st.RunGitShares(under, "status", "--porcelain", "-z", "--untracked-files=all")
-}
-
 // UncommittedFileOf: the uncommitted file rel (relative to the wiki) as
 // the History page lists it: its name as its title, its last change's
 // day and how long ago where it can be stat'ed.

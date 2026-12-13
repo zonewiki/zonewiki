@@ -213,7 +213,7 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Re
 	case !sv.wk.Cfg.Caps.History:
 		http.NotFound(w, r)
 	default:
-		if path = sv.wk.SafePath(slug); !history.ShaRE.MatchString(sha) || path == "" {
+		if path = sv.wk.SafePath(slug); !sv.wk.VersionForm(sha) || path == "" {
 			badRequestPage(w)
 			return "", "", "", nil, false
 		}
@@ -298,7 +298,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	// (Updates: what changed on a watched page since the user looked). A
 	// version that is none of the page's before this one: the one save.
 	saves, since := 0, ""
-	if base := r.URL.Query().Get("since"); base != "" && history.ShaRE.MatchString(base) && i >= 0 {
+	if base := r.URL.Query().Get("since"); base != "" && sv.wk.VersionForm(base) && i >= 0 {
 		if j := history.VersionIndex(entries, base); j > i+1 {
 			if d, ok := sv.wk.DiffRange(r.Context(), entries[j].Sha, entries[i].Sha, sv.wk.VersionPath(path, entries, base), sv.wk.VersionPath(path, entries, sha)); ok {
 				diff, found, saves, since = d, true, j-i, entries[j].Time
@@ -357,7 +357,7 @@ func (sv *Server) restoreArg(w http.ResponseWriter, r *http.Request) (slug, sha 
 		http.NotFound(w, r)
 		return "", "", false
 	}
-	if !history.ShaRE.MatchString(sha) || sv.wk.SafePath(slug) == "" {
+	if !sv.wk.VersionForm(sha) || sv.wk.SafePath(slug) == "" {
 		badRequestPage(w)
 		return "", "", false
 	}

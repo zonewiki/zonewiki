@@ -2,9 +2,7 @@ package store
 
 import (
 	"context"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -117,38 +115,6 @@ func TestCommittedSince(t *testing.T) {
 		if committed, ok := st.CommittedSince(c.sha, c.folders...); committed != c.committed || ok != c.ok {
 			t.Errorf("CommittedSince(%.9s, %v) = %v %v", c.sha, c.folders, committed, ok)
 		}
-	}
-}
-
-// AllCommitted says what git status says, a repository inside the wiki
-// too (which the Uncommitted list leaves out: it is no file); without
-// git, ok false. It asks of a list too long for one command line in
-// shares.
-func TestAllCommittedAndUncommittedInShares(t *testing.T) {
-	t.Parallel()
-	st, _ := historyReaderRepo(t, "d/a.md")
-	if all, ok := st.AllCommitted("d"); !all || !ok {
-		t.Errorf("committed: %v %v", all, ok)
-	}
-	if out, err := exec.Command("git", "init", "-q", filepath.Join(st.Cfg.Data, "d", "n")).CombinedOutput(); err != nil {
-		t.Fatal(string(out))
-	}
-	if all, ok := st.AllCommitted("d"); all || !ok {
-		t.Errorf("with a repository inside: %v %v", all, ok)
-	}
-	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "d", "a.md"), []byte("# changed\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	long := make([]string, 30000)
-	for i := range long {
-		long[i] = "d/" + strings.Repeat("x", 90) + Itoa(i) + ".md"
-	}
-	if all, ok := st.AllCommitted(append(long, "d/a.md")...); all || !ok {
-		t.Errorf("a long list: %v %v", all, ok)
-	}
-	st.Cfg.Caps.History = false
-	if _, ok := st.AllCommitted("d"); ok {
-		t.Error("answered without git")
 	}
 }
 

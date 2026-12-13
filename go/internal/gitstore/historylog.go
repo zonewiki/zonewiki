@@ -34,6 +34,15 @@ const historyTimeout = 60 * time.Second
 // start, never an option, a range or a ref's name.
 var versionRE = regexp.MustCompile(`^[0-9a-f]{4,64}$`)
 
+// handedRE: a version as a person or an assistant hands one in
+// (VersionForm): a commit's id or its start of at least 7 digits, the
+// short form ShortVersion shows.
+var handedRE = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+
+// VersionForm: storage.History's VersionForm: a commit's id, or its
+// start of 7 hex digits or more.
+func (s *Store) VersionForm(v string) bool { return handedRE.MatchString(v) }
+
 // historyGit: git run in the wiki's repository with input on its stdin
 // and env added; an error, and no git run, where the wiki's folder has no
 // .git (never "no history").

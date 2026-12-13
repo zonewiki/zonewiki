@@ -445,8 +445,11 @@ func byAuthor(author string, m wiki.CommitMark) string {
 	return " (" + strings.TrimPrefix(who, "; ") + ")"
 }
 
-func versionOf(entries []wiki.GitEntry, version string) int {
-	if !history.ShaRE.MatchString(version) {
+// versionOf: the entry of version in a page's log (entries), -1 for none
+// and for a version not in the wiki's store's form (VersionForm: asked
+// before it is looked for).
+func (tl *Tools) versionOf(entries []wiki.GitEntry, version string) int {
+	if !tl.wk.VersionForm(version) {
 		return -1
 	}
 	return history.VersionIndex(entries, version)
@@ -454,7 +457,7 @@ func versionOf(entries []wiki.GitEntry, version string) int {
 
 // pageChange: what one version changed on the page, as a diff.
 func (tl *Tools) pageChange(slug, path string, entries []wiki.GitEntry, version string) (string, error) {
-	i := versionOf(entries, version)
+	i := tl.versionOf(entries, version)
 	if i < 0 {
 		return "", ToolErr(strconv.Quote(version) + " is not a version of " + slug + "; history lists them.")
 	}

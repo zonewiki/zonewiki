@@ -6,6 +6,7 @@ package history
 import (
 	"strings"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/storage"
 )
 
 // VersionLabel: what a commit did to the page, in words: Zonewiki's own commit
@@ -25,10 +26,12 @@ func VersionLabel(e GitEntry, entries []GitEntry) string {
 	return label
 }
 
-// VersionIndex: the entry of sha (a prefix), -1 when none.
+// VersionIndex: the entry of sha, its whole id or, of a git commit's
+// (storage.ShortVersion cuts it), a start of it; -1 when none. Another
+// store's id is only ever whole, so 1 is never taken for 12.
 func VersionIndex(entries []GitEntry, sha string) int {
 	for i, e := range entries {
-		if strings.HasPrefix(e.Sha, sha) {
+		if sha != "" && (e.Sha == sha || storage.ShortVersion(storage.Version(e.Sha)) != e.Sha && strings.HasPrefix(e.Sha, sha)) {
 			return i
 		}
 	}

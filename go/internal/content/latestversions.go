@@ -57,15 +57,24 @@ func (cn *Content) recentCommits() history.RecentCommits {
 	return out
 }
 
-// CommitOf: the commit a version names (a sha or its start, at least 7
-// digits), whole, and what it says it did (history.CommitWhat: its
+// VersionForm: version, handed in by a request or a tool, is written as
+// the wiki's store names its versions (storage.VersionForm: git's sha or
+// its start of 7 digits, the SQLite store's decimal id): the gate before
+// any such version reaches the history. Whether the store has it, its
+// answer says (ErrNoVersion: none).
+func (cn *Content) VersionForm(version string) bool {
+	return storage.VersionForm(cn.HistoryStore(), version)
+}
+
+// CommitOf: the commit a version names (in the store's form,
+// VersionForm), whole, and what it says it did (history.CommitWhat: its
 // subject, an assistant's without its mark); false for none, and where
 // the history couldn't say.
 func (cn *Content) CommitOf(version string) (sha, what string, ok bool) {
-	if !history.ShaRE.MatchString(version) {
+	h := cn.HistoryStore()
+	if !storage.VersionForm(h, version) {
 		return "", "", false
 	}
-	h := cn.HistoryStore()
 	c, err := h.Change(context.Background(), storage.Version(version))
 	if err != nil {
 		return "", "", false

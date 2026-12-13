@@ -1,7 +1,10 @@
 package storage
 
 import (
+	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -20,6 +23,41 @@ func TestShortVersionCutsOnlyACommitsWholeID(t *testing.T) {
 		}
 	}
 }
+
+// versionFormAll: a History whose own form takes every version (its other
+// methods a nil History's), so VersionForm's own limits are what refuse.
+type versionFormAll struct{ History }
+
+// VersionForm: every v.
+func (versionFormAll) VersionForm(string) bool { return true }
+
+// A version handed in is asked of the store's form, and whatever that
+// says, refused where it is empty, longer than any store's, or holds
+// anything but ASCII letters and digits (an option, a range, a ref's
+// syntax, a second line): never handed to the store.
+func TestVersionFormAsksTheStoreWithinItsLimits(t *testing.T) {
+	t.Parallel()
+	all := versionFormAll{}
+	for _, v := range []string{"1", "0123456", strings.Repeat("a", versionFormMax), "HEAD"} {
+		if !VersionForm(all, v) {
+			t.Errorf("VersionForm(%q) refused what the store's form takes", v)
+		}
+	}
+	for _, v := range []string{"", strings.Repeat("a", versionFormMax+1), "-1", "--all", "a..b", "HEAD~1", "a^", "@{0}", "1\n", " 1", "1/2", "é"} {
+		if VersionForm(all, v) {
+			t.Errorf("VersionForm(%q) taken", v)
+		}
+	}
+	if VersionForm(versionFormNone{}, "0123456") {
+		t.Error("taken where the store's form refuses it")
+	}
+}
+
+// versionFormNone: a History whose own form takes no version.
+type versionFormNone struct{ History }
+
+// VersionForm: none.
+func (versionFormNone) VersionForm(string) bool { return false }
 
 // ErrNoVersion is no "not there".
 func TestHistoryErrNoVersionIsNoNotThere(t *testing.T) {
@@ -45,5 +83,76 @@ func TestAFoldedScopeCoversInAnyCase(t *testing.T) {
 	}
 	if FoldRel("ÄB/c") != "Äb/c" {
 		t.Errorf("FoldRel folds more than ASCII: %q", FoldRel("ÄB/c"))
+	}
+}
+
+// keptFake: a History whose newest version is head ("" none) holding the
+// files in held, with the unversioned files un; failing: every read of a
+// file fails (SizeAt), headErr: Head fails, unErr: Unversioned fails.
+type keptFake struct {
+	History
+	head    Version
+	held    map[string]bool
+	un      []Unversioned
+	failing bool
+	headErr error
+	unErr   error
+}
+
+func (f keptFake) Head(context.Context) (Version, error) { return f.head, f.headErr }
+
+func (f keptFake) Unversioned(_ context.Context, ask UnversionedAsk) ([]Unversioned, error) {
+	if f.unErr != nil {
+		return nil, f.unErr
+	}
+	var out []Unversioned
+	for _, u := range f.un {
+		if ask.Rel == "" || ask.Rel == u.Rel {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+
+func (f keptFake) SizeAt(_ context.Context, v Version, rel string) (int64, error) {
+	switch {
+	case f.failing:
+		return 0, errors.New("broken")
+	case v != f.head:
+		return 0, ErrNoVersion
+	case !f.held[rel]:
+		return 0, ErrNotExist
+	}
+	return 1, nil
+}
+
+// Unkept: what the newest version doesn't hold, or holds otherwise than
+// on hand; all where there is no version yet. UntrackedOf: what it
+// doesn't hold and isn't added for the next. Where the history can't
+// say (its head, a file's read), an error and none: never "kept", never
+// "untracked".
+func TestUnkeptAndUntrackedAskTheNewestVersion(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := keptFake{head: "3", held: map[string]bool{"a": true, "b": true},
+		un: []Unversioned{{Rel: "b", How: Changed}, {Rel: "n", How: Added}, {Rel: "u", How: Untracked}}}
+	rels := []string{"a", "b", "n", "u", "ignored"}
+	if got, err := Unkept(ctx, f, Whole(), rels); err != nil || !slices.Equal(got, []string{"b", "n", "u", "ignored"}) {
+		t.Errorf("Unkept: %q %v", got, err)
+	}
+	if got, err := UntrackedOf(ctx, f, rels); err != nil || !slices.Equal(got, []string{"u", "ignored"}) {
+		t.Errorf("UntrackedOf: %q %v", got, err)
+	}
+	none := keptFake{}
+	if got, err := Unkept(ctx, none, Whole(), []string{"a"}); err != nil || !slices.Equal(got, []string{"a"}) {
+		t.Errorf("Unkept with no version: %q %v", got, err)
+	}
+	for _, broken := range []keptFake{{head: "3", failing: true}, {headErr: errors.New("no head")}, {head: "3", unErr: errors.New("no status")}} {
+		if got, err := Unkept(ctx, broken, Whole(), rels); err == nil || got != nil {
+			t.Errorf("Unkept of %+v: %q %v", broken, got, err)
+		}
+		if got, err := UntrackedOf(ctx, broken, rels); err == nil || got != nil {
+			t.Errorf("UntrackedOf of %+v: %q %v", broken, got, err)
+		}
 	}
 }

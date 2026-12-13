@@ -53,7 +53,8 @@ func TestPagestoreOpensAgainAfterAFailedOpen(t *testing.T) {
 
 // A store that couldn't be opened answers every call with why: no name
 // is free (Taken), no slug has a file (PagePath), no listing is empty,
-// and no file of its Files is "not there".
+// no version handed in is in its form (VersionForm), and no file of its
+// Files is "not there".
 func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 	st := testStore(t, map[string]string{"a": "# A\n"})
 	ctx := context.Background()
@@ -86,6 +87,9 @@ func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 	}
 	if _, err := h.TextAt(ctx, "abcdef0", "a.md"); err == nil || errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("TextAt: %v", err)
+	}
+	if storage.VersionForm(h, "abcdef0") {
+		t.Error("VersionForm: a version handed to a store that couldn't be opened")
 	}
 	files := p.Files()
 	if f, err := files.Open(ctx, "_assets/a.png"); err == nil || f != nil || errors.Is(err, storage.ErrNotExist) {

@@ -7,6 +7,7 @@
 package spaces
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path"
@@ -22,6 +23,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -261,26 +263,21 @@ func (sps *Spaces) unkeptLogged(folder string, files []string, logs bool) bool {
 }
 
 // unkeptFiles: those of the files others (by paths in the wiki) of the
-// folder that git doesn't keep as it is (tracked, unchanged); all of them
-// where git can't say, or there is none, why logged (never told: the
-// answer names no path but the folder).
+// folder that the store's history doesn't keep as they are
+// (storage.Unkept: in its newest version, unchanged); all of them where
+// it keeps none (Caps.History off) or can't say, why logged (never told:
+// the answer names no path but the folder).
 func (sps *Spaces) unkeptFiles(folder string, others []string) []string {
 	if len(others) == 0 {
 		return nil
 	}
-	tracked, err := sps.TrackedFiles(others)
-	if err != nil {
-		oplog.Logf("ending: git can't say which files of %s/ it keeps: %v", folder, err)
+	if !sps.Cfg.Caps.History {
 		return others
 	}
-	if all, ok := sps.AllCommitted(others...); !all || !ok {
-		return others // not all committed as they are, or git can't say (off)
-	}
-	var files []string
-	for _, rel := range others {
-		if !tracked[rel] {
-			files = append(files, rel)
-		}
+	files, err := storage.Unkept(context.Background(), sps.HistoryStore(), storage.Under(folder), others)
+	if err != nil {
+		oplog.Logf("ending: the history can't say which files of %s/ it keeps: %v", folder, err)
+		return others
 	}
 	return files
 }

@@ -450,11 +450,11 @@ func (cn *Content) DropStagedCopies() {
 	}
 }
 
-// untracked: those of paths (in the wiki's folder) git doesn't track, by
-// the store's TrackedFiles when there are any; all of them where the wiki
-// has no history (no .git, folder or gitdir file: history.HasGitDir), none
-// where it has one git can't be asked about (not on PATH, an error), said
-// in the log (SweepAtStart).
+// untracked: those of paths (in the wiki's folder) its history never
+// took in (storage.UntrackedOf: git's index doesn't have them), asked of
+// the store; all of them where the wiki has no history (no .git, folder
+// or gitdir file: history.HasGitDir), none where it has one that can't
+// be asked (git not on PATH, an error), said in the log (SweepAtStart).
 func (cn *Content) untracked(paths []string) []string {
 	if len(paths) == 0 {
 		return paths
@@ -466,25 +466,24 @@ func (cn *Content) untracked(paths []string) []string {
 	if err == nil && !cn.Cfg.Caps.History {
 		err = errors.New("git isn't on PATH")
 	}
-	if err != nil {
-		oplog.Logf("git can't say whether it tracks %d temp-like files (%v): all are left", len(paths), err)
-		return nil
-	}
 	rels := make([]string, len(paths))
+	of := make(map[string]string, len(paths))
 	for i, p := range paths {
 		rel, _ := filepath.Rel(cn.Cfg.Data, p)
 		rels[i] = filepath.ToSlash(rel)
+		of[rels[i]] = p
 	}
-	tracked, err := cn.TrackedFiles(rels)
+	var untracked []string
+	if err == nil {
+		untracked, err = storage.UntrackedOf(context.Background(), cn.HistoryStore(), rels)
+	}
 	if err != nil {
 		oplog.Logf("git can't say whether it tracks %d temp-like files (%v): all are left", len(paths), err)
 		return nil
 	}
 	var left []string
-	for i, p := range paths {
-		if !tracked[rels[i]] {
-			left = append(left, p)
-		}
+	for _, rel := range untracked {
+		left = append(left, of[rel])
 	}
 	return left
 }

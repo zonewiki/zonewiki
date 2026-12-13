@@ -91,12 +91,16 @@ func RunHistory(t *testing.T, kit HistoryKit) {
 		"LogPicks":       historyLogPicks,
 		"LogLines":       historyLogLines,
 		"Change":         historyChange,
+		"VersionForm":    historyVersionForm,
 		"Changes":        historyBatch,
 		"TextAt":         historyTextAt,
 		"CopySizeSameAt": historyCopySizeSameAt,
 		"Diff":           historyDiff,
 		"Deleted":        historyDeleted,
 		"Unversioned":    historyUnversionedFiles,
+		"UnkeptUntracked": func(t *testing.T, h storage.History, _ []storage.Version) {
+			historyUnkeptUntracked(t, h, kit.Break)
+		},
 		"ZeroScope":      func(t *testing.T, h storage.History, _ []storage.Version) { historyZeroScope(t, h, kit.Break) },
 		"BadScope":       historyBadScope,
 		"EndedContext":   historyEndedContext,
@@ -417,6 +421,37 @@ func historyChange(t *testing.T, h storage.History, v []storage.Version) {
 	}
 }
 
+// historyVersionForm: every version the store hands out, and the short
+// form it shows, is in its form (VersionForm); what is no version of any
+// store's (an option, a ref, a range, a second line) is not; and an id
+// in the store's form that it doesn't have is ErrNoVersion, never
+// another version or the newest.
+func historyVersionForm(t *testing.T, h storage.History, v []storage.Version) {
+	for _, id := range v {
+		if !storage.VersionForm(h, string(id)) || !storage.VersionForm(h, storage.ShortVersion(id)) {
+			t.Errorf("%q or its short form %q is not in the store's form", id, storage.ShortVersion(id))
+		}
+	}
+	for _, id := range []string{"", "--all", "-1", "HEAD", "HEAD~1", "a..b", string(v[1]) + ".." + string(v[2]), string(v[2]) + "\n", "0" + string(v[2])[1:] + " "} {
+		if storage.VersionForm(h, id) {
+			t.Errorf("VersionForm(%q): taken", id)
+		}
+	}
+	formed := 0
+	for _, id := range []string{"0000000000000000000000000000000000000001", "999999999"} {
+		if !storage.VersionForm(h, id) {
+			continue
+		}
+		formed++
+		if c, err := h.Change(context.Background(), storage.Version(id)); !errors.Is(err, storage.ErrNoVersion) {
+			t.Errorf("Change(%q), in the store's form, not had: %+v %v, want ErrNoVersion", id, c, err)
+		}
+	}
+	if formed == 0 {
+		t.Error("no unknown id in the store's form was asked: give one of its form")
+	}
+}
+
 // historyBatchRead: what Changes hands out for ids and ask, failing on an
 // error.
 func historyBatchRead(t *testing.T, h storage.History, ids []storage.Version, ask storage.ChangesAsk) []storage.Change {
@@ -653,6 +688,32 @@ func historyUnversionedFiles(t *testing.T, h storage.History, _ []storage.Versio
 		if got, err := h.Unversioned(ctx, c.ask); err != nil || !slices.Equal(show(got), c.want) {
 			t.Errorf("Unversioned(%+v): %q %v, want %q", c.ask, show(got), err, c.want)
 		}
+	}
+}
+
+// historyUnkeptUntracked: of files on hand, those the newest version
+// doesn't hold as they are (storage.Unkept: changed, never versioned,
+// removed) and those never taken in (storage.UntrackedOf: never versioned,
+// removed); of a broken store an error and none, never "kept" or
+// "untracked".
+func historyUnkeptUntracked(t *testing.T, h storage.History, broke func(*testing.T, storage.History)) {
+	ctx := context.Background()
+	rels := []string{"index.md", "new.md", "notes/c.md", "notes/a.md", "_tasks/t.json"}
+	if got, err := storage.Unkept(ctx, h, storage.Whole(), rels); err != nil || !slices.Equal(got, []string{"index.md", "new.md", "notes/a.md"}) {
+		t.Errorf("Unkept: %q %v", got, err)
+	}
+	if got, err := storage.Unkept(ctx, h, storage.Under("notes"), []string{"notes/c.md"}); err != nil || len(got) != 0 {
+		t.Errorf("Unkept of what the newest version holds: %q %v", got, err)
+	}
+	if got, err := storage.UntrackedOf(ctx, h, rels); err != nil || !slices.Equal(got, []string{"new.md", "notes/a.md"}) {
+		t.Errorf("UntrackedOf: %q %v", got, err)
+	}
+	broke(t, h)
+	if got, err := storage.Unkept(ctx, h, storage.Whole(), rels); err == nil || got != nil {
+		t.Errorf("Unkept of a broken store: %q %v, want an error and none", got, err)
+	}
+	if got, err := storage.UntrackedOf(ctx, h, rels); err == nil || got != nil {
+		t.Errorf("UntrackedOf of a broken store: %q %v, want an error and none", got, err)
 	}
 }
 

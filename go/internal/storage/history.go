@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"time"
 )
@@ -187,6 +188,109 @@ type History interface {
 	// Unversioned: the files ask picks that are not as the newest version
 	// has them; never an empty list for a failure.
 	Unversioned(ctx context.Context, ask UnversionedAsk) ([]Unversioned, error)
+	// VersionForm: v is written as the store names its versions, or as
+	// the short form it shows them in (ShortVersion; git: 7 to 64
+	// lowercase hex digits, the SQLite store: a decimal number from 1).
+	// Of the form alone, nothing looked up: such a v the store doesn't
+	// have is still ErrNoVersion to every other method. Asked through
+	// the function VersionForm.
+	VersionForm(v string) bool
+}
+
+// versionFormMax: the longest version any store names (git's SHA-256
+// id, 64 hex digits).
+const versionFormMax = 64
+
+// VersionForm: v, a version a request, a tool's argument or a file hands
+// in, is one h could name (History.VersionForm), and is in any case
+// short and made of ASCII letters and digits only, so nothing else (an
+// option, a range, a ref's syntax, a second line) is ever taken for one,
+// whatever a store's form says. Asked before v reaches h; whether h has
+// such a version, its ErrNoVersion says.
+func VersionForm(h History, v string) bool {
+	if v == "" || len(v) > versionFormMax {
+		return false
+	}
+	for _, c := range []byte(v) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') {
+			return false
+		}
+	}
+	return h.VersionForm(v)
+}
+
+// Unkept: those of rels (files on hand in the scope in) that the newest
+// version of h doesn't hold as they are: not in it (none at all where
+// there is no version yet), or unversioned (Unversioned: changed, never
+// versioned); an error, and none, where the history couldn't say, never
+// "kept".
+func Unkept(ctx context.Context, h History, in Scope, rels []string) ([]string, error) {
+	head, err := h.Head(ctx)
+	if err != nil {
+		return nil, err
+	}
+	un, err := h.Unversioned(ctx, UnversionedAsk{In: in})
+	if err != nil {
+		return nil, err
+	}
+	changed := map[string]bool{}
+	for _, u := range un {
+		changed[u.Rel] = true
+	}
+	var unkept []string
+	for _, rel := range rels {
+		held, err := heldBy(ctx, h, head, rel)
+		if err != nil {
+			return nil, err
+		}
+		if changed[rel] || !held {
+			unkept = append(unkept, rel)
+		}
+	}
+	return unkept, nil
+}
+
+// UntrackedOf: those of rels (files on hand) that h never took in: not in
+// its newest version and not added for the next (git: not in its
+// index); a file its history leaves out (git: an ignored one) among
+// them. An error, and none, where the history couldn't say, never
+// "untracked".
+func UntrackedOf(ctx context.Context, h History, rels []string) ([]string, error) {
+	head, err := h.Head(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var untracked []string
+	for _, rel := range rels {
+		un, err := h.Unversioned(ctx, UnversionedAsk{Rel: rel})
+		if err != nil {
+			return nil, err
+		}
+		held, err := heldBy(ctx, h, head, rel)
+		if err != nil {
+			return nil, err
+		}
+		if !held && !slices.ContainsFunc(un, func(u Unversioned) bool { return u.Rel == rel && u.How == Added }) {
+			untracked = append(untracked, rel)
+		}
+	}
+	return untracked, nil
+}
+
+// heldBy: the version head ("" none) holds the file rel; an error where
+// h couldn't say.
+func heldBy(ctx context.Context, h History, head Version, rel string) (bool, error) {
+	if head == "" {
+		return false, nil
+	}
+	switch _, err := h.SizeAt(ctx, head, rel); {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, ErrNotExist):
+		return false, nil
+	default:
+		return false, err
+	}
 }
 
 // ShortVersion: v as a person is shown it and may type it back: a git

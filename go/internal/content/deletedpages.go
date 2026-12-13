@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -306,7 +305,7 @@ func (cn *Content) LastDeletion(user access.Asker, slug string) (sha, parent, da
 func (cn *Content) DeletedVersion(user access.Asker, slug, sha string) (version, text string, ok bool) {
 	rel := slug + ".md"
 	h, has := cn.deletedHistory()
-	if !has || !history.ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !cn.CanSeeInHistory(user, rel) {
+	if !has || !storage.VersionForm(h, sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !cn.CanSeeInHistory(user, rel) {
 		return "", "", false
 	}
 	ctx := context.Background()

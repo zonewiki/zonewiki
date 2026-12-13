@@ -21,7 +21,7 @@ func TestMovedPagesAndFilesAreSaid(t *testing.T) {
 // since 2026-10-26, the undos since 2026-11-18, the rest as written) read
 // in a page's history as they always did.
 func TestOldSubjectsReadAsBefore(t *testing.T) {
-	entries := []GitEntry{{Sha: "abc1234ffff", Time: "2026-11-01 10:00", Path: "notes/b.md"}}
+	entries := []GitEntry{{Sha: "abc1234fffffffffffffffffffffffffffffffff", Time: "2026-11-01 10:00", Path: "notes/b.md"}}
 	for subject, want := range oldSubjectLabels {
 		if got := VersionLabel(GitEntry{Msg: subject, Path: "notes/b.md"}, entries); got != want {
 			t.Errorf("%q reads %q, want %q", subject, got, want)

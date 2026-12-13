@@ -39,6 +39,13 @@ func versionOf(v storage.Version) (int64, bool) {
 	return n, err == nil && n > 0 && strconv.FormatInt(n, 10) == string(v)
 }
 
+// VersionForm: storage.History's VersionForm: a decimal number from 1, as
+// the store writes its versions (versionOf).
+func (s *Store) VersionForm(v string) bool {
+	_, ok := versionOf(storage.Version(v))
+	return ok
+}
+
 // timeOf: the time of unix nanoseconds n, in UTC.
 func timeOf(n int64) time.Time { return time.Unix(0, n).UTC() }
 

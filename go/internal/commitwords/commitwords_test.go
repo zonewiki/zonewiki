@@ -139,3 +139,25 @@ func TestMovedPagesAndFilesReadBack(t *testing.T) {
 		t.Errorf("an older subject reads back as %q", got)
 	}
 }
+
+// A version a store other than git names (the SQLite store's decimal ids,
+// short ones too) fills a version's slot as a git sha does: a restore and
+// an undo read back with their labels, the version's time found by its id.
+func TestAStoresDecimalVersionReadsBack(t *testing.T) {
+	timeOf := func(sha string) (string, bool) { return "at " + sha, sha == "12" }
+	for subject, want := range map[string]string{
+		"Restore notes/a to 12": "Restored the version of at 12",
+		"Restore notes/a to 3":  "Restored an older version",
+		"Undo 12: Edit a":       "",
+	} {
+		label, ok := HistoryLabel(subject, "notes/a.md", timeOf)
+		if !ok || want != "" && label != want {
+			t.Errorf("HistoryLabel(%q) = %q, %v; want %q", subject, label, ok, want)
+		}
+	}
+	for _, subject := range []string{"Restore notes/a to 012", "Restore notes/a to 0", "Undo -1: x"} {
+		if label, ok := HistoryLabel(subject, "notes/a.md", timeOf); ok && strings.HasPrefix(label, "Restored") {
+			t.Errorf("HistoryLabel(%q) read %q: no store names such a version", subject, label)
+		}
+	}
+}

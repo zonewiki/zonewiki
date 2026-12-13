@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
@@ -92,19 +91,3 @@ func TestGitSideMergesAndPointsTheRemote(t *testing.T) {
 	}
 }
 
-// TrackedFiles: those of the files git tracks; an error where git fails.
-func TestTrackedFilesOfSome(t *testing.T) {
-	st := textGitRepo(t)
-	textGitWrite(t, st, "a.md", "a\n")
-	textGitWrite(t, st, "b.md", "b\n")
-	if err := st.GitCommit("", "A", filepath.Join(st.Cfg.Data, "a.md")); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := st.TrackedFiles([]string{"a.md", "b.md", "c.md"}); err != nil || !reflect.DeepEqual(got, map[string]bool{"a.md": true}) {
-		t.Errorf("%v %v", got, err)
-	}
-	deletedHistoryFailingGit(t, "ls-files")
-	if got, err := st.TrackedFiles([]string{"a.md"}); err == nil {
-		t.Errorf("git failed: %v, no error", got)
-	}
-}

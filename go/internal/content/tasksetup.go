@@ -185,14 +185,14 @@ func (cn *Content) TasksChecked() bool {
 		return false
 	}
 	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(cn.tasksCheckedMark("")))
-	if !found || !history.ShaRE.MatchString(head) {
+	h := cn.HistoryStore()
+	if !found || !storage.VersionForm(h, head) {
 		return false
 	}
 	dirs := cn.taskDirs()
 	if len(dirs) == 0 {
 		return true
 	}
-	h := cn.HistoryStore()
 	return tasksUnchangedSince(context.Background(), h, storage.Version(head), storage.Under(dirs...))
 }
 
