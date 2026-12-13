@@ -331,7 +331,8 @@ func (p *listRenamePlan) scanPages(cn *Content, user access.Asker) error {
 // then the registries (the pins renamed on the way), then the list's
 // tasks filed into the folder of its new name, which lands with the
 // list's place's files (FileByListLocked), in that order. A write that
-// fails stops the rest; what was written is committed all the same.
+// fails stops the rest; what was written is committed all the same, other
+// places' files also where the list's place's landing failed.
 func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
 	l, name := plan.l, plan.name
 	written, failed, err := cn.writeListRefs(user, plan)
@@ -357,8 +358,10 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 		_, err = cn.Land(store.Landing{User: user.Name, Message: msg, Paths: mine})
 	}
 	cn.TaskFiles.Release()
-	if err == nil && len(theirs) > 0 {
-		err = cn.commitApart(user, commitwords.RenamedListPointed.Say(), theirs)
+	if len(theirs) > 0 {
+		// Whatever became of the list's place's files: theirs are written,
+		// and left uncommitted they would go in under another's name.
+		err = errors.Join(err, cn.commitApart(user, commitwords.RenamedListPointed.Say(), theirs))
 	}
 	failed = errors.Join(failed, pagefiles.NotCommitted(err))
 	if failed == nil {
