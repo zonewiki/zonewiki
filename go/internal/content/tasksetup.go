@@ -5,6 +5,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -202,12 +204,27 @@ func (cn *Content) TasksChecked() bool {
 	if len(dirs) == 0 {
 		return true
 	}
-	if all, ok := cn.AllCommitted(dirs...); !all || !ok {
+	h, ok := storage.HistoryOf(cn.PageStore())
+	if !ok {
 		return false
 	}
-	// (Not ok: the mark's commit is no longer there.)
-	committed, ok := cn.CommittedSince(head, dirs...)
-	return ok && !committed
+	return tasksUnchangedSince(context.Background(), h, storage.Version(head), storage.Under(dirs...))
+}
+
+// tasksUnchangedSince: nothing in the task files' folders (in) differs
+// from what is committed, and no commit after head changed one of them;
+// false where the history couldn't say either (a failed status or log is
+// no "all committed" or "none since"), and where head is no longer there.
+func tasksUnchangedSince(ctx context.Context, h storage.History, head storage.Version, in storage.Scope) bool {
+	if files, err := h.Unversioned(ctx, storage.UnversionedAsk{In: in}); err != nil || len(files) > 0 {
+		return false
+	}
+	committed := false
+	err := h.Log(ctx, storage.LogAsk{In: in, After: head, Max: 1}, func(storage.Change) bool {
+		committed = true
+		return false
+	})
+	return err == nil && !committed
 }
 
 // TaskMarkDelay: how long after a commit of task files the mark follows it
@@ -273,11 +290,11 @@ func (cn *Content) markTasksChecked(ok bool) {
 	cn.tasksSetUp.Lock()
 	cn.tasksSetUp.wiki = cn.Cfg.Data
 	cn.tasksSetUp.Unlock()
-	head := ""
-	if cn.Cfg.GitEnabled {
-		head, _ = cn.Head() // none, or not known: a mark no start takes
+	var head storage.Version
+	if h, ok := storage.HistoryOf(cn.PageStore()); ok && cn.Cfg.GitEnabled {
+		head, _ = h.Head(context.Background()) // none, or not known: a mark no start takes
 	}
-	cn.writeTasksMark(head)
+	cn.writeTasksMark(string(head))
 }
 
 func (cn *Content) writeTasksMark(commit string) {

@@ -6,16 +6,17 @@
 package content
 
 import (
-	"maps"
-	"path/filepath"
+	"context"
+	"errors"
 	"slices"
 	"strings"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
-	"zonewiki/internal/store"
+	"zonewiki/internal/storage"
 )
 
 // DeletedPage is a page in git history but not on disk.
@@ -38,13 +39,16 @@ func (cn *Content) movedOut(p DeletedPage) bool {
 
 // ListDeletedPages: the deleted pages (not on disk now), newest deletion
 // first; a page moved to another place is deleted in the one it left
-// (movedOut).
+// (movedOut). None where the history couldn't say (and nothing kept then:
+// the next look asks again).
 func (cn *Content) ListDeletedPages() []DeletedPage {
-	if !cn.Cfg.GitEnabled {
+	h, ok := cn.deletedHistory()
+	if !ok {
 		return nil
 	}
-	head, _ := cn.Head() // "" too where git couldn't say: none listed
-	if head == "" {
+	ctx := context.Background()
+	head, err := h.Head(ctx)
+	if err != nil || head == "" {
 		return nil
 	}
 	cn.deletions.Lock()
@@ -52,23 +56,11 @@ func (cn *Content) ListDeletedPages() []DeletedPage {
 	if cn.deletions.wiki != cn.Cfg.Data {
 		cn.deletions.wiki, cn.deletions.head, cn.deletions.pages, cn.deletions.titles = cn.Cfg.Data, "", nil, nil
 	}
-	if head != cn.deletions.head {
-		all, removals, ok := cn.RemovalsSince(cn.deletions.head, head)
-		if !ok {
-			return nil
-		}
-		newer := deletedPagesOf(removals)
-		if all { // the first look, or a history that was rewritten
-			cn.deletions.pages = nil
-		}
-		// A name deleted in what is new has nothing older to keep; one only
-		// renamed there keeps its older events behind the new.
-		taken := map[string]bool{}
-		for _, p := range newer {
-			taken[p.Slug] = taken[p.Slug] || p.to == ""
-		}
-		cn.deletions.pages = append(newer, slices.DeleteFunc(cn.deletions.pages, func(p DeletedPage) bool { return taken[p.Slug] })...)
-		cn.deletions.head = head
+	if cn.deletions.titles == nil {
+		cn.deletions.titles = map[string]string{}
+	}
+	if string(head) != cn.deletions.head && !cn.readDeletions(ctx, h, head) {
+		return nil
 	}
 	existing := cn.SlugSet()
 	var out []DeletedPage
@@ -81,34 +73,159 @@ func (cn *Content) ListDeletedPages() []DeletedPage {
 			out = append(out, p)
 		}
 	}
-	cn.addDeletedTitles(out)
+	cn.addDeletedTitles(ctx, h, out)
 	return out
 }
 
-// deletedPagesOf: the pages among the files the removals took away (the
-// store's RemovalsSince, newest first, renames found as git finds them),
-// each slug's renames down to its latest deletion and that deletion, with
-// the commit before each (DeletedPage.parent: its tree has the last text)
+// deletedHistory: the wiki's history, as Deleted Pages reads it; false
+// without git, or where the store keeps none.
+func (cn *Content) deletedHistory() (storage.History, bool) {
+	if !cn.Cfg.GitEnabled {
+		return nil, false
+	}
+	return storage.HistoryOf(cn.PageStore())
+}
+
+// readDeletions: the removals since the commit the list was read up to
+// (all of them on the first look, or where the history was rewritten:
+// that commit is no longer in head's line) put in front of what is kept,
+// with the titles their last texts give, read in the same walk; under
+// deletions' lock. False where the history couldn't give them, or a commit
+// landed meanwhile (head is no longer the newest): nothing kept then.
+func (cn *Content) readDeletions(ctx context.Context, h storage.History, head storage.Version) bool {
+	all, removals, err := deletedRemovals(ctx, h, cn.deletions.head)
+	if err != nil {
+		return false
+	}
+	if now, err := h.Head(ctx); err != nil || now != head {
+		return false
+	}
+	newer := deletedPagesOf(removals, cn.FmtDate, cn.deletions.titles)
+	if all { // the first look, or a history that was rewritten
+		cn.deletions.pages = nil
+	}
+	// A name deleted in what is new has nothing older to keep; one only
+	// renamed there keeps its older events behind the new.
+	taken := map[string]bool{}
+	for _, p := range newer {
+		taken[p.Slug] = taken[p.Slug] || p.to == ""
+	}
+	cn.deletions.pages = append(newer, slices.DeleteFunc(cn.deletions.pages, func(p DeletedPage) bool { return taken[p.Slug] })...)
+	cn.deletions.head = string(head)
+	return true
+}
+
+// deletedRemovals: the removals and moves away of the whole wiki after
+// known (all with known "", and where known is no longer in the newest
+// commit's line: all true then), newest first, the pages' with their last
+// texts (deletedTexts). Only a failed walk is an error.
+func deletedRemovals(ctx context.Context, h storage.History, known string) (all bool, rs []storage.Removal, err error) {
+	walk := func(after string) error {
+		rs = nil
+		return h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole(), After: storage.Version(after)}, func(rm storage.Removal) bool {
+			rm.TextErr = errDeletedTextUnread
+			rs = append(rs, rm)
+			return true
+		})
+	}
+	after := known
+	if err = walk(after); errors.Is(err, storage.ErrNoVersion) && after != "" {
+		after = ""
+		err = walk(after)
+	}
+	if err != nil {
+		return false, nil, err
+	}
+	deletedTexts(ctx, h, after, rs)
+	return after == "", rs, nil
+}
+
+// deletedTexts: the last texts of the pages among rs (the removals after
+// after), read in one walk of the removals in the folders they lay directly
+// in, so an upload's (below a page's folder, in _assets) is never read:
+// a page's text is small, the uploads taken away may be gigabytes. Where
+// that walk fails, each keeps errDeletedTextUnread (its title is then
+// asked one by one, addDeletedTitles).
+func deletedTexts(ctx context.Context, h storage.History, after string, rs []storage.Removal) {
+	var dirs []string
+	for _, rm := range rs {
+		if slug, md := strings.CutSuffix(rm.Rel, ".md"); md && deletedPageName(slug) {
+			dirs = append(dirs, deletedFolderOf(rm.Rel))
+		}
+	}
+	if len(dirs) == 0 {
+		return
+	}
+	slices.Sort(dirs)
+	texts := map[string]storage.Removal{}
+	err := h.Deleted(ctx, storage.DeletedAsk{In: storage.In(slices.Compact(dirs)...), After: storage.Version(after), Texts: true}, func(rm storage.Removal) bool {
+		texts[string(rm.Version)+":"+rm.Rel] = rm
+		return true
+	})
+	if err != nil {
+		return
+	}
+	for i, rm := range rs {
+		if got, ok := texts[string(rm.Version)+":"+rm.Rel]; ok {
+			rs[i].Text, rs[i].TextErr = got.Text, got.TextErr
+		}
+	}
+}
+
+// deletedFolderOf: the folder rel lies directly in, "" for the top (a
+// folder's own name kept whole, a trailing "." too).
+func deletedFolderOf(rel string) string {
+	if i := strings.LastIndexByte(rel, '/'); i >= 0 {
+		return rel[:i]
+	}
+	return ""
+}
+
+// errDeletedTextUnread: a removal's text not read (deletedTexts: not a
+// page's, or its walk failed).
+var errDeletedTextUnread = errors.New("the last text was not read")
+
+// deletedPagesOf: the pages among the files the removals took away
+// (newest first, renames found as git finds them), each slug's renames
+// down to its latest deletion and that deletion, with the commit before
+// each (DeletedPage.parent: its tree has the last text), its day (day)
 // and, for a rename, the name it went to (DeletedPage.to): whether a
 // rename left the page's place is asked as the list is (movedOut), which
-// lists a slug's newest event that did. The same walk of the history as
-// deletions alone took: git finds the renames to tell them from deletions
-// either way.
-func deletedPagesOf(removals []store.Removal) []DeletedPage {
+// lists a slug's newest event that did. Each page's title, as its last
+// text read with the removal gives it, goes into titles (by parent and
+// slug; "" for none): not where that text couldn't be read.
+func deletedPagesOf(removals []storage.Removal, day func(time.Time) string, titles map[string]string) []DeletedPage {
 	deleted := map[string]bool{}
 	var out []DeletedPage
 	for _, rm := range removals {
-		if !strings.HasSuffix(rm.Path, ".md") || strings.HasPrefix(rm.Path, ".") {
+		if !strings.HasSuffix(rm.Rel, ".md") || strings.HasPrefix(rm.Rel, ".") {
 			continue
 		}
-		slug := strings.TrimSuffix(rm.Path, ".md")
+		slug := strings.TrimSuffix(rm.Rel, ".md")
 		if deleted[slug] || !deletedPageName(slug) {
 			continue
 		}
 		deleted[slug] = rm.To == ""
-		out = append(out, DeletedPage{Slug: slug, Sha: rm.Sha, Date: rm.Date, parent: rm.Parent, to: strings.TrimSuffix(rm.To, ".md")})
+		p := DeletedPage{Slug: slug, Sha: string(rm.Version), Date: day(rm.At), parent: string(rm.Parent), to: strings.TrimSuffix(rm.To, ".md")}
+		if title, ok := deletedTitleOf(rm.Text, rm.TextErr, slug); ok {
+			titles[p.parent+":"+slug] = title
+		}
+		out = append(out, p)
 	}
 	return out
+}
+
+// deletedTitleOf: the title a deleted page's last text gives it ("" for
+// none: an empty text, or none in its last version); false where that
+// text couldn't be read (err other than storage.ErrNotExist), never kept.
+func deletedTitleOf(text string, err error, slug string) (string, bool) {
+	switch {
+	case errors.Is(err, storage.ErrNotExist) || err == nil && text == "":
+		return "", true
+	case err != nil:
+		return "", false
+	}
+	return mdtext.PageTitle(text, slug), true
 }
 
 // deletedPageName: slug, a deleted file's path without .md, names a page
@@ -127,40 +244,22 @@ func deletedPageName(slug string) bool {
 	return place.UserMarkPlaced(slug)
 }
 
-// addDeletedTitles gives each page its title as its last version has it
-// (DeletedTitle), those not known yet asked of the history in one go
-// (RemovedTexts: the removals with their texts, one git log and one
-// cat-file --batch; kept for the next look unless that read failed: asked
-// again then); under deletions' lock.
-func (cn *Content) addDeletedTitles(pages []DeletedPage) {
-	if cn.deletions.titles == nil {
-		cn.deletions.titles = map[string]string{}
-	}
-	var ask []store.Removal
-	for _, p := range pages {
-		// A name with a line break can't be asked in a batch (a line a name).
-		if _, ok := cn.deletions.titles[p.parent+":"+p.Slug]; !ok && !strings.ContainsAny(p.Slug, "\n\r") {
-			ask = append(ask, store.Removal{Parent: p.parent, Path: p.Slug + ".md"})
-		}
-	}
-	titles := cn.deletions.titles
-	if len(ask) > 0 {
-		texts, ok := cn.RemovedTexts(ask)
+// addDeletedTitles gives each page its title as its last version has it,
+// those the walk didn't give (its texts couldn't be read) read one by one
+// and kept for the next look unless that read failed too: the slug's name
+// then, asked again next time; under deletions' lock.
+func (cn *Content) addDeletedTitles(ctx context.Context, h storage.History, pages []DeletedPage) {
+	for i, p := range pages {
+		key := p.parent + ":" + p.Slug
+		title, ok := cn.deletions.titles[key]
 		if !ok {
-			titles = maps.Clone(titles)
-		}
-		for i, rm := range ask {
-			slug := strings.TrimSuffix(rm.Path, ".md")
-			if titles[rm.Parent+":"+slug] = ""; texts[i] != "" {
-				titles[rm.Parent+":"+slug] = mdtext.PageTitle(texts[i], slug)
+			text, err := h.TextAt(ctx, storage.Version(p.parent), p.Slug+".md")
+			if title, ok = deletedTitleOf(text, err, p.Slug); ok {
+				cn.deletions.titles[key] = title
 			}
 		}
-	}
-	for i := range pages {
-		if t := titles[pages[i].parent+":"+pages[i].Slug]; t != "" {
-			pages[i].Title = t
-		} else {
-			pages[i].Title = mdtext.SlugDisplayName(pages[i].Slug)
+		if pages[i].Title = title; title == "" {
+			pages[i].Title = mdtext.SlugDisplayName(p.Slug)
 		}
 	}
 }
@@ -170,22 +269,27 @@ func (cn *Content) addDeletedTitles(pages []DeletedPage) {
 // or moved it to another place; a rename inside one is passed by,
 // movedOut), the commit before it (which has its last text) and the day;
 // ok false when git has none, for a name of no page (deletedPageName),
-// and for user where the history doesn't give them that last text
-// (CanSeeInHistoryAt), as for a name that never had a page. A log of the
-// one file sees every rename away as a deletion: each is asked what it
-// renamed the file to, newest first, until one left the place.
+// where the history couldn't say (also where one of the removals' moves
+// couldn't be read: then no older one answers in its place), and for user
+// where the history doesn't give them that last text (CanSeeInHistoryAt),
+// as for a name that never had a page. A log of the one file sees every
+// rename away as a deletion: each is asked what it renamed the file to,
+// newest first, until one left the place.
 func (cn *Content) LastDeletion(user access.Asker, slug string) (sha, parent, date string, ok bool) {
 	rel := slug + ".md"
-	if !cn.Cfg.GitEnabled || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !cn.CanSeeInHistory(user, rel) {
+	h, has := cn.deletedHistory()
+	if !has || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !cn.CanSeeInHistory(user, rel) {
 		return "", "", "", false
 	}
-	rm, found := cn.LastRemoval(rel, func(rm store.Removal) bool {
-		return cn.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(rm.To, ".md")})
+	var found storage.Removal
+	err := h.Deleted(context.Background(), storage.DeletedAsk{Rel: rel}, func(rm storage.Removal) bool {
+		found, ok = rm, cn.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(rm.To, ".md")})
+		return !ok
 	})
-	if !found {
+	if err != nil || !ok {
 		return "", "", "", false
 	}
-	return rm.Sha, rm.Parent, rm.Date, cn.CanSeeInHistoryAt(user, rel, rm.Parent)
+	return string(found.Version), string(found.Parent), cn.FmtDate(found.At), cn.CanSeeInHistoryAt(user, rel, string(found.Parent))
 }
 
 // DeletedVersion: the page slug that the commit sha took out of its
@@ -197,27 +301,58 @@ func (cn *Content) LastDeletion(user access.Asker, slug string) (sha, parent, da
 // Only a version user may read in the history (CanSeeInHistoryAt), as
 // PageLog gives none other, asked of the path before git is: who writes
 // the name now may still not read every version git holds there. ok
-// false when sha took no page of that name out of its place, or for a
-// version user may not read.
+// false when sha took no page of that name out of its place, for a
+// version user may not read, and where the history couldn't say.
 func (cn *Content) DeletedVersion(user access.Asker, slug, sha string) (version, text string, ok bool) {
 	rel := slug + ".md"
-	if !cn.Cfg.GitEnabled || !history.ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !cn.CanSeeInHistory(user, rel) {
+	h, has := cn.deletedHistory()
+	if !has || !history.ShaRE.MatchString(sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !cn.CanSeeInHistory(user, rel) {
 		return "", "", false
 	}
-	to, version, ok := cn.Removed(sha, rel)
+	ctx := context.Background()
+	to, version, ok := removedBy(ctx, h, storage.Version(sha), rel)
 	if !ok || !cn.movedOut(DeletedPage{Slug: slug, to: strings.TrimSuffix(to, ".md")}) || !cn.CanSeeInHistoryAt(user, rel, version) {
 		return "", "", false
 	}
-	text, ok = cn.GitShow(version, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
-	return version, text, ok
+	text, err := h.TextAt(ctx, storage.Version(version), rel)
+	return version, text, err == nil
+}
+
+// removedBy: whether the commit sha took the file rel away (its first
+// parent has it, sha hasn't), where to (to, its new path; "" for a
+// deletion), and rel's last version before sha (the newest commit in its
+// first parent's line that changed rel). ok false otherwise, and where the
+// history couldn't say whether sha has rel (a failed read is no "absent"),
+// where it went or which version was its last.
+func removedBy(ctx context.Context, h storage.History, sha storage.Version, rel string) (to, version string, ok bool) {
+	c, err := h.Change(ctx, sha)
+	if err != nil || len(c.Parents) == 0 {
+		return "", "", false
+	}
+	if _, err := h.TextAt(ctx, c.ID, rel); !errors.Is(err, storage.ErrNotExist) {
+		return "", "", false // sha has it, or couldn't say
+	}
+	if _, err := h.TextAt(ctx, c.Parents[0], rel); err != nil {
+		return "", "", false
+	}
+	for _, f := range c.Files {
+		if f.How == storage.Moved && f.From == rel {
+			to = f.Rel
+		}
+	}
+	err = h.Log(ctx, storage.LogAsk{Rel: rel, Upto: c.Parents[0], Max: 1}, func(v storage.Change) bool {
+		version = string(v.ID)
+		return false
+	})
+	return to, version, err == nil && version != ""
 }
 
 // DeletedTitle: a deleted page's title as its last version (at parent)
 // has it, read only where the history gives user that version
-// (CanSeeInHistoryAt); its name's otherwise.
+// (CanSeeInHistoryAt); its name's otherwise, and where it couldn't be read.
 func (cn *Content) DeletedTitle(user access.Asker, parent, slug string) string {
-	if cn.CanSeeInHistoryAt(user, slug+".md", parent) {
-		if text, ok := cn.GitShow(parent, filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md"))); ok {
+	if h, ok := cn.deletedHistory(); ok && cn.CanSeeInHistoryAt(user, slug+".md", parent) {
+		if text, err := h.TextAt(context.Background(), storage.Version(parent), slug+".md"); err == nil {
 			return mdtext.PageTitle(text, slug)
 		}
 	}

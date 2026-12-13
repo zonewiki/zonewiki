@@ -24,7 +24,7 @@ func TestDeletedTitlesAreNotKeptFromAFailedRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("failing", func(t *testing.T) {
-		failingGit(t, "--batch") // the read of the last texts (cat-file --batch)
+		failingGit(t, "cat-file") // the reads of the last texts (the walk's cat-file --batch, then each one's)
 		if got := cn.ListDeletedPages(); len(got) != 1 || got[0].Title != "Plan" {
 			t.Fatalf("while the texts can't be read: %+v", got)
 		}
