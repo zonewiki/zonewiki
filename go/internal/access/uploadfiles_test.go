@@ -48,3 +48,39 @@ func TestUploadFilesLeaveLinksOutAndNameWhatCantBeRead(t *testing.T) {
 		t.Errorf("a folder that can't be read: %q, not %q", got, want)
 	}
 }
+
+// What lies at the uploads folder's own name but is no folder is named as
+// main's walk named it: a file is an upload (git must keep it before Make
+// private's end deletes it, and it is kept closed with an ended space), a
+// link is left out of UploadFiles (removed alone) but kept. A file at the
+// task folder's name stays through a removal that deletes the uploads.
+func TestUploadFilesNameWhatLiesAtTheName(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, map[string]string{"spaces/garden/beds": "# Beds\n"})
+	at := filepath.Join(ac.Cfg.Data, "spaces", "garden", "_assets")
+	if err := os.WriteFile(at, []byte("hand, untracked"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := ac.UploadFiles("spaces/garden"), []string{"spaces/garden/_assets"}; !slices.Equal(got, want) || !ac.UploadsKept("spaces/garden") {
+		t.Errorf("a file at _assets: %q, not %q; kept %v", got, want, ac.UploadsKept("spaces/garden"))
+	}
+	if err := os.Remove(at); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), at); err != nil {
+		t.Fatal(err)
+	}
+	if got := ac.UploadFiles("spaces/garden"); got != nil || !ac.UploadsKept("spaces/garden") {
+		t.Errorf("a link at _assets: %q, kept %v", got, ac.UploadsKept("spaces/garden"))
+	}
+	tasks := filepath.Join(ac.Cfg.Data, "spaces", "garden", "_tasks")
+	if err := os.WriteFile(tasks, []byte("hand"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ac.RemovePlaceFolder(AsUser("alice"), "spaces/garden", "Remove", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(tasks); err != nil {
+		t.Errorf("the file at _tasks: %v", err)
+	}
+}

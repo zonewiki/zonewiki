@@ -162,11 +162,19 @@ func (ac *Access) UploadFiles(from string) []string {
 
 // uploads: UploadFiles, and the links in from/_assets too where links,
 // then stopping at the first (UploadsKept asks only whether there is one).
+// What lies at the name _assets itself but is no folder (a file, a link)
+// counts as in it, as FolderHolds leaves it to them: read through
+// In(from), as a walk Under a link would refuse it and Under a file sees
+// nothing.
 func (ac *Access) uploads(from string, links bool) []string {
 	dir := from + "/_assets"
 	var files []string
-	err := ac.FileStore().Entries(context.Background(), storage.Under(dir), func(e storage.Entry) bool {
-		if e.Kind == storage.KindLink && !links {
+	in := storage.Under(dir).And(storage.In(from))
+	err := ac.FileStore().Entries(context.Background(), in, func(e storage.Entry) bool {
+		switch {
+		case e.Rel != dir && !strings.HasPrefix(e.Rel, dir+"/"):
+			return true
+		case e.Kind == storage.KindLink && !links:
 			return true
 		}
 		files = append(files, e.Rel)

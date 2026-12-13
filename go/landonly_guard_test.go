@@ -126,9 +126,10 @@ var landOnlyToday = map[string]int{
 // with an Expect each) through one door, content's landFiles, which asks
 // first what WriteFiles asks (GuidePullsRefused) and lands them all or
 // none (and access's placeRemoval, below content: what is left of a
-// place's folder, removals only, which its owner's end decides); a write still made above the store hands in its files written
-// (Paths), the second list, landOnPathsToday, which only gets shorter as
-// B6.1's pieces move each onto landFiles. Counted, outside internal/store
+// place's folder, removals only, which its owner's end decides); a write
+// still made above the store hands in its files written (Paths), the
+// second list, landOnPathsToday, which only gets shorter as B6.1's
+// pieces move each onto landFiles. Counted, outside internal/store
 // (and the tests): each use of either field (a key of a literal, a
 // selection), by what it is.
 func TestContentLandsItsWritesThroughOneDoor(t *testing.T) {
