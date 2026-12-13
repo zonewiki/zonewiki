@@ -158,6 +158,11 @@ When a page of that name is somewhere else, the editor asks **Did you mean `proj
 **Link to projects/garden-shed** points the link there (it keeps its words) and opens that page, and **Write a new page** writes the new one instead.
 The full rules: [Missing pages](../spec/rendering.md#missing-pages).
 
+On a page in your private space or a group's space, a link to a page that doesn't exist yet is kept in that space when you save:
+`[[Idea]]` on a page of the space dev becomes `[[spaces/dev/idea|Idea]]`, and still reads "Idea".
+A link to a page that exists stays as it is; to link a new page of the shared wiki from there, write a `/` first: `[[/Idea]]`.
+The full rules: [A save keeps new links in the space](../spec/spaces.md#a-save-keeps-new-links-in-the-space).
+
 ### Links between private and shared pages
 
 With several users, a link only works for people who can see its target.

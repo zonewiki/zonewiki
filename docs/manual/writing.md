@@ -186,6 +186,7 @@ Zonewiki reads Markdown as GitHub does (GitHub Flavored Markdown), plus a few ad
 | Write | You get |
 |---|---|
 | `[[Page name]]`, `[[Page name\|label]]`, `[[Page#Section]]` | a link to a page or section (see [Pages](pages.md#wikilinks)) |
+| `[[/Page name]]` | on a page in a space, a link to the shared wiki's page, kept so when you save (see [Pages](pages.md#red-links)) |
 | `[[task:1a2b3c4d]]` | one task, shown as a live chip you can tick |
 | `[[tasks: list=groceries]]` on its own line | a whole task list in the page |
 

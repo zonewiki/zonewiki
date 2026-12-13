@@ -223,6 +223,7 @@ Clicking a missing wikilink redirects to `/edit/<slug>` so the page can be creat
 #### Did you mean
 
 A link is a path from the root and never resolves by a page's name alone, so `[[foo]]` is missing though `journal/foo` is there.
+(A save of a page in a private or a group's space points a bare link to a missing page into its space: A save keeps new links in the space in `docs/spec/spaces.md`.)
 The editor helps to fix it instead:
 a missing link on a page carries that page (`?on=<slug>`, `wikilinker` in `go/internal/web/render.go`, kept by the redirect to `/edit/<slug>?on=<slug>`),
 and when you may change that page and it links to the missing one, the editor of the new page lists the pages whose last part is the missing one's (`SameNamePages` in `go/internal/content/pages.go`: only pages you see, and sharing mode shows; at most five, by path):

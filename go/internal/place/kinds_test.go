@@ -240,3 +240,21 @@ func TestUserMarkPlaced(t *testing.T) {
 		}
 	}
 }
+
+// A link's new page goes into the folder of a user's place or a group's
+// (a private space's too), and of no other place.
+func TestLinkedFolderIsAUsersOrAGroups(t *testing.T) {
+	t.Parallel()
+	for p, want := range map[place.Place]string{
+		{Kind: place.OfUser, Name: "alice"}:                   "spaces/~/alice",
+		{Kind: place.OfUser, Name: "alice", Space: "journal"}: "spaces/~/alice/journal",
+		{Kind: place.OfSpace, Name: "dev"}:                    "spaces/dev",
+		place.Everyone():                                      "",
+		{Kind: place.OfGuide}:                                 "",
+		place.PlaceOfTask("t1"):                               "",
+	} {
+		if got := p.LinkedFolder(); got != want {
+			t.Errorf("%+v: %q, want %q", p, got, want)
+		}
+	}
+}

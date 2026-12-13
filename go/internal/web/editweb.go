@@ -160,7 +160,7 @@ func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *e
 		extra = wiki.Crumb{Label: "§ " + strconv.Itoa(section), Href: ""}
 	}
 	v := &editView{Slug: slug,
-		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: linkedFolder(sv.wk.PlaceOf(slug)),
+		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.PlaceOf(slug).LinkedFolder(),
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash,
 		// A visitor (a public wiki) edits and makes pages, and moves none.
 		CanRename: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor,
@@ -174,16 +174,6 @@ func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *e
 		v.RenameName, v.RenameAsk, v.RenameConfirm, v.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
 	}
 	return v
-}
-
-// linkedFolder: the folder of p where p is a user's or a group's, the folder
-// a new page from a page there is offered in ("spaces/~/alice", a private
-// space's "spaces/~/alice/journal", "spaces/dev"); "" for any other place.
-func linkedFolder(p wiki.Place) string {
-	if p.Personal() || p.ForMembers() {
-		return p.Folder()
-	}
-	return ""
 }
 
 // newPageOffer: what the editor of a new page offers besides making it

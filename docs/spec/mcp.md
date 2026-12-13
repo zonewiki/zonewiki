@@ -831,6 +831,7 @@ refused with the banner (Reload theirs, Keep mine, Merge by hand) instead of ove
 
 Page writes end with a note naming the `[[wikilinks]]` the write *added* that lead to no page (`missingLinks` before and after, by the renderer's rule: the name as a slug, else slugified; code, `[[tasks:]]` and `[[task:…]]` aside), so the model fixes a typo or creates the page.
 Links that were already broken are not repeated.
+A write of a page in a private or a group's space that pointed bare links to missing pages into the space (`write_page`, `edit_page`, `append_to_page`; A save keeps new links in the space in `docs/spec/spaces.md`) says so first, in one line naming the pages, and that `[[/name]]` links the shared wiki's page.
 
 ## Guides
 

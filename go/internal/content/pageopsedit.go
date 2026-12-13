@@ -287,7 +287,9 @@ type PagesWrite struct {
 // (landFiles): all or none; a page made or changed since it was looked
 // at (or read: At) refuses the whole of it (changedRefusal), and a
 // failure once they are in place says they are written, not committed.
-// Returns how many pages had text kept.
+// Each page's links are pointed into its space (PointIntoSpace), but an
+// import's, which keep what the import wrote. Returns how many pages had
+// text kept.
 func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err error) {
 	files := make([]fileLand, len(w.Pages))
 	paths := make([]string, len(w.Pages))
@@ -297,6 +299,10 @@ func (cn *Content) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err 
 	for i, p := range w.Pages {
 		if files[i], err = cn.pageToWrite(user, p); err != nil {
 			return 0, err
+		}
+		if w.door != doorImport {
+			w.Pages[i].Text, _ = cn.PointIntoSpace(p.Slug, p.Text)
+			p = w.Pages[i]
 		}
 		files[i].text, paths[i] = &w.Pages[i].Text, files[i].path
 		if p.IsNew {
@@ -541,7 +547,8 @@ const MaxSameName = 5
 // [[Garden]] reads Garden, not the new path. Refused when on has no link
 // to slug.
 func (cn *Content) pointLinksOp(user access.Asker, on, slug, target string) error {
-	_, _, _, err := cn.ChangePageOp(user, on, "Link to "+target+" on", "", func(old string) (string, error) {
+	// Its other links stay as they are: one link is pointed, as asked.
+	_, _, _, err := cn.changePage(user, on, "Link to "+target+" on", "", false, func(old string) (string, error) {
 		masked, stash := mdtext.MaskCode(old)
 		masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
 			l := mdtext.ParseWikilink(m)
@@ -560,20 +567,47 @@ func (cn *Content) pointLinksOp(user access.Asker, on, slug, target string) erro
 	return err
 }
 
+// PointIntoSpace: text, the page slug's text as a write is to make it,
+// with each bare wikilink to a page that isn't there pointed into slug's
+// space (mdtext.PointLinksInto, place.LinkedFolder): on a user's or a
+// group's page [[idea]], with no shared page idea, is
+// [[spaces/dev/idea|idea]], so the page it leads to is made the space's,
+// never shared by mistake. A link to a page there (or one the store can't
+// say isn't), to a place no space's, from the top ([[/idea]]) stays, and
+// a shared page's text stays as it is. Returns the pages pointed at.
+func (cn *Content) PointIntoSpace(slug, text string) (string, []string) {
+	folder := cn.PlaceOf(slug).LinkedFolder()
+	if folder == "" {
+		return text, nil
+	}
+	return mdtext.PointLinksInto(text, folder, func(link string) bool {
+		if !cn.PlaceOf(link).Shared() || cn.SafePath(folder+"/"+link) == "" {
+			return true
+		}
+		there, err := cn.pageThere(context.Background(), link)
+		return there || err != nil
+	})
+}
+
 // WriteDraft writes the editor's text to the page s (s.Current: what it
 // holds, nil for none, read at its stamp: EditorRead; the same text isn't
 // written again): an auto-save or a ticked checkbox stays a draft, not
 // committed, the writer's (a draft Landing; one placed whose folder sync
 // failed is written all the same, logged; one of the text the page holds
 // writes nothing and notes the writer where nobody is noted, as after a
-// crash); Done's save (commit)
-// commits it as "Update <slug>", also when only the file was dirty.
+// crash); Done's save (commit), its links pointed into the page's space
+// first (PointIntoSpace: a draft keeps the text as typed, so the
+// editor's textarea is what was sent), commits it as "Update <slug>",
+// also when only the file was dirty.
 // Either continues the writer's text, so only another user's draft there
 // is committed first (commitOthersDraft), not the writer's own. A page's
 // first save makes it, so it needs room (CheckRoom); an edit never does.
 // The write rests on that stamp: a page changed since (by hand, between the
 // read and the write) refuses it, nothing written (ChangedMeanwhile).
 func (cn *Content) WriteDraft(user access.Asker, s *EditorSave, text string, commit bool) error {
+	if commit {
+		text, _ = cn.PointIntoSpace(s.Slug, text)
+	}
 	return cn.writeDraft(user, s, text, commit, nil)
 }
 
@@ -636,9 +670,15 @@ func (cn *Content) sameTextDraft(path string, l store.Landing, others func() err
 // refusal from change leaves everything as it was. The write rests on the
 // read: a page changed by hand between the two is read again and change
 // made once more of what it holds (so change may run twice); changed
-// again, it is refused (landPage), nothing written. Returns the text
-// before and after.
+// again, it is refused (landPage), nothing written. What change makes
+// has its links pointed into the page's space (PointIntoSpace). Returns
+// the text before and after.
 func (cn *Content) ChangePageOp(user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, kept bool, err error) {
+	return cn.changePage(user, slug, action, suffix, true, change)
+}
+
+// changePage: ChangePageOp, the links pointed into the space where point.
+func (cn *Content) changePage(user access.Asker, slug, action, suffix string, point bool, change func(old string) (string, error)) (old, text string, kept bool, err error) {
 	file, err := cn.WritablePage(user, slug)
 	if err != nil {
 		return "", "", false, err
@@ -655,6 +695,9 @@ func (cn *Content) ChangePageOp(user access.Asker, slug, action, suffix string, 
 		}
 		if text, err = change(old); err != nil {
 			return old, "", kept, err
+		}
+		if point {
+			text, _ = cn.PointIntoSpace(slug, text)
 		}
 		page := fileLand{path: file, text: &text, at: at}
 		_, _, err = cn.landFiles(user, []fileLand{page}, FileWrites{First: keep}, store.Landing{User: user.Name, Message: action + " " + slug + suffix})

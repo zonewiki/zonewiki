@@ -454,13 +454,33 @@ A page moved between two of your private spaces asks nothing: nobody gains or lo
 | Search | each space has its own index, its pages apart from its tasks, read only by its members' searches; `in:<space>`, `in:private` (every private space of yours), `in:private/<name>` and `in:main` filter; search by meaning and Related go by the same spaces |
 | History, Changes, Deleted Pages | only the files of your spaces; a commit is told as its author wrote it only to who sees every file of it, and to anyone else in Zonewiki's words for the part they see (a commit whose files git doesn't give too), never with its author's message (What a commit says to whom in `docs/spec/rendering.md`) |
 | Watching | a page or folder of a space you are in; a watch of one you are no longer in is kept and says nothing until you are back |
-| Links | wikilinks are paths from the wiki's top, in every space; a link to a page of another space is marked with that space for who sees it, and for the others is what a link to a page that isn't there is, in the page, in `check_links` and in every list of broken links |
+| Links | wikilinks are paths from the wiki's top, in every space; a link to a page of another space is marked with that space for who sees it, and for the others is what a link to a page that isn't there is, in the page, in `check_links` and in every list of broken links; a save of a page in a private or a group's space points its bare links to pages that aren't there into that space (A save keeps new links in the space) |
 | Backlinks, "not linked from anywhere" | count only links on pages the asker sees |
 | New pages | **New page** makes it in the space you are in; a link to a page that isn't there offers the space the link's path names, if you write there |
 | Notes | private until moved; Move to wiki offers the spaces you write in, and a note's text added to a page is a write to that page's space |
 | Import | a folder of notes is imported into one space you write in |
 | Mentions and Tell… | reach only people who see the page; mail is decided when it is sent, by who sees the page then |
 | The navigation trail | its user's: kept with who visited, so who signs in next in the same tab never sees the pages, nor their titles, of the one before (`docs/spec/navigation.md`) |
+
+### A save keeps new links in the space
+
+A link is still a path from the wiki's top and never resolves by a page's space (Did you mean in `docs/spec/rendering.md`).
+So that a page written in a space doesn't send its readers to a new shared page by mistake, a save of a page in a user's private space or a group's space points each bare link to a page that isn't there into that space:
+on `spaces/dev/notes`, with no page `idea` at the top, `[[idea]]` is saved as `[[spaces/dev/idea|idea]]`, `[[idea|An idea]]` as `[[spaces/dev/idea|An idea]]` and `[[idea#Top]]` as `[[spaces/dev/idea#Top|idea › Top]]`, so each reads as before.
+The space's folder is the one a new page from a link there is made in (`Place.LinkedFolder` in `go/internal/place/place.go`: `spaces/~/<you>`, a private space's `spaces/~/<you>/<name>`, `spaces/<group>`), the name made a slug as for a new page; a link to a page of that name in the space points there alike.
+
+| Stays as written | Why |
+|---|---|
+| a link to a page that is there, or that the store can't say isn't | an existing page wins |
+| a path into a space (`[[spaces/…]]`) | it names its place already |
+| a link from the top, `[[/idea]]` | the shared wiki's page on purpose (`mdtext.ToSlug` reads it as `idea`) |
+| `[[task:…]]`, `[[tasks: …]]`, `[[#Section]]`, a link in code or math | no page link, or one the parser keeps as text |
+| every link on a page of the main space | nothing is narrowed there |
+
+It only ever narrows who sees the linked page, from everyone to the page's own readers, never widens it.
+Every door that saves a page's text does it: the editor's Done (a section's too; an auto-save's draft keeps the text as typed, so the textarea never differs from what was sent, and Done points it), an assistant's `write_page`, `edit_page`, `append_to_page` and `replace_in_pages`, and every other change of a page's text (`PointIntoSpace` in `go/internal/content/pageopsedit.go`, called by `WriteDraft` when it commits, `WritePagesOp` and `ChangePageOp`; `mdtext.PointLinksInto` the text's rewrite).
+An import keeps its pages' links as the import wrote them, a restored version is what it was, and pointing one link elsewhere (Did you mean's **Link to …**, the new page's offer to make it in the space: `pointLinksOp`) changes that link alone.
+An assistant's write says which links it pointed (Wikilink check in `docs/spec/mcp.md`).
 
 ## Task lists in a space
 

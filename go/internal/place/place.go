@@ -345,6 +345,17 @@ func (p Place) Folder() string {
 	return ""
 }
 
+// LinkedFolder: the folder of a user's or a group's place (Folder), the
+// one a new page from a link on a page there goes into (the editor's
+// offer, and a save's links pointed into the page's space); "" for any
+// other place.
+func (p Place) LinkedFolder() string {
+	if p.Personal() || p.ForMembers() {
+		return p.Folder()
+	}
+	return ""
+}
+
 // Lists: what is kept at q is listed in a folder of p's, the place of
 // what is put in that folder (ListFolder): p's own, and a private space's
 // in its user's personal folder, whose folder is one of theirs. So the main
