@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mcp"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
@@ -263,6 +264,9 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 		err = mcp.ToolErr(rf.Text())
 	} else if errors.Is(err, taskfiles.ErrCorrupt) {
 		err = mcp.ToolErr("The tasks' storage can't be read right now; try again")
+	} else if said, ok := taskLandingSaid(err); ok {
+		oplog.Logf("MCP %s: %v", name, err)
+		err = mcp.ToolErr(said)
 	}
 	return out, err
 }

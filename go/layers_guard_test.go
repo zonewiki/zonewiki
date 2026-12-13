@@ -1420,6 +1420,7 @@ var webImports = map[string]string{
 	"zonewiki/internal/render":       "a page's text as HTML (render.Env, which the server sets), its headings, sections and checkboxes",
 	"zonewiki/internal/settingsfile": "the settings file as the admin page and the setup edit it, a line at a time",
 	"zonewiki/internal/taskfiles":    "the task store's errors, which an answer tells apart (ErrCorrupt)",
+	"zonewiki/internal/storage":      "a landing's errors, which a task write's answer tells apart (ErrTakeBack, ErrNotCommitted)",
 	"zonewiki/internal/taskmodel":    "a task's owner, tags and assignee as the task store keeps them",
 	"zonewiki/internal/tasksyntax":   "the task syntax: an embed's parameters and settings, list names, scopes and addresses, the links of the Tasks page",
 	"zonewiki/internal/tasklogic":    "the task logic: a write's fields read and checked, a position in an order, a task's counts and news",

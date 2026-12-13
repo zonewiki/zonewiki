@@ -171,11 +171,19 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 // before Zonewiki exits idle: who wrote an uncommitted text is only in memory,
 // and the next Zonewiki would commit it in the name of whoever writes next. A
 // commit that fails is said and stops nothing: the text is in its file.
+// A file under a tasks folder (a task write placed and not committed) is
+// no draft: its note is forgotten and the next task write that writes it
+// commits it, with the tasks it changed named (CatchUp, the landing),
+// under the task files' lock this doesn't take.
 func (cn *Content) CommitDrafts() {
 	cn.PagesMu.Lock()
 	defer cn.PagesMu.Unlock()
 	authors := cn.Drafts()
 	for _, rel := range tasksyntax.SortedKeys(authors) {
+		if tasksyntax.IsTaskFile(rel) {
+			cn.ForgetDrafts(rel)
+			continue
+		}
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		if held, err := cn.IsUncommitted(path); err != nil {
 			// Nothing written or thrown away: the text stays in its file.

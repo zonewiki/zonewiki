@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -38,7 +39,8 @@ import (
 // write} (wiki.AskError.Yes),
 // 404, or 503 when a task list file is unreadable (the client retries), in
 // ErrCorrupt's own words as MCP says it: what wraps it (a path, by %w or
-// errors.Join) goes to the log, never to the client.
+// errors.Join) goes to the log, never to the client; a write the store
+// placed and couldn't finish a 500 {"error": taskLandingSaid's words}.
 func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		err := h(w, r)
@@ -60,9 +62,36 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 			http.Error(w, rf.Text(), refusalStatus(rf.Kind))
 		default:
 			oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+			if said, ok := taskLandingSaid(err); ok {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": said})
+				return
+			}
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		}
 	}
+}
+
+// What a task write says whose files the store placed, but not all of
+// them for good (taskLandingSaid).
+const (
+	taskSavedInPart  = "Saved in part: check the task (Zonewiki's log says what failed)."
+	taskNotInHistory = "Saved, but not yet in the history (Zonewiki's log says why)."
+)
+
+// taskLandingSaid: what the task API and the MCP task tools tell of a task
+// write that failed after the store placed its files: taken back in part
+// (storage.ErrTakeBack: a task in two files at worst) or placed and not
+// committed (storage.ErrNotCommitted: the next task write commits it);
+// ok false for any other error. Fixed words: the store's own text names
+// where on the server the files set aside are kept (the log has it).
+func taskLandingSaid(err error) (said string, ok bool) {
+	switch {
+	case errors.Is(err, storage.ErrTakeBack):
+		return taskSavedInPart, true
+	case errors.Is(err, storage.ErrNotCommitted):
+		return taskNotInHistory, true
+	}
+	return "", false
 }
 
 // apiNewList: a list made where the page stays (New list… in the dialog
