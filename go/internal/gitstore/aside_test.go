@@ -375,3 +375,60 @@ func TestGitstoreLandRefusesARemovalOfAFolder(t *testing.T) {
 		t.Errorf("after: %q", now)
 	}
 }
+
+// The set-aside's copies (another file system) keep a file's bytes and a
+// link's target, and refuse what is neither; its comparison tells the
+// same bytes or target from others, and a file it can't read from one
+// that holds the same.
+func TestGitstoreAsideCopiesAndCompares(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	at := func(name string) string { return filepath.Join(dir, name) }
+	write := func(name, text string) {
+		if err := os.WriteFile(at(name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a", "same bytes")
+	write("other", "same bytez")
+	write("short", "same")
+	if err := os.Symlink("a", at("l")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("other", at("l2")); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(at("fifo"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for from, to := range map[string]string{"a": "a.copy", "l": "l.copy"} {
+		if err := asideCopy(at(from), at(to)); err != nil || !asideSame(at(from), at(to)) {
+			t.Errorf("%s copied: %v, same %v", from, err, asideSame(at(from), at(to)))
+		}
+	}
+	if err := asideCopy(at("fifo"), at("fifo.copy")); err == nil {
+		t.Error("a fifo copied aside")
+	}
+	if err := asideCopy(at("gone"), at("gone.copy")); err == nil {
+		t.Error("nothing copied aside without an error")
+	}
+	for _, pair := range [][2]string{{"a", "other"}, {"a", "short"}, {"a", "l"}, {"l", "l2"}, {"fifo", "fifo"}, {"a", "gone"}} {
+		if asideSame(at(pair[0]), at(pair[1])) {
+			t.Errorf("%s and %s: the same", pair[0], pair[1])
+		}
+	}
+	write("unread", "same bytes")
+	gitLandUnreadable(t, at("unread"), 0o200)
+	if asideSame(at("a"), at("unread")) || asideSame(at("unread"), at("a")) {
+		t.Error("a file it can't read: the same")
+	}
+	if err := asideCopyBack(at("l.copy"), at("l.back"), false); err != nil || !asideSame(at("l"), at("l.back")) {
+		t.Errorf("a link copied back: %v", err)
+	}
+	if err := asideCopyBack(at("a.copy"), at("other"), false); err != nil || !asideSame(at("a"), at("other")) {
+		t.Errorf("a file copied back over another: %v", err)
+	}
+	if err := asideCopyBack(at("gone"), at("x"), false); err == nil {
+		t.Error("nothing copied back without an error")
+	}
+}

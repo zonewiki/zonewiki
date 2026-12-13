@@ -2,6 +2,7 @@ package storage
 
 import (
 	"errors"
+	"io"
 	"testing"
 )
 
@@ -54,6 +55,21 @@ func TestLeadsThroughAWriteRefusesAFileUnderOneWrittenWithIt(t *testing.T) {
 		err := LeadsThroughAWrite(c.ws)
 		if c.bad != errors.Is(err, ErrBadName) || !c.bad && err != nil {
 			t.Errorf("%s: LeadsThroughAWrite = %v", c.name, err)
+		}
+	}
+}
+
+// Removes: a write with no text, no body and no move takes its rel away;
+// any of them makes it no removal.
+func TestWriteRemovesOnlyWithNothingToPut(t *testing.T) {
+	text := "x"
+	body := func(io.Writer) error { return nil }
+	for _, c := range []struct {
+		w    Write
+		want bool
+	}{{Write{Rel: "a"}, true}, {Write{Rel: "a", Text: &text}, false}, {Write{Rel: "a", Body: body}, false}, {Write{Rel: "a", From: "b"}, false}} {
+		if c.w.Removes() != c.want {
+			t.Errorf("%+v: Removes %v", c.w, !c.want)
 		}
 	}
 }
