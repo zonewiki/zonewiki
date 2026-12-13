@@ -1,7 +1,7 @@
 // What a version holds and did, read for the layers above from the git
 // store's History (storage.History), as the store's own git read it
 // before (B6.4a2b): a file as a version has it (GitShow, GitBlob), the
-// files a version changed or moved (CommitChanges, and CommitsChanges and
+// files versions changed or moved (FilesOf one's, CommitsChanges and
 // CommitsRenames many at once, RenamedTo), the latest versions (LatestShas,
 // NewestFirst), a file's latest versions (HistoryOf, HistorySince,
 // OldestCommit) and a version's diff (gitDiff, GitDiffRange). Each asks
@@ -98,22 +98,6 @@ func FilesOf(c storage.Change) []FileChange {
 		slices.SortStableFunc(out, func(a, b FileChange) int { return strings.Compare(a.Path, b.Path) })
 	}
 	return out
-}
-
-// CommitChanges: every file the commit changed, with how (a rename is a
-// deletion and an addition; a merge changed none); none where the history
-// couldn't say (its callers refuse a commit of no files).
-func (st *Store) CommitChanges(sha string) []FileChange {
-	h, ctx, v, cancel, ok := st.historyAt(sha)
-	if !ok {
-		return nil
-	}
-	defer cancel()
-	c, err := h.Change(ctx, v)
-	if err != nil || len(c.Parents) > 1 {
-		return nil
-	}
-	return FilesOf(c)
 }
 
 // CommitsChanges: the files each of the commits shas changed, by sha (a

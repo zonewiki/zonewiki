@@ -28,6 +28,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -201,11 +202,11 @@ func (sps *Spaces) userNameHasHistory(name string) bool {
 	return sps.FolderHasHistory(place.UserFolder(name)) || sps.authoredBy(name)
 }
 
-// authoredBy: a commit of the history names the user name as its author,
-// or git couldn't say (HasCommit: not where it has no commit at all).
+// authoredBy: a version of the history names the user name as its
+// author, or the history couldn't say (HistoryHas: not where it has no
+// version at all).
 func (sps *Spaces) authoredBy(name string) bool {
-	found, err := sps.HasCommit(name)
-	return found || err != nil
+	return sps.HistoryHas(storage.LogAsk{In: storage.Whole(), Author: name})
 }
 
 // namedInTasks: a shared or a group's list names name among its owners, or

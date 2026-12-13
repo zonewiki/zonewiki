@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/storage"
 )
 
 // versionReadsRepo: a wiki whose a.md is written (wrote), an upload with
@@ -42,7 +43,6 @@ func versionReadsNone(st *Store, wrote, changed, moved string) []string {
 	say("GitShow", ok)
 	_, ok = st.GitBlob(changed, "u.bin")
 	say("GitBlob", ok)
-	say("CommitChanges", st.CommitChanges(moved) != nil)
 	say("CommitsChanges", len(st.CommitsChanges([]string{moved})) != 0)
 	say("CommitsRenames", len(st.CommitsRenames([]string{moved})) != 0)
 	_, _, _, err := st.RenamedTo(moved, "b.md")
@@ -62,6 +62,22 @@ func versionReadsNone(st *Store, wrote, changed, moved string) []string {
 	_, _, ok = st.PageChange("b.md", b)
 	say("PageChange", ok)
 	return wrong
+}
+
+// versionReadsChange: the version sha as the wiki's history has it,
+// failing the test where it can't say.
+func versionReadsChange(t *testing.T, st *Store, sha string) storage.Change {
+	t.Helper()
+	h, ctx, cancel, err := st.history()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	c, err := h.Change(ctx, storage.Version(sha))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }
 
 // The reads answer what the history says: a file at a version and its
@@ -84,8 +100,8 @@ func TestVersionReadsAnswer(t *testing.T) {
 	if blob, ok := st.GitBlob(changed, "u.bin"); !ok || string(blob) != "one\r\ntwo\r\n" {
 		t.Errorf("GitBlob: %q %v", blob, ok)
 	}
-	if got := st.CommitChanges(moved); len(got) != 2 || got[0].Path != "a.md" || got[0].Kind != 'D' || got[1].Path != "b.md" || got[1].Kind != 'A' {
-		t.Errorf("CommitChanges of the move: %+v", got)
+	if got := FilesOf(versionReadsChange(t, st, moved)); len(got) != 2 || got[0].Path != "a.md" || got[0].Kind != 'D' || got[1].Path != "b.md" || got[1].Kind != 'A' {
+		t.Errorf("FilesOf the move: %+v", got)
 	}
 	if got := st.CommitsChanges([]string{changed, "--all"}); len(got) != 1 || len(got[changed]) != 1 || got[changed][0].Kind != 'M' {
 		t.Errorf("CommitsChanges: %+v", got)

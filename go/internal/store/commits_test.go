@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,13 +49,12 @@ func TestHeadWithoutACommit(t *testing.T) {
 	}
 }
 
-// IsAncestor, Parents and HasFile answer of a short history,
-// a commit's id whole, its start or its first parent ("^"); a rev that
-// is none of these (an option, a range) isn't handed to git: ok false.
+// IsAncestor answers of a short history, a commit's id whole, or its
+// start; a rev that is none of these (an option, a range) isn't handed to
+// git: ok false.
 func TestCommitsAnswer(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
-	root := commitsHead(t, st)
 	g.write(st, "d/a.md", "# A\n")
 	first := commitsHead(t, st)
 	g.write(st, "b.md", "# B\n")
@@ -69,23 +67,6 @@ func TestCommitsAnswer(t *testing.T) {
 	}{{first, third, true, true}, {third, first, false, true}, {second[:7], second, true, true}, {"--all", third, false, false}, {first, first + ".." + third, false, false}} {
 		if is, ok := st.IsAncestor(c.a, c.b); is != c.is || ok != c.ok {
 			t.Errorf("IsAncestor(%.9s, %.9s) = %v %v", c.a, c.b, is, ok)
-		}
-	}
-	if ps, ok := st.Parents(root); len(ps) != 0 || !ok {
-		t.Errorf("the root commit's parents: %v %v", ps, ok)
-	}
-	if ps, ok := st.Parents(third); !slices.Equal(ps, []string{second}) || !ok {
-		t.Errorf("the third commit's parents: %v %v", ps, ok)
-	}
-	if ps, ok := st.Parents("-p"); ps != nil || ok {
-		t.Errorf("an option's parents: %v %v", ps, ok)
-	}
-	for _, c := range []struct {
-		at, rel string
-		has, ok bool
-	}{{first, "d/a.md", true, true}, {third, "d/a.md", false, true}, {third + "^", "d/a.md", true, true}, {third, "D/A.md", false, true}, {"HEAD", "b.md", true, true}, {"-r", "b.md", false, false}} {
-		if has, ok := st.HasFile(c.at, c.rel); has != c.has || ok != c.ok {
-			t.Errorf("HasFile(%.9s, %s) = %v %v", c.at, c.rel, has, ok)
 		}
 	}
 }
@@ -101,8 +82,8 @@ func TestCommitRevTakesBothLengths(t *testing.T) {
 	}
 }
 
-// IsAncestor, HasFile and Parents answer ok false where git
-// fails (here every git), never "no".
+// IsAncestor answers ok false where git fails (here every git), never
+// "no".
 func TestCommitsRefuseWhereGitFails(t *testing.T) {
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "a.md", "# A\n")
@@ -110,62 +91,6 @@ func TestCommitsRefuseWhereGitFails(t *testing.T) {
 	deletedHistoryFailingGit(t, "merge-base", "ls-tree", "rev-list", "log", "cat-file")
 	if _, ok := st.IsAncestor(head, head); ok {
 		t.Error("IsAncestor answered")
-	}
-	if _, ok := st.HasFile(head, "a.md"); ok {
-		t.Error("HasFile answered")
-	}
-	if _, ok := st.Parents(head); ok {
-		t.Error("Parents answered")
-	}
-	if found, err := st.HasCommit(""); found || err == nil {
-		t.Errorf("HasCommit: %v %v", found, err)
-	}
-}
-
-// HasCommit finds a commit by its author, or one in a folder in any case
-// (the folder's name literal: "*" is no pattern); none without a
-// repository or without a commit, with no error.
-func TestHasCommit(t *testing.T) {
-	t.Parallel()
-	st, _ := deletedHistoryRepo(t)
-	commitsUnborn(t, st)
-	if found, err := st.HasCommit("", "Dev"); found || err != nil {
-		t.Errorf("no commit yet: %v %v", found, err)
-	}
-	p := filepath.Join(st.Cfg.Data, "spaces", "dev", "x.md")
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || os.WriteFile(p, []byte("# X\n"), 0o666) != nil {
-		t.Fatal("the page")
-	}
-	if err := st.GitCommit("alice", "Save x", p); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct {
-		user    string
-		folders []string
-		want    bool
-	}{{"alice", nil, true}, {"bob", nil, false}, {"", []string{"Spaces/DEV"}, true}, {"", []string{"spaces/*"}, false}, {"", []string{"spaces/ops", "spaces/dev"}, true}, {"", []string{"spaces/de"}, false}} {
-		if found, err := st.HasCommit(c.user, c.folders...); found != c.want || err != nil {
-			t.Errorf("HasCommit(%q, %q) = %v %v", c.user, c.folders, found, err)
-		}
-	}
-	// A user who committed only as Zonewiki wrote it from 2026-10-27 to
-	// 10-31 (name@leaf) has commits too; one by hand elsewhere doesn't.
-	for _, author := range []string{"carol <carol@leaf>", "dave <dave@example.org>"} {
-		if r := st.RunGit("commit", "-q", "--allow-empty", "-m", "Save y", "--author="+author); r.Code != 0 {
-			t.Fatal(r.Stderr)
-		}
-	}
-	if found, err := st.HasCommit("carol"); !found || err != nil {
-		t.Errorf("carol@leaf's commit: %v %v", found, err)
-	}
-	if found, err := st.HasCommit("dave"); found || err != nil {
-		t.Errorf("dave's commit by hand: %v %v", found, err)
-	}
-	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, ".git")); err != nil {
-		t.Fatal(err)
-	}
-	if found, err := st.HasCommit("alice"); found || err != nil {
-		t.Errorf("no repository: %v %v", found, err)
 	}
 }
 
@@ -192,8 +117,8 @@ func TestIsAncestorFailingWithOneIsNoAnswer(t *testing.T) {
 }
 
 // A .git that can't be looked at (a link to itself: ELOOP) is no wiki
-// without a repository: HasCommit and LogError say git couldn't answer.
-func TestHasCommitWhereGitFolderCantBeRead(t *testing.T) {
+// without a repository: LogError says git couldn't answer.
+func TestLogErrorWhereGitFolderCantBeRead(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "a.md", "# A\n")
@@ -201,18 +126,15 @@ func TestHasCommitWhereGitFolderCantBeRead(t *testing.T) {
 	if err := os.Rename(dotGit, dotGit+"-away"); err != nil || os.Symlink(".git", dotGit) != nil {
 		t.Fatal("the link")
 	}
-	if found, err := st.HasCommit(""); found || err == nil {
-		t.Errorf("HasCommit: %v %v", found, err)
-	}
 	if err := st.LogError(GitResult{Code: 128, Stderr: "fatal"}, "log"); err == nil {
 		t.Error("LogError: no error")
 	}
 }
 
 // A .git that is a link to nothing (a volume gone while Zonewiki runs) is
-// no wiki without a repository either: HasCommit and LogError say git
-// couldn't answer.
-func TestHasCommitWhereGitFolderLinksToNothing(t *testing.T) {
+// no wiki without a repository either: LogError says git couldn't
+// answer.
+func TestLogErrorWhereGitFolderLinksToNothing(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "a.md", "# A\n")
@@ -220,19 +142,14 @@ func TestHasCommitWhereGitFolderLinksToNothing(t *testing.T) {
 	if err := os.Rename(dotGit, dotGit+"-away"); err != nil || os.Symlink("gone", dotGit) != nil {
 		t.Fatal("the link")
 	}
-	if found, err := st.HasCommit(""); found || err == nil {
-		t.Errorf("HasCommit: %v %v", found, err)
-	}
 	if err := st.LogError(GitResult{Code: 128, Stderr: "fatal"}, "log"); err == nil {
 		t.Error("LogError: no error")
 	}
 }
 
-// HasCommit counts a user's commit that changed no file (an empty one, by
-// hand or from a remote: git's log of everything lists it) where no folder
-// is asked, and with folders a file at a folder's own name, in any case,
-// as git's pathspec matched it; never "no past" for either.
-func TestHasCommitCountsAnEmptyCommitAndAFileAtAFoldersName(t *testing.T) {
+// CommittedSince counts a commit that changed no file (an empty one, by
+// hand or from a remote: git's log of everything lists it).
+func TestCommittedSinceCountsAnEmptyCommit(t *testing.T) {
 	t.Parallel()
 	st, g := deletedHistoryRepo(t)
 	g.write(st, "a.md", "# A\n")
@@ -244,20 +161,47 @@ func TestHasCommitCountsAnEmptyCommitAndAFileAtAFoldersName(t *testing.T) {
 		}
 	}
 	git("commit", "-q", "--allow-empty", "--author=mallory <mallory@zone>", "-m", "empty")
-	if found, err := st.HasCommit("mallory"); err != nil || !found {
-		t.Errorf("HasCommit(mallory), an empty commit: %v %v", found, err)
-	}
 	if committed, ok := st.CommittedSince(since); !ok || !committed {
 		t.Errorf("CommittedSince, an empty commit since: %v %v", committed, ok)
 	}
-	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "Users"), []byte("x\n"), 0o644); err != nil {
+}
+
+// NoRepository: a folder with no .git where GitSetup set none up has none;
+// a .git that can't be looked at is an error; once GitSetup found or made
+// the repository, a .git gone is no proof of none, for that folder only.
+func TestNoRepositoryOnlyWhereNoneWasSetUp(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	st := testStore(t, nil)
+	st.Cfg.GitEnabled = true
+	if none, err := st.NoRepository(); !none || err != nil {
+		t.Errorf("no .git, none set up: %v %v", none, err)
+	}
+	dotGit := filepath.Join(st.Cfg.Data, ".git")
+	if err := os.Symlink(".git", dotGit); err != nil {
 		t.Fatal(err)
 	}
-	git("add", "Users")
-	git("commit", "-q", "--author=eve <eve@zone>", "-m", "a file")
-	for folders, want := range map[string]bool{"users": true, "users/eve": false, "user": false} {
-		if found, err := st.HasCommit("", folders); err != nil || found != want {
-			t.Errorf("HasCommit of %s: %v %v, want %v", folders, found, err, want)
-		}
+	if none, err := st.NoRepository(); none || err == nil {
+		t.Errorf("a .git that can't be looked at: %v %v", none, err)
 	}
+	if err := os.Remove(dotGit); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(dotGit, dotGit+"-away"); err != nil {
+		t.Fatal(err)
+	}
+	if none, err := st.NoRepository(); none || err != nil {
+		t.Errorf(".git gone after GitSetup: %v %v", none, err)
+	}
+	data := st.Cfg.Data
+	st.Cfg.Data = t.TempDir()
+	if none, err := st.NoRepository(); !none || err != nil {
+		t.Errorf("another folder, none set up there: %v %v", none, err)
+	}
+	st.Cfg.Data = data
 }

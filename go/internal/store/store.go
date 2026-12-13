@@ -47,6 +47,15 @@ type Store struct {
 		failed  time.Time // when git last couldn't say
 	}
 
+	// repoSetUp: the wiki folder GitSetup found or made a repository in
+	// ("": none yet), for NoRepository: in memory, as nothing on disk
+	// tells a folder before its first start from one whose .git went
+	// away under the running server; its own lock.
+	repoSetUp struct {
+		sync.Mutex
+		dir string
+	}
+
 	// spoolMu: one mail is counted and written at a time, so the mail
 	// folder never holds more than SpoolMax.
 	spoolMu sync.Mutex

@@ -31,7 +31,7 @@ import (
 var accessExports = []string{
 	"Access.AddressedPlace", "Access.AdminAt", "Access.AppendSpaceLog", "Access.CapRefused", "Access.CarriedWith",
 	"Access.ChangeSpaceFile", "Access.DropUnsaved", "Access.EditHeldSpaceFile",
-	"Access.EndGoneUsersGrants", "Access.EveryPrivateSpace", "Access.FileStore", "Access.EveryReaderAsk", "Access.FolderHasHistory",
+	"Access.EndGoneUsersGrants", "Access.EveryPrivateSpace", "Access.FileStore", "Access.EveryReaderAsk", "Access.FolderHasHistory", "Access.HistoryHas",
 	"Access.FolderHolds", "Access.FolderLabel", "Access.FolderLies", "Access.FolderMoveRefused",
 	"Access.ForgetGuideReadings", "Access.GuidePullRefused", "Access.GuidePullsRefused", "Access.GuideRefused",
 	"Access.HasPrivate", "Access.HideCommitNames", "Access.IsGroupHome",

@@ -26,20 +26,49 @@ import (
 	"zonewiki/internal/taskfiles"
 )
 
-// FolderHasHistory: git has a commit that touched something in one of the
-// folders (a place's: SpaceFolder, UserFolder), in any case, as
-// HistoryPlaceOf reads a path ("Spaces/Dev/x" is dev's), whatever is there
-// now; false without git.
-// A log git couldn't give (a timeout, a broken object) is no proof of no
-// past: the folders have one then, unless git says it has no commit at
-// all, as a repository just made has none, or there is no repository
-// (HasCommit).
+// FolderHasHistory: the history has a version that touched something in
+// one of the folders (a place's: SpaceFolder, UserFolder), in any case,
+// as HistoryPlaceOf reads a path ("Spaces/Dev/x" is dev's), whatever is
+// there now (HistoryHas).
 func (ac *Access) FolderHasHistory(folders ...string) bool {
+	return ac.HistoryHas(storage.LogAsk{In: historyFolders(folders), Fold: len(folders) > 0})
+}
+
+// HistoryHas: the history has a version ask picks (one is asked for: Max
+// 1), or it couldn't say: a log the history couldn't give (a timeout, a
+// broken object, a repository gone from under the running server) is no
+// proof of no past. false without git, where the wiki's store keeps no
+// history, where its history has no version at all (a repository just
+// made), and where there is no repository and none was set up
+// (store.NoRepository: a folder before its first start).
+func (ac *Access) HistoryHas(ask storage.LogAsk) bool {
 	if !ac.Cfg.GitEnabled {
 		return false
 	}
-	found, err := ac.HasCommit("", folders...)
+	if none, err := ac.NoRepository(); none || err != nil {
+		return err != nil
+	}
+	h, ok := storage.HistoryOf(ac.PageStore())
+	if !ok {
+		return false
+	}
+	ask.Max = 1
+	found := false
+	err := h.Log(context.Background(), ask, func(storage.Change) bool {
+		found = true
+		return false
+	})
 	return found || err != nil
+}
+
+// historyFolders: the folders (relative to the wiki) as a scope of the
+// history: each with what lies below it; none, or one that is the top
+// (""), the whole wiki, never the zero Scope (which reads nothing).
+func historyFolders(folders []string) storage.Scope {
+	if len(folders) == 0 || slices.Contains(folders, "") {
+		return storage.Whole()
+	}
+	return storage.Under(folders...)
 }
 
 // FolderLies: one of the folders (as place.go gives them: SpaceFolder,

@@ -62,8 +62,8 @@ func TestGitIsAskedThroughTheStore(t *testing.T) {
 // gitrepo's functions, and each function declared above them that takes
 // ...string or []string and hands it on to one of them in its arguments
 // (f(args...), f(append(own, args...)...), f(paths, …); and so on, until
-// none is new). Not one that makes its own list of what it is handed
-// (FolderHasHistory's folders, each a pathspec after "--"). Fails
+// none is new). Not one that makes its own list of what it is handed.
+// Fails
 // where one of those named isn't found, as the guard would pass anything.
 func gitArgsCallers(t *testing.T, s *source) map[types.Object]bool {
 	t.Helper()

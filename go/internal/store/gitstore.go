@@ -130,6 +130,7 @@ func (st *Store) GitSetup() error {
 			oplog.Logf("git init failed, so there is no history: %s", strings.TrimSpace(r.Stderr))
 			return nil
 		}
+		st.noteRepoSetUp()
 		st.SetCommitter()
 		// Before the first add: .zone/ holds the session key.
 		history.ExcludeState(st.Cfg.Data)
@@ -151,6 +152,7 @@ func (st *Store) GitSetup() error {
 		}
 	} else {
 		oplog.Logf("found a git repository in %s: the wiki's history goes on from it", st.Cfg.Data)
+		st.noteRepoSetUp()
 		st.removeStaleIndexLock()
 		if strings.TrimSpace(st.RunGit("config", "user.name").Stdout) == "" {
 			st.SetCommitter()
@@ -158,6 +160,31 @@ func (st *Store) GitSetup() error {
 	}
 	st.setGitRemote()
 	return nil
+}
+
+// noteRepoSetUp: the wiki's folder has its repository now (GitSetup
+// found or made it), which NoRepository reads.
+func (st *Store) noteRepoSetUp() {
+	st.repoSetUp.Lock()
+	defer st.repoSetUp.Unlock()
+	st.repoSetUp.dir = st.Cfg.Data
+}
+
+// NoRepository: the wiki's folder has no repository (.git), and GitSetup
+// set none up there in this process: a folder before its first start (a
+// command), or one whose git init failed, has no history to read. A
+// repository gone from under the running server is no proof of none:
+// false, and its history's reads fail (H2). An error where .git can't be
+// looked at.
+func (st *Store) NoRepository() (bool, error) {
+	st.repoSetUp.Lock()
+	set := st.repoSetUp.dir != "" && st.repoSetUp.dir == st.Cfg.Data
+	st.repoSetUp.Unlock()
+	if set {
+		return false, nil
+	}
+	there, err := history.HasGitDir(st.Cfg.Data)
+	return !there && err == nil, err
 }
 
 // removeStaleIndexLock removes the .git/index.lock a git stopped while it

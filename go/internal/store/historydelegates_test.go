@@ -80,12 +80,6 @@ func TestHistoryDelegatesRefuseWithoutTheRepository(t *testing.T) {
 	if is, ok := st.IsAncestor(wrote, changed); ok {
 		t.Errorf("IsAncestor: %v", is)
 	}
-	if has, ok := st.HasFile(changed, "a.md"); ok {
-		t.Errorf("HasFile: %v", has)
-	}
-	if ps, ok := st.Parents(changed); ok {
-		t.Errorf("Parents: %v", ps)
-	}
 	if to, v, ok := st.Removed(removed, "a.md"); ok {
 		t.Errorf("Removed: %q %q", to, v)
 	}
@@ -146,12 +140,6 @@ func TestHistoryDelegatesRefuseWithoutTheFolder(t *testing.T) {
 	if is, ok := st.IsAncestor(wrote, changed); ok {
 		t.Errorf("IsAncestor: %v", is)
 	}
-	if ps, ok := st.Parents(changed); ok {
-		t.Errorf("Parents: %v", ps)
-	}
-	if has, ok := st.HasFile(changed, "a.md"); ok {
-		t.Errorf("HasFile: %v", has)
-	}
 	if committed, ok := st.CommittedSince(wrote); ok {
 		t.Errorf("CommittedSince: %v", committed)
 	}
@@ -173,20 +161,17 @@ func TestHistoryDelegatesRefuseWithoutTheFolder(t *testing.T) {
 // commit's "^" and an id git hasn't name none: ok false.
 func TestHistoryDelegatesTakeHEADAndAParent(t *testing.T) {
 	t.Parallel()
-	st, wrote, changed, removed := historyDelegatesRepo(t)
-	if ps, ok := st.Parents("HEAD"); !ok || len(ps) != 1 || ps[0] != changed {
-		t.Errorf("Parents of HEAD: %v %v", ps, ok)
-	}
+	st, wrote, _, removed := historyDelegatesRepo(t)
 	if is, ok := st.IsAncestor(removed+"^", "HEAD"); !ok || !is {
 		t.Errorf("IsAncestor(removed^, HEAD): %v %v", is, ok)
 	}
-	if has, ok := st.HasFile(removed+"^", "a.md"); !ok || !has {
-		t.Errorf("HasFile at removed^: %v %v", has, ok)
+	if text, ok := st.GitShow(removed+"^", filepath.Join(st.Cfg.Data, "a.md")); !ok || text == "" {
+		t.Errorf("GitShow at removed^: %q %v", text, ok)
 	}
 	first := strings.TrimSpace(st.RunGit("rev-list", "--max-parents=0", "HEAD").Stdout)
 	for _, rev := range []string{first + "^", strings.Repeat("0", 40) + "^"} {
-		if has, ok := st.HasFile(rev, "a.md"); ok {
-			t.Errorf("HasFile at %s: %v", rev, has)
+		if text, ok := st.GitShow(rev, filepath.Join(st.Cfg.Data, "a.md")); ok {
+			t.Errorf("GitShow at %s: %q", rev, text)
 		}
 	}
 	if is, ok := st.IsAncestor(wrote, strings.Repeat("0", 40)); ok {

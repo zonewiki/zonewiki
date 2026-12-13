@@ -1,8 +1,7 @@
-// What the history says about its commits: where HEAD is, which commit
-// comes after which, what a commit has of a file, and whether a commit
-// touched a folder or names an author. Facts only: who reads what of them
-// is access's (listChangeHidden) and a name's owner's
-// (FolderHasHistory, a sign-up's name). Each answers ok false (or an
+// What the history says about its commits: where HEAD is, and which
+// commit comes after which (what a version has of a file, and whether one
+// touched a folder or names an author, access asks the History itself:
+// listChangeHidden, HistoryHas). Each answers ok false (or an
 // error) where the history couldn't say, never "none". Each asks the git
 // store's History (storage.History), each within GitTimeout.
 
@@ -121,85 +120,4 @@ func (st *Store) IsAncestor(a, b string) (is, ok bool) {
 		}
 	}
 	return false, true
-}
-
-// Parents: the commit sha's parents, first first (none for a root
-// commit); ok false where the history couldn't say.
-func (st *Store) Parents(sha string) (parents []string, ok bool) {
-	if !commitRev(sha) {
-		return nil, false
-	}
-	h, ctx, cancel, err := st.history()
-	if err != nil {
-		return nil, false
-	}
-	defer cancel()
-	v, ok := versionOf(ctx, h, sha)
-	if !ok {
-		return nil, false
-	}
-	c, err := h.Change(ctx, v)
-	if err != nil {
-		return nil, false
-	}
-	parents = []string{}
-	for _, p := range c.Parents {
-		parents = append(parents, string(p))
-	}
-	return parents, true
-}
-
-// HasFile: whether the commit at has the file rel (relative to the wiki);
-// ok false where the history couldn't say, never read as "not there"
-// (only the History's ErrNotExist is that).
-func (st *Store) HasFile(at, rel string) (has, ok bool) {
-	if !commitRev(at) {
-		return false, false
-	}
-	h, ctx, cancel, err := st.history()
-	if err != nil {
-		return false, false
-	}
-	defer cancel()
-	v, ok := versionOf(ctx, h, at)
-	if !ok {
-		return false, false
-	}
-	f, err := h.OpenAt(ctx, v, rel)
-	switch {
-	case err == nil:
-		f.Close()
-		return true, true
-	case errors.Is(err, storage.ErrNotExist):
-		return false, true
-	}
-	return false, false
-}
-
-// HasCommit: whether the history has a commit by the user named (its
-// author <user@zone>, or <user@leaf> as Zonewiki wrote it from 2026-10-27
-// to 10-31 (history.AuthorEmail), as written: no mailmap; "": anyone)
-// that touched something in one of folders (in any case, each a folder's
-// name, not a pattern; none: anything). false with no error where there
-// is no repository, or no commit at all; an error where the history
-// couldn't say, or .git can't be looked at (history.HasGitDir): what that
-// counts as is the caller's.
-func (st *Store) HasCommit(user string, folders ...string) (bool, error) {
-	if there, err := history.HasGitDir(st.Cfg.Data); !there || err != nil {
-		return false, err
-	}
-	h, ctx, cancel, err := st.history()
-	if err != nil {
-		return false, err
-	}
-	defer cancel()
-	found := false
-	err = h.Log(ctx, storage.LogAsk{In: scopeOf(folders), Fold: len(folders) > 0, Author: user, Max: 1}, func(storage.Change) bool {
-		found = true
-		return false
-	})
-	if err != nil {
-		return false, err
-	}
-	return found, nil
 }

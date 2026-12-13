@@ -26,6 +26,7 @@ package access
 import (
 	"cmp"
 	"context"
+	"errors"
 	"maps"
 	"path"
 	"path/filepath"
@@ -832,14 +833,23 @@ func (ac *Access) listChangeHidden(user Asker, sha, msg string, hidden []string)
 	if sha == "" {
 		return true
 	}
-	named, ok := ac.listsNamedAt(sha, msg, unseen) // the lists msg names that were kept where user doesn't see
+	h, ok := storage.HistoryOf(ac.PageStore())
 	if !ok {
-		return true // git couldn't say which: hidden, as without a commit
+		return true // no history to say which: hidden, as without a commit
+	}
+	ctx := context.Background()
+	c, err := h.Change(ctx, storage.Version(sha))
+	if err != nil {
+		return true // the history couldn't say which: hidden, as without a commit
+	}
+	named, ok := ac.listsNamedAt(ctx, h, c, msg, unseen) // the lists msg names that were kept where user doesn't see
+	if !ok {
+		return true
 	}
 	if len(named) == 0 {
 		return false
 	}
-	return !ac.listCameToSeen(user, sha, msg, named)
+	return !ac.listCameToSeen(ctx, h, user, c, msg, named)
 }
 
 // unseenTaskOwners: the owners of the places of the files hidden whose
@@ -856,22 +866,18 @@ func (ac *Access) unseenTaskOwners(user Asker, hidden []string) []Owner {
 }
 
 // listsNamedAt: the lists msg names that were in the registry of one of
-// the owners unseen when the commit sha was made or just before (ok false
-// when one of those registries couldn't be read).
-func (ac *Access) listsNamedAt(sha, msg string, unseen []Owner) ([]string, bool) {
-	// A first commit has no before: its "^" isn't read (git would fail on it).
-	parents, ok := ac.Parents(sha)
-	if !ok {
-		return nil, false
-	}
-	ats := []string{sha}
-	if len(parents) > 0 {
-		ats = append(ats, sha+"^")
+// the owners unseen when the version c was made or just before, in its
+// first parent (ok false when one of those registries couldn't be read).
+func (ac *Access) listsNamedAt(ctx context.Context, h storage.History, c storage.Change, msg string, unseen []Owner) ([]string, bool) {
+	// A first version has no before.
+	ats := []storage.Version{c.ID}
+	if len(c.Parents) > 0 {
+		ats = append(ats, c.Parents[0])
 	}
 	var named []string
 	for _, owner := range unseen {
 		for _, at := range ats {
-			names, ok := ac.registryAt(at, owner)
+			names, ok := ac.registryAt(ctx, h, at, owner)
 			if !ok {
 				return nil, false
 			}
@@ -886,20 +892,25 @@ func (ac *Access) listsNamedAt(sha, msg string, unseen []Owner) ([]string, bool)
 }
 
 // listCameToSeen: msg is how Zonewiki says one of the lists named came to
-// a place user sees, by its registry the commit sha wrote: any other
+// a place user sees, by its registry the version c wrote: any other
 // message (a revert quoting a move into a space, an assistant's summary)
-// may say more than the list's name.
-func (ac *Access) listCameToSeen(user Asker, sha, msg string, named []string) bool {
-	for _, c := range ac.CommitChanges(sha) {
-		p := ac.HistoryPlaceOf(c.Path)
+// may say more than the list's name. A merge wrote none (as git's log
+// without -m listed none of its files): its message, a remote's, says
+// nothing came.
+func (ac *Access) listCameToSeen(ctx context.Context, h storage.History, user Asker, c storage.Change, msg string, named []string) bool {
+	if len(c.Parents) > 1 {
+		return false
+	}
+	for _, f := range store.FilesOf(c) {
+		p := ac.HistoryPlaceOf(f.Path)
 		if owner, ok := p.TasksOwner(); ok && ac.SeesTasksAt(user, p) {
-			if rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(owner)); rel == c.Path {
+			if rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(owner)); rel == f.Path {
 				for _, l := range named {
 					if !SaysListCameTo(msg, l, owner) {
 						continue
 					}
 					// A registry that couldn't be read says nothing came to user.
-					if names, _ := ac.registryAt(sha, owner); slices.Contains(names, l) {
+					if names, _ := ac.registryAt(ctx, h, c.ID, owner); slices.Contains(names, l) {
 						return true
 					}
 				}
@@ -922,21 +933,21 @@ func SaysListCameTo(msg, name string, owner Owner) bool {
 	return owner.Shared() && msg == commitwords.ListShared.Say(name)
 }
 
-// registryAt: the names of the lists in owner's registry as the commit at
-// has it (none where it has none). ok false: git couldn't say, or the
-// registry doesn't parse; never read as "no lists there".
-func (ac *Access) registryAt(at string, owner Owner) ([]string, bool) {
-	path := ac.TaskFiles.ListsPath(owner)
-	raw, ok := ac.GitShow(at, path)
-	if !ok {
-		// Not in that commit: ls-tree lists nothing. A failing git (a
-		// damaged tree too) or a file listed but not shown: false.
-		rel, inWiki := ac.WikiRel(path)
-		if !inWiki {
-			return nil, false
-		}
-		has, ok := ac.HasFile(at, rel)
-		return nil, ok && !has
+// registryAt: the names of the lists in owner's registry as the version
+// at has it (none where it has none: TextAt's ErrNotExist). ok false: the
+// history couldn't say (any other error: a failed read, a damaged blob),
+// or the registry doesn't parse; never read as "no lists there".
+func (ac *Access) registryAt(ctx context.Context, h storage.History, at storage.Version, owner Owner) ([]string, bool) {
+	rel, inWiki := ac.WikiRel(ac.TaskFiles.ListsPath(owner))
+	if !inWiki {
+		return nil, false
+	}
+	raw, err := h.TextAt(ctx, at, rel)
+	if errors.Is(err, storage.ErrNotExist) {
+		return nil, true
+	}
+	if err != nil {
+		return nil, false
 	}
 	reg, ok := taskfiles.ParseRegistry([]byte(raw))
 	if !ok || reg == nil {
