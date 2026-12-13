@@ -343,6 +343,8 @@ var storageReadsToday = map[string]int{
 	"internal/content/manual.go ManualPages":                     1,
 	"internal/content/manual.go ManualTopics":                    1,
 	"internal/content/merge.go CleanLeftDrafts":                  2,
+	"internal/content/namehistory.go WatchesUnder":               1,
+	"internal/content/namehistory.go nameHistoryThere":           1,
 	"internal/content/merge.go commitThere":                      1, // the pending text landed (LandWrites), as the six Land calls it replaces were
 	"internal/content/merge.go DraftLeft":                        1,
 	"internal/content/merge.go DropDraft":                        1,

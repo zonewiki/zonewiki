@@ -22,6 +22,8 @@ const storedInfoWhy = "fs.FileInfo's methods, which StatUpload's answer and Open
 // still be there) instead of emptying it.
 var contentNotUsedAbove = map[string]string{
 	"PageListed":           "the rows Req.ListedFacts hands the doors, which they range over without naming the type",
+	"Content.HasWatchFile": "spaces' sign-up asks it, from the next commit", "Content.HasSeenFile": "spaces' sign-up asks it, from the next commit",
+	"Content.HasLeftDrafts": "spaces' sign-up asks it, from the next commit", "Content.WatchesUnder": "spaces' watchesName asks it, from the next commit",
 	"undoBodyWriter.Write": throughAnInterface,
 	"storedFile.Stat":      "fs.File's method, which OpenUpload's file is to the doors (serveOpened, read_file)",
 	"storedInfo.IsDir":     storedInfoWhy, "storedInfo.ModTime": storedInfoWhy, "storedInfo.Mode": storedInfoWhy,

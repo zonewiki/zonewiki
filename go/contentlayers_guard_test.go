@@ -100,6 +100,7 @@ var contentLayerOf = map[string]string{
 	"pagelog.go":       "both",
 	"changeslog.go":    "both",
 	"movequestions.go": "both",
+	"namehistory.go":   "both",
 }
 
 // contentAcross: today's uses across, each "from -> to: name": a
