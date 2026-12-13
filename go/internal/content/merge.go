@@ -171,17 +171,21 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 // before Zonewiki exits idle: who wrote an uncommitted text is only in memory,
 // and the next Zonewiki would commit it in the name of whoever writes next. A
 // commit that fails is said and stops nothing: the text is in its file.
-// A file under a tasks folder (a task write placed and not committed) is
-// no draft: its note is forgotten and the next task write that writes it
-// commits it, with the tasks it changed named (CatchUp, the landing),
-// under the task files' lock this doesn't take.
+// A task file (a task write placed and not committed) is committed as a
+// task write's catch-up commits it (catchUpTasks: its writer's name, the
+// tasks it changed named), under the task files' lock, taken after
+// PagesMu as every write takes it; a task's upload or a registry is
+// committed as any other draft.
 func (cn *Content) CommitDrafts() {
 	cn.PagesMu.Lock()
 	defer cn.PagesMu.Unlock()
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
 	authors := cn.Drafts()
+	var taskPaths []string
 	for _, rel := range tasksyntax.SortedKeys(authors) {
-		if tasksyntax.IsTaskFile(rel) {
-			cn.ForgetDrafts(rel)
+		if _, ok := cn.TaskFiles.FileOwner(rel); ok {
+			taskPaths = append(taskPaths, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 			continue
 		}
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
@@ -196,6 +200,7 @@ func (cn *Content) CommitDrafts() {
 			oplog.Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
 		}
 	}
+	cn.catchUpTasks(taskPaths)
 }
 
 // CommitFile commits the uncommitted file at rel (from the wiki's folder)

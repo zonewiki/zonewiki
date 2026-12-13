@@ -2,28 +2,43 @@ package content
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
 
-// taskDraftCreate: alice's task of title made, its write's error.
-func taskDraftCreate(cn *Content, title string) error {
+// taskDraftCreate: user's task of title made, the task and its write's error.
+func taskDraftCreate(cn *Content, user, title string) (*access.Task, error) {
 	data := jsonobj.Obj{}
 	data.Set("title", title)
-	_, err := cn.CreateTask(access.AsUser("alice"), data, "Create task")
-	return err
+	return cn.CreateTask(access.AsUser(user), data, "Create task")
 }
 
-// A task write placed and not committed leaves its file to the next task
-// write, which commits it with the tasks it changed: the exit's
-// CommitDrafts commits no task file as a page's "Save …" in its writer's
-// name (under no task files' lock, with no task named).
-func TestCommitDraftsLeavesAFailedTaskLandingToTheNextTaskWrite(t *testing.T) {
+// taskDraftID: the id of the task of title in the task file at path.
+func taskDraftID(t *testing.T, path, title string) string {
+	t.Helper()
+	list, _ := taskmodel.Parse(must(os.ReadFile(path)))
+	for _, task := range list {
+		if task.Title == title {
+			return task.ID
+		}
+	}
+	t.Fatalf("no task %q in %s", title, path)
+	return ""
+}
+
+// A task write placed and not committed is committed by the exit's
+// CommitDrafts as a task write's catch-up commits it: in its writer's
+// name, the tasks it changed named in Task: trailers, not as a page's
+// draft (CommitMessage); the next writer's commit carries only their own task.
+func TestCommitDraftsCommitsAFailedTaskLandingInItsWritersName(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	fail := true
@@ -33,7 +48,7 @@ func TestCommitDraftsLeavesAFailedTaskLandingToTheNextTaskWrite(t *testing.T) {
 		}
 		return nil
 	}
-	if err := taskDraftCreate(cn, "Sow the beans"); err == nil {
+	if _, err := taskDraftCreate(cn, "alice", "Sow the beans"); err == nil {
 		t.Fatal("the task write's commit didn't fail")
 	}
 	var rel string
@@ -46,18 +61,22 @@ func TestCommitDraftsLeavesAFailedTaskLandingToTheNextTaskWrite(t *testing.T) {
 	if rel == "" || cn.DraftAuthor(path) != "alice" {
 		t.Fatalf("no task file left uncommitted as alice's (%q)", rel)
 	}
+	beans := taskDraftID(t, path, "Sow the beans")
 	fail = false
 	cn.CommitDrafts()
-	if !must(cn.IsUncommitted(path)) || cn.DraftAuthor(path) != "" {
-		t.Errorf("CommitDrafts committed %s (%s), or still notes it", rel, cn.RunGit("log", "-1", "--format=%an: %s", "--", rel).Stdout)
+	if must(cn.IsUncommitted(path)) || cn.DraftAuthor(path) != "" {
+		t.Fatalf("CommitDrafts left %s uncommitted, or still notes it", rel)
 	}
-	if err := taskDraftCreate(cn, "Plant the peas"); err != nil {
+	got := cn.RunGit("log", "-1", "--format=%an%n%B", "--", rel).Stdout
+	if !strings.HasPrefix(got, "alice\n") || !strings.Contains(got, "Task: "+beans) || strings.Contains(got, history.CommitMessage(rel)) {
+		t.Errorf("committed otherwise than as alice's task write naming %s:\n%s", beans, got)
+	}
+	peas, err := taskDraftCreate(cn, "bob", "Plant the peas")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if must(cn.IsUncommitted(path)) {
-		t.Errorf("the next task write left %s uncommitted", rel)
-	}
-	if got := cn.RunGit("log", "--format=%s", "--", rel).Stdout; strings.Contains(got, "Save") || strings.Contains(got, "Update") {
-		t.Errorf("committed as a draft: %s", got)
+	last := cn.RunGit("log", "-1", "--format=%an%n%B").Stdout
+	if !strings.HasPrefix(last, "bob\n") || !strings.Contains(last, "Task: "+peas.ID) || strings.Contains(last, beans) {
+		t.Errorf("bob's write carries more than bob's task %s:\n%s", peas.ID, last)
 	}
 }
