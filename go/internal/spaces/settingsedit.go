@@ -14,14 +14,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/store"
 )
 
 // SaveConfig writes f, if the settings it makes are good, and carries what
@@ -40,7 +38,8 @@ func (sps *Spaces) SaveConfig(f *settingsfile.File) error {
 var errSettingsMoved = errors.New("the settings file changed since it was read")
 
 // saveConfig: SaveConfig, and the written file's stat, taken while the
-// file is still locked (what a reload has seen: LastStat); moved: the file
+// file is still locked (store's LockSettings: what a reload has seen,
+// LastStat; nil where it can't be looked at, so a look takes it); moved: the file
 // on disk isn't the one f was read from, and nothing is written.
 //
 // Under the same lock, what the change does to the names a space's list
@@ -78,19 +77,16 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 	}
 	// One command at a time, and only onto the file it read: another's
 	// change in between (a command, an editor) isn't overwritten.
-	if err := os.MkdirAll(filepath.Dir(sps.ConfigPath()), 0o777); err != nil {
-		return nil, false, err
-	}
-	unlock, err := store.LockFile(sps.ConfigPath() + ".lock")
+	h, err := sps.LockSettings()
 	if err != nil {
 		return nil, false, err
 	}
-	defer unlock()
-	b, err := os.ReadFile(sps.ConfigPath())
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	defer h.Unlock()
+	now, _, err := h.Text()
+	if err != nil {
 		return nil, false, err
 	}
-	if string(b) != f.Read {
+	if now != f.Read {
 		return nil, true, errSettingsMoved
 	}
 	before, known := sps.settingsBefore(f.Read)
@@ -108,15 +104,14 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 	if file, err := sps.takeOutEntries(by, come); err != nil {
 		return nil, false, fmt.Errorf("not changed: %w", entriesStuck(before, by, come, file, err))
 	}
-	if err := settingsfile.Write(sps.ConfigPath(), f.Text()); err != nil {
+	if st, err = h.Write(f.Text()); err != nil {
 		return nil, false, err
 	}
-	st, err = os.Stat(sps.ConfigPath())
 	sps.entriesAfter(by, gone, renamed, s)
 	if known {
 		sps.logPeopleMoved(by, before, s, renamed)
 	}
-	return st, false, err
+	return st, false, nil
 }
 
 // settingsError: what is wrong with the settings text makes, nil if
