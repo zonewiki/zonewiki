@@ -599,7 +599,7 @@ func (cn *Content) pointLinksOp(user access.Asker, on, slug, target string) erro
 // never shared by mistake. A link to a page there (or one the store can't
 // say isn't, resolved as a page view resolves it: mdtext.LinkSlug), to a
 // place no space's, from the top ([[/idea]]) stays, and so does one that
-// renders as no link (render.WikilinkInners). A shared page's text and a
+// renders as no link (render.RenderedWikilinks). A shared page's text and a
 // note's stay as they are: a note's links are pointed where it is filed
 // (MoveQuicknote, AppendQuicknote). Returns the pages pointed at.
 func (cn *Content) pointIntoSpace(slug, text string) (string, []string) {
@@ -608,13 +608,13 @@ func (cn *Content) pointIntoSpace(slug, text string) (string, []string) {
 		return text, nil
 	}
 	_, body := mdtext.ParseFrontmatter(text)
-	rendered := render.WikilinkInners(body)
+	rendered := render.RenderedWikilinks(body)
 	there := func(name string) bool {
 		t, err := cn.pageThere(context.Background(), name)
 		return t || err != nil
 	}
 	return mdtext.PointLinksInto(text, mdtext.LinkPointing{Folder: folder,
-		Rendered: func(inner string) bool { return rendered[inner] },
+		Rendered: func(i int, inner string) bool { return inner != "" && rendered[i] == inner },
 		Stays: func(page, link string) bool {
 			if !cn.PlaceOf(link).Shared() || cn.SafePath(folder+"/"+link) == "" {
 				return true

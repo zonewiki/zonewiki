@@ -44,9 +44,9 @@ func LinkSlug(page string, isPage func(string) bool) string {
 
 // LinkPointing: what PointLinksInto points a text's links by.
 type LinkPointing struct {
-	Folder   string                       // the space's folder they are pointed into
-	Rendered func(inner string) bool      // whether a [[inner]] of the text renders as a link (not in an indented block, say)
-	Stays    func(page, slug string) bool // whether a link to page (trimmed, as written; slug its ToSlug) stays: a page there, one no space's
+	Folder   string                         // the space's folder they are pointed into
+	Rendered func(i int, inner string) bool // whether the i-th [[inner]] of the body outside code (WikilinkRE on MaskCode's text) renders as a link (not in an indented block, say)
+	Stays    func(page, slug string) bool   // whether a link to page (trimmed, as written; slug its ToSlug) stays: a page there, one no space's
 }
 
 // PointLinksInto: text with each wikilink of its body that renders as a
@@ -69,9 +69,9 @@ func PointLinksInto(text string, lp LinkPointing) (string, []string) {
 	var out strings.Builder
 	masked, stash := MaskCode(body)
 	last := 0
-	for _, ix := range WikilinkRE.FindAllStringIndex(masked, -1) {
+	for i, ix := range WikilinkRE.FindAllStringIndex(masked, -1) {
 		m := masked[ix[0]:ix[1]]
-		if ix[0] > 0 && masked[ix[0]-1] == '\\' || !lp.Rendered(strings.ReplaceAll(UnmaskCode(m[2:len(m)-2], stash), `\|`, "|")) {
+		if ix[0] > 0 && masked[ix[0]-1] == '\\' || !lp.Rendered(i, strings.ReplaceAll(UnmaskCode(m[2:len(m)-2], stash), `\|`, "|")) {
 			continue
 		}
 		link, target := pointLink(m, lp)

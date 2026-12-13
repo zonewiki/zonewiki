@@ -22,6 +22,7 @@ import (
 	gohtml "html"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -1021,6 +1022,40 @@ func WikilinkInners(body string) map[string]bool {
 		return "", "", ""
 	}}, false)
 	return seen
+}
+
+// RenderedWikilinks: the [[…]] of a page's body that render as a link
+// (WikilinkInners), by their place among the body's [[…]] outside code
+// (mdtext.WikilinkRE on mdtext.MaskCode's text, counted from 0), each
+// with its inside as WikilinkInners reads it: of the same [[idea]] in a
+// paragraph and in an indented block, only the paragraph's. Each is told
+// apart by rendering the body with its insides numbered.
+func RenderedWikilinks(body string) map[int]string {
+	inners := WikilinkInners(body)
+	masked, stash := mdtext.MaskCode(body)
+	var numbered strings.Builder
+	var insides []string
+	last := 0
+	for i, ix := range mdtext.WikilinkRE.FindAllStringIndex(masked, -1) {
+		m := masked[ix[0]:ix[1]]
+		insides = append(insides, strings.ReplaceAll(mdtext.UnmaskCode(m[2:len(m)-2], stash), `\|`, "|"))
+		if strings.Contains(m, "\n") {
+			continue // its lines kept as they are; one across lines is never a link pointed
+		}
+		numbered.WriteString(masked[last:ix[0]])
+		numbered.WriteString("[[zwlink" + strconv.Itoa(i) + "]]")
+		last = ix[1]
+	}
+	numbered.WriteString(masked[last:])
+	got := map[int]string{}
+	Markdown(mdtext.UnmaskCode(EscapeWikilinkPipes(numbered.String()), stash), &Env{Wikilink: func(inner string) (string, string, string) {
+		n, err := strconv.Atoi(strings.TrimPrefix(inner, "zwlink"))
+		if strings.HasPrefix(inner, "zwlink") && err == nil && n >= 0 && n < len(insides) && inners[insides[n]] {
+			got[n] = insides[n]
+		}
+		return "", "", ""
+	}}, false)
+	return got
 }
 
 // tableDelimRE: a table's delimiter row, a "|" in it.

@@ -1,8 +1,8 @@
 package render
 
 import (
-	"maps"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 	"sync"
@@ -318,6 +318,16 @@ func TestConcurrentRendersKeepTheirEnv(t *testing.T) {
 func TestWikilinkInnersAreTheLinksThatRender(t *testing.T) {
 	got := WikilinkInners("[[a]] `[[b]]`\n\n    [[c]]\n\n\\[[d]]\n\n| x |\n|---|\n| [[e|E]] |\n")
 	if want := map[string]bool{"a": true, "e|E": true}; !maps.Equal(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+}
+
+// RenderedWikilinks tells the same [[a]] apart by its place: the
+// paragraph's renders, the indented block's and the code's don't; one
+// across lines is never told.
+func TestRenderedWikilinksByPlace(t *testing.T) {
+	got := RenderedWikilinks("    [[a]]\n\n[[a]] `[[a]]`\n\n| x |\n|---|\n| [[e|E]] |\n\n[[b\nc]]\n")
+	if want := map[int]string{1: "a", 2: "e|E"}; !maps.Equal(got, want) {
 		t.Errorf("%v, want %v", got, want)
 	}
 }

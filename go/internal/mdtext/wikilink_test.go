@@ -11,7 +11,7 @@ import (
 // task's or a list's, one in code and one across lines stay as written.
 func TestPointLinksIntoPointsBareMissingLinks(t *testing.T) {
 	there := map[string]bool{"home": true, "spaces/dev/x": true, "Meeting Notes": true}
-	lp := LinkPointing{Folder: "spaces/dev", Rendered: func(inner string) bool { return inner != "unrendered" },
+	lp := LinkPointing{Folder: "spaces/dev", Rendered: func(_ int, inner string) bool { return inner != "unrendered" },
 		Stays: func(page, slug string) bool { return there[LinkSlug(page, func(n string) bool { return there[n] })] }}
 	for _, c := range []struct{ in, want string }{
 		{"See [[idea]].", "See [[spaces/dev/idea|idea]]."},
@@ -40,7 +40,7 @@ func TestPointLinksIntoPointsBareMissingLinks(t *testing.T) {
 // What it pointed at is each slug once, in order; a text it changes
 // nothing in comes back as it was, with none.
 func TestPointLinksIntoSaysWhatItPointedAt(t *testing.T) {
-	lp := LinkPointing{Folder: "spaces/~/alice/j", Rendered: func(string) bool { return true },
+	lp := LinkPointing{Folder: "spaces/~/alice/j", Rendered: func(int, string) bool { return true },
 		Stays: func(_, slug string) bool { return strings.HasPrefix(slug, "spaces/") }}
 	got, pointed := PointLinksInto("[[b]] [[a]] [[B|again]] [[spaces/~/alice/j/c]]", lp)
 	if got != "[[spaces/~/alice/j/b|b]] [[spaces/~/alice/j/a|a]] [[spaces/~/alice/j/b|again]] [[spaces/~/alice/j/c]]" {

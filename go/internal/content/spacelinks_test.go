@@ -178,3 +178,19 @@ func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 		t.Errorf("alice's Done: %q, want %q", got, want)
 	}
 }
+
+// The same [[idea]] in a paragraph and in an indented block: the one that
+// renders as a link is pointed, the block's text stays, whichever comes
+// first.
+func TestPointIntoSpaceNotTheSameLinkInAnIndentedBlock(t *testing.T) {
+	t.Parallel()
+	cn := moveWiki(t)
+	for text, want := range map[string]string{
+		"[[idea]]\n\n    [[idea]]\n": "[[spaces/dev/idea|idea]]\n\n    [[idea]]\n",
+		"    [[idea]]\n\n[[idea]]\n": "    [[idea]]\n\n[[spaces/dev/idea|idea]]\n",
+	} {
+		if got, _ := cn.pointIntoSpace("spaces/dev/n", text); got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+}
