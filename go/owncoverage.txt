@@ -1,11 +1,11 @@
 # Each package's own coverage: statements its own tests run / its statements
 # (go test -cover). scripts/owncoverage.sh checks it; ./run.sh owncoverage raises it.
 . 881/1506 58.5%
-internal/access 1667/2090 79.8%
+internal/access 1679/2101 79.9%
 internal/asker 9/10 90.0%
 internal/atomicfile 175/189 92.6%
 internal/commitwords 22/44 50.0%
-internal/content 6000/7272 82.5%
+internal/content 6077/7355 82.6%
 internal/encoder 600/613 97.9%
 internal/gitrepo 192/209 91.9%
 internal/gitstore 1668/1784 93.5%
@@ -17,7 +17,7 @@ internal/mdtext 504/547 92.1%
 internal/modetest 14/20 70.0%
 internal/news 503/723 69.6%
 internal/oplog 15/17 88.2%
-internal/pagefiles 60/309 19.4%
+internal/pagefiles 63/312 20.2%
 internal/people 952/1018 93.5%
 internal/place 134/135 99.3%
 internal/refusal 0/8 0.0%
@@ -30,7 +30,7 @@ internal/spaces 1763/2208 79.8%
 internal/storage 262/264 99.2%
 internal/storage/storagetest 0/1290 0.0%
 internal/store 1434/1697 84.5%
-internal/taskfiles 1363/1484 91.8%
+internal/taskfiles 1424/1549 91.9%
 internal/tasklogic 424/595 71.3%
 internal/taskmodel 183/190 96.3%
 internal/tasksyntax 537/646 83.1%
@@ -40,5 +40,5 @@ internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
 internal/web 3391/6802 49.9%
 internal/wiki 174/308 56.5%
-internal/wiki/wikitest 0/296 0.0%
+internal/wiki/wikitest 0/304 0.0%
 internal/wikiarchive 184/194 94.8%
