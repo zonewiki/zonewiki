@@ -36,11 +36,12 @@ func (ac *Access) FolderHasHistory(folders ...string) bool {
 
 // HistoryHas: the history has a version ask picks (one is asked for: Max
 // 1), or it couldn't say: a log the history couldn't give (a timeout, a
-// broken object, a repository gone from under the running server) is no
-// proof of no past. false without git, where the wiki's store keeps no
-// history, where its history has no version at all (a repository just
-// made), and where there is no repository and none was set up
-// (store.NoRepository: a folder before its first start).
+// broken object, a repository gone from under the running server), a
+// store set up with git that has no History to ask (its pages couldn't be
+// opened), or an ask that reads nothing (the zero In and no Rel) is no
+// proof of no past. false without git, where its history has no version
+// at all (a repository just made), and where there is no repository and
+// none was set up (store.NoRepository: a folder before its first start).
 func (ac *Access) HistoryHas(ask storage.LogAsk) bool {
 	if !ac.Cfg.GitEnabled {
 		return false
@@ -48,9 +49,12 @@ func (ac *Access) HistoryHas(ask storage.LogAsk) bool {
 	if none, err := ac.NoRepository(); none || err != nil {
 		return err != nil
 	}
+	if ask.Rel == "" && ask.In.Empty() {
+		return true
+	}
 	h, ok := storage.HistoryOf(ac.PageStore())
 	if !ok {
-		return false
+		return true
 	}
 	ask.Max = 1
 	found := false

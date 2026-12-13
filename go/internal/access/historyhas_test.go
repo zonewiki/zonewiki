@@ -155,3 +155,31 @@ func TestHistoryHasAPastWhereTheLogFails(t *testing.T) {
 		t.Error("a log the history couldn't give: no past")
 	}
 }
+
+// A store set up with git whose pages couldn't be opened (here the wiki's
+// folder gone after GitSetup, before its pages were first opened) has no
+// History to ask: no proof of no past, so a past.
+func TestHistoryHasAPastWhereTheStoreCouldntBeOpened(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	ac.Cfg.GitEnabled = true
+	ac.Cfg.Data = filepath.Join(t.TempDir(), "wiki")
+	mustDo(t, os.Mkdir(ac.Cfg.Data, 0o777))
+	mustDo(t, ac.GitSetup())
+	mustDo(t, os.Rename(ac.Cfg.Data, ac.Cfg.Data+"-away"))
+	if !ac.FolderHasHistory("spaces/dev") || !historyHasAuthor(ac, "alice") {
+		t.Error("a store that couldn't be opened: no past")
+	}
+}
+
+// An ask with nothing to read (the zero In and no Rel) can't say: a past,
+// never "no past" for a caller who forgot the scope.
+func TestHistoryHasAPastForAnAskWithNoScope(t *testing.T) {
+	t.Parallel()
+	ac := historyHasAccess(t)
+	for _, ask := range []storage.LogAsk{{Author: "alice"}, {}, {Fold: true}} {
+		if !ac.HistoryHas(ask) {
+			t.Errorf("HistoryHas(%+v) with no scope: no past", ask)
+		}
+	}
+}
