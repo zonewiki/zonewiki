@@ -3,6 +3,7 @@ package taskfiles
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -285,5 +286,40 @@ func TestAHandEditAfterTheReadForAWriteRefusesIt(t *testing.T) {
 				t.Errorf("%s, %s edited: %v, the edit kept %v", name, rel, err, f.text(t, rel) == byHand)
 			}
 		}
+	}
+}
+
+// A task landing the store refuses before it places anything (here a
+// hand edit, its Expect) still commits what went along with it, written
+// above the store before (a list's registry, an undo's pages), alone, as
+// a refused plan does (landOrAlso): never left on disk uncommitted while
+// the write says nothing was saved.
+func TestARefusedTaskLandingStillCommitsWhatWentAlong(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	f.put(t, "_tasks/lists.json", "[]\n")
+	land := f.Land
+	var landed [][]string
+	f.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+		if len(l.Writes) > 0 {
+			time.Sleep(10 * time.Millisecond) // a stamp of another tick
+			f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "by hand"}]`+"\n")
+		}
+		d, err := land(user, message, tasks, l)
+		if err == nil {
+			landed = append(landed, landedRels(l))
+		}
+		return d, err
+	}
+	alice := asker.User("alice")
+	f.Lock()
+	active, closed, err := f.ReadForWriteLocked(alice)
+	if err == nil {
+		active[0].Title = "Changed"
+		err = f.WriteBothLocked(alice, active, closed, "Delete a list", filepath.Join(f.root, "_tasks", "lists.json"))
+	}
+	f.Unlock()
+	if !errors.Is(err, storage.ErrChanged) || !reflect.DeepEqual(landed, [][]string{{"_tasks/lists.json"}}) {
+		t.Errorf("refused: %v, landed %q", err, landed)
 	}
 }

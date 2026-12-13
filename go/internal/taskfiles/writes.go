@@ -611,7 +611,10 @@ func sameTasks(raw []byte, text string) bool {
 // the holder wrote before the landing's files, never a task between two
 // of them. What goes along with the tasks filed under another owner
 // (Carry) goes just before, in the same commit, and back where the
-// landing placed nothing (uncarry). sha: the commit (Landed.Version), ""
+// landing placed nothing (uncarry). A landing refused before it placed
+// anything (an Expect, room, busy, a stage that failed) still commits
+// also alone, as landOrAlso does where the plan was refused: what was
+// written above the store is never left there uncommitted. sha: the commit (Landed.Version), ""
 // for none.
 func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, also []string) (sha string, err error) {
 	moved, touched := s.moved(), s.Touched()
@@ -623,6 +626,7 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 			}
 		}
 	}
+	own := len(also) // what Carry adds goes back with the tasks' files
 	if len(moved) > 0 && s.Carry != nil && len(tl.writes) > 0 {
 		also = append(slices.Clip(also), s.Carry(moved)...)
 	}
@@ -643,6 +647,11 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	s.settle(tl, d, err)
 	if err != nil && !errors.Is(err, storage.ErrNotCommitted) {
 		s.uncarry(moved)
+		if len(tl.writes) > 0 && own > 0 { // refused before placing: also alone, as landOrAlso
+			if _, aerr := s.landTasks(user, message, &taskLanding{}, also[:own]); aerr != nil {
+				oplog.Logf("%s: the files written before it not committed: %v", message, aerr)
+			}
+		}
 	}
 	if errors.Is(err, storage.ErrChanged) {
 		return "", errChanged
