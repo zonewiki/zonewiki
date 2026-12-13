@@ -69,19 +69,17 @@ class TestTasksLinkRender:
 
     def test_embed_unknown_view_is_the_default(self, client, wiki_dir):
         """The tabs' old names, and `filter=` (the old name of `view=`), open
-        the default view; a word no tab has opens the first filter tab."""
-        for directive in ("view=focus", "view=plan", "filter=plan"):
+        the default view, and so does a word no tab has: as no view=."""
+        for directive in ("view=focus", "view=plan", "filter=plan", "view=bogus", "view=due", "view=backlog",
+                          "view=all", "view=upcoming", "view=done"):
             html = preview(client, f"[[tasks: {directive}]]\n")
             assert 'data-init-view=""' in html, directive
-        for directive in ("view=bogus", "view=due", "view=backlog", "view=all", "view=upcoming", "view=done"):
-            html = preview(client, f"[[tasks: {directive}]]\n")
-            assert 'data-init-view="today"' in html, directive
 
     def test_embed_view_names_a_tab(self, client, wiki_dir):
         """view= names a tab the box draws, `_` for a space, any case;
         today, open and closed keep their meaning over a tab of that name."""
         list_page(client, wiki_dir, "shop", "[[tasks: list=shop labels=Backlog,Next_2_days]]\n")
-        for view, want in (("NEXT_2_DAYS", "Next 2 days"), ("next_2_days", "Next 2 days"), ("Gone", "today")):
+        for view, want in (("NEXT_2_DAYS", "Next 2 days"), ("next_2_days", "Next 2 days"), ("Gone", "")):
             write_page(wiki_dir, "shop", f"[[tasks: list=shop view={view}]]\n")
             html = client.get("/page/shop", headers=HOST).get_data(as_text=True)
             assert f'data-init-view="{want}"' in html, view

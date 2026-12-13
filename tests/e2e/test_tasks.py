@@ -359,12 +359,38 @@ def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
     expect(dialog.locator("[name=view]")).to_have_value("Food_stuff")
     page.keyboard.press("Escape")
 
-    # A name no tab has (the tab renamed since): the first filter tab.
+    # A name no tab has (the tab renamed since): as no view=, so the tab
+    # this browser tab remembers, and in a fresh one the list's default.
+    page.locator("#tasks-tabs [data-tab='0']").click()   # remembered by this browser tab
     assert page.request.post("/api/tasks/settings", data={"list": "shop", "set": {"view": "Gone"}}).ok
     page.goto("/tasks?list=shop")
     expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Today"])
+    fresh = page.context.new_page()
+    fresh.goto("/tasks?list=shop")
+    expect(fresh.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
+    open_list_settings(fresh)
+    expect(fresh.locator("#task-settings-modal [name=view]")).to_have_value("open")
+
+
+def test_opens_on_offers_only_the_tabs_everyone_sees(page, wiki):
+    """All tasks' Opens on is everyone's: it offers everyone's tabs, not
+    one of the user's own, nor one named as a view (Closed), whose name
+    would open that view."""
+    make_list(page, "shop")
+    page.goto("/tasks?view=open")
+    bar = page.locator("#tasks-tabs")
+    shared = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
+              {"name": "Team", "filter": "#team"}, {"name": "Closed", "filter": "#z"}]
+    assert page.request.post("/api/tasks/settings", data={"all": True, "tabs": shared,
+                                                          "was_tabs": json.loads(bar.get_attribute("data-tabs-shared"))}).ok
+    page.goto("/tasks?view=open")
+    own = [{"name": "Mine", "filter": "#mine"}]
+    assert page.request.post("/api/tasks/settings", data={"all": True, "own": True, "tabs": own,
+                                                          "was_tabs": json.loads(bar.get_attribute("data-tabs-own") or "[]")}).ok
+    page.goto("/tasks?view=open")
+    expect(bar.locator("[role=tab]")).to_have_text(["Open", "Today", "Team", "Closed", "Mine"])
     open_list_settings(page)
-    expect(dialog.locator("[name=view]")).to_have_value("today")
+    expect(page.locator("#task-settings-modal [name=view] option")).to_have_text(["Open", "Today", "Team"])
 
 
 def test_a_member_has_tabs_of_their_own_on_all_tasks(team15b_mate, page, wiki):

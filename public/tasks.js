@@ -816,8 +816,8 @@ const isReload = performance.getEntriesByType?.('navigation')[0]?.type === 'relo
 const namedView = (name, group) => name === 'today' ? 'tab:0' : name === 'closed' ? 'closed' : name !== 'open' ? ''
   : group === 'none' ? 'open' : ['day', 'person', 'list'].includes(group) ? 'plan' : app.openView();
 // A link's view names a filter tab too, and so does an embed's (the
-// server gives it the tab's name, or today for one no tab has); an unknown
-// name is none.
+// server gives it the tab's name, "" for one no tab has); an unknown name
+// is none.
 function tabView(name, group) {
   const i = TasksCore.tabNamed(app.tabs.map(t => t.name), name);
   return namedView(name, group) || (i >= 0 ? `tab:${i}` : '');

@@ -18,11 +18,12 @@ const { st } = app;
 
 const tabButtons = () => Array.from(app.tabsEl.querySelectorAll('[data-view], [data-tab]'));
 // The filter tabs, in order: { index, name, words (as typed), limit (null
-// none), group, sort ('' the view's), own (one of the user's own) }.
+// none), group, sort ('' the view's), own (one of the user's own), over
+// (one of those in the place of everyone's of its name) }.
 const tabs = Array.from(app.tabsEl.querySelectorAll('[data-tab]')).map(b => ({
   index: Number(b.dataset.tab), name: b.textContent.trim(), words: b.dataset.tabFilter || '',
   limit: parseInt(b.dataset.tabLimit, 10) || null, group: b.dataset.tabGroup || '', sort: b.dataset.tabSort || '',
-  own: b.dataset.tabOwn === '1' }));
+  own: b.dataset.tabOwn === '1', over: b.dataset.tabOver === '1' }));
 // A view is two things, as view= and group= say them: which tasks (st.tab:
 // a filter tab, the Open tab's tasks that pass its words; null the Open
 // tab, every open one) and how they are drawn (st.activeView: 'open' one

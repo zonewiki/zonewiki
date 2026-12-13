@@ -361,20 +361,23 @@ func EmbedView(p TasksParams) string { return viewWord(p.Get("view")) }
 // OpenedTab: view (EmbedView) as the box with tabs opens on it: a view's
 // name or "" as it is (today, open and closed over a tab of that name),
 // else the name of the first filter tab it names ("_" and a space alike,
-// any case), else today, the first filter tab, logged with where (the
+// runs of them as one, any case), else "", as no view= (the view's
+// default, or the tab the browser tab remembers), logged with where (the
 // page or list) for a view= no tab has.
 func OpenedTab(view string, tabs []TaskTab, where string) string {
 	if view == "" || slices.Contains(tasksViews, view) {
 		return view
 	}
-	key := func(s string) string { return strings.ToLower(strings.TrimSpace(strings.ReplaceAll(s, "_", " "))) }
+	key := func(s string) string {
+		return strings.ToLower(strings.Join(strings.Fields(strings.ReplaceAll(s, "_", " ")), " "))
+	}
 	for _, t := range tabs {
 		if !t.Open && key(t.Name) == key(view) {
 			return t.Name
 		}
 	}
-	oplog.Logf("%s: view=%s names no tab: it opens on the first", where, view)
-	return "today"
+	oplog.Logf("%s: view=%s names no tab: it opens as without one", where, view)
+	return ""
 }
 
 // IsTrue: a yes/no param (keep=1, home=yes).

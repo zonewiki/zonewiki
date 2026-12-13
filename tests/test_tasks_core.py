@@ -1161,13 +1161,14 @@ class TestPrivateSpaceAddresses:
 
 
 class TestTabNamed:
-    """?view=<name> finds a filter tab by its name: `_` or a space, any case."""
+    """?view=<name> finds a filter tab by its name: `_` or a space, any case
+    (OpenedTab in go/internal/tasksyntax/tasksyntax.go the same)."""
 
     def test_a_tab_is_found_by_its_name(self):
-        names = json.dumps(["Today", "Next 2 days", "Waiting_on"])
-        got = run_core(f"['next_2_days', 'NEXT 2 DAYS', ' today ', 'waiting on', 'later', '', 'next__2_days']"
+        names = json.dumps(["Today", "Next 2 days", "Waiting_on", "In  a\u00a0week"])
+        got = run_core(f"['next_2_days', 'NEXT 2 DAYS', ' today ', 'waiting on', 'later', '', 'next__2_days', 'in_a_week']"
                        f".map(w => TasksCore.tabNamed({names}, w))")
-        assert got == [1, 1, 0, 2, -1, -1, -1]
+        assert got == [1, 1, 0, 2, -1, -1, 1, 3]   # runs of spaces (a no-break one too) count as one
 
 
 TAB_CASES = Path(__file__).resolve().parent.parent / "go" / "testdata" / "tab_cases.json"

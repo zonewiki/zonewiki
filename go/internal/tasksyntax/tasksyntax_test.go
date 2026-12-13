@@ -264,15 +264,15 @@ func TestEmbedViewNamesATab(t *testing.T) {
 
 // The tab view= opens: today, open and closed keep their meaning over a
 // tab of that name; another word is the first filter tab of its name
-// ("_" and a space alike, any case), never the Open tab; an unknown one
-// is the first filter tab (today).
+// ("_" and a space alike, runs of spaces as one, any case), never the
+// Open tab; an unknown one is as no view= ("").
 func TestOpenedTabMatchesTheTabsDrawn(t *testing.T) {
 	t.Parallel()
 	tabs := []TaskTab{{Name: "Backlog", Open: true}, {Name: "Today", Filter: "by:today"}, {Name: "Open", Filter: "#x"},
-		{Name: "Next 2 days", Filter: "by:+2d"}, {Name: "next_2 DAYS", Filter: "#y"}, {Name: "Closed", Filter: "#z"}}
+		{Name: "Next  2\u00a0days", Filter: "by:+2d"}, {Name: "next_2 DAYS", Filter: "#y"}, {Name: "Closed", Filter: "#z"}}
 	for view, want := range map[string]string{
 		"": "", "today": "today", "open": "open", "closed": "closed",
-		"next_2_days": "Next 2 days", "NEXT_2_DAYS": "Next 2 days", "backlog": "today", "gone": "today",
+		"next_2_days": "Next  2\u00a0days", "NEXT__2_DAYS": "Next  2\u00a0days", "backlog": "", "gone": "",
 	} {
 		if got := OpenedTab(view, tabs, "page"); got != want {
 			t.Errorf("OpenedTab(%q) = %q, want %q", view, got, want)

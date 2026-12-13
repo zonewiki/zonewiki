@@ -344,6 +344,11 @@ def test_task_list_keeps_a_tab_named_by_view(page, wiki):
     field("group").select_option("none")
     dialog.get_by_role("button", name="Change").click()
     assert _body(textarea) == "[[tasks: list=shop view=Next_2_days group=none]]"
+    # The views' old name is no tab: not offered, the default shown.
+    _edit(page, wiki, "[[tasks: list=shop view=focus]]", 5)
+    _click(page, "tasklist")
+    dialog, field = _list_dialog(page)
+    expect(field("view").locator("option")).to_have_text(["Open", "Today"])
 
 
 def test_inserted_block_keeps_a_blank_line_to_the_text_above(page, wiki):

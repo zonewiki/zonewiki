@@ -330,9 +330,10 @@ function tabEmptyWords(days, today, fmt) {
 const undatedWords = q => (q || '').trim().split(/\s+/).filter(w => w && !/^(by|start|due):/i.test(w)).join(' ');
 
 // The filter tab a link's ?view=<name> names, of the tabs' names in order:
-// its index, -1 none. `_` stands for a space, the case doesn't count.
+// its index, -1 none. `_` stands for a space, a run of them for one, the
+// case doesn't count (OpenedTab in go/internal/tasksyntax/tasksyntax.go).
 function tabNamed(names, word) {
-  const key = n => String(n).replace(/_/g, ' ').trim().toLowerCase();
+  const key = n => String(n).replace(/[_\s]+/g, ' ').trim().toLowerCase();
   const w = key(word);
   return w ? names.findIndex(n => key(n) === w) : -1;
 }
