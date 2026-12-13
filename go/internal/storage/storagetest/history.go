@@ -700,6 +700,35 @@ func historyMerge(t *testing.T, h storage.History, v []storage.Version) {
 	if !slices.Equal(historyRels(logged[0].Files), rels) || len(rels) < 2 || len(slices.Compact(slices.Clone(rels))) != len(rels) {
 		t.Errorf("the merge's files: Change %q, Log %q; want them alike, each once, from both lines", rels, historyRels(logged[0].Files))
 	}
+	historyMergeSimplified(t, h, v, rels)
+}
+
+// historyMergeSimplified: a log of a name or a part lists the versions
+// git's simplified history does: not a merge that left them as one of
+// its lines made them (side.md as the side's, b.md as main's), one that
+// changed them against each line yes, its files all its own (rels).
+func historyMergeSimplified(t *testing.T, h storage.History, v []storage.Version, rels []string) {
+	for _, c := range []struct {
+		ask  storage.LogAsk
+		want []storage.Version
+	}{
+		{storage.LogAsk{Rel: "side.md", Files: true, Moves: true}, historyPick(v, 2)},
+		{storage.LogAsk{Rel: "side.md", Lines: true, Max: 1}, historyPick(v, 2)},
+		{storage.LogAsk{Rel: "b.md"}, historyPick(v, 1, 0)},
+		{storage.LogAsk{In: storage.In(""), Max: 1}, historyPick(v, 3)},
+	} {
+		if ids := historyIDs(t, h, c.ask); !slices.Equal(ids, c.want) {
+			t.Errorf("Log(%+v): %q, want %q", c.ask, ids, c.want)
+		}
+	}
+	counted := historyChanges(t, h, storage.LogAsk{Rel: "side.md", Lines: true, Max: 1})
+	if len(counted) != 1 || len(counted[0].Files) == 0 || counted[0].Files[0].Added != 1 {
+		t.Errorf("Log of side.md's lines, Max 1: %+v, want the side's, its line counted", counted)
+	}
+	logged := historyChanges(t, h, storage.LogAsk{In: storage.In(""), Files: true, Moves: true, Max: 1})
+	if len(logged) != 1 || logged[0].ID != v[3] || !slices.Equal(historyRels(logged[0].Files), rels) {
+		t.Errorf("Log of the top folder's newest: %+v, want the merge with its files %q", logged, rels)
+	}
 }
 
 // EndedContext: a context ended before a read, or during a walk, is an

@@ -223,11 +223,34 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 		}
 		see = s.movesCounted(ctx, ownText, ask.Rel, see, &err)
 	}
-	args, env, in := logArgs(ask, revs)
-	if logErr := s.logStream(ctx, env, logKeeper(ask, in, lines, see), args...); logErr != nil {
+	args, env, in, apart := logArgs(ask, revs)
+	keep := logKeeper(ask, in, lines, see)
+	var mergeErr error
+	if apart {
+		keep = s.mergesRead(ctx, ask.Moves, keep, &mergeErr)
+	}
+	if logErr := s.logStream(ctx, env, keep, args...); logErr != nil {
 		return logErr
 	}
-	return err
+	return cmp.Or(mergeErr, err)
+}
+
+// mergesRead: keep, handed each merge with its files against each parent
+// (Changes: git's -m, each file once), which a log that chose its versions
+// by git's simplified history gave none; a read that fails stops the walk,
+// its error in *failed.
+func (s *Store) mergesRead(ctx context.Context, moves bool, keep func(storage.Change) bool, failed *error) func(storage.Change) bool {
+	return func(c storage.Change) bool {
+		if len(c.Parents) > 1 {
+			if *failed = s.Changes(ctx, []storage.Version{c.ID}, storage.ChangesAsk{Moves: moves}, func(m storage.Change) bool {
+				c.Files = m.Files
+				return true
+			}); *failed != nil {
+				return false
+			}
+		}
+		return keep(c)
+	}
 }
 
 // movesCounted: see, handed each change with the lines of its move to or
@@ -306,27 +329,38 @@ func (s *Store) askOK(rel string, in storage.Scope) error {
 }
 
 // logArgs: the git log of ask over revs, the environment it runs with,
-// and the scope its versions are picked by (changesIn; Folded for Fold).
-func logArgs(ask storage.LogAsk, revs []string) (args, env []string, in storage.Scope) {
+// the scope its versions are picked by (changesIn; Folded for Fold), and
+// whether a merge's files are read apart (mergesRead): where the log has
+// paths and files are read. Its versions are those of git's simplified
+// history, as git's log of the paths lists them: -m (any --diff-merges
+// that shows a merge's files) on the walk makes git walk the whole
+// history, listing a merge that left the paths as one parent made them,
+// and that parent's line's other versions (git 2.56). Without paths both
+// walk the same, and -m reads the files in the one git.
+func logArgs(ask storage.LogAsk, revs []string) (args, env []string, in storage.Scope, apart bool) {
+	var paths []string
+	switch in = ask.In; {
+	case ask.Rel != "":
+		paths = []string{"--", ask.Rel}
+	case ask.Fold:
+		env, in = []string{"GIT_LITERAL_PATHSPECS=0"}, in.Folded()
+		paths = pathspecs(ask.In, ":(icase,literal)")
+	default:
+		env = []string{"GIT_LITERAL_PATHSPECS=0"}
+		paths = logPathspecs(ask.In)
+	}
 	args = append(append([]string{}, logConfig...), "log", "-z", "--date-order", logFormat)
 	if ask.Files || ask.Lines || ask.Rel == "" {
-		args = append(args, "--name-status", "--diff-merges=separate", moves(ask.Moves))
+		args = append(args, "--name-status", moves(ask.Moves))
+		if apart = len(paths) > 0; !apart {
+			args = append(args, "--diff-merges=separate")
+		}
 		if ask.Files || ask.Lines {
 			args = append(args, "--full-diff")
 		}
 	}
 	args = append(append(append(args, logPicks(ask)...), "--end-of-options"), revs...)
-	switch in = ask.In; {
-	case ask.Rel != "":
-		args = append(args, "--", ask.Rel)
-	case ask.Fold:
-		env, in = []string{"GIT_LITERAL_PATHSPECS=0"}, in.Folded()
-		args = append(args, pathspecs(ask.In, ":(icase,literal)")...)
-	default:
-		env = []string{"GIT_LITERAL_PATHSPECS=0"}
-		args = append(args, logPathspecs(ask.In)...)
-	}
-	return args, env, in
+	return append(args, paths...), env, in, apart
 }
 
 // logPathspecs: "--" and a pathspec for each of in's folders: a folder
@@ -578,9 +612,11 @@ func hasFile(files []storage.FileChange, rel string) bool {
 // of its own text (env ownTextEnv's; no textconv nor external diff), from
 // one git log --numstat of the Rel alone (never a whole commit's count),
 // of the commits Log hands out: as ask picks them, in its order, at most
-// its Max.
+// its Max. No merge counted (--diff-merges=off): a mode that counts one
+// makes git walk the whole history, past the versions Log hands out
+// (logArgs), so Max would stop it short of them.
 func (s *Store) lineCounts(ctx context.Context, env, revs []string, ask storage.LogAsk) (map[string]map[string]int, error) {
-	args := append(append([]string{}, logConfig...), "log", "-z", "--date-order", "--format=%x1e%H", "--numstat", "--no-textconv", "--no-ext-diff", "--diff-merges=first-parent")
+	args := append(append([]string{}, logConfig...), "log", "-z", "--date-order", "--format=%x1e%H", "--numstat", "--no-textconv", "--no-ext-diff", "--diff-merges=off")
 	if ask.Max > 0 {
 		args = append(args, "--max-count="+strconv.Itoa(ask.Max))
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/storage/storagetest"
 )
 
 // Where git's cat-file answers other than one line a version (here none),
@@ -57,5 +58,29 @@ func TestGitstoreChangesWhoseLogSkipsAnIdFail(t *testing.T) {
 				t.Errorf("no error; handed out %v of 2", seen)
 			}
 		})
+	}
+}
+
+// A merge whose files can't be read apart (git's log of it fails) makes
+// a log of a part an error, never the merge handed out with no files, or
+// left out (a part's log keeps a version by its files).
+func TestGitstoreLogWhoseMergeCantBeReadFails(t *testing.T) {
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	h, v := historyGitKit.Merged(t, storagetest.Rules())
+	bin := t.TempDir()
+	script := "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in --no-walk=unsorted) exit 1;; esac; done\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, files := range []bool{false, true} {
+		var seen []storage.Change
+		err = h.Log(t.Context(), storage.LogAsk{In: storage.In(""), Files: files}, func(c storage.Change) bool { seen = append(seen, c); return true })
+		if err == nil || len(seen) > 0 && seen[0].ID == v[len(v)-1] {
+			t.Errorf("Files %v: %v; handed out %+v", files, err, seen)
+		}
 	}
 }

@@ -619,7 +619,6 @@ it reads the log of the page's own path, which the commit-graph's filters answer
 read from the history's `Log` of that one name with every file of each version and its moves (`pageVersions` in `content/pagelog.go`: the same log gives each version's files and moves for what it says to whom, no second git), so a commit that made the file by a rename names the file it came from, its lines counted as git counts a rename (`git diff-tree -M` on that one commit and the two names).
 A move from another space, and one away from this name, count their lines as the log of this name alone does (all added, all deleted: `relLines`), as before.
 A row's day is the author's own (git's `%as`), its time the wiki's zone's, its words git's subject (`history.Subject`); a merge made nothing and counted no lines in the file, as git's log without `-m` showed it.
-One difference from git's log of the file: a merge that left the page as one of its lines made it is listed too (git's history simplification left it, and that line's versions it didn't take, out; the history's log reads every merge against each parent).
 The newest such commit ends what is the page's under this name, and its history goes on under the old name from the commit before;
 a commit that made the file anew (a page deleted and made again) is no end, as for `--follow`.
 

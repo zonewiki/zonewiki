@@ -229,22 +229,21 @@ func pageLogRows(entries []history.GitEntry) string {
 	return b.String()
 }
 
-// Where they differ: a merge that left a page as its side line made it
-// (the same text as one of its parents) is listed in the page's log,
-// which git's log of the file left out (its history simplification; the
-// history's Log reads every merge's files against each parent, and git
-// then walks the whole history). The other versions are as before. Held
-// here so that a store that simplifies as git did changes it knowingly.
-func TestPageLogListsAMergeGitsLogLeftOut(t *testing.T) {
+// A merge that left a page as its side line made it (the same text as
+// one of its parents) is not in the page's log, as git's log of the file
+// left it out (its history simplification): the history's Log chooses its
+// versions as git's log does and reads a merge's files apart.
+func TestPageLogLeavesOutAMergeGitsLogLeftOut(t *testing.T) {
 	cn := pageLogWiki(t)
 	path := filepath.Join(cn.Cfg.Data, "x", "side.md")
 	want := pageLogOld(t, cn, "x/side.md", 0)
-	got := must(cn.GitLog(path, 0))
 	if len(want) != 1 || want[0].Msg != "Side edit" {
 		t.Fatalf("FileLog's: %s", pageLogRows(want))
 	}
-	if len(got) != 2 || got[0].Msg != "Merge side" || got[0].Created || got[0].Added != 0 || got[0].Deleted != 0 || got[1] != want[0] {
-		t.Errorf("GitLog:\n%s", pageLogRows(got))
+	for _, max := range []int{0, 1} {
+		if got := must(cn.GitLog(path, max)); !reflect.DeepEqual(got, want) {
+			t.Errorf("GitLog max %d:\n%s", max, pageLogRows(got))
+		}
 	}
 }
 
