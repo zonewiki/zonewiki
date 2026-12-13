@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -57,7 +59,7 @@ func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
 			}
 			_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "create_task",
 				jsonobj.Obj{"title": json.RawMessage(`"Plant the peas"`)})
-			if err == nil || err.Error() != c.said || !strings.Contains(c.said, "not committed") {
+			if err == nil || !strings.HasPrefix(err.Error(), c.said) || !strings.Contains(c.said, "not committed") {
 				t.Errorf("the tool: %v", err)
 			}
 			for _, said := range []string{w.Body.String(), fmt.Sprint(err)} {
@@ -128,5 +130,44 @@ func TestAPageWriteRefusedPartWaySaysNoPath(t *testing.T) {
 		jsonobj.Obj{"slug": json.RawMessage(`"index"`), "content": json.RawMessage(`"More."`)})
 	if err == nil || strings.Contains(err.Error(), "failing on purpose") || err.Error() == savedNotCommitted {
 		t.Errorf("the tool: %v", err)
+	}
+}
+
+// landingSaid reads every branch of a joined error: a WriteError of a
+// change not made beside one placed and not committed still says what
+// was saved; what a change not made wraps stays its own.
+func TestLandingSaidReadsEveryBranchOfAJoinedError(t *testing.T) {
+	notMade := pagefiles.WriteFailed("nothing was changed", storage.ErrNotCommitted)
+	for _, c := range []struct {
+		err  error
+		said string
+	}{
+		{errors.Join(notMade, storage.ErrNotCommitted), savedNotCommitted},
+		{errors.Join(notMade, fmt.Errorf("move: %w", storage.ErrTakeBack)), savedInPart},
+		{errors.Join(pagefiles.NotCommitted(errors.New("hook")), storage.ErrTakeBack), savedInPart},
+		{errors.Join(notMade, errors.New("disk full")), ""},
+		{notMade, ""},
+	} {
+		if said, ok := landingSaid(c.err); said != c.said || ok != (c.said != "") {
+			t.Errorf("%v: %q %v, want %q", c.err, said, ok, c.said)
+		}
+	}
+}
+
+// An assistant's create_task whose task is placed and not committed is
+// told which task it made, so a retry finds it rather than making it
+// twice.
+func TestASavedCreateTaskNamesTheTaskItMade(t *testing.T) {
+	wk, _ := landingSaidWiki(t, storage.ErrNotCommitted)
+	_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "create_task",
+		jsonobj.Obj{"title": json.RawMessage(`"Plant the peas"`)})
+	var id string
+	for _, task := range wk.TaskFiles.Open(wiki.Asker{Name: "alice"}) {
+		if task.Title == "Plant the peas" {
+			id = task.ID
+		}
+	}
+	if id == "" || err == nil || !strings.HasPrefix(err.Error(), savedNotCommitted) || !strings.Contains(err.Error(), id) {
+		t.Errorf("the tool's answer doesn't name the task made (%q): %v", id, err)
 	}
 }

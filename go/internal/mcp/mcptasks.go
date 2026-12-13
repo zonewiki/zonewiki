@@ -761,14 +761,17 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 		return "", err
 	}
 	task, err := tl.wk.CreateTask(user, data, msg)
-	if err != nil {
+	if task == nil {
 		return "", err
 	}
+	// With an error too: the web's handler shows the task only where the
+	// store placed it (a commit that failed), so a retry finds it rather
+	// than makes it twice; any other error replaces it.
 	head := "Created (today is " + tasksyntax.IsoDay(tl.wk.Today()) + ")."
 	if pos != nil {
 		head += " " + tl.positionText(task, user)
 	}
-	return head + "\n\n" + tl.mcpTaskText(task, base, user, tl.wk.TaskLists(user)) + tl.tagHints(task, user), nil
+	return head + "\n\n" + tl.mcpTaskText(task, base, user, tl.wk.TaskLists(user)) + tl.tagHints(task, user), err
 }
 
 // assignedInInbox: as c t in the browser: without a list, a new task goes

@@ -84,16 +84,40 @@ const (
 // back in part (storage.ErrTakeBack: a task in two files at worst), or
 // placed and not committed (storage.ErrNotCommitted, or a WriteError of a
 // change made whose commit failed: pagefiles.WrittenAnyway); ok false for
-// any other error, a WriteError of a change not made among them. Fixed words: the store's or git's own text may name
-// where on the server a file is (the log has it).
+// any other error, a WriteError of a change not made among them, whatever
+// it wraps. Every branch of a joined error is read (a change not made
+// beside one placed still says what was placed), "in part" before "not
+// committed". Fixed words: the store's or git's own text may name where
+// on the server a file is (the log has it).
 func landingSaid(err error) (said string, ok bool) {
-	var we *pagefiles.WriteError
+	inPart, notCommitted := false, false
+	var walk func(err error)
+	walk = func(err error) {
+		we, isWrite := err.(*pagefiles.WriteError)
+		switch {
+		case err == nil:
+			return
+		case isWrite && !pagefiles.WrittenAnyway(we):
+			return // nothing saved: what it left is its own to say (WriteError.Said)
+		case err == storage.ErrTakeBack:
+			inPart = true
+		case err == storage.ErrNotCommitted, isWrite:
+			notCommitted = true
+		}
+		switch u := err.(type) {
+		case interface{ Unwrap() []error }:
+			for _, e := range u.Unwrap() {
+				walk(e)
+			}
+		case interface{ Unwrap() error }:
+			walk(u.Unwrap())
+		}
+	}
+	walk(err)
 	switch {
-	case errors.As(err, &we) && !pagefiles.WrittenAnyway(we):
-		return "", false // nothing saved: what it left is its own to say (WriteError.Said)
-	case errors.Is(err, storage.ErrTakeBack):
+	case inPart:
 		return savedInPart, true
-	case errors.Is(err, storage.ErrNotCommitted), pagefiles.WrittenAnyway(err):
+	case notCommitted:
 		return savedNotCommitted, true
 	}
 	return "", false

@@ -250,10 +250,10 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	var err error
 	tl := sv.tools()
 	tl.By, _ = r.Context().Value(handedKey{}).(wiki.Handed)
+	var text string // a Run tool's answer, given with a landing's error too
 	if tool.Content != nil {
 		out, err = tool.Content(tl, args, base, userOf(r))
 	} else {
-		var text string
 		text, err = tool.Run(tl, args, base, userOf(r))
 		out = mcp.TextContent(text)
 	}
@@ -266,6 +266,9 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 		err = mcp.ToolErr("The tasks' storage can't be read right now; try again")
 	} else if said, ok := landingSaid(err); ok {
 		oplog.Logf("MCP %s: %v", name, err)
+		if text != "" { // what it made (create_task's task), found by a retry rather than made twice
+			said += " What it made, to check rather than make again:\n\n" + text
+		}
 		err = mcp.ToolErr(said)
 	} else if we := (*wiki.WriteError)(nil); errors.As(err, &we) {
 		// A write refused part way: what it left, never git's or the
