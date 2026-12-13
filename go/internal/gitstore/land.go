@@ -451,7 +451,7 @@ func (s *Store) expect(es []storage.Expect) error {
 			return fmt.Errorf("%q is gone: %w", e.Rel, storage.ErrChanged)
 		case e.At.IsZero():
 			return fmt.Errorf("%q is there: %w", e.Rel, storage.ErrChanged)
-		case stampOf(st) != e.At:
+		case storage.FileStamp(st) != e.At:
 			return fmt.Errorf("%q: %w", e.Rel, storage.ErrChanged)
 		}
 	}
@@ -593,7 +593,7 @@ func (p *landPlan) place() (storage.Landed, error) {
 			d.Written = append(d.Written, w.Rel)
 		}
 		if st, err := os.Lstat(p.to[i]); err == nil {
-			d.At[w.Rel] = stampOf(st)
+			d.At[w.Rel] = storage.FileStamp(st)
 		}
 	}
 	return d, nil

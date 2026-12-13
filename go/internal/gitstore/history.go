@@ -23,7 +23,7 @@ func (s *Store) Stamp(ctx context.Context) (storage.Stamp, error) {
 // RepoStamp: the history's stamp of the repository of the wiki in the
 // folder dir, from the stats of .git/logs/HEAD and .git/index, which every
 // commit, checkout, pull, reset, add and rm writes (Zonewiki's own and a
-// terminal's): each one's change time, size and inode (stampNumbers). An
+// terminal's): each one's change time, size and inode (storage.FileStampNumbers). An
 // error where there is no reflog (a repository that keeps none, a .git
 // that is a file) or a stat fails; an index that isn't there (none made
 // yet) is a part of the stamp, not an error. A hand edit of a page moves
@@ -39,11 +39,11 @@ func RepoStamp(ctx context.Context, dir string) (storage.Stamp, error) {
 	var index [3]int64
 	switch st, err := os.Stat(filepath.Join(dir, ".git", "index")); {
 	case err == nil:
-		index[0], index[1], index[2] = stampNumbers(st)
+		index[0], index[1], index[2] = storage.FileStampNumbers(st)
 	case !errors.Is(err, fs.ErrNotExist):
 		return storage.Stamp{}, fmt.Errorf("gitstore: the index: %w", err)
 	}
-	a, b, c := stampNumbers(log)
+	a, b, c := storage.FileStampNumbers(log)
 	// Six numbers in three: the two change times as they are, the sizes
 	// and inodes hashed into the third.
 	h := fnv.New64a()

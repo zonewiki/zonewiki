@@ -50,7 +50,7 @@ var heldFoldersNot = map[string]string{
 	"internal/wikiarchive":   "the file a whole wiki moves in, read and written whole by the commands",
 
 	// The storage plan's (B4.1).
-	"internal/storage":             "the storage interface's types, scopes and errors: a leaf that knows no reader and names no place",
+	"internal/storage":             "the storage interface's types, scopes and errors, and the stamp of a file's facts it is handed: a leaf that knows no reader and names no place",
 	"internal/storage/storagetest": "the stores' contract tests and their name rules, not the server's code",
 	"internal/gitstore":            "the git store: what is on disk under the name rules the wiki hands it; who sees what is asked above it, and nothing above the store imports it",
 }

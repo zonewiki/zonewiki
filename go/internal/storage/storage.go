@@ -23,9 +23,25 @@ import (
 type Stamp struct{ a, b, c int64 }
 
 // MakeStamp: a store's stamp from its three numbers, which only the store
-// that makes it reads meaning into. A store makes sure that one of them is
-// not zero for a thing that is there (IsZero is "not there").
+// that makes it reads meaning into (FileStamp makes one from a file's
+// facts). A store makes sure that one of them is not zero for a thing
+// that is there (IsZero is "not there").
 func MakeStamp(a, b, c int64) Stamp { return Stamp{a, b, c} }
+
+// noInode: the bit a file's stamp has in place of an inode where the
+// system gives none, so that it is never the zero Stamp.
+const noInode = 1 << 62
+
+// FileStamp: the stamp of the file whose facts are st (FileStampNumbers):
+// what the git store stamps its files with, and what a cache of a file
+// outside the stores keys by. Never the zero Stamp.
+func FileStamp(st fs.FileInfo) Stamp {
+	a, b, c := FileStampNumbers(st)
+	if c == 0 {
+		c = noInode
+	}
+	return Stamp{a, b, c}
+}
 
 // IsZero: the stamp is the zero Stamp, "not there".
 func (s Stamp) IsZero() bool { return s == Stamp{} }

@@ -178,7 +178,7 @@ func (s *Store) Read(ctx context.Context, slug string) (string, storage.Stamp, e
 		text, st, err := s.readFile(slug)
 		switch {
 		case err == nil && os.SameFile(judged, st):
-			return text, stampOf(st), nil
+			return text, storage.FileStamp(st), nil
 		case try < readTries && (err == nil || errors.Is(err, errSwapped)):
 			continue
 		case err == nil:
@@ -241,20 +241,7 @@ func (s *Store) Stat(ctx context.Context, slug string) (storage.PageInfo, error)
 	return pageInfo(slug, st), nil
 }
 
-// noInode: the bit a stamp has in place of an inode where the system gives
-// none, so that it is never the zero Stamp.
-const noInode = 1 << 62
-
-// stampOf: the stamp of the file whose facts are st (stampNumbers).
-func stampOf(st fs.FileInfo) storage.Stamp {
-	a, b, c := stampNumbers(st)
-	if c == 0 {
-		c = noInode
-	}
-	return storage.MakeStamp(a, b, c)
-}
-
 // pageInfo: what the facts st of the page slug's file say of it.
 func pageInfo(slug string, st fs.FileInfo) storage.PageInfo {
-	return storage.PageInfo{Slug: slug, At: stampOf(st), Modified: st.ModTime(), Created: changeTime(st), Size: st.Size()}
+	return storage.PageInfo{Slug: slug, At: storage.FileStamp(st), Modified: st.ModTime(), Created: changeTime(st), Size: st.Size()}
 }

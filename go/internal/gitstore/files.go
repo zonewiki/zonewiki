@@ -96,7 +96,7 @@ func regular(rel string, st fs.FileInfo) error {
 
 // fileInfo: what the facts st of the file rel say of it.
 func fileInfo(rel string, st fs.FileInfo) storage.FileInfo {
-	return storage.FileInfo{Rel: rel, At: stampOf(st), Modified: st.ModTime(), Size: st.Size()}
+	return storage.FileInfo{Rel: rel, At: storage.FileStamp(st), Modified: st.ModTime(), Size: st.Size()}
 }
 
 // Stat: the regular file at rel, by one lstat.
@@ -363,7 +363,7 @@ func (w *entriesWalk) visit(p string, d fs.DirEntry, err error) error {
 		w.skipped.Entries = append(w.skipped.Entries, err.Error())
 		return nil
 	}
-	e := storage.Entry{Rel: rel, Kind: storage.KindOf(w.s.rules, rel), Size: st.Size(), At: stampOf(st)}
+	e := storage.Entry{Rel: rel, Kind: storage.KindOf(w.s.rules, rel), Size: st.Size(), At: storage.FileStamp(st)}
 	if st.Mode()&fs.ModeSymlink != 0 {
 		e.Kind, e.Size = storage.KindLink, 0
 	}

@@ -154,7 +154,7 @@ func TestGitstoreLandRemovesARelTheRulesRefuse(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Message: "m", Writes: []storage.Write{{Rel: "place/_x/hand.pdf"}},
-		Expect: []storage.Expect{{Rel: "place/_x/hand.pdf", At: stampOf(info)}}})
+		Expect: []storage.Expect{{Rel: "place/_x/hand.pdf", At: storage.FileStamp(info)}}})
 	if err != nil || d.Version == "" || !slices.Equal(d.Changed, []string{"place/_x/hand.pdf"}) {
 		t.Errorf("%+v, %v; want the removal committed", d, err)
 	}

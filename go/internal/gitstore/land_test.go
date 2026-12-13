@@ -477,7 +477,7 @@ func TestGitstoreLandHoldsTheLockFromItsExpectsToItsCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := storage.Landing{User: "alice", Message: "m", Writes: []storage.Write{{Rel: "p.md", Text: storagetest.Text("mine")}},
-		Expect: []storage.Expect{{Rel: "p.md", At: stampOf(info)}}}
+		Expect: []storage.Expect{{Rel: "p.md", At: storage.FileStamp(info)}}}
 	release := gitLandHeld(t, st, l)
 	if b, _ := os.ReadFile(p); string(b) != "# P\n" {
 		t.Errorf("placed before the lock: %q", b)
@@ -494,7 +494,7 @@ func TestGitstoreLandHoldsTheLockFromItsExpectsToItsCommit(t *testing.T) {
 	if info, err = os.Lstat(p); err != nil {
 		t.Fatal(err)
 	}
-	l.Expect[0].At = stampOf(info)
+	l.Expect[0].At = storage.FileStamp(info)
 	if d, err := st.Land(context.Background(), l); err != nil || d.Version == "" || len(free) != 0 {
 		t.Errorf("%+v, %v; the lock free at %q", d, err, free)
 	}
