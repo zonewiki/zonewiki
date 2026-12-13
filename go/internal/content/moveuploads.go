@@ -9,10 +9,8 @@
 package content
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -369,42 +367,6 @@ func (cn *Content) uploadCopyOf(slug string, to place.Place, file string, src st
 		if same {
 			c.There = true
 			return c, nil
-		}
-	}
-}
-
-// sameUploadBytes: the files a and b (rels) hold the same bytes, each read
-// through the store (files) a piece at a time, none held whole; an error
-// where either can't be read, never "different" nor "the same" then.
-func sameUploadBytes(files storage.Files, a, b string) (bool, error) {
-	ctx := context.Background()
-	fa, err := files.Open(ctx, a)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = fa.Close() }()
-	fb, err := files.Open(ctx, b)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = fb.Close() }()
-	if fa.Info().Size != fb.Info().Size {
-		return false, nil
-	}
-	ba, bb := make([]byte, 64<<10), make([]byte, 64<<10)
-	for {
-		na, errA := io.ReadFull(fa, ba)
-		nb, errB := io.ReadFull(fb, bb)
-		if !bytes.Equal(ba[:na], bb[:nb]) {
-			return false, nil
-		}
-		for _, err := range []error{errA, errB} {
-			if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-				return false, err
-			}
-		}
-		if errA != nil || errB != nil {
-			return errA != nil && errB != nil, nil
 		}
 	}
 }

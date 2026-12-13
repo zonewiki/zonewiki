@@ -369,7 +369,6 @@ var storageReadsToday = map[string]int{
 	"internal/content/quicknotes.go AppendQuicknote":             1,
 	"internal/content/repointlinks.go commitApart":               1,
 	"internal/content/taskfilesmend.go MayCarryTaskFiles":        3,
-	"internal/content/taskfilesmend.go MendTaskFiles":            3,
 	"internal/content/taskfilesmend.go TaskFolderElsewhere":      1,
 	"internal/content/tasklogic.go closedPrivateOwners":          2,
 	"internal/content/tasklogic.go taskFileChangedIDs":           1,

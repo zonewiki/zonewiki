@@ -356,18 +356,18 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/content/taskrecords.go TasksMtimes":  1, // a cache key of every list's mtime
 	}
 	reads := map[string]int{
-		"internal/access/membership.go SeesTaskFiles":     1, // the task found is asked of user (CanSeeTask)
-		"internal/access/ownerholds.go OwnerHolds":        1, // counts only, for a space's move or end the wiki asked of user first (spaceops.go)
-		"internal/access/place.go taskFilesOwner":         1, // whose folder a task's files are in; who sees them is asked of that place (SeesTaskFiles, KeptFolder's callers)
-		"internal/access/unsaved.go ClaimUnsaved":         1, // whether any task has the id, to refuse the claim; nothing of the task is handed on
-		"internal/content/listfollow.go FollowListOp":     1, // only ids already in user's own watches, dropped; nothing is shown
-		"internal/content/taskfilesmend.go taskFilesHome": 1, // a start's mend of where a task's files lie; no reader
-		"internal/content/tasks.go AssignedOpen":          1, // counts of the main space's open tasks per assignee, for the admins' Users tab and the commands
-		"internal/content/tasksetup.go SetUpTasks":        1, // a start's filing; no reader
-		"internal/spaces/signup.go namedInTasks":          1, // whether a name is on any task, to keep it from a stranger signing up; a yes or no
-		"internal/spaces/spaceops.go carriedTasksLocked":  1, // user's own private space, or a space Make private allowed (makePrivateRefused)
-		"internal/spaces/spaceops.go carryList":           1, // a list user sees (TaskLists(user)), under a move asked first
-		"internal/spaces/spaceops.go listMovesRead":       1, // the owners user reads (Owners(user)); only whether each can be read
+		"internal/access/membership.go SeesTaskFiles":      1, // the task found is asked of user (CanSeeTask)
+		"internal/access/ownerholds.go OwnerHolds":         1, // counts only, for a space's move or end the wiki asked of user first (spaceops.go)
+		"internal/access/place.go taskFilesOwner":          1, // whose folder a task's files are in; who sees them is asked of that place (SeesTaskFiles, KeptFolder's callers)
+		"internal/access/unsaved.go ClaimUnsaved":          1, // whether any task has the id, to refuse the claim; nothing of the task is handed on
+		"internal/content/listfollow.go FollowListOp":      1, // only ids already in user's own watches, dropped; nothing is shown
+		"internal/content/taskfilesmend.go taskFilesHomes": 1, // a start's mend of where a task's files lie; no reader
+		"internal/content/tasks.go AssignedOpen":           1, // counts of the main space's open tasks per assignee, for the admins' Users tab and the commands
+		"internal/content/tasksetup.go SetUpTasks":         1, // a start's filing; no reader
+		"internal/spaces/signup.go namedInTasks":           1, // whether a name is on any task, to keep it from a stranger signing up; a yes or no
+		"internal/spaces/spaceops.go carriedTasksLocked":   1, // user's own private space, or a space Make private allowed (makePrivateRefused)
+		"internal/spaces/spaceops.go carryList":            1, // a list user sees (TaskLists(user)), under a move asked first
+		"internal/spaces/spaceops.go listMovesRead":        1, // the owners user reads (Owners(user)); only whether each can be read
 		// EveryOwner, Files, IDsLocked: every owner's names, task files and task ids.
 		"internal/access/access.go OwnersWritten":                 1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
 		"internal/content/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (followsInto)

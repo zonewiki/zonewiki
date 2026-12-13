@@ -181,11 +181,10 @@ var commitsWhatIsThere = map[string]int{
 // landOnPathsToday: the writes still made above the store, each handing
 // its files in as Paths (the landonly guard's second list).
 var landOnPathsToday = map[string]int{
-	"internal/content/pagemoves.go MoveFolder":        1,
-	"internal/content/pagemoves.go movePage":          1,
-	"internal/content/pageopsrename.go RenameTagOp":   1,
-	"internal/content/quicknotes.go AppendQuicknote":  1,
-	"internal/content/repointlinks.go commitApart":    1,
-	"internal/content/taskfilesmend.go MendTaskFiles": 1,
-	"internal/spaces/spaceops.go keepPlainLists":      1,
+	"internal/content/pagemoves.go MoveFolder":       1,
+	"internal/content/pagemoves.go movePage":         1,
+	"internal/content/pageopsrename.go RenameTagOp":  1,
+	"internal/content/quicknotes.go AppendQuicknote": 1,
+	"internal/content/repointlinks.go commitApart":   1,
+	"internal/spaces/spaceops.go keepPlainLists":     1,
 }
