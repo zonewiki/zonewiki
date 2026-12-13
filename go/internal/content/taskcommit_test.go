@@ -82,7 +82,7 @@ func catchUpLeftover(t *testing.T, cn *Content) (*access.Task, string) {
 		t.Fatal(err)
 	}
 	files := must(cn.UncommittedFiles())
-	if len(files) != 1 || cn.DraftAuthor(filepath.Join(cn.Cfg.Data, files[0].Filepath)) != "alice" {
+	if len(files) != 1 || draftWriterOf(cn, filepath.Join(cn.Cfg.Data, files[0].Filepath)) != "alice" {
 		t.Fatalf("not one file left uncommitted, alice's draft: %v", files)
 	}
 	return second, filepath.Join(cn.Cfg.Data, files[0].Filepath)
@@ -161,8 +161,8 @@ func TestACatchUpGitRefusesLeavesTheWriteAsItWas(t *testing.T) {
 	if err == nil || !pagefiles.WrittenAnyway(err) || third == nil || openByID(cn, "bob")[third.ID] == nil {
 		t.Fatalf("the write: %v", err)
 	}
-	if headSHA(t, cn) != head || cn.DraftAuthor(file) != "alice" {
-		t.Errorf("committed, or the draft is %q's", cn.DraftAuthor(file))
+	if headSHA(t, cn) != head || draftWriterOf(cn, file) != "alice" {
+		t.Errorf("committed, or the draft is %q's", draftWriterOf(cn, file))
 	}
 }
 
@@ -180,8 +180,8 @@ func TestACatchUpOfAStaleDraftCommitsNothing(t *testing.T) {
 	if got := catchUpCommit(cn, "HEAD~1"); strings.TrimSpace(cn.RunGit("rev-parse", "HEAD~1").Stdout) != head {
 		t.Errorf("a commit before the write's own: %q", got)
 	}
-	if cn.DraftAuthor(file) != "" {
-		t.Errorf("the draft is still %q's", cn.DraftAuthor(file))
+	if draftWriterOf(cn, file) != "" {
+		t.Errorf("the draft is still %q's", draftWriterOf(cn, file))
 	}
 }
 

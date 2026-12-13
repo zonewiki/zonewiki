@@ -45,9 +45,15 @@ import (
 // (no commit per pause in typing). A commit that fails stops the write,
 // as keepPending's does.
 func (cn *Content) CommitOthersDraft(user access.Asker, slug, path string) error {
-	author := cn.DraftAuthor(path)
 	rel, ok := cn.WikiRel(path)
-	if author == "" || author == user.Name || !ok {
+	if !ok {
+		return nil
+	}
+	author, err := cn.Writer(rel)
+	if err != nil {
+		return pendingUnknown(err)
+	}
+	if author == "" || author == user.Name {
 		return nil
 	}
 	if files, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
@@ -86,16 +92,21 @@ func (cn *Content) unseenNotCommitted(err error) error {
 }
 
 // othersDrafts: the files (from the wiki's folder, sorted) of the drafts
-// Zonewiki knows of other users than user, those the function in takes.
-func (cn *Content) othersDrafts(user access.Asker, in func(rel string) bool) []string {
+// Zonewiki knows of other users than user, those the function in takes;
+// an error where the store can't say who wrote them.
+func (cn *Content) othersDrafts(user access.Asker, in func(rel string) bool) ([]string, error) {
+	writers, err := cn.Writers()
+	if err != nil {
+		return nil, err
+	}
 	var rels []string
-	for rel, author := range cn.Drafts() {
+	for rel, author := range writers {
 		if author != user.Name && in(rel) {
 			rels = append(rels, rel)
 		}
 	}
 	slices.Sort(rels)
-	return rels
+	return rels, nil
 }
 
 // CommitOthersDrafts: commitOthersDraft for every page in (a file's path
@@ -109,7 +120,11 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 	if in == nil {
 		in = func(string) bool { return true }
 	}
-	for _, rel := range cn.othersDrafts(user, in) {
+	others, err := cn.othersDrafts(user, in)
+	if err != nil {
+		return pendingUnknown(err)
+	}
+	for _, rel := range others {
 		if err := cn.CommitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err != nil {
 			return err
 		}
@@ -185,7 +200,11 @@ func (cn *Content) CommitFile(user access.Asker, rel string) error {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, strings.TrimSuffix(rel, ".md")))
 	}
 	path := filepath.Join(cn.Cfg.Data, rel)
-	return cn.commitThere(cn.commitAuthorOf(path, user.Name), history.CommitMessage(rel), path)
+	author, err := cn.commitAuthorOf(path, user.Name)
+	if err != nil {
+		return pendingUnknown(err)
+	}
+	return cn.commitThere(author, history.CommitMessage(rel), path)
 }
 
 // mayCommit: user may commit the uncommitted file at rel: a page they may
@@ -201,12 +220,23 @@ func (cn *Content) mayCommit(user access.Asker, rel string) bool {
 }
 
 // commitAuthorOf: whom a commit of path's uncommitted text names: who
-// wrote it if Zonewiki knows, else fallback.
-func (cn *Content) commitAuthorOf(path, fallback string) string {
-	if author := cn.DraftAuthor(path); author != "" {
-		return author
+// wrote it if the store knows (Writer), else fallback; an error where it
+// can't say, never fallback in its place.
+func (cn *Content) commitAuthorOf(path, fallback string) (string, error) {
+	author, err := cn.pathWriter(path)
+	if author == "" && err == nil {
+		author = fallback
 	}
-	return fallback
+	return author, err
+}
+
+// pathWriter: Writer of the file at path ("" outside the wiki).
+func (cn *Content) pathWriter(path string) (string, error) {
+	rel, ok := cn.WikiRel(path)
+	if !ok {
+		return "", nil
+	}
+	return cn.Writer(rel)
 }
 
 // Bases: the texts behind recent file hashes (mdtext.ContentHash), so a save that
@@ -399,7 +429,11 @@ func (cn *Content) OtherAuthor(path, user string) string {
 	if user == store.Visitor {
 		return ""
 	}
-	if a := cn.DraftAuthor(path); a != "" {
+	a, err := cn.pathWriter(path)
+	if err != nil {
+		oplog.Logf("who wrote %s's text not in a version yet: %v", path, err) // not known: no name
+	}
+	if a != "" {
 		if a == user {
 			return ""
 		}

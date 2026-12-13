@@ -715,7 +715,11 @@ func (cn *Content) sameTextDraft(path string, l store.Landing, others func() err
 		return err
 	}
 	if l.Draft {
-		if cn.DraftAuthor(path) == "" {
+		writer, err := cn.pathWriter(path)
+		if err != nil {
+			return pendingUnknown(err)
+		}
+		if writer == "" {
 			cn.NoteDraft(path, l.User)
 		}
 		return nil

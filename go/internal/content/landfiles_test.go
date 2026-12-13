@@ -142,8 +142,8 @@ func TestAnImportNotCommittedKeepsItsUploads(t *testing.T) {
 	}
 	for _, rel := range []string{"_assets/pic.png", "my-vault/garden.md"} {
 		p := filepath.Join(cn.Cfg.Data, rel)
-		if _, ok := moveDataFile(t, cn, rel); !ok || cn.DraftAuthor(p) != "alice" {
-			t.Errorf("%s: there %v, draft of %q", rel, ok, cn.DraftAuthor(p))
+		if _, ok := moveDataFile(t, cn, rel); !ok || draftWriterOf(cn, p) != "alice" {
+			t.Errorf("%s: there %v, draft of %q", rel, ok, draftWriterOf(cn, p))
 		}
 	}
 }

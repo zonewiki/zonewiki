@@ -59,13 +59,13 @@ func TestCommitDraftsCommitsAFailedTaskLandingInItsWritersName(t *testing.T) {
 		}
 	}
 	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if rel == "" || cn.DraftAuthor(path) != "alice" {
+	if rel == "" || draftWriterOf(cn, path) != "alice" {
 		t.Fatalf("no task file left uncommitted as alice's (%q)", rel)
 	}
 	beans := taskDraftID(t, path, "Sow the beans")
 	fail = false
 	cn.CommitDrafts()
-	if must(cn.IsUncommitted(path)) || cn.DraftAuthor(path) != "" {
+	if must(cn.IsUncommitted(path)) || draftWriterOf(cn, path) != "" {
 		t.Fatalf("CommitDrafts left %s uncommitted, or still notes it", rel)
 	}
 	got := cn.RunGit("log", "-1", "--format=%an%n%B", "--", rel).Stdout
@@ -100,7 +100,7 @@ func taskDraftsLeft(cn *Content) map[string]string {
 	for _, line := range strings.Split(cn.RunGit("status", "--porcelain", "-uall").Stdout, "\n") {
 		if f := strings.TrimSpace(line); len(f) > 3 && tasksyntax.IsTaskFile(f[3:]) {
 			p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(f[3:]))
-			left[cn.DraftAuthor(p)] = p
+			left[draftWriterOf(cn, p)] = p
 		}
 	}
 	return left

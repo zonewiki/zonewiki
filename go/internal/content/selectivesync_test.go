@@ -123,8 +123,8 @@ func TestASyncedSaveStoppedBeforeGitStaysADraft(t *testing.T) {
 	}
 	page := filepath.Join(cn.Cfg.Data, "plan.md")
 	err := cn.CreatePageOp(access.AsUser("alice"), "plan", "# Plan\n", "")
-	if !pagefiles.WrittenAnyway(err) || committed("plan") || cn.DraftAuthor(page) != "alice" {
-		t.Errorf("stopped before git: %v, committed %v, draft of %q", err, committed("plan"), cn.DraftAuthor(page))
+	if !pagefiles.WrittenAnyway(err) || committed("plan") || draftWriterOf(cn, page) != "alice" {
+		t.Errorf("stopped before git: %v, committed %v, draft of %q", err, committed("plan"), draftWriterOf(cn, page))
 	}
 	if got := synced(); !pastContentSyncedWrite(got, page) || !slices.Contains(got, cn.Cfg.Data) {
 		t.Errorf("stopped before git: synced %q", got)
@@ -142,11 +142,11 @@ func TestASyncedSaveStoppedBeforeGitStaysADraft(t *testing.T) {
 		err := cn.CreatePageOp(access.AsUser("alice"), slug, "# Note\n", "")
 		path := filepath.Join(cn.Cfg.Data, slug+".md")
 		if refused == syscall.EIO && (!pagefiles.WrittenAnyway(err) || !errors.Is(err, syscall.EIO) ||
-			slices.Contains(steps, store.StepCommit) || committed(slug) || cn.DraftAuthor(path) != "alice") {
-			t.Errorf("EIO: %v, steps %q, committed %v, draft of %q", err, steps, committed(slug), cn.DraftAuthor(path))
+			slices.Contains(steps, store.StepCommit) || committed(slug) || draftWriterOf(cn, path) != "alice") {
+			t.Errorf("EIO: %v, steps %q, committed %v, draft of %q", err, steps, committed(slug), draftWriterOf(cn, path))
 		}
-		if refused != syscall.EIO && (err != nil || !committed(slug) || cn.DraftAuthor(path) != "") {
-			t.Errorf("%v: %v, committed %v, draft of %q", refused, err, committed(slug), cn.DraftAuthor(path))
+		if refused != syscall.EIO && (err != nil || !committed(slug) || draftWriterOf(cn, path) != "") {
+			t.Errorf("%v: %v, committed %v, draft of %q", refused, err, committed(slug), draftWriterOf(cn, path))
 		}
 	}
 }

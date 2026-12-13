@@ -263,3 +263,23 @@ func (st *Store) OtherStoreError() error {
 	}
 	return nil
 }
+
+// noneOnDisk: nil where l, on the store OpenStore names, hands in no file
+// written on disk: no Paths, and no Also rel (also) that is a file or
+// folder in the wiki's folder, which the store would leave out of its
+// version unsaid. An Also rel not on disk is the store's own draft. One
+// that can't be looked at is refused too, never read as not there.
+func (st *Store) noneOnDisk(l *Landing, also []string) error {
+	if len(l.Paths) > 0 {
+		return fmt.Errorf("commit %q: files on disk don't land in this wiki's store: not written", l.Message)
+	}
+	for _, rel := range also {
+		switch _, err := os.Lstat(filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))); {
+		case err == nil:
+			return fmt.Errorf("commit %q: files on disk (%s) don't land in this wiki's store: not written", l.Message, rel)
+		case !errors.Is(err, fs.ErrNotExist):
+			return fmt.Errorf("commit %q: %s can't be looked for on disk (%v): not written", l.Message, rel, err)
+		}
+	}
+	return nil
+}

@@ -45,7 +45,7 @@ func TestADraftWhoseSyncFailsIsWrittenAsTheWritersDraft(t *testing.T) {
 			if got := draftWrittenText(cn, "index.md"); got != text {
 				t.Errorf("the page holds %q, want %q", got, text)
 			}
-			if got := cn.DraftAuthor(cn.SafePath("index")); got != "alice" {
+			if got := draftWriterOf(cn, cn.SafePath("index")); got != "alice" {
 				t.Errorf("the draft is %q's, want alice's", got)
 			}
 		})
@@ -87,13 +87,14 @@ func TestAnUnchangedAutoSaveNotesItsWriterAgain(t *testing.T) {
 	if err := cn.WriteDraft(alice, draftSaveRead(cn, "index"), text, false); err != nil {
 		t.Fatal(err)
 	}
-	for rel := range cn.Drafts() {
+	drafts, _ := cn.Writers()
+	for rel := range drafts {
 		cn.ForgetDrafts(rel)
 	}
 	if err := cn.WriteDraft(alice, draftSaveRead(cn, "index"), text, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := cn.DraftAuthor(path); got != "alice" {
+	if got := draftWriterOf(cn, path); got != "alice" {
 		t.Errorf("the unchanged save's draft is %q's, want alice's", got)
 	}
 }

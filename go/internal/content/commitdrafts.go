@@ -29,7 +29,13 @@ func (cn *Content) CommitDrafts() error {
 	defer cn.PagesMu.Unlock()
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
-	authors := cn.Drafts()
+	authors, err := cn.Writers()
+	if err != nil {
+		// None committed: the texts stay in their files, their writers in
+		// the store; none is committed in another's name.
+		oplog.Logf("the drafts aren't committed before the exit: %v", err)
+		return err
+	}
 	taskDrafts := map[string][]string{}
 	var errs []error
 	for _, rel := range tasksyntax.SortedKeys(authors) {

@@ -39,8 +39,8 @@ func landUnderFault(t *testing.T, stop Step) {
 		}
 		return
 	}
-	if r.err == nil || r.committed(t) || r.st.DraftAuthor(r.path) != "alice" || len(r.hooked) != 0 {
-		t.Errorf("fault at %s: %v; committed %v, draft of %q, hooked %v", stop, r.err, r.committed(t), r.st.DraftAuthor(r.path), r.hooked)
+	if r.err == nil || r.committed(t) || draftWriterOf(r.st, r.path) != "alice" || len(r.hooked) != 0 {
+		t.Errorf("fault at %s: %v; committed %v, draft of %q, hooked %v", stop, r.err, r.committed(t), draftWriterOf(r.st, r.path), r.hooked)
 	}
 }
 

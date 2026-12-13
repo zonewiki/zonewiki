@@ -216,3 +216,38 @@ func TestASQLiteStoreLeftIsClosed(t *testing.T) {
 		}
 	}
 }
+
+// On SQLite a draft's writer is its entry's (Writer, Writers), until a
+// version takes the text in; none before the database is there, and an
+// error where it can't be read, never "no writer".
+func TestASQLiteDraftsWriterIsItsEntrys(t *testing.T) {
+	st := openStoreSQLite(t)
+	if w, err := st.Writer("p.md"); w != "" || err != nil {
+		t.Errorf("before anything: %q, %v", w, err)
+	}
+	text := "# P\n"
+	for _, l := range []Landing{
+		{User: "alice", Message: "Edit p", Draft: true, Writes: []storage.Write{{Rel: "p.md", Text: &text}}},
+		{User: "bob", Message: "Edit q", Draft: true, Writes: []storage.Write{{Rel: "q.md", Text: &text}}},
+	} {
+		if _, err := st.LandWrites(context.Background(), l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w, err := st.Writer("p.md"); w != "alice" || err != nil {
+		t.Errorf("p's writer: %q, %v", w, err)
+	}
+	if ws, err := st.Writers(); err != nil || len(ws) != 2 || ws["q.md"] != "bob" {
+		t.Errorf("writers: %v, %v", ws, err)
+	}
+	if _, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Save p", Also: []string{filepath.Join(st.Cfg.Data, "p.md")}}); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := st.Writer("p.md"); w != "" || err != nil {
+		t.Errorf("p's writer after its version: %q, %v", w, err)
+	}
+	st.Side().(*sqlitestore.Store).Close()
+	if _, err := st.Writers(); err == nil {
+		t.Error("a closed store's writers read as none")
+	}
+}

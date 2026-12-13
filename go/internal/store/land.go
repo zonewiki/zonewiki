@@ -175,8 +175,10 @@ func (l Landing) storage() storage.Landing {
 }
 
 // lander: the store of the wiki's pages (OpenPages'), landing as l: the
-// git store with also (l.Paths' rels) committed along; a store OpenStore
-// names lands no files written on disk (also: refused, nothing written).
+// git store with also (l.Paths' and l.Also's rels) committed along; a
+// store OpenStore names lands no files written on disk (Paths, or an Also
+// rel that is a file in the wiki's folder: refused, nothing written), and
+// takes in its own drafts' rels (Also: what it holds uncommitted).
 // An error where OpenPages hasn't opened it (no name rules to hold the
 // writes to).
 func (st *Store) lander(l *Landing, also []string) (storage.Lander, error) {
@@ -190,12 +192,14 @@ func (st *Store) lander(l *Landing, also []string) (storage.Lander, error) {
 			return s.With(st.gitOptions(l)), nil
 		}
 	case diskless:
-		if open && len(also) > 0 {
-			return nil, fmt.Errorf("commit %q: files on disk (%s) don't land in this wiki's store: not written", l.Message, strings.Join(also, ", "))
+		if !open {
+			break
 		}
-		if open {
-			return s, nil
+		if err := st.noneOnDisk(l, also); err != nil {
+			return nil, err
 		}
+		l.also = also
+		return s, nil
 	}
 	return nil, fmt.Errorf("the pages' store isn't open for %s: nothing written", st.Cfg.Data)
 }

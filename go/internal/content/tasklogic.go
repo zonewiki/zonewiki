@@ -42,7 +42,13 @@ import (
 // nobody again, not even to fix it.
 func (cn *Content) catchUpTasks(paths []string) {
 	byAuthor := map[string][]string{}
-	drafts := cn.Drafts()
+	drafts, err := cn.Writers()
+	if err != nil {
+		// The store can't say whose they are: none committed, the write
+		// goes on as where a catch-up's commit fails (above).
+		oplog.Logf("the task files' leftovers aren't caught up: %v", err)
+		return
+	}
 	for _, path := range paths {
 		rel, ok := cn.WikiRel(path)
 		if author, noted := drafts[rel]; ok && noted {

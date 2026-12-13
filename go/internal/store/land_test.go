@@ -72,16 +72,16 @@ func TestLandStoppedAtEachStep(t *testing.T) {
 		if r.err == nil || r.sha != "" || r.steps[len(r.steps)-1] != stop {
 			t.Errorf("stopped at %s: %q, %v after %q", stop, r.sha, r.err, r.steps)
 		}
-		if r.committed(t) || r.st.DraftAuthor(r.path) != "alice" || len(r.hooked) != 0 {
-			t.Errorf("stopped at %s: committed %v, draft of %q, hooked %v", stop, r.committed(t), r.st.DraftAuthor(r.path), r.hooked)
+		if r.committed(t) || draftWriterOf(r.st, r.path) != "alice" || len(r.hooked) != 0 {
+			t.Errorf("stopped at %s: committed %v, draft of %q, hooked %v", stop, r.committed(t), draftWriterOf(r.st, r.path), r.hooked)
 		}
 		if b, _ := os.ReadFile(r.path); string(b) != "text\n" {
 			t.Errorf("stopped at %s: the page says %q", stop, b)
 		}
 	}
 	r := landStopped(t, true, StepTell)
-	if r.err != nil || r.sha == "" || !r.committed(t) || r.st.DraftAuthor(r.path) != "" || len(r.hooked) != 0 {
-		t.Errorf("stopped at tell: %q, %v; committed %v, draft of %q, hooked %v", r.sha, r.err, r.committed(t), r.st.DraftAuthor(r.path), r.hooked)
+	if r.err != nil || r.sha == "" || !r.committed(t) || draftWriterOf(r.st, r.path) != "" || len(r.hooked) != 0 {
+		t.Errorf("stopped at tell: %q, %v; committed %v, draft of %q, hooked %v", r.sha, r.err, r.committed(t), draftWriterOf(r.st, r.path), r.hooked)
 	}
 }
 
@@ -139,8 +139,8 @@ func TestLandSyncsTheFoldersBeforeGitIsAsked(t *testing.T) {
 	}
 	fail = true
 	if _, err := st.Land(Landing{User: "alice", Message: "Update p", Paths: []string{p}}); err == nil ||
-		slices.Contains(steps, StepCommit) || st.DraftAuthor(p) != "alice" {
-		t.Errorf("a refused sync: %v, steps %q, draft of %q", err, steps, st.DraftAuthor(p))
+		slices.Contains(steps, StepCommit) || draftWriterOf(st, p) != "alice" {
+		t.Errorf("a refused sync: %v, steps %q, draft of %q", err, steps, draftWriterOf(st, p))
 	}
 	fail, synced, steps = false, nil, nil
 	if sha, err := st.Land(Landing{User: "alice", Message: "Update p", Paths: []string{p}}); err != nil || sha == "" ||
@@ -272,8 +272,8 @@ func TestLandFailsWhereGitCantSayWhatItTracks(t *testing.T) {
 		t.Fatal(err)
 	}
 	deletedHistoryFailingGit(t, "ls-files")
-	if _, err := st.Land(Landing{User: "alice", Message: "Delete gone", Paths: []string{p}}); err == nil || st.DraftAuthor(p) != "alice" {
-		t.Errorf("a deletion with ls-files failing: %v, draft of %q", err, st.DraftAuthor(p))
+	if _, err := st.Land(Landing{User: "alice", Message: "Delete gone", Paths: []string{p}}); err == nil || draftWriterOf(st, p) != "alice" {
+		t.Errorf("a deletion with ls-files failing: %v, draft of %q", err, draftWriterOf(st, p))
 	}
 }
 

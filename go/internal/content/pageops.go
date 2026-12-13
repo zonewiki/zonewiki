@@ -258,7 +258,11 @@ func (cn *Content) KeepPending(path, slug string) (bool, error) {
 	if files, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
 		return false, pendingUnknown(err)
 	}
-	if err := cn.commitThere(cn.commitAuthorOf(path, ""), commitwords.PageSaved.Say(slug), path); err != nil {
+	author, err := cn.commitAuthorOf(path, "")
+	if err != nil {
+		return false, pendingUnknown(err)
+	}
+	if err := cn.commitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
 		return false, pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
 	}
 	return true, nil
@@ -303,7 +307,10 @@ func (cn *Content) KeepPendingPages(paths []string, what string) (int, error) {
 	n := 0
 	for _, p := range paths {
 		if pending[p] {
-			a := cn.commitAuthorOf(p, "")
+			a, err := cn.commitAuthorOf(p, "")
+			if err != nil {
+				return 0, pendingUnknown(err)
+			}
 			if byAuthor[a] == nil {
 				authors = append(authors, a)
 			}

@@ -84,7 +84,7 @@ func TestCommitDrafts(t *testing.T) {
 	if must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "p.md"))) || !must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "q.md"))) {
 		t.Error("the draft isn't committed, or a file nobody's draft is")
 	}
-	if cn.DraftAuthor(filepath.Join(cn.Cfg.Data, "p.md")) != "" {
+	if draftWriterOf(cn, filepath.Join(cn.Cfg.Data, "p.md")) != "" {
 		t.Error("the draft is still remembered")
 	}
 }

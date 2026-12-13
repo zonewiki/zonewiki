@@ -143,3 +143,14 @@ func storeDurablyWritten(synced []string, path string) bool {
 	i := slices.IndexFunc(synced, func(s string) bool { return strings.HasPrefix(s, dir+"."+base+".tmp-") })
 	return i >= 0 && slices.Contains(synced[i+1:], filepath.Clean(dir))
 }
+
+// draftWriterOf: Writer of the file at path, its error said in the
+// answer, which no test's name matches.
+func draftWriterOf(st *Store, path string) string {
+	rel, _ := st.WikiRel(path)
+	w, err := st.Writer(rel)
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	return w
+}

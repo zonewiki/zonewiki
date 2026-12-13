@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
@@ -62,7 +63,8 @@ func openStoreFaked(t *testing.T) (*Store, *openStoreFake) {
 
 // A store other than git's is opened on wiki.db in the wiki's folder;
 // its landings tell the hook Committed with the version it gave; it
-// lands no files written on disk (Paths, Also: refused, not written);
+// lands no files written on disk (Paths, an Also file on disk: refused,
+// not written), and takes an Also rel not on disk in as its own draft;
 // its pages have no file; the format is noted without a commit; it is
 // its own Side, and git-remote is said to be ignored.
 func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
@@ -75,6 +77,9 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 		t.Errorf("landed %+v, %v; told %+v", d, err, told)
 	}
 	p := filepath.Join(st.Cfg.Data, "p.md")
+	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
 	for _, l := range []Landing{{Message: "Add p", Paths: []string{p}}, {Message: "Add q", Writes: []storage.Write{{Rel: "q.md", Text: &text}}, Also: []string{p}}} {
 		if _, err := st.LandWrites(context.Background(), l); err == nil || !strings.Contains(err.Error(), "not written") {
 			t.Errorf("%q: %v, want refused, not written", l.Message, err)
@@ -83,10 +88,14 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 	if len(fake.landings) != 1 {
 		t.Errorf("the store was handed %d landings, want the one", len(fake.landings))
 	}
+	if _, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Save r", Also: []string{filepath.Join(st.Cfg.Data, "r.md")}}); err != nil ||
+		len(fake.landings) != 2 || !slices.Equal(fake.landings[1].Also, []string{"r.md"}) {
+		t.Errorf("a draft's rel in Also: %v, handed %+v", err, fake.landings)
+	}
 	if _, err := st.OpenPages(storage.NameRules{}).PagePath(context.Background(), "p"); err == nil {
 		t.Error("a page handed a file on disk")
 	}
-	if err := st.NoteFormat(WikiFormat); err != nil || len(fake.landings) != 1 {
+	if err := st.NoteFormat(WikiFormat); err != nil || len(fake.landings) != 2 {
 		t.Errorf("NoteFormat: %v, %d landings", err, len(fake.landings))
 	}
 	if st.Side() != storage.Store(fake) {
