@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"zonewiki/internal/modetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -14,7 +13,6 @@ import (
 // unreadable archive, and a lists folder that can't be listed, of any
 // owner, are ErrCorrupt; what is there to read is found as before.
 func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
-	tasksFilesOnDiskOnly(t, "a file's or folder's mode that the disk refuses to read")
 	for _, c := range []struct {
 		name string
 		path func(f *fixture) string // the file the task is in
@@ -27,6 +25,9 @@ func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 		}, func(p string) string { return filepath.Dir(filepath.Dir(p)) }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			if c.name == "lists folder" {
+				tasksFilesOnDiskOnly(t, "a folder the store can't list, which a store with no folders never holds")
+			}
 			f := newStore(t, "alice")
 			p := c.path(f)
 			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -36,18 +37,14 @@ func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 			if c.name == "archive" {
 				closed = "2026-03-02T10:00:00Z"
 			}
-			if err := Write(p, []*Task{task("T1", "", closed)}, false); err != nil {
-				t.Fatal(err)
-			}
-			if err := Write(f.OpenPath(taskmodel.UserOwner("alice")), []*Task{task("t2", "", "")}, false); err != nil {
-				t.Fatal(err)
-			}
+			f.putTasks(t, p, []*Task{task("T1", "", closed)})
+			f.putTasks(t, f.OpenPath(taskmodel.UserOwner("alice")), []*Task{task("t2", "", "")})
 			got, err := f.FindStrict("t1")
 			if err != nil || got == nil || got.ID != "T1" {
 				t.Fatalf("readable, by another case: %v, %v", got, err)
 			}
 			f.ForgetParsed()
-			modetest.Unreadable(t, c.lock(p))
+			TasksFilesUnreadable(t, f.lander, f.root, f.relIn(c.lock(p)))
 			if got, err := f.FindStrict("t1"); got != nil || !errors.Is(err, ErrCorrupt) {
 				t.Errorf("FindStrict: %v, %v", got, err)
 			}

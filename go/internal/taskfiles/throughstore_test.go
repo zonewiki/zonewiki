@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/taskmodel"
@@ -98,26 +99,19 @@ func TestTheStampOfALinkedTaskFileNeverRepeats(t *testing.T) {
 // lists folder it can't list stay errors through the store: a strict read
 // is ErrCorrupt, never the tasks of the others alone; a lenient one shows
 // the others. Skipped where the process reads past permissions (root with
-// CAP_DAC_OVERRIDE).
+// CAP_DAC_OVERRIDE); the folders on the git store only.
 func TestATaskFileTheStoreCantReadStaysAnError(t *testing.T) {
-	tasksFilesOnDiskOnly(t, "a folder's mode that the disk refuses to read")
 	for name, rel := range map[string]string{"a file": "_tasks/lists/shop/tasks.json", "a list's folder": "_tasks/lists/shop",
 		"the lists": "_tasks/lists", "a registry": "_tasks/lists.json"} {
 		t.Run(name, func(t *testing.T) {
+			if !strings.HasSuffix(rel, ".json") {
+				tasksFilesOnDiskOnly(t, "a folder the store can't list, which a store with no folders never holds")
+			}
 			f := newStore(t, "alice")
 			f.put(t, "_tasks/tasks.json", `[{"id":"in1","title":"Inbox"}]`)
 			f.put(t, "_tasks/lists/shop/tasks.json", `[{"id":"s1","title":"Shop"}]`)
 			f.put(t, "_tasks/lists.json", `{"lists":[{"name":"shop"}]}`)
-			p := filepath.Join(f.root, filepath.FromSlash(rel))
-			if err := os.Chmod(p, 0); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.Chmod(p, 0o755) })
-			if _, err := os.ReadDir(p); err == nil {
-				t.Skip("permissions are not kept to here")
-			} else if _, err := os.ReadFile(p); err == nil {
-				t.Skip("permissions are not kept to here")
-			}
+			TasksFilesUnreadable(t, f.lander, f.root, rel)
 			if rel == "_tasks/lists.json" {
 				if _, err := f.ReadListsStrict(taskmodel.SharedOwner); !errors.Is(err, ErrCorrupt) {
 					t.Errorf("the registry read strictly: %v", err)

@@ -224,7 +224,7 @@ func TestListsWriteRefused(t *testing.T) {
 	if _, err := f.WriteListsLocked(asker.User("bob"), "", &Registry{}); err == nil {
 		t.Error("a viewer wrote the lists")
 	}
-	if _, err := os.Stat(f.ListsPath("bob")); !errors.Is(err, os.ErrNotExist) {
+	if f.holdsAt(t, f.relIn(f.ListsPath("bob"))) {
 		t.Error("a refused write left a file")
 	}
 }

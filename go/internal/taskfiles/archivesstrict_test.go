@@ -11,10 +11,16 @@ import (
 // archivesStrictStore: alice's store with an open task, a closed one of
 // this month and one archived, and a link in an archive's name beside
 // them, which the store reads through none: the folder's archives can't
-// be told (archivesListed's error), its files still read.
+// be told (archivesListed's error), its files still read. On a store with
+// no disk, an archive there whose entry it can't read (TasksFilesUnreadable).
 func archivesStrictStore(t *testing.T) *fixture {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{task("o1", "", "")}, []*Task{task("c1", "", f.Now().Format("2006-01-02T15:04:05")), task("a1", "", "2026-02-03T09:00:00")}, "Make")
+	if !TasksFilesOnDisk { // no links in a store with no disk: an archive it can't read
+		f.put(t, "_tasks/closed-2025-01.json", "[]")
+		TasksFilesUnreadable(t, f.lander, f.root, "_tasks/closed-2025-01.json")
+		return f
+	}
 	if err := os.Symlink("closed.json", filepath.Join(f.root, "_tasks", "closed-2025-01.json")); err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +32,6 @@ func archivesStrictStore(t *testing.T) *fixture {
 // a folder's archives can't be told, never taking it for one with none (a task there would be
 // missed, its id free, its archive written without it).
 func TestAWriteRefusesWhereTheArchivesCantBeListed(t *testing.T) {
-	tasksFilesOnDiskOnly(t, "a link among the archives, which a store with no disk never holds")
 	alice := asker.User("alice")
 	for name, read := range map[string]func(f *fixture) error{
 		"the basis": func(f *fixture) error { return f.baseOwner(alice, "", true) },

@@ -93,6 +93,50 @@ func (s gitContractStore) FailPlacing(rel string) {
 	}
 }
 
+// NoteLanding: each placing (failAt "write") and each barrier's sync
+// (failAt "sync") noted from here on (storagetest.TaskLandingNoter).
+func (s gitContractStore) NoteLanding() func() []string {
+	var mu sync.Mutex
+	var noted []string
+	s.failAt = func(what, p string) error {
+		if what != "write" && what != "sync" {
+			return nil
+		}
+		if what == "write" {
+			rel, _ := filepath.Rel(s.root, p)
+			what += " " + filepath.ToSlash(rel)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		noted = append(noted, what)
+		return nil
+	}
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(noted)
+	}
+}
+
+// FoldersBelow: every folder below under on the disk, empty ones too
+// (storagetest.TaskLandingFolders); a failed walk one named "error: ...".
+func (s gitContractStore) FoldersBelow(under string) []string {
+	var out []string
+	top := filepath.Join(s.root, filepath.FromSlash(under))
+	err := filepath.WalkDir(top, func(p string, e fs.DirEntry, err error) error {
+		if err != nil || p == top || !e.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(s.root, p)
+		out = append(out, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		out = append(out, "error: "+err.Error())
+	}
+	return out
+}
+
 // gitLandFiles: what the wiki's folder holds, but .git: each file's text
 // by its rel, each folder as rel + "/".
 func gitLandFiles(t *testing.T, st *Store) map[string]string {

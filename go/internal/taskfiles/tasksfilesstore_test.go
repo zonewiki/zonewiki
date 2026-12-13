@@ -21,6 +21,14 @@ var OpenTasksFilesStore func(t testing.TB, root string, rules storage.NameRules)
 // (nil when the text is gone, a removal). Set beside OpenTasksFilesStore.
 var TasksFilesByHand func(st storage.Store, root, rel string, text *string) error
 
+// TasksFilesUnreadable: the file rel in st (root its folder) one the
+// store can't read until t ends, as a broken disk leaves it: on the git
+// store its mode (modetest.Unreadable: t skipped where the process reads
+// past it), a folder's too; on the SQLite store its entry's row broken
+// (its stamp and size no numbers, as sqlitestore's tests break one),
+// files only. Set beside OpenTasksFilesStore.
+var TasksFilesUnreadable func(t testing.TB, st storage.Store, root, rel string)
+
 // TasksFilesOnDisk: whether the tests' store keeps its files on the disk
 // under the fixture's root (the git store), so a test may look at them,
 // hand-edit them, or stop the disk under them; false under the tag

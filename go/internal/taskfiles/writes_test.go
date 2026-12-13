@@ -3,7 +3,6 @@ package taskfiles
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -265,8 +264,8 @@ func TestAWriteOfOneTaskReadsItsOwnFile(t *testing.T) {
 		t.Errorf("May's archive: %v", got)
 	}
 	f.one(t, "alice", "c-may2", "Reopen", move("c-may2", false, ""))
-	if _, err := os.Stat(filepath.Join(f.root, "_tasks/lists/shop/closed-2026-05.json")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the emptied archive is still there (%v)", err)
+	if f.holdsAt(t, "_tasks/lists/shop/closed-2026-05.json") {
+		t.Error("the emptied archive is still there")
 	}
 	if got := f.ids(t, "_tasks/lists/shop/tasks.json"); !reflect.DeepEqual(got, []string{"o2", "c-may", "c-may2"}) {
 		t.Errorf("the open tasks: %v", got)
@@ -355,8 +354,8 @@ func TestAWriteOfSeveralTasksReadsTheirFiles(t *testing.T) {
 	if got := f.ids(t, "_tasks/lists/shop/closed-2026-05.json"); !reflect.DeepEqual(got, []string{"c-may2"}) {
 		t.Errorf("May's archive: %v", got)
 	}
-	if _, err := os.Stat(filepath.Join(f.root, "_tasks/lists/shop/closed.json")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the list's emptied closed.json is still there (%v)", err)
+	if f.holdsAt(t, "_tasks/lists/shop/closed.json") {
+		t.Error("the list's emptied closed.json is still there")
 	}
 	// One is closed and one reopened in one write: this month's file takes
 	// the one, the archive loses the other.

@@ -162,6 +162,32 @@ func (f *fixture) put(t *testing.T, rel, text string) {
 	}
 }
 
+// holdsAt: whether anything is at rel or below it in the fixture's
+// store: on the git store a file or a folder on the disk (an emptied
+// folder left behind among them), on a store with no disk a file it
+// holds there; a failed look fails t, never "nothing".
+func (f *fixture) holdsAt(t testing.TB, rel string) bool {
+	t.Helper()
+	if TasksFilesOnDisk {
+		_, err := os.Lstat(filepath.Join(f.root, filepath.FromSlash(rel)))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		return err == nil
+	}
+	ctx := context.Background()
+	if _, err := f.lander.Files().Stat(ctx, rel); err == nil {
+		return true
+	} else if !errors.Is(err, storage.ErrNotExist) {
+		t.Fatal(err)
+	}
+	found := false
+	if err := f.lander.Files().Entries(ctx, storage.Under(rel), func(storage.Entry) bool { found = true; return false }); err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
 // putTasks: tasks at path (absolute, in the fixture's folder), encoded
 // as the task store does: on the git store by the package's own Write,
 // the disk write a Zonewiki write makes outside a landing (WriteHeld);
@@ -617,8 +643,8 @@ func TestAListsTasksAreInItsFolder(t *testing.T) {
 	if want := []string{"alice|Move|_tasks/lists/shop/tasks.json _tasks/lists/team/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
-	if _, err := os.Stat(filepath.Join(f.root, "_tasks/lists/team")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the emptied list's folder is still there (%v)", err)
+	if f.holdsAt(t, "_tasks/lists/team") {
+		t.Error("the emptied list's folder is still there")
 	}
 	if got := f.ids(t, "_tasks/lists/shop/tasks.json"); !reflect.DeepEqual(got, []string{"s1", "s2", "t1"}) {
 		t.Errorf("shop: %v", got)

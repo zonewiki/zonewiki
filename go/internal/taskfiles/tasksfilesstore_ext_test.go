@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/gitstore"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 )
@@ -19,6 +20,10 @@ func init() {
 		return gitstore.Open(root, rules, gitstore.Options{NoHistory: true})
 	}
 	taskfiles.TasksFilesOnDisk = true
+	taskfiles.TasksFilesUnreadable = func(t testing.TB, _ storage.Store, root, rel string) {
+		t.Helper()
+		modetest.Unreadable(t, filepath.Join(root, filepath.FromSlash(rel)))
+	}
 	taskfiles.TasksFilesByHand = func(_ storage.Store, root, rel string, text *string) error {
 		p := filepath.Join(root, filepath.FromSlash(rel))
 		if text == nil {

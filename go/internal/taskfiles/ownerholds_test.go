@@ -48,14 +48,13 @@ func TestOwnerHoldsReadsTheFilesStrictly(t *testing.T) {
 // shape, a link among the list folders or the tasks, a file where a
 // folder goes, the space's folder or its task folder a link (the store
 // reads through none, and no removal follows one), a folder or file it may
-// not read.
+// not read; on a store with no disk, the registry it can't read alone.
 func TestOwnerHoldsNamesWhatItCantRead(t *testing.T) {
-	tasksFilesOnDiskOnly(t, "links, modes and a file where a folder goes, which only a disk holds")
 	t.Parallel()
 	const dir = "spaces/garden/_tasks"
-	link := func(target, at string) func(t *testing.T, root string) {
-		return func(t *testing.T, root string) {
-			p := filepath.Join(root, at)
+	link := func(target, at string) func(t *testing.T, f *fixture) {
+		return func(t *testing.T, f *fixture) {
+			p := filepath.Join(f.root, at)
 			os.RemoveAll(p)
 			ownerHoldsDo(t, os.MkdirAll(filepath.Dir(p), 0o755))
 			ownerHoldsDo(t, os.Symlink(target, p))
@@ -63,47 +62,53 @@ func TestOwnerHoldsNamesWhatItCantRead(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name, want string
-		put        func(t *testing.T, root string)
+		put        func(t *testing.T, f *fixture)
 	}{
 		{"dangling registry", dir + "/lists.json", link("/nowhere", dir+"/lists.json")},
-		{"registry's shape", dir + "/lists.json", func(t *testing.T, root string) {
-			ownerHoldsDo(t, os.WriteFile(filepath.Join(root, dir, "lists.json"), []byte(`{"lists": 5}`), 0o644))
-		}},
+		{"registry's shape", dir + "/lists.json", func(t *testing.T, f *fixture) { f.put(t, dir+"/lists.json", `{"lists": 5}`) }},
 		{"linked list folder", dir + "/lists/x", link(t.TempDir(), dir+"/lists/x")},
 		{"linked task file", dir + "/tasks.json", link(filepath.Join(t.TempDir(), "tasks.json"), dir+"/tasks.json")},
 		{"a link in a list's folder", dir + "/lists/x", link("/nowhere", dir+"/lists/x/tasks.json")},
-		{"a file in lists/", dir + "/lists/x", func(t *testing.T, root string) {
-			ownerHoldsDo(t, os.MkdirAll(filepath.Join(root, dir, "lists"), 0o755))
-			ownerHoldsDo(t, os.WriteFile(filepath.Join(root, dir, "lists/x"), nil, 0o644))
+		{"a file in lists/", dir + "/lists/x", func(t *testing.T, f *fixture) {
+			ownerHoldsDo(t, os.MkdirAll(filepath.Join(f.root, dir, "lists"), 0o755))
+			ownerHoldsDo(t, os.WriteFile(filepath.Join(f.root, dir, "lists/x"), nil, 0o644))
 		}},
-		{"lists/ a file", dir + "/lists/", func(t *testing.T, root string) {
-			ownerHoldsDo(t, os.WriteFile(filepath.Join(root, dir, "lists"), nil, 0o644))
+		{"lists/ a file", dir + "/lists/", func(t *testing.T, f *fixture) {
+			ownerHoldsDo(t, os.WriteFile(filepath.Join(f.root, dir, "lists"), nil, 0o644))
 		}},
-		{"the task folder a file", dir + "/", func(t *testing.T, root string) {
-			os.RemoveAll(filepath.Join(root, dir))
-			ownerHoldsDo(t, os.WriteFile(filepath.Join(root, dir), nil, 0o644))
+		{"the task folder a file", dir + "/", func(t *testing.T, f *fixture) {
+			os.RemoveAll(filepath.Join(f.root, dir))
+			ownerHoldsDo(t, os.WriteFile(filepath.Join(f.root, dir), nil, 0o644))
 		}},
 		{"linked task folder", dir + "/", link(t.TempDir(), dir)},
 		{"linked space folder", "spaces/garden/", link(t.TempDir(), "spaces/garden")},
-		{"lists folder", dir + "/lists/", func(t *testing.T, root string) {
-			ownerHoldsDo(t, os.MkdirAll(filepath.Join(root, dir, "lists/x"), 0o755))
-			ownerHoldsDo(t, os.Chmod(filepath.Join(root, dir, "lists"), 0))
+		{"lists folder", dir + "/lists/", func(t *testing.T, f *fixture) {
+			ownerHoldsDo(t, os.MkdirAll(filepath.Join(f.root, dir, "lists/x"), 0o755))
+			ownerHoldsDo(t, os.Chmod(filepath.Join(f.root, dir, "lists"), 0))
 		}},
-		{"registry", dir + "/lists.json", func(t *testing.T, root string) {
-			ownerHoldsDo(t, os.WriteFile(filepath.Join(root, dir, "lists.json"), []byte(`{"lists":[]}`), 0))
+		{"registry", dir + "/lists.json", func(t *testing.T, f *fixture) {
+			f.put(t, dir+"/lists.json", `{"lists":[]}`)
+			TasksFilesUnreadable(t, f.lander, f.root, dir+"/lists.json")
 		}},
-		{"task folder", dir + "/", func(t *testing.T, root string) {
-			ownerHoldsDo(t, os.Chmod(filepath.Join(root, dir), 0))
+		{"task folder", dir + "/", func(t *testing.T, f *fixture) {
+			ownerHoldsDo(t, os.Chmod(filepath.Join(f.root, dir), 0))
 		}},
 	} {
-		f := newStore(t)
-		ownerHoldsDo(t, os.MkdirAll(filepath.Join(f.root, dir), 0o755))
-		c.put(t, f.root)
-		if (c.name == "lists folder" || c.name == "task folder" || c.name == "registry") && !modetest.FolderModeHolds(t) {
+		if !TasksFilesOnDisk && c.name != "registry's shape" && c.name != "registry" {
+			continue // links, modes and a file where a folder goes: only a disk holds them
+		}
+		if (c.name == "lists folder" || c.name == "task folder" || c.name == "registry") && TasksFilesOnDisk && !modetest.FolderModeHolds(t) {
 			continue // root reading past the mode: run with DAC_OVERRIDE and DAC_READ_SEARCH dropped
 		}
+		f := newStore(t)
+		ownerHoldsDo(t, os.MkdirAll(filepath.Join(f.root, dir), 0o755))
+		c.put(t, f)
+		want := c.want
+		if c.name == "registry" && !TasksFilesOnDisk {
+			want = dir + "/" // its broken entry fails the folder's listing, the folder named
+		}
 		_, err := f.OwnerHolds(taskmodel.SpaceOwner("garden"))
-		if err == nil || !strings.HasPrefix(err.Error(), c.want+" ") {
+		if err == nil || !strings.HasPrefix(err.Error(), want+" ") {
 			t.Errorf("%s: %v", c.name, err)
 		}
 		os.Chmod(filepath.Join(f.root, dir), 0o755)

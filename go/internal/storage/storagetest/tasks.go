@@ -1,7 +1,9 @@
 // The contract of a task write's landing, as the task store makes one
 // (go/internal/taskfiles): task rels under _tasks folders, taken by the
-// wiki's file rule; a move between owners' files as barriers (Durable),
-// the emptied archive removed with its folder; Placing before the first
+// wiki's file rule; a move between owners' files as barriers (Durable:
+// held where the store places files one by one, TaskLandingNoter), the
+// emptied archive removed with its folder (TaskLandingFolders where the
+// store keeps folders of its own); Placing before the first
 // write is in place and its func after the last, the new texts there to
 // a reader; and each written rel's stamp in Landed.At as Stat then gives
 // it, another one for another text of the same size: what the task
@@ -14,6 +16,7 @@ import (
 	"io"
 	"maps"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
@@ -32,6 +35,24 @@ func taskLandingRules() storage.NameRules {
 		return file(rel) || tasks && strings.HasSuffix(name, ".json") && !strings.Contains(name, "~")
 	}
 	return r
+}
+
+// TaskLandingNoter: a store under test that places a Landing's writes
+// one by one and makes them durable at its barriers (the git store's
+// test hook): from the call on it notes each placing ("write " + its
+// rel) and each barrier's sync ("sync"), in their order, which the func
+// it returns gives. A store that lands in one transaction asks nothing
+// more of Durable (storage.Write) and has none.
+type TaskLandingNoter interface {
+	NoteLanding() func() []string
+}
+
+// TaskLandingFolders: a store under test that keeps folders of its own
+// (the git store's on its disk): every folder below under that it holds,
+// an empty one too (which Files leaves out), as a rel. A store with no
+// folders has none to leave behind.
+type TaskLandingFolders interface {
+	FoldersBelow(under string) []string
 }
 
 // taskLandingWiki: a shared archive of March holding one task, and alice's
@@ -88,12 +109,18 @@ func taskLandingFiles(t *testing.T, st landPages) storage.Files {
 
 // taskLandingMove: a task moved from the shared archive (left empty:
 // removed) to alice's file, the gain a barrier and the removal one:
-// both in place, nothing left in the archive's list folder.
+// both in place, synced each before what follows it where the store
+// places files one by one, nothing left in the archive's list folder,
+// not the folder either.
 func taskLandingMove(t *testing.T, ctx context.Context, st landPages) {
 	files := taskLandingFiles(t, st)
 	before, err := files.Stat(ctx, "_tasks/lists/shop/closed-2026-03.json")
 	if err != nil {
 		t.Fatal(err)
+	}
+	noted := func() []string { return nil }
+	if n, ok := st.(TaskLandingNoter); ok {
+		noted = n.NoteLanding()
 	}
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Message: "Move", Writes: []storage.Write{
 		{Rel: alice + "/_tasks/tasks.json", Text: Text(`[{"id":"a1"},{"id":"m1"}]`), Durable: true},
@@ -111,6 +138,17 @@ func taskLandingMove(t *testing.T, ctx context.Context, st landPages) {
 	var left []string
 	if err := files.Entries(ctx, storage.Under("_tasks/lists"), func(e storage.Entry) bool { left = append(left, e.Rel); return true }); err != nil || len(left) != 0 {
 		t.Errorf("under the emptied list's folder: %q, %v", left, err)
+	}
+	if f, ok := st.(TaskLandingFolders); ok {
+		if left := f.FoldersBelow("_tasks/lists"); len(left) != 0 {
+			t.Errorf("folders left below the emptied list's: %q", left)
+		}
+	}
+	if _, ok := st.(TaskLandingNoter); ok {
+		want := []string{"write " + alice + "/_tasks/tasks.json", "sync", "write _tasks/lists/shop/closed-2026-03.json", "sync"}
+		if got := noted(); !slices.Equal(got, want) {
+			t.Errorf("placed and synced %q, want %q: each barrier synced before what follows it", got, want)
+		}
 	}
 	if d.At[alice+"/_tasks/tasks.json"].IsZero() {
 		t.Errorf("no stamp for the written file: %+v", d.At)
