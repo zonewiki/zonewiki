@@ -360,3 +360,18 @@ func TestGitstoreLandOverwritesABigFileInLittleMemory(t *testing.T) {
 		t.Errorf(".zone/aside holds %q", left)
 	}
 }
+
+// A removal names a file or a link, never a folder: one of a folder (with
+// files in it) is refused before anything is placed, its files kept (the
+// set-aside would move the whole folder aside, and its end take it away).
+func TestGitstoreLandRefusesARemovalOfAFolder(t *testing.T) {
+	t.Parallel()
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "notes/a.md": "# A\n"})
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "notes"}, {Rel: "index.md", Text: storagetest.Text("x")}}})
+	if !errors.Is(err, fs.ErrExist) || len(d.Written) != 0 {
+		t.Errorf("%+v, %v; want refused, a folder", d, err)
+	}
+	if now := gitLandFiles(t, st); now["notes/a.md"] != "# A\n" || now["index.md"] != "# Home\n" {
+		t.Errorf("after: %q", now)
+	}
+}

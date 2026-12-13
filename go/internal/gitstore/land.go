@@ -444,11 +444,14 @@ func notThere(err error) bool {
 
 // overFolders: an error where a write puts a file (a text, a body, a
 // move's place) where a folder is (fs.ErrExist: a file never takes a
-// folder's place), before lookBefore looks at it; a MayFail one fails
-// alone (p.failed). A stat that can't be told is left to lookBefore.
+// folder's place), or removes a folder (a removal takes a file or a link:
+// its set-aside would move the whole folder aside, and drop take it
+// away), before lookBefore looks at it; a MayFail one fails alone
+// (p.failed). A stat that can't be told is left to lookBefore.
 func (p *landPlan) overFolders() error {
-	for i, w := range p.l.Writes {
-		if p.failed[i] != nil || !w.Puts() && w.From == "" {
+	for i := range p.l.Writes {
+		w := p.l.Writes[i]
+		if p.failed[i] != nil {
 			continue
 		}
 		if st, err := os.Lstat(p.to[i]); err != nil || !st.IsDir() {
